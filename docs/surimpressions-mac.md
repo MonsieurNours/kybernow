@@ -10,8 +10,9 @@ Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La caus
 
 1. Les vues SwiftUI restent dans la fenêtre, à l'opacité 0. Clics, clavier et VoiceOver s'adressent à elles.
 2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) peint la vue dans une texture quand elle change : une demande, puis deux peintures identiques de suite, et il s'arrête.
-3. `VideoRenderer` pose la texture au pixel près, avec l'image de la vidéo. Le front à 45°, son trait de lumière et le flou des maquettes (26 points) sont calculés dans cette passe.
-4. La vidéo mène. L'image affichée n'est redessinée que si la vidéo n'en a pas donné depuis un soixantième de seconde.
+3. Avis, cartes, chiffres gardés à l'écran et raccourcis se trouvent d'après ce qui se voit dans la vue : une surface nouvelle passe d'elle-même dans l'image. Le bouton flottant et les consoles prennent le même chemin.
+4. `VideoRenderer` pose la texture au pixel près, avec l'image de la vidéo. Le front à 45°, son trait de lumière et le flou des maquettes (26 points) sont calculés dans cette passe.
+5. La vidéo mène. L'image affichée n'est redessinée que si la vidéo n'en a pas donné depuis un soixantième de seconde.
 
 Éteint d'office tant que l'essai sur écran n'a pas eu lieu : `-surfacesPeintes YES`.
 
@@ -22,16 +23,18 @@ Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La caus
 | Aucune surface ouverte | rien : ni peinture, ni passe de plus |
 | Barre et statistiques ouvertes, à chaque image | + 0,16 ms de puce graphique, dont 0,1 pour le flou |
 | Pendant l'ouverture | + 0,20 ms |
-| Une seconde de mesures, statistiques ouvertes | 11 ms de fil principal en tout, par tranches de 1,8 ms au plus |
-| Ouverture : tout peindre | 14 ms, par tranches de 4,8 ms au plus ; la surface paraît ensuite |
+| Une seconde de mesures, statistiques ouvertes | 7 ms de fil principal en tout, par tranches de 1,6 ms au plus |
+| Ouverture : tout peindre | 11 ms, par tranches de 4,3 ms au plus ; la surface paraît ensuite |
+| Rien de neuf | 0,2 ms par relevé, quatre relevés |
 
-Temps de processeur, app Debug ; sur un Mac très chargé, compter le double. Entre deux tranches, la souris et le clavier passent. `LayerScan` repère ce qui a changé sans rien dessiner : SwiftUI remplace le contenu d’une couche au lieu de le modifier. Cinquante changements au hasard donnent la même image qu’une peinture entière, à un pixel de bord près.
+Temps de processeur, code optimisé, Mac pas tout à fait au repos. Entre deux tranches, la souris et le clavier passent. `LayerScan` repère ce qui a changé sans rien dessiner : SwiftUI remplace le contenu d’une couche au lieu de le modifier. Cinquante changements au hasard donnent la même image qu’une peinture entière, à un pixel de bord près.
 
 ## Pas encore fait
 
-- Les autres surfaces : avis, chiffres gardés à l'écran, bouton flottant, prêt, raccourcis, PlayStation, bloc. Quand l'une d'elles paraît, la couche SwiftUI revient.
+- Le fondu du bloc, 420 ms, une fois au début d'une session : une couche ordinaire au-dessus de la vidéo.
+- La connexion, l'image coupée et la fin : aucune vidéo ne bouge, la vue SwiftUI se montre comme avant.
 - L'arrivée des éléments d'un panneau, l'un après l'autre, pendant l'ouverture.
-- Les infobulles sont des fenêtres de macOS : à tracer nous-mêmes ou à retirer pendant une session.
+- Les infobulles sont des fenêtres de macOS, qui feraient composer l'image : retirées quand ce tracé est allumé, leur texte reste au lecteur d'écran. À tracer dans l'image.
 - Sur écran : si une vue à l’opacité 0 laisse l’image directe. Clics, lecteur d’écran et conduite sans souris sont vérifiés, dans une fenêtre hors des écrans.
 
 Essais : `apps/macos/tests/peinture` (hors écran), `apps/macos/tests/surimpression` (sur écran, avec l'accord de son utilisateur).
