@@ -140,7 +140,8 @@ fn people_command(cfg: &Config, command: &[String]) -> ExitCode {
                 for (a, sso) in list {
                     let last = a.signed_in_at.map(kybernow_relay::accounts::store::iso).unwrap_or_else(|| "jamais connecté".into());
                     let state = if a.suspended() { "suspendu" } else { "actif" };
-                    println!("{:<32}  {:<24}  {:<8}  {:<4}  {last}", a.email, a.name, state, if sso { "SSO" } else { "-" });
+                    // Le numéro est celui que le journal du relais écrit (`compte=`).
+                    println!("{:>5}  {:<32}  {:<24}  {:<8}  {:<4}  {last}", a.id, a.email, a.name, state, if sso { "SSO" } else { "-" });
                 }
                 ExitCode::SUCCESS
             }

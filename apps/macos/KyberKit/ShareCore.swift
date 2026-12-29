@@ -301,11 +301,14 @@ public enum ShareEnd: Sendable, Equatable {
     case removed
     /// L'appareil ne lit aucun format possible (rare : voir `ShareJoinError.unreadable`).
     case unreadable
+    /// Parti faute d'activité (docs/sessions-inactives.md) ; le partage continue.
+    case idle
 
     init(code: Int32) {
         switch code {
         case KN_SHARE_END_STOPPED: self = .stopped
         case KN_SHARE_END_REMOVED: self = .removed
+        case KN_SHARE_END_IDLE: self = .idle
         default: self = .unreadable
         }
     }
