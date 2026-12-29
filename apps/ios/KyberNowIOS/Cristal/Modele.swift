@@ -16,13 +16,6 @@ extension SessionController {
     func bringToFront() {}
 }
 
-/// Les premiers pas vus de l'accueil.
-@MainActor
-struct TouchJourney {
-    let app: AppModel
-    func signIn() { app.accounts.signInMain() }
-}
-
 /// Les sessions vues de l'accueil : une seule à la fois sur iPhone et iPad.
 @MainActor
 struct TouchSessions {
@@ -76,9 +69,14 @@ extension AppModel {
 
     func connect(_ host: Host) { connect(host.id) }
     func watch(_ host: Host) { watch(host.id) }
-    func add(link: Candidate? = nil) { sheet = .addHost(link) }
-    func join(link: ShareJoinLink? = nil) { sheet = .join(link) }
-    func scan() { sheet = .scan }
+    /// Un parcours, ou le premier lancement, tient la place de l'accueil.
+    var journeying: Bool { session == nil && (journey.page != nil || welcome.showing && launched) }
+
+    func add(link: Candidate? = nil) { panel = nil; if let link { journey.choose(link) } else { journey.add() } }
+    func join(link: ShareJoinLink? = nil) { panel = nil; journey.join(link) }
+    func scan() { panel = nil; journey.scan() }
+    /// Une console, par son compte puis son code.
+    func addConsole() { playstation.pairing = PairTarget() }
 
     /// Le mot de passe d'un ordinateur prêté, demandé.
     var borrowPassword: BorrowedComputer? {
@@ -90,7 +88,6 @@ extension AppModel {
     func openSettings() { settingsPage = .app(nil) }
 
     func openSettings(_ host: Host, section: RgSection) { settingsPage = .computer(host.id, section) }
-    var journey: TouchJourney { TouchJourney(app: self) }
 
     /// Auto sans test gardé : le panneau du test (AutoProfile.swift).
     func apply(_ profile: Profile, to host: Host) { autoTest.choose(profile, for: host) }

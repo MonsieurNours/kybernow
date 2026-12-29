@@ -43,11 +43,11 @@ struct HomeDialogs: View {
             .frame(height: 76 * u).padding(.bottom, 16 * u).accessibilityHidden(true).knItem()
             title(t("accountHint.awayFromHome"))
             words(t("accountHint.isntOnThisNetworkTo", ["n": awayName]))
-            HStack(spacing: 10 * u) {
-                KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { welcome.away = nil; app.journey.signIn() }.keyboardShortcut(.defaultAction).fixedSize()
-                KNButton(t("account.createAnAccount"), size: .large) { welcome.away = nil; welcome.createAccount() }.fixedSize()
+            DialogActions {
+                KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { welcome.away = nil; app.journey.signIn() }.keyboardShortcut(.defaultAction)
+                KNButton(t("account.createAnAccount"), size: .large) { welcome.away = nil; welcome.createAccount() }
                 Spacer(minLength: 0)
-                KNButton(t("accountHint.notNow"), kind: .bare) { welcome.away = nil }.keyboardShortcut(.cancelAction).fixedSize()
+                KNButton(t("accountHint.notNow"), kind: .bare) { welcome.away = nil }.keyboardShortcut(.cancelAction)
             }
             .padding(.top, 26 * u).knItem()
         }
@@ -71,13 +71,13 @@ struct HomeDialogs: View {
                 }
                 .overlay(alignment: .top) { kn.line.frame(height: 1) }.overlay(alignment: .bottom) { kn.line.frame(height: 1) }
                 .padding(.top, 20 * u).knItem()
-                HStack(spacing: 10 * u) {
+                DialogActions {
                     if n.allDone { KNButton(t("common.close"), kind: .primary, size: .large) { store.noticeDismiss() }.keyboardShortcut(.defaultAction) } else {
                         KNButton(t("update.updateAll"), kind: .primary, size: .large) { store.noticeUpdateAll() }.disabled(n.busy).keyboardShortcut(.defaultAction)
                         KNButton(t("common.later"), size: .large) { store.noticeDismiss() }.keyboardShortcut(.cancelAction)
                     }
                 }
-                .fixedSize().padding(.top, 26 * u).knItem()
+                .padding(.top, 26 * u).knItem()
             }
         }
         .onChange(of: store.stationNotice, initial: true) { _, v in if let v { notice = v } }
@@ -108,11 +108,11 @@ struct HomeDialogs: View {
                 }
                 .padding(.top, 16 * u).knItem()
             }
-            HStack(spacing: 10 * u) {
+            DialogActions {
                 KNButton(t("update.update2"), kind: .primary, size: .large) { app.updateReady = false; app.checkForUpdates() }.keyboardShortcut(.defaultAction)
                 KNButton(t("common.later"), size: .large) { app.updateReady = false }.keyboardShortcut(.cancelAction)
             }
-            .fixedSize().padding(.top, 26 * u).knItem()
+            .padding(.top, 26 * u).knItem()
         }
     }
 }

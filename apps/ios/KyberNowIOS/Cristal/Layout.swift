@@ -95,6 +95,19 @@ struct TouchLayout: Equatable {
         return .init(x: form == .phone ? size.width / 2 : p.x, y: p.y, side: b.side * unit)
     }
 
+    /// Une page sans le bloc : il attend juste au-dessus de l'écran.
+    var away: CrystalBlock.Place { .init(x: size.width / 2, y: -140 * unit, side: 104 * unit) }
+
+    /// Le cadre d'une page sans bloc.
+    func alone(_ centered: Bool) -> CGRect {
+        var r = journey(small: true)
+        let top = form == .phone ? origin.y + 108 * unit : form == .tabletUp ? point(0, 120).y : r.minY, left = form == .phone || form == .tabletUp ? r.minX : point(centered ? 120 : 52, 0).x
+        r.size.height += r.minY - top
+        r.size.width = centered && form != .phone ? size.width - 2 * left : r.maxX - left
+        r.origin = CGPoint(x: left, y: top)
+        return r
+    }
+
     /// Le cadre du texte d'un parcours (maquettes : `.q-col`).
     func journey(small: Bool) -> CGRect {
         let r: (x: CGFloat, y: CGFloat, right: CGFloat, bottom: CGFloat) = switch form {

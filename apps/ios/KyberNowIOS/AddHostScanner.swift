@@ -77,7 +77,7 @@ final class AddHostCamera: NSObject, ObservableObject, AVCaptureMetadataOutputOb
 }
 
 /// L'image de la caméra, tenue droite quelle que soit l'orientation.
-private final class AddHostPreviewView: UIView {
+final class AddHostPreviewView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
     var preview: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
     private var coordinator: AVCaptureDevice.RotationCoordinator?
@@ -105,7 +105,7 @@ private final class AddHostPreviewView: UIView {
     }
 }
 
-private struct AddHostCameraPreview: UIViewRepresentable {
+struct AddHostCameraPreview: UIViewRepresentable {
     @ObservedObject var camera: AddHostCamera
 
     func makeUIView(context: Context) -> AddHostPreviewView {

@@ -10,9 +10,19 @@ import SwiftUI
 /// Un texte et ses boutons face au bloc. Au téléphone, les boutons sont en bas,
 /// à portée de pouce, sur toute la largeur ; ailleurs, sous le texte. Quand le
 /// texte ne tient pas, le bloc rapetisse d'abord ; la page ne défile qu'ensuite.
+/// La place du texte : face au bloc, face au bloc plus petit, ou sans lui.
+enum JourneyRoom { case full, small, alone }
+
 struct Journey<Content: View, Actions: View, Foot: View>: View {
     let layout: TouchLayout
     let stage: StageDirector
+    var room = JourneyRoom.full
+    /// Le haut du texte, s'il n'est pas celui de sa place.
+    var top: CGFloat?
+    /// Ce que d'autres repères prennent en bas.
+    var low: CGFloat = 0
+    /// Sur iPad, tout au milieu (le viseur).
+    var centered = false
     var back: (() -> Void)?
     @ViewBuilder let content: () -> Content
     @ViewBuilder let actions: () -> Actions
@@ -24,11 +34,13 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     @Environment(\.knUnit) private var u
 
     private func frame(small: Bool) -> CGRect {
-        var r = layout.journey(small: small)
+        var r = room == .alone ? layout.alone(centered) : layout.journey(small: small || room == .small)
+        if let top { let y = layout.point(0, top).y; r.size.height += r.minY - y; r.origin.y = y }
+        r.size.height -= low * u
         r.size.height = min(r.height, max(0, keyboard - 10 * u - r.minY))
         return r
     }
-    private var small: Bool { needed > frame(small: false).height + 1 }
+    private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + 1 }
 
     var body: some View {
         let r = frame(small: small)
@@ -51,7 +63,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(k.layout.block(k.small ? .small : .journey), owner: id) }
+        .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(room == .alone ? k.layout.away : k.layout.block(k.small ? .small : .journey), owner: id) }
         .onDisappear { stage.pagePlace(nil, owner: id) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
@@ -70,7 +82,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     }
 
     private func wide(_ r: CGRect) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: centered ? .center : .leading, spacing: 0) {
             content()
             HStack(spacing: 10 * u, content: actions).padding(.top, (layout.form == .lying ? 14 : 28) * u)
             foot()
@@ -101,10 +113,12 @@ private struct Needed: ViewModifier {
 struct JourneyTitle: View {
     let text: String
     let layout: TouchLayout
-    init(_ text: String, _ layout: TouchLayout) { self.text = text; self.layout = layout }
+    var large: CGFloat?
+    init(_ text: String, _ layout: TouchLayout, size: CGFloat? = nil) { self.text = text; self.layout = layout; large = size }
     @Environment(\.knUnit) private var u
     var body: some View {
         let (size, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
+        let size = large ?? size
         ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 0.6 : 0), leading: leading, tracking: -0.028, lines: 3)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
@@ -115,9 +129,11 @@ struct JourneyLead: View {
     let text: String
     let layout: TouchLayout
     var color: Color?
+    var size: CGFloat?
     @Environment(\.knUnit) private var u
     var body: some View {
         let (size, top): (CGFloat, CGFloat) = switch layout.form { case .phone: (16, 10); case .lying: (15.5, 8); default: (17.5, 14) }
+        let size = self.size ?? size
         KNText(text, .body(size), color: color)
             .frame(maxWidth: 56 * KNText.width("0", .body(size)) * u, alignment: .leading)
             .padding(.top, top * u)
@@ -131,8 +147,8 @@ struct JourneyButton: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         let phone = layout.isPhone, lying = layout.form == .lying
-        KNButton(action.title, icon: action.icon, kind: action.kind == .primary ? .primary : .outline, size: lying ? .regular : .large,
-                 padding: phone ? 14 : lying ? 16 : nil, height: phone ? 52 : lying ? 44 : nil, wide: phone, action: action.run)
+        KNButton(action.title, icon: action.icon, kind: action.kind == .primary ? .primary : action.kind == .bare ? .bare : .outline, size: lying || action.kind == .bare ? .regular : .large,
+                 padding: phone ? 14 : lying ? 16 : nil, height: phone ? (action.kind == .bare ? 46 : 52) : lying ? 44 : nil, wide: phone, action: action.run)
             .fixedSize(horizontal: !phone, vertical: true)
             .disabled(!action.enabled)
             .modifier(DefaultKey(on: action.kind == .primary))

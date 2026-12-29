@@ -208,10 +208,11 @@ struct TouchPages: View {
         let board = HomeBoard(app: app, found: found, dark: dark || console)
         let scene = scene(board), picture = scene.picture != nil
         ZStack(alignment: .topLeading) {
+            steps.knTheme(app.journeying ? .spectre : board.tint, overPicture: picture)
             home(board)
-                .opacity(stage.homeShown ? 1 : 0)
-                .allowsHitTesting(stage.homeShown)
-                .accessibilityHidden(!stage.homeShown || app.panel != nil)
+                .opacity(stage.homeShown && !app.journeying ? 1 : 0)
+                .allowsHitTesting(stage.homeShown && !app.journeying)
+                .accessibilityHidden(!stage.homeShown || app.panel != nil || app.journeying)
                 .knTheme(board.tint, overPicture: picture)
             if let s = app.session { SessionPage(session: s, layout: layout, stage: stage).knTheme(s.host.crystal, overPicture: picture) }
             #if DEBUG
@@ -230,7 +231,17 @@ struct TouchPages: View {
         .environment(\.colorScheme, dark || console ? .dark : .light)
     }
 
-    private var console: Bool { app.session == nil && app.playstation.console(app.selected ?? UUID()) != nil }
+    /// Le premier lancement, puis un parcours : à la place de l'accueil.
+    @ViewBuilder private var steps: some View {
+        if app.session == nil {
+            if let p = app.journey.page { TouchJourney(model: app.journey, page: p, app: app, found: found, accounts: app.accounts, layout: layout, stage: stage).transition(.opacity) }
+            else if app.welcome.showing, app.launched { TouchWelcome(welcome: app.welcome, app: app, accounts: app.accounts, found: found, layout: layout, stage: stage).transition(.opacity) }
+        }
+    }
+
+    private var console: Bool { app.session == nil && !app.journeying && app.playstation.console(app.selected ?? UUID()) != nil }
+
+    private static let nowhere = UUID()
 
     @ViewBuilder private func home(_ board: HomeBoard) -> some View {
         switch app.homePage {
@@ -259,6 +270,16 @@ struct TouchPages: View {
             return BlockScene(id: h.id, tint: h.crystal, faded: { if case .problem = v.page { true } else { false } }(), dark: dark, picture: v.picture ?? app.store.imagery.cgImage(h.id))
         }
         #endif
+        if app.journeying {
+            var s = BlockScene(id: Self.nowhere, alive: false, dark: dark)
+            if let p = app.journey.page {
+                s.beam = p.beam
+                // L'ordinateur vient d'être ajouté, ou le compte d'arriver : sa dernière image.
+                if p == .added || p == .connected { (s.alive, s.picture) = (true, (app.journey.added ?? app.store.ordered.first?.id).flatMap { app.store.imagery.cgImage($0) }) }
+                if p == .accessGranted { s.glow = 0.5 }
+            } else if app.welcome.page == .intro { (s.alive, s.beam, s.opening) = (true, 1, 0.105) }
+            return s
+        }
         guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: dark) }
         switch app.homePage {
         case .password, .reinstalled: (s.alive, s.faded) = (true, true)
@@ -282,7 +303,7 @@ private struct HomeKeys: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-        .disabled(app.inSession || app.panel != nil || app.settingsPage != nil)
+        .disabled(app.inSession || app.journeying || app.panel != nil || app.settingsPage != nil)
     }
 
     private func move(_ step: Int) {

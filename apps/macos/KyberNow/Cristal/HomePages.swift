@@ -215,7 +215,21 @@ struct KNDialog<Content: View>: View {
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
 
+    #if os(iOS)
+    @Environment(\.touchLayout) private var layout
+    #endif
+
     var body: some View {
+        #if os(iOS)
+        if let layout, layout.isPhone || layout.form == .lying {
+            Sheet(shown: shown, layout: layout, gap: 0, scrolls: true, close: cancel, content: content).environment(\.rgPhone, true)
+        } else { window }
+        #else
+        window
+        #endif
+    }
+
+    private var window: some View {
         ZStack {
             if shown {
                 (fades ? kn.background.opacity(0.62) : KN.color(0x05070A, kn.dark ? 0.64 : 0.58))

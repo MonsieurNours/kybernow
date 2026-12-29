@@ -12,7 +12,9 @@ private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecra
 // MARK: - Ce que montre le bloc
 
 extension JourneyModel.Page {
+    #if os(macOS)
     var kind: HomeLayout.Kind { [.list, .join].contains(self) ? .small : .journey }
+    #endif
     /// La part éclairée de la coupe.
     var beam: Double {
         switch self {
@@ -32,8 +34,14 @@ extension JourneyModel.Page {
     }
 }
 
+enum JourneyWords {
+    /// « 7KD2-M9QX » se lit en deux groupes.
+    static func device(_ code: String?) -> String { (code ?? Accounts.deviceCode ?? "").replacingOccurrences(of: "-", with: " ") }
+}
+
 // MARK: - Les pages
 
+#if os(macOS)
 struct JourneyView: View {
     @ObservedObject var model: JourneyModel
     let page: JourneyModel.Page
@@ -164,8 +172,7 @@ struct JourneyView: View {
         }
     }
 
-    /// « 7KD2-M9QX » se lit en deux groupes.
-    static func device(_ code: String?) -> String { (code ?? Accounts.deviceCode ?? "").replacingOccurrences(of: "-", with: " ") }
+    static func device(_ code: String?) -> String { JourneyWords.device(code) }
 }
 
 // MARK: - Ajouter
@@ -234,12 +241,15 @@ private struct ComputerList: View {
         }
     }
 }
+#endif
 
 /// Un ordinateur trouvé, à ajouter.
 struct FoundRow: View {
     let name: String
     let detail: String
     var stele = false
+    /// Au téléphone : un peu plus serré.
+    var low = false
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -253,10 +263,10 @@ struct FoundRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 KNText(t("add.add"), .custom(15, weight: 600), color: kn.onFill, maxLines: 1)
-                    .padding(.horizontal, 18 * u).padding(.vertical, 12 * u)
+                    .padding(.horizontal, (low ? 14 : 18) * u).padding(.vertical, 12 * u)
                     .background { KNCutShape(radius: 6 * u, chamfer: 10 * u).fill(s.hover ? kn.fillHover : kn.fill) }
             }
-            .padding(EdgeInsets(top: 8 * u, leading: 16 * u, bottom: 8 * u, trailing: 18 * u))
+            .padding(EdgeInsets(top: (low ? 6 : 8) * u, leading: (low ? 14 : 16) * u, bottom: (low ? 6 : 8) * u, trailing: (low ? 14 : 18) * u))
             .frame(maxWidth: .infinity, minHeight: 78 * u)
             .background { let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular); r.fill(s.hover ? kn.relief : kn.surface.opacity(0.62)).overlay { r.strokeBorder(kn.accent.opacity(0.7), lineWidth: 1.5) } }
         }
@@ -265,9 +275,10 @@ struct FoundRow: View {
 }
 
 /// Déjà là : on le voit, sans rien à faire.
-private struct KnownRow: View {
+struct KnownRow: View {
     let host: Host
     let picture: CGImage?
+    var low = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
@@ -280,13 +291,14 @@ private struct KnownRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             KNText(t("add.alreadyAdded"), .custom(15, weight: 600), color: kn.muted, maxLines: 1)
         }
-        .padding(EdgeInsets(top: 8 * u, leading: 16 * u, bottom: 8 * u, trailing: 18 * u))
-        .frame(maxWidth: .infinity, minHeight: 68 * u)
+        .padding(EdgeInsets(top: (low ? 6 : 8) * u, leading: (low ? 14 : 16) * u, bottom: (low ? 6 : 8) * u, trailing: (low ? 14 : 18) * u))
+        .frame(maxWidth: .infinity, minHeight: (low ? 60 : 68) * u)
         .background { let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular); r.fill(kn.surface.opacity(0.62)).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
         .accessibilityElement(children: .combine)
     }
 }
 
+#if os(macOS)
 /// Quatre groupes à comparer, et où les lire dans Admin.
 private struct CheckComputer: View {
     @ObservedObject var model: JourneyModel
@@ -369,18 +381,20 @@ private struct JoinPage: View {
         .onChange(of: share.code) { _, _ in share.codeChanged() }
     }
 }
+#endif
 
 /// Six cases, et un champ invisible par-dessus.
-private struct CodeEntry: View {
+struct CodeEntry: View {
     @Binding var code: String
     let wrong: Bool
+    var size: CGFloat = 32
     let submit: () -> Void
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.knFrozen) private var frozen
     var body: some View {
-        let digits = Array(code.filter(\.isNumber)), size: CGFloat = 32
+        let digits = Array(code.filter(\.isNumber))
         HStack(spacing: 5 * u) {
             ForEach(0..<6, id: \.self) { i in
                 if i == 3 { Color.clear.frame(width: 0.3 * size * u, height: 1) }
@@ -394,7 +408,11 @@ private struct CodeEntry: View {
         }
         .accessibilityHidden(true)
         .overlay {
-            TextField("", text: $code).textFieldStyle(.plain).font(.system(size: 24)).foregroundStyle(.clear).tint(.clear).focusEffectDisabled()
+            TextField("", text: $code)
+                #if os(iOS)
+                .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                #endif
+                .textFieldStyle(.plain).font(.system(size: 24)).foregroundStyle(.clear).tint(.clear).focusEffectDisabled()
                 .focused($focused).onSubmit(submit).opacity(0.02)
                 .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
                 .accessibilityLabel(Text(verbatim: t("join.sixDigitCode")))
@@ -405,6 +423,7 @@ private struct CodeEntry: View {
     }
 }
 
+#if os(macOS)
 // MARK: - Compte
 
 private struct ConnectedPage: View {
@@ -560,9 +579,11 @@ struct WelcomePage: View {
         .accessibilityElement(children: .combine)
     }
 }
+#endif
 
 // MARK: - Les pièces
 
+#if os(macOS)
 struct JourneyHead: View {
     let title: String
     let text: String?
@@ -581,6 +602,8 @@ struct JourneyActions<Content: View>: View {
     @Environment(\.knUnit) private var u
     var body: some View { HStack(spacing: 10 * u, content: content).fixedSize().padding(.top, top * u) }
 }
+
+#endif
 
 /// « En attente… » : le voyant, ce que l'on attend, et une précision.
 struct JourneyWait: View {
@@ -664,6 +687,9 @@ struct JourneyField: View {
             KNText(label, .custom(plain ? 14 : 14.5, weight: 600)).accessibilityHidden(true)
             Group { if secret, !shown { SecureField("", text: $text) } else { TextField("", text: $text) } }
                 .textFieldStyle(.plain).autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(mono || secret ? .never : .words)
+                #endif
                 .font(Font(style.scaled(u).font())).foregroundStyle(kn.text)
                 .focused($focused).focusEffectDisabled().onSubmit(submit)
                 .background(alignment: .leading) { if text.isEmpty { KNText(prompt, style, color: kn.faint, maxLines: 1).accessibilityHidden(true) } }
