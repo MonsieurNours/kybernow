@@ -45,6 +45,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/status", get(status))
         .route("/api/local/state", get(local_state))
         .route("/api/local/end", post(local_end))
+        .route("/api/local/recording/stop", post(local_recording_stop))
+        .route("/api/local/startup", post(local_startup))
         .route("/api/local/pair/{id}/{action}", post(local_pair_answer))
         .route("/api/local/update", get(local_update))
         .route("/api/local/update/check", post(local_update_check))
@@ -467,8 +469,9 @@ pub(crate) fn local_only(s: &AppState, peer: SocketAddr, headers: &HeaderMap) ->
 
 /// État résumé pour l'icône de la zone de notification, réservé à l'ordinateur
 /// lui-même : serveur en marche ou non, session d'un appareil en cours ou non.
-/// Les demandes d'appairage y sont sans leur code : l'icône renvoie à la
-/// console pour le comparer à celui de l'appareil.
+/// Les demandes d'appairage y sont avec leur code, à comparer à celui que
+/// montre l'appareil ; on ne l'accepte que dans la console. Sans leur code
+/// pendant un prêt : c'est l'ami qui a l'ordinateur.
 async fn local_state(
     State(s): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -486,11 +489,18 @@ async fn local_state(
     })
     .await?;
     let user = display["user"].as_str().map(str::to_owned);
+    let lent = s.lend.loan().is_some();
     let requests: Vec<Value> = s
         .pairing
         .pending()
         .into_iter()
-        .map(|r| json!({ "id": r.id, "name": r.name, "kind": r.kind, "expires_at": r.expires_at }))
+        .map(|r| {
+            let mut request = json!({ "id": r.id, "name": r.name, "kind": r.kind, "expires_at": r.expires_at });
+            if !lent {
+                request["code"] = json!(r.code);
+            }
+            request
+        })
         .collect();
     Ok(Json(json!({
         "service": service_state,
@@ -512,6 +522,7 @@ async fn local_state(
         "share_enabled": share_api::enabled(&s),
         // Prêt de l'ordinateur : la vue du prêt (icône).
         "lend": lend_api::view(&s),
+        "recording": crate::recording::for_icon(&s),
         // Hors de chez vous : adresse du relais, accès, état (icône).
         "relay": s.relay.brief(&s, &s.settings.lock().unwrap().relay.clone()),
     })))
@@ -526,6 +537,39 @@ async fn local_end(
 ) -> ApiResult<Json<Value>> {
     local_only(&s, peer, &headers)?;
     end_session(State(s)).await
+}
+
+#[derive(Deserialize)]
+struct StartupBody {
+    on: bool,
+}
+
+/// « Démarrer avec l'ordinateur », depuis l'icône (Station Linux : Admin tient
+/// ce réglage ; sous Windows et sur Mac, l'icône le change elle-même).
+async fn local_startup(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<StartupBody>,
+) -> ApiResult<Json<Value>> {
+    local_at_the_desk(&s, peer, &headers, rights::Doubt::Allow).await?;
+    blocking(move || {
+        s.autostart.set(body.on)?;
+        Ok(Json(json!({ "with_computer": s.autostart.state() })))
+    })
+    .await
+}
+
+/// « Arrêter l'enregistrement », depuis l'icône : la personne devant l'écran
+/// peut toujours faire cesser l'enregistrement de son ordinateur.
+async fn local_recording_stop(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    local_only(&s, peer, &headers)?;
+    crate::recording::stop(&s, crate::recording::EndReason::Stopped).await;
+    Ok(Json(crate::recording::for_icon(&s)))
 }
 
 /// État de la mise à jour pour la fenêtre de l'icône (Station Mac), avec
@@ -1893,6 +1937,10 @@ struct HeartbeatBody {
     /// Politique du profil choisi en ce moment (voir `PrepareBody`).
     #[serde(default)]
     mode_policy: Option<PolicyChoice>,
+    /// Sessions inactives (docs/sessions-inactives.md) ; absent : l'app ne
+    /// sait pas prévenir, sa session n'est jamais fermée.
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    idle: Option<crate::idle::Report>,
 }
 
 #[derive(Deserialize)]
@@ -1950,6 +1998,20 @@ async fn stream_heartbeat(
     s.audio.heartbeat();
     s.foreground.touch();
     let end = s.activity.heartbeat(&user, device, body.latency_ms, body.profile);
+    // Sessions inactives : seulement pour la session en cours, et jamais par-dessus
+    // une fin déjà demandée (Admin, un autre appareil prend la main).
+    let who = s.activity.live().filter(|l| activity::Activity::is_live(l, &user, device)).map(|l| format!("host:{}:{}", l.started_at, l.device_id));
+    let idle = match &who {
+        Some(who) if end => s.idle.ended(who),
+        Some(who) => crate::idle::beat(&s, who, body.idle, crate::idle::host_hold(&s)),
+        None => crate::idle::Say::Nothing,
+    };
+    if let crate::idle::Say::Ended { minutes } = idle
+        && !end
+    {
+        s.activity.end_idle(&user, device, minutes);
+    }
+    let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
     let observed = if active { s.display.observed() } else { None };
     let mut answer = json!({
@@ -1967,6 +2029,9 @@ async fn stream_heartbeat(
     // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
     if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {
         answer["lend"] = lend;
+    }
+    if let Some(idle) = idle.to_json() {
+        answer["idle"] = idle;
     }
     // Le titre choisi à l'accueil : ce qu'il devient, absent sans titre.
     if let Some(title) = device.and_then(|d| s.launcher.title_for(d)) {

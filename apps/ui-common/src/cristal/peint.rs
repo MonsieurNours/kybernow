@@ -426,7 +426,9 @@ impl Walk<'_> {
         if s.sticky && self.scroller.1 > 0.0 {
             // Collé au haut de la zone tant que son parent est là.
             let p = &self.p.tree.boxes[b.holder];
-            let room = (p.y + p.h() - p.layout.padding.bottom - y - h).max(0.0);
+            // Le parent qui défile lui-même va jusqu'au bout de son contenu.
+            let long = if p.style.lay.overflow.y == Overflow::Scroll { p.overflow().1 } else { 0.0 };
+            let room = (p.y + p.h() + long - p.layout.padding.bottom - y - h).max(0.0);
             t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room));
         }
         let t = self.matrix(&s, x, y, w, h, t);
@@ -711,6 +713,9 @@ impl Walk<'_> {
             _ => (o.w, o.h),
         };
         let (dx, dy) = (l.pos.0.get(o.w - w), l.pos.1.get(o.h - h));
+        // Plus grande que son cadre et sans répétition, une image se décale au pixel.
+        let set = |d: f32| if d < 0.0 && !l.repeat { d.round() } else { d };
+        let (dx, dy) = (set(dx), set(dy));
         let one = |x: f32, y: f32, out: &mut Vec<Op>| {
             if let Image::Url(u) = &l.image {
                 if let Some(p) = path {
@@ -718,8 +723,16 @@ impl Walk<'_> {
                 }
             } else if let Some(g) = gradient(&l.image, o.x + x, o.y + y, w, h) {
                 let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5;
-                let p = if whole || path.is_none() { path.clone() } else { opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path()) };
-                fill_op(out, p, g, t, false, o.plain());
+                if whole || path.is_none() { return fill_op(out, path.clone(), g, t, false, o.plain()) }
+                // Un morceau de fond ne sort pas de son cadre, même plus grand que lui.
+                let (l, r) = (x.max(0.0), (x + w).min(o.w));
+                let (a, b) = (y.max(0.0), (y + h).min(o.h));
+                if r <= l || b <= a { return }
+                let p = opt(Round { x: o.x + l, y: o.y + a, w: r - l, h: b - a, r: [(0.0, 0.0); 4] }.path());
+                if o.plain() { return fill_op(out, p, g, t, false, true) }
+                let mut inner = Vec::new();
+                fill_op(&mut inner, p, g, t, false, false);
+                group_op(out, Group { ops: inner, opacity: 1.0, clip: path.as_ref().and_then(|p| (**p).clone().transform(t)).map(Rc::new), ..Group::default() }, t);
             }
         };
         if l.repeat && w > 0.5 && h > 0.5 && (w < o.w - 0.5 || h < o.h - 0.5) {
@@ -859,6 +872,9 @@ impl Walk<'_> {
             }
             if let Ink::Color(c) = s.stroke && s.stroke_width > 0.0 {
                 let width = s.stroke_width;
+                // Un cercle au trait fin se trace à sa taille réelle : ses lignes brisées en dépendent.
+                let round = (x.tag == "circle" && t.kx == 0.0 && t.ky == 0.0 && t.sx == t.sy && width * t.sx < 1.0 && s.dashes.is_empty()).then(|| PathBuilder::from_circle(a("cx") * t.sx + t.tx, a("cy") * t.sy + t.ty, a("r") * t.sx)).flatten();
+                let (p, t, width) = match round { Some(q) => (Rc::new(q), Transform::identity(), width * t.sx), None => (p, t, width) };
                 let dash = if s.dashes.is_empty() { None } else { let mut d = s.dashes.to_vec(); if d.len() % 2 == 1 { d.extend_from_within(..) } StrokeDash::new(dashes(d, x, &p), s.dash_offset * path_scale(x, &p)) };
                 let stroke = Stroke { width, line_cap: if s.round_cap { tiny_skia::LineCap::Round } else { tiny_skia::LineCap::Butt }, line_join: if s.round_join { tiny_skia::LineJoin::Round } else { tiny_skia::LineJoin::Miter }, miter_limit: 4.0, dash };
                 let fixed = s.fixed_stroke || x.attr("vector-effect") == Some("non-scaling-stroke");
@@ -905,6 +921,9 @@ impl Walk<'_> {
                 early.push((z.unwrap(), k));
             } else if c.positioned || c.stacks() || z.is_some() {
                 late.push((z.unwrap_or(0), k));
+            } else if let Some(z) = self.p.tree.boxes[k].kids.iter().filter_map(|n| { let c = self.style(*n); c.z.filter(|z| *z > 0 && c.positioned) }).max() {
+                // Il ne fait que porter un élément qui passe devant : c'est parmi ses voisins que celui-ci se range.
+                late.push((z, k));
             }
         }
         early.sort_by_key(|k| k.0);
@@ -1218,6 +1237,12 @@ pub fn set_picture(name: &str, p: Option<Pixmap>) {
     });
 }
 
+/// Une image que l'app dessine elle-même, refaite seulement quand `key` change.
+pub fn set_picture_once(name: &str, key: u32, draw: impl FnOnce() -> Option<Pixmap>) {
+    thread_local!(static KEYS: RefCell<HashMap<String, u32>> = RefCell::default());
+    if KEYS.with_borrow_mut(|k| k.insert(name.into(), key)) != Some(key) { set_picture(name, draw()) }
+}
+
 fn whole(name: &str) -> Option<Rc<Pixmap>> {
     if let Some(p) = PICTURES.with_borrow(|s| s.whole.get(name).cloned()) {
         return Some(p);
@@ -1455,9 +1480,15 @@ impl Surface {
             }
             What::Stroke { path, color, stroke } => {
                 // Le trait devient une forme, dans le repère du dessin, assez finement pour l'échelle de l'écran.
-                let k = o.t.sx.hypot(o.t.ky).max(1.0);
+                let k = o.t.sx.hypot(o.t.ky);
                 // Des tirets tous hors du trait : rien à peindre.
                 let p = match &stroke.dash { Some(d) => path.dash(d, k), None => Some((**path).clone()) };
+                // Plus fin qu'un pixel, un navigateur trace une ligne d'un pixel, plus claire d'autant.
+                if stroke.width * (o.t.sx.hypot(o.t.ky) + o.t.sy.hypot(o.t.kx)) / 2.0 < 1.0 {
+                    let thin = Stroke { dash: None, ..stroke.clone() };
+                    if let Some(p) = p { self.pix.stroke_path(&p, &paint(&Fill::Color(*color), true), &thin, o.t.post_translate(-self.ox as f32, -self.oy as f32), None) }
+                    return;
+                }
                 if let Some(s) = p.and_then(|p| p.stroke(stroke, k)) {
                     self.fill(&edges(&s, o.t), false, &Fill::Color(*color), o.t);
                 }
@@ -1846,16 +1877,95 @@ impl Surface {
 }
 
 /// Les bords d'une forme, comme les pose Skia (donc Chrome) : la hauteur de chaque sommet se cale au quart de pixel, sauf
-/// pour un rectangle droit. Sans cela, les traits des pictogrammes diffèrent d'un seizième de teinte.
+/// pour un rectangle droit ; une courbe se coupe en peu de morceaux, que l'œil ne voit pas, mais qui se retrouvent ici.
 fn edges(p: &Path, t: Transform) -> Vec<[f32; 4]> {
+    use tiny_skia::{PathSegment as S, Point};
     let b = p.bounds();
-    let mut l = aire::flatten(p, t);
     let straight = p.points().len() <= 5 && t.kx == 0.0 && t.ky == 0.0 && p.points().iter().all(|q| (q.x == b.left() || q.x == b.right()) && (q.y == b.top() || q.y == b.bottom()));
-    if !straight {
-        let q = |y: f32| (y * 4.0).round() / 4.0;
-        l.iter_mut().for_each(|l| (l[1], l[3]) = (q(l[1]), q(l[3])));
+    if straight { return aire::flatten(p, t) }
+    let q = |y: f32| (y * 4.0).round() / 4.0;
+    let m = |mut p: Point| { t.map_point(&mut p); (p.x, p.y) };
+    let mut o: Vec<[f32; 4]> = Vec::with_capacity(p.points().len() * 3);
+    let (mut at, mut start) = ((0f32, 0f32), (0f32, 0f32));
+    let line = |o: &mut Vec<[f32; 4]>, a: (f32, f32), b: (f32, f32)| if q(a.1) != q(b.1) { o.push([a.0, q(a.1), b.0, q(b.1)]) };
+    for s in p.segments() {
+        match s {
+            S::MoveTo(p) => { line(&mut o, at, start); at = m(p); start = at }
+            S::LineTo(p) => { let b = m(p); line(&mut o, at, b); at = b }
+            S::QuadTo(b, c) => { let (b, c) = (m(b), m(c)); curve(&mut o, &[at, b, c]); at = c }
+            S::CubicTo(b, c, d) => { let (b, c, d) = (m(b), m(c), m(d)); curve(&mut o, &[at, b, c, d]); at = d }
+            S::Close => { line(&mut o, at, start); at = start }
+        }
     }
-    l
+    line(&mut o, at, start);
+    o
+}
+
+/// Une courbe, coupée là où elle change de sens en hauteur, puis en deux, quatre, huit morceaux selon sa flèche.
+fn curve(o: &mut Vec<[f32; 4]>, p: &[(f32, f32)]) {
+    let y = |i: usize| p[i].1;
+    let mut cuts = vec![0.0f32];
+    if p.len() == 3 {
+        let d = y(0) - 2.0 * y(1) + y(2);
+        if d != 0.0 { cuts.push((y(0) - y(1)) / d) }
+    } else {
+        let (a, b, c) = (y(3) - y(0) + 3.0 * (y(1) - y(2)), 2.0 * (y(0) - 2.0 * y(1) + y(2)), y(1) - y(0));
+        if a.abs() < 1e-6 { if b != 0.0 { cuts.push(-c / b) } } else {
+            let d = b * b - 4.0 * a * c;
+            if d > 0.0 { let r = d.sqrt(); let (u, v) = ((-b - r) / (2.0 * a), (-b + r) / (2.0 * a)); cuts.push(u.min(v)); cuts.push(u.max(v)) }
+        }
+    }
+    cuts.retain(|t| *t >= 0.0 && *t < 1.0);
+    cuts.push(1.0);
+    for w in cuts.windows(2) {
+        if w[1] - w[0] < 1e-5 { continue }
+        let mut c = piece(p, w[0], w[1]);
+        let down = c[0].1 <= c[c.len() - 1].1;
+        if !down { c.reverse() }
+        let k = |v: f32| (v * 256.0) as i64;
+        let bend = |f: &dyn Fn(usize) -> f32| if c.len() == 3 { (2 * k(f(1)) - k(f(0)) - k(f(2))) >> 2 } else {
+            let (a, b, d, e) = (k(f(0)), k(f(1)), k(f(2)), k(f(3)));
+            (((a * 8 - b * 15 + 6 * d + e) * 19) >> 9).abs().max((((a + 6 * b - d * 15 + e * 8) * 19) >> 9).abs())
+        };
+        let (dx, dy) = (bend(&|i| c[i].0).abs(), bend(&|i| c[i].1).abs());
+        let far = ((dx.max(dy) + dx.min(dy) / 2 + 16) >> 5) as u32;
+        let shift = ((32 - far.leading_zeros()) / 2 + (c.len() == 4) as u32).clamp(1, 6);
+        let n = 1u32 << shift;
+        let q = |y: f32| (y * 4.0).round() / 4.0;
+        let end = q(c[c.len() - 1].1);
+        // Le premier sommet se cale, et entraîne les suivants.
+        let shift_y = q(c[0].1) - c[0].1;
+        let (mut from, mut old) = ((c[0].0, q(c[0].1)), c[0]);
+        for i in 1..=n {
+            let new = if i == n { c[c.len() - 1] } else { let p = point(&c, i as f32 / n as f32); (p.0, p.1 + shift_y) };
+            let mut to = (new.0, q(new.1).min(end));
+            // Un long morceau s'arrête sur une ligne entière.
+            if c.len() == 3 && i < n && new.1 - old.1 >= 2.0 {
+                let y = new.1.round().min(end);
+                if new.1 != from.1 { to = (new.0 - (new.0 - from.0) / (new.1 - from.1) * (new.1 - y), y) }
+            }
+            old = new;
+            if to.1 <= from.1 && i < n { continue }
+            if to.1 > from.1 { o.push(if down { [from.0, from.1, to.0, to.1] } else { [to.0, to.1, from.0, from.1] }) }
+            from = to;
+        }
+    }
+}
+fn point(p: &[(f32, f32)], t: f32) -> (f32, f32) {
+    let s = 1.0 - t;
+    let k: &[f32] = &if p.len() == 3 { [s * s, 2.0 * s * t, t * t, 0.0] } else { [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t] };
+    p.iter().zip(k).fold((0.0, 0.0), |a, (p, k)| (a.0 + p.0 * k, a.1 + p.1 * k))
+}
+/// Le morceau d'une courbe entre deux instants.
+fn piece(p: &[(f32, f32)], a: f32, b: f32) -> Vec<(f32, f32)> {
+    if a == 0.0 && b == 1.0 { return p.to_vec() }
+    let mix = |p: (f32, f32), q: (f32, f32), t: f32| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
+    // Un point de contrôle est la forme polaire de la courbe : `b` pris autant de fois que son rang, `a` le reste.
+    (0..p.len()).map(|i| {
+        let mut l = p.to_vec();
+        for r in 0..p.len() - 1 { let t = if r < i { b } else { a }; l = l.windows(2).map(|w| mix(w[0], w[1], t)).collect() }
+        l[0]
+    }).collect()
 }
 
 /// La couverture d'une forme, pixel par pixel.
@@ -1906,7 +2016,8 @@ fn paint(i: &Fill, aa: bool) -> Paint<'static> {
             tiny_skia::RadialGradient::new(c, c, b, list(stops, 0.0, b), SpreadMode::Pad, Transform::from_row(r.0, 0.0, 0.0, r.1, at.0, at.1))
         }
     };
-    Paint { shader: shader.unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT)), anti_alias: aa, ..Paint::default() }
+    // Un dégradé se calcule en nombres à virgule : en entiers, chaque voile superposé éclaircit d'un niveau.
+    Paint { force_hq_pipeline: !matches!(i, Fill::Color(_)), shader: shader.unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT)), anti_alias: aa, ..Paint::default() }
 }
 
 fn kernel(sigma: f32) -> Vec<f32> {

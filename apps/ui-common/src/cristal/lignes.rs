@@ -471,7 +471,7 @@ pub fn extents(s: &Computed) -> (f32, f32) {
 pub fn line_height(s: &Computed) -> f32 {
     match s.line_height {
         LineHeight::Normal => { let (a, d) = lettres::metrics(&s.font); a + d }
-        LineHeight::Times(n) => (n * s.font.size * 64.0).floor() / 64.0,
+        LineHeight::Times(n) => (n as f64 * s.font.size as f64 * 64.0 + 0.001).floor() as f32 / 64.0,
         LineHeight::Px(v) => v,
     }
 }

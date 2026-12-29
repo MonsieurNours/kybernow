@@ -26,8 +26,8 @@ pub trait Card {
     fn destroy(&self, texture: *mut c_void);
     /// `rect` : x, y, largeur, hauteur ; `pitch` : octets par ligne.
     fn update(&self, texture: *mut c_void, rect: [i32; 4], pixels: *const u8, pitch: usize);
-    /// Pose la texture sur toute la fenêtre.
-    fn copy(&self, texture: *mut c_void);
+    /// Pose la texture sur toute la fenêtre. `opacity` : de 0 à 1 ; `down` : décalée vers le bas, en parts de la hauteur.
+    fn copy(&self, texture: *mut c_void, opacity: f32, down: f32);
     /// Remplit la fenêtre, mêlé à ce qui est dessous.
     fn fill(&self, color: [u8; 4]);
     fn say(&self, warn: bool, text: &str);
@@ -80,6 +80,8 @@ pub struct Sheet {
     small: bool,
     frame: Option<Frame>,
     look: Option<Look>,
+    /// L'interface apparaît encore, à l'ouverture de l'app.
+    fading: bool,
     cost: Cost,
 }
 
@@ -97,7 +99,7 @@ struct Cost {
 impl Sheet {
     pub fn new(win: Window, small: bool) -> Sheet {
         prepare(small);
-        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
+        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, fading: false, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
     }
 
     /// L'heure de cet écran, en millisecondes.
@@ -107,7 +109,7 @@ impl Sheet {
 
     /// Quelque chose bouge : une autre image est attendue tout de suite.
     pub fn moving(&self) -> bool {
-        self.win.moving() || self.frame.is_none_or(|f| f.moving)
+        self.win.moving() || self.fading || self.frame.is_none_or(|f| f.moving)
     }
 
     /// Dessine l'interface si elle a changé, et avance le bloc. Vrai : la fenêtre doit être présentée.
@@ -136,7 +138,8 @@ impl Sheet {
         }
         let was = self.frame;
         self.advance(ui, card, now);
-        let changed = !cuts.is_empty() || self.frame.is_some_and(|f| f.moving) || was.map(|f| (f.phase, f.n)) != self.frame.map(|f| (f.phase, f.n));
+        let changed = !cuts.is_empty() || ui.veil().0 < 1.0 || self.frame.is_some_and(|f| f.moving) || was.map(|f| (f.phase, f.n)) != self.frame.map(|f| (f.phase, f.n));
+        self.fading = ui.veil().0 < 1.0;
         self.measure(card, begun, changed);
         changed
     }
@@ -181,6 +184,8 @@ impl Sheet {
                 }
             }
         }
+        // Prêt à s'allumer : ses textures sont là, ou il n'y en aura pas.
+        if self.broken || self.slab.as_ref().is_some_and(|s| s.warm) || self.begun.elapsed().as_millis() > 2500 { ui.ready() }
         let wanted = ui.backdrop.clone().map(|n| { let v = version_of(&n); (n, v) });
         let Some(s) = &mut self.slab else {
             let size = wanted.as_ref().and_then(|(n, _)| load_picture(n)).map(|p| (p.width() as f64, p.height() as f64));
@@ -247,7 +252,8 @@ impl Sheet {
             _ => {}
         }
         if !self.tex.is_null() && f.phase != Phase::Gone {
-            card.copy(self.tex);
+            let (opacity, down) = ui.veil();
+            if opacity > 0.0 { card.copy(self.tex, opacity, down / ui.size.1.max(1.0)) }
         }
     }
 

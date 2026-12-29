@@ -21,6 +21,7 @@ pub mod focus;
 pub mod frames;
 pub mod gamepads;
 pub mod i18n;
+pub mod idle;
 pub mod input;
 pub mod invite;
 pub mod journal;

@@ -426,6 +426,8 @@ pub struct NetInfo {
     pub band: Option<String>,
     /// Le nom du Wi-Fi en service (NetworkManager ; `None` sans nmcli) : le réseau du test du profil Auto.
     pub ssid: Option<String>,
+    /// L'adresse de l'appareil sur son réseau ; vide : aucune.
+    pub address: String,
 }
 
 /// Ce que sait faire cet appareil (Réglages de l'app › « Cet appareil »).
@@ -1798,6 +1800,12 @@ impl SessionUi {
 /// Étapes de l'ajout d'un ordinateur.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AddStep {
+    /// Les ordinateurs du réseau et les autres façons d'ajouter : rien n'est demandé à personne tant que l'on n'a pas choisi.
+    List,
+    /// Le lien d'Admin, collé.
+    Link,
+    /// L'ordinateur vient d'être ajouté (son identifiant).
+    Added(String),
     /// Le code à six chiffres, présenté à chaque Station trouvée.
     Code,
     /// Prêt de l'ordinateur : « Avec un compte d'ami » (une Station du réseau, l'identifiant, le mot de passe).
@@ -1822,6 +1830,16 @@ pub struct AddState {
     pub code: String,
     /// Stations à qui le code a été présenté : (nom, adresse).
     pub asked: Vec<(String, String)>,
+    /// L'adresse du seul ordinateur à qui le code est destiné ; `None` : à tous (ancien parcours).
+    pub only: Option<String>,
+    /// Le nom de l'ordinateur choisi.
+    pub name: String,
+    /// La demande n'a pas abouti : refusée, expirée, sans réponse. `message` dit pourquoi.
+    pub declined: bool,
+    /// L'empreinte n'est pas la même que dans Admin.
+    pub differs: bool,
+    /// Le lien collé.
+    pub link: String,
     pub address: String,
     /// L'adresse MAC en cours de saisie (`AddStep::Mac`).
     pub mac: String,
@@ -2215,6 +2233,8 @@ pub struct SetupState {
     pub bt_listening: bool,
     pub wifi: Vec<WifiNet>,
     pub wifi_scanning: bool,
+    /// Le Wi-Fi demandé alors qu'un câble est branché.
+    pub by_wifi: bool,
     /// Réseau choisi (mot de passe en cours de saisie).
     pub wifi_pick: Option<usize>,
     pub password: String,
@@ -2233,7 +2253,7 @@ pub struct SetupState {
 
 impl Default for SetupState {
     fn default() -> Self {
-        Self { active: false, step: SetupStep::Controller, bt: Vec::new(), bt_listening: false, wifi: Vec::new(), wifi_scanning: false, wifi_pick: None, password: String::new(), shift: false, net_message: None, net_busy: false, lang: 1, usage: 0, country: crate::country::for_language("fr"), zone: crate::country::for_language("fr").zones[0], country_chosen: false }
+        Self { active: false, step: SetupStep::Controller, bt: Vec::new(), bt_listening: false, wifi: Vec::new(), wifi_scanning: false, by_wifi: false, wifi_pick: None, password: String::new(), shift: false, net_message: None, net_busy: false, lang: 1, usage: 0, country: crate::country::for_language("fr"), zone: crate::country::for_language("fr").zones[0], country_chosen: false }
     }
 }
 
@@ -2555,6 +2575,9 @@ pub enum Action {
     /// Présenter le code aux Stations trouvées (et à `address`, si donnée).
     StartPairing,
     StopPairing,
+    /// « Coller » : le lien du presse-papiers ; puis le lien, à lire.
+    PasteLink,
+    PastedLink(String),
     PairAddress { address: String, port: u16, fingerprint: String },
     Probe { address: String, port: u16 },
     Wake(String),
@@ -3057,6 +3080,11 @@ impl App {
                 step: AddStep::Code,
                 code: String::new(),
                 asked: Vec::new(),
+                only: None,
+                name: String::new(),
+                declined: false,
+                differs: false,
+                link: String::new(),
                 address: String::new(),
                 mac: String::new(),
                 message: None,
@@ -3325,6 +3353,7 @@ impl App {
                 AddStep::Code => {
                     if self.new_found().is_empty() { Target::AddByAddress } else { Target::AddFound(0) }
                 }
+                AddStep::List | AddStep::Link | AddStep::Added(_) => Target::Back,
                 AddStep::Address | AddStep::Mac => Target::KeyOk,
                 AddStep::Verify { .. } => Target::VerifyOk,
                 AddStep::Friend => match (self.layout.console(), self.friend.field) {
@@ -3650,13 +3679,8 @@ impl App {
             SetupStep::Usage => {
                 self.store.app.interface = if self.setup.usage == 0 { "tv".into() } else { "desktop".into() };
                 acts.push(Action::Save);
+                // L'ordinateur : ceux du réseau, puis le code à comparer pour celui que l'on choisit.
                 self.setup.step = SetupStep::Computer;
-                // L'ordinateur : l'écran d'ajout par code, puis la fin.
-                self.add.step = AddStep::Code;
-                self.add.message = None;
-                self.go(Screen::Add);
-                acts.push(Action::StartPairing);
-                return acts;
             }
             SetupStep::Computer => {
                 return self.finish_setup();
@@ -4063,10 +4087,19 @@ impl App {
             }
             Screen::Add if matches!(self.add.step, AddStep::Ps(_)) => self.ps_back().unwrap_or_default(),
             Screen::Add => match self.add.step {
-                AddStep::Code if self.setup.active => self.finish_setup(),
-                AddStep::Code => {
-                    self.go(Screen::Home);
+                // Le premier réglage d'un boîtier : la liste, puis l'étape d'avant.
+                AddStep::Code if self.setup.active => {
+                    self.go(Screen::Setup);
                     vec![Action::StopPairing]
+                }
+                AddStep::Code => {
+                    self.add.step = AddStep::List;
+                    self.go(Screen::Add);
+                    vec![Action::StopPairing]
+                }
+                AddStep::List | AddStep::Added(_) => {
+                    self.go(Screen::Home);
+                    Vec::new()
                 }
                 AddStep::Mac => {
                     self.leave_mac();
@@ -4089,8 +4122,8 @@ impl App {
                     Vec::new()
                 }
                 _ => {
-                    self.add.step = AddStep::Code;
-                    self.add.message = None;
+                    self.add.step = AddStep::List;
+                    (self.add.message, self.add.busy, self.add.differs) = (None, false, false);
                     self.go(Screen::Add);
                     Vec::new()
                 }
@@ -4526,12 +4559,16 @@ impl App {
             Target::Found(i) | Target::AddFound(i) => {
                 let Some(f) = self.new_found().get(i).map(|f| (*f).clone()) else { return Vec::new() };
                 self.start_add();
-                self.add.message = Some(format!("{} {}", tr("Code présenté à", "Code shown to"), f.name));
-                vec![Action::StartPairing]
+                // Le code n'est montré qu'à l'ordinateur choisi.
+                self.add.only = Some(f.address.clone());
+                self.add.asked.clear();
+                self.add.name = f.name.clone();
+                vec![Action::StopPairing, Action::StartPairing]
             }
             Target::AddCard => {
                 self.start_add();
-                vec![Action::StartPairing]
+                self.add.step = AddStep::List;
+                Vec::new()
             }
             Target::JoinCard => self.start_join(),
             Target::JoinCode => {
@@ -4749,7 +4786,7 @@ impl App {
                 self.add.step = AddStep::Code;
                 self.add.code = crate::model::pair_code();
                 self.add.started = Instant::now();
-                self.add.message = Some(format!("{} {address}", tr("Code présenté à", "Code shown to")));
+                (self.add.name, self.add.declined, self.add.message) = (address.clone(), false, None);
                 self.go(Screen::Add);
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
@@ -5014,7 +5051,7 @@ impl App {
     }
 
     /// L'écran Langue de Link OS : la langue choisie propose son pays, tant qu'on n'en a pas choisi un.
-    fn setup_lang(&mut self, i: usize) {
+    pub fn setup_lang(&mut self, i: usize) {
         self.setup.lang = i;
         if !self.setup.country_chosen {
             let c = crate::country::for_language(if i == 0 { "en" } else { "fr" });
@@ -5024,7 +5061,7 @@ impl App {
     }
 
     /// « Pays » de l'écran Langue : le suivant (`dir` 1) ou le précédent (-1) ; son premier fuseau.
-    fn setup_country(&mut self, dir: i32) -> Vec<Action> {
+    pub fn setup_country(&mut self, dir: i32) -> Vec<Action> {
         let all = crate::country::COUNTRIES;
         let i = all.iter().position(|c| c.code == self.setup.country.code).unwrap_or(0);
         let c = &all[cycle(i, all.len(), dir)];
@@ -5035,7 +5072,7 @@ impl App {
     }
 
     /// « Fuseau horaire » de l'écran Langue (pays à plusieurs fuseaux).
-    fn setup_zone(&mut self, dir: i32) -> Vec<Action> {
+    pub fn setup_zone(&mut self, dir: i32) -> Vec<Action> {
         let zones = self.setup.country.zones;
         let i = zones.iter().position(|z| *z == self.setup.zone).unwrap_or(0);
         self.setup.zone = zones[cycle(i, zones.len(), dir)];
@@ -5799,11 +5836,16 @@ impl App {
         }
     }
 
-    fn start_add(&mut self) {
+    pub fn start_add(&mut self) {
         self.add = AddState {
             step: AddStep::Code,
             code: crate::model::pair_code(),
             asked: Vec::new(),
+            only: None,
+            name: String::new(),
+            declined: false,
+            differs: false,
+            link: String::new(),
             address: self.add.address.clone(),
             mac: String::new(),
             message: None,
@@ -7019,7 +7061,7 @@ impl App {
     }
 
     /// Change un réglage (gauche / droite, ou OK pour la valeur suivante).
-    fn adjust(&mut self, s: Setting, dir: i32) -> Vec<Action> {
+    pub fn adjust(&mut self, s: Setting, dir: i32) -> Vec<Action> {
         let row = self.sections_open_first().into_iter().flat_map(|sec| self.rows(sec)).find(|r| r.setting == s && !matches!(r.kind, RowKind::Info(_)));
         if let Some(row) = row
             && let RowKind::Choice { options, current, disabled, .. } = &row.kind

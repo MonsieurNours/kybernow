@@ -36,6 +36,8 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
     match app.add.step.clone() {
         AddStep::Code => code(app, cv, f, x0, y0, u, footer),
         AddStep::Address => address(app, cv, f, x0, y0, u),
+        // Dessinés par les écrans de la 0.90 (`crystal_steps`).
+        AddStep::List | AddStep::Link | AddStep::Added(_) => {}
         AddStep::Mac => mac(app, cv, f, x0, y0, u),
         AddStep::Verify { address, port, fingerprint } => verify(app, cv, f, x0, y0, u, &address, port, &fingerprint),
         AddStep::Friend => friend(app, cv, f, x0, y0, u),
@@ -65,6 +67,7 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
                 x += legend(cv, x, gy, g, &["A"], tr("Choisir", "Choose")) + 28.0 * u;
                 legend(cv, x, gy, g, &["B"], tr("Retour", "Back"));
             }
+            AddStep::List | AddStep::Link | AddStep::Added(_) => {}
             AddStep::Ps(_) => super::ps::add_legend(app, cv, x0, gy, g, u),
         }
     }

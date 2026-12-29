@@ -1029,7 +1029,6 @@ mod tests {
         let pointer = Arc::new(PointerLayer::new(clock.clone(), true));
         let shared = Arc::new(Shared {
             id: 7,
-            title: Mutex::new(None),
             tx: Mutex::new(tx),
             session: OnceLock::new(),
             pointer: pointer.clone(),
@@ -1054,6 +1053,7 @@ mod tests {
             audio: Mutex::new(None),
             silenced: Arc::new(AtomicBool::new(false)),
             key_hook: Mutex::new(None),
+            title: Mutex::new(None),
         });
         let weak = Arc::downgrade(&shared);
         pointer.set_on_changed(move |state, change| {

@@ -42,8 +42,21 @@ impl ecran::Card for Card {
         let r = sdl::SDL_Rect { x: r[0], y: r[1], w: r[2], h: r[3] };
         unsafe { sdl::SDL_UpdateTexture(texture.cast(), &r, pixels.cast(), pitch as c_int) };
     }
-    fn copy(&self, texture: *mut c_void) {
-        unsafe { sdl::SDL_RenderCopy(self.0, texture.cast(), std::ptr::null(), std::ptr::null()) };
+    fn copy(&self, texture: *mut c_void, opacity: f32, down: f32) {
+        unsafe {
+            // Couleurs déjà multipliées par leur opacité : les deux baissent ensemble.
+            let a = (opacity.clamp(0.0, 1.0) * 255.0) as u8;
+            sdl::SDL_SetTextureColorMod(texture.cast(), a, a, a);
+            sdl::SDL_SetTextureAlphaMod(texture.cast(), a);
+            if down == 0.0 {
+                sdl::SDL_RenderCopy(self.0, texture.cast(), std::ptr::null(), std::ptr::null());
+            } else {
+                let mut r = sdl::SDL_Rect { x: 0, y: 0, w: 0, h: 0 };
+                sdl::SDL_GetRendererOutputSize(self.0, &mut r.w, &mut r.h);
+                r.y = (down * r.h as f32).round() as c_int;
+                sdl::SDL_RenderCopy(self.0, texture.cast(), std::ptr::null(), &r);
+            }
+        }
     }
     fn fill(&self, [r, g, b, a]: [u8; 4]) {
         unsafe {

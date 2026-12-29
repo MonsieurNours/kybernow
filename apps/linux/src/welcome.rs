@@ -241,8 +241,13 @@ impl App {
         if !self.has_accounts() && !self.store.app.welcome.paired_hint.contains(&id) {
             self.welcome.paired = Some(id.clone());
         }
-        self.toast(format!("{name} {}", tr("est ajouté", "added")));
-        self.go(Screen::Home);
+        if self.setup.active {
+            self.toast(format!("{name} {}", tr("est ajouté", "added")));
+            self.go(Screen::Home);
+        } else {
+            self.add.step = crate::app::AddStep::Added(id.clone());
+            self.go(Screen::Add);
+        }
         id
     }
 
@@ -400,6 +405,8 @@ mod tests {
         app.activate(Target::WelcomeSignIn);
         let attempt = app.accounts.flow.attempt;
         app.account_signed_in(attempt, Ok(lea()));
+        assert!(matches!(&app.accounts.flow.step, crate::accounts::AccountStep::Done(_)), "une page dit que ses ordinateurs arrivent");
+        app.back();
         assert_eq!(app.screen, Screen::Home);
         assert!(!app.store.app.welcome.should_show(false));
         // L'état est gardé dans le fichier.
@@ -459,6 +466,8 @@ mod tests {
         assert!(matches!(&acts[..], [Action::AccountCode { .. }]));
         let attempt = app.accounts.flow.attempt;
         app.account_signed_in(attempt, Ok(lea()));
+        assert!(matches!(&app.accounts.flow.step, crate::accounts::AccountStep::Done(_)), "une page dit que ses ordinateurs arrivent");
+        app.back();
         assert_eq!(app.screen, Screen::Home);
         assert!(!app.store.app.welcome.should_show(false));
     }

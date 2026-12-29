@@ -583,12 +583,15 @@ impl Tree {
                 (Kind::Flow(f), _) => { let f = f.clone(); t.flow(node, &f, inputs) }
                 (Kind::Picture(w, h), _) => {
                     let (w, h) = (*w, *h);
-                    compute_leaf_layout(inputs, &b.style.lay, calc_value, |known, _| match (known.width, known.height) {
+                    let mut o = compute_leaf_layout(inputs, &b.style.lay, calc_value, |known, _| match (known.width, known.height) {
                         (Some(w), Some(h)) => taffy::Size { width: w, height: h },
                         (Some(k), None) => taffy::Size { width: k, height: if w > 0.0 { k * h / w } else { h } },
                         (None, Some(k)) => taffy::Size { width: if h > 0.0 { k * w / h } else { w }, height: k },
                         _ => taffy::Size { width: w, height: h },
-                    })
+                    });
+                    // Une image ne déborde pas de son cadre, quelle que soit sa taille d'origine.
+                    o.scrollable_overflow_rect = (taffy::Rect { left: 0.0, top: 0.0, right: o.size.width, bottom: o.size.height }, taffy::Point { x: false, y: false }).into();
+                    o
                 }
                 (_, true) => compute_leaf_layout(inputs, &b.style.lay, calc_value, |_, _| taffy::Size::ZERO),
                 (Kind::Flex | Kind::Slider(..) | Kind::Check(_), _) => compute_flexbox_layout(t, node, inputs),
