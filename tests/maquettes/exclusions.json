@@ -27,6 +27,8 @@
   {"apps": ["mac"], "ecrans": "compte.ordi.r*,ajouter.ordi.a5*", "sel": ".q-in input", "raison": "un vrai champ de macOS : les lettres y gardent leur espacement d'origine, 3 % de plus"},
   {"apps": ["mac"], "ecrans": "bienvenue.ordi.m6", "sel": ".q-ban small", "raison": "le cœur donne une phrase plus juste, la même dans toutes les apps"},
   {"apps": ["mac"], "ecrans": "compte.ordi.r*", "rect": [12, 36, 124, 72], "raison": "contour du clavier, resté sur « Retour » quand la maquette a été photographiée"},
+  {"apps": ["mac"], "ecrans": "ajouter.ordi.a6", "sel": ".q-mini", "raison": "la maquette recopie l'empreinte reçue : les deux côtés seraient toujours identiques et la comparaison ne servirait à rien ; l'app montre des groupes neutres"},
+  {"apps": ["mac"], "ecrans": "ajouter.ordi.a6", "rect": [556, 460, 260, 32], "raison": "« Comparez avec ce qu'affiche Admin » accompagne les groupes neutres, et n'est pas dessiné"},
   {"apps": ["mac"], "ecrans": "ajouter.ordi.a1", "rect": [630, 556, 180, 44], "raison": "« Avec un compte d'ami » existe aujourd'hui et n'est pas dessiné ici : il suit « Ajouter une console PlayStation »"},
   {"apps": ["mac"], "ecrans": "bienvenue.ordi.*", "sel": ".l-ti", "raison": "ces planches montrent une version d'avant de la rangée des titres (ni étoile, ni flèche) ; l'app garde celle de l'accueil, comparée avec link.accueil"},
   {"apps": ["mac"], "ecrans": "bienvenue.ordi.m7", "rect": [440, 140, 580, 480], "raison": "la fenêtre est photographiée pendant qu'elle s'ouvre, coupée en biais"},

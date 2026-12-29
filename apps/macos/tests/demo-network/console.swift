@@ -9,12 +9,13 @@ final class Door {
     let port: UInt16
     private let fd: Int32
     init() {
-        fd = socket(AF_INET, SOCK_STREAM, 0)
+        let s = socket(AF_INET, SOCK_STREAM, 0)
+        fd = s
         var a = sockaddr_in()
         a.sin_family = sa_family_t(AF_INET)
         a.sin_addr.s_addr = inet_addr("127.0.0.1")
         var size = socklen_t(MemoryLayout<sockaddr_in>.size)
-        let ok = withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, size) == 0 && listen(fd, 16) == 0 && getsockname(fd, $0, &size) == 0 } }
+        let ok = withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, size) == 0 && listen(s, 16) == 0 && getsockname(s, $0, &size) == 0 } }
         guard ok else { fatalError("pas de port local") }
         port = UInt16(bigEndian: a.sin_port)
         _ = fcntl(fd, F_SETFL, O_NONBLOCK)
