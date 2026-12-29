@@ -71,6 +71,7 @@ struct PasswordPage: View {
     @State private var password = ""
     @State private var checking = false
     @State private var refused = false
+    @State private var asked = AskTurn()
     @Environment(\.knUnit) private var u
 
     private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.\(k)", v) }
@@ -93,15 +94,18 @@ struct PasswordPage: View {
             .fixedSize()
             .padding(.top, 28 * u)
         }
-        BackButton { app.homePage = .home }
+        BackButton { app.homePage = .home }.onDisappear { asked.leave() }
     }
 
     private func save() {
         guard !password.isEmpty, !checking else { return }
         checking = true
         refused = false
+        let asked = asked, mine = asked.ask()
         Task {
             await app.store.replacePassword(password, for: host)
+            // Revenu en arrière pendant la vérification : la réponse n'ouvre plus rien.
+            guard asked.current(mine), app.homePage == .password(host.id) else { return }
             checking = false
             if app.store.status[host.id]?.problem == .passwordRefused {
                 refused = true
@@ -215,7 +219,29 @@ struct KNDialog<Content: View>: View {
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
 
+    #if os(iOS)
+    @Environment(\.touchLayout) private var layout
+    #endif
+
     var body: some View {
+        #if os(iOS)
+        if let layout, layout.isPhone || layout.form == .lying {
+            Sheet(shown: shown, layout: layout, gap: 0, side: fades ? 24 : 22, scrolls: true, plain: fades, close: cancel, content: content).environment(\.rgPhone, true)
+        } else { window }
+        #else
+        window
+        #endif
+    }
+
+    private var wide: CGFloat {
+        #if os(iOS)
+        min(width * u, (layout?.size.width ?? .infinity) - 48)
+        #else
+        width * u
+        #endif
+    }
+
+    private var window: some View {
         ZStack {
             if shown {
                 (fades ? kn.background.opacity(0.62) : KN.color(0x05070A, kn.dark ? 0.64 : 0.58))
@@ -226,7 +252,7 @@ struct KNDialog<Content: View>: View {
             KNSurface(shown: shown, from: from) {
                 VStack(alignment: .leading, spacing: 0, content: content)
                     .padding(EdgeInsets(top: insets.top * u, leading: insets.leading * u, bottom: insets.bottom * u, trailing: insets.trailing * u))
-                    .frame(width: width * u, alignment: .leading)
+                    .frame(width: wide, alignment: .leading)
                     .knPanel(strong: fades)
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)

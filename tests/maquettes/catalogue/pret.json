@@ -1,6 +1,6 @@
 {
  "scene": "pret",
- "style": ".h-dev{transform:none!important;border-radius:0!important;box-shadow:none!important}",
+ "style": ":has(>.h-dev){overflow:visible!important}.h-dev{transform:none!important;border-radius:0!important;box-shadow:none!important}",
  "ecrans": {
   "ami.ordi.libre": {"dit": "Rien n’est prêté, chez l’ami, ordinateur", "etapes": ["js:Object.assign(PRET.s,{vue:'ami',ami:'ordi'});PRET.dessine();PRET.va('libre')"], "cadre": ".scene.on .h-dev.ami"},
   "ami.tel.libre": {"dit": "Rien n’est prêté, chez l’ami, téléphone", "etapes": ["js:Object.assign(PRET.s,{vue:'ami',ami:'tel'});PRET.dessine();PRET.va('libre')"], "cadre": ".scene.on .h-dev.ami"},

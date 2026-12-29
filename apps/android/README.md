@@ -81,6 +81,7 @@ Où sont passés les anciens réglages (`ui/settings/`, une seule description po
 | Admin, compte, empreinte, retirer | En haut de « Votre ordinateur » : sa fiche ; Admin au bas de la liste (QR code à la télé) |
 | Comptes, synchronisation, code de l'appareil | Réglages de l'app, Comptes |
 | Langue, revoir l'accueil | Réglages de l'app, Général, avec l'apparence (nouveau ; une télé reste sombre) |
+| Sons de l'interface | Réglages de l'app, Général ([docs/sons.md](../../docs/sons.md)) ; allumés d'office, muets pendant une session et quand le micro est allumé |
 | Appareil, décodage, micro choisi, écho, manettes | Réglages de l'app, Ce téléphone (Cette tablette, Cette télé) |
 | Mises à jour de l'app | Réglages de l'app, Mises à jour ; à la télé, dans « À propos » ; rien dans la version Google Play |
 | Journal | Réglages de l'app, À propos ; à la télé, dans « Cette télé », et rien ne part avant « Afficher le QR code » |

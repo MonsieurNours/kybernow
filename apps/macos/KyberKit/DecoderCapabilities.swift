@@ -70,6 +70,13 @@ public struct DecoderCapabilities: Sendable {
     }
 
     private static func probe() -> DecoderCapabilities {
+        #if DEBUG && targetEnvironment(simulator)
+        // La vitrine montre ce que lit un appareil ; un simulateur ne décode rien.
+        let env = ProcessInfo.processInfo.environment
+        if env["KYBERNOW_VITRINE"] != nil || env["KYBERNOW_VITRINE_SUITE"] != nil {
+            return DecoderCapabilities(h264: true, hevc: true, hevc444: true, av1: false, hevc10: true, pyrowave: true)
+        }
+        #endif
         let caps = DecoderCapabilities(
             h264: VTIsHardwareDecodeSupported(kCMVideoCodecType_H264),
             hevc: VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC),

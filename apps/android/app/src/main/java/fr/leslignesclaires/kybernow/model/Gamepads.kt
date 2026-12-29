@@ -370,3 +370,7 @@ data class PadAxes(val lx: Int, val ly: Int, val rx: Int, val ry: Int, val l2: I
         }
     }
 }
+
+/** Un vrai clavier, branché ou sans fil. Le clavier virtuel d'Android n'en est pas un : une télécommande par le câble HDMI ou depuis un téléphone passe par lui. */
+internal fun realKeyboard(d: android.view.InputDevice?) = d != null && realKeyboard(d.isVirtual, d.keyboardType)
+internal fun realKeyboard(virtual: Boolean, type: Int) = !virtual && type == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC

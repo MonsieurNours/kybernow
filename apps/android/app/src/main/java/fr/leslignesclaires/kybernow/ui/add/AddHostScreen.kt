@@ -54,6 +54,7 @@ import fr.leslignesclaires.kybernow.ui.start.LentPage
 import fr.leslignesclaires.kybernow.ui.start.ScanPage
 import fr.leslignesclaires.kybernow.ui.start.Seen
 import fr.leslignesclaires.kybernow.ui.start.WrongPage
+import fr.leslignesclaires.kybernow.model.UiSound
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -175,6 +176,8 @@ fun AddHostScreen(
         }
     }
     BackHandler { back() }
+    LaunchedEffect(error) { if (error != null) app.sounds.play(UiSound.SNAG) }
+    LaunchedEffect(step) { if (step is Step.Declined) app.sounds.play(UiSound.SNAG) }
     val refused = stringResource(R.string.add_account_refused)
     val changed = stringResource(R.string.add_certificate_mismatch)
     val unreachable = stringResource(R.string.add_unreachable)
@@ -211,6 +214,7 @@ fun AddHostScreen(
                             val h = known(hosts, print)?.copy(address = st.target.address, port = st.target.port, user = now.username ?: "", paired = true)
                                 ?: Host(name = st.target.name, address = st.target.address, port = st.target.port, fingerprint = print, user = now.username ?: "", paired = true)
                             app.hosts.put(h, now.password ?: "")
+                            app.sounds.play(UiSound.KEY)
                             to(Step.Added(app.hosts.get(h.id) ?: h))
                             return@LaunchedEffect
                         }
