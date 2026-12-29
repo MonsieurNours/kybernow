@@ -78,6 +78,44 @@ await MainActor.run {
     expect(no.page == .refused, "refusé : la page du refus")
 }
 
+// Une demande attend : l'icône le dit, et sait où mener.
+let pc = UUID(), mac = UUID()
+expect(ClockAsk.all(live: [], lends: [(pc, []), (mac, [])]).isEmpty, "personne n'attend")
+expect(ClockAsk.all(live: [], lends: [(pc, ["Sam"])]) == [ClockAsk(host: pc, person: "Sam", borrows: true, live: false)], "un emprunt demandé sans session ouverte")
+expect(ClockAsk.all(live: [(pc, ["Léa"], ["Sam"])], lends: [(pc, ["Sam"]), (mac, ["Hugo"])]).map(\.person) == ["Léa", "Sam", "Hugo"], "celles d'une session d'abord, jamais deux fois la même")
+
+// « Rendre l'ordinateur ».
+expect(ClockLeave.of(live: true, borrower: true) == .giveBack, "un emprunt se rend, il ne se ferme pas seulement")
+expect(ClockLeave.of(live: true, borrower: false) == .end && ClockLeave.of(live: false, borrower: true) == .dismiss, "le reste se ferme")
+
+// Un double clic sur « Reprendre ».
+await MainActor.run {
+    var clock = 100.0, did: [String] = []
+    let gate = ListGate { clock }
+    gate.show(["pc takeBack now: false"])
+    clock += 2
+    gate.run { did.append("reprendre") }
+    clock += 0.1
+    gate.show(["pc takeBack now: true"])
+    clock += 0.1
+    gate.run { did.append("couper") }
+    expect(did == ["reprendre"], "le second clic d'un double clic ne coupe pas l'ami")
+    clock += 1
+    gate.run { did.append("couper") }
+    expect(did == ["reprendre", "couper"], "un vrai second clic, lui, passe")
+}
+
+// Un lien au tout premier lancement.
+await MainActor.run {
+    let run = FirstRun(defaults: defaults("lien"), demo: false)
+    _ = run.begin(fresh: true, onDiskImage: false)
+    run.leave()
+    expect(run.page == nil && !run.searches, "le lien s'ouvre devant, et rien ne cherche encore")
+    expect(run.begin(fresh: true, onDiskImage: false) && run.page == .network, "abandonné : les étapes reviennent")
+    run.leave()
+    expect(!run.begin(fresh: false, onDiskImage: false) && run.searches, "ordinateur ajouté : c'est fini, la recherche part")
+}
+
 // La copie dans Applications.
 let files = FileManager.default, place = files.temporaryDirectory.appendingPathComponent("essai-copie-\(UUID().uuidString)")
 let source = place.appendingPathComponent("volume/KyberNow Link.app"), folder = place.appendingPathComponent("Applications")
@@ -96,6 +134,24 @@ expect((try? files.contentsOfDirectory(atPath: folder.path)) == ["KyberNow Link.
 await MainActor.run { AppCopy.toApplications(from: source, folder: place.appendingPathComponent("absent"), opens: false) { problem = $0 } }
 try? await Task.sleep(for: .milliseconds(400))
 expect(problem != nil, "un dossier où l'on ne peut pas écrire : dit, rien de copié")
+// Une app d'essai ne prend pas la place de l'app de tous les jours.
+func app(_ at: String, _ id: String) throws -> URL {
+    let u = place.appendingPathComponent(at)
+    try files.createDirectory(at: u.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+    try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL"], format: .xml, options: 0).write(to: u.appendingPathComponent("Contents/Info.plist"))
+    return u
+}
+let trial = try app("essai/KyberNow essai.app", "fr.exemple.link.essai"), daily = try app("jours/KyberNow Link.app", "fr.exemple.link"), newer = try app("neuve/KyberNow Link.app", "fr.exemple.link")
+problem = nil
+await MainActor.run { AppCopy.toApplications(from: trial, folder: daily.deletingLastPathComponent(), opens: false) { problem = $0 } }
+try? await Task.sleep(for: .milliseconds(400))
+expect(problem != nil && NSDictionary(contentsOf: daily.appendingPathComponent("Contents/Info.plist"))?["CFBundleIdentifier"] as? String == "fr.exemple.link", "une app d'essai ne remplace pas l'app de tous les jours")
+expect(!AppCopy.replaces(trial, place.appendingPathComponent("vide/KyberNow Link.app")), "ni ne prend son nom quand la place est libre")
+expect(AppCopy.replaces(newer, daily), "une nouvelle version de la même app, si")
+await MainActor.run {
+    expect(!FirstRun.offersCopy(URL(fileURLWithPath: "/private/var/AppTranslocation/x/KyberNow essai.app"), trial: true), "et la page « Copiez » ne se propose pas")
+    expect(FirstRun.offersCopy(URL(fileURLWithPath: "/private/var/AppTranslocation/x/KyberNow Link.app"), trial: false), "sauf pour la vraie app")
+}
 try? files.removeItem(at: place)
 
 if failures > 0 { print("\(failures) échec(s)"); exit(1) }

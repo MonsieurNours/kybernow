@@ -190,6 +190,7 @@ final class AppModel: ObservableObject {
 
     func addConsole() {
         if welcome.showing { welcome.finish() }
+        firstRun.leave()
         route = .home
         addingConsole = true
     }
@@ -216,6 +217,7 @@ final class AppModel: ObservableObject {
     /// sessions). La bienvenue le cacherait : elle est finie.
     private func enter() {
         if welcome.showing { welcome.finish() }
+        firstRun.leave()
         route = .home
         homePage = .home
         addingConsole = false

@@ -45,7 +45,7 @@ struct HomeView: View {
         .preferredColorScheme(app.appearance.scheme)
         .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
         .onAppear {
-            if !app.firstRun.begin(fresh: app.neverUsed, onDiskImage: FirstRun.onDiskImage()) { app.welcome.showIfNeeded() }
+            if !app.firstRun.begin(fresh: app.neverUsed, onDiskImage: FirstRun.offersCopy()) { app.welcome.showIfNeeded() }
         }
     }
 
@@ -115,7 +115,7 @@ private struct HomeStage: View {
     /// La page et ce qui s'y trouve sur le réseau : un changement déplace ce qu'on vise.
     private var aimed: [String] {
         [welcome.showing ? "welcome\(welcome.page.rawValue)" : journey.page.map { "\($0)" } ?? "home"] + tiles.map(\.id)
-            + found.newcomers(app.store).map(\.id) + playstation.newcomers.map(\.hostID) + found.known(app.store).map(\.id.uuidString)
+            + (lent.map { [$0.title] + $0.actions.map(\.title) } ?? []) + found.newcomers(app.store).map(\.id) + playstation.newcomers.map(\.hostID) + found.known(app.store).map(\.id.uuidString)
     }
 
     private var hero: HomeHero? {
@@ -183,6 +183,10 @@ private struct HomeStage: View {
         // Le bandeau après un appairage sans compte, dès que la place est libre (Welcome.swift).
         .task(id: pairedReveal) {
             if let host = featured { welcome.revealPaired(host, stationBanner: app.store.stationBanner(host) != nil) }
+        }
+        // Un lien ouvert au tout premier lancement est passé devant : fini, la suite reprend.
+        .onChange(of: journey.page == nil) { _, home in
+            if home, !app.firstRun.searches, !app.firstRun.begin(fresh: app.neverUsed, onDiskImage: false) { discovery.start() }
         }
         .onAppear {
             #if DEBUG
@@ -271,7 +275,7 @@ private struct HomeStage: View {
                         ConsoleColumn(facts: ConsoleFacts(console, store: playstation, app: app, hdrScreen: Available.everything || hdr.hdr)) { menu = menu == .psn ? nil : .psn }
                             .modifier(Column(layout: l, top: 186, x: 536, width: 704))
                     } else if let lent {
-                        LendColumn(facts: lent)
+                        LendColumn(facts: lent.gated(gate))
                             .contextMenu { if let c = featuredBorrowed { Button(LendText.removeComputer) { app.removeBorrowed(c) } } }
                             .modifier(Column(layout: l, top: l.column.y))
                     } else if let hero {
@@ -447,7 +451,23 @@ private struct HomeStage: View {
         HomeDialogs(app: app, found: found)
     }
 
-    private func notice(_ u: CGFloat) -> some View {
+    private func notice(_ u: CGFloat) -> some View { HomeNotice(app: app, u: u) }
+}
+
+private extension LendFacts {
+    /// « Reprendre » devient « Reprendre tout de suite » au même endroit : un double clic ne doit pas couper l'ami.
+    @MainActor func gated(_ gate: ListGate) -> LendFacts {
+        var f = self
+        f.actions = actions.map { a in HomeAction(id: a.id, title: a.title, icon: a.icon, kind: a.kind, enabled: a.enabled, help: a.help) { gate.run(a.run) } }
+        return f
+    }
+}
+
+/// L'avis bref de l'app, en bas de la fenêtre de l'accueil.
+struct HomeNotice: View {
+    @ObservedObject var app: AppModel
+    let u: CGFloat
+    var body: some View {
         KNSurface(shown: app.toast != nil, radius: KN.Radius.window) {
             KNNotice(text: app.toast ?? app.lastToast, icon: app.toastWarning ? .aide : app.toastIcon, warning: app.toastWarning)
         }

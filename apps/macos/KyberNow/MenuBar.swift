@@ -21,6 +21,8 @@ enum MenuAction: Equatable {
     case open, add, join, appSettings, checkForUpdates, quit
     /// « Reprendre » un ordinateur prêté ; une version à voir plus tard ; connecter un compte.
     case takeBack(UUID, now: Bool), later, signIn
+    /// Une demande reçue pendant la session : son panneau, sur l'image.
+    case request(UUID, borrows: Bool)
     /// Un compte KyberNow (`KyberAccount.key`) : « Changer de compte », « Gérer le compte », « Se déconnecter ».
     case switchAccount(String), manageAccount(String), signOutAccount(String)
 }

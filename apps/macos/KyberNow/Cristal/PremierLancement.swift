@@ -48,6 +48,7 @@ struct FirstRunView: View {
                 Page(page: page, app: app, run: run, accounts: accounts, login: login, rows: rows, none: none, detail: open, copying: $copying)
                     .frame(width: Self.size.width * u, height: Self.size.height * u, alignment: .topLeading).offset(x: dx, y: dy)
                     .environment(\.knUnit, u)
+                HomeNotice(app: app, u: u).environment(\.knUnit, u)
             }
         }
         .arrives(startup)

@@ -371,7 +371,16 @@ extension AppModel {
             session.setHDR(!session.host.settings.hdr)
         case let .disconnect(id):
             guard let session = sessions.session(for: id) else { return }
-            if session.isLive { session.end() } else { session.dismissFailure() }
+            switch ClockLeave.of(live: session.isLive, borrower: session.isBorrower) {
+            // Un emprunt se rend : fermer la session seule garderait l'ordinateur prêté.
+            case .giveBack: session.giveBackNow()
+            case .end: session.end()
+            case .dismiss: session.dismissFailure()
+            }
+        case let .request(id, borrows):
+            guard let session = sessions.session(for: id) else { return }
+            session.bringToFront()
+            borrows ? session.openLendPanel() : session.openSharePanel()
         case let .fullScreen(id):
             guard let session = sessions.session(for: id) else { return }
             session.bringToFront()

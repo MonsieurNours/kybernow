@@ -2,6 +2,7 @@
 // et la copie dans Applications. Essai : apps/macos/tests/clock.
 
 import AppKit
+import KyberKit
 
 @MainActor
 final class FirstRun: ObservableObject {
@@ -25,6 +26,9 @@ final class FirstRun: ObservableObject {
     static func onDiskImage(_ url: URL = Bundle.main.bundleURL) -> Bool {
         url.path.hasPrefix("/Volumes/") && (try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true || url.path.contains("/AppTranslocation/")
     }
+
+    /// Une app d'essai ne prend jamais la place de l'app de tous les jours : la copie ne se propose pas.
+    static func offersCopy(_ url: URL = Bundle.main.bundleURL, trial: Bool = AppSpace.isTrial) -> Bool { !trial && onDiskImage(url) }
 
     /// Faux : ce n'est pas un premier lancement.
     func begin(fresh: Bool, onDiskImage: Bool) -> Bool {
@@ -65,6 +69,9 @@ final class FirstRun: ObservableObject {
 
     func finish() { page = nil }
 
+    /// Un lien passe devant : ces pages reviennent après lui, si rien n'a été ajouté.
+    func leave() { page = nil }
+
     #if DEBUG
     func pose(_ p: Page?) { page = p }
     #endif
@@ -82,6 +89,7 @@ enum AppCopy {
         let target = folder.appendingPathComponent("KyberNow Link.app"), files = FileManager.default
         Task.detached {
             do {
+                guard replaces(source, target) else { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: target.path]) }
                 // À côté d'abord : une copie interrompue ne laisse pas une app à moitié écrite.
                 let part = folder.appendingPathComponent(".KyberNow Link \(UUID().uuidString).app")
                 defer { try? files.removeItem(at: part) }
@@ -100,6 +108,13 @@ enum AppCopy {
                 }
             } catch { await MainActor.run { failed(error.localizedDescription) } }
         }
+    }
+
+    /// Seulement une app du même identifiant, jamais une app d'essai.
+    nonisolated static func replaces(_ source: URL, _ target: URL) -> Bool {
+        let mine = Bundle(url: source)?.bundleIdentifier
+        if mine?.hasSuffix(".essai") == true { return false }
+        return !FileManager.default.fileExists(atPath: target.path) || mine != nil && mine == Bundle(url: target)?.bundleIdentifier
     }
 
     /// La copie est entière, et signée.
