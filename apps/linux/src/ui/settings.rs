@@ -556,13 +556,9 @@ pub(super) fn row_console(cv: &mut Canvas, f: &mut Frame, r: &Row, x: f32, y: f3
 /// l'ordinateur ; redémarrer ou mettre à jour quand un appareil est en
 /// session ; et, ailleurs, retirer un ordinateur emprunté (accueil), rendre l'ordinateur (session d'emprunt). Seuls
 /// ses deux boutons se choisissent.
-pub(super) fn confirm(app: &App, cv: &mut Canvas, f: &mut Frame) {
-    let Some(c) = &app.confirm else { return };
-    let u = if app.layout == Layout::Desktop { 1.0 } else { unit(app.layout) };
-    let (w, h) = (cv.w, cv.h);
-    f.hits.clear();
-    cv.rect(0.0, 0.0, w, h, Rgba(5, 7, 10, 190));
-    let (title, message, yes, danger) = match c {
+/// Ce que demande une confirmation : la question, la suite, le bouton, et s'il efface ou coupe quelque chose.
+pub fn confirm_texts(app: &App, c: &Confirm) -> (String, String, &'static str, bool) {
+    match c {
         // Un ordinateur emprunté : « Retirer l'ordinateur de {hôte} de cet appareil ? », la question seule.
         Confirm::Remove { host, .. } if app.store.borrowed(host).is_some() => (
             crate::app::remove_borrowed_question(&app.store.borrowed(host).map(|b| b.host.clone()).unwrap_or_default()),
@@ -603,7 +599,16 @@ pub(super) fn confirm(app: &App, cv: &mut Canvas, f: &mut Frame) {
             tr("Rendre l'ordinateur", "Give back the computer"),
             true,
         ),
-    };
+    }
+}
+
+pub(super) fn confirm(app: &App, cv: &mut Canvas, f: &mut Frame) {
+    let Some(c) = &app.confirm else { return };
+    let u = if app.layout == Layout::Desktop { 1.0 } else { unit(app.layout) };
+    let (w, h) = (cv.w, cv.h);
+    f.hits.clear();
+    cv.rect(0.0, 0.0, w, h, Rgba(5, 7, 10, 190));
+    let (title, message, yes, danger) = confirm_texts(app, c);
     let cw = (560.0 * u).min(w - 48.0);
     let pad = 32.0 * u;
     let title_style = Text::new(Font::Display, 26.0 * u, FROST).tracking(-0.3 * u);

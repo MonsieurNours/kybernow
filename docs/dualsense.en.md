@@ -30,6 +30,8 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 | LG TV | depends on what webOS lets SDL read, never checked | same | same | same | same |
 | Browser | no, see below | no | no | no | no |
 
+**App in the background.** On iPhone, iPad and Apple TV, the triggers and light are given back to the controller, then taken again on return: the app keeps the game's last request, which the computer would not repeat. On Android, the sensors switch off as soon as the app loses the screen or the focus, and on again on return. The battery is read again there every minute. On every device, a controller used as a mouse sends neither motions nor touchpad to the game.
+
 A DualShock 4 gives its gyroscope, touchpad and light the same way. An Xbox controller shown as a DualSense keeps what it has: its buttons and its rumble.
 
 **Sound.** A DualSense plugged in by cable is also a sound card: speaker (channels 1 and 2), HD haptics (channels 3 and 4), microphone, headphone jack. Neither uhid nor CoreHID creates a sound card.

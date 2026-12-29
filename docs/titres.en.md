@@ -43,6 +43,7 @@ A portrait cover already on the computer (the one chosen in Steam, then the cach
 | Device added by an invitation, guest of a share, account that may only "Watch" | per "Titles that guests see": **None** (default), Your favourites, Those on the home screen | no |
 | The friend of a loan | the apps allowed under Lending, and nothing else | those |
 
+- **A guest sees, but doesn't open**: `can_launch` is false in their list, and the Station refuses the request anyway. The app offers them no button, no favourite and no sentence promising to open a title; it says "{name} shows you their games and apps."
 - **What is hidden from the home screen is hidden from everyone**, and can't be started from Link either. A hidden game stays hidden under its shortcut, under the same name in another launcher, or when its drive is unplugged. Only a trusted device's settings and Admin show it.
 - A hidden, refused or unknown identifier gives the same answer.
 - The list and the pictures never go through a page served by the relay, only through the apps' encrypted tunnel ([relais.en.md](relais.en.md)).

@@ -30,6 +30,8 @@ Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto
 | Téléviseur LG | selon ce que webOS laisse lire à SDL, jamais vérifié | pareil | pareil | pareil | pareil |
 | Navigateur | non, voir plus bas | non | non | non | non |
 
+**App en arrière-plan.** Sur iPhone, iPad et Apple TV, les gâchettes et la lumière sont rendues à la manette, puis reprises au retour : l'app garde la dernière demande du jeu, que l'ordinateur ne redirait pas. Sur Android, les capteurs s'éteignent dès que l'app perd l'écran ou le focus, et se rallument au retour. La batterie y est relue chaque minute. Sur tous les appareils, une manette en souris n'envoie ni mouvements ni pavé au jeu.
+
 Une DualShock 4 donne son gyroscope, son pavé et sa lumière de la même façon. Une manette Xbox présentée en DualSense garde ce qu'elle a : ses touches et ses vibrations.
 
 **Son.** Une DualSense branchée par câble est aussi une carte son : haut-parleur (voies 1 et 2), vibrations HD (voies 3 et 4), micro, prise casque. Ni uhid ni CoreHID ne créent de carte son.

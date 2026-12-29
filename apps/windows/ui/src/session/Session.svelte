@@ -118,6 +118,7 @@
 
   /** La page a le clavier sans que rien n'y ait le focus (un clic à côté d'une commande) : Échap ferme quand même. */
   function keydown(e: KeyboardEvent) {
+    desk.stay()
     if (e.target === document.body && !e.defaultPrevented) deck.key(e)
     if (!e.defaultPrevented) void desk.key(e)
   }
@@ -158,7 +159,8 @@
   })
 </script>
 
-<svelte:window onkeydown={keydown} />
+<!-- Un geste ici, que la session ne voit pas : la personne est là. Jamais un simple mouvement, qui peut trembler. -->
+<svelte:window onkeydown={keydown} onpointerdown={desk.stay} onwheel={desk.stay} />
 <svelte:document onmouseenter={enter} onmouseleave={leave} onmousemove={enter} />
 
 <SessionDeck

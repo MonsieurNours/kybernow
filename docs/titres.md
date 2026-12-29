@@ -43,6 +43,7 @@ Une jaquette en portrait déjà présente sur l'ordinateur (celle choisie dans S
 | Appareil ajouté par une invitation, invité d'un partage, compte qui a seulement « Regarder » | selon « Titres que voient les invités » : **Aucun** (d'office), Vos favoris, Ceux de l'accueil | non |
 | L'ami d'un prêt | les apps permises dans Prêt, et rien d'autre | celles-là |
 
+- **Un invité voit, il n'ouvre pas** : `can_launch` est faux dans sa liste, et la Station refuse la demande de toute façon. L'app ne lui propose ni bouton, ni favori, ni phrase qui promet d'ouvrir un titre ; elle dit « {nom} vous montre ses jeux et ses apps. ».
 - **Ce qui est caché de l'accueil l'est pour tous**, et ne se lance pas non plus depuis Link. Un jeu caché le reste sous son raccourci, sous le même nom chez un autre lanceur, ou quand son disque est débranché. Seuls les réglages d'un appareil de confiance et Admin le montrent.
 - Un identifiant caché, refusé ou inconnu donne la même réponse.
 - La liste et les images ne passent jamais par une page servie par le relais, seulement par le tunnel chiffré des apps ([relais.md](relais.md)).
