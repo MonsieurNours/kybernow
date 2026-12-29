@@ -436,6 +436,12 @@
   {"apps": ["installateur-link"], "ecrans": "linkinstall.win.bienvenue.options,linkinstall.win.options.coupe", "rect": [820, 255, 100, 90], "raison": "« Modifier » le dossier : l’app s’installe toujours au même endroit, sans droits d’administrateur ; pas de bouton sans effet"},
   {"apps": ["installateur-link"], "ecrans": "linkinstall.win.place", "rect": [446, 295, 470, 110], "raison": "pas d’autre dossier à choisir : la page propose « Réessayer », puis « Fermer »"},
   {"apps": ["installateur-link"], "ecrans": "linkinstall.win.ouverte", "sel": ".i-lead", "raison": "l’installateur ne sait pas quel ordinateur est affiché : la phrase vaut pour toutes les sessions"},
-  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.bienvenue.controle", "rect": [440, 290, 480, 150], "raison": "la maquette est photographiée 300 ms après l’ouverture : ses couleurs finissent de monter"}
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.bienvenue.controle", "rect": [440, 290, 480, 150], "raison": "la maquette est photographiée 300 ms après l’ouverture : ses couleurs finissent de monter"},
+  {"apps": ["windows"], "ecrans": "demarrage.ordi.*", "rect": [0, 0, 1280, 36], "raison": "barre de titre de Windows, là dès la première image : la fenêtre se déplace et se ferme tout de suite"},
+  {"apps": ["windows"], "ecrans": "demarrage.ordi.normal.*,demarrage.ordi.lent.*", "rect": [8, 32, 540, 600], "raison": "le bloc vient du moteur commun (docs/plongee.md), qui le dessine en volume pendant un geste ; la maquette superpose des images"},
+  {"apps": ["windows"], "ecrans": "demarrage.ordi.normal.320,demarrage.ordi.normal.480,demarrage.ordi.normal.640,demarrage.ordi.lent.10240", "rect": [0, 0, 1280, 800], "raison": "la dernière image passe par le moteur commun, et l’accueil de cette maquette est une copie sans ses couleurs sur image : comparé avec link.accueil"},
+  {"apps": ["windows"], "ecrans": "demarrage.ordi.premier.*", "rect": [0, 0, 1280, 800], "raison": "la bienvenue est celle de bienvenue.ordi.b1, validée après cette maquette, avec le bloc à sa place"},
+  {"apps": ["windows"], "ecrans": "demarrage.ordi.lent.*", "rect": [96, 460, 280, 36], "raison": "espace fine, et le texte centré sous le bloc du moteur"},
+  {"apps": ["windows"], "ecrans": "demarrage.ordi.normal.160,demarrage.ordi.lent.9760,demarrage.ordi.lent.8300", "rect": [0, 0, 1280, 800], "raison": "pendant que le trait passe, la lueur du moteur commun éclaire à peine tout le fond (deux niveaux sur 255)"}
  ]
 }

@@ -1569,6 +1569,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
   session_command: () => null,
   bar_hide: () => null,
   // `?rejoindre` : « Rejoindre avec un code » demandé à l'ouverture (`=123456` : par un lien, code rempli).
+  home_ready: () => null,
   take_action: () => {
     if (invitation) {
       invitation = false

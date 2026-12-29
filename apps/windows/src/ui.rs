@@ -23,7 +23,7 @@
 
 use crate::sync::Locked;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -1019,6 +1019,13 @@ fn handle_args(app: &AppHandle, args: Vec<String>) {
             }
             return;
         }
+        // « Quitter plutôt » de la notification de ce lancement ; toute autre demande de quitter est ignorée.
+        Some(link) if crate::link::action(link).is_some_and(|(a, _)| a == "quit") => {
+            if crate::link::action(link).and_then(|(_, id)| id).as_deref() == Some(quit_key()) {
+                quit(app);
+            }
+            return;
+        }
         // Le retour de la page de connexion d'un compte KyberNow (avant les liens
         // de partage) : le code s'échange, l'accueil revient devant.
         Some(link) if kybernow_core::account::is_callback(link) => {
@@ -1451,7 +1458,7 @@ fn station_news(app: &AppHandle, c: &Computer, info: &Info) {
     if u.installable {
         let button = t("notify.update", &[]);
         let link = format!("kybernow://station-update?id={}", c.id);
-        shell::notify_to(&station, &title, &t("notify.station_update_body", &[("version", v)]), Some((&button, &link)));
+        shell::notify_with(&station, &title, &t("notify.station_update_body", &[("version", v)]), &[(&button, &link), (&t("notify.later", &[]), "")]);
     } else {
         shell::notify_to(&station, &title, &t("notify.station_update_setup", &[("version", v)]), None);
     }
@@ -3724,6 +3731,45 @@ fn idle(state: &UiState) -> bool {
 /// La dernière session finie (ou la fenêtre d'un échec refermée) ramène
 /// l'accueil, sauf si une connexion se lance ou qu'une fenêtre de connexion
 /// est encore ouverte : il ne passe pas devant elles.
+/// L'accueil, ouvert mais pas encore montré : quand sa page aura dessiné sa première image (`home_ready`).
+static HOME_VEILED: AtomicBool = AtomicBool::new(false);
+/// Une page qui ne répond pas ne cache jamais la fenêtre plus longtemps.
+const HOME_WAIT: Duration = Duration::from_millis(3500);
+
+fn hwnd_of(hwnd: isize) -> windows::Win32::Foundation::HWND {
+    windows::Win32::Foundation::HWND(hwnd as *mut _)
+}
+
+/// Windows compose la fenêtre sans la montrer : la page se charge et dessine, sans éclair blanc ni fenêtre vide.
+fn veil_home(home: &tauri::WebviewWindow, hwnd: isize) {
+    HOME_VEILED.store(crate::window::cloak(hwnd_of(hwnd), true), Ordering::Relaxed);
+    let _ = home.show();
+    let app = home.app_handle().clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(HOME_WAIT);
+        unveil_home(&app, "sans attendre la page");
+    });
+}
+
+fn unveil_home(app: &AppHandle, why: &'static str) {
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if !HOME_VEILED.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        if let Some(hwnd) = a.get_webview_window("main").and_then(|w| w.hwnd().ok()) {
+            crate::window::cloak(hwnd_of(hwnd.0 as isize), false);
+        }
+        log::info!("accueil montré ({why})");
+    });
+}
+
+/// La première image de l'accueil est dessinée (`cristal/opening.svelte.ts`).
+#[tauri::command(async)]
+fn home_ready(app: AppHandle) {
+    unveil_home(&app, "première image");
+}
+
 fn show_home_if_idle(app: &AppHandle) {
     let state = app.state::<UiState>();
     if state.quitting.load(Ordering::Relaxed) || !idle(&state) {
@@ -4826,6 +4872,12 @@ pub(crate) fn after_launch(app: &AppHandle, session: u64, cancelled: bool) {
     }
 }
 
+/// « Quitter plutôt », de la notification : une page web qui ouvrirait `kybernow://quit` ne connaît pas cette clé.
+fn quit_key() -> &'static str {
+    static KEY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    KEY.get_or_init(store::new_id)
+}
+
 /// La première fermeture de l'accueil : une notification dit où l'app
 /// continue, une seule fois.
 fn first_close(app: &AppHandle) {
@@ -4834,7 +4886,8 @@ fn first_close(app: &AppHandle) {
     if !first {
         return;
     }
-    shell::notify(&t("notify.close_title", &[]), &t("notify.close_body", &[]), None);
+    let quit = format!("kybernow://quit?id={}", quit_key());
+    shell::notify_with("kybernow://open", &t("notify.close_title", &[]), &t("notify.close_body", &[]), &[(&t("notify.open", &[]), "kybernow://open"), (&t("notify.quit", &[]), &quit)]);
 }
 
 /// « Ouvrir à l'ouverture de session » : coché une fois, au premier lancement
@@ -4907,6 +4960,7 @@ pub fn run(args: Vec<String>) {
             connexion_close,
             session_profile,
             take_action,
+            home_ready,
             app_info,
             check_update,
             set_channel,
@@ -5085,7 +5139,7 @@ pub fn run(args: Vec<String>) {
                 .min_inner_size(960.0, 600.0)
                 .decorations(false)
                 .center()
-                .visible(!background)
+                .visible(false)
                 .build()?;
             // « Cet écran » : celui de la fenêtre de l'accueil (docs/multi-ecrans.md).
             if let Some(home) = app.get_webview_window("main")
@@ -5093,6 +5147,9 @@ pub fn run(args: Vec<String>) {
             {
                 system::set_home_window(hwnd.0 as isize);
                 crate::pages::follow(&home);
+                if !background {
+                    veil_home(&home, hwnd.0 as isize);
+                }
             }
             let bar = WebviewWindowBuilder::new(app, "bar", WebviewUrl::App("bar.html".into()))
                 .initialization_script(&lang_script)

@@ -320,16 +320,21 @@ pub fn notify(title: &str, body: &str, action: Option<(&str, &str)>) {
 /// (`kybernow://open?id=…` : l'accueil sur cet ordinateur ;
 /// `kybernow://station?id=…` : sa rubrique Station).
 pub fn notify_to(launch: &str, title: &str, body: &str, action: Option<(&str, &str)>) {
+    let buttons: Vec<(&str, &str)> = action.into_iter().chain(action.map(|_| ("OK", ""))).collect();
+    notify_with(launch, title, body, &buttons);
+}
+
+/// Avec ses boutons : le texte et le lien de chacun ; un lien vide range la notification.
+pub fn notify_with(launch: &str, title: &str, body: &str, buttons: &[(&str, &str)]) {
     log::info!("notification : {title} ({launch})");
-    let actions = action
+    let actions: String = buttons
+        .iter()
         .map(|(label, link)| {
-            format!(
-                r#"<actions><action content="{}" activationType="protocol" arguments="{}"/><action content="OK" activationType="system" arguments="dismiss"/></actions>"#,
-                xml_escape(label),
-                xml_escape(link)
-            )
+            let (kind, link) = if link.is_empty() { ("system", "dismiss") } else { ("protocol", *link) };
+            format!(r#"<action content="{}" activationType="{kind}" arguments="{}"/>"#, xml_escape(label), xml_escape(link))
         })
-        .unwrap_or_default();
+        .collect();
+    let actions = if actions.is_empty() { actions } else { format!("<actions>{actions}</actions>") };
     let xml = format!(
         r#"<toast activationType="protocol" launch="{}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>"#,
         xml_escape(launch),
