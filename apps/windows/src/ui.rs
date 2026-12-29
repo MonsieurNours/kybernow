@@ -94,6 +94,7 @@ mod camera;
 mod pen;
 // Jeux et apps à l'accueil (docs/titres.md).
 mod titles;
+pub mod tray_panel;
 // Réglages de l'ordinateur depuis un appareil de confiance (docs/droits.md).
 mod computer;
 // Raccourcis : la liste du cœur dans la barre et les réglages, Ctrl+Alt+Maj+/,
@@ -485,6 +486,8 @@ pub enum Action {
     Connect { id: String },
     /// « Regarder » (droit « Regarder » d'un compte KyberNow, menu de l'icône).
     Watch { id: String },
+    /// Un jeu ou une app, depuis l'icône : la session s'ouvre et le lance.
+    Title { id: String, title: String },
     Add,
     /// « Rejoindre avec un code » (menu de l'icône, `kybernow://join?…` : le lien).
     Join { link: Option<String> },
@@ -651,6 +654,14 @@ pub(crate) fn update_prefs<T>(state: &UiState, f: impl FnOnce(&mut Prefs) -> T) 
 /// est seul (lancement).
 pub(crate) fn write_prefs(prefs: &Prefs) {
     crate::files::save_json(&prefs_path(), prefs);
+}
+
+/// « Ouvrir à l'ouverture de session », choisi dans l'installateur : comme dans les réglages de l'app.
+pub fn keep_open_at_login(on: bool) {
+    let mut prefs = load_prefs();
+    prefs.open_at_login = Some(on);
+    write_prefs(&prefs);
+    login::set(on);
 }
 
 /// Installateur publié : un seul pour x64 et ARM64, il pose la version du
@@ -953,7 +964,7 @@ struct BarComputer {
 }
 
 fn bar_computer_list(app: &AppHandle) -> Vec<BarComputer> {
-    let s = tray_state(app);
+    let s = tray_state(app, true);
     s.computers
         .iter()
         .map(|c| {
@@ -968,7 +979,11 @@ fn bar_computer_list(app: &AppHandle) -> Vec<BarComputer> {
                     menu::Dot::Warn => "warn",
                     menu::Dot::Faint => "faint",
                 },
-                pick: menu::pick(&s, c).code(),
+                // Prêté : la barre n'a pas de quoi le reprendre.
+                pick: match menu::pick(&s, c) {
+                    menu::Pick::TakeBack(_) => menu::Pick::Busy.code(),
+                    p => p.code(),
+                },
                 watch: c.watch.as_ref().filter(|w| w.only).map(|w| w.word.clone()),
             }
         })
@@ -2087,6 +2102,54 @@ fn station_update(app: AppHandle, id: String, force: bool) -> Result<String, ser
     station_call(&app, &id, Kind::Update, force, false).map(|v| v.unwrap_or_default()).map_err(|e| e.to_json())
 }
 
+/// Redémarrer ou mettre à jour depuis le panneau de l'icône : quelqu'un s'en sert, la question y prend sa page.
+pub(crate) fn station_from_panel(app: &AppHandle, id: &str, kind: Kind, sure: bool) {
+    match station_call(app, id, kind, sure, true) {
+        Ok(_) => {}
+        Err(Refusal::Station(StationError::InSession { device, .. })) if !sure => {
+            let name = app.state::<UiState>().with_store(|s| s.get(id).map(|c| c.name.clone())).unwrap_or_default();
+            let device = device.unwrap_or_else(|| t("tray.a_device", &[]));
+            let word = |key: &str, args: &[(&str, &str)]| tray_panel::text(key, args);
+            let id = id.to_string();
+            tray_panel::ask(
+                app,
+                match kind {
+                    Kind::Restart => crate::panel::Confirm {
+                        title: word("confirm.restartRemoteStation.title", &[("n", &name)]),
+                        text: word("confirm.restartRemoteStation.text", &[("appareil", &device)]),
+                        yes: word("confirm.restartRemoteStation.confirm", &[]),
+                        cmd: Cmd::Restart(id.clone()),
+                        id,
+                    },
+                    Kind::Update => crate::panel::Confirm {
+                        title: t("station.in_session_title", &[("device", &device)]),
+                        text: t("station.in_session_update", &[]),
+                        yes: t("station.update_anyway", &[]),
+                        cmd: Cmd::Update(id.clone()),
+                        id,
+                    },
+                },
+            );
+        }
+        Err(r) => tray::alert(&refusal_text(app, id, &r)),
+    }
+}
+
+/// Pourquoi la Station n'a pas redémarré, ou ne s'est pas mise à jour.
+fn refusal_text(app: &AppHandle, id: &str, refusal: &Refusal) -> String {
+    match refusal {
+        Refusal::Station(StationError::TooSoon { .. }) => t("station.too_soon", &[]),
+        Refusal::Station(StationError::Unsupported) => t("station.too_old", &[]),
+        Refusal::Station(StationError::RequiresSetup { .. }) => {
+            let state = app.state::<UiState>();
+            let v = state.live.locked().get(id).and_then(|l| l.info.as_ref()?.station.as_ref()?.update.version.clone());
+            t("station.requires_setup", &[("version", &v.unwrap_or_default())])
+        }
+        Refusal::Station(e) => e.to_string(),
+        Refusal::Text(m) => m.clone(),
+    }
+}
+
 /// Redémarrer ou mettre à jour depuis le menu de l'icône (ou le bouton d'une
 /// notification), comme la rubrique Station : la même confirmation quand un
 /// appareil est en session, les mêmes refus, le même suivi.
@@ -2113,15 +2176,7 @@ fn station_from_menu(app: &AppHandle, id: &str, kind: Kind) {
                 force = true;
                 continue;
             }
-            Refusal::Station(StationError::TooSoon { .. }) => t("station.too_soon", &[]),
-            Refusal::Station(StationError::Unsupported) => t("station.too_old", &[]),
-            Refusal::Station(StationError::RequiresSetup { .. }) => {
-                let state = app.state::<UiState>();
-                let v = state.live.locked().get(id).and_then(|l| l.info.as_ref()?.station.as_ref()?.update.version.clone());
-                t("station.requires_setup", &[("version", &v.unwrap_or_default())])
-            }
-            Refusal::Station(e) => e.to_string(),
-            Refusal::Text(m) => m.clone(),
+            r => refusal_text(app, id, r),
         };
         tray::alert(&text);
         return;
@@ -4462,7 +4517,9 @@ fn is_custom(c: &Computer, pc: Option<&ThisPc>) -> bool {
 
 /// Ce que le menu de l'icône montre (`menu.rs`), lu à chaque ouverture et,
 /// menu ouvert, chaque seconde.
-pub fn tray_state(app: &AppHandle) -> menu::State {
+///
+/// `full` : pour un menu ou un panneau ouvert, les images et les derniers titres compris ; l'icône seule s'en passe.
+pub fn tray_state(app: &AppHandle, full: bool) -> menu::State {
     let state = app.state::<UiState>();
     let pc = state.this_pc.locked().clone();
     let computers = state.with_store(|s| s.computers.clone());
@@ -4479,6 +4536,7 @@ pub fn tray_state(app: &AppHandle) -> menu::State {
         .map(|r| {
             let stats = r.stats.locked().clone();
             let sent = r.sent.locked();
+            let borrow = r.borrow.as_ref().map(|b| menu::Borrow { host: b.host.clone(), left: b.until.map(left_text) });
             // Un invité : l'ordinateur qui partage et son rôle, sans réglages de l'app.
             let guest = r.guest.as_ref().map(|g| (g.computer.clone(), *g.role.locked()));
             menu::Session {
@@ -4505,17 +4563,29 @@ pub fn tray_state(app: &AppHandle) -> menu::State {
                 guest: guest.map(|(_, role)| role),
                 watch: r.guest.as_ref().and_then(|g| g.watch.as_ref().map(|w| menu::WatchSession { title: g.title.clone(), stop: w.stop.clone() })),
                 recording: if r.guest.is_none() && r.borrow.is_none() { recording::menu_item(&r.events) } else { None },
+                recorded: recording::seconds(&r.events),
+                picture: None,
+                borrow,
             }
         })
         .collect();
     let active = state.active_id();
-    let full = state.full();
+    let four = state.full();
     let relayed = state.sessions_via_relay();
     let live = state.live.locked();
-    let computers = computers
+    let picture = |id: &str| live.get(id).filter(|_| full).and_then(|l| l.last.as_ref().or(l.preview.as_ref())).map(|i| image_url(id, i));
+    let sessions: Vec<menu::Session> = sessions.into_iter().map(|s| menu::Session { picture: picture(&s.id), ..s }).collect();
+    let mut asks = Vec::new();
+    let computers: Vec<menu::Computer> = computers
         .iter()
         .map(|c| {
             let l = live.get(&c.id);
+            if let Some(a) = l.and_then(|l| l.lend.as_ref()).and_then(crate::lending::HomeAsk::of)
+                && let Some(request) = a.id.clone()
+            {
+                let text = if a.slot { c.name.clone() } else { [c.name.clone(), if a.away { t("tray.away", &[]) } else { String::new() }].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ") };
+                asks.push(menu::Ask { computer: c.id.clone(), request, title: tray_panel::text("request.wantsToBorrowTheComputer", &[("personne", &a.name)]), text });
+            }
             let station = l.and_then(|l| l.info.as_ref()?.station.as_ref()).map(|s| menu::Station {
                 busy: match following.get(&c.id) {
                     Some(Kind::Restart) => Some(menu::Busy::Restarting),
@@ -4543,21 +4613,40 @@ pub fn tray_state(app: &AppHandle) -> menu::State {
                     only: ac.watch_only(),
                     word: kybernow_core::share::watch_word(i18n::lang(), "action"),
                 }),
+                lent: l.and_then(|l| l.lend.as_ref()).and_then(crate::lending::HomeLend::of).map(|h| menu::Lent { name: h.name, until: h.until.map(clock_text), ending: h.notice_at.is_some() }),
+                picture: picture(&c.id),
             }
         })
         .collect();
     drop(live);
+    let recents = if full { titles::recents(&computers) } else { Vec::new() };
     // Les comptes connectés : « Compte : {nom} » (docs/link-ui.md, « Icône près de l'horloge »).
     let accounts = account::list().iter().map(|a| menu::Account { key: a.key(), name: crate::accounts::account_name(a) }).collect();
     menu::State {
         sessions,
         active,
-        full,
+        full: four,
         computers,
         app_update: state.update.locked().as_ref().map(|u| u.version.clone()),
         accounts,
         shortcuts: crate::shortcuts::entry(),
+        connecting: state.launching.locked().clone(),
+        asks,
+        recents,
     }
+}
+
+/// « 1 h 20 min », « 12 min » : le temps qui reste jusqu'à `at` (secondes Unix).
+fn left_text(at: u64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let minutes = at.saturating_sub(now).div_ceil(60);
+    if minutes >= 60 { format!("{}\u{a0}h\u{a0}{:02}\u{a0}min", minutes / 60, minutes % 60) } else { format!("{minutes}\u{a0}min") }
+}
+
+/// « 22:00 », à l'heure de ce PC.
+fn clock_text(at: u64) -> String {
+    let (h, m) = system::local_time(at);
+    format!("{h:02}:{m:02}")
 }
 
 /// Ce qui est choisi dans le menu de l'icône, sur son propre fil (les appels
@@ -4641,6 +4730,19 @@ pub fn tray_command(app: &AppHandle, cmd: Cmd) {
             Cmd::Add => show_action(&app, Action::Add),
             Cmd::Join => show_action(&app, Action::Join { link: None }),
             Cmd::AppSettings => show_action(&app, Action::App { check: false }),
+            // Elle ferme l'app ; une session en cours, un échec : l'accueil le dit.
+            Cmd::Install => {
+                if let Err(e) = install_update(app.clone()) {
+                    show_action(&app, Action::App { check: false });
+                    tray::alert(&e);
+                }
+            }
+            Cmd::TakeBack(id, now) => fail(lend::lend_take_back(app.clone(), id, now).map(|_| ())),
+            Cmd::Answer(id, request, yes) => {
+                let steam = state.live.locked().get(&id).and_then(|l| l.lend.as_ref()).and_then(crate::lending::HomeAsk::of).map_or("friend", |a| a.steam);
+                fail(lend::lend_answer(app.clone(), id, request, yes, steam.into()).map(|_| ()));
+            }
+            Cmd::Title(id, title) => show_action(&app, Action::Title { id, title }),
             Cmd::CheckUpdates => show_action(&app, Action::App { check: true }),
             // Les actions du bouton du compte de l'accueil ; « Se déconnecter » s'y confirme.
             Cmd::SwitchAccount(key) => fail(account::switch(&app, &key)),
@@ -4837,6 +4939,7 @@ pub fn run(args: Vec<String>) {
             autotest::autotest_apply,
             autotest::autotest_later,
             titles::titles_view,
+            tray_panel::tray_page,
             titles::titles_favourite,
             computer::computer_rights,
             computer::computer_call,

@@ -102,6 +102,8 @@ mod notice;
 mod overlay;
 #[cfg(windows)]
 mod pages;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod panel;
 #[cfg(windows)]
 mod pasteboard;
 #[cfg(windows)]
@@ -134,7 +136,7 @@ mod shell;
 // touche « / » de la disposition du clavier (se teste sur le Mac).
 #[cfg_attr(not(windows), allow(dead_code))]
 mod shortcuts;
-#[cfg(windows)]
+#[cfg_attr(not(windows), allow(dead_code))]
 mod space;
 #[cfg(windows)]
 mod store;
@@ -146,6 +148,8 @@ mod system;
 mod sharing;
 // Statistiques : la ligne « Débit visé » et le trait de sa courbe (se teste
 // sur le Mac).
+#[cfg_attr(not(windows), allow(dead_code))]
+mod screens;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod target;
 #[cfg_attr(not(windows), allow(dead_code))]

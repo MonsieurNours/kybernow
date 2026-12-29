@@ -1,0 +1,35 @@
+{
+  "close": "Close",
+  "minimize": "Minimise",
+  "steps": "Step {n} of {m}",
+  "update_closes": "The update has to close it. A session in progress will be cut off, and nothing will be lost on the computer.",
+  "check_issue": "One thing to look at",
+  "opens_soon": "KyberNow Link is opening, your computers are waiting there.",
+  "installing": "One more moment",
+  "back": "Back",
+  "created": "I've created my account",
+  "failed": {
+    "title": "The installation stopped",
+    "text": "Nothing has changed on this PC. You can try again.",
+    "kept": "The previous version is still in place. You can try again.",
+    "reason": "The reason: {reason}"
+  },
+  "account_failed": {
+    "title": "The sign-in didn’t go through",
+    "cancelled": "You cancelled it. You can start again, or continue without an account."
+  },
+  "relay": {
+    "title": "Another relay",
+    "text": "Only if someone gave you the address of their relay.",
+    "field": "Relay address",
+    "example": "relay.example.org",
+    "checking": "Checking…",
+    "bad": "This isn’t a relay’s address.",
+    "unreachable": "The relay isn’t answering. Check the address.",
+    "ready": "Relay reached, accounts on",
+    "no_accounts": "Relay reached. It has no KyberNow accounts: continue without an account.",
+    "use": "Use this relay",
+    "default": "KyberNow’s relay",
+    "cancel": "Cancel"
+  }
+}

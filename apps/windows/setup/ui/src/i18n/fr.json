@@ -1,0 +1,35 @@
+{
+  "close": "Fermer",
+  "minimize": "Réduire",
+  "steps": "Étape {n} sur {m}",
+  "update_closes": "La mise à jour doit la fermer. Une session en cours sera coupée, et rien ne sera perdu sur l’ordinateur.",
+  "check_issue": "Un point à regarder",
+  "opens_soon": "KyberNow Link s’ouvre, vos ordinateurs vous y attendent.",
+  "installing": "Encore un instant",
+  "back": "Retour",
+  "created": "J’ai créé mon compte",
+  "failed": {
+    "title": "L’installation s’est arrêtée",
+    "text": "Rien n’a changé sur ce PC. Vous pouvez réessayer.",
+    "kept": "La version d’avant est restée en place. Vous pouvez réessayer.",
+    "reason": "La raison : {reason}"
+  },
+  "account_failed": {
+    "title": "La connexion n’a pas abouti",
+    "cancelled": "Vous l’avez annulée. Vous pouvez recommencer, ou continuer sans compte."
+  },
+  "relay": {
+    "title": "Un autre relais",
+    "text": "Seulement si quelqu’un vous a donné l’adresse de son relais.",
+    "field": "Adresse du relais",
+    "example": "relais.exemple.org",
+    "checking": "Vérification…",
+    "bad": "Cette adresse n’est pas celle d’un relais.",
+    "unreachable": "Le relais ne répond pas. Vérifiez l’adresse.",
+    "ready": "Relais joint, comptes activés",
+    "no_accounts": "Relais joint. Il n’a pas de comptes KyberNow : continuez sans compte.",
+    "use": "Utiliser ce relais",
+    "default": "Relais de KyberNow",
+    "cancel": "Annuler"
+  }
+}

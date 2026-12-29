@@ -6,6 +6,7 @@ import {sers} from '../moteur/serveur.mjs';
 import {captureWeb,vite} from './web.mjs';
 import {simulateur} from './simulateur.mjs';
 import {serveur as panneauStation} from '../../../server/tray/view/vitrine/serveur.mjs';
+import {panneauLink} from './panneau-link.mjs';
 import {parListe,surMac,surVm,cargo,gradle,emulateur} from './natif.mjs';
 
 const adresse=q=>`?vitrine=${encodeURIComponent(q.montre.id)}&langue=${q.langue}&theme=${q.theme}&lang=${q.langue}${q.montre.instant!=null?'&instant='+q.montre.instant:''}`;
@@ -22,10 +23,13 @@ const station=cadre=>async(L,o)=>{const systeme=L.filter(q=>q.ecran.comparaison=
   ecris(join(o.sortie,`${q.ecran.id}.${q.langue}.${q.theme}.json`),{taille:[0,0],elements:dit.filter(Boolean).map(texte=>({texte,r:[0,0,0,0]}))})}
  const reste=L.filter(q=>q.ecran.comparaison!=='textes');return reste.length?[...s,...await captureWeb(reste,{...o,cadre,serveur:panneauStation,adresse:q=>`?vitrine=${q.montre.id}&langue=${q.langue}&theme=${q.theme}`})]:s};
 
+// L'app Windows : ses pages, et le panneau de son icône.
+const windows=async(L,o)=>{const[P,A]=[L.filter(q=>q.ecran.id.startsWith('barre.')),L.filter(q=>!q.ecran.id.startsWith('barre.'))];return[...(P.length?await panneauLink(P,o,DEPOT):[]),...(A.length?await viteApp('apps/windows/ui')(A,o):[])]};
+
 export const APPS={
- 'installateur-link':{etat:'marche : vitrine d’exemple, 6 écrans',capture:viteApp('apps/windows/setup/ui'),manque:'les autres écrans dans src/lib/vitrine.ts, et la vraie fenêtre dans la VM Windows avant la livraison'},
+ 'installateur-link':{etat:'marche : tous les écrans de la fenêtre',capture:viteApp('apps/windows/setup/ui'),manque:'la liste des ordinateurs : elle est dans l’app, qui s’ouvre à la fin'},
  'installateur-station':{etat:'marche : tous les écrans de Windows et du Mac',capture:viteApp('server/installer/ui'),manque:'rien'},
- windows:{etat:'commande prête',capture:viteApp('apps/windows/ui'),manque:'src/lib/vitrine.ts : remplir mock.ts avec donnees.json, ouvrir réglages et session par identifiant (état local d’App.svelte), thème clair'},
+ windows:{etat:'marche : l’app, son icône et son démarrage',capture:windows,manque:'ce que l’app ne montre pas encore (apps/windows/ui/src/cristal/available.svelte.ts)'},
  'windows-vm':{app:'windows',etat:'commande prête, VM vérifiée',capture:surVm('Windows 11',{exe:'C:\\vitrine\\KyberNow Link.exe'}),manque:'une compilation avec « --features vitrine », copiée dans C:\\vitrine, qui écrit elle-même son image'},
  admin:{etat:'commande prête',capture:viteApp('server/web'),manque:'src/lib/vitrine.ts : réponses d’API tirées de donnees.json, connexion automatique, thème clair'},
  'client-web':{etat:'commande prête',capture:viteApp('server/web'),manque:'la page de session dans la même vitrine qu’Admin (identifiants session.*)'},

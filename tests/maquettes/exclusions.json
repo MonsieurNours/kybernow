@@ -186,6 +186,7 @@
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [0, 517, 16, 16], "raison": "coin arrondi de la fenêtre, découpé par macOS"},
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [837, 517, 16, 16], "raison": "coin arrondi de la fenêtre, découpé par macOS"},
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [100, 62, 190, 469], "raison": "image de l'ordinateur : la vidéo dans l'app, une image réduite par Chrome dans la maquette"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.*", "sel": ".y-tb", "raison": "barre de titre de Windows"},
   {"apps": ["mac"], "ecrans": "linkinstall.mac.*", "sel": ".y-tb", "raison": "barre de titre de macOS"},
   {"apps": ["linux"], "ecrans": "linkinstall.linux.*,barre.gnome.*,barre.kde.*", "sel": ".y-tb", "raison": "barre de titre du bureau Linux"},
   {"apps": ["relais"], "ecrans": "relais2.form.*,relais2.appr.*,relais2.pages.*,relais2.espace.sup*", "rect": [584, 22, 72, 44], "raison": "lien vers l'autre langue : il existe aujourd'hui et n'est pas dessiné ; gardé, en attente de l'accord de l'auteur"},
@@ -371,6 +372,16 @@
   {"apps": ["windows"], "ecrans": "computer.apps*", "theme": "clair", "rect": [312, 376, 48, 88], "raison": "bord adouci d'une jaquette de 30 points, sur fond clair"},
   {"apps": ["windows"], "ecrans": "computer.image*,computer.studio.image", "langue": "en", "sel": ".vitre", "raison": "le tableau montré en exemple garde ses mots français dans la maquette anglaise"},
   {"apps": ["windows"], "ecrans": "computer.pret.encours", "langue": "en", "rect": [580, 345, 700, 40], "raison": "« 6 PM » : l'heure à la façon de la langue ; la maquette garde « 18:00 »"},
-  {"apps": ["windows"], "ecrans": "link.palette*", "rect": [730, 690, 420, 100], "raison": "la console, trouvée par la recherche, est aussi sur l'accueil de l'app"}
+  {"apps": ["windows"], "ecrans": "link.palette*", "rect": [730, 690, 420, 100], "raison": "la console, trouvée par la recherche, est aussi sur l'accueil de l'app"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.*", "rect": [0, 644, 960, 20], "raison": "coins et bord du bas : c’est Windows qui les dessine autour de la vraie fenêtre"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.*", "sel": ".logo .sym", "raison": "le symbole de brand/v3 pose la moitié entière sous ses facettes : les maquettes laissent voir le fond entre elles"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.*", "rect": [80, 190, 280, 280], "raison": "le bloc : bords adoucis par la carte graphique (moteur commun) au lieu du navigateur ; pendant la copie, la maquette avance au hasard, et sa photo de fin garde le trait encore allumé"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.maj*,linkinstall.win.repare", "rect": [80, 440, 290, 70], "raison": "reflet du bloc au sol, pendant que le trait s’éteint dans la maquette"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.compte*", "sel": ".i-lead", "raison": "espace fine avant « : » (docs/i18n.md) : la ligne est un peu plus courte"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.bienvenue.detail", "rect": [700, 280, 220, 200], "raison": "la maquette répond avec des valeurs d’exemple ; l’app dit ce qu’elle a trouvé sur ce PC"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.bienvenue.options,linkinstall.win.options.coupe", "rect": [820, 255, 100, 90], "raison": "« Modifier » le dossier : l’app s’installe toujours au même endroit, sans droits d’administrateur ; pas de bouton sans effet"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.place", "rect": [446, 295, 470, 110], "raison": "pas d’autre dossier à choisir : la page propose « Réessayer », puis « Fermer »"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.ouverte", "sel": ".i-lead", "raison": "l’installateur ne sait pas quel ordinateur est affiché : la phrase vaut pour toutes les sessions"},
+  {"apps": ["installateur-link"], "ecrans": "linkinstall.win.bienvenue.controle", "rect": [440, 290, 480, 150], "raison": "la maquette est photographiée 300 ms après l’ouverture : ses couleurs finissent de monter"}
  ]
 }
