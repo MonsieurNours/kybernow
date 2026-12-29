@@ -41,6 +41,7 @@ pub mod relay;
 pub mod screens;
 pub mod share;
 pub mod shortcuts;
+mod signed;
 pub mod station_offer;
 pub mod session;
 pub mod titles;

@@ -14,6 +14,8 @@ mod autostart;
 mod awake;
 mod computer_api;
 mod consoles;
+mod cut;
+mod device_key;
 mod direct;
 mod discovery;
 mod display;
@@ -683,6 +685,10 @@ pub struct Inner {
     pub rights: rights::Rights,
     /// Comptes KyberNow (docs/comptes.md) : liste locale, vérification des jetons.
     pub accounts: accounts::Accounts,
+    /// Les défis que les appareils signent à chaque appel (docs/droits.md).
+    pub challenges: device_key::Challenges,
+    /// Les coupures à redire à Kyber.
+    pub cuts: cut::Cuts,
     /// L'écran ouvert dans un navigateur, depuis le relais.
     pub screens: screen::Screens,
     /// La dernière partie de chaque ami (`lend-last.json`).
@@ -779,6 +785,8 @@ impl AppState {
             invites: invites::Invites::load(&data_dir),
             rights: rights::Rights::load(&data_dir),
             accounts: accounts::Accounts::load(&data_dir),
+            challenges: Default::default(),
+            cuts: Default::default(),
             screens: screen::Screens::load(&data_dir),
             last_played: lend_last::LastPlayed::load(&data_dir),
             lend_history: lend::History::load(&data_dir),
@@ -1008,8 +1016,10 @@ fn kyber_secrets_at_start(kyber: &KyberConfig, mut settings: Settings, data_dir:
 }
 
 pub fn init_logging(file: Option<PathBuf>) {
+    // quinn_udp écrit l'adresse visée quand un envoi échoue : jamais dans le journal
+    // (docs/connexion-directe.md).
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,quinn_udp=off"));
     let builder = tracing_subscriber::fmt().with_env_filter(filter);
     // Journal tourné à 5 Mo, cinq fichiers gardés (voir `logs::RotatingFile`).
     match file.and_then(|p| logs::RotatingFile::open(p).ok()) {
@@ -1192,6 +1202,8 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         invites: invites::Invites::load(&data_dir),
         rights: rights::Rights::load(&data_dir),
         accounts: accounts::Accounts::load(&data_dir),
+        challenges: Default::default(),
+        cuts: Default::default(),
             screens: screen::Screens::load(&data_dir),
         last_played: lend_last::LastPlayed::load(&data_dir),
         lend_history: lend::History::load(&data_dir),

@@ -937,6 +937,8 @@ pub struct Console {
     seen: Arc<Mutex<Option<String>>>,
     /// Par le relais ([`Self::with_relay`]) : Admin par le tunnel.
     relay: Option<RelayLink>,
+    /// Pour les appels que cet appareil signe ([`crate::signed`]).
+    pub(crate) challenge: Mutex<crate::signed::Challenge>,
 }
 
 /// La console par le relais : le tunnel, ouvert au premier appel, et la
@@ -1126,6 +1128,7 @@ impl Console {
             agent,
             seen,
             relay: None,
+            challenge: Mutex::default(),
         }
     }
 
@@ -1265,7 +1268,7 @@ impl Console {
 
     /// Un refus d'Admin : pour un compte KyberNow, un jeton refusé
     /// (`401 token_expired` ou `bad_token`) fait demander un jeton neuf.
-    fn refused(&self, status: u16, body: Option<serde_json::Value>) -> ConsoleError {
+    pub(crate) fn refused(&self, status: u16, body: Option<serde_json::Value>) -> ConsoleError {
         if status == 401
             && let Auth::Account(access) = &self.authorization
             && matches!(body.as_ref().and_then(|v| v.get("code")).and_then(|c| c.as_str()), Some("token_expired" | "bad_token"))
@@ -1489,15 +1492,6 @@ impl Console {
     pub fn heartbeat(&self, hb: &Heartbeat) -> Result<HeartbeatReply> {
         self.with_fresh_token(|| {
             let r = self.request("POST", "api/stream/heartbeat", Duration::from_secs(20)).send_json(hb);
-            self.read(r)
-        })
-    }
-
-    /// `POST /api/stream/direct` : les adresses de cet appareil contre celles
-    /// de la Station, par le tunnel (docs/connexion-directe.md).
-    pub(crate) fn direct_offer(&self, ask: &kybernow_tunnel::direct::Ask) -> Result<kybernow_tunnel::direct::Offer> {
-        self.with_fresh_token(|| {
-            let r = self.request("POST", "api/stream/direct", Duration::from_secs(6)).send_json(ask);
             self.read(r)
         })
     }

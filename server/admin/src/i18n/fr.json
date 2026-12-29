@@ -414,6 +414,7 @@
     "endRevoked": "Vous n'avez plus accès à cet ordinateur.",
     "endWatchOnly": "Vous pouvez maintenant seulement regarder cet ordinateur.",
     "endRelayLost": "Le relais ne répond plus.",
+    "endSignedOut": "Votre session sur le relais est terminée : reconnectez-vous, puis rouvrez l'ordinateur.",
     "endHere": "L'accès a été coupé sur cet ordinateur.",
     "endReplaced": "Un autre appareil a pris la main.",
     "certificatesChanged": "Un autre certificat a été trouvé entre-temps : relisez la liste, puis recommencez."
@@ -421,6 +422,7 @@
   "remoteKey": {
     "notSaved": "Le disque n'a pas gardé ce changement : réessayez.",
     "notConfirmed": "Cette clé attend d'être confirmée dans Admin, sur place.",
+    "noName": "Sans nom",
     "unknownAccount": "Cette personne n'est pas connue de cet ordinateur.",
     "wrongPassword": "Mot de passe d'Admin incorrect.",
     "userAdmin": "Admin · {station} · {name}",
@@ -468,6 +470,7 @@
     "noRight": "Votre compte KyberNow n'a pas le droit d'administrer cet ordinateur.",
     "lent": "L'ordinateur est prêté à {name} : ses réglages attendent la fin du prêt.",
     "inUse": "{name} se sert de l'ordinateur en ce moment.",
+    "noProof": "Cet appareil n'a pas pu prouver que c'est bien lui. Mettez KyberNow Link à jour, puis réessayez.",
     "networkOnly": "À faire sur le réseau de l'ordinateur, ou dans Admin.",
     "adminOnly": "À faire dans Admin.",
     "unknown": "Cet appareil n'est plus dans la liste.",

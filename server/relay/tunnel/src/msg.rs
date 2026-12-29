@@ -2,6 +2,7 @@
 //! JSON par trame, dont le champ `t` donne le type. Un type inconnu devient
 //! [`Msg::Unknown`] et un champ inconnu est ignoré : on ajoute sans casser.
 
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
@@ -345,13 +346,51 @@ pub struct PersonWithRight {
     pub name: String,
 }
 
+/// Le repère d'un compte : `len` signes de son identifiant public, qui ne disent rien de lui.
+pub fn account_mark(account: &str, len: usize) -> String {
+    account.strip_prefix("acc_").unwrap_or(account).chars().filter(char::is_ascii_alphanumeric).take(len).collect::<String>().to_uppercase()
+}
+
+/// Le repère que [`tell_apart`] a mis à ce nom.
+pub fn mark_of(name: &str) -> Option<&str> {
+    name.rsplit_once(" · ").map(|(_, mark)| mark)
+}
+
+/// Ce qui se lit d'un nom : ses lettres et ses chiffres ; à défaut, le nom lui-même.
+pub fn read_as(name: &str) -> String {
+    let key: String = name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    if key.is_empty() { name.trim().to_string() } else { key }
+}
+
+/// Ajoute à ceux qui portent le même nom leur repère : « Ana · 8IGY ». Un compte sans nom le reste.
+pub fn tell_apart(people: &mut [PersonWithRight]) {
+    let mut twins: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, p) in people.iter().enumerate().filter(|(_, p)| !p.name.trim().is_empty()) {
+        twins.entry(read_as(&p.name)).or_default().push(i);
+    }
+    for group in twins.into_values().filter(|g| g.len() > 1) {
+        let marks = |len| group.iter().map(|&i| account_mark(&people[i].account, len)).collect::<Vec<_>>();
+        let marks = (4..16).map(marks).find(|m| m.iter().collect::<HashSet<_>>().len() == m.len()).unwrap_or_else(|| marks(16));
+        for (i, mark) in group.into_iter().zip(marks) {
+            people[i].name = format!("{} · {mark}", people[i].name.trim());
+        }
+    }
+}
+
 /// La réponse pour une session : un jeton « continuer », ou rien (elle finit).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScreenAnswer {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    /// Sans jeton, pourquoi, quand ce n'est pas un droit retiré : [`SIGNED_OUT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
+
+/// La session du relais qui avait ouvert l'écran est finie (déconnexion, reconnexion, échéance) :
+/// se reconnecter suffit pour rouvrir.
+pub const SIGNED_OUT: &str = "signed_out";
 
 /// Tous les messages, sur le flux des messages et en tête des autres flux.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -548,9 +587,13 @@ pub enum Msg {
     },
     /// Relais → Station : un droit ou un compte a changé (tous sans `account`) :
     /// la connexion directe de ce compte se referme.
+    /// `at` : l'heure du relais (secondes Unix) ; un jeton d'avant ne vaut plus
+    /// pour elle.
     AccessCheck {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<String>,
+        #[serde(default)]
+        at: i64,
     },
     /// App → Station, premier message de `kn-direct/1` : la recherche, et la
     /// preuve (base64) qu'elle en tient le secret, pour cette connexion TLS.
@@ -559,9 +602,20 @@ pub enum Msg {
         proof: String,
     },
     DirectReady {},
-    /// App → Station : par où envoyer, désormais.
+    /// App → Station : ce palier de la charge d'essai, pour une image de ce débit.
+    DirectLoad {
+        step: u8,
+        kbps: u32,
+    },
+    /// Station → app : le palier est fini, tant de paquets sont partis.
+    DirectLoaded {
+        step: u8,
+        sent: u32,
+    },
+    /// App → Station : l'image prend le direct ; ce que ses premiers paquets
+    /// attendent au plus de ceux du relais.
     DirectUse {
-        direct: bool,
+        hold_ms: u32,
     },
     /// Station → relais : qui a un droit sur cet ordinateur, pour donner une clé
     /// à quelqu'un qui n'est jamais venu. Réponse `people_list`.
@@ -571,6 +625,9 @@ pub enum Msg {
     PeopleList {
         req: u32,
         people: Vec<PersonWithRight>,
+        /// D'autres y ont un droit, que cette liste ne nomme pas (un accès donné à une équipe).
+        #[serde(default)]
+        partial: bool,
     },
     /// Station → relais : une session d'écran s'ouvre, pour le journal.
     ScreenOpened {
@@ -654,6 +711,8 @@ impl Msg {
             Msg::AccessCheck { .. } => "access_check",
             Msg::DirectHello { .. } => "direct_hello",
             Msg::DirectReady {} => "direct_ready",
+            Msg::DirectLoad { .. } => "direct_load",
+            Msg::DirectLoaded { .. } => "direct_loaded",
             Msg::DirectUse { .. } => "direct_use",
             Msg::People { .. } => "people",
             Msg::PeopleList { .. } => "people_list",
@@ -665,6 +724,16 @@ impl Msg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deux_personnes_du_meme_nom_se_distinguent() {
+        let mut people: Vec<PersonWithRight> = [("acc_8iGy-SsUT", "Ana"), ("acc_8igyxxxx", " ANA."), ("acc_zzzz0000", "Léa"), ("acc_a", ""), ("acc_b", "")]
+            .map(|(a, n)| PersonWithRight { account: a.into(), name: n.into() })
+            .into();
+        tell_apart(&mut people);
+        let names: Vec<&str> = people.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Ana · 8IGYS", "ANA. · 8IGYX", "Léa", "", ""]);
+    }
 
     #[test]
     fn noms_du_contrat() {

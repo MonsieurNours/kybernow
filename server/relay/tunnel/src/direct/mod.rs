@@ -27,6 +27,7 @@ use serde::{Deserialize, Serialize};
 // Chaque bout ne se sert que de sa moitié.
 #[cfg_attr(not(all(feature = "client", feature = "station")), allow(dead_code))]
 pub mod link;
+pub mod nets;
 #[cfg_attr(not(all(feature = "client", feature = "station")), allow(dead_code))]
 pub mod probe;
 
@@ -160,8 +161,15 @@ impl std::error::Error for DirectError {}
 pub trait Net: Send + Sync + fmt::Debug {
     /// Un socket UDP neuf, dans cette famille d'adresses.
     fn bind(&self, v6: bool) -> io::Result<Arc<dyn AsyncUdpSocket>>;
-    /// L'adresse IPv6 que l'appareil présente à Internet, s'il en a une.
+    /// L'adresse IPv6 temporaire que l'appareil présente à Internet, s'il en a
+    /// une ; jamais celle d'un VPN.
     fn own_v6(&self) -> Option<Ipv6Addr>;
+    /// Toutes les adresses de cet appareil.
+    fn mine(&self) -> Vec<IpAddr>;
+    /// Entre deux recherches de la Station.
+    fn search_every(&self) -> Duration {
+        Duration::from_secs(30)
+    }
     /// Le repli TCP vers le relais existe (pas dans un réseau simulé).
     fn tcp(&self) -> bool {
         true
@@ -190,9 +198,37 @@ impl Net for SystemNet {
         let s = std::net::UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).ok()?;
         s.connect((Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1), 9)).ok()?;
         match s.local_addr().ok()?.ip() {
-            IpAddr::V6(ip) if public_v6(ip) => Some(ip),
-            _ => None,
+            IpAddr::V6(ip) => nets::own_v6(ip, &nets::interfaces()),
+            IpAddr::V4(_) => None,
         }
+    }
+
+    fn mine(&self) -> Vec<IpAddr> {
+        nets::interfaces().into_iter().map(|i| i.ip).collect()
+    }
+}
+
+/// Les numéros déjà vus : chacun ne sert qu'une fois, un peu en désordre.
+#[derive(Debug, Default)]
+pub struct Window {
+    last: u64,
+    seen: u64,
+}
+
+impl Window {
+    pub fn take(&mut self, n: u64) -> bool {
+        if n > self.last {
+            let by = n - self.last;
+            self.seen = if by >= 64 { 0 } else { self.seen << by } | 1;
+            self.last = n;
+            return true;
+        }
+        let back = self.last - n;
+        if n == 0 || back >= 64 || self.seen & (1 << back) != 0 {
+            return false;
+        }
+        self.seen |= 1 << back;
+        true
     }
 }
 

@@ -110,6 +110,8 @@ pub struct FakeStation {
     pub udp_echo: SocketAddr,
     /// Les `attached` reçus du relais (comptes KyberNow).
     pub attached: Arc<Mutex<Vec<kybernow_tunnel::msg::Attached>>>,
+    /// Les `screen_check` reçus : le compte.
+    pub checks: Arc<Mutex<Vec<Option<String>>>>,
     /// Les `detached` reçus.
     pub detached: Arc<AtomicU32>,
     /// L'autorité qui a signé le certificat de bout en bout de la Station (`browser_tls`) : un
@@ -274,6 +276,8 @@ pub fn fake_station_with(identity: Arc<StationIdentity>, relay: RelayAddr, roots
     let attached = Arc::new(Mutex::new(Vec::new()));
     let detached = Arc::new(AtomicU32::new(0));
     let (got_attached, got_detached) = (attached.clone(), detached.clone());
+    let checks: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+    let got_checks = checks.clone();
     let task = tokio::spawn(async move {
         while let Some(ev) = incoming.recv().await {
             match ev {
@@ -344,14 +348,22 @@ pub fn fake_station_with(identity: Arc<StationIdentity>, relay: RelayAddr, roots
                 }
                 Incoming::ClientGone { .. } => {}
                 Incoming::Attached(a) => got_attached.lock().unwrap().push(*a),
-                Incoming::ScreenCheck { .. } | Incoming::AccessCheck { .. } => {}
+                Incoming::ScreenCheck { account } => got_checks.lock().unwrap().push(account),
+                Incoming::AccessCheck { .. } => {}
+                // Admin : une réponse suffit à dire que le chemin mène à lui.
+                Incoming::Direct { mut stream, .. } => {
+                    tokio::spawn(async move {
+                        let _ = tokio::io::AsyncWriteExt::write_all(&mut stream, b"admin").await;
+                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    });
+                }
                 Incoming::Detached => {
                     got_detached.fetch_add(1, Ordering::Relaxed);
                 }
             }
         }
     });
-    FakeStation { agent, identity, admin_fp: admin.fp, headers, flow_targets, udp_echo: udp_echo_addr, attached, detached, station_roots, tasks: vec![task, echo_task] }
+    FakeStation { agent, identity, admin_fp: admin.fp, headers, flow_targets, udp_echo: udp_echo_addr, attached, checks, detached, station_roots, tasks: vec![task, echo_task] }
 }
 
 impl FakeStation {

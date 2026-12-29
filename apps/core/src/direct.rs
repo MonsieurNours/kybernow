@@ -10,6 +10,7 @@ use std::future::Future;
 use std::net::IpAddr;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -48,11 +49,13 @@ pub enum DirectState {
     NotWorth,
     /// Elle est tombée : le relais a repris, une autre recherche suivra.
     Dropped,
+    /// PyroWave : ses débits passent par le relais.
+    PyroWave,
 }
 
 impl DirectState {
     /// Pour les ponts : 0 éteinte, 1 pas autorisée, 2 recherche, 3 en
-    /// direct, 4 impossible ici, 5 pas mieux que le relais, 6 tombée.
+    /// direct, 4 impossible ici, 5 pas mieux que le relais, 6 tombée, 7 PyroWave.
     pub fn code(self) -> i32 {
         self as i32
     }
@@ -64,6 +67,7 @@ impl DirectState {
             Self::NotAllowed => tr(lang, "relay.direct_not_allowed", &[("name", name)]),
             Self::Impossible => tr(lang, "relay.direct_impossible", &[]),
             Self::NotWorth => tr(lang, "relay.direct_not_worth", &[]),
+            Self::PyroWave => tr(lang, "relay.direct_pyrowave", &[]),
             _ => tr(lang, "relay.direct_help", &[]),
         }
     }
@@ -76,6 +80,8 @@ pub(crate) enum Miss {
     NotAllowed,
     /// Pas maintenant (session pas encore connue, jeton à renouveler).
     Later,
+    /// La Station espace les recherches (30 s).
+    Busy,
     Impossible,
     NotWorth,
 }
@@ -84,9 +90,9 @@ type Doing<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// Ce que le pilote conduit : le tunnel et la Station (ou un essai).
 pub(crate) trait Road: Send + Sync + 'static {
-    /// Cherche, mesure, et bascule si c'est mieux.
-    fn connect(&self) -> Doing<'_, Result<(), Miss>>;
-    /// Revient au relais, sans arrêt.
+    /// Cherche, prouve, et bascule si c'est mieux ; `kbps` : le débit de l'image.
+    fn connect(&self, kbps: u32) -> Doing<'_, Result<(), Miss>>;
+    /// Revient au relais.
     fn leave(&self) -> Doing<'_, ()>;
     /// Coupe tout de suite (la session est finie).
     fn cut(&self);
@@ -111,10 +117,12 @@ pub(crate) struct Pace {
 const PACE: Pace = Pace {
     look: Duration::from_millis(250),
     again: [Duration::from_secs(30), Duration::from_secs(120), Duration::from_secs(600)],
-    after_drop: Duration::from_secs(10),
+    after_drop: Duration::from_secs(30),
     later: Duration::from_secs(3),
     window: Duration::from_secs(600),
 };
+/// Avant de connaître le débit de l'image : celui du profil Jeu en 1080p.
+const START_KBPS: u32 = 20_000;
 const MAX_DROPS: usize = 3;
 const MAX_LATER: u32 = 5;
 
@@ -123,6 +131,7 @@ pub struct Pilot {
     wanted: watch::Sender<bool>,
     state: watch::Receiver<DirectState>,
     road: Arc<dyn Road>,
+    kbps: Arc<AtomicU32>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -137,8 +146,9 @@ impl Pilot {
     pub(crate) fn start(road: Arc<dyn Road>, on: bool, pace: Pace) -> Pilot {
         let (wanted, want) = watch::channel(on);
         let (say, state) = watch::channel(DirectState::Off);
-        let task = tokio::spawn(fly(road.clone(), want, say, pace));
-        Pilot { wanted, state, road, task }
+        let kbps = Arc::new(AtomicU32::new(START_KBPS));
+        let task = tokio::spawn(fly(road.clone(), want, say, pace, kbps.clone()));
+        Pilot { wanted, state, road, kbps, task }
     }
 
     pub(crate) fn standard(road: Arc<dyn Road>, on: bool) -> Pilot {
@@ -147,6 +157,11 @@ impl Pilot {
 
     pub fn state(&self) -> DirectState {
         *self.state.borrow()
+    }
+
+    /// Le débit de l'image (bit/s), que le direct doit prouver qu'il porte.
+    pub fn bitrate(&self, bits: u32) {
+        self.kbps.store(bits / 1000, Ordering::Relaxed);
     }
 
     /// L'interrupteur : vaut tout de suite, sans arrêter l'image.
@@ -162,7 +177,7 @@ impl Drop for Pilot {
     }
 }
 
-async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<bool>, say: watch::Sender<DirectState>, pace: Pace) {
+async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<bool>, say: watch::Sender<DirectState>, pace: Pace, kbps: Arc<AtomicU32>) {
     let tell = |s: DirectState| {
         say.send_if_modified(|old| std::mem::replace(old, s) != s);
     };
@@ -182,7 +197,7 @@ async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<bool>, say: watch::S
                 tell(DirectState::Searching);
             }
             let found = tokio::select! {
-                r = road.connect() => r,
+                r = road.connect(kbps.load(Ordering::Relaxed)) => r,
                 _ = want.changed() => {
                     road.cut();
                     break 'network;
@@ -211,11 +226,12 @@ async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<bool>, say: watch::S
                     later += 1;
                     Some(pace.later)
                 }
+                Err(Miss::Busy) => Some(pace.again[0]),
                 Err(miss) => {
                     tell(match miss {
                         Miss::NotAllowed => DirectState::NotAllowed,
                         Miss::NotWorth => DirectState::NotWorth,
-                        Miss::Impossible | Miss::Later => DirectState::Impossible,
+                        Miss::Impossible | Miss::Later | Miss::Busy => DirectState::Impossible,
                     });
                     misses += 1;
                     Some(pace.again[(misses - 1).min(2)])
@@ -307,7 +323,7 @@ impl Notices {
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+    use std::sync::atomic::AtomicBool;
 
     use super::*;
 
@@ -322,6 +338,7 @@ mod tests {
     struct Fake {
         answers: Mutex<Vec<Result<(), Miss>>>,
         tries: AtomicU32,
+        kbps: AtomicU32,
         up: AtomicBool,
         left: AtomicU32,
         cut: AtomicU32,
@@ -335,6 +352,7 @@ mod tests {
             Arc::new(Fake {
                 answers: Mutex::new(answers),
                 tries: AtomicU32::new(0),
+                kbps: AtomicU32::new(0),
                 up: AtomicBool::new(false),
                 left: AtomicU32::new(0),
                 cut: AtomicU32::new(0),
@@ -348,8 +366,9 @@ mod tests {
     }
 
     impl Road for Fake {
-        fn connect(&self) -> Doing<'_, Result<(), Miss>> {
-            Box::pin(async {
+        fn connect(&self, kbps: u32) -> Doing<'_, Result<(), Miss>> {
+            Box::pin(async move {
+                self.kbps.store(kbps, Ordering::SeqCst);
                 self.tries.fetch_add(1, Ordering::SeqCst);
                 let mut a = self.answers.lock().unwrap();
                 // La dernière réponse se répète.
@@ -390,11 +409,13 @@ mod tests {
         let p = Pilot::start(road.clone(), false, FAST);
         pause(80).await;
         assert_eq!((p.state(), road.tries()), (DirectState::Off, 0));
+        p.bitrate(60_000_000);
         p.set(true);
         reaches(&p, DirectState::On).await;
+        assert_eq!(road.kbps.load(Ordering::SeqCst), 60_000, "le débit de l'image du moment");
         p.set(false);
         reaches(&p, DirectState::Off).await;
-        assert_eq!(road.left.load(Ordering::SeqCst), 1, "retour voulu, sans arrêt");
+        assert_eq!(road.left.load(Ordering::SeqCst), 1, "retour voulu");
         p.set(true);
         reaches(&p, DirectState::On).await;
         drop(p);
@@ -429,7 +450,7 @@ mod tests {
 
     #[tokio::test]
     async fn pas_encore_puis_oui() {
-        let road = Fake::new(&[Err(Miss::Later), Err(Miss::Later), Ok(())]);
+        let road = Fake::new(&[Err(Miss::Later), Err(Miss::Busy), Ok(())]);
         let p = Pilot::start(road.clone(), true, FAST);
         reaches(&p, DirectState::On).await;
         assert_eq!(road.tries(), 3);

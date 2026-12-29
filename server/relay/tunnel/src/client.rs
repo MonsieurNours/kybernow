@@ -29,6 +29,7 @@ use crate::dial::{DialConfig, DialError, Pinger, Session, backoff, dial};
 pub use crate::error::TunnelError;
 use crate::direct::app::AppSide;
 use crate::direct::link::{Ended, Ends, Measure, SERVICE, Way};
+use crate::direct::nets::Guard;
 use crate::direct::probe::Searches;
 use crate::direct::{Ask, DirectError, MAX_ADDRESSES, Net, Offer, PACKET_CAP, Port, SystemNet, VERSION, public};
 use crate::frame::{read_msg, write_msg};
@@ -549,20 +550,19 @@ impl Tunnel {
         if addresses.is_empty() { Err(DirectError::NoAddress) } else { Ok(Ask { v: VERSION, addresses }) }
     }
 
-    /// Cherche la Station avec son offre, mesure les deux chemins, et passe
-    /// au direct s'il est meilleur. La session continue pendant ce temps.
-    pub async fn direct_connect(&self, offer: &Offer) -> Result<Measure, DirectError> {
+    /// Cherche la Station avec son offre, prouve le direct, et n'y passe que
+    /// s'il est meilleur. La session continue par le relais pendant ce temps.
+    /// `kbps` : le débit de l'image en ce moment.
+    pub async fn direct_connect(&self, offer: &Offer, kbps: u32) -> Result<Measure, DirectError> {
         let shared = self.shared();
         let live = shared.current().ok_or(DirectError::Closed)?;
         let main = live.port.clone().ok_or(DirectError::NoAddress)?;
         let ports: Vec<Port> = std::iter::once(main).chain(shared.v6.lock().unwrap().clone()).collect();
-        // Le même réseau, vu de dehors : la box ne se joint pas elle-même.
-        let mine = *live.observed.borrow();
-        let mut offer = offer.clone();
-        offer.addresses.retain(|a| mine.is_none_or(|m| m.ip().is_ipv6() || m.ip() != a.ip()));
+        let outside = live.observed.borrow().map(|a| a.ip());
+        let guard = Guard::new(shared.cfg.net.mine(), outside);
         shared.end_direct();
         let ends: Arc<dyn Ends> = shared.clone();
-        let side = Arc::new(AppSide::open(&shared.searches, ports, &shared.cfg.station, &offer, ends).await?);
+        let side = Arc::new(AppSide::open(&shared.searches, ports, guard, &shared.cfg.station, offer, ends).await?);
         // Le flux de service par le relais : sans lui, rien à comparer.
         let mut service = self.flow_dest(SERVICE, Dest::Tunnel);
         if service.receiver.ready().await.is_err() {
@@ -572,12 +572,17 @@ impl Tunnel {
             let link = side.link.clone();
             AbortOnDrop(tokio::spawn(async move {
                 while let Some(p) = service.receiver.recv().await {
-                    link.on_service(false, &p);
+                    link.on_service(&p);
                 }
             }))
         };
-        let measured = side.engage().await?;
+        let measured = side.prove(kbps).await?;
+        // La place d'abord : dès la marque, plus rien ne part par le relais.
         *shared.direct.lock().unwrap() = Some(side.clone());
+        if let Err(e) = side.engage(&measured).await {
+            shared.end_direct();
+            return Err(e);
+        }
         log::info!("connexion directe : l'image prend ce chemin");
         // La place se libère quand le canal finit.
         let (weak, mut way) = (Arc::downgrade(shared), side.subscribe());
@@ -595,7 +600,7 @@ impl Tunnel {
         Ok(measured)
     }
 
-    /// Revient au relais, sans arrêt de l'image.
+    /// Revient au relais.
     pub async fn direct_leave(&self) {
         let side = self.shared().direct();
         if let Some(side) = side {
