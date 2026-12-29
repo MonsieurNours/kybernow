@@ -1,6 +1,8 @@
 {
   "": "Zones qu'une app ne peut pas reproduire à l'identique. Chacune dit pourquoi ; sans raison, le banc la refuse. sel : sélecteur CSS, cherché dans la maquette ; rect : [x, y, largeur, hauteur] en points logiques.",
   "exclusions": [
+  {"apps": ["salon", "lg"], "ecrans": "ajouter.tele.x1,ajouter.tele.x3", "rect": [836, 836, 280, 104], "raison": "« Envoyer le journal » : la maquette de la télé n'a pas ce bouton, que l'app garde ; il est sous les autres et ne décale rien"},
+  {"apps": ["salon", "lg"], "ecrans": "bienvenue.tele.b2", "rect": [1240, 776, 420, 8], "raison": "bas des cases du code posé entre deux pixels : même bord, un demi-pixel plus clair"},
   {"apps": ["console-portable"], "ecrans": "deck.accueil", "rect": [78, 478, 222, 148], "raison": "la maquette réduit une page de 1728 points à 1280 pixels : le détail de l'image et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
   {"apps": ["console-portable"], "ecrans": "deck.accueil", "rect": [454, 662, 12, 20], "raison": "la maquette réduit une page de 1728 points à 1280 pixels : le détail de l'image et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
   {"apps": ["admin"], "ecrans": "admin2.entree.connexion,admin2.entree.erreur,admin2.entree.bloque,admin2.entree.oubli,admin2.entree.premiere,admin2.entree.premiereE", "rect": [570, 22, 86, 44], "raison": "lien vers l'autre langue : il existe aujourd'hui et n'est pas dessiné ; gardé, au même endroit que sur les pages du relais"},
