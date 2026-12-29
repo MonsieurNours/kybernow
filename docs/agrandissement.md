@@ -30,7 +30,7 @@ Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'
 
 ### Sur Mac, pour l'instant
 
-**Éteint d'office dans tous les profils**, le temps que l'auteur l'essaie sur ses écrans. Pendant une session sur trois écrans, l'écran central d'un Mac s'est bloqué ; la cause n'est pas encore prouvée, et rien ne dit si l'agrandissement y joue un rôle. Il ajoute du travail à la puce graphique : dans le doute, il attend.
+**Éteint d'office dans tous les profils**, le temps de l'essayer en session sur plusieurs écrans. Un écran peut se bloquer pendant une telle session ; la cause n'est pas encore prouvée, et rien ne dit si l'agrandissement y joue un rôle. Il ajoute du travail à la puce graphique : dans le doute, il attend.
 
 Le réglage reste visible et la personne peut l'allumer. Les consoles PlayStation ne changent pas. La règle du cœur non plus : elle vaut pour les autres apps. Pour y revenir sur Mac : `upscales`, dans `Model.swift`.
 
