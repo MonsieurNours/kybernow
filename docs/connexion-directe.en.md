@@ -236,7 +236,7 @@ Then with **Kyber's real transport** (`tools/retard-reseau/reel`, its limited qu
 | 0.05% of losses on the direct path | 26.5 ms | 25.6 ms | 0, 0 |
 | 0.5% of losses on the direct path | 31.0 ms | 26.9 ms | 0, 0 |
 | Sudden cut | 25.8 ms | 24.8 ms | 0, 1 |
-| Direct path at three quarters of the picture's bitrate | 28.6 ms | 27.0 ms | 2, 1; left after 124 ms and 8 lost packets |
+| Direct path at three quarters of the picture's bitrate (16 seconds) | 28.6 ms | 27.0 ms | 2, 1; left after 124 ms and 8 lost packets |
 | Wi-Fi silent for 200 ms, ten times | 30.2 ms | 8.4 ms | 8, 8 |
 
 **What this does not tell**: the VM stutters by itself, hence stalls even through the relay alone; at 60 Mbit/s, it does so too much to conclude. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.

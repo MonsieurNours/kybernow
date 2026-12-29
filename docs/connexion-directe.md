@@ -236,7 +236,7 @@ Puis avec **le vrai transport de Kyber** (`tools/retard-reseau/reel`, sa file bo
 | 0,05 % de pertes sur le direct | 26,5 ms | 25,6 ms | 0, 0 |
 | 0,5 % de pertes sur le direct | 31,0 ms | 26,9 ms | 0, 0 |
 | Coupure franche | 25,8 ms | 24,8 ms | 0, 1 |
-| Direct aux trois quarts du débit de l'image | 28,6 ms | 27,0 ms | 2, 1 ; quitté après 124 ms et 8 paquets perdus |
+| Direct aux trois quarts du débit de l'image (16 secondes) | 28,6 ms | 27,0 ms | 2, 1 ; quitté après 124 ms et 8 paquets perdus |
 | Wi-Fi qui se tait 200 ms, dix fois | 30,2 ms | 8,4 ms | 8, 8 |
 
 **Ce que cela ne dit pas** : la VM fait elle-même des à-coups, d'où des arrêts même par le relais seul ; à 60 Mbit/s, elle en fait trop pour conclure. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
