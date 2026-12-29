@@ -133,7 +133,8 @@ fn open_door(relay: &kybernow_relay::Relay, host: &SimHost) -> quinn::Endpoint {
 
 impl Scene {
     async fn new(s: Setup) -> Scene {
-        let turn = TURNS.acquire().await.unwrap();
+        // La grosse image prend les deux places : à côté d'elle, une autre scène manquerait de temps.
+        let turn = TURNS.acquire_many(if s.pieces > 20 { 2 } else { 1 }).await.unwrap();
         let _ = rustls::crypto::ring::default_provider().install_default();
         let pki = pki();
         let relay = relay(&pki, |_| {}).await;
@@ -264,7 +265,7 @@ async fn goes_direct(name: &str, s: Setup) -> Scene {
     sleep(ms(1200)).await;
     let (lost, stall, late) = scene.since(from);
     println!("{name} : direct en {took:?}, relais {:?}, direct {:?}, arrêt {stall:?}, perdues {lost}, désordre {late}", m.relay.unwrap(), m.direct.unwrap());
-    assert_eq!(lost, 0, "{name} : aucune image perdue");
+    assert_eq!(lost, 0, "{name} : aucune image perdue ({:?} à la fin)", scene.tunnel.direct_way());
     assert_eq!(late, 0, "{name} : dans l'ordre");
     assert!(stall < ms(200), "{name} : {stall:?}");
     let relayed = scene.seen_by_relay() - before;

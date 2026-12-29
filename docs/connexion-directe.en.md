@@ -94,7 +94,7 @@ Measured in simulation on 29 December 2026, with Kyber's versions of quinn, pict
 
 1. **Echoes**, for a second and a half, through both paths, at the **real size** of the picture's packets. The round trip must be at least 2 ms shorter, with **no loss** on the direct path.
 2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first step that loses a packet, or that makes either path's round trip 10 ms longer: we then stay on the relay. When nothing is lost, a step that only made the round trip longer is done once more (two in all): a hiccup of the device goes away, a full line does not. A network that throttles UDP shows here, or during the trial that follows.
-3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread out. The wait follows the measured gap between the two paths, plus half and 60 ms, limited in time (300 ms) and in memory (2 MiB).
+3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread over 20 to 52 ms: this queue always has an end, otherwise a large picture would stay late in it for the whole session. The wait follows the measured gap between the two paths, plus half and 60 ms, limited in time (300 ms) and in memory (2 MiB).
 4. **On trial**, the first five seconds of moving picture: any loss, or a round trip that grows by 10 ms (or by a quarter of what the direct path gains, if that is more) without the relay's doing the same, and the relay takes over. If both grow, it is the device or the line they share: going back would not help.
 
 When the direct connection is allowed, the tunnel limits Kyber's packets to 1350 bytes from the start of the session. **A packet that no longer fits makes the session leave the direct path entirely**: never a picture split between the two paths.
@@ -239,7 +239,19 @@ Then with **Kyber's real transport** (`tools/retard-reseau/reel`, its limited qu
 | Direct path at three quarters of the picture's bitrate (16 seconds) | 28.6 ms | 27.0 ms | 2, 1; left after 124 ms and 8 lost packets |
 | Wi-Fi silent for 200 ms, ten times | 30.2 ms | 8.4 ms | 8, 8 |
 
-**What this does not tell**: through the relay alone too, the picture sometimes stalled, with no loss added. At 60 Mbit/s, these stalls are frequent (22 per minute through the relay), while the same VM holds that bitrate without the tunnel: the cause is still to be found, in the tunnel or in the load at that moment. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
+At **60 Mbit/s**, the bench showed two faults in the tunnel, fixed since:
+
+| At 60 Mbit/s, healthy network | Before | After |
+|---|---|---|
+| Through the relay: stalls per minute | 9 to 15 in four runs | 0, 0, 0 and 12 |
+| Through the relay: packets dropped by the device | 43 to 97 | none |
+| Direct: median delay | 36 to 37 ms | 10 to 12 ms, no stall, in three runs |
+| The same Kyber without the tunnel, on the direct path | | 10 to 11 ms |
+
+- The app and the Station left their sockets the room the system gives: a large picture overflowed it. The tunnel asks for 4 MiB, and the log says what it got. Linux's cap (`net.core.rmem_max`, 208 KiB) is enough here.
+- The queue of the move to the direct path never emptied under a large picture.
+
+**What this does not tell**: one of the four fixed runs through the relay still stalled, with no packet dropped; the cause is not known, and the machine carrying the VM was very busy. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
 
 ### Networks and versions
 

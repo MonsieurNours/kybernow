@@ -11,6 +11,8 @@
     "mode": "{width} × {height} à {refresh} Hz"
   },
   "api": {
+    "displaysChanging": "Les écrans de cet ordinateur finissent de changer. Réessayez dans quelques secondes.",
+    "displaysStuck": "Les écrans de cet ordinateur ne répondent plus. Attendez une minute, puis réessayez. Si rien ne change, redémarrez-le.",
     "tooManyTries": "trop d'essais : réessayez dans {seconds} s",
     "wrongPassword": "mot de passe incorrect",
     "localOnly": "réservé à l'ordinateur local",
@@ -130,6 +132,8 @@
     "apply": "appliquer les comptes"
   },
   "events": {
+    "displaysKeptOn": "Les écrans de l'ordinateur restent allumés pendant cette session : les éteindre maintenant n'était pas sûr. Tout le reste marche comme d'habitude.",
+    "displaysNoPicture": "Les écrans de l'ordinateur sont rallumés : l'appareil n'a reçu aucune image. Ils le restent pour cette session.",
     "connected": "{name} s'est connecté",
     "connectedMode": "{name} s'est connecté, écran de {width} × {height} à {refresh} Hz",
     "connectedScreens": "{name} s'est connecté, {count} écrans : {modes}",

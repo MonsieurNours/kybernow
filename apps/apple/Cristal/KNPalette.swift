@@ -77,7 +77,17 @@ private struct KNFrozenKey: EnvironmentKey {
     static let defaultValue: Double? = nil
 }
 
+/// Rien ne se redessine à la cadence de l'écran : les gestes deviennent des fondus, comme en
+/// mouvement réduit. Sur Mac, ce qui se pose par-dessus la vidéo d'une session.
+private struct KNCalmKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    var knCalm: Bool {
+        get { self[KNCalmKey.self] }
+        set { self[KNCalmKey.self] = newValue }
+    }
     var kn: KNPalette {
         get { self[KNPaletteKey.self] }
         set { self[KNPaletteKey.self] = newValue }

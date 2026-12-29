@@ -734,6 +734,9 @@ pub struct Prepared {
     pub sizes: Vec<(u32, u32)>,
     /// Connexion directe (docs/connexion-directe.md) ; `None` : Station d'avant.
     pub direct: Option<crate::direct::DirectInfo>,
+    /// Les écrans de l'ordinateur sont encore allumés : celui de la session est
+    /// en (0, 0), à la taille d'`applied`.
+    pub displays_on: bool,
 }
 
 /// `resize` de la réponse de `prepare` (docs/ecran-fenetre.md).
@@ -792,6 +795,8 @@ struct PreparedWire {
     sizes: Vec<(u32, u32)>,
     #[serde(default)]
     direct: Option<crate::direct::DirectInfo>,
+    #[serde(default)]
+    displays_on: bool,
 }
 
 #[derive(Deserialize)]
@@ -834,6 +839,7 @@ impl PreparedWire {
             resize: if self.virtual_display { self.resize } else { ResizeAbility::None },
             sizes: self.sizes,
             direct: self.direct,
+            displays_on: self.displays_on,
         }
     }
 }
@@ -841,6 +847,8 @@ impl PreparedWire {
 #[derive(Debug, Clone, Serialize)]
 pub struct Heartbeat {
     pub device_id: String,
+    /// L'appareil a montré une image de cette session.
+    pub picture: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latency_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]

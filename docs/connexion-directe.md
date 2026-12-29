@@ -94,7 +94,7 @@ Mesuré en simulation le 29 décembre 2026, avec les versions de quinn de Kyber,
 
 1. **Les échos**, une seconde et demie, par les deux chemins, à la **taille réelle** des paquets de l'image. Il faut un aller-retour plus court d'au moins 2 ms et **aucune perte** sur le direct.
 2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'à **la moitié** du débit de l'image du moment. Elle s'ajoute à l'image, qui continue par le relais : aller jusqu'au débit entier demanderait une ligne montante deux fois trop grande. Elle s'arrête au premier palier qui perd un paquet, ou qui allonge de 10 ms l'aller-retour de l'un ou l'autre chemin : on reste alors sur le relais. Quand rien n'est perdu, un palier qui n'a fait qu'allonger l'aller-retour se refait une fois (deux en tout) : un à-coup de l'appareil passe, une ligne pleine non. Un réseau qui bride l'UDP se voit ici, ou pendant l'essai qui suit.
-3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 60 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
+3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés sur 20 à 52 ms : cette file a toujours une fin, sinon une grosse image y resterait en retard pour toute la session. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 60 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
 4. **À l'essai**, les cinq premières secondes d'image qui bouge : la moindre perte, ou un aller-retour qui s'allonge de 10 ms (ou du quart de ce que le direct fait gagner, si c'est plus) sans que celui du relais en fasse autant, et le relais reprend. Si les deux s'allongent, c'est l'appareil ou la ligne qu'ils partagent : revenir n'arrangerait rien.
 
 Quand la connexion directe est permise, le tunnel limite les paquets de Kyber à 1350 octets dès l'ouverture de la session. **Un paquet qui ne tient plus fait quitter le direct en entier** : jamais une image partagée entre les deux chemins.
@@ -239,7 +239,19 @@ Puis avec **le vrai transport de Kyber** (`tools/retard-reseau/reel`, sa file bo
 | Direct aux trois quarts du débit de l'image (16 secondes) | 28,6 ms | 27,0 ms | 2, 1 ; quitté après 124 ms et 8 paquets perdus |
 | Wi-Fi qui se tait 200 ms, dix fois | 30,2 ms | 8,4 ms | 8, 8 |
 
-**Ce que cela ne dit pas** : par le relais seul aussi, l'image s'est parfois arrêtée, sans perte provoquée. À 60 Mbit/s, ces arrêts sont nombreux (22 par minute par le relais), alors que la même VM tient ce débit sans tunnel : la cause reste à trouver, dans le tunnel ou dans la charge du moment. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
+À **60 Mbit/s**, le banc a montré deux défauts du tunnel, corrigés depuis :
+
+| À 60 Mbit/s, réseau sain | Avant | Après |
+|---|---|---|
+| Par le relais : arrêts par minute | 9 à 15 en quatre passages | 0, 0, 0 et 12 |
+| Par le relais : paquets jetés par l'appareil | 43 à 97 | aucun |
+| En direct : retard médian | 36 à 37 ms | 10 à 12 ms, sans arrêt, en trois passages |
+| Le même Kyber sans tunnel, sur le trajet du direct | | 10 à 11 ms |
+
+- L'app et la Station laissaient à leurs sockets la place que donne le système : une grosse image y débordait. Le tunnel en demande 4 Mio, et le journal dit ce qu'il a obtenu. Le plafond de Linux (`net.core.rmem_max`, 208 Kio) suffit ici.
+- La file du passage au direct ne se vidait jamais sous une grosse image.
+
+**Ce que cela ne dit pas** : un des quatre passages corrigés par le relais s'est encore arrêté, sans paquet jeté ; la cause n'est pas connue, et la machine qui portait la VM était très chargée. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
 
 ### Réseaux et versions
 

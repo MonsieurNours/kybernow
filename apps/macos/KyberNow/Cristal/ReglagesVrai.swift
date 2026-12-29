@@ -315,6 +315,7 @@ struct ComputerSettings: View {
         d.devices = station.devices
         d.chosenDevice = station.chosen.isEmpty ? station.devices.list("devices").first { $0.text("name") == ProcessInfo.processInfo.hostName || $0.text("name") == Foundation.Host.current().localizedName }?.text("id") ?? "" : station.chosen
         d.busy = station.busy
+        d.inSession = AppModel.shared.sessions.live.contains { $0.host.id == host.id }
         d.hostName = station.all.text("lend.host_name").flatMap { $0.isEmpty ? nil : $0 } ?? station.all.text("lend.host_default") ?? ""
         d.freeSpace = station.recordings.any("free").flatMap { ($0 as? NSNumber)?.int64Value }.map { $0.formatted(.byteCount(style: .file)) }
         d.presented = station.presented.map(Fingerprint.short)
