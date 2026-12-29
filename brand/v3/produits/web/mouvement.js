@@ -312,7 +312,9 @@ export function expand(el, on) {
  * mise en page fait foi.
  */
 function inside(group, el) {
-  const g = group.getBoundingClientRect(), e = el.getBoundingClientRect(), k = g.width / group.offsetWidth || 1;
+  const g = group.getBoundingClientRect(), e = el.getBoundingClientRect(), wide = group.offsetWidth;
+  // Une page agrandie ; un écart d'un demi-point n'est que l'arrondi d'`offsetWidth`.
+  const k = Math.abs(g.width - wide) <= 0.51 ? 1 : g.width / wide || 1;
   const flat = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
   const seen = [(e.left - g.left) / k - group.clientLeft + group.scrollLeft, (e.top - g.top) / k - group.clientTop + group.scrollTop, e.width / k, e.height / k];
   return seen.some((v, i) => Math.abs(v - flat[i]) >= 1) ? flat : seen;
