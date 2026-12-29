@@ -11,6 +11,8 @@
 #                  « .essai », une app d'essai à côté de l'autre : son nom,
 #                  un coin orange sur son icône, ses
 #                  ordinateurs et ses comptes à elle, sans les liens kybernow://
+#   --essai NOM    la version à montrer dans l'app (« 0.90 essai 1 ») ; les ordinateurs
+#                  reçoivent toujours le vrai numéro
 #   --remplacer    accepte l'identifiant de l'app publiée (fr.leslignesclaires.kybernow) :
 #                  elle prend sa place sur l'appareil ; refusé sans cette option
 #   --full         compte payant : garde iCloud et le Trousseau partagé (« Depuis
@@ -22,16 +24,17 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="MonsieurNours/kybernow"
-TEAM="" BUNDLE="" FULL=0 REPLACE=0 DEVICE="" VERSION="latest"
+TEAM="" BUNDLE="" FULL=0 REPLACE=0 TRIAL="" DEVICE="" VERSION="latest"
 while [ $# -gt 0 ]; do
     case "$1" in
         --team) TEAM="$2"; shift 2 ;;
         --bundle) BUNDLE="$2"; shift 2 ;;
         --full) FULL=1; shift ;;
         --remplacer) REPLACE=1; shift ;;
+        --essai) TRIAL="$2"; shift 2 ;;
         --device) DEVICE="$2"; shift 2 ;;
         --version) VERSION="$2"; shift 2 ;;
-        -h|--help) sed -n 2,20p "$0"; exit 0 ;;
+        -h|--help) sed -n 2,22p "$0"; exit 0 ;;
         *) echo "Option inconnue : $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
@@ -71,9 +74,9 @@ fi
 echo "==> Projet pour l'équipe $TEAM ($BUNDLE)"
 SPEC="$HERE/project.sideload.yml"
 mkdir -p "$HERE/build/sideload"
-python3 - "$HERE/project.yml" "$SPEC" "$TEAM" "$BUNDLE" "$FULL" <<'PY'
+python3 - "$HERE/project.yml" "$SPEC" "$TEAM" "$BUNDLE" "$FULL" "$TRIAL" <<'PY'
 import re, sys
-src, dst, team, bundle, full = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] == "1"
+src, dst, team, bundle, full, trial = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5] == "1", (sys.argv[6:] or [""])[0]
 s = open(src).read()
 s = s.replace("name: KyberNowIOS\n", "name: KyberNowIOSSideload\n", 1)
 # Quelle que soit l'équipe du projet (scripts/identite.sh) : la vôtre.
@@ -87,6 +90,8 @@ s = s.replace("path: KyberNowIOS/KyberNowIOS.entitlements", "path: build/sideloa
 # Signature automatique partout : Xcode crée le profil pour votre équipe
 # (le projet d'origine signe le Debug avec un profil propre à l'auteur).
 s = re.sub(r"\n      configs:\n(?:        .*\n)+", "\n", s)
+if trial:
+    s = s.replace("        CFBundleDisplayName:", f"        KyberNowTrial: \"{trial}\"\n        CFBundleDisplayName:", 1)
 if bundle.endswith(".essai"):
     # À côté de l'app de tous les jours : un autre nom, et les liens restent à l'autre.
     s = re.sub(r"CFBundleDisplayName: .*", 'CFBundleDisplayName: "0.90 essai"', s)
