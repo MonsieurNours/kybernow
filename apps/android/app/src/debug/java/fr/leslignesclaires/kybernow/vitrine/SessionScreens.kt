@@ -110,7 +110,9 @@ private fun fake(context: Context, d: VitrineData.Lang, t: Texts, tv: Boolean, w
     return ui.apply {
         passageDone = true
         if (who == Who.HOST) settings = HostSettings(xbox360 = false)
-        others = listOf(d.name("studio") to true, d.name("montage") to true, d.name("attic") to false)
+        others = listOf("studio", "montage", "attic").map { fr.leslignesclaires.kybernow.session.Other(d.name(it), it != "attic", d.tint(it)) }
+        av1 = true
+        t.session("common.shortcuts").let { w -> shortcutTexts = fr.leslignesclaires.kybernow.core.ShortcutTexts(w, w, w, w, w, w, w, w) }
         st.shownPads = MutableStateFlow(listOfNotNull(pad(0, if (t.french) "DualSense de Camille" else "Camille’s DualSense", 0x054C), if (tv) pad(1, if (t.french) "Manette Xbox" else "Xbox controller", 0x045E) else null))
         hdrState = if (who == Who.GUEST) HdrState.HIDDEN else HdrState(true, true)
         pyroOffered = true
