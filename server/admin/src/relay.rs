@@ -755,8 +755,10 @@ impl Relay {
         out["remote_keys"] = s.accounts.remote_keys.view(crate::remote_keys::e2e_name(s).as_deref());
         // Celles d'avant un détachement : elles n'ouvrent plus rien, et la page le dit.
         for k in out["remote_keys"].as_array_mut().into_iter().flatten() {
-            let nobody = k["id"].as_str().and_then(|id| s.screens.keys.linked(id)).is_some_and(|p| p.is_nobody());
-            k["detached"] = json!(nobody);
+            let linked = k["id"].as_str().and_then(|id| s.screens.keys.linked(id));
+            k["detached"] = json!(linked.as_ref().is_some_and(|p| p.is_nobody()));
+            // La personne à qui elle est : elle ouvre alors aussi l'écran.
+            k["person"] = json!(linked.filter(|p| !p.is_nobody()).map(|p| p.name));
         }
         // L'écran dans un navigateur : ses clés, celles à confirmer, ses navigateurs, sa suspension.
         out["screen"] = crate::screen::view(s);

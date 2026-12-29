@@ -131,6 +131,49 @@ const essais = {
     assert.deepEqual(await envoye(), [JSON.stringify(['POST', '/api/relay/screen/resume', { password: 'cheval agrafe', certificates: [un, deux] }])])
     assert.deepEqual(await vus(), [un, deux, '05aa'], 'et montre maintenant l’autre')
   },
+  'clés : une clé est celle d’une personne ; pour l’écran, elle attend le certificat sans redemander': async () => {
+    await ouvre('cles.ecran.ajout')
+    await jusqua(() => document.querySelector('#pour-qui'), 'liste des personnes')
+    const saisit = (v) => js((v) => { const i = document.querySelector('.w-cote input[type=password]'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })) }, v)
+    const choix = () => js(() => [...document.querySelectorAll('#pour-qui option')].map((o) => o.value))
+    assert.deepEqual(await choix(), ['c1', 'c2', ''])
+    // Pour l'écran, toujours quelqu'un.
+    await js(() => { const l = document.querySelector('#pour-qui'); l.value = ''; l.dispatchEvent(new Event('change', { bubbles: true })) })
+    await js(() => [...document.querySelectorAll('.w-cote [role=radio], .w-cote label, .w-cote button')].find((x) => x.textContent.trim() === 'L’écran').click())
+    await jusqua(() => document.querySelectorAll('#pour-qui option').length === 2 && document.querySelector('#pour-qui').value === 'c1', 'une personne choisie')
+    await js(() => { vitrine.table['/api/relay/keys'] = { __status: 409, error: 'Pas encore possible.', code: 'not_ready' }; vitrine.table['/api/relay'] = { ...vitrine.table['/api/relay'], remote_tls: { state: 'pending' } } })
+    await pause(3500)
+    await saisit('cheval agrafe')
+    await clique('Continuer', '.w-cote')
+    await jusqua(() => document.querySelector('.w-cote .w-info')?.textContent.includes('demande son certificat'), 'attente du certificat')
+    assert.ok(await js(() => document.querySelector('.w-cote [type=submit]').disabled))
+    await js(() => { vitrine.table['/api/relay'] = { ...vitrine.table['/api/relay'], remote_tls: { state: 'ready' } }; vitrine.table['/api/relay/keys'] = { url: 'https://pc.exemple.org/api/login/key/add#code=x', expires: Date.now() / 1000 + 600 } })
+    await jusqua(() => !document.querySelector('.w-cote [type=submit]').disabled, 'prêt')
+    await clique('Continuer', '.w-cote')
+    await jusqua(() => document.querySelector('.w-cote .qr'), 'QR code')
+    assert.equal((await envoye()).at(-1), '["POST","/api/relay/keys",{"password":"cheval agrafe","account":"c1","usage":"screen"}]')
+  },
+  'clés : donner une clé à une personne, bloquer un navigateur ou tout son compte': async () => {
+    await ouvre('cles.ecran')
+    await js(() => { const r = vitrine.table['/api/relay']; for (const p of ['/api/relay/keys/k2/account', '/api/relay/screen/block']) vitrine.table[p] = r })
+    await clique('Donner à une personne', '.w-col')
+    await jusqua(() => document.querySelector('#pour-qui'), 'liste des personnes')
+    await js(() => { const l = document.querySelector('#pour-qui'); l.value = 'c2'; l.dispatchEvent(new Event('change', { bubbles: true })); const i = document.querySelector('.w-cote input[type=password]'); i.value = 'cheval agrafe'; i.dispatchEvent(new Event('input', { bubbles: true })) })
+    await pause(100)
+    await clique('Donner à une personne', '.w-cote')
+    await jusqua(() => !document.querySelector('.w-cote'), 'la question se referme')
+    assert.equal((await envoye()).at(-1), '["PUT","/api/relay/keys/k2/account",{"password":"cheval agrafe","account":"c2"}]')
+    const bloque = async (n, mot) => {
+      await js((n) => [...document.querySelectorAll('.w-liste button')].filter((b) => b.textContent.startsWith('Bloquer'))[n].click(), n)
+      await pause(400)
+      await clique(mot, '.w-dl')
+      await pause(400)
+      return (await envoye()).at(-1)
+    }
+    const compte = await js(() => vitrine.table['/api/relay'].screen.browsers.map((b) => b.account))
+    assert.equal(await bloque(0, 'Ce navigateur'), JSON.stringify(['POST', '/api/relay/screen/block', { account: compte[0], browser: 'n1', blocked: true, whole: false }]))
+    assert.equal(await bloque(1, 'Bloquer le compte'), JSON.stringify(['POST', '/api/relay/screen/block', { account: compte[1], browser: 'n2', blocked: true, whole: true }]))
+  },
   'demandes : une carte chacune, la première garde sa place, « Accepter » vise celle-là': async () => {
     await ouvre('admin.accueil')
     await demandes(['un', '111111', 'iPad du salon', 280])
