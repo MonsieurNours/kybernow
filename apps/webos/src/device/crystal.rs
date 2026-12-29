@@ -93,10 +93,7 @@ const READS: Duration = Duration::from_millis(250);
 impl Front {
     pub fn new(app: &App, renderer: *mut sdl::SDL_Renderer) -> Front {
         // Les dernières images des ordinateurs sont données par `Crystal` ; ici, les jaquettes, lues dans leur fichier.
-        images::install(|n| {
-            let b = std::fs::read(n).ok()?;
-            if n.ends_with(".png") { crate::ui::canvas::decode_png(&b) } else { crate::ui::canvas::decode_jpeg(&b) }
-        });
+        images::install_reader(kybernow_ui::cristal::Reader { read: |n| std::fs::read(n).ok(), decode: crate::ui::canvas::decode_picture });
         set_window_bar(Bar::None);
         let mut out = (UI_W, UI_H);
         // Le mélange de couleurs déjà multipliées par leur opacité : la fenêtre garde la bonne transparence, la vidéo est

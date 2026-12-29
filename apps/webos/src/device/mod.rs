@@ -66,7 +66,7 @@ pub enum Event {
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
     /// qu'elle annonce (`None` : Station d'avant la 0.11.3, ou pas de réponse).
     StationChecked { id: String, station: Option<crate::app::StationLive> },
-    Preview { id: String, jpeg: Vec<u8> },
+    Preview { id: String, jpeg: Vec<u8>, image: tiny_skia::Pixmap },
     Found(Vec<Found>),
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
     Account(accounts::AccountEvent),
@@ -1060,15 +1060,13 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
         Event::Titles { id } => titles::show(app, &id),
         Event::Title(text) => app.toast(text),
-        Event::Preview { id, jpeg } => {
+        Event::Preview { id, jpeg, image } => {
             // Ordinateur retiré pendant la sonde : son aperçu n'est pas recréé (WEBOS-17).
             if app.store.host(&id).is_none() {
                 return;
             }
-            if let Some(img) = ui::canvas::decode_jpeg(&jpeg) {
-                let _ = std::fs::write(Store::image_path(&id), &jpeg);
-                app.images.insert(id, img);
-            }
+            let _ = std::fs::write(Store::image_path(&id), &jpeg);
+            app.images.insert(id, image);
         }
         Event::LogUploading { attempt } => app.log_uploading(attempt),
         Event::LogSent { attempt, result } => actions.extend(app.log_sent(attempt, result)),
