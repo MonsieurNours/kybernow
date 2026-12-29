@@ -467,7 +467,9 @@ mod tests {
             assert!(shown(&win) && !inside(&win, last), "{step:?}");
             for _ in 0..24 {
                 press(&mut ui, &mut win, Key::Down);
-                win.paint(ui.now());
+                let end = ui.now() + 600.0;
+                ui.update(&mut win, end);
+                win.paint(end);
                 let id = at(&win);
                 if id.starts_with("o-") || id.starts_with("w-") { assert!(inside(&win, &id), "{step:?} : {id}") }
                 if id == last { break }
@@ -476,7 +478,11 @@ mod tests {
             assert!(shown(&win));
             let r = win.rect(win.find(zone)).unwrap();
             for (k, dy) in [(Touch::Down, 0.0), (Touch::Move, 60.0), (Touch::Move, 200.0), (Touch::Up, 200.0)] { ui.event(Event::Finger(k, r[0] + 50.0, r[1] + 80.0 + dy), &mut win, ui.now()) }
-            assert!(go(&mut ui, &mut win).is_empty() && !inside(&win, last), "{step:?} : au doigt");
+            assert!(go(&mut ui, &mut win).is_empty());
+            let end = ui.now() + 600.0;
+            ui.update(&mut win, end);
+            win.paint(end);
+            assert!(!inside(&win, last), "{step:?} : au doigt");
         }
     }
 

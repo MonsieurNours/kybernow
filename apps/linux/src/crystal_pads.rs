@@ -237,6 +237,64 @@ mod tests {
         }
     }
 
+    /// Le test Auto est devant : toutes les touches restent chez lui, l'accueil ne bouge pas et rien ne s'y lance. À chaque
+    /// page, le bouton principal a le foyer ; fermé, il revient d'où l'on venait.
+    #[test]
+    fn le_test_auto_garde_toutes_les_touches() {
+        let focus = |t: &Test| t.win.dom.nodes.get(t.win.focused()).and_then(|n| n.attr("data-id")).unwrap_or("").to_string();
+        let press = |t: &mut Test, key: Key| {
+            t.c.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+            t.c.ui.event(Event::KeyUp(key), &mut t.win, t.now);
+            t.run(500.0)
+        };
+        let around = |t: &mut Test, main: &str| {
+            for key in [Key::Down, Key::Down, Key::Right, Key::Right, Key::Up, Key::Up, Key::Left, Key::Left, Key::Down, Key::Left, Key::Up] {
+                let acts = press(t, key);
+                assert!(acts.is_empty() && t.c.ui.on_pads(), "{key:?} : {acts:?}");
+                assert_eq!(t.win.cut_short(), None, "{key:?}, {main}");
+                assert_eq!(t.app.store.selected.as_deref().unwrap_or("a"), "a", "l'accueil n'a pas changé d'ordinateur");
+            }
+        };
+        for (l, os) in [(Layout::Tv, false), (Layout::Tv, true), (Layout::Handheld, false)] {
+            for apply in [true, false] {
+                let mut t = Test::new(l);
+                if os { t.app.os = Some(crate::app::OsInfo::default()) }
+                let mut second = t.app.store.hosts[0].clone();
+                (second.id, second.name) = ("b".into(), "Autre".into());
+                t.app.store.hosts.push(second);
+                t.app.store.selected = Some("a".into());
+                t.run(900.0);
+                // Le profil Auto de l'accueil, à la télécommande.
+                press(&mut t, Key::Down);
+                while focus(&t) != "p3" { let from = focus(&t); press(&mut t, Key::Right); assert_ne!(focus(&t), from, "{l:?}") }
+                let acts = press(&mut t, Key::Enter);
+                let n = attempt(&acts);
+                t.run(600.0);
+                assert!(t.c.ui.on_pads(), "{l:?}");
+                t.app.autotest_progress(n, steps(1));
+                t.run(500.0);
+                around(&mut t, "en cours");
+                t.app.autotest_done(n, Err("Injoignable.".into()));
+                t.run(600.0);
+                assert_eq!(focus(&t), "encoreauto", "{l:?} : raté");
+                around(&mut t, "encoreauto");
+                while focus(&t) != "encoreauto" { let from = focus(&t); press(&mut t, Key::Left); assert_ne!(focus(&t), from) }
+                let n = attempt(&press(&mut t, Key::Enter));
+                t.app.autotest_done(n, Ok(found()));
+                t.run(900.0);
+                assert_eq!(focus(&t), "applique", "{l:?} : proposé");
+                around(&mut t, "applique");
+                while focus(&t) != "applique" { let from = focus(&t); press(&mut t, Key::Left); assert_ne!(focus(&t), from) }
+                let acts = press(&mut t, if apply { Key::Enter } else { Key::Escape });
+                assert!(!acts.iter().any(|a| matches!(a, Action::Connect { .. })), "{acts:?}");
+                t.run(900.0);
+                assert_eq!(t.app.store.hosts[0].settings.profile == crate::model::Profile::Auto, apply, "{l:?}");
+                assert!(t.c.ui.mode == Mode::Home && !t.c.ui.on_pads());
+                assert_eq!(focus(&t), "p3", "{l:?} : le foyer revient d'où l'on venait");
+            }
+        }
+    }
+
     /// Choisi dans les réglages de la télé, Auto se teste dans la page et s'applique de lui-même.
     #[test]
     fn auto_dans_les_reglages_de_la_tele() {

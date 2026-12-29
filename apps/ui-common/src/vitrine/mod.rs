@@ -5,6 +5,8 @@
 //! Une Station et un cœur de démonstration répondent aux demandes de l'app, aux délais des maquettes.
 
 mod boitier;
+mod parcourt;
+pub use parcourt::tours;
 mod consoles;
 mod hors_ecran;
 mod parcours;
@@ -44,6 +46,8 @@ const SETTINGS: &[(&str, &str, &str)] = &[
 ];
 
 struct Task {
+    /// Pas de photo : tout l'écran se parcourt à la télécommande.
+    tour: bool,
     id: String,
     english: bool,
     dark: bool,
@@ -72,7 +76,7 @@ pub fn run(list: &Path) -> usize {
     let only = std::env::var("KYBERNOW_VITRINE_SEUL").ok();
     for t in list.as_array().expect("liste") {
         let s = |k: &str| t[k].as_str().unwrap_or("").to_string();
-        let t = Task { id: s("ecran"), english: s("langue") == "en", dark: s("theme") != "clair", instant: t["instant"].as_f64(), size: (t["taille"][0].as_f64().unwrap() as f32, t["taille"][1].as_f64().unwrap() as f32), k: t["densite"].as_f64().unwrap_or(1.0) as f32, out: s("sortie").into() };
+        let t = Task { tour: false, id: s("ecran"), english: s("langue") == "en", dark: s("theme") != "clair", instant: t["instant"].as_f64(), size: (t["taille"][0].as_f64().unwrap() as f32, t["taille"][1].as_f64().unwrap() as f32), k: t["densite"].as_f64().unwrap_or(1.0) as f32, out: s("sortie").into() };
         if only.as_ref().is_some_and(|o| !t.id.contains(o.as_str())) {
             continue;
         }
@@ -309,6 +313,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         (None, at) => p.advance(at.unwrap_or(s.rest)),
     }
     if let Some(n) = p.lost { return Err(format!("page pas encore dans la vitrine : {n}")) }
+    if t.tour { return p.tour() }
     let image = p.photo();
     if let Some(d) = t.out.parent() { let _ = std::fs::create_dir_all(d); }
     image.save_png(&t.out).map_err(|e| e.to_string())

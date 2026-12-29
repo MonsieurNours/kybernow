@@ -761,3 +761,108 @@ fn la_liste_d_ajout_defile() {
         assert_eq!(t.win.scrolled(t.win.find(".q-corps")), (0.0, 0.0), "{place:?}");
     }
 }
+
+/// L'accueil d'une télé, à la télécommande : aller et retour, avec et sans titres, un et plusieurs ordinateurs, un bandeau, un
+/// problème. Le foyer est toujours entier, « Se connecter » revient, et la page redescend quand on quitte les autres
+/// ordinateurs.
+#[test]
+fn l_accueil_se_parcourt_aller_et_retour() {
+    let shelves = || vec![Titles::Hidden, Titles::Empty, Titles::Reading, Titles::Ready(vec![entry("a", 0, false)]), Titles::Ready((0..14).map(|i| entry(&format!("t{i}"), i, i % 3 == 1)).collect())];
+    for place in [Place::Tv, Place::Deck] {
+        for os in [false, true] {
+            for (i, titles) in shelves().into_iter().enumerate() {
+                for (many, extra) in [(1, i % 2 == 0), (2, i % 2 == 1), (9, true), (9, false)] {
+                    if os && (place == Place::Deck || many == 2) { continue }
+                    let what = format!("{place:?}, Link OS {os}, titres {i}, {many} ordinateurs, bandeau {extra}");
+                    let mut t = Try::new(place);
+                    if place == Place::Deck {
+                        t.win = Window::new(SHEET, crate::cristal::Screen { w: 1280.0, h: 800.0, k: 1280.0 / 1728.0, reduced: false });
+                        t.ui.resize((1728.0, 1080.0), 1280.0 / 1728.0);
+                    }
+                    t.ui.os = os;
+                    let mut w = world();
+                    let model = w.machines[0].clone();
+                    w.machines = (0..many).map(|k| Machine { id: format!("m{k}"), name: format!("PC numéro {k}"), titles: titles.clone(), ..model.clone() }).collect();
+                    if extra {
+                        w.machines[0].banner = Some(Banner { kind: "dispo", title: "Une version est disponible".into(), text: "Une minute environ.".into(), acts: vec![Command { act: "majstation", label: "Mettre à jour".into(), icon: "", main: true, off: false }, Command { act: "plustard", label: "Plus tard".into(), icon: "", main: false, off: false }] });
+                        w.console = Some(("PS5".into(), "En veille".into(), None));
+                    }
+                    t.ui.set_world(w);
+                    t.wait(700.0);
+                    let mut trail = String::new();
+                    let mut go = |t: &mut Try, k: Key| {
+                        let from = t.focus();
+                        t.key(k);
+                        t.wait(500.0);
+                        t.ui.frame(&mut t.win, t.now);
+                        trail += &format!(" {k:?}:{}", t.focus());
+                        assert_eq!(t.win.cut_short(), None, "{what} :{trail}");
+                        from != t.focus()
+                    };
+                    // En haut, puis chaque rangée jusqu'à son bout et retour, jusqu'en bas ; puis deux fois l'aller et retour.
+                    while go(&mut t, Key::Up) {}
+                    let mut rows = 1;
+                    loop {
+                        while go(&mut t, Key::Right) {}
+                        while go(&mut t, Key::Left) {}
+                        if !go(&mut t, Key::Down) { break }
+                        rows += 1;
+                    }
+                    let low = t.there(".t-page.bas");
+                    assert_eq!(low, many > 1 || extra, "{what} : les autres ordinateurs s'atteignent");
+                    for _ in 0..2 {
+                        let mut seen = false;
+                        while go(&mut t, Key::Up) { if t.focus() == "connect" { seen = true; assert!(!t.there(".t-page.bas"), "{what} : la page redescend") } }
+                        assert!(!t.there(".t-page.bas"), "{what} : en haut, la page est redescendue");
+                        let mut n = 1;
+                        while go(&mut t, Key::Down) { seen |= t.focus() == "connect"; n += 1 }
+                        assert!(n >= rows.min(3) && t.there(".t-page.bas") == low && seen, "{what} : {n} rangées, {rows} à l'aller");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Une surface est ouverte devant l'accueil : toutes les touches y restent, dessous rien ne bouge et rien ne s'y lance ;
+/// fermée, le foyer revient d'où l'on venait.
+#[test]
+fn une_surface_garde_toutes_les_touches() {
+    for (place, os) in [(Place::Tv, false), (Place::Tv, true), (Place::Deck, false)] {
+        for from in ["connect", "tout", "p2", "pc1"] {
+            for what in ["demande", "avis", "tout"] {
+                if what == "tout" && from != "tout" { continue }
+                let mut t = Try::new(place);
+                t.ui.os = os;
+                t.wait(100.0);
+                if !t.there(&format!("[data-id={from}]")) { continue }
+                t.ui.update(&mut t.win, t.now);
+                t.ui.go(from, &mut t.win);
+                t.wait(500.0);
+                assert_eq!(t.focus(), from, "{place:?}");
+                t.orders();
+                match what {
+                    "demande" => t.ui.asked(Ask { display: false, computer: "un".into(), from: "portable".into() }),
+                    "avis" => { let mut w = t.ui.world.clone(); w.notice = Some(crate::vues::avis::Notice::Away { name: "PC du grenier".into() }); t.ui.set_world(w) }
+                    _ => t.key(Key::Enter),
+                }
+                t.wait(900.0);
+                let under = t.ui.covered();
+                assert!(under.is_some() && t.ui.holds(&t.win), "{place:?} {from} {what} : le foyer entre dans la surface");
+                for k in [Key::Down, Key::Down, Key::Right, Key::Right, Key::Up, Key::Left, Key::Up, Key::Up, Key::Left, Key::Down] {
+                    t.key(k);
+                    t.wait(400.0);
+                    t.ui.frame(&mut t.win, t.now);
+                    assert!(t.ui.covered() == under && t.ui.holds(&t.win), "{place:?} {from} {what} {k:?} : dessous, rien ne bouge");
+                    assert_eq!(t.win.cut_short(), None, "{place:?} {from} {what} {k:?}");
+                    assert!(t.orders().is_empty(), "{place:?} {from} {what} {k:?} : rien ne se lance");
+                }
+                t.key(Key::Escape);
+                if what == "avis" { let mut w = t.ui.world.clone(); w.notice = None; t.ui.set_world(w) }
+                t.wait(900.0);
+                assert!(!t.orders().iter().any(|o| matches!(o, Order::Connect { .. })), "{place:?} {from} {what}");
+                assert_eq!((t.ui.covered(), t.focus().as_str()), (None, from), "{place:?} {what} : le foyer revient");
+            }
+        }
+    }
+}
