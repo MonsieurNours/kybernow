@@ -361,10 +361,13 @@
       note.inert = false
       front(note, { chamfer: 12, items: ':scope>*' })
     }
-    noticeTimer = window.setTimeout(endNotice, n.ms ?? 4200)
+    noticeTimer = window.setTimeout(() => endNotice(), n.ms ?? 4200)
     still()
   }
-  export function endNotice() {
+  /** `only` : cet avis-là, s'il se lit encore. */
+  export function endNotice(only?: NoticeFacts) {
+    if (only) queue = queue.filter((n) => n !== only)
+    if (only && notice !== only) return
     clearTimeout(noticeTimer)
     if (!notice || note.inert) return
     const next = queue.shift()

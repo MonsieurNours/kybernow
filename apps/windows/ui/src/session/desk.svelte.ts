@@ -163,7 +163,7 @@ export type Deck = {
   isOpen: () => boolean
   current: () => Panel | null
   notify: (n: NoticeFacts, after?: boolean) => void
-  endNotice: () => void
+  endNotice: (only?: NoticeFacts) => void
   pad: (k: PsBarNav['key']) => void
 }
 
@@ -180,6 +180,7 @@ export class Desk {
   info = $state.raw<BarInfo | null>(null)
   /** « Comme la fenêtre » : la proposition ou la question en cours. */
   private fit = $state.raw<Follow | null>(null)
+  private fitNotice: NoticeFacts | null = null
   stats = $state.raw<Stats | null>(null)
   seconds = $state.raw<Stats[]>([])
   profile = $state<Kept>('jeu')
@@ -379,6 +380,7 @@ export class Desk {
     this.refusal = this.error = this.copied = null
     if (other) {
       this.info = null
+      this.fit = this.fitNotice = null
       this.camera = null
       this.tab = 'share'
       this.weak = false
@@ -417,8 +419,8 @@ export class Desk {
     invoke<BarInfo | null>('bar_info', { id }).then((i) => {
       if (id !== this.id) return
       this.info = i
-      // La question attend toujours : elle revient avec la page.
-      if (i?.follow && !this.fit) this.follows(i.follow, i.follow.kind === 'question')
+      // La page s'ouvre après l'avis : la commande est là.
+      if (i?.follow && !this.fit) this.fit = i.follow
     }, () => {})
   }
 
@@ -608,15 +610,16 @@ export class Desk {
   }
 
   /** L'écran suit la fenêtre (docs/ecran-fenetre.md) : textes et boutons du cœur. Refermer l'avis n'est pas répondre. */
-  private follows(f: Follow, tell = true) {
-    const was = this.fit
+  private follows(f: Follow) {
     this.fit = f.kind === 'offer' || f.kind === 'question' ? f : null
-    if (f.kind === 'cleared') return void (was && this.deck.endNotice())
-    if (!tell || !f.text) return
-    this.deck.notify(followNotice(f, (yes) => this.fits(yes)))
+    // Seulement le sien : une demande d'invité a pu prendre la place.
+    if (f.kind === 'cleared') return void (this.fitNotice && this.deck.endNotice(this.fitNotice))
+    this.fitNotice = followNotice(f, (yes) => this.fits(yes))
+    this.deck.notify(this.fitNotice)
   }
   private fits(yes: boolean) {
     this.fit = null
+    if (this.fitNotice) this.deck.endNotice(this.fitNotice)
     void invoke('follow_answer', { id: this.id, yes })
   }
 
@@ -800,7 +803,7 @@ export class Desk {
         help: r(`couleursT.${tone}`),
       },
       size: { options: (available.followsWindow ? [0, 3, 1, 2] : [0, 1, 2]).map((v) => ({ value: v, label: r(`value.def.${v}`) })), value: fixed ? null : shape },
-      fit: this.fit?.kind === 'offer' ? this.fit.buttons[0] : undefined,
+      fit: this.fit?.command,
       custom: shape === 2 ? { options: SIZES.map(([w, h], value) => ({ value, label: size(w, h) })), value: at < 0 ? null : at } : undefined,
       pace: { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.hz.${v}`) })), value: fixed ? null : c.window || !c.custom || c.custom.refresh === own.refresh ? 0 : c.custom.refresh === 60 ? 1 : c.custom.refresh === 30 ? 2 : null },
       displays: i.monitors > 1 && i.plan.enabled ? { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.vus.${v}`) })), value: ['auto', 'this', 'all'].indexOf(c.displays) } : undefined,

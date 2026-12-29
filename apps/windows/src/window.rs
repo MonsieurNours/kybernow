@@ -1322,14 +1322,20 @@ impl App {
         }
     }
 
-    /// « Comme la fenêtre » choisi ou quitté (docs/ecran-fenetre.md) : la plus grande taille est celle de l'écran où est
-    /// la fenêtre, l'échelle celle de ses textes.
+    /// Ce que l'ordinateur réserve : la taille du plus grand écran branché, et l'échelle des textes de la fenêtre.
+    /// Redit quand les écrans changent ; la même demande ne repart pas.
+    fn ask_follow(&self, session: &Session, win: &ScreenWin) {
+        let Some(m) = crate::displays::enumerate().into_iter().max_by_key(|m| i64::from(m.width) * i64::from(m.height)) else { return };
+        let scale = if unsafe { GetDpiForWindow(win.hwnd()) } >= 144 { 2 } else { 1 };
+        session.follow(Some(kybernow_core::console::FollowAsk { max_width: m.width as u32, max_height: m.height as u32, scale }));
+    }
+
+    /// « Comme la fenêtre » choisi ou quitté (docs/ecran-fenetre.md).
     pub fn follow_window(&self, session: &Session, on: bool) {
         self.follows.store(on, Ordering::Relaxed);
         let win = self.primary_window().filter(|_| on);
         let Some(win) = win else { return session.follow(None) };
-        let (w, h) = monitor_size(win.hwnd());
-        session.follow(Some(kybernow_core::console::FollowAsk { max_width: w, max_height: h, scale: if unsafe { GetDpiForWindow(win.hwnd()) } >= 144 { 2 } else { 1 } }));
+        self.ask_follow(session, &win);
         // Pas encore montrée : elle le sera en plein écran, et l'image a déjà cette taille.
         let full = win.is_fullscreen() || (self.fullscreen && !self.ever_shown.load(Ordering::Relaxed));
         session.window_full_screen(full);
@@ -1974,16 +1980,6 @@ fn client_size(hwnd: HWND) -> (u32, u32) {
     unsafe {
         let _ = GetClientRect(hwnd, &mut r);
     }
-    ((r.right - r.left) as u32, (r.bottom - r.top) as u32)
-}
-
-/// L'écran où est la fenêtre, en pixels.
-fn monitor_size(hwnd: HWND) -> (u32, u32) {
-    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
-    let r = unsafe {
-        let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
-        mi.rcMonitor
-    };
     ((r.right - r.left) as u32, (r.bottom - r.top) as u32)
 }
 
@@ -3124,6 +3120,10 @@ fn displays_changed(app: &Arc<App>) {
     }
     if let Some(s) = app.session.get() {
         s.set_screens(screens);
+        // Un plus grand écran branché : la fenêtre peut grandir davantage.
+        if let Some(w) = app.primary_window().filter(|w| app.follows(w)) {
+            app.ask_follow(s, &w);
+        }
     }
     // HDR allumé ou coupé, luminosités changées : chaque fenêtre relit son écran.
     for w in app.windows() {

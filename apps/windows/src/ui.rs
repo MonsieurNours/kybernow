@@ -2800,7 +2800,7 @@ impl HostEvents for UiEvents {
             N::Failed { .. } => "failed",
         };
         log::info!("[{}] écran comme la fenêtre : {kind}", self.connexion.name);
-        let told = serde_json::json!({ "kind": kind, "title": notice.title(lang), "text": notice.text(lang), "buttons": notice.buttons(lang) });
+        let told = serde_json::json!({ "kind": kind, "title": notice.title(lang), "text": notice.text(lang), "buttons": notice.buttons(lang), "command": kybernow_core::i18n::tr(lang, "follow.adapt", &[]) });
         *self.follow.locked() = matches!(notice, N::Offer { .. } | N::Question { .. }).then(|| told.clone());
         if kind == "cleared" {
             let _ = self.app.emit_to("bar", "share-request", desk::Told { id: &self.id, text: &told.to_string(), panel: "follow" });
