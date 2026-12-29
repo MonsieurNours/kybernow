@@ -95,7 +95,7 @@ Over their control connection, the Station asks the relay for a “continue” t
 |---|---|
 | Right removed, team or group left | the session ends, within about a second |
 | Right expired | the session ends on time |
-| “Open the desktop” becomes “Watch” | the session ends; the page offers to watch |
+| “Open the desktop” becomes “Watch” | the session ends; the key reopens it, to watch |
 | Account suspended or deleted, password changed | the session ends |
 | Relay session that opened the screen closed, expired or replaced by signing in again, SSO included | the session ends; the page says to sign in again then reopen, never “you no longer have access” |
 | Key removed, browser or account blocked in Admin, accounts turned off, “Access away from home” turned off, computer detached | the session ends at once, without the relay |

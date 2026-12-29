@@ -95,7 +95,7 @@ La Station redemande au relais, par leur connexion de contrôle, un jeton « con
 |---|---|
 | Droit retiré, équipe ou groupe quitté | la session finit, en une seconde environ |
 | Droit arrivé à échéance | la session finit à l'heure |
-| « Ouvrir le bureau » devient « Regarder » | la session finit ; la page propose de regarder |
+| « Ouvrir le bureau » devient « Regarder » | la session finit ; la clé rouvre, pour regarder |
 | Compte suspendu ou supprimé, mot de passe changé | la session finit |
 | Session du relais qui a ouvert l'écran fermée, échue ou remplacée par une reconnexion, SSO compris | la session finit ; la page dit de se reconnecter puis de rouvrir, jamais « vous n'avez plus accès » |
 | Clé retirée, navigateur ou compte bloqué dans Admin, comptes coupés, « Accès hors de chez vous » coupé, ordinateur détaché | la session finit aussitôt, sans le relais |
@@ -199,23 +199,3 @@ La Station annonce la capacité dans sa connexion de contrôle ; les champs et m
 - **Compatibilité** : Station et relais 0.13.5 réels, dans les deux sens.
 - **Banc** : les écrans déjà dessinés de « Vos ordinateurs », de la gestion et du client web.
 - À la main avant la sortie : téléphone comme clé d'un ordinateur partagé, Safari, Firefox, une vraie image.
-
-## Les corrections des deux relectures, une par une
-
-| | Ce que l'on garantit | Où |
-|---|---|---|
-| 1 | Le jeton d'écran n'a aucun droit utilisable ailleurs ; seule `/api/login/ecran` le lit. Essai sur toutes les routes | Du relais à la session ; Essais |
-| 2 | Ajouter une clé redemande le mot de passe d'Admin, et se refuse tant que quelqu'un tient le clavier à distance | Les clés |
-| 3 | L'alerte de certificat coupe et suspend aussi l'écran, avec sa propre reprise sur place, même si « Admin à distance » est coupé | Ce qui coupe un accès |
-| 4 | Admin et l'écran sont sur la même origine : les routes d'écran ne lisent que leur cookie, et ouvrir l'écran ferme la session d'Admin de ce navigateur | Du relais à la session, étape 7 |
-| 5 | Un nom chez Kyber par session d'écran, connexions fermées par la Station sans attendre Kyber, coupure retentée. Se déconnecter d'un navigateur ne coupe pas l'app | Ce qui coupe un accès |
-| 6 | Un identifiant de passkey par compte et par usage ; Admin garde le sien, commun, pour rester lisible par la version d'avant | Les clés |
-| 7 | Le certificat est demandé aussi pour une clé d'écran, dans les limites de l'autorité | La page de la Station |
-| 8 | Le lien entre une clé déjà ajoutée et un compte est dans un fichier à part ; s'il manque, il se confirme de nouveau sur place | Les clés |
-| 9 | Jamais de blocage par compte ; le `nonce` est signé dans le cookie, la Station n'en garde aucun | Trop d'essais ; Du relais à la session |
-| 10 | La clé est redemandée après 30 minutes sans rien toucher, 8 heures au plus | Durées |
-| 11 | Le départ est un formulaire avec son jeton, puis une page intermédiaire mène à la Station | Du relais à la session, étapes 1 et 2 |
-| 12 | « Ouvrir quand même » vaut pour la session montrée, et se redemande si l'occupant a changé | « Ouvrir quand même » |
-| 13 | Une horloge décalée de plus de 60 secondes se dit et ne compte pas comme un essai ; un navigateur ne réduit pas les droits de l'app à l'icône ; le `nonce` passe par l'adresse du relais et ne sert à rien sans son cookie | Trop d'essais ; Compatibilité ; Du relais à la session |
-
-Et les dix points d'avant : certificat (7), identifiant de passkey (6), jeton refusé ailleurs (1) ; politique de contenu de `/link/` et stockage du navigateur (La page de la Station, Du relais à la session) ; session SSO fermée, donc écran fini, et limite de messages à part (Ce qui coupe un accès) ; cookie du `nonce` quand la zone est un autre domaine (La page de la Station) ; relais sans comptes et gestion par mot de passe (Qui ouvre quoi) ; identifiant du navigateur (Du relais à la session).
