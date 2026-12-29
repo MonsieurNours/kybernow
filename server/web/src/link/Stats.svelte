@@ -58,7 +58,7 @@
     <p>{t('web.stats.help')}</p>
   </div>
 </div>
-{#if last}<div class="legacy ruler"><FrameRuler median={last.median} p95={last.p95} {decimal} /></div>{/if}
+{#if last}<div class="ruler"><FrameRuler median={last.median} p95={last.p95} {decimal} /></div>{/if}
 <dl class="facts">
   {#if info?.os}<div><dt>{t('web.stats.system')}</dt><dd>{info.os}</dd></div>{/if}
   {#if info?.gpu}<div><dt>{t('web.stats.gpu')}</dt><dd>{info.gpu}</dd></div>{/if}
