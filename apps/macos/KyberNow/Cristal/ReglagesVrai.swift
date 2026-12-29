@@ -233,6 +233,8 @@ struct ComputerSettings: View {
             trusted = ImmersiveKeyboard.trusted
             Task { await read(host) }
         }
+        // Un droit donné ou retiré dans Admin pendant qu'on est sur la page.
+        .onChange(of: store.rights(host)) { _, r in if r != station.rights { Task { await read(host) } } }
         .onAppear { section = app.section }
         .onChange(of: app.section) { _, s in section = s }
         .onChange(of: section) { _, s in if app.section != s { app.section = s } }
@@ -441,8 +443,14 @@ struct ComputerSettings: View {
 
     private func change(_ host: Host, _ edit: (inout ConnectionSettings) -> Void) { if var h = store.host(host.id) { edit(&h.settings); store.update(h) } }
 
+    /// En session, le panneau « Prêter » de la barre ; sinon, la fenêtre de l'accueil.
     private func lend(_ host: Host) {
-        guard let live = app.sessions.session(for: host.id), live.isLive else { return app.show(String(localized: "Se prête depuis une session : ouvrez-la, puis « Partager » dans la barre."), warning: false) }
+        guard let live = app.sessions.session(for: host.id), live.isLive else {
+            app.route = .home
+            app.selectedID = host.id
+            app.lending = host
+            return
+        }
         live.openLendPanel()
         live.bringToFront()
     }
