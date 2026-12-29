@@ -184,6 +184,12 @@ func checks() {
     if case .tooSlow = slow.report()?.state {} else { check(false, "état « coupé »") }
     check(seen(image, 3840, 2160, slow).pixels == seen(image, 3840, 2160, nil).pixels, "image étirée ensuite")
     check(slow.help(window: false) != nil && !UpscaleRule.cutNotice.isEmpty, "texte : \(UpscaleRule.cutNotice)")
+    // La même lenteur, 7 ms à 80 images par seconde : une console se coupe, pas un ordinateur.
+    let (game, desk) = (UpscaleRule(console: true), rule(0.4))
+    for r in [game, desk] { _ = r.picture(screen: 0, source: (1920, 1080), shown: (3840, 2160)) }
+    for _ in 0..<330 { for r in [game, desk] { r.drawn(ms: 7) }; usleep(12_000) }
+    if case .tooSlow = game.report()?.state {} else { check(false, "console : coupé à 7 ms par image") }
+    check(desk.report()?.state == .active(width: 3840, height: 2160), "ordinateur : gardé à 7 ms par image")
     slow.set(nil)
     slow.set(UpscaleSettings(sharpness: 0.4))
     if case .tooSlow = slow.report()?.state {} else { check(false, "coupé même si un profil le rallume") }

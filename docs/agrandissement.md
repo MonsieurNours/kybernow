@@ -35,6 +35,7 @@ Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'
 - **Texte et jeu de la même façon.** À agrandissement égal, les mêmes valeurs conviennent aux deux : seul le rapport de taille compte.
 - **Une taille doit tenir 0,15 s** avant d'être agrandie : rien n'est refait à chaque pas pendant que la fenêtre bouge. La première image n'attend pas.
 - **Coupé tout seul** quand la puce graphique passe plus de 60 % du temps à dessiner, ou plus de 8 ms par image en médiane, trois secondes de suite. Tous les écrans de la session comptent ensemble : la puce est la même.
+- **Pour une console, la limite suit la cadence** : 40 % du temps d'une image, donc 6,7 ms à 60 images par seconde, et jamais plus de 8 ms. On y joue, et l'agrandissement y est allumé d'office. Un M4 Max, à 5,4 ms au plus en 6K, reste en dessous.
 - **Une seconde de moins de 20 images ne juge pas l'appareil si la puce est peu occupée** : devant un bureau presque immobile, elle tourne au ralenti et chaque image lui coûte plus. Occupée plus de 60 % du temps, c'est elle qui retient les images : la seconde compte.
 
 ## Comment, sur Mac, iPhone, iPad et Apple TV
@@ -82,7 +83,7 @@ HDR : une plage claire garde sa valeur à 0,2 % près avec la couche employée.
 
 ## API
 
-Rust, un `Upscale` par session :
+Rust, un `Upscale` par session (`Upscale::console()` pour une console) :
 
 | Moment | Appel |
 |---|---|

@@ -38,6 +38,11 @@ const SETTLE: f64 = 0.15;
 const MAX_BUSY: f64 = 0.6;
 /// Ou bien chaque image arrive trop tard : dessin médian, en ms.
 const MAX_MS: f64 = 8.0;
+/// Pour une console, ce dessin ne prend pas plus que cette part du temps d'une
+/// image : 6,7 ms à 60 par seconde, 3,3 ms à 120. On y joue, et il est allumé
+/// d'office : le retard passe avant la netteté. Un tiers couperait à tort en 6K
+/// (jusqu'à 5,4 ms sur un M4 Max, docs/agrandissement.md).
+const CONSOLE_SHARE: f64 = 0.4;
 /// Secondes trop lentes de suite avant de renoncer.
 const LATE_SECONDS: u8 = 3;
 /// Sous cette cadence, une seconde où la puce est peu occupée ne juge pas
@@ -139,6 +144,7 @@ pub struct Upscale {
     on: bool,
     sharpness: u8,
     available: bool,
+    console: bool,
     screens: HashMap<u32, Screen>,
     watch: Watch,
     cost: Option<f64>,
@@ -155,7 +161,12 @@ impl Default for Upscale {
 
 impl Upscale {
     pub fn new() -> Self {
-        Self { on: true, sharpness: DEFAULT_SHARPNESS, available: true, screens: HashMap::new(), watch: Watch::new(), cost: None, slow: None, told: false }
+        Self { on: true, sharpness: DEFAULT_SHARPNESS, available: true, console: false, screens: HashMap::new(), watch: Watch::new(), cost: None, slow: None, told: false }
+    }
+
+    /// Une partie sur une console : limite plus basse, selon la cadence.
+    pub fn console() -> Self {
+        Self { console: true, ..Self::new() }
     }
 
     /// Ce que valent les réglages maintenant, choix de la personne ou valeur du
@@ -231,10 +242,13 @@ impl Upscale {
         if time > 2.0 || (costs.len() < MIN_IMAGES && busy <= MAX_BUSY) {
             return false;
         }
+        // Le temps d'une image, à la cadence reçue pendant cette seconde.
+        let frame = time * 1000.0 / (costs.len() - 1).max(1) as f64;
+        let limit = if self.console { MAX_MS.min(CONSOLE_SHARE * frame) } else { MAX_MS };
         costs.sort_by(f64::total_cmp);
         let median = costs[costs.len() / 2];
         self.cost = Some(median);
-        if busy <= MAX_BUSY && median <= MAX_MS {
+        if busy <= MAX_BUSY && median <= limit {
             w.late = 0;
             return false;
         }
@@ -417,6 +431,21 @@ mod tests {
         let mut u = Upscale::new();
         u.picture(0, 0.0, HD, UHD);
         assert_eq!(play(&mut u, 0.0, 8.0, 120.0, 6.0), 1);
+    }
+
+    #[test]
+    fn une_console_a_une_limite_selon_la_cadence() {
+        let cut = |mut u: Upscale, hz, ms| {
+            u.picture(0, 0.0, HD, UHD);
+            play(&mut u, 0.0, 10.0, hz, ms) == 1
+        };
+        // 40 % du temps d'une image : 6,7 ms à 60 par seconde, 3,3 ms à 120 ;
+        // à 30, jamais plus de 8 ms.
+        for (hz, fits, late) in [(60.0, 6.5, 6.9), (120.0, 3.2, 3.5), (30.0, 7.9, 8.1)] {
+            assert!(!cut(Upscale::console(), hz, fits) && cut(Upscale::console(), hz, late), "{hz}");
+        }
+        // Le plus long mesuré en 6K sur un M4 Max tient ; un ordinateur garde sa limite.
+        assert!(!cut(Upscale::console(), 60.0, 5.4) && !cut(Upscale::new(), 60.0, 7.5));
     }
 
     #[test]

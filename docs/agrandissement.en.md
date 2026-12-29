@@ -35,6 +35,7 @@ Two settings, specific to the device and kept per computer: “Upscale the pictu
 - **Text and games the same way.** At the same enlargement, the same values suit both: only the size ratio matters.
 - **A size must hold for 0.15 s** before being upscaled: nothing is rebuilt at each step while the window moves. The first picture doesn't wait.
 - **Turns itself off** when the graphics chip spends more than 60 % of the time drawing, or more than 8 ms per picture at the median, three seconds in a row. All the session's displays count together: the chip is the same.
+- **For a console, the limit follows the frame rate**: 40 % of a picture's time, so 6.7 ms at 60 pictures per second, and never more than 8 ms. It is for playing, and upscaling is on from the start there. An M4 Max, at 5.4 ms at most in 6K, stays below.
 - **A second of fewer than 20 pictures doesn't judge the device if the chip is hardly busy**: in front of a nearly still desktop, it slows down and each picture costs it more. Busy more than 60 % of the time, it is what holds the pictures back: the second counts.
 
 ## How, on Mac, iPhone, iPad and Apple TV
@@ -82,7 +83,7 @@ HDR: a bright area keeps its value to within 0.2 % with the layer in use.
 
 ## API
 
-Rust, one `Upscale` per session:
+Rust, one `Upscale` per session (`Upscale::console()` for a console):
 
 | When | Call |
 |---|---|

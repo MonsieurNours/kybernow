@@ -110,6 +110,13 @@ pub extern "C" fn kn_upscale_new() -> *mut KnUpscale {
     Box::into_raw(Box::new(KnUpscale(Mutex::new(Upscale::new()))))
 }
 
+/// Comme `kn_upscale_new`, pour une partie sur une console : il se coupe plus
+/// tôt, selon la cadence de l'image.
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_upscale_new_console() -> *mut KnUpscale {
+    Box::into_raw(Box::new(KnUpscale(Mutex::new(Upscale::console()))))
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_upscale_free(u: *mut KnUpscale) {
     kybernow_core::ffi_guard!({

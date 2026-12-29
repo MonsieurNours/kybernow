@@ -88,8 +88,9 @@ public final class UpscaleRule: @unchecked Sendable {
     /// L'agrandissement vient de se couper : à dire une fois (fil du GPU).
     var onCut: (() -> Void)?
 
-    public init() {
-        rule = kn_upscale_new()
+    /// `console` : il se coupe plus tôt, selon la cadence de l'image.
+    public init(console: Bool = false) {
+        rule = console ? kn_upscale_new_console() : kn_upscale_new()
         if !Upscaling.available { kn_upscale_unavailable(rule) }
     }
 
