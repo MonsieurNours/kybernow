@@ -193,8 +193,24 @@ class StartRemoteTest {
         assertEquals("Continuer", at())
         press(Key.DirectionCenter)
         assertEquals("Continuer sans compte", at())
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
         press(Key.DirectionCenter)
         assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
+    /** Deux OK de suite : le second ne répond pas à la page qui vient d'arriver, jamais lue. */
+    @Test
+    fun un_double_ok_n_accepte_pas_l_empreinte() {
+        var step by mutableStateOf(0)
+        var same = 0
+        page { if (step == 0) WelcomePages(null, WelcomeUi(0, found), WelcomeActions(next = { step = 1 })) else CheckPage(null, "PC du salon", "7F3A 09C2 E41B 5D60", { same++ }, {}, {}) }
+        press(Key.DirectionCenter)
+        assertEquals("Ce sont les mêmes", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, same)
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        press(Key.DirectionCenter)
+        assertEquals(1, same)
     }
 
     @Test

@@ -45,4 +45,17 @@ class LateTest {
         place = "réglages" to "a"
         assertFalse(here())
     }
+
+    /** « Demander à Léa », puis les réglages ; elle accepte une minute après : la session ne s'ouvre pas par-dessus. */
+    @Test
+    fun un_emprunt_accepte_tard_n_ouvre_rien_ailleurs() {
+        var place = "accueil" to "a"
+        val opened = mutableListOf<String>()
+        val answer = Late.onlyHere({ place }) { loan: String, ask: String -> opened += "$loan $ask" }
+        for (elsewhere in listOf("réglages" to "a", "accueil" to "b")) { place = elsewhere; answer("prêt", "demande") }
+        assertEquals(emptyList<String>(), opened)
+        place = "accueil" to "a"
+        answer("prêt", "demande")
+        assertEquals(listOf("prêt demande"), opened)
+    }
 }

@@ -107,6 +107,28 @@ class ReviewedSessionTest {
         leave().assertIsFocused()
     }
 
+    /** On martèle A dans le jeu, l'image se coupe : l'appui de trop ne déconnecte pas, une nouvelle tentative non plus. */
+    @Test
+    fun `à la télé, un appui déjà parti ne déconnecte pas`() {
+        var quits = 0
+        val inner = fr.leslignesclaires.kybernow.FullSession(ApplicationProvider.getApplicationContext<Application>(), true, true).plainHost()
+        val ui = SessionUi("Atelier", true, inner.state, object : SessionActions by inner.actions { override fun quit() { quits++ } }, computerName = "Atelier").apply { passageDone = true }
+        lateinit var input: InputModeManager
+        rule.setContent { input = LocalInputModeManager.current; fr.leslignesclaires.kybernow.ui.KnTheme(FormFactor.TV, motion = false) { SessionOverlay(ui) } }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        fun ok() { rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }; rule.waitForIdle() }
+        ui.state.capsule.value = Capsule.Reconnecting(1, 5)
+        rule.waitForIdle()
+        repeat(3) { ok() }
+        assertEquals(0, quits)
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        // Deuxième tentative : la même question, déjà lue.
+        ui.state.capsule.value = Capsule.Reconnecting(2, 5)
+        rule.waitForIdle()
+        ok()
+        assertEquals(1, quits)
+    }
+
     /** La connexion revient, le menu encore ouvert : la télécommande y agit de nouveau, sans rien fermer d'abord. */
     @Test
     fun `à la télé, la fin d'une coupure rend le focus au menu`() {

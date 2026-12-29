@@ -295,7 +295,7 @@ class MainActivity : AppCompatActivity() {
                             signOut = { a -> app.accounts.signOut(a.key) },
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
                             watch = { h -> val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } },
-                            borrow = { b, password -> model.borrow(b.id, password, ::borrowed) },
+                            borrow = { b, password -> model.borrow(b.id, password, Late.onlyHere({ route to app.hosts.selectedId }, ::borrowed)) },
                             cancelBorrow = { b -> model.cancelBorrow(b.id) },
                             removeBorrowed = { b -> model.removeBorrowed(b.id) },
                             takeBack = { h, now -> model.takeBack(h.id, now) },
@@ -534,7 +534,7 @@ class MainActivity : AppCompatActivity() {
      * restent en mémoire, rien n'est enregistré).
      */
     private fun borrowed(loan: Loan, ask: BorrowAsk) {
-        // L'app est partie en arrière-plan pendant la préparation : Android n'ouvrirait pas la session. Le prêt reste 15 min
+        // Partie ailleurs dans l'app, la personne n'arrive pas ici non plus (Late.onlyHere). L'app est partie en arrière-plan pendant la préparation : Android n'ouvrirait pas la session. Le prêt reste 15 min
         // à la Station (rien n'est rendu) : l'ami y revient avec « Emprunter » ou le même code.
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         KyberNowApp.instance.handOverLoan(loan, ask)
