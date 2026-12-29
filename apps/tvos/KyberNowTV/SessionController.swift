@@ -478,7 +478,7 @@ final class SessionController: SessionModel {
             return
         }
         if isGuest {
-            problem = SessionProblem(name: name, title: String(localized: "La connexion a échoué"), lead: String(reason), actions: [home], journal: true)
+            problem = SessionProblem(name: name, title: revealedAt != nil ? Ecran.link("start.sessionStopped.theSessionStopped") : String(localized: "La connexion a échoué"), lead: String(reason), actions: [home], journal: true)
             return
         }
         if message == RelayFailure.accessOff.text(name: name) {
@@ -834,6 +834,9 @@ final class SessionController: SessionModel {
         borrowFlow?.cancel()
         onFinish(self)
     }
+
+    /// Invité ou ami, sans raison donnée : un mot à l'accueil.
+    override func onStopped() { AppModel.current?.show(Ecran.link("start.sessionStopped.theSessionStopped")) }
 
     /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
     override func closedElsewhere() {
