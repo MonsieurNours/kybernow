@@ -93,10 +93,12 @@ impl PadView {
 }
 
 /// L'ordinateur crée-t-il une DualSense ? Dit par la Station
-/// (`gamepads.dualsense`) ; une Station d'avant ne le dit pas : oui sur Mac et
-/// Linux, non sous Windows.
-pub fn station_has_dualsense(said: Option<bool>, os: &str) -> bool {
-    said.unwrap_or_else(|| !os.to_ascii_lowercase().contains("windows"))
+/// (`gamepads.dualsense`). Une Station d'avant ne le dit pas : non, quel que
+/// soit son système. Celles de Mac et de Linux en créent une, mais sans
+/// capteurs ni gâchettes, et sous Linux des jeux y prennent croix pour carré :
+/// « Auto » y montre une Xbox, comme avant la 0.90.
+pub fn station_has_dualsense(said: Option<bool>) -> bool {
+    said == Some(true)
 }
 
 /// La ligne « Manette vue par les jeux » d'une session.
@@ -235,9 +237,11 @@ mod tests {
             assert_eq!(serde_json::to_value(v).unwrap(), v.key());
         }
         assert_eq!(PadView::parse("fidele"), None);
-        assert!(!station_has_dualsense(None, "Windows 11 Pro"));
-        assert!(station_has_dualsense(Some(true), "Windows 11 Pro"));
-        assert!(station_has_dualsense(None, "macOS 26.1") && station_has_dualsense(None, "Ubuntu 24.04.5 LTS"));
+        assert!(station_has_dualsense(Some(true)));
+        assert!(!station_has_dualsense(Some(false)));
+        // Une Station 0.13.5, Linux et Mac compris : « Auto » y reste une Xbox, « Fidèle » ne change pas.
+        let mute = station_has_dualsense(None);
+        assert_eq!((PadView::Auto.ids(DS5, mute), PadView::AsIs.ids(DS5, mute)), (XBOX, DS5));
     }
 
     #[test]

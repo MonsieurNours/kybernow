@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kybernow_core::gamepads;
-use kybernow_core::input::pad_extras::effect_color;
+use kybernow_core::input::pad_extras::{HeldEffects, effect_color};
 use kybernow_core::input::pad_view::is_dualsense;
 use kybernow_core::input::{InputPipeline, PadAxis, PadButton};
 use kybernow_core::kynput_rs::MouseButtonType;
@@ -44,6 +44,8 @@ pub struct Pads {
     boost: (i16, i16),
     last_step: Option<Instant>,
     wheel_acc: f32,
+    /// Celles dont un jeu de l'ordinateur tient les gâchettes ou la lumière.
+    game: HeldEffects,
 }
 
 /// Boutons dans l'ordre de SDL, le même que `PadButton::ALL` du cœur.
@@ -119,6 +121,7 @@ impl Pads {
     pub fn remove(&mut self, instance: i32) -> Option<usize> {
         let i = self.pads.iter().position(|p| p.instance == instance)?;
         let p = self.pads.remove(i);
+        self.game.forget(p.slot as u32);
         unsafe { sdl::SDL_GameControllerClose(p.ctrl) };
         log::info!("manettes : J{} débranchée", p.slot + 1);
         Some(p.slot)
@@ -152,10 +155,19 @@ impl Pads {
     /// couleur pour une autre manette qui a une lumière.
     pub fn game_effect(&mut self, slot: usize, data: &[u8]) {
         let Some(p) = self.pads.iter().find(|p| p.slot == slot) else { return };
+        self.game.played(slot as u32, data);
         if is_dualsense((Some(p.vendor), Some(p.product))) {
             self.effect(slot, data);
         } else if let Some([r, g, b]) = effect_color(data) {
             unsafe { sdl::SDL_GameControllerSetLED(p.ctrl, r, g, b) };
+        }
+    }
+
+    /// L'app se quitte : elle ne lira plus ce que la session en dit. Les manettes qu'un jeu tenait sont rendues avant
+    /// que SDL se ferme (il finit d'écrire ce qui attend).
+    pub fn give_back(&mut self) {
+        for (pad, report) in self.game.give_back() {
+            self.game_effect(pad as usize, &report);
         }
     }
 

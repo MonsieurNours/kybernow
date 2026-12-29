@@ -7,15 +7,21 @@
 #   run.sh compile <copie> <dossier>                     pour le simulateur, signée sur place (Trousseau)
 #   run.sh essaie <ancienne.app> <nouvelle.app> <simulateur>
 #
+# Pour l'Apple TV, les mêmes commandes, précédées de APPAREIL=tvos.
 # L'app d'essai s'arrête avant d'afficher quoi que ce soit et ne cherche rien
 # sur le réseau (UpgradeCheck.swift). Celle du simulateur est retirée à la fin.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ID=fr.leslignesclaires.kybernow
+case "${APPAREIL:-ios}" in
+ios) DIR=apps/ios APP=KyberNowIOS MAIN=KyberNowApp.swift SDK=iphonesimulator DEST='generic/platform=iOS Simulator' ;;
+tvos) DIR=apps/tvos APP=KyberNowTV MAIN=KyberNowTVApp.swift SDK=appletvsimulator DEST='generic/platform=tvOS Simulator' ;;
+*) echo "APPAREIL : ios ou tvos" >&2; exit 1 ;;
+esac
 case "${1:-}" in
 pose)
-    cp "$HERE/UpgradeCheck.swift" "$2/apps/ios/KyberNowIOS/"
-    python3 - "$2/apps/ios/KyberNowIOS/KyberNowApp.swift" <<'PY'
+    cp "$HERE/UpgradeCheck.swift" "$2/$DIR/$APP/"
+    python3 - "$2/$DIR/$APP/$MAIN" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
 if "UpgradeCheck.run()" not in s:
@@ -23,10 +29,10 @@ if "UpgradeCheck.run()" not in s:
     s = s.replace("    init() {\n", "    init() {\n        MainActor.assumeIsolated { UpgradeCheck.run() }\n", 1)
     open(p, "w").write(s)
 PY
-    (cd "$2/apps/ios" && xcodegen generate >/dev/null) ;;
+    (cd "$2/$DIR" && xcodegen generate >/dev/null) ;;
 compile)
-    xcodebuild -project "$2/apps/ios/KyberNowIOS.xcodeproj" -scheme KyberNowIOS -configuration Debug -sdk iphonesimulator \
-        -destination 'generic/platform=iOS Simulator' -derivedDataPath "$3" -jobs 4 \
+    xcodebuild -project "$2/$DIR/$APP.xcodeproj" -scheme $APP -configuration Debug -sdk $SDK \
+        -destination "$DEST" -derivedDataPath "$3" -jobs 4 \
         CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER= DEVELOPMENT_TEAM= build 2>&1 | grep -aE "error:|BUILD (SUCCEEDED|FAILED)" | sort -u ;;
 essaie)
     OLD="$2" NEW="$3" SIM="$4" T="$(mktemp -d)"
@@ -34,6 +40,9 @@ essaie)
     lance() { SIMCTL_CHILD_KYBERNOW_MAJ="$1" SIMCTL_CHILD_KYBERNOW_MAJ_SORTIE="$2" xcrun simctl launch --console "$SIM" $ID >/dev/null; [ -s "$2" ] || { echo "ÉCHEC : l'app n'a rien dit ($1)"; exit 1; }; }
     xcrun simctl uninstall "$SIM" $ID >/dev/null 2>&1 || true
     xcrun simctl install "$SIM" "$OLD"; lance ecris "$T/avant.json"
+    # D'abord l'ancienne seule : si elle ne se relit pas elle-même, la mise à jour n'y est pour rien.
+    lance lis "$T/temoin.json"
+    cmp -s "$T/avant.json" "$T/temoin.json" || { echo "ÉCHEC : l'ancienne version ne retrouve pas ses propres données, l'essai ne dit rien de la mise à jour"; diff "$T/avant.json" "$T/temoin.json" | head -20; exit 1; }
     xcrun simctl install "$SIM" "$NEW"; lance lis "$T/apres.json"
     # Et retour : l'ancienne par-dessus la nouvelle.
     xcrun simctl install "$SIM" "$OLD"; lance lis "$T/retour.json"

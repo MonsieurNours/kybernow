@@ -1594,6 +1594,11 @@
   letter-spacing: -0.035em;
   line-height: 1;
 }
+/* Relus en direct : des chiffres de même largeur (brand/v3/source/jetons.json, « digits »), que le raccourci `font` de `.ks`
+   annule. Les autres mesures sont dans la police à largeur fixe. */
+:is(.ks-gros b,.ks-dl dd,.ks-gph .bul) {
+  font-variant-numeric: lining-nums tabular-nums;
+}
 .ks-gros span {
   font-size: 1.3em;
   font-weight: 560;
