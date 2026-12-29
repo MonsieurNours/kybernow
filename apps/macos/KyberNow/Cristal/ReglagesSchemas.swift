@@ -301,7 +301,7 @@ extension ComputerDesk {
         let d = last?.chain ?? []
         return RgScene(left: name, right: here, moves: false) { p in
             var a: CGFloat = 247
-            let k = min(50, 440 / max(1, d.reduce(0, +)))
+            let k = min(50, 445 / max(1, d.reduce(0, +)))
             for (i, m) in d.enumerated() {
                 let w = m * k, y = CGFloat(20 + i * 27), text = LinkFormat.decimal(m) + " ms"
                 p.fill(p.rect(a, y - 6, w, 12), i == 3 ? p.kn.beam : i > 3 ? p.kn.accent : p.kn.dark ? p.kn.plaster : p.kn.faint)

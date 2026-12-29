@@ -30,18 +30,6 @@ enum PairingLink {
     }
 }
 
-/// Une démonstration ne cherche jamais les vrais appareils du réseau : un clic
-/// d'essai leur enverrait une vraie demande (`tests/demo-network`).
-enum RealNetwork {
-    static var allowed: Bool {
-        #if DEBUG
-        return !UserDefaults.standard.bool(forKey: "demo")
-        #else
-        return true
-        #endif
-    }
-}
-
 // MARK: - Découverte (Bonjour)
 
 @MainActor
@@ -114,6 +102,7 @@ final class Discovery: ObservableObject {
 
     /// Adresse IPv4 et port d'un service annoncé.
     static func resolve(_ found: Found) async -> Candidate? {
+        guard RealNetwork.allowed else { return nil }
         let params = NWParameters.tcp
         (params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
         let connection = NWConnection(to: found.endpoint, using: params)

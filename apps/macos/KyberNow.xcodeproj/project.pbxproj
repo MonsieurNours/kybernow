@@ -21,6 +21,7 @@
 		0FE019324182FABA9BC2FE06 /* p-spectre-jour.webp in Resources */ = {isa = PBXBuildFile; fileRef = 524D5AD0DB9D09B73DB0F902 /* p-spectre-jour.webp */; };
 		1072558960374CEBB5F62A04 /* exemple-pro.webp in Resources */ = {isa = PBXBuildFile; fileRef = 434C837166164295E33E98CA /* exemple-pro.webp */; };
 		10B79E68B216819332FE0096 /* AV1.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CB6F1E3DF88493B2CF6D20F /* AV1.swift */; };
+		110244A20184C6EA02063529 /* ReglagesRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9A8B265C73E04CAECECD18 /* ReglagesRegles.swift */; };
 		12034EA33F19153239227110 /* HDRDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A16C5153CFA8B9A8EC07CEB /* HDRDemo.swift */; };
 		126AE5ED1331AD168D8FDA6E /* SessionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E65F421E347662BB777AEE6 /* SessionEngine.swift */; };
 		1270F18D3267B9210642F9C7 /* ShareCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD9DA692CBE7C2DFC43EFA1D /* ShareCore.swift */; };
@@ -312,6 +313,7 @@
 		524D5AD0DB9D09B73DB0F902 /* p-spectre-jour.webp */ = {isa = PBXFileReference; path = "p-spectre-jour.webp"; sourceTree = "<group>"; };
 		5894FA6B7B20AA3B540B6E37 /* SessionChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionChrome.swift; sourceTree = "<group>"; };
 		59175CEA836F6D1D12160DAB /* PlayStationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationViews.swift; sourceTree = "<group>"; };
+		5A9A8B265C73E04CAECECD18 /* ReglagesRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesRegles.swift; sourceTree = "<group>"; };
 		5ACEB78B058124F2154BA6E2 /* SessionButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionButton.swift; sourceTree = "<group>"; };
 		5DE4BC6A6E5DD14B49C73BD5 /* SessionDeskView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDeskView.swift; sourceTree = "<group>"; };
 		5DF4EB6B53960D68B69DE19D /* StreamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamView.swift; sourceTree = "<group>"; };
@@ -706,6 +708,7 @@
 				417A6787508756A57BAE7EE2 /* ReglagesImage.swift */,
 				46EE803952645F386D6725B5 /* ReglagesPages.swift */,
 				87F1840BE911E18919E8B5BD /* ReglagesPieces.swift */,
+				5A9A8B265C73E04CAECECD18 /* ReglagesRegles.swift */,
 				8FF9DBEE66EFA0B5A0212963 /* ReglagesSchemas.swift */,
 				C36BD5BF81DF1F388913CF0F /* ReglagesShell.swift */,
 				D3505CED5C5B047ED076543E /* ReglagesTitres.swift */,
@@ -1028,6 +1031,7 @@
 				8C829D96C64CE069764219BB /* ReglagesImage.swift in Sources */,
 				A3B4D8399203BFBF04193427 /* ReglagesPages.swift in Sources */,
 				B532471D8F93F0CA0AACD197 /* ReglagesPieces.swift in Sources */,
+				110244A20184C6EA02063529 /* ReglagesRegles.swift in Sources */,
 				4A0F415F248D143CD217ACAA /* ReglagesSchemas.swift in Sources */,
 				DA24641D09E979D5E04A1D24 /* ReglagesShell.swift in Sources */,
 				D8FD4E0C8A8D7E2BE62990F3 /* ReglagesTitres.swift in Sources */,

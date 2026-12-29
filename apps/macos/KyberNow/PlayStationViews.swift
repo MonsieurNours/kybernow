@@ -590,7 +590,7 @@ struct PSNWebView: NSViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: config)
         view.customUserAgent = Self.userAgent
         view.navigationDelegate = context.coordinator
-        if let url = PlayStation.loginURL { view.load(URLRequest(url: url)) }
+        if RealNetwork.allowed, let url = PlayStation.loginURL { view.load(URLRequest(url: url)) }
         return view
     }
 

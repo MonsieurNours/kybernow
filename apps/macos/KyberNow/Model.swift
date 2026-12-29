@@ -744,6 +744,8 @@ final class HostStore: ObservableObject {
     @Published var stationMemory: [UUID: StationOffer.Memory] = [:]
     /// Leur annonce lue « Hors de chez vous », gardée de même.
     @Published var stationAway: [UUID: StationAway] = [:]
+    /// Ce que cet appareil peut y faire, lu par le relais.
+    @Published var awayRights: [UUID: ComputerRights] = [:]
     /// Mises à jour lancées depuis le bandeau de l'accueil : le bandeau en
     /// montre la suite (pendant, en place, échec).
     @Published var stationBannerFollow: Set<UUID> = []
@@ -1026,7 +1028,7 @@ final class HostStore: ObservableObject {
 
     /// L'état sondé, seulement pour un ordinateur encore là : retiré pendant
     /// l'attente, rien n'est recréé pour lui (MAC-19).
-    private func setStatus(_ s: HostStatus, for id: UUID) {
+    func setStatus(_ s: HostStatus, for id: UUID) {
         guard host(id) != nil else { return }
         status[id] = s
         if s.online { unanswered.remove(id) }

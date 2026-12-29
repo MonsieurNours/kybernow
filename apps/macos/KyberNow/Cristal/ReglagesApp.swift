@@ -323,15 +323,26 @@ struct RgAppPage: View {
     }
 
     private func line(_ l: AppDesk.Line, _ icon: KN.Icon, _ paired: Bool?) -> some View {
+        // Associée, la ligne entière ouvre la console : à la souris, au clavier, au lecteur d'écran.
+        Group {
+            if paired == true {
+                KNPressable(action: { desk.act(.console(l.id)) }, radius: 8 * u) { s in
+                    lineBody(l, icon, paired).background { RoundedRectangle(cornerRadius: 8 * u, style: .circular).fill(s.hover ? kn.surface : .clear).padding(.horizontal, -8 * u) }
+                }
+                .accessibilityLabel(Text(verbatim: "\(l.name), \(l.detail), \(rg("app.associee"))"))
+            } else { lineBody(l, icon, paired).accessibilityElement(children: .contain) }
+        }
+        .padding(.top, 1).overlay(alignment: .top) { kn.line.frame(height: 1) }
+    }
+
+    private func lineBody(_ l: AppDesk.Line, _ icon: KN.Icon, _ paired: Bool?) -> some View {
         HStack(spacing: 14 * u) {
             KNIcon(icon, side: KNIcon.side(for: 20) * u, color: kn.muted)
             KNText(l.name, .strong(), maxLines: 1).frame(width: 190 * u, alignment: .leading)
             KNText(l.detail, .custom(15), color: kn.muted, maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
             if paired == true { RgState(rg("app.associee"), dot: .on, color: kn.textSecond, weight: 400) } else if paired == false { KNButton(rg("app.associer"), size: .small) { desk.act(.pair(l.id)) } }
         }
-        .frame(minHeight: 55 * u).padding(.top, 1).overlay(alignment: .top) { kn.line.frame(height: 1) }
-        .contentShape(Rectangle()).onTapGesture { if paired == true { desk.act(.console(l.id)) } }
-        .accessibilityElement(children: .combine)
+        .frame(minHeight: 55 * u)
     }
 
     // MARK: Mises à jour, À propos

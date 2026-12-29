@@ -36,6 +36,7 @@ public enum PlayStation {
     /// Cherche les consoles pendant `wait` ms : en diffusion, et en direct
     /// vers les adresses déjà connues. Bloque.
     public static func search(direct: [String], wait: UInt32 = 2000) -> [Found] {
+        guard RealNetwork.allowed else { return [] }
         Core.install()
         let json = (try? JSONSerialization.data(withJSONObject: direct)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         guard let text = Core.take(kn_ps_search(json, wait)) else { return [] }
@@ -47,6 +48,7 @@ public enum PlayStation {
     /// Station. L'adresse des réponses est alors celle de la boucle locale : à
     /// ne pas retenir. Bloque.
     public static func search(at address: String, wait: UInt32 = 1500) -> [Found] {
+        guard RealNetwork.allowed else { return [] }
         Core.install()
         guard let text = Core.take(kn_ps_search_at(address, wait)) else { return [] }
         return found(text)
@@ -127,6 +129,7 @@ public enum PlayStation {
 
     /// Le compte d'après l'adresse de retour de Sony. Bloque.
     public static func account(redirect: URL) -> Result<Account, AccountError> {
+        guard RealNetwork.allowed else { return .failure(.network) }
         guard let text = Core.take(kn_ps_account(redirect.absoluteString)),
               let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return .failure(AccountError(detail: "")) }
         if let id = o["account"] as? String { return .success(Account(id: id, onlineID: o["online_id"] as? String)) }
@@ -151,6 +154,7 @@ public enum PlayStation {
     /// Associe la console : rend le JSON de l'association (clés comprises :
     /// au Trousseau). Bloque quelques secondes.
     public static func regist(address: String, target: String, account: String, pin: UInt32) -> Result<String, RegistError> {
+        guard RealNetwork.allowed else { return .failure(.network) }
         guard let text = Core.take(kn_ps_regist(address, target, account, pin)),
               let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return .failure(.other) }
         if let r = o["registered"], let data = try? JSONSerialization.data(withJSONObject: r), let json = String(data: data, encoding: .utf8) {
@@ -163,6 +167,7 @@ public enum PlayStation {
 
     /// Réveille une console associée. Vrai si le paquet est parti.
     public static func wake(address: String, registered: String) -> Bool {
+        guard RealNetwork.allowed else { return false }
         kn_ps_wake(address, registered)
     }
 
@@ -258,6 +263,7 @@ public final class PlayStationPlay: @unchecked Sendable {
     /// et de la souris. `hevcDecoder` : ce Mac décode le H.265. Faux si le
     /// cœur refuse (adresse ou association illisible).
     public func start(address: String, registered: String, settings: String, hevcDecoder: Bool, layout: String) -> Bool {
+        guard RealNetwork.allowed else { return false }
         var cb = KnPsCallbacks()
         // Retenu tant que la partie peut rappeler : rendu par `stop()`, une fois
         // `kn_ps_stop` revenu (ses fils attendus). Un objet libéré sans `stop()`
@@ -610,6 +616,7 @@ extension ConsoleClient {
             return try await call { console -> PlayStation.Remote in
                 var out: OpaquePointer?
                 var error: UnsafeMutablePointer<CChar>?
+                // La console porte déjà le verrou (RealNetwork) : elle ne mène nulle part.
                 let code = kn_ps_remote_open(console, hostID, &out, &error)
                 if code == KN_PS_NOT_SEEN {
                     _ = Core.take(error)
@@ -661,6 +668,7 @@ public enum PSHandoff {
 
     /// Les appareils qui attendent un envoi, cherchés `wait` ms. Bloque.
     public static func discover(wait: UInt32 = 1500) -> [Waiting] {
+        guard RealNetwork.allowed else { return [] }
         Core.install()
         guard let text = Core.take(kn_ps_handoff_discover(wait)),
               let list = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [[String: Any]] else { return [] }
@@ -672,6 +680,7 @@ public enum PSHandoff {
 
     /// Envoie le paquet avec le code tapé. Bloque quelques secondes.
     public static func send(to address: String, code: String, bundle: String) -> Result<Void, SendError> {
+        guard RealNetwork.allowed else { return .failure(.unreachable(RealNetwork.refusal)) }
         Core.install()
         guard let text = Core.take(kn_ps_handoff_send(address, code, bundle)),
               let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return .failure(.unreachable("")) }
@@ -690,6 +699,7 @@ public enum PSHandoff {
 
         /// Nil si l'écoute est impossible. `platform` : `macos`, `ios`, `ipados`, `tvos`.
         public init?(name: String, platform: String = "macos") {
+            guard RealNetwork.allowed else { return nil }
             Core.install()
             guard let h = kn_ps_handoff_receive(name, platform) else { return nil }
             handle = h

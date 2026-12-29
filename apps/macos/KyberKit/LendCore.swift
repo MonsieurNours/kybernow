@@ -707,6 +707,7 @@ public enum Lend {
 
     /// « Annuler » la demande en attente : l'hôte ne la voit plus.
     public static func cancel(_ pending: LendPending) {
+        guard RealNetwork.allowed else { return }
         let text = pending.json
         guard text != "{}" else { return }
         DispatchQueue.global(qos: .utility).async { _ = kn_lend_cancel(text) }
@@ -715,6 +716,7 @@ public enum Lend {
     /// Rendre l'ordinateur hors d'une session (prêt obtenu, session jamais
     /// ouverte) ; en session : `SessionEngine.giveBack()`.
     public static func leave(_ loan: LendLoan) {
+        guard RealNetwork.allowed else { return }
         let text = loan.json
         guard text != "{}" else { return }
         DispatchQueue.global(qos: .utility).async {
@@ -732,6 +734,7 @@ public enum Lend {
     /// réponse et le message.
     private static func blocking(_ call: @escaping @Sendable (inout UnsafeMutablePointer<CChar>?, inout UnsafeMutablePointer<CChar>?) -> Int32)
         async -> (status: Int32, out: String?, message: String) {
+        guard RealNetwork.allowed else { return (KN_ERROR, nil, RealNetwork.refusal) }
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var out: UnsafeMutablePointer<CChar>?

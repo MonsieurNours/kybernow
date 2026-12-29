@@ -12064,6 +12064,54 @@
           }
         }
       }
+    },
+    "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It can't be installed from here. Open Admin to learn more."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus."
+          }
+        }
+      }
+    },
+    "Verrouillée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouillée"
+          }
+        }
+      }
+    },
+    "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file isn't an MP4 video: KyberNow Link won't open it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

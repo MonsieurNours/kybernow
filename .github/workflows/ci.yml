@@ -145,6 +145,9 @@ jobs:
       # Une démonstration ne cherche jamais les vrais ordinateurs du réseau.
       - name: Essai d'apps/macos/tests/demo-network
         run: apps/macos/tests/demo-network/run.sh
+      # Droits, prêt, mise à jour de loin, changements rapprochés, vidéos reçues.
+      - name: Essai d'apps/macos/tests/settings
+        run: apps/macos/tests/settings/run.sh
 
   tvos:
     name: App Apple TV (simulateur)

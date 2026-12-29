@@ -18,7 +18,8 @@ struct RgComputerPage: View {
                 if section.onComputer, lock == nil, desk.alive, desk.trusted, desk.lock == nil { RgTrusted(desk: desk) }
             }
             if let lock { locked(lock) }
-            page.modifier(RgInert(on: lock != nil))
+            // Prêté, « Prêt » et « Enregistrements » gardent ce qui ne change rien : reprendre, regarder une vidéo.
+            page.modifier(RgInert(on: lock != nil && !(desk.readOnly && [.pret, .videos].contains(section))))
         }
     }
 
@@ -27,7 +28,12 @@ struct RgComputerPage: View {
         case .offline:
             RgLock(title: desk.t("trust.hors"), text: desk.t("trust.horsT")) { if !desk.wake.isEmpty { KNButton(rg("wake.bouton"), size: .small) { desk.act(.wake) } } }
         case .untrusted:
-            RgLock(title: desk.t("trust.manque"), text: desk.t("trust.manqueT")) { KNButton(rg("admin"), size: .small) { desk.act(.admin) } }
+            RgLock(title: desk.t("trust.manque"), text: desk.t("trust.manqueT")) {
+                KNButton(rg("admin"), size: .small) { desk.act(.admin) }
+                // Vitrine : le bouton de démonstration de la maquette, pour comparer le reste à sa place.
+                if Available.everything { KNButton(rg("trust.avec"), kind: .bare, size: .small) {} }
+            }
+        case let .lent(title, text): RgLock(title: title, text: text) {}
         case let .other(title, text):
             RgLock(title: title, text: text) { KNButton(rg("admin"), size: .small) { desk.act(.admin) } }
         case .loading: EmptyView()
@@ -119,20 +125,41 @@ struct RgComputerPage: View {
     // MARK: Mise à jour
 
     private var updates: [RgRow] {
-        let j = desk.json, latest = j.text("update.latest"), ready = j.bool("update.available") ?? false, going = desk.stationTask
-        let state = going ?? (desk.busy == "version" ? rg("stationUpdate.cherche") : ready ? rg("stationUpdate.dispo", ["version": latest ?? ""]) : rg("stationUpdate.ajour"))
+        let j = desk.json, going = desk.stationTask, idle = going == nil || desk.stationTaskFailed
+        let (state, dot): (String, KNDot.State) = switch desk.release {
+        case .none: (rg("stationUpdate.ajour"), .on)
+        case let .ready(v, _), let .setup(v), let .forbidden(v), let .blocked(v): (rg("stationUpdate.dispo", ["version": v]), .waiting)
+        }
+        let note: String? = switch desk.release {
+        case .none: nil
+        case let .ready(_, away): away ? desk.releaseNote : nil
+        case let .setup(v): StationText.requiresSetup(v)
+        case .forbidden: desk.restartRefused
+        case .blocked: StationText.blocked
+        }
         var version = row("version", HStack(spacing: 10 * u) {
-            RgState(state, dot: desk.stationTaskFailed ? .warning : going != nil || ready ? .waiting : .on, color: kn.muted)
-            if going == nil || desk.stationTaskFailed {
-                if ready { KNButton(rg("button.version.done"), kind: .primary, size: .small) { desk.act(.update) } } else { KNButton(rg(desk.busy == "version" ? "stationUpdate.cherche" : "button.version.label"), size: .small) { desk.act(.check) }.disabled(desk.busy == "version") }
+            RgState(going ?? state, dot: desk.stationTaskFailed ? .warning : going != nil ? .waiting : dot, color: kn.muted)
+            if idle {
+                switch desk.release {
+                case .ready: KNButton(rg("button.version.done"), kind: .primary, size: .small) { desk.act(.update) }
+                case .none: KNButton(rg(desk.busy == "version" ? "stationUpdate.cherche" : "button.version.label"), size: .small) { desk.act(.check) }.disabled(!desk.canUpdate)
+                default: EmptyView()
+                }
             }
-        }.disabled(desk.restartRefused != nil), below: desk.restartRefused.map { AnyView(RgHelp($0)) })
+        }, below: note.map { AnyView(RgHelp($0)) })
         version.title = rg("setting.version.label", ["version": desk.stationVersion ?? "–"])
         var rows = [version]
-        if j.has("update.channel") { rows.append(choice("canal", j.text("update.channel") == "beta" ? 1 : 0) { i in desk.put("update", ["channel": i == 1 ? "beta" : "stable"], "update.channel", i == 1 ? "beta" : "stable") }) }
-        rows.append(row("relance", KNButton(rg(desk.busy == "relance" ? "stationUpdate.redemarre" : "button.relance.label"), size: .small) { desk.act(.restart) }.disabled(desk.busy == "relance" || desk.restartRefused != nil || going != nil && !desk.stationTaskFailed)))
+        if j.has("update.channel") {
+            var c = choice("canal", j.text("update.channel") == "beta" ? 1 : 0) { i in desk.put("update", ["channel": i == 1 ? "beta" : "stable"], "update.channel", i == 1 ? "beta" : "stable") }
+            c.off = desk.readOnly
+            rows.append(c)
+        }
+        rows.append(row("relance", KNButton(rg(desk.busy == "relance" ? "stationUpdate.redemarre" : "button.relance.label"), size: .small) { desk.act(.restart) }.disabled(desk.busy == "relance" || !desk.canRestart || !idle),
+                        below: desk.canRestart || desk.release == .forbidden(latest) ? nil : desk.restartRefused.map { AnyView(RgHelp($0)) }))
         return rows
     }
+
+    private var latest: String { if case let .forbidden(v) = desk.release { v } else { "" } }
 }
 
 extension ComputerDesk {
@@ -343,13 +370,13 @@ private struct RgConnection: View {
 
     private func last(_ l: ComputerDesk.LastSession) -> some View {
         VStack(alignment: .leading, spacing: 4 * u) {
-            HStack(alignment: .center, spacing: 24 * u) {
+            HStack(alignment: .top, spacing: 24 * u) {
                 VStack(alignment: .leading, spacing: 0) {
                     RgTitle(rg("lastSession.0"))
                     KNText(l.when, .custom(15), color: kn.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(alignment: .firstTextBaseline, spacing: 8 * u) {
+                HStack(alignment: .firstTextBaseline, spacing: 10.5 * u) {
                     KNText(LinkFormat.decimal(l.median), .custom(30, leading: 1, tracking: -0.06, mono: true), maxLines: 1)
                     KNText("ms", .custom(15, leading: 1, mono: true), color: kn.muted, maxLines: 1)
                     KNText(rg("scene.mediane"), .custom(15, leading: 1), color: kn.muted, maxLines: 1)
@@ -407,7 +434,7 @@ private struct RgPath: View {
             .frame(height: 104 * u).accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 KNDot(state: .on, text: 15 * u).padding(.trailing, 10 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-                KNText("*" + rg("path.\(k)") + "* " + rg("path.\(k)T", ["relais": desk.relayName]) + (k == "local" && !desk.direct ? " " + rg("path.relaisA") : ""), .custom(15, leading: 1.4), color: kn.muted)
+                KNText("*" + rg("path.\(k)") + "* " + rg("path.\(k)T", ["relais": desk.relayName]) + (k == "local" && !desk.direct ? " " + rg("path.relaisA") : ""), .custom(15, leading: 1.4), color: kn.muted, strong: kn.text)
             }
         }
         .accessibilityElement(children: .combine)
@@ -716,9 +743,9 @@ private struct RgLendPage: View {
         let j = desk.json, ok = j.bool("lend.enabled") ?? false, who = desk.borrower
         VStack(alignment: .leading, spacing: 0) {
             desk.scene(.pret)
-            RgCall(title: rg(who == nil ? "pret.preter" : "pret.reprendre"), note: who.map { "*" + desk.lentWords($0) + "* " + rg("pret.avis", ["personne": $0.name]) } ?? rg("pret.note"), primary: who == nil, off: !ok) { desk.act(who == nil ? .lend : .takeBack) }
-            RgList(rows: rows(j, ok))
-            if !desk.friends.list("friends").isEmpty || Available.everything { RgFriends(desk: desk).modifier(RgInert(on: !ok)).knPiece(settles: true) }
+            RgCall(title: rg(who == nil ? "pret.preter" : "pret.reprendre"), note: who.map { "*" + desk.lentWords($0) + "* " + rg("pret.avis", ["personne": $0.name]) } ?? rg("pret.note"), primary: who == nil, off: who == nil && (!ok || desk.readOnly)) { desk.act(who == nil ? .lend : .takeBack) }
+            RgList(rows: rows(j, ok)).modifier(RgInert(on: desk.readOnly))
+            if !desk.friends.list("friends").isEmpty || Available.everything { RgFriends(desk: desk).modifier(RgInert(on: !ok || desk.readOnly)).knPiece(settles: true) }
         }
     }
 
@@ -831,7 +858,7 @@ private struct RgVideosPage: View {
             desk.scene(.videos)
             if codec == .pyrowave || codec == .av1 { RgWarn(desk.t("videos.format")).padding(.bottom, 8 * u) }
             RgList(rows: [desk.toggle("enreg", j.bool("recordings.allowed") ?? true) { on in desk.put("recordings", ["allowed": on], "recordings.allowed", on) },
-                          desk.choice("gardervid", desk.keepIndex) { i in desk.put("recordings", ["keep_days": [7, 30, 90, 0][i]], "recordings.keep_days", [7, 30, 90, 0][i]) }, place(j)])
+                          desk.choice("gardervid", desk.keepIndex) { i in desk.put("recordings", ["keep_days": [7, 30, 90, 0][i]], "recordings.keep_days", [7, 30, 90, 0][i]) }, place(j)]).modifier(RgInert(on: desk.readOnly))
             RgGroup(title: rg("videos.titre"))
             if files.isEmpty { KNText(rg("videos.vide"), .custom(16), color: kn.muted).frame(minHeight: 78 * u) }
             ForEach(Array(files.enumerated()), id: \.offset) { i, f in
@@ -875,7 +902,7 @@ private struct RgVideosPage: View {
                     RgIconButton(icon: .lire, label: rg("videos.lire") + ", " + title) { desk.act(.play(name)) }
                     RgIconButton(icon: .telecharger, label: rg("videos.telecharger") + ", " + title) { desk.act(.download(name)) }
                 }
-                RgIconButton(icon: .corbeille, label: rg("videos.supprimer") + ", " + title) { asked = name }
+                RgIconButton(icon: .corbeille, label: rg("videos.supprimer") + ", " + title) { asked = name }.disabled(desk.readOnly)
             }
         }
     }

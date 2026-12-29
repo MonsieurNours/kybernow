@@ -758,7 +758,7 @@ Contract: [relais.en.md](relais.en.md). Through the relay, a session looks like 
 | Refusal, access off | « {nom} n'est pas joignable hors de chez vous (accès coupé dans Admin). » | “{name} cannot be reached away from home (access turned off in Admin).” |
 | Refusal, Station absent from the relay | « {nom} n'est pas joignable : l'ordinateur est éteint ou en veille. » | “{name} cannot be reached: the computer is off or asleep.” |
 | When to say these refusals | when the computer is opened away from home (instead of the connection), with its name; the home screen only says the state | |
-| Through the relay, no heavy action | no Station restart or update from the app away from home (Admin refuses them through the relay, except to a KyberNow account with the “Administer” right: `can_update` says so); instead: « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
+| Through the relay, no heavy action without this right | restarting and updating the Station from afar take a KyberNow account with the “Administer” right (`restart` and `update` in `access` say so); without it: « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
 | Waiting guest, share stopped | « Ce partage est arrêté. » | “This share has stopped.” |
 
 **Admin** (Link devices section):
@@ -1543,7 +1543,11 @@ Done on Mac on 28/12/2026; the other apps follow with their own lot. Texts: `set
 | App | Accounts; General; This Mac; Shortcuts; PlayStation; Updates; About | this device |
 
 - **A locked section** keeps its lines, dimmed, and says why with the core's text. “Updates” stays open to whoever can restart or update; “Sleep and wake” stays open while the computer sleeps, to wake it.
-- **A change** shows at once. Refused by the Station, it goes back, and the reason is shown as is. A Station that needs an agreement asks for it in its own words.
+- **Rights are read again** on opening, at each section and when coming back to the app: trust given in Admin opens the page without leaving it. A failed read is tried again by itself.
+- **Computer lent**: settings can be read, not changed. “Take the computer back” and videos stay usable.
+- **Updating from afar**: the button is there if the Station allows it this way (`access.update`), with “It will be unreachable for a few minutes”. Otherwise the reason is written; never a button that does nothing. A version that needs the installer says so.
+- **Received video**: the app only opens a real `.mp4`, both name and content.
+- **A change** shows at once. Refused by the Station, it alone goes back, and the reason is shown as is. A Station that needs an agreement asks for it in its own words.
 - **A setting this Station or this system does not have** is not shown.
 - **Picture**: four profiles, then “Chosen by the profile” and “Whatever the profile”. The glass shows a simulated example, and says so. “What it changes” gives sharpness, delay and bitrate; beyond what the network held during the test, it says so.
 - **Auto profile test**: a window with the block, whose line moves on with the steps. Nothing changes before “Apply”.
