@@ -456,6 +456,8 @@ impl Show<'_> {
         self.slab = self.gl.slab();
         self.win.reset();
         self.frame(false);
+        // Les maquettes changent de situation sans rejouer le mouvement du foyer : le bloc y reste droit.
+        if self.place != Place::Desk && !matches!(k, "normal") { self.ui.straighten() }
         Ok(())
     }
 

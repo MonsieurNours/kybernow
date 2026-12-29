@@ -1447,6 +1447,14 @@ impl Ui {
         self.block.move_to(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low), 340.0);
     }
 
+    /// Le bloc droit, même si le bouton principal a le foyer et l'avance (vitrine).
+    #[cfg(feature = "vitrine")]
+    pub fn straighten(&mut self) {
+        self.block.lean_to(0.0, 0.0, false);
+        let near = self.focus == "connect" && !self.world.plain;
+        self.block.set_place(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low));
+    }
+
     // MARK: L'heure
 
     /// Avance jusqu'à `now`. Vrai : quelque chose attend encore son heure.
