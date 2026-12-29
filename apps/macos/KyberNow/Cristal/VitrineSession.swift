@@ -189,8 +189,10 @@ enum VitrineSessions {
         case "session.bureau.image": break
         case "session.fenetre.image": s.size = CGSize(width: 853, height: 533)
         case "session.fenetre.taille":
-            s.size = CGSize(width: 853, height: 533)
-            notice(.displays, t("taille.theGameChangesResolutionIt"), title: t("taille.matchTheDisplayToThis"), [NoticeAction("no", t("taille.keep")) {}, NoticeAction("yes", t("taille.match"), primary: true) {}])
+            // La maquette tire la fenêtre jusqu'à 930 × 460 points.
+            s.size = CGSize(width: 930, height: 460); s.tag = "1860\u{A0}×\u{A0}920"
+            s.notice = AnyView(SessionNotice(icon: .displays, title: t("taille.matchTheDisplayToThis"), text: t("taille.theGameChangesResolutionIt"),
+                                             actions: [NoticeAction("no", t("taille.keep")) {}, NoticeAction("yes", t("taille.match"), primary: true) {}], room: 930))
         case "session.bureau.souris": notice(.commandes, t("mouse.gameMouse"))
         case "session.bureau.etat.invite.peut": s.signals = SignalFacts(recording: "02:14"); notice(.pad, t("guest.youCanPlayWithA"))
         case "session.bureau.etat.invite.arrive": s.signals = SignalFacts(recording: "02:14"); notice(.oeil, t("recording.isRecordingTheSession", ["n": camille]))
@@ -461,6 +463,8 @@ struct VitrineSession: View {
     var panel: AnyView?
     var notice: AnyView?
     var foot: AnyView?
+    /// La taille de la fenêtre qu'on tire.
+    var tag: String?
     /// En haut à droite : la carte et le préavis du prêt.
     var corner: AnyView?
     var noticeTop: CGFloat = 14
@@ -492,6 +496,7 @@ struct VitrineSession: View {
             } else if let facts { SessionBarView(facts: facts, slot: { _, label in label }, open: open) }
             if let panel, let open, let from = frames[open] { SessionPanelPlace(from: from, column: button == nil ? nil : column, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) { panel } }
             if let notice { notice.padding(.top, noticeTop) }
+            if let tag { WindowSizeTag(size: tag).frame(maxHeight: .infinity, alignment: .bottom) }
             if let corner { corner.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
             if let foot { foot.padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom) }
         }

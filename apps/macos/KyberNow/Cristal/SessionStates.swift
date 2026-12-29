@@ -36,7 +36,7 @@ struct SessionNotice: View {
     private var spoken: String { [title, combo, text].compactMap { $0 }.joined(separator: " ") }
 
     var body: some View {
-        NoticeWidth(most: min(690 * u, room - 28, max(room / 2, 480))) {
+        NoticeWidth(most: min(690 * u, room - 28, max(room / 2, 460))) {
             HStack(spacing: 9 * u) {
                 if let icon { KNIcon(icon, side: 22.11 * u, color: tint ?? SessionInk.quiet, filled: icon == .rec) }
                 words.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 6 * u)
