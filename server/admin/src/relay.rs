@@ -371,7 +371,7 @@ impl Relay {
         self.wake.notify_one();
     }
 
-    fn agent(&self) -> Option<Arc<Agent>> {
+    pub(crate) fn agent(&self) -> Option<Arc<Agent>> {
         self.running.lock().unwrap().as_ref().map(|r| r.agent.clone())
     }
 
@@ -753,6 +753,13 @@ impl Relay {
         out["remote_admin_sessions"] = json!(s.auth.remote_names());
         // Les clés d'Admin à distance (STWIN-17) ; `current` : valable pour le nom de bout en bout du moment.
         out["remote_keys"] = s.accounts.remote_keys.view(crate::remote_keys::e2e_name(s).as_deref());
+        // Celles d'avant un détachement : elles n'ouvrent plus rien, et la page le dit.
+        for k in out["remote_keys"].as_array_mut().into_iter().flatten() {
+            let nobody = k["id"].as_str().and_then(|id| s.screens.keys.linked(id)).is_some_and(|p| p.is_nobody());
+            k["detached"] = json!(nobody);
+        }
+        // L'écran dans un navigateur : ses clés, celles à confirmer, ses navigateurs, sa suspension.
+        out["screen"] = crate::screen::view(s);
         // Navigateur chiffré de bout en bout : le certificat de la Station, et la suspension.
         let mut tls = self.tls.status();
         if settings.e2e_suspended.as_deref() == Some("lost") {
@@ -882,11 +889,13 @@ async fn supervise_tick(s: &AppState, router: &Router) {
     }
     s.relay.expire_grants();
     // Le navigateur en a besoin : « Admin à distance », ou un partage, un prêt, une invitation (le client web).
-    let browser = settings.remote_admin || open || lingering || lending || inviting;
+    // L'écran dans un navigateur : dès la première clé, même avec « Admin à distance » coupé.
+    let screen = settings.remote_access && crate::screen::needs_certificate(s);
+    let browser = settings.remote_admin || screen || open || lingering || lending || inviting;
     tls_tick(s, &settings, browser);
     // « Admin depuis KyberNow Share » : l'adresse d'Admin sur le réseau et l'interrupteur, pour la console.
     if let Some(agent) = s.relay.agent() {
-        agent.admin_status(AdminInfo { admin_lan: admin_lan(s), remote_admin: crate::accounts::remote_admin_on(s), tls_ready: s.relay.tls.ready() });
+        agent.admin_status(AdminInfo { admin_lan: admin_lan(s), remote_admin: crate::accounts::remote_admin_on(s), tls_ready: s.relay.tls.ready(), screen: Some(crate::screen::status(s)) });
     }
     sync_codes(s).await;
 }
@@ -922,15 +931,33 @@ fn tls_tick(s: &AppState, settings: &RelaySettings, browser: bool) {
             s.auth.close_remote_sessions();
         }
     }
+    // L'écran a sa propre suspension, même avec « Admin à distance » coupé.
+    if latched && agent.is_some() && tls.zone_missing() && crate::screen::has_keys(s) {
+        suspend_screens(s, "lost", &[]);
+    }
     if let Some(name) = tls.ct_due() {
         let state = s.clone();
         tls.spawn_ct_check(name.clone(), move |foreign| {
-            tracing::warn!("relais : certificat(s) inconnu(s) pour {name} dans les journaux publics ({}) ; Admin à distance suspendu", foreign.join(", "));
+            tracing::warn!("relais : certificat(s) inconnu(s) pour {name} dans les journaux publics ({}) ; Admin à distance et écran suspendus", foreign.join(", "));
+            suspend_screens(&state, "foreign", &foreign);
             if state.update_settings(|st| st.relay.e2e_suspended = Some("foreign".into())).is_ok() {
                 state.activity.event("warn", Msg::new("events.remoteAdminForeign").with("name", name));
                 state.auth.close_remote_sessions();
             }
         });
+    }
+}
+
+/// Suspend l'ouverture de l'écran dans un navigateur, et finit les sessions en cours.
+fn suspend_screens(s: &AppState, why: &str, serials: &[String]) {
+    if !s.screens.keys.suspend(why, serials) {
+        return;
+    }
+    tracing::warn!("écran : ouverture dans un navigateur suspendue ({why})");
+    s.activity.event("warn", Msg::new("events.screenSuspended"));
+    // La veille le ferait à la seconde ; ici, aussitôt. Appelé aussi depuis un fil sans exécuteur.
+    if tokio::runtime::Handle::try_current().is_ok() {
+        crate::screen::end_all(s, crate::screen::End::Suspended);
     }
 }
 
@@ -1108,6 +1135,7 @@ async fn serve_incoming(s: AppState, router: Router, mut incoming: mpsc::Receive
             Incoming::ClientGone { client } => tracing::debug!("relais : {client} n'a plus de connexion"),
             Incoming::Attached(a) => crate::accounts::on_attached(&s, *a),
             Incoming::Detached => crate::accounts::on_detached(&s),
+            Incoming::ScreenCheck { account } => crate::screen::check_now(&s, account.as_deref()),
         }
     }
 }
@@ -1115,7 +1143,7 @@ async fn serve_incoming(s: AppState, router: Router, mut incoming: mpsc::Receive
 /// Sert une connexion HTTP/1.1 du relais avec le `Router` gardé : chaque
 /// requête porte l'adresse du client (forcée hors de la boucle locale et des
 /// adresses privées) et sa voie. WebSocket compris (mandataire vers Kyber).
-async fn serve_http<I>(io: I, router: Router, header: StreamHeader)
+pub(crate) async fn serve_http<I>(io: I, router: Router, header: StreamHeader)
 where
     I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
@@ -1320,8 +1348,13 @@ pub enum Class {
     /// La connexion à distance avec KyberNow (`/api/login/kybernow/start` et son retour), seulement avec
     /// « Admin à distance » (docs/comptes.md, « Admin depuis KyberNow Share »).
     RemoteLogin,
-    /// L'ajout d'une clé d'Admin à distance (le code tiré sur place), de bout en bout seulement.
+    /// L'ajout d'une clé (le code tiré sur place), de bout en bout seulement.
     RemoteKey,
+    /// Ouvrir l'écran dans un navigateur (docs/ouvrir-dans-le-navigateur.md), de bout en bout seulement :
+    /// la route vérifie le jeton d'écran et la clé.
+    ScreenLogin,
+    /// Une session d'écran, et elle seule.
+    Screen,
     /// Jamais par le relais.
     Never,
 }
@@ -1337,6 +1370,11 @@ pub fn class_of(method: &Method, path: &str) -> Class {
         "/api/login/key" | "/api/login/key/options" if method == Method::POST => return Class::RemoteLogin,
         "/api/login/key/add" if read || method == Method::POST => return Class::RemoteKey,
         "/api/login/key/add/options" if method == Method::POST => return Class::RemoteKey,
+        "/api/login/ecran" if read || method == Method::POST => return Class::ScreenLogin,
+        "/api/login/ecran/start" if read => return Class::ScreenLogin,
+        "/api/login/ecran/cle" if method == Method::POST => return Class::ScreenLogin,
+        "/api/ecran/session" if read || method == Method::DELETE => return Class::Screen,
+        "/api/ecran/prepare" | "/api/ecran/beat" | "/api/ecran/end" | "/api/ecran/watch" | "/api/ecran/join" if method == Method::POST => return Class::Screen,
         "/api/share/join" | "/api/share/wait" | "/api/share/beat" | "/api/share/quality" | "/api/share/leave" => return Class::Guest,
         // Les titres que l'hôte montre à ses invités (docs/titres.md) : la route
         // refuse elle-même une page servie par le relais.
@@ -1406,6 +1444,10 @@ fn no_share(path: &str) -> Response {
 /// Le cookie de session d'Admin ne vaut jamais par le relais : il est retiré
 /// avant tout le reste (le cookie d'un invité reste).
 fn strip_console_cookie(headers: &mut HeaderMap) {
+    strip_cookies(headers, &[crate::auth::COOKIE]);
+}
+
+fn strip_cookies(headers: &mut HeaderMap, names: &[&str]) {
     let kept: Vec<HeaderValue> = headers
         .get_all(header::COOKIE)
         .iter()
@@ -1413,7 +1455,7 @@ fn strip_console_cookie(headers: &mut HeaderMap) {
         .map(|v| {
             v.split(';')
                 .map(str::trim)
-                .filter(|c| !c.is_empty() && c.split_once('=').is_none_or(|(k, _)| k.trim() != crate::auth::COOKIE))
+                .filter(|c| !c.is_empty() && c.split_once('=').is_none_or(|(k, _)| !names.contains(&k.trim())))
                 .collect::<Vec<_>>()
                 .join("; ")
         })
@@ -1426,6 +1468,36 @@ fn strip_console_cookie(headers: &mut HeaderMap) {
     }
 }
 
+/// La garde d'une session d'écran : ses routes, sa page, les fichiers de la page et Kyber. Rien d'autre.
+async fn screen_guard(mut req: Request, next: Next, kind: Option<StreamKind>, me: Option<crate::screen::Me>) -> Response {
+    let path = req.uri().path().to_string();
+    let class = class_of(req.method(), &path);
+    let opens = match class {
+        Class::ScreenLogin | Class::Screen => kind == Some(StreamKind::BrowserTls),
+        // Kyber : seulement avec le bureau ouvert ou une place prise ; et l'image, par le relais, en
+        // WebSocket seulement.
+        Class::Kyber => path != "/kymux/start_mux" && me.as_ref().is_some_and(|m| m.on_screen),
+        Class::Guest => true,
+        _ => false,
+    };
+    if !opens {
+        return refusal(StatusCode::FORBIDDEN, "relay_forbidden", Msg::new("relay.forbidden"));
+    }
+    // Ouvrir l'écran ferme la session d'Admin de ce navigateur : la route la reçoit à part, jamais en cookie.
+    let admin = crate::auth::remote_session_token(req.headers());
+    strip_cookies(req.headers_mut(), &[crate::auth::COOKIE, crate::auth::REMOTE_COOKIE]);
+    req.headers_mut().remove(header::AUTHORIZATION);
+    if path == "/api/login/ecran/cle"
+        && let Some(token) = admin
+    {
+        req.extensions_mut().insert(crate::screen::AdminOfBrowser(token));
+    }
+    if let Some(me) = me {
+        req.extensions_mut().insert(me);
+    }
+    next.run(req).await
+}
+
 /// `relay_guard` : posé sur le `Router` que sert l'agent. N'ouvre que ce que
 /// docs/relais.md permet par le relais ; tout le reste : 403.
 pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> Response {
@@ -1434,6 +1506,15 @@ pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> R
     let kind = req.extensions().get::<Via>().map(|v| v.kind);
     let browser = matches!(kind, Some(StreamKind::AdminHttp | StreamKind::BrowserTls));
     let e2e = kind == Some(StreamKind::BrowserTls);
+    // L'écran d'abord : ses routes, et la page et Kyber pour qui a une session d'écran, ne lisent que son
+    // cookie. Admin est sur la même origine : rien de lui n'arrive jusque-là.
+    let screen_path = crate::screen::is_screen_path(req.uri().path());
+    if screen_path || crate::screen::is_page_path(req.uri().path(), class_of(req.method(), req.uri().path())) {
+        let screen = crate::screen::session_of(&s, req.method(), kind, req.headers());
+        if screen_path || screen.is_some() {
+            return screen_guard(req, next, kind, screen).await;
+        }
+    }
     if let Some(kind) = kind.filter(|_| browser)
         && let Some(token) = crate::auth::remote_session_token(req.headers())
         && remote_admin_for(&s, kind).is_ok()
@@ -1557,7 +1638,8 @@ pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> R
                 return refusal(StatusCode::FORBIDDEN, "relay_forbidden", Msg::new("relay.forbidden"));
             }
         }
-        Class::Never => return refusal(StatusCode::FORBIDDEN, "relay_forbidden", Msg::new("relay.forbidden")),
+        // Prises en charge plus haut ([`screen_guard`]).
+        Class::ScreenLogin | Class::Screen | Class::Never => return refusal(StatusCode::FORBIDDEN, "relay_forbidden", Msg::new("relay.forbidden")),
     }
     next.run(req).await
 }
@@ -1720,7 +1802,8 @@ mod tests {
             (&post, "/api/local/account/attach"),
             (&post, "/api/local/account/enroll"),
             (&post, "/api/stream/station/other"),
-            (&post, "/api/relay/keys"), (&Method::DELETE, "/api/relay/keys/x"), (&get, "/api/login/key"), (&get, "/api/login/key/add/options"),
+            (&post, "/api/relay/keys"), (&post, "/api/relay/keys/x/confirm"), (&Method::PUT, "/api/relay/keys/x/account"), (&post, "/api/relay/screen/resume"),
+            (&post, "/api/ecran/session"), (&get, "/api/ecran/prepare"), (&post, "/api/ecran/autre"), (&get, "/api/login/ecran/cle"), (&Method::DELETE, "/api/relay/keys/x"), (&get, "/api/login/key"), (&get, "/api/login/key/add/options"),
         ] {
             assert_eq!(class_of(m, p), Class::Never, "{m} {p}");
         }

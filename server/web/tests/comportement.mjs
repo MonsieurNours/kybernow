@@ -65,6 +65,53 @@ const heurts = (...sel) => js((sel) => {
 }, sel)
 
 const essais = {
+  'clés : le mot de passe d’abord, puis la clé attend ici, avec la personne et le même code': async () => {
+    await ouvre('cles.motdepasse')
+    const saisit = (v) => js((v) => { const i = document.querySelector('.w-cote input[type=password]'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })) }, v)
+    await js(() => { vitrine.table['/api/relay/keys'] = { __status: 403, error: 'Mot de passe d’Admin incorrect.', code: 'wrong_password' } })
+    await saisit('faux')
+    await clique('Continuer', '.w-cote')
+    await jusqua(() => document.querySelector('.w-cote .kn-error')?.textContent.includes('incorrect'), 'refus sous le champ')
+    assert.equal(await js(() => document.querySelector('.w-cote input').value + document.querySelectorAll('.qr').length), '0', 'ni mot de passe gardé, ni QR code')
+    await js(() => { vitrine.table['/api/relay/keys'] = { url: 'https://pc.exemple.org/api/login/key/add#code=x', expires: Date.now() / 1000 + 600 } })
+    await saisit('cheval agrafe')
+    await clique('Continuer', '.w-cote')
+    await jusqua(() => document.querySelector('.w-cote .qr'), 'QR code')
+    assert.deepEqual(await envoye(), ['["POST","/api/relay/keys",{"password":"faux"}]', '["POST","/api/relay/keys",{"password":"cheval agrafe"}]'])
+    // Le téléphone l'a ajoutée : le QR code s'en va, la clé attend.
+    await js(() => {
+      const r = vitrine.table['/api/relay']
+      vitrine.table['/api/relay'] = { ...r, screen: { keys: [{ id: 'k9', name: 'iPhone', added: Date.now() / 1000, usage: 'admin', confirmed: false, person: 'Léa', code: '482 916' }] } }
+      vitrine.table['/api/relay/keys/k9/confirm'] = { ...r, remote_keys: [...r.remote_keys, { id: 'k9', name: 'iPhone', added: Date.now() / 1000, used: null, current: true }], screen: { keys: [] } }
+    })
+    await jusqua(() => !document.querySelector('.w-cote') && document.body.innerText.includes('482 916'), 'clé à confirmer')
+    const texte = await js(() => document.querySelector('.w-col').innerText)
+    for (const mot of ['À confirmer', 'Pour Léa', 'le même code']) assert.ok(texte.includes(mot), `${mot} : ${texte}`)
+    assert.ok(!texte.includes('est ajoutée'), 'pas annoncée avant d’être confirmée')
+    await clique('Confirmer', '.w-col')
+    await jusqua(() => document.querySelector('.w-info')?.textContent.includes('iPhone'), 'annoncée')
+    assert.equal((await envoye()).at(-1), '["POST","/api/relay/keys/k9/confirm",null]')
+  },
+  'clés : reprendre ne vaut que pour les certificats montrés': async () => {
+    await ouvre('cles.suspendue')
+    const [un, deux] = ['04a1b2c3d4e5f60718293a4b5c6d7e8f9012', '03ffee0011223344556677889900aabbccdd']
+    const vus = () => js(() => [...document.querySelectorAll('.w-alerte .w-num')].map((x) => x.textContent))
+    assert.deepEqual(await vus(), [un, deux])
+    await clique('Reprendre', '.w-alerte')
+    // Un autre arrive pendant la saisie : il ne se glisse pas dans la réponse.
+    await js(() => {
+      const r = vitrine.table['/api/relay']
+      vitrine.table['/api/relay'] = { ...r, screen: { ...r.screen, certificates: [...r.screen.certificates, '05aa'] } }
+      vitrine.table['/api/relay/screen/resume'] = { __status: 409, error: 'Un autre certificat a été trouvé entre-temps.', code: 'changed' }
+      const i = document.querySelector('.w-cote input[type=password]'); i.value = 'cheval agrafe'; i.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await pause(3500)
+    assert.deepEqual(await vus(), [un, deux])
+    await clique('Reprendre', '.w-cote')
+    await jusqua(() => !document.querySelector('.w-cote'), 'la question se referme')
+    assert.deepEqual(await envoye(), [JSON.stringify(['POST', '/api/relay/screen/resume', { password: 'cheval agrafe', certificates: [un, deux] }])])
+    assert.deepEqual(await vus(), [un, deux, '05aa'], 'et montre maintenant l’autre')
+  },
   'demandes : une carte chacune, la première garde sa place, « Accepter » vise celle-là': async () => {
     await ouvre('admin.accueil')
     await demandes(['un', '111111', 'iPad du salon', 280])
@@ -269,6 +316,21 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
     await pause(500)
     await js(() => { vitrine.table['/api/relay'] = window.relais })
     await jusqua(() => { const r = document.getElementById('relais')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight }, 'relais en vue', 9000)
+  },
+  'barre : le trait suit son onglet quand la police arrive après lui, au téléphone aussi': async () => {
+    for (const w of [1280, 390]) {
+      await taille(w)
+      await ouvre('admin.accueil.session')
+      await va('securite')
+      await jusqua(() => document.querySelector('.w-barre [aria-current=page]')?.textContent === 'Sécurité', 'Sécurité')
+      await pause(600)
+      const ecart = () => js(() => { const a = document.querySelector('.w-barre [aria-current=page]').getBoundingClientRect(), m = document.querySelector('.w-barre .kn-marker').getBoundingClientRect(); return Math.max(Math.abs(a.x - m.x), Math.abs(a.width - m.width)) })
+      assert.ok((await ecart()) < 1, `avant, ${w} : ${await ecart()}`)
+      // Une police plus large prend la place de l'autre : chaque onglet change, la barre non.
+      await js(() => { for (const a of document.querySelectorAll('.w-barre nav a')) a.style.letterSpacing = '0.6px' })
+      await pause(150)
+      assert.ok((await ecart()) < 1, `après, ${w} : ${await ecart()} points`)
+    }
   },
   'contrastes élevés : une case vide n’a pas l’air cochée': async () => {
     await ouvre('admin2.ajouter.choix')

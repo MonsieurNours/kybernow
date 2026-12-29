@@ -141,6 +141,14 @@ export function scenes(d: Json, lang: 'fr' | 'en'): Record<string, Scene> {
   const key = (id: string, name: string, added: number, used: number | null) => ({ id, name, added, used, current: true })
   const KEYS = [key('k1', d.appareils.find((x: Json) => x.id === 'phone').name, at(3, 10), at(29, 9)), key('k2', T('Trousseau du Portable', 'Laptop keychain'), new Date(2026, 10, 28, 9).getTime() / 1000, null)]
   const keys = (list: Json[], more: (x: Json) => Json = () => ({})) => (x: Json) => ({ ...quiet(x), ...relay(x, { remote_admin: true, remote_tls: { state: 'ready' }, remote_keys: list }), ...more(x) })
+  /** Le mot de passe d'Admin d'abord, puis le QR code. */
+  const askKey = async (t: Tools) => {
+    await t.click(T('Ajouter une clé', 'Add a key'))
+    await t.type(T('Mot de passe d’Admin', 'Admin password'), 'cheval agrafe')
+    await t.click(T('Continuer', 'Continue'))
+  }
+  const held = (id: string, name: string, person: string | null, code: string) => ({ id, name, added: now - 60, usage: 'admin', confirmed: false, person, code })
+  const screen = (patch: Json) => (x: Json) => { const d = keys(KEYS)(x); return { ...d, '/api/relay': { ...d['/api/relay'], screen: { suspended: null, certificates: [], keys: [], ...patch } } } }
   const addKey = { '/api/relay/keys': { url: 'https://share.kybernow.app/admin/ajout', expires: now + 583 } }
   const friends = (x: Json) => {
     const f = (id: string, name: string, slots: Json[]) => ({ id, name, login: id, steam: 'friend', slots, enabled: true, last_used: null })
@@ -231,17 +239,24 @@ export function scenes(d: Json, lang: 'fr' | 'en'): Record<string, Scene> {
     'admin2.cles.liste': { path: 'securite/cles', api: keys(KEYS) },
     'admin2.cles.liste.retirer': { path: 'securite/cles', api: keys(KEYS), then: (t) => t.click(/^(Retirer|Remove)/), focus: true },
     'admin2.cles.vide': { path: 'securite/cles', api: keys([]) },
-    'admin2.cles.ajout': { path: 'securite/cles', api: keys(KEYS, () => addKey), then: (t) => t.click(T('Ajouter une clé', 'Add a key')) },
+    'admin2.cles.ajout': { path: 'securite/cles', api: keys(KEYS, () => addKey), then: askKey },
     'admin2.cles.fait': {
       path: 'securite/cles',
-      api: keys([], () => addKey),
+      api: keys([], () => ({ ...addKey, '/api/relay/keys/k1/confirm': (table: Json) => ({ ...table['/api/relay'], remote_keys: [KEYS[0]] }) })),
       then: async (t) => {
-        await t.click(T('Ajouter une clé', 'Add a key'))
+        // Ajoutée par le téléphone, puis confirmée ici.
+        await askKey(t)
         const { data } = await import('./data.svelte')
-        data.relay = { ...data.relay!, remote_keys: [KEYS[0]] }
+        data.relay = { ...data.relay!, screen: { keys: [held('k1', KEYS[0].name, d.gens.owner, '482 916') as never] } }
+        await t.settle()
+        await t.click(/^(Confirmer|Confirm)/)
         await t.settle()
       },
     },
+    // Pas dessinés : la clé qui attend, le mot de passe, la suspension (docs/ouvrir-dans-le-navigateur.md).
+    'cles.confirmer': { path: 'securite/cles', api: screen({ keys: [held('k3', 'iPhone', d.gens.friend, '482 916'), held('k4', 'Android', null, '007 310')] }) },
+    'cles.motdepasse': { path: 'securite/cles', api: keys(KEYS, () => addKey), then: (t) => t.click(T('Ajouter une clé', 'Add a key')) },
+    'cles.suspendue': { path: 'securite/cles', api: screen({ suspended: 'foreign', certificates: ['04a1b2c3d4e5f60718293a4b5c6d7e8f9012', '03ffee0011223344556677889900aabbccdd'] }) },
     'admin2.ami.liste': { path: 'acces/pret', api: friends },
     'admin2.ami.fiche': { path: 'acces/pret/sam', api: friends },
     'admin2.ami.fiche.supprimer': { path: 'acces/pret/sam', api: friends, then: async (t) => (await t.click(new RegExp(`^(Supprimer le compte de|Delete) ${d.gens.friend}`)), await new Promise((r) => setTimeout(r, 700)), place('#de-0', t.tel ? (lang === 'fr' ? 395.5 : 449.5) : 493.2)), focus: true },

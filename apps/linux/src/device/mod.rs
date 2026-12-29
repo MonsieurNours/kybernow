@@ -18,6 +18,7 @@ mod autotest;
 /// La caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 mod camera;
 mod chime;
+mod crystal;
 mod focus;
 mod hdr_wl;
 mod jobs;
@@ -36,6 +37,7 @@ mod screens;
 mod session;
 mod system;
 mod titles;
+mod theme;
 mod video;
 
 use std::collections::HashMap;
@@ -124,7 +126,7 @@ pub enum Event {
     /// JSON d'`AutoResult` à garder, ou le texte de l'échec), sous le numéro du test.
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
     AutoDone { attempt: u32, result: Result<(Vec<crate::autotest::Choice>, serde_json::Value), String> },
-    Preview { id: String, jpeg: Vec<u8> },
+    Preview { id: String, jpeg: Vec<u8>, image: tiny_skia::Pixmap },
     /// Les titres de cet ordinateur ont changé (docs/titres.md).
     Titles { id: String },
     Found(Vec<Found>),
@@ -325,6 +327,8 @@ struct Win {
     video_rect: Option<sdl::SDL_Rect>,
     /// Elle doit être présentée au prochain tour (image reçue, pointeur dessiné).
     present: bool,
+    /// Les écrans de la 0.90 dans cette fenêtre : l'accueil, la connexion, un échec.
+    front: Option<Box<crystal::Front>>,
 }
 
 impl Win {
@@ -362,6 +366,7 @@ impl Win {
             out_size: size,
             video_rect: None,
             present: true,
+            front: None,
         };
         w.hdr_sent = w.screen_hdr().unwrap_or_default();
         w.sizes();
@@ -427,6 +432,9 @@ impl Win {
 
     /// Ferme la fenêtre et ce qui lui appartient.
     fn destroy(mut self) {
+        if let Some(f) = &mut self.front {
+            f.destroy(self.renderer);
+        }
         self.video.reset();
         // La sous-surface HDR avant la fenêtre dont elle dépend.
         self.hdr = None;
@@ -488,6 +496,9 @@ impl Wins {
     fn invalidate(&mut self) {
         for w in &mut self.list {
             w.ui_size = (0, 0);
+            if let Some(f) = &mut w.front {
+                f.lost();
+            }
             w.video.reset();
             w.hide_hdr();
         }
@@ -992,7 +1003,7 @@ pub fn run(args: &[String]) {
         if sdl::SDL_GetRendererInfo(renderer, &mut info) == 0 && !info.name.is_null() {
             log::info!("rendu : {}", std::ffi::CStr::from_ptr(info.name).to_string_lossy());
         }
-        sdl::SDL_SetWindowMinimumSize(window, 960, 600);
+        sdl::SDL_SetWindowMinimumSize(window, 1024, 640);
         sdl::SDL_SetWindowHitTest(window, Some(hit_test), std::ptr::null_mut());
     }
     // HDR : la sous-surface de la fenêtre de l'app ; sans elle, pas de voie du HDR (aucune trace dans l'interface).
@@ -1041,17 +1052,19 @@ pub fn run(args: &[String]) {
     app.net = system::net();
     app.reduce_motion = system::reduce_motion();
     app.launched = Instant::now();
-    for h in app.store.hosts.clone() {
-        let last = Store::image_path(&h.id).with_extension("png");
-        if h.settings.keep_last_image
-            && let Some(img) = std::fs::read(&last).ok().and_then(|b| ui::canvas::decode_png(&b))
-        {
-            app.images.insert(h.id.clone(), img);
-            app.image_is_last.insert(h.id.clone(), true);
-        } else if let Some(img) = std::fs::read(Store::image_path(&h.id)).ok().and_then(|b| ui::canvas::decode_jpeg(&b)) {
-            app.images.insert(h.id.clone(), img);
-            app.image_is_last.insert(h.id.clone(), false);
-        }
+    // Avant la fenêtre, toutes ensemble : une par fil.
+    let hosts: Vec<_> = app.store.hosts.iter().map(|h| (h.id.clone(), h.settings.keep_last_image)).collect();
+    let seen = std::thread::scope(|s| {
+        let l: Vec<_> = hosts.into_iter().map(|(id, keep)| s.spawn(move || {
+            let last = keep.then(|| std::fs::read(Store::image_path(&id).with_extension("png")).ok().and_then(|b| ui::canvas::decode_png(&b))).flatten();
+            let of_last = last.is_some();
+            last.or_else(|| std::fs::read(Store::image_path(&id)).ok().and_then(|b| ui::canvas::decode_jpeg(&b))).map(|img| (id, img, of_last))
+        })).collect();
+        l.into_iter().filter_map(|t| t.join().ok().flatten()).collect::<Vec<_>>()
+    });
+    for (id, img, last) in seen {
+        app.images.insert(id.clone(), img);
+        app.image_is_last.insert(id, last);
     }
     if !layout.console() && !os {
         // La première fois (et une fois après la mise à jour, sans compte) : l'accueil en trois écrans.
@@ -1109,6 +1122,11 @@ pub fn run(args: &[String]) {
     let mut dirty = true;
     let mut present = true;
     let mut quit = false;
+    theme::start();
+    let still = system::reduce_motion();
+    desk_wishes(&mut app, still);
+    // Ce que les écrans de la 0.90 ont demandé au tour d'avant.
+    let mut asked: Vec<Action> = Vec::new();
 
     while !quit {
         let streaming = !lives.is_empty() && app.sessions.iter().any(|s| matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }));
@@ -1136,12 +1154,14 @@ pub fn run(args: &[String]) {
         // d'un code, accueil en trois écrans) : 30 i/s suffisent, plus 60 (LINAPP-35, surtout sensible sur le Pi).
         let watching = matches!(app.screen, Screen::Gamepads | Screen::Add | Screen::Join | Screen::Account | Screen::Welcome);
         let timeout = if animating { 16 } else if watching { 33 } else if streaming { 100 } else { 50 };
+        // Les écrans de la 0.90 disent eux-mêmes quand il leur faut une autre image ; la synchro verticale donne la cadence.
+        let timeout = wins.list.iter().filter_map(|w| w.front.as_ref()).fold(timeout, |t, f| t.min(f.wait()));
         let animating = animating || watching;
         let mut ev = sdl::SDL_Event::default();
-        let mut actions: Vec<Action> = Vec::new();
+        let mut actions: Vec<Action> = std::mem::take(&mut asked);
         if unsafe { sdl::SDL_WaitEventTimeout(&mut ev, timeout) } != 0 {
             loop {
-                if !ps.handle_sdl(&ev, &mut app, &mut pads, &mut wins, &mut actions, &mut dirty) {
+                if !front_event(&ev, &mut app, &lives, &mut wins, &mut actions, &mut dirty) && !ps.handle_sdl(&ev, &mut app, &mut pads, &mut wins, &mut actions, &mut dirty) {
                     handle_sdl(&ev, &mut app, &mut pads, &mut lives, &mut wins, &mut actions, &mut dirty, &mut quit, &mut start_down);
                 }
                 if unsafe { sdl::SDL_PollEvent(&mut ev) } == 0 {
@@ -1165,7 +1185,7 @@ pub fn run(args: &[String]) {
             present = true;
         }
         if let Some(n) = pads.repeat_nav() {
-            actions.extend(app.nav(n));
+            actions.extend(nav(&mut app, &mut wins, n));
             dirty = true;
         }
         while let Ok(e) = rx.try_recv() {
@@ -1183,6 +1203,9 @@ pub fn run(args: &[String]) {
                 continue;
             }
             handle_event(e, &mut app, &mut pads, &mut lives, &mut wins, &mut actions, &mut pairing, &tx);
+        }
+        if desk_wishes(&mut app, still) {
+            dirty = true;
         }
         for a in actions.drain(..) {
             if let Some(a) = route_ps(a, &mut ps, &mut app, &mut pads, &mut wins) {
@@ -1279,7 +1302,7 @@ pub fn run(args: &[String]) {
             }
         }
         // Les images des titres attendent la fin des sessions.
-        titles::HOLD.store(!app.sessions.is_empty(), Ordering::Relaxed);
+        titles::hold(!app.sessions.is_empty());
         if last_clip.elapsed() > Duration::from_millis(500) {
             last_clip = Instant::now();
             focus::sync_clipboards(&lives);
@@ -1401,6 +1424,7 @@ pub fn run(args: &[String]) {
 
         // Les images décodées qui attendent partent à la texture de leur fenêtre.
         let mut new_frames: Vec<(SessionId, (u64, i64, i64))> = Vec::new();
+        let mut opened: Vec<(SessionId, Option<tiny_skia::Pixmap>)> = Vec::new();
         for l in lives.iter_mut() {
             let primary = l.handle.shared.primary();
             for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && !w.hidden) {
@@ -1418,6 +1442,7 @@ pub fn run(args: &[String]) {
                         if l.decoded != Some((f.width, f.height)) {
                             l.decoded = Some((f.width, f.height));
                             l.handle.session.decoded_size(f.width, f.height);
+                            if let Some(s) = app.session_by_mut(l.id) { s.picture_size = l.decoded }
                         }
                         new_frames.push((l.id, (f.pts, f.received, f.decoded)));
                     }
@@ -1425,10 +1450,19 @@ pub fn run(args: &[String]) {
                     // La première image de cet écran : sa fenêtre passe du fond de la connexion à l'image.
                     if first {
                         dirty = true;
+                        opened.push((l.id, l.snapshot.clone()));
                     }
                 }
                 latest.give_back(f);
             }
+        }
+        // La première image : la session est ouverte, le bloc s'écarte dessus, et l'avis des raccourcis passe (une fois
+        // par session, `App::first_image`).
+        for (id, picture) in opened {
+            let Some(s) = app.session_by_mut(id).filter(|s| s.opened_at.is_none()) else { continue };
+            s.opened_at = Some(Instant::now());
+            s.first_picture = picture.map(std::sync::Arc::new);
+            app.first_image(id);
         }
 
         if animating {
@@ -1438,11 +1472,20 @@ pub fn run(args: &[String]) {
         // la barre se voit : il ne change pas, on ne le redessine ni ne le renvoie à chaque
         // seconde, et seul son bandeau se pose sur l'image.
         let active = app.active_id();
+        if dirty && wins.list.iter().any(|w| w.front.as_ref().is_some_and(|f| f.on)) {
+            app.pads = pads.infos();
+        }
+        asked.extend(front_step(&mut app, &mut wins, &mut dirty));
+        let covered = crate::crystal::covered(&app);
         let views: Vec<(ui::View, bool, bool)> = wins
             .list
             .iter()
             .map(|w| {
                 let view = view_of(&app, &lives, w);
+                // Un écran de la 0.90 a la fenêtre : l'ancien dessin n'y pose que ce qui s'ouvre par-dessus.
+                if w.front.as_ref().is_some_and(|f| f.on) {
+                    return (view, covered && !w.extra, false);
+                }
                 // Une fenêtre dont la session n'est pas l'active garde sa session quel que soit l'écran de l'app.
                 let background = view.session.is_some_and(|id| Some(id) != active);
                 (view, (!background && app.screen != Screen::Session) || ui::overlay_visible(&app, view), ui::hint_only(&app, view))
@@ -1483,7 +1526,7 @@ pub fn run(args: &[String]) {
                     if hover != Some(win.id) {
                         app.pointer = None;
                     }
-                    let hits = ui::draw_view(&app, &mut win.cv, view);
+                    let hits = if win.front.as_ref().is_some_and(|f| f.on) { ui::draw_over(&app, &mut win.cv) } else { ui::draw_view(&app, &mut win.cv, view) };
                     app.pointer = pointer;
                     if wi == hits_win {
                         app.hits.clone_from(&hits);
@@ -1680,6 +1723,93 @@ fn raise_active(app: &App, wins: &Wins, raised: &mut Option<SessionId>) {
     }
 }
 
+/// Une touche de navigation : à l'écran de la 0.90 de la fenêtre active s'il y en a un, sinon à l'ancienne interface.
+fn nav(app: &mut App, wins: &mut Wins, n: Nav) -> Vec<Action> {
+    let wi = app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0);
+    let win = &mut wins.list[wi];
+    let session = win.session;
+    match win.front.as_mut().filter(|f| f.on && !crate::crystal::covered(app)) {
+        Some(f) => f.nav(app, n, session),
+        None => app.nav(n),
+    }
+}
+
+/// Un événement pour un écran de la 0.90 : vrai s'il l'a pris.
+fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Wins, actions: &mut Vec<Action>, dirty: &mut bool) -> bool {
+    let kind = ev.kind();
+    let input = matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_KEYUP | sdl::SDL_TEXTINPUT | sdl::SDL_MOUSEMOTION | sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP | sdl::SDL_MOUSEWHEEL);
+    let release = kind == sdl::SDL_CONTROLLERBUTTONUP && ev.pad().1 == 0;
+    if !input && !release && kind != sdl::SDL_WINDOWEVENT || crate::crystal::covered(app) {
+        return false;
+    }
+    let wi = if release { app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0) } else if wins.list.len() == 1 { 0 } else { match wins.index_of(ev.window_id()) { Some(i) => i, None => return false } };
+    if !wins.list[wi].front.as_ref().is_some_and(|f| f.on) {
+        return false;
+    }
+    let session = wins.list[wi].session;
+    // Un geste dans une fenêtre dont la session n'est pas l'active la rend active, comme avant.
+    if kind == sdl::SDL_MOUSEBUTTONDOWN && let Some(id) = session.filter(|id| Some(*id) != app.active_id()) {
+        focus::activate(app, lives, id);
+    }
+    if kind == sdl::SDL_MOUSEMOTION {
+        wins.hover = Some(wins.list[wi].id);
+        app.pointer = None;
+    }
+    let win = &mut wins.list[wi];
+    let density = win.density();
+    let Some(f) = win.front.as_mut() else { return false };
+    if release {
+        // Le reste du relâchement suit son chemin (combinaison du menu, manette tenue).
+        actions.extend(f.released(app, session));
+        return false;
+    }
+    let taken = f.event(ev, app, session, density, actions);
+    *dirty |= taken && !actions.is_empty();
+    taken
+}
+
+/// Ce que le bureau préfère va à l'app. Vrai : quelque chose a changé.
+fn desk_wishes(app: &mut App, still: bool) -> bool {
+    let w = theme::wishes();
+    let new = (w.light, w.contrast, w.text, w.still || still);
+    let changed = (app.desk_light, app.desk_contrast, app.desk_text, app.reduce_motion) != new;
+    (app.desk_light, app.desk_contrast, app.desk_text, app.reduce_motion) = new;
+    changed
+}
+
+/// Chaque fenêtre qui montre un écran de la 0.90 : il suit l'app, se dessine s'il a changé, et rend ce qu'il demande.
+fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
+    let mut acts = Vec::new();
+    for w in wins.list.iter_mut().filter(|w| !w.hidden && !w.extra) {
+        let session = w.session.filter(|id| app.session_by(*id).is_some());
+        let s = session.and_then(|id| app.session_by(id));
+        // Une session finie sur une erreur garde sa fenêtre ; un accueil n'est qu'à la fenêtre de l'app.
+        let shows = match &w.front {
+            Some(f) => f.shows(app, s),
+            None => crate::crystal::owns(app, s),
+        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home);
+        if !shows {
+            if let Some(f) = w.front.as_mut().filter(|f| f.on) {
+                f.rest();
+                (*dirty, w.present) = (true, true);
+            }
+            continue;
+        }
+        w.sizes();
+        let (out, density) = (w.out_size, w.density());
+        let f = w.front.get_or_insert_with(|| Box::new(crystal::Front::new(app, out, density)));
+        if !f.on {
+            f.on = true;
+            (*dirty, w.present) = (true, true);
+        }
+        acts.extend(f.follow(app, session, out, density));
+        if f.paint(w.renderer, w.premul) {
+            w.present = true;
+        }
+    }
+    acts
+}
+
 fn upload_ui(win: &mut Win) {
     let (w, h) = (win.cv.pix.width(), win.cv.pix.height());
     unsafe {
@@ -1714,6 +1844,14 @@ fn update_hit_areas(app: &App, win: &Win) {
     h.size = win.win_size;
     h.enabled = app.layout == Layout::Desktop && !app.fullscreen && !app.maximized_or_session();
     h.holes.clear();
+    // Un écran de la 0.90 : sa barre du haut, moins ses commandes.
+    if let Some(f) = win.front.as_ref().filter(|f| f.on) {
+        let d = 1.0 / win.density();
+        let k = f.scale();
+        h.drag = if app.layout == Layout::Desktop && !app.fullscreen { (0, 0, win.win_size.0, (40.0 * k * d) as i32) } else { (0, 0, 0, 0) };
+        h.holes = f.holes().into_iter().map(|(x, y, w, hh)| ((x * d) as i32, (y * d) as i32, (w * d).ceil() as i32, (hh * d).ceil() as i32)).collect();
+        return;
+    }
     if let Some(r) = ui::title_drag_area(app, cv.w) {
         let d = cv.k / win.density();
         let px = |r: &crate::app::Rect| ((r.x * d) as i32, (r.y * d) as i32, (r.w * d).ceil() as i32, (r.h * d).ceil() as i32);
@@ -1759,6 +1897,9 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
                 None
             }
         };
+        if let Some(f) = win.front.as_mut().filter(|f| f.on) {
+            f.draw(win.renderer, win.premul, win.out_size);
+        }
         if show_ui && !win.ui.is_null() {
             match strip {
                 // La texture a la taille de la sortie : le bandeau se pose où il est.
@@ -2636,7 +2777,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             if !down {
                 return;
             }
-            let nav = match sc {
+            let to = match sc {
                 sdl::SC_UP => Some(Nav::Up),
                 sdl::SC_DOWN => Some(Nav::Down),
                 sdl::SC_LEFT => Some(Nav::Left),
@@ -2652,8 +2793,8 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 }
                 _ => None,
             };
-            if let Some(n) = nav {
-                actions.extend(app.nav(n));
+            if let Some(n) = to {
+                actions.extend(nav(app, wins, n));
                 *dirty = true;
             }
         }
@@ -3050,7 +3191,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                             actions.push(Action::Save);
                             actions.push(Action::Interface);
                         } else {
-                            actions.extend(app.nav(Nav::Menu));
+                            actions.extend(nav(app, wins, Nav::Menu));
                         }
                         *dirty = true;
                     }
@@ -3111,7 +3252,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 p.combo().button(slot as u32, b, false);
             }
             if let Some(n) = pads.nav(is_button, which, down, value) {
-                actions.extend(app.nav(n));
+                actions.extend(nav(app, wins, n));
                 *dirty = true;
             }
         }
@@ -3174,18 +3315,16 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::Titles { id } => {
             titles::show(app, &id);
         }
-        Event::Preview { id, jpeg } => {
-            if let Some(img) = ui::canvas::decode_jpeg(&jpeg) {
-                let _ = std::fs::write(Store::image_path(&id), &jpeg);
-                app.images.insert(id.clone(), img);
-                app.image_is_last.insert(id, false);
-            }
+        Event::Preview { id, jpeg, image } => {
+            let _ = std::fs::write(Store::image_path(&id), &jpeg);
+            app.images.insert(id.clone(), image);
+            app.image_is_last.insert(id, false);
         }
         Event::Found(list) => {
             app.found = list;
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
-            if app.screen == Screen::Add && app.add.step == AddStep::Code && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
+            if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
                 actions.push(Action::StartPairing);
             }
         }
@@ -3441,19 +3580,19 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             let is_active = app.active == Some(id);
             let s = &mut app.sessions[si];
             let was_streaming = matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
-            let mut first_image = false;
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
                 // La Station redémarre (dernier recours) : « Connexion » en attendant de le montrer.
                 Status::Connecting => Phase::Connecting,
-                Status::StationRestarting => Phase::StationRestarting,
+                Status::StationRestarting => {
+                    s.restarted = true;
+                    Phase::StationRestarting
+                }
                 Status::FirstImages => Phase::FirstImages,
                 Status::Streaming => {
                     if s.phase != Phase::Streaming && is_active {
                         app.focus = Target::Menu(crate::app::MenuItem::Resume);
                     }
-                    s.opened_at.get_or_insert_with(Instant::now);
-                    first_image = true;
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
@@ -3496,10 +3635,6 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             // L'image arrive : les manettes indisponibles sur l'ordinateur se disent, si une manette est branchée.
             if s.phase == Phase::Streaming {
                 app.pads_unavailable_notice(id, pads.count());
-            }
-            // La première image : l'avis des raccourcis (une fois par session, `App::first_image`).
-            if first_image {
-                app.first_image(id);
             }
             // Un ordinateur d'un compte KyberNow : la session de l'appareil fermée (le compte est oublié), ou un
             // ordinateur qui n'est plus au compte (il quitte l'accueil).
@@ -3943,6 +4078,15 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             jobs::check_update(app.store.app.beta, tx.clone());
         }
         Action::OpenUrl(url) => open_url(&url),
+        Action::Favourite { host, title, on } => {
+            if let Some(h) = app.store.host(&host).cloned() {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    titles::favourite(&accounts::console_of(&h), &h.id, &title, on);
+                    let _ = tx.send(Event::Titles { id: h.id });
+                });
+            }
+        }
         Action::Minimize => unsafe { sdl::SDL_MinimizeWindow(wins.app().window) },
         Action::Maximize => unsafe {
             if sdl::SDL_GetWindowFlags(wins.app().window) & sdl::SDL_WINDOW_MAXIMIZED != 0 {
@@ -4143,7 +4287,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             let targets: Vec<jobs::Target> = app
                 .new_found()
                 .iter()
-                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address))
+                .filter(|f| app.add.only.as_ref() == Some(&f.address) && !app.add.asked.iter().any(|(_, a)| *a == f.address))
                 .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
                 .collect();
             if targets.is_empty() {

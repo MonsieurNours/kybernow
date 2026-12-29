@@ -792,7 +792,7 @@ What applies to the whole app (language, iCloud, the app's updates, controller t
 
 | Français | English | Values (FR / EN) |
 |---|---|---|
-| Définition | Resolution | Comme cet écran / Match this display; Au plus 4K / 4K at most; Sur mesure / Custom. Apple TV: no “4K at most” (the TV doesn't go beyond 4K), and “Custom” offers ready-made resolutions there (no text field with the remote). Linux: heights 2160p to 720p instead of “4K at most” and “Custom” (kept by the app) |
+| Définition | Resolution | Comme cet écran / Match this display; Comme la fenêtre / Match the window (Mac, Windows, Linux; if the display has to be rebuilt, the Picture panel offers « Adapter l’écran » / “Match the display”: [ecran-fenetre.en.md](ecran-fenetre.en.md)); Au plus 4K / 4K at most; Sur mesure / Custom. Apple TV: no “4K at most” (the TV doesn't go beyond 4K), and “Custom” offers ready-made resolutions there (no text field with the remote). Linux: heights 2160p to 720p instead of “4K at most” and “Custom” (kept by the app) |
 | Écrans | Displays | Auto ; Cet écran / This display ; Tous les écrans / All displays ; help: « Auto : tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et en Personnalisé. Chaque écran reçoit un écran de l'ordinateur, placé de la même façon. » / “Auto: all of this device's displays in Desktop and Max, one in Game and Custom. Each display gets a display on the computer, laid out the same way.” Inactive, on « Cet écran », with a custom resolution (help: « Avec une définition sur mesure, la session prend un seul écran. » / “With a custom resolution, the session takes a single display.”), with a session in a window (same help as the custom resolution, the window setting the display's size) and without a virtual display (setting off, or a Station without a usable virtual display: then with no help, the greyed row on « Cet écran » stands on its own and the virtual display has its own row; with a custom resolution, the custom resolution's help stays). Mac, Windows and Linux apps ([multi-ecrans.en.md](multi-ecrans.en.md)) |
 | Fréquence | Refresh rate | “120 Hz” |
 | Écran virtuel | Virtual display | help: « L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin. » / “The computer creates a display sized for this device during the session; its own displays switch off, then come back at the end.” |
@@ -1431,7 +1431,7 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **One click opens the session and starts the title**, ahead of the "At session start" app. Computer off: wake it, keep the title, open it once it answers.
 - **No row**: older Station, titles turned off, nothing allowed. The block takes the space.
 - **Say where the title is**, without ever holding up the session: a short notice per step, kept while the title is on its way, shown as an error if it won't open. Open: nothing, you can see it.
-- **A guest sees the titles but can't open them**: no button, no favourite.
+- **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no button, no favourite, and with the computer off, no "Choose a title…".
 - A title's name never goes into a log or a system notification.
 - The Linux app has a first use without the row: the computer's settings, "Games and apps", one button per title.
 

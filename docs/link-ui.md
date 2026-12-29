@@ -792,7 +792,7 @@ Ce qui vaut pour toute l'app (langue, iCloud, mises à jour de l'app, test des m
 
 | Français | English | Valeurs (FR / EN) |
 |---|---|---|
-| Définition | Resolution | Comme cet écran / Match this display ; Au plus 4K / 4K at most ; Sur mesure / Custom. Apple TV : pas d'« Au plus 4K » (le téléviseur ne dépasse pas la 4K), et « Sur mesure » y propose des définitions toutes faites (pas de champ de saisie à la télécommande). Linux : les hauteurs 2160p à 720p à la place d'« Au plus 4K » et « Sur mesure » (choix gardé par l'app) |
+| Définition | Resolution | Comme cet écran / Match this display ; Comme la fenêtre / Match the window (Mac, Windows, Linux ; si l'écran est à refaire, le panneau Image propose « Adapter l'écran » / “Match the display” : [ecran-fenetre.md](ecran-fenetre.md)) ; Au plus 4K / 4K at most ; Sur mesure / Custom. Apple TV : pas d'« Au plus 4K » (le téléviseur ne dépasse pas la 4K), et « Sur mesure » y propose des définitions toutes faites (pas de champ de saisie à la télécommande). Linux : les hauteurs 2160p à 720p à la place d'« Au plus 4K » et « Sur mesure » (choix gardé par l'app) |
 | Écrans | Displays | Auto ; Cet écran / This display ; Tous les écrans / All displays ; aide : « Auto : tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et en Personnalisé. Chaque écran reçoit un écran de l'ordinateur, placé de la même façon. » / “Auto: all of this device's displays in Desktop and Max, one in Game and Custom. Each display gets a display on the computer, laid out the same way.” Inactif, sur « Cet écran », avec une définition sur mesure (aide : « Avec une définition sur mesure, la session prend un seul écran. » / “With a custom resolution, the session takes a single display.”), avec une session dans une fenêtre (même aide que la définition sur mesure, la fenêtre fixant la taille de l'écran) et sans écran virtuel (réglage coupé, ou Station sans écran virtuel utilisable : alors sans aide, la ligne grisée sur « Cet écran » se suffit et l'écran virtuel a la sienne ; avec une définition sur mesure, l'aide de la définition sur mesure reste). Apps Mac, Windows et Linux ([multi-ecrans.md](multi-ecrans.md)) |
 | Fréquence | Refresh rate | « 120 Hz » |
 | Écran virtuel | Virtual display | aide : « L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin. » / “The computer creates a display sized for this device during the session; its own displays switch off, then come back at the end.” |
@@ -1431,7 +1431,7 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
 - **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
 - **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
-- **Un invité voit les titres sans pouvoir les ouvrir** : pas de bouton, pas de favori.
+- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 
