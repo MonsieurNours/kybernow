@@ -1413,6 +1413,13 @@ extension Host {
     /// Ami qui emprunte : l'écran virtuel que la Station fait à la taille de
     /// l'appareil, la souris Auto comme un hôte (un jeu en plein écran prend
     /// la souris des jeux).
+    /// Une console, pour garder sa dernière image comme celle d'un ordinateur.
+    static func console(_ id: UUID) -> Host {
+        var h = Host(name: "", address: "", consolePort: 0, username: "")
+        h.id = id
+        return h
+    }
+
     static func visitor(borrow source: BorrowSource) -> Host {
         let name = LendText.computerOf(source.hostHint.isEmpty ? source.target.host : source.hostHint)
         return visitor(name: name, address: source.target.host, port: source.target.port, display: .match, mouse: .auto)

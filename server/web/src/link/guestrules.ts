@@ -14,6 +14,11 @@ export function rights(role: ShareRole): { pads: boolean; kbm: boolean } {
   return { pads: role === 'player' || role === 'player_kbm', kbm: role === 'kbm' || role === 'player_kbm' }
 }
 
+/** Le rôle de deux droits : les manettes, le clavier et la souris. */
+export function roleOf(pads: boolean, kbm: boolean): ShareRole {
+  return pads ? (kbm ? 'player_kbm' : 'player') : kbm ? 'kbm' : 'spectator'
+}
+
 /**
  * Les avis quand l'hôte change les droits : un par droit donné ou repris ; plus aucun droit, « Vous
  * regardez de nouveau. » à la place des avis de reprise. Rend les clés du catalogue, dans l'ordre.
