@@ -629,6 +629,17 @@ final class AppModel: ObservableObject {
         }
         store.joinTrialStation()
         if let id = store.trialHost { selectedID = id; followTitles() }
+        // `-demoTitle <identifiant>` : le choisir à l'accueil de la Station d'essai ; `-demoTitleAsleep YES` : une fois qu'elle ne répond plus.
+        if let title = args.string(forKey: "demoTitle"), let id = store.trialHost {
+            let asleep = args.bool(forKey: "demoTitleAsleep")
+            Task { [weak self] in
+                while let self {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard let host = store.host(id), store.status[id]?.online == !asleep, let t = titles.shelves[id]?.list?.titles.first(where: { $0.id == title }) else { continue }
+                    return open(t, on: host)
+                }
+            }
+        }
         if let raw = args.string(forKey: "section"), let s = RgSection(rawValue: raw) { section = s }
         if args.string(forKey: "screen") == "settings", let id = selectedID ?? ordered.first?.id { route = .settings(id) }
         if let v = args.string(forKey: "demoUpdate") { UpdateChannels.shared.available = v }
