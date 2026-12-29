@@ -369,7 +369,7 @@ fn station_sections(app: &App, h: &Host, d: &Desk, console: bool) -> Vec<Section
             d.has("idle").then(|| {
                 let all: Vec<u64> = d.list("idle.choices").iter().filter_map(Json::as_u64).collect();
                 let words = all.iter().map(|m| if *m == 0 { tx("settings.value.inactif.0").to_string() } else { format!("{m}\u{a0}min") }).collect();
-                Row::choice("inactif", all.iter().position(|m| Some(*m) == d.number("idle.minutes")).unwrap_or(0)).values(words)
+                Row::choice("inactives", all.iter().position(|m| Some(*m) == d.number("idle.minutes")).unwrap_or(0)).values(words)
             }),
             switch(d, "demarrer", "startup.with_computer"),
         ]),
@@ -887,7 +887,7 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         "qualite" => station(app, "sound", "quality", "sound.quality", json!(QUALITIES[i.min(2)])),
         "eveille" => station(app, "awake", "session", "awake.session", json!(on)),
         "demarrer" => station(app, "startup", "with_computer", "startup.with_computer", json!(on)),
-        "inactif" => {
+        "inactives" => {
             let Some(m) = app.desks.get(id).and_then(|d| d.list("idle.choices").get(i)?.as_u64()) else { return Vec::new() };
             station(app, "idle", "minutes", "idle.minutes", json!(m))
         }

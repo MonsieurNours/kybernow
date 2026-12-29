@@ -1,6 +1,8 @@
 package fr.leslignesclaires.kybernow.session.bar
 
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +60,7 @@ import fr.leslignesclaires.kybernow.session.otherNetwork
 import fr.leslignesclaires.kybernow.session.pyroActive
 import fr.leslignesclaires.kybernow.session.pyroNotice
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.Available
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.JourneyField
 import fr.leslignesclaires.kybernow.ui.cristal.KText
@@ -67,6 +70,8 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.texts
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import fr.leslignesclaires.kybernow.core.IdleNotice
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -88,9 +93,9 @@ internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: Strin
                 if (detail.isNotEmpty()) KText(detail, KnStyle.body(e * 0.95f, leading = 1.3f), color = Glass.soft, shaded = false)
             }
         }
-        val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, small = true) } }
+        val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, small = !tv) } }
         Row(
-            Modifier.widthIn(max = 46f.em).ground(Color(0xEB090D12), CutShape(if (tv) 12.dp else 8.dp, 12.dp)).heightIn(min = if (tv) 84.dp else 48.dp)
+            Modifier.widthIn(max = if (tv) 960.dp else 46f.em).ground(Glass.pane, CutShape(if (tv) 12.dp else 8.dp, 12.dp)).heightIn(min = if (tv) 84.dp else 48.dp)
                 .padding(start = 1.05f.em, end = 1.4f.em, top = 0.5f.em, bottom = 0.5f.em).semantics { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(0.6f.em), Alignment.CenterVertically,
         ) {
@@ -140,7 +145,7 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
             capsule is Capsule.LendRequest -> NoticeCard(capsuleText(capsule), icon = Icons.lend, offers = listOf(Offer(t.session("common.show"), true) { ui.actions.lend() }))
             capsule is Capsule.Weak -> NoticeCard(
                 capsuleText(capsule), icon = Signs.pulse, detail = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${capsule.from}", "m" to "${capsule.to}"), warn = true,
-                offers = listOf(Offer(t.session("weakNetwork.seeWhy"), true) { ui.state.capsule.value = null; ui.statsOpen = true }),
+                offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !Available.lighten) { ui.state.capsule.value = null; ui.statsOpen = true }, if (Available.lighten) Offer(t.session("weakNetwork.lightenThePicture"), true) {} else null),
             )
             capsule != null -> NoticeCard(capsuleText(capsule), icon = icon(capsule))
             pyro != null -> Pyro(ui, pyro)
@@ -162,7 +167,8 @@ fun Witnesses(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
     val t = texts()
     val rec by ui.state.recording.collectAsState()
     val camera by ui.state.cameraState.collectAsState()
-    val recording = rec?.active == true
+    // Menu ouvert à la télé : la barre le dit elle-même, en rouge.
+    val recording = rec?.active == true && !(ui.tv && ui.menuOpen)
     val mic = ui.mic.sent && !ui.barOpen
     val cam = camera == 2 && !ui.barOpen
     if (!ui.passageDone || ui.leaving || !recording && !mic && !cam) return@CompositionLocalProvider
@@ -200,14 +206,14 @@ fun Pinned(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProvi
 /** Une question, par-dessus tout : elle garde la manette et le clavier. [split] : l'image se fend le long de la couture. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Question(title: String, text: String, offers: List<Offer>, split: Boolean = false, note: String = "", body: (@Composable () -> Unit)? = null) {
+internal fun Question(title: String, text: String, offers: List<Offer>, split: Boolean = false, note: String = "", focus: Boolean = false, body: (@Composable () -> Unit)? = null) {
     val e = LocalEm.current
     val tv = LocalTv.current
     val first = remember { FocusRequester() }
     // Tant qu'elle est là, le focus lui revient : le menu qui se ferme dessous ne l'emporte pas avec lui.
     var lost by remember { mutableIntStateOf(0) }
     val had = remember { booleanArrayOf(false) }
-    LaunchedEffect(title, lost) { if (body == null) { if (lost > 0) delay(32); runCatching { first.requestFocus() } } }
+    LaunchedEffect(title, lost) { if (body == null || focus) { if (lost > 0) delay(32); runCatching { first.requestFocus() } } }
     Box(Modifier.fillMaxSize().onFocusChanged { if (tv && had[0] && !it.hasFocus) lost++; had[0] = it.hasFocus }.focusGroup().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
         drawRect(Color(0x99050709))
         if (split) rotate(-45f) {
@@ -236,7 +242,30 @@ internal fun Question(title: String, text: String, offers: List<Offer>, split: B
 @Composable
 internal fun asked(ui: SessionUi): Boolean {
     val c by ui.state.capsule.collectAsState()
-    return c is Capsule.Reconnecting && ui.passageDone || ui.leaveAsk || ui.giveBackConfirm && ui.borrower || ui.typing
+    val idle by ui.state.idle.collectAsState()
+    return c is Capsule.Reconnecting && ui.passageDone || idle?.visible == true || ui.leaveAsk || ui.giveBackConfirm && ui.borrower || ui.typing
+}
+
+/**
+ * « Vous êtes toujours là ? » : la première vraie action l'enlève (le cœur le voit), « Rester » aussi. Le temps se compte
+ * ici, recalé à chaque signe de l'ordinateur ; un lecteur d'écran lit l'avis, pas le décompte.
+ */
+@Composable
+private fun StillThere(ui: SessionUi, n: IdleNotice) {
+    val t = texts()
+    val p = LocalCristal.current
+    val whole = remember(n.id) { (n.endsIn ?: 0).coerceAtLeast(1) }
+    var left by remember(n.id) { mutableIntStateOf(n.endsIn ?: 0) }
+    LaunchedEffect(n) { left = n.endsIn ?: 0; while (left > 0) { delay(1000); left-- } }
+    Question(
+        n.title, n.text, listOf(Offer(n.stay, true) { ui.actions.stay() }, Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }),
+        body = if (n.endsIn == null) null else ({
+            Column(Modifier.clearAndSetSemantics { }) {
+                KText(n.left.replace("{time}", "%d:%02d".format(left / 60, left % 60)), KnStyle.mono(LocalEm.current * 1.1f), color = if (left <= 30) p.warn else Glass.text, shaded = false)
+                Spacer(Modifier.padding(top = 0.5f.em).fillMaxWidth().height(4.dp).drawBehind { drawRect(Glass.thin); drawRect(if (left <= 30) p.warn else p.accent, size = androidx.compose.ui.geometry.Size(size.width * left / whole, size.height)) })
+            }
+        }), focus = true,
+    )
 }
 
 /** Partir pendant un enregistrement ou un partage, rendre l'ordinateur, taper du texte, une coupure. */
@@ -245,8 +274,10 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
     val t = texts()
     val c by ui.state.capsule.collectAsState()
     val again = c as? Capsule.Reconnecting
+    val idle by ui.state.idle.collectAsState()
     when {
         again != null && ui.passageDone -> Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOf(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}")
+        idle?.visible == true -> idle?.let { StillThere(ui, it) }
         ui.leaveAsk -> {
             val rec = ui.state.recording.collectAsState().value?.active == true
             val guests = ui.state.share.collectAsState().value?.guests.orEmpty()

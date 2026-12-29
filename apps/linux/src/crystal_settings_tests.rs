@@ -197,7 +197,7 @@ fn chaque_reglage_de_la_station_part() {
     put("veille", "reveille", None, "wake/others", json!({ "enabled": true }));
     put("veille", "eveille", None, "awake", json!({ "session": true }));
     put("veille", "demarrer", None, "startup", json!({ "with_computer": false }));
-    put("veille", "inactif", Some(2), "idle", json!({ "minutes": 30 }));
+    put("veille", "inactives", Some(2), "idle", json!({ "minutes": 30 }));
     put("apps", "titres", None, "titles", json!({ "show": false }));
     put("apps", "titresinv", Some(1), "titles", json!({ "guests": "favourites" }));
     put("invites", "partage", None, "share", json!({ "enabled": true }));
@@ -260,7 +260,7 @@ fn une_rubrique_que_la_station_ne_donne_pas_n_est_pas_la() {
     t.app.desks.clear();
     t.app.desks.entry("a".into()).or_default().take(Reply::Read { turn: 0, all, parts: parts() });
     let c = computer(&t.app, &t.app.store.hosts[0]);
-    assert!(!c.sections.iter().any(|s| s.key == "pret") && !c.sections.iter().any(|s| s.rows.iter().any(|r| matches!(r.key, "inactif" | "demarrer"))));
+    assert!(!c.sections.iter().any(|s| s.key == "pret") && !c.sections.iter().any(|s| s.rows.iter().any(|r| matches!(r.key, "inactives" | "demarrer"))));
 }
 
 /// Un appareil sans confiance lit pourquoi, et garde ses propres réglages et la mise à jour.

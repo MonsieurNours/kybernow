@@ -6,6 +6,8 @@
 #   apps/apple/scripts/build-apple-mobile.sh tvos    → apps/tvos/Vendor
 #   apps/apple/scripts/build-apple-mobile.sh ios     → apps/ios/Vendor
 #   … tvos|ios --kyber-pyrowave                        Kyber demande PyroWave
+#   KYBER_SIMULATEUR=1 …                              le simulateur seul, pour
+#                                                     essayer un écran plus vite
 #
 #   Vendor/KyberNow.xcframework                   libkybernow.a par plateforme
 #   Vendor/KyberNow/include/kybernow/kybernow.h   en-tête (cbindgen)
@@ -42,6 +44,9 @@ case "$PLATFORM" in
     ios) TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim) ;;
     *) echo "Usage : $0 tvos|ios [--kyber-pyrowave]" >&2; exit 1 ;;
 esac
+
+# Le simulateur seul : jamais pour une version à livrer, qui n'aurait rien pour l'appareil.
+if [ "${KYBER_SIMULATEUR:-0}" = 1 ]; then TARGETS=("${TARGETS[1]}"); fi
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"

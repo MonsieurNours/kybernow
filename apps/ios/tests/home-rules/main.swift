@@ -1,0 +1,65 @@
+// Essais de HomeRules.swift (apps/ios/KyberNowIOS/Cristal), lancés par run.sh.
+
+import Foundation
+
+var failures = 0
+func check(_ ok: Bool, _ what: String, line: Int = #line) {
+    if !ok {
+        failures += 1
+        print("ÉCHEC (ligne \(line)) : \(what)")
+    }
+}
+
+// Une session qui s'arrête toute seule : la page revient, avec sa raison et ses boutons.
+var gate = StageGate()
+gate.begins()
+gate.entered()
+check(gate.inside, "dans l'image")
+gate.out()
+check(!gate.inside, "une panne ou « Annuler » rend la page")
+
+// Le délai d'une ancienne sortie ne rallume pas l'accueil sur une reconnexion.
+gate.entered()
+let old = gate.leaves()
+check(!gate.inside && gate.current(old), "la sortie en cours compte")
+gate.begins()
+check(!gate.current(old), "une nouvelle session annule le délai d'avant")
+gate.entered()
+let next = gate.leaves()
+check(gate.current(next) && !gate.current(old), "seule la dernière sortie compte")
+
+// L'accueil suit l'état des ordinateurs, sauf pendant une session.
+check(HomeRules.redraws(session: false, console: false), "à l'accueil")
+check(!HomeRules.redraws(session: true, console: false), "rien ne se redessine en session")
+check(!HomeRules.redraws(session: false, console: true), "ni pendant une partie sur console")
+
+// Un titre attend deux minutes, pas plus.
+let start = Date(timeIntervalSince1970: 1_000_000)
+check(!HomeRules.forgets(since: start, now: start.addingTimeInterval(119)), "il attend encore")
+check(HomeRules.forgets(since: start, now: start.addingTimeInterval(121)), "deux minutes : oublié")
+check(HomeRules.forgets(since: start, now: start.addingTimeInterval(3600)), "une heure après : jamais de session seule")
+
+// Un ordinateur prêté : ni rangée de titres, ni session.
+check(!HomeRules.showsTitles(available: true, lent: true), "pas de rangée")
+check(HomeRules.showsTitles(available: true, lent: false), "la rangée, sinon")
+check(!HomeRules.opensTitle(session: false, console: false, allowed: true, lent: true), "un titre n'ouvre rien")
+check(!HomeRules.opensTitle(session: false, console: false, allowed: false, lent: false), "un invité voit sans ouvrir")
+check(!HomeRules.opensTitle(session: true, console: false, allowed: true, lent: false), "une session à la fois")
+check(HomeRules.opensTitle(session: false, console: false, allowed: true, lent: false), "sinon, il s'ouvre")
+
+// Un ordinateur trouvé sur le réseau disparaît : la place ne revient pas au premier.
+check(HomeRules.index(["a", "b", "c"], selected: "b", last: 0) == 1, "celui qui est choisi")
+check(HomeRules.index(["a", "b"], selected: "c", last: 2) == 1, "le dernier disparaît : son voisin")
+check(HomeRules.index(["a", "c"], selected: "b", last: 1) == 1, "au milieu : même place")
+check(HomeRules.index(["a", "b"], selected: nil, last: 1) == 0, "rien de choisi : le premier")
+check(HomeRules.index([String](), selected: "a", last: 3) == 0, "plus personne")
+
+// Couché : une partie sur console ; pour un ordinateur, la session décide.
+check(HomeRules.locksLandscape(session: false, console: true) == true, "console couchée")
+check(HomeRules.locksLandscape(session: true, console: false) == nil, "la manette à l'écran garde son verrou")
+check(HomeRules.locksLandscape(session: false, console: false) == false, "à l'accueil, comme on le tient")
+
+if failures > 0 {
+    print("\(failures) échec(s)")
+    exit(1)
+}

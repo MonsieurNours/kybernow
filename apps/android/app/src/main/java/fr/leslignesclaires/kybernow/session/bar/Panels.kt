@@ -280,6 +280,7 @@ internal fun ControlsPanel(ui: SessionUi) {
             if (tv && allowed && ui.console == null) {
                 Switch(t.session("tvMouse.remoteAsMouse"), ui.remoteMouse) { ui.actions.setRemoteMouse(it) }
                 Switch(t.session("tvMouse.controllerAsMouse"), ui.padMouse, t.session("tvMouse.leftStickPointerAClick")) { ui.actions.setPadMouse(it) }
+                if (Available.rumbleSwitch) Switch(t.session("common.rumble"), true) {}
             }
             FlowRow(Modifier.padding(top = 1f.em), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.5f.em)) {
                 if (tv && allowed && ui.console == null) Act(t.session("tvMouse.typeText"), { ui.typing = true }, icon = Icons.texte)
@@ -401,25 +402,25 @@ internal fun ComputerPanel(ui: SessionUi) {
                     Command({ if (watch != null) ui.actions.watchScreen(id) else ui.actions.pickDisplay(id) }, Modifier.weight(if (i == 0) (if (tv) 1.265f else 1.3f) else 1f), 6.dp, if (here) Glass.marker else Color(0x4D000000), line = if (here) Color.Unspecified else Color(0x52E3EDF0), selected = here) {
                         Column(Modifier.then(if (here && !LocalInk.current) Modifier.ground(Color.Transparent, CutShape(6.dp), p.accent, 2.dp) else Modifier).then(if (tv) Modifier.height(5.4f.em) else Modifier.heightIn(min = (if (i == 0) 6f else 4.8f).em)).padding(horizontal = 0.5f.em), Arrangement.Center, Alignment.CenterHorizontally) {
                             KText(name, KnStyle.body(e, 600, 1.2f), color = ink(Glass.text), align = 0, maxLines = 1, shaded = false, fit = true)
-                            if (size.isNotEmpty()) KText(size, KnStyle.mono(e * 0.84f, tracking = -0.035f), color = ink(Glass.soft), align = 0, maxLines = 1, shaded = false, fit = true)
+                            if (size.isNotEmpty()) KText(size, KnStyle.mono(e * (if (tv) 0.8f else 0.84f), tracking = -0.035f), color = ink(Glass.soft), align = 0, maxLines = 1, shaded = false, fit = true)
                         }
                     }
                 }
                 if (Available.extraDisplay && watch == null) Command({}, Modifier.weight(0.9f), 6.dp) {
                     Column(Modifier.drawBehind { drawRoundRect(Color(0x73E3EDF0), Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(6.dp.toPx()), Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) }.heightIn(min = (if (tv) 4.416f else 4.8f).em).padding(horizontal = 0.4f.em), Arrangement.Center, Alignment.CenterHorizontally) {
                         Sign(Icons.plus, 1.1f)
-                        KText(t.session("displays.addADisplay"), KnStyle.body(e * 0.94f, leading = 1.2f), color = ink(Glass.soft), align = 0, wrap = Wrap.Balance, shaded = false)
+                        KText(t.session("displays.addADisplay"), KnStyle.body(e * (if (tv) 0.92f else 0.94f), if (tv) 560 else 400, 1.2f), color = ink(Glass.soft), align = 0, wrap = Wrap.Balance, shaded = false)
                     }
                 }
             }
         }
         if (Available.handoff && watch == null) Line(t.session("continueOn.continueOn"), t.session("continueOn.yourSessionOrJustOne"), under = !LocalTv.current) { Act(t.session("continueOn.choose"), {}, if (LocalTv.current) Modifier else Modifier.fillMaxWidth()) }
         if (Available.otherComputers && watch == null) {
-            Heading(t.session("displays.yourOtherComputers"), Modifier.padding(top = 1f.em, bottom = 0.3f.em))
+            Heading(t.session("displays.yourOtherComputers"), Modifier.padding(top = 1f.em, bottom = (if (tv) 0.37f else 0.3f).em))
             ui.others.forEachIndexed { i, o ->
                 Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 96.dp else 60.dp).drawBehind { if (i > 0) drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.9f.em), Alignment.CenterVertically) {
                     fr.leslignesclaires.kybernow.ui.cristal.MiniBlock(if (tv) 70.dp else 42.dp, tint = o.tint, alive = o.on)
-                    Two(o.name, t.session(if (o.on) "displays.online" else "displays.offline"), Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) { KText(o.name, KnStyle.body(e, 600, 1.25f), color = Glass.text, maxLines = 1, shaded = false, fit = true); KText(t.session(if (o.on) "displays.online" else "displays.offline"), KnStyle.body(e * 0.9f, leading = 1.35f), color = Glass.soft, maxLines = 1, shaded = false) }
                     Act(t.session(if (o.on) "displays.open" else "displays.wake"), {})
                 }
             }
