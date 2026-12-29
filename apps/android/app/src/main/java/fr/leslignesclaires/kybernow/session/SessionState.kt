@@ -337,6 +337,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
      * toujours pour une Station qui n'enregistre pas (ni bouton, ni pastille, ni tuile).
      */
     val recording = MutableStateFlow<RecordingState?>(null)
+    /** Quelqu'un demande à rejoindre ou à emprunter : l'identifiant de sa demande (Toc toc). */
+    @Volatile var onRequest: ((String) -> Unit)? = null
     /** L'horloge du temps de l'enregistrement (ms, monotone) ; les essais en donnent une. */
     internal var clockMs: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 
@@ -586,6 +588,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         share.value = now
         // Une nouvelle demande venue par le relais : son prénom dans une capsule (« Léa demande à rejoindre »), le temps de
         // rouvrir la barre et d'y répondre ; le panneau et la pastille « 1 demande » la montrent ensuite.
+        now?.requests?.filter { it.id !in known }?.forEach { onRequest?.invoke(it.id) }
         now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.ShareRequest(it.name), 6000) }
     }
 
@@ -664,6 +667,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         lend.value = now
         // Une nouvelle demande : son prénom dans une capsule (« Léa veut emprunter l'ordinateur. ») ; la choisir ouvre le panneau.
         val known = before?.requests.orEmpty().map { it.id }
+        now?.requests?.filter { it.id !in known && !it.slot }?.forEach { onRequest?.invoke(it.id) }
         now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.LendRequest(it.name, it.slot), 8000); return }
         // Le créneau d'un ami commence : l'avis du cœur, une fois.
         val notice = now?.notice

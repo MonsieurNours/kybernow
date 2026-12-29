@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,6 +70,7 @@ fun BoxScope.AllTitles(shown: Boolean, item: StageItem, a: ShelfActions, form: F
     val name = t.link("titles.tout")
     val list = shelf?.list.orEmpty()
     val found = remember(list, search) { search.found(list) }
+    val games = found.any { !it.app }
     val heading = t.link(if (list.isNotEmpty() && list.all { it.app }) "titles.apps" else "titles.mixte")
     val count = if (found.size == 1) t.link("titles.countOne") else t.link("titles.count", "x" to "%,d".format(found.size))
     val sources = remember(list) { listOf("steam", "epic", "gog", "ubisoft", "app").filter { s -> list.any { it.source == s } } }
@@ -87,7 +90,7 @@ fun BoxScope.AllTitles(shown: Boolean, item: StageItem, a: ShelfActions, form: F
         if (choices.isNotEmpty()) Box(Modifier.arrives().padding(top = 12.dp).bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             ChoiceRow(t.link("titles.source"), choices, search.source, { search = search.copy(source = it) }, stretch = false)
         }
-        Grid(found, 3, 14.dp, 18.dp, PaddingValues(20.dp, 4.dp, 20.dp, bars.bottom + 40.dp), Modifier.padding(top = 14.dp).bleed(20.dp).weight(1f), search, { search = TitleSearch() }, note) { x -> Tile(x, 9.dp, shelf?.opens == true, go, star) }
+        Grid(found, 3, 14.dp, 18.dp, PaddingValues(20.dp, 4.dp, 20.dp, bars.bottom + 40.dp), Modifier.padding(top = 14.dp).bleed(20.dp).weight(1f), search, { search = TitleSearch() }, note) { x -> Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) }
     }
 
     Veil(open, onDismiss)
@@ -120,7 +123,7 @@ fun BoxScope.AllTitles(shown: Boolean, item: StageItem, a: ShelfActions, form: F
                 Grid(
                     found, columns, if (tv) 28.dp else 18.dp, if (tv) 26.dp else 18.dp, if (tv) PaddingValues(56.dp, 24.dp, 56.dp, 24.dp) else PaddingValues(28.dp, 6.dp, 28.dp, 28.dp),
                     Modifier.padding(top = if (tv) 10.dp else 18.dp).weight(1f), search, { search = TitleSearch() }, note, tv,
-                ) { x -> if (tv) TvTile(x, x.id == found.firstOrNull()?.id, shelf?.opens == true, go, star) else Tile(x, 9.dp, shelf?.opens == true, go, star) }
+                ) { x -> if (tv) TvTile(x, x.id == found.firstOrNull()?.id, shelf?.opens == true, go, star) else Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) }
                 if (tv) Box(Modifier.align(Alignment.End).padding(end = 56.dp, bottom = 26.dp, top = 10.dp)) { TvLegend(hold = if (star != null) t.link("titles.maintenir") else null) }
             }
         } }
@@ -144,12 +147,14 @@ private fun Grid(
 }
 
 @Composable
-private fun Tile(x: Title, radius: Dp, opens: Boolean, go: (Title) -> Unit, star: ((Title) -> Unit)?) {
+private fun Tile(x: Title, radius: Dp, low: Boolean, opens: Boolean, go: (Title) -> Unit, star: ((Title) -> Unit)?) {
     val t = texts()
     val p = LocalCristal.current
     Box {
         Seen(opens, x.name + ", " + x.sourceName, { go(x) }, star?.let { { it(x) } }, FocusLook(11.dp, 4.dp)) {
             Column {
+                // Un carré d'app se pose au bas de sa ligne, à côté des jaquettes.
+                if (low) Spacer(Modifier.fillMaxWidth().aspectRatio(2f))
                 Cover(x, Modifier.fillMaxWidth(), radius)
                 KText(x.name, KnStyle(false, 600, 100f, 14.5f, 1.2f), Modifier.padding(start = 2.dp, top = 9.dp), maxLines = 1, spoken = "")
                 KText(x.sourceName, KnStyle.body(14f), Modifier.padding(start = 2.dp, top = 1.dp, end = 22.dp), p.muted, maxLines = 1, spoken = "")

@@ -44,7 +44,7 @@
     "ended_body": "Another device took over, or Admin ended it.",
     "take_back": "Take back control",
     "close_title": "KyberNow Link is still here",
-    "close_body": "Your computers are waiting in the notification area, next to the clock (under the ^ arrow if Windows tucked it away).",
+    "close_body": "Your computers are waiting next to the clock, under the ^ arrow if Windows tucked the icon away.",
     "station_update_title": "Station update for {name}",
     "station_update_body": "Version {version} is ready. About a minute; a session in progress will be cut off.",
     "station_update_setup": "Version {version} installs on the computer, with KyberNow-Station-Setup.exe.",
@@ -53,7 +53,10 @@
     "online_body": "You can connect now.",
     "connect": "Connect",
     "no_answer_title": "{name} is still not responding",
-    "no_answer_body": "Check that it is plugged into the network and that waking is allowed on the computer (Admin › System)."
+    "no_answer_body": "Check that it is plugged into the network and that waking is allowed on the computer (Admin › System).",
+    "later": "Later",
+    "open": "Open",
+    "quit": "Quit instead"
   },
   "shell": {
     "shortcut": "Your computer on this PC",
@@ -76,6 +79,13 @@
     "software": "processor"
   },
   "tray": {
+    "a_device": "A device",
+    "lent_to": "Lent to {name}",
+    "left": "{duration} left",
+    "no_computer": "No computers",
+    "no_computer_text": "Add yours: you'll find it here.",
+    "updating_short": "Updating…",
+    "restarting_short": "Restarting…",
     "tooltip": "KyberNow Link",
     "tooltip_session": "KyberNow Link · in session on {name}",
     "tooltip_sessions": "KyberNow Link · in session on {count} computers",
@@ -123,14 +133,26 @@
     "open": "Open KyberNow Link",
     "add": "Add a computer or a console",
     "join": "Join with a code",
-    "app_settings": "App settings",
     "app_update": "Version {version} available",
     "check_updates": "Check for updates",
     "account": "Account: {name}",
     "switch_account": "Switch account",
     "manage_account": "Manage account",
     "sign_out": "Sign out",
-    "quit": "Quit KyberNow Link"
+    "quit": "Quit KyberNow Link",
+    "count_on": "{count} online",
+    "count_off": "{count} offline",
+    "numbers": {
+      "1": "one",
+      "2": "two",
+      "3": "three",
+      "4": "four",
+      "5": "five",
+      "6": "six",
+      "7": "seven",
+      "8": "eight",
+      "9": "nine"
+    }
   },
   "station": {
     "in_session_title": "{device} is connected",

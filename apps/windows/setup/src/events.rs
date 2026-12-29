@@ -9,9 +9,8 @@ use crate::payload::Arch;
 pub enum CheckStatus {
     Running,
     Ok,
+    /// À regarder, sans empêcher d'installer (`note`).
     Warn,
-    Error,
-    Info,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -29,7 +28,8 @@ pub enum TaskStatus {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Event {
-    Check { id: String, status: CheckStatus, title: String, detail: String },
+    /// `value` : ce que ce PC a (« Windows 11 · 24H2 ») ; `note` : pourquoi il faut le regarder.
+    Check { id: String, status: CheckStatus, value: String, note: String },
     ChecksDone {
         arch: Arch,
         /// Version de KyberNow Link déjà installée (mise à jour).
@@ -38,13 +38,21 @@ pub enum Event {
         running: bool,
         /// Un raccourci est déjà sur le Bureau : l'option reste cochée.
         desktop: bool,
+        /// « Ouvrir à l'ouverture de session » : ce qui vaut, allumé la première fois.
+        login: bool,
         dir: String,
+        /// Le disque de ce dossier (« C: »), sa place libre et celle qu'il faut, en octets (0 : pas su).
+        drive: String,
+        free: u64,
+        needed: u64,
     },
     Task { id: String, status: TaskStatus },
     Progress { percent: f32 },
     Log { line: String },
     Done,
     Failed { task: String, message: String },
+    /// L'app et ses raccourcis sont retirés.
+    Removed,
     /// « Autre relais… » vérifié (`input` : ce qui a été saisi).
     RelayProbed {
         input: String,
@@ -62,7 +70,9 @@ pub enum Event {
 #[serde(tag = "cmd", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
     RunChecks,
-    Install { desktop: bool },
+    /// `login` : « Ouvrir à l'ouverture de session » ; rien, le choix déjà fait est gardé.
+    Install { desktop: bool, login: Option<bool> },
+    Uninstall { erase: bool },
     /// Ouvre l'app installée, puis ferme l'installateur.
     Launch,
     OpenUrl { url: String },

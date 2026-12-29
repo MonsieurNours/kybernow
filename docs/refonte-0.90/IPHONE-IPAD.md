@@ -40,7 +40,7 @@ Les pièces de l'accueil et de la connexion du Mac (`apps/macos/KyberNow/Cristal
 | Carte du compte, bandeau après un appairage, mise à jour de la Station | le bandeau sous l'ordinateur ; sur iPad, la carte du compte est au bout de la rangée |
 | Question des données mobiles, retirer, se déconnecter du compte | dialogues du système, inchangés |
 | Clavier de l'iPad : Entrée, ⌘, ⌘N, flèches | inchangés |
-| Lancement animé de 2,4 s | retiré ; le nouveau démarrage vient à l'étape 4 |
+| Lancement animé de 2,4 s | 640 ms : le bloc éteint de l'image fixe s'allume et rejoint sa place, puis l'accueil ([DEMARRAGE.md](DEMARRAGE.md)). Coupé avec « Réduire les animations » |
 
 ## Connexion et fin
 
@@ -63,3 +63,55 @@ Les pièces de l'accueil et de la connexion du Mac (`apps/macos/KyberNow/Cristal
 | Clavier de chiffres d'iOS sur un code PIN | un pavé dessiné par l'app : chiffres, Effacer, Valider, « Clavier complet » |
 | *Nouveau* : « Vous êtes toujours là ? » | l'avis des sessions oubliées. L'app en arrière-plan, rien ne peut prévenir : la session n'est pas fermée |
 | Glisser du bord haut, trois doigts, L1 + R1 + Start + Select, ⌃⌥⌘ | inchangés : ils ouvrent le tiroir |
+
+## Où est passé chaque réglage
+
+« Votre ordinateur » s'ouvre par-dessus l'accueil ou la session. Au téléphone, une liste de rubriques puis une page ; sur un iPad large, le menu à gauche. Les pages sont celles du Mac (`Reglages*.swift`), en une colonne au téléphone (`\.rgPhone`).
+
+| Aujourd'hui | Maintenant |
+|---|---|
+| Profil | Image, en haut |
+| Définition, fréquence, écran virtuel, format, texte net, HDR, débit, débit adaptatif, affichage des images, dernière image | Image |
+| Son, audio spatial, son en retard, micro, définition de la caméra | Son, micro et caméra |
+| Toucher, vitesse du pointeur, clavier tout seul, souris, stylet (iPad), manette à l'écran, manette vue par l'ordinateur, vibrations, combinaison, ⌘ en Ctrl, presse-papiers | Commandes. « ⌘ en Ctrl » : iPad, ou iPhone avec un clavier branché |
+| Transport de l'image | Image |
+| Reconnexion automatique | Connexion |
+| Réveil par le réseau | Veille et réveil |
+| Dernière session | Connexion |
+| Système, carte graphique, adresse, empreinte, certificat à comparer | la fiche de l'ordinateur |
+| Version de la Station, redémarrer, mettre à jour | Mise à jour |
+| Ouvrir Admin | en bas de la liste |
+| Compte de la Station, mot de passe refusé, retirer | la fiche |
+| *Nouveau* : réglages de l'ordinateur (écrans, veille, applications, invités, prêt, enregistrements, canal) | leurs rubriques, pour un appareil de confiance ([droits.md](../droits.md)) |
+
+| Réglages de l'app aujourd'hui | Maintenant |
+|---|---|
+| Comptes, autre relais, réglages synchronisés, code de l'appareil, iCloud | Comptes |
+| Revoir l'accueil, langue, données mobiles, disposition du clavier, clavier Apple ISO | Général ; *nouveau* : clair, sombre ou comme le système |
+| Écran, décodage, sortie du son, réseau, réglage du HDR, micro, écho | Cet iPhone, Cet iPad ; *nouveau* : essayer sa manette |
+| Liste des raccourcis, rappel à chaque session | Raccourcis |
+| Comptes et consoles PlayStation | PlayStation |
+| Version, journal | À propos ; *nouveau* : licences |
+
+Le canal des versions et la mise à jour de l'app restent au Mac : sur iPhone et iPad, elle vient de l'App Store ou de la source d'installation.
+
+## Premiers pas, ajout, prêt, consoles
+
+Les parcours, leurs textes et leurs règles sont ceux du Mac (`Parcours*.swift`, `Pret*.swift`, `Console*.swift`). `TouchJourney.swift` les pose sur la scène de l'iPhone et de l'iPad ; une fenêtre du Mac devient une feuille au téléphone.
+
+| Aujourd'hui | Maintenant |
+|---|---|
+| Fiche d'ajout à onglets (réseau, code, lien, adresse, iCloud, PlayStation) | une liste de ce qui est sur le réseau, puis « Un lien », « Une adresse » ; le code ne part qu'à l'ordinateur choisi |
+| Scanner un QR code | en bas au téléphone, ou depuis la liste ; ouvre l'ajout, l'invitation ou le prêt selon le code |
+| Rejoindre avec un code | sa page, avec l'attente et la réponse de l'hôte |
+| Compte KyberNow, autre relais, accès demandé | leurs pages, à la place de l'accueil |
+| Carte d'un ordinateur prêté | sa page à l'accueil : disponible, occupé, prêté, verrouillé, éteint, et le créneau |
+| Attente de l'hôte, refus, sans réponse | à côté du bloc, dans la session |
+| Fin d'un prêt | plein cadre, sur la dernière image |
+| Prêter : code, demande, préavis | la fenêtre « Prêter » ; la demande et le préavis se posent sur l'image pendant une session |
+| Console à associer, comptes, envoyer, recevoir | leurs feuilles, depuis la console, l'ajout ou les réglages de l'app |
+| Réglages d'une console | une page : image, clavier et souris (iPad), manette, console |
+| Partie : barre, statistiques, champ du clavier | la poignée et le tiroir d'une session ; la connexion et l'échec à côté de la stèle |
+| Partie toujours couchée sur iPhone | comme on le tient ; couché dès que la manette à l'écran est affichée |
+
+Pas encore : l'essai de la manette d'une console et l'écran en plus sont dessinés, et resteront hors de l'app jusqu'à leur fonction (`Available.swift`).

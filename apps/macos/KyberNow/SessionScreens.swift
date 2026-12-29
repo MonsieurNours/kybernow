@@ -10,6 +10,111 @@ import AppKit
 import KyberKit
 import SwiftUI
 
+/// Ce qui se pose sur l'image pendant une session, au journal : chaque ouverture et chaque
+/// fermeture, avec l'écran et sa fréquence, pour les rapprocher du journal du système.
+/// Jamais le texte d'un avis : il peut nommer quelqu'un.
+@MainActor
+struct OverlayLog {
+    private var shown: [String: Date] = [:]
+
+    mutating func note(_ now: Set<String>, on window: NSWindow?) {
+        guard now != Set(shown.keys) else { return }
+        let place = Self.place(window)
+        for name in now.subtracting(shown.keys).sorted() {
+            shown[name] = Date()
+            KyberLog.app.notice("sur l'image, ouvert : \(name, privacy: .public) (\(place, privacy: .public))")
+        }
+        for (name, since) in shown.sorted(by: { $0.key < $1.key }) where !now.contains(name) {
+            shown[name] = nil
+            KyberLog.app.notice("sur l'image, fermé : \(name, privacy: .public) après \(String(format: "%.1f", Date().timeIntervalSince(since)), privacy: .public) s (\(place, privacy: .public))")
+        }
+    }
+
+    /// « écran 5, 48 à 160 Hz variable, 6016 × 3384 réduit à 3840 × 2160, plein écran ».
+    static func place(_ window: NSWindow?) -> String {
+        guard let window else { return "sans fenêtre" }
+        guard let screen = window.screen else { return "hors écran" }
+        let slow = screen.maximumRefreshInterval > 0 ? Int((1 / screen.maximumRefreshInterval).rounded()) : 0
+        let rate = slow > 0 && slow < screen.maximumFramesPerSecond ? "\(slow) à \(screen.maximumFramesPerSecond) Hz variable" : "\(screen.maximumFramesPerSecond) Hz fixe"
+        let native = DisplayInfo.nativePixels(screen), drawn = (Int(screen.frame.width * screen.backingScaleFactor), Int(screen.frame.height * screen.backingScaleFactor))
+        let pixels = drawn.0 == native.width ? "\(native.width) × \(native.height) natif" : "\(drawn.0) × \(drawn.1) réduit à \(native.width) × \(native.height)"
+        return "écran \(DisplayInfo.displayID(screen) ?? 0), \(rate), \(pixels), \(window.styleMask.contains(.fullScreen) ? "plein écran" : "fenêtre")"
+    }
+}
+
+/// Les passages en plein écran, l'un après l'autre : une fenêtre n'entre ni ne sort tant que
+/// la précédente n'a pas fini. Le 29/12/2026, un écran à 160 Hz s'est déréglé pendant trois
+/// passages dans la même seconde, avant la première image ; le lien n'est pas prouvé.
+@MainActor
+final class FullScreenLine {
+    static let shared = FullScreenLine()
+
+    private struct Turn {
+        let window: NSWindow
+        let enters: Bool
+        let before: (() -> Void)?
+        let done: (() -> Void)?
+    }
+    private var waiting: [Turn] = []
+    private var current: Turn?
+    private var number = 0
+    private var observers: [NSObjectProtocol] = []
+
+    /// `before` : juste avant son tour (la fenêtre d'un écran de plus ne paraît qu'à ce moment-là).
+    func enter(_ window: NSWindow, before: (() -> Void)? = nil) {
+        waiting.append(Turn(window: window, enters: true, before: before, done: nil))
+        next()
+    }
+
+    /// `done` : une fois sortie, ou 3 s après le début de son tour (une sortie refusée).
+    /// Une entrée qui attendait encore est oubliée.
+    func leave(_ window: NSWindow, done: (() -> Void)? = nil) {
+        waiting.removeAll { $0.window === window && $0.enters }
+        waiting.append(Turn(window: window, enters: false, before: nil, done: done))
+        next()
+    }
+
+    /// Une transition de cette fenêtre est en cours ou attend son tour.
+    func holds(_ window: NSWindow) -> Bool { current?.window === window || waiting.contains { $0.window === window } }
+
+    private func next() {
+        guard current == nil, !waiting.isEmpty else { return }
+        let turn = waiting.removeFirst()
+        current = turn
+        number += 1
+        let mine = number
+        turn.before?()
+        guard turn.window.styleMask.contains(.fullScreen) != turn.enters else { return finish(mine) }
+        let center = NotificationCenter.default
+        observers = [turn.enters ? NSWindow.didEnterFullScreenNotification : NSWindow.didExitFullScreenNotification, NSWindow.willCloseNotification].map { name in
+            center.addObserver(forName: name, object: turn.window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.finish(mine) }
+            }
+        }
+        KyberLog.app.notice("plein écran : \(turn.enters ? "entrée" : "sortie", privacy: .public) (\(OverlayLog.place(turn.window), privacy: .public)), \(self.waiting.count) en attente")
+        turn.window.toggleFullScreen(nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.number == mine, self.current != nil else { return }
+            KyberLog.app.error("plein écran : pas fini en 3 s (\(OverlayLog.place(turn.window), privacy: .public)), la suivante passe")
+            self.finish(mine)
+        }
+    }
+
+    private func finish(_ mine: Int) {
+        guard number == mine, let turn = current else { return }
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        KyberLog.app.notice("plein écran : \(turn.enters ? "entrée" : "sortie", privacy: .public) finie (\(OverlayLog.place(turn.window), privacy: .public))")
+        // La suivante au tour de boucle d'après : AppKit finit d'abord celle-ci.
+        DispatchQueue.main.async { [self] in
+            guard number == mine, current != nil else { return }
+            current = nil
+            turn.done?()
+            next()
+        }
+    }
+}
+
 /// Un écran de ce Mac dans la session.
 @MainActor
 final class ScreenSurface {
@@ -74,8 +179,8 @@ final class ScreenSurface {
         window.delegate = delegate
         self.delegate = delegate
         self.window = window
-        window.orderFront(nil)
-        if separateSpaces { window.toggleFullScreen(nil) }
+        // Plein écran à son tour, et rien à l'écran d'ici là.
+        if separateSpaces { FullScreenLine.shared.enter(window) { window.orderFront(nil) } } else { window.orderFront(nil) }
     }
 
     /// Le fond s'insère sous ce qui est déjà posé par-dessus la vue (passage, barre).
@@ -113,15 +218,13 @@ final class ScreenSurface {
         guard owned, let window else { return }
         delegate?.onClose = nil
         // En plein écran (espaces séparés) : sortie d'abord, puis fermeture,
-        // 3 s au plus (une sortie refusée pendant une transition) ; retirée
-        // en plein écran, la fenêtre laissait un espace noir ou figé.
-        guard window.styleMask.contains(.fullScreen) else { return drop(window) }
-        delegate?.onExitFullScreen = { self.drop(window) }
-        window.toggleFullScreen(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.drop(window) }
+        // à son tour, 3 s au plus (une sortie refusée pendant une transition) ;
+        // retirée en plein écran, la fenêtre laissait un espace noir ou figé.
+        guard window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window) else { return drop(window) }
+        FullScreenLine.shared.leave(window) { self.drop(window) }
     }
 
-    /// Une fois : retenue forte rompue (`onExitFullScreen` vidé), fenêtre fermée.
+    /// Une fois : fenêtre fermée.
     private func drop(_ window: NSWindow) {
         guard window.isVisible || window.delegate != nil else { return }
         delegate?.onExitFullScreen = nil

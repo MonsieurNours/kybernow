@@ -223,13 +223,13 @@ fn allowed(who: Who, need: Need, path: Path) -> bool {
         Need::Connect => !matches!(who, Nobody | Borrower),
         Need::Consoles => !matches!(who, Nobody | Borrower | Invited),
         // Le laissez-passer ne passe pas par une page que sert le relais.
-        Need::Wake => !matches!(who, Nobody | Borrower | Invited) && path != Path::Page,
+        Need::Wake | Need::Near => !matches!(who, Nobody | Borrower | Invited) && path != Path::Page,
         Need::Admin | Need::Local | Need::Installer | Need::Screen => false,
         Need::Open => true,
     }
 }
 
-fn refused(status: StatusCode) -> bool {
+pub(crate) fn refused(status: StatusCode) -> bool {
     status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN
 }
 
@@ -294,6 +294,22 @@ async fn admin_et_l_ordinateur_restent_fermes_aux_appareils() {
                 let uri = crate::routes::tests::sample(route.path);
                 let (status, v) = call(&st.s, path, &route.method, &uri, &credentials(&st.s, &k, who), "{}").await;
                 assert!(refused(status), "{who:?} {path:?} {} {} : {status} {v}", route.method, route.path);
+            }
+        }
+    }
+}
+
+/// Les appareils proches demandent en plus la clé de l'appareil : un compte seul
+/// n'y passe jamais. Avec sa clé, chaque rôle et chaque voie : `near_api_tests.rs`.
+#[tokio::test]
+async fn les_appareils_proches_demandent_une_cle() {
+    let (st, k) = station_with_accounts();
+    for route in ROUTES.iter().filter(|r| r.need == Need::Near) {
+        let uri = crate::routes::tests::sample(route.path);
+        for who in WHO.into_iter().filter(|w| *w != Who::Borrower) {
+            for path in [Path::Lan, Path::Tunnel, Path::Page] {
+                let (status, v) = call(&st.s, path, &route.method, &uri, &credentials(&st.s, &k, who), "{}").await;
+                assert!(refused(status), "{who:?} {path:?} {uri} : {status} {v}");
             }
         }
     }

@@ -74,7 +74,7 @@ mod windows {
         // L'app se ferme d'elle-même juste après avoir lancé la mise à jour.
         let wait = Duration::from_secs(if update { 20 } else { 5 });
         let desktop = sys::has_desktop_shortcut();
-        match install::run_install(exe, desktop, wait, &emit) {
+        match install::run_install(exe, desktop, None, wait, &emit) {
             Ok(()) => {
                 if update {
                     let _ = sys::launch_app(&["--updated"]);

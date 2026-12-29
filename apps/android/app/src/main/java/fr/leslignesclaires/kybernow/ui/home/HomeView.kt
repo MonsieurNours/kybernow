@@ -155,14 +155,14 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
     ActionMenu(menu == "ordinateur" && item != null, item?.name.orEmpty(), "ordinateur", listOfNotNull(item?.second).plus(item?.more.orEmpty()).map { MenuEntry(it.title, it.icon, go = it.go) }, form, { setMenu("") }, bottom = bars.bottom)
     Dialog(
         menu == "quitter" && account != null, t.link("home.accountMenu.signOut"), { setMenu("") }, form, lead = stringResource(R.string.account_sign_out_confirm, account?.displayName.orEmpty()), bottom = bars.bottom,
-        acts = listOf(JourneyAct(stringResource(R.string.account_sign_out), Kind.Primary) { setMenu(""); account?.let(a.signOut) }, JourneyAct(t.link("start.common.cancel"), safe = true) { setMenu("") }),
+        acts = listOf(JourneyAct(stringResource(R.string.account_sign_out), Kind.Primary) { setMenu(""); account?.let(a.signOut) }, JourneyAct(t.link("start.common.cancel"), first = true) { setMenu("") }),
     )
     val busy = state.hosts.firstOrNull { (state.stationTasks[it.id] as? StationTask.Confirm)?.action == StationAction.UPDATE && it.id in state.fromOffer }
     val device = (busy?.let { state.stationTasks[it.id] } as? StationTask.Confirm)?.device
     val who = device?.let { t.link("start.update.isConnected", "appareil" to it) } ?: stringResource(R.string.station_in_session_unknown)
     Dialog(
         busy != null, who, { busy?.let(a.stationCancel) }, form, lead = t.link("start.update.theUpdateWillCutIts"), bottom = bars.bottom,
-        acts = listOf(JourneyAct(t.link("start.update.updateAnyway"), Kind.Primary) { busy?.let { a.stationUpdate(it, true) } }, JourneyAct(t.link("start.common.cancel"), safe = true) { busy?.let(a.stationCancel) }),
+        acts = listOf(JourneyAct(t.link("start.update.updateAnyway"), Kind.Primary) { busy?.let { a.stationUpdate(it, true) } }, JourneyAct(t.link("start.common.cancel"), first = true) { busy?.let(a.stationCancel) }),
     )
     // Le prénom que l'ami se donne maintenant, comme sur sa carte.
     fun named(b: BorrowedComputer?) = b?.let { state.friends[it.id]?.status?.host?.ifBlank { null } ?: it.host }.orEmpty()
@@ -181,6 +181,6 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
     val host = named(removing)
     Dialog(
         removing != null, stringResource(if (elides(host)) R.string.lend_remove_confirm_elided else R.string.lend_remove_confirm, host), { setRemoving(null) }, form, bottom = bars.bottom,
-        acts = listOf(JourneyAct(stringResource(R.string.station_remove_yes), Kind.Primary) { removing?.let(a.removeBorrowed); setRemoving(null) }, JourneyAct(t.link("start.common.cancel"), safe = true) { setRemoving(null) }),
+        acts = listOf(JourneyAct(stringResource(R.string.station_remove_yes), Kind.Primary) { removing?.let(a.removeBorrowed); setRemoving(null) }, JourneyAct(t.link("start.common.cancel"), first = true) { setRemoving(null) }),
     )
 }

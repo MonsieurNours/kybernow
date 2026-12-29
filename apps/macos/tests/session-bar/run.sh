@@ -22,7 +22,7 @@ cp "$MAC"/KyberNow/*.swift "$MAC"/KyberNow/Cristal/*.swift "$MAC"/../apple/Crist
     "$V3/swift/KyberNowTokens.swift" "$V3/swift/BlockProgram.swift" "$WORK/src/"
 # Le point d'entrée de l'app laisse sa place à celui de l'essai.
 sed -i '' 's/^@main$//' "$WORK/src/KyberNowApp.swift"
-cp "$HERE/main.swift" "$WORK/src/main.swift"
+cp "${KYBERNOW_BAR_MAIN:-$HERE/main.swift}" "$WORK/src/main.swift"
 xcrun xcstringstool compile "$MAC/KyberNow/Localizable.xcstrings" --output-directory "$APP/Resources"
 cp -R "$MAC/KyberNow/Fonts/." "$APP/Resources/"
 cp "$ROOT"/apps/core/src/i18n/ecrans/{link,session,settings,games,system}.*.json "$APP/Resources/"
@@ -39,7 +39,7 @@ cat > "$APP/Info.plist" <<P
 </dict></plist>
 P
 VENDOR="$MAC/Vendor"
-if ! xcrun swiftc -Onone -D DEBUG -swift-version 5 -target arm64-apple-macos15 -module-name KyberNow -suppress-warnings \
+if ! xcrun swiftc ${KYBERNOW_BAR_SPEED:--Onone} -D DEBUG -swift-version 5 -target arm64-apple-macos15 -module-name KyberNow -suppress-warnings \
     -F "$PRODUCTS" -framework KyberKit -framework Sparkle -I "$VENDOR/include" -I "$VENDOR/KyberNow/include" -I "$MAC/PyroWave/module" -I "$MAC/../block/include" \
     -L "$VENDOR/Frameworks" -lkybernow -Xlinker -rpath -Xlinker "$PRODUCTS" -Xlinker -rpath -Xlinker "$VENDOR/Frameworks" \
     -o "$APP/MacOS/Essai" "$WORK"/src/*.swift > "$WORK/log" 2>&1; then
@@ -47,7 +47,7 @@ if ! xcrun swiftc -Onone -D DEBUG -swift-version 5 -target arm64-apple-macos15 -
     echo "Compilation de l'essai ratée." >&2
     exit 1
 fi
-for l in fr:fr_FR en:en_US; do
+for l in $(echo ${KYBERNOW_BAR_LANGS:-fr:fr_FR en:en_US}); do
     echo "== ${l%%:*}"
     "$APP/MacOS/Essai" -demo YES -hdrScreen YES -AppleLanguages "(${l%%:*})" -AppleLocale "${l##*:}"
 done

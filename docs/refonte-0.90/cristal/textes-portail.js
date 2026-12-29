@@ -275,7 +275,7 @@ av.py|PyroWave|PyroWave
 av.pyV|Proposé|Offered
 av.pyN|Pas proposé|Not offered
 av.pyA|Un format d’image presque sans délai, qui demande cinq à dix fois plus de débit que HEVC. L’app le prend seule quand votre appareil est relié par câble.|A picture format with almost no delay, which needs five to ten times more bitrate than HEVC. The app picks it by itself when your device is wired.
-av.pyE|La carte graphique de cet ordinateur ne le permet pas : il lui faut Vulkan 1.3. HEVC et H.264 marchent normalement.|This computer’s graphics card doesn’t support it: it needs Vulkan 1.3. HEVC and H.264 work as usual.
+av.pyE|La carte graphique de cet ordinateur, ou son pilote, ne le permet pas : il lui faut Vulkan 1.3. HEVC et H.264 marchent normalement.|This computer’s graphics card, or its driver, doesn’t support it: it needs Vulkan 1.3. HEVC and H.264 work as usual.
 av.mi|Micro virtuel|Virtual microphone
 av.miV|VB-CABLE installé|VB-CABLE installed
 av.miN|Pas installé|Not installed

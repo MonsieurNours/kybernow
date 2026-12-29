@@ -150,6 +150,8 @@ class SessionModel: ObservableObject {
     @Published var lendNotice: LendNotice?
     /// La raison d'une fin par le prêt (« {hôte} a repris l'ordinateur. »).
     @Published var lendEndText: String?
+    /// Repris par l'hôte, rendu, ou fini.
+    private(set) var lendEnd: LendEnd?
     /// « Rendre l'ordinateur à {hôte} ? » est posé.
     @Published var giveBackAsked = false
     /// L'ami rend l'ordinateur : la fin est voulue.
@@ -241,6 +243,9 @@ class SessionModel: ObservableObject {
     func onStopped() {}
     /// Admin ou un autre appareil a fermé la session, sans donner de raison.
     func closedElsewhere() { end() }
+    /// Une demande arrive, l'enregistrement demandé d'ici commence : le son de l'app (docs/sons.md).
+    func requestKnocks(_ id: String) {}
+    func recordingBegins() {}
     /// Le panneau du partage, ou celui du prêt, est ouvert : une demande s'y voit déjà.
     var sharePanelOpen: Bool { false }
     var lendPanelOpen: Bool { false }
@@ -423,8 +428,7 @@ class SessionModel: ObservableObject {
             KyberLog.app.notice("caméra : \(offered ? "proposée" : "plus proposée", privacy: .public) par l'ordinateur")
             cameraOffered = offered
             if offered, host.cameraOffered != true, !isVisitor {
-                host.cameraOffered = true
-                store.update(host)
+                commit { $0.cameraOffered = true }
             }
             cameraOfferChanged(offered)
         }
@@ -443,8 +447,7 @@ class SessionModel: ObservableObject {
         engine.onPyroWaveFallback = { [weak self] _, text in self?.pyrowaveFallback(text) }
         engine.onEncoderCeiling = { [weak self] mbps in
             guard let self, !self.isVisitor else { return }
-            self.host.settings.encoderMax = mbps
-            self.store.update(self.host)
+            self.commit { $0.settings.encoderMax = mbps }
         }
         engine.onGameFullscreen = { game in
             KyberLog.app.notice("ordinateur : \(game ? "jeu en plein écran" : "pas de jeu en plein écran", privacy: .public)")
@@ -523,7 +526,7 @@ class SessionModel: ObservableObject {
     // MARK: - États du cœur
 
     /// Les états du cœur : l'image n'apparaît qu'après `revealDelay`, seule.
-    private func phaseChanged(_ p: SessionEngine.Phase) {
+    func phaseChanged(_ p: SessionEngine.Phase) {
         if case .failed = phase { return }
         engineStreaming = p == .streaming
         if p != .connecting, stationRestarting { stationRestarting = false }
@@ -585,8 +588,7 @@ class SessionModel: ObservableObject {
         }
         startedAt = Date()
         if !isVisitor {
-            host.lastSession = Date()
-            store.update(host)
+            commit { $0.lastSession = Date() }
         }
         revealed()
         padsUnavailableNotice()
@@ -678,6 +680,13 @@ class SessionModel: ObservableObject {
         engine?.restoreMode()
     }
 
+    /// Ce que la session change de son ordinateur, et rien d'autre : sur sa copie, et sur
+    /// celle de la liste. Les réglages s'ouvrent pendant la session : ce qu'on y change reste.
+    func commit(_ change: (inout Host) -> Void) {
+        change(&host)
+        if !isVisitor, let next = SessionRules.committed(change, on: store.host(host.id)) { store.update(next) }
+    }
+
     /// Profil changé en session : le cœur change le débit en direct, ou
     /// relance l'image pour le 4:4:4, le format ou le transport.
     func select(_ profile: Profile) {
@@ -688,8 +697,7 @@ class SessionModel: ObservableObject {
             runAutoTest()
             return
         }
-        host.settings.apply(profile)
-        store.update(host)
+        commit { $0.settings.apply(profile) }
         // Un profil choisi en session reprend la main sur « Passer en HEVC ».
         codecOverride = nil
         engine?.setSettings(engineSettings)
@@ -749,7 +757,9 @@ class SessionModel: ObservableObject {
     /// demande à rejoindre. » (6 s), qui ouvre le panneau du partage quand on
     /// le choisit ; rien si le panneau est déjà ouvert (la demande y est).
     private func requestArrived(_ request: ShareGuest) {
-        guard isLive, !sharePanelOpen else { return }
+        guard isLive else { return }
+        requestKnocks(request.id)
+        guard !sharePanelOpen else { return }
         show(notice: ShareText.requestNotice(request.name), for: 6, opensShare: true)
     }
 
@@ -763,7 +773,10 @@ class SessionModel: ObservableObject {
         guard isLive else { return }
         if request.slot {
             show(notice: LendText.slotStarts(request.name), for: 8)
-        } else if !lendPanelOpen {
+            return
+        }
+        requestKnocks(request.id)
+        if !lendPanelOpen {
             show(notice: LendText.wantsToBorrow(request.name), for: 8, opensLend: true)
         }
     }
@@ -780,6 +793,7 @@ class SessionModel: ObservableObject {
     /// voulue ; sinon son texte reste à l'écran.
     private func lendEnded(_ end: LendEnd, text: String) {
         guard isBorrower else { return }
+        lendEnd = end
         if end == .left {
             // Rendu ici : fin voulue. Rendu depuis le lanceur, sur l'ordinateur :
             // « Vous avez rendu l'ordinateur. » reste à l'écran, comme les autres fins.
@@ -846,7 +860,10 @@ class SessionModel: ObservableObject {
             do {
                 let next = try await console.recording(deviceId: ConsoleClient.thisDeviceID, record: record)
                 // L'état rendu tout de suite ; l'avis vient avec le signe de vie suivant.
-                if let next, next.available { self?.recording = next }
+                if let next, next.available {
+                    self?.recording = next
+                    if record, next.active { self?.recordingBegins() }
+                }
             } catch let failure as RecordingFailure {
                 if !failure.message.isEmpty { self?.show(notice: failure.message, for: 6) }
             } catch {
@@ -1004,13 +1021,10 @@ class SessionModel: ObservableObject {
     func recordEnd(last: CGImage?, hdr: Bool) {
         guard !isVisitor else { return }
         if let last { store.imagery.saveLast(last, for: host) }
-        if let revealedAt {
-            let m = streamMode
-            host.recordSession(start: revealedAt, latency: engine?.sessionLatency, width: m.width, height: m.height, refresh: m.refresh,
-                               codec: engineSettings.codec, mbps: host.settings.bitrate(width: m.width, height: m.height, refresh: m.refresh),
-                               route: path.transport, hdr: hdr)
-        }
-        store.update(host)
+        guard let revealedAt else { return }
+        let m = streamMode, latency = engine?.sessionLatency, codec = engineSettings.codec, route = path.transport
+        let mbps = host.settings.bitrate(width: m.width, height: m.height, refresh: m.refresh)
+        commit { $0.recordSession(start: revealedAt, latency: latency, width: m.width, height: m.height, refresh: m.refresh, codec: codec, mbps: mbps, route: route, hdr: hdr) }
     }
 
     // MARK: - Démonstrations

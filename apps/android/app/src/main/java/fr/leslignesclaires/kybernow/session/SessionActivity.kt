@@ -84,6 +84,7 @@ import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.model.screenDisplay
+import fr.leslignesclaires.kybernow.model.UiSound
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -279,6 +280,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
 
         state = SessionState(this, app.gamepads)
+        state.onRequest = { id -> app.sounds.play(UiSound.KNOCK, id) }
         app.gamepads.onRumbleWritten = state.padTimes::rumbleWritten
         app.gamepads.onScreenRumble = { o -> if (ui.padShown) haptics.rumble(o) }
         trial?.let(::applyTrial)
@@ -665,6 +667,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // « Stylet : Pression / Souris » de cet ordinateur (« Pression » pour un invité ou un emprunt) : dit au cœur juste
         // après le départ, qui le garde pour chaque chaîne d'entrées de la session.
         Native.sessionSetPenMode(handle, host.settings.pen)
+        // « Manette vue par les jeux » de cet ordinateur ; « Auto » pour un invité ou un emprunt, qui ne la règlent pas.
+        Native.setPadView(handle, host.settings.padView)
         // Micro retenu allumé pour cet ordinateur : dit au cœur juste après le départ ; l'autorisation perdue entre-temps
         // (« Seulement cette fois ») est redemandée, sans avis à l'arrivée.
         if (ui.micChoice) {
@@ -744,6 +748,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 }
                 if (!tv) launch { grip.follow(ui) }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
+                launch { state.mic.collect { app.sounds.microphone(state, it.lit) } }
+                // Avant que la sortie ne s'ouvre, ce qui est demandé.
+                if (tv) launch { state.audioOutput.collect { app.sounds.wide(state, (it?.first ?: audioChannels()) > 2) } }
+                launch { state.recording.collect { if (it?.active == true && clapping > android.os.SystemClock.uptimeMillis()) { clapping = 0; app.sounds.play(UiSound.CLAP) } } }
                 launch {
                     state.ended.collect { e ->
                         if (e == null) return@collect
@@ -998,6 +1006,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun onDestroy() {
         super.onDestroy()
+        if (::state.isInitialized) { app.sounds.microphone(state, false); app.sounds.wide(state, false) }
         KyberNowApp.instance.sessions.update { it - 1 }
         wifi.release()
         // `onCreate` s'arrête avant de construire quoi que ce soit quand la remise d'un invité est perdue (processus ou
@@ -1339,6 +1348,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(cb) }.isSuccess) linkWatch = cb
     }
 
+    override fun padChoice(): String? = if (handle != 0L) runCatching { Native.padChoice(handle) }.getOrNull() else null
+
     override fun retestAuto() {
         if (!hostSession) return
         app.autoTestAfterSession(host.id)
@@ -1358,6 +1369,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (now.codec != was.codec) { runCatching { Native.decoderForget() }; hevcInstead = false; ui.pyroChosen = now.codec == "pyrowave" }
         haptics.level = now.padHaptics
         if (now.autoKeyboard != was.autoKeyboard) Native.sessionSetAutoKeyboard(handle, now.autoKeyboard)
+        // La manette se reconnecte un instant.
+        if (now.padView != was.padView) Native.setPadView(handle, now.padView)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
         if (now.codec != was.codec || now.mbps != was.mbps || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
     }
@@ -1871,6 +1884,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Un appel à Admin pour l'enregistrement est en cours (un second toucher n'en lance pas un autre). */
     private var recordingBusy = false
+    /** Jusqu'à quand l'enregistrement demandé d'ici peut encore commencer (Clap, une fois) : passé ce délai, un autre l'a lancé. */
+    private var clapping = 0L
 
     /**
      * « Enregistrer » ou « Arrêter l'enregistrement » (docs/link-ui.md, « Enregistrement de la session ») : Admin lance ou
@@ -1885,10 +1900,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         recordingBusy = true
+        clapping = if (r.active) 0 else android.os.SystemClock.uptimeMillis() + 10_000
         lifecycleScope.launch {
             when (val reply = console().use { it.recording(app.device.id, !r.active) }) {
                 is Reply.Ok -> reply.value?.let { state.recording.value = it }
-                is Reply.Failed -> state.show(Capsule.RecordingNotice(reply.message.ifBlank { getString(R.string.add_unreachable) }), 6000)
+                is Reply.Failed -> { clapping = 0; state.show(Capsule.RecordingNotice(reply.message.ifBlank { getString(R.string.add_unreachable) }), 6000) }
             }
             recordingBusy = false
         }
