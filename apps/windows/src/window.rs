@@ -1322,25 +1322,37 @@ impl App {
         }
     }
 
-    /// Ce que l'ordinateur réserve : la taille du plus grand écran branché, et l'échelle des textes de la fenêtre.
-    /// Redit quand les écrans changent ; la même demande ne repart pas.
-    fn ask_follow(&self, session: &Session, win: &ScreenWin) {
-        let Some(m) = crate::displays::enumerate().into_iter().max_by_key(|m| i64::from(m.width) * i64::from(m.height)) else { return };
-        let scale = if unsafe { GetDpiForWindow(win.hwnd()) } >= 144 { 2 } else { 1 };
+    /// Ce que l'ordinateur réserve : la taille du plus grand écran branché, et l'échelle des textes de la fenêtre (de
+    /// l'écran où elle va s'ouvrir, tant qu'elle n'existe pas). Redit quand les écrans changent ; la même demande ne
+    /// repart pas.
+    fn ask_follow(&self, session: &Session, win: Option<&ScreenWin>) {
+        let monitors = crate::displays::enumerate();
+        let Some(m) = monitors.iter().max_by_key(|m| i64::from(m.width) * i64::from(m.height)) else { return };
+        let dpi = match win {
+            Some(w) => unsafe { GetDpiForWindow(w.hwnd()) },
+            None => {
+                let home = crate::system::home_monitor_key();
+                monitors.iter().find(|m| Some(&m.key) == home.as_ref()).unwrap_or(m).dpi
+            }
+        };
+        let scale = if dpi >= 144 { 2 } else { 1 };
+        log::info!("écran comme la fenêtre : {}×{} au plus, échelle {scale}", m.width, m.height);
         session.follow(Some(kybernow_core::console::FollowAsk { max_width: m.width as u32, max_height: m.height as u32, scale }));
     }
 
-    /// « Comme la fenêtre » choisi ou quitté (docs/ecran-fenetre.md).
+    /// « Comme la fenêtre » choisi ou quitté (docs/ecran-fenetre.md). Au départ, demandé avant que les fenêtres existent.
     pub fn follow_window(&self, session: &Session, on: bool) {
         self.follows.store(on, Ordering::Relaxed);
-        let win = self.primary_window().filter(|_| on);
-        let Some(win) = win else { return session.follow(None) };
-        self.ask_follow(session, &win);
+        if !on {
+            return session.follow(None);
+        }
+        let win = self.primary_window();
+        self.ask_follow(session, win.as_deref());
         // Pas encore montrée : elle le sera en plein écran, et l'image a déjà cette taille.
-        let full = win.is_fullscreen() || (self.fullscreen && !self.ever_shown.load(Ordering::Relaxed));
-        session.window_full_screen(full);
-        if !full {
-            let (w, h) = client_size(win.hwnd());
+        let shown = win.filter(|_| self.ever_shown.load(Ordering::Relaxed));
+        session.window_full_screen(shown.as_ref().map_or(self.fullscreen, |w| w.is_fullscreen()));
+        if let Some(w) = shown.filter(|w| !w.is_fullscreen()) {
+            let (w, h) = client_size(w.hwnd());
             session.window_size(w, h);
         }
     }
@@ -3122,7 +3134,7 @@ fn displays_changed(app: &Arc<App>) {
         s.set_screens(screens);
         // Un plus grand écran branché : la fenêtre peut grandir davantage.
         if let Some(w) = app.primary_window().filter(|w| app.follows(w)) {
-            app.ask_follow(s, &w);
+            app.ask_follow(s, Some(&w));
         }
     }
     // HDR allumé ou coupé, luminosités changées : chaque fenêtre relit son écran.
