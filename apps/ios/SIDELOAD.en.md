@@ -50,7 +50,7 @@ apps/ios/scripts/sideload.sh --team ABCDE12345 --full
 
 The script:
 1. downloads the KyberNow core and its libraries already built for iOS (`KyberSDK-iOS.zip`, attached to releases from 0.4.0 on: the latest one, or `--version X.Y.Z`), into `apps/ios/Vendor`; when they are already there (built locally, or downloaded on a previous run), it reuses them without downloading anything;
-2. prepares the Xcode project in your name (app identifier `kybernow.<your team>`, change it with `--bundle` if needed; an identifier ending in `.essai` installs “KyberNow 0.90 essai” next to your app, with an orange corner on its icon and its own computers);
+2. prepares the Xcode project in your name (app identifier `kybernow.<your team>`, change it with `--bundle` if needed; an identifier ending in `.essai` installs “0.90 essai” next to your app, with an orange corner on its icon and its own computers);
 3. builds the app (Release configuration, automatic signing); Xcode creates the signing profile itself;
 4. installs it on the connected device (`--device "iPad name"` if there are several).
 

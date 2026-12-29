@@ -82,7 +82,7 @@ s = s.replace("path: KyberNowIOS/KyberNowIOS.entitlements", "path: build/sideloa
 s = re.sub(r"\n      configs:\n(?:        .*\n)+", "\n", s)
 if bundle.endswith(".essai"):
     # À côté de l'app de tous les jours : un autre nom, et les liens restent à l'autre.
-    s = re.sub(r"CFBundleDisplayName: .*", 'CFBundleDisplayName: "KyberNow 0.90 essai"', s)
+    s = re.sub(r"CFBundleDisplayName: .*", 'CFBundleDisplayName: "0.90 essai"', s)
     # Son icône : la même, avec un coin orange (une couche de plus, sur les autres).
     import json, os, shutil
     here = os.path.dirname(src)
