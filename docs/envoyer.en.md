@@ -71,10 +71,23 @@ The same gesture, with “One window” and the list of open windows. The comput
 - **The list of windows and their pictures**: only for the device in session and the person at the computer.
 - **Input** goes straight to Kyber: Kyber is what holds it, through a `kynput` patch, not Admin or the app. At each event it checks that the followed window (its number and its program, never its title) is really there and in front. Otherwise the event is dropped, and whatever was held is released.
 - **The keyboard** only goes through when it is in front. System shortcuts never do.
-- **Menus, lists and dialogs** are other windows. A study, handed in before step 5, will say whether the system allows showing those that belong to this window, and only those. Otherwise they stay hidden, and the app says “A question is waiting on the computer”.
+- **Menus, lists and dialogs** are other windows: see below. When they are not visible, the app says “A question is waiting on the computer”.
 - **What you give**: the picture is limited to the window, not what the app can do. A terminal, a browser or a file manager gives access to much more. The request says so before sending, and offers “Picture only”.
 - **Window closed**: “‘Budget’ was closed.”, then the home screen. **Minimised**: the last frame stays, with “Reopen”.
 - **Sound** stays on the computer.
+
+### Showing its menus too
+
+The rule stays the same: nothing enters the picture without having been checked. From reading the systems, not tried yet:
+
+| Station | What the system offers | What we keep |
+|---|---|---|
+| Mac | `includeChildWindows`: child windows, with a filter tied to a display. The documentation does not say whether a menu is one | a filter that only includes windows named one by one: the one being sent, then its menus and dialogs |
+| Windows | `IncludeSecondaryWindows` (Windows 11 24H2): picks by style and position, without looking at the program | **ruled out**: another program's bubble could get in. A separate capture for each menu or dialog, placed in the picture |
+
+**What is allowed**: a window of the same program that belongs to the one being sent, or a menu opened while it is in front. It is added after that check, never before: it may appear one to three frames later. When in doubt, it stays hidden. Whatever sticks out of the window enlarges the picture towards emptiness, never towards the screen.
+
+**Before coding step 5**: try it on test windows, with a notification and another program's window on top. If one of them shows, even for a single frame, menus stay hidden.
 
 ## Rights
 

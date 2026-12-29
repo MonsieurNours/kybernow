@@ -156,7 +156,7 @@ When a display arrives or leaves, the system sometimes shifts windows that were 
 2. **just after**, it follows the windows for 1.5 s, long enough for the system to finish, then puts back those it changed, including any it may have placed on the new display;
 3. **on removal**, the extra display's windows come back first, each to its last place; then the same notes and the same return for the others.
 
-**What the person moved stays where they put it**: a window that changes while a mouse button is held is not put back. When in doubt, the Station touches nothing.
+**What the person moved stays where they put it**: a window that changes while a mouse button or a shortcut key is held is not put back. When in doubt, the Station touches nothing.
 
 **What remains impossible:**
 

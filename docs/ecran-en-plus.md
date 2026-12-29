@@ -156,7 +156,7 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 2. **juste après**, elle suit les fenêtres pendant 1,5 s, le temps que le système finisse, puis remet celles qu'il a changées, celles qu'il aurait posées sur le nouvel écran comprises ;
 3. **au retrait**, les fenêtres de l'écran en plus reviennent d'abord, chacune à sa dernière place ; puis même relevé et même remise pour les autres.
 
-**Ce que la personne a bougé reste où elle l'a mis** : une fenêtre qui change pendant qu'un bouton de la souris est enfoncé n'est pas remise. Dans le doute, la Station ne touche à rien.
+**Ce que la personne a bougé reste où elle l'a mis** : une fenêtre qui change pendant qu'un bouton de la souris ou une touche de raccourci est enfoncé n'est pas remise. Dans le doute, la Station ne touche à rien.
 
 **Ce qui reste impossible :**
 

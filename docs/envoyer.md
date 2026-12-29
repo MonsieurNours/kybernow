@@ -71,10 +71,23 @@ Le même geste, avec « Une fenêtre » et la liste des fenêtres ouvertes. L'or
 - **La liste des fenêtres et leurs images** : seulement pour l'appareil en session et la personne devant l'ordinateur.
 - **Les commandes** vont droit à Kyber : c'est lui qui les tient, par un correctif de `kynput`, pas Admin ni l'app. À chaque événement, il vérifie que la fenêtre suivie (son numéro et son programme, jamais son titre) est bien à cet endroit et au premier plan. Sinon l'événement se perd, et ce qui était tenu est relâché.
 - **Le clavier** ne passe que si elle est au premier plan. Les raccourcis du système ne passent jamais.
-- **Menus, listes et boîtes de dialogue** sont d'autres fenêtres. Une étude, rendue avant l'étape 5, dira si le système permet de montrer ceux qui appartiennent à cette fenêtre, et eux seuls. Sinon ils restent cachés, et l'app dit « Une question attend sur l'ordinateur ».
+- **Menus, listes et boîtes de dialogue** sont d'autres fenêtres : voir plus bas. Quand ils ne se voient pas, l'app dit « Une question attend sur l'ordinateur ».
 - **Ce que l'on donne** : l'image est limitée à la fenêtre, pas ce que l'app sait faire. Un terminal, un navigateur ou un gestionnaire de fichiers donne accès à bien plus. La demande le dit avant l'envoi, et propose « Image seule ».
 - **Fenêtre fermée** : « « Budget » a été fermée. », puis l'accueil. **Réduite** : la dernière image reste, avec « Rouvrir ».
 - **Le son** reste sur l'ordinateur.
+
+### Montrer aussi ses menus
+
+La règle reste la même : rien n'entre dans l'image sans avoir été vérifié. Lecture des systèmes, pas encore d'essai :
+
+| Station | Ce que le système propose | Ce que l'on retient |
+|---|---|---|
+| Mac | `includeChildWindows` : les fenêtres enfants, avec un filtre lié à un écran. La documentation ne dit pas si un menu en est une | un filtre qui n'inclut que des fenêtres nommées une à une : celle que l'on envoie, puis ses menus et ses boîtes de dialogue |
+| Windows | `IncludeSecondaryWindows` (Windows 11 24H2) : choisit d'après le style et la position, sans regarder le programme | **écarté** : une bulle d'un autre programme pourrait entrer. Une capture à part pour chaque menu ou boîte de dialogue, posée dans l'image |
+
+**Ce qui est permis** : une fenêtre du même programme, qui appartient à celle que l'on envoie, ou un menu ouvert pendant qu'elle est au premier plan. Elle est ajoutée après cette vérification, jamais avant : elle peut apparaître une à trois images plus tard. Un doute, et elle reste cachée. Ce qui dépasse de la fenêtre agrandit l'image vers le vide, jamais vers l'écran.
+
+**Avant de coder l'étape 5** : l'essayer sur des fenêtres d'essai, avec une notification et la fenêtre d'un autre programme posées dessus. Si l'une d'elles paraît, ne serait-ce qu'une image, les menus restent cachés.
 
 ## Droits
 
