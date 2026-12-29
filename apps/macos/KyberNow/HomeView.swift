@@ -273,7 +273,7 @@ private struct HomeStage: View {
                 ConsoleEndColumn(end: end) {
                     app.homePage = .home
                     guard let c = playstation.console(end.console) else { return }
-                    end.rests || playstation.status(c) == .standby ? playstation.wakeAndPlay(c, app: app) : playstation.play(c, app: app)
+                    playstation.resume(c, app: app, rests: end.rests)
                 } home: { app.homePage = .home }
                     .modifier(Column(layout: l, top: 232, x: 536, width: 704))
             case let .password(id):

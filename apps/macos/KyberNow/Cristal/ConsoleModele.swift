@@ -115,6 +115,8 @@ final class ConsoleSheets: ObservableObject {
             if case let .success(r) = result { done = store.paired(found, registered: r, account: account.id) }
             guard mine == turn else { return }
             busy = false
+            // Le compte associé, pas celui qu'on regarderait entre-temps.
+            self.account = account
             if let done { pairedID = done.id; app.selectedID = done.id; return go(.paired) }
             guard case let .failure(e) = result else { return }
             if e == .account { go(.refused) } else { error = Self.words(e) }

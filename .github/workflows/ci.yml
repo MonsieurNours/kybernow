@@ -179,6 +179,9 @@ jobs:
       # Prêt : empreinte et mot de passe de l'ami, réponse de l'hôte, fin du prêt, avis d'inactivité.
       - name: Essai d'apps/macos/tests/lend
         run: apps/macos/tests/lend/run.sh
+      # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.
+      - name: Essai d'apps/macos/tests/consoles
+        run: apps/macos/tests/consoles/run.sh
 
   tvos:
     name: App Apple TV (simulateur)
