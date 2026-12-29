@@ -225,9 +225,19 @@ struct LastEnd {
     at: u64,
 }
 
+/// La dernière vidéo enregistrée, pour l'icône (« L'enregistrement est prêt »).
+#[derive(Debug, Clone, Serialize)]
+struct LastVideo {
+    /// Secondes Unix.
+    ended_at: u64,
+    seconds: u64,
+    file: String,
+}
+
 #[derive(Default)]
 pub struct Recorder {
     state: Mutex<(Option<Active>, Option<LastEnd>)>,
+    last_video: Mutex<Option<LastVideo>>,
     /// Un lancement ou un arrêt à la fois.
     busy: tokio::sync::Mutex<()>,
 }
@@ -243,6 +253,12 @@ impl Recorder {
 
     pub fn active(&self) -> bool {
         self.state.lock().unwrap().0.is_some()
+    }
+
+    /// Essais : comme si une vidéo s'enregistrait.
+    #[cfg(test)]
+    pub fn pretend(&self, on: bool) {
+        self.state.lock().unwrap().0 = on.then(|| Active { started_at_ms: now_ms(), by: None, files: Vec::new(), bytes: 0 });
     }
 
     fn current_files(&self) -> Vec<String> {
@@ -263,6 +279,21 @@ pub fn for_session(s: &AppState) -> Value {
         "elapsed": active.as_ref().map(|a| now.saturating_sub(a.started_at_ms) / 1000),
         "started_at": active.as_ref().map(|a| a.started_at_ms),
         "last_end": last,
+    })
+}
+
+/// Pour l'icône de l'ordinateur (`/api/local/state`) : l'enregistrement en
+/// cours, où vont les vidéos, et la dernière. Jamais montré aux appareils : le
+/// dossier et le nom du fichier restent sur l'ordinateur.
+pub fn for_icon(s: &AppState) -> Value {
+    let chosen = settings(s).folder;
+    let started = s.recording.state.lock().unwrap().0.as_ref().map(|a| a.started_at_ms);
+    json!({
+        "active": started.is_some(),
+        "elapsed": started.map(|at| now_ms().saturating_sub(at) / 1000),
+        "folder": folder(s),
+        "default_folder": chosen.is_none(),
+        "last": s.recording.last_video.lock().unwrap().clone(),
     })
 }
 
@@ -399,6 +430,11 @@ fn ended(s: &AppState, reason: EndReason) {
     };
     let Some(active) = active else { return };
     let seconds = now_ms().saturating_sub(active.started_at_ms) / 1000;
+    if !matches!(reason, EndReason::DiskFull | EndReason::Write | EndReason::Codec)
+        && let Some(file) = active.files.first()
+    {
+        *s.recording.last_video.lock().unwrap() = Some(LastVideo { ended_at: now_ms() / 1000, seconds, file: file.clone() });
+    }
     tracing::info!("enregistrement terminé ({reason:?}, {seconds} s, {} octets, {:?})", active.bytes, active.files);
     let msg = match reason {
         EndReason::DiskFull | EndReason::Write => Msg::new("events.recordingDiskFull"),

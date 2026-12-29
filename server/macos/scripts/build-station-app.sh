@@ -181,6 +181,8 @@ APP="$OUT/KyberNow Station.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/kyber" "$APP/Contents/Resources/licenses"
 cp "$MENUBAR" "$APP/Contents/MacOS/KyberNow Station"
+# Le panneau de l'icône et ses images (server/tray/panel, brand/v3).
+"$ROOT/server/macos/menubar/build.sh" --resources "$APP/Contents/Resources"
 cp "$KYAPP"/Contents/MacOS/{kycontroller,kyavserver,kynputserver,kybernow-pyrowave-check} "$APP/Contents/MacOS/"
 # L'outil par lequel Admin essaie l'encodeur (docs/profil-auto.md), contre le
 # FFmpeg de Kyber (rootfs) ; avec KYBER_FROM_APP, celui de l'app donnée s'il y est.

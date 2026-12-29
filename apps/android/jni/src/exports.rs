@@ -729,6 +729,28 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetM
     })
 }
 
+// MARK: - Sessions inactives (docs/sessions-inactives.md)
+
+/// « Rester », et toute action que l'ordinateur ne reçoit pas.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionStay(_: Env, _: JClass, h: jlong) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.stay();
+        }
+    })
+}
+
+/// La personne est prévenue de l'avis `id` d'`onIdle`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionIdleWarned(_: Env, _: JClass, h: jlong, id: jlong) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.idle_warned(id as u64);
+        }
+    })
+}
+
 // MARK: - Clavier de l'appareil (docs/clavier-automatique.md)
 
 /// L'ouverture automatique, en cours de session : clavier physique branché

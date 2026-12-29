@@ -20,6 +20,8 @@ use crate::relay::Via;
 use crate::rights::{self, Role};
 use crate::routes::{Need, ROUTES, Route};
 
+#[path = "idle_tests.rs"]
+mod idle;
 #[path = "wake_tests.rs"]
 mod wake;
 
