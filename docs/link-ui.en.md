@@ -1124,7 +1124,8 @@ The Mac and Windows apps have an icon next to the clock: in the menu bar on the 
 
 - **Drawing**: the KyberNow Link symbol alone (the `now` state of [brand/v2](../brand/v2/README.en.md)), in a single colour: a template image on the Mac (the system tints it), white or black depending on the taskbar theme on Windows. It does not look like the KyberNow Station icon (the coloured tile and its badge): a PC that has both shows two icons. In a session, the symbol lights up (a distinct variant, legible at small size). Tooltip: « KyberNow Link » / “KyberNow Link”, in a session « KyberNow Link · en session sur {nom} » / “KyberNow Link · in session on {name}”, on several computers « KyberNow Link · en session sur {n} ordinateurs » / “KyberNow Link · in session on {n} computers”.
 - **Drawing on the Mac since 0.90**: seven states, in a single colour, legible without it (`brand/v3/produits/icones-systeme/mac`). Several at once, the first in this list: a request is waiting, recording, lent, in session, update, no computer online, idle. The tooltip and VoiceOver say the state.
-- **Click**: on the Mac, a click opens the **panel**, a right click (or Ctrl + click) the menu. On Windows, a right or left click opens the same menu (on a left click, after Windows' double-click delay); a double click opens the window.
+- **Click**: on the Mac, a click opens the **panel**, a right click (or Ctrl + click) the menu.
+- **Windows, since 0.90**: the signs and states of “States of the icon next to the clock”, below. Left click, the panel, at once; right click, the menu; double click, the window. The panel shows the session and its measurements, the computers with their command, the latest games and apps, then “Open KyberNow Link”, “Add or join” and “Account, settings, quit”. One filled command at a time; none when it has something else to say first (update, request, lent computer). A computer's name opens its page: profile, settings, Admin, Station. The session's commands are grouped under “Session controls”; a guest and a friend have them in the session bar and in the menu. “Keep sound” only with another session.
 
 ### Panel (Mac)
 
@@ -1436,7 +1437,7 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **One row under the chosen computer**: "Continue" (the last one opened, with its date and length), the favourites, the recent ones. "See all": search, and a filter by source when there are two or more.
 - **One click opens the session and starts the title**, ahead of the "At session start" app. Computer off: wake it, keep the title, open it once it answers.
 - **No row**: older Station, titles turned off, nothing allowed. The block takes the space.
-- **Say where the title is**, without ever holding up the session: a short notice per step, kept while the title is on its way, shown as an error if it won't open. Open: nothing, you can see it.
+- **Say where the title is**, without ever holding up the session: a short notice per step (five seconds, never kept over the picture), shown as an error if it won't open. Open: nothing, you can see it.
 - **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no button, no favourite, and with the computer off, no "Choose a title…".
 - A title's name never goes into a log or a system notification.
 - **No picture**: the initials in white on a diagonal gradient, one tint out of eight (`tint`), in this order: `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.

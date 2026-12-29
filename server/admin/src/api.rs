@@ -2098,7 +2098,7 @@ const TAKEOVER_WAIT: Duration = Duration::from_secs(7);
 #[derive(Deserialize, Default)]
 struct HeartbeatBody {
     /// L'appareil a-t-il montré une image de cette session ? Absent : l'app
-    /// ne le dit pas (avant 0.90, client web).
+    /// ne le dit pas (avant 0.90, client web, ou app cachée).
     #[serde(default)]
     picture: Option<bool>,
     /// Latence médiane des dernières secondes, en millisecondes.
@@ -2210,8 +2210,8 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     }
     let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
-    if let (Some(device), Some(seen), true) = (device, body.picture, active) {
-        s.display.picture(device, seen);
+    if let (Some(device), true) = (device, active) {
+        s.display.picture(device, body.picture, std::time::Instant::now());
     }
     let observed = if active { s.display.observed() } else { None };
     let mut answer = json!({

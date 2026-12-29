@@ -34,6 +34,12 @@ pub enum Cmd {
     Watch(String),
     Wake(String),
     Retry(String),
+    /// « Reprendre » un ordinateur prêté ; vrai : tout de suite, pendant le préavis.
+    TakeBack(String, bool),
+    /// Une demande d'emprunt : l'ordinateur, la demande, acceptée ou non.
+    Answer(String, String, bool),
+    /// Un jeu ou une app : l'ordinateur, le titre.
+    Title(String, String),
     /// Ordinateur et profil (`jeu`, `bureau`, `max`).
     Profile(String, &'static str),
     Settings(String),
@@ -46,6 +52,10 @@ pub enum Cmd {
     Join,
     AppSettings,
     CheckUpdates,
+    /// La version de l'app qui attend s'installe.
+    Install,
+    /// « Plus tard » : la mise à jour de l'app ne se propose plus dans l'icône jusqu'au prochain lancement.
+    Later,
     /// Compte KyberNow (sa clé) : « Changer de compte ».
     SwitchAccount(String),
     /// « Gérer le compte » : sa page sur le relais, dans le navigateur.
@@ -156,6 +166,18 @@ pub struct Session {
     /// du cœur (« Enregistrer la session », « Arrêter l'enregistrement
     /// (02:14) ») et si elle est choisissable (coupé dans Admin : inactive).
     pub recording: Option<(String, bool)>,
+    /// Depuis combien de secondes la session s'enregistre.
+    pub recorded: Option<u64>,
+    /// Sa dernière image, pour le panneau.
+    pub picture: Option<String>,
+    /// Session d'emprunt : l'ami qui prête, et le temps qui reste (« 1 h 20 min »).
+    pub borrow: Option<Borrow>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Borrow {
+    pub host: String,
+    pub left: Option<String>,
 }
 
 /// Les mots d'une session de qui regarde (catalogue du cœur).
@@ -215,10 +237,48 @@ pub struct Computer {
     /// L'app connaît ses cartes réseau : « Réveiller l'ordinateur ».
     pub can_wake: bool,
     pub waking: bool,
+    /// L'ordinateur qui a envoyé la demande de réveil.
+    pub waking_by: Option<String>,
     /// `None` : Station trop ancienne, ou pas encore vue.
     pub station: Option<Station>,
     /// Ordinateur d'un compte avec le droit « Regarder » : « Regarder ».
     pub watch: Option<Watch>,
+    /// Prêté à un ami.
+    pub lent: Option<Lent>,
+    /// Sa dernière image, à l'adresse que les pages de l'app savent lire.
+    pub picture: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Lent {
+    pub name: String,
+    /// « 22:00 » ; `None` : sans fin prévue.
+    pub until: Option<String>,
+    /// Le préavis court déjà : « Reprendre » le finit tout de suite.
+    pub ending: bool,
+}
+
+/// Une demande d'emprunt qui attend la réponse de l'hôte.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Ask {
+    pub computer: String,
+    pub request: String,
+    /// « Sam veut emprunter l'ordinateur », puis les conditions.
+    pub title: String,
+    pub text: String,
+}
+
+/// Un jeu ou une app ouvert récemment, sur l'un des ordinateurs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Recent {
+    pub computer: String,
+    pub on: String,
+    pub title: String,
+    pub name: String,
+    pub image: Option<String>,
+    /// Sans image : ses initiales, et la couleur de son dessin.
+    pub initials: String,
+    pub tint: u8,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -235,8 +295,13 @@ pub struct State {
     pub app_update: Option<String>,
     /// Les comptes KyberNow connectés sur ce PC.
     pub accounts: Vec<Account>,
+    /// Les ordinateurs dont la session s'ouvre.
+    pub connecting: Vec<String>,
     /// « Raccourcis » (texte du cœur, `shortcuts.entry`), après « Statistiques ».
     pub shortcuts: String,
+    /// Les demandes d'emprunt, et les quatre derniers jeux et apps de tous les ordinateurs.
+    pub asks: Vec<Ask>,
+    pub recents: Vec<Recent>,
 }
 
 /// Un compte KyberNow connecté : « Compte : {nom} ».
@@ -261,78 +326,49 @@ impl State {
 }
 
 /// Dans l'ordre de l'accueil ; Auto sans test gardé ouvre le panneau du test.
-const PROFILES: [&str; 4] = ["jeu", "bureau", "max", "auto"];
+pub const PROFILES: [&str; 4] = ["jeu", "bureau", "max", "auto"];
 /// Dans l'ordre des réglages de l'ordinateur.
 const MOUSE_MODES: [&str; 3] = ["auto", "bureau", "jeu"];
 
 /// Le menu, de haut en bas.
 pub fn build(s: &State, tr: Tr) -> Vec<Item> {
     let mut out = Vec::new();
+    let link = |key: &str, args: &[(&str, &str)]| tr(&format!("linkMenu.{key}"), args);
     // Avec plusieurs ordinateurs : pour la session de la fenêtre active.
     if let Some(session) = s.active_session() {
         let id = &session.id;
-        match session.guest {
-            // Invité d'un partage : son titre et son rôle (« Spectateur », « Joueur »).
-            Some(role) => {
-                out.push(Item::inactive(match &session.watch {
-                    Some(w) => w.title.clone(),
-                    None => tr("share.guest_on", &[("name", &session.name)]),
-                }));
-                out.push(Item::inactive(tr(crate::sharing::role_label(role), &[])));
-            }
-            None => out.push(Item::inactive(tr("tray.in_session", &[("name", &session.name)]))),
-        }
+        out.push(Item::inactive(session_title(session, tr)));
         out.push(Item::inactive(measures(session, tr)));
-        if !session.multi {
-            out.push(Item::Line {
-                text: tr("tray.fullscreen", &[]),
-                cmd: Some(Cmd::Fullscreen(id.clone())),
-                enabled: true,
-                mark: if session.fullscreen { Mark::Check } else { Mark::None },
-                default: false,
-            });
+        // Celle d'un invité ou d'un emprunt n'a pas d'ordinateur dans la liste : « Afficher » est ici.
+        if !own(session) {
+            out.push(Item::line(tr("tray.show", &[]), Some(Cmd::Show(id.clone()))));
         }
-        // Un invité n'a la souris que s'il a le clavier et la souris.
-        if session.guest.is_none_or(crate::sharing::has_keyboard_mouse) {
-            let modes = MOUSE_MODES
-                .iter()
-                .map(|m| Item::Line {
-                    text: tr(&format!("tray.mouse_modes.{m}"), &[]),
-                    cmd: Some(Cmd::Mouse(id.clone(), m)),
-                    enabled: true,
-                    mark: if session.mouse == *m { Mark::Radio } else { Mark::None },
-                    default: false,
-                })
-                .collect();
-            out.push(Item::Sub { text: tr("tray.mouse", &[]), key: None, checked: false, dot: None, items: modes });
-        }
-        out.push(Item::line(tr("tray.statistics", &[]), Some(Cmd::Statistics(id.clone()))));
-        // « Raccourcis », juste après « Statistiques » (docs/link-ui.md, « Raccourcis »).
-        out.push(Item::line(s.shortcuts.clone(), Some(Cmd::Shortcuts(id.clone()))));
-        // Puis, pour l'hôte d'une Station qui enregistre, l'enregistrement.
-        if session.guest.is_none()
-            && let Some((text, enabled)) = &session.recording
-        {
-            out.push(Item::Line { text: text.clone(), cmd: Some(Cmd::Recording(id.clone())), enabled: *enabled, mark: Mark::None, default: false });
-        }
-        let leave = match (&session.watch, session.guest.is_some()) {
-            (Some(w), _) => w.stop.clone(),
-            (None, true) => tr("share.leave", &[]),
-            (None, false) => tr("tray.disconnect", &[]),
-        };
-        out.push(Item::line(leave, Some(Cmd::Disconnect(id.clone()))));
+        out.push(Item::line(leave(session, tr), Some(Cmd::Disconnect(id.clone()))));
+        out.push(Item::Sub { text: link("sessionControls", &[]), key: None, checked: false, dot: None, items: controls(s, session, tr) });
+        out.push(Item::Separator);
+    }
+    for a in &s.asks {
+        let answer = |yes: bool| Some(Cmd::Answer(a.computer.clone(), a.request.clone(), yes));
+        let items = vec![Item::line(tr("request.accept", &[]), answer(true)), Item::line(tr("request.decline", &[]), answer(false))];
+        out.push(Item::Sub { text: a.title.clone(), key: None, checked: false, dot: None, items });
+    }
+    if !s.asks.is_empty() {
         out.push(Item::Separator);
     }
     for c in &s.computers {
         let (state, dot) = status(c);
         let state = tr(&format!("tray.{}", state.code()), &[]);
         out.push(Item::Sub {
-            text: tr("tray.computer", &[("name", &c.name), ("state", &state)]),
+            text: tr("tray.computer", &[("name", &c.name), ("state", &c.lent.as_ref().map_or(state, |l| lent_text(l, tr)))]),
             key: Some(c.id.clone()),
             checked: s.session(&c.id).is_some(),
             dot: Some(dot),
             items: computer(s, c, tr),
         });
+    }
+    if !s.recents.is_empty() {
+        let items = s.recents.iter().map(|r| Item::line(tr("tray.computer", &[("name", &r.name), ("state", &r.on)]), Some(Cmd::Title(r.computer.clone(), r.title.clone())))).collect();
+        out.push(Item::Sub { text: link("recentGamesAndApps", &[]), key: None, checked: false, dot: None, items });
     }
     if !s.computers.is_empty() {
         out.push(Item::Separator);
@@ -349,13 +385,119 @@ pub fn build(s: &State, tr: Tr) -> Vec<Item> {
     out.push(Item::Line { text: tr("tray.open", &[]), cmd: Some(Cmd::Open), enabled: true, mark: Mark::None, default: true });
     out.push(Item::line(tr("tray.add", &[]), Some(Cmd::Add)));
     out.push(Item::line(tr("tray.join", &[]), Some(Cmd::Join)));
-    out.push(Item::line(tr("tray.app_settings", &[]), Some(Cmd::AppSettings)));
+    out.push(Item::line(tr("linkMenu.appSettings", &[]), Some(Cmd::AppSettings)));
     out.push(match &s.app_update {
-        Some(v) => Item::line(tr("tray.app_update", &[("version", v)]), Some(Cmd::AppSettings)),
+        Some(v) => Item::line(link("kybernowLinkIsReady", &[("version", v)]), Some(Cmd::AppSettings)),
         None => Item::line(tr("tray.check_updates", &[]), Some(Cmd::CheckUpdates)),
     });
     out.push(Item::Separator);
     out.push(Item::line(tr("tray.quit", &[]), Some(Cmd::Quit)));
+    out
+}
+
+/// Une clé des maquettes (`screens.rs`), pas du catalogue de l'app.
+pub fn screen_key(key: &str) -> bool {
+    ["linkMenu.", "request.", "status.", "page.", "notification.", "linuxDownload.", "confirm."].iter().any(|p| key.starts_with(p))
+}
+
+/// Ce que cet appareil peut demander à la Station d'un ordinateur, par le chemin du moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reach {
+    pub admin: bool,
+    pub restart: bool,
+    pub update: bool,
+}
+
+/// Hors de chez vous : pas d'Admin dans le navigateur. Par le relais (une session de cet ordinateur y passe, même s'il
+/// répond sur le réseau), ni redémarrage ni mise à jour, sauf si la Station les ouvre par ce chemin. Les réglages de
+/// l'ordinateur en disent la raison à la place.
+pub fn reach(c: &Computer) -> Reach {
+    let on = c.online == Some(true);
+    let direct = on && !c.away;
+    let (restart, update) = if c.via_relay { (on && c.far.0, on && c.far.1) } else { (direct, direct) };
+    Reach { admin: direct, restart, update }
+}
+
+/// « 18 h », « 18 h 30 » ; “6 PM”, “6:30 PM”.
+pub fn clock(lang: kybernow_core::i18n::Lang, hour: u16, minute: u16) -> String {
+    if lang == kybernow_core::i18n::Lang::Fr {
+        return if minute == 0 { format!("{hour}\u{a0}h") } else { format!("{hour}\u{a0}h\u{a0}{minute:02}") };
+    }
+    let (half, h) = (if hour < 12 { "AM" } else { "PM" }, (hour + 11) % 12 + 1);
+    if minute == 0 { format!("{h}\u{a0}{half}") } else { format!("{h}:{minute:02}\u{a0}{half}") }
+}
+
+/// Une session d'un ordinateur de l'app, pas celle d'un invité ni d'un emprunt.
+pub fn own(session: &Session) -> bool {
+    session.guest.is_none() && session.borrow.is_none()
+}
+
+/// « En session sur {nom} », « Invité sur {nom} », « Prêté par {ami} », « Regarder {nom} ».
+pub fn session_title(session: &Session, tr: Tr) -> String {
+    match (&session.watch, &session.borrow, session.guest) {
+        (Some(w), ..) => w.title.clone(),
+        (_, Some(b), _) => tr("linkMenu.lentBy", &[("personne", &b.host)]),
+        (.., Some(_)) => tr("linkMenu.guestOn", &[("ordinateur", &session.name)]),
+        _ => tr("linkMenu.inSessionOn", &[("n", &session.name)]),
+    }
+}
+
+/// La commande qui finit cette session.
+pub fn leave(session: &Session, tr: Tr) -> String {
+    match (&session.watch, &session.borrow, session.guest) {
+        (Some(w), ..) => w.stop.clone(),
+        (_, Some(_), _) => tr("linkMenu.giveTheComputerBack", &[]),
+        (.., Some(_)) => tr("linkMenu.leaveTheShare", &[]),
+        _ => tr("linkMenu.disconnect", &[]),
+    }
+}
+
+/// « Prêté à {ami} jusqu'à 22:00 ».
+pub fn lent_text(l: &Lent, tr: Tr) -> String {
+    match &l.until {
+        Some(at) => tr("linkMenu.lentToUntil", &[("personne", &l.name), ("heure", at)]),
+        None => tr("tray.lent_to", &[("name", &l.name)]),
+    }
+}
+
+/// « Commandes de la session » : ce qui s'y règle sans ouvrir la barre.
+fn controls(s: &State, session: &Session, tr: Tr) -> Vec<Item> {
+    let id = &session.id;
+    let mut out = Vec::new();
+    let check = |text: String, cmd: Cmd, on: bool| Item::Line { text, cmd: Some(cmd), enabled: true, mark: if on { Mark::Check } else { Mark::None }, default: false };
+    if !session.multi {
+        out.push(check(tr("tray.fullscreen", &[]), Cmd::Fullscreen(id.clone()), session.fullscreen));
+    }
+    // Un invité n'a la souris que s'il a le clavier et la souris.
+    if session.guest.is_none_or(crate::sharing::has_keyboard_mouse) {
+        let modes = MOUSE_MODES
+            .iter()
+            .map(|m| Item::Line {
+                text: tr(&format!("tray.mouse_modes.{m}"), &[]),
+                cmd: Some(Cmd::Mouse(id.clone(), m)),
+                enabled: true,
+                mark: if session.mouse == *m { Mark::Radio } else { Mark::None },
+                default: false,
+            })
+            .collect();
+        out.push(Item::Sub { text: tr("tray.mouse", &[]), key: None, checked: false, dot: None, items: modes });
+    }
+    // Sur un écran HDR seulement (docs/link-ui.md, « HDR »).
+    if let Some(on) = session.hdr {
+        out.push(check(tr("tray.hdr", &[]), Cmd::Hdr(id.clone()), on));
+    }
+    // À partir de deux sessions, comme dans la barre.
+    if s.sessions.len() >= 2 {
+        out.push(check(tr("tray.keep_sound", &[]), Cmd::KeepSound(id.clone()), session.keep_sound));
+    }
+    out.push(Item::line(tr("tray.statistics", &[]), Some(Cmd::Statistics(id.clone()))));
+    out.push(Item::line(s.shortcuts.clone(), Some(Cmd::Shortcuts(id.clone()))));
+    // Pour l'hôte d'une Station qui enregistre.
+    if own(session)
+        && let Some((text, enabled)) = &session.recording
+    {
+        out.push(Item::Line { text: text.clone(), cmd: Some(Cmd::Recording(id.clone())), enabled: *enabled, mark: Mark::None, default: false });
+    }
     out
 }
 
@@ -386,6 +528,7 @@ impl Seen {
 /// un réveil, un redémarrage ou une mise à jour de la Station.
 pub fn status(c: &Computer) -> (Seen, Dot) {
     match c.online {
+        Some(true) if c.lent.is_some() => (Seen::Online, Dot::Warn),
         Some(true) if c.away => (Seen::Away, Dot::Ok),
         Some(true) => (Seen::Online, Dot::Ok),
         Some(false) if c.waking || c.station.as_ref().is_some_and(|st| st.busy.is_some()) => (Seen::Offline, Dot::Warn),
@@ -412,6 +555,8 @@ pub enum Pick {
     Retry,
     /// La Station redémarre ou s'installe : inactif, il revient de lui-même.
     Busy,
+    /// Prêté à un ami : le reprendre ; vrai, son préavis court déjà.
+    TakeBack(bool),
 }
 
 impl Pick {
@@ -424,6 +569,7 @@ impl Pick {
             Pick::Waking => "waking",
             Pick::Retry => "retry",
             Pick::Busy => "busy",
+            Pick::TakeBack(_) => "take_back",
         }
     }
 }
@@ -432,6 +578,8 @@ pub fn pick(s: &State, c: &Computer) -> Pick {
     let busy = c.station.as_ref().is_some_and(|st| st.busy.is_some());
     if s.session(&c.id).is_some() {
         Pick::Show
+    } else if let (Some(l), Some(true)) = (&c.lent, c.online) {
+        Pick::TakeBack(l.ending)
     } else if c.online == Some(false) && busy {
         Pick::Busy
     } else if c.online == Some(false) && c.waking {
@@ -445,19 +593,23 @@ pub fn pick(s: &State, c: &Computer) -> Pick {
     }
 }
 
-/// « 11,6 ms · 60 i/s · 80 Mbit/s » (la latence comme dans la barre de
-/// session, au dixième) ; « — » pour ce qui n'est pas encore mesuré. Un
-/// invité n'a pas de débit demandé (l'image est celle de l'hôte).
-fn measures(s: &Session, tr: Tr) -> String {
+/// « 11,6 ms · 60 i/s · 80 Mbit/s » (la latence comme dans la barre de session, au dixième) ; « — » pour ce qui n'est
+/// pas encore mesuré. Un invité a son rôle, un emprunt le temps qui reste : pas de débit, l'image est celle de l'hôte.
+pub fn measures(s: &Session, tr: Tr) -> String {
     let dash = || "—".to_string();
     let decimal = tr("tray.decimal", &[]);
     let latency = s.latency_ms.map(|v| format!("{v:.1}").replace('.', &decimal)).unwrap_or_else(dash);
     let fps = s.fps.map(|v| v.to_string()).unwrap_or_else(dash);
-    if s.guest.is_some() {
-        return tr("tray.measures_guest", &[("latency", &latency), ("fps", &fps)]);
-    }
-    let mbps = s.mbps.map(|v| v.to_string()).unwrap_or_else(dash);
-    tr("tray.measures", &[("latency", &latency), ("fps", &fps), ("mbps", &mbps)])
+    let first = match (&s.borrow, s.guest) {
+        (Some(b), _) => b.left.as_ref().map(|left| tr("tray.left", &[("duration", left)])),
+        (None, Some(role)) => Some(tr(crate::sharing::role_label(role), &[])),
+        (None, None) => {
+            let mbps = s.mbps.map(|v| v.to_string()).unwrap_or_else(dash);
+            return tr("tray.measures", &[("latency", &latency), ("fps", &fps), ("mbps", &mbps)]);
+        }
+    };
+    let numbers = tr("tray.measures_guest", &[("latency", &latency), ("fps", &fps)]);
+    first.map_or(numbers.clone(), |f| format!("{f} · {numbers}"))
 }
 
 /// Le sous-menu d'un ordinateur.
@@ -480,30 +632,24 @@ pub fn computer(s: &State, c: &Computer, tr: Tr) -> Vec<Item> {
         mark: Mark::None,
         default: false,
     };
-    match pick(s, c) {
+    let pick = pick(s, c);
+    match pick {
         Pick::Show => {
-            // En session : « Afficher », « Garder le son » (à partir de deux
-            // sessions, comme dans la barre), « Se déconnecter », puis le reste.
-            let keep = s.session(&c.id).is_some_and(|x| x.keep_sound);
             out.push(Item::line(tr("tray.show", &[]), Some(Cmd::Show(c.id.clone()))));
-            if s.sessions.len() >= 2 {
-                out.push(Item::Line {
-                    text: tr("tray.keep_sound", &[]),
-                    cmd: Some(Cmd::KeepSound(c.id.clone())),
-                    enabled: true,
-                    mark: if keep { Mark::Check } else { Mark::None },
-                    default: false,
-                });
+            // Une autre session que celle du haut : son son se garde ici.
+            if s.sessions.len() >= 2 && s.active_session().is_some_and(|a| a.id != c.id) {
+                let keep = s.session(&c.id).is_some_and(|x| x.keep_sound);
+                out.push(Item::Line { text: tr("tray.keep_sound", &[]), cmd: Some(Cmd::KeepSound(c.id.clone())), enabled: true, mark: if keep { Mark::Check } else { Mark::None }, default: false });
             }
             out.push(Item::line(tr("tray.disconnect", &[]), Some(Cmd::Disconnect(c.id.clone()))));
-            out.push(Item::Separator);
         }
+        Pick::TakeBack(now) => out.push(Item::line(tr("linkMenu.takeBack", &[]), Some(Cmd::TakeBack(c.id.clone(), now)))),
         Pick::Waking => out.push(Item::inactive(tr("tray.waking", &[]))),
         Pick::Wake => out.push(Item::line(tr("tray.wake", &[]), Some(Cmd::Wake(c.id.clone())))),
         Pick::Retry => out.push(Item::line(tr("tray.retry", &[]), Some(Cmd::Retry(c.id.clone())))),
         // Droit « Regarder » seul : « Regarder » à la place de « Se connecter ».
         Pick::Busy | Pick::Connect(_) if c.watch.as_ref().is_some_and(|w| w.only) => {
-            let enabled = matches!(pick(s, c), Pick::Connect(true));
+            let enabled = matches!(pick, Pick::Connect(true));
             out.push(watch(enabled));
         }
         // La Station redémarre ou s'installe : l'ordinateur revient de lui-même.
@@ -518,6 +664,7 @@ pub fn computer(s: &State, c: &Computer, tr: Tr) -> Vec<Item> {
         }
     }
 
+    out.push(Item::Separator);
     let mut profiles: Vec<Item> = PROFILES
         .iter()
         .map(|p| Item::Line {
@@ -532,18 +679,9 @@ pub fn computer(s: &State, c: &Computer, tr: Tr) -> Vec<Item> {
         profiles.push(Item::Line { text: profile_name("custom"), cmd: None, enabled: false, mark: Mark::Radio, default: false });
     }
     out.push(Item::Sub { text: tr("tray.profile", &[]), key: None, checked: false, dot: None, items: profiles });
-    // En session sur un écran HDR : « HDR », cochable, près du profil (docs/link-ui.md, « HDR »).
-    if let Some(on) = s.session(&c.id).and_then(|x| x.hdr) {
-        out.push(Item::Line { text: tr("tray.hdr", &[]), cmd: Some(Cmd::Hdr(c.id.clone())), enabled: true, mark: if on { Mark::Check } else { Mark::None }, default: false });
-    }
     out.push(Item::line(tr("tray.settings", &[]), Some(Cmd::Settings(c.id.clone()))));
 
-    // Hors de chez vous : pas d'Admin dans le navigateur. Par le relais (une session de cet ordinateur y passe, même
-    // s'il répond sur le réseau), ni redémarrage ni mise à jour, sauf si la Station les ouvre par ce chemin. Les
-    // réglages de l'ordinateur en disent la raison à la place.
-    let online = c.online == Some(true) && !c.away;
-    let on = c.online == Some(true);
-    let (restart, update) = if c.via_relay { (on && c.far.0, on && c.far.1) } else { (online, online) };
+    let Reach { admin: online, restart, update } = reach(c);
     let station = c.station.as_ref().filter(|_| restart || update || busy.is_some());
     if online || station.is_some() {
         out.push(Item::Separator);
@@ -579,6 +717,45 @@ pub fn computer(s: &State, c: &Computer, tr: Tr) -> Vec<Item> {
     out
 }
 
+/// L'état que l'icône montre : un seul signe à la fois (docs/refonte-0.90/SYSTEME.md). Dans l'ordre des tracés de la marque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Idle,
+    Session,
+    /// L'ordinateur prêté à un ami, ou celui qu'un ami prête.
+    Lent,
+    Recording,
+    Update,
+    /// Une demande attend une réponse.
+    Attention,
+    /// Aucun ordinateur en ligne.
+    Stopped,
+}
+
+impl Look {
+    #[cfg(test)]
+    pub const ALL: [Look; 7] = [Look::Idle, Look::Session, Look::Lent, Look::Recording, Look::Update, Look::Attention, Look::Stopped];
+}
+
+/// S'ils se cumulent : attention, enregistrement, prêté, session, mise à jour, aucun en ligne, repos.
+pub fn look(s: &State) -> Look {
+    if !s.asks.is_empty() {
+        Look::Attention
+    } else if s.sessions.iter().any(|x| x.recorded.is_some()) {
+        Look::Recording
+    } else if s.sessions.iter().any(|x| x.borrow.is_some()) || s.computers.iter().any(|c| c.lent.is_some() && c.online == Some(true)) {
+        Look::Lent
+    } else if !s.sessions.is_empty() {
+        Look::Session
+    } else if s.app_update.is_some() {
+        Look::Update
+    } else if !s.computers.is_empty() && s.computers.iter().all(|c| c.online == Some(false)) {
+        Look::Stopped
+    } else {
+        Look::Idle
+    }
+}
+
 /// Infobulle de l'icône.
 pub fn tooltip(s: &State, tr: Tr) -> String {
     match s.sessions.as_slice() {
@@ -600,7 +777,7 @@ mod tests {
 
     /// Les textes de l'app, comme `i18n::tr` (élision comprise).
     fn tr(lang: Lang) -> impl Fn(&str, &[(&str, &str)]) -> String {
-        move |key, params| crate::text::fill(&APP.tr(lang, key, &[]), params, lang == Lang::Fr)
+        move |key, params| if screen_key(key) { crate::screens::text(lang, key, params) } else { crate::text::fill(&APP.tr(lang, key, &[]), params, lang == Lang::Fr) }
     }
 
     /// Le menu en lignes de texte : `[x]` coché, `(o)` choix rond, `~` inactif,
@@ -672,13 +849,40 @@ mod tests {
     }
 
     const BOTTOM_FR: [&str; 7] =
-        ["Ouvrir KyberNow Link *", "Ajouter un ordinateur ou une console", "Rejoindre avec un code", "Réglages de l'app", "Rechercher des mises à jour", "---", "Quitter KyberNow Link"];
+        ["Ouvrir KyberNow Link *", "Ajouter un ordinateur ou une console", "Rejoindre avec un code", "Réglages de l’app", "Rechercher des mises à jour", "---", "Quitter KyberNow Link"];
+
+    /// Un seul signe : le plus pressant.
+    #[test]
+    fn un_signe_a_la_fois() {
+        let off = State { computers: vec![salon()], ..Default::default() };
+        assert_eq!((look(&State::default()), look(&off)), (Look::Idle, Look::Stopped));
+        let mut s = State { computers: vec![atelier(), salon()], app_update: Some("0.91.0".into()), ..Default::default() };
+        assert_eq!(look(&s), Look::Update);
+        s.sessions.push(session_atelier());
+        assert_eq!(look(&s), Look::Session);
+        s.computers[0].lent = Some(Lent { name: "Sam".into(), ..Default::default() });
+        assert_eq!(look(&s), Look::Lent);
+        s.sessions[0].recorded = Some(3);
+        assert_eq!(look(&s), Look::Recording);
+        s.asks.push(Ask::default());
+        assert_eq!(look(&s), Look::Attention);
+    }
+
+    /// Prêté : « Reprendre » à la place de « Se connecter », jamais une session qui le couperait.
+    #[test]
+    fn prete_a_un_ami() {
+        let lent = Computer { lent: Some(Lent { name: "Sam".into(), until: Some("22:00".into()), ending: false }), ..atelier() };
+        let l = lines(&State { computers: vec![lent.clone()], ..Default::default() }, Lang::Fr);
+        assert_eq!(l[..3], ["{ambre} Atelier — Prêté à Sam jusqu’à 22:00 >", "  Reprendre", "  ---"]);
+        assert!(!l.iter().any(|x| x.contains("Se connecter")), "{l:?}");
+        assert_eq!(pick(&State::default(), &Computer { online: Some(false), can_wake: true, ..lent }), Pick::Wake);
+    }
 
     #[test]
     fn sans_ordinateur() {
         assert_eq!(lines(&State::default(), Lang::Fr), BOTTOM_FR);
         let en = lines(&State { app_update: Some("0.5.3".into()), ..Default::default() }, Lang::En);
-        assert_eq!(en, ["Open KyberNow Link *", "Add a computer or a console", "Join with a code", "App settings", "Version 0.5.3 available", "---", "Quit KyberNow Link"]);
+        assert_eq!(en, ["Open KyberNow Link *", "Add a computer or a console", "Join with a code", "App settings", "KyberNow Link 0.5.3 is ready", "---", "Quit KyberNow Link"]);
     }
 
     #[test]
@@ -687,6 +891,7 @@ mod tests {
         let mut expected = vec![
             "{vert} Atelier — En ligne >",
             "  Se connecter (Jeu)",
+            "  ---",
             "  Profil >",
             "    (o) Jeu",
             "    Bureau",
@@ -699,6 +904,7 @@ mod tests {
             "  Mettre à jour la Station (0.5.3)",
             "{rouge} Bureau-Salon — Hors ligne >",
             "  Réveiller l'ordinateur",
+            "  ---",
             "  Profil >",
             "    Jeu",
             "    (o) Bureau",
@@ -767,7 +973,7 @@ mod tests {
     }
 
     fn session_atelier() -> Session {
-        Session { id: "a".into(), name: "Atelier".into(), latency_ms: Some(11.6), fps: Some(60), mbps: Some(80), fullscreen: true, multi: false, mouse: "jeu".into(), keep_sound: false, hdr: None, guest: None, watch: None, recording: None }
+        Session { id: "a".into(), name: "Atelier".into(), latency_ms: Some(11.6), fps: Some(60), mbps: Some(80), fullscreen: true, multi: false, mouse: "jeu".into(), ..Default::default() }
     }
 
     #[test]
@@ -780,36 +986,38 @@ mod tests {
         };
         let l = lines(&s, Lang::Fr);
         assert_eq!(
-            l[..11],
+            l[..12],
             [
                 "~En session sur Atelier",
                 "~11,6 ms · 60 i/s · 80 Mbit/s",
-                "[x] Plein écran",
-                "Souris >",
-                "  Auto",
-                "  Souris du bureau",
-                "  (o) Souris des jeux",
-                "Statistiques",
-                "Raccourcis",
                 "Se déconnecter",
+                "Commandes de la session >",
+                "  [x] Plein écran",
+                "  Souris >",
+                "    Auto",
+                "    Souris du bureau",
+                "    (o) Souris des jeux",
+                "  Statistiques",
+                "  Raccourcis",
                 "---"
             ]
         );
         // L'ordinateur de la session est coché, son sous-menu commence par
         // Afficher et Se déconnecter (« Garder le son » à partir de deux
         // sessions) ; l'autre se connecte (plusieurs ordinateurs à la fois).
-        assert_eq!(l[11..15], ["[x] {vert} Atelier — En ligne >", "  Afficher", "  Se déconnecter", "  ---"]);
+        assert_eq!(l[12..16], ["[x] {vert} Atelier — En ligne >", "  Afficher", "  Se déconnecter", "  ---"]);
         assert!(!l.iter().any(|x| x.contains("Garder le son")));
         let other = l.iter().position(|x| x == "{vert} Bureau-Salon — En ligne >").unwrap();
         assert_eq!(l[other + 1], "  Se connecter (Bureau)");
         let en = lines(&s, Lang::En);
         assert_eq!(
-            en[..10],
-            ["~In session on Atelier", "~11.6 ms · 60 fps · 80 Mbit/s", "[x] Full screen", "Mouse >", "  Auto", "  Desktop mouse", "  (o) Game mouse", "Statistics", "Shortcuts", "Disconnect"]
+            en[..11],
+            ["~In session on Atelier", "~11.6 ms · 60 fps · 80 Mbit/s", "Disconnect", "Session controls >", "  [x] Full screen", "  Mouse >", "    Auto", "    Desktop mouse", "    (o) Game mouse", "  Statistics", "  Shortcuts"]
         );
         // Choisir un mode : la commande porte l'ordinateur et le mode.
         let menu = build(&s, &tr(Lang::Fr));
-        let Item::Sub { items, .. } = &menu[3] else { panic!("sous-menu Souris") };
+        let Item::Sub { items, .. } = &menu[3] else { panic!("sous-menu des commandes") };
+        let Item::Sub { items, .. } = &items[1] else { panic!("sous-menu Souris") };
         assert!(matches!(&items[0], Item::Line { cmd: Some(Cmd::Mouse(id, "auto")), .. } if id == "a"));
         // Mesures pas encore arrivées.
         let mut early = s.clone();
@@ -817,7 +1025,7 @@ mod tests {
         early.sessions[0].fps = None;
         early.sessions[0].fullscreen = false;
         let l = lines(&early, Lang::Fr);
-        assert_eq!(l[1..3], ["~— ms · — i/s · 80 Mbit/s", "Plein écran"]);
+        assert_eq!((l[1].as_str(), l[4].as_str()), ("~— ms · — i/s · 80 Mbit/s", "  Plein écran"));
         assert_eq!(tooltip(&s, &tr(Lang::Fr)), "KyberNow Link · en session sur Atelier");
         assert_eq!(tooltip(&s, &tr(Lang::En)), "KyberNow Link · in session on Atelier");
         assert_eq!(tooltip(&State::default(), &tr(Lang::Fr)), "KyberNow Link");
@@ -832,14 +1040,14 @@ mod tests {
         state.allowed = true;
         let s = State { sessions: vec![Session { recording: Some((state.menu_item(lang), true)), ..session_atelier() }], ..Default::default() };
         let l = lines(&s, lang);
-        let at = l.iter().position(|x| x == "Statistiques").unwrap();
-        assert_eq!(l[at + 1..at + 4], ["Raccourcis", "Enregistrer la session", "Se déconnecter"]);
+        let at = l.iter().position(|x| x == "  Statistiques").unwrap();
+        assert_eq!(l[at + 1..at + 4], ["  Raccourcis", "  Enregistrer la session", "---"]);
         let mut c = Vec::new();
         cmds(&build(&s, &tr(lang)), &mut c);
         assert!(c.contains(&Cmd::Recording("a".into())));
         // Coupé dans Admin : inactive.
         let off = State { sessions: vec![Session { recording: Some((state.menu_item(lang), false)), ..session_atelier() }], ..Default::default() };
-        assert!(lines(&off, lang).contains(&"~Enregistrer la session".to_string()));
+        assert!(lines(&off, lang).contains(&"  ~Enregistrer la session".to_string()));
         // Station qui n'enregistre pas, ou invité : rien.
         assert!(!lines(&State { sessions: vec![session_atelier()], ..Default::default() }, lang).iter().any(|x| x.contains("Enregistr")));
         let guest = State { sessions: vec![Session { recording: Some(("Enregistrer la session".into(), true)), ..guest_session(ShareRole::Spectator) }], ..Default::default() };
@@ -855,14 +1063,14 @@ mod tests {
             ..Default::default()
         };
         let fr = lines(&s, Lang::Fr);
-        assert_eq!(fr[..4], ["~En session sur Atelier", "~11,6 ms · 60 i/s · 120 Mbit/s", "Souris >", "  (o) Auto"]);
+        assert_eq!(fr[3..6], ["Commandes de la session >", "  Souris >", "    (o) Auto"]);
         assert!(!fr.iter().any(|l| l.contains("Plein écran")));
         let en = lines(&s, Lang::En);
         assert!(!en.iter().any(|l| l.contains("Full screen")));
         // Un seul écran : comme avant.
         let mut one = s.clone();
         one.sessions[0].multi = false;
-        assert!(lines(&one, Lang::Fr).iter().any(|l| l == "[x] Plein écran"));
+        assert!(lines(&one, Lang::Fr).iter().any(|l| l == "  [x] Plein écran"));
     }
 
     #[test]
@@ -874,13 +1082,9 @@ mod tests {
             fps: Some(120),
             mbps: Some(60),
             fullscreen: false,
-            multi: false,
             mouse: "auto".into(),
             keep_sound: true,
-            hdr: None,
-            guest: None,
-            watch: None,
-            recording: None,
+            ..Default::default()
         };
         let s = State {
             sessions: vec![session_atelier(), salon_session],
@@ -891,18 +1095,18 @@ mod tests {
         };
         let fr = lines(&s, Lang::Fr);
         // Le haut du menu : la session de la fenêtre active.
-        assert_eq!(fr[..3], ["~En session sur Bureau-Salon", "~4,2 ms · 120 i/s · 60 Mbit/s", "Plein écran"]);
-        // Les deux ordinateurs en session sont cochés ; Garder le son coché
-        // pour Bureau-Salon.
+        assert_eq!(fr[..5], ["~En session sur Bureau-Salon", "~4,2 ms · 120 i/s · 60 Mbit/s", "Se déconnecter", "Commandes de la session >", "  Plein écran"]);
+        assert!(fr.contains(&"  [x] Garder le son".to_string()));
+        // Les deux ordinateurs en session sont cochés ; « Garder le son » de l'autre est dans son sous-menu.
         let a = fr.iter().position(|x| x == "[x] {vert} Atelier — En ligne >").unwrap();
         assert_eq!(fr[a + 1..a + 4], ["  Afficher", "  Garder le son", "  Se déconnecter"]);
         let b = fr.iter().position(|x| x == "[x] {vert} Bureau-Salon — En ligne >").unwrap();
-        assert_eq!(fr[b + 1..b + 4], ["  Afficher", "  [x] Garder le son", "  Se déconnecter"]);
+        assert_eq!(fr[b + 1..b + 4], ["  Afficher", "  Se déconnecter", "  ---"]);
         let c = fr.iter().position(|x| x == "{vert} Studio — En ligne >").unwrap();
         assert_eq!(fr[c + 1], "  Se connecter (Jeu)");
         let en = lines(&s, Lang::En);
         let b = en.iter().position(|x| x == "[x] {vert} Bureau-Salon — Online >").unwrap();
-        assert_eq!(en[b + 1..b + 4], ["  Show", "  [x] Keep sound", "  Disconnect"]);
+        assert_eq!(en[b + 1..b + 3], ["  Show", "  Disconnect"]);
         // Les commandes portent l'ordinateur.
         let mut c = Vec::new();
         cmds(&build(&s, &tr(Lang::Fr)), &mut c);
@@ -923,17 +1127,13 @@ mod tests {
         assert_eq!(pick(&State::default(), &Computer { can_wake: false, ..offline.clone() }).code(), "retry");
         assert_eq!(pick(&State::default(), &Computer { waking: true, ..offline.clone() }).code(), "waking");
         assert_eq!(status(&Computer { waking: true, ..offline }), (Seen::Offline, Dot::Warn));
-        // HDR : la ligne cochable, près du profil, seulement sur un écran HDR.
+        // HDR : la ligne cochable des commandes de la session, seulement sur un écran HDR.
         assert!(!fr.iter().any(|l| l.contains("HDR")));
         let mut hdr = s.clone();
         hdr.sessions[0].hdr = Some(false);
         hdr.sessions[1].hdr = Some(true);
         let fr = lines(&hdr, Lang::Fr);
-        let a = fr.iter().position(|x| x == "[x] {vert} Atelier — En ligne >").unwrap();
-        let b = fr.iter().position(|x| x == "[x] {vert} Bureau-Salon — En ligne >").unwrap();
-        let after = |i: usize| fr[i..].iter().position(|l| l.trim_start().ends_with("HDR")).map(|p| fr[i + p].trim_start().to_string());
-        assert_eq!(after(a).as_deref(), Some("HDR"), "Atelier : HDR éteint");
-        assert_eq!(after(b).as_deref(), Some("[x] HDR"), "Bureau-Salon : HDR allumé");
+        assert_eq!(fr.iter().filter(|l| l.contains("HDR")).collect::<Vec<_>>(), ["  [x] HDR"]);
         let mut c = Vec::new();
         cmds(&build(&hdr, &tr(Lang::En)), &mut c);
         assert!(c.contains(&Cmd::Hdr("b".into())));
@@ -951,15 +1151,9 @@ mod tests {
             name: "Atelier".into(),
             latency_ms: Some(9.0),
             fps: Some(60),
-            mbps: None,
-            fullscreen: false,
-            multi: false,
             mouse: "auto".into(),
-            keep_sound: false,
-            hdr: None,
             guest: Some(role),
-            watch: None,
-            recording: None,
+            ..Default::default()
         }
     }
 
@@ -1009,7 +1203,7 @@ mod tests {
             ..guest_session(ShareRole::Spectator)
         };
         let fr = lines(&State { sessions: vec![session], computers: vec![atelier()], ..Default::default() }, lang);
-        assert_eq!(fr[..7], ["~Regarder Atelier", "~Spectateur", "~9,0 ms · 60 i/s", "Plein écran", "Statistiques", "Raccourcis", "Arrêter de regarder"]);
+        assert_eq!(fr[..5], ["~Regarder Atelier", "~Spectateur · 9,0 ms · 60 i/s", "Afficher", "Arrêter de regarder", "Commandes de la session >"]);
         let watching = State { sessions: vec![Session { watch: Some(WatchSession { title: "Regarder Atelier".into(), stop: String::new() }), ..guest_session(ShareRole::Spectator) }], ..Default::default() };
         assert_eq!(tooltip(&watching, &tr(Lang::Fr)), "KyberNow Link · Regarder Atelier");
         assert_eq!(tooltip(&State { sessions: vec![Session { watch: Some(WatchSession { title: "Watching Atelier".into(), stop: String::new() }), ..guest_session(ShareRole::Spectator) }], ..Default::default() }, &tr(Lang::En)), "KyberNow Link · Watching Atelier");
@@ -1020,24 +1214,24 @@ mod tests {
         let s = State { sessions: vec![guest_session(ShareRole::Spectator)], active: Some("guest-7".into()), computers: vec![atelier()], ..Default::default() };
         let fr = lines(&s, Lang::Fr);
         // Titre, rôle, mesures sans débit ; ni souris (rien ne part de ce PC), ni « Se déconnecter ».
-        assert_eq!(fr[..8], ["~Invité sur Atelier", "~Spectateur", "~9,0 ms · 60 i/s", "Plein écran", "Statistiques", "Raccourcis", "Quitter le partage", "---"]);
-        assert!(!fr.iter().any(|l| l.starts_with("Souris") || l.contains("Se déconnecter")));
+        assert_eq!(fr[..9], ["~Invité sur Atelier", "~Spectateur · 9,0 ms · 60 i/s", "Afficher", "Quitter le partage", "Commandes de la session >", "  Plein écran", "  Statistiques", "  Raccourcis", "---"]);
+        assert!(!fr.iter().any(|l| l.starts_with("  Souris") || l.contains("Se déconnecter")));
         // L'ordinateur de l'app du même nom n'est pas en session : son sous-menu se connecte.
-        assert_eq!(fr[8..10], ["{vert} Atelier — En ligne >", "  Se connecter (Jeu)"]);
+        assert_eq!(fr[9..11], ["{vert} Atelier — En ligne >", "  Se connecter (Jeu)"]);
         let en = lines(&s, Lang::En);
-        assert_eq!(en[..7], ["~Guest on Atelier", "~Spectator", "~9.0 ms · 60 fps", "Full screen", "Statistics", "Shortcuts", "Leave"]);
+        assert_eq!(en[..4], ["~Guest on Atelier", "~Spectator · 9.0 ms · 60 fps", "Show", "Leave the share"]);
         // Joueur : « Joueur » dès un droit ; la souris seulement avec le clavier et la souris
         // (avec ou sans les manettes : deux droits indépendants).
         let player = State { sessions: vec![guest_session(ShareRole::Player)], ..s.clone() };
-        assert_eq!(lines(&player, Lang::Fr)[1], "~Joueur");
-        assert!(!lines(&player, Lang::Fr).iter().any(|l| l.starts_with("Souris")));
+        assert!(lines(&player, Lang::Fr)[1].starts_with("~Joueur · "));
+        assert!(!lines(&player, Lang::Fr).iter().any(|l| l.starts_with("  Souris")));
         for role in [ShareRole::PlayerKbm, ShareRole::Kbm] {
             let kbm = State { sessions: vec![guest_session(role)], ..s.clone() };
             let l = lines(&kbm, Lang::Fr);
-            assert_eq!(l[1], "~Joueur", "{role:?}");
-            assert_eq!(l[4..8], ["Souris >", "  (o) Auto", "  Souris du bureau", "  Souris des jeux"], "{role:?}");
+            assert!(l[1].starts_with("~Joueur · "), "{role:?}");
+            assert_eq!(l[6..10], ["  Souris >", "    (o) Auto", "    Souris du bureau", "    Souris des jeux"], "{role:?}");
         }
-        assert_eq!(lines(&State { sessions: vec![guest_session(ShareRole::Kbm)], ..s.clone() }, Lang::En)[1], "~Player");
+        assert_eq!(lines(&State { sessions: vec![guest_session(ShareRole::Kbm)], ..s.clone() }, Lang::En)[1].split(" · ").next(), Some("~Player"));
         // La commande de sortie porte la session de l'invité.
         let mut c = Vec::new();
         cmds(&build(&s, &tr(Lang::Fr)), &mut c);
@@ -1060,7 +1254,7 @@ mod tests {
         c.station.as_mut().unwrap().busy = Some(Busy::Restarting);
         let s = State { computers: vec![c.clone()], ..Default::default() };
         let l = lines(&s, Lang::Fr);
-        assert_eq!(l[10..12], ["  ~La Station redémarre…", "  ~Mettre à jour la Station (0.5.3)"]);
+        assert_eq!(l[11..13], ["  ~La Station redémarre…", "  ~Mettre à jour la Station (0.5.3)"]);
         // Partie pendant le redémarrage : elle revient d'elle-même, pas de réveil.
         c.online = Some(false);
         c.can_wake = true;
@@ -1076,15 +1270,25 @@ mod tests {
     }
 
     #[test]
+    fn l_heure_dans_chaque_langue() {
+        assert_eq!(clock(Lang::Fr, 18, 0), "18\u{a0}h");
+        assert_eq!(clock(Lang::Fr, 9, 5), "9\u{a0}h\u{a0}05");
+        assert_eq!(clock(Lang::En, 0, 0), "12\u{a0}AM");
+        assert_eq!(clock(Lang::En, 12, 30), "12:30\u{a0}PM");
+        assert_eq!(clock(Lang::En, 18, 0), "6\u{a0}PM");
+    }
+
+    #[test]
     fn station_trop_ancienne_et_personnalise() {
         let c = Computer { station: None, custom: true, profile: "max".into(), ..atelier() };
         let s = State { computers: vec![c], ..Default::default() };
         let l = lines(&s, Lang::Fr);
         assert_eq!(
-            l[..11],
+            l[..12],
             [
                 "{vert} Atelier — En ligne >",
                 "  Se connecter (Personnalisé)",
+                "  ---",
                 "  Profil >",
                 "    Jeu",
                 "    Bureau",
@@ -1096,12 +1300,12 @@ mod tests {
                 "  Ouvrir Admin",
             ]
         );
-        assert_eq!(l[11], "---");
+        assert_eq!(l[12], "---");
         // Profil Auto : coché comme les autres, « Se connecter (Auto) ».
         let c = Computer { profile: "auto".into(), ..atelier() };
         let l = lines(&State { computers: vec![c], ..Default::default() }, Lang::Fr);
         assert_eq!(l[1], "  Se connecter (Auto)");
-        assert_eq!(l[6], "    (o) Auto");
+        assert_eq!(l[7], "    (o) Auto");
     }
 
     #[test]

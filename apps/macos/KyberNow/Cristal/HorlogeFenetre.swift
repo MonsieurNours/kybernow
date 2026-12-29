@@ -104,5 +104,5 @@ final class ClockWindow: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
 
-    func play(_ title: ClockTitle) { act(.connect(title.host)) }
+    func play(_ title: ClockTitle) { act(.title(title.host, title.title.id)) }
 }
