@@ -1,0 +1,134 @@
+diff --git a/subprojects/txproto/src/encode.c b/subprojects/txproto/src/encode.c
+index fa6a0fd..b0edcaf 100644
+--- a/subprojects/txproto/src/encode.c
++++ b/subprojects/txproto/src/encode.c
+@@ -641,6 +641,7 @@ static int recreate_encoder(EncodingContext *ctx, AVFrame *conf)
+     kn_recovery_reset(ctx->kn_recovery); /* KyberNow (0060) */
+     av_frame_unref(ctx->kn_last); /* an image of the former configuration */
+     ctx->kn_enc_dropped = ctx->kn_enc_dropped_logged = 0; /* KyberNow (Mac 0096) */
++    ctx->kn_refine_left = 0; /* KyberNow (Mac 0097) */
+ 
+     /* Delete encoder */
+     if (ctx->enc_frames_ref)
+@@ -744,20 +745,49 @@ static AVFrame *kn_repeat_frame(EncodingContext *ctx)
+     return frame;
+ }
+ 
++/* KyberNow (Mac 0097): the last image encoded again on a still screen, every
++ * KN_REFINE_US for 3 s (KN_REFINE_COUNT) after the last change: each time the
++ * encoder spends on what is left to describe, and the letters come out
++ * sharp, in 2 s at most (measured). A video or a game never leaves it the
++ * time. A keyframe or a repair on a still screen counts as a change. */
++#define KN_REFINE_US    100000
++#define KN_REFINE_COUNT 30
++
++/* The count starts again. Not for PyroWave: each of its images stands alone
++ * and costs the full rate, encoding one again adds nothing. */
++static void kn_refine_start(EncodingContext *ctx)
++{
++    if (ctx->codec->id != AV_CODEC_ID_HEVC && ctx->codec->id != AV_CODEC_ID_H264)
++        return;
++    ctx->kn_refine_left = ctx->kn_refine;
++    ctx->kn_refine_at   = av_gettime_relative() + KN_REFINE_US;
++}
++
+ /* KyberNow (0060): the next image of a video encoder, from the capture, or
+- * the last one again when a repair is due and none came; NULL for the end
+- * of the stream (or a flush), as sp_frame_fifo_pop(). */
++ * the last one again when a repair is due and none came, or to make a still
++ * screen sharp (Mac 0097); NULL for the end of the stream (or a flush), as
++ * sp_frame_fifo_pop(). */
+ static AVFrame *kn_next_video_frame(EncodingContext *ctx)
+ {
+     for (;;) {
+         AVFrame *frame = NULL;
+         int64_t due = atomic_load(&ctx->kn_repeat_due), wait = -1;
+ 
++        /* KyberNow (Mac 0097): whichever of the two comes first. */
++        if (ctx->kn_refine_left > 0 && (!due || ctx->kn_refine_at < due))
++            due = ctx->kn_refine_at;
+         if (due)
+             wait = FFMAX(due - av_gettime_relative(), 0);
+         if (!sp_frame_fifo_pop_timed(ctx->src_frames, &frame, wait)) {
+-            if (frame) /* a new image: it carries the repair */
++            if (frame) { /* a new image: it carries the repair */
+                 atomic_store(&ctx->kn_repeat_due, 0);
++                /* KyberNow (Mac 0097): the count starts again. The image was
++                 * captured before it got here: never older than the last
++                 * one encoded again. */
++                kn_refine_start(ctx);
++                if (ctx->kn_last && ctx->kn_last->buf[0] && frame->pts <= ctx->kn_last->pts)
++                    frame->pts = ctx->kn_last->pts + 1;
++            }
+             return frame;
+         }
+         due = atomic_load(&ctx->kn_repeat_due);
+@@ -766,9 +796,21 @@ static AVFrame *kn_next_video_frame(EncodingContext *ctx)
+             if ((frame = kn_repeat_frame(ctx))) {
+                 sp_log(ctx, SP_LOG_VERBOSE, "No image since %.0f ms: the last one again\n",
+                        (av_gettime_relative() - ctx->kn_last_at) / 1000.0);
++                kn_refine_start(ctx); /* KyberNow (Mac 0097) */
+                 return frame;
+             }
+         }
++        /* KyberNow (Mac 0097): still nothing new, the last one again. A
++         * repair asked for since goes with it. */
++        if (ctx->kn_refine_left > 0 && av_gettime_relative() >= ctx->kn_refine_at) {
++            const int left = ctx->kn_refine_left - 1;
++            kn_refine_start(ctx);
++            if (!atomic_exchange(&ctx->kn_repeat_due, 0))
++                ctx->kn_refine_left = left;
++            if ((frame = kn_repeat_frame(ctx)))
++                return frame;
++            ctx->kn_refine_left = 0;
++        }
+     }
+ }
+ 
+@@ -835,6 +877,8 @@ static void *encoding_thread(void *arg)
+ 
+             if (ctx->avctx->flags & AV_CODEC_FLAG_GLOBAL_HEADER)
+                 ctx->attach_sidedata = 1;
++            if (ctx->codec->type == AVMEDIA_TYPE_VIDEO)
++                kn_refine_start(ctx); /* KyberNow (Mac 0097) */
+         } else if (!flush) {
+             /* KyberNow (0060): a video image, or the last one again. */
+             if (ctx->codec->type == AVMEDIA_TYPE_VIDEO && ctx->kn_repeat_us)
+@@ -1101,6 +1145,9 @@ static int encoder_ioctx_ctrl_cb(AVBufferRef *event_ref, void *callback_ctx,
+             long ms = strtol(tmp_val, NULL, 10);
+             ctx->kn_repeat_us = ms > 0 ? ms * 1000 : 0;
+         }
++        /* KyberNow (Mac 0097): "refine", see kn_refine (0: off). */
++        if ((tmp_val = dict_get(event->opts, "refine")))
++            ctx->kn_refine = FFMAX(strtol(tmp_val, NULL, 10), 0);
+         /* KyberNow (0040): "latest_only" = 0 brings back the plain FIFO. */
+         if ((tmp_val = dict_get(event->opts, "latest_only"))) {
+             ctx->kn_latest_only = !!strtol(tmp_val, NULL, 10);
+@@ -1274,6 +1321,7 @@ AVBufferRef *sp_encoder_alloc(void)
+     ctx->kn_recovery = kn_recovery_new(); /* KyberNow (0060) */
+     ctx->kn_last = av_frame_alloc();
+     ctx->kn_repeat_us = 50000;
++    ctx->kn_refine = KN_REFINE_COUNT; /* KyberNow (Mac 0097) */
+     atomic_init(&ctx->kn_repeat_due, 0);
+ 
+     ctx->src_frames = sp_frame_fifo_create(ctx, 8, FRAME_FIFO_BLOCK_NO_INPUT);
+diff --git a/subprojects/txproto/src/include/libtxproto/encode.h b/subprojects/txproto/src/include/libtxproto/encode.h
+index db98e60..96e3bd4 100644
+--- a/subprojects/txproto/src/include/libtxproto/encode.h
++++ b/subprojects/txproto/src/include/libtxproto/encode.h
+@@ -117,6 +117,15 @@ typedef struct EncodingContext {
+     int64_t kn_enc_dropped;
+     int64_t kn_enc_dropped_logged;
+     int64_t kn_enc_dropped_logged_at;
++
++    /* KyberNow (Mac 0097): a still screen made sharp. The last image keeps
++     * the quality of its only encoding: it is encoded again every
++     * KN_REFINE_US, kn_refine_left times more ("refine" option: how many
++     * after a change, 0: off), the next one at kn_refine_at
++     * (av_gettime_relative()). Encoding thread. */
++    int kn_refine;
++    int kn_refine_left;
++    int64_t kn_refine_at;
+ } EncodingContext;
+ 
+ AVBufferRef *sp_encoder_alloc(void);

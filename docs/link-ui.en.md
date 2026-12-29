@@ -1555,6 +1555,31 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `lin
 
 **Titles, in the computer's settings** (“Apps”): show titles on the home screen or not; the list by store, a favourite, a hidden title; what guests see. Everything is kept by the Station, for all devices. A Station that doesn't know them doesn't have these lines.
 
+### Lending
+
+Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `settings.lend` in `apps/core/src/i18n/ecrans`. Rules: [pret.en.md](pret.en.md).
+
+**A single column**, next to the block, for every moment: who, what is happening, a sentence, the time left (a slanted bar; amber during the notice), one action.
+
+| Moment | At the host's, on the home screen | At the friend's |
+|---|---|---|
+| Before | “Lend the computer”: in the settings, the computer's menu and the session bar. Duration, Steam account, allowed apps, then the code, its link and its QR code | “{host}'s computer”: available, busy, lent to someone else, locked, lending off, offline. One button, or none |
+| Request | “{name} wants to borrow the computer.”: Accept, Decline, two minutes | “Waiting for {host}…”; “{host} declined.”; “{host} didn't answer.”, with “Ask again” |
+| Time slot | “The computer is lent to them in 1:58.”: Got it, Not this time | “Getting the computer ready” |
+| Meanwhile | “Lent to {name}”, “Take back the computer”; then “Taking back in 1:58”, “Take back right now”; “{name} is no longer connected” | their session |
+| End | “The computer is yours again” | full frame, over the blurred last picture: taken back, given back, or “The connection dropped.” with “Come back” for 15 minutes |
+
+- **In a session**, the host reads the request or the time slot on a card, top right, with the same two buttons, for two minutes at most; other notices wait. When they accept, or when the friend arrives with a code, the session closes and the home screen says “Lent to {name}”. For the friend, the notice is large for nine seconds, then the countdown stays in the corner. Neither takes the controller or the keyboard.
+- **A connection lost during a loan** never leads back home without a word: “The connection dropped.”, and the app asks the Station whether the loan still holds. If it is over, it says so and removes “Come back”. A missed answer ends nothing: it asks again for the quarter of an hour.
+- **“The computer is yours again”** stays for a minute, or until another computer is chosen. The Station doesn't say why the loan ended: home doesn't claim the friend gave it back.
+- **“Accept” waits**: the card and the window of a request take neither click nor Enter for half a second, then the card stays until the Station answers. An answer that didn't go through gives its reason.
+- **“Another device took over”** is only said after asking the Station whether the computer is lent.
+- **A friend's password** is checked in the “Borrow from {host}” window, before opening a session. If it has changed, “Borrow” leads there; the old one is no longer sent.
+- **The Station's fingerprint** is kept before any password: given by the link or by the network announcement, otherwise compared by eye. A link never changes a known fingerprint.
+- **“With a friend account”** first shows the computers found on this network, then the address.
+- **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
+- **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.
+
 ### The settings
 
 Done on Mac on 28/12/2026; the other apps follow with their own lot. Texts: `settings` in `apps/core/src/i18n/ecrans`.
