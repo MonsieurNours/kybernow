@@ -1,5 +1,26 @@
 {
   "cristal": {
+    "fromRelay": {
+      "over": "This session has ended.",
+      "useKey": "Use my key",
+      "computers": "Your computers",
+      "quit": "Leave",
+      "open": "Open the computer",
+      "watch": "Watch",
+      "join": "Join",
+      "free": "Free",
+      "as": "As {person}",
+      "busy": "{name} is using it",
+      "busyText": "{name}’s session will stop right away if you open the computer.",
+      "openAnyway": "Open anyway",
+      "lent": "Lent to {name}",
+      "lentUntil": "Lent to {name} until {time}",
+      "lentText": "A lent computer can’t be taken back from here.",
+      "nothingKept": "This browser keeps nothing: your choices last until you close this tab.",
+      "noShare": "No sharing is open on this computer.",
+      "cannotRead": "This browser can’t read this computer’s picture. Open it with KyberNow Link.",
+      "idle": "Without any action from you, your key will be needed again."
+    },
     "seen": "Seen {when}",
     "seenF": "Seen {when}",
     "inSession": "In session",

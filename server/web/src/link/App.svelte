@@ -9,6 +9,8 @@
   Prêt de l'ordinateur (docs/pret.md) : un ami emprunte avec un code de prêt
   (« Rejoindre ») ou avec son compte (`?borrow=<identifiant>`, « Ordinateur de
   {hôte} »), toujours sans le mot de passe d'Admin.
+  Ouvert depuis le relais, au nom d'un compte (`?ecran`, docs/ouvrir-dans-le-navigateur.md) : la session d'écran que tient
+  la Station, après la clé de cette personne. Rien n'est gardé dans le navigateur.
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
@@ -16,18 +18,23 @@
   import { loadPrefs, savePrefs, type Prefs } from './prefs'
   import { setRelay } from './plan'
   import { takeNotice, takeResume } from './station.svelte'
-  import { codeFromUrl, forgetCodeInUrl, type GuestStart } from './share'
+  import { autoCaps, codeFromUrl, forgetCodeInUrl, leaveShare, unreadableFormat, type GuestStart } from './share'
   import { loginFromUrl, type BorrowStart } from './lend'
   import Borrow from './Borrow.svelte'
   import Gate from './Gate.svelte'
   import Home from './Home.svelte'
   import Join from './Join.svelte'
   import Room from './Room.svelte'
+  import FromRelay from './FromRelay.svelte'
+  import { screenApi, ScreenOver, turn, type ScreenEnd, type ScreenInfo } from './screen.svelte'
+  import { supportedCodecs } from './engine'
   import SessionOverlay from './SessionOverlay.svelte'
   import { forget, live, room } from './dive.svelte'
   import { loadTexts } from './text'
   import { Button } from '$cristal'
   import { i18n, setPlatform, t } from '../lib/i18n/index.svelte'
+  import { asScreen, keptTab } from '../lib/kept'
+  import { errorText } from '../lib/store.svelte'
 
   let session = $state<ConsoleSession | null>(null)
   let prefs = $state<Prefs>(loadPrefs())
@@ -62,7 +69,95 @@
     untrack(() => void loadTexts(lang))
   })
 
+  /** La session d'écran (`?ecran`) : ce qu'elle permet, ou pourquoi elle est finie. */
+  let screen = $state<ScreenInfo | null>(null)
+  let screenEnd = $state<ScreenEnd | null>(null)
+  let screenText = $state('')
+  let screenBusy = $state(false)
+  /** Le bureau s'ouvre, ou une place dans un partage. */
+  let desk = $state(false)
+  let seat = $state<GuestStart | null>(null)
+
+  /** Relit la session d'écran. Faux : elle est finie. */
+  async function readScreen(): Promise<boolean> {
+    try {
+      screen = await screenApi.session()
+      if (!screen) {
+        screenEnd = { code: 'ended', again: null }
+        screenText = t('cristal.fromRelay.over')
+      }
+      return !!screen
+    } catch (e) {
+      if (!(e instanceof ScreenOver)) throw e
+      screen = null
+      screenEnd = e
+      screenText = e.message
+      return false
+    }
+  }
+
+  async function loadScreen() {
+    setRelay(true)
+    try {
+      if (!(await readScreen()) || !screen) return
+      document.title = screen.computer ? `${screen.computer} · KyberNow Link` : 'KyberNow Link'
+      const seen = await backend.session().catch(() => null)
+      setPlatform(seen?.platform)
+      session = seen
+      // La clé vient de servir : l'ordinateur s'ouvre, sans autre question que « {nom} s'en sert ».
+      if (screen.rights.includes('session')) desk = true
+      else if (screen.rights.includes('view')) await sit('watch')
+      else if (screen.share_open) await sit('join')
+    } catch {
+      loadError = true
+    }
+  }
+
+  /** Une place dans un partage : regarder l'écran, ou rejoindre celui qui est ouvert. */
+  async function sit(kind: 'watch' | 'join') {
+    screenBusy = true
+    screenText = ''
+    try {
+      const codecs = await supportedCodecs()
+      const join = await screenApi.sit(kind, 'auto', await autoCaps())
+      const unreadable = unreadableFormat(join.codec, join.yuv444, codecs)
+      if (unreadable) {
+        void leaveShare(join)
+        void screenApi.end(null).catch(() => {})
+        screenText = t('share.join.unreadable', { format: unreadable })
+        return
+      }
+      seat = { join, codecs, quality: 'auto' }
+    } catch (e) {
+      if (e instanceof ScreenOver) {
+        screenEnd = e
+        screenText = e.message
+      } else screenText = errorText(e)
+    } finally {
+      screenBusy = false
+    }
+  }
+
+  /** L'image est finie ; la session d'écran, elle, vit peut-être encore : de quoi rouvrir sans la clé. */
+  async function leftScreen() {
+    desk = false
+    seat = null
+    screenText = ''
+    const next = turn.next
+    turn.next = null
+    await readScreen().catch(() => (loadError = true))
+    if (screen && next) await sit(next)
+  }
+
+  async function quitScreen() {
+    await screenApi.quit().catch(() => {})
+    await readScreen().catch(() => {})
+    screen = null
+    screenEnd ??= { code: 'left', again: null }
+  }
+
   async function load() {
+    if (asScreen) return loadScreen()
     try {
       session = await backend.session()
       setPlatform(session.platform)
@@ -91,8 +186,8 @@
   onMount(() => void setTimeout(() => readSession().catch(() => {}), 400))
   /** Ses fichiers ne sont plus là : la Station a été mise à jour sous cette page. Elle se recharge, une fois. */
   function stale() {
-    if (sessionStorage.getItem('kybernow.link.stale')) return void (loadError = true)
-    sessionStorage.setItem('kybernow.link.stale', '1')
+    if (keptTab.getItem('kybernow.link.stale')) return void (loadError = true)
+    keptTab.setItem('kybernow.link.stale', '1')
     location.reload()
   }
 
@@ -129,7 +224,7 @@
   const mine = $derived(!!session?.authenticated && !session.relay)
   let wasGuest = false
   $effect(() => {
-    if (s) return void (wasGuest = !!(guest || borrowing))
+    if (s) return void (wasGuest = !!(guest || borrowing || asScreen))
     if (mine && !wasGuest) return
     const timer = setTimeout(forget, wasGuest ? 1100 : 0)
     return () => clearTimeout(timer)
@@ -144,9 +239,11 @@
   }
 </script>
 
-{#if guest || borrowing || (inSession && session?.authenticated)}
+{#if guest || borrowing || desk || seat || (inSession && session?.authenticated)}
   {#await readSession() then { default: Session }}
-    {#if guest}
+    {#if (desk || seat) && screen}
+      <Session hostname={screen.computer ?? t('web.app.thisComputer')} bind:prefs guest={seat} {screen} platform={session?.platform} onEnd={leftScreen} />
+    {:else if guest}
       <Session hostname={guest.join.computer} bind:prefs {guest} onEnd={endGuest} />
     {:else if borrowing}
       <Session hostname={session && !session.relay ? (session.hostname ?? '') : ''} bind:prefs borrow={borrowing} onEnd={() => endBorrow(null, false)} onLendEnd={endBorrow} />
@@ -178,6 +275,8 @@
     {#if room.scene !== 'session'}<SessionOverlay {s} />{/if}
   {:else if loadError}
     <main class="col"><p role="alert">{t('web.app.noConsole')}</p><div class="acts"><Button size="large" onclick={() => location.reload()}>{t('web.home.retry')}</Button></div></main>
+  {:else if asScreen}
+    <FromRelay info={screen} end={screenEnd} text={screenText} busy={screenBusy} onopen={(what) => (what === 'desk' ? (desk = true) : void sit(what))} onquit={quitScreen} />
   {:else if borrowLogin !== null}
     <Borrow login={lastAccount?.login ?? borrowLogin} password={lastAccount?.password ?? ''} hostname={session && !session.relay ? (session.hostname ?? null) : null} error={borrowError} onBorrow={(start) => startBorrow(start, 'card')} />
   {:else if joining || session?.relay}

@@ -1655,3 +1655,32 @@ async fn la_liste_des_personnes_reste_sur_place() {
     let r = ask(Some(E2E), &away).await;
     assert_eq!((r.status, r.code().as_str()), (StatusCode::FORBIDDEN, "network_only"), "{}", r.body);
 }
+
+// --- La page -------------------------------------------------------------------------------------
+
+/// `/link/` s'ouvre dans son mode, qui ne garde rien ; et reste lisible juste après la fin, pour dire pourquoi.
+#[tokio::test]
+async fn la_page_sait_qu_elle_ne_garde_rien() {
+    assert!(SCRIPT.contains(&format!("location.replace('{PAGE}')")));
+    let s = station();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let none = s.get("/link/?ecran", "").await;
+    assert_eq!(none.status, StatusCode::NOT_FOUND, "sans session, rien");
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    for path in ["/link/", "/link", "/link/?join=123456"] {
+        let r = s.get(path, &cookie).await;
+        assert_eq!((r.status, r.headers.get(header::LOCATION).map(|l| l.to_str().unwrap())), (StatusCode::SEE_OTHER, Some(PAGE)), "{path}");
+    }
+    let page = s.get(PAGE, &cookie).await;
+    assert!(page.status != StatusCode::NOT_FOUND || !page.body.contains("partage"), "{}", page.body);
+    end(&s, &s.id_of(&cookie), End::Idle).await;
+    s.ended(&cookie, "idle").await;
+    let after = s.get(PAGE, &cookie).await;
+    assert_eq!(after.status, page.status, "encore lisible");
+    // Les fichiers seulement, et pas longtemps.
+    assert!(!s.get("/api/ecran/session", &cookie).await.status.is_success());
+    assert_eq!(s.post("/session/login", &cookie, "{}").await.status, StatusCode::NOT_FOUND);
+    s.screens.ended.lock().unwrap().values_mut().for_each(|(_, at)| *at = ago(ENDED_FOR));
+    assert_eq!(s.get(PAGE, &cookie).await.status, StatusCode::NOT_FOUND);
+}

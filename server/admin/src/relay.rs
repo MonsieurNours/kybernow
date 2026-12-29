@@ -1483,6 +1483,9 @@ async fn screen_guard(mut req: Request, next: Next, kind: Option<StreamKind>, me
     if !opens {
         return refusal(StatusCode::FORBIDDEN, "relay_forbidden", Msg::new("relay.forbidden"));
     }
+    if me.is_some() && crate::screen::wants_mode(req.method(), req.uri()) {
+        return (StatusCode::SEE_OTHER, [(header::LOCATION, crate::screen::PAGE), (header::CACHE_CONTROL, "no-store")]).into_response();
+    }
     // Ouvrir l'écran ferme la session d'Admin de ce navigateur : la route la reçoit à part, jamais en cookie.
     let admin = crate::auth::remote_session_token(req.headers());
     strip_cookies(req.headers_mut(), &[crate::auth::COOKIE, crate::auth::REMOTE_COOKIE]);
@@ -1535,7 +1538,7 @@ pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> R
             // Les pages servent aussi l'ami d'un prêt quand le prêt est activé,
             // et « Rejoindre » essaie un code de prêt (`"lend": true`, puis `borrow`).
             let lending = s.settings.lock().unwrap().lend.enabled;
-            let pages_open = s.share.is_open() || lending;
+            let pages_open = s.share.is_open() || lending || crate::screen::just_ended(&s, req.method(), kind, req.headers());
             // Un code d'invitation se dit aussi par « Rejoindre » (`"invite": true`).
             let join_open = s.share.is_open() || (lending && s.lend.code().is_some()) || s.invites.any_active();
             if (path == "/api/share/join" && !join_open) || (!path.starts_with("/api/") && !pages_open) {

@@ -1,5 +1,26 @@
 {
   "cristal": {
+    "fromRelay": {
+      "over": "Cette session est terminée.",
+      "useKey": "Utiliser ma clé",
+      "computers": "Vos ordinateurs",
+      "quit": "Quitter",
+      "open": "Ouvrir l’ordinateur",
+      "watch": "Regarder",
+      "join": "Rejoindre",
+      "free": "Libre",
+      "as": "Au nom de {person}",
+      "busy": "{name} s’en sert",
+      "busyText": "La session de {name} s’arrêtera tout de suite si vous ouvrez l’ordinateur.",
+      "openAnyway": "Ouvrir quand même",
+      "lent": "Prêté à {name}",
+      "lentUntil": "Prêté à {name} jusqu’à {time}",
+      "lentText": "Un ordinateur prêté ne se reprend pas d’ici.",
+      "nothingKept": "Ce navigateur ne garde rien : vos choix valent jusqu’à la fermeture de cet onglet.",
+      "noShare": "Aucun partage n’est ouvert sur cet ordinateur.",
+      "cannotRead": "Ce navigateur ne sait pas lire l’image de cet ordinateur. Ouvrez-le avec KyberNow Link.",
+      "idle": "Sans un geste de votre part, il faudra de nouveau votre clé."
+    },
     "seen": "Vu {when}",
     "seenF": "Vue {when}",
     "inSession": "En session",
