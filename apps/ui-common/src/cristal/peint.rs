@@ -2,22 +2,25 @@
 //! d'une image à l'autre, seuls les cadres dont la signature change sont redessinés ([`Scene::damage`]).
 
 use super::aire;
+use super::couches::{self, Couche};
 use super::css::Pseudo;
 use super::dom::{Dom, Id, NONE};
+use super::galerie::{cover, layer, sample};
+pub use super::galerie::{load_picture, pictures_changed, resize, set_loader, set_picture, set_picture_once, size_of, version_of};
 use super::lettres;
 use super::lignes::Item;
 use super::mise::{Kind, Page, Screen};
+use super::pixels::{blend_row, blur_edges, blur_mask, blur_pix, filter, over, stretch, tint_row};
 use super::style::{BgSize, Blend, Clip, Computed, Filter, Fit, FontSpec, Image, Ink, Layer, Len, Line, RadialSize, Rgba, Shadow, Stop, TextAlign, Transform as Move};
 use super::trait_svg;
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use taffy::Overflow;
 use tiny_skia::{BlendMode, FillRule, FilterQuality, GradientStop, Mask, Paint, Path, PathBuilder, Pixmap, PixmapPaint, Shader, SpreadMode, Stroke, StrokeDash, Transform};
 
 /// Un cadre en pixels réels, bords compris à gauche et en haut.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Frame {
     pub x0: i32,
     pub y0: i32,
@@ -43,7 +46,7 @@ impl Frame {
     pub fn join(&self, o: &Frame) -> Frame {
         if self.is_empty() { *o } else if o.is_empty() { *self } else { Frame { x0: self.x0.min(o.x0), y0: self.y0.min(o.y0), x1: self.x1.max(o.x1), y1: self.y1.max(o.y1) } }
     }
-    fn grow(&self, d: i32) -> Frame {
+    pub fn grow(&self, d: i32) -> Frame {
         Frame { x0: self.x0 - d, y0: self.y0 - d, x1: self.x1 + d, y1: self.y1 + d }
     }
     fn of(r: tiny_skia::Rect, pad: f32) -> Frame {
@@ -104,6 +107,7 @@ impl Round {
     }
 }
 
+#[derive(Clone)]
 pub enum What {
     /// Une forme pleine : couleur ou dégradé.
     Fill { path: Rc<Path>, ink: Fill, even_odd: bool, sharp: bool },
@@ -121,6 +125,8 @@ pub enum What {
     /// graphique qui le fait ([`Scene::glass`]).
     Glass { shape: Rc<Path>, filters: Rc<[Filter]> },
     Group(Group),
+    /// Ce qui bouge d'un bloc.
+    Couche(Couche),
 }
 
 #[derive(Clone)]
@@ -130,9 +136,9 @@ pub enum Fill {
     Radial { at: (f32, f32), r: (f32, f32), stops: Rc<[(f32, Rgba)]> },
 }
 
-#[derive(Default)]
+#[derive(Clone)]
 pub struct Group {
-    pub ops: Vec<Op>,
+    pub ops: Rc<[Op]>,
     pub opacity: f32,
     pub clip: Option<Rc<Path>>,
     /// Le découpage est un rectangle posé sur les pixels.
@@ -144,6 +150,13 @@ pub struct Group {
     pub isolated: bool,
 }
 
+impl Default for Group {
+    fn default() -> Group {
+        Group { ops: Rc::from([]), opacity: 1.0, clip: None, square: false, filters: Rc::from([]), blend: false, multiply: false, mask: None, isolated: false }
+    }
+}
+
+#[derive(Clone)]
 pub struct Op {
     pub frame: Frame,
     pub sig: u64,
@@ -176,6 +189,8 @@ pub struct Scene {
     pub glass: Vec<Glass>,
     /// Zones qui défilent : élément, cadre, dépassement en x et y, en pixels réels.
     pub scrolls: Vec<(Id, [f32; 4], (f32, f32))>,
+    /// Les éléments qui ont leur couche.
+    pub held: HashSet<u64>,
 }
 
 /// Une horloge d'animation : ce qu'un élément montre en plus de son style, à cet instant.
@@ -189,7 +204,21 @@ impl Tweak for Still {
     }
 }
 
+/// Comment une fenêtre veut son image : les noms de ses éléments ([`super::anime::keys`]), et ce qui bouge d'un bloc.
+#[derive(Clone, Copy)]
+pub struct Moving<'a> {
+    pub window: u64,
+    pub keys: &'a [u64],
+    /// En mouvement : ce qui bouge a sa couche.
+    pub on: bool,
+    /// Ce qui l'avait à l'image d'avant la garde.
+    pub held: &'a HashSet<u64>,
+    /// Les zones qui défilent en ce moment.
+    pub rolling: &'a [u64],
+}
+
 struct Walk<'a> {
+    moving: Moving<'a>,
     d: &'a Dom,
     p: &'a Page,
     screen: Screen,
@@ -201,11 +230,17 @@ struct Walk<'a> {
     /// Les trous de l'écran : percés en dernier, à travers tout.
     holes: Vec<(Rc<Path>, Option<Rc<Path>>, f32)>,
     clipping: bool,
+    /// Dans une zone qui défile : ce qui est loin de la vue ne se dessine pas.
+    zone: bool,
 }
 
 /// L'écran entier en gestes.
 pub fn scene(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak) -> Scene {
-    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false, holes: Vec::new() };
+    scene_of(d, p, screen, tweak, Moving { window: 0, keys: &[], on: false, held: &HashSet::new(), rolling: &[] })
+}
+
+pub fn scene_of(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak, moving: Moving) -> Scene {
+    let mut w = Walk { moving, d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false, zone: false, holes: Vec::new() };
     let mut ops = Vec::new();
     w.boxed(0, Transform::identity(), &mut ops);
     for (shape, clip, opacity) in std::mem::take(&mut w.holes) {
@@ -282,9 +317,20 @@ pub fn fill_op(out: &mut Vec<Op>, path: Option<Rc<Path>>, ink: Fill, t: Transfor
     out.push(Op { frame, sig, t, what: What::Fill { path, ink, even_odd, sharp } });
 }
 
+/// Un voile seul : son opacité vaut dans sa couleur, sans feuille à part.
+fn faded(o: &Op, k: f32) -> Option<Op> {
+    let What::Fill { path, ink: Fill::Color(c), even_odd, sharp } = &o.what else { return None };
+    let ink = Fill::Color(c.fade(k));
+    let sig = Sig::new(1).path(path).fill(&ink).n(*even_odd as u64).t(o.t);
+    Some(Op { frame: o.frame, sig, t: o.t, what: What::Fill { path: path.clone(), ink, even_odd: *even_odd, sharp: *sharp } })
+}
+
 fn group_op(out: &mut Vec<Op>, g: Group, t: Transform) {
     if g.ops.is_empty() || g.opacity <= 0.0 {
         return;
+    }
+    if let ([o], true, None, None, false, false) = (&*g.ops, g.filters.is_empty(), &g.clip, &g.mask, g.blend, g.multiply) && let Some(o) = faded(o, g.opacity) {
+        return out.push(o);
     }
     let mut f = g.ops.iter().fold(Frame::EMPTY, |f, o| f.join(&o.frame));
     let mut s = g.ops.iter().fold(Sig::new(2), |s, o| s.n(o.sig)).f(&[g.opacity]).n(g.blend as u64 + 2 * g.multiply as u64 + 4 * g.isolated as u64);
@@ -430,7 +476,7 @@ impl Walk<'_> {
     fn boxed(&mut self, i: usize, t: Transform, out: &mut Vec<Op>) {
         let b = &self.p.tree.boxes[i];
         let s = self.style(i);
-        let (x, y, w, h) = (b.x, b.y, b.w(), b.h());
+        let (y, h) = (b.y, b.h());
         let mut t = t;
         if s.sticky && self.scroller.1 > 0.0 {
             // Collé au haut de la zone tant que son parent est là.
@@ -438,29 +484,112 @@ impl Walk<'_> {
             let room = (p.floor() - y - h).max(0.0);
             t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room).round());
         }
-        let t = self.matrix(&s, x, y, w, h, t);
+        if !(self.moving.on && self.carried(i, &s, t, out)) { self.body(i, &s, t, out) }
+    }
+
+    fn key(&self, n: Id, pseudo: Pseudo) -> u64 {
+        (self.moving.keys.get(n).copied().unwrap_or(n as u64) ^ pseudo as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    }
+
+    /// Ce qui bouge d'un bloc devient une couche : dessinée à sa place arrêtée, posée à celle du moment. Faux : rien ne
+    /// bouge, ou d'une façon qu'une couche ne sait pas suivre (une rotation, un filtre).
+    fn carried(&mut self, i: usize, s: &Rc<Computed>, t: Transform, out: &mut Vec<Op>) -> bool {
+        let b = &self.p.tree.boxes[i];
+        if b.node == NONE { return false }
+        let base = &b.style;
+        let cut = s.clip != base.clip;
+        let moves = !Rc::ptr_eq(s, base) && (cut || s.opacity != base.opacity || s.translate != base.translate || s.transform != base.transform || s.rotate != base.rotate || s.scale != base.scale);
+        let key = self.key(b.node, b.pseudo);
+        let kept = self.moving.held.contains(&key);
+        if !moves && !kept || !s.filter.is_empty() || !base.filter.is_empty() || s.blend != Blend::Normal || s.mask.is_some() { return false }
+        if kept { self.scene.held.insert(key); }
+        if s.opacity <= 0.0 { return false }
+        let (x, y, w, h) = (b.x, b.y, b.w(), b.h());
+        let calm = Rc::new(Computed { translate: base.translate.clone(), transform: base.transform.clone(), rotate: base.rotate, scale: base.scale, opacity: 1.0, clip: if cut { None } else { base.clip.clone() }, ..(**s).clone() });
+        let (now, rest) = (self.matrix(s, x, y, w, h, t), self.matrix(&calm, x, y, w, h, t));
+        let Some(mut m) = rest.invert().map(|r| now.pre_concat(r)) else { return false };
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+        if !near(m.kx, 0.0) || !near(m.ky, 0.0) || !(0.2..5.0).contains(&m.sx) || !(0.2..5.0).contains(&m.sy) { return false }
+        (m.kx, m.ky) = (0.0, 0.0);
+        // Un déplacement se pose au pixel : moins d'un pixel plus loin, rien n'a changé.
+        if near(m.sx, 1.0) && near(m.sy, 1.0) { m = Transform::from_translate((now.tx - rest.tx).round(), (now.ty - rest.ty).round()) }
+        let clip = if cut { match s.clip.as_deref().map(|c| self.clipped(c, x, y, w, h, now)) { Some(None) => return true, c => c.flatten() } } else { None };
+        let plain = couches::slides(&m) && s.opacity >= 1.0 && clip.is_none();
+        self.couche(key, false, m, s.opacity, clip, plain, out, |me, held| me.body(i, &calm, t, held))
+    }
+
+    /// Une couche et ce qu'elle contient, dessiné par `f` dans son repère. Faux : elle regarde dessous, et `plain` dit
+    /// qu'elle ne peut pas alors être posée ainsi.
+    #[allow(clippy::too_many_arguments)]
+    fn couche(&mut self, key: u64, still: bool, m: Transform, opacity: f32, clip: Option<Rc<Path>>, plain: bool, out: &mut Vec<Op>, f: impl FnOnce(&mut Self, &mut Vec<Op>)) -> bool {
+        let Some(back) = m.invert() else { return false };
+        let from = (self.scene.spots.len(), self.scene.glass.len(), self.scene.scrolls.len(), self.holes.len());
+        let seen = self.clip;
+        self.clip = mapped(back, seen);
+        let mut held = Vec::new();
+        f(self, &mut held);
+        let view = std::mem::replace(&mut self.clip, seen);
+        let flat = couches::looks_under(&held);
+        if flat && !plain || !held.is_empty() && held.iter().all(leans) {
+            self.scene.spots.truncate(from.0);
+            self.scene.glass.truncate(from.1);
+            self.scene.scrolls.truncate(from.2);
+            self.holes.truncate(from.3);
+            return false;
+        }
+        let there = |p: &Rc<Path>| (**p).clone().transform(m).map(Rc::new);
+        for s in &mut self.scene.spots[from.0..] { (s.rect, s.seen) = (mapped(m, s.rect), meet(mapped(m, s.seen), seen)) }
+        for g in &mut self.scene.glass[from.1..] { (g.rect, g.path) = (mapped(m, g.rect), g.path.as_ref().and_then(there)) }
+        for z in &mut self.scene.scrolls[from.2..] { z.1 = meet(mapped(m, z.1), seen) }
+        for h in &mut self.holes[from.3..] {
+            if let Some(p) = there(&h.0) { h.0 = p }
+            (h.1, h.2) = (h.1.as_ref().and_then(there).or_else(|| clip.clone()), h.2 * opacity);
+        }
+        if let ([o], None) = (&held[..], &clip) && couches::slides(&m) && m.tx == 0.0 && m.ty == 0.0 && let Some(o) = faded(o, opacity) {
+            out.push(o);
+            return true;
+        }
+        if !still { self.scene.held.insert(key); }
+        let full = held.iter().fold(Frame::EMPTY, |f, o| f.join(&o.frame));
+        if full.is_empty() { return true }
+        // Un bord vide : étirée, elle ne laisse pas de traînée.
+        let full = full.grow(1);
+        let need = full.cut(&Frame { x0: view[0].floor() as i32 - 1, y0: view[1].floor() as i32 - 1, x1: (view[0] + view[2]).ceil() as i32 + 1, y1: (view[1] + view[3]).ceil() as i32 + 1 });
+        let screen = Frame { x0: seen[0].floor() as i32, y0: seen[1].floor() as i32, x1: (seen[0] + seen[2]).ceil() as i32, y1: (seen[1] + seen[3]).ceil() as i32 };
+        let mut frame = couches::map(&m, &need).cut(&screen);
+        if let Some(c) = &clip { frame = frame.cut(&frame_of(c, Transform::identity(), 0.0)) }
+        if frame.is_empty() { return true }
+        let sig = clip.iter().fold(held.iter().fold(Sig::new(12).n(key), |s, o| s.n(o.sig)).f(&[opacity]), |s, c| s.path(c)).t(m);
+        out.push(Op { frame, sig, t: Transform::identity(), what: What::Couche(Couche { id: (self.moving.window, key), ops: held.into(), m, opacity, clip, need, full, flat, still }) });
+        true
+    }
+
+    fn body(&mut self, i: usize, s: &Rc<Computed>, t: Transform, out: &mut Vec<Op>) {
+        let b = &self.p.tree.boxes[i];
+        let (x, y, w, h) = (b.x, b.y, b.w(), b.h());
+        let t = self.matrix(s, x, y, w, h, t);
         let clips = s.lay.overflow.x != Overflow::Visible || s.lay.overflow.y != Overflow::Visible;
-        let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || self.fading(i, &s) > 0.0 || s.blend != Blend::Normal || s.isolate && self.blends(i);
+        let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || self.fading(i, s) > 0.0 || s.blend != Blend::Normal || s.isolate && self.blends(i);
         if s.visible && s.opacity > 0.0 {
-            self.pane(i, &s, t, out);
+            self.pane(i, s, t, out);
         }
         let before = self.holes.len();
         if s.visible && b.node != NONE && b.pseudo == Pseudo::None && self.d.nodes[b.node].attr("data-trou").is_some() {
             let (x, y, w, h) = snap(x, y, w, h);
-            let r = Round { x, y, w, h, r: self.radii(&s, w, h) };
+            let r = Round { x, y, w, h, r: self.radii(s, w, h) };
             if let Some(p) = opt(r.path().and_then(|p| p.transform(t))) { self.holes.push((p, None, 1.0)) }
         }
         let mut inner = Vec::new();
         let into: &mut Vec<Op> = if grouped { &mut inner } else { out };
         if s.visible {
-            self.ground(i, &s, t, into);
+            self.ground(i, s, t, into);
         }
         let kept = self.clip;
         if clips && !b.kids.is_empty() | b.lines.is_some() {
             let mut held = Vec::new();
             let bd = &b.layout.border;
             let (cx, cy, cw, ch) = snap(x + bd.left, y + bd.top, w - bd.left - bd.right, h - bd.top - bd.bottom);
-            let r = self.radii(&s, w, h);
+            let r = self.radii(s, w, h);
             let r = Round { x: cx, y: cy, w: cw, h: ch, r: [(r[0].0 - bd.left, r[0].1 - bd.top), (r[1].0 - bd.right, r[1].1 - bd.top), (r[2].0 - bd.right, r[2].1 - bd.bottom), (r[3].0 - bd.left, r[3].1 - bd.bottom)].map(|(a, b)| (a.max(0.0), b.max(0.0))) };
             let m = if s.lay.overflow.x == Overflow::Clip { s.clip_margin } else { 0.0 };
             let (r, cx, cy, cw, ch) = if m > 0.0 { (r.grow(m), cx - m, cy - m, cw + 2.0 * m, ch + 2.0 * m) } else { (r, cx, cy, cw, ch) };
@@ -471,26 +600,39 @@ impl Walk<'_> {
                 self.scene.scrolls.push((b.node, seen, b.reach()));
             }
             let outer = std::mem::replace(&mut self.scroller, (cy + b.layout.padding.top, sy));
-            self.content(i, &s, t.pre_translate(-sx, -sy), &mut held);
+            let straight = t.sx == 1.0 && t.sy == 1.0 && t.kx == 0.0 && t.ky == 0.0 && t.tx.fract() == 0.0 && t.ty.fract() == 0.0;
+            let reach = b.reach();
+            let scrolls = s.lay.overflow.x == Overflow::Scroll || s.lay.overflow.y == Overflow::Scroll;
+            if straight && scrolls && b.node != NONE && (reach.0 > 0.0 || reach.1 > 0.0) {
+                // Ce qui défile garde son propre repère : le défilement, entier, n'y change rien.
+                let key = self.key(b.node, b.pseudo) ^ 1;
+                let still = !self.moving.held.contains(&key) && !self.moving.rolling.contains(&self.moving.keys.get(b.node).copied().unwrap_or(0));
+                self.couche(key, still, Transform::from_translate(-sx, -sy), 1.0, None, true, &mut held, |me, held| {
+                    let zone = std::mem::replace(&mut me.zone, true);
+                    me.content(i, s, t, held);
+                    me.zone = zone;
+                });
+            } else {
+                self.content(i, s, t.pre_translate(-sx, -sy), &mut held);
+            }
             self.scroller = outer;
             // Rien ne dépasse des coins : le découpage ne servirait à rien.
             let edge = Frame { x0: cx as i32, y0: cy as i32, x1: (cx + cw) as i32, y1: (cy + ch) as i32 };
-            let straight = t.sx == 1.0 && t.sy == 1.0 && t.kx == 0.0 && t.ky == 0.0 && t.tx.fract() == 0.0 && t.ty.fract() == 0.0;
             let big = r.r.iter().fold(0f32, |m, v| m.max(v.0).max(v.1));
             let safe = Frame { x0: edge.x0 + t.tx as i32, y0: edge.y0 + t.ty as i32, x1: edge.x1 + t.tx as i32, y1: edge.y1 + t.ty as i32 };
             let within = straight && held.iter().all(|o| o.frame.is_empty() || o.frame.x0 >= safe.x0 && o.frame.x1 <= safe.x1 && o.frame.y0 >= safe.y0 && o.frame.y1 <= safe.y1 && corner_free(&o.frame, &safe, big));
             if within {
                 into.append(&mut held);
             } else if let Some(p) = r.path().and_then(|p| p.transform(t)) {
-                group_op(into, Group { ops: held, opacity: 1.0, clip: Some(Rc::new(p)), square: straight && r.plain(), ..Group::default() }, Transform::identity());
+                group_op(into, Group { ops: held.into(), opacity: 1.0, clip: Some(Rc::new(p)), square: straight && r.plain(), ..Group::default() }, Transform::identity());
             }
         } else {
-            self.content(i, &s, t, into);
+            self.content(i, s, t, into);
         }
         self.clip = kept;
         if s.visible && let Some((ow, c, off)) = s.outline {
             let (x, y, w, h) = snap(x, y, w, h);
-            let base = Round { x, y, w, h, r: self.radii(&s, w, h) };
+            let base = Round { x, y, w, h, r: self.radii(s, w, h) };
             let (a, b) = (base.grow(off + ow), base.grow(off));
             fill_op(into, ring(&a, &b), Fill::Color(c), t, true, false);
         }
@@ -506,10 +648,10 @@ impl Walk<'_> {
         for h in &mut self.holes[before..] {
             (h.1, h.2) = (h.1.take().or_else(|| clip.clone()), h.2 * s.opacity);
         }
-        let fade = self.fading(i, &s);
+        let fade = self.fading(i, s);
         let faded = (fade > 0.0).then(|| Image::Linear { angle: 180.0, corner: None, repeat: false, stops: vec![Stop { color: Rgba::hex(0), at: Some(Len::Px(h - fade)) }, Stop { color: Rgba::CLEAR, at: Some(Len::Px(h)) }] });
         let mask = s.mask.as_deref().map(|l| &l.image).or(faded.as_ref()).and_then(|l| Some((gradient(l, x, y, w, h)?, path(Round { x, y, w, h, r: [(0.0, 0.0); 4] })?)));
-        group_op(out, Group { ops: inner, opacity: s.opacity, clip, square: false, filters: s.filter.clone(), blend: s.blend != Blend::Normal, multiply: s.blend == Blend::Multiply, mask, isolated: true }, t);
+        group_op(out, Group { ops: inner.into(), opacity: s.opacity, clip, square: false, filters: s.filter.clone(), blend: s.blend != Blend::Normal, multiply: s.blend == Blend::Multiply, mask, isolated: true }, t);
     }
 
     /// Le verre d'un élément : peint avant son groupe, qui, lui, part d'une feuille vide.
@@ -583,12 +725,9 @@ impl Walk<'_> {
     fn ground(&mut self, i: usize, s: &Rc<Computed>, t: Transform, out: &mut Vec<Op>) {
         let b = &self.p.tree.boxes[i];
         let (fx, fy, fw, fh) = (b.x, b.y, b.w(), b.h());
-        if b.node != NONE && b.pseudo == Pseudo::None {
-            let n = &self.d.nodes[b.node];
-            if s.hit && (n.attr("data-a").is_some() || n.attr("role").is_some() || matches!(n.tag.as_str(), "button" | "input" | "h1" | "h2" | "h3" | "a")) {
-                let rect = mapped(t, [fx, fy, fw, fh]);
-                self.scene.spots.push(Spot { node: b.node, rect, seen: meet(rect, self.clip) });
-            }
+        if self.answers(b) {
+            let rect = mapped(t, [fx, fy, fw, fh]);
+            self.scene.spots.push(Spot { node: b.node, rect, seen: meet(rect, self.clip) });
         }
         let (x, y, w, h) = snap(fx, fy, fw, fh);
         let shape = Round { x, y, w, h, r: self.radii(s, w, h) };
@@ -741,7 +880,7 @@ impl Walk<'_> {
             } else {
                 let mut inner = Vec::new();
                 fill_op(&mut inner, q, Fill::Color(c), t, false, true);
-                group_op(out, Group { ops: inner, opacity: 1.0, clip: o.path().and_then(|p| p.transform(t)).map(Rc::new), ..Group::default() }, t);
+                group_op(out, Group { ops: inner.into(), opacity: 1.0, clip: o.path().and_then(|p| p.transform(t)).map(Rc::new), ..Group::default() }, t);
             }
         }
     }
@@ -782,7 +921,7 @@ impl Walk<'_> {
                     // Une image qui dépasse sa boîte s'arrête à son bord.
                     let mut held = Vec::new();
                     fill_op(&mut held, tile(), g, t, false, false);
-                    group_op(out, Group { ops: held, opacity: 1.0, clip: path.as_ref().and_then(|p| (**p).clone().transform(t)).map(Rc::new), ..Group::default() }, t);
+                    group_op(out, Group { ops: held.into(), opacity: 1.0, clip: path.as_ref().and_then(|p| (**p).clone().transform(t)).map(Rc::new), ..Group::default() }, t);
                 }
             }
         };
@@ -870,7 +1009,7 @@ impl Walk<'_> {
             self.shape(k, t.pre_concat(m), &mut held);
         }
         if r.iter().all(|r| r.0 <= 0.0) { out.append(&mut held) } else {
-            group_op(out, Group { ops: held, opacity: 1.0, clip: opt(Round { x, y, w, h, r }.path().and_then(|p| p.transform(t))), ..Group::default() }, t);
+            group_op(out, Group { ops: held.into(), opacity: 1.0, clip: opt(Round { x, y, w, h, r }.path().and_then(|p| p.transform(t))), ..Group::default() }, t);
         }
     }
 
@@ -896,7 +1035,7 @@ impl Walk<'_> {
                 let mut held = Vec::new();
                 self.shape(n, before, &mut held);
                 self.clipping = false;
-                return group_op(out, Group { ops: held, opacity: 1.0, clip, ..Group::default() }, t);
+                return group_op(out, Group { ops: held.into(), opacity: 1.0, clip, ..Group::default() }, t);
             }
         }
         let points = |p: &str| { let n: Vec<f32> = p.split([' ', ',', '\n']).filter_map(|v| v.parse().ok()).collect(); n.chunks_exact(2).map(|c| (c[0], c[1])).collect::<Vec<_>>() };
@@ -969,16 +1108,46 @@ impl Walk<'_> {
             self.shape(k, t, &mut own);
         }
         if s.opacity < 1.0 || !s.filter.is_empty() {
-            group_op(out, Group { ops: own, opacity: s.opacity, filters: s.filter.clone(), isolated: true, ..Group::default() }, t);
+            group_op(out, Group { ops: own.into(), opacity: s.opacity, filters: s.filter.clone(), isolated: true, ..Group::default() }, t);
         } else {
             out.append(&mut own);
         }
     }
 
+    /// Loin de ce que l'on voit de la zone, ombres comprises ? Ses éléments se notent quand même : le foyer y va.
+    fn far(&mut self, i: usize, t: Transform) -> bool {
+        let b = &self.p.tree.boxes[i];
+        // Rien de ce qui se place d'après autre chose que son parent, ni de ce qui bouge en ce moment.
+        if b.node == NONE || b.style.sticky || b.style.lay.position == taffy::Position::Absolute || self.tweak.style(b.node, b.pseudo, &b.style).is_some() { return false }
+        let l = &b.layout.scrollable_overflow_rect;
+        let (x0, y0, x1, y1) = (l.left().min(0.0), l.top().min(0.0), l.right().max(b.w()), l.bottom().max(b.h()));
+        let r = mapped(t, [b.x + x0, b.y + y0, x1 - x0, y1 - y0]);
+        const AWAY: f32 = 200.0;
+        let c = self.clip;
+        if r[0] - AWAY < c[0] + c[2] && r[0] + r[2] + AWAY > c[0] && r[1] - AWAY < c[1] + c[3] && r[1] + r[3] + AWAY > c[1] { return false }
+        self.skim(i, t);
+        true
+    }
+
+    fn skim(&mut self, i: usize, t: Transform) {
+        let b = &self.p.tree.boxes[i];
+        let t = self.matrix(&b.style, b.x, b.y, b.w(), b.h(), t);
+        if b.style.visible && self.answers(b) { let rect = mapped(t, [b.x, b.y, b.w(), b.h()]); self.scene.spots.push(Spot { node: b.node, rect, seen: meet(rect, self.clip) }) }
+        for k in &self.p.tree.boxes[i].kids { self.skim(*k, t) }
+    }
+
+    /// Répond-elle au pointeur, à la manette, au lecteur d'écran ?
+    fn answers(&self, b: &super::mise::Bx) -> bool {
+        if b.node == NONE || b.pseudo != Pseudo::None || !b.style.hit { return false }
+        let n = &self.d.nodes[b.node];
+        matches!(n.tag.as_str(), "button" | "input" | "h1" | "h2" | "h3" | "a") || n.attr("data-a").is_some() || n.attr("role").is_some()
+    }
+
     /// Ce que la boîte contient, dans l'ordre du dessin.
     fn content(&mut self, i: usize, s: &Rc<Computed>, t: Transform, out: &mut Vec<Op>) {
         let b = &self.p.tree.boxes[i];
-        let kids = b.kids.clone();
+        let mut kids = b.kids.clone();
+        if self.zone { kids.retain(|k| !self.far(*k, t)) }
         let flex = matches!(b.kind, Kind::Flex | Kind::Grid);
         let mut late: Vec<(i32, usize)> = Vec::new();
         let mut early = Vec::new();
@@ -1112,10 +1281,6 @@ impl Walk<'_> {
     }
 }
 
-thread_local! {
-    static PICTURES: RefCell<Pictures> = RefCell::default();
-}
-
 /// `pathLength` : les tirets se comptent en parts du tracé.
 fn path_scale(x: &super::dom::Node, p: &Path) -> f32 {
     match x.attr("pathLength").and_then(|v| v.parse::<f32>().ok()) {
@@ -1230,7 +1395,7 @@ fn stroke_op(out: &mut Vec<Op>, path: Rc<Path>, color: Rgba, stroke: Stroke, t: 
 
 fn picture_op(out: &mut Vec<Op>, name: Rc<str>, dst: [f32; 4], shape: Rc<Path>, t: Transform) {
     let frame = frame_of(&shape, t, 0.0);
-    let ready = size_of(&name).is_some() as u64 + (PICTURES.with_borrow(|p| p.versions.get(&*name).copied().unwrap_or(0)) << 1);
+    let ready = size_of(&name).is_some() as u64 + (version_of(&name) << 1);
     let sig = Sig::new(4).s(&name).n(ready).f(&dst).path(&shape).t(t);
     out.push(Op { frame, sig, t, what: What::Picture { name, dst, shape } });
 }
@@ -1280,7 +1445,7 @@ fn shadow(out: &mut Vec<Op>, o: &Round, s: &Shadow, t: Transform, inset: bool) {
             // Décalée : ce qui reste de la boîte hors du trou, sans déborder.
             let far = Round { x: o.x - 4000.0, y: o.y - 4000.0, w: o.w + 8000.0, h: o.h + 8000.0, r: [(0.0, 0.0); 4] };
             fill_op(&mut inner, ring(&far, &m), Fill::Color(s.color), t, true, false);
-            return group_op(out, Group { ops: inner, opacity: 1.0, clip: o.path().and_then(|p| p.transform(t)).map(Rc::new), ..Group::default() }, t);
+            return group_op(out, Group { ops: inner.into(), opacity: 1.0, clip: o.path().and_then(|p| p.transform(t)).map(Rc::new), ..Group::default() }, t);
         }
         if s.x == 0.0 && s.y == 0.0 && s.spread > 0.0 {
             return fill_op(out, ring(&m, o), Fill::Color(s.color), t, true, false);
@@ -1288,7 +1453,7 @@ fn shadow(out: &mut Vec<Op>, o: &Round, s: &Shadow, t: Transform, inset: bool) {
         // Décalée : ce qui dépasse de la boîte.
         let far = Round { x: o.x - 4000.0, y: o.y - 4000.0, w: o.w + 8000.0, h: o.h + 8000.0, r: [(0.0, 0.0); 4] };
         fill_op(&mut inner, ring(&far, o), Fill::Color(s.color), t, true, false);
-        return group_op(out, Group { ops: inner, opacity: 1.0, clip: m.path().and_then(|p| p.transform(t)).map(Rc::new), ..Group::default() }, t);
+        return group_op(out, Group { ops: inner.into(), opacity: 1.0, clip: m.path().and_then(|p| p.transform(t)).map(Rc::new), ..Group::default() }, t);
     }
     let pad = s.blur * 1.5 + 2.0;
     let around = if inset { *o } else { m };
@@ -1307,235 +1472,6 @@ thread_local! {
 pub fn set_quick(on: bool) {
     QUICK.set(on);
 }
-
-/// Les images connues, et celles déjà mises à leur taille.
-#[derive(Default)]
-struct Pictures {
-    sizes: HashMap<Rc<str>, Option<(u32, u32)>>,
-    whole: HashMap<Rc<str>, Rc<Pixmap>>,
-    versions: HashMap<Rc<str>, u64>,
-    halves: Vec<((Rc<str>, u32), Rc<Pixmap>)>,
-    layers: Vec<(u64, Frame, Rc<Pixmap>)>,
-    shadows: HashMap<[u32; 9], Rc<Mask>>,
-    loader: Option<Rc<dyn Fn(&str) -> Option<Pixmap>>>,
-    /// Celles que `loader` a lues, de la plus ancienne à la plus récente : au-delà d'une vingtaine, elles se relisent.
-    read: std::collections::VecDeque<Rc<str>>,
-}
-
-/// D'où viennent les images : un nom, une image prémultipliée.
-pub fn set_loader(f: impl Fn(&str) -> Option<Pixmap> + 'static) {
-    PICTURES.with_borrow_mut(|p| {
-        *p = Pictures::default();
-        p.loader = Some(Rc::new(f));
-    });
-}
-
-/// Pose ou remplace une image (dernière image d'un ordinateur, jaquette reçue).
-pub fn set_picture(name: &str, p: Option<Pixmap>) {
-    PICTURES.with_borrow_mut(|s| {
-        s.halves.retain(|((n, _), _)| &**n != name);
-        *s.versions.entry(name.into()).or_default() += 1;
-        s.sizes.insert(name.into(), p.as_ref().map(|p| (p.width(), p.height())));
-        match p { Some(p) => { s.whole.insert(name.into(), Rc::new(p)); } None => { s.whole.remove(name); } }
-    });
-}
-
-/// Une image que l'app dessine elle-même, refaite seulement quand `key` change.
-pub fn set_picture_once(name: &str, key: u32, draw: impl FnOnce() -> Option<Pixmap>) {
-    thread_local!(static KEYS: RefCell<HashMap<String, u32>> = RefCell::default());
-    if KEYS.with_borrow_mut(|k| k.insert(name.into(), key)) != Some(key) { set_picture(name, draw()) }
-}
-
-fn whole(name: &str) -> Option<Rc<Pixmap>> {
-    if let Some(p) = PICTURES.with_borrow(|s| s.whole.get(name).cloned()) {
-        return Some(p);
-    }
-    let l = PICTURES.with_borrow(|s| s.loader.clone())?;
-    let p = Rc::new(l(name)?);
-    PICTURES.with_borrow_mut(|s| {
-        s.whole.insert(name.into(), p.clone());
-        s.read.push_back(name.into());
-        if s.read.len() > 24 && let Some(old) = s.read.pop_front() { s.whole.remove(&old); }
-    });
-    Some(p)
-}
-
-/// Change chaque fois que l'image de ce nom est remplacée.
-pub fn version_of(name: &str) -> u64 {
-    PICTURES.with_borrow(|s| s.versions.get(name).copied().unwrap_or(0))
-}
-
-/// Une image entière, par son nom.
-pub fn load_picture(name: &str) -> Option<Rc<Pixmap>> {
-    whole(name)
-}
-
-pub fn size_of(name: &str) -> Option<(u32, u32)> {
-    if let Some(s) = PICTURES.with_borrow(|s| s.sizes.get(name).copied()) {
-        return s;
-    }
-    let s = whole(name).map(|p| (p.width(), p.height()));
-    PICTURES.with_borrow_mut(|p| p.sizes.insert(name.into(), s));
-    s
-}
-
-/// Une image réduite `level` fois de moitié, comme Chrome la prépare : sa taille s'arrondit au-dessus, et elle se tire de
-/// la moitié exacte la plus proche. Mesuré sur les maquettes : tout autre filtre s'écarte davantage.
-fn reduced(name: &Rc<str>, level: u32) -> Option<Rc<Pixmap>> {
-    let (w, h) = size_of(name)?;
-    let (tw, th) = (w.div_ceil(1 << level), h.div_ceil(1 << level));
-    let base = (0.5 * ((w as f64 / tw as f64).log2() + (h as f64 / th as f64).log2()) + 1e-9).floor() as u32;
-    keep((name.clone(), level), || {
-        let q = halved(name, base)?;
-        if (q.width(), q.height()) == (tw, th) { Some(q) } else { stretch(&q, Transform::from_scale(tw as f32 / q.width() as f32, th as f32 / q.height() as f32), Frame { x0: 0, y0: 0, x1: tw as i32, y1: th as i32 }).map(Rc::new) }
-    })
-}
-
-/// Des moitiés successives.
-fn halved(name: &Rc<str>, level: u32) -> Option<Rc<Pixmap>> {
-    if level == 0 {
-        return whole(name);
-    }
-    // Rangées à part des images préparées.
-    keep((name.clone(), 100 + level), || half(&*halved(name, level - 1)?).map(Rc::new))
-}
-
-fn keep(key: (Rc<str>, u32), make: impl FnOnce() -> Option<Rc<Pixmap>>) -> Option<Rc<Pixmap>> {
-    if let Some(p) = PICTURES.with_borrow(|s| s.halves.iter().find(|(k, _)| *k == key).map(|e| e.1.clone())) {
-        return Some(p);
-    }
-    let p = make()?;
-    PICTURES.with_borrow_mut(|s| {
-        s.halves.push((key, p.clone()));
-        while s.halves.len() > 64 || s.halves.iter().map(|(_, p)| p.data().len()).sum::<usize>() > 12 << 20 && s.halves.len() > 4 {
-            s.halves.remove(0);
-        }
-    });
-    Some(p)
-}
-
-fn half(q: &Pixmap) -> Option<Pixmap> {
-    let (nw, nh, sw) = ((q.width() as usize / 2).max(1), (q.height() as usize / 2).max(1), q.width() as usize * 4);
-    let mut n = Pixmap::new(nw as u32, nh as u32)?;
-    // Une dimension impaire se lit trois par trois (1, 2, 1), comme le fait Skia : aucune rangée n'est perdue.
-    let taps = |len: u32, i: usize| if len == 1 { [(0, 4u32), (0, 0), (0, 0)] } else if len % 2 == 1 { [(2 * i, 1), (2 * i + 1, 2), (2 * i + 2, 1)] } else { [(2 * i, 2), (2 * i + 1, 2), (2 * i, 0)] };
-    for (y, row) in n.data_mut().chunks_exact_mut(nw * 4).enumerate() {
-        let lines = taps(q.height(), y).map(|(l, k)| (&q.data()[l * sw..][..sw], k));
-        for (x, d) in row.chunks_exact_mut(4).enumerate() {
-            let cols = taps(q.width(), x);
-            for c in 0..4 {
-                let v: u32 = lines.iter().map(|(r, ky)| ky * cols.iter().map(|(x, kx)| r[x * 4 + c] as u32 * kx).sum::<u32>()).sum();
-                d[c] = ((v + 8) >> 4) as u8;
-            }
-        }
-    }
-    Some(n)
-}
-
-/// Une image à sa place dans l'écran, comme les navigateurs la réduisent : par moitiés tant que l'on reste au-dessus de
-/// la taille voulue, puis une interpolation à la position exacte.
-fn sample(name: &Rc<str>, dst: &[f32; 4], t: Transform, f: Frame) -> Option<Pixmap> {
-    let (w, h) = size_of(name)?;
-    let (kx, ky) = (dst[2] * t.sx.hypot(t.ky) / w as f32, dst[3] * t.sy.hypot(t.kx) / h as f32);
-    if kx <= 0.0 || ky <= 0.0 {
-        return None;
-    }
-    let level = (1.0 / kx.max(ky)).log2().floor().max(0.0) as u32;
-    let q = reduced(name, level)?;
-    stretch(&q, t.pre_translate(dst[0], dst[1]).pre_scale(dst[2] / q.width() as f32, dst[3] / q.height() as f32), f)
-}
-
-/// Une image posée par une matrice, interpolée.
-fn stretch(q: &Pixmap, m: Transform, f: Frame) -> Option<Pixmap> {
-    let (sw, sh) = (q.width() as usize, q.height() as usize);
-    let i = m.invert()?;
-    let mut o = Pixmap::new(f.w() as u32, f.h() as u32)?;
-    let tap = |v: f32, s: usize| { let c = (v - 0.5).clamp(0.0, (s - 1) as f32); let a = c as usize; (a, (a + 1).min(s - 1), ((c - a as f32) * 256.0) as u32) };
-    let mix = |d: &mut [u8], (x0, x1, fx): (usize, usize, u32), a: &[u8], b: &[u8], fy: u32| {
-        for c in 0..4 {
-            let m = |r: &[u8]| r[x0 * 4 + c] as u32 * (256 - fx) + r[x1 * 4 + c] as u32 * fx;
-            d[c] = ((m(a) * (256 - fy) + m(b) * fy + 32768) >> 16) as u8;
-        }
-    };
-    let row = |y: usize| &q.data()[y * sw * 4..][..sw * 4];
-    let line = f.w() as usize * 4;
-    if i.kx == 0.0 && i.ky == 0.0 {
-        let cols: Vec<_> = (0..f.w()).map(|x| tap((f.x0 + x) as f32 * i.sx + 0.5 * i.sx + i.tx, sw)).collect();
-        for (y, d) in o.data_mut().chunks_exact_mut(line).enumerate() {
-            let (y0, y1, fy) = tap((f.y0 + y as i32) as f32 * i.sy + 0.5 * i.sy + i.ty, sh);
-            d.chunks_exact_mut(4).zip(&cols).for_each(|(d, c)| mix(d, *c, row(y0), row(y1), fy));
-        }
-    } else {
-        for (y, d) in o.data_mut().chunks_exact_mut(line).enumerate() {
-            for (x, d) in d.chunks_exact_mut(4).enumerate() {
-                let mut p = tiny_skia::Point::from_xy((f.x0 + x as i32) as f32 + 0.5, (f.y0 + y as i32) as f32 + 0.5);
-                i.map_point(&mut p);
-                let (y0, y1, fy) = tap(p.y, sh);
-                mix(d, tap(p.x, sw), row(y0), row(y1), fy);
-            }
-        }
-    }
-    Some(o)
-}
-
-/// Une copie à une autre taille (image rangée dans un fichier, vignette).
-pub fn resize(p: &Pixmap, w: u32, h: u32) -> Option<Pixmap> {
-    set_picture("\u{1}copie", Some(p.clone()));
-    let o = sample(&"\u{1}copie".into(), &[0.0, 0.0, w as f32, h as f32], Transform::identity(), Frame { x0: 0, y0: 0, x1: w as i32, y1: h as i32 });
-    set_picture("\u{1}copie", None);
-    o
-}
-
-/// Des pixels par-dessus d'autres, à l'opacité `k` (sur 255). Écrit pour que le compilateur en traite quatre à la fois.
-fn blend_row(d: &mut [u8], s: &[u8], k: u32) {
-    if k == 0 {
-        return;
-    }
-    let part = |v: u16| (v + 128 + ((v + 128) >> 8)) >> 8;
-    let mut dc = d.chunks_exact_mut(16);
-    let mut sc = s.chunks_exact(16);
-    let four = |d: &mut [u8], s: &[u8]| {
-        let mut t = [0u8; 16];
-        t[..s.len()].copy_from_slice(s);
-        let whole = u128::from_le_bytes(t);
-        const A: u128 = 0xFF00_0000_FF00_0000_FF00_0000_FF00_0000;
-        if whole == 0 {
-            return;
-        }
-        if k == 255 && whole & A == A && s.len() == 16 {
-            d.copy_from_slice(s);
-            return;
-        }
-        let k = k as u16;
-        let mut q = [0u16; 16];
-        for i in 0..16 { q[i] = if k == 255 { t[i] as u16 } else { part(t[i] as u16 * k) } }
-        let mut inv = [0u16; 16];
-        for i in 0..16 { inv[i] = 255 - q[i | 3] }
-        for (i, d) in d.iter_mut().enumerate() { *d = (q[i] + part(*d as u16 * inv[i])).min(255) as u8 }
-    };
-    for (d, s) in (&mut dc).zip(&mut sc) { four(d, s) }
-    let (d, s) = (dc.into_remainder(), sc.remainder());
-    if !d.is_empty() { four(d, s) }
-}
-
-/// Une couleur (déjà multipliée par son opacité) par-dessus une suite de pixels. Écrit pour que le compilateur en traite
-/// seize à la fois : c'est le plus gros du travail d'un grand voile.
-fn over(d: &mut [u8], src: [u8; 4]) {
-    let inv = 255 - src[3] as u16;
-    let mut wide = [0u16; 16];
-    wide.iter_mut().enumerate().for_each(|(i, w)| *w = src[i % 4] as u16);
-    let one = |d: u8, s: u16| { let v = d as u16 * inv + 128; (s + ((v + (v >> 8)) >> 8)).min(255) as u8 };
-    let mut c = d.chunks_exact_mut(16);
-    for c in &mut c {
-        for i in 0..16 {
-            c[i] = one(c[i], wide[i]);
-        }
-    }
-    c.into_remainder().iter_mut().enumerate().for_each(|(i, d)| *d = one(*d, wide[i]));
-}
-
-/// Opacité pleine quand une couverture (255) multiplie une opacité (256).
-const FULL: u32 = 255 * 256;
 
 /// Une image où l'on dessine, posée à `(ox, oy)` dans l'écran.
 pub struct Surface {
@@ -1569,7 +1505,9 @@ impl Surface {
 
     pub fn draw(&mut self, ops: &[Op]) {
         let f = self.frame();
-        for o in ops {
+        // Ce qu'un fond plein recouvre entièrement ne se dessine pas.
+        let from = ops.iter().rposition(|o| covers(o, &f)).unwrap_or(0);
+        for o in &ops[from..] {
             if !o.frame.cut(&f).is_empty() {
                 self.op(o);
             }
@@ -1616,24 +1554,52 @@ impl Surface {
                 self.pix.fill_path(shape, &p, FillRule::Winding, t, mask.as_ref());
             }
             What::Picture { name, dst, shape } => {
-                let straight = o.t.kx == 0.0 && o.t.ky == 0.0 && (o.t.tx.fract() != 0.0 || o.t.ty.fract() != 0.0);
-                if QUICK.get() && straight {
-                    // En plein mouvement, l'image déjà réduite est posée au pixel près ; à l'arrivée, elle se recalcule.
-                    let still = Transform { tx: o.t.tx.round(), ty: o.t.ty.round(), ..o.t };
-                    let b = Frame { x0: (dst[0] * still.sx).floor() as i32, y0: (dst[1] * still.sy).floor() as i32, x1: ((dst[0] + dst[2]) * still.sx).ceil() as i32, y1: ((dst[1] + dst[3]) * still.sy).ceil() as i32 };
-                    let sig = Sig::new(9).s(name).f(dst).f(&[still.sx, still.sy]).0;
-                    let Some(p) = layer(sig, b, || sample(name, dst, Transform { tx: 0.0, ty: 0.0, ..still }, b)) else { return };
-                    let at = Frame { x0: b.x0 + still.tx as i32, y0: b.y0 + still.ty as i32, x1: b.x1 + still.tx as i32, y1: b.y1 + still.ty as i32 };
-                    self.lay(&p, at, at.cut(&o.frame).cut(&self.frame()), &aire::flatten(shape, still), false);
-                    return;
-                }
-                let Some(p) = layer(o.sig, o.frame, || sample(name, dst, o.t, o.frame)) else { return };
-                let f = o.frame.cut(&self.frame());
-                self.lay(&p, o.frame, f, &aire::flatten(shape, o.t), false);
+                let straight = o.t.kx == 0.0 && o.t.ky == 0.0;
+                // En plein mouvement, l'image déjà réduite est posée au pixel près ; à l'arrivée, elle se recalcule.
+                let t = if QUICK.get() && straight { Transform { tx: o.t.tx.round(), ty: o.t.ty.round(), ..o.t } } else { o.t };
+                let at = if t == o.t { o.frame } else { frame_of(shape, t, 0.0) };
+                let f = at.cut(&o.frame).cut(&self.frame());
+                let p = if straight {
+                    // Le même dessin à toute place entière : les nombres se comptent depuis son coin.
+                    let (x, y) = (dst[0] * t.sx + t.tx, dst[1] * t.sy + t.ty);
+                    let (bx, by) = (x.floor() as i32, y.floor() as i32);
+                    let own = [fine(x - bx as f32), fine(y - by as f32), dst[2] * t.sx, dst[3] * t.sy];
+                    let r = Frame { x0: at.x0 - bx, y0: at.y0 - by, x1: at.x1 - bx, y1: at.y1 - by };
+                    let sig = Sig::new(9).s(name).n(version_of(name)).f(&own).n(r.x0 as u64 ^ (r.y0 as u64) << 32).0;
+                    layer(sig, r, || sample(name, &own, Transform::identity(), r))
+                } else {
+                    layer(o.sig, at, || sample(name, dst, t, at))
+                };
+                if let Some(p) = p { self.lay(&p, at, f, &aire::flatten(shape, t), false) }
             }
             What::Text { font, glyphs, color } => self.glyphs(font, glyphs, *color, o.t),
+            What::Haze { font, glyphs, color, blur } if upright(o.t) => {
+                // Calculé une fois, gardé, quelle que soit la place du texte : ses lettres tombent toujours au quart de pixel.
+                let l = placed(glyphs, o.t);
+                let (bx, by) = (l[0].1.div_euclid(4), l[0].2);
+                let (r, sigma) = (Frame { x0: o.frame.x0 - bx, y0: o.frame.y0 - by, x1: o.frame.x1 - bx, y1: o.frame.y1 - by }, blur / 2.0 * o.t.sx);
+                let f = FontSpec { size: font.size * o.t.sx, ..*font };
+                let sig = l.iter().fold(Sig::new(6).f(&[f.size, f.weight, f.width, f.slant, sigma]).n(f.mono as u64).n(r.x0 as u64 ^ (r.y0 as u64) << 32), |s, g| s.n(g.0 as u64 | ((g.1 - bx * 4) as u32 as u64) << 32).n((g.2 - by) as u64)).0;
+                let c = cover(sig, r.w(), r.h(), || {
+                    let mut m = Mask::new(r.w() as u32, r.h() as u32)?;
+                    let w = r.w();
+                    for &(id, x, y) in &l {
+                        let q = x - bx * 4;
+                        let b = lettres::bitmap(&f, id, q.rem_euclid(4) as u8);
+                        let (x, y) = (q.div_euclid(4) + b.left - r.x0, y - by + b.top - r.y0);
+                        for j in (-y).max(0)..(b.h as i32).min(r.h() - y) {
+                            for i in (-x).max(0)..(b.w as i32).min(w - x) {
+                                let (a, d) = (b.cover[(j * b.w as i32 + i) as usize] as u32, &mut m.data_mut()[((y + j) * w + x + i) as usize]);
+                                *d = (a + *d as u32 * (255 - a) / 255) as u8;
+                            }
+                        }
+                    }
+                    blur_mask(&mut m, sigma);
+                    Some(m)
+                });
+                if let Some(c) = c { self.tint(&c, o.frame, *color) }
+            }
             What::Haze { font, glyphs, color, blur } => {
-                // Calculée une fois, gardée : elle suit chaque texte de l'accueil.
                 let l = layer(o.sig, o.frame, || {
                     let mut s = Surface::new(o.frame)?;
                     s.glyphs(font, glyphs, Rgba { a: 1.0, ..*color }, o.t);
@@ -1657,12 +1623,17 @@ impl Surface {
                 self.lay(&s.pix, from, f, &aire::flatten(shape, Transform::identity()), false);
             }
             What::Group(g) => self.group(g, o),
+            What::Couche(c) => self.couche(&o.frame, c),
         }
     }
 
     /// Peint une forme déjà mise en segments.
     fn fill(&mut self, lines: &[[f32; 4]], even_odd: bool, ink: &Fill, t: Transform) {
         let Fill::Color(c) = ink else {
+            if upright(t) && let Some(p) = self.shade(lines, ink, t) {
+                let (p, at) = p;
+                return self.lay(&p, at, at.cut(&self.frame()), lines, even_odd);
+            }
             let f = lines.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |b, l| (b.0.min(l[0]).min(l[2]), b.1.min(l[1]).min(l[3]), b.2.max(l[0]).max(l[2]), b.3.max(l[1]).max(l[3])));
             let f = Frame { x0: f.0.floor() as i32, y0: f.1.floor() as i32, x1: f.2.ceil() as i32, y1: f.3.ceil() as i32 }.cut(&self.frame());
             let Some(mut s) = Surface::new(f) else { return };
@@ -1691,12 +1662,44 @@ impl Surface {
         });
     }
 
+    /// Un dégradé, gardé quelle que soit sa place. Trop grand, il se calcule où il se voit.
+    fn shade(&self, lines: &[[f32; 4]], ink: &Fill, t: Transform) -> Option<(Rc<Pixmap>, Frame)> {
+        let b = lines.iter().fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |b, l| (b.0.min(l[0]).min(l[2]), b.1.min(l[1]).min(l[3]), b.2.max(l[0]).max(l[2]), b.3.max(l[1]).max(l[3])));
+        let f = Frame { x0: b.0.floor() as i32, y0: b.1.floor() as i32, x1: b.2.ceil() as i32, y1: b.3.ceil() as i32 };
+        if f.is_empty() || f.area() > 1 << 20 { return None }
+        let p = |(x, y): (f32, f32)| (fine(x * t.sx + t.tx - f.x0 as f32), fine(y * t.sy + t.ty - f.y0 as f32));
+        let ink = match ink {
+            Fill::Linear { from, to, stops, repeat } => Fill::Linear { from: p(*from), to: p(*to), stops: stops.clone(), repeat: *repeat },
+            Fill::Radial { at, r, stops } => Fill::Radial { at: p(*at), r: (r.0 * t.sx, r.1 * t.sy), stops: stops.clone() },
+            Fill::Color(_) => return None,
+        };
+        let own = Frame { x0: 0, y0: 0, x1: f.w(), y1: f.h() };
+        let l = layer(Sig::new(10).fill(&ink).0, own, || {
+            let mut s = Surface::new(own)?;
+            s.pix.fill_rect(tiny_skia::Rect::from_xywh(0.0, 0.0, f.w() as f32, f.h() as f32)?, &paint(&ink, false), Transform::identity(), None);
+            Some(s.pix)
+        })?;
+        Some((l, f))
+    }
+
+    /// Une couleur selon une couverture posée en `at`.
+    fn tint(&mut self, m: &Mask, at: Frame, color: Rgba) {
+        let c = at.cut(&self.frame());
+        let (w, mw, n) = (self.pix.width() as usize, m.width() as usize, c.w() as usize);
+        let ([r, g, b, _], alpha) = (color.bytes(), (color.a * 256.0).round() as u32);
+        for y in c.y0..c.y1 {
+            let d = ((y - self.oy) as usize * w + (c.x0 - self.ox) as usize) * 4;
+            let s = (y - at.y0) as usize * mw + (c.x0 - at.x0) as usize;
+            tint_row(&mut self.pix.data_mut()[d..d + n * 4], &m.data()[s..s + n], [r, g, b], alpha);
+        }
+    }
+
     /// Pose une image, découpée par une forme.
     fn lay(&mut self, s: &Pixmap, at: Frame, clip: Frame, lines: &[[f32; 4]], even_odd: bool) {
         self.lay_faded(s, at, clip, lines, even_odd, 255);
     }
 
-    fn lay_faded(&mut self, s: &Pixmap, at: Frame, clip: Frame, lines: &[[f32; 4]], even_odd: bool, opacity: u32) {
+    pub(super) fn lay_faded(&mut self, s: &Pixmap, at: Frame, clip: Frame, lines: &[[f32; 4]], even_odd: bool, opacity: u32) {
         let (ox, oy, w, sw) = (self.ox, self.oy, self.pix.width() as usize, s.width() as usize);
         let (data, src) = (self.pix.data_mut(), s.data());
         aire::spans(lines, even_odd, &clip, |y, x0, x1, cov| {
@@ -1731,6 +1734,10 @@ impl Surface {
         let mask = |f: Frame, p: &Path| -> Option<Mask> {
             exact_mask(p, f)
         };
+        if !g.isolated && g.clip.as_ref().is_none_or(|c| within(c, &self.frame())) {
+            // Loin des bords du découpage : il n'y a rien à découper.
+            return self.draw(&g.ops);
+        }
         if !g.isolated {
             // Un simple découpage : on dessine sur une copie, et l'on rend ce qui est dedans.
             let Some(mut s) = Surface::new(f) else { return };
@@ -1781,9 +1788,66 @@ impl Surface {
             }
             Some(s.pix)
         };
+        let coarse = if QUICK.get() && g.mask.is_none() && (g.clip.is_none() || !g.blend && !g.multiply) { self.coarse(g, o.sig, whole, f) } else { None };
+        if let Some(p) = coarse {
+            if let (Some(c), false, false) = (&g.clip, g.blend, g.multiply) {
+                return self.lay(&p, f, f, &aire::flatten(c, Transform::identity()), false);
+            }
+            return self.put(&p, f, 1.0, if g.multiply { BlendMode::Multiply } else if g.blend { BlendMode::Screen } else { BlendMode::SourceOver });
+        }
         let p = if blurry { layer(o.sig, whole, make) } else { make().map(Rc::new) };
         if let Some(p) = p {
             self.put(&p, whole, g.opacity, if g.multiply { BlendMode::Multiply } else if g.blend { BlendMode::Screen } else { BlendMode::SourceOver });
+        }
+    }
+
+    /// Un grand flou en plein mouvement : calculé sur une image quatre fois plus petite, puis étiré. Rien ne s'y voit.
+    fn coarse(&self, g: &Group, sig: u64, whole: Frame, f: Frame) -> Option<Pixmap> {
+        #[allow(non_snake_case)]
+        let N: i32 = match &*g.filters { [Filter::Blur(b), ..] if *b < 6.0 => 2, _ => 4 };
+        let k = 1.0 / N as f32;
+        let small = |f: Frame, pad: i32| Frame { x0: f.x0.div_euclid(N) - pad, y0: f.y0.div_euclid(N) - pad, x1: (f.x1 + N - 1).div_euclid(N) + pad, y1: (f.y1 + N - 1).div_euclid(N) + pad };
+        let back = |s: &Surface| stretch(&s.pix, Transform::from_scale(N as f32, N as f32).pre_translate(s.ox as f32, s.oy as f32), f);
+        match &*g.filters {
+            [Filter::Blur(b), rest @ ..] if *b >= 2.0 && whole.area() < 1 << 23 && rest.iter().all(|x| !matches!(x, Filter::Blur(_) | Filter::Drop(_))) => {
+                // Petite, l'image floue se garde entière : chaque morceau de l'écran y puise.
+                let own = small(whole, (b * 3.0 * k).ceil() as i32);
+                let p = layer(Sig(sig).n(N as u64).0, own, || {
+                    let ops: Vec<Op> = g.ops.iter().map(|o| shrunk(o, k)).collect::<Option<_>>()?;
+                    let mut s = Surface::new(own)?;
+                    s.draw(&ops);
+                    blur_pix(&mut s.pix, b * k);
+                    rest.iter().for_each(|x| filter(&mut s.pix, x));
+                    // Son opacité s'y compte déjà : posée, elle ne coûte plus rien.
+                    if g.opacity < 1.0 { filter(&mut s.pix, &Filter::Opacity(g.opacity)) }
+                    Some(s.pix)
+                })?;
+                stretch(&p, Transform::from_scale(N as f32, N as f32).pre_translate(own.x0 as f32, own.y0 as f32), f)
+            }
+            [Filter::Drop(d)] if d.blur >= 6.0 => {
+                let mut top = Surface::new(whole)?;
+                top.draw(&g.ops);
+                let pad = (d.blur * 3.0 * k).ceil() as i32;
+                let (dx, dy) = (d.x.round() as i32, d.y.round() as i32);
+                let mut s = Surface::new(small(f, pad))?;
+                let w = s.pix.width() as usize;
+                let (sw, [cr, cg, cb, a]) = (top.pix.width() as usize, d.color.bytes());
+                let (ox, oy) = (s.ox, s.oy);
+                let t = top.pix.data();
+                for (i, q) in s.pix.data_mut().chunks_exact_mut(4).enumerate() {
+                    let (x, y) = ((ox + (i % w) as i32) * N - dx - whole.x0, (oy + (i / w) as i32) * N - dy - whole.y0);
+                    let mut sum = 0;
+                    for j in y.max(0)..(y + N).min(whole.h()) { for i in x.max(0)..(x + N).min(whole.w()) { sum += t[(j as usize * sw + i as usize) * 4 + 3] as u32 } }
+                    let v = sum * a as u32 / (N * N) as u32 / 255;
+                    q.copy_from_slice(&[(cr as u32 * v / 255) as u8, (cg as u32 * v / 255) as u8, (cb as u32 * v / 255) as u8, v as u8]);
+                }
+                blur_pix(&mut s.pix, d.blur * k);
+                let mut o = Surface { pix: back(&s)?, ox: f.x0, oy: f.y0 };
+                o.put(&top.pix, whole, 1.0, BlendMode::SourceOver);
+                if g.opacity < 1.0 { filter(&mut o.pix, &Filter::Opacity(g.opacity)) }
+                Some(o.pix)
+            }
+            _ => None,
         }
     }
 
@@ -1807,7 +1871,7 @@ impl Surface {
     }
 
     fn glyphs(&mut self, font: &FontSpec, glyphs: &[(u32, f32, f32)], color: Rgba, t: Transform) {
-        if t.kx != 0.0 || t.ky != 0.0 || (t.sx - t.sy).abs() > 1e-4 || t.sx <= 0.0 {
+        if !upright(t) {
             // Tournées ou étirées : par leur contour.
             let mut pb = PathBuilder::new();
             for &(id, x, y) in glyphs {
@@ -1826,9 +1890,7 @@ impl Surface {
         let f = FontSpec { size: font.size * t.sx, ..*font };
         let [r, g, b, _] = color.bytes();
         let alpha = (color.a * 256.0).round() as u32;
-        for &(id, x, y) in glyphs {
-            let (px, py) = (x * t.sx + t.tx, (y * t.sy + t.ty).round() as i32);
-            let q = (px * 4.0).round() as i32;
+        for (id, q, py) in placed(glyphs, t) {
             let (ix, part) = (q.div_euclid(4), q.rem_euclid(4) as u8);
             let m = lettres::bitmap(&f, id, part);
             self.cover(&m, ix + m.left - self.ox, py + m.top - self.oy, [r, g, b], alpha);
@@ -1845,17 +1907,7 @@ impl Surface {
         for row in (-y).max(0)..(m.h as i32).min(ph - y) {
             let src = &m.cover[(row as usize * m.w as usize) + (x0 - x) as usize..][..(x1 - x0) as usize];
             let d = &mut data[((y + row) as usize * pw as usize + x0 as usize) * 4..][..src.len() * 4];
-            for (s, d) in src.iter().zip(d.chunks_exact_mut(4)) {
-                let a = *s as u32 * alpha;
-                if a == 0 {
-                    continue;
-                }
-                let inv = FULL - a;
-                for k in 0..3 {
-                    d[k] = ((c[k] as u32 * a + d[k] as u32 * inv + FULL / 2) / FULL) as u8;
-                }
-                d[3] = ((255 * a + d[3] as u32 * inv + FULL / 2) / FULL) as u8;
-            }
+            tint_row(d, src, c, alpha);
         }
     }
 
@@ -1946,12 +1998,10 @@ impl Surface {
         if cw <= 0.0 || ch <= 0.0 {
             return;
         }
-        let key = [cw as u32, ch as u32, sigma.to_bits(), o.r[0].0.to_bits(), o.r[1].0.to_bits(), o.r[2].0.to_bits(), o.r[3].0.to_bits(), o.r[0].1.to_bits(), o.r[2].1.to_bits()];
-        let m = PICTURES.with_borrow(|s| s.shadows.get(&key).cloned()).or_else(|| {
+        let key = o.r.iter().fold(Sig::new(7).f(&[cw, ch, sigma]), |s, r| s.f(&[r.0, r.1])).0;
+        let m = cover(key, (cw + 2.0 * pad) as i32, (ch + 2.0 * pad) as i32, || {
             let mut m = exact_mask(&Round { x: pad, y: pad, w: cw, h: ch, r: o.r }.path()?, Frame { x0: 0, y0: 0, x1: (cw + 2.0 * pad) as i32, y1: (ch + 2.0 * pad) as i32 })?;
             blur_mask(&mut m, sigma);
-            let m = Rc::new(m);
-            PICTURES.with_borrow_mut(|s| { if s.shadows.len() > 120 { s.shadows.clear() } s.shadows.insert(key, m.clone()) });
             Some(m)
         });
         let Some(m) = m else { return };
@@ -1972,31 +2022,97 @@ impl Surface {
         let [r, g, b, _] = color.bytes();
         let alpha = (color.a * 256.0).round() as u32;
         let (pw, n) = (self.pix.width() as usize, f.w() as usize);
+        let (mut line, mut held, mut cover) = (vec![0u8; n], i32::MIN, vec![0u8; n]);
         for y in f.y0..f.y1 {
             let my = pick(y, y0, h, mh, ch);
+            // Les lignes du milieu sont toutes la même.
+            if my != held {
+                held = my;
+                if (0..mh).contains(&my) { let m = &m.data()[(my * mw) as usize..][..mw as usize]; line.iter_mut().zip(&columns).for_each(|(l, x)| *l = m.get(*x as usize).copied().unwrap_or(0)) } else { line.fill(0) }
+            }
             let row = (y - f.y0) as usize * n;
+            cover.copy_from_slice(&line);
+            if let Some(c) = &inset { cover.iter_mut().zip(&c.data()[row..]).for_each(|(a, c)| *a = ((255 - *a as u32) * *c as u32 / 255) as u8) }
+            if let Some(c) = &hole { cover.iter_mut().zip(&c.data()[row..]).for_each(|(a, c)| *a = (*a as u32 * (255 - *c as u32) / 255) as u8) }
             let at = ((y - self.oy) as usize * pw + (f.x0 - self.ox) as usize) * 4;
             let d = &mut self.pix.data_mut()[at..at + n * 4];
-            let skip = if y >= core.y0 && y < core.y1 { (core.x0 - f.x0) as usize..(core.x1 - f.x0) as usize } else { 0..0 };
-            for (i, (&mx, d)) in columns.iter().zip(d.chunks_exact_mut(4)).enumerate() {
-                if skip.contains(&i) {
-                    continue;
-                }
-                let mut a = if (0..mw).contains(&mx) && (0..mh).contains(&my) { m.data()[(my * mw + mx) as usize] as u32 } else { 0 };
-                if let Some(c) = &inset { a = (255 - a) * c.data()[row + i] as u32 / 255 }
-                if let Some(c) = &hole { a = a * (255 - c.data()[row + i] as u32) / 255 }
-                a *= alpha;
-                if a == 0 {
-                    continue;
-                }
-                let inv = FULL - a;
-                for (k, c) in [r, g, b].into_iter().enumerate() {
-                    d[k] = ((c as u32 * a + d[k] as u32 * inv + FULL / 2) / FULL) as u8;
-                }
-                d[3] = ((255 * a + d[3] as u32 * inv + FULL / 2) / FULL) as u8;
+            if y >= core.y0 && y < core.y1 {
+                let (from, to) = ((core.x0 - f.x0) as usize, (core.x1 - f.x0) as usize);
+                tint_row(&mut d[..from * 4], &cover[..from], [r, g, b], alpha);
+                tint_row(&mut d[to * 4..], &cover[to..], [r, g, b], alpha);
+            } else {
+                tint_row(d, &cover, [r, g, b], alpha);
             }
         }
     }
+}
+
+/// Le même geste, sur une image `k` fois plus grande. Rien pour ce qui a son propre repère.
+fn shrunk(o: &Op, k: f32) -> Option<Op> {
+    let m = Transform::from_scale(k, k);
+    let path = |p: &Rc<Path>| (**p).clone().transform(m).map(Rc::new);
+    let what = match &o.what {
+        What::Hole { .. } | What::Glass { .. } | What::Couche(_) => return None,
+        What::Group(g) => {
+            if g.mask.is_some() { return None }
+            let filters = g.filters.iter().map(|f| match f { Filter::Blur(b) => Filter::Blur(b * k), Filter::Drop(d) => Filter::Drop(Shadow { x: d.x * k, y: d.y * k, blur: d.blur * k, ..d.clone() }), f => f.clone() }).collect();
+            let clip = match &g.clip { Some(c) => Some(path(c)?), None => None };
+            What::Group(Group { ops: g.ops.iter().map(|o| shrunk(o, k)).collect::<Option<Vec<_>>>()?.into(), clip, square: false, filters, ..g.clone() })
+        }
+        w => w.clone(),
+    };
+    let f = |v: i32| v as f32 * k;
+    Some(Op { frame: Frame { x0: f(o.frame.x0).floor() as i32, y0: f(o.frame.y0).floor() as i32, x1: f(o.frame.x1).ceil() as i32, y1: f(o.frame.y1).ceil() as i32 }, sig: Sig(o.sig).f(&[k]).0, t: o.t.post_concat(m), what })
+}
+
+/// Ce geste cache-t-il tout ce cadre ?
+fn covers(o: &Op, f: &Frame) -> bool {
+    if o.frame.cut(f) != *f { return false }
+    match &o.what {
+        What::Fill { path, ink: Fill::Color(c), .. } if c.a >= 1.0 && upright(o.t) => {
+            // Le cadre revient dans le repère de la boîte.
+            let (k, x, y) = (1.0 / o.t.sx, o.t.tx, o.t.ty);
+            boxed_in(path, [(f.x0 as f32 - x) * k, (f.y0 as f32 - y) * k, (f.x1 as f32 - x) * k, (f.y1 as f32 - y) * k])
+        }
+        What::Group(g) if g.opacity >= 1.0 && g.filters.is_empty() && g.mask.is_none() && !g.blend && !g.multiply => g.clip.as_ref().is_none_or(|c| within(c, f)) && g.ops.iter().any(|o| covers(o, f)),
+        What::Couche(c) if c.opacity >= 1.0 && couches::slides(&c.m) && c.clip.as_ref().is_none_or(|c| within(c, f)) => { let b = c.back(f); c.ops.iter().any(|o| covers(o, &b)) }
+        _ => false,
+    }
+}
+
+/// Ce cadre est-il à l'intérieur d'une boîte aux coins ronds, loin de ses coins ? Tout autre tracé : non.
+fn boxed_in(path: &Path, f: [f32; 4]) -> bool {
+    let b = path.bounds();
+    if f[0] < b.left() || f[1] < b.top() || f[2] > b.right() || f[3] > b.bottom() { return false }
+    let r = path.points().iter().try_fold(0f32, |r, p| {
+        let (x, y) = ((p.x - b.left()).min(b.right() - p.x), (p.y - b.top()).min(b.bottom() - p.y));
+        (x.min(y) == 0.0).then(|| r.max(if y == 0.0 { x } else { y }))
+    });
+    // Un seul contour : un anneau a un trou.
+    let Some(r) = r.filter(|r| *r * 2.0 < b.width().min(b.height()) && path.segments().filter(|s| matches!(s, tiny_skia::PathSegment::MoveTo(_))).count() == 1) else { return false };
+    f[0] >= b.left() + r && f[2] <= b.right() - r || f[1] >= b.top() + r && f[3] <= b.bottom() - r
+}
+
+fn within(p: &Path, f: &Frame) -> bool {
+    boxed_in(p, [f.x0 as f32, f.y0 as f32, f.x1 as f32, f.y1 as f32]) || holds(p, f)
+}
+
+/// Un contour droit et sans creux contient-il ce cadre ?
+fn holds(p: &Path, f: &Frame) -> bool {
+    let l = aire::flatten(p, Transform::identity());
+    if l.len() > 12 { return false }
+    let turn: f32 = l.iter().map(|l| l[0] * l[3] - l[2] * l[1]).sum();
+    [(f.x0, f.y0), (f.x1, f.y0), (f.x1, f.y1), (f.x0, f.y1)].iter().all(|&(x, y)| l.iter().all(|l| ((l[2] - l[0]) * (y as f32 - l[1]) - (l[3] - l[1]) * (x as f32 - l[0])) * turn.signum() >= 0.0))
+}
+
+/// Ni tournées ni étirées.
+fn upright(t: Transform) -> bool {
+    t.kx == 0.0 && t.ky == 0.0 && (t.sx - t.sy).abs() <= 1e-4 && t.sx > 0.0
+}
+
+/// Où tombe chaque lettre : au quart de pixel en largeur, au pixel en hauteur.
+fn placed(glyphs: &[(u32, f32, f32)], t: Transform) -> Vec<(u32, i32, i32)> {
+    glyphs.iter().map(|&(id, x, y)| (id, ((x * t.sx + t.tx) * 4.0).round() as i32, (y * t.sy + t.ty).round() as i32)).collect()
 }
 
 /// Les bords d'une forme, comme les pose Skia (donc Chrome) : la hauteur de chaque sommet se cale au quart de pixel, sauf
@@ -2100,25 +2216,9 @@ fn exact_mask(p: &Path, f: Frame) -> Option<Mask> {
     Some(m)
 }
 
-/// Un calque coûteux (flou, ombre d'un texte), gardé tant qu'il sert.
-fn layer(sig: u64, f: Frame, make: impl FnOnce() -> Option<Pixmap>) -> Option<Rc<Pixmap>> {
-    if let Some(p) = PICTURES.with_borrow_mut(|s| {
-        let i = s.layers.iter().position(|l| l.0 == sig && l.1 == f)?;
-        let l = s.layers.remove(i);
-        let p = l.2.clone();
-        s.layers.push(l);
-        Some(p)
-    }) {
-        return Some(p);
-    }
-    let p = Rc::new(make()?);
-    PICTURES.with_borrow_mut(|s| {
-        s.layers.push((sig, f, p.clone()));
-        while s.layers.len() > 160 || s.layers.iter().map(|l| l.2.data().len()).sum::<usize>() > 24 << 20 && s.layers.len() > 8 {
-            s.layers.remove(0);
-        }
-    });
-    Some(p)
+/// Un nombre au 256e : une même place se retrouve d'un bout à l'autre de l'écran, sans la poussière des calculs.
+fn fine(v: f32) -> f32 {
+    (v * 256.0).round() / 256.0
 }
 
 fn paint(i: &Fill, aa: bool) -> Paint<'static> {
@@ -2143,166 +2243,43 @@ fn paint(i: &Fill, aa: bool) -> Paint<'static> {
     Paint { force_hq_pipeline: !matches!(i, Fill::Color(_)), shader: shader.unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT)), anti_alias: aa, ..Paint::default() }
 }
 
-fn kernel(sigma: f32) -> Vec<f32> {
-    let r = (sigma * 3.0).ceil() as i32;
-    let v: Vec<f32> = (-r..=r).map(|i| (-(i * i) as f32 / (2.0 * sigma * sigma)).exp()).collect();
-    let s: f32 = v.iter().sum();
-    v.into_iter().map(|x| x / s).collect()
-}
-
-/// Flou gaussien d'un plan de `ch` canaux, en deux passes. Au-delà de quatre pixels, trois moyennes glissantes le
-/// remplacent : même forme, coût constant.
-fn blur_plane(d: &mut [u8], w: usize, h: usize, ch: usize, sigma: f32) {
-    if sigma < 0.05 || w == 0 || h == 0 {
-        return;
-    }
-    if sigma >= 4.0 {
-        let ideal = (sigma * 3.0 * (std::f32::consts::TAU).sqrt() / 4.0 + 0.5).floor() as usize;
-        let boxes = if ideal % 2 == 1 { [(ideal / 2, ideal / 2); 3] } else { [(ideal / 2, ideal / 2 - 1), (ideal / 2 - 1, ideal / 2), (ideal / 2, ideal / 2)] };
-        let mut line = vec![0u8; w.max(h)];
-        let mut pass = |d: &mut [u8], n: usize, step: usize, start: usize| {
-            for (before, after) in boxes {
-                for (i, l) in line[..n].iter_mut().enumerate() {
-                    *l = d[start + i * step];
-                }
-                let size = (before + after + 1) as u32;
-                let mut sum: u32 = line[..n.min(after)].iter().map(|v| *v as u32).sum();
-                for i in 0..n {
-                    if i + after < n { sum += line[i + after] as u32 }
-                    if i > before { sum -= line[i - before - 1] as u32 }
-                    d[start + i * step] = ((sum + size / 2) / size) as u8;
-                }
-            }
-        };
-        for y in 0..h { for c in 0..ch { pass(d, w, ch, y * w * ch + c) } }
-        // De haut en bas, des lignes entières à la fois : la mémoire se lit dans l'ordre.
-        let n = w * ch;
-        let mut src = vec![0u8; d.len()];
-        let mut sum = vec![0u32; n];
-        for (before, after) in boxes {
-            src.copy_from_slice(d);
-            let size = (before + after + 1) as u32;
-            let inv = (1u64 << 32).div_ceil(size as u64);
-            sum.fill(0);
-            for y in 0..h.min(after) { sum.iter_mut().zip(&src[y * n..][..n]).for_each(|(s, v)| *s += *v as u32) }
-            for y in 0..h {
-                if y + after < h { sum.iter_mut().zip(&src[(y + after) * n..][..n]).for_each(|(s, v)| *s += *v as u32) }
-                if y > before { sum.iter_mut().zip(&src[(y - before - 1) * n..][..n]).for_each(|(s, v)| *s -= *v as u32) }
-                d[y * n..][..n].iter_mut().zip(&sum).for_each(|(d, s)| *d = (((s + size / 2) as u64 * inv) >> 32) as u8);
-            }
-        }
-        return;
-    }
-    let k = kernel(sigma);
-    let r = k.len() / 2;
-    let mut line = vec![0f32; w.max(h)];
-    let mut pass = |d: &mut [u8], n: usize, step: usize, start: usize| {
-        for (i, l) in line[..n].iter_mut().enumerate() {
-            *l = d[start + i * step] as f32;
-        }
-        for i in 0..n {
-            let mut s = 0.0;
-            for (j, k) in k.iter().enumerate() {
-                let p = i + j;
-                if p >= r && p - r < n { s += line[p - r] * k }
-            }
-            d[start + i * step] = (s + 0.5) as u8;
-        }
-    };
-    for y in 0..h { for c in 0..ch { pass(d, w, ch, y * w * ch + c) } }
-    for x in 0..w { for c in 0..ch { pass(d, h, w * ch, x * ch + c) } }
-}
-
-fn blur_mask(m: &mut Mask, sigma: f32) {
-    let (w, h) = (m.width() as usize, m.height() as usize);
-    blur_plane(m.data_mut(), w, h, 1, sigma);
-}
-pub fn blur_pix(p: &mut Pixmap, sigma: f32) {
-    let (w, h) = (p.width() as usize, p.height() as usize);
-    blur_plane(p.data_mut(), w, h, 4, sigma);
-}
-
-/// Flou d'un fond : les bords se prolongent, au lieu de s'éteindre.
-fn blur_edges(p: &mut Pixmap, sigma: f32) {
-    let pad = (sigma * 3.0).ceil() as usize;
-    let (w, h) = (p.width() as usize, p.height() as usize);
-    let Some(mut o) = Pixmap::new((w + 2 * pad) as u32, (h + 2 * pad) as u32) else { return };
-    let ow = w + 2 * pad;
-    for (y, row) in o.data_mut().chunks_exact_mut(ow * 4).enumerate() {
-        let src = &p.data()[y.saturating_sub(pad).min(h - 1) * w * 4..][..w * 4];
-        for (x, d) in row.chunks_exact_mut(4).enumerate() {
-            d.copy_from_slice(&src[x.saturating_sub(pad).min(w - 1) * 4..][..4]);
-        }
-    }
-    blur_pix(&mut o, sigma);
-    for (y, row) in p.data_mut().chunks_exact_mut(w * 4).enumerate() {
-        row.copy_from_slice(&o.data()[((y + pad) * ow + pad) * 4..][..w * 4]);
-    }
-}
-
-fn filter(p: &mut Pixmap, f: &Filter) {
-    let mut each = |g: &dyn Fn([f32; 3]) -> [f32; 3]| {
-        for q in p.data_mut().chunks_exact_mut(4).filter(|q| q[3] > 0) {
-            let a = q[3] as f32;
-            let c = g([q[0] as f32 / a, q[1] as f32 / a, q[2] as f32 / a]);
-            (0..3).for_each(|i| q[i] = (c[i].clamp(0.0, 1.0) * a + 0.5) as u8);
-        }
-    };
-    match f {
-        Filter::Blur(b) => blur_pix(p, *b),
-        Filter::Brightness(k) => each(&|c| c.map(|v| v * k)),
-        Filter::Contrast(k) => each(&|c| c.map(|v| (v - 0.5) * k + 0.5)),
-        Filter::Grayscale(k) => { let s = 1.0 - k.min(1.0); each(&|[r, g, b]| [(0.2126 + 0.7874 * s) * r + (0.7152 - 0.7152 * s) * g + (0.0722 - 0.0722 * s) * b, (0.2126 - 0.2126 * s) * r + (0.7152 + 0.2848 * s) * g + (0.0722 - 0.0722 * s) * b, (0.2126 - 0.2126 * s) * r + (0.7152 - 0.7152 * s) * g + (0.0722 + 0.9278 * s) * b]) }
-        Filter::Saturate(s) => each(&|[r, g, b]| [(0.213 + 0.787 * s) * r + (0.715 - 0.715 * s) * g + (0.072 - 0.072 * s) * b, (0.213 - 0.213 * s) * r + (0.715 + 0.285 * s) * g + (0.072 - 0.072 * s) * b, (0.213 - 0.213 * s) * r + (0.715 - 0.715 * s) * g + (0.072 + 0.928 * s) * b]),
-        Filter::Hue(d) => { let (s, c) = d.to_radians().sin_cos(); each(&|[r, g, b]| [(0.213 + c * 0.787 - s * 0.213) * r + (0.715 - c * 0.715 - s * 0.715) * g + (0.072 - c * 0.072 + s * 0.928) * b, (0.213 - c * 0.213 + s * 0.143) * r + (0.715 + c * 0.285 + s * 0.140) * g + (0.072 - c * 0.072 - s * 0.283) * b, (0.213 - c * 0.213 - s * 0.787) * r + (0.715 - c * 0.715 + s * 0.715) * g + (0.072 + c * 0.928 + s * 0.072) * b]) }
-        Filter::Opacity(k) => p.data_mut().iter_mut().for_each(|v| *v = (*v as f32 * k + 0.5) as u8),
-        Filter::Drop(s) => {
-            let Some(mut o) = Pixmap::new(p.width(), p.height()) else { return };
-            // Ici le flou est l'écart type lui-même, contrairement à celui d'une ombre de boîte.
-            let [r, g, b, a] = s.color.bytes();
-            for (d, q) in o.data_mut().chunks_exact_mut(4).zip(p.data().chunks_exact(4)) {
-                let v = q[3] as u32 * a as u32 / 255;
-                d.copy_from_slice(&[(r as u32 * v / 255) as u8, (g as u32 * v / 255) as u8, (b as u32 * v / 255) as u8, v as u8]);
-            }
-            blur_pix(&mut o, s.blur);
-            let Some(mut n) = Pixmap::new(p.width(), p.height()) else { return };
-            let q = PixmapPaint::default();
-            n.draw_pixmap(s.x.round() as i32, s.y.round() as i32, o.as_ref(), &q, Transform::identity(), None);
-            n.draw_pixmap(0, 0, p.as_ref(), &q, Transform::identity(), None);
-            *p = n;
-        }
-    }
-}
-
 impl Scene {
     /// Ce qui a changé depuis l'image d'avant : quelques cadres, à redessiner et à renvoyer à l'écran.
     pub fn damage(&self, before: &Scene, all: Frame) -> Vec<Frame> {
+        Scene::between(&before.ops, &self.ops, all)
+    }
+
+    pub(super) fn between(before: &[Op], now: &[Op], all: Frame) -> Vec<Frame> {
         let mut o = Vec::new();
-        differ(&before.ops, &self.ops, &all, &mut o);
+        differ(before, now, &all, &mut o);
         // Un verre montre ce qui est dessous : dès qu'un pixel change sous lui, ou près de lui, il se refait entier.
         let mut glass = Vec::new();
-        panes(&self.ops, &mut glass);
+        panes(now, &mut glass);
         for (f, pad) in glass {
             if o.iter().any(|c| !c.cut(&f.grow(pad)).is_empty()) {
                 o.push(f.grow(pad));
             }
         }
-        // Des cadres qui se touchent n'en font qu'un, si cela n'ajoute presque rien.
-        let mut out: Vec<Frame> = Vec::new();
-        for f in o.into_iter().map(|f| f.cut(&all)).filter(|f| !f.is_empty()) {
-            let mut f = f;
-            while let Some(i) = out.iter().position(|q| { let j = q.join(&f); j.area() <= (q.area() + f.area()) * 5 / 4 }) {
-                f = f.join(&out.swap_remove(i));
-            }
-            out.push(f);
-        }
-        while out.len() > 6 {
-            let f = out.pop().unwrap();
-            let i = (0..out.len()).min_by_key(|i| out[*i].join(&f).area() - out[*i].area()).unwrap();
-            out[i] = out[i].join(&f);
-        }
-        out
+        tidy(o.into_iter().map(|f| f.cut(&all)), CUTS)
     }
+}
+
+/// Des cadres qui se touchent n'en font qu'un, si cela n'ajoute presque rien ; jamais plus de `most`.
+pub(super) fn tidy(l: impl IntoIterator<Item = Frame>, most: usize) -> Vec<Frame> {
+    let mut out: Vec<Frame> = Vec::new();
+    for f in l.into_iter().filter(|f| !f.is_empty()) {
+        let mut f = f;
+        while let Some(i) = out.iter().position(|q| { let j = q.join(&f); j.area() <= (q.area() + f.area()) * 5 / 4 }) {
+            f = f.join(&out.swap_remove(i));
+        }
+        out.push(f);
+    }
+    while out.len() > most {
+        let f = out.pop().unwrap();
+        let i = (0..out.len()).min_by_key(|i| out[*i].join(&f).area() - out[*i].area()).unwrap();
+        out[i] = out[i].join(&f);
+    }
+    out
 }
 
 fn panes(ops: &[Op], out: &mut Vec<(Frame, i32)>) {
@@ -2310,6 +2287,11 @@ fn panes(ops: &[Op], out: &mut Vec<(Frame, i32)>) {
         match &o.what {
             What::Glass { filters, .. } => out.push((o.frame, filters.iter().map(|x| if let Filter::Blur(b) = x { (b * 3.0).ceil() as i32 } else { 0 }).max().unwrap_or(0))),
             What::Group(g) => panes(&g.ops, out),
+            What::Couche(c) if c.flat => {
+                let mut l = Vec::new();
+                panes(&c.ops, &mut l);
+                out.extend(l.into_iter().map(|(f, p)| (couches::map(&c.m, &f).cut(&o.frame), p)));
+            }
             _ => {}
         }
     }
@@ -2317,26 +2299,128 @@ fn panes(ops: &[Op], out: &mut Vec<(Frame, i32)>) {
 
 fn differ(a: &[Op], b: &[Op], clip: &Frame, out: &mut Vec<Frame>) {
     let same = |x: &Op, y: &Op| x.sig == y.sig && x.frame == y.frame;
-    let head = a.iter().zip(b).take_while(|(x, y)| same(x, y)).count();
-    let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| same(x, y)).count();
-    let (a, b) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
+    let (mut p, mut q) = (Vec::with_capacity(a.len()), Vec::with_capacity(b.len()));
+    couches::plain(a, &mut p);
+    couches::plain(b, &mut q);
+    let head = p.iter().zip(&q).take_while(|(x, y)| same(x, y)).count();
+    let tail = p[head..].iter().rev().zip(q[head..].iter().rev()).take_while(|(x, y)| same(x, y)).count();
+    let (a, b) = (&p[head..p.len() - tail], &q[head..q.len() - tail]);
     if a.len() == b.len() {
-        for (x, y) in a.iter().zip(b) {
-            if same(x, y) {
-                continue;
-            }
-            match (&x.what, &y.what) {
-                (What::Group(g), What::Group(h)) if g.filters.is_empty() && h.filters.is_empty() && g.opacity == h.opacity && g.mask.is_none() && h.mask.is_none() && g.clip == h.clip => {
-                    let c = x.frame.join(&y.frame).cut(clip);
-                    differ(&g.ops, &h.ops, &c, out);
-                }
-                _ => out.extend([x.frame.cut(clip), y.frame.cut(clip)]),
-            }
-        }
+        a.iter().zip(b).filter(|(x, y)| !same(x, y)).for_each(|(x, y)| pair(x, y, clip, out));
         return;
     }
-    let known: std::collections::HashSet<(u64, i32, i32)> = b.iter().map(|o| (o.sig, o.frame.x0, o.frame.y0)).collect();
-    let old: std::collections::HashSet<(u64, i32, i32)> = a.iter().map(|o| (o.sig, o.frame.x0, o.frame.y0)).collect();
-    out.extend(a.iter().filter(|o| !known.contains(&(o.sig, o.frame.x0, o.frame.y0))).map(|o| o.frame.cut(clip)));
-    out.extend(b.iter().filter(|o| !old.contains(&(o.sig, o.frame.x0, o.frame.y0))).map(|o| o.frame.cut(clip)));
+    // Une couche que l'on retrouve ne se refait pas pour ce qui est venu à côté d'elle.
+    let twin = |x: &Op, l: &[&Op]| if let What::Couche(c) = &x.what { l.iter().position(|y| matches!(&y.what, What::Couche(d) if c.id == d.id)) } else { None };
+    let (mut a, mut b) = (a.to_vec(), b.to_vec());
+    let mut i = 0;
+    while i < a.len() {
+        if let Some(j) = twin(a[i], &b) { let (x, y) = (a.remove(i), b.remove(j)); if !same(x, y) { pair(x, y, clip, out) } } else { i += 1 }
+    }
+    let known: HashSet<(u64, i32, i32)> = b.iter().map(|o| (o.sig, o.frame.x0, o.frame.y0)).collect();
+    let old: HashSet<(u64, i32, i32)> = a.iter().map(|o| (o.sig, o.frame.x0, o.frame.y0)).collect();
+    a.iter().filter(|o| !known.contains(&(o.sig, o.frame.x0, o.frame.y0))).for_each(|o| parts(o, clip, out));
+    b.iter().filter(|o| !old.contains(&(o.sig, o.frame.x0, o.frame.y0))).for_each(|o| parts(o, clip, out));
+}
+
+/// Ce qui change d'un geste à celui qui a pris sa place.
+fn pair(x: &Op, y: &Op, clip: &Frame, out: &mut Vec<Frame>) {
+    match (&x.what, &y.what) {
+        (What::Group(g), What::Group(h)) if g.filters.is_empty() && h.filters.is_empty() && g.opacity == h.opacity && g.mask.is_none() && h.mask.is_none() && g.clip == h.clip => {
+            let c = x.frame.join(&y.frame).cut(clip);
+            differ(&g.ops, &h.ops, &c, out);
+        }
+        (What::Couche(g), What::Couche(h)) if g.posed_like(h) => {
+            let c = x.frame.join(&y.frame).cut(clip);
+            let mut l = Vec::new();
+            differ(&g.ops, &h.ops, &h.back(&c), &mut l);
+            out.extend(l.into_iter().map(|f| couches::map(&h.m, &if couches::slides(&h.m) { f } else { f.grow(1) }).cut(&c)));
+        }
+        (What::Couche(g), What::Couche(h)) if g.id == h.id && g.m == h.m && g.opacity == h.opacity && g.clip.is_some() && h.clip.is_some() => {
+            // Seule sa découpe avance : la bande entre l'ancienne et la neuve, et ce qui change dedans.
+            let c = x.frame.join(&y.frame).cut(clip);
+            let mut l = Vec::new();
+            differ(&g.ops, &h.ops, &h.back(&c), &mut l);
+            out.extend(l.into_iter().map(|f| couches::map(&h.m, &if couches::slides(&h.m) { f } else { f.grow(1) }).cut(&y.frame).cut(clip)));
+            let (p, q) = (aire::flatten(g.clip.as_ref().unwrap(), Transform::identity()), aire::flatten(h.clip.as_ref().unwrap(), Transform::identity()));
+            slabs(&c, out, |a, b| {
+                let (u, v) = (reach(&p, a, b), reach(&q, a, b));
+                match (u, v) {
+                    (Some(u), Some(v)) => {
+                        // De chaque côté, d'un bord extrême à l'autre des deux découpes dans cette bande.
+                        let (l, r) = ((u.0.min(v.0), u.1.max(v.1)), (u.2.min(v.2), u.3.max(v.3)));
+                        [(u.0 != v.0 || u.1 != v.1).then_some(l), (u.2 != v.2 || u.3 != v.3).then_some(r)]
+                    }
+                    (u, v) => [u.or(v).map(|r| (r.0, r.3)), None],
+                }
+            });
+        }
+        _ => { parts(x, clip, out); parts(y, clip, out) }
+    }
+}
+
+/// Des cadres à redessiner, au plus : deux fois les bandes d'un écran.
+const CUTS: usize = 48;
+/// La hauteur d'une bande, et la surface en dessous de laquelle un cadre entier suffit.
+const SLAB: i32 = 48;
+const LARGE: i64 = 1 << 17;
+
+/// Un cadre en bandes : `f` dit, pour celle qui va de `a` à `b`, d'où à où elle change (deux morceaux au plus).
+fn slabs(all: &Frame, out: &mut Vec<Frame>, f: impl Fn(f32, f32) -> [Option<(f32, f32)>; 2]) {
+    let mut y = all.y0;
+    while y < all.y1 {
+        let z = (y + SLAB).min(all.y1);
+        for (a, b) in f(y as f32, z as f32).into_iter().flatten() {
+            out.push(Frame { x0: a.floor() as i32 - 1, y0: y, x1: b.ceil() as i32 + 1, y1: z }.cut(all));
+        }
+        y = z;
+    }
+}
+
+/// Entre deux hauteurs, d'où à où vont le bord gauche et le bord droit d'un contour sans creux.
+fn reach(p: &[[f32; 4]], a: f32, b: f32) -> Option<(f32, f32, f32, f32)> {
+    let at = |l: &[f32; 4], y: f32| if l[3] == l[1] { l[0] } else { l[0] + (l[2] - l[0]) * ((y - l[1]) / (l[3] - l[1])).clamp(0.0, 1.0) };
+    // Le bord droit et le bord gauche à chaque hauteur où quelque chose tourne.
+    let mut ys = vec![a, b];
+    ys.extend(p.iter().flat_map(|l| [l[1], l[3]]).filter(|y| *y > a && *y < b));
+    let mut o: Option<(f32, f32, f32, f32)> = None;
+    for y in ys {
+        let (mut lo, mut hi) = (f32::MAX, f32::MIN);
+        for l in p.iter().filter(|l| l[1].min(l[3]) <= y && l[1].max(l[3]) >= y) {
+            let (u, v) = if l[1] == l[3] { (l[0], l[2]) } else { let x = at(l, y); (x, x) };
+            lo = lo.min(u).min(v);
+            hi = hi.max(u).max(v);
+        }
+        if lo <= hi { o = Some(o.map_or((lo, lo, hi, hi), |r| (r.0.min(lo), r.1.max(lo), r.2.min(hi), r.3.max(hi)))) } else {
+            // Le contour finit ici : la bande entière est en jeu.
+            continue;
+        }
+    }
+    // Il commence ou finit dans la bande : ses deux bords s'y rejoignent, tout ce qu'il y a est en jeu.
+    let (top, bottom) = p.iter().fold((f32::MAX, f32::MIN), |t, l| (t.0.min(l[1]).min(l[3]), t.1.max(l[1]).max(l[3])));
+    o.map(|r| if top > a || bottom < b { (r.0, r.3, r.0, r.3) } else { r })
+}
+
+/// Un trait penché : son cadre est presque vide.
+fn leans(o: &Op) -> bool {
+    match &o.what { What::Group(g) => g.ops.iter().all(leans), _ => o.t.kx != 0.0 || o.t.ky != 0.0 }
+}
+
+/// Le cadre d'un geste ; un long trait penché (le front de lumière) en bandes, le long de ce qu'il couvre vraiment.
+fn parts(o: &Op, clip: &Frame, out: &mut Vec<Frame>) {
+    let f = o.frame.cut(clip);
+    let turned = |path: Option<Path>| path.and_then(|p| p.transform(o.t)).map(|p| aire::flatten(&p, Transform::identity()));
+    let shape = if f.area() < LARGE || o.t.kx == 0.0 && o.t.ky == 0.0 { None } else {
+        match &o.what {
+            What::Shadow { shape, blur, inset: None, .. } => turned(Round { r: [(0.0, 0.0); 4], ..shape.grow(blur * 1.5 + 2.0) }.path()),
+            What::Fill { path, .. } => turned(Some((**path).clone())),
+            _ => None,
+        }
+    };
+    if let (true, What::Group(Group { ops, filters, .. })) = (f.area() >= LARGE, &o.what) && ops.len() <= 4 && filters.is_empty() && ops.iter().all(leans) {
+        return ops.iter().for_each(|o| parts(o, &f, out));
+    }
+    match shape {
+        Some(p) => slabs(&f, out, |a, b| [reach(&p, a, b).map(|r| (r.0, r.3)), None]),
+        None => out.push(f),
+    }
 }

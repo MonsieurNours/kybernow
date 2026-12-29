@@ -61,10 +61,10 @@ pub struct Selector {
 
 /// Une empreinte de noms : si un nom y est, ses deux bits y sont.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Trace([u64; 4]);
+struct Trace([u64; 4]);
 
 impl Trace {
-    pub fn add(&mut self, n: Name) {
+    fn add(&mut self, n: Name) {
         let h = (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         for b in [h >> 56, h >> 48 & 255] {
             self.0[b as usize >> 6] |= 1 << (b & 63);
@@ -124,8 +124,23 @@ pub struct Sheet {
     pub rules: Vec<Rule>,
     pub keyframes: HashMap<String, Vec<Frame>>,
     pub unknown: Vec<String>,
-    by_name: HashMap<Name, Vec<u32>>,
-    rest: Vec<u32>,
+    /// Les règles d'un nom (classe ou balise de l'élément visé) et d'un pseudo-élément ; celles qui n'ont pas de nom.
+    /// À part, celles qui dépendent d'autre chose que de l'élément et de ses ancêtres : ses voisins, ce qu'il contient, le
+    /// pointeur ([`loose`]).
+    by_name: HashMap<(Name, Pseudo, bool), Vec<u32>>,
+    rest: HashMap<(Pseudo, bool), Vec<u32>>,
+    /// Les attributs que des sélecteurs regardent.
+    asked: Vec<String>,
+    /// Les règles qu'un ancêtre de ce nom rend possibles, et celles qui n'en demandent aucun.
+    opens: HashMap<Name, Vec<u32>>,
+    free: Rc<[u64]>,
+}
+
+/// Ce que les ancêtres d'un élément lui permettent : leurs noms, et les règles à regarder.
+#[derive(Clone, Default)]
+pub struct Above {
+    trace: Trace,
+    open: Rc<[u64]>,
 }
 
 /// L'état de l'écran que les sélecteurs regardent.
@@ -153,16 +168,43 @@ impl Sheet {
     }
 
     fn index(&mut self) {
+        // Le nom d'ancêtre le plus rare d'une règle dit le mieux où elle peut servir.
+        let above = |r: &Rule| -> Vec<Name> { r.sel.parts.iter().skip(1).filter(|p| matches!(p.1, Link::Inside | Link::Child)).flat_map(|p| &p.0).filter_map(|p| if let Part::Class(n) | Part::Tag(n) = p { Some(*n) } else { None }).collect() };
+        let mut count: HashMap<Name, u32> = HashMap::new();
+        self.rules.iter().flat_map(above).for_each(|n| *count.entry(n).or_default() += 1);
+        let mut free = vec![0u64; self.rules.len().div_ceil(64)];
         for (i, r) in self.rules.iter().enumerate() {
+            match above(r).into_iter().min_by_key(|n| count[n]) { Some(n) => self.opens.entry(n).or_default().push(i as u32), None => free[i >> 6] |= 1 << (i & 63) }
+            let loose = loose(&r.sel, &mut self.asked);
             let mut keys = Vec::new();
             if keyed(&r.sel, &mut keys) {
                 keys.sort_unstable();
                 keys.dedup();
-                keys.into_iter().for_each(|k| self.by_name.entry(k).or_default().push(i as u32));
+                keys.into_iter().for_each(|k| self.by_name.entry((k, r.sel.pseudo, loose)).or_default().push(i as u32));
             } else {
-                self.rest.push(i as u32);
+                self.rest.entry((r.sel.pseudo, loose)).or_default().push(i as u32);
             }
         }
+        self.free = free.into();
+    }
+
+    /// Pour un élément sans parent.
+    pub fn top(&self) -> Above {
+        Above { trace: Trace::default(), open: self.free.clone() }
+    }
+
+    /// Pour les enfants de `x`, d'après ce qui vaut pour lui.
+    pub fn under(&self, up: &Above, x: &Node) -> Above {
+        let mut a = up.clone();
+        for n in x.classes.iter().chain([&x.kind]) {
+            a.trace.add(*n);
+            if let Some(l) = self.opens.get(n).filter(|l| l.iter().any(|i| a.open[*i as usize >> 6] >> (i & 63) & 1 == 0)) {
+                let mut o = a.open.to_vec();
+                l.iter().for_each(|i| o[*i as usize >> 6] |= 1 << (i & 63));
+                a.open = o.into();
+            }
+        }
+        a
     }
 
     fn block(&mut self, css: &str, when: &Rc<[(Option<String>, Cond)]>) {
@@ -234,20 +276,56 @@ impl Sheet {
         self.rules.iter().any(|r| matches(d, n, &r.sel, 0, &Live::default()))
     }
 
-    /// Les règles d'un élément, de la moins forte à la plus forte. `above` : l'empreinte de ses ancêtres.
-    pub fn matching(&self, d: &Dom, n: Id, pseudo: Pseudo, live: &Live, above: &Trace, out: &mut Vec<u32>) {
+    /// Un sélecteur regarde-t-il cet attribut ?
+    pub fn asks(&self, attr: &str) -> bool {
+        self.asked.iter().any(|a| a == attr)
+    }
+
+    /// Les règles d'un élément, de la moins forte à la plus forte. `above` : ce que ses ancêtres permettent.
+    pub fn matching(&self, d: &Dom, n: Id, pseudo: Pseudo, live: &Live, above: &Above, out: &mut Vec<u32>) {
         out.clear();
+        self.find(d, n, pseudo, live, above, false, out);
+        self.find(d, n, pseudo, live, above, true, out);
+        self.sort(out);
+    }
+
+    /// Les mêmes, sans leur ordre : celles qui ne dépendent que de l'élément et de ses ancêtres, ou (`loose`) les autres.
+    #[allow(clippy::too_many_arguments)]
+    pub fn find(&self, d: &Dom, n: Id, pseudo: Pseudo, live: &Live, above: &Above, loose: bool, out: &mut Vec<u32>) {
         let x = &d.nodes[n];
-        for l in x.classes.iter().chain([&x.kind]).filter_map(|c| self.by_name.get(c)).chain([&self.rest]) {
+        for l in x.classes.iter().chain([&x.kind]).filter_map(|c| self.by_name.get(&(*c, pseudo, loose))).chain(self.rest.get(&(pseudo, loose))) {
             for &i in l {
+                if above.open[i as usize >> 6] >> (i & 63) & 1 == 0 { continue }
                 let r = &self.rules[i as usize];
-                if r.sel.pseudo == pseudo && above.holds(&r.sel.above) && !out.contains(&i) && matches(d, n, &r.sel, 0, live) {
+                if above.trace.holds(&r.sel.above) && !out.contains(&i) && matches(d, n, &r.sel, 0, live) {
                     out.push(i);
                 }
             }
         }
+    }
+
+    pub fn sort(&self, out: &mut [u32]) {
         out.sort_unstable_by_key(|i| (self.rules[*i as usize].sel.weight, *i));
     }
+}
+
+/// Ce sélecteur dépend-il d'autre chose que d'un élément et de ses ancêtres ? Note au passage les attributs qu'il lit.
+fn loose(s: &Selector, asked: &mut Vec<String>) -> bool {
+    let mut any = s.parts.iter().skip(1).any(|p| matches!(p.1, Link::Next | Link::After));
+    let mut ask = |a: &str| if !asked.iter().any(|x| x == a) { asked.push(a.into()) };
+    let mut inner = Vec::new();
+    for p in s.parts.iter().flat_map(|p| &p.0) {
+        match p {
+            Part::Attr(k, ..) => ask(k),
+            Part::Name(_) => ask("id"),
+            Part::Checked => ask("checked"),
+            Part::Is(l) | Part::Not(l) => inner.extend(l),
+            Part::Has(l) => { any = true; inner.extend(l) }
+            Part::Hover | Part::Active | Part::Focus | Part::FocusVisible | Part::FocusWithin | Part::Empty | Part::OnlyChild | Part::Nth(..) => any = true,
+            Part::Tag(_) | Part::Class(_) | Part::Root | Part::Never => {}
+        }
+    }
+    inner.into_iter().fold(any, |a, s| loose(s, asked) || a)
 }
 
 /// Les noms par lesquels un élément visé peut se reconnaître : une classe, une balise, ou l'un de ceux d'un `:is()`.
@@ -331,8 +409,8 @@ fn holds(d: &Dom, n: Id, p: &Part, live: &Live) -> bool {
             (Some(a), Op::Contains) => a.contains(v.as_str()),
             (Some(a), Op::Word) => a.split_ascii_whitespace().any(|w| w == v),
         },
-        Part::Hover => inside(d, live.hover, n),
-        Part::Active => inside(d, live.active, n),
+        Part::Hover => live.hover != NONE && inside(d, live.hover, n),
+        Part::Active => live.active != NONE && inside(d, live.active, n),
         Part::Focus => live.focus == n,
         Part::FocusVisible => live.focus == n && live.ring,
         Part::FocusWithin => inside(d, live.focus, n),
@@ -656,6 +734,15 @@ fn compound(s: &str, pseudo: &mut Pseudo) -> Option<(Vec<Part>, u32)> {
             _ => return None,
         }
     }
+    // Ce qui se lit d'un coup d'abord : la plupart des éléments s'arrêtent là.
+    o.sort_by_key(|p| match p {
+        Part::Never | Part::Focus | Part::FocusVisible | Part::Class(_) | Part::Tag(_) | Part::Root | Part::Empty => 0,
+        Part::Name(_) | Part::Attr(..) | Part::Checked => 1,
+        Part::Hover | Part::Active | Part::FocusWithin => 2,
+        Part::Is(_) | Part::Not(_) => 3,
+        Part::OnlyChild | Part::Nth(..) => 4,
+        Part::Has(_) => 5,
+    });
     Some((o, w))
 }
 
@@ -688,12 +775,13 @@ mod tests {
         let n = d.nodes.iter().position(|n| n.has_class(class)).unwrap();
         let mut v = Vec::new();
         forget_answers();
-        let mut above = Trace::default();
+        let mut line = Vec::new();
         let mut p = d.nodes[n].parent;
         while p != NONE {
-            d.nodes[p].classes.iter().chain([&d.nodes[p].kind]).for_each(|c| above.add(*c));
+            line.push(p);
             p = d.nodes[p].parent;
         }
+        let above = line.iter().rev().fold(s.top(), |a, p| s.under(&a, &d.nodes[*p]));
         s.matching(&d, n, Pseudo::None, &Live::default(), &above, &mut v);
         v.iter().map(|i| s.rules[*i as usize].decls[0].value.to_string()).collect()
     }

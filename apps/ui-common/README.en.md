@@ -25,7 +25,7 @@ Both apps show the mock-ups of `docs/refonte-0.90/cristal` **from their own styl
 
 | Module | Contents |
 |---|---|
-| `cristal` | The visual base, in pure Rust: a subset of CSS (`css`, `style`), layout (`mise`: flex, grid, blocks, with `taffy`), the letters of the brand's variable fonts (`lettres`, `lignes`, with `harfrust`, and a system font for scripts the brand font lacks), pixel drawing the way Chrome does it (`peint`, `aire`, with `tiny-skia`), motion (`anime`, computed by `kybernow_rules::motion`), and `fenetre`: focus, pointer, scrolling, frames to redraw. The rules found in Chrome are commented where they apply |
+| `cristal` | The visual base, in pure Rust: a subset of CSS (`css`, `style`), layout (`mise`: flex, grid, blocks, with `taffy`), the letters of the brand's variable fonts (`lettres`, `lignes`, with `harfrust`), pixel drawing the way Chrome does it (`peint`, `aire`, `pixels`, with `tiny-skia`), pictures and their memory (`galerie`), motion (`anime`, computed by `kybernow_rules::motion`; `couches`: what moves as one piece), and `fenetre`: focus, pointer, scrolling, frames to redraw. The rules found in Chrome are commented where they apply |
 | `vues` | The screens: pure functions, from what is read to a template (`html!`, which always escapes) made of the mock-ups' elements and classes. `dispo` is **the only place** that says which features are available: when `false`, the showcase shows them, the app never does |
 | `vues::parcours`, `vues::manette` | The journeys (adding, failures, ends of a share, account): `Ui::show_step`, `Ui::failed`, typed text in `Form`; the button legend for the controller in hand |
 | `appli` | The app on screen: `World` (what the app knows), `Ui` (what is shown, every gesture, the surfaces, the block and the dive through `kybernow_rules::block`), `Order` (what is asked of the device layer). Mouse, keyboard, remote and controller all go through `Event` |
@@ -34,10 +34,35 @@ Both apps show the mock-ups of `docs/refonte-0.90/cristal` **from their own styl
 
 - **An up-to-date sheet**: `styles/cristal.css` is taken from the mock-ups, `node apps/ui-common/outils/feuille.mjs` (`--verifie` in CI). Our few additions are in `styles/app.css`.
 - **One more screen**: a function in `vues`, its state in `appli`, then `node tests/maquettes/banc.mjs essaie linux '<screen>'`. `cargo run --release -p kybernow-ui --features vitrine --example vitrine -- <list.json>` is faster while working.
-- **The engine itself** is checked without an app: `outils/dom.mjs` takes each mock-up's tree out of Chrome, `--example maquettes` draws it again, `--example loupe` compares closely. `--example cout` measures every frame of a gesture.
-- **Cost**: at rest, nothing is computed; only the frames that change are redrawn. A device that cannot keep up (over 45 ms per frame, four times in a row) goes without motion, and the final screen comes at once. The block is drawn by the graphics card (`apps/block`).
+- **The engine itself** is checked without an app: `outils/dom.mjs` takes each mock-up's tree out of Chrome, `--example maquettes` draws it again, `--example loupe` compares closely. `--example cout` measures every gesture, stage by stage ("What a gesture costs").
+- **Cost**: at rest, nothing is computed; only the frames that change are redrawn. The block is drawn by the graphics card (`apps/block`).
+- **A name in another alphabet** takes the first system font that has it (`lettres::fallback`), one per script, its file mapped into memory; a character nobody has (an emoji) is removed from the text, with no empty box and no double space.
 - **In an app**: `apps/linux/src/crystal.rs` shows how. On every turn: `Ui::set_world` if anything changed, `connecting`, `stage`, `first_image`, `failed` or `session_over` depending on the session, then the orders. What the mockups do not show goes through `Machine::commands`, `problem`, `banner` and `door`. `apps/linux/src/device/crystal.rs`: the texture whose changed rectangles alone are sent again, the block between the video and the interface.
 - **Any size**: the mockups grow as a whole; the room left over is shared around the content (`appli::bloc::margin`).
 - **Pictures**: the brand's are in the binary (`images`); everything else goes by name, with `images::install` at startup and `cristal::set_picture`.
+
+### What a gesture costs
+
+Everything is drawn by the processor: one frame too many shows on a Raspberry Pi 3 or a television.
+
+- **What moves as one piece has its layer** (`couches`): a page going down, a tile growing, a surface opening, a scrolling area are drawn once, then placed where they are at that moment. During a motion, placing is rounded to the pixel and a large blur is computed small. **Once still, everything is redrawn to the letter**, an eighth of a screen at a time, one piece per frame: a gesture that comes meanwhile does not wait. A test compares, pixel by pixel, the screen reached in small steps with the same one drawn in one go, for each thing that is kept.
+- **Nothing is computed twice**: an element's rules, its style, the layout as long as no place changes, the scene as long as nothing moves, halos, shadows, gradients and pictures at their size, wherever they are placed.
+- **A device that cannot keep up** (over 45 ms per frame, layout included, four times in a row) finishes that gesture without motion: the final screen comes at once. The next gesture tries again, with two slow frames at most if the one before could not keep up.
+- **Picture memory is bounded** (`galerie`): a share of the machine's (38 MB on a Raspberry Pi 3, 128 at most), set with `cristal::set_memory`. A picture is kept at the size it is shown. Beyond that, the least recent ones are reduced further; if one of them comes back on screen, it is in `cristal::wanted_pictures()`: the app reads it again on another thread and gives it back with `set_picture`. What drawing derives from them takes half as much again. 300 covers browsed: 46 MB with a limit of 38 (341 before).
+
+The **budget** is counted in millions of instructions (Mi): unlike time, the load of the machine does not change it. The test `cristal::cout::tests::budget` checks it (`BUDGETS`, in `cout.rs`), and `--example cout budget` does so strictly, in a release build.
+
+| Gesture, on a television (1920 × 1080) | Middle frame | Worst | Mac M4 Max | Raspberry Pi 3 | LG |
+|---|---|---|---|---|---|
+| One focus step | 35 Mi | 100 Mi | 2 ms, 6 at worst | 40 ms, 110 at worst | 18 ms, 50 at worst |
+| The page goes down or up | 27 | 90 | 2, 6 | 30, 100 | 14, 45 |
+| "See all" opens or closes | 70 | 125 | 5, 8 | 80, 140 | 35, 63 |
+| One step in its grid | 32 | 70 | 2, 4 | 35, 80 | 16, 35 |
+| Another computer | 110 | 170 | 6, 9 | 120, 190 | 55, 85 |
+| Connecting | 10 | 115 | 1, 8 | 11, 130 | 5, 58 |
+| One step in a grid of 300 titles | 45 | 165 | 3, 9 | 50, 180 | 23, 83 |
+| "See all", 300 titles | 105 | 300 | 6, 17 | 115, 330 | 53, 150 |
+
+This Mac runs 18 Mi per millisecond. The two other columns are **estimated, not measured**: the Raspberry Pi 3 (Cortex-A53, 1.2 GHz, same instruction set as the Mac) finishes a little under one instruction per cycle and its memory is slow, that is 1.1 ms per Mi, twenty times this Mac; an LG television (Cortex-A73 class, 32-bit), 0.5 ms per Mi, nine times this Mac. Sending the frames to the graphics card is not included.
 
 Tests: `cargo test -p kybernow-ui` (and `--features core`).

@@ -252,13 +252,17 @@ fn l_accueil_au_repos_ne_bouge_pas() {
     }
 }
 
-/// La lumière passe dans l'étape en cours tant qu'elle dure, à la même heure partout.
+/// La lumière passe dans l'étape en cours tant qu'elle dure, à la même heure partout ; même sur une machine trop lente pour le reste.
 #[test]
 fn la_lumiere_de_l_etape_en_cours_bouge() {
-    for place in [Place::Desk, Place::Tv] {
+    for (place, lag) in [(Place::Desk, 0.0), (Place::Tv, 0.0), (Place::Tv, 90.0)] {
         let mut t = Try::new(place);
+        t.win.lagging(lag);
+        // De quoi se lasser du mouvement, avant la connexion.
+        if lag > 0.0 { for k in [Key::Down, Key::Down, Key::Right, Key::Up, Key::Up] { t.key(k); for _ in 0..6 { t.now += 16.0; t.ui.frame(&mut t.win, t.now); } } }
         t.send(Event::Choose(if place == Place::Desk { "[data-a=connecter]" } else { "[data-id=connect]" }.into()));
-        t.wait(1500.0);
+        for _ in 0..90 { t.now += 16.0; t.ui.frame(&mut t.win, t.now); t.ui.block.tick(t.now); }
+        assert_eq!(t.win.calm(), lag > 0.0, "{place:?} à {lag} ms");
         let r = t.win.all(".cx .la .cx-m", 0).first().and_then(|n| t.win.rect(*n)).expect("la marque de l'étape");
         let shot = |t: &mut Try| {
             let cuts = t.ui.frame(&mut t.win, t.now);
