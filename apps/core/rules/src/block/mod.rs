@@ -727,6 +727,18 @@ impl Block {
         self.phase = if opening >= 1.0 { Phase::Inside } else { Phase::Rest };
     }
 
+    /// Un bloc que [`Block::pose`] a laissé entrouvert, hors d'une connexion : ses moitiés se rejoignent, le trait reste.
+    pub fn join(&mut self, ms: f64) {
+        if self.phase == Phase::Rest && self.opening.to > 0.0 {
+            self.opening.go(0.0, if self.calm() { 0.0 } else { ms }, CURVE_JOIN);
+        }
+    }
+
+    /// Entrouvert et en train de se rejoindre, hors d'une session : les textes de la page suivante n'attendent pas.
+    pub fn joining(&self) -> bool {
+        self.phase == Phase::Rest && self.opening.to == 0.0 && self.opening.now > 0.0
+    }
+
     /// Le démarrage de l'app. La première image est celle que montrait le
     /// système : le bloc éteint, en images, à `from`.
     pub fn startup(&mut self, kind: Startup, from: Place, to: Place) {

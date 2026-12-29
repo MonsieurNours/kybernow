@@ -4,6 +4,7 @@ use super::{Kind, Machine, Mode, Order, Role, Ui};
 use crate::textes::{list, maybe, tx};
 use crate::vues::accueil::{self as vue, Hit, HitIcon, Layer};
 use crate::vues::dispo::{Fonction, has};
+use kybernow_rules::titles::plain;
 
 /// Une réponse possible.
 #[derive(Clone, Debug)]
@@ -33,7 +34,7 @@ impl Ui {
             let off = m.state.dark();
             let place = self.world.lists.get(m.list).cloned().unwrap_or_default();
             let detail = if place.is_empty() { m.state.text() } else { format!("{} · {place}", m.state.text()) };
-            l.push(Found { id: format!("pc:{}", m.id), group: "ordis", hit: Hit { icon: HitIcon::Block(m.tint, !off), name: m.name.clone(), detail, verb: tx(if off { "link.titles.reveiller" } else { "link.titles.search.connecter" }).into() }, words: m.os.clone() });
+            l.push(Found { id: format!("pc:{}", part(&m.id)), group: "ordis", hit: Hit { icon: HitIcon::Block(m.tint, !off), name: m.name.clone(), detail, verb: tx(if off { "link.titles.reveiller" } else { "link.titles.search.connecter" }).into() }, words: m.os.clone() });
         }
         if let Some((name, state, _)) = &self.world.console {
             l.push(Found { id: "ps".into(), group: "ordis", hit: Hit { icon: HitIcon::Picto("pad"), name: name.clone(), detail: state.clone(), verb: tx("link.titles.search.jouer").into() }, words: "playstation console".into() });
@@ -41,7 +42,7 @@ impl Ui {
         for m in &mine {
             for e in m.entries() {
                 let detail = if e.title.app { m.name.clone() } else { format!("{} · {}", m.name, e.title.source) };
-                l.push(Found { id: format!("ti:{}:{}", m.id, e.title.id), group: "titres", hit: Hit { icon: HitIcon::Cover(e.title.clone()), name: e.title.name.clone(), detail, verb: tx(if m.state.dark() { "link.titles.reveiller" } else { "link.titles.search.lancer" }).into() }, words: e.title.source.clone() });
+                l.push(Found { id: format!("ti:{}:{}", part(&m.id), part(&e.title.id)), group: "titres", hit: Hit { icon: HitIcon::Cover(e.title.clone()), name: e.title.name.clone(), detail, verb: tx(if m.state.dark() { "link.titles.reveiller" } else { "link.titles.search.lancer" }).into() }, words: e.title.source.clone() });
             }
         }
         for (page, section, id) in &self.world.settings {
@@ -64,7 +65,7 @@ impl Ui {
     /// Refait la liste des réponses.
     pub(super) fn look_up(&mut self) {
         let l = self.everything();
-        let q = vue::plain(self.pal.q.trim());
+        let q = plain(self.pal.q.trim());
         let mut groups: Vec<(&'static str, Vec<Found>)> = Vec::new();
         if q.is_empty() {
             let recent: Vec<Found> = self.world.recent.iter().filter_map(|i| l.iter().find(|x| x.id == *i)).take(4).cloned().collect();
@@ -117,7 +118,8 @@ impl Ui {
         self.orders.push(Order::Recent(self.world.recent.clone()));
         self.sound("notch");
         self.close(Kind::Search);
-        let p: Vec<&str> = id.split(':').collect();
+        let p: Vec<String> = id.split(':').map(whole).collect();
+        let p: Vec<&str> = p.iter().map(String::as_str).collect();
         let index = |u: &Ui, id: &str| u.world.machines.iter().position(|m| m.id == id);
         match p[..] {
             ["pc", m] => if let Some(i) = index(self, m) { self.pick(i); self.connect(None) },
@@ -127,6 +129,7 @@ impl Ui {
                 self.orders.push(Order::Page { name: page, value });
             }
             ["ac", "ecran"] => self.open_display(),
+            ["ac", "compte"] if self.world.account.is_none() => self.orders.push(Order::Page { name: "compte", value: String::new() }),
             ["ac", "compte"] => { self.open(Kind::Account, "a=menu"); self.want = Some(".sf.menu button".into()) }
             ["ac", a] => self.orders.push(Order::Page { name: match a { "installer" => "ajouter", "rejoindre" => "rejoindre", _ => "reglages" }, value: String::new() }),
             ["ps"] => self.orders.push(Order::Page { name: "console", value: String::new() }),
@@ -147,9 +150,17 @@ impl Ui {
 }
 
 /// Plus le mot est près du début du nom, mieux c'est ; `None` : un mot manque.
+/// Un identifiant dans une réponse : ses deux-points ne la découpent pas.
+fn part(id: &str) -> String {
+    id.replace('%', "%25").replace(':', "%3A")
+}
+fn whole(part: &str) -> String {
+    part.replace("%3A", ":").replace("%25", "%")
+}
+
 fn score(x: &Found, words: &[&str]) -> Option<u32> {
-    let n = vue::plain(&x.hit.name);
-    let d = vue::plain(&format!("{} {}", x.hit.detail, x.words));
+    let n = plain(&x.hit.name);
+    let d = plain(&format!("{} {}", x.hit.detail, x.words));
     let (sn, sd) = (format!(" {n}"), format!(" {d}"));
     words.iter().try_fold(0, |p, w| {
         let sw = format!(" {w}");

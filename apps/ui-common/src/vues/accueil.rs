@@ -7,6 +7,7 @@ use crate::cristal::Html;
 use crate::html;
 use crate::i18n::core_text;
 use crate::textes::{list, tx, txv};
+use kybernow_rules::titles::plain;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub enum State {
@@ -223,10 +224,10 @@ fn wake(h: &Home) -> Option<Html> {
 const PROFILES: [&str; 4] = ["game", "desktop", "max", "auto"];
 
 pub fn profile_name(i: Option<usize>) -> &'static str {
-    tx(&format!("link.home.profiles.{}.name", i.map_or("custom", |i| PROFILES[i])))
+    tx(&format!("link.home.profiles.{}.name", i.and_then(|i| PROFILES.get(i)).unwrap_or(&"custom")))
 }
 fn profile_text(i: Option<usize>) -> &'static str {
-    tx(&format!("link.home.profiles.{}.text", i.map_or("custom", |i| PROFILES[i])))
+    tx(&format!("link.home.profiles.{}.text", i.and_then(|i| PROFILES.get(i)).unwrap_or(&"custom")))
 }
 
 fn heading(h: &Home) -> &'static str {
@@ -307,12 +308,22 @@ fn desk_titles(h: &Home) -> Option<Html> {
 }
 
 /// L'accueil d'un ordinateur de bureau.
+/// En ligne ou non, et son système. Sans ordinateur, il n'y a rien à en dire.
+fn state_row(h: &Home, class: &str) -> Option<Html> {
+    let c = &h.computer;
+    when(!c.id.is_empty(), || html!("<p class=\"{}\">{}<b>{}</b><span class=\"d2\">{}</span></p>", class, voyant(c.state.dot()), if h.role == Role::Host { c.state.text() } else { c.display.clone() }, c.os))
+}
+
 pub fn desk(h: &Home) -> Html {
     let c = &h.computer;
+    // Aucun ordinateur : la page propose d'en ajouter un.
+    let nobody = c.id.is_empty();
     let off = c.state.dark();
     let said = wake(h);
     let (waiting, silent) = (matches!(c.state, State::Waking(_)), matches!(c.state, State::Silent(_)));
-    let main = if off {
+    let main = if nobody {
+        bt(tx("link.start.emptyHome.addAComputer"), "ajouter", "pr gr", "plus")
+    } else if off {
         if waiting { bt(tx("link.titles.wake.stop"), "arretereveil", "gr", "") } else { bt(tx(if silent { "link.titles.wake.encore" } else { "link.titles.reveiller" }), "reveiller", "pr gr", "power") }
     } else if matches!(c.state, State::Lent(_)) {
         bt(tx("link.home.takeBack"), "reprendre", "pr gr", "")
@@ -320,6 +331,7 @@ pub fn desk(h: &Home) -> Html {
         bt(tx("link.home.connect"), "connecter", "pr gr", "")
     };
     let second = match h.role {
+        _ if nobody => bt(tx("link.start.emptyHome.joinWithACode"), "rejoindre", "gr", "code"),
         Role::Friend => bt(tx("link.titles.rendre"), "rendre", "gr", ""),
         Role::Guest => bt(tx("link.titles.quitter"), "rendre", "gr", ""),
         Role::Host if silent => bt(tx("link.titles.wake.regler"), "veille", "gr", ""),
@@ -329,7 +341,7 @@ pub fn desk(h: &Home) -> Html {
         (html!("{}", h.commands.iter().map(|c| super::bt_off(&c.label, c.act, if c.main { "pr gr" } else { "gr" }, c.icon, c.off)).collect::<Vec<_>>()), Html::default())
     };
     let names: Vec<&str> = (0..4).map(|i| profile_name(Some(i))).collect();
-    let profile = when(said.is_none() && (h.commands.is_empty() || h.keeps_profiles), || {
+    let profile = when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || {
         html!("<div class=\"l-prof\">{}<p class=\"d2\">{}</p></div>", choix(tx("link.home.profileLabel"), &names, h.profile, "profil", "haut"), profile_text(h.profile))
     });
     let shown = h.others.iter().take(2).map(|(i, x)| {
@@ -337,15 +349,13 @@ pub fn desk(h: &Home) -> Html {
     }).collect::<Vec<_>>();
     let lists: Vec<&str> = h.lists.iter().map(String::as_str).collect();
     html!(
-        "<div class=\"l-ui {}\" data-mode=\"accueil\">{}<div class=\"l-col {}\"><p class=\"l-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"l-act\">{}{}</div>{}{}</div>{}<div class=\"l-bas\">{}<div class=\"l-autres\">{}</div>{}{}</div><div class=\"l-haut\">{}{}{}<button class=\"bt nu\" data-a=\"menu\" aria-expanded=\"{}\">{}<span>{}</span></button></div></div>",
+        "<div class=\"l-ui {}\" data-mode=\"accueil\">{}<div class=\"l-col {}\">{}<h1>{}</h1>{}<div class=\"l-act\">{}{}</div>{}{}</div>{}<div class=\"l-bas\">{}<div class=\"l-autres\">{}</div>{}{}</div><div class=\"l-haut\">{}{}{}<button class=\"bt nu\" data-a=\"menu\" aria-expanded=\"{}\">{}<span>{}</span></button></div></div>",
         match (&h.shelf, h.plain) { (Shelf::Hidden, _) => "sans-ti", (_, true) => "m-ordi", _ => "" },
         window_bar(),
         if h.fresh { "neuf" } else { "" },
-        voyant(c.state.dot()),
-        if h.role == Role::Host { c.state.text() } else { c.display.clone() },
-        c.os,
-        c.name,
-        match said { Some(s) => s, None if h.problem.is_some() => html!("{}", problem(h, false)), None if h.role == Role::Host => html!("<p class=\"d2\">{}</p>", c.display), None => html!("<p class=\"d2\">{}</p>", h.legend) },
+        state_row(h, "l-etat"),
+        if nobody { tx("link.start.emptyHome.findYourComputers") } else { &c.name },
+        match said { Some(s) => s, None if nobody => html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour")), None if h.problem.is_some() => html!("{}", problem(h, false)), None if h.role == Role::Host => html!("<p class=\"d2\">{}</p>", c.display), None => html!("<p class=\"d2\">{}</p>", h.legend) },
         main,
         second,
         profile,
@@ -429,11 +439,14 @@ fn tv_top(f: &str, h: &Home) -> Html {
 /// L'accueil d'une télé. `hints` : la légende des touches, propre à l'appareil.
 pub fn tv(h: &Home, hints: Html) -> Html {
     let c = &h.computer;
+    let nobody = c.id.is_empty();
     let f = h.focus.as_str();
     let off = c.state.dark();
     let said = wake(h);
     let (waiting, silent) = (matches!(c.state, State::Waking(_)), matches!(c.state, State::Silent(_)));
-    let main = if off {
+    let main = if nobody {
+        item_text("connect", tx("link.start.emptyHome.addAComputer"), "pr", f)
+    } else if off {
         if waiting { item_text("stop", tx("link.titles.wake.stop"), "", f) } else { item("connect", html!("{}{}", picto("power"), tx(if silent { "link.titles.wake.encore" } else { "link.titles.reveiller" })), "pr", f) }
     } else if matches!(c.state, State::Lent(_)) {
         item_text("connect", tx("link.home.takeBack"), "pr", f)
@@ -441,6 +454,7 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         item_text("connect", tx("link.tv.home.connect"), "pr", f)
     };
     let second = match h.role {
+        _ if nobody => item_text("join", tx("link.start.emptyHome.joinWithACode"), "", f),
         Role::Friend => item_text("rendre", tx("link.titles.rendre"), "", f),
         Role::Guest => item_text("rendre", tx("link.titles.quitter"), "", f),
         Role::Host => item_text("computer", tx(if silent { "link.titles.wake.regler" } else { "link.tv.home.computer" }), "", f),
@@ -453,19 +467,17 @@ pub fn tv(h: &Home, hints: Html) -> Html {
     let others: Vec<Html> = h.others.iter().map(|(i, x)| item(&format!("pc{i}"), html!("{}<b>{}</b><span>{}{}</span>", thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state)), "pc", f)).collect();
     let console = h.console.as_ref().map(|(name, state, pic)| item("ps5", html!("<span class=\"vg\">{}</span><b>{}</b><span>{}{}</span>", pic.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), name, voyant("veille"), state), "pc", f));
     html!(
-        "<div class=\"t-ui {}\"><div class=\"t-page {} {}\">{}<div class=\"t-col\"><p class=\"t-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"t-act\">{}{}</div>{}{}</div>{}{}</div>{}</div>",
+        "<div class=\"t-ui {}\"><div class=\"t-page {} {}\">{}<div class=\"t-col\">{}<h1>{}</h1>{}<div class=\"t-act\">{}{}</div>{}{}</div>{}{}</div>{}</div>",
         match (&h.shelf, h.plain) { (Shelf::Hidden, _) => "sans-ti", (_, true) => "m-tv", _ => "" },
         if h.low { "bas" } else { "" },
         if silent { "muet" } else { "" },
         tv_top(f, h),
-        voyant(c.state.dot()),
-        if h.role == Role::Host { c.state.text() } else { c.display.clone() },
-        c.os,
-        c.name,
-        said.clone().or_else(|| problem(h, true)),
+        state_row(h, "t-etat"),
+        if nobody { tx("link.start.emptyHome.findYourComputers") } else { &c.name },
+        if nobody { Some(html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour"))) } else { said.clone().or_else(|| problem(h, true)) },
         main,
         second,
-        when(said.is_none() && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
+        when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
         h.banner.as_ref().map(|b| banner(b, true, f)),
         tv_titles(h),
         when(!h.plain, || html!("<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\">{}{}</div></section>", tx("link.tv.home.others"), others, console)),
@@ -633,35 +645,14 @@ pub enum HitIcon {
     Cover(Title),
 }
 
-/// Sans accents ni majuscules, lettre pour lettre.
-pub fn plain(s: &str) -> String {
-    s.chars()
-        .map(|c| {
-            let c = c.to_lowercase().next().unwrap_or(c);
-            match c {
-                'à' | 'â' | 'ä' | 'á' | 'ã' | 'å' => 'a',
-                'é' | 'è' | 'ê' | 'ë' => 'e',
-                'î' | 'ï' | 'í' | 'ì' => 'i',
-                'ô' | 'ö' | 'ó' | 'ò' | 'õ' => 'o',
-                'ù' | 'û' | 'ü' | 'ú' => 'u',
-                'ç' => 'c',
-                'ñ' => 'n',
-                'ÿ' => 'y',
-                c => c,
-            }
-        })
-        .collect()
-}
-
 /// Le mot cherché, mis en valeur dans un nom.
 fn marked(name: &str, q: &str) -> Html {
-    let (p, w) = (plain(name), plain(q.trim()));
-    let at = if w.is_empty() { None } else { p.find(&w) };
-    let Some(i) = at else { return html!("{}", name) };
-    let from = p[..i].chars().count();
-    let n = w.chars().count();
-    let cut = |k: usize| name.char_indices().nth(k).map_or(name.len(), |(i, _)| i);
-    html!("{}<mark>{}</mark>{}", &name[..cut(from)], &name[cut(from)..cut(from + n)], &name[cut(from + n)..])
+    let w = plain(q.trim());
+    let c: Vec<char> = name.chars().collect();
+    let of = |l: &[char]| l.iter().collect::<String>();
+    // Une lettre peut en valoir deux (« œ ») : on avance jusqu'à couvrir le mot.
+    let hit = (!w.is_empty()).then(|| (0..c.len()).find_map(|a| (a + 1..=c.len()).find(|b| plain(&of(&c[a..*b])).len() >= w.len()).filter(|b| plain(&of(&c[a..*b])).starts_with(&w)).map(|b| (a, b)))).flatten();
+    match hit { Some((a, b)) => html!("{}<mark>{}</mark>{}", of(&c[..a]), of(&c[a..b]), of(&c[b..])), None => html!("{}", name) }
 }
 
 /// La recherche (Ctrl+K). `groups` : la clé du groupe et ses réponses.
@@ -821,4 +812,17 @@ pub fn connecting(name: &str, title: Option<&str>, s: &Steps, names: &[(&str, &s
 /// La session est finie (au bureau ; la télé revient d'elle-même à l'accueil).
 pub fn ended(wide: bool) -> Html {
     html!("<div class=\"l-ui {}\" data-mode=\"fin\">{}<div class=\"l-col fin neuf\"><h1>{}</h1><p class=\"d2\">{}</p><div class=\"l-act\">{}{}</div></div></div>", if wide { "sans-ti" } else { "" }, window_bar(), tx("link.end.title"), tx("link.end.text"), btv(tx("link.end.again"), "connecter", "", "pr gr", ""), bt(tx("link.end.home"), "accueil", "gr", ""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn le_mot_cherche_se_voit_dans_le_nom() {
+        assert_eq!(marked("Le Cœur", "oeu").0, "Le C<mark>œu</mark>r");
+        assert_eq!(marked("Épopée", "epo").0, "<mark>Épo</mark>pée");
+        assert_eq!((marked("Potager", "xy").0, marked("Potager", " ").0), ("Potager".into(), "Potager".into()));
+        assert_eq!(profile_name(Some(9)), profile_name(None), "un profil inconnu est « Personnalisé »");
+    }
 }

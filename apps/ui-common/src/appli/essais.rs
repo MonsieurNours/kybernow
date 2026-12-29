@@ -251,3 +251,113 @@ fn l_accueil_au_repos_ne_bouge_pas() {
         assert!(moved.is_empty(), "{place:?} {moved:?}");
     }
 }
+
+/// La lumière passe dans l'étape en cours tant qu'elle dure, à la même heure partout.
+#[test]
+fn la_lumiere_de_l_etape_en_cours_bouge() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.send(Event::Choose(if place == Place::Desk { "[data-a=connecter]" } else { "[data-id=connect]" }.into()));
+        t.wait(1500.0);
+        let r = t.win.all(".cx .la .cx-m", 0).first().and_then(|n| t.win.rect(*n)).expect("la marque de l'étape");
+        let shot = |t: &mut Try| {
+            let cuts = t.ui.frame(&mut t.win, t.now);
+            assert!(t.win.moving(), "une autre image est attendue");
+            let p = &t.win.surface.pix;
+            let l: Vec<_> = (r[1] as u32 - 4..(r[1] + r[3]) as u32 + 4).flat_map(|y| (r[0] as u32 - 4..(r[0] + r[2]) as u32 + 4).map(move |x| (x, y))).map(|(x, y)| p.pixel(x, y).unwrap()).collect();
+            (cuts.is_empty(), l)
+        };
+        let mut seen = Vec::new();
+        for _ in 0..8 {
+            t.now += 200.0;
+            let (still, s) = shot(&mut t);
+            assert!(!still, "{place:?} : rien n'est redessiné");
+            seen.push(s);
+        }
+        // Elle est hors du trait une partie de la boucle.
+        assert!(seen.windows(2).filter(|w| w[0] != w[1]).count() >= 3, "{place:?} : la lumière reste au même endroit");
+    }
+}
+
+/// Un clic se relâche là où il a commencé ; un titre tenu devient un favori sans s'ouvrir.
+#[test]
+fn un_appui_et_son_relachement() {
+    let middle = |t: &Try, q: &str| { let r = t.win.rect(t.win.find(q)).unwrap(); (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0) };
+    let mut t = Try::new(Place::Desk);
+    let (a, b) = (middle(&t, "[data-a=connecter]"), middle(&t, "[data-a=reglages]"));
+    t.send(Event::Down(b.0, b.1));
+    t.send(Event::Move(a.0, a.1));
+    t.send(Event::Up(a.0, a.1));
+    assert!(t.orders().is_empty() && t.ui.mode == Mode::Home, "un appui parti d'ailleurs ne connecte pas");
+    t.send(Event::Up(a.0, a.1));
+    assert!(t.orders().is_empty(), "un relâchement sans appui non plus");
+    // Au doigt, sur un titre : bref il s'ouvre, tenu il devient un favori.
+    let mut t = Try::new(Place::Tv);
+    let p = middle(&t, "[data-id=ti-c]");
+    t.send(Event::Down(p.0, p.1));
+    t.wait(700.0);
+    t.send(Event::Up(p.0, p.1));
+    assert!(matches!(&t.orders()[..], [Order::Favourite { title, on: true, .. }] if title == "c"));
+    assert_eq!(t.ui.mode, Mode::Home);
+    t.wait(900.0);
+    let p = middle(&t, "[data-id=ti-c]");
+    t.send(Event::Down(p.0, p.1));
+    t.wait(100.0);
+    t.send(Event::Up(p.0, p.1));
+    assert!(matches!(&t.orders()[..], [Order::Connect { title: Some(x), .. }] if x == "c"));
+}
+
+/// La liste change entre l'image et le geste : le geste ne va jamais à un autre ordinateur que celui qu'on voyait.
+#[test]
+fn se_connecter_ne_vise_que_l_ordinateur_montre() {
+    let mut t = Try::new(Place::Desk);
+    let mut w = world();
+    w.machines.insert(0, Machine { id: "nouveau".into(), name: "Nouveau".into(), ..w.machines[1].clone() });
+    t.ui.set_world(w.clone());
+    assert_eq!(t.ui.machine().id, "un", "il garde sa place à l'écran, pas son rang");
+    // Le deuxième de la liste d'avant, pas celle d'après.
+    t.ui.event(Event::Choose("[data-a=pc]".into()), &mut t.win, t.now);
+    assert_eq!(t.ui.machine().id, "deux");
+    let mut t = Try::new(Place::Desk);
+    w.machines.retain(|m| m.id != "un");
+    t.ui.set_world(w);
+    t.ui.event(Event::Choose("[data-a=connecter]".into()), &mut t.win, t.now);
+    assert!(t.orders().is_empty() && t.ui.mode == Mode::Home, "il vient de partir : ce clic n'est pour personne");
+    t.wait(100.0);
+    assert!(!t.there("[data-a=connecter]") || t.ui.machine().id != "un");
+}
+
+/// Sans ordinateur ni compte, l'accueil ne dit rien de faux et propose le premier pas.
+#[test]
+fn un_accueil_sans_rien() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.ui.set_world(World::default());
+        t.wait(300.0);
+        let s = t.win.text();
+        assert!(!s.contains(tx("link.home.states.online")) && s.contains(tx("link.start.emptyHome.findYourComputers")), "{s}");
+        t.send(Event::Choose(if place == Place::Desk { ".l-act .pr" } else { "[data-id=connect]" }.into()));
+        assert!(matches!(&t.orders()[..], [Order::Page { name: "ajouter", .. }]));
+    }
+    let mut t = Try::new(Place::Desk);
+    t.ui.set_world(World { account: None, ..world() });
+    t.wait(300.0);
+    t.send(Event::Choose("[data-a=menu]".into()));
+    assert!(matches!(&t.orders()[..], [Order::Page { name: "compte", .. }]) && !t.there(".sf.menu"), "pas de menu d'un compte qui n'existe pas");
+}
+
+/// Un identifiant peut contenir des deux-points : la recherche ouvre le bon titre, sur le bon ordinateur.
+#[test]
+fn la_recherche_avec_des_identifiants_a_deux_points() {
+    let mut t = Try::new(Place::Desk);
+    let mut w = world();
+    w.machines[1].id = "aa:bb:%3A".into();
+    w.machines[1].state = State::Online;
+    if let Titles::Ready(l) = &mut w.machines[1].titles { l[2] = Entry { title: Title { id: "steam:42".into(), name: "Phare".into(), ..l[2].title.clone() }, ..l[2].clone() } }
+    t.ui.set_world(w);
+    t.wait(100.0);
+    t.send(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false });
+    t.send(Event::Text("phare".into()));
+    t.key(Key::Enter);
+    assert!(t.orders().iter().any(|o| matches!(o, Order::Connect { machine, title: Some(x) } if machine == "aa:bb:%3A" && x == "steam:42")));
+}

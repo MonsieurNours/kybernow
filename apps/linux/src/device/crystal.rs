@@ -3,6 +3,7 @@
 
 use std::ffi::{CStr, c_int, c_void};
 
+use kybernow_ui::appli::bloc::fit;
 use kybernow_ui::appli::{Event, Key};
 use kybernow_rules::block::Rect;
 use kybernow_ui::cristal::{Screen as Surface, Window};
@@ -81,19 +82,9 @@ pub struct Front {
     touch: Option<((f32, f32), bool)>,
 }
 
-/// La taille en points et l'échelle : les maquettes grandissent tout ensemble, plus loin quand le bureau agrandit ses
-/// textes.
+/// La taille en points et l'échelle de cette fenêtre.
 fn scale(layout: Layout, out: (i32, i32), density: f32, text: f32) -> ((f32, f32), f32) {
-    let (w, h) = (out.0.max(1) as f32, out.1.max(1) as f32);
-    let k = match layout {
-        Layout::Desktop => {
-            let d = density.max(1.0);
-            d * (w / d / 1280.0).min(h / d / 800.0).clamp(0.8, 1.6 * text)
-        }
-        Layout::Handheld => (w / 1728.0).min(h / 1080.0),
-        Layout::Tv => (w / 1920.0).min(h / 1080.0),
-    };
-    ((w / k, h / k), k)
+    fit(crate::crystal::place(layout), out, density, text)
 }
 
 impl Front {

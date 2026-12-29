@@ -110,7 +110,7 @@ fn answer(app: &mut App, act: &str, value: &str) -> Vec<Action> {
     })
 }
 
-fn place(layout: Layout) -> Place {
+pub fn place(layout: Layout) -> Place {
     match layout {
         Layout::Desktop => Place::Desk,
         Layout::Handheld => Place::Deck,
