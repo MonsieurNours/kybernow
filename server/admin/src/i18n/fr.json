@@ -73,6 +73,7 @@
     "unknownReason": "raison inconnue",
     "rolledBack": "La version précédente ({version}) a été remise en place.",
     "rpmOstree": "La version {version} s'installe avec rpm-ostree sur cet ordinateur : sudo rpm-ostree install ./KyberNow-Station-Linux-<architecture>.rpm, puis redémarrez.",
+    "keptNew": "Le retour à la version précédente n'a pas abouti : un fichier était encore pris. La version {version} reste en place, entière. Redémarrez l'ordinateur, puis réessayez.",
     "undoFailed": "Le retour à la version précédente n'a pas abouti : la version {version} tourne peut-être à moitié remplacée. Vérifiez les dossiers kyber, admin et tray (et leurs .prev) dans {dir}, ou réinstallez avec KyberNow-Station-Setup.exe.",
     "notReplaced": "Les fichiers n'ont pas été remplacés.",
     "logLine": "\nJournal : {path}",

@@ -11,7 +11,7 @@
 //! l'applicateur (`kyber-admin update apply`, voir `apply`), détaché, depuis
 //! une copie d'elle-même : il revérifie tout, extrait le paquet sous Program
 //! Files, arrête les services (la console comprise), bascule les dossiers par
-//! renommage et relance tout. Si la nouvelle console ne répond pas en 60 s, il
+//! renommage et relance tout. Si la nouvelle console ne répond pas en 150 s, il
 //! remet les dossiers précédents et l'écrit dans `update/resultat.json`, que
 //! la console relit à son démarrage. L'icône de la zone de notification est
 //! relancée au démarrage de la console (`update/relaunch-tray`). Le même
@@ -217,6 +217,9 @@ impl Updater {
             let message = failure["message"].as_str().map_or_else(|| Msg::new("update.unknownReason").to_value(), |m| json!(m));
             let back = if failure["rolled_back"].as_bool() == Some(true) {
                 Msg::new("update.rolledBack").with("version", current())
+            } else if failure["kept_new"].as_bool() == Some(true) {
+                // Aucun dossier n'est revenu : la nouvelle version tourne, entière.
+                Msg::new("update.keptNew").with("version", current())
             } else if failure["undo_failed"].as_bool() == Some(true) {
                 Msg::new("update.undoFailed").with("version", current()).with("dir", install_dir().display().to_string())
             } else {

@@ -28,3 +28,30 @@ export function trap(el: HTMLElement, e: KeyboardEvent) {
   e.preventDefault()
   ;(e.shiftKey ? all.at(-1) : all[0])?.focus()
 }
+
+export type Direction = 'left' | 'right' | 'up' | 'down'
+
+/** La commande la plus proche dans ce sens : en face d'abord, de côté ensuite. Rien au bout. */
+export function nearest<T extends { getBoundingClientRect(): DOMRect }>(all: T[], from: DOMRect, d: Direction): T | null {
+  const across = d === 'left' || d === 'right'
+  const sign = d === 'left' || d === 'up' ? -1 : 1
+  let best: T | null = null
+  let least = Infinity
+  for (const el of all) {
+    const r = el.getBoundingClientRect()
+    const [a0, a1, b0, b1] = across ? [from.left, from.right, r.left, r.right] : [from.top, from.bottom, r.top, r.bottom]
+    const ahead = ((b0 + b1) / 2 - (a0 + a1) / 2) * sign
+    // Le milieu doit être au-delà du bord : une commande plus large au même endroit n'est pas « à côté ».
+    if (ahead <= Math.min(a1 - a0, b1 - b0) / 2) continue
+    const gap = Math.max(0, sign > 0 ? b0 - a1 : a0 - b1)
+    const [c0, c1, e0, e1] = across ? [from.top, from.bottom, r.top, r.bottom] : [from.left, from.right, r.left, r.right]
+    const aside = Math.max(0, e0 - c1, c0 - e1)
+    const drift = Math.abs((e0 + e1) / 2 - (c0 + c1) / 2)
+    const cost = gap + aside * 3 + drift * 0.3
+    if (cost < least) {
+      least = cost
+      best = el
+    }
+  }
+  return best
+}

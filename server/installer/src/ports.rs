@@ -7,6 +7,7 @@
 //! « Libre » vaut au moment de l'installation : rien ne garantit qu'un autre
 //! programme ne prendra pas le port plus tard, d'où les plages connues.
 
+#[cfg(not(windows))]
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
 
 use rand::Rng;
@@ -84,6 +85,48 @@ fn parse_excluded(output: &str) -> Vec<(u16, u16)> {
     ranges
 }
 
+/// Personne n'écoute sur ce port, d'après les tables de Windows (TCP et UDP,
+/// IPv4 et IPv6). Sans ouvrir d'écoute : le pare-feu de Windows demanderait à la
+/// personne si l'installateur peut recevoir des connexions (vu le 29/12/2026).
+#[cfg(windows)]
+fn bindable(port: u16) -> bool {
+    use windows_sys::Win32::NetworkManagement::IpHelper::{
+        GetExtendedTcpTable, GetExtendedUdpTable, MIB_TCP6ROW_OWNER_PID, MIB_TCPROW_OWNER_PID, MIB_UDP6ROW_OWNER_PID, MIB_UDPROW_OWNER_PID,
+        TCP_TABLE_OWNER_PID_LISTENER, UDP_TABLE_OWNER_PID,
+    };
+    use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
+    use std::mem::{offset_of, size_of};
+
+    // Une table : le nombre de lignes, puis les lignes ; le port est dans l'ordre du réseau.
+    let used = |call: &dyn Fn(*mut core::ffi::c_void, *mut u32) -> u32, row: usize, at: usize| -> bool {
+        let mut size = 0u32;
+        call(std::ptr::null_mut(), &mut size);
+        // Une ligne de plus peut arriver entre les deux appels.
+        let mut buffer = vec![0u32; size as usize / 4 + 256];
+        size = (buffer.len() * 4) as u32;
+        if size == 0 || call(buffer.as_mut_ptr().cast(), &mut size) != 0 {
+            return false;
+        }
+        let bytes: Vec<u8> = buffer.iter().flat_map(|w| w.to_ne_bytes()).collect();
+        table_has(&bytes, row, at, port)
+    };
+    let tcp = |family: u32| move |b: *mut core::ffi::c_void, s: *mut u32| unsafe { GetExtendedTcpTable(b, s, 0, family, TCP_TABLE_OWNER_PID_LISTENER, 0) };
+    let udp = |family: u32| move |b: *mut core::ffi::c_void, s: *mut u32| unsafe { GetExtendedUdpTable(b, s, 0, family, UDP_TABLE_OWNER_PID, 0) };
+    !(used(&tcp(AF_INET as u32), size_of::<MIB_TCPROW_OWNER_PID>(), offset_of!(MIB_TCPROW_OWNER_PID, dwLocalPort))
+        || used(&tcp(AF_INET6 as u32), size_of::<MIB_TCP6ROW_OWNER_PID>(), offset_of!(MIB_TCP6ROW_OWNER_PID, dwLocalPort))
+        || used(&udp(AF_INET as u32), size_of::<MIB_UDPROW_OWNER_PID>(), offset_of!(MIB_UDPROW_OWNER_PID, dwLocalPort))
+        || used(&udp(AF_INET6 as u32), size_of::<MIB_UDP6ROW_OWNER_PID>(), offset_of!(MIB_UDP6ROW_OWNER_PID, dwLocalPort)))
+}
+
+/// Une ligne de la table (nombre sur 4 octets, puis des lignes de `row` octets)
+/// porte ce port, écrit dans l'ordre du réseau à `at`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn table_has(bytes: &[u8], row: usize, at: usize, port: u16) -> bool {
+    let Some(count) = bytes.get(..4).map(|b| u32::from_ne_bytes(b.try_into().unwrap()) as usize) else { return false };
+    (0..count).any(|i| bytes.get(4 + i * row + at..4 + i * row + at + 2) == Some(&port.to_be_bytes()[..]))
+}
+
+#[cfg(not(windows))]
 fn bindable(port: u16) -> bool {
     use std::io::ErrorKind::AddrInUse;
     let v4 = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
@@ -217,6 +260,21 @@ Port de départ    Port de fin
         assert!(RANDOM_RANGE.contains(&p));
         assert!(reserved_by(p).is_none());
         assert!(is_free(p, &[]));
+    }
+
+    /// Deux lignes de 12 octets (UDP IPv4 : adresse, port, processus), ports 8080 et 30000.
+    #[test]
+    fn un_port_se_lit_dans_une_table_de_windows() {
+        let mut table = 2u32.to_ne_bytes().to_vec();
+        for port in [8080u16, 30000] {
+            table.extend([0; 4]);
+            table.extend(port.to_be_bytes());
+            table.extend([0; 6]);
+        }
+        assert!(table_has(&table, 12, 4, 8080) && table_has(&table, 12, 4, 30000));
+        assert!(!table_has(&table, 12, 4, 30001));
+        // Table coupée ou vide : pas de panique.
+        assert!(!table_has(&table[..20], 12, 4, 30000) && !table_has(&[], 12, 4, 80));
     }
 
     #[test]
