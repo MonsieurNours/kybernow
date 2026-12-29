@@ -137,6 +137,12 @@ fn une_demande_ne_s_accepte_pas_par_accident() {
     t.wait(900.0);
     t.key(Key::Escape);
     assert!(t.orders().is_empty(), "Échap ne refuse pas à votre place");
+    // Une autre demande à la même place : la demi-seconde repart.
+    t.ui.loan_mut().unwrap().request = "deux".into();
+    t.wait(300.0);
+    t.click("[data-a=accepter]");
+    assert!(t.orders().is_empty());
+    t.wait(300.0);
     t.click("[data-a=accepter]");
     assert_eq!(t.orders(), [Order::Lend(LoanAsk::Accept)]);
 }

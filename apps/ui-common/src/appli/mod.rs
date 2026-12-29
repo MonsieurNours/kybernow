@@ -2133,6 +2133,7 @@ impl Ui {
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
         self.watch_list();
+        self.watch_loan();
         win.mark_focus = self.pads.is_some() || !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some() || self.pads.is_some() || self.salon.is_some() || self.top() == Some(Kind::Keys)) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
         if self.in_session() && self.board.is_some() {
             // Un avis arrivé sans qu'on l'ait demandé ne prend pas le foyer.

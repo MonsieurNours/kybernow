@@ -39,7 +39,7 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
         // Dessinés par les écrans de la 0.90 (`crystal_steps`).
         AddStep::List | AddStep::Link | AddStep::Added(_) => {}
         AddStep::Mac => mac(app, cv, f, x0, y0, u),
-        AddStep::Verify { address, port, fingerprint } => verify(app, cv, f, x0, y0, u, &address, port, &fingerprint),
+        AddStep::Verify { address, port, fingerprint } | AddStep::FriendVerify { address, port, fingerprint } => verify(app, cv, f, x0, y0, u, &address, port, &fingerprint),
         AddStep::Friend => friend(app, cv, f, x0, y0, u),
         AddStep::Invitation => invitation(app, cv, f, x0, y0, u),
         AddStep::Ps(step) => super::ps::add(app, cv, f, &step, x0, y0, u, footer),
@@ -63,7 +63,7 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
                 let lw = widgets::legend_width(cv, g, &["Steam + X"], label);
                 legend(cv, w - x0 - lw, gy, g, &["Steam + X"], label);
             }
-            AddStep::Verify { .. } => {
+            AddStep::Verify { .. } | AddStep::FriendVerify { .. } => {
                 x += legend(cv, x, gy, g, &["A"], tr("Choisir", "Choose")) + 28.0 * u;
                 legend(cv, x, gy, g, &["B"], tr("Retour", "Back"));
             }

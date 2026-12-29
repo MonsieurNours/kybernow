@@ -48,7 +48,7 @@ pub struct Crystal {
     /// KyberNow Link OS : ce que le boîtier montre.
     boxed: Option<kybernow_ui::appli::boitier::Now>,
     ps: crate::crystal_ps::Seen,
-    lend: crate::crystal_lend::Flow,
+    pub(crate) lend: crate::crystal_lend::Flow,
     pub live: crate::crystal_session::Flow,
     settings: crate::crystal_settings::Seen,
     pads: crate::crystal_pads::Seen,
@@ -281,6 +281,7 @@ fn borrowed(app: &App, b: &Borrowed) -> Machine {
             Some(LendState::Offline) => State::Offline,
             Some(s) if s.borrowable() => State::Known(label(s)),
             Some(s) => State::Trouble(label(s)),
+            None if app.lend_refused.contains(&b.id) => State::Trouble(crate::i18n::core_text("lend.bad_credentials", &[])),
             None => State::Searching,
         },
         commands,

@@ -108,7 +108,14 @@ pub enum Event {
     /// Prêt de l'ordinateur, ami : le prêt accordé, ou le texte du refus.
     Borrowed { source: crate::app::BorrowSource, result: Result<Box<lend::Loan>, String> },
     /// Prêt de l'ordinateur, ami : l'état de l'ordinateur emprunté `id`.
-    LendStatus { id: String, live: crate::app::LendLive },
+    /// `refused` : le mot de passe que la Station refuse.
+    LendStatus { id: String, live: crate::app::LendLive, refused: Option<String> },
+    /// L'emprunt coupé de cette session : le prêt a fini.
+    LoanOver(SessionId),
+    /// « Avec un compte d'ami » : l'empreinte que présente la Station (`None` : pas de réponse).
+    FriendProbed { address: String, port: u16, fingerprint: Option<String> },
+    /// La vue du prêt, relue hors session.
+    LendSeen { host: String, asked: u32, view: crate::app::LendHostView },
     /// « Avec un compte d'ami » : l'ordinateur vérifié (à garder, son état, le mot de passe donné), ou le refus.
     FriendAdded(Result<Box<(crate::model::Borrowed, crate::app::LendLive, String)>, String>),
     /// Prêt de l'ordinateur, hôte : la vue du prêt après une demande à Admin (en session, sur l'accueil), ou le refus.
@@ -1331,8 +1338,7 @@ pub fn run(args: &[String]) {
                     }
                     // Les ordinateurs empruntés : leur état (« Disponible », « Occupé »…), avec le mot de passe connu.
                     for b in &app.store.borrowed {
-                        let password = if b.remember { b.password.clone() } else { app.lend_passwords.get(&b.id).cloned().unwrap_or_default() };
-                        if !password.is_empty() && !(app.borrow.busy && app.borrow.id == b.id) {
+                        if let Some(password) = app.lend_password(b).filter(|_| !(app.borrow.busy && app.borrow.id == b.id)) {
                             jobs::lend_poll(b.clone(), password, tx.clone());
                         }
                     }
@@ -3002,7 +3008,6 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 entry.own_device = own_device;
                 entry.share = share;
                 entry.lend = lend;
-                entry.lend_view = lend_view;
                 entry.pads_unavailable = gamepads == Some(false);
                 entry.hdr = hdr;
                 // Le réveil a marché : l'ordinateur répond.
@@ -3010,6 +3015,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                     app.waking = None;
                 }
             }
+            if online { app.lend_polled(&id, lend, lend_view) }
             app.station_progress(&id);
             // « Partager » attendait cette réponse : le partage s'ouvre, ou le panneau dit pourquoi il ne le peut pas.
             actions.extend(app.share_known(&id));
@@ -3145,11 +3151,12 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 connect_borrower(app, lives, wins, tx, *loan, source);
             }
             Ok(loan) => jobs::borrow_leave(*loan),
-            Err(e) => app.borrow_failed(&source, e),
+            Err(e) => actions.extend(app.borrow_failed(&source, e)),
         },
-        Event::LendStatus { id, live } => {
-            app.lend_live.insert(id, live);
-        }
+        Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
+        Event::LoanOver(session) => app.loan_over(session),
+        Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
+        Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
         Event::FriendAdded(result) => match result {
             Ok(b) => {
                 let (b, live, password) = *b;
@@ -3388,6 +3395,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             if finished {
                 // Un emprunt rendu : « Vous avez rendu l'ordinateur. », en avis sur l'accueil qui revient.
                 let said = s.borrow.as_ref().and_then(|b| b.end_text.clone());
+                // L'hôte n'a plus la main : un prêt commence peut-être, l'accueil le dira.
+                actions.extend(app.lend_after(id));
                 // Fin sans erreur : la session sort de la liste, sa fenêtre se ferme ; la dernière ramène l'accueil.
                 app.close_session(id);
                 if app.sessions.is_empty() {
@@ -4237,6 +4246,18 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::LendHome { host, op } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 jobs::lend_home(h, op, tx.clone());
+            }
+        }
+        Action::LendLook(id) => {
+            if let Some(h) = app.store.host(&id).cloned() { jobs::lend_look(h, app.lend_asked, tx.clone()) }
+        }
+        Action::LendAfter { host, expected } => {
+            if let Some(h) = app.store.host(&host).cloned() { jobs::lend_after(h, app.lend_asked, expected, tx.clone()) }
+        }
+        Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
+        Action::LoanCheck { session, borrowed } => {
+            if let Some(b) = app.store.borrowed(&borrowed).cloned() && let Some(password) = app.lend_password(&b) {
+                jobs::loan_check(session, b, password, tx.clone());
             }
         }
         Action::TextInput => unsafe { sdl::SDL_StartTextInput() },

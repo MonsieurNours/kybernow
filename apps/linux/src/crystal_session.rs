@@ -56,6 +56,9 @@ pub struct Flow {
     /// La demande de prêt affichée, et celles qui ont leur réponse.
     asked: Option<LendRequestUi>,
     answered: Vec<String>,
+    /// La réponse en route, et ce qu'Admin a dit de celle qui n'est pas partie.
+    sent: Option<String>,
+    unsent: Option<(String, String)>,
     /// L'ordinateur à rejoindre de nouveau, dès que la session d'avant a fini.
     again: Option<String>,
 }
@@ -478,17 +481,27 @@ fn lending(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
         }
         return;
     }
+    // La carte reste jusqu'à la réponse de la Station ; pas partie, elle dit pourquoi et se refait.
+    if !s.lend_busy && let Some(id) = flow.sent.take() {
+        match &s.lend_error { Some(e) => flow.unsent = Some((id, e.clone())), None => flow.answered.push(id) }
+    }
     let request = s.lend.as_ref().filter(|v| !v.lent() && !s.visitor()).and_then(|v| v.requests.iter().find(|r| !flow.answered.contains(&r.id)).map(|r| (v, r)));
     let Some((v, r)) = request else {
         flow.asked = None;
         if ui.loan_view().is_some_and(|v| v.host() && v.over_video()) { ui.leave_loan() }
         return;
     };
-    if flow.asked.as_ref().is_some_and(|a| a.id == r.id) { return }
+    if flow.asked.as_ref().is_some_and(|a| a.id == r.id) {
+        if let Some(l) = ui.loan_mut() {
+            l.busy = s.lend_busy;
+            l.said = flow.unsent.as_ref().filter(|u| u.0 == r.id).map(|u| u.1.clone()).unwrap_or_default();
+        }
+        return;
+    }
     let Some(h) = app.store.host(&s.host) else { return };
     let slot = v.notice.filter(|n| n.0 == LendNoticeKind::SlotStart).map(|n| n.1.saturating_sub(now));
     let ends = ends(ui, slot.unwrap_or(REQUEST));
-    let l = Loan { friend: r.name.clone(), from: r.meta(), told: (!r.slot).then(|| crate::crystal_lend::steam_line(&r.name, r.steam)), ends, ..crate::crystal_lend::of_host(app, h) };
+    let l = Loan { request: r.id.clone(), friend: r.name.clone(), from: r.meta(), told: (!r.slot).then(|| crate::crystal_lend::steam_line(&r.name, r.steam)), ends, ..crate::crystal_lend::of_host(app, h) };
     flow.asked = Some(r.clone());
     ui.show_loan(if r.slot { View::NoticeSlot } else { View::NoticeRequest }, l);
 }
@@ -558,10 +571,15 @@ fn keys(k: &str) -> &'static [u16] {
 /// Une réponse à un avis du prêt posé sur la session.
 fn loan(ui: &mut Ui, app: &mut App, id: SessionId, a: &LoanAsk, flow: &mut Flow) -> Option<Vec<Action>> {
     let accept = match a { LoanAsk::Accept => Some(true), LoanAsk::Decline => Some(false), LoanAsk::SlotSeen | LoanAsk::Close => None, _ => return None };
-    let r = flow.asked.take()?;
-    ui.leave_loan();
-    let acts = accept.map_or_else(Vec::new, |y| app.lend_op(id, LendOp::Answer(r.id.clone(), y, r.steam)));
-    flow.answered.push(r.id);
+    let r = flow.asked.clone()?;
+    let Some(yes) = accept else {
+        flow.asked = None;
+        ui.leave_loan();
+        flow.answered.push(r.id);
+        return Some(Vec::new());
+    };
+    let acts = app.lend_op(id, LendOp::Answer(r.id.clone(), yes, r.steam));
+    if !acts.is_empty() { (flow.sent, flow.unsent) = (Some(r.id), None) }
     Some(acts)
 }
 
@@ -1216,6 +1234,14 @@ mod tests {
                 key(&mut t, Key::Enter)
             };
             assert!(acts.iter().any(|a| matches!(a, Action::Lend(i, LendOp::Answer(g, true, _)) if *i == id && g == "Léa")), "{layout:?} : {acts:?}");
+            t.run(300.0);
+            assert!(t.has(".h-avis [data-a=accepter][disabled]"), "la carte reste jusqu'à la réponse");
+            t.app.lend_reply(id, Err("Admin ne répond pas.".into()));
+            t.run(300.0);
+            assert!(t.has(".h-avis") && t.text().contains("Admin ne répond pas."), "{}", t.text());
+            let acts = if layout == Layout::Desktop { t.choose(".h-avis [data-a=accepter]") } else { key(&mut t, Key::Enter) };
+            assert!(acts.iter().any(|a| matches!(a, Action::Lend(_, LendOp::Answer(_, true, _)))), "{layout:?} : on recommence : {acts:?}");
+            t.app.lend_reply(id, Ok(LendHostView { enabled: true, requests: vec![r("Léa")], ..Default::default() }));
             t.run(300.0);
             assert!(!t.has(".h-avis") && !t.c.ui.holds_input() && !t.c.ui.shown());
         }

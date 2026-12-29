@@ -5,10 +5,11 @@
 //! Un ordinateur prêté, ou emprunté, garde sa place à l'accueil, avec ses commandes : ces pages s'ouvrent quand il se passe
 //! quelque chose, et y ramènent.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use kybernow_ui::appli::{LoanAsk, Mode, Order, Ui};
-use kybernow_ui::lend::{LendCodeUi, LendRequestUi};
+use kybernow_ui::lend::{BorrowSource, LendCodeUi, LendRequestUi};
+use kybernow_ui::share::ShareRelay;
 use kybernow_ui::textes::{tx, txv};
 use kybernow_ui::vues::accueil::Command;
 use kybernow_ui::vues::pret::{Loan, View};
@@ -20,7 +21,9 @@ use crate::model::{Borrowed, Host, now_secs};
 
 /// Une demande sans réponse, et une séance coupée, durent.
 const REQUEST: u64 = 120;
-const COME_BACK: f64 = 900_000.0;
+const COME_BACK: Duration = Duration::from_secs(900);
+/// Un prêt coupé : tient-il encore ? On le redemande à ce rythme.
+const STILL_LENT: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Default)]
 pub struct Flow {
@@ -33,6 +36,11 @@ pub struct Flow {
     /// La demande montrée (l'ordinateur, la demande), et celles qui ont leur réponse.
     asked: Option<(String, LendRequestUi)>,
     answered: Vec<String>,
+    /// La réponse en route, et ce qu'Admin a dit de celle qui n'est pas partie.
+    sent: Option<String>,
+    unsent: Option<(String, String)>,
+    /// L'emprunt coupé, depuis quand, et quand la Station a été interrogée.
+    cut: Option<(SessionId, Instant, Option<Instant>)>,
     /// L'emprunt en cours, pour en dire la fin.
     borrowing: Option<Loan>,
     /// « Vous avez rendu l'ordinateur. »
@@ -105,7 +113,7 @@ fn adding(app: &App, flow: &Flow) -> Option<(View, Loan)> {
             Some((View::Invitation, Loan { computer, busy: i.busy, told: i.message.clone(), ..mine(app) }))
         }
         AddStep::Friend => {
-            let base = Loan { login: f.login.clone(), busy: f.busy, told: f.message.clone(), remember: f.remember, ..mine(app) };
+            let base = Loan { login: f.login.clone(), password: f.password.clone(), busy: f.busy, told: f.message.clone(), remember: f.remember, ..mine(app) };
             let who = f.invite.as_ref().map(|i| i.name.clone().unwrap_or_default());
             Some(match (f.editing.as_ref().and_then(|id| app.store.borrowed(id)), who) {
                 (Some(b), _) => (View::Password, Loan { host: b.host.clone(), computer: b.computer.clone(), ..base }),
@@ -113,7 +121,7 @@ fn adding(app: &App, flow: &Flow) -> Option<(View, Loan)> {
                 (None, Some(host)) => (if flow.accepted { View::Password } else { View::Link }, Loan { host, ..base }),
                 (None, None) => {
                     let near: Vec<(String, String)> = app.found.iter().map(|s| (s.name.clone(), s.address.clone())).collect();
-                    let address = near.get(f.station).map(|n| n.1.clone()).unwrap_or_default();
+                    let address = Some(f.address.clone()).filter(|a| !a.is_empty()).or_else(|| near.get(f.station).map(|n| n.1.clone())).unwrap_or_default();
                     (View::Add, Loan { host: tr("votre ami", "your friend").into(), near, address, remember: true, ..base })
                 }
             })
@@ -161,12 +169,17 @@ fn hosting(ui: &Ui, app: &App, flow: &mut Flow) -> Option<(View, Loan)> {
         app.live.get(id).and_then(|l| l.lend_view.as_ref())
     }
     let now = now_secs();
+    // La demande reste jusqu'à la réponse de la Station ; pas partie, elle dit pourquoi et se refait.
+    if !app.lend_home_busy && let Some(id) = flow.sent.take() {
+        match &app.lend_home_error { Some(e) => flow.unsent = Some((id, e.clone())), None => flow.answered.push(id) }
+    }
     let request = app.store.hosts.iter().find_map(|h| view(app, &h.id).filter(|v| !v.lent())?.requests.iter().find(|r| !flow.answered.contains(&r.id)).map(|r| (h, r.clone())));
     if let Some((h, r)) = request {
         let notice = view(app, &h.id).and_then(|v| v.notice).filter(|n| n.0 == LendNoticeKind::SlotStart).map(|n| n.1.saturating_sub(now));
         // La Station ne dit pas quand la demande est arrivée : deux minutes, depuis qu'on la voit.
         let left = notice.unwrap_or(REQUEST);
-        let l = Loan { friend: r.name.clone(), from: r.meta(), told: (!r.slot).then(|| steam_line(&r.name, r.steam)), ends: ends(ui, left), ..of_host(app, h) };
+        let said = flow.unsent.as_ref().filter(|u| u.0 == r.id).map(|u| u.1.clone()).unwrap_or_default();
+        let l = Loan { request: r.id.clone(), said, busy: app.lend_home_busy, friend: r.name.clone(), from: r.meta(), told: (!r.slot).then(|| steam_line(&r.name, r.steam)), ends: ends(ui, left), ..of_host(app, h) };
         let shown = if r.slot { View::Slot } else { View::Request };
         flow.asked = Some((h.id.clone(), r));
         return Some((shown, l));
@@ -176,7 +189,8 @@ fn hosting(ui: &Ui, app: &App, flow: &mut Flow) -> Option<(View, Loan)> {
         let v = view(app, &id);
         let who = v.and_then(|v| v.borrower.as_ref()).map(|b| b.0.clone());
         let l = Loan { friend: who.unwrap_or_else(|| tr("Votre ami", "Your friend").into()), ..of_host(app, h) };
-        if yours || !v.is_some_and(|v| v.lent()) { return Some((View::Yours, l)) }
+        // Une vue manquée ne dit pas que le prêt a fini.
+        if yours || v.is_some_and(|v| !v.lent()) { return Some((View::Yours, l)) }
         let left = v.and_then(|v| v.notice).map_or(REQUEST, |n| n.1.saturating_sub(now));
         return Some((View::TakingBack, Loan { ends: ends(ui, left), busy: app.lend_home_busy, ..l }));
     }
@@ -212,7 +226,7 @@ fn show(ui: &mut Ui, flow: &mut Flow, v: View, mut l: Loan) {
         ui.show_loan(v, l);
     } else if let Some(o) = ui.loan_mut() {
         // Une seconde comptée d'un côté ou de l'autre ne fait pas sauter le décompte.
-        if v == View::Request || o.ends.zip(l.ends).is_some_and(|(a, b)| (b - a).abs() < 2000.0) { l.ends = o.ends }
+        if v == View::Request && o.request == l.request || o.ends.zip(l.ends).is_some_and(|(a, b)| (b - a).abs() < 2000.0) { l.ends = o.ends }
         if v == View::Add && o.near.is_empty() && o.address.is_empty() { o.address = l.address.clone() }
         *o = Loan {
             login: std::mem::take(&mut o.login),
@@ -238,7 +252,7 @@ fn show(ui: &mut Ui, flow: &mut Flow, v: View, mut l: Loan) {
 /// Ce que l'accueil, l'ajout ou « Rejoindre » ont du prêt à montrer. Vrai : l'écran est au prêt.
 pub fn sync(ui: &mut Ui, app: &App, flow: &mut Flow) -> bool {
     if waits(ui) { return ui.mode == Mode::Lend }
-    if app.screen != Screen::Add || app.add.step != AddStep::Friend { flow.accepted = false }
+    if app.screen != Screen::Add || !matches!(app.add.step, AddStep::Friend | AddStep::FriendVerify { .. }) { flow.accepted = false }
     if app.screen == Screen::Home { over(ui, flow) }
     let page = match app.screen {
         Screen::Add => adding(app, flow),
@@ -278,13 +292,14 @@ pub fn follow(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
         Phase::Ended { error: Some(e) } => {
             (flow.borrowing, flow.given_back) = (None, false);
             let v = if b.ended_by_lend { View::TakenBack } else { View::Dropped };
+            if v == View::Dropped && flow.cut.is_none_or(|c| c.0 != s.id) { flow.cut = Some((s.id, Instant::now(), None)) }
             if ui.loan_view() == Some(v) { return }
             let mut chars = e.chars();
             let e: String = chars.next().map_or(String::new(), |c| c.to_uppercase().chain(chars).collect());
             // Repris par l'hôte, la page a sa phrase ; sinon la raison est celle du cœur. Une connexion qui n'a jamais eu
             // d'image dit pourquoi, et propose d'envoyer le journal.
             let own = if b.ended_by_lend { e == core_text("lend.end_taken_back", &[("host", &b.host)]) } else { s.opened_at.is_some() };
-            let ends = (!b.ended_by_lend).then(|| ui.now() + COME_BACK);
+            let ends = (!b.ended_by_lend).then(|| ui.now() + COME_BACK.as_millis() as f64);
             ui.show_loan(v, Loan { said: if own { String::new() } else { e }, ends, ..loan });
         }
         // Quitter se voit tout de suite, pendant que l'ordinateur se rend.
@@ -298,13 +313,59 @@ pub fn follow(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
     }
 }
 
-/// L'heure tourne : l'ordinateur repris est à soi, ou la Station se relit.
+/// L'heure tourne : l'ordinateur repris est à soi, ou la Station se relit ; un emprunt coupé tient encore, ou a fini.
 pub fn put(app: &mut App, flow: &mut Flow) -> Vec<Action> {
-    let Some((id, yours)) = &mut flow.taking else { return Vec::new() };
+    let mut acts = still_lent(app, flow);
+    acts.extend(reread(app, flow));
+    acts
+}
+
+/// Un emprunt coupé : la Station dit s'il tient, une réponse manquée ne finit rien, et le quart d'heure décide. Venu par un
+/// code, elle ne le dirait qu'en reprenant le prêt : seul le temps compte.
+fn still_lent(app: &mut App, flow: &mut Flow) -> Vec<Action> {
+    let Some((id, since, asked)) = &mut flow.cut else { return Vec::new() };
+    let id = *id;
+    let cut = app.session_by(id).filter(|s| matches!(s.phase, Phase::Ended { error: Some(_) }) && s.idle_end.is_none()).and_then(|s| s.borrow.as_ref()).filter(|b| !b.ended_by_lend);
+    let Some(source) = cut.map(|b| b.source.clone()) else {
+        flow.cut = None;
+        return Vec::new();
+    };
+    if since.elapsed() >= COME_BACK {
+        flow.cut = None;
+        app.loan_over(id);
+        return Vec::new();
+    }
+    let BorrowSource::Account { id: borrowed, .. } = source else { return Vec::new() };
+    if asked.is_some_and(|t| t.elapsed() < STILL_LENT) { return Vec::new() }
+    *asked = Some(Instant::now());
+    vec![Action::LoanCheck { session: id, borrowed }]
+}
+
+/// La session de l'hôte a fini : l'ordinateur est-il prêté ? Attendu, on laisse à la Station le temps de le dire.
+pub fn lent_after(expected: bool, every: Duration, mut ask: impl FnMut() -> Option<LendHostView>) -> Option<LendHostView> {
+    let mut last = None;
+    for i in 0..if expected { 8 } else { 1 } {
+        if i > 0 { std::thread::sleep(every) }
+        last = ask().or(last);
+        if last.as_ref().is_some_and(LendHostView::lent) { break }
+    }
+    last
+}
+
+fn reread(app: &mut App, flow: &mut Flow) -> Vec<Action> {
+    let late = |t: &Option<Instant>| t.is_none_or(|t| t.elapsed().as_secs() >= 2);
+    let Some((id, yours)) = &mut flow.taking else {
+        // Le lien d'un code neuf se prépare chez le relais : sans session, personne d'autre ne le redit.
+        let Some(id) = flow.code.as_ref().filter(|_| app.screen == Screen::Home && !app.lend_home_busy) else { return Vec::new() };
+        let code = app.live.get(id).and_then(|l| l.lend_view.as_ref()).and_then(|v| v.code.as_ref());
+        if !code.is_some_and(|c| c.relay == Some(ShareRelay::Connecting)) || !late(&flow.polled) { return Vec::new() }
+        flow.polled = Some(Instant::now());
+        return vec![Action::LendLook(id.clone())];
+    };
     let Some(v) = app.live.get(id).and_then(|l| l.lend_view.as_ref()) else { return Vec::new() };
     if !v.lent() { *yours = true }
     let over = *yours || v.notice.is_none_or(|n| n.1 > now_secs());
-    if over || flow.polled.is_some_and(|t| t.elapsed().as_secs() < 2) { return Vec::new() }
+    if over || !late(&flow.polled) { return Vec::new() }
     flow.polled = Some(Instant::now());
     vec![Action::Poll]
 }
@@ -314,6 +375,8 @@ pub fn put(app: &mut App, flow: &mut Flow) -> Vec<Action> {
 fn at_home(app: &mut App, host: &str, op: LendOp) -> Vec<Action> {
     if app.lend_home_busy { return Vec::new() }
     app.lend_home_busy = true;
+    (app.lend_home_answer, app.lend_home_error) = (matches!(op, LendOp::Answer(..)), None);
+    app.lend_asked += 1;
     vec![Action::LendHome { host: host.into(), op }]
 }
 
@@ -337,9 +400,9 @@ pub fn obey(ui: &mut Ui, app: &mut App, session: Option<SessionId>, o: &Order, f
     };
     let host = flow.asked.as_ref().map(|a| a.0.clone()).or(flow.taking.as_ref().map(|t| t.0.clone())).or(flow.code.clone()).unwrap_or_default();
     let answer = |app: &mut App, flow: &mut Flow, accept: bool| {
-        let Some((id, r)) = flow.asked.take() else { return Vec::new() };
+        let Some((id, r)) = flow.asked.clone() else { return Vec::new() };
         let acts = at_home(app, &id, LendOp::Answer(r.id.clone(), accept, r.steam));
-        if !acts.is_empty() { flow.answered.push(r.id) }
+        if !acts.is_empty() { (flow.sent, flow.unsent) = (Some(r.id), None) }
         acts
     };
     Some(match ask {
@@ -369,8 +432,9 @@ pub fn obey(ui: &mut Ui, app: &mut App, session: Option<SessionId>, o: &Order, f
         }
         LoanAsk::Add { address, login, password } => {
             let i = app.found.iter().position(|f| f.address == address || f.name.eq_ignore_ascii_case(&address));
-            // Une adresse inconnue du réseau : aucune Station à qui donner un mot de passe.
+            // Une adresse que le réseau n'annonce pas : l'empreinte de sa Station se compare d'abord.
             app.friend.station = i.unwrap_or(app.found.len());
+            app.friend.address = address;
             (app.friend.login, app.friend.password, app.friend.remember) = (login, password, true);
             app.activate(Target::FriendGo)
         }
@@ -452,7 +516,7 @@ mod tests {
     /// L'ordinateur de Camille, choisi à l'accueil ; son mot de passe est retenu.
     fn friend(layout: Layout, state: LendState) -> Test {
         let mut t = Test::new(layout);
-        t.app.store.borrowed.push(serde_json::from_value(serde_json::json!({ "id": "lend:1", "host": "Camille", "computer": "PC du bureau", "address": "192.168.1.40", "port": 9443, "login": "sam", "password": "secret", "remember": true })).unwrap());
+        t.app.store.borrowed.push(serde_json::from_value(serde_json::json!({ "id": "lend:1", "host": "Camille", "computer": "PC du bureau", "address": "192.0.2.40", "port": 9443, "fingerprint": "AA:01", "login": "sam", "password": "secret", "remember": true })).unwrap());
         t.app.lend_live.insert("lend:1".into(), LendLive { state: Some(state), slot: None });
         t.app.store.selected = Some("lend:1".into());
         t.run(900.0);
@@ -587,8 +651,8 @@ mod tests {
     fn ajouter_avec_un_compte_d_ami_un_lien_une_invitation() {
         for l in PLACES {
             let mut t = Test::new(l);
-            let near = |n: &str, a: &str| Found { name: n.into(), address: a.into(), port: 9443, fingerprint: None };
-            t.app.found = vec![near("PC de Camille", "192.168.1.40"), near("PC de Sam", "192.168.1.41")];
+            let near = |n: &str, a: &str| Found { name: n.into(), address: a.into(), port: 9443, fingerprint: Some(format!("AA:{}", &a[8..])) };
+            t.app.found = vec![near("PC de Camille", "192.0.2.40"), near("PC de Sam", "192.0.2.41")];
             t.app.activate(Target::AddCard);
             t.run(900.0);
             t.choose("[data-a=ami]");
@@ -599,27 +663,28 @@ mod tests {
             write(&mut t, "id", "sam");
             write(&mut t, "mdp", "secret");
             let acts = t.choose("[data-a=ajoute]");
-            assert!(matches!(&acts[..], [Action::FriendAdd { address, login, remember: true, editing: None, .. }] if address == "192.168.1.41" && login == "sam"), "{acts:?}");
+            assert!(matches!(&acts[..], [Action::FriendAdd { address, login, remember: true, editing: None, .. }] if address == "192.0.2.41" && login == "sam"), "{acts:?}");
             t.app.friend_failed("Identifiant ou mot de passe refusé.".into());
             t.run(100.0);
-            // Une adresse que personne n'a annoncée : le mot de passe ne part pas.
-            write(&mut t, "adr", "10.0.0.9");
-            assert!(t.choose("[data-a=ajoute]").is_empty());
+            // Une adresse que personne n'a annoncée : l'empreinte d'abord, le mot de passe ne part pas.
+            write(&mut t, "adr", "192.0.2.99");
+            assert_eq!(t.choose("[data-a=ajoute]"), vec![Action::FriendProbe { address: "192.0.2.99".into(), port: 9443 }]);
+            t.app.friend_probed("192.0.2.99".into(), 9443, None);
             t.run(100.0);
-            assert!(t.text().contains("Aucune Station trouvée"), "{}", t.text());
+            assert!(t.text().contains("Rien ne répond à cette adresse"), "{}", t.text());
             t.choose("[data-a=fermer]");
             t.run(500.0);
             assert_eq!((view(&t), t.app.screen, &t.app.add.step), (None, Screen::Add, &AddStep::List));
             // Le lien d'un ami : accepté, puis le mot de passe.
             t.app.go(Screen::Home);
-            t.app.open_link(crate::app::LinkUi::Invite(InviteUi { address: "192.168.1.40".into(), port: 9443, login: "sam".into(), name: Some("Camille".into()), ..Default::default() }));
+            t.app.open_link(crate::app::LinkUi::Invite(InviteUi { address: "192.0.2.40".into(), port: 9443, login: "sam".into(), fingerprint: Some("AA:40".into()), name: Some("Camille".into()), ..Default::default() }));
             t.run(900.0);
             assert_eq!(view(&t), Some(View::Link));
             t.choose("[data-a=ajoute]");
             t.run(500.0);
             assert_eq!(view(&t), Some(View::Password));
             write(&mut t, "mdp", "secret");
-            assert!(matches!(&t.choose("[data-a=mdpok]")[..], [Action::FriendAdd { address, editing: None, .. }] if address == "192.168.1.40"));
+            assert!(matches!(&t.choose("[data-a=mdpok]")[..], [Action::FriendAdd { address, editing: None, .. }] if address == "192.0.2.40"));
             // Une invitation : son mot de passe, puis retour au code.
             t.app.friend.busy = false;
             t.app.activate(Target::JoinCard);
@@ -737,12 +802,19 @@ mod tests {
             let acts = t.choose("[data-a=creer]");
             assert!(acts.contains(&Action::LendHome { host: "a".into(), op: LendOp::Code(None, LendSteam::Host) }) && t.app.store.app.lend_warned, "{acts:?}");
             assert!(t.choose("[data-a=creer]").is_empty(), "une demande à la fois");
-            let code = LendCodeUi { code: "305718".into(), link: "kybernow://borrow?c=305718".into(), web: "https://exemple/p/305718".into(), relay: Some(kybernow_ui::share::ShareRelay::Connecting), ..Default::default() };
+            let code = LendCodeUi { code: "305718".into(), link: "kybernow://borrow?c=305718".into(), web: "https://exemple/p/305718".into(), relay: Some(ShareRelay::Connecting), ..Default::default() };
             t.app.lend_home_reply("a", Ok(LendHostView { enabled: true, code: Some(code.clone()), ..Default::default() }));
-            t.run(500.0);
+            assert_eq!(t.run(500.0), vec![Action::LendLook("a".into())], "sans session, la vue se redemande");
+            assert!(t.run(500.0).is_empty(), "pas à chaque image");
+            t.c.lend.polled = Some(Instant::now() - Duration::from_secs(2));
+            assert_eq!(t.run(100.0), vec![Action::LendLook("a".into())]);
             assert!(view(&t) == Some(View::HasCode) && t.has("[data-a=copier][disabled]") && !t.has(".qr"), "le lien du relais se prépare : {}", t.text());
-            t.app.lend_home_reply("a", Ok(LendHostView { enabled: true, code: Some(LendCodeUi { relay: Some(kybernow_ui::share::ShareRelay::Joined), ..code }), ..Default::default() }));
-            t.run(100.0);
+            let ready = LendHostView { enabled: true, code: Some(LendCodeUi { relay: Some(ShareRelay::Joined), ..code }), ..Default::default() };
+            t.app.lend_seen("a", t.app.lend_asked - 1, ready.clone());
+            assert!(t.app.live["a"].lend_view.as_ref().unwrap().code.as_ref().unwrap().relay == Some(ShareRelay::Connecting), "lue avant le code : elle ne compte plus");
+            t.app.lend_seen("a", t.app.lend_asked, ready);
+            t.c.lend.polled = None;
+            assert!(t.run(100.0).is_empty(), "le lien est là : plus rien à relire");
             assert_eq!(t.choose("[data-a=copier]"), vec![Action::CopyText("https://exemple/p/305718".into())]);
             assert!(t.has(".qr") && t.text().contains("Lien copié"));
             assert_eq!(t.choose("[data-a=annulercode]"), vec![Action::LendHome { host: "a".into(), op: LendOp::CancelCode }]);
@@ -767,14 +839,27 @@ mod tests {
             let r = |id: &str, slot: bool| LendRequestUi { id: id.into(), name: "Sam".into(), app: "ios".into(), steam: LendSteam::Host, slot, ..Default::default() };
             let mut t = host(l, LendHostView { requests: vec![r("r1", false)], ..Default::default() });
             assert!(view(&t) == Some(View::Request) && t.text().contains("Sam joue avec vos jeux"), "le compte Steam se dit avant d'accepter : {}", t.text());
-            assert_eq!(t.choose("[data-a=accepter]"), vec![Action::LendHome { host: "a".into(), op: LendOp::Answer("r1".into(), true, LendSteam::Host) }]);
+            let yes = vec![Action::LendHome { host: "a".into(), op: LendOp::Answer("r1".into(), true, LendSteam::Host) }];
+            assert_eq!(t.choose("[data-a=accepter]"), yes);
+            t.run(500.0);
+            assert!(view(&t) == Some(View::Request) && t.has("[data-a=accepter][disabled]") && t.choose("[data-a=refuser]").is_empty(), "elle reste jusqu'à la réponse");
+            // Pas partie : la raison, et on recommence.
+            t.app.lend_home_reply("a", Err("Admin ne répond pas.".into()));
+            t.run(100.0);
+            assert!(view(&t) == Some(View::Request) && t.text().contains("Admin ne répond pas.") && t.app.toast.is_none(), "{}", t.text());
+            assert_eq!(t.choose("[data-a=accepter]"), yes);
+            t.app.lend_home_reply("a", Ok(LendHostView { enabled: true, requests: vec![r("r1", false)], ..Default::default() }));
             t.run(500.0);
             assert_eq!(view(&t), None, "répondue, elle ne revient pas");
-            t.app.lend_home_busy = false;
             put_view(&mut t, LendHostView { requests: vec![r("r2", false)], ..Default::default() });
             t.run(900.0);
-            assert_eq!(t.choose("[data-a=refuser]"), vec![Action::LendHome { host: "a".into(), op: LendOp::Answer("r2".into(), false, LendSteam::Host) }]);
-            t.app.lend_home_busy = false;
+            // Une autre prend sa place sous le pointeur : elle attend, elle aussi.
+            put_view(&mut t, LendHostView { requests: vec![r("r4", false)], ..Default::default() });
+            t.run(100.0);
+            assert!(t.choose("[data-a=accepter]").is_empty(), "{l:?} : elle vient d'arriver");
+            t.run(500.0);
+            assert_eq!(t.choose("[data-a=refuser]"), vec![Action::LendHome { host: "a".into(), op: LendOp::Answer("r4".into(), false, LendSteam::Host) }]);
+            t.app.lend_home_reply("a", Ok(LendHostView { enabled: true, ..Default::default() }));
             put_view(&mut t, LendHostView { requests: vec![r("r3", true)], notice: Some((LendNoticeKind::SlotStart, now_secs() + 90)), ..Default::default() });
             t.run(900.0);
             assert!(view(&t) == Some(View::Slot) && t.text().contains("1:") && !t.has("[data-a=pasfois]"), "{}", t.text());
@@ -807,5 +892,186 @@ mod tests {
             // Fermée, la reprise continue ; l'accueil la montre.
             t.choose("[data-a=fermer]");
         }
+    }
+
+    /// Sans empreinte retenue, rien ne part ; comparée à l'œil, elle l'est, et le mot de passe ne va qu'à elle.
+    #[test]
+    fn l_empreinte_avant_le_mot_de_passe() {
+        for l in PLACES {
+            let mut t = Test::new(l);
+            t.app.found = vec![Found { name: "PC de Camille".into(), address: "192.0.2.40".into(), port: 9443, fingerprint: None }];
+            t.app.activate(Target::AddFriend);
+            t.run(900.0);
+            write(&mut t, "id", "sam");
+            write(&mut t, "mdp", "secret");
+            assert_eq!(t.choose("[data-a=ajoute]"), vec![Action::FriendProbe { address: "192.0.2.40".into(), port: 9443 }]);
+            t.app.friend_probed("192.0.2.41".into(), 9443, Some("BB".into()));
+            assert_eq!(t.app.add.step, AddStep::Friend, "une autre Station ne répond pas à sa place");
+            t.app.friend_probed("192.0.2.40".into(), 9443, Some("AA:01:02:03".into()));
+            t.run(900.0);
+            assert!(t.text().contains("Est-ce bien PC de Camille") && t.text().contains("AA01"), "{l:?} : {}", t.text());
+            let acts = t.choose("[data-v=a8]");
+            assert!(matches!(&acts[..], [Action::FriendAdd { address, fingerprint, login, password, .. }] if address == "192.0.2.40" && fingerprint == "AA:01:02:03" && login == "sam" && password == "secret"), "{acts:?}");
+            t.run(500.0);
+            assert_eq!(view(&t), Some(View::Add));
+            // Différente : rien n'est parti, et le mot de passe s'oublie.
+            t.app.friend_failed("Non.".into());
+            t.app.friend.fill("sam", "secret");
+            t.app.activate(Target::FriendGo);
+            t.app.friend_probed("192.0.2.40".into(), 9443, Some("CC".into()));
+            t.run(900.0);
+            assert!(t.choose("[data-v=a7]").is_empty() && t.app.friend.password.is_empty());
+        }
+        // Gardé d'avant sans empreinte : ni relu, ni emprunté sans elle.
+        let mut t = friend(Layout::Desktop, LendState::Free);
+        t.app.store.borrowed[0].fingerprint = None;
+        assert!(t.app.lend_password(&t.app.store.borrowed[0]).is_none());
+        t.choose("[data-a=emprunter]");
+        t.run(500.0);
+        assert_eq!(view(&t), Some(View::Password));
+    }
+
+    #[test]
+    fn un_lien_ne_change_pas_une_empreinte_connue() {
+        let mut t = friend(Layout::Desktop, LendState::Free);
+        let link = |a: &str, fp: Option<&str>| crate::app::LinkUi::Invite(InviteUi { address: a.into(), port: 9443, login: "sam".into(), fingerprint: fp.map(Into::into), name: Some("Camille".into()), ..Default::default() });
+        assert!(t.app.open_link(link("192.0.2.40", Some("ZZ:99"))).is_empty() && t.app.open_link(link("192.0.2.40", Some("BB:02"))).is_empty());
+        assert!(t.app.screen == Screen::Home && t.app.toast.as_ref().is_some_and(|m| m.0.contains("retirez cet ordinateur")));
+        assert_eq!(t.app.store.borrowed[0].fingerprint.as_deref(), Some("AA:01"));
+        // Sans empreinte, la nôtre ; ailleurs avec la même, c'est le même ordinateur.
+        t.app.open_link(link("192.0.2.40", None));
+        assert_eq!(t.app.friend.invite.as_ref().unwrap().fingerprint.as_deref(), Some("AA:01"));
+        let b = Borrowed { id: "lend:2".into(), address: "192.0.2.47".into(), ..t.app.store.borrowed[0].clone() };
+        assert_eq!(t.app.store.put_borrowed(b), "lend:1");
+        assert_eq!((t.app.store.borrowed.len(), t.app.store.borrowed[0].address.as_str()), (1, "192.0.2.47"));
+        // Une annonce du réseau n'en change pas non plus.
+        t.app.found = vec![Found { name: "PC".into(), address: "192.0.2.47".into(), port: 9443, fingerprint: Some("BB:02".into()) }];
+        t.app.activate(Target::AddFriend);
+        t.app.friend.fill("sam", "secret");
+        assert!(t.app.activate(Target::FriendGo).is_empty() && t.app.friend.message.as_ref().is_some_and(|m| m.contains("retirez cet ordinateur")));
+    }
+
+    #[test]
+    fn un_mot_de_passe_refuse_ne_repart_pas() {
+        let bad = || core_text("lend.bad_credentials", &[]);
+        for l in PLACES {
+            let mut t = friend(l, LendState::Free);
+            t.app.borrowed_seen("lend:1", LendLive::default(), Some("un autre".into()));
+            assert!(t.app.lend_password(&t.app.store.borrowed[0]).is_some(), "un mot de passe d'avant");
+            t.app.borrowed_seen("lend:1", LendLive::default(), Some("secret".into()));
+            t.run(100.0);
+            assert!(t.app.lend_password(&t.app.store.borrowed[0]).is_none() && t.text().contains("mot de passe refusé"), "{}", t.text());
+            assert!(!t.choose(borrow(l)).iter().any(|a| matches!(a, Action::Borrow { .. })));
+            t.run(500.0);
+            assert_eq!(view(&t), Some(View::Password));
+            // Le bon : gardé, et l'emprunt part.
+            let b = Borrowed { password: "neuf".into(), ..t.app.store.borrowed[0].clone() };
+            let acts = t.app.friend_added(b, LendLive { state: Some(LendState::Free), slot: None }, "neuf".into());
+            assert!(acts.contains(&Action::Borrow { id: "lend:1".into(), password: "neuf".into() }), "{acts:?}");
+            // Refusé en empruntant : la fenêtre le dit.
+            let source = t.app.borrow_source();
+            t.app.borrow_failed(&source, bad());
+            t.run(500.0);
+            assert!(view(&t) == Some(View::Password) && t.has(".p-err") && t.text().contains(&bad()), "{}", t.text());
+        }
+    }
+
+    /// Un emprunt coupé, par un compte ou par un code.
+    fn dropped(t: &mut Test, code: bool) -> SessionId {
+        let id = session(t);
+        let s = t.app.session_by_mut(id).unwrap();
+        if code { s.borrow.as_mut().unwrap().source = BorrowSource::Code { attempt: 1 } }
+        (s.opened_at, s.phase) = (Some(Instant::now()), Phase::Ended { error: Some("réseau perdu".into()) });
+        id
+    }
+
+    #[test]
+    fn un_emprunt_coupe_tient_ou_a_fini() {
+        let over = |t: &Test| view(t) == Some(View::TakenBack) && t.text().contains("Le prêt est terminé.") && !t.has("[data-a=revenir]");
+        let mut t = friend(Layout::Desktop, LendState::Mine);
+        let id = dropped(&mut t, false);
+        let ask = vec![Action::LoanCheck { session: id, borrowed: "lend:1".into() }];
+        assert_eq!(t.run(500.0), ask);
+        // Sans réponse, rien ne finit : on redemande vingt secondes après.
+        t.c.lend.cut.as_mut().unwrap().2 = Some(Instant::now() - Duration::from_secs(20));
+        assert_eq!(t.run(500.0), ask);
+        assert!(view(&t) == Some(View::Dropped) && t.has("[data-a=revenir]"));
+        t.app.loan_over(id);
+        t.run(500.0);
+        assert!(over(&t), "{}", t.text());
+        assert!(t.run(500.0).is_empty() && t.c.lend.cut.is_none());
+        // Par un code, la Station n'est pas interrogée : le quart d'heure décide.
+        let mut t = friend(Layout::Desktop, LendState::Free);
+        dropped(&mut t, true);
+        assert!(t.run(500.0).is_empty());
+        t.c.lend.cut.as_mut().unwrap().1 = Instant::now() - COME_BACK;
+        t.run(500.0);
+        assert!(over(&t), "{}", t.text());
+        // Le code refusé au retour ; à un premier essai, il garde sa phrase.
+        let mut t = friend(Layout::Desktop, LendState::Free);
+        dropped(&mut t, true);
+        t.run(500.0);
+        let acts = t.choose("[data-a=revenir]");
+        let Some(Action::ComeBack(source)) = acts.first().cloned() else { panic!("{acts:?}") };
+        t.app.borrow_failed(&source, core_text("lend.no_code", &[]));
+        t.run(900.0);
+        assert!(t.text().contains("Le prêt est terminé."), "{}", t.text());
+        (t.app.join.code, t.app.join.name) = ("305718".into(), "Sam".into());
+        t.app.activate(Target::JoinGo);
+        let attempt = t.app.join.attempt;
+        t.app.join_lending(attempt);
+        t.app.borrow_failed(&BorrowSource::Code { attempt }, core_text("lend.no_code", &[]));
+        assert_eq!(t.app.join.message, Some(core_text("lend.no_code", &[])));
+        // Son mot de passe a changé pendant la coupure : revenir le redemande.
+        let mut t = friend(Layout::Desktop, LendState::Mine);
+        dropped(&mut t, false);
+        t.run(500.0);
+        t.app.borrowed_seen("lend:1", LendLive::default(), Some("secret".into()));
+        assert!(!t.choose("[data-a=revenir]").iter().any(|a| matches!(a, Action::ComeBack(_))));
+        t.run(500.0);
+        assert_eq!(view(&t), Some(View::Password));
+    }
+
+    #[test]
+    fn la_session_de_l_hote_finit_pour_un_pret() {
+        let ask = |expected| Some(Action::LendAfter { host: "a".into(), expected });
+        let mut t = host(Layout::Desktop, LendHostView::default());
+        let id = t.open();
+        assert_eq!(t.app.lend_after(id), ask(false));
+        let r = LendRequestUi { id: "r1".into(), ..Default::default() };
+        for v in [LendHostView { requests: vec![r], ..Default::default() }, LendHostView { code: Some(LendCodeUi::default()), ..Default::default() }, LendHostView { notice: Some((LendNoticeKind::SlotStart, 1)), ..Default::default() }] {
+            t.app.session_by_mut(id).unwrap().lend = Some(v);
+            assert_eq!(t.app.lend_after(id), ask(true));
+        }
+        t.app.session_by_mut(id).unwrap().lend = None;
+        t.app.lend_op(id, LendOp::Answer("r1".into(), true, LendSteam::Host));
+        assert_eq!(t.app.lend_after(id), ask(true), "accordé ici");
+        t.app.lend_reply(id, Err("Non.".into()));
+        assert_eq!(t.app.lend_after(id), ask(false));
+        // Un emprunt, ou une Station qui ne prête pas : rien à demander.
+        t.app.live.get_mut("a").unwrap().lend = Some(LendAvail::Off);
+        assert_eq!(t.app.lend_after(id), None);
+        let id = session(&mut t);
+        assert_eq!(t.app.lend_after(id), None);
+        // Elle met un moment à le dire ; sans prêt attendu, une seule question.
+        let tries = |expected, from: u32| {
+            let mut n = 0;
+            let v = lent_after(expected, Duration::from_millis(1), || { n += 1; Some(if n < from { LendHostView::default() } else { lent(None) }) });
+            (v.is_some_and(|v| v.lent()), n)
+        };
+        assert_eq!((tries(true, 4), tries(true, 99), tries(false, 4), tries(false, 1)), ((true, 4), (false, 8), (false, 1), (true, 1)));
+    }
+
+    #[test]
+    fn une_vue_manquee_ne_rend_pas_l_ordinateur() {
+        let mut t = host(Layout::Desktop, lent(None));
+        t.choose("[data-a=reprendre]");
+        t.app.lend_home_reply("a", Ok(LendHostView { enabled: true, ..lent(Some(120)) }));
+        t.app.lend_polled("a", Some(LendAvail::Available), None);
+        t.run(500.0);
+        assert_eq!(view(&t), Some(View::TakingBack));
+        t.app.lend_polled("a", Some(LendAvail::Available), Some(LendHostView { enabled: true, ..Default::default() }));
+        t.run(500.0);
+        assert!(view(&t) == Some(View::Yours) && !t.text().contains("a rendu"), "{}", t.text());
     }
 }
