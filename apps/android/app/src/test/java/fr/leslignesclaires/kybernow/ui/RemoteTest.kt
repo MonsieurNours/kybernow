@@ -164,7 +164,7 @@ class RemoteTest {
         tv {
             Row { for (i in 1..5) TvButton("Dessous $i", { if (i == 3 && !open) open = true else under++ }) }
             if (returns) ReturnsFocus(open)
-            window()
+            Box(Modifier.fillMaxSize()) { window() }
         }
         repeat(8) { if (rule.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty()) rule.runOnUiThread { rule.activity.window.decorView.requestFocus() }; if (rule.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty()) return@repeat; if (at("page") != "Dessous 3") press(if (at("page") < "Dessous 3") Key.DirectionRight else Key.DirectionLeft) }
         assertEquals("Dessous 3", at("page"))
