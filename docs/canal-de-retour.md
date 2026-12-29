@@ -99,8 +99,8 @@ La réparation ne retire donc jamais plus de 13 % au débit. Elle le prend tout 
 
 | | Avant | Après, au pire |
 |---|---|---|
-| Plus bas | 16 Mbit/s | 52 Mbit/s |
-| Plus grand saut d'une seconde à l'autre | 44 Mbit/s | 8 Mbit/s |
+| Plus bas | 15 Mbit/s | 52 Mbit/s |
+| Plus grand saut d'une seconde à l'autre | 45 Mbit/s | 8 Mbit/s |
 
 « Au pire » prend pour une vraie perte chaque part sous 100 %. Le journal n'avait que la part envoyée.
 

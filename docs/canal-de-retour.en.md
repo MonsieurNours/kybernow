@@ -99,8 +99,8 @@ Repair therefore never takes more than 13 % off the bitrate. It takes it at once
 
 | | Before | After, at worst |
 |---|---|---|
-| Lowest | 16 Mbit/s | 52 Mbit/s |
-| Largest jump from one second to the next | 44 Mbit/s | 8 Mbit/s |
+| Lowest | 15 Mbit/s | 52 Mbit/s |
+| Largest jump from one second to the next | 45 Mbit/s | 8 Mbit/s |
 
 "At worst" takes every share under 100 % for a real loss. The log only had the share sent.
 
