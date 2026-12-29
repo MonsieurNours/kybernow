@@ -160,6 +160,8 @@ fun AddHostScreen(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     fun to(s: Step) { busy = false; error = null; step = s }
+    // Une réponse qui arrive après un « Retour » ne ramène pas sur la page quittée.
+    fun from(at: Step, body: () -> Unit) { if (step === at) body() }
     val list = { to(Step.Choose) }
     LaunchedEffect(Unit) { app.discovery.start() }
     val back = {
@@ -218,7 +220,7 @@ fun AddHostScreen(
                 if (st.known) to(Step.Account(st.target, known = true))
                 else scope.launch {
                     val seen = st.target.fingerprint ?: ConsoleClient(st.target.address, st.target.port).use { c -> c.probe(); c.fingerprintSeen }
-                    if (seen != null) to(Step.Verify(st.target, seen)) else to(Step.Declined(st.target, st.target.name, unreachable))
+                    from(st) { to(if (seen != null) Step.Verify(st.target, seen) else Step.Declined(st.target, st.target.name, unreachable)) }
                 }
             }, back)
         }
@@ -233,7 +235,7 @@ fun AddHostScreen(
                 t.link("start.scan.scanTheQrCode"), t.link("start.scan.onTheComputerOpenAdmin"), JourneyAct(t.link("start.add.enterAnAddress")) { to(Step.Address()) }, back,
             )
         }
-        is Step.Address -> AddressPage(block, "", busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> psStep = startPairing(app.ps, f); to(Step.PlayStation) }, { g, seen -> to(Step.Verify(g, seen, st.friend)) }) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } }, back)
+        is Step.Address -> AddressPage(block, "", busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
         is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back)
         Step.Wrong -> WrongPage(block, list, back)
         is Step.Account -> AccessPage(
@@ -242,6 +244,7 @@ fun AddHostScreen(
                 busy = true; error = null
                 scope.launch {
                     val (reply, seen) = ConsoleClient(st.target.address, st.target.port, user, password, st.target.fingerprint).use { c -> c.info() to c.fingerprintSeen }
+                    if (step !== st) return@launch
                     busy = false
                     when (reply) {
                         is Reply.Ok -> {
@@ -272,6 +275,7 @@ fun AddHostScreen(
                     busy = true; error = null
                     scope.launch {
                         val reply = Lend.status(st.target, st.route, login, password)
+                        if (step !== st) return@launch
                         busy = false
                         when (reply) {
                             is Reply.Ok -> to(Step.FriendConfirm(st, login, password, keep, reply.value))

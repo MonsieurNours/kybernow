@@ -82,7 +82,8 @@ private object Paints {
             if (known != null) typeface = known else {
                 typeface = if (s.mono) martian ?: ResourcesCompat.getFont(context, R.font.martian_mono).also { martian = it }
                 else archivo ?: ResourcesCompat.getFont(context, R.font.archivo).also { archivo = it }
-                fontVariationSettings = if (s.mono) "'wght' $weight" else "'wght' $weight, 'wdth' ${s.width}"
+                // Sans « wdth », Martian Mono s'ouvre à sa plus grande largeur (112,5), pas à celle des maquettes.
+                fontVariationSettings = if (s.mono) "'wght' $weight, 'wdth' 100" else "'wght' $weight, 'wdth' ${s.width}"
                 faces[Triple(s.mono, weight, s.width)] = typeface
             }
         }
