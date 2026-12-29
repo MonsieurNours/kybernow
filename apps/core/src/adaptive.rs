@@ -218,6 +218,11 @@ const UP: f64 = 1.15;
 const UP_NEAR: f64 = 1.05;
 /// Secondes propres avant une hausse.
 const CLEAN_BEFORE_UP: u32 = 4;
+/// Part du débit demandé sous laquelle une seconde est trop légère pour
+/// compter comme propre : un écran immobile ou presque ne dit pas que le
+/// réseau tiendrait un débit plus haut. L'affinage d'une image immobile
+/// (Station Mac 0097) reste en dessous : au plus une image sur six à 60 Hz.
+const LIGHT: f64 = 0.25;
 /// Secondes sans décision après un changement (le réseau et l'encodeur
 /// s'y font).
 const HOLD: u32 = 2;
@@ -227,8 +232,11 @@ const REMEMBER: u32 = 60;
 /// Ce que la seconde écoulée dit du réseau.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Load {
-    /// Rien à signaler.
+    /// Rien à signaler, avec assez d'image pour le savoir.
     Clean,
+    /// Rien à signaler, mais presque rien n'est passé : la seconde ne compte
+    /// ni pour une hausse, ni pour une baisse.
+    Light,
     /// File qui se remplit ou pertes.
     Loaded,
     /// Pertes lourdes : on baisse sans attendre.
@@ -304,14 +312,25 @@ impl AdaptiveBitrate {
             return Load::Loaded;
         }
         let Some(rtt) = s.rtt_ms else {
-            return if s.bytes == 0 { Load::Unknown } else { Load::Clean };
+            return Self::unloaded(s);
         };
         if let Some(base) = self.base() {
             if rtt > base + QUEUE_MS.max(base / 2.0) {
                 return Load::Loaded;
             }
         }
-        if s.bytes == 0 { Load::Unknown } else { Load::Clean }
+        Self::unloaded(s)
+    }
+
+    /// Une seconde sans signe de charge : propre si l'image a pris une part
+    /// nette du débit demandé, légère sinon.
+    fn unloaded(s: &Second) -> Load {
+        let light = s.target.is_some_and(|t| ((s.bytes * 8) as f64) < f64::from(t.bitrate) * LIGHT);
+        match s.bytes {
+            0 => Load::Unknown,
+            _ if light => Load::Light,
+            _ => Load::Clean,
+        }
     }
 
     fn base(&self) -> Option<f64> {
@@ -349,6 +368,9 @@ impl AdaptiveBitrate {
                 self.loaded = 0;
                 self.clean += 1;
             }
+            // Le compte des secondes propres attend, sans repartir de zéro :
+            // un bureau où l'on lit et défile remonte au fil de ses gestes.
+            Load::Light => self.loaded = 0,
             Load::Loaded | Load::Heavy => {
                 self.clean = 0;
                 self.loaded += 1;
@@ -464,6 +486,56 @@ mod tests {
         assert!(a.share() < 1.0);
         run(&mut a, &sec(2.0, 0, 42), 60);
         assert_eq!(a.share(), 1.0);
+    }
+
+    /// Une seconde de `mbps` Mbit/s, demandée à la part en cours.
+    fn asked(a: &AdaptiveBitrate, rtt: f64, mbps: f64) -> Second {
+        let target = TargetBitrate { bitrate: a.bitrate(NEED), profile: NEED, reason: TargetReason::Auto };
+        Second { rtt_ms: Some(rtt), bytes: (mbps * 125_000.0) as u64, target: Some(target), ..Default::default() }
+    }
+
+    /// L'affinage d'une image immobile (quelques répétitions par seconde)
+    /// ne dit pas que le réseau tiendrait plus : le débit reste baissé.
+    #[test]
+    fn un_ecran_immobile_ne_fait_pas_remonter() {
+        let mut a = AdaptiveBitrate::new();
+        run(&mut a, &sec(2.0, 0, 60), 10);
+        run(&mut a, &sec(40.0, 0, 60), 4);
+        let low = a.share();
+        assert!(low < 1.0);
+        for i in 0..120 {
+            let s = asked(&a, 2.0, if i % 3 == 0 { 4.0 } else { 0.1 });
+            assert_eq!(a.judge(&s), Load::Light);
+            a.second(&s, NEED);
+        }
+        assert_eq!(a.share(), low);
+        // Au plus fort, l'affinage prend une image sur six : encore léger.
+        let s = asked(&a, 2.0, f64::from(a.bitrate(NEED)) / 1e6 / 6.0);
+        assert_eq!(a.judge(&s), Load::Light);
+        // L'image qui bouge vraiment, elle, fait remonter.
+        for _ in 0..60 {
+            let s = asked(&a, 2.0, f64::from(a.bitrate(NEED)) / 1e6);
+            a.second(&s, NEED);
+        }
+        assert_eq!(a.share(), 1.0);
+    }
+
+    /// Un bureau où l'on défile de temps en temps remonte aussi : les
+    /// secondes légères ne remettent pas le compte à zéro.
+    #[test]
+    fn un_bureau_remonte_au_fil_des_gestes() {
+        let mut a = AdaptiveBitrate::new();
+        run(&mut a, &sec(2.0, 0, 60), 10);
+        run(&mut a, &sec(40.0, 0, 60), 2);
+        let low = a.share();
+        for i in 0..30 {
+            let s = asked(&a, 2.0, if i % 5 == 0 { 20.0 } else { 0.5 });
+            a.second(&s, NEED);
+        }
+        assert!(a.share() > low, "{} > {low}", a.share());
+        // Une file qui monte pendant une seconde légère compte toujours.
+        let s = asked(&a, 60.0, 0.5);
+        assert_eq!(a.judge(&s), Load::Loaded);
     }
 
     #[test]
