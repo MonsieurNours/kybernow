@@ -10,7 +10,7 @@
 //!   mode temporaire (jamais enregistré).
 
 use std::collections::HashMap;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use zbus::MatchRule;
@@ -59,11 +59,36 @@ fn is_virtual(connector: &str) -> bool {
 
 pub struct Gnome {
     conn: Connection,
+    /// Captures des écrans de l'ordinateur en cours, et celles que Mutter a
+    /// fermées : il les ferme toutes quand la disposition ou une définition change.
+    monitors: Vec<OwnedObjectPath>,
+    closed: Arc<Mutex<Vec<String>>>,
 }
 
 impl Gnome {
     pub fn new() -> Result<Self> {
-        Ok(Self { conn: Connection::session().map_err(err("bus de la session"))? })
+        Ok(Self { conn: Connection::session().map_err(err("bus de la session"))?, monitors: Vec::new(), closed: Arc::default() })
+    }
+
+    /// Un fil note les captures fermées par Mutter (`Recorder::lost`).
+    pub fn watching_closed(self) -> Result<Self> {
+        let rule = MatchRule::builder()
+            .msg_type(MessageType::Signal)
+            .sender(SC_DEST)
+            .and_then(|r| r.interface(SC_SESSION))
+            .and_then(|r| r.member("Closed"))
+            .map_err(err("règle des captures fermées"))?
+            .build();
+        let signals = MessageIterator::for_match_rule(rule, &self.conn, Some(16)).map_err(err("captures fermées"))?;
+        let closed = Arc::clone(&self.closed);
+        std::thread::spawn(move || {
+            for msg in signals.map_while(std::result::Result::ok) {
+                if let Some(path) = msg.header().path() {
+                    closed.lock().unwrap().push(path.to_string());
+                }
+            }
+        });
+        Ok(self)
     }
 
     fn record(&self, connector: Option<&str>) -> Result<Cast> {
@@ -172,10 +197,26 @@ impl Recorder for Gnome {
     }
 
     fn monitor(&mut self, connector: &str) -> Result<Cast> {
-        self.record(Some(connector))
+        let cast = self.record(Some(connector))?;
+        if let CastKey::Mutter(session) = &cast.key {
+            self.monitors.push(session.clone());
+        }
+        Ok(cast)
+    }
+
+    /// Les captures d'écrans de l'ordinateur seulement ; celles que l'agent arrête n'y sont pas.
+    fn lost(&mut self) -> Vec<CastKey> {
+        let closed = std::mem::take(&mut *self.closed.lock().unwrap());
+        let (gone, kept) = std::mem::take(&mut self.monitors).into_iter().partition(|m| closed.iter().any(|c| c == m.as_str()));
+        self.monitors = kept;
+        let gone: Vec<OwnedObjectPath> = gone;
+        gone.into_iter().map(CastKey::Mutter).collect()
     }
 
     fn stop(&mut self, cast: &Cast) {
+        if let CastKey::Mutter(session) = &cast.key {
+            self.monitors.retain(|m| m != session);
+        }
         if let CastKey::Mutter(session) = &cast.key
             && let Ok(sp) = Proxy::new(&self.conn, SC_DEST, session.clone(), SC_SESSION)
         {

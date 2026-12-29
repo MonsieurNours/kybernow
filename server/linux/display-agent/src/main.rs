@@ -128,7 +128,7 @@ pub trait Recorder {
     fn stop(&mut self, cast: &Cast);
     /// Lit les événements en attente du compositeur.
     fn pump(&mut self) {}
-    /// Captures que le compositeur a fermées depuis le dernier appel (KDE).
+    /// Captures que le compositeur a fermées depuis le dernier appel (GNOME, KDE).
     fn lost(&mut self) -> Vec<CastKey> {
         Vec::new()
     }
@@ -316,7 +316,7 @@ fn detect() -> Result<(Kind, Box<dyn Recorder>)> {
         return Ok((Kind::Wlr(flavor), Box::new(wlroots::Wlr::new(flavor)?)));
     }
     if wanted != "kde" && (wanted == "gnome" || gnome::present()) {
-        return Ok((Kind::Gnome, Box::new(gnome::Gnome::new()?)));
+        return Ok((Kind::Gnome, Box::new(gnome::Gnome::new()?.watching_closed()?)));
     }
     match kde::Kde::new() {
         Ok(k) => Ok((Kind::Kde, Box::new(k))),
@@ -370,6 +370,9 @@ fn beside(others: &[Area], w: i32, h: i32, left: bool) -> (i32, i32) {
 
 /// La disposition d'une session est tenue ce temps après un changement de taille.
 const HOLD: Duration = Duration::from_secs(4);
+
+/// Le temps au plus avant de reprendre une capture que le compositeur a fermée.
+const LOST_CHECK: Duration = Duration::from_millis(500);
 
 /// Temps laissé au bureau pour donner sa nouvelle taille à un écran. Ensuite,
 /// la disposition s'applique à l'écran tel qu'il est.
@@ -623,9 +626,15 @@ impl Agent {
         Ok(())
     }
 
-    fn handle(&mut self, req: &Value) -> Result<Value> {
+    /// Une capture fermée par le compositeur revient sans attendre qu'Admin
+    /// demande quelque chose : un partage ouvert depuis l'ordinateur continue.
+    fn keep_captures(&mut self) {
         self.recorder.pump();
         self.forget_lost();
+    }
+
+    fn handle(&mut self, req: &Value) -> Result<Value> {
+        self.keep_captures();
         match req["cmd"].as_str() {
             Some("create") => self.create(req),
             Some("remove") => {
@@ -1108,6 +1117,7 @@ fn main() {
         End,
     }
     let (tx, rx) = std::sync::mpsc::channel::<Event>();
+    use std::sync::mpsc::RecvTimeoutError;
     {
         let tx = tx.clone();
         std::thread::spawn(move || {
@@ -1125,7 +1135,15 @@ fn main() {
         let _ = tx.send(Event::End);
     });
     let mut stdout = std::io::stdout();
-    while let Ok(event) = rx.recv() {
+    loop {
+        let event = match rx.recv_timeout(LOST_CHECK) {
+            Ok(event) => event,
+            Err(RecvTimeoutError::Timeout) => {
+                agent.keep_captures();
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
         let line = match event {
             Event::Line(line) => line,
             Event::Stop(sig) => {
