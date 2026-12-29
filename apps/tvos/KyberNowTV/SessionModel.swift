@@ -235,7 +235,7 @@ class SessionModel: ObservableObject {
     func end() { preconditionFailure("SessionController.end") }
     func fail(_ message: String) { preconditionFailure("SessionController.fail") }
     func finish() { preconditionFailure("SessionController.finish") }
-    /// L'ordinateur a fermé la session, sans erreur : comme une fin voulue, ou avec sa raison.
+    /// Admin ou un autre appareil a fermé la session, sans donner de raison.
     func closedElsewhere() { end() }
     /// Le panneau du partage, ou celui du prêt, est ouvert : une demande s'y voit déjà.
     var sharePanelOpen: Bool { false }
@@ -544,26 +544,22 @@ class SessionModel: ObservableObject {
         case let .reconnecting(attempt, _):
             phase = .reconnecting(attempt)
         case .ending:
-            // Un invité dont l'hôte a arrêté ou retiré le partage : la raison
-            // reste à l'écran (jamais « Reprendre la main »).
-            if isGuest, revealedAt != nil, let reason = shareEndText, phase != .ending, phase != .ended {
-                fail(reason)
-                return
-            }
-            // Un ami : la fin du prêt (« {hôte} a repris l'ordinateur. ») reste à
-            // l'écran, avec « Fermer » ; rendu, la session se ferme.
-            if isBorrower, let reason = lendEndText, phase != .ending, phase != .ended {
-                fail(reason)
-                return
-            }
-            // Personne ne l'a demandée ici : Admin, ou un autre appareil.
-            if phase != .ending, phase != .ended { closedElsewhere() }
+            // La raison est déjà là : « terminée », qui suit, n'apprendrait plus rien.
+            over(reason: engine?.endingError)
         case let .ended(error, _):
-            if let error, phase != .ending, phase != .ended {
-                fail(error)
-                return
-            }
-            if phase != .ending, phase != .ended { closedElsewhere() }
+            over(reason: error)
+        }
+    }
+
+    /// La session se termine : `SessionEnd` dit s'il faut en montrer la raison.
+    private func over(reason: String?) {
+        switch SessionEnd.decide(phase.stage, share: isGuest ? shareEndText : nil, lend: isBorrower ? lendEndText : nil, reason: reason,
+                                 givingBack: givingBack, visitor: isVisitor, comesBack: canComeBack) {
+        case nil: break
+        case .leave: end()
+        case let .fail(why): fail(why)
+        case .lost: fail(String(localized: "l'ordinateur prêté ne répond plus"))
+        case .elsewhere: closedElsewhere()
         }
     }
 
