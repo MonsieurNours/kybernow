@@ -36,8 +36,8 @@
 
 {#if s.phase === 'ended'}
   <main class="col steps-col" role="status">
-    <!-- Un onglet par ordinateur : lequel vient de finir. -->
-    {#if screen}<p class="state"><Dot /><b>{s.hostname}</b></p>{/if}
+    <!-- Un onglet par ordinateur : lequel vient de finir. Sans voyant : la page ne sait plus s'il est en ligne. -->
+    {#if screen}<p class="state"><b>{s.hostname}</b></p>{/if}
     <h1 class="ask">{s.wasLive || borrowing?.over || screen?.over ? t('session.start.ended') : t('session.start.failed')}</h1>
     <p class="kn-second">{s.error}</p>
     {#if s.errorDetail}<p class="kn-second">{t('session.error.details')}{' '}<code>{s.errorDetail}</code></p>{/if}
