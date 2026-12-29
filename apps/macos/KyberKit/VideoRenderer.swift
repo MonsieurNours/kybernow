@@ -1067,7 +1067,8 @@ final class VideoRenderer {
     /// de large (la dernière image d'un ordinateur, sur l'accueil).
     func snapshot(maxWidth: Int) -> CGImage? {
         lock.lock()
-        let last = shown
+        // Rien de montré encore (couche en attente) : la dernière image arrivée.
+        let last = shown ?? held.flatMap { f in Self.layout(CVPixelBufferGetPixelFormatType(f.buffer)).map { (buffer: f.buffer, layout: $0) } }
         lock.unlock()
         guard let last else { return nil }
         let w = CVPixelBufferGetWidth(last.buffer), h = CVPixelBufferGetHeight(last.buffer)

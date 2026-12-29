@@ -537,6 +537,8 @@ public final class SessionEngine: @unchecked Sendable {
     private var takenScreens: [StreamScreen] = []
     /// Multi-écrans : écrans dont la fenêtre est occultée (leur rendu attend).
     private var occludedScreens: Set<Int> = []
+    /// Vue encore derrière le bloc de cristal : son rendu attend (`setCovered`).
+    private weak var coveredView: StreamView?
     private var input: InputPipeline?
     private var lastDisplay: KyberDisplay?
     private var lastSecond: LatencySecond?
@@ -1319,6 +1321,7 @@ public final class SessionEngine: @unchecked Sendable {
         let old = Array(screenViews.values)
         screenViews = views
         lock.unlock()
+        updatePauses()
         for v in old where v !== view && !views.values.contains(where: { $0 === v }) {
             v.detach()
             v.surface.show(nil)
@@ -1447,11 +1450,9 @@ public final class SessionEngine: @unchecked Sendable {
     public func setBackground(_ background: Bool) {
         lock.lock()
         self.occluded = background
-        let renderers = videos.map { ($0.value.renderer, streamScreens[$0.key]) }
-        let screens = occludedScreens
         let s = session
         lock.unlock()
-        for (renderer, screen) in renderers { renderer.paused = background || screen.map(screens.contains) == true }
+        updatePauses()
         if let s { kn_session_set_background(s, background) }
     }
 
@@ -1461,10 +1462,34 @@ public final class SessionEngine: @unchecked Sendable {
     public func setScreenOccluded(_ occluded: Bool, screen: Int) {
         lock.lock()
         if occluded { occludedScreens.insert(screen) } else { occludedScreens.remove(screen) }
-        let all = self.occluded
-        let renderers = videos.filter { streamScreens[$0.key] == screen }.map(\.value.renderer)
         lock.unlock()
-        renderers.forEach { $0.paused = all || occluded }
+        updatePauses()
+    }
+
+    /// Cette vue est derrière une autre couche Metal (le bloc de cristal) : son rendu attend, le
+    /// décodeur continue. Nil : elle paraît, sa dernière image d'abord.
+    public func setCovered(_ covered: StreamView?) {
+        lock.lock()
+        let changed = coveredView !== covered
+        coveredView = covered
+        lock.unlock()
+        if changed { updatePauses() }
+    }
+
+    /// Ce rendu attend-il ? Sous `lock`.
+    private func waits(_ screen: Int?) -> Bool {
+        if occluded { return true }
+        if let screen, occludedScreens.contains(screen) { return true }
+        guard let coveredView else { return false }
+        let target = primaryScreen == nil ? view : screen.flatMap { screenViews[$0] ?? ($0 == primaryScreen ? view : nil) }
+        return target === coveredView
+    }
+
+    private func updatePauses() {
+        lock.lock()
+        let renderers = videos.map { ($0.value.renderer, waits(streamScreens[$0.key])) }
+        lock.unlock()
+        for (renderer, wait) in renderers where renderer.paused != wait { renderer.paused = wait }
     }
 
     /// Multi-écrans : la fenêtre d'un écran vient de devenir visible ou de
@@ -1802,7 +1827,7 @@ public final class SessionEngine: @unchecked Sendable {
         if primaryScreen == nil, let white = params?.screenLuminance?.sdrWhite, white > 0 {
             pipeline.renderer.sdrWhite = white
         }
-        pipeline.renderer.paused = occluded || (primaryScreen != nil && occludedScreens.contains(screen))
+        pipeline.renderer.paused = waits(screen)
         if primaryScreen != nil { pipeline.renderer.label = "écran \(screen)" }
         pipeline.renderer.topMarker = topMarker
         if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }

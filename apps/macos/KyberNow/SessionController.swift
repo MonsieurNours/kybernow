@@ -995,6 +995,7 @@ final class SessionController: NSObject, ObservableObject {
         stageHasPicture = picture != nil
         scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
+        scene.onHand = { [weak self] in self?.engine?.setCovered(nil) }
         scene.onGone = { [weak self] in
             guard let self, self.phase == .streaming else { return }
             self.inside = true
@@ -1195,6 +1196,7 @@ final class SessionController: NSObject, ObservableObject {
         if streaming {
             // Le bloc le dit lui-même quand on est entré ; au plus tard deux
             // secondes et demie après (fenêtre cachée : son horloge dort).
+            if inside || scene.isHidden { engine?.setCovered(nil) }
             if inside, !scene.isHidden {
                 scene.isHidden = true
                 return
@@ -1205,6 +1207,7 @@ final class SessionController: NSObject, ObservableObject {
                 guard let self, !Task.isCancelled, self.phase == .streaming else { return }
                 self.inside = true
                 self.scene.isHidden = true
+                self.engine?.setCovered(nil)
             }
         } else {
             sceneHide?.cancel()
@@ -2308,6 +2311,8 @@ final class SessionController: NSObject, ObservableObject {
             self.hdrScreens = screens
         }
         self.engine = engine
+        // Derrière le bloc, la vidéo se décode sans se présenter ; `onHand` la laisse paraître.
+        engine.setCovered(revealedAt == nil && !scene.isHidden ? streamView : nil)
         syncEngineViews()
         if !isVisitor {
             share.setConsole(store.console(for: host))
