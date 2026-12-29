@@ -202,6 +202,11 @@
   {"apps": ["windows"], "ecrans": "computer.apps*", "theme": "clair", "rect": [312, 376, 48, 88], "raison": "bord adouci d'une jaquette de 30 points, sur fond clair"},
   {"apps": ["windows"], "ecrans": "computer.image*,computer.studio.image", "langue": "en", "sel": ".vitre", "raison": "le tableau montré en exemple garde ses mots français dans la maquette anglaise"},
   {"apps": ["windows"], "ecrans": "computer.pret.encours", "langue": "en", "rect": [580, 345, 700, 40], "raison": "« 6 PM » : l'heure à la façon de la langue ; la maquette garde « 18:00 »"},
-  {"apps": ["windows"], "ecrans": "link.palette*", "rect": [730, 690, 420, 100], "raison": "la console, trouvée par la recherche, est aussi sur l'accueil de l'app"}
-]
+  {"apps": ["windows"], "ecrans": "link.palette*", "rect": [730, 690, 420, 100], "raison": "la console, trouvée par la recherche, est aussi sur l'accueil de l'app"},
+  {"apps": ["mac"], "ecrans": "computer.*", "sel": ".rg-res", "raison": "choix du réseau de démonstration, propre à la maquette ; l'app lit le vrai réseau"},
+  {"apps": ["mac"], "ecrans": "computer.*", "sel": ".c-f", "raison": "pointillés qui avancent sans fin : photographiés à un autre instant"},
+  {"apps": ["mac"], "ecrans": "computer.sansdroit,computer.fiche.sansdroit", "sel": ".rg-verrou", "raison": "second bouton de démonstration, qui revient à l'écran avec ce droit"},
+  {"apps": ["mac"], "ecrans": "computer.*", "sel": ".rg-mq", "raison": "note qui n'existe que dans la maquette"},
+  {"apps": ["mac"], "ecrans": "computer.test,computer.test.*,computer.grenier.test", "sel": ".rg-tc small", "raison": "« Mesures d'exemple » : note qui n'existe que dans la maquette"}
+ ]
 }

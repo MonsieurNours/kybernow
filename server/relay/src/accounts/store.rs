@@ -740,6 +740,11 @@ impl Store {
         Ok(())
     }
 
+    /// Une application de codes allumée (pas seulement commencée).
+    pub fn has_codes(&self, account: i64) -> Result<bool> {
+        Ok(self.totp(account)?.is_some_and(|t| t.activated_at.is_some()))
+    }
+
     // --- Codes de secours ----------------------------------------------------
 
     pub fn replace_recovery_codes(&mut self, account: i64, hashes: &[Vec<u8>]) -> Result<()> {
