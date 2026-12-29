@@ -68,7 +68,7 @@ struct ShortcutsOverlay: View {
         }
         .coordinateSpace(.named("kn.raccourcis"))
         .ignoresSafeArea()
-        .transition(.opacity)
+        .transition(SurfacePainter.on ? .identity : .opacity)
     }
 }
 

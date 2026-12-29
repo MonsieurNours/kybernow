@@ -49,6 +49,7 @@ struct PlayStationChrome: View {
         .onPreferenceChange(SessionBarRectKey.self) { if $0 != .zero { session.barRect = $0 } }
         .environment(\.kn, KNPalette(dark: true, tint: .rubis))
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
+        .environment(\.knPainted, session.phase == .streaming && session.painter != nil)
         .environment(\.knCalm, session.phase == .streaming && session.hasPlay)
         .environment(\.knDeck, session.padMode ? session.deck : nil)
         .animation(.easeOut(duration: 0.2), value: session.shortcuts != nil)
@@ -151,7 +152,7 @@ private struct ConsoleDesk: View {
 
     private var bar: some View {
         SessionBarView(facts: session.barFacts(custom: store.isCustom(session.console)), slot: { part, label in
-            Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.allowsHitTesting(part != .computer).help(help(part))
+            Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.allowsHitTesting(part != .computer).knHelp(help(part))
         }, open: session.panel)
         .background(GeometryReader { g in Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space)) })
         .padding(.horizontal, 8)

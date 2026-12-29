@@ -544,6 +544,9 @@ public final class SessionEngine: @unchecked Sendable {
     private var stuckScreens: Set<Int> = []
     /// Vue encore derrière le bloc de cristal : son rendu attend (`setCovered`).
     private weak var coveredView: StreamView?
+    #if os(macOS)
+    private var overlays: [(surface: StreamView, pieces: [OverlayPiece])] = []
+    #endif
     private var input: InputPipeline?
     private var lastDisplay: KyberDisplay?
     private var lastSecond: LatencySecond?
@@ -1545,9 +1548,29 @@ public final class SessionEngine: @unchecked Sendable {
         if occluded { return true }
         if let screen, occludedScreens.contains(screen) || stuckScreens.contains(screen) { return true }
         guard let coveredView else { return false }
-        let target = primaryScreen == nil ? view : screen.flatMap { screenViews[$0] ?? ($0 == primaryScreen ? view : nil) }
-        return target === coveredView
+        return shows(screen, coveredView)
     }
+
+    /// L'écran dont l'image va dans cette vue (sous `lock`).
+    private func shows(_ screen: Int?, _ wanted: StreamView) -> Bool {
+        let target = primaryScreen == nil ? view : screen.flatMap { screenViews[$0] ?? ($0 == primaryScreen ? view : nil) }
+        return target === wanted
+    }
+
+    #if os(macOS)
+    /// La barre, les panneaux et les avis de la session, tracés dans l'image de leur
+    /// vue (docs/surimpressions-mac.md) ; les autres écrans n'en ont pas.
+    public func setOverlays(_ all: [(surface: StreamView, pieces: [OverlayPiece])]) {
+        lock.lock()
+        overlays = all
+        let renderers = videos.map { ($0.value.renderer, overlays(for: streamScreens[$0.key])) }
+        lock.unlock()
+        for (renderer, pieces) in renderers { renderer.setOverlays(pieces) }
+    }
+    /// Sous `lock`.
+    private func overlays(for screen: Int?) -> [OverlayPiece] { overlays.filter { shows(screen, $0.surface) }.flatMap(\.pieces) }
+    public static var overlaysWork: Bool { VideoRenderer.overlaysWork }
+    #endif
 
     private func updatePauses() {
         lock.lock()
@@ -1896,6 +1919,10 @@ public final class SessionEngine: @unchecked Sendable {
         pipeline.renderer.topMarker = topMarker
         if let upscale { pipeline.renderer.setUpscale(upscale, screen: screen) }
         if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
+        #if os(macOS)
+        let mine = overlays(for: screen)
+        if !mine.isEmpty { pipeline.renderer.setOverlays(mine) }
+        #endif
         if primary {
             pipeline.renderer.latency = self
             pipeline.renderer.onStats = { [weak self] stats in self?.videoStats(stats) }
