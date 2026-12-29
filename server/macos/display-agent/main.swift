@@ -358,6 +358,7 @@ final class Agent {
     /// autres (extra.swift).
     private func extend(_ req: [String: Any]) throws -> [String: Any] {
         _ = retract()
+        let before = keeper.places()
         var asked = req
         asked["slot"] = extraSlot
         let created = try create(asked)
@@ -367,10 +368,11 @@ final class Agent {
         waitUntil(seconds: 8) { activeDisplays().contains(id) && shown(id) != nil }
         guard activeDisplays().contains(id), let m = shown(id) else {
             remove(extraSlot)
+            keeper.settle(before, seconds: settleSeconds, screens: { activeDisplays().filter { $0 != id }.map(CGDisplayBounds) })
             throw Failure(message: "macOS n'a pas activé l'écran en plus")
         }
         placeExtra()
-        keeper.start(id)
+        keeper.start(id, before: before)
         let b = CGDisplayBounds(id)
         return ["id": id, "width": m.w, "height": m.h, "refresh": m.hz, "x": Int(b.minX), "y": Int(b.minY)]
     }
@@ -379,9 +381,11 @@ final class Agent {
     private func retract() -> Int {
         guard let id = virtuals[extraSlot]?.displayID else { return 0 }
         let moved = keeper.bringBack(others: activeDisplays().filter { $0 != id }.map(CGDisplayBounds))
+        let before = keeper.places()
         remove(extraSlot)
         writePanels()
-        return moved
+        waitUntil(seconds: 3) { !activeDisplays().contains(id) }
+        return moved + keeper.settle(before, seconds: settleSeconds, screens: { activeDisplays().map(CGDisplayBounds) })
     }
 
     /// (Re)pose l'écran en plus contre les écrans allumés : à sa création, et

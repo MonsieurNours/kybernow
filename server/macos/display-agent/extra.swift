@@ -4,7 +4,12 @@
 // Ici, sa place et celle des fenêtres. L'écran lui-même est un `CGVirtualDisplay`
 // comme les autres (main.swift, rang `extraSlot`).
 //
-// Les fenêtres : tant que l'écran est là, on note chaque seconde où se trouvent
+// Aucune fenêtre ne doit bouger parce qu'un écran arrive ou part : macOS en
+// recale parfois d'autres écrans (essai du 29/12/2026). On relève leurs places
+// juste avant, et on remet juste après celles qu'il a changées ([`Settling`]),
+// jamais celles que la personne déplace au même moment.
+//
+// Celles de l'écran en plus : tant qu'il est là, on note chaque seconde où se trouvent
 // celles des autres écrans. Quand il s'en va, celles qui y sont reviennent
 // d'abord à leur dernière place ; une fenêtre ouverte sur lui arrive au même
 // endroit, en proportion, sur l'écran voisin. macOS n'a ainsi rien à déplacer
@@ -17,6 +22,9 @@ import Foundation
 
 /// Le rang de l'écran en plus, hors de ceux d'une session (0 à 3).
 let extraSlot = 8
+
+/// Le temps que macOS met à finir de ranger, après un changement d'écrans.
+let settleSeconds = 1.5
 
 /// L'origine d'un écran de taille `size` collé à gauche ou à droite des
 /// `others` : contre le plus à gauche (ou à droite), centré sur lui en
@@ -56,6 +64,36 @@ func destination(of window: CGRect, home: CGRect?, extra: CGRect, others: [CGRec
                   size: size)
 }
 
+/// Ce que macOS change aux fenêtres pendant qu'un écran arrive ou part.
+struct Settling {
+    /// Les places relevées juste avant.
+    let before: [CGWindowID: CGRect]
+    private var last: [CGWindowID: CGRect]
+    /// Déplacées par la personne : à elle.
+    private var hers: Set<CGWindowID> = []
+
+    init(before: [CGWindowID: CGRect]) {
+        self.before = before
+        last = before
+    }
+
+    /// Un relevé de plus. `busy` : un bouton de la souris ou une touche de
+    /// raccourci est enfoncé, ce qui bouge en ce moment est à la personne.
+    mutating func note(_ now: [CGWindowID: CGRect], busy: Bool) {
+        if busy { hers.formUnion(now.filter { last[$0.key] != nil && last[$0.key] != $0.value }.keys) }
+        last = now
+    }
+
+    /// Les fenêtres à remettre, et leur place. Ni celles qui remplissaient un
+    /// écran (plein écran : macOS décide), ni celles dont l'écran n'est plus là.
+    func toRestore(screens: [CGRect]) -> [CGWindowID: CGRect] {
+        before.filter { id, home in
+            guard let now = last[id], now != home, !hers.contains(id), !screens.contains(home) else { return false }
+            return screens.contains { $0.contains(CGPoint(x: home.midX, y: home.midY)) }
+        }
+    }
+}
+
 /// Les places des fenêtres pendant que l'écran en plus est là.
 final class WindowKeeper: @unchecked Sendable {
     private struct Window {
@@ -68,12 +106,42 @@ final class WindowKeeper: @unchecked Sendable {
     private var homes: [CGWindowID: CGRect] = [:]
     private var extra: CGDirectDisplayID?
 
-    /// L'écran `id` est là : ses fenêtres ne comptent pas, les autres si.
-    func start(_ id: CGDirectDisplayID) {
-        lock.withLock { extra = id; homes = [:] }
-        note(id)
+    /// Les places de toutes les fenêtres, à relever juste avant de changer d'écrans.
+    func places() -> [CGWindowID: CGRect] {
+        Dictionary(Self.windows().map { ($0.number, $0.frame) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Suit les fenêtres pendant `seconds`, puis remet celles que macOS a
+    /// changées depuis `before`. Un seul essai par fenêtre. `current` devient
+    /// faux si l'écran a encore changé : on ne touche alors à rien.
+    @discardableResult
+    func settle(_ before: [CGWindowID: CGRect], seconds: Double, screens: () -> [CGRect], current: () -> Bool = { true }) -> Int {
+        guard !before.isEmpty, AXIsProcessTrusted() else { return 0 }
+        var settling = Settling(before: before)
+        let end = Date(timeIntervalSinceNow: seconds)
+        repeat {
+            settling.note(places(), busy: Self.personIsMovingThings())
+            usleep(80_000)
+        } while Date() < end
+        guard current() else { return 0 }
+        settling.note(places(), busy: Self.personIsMovingThings())
+        let back = settling.toRestore(screens: screens())
+        return Self.windows().filter { w in back[w.number].map { Self.move(w, to: $0) } ?? false }.count
+    }
+
+    private static func personIsMovingThings() -> Bool {
+        let source = CGEventSourceStateID.combinedSessionState
+        return CGEventSource.buttonState(source, button: .left) || !CGEventSource.flagsState(source).isDisjoint(with: [.maskCommand, .maskControl, .maskAlternate])
+    }
+
+    /// L'écran `id` vient d'arriver ; `before` : les places relevées avant lui.
+    func start(_ id: CGDirectDisplayID, before: [CGWindowID: CGRect]) {
+        lock.withLock { extra = id; homes = before }
         Thread.detachNewThread { [weak self] in
-            while let self, self.lock.withLock({ self.extra }) == id {
+            guard let self else { return }
+            let here = { self.lock.withLock { self.extra } == id }
+            self.settle(before, seconds: settleSeconds, screens: { activeDisplays().filter { $0 != id }.map(CGDisplayBounds) }, current: here)
+            while here() {
                 self.note(id)
                 sleep(1)
             }
@@ -174,6 +242,22 @@ func extraSelfTest() throws {
     try check(studio.contains(away) && away.minY == studio.minY, "sur un écran encore là")
     let corner = CGRect(x: extra.maxX - 800, y: extra.maxY - 600, width: 800, height: 600)
     try check(destination(of: corner, home: nil, extra: extra, others: [mac], next: mac) == CGRect(x: 712, y: 382, width: 800, height: 600), "même coin")
+    // Ce que macOS a recalé revient ; ce que la personne a bougé reste.
+    let sticking = CGRect(x: 234, y: 52, width: 1400, height: 800), grown = CGRect(x: 1512, y: -270, width: 2544, height: 1407)
+    var s = Settling(before: [1: sticking, 2: grown, 3: home, 4: home, 5: mac, 6: home, 7: CGRect(x: 9000, y: 0, width: 800, height: 600)])
+    let shifted = sticking.offsetBy(dx: -122, dy: 0), larger = CGRect(x: 1512, y: -270, width: 2560, height: 1410)
+    s.note([1: shifted, 2: larger, 3: home, 4: home.offsetBy(dx: 40, dy: 0), 5: mac, 6: home, 7: home], busy: false)
+    s.note([1: shifted, 2: larger, 3: home.offsetBy(dx: 90, dy: 9), 4: home.offsetBy(dx: 40, dy: 0), 5: home, 7: home], busy: true)
+    s.note([1: shifted, 2: larger, 3: home.offsetBy(dx: 95, dy: 9), 4: there, 5: home, 7: home], busy: false)
+    let back = s.toRestore(screens: [mac, studio])
+    try check(back[1] == sticking, "une fenêtre ramenée dans l'écran")
+    try check(back[2] == grown, "une fenêtre agrandie de quelques points")
+    try check(back[3] == nil, "déplacée par la personne")
+    try check(back[4] == home, "posée par macOS sur le nouvel écran")
+    try check(back[5] == nil, "en plein écran : à macOS")
+    try check(back[6] == nil, "fermée entre-temps")
+    try check(back[7] == nil, "son écran n'est plus là")
+    try check(back.count == 3, "et rien d'autre")
     let full = destination(of: extra, home: nil, extra: extra, others: [mac], next: mac)
     try check(full == CGRect(x: 0, y: 0, width: 1376, height: 982), "réduite pour tenir")
 }
