@@ -23,12 +23,12 @@
 | Finalités | Créer et tenir les comptes KyberNow ; connexion par mot de passe, double authentification, passkeys ; vérification de l'adresse ; mot de passe oublié ; sessions et appareils connectés ; export et suppression du compte |
 | Base légale | Exécution du contrat (6.1.b) |
 | Personnes concernées | Titulaires d'un compte sur le relais public |
-| Données | E-mail, nom ; empreinte Argon2id du mot de passe ; secret TOTP chiffré ; empreintes des codes de secours ; passkeys (identifiant, clé publique, compteur, nom, dates) ; sessions (empreinte du jeton, appareil, dates, 2FA faite) ; appareils (nom, sorte, dernière venue) ; navigateurs de confiance (empreinte, échéance) ; jetons d'e-mail (empreinte, usage, code, échéance) ; offre du compte ; `[À AJOUTER : version et date des conditions acceptées]` |
+| Données | E-mail, nom ; empreinte Argon2id du mot de passe ; secret TOTP chiffré ; empreintes des codes de secours ; passkeys (identifiant, clé publique, compteur, nom, dates) ; sessions (empreinte du jeton, appareil, dates, 2FA faite) ; appareils (nom, sorte, dernière venue) ; navigateurs de confiance (empreinte, échéance) ; jetons d'e-mail (empreinte, usage, code, échéance) ; offre du compte ; version et date des conditions acceptées |
 | Données sensibles | Aucune |
 | Destinataires | Les Lignes Claires ; prestataire d'e-mails (adresse et contenu des e-mails de service) |
 | Sous-traitants | `[À COMPLÉTER : prestataire d'e-mails]` ; `[À COMPLÉTER : sauvegardes externes, s'il y en a]` |
 | Transferts hors UE | Aucun |
-| Durées | Vie du compte ; sessions : vie de l'appareil `[À PRÉCISER]` ; navigateurs de confiance : 30 jours ; jetons d'e-mail : 24 h ou 1 h ; compte supprimé : effacé sous 30 jours, sauvegardes comprises ; compte non vérifié : `[À DÉCIDER : 7 jours]` ; compte inactif : `[À DÉCIDER : 3 ans, après avertissement]` |
+| Durées | Vie du compte ; sessions : 30 jours dans un navigateur, 90 jours sans usage dans une app ; navigateurs de confiance : 30 jours ; jetons d'e-mail : 24 h ou 1 h ; compte supprimé : effacé de la base tout de suite, des sauvegardes sous 30 jours ; compte non vérifié : 7 jours ; compte inactif : `[À DÉCIDER : 3 ans, après avertissement]` |
 | Sécurité | Argon2id ; TOTP chiffré ; jetons en empreinte ; cookies `__Host-`, `Secure`, `HttpOnly` ; CSRF ; limites d'essais (10 par adresse, 5 par compte en 15 minutes) ; réponses identiques qu'un compte existe ou non ; e-mails et jetons jamais journalisés ; HTTPS ; double authentification obligatoire pour les rôles qui administrent |
 
 ### T2. Ordinateurs, droits et accès à distance
@@ -54,7 +54,7 @@
 | Données | Journal de sécurité du compte (type d'événement, date, adresse IP) ; journaux techniques du relais (adresses IP, heures de connexion, identifiants de Station et de client, débits ; jamais les codes de partage ni les e-mails) |
 | Destinataires | Les Lignes Claires ; autorités sur réquisition |
 | Transferts hors UE | Aucun |
-| Durées | Journal de sécurité : 12 mois ; journaux techniques : quelques jours, tournés par taille `[À PRÉCISER : durée maximale]` |
+| Durées | Journal de sécurité : 12 mois, adresse IP effacée après 7 jours ; journaux techniques : quelques jours, tournés par taille `[À PRÉCISER : durée maximale]` |
 | Sécurité | Accès aux journaux réservé à l'éditeur ; `[À COMPLÉTER : où sont les journaux, chiffrement du disque]` |
 | Note | `[À TRANCHER : application du décret n° 2021-1362 (conservation des données d'identification et de connexion)]` |
 

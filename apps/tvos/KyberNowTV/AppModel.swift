@@ -179,6 +179,13 @@ final class AppModel: ObservableObject {
         autoTest = AutoTestModel(store: store)
         autoTest.screen = { _ in TVDisplay.native }
         playstation.attach(hosts: store)
+        // Une console réveillée ou jointe de loin répond parfois après plus d'une minute : partie
+        // ailleurs entre-temps, ou une session à l'écran, la partie ne s'ouvre pas toute seule.
+        playstation.staying = { [weak self] in
+            let from = self?.place
+            return { self?.place == from }
+        }
+        playstation.mayOpen = { [weak self] in self?.session == nil && self?.consoleSession == nil }
         hdrObservers = HDRDisplay.observe { [weak self] in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -508,6 +515,14 @@ final class AppModel: ObservableObject {
             consoleSession = nil
             screen = .home
         }
+    }
+
+    /// Où en est la personne, le temps d'une réponse (HomeRules.swift).
+    private var place: HomePlace<HomePage> { HomePlace(page: homePage, selected: selected, covered: screen != .home || homeCovered) }
+
+    /// Une fenêtre ou une question est ouverte devant l'accueil.
+    var homeCovered: Bool {
+        allTitles != nil || autoTest.panel != nil || accountMenu || removing != nil || signingOut != nil || welcome.away != nil || store.stationConfirm != nil || store.stationNotice != nil
     }
 
     /// « Jouer », « Réveiller et jouer », ou « Jouer » hors de chez soi.

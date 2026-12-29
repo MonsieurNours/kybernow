@@ -1,0 +1,21 @@
+# Mesure : ce que voit le QUIC de Kyber quand le tunnel change de chemin
+# (docs/connexion-directe.md). À part des autres projets, avec les versions de
+# quinn que Kyber 0.30 verrouille ; rien ici ne part dans une app.
+[package]
+name = "bascule"
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[workspace]
+
+[dependencies]
+quinn = { version = "=0.11.9", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+quinn-proto = "=0.11.18"
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+
+[profile.dev]
+opt-level = 2

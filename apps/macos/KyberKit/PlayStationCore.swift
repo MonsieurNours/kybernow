@@ -440,6 +440,15 @@ public final class PlayStationPlay: @unchecked Sendable {
         renderers.forEach { $0.setOverlays(pieces) }
     }
     private var overlays: [OverlayPiece] = []
+    /// L'image du bloc qui s'efface sur la vidéo, au départ ; nil : fini.
+    public func setFade(_ fade: OverlayFade?) {
+        lock.lock()
+        self.fade = fade
+        let renderers = videos.values.map(\.renderer)
+        lock.unlock()
+        renderers.forEach { $0.setFade(fade) }
+    }
+    private var fade: OverlayFade?
 
     public func setStuck(_ on: Bool, rearm: Bool = false) {
         lock.lock()
@@ -561,6 +570,7 @@ public final class PlayStationPlay: @unchecked Sendable {
         #if os(macOS)
         pipeline.renderer.paused = stuck
         if !overlays.isEmpty { pipeline.renderer.setOverlays(overlays) }
+        if let fade { pipeline.renderer.setFade(fade) }
         pipeline.renderer.onStuck = { [weak self] in
             self?.setStuck(true)
             DispatchQueue.main.async { self?.onStuck?() }
