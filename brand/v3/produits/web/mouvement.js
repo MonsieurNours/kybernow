@@ -282,6 +282,9 @@ export function swap(el, render, { direction = 1, items } = {}) {
   ghost.setAttribute("aria-hidden", "true");
   for (const n of el.childNodes) ghost.append(n.cloneNode(true));
   ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+  // Le clone d'une toile est vide : son image se copie.
+  const drawn = el.querySelectorAll("canvas");
+  ghost.querySelectorAll("canvas").forEach((c, i) => { if (drawn[i].width && drawn[i].height) c.getContext("2d")?.drawImage(drawn[i], 0, 0); });
   render();
   const h1 = el.offsetHeight, w1 = el.offsetWidth, incoming = pick(el, items);
   el.append(ghost);
@@ -306,15 +309,31 @@ export function expand(el, on) {
   return a.finished.then(() => { if (expanding.get(el) === a) expanding.delete(el); if (!on) el.hidden = true; }, () => {});
 }
 
-export function marker(group, el) {
+/**
+ * La place de `el` dans `group`. Au point près, comme sur le verre des commandes ; `exact` : à la fraction de point, pour
+ * que le repère couvre le choix au pixel aux échelles 125 et 150 %. Pendant une entrée animée, la place vue à l'écran
+ * bouge : celle de la mise en page fait foi.
+ */
+function inside(group, el, exact) {
+  const flat = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+  if (!exact) return flat;
+  const g = group.getBoundingClientRect(), e = el.getBoundingClientRect(), wide = group.offsetWidth;
+  // Une page agrandie ; un écart d'un demi-point n'est que l'arrondi d'`offsetWidth`.
+  const k = Math.abs(g.width - wide) <= 0.51 ? 1 : g.width / wide || 1;
+  const seen = [(e.left - g.left) / k - group.clientLeft + group.scrollLeft, (e.top - g.top) / k - group.clientTop + group.scrollTop, e.width / k, e.height / k];
+  return seen.some((v, i) => Math.abs(v - flat[i]) >= 1) ? flat : seen;
+}
+export function marker(group, el, exact = false) {
   setup();
   group.classList.add("kn-group");
   let m = group.querySelector(":scope>.kn-marker");
   const fresh = !m;
   if (fresh) { m = document.createElement("i"); m.className = "kn-marker"; m.setAttribute("aria-hidden", "true"); group.prepend(m); }
-  const from = spot.get(m), to = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+  const from = spot.get(m), to = inside(group, el, exact);
   spot.set(m, to);
-  Object.assign(m.style, { width: to[2] + "px", height: to[3] + "px", translate: `${to[0]}px ${to[1]}px` });
+  // Posé par la mise en page, pas par `translate` : le navigateur l'arrondit au même pixel que le choix, à toute échelle
+  // et où que la page défile.
+  Object.assign(m.style, { left: to[0] + "px", top: to[1] + "px", width: to[2] + "px", height: to[3] + "px" });
   if (!fresh && from && !calm.matches && from.some((v, i) => v !== to[i]))
-    m.animate({ translate: [`${from[0]}px ${from[1]}px`, `${to[0]}px ${to[1]}px`], width: [from[2] + "px", to[2] + "px"], height: [from[3] + "px", to[3] + "px"] }, { duration: V.marker.duration, easing: bezier(V.marker.curve) });
+    m.animate({ translate: [`${from[0] - to[0]}px ${from[1] - to[1]}px`, "0px 0px"], width: [from[2] + "px", to[2] + "px"], height: [from[3] + "px", to[3] + "px"] }, { duration: V.marker.duration, easing: bezier(V.marker.curve) });
 }
