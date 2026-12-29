@@ -30,4 +30,4 @@ Chaque description finit par « extreme close microphone, small quiet room, dry 
 | souffle-409 | 10 s | A gentle soft breath of air, one slow swelling whoosh that fades, repeated several times, smooth and quiet |
 | bois-cran-411 | 8 s | A small wooden peg clicking into a notch once, several separate single tiny wooden ticks |
 
-Trente et une prises en tout, environ deux cents gestes. Le tri s'est fait par la mesure : attaque de moins de 6 ms, bruit de fond à plus de 55 dB sous le choc, extinction, hauteur. Onze prises n'ont pas servi : gestes brouillés, frottements hachés, ou double emploi.
+Trente et une prises en tout. Le tri s'est fait par la mesure : attaque, bruit de fond avant le choc, extinction, hauteur. Treize n'ont pas servi : gestes brouillés, frottements hachés, ou double emploi.
