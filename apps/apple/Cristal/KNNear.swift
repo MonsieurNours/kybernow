@@ -17,12 +17,9 @@ import SwiftUI
 /// touche l'ordinateur. Le bloc s'y tient à cheval, puis s'ouvre comme à une
 /// connexion ordinaire (docs/plongee.md) ; il se referme au même endroit.
 enum NearEdge {
-    static func place(_ side: NearPlace, in size: CGSize) -> CrystalBlock.Place {
-        let block = min(size.width * 0.52, size.height * 0.62)
-        return .init(x: side == .right ? 0 : size.width, y: size.height / 2, side: block)
-    }
+    static func place(_ side: NearPlace, in size: CGSize) -> CrystalBlock.Place { CrystalBlock.edge(right: side == .left, in: size) }
     /// Le temps pour le bloc d'aller de sa place au bord.
-    static let slide = 360.0
+    static let slide = CrystalBlock.edgeMove
 }
 
 // MARK: - La place, dessinée

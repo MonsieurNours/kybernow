@@ -219,6 +219,26 @@ fn fitted(ratio: f64, area: Rect, fill: bool) -> Rect {
     Rect { x: area.x + (area.width - width) / 2.0, y: area.y + (area.height - height) / 2.0, width, height }
 }
 
+/// Un bord de l'appareil devenu un écran de plus (docs/ecran-en-plus.md) : celui
+/// qui touche l'ordinateur, par où l'image entre.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    /// L'appareil est posé à droite de l'ordinateur.
+    Left,
+    /// Il est posé à gauche.
+    Right,
+}
+
+/// Le temps que met le bloc pour aller de sa place au bord : celui du trait.
+pub const EDGE_MOVE: f64 = BLOCK_BEAM;
+
+/// Le bloc à cheval sur ce bord, à mi-hauteur. Il s'y rend par
+/// [`Block::move_to`], puis s'ouvre et se referme comme à une connexion.
+pub fn edge_place(edge: Edge, width: f64, height: f64) -> Place {
+    Place { x: if edge == Edge::Left { 0.0 } else { width }, y: height / 2.0, side: (width * 0.52).min(height * 0.62) }
+}
+
 /// L'opacité de l'accueil et sa descente restante, en points, à `ms` de la
 /// première image de l'app.
 pub fn home_at(first: bool, ms: f64) -> (f64, f64) {

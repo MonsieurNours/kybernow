@@ -192,6 +192,10 @@ final class CrystalBlock: @unchecked Sendable {
             try? $0.engine?.library.prepare($0.look, live: false)
         }
     }
+    /// Un écran en plus (docs/ecran-en-plus.md) : à cheval sur le bord gauche (`right` : droit) par où l'image
+    /// entre. S'y rendre par `move(to:ms:)` en `edgeMove`, puis `open()` et `close(to:)` comme à une connexion.
+    static func edge(right: Bool, in size: CGSize) -> Place { kn_block_edge_place(right, size.width, size.height) }
+    static let edgeMove = KN_BLOCK_EDGE_MOVE
     /// Opacité de l'accueil et sa descente restante, à `ms` de la première image.
     static func home(first: Bool = false, at ms: Double) -> (opacity: Double, shift: Double) {
         var o = 0.0, s = 0.0
