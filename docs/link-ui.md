@@ -1421,6 +1421,7 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
 - **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
+- **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 
 ## Version 0.90 (Cristal)
@@ -1470,6 +1471,18 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 | Icône près de l'horloge | Une couleur, sept états lisibles sans elle ; un panneau au clic sur Windows et Mac, le menu du système au clic droit et sous Linux |
 
 Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (démarrage, Link OS, console portable) et [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Le lot d'une app recopie ici, dans la section concernée, ce qui devient la règle, et retire l'ancienne quand plus aucune app ne la suit.
+
+### Accueil et connexion au toucher
+
+Fait sur iPhone et iPad le 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD.md) : où est passé chaque élément).
+
+- **Quatre formes d'écran** : téléphone, téléphone couché, tablette couchée, tablette debout. Une fenêtre étroite, ou un texte très agrandi, prend celle du téléphone.
+- **Au téléphone, le bloc se glisse** d'un ordinateur à l'autre ; au bout de la suite, il résiste. Ses voisins dépassent de chaque côté et se touchent aussi. Les ordinateurs trouvés sur le réseau viennent après les siens.
+- **Hors de chez soi**, l'état reste « En ligne » et la phrase dit le chemin : « Hors de chez vous. La connexion passera par le relais. »
+- **Quand la place manque**, le bloc rapetisse le premier ; la page ne défile qu'ensuite. Deux boutons qui ne tiennent plus côte à côte passent l'un sous l'autre.
+- **Un échec** dit ce qui ne va pas, quoi vérifier, puis quoi faire ; « Revenir à l'accueil » est toujours là, au même endroit.
+- **La fin** ramène droit à l'accueil, sans page « Session terminée » ; une session arrêtée toute seule garde sa page et sa raison.
+- **Une feuille** monte du bas et se referme en la tirant ; sur tablette, un menu naît de son bouton.
 
 ### La session
 

@@ -28,6 +28,7 @@ struct SessionEnd: Equatable {
     var reason: String?
 }
 
+#if os(macOS)
 struct HomeView: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var playstation = AppModel.shared.playstation
@@ -42,6 +43,7 @@ struct HomeView: View {
             .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
     }
 }
+#endif
 
 /// Un élément de la rangée du bas.
 struct HomeTile: Identifiable {
@@ -58,6 +60,7 @@ struct HomeTile: Identifiable {
     let choose: () -> Void
 }
 
+#if os(macOS)
 private struct HomeStage: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var imagery: HostImagery
@@ -421,6 +424,7 @@ private struct HomeStage: View {
         .allowsHitTesting(false)
     }
 }
+#endif
 
 /// Le nom de l'app dans la barre de titre.
 struct TitleText: View {

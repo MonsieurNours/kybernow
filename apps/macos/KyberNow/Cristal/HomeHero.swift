@@ -2,7 +2,7 @@
 // peut faire. Une seule description pour les siens, ceux que des amis prêtent
 // et les consoles PlayStation ; la vue (HomeView.swift) ne connaît qu'elle.
 
-import AppKit
+import Foundation
 import KyberKit
 
 struct HomeAction: Identifiable {
@@ -50,15 +50,24 @@ struct HomeHero {
     let id: UUID
     let name: String
     var system: String?
-    let state: String
-    let dot: KNDot.State
+    fileprivate(set) var state: String
+    fileprivate(set) var dot: KNDot.State
     var detail: Detail = .none
     var fixProblem: (() -> Void)?
     var actions: [HomeAction] = []
     /// Profil réglable ici ; nil : pas de profils (réveil, ami, console).
     var profile: ProfileChoice?
     var banner: HomeBanner?
+    /// Une console associée avec plusieurs comptes : celui de la partie.
+    var players: [Player] = []
     let scene: BlockScene
+
+    struct Player: Identifiable {
+        let id: UUID
+        let name: String
+        let chosen: Bool
+        let choose: () -> Void
+    }
 
     struct ProfileChoice {
         /// nil : « Personnalisé ».
@@ -68,6 +77,16 @@ struct HomeHero {
         static func key(_ p: Profile?) -> String {
             switch p { case .jeu?: "game"; case .bureau?: "desktop"; case .max?: "max"; case .auto?: "auto"; case nil: "custom" }
         }
+    }
+}
+
+extension HomeHero {
+    /// Le même ordinateur, son état dit autrement.
+    func saying(_ s: String, dot d: KNDot.State? = nil) -> HomeHero {
+        var h = self
+        h.state = s
+        if let d { h.dot = d }
+        return h
     }
 }
 
@@ -120,7 +139,8 @@ extension HomeHero {
             let by = store.wakeHelpers[host.id]
             // Rien n'est parti : la raison, à la place de « Demande envoyée… ».
             let unsent = store.wakeUnsent.contains(host.id) ? store.wakeNotes[host.id] : nil
-            detail = unsent.map { .silent($0, []) } ?? .asked(by.map { Ecran.link("titles.wake.par", ["p": $0]) } ?? Ecran.link("titles.wake.moi"), Ecran.link("titles.wake.attente"))
+            detail = unsent.map { .silent($0, []) } ?? .asked(by.map { Ecran.link("titles.wake.par", ["p": $0]) } ?? Ecran.link("titles.wake.moi"),
+                                                             app.titles.planned.flatMap { $0.host == host.id ? Ecran.link("titles.prevu", ["t": $0.title.name, "n": host.name]) : nil } ?? Ecran.link("titles.wake.attente"))
         } else if silent {
             // Sans autre ordinateur pour l'envoyer, le cœur dit pourquoi et quoi vérifier.
             if let by = store.wakeHelpers[host.id] {

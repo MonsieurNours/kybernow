@@ -1,7 +1,6 @@
-// La session à l'écran, sur iPhone (toujours en paysage) et sur iPad
-// (maquettes iOS, planches 3, 4, 5 et 8) : l'écran de connexion et ses trois
-// étapes (docs/link-ui.md), le passage qui s'ouvre sur l'image, la languette
-// et la barre, le bouton du clavier et sa rangée de touches, le menu Touches,
+// La session à l'écran, sur iPhone et sur iPad : la vidéo et ses commandes. La
+// connexion, l'entrée dans l'image et les échecs sont sur la scène de l'app
+// (Cristal/Stage.swift, Pages.swift). Ici, la languette et la barre, le bouton du clavier et sa rangée de touches, le menu Touches,
 // les statistiques, les capsules des événements.
 //
 // Dès la première image, l'image seule : ni capsule d'arrivée, ni chiffre,
@@ -23,11 +22,6 @@ struct SessionView: View {
     @ObservedObject var session: SessionController
     @EnvironmentObject private var pads: GamepadBridge
     @State private var keyboardRow: KeyboardRow?
-    /// Le passage a fini de s'ouvrir : retiré de l'arbre (ses fonds animés sans
-    /// fin tournaient sous l'image, à opacité 0, toute la session).
-    @State private var passageGone = false
-
-    private var revealed: Bool { session.revealedAt != nil }
     private var isReconnecting: Bool { if case .reconnecting = session.phase { return true } else { return false } }
     private var streaming: Bool { session.phase == .streaming }
 
@@ -40,42 +34,17 @@ struct SessionView: View {
                 StreamStage(view: session.streamView)
                     .ignoresSafeArea()
 
-                if session.phase != .ended, !passageGone {
-                    Passage(host: session.host, open: revealed, title: session.title,
-                            button: session.isBorrower ? LendText.borrow : session.isWatching ? Share.watchWord(.action) : session.isGuest ? ShareText.joinButton : String(localized: "Se connecter"))
-                        .allowsHitTesting(false)
-                        .ignoresSafeArea()
-                }
-
-                if !revealed, session.phase != .ending, !isFailed {
-                    ConnectingCard(session: session)
-                        .frame(maxWidth: 420)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 24)
-                        .transition(.opacity)
-                }
-
                 if streaming || isReconnecting {
                     chrome(size: g.size)
-                }
-
-                if case let .failed(message) = session.phase {
-                    // La fin d'un emprunt : sa raison seule et « Fermer » ; réseau perdu :
-                    // « Vous pouvez revenir pendant 15 min. » et « Revenir ».
-                    SessionFailure(host: session.host, title: session.title, message: message, connecting: !revealed,
-                                   shareEnd: session.shareEndText != nil || session.lendEndText != nil,
-                                   eyebrow: session.isBorrower ? LendText.endEyebrow : nil,
-                                   doneTitle: session.isBorrower ? LendText.close : nil,
-                                   comeBack: session.canComeBack ? { session.comeBack() } : nil) { session.dismissFailure() }
-                        .transition(.opacity)
                 }
             }
         }
         .ignoresSafeArea()
-        .statusBarHidden()
-        .persistentSystemOverlays(.hidden)
-        .defersSystemGestures(on: .all)
+        .statusBarHidden(streaming || isReconnecting)
+        .persistentSystemOverlays(streaming || isReconnecting ? .hidden : .automatic)
+        .defersSystemGestures(on: streaming || isReconnecting ? .all : [])
+        // Les commandes posées sur l'image restent sombres, quel que soit le thème.
+        .environment(\.colorScheme, .dark)
         .sheet(isPresented: $session.keysMenu) {
             KeysMenu(session: session)
                 .presentationDetents([.medium])
@@ -116,11 +85,6 @@ struct SessionView: View {
             keyboardRow = row
             session.streamView.keyboardAccessory = row.view
         }
-        .onChange(of: revealed) { _, now in
-            guard now else { return }
-            // Après l'ouverture (1,5 s) : comme sur l'Apple TV.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { passageGone = true }
-        }
         .onDisappear {
             if session.streamView.keyboardAccessory === keyboardRow?.view { session.streamView.keyboardAccessory = nil }
             keyboardRow = nil
@@ -129,8 +93,6 @@ struct SessionView: View {
             session.keyboardHiding()
         }
     }
-
-    private var isFailed: Bool { if case .failed = session.phase { return true } else { return false } }
 
     private var padShown: Bool { streaming && session.screenPad }
 
@@ -490,70 +452,6 @@ struct HalfShape: Shape {
 }
 
 // MARK: - Connexion
-
-/// L'écran de connexion : ses trois étapes (préparation de l'écran par la
-/// Station, connexion, premières images), rien d'autre, et « Annuler ».
-/// Pendant le dernier recours du cœur (la Station redémarre, puis la
-/// connexion repart), « La Station redémarre… » remplace les étapes.
-struct ConnectingCard: View {
-    @ObservedObject var session: SessionController
-
-    /// L'emprunt qui attend l'accord de l'hôte (« En attente de {hôte}… »).
-    private var waitingFor: BorrowFlow.State? {
-        guard let state = session.borrowFlow?.state, state.isWaiting else { return nil }
-        return state
-    }
-
-    /// Étape en cours : 0, 1 ou 2.
-    private var current: Int {
-        switch session.phase {
-        case .preparing: return 0
-        case .connecting: return 1
-        default: return 2
-        }
-    }
-
-    var body: some View {
-        ConnectingCardLayout(cancel: { session.end() }) {
-                if session.stationRestarting {
-                    HStack(spacing: 10) {
-                        HomeSpinner(size: 13).foregroundStyle(Theme.accentLight).frame(width: 16, height: 16)
-                        Text(StationText.restarting)
-                            .font(Theme.sans(15, .semibold))
-                            .foregroundStyle(Theme.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .transition(.opacity)
-                } else if case let .waiting(host)? = waitingFor {
-                    // Ordinateur utilisé : l'hôte doit accepter (« Annuler » retire la demande).
-                    HStack(spacing: 10) {
-                        HomeSpinner(size: 13).foregroundStyle(Theme.accentLight).frame(width: 16, height: 16)
-                        Text(LendText.waiting(host))
-                            .font(Theme.sans(15, .semibold))
-                            .foregroundStyle(Theme.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .transition(.opacity)
-                } else {
-                    VStack(alignment: .leading, spacing: 9) {
-                        // Un invité : les mêmes étapes, titrées « Invité sur {nom} » ; un ami : « Ordinateur de {hôte} ».
-                        if session.isVisitor {
-                            Text(session.title).font(Theme.sans(16, .semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                        }
-                        // Un emprunt : le mode console se met en place d'abord.
-                        ConnectingStep(index: 0, title: session.isBorrower ? LendText.preparing : String(localized: "Préparation de l'écran"), current: current)
-                        ConnectingStep(index: 1, title: String(localized: "Connexion"), current: current)
-                        ConnectingStep(index: 2, title: String(localized: "Premières images"), current: current)
-                    }
-                    .transition(.opacity)
-                }
-        }
-        .animation(Theme.easeOut, value: current)
-        .animation(Theme.easeOut, value: session.stationRestarting)
-    }
-}
 
 /// La carte de connexion, commune aux ordinateurs et aux consoles
 /// (docs/link-ui.md, « Connexion ») : le symbole allumé, l'état (les étapes),

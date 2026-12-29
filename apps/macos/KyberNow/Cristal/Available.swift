@@ -14,8 +14,12 @@ enum Available {
     static let searching = true
     #endif
 
-    /// Jeux et apps à l'accueil (fonction 3).
+    /// Jeux et apps à l'accueil (fonction 3). Le Mac attend « Tout voir ».
+    #if os(iOS)
+    static var titles: Bool { true }
+    #else
     static var titles: Bool { everything }
+    #endif
     /// Recherche ⌘K (fonction 11).
     static var palette: Bool { everything && searching }
     /// Cet appareil comme écran en plus (fonction 6).

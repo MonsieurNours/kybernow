@@ -1,0 +1,287 @@
+// La scène de l'app : le bloc de cristal, toujours le même, de l'accueil à la
+// session et retour. Il naît avec l'app (un bloc neuf pendant une session
+// retarderait la vidéo), se tient où la page le veut, s'ouvre sur l'image, puis
+// sort de la composition : la vidéo va seule à l'écran.
+//
+// De bas en haut : la session (la vidéo et ses commandes), le bloc, la page.
+
+import KyberKit
+import SwiftUI
+
+@MainActor
+final class StageDirector: ObservableObject {
+    let driver: BlockDriver
+    /// On est dans l'image : ni bloc, ni accueil, rien d'autre que la session.
+    @Published private(set) var inside = false
+    /// L'accueil se lit : pas pendant une session, ni tant que le bloc se referme.
+    @Published private(set) var homeShown = true
+    /// D'où arrive le prochain ordinateur choisi du doigt.
+    var entry: CrystalBlock.Place?
+
+    private var scene = BlockScene()
+    private var home = CrystalBlock.Place(x: 195, y: 200, side: 196)
+    /// La place voulue par une page de connexion ou d'échec ; nil : celle de l'accueil.
+    private var page: CrystalBlock.Place?
+    private var holder: UUID?
+    private var left: (() -> Void)?
+
+    init() {
+        driver = BlockDriver()
+        driver.block.onPhase = { [weak self] phase in MainActor.assumeIsolated { self?.changed(phase) } }
+    }
+
+    // MARK: Ce que montre le bloc
+
+    func show(_ s: BlockScene) {
+        scene = s
+        driver.show(s, at: page ?? home, animated: !still, entry: entry)
+        entry = nil
+    }
+
+    /// L'accueil dit où il garde la place du bloc.
+    func homePlace(_ p: CrystalBlock.Place, moving: Bool = false) {
+        guard p.side > 1 else { return }
+        home = p
+        guard page == nil, !inside else { return }
+        driver.show(scene, at: p, animated: false, glide: moving && !still)
+    }
+
+    /// Une page prend le bloc à côté de son texte ; nil : il revient à l'accueil.
+    /// `owner` : la page suivante arrive avant que la précédente ne parte, qui ne doit plus rien lui prendre.
+    func pagePlace(_ p: CrystalBlock.Place?, owner: UUID, moving: Bool = true) {
+        if p == nil, holder != owner { return }
+        holder = p == nil ? nil : owner
+        let old = page
+        page = p
+        if let p, let old, old.x == p.x, old.y == p.y, old.side == p.side { return }
+        if p == nil, old == nil { return }
+        driver.show(scene, at: p ?? home, animated: false, glide: moving && !still)
+    }
+
+    // MARK: Entrer, sortir
+
+    func sessionBegins() { withAnimation(.linear(duration: 0.18)) { homeShown = false } }
+
+    /// La première image est là, sous le bloc : on y entre.
+    func enter(video: CGRect, first: () -> CGImage?) {
+        if scene.picture == nil, let image = first() { driver.block.setPicture(image) }
+        driver.block.setStage(video)
+        driver.block.open()
+        driver.block.videoReady()
+    }
+
+    /// Fin de session : l'image se referme dans le bloc, à sa place de l'accueil.
+    /// `then` : une fois l'accueil revenu.
+    func leave(video: CGRect, last: CGImage?, then: @escaping () -> Void) {
+        left = then
+        inside = false
+        page = nil
+        holder = nil
+        if let last {
+            scene.picture = last
+            driver.show(scene, at: home, animated: false)
+        }
+        driver.block.setStage(video)
+        // L'accueil se remet en place d'abord : après une rotation, celle du bloc a changé.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.driver.block.close(to: self.home)
+        }
+        // Une vue cachée ne joue pas ses animations : la fin ne l'attend pas plus de 1,5 s.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.back() }
+    }
+
+    /// Annulée ou échouée avant l'image : le trait s'éteint, l'accueil revient.
+    func cancel() {
+        driver.block.close(to: page ?? home)
+        page = nil
+        holder = nil
+        driver.show(scene, at: home, animated: false, glide: true)
+        back()
+    }
+
+    /// Un échec : le bloc fait place au message, à demi éteint.
+    func trouble() { driver.block.close(to: page ?? home) }
+
+    private func back() {
+        withAnimation(.linear(duration: 0.18)) { homeShown = true }
+        left?()
+        left = nil
+    }
+
+    private func changed(_ phase: CrystalBlock.Phase) {
+        switch phase {
+        case .gone: inside = true
+        // Les moitiés sont jointes : l'accueil prend la suite pendant que le trait s'éteint.
+        case .dimming, .rest: if left != nil { back() }
+        default: break
+        }
+    }
+
+    #if DEBUG
+    /// Vitrine : l'accueil caché derrière une page.
+    func demo(home on: Bool) { homeShown = on }
+    /// Figé, le bloc ne glisse plus : il se pose.
+    var still = false
+    #else
+    private let still = false
+    #endif
+}
+
+/// Toute l'app : la session dessous, le bloc, puis la page.
+struct RootStage: View {
+    @ObservedObject var app: AppModel
+    @ObservedObject var stage: StageDirector
+    @ObservedObject var imagery: HostImagery
+    @ObservedObject var discovery: Discovery
+    @StateObject private var found = FoundComputers()
+    @State private var commands = KNCommands()
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var type
+
+    init(app: AppModel) {
+        self.app = app
+        stage = app.stage
+        imagery = app.store.imagery
+        discovery = app.discovery
+    }
+
+    var body: some View {
+        // Mesurée dans la zone sûre, la scène prend tout l'écran : ses vues savent où sont l'encoche et la barre d'accueil.
+        GeometryReader { geo in
+            let i = geo.safeAreaInsets
+            let full = CGSize(width: geo.size.width + i.leading + i.trailing, height: geo.size.height + i.top + i.bottom)
+            let layout = TouchLayout(size: full, insets: i.filled(full), textScale: type.knScale)
+            ZStack(alignment: .topLeading) {
+                KN.Colors.background.color
+                if let s = app.session { SessionView(session: s).zIndex(0) }
+                if let s = app.consoleSession { PlayStationSessionView(session: s).zIndex(3) }
+                CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)
+                // En session, ni accueil ni page : rien ne se redessine au-dessus de l'image.
+                if !stage.inside, app.consoleSession == nil {
+                    TouchPages(app: app, stage: stage, found: found, layout: layout, dark: dark).zIndex(2)
+                }
+            }
+            // Sa taille est celle de l'écran, quoi qu'elle contienne.
+            .frame(width: full.width, height: full.height, alignment: .topLeading)
+            .environment(\.knUnit, layout.unit)
+            .coordinateSpace(.named(KNStage.space))
+            .ignoresSafeArea()
+        }
+        // Le clavier passe par-dessus : une page qui en a besoin fait elle-même de la place.
+        .ignoresSafeArea(.keyboard)
+        .environment(\.knCommands, commands)
+        #if DEBUG
+        .transformEnvironment(\.knFrozen) { if let i = app.vitrineInstant { $0 = i } }
+        #endif
+        .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
+        .onAppear { app.stageAppeared() }
+    }
+
+    private var dark: Bool { scheme == .dark }
+}
+
+private extension EdgeInsets {
+    /// Couché, l'encoche n'est que d'un côté pour le système ; le dessin garde la même marge des deux.
+    func filled(_ size: CGSize) -> EdgeInsets {
+        guard size.width > size.height, size.height < 560 else { return self }
+        let side = max(leading, trailing)
+        return EdgeInsets(top: top, leading: side, bottom: bottom, trailing: side)
+    }
+}
+
+/// Ce qui se lit devant le bloc : l'accueil, la connexion, un échec, les feuilles.
+struct TouchPages: View {
+    @ObservedObject var app: AppModel
+    @ObservedObject var stage: StageDirector
+    @ObservedObject var found: FoundComputers
+    let layout: TouchLayout
+    let dark: Bool
+    @Environment(\.knCommands) private var commands
+
+    var body: some View {
+        let board = HomeBoard(app: app, found: found, dark: dark || console)
+        let scene = scene(board), picture = scene.picture != nil
+        ZStack(alignment: .topLeading) {
+            home(board)
+                .opacity(stage.homeShown ? 1 : 0)
+                .allowsHitTesting(stage.homeShown)
+                .accessibilityHidden(!stage.homeShown || app.panel != nil)
+                .knTheme(board.tint, overPicture: picture)
+            if let s = app.session { SessionPage(session: s, layout: layout, stage: stage).knTheme(s.host.crystal, overPicture: picture) }
+            #if DEBUG
+            if let v = app.vitrine { StagePageView(page: v.page, titles: v.titles, layout: layout, stage: stage).knTheme(board.tint, overPicture: picture) }
+            #endif
+            HomeMenus(app: app, layout: layout).knTheme(board.tint)
+            PanelLayer(app: app, layout: layout).knTheme(board.tint)
+            NoticeLayer(app: app, layout: layout).knTheme(board.tint)
+        }
+        .onChange(of: scene, initial: true) { _, s in stage.show(s) }
+        // Le bandeau après un appairage sans compte, dès que la place est libre (Welcome.swift).
+        .task(id: "\(app.welcome.pairedPending?.uuidString ?? "")|\(board.host?.id.uuidString ?? "")|\(board.hero?.banner != nil)") {
+            if let h = board.host { app.welcome.revealPaired(h, stationBanner: app.store.stationBanner(h) != nil) }
+        }
+        // L'écran d'une console est fait pour le fond sombre.
+        .environment(\.colorScheme, dark || console ? .dark : .light)
+    }
+
+    private var console: Bool { app.session == nil && app.playstation.console(app.selected ?? UUID()) != nil }
+
+    @ViewBuilder private func home(_ board: HomeBoard) -> some View {
+        switch app.homePage {
+        case let .password(id) where app.store.host(id) != nil:
+            TouchPassword(host: app.store.host(id)!, app: app, layout: layout, stage: stage)
+        case let .reinstalled(id) where app.store.host(id) != nil:
+            TouchReinstalled(host: app.store.host(id)!, app: app, layout: layout, stage: stage)
+        default:
+            Group {
+                if board.empty { TouchEmpty(app: app, accounts: app.accounts, found: found.newcomers(app.store).first, layout: layout, stage: stage) }
+                else if layout.isPhone { HomePhone(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
+                else if layout.form == .lying { HomeLying(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
+                else { HomeTablet(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
+            }
+            .background { HomeKeys(app: app, board: board) }
+        }
+    }
+
+    private func scene(_ board: HomeBoard) -> BlockScene {
+        if let s = app.session {
+            return BlockScene(id: s.isVisitor ? s.sceneID : s.host.id, tint: s.host.crystal, alive: true, faded: s.problem != nil, dark: dark,
+                              picture: s.isVisitor ? nil : app.store.imagery.cgImage(s.host.id))
+        }
+        #if DEBUG
+        if let v = app.vitrine, let h = board.host {
+            return BlockScene(id: h.id, tint: h.crystal, faded: { if case .problem = v.page { true } else { false } }(), dark: dark, picture: v.picture ?? app.store.imagery.cgImage(h.id))
+        }
+        #endif
+        guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: dark) }
+        switch app.homePage {
+        case .password, .reinstalled: (s.alive, s.faded) = (true, true)
+        default: break
+        }
+        return s
+    }
+}
+
+/// Clavier de l'iPad : ⌘, les réglages, ⌘N l'ajout, les flèches d'un ordinateur à l'autre.
+private struct HomeKeys: View {
+    let app: AppModel
+    let board: HomeBoard
+    var body: some View {
+        ZStack {
+            Button("Réglages") { if let h = board.host { app.openSettings(h) } else { app.sheet = .appSettings } }.keyboardShortcut(",", modifiers: .command)
+            Button(LinkText.addTitle) { app.add() }.keyboardShortcut("n", modifiers: .command)
+            Button("Ordinateur précédent") { move(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
+            Button("Ordinateur suivant") { move(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+        .disabled(app.inSession || app.panel != nil)
+    }
+
+    private func move(_ step: Int) {
+        let i = board.index + step
+        if app.sheet == nil, board.items.indices.contains(i) { app.choose(board.items[i].id) }
+    }
+}

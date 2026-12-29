@@ -14,6 +14,7 @@ public enum RealNetwork {
     /// Tout le réseau. Faux en démonstration.
     public static var allowed: Bool {
         !UserDefaults.standard.bool(forKey: "demo") && ProcessInfo.processInfo.environment["KYBERNOW_VITRINE"] == nil && ProcessInfo.processInfo.environment["KYBERNOW_VITRINE_LISTE"] == nil
+            && ProcessInfo.processInfo.environment["KYBERNOW_VITRINE_SUITE"] == nil
     }
     #else
     static let trial: String? = nil
