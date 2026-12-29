@@ -17,6 +17,23 @@ enum VitrinePret {
             || ["pret.hote.session.annule", "pret.hote.session.occupe", "pret.hote.app.libre", "pret.hote.app.hors"].contains(id))
     }
 
+    /// Un moment ou une fin, chez l'ami ; nil : ce n'en est pas un.
+    static func page(_ what: String, _ picture: CGImage?) -> StagePage? {
+        let h = "Camille", computer = LendText.computerOf(h), none: () -> Void = {}, close = HomeAction(id: "close", title: lend("close"), run: none)
+        switch what {
+        case "demande": return .lend(.waiting(h, computer: computer, since: Date().addingTimeInterval(-0.4), cancel: none))
+        case "creneau": return .lend(.preparing(computer: computer, cancel: none))
+        case "refus": return .lend(.declined(h, computer: computer, close: close))
+        case "muet": return .lend(.unanswered(h, computer: computer, again: none, close: close))
+        case "fin": return .farewell(.init(title: lend("tookBackTheComputer", ["h": h]), text: lend("yourGamesAreClosedSee", ["a": "Sam"]), actions: [close]), picture)
+        case "rendu": return .farewell(.init(title: LendFarewell.gaveBack, text: lend("yourGamesAreClosedSee", ["a": "Sam"]), actions: [close]), picture)
+        case "coupure": return .farewell(.init(title: lend("theConnectionDropped"), text: lend("theComputerWillWaitFor", ["t": "%t"]), clock: .init(end: Date().addingTimeInterval(899.6), total: 900),
+                                               actions: [HomeAction(id: "back", title: lend("comeBack"), kind: .primary, run: none), close]), picture)
+        default: return nil
+        }
+    }
+
+    #if os(macOS)
     /// nil : l'accueil, posé.
     static func scene(_ id: String, _ app: AppModel, _ d: VitrineData) -> VitrineScene? {
         let store = app.store, main = d.id("main"), at = Date().addingTimeInterval(117.6)
@@ -76,9 +93,6 @@ enum VitrinePret {
         app.selectedID = joins ? main : c.id
         func status(_ s: LendAvailability) { app.borrowed.demoState(.status(LendStatus(state: s, host: h, computer: "", slot: s == .free ? LendSlot(now: false, next: saturday) : nil)), for: c.id) }
         status(.free)
-        let none: () -> Void = {}, close = HomeAction(id: "close", title: lend("close"), run: none)
-        func stage(_ f: LendFacts) -> VitrineScene { VitrineScenes.lendStage(.lend(f), d) }
-        func bye(_ f: LendFarewell) -> VitrineScene { VitrineScenes.lendStage(.farewell(f, d.game("cap")), d) }
         switch what {
         case "libre": break
         case "occupe": status(.busy)
@@ -92,14 +106,7 @@ enum VitrinePret {
         case "lien": app.journey.lent = LendInvite(json: #"{"host":"192.168.1.24","port":9443,"login":"sam","name":"Camille"}"#)
         case "compte": app.journey.lentAccount = true
         case "invitation": app.journey.demoInvite(d.name("main"))
-        case "demande": return stage(.waiting(h, computer: computer, since: Date().addingTimeInterval(-0.4), cancel: none))
-        case "creneau": return stage(.preparing(computer: computer, cancel: none))
-        case "refus": return stage(.declined(h, computer: computer, close: close))
-        case "muet": return stage(.unanswered(h, computer: computer, again: none, close: close))
-        case "fin": return bye(.init(title: lend("tookBackTheComputer", ["h": h]), text: lend("yourGamesAreClosedSee", ["a": "Sam"]), actions: [close]))
-        case "rendu": return bye(.init(title: LendFarewell.gaveBack, text: lend("yourGamesAreClosedSee", ["a": "Sam"]), actions: [close]))
-        case "coupure": return bye(.init(title: lend("theConnectionDropped"), text: lend("theComputerWillWaitFor", ["t": "%t"]), clock: .init(end: Date().addingTimeInterval(899.6), total: 900),
-                                         actions: [HomeAction(id: "back", title: lend("comeBack"), kind: .primary, run: none), close]))
+        case _ where page(what, nil) != nil: return page(what, d.game("cap")).map { VitrineScenes.lendStage($0, d) }
         default: return nil
         }
         return nil
@@ -109,5 +116,6 @@ enum VitrinePret {
         let c = Calendar.current, day = c.nextDate(after: .now, matching: DateComponents(weekday: 7), matchingPolicy: .nextTime) ?? .now
         return LendPeriod(start: c.date(bySettingHour: 14, minute: 0, second: 0, of: day)!, end: c.date(bySettingHour: 18, minute: 0, second: 0, of: day)!)
     }
+    #endif
 }
 #endif

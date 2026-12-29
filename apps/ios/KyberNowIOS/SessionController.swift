@@ -107,6 +107,12 @@ final class SessionController: SessionModel {
 
     /// La scène de l'app : le bloc s'ouvre sur l'image, et se referme sur elle.
     private var stage: StageDirector? { AppModel.shared?.stage }
+    /// L'emprunt : une réponse de l'hôte, ou sa fin, plein cadre.
+    @Published private var lendPage: StagePage?
+    /// La demande est partie à cette heure : le temps qui reste se compte ici.
+    private let askedAt = Date()
+    /// La dernière image d'un emprunt, gardée pour sa fin.
+    private var farewell: CGImage?
     /// L'échec affiché, et quoi faire.
     @Published private(set) var problem: SessionProblem?
     /// Les trois étapes de la connexion (docs/plongee.md, « Les étapes ») : un
@@ -396,9 +402,15 @@ final class SessionController: SessionModel {
 
     /// La page à côté du bloc.
     var stagePage: StagePage {
+        if let lendPage { return lendPage }
         if let problem { return .problem(problem) }
         guard revealedAt == nil else { return .none }
         switch phase {
+        case .preparing where borrowFlow != nil && loan == nil:
+            // L'emprunt d'abord : l'hôte, ou l'ordinateur qui se prépare.
+            let stop: () -> Void = { [weak self] in self?.end() }
+            if case let .waiting(h)? = borrowFlow?.state { return .lend(.waiting(h, computer: title, since: askedAt, cancel: stop)) }
+            return .lend(.preparing(computer: title, cancel: stop))
         case .preparing, .connecting, .starting:
             return .steps(ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep) { [weak self] in self?.end() })
         default: return .none
@@ -409,6 +421,30 @@ final class SessionController: SessionModel {
     private var firstStep: String? {
         if case let .waiting(host)? = borrowFlow?.state { return LendText.waiting(host) }
         return isBorrower ? LendText.preparing : nil
+    }
+
+    /// L'emprunt refusé, resté sans réponse, ou fini. nil : une autre panne, que son message dit mieux.
+    private func lendFinished(_ reason: String) -> StagePage? {
+        let h = lendHost, close = HomeAction(id: "close", title: lend("close")) { [weak self] in self?.dismissFailure() }
+        if loan == nil {
+            switch borrowFlow?.failure {
+            case .refused?: return .lend(.declined(h, computer: title, close: close))
+            case .expired?: return .lend(.unanswered(h, computer: title, again: { [weak self] in self?.comeBack() }, close: close))
+            // On revenait, et le code ne sert plus : le prêt a fini entre-temps.
+            case .noCode? where borrowSource?.returning == true: return .farewell(LendFarewell(title: String(localized: "Le prêt est terminé.").replacingOccurrences(of: "'", with: "’"), actions: [close]), farewell)
+            default: return nil
+            }
+        }
+        // Le nom de l'appareil n'est pas un prénom : la phrase s'arrête avant « À bientôt ».
+        let name = borrowSource?.name ?? "", whole = lend("yourGamesAreClosedSee", ["a": name])
+        let bye = name.isEmpty || name == GuestName.deviceName ? whole.range(of: ". ").map { String(whole[..<$0.lowerBound]) + "." } ?? whole : whole
+        if let text = lendEndText {
+            let said = switch lendEnd { case .takenBack?: lend("tookBackTheComputer", ["h": h]); case .left?: LendFarewell.gaveBack; default: text.replacingOccurrences(of: "'", with: "’") }
+            return .farewell(LendFarewell(title: said, text: bye, actions: [close]), farewell)
+        }
+        guard canComeBack else { return nil }
+        return .farewell(LendFarewell(title: lend("theConnectionDropped"), text: lend("theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
+                                      actions: [HomeAction(id: "back", title: lend("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
 
     /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
@@ -437,6 +473,7 @@ final class SessionController: SessionModel {
             return
         }
         if isBorrower {
+            if let page = lendFinished(String(reason)) { lendPage = page; return }
             let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
             if let text = lendEndText {
                 problem = .ended(name, sentence: text, lead: canComeBack ? LendText.comeBackHint : nil, actions: canComeBack ? [back, home] : [home])
@@ -1393,6 +1430,7 @@ final class SessionController: SessionModel {
     override func fail(_ message: String) {
         KyberLog.app.error("session : \(message, privacy: .public)")
         GamepadBridge.shared.onMenuRequest = nil
+        if isBorrower, revealedAt != nil { farewell = engine?.snapshot(maxWidth: 1600) }
         tearDown()
         barOpen = false
         shortcuts = nil

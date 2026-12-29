@@ -235,6 +235,9 @@ enum TouchVitrine {
         case "ajouter.p1": app.homePage = .password(d.id("main"))
         case "ajouter.p2": app.homePage = .reinstalled(d.id("main"))
         case "ajouter.a4": app.journey.pose(.scan)
+        case _ where id.hasPrefix("pret.ami.tel."):
+            guard let page = VitrinePret.page(String(id.dropFirst("pret.ami.tel.".count)), d.game("cap")) else { return nil }
+            return session(page)
         default:
             // Les parcours : les mêmes valeurs que sur le Mac.
             var key = full

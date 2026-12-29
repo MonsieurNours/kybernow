@@ -95,6 +95,19 @@ struct TouchLayout: Equatable {
         return .init(x: form == .phone ? size.width / 2 : p.x, y: p.y, side: b.side * unit)
     }
 
+    /// Le cadre d'un moment du prêt (maquettes : `.h-col`).
+    var lend: CGRect {
+        switch form {
+        case .phone:
+            let side = (size.width - width) / 2 + 24 * unit, y = origin.y + 392 * unit
+            return CGRect(x: side, y: y, width: size.width - 2 * side, height: max(0, size.height - y - max(insets.bottom, 16 * unit)))
+        case .tabletUp:
+            let p = point(60, 600)
+            return CGRect(x: p.x, y: p.y, width: 700 * unit, height: max(0, size.height - p.y - 40 * unit))
+        default: return journey(small: false)
+        }
+    }
+
     /// Une page sans le bloc : il attend juste au-dessus de l'écran.
     var away: CrystalBlock.Place { .init(x: size.width / 2, y: -140 * unit, side: 104 * unit) }
 

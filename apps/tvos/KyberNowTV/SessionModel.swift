@@ -150,6 +150,8 @@ class SessionModel: ObservableObject {
     @Published var lendNotice: LendNotice?
     /// La raison d'une fin par le prêt (« {hôte} a repris l'ordinateur. »).
     @Published var lendEndText: String?
+    /// Repris par l'hôte, rendu, ou fini.
+    private(set) var lendEnd: LendEnd?
     /// « Rendre l'ordinateur à {hôte} ? » est posé.
     @Published var giveBackAsked = false
     /// L'ami rend l'ordinateur : la fin est voulue.
@@ -781,6 +783,7 @@ class SessionModel: ObservableObject {
     /// voulue ; sinon son texte reste à l'écran.
     private func lendEnded(_ end: LendEnd, text: String) {
         guard isBorrower else { return }
+        lendEnd = end
         if end == .left {
             // Rendu ici : fin voulue. Rendu depuis le lanceur, sur l'ordinateur :
             // « Vous avez rendu l'ordinateur. » reste à l'écran, comme les autres fins.
