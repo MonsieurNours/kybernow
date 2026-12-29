@@ -21,7 +21,7 @@ KyberNow Link on Android: a single app for phone, tablet, TV (Android TV, Google
 
 ## 0.90 redesign
 
-The app is moving to the 0.90 interface ([mockups](../../docs/refonte-0.90/)), screen by screen. Done: home, connection, failures, the in-session controls and the end of a session. The other screens keep their old look, on top of the new background.
+The app is moving to the 0.90 interface ([mockups](../../docs/refonte-0.90/)), screen by screen. Every screen of the app has moved. In a session, the borrower's panel, the shortcuts of a PlayStation game and the row of keys still use pieces of the old look (`ui/Theme.kt`).
 
 - **Components** (`ui/cristal/`): light and dark theme (the system's appearance, always dark on a TV), the computer's tint, text, buttons, sheets, pages. `KText` draws its own lines, at the mockups' measurements (its colour comes from a one-pixel texture: from the paint, Android would thicken light letters and thin dark ones, 10% of ink apart); a test reads the number of lines and any truncation through `DrawnText`. On a TV, everything is measured on 1,920 points of width (`TvUnits`).
 - **Home** (`ui/home/`): `HomeFacts.kt` turns the app's state into what is shown (`StageItem`), then `PhoneHome`, `WideHome` (tablet, DeX, phone on its side) or `TvHome` draws it. One block for the whole life of the app (`HomeBlock`).
@@ -95,11 +95,32 @@ New, depending on what the Station allows this device ([docs/droits.md](../../do
 
 **On TV**: three levels (section, setting, decision), the preview always on the right. One diagram per section (`TvScheme.kt`) shows the state of the settings, and the aimed choice before it is taken.
 
+**First steps** (`ui/start/`): one page at a time, next to the home block, which says how far along you are (`StartPage`, `Mood`: off, the beam moving forward, lit, slightly open). The pages only show; the sequence and the exchanges stay in `ui/add/AddHostScreen.kt`, `ui/share/JoinScreen.kt`, `ui/account/AccountScreens.kt` and `ui/playstation/PsAdd.kt`.
+
+| Before | Now |
+| --- | --- |
+| "Add", tabs for Network, Address, QR code, friend account, PlayStation | One list: the computers on this network, then "Scan a QR code", "Enter an address", "Connect an account", "Join with a code", "With a friend account", "Add a PlayStation console" |
+| The code sent to every Station on the network | The code sent **only to the computer you tapped**, which shows it for comparison |
+| Username and password right away | "I'm not at the computer": its fingerprint first, to compare with the one in Admin, then the username. Nothing is sent before "They match" |
+| An Admin link or QR code | The username right away (the fingerprint comes from Admin; a link without one asks to compare it first); no request leaves on its own. A new link keeps nothing from the previous one |
+| The network list | For half a second after each change it takes no press: a computer that appears never takes the place of the one being touched. The same computer (same fingerprint) is never added twice |
+| "Join", Code or QR code | The code, with "Scan a QR code instead" below; a refusal and no answer from the host have their own page, with "Ask again" |
+| TV code, relay, access request | One page each; "Another relay" leads to the access request when the relay chooses its devices |
+| "Manage account" on TV (dialog) | A page with the QR code; "Sign out" asks for confirmation |
+| PlayStation tab | Its own pages: consoles, accounts, code, "Paired", send, receive |
+| Settings of a console | The same page as a computer's settings: Picture, Keyboard and mouse, Controller, Console |
+| Controller test | Four player slots, the drawn controller that lights up, "Try every button" (the buttons then no longer drive the app; hold B for one second to finish), "Test rumble" (one motor, the other, both) |
+| Notice of Stations to update | A dialog; the same choices |
+
+**Startup** (`ui/home/Startup.kt`; [docs/mouvement.md](../../docs/mouvement.md), "Démarrage"): Android first shows the unlit block, in the system's theme, always dark on a TV; before Android 12, it is the window's background. The app shows the same picture in the same place until the block has drawn, then the block lights up and moves to its place while home appears: 640 ms, 560 on the first opening. Home responds as soon as it can be seen. Started from the Android TV row, the app opens the computer without showing home. Reduced motion: a 200 ms fade. "Reading your computers…", designed for a slow start, does not exist here: the list is read before the first frame.
+
+**Icon, banner and startup picture**: taken from `brand/v3/produits` at build time (`knResources`, `app/build.gradle.kts`). Nothing is copied into `res/`.
+
 **Showcase and bench**: `VitrineActivity` (Debug only) shows each screen with the mockups' data; [tests/maquettes](../../tests/maquettes/README.en.md) photographs and compares it (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) plays the transition in front of a fake video and logs late frames and leftover views.
 
 **Trial APK next to the app**: `./gradlew :app:assembleEssai` (another identifier, another name, its own `kybernow-essai://` links, no x86_64 and no self-update, signed with the debug key; the browser therefore returns to the installed app after signing in to an account).
 
-**Test status** (28/12/2026): JVM tests, bench, and Android 17, Android 10 and Android TV 14 emulators. **Never tried with a Station, nor on a device**; the in-session controls were only tried with a made-up session.
+**Test status** (29/12/2026): JVM tests, bench, and Android 17, Android 10 and Android TV 14 emulators; connection, session, menus and drops with a Linux Station in a VM. **Never tried on a device.** The first steps were only seen in the showcase and the tests: adding, sharing, accounts and consoles still have to be tried with a real Station, a real relay and a real console.
 
 ## What the app does
 
@@ -197,7 +218,7 @@ Contract: [docs/playstation.en.md](../../docs/playstation.en.md); texts: [docs/l
 
 - **Home**: one card per paired console in the computers' row, after them (name, “PS5”, state: “On”, “In rest mode”, “Offline”, “Searching…”, “Away from home”); consoles found but not paired yet: “On your network”, which opens pairing (also on the welcome screen). The chosen console: state, name, model, game running, “Play”, “Wake and play” (“Waking the console…”), “Connecting to the console…” away from home, account chip (several paired accounts), “HDR” chip (HDR10 screen and HEVC Main10 HDR10 decoder only, on the first time; inactive with the reason on a PS4 or in H.264), “Auto” or “Custom” chip, “Settings for {name}” gear.
 - **Search** (`playstation/PlayStations.kt`): every 3 s while the home or add screen is shown, by broadcast (ports 9302 and 987) and directly to remembered addresses, **holding the Wi-Fi multicast lock** (`WifiManager.MulticastLock`); no answer for 12 s: offline. A console that changes address or name is followed.
-- **Adding**: “Add a computer or a console”, “PlayStation” tab after “With a friend account”: PlayStation Network accounts (online ID, “{n} consoles”, “Rename”, “Remove” with link-ui's confirmation), “Add an account”, “Send to a device” (phone and tablet), “Receive from another device” (all; on a TV with no account, first and right away), “Consoles on this network” (“Pair”, “Paired: {online IDs}”, “Pair with another account”). The “Address” tab looks for a console first (1.5 s), then the Station; the port is only asked for a computer. The address of a console that answers is remembered.
+- **Adding**: “Add a computer or a console”, “PlayStation” page: PlayStation Network accounts (online ID, “{n} consoles”, “Rename”, “Remove” with link-ui's confirmation), “Add an account”, “Send to a device” (phone and tablet), “Receive from another device” (all; on a TV with no account, first and right away), “Consoles on this network” (“Pair”, “Paired: {online IDs}”, “Pair with another account”). The “Address” tab looks for a console first (1.5 s), then the Station; the port is only asked for a computer. The address of a console that answers is remembered.
 - **Pairing**: “Which account?” (two accounts or more), Sony sign-in in a WebView (phone, tablet; cookies cleared before and after, the redirect address stops the page and the core reads the ID and online ID), “Enter the ID by hand” (base64 ID, name), then the 8-digit code and link-ui's refusals. On the TV, no browser: “Receive from another device” and the ID by hand.
 - **Accounts and pairings** (`playstation/PsStore.kt`): preferences for the list, IDs and pairings encrypted with an Android Keystore key (`kybernow-playstation`), under the Apple apps' iCloud Keychain names (`account.<uuid>`, `<HOSTID>.<uuid>`). Removing an account removes its pairings; a console with no pairing left goes. Never logged.
 - **Several devices** (`playstation/Handoff.kt`): the contract's bundle (accounts with ID, consoles, pairings, Stations that see them), encrypted by the core (`playstation::handoff`, SPAKE2 over the 6-digit code); platform announced as `android` or `androidtv`. Tolerant reading (pairings as text or object, webOS's array, `account` instead of `psn_id`). Merged without duplicates (same account ID, same console).
@@ -208,7 +229,7 @@ Contract: [docs/playstation.en.md](../../docs/playstation.en.md); texts: [docs/l
 - **Settings for {name}** (`ui/settings/PsSettings.kt`): resolution, frame rate, bitrate, format (inactive on a PS4), “Rumble” and “Adaptive triggers” intensities (right away during a game), the mouse (right stick, sensitivity, starting response, minimum tilt, inverted axis), one line per controller action with its keys (“+”, a key or a click; Backspace removes), “Default layout”, “Remove the console”. No full screen or upscaling (Android is always full screen; MetalFX upscaling is Apple-only).
 - **Away from home**: on each poll of a computer on the network, its consoles (`GET /api/consoles`, once a minute at most); a console that doesn't answer and that a Station reachable only through the relay sees is “Away from home”; “Play” reaches the Station (the core's `Remote`, heartbeat every 10 s for the length of the game), reads the state through the tunnel, wakes the console if needed, then the game goes through the tunnel (1,200-byte packets). Refusals: a computer's relay texts with the Station's name, or “The console isn't answering.”.
 
-Text differences: the “No console found…” help points to the “Address” tab (its name on Android), and the “Address” tab says the port is only for a computer. Not yet: the Android TV home row (no consoles), “Settings for {name}” in the game bar (settings open from the home), the mouse hints (“Click the picture…”), the touchpad on the on-screen controller.
+Text differences: the help shown when no console is found points to “Enter an address”. Not yet: the Android TV home row (no consoles), “Settings for {name}” in the game bar (settings open from the home), the mouse hints (“Click the picture…”), the touchpad on the on-screen controller.
 
 **Tests (03/11/2026)**: built (arm64 native library, checked for armv7 and x86_64; debug APK) and tried on the emulator (Pixel, Android 16, the emulator's network behind the Mac's address translation): the PlayStation tab, “Receive from another device” (code shown, the core listening), “Address” with the PS5 Pro's address (found in rest mode, pairing opens at the Account step), Sony's sign-in page in the WebView (shown; no sign-in made). Broadcast search doesn't cross the emulator's address translation. **Not tried yet**: a pairing (the PS5 Pro needs pairing again, by the author), a game (picture, sound, HDR, controllers, rumble, console keyboard), device-to-device sending end to end, the relay, and all of that on a real phone, tablet or the Shield.
 

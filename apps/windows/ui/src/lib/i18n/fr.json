@@ -75,6 +75,7 @@
     "compare_admin": "Comparez avec ce qu’affiche Admin"
   },
   "settings": {
+    "pad_not_here": "pas sur cet ordinateur",
     "settings_of": "Réglages de",
     "rubrics": "Rubriques",
     "rubric": {},

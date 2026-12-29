@@ -668,6 +668,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
             microphone: false,
             // « Pression » au départ, choix gardé le temps de la session.
             pen: Default::default(),
+            pad_view: Default::default(),
             follow_window: false,
             // L'avis des raccourcis à la première image, comme pour l'hôte.
             layout,

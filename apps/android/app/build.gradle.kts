@@ -30,7 +30,10 @@ android {
         targetSdk = 36
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
         versionName = kyberNowVersion
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // Seulement les processeurs dont libkybernow.so est là : avec les seules bibliothèques d'Android, l'app s'installerait sur un
+        // appareil Intel et tomberait au lancement. Aucune (essais JVM, CI) : la liste entière, rien n'est assemblé.
+        val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        ndk { abiFilters += abis.filter { file("src/main/jniLibs/$it/libkybernow.so").exists() }.ifEmpty { abis } }
         // Mises à jour par GitHub (update/Updates.kt) : oui partout, sauf la version Google Play.
         buildConfigField("boolean", "SELF_UPDATE", "true")
         // Les liens que l'app ouvre (« kybernow://… ») : à part pour l'APK d'essai, sinon Android demanderait laquelle ouvrir.
@@ -39,6 +42,16 @@ android {
         // APK d'essai (scripts/release-apk.sh --essai) : son nom dans « À propos » et au journal ; vide partout ailleurs.
         val trial = System.getenv("KYBERNOW_ESSAI").orEmpty().filter { it.isLetterOrDigit() || it in " .-_" }
         buildConfigField("String", "TRIAL", "\"$trial\"")
+        // Aperçu d'une grande version (scripts/release-apk.sh --apercu « 0.90 essai 4 ») : l'app elle-même, sous son identifiant et sa
+        // clé, posée par-dessus la version publiée. Son numéro (8000 et plus) passe après 0.13.x (13xx) et avant 0.90.0 (9000), qui
+        // s'installera donc par-dessus. Elle ne se met pas à jour seule : elle proposerait de revenir à la version publiée.
+        val preview = System.getenv("KYBERNOW_APERCU").orEmpty().filter { it.isLetterOrDigit() || it in " .-_" }
+        buildConfigField("String", "BASE_VERSION", "\"$kyberNowVersion\"")
+        if (preview.isNotBlank()) {
+            versionName = preview
+            versionCode = 8000 + (preview.takeLastWhile(Char::isDigit).toIntOrNull()?.takeIf { it in 1..899 } ?: error("--apercu : le nom finit par un numéro de 1 à 899"))
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+        }
     }
 
     // Signature de publication : keystore donné par l'environnement
@@ -79,7 +92,6 @@ android {
             manifestPlaceholders["link"] = "kybernow-essai"
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("boolean", "SELF_UPDATE", "false")
-            ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
 
@@ -98,6 +110,16 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
+    }
+}
+
+// L'APK d'essai sans x86_64 : la bibliothèque de l'app n'y est pas, il s'y installerait pour planter. (Les filtres d'un type de
+// construction s'ajoutent à ceux de defaultConfig, ils ne les remplacent pas.)
+androidComponents {
+    onVariants(selector().withBuildType("essai")) {
+        it.packaging.jniLibs.excludes.add("lib/x86_64/**")
+        // Un numéro de plus à chaque APK d'essai (-PnumeroEssai=4) : sans lui, un lanceur de télé peut garder l'ancienne bannière.
+        providers.gradleProperty("numeroEssai").orNull?.toIntOrNull()?.let { n -> it.outputs.forEach { o -> o.versionCode.set((o.versionCode.get() ?: 0) * 100 + n) } }
     }
 }
 
@@ -127,8 +149,18 @@ val knAssets by tasks.registering(Gather::class) {
     from.from(plan.map { it.values.flatten() })
 }
 val knResources by tasks.registering(Gather::class) {
-    val drawables = repository.resolve("brand/v3/produits/android/res/drawable")
-    plan.set(mapOf("drawable" to drawables.listFiles { f -> f.name.startsWith("kn_mark_link_") || f.name.startsWith("kn_mark_kybernow_") || f.name.startsWith("kn_logo_") }.orEmpty().sorted()))
+    val brand = repository.resolve("brand/v3/produits/android/res")
+    val splash = repository.resolve("brand/v3/produits/demarrage/android/res")
+    fun files(dir: File) = dir.listFiles { f -> f.isFile && !f.name.startsWith(".") }.orEmpty().sorted()
+    val marks = listOf("kn_mark_link_", "kn_mark_kybernow_", "kn_logo_", "ic_launcher_")
+    // Symboles, logos, icône et bannière de la 0.90 ; l'image fixe du démarrage, claire, sombre et pour la télé.
+    plan.set(
+        splash.listFiles { f -> f.isDirectory }.orEmpty().sorted().associate { it.name to files(it) } + mapOf(
+            "drawable" to files(brand.resolve("drawable")).filter { f -> marks.any(f.name::startsWith) },
+            "drawable-xhdpi" to files(brand.resolve("drawable-xhdpi")) + files(splash.resolve("drawable-xhdpi")),
+            "mipmap-anydpi-v26" to files(brand.resolve("mipmap-anydpi-v26")),
+        ),
+    )
     from.from(plan.map { it.values.flatten() })
 }
 androidComponents.onVariants { v ->

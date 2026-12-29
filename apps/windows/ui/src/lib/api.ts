@@ -64,6 +64,8 @@ export type Settings = {
   vsync: boolean
   mouse: 'auto' | 'bureau' | 'jeu'
   gamepad: 'xbox360' | 'fidele'
+  /** « Manette vue par les jeux » ; absent : repris de `gamepad` (lib/pads.ts). */
+  pad_view?: 'auto' | 'dualsense' | 'xbox' | 'asis'
   clipboard: boolean
   /** « Définition de la caméra » (docs/webcam.md) : 1080p, sinon 720p. */
   camera_1080?: boolean

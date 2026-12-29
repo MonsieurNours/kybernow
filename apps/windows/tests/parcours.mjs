@@ -194,6 +194,29 @@ const essais = {
     assert.match(vu, /Aucune console/)
     assert.doesNotMatch(vu, /\b[a-z]+\.[a-z]+[A-Z]\w+/)
   },
+  'Manette vue par les jeux : l’ancien choix repris, et seulement ce que dit l’ordinateur': async () => {
+    const vu = await p.js(`(() => {
+      const { checked, kept, padLine, padRows } = essai.pads
+      const f = (works, why) => [{ key: 'gyroscope', works, why }, { key: 'lightbar', works, why }]
+      const de = (seen, features) => ({ view: 'auto', dualsense: null, pads: [{ id: 7, seen, features }] })
+      const ligne = (c) => { const l = padLine({ id: 7, name: 'DualSense' }, 0, 'auto', c, true, ' : '); return [l.detail, (l.works ?? []).map((w) => [w.label, w.ok, w.note ?? ''])] }
+      return {
+        repris: [checked({ gamepad: 'xbox360' }), checked({ gamepad: 'fidele' }), checked({ gamepad: 'fidele', pad_view: 'xbox' }), checked({ gamepad: 'xbox360', pad_view: 'asis' })],
+        garde: kept('dualsense'),
+        oui: ligne(de('dualsense', f(true, null))), xbox: ligne(de('xbox', f(false, 'xbox'))), sans: ligne(de('dualshock4', f(false, 'computer'))), muette: ligne(de(null, f(false, null))), attend: ligne(null),
+        reglages: [padRows(de('xbox', f(false, 'xbox'))), padRows(de(null, f(false, null))), padRows(null)],
+        invite: padLine({ id: 7, name: '' }, 1, 'auto', null, false, ' : ').seen ?? null,
+      } })()`)
+    assert.deepEqual(vu.repris, ['auto', 'dualsense', 'xbox', 'dualsense'])
+    assert.deepEqual(vu.garde, { pad_view: 'dualsense', gamepad: 'fidele' })
+    assert.deepEqual(vu.oui, ['Joueur 1 · Vue par les jeux : DualSense', [['Gyroscope', true, ''], ['Vibrations', true, '']]])
+    assert.deepEqual(vu.xbox, ['Joueur 1 · Vue par les jeux : Xbox', [['Gyroscope', false, 'pas en Xbox'], ['Vibrations', true, '']]])
+    assert.deepEqual(vu.sans, ['Joueur 1 · Vue par les jeux : DualShock 4', [['Gyroscope', false, 'pas sur cet ordinateur'], ['Vibrations', true, '']]])
+    // Une Station d'avant ne dit rien : le choix, et aucune promesse.
+    assert.deepEqual([vu.muette, vu.attend], [['Joueur 1 · Vue par les jeux : Auto', []], ['Joueur 1 · Vue par les jeux : Auto', []]])
+    assert.deepEqual(vu.reglages, [[{ row: 0, works: true }, { row: 1, works: true }, { row: 2, works: false }], null, null])
+    assert.equal(vu.invite, null)
+  },
   'Sons : rien de lu ni d’ouvert s’ils sont coupés, un seul à la fois, deux demandes en une': async () => {
     const vu = await p.js(`(async () => {
       const faits = []; let etat = 'suspended'

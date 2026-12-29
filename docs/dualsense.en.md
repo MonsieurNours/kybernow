@@ -20,7 +20,19 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 | Battery | yes | yes | yes | yes |
 | HD haptics, speaker | no | no | no | depends on the driver |
 
-Mac and Windows get it through the core's controller reader; the other apps, in the next step.
+| Device | Gyroscope | Touchpad | Adaptive triggers | Light | Battery |
+|---|---|---|---|---|---|
+| Mac, Windows (the core's reader, SDL) | yes | yes | yes | yes | yes |
+| Linux, Steam Deck, Raspberry Pi (SDL) | yes | yes | yes, if SDL reads the controller through `hidraw` | yes | yes |
+| iPhone, iPad, Apple TV (GameController) | yes | yes | yes; bow, gallop and machine leave the trigger free | yes | yes |
+| Android 12 and later | yes | no: Android makes it a separate mouse | no: no interface for apps | yes | yes |
+| Android 10 and 11 | no | no | no | no | no |
+| LG TV | depends on what webOS lets SDL read, never checked | same | same | same | same |
+| Browser | no, see below | no | no | no | no |
+
+**App in the background.** On iPhone, iPad and Apple TV, the triggers and light are given back to the controller, then taken again on return: the app keeps the game's last request, which the computer would not repeat. On Android, the sensors switch off as soon as the app loses the screen or the focus, and on again on return. The battery is read again there every minute. On every device, a controller used as a mouse sends neither motions nor touchpad to the game.
+
+A DualShock 4 gives its gyroscope, touchpad and light the same way. An Xbox controller shown as a DualSense keeps what it has: its buttons and its rumble.
 
 **Sound.** A DualSense plugged in by cable is also a sound card: speaker (channels 1 and 2), HD haptics (channels 3 and 4), microphone, headphone jack. Neither uhid nor CoreHID creates a sound card.
 
@@ -34,11 +46,13 @@ Mac and Windows get it through the core's controller reader; the other apps, in 
 
 The choice is made in the app, by announcing to the computer which controller to create (`apps/core/src/input/pad_view.rs`). So it also works with 0.13.5 Stations, and changes in the middle of a session.
 
-- **Auto**: a PlayStation controller stays a DualSense if the computer can create one; otherwise it becomes an Xbox controller, like all the others. On Windows without a driver it is therefore Xbox, which every game knows.
+- **Auto**: a PlayStation controller stays a DualSense if the computer says it can create one; otherwise it becomes an Xbox controller, like all the others. On Windows without a driver it is therefore Xbox, which every game knows. With a 0.13.5 Station too, which says nothing, even on Mac and Linux: its DualSense has neither sensors nor triggers, and on Linux some games take cross for square.
 - **DualSense**: every controller shows as a DualSense; on Windows without a driver, as a DualShock 4, with gyroscope, touchpad and light.
 - **Xbox**: all of them as Xbox.
 
-As long as an app only has the former setting (“Xbox 360” or “Faithful”), nothing changes for it. The Station says what it can do in `gamepads.dualsense` of `GET /api/stream/info`, then at the start of the session; the session's word prevails. “Auto per game” does not exist: the computer does not know in advance what a game knows.
+**The former setting** (“Xbox 360” or “Faithful”) is carried over once (`PadView::from_former`). “Xbox 360”, which was the default, becomes “Auto”. “Faithful” was a choice: it stays (`asis`), shows as “DualSense”, and a PlayStation controller remains one even on Windows without a driver.
+
+As long as an app only has the former setting (“Xbox 360” or “Faithful”), nothing changes for it. The Station says what it can do in `gamepads.dualsense` of `GET /api/stream/info`, read at each connection without delaying it, then at the start of the session; the session's word prevails. “Auto per game” does not exist: the computer does not know in advance what a game knows.
 
 `Session::pad_choice()` (`kn_session_pad_choice_json`, `Native.padChoice`) gives, for each controller, what games see and what works, with the reason otherwise.
 
@@ -60,7 +74,7 @@ Each message carries a whole state: the next one makes up for a lost one.
 
 Nothing is sent without an announcement because a 0.13.5 Station stops on an unknown controller button. The same holds the other way: effects only come after `Caps`, which a 0.13.5 app does not send. Linux gives the controller a colour as soon as it is created, before any game; it is kept and leaves with the answer to `Caps`.
 
-**Rights.** A guest without the controllers neither sends nor receives any of this. Session behind another one, menu open, device gone: fingers lifted, rotation stopped, triggers and light given back to the controller. A motion does not count as presence ([sessions-inactives.en.md](sessions-inactives.en.md)): a controller lying on a table always measures something. A finger or a click does.
+**Rights.** A guest without the controllers neither sends nor receives any of this. Menu open: fingers lifted, rotation stopped. Session behind another one, right withdrawn, device gone: the same, and triggers and light given back to the controller. They are also given back before “Controller seen by games” changes in the middle of a game, when the link starts again, at the end of the session and when quitting the app: the game that held them will not loosen them any more. An effect still on its way to the former controller is ignored. A motion does not count as presence ([sessions-inactives.en.md](sessions-inactives.en.md)): a controller lying on a table always measures something. A finger or a click does.
 
 ## Latency
 

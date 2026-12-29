@@ -22,7 +22,7 @@ use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 
 use kybernow_core::audio::AudioStats;
-use kybernow_core::input::{Clock, InputPipeline, InputPlatform, MonotonicClock, MouseMode, Options, Pasteboard, PenChoice, PenMode, PointerLayer};
+use kybernow_core::input::{Clock, InputPipeline, InputPlatform, MonotonicClock, MouseMode, Options, Pasteboard, PenChoice, PadView, PenMode, PointerLayer};
 use kybernow_core::kynput_rs::Pipeline;
 use kybernow_core::latency::Second;
 use kybernow_core::micro::MicState;
@@ -335,6 +335,8 @@ pub struct HostOptions {
     /// « Stylet » au départ (choix retenu pour l'ordinateur, « Pression » par
     /// défaut) ; ensuite [`SessionHost::set_pen_mode`].
     pub pen: PenMode,
+    /// « Manette vue par les jeux » au départ ; ensuite [`SessionHost::set_pad_view`].
+    pub pad_view: PadView,
     /// « Comme la fenêtre » : l'ordinateur prend la taille de la fenêtre ; ensuite [`SessionHost::follow_window`].
     pub follow_window: bool,
 }
@@ -649,6 +651,19 @@ impl SessionHost {
             }
             None => false,
         }
+    }
+
+    /// « Manette vue par les jeux » : les manettes branchées se reconnectent un instant.
+    pub fn set_pad_view(&self, view: PadView) {
+        if let Some(s) = self.app().and_then(|a| a.current_session()) {
+            log::info!("manette vue par les jeux : {}", view.key());
+            s.set_pad_view(view);
+        }
+    }
+
+    /// Ce que les jeux voient de chaque manette, et ce qui marche ainsi (`PadChoice::ui_json`).
+    pub fn pad_choice(&self) -> Option<serde_json::Value> {
+        self.app().and_then(|a| a.current_session()).map(|s| s.pad_choice().ui_json())
     }
 
     /// Le choix « Stylet » de la session (`None` : pas encore là).
@@ -1203,6 +1218,8 @@ fn run(
     // « Stylet » retenu pour l'ordinateur (« Pression » par défaut) : le cœur le
     // donne à chaque chaîne d'entrées de la session.
     session.set_pen_mode(opts.pen);
+    session.set_pad_view(opts.pad_view);
+    log::info!("manette vue par les jeux : {} au départ", opts.pad_view.key());
     // Avant le premier `prepare`, qui réserve la plus grande taille.
     if opts.follow_window {
         app.follow_window(&session, true);

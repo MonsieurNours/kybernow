@@ -74,6 +74,8 @@ export interface SessionOptions {
   borrow: BorrowStart | null
   /** Ouvert depuis le relais, au nom d'un compte ; avec `guest`, une place dans un partage. */
   screen?: ScreenInfo | null
+  /** Avec `screen` : depuis quand la personne n'a rien touché dans la page (ms). */
+  idle?: () => number
   onEnd: () => void
   /** Un ami : pourquoi le prêt n'a pas pu commencer, ou s'il est fini. */
   onLendEnd: (error: string | null, over: boolean) => void
@@ -130,6 +132,8 @@ export class LiveSession {
    * s'arrête à son prochain `await` au lieu de créer un moteur ou de préparer un écran pour rien. */
   generation = 0
   ended = false
+  /** La fin affichée est une panne (`fail`), et non une fin voulue. */
+  failed = false
   codecList: CodecSupport[] = []
   /** Dernière liste des écrans de l'ordinateur. */
   displays: DisplayInfo[] | null = null
@@ -189,6 +193,7 @@ export class LiveSession {
     this.mic = new SessionMic(this)
     this.controls = new SessionControls(this)
     this.idle = new SessionIdle(this)
+    if (o.screen) this.idle.presence.since(o.idle?.() ?? 0)
     // Signal de vie depuis un Worker : il continue dans un onglet masqué. Celui d'un invité va à
     // `/api/share/beat`, celui d'un ami à `/api/lend/beat`, avec leur secret.
     this.heartbeat = new Heartbeat(
@@ -203,8 +208,8 @@ export class LiveSession {
         // (demande acceptée, code créé depuis cette session, créneau d'un ami).
         else if (r.end) {
           const lentTo = this.hosting?.lentTo()
-          if (this.idle.ended) return this.fail(SessionIdle.endText('host', r.data?.idle))
-          this.fail(lentTo ? t('lend.host.lentComputer', { name: lentTo }) : t('session.error.taken'))
+          if (this.idle.ended) return this.fail(SessionIdle.endText('host', r.data?.idle), '', false)
+          this.fail(lentTo ? t('lend.host.lentComputer', { name: lentTo }) : t('session.error.taken'), '', false)
         } else if (r.status === 200) {
           this.hosting?.onBeat(r.data)
           this.recording.applyBeat(r.data?.recording)
@@ -760,8 +765,10 @@ export class LiveSession {
     void this.restart()
   }
 
-  fail(message: string, detail = '') {
+  /** `failed` faux : une fin voulue (partage arrêté, prêt fini, inactivité), pas une panne. */
+  fail(message: string, detail = '', failed = true) {
     this.generation++
+    this.failed = failed
     this.errorDetail = detail
     this.borrowing?.stopWaiting()
     this.guest?.endSwitch()

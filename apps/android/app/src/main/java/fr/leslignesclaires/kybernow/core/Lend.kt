@@ -90,6 +90,9 @@ enum class LendDuration(val seconds: Long) {
 
         /** Une durée que la Station donne (`code.duration`) ; absente : sans fin. */
         fun of(seconds: Long?) = entries.firstOrNull { it.seconds == (seconds ?: 0L) } ?: OPEN
+
+        /** La durée proposée par l'ordinateur ; une durée que l'app ne connaît pas ne devient jamais « sans fin ». */
+        fun proposed(seconds: Long?) = entries.firstOrNull { it.seconds == (seconds ?: 0L) } ?: DEFAULT
     }
 }
 
@@ -240,6 +243,8 @@ data class LendView(
     val notice: LendNotice? = null,
     val requests: List<LendRequest> = emptyList(),
     val code: LendCodeView? = null,
+    /** La « Durée proposée » d'Admin › Prêt (`proposed_duration` ; nulle : sans fin ; absente : 2 heures). */
+    val proposed: LendDuration = LendDuration.DEFAULT,
 ) {
     /** L'ordinateur est prêté (ou va l'être, ou finit de l'être) : « Prêté à {prénom} ». */
     val lent get() = borrower != null && state != LendHostState.FREE
@@ -258,6 +263,7 @@ data class LendView(
                 notice = LendNotice.parse(o.optJSONObject("notice")),
                 requests = (0 until list.length()).mapNotNull { i -> list.optJSONObject(i)?.let(LendRequest::parse) }.filter { it.id.isNotEmpty() },
                 code = o.optJSONObject("code")?.let { LendCodeView.parse(it, format) },
+                proposed = if (o.has("proposed_duration")) LendDuration.proposed(if (o.isNull("proposed_duration")) null else o.optLong("proposed_duration")) else LendDuration.DEFAULT,
             )
         }
 

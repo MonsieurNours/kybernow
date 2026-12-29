@@ -38,9 +38,11 @@ class CatalogTest {
         File(root, "apps/android/app/src/main/java").walkTopDown().filter { it.extension == "kt" }.forEach { f ->
             val code = f.readText()
             Regex("""\b(?:t|texts\(\))\.(link|session|settings|games|start)\("([^"$]+)"""").findAll(code).filter { !it.groupValues[2].endsWith(".") }.forEach { need(domains.getValue(it.groupValues[1]), it.groupValues[2], f) }
-            // Les raccourcis d'écriture : « s("…") » d'un échec, « u("…") » d'une mise à jour.
-            Regex("""fun ([su])\(k: String, vararg v: Pair<String, String>\) = t\.link\("([a-z.]+)\.[$]k"""").findAll(code).forEach { d ->
-                Regex("""\b${d.groupValues[1]}\("([^"$]+)"""").findAll(code).forEach { need("link", d.groupValues[2] + "." + it.groupValues[1], f) }
+            // Les raccourcis d'écriture, « s("…") », « g("…") » : chacun vaut jusqu'au suivant du même nom.
+            val short = Regex("""fun (\w)\(k: String(?:, vararg v: Pair<String, String>)?\) = t\.(link|session|settings|games|start)\("([\w.]+)\.[$]k"""").findAll(code).toList()
+            for ((i, d) in short.withIndex()) {
+                val end = short.drop(i + 1).firstOrNull { it.groupValues[1] == d.groupValues[1] }?.range?.first ?: code.length
+                Regex("""(?<![\w.])${d.groupValues[1]}\("([\w.]+)"""").findAll(code.substring(d.range.last, end)).filter { it.groupValues[1].last() != '.' }.forEach { need(domains.getValue(d.groupValues[2]), d.groupValues[3] + "." + it.groupValues[1], f) }
             }
         }
         assertEquals("Textes absents", emptySet<String>(), missing)

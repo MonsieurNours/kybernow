@@ -476,6 +476,12 @@ pub fn follow_answer(app: AppHandle, id: String, yes: bool) {
     });
 }
 
+/// Pour les réglages de l'ordinateur : ce que les jeux voient des manettes, s'il est en session.
+#[tauri::command(async)]
+pub fn pad_choice(app: AppHandle, id: String) -> Option<serde_json::Value> {
+    app.state::<UiState>().with_session(&id, |r| r.host.pad_choice()).flatten()
+}
+
 /// `bar-idle` : l'avis de la session `id` à montrer ou à recaler (`IdleNotice::ui_json`), ou à enlever.
 #[derive(Serialize, Clone)]
 pub(super) struct Idle<'a> {
@@ -694,7 +700,11 @@ pub struct BarInfo {
     displays: Vec<DisplayView>,
     shown: Option<u32>,
     monitors: usize,
-    pads: Vec<PadView>,
+    pads: Vec<PadLine>,
+    /// Ce que les jeux voient de chaque manette (`PadChoice::ui_json`).
+    pad_choice: Option<serde_json::Value>,
+    /// Le choix à cocher : `auto`, `dualsense`, `xbox`.
+    pad_view: &'static str,
     pads_ok: bool,
     muted: bool,
     /// « Comme la fenêtre » : la proposition ou la question qui attend.
@@ -717,9 +727,9 @@ struct DisplayView {
 }
 
 #[derive(Serialize)]
-struct PadView {
+struct PadLine {
+    id: u32,
     name: String,
-    sony: bool,
 }
 
 /// Ce que les panneaux d'une session d'hôte montrent ; rien pour un invité, un ami ou une partie.
@@ -744,7 +754,9 @@ pub fn bar_info(app: AppHandle, id: String) -> Result<Option<BarInfo>, String> {
         displays: if virtual_display { Vec::new() } else { displays.into_iter().map(|(id, width, height)| DisplayView { id, width, height }).collect() },
         shown,
         monitors: crate::displays::enumerate().len(),
-        pads: kybernow_core::gamepads::pads().into_iter().map(|p| PadView { sony: p.vendor == Some(0x054C), name: p.name }).collect(),
+        pads: kybernow_core::gamepads::pads().into_iter().map(|p| PadLine { id: p.id, name: p.name }).collect(),
+        pad_choice: state.with_session(&id, |r| r.host.pad_choice()).flatten(),
+        pad_view: settings.pad_view().shown().key(),
         pads_ok: info.as_ref().is_none_or(|i| i.gamepads_available()),
         muted,
         follow: state.with_session(&id, |r| r.events.follow.locked().clone()).flatten(),

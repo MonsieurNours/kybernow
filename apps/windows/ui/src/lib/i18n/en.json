@@ -75,6 +75,7 @@
     "compare_admin": "Compare with what Admin shows"
   },
   "settings": {
+    "pad_not_here": "not on this computer",
     "settings_of": "Settings for",
     "rubrics": "Sections",
     "rubric": {},

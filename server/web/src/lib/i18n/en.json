@@ -15,8 +15,10 @@
       "openAnyway": "Open anyway",
       "lent": "Lent to {name}",
       "lentUntil": "Lent to {name} until {time}",
-      "lentText": "A lent computer can’t be taken back from here.",
-      "nothingKept": "This browser keeps nothing: your choices last until you close this tab.",
+      "lentText": "A lent computer can’t be opened from here. It will come back on this page once given back.",
+      "signOut": "On a shared computer, also sign out of your account, in “Your computers”.",
+      "shared": "This page keeps nothing. On a shared computer, also sign out of your account when you leave.",
+      "nothingKept": "This page keeps nothing: your choices last until you close this tab.",
       "noShare": "No sharing is open on this computer.",
       "cannotRead": "This browser can’t read this computer’s picture. Open it with KyberNow Link.",
       "idle": "Without any action from you, your key will be needed again."
@@ -208,6 +210,10 @@
     "error": "Error {status}",
     "unreachable": "The Station is not responding. Trying again shortly…",
     "language": "Language",
+    "sounds": "Interface sounds",
+    "soundsHelp": "You can turn them off at any time.",
+    "general": "General",
+    "soundsAdmin": "Two knocks when someone asks for access, if nobody is in a session. For this browser.",
     "langAuto": "Auto",
     "langFr": "Français",
     "langEn": "English"
@@ -447,7 +453,7 @@
       "pyrowaveNo": {
         "station": "{name} doesn't offer PyroWave.",
         "off": "PyroWave is turned off on {name}: Admin, Troubleshooting, “Advanced settings”.",
-        "card": "{name}'s graphics card isn't suitable for PyroWave.",
+        "card": "{name}'s graphics card, or its Vulkan driver, isn't suitable for PyroWave.",
         "tool": "{name} couldn't check its graphics card for PyroWave. Reinstall or update its Station.",
         "probing": "Checking PyroWave in this browser…",
         "file": "The PyroWave decoder didn't load. Reload the page.",

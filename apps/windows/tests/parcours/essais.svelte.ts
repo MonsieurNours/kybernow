@@ -6,6 +6,7 @@ import '$cristal/cristal.css'
 import { setAppearance } from '$cristal'
 import { load } from '$cristal/texts'
 import { answerBy, noticeBy } from '../../ui/src/lib/arrivals'
+import * as pads from '../../ui/src/lib/pads'
 import { Sounds } from '../../ui/src/lib/sounds'
 import { Opening } from '../../ui/src/cristal/opening.svelte'
 import { Settled } from '../../ui/src/journey/settled'
@@ -39,6 +40,7 @@ Object.assign(window, {
     noticeBy,
     loans,
     Sounds,
+    pads,
     Opening,
     Settled,
   },

@@ -1,0 +1,40 @@
+// Deux secondes sans image montrée : quand faut-il arrêter, attendre ou redessiner ?
+var failures = 0
+func expect(_ got: ScreenState.Verdict, _ want: ScreenState.Verdict, _ what: String) {
+    if got != want { failures += 1 }
+    print("\(got == want ? "ok      " : "ÉCHEC   ")\(what) : \(got)")
+}
+expect(ScreenState().verdict, .stop, "plein écran, visible, Mac éveillé")
+expect(ScreenState(asleep: true).verdict, .wait, "l'écran dort")
+expect(ScreenState(locked: true).verdict, .wait, "le Mac est verrouillé")
+expect(ScreenState(hidden: true).verdict, .wait, "un autre espace est à l'écran")
+expect(ScreenState(moving: true).verdict, .redraw, "la fenêtre passe en plein écran")
+expect(ScreenState(fullScreen: false).verdict, .redraw, "dans une fenêtre")
+expect(ScreenState(asleep: true, fullScreen: false).verdict, .wait, "dans une fenêtre, l'écran dort")
+func locked(_ d: [String: Any]?, _ want: Bool, _ what: String) {
+    let got = ScreenState.macLocked(d)
+    if got != want { failures += 1 }
+    print("\(got == want ? "ok      " : "ÉCHEC   ")\(what) : \(got ? "verrouillé" : "ouvert")")
+}
+locked(["kCGSSessionOnConsoleKey": true], false, "session à l'écran")
+locked(["kCGSSessionOnConsoleKey": true, "CGSSessionScreenIsLocked": true], true, "verrouillage")
+locked(["kCGSSessionOnConsoleKey": false], true, "un autre utilisateur est à l'écran")
+locked(nil, true, "le système ne répond pas")
+// La nuit, l'écran dort : l'app répond « on attend » à chaque fois. Au réveil, tout doit encore veiller.
+func check(_ ok: Bool, _ what: String) { if !ok { failures += 1 }; print((ok ? "ok      " : "ÉCHEC   ") + what) }
+var w = StuckWatch(), told = 0, logged = 0
+for _ in 0..<3600 {
+    let a = w.second(rendered: 60, shown: 0)
+    if a.tell { told += 1; if a.log { logged += 1 }; w.rearm() }
+}
+check(told == 1800 && logged == 1, "une heure d'écran endormi : \(told) questions à l'app, \(logged) ligne au journal")
+told = 0
+for _ in 0..<60 where w.second(rendered: 60, shown: 0).tell { told += 1 }
+check(told == 3, "au réveil, un écran bloqué : l'app le sait trois fois (\(told))")
+_ = w.second(rendered: 60, shown: 1)
+check(!w.second(rendered: 60, shown: 0).tell && w.second(rendered: 60, shown: 0).tell, "une image montrée, puis une nouvelle panne : dite après deux secondes")
+var still = StuckWatch()
+check((0..<60).allSatisfy { _ in !still.second(rendered: 0, shown: 0).tell }, "un bureau immobile n'est pas une panne")
+print(failures == 0 ? "Écran bloqué : tout est juste." : "Écran bloqué : \(failures) échec(s).")
+import Foundation
+exit(failures == 0 ? 0 : 1)

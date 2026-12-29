@@ -17,8 +17,6 @@ export const available = $state({
   followsWindow: true,
   /** Agrandissement net (fonction 10). */
   sharpUpscale: false,
-  /** Vraie DualSense (fonction 5). */
-  realDualSense: false,
   /** « Images par seconde » : le cœur suit la définition, sans choix à part. */
   frameRate: false,
   /** Sons de l'interface (docs/sons.md). */

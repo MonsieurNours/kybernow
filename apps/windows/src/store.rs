@@ -12,6 +12,7 @@
 //! Clé de cet appareil (relais à appareils approuvés, docs/relais-prive-et-sso.md,
 //! 3) : sa graine dans le même gestionnaire, sous `KyberNowAppareil`.
 
+use kybernow_core::input::PadView;
 use std::path::PathBuf;
 
 use kybernow_core::account::{Account, AccountComputer};
@@ -53,6 +54,10 @@ pub struct Settings {
     pub mouse: String,
     /// `xbox360` ou `fidele`.
     pub gamepad: String,
+    /// « Manette vue par les jeux » (docs/dualsense.md) : `auto`, `dualsense`, `xbox`, `asis` ; absent avant la 0.90,
+    /// repris de `gamepad`, encore écrit pour les versions d'avant ([`Settings::pad_view`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pad_view: Option<PadView>,
     pub clipboard: bool,
     /// « Définition de la caméra » (docs/webcam.md) : 1080p, sinon 720p ;
     /// hors profil (comme le HDR).
@@ -99,6 +104,11 @@ impl Settings {
         self.hdr.unwrap_or(true)
     }
 
+    /// « Manette vue par les jeux », l'ancien réglage repris s'il n'y en a pas d'autre.
+    pub fn pad_view(&self) -> PadView {
+        crate::pads::chosen(self.pad_view, &self.gamepad)
+    }
+
     /// Le choix « Stylet » (« Pression » tant qu'il n'a pas été changé).
     pub fn pen_mode(&self) -> kybernow_core::input::PenMode {
         kybernow_core::input::PenMode::parse(&self.pen).unwrap_or_default()
@@ -121,6 +131,7 @@ impl Default for Settings {
             vsync: true,
             mouse: "auto".into(),
             gamepad: "xbox360".into(),
+            pad_view: None,
             clipboard: true,
             camera_1080: false,
             ctrl_command: None,

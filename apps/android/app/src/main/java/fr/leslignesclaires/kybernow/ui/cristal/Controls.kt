@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,7 +49,6 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
@@ -64,7 +62,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.ui.KnTokens
@@ -147,12 +147,11 @@ fun KButton(
             horizontalArrangement = Arrangement.spacedBy((text * 0.55f).dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically,
         ) {
             if (icon != null) Picto(icon, sideFor(iconText), color = color)
-            KText(title, KnStyle.body(text, weight), color = color, maxLines = 1, modifier = Modifier.weight(1f, fill = false), shaded = kind != Kind.Primary)
+            KText(title, KnStyle.body(text, weight), color = color, maxLines = 1, modifier = Modifier.weight(1f, fill = false), shaded = kind != Kind.Primary, fit = true)
             if (trailing != null) Picto(trailing, sideFor(text), color = color)
         }
     }
 }
-
 
 private fun Modifier.buttonGround(p: Cristal, kind: Kind, s: Press, fill: Color, chamfer: Dp): Modifier {
     val shape = CutShape(Radius.control, chamfer)
@@ -189,6 +188,8 @@ fun <T> ChoiceRow(
     val p = LocalCristal.current
     val still = LocalReduced.current || LocalFrozen.current != null
     val at = options.indexOfFirst { it.first == selected }
+    // Au-delà de quatre, une rangée étirée serre ses lettres, sauf si la page a déjà réglé ses marges.
+    val tight = options.size > 4 && stretch && padding == 14.dp
     // Où est chaque choix, en pixels : le repère le lit au moment de se dessiner, sans recomposer ni remesurer la rangée.
     val frames = remember(options.size) { mutableStateOf<List<IntArray>>(emptyList()) }
     val marker = remember(options.size) { Animatable(Offset.Zero, Offset.VectorConverter) }
@@ -204,8 +205,8 @@ fun <T> ChoiceRow(
                 val on = value == selected
                 val able = enabled(value)
                 Pressable({ onChoose(value) }, enabled = able, role = Role.RadioButton, selected = on, focus = focus) { s ->
-                    Box(Modifier.padding(horizontal = if (options.size > 4 && stretch) 5.dp else padding), Alignment.Center) {
-                        KText(name, KnStyle(false, 550, if (options.size > 4 && stretch) 86f else 100f, text, KnStyle.body(text).leading), color = if (!able) p.faint else if (on || s.hover) p.text else p.muted, maxLines = 1)
+                    Box(Modifier.padding(horizontal = if (tight) 5.dp else padding), Alignment.Center) {
+                        KText(name, KnStyle(false, 550, if (tight) 86f else 100f, text, KnStyle.body(text).leading), color = if (!able) p.faint else if (on || s.hover) p.text else p.muted, maxLines = 1)
                     }
                 }
             }
@@ -242,17 +243,6 @@ fun <T> ChoiceRow(
 }
 
 // Interrupteur
-
-@Composable
-fun Toggle(label: String, on: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    val i = remember { MutableInteractionSource() }
-    val focused by i.collectIsFocusedAsState()
-    val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    Box(
-        modifier.focusRing(focused && keys, LocalCristal.current.accent, Radius.toggle)
-            .toggleable(on, i, null, enabled, Role.Switch, onChange).semantics { contentDescription = label },
-    ) { ToggleFace(on, enabled) }
-}
 
 /** L'interrupteur sans commande : la ligne qui le porte se touche tout entière. */
 @Composable
@@ -326,18 +316,16 @@ fun JourneyField(
     val t = texts()
     var focused by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
-    val first = remember { FocusRequester() }
-    if (focusFirst) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val text = if (tv) (if (mono) 28f else 31f) else if (mono) 15.5f else 17f
     val shape = CutShape(if (tv) 14.dp else Radius.field)
     Column(modifier) {
         KText(title, KnStyle.body(if (tv) 26f else 14.5f, 600), Modifier.padding(bottom = if (tv) 12.dp else 7.dp), spoken = "")
         BasicTextField(
-            value, onValue, Modifier.fillMaxWidth().focusRequester(first).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = title; if (error) error(note) },
+            value, onValue, Modifier.fillMaxWidth().then(if (focusFirst) Modifier.mainButton(field = true) else Modifier).remembered().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = title; if (error) error(note) },
             singleLine = true, keyboardOptions = keyboard, keyboardActions = actions, cursorBrush = SolidColor(p.accent),
             visualTransformation = if (secret && !clear) PasswordVisualTransformation() else VisualTransformation.None,
-            textStyle = TextStyle(color = p.text, fontSize = text.sp, fontFamily = if (mono) FieldFonts.mono else FieldFonts.text, fontFeatureSettings = "'lnum','tnum'"),
+            textStyle = TextStyle(color = p.text, fontSize = text.sp, fontFamily = if (mono) FieldFonts.mono else FieldFonts.text, letterSpacing = if (mono) (-0.03).em else TextUnit.Unspecified, fontFeatureSettings = "'lnum','tnum'"),
             decorationBox = { inner ->
                 Row(
                     Modifier.then(if (tv) Modifier.focusRing(focused, p.text, shape.radius, 4.dp, 4.dp) else Modifier.focusRing(focused && keys, p.accent, shape.radius, 1.dp))
@@ -355,7 +343,7 @@ fun JourneyField(
                 }
             },
         )
-        if (note.isNotEmpty()) KText(note, KnStyle.body(if (tv) 25f else 14.5f), Modifier.padding(top = if (tv) 12.dp else 7.dp), if (error) p.bad else p.muted)
+        if (note.isNotEmpty()) KText(note, KnStyle.body(if (tv) 25f else 14.5f, if (error) 550 else 400), Modifier.padding(top = if (tv) 12.dp else 7.dp), if (error) p.bad else p.muted)
     }
 }
 
@@ -378,14 +366,3 @@ fun MenuRow(title: String, icon: String?, onClick: () -> Unit, modifier: Modifie
     }
 }
 
-/** Les tuiles d'un code à comparer : `123 456`. Dites chiffre par chiffre. */
-@Composable
-fun CodeTiles(code: String, modifier: Modifier = Modifier, text: Float = 26f) {
-    val p = LocalCristal.current
-    Row(modifier.clearAndSetSemantics { contentDescription = code.filter { it != ' ' }.toList().joinToString(" ") }, Arrangement.spacedBy(5.dp)) {
-        for (c in code) {
-            if (c == ' ') Spacer(Modifier.width((text * 0.3f).dp))
-            else Box(Modifier.size((text * 1.42f).dp, (text * 1.86f).dp).ground(p.relief, CutShape(Radius.control), p.lineStrong), Alignment.Center) { KText(c.toString(), KnStyle.of(KnTokens.Text.code, text)) }
-        }
-    }
-}

@@ -113,6 +113,8 @@ install -m 644 "$ROOT/server/linux/packaging/fr.leslignesclaires.kybernow.statio
 # avec ses icônes, celles de l'état près de l'horloge comprises.
 install -m 644 "$ROOT/server/linux/packaging/fr.leslignesclaires.kybernow.station.desktop" "$TREE/usr/share/applications/"
 (cd "$ROOT/brand/v3/produits/linux/icons" && find hicolor -name 'fr.leslignesclaires.kybernow.station*' -type f -exec install -D -m 644 {} "$TREE/usr/share/icons/{}" \;)
+# « Toc toc », pour une demande (docs/sons.md) : la notification le nomme.
+install -D -m 644 "$ROOT/brand/v3/produits/sons/knock.wav" "$TREE/usr/lib/kybernow-station/sounds/knock.wav"
 # Licence (AGPL-3.0, à la racine du dépôt) : toujours dans les paquets.
 install -m 644 "$ROOT/LICENSE" "$TREE/usr/share/doc/kybernow-station/copyright"
 # Les logiciels tiers, dont inputtino (kynput) : le même fichier que les autres Stations.

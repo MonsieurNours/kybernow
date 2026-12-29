@@ -45,7 +45,7 @@ struct SessionNotice: View {
             if wraps {
                 card { VStack(alignment: .leading, spacing: 9 * u) { line { buttons(actions.prefix(1)) }; if actions.count > 1 { Flow(spacing: 9 * u, line: 9 * u) { buttons(actions.dropFirst()) } } } }.frame(width: room - 28)
             } else {
-                NoticeWidth(most: min(690 * u, room - 28, max(room / 2, touch == nil ? 480 : actions.count > 1 ? 690 : 480))) { card { line { buttons(actions[...]) } } }
+                NoticeWidth(most: min(690 * u, room - 28, max(room / 2, touch == nil ? 460 : actions.count > 1 ? 690 : 480))) { card { line { buttons(actions[...]) } } }
             }
         }
         .accessibilityElement(children: .contain)

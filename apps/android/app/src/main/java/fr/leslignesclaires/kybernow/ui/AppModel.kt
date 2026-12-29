@@ -235,7 +235,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Mise à jour des Stations proposée par l'app (docs/link-ui.md, « Mise à jour des Stations »).
 
-    private val appVersion = BuildConfig.VERSION_NAME
+    private val appVersion = BuildConfig.BASE_VERSION
 
     private val _offers = MutableStateFlow<Map<String, StationOffer>>(emptyMap())
     /** Le bandeau, la puce et l'avis de chaque ordinateur (calcul du cœur, `station_offer`). */
@@ -630,7 +630,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _lendErrors.value = _lendErrors.value - id
         viewModelScope.launch {
             when (val r = client(h).use { it.lendTakeBack(now) }) {
-                is Reply.Ok -> _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id)
+                // Rendu : l'accueil, ses droits et sa Station sont relus tout de suite, pas au prochain sondage.
+                is Reply.Ok -> { _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id); if (r.value?.lent != true) poll(h) }
                 is Reply.Failed -> _lendErrors.value = _lendErrors.value + (id to r.message)
             }
         }
@@ -914,6 +915,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             if (back) _woken.tryEmit(h.name)
             _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to WakeNote.Silent(by, outcome.optString("silent")))
             _waking.value = _waking.value - id
+            // Le temps d'un réveil, on regarde ailleurs : un avis bref dit que l'ordinateur est là.
         }
     }
 

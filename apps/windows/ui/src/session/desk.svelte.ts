@@ -8,6 +8,7 @@ import { lang, load, tx } from '$cristal/texts'
 import type { Asks, BarFacts, CardFacts, ConsoleControls, ControlsFacts, NoticeFacts, Panel, PictureFacts, SessionFacts, ShareFacts, ShareTab, ShortcutFacts, SoundFacts, StatsFacts } from '$cristal/session'
 import { available } from '../cristal/available.svelte'
 import { answerBy, noticeBy } from '../lib/arrivals'
+import { kept as keeps, padLine, type PadChoice, type PadView } from '../lib/pads'
 import { tintOf } from '../cristal/tints.svelte'
 import type {
   BarComputer,
@@ -75,7 +76,9 @@ export type BarInfo = {
   /** Écrans de ce PC. */
   monitors: number
   /** Les manettes branchées à ce PC. */
-  pads: { name: string; sony: boolean }[]
+  pads: { id: number; name: string }[]
+  pad_choice: PadChoice | null
+  pad_view: PadView
   pads_ok: boolean
   muted: boolean
 }
@@ -832,7 +835,6 @@ export class Desk {
     const i = this.info
     const own = this.host && i
     const c = i?.settings
-    const later = own && c!.gamepad !== i.started.gamepad ? ` ${r('prochaine')}.` : ''
     const colon = lang() === 'fr' ? ' : ' : ': '
     return {
       keys: kbm ? (i?.mac ? MAC_KEYS : PC_KEYS).map(([id, k, does]) => ({ id, name: s(`keys.${k}`), does: s(`keys.${does}`) })) : [],
@@ -843,18 +845,7 @@ export class Desk {
       menu: own ? (c!.menu ?? 'bar') : undefined,
       clipboard: own ? { on: c!.clipboard, help: c!.clipboard !== i.started.clipboard ? r('prochaine') : undefined } : undefined,
       padsNote: own && !i.pads_ok && i.pads.length ? s('controllers.controllersUnavailableOnThisComputer') : undefined,
-      pads: (i?.pads ?? []).map((p, n) => {
-        const real = p.sony && c!.gamepad === 'fidele'
-        return {
-          id: String(n),
-          name: p.name || s('common.controller'),
-          detail: `${s('common.player', { n: n + 1 })} · ${s('gamepadView.seenByGames')}${colon}${s(real ? 'gamepadView.dualsense' : 'gamepadView.xbox')}`,
-          seen:
-            own && p.sony
-              ? { options: [{ value: 'xbox360', label: s('gamepadView.xbox') }, { value: 'fidele', label: s('gamepadView.dualsense') }], value: c!.gamepad, help: s(c!.gamepad === 'fidele' ? 'gamepadViewHelp.gamesShowTheDualsenseButtons' : 'gamepadViewHelp.forGamesThatOnlyKnow') + later }
-              : undefined,
-        }
-      }),
+      pads: (i?.pads ?? []).map((p, n) => padLine(p, n, i!.pad_view, i!.pad_choice, !!own, colon)),
     }
   }
 
@@ -1261,7 +1252,8 @@ export class Desk {
       case 'clipboard':
         return void this.set({ clipboard: a.on }, false)
       case 'pad-seen':
-        return void this.set({ gamepad: a.value as Settings['gamepad'] }, false)
+        // La manette se reconnecte un instant : l'ordinateur dit ensuite ce qu'il montre aux jeux.
+        return void this.set(keeps(a.value as PadView), false).then(() => setTimeout(this.reread, 1000))
       case 'pin':
         this.pinned = a.on
         return

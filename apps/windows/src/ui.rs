@@ -2260,6 +2260,7 @@ fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), S
     let hdr = settings.hdr_on();
     let microphone = settings.microphone;
     let pen_mode = settings.pen_mode();
+    let pad_view = settings.pad_view();
     let before = state.with_store(|s| {
         let c = s.get_mut(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
         let before = std::mem::replace(&mut c.settings, settings);
@@ -2280,6 +2281,10 @@ fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), S
     // « Stylet » de la rubrique Commandes pendant sa session : tout de suite.
     if pen_mode != before.pen_mode() && state.in_session(&id) {
         let _ = pen::apply(&app, &id, pen_mode);
+    }
+    // « Manette vue par les jeux » : tout de suite aussi.
+    if pad_view != before.pad_view() {
+        state.with_session(&id, |r| r.host.set_pad_view(pad_view));
     }
     // « Ctrl agit comme ⌘ » changé pendant sa session : tout de suite.
     let on = kybernow_core::input::keymap::control_as_command(ctrl_command, &computer_os(&state, &id));
@@ -4181,6 +4186,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             button_at: c.button_at,
             microphone: s.microphone,
             pen: s.pen_mode(),
+            pad_view: s.pad_view(),
             // Une session de plus garde sa taille.
             follow_window: s.window && first,
         },
@@ -5032,6 +5038,7 @@ pub fn run(args: Vec<String>) {
             desk::bar_closed,
             desk::bar_tell,
             desk::follow_answer,
+            desk::pad_choice,
             desk::idle_shown,
             desk::session_stay,
             desk::bar_info,
