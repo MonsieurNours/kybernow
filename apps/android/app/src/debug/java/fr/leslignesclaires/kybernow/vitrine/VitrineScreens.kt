@@ -22,7 +22,7 @@ object VitrineScreens {
     /** [wait] : le temps que le bloc charge ses textures et que les vues se posent. */
     fun add(id: String, wait: Long = 250, show: @Composable (Shot, VitrineData.Lang) -> Unit) { all[id] = Entry(wait, show) }
 
-    init { phoneScreens(); tvScreens(); journeyScreens(); wideScreens(); sessionScreens(); settingsScreens() }
+    init { phoneScreens(); tvScreens(); journeyScreens(); wideScreens(); sessionScreens(); settingsScreens(); startScreens() }
 
     fun knows(id: String) = id in all
     fun wait(id: String) = all.getValue(id).wait

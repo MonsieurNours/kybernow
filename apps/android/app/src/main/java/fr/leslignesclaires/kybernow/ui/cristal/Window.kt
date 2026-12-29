@@ -43,6 +43,11 @@ class Windows {
 class OverWindow {
     /** Ses boutons principaux posés, le plus récent en dernier : pendant un changement de page, il y en a deux. */
     internal val mains = mutableStateListOf<FocusRequester>()
+    /** Un champ à remplir passe avant le bouton. */
+    internal val fields = mutableStateListOf<FocusRequester>()
+    internal val main get() = fields.lastOrNull() ?: mains.lastOrNull()
+    /** La fenêtre entière : sans bouton principal, sa première commande. */
+    internal val whole = FocusRequester()
     internal var inside by mutableStateOf(false)
     internal var from: FocusRequester? = null
 }
@@ -85,14 +90,14 @@ fun Window(shown: Boolean = true, modifier: Modifier = Modifier, content: @Compo
         onDispose { if (own in all.open) { all.open -= own; own.from?.let { all.last = it } } }
     }
     val top = all.top === own
-    val main = own.mains.lastOrNull()
+    val main = own.main
     // Le bouton principal, dès qu'il est posé ; et si le focus se perd (un bouton qui part), il y revient.
     LaunchedEffect(top, main, input.inputMode) { if (top && input.inputMode == InputMode.Keyboard) take(main) { false } }
-    LaunchedEffect(top, own.inside, input.inputMode) { if (top && !own.inside && input.inputMode == InputMode.Keyboard) take(own.mains.lastOrNull()) { own.inside } }
+    LaunchedEffect(top, own.inside, input.inputMode) { if (top && !own.inside && input.inputMode == InputMode.Keyboard) take(own.main ?: own.whole) { own.inside } }
     // Fermée : d'où l'on venait. L'effet vit dans la page, pas dans la fenêtre qui s'en va.
     if (!shown) LaunchedEffect(own) { giveBack(own) }
     CompositionLocalProvider(LocalOverWindow provides own) {
-        Box(modifier.focusProperties { onExit = { if (all.top === own) cancelFocusChange() } }.onFocusChanged { own.inside = it.hasFocus }.focusGroup(), propagateMinConstraints = true) { content() }
+        Box(modifier.focusRequester(own.whole).focusProperties { onExit = { if (all.top === own) cancelFocusChange() } }.onFocusChanged { own.inside = it.hasFocus }.focusGroup(), propagateMinConstraints = true) { content() }
     }
 }
 
@@ -124,11 +129,11 @@ fun ReturnsFocus(open: Boolean) {
 
 /** Le bouton principal d'une fenêtre, ou d'une de ses pages. Hors d'une fenêtre : il prend le focus en arrivant. */
 @Composable
-fun Modifier.mainButton(): Modifier {
+fun Modifier.mainButton(field: Boolean = false): Modifier {
     val w = LocalOverWindow.current
     val own = remember { FocusRequester() }
     if (w == null) LaunchedEffect(own) { take(own) { false } }
-    else DisposableEffect(w, own) { w.mains += own; onDispose { w.mains -= own } }
+    else DisposableEffect(w, own) { val l = if (field) w.fields else w.mains; l += own; onDispose { l -= own } }
     return focusRequester(own)
 }
 

@@ -187,12 +187,12 @@ Those of the mockups ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refo
 | Where | What |
 |---|---|
 | Link, computer settings, Connection | path in use today: “Direct, on your network”, “Direct, over the internet”, “Via the relay” |
-| | “Direct connection away from home”, off. “The picture takes the shortest path, without going through the relay. In return, this device and the computer can see each other's IP address.” Not allowed in Admin: greyed out, with the reason, except for a trusted device |
+| | “Direct connection away from home”, off. “The picture takes the shortest path. In return, this device and the computer can see each other's IP address.” Not allowed in Admin: greyed out, with the reason, except for a trusted device |
 | | “Your guests”: “They always go through the relay.” |
 | Session, under the name and in the statistics | “Direct connection” or “Via the relay” |
 | Session, statistics | the switch, taking effect at once; “This network doesn't allow it: the session stays on the relay.” |
 | Notices, once per session each | “Direct connection: the picture arrives {n} ms sooner.”; “The session goes through the relay.” |
-| Admin, access away from home | “Direct connection”, under “Access away from home”, off. “The picture takes the shortest path, without going through the relay. In return, the devices you added, even with an invitation, can see this computer's IP address.” |
+| Admin, access away from home | “Direct connection”, under “Access away from home”, off. “The picture takes the shortest path. In return, the devices you added, even with an invitation, can see this computer's IP address.” |
 
 - **{n}** is measured: the median picture latency before the move, minus the one after. Below 1 ms, no notice: only the path line changes.
 - “The session goes through the relay, **without interruption**” (mockup) becomes “The session goes through the relay.”: there is a short stall.
@@ -239,7 +239,7 @@ Then with **Kyber's real transport** (`tools/retard-reseau/reel`, its limited qu
 | Direct path at three quarters of the picture's bitrate (16 seconds) | 28.6 ms | 27.0 ms | 2, 1; left after 124 ms and 8 lost packets |
 | Wi-Fi silent for 200 ms, ten times | 30.2 ms | 8.4 ms | 8, 8 |
 
-**What this does not tell**: the VM stutters by itself, hence stalls even through the relay alone; at 60 Mbit/s, it does so too much to conclude. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
+**What this does not tell**: through the relay alone too, the picture sometimes stalled, with no loss added. At 60 Mbit/s, these stalls are frequent (22 per minute through the relay), while the same VM holds that bitrate without the tunnel: the cause is still to be found, in the tunnel or in the load at that moment. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
 
 ### Networks and versions
 

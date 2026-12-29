@@ -1035,6 +1035,11 @@ async fn comptes_sur_le_relais() {
         assert_eq!(page.status, 200);
         assert!(page.body.contains("Se connecter") && !page.body.contains("/compte/inscription"), "sans SMTP, pas d’inscription");
         assert!(page.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("form-action 'self'"));
+        // Une page de compte et ses renvois ne sont tenus par aucune autre fenêtre.
+        for path in ["/compte/connexion", "/compte", "/compte/ordinateurs"] {
+            let r = https(&relay, &pki.roots, DOMAIN, "GET", path, &[]).await.unwrap();
+            assert_eq!(r.headers.get("cross-origin-opener-policy").map(|v| v.to_str().unwrap()), Some("same-origin"), "{path}");
+        }
         let set: Vec<String> = page.headers.get_all("set-cookie").iter().map(|v| v.to_str().unwrap().to_string()).collect();
         let csrf_cookie = set.iter().find(|c| c.starts_with("__Host-kn_csrf=")).expect("cookie CSRF");
         assert!(csrf_cookie.contains("Secure") && csrf_cookie.contains("HttpOnly") && csrf_cookie.contains("SameSite=Lax"));
@@ -1567,7 +1572,7 @@ async fn l_ecran_dans_un_navigateur_par_la_connexion_de_controle() {
         station.joined().await;
         let id = station.id().to_string();
         assert_eq!(accounts.stations.screen(&id), None, "elle n'a rien dit");
-        let say = |state: &str| station.agent.admin_status(AdminInfo { tls_ready: true, screen: Some(ScreenStatus { open: "ready".into(), state: state.into(), since: Some(5), until: None }), ..AdminInfo::default() });
+        let say = |state: &str| station.agent.admin_status(AdminInfo { tls_ready: true, screen: Some(ScreenStatus { open: "ready".into(), state: state.into(), since: Some(5), until: None, accounts: None }), ..AdminInfo::default() });
         let said = |state: &'static str| {
             let (accounts, id) = (accounts.clone(), id.clone());
             async move {

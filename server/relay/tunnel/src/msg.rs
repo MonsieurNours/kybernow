@@ -327,6 +327,10 @@ pub struct ScreenStatus {
     /// Prêté jusqu'à (secondes Unix).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<u64>,
+    /// Les comptes qui ont une clé pour l'ouvrir. Le relais ne le montre à personne : il dit seulement à
+    /// chacun s'il en a une.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accounts: Option<Vec<String>>,
 }
 
 /// Une session d'écran en cours, dans `screen_renew`.
@@ -356,9 +360,46 @@ pub fn mark_of(name: &str) -> Option<&str> {
     name.rsplit_once(" · ").map(|(_, mark)| mark)
 }
 
-/// Ce qui se lit d'un nom : ses lettres et ses chiffres ; à défaut, le nom lui-même.
+/// La lettre latine que `c` a l'air d'être : sans accent, et depuis le grec, le cyrillique ou les formes pleines
+/// quand elles se dessinent pareil. Trop rapprocher ne fait que donner un repère de plus.
+fn looks_like(c: char) -> char {
+    // Les formes pleines : « Ａ » est « A ».
+    let c = match c {
+        '\u{FF01}'..='\u{FF5E}' => char::from_u32(c as u32 - 0xFEE0).unwrap_or(c),
+        _ => c,
+    };
+    // Majuscule et minuscule donnent la même lettre : celle de la majuscule, qui commence les noms.
+    match c.to_lowercase().next().unwrap_or(c) {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' | 'а' | 'α' => 'a',
+        'в' | 'β' => 'b',
+        'ç' | 'ć' | 'č' | 'с' | 'ϲ' => 'c',
+        'ԁ' => 'd',
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' | 'е' | 'ё' | 'є' | 'ε' => 'e',
+        'һ' | 'н' | 'η' => 'h',
+        // « I », « l » et « 1 » ne se distinguent pas toujours.
+        'i' | 'l' | '1' | 'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' | 'ł' | 'і' | 'ї' | 'ӏ' | 'ι' => 'l',
+        'ј' => 'j',
+        'к' | 'κ' => 'k',
+        'м' | 'μ' => 'm',
+        'ñ' | 'ń' | 'ň' | 'ν' => 'n',
+        '0' | 'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' | 'о' | 'ο' | 'σ' => 'o',
+        'р' | 'ρ' => 'p',
+        'ԛ' => 'q',
+        'ś' | 'š' | 'ș' | 'ş' | 'ѕ' => 's',
+        'т' | 'τ' | 'ț' | 'ţ' => 't',
+        'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => 'u',
+        'ѵ' => 'v',
+        'ԝ' | 'ω' => 'w',
+        'х' | 'χ' => 'x',
+        'ý' | 'ÿ' | 'у' | 'υ' => 'y',
+        'ź' | 'ż' | 'ž' | 'ζ' => 'z',
+        c => c,
+    }
+}
+
+/// Ce qui se lit d'un nom : ses lettres et ses chiffres, comme on les voit ; à défaut, le nom lui-même.
 pub fn read_as(name: &str) -> String {
-    let key: String = name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    let key: String = name.chars().filter(|c| c.is_alphanumeric()).map(looks_like).collect();
     if key.is_empty() { name.trim().to_string() } else { key }
 }
 
@@ -733,6 +774,13 @@ mod tests {
         tell_apart(&mut people);
         let names: Vec<&str> = people.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["Ana · 8IGYS", "ANA. · 8IGYX", "Léa", "", ""]);
+        // Des lettres d'un autre alphabet, ou un accent à part, se lisent pareil ; d'autres noms, non.
+        for (a, b) in [("Ana", "Аnа"), ("Nora", "Νοrа"), ("Léa", "Le\u{301}a"), ("Max", "Ｍａｘ"), ("Ilan", "llan"), ("Boris", "Воrіѕ"), ("ВОВА", "Вова")] {
+            assert_eq!(read_as(a), read_as(b), "{a} {b}");
+        }
+        for (a, b) in [("Ana", "Anna"), ("Zoé", "Noé"), ("Саша", "Маша"), ("李", "王")] {
+            assert_ne!(read_as(a), read_as(b), "{a} {b}");
+        }
     }
 
     #[test]

@@ -64,6 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -98,8 +99,8 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
 
-/** Qui l'on règle : l'ordinateur (son bloc, son système) ou l'app. */
-class Subject(val name: String, val under: String, val dot: Dot, val tint: KnTokens.Tint, val alive: Boolean, val card: Section?, val app: Boolean = false)
+/** Qui l'on règle : l'ordinateur (son bloc, son système), l'app, ou une console ([what] : ce que la télé écrit en titre). */
+class Subject(val name: String, val under: String, val dot: Dot, val tint: KnTokens.Tint, val alive: Boolean, val card: Section?, val app: Boolean = false, val what: String? = null)
 
 /**
  * Les réglages au toucher (docs/refonte-0.90/REGLAGES.md). Téléphone : la liste des rubriques, puis leur page. Tablette,
@@ -444,7 +445,7 @@ private fun LevelView(x: Setting, c: Control.Level) {
     val path = remember { Path() }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            KText("${draft.roundToInt()}", KnStyle.mono(32f, leading = 1.2f), Modifier.alignByBaseline())
+            KText(c.say(draft.roundToInt()), KnStyle.mono(32f, leading = 1.2f), Modifier.alignByBaseline())
             KText(c.unit, KnStyle.mono(16f), Modifier.alignByBaseline().padding(start = 10.dp), p.textSecond)
             if (c.who.isNotEmpty()) KText(c.who, KnStyle.body(14.5f), Modifier.alignByBaseline().padding(start = 16.dp), p.muted)
         }
@@ -461,7 +462,7 @@ private fun LevelView(x: Setting, c: Control.Level) {
                     true
                 }
                 .focusable(x.enabled, i)
-                .semantics { contentDescription = x.label; progressBarRangeInfo = ProgressBarRangeInfo(draft, c.from.toFloat()..c.to.toFloat()); setProgress { v -> draft = value(place(v)); done(draft.roundToInt()); true } }
+                .semantics { contentDescription = x.label; stateDescription = "${c.say(draft.roundToInt())} ${c.unit}".trim(); progressBarRangeInfo = ProgressBarRangeInfo(draft, c.from.toFloat()..c.to.toFloat()); setProgress { v -> draft = value(place(v)); done(draft.roundToInt()); true } }
                 .pointerInput(c.from, c.to) {
                     awaitEachGesture {
                         val d = awaitFirstDown()

@@ -167,4 +167,16 @@ class SettingsUiTest {
         assertEquals(1, applied)
         rule.onNodeWithText("Choisi par le test, à l’instant.").assertExists()
     }
+
+    /** L'ordinateur ne répond pas : la page qui s'ouvre avec le focus n'efface pas le message ; bouger, si. */
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-hdpi")
+    fun a_la_tele_l_echec_du_test_reste_a_l_ecran() {
+        show(FormFactor.TV)
+        test = AutoTestState("a", "Atelier", emptyList(), error = "Le test n’a pas pu joindre Atelier.")
+        rule.waitForIdle()
+        rule.onNodeWithText("Le test n’a pas pu joindre Atelier.").assertExists()
+        assertEquals(0, stopped)
+        key(Key.DirectionDown)
+        assertEquals(1, stopped)
+    }
 }

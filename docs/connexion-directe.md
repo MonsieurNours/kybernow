@@ -187,12 +187,12 @@ Ceux des maquettes ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refont
 | Où | Quoi |
 |---|---|
 | Link, réglages de l'ordinateur, Connexion | « Chemin utilisé aujourd'hui » : « Directe, sur votre réseau », « Directe, par Internet », « Par le relais » |
-| | « Connexion directe hors de chez vous », éteinte. « L'image prend le chemin le plus court, sans passer par le relais. En échange, cet appareil et l'ordinateur voient l'adresse IP l'un de l'autre. » Pas autorisée dans Admin : grisée, avec la raison, sauf pour un appareil de confiance |
+| | « Connexion directe hors de chez vous », éteinte. « L'image prend le chemin le plus court. En échange, cet appareil et l'ordinateur voient l'adresse IP l'un de l'autre. » Pas autorisée dans Admin : grisée, avec la raison, sauf pour un appareil de confiance |
 | | « Vos invités » : « Ils passent toujours par le relais. » |
 | Session, sous le nom et dans les statistiques | « Connexion directe » ou « Par le relais » |
 | Session, statistiques | l'interrupteur, avec effet tout de suite ; « Ce réseau ne la permet pas : la session reste sur le relais. » |
 | Avis, une fois par session chacun | « Connexion directe : l'image arrive {n} ms plus tôt. » ; « La session passe par le relais. » |
-| Admin, accès hors de chez vous | « Connexion directe », sous « Accès hors de chez vous », éteinte. « L'image prend le chemin le plus court, sans passer par le relais. En échange, les appareils que vous avez ajoutés, même par une invitation, peuvent voir l'adresse IP de cet ordinateur. » |
+| Admin, accès hors de chez vous | « Connexion directe », sous « Accès hors de chez vous », éteinte. « L'image prend le chemin le plus court. En échange, les appareils que vous avez ajoutés, même par une invitation, peuvent voir l'adresse IP de cet ordinateur. » |
 
 - **{n}** est mesuré : la latence médiane de l'image avant le passage, moins celle d'après. Sous 1 ms, pas d'avis : seule la ligne du chemin change.
 - « La session passe par le relais, **sans coupure** » (maquette) devient « La session passe par le relais. » : il y a un court arrêt.
@@ -239,7 +239,7 @@ Puis avec **le vrai transport de Kyber** (`tools/retard-reseau/reel`, sa file bo
 | Direct aux trois quarts du débit de l'image (16 secondes) | 28,6 ms | 27,0 ms | 2, 1 ; quitté après 124 ms et 8 paquets perdus |
 | Wi-Fi qui se tait 200 ms, dix fois | 30,2 ms | 8,4 ms | 8, 8 |
 
-**Ce que cela ne dit pas** : la VM fait elle-même des à-coups, d'où des arrêts même par le relais seul ; à 60 Mbit/s, elle en fait trop pour conclure. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
+**Ce que cela ne dit pas** : par le relais seul aussi, l'image s'est parfois arrêtée, sans perte provoquée. À 60 Mbit/s, ces arrêts sont nombreux (22 par minute par le relais), alors que la même VM tient ce débit sans tunnel : la cause reste à trouver, dans le tunnel ou dans la charge du moment. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
 
 ### Réseaux et versions
 
