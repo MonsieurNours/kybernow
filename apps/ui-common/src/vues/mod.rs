@@ -6,6 +6,7 @@ pub mod accueil;
 pub mod dispo;
 pub mod manette;
 pub mod parcours;
+pub mod session;
 
 use crate::cristal::Html;
 use crate::html;
@@ -67,11 +68,15 @@ pub fn picto_c(name: &str, class: &str) -> Html {
 
 /// Le symbole d'un produit : sa moitié de cristal dit lequel (Link, à droite).
 pub fn symbol(product: &str) -> Html {
+    symbol_in(product, Tint::Spectre)
+}
+/// Le même, dans une autre teinte.
+pub fn symbol_in(product: &str, tint: Tint) -> Html {
     static F: OnceLock<Value> = OnceLock::new();
     let f = F.get_or_init(|| serde_json::from_str(include_str!("../../styles/facettes.json")).unwrap());
     let cut = |half: &str| -> Html {
         let mut o = String::new();
-        for x in f[half]["spectre"].as_array().into_iter().flatten() {
+        for x in f[half][tint.name()].as_array().or_else(|| f[half]["spectre"].as_array()).into_iter().flatten() {
             let (d, c) = (x[0].as_str().unwrap_or(""), x[1].as_str().unwrap_or(""));
             o += &html!("<path d=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\".15\"></path>", d, c, c).0;
         }

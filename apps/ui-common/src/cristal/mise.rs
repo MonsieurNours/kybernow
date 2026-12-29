@@ -591,7 +591,19 @@ impl Tree {
                     })
                 }
                 (_, true) => compute_leaf_layout(inputs, &b.style.lay, calc_value, |_, _| taffy::Size::ZERO),
-                (Kind::Flex | Kind::Slider(..) | Kind::Check(_), _) => compute_flexbox_layout(t, node, inputs),
+                (Kind::Flex | Kind::Slider(..) | Kind::Check(_), _) => {
+                    let free = matches!(b.style.lay.position, Position::Absolute | Position::Fixed) && inputs.known_dimensions.width.is_none();
+                    let out = compute_flexbox_layout(t, node, inputs);
+                    match inputs.available_space.width {
+                        // Une rangée posée à part, plus longue que la place qui lui reste : elle s'y replie, sans descendre
+                        // sous ses mots les plus longs.
+                        AvailableSpace::Definite(room) if free && out.size.width > room => {
+                            let least = compute_flexbox_layout(t, node, LayoutInput { available_space: taffy::Size { width: AvailableSpace::MinContent, ..inputs.available_space }, ..inputs }).size.width;
+                            compute_flexbox_layout(t, node, LayoutInput { known_dimensions: taffy::Size { width: Some(room.max(least)), ..inputs.known_dimensions }, ..inputs })
+                        }
+                        _ => out,
+                    }
+                }
                 (Kind::Grid, _) => compute_grid_layout(t, node, inputs),
                 (Kind::Block, _) => { let c = if b.style.lay.display == Display::FlowRoot || b.center { None } else { ctx }; compute_block_layout(t, node, inputs, c) }
             };

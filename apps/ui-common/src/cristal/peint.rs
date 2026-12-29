@@ -7,7 +7,7 @@ use super::dom::{Dom, Id, NONE};
 use super::lettres;
 use super::lignes::Item;
 use super::mise::{Kind, Page, Screen};
-use super::style::{BgSize, Blend, Clip, Computed, Filter, Fit, FontSpec, Image, Ink, Layer, Line, RadialSize, Rgba, Shadow, Stop, TextAlign, Transform as Move};
+use super::style::{BgSize, Blend, Clip, Computed, Filter, Fit, FontSpec, Image, Ink, Layer, Len, Line, RadialSize, Rgba, Shadow, Stop, TextAlign, Transform as Move};
 use super::trait_svg;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -431,7 +431,7 @@ impl Walk<'_> {
         }
         let t = self.matrix(&s, x, y, w, h, t);
         let clips = s.lay.overflow.x != Overflow::Visible || s.lay.overflow.y != Overflow::Visible;
-        let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || s.blend != Blend::Normal || s.isolate && self.blends(i);
+        let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || self.fading(i, &s) > 0.0 || s.blend != Blend::Normal || s.isolate && self.blends(i);
         if s.visible && s.opacity > 0.0 {
             self.pane(i, &s, t, out);
         }
@@ -488,7 +488,9 @@ impl Walk<'_> {
         if matches!(s.clip.as_deref(), Some(Clip::Inset(..))) && clip.is_none() {
             return;
         }
-        let mask = s.mask.as_deref().and_then(|l| Some((gradient(&l.image, x, y, w, h)?, path(Round { x, y, w, h, r: [(0.0, 0.0); 4] })?)));
+        let fade = self.fading(i, &s);
+        let faded = (fade > 0.0).then(|| Image::Linear { angle: 180.0, corner: None, repeat: false, stops: vec![Stop { color: Rgba::hex(0), at: Some(Len::Px(h - fade)) }, Stop { color: Rgba::CLEAR, at: Some(Len::Px(h)) }] });
+        let mask = s.mask.as_deref().map(|l| &l.image).or(faded.as_ref()).and_then(|l| Some((gradient(l, x, y, w, h)?, path(Round { x, y, w, h, r: [(0.0, 0.0); 4] })?)));
         group_op(out, Group { ops: inner, opacity: s.opacity, clip, square: false, filters: s.filter.clone(), blend: s.blend != Blend::Normal, multiply: s.blend == Blend::Multiply, mask, isolated: true }, t);
     }
 
@@ -539,6 +541,14 @@ impl Walk<'_> {
         let g = |a: &str| self.d.nodes[b.node].attr(a).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) * self.screen.k;
         let (mx, my) = b.overflow();
         (g("data-gauche").clamp(0.0, mx.max(0.0).ceil()).round(), g("data-haut").clamp(0.0, my.max(0.0).ceil()).round())
+    }
+
+    /// La hauteur estompée en bas d'une zone : entière jusqu'à 85 % du chemin, puis nulle à la fin. Rien à lire : rien.
+    fn fading(&self, i: usize, s: &Computed) -> f32 {
+        if s.fade <= 0.0 { return 0.0 }
+        let over = self.p.tree.boxes[i].overflow().1.ceil();
+        if over < 1.0 { return 0.0 }
+        s.fade * ((1.0 - self.scroll(i).1 / over) / 0.15).clamp(0.0, 1.0)
     }
 
     fn radii(&self, s: &Computed, w: f32, h: f32) -> [(f32, f32); 4] {
@@ -674,8 +684,14 @@ impl Walk<'_> {
                 let mut pb = PathBuilder::new();
                 if across { pb.move_to(r[0], r[1] + r[3] / 2.0); pb.line_to(r[0] + r[2], r[1] + r[3] / 2.0) } else { pb.move_to(r[0] + r[2] / 2.0, r[1]); pb.line_to(r[0] + r[2] / 2.0, r[1] + r[3]) }
                 if let Some(p) = opt(pb.finish()) {
+                    // Le vide s'ajuste pour que le trait commence et finisse par un tiret, comme dans un navigateur.
                     let b = bw[i];
-                    stroke_op(out, p, c, Stroke { width: b, dash: StrokeDash::new(vec![b * 3.0, b * 2.0], 0.0), ..Stroke::default() }, t);
+                    let (on, gap) = if b >= 3.0 { (b * 2.0, b) } else { (b * 3.0, b * 2.0) };
+                    let l = if across { r[2] } else { r[3] };
+                    let n = ((l + gap) / (on + gap)).floor();
+                    let (few, many) = ((l - n * on) / (n - 1.0), (l - (n + 1.0) * on) / n);
+                    let gap = if n < 2.0 { gap } else if many <= 0.0 || (few - gap).abs() < (many - gap).abs() { few } else { many };
+                    stroke_op(out, p, c, Stroke { width: b, dash: StrokeDash::new(vec![on, gap], 0.0), ..Stroke::default() }, t);
                 }
                 continue;
             }
@@ -1455,7 +1471,16 @@ impl Surface {
             }
             What::Stroke { path, color, stroke } => {
                 // Le trait devient une forme, dans le repère du dessin, assez finement pour l'échelle de l'écran.
-                let k = o.t.sx.hypot(o.t.ky).max(1.0);
+                let real = o.t.sx.hypot(o.t.ky);
+                let k = real.max(1.0);
+                if stroke.width * real < 1.0 && stroke.dash.is_none() {
+                    // Plus fin qu'un pixel : un trait d'un pixel, plus clair d'autant, comme dans un navigateur.
+                    let f = self.frame();
+                    let mut paint = Paint { anti_alias: true, ..Paint::default() };
+                    paint.set_color(tiny_skia::Color::from_rgba(color.r.clamp(0.0, 1.0), color.g.clamp(0.0, 1.0), color.b.clamp(0.0, 1.0), color.a.clamp(0.0, 1.0)).unwrap_or(tiny_skia::Color::TRANSPARENT));
+                    self.pix.stroke_path(path, &paint, stroke, o.t.post_translate(-f.x0 as f32, -f.y0 as f32), None);
+                    return;
+                }
                 // Des tirets tous hors du trait : rien à peindre.
                 let p = match &stroke.dash { Some(d) => path.dash(d, k), None => Some((**path).clone()) };
                 if let Some(s) = p.and_then(|p| p.stroke(stroke, k)) {

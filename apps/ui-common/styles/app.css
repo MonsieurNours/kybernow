@@ -28,3 +28,10 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 /* la fenêtre de Linux n'a pas de décor : l'app pose ses commandes */
 .fen-b{position:absolute;right:6px;top:3px;display:flex;gap:2px}.fen-b button{width:38px;height:34px;display:grid;place-items:center;border-radius:7px;background:none;color:var(--br)}.fen-b svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round}
 .fen-b button:hover{background:color-mix(in srgb,var(--g) 9%,transparent);color:var(--g)}.fen-b .fermerfen:hover{background:var(--er);color:#fff}
+/* une session : la vidéo est dessinée à part, le verre n'a rien à flouter ; un détail qui se déplie arrive en fondu */
+.ks.sans-verre *{backdrop-filter:none!important}
+.ks .pl{animation:ks-pli .26s var(--sortie)}@keyframes ks-pli{from{opacity:0}}
+/* un panneau plus long que l'écran s'estompe en bas tant qu'il reste à lire (une chronologie au défilement, dans un navigateur) */
+.ks-corps{-kn-estompe:44px}
+/* « 1 image » passe sous les barres du trajet */
+.ks-casc{isolation:isolate}.ks-une{z-index:-1}

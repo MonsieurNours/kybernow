@@ -332,6 +332,8 @@ pub struct Computed {
     pub backdrop: Rc<[Filter]>,
     pub clip: Option<Rc<Clip>>,
     pub mask: Option<Rc<Layer>>,
+    /// Le bas d'une zone qui défile s'estompe sur cette hauteur, tant qu'il reste à lire (`-kn-estompe`).
+    pub fade: f32,
     pub blend: Blend,
     pub isolate: bool,
     pub fit: Fit,
@@ -437,6 +439,7 @@ impl Computed {
             backdrop: Rc::from([]),
             clip: None,
             mask: None,
+            fade: 0.0,
             blend: Blend::Normal,
             isolate: false,
             fit: Fit::Fill,
@@ -482,6 +485,7 @@ impl Computed {
             backdrop: f.backdrop,
             clip: None,
             mask: None,
+            fade: 0.0,
             blend: Blend::Normal,
             isolate: false,
             fit: f.fit,
@@ -1257,7 +1261,7 @@ pub fn over(base: &Computed, decls: &[Decl], u: Units) -> Computed {
 
 /// `font: 500 12px/1 var(--mono)`
 fn font(c: &mut Computed, v: &str, u: &Units, parent: &Computed) {
-    c.font = FontSpec { tabular: parent.font.tabular, size: c.font.size, mono: false, weight: 400.0, width: 100.0, slant: 0.0 };
+    c.font = FontSpec { tabular: false, size: c.font.size, mono: false, weight: 400.0, width: 100.0, slant: 0.0 };
     c.line_height = LineHeight::Normal;
     let mut sized = false;
     let v = v.replace(" / ", "/");
@@ -1443,6 +1447,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
             let i = words(v).into_iter().find_map(|w| image(w, u, c.color));
             c.mask = if v == "none" { None } else { Some(Rc::new(Layer { image: i?, size: BgSize::Auto, pos: (Len::ZERO, Len::ZERO), repeat: false })) }
         }
+        "-kn-estompe" => c.fade = px(v)?,
         "mix-blend-mode" => c.blend = match v { "multiply" => Blend::Multiply, "screen" | "plus-lighter" => Blend::Screen, _ => Blend::Normal },
         "isolation" => c.isolate = v == "isolate",
         "object-fit" => c.fit = match v { "cover" => Fit::Cover, "contain" => Fit::Contain, _ => Fit::Fill },
