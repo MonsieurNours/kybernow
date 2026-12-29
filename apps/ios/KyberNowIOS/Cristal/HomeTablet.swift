@@ -100,7 +100,7 @@ struct TabletHeader: View {
         let size: CGFloat? = small ? 14.5 : nil, side: CGFloat? = small ? 10 : nil
         HStack(spacing: 2 * u) {
             if add { KNButton(Ecran.link("titles.plus"), icon: .plus, kind: .bare, padding: side, fontSize: size) { app.menu = app.menu == .add ? nil : .add }.knCommand("add") }
-            KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, padding: side, fontSize: size) { app.sheet = .appSettings }
+            KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, padding: side, fontSize: size) { app.openSettings() }
             if account {
                 KNButton(name, icon: .accounts, kind: .bare, padding: side, fontSize: size) {
                     accounts.accounts.isEmpty ? accounts.signInMain() : (app.menu = app.menu == .account ? nil : .account)

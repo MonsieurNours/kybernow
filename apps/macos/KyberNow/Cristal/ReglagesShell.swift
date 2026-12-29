@@ -225,6 +225,18 @@ struct RgTops: PreferenceKey {
     static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) { value.merge(nextValue()) { a, _ in a } }
 }
 
+/// Une page que la vitrine photographie à un endroit précis.
+struct RgStillPage<Content: View>: View {
+    let to: RgScroll
+    let high: CGFloat
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content().fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { g in Color.clear.preference(key: RgHeight.self, value: g.size.height) })
+            .modifier(RgScrolled(to: to, high: high))
+    }
+}
+
 private struct RgScrolled: ViewModifier {
     let to: RgScroll
     let high: CGFloat

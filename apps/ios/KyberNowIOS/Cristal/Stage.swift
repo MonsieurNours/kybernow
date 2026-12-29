@@ -156,14 +156,16 @@ struct RootStage: View {
                 KN.Colors.background.color
                 if let s = app.session { SessionView(session: s, size: full, insets: layout.insets).zIndex(0) }
                 #if DEBUG
+                if let s = app.vitrineSettings { TouchVitrineSettingsView(s: s, size: full, insets: layout.insets).zIndex(6) }
                 if let s = app.vitrineSession { TouchVitrineBoard(s: s, size: full, insets: layout.insets).zIndex(4) }
                 #endif
                 if let s = app.consoleSession { PlayStationSessionView(session: s).zIndex(3) }
                 CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)
                 // En session, ni accueil ni page : rien ne se redessine au-dessus de l'image.
                 if !stage.inside, app.consoleSession == nil {
-                    TouchPages(app: app, stage: stage, found: found, layout: layout, dark: dark).zIndex(2)
+                    TouchPages(app: app, stage: stage, found: found, layout: layout, dark: dark).zIndex(2).accessibilityHidden(app.settingsPage != nil)
                 }
+                if !stage.inside || app.settingsPage != nil { SettingsLayer(app: app, size: full, insets: i.filled(full)).zIndex(5) }
             }
             // Sa taille est celle de l'écran, quoi qu'elle contienne.
             .frame(width: full.width, height: full.height, alignment: .topLeading)
@@ -272,7 +274,7 @@ private struct HomeKeys: View {
     let board: HomeBoard
     var body: some View {
         ZStack {
-            Button("Réglages") { if let h = board.host { app.openSettings(h) } else { app.sheet = .appSettings } }.keyboardShortcut(",", modifiers: .command)
+            Button("Réglages") { if let h = board.host { app.openSettings(h) } else { app.openSettings() } }.keyboardShortcut(",", modifiers: .command)
             Button(LinkText.addTitle) { app.add() }.keyboardShortcut("n", modifiers: .command)
             Button("Ordinateur précédent") { move(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("Ordinateur suivant") { move(1) }.keyboardShortcut(.rightArrow, modifiers: [])
@@ -280,7 +282,7 @@ private struct HomeKeys: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-        .disabled(app.inSession || app.panel != nil)
+        .disabled(app.inSession || app.panel != nil || app.settingsPage != nil)
     }
 
     private func move(_ step: Int) {

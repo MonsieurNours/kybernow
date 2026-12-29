@@ -14,6 +14,7 @@ struct AutoTestPresenter: ViewModifier {
     func body(content: Content) -> some View {
         content
             .disabled(model.panel != nil)
+            .accessibilityHidden(model.panel != nil)
             .overlay { if model.panel != nil { AutoTestScene(model: model) } }
             .animation(.linear(duration: 0.2), value: model.panel != nil)
     }
@@ -22,12 +23,18 @@ struct AutoTestPresenter: ViewModifier {
 private struct AutoTestScene: View {
     @ObservedObject var model: AutoTestModel
 
+    #if os(iOS)
+    static var here: String { ComputerSettings.hereInline }
+    #else
+    static var here: String { rg("thisDeviceInline") }
+    #endif
+
     private var facts: AutoTestFacts {
         var f = AutoTestFacts(tint: model.host?.crystal ?? .spectre, name: model.host?.name ?? "")
         switch model.phase {
         case let .running(steps):
             // Les étapes du cœur, avec les noms de cet appareil et de l'ordinateur.
-            let named = ["n": f.name, "lemoi": rg("thisDeviceInline")]
+            let named = ["n": f.name, "lemoi": Self.here]
             f.steps = steps.count == 5 ? steps.enumerated().map { i, s in AutoTestStep(key: s.key, title: rg("test.etapes.\(i)", named), state: s.state) } : steps
         case let .done(r, choices):
             // Les choix du cœur, dits comme les réglages d'« Image ».
@@ -46,8 +53,16 @@ private struct AutoTestScene: View {
         return f
     }
 
+    private static func picture(_ id: UUID) -> CGImage? {
+        #if os(iOS)
+        AppModel.shared?.store.imagery.cgImage(id)
+        #else
+        AppModel.shared.store.imagery.cgImage(id)
+        #endif
+    }
+
     var body: some View {
-        AutoTestView(facts: facts, picture: model.host.flatMap { AppModel.shared.store.imagery.cgImage($0.id) }) { a in
+        AutoTestView(facts: facts, here: Self.here, picture: model.host.flatMap { h in Self.picture(h.id) }) { a in
             switch a { case .cancel: model.cancel(); case .again: model.start(); case .apply: model.apply() }
         }
         .knTheme(facts.tint)
@@ -66,9 +81,11 @@ struct AutoTestFacts {
 struct AutoTestView: View {
     enum Action { case cancel, again, apply }
     let facts: AutoTestFacts
+    var here = rg("thisDeviceInline")
     let picture: CGImage?
     let act: (Action) -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(\.knFrozen) private var frozen
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -81,6 +98,45 @@ struct AutoTestView: View {
     var body: some View {
         GeometryReader { geo in
             let u = min(1.6, max(0.8, min(geo.size.width / 1280, geo.size.height / 800)))
+            #if os(iOS)
+            if geo.size.width < 960 || geo.size.height < 560 || type.isAccessibilitySize { tall(geo) } else { window(u) }
+            #else
+            window(u)
+            #endif
+        }
+    }
+
+    #if os(iOS)
+    /// Au téléphone : tout l'écran, le bloc en haut, le reste dessous. Couché ou en très grand texte, la page défile.
+    private func tall(_ geo: GeometryProxy) -> some View {
+        let u = min(1.6, max(1, type.knScale)), i = geo.safeAreaInsets, high = geo.size.height + i.top + i.bottom, wide = min(geo.size.width, 440), short = high < 700 || u > 1.15
+        return ZStack(alignment: .top) {
+            KN.Colors.background.color
+            ScrollView {
+                VStack(spacing: 0) {
+                    if !short || high > 560 {
+                        TestBlock(progress: progress, opening: facts.choices == nil ? 0 : 0.4, tint: facts.tint, picture: picture, area: CGSize(width: 780, height: 488), center: CGPoint(x: 390, y: 244))
+                            .environment(\.knUnit, 0.5)
+                            .animation(reduce || frozen != nil ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: 0.62), value: progress)
+                            .animation(reduce || frozen != nil ? nil : .timingCurve(0.5, 0.04, 0.36, 1, duration: 0.62), value: facts.choices != nil)
+                            .frame(width: 390, height: 244).clipped().accessibilityHidden(true)
+                    } else { Color.clear.frame(height: max(20, i.top)) }
+                    content(u, true).padding(.horizontal, 20).padding(.top, 6)
+                        .frame(minHeight: max(0, high - 244 - 34), alignment: .top)
+                        .padding(.bottom, 34)
+                }
+                .frame(width: wide).frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
+        }
+        .ignoresSafeArea()
+        .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
+        .environment(\.knUnit, u).environment(\.rgPhone, true)
+    }
+    #endif
+
+    private func window(_ u: CGFloat) -> some View {
+        Group {
             let shape = KNCutShape(radius: 18 * u, chamfer: 28 * u)
             ZStack {
                 KN.Colors.background.color.opacity(0.78).ignoresSafeArea()
@@ -102,18 +158,18 @@ struct AutoTestView: View {
         }
     }
 
-    @ViewBuilder private func content(_ u: CGFloat) -> some View {
-        if let list = facts.choices { proposed(list, u) } else { running(u) }
+    @ViewBuilder private func content(_ u: CGFloat, _ phone: Bool = false) -> some View {
+        if let list = facts.choices { proposed(list, u, phone) } else { running(u, phone) }
     }
 
-    private func running(_ u: CGFloat) -> some View {
+    private func running(_ u: CGFloat, _ phone: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            KNText(rg("test.titre"), .title(30)).accessibilityAddTraits(.isHeader)
-            KNText(rg("test.intro", ["lemoi": rg("thisDeviceInline")]), .custom(16), color: kn.muted).frame(maxWidth: 528 * u, alignment: .leading).padding(.top, 8 * u)
+            KNText(rg("test.titre"), .title(phone ? 27 : 30)).accessibilityAddTraits(.isHeader)
+            KNText(rg("test.intro", ["lemoi": here]), .custom(16), color: kn.muted).frame(maxWidth: 528 * u, alignment: .leading).padding(.top, 8 * u)
             if let failed = facts.failed {
                 RgWarn(failed).padding(.top, 20 * u)
             } else {
-                VStack(spacing: 0) { ForEach(facts.steps) { step($0, u) } }
+                VStack(spacing: 0) { ForEach(facts.steps) { step($0, u, phone) } }
                     .padding(.top, 1).overlay(alignment: .top) { kn.line.frame(height: 1) }.padding(.top, 16 * u)
             }
             Spacer(minLength: 14 * u)
@@ -125,7 +181,7 @@ struct AutoTestView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func step(_ s: AutoTestStep, _ u: CGFloat) -> some View {
+    private func step(_ s: AutoTestStep, _ u: CGFloat, _ phone: Bool) -> some View {
         var words = rg("test.attente"), ink = kn.muted, mono = false
         var mark = AnyView(RoundedRectangle(cornerRadius: 4 * u, style: .circular).strokeBorder(kn.lineStrong, lineWidth: 1.5 * u))
         switch s.state {
@@ -138,34 +194,33 @@ struct AutoTestView: View {
         }
         return HStack(spacing: 13 * u) {
             mark.frame(width: 16 * u, height: 16 * u)
-            KNText(s.title, .custom(15.5, weight: 560), color: ink, maxLines: 1).fixedSize()
-            Spacer(minLength: 0)
-            KNText(words, mono ? .custom(13, tracking: -0.02, mono: true) : .custom(14.5), color: ink, maxLines: 2, align: .trailing)
+            if phone { KNText(s.title, .custom(15, weight: 560), color: ink).frame(maxWidth: .infinity, alignment: .leading) } else { KNText(s.title, .custom(15.5, weight: 560), color: ink, maxLines: 1).fixedSize(); Spacer(minLength: 0) }
+            KNText(words, mono ? .custom(phone ? 12 : 13, tracking: -0.02, mono: true) : .custom(14.5), color: ink, maxLines: 2, align: .trailing)
         }
         .frame(minHeight: 49 * u).padding(.bottom, 1).overlay(alignment: .bottom) { kn.line.frame(height: 1) }
         .accessibilityElement(children: .combine)
     }
 
-    private func proposed(_ list: [AutoTestFacts.Choice], _ u: CGFloat) -> some View {
+    private func proposed(_ list: [AutoTestFacts.Choice], _ u: CGFloat, _ phone: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            KNText(rg("test.propose"), .title(30)).accessibilityAddTraits(.isHeader)
+            KNText(rg("test.propose"), .title(phone ? 27 : 30)).accessibilityAddTraits(.isHeader)
             VStack(spacing: 0) {
                 ForEach(list) { c in
                     HStack(spacing: 16 * u) {
-                        KNText(c.title, .custom(15), color: kn.muted, maxLines: 1).frame(width: 172 * u, alignment: .leading)
-                        HStack(alignment: .firstTextBaseline, spacing: 12 * u) {
+                        KNText(c.title, .custom(15), color: kn.muted, maxLines: 1).frame(width: (phone ? 96 : 172) * u, alignment: .leading)
+                        (phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12 * u))) {
                             KNText(c.value, .custom(16, weight: 620, leading: 1.25), maxLines: 1).fixedSize()
-                            KNText(c.reason, .custom(14.5, leading: 1.25), color: kn.muted, maxLines: 2)
+                            KNText(c.reason, .custom(14.5, leading: 1.25), color: kn.muted, maxLines: phone ? 3 : 2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.top, 1).frame(minHeight: 54 * u).overlay(alignment: .top) { kn.line.frame(height: 1) }
+                    .padding(.top, 1).frame(minHeight: (phone ? 58 : 54) * u).overlay(alignment: .top) { kn.line.frame(height: 1) }
                     .accessibilityElement(children: .combine)
                 }
             }
             .padding(.top, 12 * u)
             Spacer(minLength: 14 * u)
-            HStack(spacing: 8 * u) {
+            RgControls(spacing: 8) {
                 KNButton(rg("test.appliquer"), kind: .primary, size: .large) { act(.apply) }.keyboardShortcut(.defaultAction)
                 KNButton(rg("test.annuler"), size: .large) { act(.cancel) }.keyboardShortcut(.cancelAction)
                 KNButton(rg("test.refaire"), kind: .bare, size: .small) { act(.again) }
@@ -187,6 +242,9 @@ private struct TestBlock: View, Animatable {
     var opening: Double
     let tint: KN.Tint
     let picture: CGImage?
+    /// La place où l'image s'ouvre, et le centre du bloc.
+    var area = CGSize(width: 390, height: 560)
+    var center = CGPoint(x: 190, y: 250)
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -208,7 +266,7 @@ private struct TestBlock: View, Animatable {
             if opening > 0 {
                 // Pas encore d'image de cet ordinateur : la lumière de sa teinte.
                 Group { if let picture { Image(decorative: picture, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) } else { LinearGradient(colors: [kn.sheath.opacity(0.12), kn.sheath.opacity(0.4), kn.sheath.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing) } }
-                    .frame(width: 390 * u, height: 560 * u)
+                    .frame(width: area.width * u, height: area.height * u)
                     .mask { Rectangle().frame(width: 2 * long * u, height: 2 * half * u).rotationEffect(.degrees(-45)) }
                 ForEach([-1.0, 1.0], id: \.self) { d in
                     Rectangle().fill(LinearGradient(colors: [kn.sheath.opacity(0.95), kn.sheath.opacity(0.7), kn.sheath.opacity(0)], startPoint: d < 0 ? .top : .bottom, endPoint: d < 0 ? .bottom : .top))
@@ -229,6 +287,6 @@ private struct TestBlock: View, Animatable {
                     .frame(width: reach, height: reach)
             }
         }
-        .position(x: 190 * u, y: 250 * u)
+        .position(x: center.x * u, y: center.y * u)
     }
 }

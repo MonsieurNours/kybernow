@@ -3,11 +3,13 @@
 // (docs/droits.md). Un changement se voit tout de suite, puis la Station
 // répond ; refusé, il revient en arrière et la raison s'affiche.
 
+#if os(macOS)
 import AppKit
+import ServiceManagement
+#endif
 import AVFoundation
 import GameController
 import KyberKit
-import ServiceManagement
 import SwiftUI
 
 /// Les réglages de l'ordinateur, lus et changés par sa Station.
@@ -40,10 +42,10 @@ final class StationDesk: ObservableObject {
         func send(_ body: [String: Any]?) async throws -> RgJSON { RgJSON(data: try await console.computer(method, path, body: body.flatMap { try? JSONSerialization.data(withJSONObject: $0) })) }
         do { return try await send(body) } catch let e as ComputerRefusal {
             // La Station veut un accord : elle dit pourquoi.
-            if e.kind == "confirm" { return confirm(e.text) ? try? await send((body ?? [:]).merging(["confirm": true]) { $1 }) : nil }
+            if e.kind == "confirm" { return await confirm(e.text) ? try? await send((body ?? [:]).merging(["confirm": true]) { $1 }) : nil }
             if method == "GET", path.isEmpty { failed = e.text }
-            if method != "GET" { AppModel.shared.show(e.text, warning: true) }
-        } catch { if method != "GET" { AppModel.shared.show(error.localizedDescription, warning: true) } else if path.isEmpty { failed = error.localizedDescription } }
+            if method != "GET" { tell(e.text) }
+        } catch { if method != "GET" { tell(error.localizedDescription) } else if path.isEmpty { failed = error.localizedDescription } }
         return nil
     }
 
@@ -56,7 +58,7 @@ final class StationDesk: ObservableObject {
         do {
             let info = try await console.info()
             rights = info.rights
-            AppModel.shared.store.seen(info, id)
+            Self.app?.store.seen(info, id)
         } catch {
             failed = error.localizedDescription
             return
@@ -102,12 +104,30 @@ final class StationDesk: ObservableObject {
         }
     }
 
-    private func confirm(_ words: String) -> Bool {
+    #if os(macOS)
+    private static var app: AppModel? { AppModel.shared }
+    private func confirm(_ words: String) async -> Bool {
         let a = NSAlert()
         a.messageText = words
         a.addButton(withTitle: String(localized: "Continuer")); a.addButton(withTitle: String(localized: "Annuler"))
         return a.runModal() == .alertFirstButtonReturn
     }
+    #else
+    private static var app: AppModel? { AppModel.shared }
+    /// La question de la Station, posée par la page (`StationAsking`).
+    struct Question { let words: String, answer: (Bool) -> Void }
+    @Published var question: Question?
+    private func confirm(_ words: String) async -> Bool {
+        await withCheckedContinuation { c in
+            question?.answer(false)
+            question = Question(words: words) { [weak self] yes in self?.question = nil; c.resume(returning: yes) }
+        }
+    }
+    /// Une vidéo reçue : à lire, ou à confier au système (Fichiers, Photos, un message).
+    struct Received: Identifiable { let id = UUID(), file: URL, play: Bool }
+    @Published var received: Received?
+    #endif
+    private func tell(_ words: String) { Self.app?.show(words, warning: true) }
 
     func send(_ console: ConsoleClient?, _ method: String, _ path: String, _ body: [String: Any]? = nil, _ take: @escaping (StationDesk, RgJSON) -> Void) {
         Task { if let j = await call(console, method, path, body) { take(self, j) } }
@@ -130,9 +150,9 @@ final class StationDesk: ObservableObject {
     /// La vidéo, dans Téléchargements : le même appel reprend là où il en était.
     /// `play` : l'ouvrir ensuite, sinon la montrer dans le Finder.
     func download(_ console: ConsoleClient?, _ name: String, play: Bool) {
-        guard let console, downloads[name] == nil, let folder = AppModel.demo ? FileManager.default.temporaryDirectory : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        guard let console, downloads[name] == nil, let folder = Self.folder else { return }
         let to = folder.appending(path: URL(filePath: name).lastPathComponent)
-        guard ReceivedVideo.name(name) else { return AppModel.shared.show(Self.notVideo, warning: true) }
+        guard ReceivedVideo.name(name) else { return tell(Self.notVideo) }
         // Déjà là, entière : rien à refaire.
         if FileManager.default.fileExists(atPath: to.path) { return show(to, play) }
         downloads[name] = .some(0)
@@ -154,20 +174,34 @@ final class StationDesk: ObservableObject {
                 if done { show(to, play) }
             } catch {
                 downloads[name] = nil
-                AppModel.shared.show(error.localizedDescription, warning: true)
+                tell(error.localizedDescription)
             }
         }
     }
 
+    #if os(macOS)
+    private static var folder: URL? { AppModel.demo ? FileManager.default.temporaryDirectory : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first }
+    #else
+    /// Dans le cache de l'app : la personne la range elle-même où elle veut.
+    private static var folder: URL? { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first }
+    #endif
+
     func stopDownload(_ name: String) { stops.set(name, true) }
     private static var notVideo: String { String(localized: "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas.") }
     /// Le nom et le contenu viennent de l'ordinateur : on n'ouvre qu'une vidéo.
+    #if os(macOS)
     private func show(_ file: URL, _ play: Bool) {
         if AppModel.demo { return AppModel.shared.show(file.lastPathComponent) }
         guard play else { return NSWorkspace.shared.activateFileViewerSelecting([file]) }
-        guard ReceivedVideo.opens(file) else { return AppModel.shared.show(Self.notVideo, warning: true) }
+        guard ReceivedVideo.opens(file) else { return tell(Self.notVideo) }
         NSWorkspace.shared.open(file)
     }
+    #else
+    private func show(_ file: URL, _ play: Bool) {
+        guard ReceivedVideo.opens(file) else { return tell(Self.notVideo) }
+        received = Received(file: file, play: play)
+    }
+    #endif
 
     // MARK: Les titres
 
@@ -185,7 +219,7 @@ final class StationDesk: ObservableObject {
                 let now = try await send()
                 if mine == titleTurn { titles = RgTitles(now) }
             } catch {
-                AppModel.shared.show((error as? TitlesError)?.message ?? error.localizedDescription, warning: true)
+                tell((error as? TitlesError)?.message ?? error.localizedDescription)
                 if mine == titleTurn, let now = try? await console.titlesSettings() { titles = RgTitles(now) }
             }
         }
@@ -199,6 +233,128 @@ final class StationDesk: ObservableObject {
     }
 }
 
+// MARK: - Ce que toutes les apps lisent et demandent
+
+extension StationDesk {
+    /// Ce que l'ordinateur dit de lui, dans la page. `names` : les noms de cet
+    /// appareil ; `live` : sa session est ouverte ici.
+    func fill(_ d: inout ComputerDesk, _ host: Host, _ info: HostInfo?, _ status: HostStatus?, store: HostStore, names: [String], live: Bool) {
+        d.json = all
+        (d.apps, d.friends, d.share, d.recordings) = (apps, friends, share, recordings)
+        d.devices = devices
+        d.chosenDevice = chosen.isEmpty ? devices.list("devices").first { names.contains($0.text("name") ?? "") }?.text("id") ?? "" : chosen
+        d.busy = busy
+        d.hostName = all.text("lend.host_name").flatMap { $0.isEmpty ? nil : $0 } ?? all.text("lend.host_default") ?? ""
+        d.freeSpace = recordings.any("free").flatMap { ($0 as? NSNumber)?.int64Value }.map { $0.formatted(.byteCount(style: .file)) }
+        d.presented = presented.map(Fingerprint.short)
+        d.titles = titles
+        d.downloads = downloads.mapValues { $0.map { String(localized: "Téléchargement : \($0.formatted(.percent.precision(.fractionLength(0))))") } ?? String(localized: "En attente du réseau…") }
+        d.lock = switch StationGate.of(alive: d.alive, settings: gate, read: all.root.count > 0, failed: failed) {
+        case .open: nil
+        case .lent: .lent(title: LentHome.view(of: host.id, in: store).map(LentHome.line) ?? rg("section.pret.title"), text: rights?.text ?? "")
+        case .untrusted: .untrusted
+        case .invited: .other(title: rg("trust.manque"), text: rights?.text ?? "")
+        case .tooOld: .other(title: String(localized: "KyberNow Station est trop ancienne"), text: rights?.text ?? "")
+        case .offline: .offline
+        case .loading: .loading
+        case let .failed(why): .other(title: String(localized: "\(host.name) ne répond pas"), text: why)
+        }
+        d.trusted = rights?.isOpen == true
+        d.accessWords = rg(d.trusted ? "computerCard.acces" : "computerCard.accesNon")
+        d.canRestart = rights?.restart ?? store.mayRestart(host)
+        d.canUpdate = rights?.update ?? store.mayUpdate(host)
+        let away = status?.away == true, known = store.stationInfo(host), j = all
+        if !d.canRestart || !d.canUpdate { d.restartRefused = away || store.viaRelay(host) ? StationText.viaRelay : rights.flatMap { $0.text.isEmpty ? nil : $0.text } }
+        d.release = .of(available: j.bool("update.available") ?? known?.updateAvailable ?? false, version: j.text("update.latest") ?? known?.updateVersion,
+                        installable: j.bool("update.installable") ?? known?.installable ?? false, requiresSetup: j.bool("update.requires_setup") ?? known?.requiresSetup ?? false,
+                        mayUpdate: d.canUpdate, away: away)
+        if case let .ready(v, true) = d.release { d.releaseNote = StationOffer.awayNote(version: v) }
+        switch store.stationTasks[host.id] {
+        case .restarting?: d.stationTask = rg("stationUpdate.redemarre")
+        case .updating?: d.stationTask = rg("stationUpdate.cours")
+        case let .failed(t)?: (d.stationTask, d.stationTaskFailed) = (t, true)
+        default: break
+        }
+        // Le réveil
+        d.canWake = store.canWake(host)
+        d.wake = d.canWake ? [.init(id: host.id.uuidString, name: host.name)] : []
+        d.wakeArmed = info?.wake.contains { $0.armed != false } ?? d.canWake
+        d.wakers = all.list("waking.computers").filter { $0.bool("wakes_this") == true }.map { .init(id: $0.text("id") ?? "", name: $0.text("name") ?? "") }
+        d.wokenBy = all.text("waking.by")
+        if !d.alive, let choice = Wake.choice(host.wake ?? [], name: host.name) {
+            d.wokenBy = choice.by
+            d.wakerNote = choice.text
+            // Endormi, il ne dit plus qui il connaît : les autres ordinateurs de ce Mac.
+            if d.wakers.isEmpty { d.wakers = store.hosts.compactMap { h in h.id == host.id ? nil : h.consoleFingerprint.map { .init(id: Self.name($0), name: h.name) } } }
+        }
+        if store.waking.contains(host.id) { d.waking = (.attente, store.wakeHelpers[host.id]); d.wakeText = store.wakeUnsent.contains(host.id) ? store.wakeNotes[host.id] : nil }
+        else if store.unanswered.contains(host.id) { d.waking = (.rien, store.wakeHelpers[host.id]); d.wakeText = store.wakeHelpers[host.id] == nil ? store.wakeNotes[host.id] : nil }
+        else if !d.alive, !d.canWake { d.wakeText = rg("wake.aucun") }
+        // Celui-ci est allumé : de quoi essayer d'en réveiller un autre.
+        if d.alive, all.has("waking"), let other = tried.flatMap(store.host) ?? store.hosts.first(where: { $0.id != host.id && store.status[$0.id]?.online == false && store.canWake($0) }) {
+            d.sleeper = .init(id: other.id.uuidString, name: other.name)
+            if store.waking.contains(other.id) { d.waking = (store.wakeNotes[other.id] == nil ? .envoi : .attente, host.name); d.wakeText = store.wakeNotes[other.id] }
+            else if store.unanswered.contains(other.id) { d.waking = (.rien, host.name); d.wakeText = store.wakeNotes[other.id] }
+            else if tried == other.id, store.status[other.id]?.online == true { d.waking = (.ligne, host.name) }
+        }
+        // Le prêt et le partage
+        if let v = LentHome.view(of: host.id, in: store), let b = v.borrower { d.borrower = (b.name, b.until.map { $0.formatted(date: .omitted, time: .shortened) }) }
+        d.canShare = live
+        d.shareNote = live ? String(localized: "Hors de chez vous, vous acceptez chaque invité avant qu'il entre.") : d.shareNote
+    }
+
+    /// L'empreinte d'une Station telle que les Stations se nomment entre elles.
+    private static func name(_ fingerprint: String) -> String {
+        String((fingerprint.lowercased().hasPrefix("sha256:") ? fingerprint.dropFirst(7) : fingerprint[...]).lowercased().filter(\.isHexDigit))
+    }
+
+    /// Ce que la Station fait elle-même ; faux : à l'app de le faire.
+    func act(_ a: ComputerDesk.Act, _ host: Host, store: HostStore, _ console: ConsoleClient?) -> Bool {
+        switch a {
+        case .trust: Task { if let p = await store.presentedFingerprint(of: host) { store.trust(fingerprint: p, for: host); self.presented = nil } }
+        case let .rename(n): if var h = store.host(host.id) { h.name = n; store.update(h) }
+        case let .tint(t): if var h = store.host(host.id) { h.tint = t.rawValue; store.update(h) }
+        case .wake: store.wake(host)
+        case .stopWaking: store.stopWaking(host)
+        case let .tryWake(id): if let other = UUID(uuidString: id).flatMap(store.host) { self.tried = other.id; store.wake(other, by: host) }
+        case .tryScreen: self.during("essai") { self.send(console, "POST", "screen/try") { _, _ in }; try? await Task.sleep(for: .seconds(15)) }
+        case .restoreScreens: self.send(console, "POST", "screen/restore") { _, _ in }
+        case .restart: store.restartStation(host)
+        case .update: store.updateStation(host)
+        case .check: self.during("version") { _ = try? await console?.stationCheck(); await store.refresh(host); await self.load(console, host.id) }
+        case .shareStop: self.send(console, "DELETE", "share") { $0.share = $1 }
+        case .shareCode: self.send(console, "POST", "share/code") { $0.share = $1 }
+        case let .guest(id, action): self.send(console, "POST", "share/guest/\(id)/\(action)") { $0.share = $1 }
+        case let .guestRole(id, role): self.send(console, "POST", "share/guest/\(id)", ["role": role]) { $0.share = $1 }
+        case let .guestOut(id): self.send(console, "DELETE", "share/guest/\(id)") { $0.share = $1 }
+        case .takeBack: Task { if let e = await store.takeBack(host, now: false) { Self.app?.show(e, warning: true) } }
+        case let .launch(device, l): self.send(console, "PUT", "apps/devices/\(device)", ["launch": l ?? NSNull()]) { $0.devices = $1 }
+        case let .friendSlots(id, slots): self.send(console, "PUT", "lend/friends/\(id)", ["slots": slots]) { d, _ in Task { await d.load(.pret, console) } }
+        case let .play(n): self.download(console, n, play: true)
+        case let .download(n): self.download(console, n, play: false)
+        case let .stopDownload(n): self.stopDownload(n)
+        case let .deleteRecording(n): self.send(console, "DELETE", "recordings/files/\(n.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? n)") { $0.recordings = $1 }
+        case let .folder(f): self.put(console, host.id, "recordings", ["folder": f], "recordings.folder", f)
+        case let .wokenBy(id):
+            if let console { self.put(console, host.id, "wake/by", ["computer": id ?? NSNull()], "waking.by", id); return true }
+            // Il dort : ce Mac garde le choix avec ses cartes, et le lui dira à son retour.
+            if var h = store.host(host.id), let cards = Wake.choose(h.wake ?? [], by: id) { h.wake = cards; store.update(h) }
+        case let .titlesShow(on): if let console { self.titles(console, { $0.show = on }) { try await console.setTitlesShown(on) } }
+        case let .titlesGuests(i): if let console { self.titles(console, { $0.guests = i }) { try await console.setTitlesGuests(TitlesGuests.allCases[i]) } }
+        case let .titleShown(id, on): if let console { self.titles(console, { t in if let i = t.list.firstIndex(where: { $0.id == id }) { t.list[i].shown = on } }) { try await console.setTitle(id, shown: on) } }
+        case let .titleFavourite(id, on):
+            if let console { self.titles(console, { t in if let i = t.list.firstIndex(where: { $0.id == id }) { t.list[i].favourite = on } }) {
+                _ = try await console.setFavourite(computer: host.id.uuidString, title: id, on)
+                return try await console.titlesSettings()
+            } }
+        case let .refresh(section): Task { await self.load(section, console) }
+        default: return false
+        }
+        return true
+    }
+}
+
+#if os(macOS)
 struct ComputerSettings: View {
     let hostID: UUID
     @ObservedObject private var app = AppModel.shared
@@ -294,7 +450,7 @@ struct ComputerSettings: View {
         d.immersiveDenied = !trusted
         if micDenied || s.microphone && AVCaptureDevice.authorizationStatus(for: .audio) == .denied { d.micHelp = MicText.permission }
         if let l = LastSessionSummary(host), let median = l.median { d.last = .init(when: l.when, median: median, p95: l.p95, chain: nil) }
-        station(host, info, status, &d)
+        station.fill(&d, host, info, status, store: store, names: [ProcessInfo.processInfo.hostName, Foundation.Host.current().localizedName].compactMap { $0 }, live: app.sessions.session(for: host.id)?.isLive == true)
         d.edit = { change in
             // En session, ce qui peut s'appliquer tout de suite s'applique.
             if let live = app.sessions.session(for: host.id), live.isLive { live.edit(change) } else if var h = store.host(host.id) { change(&h.settings); store.update(h) }
@@ -305,117 +461,23 @@ struct ComputerSettings: View {
         return d
     }
 
-    private func station(_ host: Host, _ info: HostInfo?, _ status: HostStatus?, _ d: inout ComputerDesk) {
-        d.json = station.all
-        (d.apps, d.friends, d.share, d.recordings) = (station.apps, station.friends, station.share, station.recordings)
-        d.devices = station.devices
-        d.chosenDevice = station.chosen.isEmpty ? station.devices.list("devices").first { $0.text("name") == ProcessInfo.processInfo.hostName || $0.text("name") == Foundation.Host.current().localizedName }?.text("id") ?? "" : station.chosen
-        d.busy = station.busy
-        d.hostName = station.all.text("lend.host_name").flatMap { $0.isEmpty ? nil : $0 } ?? station.all.text("lend.host_default") ?? ""
-        d.freeSpace = station.recordings.any("free").flatMap { ($0 as? NSNumber)?.int64Value }.map { $0.formatted(.byteCount(style: .file)) }
-        d.presented = station.presented.map(Fingerprint.short)
-        d.titles = station.titles
-        d.downloads = station.downloads.mapValues { $0.map { String(localized: "Téléchargement : \($0.formatted(.percent.precision(.fractionLength(0))))") } ?? String(localized: "En attente du réseau…") }
-        d.lock = switch StationGate.of(alive: d.alive, settings: station.gate, read: station.all.root.count > 0, failed: station.failed) {
-        case .open: nil
-        case .lent: .lent(title: LentHome.view(of: host.id, in: store).map(LentHome.line) ?? rg("section.pret.title"), text: station.rights?.text ?? "")
-        case .untrusted: .untrusted
-        case .invited: .other(title: rg("trust.manque"), text: station.rights?.text ?? "")
-        case .tooOld: .other(title: String(localized: "KyberNow Station est trop ancienne"), text: station.rights?.text ?? "")
-        case .offline: .offline
-        case .loading: .loading
-        case let .failed(why): .other(title: String(localized: "\(host.name) ne répond pas"), text: why)
-        }
-        d.trusted = station.rights?.isOpen == true
-        d.accessWords = rg(d.trusted ? "computerCard.acces" : "computerCard.accesNon")
-        d.canRestart = station.rights?.restart ?? store.mayRestart(host)
-        d.canUpdate = station.rights?.update ?? store.mayUpdate(host)
-        let away = status?.away == true, known = store.stationInfo(host), j = station.all
-        if !d.canRestart || !d.canUpdate { d.restartRefused = away || store.viaRelay(host) ? StationText.viaRelay : station.rights.flatMap { $0.text.isEmpty ? nil : $0.text } }
-        d.release = .of(available: j.bool("update.available") ?? known?.updateAvailable ?? false, version: j.text("update.latest") ?? known?.updateVersion,
-                        installable: j.bool("update.installable") ?? known?.installable ?? false, requiresSetup: j.bool("update.requires_setup") ?? known?.requiresSetup ?? false,
-                        mayUpdate: d.canUpdate, away: away)
-        if case let .ready(v, true) = d.release { d.releaseNote = StationOffer.awayNote(version: v) }
-        switch store.stationTasks[host.id] {
-        case .restarting?: d.stationTask = rg("stationUpdate.redemarre")
-        case .updating?: d.stationTask = rg("stationUpdate.cours")
-        case let .failed(t)?: (d.stationTask, d.stationTaskFailed) = (t, true)
-        default: break
-        }
-        // Le réveil
-        d.canWake = store.canWake(host)
-        d.wake = d.canWake ? [.init(id: host.id.uuidString, name: host.name)] : []
-        d.wakeArmed = info?.wake.contains { $0.armed != false } ?? d.canWake
-        d.wakers = station.all.list("waking.computers").filter { $0.bool("wakes_this") == true }.map { .init(id: $0.text("id") ?? "", name: $0.text("name") ?? "") }
-        d.wokenBy = station.all.text("waking.by")
-        if !d.alive, let choice = Wake.choice(host.wake ?? [], name: host.name) {
-            d.wokenBy = choice.by
-            d.wakerNote = choice.text
-            // Endormi, il ne dit plus qui il connaît : les autres ordinateurs de ce Mac.
-            if d.wakers.isEmpty { d.wakers = store.hosts.compactMap { h in h.id == host.id ? nil : h.consoleFingerprint.map { .init(id: Self.stationID($0), name: h.name) } } }
-        }
-        if store.waking.contains(host.id) { d.waking = (.attente, store.wakeHelpers[host.id]); d.wakeText = store.wakeUnsent.contains(host.id) ? store.wakeNotes[host.id] : nil }
-        else if store.unanswered.contains(host.id) { d.waking = (.rien, store.wakeHelpers[host.id]); d.wakeText = store.wakeHelpers[host.id] == nil ? store.wakeNotes[host.id] : nil }
-        else if !d.alive, !d.canWake { d.wakeText = rg("wake.aucun") }
-        // Celui-ci est allumé : de quoi essayer d'en réveiller un autre.
-        if d.alive, station.all.has("waking"), let other = station.tried.flatMap(store.host) ?? store.hosts.first(where: { $0.id != host.id && store.status[$0.id]?.online == false && store.canWake($0) }) {
-            d.sleeper = .init(id: other.id.uuidString, name: other.name)
-            if store.waking.contains(other.id) { d.waking = (store.wakeNotes[other.id] == nil ? .envoi : .attente, host.name); d.wakeText = store.wakeNotes[other.id] }
-            else if store.unanswered.contains(other.id) { d.waking = (.rien, host.name); d.wakeText = store.wakeNotes[other.id] }
-            else if station.tried == other.id, store.status[other.id]?.online == true { d.waking = (.ligne, host.name) }
-        }
-        // Le prêt et le partage
-        if let v = LentHome.view(of: host.id, in: store), let b = v.borrower { d.borrower = (b.name, b.until.map { $0.formatted(date: .omitted, time: .shortened) }) }
-        let live = app.sessions.session(for: host.id)?.isLive == true
-        d.canShare = live
-        d.shareNote = live ? String(localized: "Hors de chez vous, vous acceptez chaque invité avant qu'il entre.") : d.shareNote
-    }
-
-    /// L'empreinte d'une Station telle que les Stations se nomment entre elles.
-    private static func stationID(_ fingerprint: String) -> String {
-        String((fingerprint.lowercased().hasPrefix("sha256:") ? fingerprint.dropFirst(7) : fingerprint[...]).lowercased().filter(\.isHexDigit))
-    }
-
     // MARK: Ce que l'on demande
 
     private func act(_ a: ComputerDesk.Act, _ host: Host) {
         let console = console(host), s = station
+        if s.act(a, host, store: store, console) { return }
         switch a {
         case let .profile(p): app.apply(p, to: host)
         case .test: app.runAutoTest(host)
         case let .hdr(on): app.setHDR(on, for: host)
         case .admin: app.openAdmin(host)
-        case .trust: Task { if let p = await store.presentedFingerprint(of: host) { store.trust(fingerprint: p, for: host); s.presented = nil } }
         case .remove: app.route = .home; store.remove(host); app.selectedID = nil
-        case let .rename(n): if var h = store.host(host.id) { h.name = n; store.update(h) }
-        case let .tint(t): if var h = store.host(host.id) { h.tint = t.rawValue; store.update(h) }
-        case .wake: store.wake(host)
-        case .stopWaking: store.stopWaking(host)
-        case let .tryWake(id): if let other = UUID(uuidString: id).flatMap(store.host) { s.tried = other.id; store.wake(other, by: host) }
-        case .tryScreen: s.during("essai") { s.send(console, "POST", "screen/try") { _, _ in }; try? await Task.sleep(for: .seconds(15)) }
-        case .restoreScreens: s.send(console, "POST", "screen/restore") { _, _ in }
-        case .restart: store.restartStation(host)
-        case .update: store.updateStation(host)
-        case .check: s.during("version") { _ = try? await console?.stationCheck(); await store.refresh(host); await s.load(console, host.id) }
         case .shareStart: app.sessions.session(for: host.id)?.openSharePanel(); app.sessions.session(for: host.id)?.bringToFront()
-        case .shareStop: s.send(console, "DELETE", "share") { $0.share = $1 }
-        case .shareCode: s.send(console, "POST", "share/code") { $0.share = $1 }
         case .shareCopy:
             guard let link = s.share.text("share.url") ?? s.share.text("share.link") ?? s.share.text("share.code") else { return }
             NSPasteboard.general.clearContents(); NSPasteboard.general.setString(link, forType: .string)
             s.during("copie") { try? await Task.sleep(for: .seconds(2)) }
-        case let .guest(id, action): s.send(console, "POST", "share/guest/\(id)/\(action)") { $0.share = $1 }
-        case let .guestRole(id, role): s.send(console, "POST", "share/guest/\(id)", ["role": role]) { $0.share = $1 }
-        case let .guestOut(id): s.send(console, "DELETE", "share/guest/\(id)") { $0.share = $1 }
         case .lend: lend(host)
-        case .takeBack: Task { if let e = await store.takeBack(host, now: false) { app.show(e, warning: true) } }
-        case let .launch(device, l): s.send(console, "PUT", "apps/devices/\(device)", ["launch": l ?? NSNull()]) { $0.devices = $1 }
-        case let .friendSlots(id, slots): s.send(console, "PUT", "lend/friends/\(id)", ["slots": slots]) { d, _ in Task { await d.load(.pret, console) } }
-        case let .play(n): s.download(console, n, play: true)
-        case let .download(n): s.download(console, n, play: false)
-        case let .stopDownload(n): s.stopDownload(n)
-        case let .deleteRecording(n): s.send(console, "DELETE", "recordings/files/\(n.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? n)") { $0.recordings = $1 }
-        case let .folder(f): s.put(console, host.id, "recordings", ["folder": f], "recordings.folder", f)
         case let .microphone(on):
             if let live = app.sessions.session(for: host.id), live.isLive { return live.setMicrophone(on) }
             guard on else { return change(host) { $0.microphone = false } }
@@ -424,20 +486,8 @@ struct ComputerSettings: View {
                 if granted { change(host) { $0.microphone = true } }
             }
         case .accessibility: ImmersiveKeyboard.openSettings()
-        case let .wokenBy(id):
-            if let console { return s.put(console, host.id, "wake/by", ["computer": id ?? NSNull()], "waking.by", id) }
-            // Il dort : ce Mac garde le choix avec ses cartes, et le lui dira à son retour.
-            if var h = store.host(host.id), let cards = Wake.choose(h.wake ?? [], by: id) { h.wake = cards; store.update(h) }
         case let .open(there): section = there; aim = nil
-        case let .titlesShow(on): if let console { s.titles(console, { $0.show = on }) { try await console.setTitlesShown(on) } }
-        case let .titlesGuests(i): if let console { s.titles(console, { $0.guests = i }) { try await console.setTitlesGuests(TitlesGuests.allCases[i]) } }
-        case let .titleShown(id, on): if let console { s.titles(console, { t in if let i = t.list.firstIndex(where: { $0.id == id }) { t.list[i].shown = on } }) { try await console.setTitle(id, shown: on) } }
-        case let .titleFavourite(id, on):
-            if let console { s.titles(console, { t in if let i = t.list.firstIndex(where: { $0.id == id }) { t.list[i].favourite = on } }) {
-                _ = try await console.setFavourite(computer: host.id.uuidString, title: id, on)
-                return try await console.titlesSettings()
-            } }
-        case let .refresh(section): Task { await s.load(section, console) }
+        default: break
         }
     }
 
@@ -471,6 +521,7 @@ struct StationQuestion: ViewModifier {
         } message: { c in Text(c.message) }
     }
 }
+#endif
 
 /// En haut du menu : l'ordinateur, son état, et sa fiche.
 struct RgComputerHead: View {
@@ -517,6 +568,7 @@ struct RgAppHead: View {
     }
 }
 
+#if os(macOS)
 // MARK: - Réglages de l'app
 
 struct AppSettings: View {
@@ -670,3 +722,4 @@ struct AppSettings: View {
         }
     }
 }
+#endif

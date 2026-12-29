@@ -206,7 +206,7 @@ struct PhoneTop: View {
             }
             .disabled(accounts.signingIn)
             Spacer()
-            RoundButton(icon: .reglages, label: Ecran.link("home.settings")) { app.sheet = .appSettings }
+            RoundButton(icon: .reglages, label: Ecran.link("home.settings")) { app.openSettings() }
         }
     }
 }

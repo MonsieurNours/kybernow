@@ -94,6 +94,10 @@ struct ComputerDesk {
     var padsRefused: String?
     var last: LastSession?
     var micHelp: String?
+    /// La sortie du son de cet appareil ne tient pas ce choix.
+    var soundNote: String?
+    /// Ce que ce débit coûte ici (données mobiles).
+    var rateNote: String?
     var immersiveDenied = false
     // L'ordinateur, par sa Station
     var json = RgJSON()

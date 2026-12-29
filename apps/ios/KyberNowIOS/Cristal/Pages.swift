@@ -433,7 +433,7 @@ struct TouchEmpty: View {
                     JourneyButton(action: HomeAction(id: "create", title: Ecran.link("start.account.createAnAccount")) { app.welcome.createAccount() }, layout: layout)
                 }
             } foot: { others }
-            RoundButton(icon: .reglages, label: Ecran.link("home.settings")) { app.sheet = .appSettings }
+            RoundButton(icon: .reglages, label: Ecran.link("home.settings")) { app.openSettings() }
                 .padding(.top, layout.isPhone ? layout.origin.y + 48 * u : max(layout.insets.top, layout.point(0, 14).y))
                 .padding(.trailing, max(layout.insets.trailing, 12 * u))
                 .frame(maxWidth: .infinity, alignment: .topTrailing)

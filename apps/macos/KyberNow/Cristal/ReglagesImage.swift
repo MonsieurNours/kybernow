@@ -451,6 +451,7 @@ struct RgRate: View {
             }
             .frame(height: 66 * u, alignment: .top)
             if let warn { RgWarn(warn).padding(.top, 10 * u) }
+            if let n = desk.rateNote { RgHelp(n, size: 14.5).padding(.top, 8 * u) }
             HStack(spacing: 18 * u) {
                 VStack(alignment: .leading, spacing: 0) {
                     if let l = desk.limit {

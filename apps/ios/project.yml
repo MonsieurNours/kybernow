@@ -94,6 +94,7 @@ targets:
       - path: ../macos/KyberNow/ShortcutsList.swift
       # Profil Auto : textes et panneau du test (docs/profil-auto.md).
       - path: ../macos/KyberNow/AutoProfile.swift
+      - path: ../macos/KyberNow/AutoTestSheet.swift
       - path: ../macos/KyberNow/Share.swift
       - path: ../macos/KyberNow/Lend.swift
       - path: ../macos/KyberNow/Borrowed.swift
@@ -160,6 +161,16 @@ targets:
       - path: ../macos/KyberNow/Cristal/Inactif.swift
       - path: ../macos/KyberNow/Cristal/InactifRegles.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesApp.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesDesk.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesImage.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesPages.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesPieces.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesRegles.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesSchemas.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesShell.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesTitres.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesVrai.swift
       - path: ../macos/KyberNow/Cristal/SessionFigures.swift
       - path: ../macos/KyberNow/Cristal/SessionNotices.swift
       - path: ../macos/KyberNow/Cristal/SessionPanels.swift
@@ -170,6 +181,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/TitleRow.swift
       - path: ../macos/KyberNow/Cristal/Titles.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
+      - path: ../macos/KyberNow/Cristal/VitrineReglages.swift
       # Icône « A Tuile » (Icon Composer) : la même que le Mac, déclinée par iOS.
       - path: ../macos/KyberNow/AppIcon.icon
         type: file

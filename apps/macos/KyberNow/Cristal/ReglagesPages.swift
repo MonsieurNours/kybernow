@@ -43,7 +43,7 @@ struct RgComputerPage: View {
     @ViewBuilder private var page: some View {
         switch section {
         case .image: RgImagePage(desk: desk)
-        case .son: with(.son, [choice("voies", AudioChoice.allCases.firstIndex(of: desk.settings.audio)) { i in desk.edit { $0.audio = AudioChoice.allCases[i] } },
+        case .son: with(.son, [channels,
                                toggle("micro", desk.settings.microphone, below: desk.micHelp) { on in desk.act(.microphone(on)) },
                                choice("camera", desk.settings.camera1080 ? 1 : 0) { i in desk.edit { $0.camera1080 = i == 1 } }])
         case .commandes: with(.commandes, controls)
@@ -68,6 +68,12 @@ struct RgComputerPage: View {
     private func row(_ id: String, _ c: some View, help: String? = nil, later: Bool = false, below: AnyView? = nil) -> RgRow { desk.row(id, c, help: help, later: later, below: below) }
     private func choice(_ id: String, _ i: Int?, later: Bool = false, _ set: @escaping (Int) -> Void) -> RgRow { desk.choice(id, i, later: later, set) }
     private func toggle(_ id: String, _ on: Bool, below: String? = nil, _ set: @escaping (Bool) -> Void) -> RgRow { desk.toggle(id, on, below: below, set) }
+
+    private var channels: RgRow {
+        var r = choice("voies", AudioChoice.allCases.firstIndex(of: desk.settings.audio)) { i in desk.edit { $0.audio = AudioChoice.allCases[i] } }
+        r.below = desk.soundNote.map { AnyView(RgWarn($0)) }
+        return r
+    }
 
     // MARK: Commandes
 
@@ -952,6 +958,7 @@ private struct RgCardPage: View {
             let facts: [(String, Bool)] = [(desk.os, false), (desk.gpu ?? "–", false), (desk.address, true), (desk.fingerprint ?? "–", true), (desk.accessWords, false)]
             ForEach(Array(facts.enumerated()), id: \.offset) { i, f in fact(rg("computerCard.lignes.\(i)"), f.0, mono: f.1) }
             if let p = desk.presented { certificate(p) }
+            RgList(rows: desk.more(.fiche))
             RgColumns(alignment: .center, spacing: 8, gap: 12) {
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(asked ? desk.t("computerCard.confirme") : rg("computerCard.retirer"), .custom(16))

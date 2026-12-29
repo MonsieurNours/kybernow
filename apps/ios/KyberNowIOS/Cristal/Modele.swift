@@ -79,10 +79,8 @@ extension AppModel {
         set { if let c = newValue { sheet = .borrowPassword(c.id) } }
     }
 
-    func openSettings(_ host: Host, section: ComputerSection? = nil) {
-        settingsSection = section
-        sheet = .settings(host.id)
-    }
+    func openSettings(_ host: Host, section: ComputerSection? = nil) { settingsPage = .computer(host.id, section?.page) }
+    func openSettings() { settingsPage = .app(nil) }
 
     /// Auto sans test gardé : le panneau du test (AutoProfile.swift).
     func apply(_ profile: Profile, to host: Host) { autoTest.choose(profile, for: host) }
@@ -212,6 +210,13 @@ extension UIApplication {
         var top = scene?.keyWindow?.rootViewController
         while let next = top?.presentedViewController { top = next }
         return top
+    }
+}
+
+extension ComputerSection {
+    /// La rubrique d'aujourd'hui pour un nom d'avant (liens, démonstrations).
+    var page: RgSection {
+        switch self { case .picture: .image; case .sound: .son; case .controls: .commandes; case .network: .connexion; case .statistics: .fiche; case .station: .maj }
     }
 }
 

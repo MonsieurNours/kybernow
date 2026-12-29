@@ -67,6 +67,7 @@ enum TouchVitrine {
         app.vitrineInstant = nil
         app.vitrine = nil
         app.vitrineSession = nil
+        app.vitrineSettings = nil
         KNFonts.plainSpaces = s.ecran.hasPrefix("session.")
         app.vitrineBanner = nil
         TouchVitrineState.reset()
@@ -136,6 +137,10 @@ enum TouchVitrine {
         if full.hasPrefix("session.") {
             app.vitrineSession = TouchVitrineSession.scene(full, d)
             return app.vitrineSession == nil ? nil : 500
+        }
+        if full.hasPrefix("phoneset.") {
+            app.vitrineSettings = TouchVitrineSettings.scene(full, d)
+            return app.vitrineSettings == nil ? nil : 700
         }
         switch id {
         case "phone.accueil", "bienvenue.h": break

@@ -13,8 +13,6 @@ final class AppModel: ObservableObject {
         case addHost(Candidate?)
         /// KyberNow Share : « Rejoindre avec un code » (le lien `kybernow://join` qui l'ouvre, s'il y en a un).
         case join(ShareJoinLink?)
-        case settings(UUID)
-        case appSettings
         /// Le lecteur de QR code, ouvert d'emblée.
         case scan
         /// Prêter l'ordinateur : le lien d'invitation d'un ami (`kybernow://borrow`).
@@ -29,8 +27,6 @@ final class AppModel: ObservableObject {
             case .addHost: return "add"
             case .scan: return "scan"
             case .join: return "join"
-            case let .settings(id): return "settings-\(id)"
-            case .appSettings: return "app"
             case let .invite(invite): return "invite-\(invite.id)"
             case let .borrowPassword(id): return "borrow-\(id)"
             case let .consoleSettings(id): return "console-\(id)"
@@ -39,9 +35,11 @@ final class AppModel: ObservableObject {
     }
 
     /// Fiche par-dessus l'accueil.
-    @Published var sheet: Sheet? {
-        // Les réglages ouverts pendant une session : elle prend ce qui a changé.
-        didSet { if sheet == nil, oldValue != nil { session?.settingsReturned() } }
+    @Published var sheet: Sheet?
+    /// Les réglages, une page par-dessus l'accueil ou la session (Cristal/SettingsDesk.swift).
+    @Published var settingsPage: SettingsPage? {
+        // Ouverts pendant une session : elle prend ce qui a changé.
+        didSet { if settingsPage == nil, oldValue != nil { session?.settingsReturned() } }
     }
     /// L'écran « Réglage du HDR » ouvert depuis l'accueil (démonstration) ;
     /// les réglages l'ouvrent eux-mêmes, par-dessus leur fiche.
@@ -77,7 +75,6 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
     }
     /// La rubrique à ouvrir dans les réglages d'un ordinateur.
-    var settingsSection: ComputerSection?
     /// Le bloc de cristal : né avec l'app, jamais pendant une session (docs/plongee.md).
     let stage = StageDirector()
     let titles = TitleStore()
@@ -91,6 +88,7 @@ final class AppModel: ObservableObject {
     @Published var vitrineBanner: HomeBanner?
     @Published var vitrineState: String?
     @Published var vitrineSession: TouchVitrineSession?
+    @Published var vitrineSettings: TouchVitrineSettings?
     #endif
     /// Ordinateur à ouvrir une fois l'accord donné : l'appareil est en
     /// données mobiles et « Sessions en données mobiles » est coupé.
@@ -275,7 +273,7 @@ final class AppModel: ObservableObject {
         case "watch": if let id = selectedHost?.id { watch(id) }
         case "invite":
             if let invite = Lend.parseInvite("kybernow://borrow?host=192.168.1.30&port=37462&fp=sha256:ab12&login=camille") { sheet = .invite(invite) }
-        case "app": sheet = .appSettings
+        case "app": settingsPage = .app(nil)
         // `-screen psSession -demoPlayStation YES -psDemo bar|padbar|stats|keyboard|pad|connecting|ended` :
         // une partie sur console, sans console (une mire).
         case "psSession":
@@ -287,7 +285,7 @@ final class AppModel: ObservableObject {
             }
         // `-screen hdrCalibration -calibrationStep 0…3` (avec `-hdrScreen YES`) : l'écran « Réglage du HDR ».
         case "hdrCalibration": calibrating = true
-        case "settings": if let id = selected { sheet = .settings(id) }
+        case "settings": if let id = selected { settingsPage = .computer(id, Self.demoSection?.page) }
         case "connecting", "restarting", "session", "bar":
             if let host = selectedHost {
                 launched = true
