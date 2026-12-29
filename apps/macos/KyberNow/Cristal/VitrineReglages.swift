@@ -97,7 +97,8 @@ enum VitrineReglages {
             if id.hasSuffix("2") { k.settings.hdr = false }
         case "image.pyrowave", "image.relais", "image.relais.2":
             if id != "image.pyrowave" { k.link = .relay }
-            hand(&k) { $0.codec = .pyrowave; $0.bitrateMbps = PyroWaveRules.mbps(width: 2560, height: 1440, refresh: 120, yuv444: false); $0.pyrowaveRateFollows = true }
+            // Au téléphone, déjà relié par le relais, la maquette garde le profil.
+            if !phone || id == "image.pyrowave" { hand(&k) { $0.codec = .pyrowave; $0.bitrateMbps = PyroWaveRules.mbps(width: 2560, height: 1440, refresh: 120, yuv444: false); $0.pyrowaveRateFollows = true } }
             if id.hasSuffix(".2") { scroll = .row("debit") }
         case "image.debit": hand(&k) { $0.bitrateMbps = rate(800, 500) }
         case "image.faible": hand(&k) { $0.bitrateMbps = rate(10, 500) }
@@ -122,6 +123,11 @@ enum VitrineReglages {
             k.settings.autoResult = #"{"at":1798000000,"network":"maison","codec":"hevc","yuv444":false,"width":2560,"height":1440,"refresh":120,"mbps":202,"mode_mbps":185,"reliable":false}"#
             (k.settings.profile, k.settings.codec, k.settings.bitrateMbps) = (.auto, .hevc, 202)
             (k.limit, k.limitDate) = (480, fr ? "28 décembre" : "28 December")
+            if phone {
+                k.settings.autoResult = #"{"at":1798000000,"network":"maison","codec":"hevc","yuv444":false,"width":2622,"height":1206,"refresh":120,"mbps":35,"mode_mbps":35,"reliable":true}"#
+                (k.settings.bitrateMbps, k.settings.transport) = (35, .reliable)
+                (k.limit, k.limitDate) = (90, fr ? "28 décembre · exemple" : "28 December · example")
+            }
             if id == "image.limite" { scroll = .row("debit") }
             if id == "image.net" { hand(&k) { $0.bitrateMbps = rate(990, 500) } }
         case "apps.2": section = .apps; scroll = .by(500)
@@ -224,14 +230,16 @@ enum VitrineReglages {
         let step: Int? = ["test": 2, "test.cable.cours": 4, "test.cours": 4][id]
         let more = fr ? "\u{202F}" : ","
         let wifi = fr ? ["Wi-Fi", "4,8 ms, gigue 1,9 ms", "480 Mbit/s", "HEVC 4K : 240 images/s"] : ["Wi-Fi", "4.8 ms, jitter 1.9 ms", "480 Mbit/s", "HEVC 4K: 240 frames/s"]
+        // Le réseau du téléphone, dans la maquette, est irrégulier.
+        let loose = fr ? ["Wi-Fi", "24 ms, gigue 12 ms", "90 Mbit/s", "HEVC 4K : 240 images/s"] : ["Wi-Fi", "24 ms, jitter 12 ms", "90 Mbit/s", "HEVC 4K: 240 frames/s"]
         let wire = fr ? ["Câble", "1,1 ms, gigue 0,2 ms", "2\(more)350 Mbit/s", "PyroWave 4K : 180 images/s"] : ["Cable", "1.1 ms, jitter 0.2 ms", "2\(more)350 Mbit/s", "PyroWave 4K: 180 frames/s"]
         if let step {
-            f.steps = (0..<5).map { i in AutoTestStep(key: "\(i)", title: k.t("test.etapes.\(i)"), state: i < step ? .done((cable ? wire : wifi)[i]) : i == step ? .running : .waiting) }
+            f.steps = (0..<5).map { i in AutoTestStep(key: "\(i)", title: k.t("test.etapes.\(i)"), state: i < step ? .done((cable ? wire : phone ? loose : wifi)[i]) : i == step ? .running : .waiting) }
         } else {
-            let pyro = cable && !old, mbps = pyro ? PyroWaveRules.mbps(width: screen.width, height: screen.height, refresh: 120, yuv444: false) : cable ? 275 : phone ? 162 : 185, tient = cable ? "2\(more)350" : "480"
+            let pyro = cable && !old, mbps = pyro ? PyroWaveRules.mbps(width: screen.width, height: screen.height, refresh: 120, yuv444: false) : cable ? 275 : phone ? 35 : 185, tient = cable ? "2\(more)350" : phone ? "90" : "480", firm = phone && !cable ? 1 : 0
             f.choices = [("codec", pyro ? "PyroWave" : "HEVC", k.t("test.pourquoi.codec.\(old ? "non" : pyro ? "pyrowave" : "hevc")")), ("def", "\(screen.width) × \(screen.height) · 120 Hz", rg("test.pourquoi.def")),
                          ("debit", RgRate.grouped(mbps) + " Mbit/s", rg("test.pourquoi.debit", ["x": tient])), ("couleurs", "HDR", rg("test.pourquoi.couleurs.0")),
-                         ("transport", rg("value.transport.0"), rg("test.pourquoi.transport.0")), ("adaptatif", rg("yes"), rg("test.pourquoi.adaptatif"))].map { .init(id: $0.0, title: rg("setting.\($0.0).label"), value: $0.1, reason: $0.2) }
+                         ("transport", rg("value.transport.\(firm)"), rg("test.pourquoi.transport.\(firm)")), ("adaptatif", rg("yes"), rg("test.pourquoi.adaptatif"))].map { .init(id: $0.0, title: rg("setting.\($0.0).label"), value: $0.1, reason: $0.2) }
         }
         return f
     }

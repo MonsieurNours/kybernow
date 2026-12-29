@@ -30,7 +30,7 @@ struct RgImagePage: View {
                 KNText(rg("profils.phrases.\([Profile.jeu, .bureau, .max, .auto].firstIndex(of: desk.base ?? .jeu) ?? 0)"), .custom(16), color: kn.textSecond).padding(.top, 10 * u).knPiece(settles: true)
                 RgGlass(picture: live.picture, screen: live.screen, text: text, name: live.name, size: CGSize(width: 350, height: 168))
                     .padding(EdgeInsets(top: 6 * u, leading: 20 * u, bottom: 8 * u, trailing: 20 * u)).background(kn.background).padding(.horizontal, -20 * u)
-                    .padding(.top, 8 * u).modifier(RgPinned()).zIndex(4)
+                    .modifier(RgPinned()).padding(.top, 8 * u).zIndex(4)
                 changes
                 RgGroup(title: rg("groupes.0"))
                 RgList(rows: chosen, tight: true)
@@ -423,15 +423,25 @@ struct RgRate: View {
         let own = desk.usualRate, byHand = s.profile == nil && c.mbps != own
         let warn = desk.limit.map { c.mbps > $0 } == true ? rg("debit.trop") : desk.link == .wifi && c.codec != .pyrowave && c.mbps > 300 ? rg("debit.exces") : nil
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8 * u) {
+            // Au téléphone, « Reprendre » suit s'il tient, sinon il passe dessous.
+            let head = HStack(alignment: .firstTextBaseline, spacing: 8 * u) {
                 KNText(Self.grouped(c.mbps), .custom(32, leading: 1.2, tracking: -0.07, mono: true), maxLines: 1)
                 KNText("Mbit/s", .custom(15, leading: 1.2, tracking: -0.03, mono: true), maxLines: 1)
                 KNText(byHand ? rg("debit.main") : desk.sameCodec || s.profile != nil ? rg("debit.choisi", ["p": name]) : rg("debit.pour", ["p": LinkFormat.codec(c.codec)]), .custom(14.5, weight: 500, leading: 1.3), color: kn.muted, maxLines: 1).padding(.leading, 8 * u)
-                Spacer(minLength: 0)
-                if byHand, !phone { again(own) }
             }
-            .frame(minHeight: 44 * u, alignment: .top)
-            if byHand, phone { again(own) }
+            let line = HStack(alignment: .firstTextBaseline, spacing: 8 * u) {
+                head
+                if byHand { if phone { again(own) } else { Spacer(minLength: 0); again(own) } }
+            }
+            if byHand, phone {
+                ViewThatFits(in: .horizontal) {
+                    line.fixedSize(horizontal: true, vertical: false).frame(minHeight: 44 * u, alignment: .top)
+                    VStack(alignment: .leading, spacing: 0) { head.frame(minHeight: 44 * u, alignment: .top); again(own) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                line.frame(maxWidth: .infinity, minHeight: 44 * u, alignment: .topLeading)
+            }
             ZStack(alignment: .topLeading) {
                 RgSlider(label: rg("setting.debit.label"), spoken: "\(c.mbps) Mbit/s", value: place(Double(c.mbps)), limit: desk.limit.map { place(Double($0)) } ?? 1) { v, done in
                     let step = Double(max(1, ConnectionSettings.bitrateStep)), mbps = max(range.lowerBound, Int((lo * pow(hi / lo, v) / step).rounded() * step))
@@ -439,7 +449,8 @@ struct RgRate: View {
                     if done { desk.byHand { $0.bitrateMbps = CoreValues.clampManual(mbps, codec: $0.codec); $0.pyrowaveRateFollows = false } }
                 }
                 GeometryReader { g in
-                    let marks = hi > 500 ? [5, 50, 250, 1000, 2500] : [5, 20, 50, 100, 250, 500]
+                    // Étroit, « 1 000 » toucherait « 2 500 ».
+                    let marks = hi > 500 ? (phone ? [5, 50, 250, 2500] : [5, 50, 250, 1000, 2500]) : [5, 20, 50, 100, 250, 500]
                     ForEach(marks, id: \.self) { m in
                         KNText(Self.grouped(m), .custom(12.5, leading: 1, tracking: -0.04, mono: true), color: kn.muted, maxLines: 1).fixedSize()
                             .alignmentGuide(.leading) { d in m == marks.first ? 0 : m == marks.last ? d.width : d.width / 2 }

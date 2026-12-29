@@ -207,7 +207,7 @@ struct AutoTestView: View {
             VStack(spacing: 0) {
                 ForEach(list) { c in
                     HStack(spacing: 16 * u) {
-                        KNText(c.title, .custom(15), color: kn.muted, maxLines: 1).frame(width: (phone ? 96 : 172) * u, alignment: .leading)
+                        KNText(c.title, .custom(15), color: kn.muted, wrap: phone ? .plain : .pretty, maxLines: phone ? 3 : 1).frame(width: (phone ? 112 : 172) * u, alignment: .leading)
                         (phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12 * u))) {
                             KNText(c.value, .custom(16, weight: 620, leading: 1.25), maxLines: 1).fixedSize()
                             KNText(c.reason, .custom(14.5, leading: 1.25), color: kn.muted, maxLines: phone ? 3 : 2)

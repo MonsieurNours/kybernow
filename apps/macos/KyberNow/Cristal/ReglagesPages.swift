@@ -169,6 +169,7 @@ struct RgComputerPage: View {
                 }
             }
         }, below: note.map { AnyView(RgHelp($0)) })
+        version.beside = !idle
         version.title = rg("setting.version.label", ["version": desk.stationVersion ?? "–"])
         var rows = [version]
         if j.has("update.channel") {
@@ -341,15 +342,16 @@ private struct RgMenuDrawing {
 /// Ce que vos jeux peuvent utiliser de la manette.
 private struct RgPadParts: View {
     let desk: ComputerDesk
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
         let xbox = desk.padIndex == 2 || !desk.padDriver, state = xbox ? [2, 2, 0, 0, 0, 0] : [2, 2, 2, 2, 2, 1]
         VStack(alignment: .leading, spacing: 0) {
             KNText(rg("gamepadView.titre"), .custom(15, weight: 620))
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28 * u), count: 3), spacing: 0) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28 * u), count: phone ? 1 : 3), spacing: 0) {
                 ForEach(0..<6, id: \.self) { i in
-                    RgControls {
+                    HStack(spacing: 10 * u) {
                         KNIcon(state[i] == 2 ? .ok : state[i] == 1 ? .horloge : .non, side: KNIcon.side(for: 14) * u, color: state[i] == 2 ? kn.ok : state[i] == 1 ? kn.warn : kn.faint)
                         KNText(rg("gamepadView.rows.\(i)"), .custom(15), color: state[i] == 0 ? kn.muted : kn.text, maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
                         KNText(rg("gamepadView.\(["non", "pas", "oui"][state[i]])"), .custom(14), color: kn.muted, maxLines: 1)
@@ -362,7 +364,7 @@ private struct RgPadParts: View {
             if !desk.padDriver, desk.padIndex != 2 { RgWarn(desk.t("gamepadView.pilote")).padding(.bottom, 10 * u) }
             KNText(rg("gamepadView.triche"), .custom(14.5, leading: 1.35), color: kn.muted)
         }
-        .padding(EdgeInsets(top: 14 * u, leading: 18 * u, bottom: 16 * u, trailing: 18 * u))
+        .padding(EdgeInsets(top: 14 * u, leading: (phone ? 14 : 18) * u, bottom: 16 * u, trailing: (phone ? 14 : 18) * u))
         .background { let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular); r.fill(kn.surface).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
         .padding(.top, 6 * u)
     }
