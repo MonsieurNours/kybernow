@@ -34,6 +34,7 @@
     protocol,
     blocked,
     info,
+    screen = false,
     onClose,
     onKnow,
     onSignedOut,
@@ -48,6 +49,8 @@
     protocol: 'kymux' | 'websocket' | null
     blocked: boolean
     info: Info | null
+    /** Ouvert depuis le relais, au nom d'un compte : rien n'est gardé, et rien de la Station ne se règle d'ici. */
+    screen?: boolean
     onClose: () => void
     onKnow: () => void
     onSignedOut: () => void
@@ -117,7 +120,7 @@
 
 <Surface {open} onclose={onClose} {from} labelledby="t-reg" class="sheet-side" focus=".shut" items="header > *, .set, .two">
   <header><h2 id="t-reg">{w('settings')}</h2><button type="button" class="shut" aria-label={t('web.settings.close')} onclick={onClose}><Icon name="non" /></button></header>
-  <p class="kn-second kept">{w('keptInThisBrowser')}</p>
+  <p class="kn-second kept">{screen ? t('cristal.fromRelay.nothingKept') : w('keptInThisBrowser')}</p>
   <div class="rows">
     <div class="set">
       <div><b>{w('steamChoices.videoFormat')}</b><p>{formatHelp}</p></div>
@@ -143,7 +146,7 @@
     {:else}
       <div class="set">
         <div><b>{w('steamChoices.mouse')}</b><p>{w('steamChoices.ctrlAltShiftShowsThe')}</p></div>
-        <Choice label={w('steamChoices.mouse')} options={(['auto', 'bureau', 'jeu'] as MouseMode[]).map((v, i) => ({ value: v, label: w(`steamChoices.souris.${i}`) }))} value={prefs.mouse} onpick={(v) => (prefs.mouse = v)} />
+        <Choice label={w('steamChoices.mouse')} options={(['auto', 'bureau', 'jeu'] as MouseMode[]).map((v, i) => ({ value: v, label: w(`steamChoices.souris.${i}`) })).slice(screen ? 1 : 0)} value={prefs.mouse} onpick={(v) => (prefs.mouse = v)} />
       </div>
     {/if}
     {@render toggle(w('steamChoices.fullScreen'), w('steamChoices.thePictureFillsTheScreen'), prefs.fullscreen, (v) => (prefs.fullscreen = v))}
@@ -157,7 +160,7 @@
       <Button icon="oeil2" onclick={onKnow}>{w('whatThisBrowserCanDo')}</Button>
       <Button kind="bare" icon="telecharger" title={t('web.settings.journalHelp')} onclick={() => downloadJournal(info?.station?.version ?? '', i18n.lang === 'en')}>{w('steamChoices.downloadTheLog')}</Button>
     </div>
-    <div class="set last"><div><b>{w('steamChoices.signOutOfAdmin')}</b><p>{w('steamChoices.thisBrowserWillAskFor')}</p></div><Button size="small" onclick={signOut}>{w('steamChoices.signOutOfAdmin')}</Button></div>
+    {#if !screen}<div class="set last"><div><b>{w('steamChoices.signOutOfAdmin')}</b><p>{w('steamChoices.thisBrowserWillAskFor')}</p></div><Button size="small" onclick={signOut}>{w('steamChoices.signOutOfAdmin')}</Button></div>{/if}
 
     <!-- Les maquettes montrent le quotidien ; ce qu'on règle rarement vient dessous. -->
     <div class="rest">
@@ -205,11 +208,13 @@
         </div>
         <div class="set"><div><b>{t('web.settings.path')}</b><p>{pathText}</p></div></div>
 
-        <h3>{t('web.settings.stats')}</h3>
-        <Stats {info} />
+        {#if !screen}
+          <h3>{t('web.settings.stats')}</h3>
+          <Stats {info} />
 
-        <h3>{t('web.settings.station')}</h3>
-        <StationPanel {info} />
+          <h3>{t('web.settings.station')}</h3>
+          <StationPanel {info} />
+        {/if}
 
         {#if isTouch && (deviceKind() === 'phone' || !isStandalone)}
           <h3>{t('web.settings.thisApp')}</h3>

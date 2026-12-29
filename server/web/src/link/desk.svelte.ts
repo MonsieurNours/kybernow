@@ -121,7 +121,7 @@ export class Desk {
     const leave = { label: s(guest ? 'leave.leave' : 'common.disconnect'), run: () => void this.s.quit() }
     // « Réessayer » : une connexion neuve, sans attendre l'essai suivant. Un invité et un ami reviennent par leur code.
     const again = { label: s('connectionLost.tryAgain'), run: () => this.s.reconnect(), primary: true }
-    if (reconnecting) return { kind: 'cut', title: s('connectionLost.theConnectionDropped'), text: s('connectionLost.yourComputerKeepsRunningThe'), state: reconnecting, buttons: this.s.hosting ? [leave, again] : [leave] }
+    if (reconnecting) return { kind: 'cut', title: s('connectionLost.theConnectionDropped'), text: s('connectionLost.yourComputerKeepsRunningThe'), state: reconnecting, buttons: this.s.own ? [leave, again] : [leave] }
     if (!idle.notice) return null
     const { left } = idle.notice
     return {
@@ -254,7 +254,7 @@ export class Desk {
       muted,
       controls: !plays ? undefined : !this.s.canKbm ? s('common.controller') : isTouch ? s(this.page.touch() === 'trackpad' ? 'touch.touchpad' : 'touch.directTouch') : s({ auto: 'mouse.auto', bureau: 'mouse.desktopMouse', jeu: 'mouse.gameMouse' }[controls.mouseMode]),
       share: host ? { state: asking ? (asking === 1 ? s('count.n1Request') : tn('share.requestCount', asking)) : guests ? this.count(guests) : host.share && !host.share.watch ? spaced(host.share.code) : s('sharePages.withACode'), alert: asking > 0 } : undefined,
-      recording: time !== undefined ? { time, locked: guest ? s('recording.isRecordingTheSession', { n: this.s.hostname }) : undefined } : undefined,
+      recording: time !== undefined ? { time, locked: !host ? s('recording.isRecordingTheSession', { n: this.s.hostname }) : undefined } : undefined,
       mic: micro,
       keyboard: isTouch && this.s.canKbm ? { on: this.page.keyboardOpen() } : undefined,
       leave: s(guest ? 'leave.leave' : 'common.disconnect'),
@@ -263,7 +263,7 @@ export class Desk {
     return {
       bar,
       menu: isTouch ? 'bar' : sessionMenu(this.s.hostname),
-      picture: host ? this.picture() : undefined,
+      picture: this.s.own ? this.picture() : undefined,
       guestPicture: guest ? { quality: { options: QUALITIES.map((value) => ({ value, label: s(`guestQuality.${{ auto: 'auto', host: 'sameAsHost', '2160p60': 'n4k60Hz', '1080p60': 'n1080p60Hz', '720p30': 'n720p30Hz' }[value]}`) })), value: guest.quality, help: s('qualite.theHostAlwaysComesFirst') }, received: this.received, restarting: guest.switching } : undefined,
       friendPicture: borrowing ? { received: this.received, restarting: false } : undefined,
       sound: this.sound(muted, micro),
@@ -320,9 +320,9 @@ export class Desk {
       mouse: canKbm && !isTouch ? { options: mouse.map((value) => ({ value, label: s(`mouseChoice.${MOUSE[value]}`) })), value: controls.mouseMode } : undefined,
       touch: canKbm && isTouch ? { options: [{ value: 'trackpad', label: s('touch.touchpad') }, { value: 'direct', label: s('touch.directTouch') }], value: this.page.touch(), help: t(this.page.touch() === 'trackpad' ? 'session.touch.guideTrackpad' : 'session.touch.guideDirect') } : undefined,
       autoKeyboard: canKbm && isTouch ? { on: prefs.autoKeyboard, help: t('web.settings.autoKeyboardHelp') } : undefined,
-      controlIsCommand: host && stationMac && !isAppleDevice ? { on: prefs.controlAsCommand, help: s('ctrlCmd.copyPasteAndTheMacs') } : undefined,
+      controlIsCommand: this.s.own && stationMac && !isAppleDevice ? { on: prefs.controlAsCommand, help: s('ctrlCmd.copyPasteAndTheMacs') } : undefined,
       menu: isTouch ? undefined : sessionMenu(this.s.hostname),
-      clipboard: host ? { on: prefs.clipboard, help: prefs.clipboard !== this.clipboard ? r('prochaine') : undefined } : undefined,
+      clipboard: this.s.own ? { on: prefs.clipboard, help: prefs.clipboard !== this.clipboard ? r('prochaine') : undefined } : undefined,
       padsNote: this.s.padsUnavailable && this.pads.length ? s('controllers.controllersUnavailableOnThisComputer') : undefined,
       pads: this.s.canPlay ? this.pads.map((name, n) => ({ id: String(n), name: name || s('common.controller'), detail: s('common.player', { n: n + 1 }) })) : [],
     }

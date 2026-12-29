@@ -1,168 +1,113 @@
-<!doctype html>
-<html lang="fr" data-u="commun" data-theme="dark">
+<!DOCTYPE html>
+<html lang="fr" data-tint="spectre">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Installer votre propre relais · KyberNow</title>
 <meta name="description" content="Faites passer partages, accès hors de chez vous et comptes KyberNow par votre relais, sur une machine Linux avec Docker et votre nom de domaine.">
 <link rel="canonical" href="https://www.kybernow.app/guide/installer-votre-relais/">
-<meta name="theme-color" content="#05070A">
-<meta property="og:type" content="article">
+<link rel="alternate" hreflang="fr" href="https://www.kybernow.app/guide/installer-votre-relais/">
+<link rel="alternate" hreflang="en" href="https://www.kybernow.app/en/guide/install-your-relay/">
+<link rel="alternate" hreflang="x-default" href="https://www.kybernow.app/en/guide/install-your-relay/">
+<script>(function(){if(/bot|crawl|spider|slurp|lighthouse/i.test(navigator.userAgent))return;var h=document.documentElement.lang,w;try{w=localStorage.getItem('kn-lang')}catch(e){}if(w!=='fr'&&w!=='en')w=/^fr\b/i.test((navigator.languages||[])[0]||navigator.language||'fr')?'fr':'en';if(w===h)return;var a=document.querySelector('link[hreflang="'+w+'"]');if(a)location.replace(new URL(a.href).pathname+location.hash)})()</script>
+<meta name="theme-color" content="#F2F5F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05070A" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
 <meta property="og:site_name" content="KyberNow">
 <meta property="og:locale" content="fr_FR">
-<meta property="og:locale:alternate" content="en_GB">
-<meta property="og:title" content="Installer votre propre relais · KyberNow">
+<meta property="og:title" content="Installer votre propre relais">
 <meta property="og:description" content="Faites passer partages, accès hors de chez vous et comptes KyberNow par votre relais, sur une machine Linux avec Docker et votre nom de domaine.">
 <meta property="og:url" content="https://www.kybernow.app/guide/installer-votre-relais/">
 <meta property="og:image" content="https://www.kybernow.app/assets/og/guide-fr.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Installer votre propre relais">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="alternate" hreflang="fr" href="https://www.kybernow.app/guide/installer-votre-relais/">
-<link rel="alternate" hreflang="en" href="https://www.kybernow.app/en/guide/install-your-relay/">
-<link rel="alternate" hreflang="x-default" href="https://www.kybernow.app/en/guide/install-your-relay/">
-<script src="/assets/lang.js"></script>
-<script src="/assets/kn/theme.js"></script>
 <link rel="preload" href="/fonts/Archivo-wdth-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/kn/base.css">
-<link rel="stylesheet" href="/assets/kn/guide.css">
-<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Installer votre propre relais", "description": "Faites passer partages, accès hors de chez vous et comptes KyberNow par votre relais, sur une machine Linux avec Docker et votre nom de domaine.", "inLanguage": "fr", "url": "https://www.kybernow.app/guide/installer-votre-relais/", "publisher": {"@type": "Organization", "name": "Les Lignes Claires", "url": "https://www.leslignesclaires.fr"}, "isPartOf": {"@type": "WebSite", "name": "KyberNow", "url": "https://www.kybernow.app/"}}, {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "position": 1, "name": "Guide", "item": "https://www.kybernow.app/guide/"}, {"@type": "ListItem", "position": 2, "name": "Installer votre propre relais", "item": "https://www.kybernow.app/guide/installer-votre-relais/"}]}]</script>
+<link rel="stylesheet" href="/assets/base.css?v=cfb56a40">
+<link rel="stylesheet" href="/assets/pages.css?v=da8cedfd">
+<script type="module" src="/assets/pages.js?v=86f4c934"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","headline":"Installer votre propre relais","description":"Faites passer partages, accès hors de chez vous et comptes KyberNow par votre relais, sur une machine Linux avec Docker et votre nom de domaine.","inLanguage":"fr","url":"https://www.kybernow.app/guide/installer-votre-relais/","dateModified":"2026-12-29","author":{"@type":"Organization","name":"Les Lignes Claires"},"isPartOf":{"@id":"https://www.kybernow.app/#site"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Guide","item":"https://www.kybernow.app/guide/"},{"@type":"ListItem","position":2,"name":"Installer votre propre relais","item":"https://www.kybernow.app/guide/installer-votre-relais/"}]}]}</script>
 </head>
-<body>
-<a class="skip" href="#contenu">Aller au contenu</a>
-<header class="top">
-  <div class="wrap">
-    <a class="logo" href="/" aria-label="KyberNow, version bêta, accueil">
-      <img class="dk" src="/assets/img/logo/logo-spectre.svg" alt="KyberNow" width="150" height="21">
-      <img class="lt" src="/assets/img/logo/logo-spectre-clair.svg" alt="" width="150" height="21" aria-hidden="true">
-      <span class="beta" aria-hidden="true">Bêta</span>
-    </a>
-    <nav class="nav" aria-label="Sections">
-      <a class="j" href="/jeu/">Jouer</a>
-      <a class="p" href="/pro/">Travailler</a>
-      <a href="/share/">Share</a>
-      <a href="/technologie/">Technologie</a>
-      <a href="/guide/" aria-current="page">Guide</a>
-      <a class="disc" href="https://discord.gg/sVy2mu5WdT" rel="noopener"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#discord-logo"/></svg>Discord</a>
-    </nav>
-    <div class="tools">
-      <button class="thm" type="button" aria-label="Passer en thème clair"><svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-      <a class="signin" href="https://share.kybernow.app/compte/connexion?lang=fr" rel="noopener"><span>Se connecter</span></a>
-      <a class="lang" href="/en/guide/install-your-relay/" hreflang="en" lang="en" data-set-lang="en">EN</a>
-      <a class="btn sig" href="/telecharger/">Télécharger</a>
-      <button class="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="Ouvrir le menu"><span></span><span></span><span></span></button>
-    </div>
-  </div>
-</header>
-<div class="sheet" id="menu" role="dialog" aria-modal="true" aria-label="Menu">
-  <nav aria-label="Menu principal">
-    <a class="mi j" href="/jeu/" style="--i: 0">Jouer</a>
-    <a class="mi p" href="/pro/" style="--i: 1">Travailler</a>
-    <a class="mi" href="/share/" style="--i: 2">Share</a>
-    <a class="mi" href="/technologie/" style="--i: 3">Technologie</a>
-    <a class="mi" href="/guide/" style="--i: 4">Guide</a>
-    <a class="mi" href="https://discord.gg/sVy2mu5WdT" rel="noopener" style="--i: 5">Discord</a>
-  </nav>
-  <div class="sheet-foot">
-    <a href="https://share.kybernow.app/compte/connexion?lang=fr" rel="noopener">Se connecter</a>
-    <a href="/en/guide/install-your-relay/" hreflang="en" lang="en" data-set-lang="en">English</a>
-    <a class="btn sig" href="/telecharger/">Télécharger KyberNow</a>
-  </div>
-</div>
-<div class="progress" aria-hidden="true"><i></i></div>
-<main id="contenu">
-<article>
-  <header class="ahead"><div class="wrap">
-    <nav class="crumbs" aria-label="Fil d’Ariane"><a href="/guide/">Guide</a><span aria-hidden="true">›</span><a href="/guide/#rubriques">Hors de chez vous</a></nav>
-    <h1 class="disp">Installer votre propre relais</h1>
-    <p class="chapo">Le relais public de KyberNow marche pour tout le monde, sans rien installer. Le vôtre fait passer partages, accès hors de chez vous et comptes par une machine que vous tenez, pour une équipe, une association ou par principe.</p>
-    <div class="meta"><span>Hors de chez vous</span><span>45 min</span></div>
-  </div></header>
-  <div class="wrap body">
-    <nav class="toc" aria-label="Sommaire de l’article"><button class="tocbtn" type="button" aria-expanded="false" aria-controls="toc-list"><span class="tocmeta"><b>DANS CET ARTICLE</b><span class="tocpos">01 / 10</span></span><span class="tocnow">Ce qu&#x27;il vous faut</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="toclist" id="toc-list"><b>DANS CET ARTICLE</b><a class="on" href="#ce-qu-il-vous-faut"><i>01</i>Ce qu&#x27;il vous faut</a><a href="#1-le-dns"><i>02</i>1. Le DNS</a><a href="#2-les-ports-et-la-box"><i>03</i>2. Les ports et la box</a><a href="#3-l-acces-a-l-hebergeur-dns"><i>04</i>3. L&#x27;accès à l&#x27;hébergeur DNS</a><a href="#4-les-fichiers"><i>05</i>4. Les fichiers</a><a href="#5-le-certificat-d-abord-en-essai"><i>06</i>5. Le certificat, d&#x27;abord en essai</a><a href="#6-dans-admin-sur-chaque-station"><i>07</i>6. Dans Admin, sur chaque Station</a><a href="#les-comptes-kybernow-sur-votre-relais"><i>08</i>Les comptes KyberNow sur votre relais</a><a href="#mettre-a-jour-le-relais"><i>09</i>Mettre à jour le relais</a><a href="#si-ca-ne-marche-pas"><i>10</i>Si ça ne marche pas</a></div><span class="tocscrim" aria-hidden="true"></span></nav>
-    <div class="prose">
-<p>Cet article s'adresse à quelqu'un d'à l'aise avec un serveur Linux. Le relais est une image Docker toute faite, publiée à chaque version de KyberNow : il n'y a rien à compiler.</p>
-<h2 id="ce-qu-il-vous-faut">Ce qu'il vous faut</h2>
-<ul><li>Une machine Linux toujours allumée, avec Docker et <code>docker compose</code>.</li><li>Un nom de domaine, par exemple relais.exemple.org, dont la zone DNS se règle par une API. Gandi est prévu par défaut ; tout autre hébergeur DNS pris en charge par lego, l'outil qui obtient le certificat, marche aussi (Infomaniak, OVH, Cloudflare…). Vous pouvez aussi donner au relais un certificat que vous avez déjà, par exemple celui de Nginx Proxy Manager.</li><li>Un port ouvert de l'extérieur vers la machine, en TCP et en UDP, le 443 de préférence. L'UDP porte l'image ; sans lui, le relais passe en TCP, bon pour regarder et moins bon pour jouer.</li><li>Pour les comptes KyberNow, un serveur d'envoi d'e-mails (SMTP), si vous voulez l'inscription en libre-service.</li></ul>
+<body class="pages w-site">
+<svg width="0" height="0" class="sprite" aria-hidden="true"><symbol id="s-kybernow" viewBox="-1 -1 50 50" overflow="visible"><path d="M7.296 0.576L41.16 0.576C41.626 0.576 42.046 0.857 42.224 1.287C42.403 1.718 42.304 2.214 41.974 2.543L2.543 41.974C2.214 42.304 1.718 42.403 1.287 42.224C0.857 42.046 0.576 41.626 0.576 41.16L0.576 7.296C0.576 3.585 3.585 0.576 7.296 0.576Z" fill="#8171FF"/><path d="M15.52 0L12.5 15.07L13.17 15.94L27.47 10.13L36.72 0Z" fill="#8171FF" stroke="#8171FF" stroke-width="0.15"/><path d="M0 7L0 14.03L12.5 15.07L15.52 0L7 0L6.22 0.04L5.44 0.18L4.69 0.39L3.96 0.69L3.28 1.07L2.64 1.53L2.05 2.05L1.53 2.64L1.07 3.28L0.69 3.96L0.39 4.69L0.18 5.44L0.04 6.22Z" fill="#9384FF" stroke="#9384FF" stroke-width="0.15"/><path d="M11.08 24.11L14.74 28.71L17.05 28.12L29.72 15.46L27.47 10.13L13.17 15.94Z" fill="#6653F5" stroke="#6653F5" stroke-width="0.15"/><path d="M0 35.26L0 42.27L0.05 42.62L0.2 42.94L0.44 43.2L0.74 43.38L1.08 43.47L1.43 43.45L1.77 43.33L2.05 43.12L5.81 39.36L14.74 28.71L11.08 24.11L4.53 26.8Z" fill="#6551F3" stroke="#6551F3" stroke-width="0.15"/><path d="M13.17 15.94L12.5 15.07L0 14.03L0 22.15L4.53 26.8L11.08 24.11Z" fill="#7F6FFF" stroke="#7F6FFF" stroke-width="0.15"/><path d="M42.27 0L36.72 0L27.47 10.13L29.72 15.46L43.12 2.05L43.33 1.77L43.45 1.43L43.47 1.08L43.38 0.74L43.2 0.44L42.94 0.2L42.62 0.05Z" fill="#6451F3" stroke="#6451F3" stroke-width="0.15"/><path d="M0 35.26L4.53 26.8L0 22.15Z" fill="#7C6BFF" stroke="#7C6BFF" stroke-width="0.15"/><path d="M14.74 28.71L5.81 39.36L17.05 28.12Z" fill="#482FCB" stroke="#482FCB" stroke-width="0.15"/><path d="M47.424 6.84L47.424 40.704C47.424 44.415 44.415 47.424 40.704 47.424L6.84 47.424C6.374 47.424 5.954 47.143 5.776 46.713C5.597 46.282 5.696 45.786 6.026 45.457L45.457 6.026C45.786 5.696 46.282 5.597 46.713 5.776C47.143 5.954 47.424 6.374 47.424 6.84Z" fill="#6653F6"/><path d="M16.61 36.88L9.14 48L33.5 48L38.81 39.89L37 35.05L35.24 31.79L29.1 28.66Z" fill="#6653F6" stroke="#6653F6" stroke-width="0.15"/><path d="M48 26.99L48 7.22L35.24 31.79L37 35.05L40.11 37.52Z" fill="#6450F2" stroke="#6450F2" stroke-width="0.15"/><path d="M48 6.35L43.58 7.25L34.12 16.71L29.1 28.66L35.24 31.79L48 7.22Z" fill="#7361FF" stroke="#7361FF" stroke-width="0.15"/><path d="M48 26.99L40.11 37.52L40 40.41L44.91 46.8L45.36 46.47L45.95 45.95L46.47 45.36L46.93 44.72L47.31 44.04L47.61 43.31L47.82 42.56L47.96 41.78L48 41Z" fill="#5B46E6" stroke="#5B46E6" stroke-width="0.15"/><path d="M29.1 28.66L34.12 16.71L13.94 36.89L16.61 36.88Z" fill="#9F92FF" stroke="#9F92FF" stroke-width="0.15"/><path d="M44.91 46.8L40 40.41L38.81 39.89L33.5 48L41 48L41.78 47.96L42.56 47.82L43.31 47.61L44.04 47.31L44.72 46.93Z" fill="#5A44E4" stroke="#5A44E4" stroke-width="0.15"/><path d="M16.61 36.88L13.94 36.89L4.88 45.95L4.67 46.23L4.55 46.57L4.53 46.92L4.62 47.26L4.8 47.56L5.06 47.8L5.38 47.95L5.73 48L9.14 48Z" fill="#8878FF" stroke="#8878FF" stroke-width="0.15"/><path d="M40.11 37.52L37 35.05L38.81 39.89L40 40.41Z" fill="#624EEF" stroke="#624EEF" stroke-width="0.15"/><path d="M46.23 4.67L45.95 4.88L43.58 7.25L48 6.35L48 5.73L47.95 5.38L47.8 5.06L47.56 4.8L47.26 4.62L46.92 4.53L46.57 4.55Z" fill="#7664FF" stroke="#7664FF" stroke-width="0.15"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="1.1" stroke="var(--kn-sheath)"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="0.45" stroke="#F4F1FF"/></symbol></svg>
+<a class="s-saut" href="#contenu">Aller au contenu</a>
+<div class="w-st"><header class="w-tete"><a class="w-lg" href="/"><span class="logo" role="img" aria-label="KyberNow"><svg class="sym" aria-hidden="true"><use href="#s-kybernow"/></svg><span aria-hidden="true"></span></span></a>
+<button type="button" class="bt nu w-burger" data-menu aria-expanded="false" aria-controls="menu" aria-label="Ouvrir le menu" data-ouvrir="Ouvrir le menu" data-fermer="Fermer le menu"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h16M4 16.5h16"/></svg><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<nav id="menu" aria-label="Menu principal"><a href="/">Jouer</a><a href="/pro/">Travailler</a><a href="/share/">Partager</a><a href="/technologie/">Technologie</a><a href="/guide/" aria-current="page">Guide</a><span></span><a class="bt" href="/telecharger/"><span>Télécharger</span></a></nav></header></div>
+<main class="w-sp" id="contenu" tabindex="-1"><div class="w-sg"><div class="w-art"><aside><p>Dans cet article</p><nav aria-label="Dans cet article"><ol><li><a href="#ce-qu-il-vous-faut">Ce qu’il vous faut</a></li><li><a href="#1-le-dns">1. Le DNS</a></li><li><a href="#2-les-ports-et-la-box">2. Les ports et la box</a></li><li><a href="#3-l-acces-a-l-hebergeur-dns">3. L’accès à l’hébergeur DNS</a></li><li><a href="#4-les-fichiers">4. Les fichiers</a></li><li><a href="#5-le-certificat-d-abord-en-essai">5. Le certificat, d’abord en essai</a></li><li><a href="#6-dans-admin-sur-chaque-station">6. Dans Admin, sur chaque Station</a></li><li><a href="#les-comptes-kybernow-sur-votre-relais">Les comptes KyberNow sur votre relais</a></li><li><a href="#la-page-de-votre-relais">La page de votre relais</a></li><li><a href="#mettre-a-jour-le-relais">Mettre à jour le relais</a></li><li><a href="#si-ca-ne-marche-pas">Si ça ne marche pas</a></li></ol></nav></aside><article>
+<p class="w-fil"><a href="/guide/">Guide</a><span>Hors de chez vous</span></p><h1>Installer votre propre relais</h1><p class="w-chapo">Le relais public de KyberNow marche pour tout le monde, sans rien installer. Le vôtre fait passer partages, accès hors de chez vous et comptes par une machine que vous tenez, pour une équipe, une association ou par principe.</p><p class="d2 w-date">45 min · Relu le 29 décembre 2026 · version 0.90</p>
+<details class="w-det w-som"><summary><b>Dans cet article</b><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5L12 16l6.5-6.5"/></svg></summary><div><ol><li><a href="#ce-qu-il-vous-faut">Ce qu’il vous faut</a></li><li><a href="#1-le-dns">1. Le DNS</a></li><li><a href="#2-les-ports-et-la-box">2. Les ports et la box</a></li><li><a href="#3-l-acces-a-l-hebergeur-dns">3. L’accès à l’hébergeur DNS</a></li><li><a href="#4-les-fichiers">4. Les fichiers</a></li><li><a href="#5-le-certificat-d-abord-en-essai">5. Le certificat, d’abord en essai</a></li><li><a href="#6-dans-admin-sur-chaque-station">6. Dans Admin, sur chaque Station</a></li><li><a href="#les-comptes-kybernow-sur-votre-relais">Les comptes KyberNow sur votre relais</a></li><li><a href="#la-page-de-votre-relais">La page de votre relais</a></li><li><a href="#mettre-a-jour-le-relais">Mettre à jour le relais</a></li><li><a href="#si-ca-ne-marche-pas">Si ça ne marche pas</a></li></ol></div></details>
+<p>Cet article s’adresse à quelqu’un d’à l’aise avec un serveur Linux. Le relais est une image Docker toute faite, publiée à chaque version de KyberNow : il n’y a rien à compiler.</p>
+<h2 id="ce-qu-il-vous-faut">Ce qu’il vous faut</h2>
+<ul><li>Une machine Linux toujours allumée, avec Docker et <code>docker compose</code>.</li><li>Un nom de domaine, par exemple relais.exemple.org, dont la zone DNS se règle par une API. Gandi est prévu par défaut ; tout autre hébergeur DNS pris en charge par lego, l’outil qui obtient le certificat, marche aussi (Infomaniak, OVH, Cloudflare…). Vous pouvez aussi donner au relais un certificat que vous avez déjà, par exemple celui de Nginx Proxy Manager.</li><li>Un port ouvert de l’extérieur vers la machine, en TCP et en UDP, le 443 de préférence. L’UDP porte l’image ; sans lui, le relais passe en TCP, bon pour regarder et moins bon pour jouer.</li><li>Pour les comptes KyberNow, un serveur d’envoi d’e-mails (SMTP), si vous voulez l’inscription en libre-service.</li></ul>
 <h2 id="1-le-dns">1. Le DNS</h2>
 <p>Créez deux enregistrements vers votre adresse IPv4 publique :</p>
-<p>| Nom | Type | Valeur | |---|---|---| | <code>relais.exemple.org</code> | A | votre adresse publique | | <code>*.relais.exemple.org</code> | A | la même adresse |</p>
-<p>Le nom générique sert au navigateur : chaque ordinateur a sa propre adresse sous votre domaine. Au port 443, le navigateur passe aussi de bout en bout par <code>&lt;identifiant&gt;.station.relais.exemple.org</code> : le relais fait suivre la connexion telle quelle, et chaque ordinateur obtient lui-même son certificat auprès de Let's Encrypt. Le nom générique y répond déjà ; un enregistrement <code>*.station.relais.exemple.org</code> vers la même adresse est plus clair. Si la zone a des enregistrements CAA, ils doivent permettre <code>letsencrypt.org</code>. N'ajoutez un AAAA que si la machine est vraiment joignable en IPv6 sur le port public.</p>
+<div class="w-large" tabindex="0" role="region" aria-label="1. Le DNS"><table class="w-tab"><thead><tr><th scope="col">Nom</th><th scope="col">Type</th><th scope="col">Valeur</th></tr></thead><tbody><tr><th scope="row"><code>relais.exemple.org</code></th><td>A</td><td>votre adresse publique</td></tr><tr><th scope="row"><code>*.relais.exemple.org</code></th><td>A</td><td>la même adresse</td></tr></tbody></table></div>
+<p>Le nom générique sert au navigateur : chaque ordinateur a sa propre adresse sous votre domaine. Au port 443, le navigateur passe aussi de bout en bout par <code>&lt;identifiant&gt;.station.relais.exemple.org</code> : le relais fait suivre la connexion telle quelle, et chaque ordinateur obtient lui-même son certificat auprès de Let’s Encrypt. Le nom générique y répond déjà ; un enregistrement <code>*.station.relais.exemple.org</code> vers la même adresse est plus clair. Si la zone a des enregistrements CAA, ils doivent permettre <code>letsencrypt.org</code>. N’ajoutez un AAAA que si la machine est vraiment joignable en IPv6 sur le port public.</p>
 <h2 id="2-les-ports-et-la-box">2. Les ports et la box</h2>
 <p>Trois ports se suivent, en TCP et en UDP :</p>
-<ul><li>le <strong>port d'écoute</strong> du relais sur la machine, <code>RELAY_LISTEN</code> dans <code>.env</code>, 8443 par défaut ;</li><li>le <strong>port public</strong>, celui que les appareils joignent depuis internet, <code>RELAY_PUBLIC_PORT</code> ;</li><li>la <strong>box</strong>, qui renvoie le port public vers le port d'écoute de la machine.</li></ul>
-<p>| Sur la box | Dans <code>.env</code> | Adresse à donner à Admin | |---|---|---| | 443 dehors vers 8443 sur la machine | <code>RELAY_PUBLIC_PORT=443</code> | <code>relais.exemple.org</code> | | 9443 dehors vers 9443 sur la machine | <code>RELAY_LISTEN=0.0.0.0:9443</code> | <code>relais.exemple.org:9443</code> | | 8443 dehors vers 8443 sur la machine | rien | <code>relais.exemple.org:8443</code> |</p>
-<p>Le 443 est le plus simple : rien à retenir pour ceux qui partagent, et les réseaux qui ne laissent sortir que le web le laissent passer. C'est aussi le seul port qui permet au navigateur de passer de bout en bout.</p>
-<h2 id="3-l-acces-a-l-hebergeur-dns">3. L'accès à l'hébergeur DNS</h2>
-<pre class="code"><code>mkdir -p ~/kybernow-relay/secrets/dns ~/kybernow-relay/certs ~/kybernow-relay/config
+<ul><li>le <b>port d’écoute</b> du relais sur la machine, <code>RELAY_LISTEN</code> dans <code>.env</code>, 8443 par défaut ;</li><li>le <b>port public</b>, celui que les appareils joignent depuis internet, <code>RELAY_PUBLIC_PORT</code> ;</li><li>la <b>box</b>, qui renvoie le port public vers le port d’écoute de la machine.</li></ul>
+<div class="w-large" tabindex="0" role="region" aria-label="2. Les ports et la box"><table class="w-tab"><thead><tr><th scope="col">Sur la box</th><th scope="col">Dans <code>.env</code></th><th scope="col">Adresse à donner à Admin</th></tr></thead><tbody><tr><th scope="row">443 dehors vers 8443 sur la machine</th><td><code>RELAY_PUBLIC_PORT=443</code></td><td><code>relais.exemple.org</code></td></tr><tr><th scope="row">9443 dehors vers 9443 sur la machine</th><td><code>RELAY_LISTEN=0.0.0.0:9443</code></td><td><code>relais.exemple.org:9443</code></td></tr><tr><th scope="row">8443 dehors vers 8443 sur la machine</th><td>rien</td><td><code>relais.exemple.org:8443</code></td></tr></tbody></table></div>
+<p>Le 443 est le plus simple : rien à retenir pour ceux qui partagent, et les réseaux qui ne laissent sortir que le web le laissent passer. C’est aussi le seul port qui permet au navigateur de passer de bout en bout.</p>
+<h2 id="3-l-acces-a-l-hebergeur-dns">3. L’accès à l’hébergeur DNS</h2>
+<pre tabindex="0"><code>mkdir -p ~/kybernow-relay/secrets/dns ~/kybernow-relay/certs ~/kybernow-relay/config
 cd ~/kybernow-relay
 chmod 700 secrets
-touch secrets/gandi_pat secrets/smtp_password   # vides s&#x27;ils ne servent pas
+touch secrets/gandi_pat secrets/smtp_password   # vides s'ils ne servent pas
 chmod 600 secrets/gandi_pat
 chmod 644 secrets/smtp_password                 # le mot de passe SMTP des comptes</code></pre>
-<p><strong>Gandi.</strong> Dans votre compte, créez un jeton d'accès personnel limité à votre domaine, avec le droit de gérer sa configuration technique. Let's Encrypt s'en sert pour vérifier que le domaine est à vous. Notez sa date d'expiration : le certificat ne se renouvelle plus après. Écrivez-le, seul sur une ligne, dans <code>secrets/gandi_pat</code>.</p>
-<p><strong>Un autre hébergeur</strong> pris en charge par lego (<a href="https://go-acme.github.io/lego/dns/">la liste</a>) : mettez son code dans <code>.env</code>, et chaque variable que sa page demande dans un fichier de <code>secrets/dns</code> qui porte son nom, la valeur seule sur une ligne. Par exemple chez Infomaniak, avec un jeton d'API de portée « domain » :</p>
-<pre class="code"><code>nano secrets/dns/INFOMANIAK_ACCESS_TOKEN   # le jeton seul
+<p><b>Gandi.</b> Dans votre compte, créez un jeton d’accès personnel limité à votre domaine, avec le droit de gérer sa configuration technique. Let’s Encrypt s’en sert pour vérifier que le domaine est à vous. Notez sa date d’expiration : le certificat ne se renouvelle plus après. Écrivez-le, seul sur une ligne, dans <code>secrets/gandi_pat</code>.</p>
+<p><b>Un autre hébergeur</b> pris en charge par lego (<a href="https://go-acme.github.io/lego/dns/">la liste</a>) : mettez son code dans <code>.env</code>, et chaque variable que sa page demande dans un fichier de <code>secrets/dns</code> qui porte son nom, la valeur seule sur une ligne. Par exemple chez Infomaniak, avec un jeton d’API de portée « domain » :</p>
+<pre tabindex="0"><code>nano secrets/dns/INFOMANIAK_ACCESS_TOKEN   # le jeton seul
 chmod 600 secrets/dns/*
 nano .env                                  # LEGO_DNS=infomaniak (une fois .env créé, étape 4)</code></pre>
-<p><strong>Un certificat que vous avez déjà</strong>, tenu sur la même machine par Nginx Proxy Manager ou certbot : donnez son dossier et ses deux fichiers dans <code>.env</code>, et le relais le suit à chaque renouvellement, sans lego ni jeton. Il doit couvrir <code>relais.exemple.org</code> et <code>*.relais.exemple.org</code>. Le relais ne passe pas derrière le « Proxy Host » d'un tel outil : donnez-lui un port à lui. La marche à suivre est dans le <a href="https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.md">README du relais</a> ; sautez alors l'étape 5 et lancez <code>docker compose up -d</code>.</p>
+<p><b>Un certificat que vous avez déjà</b>, tenu sur la même machine par Nginx Proxy Manager ou certbot : donnez son dossier et ses deux fichiers dans <code>.env</code>, et le relais le suit à chaque renouvellement, sans lego ni jeton. Il doit couvrir <code>relais.exemple.org</code> et <code>*.relais.exemple.org</code>. Le relais ne passe pas derrière le « Proxy Host » d’un tel outil : donnez-lui un port à lui. La marche à suivre est dans le <a href="https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.md">README du relais</a> ; sautez alors l’étape 5 et lancez <code>docker compose up -d</code>.</p>
 <h2 id="4-les-fichiers">4. Les fichiers</h2>
 <p>Téléchargez les quatre fichiers du relais, puis préparez <code>.env</code> :</p>
-<pre class="code"><code>cd ~/kybernow-relay
+<pre tabindex="0"><code>cd ~/kybernow-relay
 for f in docker-compose.yml lego.sh update.sh .env.example; do curl -fsSLO https://raw.githubusercontent.com/MonsieurNours/kybernow/main/server/relay/$f; done
 cp .env.example .env
 nano .env                   # RELAY_DOMAIN, LEGO_EMAIL, et les ports</code></pre>
 <p>Le relais reçoit beaucoup de paquets UDP : donnez-lui de grands tampons, une fois, en root.</p>
-<pre class="code"><code>printf &#x27;net.core.rmem_max=8388608\nnet.core.wmem_max=8388608\n&#x27; | sudo tee /etc/sysctl.d/90-kybernow-relay.conf
+<pre tabindex="0"><code>printf 'net.core.rmem_max=8388608\nnet.core.wmem_max=8388608\n' | sudo tee /etc/sysctl.d/90-kybernow-relay.conf
 sudo sysctl --system</code></pre>
-<h2 id="5-le-certificat-d-abord-en-essai">5. Le certificat, d'abord en essai</h2>
-<p>Lisez les conditions de Let's Encrypt, mettez <code>LEGO_ACCEPT_TOS=yes</code> dans <code>.env</code>, puis lancez le relais :</p>
-<pre class="code"><code>docker compose up -d
+<h2 id="5-le-certificat-d-abord-en-essai">5. Le certificat, d’abord en essai</h2>
+<p>Lisez les conditions de Let’s Encrypt, mettez <code>LEGO_ACCEPT_TOS=yes</code> dans <code>.env</code>, puis lancez le relais :</p>
+<pre tabindex="0"><code>docker compose up -d
 docker compose logs -f lego</code></pre>
-<p>Le relais commence par un certificat d'essai, reconnu par aucun navigateur, qui prouve que le DNS et le jeton marchent. Quand <code>certs/certificates/&lt;domaine&gt;.crt</code> est là, passez en production :</p>
-<pre class="code"><code>nano .env                   # LEGO_SERVER=https://acme-v02.api.letsencrypt.org/directory
+<p>Le relais commence par un certificat d’essai, reconnu par aucun navigateur, qui prouve que le DNS et le jeton marchent. Quand <code>certs/certificates/&lt;domaine&gt;.crt</code> est là, passez en production :</p>
+<pre tabindex="0"><code>nano .env                   # LEGO_SERVER=https://acme-v02.api.letsencrypt.org/directory
 rm -rf certs/certificates
 docker compose up -d lego</code></pre>
 <p>Le relais relit son certificat de lui-même, sans redémarrer, et lego le renouvelle 30 jours avant son expiration.</p>
 <h2 id="6-dans-admin-sur-chaque-station">6. Dans Admin, sur chaque Station</h2>
-<ol><li>Ouvrez Admin, espace Appareils Link, section « Hors de chez vous ».</li><li>Dans « Relais », tapez l'adresse de votre relais, avec son port si ce n'est pas le 443 : <code>relais.exemple.org</code>, ou <code>relais.exemple.org:9443</code>.</li><li>« Enregistrer ». « Relais joint » confirme que la Station l'a trouvé.</li></ol>
-<p>Les liens et les QR codes des partages portent alors l'adresse de votre relais. Un code tapé dans une app passe par le relais public et par les relais des ordinateurs que l'app connaît déjà : pour un invité qui ne connaît pas votre relais, donnez le lien ou le QR code.</p>
-<blockquote><p>Bon à savoir : sans vrai certificat, avec un relais qui signe lui-même le sien, les apps marchent si l'adresse porte l'empreinte du certificat (<code>relais.exemple.org:9443#sha256:ab:cd:…</code>). Le navigateur, lui, demande un vrai certificat.</p></blockquote>
+<ol><li>Ouvrez Admin, Réseau.</li><li>Dans « Relais », tapez l’adresse de votre relais, avec son port si ce n’est pas le 443 : <code>relais.exemple.org</code>, ou <code>relais.exemple.org:9443</code>.</li><li>« Enregistrer ». « Relais joint » confirme que la Station l’a trouvé. Allumez « Accès hors de chez vous » pour que vos appareils passent par lui.</li></ol>
+<p>Les liens et les QR codes des partages portent alors l’adresse de votre relais. Un code tapé dans une app passe par le relais public et par les relais des ordinateurs que l’app connaît déjà : pour un invité qui ne connaît pas votre relais, donnez le lien ou le QR code.</p>
+<div class="w-bon"><b>Bon à savoir</b><p>Sans vrai certificat, avec un relais qui signe lui-même le sien, les apps marchent si l’adresse porte l’empreinte du certificat (<code>relais.exemple.org:9443#sha256:ab:cd:…</code>). Le navigateur, lui, demande un vrai certificat.</p></div>
 <h2 id="les-comptes-kybernow-sur-votre-relais">Les comptes KyberNow sur votre relais</h2>
-<p>Votre relais n'en a pas besoin : réglé dans Admin comme ci-dessus, il sert déjà au partage et à joindre vos ordinateurs hors de chez vous, et les apps le prennent de leur Station. Les comptes servent à retrouver vos ordinateurs sur vos appareils en vous connectant, sans les appairer un par un.</p>
+<p>Votre relais n’en a pas besoin : réglé dans Admin comme ci-dessus, il sert déjà au partage et à joindre vos ordinateurs hors de chez vous, et les apps le prennent de leur Station. Les comptes servent à retrouver vos ordinateurs sur vos appareils en vous connectant, sans les appairer un par un.</p>
 <p>Ils sont coupés au départ. Pour les allumer :</p>
-<pre class="code"><code>mkdir -p data &amp;&amp; sudo chown 65532:65532 data      # la base et la clé, à l&#x27;utilisateur de l&#x27;image
+<pre tabindex="0"><code>mkdir -p data &amp;&amp; sudo chown 65532:65532 data      # la base et la clé, à l'utilisateur de l'image
 nano config/relay.toml                             # [accounts] enabled = true (modèle : relay.toml.example)
 docker compose up -d relay</code></pre>
-<ul><li><strong>Les e-mails</strong> : <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code> et <code>SMTP_FROM</code> dans <code>.env</code>, le mot de passe dans <code>secrets/smtp_password</code>. Sans SMTP, il n'y a ni inscription, ni vérification d'adresse, ni mot de passe oublié : vous créez les comptes vous-même, déjà vérifiés.</li></ul>
+<ul><li><b>Les e-mails</b> : <code>SMTP_HOST</code>, <code>SMTP_PORT</code>, <code>SMTP_USER</code> et <code>SMTP_FROM</code> dans <code>.env</code>, le mot de passe dans <code>secrets/smtp_password</code>. Sans SMTP, il n’y a ni inscription, ni vérification d’adresse, ni mot de passe oublié : vous créez les comptes vous-même, déjà vérifiés.</li></ul>
 <p>``<code>sh docker compose exec relay kybernow-relay accounts add ana@exemple.org --name Ana </code>``</p>
-<ul><li><strong>La sauvegarde</strong> : gardez le dossier <code>data/</code>, avec la base et la clé du relais. Perdre la clé coupe la double authentification de tous les comptes.</li><li><strong>Dans les apps</strong>, « Connecter un compte » puis « Un autre relais… » ; dans les installateurs de la Station, « Autre relais… ». Les comptes de votre relais sont indépendants de ceux de share.kybernow.app, et une passkey ne vaut que sur le relais où elle a été créée.</li></ul>
+<ul><li><b>La sauvegarde</b> : gardez le dossier <code>data/</code>, avec la base et la clé du relais. Perdre la clé coupe la double authentification de tous les comptes.</li><li><b>Dans les apps</b>, « Connecter un compte » puis « Un autre relais » ; dans l’installateur de la Station, « Utiliser un autre relais ». Les comptes de votre relais sont indépendants de ceux de share.kybernow.app, et une passkey ne vaut que sur le relais où elle a été créée.</li></ul>
+<h2 id="la-page-de-votre-relais">La page de votre relais</h2>
+<p><code>https://relais.exemple.org/gestion</code> montre « Votre relais » : Accueil, Appareils, Comptes, Équipes, SSO et Version. Vous y voyez les ordinateurs reliés et les sessions en cours, vous acceptez les appareils et vous suspendez ou supprimez un compte. Pour y entrer, écrivez un mot de passe dans <code>config/gestion</code> :</p>
+<pre tabindex="0"><code>echo 'un long mot de passe' &gt; config/gestion &amp;&amp; chmod 644 config/gestion</code></pre>
 <h2 id="mettre-a-jour-le-relais">Mettre à jour le relais</h2>
-<p>Le relais se met à jour seul chaque nuit, à 4 h UTC (<code>RELAY_UPDATE_HOUR</code>), et ne redémarre que si l'image a changé. <code>RELAY_AUTO_UPDATE=no</code> coupe cette mise à jour. Pour n'accepter qu'une image signée, donnez une clé publique cosign dans <code>RELAY_COSIGN_KEY</code> ; pour figer une version, épinglez l'image par son empreinte dans <code>RELAY_IMAGE</code>. À la main :</p>
-<pre class="code"><code>docker compose pull
+<p>Le relais se met à jour seul chaque nuit, à 4 h UTC (<code>RELAY_UPDATE_HOUR</code>), et ne redémarre que si l’image a changé. <code>RELAY_AUTO_UPDATE=no</code> coupe cette mise à jour. Pour n’accepter qu’une image signée, donnez une clé publique cosign dans <code>RELAY_COSIGN_KEY</code> ; pour figer une version, épinglez l’image par son empreinte dans <code>RELAY_IMAGE</code>. À la main :</p>
+<pre tabindex="0"><code>docker compose pull
 docker compose up -d</code></pre>
 <h2 id="si-ca-ne-marche-pas">Si ça ne marche pas</h2>
-<ul><li><strong>Pas de certificat.</strong> Lisez <code>docker compose logs -f lego</code> : un enregistrement DNS manque, ou le jeton n'a pas les bons droits, ou il a expiré. Si lego ne voit pas l'enregistrement de la preuve (un cache DNS, un CNAME), faites-lui demander les serveurs de votre hébergeur avec <code>LEGO_DNS_OPTS</code> dans <code>.env</code> ; le <a href="https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.md">README du relais</a> donne l'exemple d'Infomaniak.</li><li><strong>Admin affiche « Relais injoignable ».</strong> Vérifiez la redirection de la box, en TCP et en UDP, et le port dans l'adresse.</li><li><strong>Les sessions passent en « Par le relais (TCP) ».</strong> L'UDP n'arrive pas jusqu'à la machine : vérifiez la box et le pare-feu.</li><li><strong>Les appareils de la maison n'arrivent pas au relais par son nom.</strong> La box ne fait pas le retour vers le réseau local. Faites donner l'adresse locale de la machine pour <code>relais.exemple.org</code> et <code>*.relais.exemple.org</code> par votre DNS local (Pi-hole, la box).</li><li><strong>Un certificat qui va expirer.</strong> Une alerte sur la mesure <code>relay_tls_cert_expiry_seconds</code>, à 14 jours, prévient d'un jeton Gandi échu.</li></ul>
-<p>Le pas à pas complet, avec tous les réglages, l'exploitation et les journaux, est dans le <a href="https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.md">README du relais sur GitHub</a>.</p>
-      <div class="helpful"><span class="hq">Cet article vous a aidé ?</span><button type="button" data-vote="oui">Oui</button><button type="button" data-vote="non">Pas vraiment</button><span class="hthx" aria-live="polite"></span></div>
-      <div class="rel"><a href="/guide/hors-de-chez-vous/"><span>Hors de chez vous</span>Retrouver votre ordinateur hors de chez vous</a><a href="/guide/familles-et-equipes/"><span>Comptes et équipes</span>Familles et équipes</a><a href="/guide/compte-kybernow/"><span>Comptes et équipes</span>Votre compte KyberNow</a></div>
-    </div>
-  </div>
-</article>
-</main>
-<footer class="ft">
-  <div class="wrap">
-    <div class="who">
-      <img class="dk" src="/assets/img/logo/logo-spectre.svg" alt="KyberNow" width="132" height="18">
-      <img class="lt" src="/assets/img/logo/logo-spectre-clair.svg" alt="" width="132" height="18" aria-hidden="true">
-      <span>Un projet libre de <a href="https://www.leslignesclaires.fr" rel="noopener">Les Lignes Claires</a>.</span>
-    </div>
-    <nav aria-label="Pied de page"><a href="/jeu/">Jouer</a><a href="/pro/">Travailler</a><a href="/share/">Share</a><a href="/technologie/">Technologie</a><a href="/guide/">Guide</a><a href="/guide/faq/">FAQ</a><a href="/telecharger/">Télécharger</a><a href="https://discord.gg/sVy2mu5WdT" rel="noopener">Discord</a><a href="https://github.com/MonsieurNours/kybernow" rel="noopener">GitHub</a><a href="/mentions-legales/">Mentions légales</a></nav>
-  </div>
-</footer>
-<script src="/assets/kn/base.js" defer></script>
-<script src="/assets/kn/guide.js" defer></script>
+<dl class="w-pan2"><div><dt>Pas de certificat</dt><dd>Lisez <code>docker compose logs -f lego</code> : un enregistrement DNS manque, ou le jeton n’a pas les bons droits, ou il a expiré. Si lego ne voit pas l’enregistrement de la preuve (un cache DNS, un CNAME), faites-lui demander les serveurs de votre hébergeur avec <code>LEGO_DNS_OPTS</code> dans <code>.env</code> ; le <a href="https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.md">README du relais</a> donne l’exemple d’Infomaniak.</dd></div><div><dt>Admin affiche « Relais injoignable »</dt><dd>Vérifiez la redirection de la box, en TCP et en UDP, et le port dans l’adresse.</dd></div><div><dt>Les sessions passent en « Par le relais (TCP) »</dt><dd>L’UDP n’arrive pas jusqu’à la machine : vérifiez la box et le pare-feu.</dd></div><div><dt>Les appareils de la maison n’arrivent pas au relais par son nom</dt><dd>La box ne fait pas le retour vers le réseau local. Faites donner l’adresse locale de la machine pour <code>relais.exemple.org</code> et <code>*.relais.exemple.org</code> par votre DNS local (Pi-hole, la box).</dd></div><div><dt>Un certificat qui va expirer</dt><dd>Une alerte sur la mesure <code>relay_tls_cert_expiry_seconds</code>, à 14 jours, prévient d’un jeton Gandi échu.</dd></div></dl>
+<p>Le pas à pas complet, avec tous les réglages, l’exploitation et les journaux, est dans le <a href="https://github.com/MonsieurNours/kybernow/blob/main/server/relay/README.md">README du relais sur GitHub</a>.</p>
+<div class="w-util"><b>Cet article vous a aidé ?</b><p role="status" hidden data-oui="Merci.">Dites-nous ce qui manque sur <a href="https://discord.gg/sVy2mu5WdT">Discord</a>.</p><div class="act"><button type="button" class="bt" data-avis="oui"><span>Oui</span></button><button type="button" class="bt" data-avis="non"><span>Pas vraiment</span></button></div></div>
+<h2>À lire ensuite</h2><ul class="w-suite"><li><a href="/guide/hors-de-chez-vous/"><span>Retrouver votre ordinateur hors de chez vous</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></li><li><a href="/guide/familles-et-equipes/"><span>Familles et équipes</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></li><li><a href="/guide/compte-kybernow/"><span>Votre compte KyberNow</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></li></ul></article></div></div></main>
+<footer class="w-sf"><div><span class="logo" role="img" aria-label="KyberNow"><svg class="sym" aria-hidden="true"><use href="#s-kybernow"/></svg><span aria-hidden="true"></span></span><p>Votre ordinateur sur tous vos appareils</p></div><nav aria-label="Pied de page"><a href="/guide/">Guide</a><a href="/guide/faq/">Questions fréquentes</a><a href="/telecharger/">Télécharger</a><a href="/technologie/">Technologie</a><a href="/share/">Partager</a><a href="/mentions-legales/">Mentions légales</a><a href="/en/guide/install-your-relay/" hreflang="en" lang="en" data-langue="en" data-en-plus>English</a></nav><p class="d2">Un logiciel libre des Lignes Claires, sous licence AGPL-3.0</p></footer>
 </body>
 </html>

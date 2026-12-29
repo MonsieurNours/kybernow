@@ -52,6 +52,7 @@ The controls are the ones every page shares ([apps/cristal](../apps/cristal/READ
 - **A failure says what to do**: try again, switch to H.264, open Admin, go back home.
 - **A 0.13.5 Station works**: no route changes.
 - **The page only loads its own files**, and the picture from the computer that serves it: the security policy (`server/admin/src/assets.rs`) only opens the engine's WebAssembly, its `worker` and the ports of that same address.
+- **Opened from the relay, it keeps nothing** ([ouvrir-dans-le-navigateur.en.md](ouvrir-dans-le-navigateur.en.md)): everything the page reads or writes in the browser goes through `lib/kept.ts`, in memory only in this mode. A test refuses any other access.
 - **It opens fast**: only one language is read, and the session is read separately once the entry is on screen.
 - French and English, light and dark following the system, keyboard, 320 points wide, reduced motion.
 

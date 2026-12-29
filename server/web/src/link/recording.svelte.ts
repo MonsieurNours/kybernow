@@ -49,7 +49,7 @@ export class SessionRecording {
    * (l'infobulle dit pourquoi), la raison en avis au toucher (`touched`). Un refus : le texte d'Admin. */
   async toggle(touched: boolean) {
     const state = this.state
-    if (!state || this.busy || this.s.g || this.s.b) return
+    if (!state || this.busy || !this.s.hosting) return
     if (!state.active && !state.allowed) {
       if (touched) this.s.showNotice(t('recording.disabled'))
       return

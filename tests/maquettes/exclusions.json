@@ -618,6 +618,20 @@
   {"apps": ["windows"], "ecrans": "pret.ami.ordi.lien", "rect": [860, 562, 24, 24], "raison": "l’angle de la fenêtre laisse voir l’accueil derrière elle, qui garde ses vrais textes"},
   {"apps": ["windows"], "ecrans": "pret.ami.ordi.lien", "sel": ".h-dia", "theme": "clair", "raison": "en clair, le bord de la fenêtre se mesure mal sur l’accueil derrière elle ; la même fenêtre est comparée en sombre"},
   {"apps": ["windows"], "ecrans": "pret.ami.ordi.lien", "rect": [420, 484, 136, 80], "raison": "le contour du clavier, resté dans la photo"},
-  {"apps": ["windows"], "ecrans": "console.ps4,console.reseau", "rect": [60, 690, 560, 110], "theme": "clair", "raison": "bord de la vignette d’une stèle, adouci par la carte graphique : 8 points carrés"}
- ]
+  {"apps": ["windows"], "ecrans": "console.ps4,console.reseau", "rect": [60, 690, 560, 110], "theme": "clair", "raison": "bord de la vignette d’une stèle, adouci par la carte graphique : 8 points carrés"},
+ {"apps": ["site", "site-mobile"], "ecrans": "site.*,guide.*", "sel": ".sym,.s-plan2 g:has(>.s-coeur)", "raison": "le symbole de brand/v3 pose la moitié entière sous ses facettes : les maquettes laissent voir le fond entre elles (brand/v3/README.md, « Facettes »)"},
+ {"apps": ["site"], "ecrans": "site.jouer,site.travailler,site.jouer.confiance*,site.jouer.avance", "rect": [0, 832, 1440, 72], "raison": "la toile de la maquette s'arrête 64 points avant le bas de la fenêtre et laisse une bande noire ; ici, l'image va jusqu'en bas"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.article*", "sel": ".w-art figure>img", "raison": "la maquette a déjà la grande version de cette photo en mémoire et Chrome la reprend ; la page seule charge la version de 800 points, faite pour cette largeur"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.dl.android", "rect": [20, 660, 480, 60], "raison": "la maquette n'a pas ce texte et montre sa clé, [gu.d.android.l] ; ici, le lien du fichier .apk"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.article.oui,guide.article.non", "sel": ".w-util p", "raison": "« Merci » sans « c'est noté » : rien n'est envoyé ni gardé, le site n'a pas de traceur ; et « Discord » y est un lien"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [530, 2846, 690, 7], "raison": "ce filet tombe sur un demi-point : Chrome le pose au-dessus ou au-dessous selon les prises, dans la maquette comme ici"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [530, 2975, 690, 8], "raison": "ce filet tombe sur un demi-point : Chrome le pose au-dessus ou au-dessous selon les prises, dans la maquette comme ici"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [530, 3314, 690, 240], "raison": "les filets de cette liste tombent sur un demi-point : Chrome les pose au-dessus ou au-dessous selon les prises, dans la maquette comme ici ; la page anglaise, elle, est comparée en entier"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [0, 3609, 1440, 8], "raison": "ce filet tombe sur un demi-point : Chrome le pose au-dessus ou au-dessous selon les prises, dans la maquette comme ici"},
+ {"apps": ["site-mobile"], "ecrans": "site.menu", "rect": [0, 526, 390, 318], "raison": "sous le menu, Chrome sans fenêtre ne photographie pas la toile de la maquette et laisse du noir ; ici, le bloc se voit"},
+ {"apps": ["site-mobile"], "ecrans": "site.jouer,site.travailler,site.jouer.confiance*,site.jouer.avance", "rect": [0, 64, 390, 780], "raison": "au téléphone, le bloc prend ses textures de 480 points (docs/plongee.md, « Quelle taille ») et l'image de 1200 : quelques niveaux d'écart dans les facettes, trois fois moins à télécharger"},
+ {"apps": ["site-mobile"], "ecrans": "guide.dl.android", "rect": [10, 580, 370, 100], "raison": "la maquette n'a pas ce texte et montre sa clé, [gu.d.android.l] ; ici, le lien du fichier .apk"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [66, 3640, 44, 56], "raison": "le symbole du pied de page, un point plus haut ou plus bas selon l'arrondi de la hauteur de la page"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.dl*", "sel": ".w-tout>p.d2", "raison": "la maquette dit que chaque fichier est signé : faux, l'installateur Windows ne l'est pas encore. Le site ne parle que des empreintes publiées"}
+]
 }

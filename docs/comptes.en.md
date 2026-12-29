@@ -364,7 +364,7 @@ Done on the relay side (console, API, database) and on the Admin side; the apps 
 | `GET/POST /compte/lien/kla_…` | “{name} opens {computer} to you”: signed out, “Sign in” and “Create an account” (then back here); signed in, the rights, the end date and “Accept” (the POST); the refusals |
 | `POST /compte/organisation/groupes-ordinateurs/creer`, `/supprimer`, `/ordinateur`, `/ouvrir`, `/retirer` | “Computers” tab (Owners and Administrators; `#groupe-ordinateurs`, `#ordinateurs-<n>` panels): `nom`; `groupe`; `groupe`, `ordinateur`, `action` (`ajouter`, `retirer`); `groupe`, `a` (`org`, `grp:<n>`, `compte:<n>`), rights, `fin`; `groupe`, `acces` |
 | `GET/POST /compte/ouvrir-admin` | “Open Admin of {computer}?” (`station`, `nonce`, `retour`) |
-| `POST /compte/ecran`; `GET/POST /compte/ouvrir-ecran` | The screen in a browser ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md), in French): the departure (`id`) to the Station, or why it doesn't happen; the return (`station`, `nonce`, `retour`), which leads to the Station with the screen token, or asks “Open {computer} in this browser?” if the departure wasn't from here. No page leads there yet |
+| `GET/POST /compte/ecran`; `GET/POST /compte/ouvrir-ecran` | The screen in a browser ([ouvrir-dans-le-navigateur.en.md](ouvrir-dans-le-navigateur.en.md)): the departure (`id`) to the Station, or why it doesn't happen; the return (`station`, `nonce`, `retour`), which leads to the Station with the screen token, or asks “Open {computer} in this browser?” if the departure wasn't from here. With `GET`, a page with the button, for the relay's management |
 | `POST /compte/ordinateur/deplacer` | “Move…”: `id`, `vers` (`moi`, `org_…`) → “What changes”; `action=deplacer`, `garder` (`1`) → the move (see “Synced settings and moving a computer (migration 9)”) |
 
 The console bar (“Computers”, each organization, “Account”) is also at the top of `/compte`. Detaching from “People” goes back to “Computers”.
@@ -529,7 +529,7 @@ Mockup: “Sign-up and sign-in” row of https://claude.ai/artifact/RSTsS6BYAt9S
 
 Migration 2 (batch 1b): on `accounts`, `webauthn_user` (WebAuthn identifier, 32 random bytes), `terms_version`, `terms_accepted_at`, `privacy_version`, `privacy_accepted_at`; on `passkeys`, `alg` (COSE) and `transports`; `webauthn_used` (hash of a challenge already used, expiry). Migration 3 is batch 2's (see “Attaching and devices on the relay”).
 
-`account_top` (0.90, added without a version number): the highest account number ever given. An account's public identity (`acc_…`) comes from its number: it is used once only, even after an erasure. Existing accounts keep their identity; on an earlier database, new numbers start a million further.
+`account_top` (0.90, added without a version number): the highest account number ever given. An account's public identity (`acc_…`) comes from its number: it is used once only, even after an erasure. Existing accounts keep their identity; on an earlier database, new numbers start a million further. A 0.13.5 relay reopening this database doesn't keep that promise ([relay README](../server/relay/README.en.md), “Going back to the previous version”).
 
 ### Settings (`relay.toml`, `[accounts]` section)
 

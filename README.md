@@ -32,7 +32,7 @@ KyberNow réunit trois produits :
 | `server/relay/` | Le relais de KyberNow (KyberNow Share, accès hors de chez soi) : serveur, image Docker et tunnel commun ; pour installer le sien, voir [son README](server/relay/README.md) |
 | `server/installer/` | Installateur `KyberNow-Station-Setup.exe` (Rust + WebView2 + Svelte), voir [son README](server/installer/README.md) |
 | `server/kyber-patches/`, `apps/macos/kyber-patches/` | Correctifs de Kyber, décrits dans [docs/kyber-changes.md](docs/kyber-changes.md) |
-| `site/` | Site www.kybernow.app (statique, sans npm), voir [son README](site/README.md) |
+| `site/` | Site www.kybernow.app (statique, sans npm), écrit depuis `site-src/`, voir [son README](site-src/README.md) |
 | `brand/v2/` | Identité visuelle : charte, symbole, logos, jetons, voir [son README](brand/v2/README.md) |
 | `brand/v3/` | Identité de la 0.90 (Cristal) : source unique des couleurs, polices, symboles, icônes et mouvements, et ce que chaque plateforme en reçoit ; pas encore branchée dans les apps, voir [son README](brand/v3/README.md) |
 | `docs/` | [Changements de Kyber](docs/kyber-changes.md), [notes de compilation](docs/build-notes.md), [publication des versions](docs/releases.md), [cœur Rust des apps Apple](docs/coeur-apple.md), [langues et règles d'écriture](docs/i18n.md), [écrans et textes communs des apps Link](docs/link-ui.md), [multi-écrans](docs/multi-ecrans.md), [KyberNow Share](docs/kybernow-share.md), [le relais](docs/relais.md), [ton des textes](docs/ton-du-site.md) |

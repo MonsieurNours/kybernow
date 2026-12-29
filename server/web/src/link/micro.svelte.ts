@@ -16,6 +16,7 @@ import { engineSendsMicrophone, type EngineMicState } from './engine'
 import { t } from '../lib/i18n/index.svelte'
 import type { MicCapture } from './miccapture'
 import type { LiveSession } from './livesession.svelte'
+import { kept } from '../lib/kept'
 
 const CHOICES_KEY = 'kybernow.link.micro'
 
@@ -32,7 +33,7 @@ export const OPUS_CONFIG = {
 
 function loadChoices(): Record<string, boolean> {
   try {
-    const raw = localStorage.getItem(CHOICES_KEY)
+    const raw = kept.getItem(CHOICES_KEY)
     const v = raw ? JSON.parse(raw) : null
     if (v && typeof v === 'object') return v
   } catch {
@@ -78,7 +79,7 @@ export function micOn(host: string): boolean {
 export function setMicOn(host: string, on: boolean) {
   micro.choices[host] = on
   try {
-    localStorage.setItem(CHOICES_KEY, JSON.stringify(micro.choices))
+    kept.setItem(CHOICES_KEY, JSON.stringify(micro.choices))
   } catch {
     // Sans stockage, le choix vaut pour cette visite.
   }

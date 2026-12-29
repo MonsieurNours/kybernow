@@ -378,7 +378,7 @@ Fait côté relais (console, API, base) et côté Admin ; les apps sont décrite
 | `GET/POST /compte/lien/kla_…` | « {nom} vous ouvre {ordinateur} » : sans être connecté, « Se connecter » et « Créer un compte » (puis retour ici) ; connecté, les droits, l'échéance et « Accepter » (le POST) ; les refus |
 | `POST /compte/organisation/groupes-ordinateurs/creer`, `/supprimer`, `/ordinateur`, `/ouvrir`, `/retirer` | Onglet « Ordinateurs » (Propriétaires et Administrateurs ; panneaux `#groupe-ordinateurs`, `#ordinateurs-<n>`) : `nom` ; `groupe` ; `groupe`, `ordinateur`, `action` (`ajouter`, `retirer`) ; `groupe`, `a` (`org`, `grp:<n>`, `compte:<n>`), droits, `fin` ; `groupe`, `acces` |
 | `GET/POST /compte/ouvrir-admin` | « Ouvrir Admin de {ordinateur} ? » (`station`, `nonce`, `retour`) |
-| `POST /compte/ecran` ; `GET/POST /compte/ouvrir-ecran` | L'écran dans un navigateur ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md)) : le départ (`id`) vers la Station, ou pourquoi il ne se fait pas ; le retour (`station`, `nonce`, `retour`), qui mène à la Station avec le jeton d'écran, ou demande « Ouvrir {ordinateur} dans ce navigateur ? » si le départ n'était pas d'ici. Aucune page n'y mène encore |
+| `GET/POST /compte/ecran` ; `GET/POST /compte/ouvrir-ecran` | L'écran dans un navigateur ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md)) : le départ (`id`) vers la Station, ou pourquoi il ne se fait pas ; le retour (`station`, `nonce`, `retour`), qui mène à la Station avec le jeton d'écran, ou demande « Ouvrir {ordinateur} dans ce navigateur ? » si le départ n'était pas d'ici. En `GET`, une page avec le bouton, pour la gestion du relais |
 | `POST /compte/ordinateur/deplacer` | « Déplacer… » : `id`, `vers` (`moi`, `org_…`) → « Ce qui change » ; `action=deplacer`, `garder` (`1`) → le déplacement (voir « Réglages synchronisés et déplacer un ordinateur (migration 9) ») |
 
 La barre de la console (« Ordinateurs », chaque organisation, « Compte ») est aussi en haut de `/compte`. Le détachement depuis « Personnes » revient à « Ordinateurs ».
@@ -543,7 +543,7 @@ Maquette : rangée « Inscription et connexion » de https://claude.ai/artifact/
 
 Migration 2 (lot 1b) : sur `accounts`, `webauthn_user` (identifiant WebAuthn, 32 octets aléatoires), `terms_version`, `terms_accepted_at`, `privacy_version`, `privacy_accepted_at` ; sur `passkeys`, `alg` (COSE) et `transports` ; `webauthn_used` (empreinte d'un défi déjà servi, échéance). La migration 3 est celle du lot 2 (voir « Rattachement et appareils sur le relais »).
 
-`account_top` (0.90, ajoutée sans numéro de version) : le plus grand numéro de compte jamais donné. L'identité publique d'un compte (`acc_…`) vient de son numéro : il ne sert qu'une fois, même après un effacement. Les comptes déjà là gardent leur identité ; sur une base d'avant, les nouveaux numéros repartent un million plus loin.
+`account_top` (0.90, ajoutée sans numéro de version) : le plus grand numéro de compte jamais donné. L'identité publique d'un compte (`acc_…`) vient de son numéro : il ne sert qu'une fois, même après un effacement. Les comptes déjà là gardent leur identité ; sur une base d'avant, les nouveaux numéros repartent un million plus loin. Un relais 0.13.5 qui rouvre cette base ne tient pas cette promesse ([README du relais](../server/relay/README.md), « Revenir à la version d'avant »).
 
 ### Réglages (`relay.toml`, section `[accounts]`)
 

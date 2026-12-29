@@ -16,6 +16,7 @@
   import { Desk } from './desk.svelte'
   import { buttonPlace, saveButtonPlace, sessionMenu } from './floatmenu.svelte'
   import type { BorrowStart } from './lend'
+  import type { ScreenInfo } from './screen.svelte'
   import { canFullscreen, hasKeyboardLock, hasTouchScreen, isAppleDevice, isTouch } from './device'
   import { connecting, dive, leave, room, setLive } from './dive.svelte'
   import { diag, diagEnabled, installDiag, watchDiag } from './diag'
@@ -39,6 +40,7 @@
   import { MAC_SPECIAL_LABELS, SPECIAL_KEYS, TEXT_ATTRIBUTE, TouchInput, TypedText, sendKey } from './touch'
   import { watchPresence } from './presence'
   import { ICONS } from '../../../../brand/v3/produits/web/symboles.js'
+  import { kept } from '../lib/kept'
 
   /** `guest` : la session d'un invité du partage (KyberNow Share, docs/kybernow-share.md) : pas de
    * préparation de l'écran ni de jeton d'Admin, une barre réduite, les droits de son rôle.
@@ -50,6 +52,8 @@
     prefs = $bindable(),
     guest = null,
     borrow = null,
+    screen = null,
+    platform,
     onEnd,
     onLendEnd = () => {},
   }: {
@@ -57,6 +61,10 @@
     prefs: Prefs
     guest?: GuestStart | null
     borrow?: BorrowStart | null
+    /** L'ordinateur ouvert depuis le relais, au nom d'un compte (screen.svelte.ts) ; avec `guest`, une place. */
+    screen?: ScreenInfo | null
+    /** Le système de l'ordinateur, quand la page le sait déjà. */
+    platform?: string
     onEnd: () => void
     onLendEnd?: (error: string | null, over: boolean) => void
   } = $props()
@@ -97,6 +105,7 @@
     prefs: () => prefs,
     guest: untrack(() => guest),
     borrow: untrack(() => borrow),
+    screen: untrack(() => screen),
     onEnd: () => onEnd(),
     onLendEnd: (error, over) => onLendEnd(error, over),
     view: {
@@ -111,6 +120,7 @@
       hold: (on) => (on ? stage.hold() : stage.release()),
     },
   })
+  if (s.screen) s.stationMac = untrack(() => platform) === 'macos'
   const stage = new Stage(() => s.canvasSize)
   /** Un avis demandé avant que la barre soit là, ou sous la pièce qui s'ouvre encore : il attend de pouvoir être lu. */
   let waiting: NoticeFacts[] = []
@@ -478,9 +488,9 @@
     arrived = true
     let count = 0
     try {
-      const seen = JSON.parse(localStorage.getItem(SEEN_KEY) ?? '{}')
+      const seen = JSON.parse(kept.getItem(SEEN_KEY) ?? '{}')
       count = s.hosting ? (Number(seen[s.hostname]) || 0) : 3
-      if (count < 3) localStorage.setItem(SEEN_KEY, JSON.stringify({ ...seen, [s.hostname]: count + 1 }))
+      if (count < 3) kept.setItem(SEEN_KEY, JSON.stringify({ ...seen, [s.hostname]: count + 1 }))
     } catch {
       count = 3
     }
@@ -519,7 +529,8 @@
     // Un invité signale sa présence dès l'arrivée : sans nouvelles pendant 20 s, il sort du partage. Celui
     // d'un ami part avec la réponse de `borrow` (son secret et son rythme).
     if (s.g) s.heartbeat.start({ guest: s.g.join.guest })
-    else if (!s.b) s.learnStation()
+    else if (s.hosting) s.learnStation()
+    if (s.g && s.screen) s.screen.seat()
 
     const timers = [
       // Le temps qui reste au prêt d'un ami (« Encore 1 h 20 »).
@@ -536,7 +547,7 @@
       }, 1000),
       // La latence du signal de vie (le Worker envoie la dernière connue).
       setInterval(() => s.updateBeat(), 5000),
-      setInterval(() => s.phase === 'live' && !s.g && !s.b && void s.refreshTicket(), 3_600_000),
+      setInterval(() => s.phase === 'live' && s.hosting && void s.refreshTicket(), 3_600_000),
     ]
     const stopDiag = watchDiag(
       (text) => (diagText = text),
@@ -736,7 +747,7 @@
 
   </div>
 
-  {#if s.hosting && s.mode}
+  {#if s.own && s.mode}
     <div class="kn sheets" data-theme={theme.now} data-tint="spectre">
       <Settings
         open={sheet === 'settings'}
@@ -749,6 +760,7 @@
         protocol={s.plan?.protocol ?? null}
         blocked={false}
         info={s.stationInfo}
+        screen={!!s.screen}
         onClose={closeSettings}
         onKnow={() => (sheet = 'know')}
         onSignedOut={() => void s.quit()}
