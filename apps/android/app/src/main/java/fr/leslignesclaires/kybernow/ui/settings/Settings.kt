@@ -385,7 +385,7 @@ fun HostSettingsContent(state: HostSettingsState, actions: HostSettingsActions, 
     val subject = Subject(h.name, state.status.info?.os?.takeIf { it.isNotBlank() } ?: h.os.orEmpty(), if (on) Dot.On else if (state.status.online == null) Dot.Waiting else Dot.Off, if (h.tint == "glacier") KnTokens.Tint.Glacier else KnTokens.Tint.Spectre, on, cardSection(state, actions, rights))
     Tinted(LocalCristal.current.with(subject.tint)) {
         Box(Modifier.fillMaxSize()) {
-            if (LocalTv.current) { val now = planned(state); TvSettings(subject, sections, actions.back, state.picture, effects(state, now), now.mbps, start?.let { it to "" } ?: aim, choosing, aim != null && aim.second.isEmpty(), state.test, actions.applyTest, actions.cancelTest) }
+            if (LocalTv.current) { val now = planned(state); TvSettings(subject, sections, actions.back, state.picture, effects(state, now), now.mbps, start?.let { it to "" } ?: aim, choosing, aim != null && aim.second.isEmpty(), state.test, actions.applyTest, actions.cancelTest, SchemeFacts(state.status.online == false, h.last, state.status.info?.station?.version.orEmpty(), fr.leslignesclaires.kybernow.BuildConfig.VERSION_NAME)) }
             else SettingsView(subject, sections, actions.back, start, Triple(t.settings("admin"), t.settings("adminT"), actions.openAdmin))
             val size = androidx.compose.ui.platform.LocalConfiguration.current
             val form = Form.of(size.screenWidthDp.dp, size.screenHeightDp.dp, LocalTv.current)

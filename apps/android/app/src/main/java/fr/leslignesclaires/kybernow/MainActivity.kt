@@ -216,7 +216,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 val appearance by app.appearance.current.collectAsState()
                 // Les écrans pas encore refaits sont sombres : la barre d'état les suit.
-                val redone = when (route) { Route.Home, is Route.Password, is Route.Reinstalled, is Route.HostSettings, Route.AppSettings -> true; else -> false }
+                val redone = when (route) { Route.Home, is Route.Password, is Route.Reinstalled, is Route.HostSettings, Route.AppSettings, Route.JournalCode -> true; else -> false }
                 AppFrame(app.form, appearance, alwaysDark = !redone) {
                     // Un seul bloc, posé avec l'app et gardé d'un écran à l'autre : jamais créé près d'une session (docs/plongee.md).
                     val block = rememberHomeBlock()
@@ -276,6 +276,7 @@ class MainActivity : AppCompatActivity() {
                         when (val r = route) {
                             is Route.Password -> PasswordRoute(model, r.id, block, askCode = { route = Route.Add(app.hosts.get(r.id)?.let { h -> Target(h.address, h.port, h.name, h.fingerprint) }) }, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
                             is Route.Reinstalled -> ReinstalledRoute(model, r.id, block, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
+                            Route.JournalCode -> fr.leslignesclaires.kybernow.ui.settings.JournalQrScreen(app.accounts.accounts.value.firstOrNull()?.relay ?: Core.values().defaultRelay) { route = Route.Home }
                             is Route.HostSettings -> HostSettingsScreen(model, r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home })
                             Route.AppSettings -> AppSettingsScreen(
                                 onBack = { route = Route.Home }, onGamepads = { route = Route.Gamepads },
@@ -299,8 +300,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 when (val r = route) {
                     // L'accueil est posé sous cet aiguillage, avec le bloc.
-                    Route.Home, is Route.Password, is Route.Reinstalled, is Route.HostSettings, Route.AppSettings -> Unit
-                    Route.JournalCode -> fr.leslignesclaires.kybernow.ui.settings.JournalQrScreen(app.accounts.accounts.value.firstOrNull()?.relay ?: Core.values().defaultRelay) { route = Route.Home }
+                    Route.Home, is Route.Password, is Route.Reinstalled, is Route.HostSettings, Route.AppSettings, Route.JournalCode -> Unit
                     is Route.Add -> AddHostScreen(
                         r.target, onDone = { h -> model.select(h.id); paired(h); route = Route.Home }, onBack = { route = Route.Home },
                         onShareLink = { link -> route = Route.Join(link) },

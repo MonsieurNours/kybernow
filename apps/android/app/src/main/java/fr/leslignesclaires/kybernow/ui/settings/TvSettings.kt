@@ -89,7 +89,7 @@ import kotlin.math.roundToInt
  * l'on arrive ; [list] : seulement visée dans la liste des rubriques.
  */
 @Composable
-fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, picture: ImageBitmap? = null, effects: Effects? = null, rate: Int = 0, start: Pair<String, String>? = null, choosing: Boolean = false, list: Boolean = false, test: AutoTestState? = null, onTested: () -> Unit = {}, onStopTest: () -> Unit = {}) {
+fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, picture: ImageBitmap? = null, effects: Effects? = null, rate: Int = 0, start: Pair<String, String>? = null, choosing: Boolean = false, list: Boolean = false, test: AutoTestState? = null, onTested: () -> Unit = {}, onStopTest: () -> Unit = {}, facts: SchemeFacts = SchemeFacts()) {
     val t = texts()
     val p = LocalCristal.current
     var section by rememberSaveable { mutableStateOf(if (list) null else start?.first) }
@@ -112,13 +112,10 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
     val c = x?.control
 
     Box(Modifier.fillMaxSize().drawBehind { drawRect(p.background) }.semantics { paneTitle = x?.label ?: s?.title ?: subject.name }) {
-        Row(Modifier.offset(96.dp, 56.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) {
-            if (subject.app) Box(Modifier.size(104.dp), Alignment.Center) { Mark(76.dp) } else MiniBlock(104.dp, tint = subject.tint, alive = subject.alive)
-            Column {
-                KText(if (x != null) s.title else if (s != null) (if (subject.app) t.settings("tv.appSettings") else subject.name) else if (subject.app) "KyberNow Link" else subject.name, KnStyle.body(26f, leading = 1.35f), color = p.muted, maxLines = 1)
-                KText(x?.label ?: s?.title ?: t.settings(if (subject.app) "tv.appSettings" else "tv.yourComputer"), KnStyle(false, 640, 125f, 46f, 1.08f), Modifier.width(560.dp), title = true, maxLines = 1, fit = true)
-            }
-        }
+        TvHead(
+            if (x != null) s.title else if (s != null) (if (subject.app) t.settings("tv.appSettings") else subject.name) else if (subject.app) "KyberNow Link" else subject.name,
+            x?.label ?: s?.title ?: t.settings(if (subject.app) "tv.appSettings" else "tv.yourComputer"), if (subject.app) 78 else 104,
+        ) { if (subject.app) Mark(76.dp) else MiniBlock(104.dp, tint = subject.tint, alive = subject.alive) }
         // La liste de gauche
         key(section, setting) {
             val first = remember { FocusRequester() }
@@ -175,7 +172,7 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
                 room?.id == "image" -> Glazing(picture, subject.name, Modifier.fillMaxSize(), 26f, 24.dp)
                 (x ?: aimed)?.card != null -> (x ?: aimed)?.card?.invoke()
                 room?.card != null -> room.card.invoke()
-                else -> TvScene(room?.icon ?: Icons.reglages, subject.name)
+                room != null -> TvScheme(room, sections, subject.name, facts, x ?: aimed, if (x != null) seen else -1)
             }
         }
         Column(Modifier.offset(800.dp, 668.dp).width(1010.dp)) {
@@ -197,17 +194,41 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
             KText(words, KnStyle.body(28f, leading = 1.38f), Modifier.padding(top = 8.dp).semantics { if (test != null) liveRegion = LiveRegionMode.Polite }, if (test?.error != null || test == null && option == null && (x ?: aimed)?.let { it.warn && it.said.isNotEmpty() } == true) p.warn else p.textSecond, maxLines = 4)
         }
         if (room?.id == "image" && effects != null && test == null) TvEffects(effects, rate, Modifier.offset(800.dp, 822.dp).width(1010.dp))
-        Row(Modifier.offset(800.dp, 1002.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            val say = @Composable { icon: String?, word: String -> TvKey(icon); KText(word, KnStyle.body(24f), Modifier.padding(end = 20.dp), p.muted, spoken = "") }
-            say(Icons.retour, t.settings("tv.back"))
-            if (c is Control.Level) { say(null, t.settings("tv.confirm")) } else { say(UPDOWN, t.settings("tv.move")); say(null, t.settings("tv.choose")) }
-        }
+        TvKeys(Modifier.offset(800.dp, 1002.dp), adjusts = c is Control.Level)
         if (said) Row(
             Modifier.offset(96.dp, 968.dp).ground(p.text, CutShape(14.dp)).heightIn(min = 76.dp).padding(horizontal = 30.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(22.dp), Alignment.CenterVertically,
         ) { Picto(Icons.ok, 34.dp, color = DARK); KText(t.settings("tv.chosenByTheTestJust"), KnStyle.body(28f, 560), color = DARK) }
     }
 }
+
+/** Le haut d'une page de la télé : où l'on est, et ce qui est ouvert. [side] : la place du signe. */
+@Composable
+internal fun TvHead(over: String, title: String, side: Int = 78, sign: @Composable () -> Unit) {
+    Row(Modifier.offset(96.dp, if (side > 78) 56.dp else 48.dp).height(104.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(side.dp), Alignment.Center) { sign() }
+        Column {
+            KText(over, KnStyle.body(26f, leading = 1.35f), color = LocalCristal.current.muted, maxLines = 1)
+            KText(title, KnStyle(false, 640, 125f, 46f, 1.08f), Modifier.width(560.dp), title = true, maxLines = 1, fit = true)
+        }
+    }
+}
+
+/** Les touches de la télécommande, en bas à droite. [adjusts] : une valeur se règle. */
+@Composable
+internal fun TvKeys(modifier: Modifier = Modifier, adjusts: Boolean = false) {
+    val t = texts()
+    val p = LocalCristal.current
+    Row(modifier, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        val say = @Composable { icon: String?, word: String -> TvKey(icon); KText(word, KnStyle.body(24f), Modifier.padding(end = 20.dp), p.muted, spoken = "") }
+        say(Icons.retour, t.settings("tv.back"))
+        if (adjusts) say(null, t.settings("tv.confirm")) else { say(UPDOWN, t.settings("tv.move")); say(null, t.settings("tv.choose")) }
+    }
+}
+
+/** Une action seule, à l'allure d'une ligne de la liste. */
+@Composable
+internal fun TvLine(name: String, modifier: Modifier = Modifier, go: () -> Unit) = TvRow(name, "", modifier = modifier, onFocus = {}, go = go)
 
 /** L'encre d'une ligne claire : le focus, un mot bref. */
 private val DARK = Color(0xFF05070A)
@@ -299,29 +320,4 @@ private fun Faded(modifier: Modifier, content: @Composable () -> Unit) {
 internal fun Larger(content: @Composable () -> Unit) {
     val d = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(d.density * 1.75f, d.fontScale), LocalTv provides true, content = content)
-}
-
-/** Deux écrans de part et d'autre de la coupe : l'ordinateur, cette télé. [icon] : de quoi il s'agit. */
-@Composable
-private fun TvScene(icon: String, name: String) {
-    val t = texts()
-    val p = LocalCristal.current
-    val path = remember { Path() }
-    Box(Modifier.fillMaxSize().drawBehind {
-        val sum = (size.width + size.height) * 0.47f
-        halves(path, sum)
-        drawLine(Color(0xFFF4F1FF), Offset(sum, 0f), Offset(sum - size.height, size.height), 3.dp.toPx())
-        val dash = Stroke(5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 17.dp.toPx())), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        val link = Path().apply { moveTo(420.dp.toPx(), 230.dp.toPx()); lineTo(600.dp.toPx(), 335.dp.toPx()) }
-        drawPath(link, p.accent, style = dash)
-        for ((x, y, w, h) in listOf(listOf(56f, 108f, 344f, 206f), listOf(622f, 262f, 344f, 206f))) {
-            drawRect(Color(0xFF0B1016), Offset(x.dp.toPx(), y.dp.toPx()), Size(w.dp.toPx(), h.dp.toPx()))
-            drawRect(Color(0xFF65737E), Offset(x.dp.toPx(), y.dp.toPx()), Size(w.dp.toPx(), h.dp.toPx()), style = Stroke(5.dp.toPx()))
-        }
-    }) {
-        KText(name, KnStyle(false, 600, 100f, 26f, 1.2f), Modifier.padding(30.dp), color = Color(0xFFE3EDF0), spoken = "")
-        Box(Modifier.offset(56.dp, 108.dp).size(344.dp, 206.dp), Alignment.Center) { Picto(icon, 96.dp, color = p.accent) }
-        Box(Modifier.offset(622.dp, 262.dp).size(344.dp, 206.dp), Alignment.Center) { Spacer(Modifier.size(130.dp, 52.dp).drawBehind { drawRect(p.accent) }) }
-        KText(t.settings("tv.thisTv"), KnStyle(false, 600, 100f, 26f, 1.2f), Modifier.align(Alignment.BottomEnd).padding(30.dp), Color(0xFFE3EDF0), spoken = "")
-    }
 }

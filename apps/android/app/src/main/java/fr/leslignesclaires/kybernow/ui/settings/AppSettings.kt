@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -125,7 +128,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions): 
     state.shortcuts?.let { x ->
         val keys = state.shortcutKeys
         val remote = (0..3).map { t.settings("tv.raccourcis.$it.0") to t.settings("tv.raccourcis.$it.1") }
-        list += section("raccourcis", if (tv) Icons.manette else Icons.clavier, one(
+        list += section("raccourcis", if (tv) Icons.pad else Icons.clavier, one(
             Setting("liste", x.see, x.shortcut, Control.Button(t.settings("button.licences.label"), go = actions.seeShortcuts)),
             Setting("rappel", x.reminder, x.reminderHelp, Control.Switch(state.shortcutsReminder, actions.setShortcutsReminder)),
         ), lead = if (keys == null || tv) null else ({ KeysLead(keys) }), card = { TvFacts(x.title, remote) })

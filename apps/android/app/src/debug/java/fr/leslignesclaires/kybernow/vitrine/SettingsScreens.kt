@@ -27,6 +27,8 @@ import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.ui.HostStatus
 import fr.leslignesclaires.kybernow.ui.settings.ComputerModel
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
+import fr.leslignesclaires.kybernow.ui.settings.JournalQrContent
+import fr.leslignesclaires.kybernow.ui.settings.JournalQrStep
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
 import fr.leslignesclaires.kybernow.model.AutoChoice
@@ -103,6 +105,10 @@ private fun App(s: Shot, tv: Boolean, start: String?, aim: String = "", choosing
 }
 
 internal fun settingsScreens() = with(VitrineScreens) {
+    for ((id, step) in listOf(
+        "dans" to JournalQrStep.Before, "prep" to JournalQrStep.Preparing, "envoi" to JournalQrStep.Uploading, "qr" to JournalQrStep.Shown("https://share.kybernow.app/journal/exemple", "", "", "", 0), "ouvert" to JournalQrStep.Opened,
+        "expire" to JournalQrStep.Expired, "relais" to JournalQrStep.Unreachable, "vieux" to JournalQrStep.OldRelay, "trop" to JournalQrStep.TooMany,
+    )) add("tvset.journal.$id") { s, _ -> TvUnits(s.width) { JournalQrContent(step, {}, {}, minutes = 59) } }
     add("tvset.tel.liste") { s, _ -> App(s, false, null) }
     for (id in listOf("comptes", "general", "appareil", "raccourcis", "apropos")) { add("tvset.tel.$id") { s, _ -> App(s, false, id) }; add("tvset.$id") { s, _ -> App(s, true, id, list = true) } }
     for ((r, x) in listOf("general" to "langue", "general" to "accueil", "appareil" to "manettes", "appareil" to "journal", "raccourcis" to "rappel", "apropos" to "versionapp", "apropos" to "canalapp", "apropos" to "licences")) {
