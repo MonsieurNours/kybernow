@@ -197,6 +197,11 @@
   {"apps": ["linux"], "ecrans": "session.fenetre.taille", "rect": [404, 404, 128, 10], "raison": "image de l'ordinateur : la vidéo dans l'app, une image réduite par Chrome dans la maquette"},
   {"apps": ["linux"], "ecrans": "session.fenetre.taille", "rect": [404, 440, 128, 20], "raison": "image de l'ordinateur : la vidéo dans l'app, une image réduite par Chrome dans la maquette"},
   {"apps": ["console-portable"], "ecrans": "deck.session", "rect": [330, 28, 10, 72], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à deux pixels près"},
-  {"apps": ["console-portable"], "ecrans": "deck.session", "rect": [940, 28, 10, 72], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à deux pixels près"}
+  {"apps": ["console-portable"], "ecrans": "deck.session", "rect": [940, 28, 10, 72], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à deux pixels près"},
+  {"apps": ["salon", "lg"], "ecrans": "tv.session", "rect": [770, 68, 115, 40], "raison": "touches de la combinaison : leurs bords tombent entre deux pixels, à moins d'un pixel près"},
+  {"apps": ["linux"], "ecrans": "session.fenetre.taille", "rect": [404, 404, 12, 40], "raison": "étiquette de la taille : ses bords laissent voir l'image, réduite autrement par Chrome"},
+  {"apps": ["linux"], "ecrans": "session.fenetre.taille", "rect": [512, 404, 20, 40], "raison": "étiquette de la taille : ses bords laissent voir l'image, réduite autrement par Chrome"},
+  {"apps": ["salon", "lg"], "ecrans": "session.tele.etat.quatre,session.tele.etat.suite.fenetre", "rect": [102, 674, 36, 20], "raison": "bloc d'un autre ordinateur : son bord haut tombe entre deux pixels"},
+  {"apps": ["salon", "lg"], "ecrans": "session.tele.etat.quatre,session.tele.etat.suite.fenetre", "rect": [102, 718, 36, 12], "raison": "bloc d'un autre ordinateur : son bord haut tombe entre deux pixels"}
  ]
 }

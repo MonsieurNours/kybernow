@@ -496,7 +496,7 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
             vec![Action::Save]
         }
         // Fonctions qui ne se montrent pas encore (`vues::dispo`), et bruits que l'app Linux ne fait pas.
-        Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Typed(_) | Order::Sound(_) => Vec::new(),
+        Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Session(_) | Order::Answer { .. } | Order::Typed(_) | Order::Sound(_) => Vec::new(),
     }
 }
 
