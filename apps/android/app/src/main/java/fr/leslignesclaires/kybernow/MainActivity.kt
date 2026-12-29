@@ -55,10 +55,9 @@ import fr.leslignesclaires.kybernow.tv.TvChannel
 import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.ui.AppModel
 import fr.leslignesclaires.kybernow.ui.AutoTestActions
-import fr.leslignesclaires.kybernow.ui.AutoTestPanel
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.StationNoticeActions
-import fr.leslignesclaires.kybernow.ui.StationNoticePanel
+import fr.leslignesclaires.kybernow.ui.OverPages
 import fr.leslignesclaires.kybernow.ui.account.AccountCodeScreen
 import fr.leslignesclaires.kybernow.ui.account.AccountRelayScreen
 import fr.leslignesclaires.kybernow.ui.account.LocalLastRelay
@@ -385,19 +384,15 @@ class MainActivity : AppCompatActivity() {
                         // Après une mise à jour de l'app : l'avis des Stations à mettre à jour aussi (docs/link-ui.md, « Mise à jour des Stations »).
                         val notice by model.notice.collectAsState()
                         val stationTasks by model.station.collectAsState()
-                        notice?.let { n ->
-                            StationNoticePanel(n, stationTasks, StationNoticeActions(update = model::noticeUpdate, updateAll = model::noticeUpdateAll, close = model::noticeClose))
-                        // Profil Auto : le panneau du test, par-dessus l'écran du moment (docs/link-ui.md). À la télé, les réglages le suivent dans leur page.
                         val autoTest by model.autoTest.collectAsState()
-                        fr.leslignesclaires.kybernow.ui.cristal.ReturnsFocus(autoTest != null)
-                        autoTest?.takeIf { !(app.form == FormFactor.TV && route is Route.HostSettings) }?.let { st ->
-                            val images by model.images.collectAsState()
-                            AutoTestPanel(
-                                st, AutoTestActions(apply = model::applyAutoTest, cancel = model::closeAutoTest, again = { model.openAutoTest(st.hostId) }),
-                                if (app.hosts.get(st.hostId)?.tint == "glacier") fr.leslignesclaires.kybernow.ui.KnTokens.Tint.Glacier else fr.leslignesclaires.kybernow.ui.KnTokens.Tint.Spectre, images[st.hostId],
-                            )
-                        }
-                    }
+                        val images by model.images.collectAsState()
+                        // Profil Auto : le panneau du test, par-dessus l'écran du moment (docs/link-ui.md). À la télé, les réglages le suivent dans leur page.
+                        OverPages(
+                            notice, stationTasks, StationNoticeActions(update = model::noticeUpdate, updateAll = model::noticeUpdateAll, close = model::noticeClose),
+                            autoTest?.takeIf { !(app.form == FormFactor.TV && route is Route.HostSettings) },
+                            { st -> AutoTestActions(apply = model::applyAutoTest, cancel = model::closeAutoTest, again = { model.openAutoTest(st.hostId) }) },
+                            autoTest?.let { app.hosts.get(it.hostId)?.tint } == "glacier", autoTest?.let { images[it.hostId] },
+                        )
                 }
                 }
                 }

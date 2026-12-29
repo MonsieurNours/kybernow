@@ -122,6 +122,7 @@ class StartRemoteTest {
     @Test
     fun ajouter() = walk(
         "liste" to { AddListPage(null, List(6) { Seen("s$it", "PC $it", "192.168.1.3$it", it == 1) }, {}, AddWays({}, {}, {}, {}, {}, {}), {}) },
+        "compte d'ami" to { AddListPage(null, emptyList(), {}, null, {}, title = "Avec un compte d'ami", address = {}) },
         "liste vide" to { AddListPage(null, emptyList(), {}, AddWays(null, {}, null, {}, {}, {}), {}) },
         "code" to { ComparePage(null, "PC du salon", "482913", {}, {}, {}) },
         "empreinte" to { CheckPage(null, "PC du salon", "7F3A 09C2 E41B 5D60", {}, {}, {}) },
@@ -147,7 +148,7 @@ class StartRemoteTest {
     @Test
     fun console_et_manettes() = walk(
         "console" to { ConsoleSettingsContent(PsConsole("h", "h", "PS5 du salon", "PS5", "", "", settings = "{}", layout = "{}"), PsStatus.ON, emptyList(), {}, {}, {}, {}, null) },
+        // « Aucune manette » n'a rien à choisir : seulement Retour.
         "manettes" to { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}) },
-        "aucune manette" to { GamepadsContent(emptyList(), { null }, { _, _ -> }, {}) },
-    )
+            )
 }
