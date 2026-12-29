@@ -56,7 +56,7 @@ impl Ui {
     }
     /// Ouvre le clavier pour ce champ, avec ce qui y est déjà.
     pub(super) fn type_in(&mut self, field: &str, win: &Window) {
-        let n = win.focused();
+        let n = win.find(&format!("[data-ch=\"{field}\"]"));
         let text = self.step_value(field);
         let title = win.dom.nodes.get(n).and_then(|n| n.attr("data-nom")).unwrap_or("").to_string();
         let secret = matches!(field, "p" | "mdp");

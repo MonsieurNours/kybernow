@@ -298,7 +298,7 @@ pub fn slot_cancelled(l: &Loan) -> String {
     l.slot.as_ref().map_or_else(String::new, |s| txv("settings.lend.hasBeenToldTheNext", &[("a", &l.friend), ("creneau", s)]))
 }
 
-fn host(v: View, l: &Loan, now: f64, since: f64) -> Html {
+fn host(v: View, l: &Loan, now: f64, since: f64, place: Place) -> Html {
     let left = l.left(now);
     let connect = || big(tx("link.home.connect"), "connecter");
     let col = match v {
@@ -320,7 +320,7 @@ fn host(v: View, l: &Loan, now: f64, since: f64) -> Html {
     let over = match v {
         View::HasCode => Some(dialog(html!(
             "<h2>{}</h2><div class=\"h-code\"><div>{}<p class=\"d2\">{}</p><div class=\"h-bts\">{}{}</div></div>{}</div>{}{}<p class=\"d2\">{}</p>",
-            l.v("lend"), tiles(&l.code), if l.until.is_empty() { t("forOneSessionValidFor").to_string() } else { format!("{} {}", t("forOneSessionValidFor"), l.until) },
+            l.v("lend"), tiles(&l.code), t("forOneSessionValidFor"),
             super::bt_off(tx(if l.copied { "system.share.linkCopied" } else { "system.share.copyLink" }), "copier", "pt", if l.copied { "ok" } else { "" }, l.preparing),
             super::bt_off(t("cancelTheCode"), "annulercode", "nu pt", "", l.busy),
             l.qr.as_ref().map(|(p, n)| qr(p, *n)), l.told.as_ref().map(|t| html!("<p class=\"{}\" role=\"status\">{}</p>", if l.wrong { "p-err" } else { "d2" }, t)), allowed(l), t("yourFriendEntersThisCode")
@@ -334,7 +334,7 @@ fn host(v: View, l: &Loan, now: f64, since: f64) -> Html {
         View::Slot => Some(dialog(slot(l, left), "", since)),
         _ => None,
     };
-    html!("{}{}{}", window_bar(), column(col), over)
+    html!("{}{}{}", when(place == Place::Desk, window_bar), column(col), over)
 }
 
 /// L'avis d'un prêt, en haut à droite de la session de l'hôte.
@@ -391,7 +391,7 @@ fn friend(v: View, l: &Loan, s: Shown) -> Html {
         View::Add => html!("{}{}", empty(), dialog(html!(
             "<h2>{}</h2><p>{}</p><form>{}<div class=\"h-2\">{}{}</div>{}<div class=\"h-bts\">{}{}</div></form>",
             t("withAFriendAccount"), l.v("onTheSameNetworkAs"),
-            html!("{}{}", when(l.near.len() > 1, || { let names: Vec<&str> = l.near.iter().map(|n| n.0.as_str()).collect(); html!("<div class=\"h-seg\"><span></span>{}</div>", choix(t("yourComputers"), &names, l.near.iter().position(|n| n.1 == l.address), "station", "")) }), field("adr", t("addressOfTheComputer"), &l.address, "", "mono")),
+            html!("{}{}", when(l.near.len() > 1, || { let names: Vec<&str> = l.near.iter().map(|n| n.0.as_str()).collect(); html!("<div class=\"h-seg\"><span>{}</span>{}</div>", tx("link.start.add.onThisNetwork"), choix(tx("link.start.add.onThisNetwork"), &names, l.near.iter().position(|n| n.1 == l.address), "station", "")) }), field("adr", t("addressOfTheComputer"), &l.address, "", "mono")),
             field("id", t("username"), &l.login, "", ""), password(l, ""),
             when(l.wrong, || wrong(l, "usernameOrPasswordRefused")), main_bt(l, t("add"), "ajoute"), cancel("fermer")
         ), "lar", since)),
@@ -501,7 +501,7 @@ pub struct Shown {
 
 pub fn inner(s: Shown, l: &Loan) -> Html {
     let v = s.view;
-    html!("<div class=\"l-ui h-ui\">{}</div>", if !v.host() { friend(v, l, s) } else if v.over_video() { notice(v, l, s.now, s.since) } else { host(v, l, s.now, s.since) })
+    html!("<div class=\"l-ui h-ui\">{}</div>", if !v.host() { friend(v, l, s) } else if v.over_video() { notice(v, l, s.now, s.since) } else { host(v, l, s.now, s.since, s.place) })
 }
 
 pub fn stage(s: Shown, dark: bool, size: (f32, f32), margin: (f32, f32), open: bool, body: Html, typing: Option<Html>) -> Html {

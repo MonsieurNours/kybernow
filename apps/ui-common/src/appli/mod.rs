@@ -1755,7 +1755,10 @@ impl Ui {
             let (s, x, y) = (f.to[2], f.to[0] - f.to[2] / 2.0, f.to[1] - f.to[2] / 2.0);
             html!("<div class=\"envol\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\" data-mouv=\"envol\" data-t=\"{}\" data-fin=\"{}\" data-de=\"{} {} {} {}\"><img src=\"{}\"></img></div>", x, y, s, s, f.since, f.dropped.map_or(String::new(), |d| d.to_string()), f.from[0], f.from[1], f.from[2], f.from[3], f.cover)
         });
-        html!("{}{}{}{}{}{}", Html(body), grown, flight, vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" }), typing, toast)
+        let over = vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" });
+        // Une feuille des consoles par-dessus une autre page de la télé garde ses tailles.
+        let over = if !self.desk() && self.on_sheet() && !self.on_console() { over.map(|o| html!("<div class=\"g-tele\">{}</div>", o)) } else { over };
+        html!("{}{}{}{}{}{}", Html(body), grown, flight, over, typing, toast)
     }
 
     /// Le gabarit de l'écran, à cette heure.
@@ -1782,7 +1785,7 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
-        win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some()) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
+        win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some()) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);

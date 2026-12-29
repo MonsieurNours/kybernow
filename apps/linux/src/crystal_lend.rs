@@ -148,9 +148,10 @@ fn code_shown(l: &mut Loan, c: &LendCodeUi, copied: bool) {
     l.code = c.code.clone();
     l.preparing = c.relay_preparing();
     l.qr = (!l.preparing).then(|| crate::crystal_steps::qr(&c.link)).flatten();
-    l.until = format!("{} : {}.", tx("system.lend.duration"), lend_duration_label(c.duration));
+    let colon = if crate::i18n::english() { "" } else { "\u{a0}" };
+    let lasts = format!("{}{colon}: {}.", tx("system.lend.duration"), lend_duration_label(c.duration));
     let steam = steam_line(&l.friend, c.steam);
-    l.told = Some([Some(steam.as_str()), c.relay_wait_text(), c.relay_down_text()].into_iter().flatten().collect::<Vec<_>>().join(" "));
+    l.told = Some([Some(lasts.as_str()), Some(steam.as_str()), c.relay_wait_text(), c.relay_down_text()].into_iter().flatten().collect::<Vec<_>>().join(" "));
     l.copied = copied;
 }
 
