@@ -3,12 +3,15 @@
 // (docs/link-ui.md, « Consoles PlayStation »). La barre ouverte, la console ne
 // reçoit rien ; à la manette, la croix y choisit.
 
+#if os(macOS)
 import AppKit
+#endif
 import KyberKit
 import SwiftUI
 
 private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.session(key, values) }
 
+#if os(macOS)
 /// La couche SwiftUI de la partie : elle ne prend que ce qui est à elle, le
 /// reste va à la vue du clavier et de la souris.
 final class PlayStationChromeView: NSHostingView<PlayStationChrome> {
@@ -202,7 +205,10 @@ extension PlayStationSession {
             stele: true, mouse: padConnected ? nil : .init(on: mouseCaptured, help: t(mouseCaptured ? "playstation.releaseTheMouse" : "playstation.captureTheMouse")),
             rest: t("playstation.putTheConsoleInRest"))
     }
+}
+#endif
 
+extension PlayStationSession {
     /// Ce qu'on reçoit : « 1920 × 1080 », « 60 i/s », « H.265 », « HDR ».
     var received: [String] {
         guard let s = stats, s.width > 0 else { return [] }
@@ -212,7 +218,7 @@ extension PlayStationSession {
     var pinnedItems: [String] { received + (stats.map { [t("common.mbitS", ["n": FiguresPanel.number($0.mbps)])] } ?? []) }
 }
 
-private struct ConsolePicture: View {
+struct ConsolePicture: View {
     @ObservedObject var session: PlayStationSession
     @ObservedObject var store: PlayStationStore
     let maxHeight: CGFloat
@@ -255,7 +261,7 @@ private struct PartTitle: View {
     }
 }
 
-private struct ConsoleControls: View {
+struct ConsoleControls: View {
     @ObservedObject var session: PlayStationSession
     @ObservedObject var store: PlayStationStore
     let maxHeight: CGFloat
@@ -269,16 +275,27 @@ private struct ConsoleControls: View {
                     KNText(t("playstation.dualsense"), .part).padding(.bottom, 4.5).accessibilityAddTraits(.isHeader)
                     strength(gm("settings.rumble"), s.rumble, ruled: false) { v in var n = s; n.rumble = v; store.setSettings(n, for: session.console) }
                     strength(gm("settings.adaptiveTriggers"), s.triggers) { v in var n = s; n.triggers = v; store.setSettings(n, for: session.console) }
+                    #if os(macOS)
+                    // iOS ne donne pas la carte son de la DualSense.
                     KNText(t("playstation.hdHapticsGoThroughThe"), .rowHelp, color: SessionInk.quiet).padding(.top, 6)
-                } else {
+                    #endif
+                }
+                #if os(macOS)
+                if !session.padConnected {
                     KNText(t("playstation.theKeyboardAndMouseStand"), .panelText, color: SessionInk.quiet).padding(.bottom, 6)
                     PanelRow(name: t("playstation.mouse"), help: t("playstation.capturedItTurnsTheCamera"), ruled: false) {
                         PanelButton(title: t(session.mouseCaptured ? "playstation.releaseTheMouse" : "playstation.captureTheMouse")) { session.toggleMouse() }
                     }
                 }
+                #endif
                 HStack(spacing: 7.5) {
+                    #if os(iOS)
+                    if DeviceDisplay.isPad { PanelButton(title: t("playstation.setUpTheKeys"), icon: .sessionClavier) { session.openConsoleSettings(.controls) } }
+                    if session.shortcutsReachable { PanelButton(title: Shortcuts.texts(.settings(.ios)).entry, icon: .aide, kind: .bare) { session.toggleShortcuts() } }
+                    #else
                     PanelButton(title: t("playstation.setUpTheKeys"), icon: .sessionClavier) { session.openConsoleSettings(session.padConnected ? .pad : .controls) }
                     PanelButton(title: Shortcuts.texts(.settings(.mac)).entry, icon: .aide, kind: .bare) { session.toggleShortcuts() }
+                    #endif
                 }
                 .padding(.top, 15)
             }
@@ -290,7 +307,7 @@ private struct ConsoleControls: View {
     }
 }
 
-private struct ConsoleFigures: View {
+struct ConsoleFigures: View {
     @ObservedObject var session: PlayStationSession
     let maxHeight: CGFloat
     let close: () -> Void
@@ -318,7 +335,7 @@ private struct ConsoleFigures: View {
     }
 }
 
-#if DEBUG
+#if DEBUG && os(macOS)
 extension PlayStationStore {
     /// `essai-geste.sh console …` : une partie de démonstration, conduite de l'extérieur.
     func trial(_ words: [String], _ app: AppModel) {

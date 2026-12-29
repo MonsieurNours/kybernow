@@ -74,7 +74,7 @@ struct PadGeometry: Equatable {
         }
     }
 
-    /// `factor` : la taille choisie (et ×1,1 sur iPad) ; ramenée à ce que
+    /// `factor` : la taille choisie ; ramenée à ce que
     /// l'écran contient, jamais sous 0,6 (sinon nil : pas de manette).
     /// `toggle` : la largeur du bouton de disposition, qui suit son mot ;
     /// `simple` : sans gâchettes, stick droit, Affichage ni Guide.

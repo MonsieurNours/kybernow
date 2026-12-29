@@ -133,6 +133,17 @@ class StartUiTest {
         assertEquals(listOf("adresse", "s"), done)
     }
 
+    /** L'adresse d'un lien se cherche seule, une fois ; une page vide ne cherche rien. */
+    @Test fun add_aLinkSearchesByItself() {
+        val asked = mutableListOf<String>()
+        var start by mutableStateOf("")
+        show { androidx.compose.runtime.key(start) { fr.leslignesclaires.kybernow.ui.start.AddressPage(null, start, false, null, { asked += it }, {}) } }
+        assertEquals(emptyList<String>(), asked)
+        start = "192.168.1.20:9443"
+        rule.waitForIdle()
+        assertEquals(listOf("192.168.1.20:9443"), asked)
+    }
+
     /** Un lien remplit l'adresse, rien de plus : son empreinte ne sert pas. */
     @Test fun add_aLinkOnlyFillsTheAddress() {
         fun typed(a: String) = fr.leslignesclaires.kybernow.ui.add.Target(a, 9443, "PC", "sha256:aa").typed

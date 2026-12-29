@@ -13,6 +13,7 @@ struct RgImagePage: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.rgPageHeight) private var page
+    @Environment(\.rgPhone) private var phone
 
     private var live: ComputerDesk {
         guard let held else { return desk }
@@ -25,7 +26,17 @@ struct RgImagePage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             RgProfiles(desk: desk).knPiece(settles: true)
-            HStack(alignment: .top, spacing: 36 * u) {
+            if phone {
+                KNText(rg("profils.phrases.\([Profile.jeu, .bureau, .max, .auto].firstIndex(of: desk.base ?? .jeu) ?? 0)"), .custom(16), color: kn.textSecond).padding(.top, 10 * u).knPiece(settles: true)
+                RgGlass(picture: live.picture, screen: live.screen, text: text, name: live.name, size: CGSize(width: 350, height: 168))
+                    .padding(EdgeInsets(top: 6 * u, leading: 20 * u, bottom: 8 * u, trailing: 20 * u)).background(kn.background).padding(.horizontal, -20 * u)
+                    .modifier(RgPinned()).padding(.top, 8 * u).zIndex(4)
+                changes
+                RgGroup(title: rg("groupes.0"))
+                RgList(rows: chosen, tight: true)
+                RgGroup(title: rg("groupes.1"))
+                RgList(rows: always, tight: true)
+            } else { HStack(alignment: .top, spacing: 36 * u) {
                 VStack(alignment: .leading, spacing: 0) {
                     RgGroup(title: rg("groupes.0"), top: 0)
                     RgList(rows: chosen, tight: true)
@@ -35,7 +46,7 @@ struct RgImagePage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 aside.frame(width: 346 * u).modifier(RgSticky())
             }
-            .padding(.top, 18 * u)
+            .padding(.top, 18 * u) }
         }
         .onAppear { text = desk.base == .bureau }
         .onChange(of: desk.picture.colours) { _, c in text = c == 1 }
@@ -81,7 +92,10 @@ struct RgImagePage: View {
         let size: Int? = switch s.display { case .window: 3; case .custom: sameSize ? 0 : 2; case .match: s.limit4K ? 1 : 0; case .physical: nil }
         let pace: Int? = s.display == .physical ? nil : s.display != .custom || s.customRefresh == own.hz ? 0 : s.customRefresh == 60 ? 1 : s.customRefresh == 30 ? 2 : nil
         var rows = [row("adaptatif", help: rg("setting.adaptatif.help") + (c.codec == .pyrowave ? " " + rg("debit.pause") : ""), toggle("adaptatif", s.adaptive) { on in desk.edit { $0.adaptive = on } })]
-        var def = row("def", stack: true, RgChoice(label: rg("setting.def.label"), titles: (0..<4).map { rg("value.def.\($0)") }, selection: size, order: [0, 3, 1, 2], wide: true, choose: definition))
+        var def = row("def", stack: true, RgChoice(label: rg("setting.def.label"), titles: (0..<4).map { rg("value.def.\($0)") }, selection: size, order: desk.device == .phone ? [0, 1, 2] : [0, 3, 1, 2], wide: true, choose: definition))
+        // Écran virtuel coupé : l'ordinateur garde ses écrans. Choisir ici le rallumerait sans le dire.
+        let physical = s.display == .physical
+        if physical { (def.off, def.help) = (true, SettingsText.ownDefinition) }
         if size == 2 { def.below = AnyView(RgSize(desk: desk)) } else if size == 3 { def.below = AnyView(RgWindowSizes(desk: desk)) }
         rows.append(def)
         if desk.shows("agrandir") {
@@ -95,20 +109,22 @@ struct RgImagePage: View {
             n.off = !desk.upscale.on
             rows.append(n)
         }
+        var hz = row("hz", stack: true, RgChoice(label: rg("setting.hz.label"), titles: (0..<3).map { rg("value.hz.\($0)") }, selection: pace, wide: true, choose: refresh))
+        if physical { (hz.off, hz.help) = (true, SettingsText.ownRefresh) }
         rows += [
-            row("hz", stack: true, RgChoice(label: rg("setting.hz.label"), titles: (0..<3).map { rg("value.hz.\($0)") }, selection: pace, wide: true, choose: refresh)),
+            hz,
             // En session, la synchronisation ne change pas sur l'image affichée.
             row("sync", later: desk.inSession, stack: true, RgChoice(label: rg("setting.sync.label"), titles: (0..<2).map { rg("value.sync.\($0)") }, selection: s.vsync ? 0 : 1, wide: true) { i in desk.edit { $0.vsync = i == 0 } }),
             row("vus", stack: true, RgChoice(label: rg("setting.vus.label"), titles: (0..<3).map { rg("value.vus.\($0)") }, selection: ScreensChoice.allCases.firstIndex(of: s.screens), wide: true) { i in desk.edit { $0.screens = ScreensChoice.allCases[i] } }),
             row("garder", toggle("garder", s.keepLastImage) { on in desk.edit { $0.keepLastImage = on } }),
         ]
-        return rows
+        return rows.filter { desk.shows($0.id) } + desk.more(.image)
     }
 
     private func rg100(_ n: Int) -> String { LanguageChoice.effective == "fr" ? "\(n)\u{A0}%" : "\(n)%" }
 
     private func row(_ id: String, help: String? = nil, later: Bool = false, stack: Bool = false, _ control: some View) -> RgRow {
-        RgRow(id: id, title: rg("setting.\(id).label"), help: help ?? desk.t("setting.\(id).help"), later: later, stack: stack, control: AnyView(control))
+        RgRow(id: id, title: rg("setting.\(id).label"), help: help ?? desk.t("setting.\(id).help"), later: later, stack: stack, beside: control is RgSwitch, control: AnyView(control))
     }
     private func toggle(_ id: String, _ on: Bool, _ change: @escaping (Bool) -> Void) -> RgSwitch { RgSwitch(label: rg("setting.\(id).label"), on: on, change: change) }
 
@@ -140,11 +156,18 @@ struct RgImagePage: View {
     // MARK: Ce que ça change
 
     private var aside: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            RgGlass(picture: live.picture, screen: live.screen, text: text, name: live.name)
+            changes
+        }
+    }
+
+    /// Sous la vitre : ce qu'elle compare, et les trois effets.
+    private var changes: some View {
         let e = live.effects, c = live.picture, most = max(Double(c.mbps), Double(live.limit ?? 0), 100) * 1.12
         return VStack(alignment: .leading, spacing: 0) {
-            RgGlass(picture: c, screen: live.screen, text: text, name: live.name)
             HStack(spacing: 12 * u) {
-                RgChoice(label: rg("comparison.aria"), titles: [rg("comparison.vues.0"), rg("comparison.vues.1")], selection: text ? 1 : 0, padding: 12) { text = $0 == 1 }
+                RgChoice(label: rg("comparison.aria"), titles: [rg("comparison.vues.0"), rg("comparison.vues.1")], selection: text ? 1 : 0, padding: 12) { text = $0 == 1 }.frame(width: phone ? 130 * u : nil)
                 KNText(rg("comparison.note"), .custom(13.5, leading: 1.3), color: kn.muted)
             }
             .padding(.top, 8 * u)
@@ -192,6 +215,13 @@ struct RgSticky: ViewModifier {
     }
 }
 
+/// Au téléphone : la vitre reste en haut de la page pendant qu'on règle.
+struct RgPinned: ViewModifier {
+    func body(content: Content) -> some View {
+        content.visualEffect { c, geo in c.offset(y: max(0, -geo.frame(in: .named(RgSticky.space)).minY)) }
+    }
+}
+
 // MARK: - Profils
 
 private struct RgProfiles: View {
@@ -200,16 +230,28 @@ private struct RgProfiles: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.rgPhone) private var phone
+    private static let all = [Profile.jeu, .bureau, .max, .auto]
+
+    private func cell(_ i: Int, _ base: Profile, _ free: Bool) -> some View {
+        let p = Self.all[i], ruled = phone ? i == 1 && (free || p != base && base != .jeu) || i == 3 && (free || p != base && base != .max)
+            : i > 0 && p != base && Self.all[i - 1] != base || (free && i > 0)
+        return RgProfileCell(desk: desk, index: i, profile: p, on: p == base && !free, base: p == base, ruled: ruled)
+            .background { if p == base { RgProfilePlate(corner: phone ? 52 : 70, size: phone ? 126 : 170).opacity(free ? 0 : 1).matchedGeometryEffect(id: "plaque", in: space) } }
+            .overlay(alignment: .bottom) { if free, p == base { kn.accent.frame(height: 3 * u) } }
+            .overlay(alignment: .top) { if phone, i > 1 { kn.line.frame(height: 1) } }
+    }
 
     var body: some View {
         let base = desk.base ?? .jeu, free = desk.settings.profile == nil
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                ForEach(Array([Profile.jeu, .bureau, .max, .auto].enumerated()), id: \.offset) { i, p in
-                    RgProfileCell(desk: desk, index: i, profile: p, on: p == base && !free, base: p == base, ruled: i > 0 && p != base && [Profile.jeu, .bureau, .max, .auto][i - 1] != base || (free && i > 0))
-                        .background { if p == base { RgProfilePlate().opacity(free ? 0 : 1).matchedGeometryEffect(id: "plaque", in: space) } }
-                        .overlay(alignment: .bottom) { if free, p == base { kn.accent.frame(height: 3 * u) } }
-                }
+            Group {
+                if phone {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 0) { cell(0, base, free); cell(1, base, free) }
+                        HStack(spacing: 0) { cell(2, base, free); cell(3, base, free) }
+                    }
+                } else { HStack(spacing: 0) { ForEach(0..<4, id: \.self) { cell($0, base, free) } } }
             }
             // Le filet passe sous la plaque du profil choisi.
             .background { let r = RoundedRectangle(cornerRadius: 14 * u, style: .circular); r.fill(kn.surface).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
@@ -224,10 +266,10 @@ private struct RgProfiles: View {
     private func custom(_ base: Profile) -> some View {
         let n = desk.changes, name = rg("profils.noms.\([Profile.jeu, .bureau, .max, .auto].firstIndex(of: base) ?? 0)")
         let words = desk.settings.profileBase == nil ? "" : rg("profils.depuis", ["p": name]) + ", " + (n > 1 ? rg("profils.ecart", ["x": "\(n)"]) : rg("profils.ecart1"))
-        return HStack(spacing: 8 * u) {
+        return RgControls(spacing: 8) {
             KNText(rg("profils.perso"), .custom(15, weight: 620), color: kn.accent, maxLines: 1)
-            KNText(words, .custom(15), color: kn.muted, maxLines: 1)
-            Spacer(minLength: 0)
+            KNText(words, .custom(15), color: kn.muted, maxLines: phone ? nil : 1)
+            if !phone { Spacer(minLength: 0) }
             if desk.settings.profileBase != nil { KNButton(rg("profils.revenir", ["p": name]), icon: .retour, size: .small) { desk.act(.profile(base)) } }
         }
         .padding(.top, 10 * u)
@@ -235,16 +277,18 @@ private struct RgProfiles: View {
 }
 
 private struct RgProfilePlate: View {
+    var corner: CGFloat = 70
+    var size: CGFloat = 170
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
         KN.color(0x090D14)
             .overlay(alignment: .bottomTrailing) {
                 KNImage("d-\(kn.tint == .glacier ? "glacier" : "spectre")-nuit")
-                    .frame(width: 170 * u, height: 170 * u)
-                    .frame(width: 70 * u, height: 70 * u, alignment: .bottomTrailing)
+                    .frame(width: size * u, height: size * u)
+                    .frame(width: corner * u, height: corner * u, alignment: .bottomTrailing)
                     .clipShape(RgCorner())
-                    .overlay { Path { $0.move(to: CGPoint(x: 0, y: 70 * u)); $0.addLine(to: CGPoint(x: 70 * u, y: 0)) }.stroke(kn.tint == .glacier ? KN.color(0xF1FBFF) : KN.color(0xF4F1FF), lineWidth: 2.2 * u) }
+                    .overlay { Path { $0.move(to: CGPoint(x: 0, y: corner * u)); $0.addLine(to: CGPoint(x: corner * u, y: 0)) }.stroke(kn.tint == .glacier ? KN.color(0xF1FBFF) : KN.color(0xF4F1FF), lineWidth: 2.2 * u) }
                     .clipped()
             }
             .clipShape(RoundedRectangle(cornerRadius: 14 * u, style: .circular))
@@ -262,6 +306,7 @@ private struct RgProfileCell: View {
     let on: Bool
     let base: Bool
     let ruled: Bool
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -275,13 +320,13 @@ private struct RgProfileCell: View {
         let ink = on ? KN.color(0xE3EDF0) : kn.text, soft = on ? KN.color(0xC3CFD8) : kn.muted, mono = on ? KN.color(0xC3CFD8) : kn.textSecond
         KNPressable(action: { desk.act(.profile(profile)) }, radius: 14 * u, focusGap: -4) { s in
             VStack(alignment: .leading, spacing: 0) {
-                KNText(rg("profils.noms.\(index)"), .custom(21, weight: 660, width: 120, leading: 1.1, tracking: -0.02), color: ink, maxLines: 1)
-                KNText(rg("profils.phrases.\(index)"), .custom(14.5, leading: 1.3), color: soft).frame(maxWidth: 195.75 * u, alignment: .leading).padding(.top, 6 * u)
+                KNText(rg("profils.noms.\(index)"), .custom(phone ? 18 : 21, weight: 660, width: 120, leading: 1.1, tracking: -0.02), color: ink, maxLines: 1)
+                if !phone { KNText(rg("profils.phrases.\(index)"), .custom(14.5, leading: 1.3), color: soft).frame(maxWidth: 195.75 * u, alignment: .leading).padding(.top, 6 * u) }
                 Spacer(minLength: 8 * u)
-                VStack(alignment: .leading, spacing: 3 * u) { ForEach(lines, id: \.self) { KNText($0, .custom(12.5, leading: 1.3, tracking: -0.07, mono: true), color: mono, maxLines: 1).fixedSize() } }
+                VStack(alignment: .leading, spacing: 3 * u) { ForEach(lines, id: \.self) { KNText($0, .custom(phone ? 12 : 12.5, leading: 1.3, tracking: -0.07, mono: true), color: mono, maxLines: 1).fixedSize() } }
             }
-            .padding(EdgeInsets(top: 14 * u, leading: 18 * u, bottom: 13 * u, trailing: 14 * u))
-            .frame(maxWidth: .infinity, minHeight: 134 * u, alignment: .topLeading)
+            .padding(phone ? EdgeInsets(top: 12 * u, leading: 14 * u, bottom: 11 * u, trailing: 6 * u) : EdgeInsets(top: 14 * u, leading: 18 * u, bottom: 13 * u, trailing: 14 * u))
+            .frame(maxWidth: .infinity, minHeight: (phone ? 92 : 134) * u, alignment: .topLeading)
             .background { if s.hover, !on { kn.text.opacity(0.04) } }
             .overlay(alignment: .leading) { if ruled { kn.line.frame(width: 1).padding(.vertical, 18 * u) } }
         }
@@ -294,6 +339,7 @@ private struct RgProfileCell: View {
 
 private struct RgFormats: View {
     let desk: ComputerDesk
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -316,11 +362,11 @@ private struct RgFormats: View {
     private func line(_ name: String, _ help: String, on: Bool, refused: Bool, _ pick: @escaping () -> Void) -> some View {
         KNPressable(action: pick, radius: 8 * u) { s in
             HStack(spacing: 10 * u) {
-                RgBox(on: on, refused: refused).frame(width: 20 * u, alignment: .leading)
-                KNText(name, .custom(15.5, weight: refused ? 500 : 620), color: refused ? kn.muted : kn.text, maxLines: 1).frame(width: 92 * u, alignment: .leading)
+                RgBox(on: on, refused: refused).frame(width: (phone ? 18 : 20) * u, alignment: .leading)
+                KNText(name, .custom(15.5, weight: refused ? 500 : 620), color: refused ? kn.muted : kn.text, maxLines: 1).frame(width: (phone ? 78 : 92) * u, alignment: .leading)
                 KNText(help, .custom(14.5, leading: 1.32), color: on ? kn.textSecond : kn.muted).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, 10 * u).padding(.vertical, 4 * u).frame(minHeight: 44 * u)
+            .padding(.horizontal, 10 * u).padding(.vertical, 4 * u).frame(minHeight: (phone ? 54 : 44) * u)
             .background {
                 let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular)
                 r.fill(on || s.hover ? kn.surface : .clear).overlay { if on { r.strokeBorder(kn.line, lineWidth: 1) } }
@@ -361,12 +407,19 @@ extension ComputerDesk {
 struct RgRate: View {
     let desk: ComputerDesk
     @Binding var held: Int?
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     /// « 1 250 » : un millier se lit.
     static func grouped(_ n: Int) -> String {
         n < 1000 ? "\(n)" : "\(n / 1000)" + (LanguageChoice.effective == "fr" ? "\u{202F}" : ",") + String(format: "%03d", n % 1000)
+    }
+
+    private func again(_ own: Int) -> some View {
+        KNPressable(action: { desk.byHand { $0.bitrateMbps = desk.usualBase; $0.pyrowaveRateFollows = $0.codec == .pyrowave } }) { _ in
+            KNText(rg("debit.reprendre", ["x": Self.grouped(own)]), .custom(14.5, weight: 600, leading: 1.3), color: kn.accent, maxLines: 1).frame(minHeight: 44 * u)
+        }
     }
 
     var body: some View {
@@ -376,18 +429,25 @@ struct RgRate: View {
         let own = desk.usualRate, byHand = s.profile == nil && c.mbps != own
         let warn = desk.limit.map { c.mbps > $0 } == true ? rg("debit.trop") : desk.link == .wifi && c.codec != .pyrowave && c.mbps > 300 ? rg("debit.exces") : nil
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 8 * u) {
+            // Au téléphone, « Reprendre » suit s'il tient, sinon il passe dessous.
+            let head = HStack(alignment: .firstTextBaseline, spacing: 8 * u) {
                 KNText(Self.grouped(c.mbps), .custom(32, leading: 1.2, tracking: -0.07, mono: true), maxLines: 1)
                 KNText("Mbit/s", .custom(15, leading: 1.2, tracking: -0.03, mono: true), maxLines: 1)
                 KNText(byHand ? rg("debit.main") : desk.sameCodec || s.profile != nil ? rg("debit.choisi", ["p": name]) : rg("debit.pour", ["p": LinkFormat.codec(c.codec)]), .custom(14.5, weight: 500, leading: 1.3), color: kn.muted, maxLines: 1).padding(.leading, 8 * u)
-                Spacer(minLength: 0)
-                if byHand {
-                    KNPressable(action: { desk.byHand { $0.bitrateMbps = desk.usualBase; $0.pyrowaveRateFollows = $0.codec == .pyrowave } }) { _ in
-                        KNText(rg("debit.reprendre", ["x": Self.grouped(own)]), .custom(14.5, weight: 600, leading: 1.3), color: kn.accent, maxLines: 1).frame(minHeight: 44 * u)
-                    }
-                }
             }
-            .frame(minHeight: 44 * u, alignment: .top)
+            let line = HStack(alignment: .firstTextBaseline, spacing: 8 * u) {
+                head
+                if byHand { if phone { again(own) } else { Spacer(minLength: 0); again(own) } }
+            }
+            if byHand, phone {
+                ViewThatFits(in: .horizontal) {
+                    line.fixedSize(horizontal: true, vertical: false).frame(minHeight: 44 * u, alignment: .top)
+                    VStack(alignment: .leading, spacing: 0) { head.frame(minHeight: 44 * u, alignment: .top); again(own) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                line.frame(maxWidth: .infinity, minHeight: 44 * u, alignment: .topLeading)
+            }
             ZStack(alignment: .topLeading) {
                 RgSlider(label: rg("setting.debit.label"), spoken: "\(c.mbps) Mbit/s", value: place(Double(c.mbps)), limit: desk.limit.map { place(Double($0)) } ?? 1) { v, done in
                     let step = Double(max(1, ConnectionSettings.bitrateStep)), mbps = max(range.lowerBound, Int((lo * pow(hi / lo, v) / step).rounded() * step))
@@ -395,7 +455,8 @@ struct RgRate: View {
                     if done { desk.byHand { $0.bitrateMbps = CoreValues.clampManual(mbps, codec: $0.codec); $0.pyrowaveRateFollows = false } }
                 }
                 GeometryReader { g in
-                    let marks = hi > 500 ? [5, 50, 250, 1000, 2500] : [5, 20, 50, 100, 250, 500]
+                    // Étroit, « 1 000 » toucherait « 2 500 ».
+                    let marks = hi > 500 ? (phone ? [5, 50, 250, 2500] : [5, 50, 250, 1000, 2500]) : [5, 20, 50, 100, 250, 500]
                     ForEach(marks, id: \.self) { m in
                         KNText(Self.grouped(m), .custom(12.5, leading: 1, tracking: -0.04, mono: true), color: kn.muted, maxLines: 1).fixedSize()
                             .alignmentGuide(.leading) { d in m == marks.first ? 0 : m == marks.last ? d.width : d.width / 2 }
@@ -407,6 +468,7 @@ struct RgRate: View {
             }
             .frame(height: 66 * u, alignment: .top)
             if let warn { RgWarn(warn).padding(.top, 10 * u) }
+            if let n = desk.rateNote { RgHelp(n, size: 14.5).padding(.top, 8 * u) }
             HStack(spacing: 18 * u) {
                 VStack(alignment: .leading, spacing: 0) {
                     if let l = desk.limit {
@@ -447,7 +509,7 @@ private struct RgSize: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8 * u) {
-            HStack(alignment: .bottom, spacing: 8 * u) {
+            RgControls(spacing: 8) {
                 KNField(title: rg("customResolution.width"), text: $w, height: 44, mono: true, submit: keep).frame(width: 104 * u)
                 KNField(title: rg("customResolution.height"), text: $h, height: 44, mono: true, submit: keep).frame(width: 104 * u)
                 ForEach([("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K", 3840, 2160)], id: \.0) { n, a, b in
@@ -515,14 +577,16 @@ private struct RgWindowSizes: View {
 
 private struct RgUpscale: View {
     let desk: ComputerDesk
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
         let c = desk.picture, pointless = UpscaleRule.pointless(width: c.width, height: c.height, on: (desk.screen.width, desk.screen.height))
+        let frame = phone ? CGSize(width: 350, height: 150) : CGSize(width: 540, height: 158)
         let words = ["a": "\(c.width) × \(c.height)", "b": "\(desk.screen.width) × \(desk.screen.height)"]
         VStack(alignment: .leading, spacing: 8 * u) {
-            RgSplit(left: rg("upscaling.avant"), right: rg(desk.upscale.on ? "upscaling.apres" : "upscaling.avant"), size: CGSize(width: 540, height: 158), beam: 2, label: rg("upscaling.aria"),
-                    a: RgExample.shared.enlarged(sharp: nil), b: RgExample.shared.enlarged(sharp: desk.upscale.on ? desk.upscale.sharpness : nil))
+            RgSplit(left: rg("upscaling.avant"), right: rg(desk.upscale.on ? "upscaling.apres" : "upscaling.avant"), size: frame, beam: 2, label: rg("upscaling.aria"),
+                    a: RgExample.shared.enlarged(sharp: nil, frame), b: RgExample.shared.enlarged(sharp: desk.upscale.on ? desk.upscale.sharpness : nil, frame))
             KNText(c.window ? rg("upscaling.fen") : pointless.map { c.width < desk.screen.width ? $0 : rg("upscaling.rien") } ?? rg(desk.upscale.on ? "upscaling.etat" : "upscaling.coupe", words), .custom(14.5, leading: 1.38), color: kn.textSecond)
         }
         .padding(.top, 8 * u)
@@ -578,6 +642,7 @@ private struct RgGlass: View {
     let screen: ComputerDesk.Screen
     let text: Bool
     let name: String
+    var size = CGSize(width: 346, height: 226)
     @State private var here: CGImage?
 
     private struct Key: Hashable { let q: Double, net: Bool, small: Double, text: Bool }
@@ -589,11 +654,12 @@ private struct RgGlass: View {
     }
 
     var body: some View {
-        RgSplit(left: name, right: rg("comparison.ici"), size: CGSize(width: 346, height: 226), beam: 1.4 + log2(max(5, Double(picture.mbps)) / 5) * 0.42, label: rg("comparison.aria"),
-                a: RgExample.shared.source(text: text), b: here ?? RgExample.shared.source(text: text), vivid: picture.colours == 2 && !text)
+        RgSplit(left: name, right: rg("comparison.ici"), size: size, beam: 1.4 + log2(max(5, Double(picture.mbps)) / 5) * 0.42, label: rg("comparison.aria"),
+                a: RgExample.shared.source(text: text, size), b: here ?? RgExample.shared.source(text: text, size), vivid: picture.colours == 2 && !text)
             .task(id: key) {
                 let k = key
-                let made = await Task.detached(priority: .userInitiated) { RgExample.shared.received(text: k.text, quality: k.q, full: k.net, small: k.small) }.value
+                let size = size
+                let made = await Task.detached(priority: .userInitiated) { RgExample.shared.received(text: k.text, size, quality: k.q, full: k.net, small: k.small) }.value
                 if !Task.isCancelled { here = made }
             }
     }
@@ -676,7 +742,6 @@ final class RgExample: @unchecked Sendable {
     static let shared = RgExample()
     private let lock = NSLock()
     private var kept: [String: CGImage] = [:]
-    private static let w = 346, h = 226
 
     private func once(_ key: String, _ make: () -> CGImage?) -> CGImage? {
         if let i = lock.withLock({ kept[key] }) { return i }
@@ -694,11 +759,19 @@ final class RgExample: @unchecked Sendable {
         canvas(w, h) { $0.interpolationQuality = q; $0.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h)) }
     }
 
+    /// Le haut du jeu d'exemple, aux proportions du cadre : jamais écrasé.
+    private static func part(_ size: CGSize) -> CGImage? {
+        guard let s = KNImages.shared.image("exemple-jeu") else { return nil }
+        let w = min(CGFloat(s.width), size.width * 1.7), h = min(CGFloat(s.height), w * size.height / size.width)
+        return s.cropping(to: CGRect(x: 0, y: 0, width: w, height: h)) ?? s
+    }
+
     /// Ce que l'ordinateur montre : un jeu, ou un tableau de chiffres.
-    func source(text: Bool) -> CGImage? {
-        once("source.\(text)") {
-            guard text else { return KNImages.shared.image("exemple-jeu").flatMap { Self.scaled($0, Self.w, Self.h) } }
-            let w = Int(Double(Self.w) * 0.62), h = Int(Double(Self.h) * 0.62)
+    /// `size` : le cadre, en points de la maquette ; l'image a ses proportions.
+    func source(text: Bool, _ size: CGSize) -> CGImage? {
+        once("source.\(text).\(size.width)x\(size.height)") {
+            guard text else { return Self.part(size).flatMap { Self.scaled($0, Int(size.width), Int(size.height)) } }
+            let w = Int(size.width * 0.62), h = Int(size.height * 0.62)
             return Self.canvas(w, h) { c in Self.sheet(c, CGFloat(w), CGFloat(h)) }
         }
     }
@@ -722,8 +795,8 @@ final class RgExample: @unchecked Sendable {
     }
 
     /// Ce qui arrive ici.
-    func received(text: Bool, quality q: Double, full: Bool, small: Double) -> CGImage? {
-        guard var s = source(text: text) else { return nil }
+    func received(text: Bool, _ size: CGSize, quality q: Double, full: Bool, small: Double) -> CGImage? {
+        guard var s = source(text: text, size) else { return nil }
         let w = s.width, h = s.height
         if small < 0.97, let p = Self.scaled(s, max(20, Int(Double(w) * small * (text ? 1 : 0.8))), max(14, Int(Double(h) * small * (text ? 1 : 0.8)))), let back = Self.scaled(p, w, h, .low) { s = back }
         guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return s }
@@ -774,10 +847,10 @@ final class RgExample: @unchecked Sendable {
     }
 
     /// Du 1080p étiré, ou agrandi et rendu plus net (`sharp`, de 0 à 100).
-    func enlarged(sharp: Int?) -> CGImage? {
-        once("grand.\(sharp ?? -1)") {
-            guard let s = KNImages.shared.image("exemple-jeu") else { return nil }
-            let w = 1080, h = 316, part = s.cropping(to: CGRect(x: 0, y: 0, width: CGFloat(s.width), height: CGFloat(s.width) * 158 / 540)) ?? s
+    func enlarged(sharp: Int?, _ size: CGSize) -> CGImage? {
+        once("grand.\(sharp ?? -1).\(size.width)x\(size.height)") {
+            guard let part = Self.part(size) else { return nil }
+            let w = Int(size.width) * 2, h = Int(size.height) * 2
             guard let p = Self.scaled(part, w / 4, h / 4), let big = Self.scaled(p, w, h, sharp == nil ? .low : .high) else { return nil }
             guard let sharp else { return big }
             let f = CIFilter(name: "CIUnsharpMask", parameters: [kCIInputImageKey: CIImage(cgImage: big), kCIInputRadiusKey: 2.5, kCIInputIntensityKey: 0.35 + Double(sharp) / 100 * 2.6])

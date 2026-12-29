@@ -14,15 +14,7 @@ struct ConsoleDialogs: View {
     var body: some View {
         let none = EdgeInsets()
         KNDialog(shown: model.pair != nil && !model.web, width: 960, insets: none, cancel: model.closePair) {
-            HStack(spacing: 0) {
-                let page = model.pair ?? lastPair
-                PairPicture(page: page).frame(width: 400 * u)
-                KNPage(id: page, back: model.back) { PairPage(model: model, page: $0) }
-                    .padding(EdgeInsets(top: 40 * u, leading: 44 * u, bottom: 32 * u, trailing: 44 * u))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .frame(height: 540 * u)
-            .clipShape(RoundedRectangle(cornerRadius: 16 * u, style: .circular))
+            PairFrame(model: model, page: model.pair ?? lastPair)
         }
         .onChange(of: model.pair) { _, p in if let p { lastPair = p } }
         KNDialog(shown: model.accounts != nil, width: 900, insets: none, cancel: model.closeAccounts) {
@@ -36,6 +28,49 @@ struct ConsoleDialogs: View {
 }
 
 // MARK: - Associer
+
+/// Le dessin à gauche, l'étape à droite ; au téléphone, l'étape seule, et le
+/// dessin au-dessus quand il aide.
+private struct PairFrame: View {
+    @ObservedObject var model: ConsoleSheets
+    let page: ConsoleSheets.Pair
+    @Environment(\.rgPhone) private var phone
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        let steps = KNPage(id: page, back: model.back) { PairPage(model: model, page: $0) }
+        if phone {
+            VStack(alignment: .leading, spacing: 18 * u) {
+                if page == .sony || page == .paired {
+                    PairPicture(page: page).frame(maxWidth: .infinity).frame(height: 230 * u).clipShape(RoundedRectangle(cornerRadius: 14 * u, style: .circular))
+                }
+                steps
+            }
+        } else {
+            GeometryReader { g in
+                HStack(spacing: 0) {
+                    PairPicture(page: page).frame(width: min(400 * u, g.size.width * 0.42)).clipped()
+                    steps
+                        .padding(EdgeInsets(top: 40 * u, leading: 44 * u, bottom: 32 * u, trailing: 44 * u))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            }
+            .frame(height: 540 * u)
+            .clipShape(RoundedRectangle(cornerRadius: 16 * u, style: .circular))
+        }
+    }
+}
+
+/// Les boutons du bas : côte à côte ; au téléphone, l'un sous l'autre.
+private struct ConsoleFoot<Content: View>: View {
+    var top: CGFloat = 22
+    @ViewBuilder let content: () -> Content
+    @Environment(\.rgPhone) private var phone
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        if phone { VStack(spacing: 10 * u, content: content).padding(.top, top * u) } else { HStack(spacing: 10 * u, content: content).fixedSize().padding(.top, top * u) }
+    }
+}
 
 private struct PairPicture: View {
     let page: ConsoleSheets.Pair
@@ -206,7 +241,7 @@ private struct PairPage: View {
     private func fact(_ icon: KN.Icon, _ s: String) -> some View {
         HStack(alignment: .top, spacing: 13 * u) { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.accent).padding(.top, 1 * u); KNText(s, .body(16, weight: 550)) }
     }
-    private func foot(@ViewBuilder _ content: () -> some View) -> some View { HStack(spacing: 10 * u, content: content).fixedSize().padding(.top, 22 * u) }
+    private func foot(@ViewBuilder _ content: @escaping () -> some View) -> some View { ConsoleFoot(content: content) }
 }
 
 /// Une liste de choix soudés : un compte, un appareil.
@@ -258,6 +293,9 @@ struct ConsoleCodeField: View {
                 text = d.count > group ? d.prefix(group) + " " + d.dropFirst(group) : d
             })
             .textFieldStyle(.plain).autocorrectionDisabled().multilineTextAlignment(.center)
+            #if os(iOS)
+            .keyboardType(.numberPad)
+            #endif
             .font(Font(style.scaled(u).font())).tracking(0.64 * u).foregroundStyle(kn.text)
             .focused($focused).focusEffectDisabled().onSubmit(submit)
             .background { if text.isEmpty { KNText(prompt, style, color: kn.faint, maxLines: 1).accessibilityHidden(true) } }
@@ -294,17 +332,35 @@ private struct SonyWindow: View {
     @ObservedObject var model: ConsoleSheets
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    #if os(iOS)
+    var body: some View {
+        // Une feuille du système : la page défile et prend le clavier comme dans Safari.
+        Color.clear.frame(width: 0, height: 0)
+            .sheet(isPresented: Binding { model.web } set: { if !$0 { model.sonyClosed() } }) {
+                VStack(spacing: 0) {
+                    bar.padding(.top, 10)
+                    PSNWebView { model.signedIn($0) }.ignoresSafeArea(edges: .bottom)
+                }
+                .background(kn.surface)
+            }
+    }
+    #else
     var body: some View {
         KNDialog(shown: model.web, width: 720, insets: EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0), cancel: model.sonyClosed) {
-            HStack {
-                HStack(spacing: 8 * u) { KNIcon(.cadenas, side: KNIcon.side(for: 15) * u, color: kn.muted); KNText(gm("pairing.sonysPage"), .custom(15, weight: 600), maxLines: 1) }.padding(.leading, 20 * u)
-                Spacer()
-                RgIconButton(icon: .non, label: gm("common.close")) { model.sonyClosed() }.keyboardShortcut(.cancelAction).padding(.trailing, 8 * u)
-            }
-            .padding(.bottom, 10 * u)
+            bar
             PSNWebView { model.signedIn($0) }.frame(height: 560 * u)
                 .clipShape(UnevenRoundedRectangle(cornerRadii: .init(bottomLeading: 16 * u, bottomTrailing: 16 * u), style: .circular))
         }
+    }
+    #endif
+
+    private var bar: some View {
+        HStack {
+            HStack(spacing: 8 * u) { KNIcon(.cadenas, side: KNIcon.side(for: 15) * u, color: kn.muted); KNText(gm("pairing.sonysPage"), .custom(15, weight: 600), maxLines: 1) }.padding(.leading, 20 * u)
+            Spacer()
+            RgIconButton(icon: .non, label: gm("common.close")) { model.sonyClosed() }.keyboardShortcut(.cancelAction).padding(.trailing, 8 * u)
+        }
+        .padding(.bottom, 10 * u)
     }
 }
 
@@ -314,6 +370,7 @@ private struct AccountsList: View {
     @ObservedObject var model: ConsoleSheets
     @ObservedObject var store: PlayStationStore
     @State private var gate = ListGate()
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -323,7 +380,8 @@ private struct AccountsList: View {
                 KNText(gm("accounts.playstation"), .title(26, leading: 1.06, tracking: -0.018)).accessibilityAddTraits(.isHeader).frame(maxWidth: .infinity, alignment: .leading)
                 RgIconButton(icon: .non, label: gm("common.close")) { model.closeAccounts() }.keyboardShortcut(.cancelAction)
             }
-            HStack(alignment: .top, spacing: 44 * u) {
+            let two = phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 26 * u)) : AnyLayout(HStackLayout(alignment: .top, spacing: 44 * u))
+            two {
                 VStack(alignment: .leading, spacing: 0) {
                     head(gm("accounts.playstationNetworkAccounts"))
                     if store.accounts.isEmpty { empty(PSText.noAccount) }
@@ -339,7 +397,8 @@ private struct AccountsList: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            HStack(spacing: 12 * u) {
+            let travel = phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12 * u)) : AnyLayout(HStackLayout(spacing: 12 * u))
+            travel {
                 VStack(alignment: .leading, spacing: 4 * u) {
                     head(gm("accounts.yourOtherDevices"))
                     KNText(gm("accounts.accountsAndPairedConsolesTravel"), .custom(15), color: kn.textSecond)
@@ -351,7 +410,7 @@ private struct AccountsList: View {
             .padding(EdgeInsets(top: 20 * u, leading: 22 * u, bottom: 20 * u, trailing: 22 * u))
             .background(kn.band, in: RoundedRectangle(cornerRadius: 14 * u, style: .circular))
         }
-        .padding(EdgeInsets(top: 30 * u, leading: 40 * u, bottom: 34 * u, trailing: 40 * u))
+        .padding(phone ? EdgeInsets() : EdgeInsets(top: 30 * u, leading: 40 * u, bottom: 34 * u, trailing: 40 * u))
         .onChange(of: near.map(\.hostID), initial: true) { _, ids in gate.show(ids) }
     }
 
@@ -428,6 +487,7 @@ private struct HandoffPage: View {
     @ObservedObject var model: ConsoleSheets
     let page: ConsoleSheets.Accounts
     @State private var gate = ListGate()
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     private var to: String { model.handoff.chosen?.name ?? "" }
@@ -461,7 +521,7 @@ private struct HandoffPage: View {
             case .receive:
                 title(gm("receive.receiveFromAnotherDevice"))
                 if let code = model.handoff.code {
-                    HStack(spacing: 0.45 * 82 * u) { ForEach([String(code.prefix(3)), String(code.dropFirst(3))], id: \.self) { KNText($0, .custom(82, weight: 500, leading: 1, tracking: -0.05, mono: true), maxLines: 1) } }
+                    HStack(spacing: 0.45 * (phone ? 64 : 82) * u) { ForEach([String(code.prefix(3)), String(code.dropFirst(3))], id: \.self) { KNText($0, .custom(phone ? 64 : 82, weight: 500, leading: 1, tracking: -0.05, mono: true), maxLines: 1) } }
                         .padding(.top, 26 * u).padding(.bottom, 22 * u)
                         .accessibilityElement().accessibilityLabel(Text(verbatim: code.map(String.init).joined(separator: " ")))
                     KNText(gm("receive.onYourComputerOrPhone"), .body(), color: kn.textSecond)
@@ -481,7 +541,7 @@ private struct HandoffPage: View {
             }
         }
         .frame(maxWidth: 540 * u, alignment: .leading)
-        .padding(EdgeInsets(top: 44 * u, leading: 40 * u, bottom: 38 * u, trailing: 40 * u))
+        .padding(phone ? EdgeInsets() : EdgeInsets(top: 44 * u, leading: 40 * u, bottom: 38 * u, trailing: 40 * u))
         .frame(maxWidth: .infinity)
     }
 
@@ -501,5 +561,5 @@ private struct HandoffPage: View {
     }
     private func title(_ s: String) -> some View { KNText(s, .title(28, leading: 1.06, tracking: -0.018), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }
     private func words(_ s: String) -> some View { KNText(s, .body(), color: kn.textSecond).padding(.top, 12 * u).knItem() }
-    private func foot(@ViewBuilder _ content: () -> some View) -> some View { HStack(spacing: 10 * u, content: content).fixedSize().padding(.top, 20 * u) }
+    private func foot(@ViewBuilder _ content: @escaping () -> some View) -> some View { ConsoleFoot(top: 20, content: content) }
 }

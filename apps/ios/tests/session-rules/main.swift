@@ -99,6 +99,25 @@ check(ends(visitor: true) == [.stopped], "un invité : jamais « un autre appare
 check(ends(idle: "Fermée faute d'activité.", reason: "autre") == [.fail("Fermée faute d'activité.")], "session oubliée")
 for s in over { check(ends(from: s, reason: "trop tard").isEmpty, "quittée ici, plus rien à dire en \(s)") }
 
+// Les réglages ouverts pendant la session : ce que l'on y change reste, quoi que la session écrive ensuite.
+struct Ordi: Equatable { var nom = "PC", teinte = "spectre", profil = "jeu", hdr = true, manette = false, derniere = 0 }
+var liste: Ordi? = Ordi(), session = Ordi()
+func ecrit(_ change: (inout Ordi) -> Void) {
+    change(&session)
+    if let n = SessionRules.committed(change, on: liste) { liste = n }
+}
+liste!.nom = "PC du salon"
+liste!.teinte = "glacier"
+liste!.profil = "bureau"
+ecrit { $0.hdr = false }
+check(liste == Ordi(nom: "PC du salon", teinte: "glacier", profil: "bureau", hdr: false), "un réglage de la session garde le nom, la couleur et le profil changés")
+ecrit { $0.manette.toggle() }
+ecrit { $0.derniere = 42 }
+check(liste == Ordi(nom: "PC du salon", teinte: "glacier", profil: "bureau", hdr: false, manette: true, derniere: 42), "la fin de session aussi")
+liste = nil
+ecrit { $0.derniere = 43 }
+check(liste == nil, "un ordinateur retiré pendant la session ne revient pas")
+
 if failures == 0 {
     print("session-rules : tout est bon")
 } else {

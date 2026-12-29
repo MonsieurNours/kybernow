@@ -229,7 +229,7 @@ class RemoteTest {
     }
 
     @Test
-    fun avis_des_stations() = overPage(null, returns = true) {
+    fun avis_des_stations() = overPage("Tout mettre à jour", returns = true) {
         if (open) StationNoticePanel(StationNotice("0.90", listOf(NoticeEntry("a", "Atelier", "0.90"), NoticeEntry("b", "Studio", "0.90"))), emptyMap(), StationNoticeActions({ _, _ -> acted++ }, { acted++ }, {}))
     }
 

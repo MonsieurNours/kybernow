@@ -119,7 +119,11 @@ struct RgPen {
     func facets(_ list: [(String, UInt32)]) { for (d, color) in list { let p = path(d); fill(p, KN.color(color)); stroke(p, KN.color(color), KN.Mark.facetStroke) } }
 }
 
+#if os(macOS)
 private typealias PlatformColor = NSColor
+#else
+private typealias PlatformColor = UIColor
+#endif
 
 /// Les tracés écrits à la main sur les maquettes : absolus ou relatifs, lignes,
 /// courbes et arcs. Lus une fois, puis gardés.

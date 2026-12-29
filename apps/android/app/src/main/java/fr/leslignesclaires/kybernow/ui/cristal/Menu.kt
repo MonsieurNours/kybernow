@@ -100,7 +100,7 @@ fun BoxScope.Dialog(
     dismissible: Boolean = true, body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     // Un contenu à remplir garde le focus (une touche à donner, un nom, un mot de passe) : jamais le bouton d'emblée.
-    val main = acts.indexOfFirst { it.safe }.takeIf { it >= 0 } ?: if (body == null) 0 else -1
+    val main = acts.indexOfFirst { it.first }.takeIf { it >= 0 } ?: if (body == null) 0 else -1
     if (form == Form.Phone) return Sheet(shown, title, onDismiss, modifier, from, bottom = bottom, dismissible = dismissible) {
         val p = LocalCristal.current
         KText(title, KnStyle.title(25f), Modifier.arrives(), wrap = Wrap.Balance, title = true)

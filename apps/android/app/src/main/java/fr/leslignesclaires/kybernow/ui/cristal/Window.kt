@@ -37,6 +37,8 @@ class Windows {
     internal val top get() = open.lastOrNull()
     var last: FocusRequester? = null
         internal set
+    /** Le focus vient de passer à une autre commande (Cran, à la télé). */
+    var moved: (() -> Unit)? = null
 }
 
 @Stable
@@ -75,7 +77,7 @@ fun covered(): () -> Boolean {
 fun Modifier.remembered(): Modifier {
     val all = LocalWindows.current ?: return this
     val own = remember { FocusRequester() }
-    return focusRequester(own).onFocusChanged { if (it.isFocused) all.last = own }
+    return focusRequester(own).onFocusChanged { if (it.isFocused) { if (all.last !== own) all.moved?.invoke(); all.last = own } }
 }
 
 /** Le contenu d'une fenêtre, ouverte tant que [shown]. [modifier] : sa place et son dessin. */

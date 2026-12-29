@@ -5,6 +5,22 @@
 import KyberKit
 import SwiftUI
 
+/// Quand chaque demande est arrivée sur cet appareil : le temps qui reste se
+/// compte d'ici, l'horloge de l'ordinateur peut avancer ou retarder.
+@MainActor
+enum LendArrivals {
+    private static var seen: [String: Date] = [:]
+    static func date(_ r: LendRequest) -> Date {
+        #if DEBUG
+        if !Available.searching, let s = r.since { return s }
+        #endif
+        if let s = seen[r.id] { return s }
+        seen = seen.filter { $0.value.timeIntervalSinceNow > -600 }
+        seen[r.id] = .now
+        return .now
+    }
+}
+
 /// Les mots d'une demande ou d'un créneau : qui, quoi, le temps qui reste.
 struct LendAskWords: View {
     let request: LendRequest
@@ -13,7 +29,7 @@ struct LendAskWords: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        let clock = LendClock(end: (request.since ?? .now).addingTimeInterval(120), total: 120)
+        let clock = LendClock(end: LendArrivals.date(request).addingTimeInterval(120), total: 120)
         TimelineView(.periodic(from: .now, by: 1)) { t in
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10 * u) {
@@ -40,12 +56,12 @@ struct LendAskActions: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        HStack(spacing: 10 * u) {
+        DialogActions {
             KNButton(lend(request.slot ? "gotIt" : "accept"), kind: .primary, size: .large) { answer(request.slot ? nil : true) }
                 .keyboardShortcut(keys && request.slot ? .defaultAction : nil)
             KNButton(lend(request.slot ? "notThisTime" : "decline"), size: .large) { answer(false) }
         }
-        .fixedSize().padding(.top, 22 * u)
+        .padding(.top, 22 * u)
     }
 }
 
@@ -117,6 +133,7 @@ struct LendLeaving: View {
     }
 }
 
+#if os(macOS)
 /// La place de ces avis dans la fenêtre de la session.
 struct SessionLend: View {
     @ObservedObject var session: SessionController
@@ -144,3 +161,4 @@ struct SessionLend: View {
         .ignoresSafeArea()
     }
 }
+#endif

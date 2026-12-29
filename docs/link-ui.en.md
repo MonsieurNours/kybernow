@@ -1502,6 +1502,17 @@ Done on iPhone and iPad on 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD
 - **The end** goes straight back to the home screen, without a “Session ended” page; a session that stopped by itself keeps its page and its reason.
 - **A sheet** rises from the bottom and closes when pulled down; on a tablet, a menu grows from its button.
 
+### Home and connection on the TV
+
+Done on Apple TV ([APPLE-TV.md](refonte-0.90/APPLE-TV.md), in French: where each element went).
+
+- **Only one element has the focus**, bright and filled; when a page arrives, it is the main button. It is never lost, even when its element goes away, and stays whole on screen: the page and the row move with it. Back at the top, the home screen is exactly where it was. A row you left gives back the element you were on. An open window keeps every button press; once closed, it gives the focus back where you were. A question that removes, disconnects or interrupts opens on “Cancel”. A press started on one page selects nothing on the next. While you read, the focus never jumps to another button. A dimmed button keeps the focus, greyed and ringed; OK does nothing on it.
+- **OK** selects; **holding OK** makes a title a favourite, or opens what can be done with another computer. **Back** goes up to “Connect”, then leaves the app; while connecting, it cancels.
+- **The block turns** towards the main button (“Connect”, “Wake”) when it has the focus.
+- **At the bottom**, the connected controllers, then what each button does.
+- **The end** goes straight back home; a session that stopped by itself keeps its page and its reason.
+- **Larger text** enlarges the whole screen, up to 1.28 times; the page scrolls with the focus.
+
 ### The session
 
 Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts: `session` and `settings` in `apps/core/src/i18n/ecrans`.
@@ -1559,12 +1570,13 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `lin
 | Account | “Signing in…” while the relay's page is open; connected; “Another relay”; access to a relay that chooses its devices |
 
 - **A code only goes to the chosen computer.** Nothing is asked of the other computers found.
-- **The fingerprint** is compared by eye only if neither the link nor the announcement gives it: four groups, the same as in Admin. “They're different” stops everything. The “In Admin” thumbnail shows where to look, with neutral “••••” groups: never the fingerprint received, both sides would always match.
+- **The fingerprint** is compared by eye: four groups, the same as in Admin. “They're different” stops everything. The “In Admin” thumbnail shows where to look, with neutral “••••” groups: never the fingerprint received, both sides would always match. Two cases do without it: the network announcement gives it, or Admin's QR code is read in the app, in front of the computer.
+- **A `kybernow://` link is not trusted**, even with a fingerprint: anyone can write one. Opened or pasted, it leads to the address page, filled in; nothing is sent before “Continue”, then the fingerprint seen from here is compared. It never opens the password page. The rule only covers links: a computer found on the network keeps its path, and the fingerprint in its announcement is always checked against the one it presents.
 - **You aim at what you see.** A list that has just changed, or a page that has just arrived, takes neither click nor Enter for half a second, and a new computer goes after those already found. The list grows upwards for the first two: the choices below do not move. The request goes to the computer named on the button.
 - **An expired request never starts again by itself**: “The request has expired”, then “Ask for a new code”.
 - **Every refusal has its reason**: too many requests, declined over there, nothing answers, certificate changed, or what the Station says.
 - **The same computer** (same fingerprint) is never added twice: it takes the new access and keeps its name, settings and statistics.
-- **A flow opened from elsewhere** (link, share, loan, menu bar, settings) ends the welcome and keeps nothing of the one in progress: no code, name or username. A computer's link shows its address while it is looked for.
+- **A flow opened from elsewhere** (link, share, loan, menu bar, settings) ends the welcome and keeps nothing of the one in progress: no code, name or username. A computer's link fills in the address page and waits for “Continue”.
 - **“Cancel” while signing in to an account** acts at once, even during the final exchange; an access opened in the meantime is closed again.
 - **A computer already added** stays visible in the list, with nothing to do.
 - **An account's password** is typed on the relay's page, never in the app.
@@ -1606,7 +1618,7 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 - **“Accept” waits**: the card and the window of a request take neither click nor Enter for half a second, then the card stays until the Station answers. An answer that didn't go through gives its reason.
 - **“Another device took over”** is only said after asking the Station whether the computer is lent.
 - **A friend's password** is checked in the “Borrow from {host}” window, before opening a session. If it has changed, “Borrow” leads there; the old one is no longer sent.
-- **The Station's fingerprint** is kept before any password: given by the link or by the network announcement, otherwise compared by eye. A link never changes a known fingerprint.
+- **The Station's fingerprint** is kept before any password: given by the network announcement or by the QR code read in the app, otherwise compared by eye, links included. A link never changes a known fingerprint.
 - **“With a friend account”** first shows the computers found on this network, then the address.
 - **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
 - **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.

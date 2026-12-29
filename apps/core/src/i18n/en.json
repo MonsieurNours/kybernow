@@ -575,5 +575,14 @@
       "failed": "{title} could not be opened.",
       "unknown": "{title} can’t be opened from this device."
     }
+  },
+  "near": {
+    "too_old": "Update KyberNow Station on this computer.",
+    "refused": "The request was declined on {device}.",
+    "expired": "Nobody answered in time on {device}.",
+    "gone": "KyberNow Link is no longer open on {device}.",
+    "left": "Stopped on {device}.",
+    "stopped": "The computer ended it.",
+    "failed": "{device} could not be used."
   }
 }

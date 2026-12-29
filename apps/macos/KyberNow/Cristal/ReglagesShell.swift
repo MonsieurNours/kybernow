@@ -43,14 +43,21 @@ struct RgShell<Head: View, Page: View>: View {
 
     var body: some View {
         GeometryReader { geo in
+            #if os(iOS)
+            // Au doigt, jamais plus petit que le dessin.
+            let u = min(1.4, max(1, min(geo.size.width / 1280, geo.size.height / 800)))
+            #else
             let u = min(1.6, max(0.8, min(geo.size.width / 1280, geo.size.height / 800)))
+            #endif
             HStack(spacing: 0) {
                 rail(u).frame(width: 286 * u)
                     .overlay(alignment: .trailing) { kn.line.frame(width: 1) }
                     .zIndex(1)
                 body(u, geo.size)
             }
+            #if os(macOS)
             .overlay(alignment: .top) { TitleText().frame(maxWidth: .infinity).accessibilityHidden(true).allowsHitTesting(false) }
+            #endif
             .environment(\.knUnit, u)
             .coordinateSpace(.named(KNStage.space))
         }
@@ -218,6 +225,18 @@ struct RgTops: PreferenceKey {
     static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) { value.merge(nextValue()) { a, _ in a } }
 }
 
+/// Une page que la vitrine photographie à un endroit précis.
+struct RgStillPage<Content: View>: View {
+    let to: RgScroll
+    let high: CGFloat
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content().fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { g in Color.clear.preference(key: RgHeight.self, value: g.size.height) })
+            .modifier(RgScrolled(to: to, high: high))
+    }
+}
+
 private struct RgScrolled: ViewModifier {
     let to: RgScroll
     let high: CGFloat
@@ -244,11 +263,12 @@ struct RgHeader<Trailing: View>: View {
     @ViewBuilder let trailing: () -> Trailing
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.rgPhone) private var phone
     var body: some View {
-        VStack(alignment: .leading, spacing: 3 * u) {
+        VStack(alignment: .leading, spacing: (phone ? 4 : 3) * u) {
             HStack(spacing: 14 * u) {
-                KNText(title, .title(36, leading: 44 / 36, tracking: -0.028), maxLines: 1).padding(.leading, -0.72 * u).frame(maxWidth: .infinity, minHeight: 44 * u, alignment: .leading).accessibilityAddTraits(.isHeader)
-                trailing()
+                KNText(title, .title(phone ? 32 : 36, leading: 44 / (phone ? 32 : 36), tracking: -0.028), wrap: .balance, maxLines: phone ? 2 : 1).padding(.leading, (phone ? -0.64 : -0.72) * u).frame(maxWidth: .infinity, minHeight: 44 * u, alignment: .leading).accessibilityAddTraits(.isHeader)
+                if !phone { trailing() }
             }
             KNText(help, .custom(16), color: kn.muted)
         }
@@ -279,15 +299,18 @@ struct RgLock<Actions: View>: View {
     @ViewBuilder let actions: () -> Actions
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.rgPhone) private var phone
     var body: some View {
-        HStack(spacing: 18 * u) {
+        let words = HStack(spacing: (phone ? 12 : 18) * u) {
             KNIcon(.cadenas, side: KNIcon.side(for: 26) * u, color: kn.accent)
             VStack(alignment: .leading, spacing: 2 * u) {
                 KNText(title, .strong())
                 KNText(text, .custom(15), color: kn.muted).frame(maxWidth: 600 * u, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 10 * u) { actions() }.fixedSize()
+        }
+        Group {
+            if phone { VStack(alignment: .leading, spacing: 12 * u) { words; RgControls { actions() } } } else { HStack(spacing: 18 * u) { words; HStack(spacing: 10 * u) { actions() }.fixedSize() } }
         }
         .padding(.vertical, 17 * u)
         .overlay(alignment: .top) { kn.lineStrong.frame(height: 1) }.overlay(alignment: .bottom) { kn.lineStrong.frame(height: 1) }

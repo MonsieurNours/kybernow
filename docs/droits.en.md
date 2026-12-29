@@ -15,7 +15,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 | **As before** (migration only) | `legacy` | yes | no | yes | yes |
 | **Trusted device** | `trusted` | yes | yes | yes | yes |
 
-- **Connect** covers everything a device's own session needs: display, sound, microphone, camera, recording its session, sharing its session's display. On top of that, the network's **PlayStation consoles** ([playstation.en.md](playstation.en.md)), except for a device added by an invitation (`403`): it has its session, not the rest of the home. The same goes for **waking another computer** on the network, which also takes a right on that one ([reveil.en.md](reveil.en.md)).
+- **Connect** covers everything a device's own session needs: display, sound, microphone, camera, recording its session, sharing its session's display. On top of that, the network's **PlayStation consoles** ([playstation.en.md](playstation.en.md)), except for a device added by an invitation (`403`): it has its session, not the rest of the home. The same goes for **waking another computer** on the network, which also takes a right on that one ([reveil.en.md](reveil.en.md)). And for **becoming an extra display or receiving a session** ([ecran-en-plus.en.md](ecran-en-plus.en.md)).
 - The role follows the **Kyber account** that authenticates, never the identifier the device announces (`device.id`), which it chooses freely. It is also tied to that account's password: an account deleted and created again under the same name inherits nothing.
 - An account typed by hand (the one from setup, or from Users) may serve several devices: its role applies to all of them, and Admin names them.
 - In Admin's list, each has its own line: an account created for a device stays that device, and an identifier already taken by another account isn't shared.
@@ -52,7 +52,7 @@ One of the computer's accounts can serve several devices, and a device announces
 2. The call carries `x-kybernow-challenge: <challenge>.<number>` and `x-kybernow-proof: <public key>.<signature>`. What is signed, one line per item: `kn-appareil-appel/1`, the use (“kn-direct/1”), the fingerprint of Admin's certificate (hexadecimal, without `:`), the challenge, the number, the method, the path with its parameters, the SHA-256 of the body.
 3. A number is good only once. Two calls made at the same time may arrive out of order.
 
-Refusals: `401 challenge` (no challenge, expired or already used: the app asks for one and makes the call again, once), `403 bad_proof`. With a KyberNow account, the key is the one that signed the token. A page of the web client has no key. In Admin: `device_key::proved`; in the core: `Console::signed_call`. No route asks for it yet.
+Refusals: `401 challenge` (no challenge, expired or already used: the app asks for one and makes the call again, once), `403 bad_proof`. With a KyberNow account, the key is the one that signed the token. A page of the web client has no key. In Admin: `device_key::proved`; in the core: `Console::signed_call`. Nearby devices ask for it ([ecran-en-plus.en.md](ecran-en-plus.en.md)), use “kn-proche/1”.
 
 ### Migration
 
