@@ -244,7 +244,8 @@ pub(super) fn add(cx: Cx<'_>) -> Reply {
         Ok(Some(_)) => {
             cx.audit(Some(account.id), "passkey_ajoutee");
             let link = cx.url(&format!("/compte?lang={}", lang_of(&account).code()));
-            cx.mail(&account.email, lang_of(&account), Message::PasskeyAdded { name: &name, account: &link });
+            let (when, _) = cx.now_from(lang_of(&account));
+            cx.mail(&account.email, &account.name, lang_of(&account), Message::PasskeyAdded { name: &name, when: &when, account: &link, forgot: &cx.forgot_url(lang_of(&account)) });
             // Depuis le tour d'accueil : l'étape suivante.
             if cx.req.form("suite") == "bienvenue" {
                 let q = cx.q();

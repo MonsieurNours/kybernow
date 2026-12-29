@@ -9,6 +9,7 @@ import { lend as lendApi, leaveLend, LendRefusal, type BorrowAnswer, type Borrow
 import { isIsolated } from './device'
 import { supportedCodecs } from './engine'
 import { lendTarget, type HeartbeatResult } from './heartbeat-call'
+import { SessionIdle } from './idle.svelte'
 import { borrowCaps, clearActive, lendEndText, lendNoticeText, lendRefusalText, markActive, type BorrowStart } from './lend'
 import { tName } from './names'
 import { preferredProtocol, setRelay } from './plan'
@@ -74,6 +75,7 @@ export class Borrowing {
     if ([401, 403, 404, 410].includes(r.status)) return this.ended('stopped')
     if (r.status !== 200 || !r.data) return
     const beat = r.data as LendBeat
+    if (beat.end === 'idle') return this.ended(beat.end, SessionIdle.endText('borrower', r.data.idle, this.host))
     if (beat.end) return this.ended(beat.end)
     markActive(this.start.request)
     if (beat.token) {
@@ -90,10 +92,10 @@ export class Borrowing {
   }
 
   /** Le prêt est fini : la carte de fin le dit, avec « Fermer » seulement. */
-  private ended(end: NonNullable<LendBeat['end']>) {
+  private ended(end: NonNullable<LendBeat['end']>, text = lendEndText(end, this.host)) {
     this.over = true
     clearActive()
-    this.s.fail(lendEndText(end, this.host))
+    this.s.fail(text)
   }
 
   /**

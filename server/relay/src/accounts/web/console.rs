@@ -10,9 +10,9 @@ use serde_json::json;
 
 use super::super::mail::Message;
 use super::super::pages::console::{
-    self, AllPeopleView, ComputerCard, ComputersView, Edit, FamiliesView, Granted, Loss, Lowered, Opened, OrgCard, PeopleView, PersonRow, Shell, Still, Start, Welcome, invite_state, people_word, rights_phrase, rights_words, until_words,
+    self, AllPeopleView, ComputerCard, ComputersView, Edit, FamiliesView, Granted, Loss, Lowered, Opened, OrgCard, PeopleView, PersonRow, Shell, Still, Start, Welcome, invite_state, people_word, rights_phrase, until_words,
 };
-use super::super::pages::{Notice, date, end_date};
+use super::super::pages::{Notice, date};
 use super::super::people::{Grant, Resend, Subject};
 use super::super::reach::{Reach, Way};
 use super::super::stations::StationRow;
@@ -695,8 +695,12 @@ pub(super) fn add(cx: Cx<'_>) -> Reply {
     }
     // Déjà là ? Une personne qui a déjà un accès à cet ordinateur : ses droits changent ; une
     // invitation en attente pour la même adresse : remplacée (docs/comptes.md, « Ajouter quelqu'un »).
-    let had_access = target.as_ref().is_some_and(|t| {
-        acc.db().grants_of(&station.id).unwrap_or_default().iter().any(|g| matches!(g.subject, Subject::Person { account, .. } if account == t.id))
+    let before = target.as_ref().and_then(|t| {
+        acc.db().grants_of(&station.id).unwrap_or_default().into_iter().find(|g| matches!(g.subject, Subject::Person { account, .. } if account == t.id))
+    });
+    let had_access = before.is_some();
+    let more = before.is_some_and(|g| {
+        g.expired(cx.now) || rights.iter().any(|r| !g.rights.has(r)) || g.expires_at.is_some_and(|old| until.is_none_or(|new| new > old))
     });
     // Administrer s'en va : ce qu'elle a donné aussi (REL-02). La page le dit et demande de confirmer.
     if let Some(t) = &target
@@ -732,7 +736,10 @@ pub(super) fn add(cx: Cx<'_>) -> Reply {
     let to = target.as_ref().map(|t| t.name.clone()).unwrap_or_else(|| email.clone());
     log_rights(&cx, &account, &station, "droits_donnes", &to, &rights);
     tracing::info!(station = %station.id, compte = target.is_some(), deja = had_access, "personne ajoutée à un ordinateur");
-    send_shared(&cx, &account, &station, &email, target.as_ref(), !had_access, &rights, until);
+    // Des droits en moins, ou une fin plus proche : ce n'est pas une ouverture, pas d'e-mail.
+    if !had_access || more {
+        send_shared(&cx, &account, &station, &email, target.as_ref(), !had_access, &rights, until);
+    }
     let notice = match &target {
         Some(t) if had_access => Notice::AccessUpdated(t.display_name()),
         _ => Notice::InviteSent,
@@ -753,10 +760,11 @@ fn send_shared(cx: &Cx<'_>, account: &Account, station: &StationRow, email: &str
         Some(_) => cx.url(&format!("/compte/ordinateurs?lang={}", lang.code())),
         None => cx.url(&format!("/compte/inscription?lang={}", lang.code())),
     };
-    let words = rights_words(lang, rights);
-    let until = until.map(|e| end_date(lang, e));
+    let words = rights_phrase(lang, rights, true);
+    let until = until.map(|e| crate::pages::long_date(lang, e - 43_200));
+    let name = target.map(|a| a.name.as_str()).unwrap_or_default();
     let by = account.display_name();
-    cx.mail(email, lang, Message::ComputerShared { by: &by, computer: &station.name, rights: &words, until: until.as_deref(), has_account: target.is_some(), pending, link: &link });
+    cx.mail(email, name, lang, Message::ComputerShared { by: &by, from: &account.email, computer: &station.name, rights: &words, until: until.as_deref(), has_account: target.is_some(), pending, link: &link });
 }
 
 /// `POST /compte/ordinateur/renvoyer` : « Renvoyer l'invitation » (`acces`), même expirée ; une fois par heure.
@@ -919,6 +927,7 @@ fn remove_grant(cx: &Cx<'_>, account: &Account, station: &StationRow, grant: &Gr
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::pages::end_date;
     use super::*;
 
     #[test]
