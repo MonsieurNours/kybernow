@@ -7,6 +7,10 @@
 // manettes déjà branchées lui sont annoncées, et elles lui sont reprises de même. Kyber refuse de
 // toute façon ce que le rôle ne permet pas : ceci évite surtout d'offrir au moteur des manettes
 // qu'il ne doit pas envoyer (et d'en montrer le voyant à un spectateur).
+//
+// Quand la barre a la manette (`padmenu.ts`), le moteur la voit au repos : elle reste branchée, rien ne part au jeu.
+
+import { resting } from './padmenu'
 
 const native = typeof Navigator !== 'undefined' ? Navigator.prototype.getGamepads : undefined
 
@@ -16,6 +20,7 @@ export function realGamepads(): (Gamepad | null)[] {
 }
 
 let allowed: () => boolean = () => true
+let held: (index: number) => boolean = () => false
 let installed = false
 /** Nos propres événements de branchement (rôle changé) passent la garde. */
 let ours = false
@@ -24,14 +29,15 @@ function onPlug(e: Event) {
   if (!ours && !allowed()) e.stopImmediatePropagation()
 }
 
-/** La page ne montre les manettes au moteur que tant que `isAllowed()` est vrai. */
-export function installGamepadGate(isAllowed: () => boolean) {
+/** La page ne montre les manettes au moteur que tant que `isAllowed()` est vrai ; au repos tant que `isHeld()` l'est. */
+export function installGamepadGate(isAllowed: () => boolean, isHeld: (index: number) => boolean = () => false) {
   allowed = isAllowed
+  held = isHeld
   if (installed || !native) return
   installed = true
   Navigator.prototype.getGamepads = function (this: Navigator) {
     const list = native.call(this)
-    return allowed() ? list : list.map(() => null)
+    return allowed() ? list.map((p) => (p && held(p.index) ? resting(p) : p)) : list.map(() => null)
   }
   window.addEventListener('gamepadconnected', onPlug, true)
   window.addEventListener('gamepaddisconnected', onPlug, true)
@@ -45,6 +51,7 @@ export function removeGamepadGate() {
   }
   installed = false
   allowed = () => true
+  held = () => false
 }
 
 /**

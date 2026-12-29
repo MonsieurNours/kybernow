@@ -60,12 +60,6 @@ export function withShortcut(key: string, shortcut = ''): string {
   return t(key, { shortcut: '\u0000' }).replace(/\s*\(\u0000\)/, '').replace('\u0000', '')
 }
 
-/** Infobulle du bouton de l'hôte : coupé dans Admin, arrêter ou enregistrer. */
-export function recordingTooltip(state: RecordingState, shortcut = ''): string {
-  if (!state.allowed && !state.active) return t('recording.disabled')
-  return withShortcut(state.active ? 'recording.stop_tooltip' : 'recording.record_tooltip', shortcut)
-}
-
 /** Qui regarde : l'hôte, ou un invité du partage (avec le nom de l'ordinateur). */
 export type RecordingViewer = { guest: string } | 'host'
 
