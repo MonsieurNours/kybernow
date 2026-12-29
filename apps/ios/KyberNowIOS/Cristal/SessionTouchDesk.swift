@@ -352,9 +352,9 @@ extension SessionController {
         rows.append((t("group.picture"), receivedParts.dropLast().joined(separator: " · ")))
         if let loweredText { rows.append((t("common.resolution"), loweredText)) }
         if let a = audioStats, a.channels > 0 {
-            rows.append((t("group.sound"), String(localized: "tampon \(Format.ms(a.bufferMs)) · sortie \(Format.ms(a.outputMs))")))
+            rows.append((t("group.sound"), String(localized: "tampon \(Moment.ms(a.bufferMs)) · sortie \(Moment.ms(a.outputMs))")))
             let lag = a.bufferMs + a.outputMs - (s?.displayMs ?? 0)
-            rows.append((String(localized: "Synchro"), String(localized: "son \(lag >= 0 ? "+" : "−")\(Format.ms(abs(lag))) après l'image") + (a.gaps > 0 ? " · " + String(localized: "\(a.gaps) trous") : "")))
+            rows.append((String(localized: "Synchro"), String(localized: "son \(lag >= 0 ? "+" : "−")\(Moment.ms(abs(lag))) après l'image") + (a.gaps > 0 ? " · " + String(localized: "\(a.gaps) trous") : "")))
         }
         if let cam = cameraStatsLine { rows.append((t("common.camera"), cam)) }
         func sum(_ f: (VideoStats) -> Int) -> String { "\(statsHistory.reduce(0) { $0 + f($1) })" }
@@ -561,6 +561,7 @@ extension SessionController {
         case .microphone: toggleMicrophone()
         case .camera: toggleCamera()
         case .stopRecording: if !isGuest { toggleRecording() }
+        case .rest: break
         case .giveBack: askGiveBack()
         case .end: leaveFacts == nil || isBorrower ? end() : openPanel(.end)
         }

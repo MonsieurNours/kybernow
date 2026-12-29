@@ -28,9 +28,11 @@ struct DrawerFacts {
     var pad: Bool?
     /// Un ami : « Rendre l'ordinateur ».
     var giveBack: String?
+    /// Une console : « Mettre en veille ».
+    var rest: String?
 }
 
-enum DrawerAction { case close, open(SessionBarPart), keyboard, pad, microphone, camera, stopRecording, giveBack, end }
+enum DrawerAction { case close, open(SessionBarPart), keyboard, pad, microphone, camera, stopRecording, giveBack, rest, end }
 
 // MARK: - La poignée
 
@@ -39,13 +41,15 @@ enum DrawerAction { case close, open(SessionBarPart), keyboard, pad, microphone,
 struct SessionHandle: View {
     let keyboard: Bool?
     let pad: Bool
+    /// Une partie sur console : l'autre moitié montre ou range la manette à l'écran.
+    var console = false
     let open: () -> Void
     let toggle: () -> Void
 
     static let size = CGSize(width: 44, height: 100)
 
     var body: some View {
-        let second = pad || keyboard != nil, on = pad || keyboard == true
+        let second = pad || console || keyboard != nil, on = pad || keyboard == true
         ZStack {
             Button(action: open) {
                 KNIcon(.retour, side: 21.44, color: KN.color(0xE3EDF0))
@@ -57,13 +61,13 @@ struct SessionHandle: View {
             .accessibilityLabel(Text(verbatim: t("common.openTheSessionBar")))
             if second {
                 Button(action: toggle) {
-                    KNIcon(pad ? .pad : .sessionClavier, side: 21.44, color: on ? KN.color(0x05070A) : KN.color(0xE3EDF0))
+                    KNIcon(pad || console ? .pad : .sessionClavier, side: 21.44, color: on ? KN.color(0x05070A) : KN.color(0xE3EDF0))
                         .padding(.bottom, 14)
                         .frame(width: Self.size.width, height: Self.size.height, alignment: .bottom)
                         .background { if on { HandleHalf(part: .bottom).fill(KN.color(0xE3EDF0)) } else { half(.bottom, ink: 0.5) } }
                 }
                 .contentShape(HandleHalf(part: .bottom))
-                .accessibilityLabel(Text(verbatim: t(pad ? "common.controller" : "common.keyboard")))
+                .accessibilityLabel(Text(verbatim: t(pad || console ? "common.controller" : "common.keyboard")))
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -168,7 +172,7 @@ struct SessionDrawer: View {
         return HStack(spacing: 0) {
             KNPressable(action: { act(.open(.computer)) }, radius: 9, focusGap: -3) { s in
                 HStack(spacing: 9.3 * u) {
-                    KNMark(product: .link, side: 26.25 * u)
+                    if bar.stele { CrystalBlockImage(shape: .stele, tint: .rubis, side: 32 * u) } else { KNMark(product: .link, side: 26.25 * u) }
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(bar.name, .custom(15, weight: 600, leading: 1.22), maxLines: 1)
                         KNText(bar.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: 1)
@@ -214,6 +218,7 @@ struct SessionDrawer: View {
         HStack(spacing: 6 * u) {
             if let k = facts.keyboard { quick(.sessionClavier, t("common.keyboard"), k) { act(.keyboard) } }
             if let p = facts.pad { quick(.pad, t("common.controller"), p) { act(.pad) } }
+            if let r = facts.rest { quick(.power, r, false) { act(.rest) } }
             if let m = bar.microphone { quick(m.on ? .micro : .microno, t("common.microphone"), m.on, dimmed: !m.enabled, help: m.help) { act(.microphone) } }
             if let c = bar.camera { quick(c.on ? .cam : .camno, t("common.camera"), c.on, help: c.help) { act(.camera) } }
         }

@@ -168,6 +168,13 @@ struct SessionPage: View {
     var body: some View { StagePageView(page: session.stagePage, titles: session.stageTitles, layout: layout, stage: stage) }
 }
 
+struct ConsolePage: View {
+    @ObservedObject var session: PlayStationSession
+    let layout: TouchLayout
+    let stage: StageDirector
+    var body: some View { StagePageView(page: session.stagePage, titles: false, layout: layout, stage: stage) }
+}
+
 struct StagePageView: View {
     let page: StagePage
     let titles: Bool

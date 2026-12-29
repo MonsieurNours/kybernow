@@ -165,10 +165,10 @@ struct RootStage: View {
                 if let s = app.vitrineSettings { TouchVitrineSettingsView(s: s, size: full, insets: layout.insets).zIndex(6) }
                 if let s = app.vitrineSession { TouchVitrineBoard(s: s, size: full, insets: layout.insets).statusBarHidden().zIndex(4) }
                 #endif
-                if let s = app.consoleSession { PlayStationSessionView(session: s).zIndex(3) }
+                if let s = app.consoleSession { ConsoleSessionView(session: s, size: full, insets: layout.insets).zIndex(0) }
                 CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)
                 // En session, ni accueil ni page : rien ne se redessine au-dessus de l'image.
-                if !stage.inside, app.consoleSession == nil {
+                if !stage.inside {
                     TouchPages(app: app, stage: stage, found: found, layout: layout, dark: dark).zIndex(2).accessibilityHidden(app.settingsPage != nil)
                 }
                 if !stage.inside || app.settingsPage != nil { SettingsLayer(app: app, size: full, insets: i.filled(full)).zIndex(5) }
@@ -223,11 +223,12 @@ struct TouchPages: View {
                 .accessibilityHidden(!stage.homeShown || app.panel != nil || app.journeying)
                 .knTheme(board.tint, overPicture: picture)
             if let s = app.session { SessionPage(session: s, layout: layout, stage: stage).knTheme(s.host.crystal, overPicture: picture) }
+            if let s = app.consoleSession { ConsolePage(session: s, layout: layout, stage: stage).knTheme(.rubis, overPicture: picture) }
             #if DEBUG
             if let v = app.vitrine { StagePageView(page: v.page, titles: v.titles, layout: layout, stage: stage).knTheme(board.tint, overPicture: picture) }
             #endif
             HomeMenus(app: app, layout: layout).knTheme(board.tint)
-            if app.session == nil { HomeDialogs(app: app, found: found).environment(\.touchLayout, layout).knTheme(board.tint) }
+            if !app.inSession { HomeDialogs(app: app, found: found).environment(\.touchLayout, layout).knTheme(board.tint) }
             PanelLayer(app: app, layout: layout).knTheme(board.tint)
             NoticeLayer(app: app, layout: layout).knTheme(board.tint)
         }
@@ -271,6 +272,10 @@ struct TouchPages: View {
         if let s = app.session {
             return BlockScene(id: s.isVisitor ? s.sceneID : s.host.id, tint: s.host.crystal, alive: true, faded: s.problem != nil, dark: dark,
                               picture: s.isVisitor ? nil : app.store.imagery.cgImage(s.host.id), glow: s.problem?.life)
+        }
+        if let s = app.consoleSession {
+            let over: Bool = if case .ended = s.phase { true } else { false }
+            return BlockScene(id: s.console.id, stele: true, tint: .rubis, alive: true, faded: over, dark: dark, picture: app.store.imagery.cgImage(s.console.id))
         }
         #if DEBUG
         if let v = app.vitrine, let h = board.host {

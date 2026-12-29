@@ -152,6 +152,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/ConnectionStage.swift
       - path: ../macos/KyberNow/Cristal/HomeHero.swift
       - path: ../macos/KyberNow/Cristal/ConsoleManette.swift
+      - path: ../macos/KyberNow/Cristal/ConsolePartie.swift
       - path: ../macos/KyberNow/Cristal/ConsoleReglages.swift
       - path: ../macos/KyberNow/Cristal/ConsoleFeuilles.swift
       - path: ../macos/KyberNow/Cristal/ConsoleModele.swift

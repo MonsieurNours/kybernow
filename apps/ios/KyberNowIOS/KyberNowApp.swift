@@ -144,8 +144,6 @@ struct RootView: View {
             app.consoles.start(t)
         }
         .onChange(of: app.inSession, initial: true) { _, inSession in
-            // Une partie sur console se joue couchée ; un ordinateur, comme on tient l'appareil.
-            Orientation.lockLandscape(app.consoleSession != nil)
             // Mise à jour des Stations : ni bandeau ni vérification en session ; l'avis attend la fin.
             app.store.sessionOpen = inSession
         }
