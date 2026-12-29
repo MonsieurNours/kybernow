@@ -37,6 +37,8 @@ pub(super) struct PadPage {
     under: Option<Mode>,
     /// Depuis quand le bouton Retour est tenu.
     leaving: Option<f64>,
+    /// Ce qui avait le foyer à l'accueil d'une télé.
+    from: String,
 }
 
 impl Ui {
@@ -45,7 +47,7 @@ impl Ui {
         self.close_all();
         let computer = self.machine().name.clone();
         let calibrates = self.world.app.sections.iter().any(|s| s.rows.iter().any(|r| r.key == "hdrcal")) || self.world.app.sections.is_empty();
-        self.pads = Some(PadPage { board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None });
+        self.pads = Some(PadPage { board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None, from: if self.mode == Mode::Home && !self.desk() { self.focus.clone() } else { String::new() } });
         self.mode = Mode::Settings;
         self.pads_focus(FIRST);
     }
@@ -156,7 +158,12 @@ impl Ui {
                 if let Some(m) = p.under {
                     (self.pads, self.mode) = (None, m);
                     self.want = Some("[data-a=essai]".into());
-                } else if self.tele.is_none() && self.pages.is_none() && self.salon.is_none() { self.close_settings() } else {
+                } else if self.tele.is_none() && self.pages.is_none() && self.salon.is_none() {
+                    // Le foyer revient d'où l'on venait : au profil Auto, après son test.
+                    let from = p.from.clone();
+                    self.close_settings();
+                    if self.mode == Mode::Home && !from.is_empty() { (self.want, self.focus) = (Some(format!("[data-id=\"{from}\"]")), from) }
+                } else {
                     self.pads = None;
                     self.want = self.salon.as_ref().map(|p| format!("[data-id=\"{}\"]", p.focus()));
                 }

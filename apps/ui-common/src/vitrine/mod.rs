@@ -313,7 +313,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         (None, at) => p.advance(at.unwrap_or(s.rest)),
     }
     if let Some(n) = p.lost { return Err(format!("page pas encore dans la vitrine : {n}")) }
-    if t.tour { return p.tour() }
+    if t.tour { return p.tour(&t.id) }
     let image = p.photo();
     if let Some(d) = t.out.parent() { let _ = std::fs::create_dir_all(d); }
     image.save_png(&t.out).map_err(|e| e.to_string())

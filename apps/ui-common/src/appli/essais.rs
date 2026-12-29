@@ -816,10 +816,10 @@ fn l_accueil_se_parcourt_aller_et_retour() {
                     assert_eq!(low, many > 1 || extra, "{what} : les autres ordinateurs s'atteignent");
                     for _ in 0..2 {
                         let mut seen = false;
-                        while go(&mut t, Key::Up) { if t.focus() == "connect" { seen = true; assert!(!t.there(".t-page.bas"), "{what} : la page redescend") } }
+                        while go(&mut t, Key::Up) { if matches!(&*t.focus(), "connect" | "computer") { seen = true; assert!(!t.there(".t-page.bas"), "{what} : la page redescend") } }
                         assert!(!t.there(".t-page.bas"), "{what} : en haut, la page est redescendue");
                         let mut n = 1;
-                        while go(&mut t, Key::Down) { seen |= t.focus() == "connect"; n += 1 }
+                        while go(&mut t, Key::Down) { seen |= matches!(&*t.focus(), "connect" | "computer"); n += 1 }
                         assert!(n >= rows.min(3) && t.there(".t-page.bas") == low && seen, "{what} : {n} rangées, {rows} à l'aller");
                     }
                 }
