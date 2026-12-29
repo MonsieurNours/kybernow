@@ -17,7 +17,7 @@ struct HomePhone: View {
 
     var body: some View {
         if let hero = board.hero.map(board.phone) {
-            let zone = PhoneZone(hero: hero, shelf: board.shelf, loin: loin(hero))
+            let zone = PhoneZone(hero: hero, shelf: board.shelf, loin: loin(hero), banner: hero.banner != nil || invite != nil)
             GeometryReader { geo in
                 ScrollView(.vertical) {
                     PhoneStack(viewport: geo.size.height, u: u, zone: zone, top: layout.origin.y + 48 * u, bottom: max(24 * u, layout.insets.bottom - 10 * u)) {
@@ -90,8 +90,8 @@ struct PhoneZone: Equatable {
     /// Hauteur de la zone, place du bloc dedans, ce qui suit, en points des maquettes depuis le haut de la zone.
     let height, center, side, neighbour, dots, text, titles: CGFloat
 
-    init(hero: HomeHero, shelf: TitleStore.Shelf?, loin: String?) {
-        if hero.banner != nil, shelf != nil {
+    init(hero: HomeHero, shelf: TitleStore.Shelf?, loin: String?, banner: Bool) {
+        if banner, shelf != nil {
             (height, center, side, neighbour, dots, text, titles) = (180, 83, 132, 44, 164, 182, 180)
         } else if shelf == nil, !hero.isSilent {
             (height, center, side, neighbour, dots, text, titles) = (300, 144, 248, 98, 304, 336, 108)
@@ -102,6 +102,10 @@ struct PhoneZone: Equatable {
             (height, center, side, neighbour, dots, text, titles) = (232, 112, 196, 66, 230, 250, 108)
         }
     }
+
+    private init(lent: Void) { (height, center, side, neighbour, dots, text, titles) = (288, 148, 228, 98, 283, 304, 0) }
+    /// Un ordinateur prêté.
+    static let lent = PhoneZone(lent: ())
 
     /// Le bloc quand la zone mesure `h` : il rapetisse avec elle.
     func block(in r: CGRect, u: CGFloat) -> CrystalBlock.Place {
@@ -209,7 +213,7 @@ struct PhoneTop: View {
             }
             .disabled(accounts.signingIn)
             Spacer()
-            RoundButton(icon: .reglages, label: Ecran.link("home.settings")) { app.sheet = .appSettings }
+            RoundButton(icon: .reglages, label: Ecran.link("home.settings")) { app.openSettings() }
         }
     }
 }
@@ -223,7 +227,8 @@ struct PhoneBar: View {
     var body: some View {
         VStack(spacing: 4 * u) {
             Rectangle().fill(kn.line).frame(height: 1)
-            HStack(spacing: 0) {
+            // En très grand texte, deux par rangée : aucun mot n'est coupé.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: u > 1.45 ? 2 : Available.extraDisplay ? 4 : 3), spacing: 0) {
                 item(.plus, Ecran.link("tel.add"), Ecran.link("home.add")) { app.add() }
                 item(.code, Ecran.link("tel.join"), Ecran.link("home.join")) { app.join() }
                 item(.scan, Ecran.link("tel.scan"), Ecran.link("phone.home.scan")) { app.scan() }
@@ -264,6 +269,22 @@ private struct Dots: View {
         .frame(maxWidth: .infinity)
         .animation(reduce ? nil : .easeOut(duration: 0.2), value: index)
         .accessibilityHidden(true)
+    }
+}
+
+/// La page d'un ordinateur prêté : le même geste, le bloc à sa place.
+struct PhoneSwipe: View {
+    let board: HomeBoard
+    let app: AppModel
+    let stage: StageDirector
+    let top, height: CGFloat
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            SwipeZone(board: board, app: app, zone: .lent, stage: stage).frame(height: height)
+            if board.items.count > 1 { Dots(count: board.items.count, index: board.index).padding(.top, height - 5 * u) }
+        }
+        .padding(.top, top)
     }
 }
 
@@ -581,15 +602,23 @@ struct PhoneTitles: View {
         }
     }
 
+    private func headRow(_ name: String, all: Bool) -> some View {
+        HStack(spacing: 0) {
+            KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: all ? 1 : 2).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8 * u)
+            HStack(spacing: 4 * u) {
+                if all { KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1) }
+                KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted)
+            }
+        }
+    }
+
     private func head(_ name: String, enabled: Bool) -> some View {
         KNPressable(action: { app.present(.titles(host.id)) }) { _ in
-            HStack(spacing: 0) {
-                KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: 1).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8 * u)
-                HStack(spacing: 4 * u) {
-                    KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1)
-                    KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted)
-                }
+            // « Tout voir » ne tient pas à côté : sa flèche le dit.
+            ViewThatFits(in: .horizontal) {
+                headRow(name, all: true)
+                headRow(name, all: false)
             }
             .padding(.horizontal, 20 * u)
             .frame(height: 44 * u)

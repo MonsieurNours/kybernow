@@ -40,6 +40,8 @@ final class NearDesk: ObservableObject {
     /// se relit toutes les quelques secondes, seuls les vrais changements comptent.
     func begin(_ changes: [AnyPublisher<Void, Never>]) {
         center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        // Une demande frappe, comme celles d'un partage ou d'un prêt (docs/sons.md).
+        center.$request.compactMap { $0?.id }.removeDuplicates().sink { UISounds.shared.play(.knock, id: "near." + $0) }.store(in: &watchers)
         Publishers.MergeMany(changes + [store.objectWillChange.map { _ in () }.eraseToAnyPublisher()])
             .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
             .sink { [weak self] in self?.refresh() }
@@ -89,4 +91,19 @@ final class NearDesk: ObservableObject {
 extension NearWhat {
     /// Ce que l'app sait faire aujourd'hui.
     static let offered: [NearWhat] = [.screen]
+}
+
+extension NearCenter {
+    /// « Appareils acceptés », dans les réglages de l'app.
+    var lines: [AppDesk.Accepted] {
+        accepted.map { c in
+            .init(id: c.id, name: c.from?.name ?? c.computerName,
+                  detail: c.never ? Near.word("accepted_never", ["computer": c.computerName]) : c.from == nil ? Near.word("accepted_here") : Near.word("accepted_from", ["computer": c.computerName]),
+                  icon: c.from == nil ? .displays : .ecranplus)
+        }
+    }
+
+    func drop(_ line: String) {
+        if let c = accepted.first(where: { $0.id == line }) { revoke(c) }
+    }
 }

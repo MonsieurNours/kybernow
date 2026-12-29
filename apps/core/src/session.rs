@@ -3804,6 +3804,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            displays_on: false,
         });
         self.status(Status::Connecting);
         let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, o.kyber.port, o.kyber.holder.clone())?;

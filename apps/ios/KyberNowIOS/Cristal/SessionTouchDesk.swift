@@ -17,8 +17,7 @@ extension SessionController {
     func edit(live: Bool = true, _ change: (inout ConnectionSettings) -> Void) {
         guard !isVisitor else { return }
         let codec = host.settings.codec
-        change(&host.settings)
-        store.update(host)
+        commit { change(&$0.settings) }
         if host.settings.codec != codec { codecOverride = nil }
         guard live else { return }
         engine?.setSettings(engineSettings)
@@ -129,8 +128,11 @@ extension SessionController {
             facts.sizes = .init(options: Self.sizes.enumerated().map { .init(id: $0, title: LinkFormat.dims($1.0, $1.1)) },
                                 selection: Self.sizes.firstIndex { $0.0 == s.customWidth && $0.1 == s.customHeight })
         }
-        // Sans écran virtuel, l'ordinateur garde sa définition.
-        if s.display == .physical { facts.definition.selection = nil; facts.refresh.selection = nil }
+        // Sans écran virtuel, l'ordinateur garde ses écrans : rien ne se choisit, et on dit pourquoi.
+        if s.display == .physical {
+            facts.definition.refuse(SettingsText.ownDefinition)
+            facts.refresh.refuse(SettingsText.ownRefresh)
+        }
         return facts
     }
 
@@ -290,7 +292,7 @@ extension SessionController {
         case let .touch(i): setDirectTouch(i == 1)
         case let .autoKeyboard(on): setAutoKeyboard(on)
         case let .screenPad(i): if (i == 0) != (host.settings.screenPadLayout == .full) { toggleScreenPadLayout() }
-        case let .haptics(on): host.settings.screenPadHaptics = on ? .medium : .off; store.update(host)
+        case let .haptics(on): commit { $0.settings.screenPadHaptics = on ? .medium : .off }
         case let .mouse(i): setMouse(MouseChoice.allCases[i])
         case let .pen(i): if pen.choices.indices.contains(i) { setPenMode(pen.choices[i].mode) }
         case .controlIsCommand, .immersive, .menu: break
@@ -357,9 +359,9 @@ extension SessionController {
         rows.append((t("group.picture"), receivedParts.dropLast().joined(separator: " · ")))
         if let loweredText { rows.append((t("common.resolution"), loweredText)) }
         if let a = audioStats, a.channels > 0 {
-            rows.append((t("group.sound"), String(localized: "tampon \(Format.ms(a.bufferMs)) · sortie \(Format.ms(a.outputMs))")))
+            rows.append((t("group.sound"), String(localized: "tampon \(Moment.ms(a.bufferMs)) · sortie \(Moment.ms(a.outputMs))")))
             let lag = a.bufferMs + a.outputMs - (s?.displayMs ?? 0)
-            rows.append((String(localized: "Synchro"), String(localized: "son \(lag >= 0 ? "+" : "−")\(Format.ms(abs(lag))) après l'image") + (a.gaps > 0 ? " · " + String(localized: "\(a.gaps) trous") : "")))
+            rows.append((String(localized: "Synchro"), String(localized: "son \(lag >= 0 ? "+" : "−")\(Moment.ms(abs(lag))) après l'image") + (a.gaps > 0 ? " · " + String(localized: "\(a.gaps) trous") : "")))
         }
         if let cam = cameraStatsLine { rows.append((t("common.camera"), cam)) }
         func sum(_ f: (VideoStats) -> Int) -> String { "\(statsHistory.reduce(0) { $0 + f($1) })" }
@@ -571,6 +573,7 @@ extension SessionController {
         case .microphone: toggleMicrophone()
         case .camera: toggleCamera()
         case .stopRecording: if !isGuest { toggleRecording() }
+        case .rest: break
         // Rendre ou se déconnecter ne font pas la même chose : le panneau le dit avant.
         case .giveBack: openPanel(.end)
         case .end:

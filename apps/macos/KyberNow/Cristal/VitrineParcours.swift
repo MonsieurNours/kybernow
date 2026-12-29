@@ -18,11 +18,14 @@ enum VitrineParcours {
         FoundComputers.demo = []
         j.close()
         app.welcome.hide()
+        #if os(macOS)
         app.updateReady = false
-        (app.lending, app.lendBack, app.borrowPassword) = (nil, nil, nil)
-        for c in app.borrowed.computers { app.borrowed.remove(c) }
+        app.lendBack = nil
         UpdateChannels.shared.available = nil
         UpdateChannels.shared.news = []
+        #endif
+        (app.lending, app.borrowPassword) = (nil, nil)
+        for c in app.borrowed.computers { app.borrowed.remove(c) }
         (app.welcome.away, store.stationNotice, store.stationConfirm) = (nil, nil, nil)
         store.stationTasks = [:]
         store.stationBannerFollow = []
@@ -34,7 +37,11 @@ enum VitrineParcours {
 
         func nobody() { app.accounts.setDemo(name: "", email: "") }
         func share(_ code: String = "", _ e: ShareJoinError? = nil) {
+            #if os(macOS)
             let m = ShareJoinModel { DisplayInfo.shareScreen(nil) }
+            #else
+            let m = ShareJoinModel { DeviceDisplay.shareScreen() }
+            #endif
             m.name = "Camille"
             if let e { m.demoFailed(code: code, e) } else { m.code = code }
             j.pose(share: m)
@@ -115,11 +122,13 @@ enum VitrineParcours {
         case "bienvenue.ordi.m7":
             station("main"); station("studio")
             store.stationNotice = StationNotice(lines: ["main", "studio"].map { .init(hostID: d.id($0), name: d.name($0), version: "0.91") }, app: "0.91")
+        #if os(macOS)
         case "bienvenue.ordi.m8":
             station("studio")
             UpdateChannels.shared.available = "0.91"
             UpdateChannels.shared.news = ["addingAComputerTakesA", "aFailedConnectionSaysWhy", "theTvConnectsToYour"].map { Ecran.link("start.update.\($0)") }
             app.updateReady = true
+        #endif
         default: return false
         }
         return true

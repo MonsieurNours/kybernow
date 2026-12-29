@@ -9,9 +9,11 @@ import SwiftUI
 enum VitrineReglages {
     private static var fr: Bool { LanguageChoice.effective == "fr" }
 
+    #if os(macOS)
     static func scene(_ id: String, _ d: VitrineData) -> VitrineScene? {
         id.hasPrefix("computer.") ? computer(String(id.dropFirst(9)), d) : app(String(id.dropFirst(9)))
     }
+    #endif
 
     // MARK: Un ordinateur
 
@@ -66,11 +68,22 @@ enum VitrineReglages {
 
     private static func rate(_ place: Double, _ top: Double) -> Int { max(5, Int((5 * pow(top / 5, place / 1000) / 5).rounded()) * 5) }
 
+    /// Une rubrique, ses valeurs, et où sa page est défilée.
+    struct Pose { var desk: ComputerDesk, section: RgSection, scroll: RgScroll, query: String }
+
+    #if os(macOS)
     private static func computer(_ id: String, _ d: VitrineData) -> VitrineScene? {
-        let key = id.hasPrefix("mac.") ? "studio" : id.hasPrefix("studio.") || id.hasPrefix("image.av1") ? "montage" : id.hasPrefix("eteint.") || id.hasPrefix("grenier.") ? "attic" : "main"
         if id.hasPrefix("test") && id != "test.applique" || id == "grenier.test" { return test(id, d) }
+        return pose(id, d).map { VitrineScene(view: AnyView(ShowComputer(desk: $0.desk, section: $0.section, scroll: $0.scroll, query: $0.query)), wait: 700) }
+    }
+    #endif
+
+    /// `screen` : au téléphone, son écran, ses mots, et le relais d'office.
+    static func pose(_ id: String, _ d: VitrineData, phone: Bool = false) -> Pose? {
+        let key = id.hasPrefix("mac.") ? "studio" : id.hasPrefix("studio.") || id.hasPrefix("image.av1") ? "montage" : id.hasPrefix("eteint.") || id.hasPrefix("grenier.") ? "attic" : "main"
         var k = base(key, d), section = RgSection.image, scroll = RgScroll.by(0), query = ""
         k.settings.hdr = key != "montage"
+        if phone { asPhone(&k) }
         let now = { (k: ComputerDesk) in k.picture.mbps }
         switch id {
         case "image", "mac.image", "studio.image", "grenier.image": break
@@ -84,7 +97,8 @@ enum VitrineReglages {
             if id.hasSuffix("2") { k.settings.hdr = false }
         case "image.pyrowave", "image.relais", "image.relais.2":
             if id != "image.pyrowave" { k.link = .relay }
-            hand(&k) { $0.codec = .pyrowave; $0.bitrateMbps = PyroWaveRules.mbps(width: 2560, height: 1440, refresh: 120, yuv444: false); $0.pyrowaveRateFollows = true }
+            // Au téléphone, déjà relié par le relais, la maquette garde le profil.
+            if !phone || id == "image.pyrowave" { hand(&k) { $0.codec = .pyrowave; $0.bitrateMbps = PyroWaveRules.mbps(width: 2560, height: 1440, refresh: 120, yuv444: false); $0.pyrowaveRateFollows = true } }
             if id.hasSuffix(".2") { scroll = .row("debit") }
         case "image.debit": hand(&k) { $0.bitrateMbps = rate(800, 500) }
         case "image.faible": hand(&k) { $0.bitrateMbps = rate(10, 500) }
@@ -109,6 +123,11 @@ enum VitrineReglages {
             k.settings.autoResult = #"{"at":1798000000,"network":"maison","codec":"hevc","yuv444":false,"width":2560,"height":1440,"refresh":120,"mbps":202,"mode_mbps":185,"reliable":false}"#
             (k.settings.profile, k.settings.codec, k.settings.bitrateMbps) = (.auto, .hevc, 202)
             (k.limit, k.limitDate) = (480, fr ? "28 décembre" : "28 December")
+            if phone {
+                k.settings.autoResult = #"{"at":1798000000,"network":"maison","codec":"hevc","yuv444":false,"width":2622,"height":1206,"refresh":120,"mbps":35,"mode_mbps":35,"reliable":true}"#
+                (k.settings.bitrateMbps, k.settings.transport) = (35, .reliable)
+                (k.limit, k.limitDate) = (90, fr ? "28 décembre · exemple" : "28 December · example")
+            }
             if id == "image.limite" { scroll = .row("debit") }
             if id == "image.net" { hand(&k) { $0.bitrateMbps = rate(990, 500) } }
         case "apps.2": section = .apps; scroll = .by(500)
@@ -170,8 +189,16 @@ enum VitrineReglages {
         default: return nil
         }
         // Un clic du banc a parfois fait défiler la page : la même place ici.
-        if let y = places[id] { scroll = .by(y) }
-        return VitrineScene(view: AnyView(ShowComputer(desk: k, section: section, scroll: scroll, query: query)), wait: 700)
+        if !phone, let y = places[id] { scroll = .by(y) }
+        return Pose(desk: k, section: section, scroll: scroll, query: query)
+    }
+
+    private static func asPhone(_ k: inout ComputerDesk) {
+        (k.device, k.here, k.hereInline) = (.phone, rg("thisPhone"), rg("thisPhoneInline"))
+        k.screen = .init(width: 2622, height: 1206, hz: 120)
+        k.link = .relay
+        k.chosenDevice = "phone"
+        k.first = [k.toggle("clavauto", true) { _ in }]
     }
 
     private static let places: [String: CGFloat] = [
@@ -179,29 +206,45 @@ enum VitrineReglages {
         "image.standard": 193, "image.sur": 679,
     ]
 
-    /// Le test du profil Auto, à une étape ou à sa proposition.
+    #if os(macOS)
     private static func test(_ id: String, _ d: VitrineData) -> VitrineScene? {
+        let page = ShowComputer(desk: testDesk(id, d), section: .image, scroll: .by(id.contains("cable") || id == "grenier.test" ? 98 : 0), query: "")
+        return VitrineScene(view: AnyView(ZStack { page; AutoTestView(facts: testFacts(id, d), picture: d.picture("main")) { _ in }.knTheme(.spectre) }), wait: 900)
+    }
+    private static func testDesk(_ id: String, _ d: VitrineData) -> ComputerDesk {
+        var k = base(id == "grenier.test" ? "attic" : "main", d)
+        if id.contains("cable") || id == "grenier.test" { k.link = .cable }
+        return k
+    }
+    #endif
+
+    /// Le test du profil Auto, à une étape ou à sa proposition.
+    static func testFacts(_ id: String, _ d: VitrineData, phone: Bool = false) -> AutoTestFacts {
         let cable = id.contains("cable") || id == "grenier.test", old = id == "grenier.test", key = old ? "attic" : "main"
         var k = base(key, d)
         if cable { k.link = .cable }
+        if phone { asPhone(&k) }
+        let screen = k.screen
         var f = AutoTestFacts(name: k.name)
         // La page derrière : celle d'« Image », le profil Auto encore à choisir.
-        let step: Int? = ["test": 2, "test.cable.cours": 4][id]
+        let step: Int? = ["test": 2, "test.cable.cours": 4, "test.cours": 4][id]
         let more = fr ? "\u{202F}" : ","
         let wifi = fr ? ["Wi-Fi", "4,8 ms, gigue 1,9 ms", "480 Mbit/s", "HEVC 4K : 240 images/s"] : ["Wi-Fi", "4.8 ms, jitter 1.9 ms", "480 Mbit/s", "HEVC 4K: 240 frames/s"]
+        // Le réseau du téléphone, dans la maquette, est irrégulier.
+        let loose = fr ? ["Wi-Fi", "24 ms, gigue 12 ms", "90 Mbit/s", "HEVC 4K : 240 images/s"] : ["Wi-Fi", "24 ms, jitter 12 ms", "90 Mbit/s", "HEVC 4K: 240 frames/s"]
         let wire = fr ? ["Câble", "1,1 ms, gigue 0,2 ms", "2\(more)350 Mbit/s", "PyroWave 4K : 180 images/s"] : ["Cable", "1.1 ms, jitter 0.2 ms", "2\(more)350 Mbit/s", "PyroWave 4K: 180 frames/s"]
         if let step {
-            f.steps = (0..<5).map { i in AutoTestStep(key: "\(i)", title: k.t("test.etapes.\(i)"), state: i < step ? .done((cable ? wire : wifi)[i]) : i == step ? .running : .waiting) }
+            f.steps = (0..<5).map { i in AutoTestStep(key: "\(i)", title: k.t("test.etapes.\(i)"), state: i < step ? .done((cable ? wire : phone ? loose : wifi)[i]) : i == step ? .running : .waiting) }
         } else {
-            let pyro = cable && !old, mbps = pyro ? PyroWaveRules.mbps(width: 2560, height: 1440, refresh: 120, yuv444: false) : cable ? 275 : 185, tient = cable ? "2\(more)350" : "480"
-            f.choices = [("codec", pyro ? "PyroWave" : "HEVC", k.t("test.pourquoi.codec.\(old ? "non" : pyro ? "pyrowave" : "hevc")")), ("def", "2560 × 1440 · 120 Hz", rg("test.pourquoi.def")),
+            let pyro = cable && !old, mbps = pyro ? PyroWaveRules.mbps(width: screen.width, height: screen.height, refresh: 120, yuv444: false) : cable ? 275 : phone ? 35 : 185, tient = cable ? "2\(more)350" : phone ? "90" : "480", firm = phone && !cable ? 1 : 0
+            f.choices = [("codec", pyro ? "PyroWave" : "HEVC", k.t("test.pourquoi.codec.\(old ? "non" : pyro ? "pyrowave" : "hevc")")), ("def", "\(screen.width) × \(screen.height) · 120 Hz", rg("test.pourquoi.def")),
                          ("debit", RgRate.grouped(mbps) + " Mbit/s", rg("test.pourquoi.debit", ["x": tient])), ("couleurs", "HDR", rg("test.pourquoi.couleurs.0")),
-                         ("transport", rg("value.transport.0"), rg("test.pourquoi.transport.0")), ("adaptatif", rg("yes"), rg("test.pourquoi.adaptatif"))].map { .init(id: $0.0, title: rg("setting.\($0.0).label"), value: $0.1, reason: $0.2) }
+                         ("transport", rg("value.transport.\(firm)"), rg("test.pourquoi.transport.\(firm)")), ("adaptatif", rg("yes"), rg("test.pourquoi.adaptatif"))].map { .init(id: $0.0, title: rg("setting.\($0.0).label"), value: $0.1, reason: $0.2) }
         }
-        let page = ShowComputer(desk: k, section: .image, scroll: .by(cable ? 98 : 0), query: "")
-        return VitrineScene(view: AnyView(ZStack { page; AutoTestView(facts: f, picture: d.picture("main")) { _ in }.knTheme(.spectre) }), wait: 900)
+        return f
     }
 
+    #if os(macOS)
     private struct ShowComputer: View {
         let desk: ComputerDesk
         let section: RgSection
@@ -283,5 +326,6 @@ enum VitrineReglages {
                 .knTheme(.spectre)
         }
     }
+    #endif
 }
 #endif

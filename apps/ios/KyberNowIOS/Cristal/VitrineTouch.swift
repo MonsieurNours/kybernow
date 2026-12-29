@@ -67,6 +67,8 @@ enum TouchVitrine {
         app.vitrineInstant = nil
         app.vitrine = nil
         app.vitrineSession = nil
+        app.vitrineSettings = nil
+        VitrineParcours.rest(app)
         KNFonts.plainSpaces = s.ecran.hasPrefix("session.")
         app.vitrineBanner = nil
         TouchVitrineState.reset()
@@ -80,11 +82,12 @@ enum TouchVitrine {
         app.stage.driver.block.pose(beam: 0, opening: 0)
         data.fill(app)
         guard let wait = pose(s.ecran, app: app, data: data) else { return false }
+        _ = KNTextLayout.cuts.take()
         app.vitrineInstant = s.instant ?? 100_000
         app.vitrineTurned = false
         app.vitrineTurned = await !turn(s.ecran)
         try? await Task.sleep(for: .milliseconds(Double(env["KYBERNOW_VITRINE_ATTENTE"] ?? "") ?? Double(wait)))
-        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: app.vitrineTurned ? Data("tournee".utf8) : nil) }
+        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: Data(((app.vitrineTurned ? ["tournee"] : []) + KNTextLayout.cuts.take().map { "coupe\t" + $0 }).joined(separator: "\n").utf8)) }
         return true
     }
 
@@ -109,7 +112,7 @@ enum TouchVitrine {
         func away(_ key: String) { app.store.setDemoStatus(HostStatus(online: true, info: nil, away: true), for: d.id(key)) }
         pick("main")
         // Les ordinateurs de la maquette, dans son ordre : quatre au téléphone, hors de chez soi ; ceux de chez soi sur iPad.
-        let phone = id.hasPrefix("phone.") || id.contains(".tel."), keys = phone ? ["main", "studio", "montage", "attic"] : ["main", "studio", "attic"]
+        let phone = id.hasPrefix("phone.") || id.contains(".tel."), keys = id.hasPrefix("compte.") ? ["main", "studio", "attic"] : phone ? ["main", "studio", "montage", "attic"] : ["main", "studio", "attic"]
         app.store.hosts.filter { h in !keys.contains { d.id($0) == h.id } }.forEach { app.store.remove($0) }
         for (i, key) in keys.enumerated() {
             guard var h = app.store.host(d.id(key)) else { continue }
@@ -138,12 +141,16 @@ enum TouchVitrine {
             return 500
         }
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
-        if !phone, id.hasPrefix("bienvenue.m") {
-            app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(station: StationInfo(version: "0.90", updateAvailable: true, updateVersion: "0.91", installable: true, requiresSetup: false))), for: d.id("studio"))
-        }
         if full.hasPrefix("session.") {
             app.vitrineSession = TouchVitrineSession.scene(full, d)
             return app.vitrineSession == nil ? nil : 500
+        }
+        if full.hasPrefix("phoneset.") {
+            app.vitrineSettings = TouchVitrineSettings.scene(full, d)
+            return app.vitrineSettings == nil ? nil : 700
+        }
+        if !phone, id.hasPrefix("bienvenue.m") {
+            app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(station: StationInfo(version: "0.90", updateAvailable: true, updateVersion: "0.91", installable: true, requiresSetup: false))), for: d.id("studio"))
         }
         switch id {
         case "phone.accueil", "bienvenue.h": break
@@ -233,7 +240,29 @@ enum TouchVitrine {
         case "ajouter.f4": return session(.problem(.stopped(name, reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": name]), again: {}, home: home)))
         case "ajouter.p1": app.homePage = .password(d.id("main"))
         case "ajouter.p2": app.homePage = .reinstalled(d.id("main"))
-        default: return nil
+        case "ajouter.a4": app.journey.pose(.scan)
+        case _ where id.hasPrefix("pret.ami.tel."):
+            let what = String(id.dropFirst("pret.ami.tel.".count))
+            if let page = VitrinePret.page(what, d.game("cap")) { return session(page) }
+            // Le préavis, sur l'image du jeu. Le lanceur et l'écran couvert sont à la Station.
+            if what == "preavis" {
+                app.vitrineSession = TouchVitrineSession(picture: d.game("cap"), handle: false, notice: AnyView(LendLeaving(notice: LendNotice(reason: .takenBack, at: Date().addingTimeInterval(117.6)), host: "Camille")))
+                app.stage.demo(home: false)
+                return 500
+            }
+            guard VitrinePret.home("pret.ami.ordi." + what, app, d) else { return nil }
+            app.launched = true
+        case _ where id.hasPrefix("pret.hote.tel."):
+            guard VitrinePret.home(id.replacingOccurrences(of: ".tel.", with: ".app."), app, d) else { return nil }
+            app.launched = true
+        default:
+            // Les parcours : les mêmes valeurs que sur le Mac.
+            var key = full
+            for form in ["tel", "couche", "tabp", "tab"] { key = key.replacingOccurrences(of: ".\(form).", with: ".ordi.") }
+            guard VitrineParcours.pose(key, app, d) else { return nil }
+            app.launched = true
+            // Le bloc finit de s'éteindre ou de s'allumer.
+            return 1200
         }
         return 500
     }

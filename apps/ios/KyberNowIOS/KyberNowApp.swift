@@ -19,6 +19,7 @@ struct KyberNowApp: App {
         DispatchQueue.global(qos: .userInitiated).async { DecoderCapabilities.prepare() }
         // Câble Ethernet ou non (« Auto » et PyroWave, docs/pyrowave-client-apple.md).
         NetworkLink.start()
+        UISounds.shared.prepare()
     }
 
     var body: some Scene {
@@ -113,26 +114,8 @@ struct RootView: View {
     var body: some View {
         RootStage(app: app)
         .hdrCalibrationCover(isPresented: $app.calibrating)
-        // Le panneau du test du profil Auto, ouvert depuis l'accueil.
-        .modifier(AutoTestPresenter(model: app.autoTest, origin: .home))
-        // Accueil au premier lancement, « Hors de chez vous ? » (WelcomeViews.swift).
-        .modifier(WelcomePresenter(app: app, welcome: app.welcome))
-        .sheet(item: $app.sheet) { sheet in
-            Group { switch sheet {
-            case let .addHost(candidate): AddHostView(link: candidate)
-            case .scan: AddHostView(link: nil, scan: true)
-            case let .join(link): JoinView(link: link)
-            case let .settings(id): SettingsView(hostID: id)
-            case .appSettings: AppSettingsView()
-            case let .invite(invite): InviteView(invite: invite)
-            case let .borrowPassword(id):
-                if let computer = app.borrowed.computer(id) { BorrowPasswordView(computer: computer) }
-            case let .consoleSettings(id):
-                if let console = app.playstation.console(id) { ConsoleSettingsView(console: console, store: app.playstation) }
-            } }
-            // Ces écrans attendent leur refonte : ils sont dessinés pour le fond sombre.
-            .preferredColorScheme(.dark)
-        }
+        // Le test du profil Auto, par-dessus l'accueil ou les réglages.
+        .modifier(AutoTestPresenter(model: app.autoTest))
         .confirmationDialog(app.removing?.question ?? "", isPresented: Binding(get: { app.removing != nil }, set: { if !$0 { app.removing = nil } }), titleVisibility: .visible) {
             Button(StationText.removeConfirm, role: .destructive) { if let r = app.removing { app.remove(r) } }
             Button(StationText.cancel, role: .cancel) {}
@@ -155,20 +138,19 @@ struct RootView: View {
         } message: { _ in
             Text("Une session peut consommer plusieurs gigaoctets par heure sur votre forfait.")
         }
-        // Consoles PlayStation : l'association (compte PSN, puis le code de la console).
-        .sheet(item: Binding(get: { app.playstation.pairing }, set: { app.playstation.pairing = $0 })) { target in
-            PairConsoleSheet(target: target, store: app.playstation)
+        // Consoles PlayStation : l'association (compte PSN, puis le code de la console), demandée de partout.
+        .onChange(of: app.playstation.pairing?.id, initial: true) { _, id in
+            guard id != nil, let t = app.playstation.pairing else { return }
+            app.playstation.pairing = nil
+            app.consoles.start(t)
         }
-        // Après une mise à jour de l'app : les Stations à mettre à jour aussi
-        // (LinkUI.swift), sur l'accueil seulement.
-        .modifier(StationNoticePresenter(store: app.store, free: app.launched && app.sheet == nil && !app.inSession))
         .onChange(of: app.inSession, initial: true) { _, inSession in
             sessionChanged(inSession)
         }
     }
 
     private func sessionChanged(_ inSession: Bool) {
-        // Une partie sur console se joue couchée ; un ordinateur, comme on tient l'appareil, sauf avec la manette à l'écran.
+        // Comme on tient l'appareil, sauf avec la manette à l'écran.
         if let lock = HomeRules.locksLandscape(session: app.session != nil, console: app.consoleSession != nil) { Orientation.lockLandscape(lock) }
         // Une partie sur console : rien n'est demandé aux ordinateurs pour leurs titres.
         Titles.pause(app.consoleSession != nil)

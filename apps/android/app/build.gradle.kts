@@ -99,6 +99,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Les sons s'ouvrent sur place, sans copie.
+    androidResources { noCompress += "flac" }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -145,6 +147,7 @@ val knAssets by tasks.registering(Gather::class) {
         // Le bloc : textures de 960 pixels, et de 480 sur un téléviseur ; les images fixes servent aux deux.
         "bloc" to webp("plongee/textures/960") + webp("plongee/images") + webp("stele"),
         "bloc480" to webp("plongee/textures/480"),
+        "sons" to repository.resolve("brand/v3/produits/sons").listFiles { f -> f.extension == "flac" }.orEmpty().sorted(),
     ))
     from.from(plan.map { it.values.flatten() })
 }

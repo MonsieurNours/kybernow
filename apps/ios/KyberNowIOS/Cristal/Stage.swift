@@ -30,6 +30,9 @@ final class StageDirector: ObservableObject {
     /// Cet appareil est un écran de plus : le côté où il est posé, par où l'image entre et sort.
     private var side: NearPlace?
     private var size = CGSize.zero
+    /// Le lancement : l'image fixe du système s'anime ; nil : c'est fait.
+    private var launch: CrystalBlock.Place?
+    private var launched = false
 
     init() {
         driver = BlockDriver()
@@ -40,6 +43,7 @@ final class StageDirector: ObservableObject {
 
     func show(_ s: BlockScene) {
         scene = s
+        if launch != nil { return }
         driver.show(s, at: page ?? home, animated: !still, entry: entry)
         entry = nil
     }
@@ -48,7 +52,7 @@ final class StageDirector: ObservableObject {
     func homePlace(_ p: CrystalBlock.Place, moving: Bool = false) {
         guard p.side > 1 else { return }
         home = p
-        guard page == nil, !inside else { return }
+        guard page == nil, !inside, launch == nil else { return }
         driver.show(scene, at: p, animated: false, glide: moving && !still)
     }
 
@@ -62,7 +66,38 @@ final class StageDirector: ObservableObject {
         page = p
         if let p, let old, old.x == p.x, old.y == p.y, old.side == p.side { return }
         if p == nil, old == nil { return }
+        // Pendant le lancement, il y ira de lui-même.
+        if launch != nil { return }
         driver.show(scene, at: p ?? home, animated: false, glide: moving && !still)
+    }
+
+    // MARK: Le lancement
+
+    /// Du bloc éteint de l'image fixe à l'accueil, en 640 ms (docs/refonte-0.90/DEMARRAGE.md) :
+    /// il s'allume, le trait passe, il rejoint sa place, l'accueil paraît. `first` : aucun ordinateur
+    /// encore, il reste éteint. Un parcours ou une session qui commence prend la suite aussitôt.
+    func begin(at place: CrystalBlock.Place, first: Bool, calm: Bool) {
+        guard !launched else { return }
+        launched = true
+        guard !still, !calm, !inside else { return }
+        launch = place
+        homeShown = false
+        var off = scene
+        (off.alive, off.beam, off.opening) = (false, 0, 0)
+        driver.show(off, at: place, animated: false)
+        func after(_ ms: Double, _ run: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { [weak self] in if self?.launch != nil { run() } }
+        }
+        if !first {
+            after(1) { [self] in driver.block.setLife(scene.life, ms: 200) }
+            after(90) { [self] in driver.block.beam(1, ms: 240) }
+        }
+        after(first ? 120 : 200) { [self] in
+            launch = nil
+            driver.show(scene, at: page ?? home, animated: false, glide: true, ms: 360)
+            if !first { driver.block.beam(scene.beam, ms: 300) }
+            withAnimation(.linear(duration: 0.4).delay(0.04)) { homeShown = true }
+        }
     }
 
     // MARK: Entrer, sortir
@@ -70,6 +105,10 @@ final class StageDirector: ObservableObject {
     func sessionBegins() {
         gate.begins()
         (left, failed, side) = (nil, false, nil)
+        if launch != nil {
+            launch = nil
+            driver.show(scene, at: page ?? home, animated: false, glide: true)
+        }
         withAnimation(.linear(duration: 0.18)) { homeShown = false }
     }
 
@@ -85,12 +124,14 @@ final class StageDirector: ObservableObject {
         driver.block.setStage(video)
         driver.block.open()
         driver.block.videoReady()
+        UISounds.shared.playOwn(.pass)
     }
 
     /// Fin de session : l'image se referme dans le bloc, à sa place de l'accueil.
     /// `then` : une fois l'accueil revenu.
     func leave(video: CGRect, last: CGImage?, then: @escaping () -> Void) {
         left = then
+        UISounds.shared.playOwn(.back)
         let mine = gate.leaves()
         page = nil
         holder = nil
@@ -129,6 +170,7 @@ final class StageDirector: ObservableObject {
         gate.out()
         failed = true
         side = nil
+        UISounds.shared.playOwn(.snag)
         driver.block.close(to: page ?? home)
     }
 
@@ -174,6 +216,7 @@ struct RootStage: View {
     @State private var commands = KNCommands()
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     init(app: AppModel) {
         self.app = app
@@ -192,16 +235,18 @@ struct RootStage: View {
                 KN.Colors.background.color
                 if let s = app.session { SessionView(session: s, size: full, insets: layout.insets).zIndex(0) }
                 #if DEBUG
+                if let s = app.vitrineSettings { TouchVitrineSettingsView(s: s, size: full, insets: layout.insets).zIndex(6) }
                 if let s = app.vitrineSession { TouchVitrineBoard(s: s, size: full, insets: layout.insets).statusBarHidden().persistentSystemOverlays(.hidden).zIndex(4) }
                 #endif
-                if let s = app.consoleSession { PlayStationSessionView(session: s).zIndex(3) }
+                if let s = app.consoleSession { ConsoleSessionView(session: s, size: full, insets: layout.insets).zIndex(0) }
                 CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)
                 // En session, ni accueil ni page : rien ne se redessine au-dessus de l'image.
                 // Un avis de l'app se lit aussi sur l'image ; rien n'y reste monté sans lui.
-                if stage.inside || app.consoleSession != nil, app.toast != nil { NoticeLayer(app: app, layout: layout).zIndex(6).transition(.opacity) }
-                if !stage.inside, app.consoleSession == nil {
-                    TouchPages(app: app, stage: stage, found: found, layout: layout, dark: dark).zIndex(2)
+                if stage.inside, app.toast != nil { NoticeLayer(app: app, layout: layout).zIndex(6).transition(.opacity) }
+                if !stage.inside {
+                    TouchPages(app: app, stage: stage, found: found, layout: layout, dark: dark).zIndex(2).accessibilityHidden(app.settingsPage != nil)
                 }
+                if !stage.inside || app.settingsPage != nil { SettingsLayer(app: app, size: full, insets: i.filled(full)).zIndex(5) }
             }
             // Sa taille est celle de l'écran, quoi qu'elle contienne.
             .frame(width: full.width, height: full.height, alignment: .topLeading)
@@ -214,12 +259,25 @@ struct RootStage: View {
         }
         // Le clavier passe par-dessus : une page qui en a besoin fait elle-même de la place.
         .ignoresSafeArea(.keyboard)
+        .knPlainEdges()
         .environment(\.knCommands, commands)
         #if DEBUG
         .transformEnvironment(\.knFrozen) { if let i = app.vitrineInstant { $0 = i } }
         #endif
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         .onAppear { app.stageAppeared() }
+        .background {
+            // Même centre et même taille que l'image fixe du système.
+            GeometryReader { g in
+                let i = g.safeAreaInsets
+                Color.clear.onAppear {
+                    stage.begin(at: .init(x: i.leading + g.size.width / 2, y: i.top + g.size.height / 2, side: DeviceDisplay.isPad ? 200 : 150),
+                                first: app.store.hosts.isEmpty && app.borrowed.computers.isEmpty && app.playstation.consoles.isEmpty, calm: reduce)
+                }
+            }
+        }
+        // Un parcours avance : la scène le suit.
+        .onReceive(app.journey.objectWillChange) { _ in app.objectWillChange.send() }
     }
 
     private var dark: Bool { scheme == .dark }
@@ -265,12 +323,13 @@ struct TouchPages: View {
     @Environment(\.knCommands) private var commands
 
     var body: some View {
-        let board = HomeBoard(app: app, found: found, dark: dark || console)
+        let board = HomeBoard(app: app, found: found, dark: dark)
         let scene = scene(board), picture = scene.picture != nil
         ZStack(alignment: .topLeading) {
+            steps.knTheme(app.journeying ? .spectre : board.tint, overPicture: picture)
             home(board)
-                .opacity(stage.homeShown ? 1 : 0)
-                .allowsHitTesting(stage.homeShown && !settling)
+                .opacity(stage.homeShown && !app.journeying ? 1 : 0)
+                .allowsHitTesting(stage.homeShown && !settling && !app.journeying)
                 .environment(\.knDefaultKeys, stage.homeShown && !settling && !app.windowOpen)
                 .onChange(of: board.current?.id) { _, id in
                     guard let id, id != app.selected else { return }
@@ -282,10 +341,12 @@ struct TouchPages: View {
                 .accessibilityHidden(!stage.homeShown || app.windowOpen)
                 .knTheme(board.tint, overPicture: picture)
             if let s = app.session { SessionPage(session: s, layout: layout, stage: stage).knTheme(s.host.crystal, overPicture: picture) }
+            if let s = app.consoleSession { ConsolePage(session: s, layout: layout, stage: stage).knTheme(.rubis, overPicture: picture) }
             #if DEBUG
             if let v = app.vitrine { StagePageView(page: v.page, titles: v.titles, layout: layout, stage: stage).knTheme(board.tint, overPicture: picture) }
             #endif
             HomeMenus(app: app, layout: layout).knTheme(board.tint)
+            if !app.inSession { HomeDialogs(app: app, found: found).environment(\.touchLayout, layout).knTheme(board.tint) }
             PanelLayer(app: app, layout: layout).knTheme(board.tint)
             NearSheets(near: app.near, app: app, layout: layout).knTheme(board.tint)
             NoticeLayer(app: app, layout: layout).knTheme(board.tint)
@@ -295,11 +356,18 @@ struct TouchPages: View {
         .task(id: "\(app.welcome.pairedPending?.uuidString ?? "")|\(board.host?.id.uuidString ?? "")|\(board.hero?.banner != nil)") {
             if let h = board.host { app.welcome.revealPaired(h, stationBanner: app.store.stationBanner(h) != nil) }
         }
-        // L'écran d'une console est fait pour le fond sombre.
-        .environment(\.colorScheme, dark || console ? .dark : .light)
+        .environment(\.colorScheme, dark ? .dark : .light)
     }
 
-    private var console: Bool { app.session == nil && app.playstation.console(app.selected ?? UUID()) != nil }
+    /// Le premier lancement, puis un parcours : à la place de l'accueil.
+    @ViewBuilder private var steps: some View {
+        if app.session == nil {
+            if let p = app.journey.page { TouchJourney(model: app.journey, page: p, app: app, found: found, accounts: app.accounts, layout: layout, stage: stage).transition(.opacity) }
+            else if app.welcome.showing, app.launched { TouchWelcome(welcome: app.welcome, app: app, accounts: app.accounts, found: found, layout: layout, stage: stage).transition(.opacity) }
+        }
+    }
+
+    private static let nowhere = UUID()
 
     @ViewBuilder private func home(_ board: HomeBoard) -> some View {
         switch app.homePage {
@@ -310,6 +378,7 @@ struct TouchPages: View {
         default:
             Group {
                 if board.empty { TouchEmpty(app: app, accounts: app.accounts, found: found.newcomers(app.store).first, layout: layout, stage: stage) }
+                else if let facts = board.lent { HomeLent(facts: facts, board: board, app: app, layout: layout, stage: stage) }
                 else if layout.isPhone { HomePhone(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
                 else if layout.form == .lying { HomeLying(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
                 else { HomeTablet(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
@@ -323,13 +392,28 @@ struct TouchPages: View {
             return BlockScene(id: s.isVisitor ? s.sceneID : s.host.id, tint: s.host.crystal, alive: true, faded: s.problem != nil, dark: dark,
                               picture: s.isVisitor ? nil : app.store.imagery.cgImage(s.host.id), glow: s.problem?.life)
         }
+        if let s = app.consoleSession {
+            let over: Bool = if case .ended = s.phase { true } else { false }
+            return BlockScene(id: s.console.id, stele: true, tint: .rubis, alive: true, faded: over, dark: dark, picture: app.store.imagery.cgImage(s.console.id))
+        }
         #if DEBUG
         if let v = app.vitrine, let h = board.host {
             let problem: SessionProblem? = if case let .problem(p) = v.page { p } else { nil }
             return BlockScene(id: h.id, tint: h.crystal, faded: problem != nil, dark: dark, picture: v.picture ?? app.store.imagery.cgImage(h.id), glow: problem?.life)
         }
         #endif
+        if app.journeying {
+            var s = BlockScene(id: Self.nowhere, alive: false, dark: dark)
+            if let p = app.journey.page {
+                s.beam = p.beam
+                // L'ordinateur vient d'être ajouté, ou le compte d'arriver : sa dernière image.
+                if p == .added || p == .connected { (s.alive, s.picture) = (true, (app.journey.added ?? app.store.ordered.first?.id).flatMap { app.store.imagery.cgImage($0) }) }
+                if p == .accessGranted { s.glow = 0.5 }
+            } else if app.welcome.page == .intro { (s.alive, s.beam, s.opening, s.picture) = (true, 1, 0.105, KNImages.shared.image("bienvenue")) }
+            return s
+        }
         guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: dark) }
+        if board.lent?.dark == true { s.alive = false }
         switch app.homePage {
         case .password, .reinstalled: (s.alive, s.faded) = (true, true)
         default: break
@@ -344,7 +428,7 @@ private struct HomeKeys: View {
     let board: HomeBoard
     var body: some View {
         ZStack {
-            Button("Réglages") { if let h = board.host { app.openSettings(h) } else { app.sheet = .appSettings } }.keyboardShortcut(",", modifiers: .command)
+            Button("Réglages") { if let h = board.host { app.openSettings(h) } else { app.openSettings() } }.keyboardShortcut(",", modifiers: .command)
             Button(LinkText.addTitle) { app.add() }.keyboardShortcut("n", modifiers: .command)
             Button("Ordinateur précédent") { move(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("Ordinateur suivant") { move(1) }.keyboardShortcut(.rightArrow, modifiers: [])

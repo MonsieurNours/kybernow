@@ -50,7 +50,14 @@ struct Flow: Layout {
 struct PictureFacts {
     struct Dial { var auto: Bool; var help: String; var value: Double; var spoken: String }
     struct Toggle { var on: Bool; var help: String; var enabled = true; var warns = false }
-    struct Pick<ID: Hashable> { var options: [PanelChoice<ID>.Option]; var selection: ID?; var help = ""; var warns = false }
+    struct Pick<ID: Hashable> {
+        var options: [PanelChoice<ID>.Option]; var selection: ID?; var help = ""; var warns = false
+        /// Plus rien à choisir, et pourquoi.
+        mutating func refuse(_ why: String) {
+            (selection, help) = (nil, why)
+            for i in options.indices { options[i].refused = why }
+        }
+    }
 
     /// Le profil choisi, ou celui dont on est parti quand `changed` n'est pas nul.
     var profile: Int?
@@ -218,12 +225,13 @@ struct PicturePanel: View {
 
     /// Une rangée à choix ; dans une fenêtre étroite, le choix passe dessous.
     @ViewBuilder private func wide(_ name: String, _ pick: PictureFacts.Pick<Int>, _ go: @escaping (Int) -> Void) -> some View {
+        let why = pick.help.isEmpty ? nil : pick.help
         if touch != nil {
-            PanelStack(name: name, low: true) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
+            PanelStack(name: name, help: why, low: true) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
         } else if narrow, pick.options.count > 3 {
-            PanelStack(name: name) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
+            PanelStack(name: name, help: why) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
         } else {
-            PanelRow(name: name) { PanelChoice(label: name, options: pick.options, selection: pick.selection, pick: go).fixedSize() }
+            PanelRow(name: name, help: why) { PanelChoice(label: name, options: pick.options, selection: pick.selection, pick: go).fixedSize() }
         }
     }
 }

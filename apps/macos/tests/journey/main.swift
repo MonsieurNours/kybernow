@@ -58,13 +58,15 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
         _ = await until { Fake.asked == [a.address] }
         (j.username, j.password) = ("compte de A", "secret de A")
         j.open(b)
-        check("la page est neuve : l'adresse du lien, on la cherche", j.page == .address && j.address == b.address && j.busy)
+        check("la page est neuve : l'adresse du lien, et rien ne part encore", j.page == .address && j.address == b.address && !j.busy)
         check("ni code ni identifiant de l'autre", j.code.isEmpty && j.username.isEmpty && j.password.isEmpty)
         first.status = [.accepted(username: "a", password: "a")]
-        check("le lien mène à son identifiant", await until { j.page == .credentials } && j.name == "B")
-        try? await Task.sleep(for: .milliseconds(100))
-        check("l'accord donné à l'autre n'y change rien", j.page == .credentials && j.name == "B" && app.store.hosts.isEmpty)
+        try? await Task.sleep(for: .milliseconds(150))
+        check("l'accord donné à l'autre n'y change rien, et le lien attend", j.page == .address && app.store.hosts.isEmpty)
+        j.openAddress()
+        check("son empreinte ne vaut pas confiance : on compare", await until { j.page == .check } && j.seen == "BB")
         j.open(Candidate(name: "C", address: "10.0.0.3", port: 9443, expected: nil))
+        j.openAddress()
         check("rien ne répond : dit sur place", await until { j.error == "start.address.nothingAnswersAtThisAddress" } && j.page == .address)
         j.join(ShareJoinLink())
         let share = j.share!
@@ -72,6 +74,24 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
         check("une demande à rejoindre s'arrête", share.stopped && j.share == nil)
         j.open(LendInvite())
         check("un lien de prêt aussi arrête l'ajout", j.page == nil && j.lent != nil && !j.busy)
+    }
+
+    // Un lien, même avec la bonne empreinte, ne mène jamais au mot de passe ; un QR code lu ici, si.
+    do {
+        let (_, j) = start()
+        let pc = Fake(); pc.print = "BB"
+        Fake.at = [b.address: pc]
+        LinkKind.next = b
+        j.pasteLink(); j.open(link: "kybernow://…")
+        check("collé : la page d'adresse, remplie", j.page == .address && j.address == b.address && !j.busy)
+        j.openAddress()
+        check("puis on compare, sans passer par le mot de passe", await until { j.page == .check })
+        j.add(); j.open(link: "kybernow://…", seen: true)
+        check("QR code lu devant l'ordinateur : son identifiant", await until { j.page == .credentials })
+        LinkKind.next = Candidate(name: "B", address: b.address, port: 9443, expected: "ZZ")
+        j.add(); j.open(link: "kybernow://…", seen: true)
+        check("QR code d'un autre ordinateur : on s'arrête", await until { j.page == .wrong })
+        LinkKind.next = nil
     }
 
     // Une demande expirée ne repart pas seule.
@@ -133,6 +153,24 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
         check("« Annuler » ramène d'où l'on vient", j.page == nil && !app.accounts.signInBusy)
         j.signIn(); j.open(b)
         check("un lien pendant la connexion l'abandonne", j.page == .address && !app.accounts.signInBusy)
+    }
+    // Une réponse qui tarde (mot de passe vérifié, ordinateur d'un ami) n'ouvre rien après un retour en arrière.
+    do {
+        let asked = AskTurn()
+        var opened = 0
+        func verify(_ slow: Duration) {
+            let mine = asked.ask()
+            Task { try? await Task.sleep(for: slow); if asked.current(mine) { opened += 1 } }
+        }
+        verify(.milliseconds(40)); asked.leave()
+        try? await Task.sleep(for: .milliseconds(120))
+        check("revenu en arrière pendant la vérification : rien ne s'ouvre", opened == 0)
+        verify(.milliseconds(80)); asked.leave(); verify(.milliseconds(20))
+        try? await Task.sleep(for: .milliseconds(200))
+        check("redemandé : seule la dernière réponse compte", opened == 1)
+        verify(.milliseconds(10))
+        try? await Task.sleep(for: .milliseconds(80))
+        check("resté sur la page : elle s'ouvre", opened == 2)
     }
     exit(failed == 0 ? 0 : 1)
 }
