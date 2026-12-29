@@ -4001,22 +4001,6 @@
         }
       }
     },
-    "En attente d'un ordinateur…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for a computer…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En attente d'un ordinateur…"
-          }
-        }
-      }
-    },
     "En attente de %@…" : {
       "localizations" : {
         "en" : {
@@ -6349,22 +6333,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les meilleurs réglages pour ce réseau et cet appareil."
-          }
-        }
-      }
-    },
-    "Les ordinateurs trouvés n'ont pas encore la version de KyberNow Station qui accepte les codes : mettez-la à jour sur l'ordinateur." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The computers found do not have the version of KyberNow Station that accepts codes yet: update it on the computer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les ordinateurs trouvés n'ont pas encore la version de KyberNow Station qui accepte les codes : mettez-la à jour sur l'ordinateur."
           }
         }
       }
@@ -13101,6 +13069,166 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus."
+          }
+        }
+      }
+    },
+    "Comparez avec ce qu’affiche Admin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with what Admin shows"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparez avec ce qu’affiche Admin"
+          }
+        }
+      }
+    },
+    "La demande a expiré" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request has expired"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La demande a expiré"
+          }
+        }
+      }
+    },
+    "Personne ne l’a acceptée à temps sur %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody accepted it in time on %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne ne l’a acceptée à temps sur %@."
+          }
+        }
+      }
+    },
+    "Trop de demandes en peu de temps. Réessayez dans une minute." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests in a short time. Try again in a minute."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de demandes en peu de temps. Réessayez dans une minute."
+          }
+        }
+      }
+    },
+    "Choisissez l'ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the computer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez l'ordinateur"
+          }
+        }
+      }
+    },
+    "Il recevra le code, et lui seul." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It will get the code, and only it will."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il recevra le code, et lui seul."
+          }
+        }
+      }
+    },
+    "La Station de %@ n'accepte pas encore les codes : mettez-la à jour sur l'ordinateur, ou passez par son identifiant." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Station on %@ doesn't accept codes yet: update it on the computer, or use its login."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La Station de %@ n'accepte pas encore les codes : mettez-la à jour sur l'ordinateur, ou passez par son identifiant."
+          }
+        }
+      }
+    },
+    "%@ ne présente pas le certificat annoncé : ce n'est peut-être pas votre ordinateur. Rien n'a été gardé." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ doesn't show the certificate it announced: it may not be your computer. Nothing was kept."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne présente pas le certificat annoncé : ce n'est peut-être pas votre ordinateur. Rien n'a été gardé."
+          }
+        }
+      }
+    },
+    "En attente de votre accord sur %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for you to accept on %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de votre accord sur %@…"
+          }
+        }
+      }
+    },
+    "Rien ne répond sur %@. Vérifiez qu'il est allumé, sur le même réseau." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing answers on %@. Check that it is on, on the same network."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien ne répond sur %@. Vérifiez qu'il est allumé, sur le même réseau."
           }
         }
       }

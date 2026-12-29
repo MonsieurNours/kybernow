@@ -404,8 +404,9 @@ final class InputPipeline: @unchecked Sendable {
     }
 
     /// Gâchettes adaptatives, lumière et voyants demandés par un jeu de
-    /// l'ordinateur (docs/dualsense.md) : manette, rapport d'effets (47 octets).
-    var onPadEffect: ((UInt32, [UInt8]) -> Void)? {
+    /// l'ordinateur (docs/dualsense.md) : manette, rapport d'effets (47 octets) ;
+    /// nil : plus aucun jeu ne la tient, elle est à rendre à elle-même.
+    var onPadEffect: ((UInt32, [UInt8]?) -> Void)? {
         get { box.lock.withLock { box.padEffect } }
         set { box.lock.withLock { box.padEffect = newValue } }
     }
@@ -422,7 +423,7 @@ final class InputPipeline: @unchecked Sendable {
         let lock = NSLock()
         var rumble: ((GamepadRumble) -> Void)?
         var connected: (() -> Void)?
-        var padEffect: ((UInt32, [UInt8]) -> Void)?
+        var padEffect: ((UInt32, [UInt8]?) -> Void)?
         var padMotion: ((UInt32, Bool) -> Void)?
         #if os(macOS)
         let pasteboard = NSPasteboard.general
@@ -497,9 +498,9 @@ final class InputPipeline: @unchecked Sendable {
                 }
             },
             on_pad_effect: { ud, pad, report, len in
-                guard let ud, let report else { return }
+                guard let ud else { return }
                 let box = Unmanaged<Callbacks>.fromOpaque(ud).takeUnretainedValue()
-                box.lock.withLock { box.padEffect }?(pad, Array(UnsafeBufferPointer(start: report, count: Int(len))))
+                box.lock.withLock { box.padEffect }?(pad, report.map { Array(UnsafeBufferPointer(start: $0, count: Int(len))) })
             },
             on_pad_motion_wanted: { ud, pad, wanted in
                 guard let ud else { return }

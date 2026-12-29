@@ -1102,6 +1102,10 @@ final class HostStore: ObservableObject {
     /// cache de présence est passé).
     func retry(_ host: Host) async {
         guard looking.insert(host.id).inserted else { return }
+        #if DEBUG
+        // Démonstration : le temps de voir la recherche.
+        if demo { try? await Task.sleep(for: .seconds(4)) }
+        #endif
         await refresh(host, explicit: true)
         looking.remove(host.id)
     }

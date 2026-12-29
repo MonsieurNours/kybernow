@@ -1624,6 +1624,7 @@ pub fn run(args: &[String]) {
     // Quitter l'app termine toutes les sessions, et attend que chaque ordinateur soit prévenu.
     ps.stop_all();
     stop_all(&lives, &wins);
+    pads.give_back();
     for c in pairing.drain(..) {
         c.store(true, Ordering::Relaxed);
     }

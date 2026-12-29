@@ -29,6 +29,27 @@ struct SettingsView: View {
     private var status: HostStatus? { store.status[hostID] }
     private var info: HostInfo? { status?.info }
 
+    /// Retirer cet ordinateur, ou interrompre l'appareil connecté : « Annuler » a le focus.
+    private var question: TVQuestion? {
+        if confirmRemove {
+            return TVQuestion(id: "remove", title: StationText.removeQuestion(hostName), action: StationText.removeConfirm, cancel: StationText.cancel) { yes in
+                confirmRemove = false
+                guard yes else { return }
+                if let host { store.remove(host) }
+                app.selected = store.ordered.first?.id
+                app.screen = .home
+            }
+        }
+        if let c = store.stationConfirm, c.hostID == hostID {
+            return TVQuestion(id: "station", title: c.title, message: c.message, action: c.confirmLabel, cancel: StationText.cancel) { yes in
+                store.stationConfirm = nil
+                guard yes, let host else { return }
+                if c.kind == .restart { store.restartStation(host, force: true) } else { store.updateStation(host, force: true) }
+            }
+        }
+        return nil
+    }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             AmbientBackground()
@@ -38,7 +59,7 @@ struct SettingsView: View {
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
-        .defaultFocus($focus, .section(app.settingsSection))
+        .tvArrives($focus, .section(app.settingsSection))
         .onExitCommand {
             // Retour depuis le panneau : la rubrique choisie ; depuis la liste : l'accueil.
             switch focus {
@@ -50,25 +71,7 @@ struct SettingsView: View {
             section = app.settingsSection
             watchLink()
         }
-        .alert(StationText.removeQuestion(hostName), isPresented: $confirmRemove) {
-            Button(StationText.removeConfirm, role: .destructive) {
-                if let host { store.remove(host) }
-                app.selected = store.ordered.first?.id
-                app.screen = .home
-            }
-            Button(StationText.cancel, role: .cancel) {}
-        }
-        .alert(store.stationConfirm?.title ?? "", isPresented: Binding(get: { store.stationConfirm?.hostID == hostID }, set: { if !$0 { store.stationConfirm = nil } }),
-               presenting: store.stationConfirm) { c in
-            Button(c.confirmLabel, role: .destructive) {
-                store.stationConfirm = nil
-                guard let host else { return }
-                if c.kind == .restart { store.restartStation(host, force: true) } else { store.updateStation(host, force: true) }
-            }
-            Button(StationText.cancel, role: .cancel) { store.stationConfirm = nil }
-        } message: { c in
-            Text(c.message)
-        }
+        .tvAsk(question)
     }
 
     private func content(_ host: Host) -> some View {
