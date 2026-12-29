@@ -48,7 +48,7 @@ final class NearDesk: ObservableObject {
     /// `during` : même pendant une session ouverte sur lui.
     func able(_ h: Host, _ what: NearWhat = .screen, during: Bool = false) -> Bool {
         #if DEBUG
-        if Vitrine.on { return app?.store.status[h.id]?.online == true }
+        if Vitrine.on { return AppModel.shared.store.status[h.id]?.online == true }
         #endif
         guard let app, !app.store.watchOnly(h), let s = app.store.status[h.id], s.online == true else { return false }
         return (during ? s.info?.nearDuring : s.info?.near)?.contains(what) == true
