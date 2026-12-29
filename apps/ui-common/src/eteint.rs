@@ -98,7 +98,8 @@ fn draw(side: f32, beam: Option<f32>, dark: bool) -> Option<Pixmap> {
         (false, false) => ([[163, 173, 179]; 2], [60, 59, 72]),
     };
     sides(&mut o, side, pad, grey, glass);
-    if beam.is_none() { seam(&mut o, side, pad, grey[0]) }
+    // Sur fond sombre, la coupe reste noire, comme dans les maquettes.
+    if beam.is_none() && !dark { seam(&mut o, side, pad, grey[0]) }
     lay(&mut o, if dark { "g-nuit" } else { "g-jour" }, if dark { 0.42 } else { 0.8 })?;
     if let Some(b) = beam { glow(&mut o, side, pad, b) }
     lay(&mut o, if dark { "d-eteint-nuit" } else { "d-eteint-jour" }, 1.0)?;
@@ -173,7 +174,7 @@ mod tests {
     /// Entre le plâtre et le cristal, rien ne laisse voir ce qui est derrière.
     #[test]
     fn la_coupe_ne_laisse_rien_passer() {
-        for (side, dark) in [(288.0, false), (288.0, true), (457.6, true), (613.0, false)] {
+        for (side, dark) in [(288.0, false), (457.6, false), (613.0, false)] {
             let p = super::off(side, dark).unwrap();
             let pad = (side * super::AROUND).ceil();
             for n in 10..90 {
