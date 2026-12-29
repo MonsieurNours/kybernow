@@ -14,6 +14,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 SETUP="$HERE/setup"
 TARGET=x86_64-pc-windows-gnu
+# Les compilations vont toujours dans setup/target, lu plus bas.
+unset CARGO_TARGET_DIR
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
 
