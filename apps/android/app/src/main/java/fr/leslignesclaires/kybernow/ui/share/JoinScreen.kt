@@ -25,6 +25,7 @@ import fr.leslignesclaires.kybernow.core.Invite
 import fr.leslignesclaires.kybernow.core.InviteCode
 import fr.leslignesclaires.kybernow.core.InviteReply
 import fr.leslignesclaires.kybernow.core.JoinReply
+import fr.leslignesclaires.kybernow.core.Late
 import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.PendingBorrow
@@ -120,13 +121,14 @@ fun JoinScreen(
                     adding = true
                     inviteError = null
                     work = scope.launch {
-                        val reply = Invite.redeem(code, password, app.device)
+                        // Annulée pendant l'envoi : l'invitation a pu servir. L'ordinateur est gardé, sans rien ouvrir.
+                        val keep = { r: InviteReply.Added -> r.invited.host(app.hosts.hosts.value, code.computer).also { app.hosts.put(it, r.invited.password) } }
+                        val reply = Late.finish({ Invite.redeem(code, password, app.device) }) { r -> if (r is InviteReply.Added) keep(r) }
                         adding = false
                         when (reply) {
                             is InviteReply.Added -> {
                                 // Gardé comme un ordinateur appairé par code : son compte, son empreinte, son relais.
-                                val host = reply.invited.host(app.hosts.hosts.value, code.computer)
-                                app.hosts.put(host, reply.invited.password)
+                                val host = keep(reply)
                                 invite = null
                                 onInvited(app.hosts.get(host.id) ?: host)
                             }

@@ -59,7 +59,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Un ordinateur à joindre : adresse et port d'Admin, nom, empreinte attendue. */
-data class Target(val address: String, val port: Int, val name: String, val fingerprint: String?)
+data class Target(val address: String, val port: Int, val name: String, val fingerprint: String?) {
+    /** Comme on l'écrirait : « hôte:port », « [IPv6]:port ». */
+    val typed get() = if (address.contains(':') && !address.startsWith("[")) "[$address]:$port" else "$address:$port"
+}
 
 /** Lien d'appairage d'Admin : `kybernow://adresse:port?name=…&fp=sha256:…` (aucun secret). */
 object PairingLink {
@@ -80,8 +83,8 @@ private sealed class Step {
     /** La demande n'a pas abouti. */
     data class Declined(val target: Target, val title: String, val why: String, val known: Boolean = false) : Step()
     data object Scan : Step()
-    /** [friend] : l'ordinateur d'un ami, qui n'est pas dans la liste. */
-    data class Address(val friend: Boolean = false) : Step()
+    /** [friend] : l'ordinateur d'un ami, qui n'est pas dans la liste ; [typed] : l'adresse d'un lien, à confirmer. */
+    data class Address(val friend: Boolean = false, val typed: String = "") : Step()
     /** Premier contact par adresse, ou sans être devant : l'empreinte vue, à confirmer. */
     data class Verify(val target: Target, val seen: String, val friend: Boolean = false) : Step()
     data object Wrong : Step()
@@ -147,9 +150,9 @@ fun AddHostScreen(
         mutableStateOf(
             when {
                 invite != null -> Step.Friend.of(invite)
-                // Un lien ou un QR code n'envoie rien de lui-même : l'identifiant, ou le code si on le demande. Un ordinateur
-                // touché à l'accueil : sa demande part.
-                initial != null -> if (ask) Step.Code(initial) else Step.Account(initial, known = true)
+                // Un lien peut venir de n'importe qui : son adresse d'abord, puis l'empreinte vue d'ici, à comparer à celle
+                // d'Admin. Celle du lien ne prouve rien. Un ordinateur touché à l'accueil : sa demande part.
+                initial != null -> if (ask) Step.Code(initial) else Step.Address(typed = initial.typed)
                 pairConsole != null -> Step.PlayStation
                 inviteUnreadable -> Step.FriendList
                 scan && hasCamera -> Step.Scan
@@ -237,7 +240,7 @@ fun AddHostScreen(
                 t.link("start.scan.scanTheQrCode"), t.link("start.scan.onTheComputerOpenAdmin"), JourneyAct(t.link("start.add.enterAnAddress")) { to(Step.Address()) }, back,
             )
         }
-        is Step.Address -> AddressPage(block, "", busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
+        is Step.Address -> AddressPage(block, st.typed, busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
         is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back)
         Step.Wrong -> WrongPage(block, list, back)
         is Step.Account -> { // Sans empreinte (un lien abîmé ou recopié à la main) : la comparer d'abord. Aucun mot de passe ne part vers un inconnu.

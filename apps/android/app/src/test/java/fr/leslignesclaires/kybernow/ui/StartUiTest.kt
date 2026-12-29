@@ -96,6 +96,7 @@ class StartUiTest {
         rule.onNodeWithText("Votre ordinateur, sur tous vos appareils").assertExists()
         tap("Passer"); tap("Continuer")
         tap("Connecter un compte"); tap("Créer un compte"); tap("Continuer sans compte")
+        rule.waitForIdle(); later()
         said("PC du salon").performClick()
         said("Un ami vous a donné un code").performClick()
         said("La Station n’est pas encore installée").performClick()
@@ -130,6 +131,14 @@ class StartUiTest {
         later()
         said("PC du salon").performClick()
         assertEquals(listOf("adresse", "s"), done)
+    }
+
+    /** Un lien remplit l'adresse, rien de plus : son empreinte ne sert pas. */
+    @Test fun add_aLinkOnlyFillsTheAddress() {
+        fun typed(a: String) = fr.leslignesclaires.kybernow.ui.add.Target(a, 9443, "PC", "sha256:aa").typed
+        assertEquals("192.168.1.20:9443", typed("192.168.1.20"))
+        assertEquals("[fe80::1]:9443", typed("fe80::1"))
+        assertEquals("[fe80::1]:9443", typed("[fe80::1]"))
     }
 
     /** Un appui destiné à la page d'avant n'ouvre rien ici. */

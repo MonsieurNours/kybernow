@@ -41,6 +41,8 @@ import fr.leslignesclaires.kybernow.ui.home.StageActions
 import fr.leslignesclaires.kybernow.ui.home.StageItem
 import fr.leslignesclaires.kybernow.ui.home.Title
 import fr.leslignesclaires.kybernow.ui.home.TvHome
+import fr.leslignesclaires.kybernow.ui.home.startupReveal
+import fr.leslignesclaires.kybernow.ui.cristal.mainButton
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -346,4 +348,18 @@ class RemoteTest {
 
     @Test @Config(qualifiers = "fr-w412dp-h915dp-port-xhdpi")
     fun fenetre_sans_bouton_principal_au_clavier() = fingerThenKeys("Seul") { Dialog(open, "Question", { open = false }, Form.Phone) { fr.leslignesclaires.kybernow.ui.cristal.KButton("Seul", {}) } }
+
+    /** Pendant l'animation du titre, rien n'agit dessous ; la touche relâchée passe l'animation, la suivante agit. */
+    @Test
+    fun demarrage_par_un_titre_ne_prend_aucune_touche() {
+        val s = fr.leslignesclaires.kybernow.ui.home.Startup(fr.leslignesclaires.kybernow.block.CrystalBlockView.Startup.Title)
+        tv { Box(Modifier.startupReveal(s)) { TvButton("Se connecter", { under++ }, Modifier.mainButton()) } }
+        press(Key.DirectionCenter)
+        assertEquals(0, under)
+        assertTrue(s.skipped)
+        s.over = true
+        rule.waitForIdle()
+        press(Key.DirectionCenter)
+        assertEquals(1, under)
+    }
 }

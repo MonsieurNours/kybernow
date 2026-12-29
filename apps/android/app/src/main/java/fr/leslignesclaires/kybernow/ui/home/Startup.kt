@@ -15,11 +15,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -32,6 +39,8 @@ import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Le démarrage (docs/mouvement.md, « Démarrage ») : l'app commence par l'image fixe du système, le bloc éteint au milieu ;
@@ -46,6 +55,11 @@ class Startup(val kind: CrystalBlockView.Startup) {
     /** Tout est en place. */
     var over by mutableStateOf(false)
         internal set
+    /** Un appui pendant l'animation du titre : elle s'arrête là. */
+    var skipped by mutableStateOf(false)
+        internal set
+    /** L'accueil ne répond pas encore : il ne se voit pas, ou un ordinateur s'ouvre par-dessus. */
+    internal val deaf get() = !over && (kind == CrystalBlockView.Startup.Title || seen.value == 0f)
     /** Ce que l'accueil montre de lui, de 0 à 1 ; lu au dessin seulement. */
     internal val seen = Animatable(0f)
 
@@ -67,10 +81,10 @@ fun StartupClock(s: Startup, block: HomeBlock) {
         val first = s.kind == CrystalBlockView.Startup.First
         val (from, to) = if (reduced) 0 to 200 else if (first) 200 to 560 else 330 to 640
         // Un ordinateur à ouvrir : l'accueil attend, et revient s'il y a quelque chose à y lire.
-        if (s.kind == CrystalBlockView.Startup.Title) delay(2500)
+        if (s.kind == CrystalBlockView.Startup.Title) withTimeoutOrNull(2500) { snapshotFlow { s.skipped }.first { it } }
         // Moins les trois images déjà attendues.
-        delay((from - 50).coerceAtLeast(0).toLong())
-        s.seen.animateTo(1f, tween(to - from, easing = if (reduced) LinearEasing else KnTokens.Curves.out))
+        if (!s.skipped) delay((from - 50).coerceAtLeast(0).toLong())
+        if (s.skipped) s.seen.snapTo(1f) else s.seen.animateTo(1f, tween(to - from, easing = if (reduced) LinearEasing else KnTokens.Curves.out))
         s.over = true
         block.started()
     }
@@ -80,7 +94,12 @@ fun StartupClock(s: Startup, block: HomeBlock) {
 @Composable
 fun Modifier.startupReveal(s: Startup?): Modifier = if (s == null || s.over) this else {
     val reduced = LocalReduced.current
-    graphicsLayer { alpha = s.seen.value; translationY = if (reduced) 0f else (1 - s.seen.value) * 10.dp.toPx() }
+    // Rien n'agit sur un accueil qu'on ne voit pas : l'appui, relâché, passe l'animation du titre.
+    pointerInput(s) {
+        awaitPointerEventScope {
+            while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (s.deaf) { e.changes.forEach { it.consume() }; if (e.type == PointerEventType.Release) s.skipped = true } }
+        }
+    }.onPreviewKeyEvent { e -> if (!s.deaf) false else { if (e.type == KeyEventType.KeyUp) s.skipped = true; true } }.graphicsLayer { alpha = s.seen.value; translationY = if (reduced) 0f else (1 - s.seen.value) * 10.dp.toPx() }
 }
 
 /** L'image fixe du système, à l'identique, jusqu'à la première image du bloc : rien ne clignote entre les deux. */

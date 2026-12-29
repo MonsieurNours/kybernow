@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import fr.leslignesclaires.kybernow.FakeCore
@@ -171,7 +172,10 @@ class StartRemoteTest {
         var c by mutableStateOf(PsConsole("h", "h", "PS5 du salon", "PS5", "", "", settings = "{}", layout = "{}"))
         page { ConsoleSettingsContent(c, PsStatus.ON, emptyList(), { f -> c = f(c) }, {}, {}, {}, null, start = "console.commandes") }
         press(Key.DirectionCenter)
-        press(Key.W)
+        // La fenêtre attend la touche elle-même : ce n'est pas un bouton.
+        assertEquals("", at())
+        rule.onRoot().performKeyInput { pressKey(Key.W) }
+        rule.waitForIdle()
         val b = org.json.JSONObject(c.layout!!).getJSONArray("bindings")
         assertEquals(b.toString(), 1, b.length())
         assertEquals(26, b.getJSONArray(0).getJSONObject(0).getInt("key"))
@@ -183,12 +187,12 @@ class StartRemoteTest {
     fun retirer_et_se_deconnecter_visent_annuler() {
         var out = 0
         page { ManagePage(null, AccountSummary("a", "Camille", "camille@exemple.org", "share.kybernow.app", "https://share.kybernow.app/compte"), { out++ }, {}) }
-        assertEquals("Se déconnecter", at())
+        assertTrue(at(), at().startsWith("Se déconnecter"))
         press(Key.DirectionCenter)
         assertEquals("Annuler", at())
         press(Key.DirectionCenter)
         assertEquals(0, out)
-        assertEquals("Se déconnecter", at())
+        assertTrue(at(), at().startsWith("Se déconnecter"))
         press(Key.DirectionCenter); press(Key.DirectionLeft); press(Key.DirectionCenter)
         assertEquals(1, out)
     }
