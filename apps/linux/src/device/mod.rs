@@ -1767,7 +1767,10 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
     let kind = ev.kind();
     let input = matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_KEYUP | sdl::SDL_TEXTINPUT | sdl::SDL_MOUSEMOTION | sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP | sdl::SDL_MOUSEWHEEL);
     let release = kind == sdl::SDL_CONTROLLERBUTTONUP && ev.pad().1 == 0;
-    if !input && !release && kind != sdl::SDL_WINDOWEVENT || crate::crystal::covered(app) {
+    // Le clic pris pour une commande : son relâchement n'appuie sur rien.
+    if kind == sdl::SDL_MOUSEBUTTONUP && std::mem::take(&mut app.ps.released) { return true }
+    let press = matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_MOUSEBUTTONDOWN);
+    if !input && !release && kind != sdl::SDL_WINDOWEVENT || crate::crystal::covered(app) || press && crate::crystal_ps::takes_input(app) {
         return false;
     }
     let wi = if release { app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0) } else if wins.list.len() == 1 { 0 } else { match wins.index_of(ev.window_id()) { Some(i) => i, None => return false } };

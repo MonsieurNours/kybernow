@@ -73,8 +73,8 @@ pub struct ConsolePage {
     searching: bool,
     pub sheet: Sheet,
     pub entry: Entry,
-    /// Le compte choisi pour l'association.
-    account: String,
+    /// Le compte choisi pour l'association ; à « Envoyer », l'appareil.
+    pub account: String,
     look: Look,
     /// La feuille vient de changer.
     change: Option<(f64, bool)>,
@@ -114,6 +114,26 @@ impl Ui {
     /// Comptes et consoles, ou une autre feuille, par-dessus ce qui est montré.
     pub fn open_consoles(&mut self, s: Sheet) {
         self.sheet(s, false);
+    }
+
+    /// La feuille ouverte.
+    pub fn console_sheet(&self) -> Option<Sheet> {
+        self.on_sheet().then_some(self.ps.sheet)
+    }
+    pub fn close_consoles(&mut self) {
+        for k in [Kind::Sheet, Kind::Player] { if self.top() == Some(k) { self.close(k) } }
+    }
+    /// « Réessayer » attend une réponse.
+    pub fn console_searching(&self) -> bool {
+        self.ps.searching
+    }
+    /// Les réglages se ferment.
+    pub fn close_console_settings(&mut self) {
+        if self.ps.at == At::Settings { self.console_act("accueil", ""); }
+    }
+    /// La connexion n'aura pas lieu : la console revient, sans rien dire.
+    pub fn console_left(&mut self) {
+        self.leave_joining();
     }
 
     /// Les réglages de la console montrée, à cette rubrique, sans passage.
@@ -221,7 +241,7 @@ impl Ui {
 
     /// Le code de cet appareil, et combien de temps il vaut ; `None` : il a expiré.
     pub fn receiving(&mut self, code: Option<(String, f64)>) {
-        self.ps.ends = code.as_ref().map(|c| self.now + c.1);
+        self.ps.ends = Some(code.as_ref().map_or(self.now, |c| self.now + c.1));
         self.ps.entry.shown = code.map_or(String::new(), |c| c.0);
     }
     /// Reçu : combien de comptes et de consoles, et la première qui est prête (identifiant, nom).
@@ -278,7 +298,7 @@ impl Ui {
 
     fn pair(&mut self) {
         self.ps.entry = Entry::default();
-        let n = self.world.playstation.accounts.len();
+        let n = vue::free_accounts(self.console(), &self.world.playstation).count();
         self.sheet(if n > 0 { Sheet::Which } else { Sheet::SignIn }, false);
     }
 
@@ -326,12 +346,12 @@ impl Ui {
             "comptesuivant" => if let Some(c) = self.console() { let i = (c.account + 1) % c.accounts.len().max(1); self.account(i) },
             "hdr" => {
                 let Some(c) = self.console_mut() else { return true };
-                c.hdr = !c.hdr;
-                let on = c.hdr;
+                let on = !c.hdr.unwrap_or(false);
+                c.hdr = Some(on);
                 self.sound("notch");
                 self.ask(ConsoleAsk::Hdr { console: id, on });
             }
-            "pc" => { let i = number(); self.ps = ConsolePage::default(); self.show(i, None); self.want = Some(self.main().into()) }
+            "pc" => self.leave_for(number()),
             "console" => self.show_console(&value.to_string()),
             // Associer
             "associer" => { if self.top() == Some(Kind::Player) { self.close(Kind::Player) } self.pair() }
@@ -362,7 +382,10 @@ impl Ui {
                 self.sound("notch");
             }
             // Comptes et consoles
-            "liste" | "ajouter" => self.sheet(Sheet::List, self.on_sheet()),
+            "ajouter" => self.orders.push(Order::Page { name: "ajouter", value: String::new() }),
+            "reglagesapp" => self.orders.push(Order::Page { name: "reglages", value: String::new() }),
+            "adresse" => self.orders.push(Order::Page { name: "console.adresse", value: String::new() }),
+            "liste" => self.sheet(Sheet::List, self.on_sheet()),
             "renommer" | "retirecompte" => {
                 let next = if name == "renommer" { Sheet::Rename } else { Sheet::Remove };
                 let name = self.world.playstation.accounts.iter().find(|a| a.id == value).map_or(String::new(), |a| a.name.clone());
@@ -388,7 +411,7 @@ impl Ui {
             }
             "envoieok" => { self.ps.entry.busy = true; let (device, code) = (self.ps.account.clone(), vue::digits(&self.ps.entry.code)); self.ask(ConsoleAsk::Send { device, code }) }
             "recevoir" => {
-                self.ps.entry = Entry { alone: !self.on_sheet(), ..Entry::default() };
+                (self.ps.entry, self.ps.ends) = (Entry { alone: !self.on_sheet(), ..Entry::default() }, None);
                 self.ask(ConsoleAsk::Receive(true));
                 if !(self.on_sheet() && self.ps.sheet == Sheet::Receive) { self.sheet(Sheet::Receive, false) }
             }
@@ -434,6 +457,13 @@ impl Ui {
         true
     }
 
+    /// De la console à un ordinateur de la liste.
+    fn leave_for(&mut self, i: usize) {
+        self.ps = ConsolePage::default();
+        self.show(i, None);
+        self.want = Some(self.main().into());
+    }
+
     fn account(&mut self, i: usize) {
         let Some(c) = self.console_mut() else { return };
         c.account = i.min(c.accounts.len().saturating_sub(1));
@@ -456,7 +486,7 @@ impl Ui {
     /// Échap, Retour, B. Vrai : c'était pour une console.
     pub(super) fn console_back(&mut self) -> bool {
         if self.mode != Mode::Console || self.top().is_some() { return false }
-        if self.ps.look.listening.is_some() { self.stop_listening() } else if self.ps.at == At::Settings || matches!(self.ps.at, At::Over(_)) { self.console_act("accueil", ""); } else if self.place != Device::Desk { self.go_home() }
+        if self.ps.look.listening.is_some() { self.stop_listening() } else if self.ps.at == At::Settings || matches!(self.ps.at, At::Over(_)) { self.console_act("accueil", ""); } else if self.place != Device::Desk && let Some((i, _)) = self.near().first() { self.leave_for(*i) }
         true
     }
 

@@ -2887,6 +2887,8 @@ pub struct App {
     /// Prêt de l'ordinateur, ami : l'état de chaque ordinateur emprunté (`lend::status`), l'emprunt lancé depuis
     /// l'accueil, les mots de passe non retenus (le temps du lancement), le formulaire du compte d'ami.
     pub lend_live: HashMap<String, LendLive>,
+    /// Prêt, hôte : une demande faite de l'accueil attend la réponse d'Admin.
+    pub lend_home_busy: bool,
     pub borrow: BorrowUi,
     pub lend_passwords: HashMap<String, String>,
     pub friend: FriendForm,
@@ -3154,6 +3156,7 @@ impl App {
             watch_pending: None,
             screens_plan: ScreensPlan::default(),
             join: JoinState::new(),
+            lend_home_busy: false,
             lend_live: HashMap::new(),
             borrow: BorrowUi::default(),
             lend_passwords: HashMap::new(),
@@ -6540,8 +6543,12 @@ impl App {
 
     /// La réponse d'Admin à « Reprendre l'ordinateur » depuis l'accueil : la vue du prêt de l'ordinateur, ou le refus.
     pub fn lend_home_reply(&mut self, host: &str, r: Result<LendHostView, String>) {
+        self.lend_home_busy = false;
         match r {
-            Ok(v) => self.live.entry(host.to_string()).or_default().lend_view = Some(v),
+            Ok(mut v) => {
+                v.keep_relay_since(self.live.get(host).and_then(|l| l.lend_view.as_ref()));
+                self.live.entry(host.to_string()).or_default().lend_view = Some(v);
+            }
             Err(e) => self.toast(e),
         }
     }

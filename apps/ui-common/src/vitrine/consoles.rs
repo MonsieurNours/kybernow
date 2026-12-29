@@ -30,13 +30,14 @@ pub fn consoles() -> Consoles {
     let a = |id: &str, name: &str, consoles: usize| Account { id: id.into(), name: name.into(), consoles };
     let accounts = vec![a("c1", "Camille_K", 2), a("c2", "Leo-du-salon", 1)];
     let prefs = Prefs { keys: keys(), screen: "2560\u{a0}×\u{a0}1440".into(), ..Prefs::default() };
-    let c = |id: &str, name: String, ps4: bool, accounts: Vec<Account>, image: &str, thumb: &str| Console { id: id.into(), name, ps4, power: Power::On, accounts, game: Some(pick("Nuit boréale", "Northern Night")), via: pick("Mac de l’atelier", "Workshop Mac"), picture: Some(image.into()), thumb: Some(thumb.into()), hdr: true, prefs: prefs.clone(), ..Console::default() };
+    let c = |id: &str, name: String, ps4: bool, accounts: Vec<Account>, image: &str, thumb: &str| Console { id: id.into(), name, ps4, power: Power::On, accounts, game: Some(pick("Nuit boréale", "Northern Night")), via: pick("Mac de l’atelier", "Workshop Mac"), picture: Some(image.into()), thumb: Some(thumb.into()), hdr: Some(true), prefs: prefs.clone(), ..Console::default() };
     let d = |id: &str, name: String, tv: bool| Device { id: id.into(), name, tv };
     Consoles {
         list: vec![c("ps5", pick("PS5 du salon", "Living room PS5"), false, accounts.clone(), "img/jeu2.webp", "img/v-jeu2.webp"), c("ps4", pick("PS4 de la chambre", "Bedroom PS4"), true, Vec::new(), "titre-rue.png", "titre-rue.png")],
         accounts,
         devices: vec![d("tele", pick("Télé du salon", "Living room TV"), true), d("port", pick("Portable", "Laptop"), false)],
         browser: false,
+        address: false,
     }
 }
 

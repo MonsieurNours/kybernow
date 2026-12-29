@@ -464,7 +464,8 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         if h.role == Role::Host { c.state.text() } else { c.display.clone() },
         c.os,
         c.name,
-        said.clone().or_else(|| problem(h, true)),
+        // Au bureau, cette ligne est toujours là ; à la télé, quand elle explique un état propre (un ordinateur emprunté).
+        said.clone().or_else(|| problem(h, true)).or_else(|| (h.role == Role::Host && !c.display.is_empty() && matches!(c.state, State::Known(_) | State::Trouble(_))).then(|| html!("<p class=\"d2\">{}</p>", c.display))),
         main,
         second,
         when(said.is_none() && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),

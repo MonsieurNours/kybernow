@@ -223,6 +223,14 @@ impl Front {
                     _ => {
                         // Une lettre avec Ctrl : la recherche (Ctrl K), dans la disposition du clavier.
                         let c = unsafe { sdl::SDL_GetKeyFromScancode(sc) };
+                        // Ctrl V : ce qui est copié va dans le champ.
+                        if c == 'v' as i32 && on(sdl::KMOD_CTRL) && ev.kind() == sdl::SDL_KEYDOWN {
+                            if let Some(t) = sdl::clipboard() {
+                                self.crystal.ui.event(Event::Text(t.trim().to_string()), &mut self.sheet.win, now);
+                                actions.extend(self.crystal.orders(app, session));
+                            }
+                            return true;
+                        }
                         match u32::try_from(c).ok().and_then(char::from_u32).filter(|c| on(sdl::KMOD_CTRL) && c.is_ascii_alphanumeric()) {
                             Some(c) => Key::Char(c),
                             None => return true,
@@ -297,6 +305,6 @@ impl Front {
 
     /// Une session que l'écran montre encore : il s'efface, l'image est dessous.
     pub fn shows(&self, app: &App, s: Option<&SessionUi>) -> bool {
-        crate::crystal::owns(app, s) || s.is_some_and(|s| s.console.is_none() && self.on && !self.crystal.gone())
+        crate::crystal::owns(app, s) || s.is_some() && self.on && !self.crystal.gone()
     }
 }
