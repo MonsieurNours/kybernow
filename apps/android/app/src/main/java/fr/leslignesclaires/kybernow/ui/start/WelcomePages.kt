@@ -44,7 +44,7 @@ import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
 @Composable
 fun WelcomePages(block: HomeBlock?, ui: WelcomeUi, a: WelcomeActions) {
     val t = texts()
-    val mood = when (ui.page) { 0 -> Mood(1.0, 1.0, open = 0.105); 1 -> Mood(size = if (LocalConfiguration.current.let { it.screenWidthDp >= 600 && it.screenHeightDp >= 520 } && !LocalTv.current) JourneyBlock.Small else null); else -> Mood() }
+    val mood = when (ui.page) { 0 -> Mood(1.0, 1.0, open = 0.105); 1 -> Mood(1.0, size = if (LocalConfiguration.current.let { it.screenWidthDp >= 600 && it.screenHeightDp >= 520 } && !LocalTv.current) JourneyBlock.Small else null); else -> Mood() }
     StartPage(block, mood) { x ->
         val tv = x.form == Form.Tv
         val phone = x.form == Form.Phone

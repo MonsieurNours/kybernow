@@ -222,7 +222,7 @@ private fun Cells(code: String, group: Int, size: Float, gap: Float, slots: Int,
             if (i > 0 && i % group == 0) Spacer(Modifier.width((size * 0.3f).dp))
             val here = i == at
             Box(
-                Modifier.size((size * 1.42f).dp, (size * 1.86f).dp).ground(if (typed) p.band else p.relief, CutShape(6.dp), if (bad) p.bad else if (here) p.accent else p.lineStrong, if (here) 2.dp else 1.dp).clearAndSetSemantics { },
+                Modifier.size((size * 1.42f).dp, (size * 1.86f).dp).ground(if (typed) p.band else p.relief, CutShape(6.dp), if (bad) p.bad else if (here) p.accent else p.lineStrong, if (here) 2.dp else if (bad) 1.5.dp else 1.dp).clearAndSetSemantics { },
                 Alignment.Center,
             ) { code.getOrNull(i)?.let { KText(it.toString(), KnStyle.mono(size, 500, 1f, 0f), maxLines = 1, shaded = false) } }
         }

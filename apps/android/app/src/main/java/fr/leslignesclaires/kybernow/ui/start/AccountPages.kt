@@ -162,7 +162,7 @@ fun DeviceAccessPage(block: HomeBlock?, relay: String, step: AccessStep, ask: ()
         val tv = x.form == Form.Tv
         val shown = @Composable { r: AccessRequest ->
             KText(s("thisDevicesCode"), KnStyle.body(if (tv) 26f else 15f), Modifier.padding(bottom = if (tv) 14.dp else 10.dp), LocalCristal.current.muted)
-            Digits(r.code.filter { it.isLetterOrDigit() }, 4, if (tv) 64f else 23f)
+            Digits(r.code.filter { it.isLetterOrDigit() }, 4, if (tv) 64f else if (LocalWide.current) 36f else 23f)
         }
         val cancel = JourneyAct(t.link("start.common.cancel"), go = back)
         val again = JourneyAct(t.link("start.relay.requestAccess"), Kind.Primary, enabled = step.canRequest, go = ask)

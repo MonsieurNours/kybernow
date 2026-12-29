@@ -120,7 +120,7 @@ fun ComparePage(block: HomeBlock?, name: String, code: String, cancel: () -> Uni
         acts = listOf(JourneyAct(t.link("start.common.cancel"), go = cancel), JourneyAct(s("imNotAtTheComputer"), Kind.Bare, go = elsewhere)),
     ) {
         KText(s("thisDevicesCode"), KnStyle.body(if (tv) 26f else 15f), Modifier.padding(bottom = if (tv) 14.dp else 10.dp), LocalCristal.current.muted)
-        Digits(code, 3, if (tv) 64f else if (LocalWide.current) 34f else 29f)
+        Digits(code, 3, if (tv) 64f else if (LocalWide.current) 36f else 29f)
         Waits(s("waitingForYouToAccept", "n" to name), Modifier.padding(top = if (tv) 46.dp else 24.dp), s("youOnlyDoThisOnce"))
     }
 }
