@@ -11,78 +11,6 @@ import SwiftUI
 
 private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.system(key, values) }
 
-@MainActor
-final class FirstRun: ObservableObject {
-    enum Page: Equatable { case copy, network, refused, account, computers }
-
-    @Published private(set) var page: Page?
-    /// « Continuer » : macOS pose sa question.
-    @Published private(set) var asking = false
-    /// L'app peut chercher sur le réseau.
-    @Published private(set) var searches: Bool
-    private let defaults: UserDefaults
-    private let demo: Bool
-    private static let key = "localNetworkAnnounced"
-
-    init(defaults: UserDefaults, demo: Bool) {
-        (self.defaults, self.demo) = (defaults, demo)
-        searches = demo || defaults.bool(forKey: Self.key)
-    }
-
-    /// Lancée depuis l'image disque, ou d'une copie que macOS isole.
-    static func onDiskImage(_ url: URL = Bundle.main.bundleURL) -> Bool {
-        url.path.hasPrefix("/Volumes/") && (try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true || url.path.contains("/AppTranslocation/")
-    }
-
-    /// Faux : ce n'est pas un premier lancement.
-    func begin(fresh: Bool, onDiskImage: Bool) -> Bool {
-        if !fresh { announced() }
-        guard page == nil, !demo, onDiskImage || !searches else { return page != nil }
-        page = onDiskImage ? .copy : .network
-        return true
-    }
-
-    func go(_ p: Page) { page = p }
-
-    /// Après « Pas maintenant » : la suite, si elle n'a pas été vue.
-    func skipCopy() { page = searches ? nil : .network }
-
-    private func announced() {
-        searches = true
-        if !demo { defaults.set(true, forKey: Self.key) }
-    }
-
-    /// `denied` : ce que dit la recherche. Une réponse tarde : on avance, l'écran
-    /// suivant ne dépend pas d'elle.
-    func ask(start: () -> Void, denied: @escaping () -> Bool, pace: Duration = .milliseconds(500)) {
-        guard !asking else { return }
-        asking = true
-        announced()
-        start()
-        Task {
-            var refusals = 0
-            for i in 0 ..< 16 where page == .network {
-                try? await Task.sleep(for: pace)
-                refusals = denied() ? refusals + 1 : 0
-                if refusals == 5 || i >= 2 && refusals == 0 { break }
-            }
-            asking = false
-            if page == .network { page = denied() ? .refused : .account }
-        }
-    }
-
-    func finish() { page = nil }
-
-    #if DEBUG
-    func pose(_ p: Page?) { page = p }
-    #endif
-}
-
-/// La part éclairée du bloc, écran par écran.
-extension FirstRun.Page {
-    var part: Double { switch self { case .copy, .refused: 0.12; case .network: 0.25; case .account: 0.55; case .computers: 1 } }
-}
-
 struct FirstRunView: View {
     @ObservedObject var app: AppModel
     @ObservedObject var run: FirstRun
@@ -115,6 +43,7 @@ struct FirstRunView: View {
                 CrystalBlockSurface(block)
                     .onChange(of: [u, dx, dy], initial: true) { _, _ in block.setPlace(.init(x: dx + 214 * u, y: dy + 326 * u, side: 262 * u)) }
                     .onChange(of: scheme, initial: true) { _, s in block.setDark(s == .dark) }
+                    .onAppear { block.setFixed(true) }
                     .onChange(of: page, initial: true) { old, p in block.setPart(p.part, ms: old == p ? 0 : 460) }
                 Page(page: page, app: app, run: run, accounts: accounts, login: login, rows: rows, none: none, detail: open, copying: $copying)
                     .frame(width: Self.size.width * u, height: Self.size.height * u, alignment: .topLeading).offset(x: dx, y: dy)
@@ -235,9 +164,9 @@ private struct Page: View {
             KNPressable(action: { detail.toggle() }, radius: 6 * u) { _ in
                 HStack(spacing: 11 * u) {
                     KNDot(state: .on, text: 16 * u)
-                    KNText(t("macNetwork.nothingElseForNow"), .custom(16, weight: 700), maxLines: 1)
+                    KNText(t("macNetwork.nothingElseForNow"), .custom(16, weight: 620), maxLines: 1).fixedSize()
                     Spacer(minLength: 0)
-                    KNText(detail ? t("installChecks.hideDetails") : t("macNetwork.andLater"), .custom(15), color: kn.muted, maxLines: 1)
+                    KNText(detail ? t("installChecks.hideDetails") : t("macNetwork.andLater"), .custom(15), color: kn.muted, maxLines: 1).fixedSize()
                     KNIcon(.bas, side: KNIcon.side(for: 16) * u, color: kn.muted).rotationEffect(.degrees(detail ? 180 : 0))
                 }
                 .frame(minHeight: 54 * u)
@@ -278,11 +207,11 @@ private struct Page: View {
                 .fixedSize().padding(.top, 18 * u).padding(.bottom, 14 * u)
             }
             KNText(t("account.youTypeYourPasswordOn", ["relais": Available.everything ? Accounts.defaultRelay : app.welcome.relayLabel]), .custom(14.5, leading: 1.45), color: kn.muted)
-            JourneyLink(t("account.useAnotherRelay")) { run.finish(); app.anotherRelay() }.padding(.top, -2 * u).frame(height: 44 * u).padding(.bottom, 6.6 * u)
+            JourneyLink(t("account.useAnotherRelay"), size: 15) { run.finish(); app.anotherRelay() }.padding(.top, -2 * u).frame(height: 44 * u).padding(.bottom, 6.6 * u)
             kn.line.frame(height: 1)
             other(t("account.continueWithoutAnAccount"), t("account.youllFindTheComputersOn"), height: 78) { run.go(.computers) }
         }
-        .padding(.top, 24 * u)
+        .padding(.top, 22 * u)
     }
 
     private func other(_ title: String, _ text: String, icon: KN.Icon = .suite, height: CGFloat = 64, _ action: @escaping () -> Void) -> some View {
@@ -303,14 +232,14 @@ private struct Page: View {
     // MARK: Ordinateurs
 
     @ViewBuilder private var list: some View {
-        head(ClockDesk.around(rows.count), t("found.chooseTheOneYouWant"))
+        head(ClockWords.around(rows.count), t("found.chooseTheOneYouWant"))
         VStack(spacing: 0) {
             ForEach(Array(rows.prefix(3).enumerated()), id: \.element.id) { i, r in
                 kn.line.frame(height: 1)
                 HStack(spacing: 16 * u) {
                     KNMiniBlock(side: 42 * u)
                     VStack(alignment: .leading, spacing: 0) {
-                        KNText(r.name, .custom(17, weight: 700, leading: 1.45), maxLines: 1)
+                        KNText(r.name, .custom(17, weight: 620, leading: 1.45), maxLines: 1)
                         HStack(spacing: 8 * u) {
                             KNDot(state: .on, text: 14.5 * u)
                             KNText(t("found.online"), .custom(14.5, leading: 1.45), color: kn.textSecond, maxLines: 1)
@@ -330,8 +259,8 @@ private struct Page: View {
             KNButton(t("found.addAnotherComputer"), icon: .plus, kind: .bare) { end(); app.add() }
         }
         HStack(spacing: 20 * u) {
-            VStack(alignment: .leading, spacing: 2 * u) {
-                KNText(t("installOptions.openAtLogin"), .custom(16, weight: 700), maxLines: 1)
+            VStack(alignment: .leading, spacing: 0) {
+                KNText(t("installOptions.openAtLogin"), .custom(16, weight: 620), maxLines: 1)
                 KNText(t("installOptions.kybernowLinkStartsWithYour"), .custom(14.5, leading: 1.3), color: kn.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -346,7 +275,7 @@ private struct Page: View {
     @ViewBuilder private var nothing: some View {
         let still = !searched && !Available.everything
         head(still ? t("found.lookingForComputers") : t("notFound.noComputerFound"), t("notFound.kybernowStationHasToBe"))
-        actions(24) {
+        actions(20) {
             KNButton(t("notFound.searchAgain"), kind: .primary, size: .large) { searched = false; app.discovery.stop(); app.discovery.start() }.disabled(still)
         }
         VStack(spacing: 0) {
@@ -357,7 +286,7 @@ private struct Page: View {
             kn.line.frame(height: 1)
             other(t("notFound.installTheStationOnThe"), t("notFound.wwwKybernowAppEnDownload"), icon: .biais) { app.welcome.openStationDownload() }
         }
-        .padding(.top, 20 * u)
+        .padding(.top, 18.5 * u)
         .task(id: searched) { if !searched { try? await Task.sleep(for: .seconds(5)); searched = true } }
     }
 
@@ -371,32 +300,5 @@ enum SystemSettings {
     /// Réglages Système › Confidentialité et sécurité › Réseau local.
     static func localNetwork() {
         if let u = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocalNetwork") { NSWorkspace.shared.open(u) }
-    }
-}
-
-/// « Copier dans Applications » : la copie, puis elle s'ouvre à la place de celle-ci.
-@MainActor
-enum AppCopy {
-    static func toApplications(from source: URL = Bundle.main.bundleURL, folder: URL = URL(fileURLWithPath: "/Applications"), opens: Bool = true, failed: @escaping (String) -> Void) {
-        let target = folder.appendingPathComponent("KyberNow Link.app"), files = FileManager.default
-        Task.detached {
-            do {
-                // À côté d'abord : une copie interrompue ne laisse pas une app à moitié écrite.
-                let part = folder.appendingPathComponent(".KyberNow Link \(UUID().uuidString).app")
-                defer { try? files.removeItem(at: part) }
-                try files.copyItem(at: source, to: part)
-                // Celle d'avant va à la Corbeille, jamais effacée.
-                if files.fileExists(atPath: target.path) { try files.trashItem(at: target, resultingItemURL: nil) }
-                try files.moveItem(at: part, to: target)
-                await MainActor.run {
-                    guard opens else { return }
-                    let c = NSWorkspace.OpenConfiguration()
-                    c.createsNewApplicationInstance = true
-                    NSWorkspace.shared.openApplication(at: target, configuration: c) { _, e in
-                        DispatchQueue.main.async { if let e { failed(e.localizedDescription) } else { NSApp.terminate(nil) } }
-                    }
-                }
-            } catch { await MainActor.run { failed(error.localizedDescription) } }
-        }
     }
 }

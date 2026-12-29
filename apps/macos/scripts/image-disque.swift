@@ -48,9 +48,6 @@ try FileManager.default.createDirectory(at: folder, withIntermediateDirectories:
 guard let tiff = NSBitmapImageRep.representationOfImageReps(in: [background(1), background(2)], using: .tiff, properties: [.compressionMethod: NSBitmapImageRep.TIFFCompression.lzw.rawValue]) else { fail("fond illisible") }
 try tiff.write(to: picture)
 
-// « KyberNow Link », sans « .app », sauf si la personne montre toutes les extensions.
-try FileManager.default.setAttributes([.extensionHidden: true], ofItemAtPath: volume.appendingPathComponent(appName).path)
-
 // MARK: Le lien vers le fond
 
 /// L'ancien « alias », que le Finder lit encore ici. Hors du SDK de Swift : cherché à la main.

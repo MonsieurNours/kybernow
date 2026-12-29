@@ -195,6 +195,7 @@
 		C30DB2F63973134FD434ACAE /* Welcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB3A538D0A401DB40B721F4D /* Welcome.swift */; };
 		C39FB7B3BE459B740B8390F6 /* CrystalStepMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D624665559EC86B003EBDA3 /* CrystalStepMark.swift */; };
 		C5DB8B0BE8AE7A6B883C09CA /* link-idleTemplate.png in Resources */ = {isa = PBXBuildFile; fileRef = B92B5B117F3E400DFAA1D33E /* link-idleTemplate.png */; };
+		C6464D21C5ABD6A30355C5E3 /* HorlogeRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBAC0455487BDDFB25FBEB47 /* HorlogeRegles.swift */; };
 		C978ADB8A1B4AF7BF61DD9C1 /* PlayStationInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A59205F0259E507159059F /* PlayStationInput.swift */; };
 		CB40242339185A91D8C170BF /* AppLife.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D634CDC1A4458A7960F3E02 /* AppLife.swift */; };
 		CD9C125280E6BF846AEE3C41 /* HDRVideoLayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87AD46654DDE4325A528470C /* HDRVideoLayer.swift */; };
@@ -239,6 +240,7 @@
 		F242C10AD5AC7C0F089B9164 /* SessionDeskView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DE4BC6A6E5DD14B49C73BD5 /* SessionDeskView.swift */; };
 		F5F2ACAB524E83FF9945F19A /* PretRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2607D5CAD83C0BBC1FBCE05E /* PretRegles.swift */; };
 		F65F32A43CC0397566A66C63 /* VitrineParcours.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E45D2BA8B4802BF59759813 /* VitrineParcours.swift */; };
+		F7795B5F267510D2F8EECB08 /* PremierRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EB93319812AC3841E7C00B6 /* PremierRegles.swift */; };
 		F89BB0422C4B9CB481ADCB3E /* KNPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = F08B45E52C9C6DE64472D9D6 /* KNPalette.swift */; };
 		F9B571259ABAB213143E1CEA /* Upscaler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 299561D683D5C9CF287F4E73 /* Upscaler.swift */; };
 		F9B69993A380BB42E7421CD6 /* d-rubis-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 717E10095CEFB522B9FA7C2A /* d-rubis-nuit.webp */; };
@@ -350,6 +352,7 @@
 		489CDE38E34B59D42130A7AF /* link-stoppedTemplate.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "link-stoppedTemplate.png"; sourceTree = "<group>"; };
 		4B82B8ED109D98FC7BCB23E4 /* settings.fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = settings.fr.json; sourceTree = "<group>"; };
 		4EA175C0CAF26B3D26615BFA /* Available.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Available.swift; sourceTree = "<group>"; };
+		4EB93319812AC3841E7C00B6 /* PremierRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PremierRegles.swift; sourceTree = "<group>"; };
 		4FEDD8445FB9E172B0C4432D /* TitlesCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitlesCore.swift; sourceTree = "<group>"; };
 		50790A792F902BB7797B92DF /* link-updateTemplate@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "link-updateTemplate@2x.png"; sourceTree = "<group>"; };
 		51CFB32542482679B7365491 /* session.fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = session.fr.json; sourceTree = "<group>"; };
@@ -476,6 +479,7 @@
 		DA811FFEB543C824871A8AC1 /* Sessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sessions.swift; sourceTree = "<group>"; };
 		DB4BE39E1C5071D2112A7A14 /* pyrowave_decoder.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = pyrowave_decoder.mm; sourceTree = "<group>"; };
 		DB940075A4F8675D050F29DE /* KNTexts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNTexts.swift; sourceTree = "<group>"; };
+		DBAC0455487BDDFB25FBEB47 /* HorlogeRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorlogeRegles.swift; sourceTree = "<group>"; };
 		DC788A57EE17360CBB059AA8 /* p-spectre-nuit.webp */ = {isa = PBXFileReference; path = "p-spectre-nuit.webp"; sourceTree = "<group>"; };
 		DDC8CF6E7FF728FC53455081 /* sol-glacier.webp */ = {isa = PBXFileReference; path = "sol-glacier.webp"; sourceTree = "<group>"; };
 		DDD754056D4CCD04E16936CF /* KNPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNPicture.swift; sourceTree = "<group>"; };
@@ -800,6 +804,7 @@
 				A2F3B33F34E96EEDCD933810 /* Horloge.swift */,
 				56E91B708CB5A6EAF3C9923E /* HorlogeFenetre.swift */,
 				575F9FB284DB945101840944 /* HorlogeModele.swift */,
+				DBAC0455487BDDFB25FBEB47 /* HorlogeRegles.swift */,
 				F0762ACB3E86A8DF354264FF /* Inactif.swift */,
 				0D291D05E4F4B62023317F93 /* InactifRegles.swift */,
 				2C79563648B61D2733437116 /* Parcours.swift */,
@@ -807,6 +812,7 @@
 				194A55EF62AB94F7E59F225B /* ParcoursModel.swift */,
 				FD7176D5111D33F1282E90B0 /* ParcoursRegles.swift */,
 				82E8703CC47613D3BBCE9751 /* PremierLancement.swift */,
+				4EB93319812AC3841E7C00B6 /* PremierRegles.swift */,
 				739C1E1708819C32701F2AEC /* Pret.swift */,
 				1BF826A44AACB5EF592A800B /* PretDialogues.swift */,
 				2607D5CAD83C0BBC1FBCE05E /* PretRegles.swift */,
@@ -1130,6 +1136,7 @@
 				49E434D7C7EDE87FDAE522C0 /* Horloge.swift in Sources */,
 				49D9686D66AA4D5BCB88CD50 /* HorlogeFenetre.swift in Sources */,
 				E91E7C8E57E300A26E9D5BB4 /* HorlogeModele.swift in Sources */,
+				C6464D21C5ABD6A30355C5E3 /* HorlogeRegles.swift in Sources */,
 				AA76CB48D0BD4DCE0A0EA724 /* HostImagery.swift in Sources */,
 				3BA2E40FFEADC133A529652D /* Immersive.swift in Sources */,
 				5BDA1A0F2532EAA328525AD5 /* Inactif.swift in Sources */,
@@ -1162,6 +1169,7 @@
 				E8B0162900BEE65D4160B5B3 /* PlayStationSync.swift in Sources */,
 				01C72D414F47D44DBE853ADD /* PlayStationViews.swift in Sources */,
 				A057240D5D006117787B6E0D /* PremierLancement.swift in Sources */,
+				F7795B5F267510D2F8EECB08 /* PremierRegles.swift in Sources */,
 				26395CF51BD61A3046119EC8 /* Pret.swift in Sources */,
 				B489DC807F431B2FC7F2C06C /* PretDialogues.swift in Sources */,
 				F5F2ACAB524E83FF9945F19A /* PretRegles.swift in Sources */,

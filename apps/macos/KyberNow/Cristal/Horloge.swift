@@ -135,12 +135,12 @@ struct ClockPanel: View {
                 VStack(alignment: .leading, spacing: 5) {
                     KNText(facts.title, .title(19, leading: 1.15, tracking: -0.012), wrap: .balance).accessibilityAddTraits(.isHeader)
                     if let text = facts.text {
-                        KNText(text, facts.session == nil ? .custom(14, leading: 1.35) : .custom(14 * 0.84 / 0.84, leading: 1.35, tracking: -0.045, mono: true), color: kn.textSecond)
+                        KNText(text, facts.session == nil ? .custom(14, leading: 1.35) : .custom(14 * 0.86, leading: 1.35, tracking: -0.045, mono: true), color: kn.textSecond)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(EdgeInsets(top: 0, leading: 12, bottom: 14, trailing: 12))
+            .padding(EdgeInsets(top: 0, leading: 12, bottom: facts.session == nil ? 14.3 : 14, trailing: 12))
         } else {
             HStack(spacing: 4) {
                 KNPressable(action: { go(.root) }, radius: 8) { s in
@@ -160,7 +160,7 @@ struct ClockPanel: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .circular))
                     .overlay(alignment: .topLeading) {
                         if let r = s.recording {
-                            HStack(spacing: 9) { Circle().fill(kn.bad).frame(width: 11, height: 11); KNText(r, .custom(14, weight: 600, leading: 1.35, mono: true), color: .white, maxLines: 1) }
+                            HStack(spacing: 9) { Circle().fill(kn.bad).frame(width: 11, height: 11); KNText(r, .custom(13.44, weight: 600, leading: 1.4, mono: true), color: .white, maxLines: 1) }
                                 .padding(.horizontal, 9).padding(.vertical, 5)
                                 .background(KN.color(0x05070A, 0.8), in: RoundedRectangle(cornerRadius: 6, style: .circular)).padding(8)
                         }
@@ -177,8 +177,8 @@ struct ClockPanel: View {
 
     private func card(_ c: ClockCard) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            KNText(c.title, .custom(15, weight: 700, leading: 1.35))
-            KNText(c.text, .custom(14, leading: 1.35), color: kn.textSecond).padding(.top, 3)
+            KNText(c.title, .custom(15, weight: 620, leading: 1.35))
+            KNText(c.text, .custom(14, leading: 1.35), color: kn.textSecond).padding(.top, 3.6)
             if c.three {
                 VStack(spacing: 8) {
                     HStack(spacing: 8) { ForEach(0 ..< 2, id: \.self) { i in answer(c.buttons[i], wide: true) } }
@@ -246,8 +246,8 @@ private struct ClockComputerRow: View {
                         }
                     }
                     .frame(width: 74, height: 46).clipShape(RoundedRectangle(cornerRadius: 5, style: .circular))
-                    VStack(alignment: .leading, spacing: 1) {
-                        KNText(c.name, .custom(15, weight: 700, leading: 1.2), maxLines: 1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        KNText(c.name, .custom(15, weight: 620, leading: 1.35), maxLines: 1)
                         HStack(alignment: .firstTextBaseline, spacing: 7) {
                             KNDot(state: c.dot, text: 13.5).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
                             KNText(c.state, .custom(13.5, leading: 1.25), color: kn.textSecond, maxLines: 2)

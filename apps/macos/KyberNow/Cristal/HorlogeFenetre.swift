@@ -78,13 +78,8 @@ final class ClockWindow: NSObject, ObservableObject, NSWindowDelegate {
     func fit(_ size: CGSize) {
         guard let w = window, size.width > 0 else { return }
         let area = (NSScreen.screens.first { $0.frame.intersects(anchor) } ?? NSScreen.main)?.visibleFrame ?? .zero
-        w.setFrame(Self.frame(size: size, anchor: anchor, area: area), display: true)
+        w.setFrame(ClockPlace.frame(size: size, anchor: anchor, area: area), display: true)
         w.invalidateShadow()
-    }
-
-    nonisolated static func frame(size: CGSize, anchor: CGRect, area: CGRect) -> CGRect {
-        let height = min(size.height, area.height - 12), x = min(max(anchor.midX - size.width / 2, area.minX + 8), area.maxX - size.width - 8)
-        return CGRect(x: x.rounded(), y: (anchor.minY - 6 - height).rounded(), width: size.width, height: height)
     }
 
     func windowDidResignKey(_ notification: Notification) { close() }

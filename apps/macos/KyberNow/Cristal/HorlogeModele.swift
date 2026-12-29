@@ -6,16 +6,7 @@ import SwiftUI
 
 private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.system("linkMenu." + key, values) }
 
-/// L'état de l'icône : un signe dans l'autre moitié du symbole, jamais une couleur.
-/// Plusieurs à la fois : le premier de cette liste.
-enum ClockSign: String, CaseIterable {
-    case attention, recording, lent, session, update, stopped, idle
-
-    static func of(attention: Bool = false, recording: Bool, lent: Bool, session: Bool, update: Bool, online: [Bool?]) -> ClockSign {
-        attention ? .attention : recording ? .recording : lent ? .lent : session ? .session : update ? .update
-            : !online.isEmpty && online.allSatisfy { $0 == false } ? .stopped : .idle
-    }
-
+extension ClockSign {
     @MainActor static func of(_ app: AppModel) -> ClockSign {
         let live = app.sessions.live
         return of(recording: live.contains { !$0.isVisitor && $0.recordingShown?.active == true },
@@ -53,28 +44,6 @@ enum ClockDesk {
         }
     }
 
-    private static func word(_ n: Int) -> String {
-        let f = NumberFormatter()
-        f.locale = Locale(identifier: LanguageChoice.effective)
-        f.numberStyle = .spellOut
-        return n < 10 ? f.string(from: NSNumber(value: n)) ?? "\(n)" : "\(n)"
-    }
-
-    /// « Deux ordinateurs autour de vous ».
-    static func around(_ n: Int) -> String {
-        if n == 2 { return Ecran.system("found.twoComputersNearYou") }
-        let s = n == 1 ? String(localized: "Un ordinateur autour de vous") : String(localized: "\(word(n)) ordinateurs autour de vous")
-        return s.prefix(1).uppercased() + s.dropFirst()
-    }
-
-    /// « Deux en ligne, un hors ligne » ; rien tant qu'on cherche.
-    static func count(on: Int, off: Int) -> String? {
-        let parts = [on > 0 ? String(localized: "\(word(on)) en ligne") : nil, off > 0 ? String(localized: "\(word(off)) hors ligne") : nil].compactMap { $0 }
-        guard !parts.isEmpty else { return nil }
-        let s = parts.joined(separator: ", ")
-        return s.prefix(1).uppercased() + s.dropFirst()
-    }
-
     private static func root(_ app: AppModel) -> ClockFacts {
         let store = app.store, hosts = store.ordered, live = app.sessions.active.flatMap { $0.isLive ? $0 : nil } ?? app.sessions.live.first
         var f = ClockFacts(title: t("yourComputers"))
@@ -84,7 +53,7 @@ enum ClockDesk {
             (f.title, f.text) = (f.session!.title, f.session!.metrics)
         } else if !online.isEmpty, online.allSatisfy({ $0 == false }) {
             (f.title, f.text) = (t("noComputerOnline"), t("checkYourNetworkOrWake"))
-        } else { f.text = count(on: online.filter { $0 == true }.count, off: online.filter { $0 == false }.count) }
+        } else { f.text = ClockWords.count(on: online.filter { $0 == true }.count, off: online.filter { $0 == false }.count) }
         if let v = UpdateChannels.shared.available, v != dismissed, live == nil {
             f.card = ClockCard(title: t("kybernowLinkIsReady", ["version": v]), text: t("itInstallsInOneClick"),
                                buttons: [ClockButton(title: Ecran.system("notification.update"), primary: true, action: .checkForUpdates), ClockButton(title: Ecran.system("notification.later"), action: .later)])

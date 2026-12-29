@@ -4,9 +4,9 @@
 #
 #     apps/macos/scripts/image-disque.sh <KyberNow Link.app> <sortie.dmg>
 #
-# L'app est déjà signée et notarisée. KYBERNOW_DMG_SIGN signe l'image (identité
-# « Developer ID Application ») ; KYBERNOW_DMG_NOTARISER=1 l'envoie aussi à Apple
-# (profil `kybernow`). Sans eux, une image d'essai. Rien n'est publié.
+# L'app est déjà signée et notarisée. KYBERNOW_DMG_SIGNER=1 signe l'image (certificat
+# de scripts/identite.sh) ; KYBERNOW_DMG_NOTARISER=1 l'envoie aussi à Apple (profil
+# `kybernow`). Sans eux, une image d'essai. Rien n'est publié.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="${1:?app manquante}"
@@ -24,13 +24,17 @@ hdiutil attach -quiet -nobrowse -noautoopen -mountpoint "$MOUNT" "$WORK/image.dm
 ditto "$APP" "$MOUNT/$NAME"
 ln -s /Applications "$MOUNT/Applications"
 xcrun swift "$HERE/image-disque.swift" "$MOUNT" "$NAME"
+# L'app est intacte : rien d'ajouté à sa signature.
+codesign --verify --deep --strict "$MOUNT/$NAME"
 rm -rf "$MOUNT/.fseventsd" "$MOUNT/.Trashes"
 hdiutil detach -quiet "$MOUNT" || { sleep 3; hdiutil detach -quiet -force "$MOUNT"; }
 rm -f "$OUT"
 hdiutil convert -quiet "$WORK/image.dmg" -format ULFO -o "$OUT"
 
-if [ -n "${KYBERNOW_DMG_SIGN:-}" ]; then
-    codesign -f -s "$KYBERNOW_DMG_SIGN" --timestamp "$OUT"
+if [ "${KYBERNOW_DMG_SIGNER:-0}" = 1 ]; then
+    # shellcheck source=../../../scripts/identite.sh
+    . "$HERE/../../../scripts/identite.sh"
+    codesign -f -s "$KYBER_SIGN_IDENTITY" --timestamp "$OUT"
     codesign --verify --strict "$OUT"
 fi
 if [ "${KYBERNOW_DMG_NOTARISER:-0}" = 1 ]; then

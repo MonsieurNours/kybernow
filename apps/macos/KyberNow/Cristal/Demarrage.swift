@@ -27,6 +27,9 @@ final class HomeStartup: ObservableObject {
     /// La fenêtre existe : cachée jusqu'à sa première image, jamais plus d'une seconde.
     func hold(_ w: NSWindow) {
         guard state != .done, window == nil else { return }
+        #if DEBUG
+        if Vitrine.on { return }
+        #endif
         window = w
         w.alphaValue = 0
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.go() }
