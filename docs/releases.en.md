@@ -314,6 +314,8 @@ git add site/updates/appcast.xml && git commit -m "Flux des mises à jour : reco
 
 `.github/workflows/maquettes.yml`, on every push and pull request to `main` or `refonte-0.90` that touches the mockups, a web interface or the bench: the self tests of the comparison bench (`tests/maquettes/README.en.md`), the sample data and fingerprints of the mockups, the absence of the test showcase from shipped interfaces, and the web apps declared finished (`tests/maquettes/ci.json`).
 
+`.github/workflows/relais-repetition.yml` replays the procedure of [relais-public-0-90.en.md](relais-public-0-90.en.md) on a test relay, with Docker, then “Open in the browser” with a certificate from a test authority. It runs in a pull request that touches that page, the compose file or the Station's certificate, or by hand.
+
 `.github/workflows/relay-image.yml` runs the relay tests again before building the Docker image: a regression does not reach the relays, which update themselves every night. Its version (manual run) goes through the script's environment, never into its text.
 
 What it does not cover:

@@ -471,7 +471,7 @@ extension ComputerDesk {
 
     // MARK: Ce que les schémas et les pages lisent
 
-    var padIndex: Int { demoPad ?? (Available.realDualSense ? 0 : settings.gamepad == .xbox360 ? 2 : 1) }
+    var padIndex: Int { demoPad ?? PadView.choices.firstIndex(of: settings.padView.shown) ?? 0 }
     var durationIndex: Int { json.has("lend.duration") ? [3600: 0, 7200: 1, 14400: 2][json.int("lend.duration") ?? 0] ?? 3 : json.has("lend") ? 3 : 1 }
     var keepIndex: Int { [7: 0, 30: 1, 90: 2, 0: 3][json.int("recordings.keep_days") ?? 30] ?? 1 }
 

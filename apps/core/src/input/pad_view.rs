@@ -19,7 +19,7 @@ const SONY: u16 = 0x054c;
 /// que les Stations créent en PlayStation.
 const SONY_PADS: [u16; 6] = [0x0268, 0x05c4, 0x0ba0, 0x09cc, 0x0ce6, 0x0df2];
 const DUALSENSE: PadIds = (Some(SONY), Some(0x0ce6));
-const XBOX: PadIds = (Some(0x045e), Some(0x028e));
+pub(crate) const XBOX: PadIds = (Some(0x045e), Some(0x028e));
 
 pub fn is_sony_pad((vendor, product): PadIds) -> bool {
     vendor == Some(SONY) && product.is_some_and(|p| SONY_PADS.contains(&p))

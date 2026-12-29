@@ -147,13 +147,13 @@ c.execute('PRAGMA foreign_keys = ON')
 for t in ('sessions', 'trusted_browsers', 'email_tokens', 'device_codes', 'devices'):
     c.execute(f'DELETE FROM {t}')
 if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'account_top'").fetchone():
-    c.execute('UPDATE account_top SET top = top + 1000000')
+    c.execute("UPDATE account_top SET top = MAX(top, CAST(strftime('%s', 'now') AS INTEGER))")
 c.commit()
 PY
 sudo chown -R 65532:65532 data
 ```
 
-A backup from before 0.90 has no `account_top`: 0.90 sets it by itself at startup, a million further.
+Numbers restart from the current time: much further, and never twice from the same place. A backup from before 0.90 has no `account_top`: 0.90 sets it by itself at startup, in the same way.
 
 ```sh
 ls -ln data                                   # everything owned by 65532
@@ -167,6 +167,6 @@ Never mix a database and keys from different dates: every account's two-step ver
 
 ## Afterwards
 
-- **Not rehearsed in full yet**: this page's Docker commands are to be tried once on a test relay before the day.
+- **Rehearsed on 29/12/2026** on a test relay, command by command, going back included: `.github/workflows/relais-repetition.yml` reads this page and replays it on every change. Interruptions of 10 to 12 seconds, with an almost empty database: the public relay's will be longer. The points of step 5 that need an app, an email or the real name remain manual.
 - Erase `data.abimee-…` if it exists, within 30 days at most.
 - Note here the date, the length of the interruption and anything surprising.

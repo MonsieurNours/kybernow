@@ -2914,6 +2914,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-util",
+ "libc",
  "log",
  "quinn",
  "ring",
@@ -2921,10 +2922,12 @@ dependencies = [
  "rustls-webpki",
  "serde",
  "serde_json",
+ "socket2 0.6.4",
  "tokio",
  "tokio-rustls",
  "tokio-util",
  "webpki-roots 1.0.7",
+ "windows-sys 0.61.2",
  "yamux",
 ]
 

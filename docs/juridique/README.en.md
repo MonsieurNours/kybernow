@@ -20,7 +20,7 @@ In the texts, `[TO COMPLETE]` awaits information, `[TO DECIDE]` a decision, `[TO
 1. **GDPR roles**: Les Lignes Claires as controller for accounts, processor for organizations' members, rights and log; overlap between the account's security log and the organization's log.
 2. **Liability**: limitation clauses against a consumer for a free service; the digital content and services regime (French Consumer Code, articles L. 224-25-1 et seq.); separate wording for professionals.
 3. **Remote access**: the split of responsibilities (whoever opens their computer, whoever comes in, the employer organization) and the reference to articles 323-1 et seq. of the French Criminal Code.
-4. **Retention**: IP address kept 12 months in the log versus a few days in the technical logs; whether decree no. 2021-1362 (retention of identification data) applies, which could contradict erasure within 30 days.
+4. **Retention**: log kept 12 months, IP address erased after 7 days; whether decree no. 2021-1362 (retention of identification data) applies, which could contradict erasure within 30 days.
 5. **Impact assessment** (DPIA) before organizations launch, and whether to appoint a data protection officer.
 6. **Notification time** to the Controller in the data processing agreement (48 hours proposed).
 7. **Minimum age** and accounts held by minors.
@@ -44,7 +44,7 @@ In the texts, `[TO COMPLETE]` awaits information, `[TO DECIDE]` a decision, `[TO
 
 - relay technical logs: maximum period in days (currently "a few days", rotated by size);
 - inactive device sessions; console session cookie;
-- accounts never verified (7 days proposed), inactive accounts (3 years proposed, after warning);
+- inactive accounts (3 years proposed, after warning);
 - people added by email who never create an account (30 days proposed);
 - an organization's log lines after a member's account is deleted;
 - support messages, rights requests, breach record.
