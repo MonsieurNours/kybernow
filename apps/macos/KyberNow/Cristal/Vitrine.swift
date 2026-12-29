@@ -58,7 +58,10 @@ enum Vitrine {
                     if single { exit(3) }
                     continue
                 }
-                if let out = s.sortie { save(to: out) }
+                if let out = s.sortie {
+                    save(to: out)
+                    VitrineHorloge.words(s.ecran, app, to: out)
+                }
                 if let ready = env["KYBERNOW_VITRINE_PRET"] { FileManager.default.createFile(atPath: ready, contents: nil) }
             }
             if !single { exit(0) }
@@ -177,6 +180,7 @@ enum VitrineScenes {
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
         case "link.connexion": return stage(steps(d.name("main"), .connecting), alone ? .alone : .withTitles, beam: 1 / 3, d)
         case _ where id.hasPrefix("computer.") || id.hasPrefix("settings."): return VitrineReglages.scene(id, d)
+        case _ where id.hasPrefix("barre."): return VitrineHorloge.scene(id, app, d)
         case "link.compte": app.demoMenu = "account"
         case "link.plus": app.demoMenu = "add"
         case "ajouter.ordi.c1": return stage(steps(d.name("main"), .connecting), .journey, beam: 1 / 3, d)

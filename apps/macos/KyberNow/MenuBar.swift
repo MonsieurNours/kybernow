@@ -1,14 +1,6 @@
-// Icône de la barre des menus (docs/link-ui.md, « Icône près de l'horloge ») :
-// le symbole de KyberNow Link en image modèle (le système le teinte), allumé
-// en session ; un clic ouvre le menu. En session, pour la session active
-// (plusieurs ordinateurs : celle de la fenêtre au premier plan) : l'en-tête,
-// les mesures en direct, Plein écran, Souris, Statistiques, Raccourcis…,
-// Enregistrer la session (Station qui enregistre), Se déconnecter ;
-// puis chaque ordinateur, dans l'ordre de l'accueil, avec son sous-menu (ceux
-// en session cochés : Afficher, Garder le son, Se déconnecter) ; puis, avec un
-// compte KyberNow, « Compte : {nom} » (Changer de compte, Gérer le compte, Se
-// déconnecter), la fenêtre, l'ajout, les réglages de l'app, les mises à jour,
-// Quitter.
+// L'icône de la barre des menus (docs/link-ui.md, « Icône près de l'horloge ») :
+// un clic ouvre le panneau (Cristal/Horloge*.swift), un clic droit ce menu, le
+// même contenu à la façon du système. Son dessin dit l'état (`ClockSign`).
 //
 // `NSStatusItem` et `NSMenu` plutôt que `MenuBarExtra` : le menu est
 // reconstruit à chaque ouverture (les ordinateurs sont sondés tout de suite),
@@ -27,6 +19,8 @@ enum MenuAction: Equatable {
     case mouse(UUID, MouseChoice), hdr(UUID)
     case connect(UUID), wake(UUID), retry(UUID), profile(UUID, Profile), settings(UUID), admin(UUID), restart(UUID), update(UUID)
     case open, add, join, appSettings, checkForUpdates, quit
+    /// « Reprendre » un ordinateur prêté ; une version à voir plus tard ; connecter un compte.
+    case takeBack(UUID, now: Bool), later, signIn
     /// Un compte KyberNow (`KyberAccount.key`) : « Changer de compte », « Gérer le compte », « Se déconnecter ».
     case switchAccount(String), manageAccount(String), signOutAccount(String)
 }
@@ -141,22 +135,26 @@ enum MenuContent {
         for host in hosts {
             out.append(computer(host, store: store, sessions: app.sessions))
         }
+        let recents = ClockDesk.recents(app)
+        if !recents.isEmpty { out.append(MenuEntry(title: tray("recentGamesAndApps"), children: recents.map { MenuEntry(title: "\($0.name) — \(app.store.host($0.host)?.name ?? "")", action: .connect($0.host)) })) }
         if !hosts.isEmpty { out.append(.line) }
         // Avec un compte : « Compte : {nom} » et ses trois actions, une ligne par compte.
         for account in app.accounts.accounts {
             out.append(MenuEntry(title: AccountText.menuAccount(account.displayName), children: accountActions(account)))
         }
-        out.append(MenuEntry(title: String(localized: "Ouvrir KyberNow Link"), action: .open))
+        out.append(MenuEntry(title: tray("openKybernowLink"), action: .open))
         // L'accueil n'est plus la fenêtre d'une session : l'ajout et les réglages passent par-dessus les sessions.
-        out.append(MenuEntry(title: LinkText.addTitle + "…", action: .add))
+        out.append(MenuEntry(title: tray("addAComputerOrA") + "…", action: .add))
         // KyberNow Share : l'écran du code et du prénom (une fenêtre : points de suspension).
         out.append(MenuEntry(title: ShareText.join + "…", action: .join))
-        out.append(MenuEntry(title: String(localized: "Réglages de l'app…"), action: .appSettings))
-        out.append(MenuEntry(title: String(localized: "Rechercher des mises à jour…"), action: .checkForUpdates))
+        out.append(MenuEntry(title: tray("appSettings") + "…", action: .appSettings))
+        out.append(MenuEntry(title: UpdateChannels.shared.available.map { tray("kybernowLinkIsReady", ["version": $0]) } ?? tray("checkForUpdates") + "…", action: .checkForUpdates))
         out.append(.line)
-        out.append(MenuEntry(title: String(localized: "Quitter KyberNow Link"), action: .quit, key: "q"))
+        out.append(MenuEntry(title: tray("quitKybernowLink"), action: .quit, key: "q"))
         return out
     }
+
+    private static func tray(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.system("linkMenu." + key, values) }
 
     /// Les trois actions d'un compte, mêmes dans le menu de l'icône et sous le
     /// bouton du compte de l'accueil (docs/link-ui.md, « Bouton du compte »).
@@ -181,7 +179,14 @@ enum MenuContent {
 
     /// En tête du menu, la session active (celle de la fenêtre au premier
     /// plan), puis un trait ; rien sans session en cours.
+    #if DEBUG
+    /// Vitrine : sans vraie session.
+    static var demo: [MenuEntry]?
+    #endif
     static func sessionBlock(_ app: AppModel) -> [MenuEntry] {
+        #if DEBUG
+        if let demo { return demo }
+        #endif
         guard let session = app.sessions.active, session.isLive else { return [] }
         let id = session.host.id
         var out: [MenuEntry] = []
@@ -194,9 +199,14 @@ enum MenuContent {
             out.append(MenuEntry(title: session.title, enabled: false))
             out.append(MenuEntry(title: ShareText.role(session.shareRole) + " · " + metrics(session), enabled: false))
         } else {
-            out.append(MenuEntry(title: String(localized: "En session sur \(session.host.name)"), enabled: false))
+            out.append(MenuEntry(title: tray("inSessionOn", ["n": session.host.name]), enabled: false))
             out.append(MenuEntry(title: metrics(session), enabled: false))
         }
+        if session.isVisitor { out.append(MenuEntry(title: tray("show"), action: .show(id))) }
+        out.append(MenuEntry(title: session.isBorrower ? tray("giveTheComputerBack") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? tray("leaveTheShare") : tray("disconnect"), action: .disconnect(id)))
+        // Le reste, un niveau plus loin.
+        let head = out
+        out = []
         // Plusieurs écrans : les fenêtres restent en plein écran, pas de « Plein écran ».
         if session.canToggleFullScreen {
             out.append(MenuEntry(title: String(localized: "Plein écran"), checked: session.isFullScreen, action: .fullScreen(id)))
@@ -224,9 +234,7 @@ enum MenuContent {
             out.append(MenuEntry(title: recording.menuItem(), enabled: enabled, action: .recording(id),
                                  help: enabled ? nil : recording.texts.disabled))
         }
-        out.append(MenuEntry(title: session.isWatching ? Share.watchWord(.stop) : session.isGuest ? ShareText.leave : String(localized: "Se déconnecter"), action: .disconnect(id)))
-        out.append(.line)
-        return out
+        return head + [MenuEntry(title: tray("sessionControls"), children: out), .line]
     }
 
     /// « 12,4 ms · 60 i/s · 80 Mbit/s » : la latence de la barre de session,
@@ -256,8 +264,13 @@ enum MenuContent {
         let restarting = state.restarting, updating = state.updating
         let session = sessions.session(for: host.id)
         var items: [MenuEntry] = []
+        var title = state.title, dot = state.dot
 
-        if let session {
+        if session == nil, let v = store.lends[host.id], v.isLent, let b = v.borrower {
+            title = "\(host.name) — " + (b.until.map { tray("lentToUntil", ["personne": b.name, "heure": LinkFormat.clock($0)]) } ?? LendText.lentTo(b.name))
+            dot = .warn
+            items.append(MenuEntry(title: v.notice?.reason == .takenBack ? lend("takeBackRightNow") : tray("takeBack"), action: .takeBack(host.id, now: v.notice?.reason == .takenBack)))
+        } else if let session {
             // En session : sa fenêtre devant, son son gardé (plusieurs sessions), sa fin.
             items.append(MenuEntry(title: String(localized: "Afficher"), action: .show(host.id)))
             // « Garder le son » à partir de deux sessions ouvertes, comme dans la barre.
@@ -311,7 +324,7 @@ enum MenuContent {
             items.append(.line)
             items += admin
         }
-        return MenuEntry(title: state.title, checked: session != nil, children: items, dot: state.dot)
+        return MenuEntry(title: title, checked: session != nil, children: items, dot: dot)
     }
 
     /// Le menu en texte, pour le vérifier (démonstration) : ✓ coché, ▸ sous-menu, [inactif].
@@ -340,7 +353,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Mise à jour du menu ouvert, chaque seconde.
     private var timer: Timer?
     private var watchers = Set<AnyCancellable>()
-    private let icons = (off: MenuBarIcon.image(lit: false), lit: MenuBarIcon.image(lit: true))
+    let panel: ClockWindow
+    private var sign: ClockSign?
 
     final class ActionBox: NSObject {
         let action: MenuAction
@@ -349,25 +363,50 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     init(app: AppModel) {
         self.app = app
+        panel = ClockWindow(app: app)
         super.init()
         menu.delegate = self
         menu.autoenablesItems = false
-        item.menu = menu
+        item.button?.target = self
+        item.button?.action = #selector(clicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        panel.onVisible = { [weak self] on in self?.item.button?.highlight(on) }
         item.button?.imagePosition = .imageOnly
         updateIcon()
         // L'icône s'allume pendant une session (le gestionnaire relaie aussi leurs changements d'état).
-        app.sessions.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateIcon() }.store(in: &watchers)
+        app.objectWillChange.receive(on: DispatchQueue.main).throttle(for: .milliseconds(300), scheduler: DispatchQueue.main, latest: true).sink { [weak self] _ in self?.updateIcon() }.store(in: &watchers)
+        app.store.objectWillChange.receive(on: DispatchQueue.main).throttle(for: .milliseconds(300), scheduler: DispatchQueue.main, latest: true).sink { [weak self] _ in self?.updateIcon() }.store(in: &watchers)
+        UpdateChannels.shared.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.updateIcon() }.store(in: &watchers)
+    }
+
+    /// Un clic : le panneau. Clic droit, ou Ctrl + clic : le menu.
+    @objc private func clicked() {
+        guard let button = item.button else { return }
+        let e = NSApp.currentEvent
+        if e?.type == .rightMouseUp || e?.modifierFlags.contains(.control) == true { openMenu() } else { panel.toggle(under: button) }
+    }
+
+    func openMenu() {
+        panel.close()
+        item.menu = menu
+        item.button?.performClick(nil)
+        // Rendu au clic : le suivant ouvre le panneau.
+        item.menu = nil
     }
 
     private func updateIcon() {
-        let live = app.sessions.live
-        item.button?.image = live.isEmpty ? icons.off : icons.lit
-        let tip: String
+        let live = app.sessions.live, now = ClockSign.of(app)
+        if now != sign {
+            sign = now
+            item.button?.image = now.image
+        }
+        var tip: String
         switch live.count {
         case 0: tip = "KyberNow Link"
         case 1: tip = live[0].isVisitor ? "KyberNow Link · \(live[0].title)" : String(localized: "KyberNow Link · en session sur \(live[0].host.name)")
         default: tip = String(localized: "KyberNow Link · en session sur \(live.count) ordinateurs")
         }
+        if live.isEmpty, now != .idle { tip += " · " + now.name }
         item.button?.toolTip = tip
         item.button?.setAccessibilityLabel(tip)
     }
@@ -460,41 +499,5 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func run(_ sender: NSMenuItem) {
         guard let action = (sender.representedObject as? ActionBox)?.action else { return }
         app.perform(action)
-    }
-}
-
-/// Le symbole de KyberNow Link pour la barre des menus, une seule couleur
-/// (image modèle) : la moitié « vous » pleine, la moitié « ordinateur » en
-/// contour ; en session, les deux moitiés pleines (le lien établi). Carré de
-/// 14 points sur 18, posé sur des points entiers : net à 16 et 32 pixels.
-enum MenuBarIcon {
-    static func image(lit: Bool) -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
-            guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            let mark = CGRect(x: 2, y: 2, width: 14, height: 14)
-            let source = MarkGeometry.source(in: mark).cgPath
-            let dest = MarkGeometry.dest(in: mark).cgPath
-            ctx.setFillColor(NSColor.black.cgColor)
-            ctx.setStrokeColor(NSColor.black.cgColor)
-            ctx.addPath(dest)
-            ctx.fillPath()
-            if lit {
-                ctx.addPath(source)
-                ctx.fillPath()
-            } else {
-                // Contour d'un point, à l'intérieur de la forme.
-                ctx.saveGState()
-                ctx.addPath(source)
-                ctx.clip()
-                ctx.addPath(source)
-                ctx.setLineWidth(2)
-                ctx.strokePath()
-                ctx.restoreGState()
-            }
-            return true
-        }
-        image.isTemplate = true
-        image.accessibilityDescription = "KyberNow Link"
-        return image
     }
 }
