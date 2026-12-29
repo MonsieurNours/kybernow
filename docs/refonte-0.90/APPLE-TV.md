@@ -68,6 +68,29 @@ Les panneaux sont ceux du Mac et de l'iPhone (`SessionPanels.swift`, `SessionFig
 
 **Le retard.** Menu fermé et sans avis, rien n'est au-dessus de l'image : elle va droit au téléviseur. Les témoins (enregistrement, caméra) sont tracés dans l'image.
 
+## Où est passé chaque réglage
+
+Une liste à gauche, l'aperçu et l'explication à droite. OK ou droite avance, Retour ou gauche remonte d'un niveau, le focus revient d'où il est parti.
+
+| Avant | Maintenant |
+|---|---|
+| Profil, en haut à droite | première ligne d'Image ; Auto se teste sur place, « Refaire le test » dessous |
+| Image : définition, fréquence, écran virtuel, débit, format, 4:4:4, HDR | Image ; 4:4:4 et HDR sont dans Couleurs ; les tailles se choisissent par leur nom |
+| Réglage du HDR | réglages de l'app, Cette télé |
+| Garder la dernière image, caler le téléviseur | Image |
+| Son, audio spatial, son en retard | Son et caméra |
+| Définition de la caméra | Son et caméra, si l'ordinateur sait la recevoir |
+| Commandes | Commandes |
+| Réseau : transport, reconnexion | Image (« Quand une image se perd »), Connexion |
+| Réveil par le réseau, lien de l'Apple TV | la fiche de l'ordinateur ; un débit trop haut en Wi-Fi est dit sur Débit |
+| Statistiques : dernière session, système, adresse, empreinte | la fiche de l'ordinateur ; le détail d'une session est dans la barre |
+| Station : version, mise à jour, redémarrage | Mise à jour |
+| QR code d'Admin, compte, mot de passe, retirer | la fiche de l'ordinateur |
+| Réglages de l'app | cinq rubriques ; le journal dit ce qu'il contient avant de partir |
+| *Nouveau* | Écrans et son, Veille et réveil, Applications, Invités, Prêt, Enregistrements, avec un appareil de confiance |
+
+**Pas sur l'Apple TV.** Les sons de l'interface n'y sont pas encore. L'agrandissement attend une mesure : le téléviseur agrandit déjà l'image.
+
 ## Étapes
 
 1. Socle, accueil, connexion, plongée, fins de session, vitrine.

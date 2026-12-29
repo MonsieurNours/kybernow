@@ -256,7 +256,7 @@ struct TVItem: View {
 
 /// Une touche de la légende : ronde (OK), ronde et cerclée (OK maintenu), ou un picto.
 struct TVKey: View {
-    enum Sign { case ok, hold, icon(KN.Icon) }
+    enum Sign { case ok, hold, icon(KN.Icon), upDown }
     let sign: Sign
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -268,6 +268,7 @@ struct TVKey: View {
                 switch sign {
                 case .ok: dot
                 case .hold: dot.background { Circle().fill(KN.color(0x05070A)).padding(-4 * u) }.overlay { Circle().stroke(kn.muted, lineWidth: 2 * u).padding(-5 * u) }
+                case .upDown: TVUpDown().fill(kn.muted).frame(width: 12 * u, height: 20 * u)
                 case let .icon(i): KNIcon(i, side: KNIcon.side(for: 20) * u, color: kn.muted)
                 }
             }
@@ -275,6 +276,16 @@ struct TVKey: View {
             .accessibilityHidden(true)
     }
     private var dot: some View { Circle().fill(kn.muted).frame(width: 15 * u, height: 15 * u) }
+}
+
+/// Haut et bas : deux pointes dos à dos.
+private struct TVUpDown: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.addLines([CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.maxX, y: r.minY + r.height * 0.4), CGPoint(x: r.minX, y: r.minY + r.height * 0.4)]); p.closeSubpath()
+        p.addLines([CGPoint(x: r.midX, y: r.maxY), CGPoint(x: r.maxX, y: r.minY + r.height * 0.6), CGPoint(x: r.minX, y: r.minY + r.height * 0.6)]); p.closeSubpath()
+        return p
+    }
 }
 
 /// La légende, en bas à droite : ce que fait chaque touche ici.
@@ -285,6 +296,7 @@ struct TVLegend: View {
         let text: String
     }
     let entries: [Entry]
+    var size: CGFloat = 24
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -299,7 +311,7 @@ struct TVLegend: View {
             ForEach(entries) { e in
                 HStack(spacing: 12 * u) {
                     HStack(spacing: 6 * u) { ForEach(Array(e.signs.enumerated()), id: \.offset) { TVKey(sign: $0.element) } }
-                    KNText(e.text, .body(24), color: kn.muted, maxLines: 1).fixedSize()
+                    KNText(e.text, .body(size), color: kn.muted, maxLines: 1).fixedSize()
                 }
                 .accessibilityElement(children: .combine)
             }

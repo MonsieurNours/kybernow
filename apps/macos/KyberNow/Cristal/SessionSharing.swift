@@ -249,10 +249,12 @@ struct SessionQR: View {
     @Environment(\.kn) private var kn
     @Environment(\.sessionSizes) private var sizes
     @State private var kept: (link: String, image: CGImage)?
+    /// Sans sa marge : cinq modules de huit points.
+    static func bare(_ i: CGImage) -> CGImage { i.cropping(to: CGRect(x: 0, y: 0, width: i.width, height: i.height).insetBy(dx: 40, dy: 40)) ?? i }
     var body: some View {
         let image = kept?.link == link ? kept?.image : Share.qrImage(for: link)
         // Cinq modules de marge dans l'image, huit points chacun : le blanc de la fenêtre les remplace.
-        let near = framed || sizes.tele, drawn = near ? image.flatMap { $0.cropping(to: CGRect(x: 0, y: 0, width: $0.width, height: $0.height).insetBy(dx: 40, dy: 40)) } : image
+        let near = framed || sizes.tele, drawn = near ? image.map(Self.bare) : image
         RoundedRectangle(cornerRadius: framed ? 10 : 8).fill(.white)
             .overlay { if let drawn { Image(decorative: drawn, scale: 1).interpolation(.none).resizable().padding(framed ? 9 : sizes.tele ? 12 : 6) } }
             .overlay { if framed { RoundedRectangle(cornerRadius: 10).strokeBorder(kn.line, lineWidth: 1) } }

@@ -6,6 +6,9 @@
 import KyberKit
 import SwiftUI
 
+/// Un texte des réglages.
+func rg(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.settings(key, values) }
+
 enum RgSection: String, CaseIterable {
     case image, son, commandes, connexion, ecrans, veille, apps, invites, pret, videos, maj, fiche
     static let device: [RgSection] = [.image, .son, .commandes, .connexion]
@@ -48,7 +51,7 @@ enum RgSection: String, CaseIterable {
 
 struct ComputerDesk {
     /// L'appareil qui montre ces réglages.
-    enum Device { case mac, phone, tablet }
+    enum Device { case mac, phone, tablet, tv }
     enum Link: Int { case cable, wifi, relay }
     /// Pourquoi les réglages de l'ordinateur ne se changent pas d'ici.
     /// `lent` : ils se lisent, et l'ordinateur se reprend.
@@ -73,10 +76,12 @@ struct ComputerDesk {
     var linkVersion: String?
     // Cet appareil
     var device = Device.mac
+    #if !os(tvOS)
     /// Les réglages que seul cet appareil a, à la suite des autres.
     var more: (RgSection) -> [RgRow] = { _ in [] }
     /// Et avant ceux des commandes : le doigt et le clavier de l'écran.
     var first: [RgRow] = []
+    #endif
     /// « Ouvrir le clavier tout seul » est allumé.
     var autoKeyboard = true
     var here = rg("thisDevice")
@@ -92,6 +97,10 @@ struct ComputerDesk {
     var refused: [String: String] = [:]
     var pyrowave = true
     var hdrShown = true
+    /// À la télé : cet ordinateur sait recevoir la caméra d'un iPhone ou d'un iPad.
+    var cameraShown = false
+    /// L'ordinateur n'a pas d'écran virtuel : ses écrans restent tels quels.
+    var noVirtual = false
     var hdrRefused: String?
     var padsRefused: String?
     var last: LastSession?

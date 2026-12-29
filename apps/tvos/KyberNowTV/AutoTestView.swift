@@ -6,12 +6,12 @@
 import KyberKit
 import SwiftUI
 
-/// Présente le panneau du test, d'où qu'il s'ouvre.
+/// Présente le panneau du test ; dans les réglages, la page le suit elle-même.
 struct AutoTestPresenter: ViewModifier {
     @ObservedObject var model: AutoTestModel
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: Binding(get: { model.panel }, set: { if $0 == nil, model.panel != nil { model.cancel() } })) { _ in
+        content.fullScreenCover(item: Binding(get: { model.panel?.origin == .settings ? nil : model.panel }, set: { if $0 == nil, model.panel != nil { model.cancel() } })) { _ in
             AutoTestView(model: model)
         }
     }

@@ -225,7 +225,7 @@ struct TVStageView: View {
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         #if DEBUG
-        .overlay { if let v = app.vitrineSession { TVVitrineBoard(s: v.scene).id(v.id) } }
+        .overlay { if let v = app.vitrineSession { TVVitrineBoard(s: v.scene).id(v.id) } else if let v = app.vitrineSettings { v.scene.background(KN.color(0x05070A)).id(v.id) } }
         .transformEnvironment(\.knFrozen) { if let i = app.vitrineInstant { $0 = i } }
         #endif
     }
@@ -233,7 +233,7 @@ struct TVStageView: View {
     /// Vitrine : un écran de session couvre tout, l'accueil ne lui dispute pas le focus.
     private var showcased: Bool {
         #if DEBUG
-        app.vitrineSession != nil
+        app.vitrineSession != nil || app.vitrineSettings != nil
         #else
         false
         #endif

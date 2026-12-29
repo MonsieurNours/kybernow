@@ -5,6 +5,8 @@ import CoreImage
 import KyberKit
 import SwiftUI
 
+// La télé a sa propre page (ReglagesTV.swift) : ici, seulement les calculs et l'image d'exemple.
+#if !os(tvOS)
 struct RgImagePage: View {
     let desk: ComputerDesk
     @State private var text = false
@@ -397,6 +399,8 @@ private struct RgFormats: View {
     }
 }
 
+#endif
+
 extension ComputerDesk {
     /// « Personnalisé », mais le format est celui du profil.
     var sameCodec: Bool { settings.profile == nil && settings.profileBase.flatMap { settings(for: $0) }.map { $0.codec == settings.codec } ?? false }
@@ -404,6 +408,7 @@ extension ComputerDesk {
     var upscale: (on: Bool, sharpness: Int) { demoUpscale ?? (settings.upscales, settings.sharpness) }
 }
 
+#if !os(tvOS)
 struct RgRate: View {
     let desk: ComputerDesk
     @Binding var held: Int?
@@ -486,6 +491,8 @@ struct RgRate: View {
     }
 }
 
+#endif
+
 extension ComputerDesk {
     /// Le débit que le profil aurait donné, dans ce format et à cette taille.
     var usualRate: Int {
@@ -499,6 +506,7 @@ extension ComputerDesk {
     var usualBase: Int { usualRate }
 }
 
+#if !os(tvOS)
 /// La définition sur mesure : deux nombres et trois raccourcis.
 private struct RgSize: View {
     let desk: ComputerDesk
@@ -609,11 +617,14 @@ struct RgRank: View {
     }
 }
 
+#endif
+
 struct RgSlant: Shape {
     let cut: CGFloat
     func path(in r: CGRect) -> Path { var p = Path(); p.addLines([CGPoint(x: r.minX + cut, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX - cut, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]); p.closeSubpath(); return p }
 }
 
+#if !os(tvOS)
 struct RgGauge: View {
     let value: Double
     let mark: Double?
@@ -736,10 +747,18 @@ private struct RgHalf: Shape {
     func path(in r: CGRect) -> Path { var p = Path(); p.addLines([CGPoint(x: cut, y: 0), CGPoint(x: cut + r.width + r.height, y: 0), CGPoint(x: cut + r.width + r.height, y: r.height), CGPoint(x: cut - r.height, y: r.height)]); p.closeSubpath(); return p }
 }
 
+#endif
+
 /// L'image d'exemple et ce qu'en ferait le réglage : couleurs réduites,
 /// compression, définition. Une simulation, dite comme telle à côté.
 final class RgExample: @unchecked Sendable {
     static let shared = RgExample()
+    /// Assez de points pour voir la compression : à la télé, le cadre est trois fois plus grand.
+    #if os(tvOS)
+    private static let fine: CGFloat = 0.7
+    #else
+    private static let fine: CGFloat = 1
+    #endif
     private let lock = NSLock()
     private var kept: [String: CGImage] = [:]
 
@@ -761,16 +780,20 @@ final class RgExample: @unchecked Sendable {
 
     /// Le haut du jeu d'exemple, aux proportions du cadre : jamais écrasé.
     private static func part(_ size: CGSize) -> CGImage? {
+        #if os(tvOS)
+        return KNImages.shared.image("exemple-tele")
+        #else
         guard let s = KNImages.shared.image("exemple-jeu") else { return nil }
         let w = min(CGFloat(s.width), size.width * 1.7), h = min(CGFloat(s.height), w * size.height / size.width)
         return s.cropping(to: CGRect(x: 0, y: 0, width: w, height: h)) ?? s
+        #endif
     }
 
     /// Ce que l'ordinateur montre : un jeu, ou un tableau de chiffres.
     /// `size` : le cadre, en points de la maquette ; l'image a ses proportions.
     func source(text: Bool, _ size: CGSize) -> CGImage? {
         once("source.\(text).\(size.width)x\(size.height)") {
-            guard text else { return Self.part(size).flatMap { Self.scaled($0, Int(size.width), Int(size.height)) } }
+            guard text else { return Self.part(size).flatMap { Self.scaled($0, Int(size.width * Self.fine), Int(size.height * Self.fine)) } }
             let w = Int(size.width * 0.62), h = Int(size.height * 0.62)
             return Self.canvas(w, h) { c in Self.sheet(c, CGFloat(w), CGFloat(h)) }
         }

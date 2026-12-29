@@ -159,6 +159,13 @@ targets:
       - path: ../macos/KyberNow/Cristal/SessionSharing.swift
       - path: ../macos/KyberNow/Cristal/SessionStates.swift
       - path: ../macos/KyberNow/Cristal/VitrineSession.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesDesk.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesImage.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesRegles.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesSchemas.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesTitres.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesVrai.swift
+      - path: ../macos/KyberNow/Cristal/VitrineReglages.swift
       - path: ../macos/KyberNow/Cristal/TitleRow.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
       - path: ../ios/KyberNowIOS/Cristal/HomeBoard.swift
