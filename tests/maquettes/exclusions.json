@@ -754,6 +754,7 @@
   {"apps": ["linux"], "ecrans": "computer.recherche.rien", "rect": [58, 38, 216, 50], "raison": "lissage de trois lettres : 7 % d'encre de différence"},
   {"apps": ["linux"], "ecrans": "link.ecran,link.ecran.gauche", "rect": [860, 336, 284, 26], "raison": "lissage d'une ligne d'aide en anglais : 7 % d'encre de différence"},
   {"apps": ["salon", "lg"], "ecrans": "tvset.commandes.manette.choix", "rect": [90, 88, 640, 112], "raison": "titre anglais sur deux lignes équilibrées : les deux coupures possibles ont la même largeur à deux points près, Chrome prend l'autre"},
-  {"apps": ["linux"], "ecrans": "link.sans.connexion", "rect": [580, 262, 40, 150], "raison": "lumière qui passe en boucle dans la marque de l'étape : jamais au même endroit sur deux photos"}
+  {"apps": ["linux"], "ecrans": "link.sans.connexion", "rect": [580, 262, 40, 150], "raison": "lumière qui passe en boucle dans la marque de l'étape : jamais au même endroit sur deux photos"},
+  {"apps": ["console-portable"], "ecrans": "deck.accueil", "rect": [294, 478, 124, 12], "raison": "feuillage de l'image : la maquette réduit une page de 1728 points à 1280 pixels, son détail tombe entre deux pixels ; l'app pose le sien au pixel"}
  ]
 }
