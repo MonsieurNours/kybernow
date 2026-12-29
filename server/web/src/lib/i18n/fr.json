@@ -888,7 +888,7 @@
     }
   },
   "imageSound": {
-    "pyrowaveTool": "La Station n'a pas pu vérifier la carte graphique : réinstallez-la ou mettez-la à jour. HEVC et H.264 marchent normalement.",
+    "pyrowaveTool": "La Station n'a pas pu vérifier la carte graphique : réinstallez-la ou mettez-la à jour. HEVC et H.264 marchent normalement.",
     "micro": {
       "missing": "Le micro virtuel n'est pas là : réinstallez ou mettez à jour la Station.",
       "unsupported": "Cette Station ne reçoit pas le micro : mettez-la à jour.",
