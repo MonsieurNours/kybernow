@@ -159,19 +159,7 @@
     "your_name": "Your first name"
   },
   "stats": {
-    "last_session": "Last session",
-    "median": "median",
-    "p95": "95% of frames under {ms} ms",
     "screens": "{count} displays",
-    "path": "Path",
-    "help": "The delay between the computer and this screen. Below a mark, the picture arrives before the next frame at that refresh rate.",
-    "none": "No session on this computer yet.",
-    "this_computer": "This computer",
-    "system": "System",
-    "gpu": "Graphics card",
-    "address": "Address",
-    "fingerprint": "Fingerprint",
-    "ruler_label": "Latency: median {median} ms, 95th percentile {p95} ms",
     "sound_line": "buffer {buffer} · output {output}"
   },
   "station": {

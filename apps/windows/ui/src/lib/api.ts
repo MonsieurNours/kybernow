@@ -554,7 +554,7 @@ export type Phase = { id: string; phase: 'preparing' | 'connecting' | 'first_ima
 export type StationRestarting = { id: string }
 
 /** `cause` : `remote_off`, l'accès hors de chez vous est coupé dans Admin. */
-export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; cause?: string | null }
+export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; cause?: string | null; idle?: { who: string; text: string; come_back: string | null } | null }
 
 export type Stats = {
   /** PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », le texte du cœur. */

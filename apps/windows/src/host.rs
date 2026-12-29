@@ -104,6 +104,8 @@ pub struct Summary {
     pub seconds: u64,
     /// Ce que l'accueil sait expliquer lui-même : `remote_off`, l'accès hors de chez vous est coupé dans Admin.
     pub cause: Option<&'static str>,
+    /// Fermée faute d'activité (`IdleEnd::ui_json`) : ni une panne, ni l'hôte.
+    pub idle: Option<serde_json::Value>,
     /// Dernière image de la session (JPEG), pour l'accueil.
     #[serde(skip)]
     pub last_image: Option<Vec<u8>>,
@@ -203,6 +205,8 @@ pub trait HostEvents: Send + Sync {
     /// Ctrl+Alt+Maj+B : la barre s'ouvre ou se ferme ; Ctrl+Alt+Maj+O : ses écrans et les autres ordinateurs.
     fn toggle_bar(&self, _hwnd: isize) {}
     fn computers(&self, _hwnd: isize) {}
+    /// « Vous êtes toujours là ? » : à montrer, puis à confirmer (`SessionHost::idle_warned`) ; rien : à enlever.
+    fn idle(&self, _notice: Option<&kybernow_core::idle::IdleNotice>) {}
     /// L1 + R1 + Start + Select : la barre s'ouvre, conduite à la manette, ou se referme.
     fn pad_combo(&self, _hwnd: isize) {}
     /// Une touche de la manette qui pilote la barre.
@@ -386,6 +390,20 @@ impl SessionHost {
     }
 
     /// De quoi laisser partir la dernière fenêtre, même une fois la session retirée de l'app.
+    /// La personne est prévenue que la session va se fermer.
+    pub fn idle_warned(&self, id: u64) {
+        if let Some(s) = self.app().and_then(|a| a.core()) {
+            s.idle_warned(id);
+        }
+    }
+
+    /// Elle est là : « Rester », ou un geste dans la barre, que les entrées de la session ne voient pas.
+    pub fn stay(&self) {
+        if let Some(s) = self.app().and_then(|a| a.core()) {
+            s.stay();
+        }
+    }
+
     pub fn window_app(&self) -> Option<Arc<App>> {
         self.app().cloned()
     }
@@ -720,6 +738,8 @@ struct WinPlatform {
     /// joignable hors de chez soi (accès coupé dans Admin, éteint ou en veille,
     /// relais muet), tel que le cœur le dit juste avant la fin.
     relay_error: Mutex<Option<RelayError>>,
+    /// La session s'est fermée faute d'activité : ce qu'en dit la page de fin.
+    idle_end: Mutex<Option<kybernow_core::idle::IdleEnd>>,
     /// Les secondes qui ont mesuré tout le trajet d'une image : leur nombre et la somme de chaque étape (ms).
     stages: Mutex<(u32, [f64; 6])>,
     /// La capture du micro de ce PC, tant que le cœur la demande (`on_microphone`).
@@ -985,6 +1005,16 @@ impl Platform for WinPlatform {
     fn on_share_end(&self, end: &ShareEnd, text: &str) {
         self.events.share_end(end, text);
     }
+    // Sessions inactives (docs/sessions-inactives.md) : l'avis, puis la fin avec sa raison.
+    fn warns_idle(&self) -> bool {
+        true
+    }
+    fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        self.events.idle(notice);
+    }
+    fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
+        *self.idle_end.locked() = Some(end.clone());
+    }
     fn on_share_image(&self, image: &ShareImage, previous: Option<&ShareImage>, notice: Option<&str>) {
         self.events.share_image(image, previous, notice);
     }
@@ -1124,6 +1154,7 @@ fn run(
         session: Mutex::new(None),
         clipboard: params.clipboard,
         relay_error: Mutex::new(None),
+        idle_end: Mutex::new(None),
         stages: Mutex::default(),
         mic: Mutex::new(None),
         mic_session: Arc::new(Mutex::new(None)),
@@ -1213,6 +1244,7 @@ fn run(
         p95_ms,
         seconds: started.elapsed().as_secs(),
         cause,
+        idle: platform.idle_end.locked().as_ref().map(|e| e.ui_json(crate::i18n::lang())),
         last_image,
         requested,
         shown,

@@ -13,8 +13,6 @@ export const available = $state({
   handoff: false,
   /** Connexion directe hors de chez soi (fonction 4). */
   directPath: false,
-  /** Fin des sessions inactives (fonction 12). */
-  idleEnd: false,
   /** L'écran suit la fenêtre (fonction 8). */
   followsWindow: false,
   /** Agrandissement net (fonction 10). */

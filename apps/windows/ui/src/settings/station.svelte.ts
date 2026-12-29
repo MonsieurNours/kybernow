@@ -16,6 +16,8 @@ export type Settings = {
   sound?: { trigger: 'apps' | 'all' | 'off'; channels: string; quality: 'standard' | 'hd' | 'studio' }
   waking?: { others: boolean; by: string | null; computers: { id: string; name: string; allowed: boolean }[] } | null
   awake?: { session: boolean } | null
+  /** Sessions inactives : au bout de combien de minutes, parmi quoi. Absent : Station d'avant. */
+  idle?: { minutes: number; choices: number[] } | null
   startup?: { with_computer: boolean } | null
   titles?: { show: boolean; guests: 'none' | 'favourites' | 'home'; titles?: TitleSetting[]; list?: TitleSetting[] } | null
   share?: { enabled: boolean; open: boolean }

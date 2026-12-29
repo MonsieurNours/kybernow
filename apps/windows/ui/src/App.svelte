@@ -55,7 +55,7 @@
   import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
   import type { PsFound, PsState, StationNotice as StationNoticeData } from './lib/api'
   import type { WelcomeView } from './lib/api'
-  import { guestComputer, invoke, isConsoleId, listen, psStatusText, stationBannerFor, values } from './lib/api'
+  import { guestComputer, invoke, isConsoleId, listen, psStatusText, stationBannerFor, values, watchRight } from './lib/api'
   import { i18n, t } from './lib/i18n/index.svelte'
 
   let computers = $state<Computer[]>([])
@@ -164,13 +164,13 @@
   $effect(() => {
     if (!(settingsId || appSheet || autotestId || palette) || asked) return
     asked = true
-    void Promise.all([import('./settings'), load(['settings'], i18n.lang === 'en' ? 'en' : 'fr')]).then(([m]) => (pages = m), (e) => ((asked = false), console.error(e)))
+    void Promise.all([import('./settings'), load(['settings', 'admin'], i18n.lang === 'en' ? 'en' : 'fr')]).then(([m]) => (pages = m), (e) => ((asked = false), console.error(e)))
   })
 
   // MARK: - La page : le bloc, l'accueil, la connexion, la fin
 
   /** Une connexion qui n'a pas abouti, ou une session qui s'est arrêtée : la page dit pourquoi (`problem`). */
-  type Failed = { id: string; name: string; reason: string; shown: boolean; phase: Phase['phase']; cause?: string | null; /** Sa raison se lit telle quelle (invité, ami, console). */ said?: boolean }
+  type Failed = { id: string; name: string; reason: string; shown: boolean; phase: Phase['phase']; cause?: string | null; /** Sa raison se lit telle quelle (invité, ami, console). */ said?: boolean; /** Fermée faute d'activité : la phrase du cœur, et « Revenir ». */ idle?: { text: string; come_back: string | null } }
 
   const dive = new Dive()
   let width = $state(window.innerWidth)
@@ -299,6 +299,12 @@
     const journal = () => void invoke('share_log').catch(() => {})
     const station = (label: string): PageAction => ({ label, main: true, run: () => (goHome(), (settingsRubric = 'fiche'), (settingsId = id)) })
     const page = (title: string, lead: string, actions: PageAction[], more: Partial<Page> = {}): Page => ({ name, dot: 'alert', title, lead, actions, ...more })
+    // Personne n'a bougé : ni panne ni refus. La page attend qu'on revienne.
+    if (failed.idle) {
+      const again = !c ? () => (goHome(), (joining = rejoin ?? { code: '', link: null })) : watchRight(c)?.only ? () => (goHome(), watch(id)) : () => reconnect(id)
+      const comeBack = failed.idle.come_back
+      return { name, dot: 'off', title: failed.idle.text.replace(/\.$/, ''), actions: [...(comeBack ? [{ label: comeBack, main: true, run: again }] : []), { ...back(), main: !comeBack }] }
+    }
     // Un invité, un ami, une console : la raison telle quelle.
     if (failed.said) return page(shown ? f('sessionStopped.theSessionStopped') : t('app.connection_failed'), reason, isConsoleId(id) ? [again, back()] : [{ ...back(), main: true }])
     if (cause === 'remote_off') return page(e('remoteOff.title'), e('remoteOff.text'), [{ ...back(), main: true }])
@@ -520,7 +526,8 @@
         // Une session d'emprunt : sa carte de fin (texte du prêt, ou « Revenir » pendant 15 min) ;
         // l'ordinateur rendu : l'avis « Vous avez rendu l'ordinateur. », sans carte.
         if (lend?.left) notice = lend.text
-        else if (lend) lendSheet = { kind: 'end', end: lend }
+        // Rendu faute d'activité : la page de fin le dit.
+        else if (lend && !summary.idle) lendSheet = { kind: 'end', end: lend }
         // Seulement la session du passage : une session suivante montre son échec dans
         // sa propre fenêtre de connexion, ou par une notification.
         if (!passage || passage.id !== id) return void (resume && connect(id))
@@ -530,6 +537,7 @@
         const guest = !!(passage.guest || passage.borrow)
         // Un invité ou un ami : la raison du partage ou du prêt, telle quelle (« Léa a arrêté le partage. »).
         if (resume) finish(id, shown, { quiet: true }).then(() => connect(id))
+        else if (summary.idle) finish(id, shown, { failed: { id, name, reason: '', shown, phase, said: true, idle: summary.idle } })
         else if (lend) finish(id, shown, { quiet: true })
         else if (!summary.error) finish(id, shown, { again: !guest })
         else finish(id, shown, { failed: { id, name, reason: summary.error, shown, phase, cause: summary.cause, said: guest || isConsoleId(id) } })
@@ -679,7 +687,10 @@
    * de l'accueil (titré « Invité sur {nom} »), les suivantes dans une fenêtre avec leur propre fenêtre de
    * connexion. La fin se lit telle que le cœur la dit.
    */
+  /** Le partage rejoint en dernier : « Revenir » le redemande. */
+  let rejoin: { code: string; link: string | null } | null = null
   async function joined(j: ShareJoined, replacing: string | null = null) {
+    if (joining) rejoin = joining
     joining = null
     error = null
     // `replacing` : le passage d'attente de « Regarder », que celui de la session remplace.

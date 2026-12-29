@@ -159,19 +159,7 @@
     "your_name": "Votre prénom"
   },
   "stats": {
-    "last_session": "Dernière session",
-    "median": "médiane",
-    "p95": "95 % des images sous {ms} ms",
     "screens": "{count} écrans",
-    "path": "Chemin",
-    "help": "Le délai entre l'ordinateur et cet écran. Sous un repère, l'image arrive avant l'image suivante à cette fréquence.",
-    "none": "Pas encore de session sur cet ordinateur.",
-    "this_computer": "Cet ordinateur",
-    "system": "Système",
-    "gpu": "Carte graphique",
-    "address": "Adresse",
-    "fingerprint": "Empreinte",
-    "ruler_label": "Latence : médiane {median} ms, 95e centile {p95} ms",
     "sound_line": "tampon {buffer} · sortie {output}"
   },
   "station": {

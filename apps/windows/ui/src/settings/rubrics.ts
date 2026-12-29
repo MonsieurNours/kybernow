@@ -12,7 +12,7 @@ export const MINE: Place[] = [
 /** Sur l'ordinateur : pour tous les appareils. */
 export const THEIRS: Place[] = [
   { id: 'ecrans', icon: 'ecran', rows: ['virtuel', 'jeudef', 'hdrpc', 'gamma', 'sonpc', 'qualite', 'essai'] },
-  { id: 'veille', icon: 'power', rows: ['reveil', 'reveilpar', 'reveille', 'essaireveil', 'eveille', 'demarrer'] },
+  { id: 'veille', icon: 'power', rows: ['reveil', 'reveilpar', 'reveille', 'essaireveil', 'eveille', 'demarrer', 'inactif'] },
   { id: 'apps', icon: 'apps', rows: ['ouvrir', 'fermer', 'saufbureau', 'titres', 'catalogue', 'titresinv', 'titrespret'] },
   { id: 'invites', icon: 'guests', rows: ['partage', 'parler'] },
   { id: 'pret', icon: 'lend', rows: ['pretok', 'duree', 'steam', 'permises', 'prenom'] },

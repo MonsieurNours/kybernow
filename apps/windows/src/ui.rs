@@ -2245,6 +2245,8 @@ struct UiEvents {
     slow: Mutex<crate::notice::Slow>,
     /// « Réessayer » : cette fin est suivie d'une connexion.
     again: std::sync::atomic::AtomicBool,
+    /// Le dernier avis « Vous êtes toujours là ? » dit par une notification.
+    idle_told: std::sync::atomic::AtomicU64,
     /// Une coupure pendant qu'une autre app est devant : dite une fois par une notification.
     cut_told: std::sync::atomic::AtomicBool,
     /// Profil Auto : le test gardé et le réseau de ce PC au lancement (nom du
@@ -2655,6 +2657,37 @@ impl HostEvents for UiEvents {
         let _ = self.app.run_on_main_thread(move || show_bar_notice(&app, &id, hwnd, None, Some("computer"), None));
     }
 
+    /// La session à l'écran : la question au centre de l'image. Une autre de l'app à l'écran : la même question
+    /// au-dessus d'elle. Une autre app devant : une notification, et le bouton de la barre des tâches qui clignote.
+    fn idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        let Some(n) = notice else {
+            let _ = self.app.emit_to("bar", "bar-idle", desk::Idle { id: &self.id, notice: None });
+            return;
+        };
+        let (app, id, view, number, lang) = (self.app.clone(), self.id.clone(), n.ui_json(i18n::lang()), n.id, i18n::lang());
+        let (visible, away, text) = (n.visible, n.away(lang), n.text(lang));
+        let fresh = self.idle_told.swap(number, std::sync::atomic::Ordering::Relaxed) != number;
+        let _ = self.app.run_on_main_thread(move || {
+            let state = app.state::<UiState>();
+            let front = shell::app_in_front();
+            if front {
+                // Sous les yeux de la personne : cette session, ou celle qu'elle regarde.
+                let on = if visible { Some(id.clone()) } else { state.active_id() }.unwrap_or_else(|| id.clone());
+                desk::ask_idle(&app, &id, &on, view);
+                return;
+            }
+            if fresh {
+                shell::notify_to(&format!("kybernow://open?id={id}"), &away, &text, None);
+            }
+            state.with_session(&id, |r| {
+                if fresh && let Some(a) = r.host.window_app() {
+                    a.call();
+                }
+                r.host.idle_warned(number);
+            });
+        });
+    }
+
     fn pad_combo(&self, hwnd: isize) {
         let (app, id) = (self.app.clone(), self.id.clone());
         let _ = self.app.run_on_main_thread(move || {
@@ -2994,7 +3027,7 @@ impl HostEvents for UiEvents {
         // Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, avec la question
         // (docs/link-ui.md, « Session finie d'ailleurs »). Un invité et un ami gardent leur propre fin.
         let own = self.guest.is_none() && self.borrow.is_none();
-        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
+        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
         if elsewhere {
             // L'accueil attend la réponse (`session_elsewhere`).
         } else if remaining == 0 {
@@ -3051,6 +3084,8 @@ impl HostEvents for UiEvents {
             let home = format!("kybernow://open?id={}", self.id);
             let again = format!("kybernow://connect?id={}", self.id);
             match &s.error {
+                // Fermée faute d'activité : ce n'est ni une panne ni un autre appareil.
+                _ if s.idle.is_some() => shell::notify_to(&home, &name, s.idle.as_ref().and_then(|i| i["text"].as_str()).unwrap_or_default(), Some((&t("notify.resume", &[]), &again))),
                 Some(e) => shell::notify_to(&home, &t("notify.stopped_title", &[("name", &name)]), e, Some((&t("notify.resume", &[]), &again))),
                 None => shell::notify_to(
                     &home,
@@ -3898,6 +3933,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         gone_told: std::sync::atomic::AtomicBool::new(false),
         slow: Mutex::default(),
         again: std::sync::atomic::AtomicBool::new(false),
+        idle_told: std::sync::atomic::AtomicU64::new(0),
         cut_told: std::sync::atomic::AtomicBool::new(false),
         auto_check,
         auto_told: std::sync::atomic::AtomicBool::new(false),
@@ -4714,6 +4750,8 @@ pub fn run(args: Vec<String>) {
             desk::bar_button,
             desk::bar_closed,
             desk::bar_tell,
+            desk::idle_shown,
+            desk::session_stay,
             desk::bar_info,
             desk::bar_settings,
             desk::session_settings,

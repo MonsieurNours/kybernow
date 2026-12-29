@@ -1430,6 +1430,18 @@ impl App {
         current.replace(input)
     }
 
+    /// La session du cœur, une fois donnée.
+    pub fn core(&self) -> Option<Arc<Session>> {
+        self.session.get().cloned()
+    }
+
+    /// Un bouton de la barre des tâches qui clignote, tant qu'on n'est pas revenu.
+    pub fn call(&self) {
+        if let Some(w) = self.primary_window() {
+            flash(w.hwnd());
+        }
+    }
+
     /// Les manettes vont à la barre, ou de nouveau au jeu (rien ne reste tenu d'un côté ni de l'autre).
     fn hold_pads(&self, on: bool) {
         let current = self.input.locked();
@@ -1954,15 +1966,16 @@ fn bring_to_front(hwnd: HWND) -> bool {
         if GetForegroundWindow() == hwnd {
             return true;
         }
-        let flash = FLASHWINFO {
-            cbSize: std::mem::size_of::<FLASHWINFO>() as u32,
-            hwnd,
-            dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG,
-            uCount: 0,
-            dwTimeout: 0,
-        };
-        let _ = FlashWindowEx(&flash);
+        flash(hwnd);
         false
+    }
+}
+
+/// Le bouton de la barre des tâches clignote jusqu'à ce que la fenêtre passe devant.
+fn flash(hwnd: HWND) {
+    let info = FLASHWINFO { cbSize: std::mem::size_of::<FLASHWINFO>() as u32, hwnd, dwFlags: FLASHW_ALL | FLASHW_TIMERNOFG, uCount: 0, dwTimeout: 0 };
+    unsafe {
+        let _ = FlashWindowEx(&info);
     }
 }
 

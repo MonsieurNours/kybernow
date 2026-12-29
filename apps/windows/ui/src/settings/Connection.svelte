@@ -37,6 +37,7 @@
           last.codec,
           last.hdr ? 'HDR' : null,
           last.mbps ? `${last.mbps} Mbit/s` : null,
+          last.route ? t(`relay.path_${last.route.transport}`) : null,
         ].filter(Boolean)
       : [],
   )

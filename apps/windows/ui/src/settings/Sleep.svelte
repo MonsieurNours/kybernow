@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { Button, Choice, Dot } from '$cristal'
+  import { tx } from '$cristal/texts'
   import { invoke, type Computer } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
   import Fold from './Fold.svelte'
@@ -106,6 +107,7 @@
       </Row>
     {/if}
     {#if station.all?.awake}<Row id="eveille" on={station.all.awake.session} onchange={(session) => station.put('awake', { session })} />{/if}
+    {#if station.all?.idle}{@const i = station.all.idle}<Row id="inactif"><Choice label={T('setting.inactif.label')} options={(i.choices ?? [0, 15, 30, 60]).map((value) => ({ value, label: value ? tx('admin', 'features.inactif.min', { n: value }) : tx('admin', 'features.inactif.choix.0') }))} value={i.minutes} onpick={(minutes) => station.put('idle', { minutes })} /></Row>{/if}
     {#if station.all?.startup}<Row id="demarrer" on={station.all.startup.with_computer} onchange={(with_computer) => station.put('startup', { with_computer })} />{/if}
   </ul>
 {/if}

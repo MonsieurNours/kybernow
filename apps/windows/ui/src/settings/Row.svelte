@@ -22,7 +22,7 @@
     more?: Snippet
   } = $props()
 
-  const name = $derived(title ?? tx('settings', `setting.${id}.label`))
+  const name = $derived(title ?? page.text(`setting.${id}.label`))
   const words = $derived(help ?? page.text(`setting.${id}.help`))
 </script>
 

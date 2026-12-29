@@ -13,6 +13,9 @@ class Page {
   }
   /** Les textes communs nomment les touches du Mac : ici, celles d'un PC. */
   text = (key: string, more: Record<string, string | number> = {}) => {
+    // « Sessions inactives » a ses mots dans ceux d'Admin, le même réglage.
+    const idle = /^setting\.inactif\.(label|help)$/.exec(key)
+    if (idle) return tx('admin', `features.inactif.${idle[1] === 'label' ? 'titre' : 'aide'}`)
     const s = tx('settings', key, { ...this.names, ...more })
     return this.mock ? s : s.replaceAll('⌃⌥⌘', t('shortcuts.mod_pc'))
   }
