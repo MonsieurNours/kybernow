@@ -1,6 +1,7 @@
 //! Ce que coûte chaque geste de l'interface de la 0.90, étape par étape (sans le bloc, que la carte graphique dessine) :
 //!   cargo run --release -p kybernow-ui --features vitrine --example cout [répétitions]
-//! En millisecondes de processeur, sur un seul fil. Le budget de chaque appareil est dans le README.
+//! En millisecondes de processeur et en millions d'instructions, sur un seul fil. `cout budget` vérifie celui du README ;
+//! `cout empreintes` dit à quoi ressemble l'écran arrêté après chaque geste.
 
 fn main() {
     // `empreintes` : l'écran arrêté après chaque geste, à comparer d'une version du moteur à l'autre.
@@ -12,6 +13,11 @@ fn main() {
             }
         }
         return;
+    }
+    if std::env::args().nth(1).as_deref() == Some("budget") {
+        let over = kybernow_ui::cristal::cout::over_budget(1.0, 3);
+        over.iter().for_each(|o| println!("hors budget : {o}"));
+        std::process::exit(!over.is_empty() as i32);
     }
     kybernow_ui::cristal::cout::report(std::env::args().nth(1).and_then(|n| n.parse().ok()).unwrap_or(5));
 }

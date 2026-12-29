@@ -216,7 +216,7 @@ pub fn compose(onto: &mut Surface, now: &[Op], before: &[Op], cuts: &[Frame], wi
             let full = run.iter().fold(Frame::EMPTY, |f, o| f.join(&o.frame));
             let need = full.cut(&all);
             let (cost, posed) = cuts.iter().fold((0, 0), |s, c| (s.0 + run.iter().map(|o| weight(o, c)).sum::<i64>(), s.1 + need.cut(c).area()));
-            if cost > posed * 3 && !looks_under(run) {
+            if cost > posed * 3 / 2 && !looks_under(run) {
                 let key = STILL + names.len() as u64;
                 names.push(key);
                 let ops: Rc<[Op]> = std::mem::take(run).into();

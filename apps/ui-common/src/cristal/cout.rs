@@ -303,6 +303,47 @@ pub fn measured(place: Place, titles: usize, n: usize) -> Vec<Cost> {
     best.unwrap()
 }
 
+/// Le budget d'un geste, en millions d'instructions : l'image du milieu, la pire ; et en milliers de pixels redessinés par
+/// image. Le README dit ce que cela donne sur chaque appareil.
+pub struct Budget {
+    pub place: Place,
+    pub titles: usize,
+    /// Le début du nom des gestes concernés.
+    pub what: &'static str,
+    pub median: f64,
+    pub worst: f64,
+    pub pixels: i64,
+}
+
+pub const BUDGETS: &[Budget] = &[
+    Budget { place: Place::Tv, titles: 10, what: "foyer", median: 35.0, worst: 100.0, pixels: 750 },
+    Budget { place: Place::Tv, titles: 10, what: "la page", median: 27.0, worst: 90.0, pixels: 1600 },
+    Budget { place: Place::Tv, titles: 10, what: "grille", median: 32.0, worst: 70.0, pixels: 850 },
+    Budget { place: Place::Tv, titles: 10, what: "« Tout voir »", median: 70.0, worst: 125.0, pixels: 1500 },
+    Budget { place: Place::Tv, titles: 10, what: "un autre ordinateur", median: 110.0, worst: 170.0, pixels: 1550 },
+    Budget { place: Place::Tv, titles: 10, what: "la connexion", median: 10.0, worst: 115.0, pixels: 300 },
+    Budget { place: Place::Tv, titles: 10, what: "premier écran", median: 245.0, worst: 245.0, pixels: 2100 },
+    Budget { place: Place::Tv, titles: 300, what: "grille", median: 45.0, worst: 165.0, pixels: 900 },
+    Budget { place: Place::Tv, titles: 300, what: "« Tout voir »", median: 105.0, worst: 300.0, pixels: 1500 },
+];
+
+/// Les gestes qui sortent de leur budget. `slack` : une version d'essai (vérifications, moins d'optimisation) en fait plus.
+pub fn over_budget(slack: f64, n: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    for titles in [10, 300] {
+        for c in measured(Place::Tv, titles, n) {
+            let Some(b) = BUDGETS.iter().find(|b| b.titles == titles && c.what.starts_with(b.what)) else { continue };
+            let drawn = c.frames.iter().filter(|f| f.pixels > 0).count().max(1) as i64;
+            let pixels = c.frames.iter().map(|f| f.pixels).sum::<i64>() / 1000 / drawn;
+            let (m, w) = (c.median().total() / slack, c.worst().total() / slack);
+            if m > b.median || w > b.worst || pixels > b.pixels {
+                out.push(format!("{titles} titres, {} : {m:.0} Mi (budget {}), au pire {w:.0} ({}), {pixels} milliers de pixels par image ({})", c.what, b.median, b.worst, b.pixels));
+            }
+        }
+    }
+    out
+}
+
 /// Le tableau, à l'écran.
 pub fn report(n: usize) {
     for (name, place, titles) in [("télé, 1920 × 1080, 10 titres", Place::Tv, 10), ("télé, 300 titres", Place::Tv, 300), ("ordinateur, 1280 × 800, 10 titres", Place::Desk, 10), ("ordinateur, 300 titres", Place::Desk, 300)] {
@@ -428,6 +469,22 @@ mod tests {
             let list = |s: &peint::Scene| { let mut l = Vec::new(); couches::plain(&s.ops, &mut l); l.iter().map(|o| (o.sig, o.frame)).collect::<Vec<_>>() };
             assert_eq!(list(&a), list(&b));
         }
+    }
+
+    /// Les instructions se comptent pour le processus entier : il n'y a ici que cet essai.
+    #[test]
+    #[ignore = "lancé par `budget`, seul dans son processus"]
+    fn budget_seul() {
+        // Les vérifications d'une version d'essai empêchent de traiter plusieurs pixels à la fois : quatre fois plus.
+        let slack = if cfg!(debug_assertions) { 4.0 } else { 1.0 };
+        let over = over_budget(slack, 2);
+        assert!(over.is_empty(), "hors budget :\n{}", over.join("\n"));
+    }
+
+    #[test]
+    fn budget() {
+        let o = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "cristal::cout::tests::budget_seul", "--ignored", "--nocapture"]).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&[o.stdout, o.stderr].concat()));
     }
 
     #[test]
