@@ -679,6 +679,8 @@ impl Walk<'_> {
                 }
                 continue;
             }
+            // Un trait plus fin qu'un pixel (écran réduit) garde sa légèreté : un pixel, plus clair.
+            let c = if bw[i] <= 1.0 && self.screen.k < 1.0 { Rgba { a: c.a * self.screen.k.sqrt(), ..c } } else { c };
             // Un seul bord, ou des bords droits : un rectangle posé sur les pixels, découpé par les coins ronds.
             let q = opt(tiny_skia::Rect::from_xywh(r[0], r[1], r[2], r[3]).map(PathBuilder::from_rect));
             if o.plain() {
@@ -1194,6 +1196,8 @@ struct Pictures {
     layers: Vec<(u64, Frame, Rc<Pixmap>)>,
     shadows: HashMap<[u32; 9], Rc<Mask>>,
     loader: Option<Rc<dyn Fn(&str) -> Option<Pixmap>>>,
+    /// Celles que `loader` a lues, de la plus ancienne à la plus récente : au-delà d'une vingtaine, elles se relisent.
+    read: std::collections::VecDeque<Rc<str>>,
 }
 
 /// D'où viennent les images : un nom, une image prémultipliée.
@@ -1220,8 +1224,17 @@ fn whole(name: &str) -> Option<Rc<Pixmap>> {
     }
     let l = PICTURES.with_borrow(|s| s.loader.clone())?;
     let p = Rc::new(l(name)?);
-    PICTURES.with_borrow_mut(|s| s.whole.insert(name.into(), p.clone()));
+    PICTURES.with_borrow_mut(|s| {
+        s.whole.insert(name.into(), p.clone());
+        s.read.push_back(name.into());
+        if s.read.len() > 24 && let Some(old) = s.read.pop_front() { s.whole.remove(&old); }
+    });
     Some(p)
+}
+
+/// Change chaque fois que l'image de ce nom est remplacée.
+pub fn version_of(name: &str) -> u64 {
+    PICTURES.with_borrow(|s| s.versions.get(name).copied().unwrap_or(0))
 }
 
 /// Une image entière, par son nom.

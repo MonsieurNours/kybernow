@@ -2,7 +2,8 @@
 //! et fins de session. Une seule mise en page ; chaque vue dit ses textes, ses commandes et l'état du bloc. Le bloc raconte
 //! l'avancement : éteint et sans image tant que l'ordinateur est inconnu, il prend sa dernière image dès qu'il est connu.
 
-use super::accueil::{Computer, Steps, computer_steps, steps, window_bar};
+use super::accueil::{Computer, Steps, computer_steps, steps};
+use super::window_bar;
 use super::{Place, bt, picto, picto_c, petit, voyant, when};
 use crate::cristal::Html;
 use crate::html;

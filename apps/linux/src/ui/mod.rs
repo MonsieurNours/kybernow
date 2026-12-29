@@ -176,6 +176,24 @@ pub fn draw_view(app: &App, cv: &mut Canvas, view: View) -> Vec<(Target, Rect)> 
     f.hits
 }
 
+/// Ce qui s'ouvre par-dessus un écran de la 0.90 et garde encore son ancien dessin (`crate::crystal::covered`).
+pub fn draw_over(app: &App, cv: &mut Canvas) -> Vec<(Target, Rect)> {
+    let mut f = Frame { hits: Vec::new(), focus: app.focus, show_focus: app.keyboard_focus || app.layout.console(), pointer: app.pointer };
+    cv.clear(Rgba(0, 0, 0, 0));
+    if app.confirm.is_some() {
+        settings::confirm(app, cv, &mut f);
+    } else if app.station_notice.is_some() {
+        offer::notice(app, cv, &mut f);
+    }
+    if app.welcome.away.is_some() {
+        welcome::away(app, cv, &mut f);
+    }
+    if app.autotest.is_some() {
+        autotest::overlay(app, cv, &mut f);
+    }
+    f.hits
+}
+
 /// L'interface se voit-elle pendant la session (connexion, menu, barre,
 /// statistiques, capsule, trait de la barre) ; sinon l'image seule.
 #[cfg(any(test, not(feature = "device")))]

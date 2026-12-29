@@ -7,7 +7,7 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .rideau{position:absolute;inset:0;background:#F2F5F6;opacity:0;transition:opacity .3s}.sombre .rideau,.nuit .rideau{background:#05070A}.sans-bloc>.rideau{opacity:1}
 .qr{background:#fff}
 .q-et li:nth-child(1)::before{content:"1"}.q-et li:nth-child(2)::before{content:"2"}.q-et li:nth-child(3)::before{content:"3"}
-.dk-w{position:absolute;inset:0}
+.dk-w{position:absolute;inset:0}.dk-e{background:none}
 .bloc{display:none}
 /* la touche Entrée, absente de la police */
 .entree{width:.58em;height:.7em;fill:none;stroke:currentColor;stroke-width:1.2;display:inline-block;vertical-align:middle}
@@ -21,3 +21,10 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .l-ui:not(.sans-ti) .l-col:has(.q-ban){top:92px}.l-ui.sans-ti .q-ban{width:640px;margin-top:22px}
 .t-ui .q-ban{width:max-content;max-width:none;min-height:84px;gap:22px;margin:14px 0 0;padding:8px 12px 8px 28px;border-radius:18px}.t-ui .q-ban>.pic{font-size:30px}.t-ui .q-ban b{font-size:27px}.t-ui .q-ban small{font-size:23px}.t-ui .q-ban>div{padding-right:20px}.t-ui .q-ban :is(b,small){white-space:nowrap}
 .t-ui .q-ban .t-it.ac:not(.nu):not(.vu){box-shadow:inset 0 0 0 2px var(--l2);color:var(--g)}
+/* un écran plus grand que les maquettes : la place en trop se partage autour du bloc et de son texte */
+.ecran{--dx:0px;--dy:0px}
+.l-ui>.l-col,.l-ui>.etapes{margin-left:var(--dx);margin-top:var(--dy)}.l-ui>.l-ti{margin:var(--dy) var(--dx) 0}
+.q-col{margin:0 var(--dx)}.t-ui{margin:var(--dy) var(--dx)}
+/* la fenêtre de Linux n'a pas de décor : l'app pose ses commandes */
+.fen-b{position:absolute;right:6px;top:3px;display:flex;gap:2px}.fen-b button{width:38px;height:34px;display:grid;place-items:center;border-radius:7px;background:none;color:var(--br)}.fen-b svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round}
+.fen-b button:hover{background:color-mix(in srgb,var(--g) 9%,transparent);color:var(--g)}.fen-b .fermerfen:hover{background:var(--er);color:#fff}

@@ -21,7 +21,7 @@ pub use css::Live;
 pub use fenetre::{Exact, Window};
 pub use dom::{Dom, Html, Id, NONE};
 pub use mise::{Screen, Styler};
-pub use peint::{Frame, Scene, Surface, set_loader, set_picture};
+pub use peint::{Frame, Scene, Surface, load_picture, set_loader, set_picture, version_of};
 
 /// Une image d'écran, gardée d'un dessin à l'autre.
 pub struct View {

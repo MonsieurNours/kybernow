@@ -78,7 +78,7 @@ impl Ui {
             (false, Size::Small) => (400.0, 548.0, 480.0),
             (false, _) => (440.0, 548.0, 600.0),
         };
-        let place = Place { x, y, side };
+        let place = bloc::inside(self.place, self.size, Place { x, y, side });
         if glide { self.block.move_to(place, 480.0) } else { self.block.set_place(place) }
         self.block.set_life(s.life, if glide { 480.0 } else { 0.0 });
         self.block.lean_to(0.0, 0.0, false);

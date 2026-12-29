@@ -113,7 +113,18 @@ fn face(k: FaceKey) -> Rc<Loaded> {
 /// Hauteurs d'une police à cette taille, arrondies au pixel comme dans un navigateur : `(au-dessus, au-dessous)`.
 pub fn metrics(f: &FontSpec) -> (f32, f32) {
     let l = face(key(f));
-    ((l.ascent * f.size).round(), (l.descent * f.size).round())
+    let g = GRID.get();
+    ((l.ascent * f.size / g).round() * g, (l.descent * f.size / g).round() * g)
+}
+
+thread_local! {
+    static GRID: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
+}
+
+/// Un écran agrandi ou réduit d'un facteur qui n'est pas entier garde la mise en page des maquettes : les hauteurs de ligne
+/// s'arrondissent en points, puis se multiplient. Au pixel, quinze lignes finissaient deux pixels trop haut.
+pub fn set_scale(k: f32) {
+    GRID.set(if k.fract().abs() < 1e-3 { 1.0 } else { k });
 }
 
 pub fn x_height(f: &FontSpec) -> f32 {

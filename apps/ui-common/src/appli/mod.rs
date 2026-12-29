@@ -2,7 +2,7 @@
 //! couche appareil ([`Order`]). Elle ne connaît ni le réseau, ni SDL : l'app remplit [`World`], joue les ordres, et rend
 //! compte ([`Ui::stage`], [`Ui::first_image`], [`Ui::answered`]…). La vitrine et les essais jouent les mêmes gestes.
 
-mod bloc;
+pub mod bloc;
 #[cfg(test)]
 mod essais;
 mod parcours;
@@ -15,6 +15,7 @@ use crate::cristal::{Frame, Html, Id, NONE, Window};
 use crate::html;
 use crate::textes::{tx, txv};
 use crate::vues::accueil::{self as vue, All, Banner, Command, Computer, Home, Layer, Menu, Role, Shelf, State, Title};
+use crate::vues::manette::{self, Pad};
 use crate::vues::parcours::{Form, View};
 use crate::vues::{self, Place, Stage, Tint};
 use kybernow_rules::block::Block;
@@ -181,6 +182,8 @@ pub enum Order {
     Profile { machine: String, profile: usize },
     Favourite { machine: String, title: String, on: bool },
     TakeBack { machine: String },
+    /// Les commandes de la fenêtre : `reduire`, `agrandir`, `fermerfen`.
+    Window(String),
     /// Un autre ordinateur est montré.
     Shown { machine: String },
     /// Une commande de [`Machine::commands`] ou de son bandeau, ou `probleme`.
@@ -275,6 +278,8 @@ pub struct Ui {
     pub place: Place,
     pub dark: bool,
     pub reduced: bool,
+    /// La manette en main : ses boutons s'annoncent en bas. Sans elle, une télécommande.
+    pub pad: Option<Pad>,
     /// La taille de l'écran, en points.
     pub size: (f32, f32),
     pub world: World,
@@ -354,6 +359,7 @@ impl Ui {
             place,
             dark: true,
             reduced: false,
+            pad: (place == Place::Deck).then_some(Pad::Deck),
             size,
             world,
             mode: Mode::Home,
@@ -421,6 +427,17 @@ impl Ui {
         u
     }
 
+    /// La fenêtre a changé de taille (en points).
+    pub fn resize(&mut self, size: (f32, f32), k: f32) {
+        self.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
+        if self.size == size { return }
+        self.size = size;
+        if self.mode == Mode::Journey { self.light(false) } else {
+            let home = bloc::home(self.place, size, self.wide());
+            self.block.set_place(if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) });
+        }
+    }
+
     /// Ce que l'app sait a changé. L'ordinateur montré le reste, même si la liste bouge.
     pub fn set_world(&mut self, world: World) {
         let before = self.machine().clone();
@@ -432,8 +449,9 @@ impl Ui {
             // Le dernier ordinateur choisi d'une liste a pu partir, ou changer de place.
             if self.world.machines.get(self.last[l]).is_none_or(|m| m.list != l) { self.last[l] = self.world.machines.iter().position(|m| m.list == l).unwrap_or(0) }
         }
-        let m = self.machine();
-        let other = m.id != before.id;
+        let other = self.machine().id != before.id;
+        // Il a fini par répondre, longtemps après « Toujours pas de réponse ».
+        if self.wake == Wake::Silent && !self.machine().state.dark() { self.wake = Wake::None }
         if other { (self.wake, self.planned, self.entered) = (Wake::None, None, Some(self.now)) }
         let m = self.machine();
         if self.mode == Mode::Home && (other || m.tint != before.tint || m.state.dark() != before.state.dark() || m.picture != before.picture || m.console != before.console) { self.settle() }
@@ -491,6 +509,9 @@ impl Ui {
     /// L'heure des prochains comptes rendus.
     pub fn at(&mut self, now: f64) {
         self.now = now;
+    }
+    pub fn now(&self) -> f64 {
+        self.now
     }
 
     /// L'ordinateur montré.
@@ -802,7 +823,7 @@ impl Ui {
         self.want = Some(format!(".sf [data-id=\"{id}\"]"));
     }
 
-    fn open_all(&mut self) {
+    pub fn open_all(&mut self) {
         (self.query, self.source) = (String::new(), "tout".into());
         self.open(Kind::All, if self.desk() { "a=tout" } else { "id=tout" });
         self.want = Some(if self.desk() { ".tout input" } else { ".tout .tv-g .t-it" }.into());
@@ -853,6 +874,23 @@ impl Ui {
     // MARK: Ce qui est demandé
 
     fn act(&mut self, name: &str, value: &str, win: &Window, on: Id) {
+        if matches!(name, "reduire" | "agrandir" | "fermerfen") {
+            self.orders.push(Order::Window(name.into()));
+            return;
+        }
+        // Un bouton de la légende, touché du doigt.
+        if name == "lg" {
+            match value {
+                "A" => { let n = win.focused(); if n != NONE { self.fire(n, win) } }
+                "Y" => self.orders.push(Order::Page { name: "ordinateur", value: self.machine().id.clone() }),
+                "X" => self.orders.push(Order::Page { name: "ajouter", value: String::new() }),
+                "select" => self.orders.push(Order::Page { name: "rejoindre", value: String::new() }),
+                "start" => self.orders.push(Order::Page { name: "reglages", value: String::new() }),
+                "R1" => self.next_profile(true),
+                _ => {}
+            }
+            return;
+        }
         // Télé : la valeur d'un élément est son nom.
         if name == "ok" {
             self.act_tv(value, win, on);
@@ -928,6 +966,15 @@ impl Ui {
                 self.orders.push(Order::Page { name: page, value: v });
             }
         }
+    }
+
+    /// Le profil suivant, ou le précédent (L1 et R1).
+    pub fn next_profile(&mut self, forward: bool) {
+        if self.mode != Mode::Home || self.off() || !self.machine().commands.is_empty() && !self.machine().keeps_profiles { return }
+        let p = self.machine().profile.map_or(0, |p| if forward { (p + 1) % 4 } else { (p + 3) % 4 });
+        if let Some(m) = self.world.machines.get_mut(self.at) { m.profile = Some(p) }
+        self.orders.push(Order::Profile { machine: self.machine().id.clone(), profile: p });
+        self.sound("notch");
     }
 
     fn act_tv(&mut self, id: &str, win: &Window, on: Id) {
@@ -1403,7 +1450,7 @@ impl Ui {
         let body = match self.mode {
             Mode::Home => {
                 let h = self.home();
-                if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host; vue::tv(&h, vue::tv_hints(hint)) }
+                if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host; vue::tv(&h, self.pad.map_or_else(|| vue::tv_hints(hint), |p| manette::home(p, self.off() && self.wake != Wake::Asked, hint))) }
             }
             Mode::Connecting => {
                 let title = self.title.as_ref().and_then(|t| self.machine().entries().iter().find(|e| e.title.id == *t)).map(|e| e.title.name.clone());
@@ -1442,10 +1489,11 @@ impl Ui {
     pub fn html(&mut self) -> Html {
         let body = self.screen();
         let open = self.block.beam_and_opening().1 > 0.0;
+        let margin = bloc::margin(self.place, self.size);
         if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
-            return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()) });
+            return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()), legend: false, margin });
         }
-        vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: if self.desk() { "link" } else { "tv" }, body, journey: None })
+        vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: if self.desk() { "link" } else { "tv" }, body, journey: None, legend: self.pad.is_some(), margin })
     }
 
     /// Met l'écran à jour et le dessine ; rend les cadres redessinés.

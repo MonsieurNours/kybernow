@@ -2,7 +2,7 @@
 //! par-dessus : menus, « Tout voir », la recherche, une demande reçue.
 
 use super::dispo::{Fonction, has};
-use super::{Place, Tint, bt, btv, choix, named, petit, picto, repere, voyant, when};
+use super::{window_bar, Place, Tint, bt, btv, choix, named, petit, picto, repere, voyant, when};
 use crate::cristal::Html;
 use crate::html;
 use crate::i18n::core_text;
@@ -238,10 +238,6 @@ fn problem(h: &Home, tv: bool) -> Option<Html> {
 }
 
 // MARK: Bureau
-
-pub fn window_bar() -> Html {
-    html!("<div class=\"fen\"><span class=\"feux\"><i></i><i></i><i></i></span>KyberNow Link</div>")
-}
 
 fn desk_titles(h: &Home) -> Option<Html> {
     let n = h.computer.name.as_str();

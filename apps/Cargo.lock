@@ -2635,6 +2635,7 @@ dependencies = [
  "cc",
  "fontdue",
  "getrandom 0.2.17",
+ "kybernow-block",
  "kybernow-core",
  "kybernow-rules",
  "kybernow-ui",

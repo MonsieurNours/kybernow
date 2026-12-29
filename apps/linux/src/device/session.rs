@@ -1029,6 +1029,7 @@ mod tests {
         let pointer = Arc::new(PointerLayer::new(clock.clone(), true));
         let shared = Arc::new(Shared {
             id: 7,
+            title: Mutex::new(None),
             tx: Mutex::new(tx),
             session: OnceLock::new(),
             pointer: pointer.clone(),

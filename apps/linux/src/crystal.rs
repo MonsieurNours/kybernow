@@ -7,14 +7,14 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use kybernow_rules::steps::Stage;
-use kybernow_ui::appli::{Entry, Machine, Mode, Order, Titles, Ui, World};
-use kybernow_ui::cristal::set_picture;
+use kybernow_ui::appli::{Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
+use kybernow_ui::cristal::{Window, set_picture};
 use kybernow_ui::textes::{tx, txv};
 use kybernow_ui::vues::accueil::{Banner, Command, State, Title};
 use kybernow_ui::vues::parcours::{Form, View};
-use kybernow_ui::vues::{Place, Tint};
+use kybernow_ui::vues::Place;
 
-use crate::app::{Action, App, HostError, Layout, LendState, Online, Phase, Screen, Section, SessionId, SessionUi, Target};
+use crate::app::{Action, App, HostError, Layout, LendState, Nav, Online, Phase, Screen, Section, SessionId, SessionUi, Target};
 use crate::i18n::tr;
 use crate::model::{Borrowed, Host, Profile, PsConsole};
 use crate::station_offer::HomeBanner;
@@ -33,6 +33,8 @@ pub struct Crystal {
     /// La connexion est demandée ; la session n'existe pas encore.
     asked: bool,
     toast: Option<Instant>,
+    /// Le réveil vient d'être demandé : l'app met un instant à le savoir.
+    woke: f64,
     /// Les images déjà données, par ordinateur : où elles étaient en mémoire.
     given: HashMap<String, usize>,
     world: String,
@@ -61,12 +63,6 @@ fn place(layout: Layout) -> Place {
 
 fn command(act: &'static str, label: impl Into<String>, main: bool) -> Command {
     Command { act, label: label.into(), icon: "", main, off: false }
-}
-
-/// Deux ordinateurs voisins ne se ressemblent pas : la teinte vient de leur empreinte.
-fn tint(fingerprint: Option<&str>, id: &str) -> Tint {
-    let n = fingerprint.unwrap_or(id).bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
-    if n % 2 == 0 { Tint::Spectre } else { Tint::Glacier }
 }
 
 fn profile_index(p: Profile) -> Option<usize> {
@@ -108,7 +104,11 @@ fn station_banner(app: &App, h: &Host) -> Option<Banner> {
         Some(HomeBanner::Busy) => b("cours", t("updatingTheStation", &[]), t("willBeBackInAbout", &[("n", &h.name)]), Vec::new()),
         Some(HomeBanner::Failed(m)) => b("echec", t("theUpdateDidntGoThrough", &[]), m, vec![command("majstation", tx("link.home.retry"), true)]),
         None if app.paired_banner(&h.id) => b("compte", tx("link.start.accountHint.findItAwayFromHomeAnd").into(), String::new(), vec![command("comptebandeau", app.connect_label(), true), command("comptetard", tx("link.start.common.later"), false)]),
-        None => None,
+        // La mise à jour de l'app elle-même, quand l'ordinateur n'a rien à dire.
+        None => match &app.update {
+            crate::app::UpdateState::Available { version, .. } => b("dispo", t("kybernowLinkIsReady", &[("v", version)]), t("itInstallsInOneClick", &[]), vec![command("majapp", tx("link.home.update.action"), true)]),
+            _ => None,
+        },
     }
 }
 
@@ -151,7 +151,6 @@ fn host(app: &App, h: &Host) -> Machine {
         name: h.name.clone(),
         os,
         display: crate::ui::home::display_line(app, h),
-        tint: tint(h.fingerprint.as_deref(), &h.id),
         state,
         profile: (!h.settings.custom()).then(|| profile_index(h.settings.profile)).flatten(),
         thumb: picture.clone(),
@@ -182,7 +181,6 @@ fn borrowed(app: &App, b: &Borrowed) -> Machine {
         name: b.title(),
         os: b.computer.clone(),
         display,
-        tint: tint(b.fingerprint.as_deref(), &b.id),
         state: match state {
             Some(LendState::Offline) => State::Offline,
             Some(s) if s.borrowable() => State::Known(label(s)),
@@ -211,7 +209,6 @@ fn console(app: &App, c: &PsConsole) -> Machine {
         name: c.name.clone(),
         os: c.model.clone(),
         display: game.cloned().unwrap_or_default(),
-        tint: tint(None, &c.host_id),
         state: if live.waking.is_some() { State::Waking(None) } else if live.state == PsState::Offline { State::Offline } else { State::Known(live.state.label().to_string()) },
         commands,
         problem: app.ps.message.as_ref().filter(|(id, _)| id.eq_ignore_ascii_case(&c.host_id)).map(|(_, m)| m.clone()),
@@ -257,7 +254,7 @@ fn stage(p: &Phase) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, given: HashMap::new(), world: String::new() };
+        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new() };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
@@ -304,7 +301,7 @@ impl Crystal {
         // Le réveil demandé d'ici : l'app dit quand il a répondu, ou qu'elle n'attend plus.
         if let Some(id) = self.ui.waking().map(str::to_string) {
             let awake = app.live.get(&id).is_some_and(|l| matches!(l.online, Online::Online | Online::Away));
-            if awake || !app.is_waking(&id) {
+            if awake || !app.is_waking(&id) && now - self.woke > 1500.0 {
                 self.ui.answered(awake);
             }
         }
@@ -362,6 +359,27 @@ impl Crystal {
         }
     }
 
+    /// Une touche de manette, ou une touche du clavier qui y ressemble.
+    pub fn nav(&mut self, app: &mut App, n: Nav, win: &mut Window, now: f64) -> Vec<Action> {
+        let key = match n {
+            Nav::Up => Key::Up,
+            Nav::Down => Key::Down,
+            Nav::Left => Key::Left,
+            Nav::Right => Key::Right,
+            Nav::Ok => Key::Enter,
+            Nav::Back => Key::Escape,
+            Nav::Erase => Key::Back,
+            Nav::Char(c) => {
+                self.ui.event(Event::Text(c.to_string()), win, now);
+                return Vec::new();
+            }
+            // Les raccourcis de la manette, sur l'accueil seulement (docs/link-ui.md).
+            Nav::Options | Nav::Add | Nav::Join | Nav::Menu | Nav::PrevTab | Nav::NextTab => return if self.ui.mode == Mode::Home { app.nav(n) } else { Vec::new() },
+        };
+        self.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, win, now);
+        Vec::new()
+    }
+
     /// L'écran n'a plus rien à dessiner : la session a la place.
     pub fn gone(&self) -> bool {
         self.ui.mode == Mode::Session && matches!(self.ui.block.phase(), kybernow_rules::block::Phase::Gone)
@@ -372,6 +390,9 @@ impl Crystal {
         let mut acts = Vec::new();
         for o in std::mem::take(&mut self.ui.orders) {
             self.asked |= matches!(o, Order::Connect { .. });
+            if matches!(o, Order::Wake { .. }) {
+                self.woke = self.ui.now();
+            }
             acts.extend(obey(app, session, o));
         }
         acts
@@ -457,6 +478,11 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
         Order::Page { name, value } => page(app, name, &value),
         Order::SignOut => app.activate(Target::AccountMenuSignOut(0)),
         Order::Step { act, value } => step(app, session, &act, &value),
+        Order::Window(act) => app.activate(match act.as_str() {
+            "reduire" => Target::WinMinimize,
+            "agrandir" => Target::WinMaximize,
+            _ => Target::WinClose,
+        }),
         Order::Recent(l) => {
             app.store.app.recent = l;
             vec![Action::Save]
@@ -478,6 +504,7 @@ fn ask(app: &mut App, machine: &str, act: &str) -> Vec<Action> {
         "sonder" => app.activate(Target::Retry),
         "regarder" => app.activate(Target::Watch),
         "reprendretout" => app.activate(Target::TakeBackNow),
+        "majapp" => app.activate(Target::UpdateNotice),
         "majstation" => app.activate(Target::OfferUpdate),
         "plustard" => app.activate(Target::OfferLater),
         "comptebandeau" => app.activate(Target::PairedSignIn),
@@ -587,8 +614,7 @@ fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> V
 mod tests {
     use super::*;
     use crate::model::Store;
-    use kybernow_ui::appli::{Event, Key};
-    use kybernow_ui::cristal::{Screen as Surface, Window};
+    use kybernow_ui::cristal::Screen as Surface;
 
     struct Test {
         app: App,
@@ -720,6 +746,7 @@ mod tests {
         let acts = t.choose("[data-a=sonder]");
         assert!(matches!(&acts[..], [Action::Poll]), "pas réveillable : on regarde de nouveau, {acts:?}");
         t.app.store.hosts[0].mac = Some("AA:BB:CC:DD:EE:FF".into());
+        t.app.live.get_mut("a").unwrap().online = Online::Offline;
         t.run(50.0);
         let acts = t.choose("[data-a=reveiller]");
         assert!(acts.iter().any(|a| matches!(a, Action::Wake(h) if h == "a")), "{acts:?}");
@@ -758,5 +785,47 @@ mod tests {
         t.app.store.hosts.push(crate::app::tests::host());
         t.run(100.0);
         assert_eq!(t.c.ui.mode, Mode::Home);
+    }
+
+    /// Les écrans propres à l'app, à regarder : `KYBERNOW_PHOTO=dossier cargo test … photo -- --ignored`.
+    #[test]
+    #[ignore]
+    fn photo() {
+        let dir = std::path::PathBuf::from(std::env::var("KYBERNOW_PHOTO").expect("KYBERNOW_PHOTO"));
+        for (name, layout, (w, h), k) in [("bureau", Layout::Desktop, (1280.0, 800.0), 1.0), ("large", Layout::Desktop, (1422.0, 800.0), 1.35), ("petit", Layout::Desktop, (1280.0, 860.0), 0.8), ("deck", Layout::Handheld, (1728.0, 1080.0), 0.7407), ("salon", Layout::Tv, (1920.0, 1080.0), 1.0)] {
+            let mut t = Test::new(layout);
+            kybernow_ui::vues::set_window_bar(if layout == Layout::Desktop { kybernow_ui::vues::Bar::Buttons } else { kybernow_ui::vues::Bar::None });
+            t.app.store.hosts[0].name = "PC du salon".into();
+            t.app.store.hosts[0].os = Some("Windows 11 Pro".into());
+            for (id, n) in [("b", "Mac de l'atelier"), ("c", "PC du grenier")] {
+                let mut h = t.app.store.hosts[0].clone();
+                (h.id, h.name) = (id.into(), n.into());
+                t.app.store.hosts.push(h);
+                t.app.live.insert(id.into(), crate::app::HostLive { online: if id == "b" { Online::Online } else { Online::Offline }, ..Default::default() });
+            }
+            t.win.resize(Surface { w: (w * k as f32).round(), h: (h * k as f32).round(), k, reduced: false });
+            t.c.ui.resize((w, h), k);
+            let shot = |t: &mut Test, what: &str| {
+                t.run(700.0);
+                t.c.ui.frame(&mut t.win, t.now);
+                let mut p = tiny_skia::Pixmap::new(t.win.surface.pix.width(), t.win.surface.pix.height()).unwrap();
+                p.fill(tiny_skia::Color::from_rgba8(30, 38, 52, 255));
+                p.draw_pixmap(0, 0, t.win.surface.pix.as_ref(), &tiny_skia::PixmapPaint::default(), tiny_skia::Transform::identity(), None);
+                p.save_png(dir.join(format!("{name}-{what}.png"))).unwrap();
+            };
+            shot(&mut t, "accueil");
+            t.app.live.get_mut("a").unwrap().error = Some(HostError::PasswordRefused);
+            t.app.update = crate::app::UpdateState::Available { version: "0.91".into(), channel: String::new(), page: String::new(), file: String::new(), url: String::new(), sha256: String::new(), size: 0 };
+            shot(&mut t, "probleme");
+            t.app.live.get_mut("a").unwrap().error = None;
+            let rows = ["Valrouge", "La Veilleuse", "Navigateur", "Montage"].iter().enumerate().map(|(i, n)| crate::titles::TitleRow { id: i.to_string(), name: n.to_string(), when: "Hier, 1 h 20".into(), opened: i == 0, game: i < 2, favourite: i == 1, initials: n[..2].to_uppercase(), tone: i as u8, source: "steam".into(), source_name: "Steam".into(), ..Default::default() }).collect();
+            t.app.titles.insert("a".into(), rows);
+            t.app.shelves.insert("a".into(), crate::titles::Shown::Ready);
+            shot(&mut t, "titres");
+            let id = t.open();
+            shot(&mut t, "connexion");
+            t.app.session_by_mut(id).unwrap().phase = Phase::Ended { error: Some("le décodeur ne répond pas.".into()) };
+            shot(&mut t, "echec");
+        }
     }
 }

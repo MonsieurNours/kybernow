@@ -4,6 +4,7 @@
 
 pub mod accueil;
 pub mod dispo;
+pub mod manette;
 pub mod parcours;
 
 use crate::cristal::Html;
@@ -133,17 +134,23 @@ pub struct Stage<'a> {
     pub body: Html,
     /// Un parcours : les classes de sa scène.
     pub journey: Option<String>,
+    /// La légende des boutons est en bas : le reste lui laisse la place.
+    pub legend: bool,
+    /// Ce qui reste de part et d'autre des maquettes, en points.
+    pub margin: (f32, f32),
 }
 
 pub fn stage(s: Stage) -> Html {
     let dark = s.dark || s.place != Place::Desk;
-    let class = match (s.place, dark) { (Place::Desk, _) => "ecran", _ => "ecran nuit" };
+    let class = match (s.place, s.legend) { (Place::Desk, _) => "ecran", (_, true) => "ecran nuit dk-e", _ => "ecran nuit" };
+    // Un écran plus grand que les maquettes (`appli::bloc::margin`).
+    let place = if s.margin == (0.0, 0.0) { String::new() } else { format!("--dx:{}px;--dy:{}px", s.margin.0, s.margin.1) };
     if let Some(j) = &s.journey {
         let dev = if s.place == Place::Desk { "ordi" } else { "tele" };
-        let inner = html!("<div class=\"q-app ecran {} {}\" data-dev=\"{}\" data-teinte=\"{}\">{}<div class=\"rideau\"></div>{}</div>", if dark { "nuit" } else { "" }, j, dev, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
+        let inner = html!("<div style=\"{}\" class=\"q-app ecran {} {}\" data-dev=\"{}\" data-teinte=\"{}\">{}<div class=\"rideau\"></div>{}</div>", place, if dark { "nuit" } else { "" }, j, dev, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
         return html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\"><div class=\"ecran q-ecran {}\">{}</div></section></body></html>", if dark { "sombre" } else { "" }, s.scene, if dark { "nuit" } else { "" }, inner);
     }
-    let inner = html!("<div class=\"{}\" data-teinte=\"{}\">{}{}</div>", class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
+    let inner = html!("<div style=\"{}\" class=\"{}\" data-teinte=\"{}\">{}{}</div>", place, class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
     let inner = if s.place == Place::Deck { html!("<div class=\"dk-w\" data-scene=\"tv\">{}</div>", inner) } else { inner };
     html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", if dark { "sombre" } else { "" }, s.scene, inner)
 }
@@ -158,4 +165,36 @@ pub fn named(key: &str, n: &str) -> String {
 
 pub fn title_of(key: &str) -> &'static str {
     tx(key)
+}
+
+/// La barre du haut d'une fenêtre d'ordinateur : celle des maquettes (feux d'un Mac), aucune, ou celle que l'app dessine
+/// elle-même sous Linux, où sa fenêtre n'a pas de décor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bar {
+    #[default]
+    Mockup,
+    None,
+    Buttons,
+}
+
+thread_local! {
+    static BAR: std::cell::Cell<Bar> = const { std::cell::Cell::new(Bar::Mockup) };
+}
+
+pub fn set_window_bar(b: Bar) {
+    BAR.set(b);
+}
+
+pub fn window_bar() -> Html {
+    let one = |act: &str, name: &str, d: &str| html!("<button class=\"{}\" data-a=\"{}\" aria-label=\"{}\" tabindex=\"-1\"><svg viewBox=\"0 0 16 16\"><path d=\"{}\"></path></svg></button>", act, act, name, d);
+    match BAR.get() {
+        Bar::Mockup => html!("<div class=\"fen\"><span class=\"feux\"><i></i><i></i><i></i></span>KyberNow Link</div>"),
+        Bar::None => Html::default(),
+        Bar::Buttons => html!(
+            "<div class=\"fen\">KyberNow Link<span class=\"fen-b\">{}{}{}</span></div>",
+            one("reduire", crate::i18n::tr("Réduire", "Minimise"), "M3 8.5h10"),
+            one("agrandir", crate::i18n::tr("Agrandir", "Maximise"), "M3.5 3.5h9v9h-9z"),
+            one("fermerfen", crate::i18n::tr("Fermer", "Close"), "M3.5 3.5l9 9M12.500 3.5l-9 9")
+        ),
+    }
 }

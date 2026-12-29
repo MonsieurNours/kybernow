@@ -147,6 +147,7 @@ impl Window {
 
     /// Met l'écran en page. Rien n'est refait si rien n'a changé.
     pub fn lay(&mut self, html: &Html, now: f64) {
+        super::lettres::set_scale(self.screen.k);
         if self.html != html.0 {
             self.html.clone_from(&html.0);
             self.dom = Dom::parse(&html.0);
@@ -260,6 +261,10 @@ impl Window {
     }
 
     // MARK: Pointeur
+
+    pub fn pointer(&self) -> Option<(f32, f32)> {
+        self.pointer
+    }
 
     /// L'élément qui répond sous ce point, en pixels réels.
     pub fn under(&self, x: f32, y: f32) -> Id {

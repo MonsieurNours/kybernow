@@ -228,7 +228,9 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     let (scene, s) = script(bench, &id)?;
     let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
-    let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k: t.k, reduced: false };
+    // La console portable se dessine en 1728 × 1080, réduits à son écran.
+    let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
+    let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k, reduced: false };
     if !views.iter().any(|v| v.0 == screen) {
         views.push((screen, Window::new(SHEET, screen)));
     }
@@ -236,10 +238,10 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     win.reset();
     // Le banc compare aussi les images d'un mouvement.
     win.exact = crate::cristal::Exact::Always;
-    let mut ui = Ui::new(place, t.size, world(data, t.english, place));
+    let mut ui = Ui::new(place, size, world(data, t.english, place));
     ui.dark = t.dark || place != Place::Desk;
     ui.block.set_dark(ui.dark);
-    ui.block.set_surface(t.size.0 as f64, t.size.1 as f64, t.k as f64);
+    ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
     let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place };
     p.frame(false);
@@ -423,6 +425,8 @@ impl Show<'_> {
         let (dark, block_scale) = (self.ui.dark, self.win.screen().k);
         let mut w = world(self.data, crate::i18n::english(), self.place);
         let mut show = 0;
+        // « Tout voir », ouvert d'emblée (console portable).
+        if k == "tout" { self.ui.at(self.now); self.ui.open_all(); self.frame(false); return Ok(()) }
         match k {
             "normal" => { let t = self.ui.world.machines[0].tint; w.machines[0].tint = t; }
             "vide" => w.machines[0].titles = Titles::Empty,
