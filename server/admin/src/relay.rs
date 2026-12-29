@@ -551,7 +551,8 @@ impl Relay {
     }
 
     /// Un appareil qui n'est pas en session joint Kyber sous ce nom.
-    #[cfg_attr(not(test), expect(dead_code, reason = "servira aux appareils proches"))]
+    /// Servira aux appareils proches.
+    #[allow(dead_code)]
     pub fn grant_near(&self, via: &Via, kyber_name: &str, user: &str) {
         self.grant(&via.client, Holder::Near(kyber_name.to_string()), user, true);
     }

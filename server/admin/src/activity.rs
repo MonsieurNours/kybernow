@@ -453,7 +453,8 @@ impl Activity {
     }
 
     /// La session de cet appareil porte un autre nom dans Kyber que son compte.
-    #[cfg_attr(not(test), expect(dead_code, reason = "servira aux sessions passées d'un appareil à l'autre"))]
+    /// Servira aux appareils proches.
+    #[allow(dead_code)]
     pub fn renamed(&self, device_id: &str, kyber_name: &str) {
         if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
             live.kyber_name = kyber_name.to_string();

@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::AppState;
@@ -32,12 +33,15 @@ const LOAN_WAIT: Duration = Duration::from_secs(7);
 #[derive(Default)]
 pub struct Cuts {
     names: Mutex<HashMap<String, Cut>>,
+    /// Le numéro du dernier ordre : ce qui se finit ne vaut que pour le sien.
+    last: AtomicU64,
     /// Un ordre à la fois : un refus levé ne l'est pas avant d'avoir été donné.
     turn: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone)]
 struct Cut {
+    number: u64,
     until: Instant,
     /// Le lancement de Kyber qui l'a fait (`None` : pas encore fait).
     done: Option<Option<String>>,
@@ -244,7 +248,7 @@ fn order(s: &AppState, name: &str, refuse: Duration, loan: bool) {
         let old = cuts.get(name).filter(|c| c.until > now);
         let loan = loan && old.is_none_or(|c| c.loan);
         let until = old.map_or(now, |c| c.until).max(now + refuse);
-        cuts.insert(name.to_string(), Cut { until, done: None, gone: false, loan });
+        cuts.insert(name.to_string(), Cut { number: s.cuts.last.fetch_add(1, Ordering::Relaxed), until, done: None, gone: false, loan });
     }
     let (s, name) = (s.clone(), name.to_string());
     tokio::spawn(async move { say(&s, &name).await });
@@ -263,14 +267,13 @@ fn ban_for(s: &AppState, name: &str, want: Duration) -> u64 {
 async fn say(s: &AppState, name: &str) {
     let _turn = s.cuts.turn.lock().await;
     // Fait entre-temps, ou levé.
-    if !s.cuts.names.lock().unwrap().get(name).is_some_and(|c| c.due(s)) {
-        return;
-    }
+    let Some(number) = s.cuts.names.lock().unwrap().get(name).filter(|c| c.due(s)).map(|c| c.number) else { return };
     let run = s.service.run_id();
     // Une seconde au moins : le temps que la session se ferme.
     let done = rights::cut_in_kyber(s, name, ban_for(s, name, Duration::from_secs(1))).await;
     let gone = !done && matches!(rights::who_is_there(s).await, rights::There::Nobody);
-    if let Some(c) = s.cuts.names.lock().unwrap().get_mut(name) {
+    // Un ordre donné pendant ce temps reste à faire.
+    if let Some(c) = s.cuts.names.lock().unwrap().get_mut(name).filter(|c| c.number == number) {
         c.gone = gone;
         if done {
             c.done = Some(run);
