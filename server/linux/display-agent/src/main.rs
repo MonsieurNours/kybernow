@@ -13,6 +13,9 @@
 //   state      {"ids"} → {"modes": [{"width", "height", "refresh"}], "displays", "others"}
 //   set_mode   {"id", "width", "height", "refresh", "hidpi"} → {"width", "height", "refresh"}
 //   displays   → {"displays": [{"id", "x", "y", "width", "height", "refresh", "primary"}]}
+//   extend     {"width", "height", "refresh", "hidpi", "left"} → {"id", "width", "height", "refresh"}
+//              un écran en plus, à côté de ceux de l'ordinateur, qui restent (docs/ecran-en-plus.md)
+//   retract    le retire
 //   set_hdr    {"id", "on"} → {"supported", "before", "active"}
 //   hdr        {"id"} → {"supported", "active"}
 //   ping
@@ -60,6 +63,8 @@ use zbus::zvariant::OwnedObjectPath;
 const VIRTUAL_ID_BASE: u32 = 101;
 /// Écrans virtuels au plus (comme sous Windows et sur Mac).
 const MAX_SCREENS: usize = 4;
+/// Le rang de l'écran en plus : seulement quand aucune session n'a ses écrans.
+const EXTRA_SLOT: usize = MAX_SCREENS - 1;
 /// Dès cette largeur, l'écran virtuel est à l'échelle 2 (interface lisible
 /// sur un téléphone, une tablette ou un téléviseur 4K), comme sur Mac.
 const HIDPI_FROM_WIDTH: u32 = 2048;
@@ -195,6 +200,9 @@ struct Physical {
 struct Layout {
     screens: Vec<LayoutScreen>,
     keep_others: bool,
+    /// L'écran en plus : les écrans de l'ordinateur gardent leur place, il se
+    /// pose à leur gauche (vrai) ou à leur droite.
+    beside: Option<bool>,
     /// Attendre que chaque écran virtuel soit à sa taille (changée par
     /// `set_mode`) : le bureau remet sinon son échelle en la changeant.
     sized: bool,
@@ -338,6 +346,28 @@ fn shift_to_origin(places: impl Iterator<Item = (i32, i32)>) -> (i32, i32) {
     if min_x == i32::MAX { (0, 0) } else { (-min_x, -min_y) }
 }
 
+/// Un écran sur le bureau : place et taille dans ses unités, principal ou non.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Area {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    primary: bool,
+}
+
+/// La place d'un écran de taille `w` × `h` collé à gauche ou à droite des
+/// `others` : contre le plus à gauche (ou à droite), centré sur lui en hauteur,
+/// pour que le pointeur passe au milieu de l'un comme de l'autre.
+fn beside(others: &[Area], w: i32, h: i32, left: bool) -> (i32, i32) {
+    let edge = |o: &Area| if left { -o.x } else { o.x + o.w };
+    let Some(far) = others.iter().map(edge).max() else { return (0, 0) };
+    // Deux écrans l'un sur l'autre : à côté du principal.
+    let next = others.iter().filter(|o| edge(o) == far).max_by_key(|o| o.primary);
+    let y = next.map_or(0, |o| o.y + (o.h - h) / 2);
+    (if left { -far - w } else { far }, y)
+}
+
 /// La disposition d'une session est tenue ce temps après un changement de taille.
 const HOLD: Duration = Duration::from_secs(4);
 
@@ -446,6 +476,22 @@ fn apply_layout(desk: &dyn Desk, shared: &Mutex<Shared>, layout: &Layout) -> Res
         let width = if physical { ls.width as i32 } else { (ls.width as f64 / scale).round() as i32 };
         placed.push((ls.slot, connector.clone(), x, y, width, *scale));
     }
+    if let Some(left) = layout.beside {
+        let units = |px: u32, scale: f64| if physical { px as i32 } else { (f64::from(px) / scale).round() as i32 };
+        let areas: Vec<Area> = others.iter().map(|m| Area { x: m.x, y: m.y, w: units(m.width, m.scale), h: units(m.height, m.scale), primary: m.primary }).collect();
+        let (ls, connector, scale) = &chosen[0];
+        let (x, y) = beside(&areas, units(ls.width, *scale), units(ls.height, *scale), left);
+        let (dx, dy) = shift_to_origin(areas.iter().map(|a| (a.x, a.y)).chain([(x, y)]));
+        let mut places: Vec<Place> =
+            others.iter().map(|m| Place { connector: m.connector.clone(), x: m.x + dx, y: m.y + dy, scale: m.scale, primary: m.primary }).collect();
+        places.push(Place { connector: connector.clone(), x: x + dx, y: y + dy, scale: *scale, primary: others.is_empty() });
+        sh.places[ls.slot] = Some((x + dx, y + dy));
+        drop(sh);
+        desk.apply(&places)?;
+        shared.lock().unwrap().dirty = true;
+        log(&format!("écran en plus posé à {} de {} écran(s)", if left { "gauche" } else { "droite" }, others.len()));
+        return Ok(true);
+    }
     // Le bureau commence en (0, 0) : Mutter refuse une place négative
     // (« Invalid logical monitor position »), que donne un écran de l'appareil
     // à gauche ou au-dessus du principal ; toute la disposition glisse d'autant.
@@ -495,6 +541,8 @@ struct Agent {
     file: PathBuf,
     /// La disposition de la session, à refaire quand un écran change de taille.
     layout: Option<Layout>,
+    /// L'écran de rang [`EXTRA_SLOT`] est un écran en plus, pas celui d'une session.
+    extra: bool,
 }
 
 impl Agent {
@@ -509,6 +557,7 @@ impl Agent {
             shared: Arc::new(Mutex::new(Shared::default())),
             file: screens_file(),
             layout: None,
+            extra: false,
         })
     }
 
@@ -586,6 +635,11 @@ impl Agent {
             }
             Some("isolate") => self.isolate(req),
             Some("restore") => Ok(self.restore()),
+            Some("extend") => self.extend(req),
+            Some("retract") => {
+                self.retract();
+                Ok(json!({}))
+            }
             Some("state") => self.state(req),
             Some("set_mode") => self.set_mode(req),
             Some("displays") => Ok(json!({ "displays": self.physical_displays()? })),
@@ -606,9 +660,47 @@ impl Agent {
         }
         let (width, height, refresh) = (uint(req, "width")?, uint(req, "height")?, uint(req, "refresh")?);
         let hidpi = req["hidpi"].as_bool().unwrap_or(width >= HIDPI_FROM_WIDTH);
+        // Une session prend les écrans : l'écran en plus s'en va d'abord.
+        self.retract();
         self.remove_virtual(slot);
         // Les écrans de l'ordinateur ne sont plus capturés pendant la session.
         self.stop_physicals();
+        self.add_virtual(slot, width, height, refresh, hidpi)
+    }
+
+    /// Un écran de plus à côté de ceux de l'ordinateur, qui restent allumés et
+    /// capturés : un partage ouvert depuis l'ordinateur continue.
+    fn extend(&mut self, req: &Value) -> Result<Value> {
+        let (width, height, refresh) = (uint(req, "width")?, uint(req, "height")?, uint(req, "refresh")?);
+        let hidpi = req["hidpi"].as_bool().unwrap_or(width >= HIDPI_FROM_WIDTH);
+        self.retract();
+        if self.in_session() {
+            return Err("une session a déjà pris les écrans".into());
+        }
+        let made = self.add_virtual(EXTRA_SLOT, width, height, refresh, hidpi)?;
+        self.extra = true;
+        let screen = LayoutScreen { slot: EXTRA_SLOT, width, height, x: 0, y: 0, hidpi };
+        // GNOME ne montre l'écran qu'avec son premier flux : le fil de la disposition l'attend.
+        let layout = Layout { screens: vec![screen], keep_others: true, beside: Some(req["left"].as_bool().unwrap_or(false)), sized: false };
+        self.layout = Some(layout.clone());
+        self.shared.lock().unwrap().set_pending(Some(layout));
+        self.write_sources();
+        Ok(json!({ "id": made["id"], "width": width, "height": height, "refresh": refresh }))
+    }
+
+    /// Le bureau range les fenêtres lui-même : sous Wayland, aucun programme ne place celles des autres.
+    fn retract(&mut self) {
+        if std::mem::take(&mut self.extra) {
+            self.remove(EXTRA_SLOT);
+        }
+    }
+
+    /// Une session a ses écrans virtuels ; l'écran en plus n'en est pas un.
+    fn in_session(&self) -> bool {
+        self.virtuals.iter().enumerate().any(|(slot, v)| v.is_some() && !(self.extra && slot == EXTRA_SLOT))
+    }
+
+    fn add_virtual(&mut self, slot: usize, width: u32, height: u32, refresh: u32, hidpi: bool) -> Result<Value> {
         let (cast, connector) = match self.recorder.virtual_output(slot, width, height, hidpi) {
             Ok(made) => made,
             Err(e) => {
@@ -667,7 +759,7 @@ impl Agent {
             screens.push(LayoutScreen { slot, width: v.width, height: v.height, x, y, hidpi: v.hidpi });
             placed.push(json!({ "id": id, "width": v.width, "height": v.height, "refresh": v.refresh, "x": x, "y": y }));
         }
-        let layout = Layout { screens, keep_others, sized: false };
+        let layout = Layout { screens, keep_others, beside: None, sized: false };
         self.layout = Some(layout.clone());
         // Compté avant la disposition, qui les retire du bureau.
         let disabled = if keep_others { 0 } else { self.physical_count() };
@@ -799,7 +891,7 @@ impl Agent {
     /// Sans écran virtuel : les écrans de l'ordinateur, capturés pour Kyber
     /// (une capture par écran), le fichier des sources à jour.
     fn ensure_sources(&mut self) -> Result<()> {
-        if self.virtuals.iter().any(Option::is_some) {
+        if self.in_session() {
             self.write_sources();
             return Ok(());
         }
@@ -809,9 +901,13 @@ impl Agent {
                 d["name"].as_str() == Some(p.name.as_str())
                     && d["width"].as_u64() == Some(p.width as u64)
                     && d["height"].as_u64() == Some(p.height as u64)
-                    && (d["x"].as_i64().unwrap_or(0) as i32, d["y"].as_i64().unwrap_or(0) as i32) == p.place
             });
-        if !same {
+        if same {
+            // Seule la place a pu changer (un écran en plus à gauche les fait glisser) : les captures continuent.
+            for (d, p) in displays.iter().zip(&mut self.physicals) {
+                p.place = (d["x"].as_i64().unwrap_or(0) as i32, d["y"].as_i64().unwrap_or(0) as i32);
+            }
+        } else {
             self.stop_physicals();
             for d in &displays {
                 let name = d["name"].as_str().unwrap_or_default().to_string();
@@ -907,16 +1003,15 @@ impl Agent {
                 place.0, place.1
             ));
         };
-        if self.virtuals.iter().any(Option::is_some) {
-            for (slot, v) in self.virtuals.iter().enumerate() {
-                if let Some(v) = v {
-                    let name = if slot == 0 { "KyberNow".to_string() } else { format!("KyberNow {}", slot + 1) };
-                    entry(VIRTUAL_ID_BASE + slot as u32, &name, &v.cast, v.width, v.height, v.place);
-                }
-            }
-        } else {
+        if !self.in_session() {
             for p in &self.physicals {
                 entry(p.id, &p.name, &p.cast, p.width, p.height, p.place);
+            }
+        }
+        for (slot, v) in self.virtuals.iter().enumerate() {
+            if let Some(v) = v {
+                let name = if slot == 0 { "KyberNow".to_string() } else { format!("KyberNow {}", slot + 1) };
+                entry(VIRTUAL_ID_BASE + slot as u32, &name, &v.cast, v.width, v.height, v.place);
             }
         }
         let tmp = self.file.with_extension("toml.tmp");
@@ -1118,13 +1213,15 @@ mod signal_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{Layout, LayoutScreen, Mon, at_their_size, shift_to_origin, undone};
+    use std::sync::Mutex;
+
+    use super::{Area, Desk, EXTRA_SLOT, Layout, LayoutScreen, Mon, Place, Result, Shared, apply_layout, at_their_size, beside, shift_to_origin, undone};
 
     #[test]
     fn un_bureau_qui_defait_la_disposition_se_voit() {
         let mon = |connector: &str, virt, enabled, scale| Mon { connector: connector.into(), width: 1600, height: 1000, enabled, virt, scale, scales: vec![1.0, 2.0], ..Mon::default() };
         let screen = LayoutScreen { slot: 0, width: 1600, height: 1000, x: 0, y: 0, hidpi: true };
-        let layout = Layout { screens: vec![screen], keep_others: false, sized: true };
+        let layout = Layout { screens: vec![screen], keep_others: false, beside: None, sized: true };
         let connectors = vec![Some("Meta-0".to_string())];
         assert!(!undone(&layout, &connectors, &[mon("Meta-0", true, true, 2.0), mon("HDMI-1", false, false, 1.0)]));
         assert!(undone(&layout, &connectors, &[mon("Meta-0", true, true, 1.0)]), "échelle perdue");
@@ -1137,7 +1234,7 @@ mod tests {
     fn la_disposition_attend_la_nouvelle_taille() {
         let mon = |connector: &str, width, height, enabled| Mon { connector: connector.into(), width, height, enabled, virt: true, ..Mon::default() };
         let screen = LayoutScreen { slot: 0, width: 1400, height: 900, x: 0, y: 0, hidpi: false };
-        let layout = Layout { screens: vec![screen], keep_others: false, sized: true };
+        let layout = Layout { screens: vec![screen], keep_others: false, beside: None, sized: true };
         let connectors = vec![Some("Meta-0".to_string()), None];
         let (old, new) = (mon("Meta-0", 1920, 1080, true), mon("Meta-0", 1400, 900, true));
         assert!(!at_their_size(&layout, &connectors, &[&old]));
@@ -1153,5 +1250,59 @@ mod tests {
         assert_eq!(shift_to_origin([(0, 0), (0, -1080)].into_iter()), (0, 1080));
         assert_eq!(shift_to_origin([(0, 0), (2560, 200)].into_iter()), (0, 0));
         assert_eq!(shift_to_origin(std::iter::empty()), (0, 0));
+    }
+    /// Un bureau de papier : ses écrans, et la dernière disposition demandée.
+    struct Paper(Vec<Mon>, bool, Mutex<Vec<(String, i32, i32, bool)>>);
+
+    impl Desk for Paper {
+        fn name(&self) -> &'static str {
+            "papier"
+        }
+        fn monitors(&self) -> Result<Vec<Mon>> {
+            Ok(self.0.clone())
+        }
+        fn physical_units(&self) -> Result<bool> {
+            Ok(self.1)
+        }
+        fn apply(&self, places: &[Place]) -> Result<()> {
+            *self.2.lock().unwrap() = places.iter().map(|p| (p.connector.clone(), p.x, p.y, p.primary)).collect();
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn l_ecran_en_plus_se_colle_aux_autres() {
+        let main = Area { x: 0, y: 0, w: 2560, h: 1440, primary: true };
+        let side = Area { x: 2560, y: 200, w: 1920, h: 1080, primary: false };
+        assert_eq!(beside(&[main], 1376, 1032, false), (2560, 204));
+        assert_eq!(beside(&[main], 1376, 1032, true), (-1376, 204));
+        assert_eq!(beside(&[main, side], 1376, 1032, false), (4480, 224), "contre le plus à droite");
+        let above = Area { y: -1440, primary: false, ..main };
+        assert_eq!(beside(&[above, main], 1376, 1032, false), (2560, 204), "à côté du principal");
+        assert_eq!(beside(&[], 1376, 1032, true), (0, 0));
+    }
+
+    /// Les écrans de l'ordinateur gardent leur ordre, leur échelle et leur
+    /// principal ; tout glisse ensemble quand l'écran en plus est à gauche.
+    #[test]
+    fn les_ecrans_de_l_ordinateur_restent() {
+        let mon = |connector: &str, x, y, width, height, scale, primary| Mon {
+            connector: connector.into(), enabled: true, x, y, width, height, refresh: 60, scale, primary, scales: vec![1.0, 2.0], ..Mon::default()
+        };
+        let extra = Mon { virt: true, ..mon("Meta-0", 5000, 0, 2752, 2064, 1.0, false) };
+        for (units, left, want) in [
+            (false, false, [("DP-1", 0, 0, true), ("HDMI-1", 1920, 0, false), ("Meta-0", 3840, 24, false)]),
+            (false, true, [("DP-1", 1376, 0, true), ("HDMI-1", 3296, 0, false), ("Meta-0", 0, 24, false)]),
+        ] {
+            let desk = Paper(vec![mon("DP-1", 0, 0, 3840, 2160, 2.0, true), mon("HDMI-1", 1920, 0, 1920, 1080, 1.0, false), extra.clone()], units, Mutex::default());
+            let shared = Mutex::new(Shared::default());
+            let screen = LayoutScreen { slot: EXTRA_SLOT, width: 2752, height: 2064, x: 0, y: 0, hidpi: true };
+            let layout = Layout { screens: vec![screen], keep_others: true, beside: Some(left), sized: false };
+            assert_eq!(apply_layout(&desk, &shared, &layout), Ok(true));
+            assert_eq!(*desk.2.lock().unwrap(), want.map(|(c, x, y, p)| (c.to_string(), x, y, p)));
+            let sh = shared.lock().unwrap();
+            assert_eq!(sh.places[EXTRA_SLOT], Some((want[2].1, want[2].2)));
+            assert_eq!(sh.saved.as_ref().map(Vec::len), Some(2), "la disposition d'avant est gardée");
+        }
     }
 }

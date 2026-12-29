@@ -302,8 +302,8 @@ impl Backend for AgentBackend {
         self.follow.lock().unwrap().is_some() && *self.desktop.lock().unwrap() != "KDE"
     }
     fn extends(&self) -> Extends {
-        // Linux : pas encore (docs/ecran-en-plus.md).
-        if self.system == System::Mac { Extends::Always } else { Extends::No }
+        // Linux : une session y prend tous les écrans virtuels (docs/ecran-en-plus.md).
+        if self.system == System::Mac { Extends::Always } else { Extends::Alone }
     }
     fn extend(&self, ask: &extra::Ask) -> Result<Extra> {
         let m = ask.mode;
