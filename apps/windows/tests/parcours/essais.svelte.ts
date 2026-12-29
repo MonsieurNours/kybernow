@@ -7,6 +7,8 @@ import { setAppearance } from '$cristal'
 import { load } from '$cristal/texts'
 import { answerBy, noticeBy } from '../../ui/src/lib/arrivals'
 import { Sounds } from '../../ui/src/lib/sounds'
+import { Opening } from '../../ui/src/cristal/opening.svelte'
+import { Settled } from '../../ui/src/journey/settled'
 import { loans } from '../../ui/src/cristal/loans.svelte'
 import Add from '../../ui/src/journey/Add.svelte'
 import Join from '../../ui/src/journey/Join.svelte'
@@ -37,5 +39,7 @@ Object.assign(window, {
     noticeBy,
     loans,
     Sounds,
+    Opening,
+    Settled,
   },
 })

@@ -83,7 +83,7 @@ pub fn register() -> bool {
         && set_string(HKEY_CURRENT_USER, &format!(r"{base}\shell\open\command"), None, &format!("\"{exe_s}\" \"%1\""));
     let aumid = format!(r"Software\Classes\AppUserModelId\{AUMID}");
     let mut ok2 = set_string(HKEY_CURRENT_USER, &aumid, Some("DisplayName"), DISPLAY_NAME);
-    let png = exe.with_file_name("kybernow.png");
+    let png = exe.with_file_name("kybernow-link.png");
     if png.exists() {
         ok2 &= set_string(HKEY_CURRENT_USER, &aumid, Some("IconUri"), &png.display().to_string());
     }
@@ -157,6 +157,11 @@ pub fn install(desktop: bool) -> bool {
     })
     .join()
     .unwrap_or(false);
+    // L'icône a pu changer avec cette version : Windows relit celles des raccourcis et de la barre des tâches.
+    unsafe {
+        use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_FLUSH, SHChangeNotify};
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, None, None);
+    }
     ok
 }
 

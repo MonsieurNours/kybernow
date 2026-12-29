@@ -8,6 +8,12 @@
   "installing": "Encore un instant",
   "back": "Retour",
   "created": "J’ai créé mon compte",
+  "older": {
+    "title": "Votre version est plus récente",
+    "text": "KyberNow Link {a} est installé sur ce PC. Cet installateur contient la version {b}, plus ancienne.",
+    "keep": "Garder la version {a}",
+    "install": "Installer la {b} quand même"
+  },
   "failed": {
     "title": "L’installation s’est arrêtée",
     "text": "Rien n’a changé sur ce PC. Vous pouvez réessayer.",

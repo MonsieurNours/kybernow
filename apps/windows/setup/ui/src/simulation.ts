@@ -1,4 +1,5 @@
 // L'installateur imité, pour le développement dans un navigateur : ?maj (une version plus ancienne est là), ?deja (la même),
+// ?recente (une version plus récente),
 // ?ouverte (l'app est ouverte), ?tetue (elle ne se ferme pas), ?place (disque plein), ?echec.
 import type { BackendEvent, Command } from './bridge'
 
@@ -19,7 +20,7 @@ export async function play(c: Command, emit: (e: BackendEvent) => void) {
       await wait(160)
       emit({ type: 'check', id, status: 'ok', value, note: '' })
     }
-    emit({ type: 'checksDone', arch: 'x64', existing: has('maj') ? '0.13.5' : has('deja') ? __APP_VERSION__ : null, running: has('ouverte') || has('tetue'), desktop: false, login: true, dir: 'C:\\Users\\Camille\\AppData\\Local\\Programs\\KyberNow', drive: 'C:', free: has('place') ? 64e6 : 80e9, needed: 150e6 })
+    emit({ type: 'checksDone', arch: 'x64', existing: has('maj') ? '0.13.5' : has('deja') ? __APP_VERSION__ : has('recente') ? '99.1.0' : null, running: has('ouverte') || has('tetue'), desktop: false, login: true, dir: 'C:\\Users\\Camille\\AppData\\Local\\Programs\\KyberNow', drive: 'C:', free: has('place') ? 64e6 : 80e9, needed: 150e6 })
   } else if (c.cmd === 'install') {
     if (has('tetue')) return void (await wait(900), emit({ type: 'failed', task: 'close', message: '' }))
     let last = 0

@@ -757,7 +757,9 @@
     } else if (a.kind === 'link') {
       try {
         const c = await invoke<Candidate>('parse_link', { link: a.link })
-        adding = { kind: 'found', found: { id: 'lien', name: c.name ?? c.host, host: c.host, port: c.port, fingerprint: c.fingerprint } }
+        // N'importe quelle page peut ouvrir ce lien : l'adresse se remplit, rien ne part, et l'empreinte sera celle de
+        // l'ordinateur, à comparer dans Admin.
+        adding = { kind: 'address', host: `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}` }
       } catch (e) {
         error = String(e)
       }
@@ -1346,7 +1348,7 @@
       {/if}
     </div>
   {/if}
-  <div class="ui" class:shut={launch.closed} class:enters={launch.phase === 'normal' || launch.phase === 'first'} class:first={launch.phase === 'first'} inert={launch.closed} class:covered={dive.covered} class:pictured style:zoom={layout.unit} style:--left={layout.left} style:--top={layout.top}>
+  <div class="ui" class:shut={launch.closed} class:enters={launch.phase === 'normal' || launch.phase === 'first'} class:first={launch.phase === 'first'} inert={!launch.awake} class:covered={dive.covered} class:pictured style:zoom={layout.unit} style:--left={layout.left} style:--top={layout.top}>
     {#if dive.scene === 'connecting' && passageFor}
       <Connecting
         name={openingOf?.name ?? passageFor.name}

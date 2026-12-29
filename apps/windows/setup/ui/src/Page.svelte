@@ -22,6 +22,10 @@
   <h1 tabindex="-1">{s('upgrade.aNewVersionIsAvailable')}</h1>
   <p class="lead">{s('upgrade.youreMovingFromVersionTo', { a: short(app.existing ?? ''), b })}</p>
   <div class="acts"><Button kind="primary" size="large" onclick={() => update()}>{s('upgrade.update')}</Button><Button kind="bare" onclick={() => send({ cmd: 'openUrl', url: NEWS[lang()] })}>{s('upgrade.whatsNew')}</Button></div>
+{:else if app.screen === 'older'}
+  <h1 tabindex="-1">{t('older.title')}</h1>
+  <p class="lead">{t('older.text', { a: short(app.existing ?? ''), b })}</p>
+  <div class="acts"><Button kind="primary" size="large" onclick={close}>{t('older.keep', { a: short(app.existing ?? '') })}</Button><Button kind="bare" onclick={() => update()}>{t('older.install', { b })}</Button></div>
 {:else if app.screen === 'progress'}
   <h1 tabindex="-1">{s('upgrade.updating')}</h1>
   <p class="lead">{app.repair ? s('alreadyInstalled.putsTheFilesAndShortcuts') : s('upgrade.kybernowLinkWillReopenIn')}</p>
