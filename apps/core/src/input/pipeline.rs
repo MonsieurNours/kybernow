@@ -62,7 +62,7 @@ use super::packet_queue::{Hooks, PacketQueue};
 use super::gamepad_gate::{GamepadGate, GateHook};
 use super::pad_combo::{PadAxis, PadButton, PadCombo, PadId, PadKey};
 use super::pad_extras::{self, EFFECT_SIZE, PadExtras, PadModel, PadReport};
-use super::pad_view::{PadIds, PadView, XBOX};
+use super::pad_view::{PadIds, PadView};
 use super::pad_zone;
 use super::pointer_layer::{PointerLayer, RemoteCursor, Shape};
 use super::release_all::{Release, ReleaseAll};
@@ -207,25 +207,20 @@ struct Plugged {
     /// son annonce) ; inconnu : non, une Station d'avant ne le dit jamais.
     dualsense: Option<bool>,
     pads: BTreeMap<PadId, (PadIds, PadIds)>,
-    /// Celle dessinée à l'écran du téléphone ([`InputPipeline::gamepad_plug_on_screen`]).
-    on_screen: Option<PadId>,
 }
 
 impl Plugged {
-    /// La manette à l'écran montre A, B, X, Y : une Xbox, quel que soit le choix.
-    fn ids(&self, id: PadId, real: PadIds) -> PadIds {
-        if self.on_screen == Some(id) {
-            return XBOX;
-        }
+    fn ids(&self, real: PadIds) -> PadIds {
         self.view.unwrap_or(PadView::AsIs).ids(real, self.dualsense.unwrap_or(false))
     }
 
     /// Les manettes dont l'annonce change : à débrancher et rebrancher.
     fn changed(&mut self) -> Vec<(PadId, PadIds)> {
         let mut out = vec![];
-        let rule = Plugged { view: self.view, dualsense: self.dualsense, pads: BTreeMap::new(), on_screen: self.on_screen };
+        let (view, dualsense) = (self.view, self.dualsense);
+        let rule = Plugged { view, dualsense, pads: BTreeMap::new() };
         for (id, (real, told)) in &mut self.pads {
-            let ids = rule.ids(*id, *real);
+            let ids = rule.ids(*real);
             if ids != *told {
                 *told = ids;
                 out.push((*id, ids));
@@ -1361,16 +1356,6 @@ impl InputPipeline {
     // Manettes produites par l'app (Apple TV, iPhone, iPad, Android, Linux, webOS).
 
     pub fn gamepad_plug(&self, id: PadId, vendor_id: Option<u16>, product_id: Option<u16>) {
-        self.plug_pad(id, (vendor_id, product_id), false);
-    }
-
-    /// La manette dessinée à l'écran du téléphone ou de la tablette. Elle se dit
-    /// elle-même : bien des vraies manettes ont les numéros d'une Xbox 360.
-    pub fn gamepad_plug_on_screen(&self, id: PadId) {
-        self.plug_pad(id, XBOX, true);
-    }
-
-    fn plug_pad(&self, id: PadId, real: PadIds, on_screen: bool) {
         self.combo.note(id);
         // Manettes retenues (KyberNow Share) : annoncée quand elles seront rendues.
         if !self.pads_allowed() {
@@ -1378,12 +1363,8 @@ impl InputPipeline {
         }
         let ids = {
             let mut plugged = self.plugged.lock().unwrap();
-            if on_screen {
-                plugged.on_screen = Some(id);
-            } else if plugged.on_screen == Some(id) {
-                plugged.on_screen = None;
-            }
-            let ids = plugged.ids(id, real);
+            let real = (vendor_id, product_id);
+            let ids = plugged.ids(real);
             plugged.pads.insert(id, (real, ids));
             ids
         };
@@ -1640,11 +1621,7 @@ impl InputPipeline {
         }
         self.combo.forget(id);
         self.extras.lock().unwrap().unplugged(id);
-        {
-            let mut plugged = self.plugged.lock().unwrap();
-            plugged.pads.remove(&id);
-            plugged.on_screen.take_if(|p| *p == id);
-        }
+        self.plugged.lock().unwrap().pads.remove(&id);
         self.send_unplug(id);
     }
 
@@ -2452,44 +2429,6 @@ mod tests {
         b.host.clear();
         b.pipeline.set_pad_view(PadView::AsIs, None);
         assert!(b.host.received().contains(&"Plug { id: 0, vendor_id: Some(1356), product_id: Some(3302) }".to_string()), "« Fidèle » ne change pas");
-    }
-
-    /// Elle montre A, B, X, Y : une Xbox, quels que soient le choix et l'ordinateur.
-    #[test]
-    fn manette_a_l_ecran_toujours_une_xbox() {
-        const XBOX_360: &str = "Plug { id: 0, vendor_id: Some(1118), product_id: Some(654) }";
-        const DS: &str = "Plug { id: 0, vendor_id: Some(1356), product_id: Some(3302) }";
-        let views = [PadView::Auto, PadView::DualSense, PadView::Xbox, PadView::AsIs];
-        for first in views {
-            let b = Bench::new();
-            b.pipeline.set_pad_view(first, None);
-            b.pipeline.gamepad_plug_on_screen(0);
-            assert_eq!(b.host.received(), [XBOX_360], "{first:?}");
-            b.host.clear();
-            b.pipeline.extra_received(GamepadExtra::Host { model: PadModel::DualSense, features: ALL_FEATURES });
-            for then in views {
-                b.pipeline.set_pad_view(then, None);
-            }
-            b.elapse(1);
-            assert!(!b.host.received().iter().any(|r| r.contains("lug {")), "elle ne se reconnecte pas : {:?}", b.host.received());
-        }
-        // À côté d'elle, une vraie manette aux mêmes numéros suit le choix.
-        let b = Bench::new();
-        b.pipeline.set_pad_view(PadView::DualSense, None);
-        b.pipeline.gamepad_plug_on_screen(1);
-        b.pipeline.gamepad_plug(0, Some(0x045e), Some(0x028e));
-        assert_eq!(b.host.received()[1..], [DS]);
-        // Une vraie manette prend ensuite la place de celle de l'écran.
-        for unplugged in [true, false] {
-            let b = Bench::new();
-            b.pipeline.set_pad_view(PadView::DualSense, None);
-            b.pipeline.gamepad_plug_on_screen(0);
-            if unplugged {
-                b.pipeline.gamepad_unplug(0);
-            }
-            b.pipeline.gamepad_plug(0, Some(0x045e), Some(0x028e));
-            assert_eq!(b.host.received().last().map(String::as_str), Some(DS));
-        }
     }
 
     #[test]

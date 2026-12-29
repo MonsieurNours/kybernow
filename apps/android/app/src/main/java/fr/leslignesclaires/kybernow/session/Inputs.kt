@@ -276,7 +276,7 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         }
         val added = now.values.filter { plugged[it.slot] == null }
         added.forEach {
-            if (it.onScreen) Native.padPlugOnScreen(h, it.slot) else Native.padPlug(h, it.slot, it.vendorId, it.productId)
+            Native.padPlug(h, it.slot, it.vendorId, it.productId)
             plugged[it.slot] = it.descriptor
             follow(h, it)
         }

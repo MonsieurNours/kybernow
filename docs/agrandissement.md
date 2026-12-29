@@ -85,7 +85,7 @@ La puce graphique règle sa vitesse sur le travail demandé : MetalFX seul prend
 
 HDR : une plage claire garde sa valeur à 0,2 % près avec la couche employée.
 
-**Pas essayé** : une vraie session face à une Station, un Mac moins puissant, un iPhone, un iPad, une Apple TV, plusieurs écrans.
+**Pas essayé** : une vraie session face à une Station, un Mac moins puissant, un iPhone, un iPad, une Apple TV, plusieurs écrans. Le simulateur n'a pas MetalFX : sur iPhone et iPad, ni le coût ni la netteté ne sont mesurés.
 
 ## API
 
@@ -106,4 +106,4 @@ Après `Wait`, redessiner la dernière image au bout du délai : un bureau immob
 ## Pas encore là
 
 - Windows, Linux, Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
-- iPhone, iPad et Apple TV : le moteur est prêt pour les ordinateurs, l'app ne l'allume pas encore. Pour une console, il l'est déjà.
+- Apple TV : pour une console seulement. Pour un ordinateur, le réglage reste caché : le téléviseur agrandit déjà l'image lui-même, et il faudrait d'abord mesurer.

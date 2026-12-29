@@ -49,7 +49,6 @@ The choice is made in the app, by announcing to the computer which controller to
 - **Auto**: a PlayStation controller stays a DualSense if the computer says it can create one; otherwise it becomes an Xbox controller, like all the others. On Windows without a driver it is therefore Xbox, which every game knows. With a 0.13.5 Station too, which says nothing, even on Mac and Linux: its DualSense has neither sensors nor triggers, and on Linux some games take cross for square.
 - **DualSense**: every controller shows as a DualSense; on Windows without a driver, as a DualShock 4, with gyroscope, touchpad and light.
 - **Xbox**: all of them as Xbox.
-- **The controller drawn on the screen** of the phone or tablet shows A, B, X, Y: games always see it as an Xbox controller, whatever the choice. The app announces it separately (`gamepad_plug_on_screen`): real controllers have the same numbers.
 
 **The former setting** (“Xbox 360” or “Faithful”) is carried over once (`PadView::from_former`). “Xbox 360”, which was the default, becomes “Auto”. “Faithful” was a choice: it stays (`asis`), shows as “DualSense”, and a PlayStation controller remains one even on Windows without a driver.
 

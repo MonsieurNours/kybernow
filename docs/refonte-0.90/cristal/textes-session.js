@@ -177,7 +177,7 @@ mv.vu|Vue par les jeux|Seen by games
 mv.auto|Auto|Auto
 mv.ds|DualSense|DualSense
 mv.xbox|Xbox|Xbox
-mva.auto|La DualSense si votre ordinateur peut la montrer aux jeux, une manette Xbox sinon.|The DualSense if your computer can show it to games, an Xbox controller otherwise.
+mva.auto|La DualSense pour les jeux qui la connaissent, une manette Xbox pour les autres.|The DualSense for games that know it, an Xbox controller for the others.
 mva.ds|Les jeux affichent les touches de la DualSense. Les plus anciens peuvent ne pas la reconnaître.|Games show the DualSense buttons. Older ones may not recognise it.
 mva.xbox|Pour les jeux qui ne connaissent que les manettes Xbox.|For games that only know Xbox controllers.
 mv.change|La manette se reconnecte un instant.|The controller reconnects for a moment.

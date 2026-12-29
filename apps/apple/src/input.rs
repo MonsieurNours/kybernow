@@ -830,15 +830,6 @@ pub unsafe extern "C" fn kn_input_gamepad_plug(i: *const KnInput, pad: u32, vend
     })
 }
 
-/// La manette dessinée à l'écran : une Xbox pour les jeux, quel que soit
-/// « Manette vue par les jeux ».
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_input_gamepad_plug_on_screen(i: *const KnInput, pad: u32) {
-    kybernow_core::ffi_guard!({
-        with(i, |p| p.gamepad_plug_on_screen(pad));
-    })
-}
-
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_input_gamepad_unplug(i: *const KnInput, pad: u32) {
     kybernow_core::ffi_guard!({

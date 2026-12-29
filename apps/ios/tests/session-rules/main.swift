@@ -31,6 +31,12 @@ for s: SessionStep in [.preparing, .connecting, .starting, .ending, .ended, .fai
 check(SessionRules.gameOwnsRemote(.streaming), "télécommande au jeu pendant l'image")
 check(!SessionRules.gameOwnsRemote(.reconnecting), "Retour à l'app pendant la reconnexion")
 
+// Agrandissement : seule la personne, en le rallumant, efface une coupure automatique.
+check(SessionRules.upscaleAgain(was: false, now: true) && SessionRules.upscaleAgain(was: nil, now: true), "rallumé par la personne")
+for (was, now) in [(Bool?.none, Bool?.none), (true, true), (true, false), (nil, false), (true, nil)] {
+    check(!SessionRules.upscaleAgain(was: was, now: now), "de \(String(describing: was)) à \(String(describing: now)) : une coupure tient")
+}
+
 // Une fenêtre devant l'image garde le clavier, la souris et la manette.
 check(!SessionRules.keepsInputs(drawer: false, shortcuts: false, settings: false, external: false), "l'image seule : tout va au jeu")
 check(SessionRules.keepsInputs(drawer: true, shortcuts: false, settings: false, external: false), "le tiroir garde tout")

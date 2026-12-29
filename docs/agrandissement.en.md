@@ -85,7 +85,7 @@ The graphics chip sets its speed by the work asked of it: MetalFX alone takes 0.
 
 HDR: a bright area keeps its value to within 0.2 % with the layer in use.
 
-**Not tried**: a real session with a Station, a less powerful Mac, an iPhone, an iPad, an Apple TV, several displays.
+**Not tried**: a real session with a Station, a less powerful Mac, an iPhone, an iPad, an Apple TV, several displays. The simulator has no MetalFX: on iPhone and iPad, neither the cost nor the sharpness has been measured.
 
 ## API
 
@@ -106,4 +106,4 @@ After `Wait`, draw the last picture again once the delay is over: a still deskto
 ## Not there yet
 
 - Windows, Linux, Android, LG TVs and the web client have no upscaler: they stretch the picture, and the setting doesn't show there.
-- iPhone, iPad and Apple TV: the engine is ready for computers, the app doesn't turn it on yet. For a console, it already is.
+- Apple TV: for a console only. For a computer, the setting stays hidden: the TV already upscales the picture itself, and it would have to be measured first.

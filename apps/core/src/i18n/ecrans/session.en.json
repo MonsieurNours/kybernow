@@ -284,7 +284,7 @@
     "gamesSeeItAsAn": "Games see it as an Xbox controller, with all its buttons."
   },
   "gamepadViewHelp": {
-    "theDualsenseForGamesThat": "The DualSense if your computer can show it to games, an Xbox controller otherwise.",
+    "theDualsenseForGamesThat": "The DualSense for games that know it, an Xbox controller for the others.",
     "gamesShowTheDualsenseButtons": "Games show the DualSense buttons. Older ones may not recognise it.",
     "forGamesThatOnlyKnow": "For games that only know Xbox controllers."
   },

@@ -32,6 +32,10 @@ grep -qF 'if physical { (def.off, def.help)' "$APP/../macos/KyberNow/Cristal/Reg
 tient KyberNowIOS/Cristal/SessionTouchDesk.swift "facts.definition.refuse(SettingsText.ownDefinition)" "écran virtuel coupé, le panneau de la session le rallume"
 tient KyberNowIOS/Cristal/SettingsDesk.swift "d.inSession = app.session?.host.id == host.id" "un réglage qui attend la prochaine session ne le dit plus"
 tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un nom ou une couleur changés ne reviennent plus dans la session"
+# L'agrandissement suit l'ordinateur, d'où qu'on change le réglage ; il dit qu'il s'est coupé.
+tient KyberNowIOS/SessionController.swift "        followUpscale(engine)" "l'agrandissement n'est plus branché à la session"
+tient KyberNowIOS/SessionController.swift 'upscaleWatch = $host.map(\.settings)' "l'agrandissement changé dans les réglages n'atteint plus l'image en cours"
+tient KyberNowIOS/SessionController.swift "show(notice: UpscaleRule.cutNotice" "l'agrandissement se coupe sans le dire"
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
 grep -q "over(reason: engine?.endingError)" "$APP/../tvos/KyberNowTV/SessionModel.swift" || { echo "ÉCHEC : la raison d'une fin n'est plus lue"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT

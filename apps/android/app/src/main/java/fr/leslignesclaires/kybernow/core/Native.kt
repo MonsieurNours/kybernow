@@ -533,8 +533,6 @@ object Native {
 
     // Manettes (boutons et axes : voir [Pad]).
     @JvmStatic external fun padPlug(handle: Long, pad: Int, vendor: Int, product: Int)
-    /** La manette dessinée à l'écran : une Xbox pour les jeux, quel que soit « Manette vue par les jeux ». */
-    @JvmStatic external fun padPlugOnScreen(handle: Long, pad: Int)
     @JvmStatic external fun padUnplug(handle: Long, pad: Int)
     @JvmStatic external fun padButton(handle: Long, pad: Int, button: Int, pressed: Boolean)
     @JvmStatic external fun padAxis(handle: Long, pad: Int, axis: Int, value: Int)

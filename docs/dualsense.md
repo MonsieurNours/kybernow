@@ -49,7 +49,6 @@ Le choix se fait dans l'app, en annonçant à l'ordinateur la manette à créer 
 - **Auto** : une manette PlayStation reste une DualSense si l'ordinateur dit savoir en créer une ; sinon elle devient une manette Xbox, comme toutes les autres. Sous Windows sans pilote, c'est donc Xbox, que tous les jeux connaissent. Face à une Station 0.13.5 aussi, qui ne dit rien, même sur Mac et Linux : sa DualSense n'a ni capteurs ni gâchettes, et sous Linux des jeux y prennent croix pour carré.
 - **DualSense** : toute manette se présente en DualSense ; sous Windows sans pilote, en DualShock 4, avec gyroscope, pavé et lumière.
 - **Xbox** : toutes en Xbox.
-- **La manette dessinée à l'écran** du téléphone ou de la tablette montre A, B, X, Y : les jeux la voient toujours comme une Xbox, quel que soit le choix. L'app l'annonce à part (`gamepad_plug_on_screen`) : de vraies manettes ont les mêmes numéros qu'elle.
 
 **Le réglage d'avant** (« Xbox 360 » ou « Fidèle ») est repris une fois (`PadView::from_former`). « Xbox 360 », qui était d'office, devient « Auto ». « Fidèle » était un choix : il reste (`asis`), se montre comme « DualSense », et une manette PlayStation le demeure même sous Windows sans pilote.
 
