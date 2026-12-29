@@ -18,7 +18,7 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
@@ -416,7 +416,8 @@ fn runtime() -> &'static tokio::runtime::Runtime {
 struct Entry {
     tunnel: KyTunnel,
     admin: LocalListener,
-    kyber: Mutex<Option<LocalListener>>,
+    /// Points d'écoute vers Kyber, un par porteur (`holder`), tant qu'on les tient.
+    kyber: Mutex<HashMap<Option<String>, Weak<LocalListener>>>,
     /// Points d'écoute vers les consoles, par (identifiant, port).
     consoles: Mutex<HashMap<(String, u16), LocalListener>>,
     route: RelayRoute,
@@ -555,18 +556,21 @@ impl RelayTunnel {
 
     /// Kyber de la Station, sur la boucle locale (TCP et UDP, même numéro), à
     /// la place de `port` (celui que donne Admin : `prepare.kyber_port`,
-    /// `share_join.kyber.port`) dans la configuration de kyclient.
-    pub fn kyber_addr(&self, port: u16) -> Result<SocketAddr, RelayError> {
+    /// `share_join.kyber.port`) dans la configuration de kyclient. `holder` : le
+    /// nom que la Station donne aux flux de cette session, avec l'accès à Kyber ;
+    /// deux sessions vers la même Station (un écran en plus, la sienne) ont chacune
+    /// leur point d'écoute. Il se ferme quand plus personne ne le tient.
+    pub fn kyber(&self, port: u16, holder: Option<String>) -> Result<Arc<LocalListener>, RelayError> {
         let mut kyber = self.0.kyber.lock().unwrap();
-        if let Some(k) = kyber.as_ref() {
-            return Ok(k.addr());
+        kyber.retain(|_, l| l.strong_count() > 0);
+        if let Some(l) = kyber.get(&holder).and_then(Weak::upgrade) {
+            return Ok(l);
         }
-        let tunnel = self.0.tunnel.clone();
-        let listener = block_on(async move { tunnel.listen_kyber().await }).map_err(|e| RelayError::Unreachable(e.to_string()))?;
+        let (tunnel, wanted) = (self.0.tunnel.clone(), holder.clone());
+        let listener = Arc::new(block_on(async move { tunnel.listen_kyber(wanted).await }).map_err(|e| RelayError::Unreachable(e.to_string()))?);
         log::info!("relais : Kyber de la Station (port {port}) sur {}", listener.addr());
-        let addr = listener.addr();
-        *kyber = Some(listener);
-        Ok(addr)
+        kyber.insert(holder, Arc::downgrade(&listener));
+        Ok(listener)
     }
 
     /// Un port d'une console PlayStation que voit la Station (`host_id`, son
@@ -634,7 +638,7 @@ pub(crate) fn open_with(route: &RelayRoute, roots: Option<Arc<rustls::RootCertSt
                 let admin = tunnel.listen_admin().await.map_err(|e| TunnelError::Io(e.to_string()))?;
                 Ok::<_, TunnelError>((tunnel, admin))
             })?;
-            let entry = Arc::new(Entry { tunnel, admin, kyber: Mutex::new(None), consoles: Mutex::new(HashMap::new()), route: route.clone() });
+            let entry = Arc::new(Entry { tunnel, admin, kyber: Mutex::new(HashMap::new()), consoles: Mutex::new(HashMap::new()), route: route.clone() });
             // Un autre fil a pu ouvrir le même tunnel pendant ce temps : le
             // sien est gardé, celui-ci fermé (un seul tunnel par Station et
             // par relais, COEUR-25).
@@ -1212,9 +1216,16 @@ pub(crate) mod essai {
         assert!(t.admin_addr().ip().is_loopback());
         let again = super::open(&route).unwrap();
         assert_eq!(again.admin_addr(), t.admin_addr(), "un seul tunnel par (relais, Station)");
-        let kyber = t.kyber_addr(24812).unwrap();
+        let held = t.kyber(24812, None).unwrap();
+        let kyber = held.addr();
         assert!(kyber.ip().is_loopback());
-        assert_eq!(t.kyber_addr(24812).unwrap(), kyber, "un seul point d'écoute de Kyber");
+        assert_eq!(t.kyber(24812, None).unwrap().addr(), kyber, "un seul point d'écoute par porteur");
+        let other = t.kyber(24812, Some("ecran".into())).unwrap();
+        assert_ne!(other.addr(), kyber, "un écran en plus a le sien");
+        let gone = other.addr();
+        drop(other);
+        t.kyber(24812, None).unwrap();
+        assert_eq!(t.0.kyber.lock().unwrap().len(), 1, "lâché, {gone} n'est plus gardé");
         assert!(std::net::UdpSocket::bind(kyber).is_err(), "UDP pris sur le même numéro");
         assert_eq!(t.route_info().transport, super::RouteTransport::Relay);
         // La console par le tunnel, Admin épinglé.

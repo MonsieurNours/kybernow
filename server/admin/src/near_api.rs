@@ -342,9 +342,7 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         s.near.end(&ask.id, End::Failed, Instant::now());
         return Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "failed", Msg::new("near.failed")));
     };
-    if let Some(axum::Extension(via)) = &req.via {
-        s.relay.grant_near(via, &kyber_user(&ask.id), &c.proved.user);
-    }
+    let holder = req.via.as_ref().and_then(|axum::Extension(via)| s.relay.grant_near(via, &kyber_user(&ask.id), &c.proved.user));
     Ok(Json(json!({
         "near": ask.id,
         "secret": ask.secret(),
@@ -356,6 +354,7 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
             "fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
             "token": token,
             "expires": TOKEN_LIFETIME,
+            "holder": holder,
         },
         "display": { "id": display, "width": mode.width, "height": mode.height, "refresh": mode.refresh, "hdr": false },
         "beat": BEAT_SECONDS,

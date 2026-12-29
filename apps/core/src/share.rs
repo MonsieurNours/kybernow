@@ -864,6 +864,9 @@ pub struct ShareKyber {
     /// Durée du jeton, en secondes.
     #[serde(default)]
     pub expires: u64,
+    /// Par le relais : le nom à mettre sur chaque flux vers Kyber (docs/relais.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder: Option<String>,
 }
 
 impl std::fmt::Debug for ShareKyber {

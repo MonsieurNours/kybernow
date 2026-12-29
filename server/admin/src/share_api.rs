@@ -1090,9 +1090,7 @@ async fn joined_answer(s: &AppState, guest: &Guest, snapshot: &Snapshot, via: Op
         tracing::warn!("partage : pas de clé pour les jetons de Kyber, {} ne peut pas entrer", guest.name);
         return guest_error(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
     };
-    if let Some(via) = via {
-        s.relay.grant_guest(via, &guest.id);
-    }
+    let holder = via.and_then(|via| s.relay.grant_guest(via, &guest.id));
     let stream = kyber_stream(s, display.id).await;
     let mut answer = json!({
         "guest": guest.id,
@@ -1105,6 +1103,7 @@ async fn joined_answer(s: &AppState, guest: &Guest, snapshot: &Snapshot, via: Op
             "fingerprint": crate::kyber_proxy::kyber_fingerprint(s),
             "token": token,
             "expires": share::TOKEN_LIFETIME,
+            "holder": holder,
         },
         "display": { "id": display.id, "width": display.width, "height": display.height, "refresh": display.refresh },
         "codec": stream.as_ref().map(|(codec, _)| codec.clone()),

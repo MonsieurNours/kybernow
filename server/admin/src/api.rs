@@ -1778,6 +1778,13 @@ async fn prepare_for(
         }
     };
 
+    // Par le relais : le nom que l'app met sur les flux de cette session.
+    let name_flows = |s: &AppState, answer: &mut Value| {
+        if let Some((via, id, _)) = &relay_session {
+            answer["holder"] = json!(s.relay.device_holder(via, id));
+        }
+    };
+
     // Un écran en plus que cette session n'a pas voulu, ou dont elle prend la place.
     crate::near_api::make_room(&s, &user, virtual_display).await;
 
@@ -1865,9 +1872,10 @@ async fn prepare_for(
             "hdr": hdr,
         });
         account_kyber_token(&s, &headers, &user, &mut answer);
+        name_flows(&s, &mut answer);
         if gate.is_none() {
-        near_session(&s, &user, &mut answer);
-    }
+            near_session(&s, &user, &mut answer);
+        }
         return Ok(Json(answer));
     }
     let d = s.display.clone();
@@ -1964,6 +1972,7 @@ async fn prepare_for(
         answer["screens"] = json!(screens);
     }
     account_kyber_token(&s, &headers, &user, &mut answer);
+    name_flows(&s, &mut answer);
     if gate.is_none() {
         near_session(&s, &user, &mut answer);
     }
