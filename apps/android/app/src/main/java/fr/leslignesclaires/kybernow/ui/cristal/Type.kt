@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.ui.cristal
 
+import android.graphics.Shader
+import android.graphics.BitmapShader
+import android.graphics.Bitmap
 import android.content.Context
 import android.graphics.Typeface
 import android.icu.text.BreakIterator
@@ -69,6 +72,18 @@ private object Paints {
     private val faces = HashMap<Triple<Boolean, Int, Float>, Typeface>()
     private var archivo: Typeface? = null
     private var martian: Typeface? = null
+
+    private val inks = HashMap<Int, Shader>()
+
+    /**
+     * La couleur donnée par une texture d'un pixel. Android épaissit les lettres claires et affine les foncées d'après la couleur
+     * du pinceau (10 % d'encre d'écart sur nos boutons) ; d'une texture, il ne sait pas la clarté, et les laisse telles que dessinées.
+     */
+    fun even(color: Int): Shader = inks[color or OPAQUE] ?: run {
+        if (inks.size > 64) inks.clear()
+        BitmapShader(Bitmap.createBitmap(intArrayOf(color or OPAQUE), 1, 1, Bitmap.Config.ARGB_8888), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { inks[color or OPAQUE] = it }
+    }
+    private const val OPAQUE = 0xFF shl 24
 
     fun of(context: Context, s: KnStyle, px: Float, weight: Int): TextPaint = made.getOrPut(Key(s.mono, weight, s.width, px, s.tracking, s.slant)) {
         TextPaint(TextPaint.ANTI_ALIAS_FLAG or TextPaint.SUBPIXEL_TEXT_FLAG or TextPaint.LINEAR_TEXT_FLAG).apply {
@@ -153,7 +168,9 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
         it.setText(said)
         val l = ArrayList<Int>()
         var p = it.next()
-        while (p != BreakIterator.DONE) { l += p; p = it.next() }
+        // « 24 Mbit/s », « 60 i/s » : jamais coupés à la barre ; une adresse, elle, peut l'être.
+        fun unit(p: Int) = p > 0 && p < said.length && said[p - 1] == '/' && said[p] == 's' && said.getOrNull(p + 1)?.isLetter() != true
+        while (p != BreakIterator.DONE) { if (!unit(p)) l += p; p = it.next() }
         l.toIntArray()
     }
 
@@ -224,10 +241,10 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
         return Line(listOf(Run(0, short.length, if (bold?.getOrNull(from) == true) strong else plain, 0f)), measure(from, n) + dots, short)
     }
 
-    /** `text-wrap: pretty` : seulement si la dernière ligne tient dans moins d'un tiers de la largeur. */
+    /** `text-wrap: pretty` : seulement si la dernière ligne est trop courte ([SHORT]). */
     private fun pretty(greedy: List<Int>, width: Float): List<Int> {
         val lastFrom = greedy[greedy.size - 2]
-        if (trimmed(lastFrom, text.length) >= width / 3) return greedy
+        if (trimmed(lastFrom, text.length) >= width * SHORT) return greedy
         val head = greedy.dropLast(4)
         val start = head.lastOrNull() ?: 0
         val count = min(4, greedy.size)
@@ -238,7 +255,7 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
             val b = breaks(w, start)
             if (b.size != count) break
             best = b
-            if (trimmed(b[b.size - 2], text.length) >= width / 3) break
+            if (trimmed(b[b.size - 2], text.length) >= width * SHORT) break
             w -= 2 * dp
         }
         return head + best
@@ -249,6 +266,14 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
         var from = 0
         var m = 0f
         for (s in stops) { m = max(m, trimmed(from, s)); from = s }
+        return m
+    }
+
+    /** Le plus long mot fait de lettres : lui ne se coupe jamais. Une adresse, une empreinte peuvent l'être. */
+    fun longestWord(): Float {
+        var from = 0
+        var m = 0f
+        for (s in stops) { if ((from until s).none { text[it].isDigit() || text[it] in "/@_" }) m = max(m, trimmed(from, s)); from = s }
         return m
     }
 }
@@ -266,11 +291,11 @@ private fun parse(s: String): Pair<String, BooleanArray?> {
 /** De quoi écrire un mot dans un dessin, hors d'un [KText] (la manette à l'écran) : [px], sa taille en pixels. */
 fun wordPaint(context: Context, px: Float, weight: Int): TextPaint = TextPaint(Paints.of(context, KnStyle.body(16f, weight), px, weight))
 
-/** Un texte posé : [lines], sa largeur et sa hauteur en pixels, [cut] : abrégé par « … ». */
-data class Drawn(val lines: Int, val width: Float, val height: Float, val cut: Boolean)
+/** Un texte posé : [lines], sa largeur et sa hauteur en pixels ; [cut] : abrégé par « … » ; [broken] : un mot coupé en deux ; [scale] : sa taille, 1 pour celle demandée. */
+data class Drawn(val lines: Int, val width: Float, val height: Float, val cut: Boolean, val broken: Boolean, val scale: Float)
 val DrawnText = androidx.compose.ui.semantics.SemanticsPropertyKey<() -> Drawn>("DrawnText")
 
-private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: Int, private val smaller: ((Float) -> Laid)? = null) : MeasurePolicy {
+private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: Int, private val fit: Boolean, private val smaller: (Float) -> Laid) : MeasurePolicy {
     /** Le texte posé ; rapetissé s'il ne tenait pas ([smaller]). */
     var laid = given
         private set
@@ -279,14 +304,19 @@ private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: In
     private var at = -1
 
     private fun lay(width: Int) {
-        if (width != at && smaller != null && width != Constraints.Infinity) {
+        if (width != at) laid = full
+        if (width != at && fit && width != Constraints.Infinity) {
             // Les largeurs d'une police ne suivent pas exactement sa taille : on réessaie jusqu'à ce que rien ne soit abrégé.
             var k = 1f
-            laid = full
             // Deux lignes permises : il se resserre d'abord un peu pour tenir sur une.
             val alone = if (max == 1) 1f else width / full.lines(1e7f, Wrap.Plain, 1)[0].width
-            if (alone < 1f && alone > 0.84f) laid = smaller.invoke(alone * 0.985f)
-            while (k > LEAST && laid.shortened(width + 0.5f, wrap, max)) { k = (if (max == 1) k * (width / laid.lines(1e7f, Wrap.Plain, 1)[0].width).coerceAtMost(1f) * 0.99f else k * 0.93f).coerceAtLeast(LEAST); laid = smaller.invoke(k) }
+            if (alone < 1f && alone > 0.84f) laid = smaller(alone * 0.985f)
+            while (k > LEAST && laid.shortened(width + 0.5f, wrap, max)) { k = (if (max == 1) k * (width / laid.lines(1e7f, Wrap.Plain, 1)[0].width).coerceAtMost(1f) * 0.99f else k * 0.93f).coerceAtLeast(LEAST); laid = smaller(k) }
+        }
+        // Un mot plus large que sa place rapetisse, il ne se coupe pas.
+        if (width != at && max > 1 && width in 1 until Constraints.Infinity) {
+            var n = 0
+            while (n++ < 4 && laid.longestWord() > width + 0.5f && laid.style.size > full.style.size * LEAST) laid = smaller((laid.style.size / full.style.size * width / laid.longestWord() * 0.99f).coerceAtLeast(LEAST))
         }
         if (width != at) { lines = laid.lines(if (width == Constraints.Infinity) 1e7f else width.toFloat() + 0.5f, wrap, max); at = width }
     }
@@ -301,7 +331,7 @@ private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: In
     }
 
     /** Ce qui est vraiment à l'écran, pour les essais : lignes, largeur, et si le texte est abrégé. */
-    fun drawn() = Drawn(lines.size, lines.maxOfOrNull { it.width } ?: 0f, lines.size * laid.line, lines.any { it.runs.firstOrNull()?.let { r -> it.text !== laid.text && r.from == 0 } == true })
+    fun drawn() = Drawn(lines.size, lines.maxOfOrNull { it.width } ?: 0f, lines.size * laid.line, lines.any { it.runs.firstOrNull()?.let { r -> it.text !== laid.text && r.from == 0 } == true }, max > 1 && at > 0 && laid.longestWord() > at + 0.5f, laid.style.size / full.style.size)
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = laid.lines(1e7f, Wrap.Plain, max).maxOf { it.width }.roundToInt()
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = if (max == 1) maxIntrinsicWidth(measurables, height) else ceil(laid.longest()).toInt()
@@ -323,7 +353,7 @@ fun KText(
     val density = LocalDensity.current
     val state = remember(text, style, wrap, maxLines, align, bold, density, fit) {
         val (s, marks) = parse(text)
-        TextState(Laid(s, marks, style, density, context, bold), wrap, maxLines, align, if (fit) { k -> Laid(s, marks, style.copy(size = style.size * k), density, context, bold) } else null)
+        TextState(Laid(s, marks, style, density, context, bold), wrap, maxLines, align, fit) { k -> Laid(s, marks, style.copy(size = style.size * k), density, context, bold) }
     }
     val ink = color.takeOrElse { palette.text }
     val shade = shaded && palette.overPicture && palette.dark
@@ -338,10 +368,17 @@ fun KText(
                     // La ligne de base tombe sur un pixel entier.
                     val y = (i * l.line + l.baseline).roundToInt().toFloat()
                     for (r in line.runs) {
+                        if (shade) {
+                            // L'ombre seule, sous des lettres presque transparentes : avec la texture, elle prendrait leur couleur.
+                            r.paint.shader = null
+                            r.paint.color = 0x01000000
+                            r.paint.setShadowLayer(14 * density.density * SHADOW, 0f, density.density, SHADE)
+                            n.drawText(line.text, r.from, r.to, x0 + r.x, y, r.paint)
+                            r.paint.clearShadowLayer()
+                        }
                         r.paint.color = ink.toArgb()
-                        if (shade) r.paint.setShadowLayer(14 * density.density * SHADOW, 0f, density.density, SHADE)
+                        r.paint.shader = Paints.even(r.paint.color)
                         n.drawText(line.text, r.from, r.to, x0 + r.x, y, r.paint)
-                        if (shade) r.paint.clearShadowLayer()
                     }
                 }
             }
@@ -352,6 +389,8 @@ fun KText(
 
 private const val THIN = '\u2009'
 /** En cadratins. */
+/** La part de la largeur sous laquelle Chrome juge une dernière ligne trop courte. */
+private const val SHORT = 0.23f
 private const val THIN_WIDTH = 0.105f
 /** Ce qu'un texte peut perdre de sa taille avant de se couper. */
 private const val LEAST = 0.62f
