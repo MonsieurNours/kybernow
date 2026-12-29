@@ -92,7 +92,7 @@ class ReviewedSessionTest {
         ui.state.capsule.value = Capsule.Reconnecting(2, 5)
         rule.waitForIdle()
         // Celui de la question, pas celui du menu resté dessous.
-        fun leave() = rule.onNode(hasText("Se déconnecter") and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)))
+        fun leave() = rule.onNode(hasText("Se déconnecter") and hasAnyAncestor(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "La connexion est coupée")))
         leave().assertIsFocused()
         for (k in listOf(Key.DirectionDown, Key.DirectionLeft, Key.DirectionUp, Key.DirectionRight)) {
             rule.onRoot().performKeyInput { pressKey(k) }

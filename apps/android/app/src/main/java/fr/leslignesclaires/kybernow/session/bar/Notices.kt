@@ -206,8 +206,9 @@ internal fun Question(title: String, text: String, offers: List<Offer>, split: B
     val first = remember { FocusRequester() }
     // Tant qu'elle est là, le focus lui revient : le menu qui se ferme dessous ne l'emporte pas avec lui.
     var lost by remember { mutableIntStateOf(0) }
+    val had = remember { booleanArrayOf(false) }
     LaunchedEffect(title, lost) { if (body == null) { if (lost > 0) delay(32); runCatching { first.requestFocus() } } }
-    Box(Modifier.fillMaxSize().onFocusChanged { if (tv && !it.hasFocus) lost++ }.focusGroup().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
+    Box(Modifier.fillMaxSize().onFocusChanged { if (tv && had[0] && !it.hasFocus) lost++; had[0] = it.hasFocus }.focusGroup().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
         drawRect(Color(0x99050709))
         if (split) rotate(-45f) {
             val h = (if (tv) 56 else 34).dp.toPx()
