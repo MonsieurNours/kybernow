@@ -150,6 +150,8 @@ struct ComputerDesk {
     var directAllowed = true
     var relayName = "share.kybernow.app"
     var padDriver = true
+    /// Pendant une session : ce que les jeux peuvent utiliser de la manette, dit par le cœur.
+    var padParts: [(name: String, works: Bool)] = []
     var launchDefaults = false
     var canShare = true
     var shareNote = String(localized: "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre.")

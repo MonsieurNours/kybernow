@@ -3859,7 +3859,7 @@ fn home_to_primary(app: &AppHandle, monitors: &[displays::Monitor]) -> Option<ta
     Some(pos)
 }
 
-/// La fenêtre d'une session suivante (plusieurs ordinateurs) : le mode de
+/// La fenêtre d'une session qui ne s'ouvre pas en plein écran (« Comme la fenêtre », ou plusieurs ordinateurs) : le mode de
 /// l'écran de l'ordinateur, la zone cliente (pixels), le coin haut gauche du
 /// cadre et l'écran de ce PC où elle s'ouvre.
 struct Follow {
@@ -3877,13 +3877,34 @@ struct Follow {
 fn follow_layout(state: &UiState, spec: Spec) -> (Layout, Follow) {
     let fallback = state.active_id().and_then(|a| state.with_session(&a, |r| r.host.bar_window())).unwrap_or(0);
     let layout = Layout { monitors: displays::enumerate(), spec, this_screen: system::active_monitor_key(fallback), extra_session: true };
+    let follow = centered(&layout);
+    (layout, follow)
+}
+
+/// La fenêtre centrée aux deux tiers de « Cet écran » (`extra_session_window`).
+fn centered(layout: &Layout) -> Follow {
     let screens = layout.screens();
     let w = screens::extra_session_window(&screens.list[screens.current()]);
     // Les écrans de ce PC sont donnés au cœur en pixels : cadre et mode aussi.
     let client = (w.mode.width as i32, w.mode.height as i32);
     let at = system::frame_origin((w.x.round() as i32, w.y.round() as i32), client);
     let monitor = layout.monitors.get(screens.current()).map(|m| m.key.clone()).unwrap_or_default();
-    (layout, Follow { mode: w.mode, client, at, monitor })
+    Follow { mode: w.mode, client, at, monitor }
+}
+
+/// « Comme la fenêtre » : la session s'ouvre exactement là où est l'accueil, et l'ordinateur prend cette taille. Accueil
+/// réduit dans la barre des tâches : une fenêtre centrée.
+fn home_place(app: &AppHandle, layout: &Layout) -> Follow {
+    let place = || {
+        let home = app.get_webview_window("main").filter(|w| !w.is_minimized().unwrap_or(true))?;
+        let (at, size) = (home.inner_position().ok()?, home.inner_size().ok()?);
+        let (client, at) = system::session_in((at.x, at.y), (size.width as i32, size.height as i32))?;
+        let screens = layout.screens();
+        let refresh = screens.list[screens.current()].refresh;
+        let monitor = layout.monitors.get(screens.current()).map(|m| m.key.clone()).unwrap_or_default();
+        Some(Follow { mode: kybernow_core::console::Mode { width: client.0 as u32, height: client.1 as u32, refresh }, client, at, monitor })
+    };
+    place().unwrap_or_else(|| centered(layout))
 }
 
 /// Une connexion qui se lance : sa place (une des quatre) est rendue en
@@ -4024,7 +4045,10 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     // les deux règles du cœur (`screens_for_extra_session`, dans
     // `Layout::screens`, et `extra_session_window`).
     let (layout, follow) = if first {
-        (Layout::now(spec), None)
+        // « Comme la fenêtre » : la première session prend la place de l'accueil, sans plein écran.
+        let layout = Layout::now(spec);
+        let place = s.window.then(|| home_place(&app, &layout));
+        (layout, place)
     } else {
         let (layout, follow) = follow_layout(&state, spec);
         (layout, Some(follow))
@@ -4117,7 +4141,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     let share_state = Arc::new(Mutex::new(None));
     let lend_state = Arc::new(Mutex::new(None));
     let route = Arc::new(Mutex::new(None));
-    if let Some(f) = &follow {
+    if let Some(f) = follow.as_ref().filter(|_| !first) {
         log::info!("session suivante : fenêtre de {}×{} sur {} (plusieurs ordinateurs)", f.client.0, f.client.1, f.monitor);
         open_connexion(&app, &connexion, f.at, (f.client.0 as u32, f.client.1 as u32), &c.name);
     }
@@ -4166,7 +4190,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         HostOptions {
             vsync: s.vsync,
             hardware: true,
-            fullscreen: first,
+            fullscreen: first && follow.is_none(),
             mouse,
             window_size: match &follow {
                 Some(f) => f.client,

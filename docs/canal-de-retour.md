@@ -86,7 +86,7 @@ Ordres de grandeur, réseau propre (`p` = 0,5 %) : 1 symbole de réparation pour
 
 Repli sûr : avant la première seconde de rapports, ou après une seconde sans rapport, la Station revient aux 30 % et 2 au moins d'avant.
 
-**Dans le budget du débit vidéo.** Le débit d'un profil est déjà calculé pour laisser 30 % de réparation ([profil-auto.md](profil-auto.md) : « moins la correction d'erreurs (30 %) »). Tant que la réparation reste sous ces 30 %, l'encodeur garde le débit visé et le réseau porte moins qu'avant. Quand elle dépasse 30 % (réseau qui perd beaucoup), l'app baisse le débit qu'elle demande à `débit visé × 1,3 / (1 + r)` : image et réparation ensemble ne dépassent pas ce que la session envoyait avant. Raison affichée dans les Statistiques : « baissé » (débit automatique).
+**Dans le budget du débit vidéo.** Le débit d'un profil est déjà calculé pour laisser 30 % de réparation ([profil-auto.md](profil-auto.md) : « moins la correction d'erreurs (30 %) »). Tant que la réparation reste sous ces 30 %, l'encodeur garde le débit visé et le réseau porte moins qu'avant. Quand elle dépasse 30 % (réseau qui perd beaucoup), l'app baisse le débit qu'elle demande à `débit visé × 1,3 / (1 + r)` : image et réparation ensemble restent à peu près dans ce que la session envoyait avant. Pas exactement à petit débit, où les images sont petites et leur réparation pèse plus que la part visée : jusqu'à 20 % de trop à 5 Mbit/s avec 5 % de pertes, 10 % à 10 Mbit/s avec 10 % de pertes, rien à partir de 30 Mbit/s (calculé). Raison affichée dans les Statistiques : « baissé » (débit automatique).
 
 `r` est la plus petite des deux parts que dit la Station (`adaptive::RepairShare`) :
 

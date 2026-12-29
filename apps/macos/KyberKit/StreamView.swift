@@ -116,6 +116,8 @@ public final class StreamView: NSView {
     }
     /// La souris est-elle en mode jeu en ce moment.
     public var isRelative: Bool { relative.active }
+    /// Pixels de l'image par point de la vue.
+    public var pixelsPerPoint: CGFloat { surface.pixelsPerPoint }
     /// Barre de l'app ouverte : la souris redevient absolue pour s'en servir.
     public var relativeSuspended = false { didSet { evaluateRelative() } }
     /// La souris est-elle relative en ce moment (pour la barre et les menus).

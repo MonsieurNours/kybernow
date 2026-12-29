@@ -134,6 +134,7 @@ private struct ConsoleBoard: View {
         guard streaming, session.shortcuts == nil else { return nil }
         if session.cantDisplay { return ConsoleNote(icon: .oeilnon, text: t("playstation.theConsoleCantStreamWhat"), warns: true) }
         if session.consoleKeyboard { return nil }
+        if session.upscaleCut { return ConsoleNote(icon: .ecran, text: UpscaleRule.cutNotice) }
         if let r = session.shortcutsReminder { return ConsoleNote(icon: r.icon == .gamepad ? .pad : .sessionClavier, text: r.text) }
         if let pad = GamepadBridge.shared.notice { return ConsoleNote(icon: .pad, text: pad) }
         return nil

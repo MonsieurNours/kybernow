@@ -132,6 +132,7 @@ struct KNSurface<Content: View>: View {
     @State private var frame: CGRect = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.knCalm) private var calm
+    @Environment(\.knPainted) private var painted
     private var reduce: Bool { reduceMotion || calm }
     @Environment(\.knFrozen) private var frozen
     @Environment(\.knUnit) private var u
@@ -178,7 +179,7 @@ struct KNSurface<Content: View>: View {
                 .coordinateSpace(.named(KNFrontMoment.space))
                 // Pas encore mesurée : rien à montrer avant le début du geste.
                 .opacity(size == .zero && !reduce && frozen == nil ? 0 : (reduce && !shown ? 0 : 1))
-                .animation(.linear(duration: (shown ? KN.Motion.reducedOpen : KN.Motion.reducedClose) / 1000), value: shown)
+                .animation(painted ? nil : .linear(duration: (shown ? KN.Motion.reducedOpen : KN.Motion.reducedClose) / 1000), value: shown)
         }
     }
 
