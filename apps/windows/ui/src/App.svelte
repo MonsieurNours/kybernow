@@ -630,11 +630,12 @@
     const fresh = () => ({ id: j.id, phase: 'preparing' as const, opening: false, closing: false, restarting: false, many: false, guest: j })
     if (!following) passage = fresh()
     else if (replacing && passage?.id === replacing) passage = null
+    const mine = following ? null : passage
     try {
       const started = await invoke<ConnectInfo>('share_connect', { id: j.id })
       if (started.windowed) {
         if (passage?.id === j.id && !passage.opening) passage = null
-      } else if (!(passage?.id === j.id && !passage.closing)) {
+      } else if (!passage || passage !== mine || passage.closing) {
         passage = fresh()
       }
     } catch (e) {
@@ -710,11 +711,12 @@
     const fresh = () => ({ id: j.id, phase: 'preparing' as const, opening: false, closing: false, restarting: false, many: false, borrow: { title: j.title, fingerprint: j.fingerprint } })
     if (!following) passage = fresh()
     else if (passage?.id === 'lend-preparing') passage = null
+    const mine = following ? null : passage
     try {
       const started = await invoke<ConnectInfo>('lend_connect', { id: j.id })
       if (started.windowed) {
         if (passage?.id === j.id && !passage.opening) passage = null
-      } else if (!(passage?.id === j.id && !passage.closing)) {
+      } else if (!passage || passage !== mine || passage.closing) {
         passage = fresh()
       }
     } catch (e) {
@@ -930,15 +932,16 @@
     const following = sessions.length > 0 || passage !== null
     const fresh = () => ({ id, phase: 'preparing' as const, opening: false, closing: false, restarting: false, many: false })
     if (!following) passage = fresh()
+    const mine = following ? null : passage
     try {
       const started = await invoke<ConnectInfo>('connect', { id, title: title?.id ?? null })
       if (started.windowed) {
         if (passage?.id === id && !passage.opening) passage = null
-      } else if (passage?.id === id && !passage.closing) {
+      } else if (passage && passage === mine && !passage.closing) {
         passage.many = started.screens > 1
       } else {
         // La première session après tout (l'accueil croyait une session ouverte, ou le passage
-        // précédent se refermait encore) : son passage.
+        // précédent, celui du même ordinateur compris, se refermait encore) : son passage.
         passage = { ...fresh(), many: started.screens > 1 }
       }
     } catch (e) {
