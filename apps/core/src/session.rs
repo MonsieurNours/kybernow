@@ -7528,7 +7528,7 @@ mod tests {
         *w.follow_ask.lock().unwrap() = Some(FOLLOW);
         w.console = Some(Arc::new(Console::guest("127.0.0.1", closed_port(), None)));
         w.apply_prepared(Prepared { applied: Some(w.single_mode), resize: live, ..prepared(None) });
-        w.streaming = Some(Default::default());
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
         w.has_image.store(true, Ordering::Relaxed);
         (w, rec)
     }
@@ -7629,7 +7629,7 @@ mod tests {
     fn l_ecran_ne_suit_que_l_hote_et_un_seul_ecran() {
         let (mut w, _) = borrower();
         *w.follow_ask.lock().unwrap() = Some(FOLLOW);
-        w.streaming = Some(Default::default());
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
         w.has_image.store(true, Ordering::Relaxed);
         w.follow_window(Instant::now());
         assert!(w.follow.is_none(), "ni un invité, ni un ami à qui on prête");
@@ -7640,7 +7640,7 @@ mod tests {
         assert_eq!(w.plan.len(), 2);
         assert_eq!(w.prepare_request(w.requested, None).follow, None);
         w.apply_prepared(prepared_hdr(vec![false, false]));
-        w.streaming = Some(Default::default());
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
         w.has_image.store(true, Ordering::Relaxed);
         w.follow_window(Instant::now());
         w.follow.as_mut().unwrap().window(WINDOW, Instant::now() - Duration::from_secs(10));
