@@ -220,7 +220,7 @@ private struct TouchArrivals: View {
                         if let p = app.store.imagery.cgImage(h.id) { Thumbnail(picture: p, tint: h.crystal, alive: on, width: g.size.width / u, height: phone ? 64 : 84) } else { KNMiniBlock(side: (phone ? 64 : 84) * u, alive: on) }
                     }
                     .frame(height: (phone ? 64 : 84) * u)
-                    KNText(h.name, .custom(phone ? 14.5 : 15.5, weight: 600, leading: phone ? 1.2 : nil), maxLines: 2)
+                    KNText(h.name, .custom(phone ? 14.5 : 15.5, weight: 600, leading: phone ? 1.2 : 1.45), maxLines: 2)
                 }
                 .frame(maxWidth: phone ? .infinity : 150 * u, alignment: .leading)
                 .accessibilityElement(children: .combine)

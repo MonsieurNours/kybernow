@@ -117,8 +117,8 @@ struct JourneyTitle: View {
     init(_ text: String, _ layout: TouchLayout, size: CGFloat? = nil) { self.text = text; self.layout = layout; large = size }
     @Environment(\.knUnit) private var u
     var body: some View {
-        let (size, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
-        let size = large ?? size
+        let (usual, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
+        let size = large ?? usual
         ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 0.6 : 0), leading: leading, tracking: -0.028, lines: 3)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
@@ -132,8 +132,8 @@ struct JourneyLead: View {
     var size: CGFloat?
     @Environment(\.knUnit) private var u
     var body: some View {
-        let (size, top): (CGFloat, CGFloat) = switch layout.form { case .phone: (16, 10); case .lying: (15.5, 8); default: (17.5, 14) }
-        let size = self.size ?? size
+        let (usual, top): (CGFloat, CGFloat) = switch layout.form { case .phone: (16, 10); case .lying: (15.5, 8); default: (17.5, 14) }
+        let size = self.size ?? usual
         KNText(text, .body(size), color: color)
             .frame(maxWidth: 56 * KNText.width("0", .body(size)) * u, alignment: .leading)
             .padding(.top, top * u)

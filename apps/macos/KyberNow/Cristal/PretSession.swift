@@ -117,6 +117,7 @@ struct LendLeaving: View {
     }
 }
 
+#if os(macOS)
 /// La place de ces avis dans la fenêtre de la session.
 struct SessionLend: View {
     @ObservedObject var session: SessionController
@@ -144,3 +145,4 @@ struct SessionLend: View {
         .ignoresSafeArea()
     }
 }
+#endif

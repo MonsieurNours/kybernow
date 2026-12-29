@@ -80,6 +80,8 @@ final class SessionController: SessionModel {
     var lastStay = Date.distantPast
     func confirmIdle(_ id: UInt64) { engine?.idleWarned(id) }
     func idleStay() { engine?.stay() }
+    /// Les demandes de prêt déjà vues.
+    @Published var lendSeen: Set<String> = []
     /// À l'arrivée, les trois premières fois : où est le menu.
     @Published private(set) var menuReminder = false
     /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
