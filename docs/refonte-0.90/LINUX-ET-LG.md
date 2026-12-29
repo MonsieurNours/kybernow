@@ -17,7 +17,7 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | Réglages de l'ordinateur | « Votre ordinateur » ; Y à la manette | fait (la page : étape 3) |
 | Jeux et apps (rubrique provisoire des réglages) | La rangée de l'accueil, « Tout voir », l'étoile | fait |
 | Mise à jour de la Station, en cours, échec, installateur, hors de chez vous | Le bandeau sous les profils | fait |
-| Mise à jour de l'app (barre de titre) | Le même bandeau, quand l'ordinateur n'a rien à dire | fait |
+| Mise à jour de l'app (barre de titre) | « Version {v} disponible » dans l'en-tête | fait |
 | Compte proposé après un ajout | Le même bandeau | fait |
 | Autres ordinateurs, empruntés, consoles, voisins du réseau | La rangée du bas ; un voisin ouvre son ajout | fait |
 | Ordinateur d'un ami : Emprunter, Demander, Revenir, Annuler, Retirer | Ses deux boutons ; le créneau ou l'étape sous le nom | fait |
@@ -28,7 +28,9 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | Réduire, agrandir, fermer, déplacer la fenêtre, double clic | La barre du haut, dessinée par l'app | fait |
 | Réseau, batterie, heure, nombre de manettes (salon, Link OS) | « Réglages du boîtier » et « Boutons », dans les maquettes | étapes 3 et 4 |
 | Veille de Link OS | Bouton Guide, annoncé en bas | fait |
-| Confirmations, avis de mise à jour des Stations, « Hors de chez vous ? », test du profil Auto | Les mêmes fenêtres | par-dessus, étapes 3 et 4 |
+| Confirmations, avis de mise à jour des Stations, « Hors de chez vous ? » | Les avis des maquettes | fait |
+| Carte du compte | En bas à droite ; un bandeau au salon | fait |
+| Test du profil Auto | La même fenêtre | par-dessus, étape 3 |
 | Recherche (nouvelle) | Ctrl + K : ordinateurs, jeux, réglages | fait |
 
 ## Connexion, échecs, fin (Linux)

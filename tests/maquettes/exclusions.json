@@ -115,6 +115,13 @@
   {"apps": ["console-portable"], "ecrans": "deck.accueil", "rect": [78, 476, 388, 224], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
   {"apps": ["console-portable"], "ecrans": "deck.accueil,deck.eteint", "rect": [440, 756, 190, 36], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
   {"apps": ["console-portable"], "ecrans": "deck.accueil,deck.eteint", "rect": [1074, 756, 34, 36], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
-  {"apps": ["linux"], "ecrans": "ajouter.ordi.a5.rien", "rect": [556, 436, 544, 72], "raison": "après une erreur, l'app rend le foyer au champ à corriger ; la maquette ne choisit plus rien"}
+  {"apps": ["linux"], "ecrans": "ajouter.ordi.a5.rien", "rect": [556, 436, 544, 72], "raison": "après une erreur, l'app rend le foyer au champ à corriger ; la maquette ne choisit plus rien"},
+  {"apps": ["linux"], "ecrans": "bienvenue.ordi.m7", "rect": [352, 150, 810, 520], "raison": "maquette : la liste arrive après l'ouverture de l'avis, dont la découpe reste à sa première taille ; l'app le montre entier"},
+  {"apps": ["linux"], "ecrans": "bienvenue.ordi.m2", "rect": [482, 370, 34, 34], "raison": "pictogramme qui tourne : un autre instant de la boucle"},
+  {"apps": ["linux"], "ecrans": "bienvenue.ordi.m8", "rect": [408, 248, 48, 48], "raison": "trait de lumière du symbole, épais d'un quart de point : un peu plus clair que celui de Chrome, même place, même longueur"},
+  {"apps": ["linux"], "ecrans": "bienvenue.ordi.s3", "rect": [440, 306, 74, 20], "raison": "pointillés : même pas et même épaisseur, un autre point de départ que Chrome"},
+  {"apps": ["salon", "lg"], "ecrans": "bienvenue.tele.m7", "rect": [396, 140, 1130, 860], "raison": "maquette : la liste arrive après l'ouverture de l'avis, dont la découpe reste à sa première taille ; l'app le montre entier"},
+  {"apps": ["salon", "lg"], "ecrans": "bienvenue.tele.m2", "rect": [724, 510, 52, 52], "raison": "pictogramme qui tourne : un autre instant de la boucle"},
+  {"apps": ["salon", "lg"], "ecrans": "bienvenue.tele.m3,bienvenue.tele.m7,bienvenue.tele.m8,bienvenue.tele.s3", "rect": [690, 300, 312, 112], "raison": "bouton derrière l'avis : la maquette lui retire le foyer, l'app le garde pour y revenir"}
  ]
 }

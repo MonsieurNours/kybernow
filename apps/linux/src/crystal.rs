@@ -10,7 +10,8 @@ use kybernow_rules::steps::Stage;
 use kybernow_ui::appli::{Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
 use kybernow_ui::cristal::{Window, set_picture};
 use kybernow_ui::textes::{tx, txv};
-use kybernow_ui::vues::accueil::{Banner, Command, State, Title};
+use kybernow_ui::vues::accueil::{Banner, Command, Computer, State, Title};
+use kybernow_ui::vues::avis::{Notice, Row};
 use kybernow_ui::vues::manette::Pad;
 use kybernow_ui::vues::parcours::{Form, View};
 use kybernow_ui::vues::Place;
@@ -18,7 +19,7 @@ use kybernow_ui::vues::Place;
 use crate::app::{Action, App, HostError, Layout, LendState, Nav, Online, Phase, Screen, Section, SessionId, SessionUi, Target};
 use crate::i18n::tr;
 use crate::model::{Borrowed, Host, Profile, PsConsole};
-use crate::station_offer::HomeBanner;
+use crate::station_offer::{HomeBanner, RowState};
 
 /// L'image de l'ordinateur, telle que les écrans la nomment.
 fn picture_name(id: &str) -> String {
@@ -49,9 +50,61 @@ pub fn owns(app: &App, session: Option<&SessionUi>) -> bool {
     }
 }
 
-/// Une fenêtre de l'ancien dessin est ouverte par-dessus l'accueil : elle prend les gestes.
+/// Une fenêtre de l'ancien dessin est ouverte par-dessus l'accueil (le test du profil Auto) : elle prend les gestes.
 pub fn covered(app: &App) -> bool {
-    app.confirm.is_some() || app.station_notice.is_some() || app.welcome.away.is_some() || app.autotest.is_some()
+    app.autotest.is_some()
+}
+
+/// Ce qui attend une réponse par-dessus l'accueil.
+fn notice(app: &App) -> Option<Notice> {
+    if let Some(c) = &app.confirm {
+        let (title, text, yes, _) = crate::ui::settings::confirm_texts(app, c);
+        return Some(match c {
+            crate::app::Confirm::Force { kind: crate::app::StationKind::Update, .. } => Notice::Busy { title },
+            _ => Notice::Question { title, text, acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
+        });
+    }
+    if let Some(n) = &app.station_notice {
+        let rows = n
+            .rows
+            .iter()
+            .map(|r| {
+                let h = app.store.host(&r.host);
+                let off = app.live.get(&r.host).is_some_and(|l| l.online == Online::Offline);
+                let c = Computer { id: r.host.clone(), name: r.name.clone(), state: if off { State::Offline } else { State::Online }, picture: h.filter(|h| app.images.contains_key(&h.id)).map(|h| picture_name(&h.id)), ..Computer::default() };
+                let state = match &r.state {
+                    RowState::Ready if off => Row::Said(tx("link.start.update.offlineToDoLater").into()),
+                    RowState::Ready => Row::Ready,
+                    RowState::Busy => Row::Running,
+                    RowState::Done => Row::Done,
+                    RowState::Refused(_) | RowState::Failed(_) => Row::Again(crate::station_offer::row_state_text(&r.state).unwrap_or_default()),
+                };
+                (c, state)
+            })
+            .collect();
+        let version = n.rows.first().map(|r| r.version.clone()).unwrap_or_default();
+        return Some(Notice::Stations { title: n.title(), text: n.text(), version, rows, main: n.main_label().map(Into::into), later: n.later_label().into() });
+    }
+    app.welcome.away.as_ref().map(|a| Notice::Away { name: a.name.clone() })
+}
+
+/// La réponse.
+fn answer(app: &mut App, act: &str, value: &str) -> Vec<Action> {
+    if app.confirm.is_some() {
+        return app.activate(if matches!(act, "oui" | "majforce") { Target::ConfirmYes } else { Target::ConfirmNo });
+    }
+    if let Some(n) = &app.station_notice {
+        return match act {
+            "majtout" => app.activate(Target::NoticeMain),
+            "majun" => n.rows.iter().position(|r| r.host == value).map(|i| app.activate(Target::NoticeRow(i))).unwrap_or_default(),
+            _ => app.activate(Target::NoticeLater),
+        };
+    }
+    app.activate(match act {
+        "compte" => Target::AwaySignIn,
+        "creer" => Target::AwaySignUp,
+        _ => Target::AwayLater,
+    })
 }
 
 fn place(layout: Layout) -> Place {
@@ -100,16 +153,12 @@ fn station_banner(app: &App, h: &Host) -> Option<Banner> {
     let b = |kind: &'static str, title: String, text: String, acts: Vec<Command>| Some(Banner { kind, title, text, acts });
     match app.home_banner(&h.id) {
         Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("aboutAMinute", &[]), vec![command("majstation", tx("link.home.update.action"), true), later]),
-        Some(HomeBanner::Setup(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("itInstallsOnTheComputer", &[]), vec![later]),
-        Some(HomeBanner::Away(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("itCantBeInstalledWhile", &[]), vec![later]),
+        Some(HomeBanner::Setup(v)) => b("inst", t("kybernowStationIsAvailable", &[("v", &v)]), t("itInstallsOnTheComputer", &[]), vec![later]),
+        Some(HomeBanner::Away(v)) => b("loin", t("kybernowStationIsAvailable", &[("v", &v)]), t("itCantBeInstalledWhile", &[]), vec![later]),
         Some(HomeBanner::Busy) => b("cours", t("updatingTheStation", &[]), t("willBeBackInAbout", &[("n", &h.name)]), Vec::new()),
         Some(HomeBanner::Failed(m)) => b("echec", t("theUpdateDidntGoThrough", &[]), m, vec![command("majstation", tx("link.home.retry"), true)]),
-        None if app.paired_banner(&h.id) => b("compte", tx("link.start.accountHint.findItAwayFromHomeAnd").into(), String::new(), vec![command("comptebandeau", app.connect_label(), true), command("comptetard", tx("link.start.common.later"), false)]),
-        // La mise à jour de l'app elle-même, quand l'ordinateur n'a rien à dire.
-        None => match &app.update {
-            crate::app::UpdateState::Available { version, .. } => b("dispo", t("kybernowLinkIsReady", &[("v", version)]), t("itInstallsInOneClick", &[]), vec![command("majapp", tx("link.home.update.action"), true)]),
-            _ => None,
-        },
+        None if app.paired_banner(&h.id) => b("apres", tx("link.start.accountHint.findItAwayFromHomeAnd").into(), String::new(), vec![command("comptebandeau", app.connect_label(), true), command("comptetard", tx("link.start.common.later"), false)]),
+        None => None,
     }
 }
 
@@ -119,11 +168,15 @@ fn host(app: &App, h: &Host) -> Machine {
     let error = live.and_then(|l| l.error);
     let lent = live.and_then(|l| l.lend_view.as_ref()).filter(|v| v.lent());
     let session = app.session_of_host(&h.id);
+    let updating = app.home_banner(&h.id) == Some(HomeBanner::Busy);
     let state = match (lent, online) {
         (Some(v), _) => {
             let line = v.lent_line().unwrap_or_default();
             State::Lent(v.taking_back(crate::model::now_secs()).map_or(line.clone(), |t| format!("{line} · {t}")))
         }
+        (None, _) if updating => State::Working(tx("link.start.update.updatingTheStation").into()),
+        // Une mise à jour l'attend : sa tuile le dit, sans qu'il faille le choisir.
+        (None, Online::Online) if app.store.selected.as_deref() != Some(&h.id) && matches!(app.home_banner(&h.id), Some(HomeBanner::Update(_))) => State::Known(format!("{} · {}", tx("link.home.states.online"), tx("link.start.update.update"))),
         (None, Online::Online) => State::Online,
         (None, Online::Away) => State::Away,
         (None, Online::Offline) => State::Offline,
@@ -234,7 +287,11 @@ pub fn world(app: &App) -> World {
         settings.extend([("computer", "profile", Section::Profile), ("computer", "picture", Section::Picture), ("computer", "sound", Section::Sound), ("computer", "controls", Section::Controls), ("computer", "network", Section::Network), ("computer", "station", Section::Station)].map(|(p, k, s)| (p, k, s.label())));
     }
     settings.extend(app.app_sections().iter().map(|s| ("settings", s.key(), s.label())));
-    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), recent: app.store.app.recent.clone(), settings }
+    let update = match &app.update {
+        crate::app::UpdateState::Available { version, .. } => Some(version.clone()),
+        _ => None,
+    };
+    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), recent: app.store.app.recent.clone(), settings, update, card: app.account_card_visible(), notice: notice(app), plain: false }
 }
 
 /// Ce qui change l'accueil, en une ligne : sans changement, rien n'est refait.
@@ -483,6 +540,7 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
             vec![Action::Save]
         }
         Order::Command { machine, act } => ask(app, &machine, &act),
+        Order::Notice { act, value } => answer(app, &act, &value),
         Order::Page { name, value } => page(app, name, &value),
         Order::SignOut => app.activate(Target::AccountMenuSignOut(0)),
         Order::Step { act, value } => step(app, session, &act, &value),
@@ -512,7 +570,6 @@ fn ask(app: &mut App, machine: &str, act: &str) -> Vec<Action> {
         "sonder" => app.activate(Target::Retry),
         "regarder" => app.activate(Target::Watch),
         "reprendretout" => app.activate(Target::TakeBackNow),
-        "majapp" => app.activate(Target::UpdateNotice),
         "majstation" => app.activate(Target::OfferUpdate),
         "plustard" => app.activate(Target::OfferLater),
         "comptebandeau" => app.activate(Target::PairedSignIn),
@@ -565,6 +622,8 @@ fn page(app: &mut App, name: &str, value: &str) -> Vec<Action> {
             }
             Vec::new()
         }
+        "appmaj" => app.activate(Target::UpdateNotice),
+        "sanscarte" => app.activate(Target::CardClose),
         "veille" => app.activate(Target::Setting(crate::app::Setting::OsStandby)),
         "ajouter" => app.activate(Target::AddCard),
         "rejoindre" => app.activate(Target::JoinCard),
@@ -794,6 +853,27 @@ mod tests {
         t.app.store.hosts.push(crate::app::tests::host());
         t.run(100.0);
         assert_eq!(t.c.ui.mode, Mode::Home);
+    }
+
+    #[test]
+    fn une_question_attend_sa_reponse() {
+        let mut t = Test::new(Layout::Desktop);
+        // Un ordinateur éteint, sans compte : « Hors de chez vous ? », une fois par jour.
+        t.app.live.get_mut("a").unwrap().online = Online::Offline;
+        (t.app.store.hosts[0].mac, t.app.store.hosts[0].wake) = (None, Vec::new());
+        t.run(50.0);
+        t.choose("[data-a=sonder]");
+        t.run(50.0);
+        assert!(t.app.welcome.away.is_some() && t.text().contains("Hors de chez vous"), "{}", t.text());
+        t.c.ui.event(Event::Key { key: Key::Escape, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+        t.run(400.0);
+        assert!(t.app.welcome.away.is_none() && !t.has(".q-dia"), "Échap vaut « Pas maintenant »");
+        t.app.confirm = Some(crate::app::Confirm::Force { host: "a".into(), kind: crate::app::StationKind::Update, device: "Tablette".into() });
+        t.run(50.0);
+        assert!(t.text().contains("Tablette est connecté"));
+        t.choose("[data-a=majforce]");
+        t.run(400.0);
+        assert!(t.app.confirm.is_none() && !t.has(".q-dia"));
     }
 
     /// Les écrans propres à l'app, à regarder : `KYBERNOW_PHOTO=dossier cargo test … photo -- --ignored`.

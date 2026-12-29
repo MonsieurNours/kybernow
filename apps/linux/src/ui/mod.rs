@@ -22,7 +22,7 @@ mod pair;
 mod ps;
 mod quality;
 mod session;
-mod settings;
+pub mod settings;
 mod setup;
 mod share;
 mod shortcuts;
@@ -180,14 +180,6 @@ pub fn draw_view(app: &App, cv: &mut Canvas, view: View) -> Vec<(Target, Rect)> 
 pub fn draw_over(app: &App, cv: &mut Canvas) -> Vec<(Target, Rect)> {
     let mut f = Frame { hits: Vec::new(), focus: app.focus, show_focus: app.keyboard_focus || app.layout.console(), pointer: app.pointer };
     cv.clear(Rgba(0, 0, 0, 0));
-    if app.confirm.is_some() {
-        settings::confirm(app, cv, &mut f);
-    } else if app.station_notice.is_some() {
-        offer::notice(app, cv, &mut f);
-    }
-    if app.welcome.away.is_some() {
-        welcome::away(app, cv, &mut f);
-    }
     if app.autotest.is_some() {
         autotest::overlay(app, cv, &mut f);
     }

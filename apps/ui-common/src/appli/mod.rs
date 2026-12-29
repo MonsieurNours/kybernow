@@ -15,6 +15,7 @@ use crate::cristal::{Frame, Html, Id, NONE, Window};
 use crate::html;
 use crate::textes::{tx, txv};
 use crate::vues::accueil::{self as vue, All, Banner, Command, Computer, Home, Layer, Menu, Role, Shelf, State, Title};
+use crate::vues::avis::{Notice, notice};
 use crate::vues::manette::{self, Pad};
 use crate::vues::parcours::{Form, View};
 use crate::vues::{self, Place, Stage, Tint};
@@ -120,6 +121,14 @@ pub struct World {
     pub account: Option<(String, String)>,
     /// Les derniers choix de la recherche.
     pub recent: Vec<String>,
+    /// Une version de l'app est prête.
+    pub update: Option<String>,
+    /// La carte du compte, tant qu'on ne l'a pas fermée.
+    pub card: bool,
+    /// Un avis attend une réponse ([`Order::Notice`]).
+    pub notice: Option<Notice>,
+    /// La variante de l'accueil des maquettes de bandeaux (vitrine).
+    pub plain: bool,
     /// Les réglages que l'app sait ouvrir : page (`computer`, `settings`), rubrique, nom.
     pub settings: Vec<(&'static str, &'static str, &'static str)>,
 }
@@ -182,6 +191,9 @@ pub enum Order {
     Profile { machine: String, profile: usize },
     Favourite { machine: String, title: String, on: bool },
     TakeBack { machine: String },
+    /// La réponse à un avis : `compte`, `creer`, `majforce`, `majtout`, `majun` (et l'ordinateur), `ferme`, ou une commande de
+    /// [`Notice::Question`].
+    Notice { act: String, value: String },
     /// Les commandes de la fenêtre : `reduire`, `agrandir`, `fermerfen`.
     Window(String),
     /// Un autre ordinateur est montré.
@@ -214,6 +226,7 @@ enum Kind {
     Search,
     AsDisplay,
     Request,
+    Notice,
 }
 
 /// Une surface ouverte.
@@ -338,6 +351,7 @@ pub struct Ui {
     focus: String,
     layer_focus: String,
     last_ask: Option<Ask>,
+    last_notice: Option<Notice>,
     in_row: Option<String>,
     shift: f32,
     low: bool,
@@ -406,6 +420,7 @@ impl Ui {
             focus: "connect".into(),
             layer_focus: String::new(),
             last_ask: None,
+            last_notice: None,
             in_row: None,
             shift: 0.0,
             low: false,
@@ -445,6 +460,18 @@ impl Ui {
     pub fn set_world(&mut self, world: World) {
         let before = self.machine().clone();
         self.world = world;
+        match (&self.world.notice, self.is_open(Kind::Notice)) {
+            (Some(n), open) => {
+                self.last_notice = Some(n.clone());
+                if !open {
+                    self.open(Kind::Notice, "");
+                    self.want = Some(".q-dia .pr:not([disabled])\n.q-dia button".into());
+                    self.sound("knock");
+                }
+            }
+            (None, true) => self.close(Kind::Notice),
+            _ => {}
+        }
         self.at = self.world.machines.iter().position(|m| m.id == before.id).unwrap_or(0);
         let lists = self.world.lists.len().max(1);
         if self.last.len() != lists { self.last = vec![self.at; lists] }
@@ -808,7 +835,7 @@ impl Ui {
             Kind::All => if self.desk() { "[data-a=tout]" } else { "[data-id=tout]" },
             Kind::Search => "[data-a=palette]",
             Kind::AsDisplay => if self.desk() { "[data-a=plus]" } else { "[data-id=ecran]" },
-            Kind::Request => ".l-act .bt",
+            Kind::Request | Kind::Notice => ".l-act .bt",
         }.into());
         if !self.desk() {
             self.want = Some(format!("[data-id=\"{}\"]", self.focus));
@@ -900,6 +927,12 @@ impl Ui {
             self.act_tv(value, win, on);
             return;
         }
+        if self.top() == Some(Kind::Notice) {
+            // Fermer, d'un clic à côté ou à Échap, vaut « pas maintenant ».
+            let act = if name == "sfFerme" { "ferme" } else { name };
+            self.orders.push(Order::Notice { act: act.into(), value: value.into() });
+            return;
+        }
         if self.mode == Mode::Journey && self.top().is_none() {
             if !self.step_act(name, value) {
                 self.orders.push(Order::Step { act: name.into(), value: value.into() });
@@ -960,7 +993,9 @@ impl Ui {
                     "choisirapps" => "ordinateur.apps",
                     "reglagesapp" => "reglages",
                     "gerercompte" => "reglages.comptes",
-                    "autrecompte" => "compte",
+                    "autrecompte" | "compte" => "compte",
+                    "appmaj" => "appmaj",
+                    "sanscarte" => "sanscarte",
                     "ajouter" => "ajouter",
                     "rejoindre" => "rejoindre",
                     _ => return,
@@ -986,6 +1021,11 @@ impl Ui {
             return;
         }
         if self.mode != Mode::Home && self.mode != Mode::Display {
+            return;
+        }
+        if self.top() == Some(Kind::Notice) {
+            let (act, value) = id.strip_prefix("majun-").map_or((id, ""), |v| ("majun", v));
+            self.orders.push(Order::Notice { act: act.into(), value: value.into() });
             return;
         }
         if let Some(t) = id.strip_prefix("ti-") {
@@ -1131,7 +1171,7 @@ impl Ui {
             return;
         }
         if k == Key::Escape {
-            match self.top() { Some(Kind::Request) => self.answer(false, false), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Journey => { let n = win.find(".q-ret"); if n != NONE { self.fire(n, win) } } None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
+            match self.top() { Some(Kind::Request) => self.answer(false, false), Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Journey => { let n = win.find(".q-ret"); if n != NONE { self.fire(n, win) } } None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
             return;
         }
         let here = win.focused();
@@ -1240,6 +1280,7 @@ impl Ui {
             Mode::Display => self.orders.push(Order::StopDisplay),
             _ => match self.top() {
                 Some(Kind::Request) => self.answer(false, false),
+                Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }),
                 Some(k) => self.close(k),
                 None if self.low || self.focus.starts_with("ti-") || self.focus == "tout" => { self.go("connect", win); }
                 None => {}
@@ -1309,7 +1350,7 @@ impl Ui {
             }
         }
         self.focus = id;
-        let near = self.focus == "connect";
+        let near = self.focus == "connect" && !self.world.plain;
         self.block.lean_to(if near { -13.0 / 9.0 } else { 0.0 }, if near { -2.0 / 9.0 } else { 0.0 }, false);
         self.block.move_to(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low), 340.0);
     }
@@ -1415,8 +1456,20 @@ impl Ui {
             fresh: self.entered.is_some(),
             commands: if self.wake == Wake::None { m.commands.clone() } else { Vec::new() },
             keeps_profiles: m.keeps_profiles,
+            update: self.world.update.clone(),
+            card: self.world.card && self.world.account.is_none(),
+            plain: self.world.plain,
             problem: m.problem.clone().filter(|_| self.wake == Wake::None),
-            banner: m.banner.clone(),
+            // À la télé, la carte du compte est un bandeau.
+            banner: m.banner.clone().or_else(|| {
+                let t = |k: &str| tx(&format!("link.start.{k}")).to_string();
+                (!self.desk() && self.world.card && self.world.account.is_none()).then(|| Banner {
+                    kind: "carte",
+                    title: t("accountHint.findYourComputersEverywhere"),
+                    text: t("accountHint.onAllYourDevicesEven"),
+                    acts: vec![Command { act: "compte", label: t("account.connectAnAccount"), main: true, ..Command::default() }, Command { act: "sanscarte", label: t("common.later"), ..Command::default() }],
+                })
+            }),
         }
     }
 
@@ -1436,6 +1489,7 @@ impl Ui {
             Kind::Add => vue::add_menu(),
             Kind::All => if self.desk() { vue::all_desk(&self.all()) } else { vue::all_tv(&self.all()) },
             Kind::Search => self.search_layer(),
+            Kind::Notice => self.last_notice.as_ref().map_or_else(|| notice(&Notice::Busy { title: String::new() }, p, f), |n| notice(n, p, f)),
             Kind::AsDisplay => {
                 let list = self.machine().list;
                 let l: Vec<Computer> = self.world.machines.iter().filter(|m| m.role == Role::Host && m.list == list).map(Machine::card).collect();
@@ -1486,7 +1540,7 @@ impl Ui {
             let (s, x, y) = (f.to[2], f.to[0] - f.to[2] / 2.0, f.to[1] - f.to[2] / 2.0);
             html!("<div class=\"envol\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\" data-mouv=\"envol\" data-t=\"{}\" data-fin=\"{}\" data-de=\"{} {} {} {}\"><img src=\"{}\"></img></div>", x, y, s, s, f.since, f.dropped.map_or(String::new(), |d| d.to_string()), f.from[0], f.from[1], f.from[2], f.from[3], f.cover)
         });
-        html!("{}{}{}{}{}", Html(body), grown, flight, vue::layers(layers), toast)
+        html!("{}{}{}{}{}", Html(body), grown, flight, vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" }), toast)
     }
 
     /// Le gabarit de l'écran, à cette heure.
@@ -1517,7 +1571,7 @@ impl Ui {
             // Plusieurs souhaits, un par ligne : le premier qui existe.
             if let Some(q) = self.want.take() {
                 if let Some(first) = q.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
-                    if self.desk() { win.set_focus(first, self.keyboard || win.dom.nodes[first].tag == "input") } else { self.land(first, win) }
+                    if self.desk() { win.set_focus(first, self.keyboard || self.top() == Some(Kind::Notice) || win.dom.nodes[first].tag == "input") } else { self.land(first, win) }
                 }
             } else if !self.desk() && win.focused() == NONE && self.mode == Mode::Home && self.top().is_none() {
                 let id = self.focus.clone();

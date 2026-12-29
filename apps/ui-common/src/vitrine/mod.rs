@@ -545,5 +545,6 @@ fn world(d: &Value, _english: bool, place: Place) -> World {
         account: Some((d["personne"].as_str().unwrap().into(), d["courriel"].as_str().unwrap().into())),
         recent: ["ti:main:valrouge", "pc:studio", "rg:computer:image:codec"].map(String::from).to_vec(),
         settings: SETTINGS.iter().flat_map(|(p, s, l)| l.split(' ').map(move |i| (*p, *s, i))).collect(),
+        ..World::default()
     }
 }
