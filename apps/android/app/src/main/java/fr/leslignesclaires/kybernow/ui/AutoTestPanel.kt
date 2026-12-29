@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.ui
 
+import fr.leslignesclaires.kybernow.ui.cristal.stopsTouch
+import fr.leslignesclaires.kybernow.ui.cristal.mainButton
+import fr.leslignesclaires.kybernow.ui.cristal.Window
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -112,11 +115,8 @@ fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions, tint: KnTokens
     val p = LocalCristal.current
     val tv = LocalTv.current
     val d = LocalDensity.current
-    Box(
-        // Rien ne passe à l'écran de dessous.
-        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) {}.semantics { paneTitle = state.name },
-        Alignment.Center,
-    ) {
+    // Rien ne passe à l'écran de dessous, ni au doigt ni à la télécommande.
+    Window(modifier = Modifier.fillMaxSize().stopsTouch().semantics { paneTitle = state.name }) { Box(contentAlignment = Alignment.Center) {
         // À la télé : la même fenêtre, lisible à trois mètres.
         CompositionLocalProvider(LocalDensity provides if (tv) Density(d.density * 1.75f, d.fontScale) else d) {
             BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
@@ -132,8 +132,10 @@ fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions, tint: KnTokens
                     TestForm.WINDOW -> {
                         Spacer(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.dark) 0.66f else 0.42f)))
                         Box(Modifier.size(940.dp, 560.dp).ground(p.background, CutShape(18.dp, 28.dp), p.lineStrong).clip(CutShape(18.dp, 28.dp))) {
-                            if (live) TestBlock(state, BlockPlace(190.0, 250.0, 236.0), tint, picture, Modifier.width(390.dp).fillMaxHeight(), onBlock)
+                            if (live) TestBlock(state, BlockPlace(190.0, 250.0, 236.0), tint, picture, Modifier.fillMaxSize(), onBlock)
                             Box(Modifier.fillMaxSize().padding(start = 390.dp, end = 36.dp, top = 34.dp, bottom = 28.dp)) { TestPages(state, actions, form) }
+                            // Le bloc passe derrière le texte ; le contour de la fenêtre reste entier par-dessus.
+                            Spacer(Modifier.fillMaxSize().ground(Color.Transparent, CutShape(18.dp, 28.dp), p.lineStrong))
                         }
                     }
                     TestForm.LAND -> Box(Modifier.fillMaxSize().background(p.background)) {
@@ -150,7 +152,7 @@ fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions, tint: KnTokens
                 }
             }
         }
-    }
+    }}
 }
 
 /** Le bloc du test : une part de la coupe par étape faite, puis l'ouverture sur la dernière image. */
@@ -161,7 +163,9 @@ private fun TestBlock(state: AutoTestState, place: BlockPlace, tint: KnTokens.Ti
     val reduced = LocalReduced.current
     val view = remember { liveBlock(context, place, dark, tint).also { it.setFixed(true); it.setBackdrop(false); onBlock?.invoke(it) } }
     DisposableEffect(view) { onDispose { view.release() } }
-    LaunchedEffect(place) { view.setPlace(place) }
+    // Ouvert, ses deux moitiés s'écartent : plus petit, il garde sa marge avec le texte.
+    val open = state.result != null && state.error == null && picture != null
+    LaunchedEffect(place, open) { view.setPlace(if (open) BlockPlace(place.x - place.side * 0.04, place.y, place.side * 0.74) else place, if (open) 620.0 else 0.0) }
     LaunchedEffect(dark, reduced) { view.setDark(dark); view.setReduced(reduced) }
     LaunchedEffect(picture) { view.setPicture(picture?.asAndroidBitmap()) }
     // L'étape en cours compte : le trait avance avec elle, jamais avant.
@@ -179,8 +183,6 @@ private fun TestBlock(state: AutoTestState, place: BlockPlace, tint: KnTokens.Ti
 @Composable
 private fun TestPages(state: AutoTestState, actions: AutoTestActions, form: TestForm) {
     val page = if (state.error != null) TestPage.ERROR else if (state.result != null) TestPage.RESULT else TestPage.STEPS
-    val first = remember { FocusRequester() }
-    LaunchedEffect(page) { runCatching { first.requestFocus() } }
     val t = texts()
     val phone = form == TestForm.PHONE
     val h2 = KnStyle(false, 640, 125f, if (phone) 27f else if (form == TestForm.LAND) 24f else 30f, 1.08f)
@@ -193,12 +195,12 @@ private fun TestPages(state: AutoTestState, actions: AutoTestActions, form: Test
                 Column(Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }.drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }) {
                     state.steps.forEachIndexed { i, x -> StepRow(x, phone, Modifier.pageItem(2 + i)) }
                 }
-            }) { KButton(t.settings("test.annuler"), actions.cancel, Modifier.focusRequester(first)) }
+            }) { KButton(t.settings("test.annuler"), actions.cancel, Modifier.mainButton()) }
             TestPage.RESULT -> Framed(form, {
                 KText(t.settings("test.propose"), h2, Modifier.pageItem(0), title = true)
                 Column(Modifier.padding(top = 12.dp)) { state.choices.forEachIndexed { i, c -> ChoiceLine(c.title, c.value, c.reason, phone, Modifier.pageItem(1 + i)) } }
             }) {
-                KButton(t.settings("test.appliquer"), actions.apply, Modifier.focusRequester(first), Kind.Primary, Scale.Large)
+                KButton(t.settings("test.appliquer"), actions.apply, Modifier.mainButton(), Kind.Primary, Scale.Large)
                 KButton(t.settings("test.annuler"), actions.cancel, scale = Scale.Large)
                 KButton(t.settings("test.refaire"), actions.again, kind = Kind.Bare)
             }
@@ -206,7 +208,7 @@ private fun TestPages(state: AutoTestState, actions: AutoTestActions, form: Test
                 KText(t.settings("test.titre"), h2, Modifier.pageItem(0), title = true)
                 KText(state.error ?: "", KnStyle.body(17f), Modifier.pageItem(1).padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
             }) {
-                KButton(stringResource(R.string.autotest_retry), actions.again, Modifier.focusRequester(first), Kind.Primary, Scale.Large)
+                KButton(stringResource(R.string.autotest_retry), actions.again, Modifier.mainButton(), Kind.Primary, Scale.Large)
                 KButton(t.settings("test.annuler"), actions.cancel, scale = Scale.Large)
             }
         }

@@ -1,5 +1,10 @@
 package fr.leslignesclaires.kybernow.ui.home
 
+import fr.leslignesclaires.kybernow.ui.cristal.LocalWindows
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -99,6 +104,10 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
     val roomy = item.shelf == null
     val silent = item.wake is WakeNote.Silent
     var low by remember { mutableStateOf(focus == TvFocus.Others) }
+    // La page suit le focus de la rangée du bas : elle remonte avec lui, et il revient au dernier bouton utilisé.
+    val windows = LocalWindows.current
+    var above by remember { mutableStateOf<FocusRequester?>(null) }
+    BackHandler(low) { if (runCatching { above?.requestFocus() }.getOrNull() != true) runCatching { main.requestFocus() } }
     var onTitle by remember { mutableIntStateOf(-1) }
     var onMain by remember { mutableStateOf(false) }
     val main = remember { FocusRequester() }
@@ -144,9 +153,20 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
             TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = if (banner != null) 614.dp else 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
             if (items.size > 1) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {
                 KText(t.link("tv.home.others"), KnStyle(false, 600, 100f, 28f, 1.06f), color = p.textSecond, title = true)
-                Row(Modifier.padding(top = 14.dp).offset(x = (-16).dp).wrapContentWidth(Alignment.Start, unbounded = true).focusGroup(), Arrangement.spacedBy(18.dp)) {
+                var slide by remember { mutableFloatStateOf(0f) }
+                val slid by animateFloatAsState(slide, if (still) snap() else tween(320, easing = KnTokens.Curves.out), label = "ordinateurs")
+                Row(
+                    Modifier.padding(top = 14.dp).offset(x = (-16).dp).wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = -slid * density }
+                        .onFocusChanged { low = it.hasFocus }
+                        .focusProperties {
+                            onEnter = { above = windows?.last }
+                            onExit = { if (requestedFocusDirection == FocusDirection.Up) above?.requestFocus() }
+                        }.focusGroup(),
+                    Arrangement.spacedBy(18.dp),
+                ) {
                     var n = 0
-                    items.forEachIndexed { i, x -> if (i != at) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) low = true } } }
+                    // Une rangée plus longue que l'écran avance avec le focus : 260 points par ordinateur, 18 entre deux.
+                    items.forEachIndexed { i, x -> if (i != at) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) slide = max(0f, rank * 278f + 260 - 1700) } } }
                 }
             }
         }
