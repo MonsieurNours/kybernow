@@ -132,11 +132,6 @@ final class AppModel: ObservableObject {
         borrowed = BorrowedStore(demo: demo)
         playstation = PlayStationStore(demo: demo)
         playstation.woke = { _ in UISounds.shared.play(.lamp) }
-        playstation.staying = { [weak self] in
-            let from = self?.place
-            return { self?.place == from }
-        }
-        playstation.mayOpen = { [weak self] in self?.session == nil && self?.playstation.sessions.isEmpty != false }
         // L'écran du test du profil Auto : celui de l'appareil (« Comme cet écran »).
         autoTest = AutoTestModel(store: store)
         defer { journey.app = self }
@@ -148,6 +143,11 @@ final class AppModel: ObservableObject {
         }.store(in: &bag)
         borrowed.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         playstation.attach(hosts: store)
+        playstation.staying = { [weak self] in
+            let from = self?.place
+            return { self?.place == from }
+        }
+        playstation.mayOpen = { [weak self] in self?.session == nil && self?.playstation.sessions.isEmpty != false }
         playstation.forgetPicture = { [store] in store.imagery.forget(.console($0)) }
         playstation.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         // La partie s'ouvre en plein écran ; finie, l'accueil revient.

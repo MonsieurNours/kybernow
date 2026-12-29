@@ -14,6 +14,8 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("android") {
         return;
     }
+    // Une fonction introuvable arrête la compilation ; sans cela, la bibliothèque se lie et l'app plante au lancement.
+    println!("cargo:rustc-link-arg-cdylib=-Wl,--no-undefined");
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let vlc_rs = manifest.join("../../../third_party/kyber-desktop/kysdk/kymedia/subprojects/vlc-rs/src");
     let mut names = Vec::new();

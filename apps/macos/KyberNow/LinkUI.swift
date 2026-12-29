@@ -135,6 +135,8 @@ enum LinkText {
 
     /// Plusieurs écrans : la fenêtre d'un écran que l'ordinateur n'a pas pu
     /// créer, ou resté sans image.
+    /// L'écran n'affiche plus l'image : elle s'arrête là, le reste de la session continue.
+    static var screenStuck: String { String(localized: "Cet écran n'affichait plus l'image. Elle est arrêtée ici : repassez cette fenêtre en plein écran pour réessayer.") }
     static var screenNotCreated: String { String(localized: "L'ordinateur n'a pas pu créer cet écran.") }
 
     /// Erreur sous le nom de l'ordinateur. Les refus du relais (accès coupé dans

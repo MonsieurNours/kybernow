@@ -91,6 +91,8 @@ struct SessionChrome: View {
         .animation(Theme.easeOut, value: session.shortcutsReminder)
         .coordinateSpace(.named("kn.session"))
         .environment(\.kn, KNPalette(dark: true, tint: session.host.crystal))
+        // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
+        .environment(\.knCalm, streaming && !session.engineless)
         .environment(\.knDeck, session.padMode || session.keyMode ? session.deck : nil)
         .preferredColorScheme(.dark)
     }
@@ -106,7 +108,7 @@ enum PassageParts {
     static func capsule<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()
             .padding(.leading, 16).padding(.trailing, 20).padding(.vertical, 14)
-            .glass(16, tint: 0.55)
+            .glass(16, tint: 0.55, overVideo: true)
             .shadow(color: .black.opacity(0.4), radius: 30, y: 16)
     }
 

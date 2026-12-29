@@ -113,7 +113,8 @@ struct RgImagePage: View {
         if physical { (hz.off, hz.help) = (true, SettingsText.ownRefresh) }
         rows += [
             hz,
-            row("sync", stack: true, RgChoice(label: rg("setting.sync.label"), titles: (0..<2).map { rg("value.sync.\($0)") }, selection: s.vsync ? 0 : 1, wide: true) { i in desk.edit { $0.vsync = i == 0 } }),
+            // En session, la synchronisation ne change pas sur l'image affichée.
+            row("sync", later: desk.inSession, stack: true, RgChoice(label: rg("setting.sync.label"), titles: (0..<2).map { rg("value.sync.\($0)") }, selection: s.vsync ? 0 : 1, wide: true) { i in desk.edit { $0.vsync = i == 0 } }),
             row("vus", stack: true, RgChoice(label: rg("setting.vus.label"), titles: (0..<3).map { rg("value.vus.\($0)") }, selection: ScreensChoice.allCases.firstIndex(of: s.screens), wide: true) { i in desk.edit { $0.screens = ScreensChoice.allCases[i] } }),
             row("garder", toggle("garder", s.keepLastImage) { on in desk.edit { $0.keepLastImage = on } }),
         ]
@@ -122,8 +123,8 @@ struct RgImagePage: View {
 
     private func rg100(_ n: Int) -> String { LanguageChoice.effective == "fr" ? "\(n)\u{A0}%" : "\(n)%" }
 
-    private func row(_ id: String, help: String? = nil, stack: Bool = false, _ control: some View) -> RgRow {
-        RgRow(id: id, title: rg("setting.\(id).label"), help: help ?? desk.t("setting.\(id).help"), stack: stack, beside: control is RgSwitch, control: AnyView(control))
+    private func row(_ id: String, help: String? = nil, later: Bool = false, stack: Bool = false, _ control: some View) -> RgRow {
+        RgRow(id: id, title: rg("setting.\(id).label"), help: help ?? desk.t("setting.\(id).help"), later: later, stack: stack, beside: control is RgSwitch, control: AnyView(control))
     }
     private func toggle(_ id: String, _ on: Bool, _ change: @escaping (Bool) -> Void) -> RgSwitch { RgSwitch(label: rg("setting.\(id).label"), on: on, change: change) }
 

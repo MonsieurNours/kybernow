@@ -455,6 +455,7 @@ struct ComputerSettings: View {
         if micDenied || s.microphone && AVCaptureDevice.authorizationStatus(for: .audio) == .denied { d.micHelp = MicText.permission }
         if let l = LastSessionSummary(host), let median = l.median { d.last = .init(when: l.when, median: median, p95: l.p95, chain: nil) }
         station.fill(&d, host, info, status, store: store, names: [ProcessInfo.processInfo.hostName, Foundation.Host.current().localizedName].compactMap { $0 }, live: app.sessions.session(for: host.id)?.isLive == true)
+        d.inSession = app.sessions.live.contains { $0.host.id == host.id }
         d.edit = { change in
             // En session, ce qui peut s'appliquer tout de suite s'applique.
             if let live = app.sessions.session(for: host.id), live.isLive { live.edit(change) } else if var h = store.host(host.id) { change(&h.settings); store.update(h) }

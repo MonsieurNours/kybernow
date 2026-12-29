@@ -4209,6 +4209,22 @@
         }
       }
     },
+    "Cet écran n'affichait plus l'image. Elle est arrêtée ici : repassez cette fenêtre en plein écran pour réessayer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This display had stopped showing the picture. It is stopped here: put this window back in full screen to try again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet écran n'affichait plus l'image. Elle est arrêtée ici : repassez cette fenêtre en plein écran pour réessayer."
+          }
+        }
+      }
+    },
     "Cet ordinateur" : {
       "localizations" : {
         "en" : {
