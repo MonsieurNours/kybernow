@@ -189,3 +189,16 @@ struct HDRCalibrationView: View {
         }
     }
 }
+
+/// Bouton rond de la barre du haut (QR code, ajout, réglages) : verre, 44 pt.
+struct HomeCircleStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Theme.text)
+            .frame(width: 44, height: 44)
+            .glass(22)
+            .contentShape(Circle())
+            .scaleEffect(configuration.isPressed ? 0.94 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}

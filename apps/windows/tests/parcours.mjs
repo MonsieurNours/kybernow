@@ -98,6 +98,10 @@ const essais = {
       assert.deepEqual(await p.js('dit'), [])
       assert.ok(await p.js(`!!document.querySelector('.lend-ask')`))
     }
+    // Un créneau vu 80 secondes après l'annonce : il en reste 40, pas deux minutes.
+    await p.js(`essai.pose('LendAsk', { computer: 'c', name: 'PC', ask: { id: 'tard', name: 'Sam', slot: true, app: '', away: false, steam: 'friend', ends: Date.now() / 1000 + 40 }, onclose() {} }); 0`)
+    await pause(400)
+    assert.match(await texte(), /0:(40|39|38)/)
     const [a, b, plausible, folle] = await p.js(`[essai.answerBy('q', 1000), essai.answerBy('q', 1050), essai.noticeBy('n', 1100, 1000), essai.noticeBy('m', 9000, 1000)]`)
     assert.deepEqual([a, b, plausible, folle], [1120, 1120, 1100, 1120])
   },
@@ -127,6 +131,30 @@ const essais = {
     await pause(300)
     assert.deepEqual(await p.js('dit'), ['ferme'])
   },
+  'Lien : l’adresse se remplit, rien ne part, l’empreinte est celle de l’ordinateur': async () => {
+    await p.js(`rep.probe_address = { host: '10.0.0.9', port: 9443, name: 'PC', fingerprint: 'sha256:vraie', fingerprint_short: 'AAAA AAAA AAAA AAAA' }; appels.length = 0; essai.pose('Add', { discovered: [], computers: [], start: { kind: 'address', host: '10.0.0.9:9443' }, onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)
+    await pause(700)
+    assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0.9:9443')
+    assert.deepEqual(await p.js(`appels.filter((c) => /pair|probe|add/.test(c))`), [])
+    await bouton('Continuer')
+    assert.match(await texte(), /Est-ce bien PC/)
+    assert.deepEqual(await p.js(`appels.filter((c) => /pair_start|add_computer/.test(c))`), [])
+  },
+  'Ouverture : ni clic ni touche avant que l’accueil se voie': async () => {
+    const vu = await p.js(`(async () => {
+      const attend = (ms) => new Promise((r) => setTimeout(r, ms)), recus = []
+      const o = new essai.Opening(), b = document.createElement('button'); document.body.append(b)
+      b.onclick = () => recus.push('clic'); const k = (e) => recus.push(e.key); addEventListener('keydown', k)
+      const essaie = () => { b.click(); b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }
+      essaie(); const avant = [...recus]
+      const fini = o.begin('normal', () => ({ x: 0, y: 0, side: 100 })); await fini; essaie(); const tot = [...recus]
+      await attend(700); essaie(); removeEventListener('keydown', k); b.remove(); return { avant, tot, apres: recus } })()`)
+    assert.deepEqual(vu, { avant: [], tot: [], apres: ['clic', 'Enter'] })
+  },
+  'Page neuve : une ligne ne répond pas pendant sa première demi-seconde': async () => {
+    const vu = await p.js(`(async () => { const n = []; const s = new essai.Settled(); s.watch('a'); const f = s.pick(() => n.push(1)); f(); const tot = n.length; await new Promise((r) => setTimeout(r, 560)); f(); return [tot, n.length] })()`)
+    assert.deepEqual(vu, [0, 1])
+  },
   'Contrastes élevés : chaque commande garde un bord ou une couleur du système': async () => {
     await p.d('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
     try {
@@ -137,6 +165,10 @@ const essais = {
       await p.js(`essai.pose('Add', { ...props, start: { kind: 'found', found: props.discovered[0] } }); 0`)
       await pause(400)
       assert.equal(await css('.code i[aria-hidden]', 'borderTopWidth'), '1px', 'cases du code')
+      await p.js(`essai.pose('Join', { code: '48', link: null, onclose() {}, onjoined() {}, onborrow() {}, oninvite() {} }); 0`)
+      await pause(400)
+      assert.deepEqual(await p.js(`[...document.querySelectorAll('.typed i:not(.gap)')].map((i) => getComputedStyle(i).borderTopWidth)`), ['1px', '1px', '2px', '1px', '1px', '1px'], 'cases du code à taper')
+      assert.equal(await css('.typed .here', 'borderTopColor'), surligne, 'case à remplir')
       await p.js(`essai.pose('LendAsk', { computer: 'c', name: 'PC', ask: { id: 'z', name: 'Sam', slot: false, app: '', away: false, steam: 'friend', ends: 0 }, onclose() {} }); 0`)
       await pause(400)
       assert.equal(await css('.lend-ask i.wide', 'borderTopWidth'), '1px', 'temps restant')

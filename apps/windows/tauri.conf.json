@@ -15,7 +15,7 @@
   "bundle": {
     "active": false,
     "icon": [
-      "resources/kybernow.ico"
+      "../../brand/v3/produits/icones-app/windows/link.ico"
     ]
   }
 }

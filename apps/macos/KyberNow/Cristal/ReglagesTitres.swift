@@ -29,6 +29,7 @@ extension RgTitles {
 
 struct RgTitlesRows: View {
     let desk: ComputerDesk
+    @Environment(\.rgPhone) private var phone
     let titles: RgTitles
     @State private var filter: String?
     @State private var more: Bool?
@@ -36,7 +37,7 @@ struct RgTitlesRows: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     /// Combien avant « Voir les {x} titres ».
-    private static let few = 8
+    private var few: Int { phone ? 5 : 8 }
 
     var body: some View {
         let on = titles.show
@@ -65,20 +66,22 @@ struct RgTitlesRows: View {
     }
 
     private var catalogue: some View {
-        let list = titles.list.filter { filter == nil || $0.title.origin == filter }, shown = all ? list : Array(list.prefix(Self.few))
+        let list = titles.list.filter { filter == nil || $0.title.origin == filter }, shown = all ? list : Array(list.prefix(few))
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 6 * u) {
+            RgControls(spacing: 6) {
                 chip(rg("titles.tous"), titles.list.count, nil)
                 ForEach(sources, id: \.key) { s in chip(s.name, titles.list.filter { $0.title.origin == s.key }.count, s.key) }
             }
             .padding(.top, 4 * u).padding(.bottom, 8 * u)
             .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: rg("titles.filtre")))
-            Grid(alignment: .topLeading, horizontalSpacing: 32 * u, verticalSpacing: 0) {
+            if phone {
+                VStack(spacing: 0) { ForEach(Array(shown.enumerated()), id: \.element.title.id) { i, t in line(t, first: i == 0) } }
+            } else { Grid(alignment: .topLeading, horizontalSpacing: 32 * u, verticalSpacing: 0) {
                 ForEach(Array(stride(from: 0, to: shown.count, by: 2)), id: \.self) { i in
                     GridRow { line(shown[i], first: i == 0); if i + 1 < shown.count { line(shown[i + 1], first: i == 0) } else { Color.clear.frame(height: 1) } }
                 }
-            }
-            if list.count > Self.few {
+            } }
+            if list.count > few {
                 KNPressable(action: { more = !all }) { _ in KNText(all ? rg("titles.moins") : rg("titles.tout", ["x": "\(list.count)"]), .custom(16, weight: 600), color: kn.accent).frame(minHeight: 44 * u) }
                     .fixedSize().accessibilityLabel(Text(verbatim: all ? rg("titles.moins") : rg("titles.tout", ["x": "\(list.count)"])))
             }

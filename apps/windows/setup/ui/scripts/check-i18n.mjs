@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 const root = join(import.meta.dirname, '..')
-const dir = join(root, 'src/lib/i18n')
+const dir = join(root, 'src/i18n')
 const load = (lang) => JSON.parse(readFileSync(join(dir, `${lang}.json`), 'utf8'))
 
 function flatten(node, prefix = '', out = new Map()) {

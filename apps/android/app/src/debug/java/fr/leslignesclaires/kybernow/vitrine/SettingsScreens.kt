@@ -64,7 +64,7 @@ private fun Computer(s: Shot, d: VitrineData.Lang, tv: Boolean, start: String?, 
 private fun Shown(d: VitrineData.Lang, tv: Boolean, start: String?, aim: Pair<String, String>? = null, choosing: Boolean = false, change: (HostSettings) -> HostSettings = { it }, test: AutoTestState? = null) {
     val mode = if (tv) ScreenMode(1, 3840, 2160, 60) else ScreenMode(1, 2622, 1206, 120)
     val last = LastSession(8.9, 14.2, 2520, System.currentTimeMillis() - 86_400_000, mode.width, mode.height, mode.refresh, "hevc", 49)
-    val host = Host("main", d.name("main"), "192.168.1.24", 8080, "sha256:7f3a91c42d08e65b", "camille", os = "Windows 11 Pro", gpu = "GeForce RTX 3080", paired = true, last = last, settings = change(HostSettings(profile = Profile.GAME, xbox360 = false)))
+    val host = Host("main", d.name("main"), "192.168.1.24", 8080, "sha256:7f3a91c42d08e65b", "camille", os = "Windows 11 Pro", gpu = "GeForce RTX 3080", paired = true, last = last, settings = change(HostSettings(profile = Profile.GAME, padView = "auto")))
     val hevc = DecoderInfo("hevc", 8192, 4320, true)
     val state = HostSettingsState(
         host, HostStatus(true), Screen(mode, listOf(mode), true, false), Decoders(DecoderInfo("avc", 4096, 2304, true), hevc, hevc, true, hevcHdr = true), "https://192.168.1.24:8080/",

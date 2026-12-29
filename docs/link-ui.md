@@ -1122,7 +1122,8 @@ Les apps Mac et Windows ont une icône près de l'horloge : dans la barre des me
 
 - **Dessin** : le symbole de KyberNow Link seul (état `now` de [brand/v2](../brand/v2/README.md)), d'une seule couleur : image modèle sur Mac (le système la teinte), blanche ou noire selon le thème de la barre des tâches sur Windows. Il ne ressemble pas à l'icône de KyberNow Station (la tuile en couleur et sa pastille) : sur un PC qui a les deux, deux icônes. En session, le symbole s'allume (variante distincte, lisible en petit). Infobulle : « KyberNow Link », en session « KyberNow Link · en session sur {nom} » / “KyberNow Link · in session on {name}”, sur plusieurs ordinateurs « KyberNow Link · en session sur {n} ordinateurs » / “KyberNow Link · in session on {n} computers”.
 - **Dessin sur Mac depuis la 0.90** : sept états, d'une seule couleur, lisibles sans elle (`brand/v3/produits/icones-systeme/mac`). Plusieurs à la fois, le premier de cette liste : une demande attend, enregistrement, prêté, en session, mise à jour, aucun ordinateur en ligne, au repos. L'infobulle et VoiceOver disent l'état.
-- **Clic** : sur Mac, un clic ouvre le **panneau**, un clic droit (ou Ctrl + clic) le menu. Sur Windows, clic droit ou gauche ouvre le même menu (au clic gauche, après le délai du double clic de Windows) ; un double clic ouvre la fenêtre.
+- **Clic** : sur Mac, un clic ouvre le **panneau**, un clic droit (ou Ctrl + clic) le menu.
+- **Windows, depuis la 0.90** : les signes et les états de « États de l'icône près de l'horloge », plus bas. Clic gauche, le panneau, tout de suite ; clic droit, le menu ; double clic, la fenêtre. Le panneau montre la session et ses mesures, les ordinateurs avec leur commande, les derniers jeux et apps, puis « Ouvrir KyberNow Link », « Ajouter ou rejoindre » et « Compte, réglages, quitter ». Une seule commande pleine à la fois ; aucune quand il dit autre chose d'abord (mise à jour, demande, ordinateur prêté). Le nom d'un ordinateur ouvre sa page : profil, réglages, Admin, Station. Les commandes de la session sont groupées dans « Commandes de la session » ; un invité et un ami les ont dans la barre de session et dans le menu. « Garder le son » seulement avec une autre session.
 
 ### Panneau (Mac)
 
@@ -1434,7 +1435,7 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Une rangée sous l'ordinateur choisi** : « Reprendre » (le dernier ouvert, avec sa date et sa durée), les favoris, les récents. « Tout voir » : recherche, filtre par origine quand il y en a deux ou plus.
 - **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
 - **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
-- **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
+- **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape (cinq secondes, jamais gardé sur l'image), en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
 - **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
 - **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
@@ -1568,12 +1569,13 @@ Faits sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `l
 | Compte | « Connexion au compte… » pendant la page du relais ; connecté ; « Un autre relais » ; l'accès d'un relais qui choisit ses appareils |
 
 - **Un code ne part que vers l'ordinateur choisi.** Rien n'est demandé aux autres ordinateurs trouvés.
-- **L'empreinte** n'est comparée à l'œil que si ni le lien ni l'annonce ne la donnent : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout. La vignette « Dans Admin » montre où regarder, avec des groupes neutres « •••• » : jamais l'empreinte reçue, les deux côtés seraient toujours identiques.
+- **L'empreinte** se compare à l'œil : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout. La vignette « Dans Admin » montre où regarder, avec des groupes neutres « •••• » : jamais l'empreinte reçue, les deux côtés seraient toujours identiques. Deux cas s'en passent : l'annonce du réseau la donne, ou le QR code d'Admin est lu dans l'app, devant l'ordinateur.
+- **Un lien `kybernow://` ne vaut pas confiance**, même avec une empreinte : n'importe qui peut l'écrire. Ouvert ou collé, il mène à la page d'adresse, remplie ; rien ne part avant « Continuer », puis l'empreinte vue d'ici se compare. Il n'ouvre jamais la page du mot de passe. La règle ne vise que les liens : un ordinateur trouvé sur le réseau garde son chemin, et l'empreinte de son annonce est toujours vérifiée contre celle qu'il présente.
 - **On vise ce qu'on voit.** Une liste qui vient de changer, ou une page qui arrive, ne prend ni clic ni Entrée pendant une demi-seconde, et un nouvel ordinateur se met après ceux déjà trouvés. La liste grandit vers le haut pour les deux premiers : les choix du bas ne bougent pas. La demande part vers l'ordinateur écrit sur le bouton.
 - **Une demande expirée ne repart pas seule** : « La demande a expiré », puis « Demander un nouveau code ».
 - **Chaque refus a sa raison** : trop de demandes, refusée là-bas, rien ne répond, certificat changé, ou ce que dit la Station.
 - **Le même ordinateur** (même empreinte) n'est jamais ajouté deux fois : il prend le nouvel accès et garde son nom, ses réglages et ses statistiques.
-- **Un parcours ouvert d'ailleurs** (lien, partage, prêt, barre des menus, réglages) termine la bienvenue et ne garde rien de l'ajout en cours : ni code, ni nom, ni identifiant. Le lien d'un ordinateur montre son adresse pendant la recherche.
+- **Un parcours ouvert d'ailleurs** (lien, partage, prêt, barre des menus, réglages) termine la bienvenue et ne garde rien de l'ajout en cours : ni code, ni nom, ni identifiant. Le lien d'un ordinateur remplit la page d'adresse et attend « Continuer ».
 - **« Annuler » la connexion à un compte** agit tout de suite, même pendant l'échange final ; un accès ouvert entre-temps est refermé.
 - **Un ordinateur déjà ajouté** reste visible dans la liste, sans rien à faire.
 - **Le mot de passe d'un compte** se tape sur la page du relais, jamais dans l'app.
@@ -1615,7 +1617,7 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 - **« Accepter » attend** : la carte et la fenêtre d'une demande ne prennent ni clic ni Entrée pendant une demi-seconde, puis la carte reste jusqu'à la réponse de la Station. Une réponse pas partie dit sa raison.
 - **« Un autre appareil a pris la main »** ne se dit qu'après avoir demandé à la Station si l'ordinateur est prêté.
 - **Le mot de passe d'un ami** est vérifié dans la fenêtre « Emprunter à {hôte} », avant d'ouvrir une session. S'il a changé, « Emprunter » y mène ; l'ancien ne repart plus.
-- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par le lien ou par l'annonce du réseau, sinon comparée à l'œil. Un lien ne change jamais une empreinte connue.
+- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par l'annonce du réseau ou par le QR code lu dans l'app, sinon comparée à l'œil, lien compris. Un lien ne change jamais une empreinte connue.
 - **« Avec un compte d'ami »** montre d'abord les ordinateurs trouvés sur ce réseau, puis l'adresse.
 - **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
 - **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.

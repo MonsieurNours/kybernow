@@ -2,7 +2,7 @@
 
 [English](sons.en.md) · Français
 
-> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Joués par Link pour Mac, Link pour Android et le client web, et « Toc toc » seul par Admin et l'icône de la Station ; les autres apps suivent.
+> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Joués par Link pour Mac, iPhone, iPad et Android et par le client web, et « Toc toc » seul par Admin et l'icône de la Station ; les autres apps suivent.
 
 Huit sons courts, d'une seule famille : un bloc de cristal posé dans du plâtre. Ils partent de gestes sur de vraies matières (verre épais, plâtre, bois, laiton, un souffle d'air), coupés, accordés et dosés par [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Leur provenance, le modèle qui les a produits et sa licence : [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md). Le contact est en plâtre ou en bois, la lumière en cristal, avec une pointe de laiton.
 

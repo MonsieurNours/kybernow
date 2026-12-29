@@ -15,48 +15,27 @@
   },
   "checks": {
     "windows": {
-      "title": "Windows",
-      "old": "This Windows is too old (build {build}): KyberNow Link needs Windows 10 22H2 (19045) or later. Install the Windows updates.",
-      "build": "Supported (build {build})"
+      "old": "Windows is too old (build {build}): KyberNow Link needs Windows 10 22H2 (19045) or newer. Run Windows Update."
     },
     "arch": {
-      "title": "Processor",
-      "arm64Title": "ARM processor",
-      "arm64": "KyberNow Link installs its version built for this processor (ARM64): it runs without emulation and decodes the picture with the chip.",
-      "x64Title": "Intel or AMD processor",
-      "x64": "KyberNow Link installs its version built for this processor (x64)."
+      "arm64": "ARM (ARM64)",
+      "x64": "Intel or AMD (x64)"
     },
     "gpu": {
-      "title": "Graphics card",
-      "more1": " (and 1 other)",
-      "moreN": " (and {count} others)",
-      "ok": "{name}{more}: it decodes the picture, which lowers latency and saves battery.",
-      "basic": "Windows basic driver: the processor will decode the picture, more slowly. Install the graphics card driver so the card can do it."
+      "none": "Basic driver",
+      "basic": "Without the graphics card's driver, the processor decodes the picture, more slowly. Install it so the card takes over."
     },
     "display": {
-      "title": "Display",
-      "unknown": "Unknown size: KyberNow Link will fit the window.",
-      "ok": "{width} × {height} · {hz} Hz: your computer can create a display at exactly this size during the session."
+      "unknown": "Unknown size"
     },
     "network": {
-      "title": "Local network",
-      "ok": "{ip}: a computer on this network shows up in KyberNow Link on its own.",
-      "none": "No network for now: connect this PC to your network before starting a session."
+      "there": "Connected",
+      "none": "None",
+      "note": "Connect this PC to your network before opening a session."
     },
     "webview": {
-      "title": "Display engine",
-      "fullTitle": "Display engine (WebView2)",
-      "ok": "It displays the KyberNow Link windows (version {version}, from Microsoft).",
-      "missing": "Missing on this PC: it will be downloaded from Microsoft and installed (about 2 MB)."
-    },
-    "existing": {
-      "label": "Installed version",
-      "title": "KyberNow Link {version} is installed",
-      "detail": "It will be updated. Your computers, their passwords and your settings are kept."
-    },
-    "running": {
-      "title": "KyberNow Link is open",
-      "detail": "It will be closed during installation: a session in progress will be cut off."
+      "there": "Already there",
+      "missing": "To download from Microsoft (2 MB)"
     }
   },
   "install": {

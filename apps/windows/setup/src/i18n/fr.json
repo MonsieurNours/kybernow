@@ -15,48 +15,27 @@
   },
   "checks": {
     "windows": {
-      "title": "Windows",
-      "old": "Windows trop ancien (build {build}) : KyberNow Link demande Windows 10 22H2 (19045) ou plus récent. Faites les mises à jour de Windows.",
-      "build": "Compatible (build {build})"
+      "old": "Windows trop ancien (build {build}) : KyberNow Link demande Windows 10 22H2 (19045) ou plus récent. Faites les mises à jour de Windows."
     },
     "arch": {
-      "title": "Processeur",
-      "arm64Title": "Processeur ARM",
-      "arm64": "KyberNow Link s'installe dans sa version pour ce processeur (ARM64) : elle tourne sans émulation et décode l'image avec la puce.",
-      "x64Title": "Processeur Intel ou AMD",
-      "x64": "KyberNow Link s'installe dans sa version pour ce processeur (x64)."
+      "arm64": "ARM (ARM64)",
+      "x64": "Intel ou AMD (x64)"
     },
     "gpu": {
-      "title": "Carte graphique",
-      "more1": " (et 1 autre)",
-      "moreN": " (et {count} autres)",
-      "ok": "{name}{more} : elle décode l'image, ce qui réduit la latence et économise la batterie.",
-      "basic": "Pilote de base de Windows : le processeur décodera l'image, plus lentement. Installez le pilote de la carte graphique pour qu'elle s'en charge."
+      "none": "Pilote de base",
+      "basic": "Sans le pilote de la carte graphique, le processeur décodera l'image, plus lentement. Installez-le pour qu'elle s'en charge."
     },
     "display": {
-      "title": "Écran",
-      "unknown": "Taille inconnue : KyberNow Link s'adaptera à la fenêtre.",
-      "ok": "{width} × {height} · {hz} Hz : votre ordinateur peut créer un écran exactement à cette taille pendant la session."
+      "unknown": "Taille inconnue"
     },
     "network": {
-      "title": "Réseau local",
-      "ok": "{ip} : un ordinateur sur ce réseau apparaît tout seul dans KyberNow Link.",
-      "none": "Aucun réseau pour l'instant : connectez ce PC à votre réseau avant d'ouvrir une session."
+      "there": "Relié",
+      "none": "Aucun",
+      "note": "Reliez ce PC à votre réseau avant d'ouvrir une session."
     },
     "webview": {
-      "title": "Moteur d'affichage",
-      "fullTitle": "Moteur d'affichage (WebView2)",
-      "ok": "Il affiche les fenêtres de KyberNow Link (version {version}, de Microsoft).",
-      "missing": "Absent de ce PC : il sera téléchargé chez Microsoft et installé (environ 2 Mo)."
-    },
-    "existing": {
-      "label": "Version installée",
-      "title": "KyberNow Link {version} est installée",
-      "detail": "Elle sera mise à jour. Vos ordinateurs, leurs mots de passe et vos réglages sont gardés."
-    },
-    "running": {
-      "title": "KyberNow Link est ouverte",
-      "detail": "Elle sera fermée pendant l'installation : une session en cours sera coupée."
+      "there": "Déjà présent",
+      "missing": "À télécharger chez Microsoft (2 Mo)"
     }
   },
   "install": {

@@ -96,6 +96,14 @@ done
 KYSDK="$KYBER/kysdk"
 . "$ROOT/scripts/kyber-client-patches.sh"
 kyber_apply_app_patches "$KYSDK" || exit 1
+# Une libkynput d'avant un correctif s'arrête ici, pas sur des fonctions absentes.
+KYNPUT_STAMP="$(kyber_kynput_stamp "$KYSDK")"
+for target in "${TARGETS[@]}"; do
+    kyber_kynput_current "$KYBER/rootfs-$target" "$KYNPUT_STAMP" || {
+        echo "libkynput ($target) plus à jour : lancez apps/core/scripts/build-apple.sh --target $target" >&2
+        exit 1
+    }
+done
 FEATURES=()
 if [ "$KYBER_PYROWAVE" = 1 ]; then
     FEATURES=(--features kyber-pyrowave)
@@ -119,6 +127,7 @@ for target in "${TARGETS[@]}"; do
         aarch64-apple-tvos*) export TVOS_DEPLOYMENT_TARGET=$DEPLOYMENT ;;
     esac
     out="$STAGE/$target"
+    kyber_kynput_bindings "$APPS/target/$target/release" "$KYNPUT_STAMP" || exit 1
     echo "==> kybernow-core + kybernow-apple ($target)"
     if needs_nightly "$target"; then
         (cd "$APPS" && cargo_quiet cargo +nightly cinstall -p kybernow-apple --target "$target" -Zbuild-std=std,panic_abort \
