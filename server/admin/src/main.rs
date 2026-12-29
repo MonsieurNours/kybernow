@@ -49,6 +49,8 @@ mod linux_screen;
 mod mac;
 mod micro;
 mod migrate;
+mod near;
+mod near_api;
 mod pairing;
 mod preview;
 mod probe;
@@ -671,6 +673,8 @@ pub struct Inner {
     pub relay: relay::Relay,
     /// Consoles PlayStation du réseau, annoncées aux appareils et jointes par le relais.
     pub consoles: consoles::Consoles,
+    /// Les appareils dont l'app est ouverte, et ce qu'on leur demande (docs/ecran-en-plus.md).
+    pub near: near::Near,
     pub wake_others: wake_others::WakeOthers,
     /// Prêt de l'ordinateur (docs/pret.md) : code, demandes, prêt en cours.
     pub lend: lend::Lending,
@@ -772,6 +776,7 @@ impl AppState {
             share: share::Share::new(),
             relay: relay::Relay::new(&data_dir),
             consoles: consoles::Consoles::default(),
+            near: near::Near::default(),
             wake_others: wake_others::WakeOthers::load(&data_dir),
             lend: lend::Lending::new(),
             friends: lend::Friends::load(&data_dir),
@@ -1185,6 +1190,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         share: share::Share::new(),
         relay: relay::Relay::new(&data_dir),
         consoles: consoles::Consoles::default(),
+        near: near::Near::default(),
         wake_others: wake_others::WakeOthers::load(&data_dir),
         lend: lend::Lending::new(),
         friends: lend::Friends::load(&data_dir),
@@ -1232,6 +1238,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     // Prêt : codes et demandes échus, préavis, fins.
     lend_api::supervise(state.clone());
     screen::supervise(state.clone());
+    near_api::supervise(state.clone());
     // Éveillé pendant une session, ou tant que le prêt est activé.
     awake::supervise(state.clone());
     #[cfg(target_os = "macos")]

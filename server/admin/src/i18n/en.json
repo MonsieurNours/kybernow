@@ -507,5 +507,13 @@
     "unknown": "This game or app is no longer on the computer.",
     "noImage": "Picture not found.",
     "noSession": "This device has no open session."
+  },
+  "near": {
+    "notThere": "KyberNow Link is no longer open on that device.",
+    "unable": "That device or this computer can't do it.",
+    "busy": "That device is already answering another request.",
+    "tooSoon": "The request was just declined. Try again in a few seconds.",
+    "unknown": "This request is no longer waiting.",
+    "noSession": "The session is no longer open on that device."
   }
 }

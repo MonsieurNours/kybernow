@@ -1401,6 +1401,11 @@ pub fn class_of(method: &Method, path: &str) -> Class {
     if path.starts_with("/api/stream/station/") {
         return Class::Never;
     }
+    // Les appareils proches (docs/ecran-en-plus.md) : un jeton y passe, jamais
+    // par une page que sert le relais.
+    if path == "/api/stream/near" || path.starts_with("/api/stream/near/") {
+        return Class::Settings;
+    }
     if path == "/api/share" || path.starts_with("/api/share/") || path.starts_with("/api/stream/") {
         return Class::Device;
     }
