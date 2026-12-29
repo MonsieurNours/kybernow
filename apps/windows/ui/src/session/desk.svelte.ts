@@ -615,7 +615,8 @@ export class Desk {
     // Seulement le sien : une demande d'invité a pu prendre la place.
     if (f.kind === 'cleared') return void (this.fitNotice && this.deck.endNotice(this.fitNotice))
     this.fitNotice = followNotice(f, (yes) => this.fits(yes))
-    this.deck.notify(this.fitNotice)
+    // À la suite de l'avis qui se lit : une demande d'invité garde sa place.
+    this.deck.notify(this.fitNotice, true)
   }
   private fits(yes: boolean) {
     this.fit = null
