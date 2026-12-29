@@ -38,7 +38,7 @@
       <h2>{d.title}</h2>
       <ol class="w-log">
         {#each d.events as e, i (`${e.at}-${i}`)}
-          <li class:al={e.kind === 'warn'}><time datetime={new Date(e.at * 1000).toISOString()}>{hhmm(e.at)}</time><span>{e.text}</span></li>
+          <li class:al={e.kind === 'warn'}><time datetime={new Date(e.at * 1000).toISOString()}>{hhmm(e.at)}</time><span>{e.text}{#if e.detail}<small>{e.detail}</small>{/if}</span></li>
         {/each}
       </ol>
     {:else}

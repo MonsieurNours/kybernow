@@ -492,7 +492,7 @@ struct PSNWebView: UIViewRepresentable {
         view.isOpaque = false
         view.backgroundColor = .clear
         view.navigationDelegate = context.coordinator
-        if let url = PlayStation.loginURL { view.load(URLRequest(url: url)) }
+        if RealNetwork.allowed, let url = PlayStation.loginURL { view.load(URLRequest(url: url)) }
         return view
     }
 

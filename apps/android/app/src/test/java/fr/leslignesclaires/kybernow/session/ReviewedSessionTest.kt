@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
@@ -103,6 +105,53 @@ class ReviewedSessionTest {
         rule.mainClock.advanceTimeBy(200)
         rule.waitForIdle()
         leave().assertIsFocused()
+    }
+
+    /** La connexion revient, le menu encore ouvert : la télécommande y agit de nouveau, sans rien fermer d'abord. */
+    @Test
+    fun `à la télé, la fin d'une coupure rend le focus au menu`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val ui = fr.leslignesclaires.kybernow.FullSession(context, true, true).plainHost()
+        lateinit var input: InputModeManager
+        rule.setContent { input = LocalInputModeManager.current; fr.leslignesclaires.kybernow.ui.KnTheme(FormFactor.TV, motion = false) { SessionOverlay(ui) } }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        rule.waitForIdle()
+        fun focused() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString("")
+        ui.panel = null
+        rule.runOnIdle { ui.recenter++ }
+        rule.waitForIdle()
+        assertEquals("Reprendre", focused())
+        ui.state.capsule.value = Capsule.Reconnecting(2, 5)
+        rule.waitForIdle()
+        ui.state.capsule.value = Capsule.Back(4)
+        rule.waitForIdle()
+        assertEquals("la place d'avant la coupure", "Reprendre", focused())
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        rule.waitForIdle()
+        assertTrue("la flèche avance : ${focused()}", focused() != null && focused() != "Reprendre")
+    }
+
+    /** L'ordinateur est joint, et l'appareil ne montre rien : la phrase du cœur, sous le bon titre, même si l'ordinateur ne répond plus ensuite. */
+    @Test
+    fun `un décodeur qui ne montre rien garde la phrase du cœur`() {
+        val core = "Cet appareil n'arrive pas à afficher l'image en HEVC ni en H.264. Essayez AV1 dans les réglages de l'ordinateur (Image, Format vidéo)."
+        fun page(ui: SessionUi, s: ProblemState = ProblemState()): Problem {
+            lateinit var p: Problem
+            rule.setContent { AppFrame(FormFactor.TV, Appearance.DARK, true) { p = sessionProblem(ui, ui.state.ended.value!!, s, ProblemActions({}, {})) } }
+            rule.waitForIdle()
+            return p
+        }
+        val ui = fr.leslignesclaires.kybernow.FullSession(ApplicationProvider.getApplicationContext(), true, true).plainHost()
+        ui.state.firstImageAt.set(0)
+        ui.state.onStatus(Phase.FIRST_IMAGES.ordinal, 0, 0, null, false, false, false, null)
+        ui.state.onStatus(Phase.ENDING.ordinal, 0, 0, null, false, false, false, null)
+        ui.state.onStatus(Phase.ENDED.ordinal, 0, 0, core, false, false, false, null)
+        val p = page(ui, ProblemState().apply { diagnosis = Diagnosis.SILENT })
+        assertEquals("L’image n’arrive pas", p.title)
+        assertEquals(core, p.lead)
+        assertTrue(p.journal)
+        assertEquals("Réessayer", p.acts.first().title)
+        assertTrue("aucun redémarrage annoncé", !ui.state.stationRestarting.value && "redémarr" !in p.lead)
     }
 
     private fun borrower(tv: Boolean, more: SessionUi.() -> Unit = {}): SessionUi {

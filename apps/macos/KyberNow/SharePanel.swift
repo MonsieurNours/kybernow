@@ -40,10 +40,6 @@ enum SharePanelDemo {
         return lines.joined(separator: "\n")
     }
 
-    static func renderJoin(to path: String, app: AppModel, waiting: Bool = false) {
-        write(JoinSheet(initialLink: nil, demoWaiting: waiting).environmentObject(app), width: 640, to: path)
-    }
-
     /// Le panneau « Partager » d'une session d'hôte sans fenêtre (le premier
     /// ordinateur de l'accueil), avec ou sans invités.
     static func renderPanel(app: AppModel, guests: Bool, relay: ShareState.Relay? = nil, requests: Int = 0, to path: String) async {

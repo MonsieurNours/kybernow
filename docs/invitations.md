@@ -10,7 +10,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust, de toutes les apps Lin
 
 ## Ce que voit l'utilisateur
 
-### Dans Admin (Appareils Link)
+### Dans Admin (Accès)
 
 - Section **« Invitations »** : « Inviter un appareil… ». On donne un **nom** (« App Review ») et une **durée** (1, 7 ou 30 jours ; 7 proposés).
 - Admin montre alors le **code** (« 123 456 »), le **mot de passe** (`k7mq-p2xa-9fz3`, douze signes sans ambiguïté, montré **une seule fois**), l'échéance et le QR code du lien des apps.

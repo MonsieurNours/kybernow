@@ -26,7 +26,7 @@ cd tests/maquettes && node banc.mjs etat
 
 - Position et taille : 1 point logique au plus. Aplats : la même couleur, à 1 niveau sur 255 près (4 à travers un verre translucide). Textes coupés, absents, d'une autre graisse, rayons, coins coupés, ombres, éléments en trop : refusés.
 - Le lissage des lettres, propre à chaque système, est mesuré sur l'ensemble de l'écran, retiré, et affiché. C'est la seule tolérance.
-- Une zone que l'app ne peut pas reproduire (barre d'état, sélecteur du système, vidéo) s'écrit dans [exclusions.json](exclusions.json) avec sa raison ; le rapport la hachure. Pas de raison, pas d'exclusion.
+- Une zone que l'app ne peut pas reproduire (barre d'état, sélecteur du système, vidéo) s'écrit dans [exclusions.json](exclusions.json) avec sa raison (et sa langue, si l'écart n'existe que dans l'une) ; le rapport la hachure. Pas de raison, pas d'exclusion.
 - Les menus dessinés par le système (`"comparaison": "textes"`) ne se comparent que par leurs entrées ; il faut le relevé `.json` de l'app.
 
 ## Les fichiers
@@ -35,7 +35,7 @@ cd tests/maquettes && node banc.mjs etat
 |---|---|
 | `catalogue/*.json` | les écrans : un nom, une phrase, les gestes qui y mènent. `depuis` part d'un autre écran |
 | `catalogue/hors-ecran.jsonc` | les textes que les maquettes ne montrent pas, et pourquoi. « jamais dessiné » : demander un dessin avant de coder |
-| `appareils.json` | densité et système de chaque appareil, écrans de chaque app |
+| `appareils.json` | densité et système de chaque appareil, écrans de chaque app. `style` : une règle de plus pour un effet que le système ne sait pas faire, avec sa `raison` (Android compare les panneaux de session à la maquette sans son flou : le reste redevient strict, sans rien exclure) |
 | `mouvements.json` | les animations et leurs instants |
 | `empreintes.json` | l'empreinte des maquettes validées, et une vignette de contrôle par écran |
 | `.sortie/` | images, captures et rapports : hors de git, refaits à la demande. Tout le catalogue pèse environ 7 Go ; `node banc.mjs menage` l'efface |

@@ -78,11 +78,13 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     // Fermée faute d'activité : ce n'est pas une panne, « Revenir » refait la même connexion.
     ui.state.idleEnd?.let { x -> return p.ended(x.text, "", x.comeBack?.takeIf { !ui.guest }?.let { JourneyAct(it, Kind.Primary, go = a.again) }) }
     ui.state.shareEndText?.let { return p.ended(it, "", JourneyAct(t.link("home.join"), Kind.Primary, go = a.join)) }
-    if (ui.guest) return p.failed(stringResource(if (seen) R.string.session_ended_title else R.string.session_failed), reason, null)
+    if (ui.guest) return p.failed(failedTitle(ui, seen), reason, null)
     if (e.error == Core.relayErrorText(RelayFailure.ACCESS_OFF.code, name)) return p.remoteOff()
     if (seen) return p.stopped(reason, a.again)
     // Relancée sans succès : la raison du cœur d'abord (un format que cet appareil n'affiche pas ne se répare pas sur l'ordinateur).
     if (s.restarted) return if (reason.isBlank()) p.noPicture(a.again) else p.failed(t.link("errors.noPicture.title"), reason, a.again)
+    // Joint, mais rien à montrer : la phrase du cœur dit quoi essayer (« Essayez un autre format… »), l'ordinateur n'a rien à ajouter.
+    if (ui.state.awaitingImage && reason.isNotBlank()) return p.failed(failedTitle(ui, false), reason, a.again)
     return when (s.diagnosis) {
         Diagnosis.SILENT -> p.silent(a.again)
         Diagnosis.OFFLINE -> p.offline(a.again)
@@ -95,6 +97,10 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     }
 }
 
+/** « L'image n'arrive pas » dès qu'on l'attendait ; avant, « La connexion a échoué ». */
+@Composable
+private fun failedTitle(ui: SessionUi, seen: Boolean) = if (seen) stringResource(R.string.session_ended_title) else if (ui.state.awaitingImage) texts().link("errors.noPicture.title") else stringResource(R.string.session_failed)
+
 /** Un emprunt : sa fin, ou « Revenir » pendant quinze minutes. */
 @Composable
 private fun borrowProblem(ui: SessionUi, e: Ended, a: ProblemActions): Problem {
@@ -105,7 +111,7 @@ private fun borrowProblem(ui: SessionUi, e: Ended, a: ProblemActions): Problem {
     val text = e.error.orEmpty()
     if (over) return Problem(Who(ui.computerName, Dot.Off), text.trimEnd('.'), acts = listOf(home.copy(kind = Kind.Primary)))
     val back = ui.comeBack
-    val title = stringResource(if (seen) R.string.session_ended_title else R.string.session_failed)
+    val title = failedTitle(ui, seen)
     return when (back?.step) {
         ComeBack.Step.WAITING -> Problem(Who(ui.computerName, Dot.Waiting), stringResource(R.string.lend_waiting, ui.lender), stringResource(R.string.lend_come_back_hint), acts = listOf(JourneyAct(t.link("start.common.cancel")) { ui.actions.comeBackCancel() }))
         ComeBack.Step.WORKING -> Problem(Who(ui.computerName, Dot.Waiting), title, stringResource(R.string.lend_come_back_hint), acts = listOf(JourneyAct(stringResource(R.string.lend_preparing), Kind.Primary, enabled = false) {}, home))

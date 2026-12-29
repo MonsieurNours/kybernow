@@ -203,7 +203,7 @@ public enum Relay {
     /// chaque appel : à espacer, une fois toutes les 30 s). Le résultat suit
     /// l'ordre de `stations`. Bloquant côté cœur : l'appel part sur une file à part.
     public static func presence(server: String, stations: [String]) async throws -> [Bool] {
-        guard !stations.isEmpty else { return [] }
+        guard RealNetwork.allowed, !stations.isEmpty else { return [] }
         let list = (try? JSONSerialization.data(withJSONObject: Array(stations.prefix(16)))).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         await wakeRadio()
         return try await withCheckedThrowingContinuation { continuation in
@@ -232,7 +232,7 @@ public enum Relay {
     /// n'importe pas : un relais qui ne répond pas se verra à l'ouverture du tunnel.
     public static func wakeRadio(server: String? = nil) async {
         #if os(iOS)
-        guard await onCellularOnly() else { return }
+        guard RealNetwork.allowed, await onCellularOnly() else { return }
         let authority = (server ?? defaultServer).split(separator: "#").first.map(String.init) ?? defaultServer
         guard let url = URL(string: "https://\(authority)/v1/health") else { return }
         var request = URLRequest(url: url)
