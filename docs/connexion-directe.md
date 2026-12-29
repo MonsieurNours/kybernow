@@ -141,7 +141,7 @@ Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est ex
 | `observed` | relais → app, Station | `ip`, `port` ; après `welcome`, puis à chaque changement ; jamais en repli TCP |
 | `open_flow`, `to: "tunnel"` | app → relais → Station | flux de service : échos et marque de fin, **signés** (secret, sens, compteur) ; accepté seulement pour un client autorisé qui a une recherche ou un canal en cours |
 | `access_check` | relais → Station | `account` (ou tous), `at` (l'heure du relais) : un droit, un appareil ou un compte a changé |
-| `GET /api/stream/info`, `prepare` et signe de vie par le relais, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"lent"\|"relay"}` |
+| `GET /api/stream/info`, `prepare`, signes de vie par le relais (session, console), `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"lent"\|"relay"}` |
 | `POST /api/stream/direct` | app → Station, par `admin_tls`, **signé par la clé de l'appareil** ([droits.md](droits.md), « La clé à chaque appel », usage `kn-direct/1`) | `v`, `addresses` ; réponse : `id`, `secret`, `addresses`, `expires` |
 | `flow_accept`, `flow_ready`, `direct` | Station → relais → app | ce flux peut prendre la connexion directe ; absent : il reste par le relais |
 | `DELETE /api/stream/direct` | app → Station | la session revient sur le relais |

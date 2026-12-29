@@ -141,7 +141,7 @@ Doing better would mean sending the picture twice all the time, which is ruled o
 | `observed` | relay → app, Station | `ip`, `port`; after `welcome`, then at each change; never on the TCP fallback |
 | `open_flow`, `to: "tunnel"` | app → relay → Station | service flow: echoes and end mark, **signed** (secret, direction, counter); accepted only for an authorised client with a search or a channel in progress |
 | `access_check` | relay → Station | `account` (or all), `at` (the relay's time): a right, a device or an account has changed |
-| `GET /api/stream/info`, `prepare` and sign of life through the relay, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"lent"\|"relay"}` |
+| `GET /api/stream/info`, `prepare`, signs of life through the relay (session, console), `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"lent"\|"relay"}` |
 | `POST /api/stream/direct` | app → Station, over `admin_tls`, **signed by the device's key** ([droits.en.md](droits.en.md), “The key on every call”, use `kn-direct/1`) | `v`, `addresses`; answer: `id`, `secret`, `addresses`, `expires` |
 | `flow_accept`, `flow_ready`, `direct` | Station → relay → app | this flow may take the direct connection; absent: it stays on the relay |
 | `DELETE /api/stream/direct` | app → Station | the session goes back to the relay |
