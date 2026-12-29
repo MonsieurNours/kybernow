@@ -52,7 +52,8 @@ use std::time::{Duration, Instant};
 use kybernow_core::console::{DeviceInfo, Mode};
 use kybernow_core::focus::FocusId;
 use kybernow_core::gamepads;
-use kybernow_core::input::{GamepadRumble, MouseMode, MouseModeRules};
+use kybernow_core::input::pad_extras::EFFECT_SIZE;
+use kybernow_core::input::{GamepadRumble, MouseMode, MouseModeRules, PadId};
 use kybernow_core::kynput_rs::MouseButtonType;
 use kybernow_core::latency;
 use kybernow_core::lend;
@@ -211,6 +212,8 @@ pub enum SessionEvent {
     /// a changé de taille) : les fenêtres suivent.
     Screens,
     Rumble(GamepadRumble),
+    /// Gâchettes, lumière et voyants d'une manette (`InputPlatform::pad_effect`).
+    PadEffect(PadId, [u8; EFFECT_SIZE]),
     Combo,
     GameFullscreen(bool),
     /// Le micro (`Platform::on_microphone`) : coupé, en attente de l'ordinateur, envoyé, ou refusé avec sa raison.
@@ -1186,6 +1189,9 @@ pub fn run(args: &[String]) {
             dirty = true;
         }
         handle_pen(&app, &lives, &wins);
+        // Capteurs et pavé tactile : à l'ordinateur seulement quand les touches y vont aussi.
+        let pads_play = app.screen == Screen::Session && app.session().is_some_and(|s| matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) && !s.ui_owns_input() && !s.pad_mouse);
+        gamepads::global().hold_extras(!pads_play);
         // Manette en souris : déplacement continu (la session active).
         if let Some(s) = app.session()
             && s.pad_mouse
@@ -2911,7 +2917,11 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 // Le lecteur du cœur la branche sur chaque session (l'ordinateur ne perd pas la manette
                 // quand on change de fenêtre) et la rebranche quand une session rejoint son ordinateur.
                 let (v, pr) = pads.ids(slot);
-                gamepads::plug(slot as u32, Some(v), Some(pr));
+                let (features, battery) = pads.extras(slot);
+                gamepads::plug_with_features(slot as u32, Some(v), Some(pr), features);
+                if let Some((percent, charging)) = battery {
+                    gamepads::global().battery(slot as u32, percent, charging);
+                }
                 if let Some(s) = app.session_mut() {
                     s.notice = Some((format!("{} {}{} : {}", tr("Manette", "Controller"), tr("J", "P"), slot + 1, pads.name(slot)), Instant::now()));
                 }
@@ -2929,11 +2939,24 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 *dirty = true;
             }
         }
+        sdl::SDL_JOYBATTERYUPDATED => {
+            if let Some(slot) = pads.slot_of(ev.i32(8))
+                && let Some((percent, charging)) = gamepads::battery_of(ev.i32(12))
+            {
+                gamepads::global().battery(slot as u32, percent, charging);
+            }
+        }
         sdl::SDL_CONTROLLERBUTTONDOWN | sdl::SDL_CONTROLLERBUTTONUP | sdl::SDL_CONTROLLERAXISMOTION => {
             let (instance, which, value) = ev.pad();
             let Some(slot) = pads.slot_of(instance) else { return };
             let is_button = kind != sdl::SDL_CONTROLLERAXISMOTION;
             let down = kind == sdl::SDL_CONTROLLERBUTTONDOWN;
+            // Clic du pavé tactile (SDL : 20) et touche du micro (15) : pas des touches de l'interface.
+            match which {
+                20 if is_button => return gamepads::global().touch_click(slot as u32, down),
+                15 if is_button => return gamepads::global().mute(slot as u32, down),
+                _ => {}
+            }
             pads.update(slot, is_button, which, down, value);
             if app.screen == Screen::Gamepads {
                 *dirty = true;
@@ -3582,6 +3605,7 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
         // Les vibrations : le cœur ignore celles d'une session qui n'est pas active.
         SessionEvent::Rumble(_) if app.session_by(id).is_some_and(|s| s.no_rumble) => {}
         SessionEvent::Rumble(r) => pads.rumble(r.id as usize, r.large_motor, r.small_motor, r.duration_ms),
+        SessionEvent::PadEffect(pad, report) => pads.game_effect(pad as usize, &report),
         // La combinaison de la manette n'arrive que de la session qui reçoit ses boutons : l'active.
         SessionEvent::Combo => {
             if app.active == Some(id) {

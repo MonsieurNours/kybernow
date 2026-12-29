@@ -25,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.BuildConfig
 import fr.leslignesclaires.kybernow.R
-import fr.leslignesclaires.kybernow.core.AccountSummary
 import fr.leslignesclaires.kybernow.model.Journal
 import fr.leslignesclaires.kybernow.update.UpdateState
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons

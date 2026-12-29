@@ -2817,6 +2817,21 @@ mod tests {
         assert_eq!(app.session.as_ref().unwrap().share_error.as_deref(), Some("Aucun partage en cours."));
     }
 
+    /// Manette en souris, menu : les mouvements et le pavé tactile ne vont plus au jeu.
+    #[test]
+    fn la_manette_en_souris_ne_tourne_pas_dans_le_jeu() {
+        let mut app = tv();
+        app.session = Some(SessionUi::guest("share:g1", "Atelier", ShareRole::PlayerKbm));
+        app.screen = Screen::Session;
+        app.session.as_mut().unwrap().phase = Phase::Streaming;
+        assert!(app.in_game() && app.pads_play());
+        app.session.as_mut().unwrap().pad_mouse = true;
+        assert!(app.in_game() && !app.pads_play(), "elle pilote le pointeur");
+        let s = app.session.as_mut().unwrap();
+        (s.pad_mouse, s.menu) = (false, true);
+        assert!(!app.in_game() && !app.pads_play(), "elle pilote le menu");
+    }
+
     /// Une session d'invité : titrée « Invité sur … », jamais dans la liste des ordinateurs ; le clavier et la souris
     /// seulement avec ce rôle ; l'avis du rôle changé (dont « Vous regardez de nouveau. ») ; ni « Partager » ni profil.
     #[test]

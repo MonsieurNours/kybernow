@@ -981,6 +981,12 @@ async fn le_certificat_et_la_suspension_ne_dependent_pas_d_admin_a_distance() {
     s.add(&phone, Some("lea"), Usage::Screen, true);
     assert!(needs_certificate(&s));
     assert_eq!(status(&s).open, "ready");
+    // Le relais sait qui a une clé confirmée : ni celle qui attend, ni une clé d'Admin sans compte.
+    s.add(&s.phone(), Some("max"), Usage::Screen, false);
+    s.add(&s.phone(), None, Usage::Admin, true);
+    assert_eq!(status(&s).accounts, Some(vec!["lea".to_string()]));
+    s.add(&s.phone(), Some("zoe"), Usage::Admin, true);
+    assert_eq!(status(&s).accounts, Some(vec!["lea".to_string(), "zoe".into()]));
     s.screens.keys.suspend("foreign", &["ab".into()]);
     assert_eq!(status(&s).open, "suspended");
     assert_eq!(s.get("/api/login/ecran/start", "").await.status, StatusCode::FORBIDDEN);
@@ -1227,6 +1233,35 @@ async fn chaque_fin_de_bureau_ferme_et_change_de_nom() {
     }
 }
 
+/// Rouvrir après une coupure : la personne n'est jamais prise pour quelqu'un d'autre. Bureau encore tenu,
+/// déjà coupé mais pas encore rendu, puis après une nouvelle clé.
+#[tokio::test]
+async fn rouvrir_apres_une_coupure_ne_demande_rien() {
+    let s = station();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    let user = s.desk(&cookie).await;
+    // La page n'a rien rendu : le même bureau.
+    assert_eq!(s.desk(&cookie).await, user);
+    // Coupé, et Admin le compte encore.
+    s.screens.stand_down(&s.id_of(&cookie));
+    assert_eq!(s.activity.live().unwrap().user, user);
+    assert!(s.get("/api/ecran/session", &cookie).await.json()["occupant"].is_null());
+    let at = Instant::now();
+    let next = s.desk(&cookie).await;
+    assert!(next != user && s.activity.live().unwrap().user == next);
+    assert!(at.elapsed() < Duration::from_secs(10), "{:?}", at.elapsed());
+    // La session s'est tue, et une nouvelle clé en ouvre une autre avant que tout soit rendu.
+    let gone = close(&s, &s.id_of(&cookie), End::Silent).unwrap();
+    assert_eq!(s.activity.live().unwrap().user, next);
+    let again = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    let last = s.desk(&again).await;
+    release_soon(&s, vec![gone]);
+    settle(&s).await;
+    assert_eq!(s.activity.live().unwrap().user, last, "la fin de l'ancienne ne touche pas la nouvelle");
+}
+
 /// Le droit baisse après un bureau rendu, et quelqu'un d'autre s'installe : rien d'avant ne reste ouvert.
 #[tokio::test]
 async fn rien_du_bureau_ne_reste_a_qui_regarde() {
@@ -1302,8 +1337,11 @@ async fn ouvrir_n_est_pas_un_geste() {
         let left = s.post("/api/ecran/beat", &cookie, r#"{"idle":{"ms":1740000}}"#).await.json()["idle_in"].as_u64().unwrap();
         assert!(left <= 60, "{path} : encore {left} s");
     }
+    // La page rechargée repart du temps déjà passé.
+    assert!(s.get("/api/ecran/session", &cookie).await.json()["idle"].as_u64().unwrap() >= 29 * 60);
     let left = s.post("/api/ecran/beat", &cookie, r#"{"idle":{"ms":0}}"#).await.json()["idle_in"].as_u64().unwrap();
     assert!(left > 29 * 60, "toucher, si");
+    assert!(s.get("/api/ecran/session", &cookie).await.json()["idle"].as_u64().unwrap() < 5);
 }
 
 /// Une clé déjà connue n'est jamais remplacée par un ajout, et le code montré est celui qu'Admin affiche.
@@ -1333,6 +1371,7 @@ async fn un_ajout_ne_remplace_jamais_une_cle() {
     assert_eq!((s.screens.keys.ids_of("lea", &s.name), s.screens.keys.ids_of("max", &s.name).len()), (vec![id], 0));
     let r = add(s.phone(), Usage::Screen).await;
     let shown = r.json()["code"].as_str().unwrap().to_string();
+    assert!(matches!(r.json()["usage"].as_str(), Some("screen" | "admin")), "la page sait si elle ouvre Admin");
     let waiting = view(&s)["keys"].as_array().unwrap().iter().find(|k| k["confirmed"] == false).cloned().unwrap();
     assert_eq!((waiting["code"].as_str(), waiting["person"].as_str()), (Some(shown.as_str()), Some("max")));
 }
@@ -1659,4 +1698,33 @@ async fn la_liste_des_personnes_reste_sur_place() {
     assert!(r.status == StatusCode::OK && r.json()["people"].is_array() && r.json()["partial"] == true, "{}", r.body);
     let r = ask(Some(E2E), &away).await;
     assert_eq!((r.status, r.code().as_str()), (StatusCode::FORBIDDEN, "network_only"), "{}", r.body);
+}
+
+// --- La page -------------------------------------------------------------------------------------
+
+/// `/link/` s'ouvre dans son mode, qui ne garde rien ; et reste lisible juste après la fin, pour dire pourquoi.
+#[tokio::test]
+async fn la_page_sait_qu_elle_ne_garde_rien() {
+    assert!(SCRIPT.contains(&format!("location.replace('{PAGE}')")));
+    let s = station();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let none = s.get("/link/?ecran", "").await;
+    assert_eq!(none.status, StatusCode::NOT_FOUND, "sans session, rien");
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    for path in ["/link/", "/link", "/link/?join=123456"] {
+        let r = s.get(path, &cookie).await;
+        assert_eq!((r.status, r.headers.get(header::LOCATION).map(|l| l.to_str().unwrap())), (StatusCode::SEE_OTHER, Some(PAGE)), "{path}");
+    }
+    let page = s.get(PAGE, &cookie).await;
+    assert!(page.status != StatusCode::NOT_FOUND || !page.body.contains("partage"), "{}", page.body);
+    end(&s, &s.id_of(&cookie), End::Idle).await;
+    s.ended(&cookie, "idle").await;
+    let after = s.get(PAGE, &cookie).await;
+    assert_eq!(after.status, page.status, "encore lisible");
+    // Les fichiers seulement, et pas longtemps.
+    assert!(!s.get("/api/ecran/session", &cookie).await.status.is_success());
+    assert_eq!(s.post("/session/login", &cookie, "{}").await.status, StatusCode::NOT_FOUND);
+    s.screens.ended.lock().unwrap().values_mut().for_each(|(_, at)| *at = ago(ENDED_FOR));
+    assert_eq!(s.get(PAGE, &cookie).await.status, StatusCode::NOT_FOUND);
 }

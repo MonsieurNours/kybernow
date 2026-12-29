@@ -1,51 +1,12 @@
 package fr.leslignesclaires.kybernow.session
 
-import fr.leslignesclaires.kybernow.ui.FitTitle
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.LendAvailable
-import fr.leslignesclaires.kybernow.core.LendCodeView
 import fr.leslignesclaires.kybernow.core.LendDuration
-import fr.leslignesclaires.kybernow.core.LendRequest
 import fr.leslignesclaires.kybernow.core.LendSteam
-import fr.leslignesclaires.kybernow.core.LendView
-import fr.leslignesclaires.kybernow.core.RelayPhase
-import fr.leslignesclaires.kybernow.core.RelayWait
-import fr.leslignesclaires.kybernow.ui.Body
-import fr.leslignesclaires.kybernow.ui.Eyebrow
-import fr.leslignesclaires.kybernow.ui.GlassButton
-import fr.leslignesclaires.kybernow.ui.Kn
-import fr.leslignesclaires.kybernow.ui.KnIcons
-import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Mono
-import fr.leslignesclaires.kybernow.ui.PrimaryButton
 
 /*
  * Le prêt de l'ordinateur, côté hôte, dans la session (docs/link-ui.md, « Prêt de l'ordinateur (KyberNow Share) ») :

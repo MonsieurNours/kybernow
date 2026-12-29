@@ -175,6 +175,12 @@ With a pinned image or one built on the machine, nothing is taken: fetch the fil
 
 **From source**, without the published image: clone the repository, put `RELAY_IMAGE=kybernow-relay:local` in `.env`, then, in `server/relay`, `docker compose build relay && docker compose up -d`. The nightly update sees an image built on the machine and does not replace it. The image is built with the machine's network (`network: host`): behind a local DNS (Pi-hole, unbound), Docker's build network does not resolve names. `RELAY_IMAGE` in `.env` picks another image (a specific version, `…:0.8.0`).
 
+### Going back to the previous version
+
+Pin it in `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.13.5`), then `docker compose up -d`, with no service name. A relay refuses to start on a database from a newer version than its own: back up `data/`, database and keys together, before each update.
+
+**From 0.90 to 0.13.5**, the database reopens as it is, and 0.90 picks it up again afterwards. One thing to know: 0.13.5 can give out again the number of the most recently created account if it is erased meanwhile, by hand or because it was never verified. The next account then takes its identity with the Stations, along with what they had kept about it (keys, blocks). 0.90 never gives a number twice. So stay on 0.13.5 as briefly as possible, and erase no account there. The full steps, backup included: [docs/relais-public-0-90.en.md](../../docs/relais-public-0-90.en.md).
+
 ## Settings
 
 Environment variables (`docker-compose.yml`) take precedence over `config/relay.toml` (template: `relay.toml.example`).

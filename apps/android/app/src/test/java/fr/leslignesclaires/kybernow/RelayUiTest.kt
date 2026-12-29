@@ -32,7 +32,6 @@ import fr.leslignesclaires.kybernow.model.DecoderInfo
 import fr.leslignesclaires.kybernow.model.Decoders
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.Host
-import fr.leslignesclaires.kybernow.model.LastSession
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.ScreenMode
@@ -47,12 +46,9 @@ import fr.leslignesclaires.kybernow.ui.HostStatus
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.RelayRefusal
 import fr.leslignesclaires.kybernow.ui.home.relayRefusalText
-import fr.leslignesclaires.kybernow.ui.home.statusLabel
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.LastSessionCard
-import fr.leslignesclaires.kybernow.ui.share.JoinContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -397,77 +393,8 @@ class RelayUiTest {
         rule.onNodeWithText("Connexion").assertDoesNotExist()
     }
 
-    @Test
-    fun theLastSession_hasAPathLine() {
-        val last = LastSession(8.9, 14.2, 2520, 1_761_000_000_000, 2560, 1440, 120, "hevc", 80, route = "relay")
-        show(FormFactor.PHONE) { LastSessionCard(last, 1_761_000_000_000) }
-        rule.onNodeWithText("Chemin$nbsp: Par le relais").assertExists()
-    }
-
-    @Test
-    fun theLastSession_beforeTheRelay_hasNoPathLine() {
-        val last = LastSession(8.9, 14.2, 2520, 1_761_000_000_000, 2560, 1440, 120, "hevc", 80)
-        show(FormFactor.PHONE) { LastSessionCard(last, 1_761_000_000_000) }
-        rule.onNodeWithText("Chemin", substring = true).assertDoesNotExist()
-    }
-
-    // MARK: - Rejoindre, hors de chez soi
-
-    @Test
-    fun whileTheHostDecides_theScreenWaits_withCancel() {
-        var cancelled = 0
-        var joined = 0
-        show(FormFactor.PHONE) { JoinContent(null, false, "Léa", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> joined++ }, waiting = true, onCancel = { cancelled++ }) }
-        // Le titre ne change pas : le prénom de l'hôte et l'ordinateur ne sont connus qu'après l'accord.
-        rule.onNodeWithText("Rejoindre avec un code").assertExists()
-        rule.onNodeWithText("En attente de l'accord de l'hôte…").assertExists()
-        rule.onNodeWithText("Annuler").assertHasClickAction().performClick()
-        assertEquals(1, cancelled)
-        assertEquals(0, joined)
-        // Plus de code, de prénom ni de qualité : on attend.
-        rule.onNodeWithText("Votre prénom", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Rejoindre", substring = false).assertDoesNotExist()
-    }
-
-    @Test
-    fun theTelevision_waitsToo() {
-        show(FormFactor.TV) { JoinContent(null, false, "SHIELD", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }, waiting = true) }
-        rule.onNodeWithText("En attente de l'accord de l'hôte…").assertExists()
-        rule.onNodeWithText("Annuler").assertHasClickAction()
-    }
-
-    @Test
-    fun aRefusal_isShownAsTheCoreWritesIt() {
-        val text = "L'hôte a refusé."
-        show(FormFactor.PHONE) { JoinContent(null, false, "Léa", ShareQuality.AUTO, false, text, {}, { _, _, _, _ -> }) }
-        rule.onNodeWithText(text).assertExists()
-        // Elle se lit sur l'écran du code : on peut corriger le code et redemander.
-        rule.onNodeWithText("Rejoindre").assertExists()
-    }
 
     // MARK: - L'accueil
-
-    @Test
-    fun theHomeStatus_saysAwayFromHome() {
-        show(FormFactor.PHONE) { Text(statusLabel(HostStatus(online = true, away = true))) }
-        rule.onNodeWithText("Hors de chez vous").assertExists()
-    }
-
-    @Test
-    fun theHomeStatus_keepsItsOtherWords() {
-        show(FormFactor.PHONE) {
-            androidx.compose.foundation.layout.Column {
-                Text(statusLabel(HostStatus(online = true)))
-                Text(statusLabel(HostStatus(online = false)))
-                Text(statusLabel(HostStatus()))
-                Text(statusLabel(null))
-            }
-        }
-        rule.onNodeWithText("En ligne").assertExists()
-        rule.onNodeWithText("Hors ligne").assertExists()
-        rule.onAllNodesWithText("Recherche…").assertCountEquals(2)
-        rule.onNodeWithText("Hors de chez vous").assertDoesNotExist()
-    }
 
     @Test
     fun theRefusals_useTheLinkUiTexts_withTheComputerName() {

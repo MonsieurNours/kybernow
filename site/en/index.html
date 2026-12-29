@@ -1,463 +1,66 @@
-<!doctype html>
-<html lang="en" data-u="carrefour" data-theme="dark">
+<!DOCTYPE html>
+<html lang="en" data-tint="spectre">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>KyberNow · Your computer on all your devices, the open-source Sunshine and Moonlight alternative</title>
-<meta name="description" content="Play your games on the TV, reach your workstation wherever you are, share or lend your computer. KyberNow, the free and open-source alternative to Sunshine and Moonlight, shows your computer on all your devices.">
+<title>KyberNow · Your computer on all your devices, a Sunshine and Moonlight alternative</title>
+<meta name="description" content="KyberNow shows your computer on the TV, the tablet or another screen, for play as well as work. A Sunshine and Moonlight alternative, free and open source.">
 <link rel="canonical" href="https://www.kybernow.app/en/">
-<meta name="theme-color" content="#05070A">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="KyberNow">
-<meta property="og:locale" content="en_GB">
-<meta property="og:locale:alternate" content="fr_FR">
-<meta property="og:title" content="KyberNow, your computer on all your devices">
-<meta property="og:description" content="Play and work on your computer from the TV, a tablet, another computer or a web browser, with 9.4&nbsp;ms of delay on a local network. Free and open source: the alternative to Sunshine and Moonlight.">
-<meta property="og:url" content="https://www.kybernow.app/en/">
-<meta property="og:image" content="https://www.kybernow.app/assets/og/kybernow-en.jpg">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="KyberNow: your computer on all your devices, for play or for work. The free and open-source alternative to Sunshine and Moonlight.">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="KyberNow, your computer on all your devices">
-<meta name="twitter:description" content="Play and work on your computer from the TV, a tablet, another computer or a web browser, with 9.4&nbsp;ms of delay on a local network. Free and open source: the alternative to Sunshine and Moonlight.">
-<meta name="twitter:image" content="https://www.kybernow.app/assets/og/kybernow-en.jpg">
-<meta name="twitter:image:alt" content="KyberNow: your computer on all your devices, for play or for work. The free and open-source alternative to Sunshine and Moonlight.">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" hreflang="fr" href="https://www.kybernow.app/">
 <link rel="alternate" hreflang="en" href="https://www.kybernow.app/en/">
 <link rel="alternate" hreflang="x-default" href="https://www.kybernow.app/en/">
-<script src="/assets/lang.js"></script>
-<script src="/assets/kn/theme.js"></script>
+<script>(function(){if(/bot|crawl|spider|slurp|lighthouse/i.test(navigator.userAgent))return;var h=document.documentElement.lang,w;try{w=localStorage.getItem('kn-lang')}catch(e){}if(w!=='fr'&&w!=='en')w=/^fr\b/i.test((navigator.languages||[])[0]||navigator.language||'fr')?'fr':'en';if(w===h)return;var a=document.querySelector('link[hreflang="'+w+'"]');if(a)location.replace(new URL(a.href).pathname+location.hash)})()</script>
+<meta name="theme-color" content="#F2F5F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05070A" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="KyberNow">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="KyberNow, your computer on all your devices">
+<meta property="og:description" content="KyberNow shows your computer on the TV, the tablet or another screen, for play as well as work. A Sunshine and Moonlight alternative, free and open source.">
+<meta property="og:url" content="https://www.kybernow.app/en/">
+<meta property="og:image" content="https://www.kybernow.app/assets/og/kybernow-en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="KyberNow, your computer on all your devices">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/Archivo-wdth-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/kn/base.css">
-<link rel="stylesheet" href="/assets/kn/carrefour.css">
-<script type="application/ld+json">
-{
- "@context": "https://schema.org",
- "@graph": [
-  {
-   "@type": "Organization",
-   "@id": "https://www.kybernow.app/#editeur",
-   "name": "Les Lignes Claires",
-   "url": "https://www.leslignesclaires.fr"
-  },
-  {
-   "@type": "WebSite",
-   "@id": "https://www.kybernow.app/#site",
-   "url": "https://www.kybernow.app/",
-   "name": "KyberNow",
-   "inLanguage": [
-    "fr",
-    "en"
-   ],
-   "publisher": {
-    "@id": "https://www.kybernow.app/#editeur"
-   }
-  },
-  {
-   "@type": "SoftwareApplication",
-   "@id": "https://www.kybernow.app/#kybernow",
-   "name": "KyberNow",
-   "url": "https://www.kybernow.app/en/",
-   "description": "Free, open-source remote play and remote desktop: your computer, Windows PC, Mac or Linux, on all your devices, in an app or in the browser. Under 10 ms of latency on a local network, HDR, encrypted picture and controls, a virtual display at each device's resolution, automatic reconnection, sharing and lending the computer, PlayStation consoles. The alternative to Sunshine and Moonlight, built on the Kyber engine.",
-   "applicationCategory": "MultimediaApplication",
-   "applicationSubCategory": "Game streaming and remote desktop",
-   "operatingSystem": "Windows 10, Windows 11, macOS 14+ (KyberNow Link), macOS 15+ (KyberNow Station), Linux (KyberNow Station and KyberNow Link), tvOS 18+, iOS 18+, iPadOS 18+, Android 10+, webOS 5+, SteamOS, Raspberry Pi OS, KyberNow Link OS, web browser",
-   "softwareHelp": "https://www.kybernow.app/en/guide/",
-   "subjectOf": "https://www.kybernow.app/en/technology/",
-   "downloadUrl": "https://github.com/MonsieurNours/kybernow/releases/latest",
-   "releaseNotes": "https://github.com/MonsieurNours/kybernow/releases/latest",
-   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-   "isAccessibleForFree": true,
-   "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "EUR"
-   },
-   "image": "https://www.kybernow.app/assets/og/kybernow-en.jpg",
-   "inLanguage": [
-    "fr",
-    "en"
-   ],
-   "keywords": "remote gaming, remote desktop, game streaming, self-hosted cloud gaming, remote play, Moonlight alternative, Sunshine alternative, stream PC to Mac, stream PC to Apple TV, stream PC to Steam Deck",
-   "featureList": [
-    "9.4 ms median latency from capture to display, measured on a local network with the Kyber engine; 8.3 ms with KyberNow's virtual display at 4K and 160 Hz",
-    "Virtual display at each device's resolution and refresh rate, checked up to 3840 × 2160 at 160 Hz",
-    "Automatic reconnection after a drop, loss correction, full picture requested again after a loss",
-    "Variable refresh rate on devices that support it, shared clipboard, 4:4:4 colour for sharp text",
-    "Up to four controllers, seen by the PC as Xbox controllers; TV and Steam Deck apps fully driven by controller, controller as a mouse",
-    "An app launched at the start of the session depending on the device (Steam Big Picture, Playnite…): the computer becomes a console",
-    "QUIC transport (RFC 9000), TLS 1.3 encrypted, two ports chosen at install",
-    "Stereo, 5.1 or 7.1 sound depending on the device",
-    "Native KyberNow Link apps and their web version served by the Station, on all your devices",
-    "Pairing through Bonjour, QR code or a code to accept, certificate fingerprint verified",
-    "Encoding on any NVIDIA, AMD or Intel graphics card, or on the processor",
-    "KyberNow Share: share the PC's screen with up to four guests, with a six-digit code, a link or a QR code; controllers, keyboard and mouse handed over one by one; a picture that fits each guest",
-    "Access away from home through KyberNow's relay, without a VPN, end-to-end encrypted in the apps (an Admin setting, off by default); a relay you can install yourself",
-    "Lending the computer: a code for one session, accounts and time slots for family, friends or a team; the borrower plays in console mode, with the apps you allow, and everything comes back at the end",
-    "HDR on Mac, iPhone, iPad, Apple TV and LG TVs: HDR games and Windows arrive as they are, the virtual display switches to HDR on its own, test patterns to adjust by eye",
-    "Several screens in one session, each at its own size, and several computers open at once",
-    "PlayStation consoles: a PS5 or a PS4 at home in the KyberNow Link apps, the full DualSense, keyboard and mouse as a controller, several PlayStation Network accounts",
-    "KyberNow Station for Mac: an Apple-silicon Mac shared like a Windows PC, same Admin, virtual display and sound",
-    "KyberNow Station for Linux: GNOME or KDE on Wayland, .deb and .rpm packages for x86_64 and arm64, encoding on an NVIDIA card, through VA-API on Intel and AMD, or on the processor",
-    "PyroWave: a picture format compressed and decompressed in a fraction of a millisecond, for the home network over a cable (about 300 Mbit/s at 1080p), picked automatically over a cable",
-    "Automatic bitrate: lowered when the network is saturated, raised again once it recovers, target bitrate shown in the statistics",
-    "Immersive mode: the whole keyboard goes to the computer, system shortcuts included, set computer by computer",
-    "Pen: pressure, tilt, eraser and pen button passed to the computer",
-    "Optional KyberNow account: your computers on all your devices without pairing, families and teams with their rights (including “Watch”, seeing the screen without taking control), single-use access links, computer groups, settings that follow you, Admin opened from the account"
-   ],
-   "isBasedOn": {
-    "@type": "SoftwareApplication",
-    "name": "Kyber",
-    "url": "https://kyber.tech"
-   },
-   "publisher": {
-    "@id": "https://www.kybernow.app/#editeur"
-   },
-   "sameAs": [
-    "https://github.com/MonsieurNours/kybernow",
-    "https://discord.gg/sVy2mu5WdT"
-   ],
-   "hasPart": [
-    {
-     "@id": "https://www.kybernow.app/#station"
-    },
-    {
-     "@id": "https://www.kybernow.app/#link"
-    },
-    {
-     "@id": "https://www.kybernow.app/#share"
-    }
-   ]
-  },
-  {
-   "@type": "SoftwareApplication",
-   "@id": "https://www.kybernow.app/#station",
-   "name": "KyberNow Station",
-   "url": "https://www.kybernow.app/en/#famille",
-   "description": "The software to install on the computer you want to reach, a Windows PC, an Apple-silicon Mac or Linux: the Kyber engine, a virtual screen and speakers for each session, controllers, firewall and updates. It is set up in the browser with KyberNow Admin.",
-   "applicationCategory": "MultimediaApplication",
-   "operatingSystem": "Windows 10, Windows 11, macOS 15+, Linux (GNOME, KDE)",
-   "softwareHelp": "https://www.kybernow.app/en/guide/install-station-windows/",
-   "downloadUrl": [
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Station-Setup.exe",
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Station-Mac.dmg",
-    "https://github.com/MonsieurNours/kybernow/releases/latest"
-   ],
-   "image": "https://www.kybernow.app/assets/img/logo/station-spectre.svg",
-   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-   "isAccessibleForFree": true,
-   "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "EUR"
-   },
-   "hasPart": {
-    "@type": "WebApplication",
-    "@id": "https://www.kybernow.app/#admin",
-    "name": "KyberNow Admin",
-    "description": "KyberNow Station's settings, in the browser: approved devices, shares, lending, updates.",
-    "applicationCategory": "UtilitiesApplication",
-    "browserRequirements": "A modern web browser",
-    "image": "https://www.kybernow.app/assets/img/logo/admin-spectre.svg"
-   },
-   "isPartOf": {
-    "@id": "https://www.kybernow.app/#kybernow"
-   },
-   "publisher": {
-    "@id": "https://www.kybernow.app/#editeur"
-   }
-  },
-  {
-   "@type": "SoftwareApplication",
-   "@id": "https://www.kybernow.app/#link",
-   "name": "KyberNow Link",
-   "url": "https://www.kybernow.app/en/#famille",
-   "description": "The apps that show your computer on all your devices, with sound, controller, keyboard and mouse, and their web version served by the Station.",
-   "applicationCategory": "MultimediaApplication",
-   "operatingSystem": "macOS 14+, Windows 10 22H2, Windows 11, tvOS 18+, iOS 18+, iPadOS 18+, Android 10+, webOS 5+, Linux, SteamOS, Raspberry Pi OS, KyberNow Link OS, web browser",
-   "softwareHelp": "https://www.kybernow.app/en/guide/connect-a-device/",
-   "downloadUrl": [
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-macOS.zip",
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-Setup.exe",
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-Android.apk",
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-Linux-x86_64.flatpak",
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-Linux-aarch64.flatpak",
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-RaspberryPi-arm64.deb",
-    "https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-OS.img.xz"
-   ],
-   "image": "https://www.kybernow.app/assets/img/logo/link-spectre.svg",
-   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-   "isAccessibleForFree": true,
-   "offers": {
-    "@type": "Offer",
-    "price": "0",
-    "priceCurrency": "EUR"
-   },
-   "isPartOf": {
-    "@id": "https://www.kybernow.app/#kybernow"
-   },
-   "publisher": {
-    "@id": "https://www.kybernow.app/#editeur"
-   }
-  },
-  {
-   "@type": "WebApplication",
-   "@id": "https://www.kybernow.app/#share",
-   "name": "KyberNow Share",
-   "url": "https://www.kybernow.app/en/share/",
-   "description": "For letting someone onto your computer: a player, a colleague who watches, a friend you lend the computer to, with a code, a link or a QR code.",
-   "applicationCategory": "MultimediaApplication",
-   "browserRequirements": "A modern web browser",
-   "image": "https://www.kybernow.app/assets/img/logo/share-spectre.svg",
-   "isAccessibleForFree": true,
-   "isPartOf": {
-    "@id": "https://www.kybernow.app/#kybernow"
-   },
-   "publisher": {
-    "@id": "https://www.kybernow.app/#editeur"
-   }
-  }
- ]
-}
-</script>
+<link rel="stylesheet" href="/assets/base.css?v=cfb56a40">
+<link rel="stylesheet" href="/assets/accueil.css?v=703e53f5">
+<link rel="modulepreload" href="/assets/plongee.js?v=644c8dd5">
+<noscript><link rel="stylesheet" href="/assets/sans-script.css?v=75def21f"></noscript>
+<script type="module" src="/assets/accueil.js?v=c6f18f5f"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.kybernow.app/#site","url":"https://www.kybernow.app/","name":"KyberNow","inLanguage":["fr","en"],"publisher":{"@id":"https://www.kybernow.app/#editeur"}},{"@type":"Organization","@id":"https://www.kybernow.app/#editeur","name":"Les Lignes Claires","url":"https://www.leslignesclaires.fr"},{"@type":"SoftwareApplication","@id":"https://www.kybernow.app/#kybernow","name":"KyberNow","url":"https://www.kybernow.app/en/","description":"KyberNow shows your computer on the TV, the tablet or another screen, for play as well as work. A Sunshine and Moonlight alternative, free and open source.","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows, macOS, Linux, iOS, iPadOS, tvOS, Android, webOS","softwareVersion":"0.90","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"license":"https://www.gnu.org/licenses/agpl-3.0.html","downloadUrl":"https://www.kybernow.app/en/download/","image":"https://www.kybernow.app/assets/og/kybernow-en.jpg","sameAs":["https://github.com/MonsieurNours/kybernow","https://play.google.com/store/apps/details?id=fr.leslignesclaires.kybernow"],"author":{"@id":"https://www.kybernow.app/#editeur"},"publisher":{"@id":"https://www.kybernow.app/#editeur"}}]}</script>
+<script>(function(h,t){h=location.hash.slice(1);t={"appareils":"/en/download/","playstation":"/en/guide/playstation/","partage":"/en/share/","fonctions":"/en/#usages","commencer":"/en/guide/what-you-need/","apps":"/en/#famille","questions":"/en/guide/faq/","technique":"/en/technology/","reel":"/en/#telecharger"}[h];if(t)addEventListener('DOMContentLoaded',function(){document.getElementById(h)||location.replace(t)})})()</script>
 </head>
-<body>
-<a class="skip" href="#contenu">Skip to content</a>
-<header class="top">
-  <div class="wrap">
-    <a class="logo" href="/" aria-label="KyberNow, beta, home">
-      <img class="dk" src="/assets/img/logo/logo-spectre.svg" alt="KyberNow" width="150" height="21">
-      <img class="lt" src="/assets/img/logo/logo-spectre-clair.svg" alt="" width="150" height="21" aria-hidden="true">
-      <img class="g dk" src="/assets/img/logo/logo-glacier.svg" alt="" width="150" height="21" aria-hidden="true">
-      <img class="g lt" src="/assets/img/logo/logo-glacier-clair.svg" alt="" width="150" height="21" aria-hidden="true">
-      <span class="beta" aria-hidden="true">Beta</span>
-    </a>
-    <nav class="nav" aria-label="Sections">
-      <a class="j" href="/en/play/">Play</a>
-      <a class="p" href="/en/pro/">Work</a>
-      <a href="/en/share/">Share</a>
-      <a href="/en/technology/">Technology</a>
-      <a href="/en/guide/">Guide</a>
-      <a class="disc" href="https://discord.gg/sVy2mu5WdT" rel="noopener"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#discord-logo"/></svg>Discord</a>
-    </nav>
-    <div class="tools">
-      <button class="thm" type="button" aria-label="Switch to light theme"><svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-      <a class="signin" href="https://share.kybernow.app/compte/connexion?lang=en" rel="noopener"><span>Sign in</span></a>
-      <a class="lang" href="/" hreflang="fr" lang="fr" data-set-lang="fr">FR</a>
-      <a class="btn sig" href="/en/download/">Download</a>
-      <button class="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="Open menu"><span></span><span></span><span></span></button>
-    </div>
-  </div>
-</header>
-<div class="sheet" id="menu" role="dialog" aria-modal="true" aria-label="Menu">
-  <nav aria-label="Main menu">
-    <a class="mi j" href="/en/play/" style="--i: 0">Play</a>
-    <a class="mi p" href="/en/pro/" style="--i: 1">Work</a>
-    <a class="mi" href="/en/share/" style="--i: 2">Share</a>
-    <a class="mi" href="/en/technology/" style="--i: 3">Technology</a>
-    <a class="mi" href="/en/guide/" style="--i: 4">Guide</a>
-    <a class="mi" href="https://discord.gg/sVy2mu5WdT" rel="noopener" style="--i: 5">Discord</a>
-  </nav>
-  <div class="sheet-foot">
-    <a href="https://share.kybernow.app/compte/connexion?lang=en" rel="noopener">Sign in</a>
-    <a href="/" hreflang="fr" lang="fr" data-set-lang="fr">Français</a>
-    <a class="btn sig" href="/en/download/">Download KyberNow</a>
-  </div>
-</div>
+<body class="accueil">
+<svg width="0" height="0" class="sprite" aria-hidden="true"><symbol id="s-kybernow" viewBox="-1 -1 50 50" overflow="visible"><path d="M7.296 0.576L41.16 0.576C41.626 0.576 42.046 0.857 42.224 1.287C42.403 1.718 42.304 2.214 41.974 2.543L2.543 41.974C2.214 42.304 1.718 42.403 1.287 42.224C0.857 42.046 0.576 41.626 0.576 41.16L0.576 7.296C0.576 3.585 3.585 0.576 7.296 0.576Z" fill="#8171FF"/><path d="M15.52 0L12.5 15.07L13.17 15.94L27.47 10.13L36.72 0Z" fill="#8171FF" stroke="#8171FF" stroke-width="0.15"/><path d="M0 7L0 14.03L12.5 15.07L15.52 0L7 0L6.22 0.04L5.44 0.18L4.69 0.39L3.96 0.69L3.28 1.07L2.64 1.53L2.05 2.05L1.53 2.64L1.07 3.28L0.69 3.96L0.39 4.69L0.18 5.44L0.04 6.22Z" fill="#9384FF" stroke="#9384FF" stroke-width="0.15"/><path d="M11.08 24.11L14.74 28.71L17.05 28.12L29.72 15.46L27.47 10.13L13.17 15.94Z" fill="#6653F5" stroke="#6653F5" stroke-width="0.15"/><path d="M0 35.26L0 42.27L0.05 42.62L0.2 42.94L0.44 43.2L0.74 43.38L1.08 43.47L1.43 43.45L1.77 43.33L2.05 43.12L5.81 39.36L14.74 28.71L11.08 24.11L4.53 26.8Z" fill="#6551F3" stroke="#6551F3" stroke-width="0.15"/><path d="M13.17 15.94L12.5 15.07L0 14.03L0 22.15L4.53 26.8L11.08 24.11Z" fill="#7F6FFF" stroke="#7F6FFF" stroke-width="0.15"/><path d="M42.27 0L36.72 0L27.47 10.13L29.72 15.46L43.12 2.05L43.33 1.77L43.45 1.43L43.47 1.08L43.38 0.74L43.2 0.44L42.94 0.2L42.62 0.05Z" fill="#6451F3" stroke="#6451F3" stroke-width="0.15"/><path d="M0 35.26L4.53 26.8L0 22.15Z" fill="#7C6BFF" stroke="#7C6BFF" stroke-width="0.15"/><path d="M14.74 28.71L5.81 39.36L17.05 28.12Z" fill="#482FCB" stroke="#482FCB" stroke-width="0.15"/><path d="M47.424 6.84L47.424 40.704C47.424 44.415 44.415 47.424 40.704 47.424L6.84 47.424C6.374 47.424 5.954 47.143 5.776 46.713C5.597 46.282 5.696 45.786 6.026 45.457L45.457 6.026C45.786 5.696 46.282 5.597 46.713 5.776C47.143 5.954 47.424 6.374 47.424 6.84Z" fill="#6653F6"/><path d="M16.61 36.88L9.14 48L33.5 48L38.81 39.89L37 35.05L35.24 31.79L29.1 28.66Z" fill="#6653F6" stroke="#6653F6" stroke-width="0.15"/><path d="M48 26.99L48 7.22L35.24 31.79L37 35.05L40.11 37.52Z" fill="#6450F2" stroke="#6450F2" stroke-width="0.15"/><path d="M48 6.35L43.58 7.25L34.12 16.71L29.1 28.66L35.24 31.79L48 7.22Z" fill="#7361FF" stroke="#7361FF" stroke-width="0.15"/><path d="M48 26.99L40.11 37.52L40 40.41L44.91 46.8L45.36 46.47L45.95 45.95L46.47 45.36L46.93 44.72L47.31 44.04L47.61 43.31L47.82 42.56L47.96 41.78L48 41Z" fill="#5B46E6" stroke="#5B46E6" stroke-width="0.15"/><path d="M29.1 28.66L34.12 16.71L13.94 36.89L16.61 36.88Z" fill="#9F92FF" stroke="#9F92FF" stroke-width="0.15"/><path d="M44.91 46.8L40 40.41L38.81 39.89L33.5 48L41 48L41.78 47.96L42.56 47.82L43.31 47.61L44.04 47.31L44.72 46.93Z" fill="#5A44E4" stroke="#5A44E4" stroke-width="0.15"/><path d="M16.61 36.88L13.94 36.89L4.88 45.95L4.67 46.23L4.55 46.57L4.53 46.92L4.62 47.26L4.8 47.56L5.06 47.8L5.38 47.95L5.73 48L9.14 48Z" fill="#8878FF" stroke="#8878FF" stroke-width="0.15"/><path d="M40.11 37.52L37 35.05L38.81 39.89L40 40.41Z" fill="#624EEF" stroke="#624EEF" stroke-width="0.15"/><path d="M46.23 4.67L45.95 4.88L43.58 7.25L48 6.35L48 5.73L47.95 5.38L47.8 5.06L47.56 4.8L47.26 4.62L46.92 4.53L46.57 4.55Z" fill="#7664FF" stroke="#7664FF" stroke-width="0.15"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="1.1" stroke="var(--kn-sheath)"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="0.45" stroke="#F4F1FF"/></symbol><symbol id="s-station" viewBox="-1 -1 50 50" overflow="visible"><path d="M7.296 0.576L41.16 0.576C41.626 0.576 42.046 0.857 42.224 1.287C42.403 1.718 42.304 2.214 41.974 2.543L2.543 41.974C2.214 42.304 1.718 42.403 1.287 42.224C0.857 42.046 0.576 41.626 0.576 41.16L0.576 7.296C0.576 3.585 3.585 0.576 7.296 0.576Z" fill="#8171FF"/><path d="M15.52 0L12.5 15.07L13.17 15.94L27.47 10.13L36.72 0Z" fill="#8171FF" stroke="#8171FF" stroke-width="0.15"/><path d="M0 7L0 14.03L12.5 15.07L15.52 0L7 0L6.22 0.04L5.44 0.18L4.69 0.39L3.96 0.69L3.28 1.07L2.64 1.53L2.05 2.05L1.53 2.64L1.07 3.28L0.69 3.96L0.39 4.69L0.18 5.44L0.04 6.22Z" fill="#9384FF" stroke="#9384FF" stroke-width="0.15"/><path d="M11.08 24.11L14.74 28.71L17.05 28.12L29.72 15.46L27.47 10.13L13.17 15.94Z" fill="#6653F5" stroke="#6653F5" stroke-width="0.15"/><path d="M0 35.26L0 42.27L0.05 42.62L0.2 42.94L0.44 43.2L0.74 43.38L1.08 43.47L1.43 43.45L1.77 43.33L2.05 43.12L5.81 39.36L14.74 28.71L11.08 24.11L4.53 26.8Z" fill="#6551F3" stroke="#6551F3" stroke-width="0.15"/><path d="M13.17 15.94L12.5 15.07L0 14.03L0 22.15L4.53 26.8L11.08 24.11Z" fill="#7F6FFF" stroke="#7F6FFF" stroke-width="0.15"/><path d="M42.27 0L36.72 0L27.47 10.13L29.72 15.46L43.12 2.05L43.33 1.77L43.45 1.43L43.47 1.08L43.38 0.74L43.2 0.44L42.94 0.2L42.62 0.05Z" fill="#6451F3" stroke="#6451F3" stroke-width="0.15"/><path d="M0 35.26L4.53 26.8L0 22.15Z" fill="#7C6BFF" stroke="#7C6BFF" stroke-width="0.15"/><path d="M14.74 28.71L5.81 39.36L17.05 28.12Z" fill="#482FCB" stroke="#482FCB" stroke-width="0.15"/><path d="M48 5.725L48 41A7 7 0 0 1 41 48L5.725 48A1.2 1.2 0 0 1 4.877 45.951L45.951 4.877A1.2 1.2 0 0 1 48 5.725Z" fill="var(--kn-plaster)"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="1.1" stroke="var(--kn-sheath)"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="0.45" stroke="#F4F1FF"/></symbol><symbol id="s-link" viewBox="-1 -1 50 50" overflow="visible"><path d="M7 0L42.275 0A1.2 1.2 0 0 1 43.123 2.049L2.049 43.123A1.2 1.2 0 0 1 0 42.275L0 7A7 7 0 0 1 7 0Z" fill="var(--kn-plaster)"/><path d="M47.424 6.84L47.424 40.704C47.424 44.415 44.415 47.424 40.704 47.424L6.84 47.424C6.374 47.424 5.954 47.143 5.776 46.713C5.597 46.282 5.696 45.786 6.026 45.457L45.457 6.026C45.786 5.696 46.282 5.597 46.713 5.776C47.143 5.954 47.424 6.374 47.424 6.84Z" fill="#6653F6"/><path d="M16.61 36.88L9.14 48L33.5 48L38.81 39.89L37 35.05L35.24 31.79L29.1 28.66Z" fill="#6653F6" stroke="#6653F6" stroke-width="0.15"/><path d="M48 26.99L48 7.22L35.24 31.79L37 35.05L40.11 37.52Z" fill="#6450F2" stroke="#6450F2" stroke-width="0.15"/><path d="M48 6.35L43.58 7.25L34.12 16.71L29.1 28.66L35.24 31.79L48 7.22Z" fill="#7361FF" stroke="#7361FF" stroke-width="0.15"/><path d="M48 26.99L40.11 37.52L40 40.41L44.91 46.8L45.36 46.47L45.95 45.95L46.47 45.36L46.93 44.72L47.31 44.04L47.61 43.31L47.82 42.56L47.96 41.78L48 41Z" fill="#5B46E6" stroke="#5B46E6" stroke-width="0.15"/><path d="M29.1 28.66L34.12 16.71L13.94 36.89L16.61 36.88Z" fill="#9F92FF" stroke="#9F92FF" stroke-width="0.15"/><path d="M44.91 46.8L40 40.41L38.81 39.89L33.5 48L41 48L41.78 47.96L42.56 47.82L43.31 47.61L44.04 47.31L44.72 46.93Z" fill="#5A44E4" stroke="#5A44E4" stroke-width="0.15"/><path d="M16.61 36.88L13.94 36.89L4.88 45.95L4.67 46.23L4.55 46.57L4.53 46.92L4.62 47.26L4.8 47.56L5.06 47.8L5.38 47.95L5.73 48L9.14 48Z" fill="#8878FF" stroke="#8878FF" stroke-width="0.15"/><path d="M40.11 37.52L37 35.05L38.81 39.89L40 40.41Z" fill="#624EEF" stroke="#624EEF" stroke-width="0.15"/><path d="M46.23 4.67L45.95 4.88L43.58 7.25L48 6.35L48 5.73L47.95 5.38L47.8 5.06L47.56 4.8L47.26 4.62L46.92 4.53L46.57 4.55Z" fill="#7664FF" stroke="#7664FF" stroke-width="0.15"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="1.1" stroke="var(--kn-sheath)"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="0.45" stroke="#F4F1FF"/></symbol><symbol id="s-share" viewBox="-1 -1 50 50" overflow="visible"><path d="M7.296 0.576L41.16 0.576C41.626 0.576 42.046 0.857 42.224 1.287C42.403 1.718 42.304 2.214 41.974 2.543L2.543 41.974C2.214 42.304 1.718 42.403 1.287 42.224C0.857 42.046 0.576 41.626 0.576 41.16L0.576 7.296C0.576 3.585 3.585 0.576 7.296 0.576Z" fill="#8171FF"/><path d="M15.52 0L12.5 15.07L13.17 15.94L27.47 10.13L36.72 0Z" fill="#8171FF" stroke="#8171FF" stroke-width="0.15"/><path d="M0 7L0 14.03L12.5 15.07L15.52 0L7 0L6.22 0.04L5.44 0.18L4.69 0.39L3.96 0.69L3.28 1.07L2.64 1.53L2.05 2.05L1.53 2.64L1.07 3.28L0.69 3.96L0.39 4.69L0.18 5.44L0.04 6.22Z" fill="#9384FF" stroke="#9384FF" stroke-width="0.15"/><path d="M11.08 24.11L14.74 28.71L17.05 28.12L29.72 15.46L27.47 10.13L13.17 15.94Z" fill="#6653F5" stroke="#6653F5" stroke-width="0.15"/><path d="M0 35.26L0 42.27L0.05 42.62L0.2 42.94L0.44 43.2L0.74 43.38L1.08 43.47L1.43 43.45L1.77 43.33L2.05 43.12L5.81 39.36L14.74 28.71L11.08 24.11L4.53 26.8Z" fill="#6551F3" stroke="#6551F3" stroke-width="0.15"/><path d="M13.17 15.94L12.5 15.07L0 14.03L0 22.15L4.53 26.8L11.08 24.11Z" fill="#7F6FFF" stroke="#7F6FFF" stroke-width="0.15"/><path d="M42.27 0L36.72 0L27.47 10.13L29.72 15.46L43.12 2.05L43.33 1.77L43.45 1.43L43.47 1.08L43.38 0.74L43.2 0.44L42.94 0.2L42.62 0.05Z" fill="#6451F3" stroke="#6451F3" stroke-width="0.15"/><path d="M0 35.26L4.53 26.8L0 22.15Z" fill="#7C6BFF" stroke="#7C6BFF" stroke-width="0.15"/><path d="M14.74 28.71L5.81 39.36L17.05 28.12Z" fill="#482FCB" stroke="#482FCB" stroke-width="0.15"/><path d="M47.424 6.84L47.424 40.704C47.424 44.415 44.415 47.424 40.704 47.424L6.84 47.424C6.374 47.424 5.954 47.143 5.776 46.713C5.597 46.282 5.696 45.786 6.026 45.457L45.457 6.026C45.786 5.696 46.282 5.597 46.713 5.776C47.143 5.954 47.424 6.374 47.424 6.84Z" fill="#6653F6"/><path d="M16.61 36.88L9.14 48L33.5 48L38.81 39.89L37 35.05L35.24 31.79L29.1 28.66Z" fill="#6653F6" stroke="#6653F6" stroke-width="0.15"/><path d="M48 26.99L48 7.22L35.24 31.79L37 35.05L40.11 37.52Z" fill="#6450F2" stroke="#6450F2" stroke-width="0.15"/><path d="M48 6.35L43.58 7.25L34.12 16.71L29.1 28.66L35.24 31.79L48 7.22Z" fill="#7361FF" stroke="#7361FF" stroke-width="0.15"/><path d="M48 26.99L40.11 37.52L40 40.41L44.91 46.8L45.36 46.47L45.95 45.95L46.47 45.36L46.93 44.72L47.31 44.04L47.61 43.31L47.82 42.56L47.96 41.78L48 41Z" fill="#5B46E6" stroke="#5B46E6" stroke-width="0.15"/><path d="M29.1 28.66L34.12 16.71L13.94 36.89L16.61 36.88Z" fill="#9F92FF" stroke="#9F92FF" stroke-width="0.15"/><path d="M44.91 46.8L40 40.41L38.81 39.89L33.5 48L41 48L41.78 47.96L42.56 47.82L43.31 47.61L44.04 47.31L44.72 46.93Z" fill="#5A44E4" stroke="#5A44E4" stroke-width="0.15"/><path d="M16.61 36.88L13.94 36.89L4.88 45.95L4.67 46.23L4.55 46.57L4.53 46.92L4.62 47.26L4.8 47.56L5.06 47.8L5.38 47.95L5.73 48L9.14 48Z" fill="#8878FF" stroke="#8878FF" stroke-width="0.15"/><path d="M40.11 37.52L37 35.05L38.81 39.89L40 40.41Z" fill="#624EEF" stroke="#624EEF" stroke-width="0.15"/><path d="M46.23 4.67L45.95 4.88L43.58 7.25L48 6.35L48 5.73L47.95 5.38L47.8 5.06L47.56 4.8L47.26 4.62L46.92 4.53L46.57 4.55Z" fill="#7664FF" stroke="#7664FF" stroke-width="0.15"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="1.1" stroke="var(--kn-sheath)"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="0.45" stroke="#F4F1FF"/></symbol><symbol id="s-admin" viewBox="-1 -1 50 50" overflow="visible"><path d="M7 0L42.275 0A1.2 1.2 0 0 1 43.123 2.049L2.049 43.123A1.2 1.2 0 0 1 0 42.275L0 7A7 7 0 0 1 7 0Z" fill="var(--kn-admin-plaster)"/><path d="M48 5.725L48 41A7 7 0 0 1 41 48L5.725 48A1.2 1.2 0 0 1 4.877 45.951L45.951 4.877A1.2 1.2 0 0 1 48 5.725Z" fill="var(--kn-admin-plaster)"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="2" stroke="var(--kn-accent)"/></symbol></svg>
+<a class="s-saut" href="#usages">Skip to content</a>
+<div class="s-haut"><header class="s-tete"><a href="/en/" class="s-marque" aria-label="KyberNow, home"><span class="logo" role="img" aria-label="KyberNow"><svg class="sym" aria-hidden="true"><use href="#s-kybernow"/></svg><span aria-hidden="true"></span></span><em>Beta</em></a>
+<button type="button" class="bt nu s-menu" data-menu aria-expanded="false" aria-controls="menu" aria-label="Open the menu" data-ouvrir="Open the menu" data-fermer="Close the menu"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h16M4 16.5h16"/></svg><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<nav id="menu" aria-label="Main menu"><a href="#usages">Play</a><a href="/en/pro/#usages">Work</a><a href="#partager">Share</a><a href="#latence">Technology</a><a href="/en/guide/">Guide</a><span></span><a href="/" hreflang="fr" lang="fr" data-langue="fr">Français</a><a href="https://share.kybernow.app/compte/connexion?lang=en">Your account</a><a class="bt" href="#telecharger">Download</a></nav></header></div>
 <main id="contenu">
-
-<section class="split" id="top">
-  <div class="stage">
-    <div class="halo" aria-hidden="true"></div>
-    <div class="headline wrap">
-      <h1 class="disp"><span class="w" style="animation-delay: .1s">Your</span> <span class="w" style="animation-delay: .18s">computer</span> <span class="w" style="animation-delay: .26s">on</span> <span class="w" style="animation-delay: .34s">all</span> <span class="w" style="animation-delay: .42s">your</span> <span class="w" style="animation-delay: .5s">devices.</span></h1>
-      <p class="lead fadein">KyberNow shows your computer on another screen and puts you in control of it, at home or far from it. Free and open source.</p>
-    </div>
-    <div class="markbox">
-      <svg viewBox="-10 -10 68 68" role="img" aria-label="The KyberNow mark: your computer on the left, your device on the right, the picture in between">
-        <defs>
-          <filter id="gw" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.6"/></filter>
-          <filter id="gs" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation=".6"/></filter>
-        </defs>
-        <g class="ign-a"><g class="src"><path d="M7 0 L42.275 0 A1.2 1.2 0 0 1 43.123 2.049 L2.049 43.123 A1.2 1.2 0 0 1 0 42.275 L0 7 A7 7 0 0 1 7 0 Z" fill="#E3EDF0" style="fill: var(--src)"/></g></g>
-        <g class="ign-b"><g class="dst"><path class="dstfill" d="M48 5.725 L48 41 A7 7 0 0 1 41 48 L5.725 48 A1.2 1.2 0 0 1 4.877 45.951 L45.951 4.877 A1.2 1.2 0 0 1 48 5.725 Z" fill="#9A8CFF"/></g></g>
-        <g class="ign-s"><path class="seamglow" d="M5.6 42.4 L42.4 5.6" fill="none" stroke="#9A8CFF" stroke-width="7" stroke-linecap="round" filter="url(#gw)"/>
-        <path class="seamglow" d="M5.6 42.4 L42.4 5.6" fill="none" stroke="#9A8CFF" stroke-width="2" stroke-linecap="round" filter="url(#gs)"/>
-        <path d="M6.2 41.8 L41.8 6.2" fill="none" stroke="#F4F1FF" stroke-width=".9" stroke-linecap="round"/></g>
-        <g class="pulses" fill="#F4F1FF">
-          <circle class="pl" cx="14" cy="34" r=".9" style="animation-delay: 0s"/>
-          <circle class="pl" cx="20" cy="28" r=".9" style="animation-delay: .4s"/>
-          <circle class="pl" cx="24" cy="24" r="1.1" style="animation-delay: .8s"/>
-          <circle class="pl" cx="28" cy="20" r=".9" style="animation-delay: 1.2s"/>
-          <circle class="pl" cx="34" cy="14" r=".9" style="animation-delay: .2s"/>
-        </g>
-      </svg>
-      <div class="lab a"><b>Your computer</b><span>The PC, the Mac or the studio workstation, with KyberNow Station.</span><i class="line"></i></div>
-      <div class="lab b"><b>Your device</b><span>The TV, the tablet, the laptop or just a web browser, with KyberNow Link.</span><i class="line"></i></div>
-    </div>
-    <div class="cap wrap">
-      <span class="ms">9.4&nbsp;ms on a local network</span>
-      <p>The picture reaches your device encrypted. The controller, keyboard, mouse and pen travel the other way.</p>
-    </div>
-    <nav class="cue" aria-label="Go straight to">
-      <a class="j fadein" href="/en/play/">Play <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-      <span class="down fadein" aria-hidden="true"></span>
-      <a class="p fadein" href="/en/pro/">Work <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-    </nav>
-  </div>
-</section>
-
-<section class="sec" id="choisir" style="border-top: 0; padding-top: 40px">
-  <div class="wrap">
-    <div class="sechead rv"><p class="k">Where to start</p><h2 class="disp">For play or for work</h2><p class="lead">The same apps do both. Start with the one that suits you.</p></div>
-    <div class="doors">
-      <a class="door j rv" href="/en/play/">
-        <span class="badge"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 0 L42.275 0 A1.2 1.2 0 0 1 43.123 2.049 L2.049 43.123 A1.2 1.2 0 0 1 0 42.275 L0 7 A7 7 0 0 1 7 0 Z" fill="#E3EDF0" style="fill: var(--src)"/><path d="M48 5.725 L48 41 A7 7 0 0 1 41 48 L5.725 48 A1.2 1.2 0 0 1 4.877 45.951 L45.951 4.877 A1.2 1.2 0 0 1 48 5.725 Z" fill="#9A8CFF" style="fill: var(--spectre)"/></svg>Play</span>
-        <div class="ph"><img src="/assets/img/scenes/salon-duo-en-960.webp" srcset="/assets/img/scenes/salon-duo-en-960.webp 960w, /assets/img/scenes/salon-duo-en.webp 1536w" sizes="(max-width: 900px) 86vw, 600px" width="960" height="540" loading="lazy" decoding="async" alt="Two people play with controllers in front of the living-room TV"><span class="tint"></span></div>
-        <div class="in">
-          <h2>Your games on the TV, the tablet or the Steam Deck</h2>
-          <p>You play in 4K and HDR, with your controllers and your speakers. Friends join you from their own homes or borrow your computer.</p>
-          <span class="go">Play with KyberNow <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-        </div>
-      </a>
-      <a class="door p rv" href="/en/pro/">
-        <span class="badge"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 0 L42.275 0 A1.2 1.2 0 0 1 43.123 2.049 L2.049 43.123 A1.2 1.2 0 0 1 0 42.275 L0 7 A7 7 0 0 1 7 0 Z" fill="#E3EDF0" style="fill: var(--src)"/><path d="M48 5.725 L48 41 A7 7 0 0 1 41 48 L5.725 48 A1.2 1.2 0 0 1 4.877 45.951 L45.951 4.877 A1.2 1.2 0 0 1 48 5.725 Z" fill="#5CC8E8" style="fill: var(--glacier)"/></svg>Work</span>
-        <div class="ph"><img src="/assets/img/pro/ipad-960.webp" width="960" height="540" sizes="(max-width: 900px) 86vw, 600px" loading="lazy" decoding="async" alt="An illustrator draws on an iPad; her drawing appears on the workstation's screen"><span class="tint"></span></div>
-        <div class="in">
-          <h2>Your workstation, wherever you are</h2>
-          <p>Text stays sharp and colours stay true, on one screen or several, pen included. You open your machines to the team and decide who gets in.</p>
-          <span class="go">Work with KyberNow <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-        </div>
-      </a>
-    </div>
-    <div class="dots" aria-hidden="true"><i></i><i></i><b></b></div>
-  </div>
-</section>
-
-<section class="sec" id="video">
-  <div class="wrap">
-    <div class="sechead rv"><p class="k">The video</p><h2 class="disp">Discover KyberNow in a short video</h2></div>
-    <figure class="kv rv">
-      <video muted playsinline loop preload="none" data-hls="/assets/video/hls/presentation.m3u8" poster="/assets/video/presentation-poster.jpg" aria-label="KyberNow presentation in motion design, with music; the sound stays off until you turn it on">
-        <source src="/assets/video/presentation-720p.mp4" type="video/mp4">
-      </video>
-      <button class="kv-big" type="button" data-video="play" aria-label="Play the presentation"><svg aria-hidden="true"><use href="/assets/icons.svg#play"/></svg></button>
-      <div class="kv-ctl">
-        <button type="button" data-video="sound" aria-label="Turn sound on" aria-pressed="false"><svg class="on-mute" aria-hidden="true"><use href="/assets/icons.svg#speaker-simple-slash"/></svg><svg class="on-sound" aria-hidden="true"><use href="/assets/icons.svg#speaker-simple-high"/></svg><span class="kv-label">Turn sound on</span></button>
-        <button type="button" data-video="toggle" aria-label="Play the presentation"><svg class="on-play" aria-hidden="true"><use href="/assets/icons.svg#play"/></svg><svg class="on-pause" aria-hidden="true"><use href="/assets/icons.svg#pause"/></svg></button>
-        <button type="button" data-video="restart" aria-label="Watch again from the start"><svg aria-hidden="true"><use href="/assets/icons.svg#arrows-clockwise"/></svg></button>
-        <button type="button" data-video="fullscreen" aria-label="Full screen"><svg aria-hidden="true"><use href="/assets/icons.svg#corners-out"/></svg></button>
-      </div>
-    </figure>
-  </div>
-</section>
-
-<section class="sec trip" id="trajet">
-  <div class="tstage wrap">
-    <div class="sechead"><p class="k">How it works</p><h2 class="disp">From your computer to your screen, in six steps</h2></div>
-    <div class="counter" aria-live="off"><b>9.4</b><span>ms</span></div>
-    <div class="track" aria-hidden="true"><i></i><em></em></div>
-    <ol class="stages">
-      <li class="st on"><span class="n">01</span><b>Capture</b><span>Copied from the computer's screen, real or virtual</span><em>t = 0</em></li>
-      <li class="st on"><span class="n">02</span><b>Encoding</b><span>Compressed by the graphics card</span><em>5.19&nbsp;ms</em></li>
-      <li class="st on"><span class="n">03</span><b>Sending</b><span>Split into encrypted packets</span><em>0.12&nbsp;ms</em></li>
-      <li class="st on"><span class="n">04</span><b>Network</b><span>Carried across the local network</span><em>0.66&nbsp;ms</em></li>
-      <li class="st on"><span class="n">05</span><b>Decoding</b><span>Decompressed by your device</span><em>2.50&nbsp;ms</em></li>
-      <li class="st on"><span class="n">06</span><b>Display</b><span>On screen as soon as it is decoded</span><em>0.62&nbsp;ms</em></li>
-    </ol>
-    <p class="foot">Measured on 19&nbsp;October 2026 on a local network, from a PC with an RTX&nbsp;3080&nbsp;Ti to a MacBook Pro M4&nbsp;Max. The whole trip and each step are medians. The details are on the <a href="/en/technology/">Technology page</a>.</p>
-  </div>
-</section>
-
-<section class="sec" id="installer">
-  <div class="wrap">
-    <div class="sechead rv"><p class="k">Install</p><h2 class="disp">Install KyberNow in three steps</h2><p class="lead">One app on your computer, another on your device, and a code to pair them.</p></div>
-    <div class="install">
-      <div class="step rv">
-        <span class="n">1 · on the computer</span>
-        <div class="scr dark-island" aria-hidden="true">
-          <b class="t">Installing KyberNow Station</b>
-          <div class="bar"><i></i></div>
-          <span class="sub">Engine · virtual display · controllers · firewall</span>
-          <span class="ok">KyberNow Station is ready. Admin is opening.</span>
-        </div>
-        <h3>Install KyberNow Station</h3>
-        <p>A single installer sets up the engine, the virtual display and the controller driver. Admin then shows you who is connecting.</p>
-      </div>
-      <div class="step rv">
-        <span class="n">2 · on the device</span>
-        <div class="scr dark-island" aria-hidden="true">
-          <b class="t">Computers on your network</b>
-          <div class="pc"><span class="dot"></span><div><b>Living-room PC</b><small>Available</small></div><span class="btn">Connect</span></div>
-        </div>
-        <h3>Open KyberNow Link</h3>
-        <p>On the TV, the tablet, another computer or in the browser. Your computer shows up on its own.</p>
-      </div>
-      <div class="step rv">
-        <span class="n">3 · the code</span>
-        <div class="scr dark-island" aria-hidden="true">
-          <b class="t">Device code</b>
-          <div class="code"><span>4</span><span>8</span><span>2</span><span>9</span><span>1</span><span>3</span></div>
-          <div class="admin"><span>Admin · Living-room Apple TV</span><b>Accepted</b></div>
-        </div>
-        <h3>Accept the code in Admin</h3>
-        <p>Six digits, once per device. You can remove one device's access without touching the others.</p>
-      </div>
-    </div>
-    <div class="dots" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
-  </div>
-</section>
-
-<section class="sec" id="famille">
-  <div class="wrap">
-    <div class="sechead rv"><p class="k">The apps</p><h2 class="disp">Four apps, the same for everyone</h2></div>
-    <div class="fam rv">
-      <div><img class="dk" src="/assets/img/logo/station-spectre.svg" alt="KyberNow Station" width="251" height="46"><img class="lt" src="/assets/img/logo/station-spectre-clair.svg" alt="" width="251" height="46" aria-hidden="true"><p>On the computer you want to reach: Windows, Mac or Linux.</p></div>
-      <div><img class="dk" src="/assets/img/logo/link-spectre.svg" alt="KyberNow Link" width="251" height="46"><img class="lt" src="/assets/img/logo/link-spectre-clair.svg" alt="" width="251" height="46" aria-hidden="true"><p>On the device in front of you. In a browser, there's nothing to install.</p></div>
-      <div><img class="dk" src="/assets/img/logo/share-spectre.svg" alt="KyberNow Share" width="251" height="46"><img class="lt" src="/assets/img/logo/share-spectre-clair.svg" alt="" width="251" height="46" aria-hidden="true"><p>For letting someone in: a player, a colleague who watches, a friend you lend the computer to.</p></div>
-      <div><img class="dk" src="/assets/img/logo/admin-spectre.svg" alt="KyberNow Admin" width="251" height="46"><img class="lt" src="/assets/img/logo/admin-spectre-clair.svg" alt="" width="251" height="46" aria-hidden="true"><p>The Station's settings: approved devices, shares, lending, updates.</p></div>
-    </div>
-  </div>
-</section>
-
-<section class="sec" id="telecharger">
-  <div class="wrap">
-    <div class="band rv">
-      <div class="txt">
-        <p class="k">Open source</p>
-        <h2 class="disp">Free and open to everyone</h2>
-        <p class="lead">Every update is checked before it is installed. On Discord, we answer in English and in French.</p>
-        <div class="acts"><a class="btn sig" href="/en/download/">Download KyberNow</a><a class="btn" href="/en/technology/">See the technology</a></div>
-      </div>
-      <div class="facts">
-        <div><b>Price</b><span>Free, with no subscription and no ads</span></div>
-        <div><b>Code</b><span>Open, on <a href="https://github.com/MonsieurNours/kybernow" rel="noopener">GitHub</a></span></div>
-        <div><b>Account</b><span>Optional</span></div>
-        <div><b>Encryption</b><span>Always, even at home</span></div>
-      </div>
-    </div>
-  </div>
-</section>
-
+<div class="s-visite"><div class="s-fixe"><div class="s-photo" data-theme="dark" data-tint="spectre"><div class="ph-plan"><img class="ph-im" alt="In the evening, a couple play on the sofa, controllers in hand. The game fills the TV." width="1600" height="900" data-srcset="/assets/img/scene-salon-800.webp 800w, /assets/img/scene-salon.webp 1600w" sizes="(max-width:899px) 160vw,100vw" data-src="/assets/img/scene-salon.webp" draggable="false"><img class="ph-ecr" alt="" width="1920" height="1080" data-srcset="/assets/img/jeu-1200.webp 1200w, /assets/img/jeu.webp 1920w" sizes="(max-width:899px) 178vh,100vw" data-src="/assets/img/jeu.webp" draggable="false"><img class="ph-dv" alt="" width="100" height="80" style="left:884px;top:376px" data-src="/assets/img/scene-salon-devant.webp" draggable="false"></div><div class="s-dt"><h2>Play on the living-room TV</h2><p>Your games run on the computer, with its graphics card. You’re on the sofa, with the controller.</p></div></div><div class="s-scene"></div></div>
+<div class="s-vis"><section class="s-hero" id="haut"><div class="s-ht"><h1>Your computer on all your devices</h1><p class="s-lead">KyberNow shows your computer on whichever screen is closest to hand. You use it as if you were sitting in front of it, without getting up from the sofa.</p>
+<div class="s-voies" role="group" aria-label="You are here to"><a href="/en/" data-mode="play" aria-current="true"><i class="pb spectre" aria-hidden="true"></i><b>Play</b></a><a href="/en/pro/" data-mode="work"><i class="pb glacier" aria-hidden="true"></i><b>Work</b></a></div>
+<div class="s-prend"><a class="bt pr gr" href="#telecharger"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/></svg><span>Download KyberNow</span></a><p>Free and open source. Version 0.90, in beta.</p></div></div><p class="sr">A block cut on a slant, half plaster, half violet crystal.</p></section></div></div>
+<div class="s-suite"><section class="s-situ" id="usages" tabindex="-1"><h2>Your game comes with you</h2>
+<figure class="un"><img src="/assets/img/photo-train.webp" srcset="/assets/img/photo-train-800.webp 800w, /assets/img/photo-train.webp 1536w" sizes="(max-width:899px) 100vw,68vw" width="1536" height="1024" alt="On a train, a woman plays on her phone, clipped to a controller." loading="lazy" decoding="async"><figcaption><h3>Pick up your game on the train</h3><p>The game runs at home. When you’re away, the connection goes through the KyberNow relay and the picture reaches your phone. You need a good mobile connection.</p></figcaption></figure>
+<figure class="deux"><img src="/assets/img/photo-nuit.webp" srcset="/assets/img/photo-nuit-800.webp 800w, /assets/img/photo-nuit.webp 1536w" sizes="(max-width:899px) 86vw,50vw" width="1536" height="1024" alt="In bed, a man smiles at a handheld console. Beside him, a woman is reading." loading="lazy" decoding="async"><figcaption><h3>Finish the evening in bed</h3><p>You go from the TV to the handheld without closing the game. It stays open on the computer.</p></figcaption></figure></section>
+<section class="s-prets"><h2>What’s already set up when you play</h2><dl><div><dt>The controller you already use</dt><dd>You connect it to the TV or the tablet, and the PC sees it as an Xbox controller.</dd></div><div><dt>Your game launcher opens by itself</dt><dd>You choose Steam Big Picture or another app, and it opens every time you connect.</dd></div><div><dt>Your PS5 or PS4 too</dt><dd>You play them in the same apps. This doesn’t work in the browser.</dd></div></dl></section>
+<section class="s-latence" id="latence" tabindex="-1"><p class="s-ms"><strong>9.4<small>ms</small></strong><i aria-hidden="true"></i></p><div class="s-lt"><h2>Less than a hundredth of a second between the computer and the screen</h2><div><p>A median of 9.4 milliseconds, measured with the Kyber engine on a local network.</p><p class="d2">From a PC with an RTX 3080 Ti to a MacBook Pro M4 Max, in H.264, on 19 October 2026.</p><a class="lien" href="/en/technology/"><span>See how it was measured</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></div></div></section>
+<section class="s-partage" id="partager" tabindex="-1"><figure><img src="/assets/img/photo-amis.webp" srcset="/assets/img/photo-amis-800.webp 800w, /assets/img/photo-amis.webp 1600w" sizes="100vw" width="1600" height="900" alt="Four friends laughing on a sofa, controllers in hand." loading="lazy" decoding="async"></figure><header><h2>Invite friends or lend the computer</h2><p>KyberNow Share lets other people in, with a code, a link or a QR code.</p></header><div class="s-duo">
+<article><div class="s-salle jeu" role="group" aria-label="Guest seats"><button type="button" data-place="0" aria-pressed="true" aria-label="Seat 1"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5 5 0 0 1 4.5 6l-1 4a2 2 0 0 1-3.5.7L14.5 15h-5l-2 2.7A2 2 0 0 1 4 17l-1-4a5 5 0 0 1 4.5-6zM8.5 9.5v3M7 11h3M15.5 11h.5"/></svg><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" data-place="1" aria-pressed="false" aria-label="Seat 2"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5 5 0 0 1 4.5 6l-1 4a2 2 0 0 1-3.5.7L14.5 15h-5l-2 2.7A2 2 0 0 1 4 17l-1-4a5 5 0 0 1 4.5-6zM8.5 9.5v3M7 11h3M15.5 11h.5"/></svg><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" data-place="2" aria-pressed="false" aria-label="Seat 3"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5 5 0 0 1 4.5 6l-1 4a2 2 0 0 1-3.5.7L14.5 15h-5l-2 2.7A2 2 0 0 1 4 17l-1-4a5 5 0 0 1 4.5-6zM8.5 9.5v3M7 11h3M15.5 11h.5"/></svg><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" data-place="3" aria-pressed="false" aria-label="Seat 4"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 7h9a5 5 0 0 1 4.5 6l-1 4a2 2 0 0 1-3.5.7L14.5 15h-5l-2 2.7A2 2 0 0 1 4 17l-1-4a5 5 0 0 1 4.5-6zM8.5 9.5v3M7 11h3M15.5 11h.5"/></svg><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div><h3>Play together</h3><p>Up to four guests see your screen. You give them a controller or the keyboard, and take them back whenever you like.</p></article>
+<article><div class="s-jour" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="la"></i><i class="la"></i><i class="la"></i><i class="la"></i><i></i><i></i><i></i><i></i><i></i><i></i><span class="mono">14 h</span><span class="mono">18 h</span></div><h3>Lend the computer</h3><p>One person at a time borrows it while you’re not using it. They open the apps you have chosen. If you take it back, they have two minutes to save.</p><p class="d2">A game can read the files on the computer. Lend it to people you trust.</p></article></div>
+<div class="s-code"><a class="bt gr" href="https://share.kybernow.app/?lang=en"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h4.5v5H4zM15.5 6H20v5h-4.5zM4 13.5h4.5v5H4zM9.7 6h4.5v5H9.7zM9.7 13.5h4.5v5H9.7zM15.5 13.5H20v5h-4.5z"/></svg><span>Join with a code</span></a><a class="lien" href="/en/share/"><span>See KyberNow Share</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></div></section>
+<section class="s-ligne" id="famille" tabindex="-1"><header><h2>The KyberNow family</h2><p>Four products. You install two of them: the Station and Link.</p></header><ul><li><a href="/en/download/#station"><span class="logo" role="img" aria-label="KyberNow Station"><svg class="sym" aria-hidden="true"><use href="#s-station"/></svg><span aria-hidden="true"><em>station</em></span></span><p>Installs on the computer you want to reach and gets it ready for your devices.</p><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></li><li><a href="/en/download/#link"><span class="logo" role="img" aria-label="KyberNow Link"><svg class="sym" aria-hidden="true"><use href="#s-link"/></svg><span aria-hidden="true"><em>link</em></span></span><p>Opens on the screen in front of you and shows the computer.</p><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></li><li><a href="/en/share/"><span class="logo" role="img" aria-label="KyberNow Share"><svg class="sym" aria-hidden="true"><use href="#s-share"/></svg><span aria-hidden="true"><em>share</em></span></span><p>Lets your guests in, and links you to the computer when you’re away.</p><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></li><li><a href="/en/guide/connect-a-device/"><span class="logo" role="img" aria-label="KyberNow Admin"><svg class="sym" aria-hidden="true"><use href="#s-admin"/></svg><span aria-hidden="true"><em>admin</em></span></span><p>Sets who has access, security and the network for the computer, in a browser.</p><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></li></ul></section>
+<section class="s-app"><header><h2>What you need</h2><p>One app on the computer, and another on the device that shows it.</p></header><div class="s-biblio"><div class="computer"><h3>The computer you want to reach</h3><p class="d2">You install KyberNow Station on it.</p><ul><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M4 14h50v34H4zM24 48h10v8h10v4H14v-4h10zM62 20h20v40H62z"/><path class="s-l" d="M8 18h42v26H8z"/><path class="s-n" d="M66 25h12v3H66zM66 31h12v3H66z"/><path class="s-so" d="M66 50h5v5h-5z"/></svg><span><b>Windows</b><small class="d2">Windows 10 or 11</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M10 16h60v38H10zM2 54h76v6H2z"/><path class="s-l" d="M14 20h52v31H14z"/></svg><span><b>Mac</b><small class="d2">Apple silicon, macOS 15 or later</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M6 14h48v34H6zM25 48h10v8h10v4H15v-4h10zM60 34h24v26H60z"/><path class="s-l" d="M10 18h40v26H10z"/><path class="s-n" d="M64 38h16v12H64z"/><path class="s-so" d="M64 53h4v3h-4z"/></svg><span><b>Linux</b><small class="d2">Ubuntu 24.04, Debian 13, Fedora 42 or later, with GNOME or KDE on Wayland</small></span></li></ul></div><div class="device"><h3>The device in front of you</h3><p class="d2">You install KyberNow Link on it, or open a browser.</p><ul><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M2 8h72v44H2zM14 52h6l-3 8h-5zM56 52h6l2 8h-5z"/><path class="s-l" d="M5 11h66v38H5z"/><path class="s-n" d="M78 53h16v7H78z"/></svg><span><b>Apple TV</b><small class="d2">Apple TV 4K</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M2 6h84v48H2zM36 54h16v3h12v3H24v-3h12z"/><path class="s-l" d="M4 8h80v44H4z"/></svg><span><b>LG TV</b><small class="d2">webOS 5 or later</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M10 10h26v50H10zM44 26h46v29H44zM54 55h26v5H54z"/><path class="s-l" d="M13 16h20v38H13zM47 29h40v23H47z"/></svg><span><b>Android and Android TV</b><small class="d2">Android 10 or later</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M6 16h22v44H6zM36 14h56v46H36z"/><path class="s-l" d="M9 20h16v36H9zM41 19h46v36H41z"/><path class="s-n" d="M14 17.5h6v2h-6z"/></svg><span><b>iPhone and iPad</b><small class="d2">iOS 18 or later</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M10 16h60v38H10zM2 54h76v6H2z"/><path class="s-l" d="M14 20h52v31H14z"/></svg><span><b>Mac</b><small class="d2">Apple silicon, macOS 14 or later</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M10 16h60v38H10zM2 54h76v6H2z"/><path class="s-l" d="M14 20h52v31H14z"/></svg><span><b>Windows</b><small class="d2">Windows 10 22H2 or 11</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M2 28h88v28H2z"/><path class="s-l" d="M20 31h52v22H20z"/><path class="s-n" d="M7 34h7v7H7zM78 34h7v7h-7z"/><path class="s-t" d="M46 60v0"/></svg><span><b>Linux</b><small class="d2">Including the Steam Deck</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M10 36h52v24H10z"/><path class="s-n" d="M15 41h12v9H15zM31 41h9v9h-9z"/><path class="s-so" d="M46 42h5v5h-5z"/><path class="s-t" d="M66 48h22M88 40v16"/></svg><span><b>Raspberry Pi</b><small class="d2">From Pi 3 to Pi 5</small></span></li><li><svg class="s-obj" viewBox="0 0 96 60" aria-hidden="true"><path class="s-c" d="M4 10h80v50H4z"/><path class="s-l" d="M8 22h72v34H8z"/><path class="s-n" d="M9 14h4v4H9zM16 14h4v4h-4zM26 14h46v4H26z"/></svg><span><b>Browser</b><small class="d2">Nothing to install</small></span></li></ul></div></div></section>
+<section class="s-pas" id="installer" tabindex="-1"><header><h2>Install KyberNow in three steps</h2></header><ol><li><svg class="sym" aria-hidden="true"><use href="#s-station"/></svg><h3>Install the Station</h3><p>On the computer you want to reach. Allow about three minutes.</p></li><li><svg class="sym" aria-hidden="true"><use href="#s-link"/></svg><h3>Open Link</h3><p>On the TV, the tablet or another computer. Yours shows up by itself if it’s on the same network.</p></li><li><svg class="sym" aria-hidden="true"><use href="#s-share"/></svg><h3>Compare the code</h3><p>The same code appears on both screens. You accept it, once per device.</p></li></ol><a class="lien" href="/en/guide/"><span>Read the installation guide</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></section>
+<section class="s-conf" id="confiance" tabindex="-1"><div><h2>Who can see your screen</h2><p class="s-gros2">You choose the devices and the people that come in.</p><div class="s-items"><div class="s-item"><button type="button" aria-expanded="false" aria-controls="q0" data-item="0"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg><b>Everything is encrypted</b><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5L12 16l6.5-6.5"/></svg></button><div id="q0" hidden><p>The picture, the sound and what you type travel encrypted, even at home.</p></div></div><div class="s-item"><button type="button" aria-expanded="false" aria-controls="q1" data-item="1"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4.5h18v11.5H3zM9 20h6M12 16v4"/></svg><b>At home</b><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5L12 16l6.5-6.5"/></svg></button><div id="q1" hidden><p>The picture goes straight from the computer to your device, over your own network.</p></div></div><div class="s-item la"><button type="button" aria-expanded="true" aria-controls="q2" data-item="2"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.5c5 0 4-6 9-6s4-6 9-6M3 21h18"/></svg><b>Away from home</b><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5L12 16l6.5-6.5"/></svg></button><div id="q2"><p>The connection goes through a relay. In the apps, it can’t read the picture or your keystrokes. It does see addresses, bitrates and share codes.</p></div></div><div class="s-item"><button type="button" aria-expanded="false" aria-controls="q3" data-item="3"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3zM3 9h18M6 7h.5M8.5 7h.5"/></svg><b>In a browser</b><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5L12 16l6.5-6.5"/></svg></button><div id="q3" hidden><p>The picture stays encrypted all the way from the computer, even through the relay, once the Station and the relay are both on version 0.11.8 or later.</p></div></div><div class="s-item"><button type="button" aria-expanded="false" aria-controls="q4" data-item="4"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4zM5 20v-1.5a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4V20"/></svg><b>The account is optional</b><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5L12 16l6.5-6.5"/></svg></button><div id="q4" hidden><p>It lets you find your computers on all your devices. At home, the codes are enough.</p></div></div><div class="s-item"><button type="button" aria-expanded="false" aria-controls="q5" data-item="5"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h13v16H6zM9.5 8.5h6M9.5 12h6"/></svg><b>The software is open source</b><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 9.5L12 16l6.5-6.5"/></svg></button><div id="q5" hidden><p>The code is public, under the AGPL-3.0 licence. You can also set up your own relay.</p></div></div></div><div class="s-ll"><a class="lien" href="https://github.com/MonsieurNours/kybernow"><span>Read the code on GitHub</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a><a class="lien" href="/en/legal/#confidentialite"><span>Read the privacy page</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></div></div><div class="s-plan2"><svg viewBox="0 0 640 460" role="img" aria-label="The path of the picture" data-chemin="0" hidden><path class="pl-z" d="M20 40H430V430H20z"/><text class="pl-zt" x="38" y="72">Your network</text><path class="pl-c" d="M130 230L230 330L330 330"/><use href="#s-station" x="75.8333" y="175.8333" width="108.3333" height="108.3333"/><text x="130" y="162" text-anchor="middle">Your computer</text><path class="pl-e" d="M268 290h124v72h-124z"/><path class="pl-t" d="M306 372h48"/><text x="330" y="402" text-anchor="middle">Your device</text><g transform="translate(197 295)"><path class="pl-k" d="M-5 -4h32v34h-32z"/><path class="pl-kc" d="M0 11h22v15H0z"/><path class="pl-kk" d="M5 11V7a6 6 0 0 1 12 0v4"/></g></svg><svg viewBox="0 0 640 460" role="img" aria-label="The path of the picture" data-chemin="1" hidden><path class="pl-z" d="M20 40H430V430H20z"/><text class="pl-zt" x="38" y="72">Your network</text><path class="pl-c" d="M130 230L230 330L330 330"/><use href="#s-station" x="75.8333" y="175.8333" width="108.3333" height="108.3333"/><text x="130" y="162" text-anchor="middle">Your computer</text><path class="pl-e" d="M268 290h124v72h-124z"/><path class="pl-t" d="M306 372h48"/><text x="330" y="402" text-anchor="middle">Your device</text></svg><svg viewBox="0 0 640 460" role="img" aria-label="The path of the picture" data-chemin="2"><path class="pl-z" d="M20 40H264V430H20z"/><text class="pl-zt" x="38" y="72">Your network</text><path class="pl-c" d="M130 230L230 130L500 130L500 330"/><use href="#s-station" x="75.8333" y="175.8333" width="108.3333" height="108.3333"/><text x="130" y="318" text-anchor="middle">Your computer</text><path class="pl-r" d="M466 96h68v68h-68z"/><g class="pl-ic" transform="translate(474 104) scale(2.17)"><path d="M3 18.5c5 0 4-6 9-6s4-6 9-6M3 21h18"/></g><text x="500" y="80" text-anchor="middle">Relay</text><path class="pl-e" d="M438 290h124v72h-124z"/><path class="pl-t" d="M476 372h48"/><text x="500" y="402" text-anchor="middle">Your device</text><g transform="translate(197 139)"><path class="pl-k" d="M-5 -4h32v34h-32z"/><path class="pl-kc" d="M0 11h22v15H0z"/><path class="pl-kk" d="M5 11V7a6 6 0 0 1 12 0v4"/></g><g transform="translate(489 219)"><path class="pl-k" d="M-5 -4h32v34h-32z"/><path class="pl-kc" d="M0 11h22v15H0z"/><path class="pl-kk" d="M5 11V7a6 6 0 0 1 12 0v4"/></g></svg><svg viewBox="0 0 640 460" role="img" aria-label="The path of the picture" data-chemin="3" hidden><path class="pl-z" d="M20 40H264V430H20z"/><text class="pl-zt" x="38" y="72">Your network</text><path class="pl-c" d="M130 230L230 130L500 130L500 330"/><use href="#s-station" x="75.8333" y="175.8333" width="108.3333" height="108.3333"/><text x="130" y="318" text-anchor="middle">Your computer</text><path class="pl-r" d="M466 96h68v68h-68z"/><g class="pl-ic" transform="translate(474 104) scale(2.17)"><path d="M3 18.5c5 0 4-6 9-6s4-6 9-6M3 21h18"/></g><text x="500" y="80" text-anchor="middle">Relay</text><path class="pl-e" d="M438 288h124v84h-124z"/><path class="pl-t" d="M438 306h124M448 297h5M458 297h5"/><text x="500" y="402" text-anchor="middle">The browser</text><g transform="translate(197 139)"><path class="pl-k" d="M-5 -4h32v34h-32z"/><path class="pl-kc" d="M0 11h22v15H0z"/><path class="pl-kk" d="M5 11V7a6 6 0 0 1 12 0v4"/></g><g transform="translate(489 219)"><path class="pl-k" d="M-5 -4h32v34h-32z"/><path class="pl-kc" d="M0 11h22v15H0z"/><path class="pl-kk" d="M5 11V7a6 6 0 0 1 12 0v4"/></g></svg><svg viewBox="0 0 640 460" role="img" aria-label="The path of the picture" data-chemin="4" hidden><path class="pl-z" d="M20 40H264V430H20z"/><text class="pl-zt" x="38" y="72">Your network</text><path class="pl-c fin" d="M500 130L130 230M500 130L500 330"/><use href="#s-station" x="75.8333" y="175.8333" width="108.3333" height="108.3333"/><text x="130" y="318" text-anchor="middle">Your computer</text><path class="pl-r" d="M466 96h68v68h-68z"/><g class="pl-ic" transform="translate(474 104) scale(2.17)"><path d="M12 11.5a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4zM5 20v-1.5a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4V20"/></g><text x="500" y="80" text-anchor="middle">Your account</text><path class="pl-e" d="M438 290h124v72h-124z"/><path class="pl-t" d="M476 372h48"/><text x="500" y="402" text-anchor="middle">Your device</text></svg><svg viewBox="0 0 640 460" role="img" aria-label="The path of the picture" data-chemin="5" hidden><path class="pl-z" d="M20 40H430V430H20z"/><text class="pl-zt" x="38" y="72">Your network</text><path class="pl-c" d="M130 230L230 130L330 130L560 130L560 300"/><use href="#s-station" x="75.8333" y="175.8333" width="108.3333" height="108.3333"/><text x="130" y="318" text-anchor="middle">Your computer</text><path class="pl-r" d="M296 96h68v68h-68z"/><g class="pl-ic" transform="translate(304 104) scale(2.17)"><path d="M3 18.5c5 0 4-6 9-6s4-6 9-6M3 21h18"/></g><text x="330" y="80" text-anchor="middle">Your relay</text><path class="pl-e" d="M530 300h60v96h-60z"/><text x="560" y="424" text-anchor="middle">Your device</text></svg></div></section>
+<section class="s-beta" id="nouveautes" tabindex="-1"><div><h2>Where KyberNow is today</h2><p class="s-gros2">KyberNow is still in beta. We use it every day, and some settings may still change. After 0.90, we are working towards 1.0. It doesn’t have a date yet.</p><p class="d2">KyberNow is free. Plans for teams will come later.</p></div><div><h3>What’s new in 0.90</h3><ul><li>The installer stays with you until your first device is connected.</li><li>Everyday settings are in Link, on the device you’re using.</li><li>Admin tells you whether all is well and who has access to the computer.</li></ul><div class="s-ll"><a class="lien" href="https://github.com/MonsieurNours/kybernow/releases/latest"><span>Read the release notes</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a><a class="lien" href="https://discord.gg/sVy2mu5WdT"><span>Ask a question on Discord</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></div></div></section>
+<section class="s-tel" id="telecharger" tabindex="-1"><h2>Download KyberNow</h2><div class="s-bloc"><article class="station"><img src="/assets/bloc/m-gauche-spectre.webp" alt="" width="480" height="480" loading="lazy" decoding="async"><div><h3><span class="logo" role="img" aria-label="KyberNow Station"><svg class="sym" aria-hidden="true"><use href="#s-station"/></svg><span aria-hidden="true"><em>station</em></span></span></h3><p>For the computer you want to reach</p><a class="bt gr pr" href="https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Station-Setup.exe" data-fichier="/en/download/#station"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/></svg><span>Download the Station</span></a><p class="s-pf d2">For Windows 10 and 11</p><a class="lien" href="/en/download/#station"><span>For Mac or Linux</span></a></div></article><article class="link"><img src="/assets/bloc/m-droite-spectre.webp" alt="" width="480" height="480" loading="lazy" decoding="async"><div><h3><span class="logo" role="img" aria-label="KyberNow Link"><svg class="sym" aria-hidden="true"><use href="#s-link"/></svg><span aria-hidden="true"><em>link</em></span></span></h3><p>For the device in front of you</p><a class="bt gr" href="https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-macOS.dmg" data-fichier="/en/download/#link"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M4.5 20h15"/></svg><span>Download Link</span></a><p class="s-pf d2">For Mac with Apple silicon</p><a class="lien" href="/en/download/#link"><span>For another device</span></a></div></article></div><p class="d2">In a browser, open your computer’s address followed by /link.</p></section></div>
 </main>
-<footer class="ft">
-  <div class="wrap">
-    <div class="who">
-      <img class="dk" src="/assets/img/logo/logo-spectre.svg" alt="KyberNow" width="132" height="18">
-      <img class="lt" src="/assets/img/logo/logo-spectre-clair.svg" alt="" width="132" height="18" aria-hidden="true">
-      <span>A free and open project by <a href="https://www.leslignesclaires.fr" rel="noopener">Les Lignes Claires</a>.</span>
-    </div>
-    <nav aria-label="Footer">
-      <a href="/en/play/">Play</a><a href="/en/pro/">Work</a><a href="/en/share/">Share</a><a href="/en/technology/">Technology</a><a href="/en/guide/">Guide</a><a href="/en/guide/faq/">FAQ</a><a href="/en/download/">Download</a><a href="https://discord.gg/sVy2mu5WdT" rel="noopener">Discord</a><a href="https://github.com/MonsieurNours/kybernow" rel="noopener">GitHub</a><a href="/en/legal/">Legal notice</a>
-    </nav>
-  </div>
-</footer>
-<script src="/assets/kn/base.js" defer></script>
-<script src="/assets/kn/carrefour.js" defer></script>
-<script src="/assets/kn/video.js" defer></script>
+<footer class="s-pied"><div class="s-pm"><span class="logo" role="img" aria-label="KyberNow"><svg class="sym" aria-hidden="true"><use href="#s-kybernow"/></svg><span aria-hidden="true"></span></span><p>Your computer on all your devices</p></div><div><h3>Use it</h3><ul><li><a href="/en/">Play</a></li><li><a href="/en/pro/">Work</a></li><li><a href="/en/share/">Share</a></li><li><a href="/en/download/">Download</a></li></ul></div><div><h3>Learn more</h3><ul><li><a href="/en/guide/">Guide</a></li><li><a href="/en/technology/">Technology</a></li><li><a href="https://github.com/MonsieurNours/kybernow/releases/latest">Release notes</a></li></ul></div><div><h3>The project</h3><ul><li><a href="https://github.com/MonsieurNours/kybernow">GitHub</a></li><li><a href="https://discord.gg/sVy2mu5WdT">Discord</a></li><li><a href="mailto:hello@kybernow.app">Email us</a></li></ul></div><div class="s-leg"><p>Open-source software by Les Lignes Claires, under the AGPL-3.0 licence</p><p>KyberNow is not affiliated with Sony. PS4 and PS5 are trademarks of Sony.</p><p><a href="/en/legal/">Legal notice</a><a href="/en/legal/#confidentialite">Privacy</a></p></div></footer>
 </body>
 </html>

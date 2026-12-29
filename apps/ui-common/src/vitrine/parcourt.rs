@@ -24,7 +24,8 @@ pub fn tours(only: &str) -> Vec<String> {
         for k in json(&f)["ecrans"].as_object().into_iter().flat_map(|o| o.keys()) {
             let id = format!("{file}.{k}");
             let tv = matches!(&*file, "tv" | "tvset" | "manettes" | "linkos" | "deck") || k.split('.').any(|p| p.starts_with("tele"));
-            if !tv || file == "demarrage" || !id.contains(only) { continue }
+            // Un téléphone, la partie d'une console et les pages d'aide du site ne sont pas des écrans de télé.
+            if !tv || k.starts_with("telephone") || matches!(&*id, "console.telepartie" | "linkos.petite") || id.starts_with("linkos.carte") || file == "demarrage" || !id.contains(only) { continue }
             let deck = file == "deck";
             let t = Task { tour: true, id: id.clone(), english: false, dark: true, instant: None, size: if deck { (1280.0, 800.0) } else { (1920.0, 1080.0) }, k: 1.0, out: PathBuf::new() };
             match play(&t, &bench, &data["fr"], &mut gl, &mut views) {
@@ -52,8 +53,10 @@ impl Show<'_> {
     }
     /// Une touche ; vrai si le foyer a changé. Partout où il arrive, il est entier.
     fn go(&mut self, k: Key, trail: &mut String) -> Result<bool, String> {
-        let (from, under) = (self.at(), self.ui.covered());
+        let (from, under, mode) = (self.at(), self.ui.covered(), self.ui.mode);
         self.press(k);
+        // L'écran a changé de lui-même (la connexion a abouti, l'image est là) : le parcours s'arrête.
+        if self.ui.mode != mode || self.win.focused() == crate::cristal::NONE && self.win.stops(0).is_empty() { return Ok(false) }
         let to = self.at();
         // Une surface est devant : le foyer y reste, et ce qui est dessous ne bouge pas.
         if under.is_some() && self.ui.covered().is_some() {
@@ -70,9 +73,14 @@ impl Show<'_> {
 
     /// De haut en bas en visitant chaque rangée, puis de bas en haut, puis encore une fois : on retrouve le même haut et le
     /// même bas, et rien n'est coupé.
-    pub(super) fn tour(&mut self) -> Result<(), String> {
+    pub(super) fn tour(&mut self, id: &str) -> Result<(), String> {
         // Rien à choisir ici : une session sans menu, une attente.
         if self.win.focused() == crate::cristal::NONE { return Ok(()) }
+        // Un écran que la maquette fait défiler à la main n'a pas encore suivi son foyer.
+        let mode = self.ui.mode;
+        if id.ends_with(".bas") { self.press(Key::Down) }
+        if self.win.cut_short().is_some() { self.advance(700.0) }
+        if self.ui.mode != mode || self.win.focused() == crate::cristal::NONE { return Ok(()) }
         if let Some(e) = self.win.cut_short() { return Err(format!("{e} (à l'arrivée)")) }
         let mut trail = String::new();
         self.all(Key::Up, &mut trail)?;
@@ -86,6 +94,7 @@ impl Show<'_> {
         self.all(Key::Down, &mut trail)?;
         let low = self.at();
         self.all(Key::Up, &mut trail)?;
+        if self.ui.mode != mode || low.is_empty() { return Ok(()) }
         if self.at() != top { return Err(format!("le haut n'est plus le même : {top}, puis {}", self.at())) }
         self.all(Key::Down, &mut trail)?;
         if self.at() != low { return Err(format!("le bas n'est plus le même : {low}, puis {}", self.at())) }

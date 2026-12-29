@@ -50,6 +50,7 @@ Nous n'avons pas désigné de délégué à la protection des données : la lo
 | Organisations : nom, membres et rôles, groupes | Gérer la flotte d'une organisation |
 | Personnes ajoutées par e-mail qui n'ont pas encore de compte : adresse e-mail, droits proposés | Leur envoyer l'invitation et rattacher les droits quand elles créent leur compte |
 | Jetons d'accès délivrés (identifiant, compte, appareil, ordinateur, droits ; valables 5 minutes) | Ouvrir un ordinateur ; empêcher qu'un jeton serve deux fois |
+| Écrans ouverts dans un navigateur : ordinateur, compte, identifiant du navigateur, session, appareil, adresse IP, dates | Vérifier pendant la session que l'accès vaut encore |
 
 ### 2.4 Le journal
 
@@ -102,6 +103,7 @@ Nous n'utilisons pas vos données pour de la publicité, du profilage ou des dé
 | Organisations, membres, groupes | Vie de l'organisation ; un membre retiré disparaît tout de suite |
 | Personnes ajoutées sans compte | `[À DÉCIDER : 30 jours sans création de compte, puis effacées]` |
 | Journal (sécurité, accès, droits) | **12 mois** |
+| Écrans ouverts dans un navigateur | 15 minutes si l'écran ne s'ouvre pas, 9 heures sinon |
 | Journaux techniques du relais (adresses IP, heures de connexion) | **Quelques jours** (journaux tournés par taille) `[À PRÉCISER : durée maximale en jours]` |
 | Codes de partage | Le temps du partage ; jamais dans les journaux |
 | Comptes jamais vérifiés | `[À DÉCIDER : 7 jours]` |
@@ -166,6 +168,9 @@ La console dépose seulement les cookies nécessaires au service, qui ne demande
 | Navigateur de confiance | Ne pas redemander la double authentification | 30 jours |
 | Protection des formulaires | Empêcher les requêtes forgées | Durée de la page |
 | `__Host-kn_envoi` | Aller au bout d'un formulaire qui demande d'abord de se connecter | 1 minute |
+| `__Host-kn_ecran` | Relier l'ouverture d'un ordinateur dans ce navigateur à la page qui l'a demandée | 5 minutes |
+| `__Host-kn_navigateur` | Reconnaître ce navigateur, pour que l'hôte d'un ordinateur puisse le bloquer | 400 jours après la dernière ouverture |
+| `__Host-kybernow_ecran` (écran ouvert dans un navigateur, posé par l'ordinateur) | Garder l'écran ouvert | Durée de la session, 8 heures au plus |
 | `__Host-kybernow_guest` (partage dans un navigateur) | Vous reconnaître comme invité d'un partage | Durée du partage `[À VÉRIFIER]` |
 
 Pas de cookie de mesure d'audience, de publicité ou de réseau social. Les pages du relais ne chargent rien d'un autre site.

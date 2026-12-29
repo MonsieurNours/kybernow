@@ -1,8 +1,9 @@
 // La session dans le navigateur, sans son interface (Session.svelte) : la console prépare l'écran, le
 // moteur de Kyber se connecte et dessine l'image, la page surveille qu'elle arrive, reprend ce qui peut
 // l'être (transport, relance de l'image, replis du navigateur, dernier recours) et dit l'échec sinon
-// (docs/link-ui.md, « Connexion »). Trois rôles : l'hôte (session d'Admin, `hosting`), un invité du
-// partage (`guest`), un ami qui emprunte l'ordinateur (`borrowing`). L'enregistrement, le micro, la
+// (docs/link-ui.md, « Connexion »). Quatre rôles : l'hôte (session d'Admin, `hosting`), un invité du
+// partage (`guest`), un ami qui emprunte l'ordinateur (`borrowing`), et une personne venue du relais avec
+// son compte (`screen`), qui a le bureau, ou une place d'invité. L'enregistrement, le micro, la
 // souris, le son et le débit (`controls`) et les mesures ont leurs modules.
 
 import { tick } from 'svelte'
@@ -33,6 +34,7 @@ import { deviceId, isCustom, pickProfile, profileName, type Prefs, type Profile 
 import { offer, probeAtLoad } from './pyrowave/state.svelte'
 import { pyrowaveStats } from './pyrowave/stats'
 import { SessionRecording } from './recording.svelte'
+import { screenApi, ScreenSession, type ScreenInfo } from './screen.svelte'
 import { formatLabel, redact, type GuestStart } from './share'
 import { lastResortAllowed, restartForConnection } from './station.svelte'
 import { TEXT_ATTRIBUTE } from './touch'
@@ -70,6 +72,10 @@ export interface SessionOptions {
   prefs: () => Prefs
   guest: GuestStart | null
   borrow: BorrowStart | null
+  /** Ouvert depuis le relais, au nom d'un compte ; avec `guest`, une place dans un partage. */
+  screen?: ScreenInfo | null
+  /** Avec `screen` : depuis quand la personne n'a rien touché dans la page (ms). */
+  idle?: () => number
   onEnd: () => void
   /** Un ami : pourquoi le prêt n'a pas pu commencer, ou s'il est fini. */
   onLendEnd: (error: string | null, over: boolean) => void
@@ -86,6 +92,9 @@ export class LiveSession {
   readonly guest: GuestSession | null
   readonly borrowing: Borrowing | null
   readonly hosting: Hosting | null
+  readonly screen: ScreenSession | null
+  /** Le bureau est à cette personne (ses réglages d'image, son presse-papiers) : l'hôte, ou un compte venu du relais. */
+  readonly own: boolean
   readonly recording: SessionRecording
   readonly metrics: SessionMetrics
   readonly mic: SessionMic
@@ -139,7 +148,7 @@ export class LiveSession {
   private pyrowaveOff = false
   private pyroBannerShown = false
   /** L'écran de cet appareil : la définition ramenée de PyroWave part de lui. */
-  private screen: Mode | null = null
+  ownScreen: Mode | null = null
   /** Un échec a été dit à la Station : elle apprendra aussi comment l'image est partie. */
   private reportedFailure = false
   /** La console a préparé l'écran : il faudra le lui rendre. */
@@ -174,20 +183,24 @@ export class LiveSession {
     this.ticketToken = o.guest?.join.kyber.token ?? ''
     this.guest = o.guest ? new GuestSession(this, o.guest) : null
     this.borrowing = o.borrow ? new Borrowing(this, o.borrow) : null
-    this.hosting = !o.guest && !o.borrow ? new Hosting(this) : null
+    this.hosting = !o.guest && !o.borrow && !o.screen ? new Hosting(this) : null
+    this.screen = o.screen ? new ScreenSession(this, o.screen) : null
+    this.own = !o.guest && !o.borrow
     this.recording = new SessionRecording(this)
     this.metrics = new SessionMetrics(this)
     this.mic = new SessionMic(this)
     this.controls = new SessionControls(this)
     this.idle = new SessionIdle(this)
+    if (o.screen) this.idle.presence.since(o.idle?.() ?? 0)
     // Signal de vie depuis un Worker : il continue dans un onglet masqué. Celui d'un invité va à
     // `/api/share/beat`, celui d'un ami à `/api/lend/beat`, avec leur secret.
     this.heartbeat = new Heartbeat(
       (r) => {
         if (this.ended || this.phase === 'ended') return
-        this.idle.apply(r.data?.idle)
+        this.idle.apply(r.data?.idle ?? this.screen?.idle)
         if (this.guest) return this.guest.onBeat(r)
         if (this.borrowing) return this.borrowing.onBeat(r)
+        if (this.screen?.onBeat(r)) return
         if (r.status === 401) this.fail(this.expired())
         // Fin demandée depuis la console, un autre appareil prend la main, ou l'ordinateur est prêté
         // (demande acceptée, code créé depuis cette session, créneau d'un ami).
@@ -218,13 +231,23 @@ export class LiveSession {
   }
 
   /** Valeur envoyée à la console (« Jeu », « Bureau », « Max ») : ne se traduit pas. */
-  private profileLabel(): string {
+  profileLabel(): string {
     return profileName(this.prefs)
   }
 
   /** Champs ajoutés aux corps du signal de vie et de la fin : cet appareil. */
   private extra() {
     return { device_id: deviceId() }
+  }
+
+  /** L'écran préparé pour cette session est rendu à l'ordinateur. */
+  private giveBack(latency: number | null): Promise<unknown> {
+    return this.screen ? screenApi.end(latency).catch(() => {}) : backend.end(latency, this.extra())
+  }
+
+  /** L'écran est préparé : il faudra le rendre. */
+  preparedHere() {
+    this.prepared = true
   }
 
   /** La session de la console (le cookie et le jeton durent 12 h) a expiré. */
@@ -283,15 +306,19 @@ export class LiveSession {
         await this.borrowing.open(gen)
         return
       }
+      if (this.screen) {
+        await this.screen.open(gen)
+        return
+      }
       const [refresh, codecs, ticket, info] = await Promise.all([measureRefresh(), supportedCodecs(), backend.ticket(), backend.info().catch(() => null)])
       // La sonde PyroWave, face à une Station qui le propose seulement (déjà faite par l'accueil, le plus souvent).
       if (info?.pyrowave?.available) await probeAtLoad()
       if (this.stale(gen)) return
-      this.screen = screenMode(refresh)
+      this.ownScreen = screenMode(refresh)
       this.codecList = codecs
       if (info) this.stationInfo = info
       // PyroWave choisi : l'écran demandé à l'ordinateur est à la définition ramenée s'il le faut.
-      this.mode = choose(this.sessionPrefs(), this.screen, this.codecList, preferredProtocol(), this.pyroOffer()).pyrowave?.mode ?? this.screen
+      this.mode = choose(this.sessionPrefs(), this.ownScreen, this.codecList, preferredProtocol(), this.pyroOffer()).pyrowave?.mode ?? this.ownScreen
       this.engineReadsText()
       this.ticketToken = ticket.token
       const device = deviceName()
@@ -304,7 +331,7 @@ export class LiveSession {
       })
       if (this.stale(gen)) {
         // Finie pendant la préparation (Annuler, fin demandée) : l'écran est rendu.
-        void retire(null, () => backend.end(null, this.extra()))
+        void retire(null, () => this.giveBack(null))
         return
       }
       this.prepared = true
@@ -320,7 +347,7 @@ export class LiveSession {
     this.connectStep = 'kyber'
     this.clearWatches()
     // PyroWave : la définition ramenée se calcule depuis l'écran de cet appareil.
-    let plan = choose(this.sessionPrefs(), !this.g && !this.b && this.screen ? this.screen : this.mode, this.codecList, protocol, this.pyroOffer())
+    let plan = choose(this.sessionPrefs(), this.own && this.ownScreen ? this.ownScreen : this.mode, this.codecList, protocol, this.pyroOffer())
     if (this.b) plan = { ...plan, clipboard: false }
     if (this.guest) plan = this.guest.plan(plan)
     this.plan = applyFallbacks(plan, this.fallbacks, this.codecList)
@@ -354,7 +381,7 @@ export class LiveSession {
   }
 
   private pyroOffer() {
-    return this.g || this.b ? null : offer(this.stationInfo)
+    return !this.hosting ? null : offer(this.stationInfo)
   }
 
   /** Ce que la Station sait faire (hôte) : partage, prêt, Station Mac, manettes. */
@@ -588,7 +615,7 @@ export class LiveSession {
         // Un jeton refusé ne se répare pas en redémarrant la Station.
         if (e.message === 'unauthorized') {
           // Un invité retiré n'a plus de jeton : son signe de vie dit pourquoi (de même pour un prêt fini).
-          if (this.g || this.b) this.closedRemotely(this.connectError(e.message))
+          if (!this.hosting) this.closedRemotely(this.connectError(e.message))
           else this.fail(this.connectError(e.message))
         } else if (isStartFailure(e.message)) {
           // L'image ne démarre pas dans ce navigateur : le format d'Auto (PyroWave), H.264, puis sans le son,
@@ -666,14 +693,14 @@ export class LiveSession {
       }
     } else if (reason === 'controlplane_closed') {
       const message = t('session.error.closed', { host: this.hostname })
-      if (this.g || this.b) this.closedRemotely(message)
+      if (!this.hosting) this.closedRemotely(message)
       else this.fail(message)
     } else if (reason === 'requested') {
       // Arrêt demandé par ce client, sans que la page l'ait voulu.
       this.fail(t('session.error.stopped'))
     } else {
       const message = t('session.error.interrupted', { host: this.hostname })
-      if (this.g || this.b) this.closedRemotely(message)
+      if (!this.hosting) this.closedRemotely(message)
       else this.fail(message)
     }
   }
@@ -752,20 +779,21 @@ export class LiveSession {
     this.phase = 'ended'
     this.o.view.closeChrome()
     this.heartbeat.stop()
+    this.screen?.stop()
     // Le moteur s'arrête, puis l'écran préparé pour cette session est rendu.
     const e = this.engine
     this.engine = null
     const wasPrepared = this.prepared
     this.prepared = false
-    void retire(e, wasPrepared ? () => backend.end(null, this.extra()) : undefined)
+    void retire(e, wasPrepared ? () => this.giveBack(null) : undefined)
   }
 
   /** Kyber ne se connecte pas ou ne démarre pas l'image alors qu'Admin répond : la Station redémarre une
    * fois (dernier recours, docs/link-ui.md), puis la page reprend la connexion après le mot de passe. Pas
    * pour une image qui part mais n'arrive pas : c'est ce navigateur ou le réseau. */
   private failOrRestart(message: string, detail = '') {
-    // Un invité ou un ami ne redémarre jamais la Station.
-    if (this.g || this.b || this.wasLive || !lastResortAllowed()) this.fail(message, detail)
+    // Un invité, un ami ou une personne venue du relais ne redémarre jamais la Station.
+    if (!this.hosting || this.wasLive || !lastResortAllowed()) this.fail(message, detail)
     else void this.lastResort(message, detail)
   }
 
@@ -780,7 +808,7 @@ export class LiveSession {
     this.engine = null
     const wasPrepared = this.prepared
     this.prepared = false
-    await retire(e, wasPrepared ? () => backend.end(null, this.extra()) : undefined)
+    await retire(e, wasPrepared ? () => this.giveBack(null) : undefined)
     if (this.stale(gen)) return
     const out = await restartForConnection(() => !this.ended)
     if (this.stale(gen)) return
@@ -804,12 +832,13 @@ export class LiveSession {
     const wasPrepared = this.prepared
     this.prepared = false
     this.heartbeat.stop()
+    this.screen?.stop()
     releasePointer()
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {})
     // Un ami revient à l'écran d'où il vient : le prêt continue s'il n'est ni rendu ni fini (15 min).
     if (this.borrowing) this.o.onLendEnd(null, this.borrowing.over)
     else this.o.onEnd()
-    await retire(e, wasPrepared ? () => backend.end(median, this.extra()) : undefined)
+    await retire(e, wasPrepared ? () => this.giveBack(median) : undefined)
   }
 
   /** La page se ferme : la dernière session gardée, l'invité sort, l'ami qui attend retire sa demande, et
@@ -819,12 +848,14 @@ export class LiveSession {
     this.guest?.leave()
     this.borrowing?.leaveWaiting()
     if (this.ended || !this.prepared) return
-    endOnUnload(this.extra())
+    if (this.screen) void screenApi.end(null, true).catch(() => {})
+    else endOnUnload(this.extra())
   }
 
   /** Démontage de la page de session : tout s'arrête, sans attendre. */
   destroy() {
     this.borrowing?.stopWaiting()
+    this.screen?.stop()
     this.heartbeat.stop()
     this.clearWatches()
     this.guest?.endSwitch()
@@ -838,7 +869,7 @@ export class LiveSession {
       this.ended = true
       this.metrics.keep()
       this.guest?.leave()
-      void retire(this.engine, this.prepared ? () => backend.end(null, this.extra()) : undefined)
+      void retire(this.engine, this.prepared ? () => this.giveBack(null) : undefined)
     }
     this.engine = null
   }
@@ -849,7 +880,7 @@ export class LiveSession {
    * reconnecte pas avec un jeton périmé. Un invité ou un ami n'a pas de jeton d'Admin : son signe de vie
    * renouvelle le sien. */
   async refreshTicket(resume = false) {
-    if (this.g || this.b) {
+    if (!this.hosting) {
       this.heartbeat.now()
       if (resume) this.engine?.updateCredentials(this.ticketToken, true)
       return
@@ -902,7 +933,7 @@ export class LiveSession {
   setBitrate(mbps: number | null) {
     this.prefs.bitrate = mbps
     if (this.g || this.b || !this.plan || !this.mode || this.phase !== 'live') return
-    const next = applyFallbacks(choose(this.sessionPrefs(), this.screen ?? this.mode, this.codecList, this.plan.protocol, this.pyroOffer()), this.fallbacks, this.codecList)
+    const next = applyFallbacks(choose(this.sessionPrefs(), this.ownScreen ?? this.mode, this.codecList, this.plan.protocol, this.pyroOffer()), this.fallbacks, this.codecList)
     this.plan = { ...this.plan, bitrate: next.bitrate, mbps: next.mbps }
     if (!this.controls.capped && !this.engine?.setBitrate(next.bitrate)) this.relaunch()
   }

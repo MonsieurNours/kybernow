@@ -303,7 +303,8 @@ impl Ui {
         if p.loan.sure {
             let l = win.all(".h-dia .bt", 0);
             let i = l.iter().position(|n| *n == here).unwrap_or(0);
-            if let Some(n) = l.get((i + 1) % l.len().max(1)) { win.set_focus(*n, true) }
+            // D'un bouton à l'autre, sans tourner en rond.
+            if let Some(n) = l.get(i.saturating_add_signed((dx + dy) as isize).min(l.len().saturating_sub(1))).filter(|n| **n != here) { win.set_focus(*n, true) } else { return true }
         } else if dy > 0 {
             let n = win.find(".h-lan footer .bt");
             if n != NONE { win.set_focus(n, true) }

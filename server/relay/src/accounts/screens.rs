@@ -27,9 +27,6 @@ use super::people::live_rights;
 use super::stations::StationRow;
 use super::store::{Account, Store};
 
-/// Le bouton « Ouvrir dans le navigateur » : coupé tant que le client web ne sait pas s'en servir.
-pub const OPEN_IN_BROWSER: bool = false;
-
 /// Voir `EXTRA_TABLES` de [`super::store`]. `id` : le `nonce` de la Station, qui nomme la session d'écran.
 pub const TABLE: &str = r#"
     CREATE TABLE IF NOT EXISTS screens (
@@ -101,7 +98,10 @@ pub enum Closed {
     Off,
     Suspended,
     NoCertificate,
+    /// Ce compte n'a pas de clé, ou personne n'en a.
     NoKey,
+    /// Prêté : personne ne l'ouvre ni ne le regarde d'ici (docs/comptes.md, « Regarder »).
+    Lent,
     /// La base ne répond pas.
     Failed,
 }
@@ -215,13 +215,14 @@ impl Store {
 }
 
 /// Le droit d'écran le plus fort.
-fn strongest(rights: &Rights) -> Option<Right> {
+pub(super) fn strongest(rights: &Rights) -> Option<Right> {
     [Right::Session, Right::View, Right::Share].into_iter().find(|r| rights.has(*r))
 }
 
 /// Ce que dit une Station de son écran, si cela se lit.
 pub fn clean_status(s: Option<ScreenStatus>) -> Option<ScreenStatus> {
-    s.filter(|s| ["ready", "off", "suspended", "no_certificate", "no_key"].contains(&s.open.as_str()) && ["free", "busy", "lent"].contains(&s.state.as_str()))
+    s.filter(|s| s.accounts.as_ref().is_none_or(|l| l.len() <= 64 && l.iter().all(|a| a.len() <= 64)))
+        .filter(|s| ["ready", "off", "suspended", "no_certificate", "no_key"].contains(&s.open.as_str()) && ["free", "busy", "lent"].contains(&s.state.as_str()))
 }
 
 impl Accounts {
@@ -229,7 +230,22 @@ impl Accounts {
     /// absente ou qui ne sait pas s'ouvrir ainsi.
     pub fn screen_view(&self, account: &Account, station: &StationRow) -> Option<ScreenView> {
         let right = strongest(&self.rights_on(account, station)?)?;
-        Some(ScreenView { right, status: self.stations.screen(&station.id)? })
+        let mut status = self.screen_status(account, &station.id)?;
+        // Sans nom de bout en bout ici, rien ne s'ouvre, quoi que dise la Station.
+        if status.open == "ready" && self.stations.tls_origin(&station.id).is_none() {
+            status.open = "no_certificate".into();
+        }
+        Some(ScreenView { right, status })
+    }
+
+    /// L'état de l'écran, tel que ce compte peut le voir : `no_key` quand lui n'a pas de clé, et jamais qui en a.
+    fn screen_status(&self, account: &Account, station: &str) -> Option<ScreenStatus> {
+        let mut status = self.stations.screen(station)?;
+        let keys = status.accounts.take();
+        if status.open == "ready" && keys.is_some_and(|k| !k.contains(&self.public_account_id(account.id))) {
+            status.open = "no_key".into();
+        }
+        Some(status)
     }
 
     /// L'écran peut-il s'ouvrir pour ce compte ? L'ordinateur, ses droits d'écran et l'adresse de la Station.
@@ -254,7 +270,7 @@ impl Accounts {
         if !self.stations.online(station) {
             return Err(Closed::Offline);
         }
-        let status = self.stations.screen(station).ok_or(Closed::TooOld)?;
+        let status = self.screen_status(account, station).ok_or(Closed::TooOld)?;
         match status.open.as_str() {
             "ready" => {}
             "suspended" => return Err(Closed::Suspended),
@@ -263,6 +279,9 @@ impl Accounts {
             _ => return Err(Closed::Off),
         }
         let origin = self.stations.tls_origin(station).ok_or(Closed::NoCertificate)?;
+        if status.state == "lent" {
+            return Err(Closed::Lent);
+        }
         Ok((row, rights, origin))
     }
 
