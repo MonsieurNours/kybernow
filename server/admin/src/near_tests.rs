@@ -126,7 +126,7 @@ fn se_proposer_pendant_la_session_d_un_autre() {
     assert_eq!((&news["ask"]["adds"], news["ask"]["receiver"]["id"].as_str()), (&json!(true), Some("max")));
     n.answer(&id(&a), "mac", Reply::Once, 1, t).unwrap();
     let ready = n.news(Some("max"), &[], false, t);
-    assert_eq!(ticket(&ready["asked"][0]).len(), 64, "{ready}");
+    assert_eq!(ticket(ready["asked"].as_array().unwrap().last().unwrap()).len(), 64, "{ready}");
 }
 
 /// Un écran demandé à un autre appareil pendant la session d'un troisième : les

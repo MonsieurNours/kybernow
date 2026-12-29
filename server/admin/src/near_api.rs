@@ -420,18 +420,8 @@ async fn settle(s: &AppState) {
     for (ask, _) in &gone {
         let user = kyber_user(&ask.id);
         s.relay.revoke_near(&user);
-        // Hors de l'attente : un Kyber muet ne retient pas le retrait de l'écran.
-        let s = s.clone();
-        tokio::spawn(async move {
-            let body = json!({ "user": user, "ban_seconds": TOKEN_LIFETIME + 10 });
-            for pause in [1, 3, 10, 30, 0] {
-                match crate::kyber_proxy::kyber_call(&s, Method::POST, "/kybernow/close", Some(body.clone())).await {
-                    Ok(_) => return,
-                    Err(e) => tracing::warn!("appareils proches : image pas encore coupée : {e:#}"),
-                }
-                tokio::time::sleep(Duration::from_secs(pause)).await;
-            }
-        });
+        // Sans attendre : un Kyber muet ne retient pas le retrait de l'écran.
+        crate::cut::name(s, &user);
     }
     let screen = s.near.serving.lock().unwrap().iter().find(|x| x.0.what == What::Screen).map(|x| x.0.id.clone());
     match screen {

@@ -181,6 +181,21 @@ async fn rien_quand_l_ordinateur_ne_sait_pas_ou_est_prete() {
     assert_eq!(p.ask(s, json!({ "what": "screen" })).await.0, StatusCode::OK);
 }
 
+/// Pendant un prêt : ni demande, ni appareil à montrer, d'où que l'on vienne.
+#[tokio::test]
+async fn rien_pendant_un_pret() {
+    let st = ready();
+    let s = &st.s;
+    let p = Phone::new(1, "added");
+    p.hello(s, "").await;
+    let who = crate::lend::Who::new("Léa", "ipad", "ios", false, crate::lend::Kind::Code, None);
+    s.lend.begin(who, None, crate::lend::Steam::Friend, None).unwrap();
+    let (code, v) = p.ask(s, json!({ "what": "screen" })).await;
+    assert_eq!((code, v["code"].as_str()), (StatusCode::CONFLICT, Some("lent")), "{v}");
+    let here = call(s, Way::Lan, &Method::POST, NEAR, &HeaderMap::new(), "{}").await.0;
+    assert!(refused(here), "un ami ou un invité n'a pas de compte ici : {here}");
+}
+
 /// Tous les cas qui retirent un accès, pour un appareil qui a une demande acceptée.
 #[tokio::test]
 async fn chaque_retrait_coupe_les_appareils_proches() {
