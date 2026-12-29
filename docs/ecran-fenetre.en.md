@@ -26,6 +26,7 @@ A guest, a friend borrowing the computer or a session with several displays neve
 - **Scale**: the device's, at the start of the session. It does not change with the size, or text would jump to half or double.
 - **Game**: the app asks the Station before stopping the picture. If the Station cannot tell (some Linux desktops), the Game profile or a title launched from the home screen counts as a game.
 - **Resuming**: after a cut, the session asks for the last size it got.
+- **Recording**: live, it goes on in a new file. If the display has to be rebuilt, the window waits for the recording to end; it would stop otherwise.
 
 ## What each Station can do
 

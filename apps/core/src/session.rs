@@ -5383,7 +5383,10 @@ impl Worker {
             && self.streaming.is_some()
             && self.has_image.load(Ordering::Relaxed)
             && self.plan.is_empty()
-            && self.virtual_display();
+            && self.virtual_display()
+            // Un enregistrement finit après 3 s sans image (docs/enregistrement.md) :
+            // refaire l'écran en prend plus, la fenêtre attend qu'il soit fini.
+            && (self.last_recording.as_ref().is_none_or(|r| !r.active) || self.prepared.as_ref().is_some_and(|p| p.resize));
         if !ready {
             return;
         }
@@ -7623,6 +7626,23 @@ mod tests {
         // Une Station plus récente : un état inconnu vaut un refus.
         let r: Resized = serde_json::from_str(r#"{"state": "plus_tard"}"#).unwrap();
         assert_eq!(r.state, ResizeState::Failed);
+    }
+
+    #[test]
+    fn un_enregistrement_n_est_jamais_coupe() {
+        let active = crate::recording::from_value(serde_json::json!({ "available": true, "allowed": true, "active": true })).unwrap();
+        for (live, asks) in [(true, true), (false, false)] {
+            let (mut w, _) = follower(live);
+            w.last_recording = Some(active.clone());
+            window(&mut w, 1400, 900);
+            // Refait, l'écran n'est suivi qu'une fois l'enregistrement fini.
+            assert!(asks || w.follow.is_some());
+            w.follow_window(Instant::now());
+            assert_eq!(w.follow_checking, asks);
+            w.last_recording = None;
+            w.follow_window(Instant::now());
+            assert!(w.follow_checking);
+        }
     }
 
     #[test]

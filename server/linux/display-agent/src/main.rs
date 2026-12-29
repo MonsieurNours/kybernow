@@ -1050,7 +1050,7 @@ mod signal_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::shift_to_origin;
+    use super::{Layout, LayoutScreen, Mon, at_their_size, shift_to_origin};
 
     #[test]
     fn la_disposition_attend_la_nouvelle_taille() {

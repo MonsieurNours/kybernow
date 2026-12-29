@@ -26,6 +26,7 @@ Un invité, un ami à qui l'ordinateur est prêté ou une session à plusieurs �
 - **Échelle** : celle de l'appareil au début de la session. Elle ne change pas avec la taille, sinon le texte sauterait du simple au double.
 - **Jeu** : l'app demande à la Station avant d'arrêter l'image. Si la Station ne sait pas (certains bureaux Linux), le profil Jeu ou un titre lancé depuis l'accueil comptent pour un jeu.
 - **Reprise** : après une coupure, la session redemande la dernière taille obtenue.
+- **Enregistrement** : en direct, il continue dans un nouveau fichier. Si l'écran doit être refait, la fenêtre attend la fin de l'enregistrement, qui s'arrêterait sinon.
 
 ## Ce que sait faire chaque Station
 
