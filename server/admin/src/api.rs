@@ -55,6 +55,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         // Comptes KyberNow depuis l'installateur de la Station (docs/comptes.md, « Dans les installateurs »).
         .route("/api/local/account", get(crate::accounts::local_get))
         .route("/api/local/account/relay", put(crate::accounts::local_relay))
+        .route("/api/local/password", put(crate::accounts::local_password))
         .route("/api/local/account/attach", post(crate::accounts::local_attach).delete(crate::accounts::local_cancel))
         .route("/api/local/account/enroll", post(crate::accounts::local_enroll))
         // KyberNow Share depuis le PC (icône près de l'horloge, ou accueil d'Admin avec sa session).
@@ -308,15 +309,11 @@ struct SetupBody {
     password: String,
 }
 
-/// Trop d'essais manqués depuis cette adresse : 429 avec le délai d'attente.
-fn check_lockout(s: &AppState, peer: SocketAddr) -> ApiResult<()> {
-    match s.auth.locked_for(peer.ip()) {
-        Some(wait) => Err(ApiError::msg(
-            StatusCode::TOO_MANY_REQUESTS,
-            Msg::new("api.tooManyTries").with("seconds", wait.as_secs().max(1)),
-        )),
-        None => Ok(()),
-    }
+/// Trop d'essais manqués depuis cette adresse : 429, avec le temps d'attente (`seconds`), que la page compte.
+fn entry_lockout(s: &AppState, peer: SocketAddr) -> Option<Response> {
+    let seconds = s.auth.locked_for(peer.ip())?.as_secs().max(1);
+    let error = Msg::new("api.tooManyTries").with("seconds", seconds).text();
+    Some((StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": error, "seconds": seconds }))).into_response())
 }
 
 async fn setup(
@@ -324,7 +321,9 @@ async fn setup(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(body): Json<SetupBody>,
 ) -> ApiResult<Response> {
-    check_lockout(&s, peer)?;
+    if let Some(wait) = entry_lockout(&s, peer) {
+        return Ok(wait);
+    }
     let auth = s.auth.clone();
     let hash = auth.clone().hash_limited(move || auth.setup(&body.code, &body.password)).await;
     let hash = match hash {
@@ -335,7 +334,7 @@ async fn setup(
         }
     };
     s.auth.note_success(peer.ip());
-    s.update_settings(|st| st.admin_password_hash = Some(hash))?;
+    s.save_password(hash)?;
     tracing::info!("mot de passe administrateur défini");
     Ok(with_new_session(&s))
 }
@@ -350,16 +349,21 @@ async fn login(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(body): Json<LoginBody>,
 ) -> ApiResult<Response> {
-    check_lockout(&s, peer)?;
+    if let Some(wait) = entry_lockout(&s, peer) {
+        return Ok(wait);
+    }
     // argon2 est volontairement coûteux : hors du fil d'exécution asynchrone,
     // et quelques vérifications à la fois seulement (voir `Auth::hash_limited`).
     let auth = s.auth.clone();
     let ok = auth.clone().hash_limited(move || Ok(auth.verify(&body.password))).await.unwrap_or(false);
     if !ok {
-        s.auth.note_failure(peer.ip());
+        let left = s.auth.note_failure(peer.ip());
         // Ralentit les essais répétés.
         tokio::time::sleep(Duration::from_millis(800)).await;
-        return Err(ApiError::msg(StatusCode::UNAUTHORIZED, Msg::new("api.wrongPassword")));
+        // `left` : ce qu'il reste avant l'attente ; `seconds` : l'attente, quand c'était le dernier essai.
+        let seconds = s.auth.locked_for(peer.ip()).map(|wait| wait.as_secs().max(1));
+        let body = json!({ "error": Msg::new("api.wrongPassword").text(), "left": left, "seconds": seconds });
+        return Ok((StatusCode::UNAUTHORIZED, Json(body)).into_response());
     }
     s.auth.note_success(peer.ip());
     Ok(with_new_session(&s))
@@ -390,7 +394,9 @@ struct PasswordBody {
 
 async fn change_password(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, Json(body): Json<PasswordBody>) -> ApiResult<Response> {
     // Le mot de passe actuel se devine ici aussi : mêmes limites que la connexion.
-    check_lockout(&s, peer)?;
+    if let Some(wait) = entry_lockout(&s, peer) {
+        return Ok(wait);
+    }
     let auth = s.auth.clone();
     let hash = match auth.clone().hash_limited(move || auth.change_password(&body.current, &body.new)).await {
         Ok(hash) => hash,
@@ -400,7 +406,7 @@ async fn change_password(State(s): State<AppState>, ConnectInfo(peer): ConnectIn
         }
     };
     s.auth.note_success(peer.ip());
-    s.update_settings(|st| st.admin_password_hash = Some(hash))?;
+    s.save_password(hash)?;
     Ok(with_new_session(&s))
 }
 
@@ -2418,7 +2424,7 @@ pub(crate) async fn apply_pending_access(s: &AppState, except: Option<&str>, con
 /// redémarrage : tout de suite (en arrière-plan) si personne n'est connecté,
 /// sinon dès que Kyber redevient libre (`supervise_access`), ou à la première
 /// connexion de l'appareil (`stream_prepare`). Vrai si Kyber redémarre maintenant.
-async fn apply_accounts(s: &AppState, account: &str, device: &str, grant: bool) -> bool {
+pub(crate) async fn apply_accounts(s: &AppState, account: &str, device: &str, grant: bool) -> bool {
     s.pending_access.add(account, device, grant, s.service.run_id());
     let running = s.service.state().ok() == Some(service::ServiceState::Running);
     if running && kyber_busy(s, None).await {

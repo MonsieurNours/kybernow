@@ -363,7 +363,8 @@ final class BorrowFlow: ObservableObject {
             state = .waiting(host: waiting)
             return
         }
-        guard let loan else { return }
+        // Sans prêt : l'hôte a dit oui, l'ordinateur se prépare.
+        guard let loan else { state = .preparing; return }
         self.loan = loan
         state = .ready
     }

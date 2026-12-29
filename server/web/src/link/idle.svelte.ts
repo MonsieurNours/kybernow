@@ -66,6 +66,7 @@ export class SessionIdle {
       const left = reply.held ? null : (reply.ends_in ?? 0)
       this.endsAt = performance.now() + (left ?? 0) * 1000
       this.notice = { id: reply.id!, minutes: Math.floor(this.presence.idle() / 60_000), left }
+      this.presence.asked = true
       this.look()
     } else {
       this.clear()
@@ -80,6 +81,7 @@ export class SessionIdle {
 
   private clear() {
     this.notice = null
+    this.presence.asked = false
     this.quiet()
   }
 

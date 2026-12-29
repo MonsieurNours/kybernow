@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.vitrine
 
+import fr.leslignesclaires.kybernow.ui.home.HomeNotice
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.ui.connection.ConnectionScreen
@@ -74,7 +75,7 @@ internal fun tvScreens() = with(VitrineScreens) {
     add("tv.invite") { s, d -> Tv(s, listOf(d.friend(texts(), true)) + d.tv(texts()), solo = true) }
     add("tv.eteint") { s, d -> Tv(s, d.tv(texts()), 2) }
     add("tv.eteint.demande") { s, d -> Tv(s, d.tvAsleep(texts(), Dot.Waiting, WakeNote.Asked(d.name("studio"))), 2) }
-    add("tv.eteint.reussi") { s, d -> Tv(s, d.tv(texts(), awake = setOf("attic")), 2) }
+    add("tv.eteint.reussi") { s, d -> Tv(s, d.tv(texts(), awake = setOf("attic")), 2) { Box(Modifier.fillMaxSize()) { HomeNotice(texts().link("titles.wake.done", "n" to d.name("attic")), Form.Tv, 0.dp) } } }
     add("tv.muet.rien") { s, d -> Tv(s, d.tvAsleep(texts(), Dot.Warning, WakeNote.Silent(d.name("studio"))), 2) }
 }
 

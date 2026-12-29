@@ -33,6 +33,9 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         // Mises à jour par GitHub (update/Updates.kt) : oui partout, sauf la version Google Play.
         buildConfigField("boolean", "SELF_UPDATE", "true")
+        // Les liens que l'app ouvre (« kybernow://… ») : à part pour l'APK d'essai, sinon Android demanderait laquelle ouvrir.
+        buildConfigField("String", "LINK", "\"kybernow\"")
+        manifestPlaceholders["link"] = "kybernow"
         // APK d'essai (scripts/release-apk.sh --essai) : son nom dans « À propos » et au journal ; vide partout ailleurs.
         val trial = System.getenv("KYBERNOW_ESSAI").orEmpty().filter { it.isLetterOrDigit() || it in " .-_" }
         buildConfigField("String", "TRIAL", "\"$trial\"")
@@ -72,6 +75,8 @@ android {
             matchingFallbacks += "release"
             applicationIdSuffix = ".essai"
             versionNameSuffix = "-essai-0.90"
+            buildConfigField("String", "LINK", "\"kybernow-essai\"")
+            manifestPlaceholders["link"] = "kybernow-essai"
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("boolean", "SELF_UPDATE", "false")
             ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

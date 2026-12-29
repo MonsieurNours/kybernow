@@ -15,6 +15,7 @@ import fr.leslignesclaires.kybernow.core.Accounts
 import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.LendView
 import fr.leslignesclaires.kybernow.core.RelayFailure
+import fr.leslignesclaires.kybernow.core.StationOffer
 import fr.leslignesclaires.kybernow.model.Announced
 import fr.leslignesclaires.kybernow.model.BorrowedComputer
 import fr.leslignesclaires.kybernow.model.Decoders
@@ -28,15 +29,16 @@ import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.ui.AppModel
 import fr.leslignesclaires.kybernow.ui.BorrowStep
 import fr.leslignesclaires.kybernow.ui.FriendStatus
-import fr.leslignesclaires.kybernow.ui.rememberHdrScreen
 import fr.leslignesclaires.kybernow.ui.HostStatus
 import fr.leslignesclaires.kybernow.ui.RelayRefusal
-import fr.leslignesclaires.kybernow.core.StationOffer
 import fr.leslignesclaires.kybernow.ui.StationTask
 import fr.leslignesclaires.kybernow.ui.playstation.PsHdr
 import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
 import fr.leslignesclaires.kybernow.ui.playstation.PsHomeState
+import fr.leslignesclaires.kybernow.ui.rememberHdrScreen
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** Ce que l'accueil demande à l'app. */
 class HomeActions(
@@ -172,6 +174,8 @@ data class HomeState(
     val pairedPending: String? = null,
     /** Les comptes connectés : le bouton du compte (leur nom) et son menu, une rubrique par compte. */
     val accounts: List<AccountSummary> = emptyList(),
+    /** L'ordinateur réveillé d'ici qui vient de répondre : un avis bref. */
+    val woken: String? = null,
 )
 
 @Composable
@@ -187,6 +191,9 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
     val screen = remember { Screen.of(context) }
     val update by app.updates.state.collectAsState()
     val waking by model.waking.collectAsState()
+    // « {ordinateur} est en ligne », un court instant après un réveil.
+    var woken by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(model) { model.woken.collectLatest { woken = it; delay(3600); woken = null } }
     val wakeNotes by model.wakeNotes.collectAsState()
     val connecting by model.connecting.collectAsState()
     val refusals by model.refusals.collectAsState()
@@ -248,7 +255,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
         HomeState(
             hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, wakeNotes, connecting, refusals,
             borrowed, friends, borrowing, borrowErrors, known, lend, lendErrors, psState, hdr, origins, signingIn, watch, watchWord,
-            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries,
+            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken,
         ),
         actions, block,
     )

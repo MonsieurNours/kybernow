@@ -36,7 +36,7 @@ class Problems(private val t: Texts, private val name: String, private val home:
     )
 
     /** Éteint ou en veille, et l'on sait le réveiller. */
-    fun asleep(wake: () -> Unit) = Problem(who, t.link("errors.asleep.title"), t.link("errors.asleep.text"), acts = listOf(main(s("asleep.wake"), Icons.power, wake), back))
+    fun asleep(again: () -> Unit, wake: () -> Unit) = Problem(who, t.link("errors.asleep.title"), t.link("errors.asleep.text"), acts = listOf(main(s("asleep.wake"), Icons.power, wake), JourneyAct(s("common.tryAgain"), go = again), back), journal = true)
 
     /** Il répond, mais l'image n'arrive pas. */
     fun noPicture(again: () -> Unit) = Problem(
@@ -51,7 +51,7 @@ class Problems(private val t: Texts, private val name: String, private val home:
     fun remoteOff() = Problem(who, t.link("errors.remoteOff.title"), t.link("errors.remoteOff.text"), acts = listOf(main(s("common.backToHome"), go = home)))
 
     /** Sur un autre réseau, sans compte pour le joindre. */
-    fun away(account: () -> Unit) = Problem(who, t.link("errors.away.title"), t.link("errors.away.text"), acts = listOf(main(t.link("errors.away.action"), go = account), back))
+    fun away(again: () -> Unit, account: () -> Unit) = Problem(who, t.link("errors.away.title"), t.link("errors.away.text"), acts = listOf(main(t.link("errors.away.action"), go = account), JourneyAct(s("common.tryAgain"), go = again), back), journal = true)
 
     fun offline(again: () -> Unit) = Problem(who, t.link("errors.network.title"), t.link("errors.network.text"), acts = listOf(main(s("common.tryAgain"), go = again), back))
 

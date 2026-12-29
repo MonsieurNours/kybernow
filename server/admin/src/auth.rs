@@ -113,7 +113,8 @@ impl Auth {
     }
 
     /// Un essai manqué : au bout de cinq, l'adresse attend 30 s, puis le double à chaque fois.
-    pub fn note_failure(&self, ip: IpAddr) {
+    /// Rend le nombre d'essais qui restent avant l'attente.
+    pub fn note_failure(&self, ip: IpAddr) -> u32 {
         let mut failures = self.failures.lock().unwrap();
         let f = failures.entry(crate::relay::ip_key(ip)).or_default();
         f.count += 1;
@@ -124,6 +125,7 @@ impl Auth {
             f.locked_until = Some(Instant::now() + wait);
             tracing::warn!("{ip} : {} essais manqués, connexion bloquée {} s", f.count, wait.as_secs());
         }
+        LOCKOUT_AFTER.saturating_sub(f.count)
     }
 
     pub fn note_success(&self, ip: IpAddr) {
@@ -170,6 +172,12 @@ impl Auth {
         if !self.verify(current) {
             bail!(Msg::new("auth.wrongCurrentPassword"));
         }
+        self.replace_password(new)
+    }
+
+    /// Le mot de passe choisi dans l'installateur, à la place de celui tiré au
+    /// hasard : la route est réservée au jeton de l'installateur.
+    pub fn replace_password(&self, new: &str) -> Result<String> {
         let hash = hash_password(new)?;
         *self.password_hash.lock().unwrap() = Some(hash.clone());
         // Toutes les autres sessions sont fermées.

@@ -15,7 +15,7 @@ use serde::de::DeserializeOwned;
 
 /// `%APPDATA%\KyberNow` (dossier temporaire sans `APPDATA`).
 pub fn app_dir() -> PathBuf {
-    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("KyberNow")
+    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join(crate::space::FOLDER)
 }
 
 /// Un fichier de `%APPDATA%\KyberNow`.
