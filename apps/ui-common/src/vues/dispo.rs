@@ -1,0 +1,53 @@
+//! Le seul endroit qui dit ce qui est disponible. Une fonction dessinée dans les maquettes et pas encore développée, ou pas
+//! encore réunie, reste ici à `false` : la vitrine la montre, l'app jamais.
+
+use std::cell::Cell;
+
+/// Les fonctions de la refonte qui attendent leur moteur.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fonction {
+    /// 3 : la rangée « Jeux et apps » à l'accueil (PR 35).
+    Titres,
+    /// 4 : la connexion directe hors de chez soi.
+    ConnexionDirecte,
+    /// 5 : le modèle de manette vu par les jeux.
+    ManetteVue,
+    /// 6 : un appareil comme écran en plus.
+    EcranEnPlus,
+    /// 7 : continuer la session sur un autre appareil.
+    Continuer,
+    /// 8 : l'écran suit la fenêtre.
+    CommeLaFenetre,
+    /// 10 : l'image reçue, agrandie avec netteté.
+    Agrandissement,
+    /// 12 : la fin des sessions inactives.
+    Inactivite,
+    /// Changer d'ordinateur par une liste de travail (« Studio Méridien ») : les équipes du compte.
+    Listes,
+}
+
+thread_local! {
+    static VITRINE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// La vitrine montre tout, telle que dessinée.
+pub fn show_all(on: bool) {
+    VITRINE.set(on);
+}
+
+pub fn has(f: Fonction) -> bool {
+    if VITRINE.get() {
+        return true;
+    }
+    match f {
+        Fonction::Titres => false,
+        Fonction::ConnexionDirecte => false,
+        Fonction::ManetteVue => false,
+        Fonction::EcranEnPlus => false,
+        Fonction::Continuer => false,
+        Fonction::CommeLaFenetre => false,
+        Fonction::Agrandissement => false,
+        Fonction::Inactivite => false,
+        Fonction::Listes => true,
+    }
+}
