@@ -8,6 +8,9 @@ const seul = process.argv.slice(2).find((a) => !a.startsWith('-'))
 const serveur = await vite('apps/windows/ui')
 const chrome = await ouvreChrome()
 const p = await chrome.page()
+const cassees = []
+await p.d('Runtime.enable')
+p.sur('Runtime.exceptionThrown', (e) => cassees.push(e.exceptionDetails.exception?.description ?? e.exceptionDetails.text))
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 await p.d('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
 // Le pont avec l'app : `rep[commande]` répond ; `appels` garde ce qui est parti.
@@ -19,7 +22,7 @@ await p.d('Page.addScriptToEvaluateOnNewDocument', {
 const neuve = async () => {
   await p.va(serveur.url + 'essais.html')
   for (let i = 0; i < 400 && !(await p.js('!!window.essai')); i++) await pause(50)
-  assert.ok(await p.js('!!window.essai'), 'la page d’essai ne s’est pas chargée')
+  assert.ok(await p.js('!!window.essai'), `la page d’essai ne s’est pas chargée ${cassees.slice(0, 2)}`)
 }
 const bouton = async (texte) => {
   const ok = await p.js(`(() => { const b = [...document.querySelectorAll('button')].filter((x) => !x.closest('.kn-ghost') && x.textContent.trim() === ${JSON.stringify(texte)}).at(-1); if (!b || b.disabled) return false; b.click(); return true })()`)
