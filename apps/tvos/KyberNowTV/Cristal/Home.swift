@@ -103,10 +103,10 @@ struct TVHome: View {
             .onChange(of: "\(app.vitrineFocus ?? "")|\(main(hero))|\(board.index)|\(app.vitrineInstant ?? 0)", initial: true) { _, _ in
                 guard TVVitrine.on else { return }
                 tv.shown = app.vitrineFocus ?? main(hero)
-                (state.level, state.title, state.shift, state.deep) = (0, nil, 0, false)
+                (state.level, state.title, state.shift, state.deep, state.kept) = (0, nil, 0, false, nil)
                 focused(tv.shown!, true, hero: hero, place: place)
             }
-            .onChange(of: withTitles) { _, _ in if TVVitrine.on { focused(tv.shown ?? "", true, hero: hero, place: place) } }
+            .onChange(of: withTitles) { _, _ in if TVVitrine.on { state.kept = nil; focused(tv.shown ?? "", true, hero: hero, place: place) } }
             #endif
             .fullScreenCover(isPresented: Binding(get: { app.allTitles != nil }, set: { if !$0 { app.allTitles = nil } })) {
                 if let id = app.allTitles, let h = app.store.host(id) {
@@ -169,8 +169,11 @@ struct TVHome: View {
         if covered { state.back = state.last ?? board.hero.map(main); return }
         guard let wanted = state.back else { return }
         var held = 0
-        for i in 0 ..< 16 where held < 3 {
-            if i == 8, held == 0, let hero = board.hero { state.back = main(hero) }
+        // L'élément est parti pendant la fenêtre (un titre de moins, un ordinateur retiré).
+        if wanted.hasPrefix("ti-") || wanted == "tout", !holds(wanted), let hero = board.hero { state.back = main(hero) }
+        // La fenêtre s'en va en une demi-seconde ou plus : tvOS ne rend rien avant.
+        for i in 0 ..< 45 where held < 3 {
+            if i == 30, held == 0, let hero = board.hero { state.back = main(hero) }
             let id = state.back ?? wanted
             if focus == id { held += 1 } else { held = 0; focus = id }
             try? await Task.sleep(for: .milliseconds(60))

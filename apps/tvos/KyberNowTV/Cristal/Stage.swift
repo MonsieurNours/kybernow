@@ -56,6 +56,7 @@ final class StageDirector: ObservableObject {
     private var home = TVLayout().block(.home(titles: true))
     /// La place voulue par une page de connexion ou d'échec ; nil : celle de l'accueil.
     private var page: CrystalBlock.Place?
+    private var pageOwner: UUID?
     private var left: (() -> Void)?
 
     init() {
@@ -80,9 +81,11 @@ final class StageDirector: ObservableObject {
     }
 
     /// Une page prend le bloc à côté de son texte ; nil : il revient à l'accueil.
-    func pagePlace(_ p: CrystalBlock.Place?) {
-        guard !(p == nil && page == nil) else { return }
+    /// Une page qui s'en va après l'arrivée de la suivante (`owner`) ne lui reprend pas le bloc.
+    func pagePlace(_ p: CrystalBlock.Place?, owner: UUID) {
+        guard p != nil || (page != nil && owner == pageOwner) else { return }
         page = p
+        pageOwner = p == nil ? nil : owner
         // À côté d'un texte, le bloc est de face : il ne se tourne que vers « Se connecter ».
         if p != nil { driver.block.lean(x: 0, y: 0, now: still) }
         driver.show(scene, at: p ?? home, animated: false, glide: !still)

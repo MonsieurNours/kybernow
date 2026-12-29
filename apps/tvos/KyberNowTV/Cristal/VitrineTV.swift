@@ -94,7 +94,11 @@ enum TVVitrine {
         let french = LanguageChoice.effective == "fr"
         app.vitrineTile = HomeTile(id: "ps5", kind: .console, name: french ? "PS5 du salon" : "Living-room PS5", state: french ? "En veille" : "In rest mode", dot: .waiting, tint: .rubis, picture: d.image("v-jeu2.webp")) {}
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
-        if id.hasPrefix("bienvenue.") { app.vitrineHeader = ["compte"] }
+        if id.hasPrefix("bienvenue.") {
+            app.vitrineHeader = ["compte"]
+            // Cette suite montre un accueil sans favori ; tv.accueil les montre.
+            for t in app.titles.ordered(d.id("main")) where app.titles.isFavorite(t, of: d.id("main")) { app.titles.toggleFavorite(t, of: d.id("main")) }
+        }
         switch id {
         case "tv.accueil", "tv.accueil.connexion", "bienvenue.tele.h": break
         case "tv.accueil.titres": cover("valrouge")

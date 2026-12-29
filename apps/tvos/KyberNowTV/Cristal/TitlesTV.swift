@@ -376,6 +376,12 @@ struct TVAllTitles: View {
             if let note = titles.note(host.id) { KNText(note, .body(24), color: kn.muted).padding(.horizontal, 56 * u) }
         }
         .scrollIndicators(.hidden)
+        // Une dernière ligne plus courte : bas mène à son dernier titre, même sans rien juste dessous.
+        .onMoveCommand { way in
+            guard way == .down, let i = shown.firstIndex(where: { "ti-\($0.id)" == focus }), i / 8 < (shown.count - 1) / 8 else { return }
+            let from = focus
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { if focus == from { focus = "ti-\(shown[min(shown.count - 1, i + 8)].id)" } }
+        }
         .scrollPosition($position)
         .padding(.horizontal, -56 * u).padding(.top, 10 * u).padding(.bottom, 78 * u)
         .focusSection()

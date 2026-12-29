@@ -19,6 +19,7 @@ struct TVColumn<Content: View>: View {
     let focus: FocusState<String?>.Binding
     @ViewBuilder let content: () -> Content
     @State private var tv = TVFocus()
+    @State private var owner = UUID()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -43,7 +44,7 @@ struct TVColumn<Content: View>: View {
         .tvKeepsFocus(focus, first)
         .onExitCommand(perform: back)
         .onAppear {
-            stage.pagePlace(layout.block(small ? .small : .journey))
+            stage.pagePlace(layout.block(small ? .small : .journey), owner: owner)
             #if DEBUG
             if TVVitrine.on { tv.shown = first }
             #endif
@@ -51,7 +52,7 @@ struct TVColumn<Content: View>: View {
         #if DEBUG
         .onChange(of: first) { _, id in if TVVitrine.on { tv.shown = id } }
         #endif
-        .onDisappear { stage.pagePlace(nil) }
+        .onDisappear { stage.pagePlace(nil, owner: owner) }
     }
 }
 
