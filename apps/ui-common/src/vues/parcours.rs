@@ -210,8 +210,9 @@ impl Kit {
     }
     fn field(self, id: &str, label: &str, value: &str, o: Field) -> Html {
         html!(
-            "<label class=\"q-ch {}\"><span>{}</span><span class=\"q-in\"><input data-ch=\"{}\" data-a=\"champ\" data-v=\"{}\" type=\"{}\" data-valeur=\"{}\" class=\"{}\" placeholder=\"{}\">{}</span><small role=\"status\">{}</small></label>",
+            "<label class=\"q-ch {}\"><span>{}</span><span class=\"q-in\"><input data-nom=\"{}\" data-ch=\"{}\" data-a=\"champ\" data-v=\"{}\" type=\"{}\" data-valeur=\"{}\" class=\"{}\" placeholder=\"{}\">{}</span><small role=\"status\">{}</small></label>",
             if o.error.is_empty() { "" } else { "faux" },
+            label,
             label,
             id,
             id,

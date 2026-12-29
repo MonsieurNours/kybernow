@@ -120,6 +120,12 @@ impl Ui {
         self.step_text(field, |t| *t = text.to_string());
     }
 
+    /// Ce qu'un champ contient déjà.
+    pub(super) fn step_value(&self, field: &str) -> String {
+        let Some(f) = self.journey.as_ref().map(|j| &j.form) else { return String::new() };
+        match field { "u" => &f.user, "p" => &f.password, "adr" => &f.address, "lien" => &f.link, "rel" => &f.relay, "prenom" => &f.first_name, "code" => &f.code, _ => return String::new() }.clone()
+    }
+
     pub(super) fn step_text(&mut self, field: &str, change: impl FnOnce(&mut String)) {
         if self.on_sheet() { return self.console_text(field, change) }
         if self.mode == Mode::Lend { return self.loan_text(field, change) }

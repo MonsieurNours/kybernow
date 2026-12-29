@@ -4,6 +4,7 @@
 
 pub mod bloc;
 pub mod boitier;
+mod clavier;
 mod consoles;
 #[cfg(test)]
 mod essais;
@@ -328,6 +329,8 @@ pub struct Ui {
     pub os: bool,
     /// L'app s'ouvre : `Some(None)`, le bloc éteint attend d'être prêt ; `Some(Some(t))`, il s'allume depuis `t`.
     dawn: Option<Option<f64>>,
+    /// Le clavier à l'écran, ouvert pour un champ.
+    typing: Option<clavier::Typing>,
     /// KyberNow Link OS a l'écran : démarrage, premier réglage, réglages du boîtier.
     pub case: Option<boitier::Case>,
     /// Pixels par point.
@@ -418,6 +421,7 @@ impl Ui {
             os: false,
             case: None,
             dawn: None,
+            typing: None,
             scale: 1.0,
             size,
             world,
@@ -1054,6 +1058,10 @@ impl Ui {
             return;
         }
         if self.mode == Mode::Journey && self.top().is_none() {
+            if name == "champ" && !self.desk() {
+                self.type_in(value, win);
+                return;
+            }
             if !self.step_act(name, value) {
                 self.orders.push(Order::Step { act: name.into(), value: value.into() });
             }
@@ -1199,6 +1207,10 @@ impl Ui {
             return;
         }
         if self.mode == Mode::Session {
+            return;
+        }
+        if self.typing.is_some() {
+            self.typing_event(e, win);
             return;
         }
         // Un geste pendant l'ouverture : l'accueil est là tout de suite.
@@ -1401,6 +1413,8 @@ impl Ui {
             }
             Key::Back if typing => match self.step_field(win) { Some(f) => self.step_text(&f, |s| { s.pop(); }), None => self.erase() },
             Key::Escape | Key::Back => self.back(win),
+            // Le champ d'un parcours : son clavier, à la croix.
+            Key::Enter if typing && self.mode == Mode::Journey && self.top().is_none() => if let Some(f) = self.step_field(win).filter(|_| !repeat) { self.type_in(&f, win) },
             Key::Enter if !typing => {
                 if repeat || here == NONE { return }
                 let id = win.dom.nodes[here].attr("data-id").unwrap_or("").to_string();
@@ -1720,6 +1734,8 @@ impl Ui {
             let items = match self.mode { Mode::Journey => ".q-col>*,.q-m .q-ban", Mode::Console => ".l-col>*,.l-bas>*,.g-reg nav>*,.g-pg>*", _ => ".h-col>*,.h-act>*" };
             body = body.replacen("<div ", &format!("<div data-mouv=\"passe\" data-t=\"{t}\" data-sens=\"{}\" data-items=\"{items}\" ", if back { -1 } else { 1 }), 1);
         }
+        if self.mode != Mode::Journey { self.typing = None }
+        let typing = self.typing_html();
         let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
         let grown = self.grown.as_ref().map(|(r, p, t)| html!("<img class=\"grandit\" src=\"{}\" data-mouv=\"grandit\" data-t=\"{}\" data-de=\"{} {} {} {}\"></img>", p, t, r[0], r[1], r[2], r[3]));
         let toast = self.toast.as_ref().map(|t| vue::toast(t.icon, &t.text, t.closing.unwrap_or(t.since), t.closing.is_some()));
@@ -1727,7 +1743,7 @@ impl Ui {
             let (s, x, y) = (f.to[2], f.to[0] - f.to[2] / 2.0, f.to[1] - f.to[2] / 2.0);
             html!("<div class=\"envol\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\" data-mouv=\"envol\" data-t=\"{}\" data-fin=\"{}\" data-de=\"{} {} {} {}\"><img src=\"{}\"></img></div>", x, y, s, s, f.since, f.dropped.map_or(String::new(), |d| d.to_string()), f.from[0], f.from[1], f.from[2], f.from[3], f.cover)
         });
-        html!("{}{}{}{}{}", Html(body), grown, flight, vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" }), toast)
+        html!("{}{}{}{}{}{}", Html(body), typing, grown, flight, vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" }), toast)
     }
 
     /// Le gabarit de l'écran, à cette heure.

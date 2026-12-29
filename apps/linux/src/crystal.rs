@@ -459,13 +459,13 @@ impl Crystal {
 
     /// Une touche de manette, ou une touche du clavier qui y ressemble.
     pub fn nav(&mut self, app: &mut App, n: Nav, win: &mut Window, now: f64) -> Vec<Action> {
-        if self.ui.case.is_some() {
-            use kybernow_ui::vues::manette::Button;
-            let b = match n { Nav::Add => Some(Button::X), Nav::Options => Some(Button::Y), Nav::Menu => Some(Button::Start), _ => None };
-            if let Some(b) = b {
+        // Un clavier à l'écran, ou les réglages d'un boîtier : X, Y et Start sont à lui.
+        if let Some(b) = pad_button(n) {
+            if self.ui.case.is_some() {
                 self.ui.case_button(b);
                 return Vec::new();
             }
+            if self.ui.typing_button(b) { return Vec::new() }
         }
         let key = match n {
             Nav::Up => Key::Up,
@@ -509,6 +509,12 @@ impl Crystal {
         }
         acts
     }
+}
+
+/// Le bouton de la manette derrière un raccourci de l'accueil.
+fn pad_button(n: Nav) -> Option<kybernow_ui::vues::manette::Button> {
+    use kybernow_ui::vues::manette::Button;
+    Some(match n { Nav::Add => Button::X, Nav::Options => Button::Y, Nav::Menu => Button::Start, _ => return None })
 }
 
 /// L'échec, et la page qui le dit.
