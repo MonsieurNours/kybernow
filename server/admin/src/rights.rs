@@ -40,6 +40,7 @@ use sha2::{Digest, Sha256};
 use crate::AppState;
 use crate::activity::Device;
 use crate::api::Refusal;
+use crate::cut::{self, Why};
 use crate::display::now_secs;
 use crate::i18n::Msg;
 use crate::invites::Invite;
@@ -51,7 +52,7 @@ pub const FILE: &str = "device-rights.json";
 
 /// Un appareil retiré est refusé par Kyber pendant ce temps après la coupure
 /// de sa session ; renouvelé tant que Kyber n'a pas relu ses comptes.
-const BAN_SECONDS: u64 = 130;
+pub(crate) const BAN_SECONDS: u64 = 130;
 const BAN_AGAIN: Duration = Duration::from_secs(60);
 
 /// Un accès d'invitation jamais utilisé garde sa place ce temps : la réponse
@@ -1085,6 +1086,13 @@ pub fn set_role(s: &AppState, id: &str, role: Role, by: Option<&Caller>, shown: 
     if let (Target::KyberNow(entry), Role::Trusted, Some(key)) = (&subject.target, role, shown) {
         s.accounts.adopt_key(entry, key);
     }
+    if withdrawn {
+        let who = match &subject.target {
+            Target::Account(a) => cut::Who::Account(a.clone()),
+            Target::KyberNow(entry) => cut::Who::Entry(entry.clone()),
+        };
+        cut::soon(s, who, Why::RightLost);
+    }
     tracing::info!("droits : {name} devient {}", role.as_str());
     let who = by.map(|c| c.name(s));
     let msg = match (role, who) {
@@ -1127,8 +1135,8 @@ pub fn answer_review(s: &AppState, trusted: &[String]) -> Result<(), Refusal> {
 
 /// Coupe tout de suite les sessions de ce compte dans Kyber, qui le refuse le
 /// temps que son dernier jeton expire. Rend vrai si Kyber l'a fait.
-pub async fn cut_in_kyber(s: &AppState, user: &str) -> bool {
-    let body = json!({ "user": user, "ban_seconds": BAN_SECONDS });
+pub async fn cut_in_kyber(s: &AppState, user: &str, ban_seconds: u64) -> bool {
+    let body = json!({ "user": user, "ban_seconds": ban_seconds });
     match crate::kyber_proxy::kyber_call(s, axum::http::Method::POST, "/kybernow/close", Some(body)).await {
         Ok((status, v)) if status.is_success() => {
             let closed = v["closed"].as_u64().unwrap_or(0);
@@ -1148,31 +1156,16 @@ pub async fn cut_in_kyber(s: &AppState, user: &str) -> bool {
     }
 }
 
-/// Ce compte ne se connecte plus : sa session finit maintenant, sur le réseau
-/// comme par le relais. `persist` : son compte est supprimé, Kyber le connaît
-/// jusqu'à son redémarrage ; il est tenu à l'écart jusque-là ([`hold_cuts`]).
-pub async fn cut(s: &AppState, user: &str, persist: bool) {
-    end_here(s, user).await;
-    if persist {
-        s.rights.cuts.lock().unwrap().insert(user.to_string(), Some(Instant::now()));
-    }
-    // Hors du fil de la requête : Kyber arrêté met 4 s à ne pas répondre.
-    let (s, user) = (s.clone(), user.to_string());
-    tokio::spawn(async move {
-        if !cut_in_kyber(&s, &user).await
-            && let Some(at) = s.rights.cuts.lock().unwrap().get_mut(&user)
-        {
-            // Pas coupé : nouvel essai au prochain passage.
-            *at = None;
-        }
-    });
+/// Kyber n'a pas répondu : ce compte supprimé reste à couper ([`hold_cuts`]).
+pub(crate) fn hold(s: &AppState, user: &str, done: bool) {
+    s.rights.cuts.lock().unwrap().insert(user.to_string(), done.then(Instant::now));
 }
 
 /// Ce qu'Admin lui-même tient ouvert pour ce compte.
-async fn end_here(s: &AppState, user: &str) {
+pub(crate) async fn end_here(s: &AppState, user: &str) {
     s.relay.revoke_consoles_of(|holder| holder == user);
+    s.relay.revoke_account(user, None);
     if let Some(live) = s.activity.live().filter(|l| l.user == user) {
-        s.relay.revoke_device(&live.device_id);
         if s.share.hosted_by(&live.device_id) {
             crate::share_api::close_share(s).await;
         }
@@ -1198,8 +1191,8 @@ pub async fn hold_cuts(s: &AppState) {
     };
     for user in due {
         end_here(s, &user).await;
-        let done = cut_in_kyber(s, &user).await;
-        s.rights.cuts.lock().unwrap().insert(user, done.then(Instant::now));
+        let done = cut_in_kyber(s, &user, BAN_SECONDS).await;
+        hold(s, &user, done);
     }
 }
 
@@ -1215,6 +1208,6 @@ pub async fn drop_account(s: &AppState, account: &str, device: &str) -> Result<(
     // Kyber relancé entre les deux a encore lu ce compte.
     s.pending_access.add(account, device, false, s.service.run_id());
     s.rights.forget(account);
-    cut(s, account, true).await;
+    cut::access(s, &cut::Who::Account(account.to_string()), Why::Removed).await;
     Ok(())
 }

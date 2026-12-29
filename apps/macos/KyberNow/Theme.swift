@@ -579,62 +579,6 @@ struct GhostButton: ButtonStyle {
     }
 }
 
-/// Sélecteur à segments : verre, choix souligné de Spectre, éclair au changement.
-struct Segmented<Value: Hashable>: View {
-    let options: [(Value, String)]
-    @Binding var selection: Value?
-    var disabled: Set<Value> = []
-    var icons: [Value: String] = [:]
-    var height: CGFloat = 34
-    var fill = false
-    @State private var flash: Value?
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options, id: \.0) { value, label in
-                let on = selection == value
-                let off = disabled.contains(value)
-                Button {
-                    guard !off, selection != value else { return }
-                    selection = value
-                    flash = value
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { if flash == value { flash = nil } }
-                } label: {
-                    HStack(spacing: 8) {
-                        if let icon = icons[value] {
-                            Icon(icon, size: 17).foregroundStyle(on ? Theme.accent : off ? Theme.ghost : Theme.muted)
-                        }
-                        Text(label)
-                    }
-                    .font(Theme.sans(13.5, .semibold))
-                    .padding(.horizontal, fill ? 0 : 15)
-                    .frame(maxWidth: fill ? .infinity : nil)
-                    .frame(height: height)
-                    .background {
-                        if on {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(Color.white.opacity(0.08))
-                                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.1)))
-                                .overlay(alignment: .bottom) {
-                                    Rectangle().fill(Theme.accent).frame(height: 2).padding(.horizontal, 6)
-                                }
-                                .neon(flash == value ? .flash : .off)
-                        }
-                    }
-                    .foregroundStyle(off ? Theme.ghost : on ? Theme.text : Theme.muted)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(off)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-        .padding(4)
-        .glass(11)
-        .animation(.easeOut(duration: 0.15), value: selection)
-    }
-}
-
 /// Interrupteur : Spectre quand il est activé.
 struct Switch: View {
     @Binding var isOn: Bool
@@ -658,29 +602,6 @@ struct Switch: View {
     }
 }
 
-/// Carte de réglages (icône, titre, contenu).
-struct SettingsCard<Content: View>: View {
-    let icon: String
-    let title: String
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Icon(icon, size: 18)
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 32, height: 32)
-                    .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                Text(title).font(Theme.display(17, .semibold)).foregroundStyle(Theme.text)
-            }
-            content
-        }
-        .padding(22)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .glass(Theme.radiusCard, tint: 0.55)
-    }
-}
-
 /// Encadré d'information, d'avertissement ou d'alerte.
 struct Notice: View {
     enum Kind { case info, warn, danger }
@@ -700,47 +621,6 @@ struct Notice: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(kind == .info ? Color.white.opacity(0.03) : kind == .warn ? Theme.warnBg : Theme.dangerBg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(kind == .info ? Color.white.opacity(0.08) : kind == .warn ? Theme.warnLine : Theme.dangerLine))
-    }
-}
-
-/// Pastille d'état d'un ordinateur. Le point porte l'état, le texte le précise ;
-/// le signal n'y apparaît jamais.
-struct StatusPill: View {
-    let online: Bool?
-    let text: String
-    @State private var pulse = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 9) {
-            ZStack {
-                if online == true {
-                    Circle().fill(Theme.ok)
-                    Circle().stroke(Theme.ok.opacity(pulse ? 0 : 0.5), lineWidth: pulse ? 6 : 1)
-                } else if online == nil {
-                    Circle().fill(Theme.text2).opacity(pulse ? 0.35 : 1)
-                } else {
-                    Circle().strokeBorder(Theme.faint, lineWidth: 1.2)
-                }
-            }
-            .frame(width: 7, height: 7)
-            Text(text).font(Theme.sans(13))
-        }
-        .padding(.leading, 10).padding(.trailing, 12)
-        .frame(height: 30)
-        .glass(15)
-        .foregroundStyle(online == false ? Theme.faint : Theme.text)
-        // Quelques pulsations à chaque changement d'état, puis le point se tient
-        // tranquille (en ligne : l'onde s'éteint ; recherche : le point revient plein).
-        .onChange(of: online, initial: true) { _, now in
-            pulse = false
-            guard !reduceMotion else { return }
-            if now == nil {
-                Theme.breathe(half: 1.2, breaths: 4) { pulse = $0 }
-            } else if now == true {
-                withAnimation(.easeOut(duration: 2.4).repeatCount(3, autoreverses: false)) { pulse = true }
-            }
-        }
     }
 }
 

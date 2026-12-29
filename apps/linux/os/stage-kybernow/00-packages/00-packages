@@ -19,3 +19,5 @@ mesa-vulkan-drivers
 vulkan-tools
 minisign
 python3
+fonts-dejavu-core
+fonts-droid-fallback
