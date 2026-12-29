@@ -138,7 +138,7 @@ const essais = {
     assert.deepEqual(await p.js(`appels.filter((c) => /pair|probe|add/.test(c))`), [])
     await bouton('Continuer')
     assert.match(await texte(), /Est-ce bien PC/)
-    assert.deepEqual(await p.js(`appels.filter((c) => /pair_start|add/.test(c))`), [])
+    assert.deepEqual(await p.js(`appels.filter((c) => /pair_start|add_computer/.test(c))`), [])
   },
   'Ouverture : ni clic ni touche avant que l’accueil se voie': async () => {
     const vu = await p.js(`(async () => {

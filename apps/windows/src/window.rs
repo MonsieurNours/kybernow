@@ -1768,6 +1768,7 @@ fn register_classes() -> windows::core::Result<()> {
     }
     unsafe {
         let instance = GetModuleHandleW(None)?;
+        let (icon, small) = crate::shell::window_icons(instance.into());
         let screen = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             style: CS_HREDRAW | CS_VREDRAW,
@@ -1775,6 +1776,8 @@ fn register_classes() -> windows::core::Result<()> {
             hInstance: instance.into(),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
+            hIcon: icon,
+            hIconSm: small,
             lpszClassName: w!("KyberNowSession"),
             ..Default::default()
         };
