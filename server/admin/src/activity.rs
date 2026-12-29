@@ -106,6 +106,10 @@ pub struct Live {
     /// sauf si elle est passée d'un appareil à l'autre ([`Activity::renamed`]).
     #[serde(skip)]
     pub kyber_name: String,
+    /// Donné à l'app à l'ouverture (`prepare`), et à elle seule : elle prouve
+    /// ainsi, avec sa clé, que cette session est la sienne ([`Activity::prove_live`]).
+    #[serde(skip)]
+    pub secret: String,
     pub started_at: u64,
     pub mode: Option<ModeInfo>,
     /// Modes des écrans de la session quand elle en a plusieurs (le
@@ -344,6 +348,7 @@ impl Activity {
             entry: None,
             key: None,
             kyber_name: user.to_string(),
+            secret: hex::encode(rand::random::<[u8; 16]>()),
             started_at: now,
             mode,
             screens: screens.clone(),
@@ -449,6 +454,14 @@ impl Activity {
     pub fn owned_by(&self, device_id: &str, entry: Option<String>, key: Option<String>) {
         if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
             (live.entry, live.key) = (entry, key);
+        }
+    }
+
+    /// L'app en session montre le secret reçu à son ouverture : sa clé, une fois
+    /// pour toutes, pour cette session.
+    pub fn prove_live(&self, user: &str, secret: &str, key: &str) {
+        if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.user == user && crate::lend::same(secret, &l.secret)) {
+            live.key.get_or_insert_with(|| key.to_string());
         }
     }
 

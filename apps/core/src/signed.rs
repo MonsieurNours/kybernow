@@ -22,8 +22,6 @@ pub(crate) struct Challenge {
 
 impl Console {
     /// `path` : sans la barre du début (« api/… »), comme pour les autres appels.
-    /// Servira à la connexion directe et aux appareils proches.
-    #[allow(dead_code)]
     pub(crate) fn signed_call(&self, context: &str, method: &str, path: &str, body: Option<&Value>, within: Duration) -> Result<Answer> {
         let body = body.map(|b| b.to_string().into_bytes()).unwrap_or_default();
         let once = || self.retry_on_refused_token(|| self.signed_once(context, method, path, &body, within));

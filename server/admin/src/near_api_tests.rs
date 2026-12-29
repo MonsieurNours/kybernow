@@ -1,0 +1,228 @@
+use axum::http::Method;
+use base64::Engine;
+use kybernow_tunnel::device::{CHALLENGE_HEADER, Call, DeviceKey, PROOF_HEADER};
+
+use super::*;
+use crate::cut;
+use crate::rights_tests::{Path as Way, Station, basic, call, refused, station};
+
+const PRINT: &str = "sha256:AB:CD";
+const NEAR: &str = "/api/stream/near";
+const ASKS: &str = "/api/stream/near/asks";
+
+fn ready() -> Station {
+    let mut st = station();
+    std::sync::Arc::get_mut(&mut st.s.0).unwrap().tls_fingerprint = Some(PRINT.into());
+    st.s.near.offer(vec![What::Screen, What::Session]);
+    st
+}
+
+/// Un appareil : sa clé, et le compte sous lequel il vient.
+struct Phone {
+    key: DeviceKey,
+    user: &'static str,
+}
+
+impl Phone {
+    fn new(seed: u8, user: &'static str) -> Phone {
+        Phone { key: DeviceKey::from_seed(&[seed; 32]).unwrap(), user }
+    }
+    fn id(&self) -> String {
+        party_id(self.user, &base64::engine::general_purpose::STANDARD.encode(self.key.public()))
+    }
+    async fn signed(&self, s: &AppState, way: Way, method: Method, path: &str, body: &str) -> HeaderMap {
+        let mut h = basic(self.user);
+        let ask = json!({ "key": base64::engine::general_purpose::STANDARD.encode(self.key.public()) }).to_string();
+        let (code, v) = call(s, way, &Method::POST, "/api/device/challenge", &h, &ask).await;
+        assert_eq!(code, StatusCode::OK, "{v}");
+        let challenge = v["challenge"].as_str().unwrap();
+        let what = Call { context: CONTEXT, station: PRINT, challenge, number: 1, method: method.as_str(), path, body: body.as_bytes() };
+        h.insert(PROOF_HEADER, self.key.call_proof(&what).parse().unwrap());
+        h.insert(CHALLENGE_HEADER, format!("{challenge}.1").parse().unwrap());
+        h
+    }
+    async fn call(&self, s: &AppState, method: Method, path: &str, body: &str) -> (StatusCode, Value) {
+        let h = self.signed(s, Way::Lan, method.clone(), path, body).await;
+        call(s, Way::Lan, &method, path, &h, body).await
+    }
+    async fn hello(&self, s: &AppState, more: &str) -> Value {
+        let body = format!(r#"{{"device":{{"id":"x","name":"Annoncé"}},"screen":{{"width":2752,"height":2064,"refresh":120}},"can":["screen","session","hologramme"]{more}}}"#);
+        let (code, v) = self.call(s, Method::POST, NEAR, &body).await;
+        assert_eq!(code, StatusCode::OK, "{v}");
+        v
+    }
+    async fn ask(&self, s: &AppState, body: Value) -> (StatusCode, Value) {
+        self.call(s, Method::POST, ASKS, &body.to_string()).await
+    }
+}
+
+fn session_of(s: &AppState, user: &str) -> String {
+    let info = DeviceInfo { id: format!("id-{user}"), name: format!("Appareil de {user}"), ..Default::default() };
+    s.activity.begin(Some(info), user, None, None);
+    s.activity.live().unwrap().secret
+}
+
+/// Deux appareils de comptes à eux, qui ne se voient pas d'abord.
+#[tokio::test]
+async fn se_proposer_puis_etre_accepte() {
+    let st = ready();
+    let s = &st.s;
+    let (tab, mac) = (Phone::new(1, "added"), Phone::new(2, "trusted"));
+    let secret = session_of(s, "trusted");
+    tab.hello(s, "").await;
+    // En session, mais rien ne prouve encore que c'est lui : personne ne peut répondre.
+    mac.hello(s, "").await;
+    let (code, v) = tab.ask(s, json!({ "what": "screen" })).await;
+    assert_eq!((code, v["code"].as_str()), (StatusCode::CONFLICT, Some("cannot_answer")), "{v}");
+    assert!(v["error"].as_str().unwrap().contains("Appareil de trusted"), "une phrase qui le nomme : {v}");
+    let seen = mac.hello(s, &format!(r#","list":true,"session":"{secret}""#)).await;
+    assert_eq!(seen["devices"], json!([]), "un appareil dont on ne sait pas à qui il est : {seen}");
+    // L'attente du Mac répond dès que la demande arrive.
+    let waiting = format!(r#","session":"{secret}","tag":{}"#, seen_tag(&mac, s, &secret).await);
+    let started = Instant::now();
+    let (news, (code, asked)) = tokio::join!(mac.hello(s, &waiting), async {
+        tokio::time::sleep(Duration::from_millis(80)).await;
+        tab.ask(s, json!({ "what": "screen", "place": "left" })).await
+    });
+    assert!(started.elapsed() < Duration::from_secs(5), "sans attendre la fin");
+    assert_eq!((code, &news["ask"]["adds"], news["ask"]["place"].as_str()), (StatusCode::OK, &json!(true), Some("left")), "{news} {asked}");
+    let uri = format!("{ASKS}/{}/accept", asked["id"].as_str().unwrap());
+    let (code, _) = tab.call(s, Method::POST, &uri, "{}").await;
+    assert_eq!(code, StatusCode::NOT_FOUND, "on n'accepte pas pour l'autre");
+    let (code, _) = mac.call(s, Method::POST, &uri, r#"{"keep":true}"#).await;
+    assert_eq!(code, StatusCode::OK);
+    let ready = tab.hello(s, "").await;
+    assert_eq!(ready["asked"][0]["ticket"].as_str().map(str::len), Some(64), "{ready}");
+    // L'accord se lit des deux côtés, dans Admin, et se retire.
+    let (_, mine) = tab.call(s, Method::GET, "/api/stream/near/consents", "").await;
+    assert_eq!((mine["consents"][0]["use"].as_str(), &mine["consents"][0]["given"]), (Some("adds"), &json!(false)), "{mine}");
+    let uri = format!("/api/stream/near/consents/{}", mine["consents"][0]["id"].as_str().unwrap());
+    assert_eq!(Phone::new(3, "legacy").call(s, Method::DELETE, &uri, "").await.0, StatusCode::NOT_FOUND);
+    assert_eq!(tab.call(s, Method::DELETE, &uri, "").await.0, StatusCode::OK);
+    assert_eq!(tab.hello(s, "").await["asked"][0]["end"], "stopped", "ce qu'il permettait s'arrête");
+}
+
+async fn seen_tag(p: &Phone, s: &AppState, secret: &str) -> Value {
+    p.hello(s, &format!(r#","session":"{secret}""#)).await["tag"].clone()
+}
+
+/// Ce que montre la Station n'est pas ce que l'appareil annonce.
+#[tokio::test]
+async fn un_nom_annonce_ne_remplace_pas_celui_que_l_on_connait() {
+    let st = ready();
+    let s = &st.s;
+    Phone::new(1, "added").hello(s, "").await;
+    let known = s.rights.name_of("added").unwrap();
+    let news = s.near.news(None, &[What::Screen], true, Instant::now());
+    assert_eq!(news["devices"][0]["name"], known.as_str());
+    // Deux appareils du même compte, à deux clés : deux appareils.
+    Phone::new(9, "added").hello(s, "").await;
+    let news = s.near.news(None, &[What::Screen], true, Instant::now());
+    assert_eq!(news["devices"].as_array().unwrap().len(), 2);
+    assert!(news["devices"][0]["code"].is_string(), "même nom : le code les distingue : {news}");
+}
+
+/// Sans clé, avec celle d'un autre, rejoué, pour une autre route : refusé, et rien ne se voit.
+#[tokio::test]
+async fn la_cle_se_prouve_a_chaque_appel() {
+    let st = ready();
+    let s = &st.s;
+    let p = Phone::new(1, "added");
+    let body = r#"{"device":{"id":"x","name":"x"},"can":["screen"]}"#;
+    let (code, v) = call(s, Way::Lan, &Method::POST, NEAR, &basic("added"), body).await;
+    assert_eq!((code, v["code"].as_str()), (StatusCode::UNAUTHORIZED, Some("challenge")));
+    let h = p.signed(s, Way::Lan, Method::POST, NEAR, body).await;
+    let try_ = |h: HeaderMap, path: &'static str, body: &'static str| async move { call(s, Way::Lan, &Method::POST, path, &h, body).await.0 };
+    assert!(!try_(h.clone(), ASKS, r#"{"what":"screen"}"#).await.is_success(), "une autre route, un autre corps");
+    let mut other = h.clone();
+    other.insert("authorization", basic("trusted")["authorization"].clone());
+    assert!(!try_(other, NEAR, body).await.is_success(), "un autre compte");
+    assert_eq!(try_(h.clone(), NEAR, body).await, StatusCode::OK);
+    assert!(!try_(h, NEAR, body).await.is_success(), "rejoué");
+}
+
+/// Chaque route, chaque rôle, chaque voie : le réseau et le tunnel des apps,
+/// jamais une page du relais, jamais un appareil venu par une invitation.
+#[tokio::test]
+async fn les_voies_et_les_roles() {
+    let st = ready();
+    let s = &st.s;
+    let body = r#"{"device":{"id":"x","name":"x"},"what":"screen","leaving":true}"#;
+    let mut routes = 0;
+    for route in crate::routes::ROUTES.iter().filter(|r| r.need == crate::routes::Need::Near) {
+        routes += 1;
+        let uri = crate::routes::tests::sample(route.path);
+        for (user, allowed) in [("added", true), ("legacy", true), ("trusted", true), ("invited", false)] {
+            let p = Phone::new(1, user);
+            for (way, open) in [(Way::Lan, true), (Way::Tunnel, true), (Way::Page, false)] {
+                // Le défi vient toujours par le réseau : seule la voie de l'appel change.
+                let h = p.signed(s, Way::Lan, route.method.clone(), &uri, body).await;
+                let (code, v) = call(s, way, &route.method, &uri, &h, body).await;
+                assert_eq!(!refused(code), allowed && open, "{user} {way:?} {uri} : {code} {v}");
+            }
+        }
+    }
+    assert_eq!(routes, 5);
+}
+
+#[tokio::test]
+async fn rien_quand_l_ordinateur_ne_sait_pas_ou_est_prete() {
+    let st = ready();
+    let s = &st.s;
+    s.near.offer(vec![]);
+    assert_eq!(info(s), Value::Null);
+    let p = Phone::new(1, "added");
+    p.hello(s, "").await;
+    assert_eq!(p.ask(s, json!({ "what": "screen" })).await.1["code"], "unable");
+    s.near.offer(vec![What::Screen]);
+    assert_eq!(info(s), json!({ "can": ["screen"] }));
+    assert_eq!(p.ask(s, json!({ "what": "session", "to": p.id() })).await.1["code"], "unable", "pas proposé");
+    assert_eq!(p.ask(s, json!({ "what": "screen" })).await.0, StatusCode::OK);
+}
+
+/// Tous les cas qui retirent un accès, pour un appareil qui a une demande acceptée.
+#[tokio::test]
+async fn chaque_retrait_coupe_les_appareils_proches() {
+    let cases = [
+        (Who::Account("added".into()), Why::Removed, true, true),
+        (Who::Account("added".into()), Why::Blocked, true, true),
+        (Who::Account("added".into()), Why::RightLost, true, false),
+        (Who::Account("legacy".into()), Why::Removed, false, false),
+        (Who::Entry("autre".into()), Why::Blocked, false, false),
+        (Who::KyberNow, Why::Off, false, false),
+        (Who::Away, Why::Off, false, false),
+        (Who::Relay, Why::RelayChanged, false, false),
+        (Who::Everyone, Why::Lent, true, false),
+    ];
+    for (who, why, ends, forgets) in cases {
+        let st = ready();
+        let s = &st.s;
+        let (tab, mac) = (Phone::new(1, "added"), Phone::new(2, "trusted"));
+        let secret = session_of(s, "trusted");
+        tab.hello(s, "").await;
+        mac.hello(s, &format!(r#","session":"{secret}""#)).await;
+        let (_, asked) = tab.ask(s, json!({ "what": "screen" })).await;
+        let uri = format!("{ASKS}/{}/accept", asked["id"].as_str().unwrap());
+        mac.call(s, Method::POST, &uri, r#"{"keep":true}"#).await;
+        cut::access(s, &who, why).await;
+        let left = s.near.news(Some(&tab.id()), &[], false, Instant::now());
+        assert_eq!(left["asked"][0]["end"] == "stopped", ends, "{who:?} {why:?} : {left}");
+        assert_eq!(s.near.consents(None) == json!([]), forgets, "{who:?} {why:?}");
+    }
+}
+
+/// Qui vient par le relais s'arrête quand l'accès de loin se coupe ; les autres, non.
+#[tokio::test]
+async fn couper_le_relais_n_arrete_que_ceux_qui_y_passent() {
+    let st = ready();
+    let s = &st.s;
+    let (far, near) = (Phone::new(1, "added"), Phone::new(2, "trusted"));
+    let body = r#"{"device":{"id":"x","name":"x"},"screen":{"width":1920,"height":1080,"refresh":60},"can":["screen"]}"#;
+    let h = far.signed(s, Way::Tunnel, Method::POST, NEAR, body).await;
+    assert_eq!(call(s, Way::Tunnel, &Method::POST, NEAR, &h, body).await.0, StatusCode::OK);
+    near.hello(s, "").await;
+    cut::access(s, &Who::Away, Why::Off).await;
+    let left = s.near.news(None, &[What::Screen], true, Instant::now());
+    let ids: Vec<&str> = left["devices"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, [near.id()]);
+}
