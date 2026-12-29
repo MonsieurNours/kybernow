@@ -20,7 +20,9 @@ sealed interface Control {
     /** Une valeur qui se glisse, de [from] à [to]. [log] : la course suit le logarithme. [back] : revenir à celle du profil. */
     class Level(
         val value: Int, val from: Int, val to: Int, val step: Int, val unit: String, val log: Boolean = false, val who: String = "", val back: Pair<String, () -> Unit>? = null,
-        val limit: Int? = null, val go: (Int) -> Unit,
+        val limit: Int? = null,
+        /** Comment la valeur s'écrit ; « 1,0 » pour dix dixièmes. */
+        val say: (Int) -> String = { "$it" }, val go: (Int) -> Unit,
     ) : Control
     class Button(val title: String, val state: String = "", val primary: Boolean = false, val more: Pair<String, () -> Unit>? = null, val go: () -> Unit) : Control
     /** À lire seulement. */

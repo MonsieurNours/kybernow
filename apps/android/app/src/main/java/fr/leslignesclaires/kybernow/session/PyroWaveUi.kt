@@ -1,53 +1,16 @@
 package fr.leslignesclaires.kybernow.session
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.R
-import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.model.PyroWaveLink
-import fr.leslignesclaires.kybernow.ui.Body
-import fr.leslignesclaires.kybernow.ui.FocusCard
-import fr.leslignesclaires.kybernow.ui.GlassButton
-import fr.leslignesclaires.kybernow.ui.Kn
-import fr.leslignesclaires.kybernow.ui.KnIcon
-import fr.leslignesclaires.kybernow.ui.KnIcons
-import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Mono
 import kotlinx.coroutines.delay
 
 // PyroWave en session (docs/link-ui.md, « PyroWave » ; maquettes de l'auteur) : la puce ambre de la barre et sa tuile
 // au téléviseur, le bandeau du début avec « Passer en HEVC », et les lignes des statistiques.
-
-/** Fond, bord et texte ambre de l'avertissement (ceux des maquettes). */
-private val amberBg = Color(0xFF1E1A12)
-private val amberLine = Color(0xFF4A3A1E)
-private val amberText = Color(0xFFEAD7A8)
-private val amberTitle = Color(0xFFF6E6BD)
 
 /** L'image en cours est en PyroWave : le décodeur l'a dit (`onDecoder`, « PyroWave (Vulkan, …) »). */
 @Composable

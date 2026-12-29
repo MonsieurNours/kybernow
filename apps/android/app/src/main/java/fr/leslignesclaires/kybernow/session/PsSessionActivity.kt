@@ -8,7 +8,6 @@ import fr.leslignesclaires.kybernow.block.CrystalSteps
 import fr.leslignesclaires.kybernow.session.bar.HandleView
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import android.content.pm.ActivityInfo
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -53,11 +52,9 @@ import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.playstation.PsHdr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**

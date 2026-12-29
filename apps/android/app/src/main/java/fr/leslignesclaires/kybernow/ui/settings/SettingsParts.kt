@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -49,22 +48,18 @@ import fr.leslignesclaires.kybernow.model.Host
 import fr.leslignesclaires.kybernow.model.LastSession
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.model.PyroWaveLink
-import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.FocusLook
 import fr.leslignesclaires.kybernow.ui.cristal.KButton
 import fr.leslignesclaires.kybernow.ui.cristal.KField
 import fr.leslignesclaires.kybernow.ui.cristal.KText
-import fr.leslignesclaires.kybernow.ui.cristal.Kind
 import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
-import fr.leslignesclaires.kybernow.ui.cristal.Mark
 import fr.leslignesclaires.kybernow.ui.cristal.Pressable
 import fr.leslignesclaires.kybernow.ui.cristal.Scale
 import fr.leslignesclaires.kybernow.ui.cristal.ground
-import fr.leslignesclaires.kybernow.ui.cristal.slab
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import kotlin.math.max
 

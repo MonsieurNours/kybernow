@@ -75,7 +75,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 StageActions(
                     go = { i -> stage.items.getOrNull(i)?.let { actions.select(it.id) } },
                     profile = { i -> state.hosts.firstOrNull { it.id == item.id }?.let { h -> if (i == CUSTOM) actions.hostSettings(h) else actions.setProfile(h.id, HOME_PROFILES[i]) } },
-                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = if (state.accounts.size > 1) "comptes" else "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.add, more = { menu = "ordinateur" },
+                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = if (state.accounts.size > 1) "comptes" else "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.scan, more = { menu = "ordinateur" },
                 )
             }
             val banner: (@Composable () -> Unit)? = stage.banner?.takeIf {

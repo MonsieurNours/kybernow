@@ -28,7 +28,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,7 +55,6 @@ import fr.leslignesclaires.kybernow.session.Sc
 import fr.leslignesclaires.kybernow.session.SessionUi
 import fr.leslignesclaires.kybernow.session.capsuleText
 import fr.leslignesclaires.kybernow.session.otherNetwork
-import fr.leslignesclaires.kybernow.session.pyroActive
 import fr.leslignesclaires.kybernow.session.pyroNotice
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape

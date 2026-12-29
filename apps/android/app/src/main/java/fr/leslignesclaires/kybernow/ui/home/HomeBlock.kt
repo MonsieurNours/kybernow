@@ -68,6 +68,32 @@ class HomeBlock internal constructor(val view: CrystalBlockView, private val sca
         if (was?.alive != i.alive) view.setAlive(i.alive)
     }
 
+    private var moody = false
+
+    /** Une page des premiers pas : le bloc y dit où l'on en est ([life], [beam]), jusqu'à [settled]. [away] : la page n'en a pas. */
+    fun mood(life: Double, beam: Double, picture: Bitmap?, away: Boolean, reduced: Boolean, open: Double = 0.0) {
+        if (!moody) { moody = true; view.setLook(CrystalBlockView.Shape.Block, CrystalBlockView.Tint.Spectre) }
+        if (picture !== shownPicture) { shownPicture = picture; view.setPicture(picture) }
+        view.setLife(life)
+        // Entrouvert ([open]) : la coupe s'écarte et y reste.
+        if (open > 0) { view.pose(1.0, 0.0); view.split(open, if (reduced) 0.0 else 620.0) } else { view.split(0.0, 0.0); if (reduced) view.pose(beam, 0.0) else view.beam(beam, 620.0) }
+        view.alpha = if (away) 0f else 1f
+    }
+
+    /** La page est partie : le bloc redevient celui de l'ordinateur choisi. */
+    fun settled() {
+        if (!moody) return
+        moody = false
+        view.alpha = 1f
+        view.split(0.0, 0.0)
+        view.pose(0.0, 0.0)
+        val was = item
+        view.setLook(if (was?.console == true) CrystalBlockView.Shape.Stele else CrystalBlockView.Shape.Block, if (was?.console == true) CrystalBlockView.Tint.Rubis else was?.tint?.block() ?: CrystalBlockView.Tint.Spectre)
+        if (was?.picture !== shownPicture) { shownPicture = was?.picture; view.setPicture(was?.picture) }
+        view.setAlive(was?.alive == true)
+        place = null
+    }
+
     /** Le doigt déplace le bloc de [dx] points. */
     fun drag(dx: Float) {
         val p = place ?: return

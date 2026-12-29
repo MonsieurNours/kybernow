@@ -406,6 +406,8 @@
     <string name="lend_borrow">Borrow</string>
     <string name="lend_ask" formatted="true">Ask %1$s</string>
     <string name="lend_with_account">With a friend account</string>
+    <string name="lend_account_short">A friend made one for you in Admin</string>
+    <string name="lend_account_way">The username and password created for you in Admin, on the same network as the computer.</string>
     <string name="lend_remember">Remember password</string>
     <string name="lend_invited" formatted="true">%1$s is lending you their computer.</string>
     <string name="lend_add">Add</string>
@@ -454,7 +456,7 @@
     <string name="ps_remove_account_body">Its pairings are erased from this device. A console also paired with another account stays, with that other account.</string>
     <string name="ps_legacy_account">PlayStation account</string>
     <string name="ps_consoles_title">Consoles on this network</string>
-    <string name="ps_no_console_found">No console found. Turn it on or put it in rest mode, or enter its address in the “Address” tab.</string>
+    <string name="ps_no_console_found">Turn it on or put it in rest mode. On another network, go back and choose \"Enter an address\".</string>
     <string name="ps_paired_with" formatted="true">Paired: %1$s</string>
     <string name="ps_pair_other">Pair with another account</string>
     <string name="ps_console_unreachable">Console unreachable.</string>
@@ -484,6 +486,8 @@
     <string name="ps_receive_title">Receive from another device</string>
     <string name="ps_receive_help">On your Mac, PC or phone: Add a computer or a console › PlayStation › Send to a device, then enter this code.</string>
     <string name="ps_received" formatted="true">%1$s and %2$s received.</string>
+    <string name="ps_two" formatted="true">%1$s and %2$s</string>
+    <string name="ps_received_short">It has arrived</string>
     <string name="ps_received_accounts_one">1 account</string>
     <string name="ps_received_accounts_many" formatted="true">%1$d accounts</string>
     <string name="ps_received_consoles_one">1 console</string>

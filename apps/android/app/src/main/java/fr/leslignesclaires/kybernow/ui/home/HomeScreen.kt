@@ -1,83 +1,18 @@
 package fr.leslignesclaires.kybernow.ui.home
 
-import androidx.compose.foundation.layout.heightIn
-import fr.leslignesclaires.kybernow.ui.ButtonLabel
-import fr.leslignesclaires.kybernow.ui.CardName
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.AccountSummary
 import fr.leslignesclaires.kybernow.core.Accounts
 import fr.leslignesclaires.kybernow.core.Core
-import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.LendView
 import fr.leslignesclaires.kybernow.core.RelayFailure
 import fr.leslignesclaires.kybernow.model.Announced
@@ -91,43 +26,16 @@ import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.ui.AppModel
-import fr.leslignesclaires.kybernow.ui.Body
 import fr.leslignesclaires.kybernow.ui.BorrowStep
 import fr.leslignesclaires.kybernow.ui.FriendStatus
-import fr.leslignesclaires.kybernow.ui.Eyebrow
-import fr.leslignesclaires.kybernow.ui.FitTitle
-import fr.leslignesclaires.kybernow.ui.FocusCard
-import fr.leslignesclaires.kybernow.ui.GlassButton
-import fr.leslignesclaires.kybernow.ui.HdrChip
 import fr.leslignesclaires.kybernow.ui.rememberHdrScreen
 import fr.leslignesclaires.kybernow.ui.HostStatus
 import fr.leslignesclaires.kybernow.ui.RelayRefusal
-import fr.leslignesclaires.kybernow.ui.Kn
-import fr.leslignesclaires.kybernow.ui.KnFonts
-import fr.leslignesclaires.kybernow.ui.neon
-import fr.leslignesclaires.kybernow.ui.KnIcon
-import fr.leslignesclaires.kybernow.ui.KnIcons
-import fr.leslignesclaires.kybernow.ui.LocalForm
-import fr.leslignesclaires.kybernow.ui.LocalMotion
-import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Mono
-import fr.leslignesclaires.kybernow.ui.PrimaryButton
-import fr.leslignesclaires.kybernow.ui.Title
-import fr.leslignesclaires.kybernow.ui.account.signInLabel
 import fr.leslignesclaires.kybernow.core.StationOffer
-import fr.leslignesclaires.kybernow.ui.StationBannerActions
-import fr.leslignesclaires.kybernow.ui.StationBannerView
 import fr.leslignesclaires.kybernow.ui.StationTask
-import fr.leslignesclaires.kybernow.ui.withUpdateChip
-import fr.leslignesclaires.kybernow.ui.stationBannerVisible
-import fr.leslignesclaires.kybernow.ui.panel
-import fr.leslignesclaires.kybernow.ui.playstation.ConsoleCard
-import fr.leslignesclaires.kybernow.ui.playstation.ConsoleHero
-import fr.leslignesclaires.kybernow.ui.playstation.FoundCard
 import fr.leslignesclaires.kybernow.ui.playstation.PsHdr
 import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
 import fr.leslignesclaires.kybernow.ui.playstation.PsHomeState
-import androidx.compose.runtime.DisposableEffect
 import java.util.Locale
 
 /** Ce que l'accueil demande à l'app. */
@@ -144,6 +52,8 @@ class HomeActions(
     val wake: (Host) -> Unit,
     /** « Rejoindre avec un code » : KyberNow Share, comme invité (rien n'est ajouté aux ordinateurs). */
     val join: () -> Unit = {},
+    /** La caméra tout de suite : un QR code d'Admin, d'un partage ou d'une invitation. */
+    val scan: () -> Unit = add,
     // Prêt de l'ordinateur (docs/pret.md).
     /** « Emprunter » / « Demander à {hôte} » : le mot de passe tapé sur l'accueil quand l'app ne le connaît pas. */
     val borrow: (BorrowedComputer, String?) -> Unit = { _, _ -> },
@@ -360,17 +270,6 @@ fun displayLine(host: Host, screen: Screen, decoders: Decoders, hdr: Boolean = f
     return stringResource(text, w, h, r)
 }
 
-/** « En ligne », « Hors ligne », « Recherche… » ; « Hors de chez vous » quand l'ordinateur n'est joignable que par le relais. */
-@Composable
-fun statusLabel(st: HostStatus?) = stringResource(
-    when {
-        st == null || st.online == null -> R.string.home_searching
-        st.away -> R.string.home_away
-        st.online -> R.string.home_online
-        else -> R.string.home_offline
-    },
-)
-
 /**
  * Pourquoi un ordinateur n'a pas pu être ouvert hors de chez soi : le texte du cœur, avec le nom de l'ordinateur
  * (« {nom} n'est pas joignable : l'ordinateur est éteint ou en veille. », « {nom} n'est pas joignable hors de chez vous
@@ -382,14 +281,6 @@ fun relayRefusalText(why: RelayRefusal, name: String): String = when (why) {
     RelayRefusal.AccessOff -> Core.relayErrorText(RelayFailure.ACCESS_OFF.code, name).orEmpty()
     is RelayRefusal.Message -> why.text
 }.ifBlank { stringResource(R.string.add_unreachable) }
-
-/**
- * « Réglages de Bureau-Salon », « Réglages d'Atelier », « Réglages d'Hugo-PC » : en français, « de »
- * s'élide devant une voyelle (accentuée comprise) ou un h.
- */
-@Composable
-fun settingsTitle(name: String): String =
-    stringResource(if (elides(name)) R.string.settings_for_elided else R.string.settings_for, name)
 
 /** Le nom commence par une voyelle ou un h : « d' » plutôt que « de ». */
 fun elides(name: String): Boolean = name.firstOrNull()?.lowercaseChar()?.let { it in "aeiouyhàâäéèêëîïôöùûüÿœæ" } == true
@@ -403,13 +294,6 @@ fun profileLabel(p: Profile) = stringResource(
         Profile.AUTO -> R.string.profile_auto
     },
 )
-
-/** L'icône d'un profil devant son nom : la baguette d'Auto ; rien pour les autres. */
-fun profileIcon(p: Profile): (@Composable RowScope.() -> Unit)? =
-    if (p != Profile.AUTO) null else ({
-        KnIcon(KnIcons.sparkles, size = 16f)
-        Spacer(Modifier.width(6.dp))
-    })
 
 /** La phrase du profil, ou celle de « Personnalisé ». */
 @Composable

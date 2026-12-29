@@ -91,7 +91,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.FileOutputStream
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * La session : l'image plein cadre sur une `SurfaceView` (décodée et rendue

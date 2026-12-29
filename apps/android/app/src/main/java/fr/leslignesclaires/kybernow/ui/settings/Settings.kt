@@ -15,10 +15,7 @@ import fr.leslignesclaires.kybernow.core.ComputerRights
 import android.content.Intent
 import android.net.Uri
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,11 +32,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,14 +44,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import fr.leslignesclaires.kybernow.BuildConfig
@@ -76,9 +64,6 @@ import fr.leslignesclaires.kybernow.core.ShortcutSheet
 import fr.leslignesclaires.kybernow.core.ShortcutTexts
 import fr.leslignesclaires.kybernow.session.ShortcutsSheet
 import fr.leslignesclaires.kybernow.model.AudioOutput
-import fr.leslignesclaires.kybernow.model.AutoProfile
-import fr.leslignesclaires.kybernow.ui.autoChosenBy
-import fr.leslignesclaires.kybernow.ui.home.profileIcon
 import fr.leslignesclaires.kybernow.model.Decoders
 import fr.leslignesclaires.kybernow.model.Hdr
 import fr.leslignesclaires.kybernow.model.HdrState
@@ -86,9 +71,7 @@ import fr.leslignesclaires.kybernow.model.Host
 import fr.leslignesclaires.kybernow.model.HostSettings
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.model.PyroWave
-import fr.leslignesclaires.kybernow.model.PyroWaveBlock
 import fr.leslignesclaires.kybernow.model.PyroWaveChoice
-import fr.leslignesclaires.kybernow.model.PyroWaveLink
 import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.ui.AppModel
 import fr.leslignesclaires.kybernow.ui.Body
@@ -96,23 +79,15 @@ import fr.leslignesclaires.kybernow.ui.Eyebrow
 import fr.leslignesclaires.kybernow.ui.FitTitle
 import fr.leslignesclaires.kybernow.ui.FocusCard
 import fr.leslignesclaires.kybernow.ui.GlassButton
-import fr.leslignesclaires.kybernow.ui.hdrHelp
 import fr.leslignesclaires.kybernow.ui.rememberHdrScreen
 import fr.leslignesclaires.kybernow.ui.HostStatus
 import fr.leslignesclaires.kybernow.ui.Kn
 import fr.leslignesclaires.kybernow.ui.KnIcon
 import fr.leslignesclaires.kybernow.ui.KnIcons
 import fr.leslignesclaires.kybernow.ui.LocalForm
-import fr.leslignesclaires.kybernow.ui.LocalMotion
 import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Mono
-import fr.leslignesclaires.kybernow.ui.QrCode
 import fr.leslignesclaires.kybernow.ui.StationAction
 import fr.leslignesclaires.kybernow.ui.StationTask
-import fr.leslignesclaires.kybernow.ui.Title
-import fr.leslignesclaires.kybernow.ui.home.profileHelp
-import fr.leslignesclaires.kybernow.ui.home.profileLabel
-import fr.leslignesclaires.kybernow.ui.home.settingsTitle
 import fr.leslignesclaires.kybernow.ui.panel
 import fr.leslignesclaires.kybernow.update.UpdateState
 
@@ -176,67 +151,6 @@ fun <T> ChoiceRow(
             options.forEach { (v, l) -> GlassButton(l, { onSelect(v) }, selected = v == selected, enabled = enabled && v !in disabled) }
         }
         below?.invoke()
-    }
-}
-
-/** Une rangée oui / non. */
-@Composable
-fun SwitchRow(label: String, help: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    val s = LocalScale.current
-    FocusCard({ if (enabled) onChange(!checked) }, Modifier.fillMaxWidth()) {
-        Row(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
-                Body(label, size = 16f, color = if (enabled) Kn.frost else Kn.frost2)
-                help?.let { Body(it, size = 13f, color = Kn.muted) }
-            }
-            Spacer(Modifier.width(s.dp(14f)))
-            Box(
-                Modifier.width(s.dp(46f)).height(s.dp(26f)).background(if (checked && enabled) Kn.spectreFlat else Kn.frost.copy(alpha = 0.14f), RoundedCornerShape(50)),
-                contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
-            ) {
-                Box(Modifier.padding(s.dp(3f)).width(s.dp(20f)).height(s.dp(20f)).background(Kn.neonCore, RoundedCornerShape(50)))
-            }
-        }
-    }
-}
-
-/**
- * Une rangée d'information (lecture seule, focalisable au téléviseur) ; au téléphone, la valeur sous le libellé.
- * [enabled] faux : estompée (le texte net avec le HDR allumé).
- */
-@Composable
-fun InfoRow(label: String, value: String, help: String? = null, enabled: Boolean = true) {
-    val s = LocalScale.current
-    val labelColor = if (enabled) Kn.frost else Kn.frost2
-    val valueColor = if (enabled) Kn.frost else Kn.muted
-    if (LocalForm.current == FormFactor.PHONE) {
-        Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
-            Body(label, size = 16f, color = labelColor)
-            Mono(value, size = 13f, color = valueColor, fit = true)
-            help?.let { Body(it, size = 13f, color = Kn.muted) }
-        }
-        return
-    }
-    FocusCard({}, Modifier.fillMaxWidth()) {
-        Row(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(s.dp(4f))) {
-                Body(label, size = 16f, color = labelColor)
-                help?.let { Body(it, size = 13f, color = Kn.muted) }
-            }
-            Spacer(Modifier.width(s.dp(12f)))
-            // La valeur à droite, moins large que le libellé : colonne étroite (pliable), elle passe à la ligne.
-            Box(Modifier.weight(0.7f, fill = false), contentAlignment = Alignment.CenterEnd) { Mono(value, Modifier.widthIn(max = s.dp(260f)), size = 13f, color = valueColor, fit = true) }
-        }
-    }
-}
-
-/** Une action : son bouton, et ce qu'elle fait en une phrase. */
-@Composable
-private fun ActionRow(label: String, help: String?, enabled: Boolean = true, danger: Boolean = false, onClick: () -> Unit) {
-    val s = LocalScale.current
-    Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
-        GlassButton(label, onClick, enabled = enabled, leading = if (danger) ({ KnIcon(KnIcons.trash, tint = Kn.warn, size = 16f); Spacer(Modifier.width(6.dp)) }) else null)
-        help?.let { Body(it, size = 13f, color = Kn.muted) }
     }
 }
 
@@ -398,30 +312,6 @@ fun HostSettingsContent(state: HostSettingsState, actions: HostSettingsActions, 
     }
 }
 
-/** Un arc qui tourne (attente) ; immobile sans animations sans fin ([LocalMotion], captures). */
-@Composable
-internal fun Spinner(size: Float) {
-    val s = LocalScale.current
-    val turn = if (LocalMotion.current) {
-        val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "attente")
-        t.animateFloat(
-            0f, 360f,
-            androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.LinearEasing)),
-            label = "tour",
-        ).value
-    } else -90f
-    androidx.compose.foundation.Canvas(Modifier.width(s.dp(size)).height(s.dp(size))) {
-        val w = 2.dp.toPx()
-        drawCircle(Kn.line, style = androidx.compose.ui.graphics.drawscope.Stroke(w), radius = this.size.minDimension / 2 - w)
-        drawArc(
-            Kn.spectre, startAngle = turn, sweepAngle = 100f, useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(w, w),
-            size = androidx.compose.ui.geometry.Size(this.size.width - 2 * w, this.size.height - 2 * w),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round),
-        )
-    }
-}
-
 // MARK: - Réglages de l'app
 
 /** Tout ce que les réglages de l'app montrent. */
@@ -506,7 +396,7 @@ class AppSettingsActions(
 )
 
 @Composable
-fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -> Unit = {}, onAddAccount: () -> Unit = {}, onReplayWelcome: () -> Unit = {}, onOtherRelay: () -> Unit = {}) {
+fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -> Unit = {}, onAddAccount: () -> Unit = {}, onReplayWelcome: () -> Unit = {}, onOtherRelay: () -> Unit = {}, onManage: (fr.leslignesclaires.kybernow.core.AccountSummary) -> Unit = {}) {
     val app = KyberNowApp.instance
     val context = LocalContext.current
     val stored by app.accounts.accounts.collectAsState()
@@ -555,8 +445,6 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
         return
     }
     // « Gérer le compte » au téléviseur : le QR code de la page du compte (docs/link-ui.md, « Comptes KyberNow »).
-    var manageQr by remember { mutableStateOf<fr.leslignesclaires.kybernow.core.AccountSummary?>(null) }
-    manageQr?.let { a -> fr.leslignesclaires.kybernow.ui.account.AccountManageQrDialog(a) { manageQr = null } }
     AppSettingsContent(
         AppSettingsState(
             language, app.device.name, app.device.os, app.decoders, screen, audio, update, beta, accounts = accounts, signingIn = signingIn,
@@ -572,7 +460,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             setBeta = { app.updates.setBeta(it) },
             back = onBack,
             // Au téléviseur, il n'y a pas toujours de navigateur : le QR code de la page du compte.
-            manageAccount = { a -> if (tv) manageQr = a else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.console))) } },
+            manageAccount = { a -> if (tv) onManage(a) else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.console))) } },
             signOut = { a -> app.accounts.signOut(a.key) },
             signIn = onSignIn,
             addAccount = onAddAccount,

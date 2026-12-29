@@ -47,9 +47,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -117,7 +114,7 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
     Box(Modifier.fillMaxSize().drawBehind { drawRect(p.background) }.semantics { paneTitle = x?.label ?: s?.title ?: subject.name }) {
         TvHead(
             if (x != null) s.title else if (s != null) (if (subject.app) t.settings("tv.appSettings") else subject.name) else if (subject.app) "KyberNow Link" else subject.name,
-            x?.label ?: s?.title ?: t.settings(if (subject.app) "tv.appSettings" else "tv.yourComputer"), if (subject.app) 78 else 104,
+            x?.label ?: s?.title ?: subject.what ?: t.settings(if (subject.app) "tv.appSettings" else "tv.yourComputer"), if (subject.app) 78 else 104,
         ) { if (subject.app) Mark(76.dp) else MiniBlock(104.dp, tint = subject.tint, alive = subject.alive) }
         // La liste de gauche
         key(section, setting) {
@@ -242,7 +239,7 @@ private const val UPDOWN = "M8.5 9.5L12 6L15.5 9.5M8.5 14.5L12 18L15.5 14.5"
 private fun Setting.value(t: fr.leslignesclaires.kybernow.ui.cristal.Texts) = when (val c = control) {
     is Control.Choice -> c.options.getOrNull(c.at)?.name.orEmpty()
     is Control.Switch -> t.settings(if (c.on) "yes" else "no")
-    is Control.Level -> "${c.value} ${c.unit}"
+    is Control.Level -> "${c.say(c.value)} ${c.unit}".trim()
     is Control.Button -> c.title
     is Control.Fact -> c.value
     is Control.Own -> c.value
@@ -280,9 +277,9 @@ private fun TvLevel(c: Control.Level, modifier: Modifier, done: () -> Unit) {
         if (e.key != Key.DirectionLeft && e.key != Key.DirectionRight) return@onPreviewKeyEvent false
         if (e.type == KeyEventType.KeyDown) move(if (e.key == Key.DirectionRight) 1 else -1)
         true
-    }, label = "$v ${c.unit}") { f ->
+    }, label = "${c.say(v)} ${c.unit}".trim()) { f ->
         Column(Modifier.fillMaxWidth().ground(p.surface, CutShape(18.dp), if (f) p.text else p.lineStrong, if (f) 4.dp else 2.dp).padding(horizontal = 34.dp, vertical = 30.dp)) {
-            Row { KText("$v", KnStyle.mono(104f, leading = 1.1f, tracking = -0.06f), Modifier.alignByBaseline(), spoken = ""); KText(c.unit, KnStyle.mono(30f), Modifier.alignByBaseline().padding(start = 14.dp), p.muted, spoken = "") }
+            Row { KText(c.say(v), KnStyle.mono(104f, leading = 1.1f, tracking = -0.06f), Modifier.alignByBaseline(), spoken = ""); KText(c.unit, KnStyle.mono(30f), Modifier.alignByBaseline().padding(start = 14.dp), p.muted, spoken = "") }
             Spacer(Modifier.padding(top = 18.dp).fillMaxWidth().height(18.dp).drawBehind {
                 val r = CornerRadius(4.dp.toPx())
                 drawRoundRect(p.line, cornerRadius = r)

@@ -76,6 +76,7 @@ import fr.leslignesclaires.kybernow.ui.home.HomeActions
 import fr.leslignesclaires.kybernow.ui.home.HomeContent
 import fr.leslignesclaires.kybernow.ui.home.HomeState
 import fr.leslignesclaires.kybernow.ui.playstation.PsHomeState
+import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.model.Announced
 import fr.leslignesclaires.kybernow.ui.NoticeEntry
 import fr.leslignesclaires.kybernow.ui.StationAction
@@ -87,7 +88,15 @@ import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeContent
+import fr.leslignesclaires.kybernow.ui.start.AddListPage
+import fr.leslignesclaires.kybernow.ui.start.AddWays
+import fr.leslignesclaires.kybernow.ui.start.AskedPage
+import fr.leslignesclaires.kybernow.ui.start.CheckPage
+import fr.leslignesclaires.kybernow.ui.start.ComparePage
+import fr.leslignesclaires.kybernow.ui.start.JoinPage
+import fr.leslignesclaires.kybernow.ui.start.JoinWait
+import fr.leslignesclaires.kybernow.ui.start.Seen
+import fr.leslignesclaires.kybernow.ui.start.WelcomePages
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -264,9 +273,15 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
     @Test
     fun autres_ecrans() {
         fun check(name: String, content: @Composable () -> Unit) = render(name, content) { assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { true })) }
-        for (page in 0..2) check("bienvenue-$page") { WelcomeContent(WelcomeUi(page, listOf(Announced("s", "Salon-PC", "192.168.1.34", 40911, null))), WelcomeActions()) }
-        check("avis-station") { StationNoticePanel(StationNotice("0.11.13", listOf(NoticeEntry("a", "PC-DE-MATTHIEU", "0.11.13"))), emptyMap(), StationNoticeActions({ _, _ -> }, {}, {})) }
-        check("avis-stations") {
+        fun page(name: String, content: @Composable () -> Unit) = check(name) { AppFrame(form, Appearance.DARK) { content() } }
+        for (at in 0..2) page("bienvenue-$at") { WelcomePages(null, WelcomeUi(at, listOf(Announced("s", "PC-DE-JEAN-CHRISTOPHE", "192.168.1.34", 40911, null))), WelcomeActions()) }
+        page("ajouter") { AddListPage(null, listOf(Seen("s", "PC-DE-JEAN-CHRISTOPHE", "Windows 11", false), Seen("b", "Bureau", "", true)), {}, AddWays(if (tv) null else ({}), {}, {}, {}, {}, {}), {}) }
+        page("comparer") { ComparePage(null, "PC-DE-JEAN-CHRISTOPHE", "482913", {}, {}, {}) }
+        page("empreinte") { CheckPage(null, "PC-DE-JEAN-CHRISTOPHE", "7F3A 09C2 E41B 5D60", {}, {}, {}) }
+        page("rejoindre") { JoinPage(null, null, "Jean-Christophe", ShareQuality.AUTO, JoinWait.NONE, null, if (tv) null else ({}), {}, { _, _, _ -> }) }
+        page("attente") { AskedPage(null, "Jean-Christophe", null, {}) }
+        page("avis-station") { StationNoticePanel(StationNotice("0.11.13", listOf(NoticeEntry("a", "PC-DE-MATTHIEU", "0.11.13"))), emptyMap(), StationNoticeActions({ _, _ -> }, {}, {})) }
+        page("avis-stations") {
             StationNoticePanel(
                 StationNotice("0.11.13", listOf(NoticeEntry("a", "PC-DE-MATTHIEU", "0.11.13"), NoticeEntry("b", "Bureau", "0.11.13"))),
                 mapOf("a" to StationTask.Confirm(StationAction.UPDATE, "Pixel de Jean-Christophe")), StationNoticeActions({ _, _ -> }, {}, {}),

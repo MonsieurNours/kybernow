@@ -29,7 +29,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.block.BlockPlace
-import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 
 /**
@@ -77,13 +76,13 @@ private fun tabletSide(width: Double) = ((width - 1280) / 2).coerceAtLeast(0.0)
 /**
  * Une page à une seule idée, à côté du bloc : un titre, une phrase, un contenu, ses boutons. Connexion, échecs, ajout,
  * comptes, bienvenue et prêt la suivent toutes, dans leurs cinq formes. [back] : « Retour », en haut. [foot] : un lien
- * discret au bout, dernière commande de la rangée à la télé et au téléphone couché. [tight] : un contenu qui garde déjà sa place (les étapes) : les boutons le suivent de près. [bars] : ce que couvre le système.
+ * discret au bout, dernière commande de la rangée à la télé et au téléphone couché. [tight] : un contenu qui garde déjà sa place (les étapes) : les boutons le suivent de près. [high] : à la télé, la page commence là au lieu de se tenir au milieu. [bars] : ce que couvre le système.
  */
 @Composable
 fun Journey(
     form: Form, title: String, modifier: Modifier = Modifier, who: Who? = null, lead: String = "", small: Boolean = false, alone: Boolean = false, big: Boolean = false,
     acts: List<JourneyAct> = emptyList(), back: (() -> Unit)? = null, foot: Pair<String, () -> Unit>? = null, top: Dp = 0.dp, bottom: Dp = 0.dp, start: Dp = 0.dp, end: Dp = 0.dp,
-    width: Dp = 0.dp, tight: Boolean = false, wrapTitle: Wrap = Wrap.Balance, focusFirst: Boolean = true, footer: (@Composable ColumnScope.() -> Unit)? = null, body: (@Composable ColumnScope.() -> Unit)? = null,
+    width: Dp = 0.dp, tight: Boolean = false, wrapTitle: Wrap = Wrap.Balance, focusFirst: Boolean = true, high: Dp? = null, titleSize: Float? = null, footer: (@Composable ColumnScope.() -> Unit)? = null, body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val t = texts()
     val p = LocalCristal.current
@@ -98,21 +97,22 @@ fun Journey(
         Form.PhoneLand -> Frame(maxOf(if (alone) 56.dp else if (small) 236.dp else 326.dp, start + 16.dp), maxOf(56.dp, end + 16.dp), maxOf(40.dp, top + 8.dp), maxOf(16.dp, bottom + 8.dp))
         Form.Tablet -> Frame((if (alone) 120.dp else if (small) 400.dp else 520.dp) + side, 52.dp + side, maxOf(50.dp, top + 24.dp), maxOf(24.dp, bottom + 8.dp))
         Form.TabletPortrait -> Frame(80.dp, 80.dp, if (alone) 120.dp else if (small) 360.dp else 560.dp, maxOf(70.dp, bottom + 24.dp))
-        Form.Tv -> Frame(if (alone) 110.dp else if (small) 740.dp else 850.dp, 110.dp, 60.dp, 60.dp)
+        Form.Tv -> Frame(if (alone) 110.dp else if (small) 740.dp else 850.dp, 110.dp, high ?: 60.dp, if (high != null) 0.dp else 60.dp)
     }
     Box(modifier.fillMaxSize().semantics { paneTitle = title }) {
         val upper = phone || form == Form.TabletPortrait
         Column(
             // Le clavier ouvert, la page se tient au-dessus de lui, et défile s'il le faut : le champ reste visible.
-            Modifier.fillMaxSize().imePadding().then(if (tv) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(pad.start, pad.top, pad.end, pad.bottom),
-            if (upper) Arrangement.Top else Arrangement.Center,
+            // À la télé, une longue liste défile sous la télécommande ; sinon la page se tient au milieu.
+            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).then(if (tv) Modifier.heightIn(min = 1080.dp) else Modifier).padding(pad.start, pad.top, pad.end, pad.bottom),
+            if (upper || high != null) Arrangement.Top else Arrangement.Center,
         ) {
             if (who != null) Row(Modifier.padding(bottom = if (tv) 18.dp else 12.dp), Arrangement.spacedBy(if (tv) 16.dp else 10.dp), Alignment.CenterVertically) {
                 val s = if (tv) 28f else 16f
                 StateDot(who.dot, s)
                 KText(who.name, KnStyle.body(s, 600))
             }
-            val size = when (form) { Form.Phone -> if (big) 34f else 29f; Form.PhoneLand -> 28f; Form.Tablet, Form.TabletPortrait -> if (big) 54f else 44f; Form.Tv -> if (big) 92f else 72f }
+            val size = titleSize ?: when (form) { Form.Phone -> if (big) 34f else 29f; Form.PhoneLand -> 28f; Form.Tablet, Form.TabletPortrait -> if (big) 54f else 44f; Form.Tv -> if (big) 92f else 72f }
             KText(title, KnStyle.title(size, if (phone) 1.08f else 1.04f, if (tv) -0.03f else -0.028f), Modifier.offset(x = if (phone) 0.dp else (-size * 0.03f).dp), wrap = wrapTitle, title = true)
             if (lead.isNotEmpty()) {
                 val s = when (form) { Form.Phone -> if (big) 17f else 16f; Form.PhoneLand -> 15.5f; Form.Tablet, Form.TabletPortrait -> if (big) 20f else 17.5f; Form.Tv -> 31f }
@@ -125,16 +125,16 @@ fun Journey(
             val aside = foot.takeIf { tv || form == Form.PhoneLand }
             if (acts.isNotEmpty() || aside != null) {
                 if (phone) Column(Modifier.padding(top = if (tight) 26.dp else 14.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                    for (a in acts) KButton(a.title, a.go, Modifier.fillMaxWidth(), a.kind, Scale.Large, a.icon, enabled = a.enabled, height = if (a.kind == Kind.Bare) 46.dp else 52.dp, padding = 14.dp)
+                    for (a in acts) KButton(a.title, a.go, Modifier.fillMaxWidth(), a.kind, if (a.kind == Kind.Bare) Scale.Regular else Scale.Large, a.icon, enabled = a.enabled, height = if (a.kind == Kind.Bare) 46.dp else 52.dp, padding = 14.dp)
                 } else FlowRow(
                     Modifier.padding(top = if (tight) 12.dp else when (form) { Form.PhoneLand -> 14.dp; Form.Tv -> 44.dp; else -> 28.dp }),
                     Arrangement.spacedBy(when (form) { Form.PhoneLand -> 8.dp; Form.Tv -> 18.dp; else -> 10.dp }), Arrangement.spacedBy(if (tv) 18.dp else 8.dp), itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     acts.forEachIndexed { i, a ->
                         val m = if (i == 0) Modifier.focusRequester(first) else Modifier
-                        if (tv) TvButton(a.title, a.go, m, if (a.kind == Kind.Primary) TvLook.Primary else TvLook.Outline, a.icon, enabled = a.enabled)
+                        if (tv) TvButton(a.title, a.go, m, if (a.kind == Kind.Primary) TvLook.Primary else if (a.kind == Kind.Bare) TvLook.Action else TvLook.Outline, a.icon, enabled = a.enabled)
                         else if (form == Form.PhoneLand) KButton(a.title, a.go, m, a.kind, Scale.Regular, a.icon, enabled = a.enabled, padding = 16.dp)
-                        else KButton(a.title, a.go, m, a.kind, Scale.Large, a.icon, enabled = a.enabled)
+                        else KButton(a.title, a.go, m, a.kind, if (a.kind == Kind.Bare) Scale.Regular else Scale.Large, a.icon, enabled = a.enabled)
                     }
                     if (aside != null) { if (tv) TvButton(aside.first, aside.second, look = TvLook.Action) else KButton(aside.first, aside.second, kind = Kind.Bare) }
                 }

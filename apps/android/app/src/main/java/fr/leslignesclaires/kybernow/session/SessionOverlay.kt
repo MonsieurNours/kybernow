@@ -4,35 +4,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
@@ -41,18 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.TooltipAnchorPosition
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -60,24 +33,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -88,20 +54,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.text.style.TextOverflow
-import fr.leslignesclaires.kybernow.ui.WordFit
-import androidx.compose.foundation.text.BasicText
-import fr.leslignesclaires.kybernow.ui.KnFonts
-import fr.leslignesclaires.kybernow.ui.FitTitle
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.Layout
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.sp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -123,13 +76,10 @@ import fr.leslignesclaires.kybernow.session.bar.Notices
 import fr.leslignesclaires.kybernow.session.bar.Glass
 import fr.leslignesclaires.kybernow.session.bar.Drawer
 import fr.leslignesclaires.kybernow.session.bar.Command
-import fr.leslignesclaires.kybernow.KyberNowApp
-import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.LendAvailable
 import fr.leslignesclaires.kybernow.core.LendDuration
 import fr.leslignesclaires.kybernow.core.LendRequest
 import fr.leslignesclaires.kybernow.core.LendSteam
-import fr.leslignesclaires.kybernow.core.RouteTransport
 import fr.leslignesclaires.kybernow.core.ShareAvailability
 import fr.leslignesclaires.kybernow.core.ShareGuest
 import fr.leslignesclaires.kybernow.core.ShareQuality
@@ -144,26 +94,9 @@ import fr.leslignesclaires.kybernow.model.PenChoice
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.session.bar.Panel
 import fr.leslignesclaires.kybernow.model.PyroWaveLink
-import fr.leslignesclaires.kybernow.ui.Body
-import fr.leslignesclaires.kybernow.ui.Eyebrow
-import fr.leslignesclaires.kybernow.ui.FocusCard
-import fr.leslignesclaires.kybernow.ui.GlassButton
-import fr.leslignesclaires.kybernow.ui.HdrChip
-import fr.leslignesclaires.kybernow.ui.Kn
-import fr.leslignesclaires.kybernow.ui.KnIcon
-import fr.leslignesclaires.kybernow.ui.KnIcons
-import fr.leslignesclaires.kybernow.ui.LocalMotion
 import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Mono
-import fr.leslignesclaires.kybernow.ui.PrimaryButton
-import fr.leslignesclaires.kybernow.ui.Title
-import fr.leslignesclaires.kybernow.ui.fmt
 import fr.leslignesclaires.kybernow.ui.home.motorsLabel
-import fr.leslignesclaires.kybernow.ui.home.profileLabel
-import fr.leslignesclaires.kybernow.ui.home.profileIcon
 import fr.leslignesclaires.kybernow.ui.panel
-import fr.leslignesclaires.kybernow.ui.share.QualityChoices
-import fr.leslignesclaires.kybernow.ui.share.qualityLabel
 
 /** Ce qu'a donné « Copier le lien ». */
 enum class ShareCopy { COPIED, FAILED }
@@ -609,14 +542,6 @@ internal fun capsuleText(c: Capsule): String = when (c) {
 }
 
 // MARK: - Téléphone et tablette
-
-/** « 0 invité », « 1 invité », « 2 invités » (le pluriel suit la langue de l'app). */
-@Composable
-fun guestsLabel(count: Int) = pluralStringResource(R.plurals.share_guests, count, count)
-
-/** « 1 demande », « 2 demandes » (le pluriel suit la langue de l'app) : les invités venus par le relais qui attendent l'hôte. */
-@Composable
-fun requestsLabel(count: Int) = pluralStringResource(R.plurals.share_requests, count, count)
 
 /**
  * Au-dessus du clavier de l'écran : Échap, Tab, Ctrl, Alt et ⊞ collants,

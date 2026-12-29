@@ -406,6 +406,8 @@
     <string name="lend_borrow">Emprunter</string>
     <string name="lend_ask" formatted="true">Demander à %1$s</string>
     <string name="lend_with_account">Avec un compte d\'ami</string>
+    <string name="lend_account_short">Un ami vous en a créé un dans Admin</string>
+    <string name="lend_account_way">L\'identifiant et le mot de passe créés pour vous dans Admin, sur le même réseau que l\'ordinateur.</string>
     <string name="lend_remember">Retenir le mot de passe</string>
     <string name="lend_invited" formatted="true">%1$s vous prête son ordinateur.</string>
     <string name="lend_add">Ajouter</string>
@@ -454,7 +456,7 @@
     <string name="ps_remove_account_body">Ses associations sont effacées de cet appareil. Une console associée aussi avec un autre compte reste, avec cet autre compte.</string>
     <string name="ps_legacy_account">Compte PlayStation</string>
     <string name="ps_consoles_title">Consoles sur ce réseau</string>
-    <string name="ps_no_console_found">Aucune console trouvée. Allumez-la ou mettez-la en veille, ou saisissez son adresse dans l\'onglet « Adresse ».</string>
+    <string name="ps_no_console_found">Allumez-la ou mettez-la en veille. Sur un autre réseau, revenez en arrière et choisissez « Entrer une adresse ».</string>
     <string name="ps_paired_with" formatted="true">Associée : %1$s</string>
     <string name="ps_pair_other">Associer avec un autre compte</string>
     <string name="ps_console_unreachable">Console injoignable.</string>
@@ -484,6 +486,8 @@
     <string name="ps_receive_title">Recevoir d\'un autre appareil</string>
     <string name="ps_receive_help">Sur votre Mac, votre PC ou votre téléphone : Ajouter un ordinateur ou une console › PlayStation › Envoyer à un appareil, puis saisissez ce code.</string>
     <string name="ps_received" formatted="true">%1$s et %2$s reçus.</string>
+    <string name="ps_two" formatted="true">%1$s et %2$s</string>
+    <string name="ps_received_short">C\'est arrivé</string>
     <string name="ps_received_accounts_one">1 compte</string>
     <string name="ps_received_accounts_many" formatted="true">%1$d comptes</string>
     <string name="ps_received_consoles_one">1 console</string>

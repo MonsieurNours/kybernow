@@ -256,11 +256,6 @@ fun ButtonLabel(text: String, color: Color, size: Float, weight: Int, singleLine
     )
 }
 
-/** Le nom sous une carte de l'accueil : une ligne, un peu plus petite quand il est long, puis « … ». */
-@Composable
-fun CardName(text: String, selected: Boolean = false) =
-    ButtonLabel(text, Kn.frost, 15f, if (selected) 600 else 400, singleLine = true, min = (if (LocalScale.current.tv) 0.75f else 0.62f) / androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f))
-
 /**
  * Bouton principal (néon allumé au focus). [singleLine] : le libellé ne passe jamais à la ligne (rangées de l'accueil,
  * docs/link-ui.md, « Principes ») ; la rangée qui le porte lui laisse sa largeur (c'est elle qui passe à la ligne).
@@ -341,7 +336,3 @@ fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, shape: Shape =
 private fun Modifier.combinedClickableCompat(i: MutableInteractionSource, onClick: () -> Unit, onLongClick: () -> Unit) =
     this.combinedClickable(interactionSource = i, indication = null, role = Role.Button, onClick = onClick, onLongClick = onLongClick)
 
-/** Nombre mis en forme dans la langue de l'interface (observée par Compose). */
-@Composable
-fun fmt(pattern: String, vararg args: Any?): String =
-    String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], pattern, *args)
