@@ -40,6 +40,8 @@ enum TrialRemote {
         case "pastille": app.sessions.commandTarget?.edit { $0.menu = words.count > 1 && words[1] == "non" ? .bar : .button }
         case "manette": if words.count > 1 { app.sessions.commandTarget?.trialPad(words[1]) }
         case "etat": if words.count > 1 { (app.sessions.commandTarget ?? app.sessions.all.first)?.trial(words[1]) }
+        case "console": // jouer, barre [non], panneau <nom>, etat <nom>, manette <touche>
+            app.playstation.trial(Array(words.dropFirst()), app)
         case "raccourcis": app.sessions.commandTarget?.toggleShortcuts()
         case "onglet": if words.count > 1, let tab = SharingFacts.Tab(rawValue: words[1]) { app.sessions.commandTarget?.change(.tab(tab)) }
         case "cache": NSApp.hide(nil)

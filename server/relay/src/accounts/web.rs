@@ -710,6 +710,9 @@ impl Accounts {
             ("/compte/organisation/jetons/revoquer", true) => org_pages::token_revoke(cx),
             ("/compte/ouvrir-admin", _) => admin_login::open_admin(cx, post),
             ("/compte/admin", false) => admin_login::start(cx),
+            // L'écran dans un navigateur (docs/ouvrir-dans-le-navigateur.md) : rien n'y mène encore.
+            ("/compte/ecran", true) => screen_pages::start(cx),
+            ("/compte/ouvrir-ecran", _) => screen_pages::back(cx, post),
             // Lot 3 : les appareils connectés.
             ("/compte/connecter-appareil", _) => device_pages::consent(cx, post),
             ("/compte/appareil", _) => device_pages::approve(cx, post),
@@ -1485,6 +1488,7 @@ mod sso_pages;
 mod link_pages;
 mod move_pages;
 mod org_pages;
+mod screen_pages;
 // Lot 1b : des modules enfants, pour se servir du contexte ([`Cx`]).
 #[path = "passkeys.rs"]
 mod passkeys;
