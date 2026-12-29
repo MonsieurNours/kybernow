@@ -1199,9 +1199,15 @@ final class VideoRenderer {
             stuckSeconds = 0
             heals += 1
             KyberLog.video.error("rien de montré en 2 s\(self.label.isEmpty ? "" : " (\(self.label))", privacy: .public) : \(stats.rendered) images rendues, toutes écartées par l'écran, \(Int(self.layer.drawableSize.width))×\(Int(self.layer.drawableSize.height))")
+            #if os(macOS)
+            // L'app décide d'abord : arrêté (`paused`), le rendu ne redessine rien.
+            onStuck?()
+            redrawInPlace()
+            #else
             // Une image écartée n'est pas reprise : la dernière est redessinée.
             redrawInPlace()
             onStuck?()
+            #endif
         }
     }
 
@@ -1210,6 +1216,7 @@ final class VideoRenderer {
 
     /// L'écran écarte toutes les images rendues depuis deux secondes : la
     /// couche Metal est à refaire (fil de rendu). Voir MetalSurface (UIKit).
+    /// Sur Mac, plus rien ne lui est présenté (`SessionEngine.onScreenStuck`).
     var onStuck: (() -> Void)?
     private var stuckSeconds = 0
     private var heals = 0

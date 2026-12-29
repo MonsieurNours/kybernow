@@ -434,6 +434,9 @@ public final class SessionEngine: @unchecked Sendable {
     public var onScreens: (([StreamScreen], [Int]) -> Void)?
     /// Multi-écrans : la première image d'un écran est décodée.
     public var onScreenImage: ((Int) -> Void)?
+    /// Mac : rien ne s'affiche depuis 2 s sur l'écran `index` ; plus aucune image ne lui est
+    /// présentée jusqu'à `setScreenStuck(false, …)`. Fil principal.
+    public var onScreenStuck: ((Int) -> Void)?
     /// La première image décodée de l'écran principal, à chaque flux (l'accueil
     /// entre dans l'image à ce moment-là, docs/plongee.md).
     public var onPicture: (() -> Void)?
@@ -537,6 +540,8 @@ public final class SessionEngine: @unchecked Sendable {
     private var takenScreens: [StreamScreen] = []
     /// Multi-écrans : écrans dont la fenêtre est occultée (leur rendu attend).
     private var occludedScreens: Set<Int> = []
+    /// Écrans qui n'affichent plus rien : plus d'image vers eux (`setScreenStuck`).
+    private var stuckScreens: Set<Int> = []
     /// Vue encore derrière le bloc de cristal : son rendu attend (`setCovered`).
     private weak var coveredView: StreamView?
     private var input: InputPipeline?
@@ -1476,10 +1481,18 @@ public final class SessionEngine: @unchecked Sendable {
         if changed { updatePauses() }
     }
 
+    /// Mac : cet écran n'affiche plus ce qu'on lui envoie, ou on réessaie.
+    public func setScreenStuck(_ stuck: Bool, screen: Int) {
+        lock.lock()
+        if stuck { stuckScreens.insert(screen) } else { stuckScreens.remove(screen) }
+        lock.unlock()
+        updatePauses()
+    }
+
     /// Ce rendu attend-il ? Sous `lock`.
     private func waits(_ screen: Int?) -> Bool {
         if occluded { return true }
-        if let screen, occludedScreens.contains(screen) { return true }
+        if let screen, occludedScreens.contains(screen) || stuckScreens.contains(screen) { return true }
         guard let coveredView else { return false }
         let target = primaryScreen == nil ? view : screen.flatMap { screenViews[$0] ?? ($0 == primaryScreen ? view : nil) }
         return target === coveredView
@@ -1844,7 +1857,13 @@ public final class SessionEngine: @unchecked Sendable {
                 }
             }
         }
-        #if !os(macOS)
+        #if os(macOS)
+        pipeline.renderer.onStuck = { [weak self] in
+            // Tout de suite, sur le fil de rendu : plus une image vers cet écran.
+            self?.setScreenStuck(true, screen: screen)
+            DispatchQueue.main.async { self?.onScreenStuck?(screen) }
+        }
+        #else
         pipeline.renderer.onStuck = { [weak self] in
             DispatchQueue.main.async { self?.view.surface.heal() }
         }

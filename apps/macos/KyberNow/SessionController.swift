@@ -1276,9 +1276,48 @@ final class SessionController: NSObject, ObservableObject {
     /// est redessinée à sa taille et une image clé est demandée (une image
     /// présentée pendant l'animation a pu être écartée par l'écran).
     private func fullScreenEntered(_ surface: ScreenSurface) {
+        if let index = stuckSurfaces.removeValue(forKey: ObjectIdentifier(surface)) {
+            KyberLog.app.notice("écran \(index) : de nouveau en plein écran, l'image reprend")
+            surface.backdrop.message = nil
+            surface.backdrop.isHidden = true
+            engine?.setScreenStuck(false, screen: index)
+            engine?.refreshScreen(index)
+        }
         guard multiScreen, let index = deviceIndex(of: surface) else { return }
         KyberLog.app.notice("fenêtre de l'écran \(index) en plein écran")
         engine?.refreshScreen(index)
+    }
+
+    /// Les surfaces dont l'écran n'affichait plus rien, et leur écran (index du cœur).
+    private var stuckSurfaces: [ObjectIdentifier: Int] = [:]
+
+    /// Rien ne s'affiche depuis 2 s : le moteur n'envoie déjà plus d'image à cet écran. En plein
+    /// écran, la fenêtre en sort et le dit ; le son, les entrées et les autres écrans continuent.
+    /// Dans une fenêtre, l'image est redessinée et reprend, comme avant.
+    private func screenStuck(_ index: Int) {
+        let found = multiScreen ? surface(forDevice: index) : mainSurface
+        guard phase == .streaming, let surface = found, let window = surface.window,
+              window.styleMask.contains(.fullScreen), !FullScreenLine.shared.holds(window) else {
+            engine?.setScreenStuck(false, screen: index)
+            engine?.refreshScreen(index)
+            return
+        }
+        KyberLog.app.error("écran \(index) : rien d'affiché en 2 s (\(OverlayLog.place(window), privacy: .public)), plus d'image vers lui, sortie du plein écran")
+        stuckSurfaces[ObjectIdentifier(surface)] = index
+        if chromeSurface === surface { setBar(false) }
+        surface.installBackdrop()
+        surface.backdrop.message = LinkText.screenStuck
+        surface.backdrop.isHidden = false
+        FullScreenLine.shared.leave(window)
+    }
+
+    /// Un nouveau départ : chaque écran a de nouveau sa chance.
+    private func clearStuck() {
+        for s in surfaces where stuckSurfaces[ObjectIdentifier(s)] != nil {
+            s.backdrop.message = nil
+            s.backdrop.isHidden = true
+        }
+        stuckSurfaces = [:]
     }
 
     /// L'écran de ce Mac (index du cœur) que montre cette surface.
@@ -1463,6 +1502,7 @@ final class SessionController: NSObject, ObservableObject {
         surface.streamView.detach()
         surface.close()
         extraSurfaces.removeAll { $0 === surface }
+        if let index = stuckSurfaces.removeValue(forKey: ObjectIdentifier(surface)) { engine?.setScreenStuck(false, screen: index) }
         KyberLog.app.notice("fenêtre fermée sur l'écran \(surface.screenID ?? 0)")
     }
 
@@ -2266,8 +2306,10 @@ final class SessionController: NSObject, ObservableObject {
         engine.onGamepadCombo = { [weak self] in self?.gamepadCombo() }
         engine.onGamepadNavigate = { [weak self] in self?.gamepadNavigate($0) }
         engine.onScreens = { [weak self] in self?.screensTaken($0, $1) }
+        engine.onScreenStuck = { [weak self] in self?.screenStuck($0) }
         engine.onScreenImage = { [weak self] index in
-            guard let self else { return }
+            // Un écran arrêté garde sa ligne.
+            guard let self, !self.stuckSurfaces.values.contains(index) else { return }
             // Une seule fenêtre : celle de la session, quel que soit l'écran nommé.
             (self.extraSurfaces.isEmpty ? self.mainSurface : self.surface(forDevice: index))?.backdrop.isHidden = true
         }
@@ -2313,6 +2355,7 @@ final class SessionController: NSObject, ObservableObject {
             self.hdrScreens = screens
         }
         self.engine = engine
+        clearStuck()
         // Derrière le bloc, la vidéo se décode sans se présenter ; `onHand` la laisse paraître.
         engine.setCovered(revealedAt == nil && !scene.isHidden ? streamView : nil)
         syncEngineViews()
