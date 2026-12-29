@@ -1033,6 +1033,11 @@ async fn comptes_sur_le_relais() {
         assert_eq!(page.status, 200);
         assert!(page.body.contains("Se connecter") && !page.body.contains("/compte/inscription"), "sans SMTP, pas d’inscription");
         assert!(page.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("form-action 'self'"));
+        // Une page de compte et ses renvois ne sont tenus par aucune autre fenêtre.
+        for path in ["/compte/connexion", "/compte", "/compte/ordinateurs"] {
+            let r = https(&relay, &pki.roots, DOMAIN, "GET", path, &[]).await.unwrap();
+            assert_eq!(r.headers.get("cross-origin-opener-policy").map(|v| v.to_str().unwrap()), Some("same-origin"), "{path}");
+        }
         let set: Vec<String> = page.headers.get_all("set-cookie").iter().map(|v| v.to_str().unwrap().to_string()).collect();
         let csrf_cookie = set.iter().find(|c| c.starts_with("__Host-kn_csrf=")).expect("cookie CSRF");
         assert!(csrf_cookie.contains("Secure") && csrf_cookie.contains("HttpOnly") && csrf_cookie.contains("SameSite=Lax"));
