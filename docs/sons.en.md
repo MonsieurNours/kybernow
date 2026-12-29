@@ -2,7 +2,7 @@
 
 English · [Français](sons.md)
 
-> **On 29/12/2026 the author chose the “Atelier” (Workshop) family, with sounds on by default.** No app plays them yet.
+> **On 29/12/2026 the author chose the “Atelier” (Workshop) family, with sounds on by default.** Link for Windows is the first to play them.
 
 Eight short sounds from a single family: a block of crystal set in plaster. They start from gestures on real materials (thick glass, plaster, wood, brass, a breath of air), cut, tuned and balanced by [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Where they come from, the model that produced them and its licence: [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md) (in French). The contact is plaster or wood, the light is crystal, with a touch of brass.
 

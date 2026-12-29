@@ -103,6 +103,9 @@ mod computer;
 mod shortcuts;
 #[path = "ui/desk.rs"]
 mod desk;
+// Les sons joués pendant une session (docs/sons.md).
+#[path = "ui/sounds.rs"]
+mod sounds;
 
 #[derive(Debug, Clone, Default)]
 struct Live {
@@ -602,6 +605,9 @@ pub struct Prefs {
     /// raccourcis à la première image ; absent : allumé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts_reminder: Option<bool>,
+    /// « Sons de l'interface » (docs/sons.md), pour ce PC ; absent : allumés.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interface_sounds: Option<bool>,
     /// Le relais du dernier compte connecté sur ce PC, sous sa forme normale
     /// (docs/relais-prive-et-sso.md, 5 « Dernier relais ») : noté à chaque
     /// connexion réussie, quel que soit le relais ; jamais synchronisé, aucun
@@ -1115,6 +1121,8 @@ struct AppInfo {
     sync_settings_help: String,
     /// « Rappel à chaque session » (rubrique « Raccourcis »).
     shortcuts_reminder: bool,
+    /// « Sons de l'interface ».
+    interface_sounds: bool,
 }
 
 #[tauri::command(async)]
@@ -1133,6 +1141,7 @@ fn app_info(state: tauri::State<'_, UiState>) -> AppInfo {
         sync_settings_title: sync_title.clone(),
         sync_settings_help: sync_help.clone(),
         shortcuts_reminder: prefs.shortcuts_reminder.unwrap_or(true),
+        interface_sounds: sounds::allowed(&state),
     }
 }
 
@@ -2910,6 +2919,7 @@ impl HostEvents for UiEvents {
         {
             log::info!("[{}] {name} demande à rejoindre (par le relais)", self.connexion.name);
             share::request_notice(&self.app, &self.id, &self.connexion.name, name);
+            sounds::knock(&self.app);
         }
     }
 
@@ -5013,6 +5023,7 @@ pub fn run(args: Vec<String>) {
             shortcuts::shortcuts_reminder,
             shortcuts::shortcuts_list_key,
             shortcuts::set_shortcuts_reminder,
+            sounds::set_interface_sounds,
             desk::bar_ready,
             desk::bar_shape,
             desk::bar_signs,

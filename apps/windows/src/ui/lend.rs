@@ -943,6 +943,7 @@ impl UiEvents {
                 t("lend.notice_request", &[("name", &r.name)])
             };
             super::share::panel_notice(&self.app, &self.id, &self.connexion.name, &text, "lend");
+            super::sounds::knock(&self.app);
         }
         if let (Some(n), Some(v), false) = (lending::new_slot_notice(before.as_ref(), after.as_ref()), after.as_ref(), slot_said) {
             super::share::notice(&self.app, &self.id, &self.connexion.name, &n.text(lang(), &lending::slot_name(v)));

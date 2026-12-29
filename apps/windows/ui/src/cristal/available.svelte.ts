@@ -21,8 +21,8 @@ export const available = $state({
   realDualSense: false,
   /** « Images par seconde » : le cœur suit la définition, sans choix à part. */
   frameRate: false,
-  /** Sons de l'interface : attendus de leur lot. */
-  sounds: false,
+  /** Sons de l'interface (docs/sons.md). */
+  sounds: true,
   /** Réglage du HDR en quatre étapes. */
   hdrSetup: false,
   /** Une page qui nomme les logiciels libres employés. */

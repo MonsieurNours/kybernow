@@ -433,6 +433,8 @@ export type AppInfo = {
   sync_settings_help: string
   /** « Rappel à chaque session » (rubrique « Raccourcis », allumé par défaut). */
   shortcuts_reminder: boolean
+  /** « Sons de l'interface », pour ce PC. */
+  interface_sounds: boolean
 }
 
 /**

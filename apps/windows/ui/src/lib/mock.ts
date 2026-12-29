@@ -643,6 +643,7 @@ let openAtLogin = true
 let syncSettings = true
 /** « Rappel à chaque session » (rubrique « Raccourcis »). */
 let shortcutsReminder = true
+let interfaceSounds = true
 
 /**
  * La liste des raccourcis de Windows imitée (le cœur l'écrit : `kybernow_rules::shortcuts`, textes `shortcuts.*`) : une
@@ -1601,6 +1602,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
         ? 'Le profil, le format, le débit, le HDR et le mode immersif de chaque ordinateur vous suivent sur vos appareils.'
         : "Each computer's profile, format, bitrate, HDR and immersive mode follow you on your devices.",
     shortcuts_reminder: shortcutsReminder,
+    interface_sounds: interfaceSounds,
   }),
   set_sync_settings: (a) => (syncSettings = Boolean(a.on)),
   shortcuts_sheet: (a) => shortcutsSheet(typeof a.id === 'string' ? a.id : null),
@@ -1608,6 +1610,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
   shortcuts_reminder: () => (shortcutsReminder ? { text: t('mock.shortcuts.reminder_keys', { shortcut: t('mock.shortcuts.mod') + '/' }), icon: 'keyboard' } : null),
   // La touche qui écrit « / » : celle d'un clavier QWERTY ou AZERTY (VK_OEM_2), dans un navigateur.
   shortcuts_list_key: (a) => a.vk === 191,
+  set_interface_sounds: (a) => (interfaceSounds = Boolean(a.on)),
   set_shortcuts_reminder: (a) => (shortcutsReminder = Boolean(a.on)),
   bar_cover: () => null,
   set_open_at_login: (a) => (openAtLogin = Boolean(a.on)),

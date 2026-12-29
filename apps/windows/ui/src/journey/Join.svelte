@@ -7,6 +7,7 @@
   import { Choice, Dot } from '$cristal'
   import { tx } from '$cristal/texts'
   import { invoke, shareQualities, type ShareJoinOutcome, type ShareJoined, type ShareQuality, type ShareWaitOutcome } from '../lib/api'
+  import { sounds } from '../lib/sounds'
   import Entry from './Entry.svelte'
   import type { Look } from './look.svelte'
   import Stage from './Stage.svelte'
@@ -59,6 +60,7 @@
     } catch (e) {
       const { kind, text } = e as Refusal
       error = kind === 'no_share' ? f('join.noShareWithThisCode') : kind === 'full' ? f('join.thisShareIsFullFour') : text
+      void sounds.play('snag')
     } finally {
       searching = false
     }
@@ -79,8 +81,10 @@
         if (wait !== id) return
         if (r.kind === 'waiting') continue
         wait = null
-        if (r.kind === 'joined') onjoined(r, digits)
-        else view = 'form'
+        if (r.kind === 'joined') {
+          void sounds.play('key')
+          onjoined(r, digits)
+        } else view = 'form'
         return
       }
     } catch (e) {
@@ -90,6 +94,7 @@
         const { kind, text } = e as Refusal
         no = kind === 'refused' ? { title: f('joinRefused.yourRequestWasDeclined'), lead: f('joinRefused.checkWithThePersonSharing') } : kind === 'expired' ? { title: f('joinNoAnswer.nobodyAnswered'), lead: f('joinNoAnswer.thePersonSharingDidntSee') } : { title: text.replace(/\.$/, ''), lead: '' }
         view = 'declined'
+        void sounds.play('snag')
       }
     } finally {
       clearInterval(timer)

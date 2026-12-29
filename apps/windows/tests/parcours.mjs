@@ -170,6 +170,19 @@ const essais = {
     assert.match(vu, /Aucune console/)
     assert.doesNotMatch(vu, /\b[a-z]+\.[a-z]+[A-Z]\w+/)
   },
+  'Sons : rien de lu ni d’ouvert s’ils sont coupés, un seul à la fois, deux demandes en une': async () => {
+    const vu = await p.js(`(async () => {
+      const faits = []; let etat = 'suspended'
+      const noeud = () => ({ gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect(x) { return x }, disconnect() {} })
+      window.AudioContext = class { constructor() { faits.push('ouvert') } get state() { return etat } get currentTime() { return 0 } resume() { etat = 'running'; return Promise.resolve() } suspend() { etat = 'suspended'; return Promise.resolve() }
+        decodeAudioData(b) { return Promise.resolve({ b: b.byteLength }) } createGain() { return noeud() } createBufferSource() { return { ...noeud(), start() { faits.push('joue') }, stop() { faits.push('coupe') } } } }
+      const s = new essai.Sounds(), attend = (ms) => new Promise((r) => setTimeout(r, ms))
+      await s.play('pass'); const muet = [...faits]
+      s.on = true; for (let i = 0; i < 60 && s.read.size < 6; i++) await attend(50)
+      await s.play('knock'); await s.play('knock'); await s.play('pass'); s.on = false; await s.play('back')
+      return { muet, lus: s.read.size, faits } })()`)
+    assert.deepEqual(vu, { muet: [], lus: 6, faits: ['ouvert', 'joue', 'coupe', 'joue', 'coupe'] })
+  },
   'Prêt rendu : l’accueil le dit, puis redevient lui-même': async () => {
     // Vingt secondes en une demi-seconde.
     const [juste, apres, session] = await p.js(`(async () => {

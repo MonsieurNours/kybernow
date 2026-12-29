@@ -47,6 +47,7 @@
   import { look } from './journey/look.svelte'
   import type { Start } from './journey/Add.svelte'
   import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
+  import { sounds, type Sound } from './lib/sounds'
   import type { PsFound, PsState, StationNotice as StationNoticeData } from './lib/api'
   import type { WelcomeView } from './lib/api'
   import { guestComputer, invoke, sameComputer, isConsoleId, listen, psStatusText, stationBannerFor, values, watchRight } from './lib/api'
@@ -187,6 +188,24 @@
   let answered = $state<string[]>([])
   const askKey = (c: Computer) => `${c.id} ${c.lend_ask!.id ?? ''} ${c.lend_ask!.ends}`
   const asking = $derived(passage ? null : (computers.find((c) => c.lend_ask && !sessions.includes(c.id) && !answered.includes(askKey(c))) ?? null))
+  // ── Les sons (docs/sons.md) ──────────────────────────────────────────────
+  /** Seulement ici : dès qu'une autre session est ouverte, la page se tait. */
+  function heard(sound: Sound, mine = passage?.id) {
+    if (sessions.every((s) => s === mine)) void sounds.play(sound)
+  }
+  const askedNow = $derived(asking && askKey(asking))
+  $effect(() => {
+    if (askedNow) untrack(() => heard('knock'))
+  })
+  /** Ceux qu'on réveille : leur réponse, ou leur silence une fois l'attente passée. « Ne plus attendre » ne dit rien. */
+  let woken = new Set<string>()
+  $effect(() => {
+    const now = [...computers.map((c) => ({ id: c.id, waking: !!c.waking, on: !!c.online, silent: !!c.wake_note })), ...ps.consoles.map((c) => ({ id: c.id, waking: !!c.waking, on: !['standby', 'offline'].includes(c.status), silent: false }))]
+    untrack(() => {
+      for (const c of now) if (woken.has(c.id) && !c.waking && (c.on || c.silent)) heard(c.on ? 'lamp' : 'snag')
+    })
+    woken = new Set(now.filter((c) => c.waking).map((c) => c.id))
+  })
   /** Une page à la place de l'accueil. */
   const onPage = $derived(!!(adding || joining || accountPage || (welcomeOpen && !passage) || (lendSheet && lendSheet.kind !== 'invite' && lendSheet.kind !== 'password')))
   /** Ce qui était ouvert se ferme : une demande vient d'ailleurs. */
@@ -244,6 +263,7 @@
         failed = null
         ended = null
         fresh = false
+        sounds.ready()
         dive.connect(p.console ? (p.console.wakes ? 'asleep' : 'console') : 'computer')
       } else if (!p && dive.scene === 'connecting') dive.cancel()
     })
@@ -391,6 +411,7 @@
    */
   async function finish(id: string, shown: boolean, next: { failed?: Failed; text?: string; again?: boolean; quiet?: boolean }) {
     const mine = passage
+    sounds.ready()
     const image = computers.find((c) => c.id === id)?.preview ?? null
     const land = await dive.leave(next.quiet || next.failed ? 'home' : shown ? 'end' : 'home', image, shown)
     await invoke('session_dismiss', { id }).catch(() => {})
@@ -406,6 +427,9 @@
     passage = null
     fresh = !shown
     land()
+    // Une session coupée par une panne ne rentre pas en silence : l'accroc prend la place du retour.
+    if (next.failed && !next.failed.idle) heard('snag', id)
+    else if (shown) heard('back', id)
   }
 
   // Une session se cache derrière l'accueil rappelé par l'icône : il se montre tel quel.
@@ -650,6 +674,7 @@
         invoke<AppInfo>('app_info').then((i) => {
           update = i.update
           battery = i.battery ?? battery
+          sounds.on = i.interface_sounds
           applyLang(i.lang)
         }, logged('app_info')),
       ])
@@ -1104,6 +1129,7 @@
     } catch (e) {
       if (passage?.id === id && !passage.opening) {
         failed = { id, name: passageFor?.name ?? '', reason: String(e), shown: false, phase: passage.phase }
+        heard('snag', id)
         passage = null
         void invoke('poll_now', { id }).catch(() => {})
       } else error = t('app.connect_failed', { error: String(e) })
@@ -1302,7 +1328,10 @@
       picture={behind}
       follow={page}
       onready={(v) => ((dive.view = v), launch.ready(v), (ready = true))}
-      onphase={(p) => dive.phase(p)}
+      onphase={(p) => {
+        dive.phase(p)
+        if (p === 'opening' && dive.scene === 'connecting') heard('pass')
+      }}
     />
   {/if}
   <Caption glass={pictured} />

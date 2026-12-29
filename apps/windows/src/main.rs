@@ -114,6 +114,8 @@ mod pc;
 mod pyrowave;
 #[cfg(windows)]
 mod pyrowave_test;
+// Un son de l'interface, plus bas pendant une session (se teste sur le Mac).
+mod quiet;
 // Le relais : route d'un ordinateur, relais d'un code, présence, chemin d'une
 // session, textes des refus (se teste sur le Mac).
 #[cfg_attr(not(windows), allow(dead_code))]
