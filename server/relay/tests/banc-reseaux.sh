@@ -14,7 +14,8 @@
 #   le direct est demandé (la mesure commence vers la sixième)
 #   COMPTEURS=1   ce que chaque machine a jeté faute de place, et le processeur pris
 #   TAMPONS=8388608   tampons UDP du système pendant le banc (remis comme avant à la fin)
-#   « k-temoin » : le même transport sans tunnel, de l'appareil au relais, à jouer avant et après
+#   « k-temoin » : le même transport sans tunnel, de l'appareil au relais, à jouer avant et après ;
+#   COURT=1 : sur 7 ms, comme le direct, au lieu de 12
 #
 # Trajets : 12 ms par bout vers le relais (48 ms d'aller-retour par lui), 7 ms
 # d'une box à l'autre (14 ms).
@@ -158,13 +159,17 @@ N
     ip netns exec "${p}relais" "$bin" relais "$d" 9.9.9.9:443 >"$d/relais.log" 2>&1 &
     for _ in $(seq 50); do [ -s "$d/relais.pem" ] && break; sleep 0.1; done; sleep 0.3
     if [ "$cas" = k-temoin ]; then
+        if [ -n "${COURT:-}" ]; then # le trajet du direct, 7 ms
+            ip netns exec "${p}net" tc qdisc change dev r root netem limit 20000 delay 3500us
+            ip netns exec "${p}relais" tc qdisc change dev up parent 1:1 handle 10: netem limit 20000 delay 3500us
+        fi
         ip netns exec "${p}relais" "$REEL" station 9.9.9.9:7000 >"$d/kyber.log" 2>&1 &
         sleep 1; ip netns exec "${p}a" "$REEL" app 9.9.9.9:7000 nom=temoin duree="${DUREE:-40}" mbit="${MBIT:-20}" 2>"$d/image.log" | sed "s/^/$cas  /"
         compteurs "$p"; return
     fi
-    local source=20
+    local source="${MBIT:-20}"
     if [[ $cas = k-* ]]; then
-        source="20 kyber=127.0.0.1:7000"
+        source="$source kyber=127.0.0.1:7000"
         ip netns exec "${p}h" "$REEL" station 127.0.0.1:7000 >"$d/kyber.log" 2>&1 &
     fi
     # shellcheck disable=SC2086
