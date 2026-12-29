@@ -213,7 +213,7 @@ struct TouchBoard: View {
             KNSurface(shown: true, space: Self.space, radius: 10, chamfer: SessionDialog.chamfer) {
                 ShortcutBoard(facts: ShortcutBoardFacts(sheet), size: CGSize(width: size.width - insets.leading - insets.trailing, height: size.height - insets.top - insets.bottom)) { session.closeShortcuts() }
             }
-            .environment(\.sessionTouch, nil)
+            .environment(\.sessionTouch, SessionTouch())
             .environment(\.knDeckLayer, 2)
         }
         .frame(width: size.width, height: size.height)
