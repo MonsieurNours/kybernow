@@ -1528,7 +1528,13 @@ Faits sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `l
 | Compte | « Connexion au compte… » pendant la page du relais ; connecté ; « Un autre relais » ; l'accès d'un relais qui choisit ses appareils |
 
 - **Un code ne part que vers l'ordinateur choisi.** Rien n'est demandé aux autres ordinateurs trouvés.
-- **L'empreinte** n'est comparée à l'œil que si ni le lien ni l'annonce ne la donnent : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout.
+- **L'empreinte** n'est comparée à l'œil que si ni le lien ni l'annonce ne la donnent : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout. La vignette « Dans Admin » montre où regarder, avec des groupes neutres « •••• » : jamais l'empreinte reçue, les deux côtés seraient toujours identiques.
+- **On vise ce qu'on voit.** Une liste qui vient de changer, ou une page qui arrive, ne prend ni clic ni Entrée pendant une demi-seconde, et un nouvel ordinateur se met après ceux déjà trouvés. La demande part vers l'ordinateur écrit sur le bouton.
+- **Une demande expirée ne repart pas seule** : « La demande a expiré », puis « Demander un nouveau code ».
+- **Chaque refus a sa raison** : trop de demandes, refusée là-bas, rien ne répond, certificat changé, ou ce que dit la Station.
+- **Le même ordinateur** (même empreinte) n'est jamais ajouté deux fois : il prend le nouvel accès et garde son nom, ses réglages et ses statistiques.
+- **Un parcours ouvert d'ailleurs** (lien, partage, prêt, barre des menus, réglages) termine la bienvenue et ne garde rien de l'ajout en cours : ni code, ni nom, ni identifiant. Le lien d'un ordinateur montre son adresse pendant la recherche.
+- **« Annuler » la connexion à un compte** agit tout de suite, même pendant l'échange final ; un accès ouvert entre-temps est refermé.
 - **Un ordinateur déjà ajouté** reste visible dans la liste, sans rien à faire.
 - **Le mot de passe d'un compte** se tape sur la page du relais, jamais dans l'app.
 

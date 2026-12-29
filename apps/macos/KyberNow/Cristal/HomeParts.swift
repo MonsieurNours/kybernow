@@ -456,6 +456,7 @@ struct EmptyHome: View {
     let app: AppModel
     let found: FoundComputers.Item?
     let layout: HomeLayout
+    @Environment(\.listGate) private var gate
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -465,25 +466,27 @@ struct EmptyHome: View {
                 ComputerName(Ecran.link("start.emptyHome.isNearby", ["n": found.name]), size: 44, width: 650, leading: 1.04, tracking: -0.028)
                 Lead(Ecran.link("start.emptyHome.kybernowStationIsInstalledOn"), color: kn.textSecond)
                 HStack(spacing: 10 * u) {
-                    KNButton(Ecran.link("start.emptyHome.add", ["n": found.name]), kind: .primary, size: .large) { app.add(link: found.candidate) }.keyboardShortcut(.defaultAction)
-                    KNButton(Ecran.link("home.join"), size: .large) { app.join() }
+                    KNButton(Ecran.link("start.emptyHome.add", ["n": found.name]), kind: .primary, size: .large) { gate.run { app.add(link: found.candidate) } }.keyboardShortcut(.defaultAction)
+                        // Un autre ordinateur trouvé : un autre bouton, l'appui commencé ne le vise pas.
+                        .id(found.id)
+                    KNButton(Ecran.link("home.join"), size: .large) { gate.run { app.join() } }
                 }
                 .padding(.top, 28 * u)
                 Separated(text: nil) {
-                    OptionRow(icon: .accounts, title: app.accounts.signInTitle, text: Ecran.link("start.add.yourComputersArriveByThemselves")) { app.journey.signIn() }
+                    OptionRow(icon: .accounts, title: app.accounts.signInTitle, text: Ecran.link("start.add.yourComputersArriveByThemselves")) { gate.run { app.journey.signIn() } }
                 }
             } else {
                 ComputerName(Ecran.link("start.emptyHome.findYourComputers"), size: 44, width: 651, leading: 1.04, tracking: -0.028)
                 Lead(Ecran.link("start.emptyHome.withAKybernowAccountYour"), color: kn.textSecond)
                 HStack(spacing: 10 * u) {
-                    KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { app.journey.signIn() }.keyboardShortcut(.defaultAction).disabled(app.accounts.signingIn)
-                    KNButton(Ecran.link("start.account.createAnAccount"), size: .large) { app.welcome.createAccount() }
+                    KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { gate.run { app.journey.signIn() } }.keyboardShortcut(.defaultAction).disabled(app.accounts.signingIn)
+                    KNButton(Ecran.link("start.account.createAnAccount"), size: .large) { gate.run { app.welcome.createAccount() } }
                 }
                 .padding(.top, 28 * u)
                 Separated(text: Ecran.link("start.emptyHome.orWithoutAnAccount")) {
                     HStack(spacing: 8 * u) {
-                        OptionRow(icon: .plus, paired: true, title: Ecran.link("start.emptyHome.addAComputer"), text: Ecran.link("start.emptyHome.searchingThisNetwork"), waiting: true) { app.add() }
-                        OptionRow(icon: .code, paired: true, title: Ecran.link("start.emptyHome.joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending")) { app.join() }
+                        OptionRow(icon: .plus, paired: true, title: Ecran.link("start.emptyHome.addAComputer"), text: Ecran.link("start.emptyHome.searchingThisNetwork"), waiting: true) { gate.run { app.add() } }
+                        OptionRow(icon: .code, paired: true, title: Ecran.link("start.emptyHome.joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending")) { gate.run { app.join() } }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }

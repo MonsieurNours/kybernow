@@ -71,6 +71,7 @@ private struct HomeStage: View {
     @StateObject private var driver = BlockDriver()
     @StateObject private var found = FoundComputers()
     @State private var commands = KNCommands()
+    @State private var gate = ListGate()
     @State private var menu: Menu?
     @State private var list: String?
     @Environment(\.colorScheme) private var scheme
@@ -93,6 +94,12 @@ private struct HomeStage: View {
     private var nothing: Bool { hosts.isEmpty && borrowed.computers.isEmpty && playstation.consoles.isEmpty }
     private var dark: Bool { scheme == .dark || featuredConsole != nil && journey.page == nil }
     private var pairedReveal: String { "\(welcome.pairedPending?.uuidString ?? "")|\(featured?.id.uuidString ?? "")|\(featured.map { app.store.stationBanner($0) != nil } ?? false)" }
+
+    /// La page et ce qui s'y trouve sur le réseau : un changement déplace ce qu'on vise.
+    private var aimed: [String] {
+        [welcome.showing ? "welcome\(welcome.page.rawValue)" : journey.page.map { "\($0)" } ?? "home"] + tiles.map(\.id)
+            + found.newcomers(app.store).map(\.id) + playstation.newcomers.map(\.hostID) + found.known(app.store).map(\.id.uuidString)
+    }
 
     private var hero: HomeHero? {
         if let c = featuredBorrowed { return HomeHero(borrowed: c, app: app, dark: dark) }
@@ -132,6 +139,8 @@ private struct HomeStage: View {
                 menus(u)
             }
             .environment(\.knUnit, u)
+            .environment(\.listGate, gate)
+            .onChange(of: aimed, initial: true) { _, ids in gate.show(ids) }
             .knTheme(tint)
             .coordinateSpace(.named(KNStage.space))
         }
@@ -294,10 +303,10 @@ private struct HomeStage: View {
                             tint: .rubis, alive: s.online != false) { select(c.id) }
         }
         out += found.newcomers(app.store).map { n in
-            HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting) { app.add(link: n.candidate) }
+            HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting) { gate.run { app.add(link: n.candidate) } }
         }
         out += playstation.newcomers.map { f in
-            HomeTile(id: "near-\(f.hostID)", kind: .nearbyConsole, name: f.name, state: Ecran.link("home.nearby"), dot: .waiting, tint: .rubis) { playstation.pairing = PairTarget(found: f) }
+            HomeTile(id: "near-\(f.hostID)", kind: .nearbyConsole, name: f.name, state: Ecran.link("home.nearby"), dot: .waiting, tint: .rubis) { gate.run { playstation.pairing = PairTarget(found: f) } }
         }
         return out
     }

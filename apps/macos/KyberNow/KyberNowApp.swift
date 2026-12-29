@@ -161,6 +161,7 @@ final class AppModel: ObservableObject {
     }
 
     func addConsole() {
+        if welcome.showing { welcome.finish() }
         route = .home
         addingConsole = true
     }
@@ -171,8 +172,16 @@ final class AppModel: ObservableObject {
         journey.join(link)
     }
 
-    /// Un parcours commence : l'accueil devant, rien par-dessus (aussi pendant les sessions).
+    /// « Connecter un compte », ailleurs que sur l'accueil (réglages, fin de session).
+    func signIn(_ relay: String? = nil) {
+        enter()
+        journey.signIn(relay)
+    }
+
+    /// Un parcours commence : l'accueil devant, rien par-dessus (aussi pendant les
+    /// sessions). La bienvenue le cacherait : elle est finie.
     private func enter() {
+        if welcome.showing { welcome.finish() }
         route = .home
         homePage = .home
         addingConsole = false

@@ -182,7 +182,7 @@ struct FingerprintGroups: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         HStack(spacing: (mini ? 3 : 7) * u) {
-            ForEach(Array((fingerprint.map(Fingerprint.short) ?? "···· ···· ···· ····").split(separator: " ").enumerated()), id: \.offset) { _, group in
+            ForEach(Array((fingerprint.map(Fingerprint.short) ?? "•••• •••• •••• ••••").split(separator: " ").enumerated()), id: \.offset) { _, group in
                 KNText(String(group), .custom(size, weight: 500, leading: 1, tracking: -0.03, mono: true), maxLines: 1)
                     .padding(.horizontal, size * 0.5 * u).padding(.vertical, size * (mini ? 0.45 : 0.52) * u)
                     .background {

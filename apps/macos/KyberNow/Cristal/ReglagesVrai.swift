@@ -636,7 +636,7 @@ struct AppSettings: View {
         switch a {
         case let .manage(id): if let c = accounts.accounts.first(where: { $0.key == id }), let url = URL(string: c.console) { openURL(url) }
         case let .signOut(id): if let c = accounts.accounts.first(where: { $0.key == id }) { accounts.signOut(c) }
-        case let .signIn(relay): app.route = .home; app.journey.signIn(relay)
+        case let .signIn(relay): app.signIn(relay)
         case .welcome: app.route = .home; app.welcome.replay()
         case .calibrate: HDRCalibrationWindow.open(on: NSApp.keyWindow?.screen ?? NSScreen.main)
         case .shortcuts: if sheet == nil, let s = Shortcuts.sheet(.settings(.mac)) { sheet = s; keys = ShortcutsKeyMonitor(swallow: false) { closeShortcuts() } }

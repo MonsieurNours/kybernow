@@ -1528,7 +1528,13 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `lin
 | Account | “Signing in…” while the relay's page is open; connected; “Another relay”; access to a relay that chooses its devices |
 
 - **A code only goes to the chosen computer.** Nothing is asked of the other computers found.
-- **The fingerprint** is compared by eye only if neither the link nor the announcement gives it: four groups, the same as in Admin. “They're different” stops everything.
+- **The fingerprint** is compared by eye only if neither the link nor the announcement gives it: four groups, the same as in Admin. “They're different” stops everything. The “In Admin” thumbnail shows where to look, with neutral “••••” groups: never the fingerprint received, both sides would always match.
+- **You aim at what you see.** A list that has just changed, or a page that has just arrived, takes neither click nor Enter for half a second, and a new computer goes after those already found. The request goes to the computer named on the button.
+- **An expired request never starts again by itself**: “The request has expired”, then “Ask for a new code”.
+- **Every refusal has its reason**: too many requests, declined over there, nothing answers, certificate changed, or what the Station says.
+- **The same computer** (same fingerprint) is never added twice: it takes the new access and keeps its name, settings and statistics.
+- **A flow opened from elsewhere** (link, share, loan, menu bar, settings) ends the welcome and keeps nothing of the one in progress: no code, name or username. A computer's link shows its address while it is looked for.
+- **“Cancel” while signing in to an account** acts at once, even during the final exchange; an access opened in the meantime is closed again.
 - **A computer already added** stays visible in the list, with nothing to do.
 - **An account's password** is typed on the relay's page, never in the app.
 
