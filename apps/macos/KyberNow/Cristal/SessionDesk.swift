@@ -249,7 +249,7 @@ extension SessionController {
         case let .key(id): if let k = (Self.pcKeys + Self.macKeys).first(where: { $0.id == id }) { sendKeys(k.held, k.key) }
         case let .mouse(i): setMouse(MouseChoice.allCases[i])
         case let .pen(i): if pen.choices.indices.contains(i) { setPenMode(pen.choices[i].mode) }
-        case .controlIsCommand: break
+        case .controlIsCommand, .touch, .autoKeyboard, .screenPad, .haptics: break
         case let .immersive(i): edit { $0.immersive = ImmersiveChoice.allCases[i] }
         case let .menu(i): edit { $0.menu = i == 1 ? .button : .bar }
         case let .clipboard(on): edit { $0.clipboard = on }

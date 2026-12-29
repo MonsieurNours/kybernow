@@ -106,6 +106,12 @@ struct TouchVitrineSession {
             s.dialog = AnyView(SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"),
                                              status: id.hasSuffix("cours") ? t("connectionLost.reconnecting") : t("connectionLost.nextTryInS", ["n": "3"]),
                                              actions: [NoticeAction("end", t("common.disconnect")) {}, NoticeAction("again", t("connectionLost.tryAgain"), primary: true) {}]))
+        case "etat.absent", "etat.absentInv", "etat.absentRec":
+            let rec = id.hasSuffix("Rec"), inv = id.hasSuffix("Inv"), d = ["duree": "30 min"]
+            if rec { s.signals = SignalFacts(recording: "45:10") }
+            s.dialog = AnyView(SessionDialog(title: t("stillThere.areYouStillThere"), text: t(rec ? "stillThere.nothingHasMovedForThe" : inv ? "stillThere.nothingHasMovedForWithNo" : "stillThere.nothingHasMovedForWith", d),
+                                             extra: AnyView(IdleCount(ends: rec ? nil : Date().addingTimeInterval(73.6), recording: { _ in "45:10" })), keys: false,
+                                             actions: [NoticeAction("end", t(rec ? "stillThere.stopRecording" : inv ? "leave.leave" : "common.disconnect")) {}, NoticeAction("stay", t("stillThere.stay"), primary: true) {}]))
         case "etat.autre":
             s.cut = true
             s.dialog = AnyView(SessionDialog(title: t("openElsewhere.theSessionOnHasEnded", ["n": name]), text: t("openElsewhere.anotherDeviceTookOverOr"),

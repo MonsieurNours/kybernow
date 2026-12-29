@@ -127,6 +127,8 @@ class SessionModel: ObservableObject {
     var shareImageLabel: String { GuestQuality.barLabel(image: shareImage, quality: shareQuality) }
     /// La raison d'une fin par le partage (« {hôte} a arrêté le partage. »).
     @Published var shareEndText: String?
+    /// La session s'est fermée faute d'activité ; une app qui ne sait pas prévenir ne le reçoit jamais.
+    var idleEnded: IdleEnd?
     /// Le partage de cette session d'hôte (« Partager »).
     let share: ShareHostModel
     /// « Partager » avec cet ordinateur : disponible, ou inactif avec la raison.
@@ -542,6 +544,11 @@ class SessionModel: ObservableObject {
         case let .reconnecting(attempt, _):
             phase = .reconnecting(attempt)
         case .ending:
+            // Fermée faute d'activité : ni une panne, ni l'hôte (docs/sessions-inactives.md).
+            if let idleEnded, !isBorrower, revealedAt != nil, phase != .ending, phase != .ended {
+                fail(idleEnded.text)
+                return
+            }
             // Un invité dont l'hôte a arrêté ou retiré le partage : la raison
             // reste à l'écran (jamais « Reprendre la main »).
             if isGuest, revealedAt != nil, let reason = shareEndText, phase != .ending, phase != .ended {

@@ -3,10 +3,13 @@
 // prend ni le clavier ni la manette : la première vraie action le lève, et va
 // aussi à l'ordinateur. Les textes viennent du cœur.
 
+#if os(macOS)
 import AppKit
+#endif
 import KyberKit
 import SwiftUI
 
+#if os(macOS)
 struct IdleDialog: View {
     /// La session oubliée ; une autre que celle-ci si `away`.
     let from: SessionController
@@ -20,28 +23,30 @@ struct IdleDialog: View {
                       actions: from.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary) { gate(a.run) } })
     }
 }
+#endif
 
 /// « 1:14 » et sa jauge ; pendant un enregistrement, sa durée.
 struct IdleCount: View {
     let ends: Date?
     var recording: ((Date) -> String)?
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { t in
             if let ends {
                 let left = max(0, ends.timeIntervalSince(t.date)), late = left <= IdleRules.late
-                VStack(alignment: .leading, spacing: 13.5) {
+                VStack(alignment: .leading, spacing: 13.5 * u) {
                     KNText(LinkFormat.countdown(left.rounded(.up)), .custom(51, leading: 1, tracking: -0.06, mono: true), color: late ? kn.warn : kn.text, maxLines: 1)
-                    GeometryReader { g in ZStack(alignment: .leading) { SessionInk.medium; (late ? kn.warn : kn.beam).frame(width: g.size.width * min(1, left / IdleRules.warning)) } }.frame(height: 3)
+                    GeometryReader { g in ZStack(alignment: .leading) { SessionInk.medium; (late ? kn.warn : kn.beam).frame(width: g.size.width * min(1, left / IdleRules.warning)) } }.frame(height: 3 * u)
                 }
-                .padding(.top, 17.85)
+                .padding(.top, 17.85 * u)
             } else if let recording {
-                HStack(spacing: 14.25) {
-                    Circle().fill(kn.bad).frame(width: 12.5, height: 12.5).frame(width: 26.72)
+                HStack(spacing: 14.25 * u) {
+                    Circle().fill(kn.bad).frame(width: 12.5 * u, height: 12.5 * u).frame(width: 26.72 * u)
                     KNText(recording(t.date), .custom(28.5 * 0.84, leading: 1, tracking: -0.035, mono: true), color: .white, maxLines: 1)
                 }
-                .frame(height: 32.3).padding(.top, 17.1)
+                .frame(height: 32.3 * u).padding(.top, 17.1 * u)
             }
         }
         // Lu une fois avec l'avis, jamais à chaque seconde.
@@ -49,6 +54,7 @@ struct IdleCount: View {
     }
 }
 
+#if os(macOS)
 extension SessionController {
     /// L'avis à montrer dans cette fenêtre : le sien, ou celui d'une session derrière.
     var idleHere: (SessionController, IdleShown)? {
@@ -132,3 +138,4 @@ extension SessionController {
         updateCompositing()
     }
 }
+#endif

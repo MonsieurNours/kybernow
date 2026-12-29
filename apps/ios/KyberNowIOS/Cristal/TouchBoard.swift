@@ -16,6 +16,7 @@ struct TouchBoard: View {
     let size: CGSize
     let insets: EdgeInsets
     @State private var back = false
+    @State private var gate = ListGate()
     /// Le tiroir garde sa page pendant qu'il se referme.
     @State private var page: SessionBarPart?
     /// Le dernier avis montré : il reste dessiné pendant qu'il se retire.
@@ -47,6 +48,7 @@ struct TouchBoard: View {
             }
             drawer
             if let sheet = session.shortcuts { shortcuts(sheet) }
+            if let idle = session.idle, streaming { idleDialog(idle) }
             if lost { dropped }
         }
         .frame(width: size.width, height: size.height)
@@ -167,6 +169,26 @@ struct TouchBoard: View {
         }
     }
 
+    // MARK: « Vous êtes toujours là ? »
+
+    /// Il ne prend rien : la première action le lève, et va aussi à l'ordinateur.
+    private func idleDialog(_ idle: IdleShown) -> some View {
+        let n = idle.notice, rec = session.recordingActive ? session.recording : nil
+        return KNSurface(shown: true, space: Self.space, radius: 10, chamfer: SessionDialog.chamfer) {
+            SessionDialog(title: n.title, text: n.text, extra: AnyView(IdleCount(ends: idle.ends, recording: rec?.active == true ? { rec?.clock(at: $0) ?? "" } : nil)), keys: false,
+                          actions: session.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary) { gate.run(a.run) } })
+        }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.idleRect = $0 }
+        .id(n.id)
+        .padding(12)
+        .frame(width: size.width, height: size.height)
+        .onAppear {
+            // L'avis arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
+            gate.show(["\(n.id)"])
+            session.idleDisplayed(n.id)
+        }
+    }
+
     // MARK: La coupure, les raccourcis
 
     private var dropped: some View {
@@ -234,7 +256,7 @@ private struct ExternalSurface: View {
 extension SessionController {
     /// L'avis du moment ; nil : l'image seule. Un seul à la fois.
     var noticeShown: NoticeFacts? {
-        guard streamingOrBack, shortcuts == nil else { return nil }
+        guard streamingOrBack, shortcuts == nil, idle == nil else { return nil }
         if let copied, copied == t("share.linkCopied") { return NoticeFacts(id: "copied", icon: .ok, text: copied) }
         if let g = asks.first, !sharePanelOpen {
             return NoticeFacts(id: "ask." + g.id, icon: .sessionPartage, title: t("share.wantsToJoin", ["n": g.name]), text: ShareText.requestDetail(g), actions: [
