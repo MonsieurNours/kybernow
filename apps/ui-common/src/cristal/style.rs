@@ -272,6 +272,8 @@ pub struct Motion {
     /// Zéro : sans fin.
     pub count: f32,
     pub alternate: bool,
+    /// À l'envers.
+    pub reverse: bool,
     pub fill_back: bool,
     pub fill_forward: bool,
 }
@@ -742,7 +744,7 @@ fn time(v: &str) -> Option<f32> {
 }
 
 fn motion(v: &str) -> Motion {
-    let mut m = Motion { name: "all".into(), ms: 0.0, delay: 0.0, ease: ease("ease"), count: 1.0, alternate: false, fill_back: false, fill_forward: false };
+    let mut m = Motion { name: "all".into(), ms: 0.0, delay: 0.0, ease: ease("ease"), count: 1.0, alternate: false, reverse: false, fill_back: false, fill_forward: false };
     let mut times = 0;
     for w in words(v) {
         if let Some(t) = time(w) {
@@ -756,6 +758,7 @@ fn motion(v: &str) -> Motion {
             match w {
                 "infinite" => m.count = 0.0,
                 "alternate" => m.alternate = true,
+                "reverse" => m.reverse = true,
                 "backwards" => m.fill_back = true,
                 "forwards" => m.fill_forward = true,
                 "both" => (m.fill_back, m.fill_forward) = (true, true),
@@ -1495,7 +1498,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "animation-delay" => { let t = time(v)?; c.animations = c.animations.iter().map(|m| Motion { delay: t, ..m.clone() }).collect() }
         "animation-duration" => { let t = time(v)?; c.animations = c.animations.iter().map(|m| Motion { ms: t, ..m.clone() }).collect() }
         "animation-name" => c.animations = if v == "none" { Rc::from([]) } else { c.animations.iter().map(|m| Motion { name: v.into(), ..m.clone() }).collect() },
-        "animation-direction" => c.animations = c.animations.iter().map(|m| Motion { alternate: v == "alternate", ..m.clone() }).collect(),
+        "animation-direction" => c.animations = c.animations.iter().map(|m| Motion { alternate: v.starts_with("alternate"), reverse: v.ends_with("reverse"), ..m.clone() }).collect(),
         "animation-timing-function" => { let e = ease(v); c.animations = c.animations.iter().map(|m| Motion { ease: e, ..m.clone() }).collect() }
         "animation-iteration-count" => { let n = if v == "infinite" { 0.0 } else { number(v)? }; c.animations = c.animations.iter().map(|m| Motion { count: n, ..m.clone() }).collect() }
         "transition" => c.transitions = if v == "none" { Rc::from([]) } else { split(v, ',').into_iter().map(motion).collect() },

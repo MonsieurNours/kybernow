@@ -116,7 +116,7 @@ fn defaults(tag: &str) -> fn(&mut Computed) {
     fn mono(c: &mut Computed) { c.font.mono = true }
     fn inline(_: &mut Computed) {}
     match tag {
-        "div" | "p" | "section" | "header" | "footer" | "h1" | "h2" | "h3" | "h4" | "ul" | "ol" | "li" | "nav" | "dl" | "dd" | "dt" | "article" | "main" | "aside" | "form" | "figure" | "figcaption" | "html" | "body" | "racine" | "hr" | "fieldset" | "table" | "tr" | "tbody" | "thead" | "td" | "th" | "details" | "summary" | "blockquote" => block,
+        "div" | "p" | "section" | "header" | "footer" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "li" | "nav" | "dl" | "dd" | "dt" | "article" | "main" | "aside" | "form" | "figure" | "figcaption" | "html" | "body" | "racine" | "hr" | "fieldset" | "table" | "tr" | "tbody" | "thead" | "td" | "th" | "details" | "summary" | "blockquote" => block,
         "b" | "strong" => bold,
         "i" | "em" | "cite" => lean,
         "button" => button,
@@ -569,7 +569,10 @@ impl Tree {
         for k in kids {
             let l = self.boxes[k].layout.location;
             self.boxes[k].holder = i;
-            self.place(k, x + l.x, y + l.y);
+            let (x, y) = (x + l.x, y + l.y);
+            // Ce qui tourne, ou se colle, se pose d'abord sur un pixel : un navigateur ne garde pas la fraction au-delà.
+            let s = &self.boxes[k].style;
+            if s.sticky || s.rotate != 0.0 || s.transform.iter().any(|t| matches!(t, style::Transform::Rotate(_))) { self.place(k, x.round(), y.round()) } else { self.place(k, x, y) }
         }
     }
 

@@ -6,6 +6,7 @@
 
 mod hors_ecran;
 mod parcours;
+mod reglages;
 
 use crate::appli::{Ask, Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
 use crate::cristal::{Screen, Window};
@@ -194,6 +195,8 @@ enum Reply {
     Found(Vec<crate::vues::accueil::Computer>),
     /// Le relais tapé ne répond pas.
     Relay,
+    /// Ce que répondent les réglages.
+    Do(Box<dyn FnOnce(&mut Show)>),
     /// La vue suivante, ou l'erreur de celle-ci.
     Step(Option<crate::vues::parcours::View>, &'static str),
 }
@@ -213,6 +216,9 @@ struct Show<'a> {
     lost: Option<&'static str>,
     data: &'a Value,
     place: Place,
+    /// Les réglages choisis à la main, par ordinateur ; celui que les maquettes choisissent d'avance.
+    rooms: Vec<reglages::Room>,
+    chosen: Option<&'static str>,
 }
 
 fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Vec<(Screen, Window)>) -> Result<(), String> {
@@ -226,7 +232,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         None => (t.id.clone(), None),
     };
     let (scene, s) = script(bench, &id)?;
-    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
+    let place = match scene.as_str() { "link" | "computer" | "settings" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
     // La console portable se dessine en 1728 × 1080, réduits à son écran.
     let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
@@ -241,9 +247,11 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     let mut ui = Ui::new(place, size, world(data, t.english, place));
     ui.dark = t.dark || place != Place::Desk;
     ui.block.set_dark(ui.dark);
+    ui.scale = k as f64;
     ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place };
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, rooms: Vec::new(), chosen: None };
+    if matches!(scene.as_str(), "computer" | "settings") { reglages::open(&mut p, &scene) }
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -300,6 +308,7 @@ impl Show<'_> {
                 f.searching = false;
                 match v { Some(v) => { let f = f.clone(); self.ui.show_step(v, f, false) } None => self.ui.step_failed(error.into()) }
             }
+            Reply::Do(f) => f(self),
             Reply::Image => self.ui.first_image(),
             Reply::Awake(on) => {
                 if on {
@@ -339,6 +348,7 @@ impl Show<'_> {
             Order::Cancel | Order::StopWaking => self.replies.clear(),
             Order::Wake { .. } => self.replies = vec![(t + if self.deaf { 3400.0 } else { 2800.0 }, Reply::Awake(!self.deaf))],
             Order::StopDisplay => self.ui.session_over(),
+            Order::Settings(c) => reglages::obey(self, c),
             Order::Step { act, value } => parcours::obey(self, &act, &value),
             // Une page d'une autre partie de l'app : pas encore dans la vitrine.
             Order::Page { name, .. } => self.lost = Some(name),
@@ -402,8 +412,26 @@ impl Show<'_> {
                 self.send(Event::Key { key, ctrl: has("ctrl") || has("meta"), shift: has("maj"), repeat: false });
                 self.send(Event::KeyUp(key));
             }
+            "defile" => {
+                let (q, to) = v.rsplit_once('=').ok_or("défilement")?;
+                let n = self.win.find(q);
+                if n == crate::cristal::NONE { return Err(format!("rien à défiler : {q}")) }
+                let to: f32 = to.parse().map_err(|_| "défilement")?;
+                self.win.scroll_to(n, (0.0, to), None);
+                self.frame(false);
+            }
+            "valeur" => {
+                let (q, to) = v.rsplit_once('=').ok_or("valeur")?;
+                let n = self.win.find(q);
+                let key = self.win.dom.nodes.get(n).and_then(|n| n.attr("data-v")).ok_or(format!("pas de curseur : {q}"))?.to_string();
+                self.ui.at(self.now);
+                self.ui.slide(&key, to.parse().map_err(|_| "valeur")?, true);
+                self.frame(false);
+            }
+            "scene" => reglages::go(self, v),
             "attend" => self.advance(v.parse().map_err(|_| "attente")?),
             "situ" => self.situation(v)?,
+            "js" if reglages::script(self, v) => {}
             "js" if v.starts_with("qPar.") => parcours::pose(self, v)?,
             "js" if v.contains(".q-app input") => { parcours::fill(self, v); self.frame(false); }
             // Une commande des maquettes, sans équivalent à l'écran : seules celles qui ne changent rien passent.
@@ -451,6 +479,7 @@ impl Show<'_> {
         let mut ui = Ui::starting_at(self.place, size, w, show);
         ui.dark = dark;
         ui.block.set_dark(dark);
+        ui.scale = block_scale as f64;
         ui.block.set_surface(size.0 as f64, size.1 as f64, block_scale as f64);
         self.ui = ui;
         self.slab = self.gl.slab();
@@ -474,6 +503,13 @@ impl Show<'_> {
                 o.draw_pixmap(0, 0, (*p).as_ref(), &PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() }, at, None);
             }
             let q = PixmapPaint { opacity: cover, ..q };
+            // Le bloc du test n'a que sa boîte.
+            if let Some([x, y, aw, ah]) = self.ui.block_area() {
+                let q = PixmapPaint { quality: FilterQuality::Bilinear, ..q };
+                o.draw_pixmap(0, 0, b.as_ref(), &q, Transform::from_row(aw * s.k / b.width() as f32, 0.0, 0.0, ah * s.k / b.height() as f32, x * s.k, y * s.k), None);
+                o.draw_pixmap(0, 0, self.win.surface.pix.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+                return o;
+            }
             o.draw_pixmap(0, 0, b.as_ref(), &q, Transform::from_scale(w as f32 / b.width() as f32, h as f32 / b.height() as f32), None);
         }
         o.draw_pixmap(0, 0, self.win.surface.pix.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
@@ -538,12 +574,15 @@ fn world(d: &Value, _english: bool, place: Place) -> World {
         machines[i].waker = w;
     }
     let c = &d["console"];
-    World {
+    let mut w = World {
         machines,
         lists: vec![d["listes"]["maison"].as_str().unwrap().into(), d["listes"]["studio"].as_str().unwrap().into()],
         console: Some((c["name"].as_str().unwrap().into(), c["state"].as_str().unwrap().into(), Some("img/v-jeu2.webp".into()))),
         account: Some((d["personne"].as_str().unwrap().into(), d["courriel"].as_str().unwrap().into())),
         recent: ["ti:main:valrouge", "pc:studio", "rg:computer:image:codec"].map(String::from).to_vec(),
         settings: SETTINGS.iter().flat_map(|(p, s, l)| l.split(' ').map(move |i| (*p, *s, i))).collect(),
-    }
+        ..World::default()
+    };
+    reglages::fill(&mut w, d, place);
+    w
 }

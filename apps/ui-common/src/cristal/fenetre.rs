@@ -269,7 +269,7 @@ impl Window {
     /// L'élément qui répond sous ce point, en pixels réels.
     pub fn under(&self, x: f32, y: f32) -> Id {
         let within = |r: &[f32; 4]| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
-        self.scene.spots.iter().rev().find(|s| within(&s.seen) && within(&s.rect) && s.seen[2] > 0.0).map_or(NONE, |s| s.node)
+        self.scene.spots.iter().rev().find(|s| within(&s.seen) && within(&s.rect) && s.seen[2] > 0.0 && !self.inert(s.node)).map_or(NONE, |s| s.node)
     }
 
     /// Le pointeur bouge ; vrai si l'écran change.
@@ -305,6 +305,29 @@ impl Window {
         let from = now.map_or(to, |t| e.at(t));
         *e = Scroll { from, to, start: now.unwrap_or(0.0) };
         true
+    }
+
+    /// Où en est le défilement d'une zone, en points.
+    pub fn scrolled(&self, n: Id) -> (f32, f32) {
+        let (mx, my) = self.page.as_ref().and_then(|p| p.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None)).map_or((0.0, 0.0), |b| b.overflow());
+        let k = self.screen.k;
+        self.scrolls.get(&self.keys[n]).map_or((0.0, 0.0), |s| (s.to.0.clamp(0.0, (mx.max(0.0) / k).ceil()), s.to.1.clamp(0.0, (my.max(0.0) / k).ceil())))
+    }
+
+    /// À quelle hauteur est un élément dans ce qui défile, en points, où que l'on en soit.
+    pub fn depth(&self, n: Id, zone: Id) -> Option<f32> {
+        let page = self.page.as_ref()?;
+        let at = |n: Id| page.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None);
+        Some((at(n)?.y - at(zone)?.y) / self.screen.k)
+    }
+
+    /// Dans une partie sans effet (`inert`) : ni pointeur, ni clavier.
+    pub fn inert(&self, mut n: Id) -> bool {
+        while n != NONE {
+            if self.dom.nodes[n].attr("inert").is_some() { return true }
+            n = self.dom.nodes[n].parent;
+        }
+        false
     }
 
     // MARK: Foyer
@@ -355,7 +378,7 @@ impl Window {
                 let on = matches!(n.tag.as_str(), "button" | "input" | "a" | "textarea") && n.attr("disabled").is_none() && n.attr("tabindex") != Some("-1")
                     // Un seul arrêt par groupe de choix : les flèches vont de l'un à l'autre.
                     && !(n.attr("role") == Some("radio") && n.attr("aria-checked") == Some("false"));
-                on && self.within(*i, root) && page.is_some_and(|p| p.tree.boxes.iter().any(|b| b.node == *i))
+                on && self.within(*i, root) && !self.inert(*i) && page.is_some_and(|p| p.tree.boxes.iter().any(|b| b.node == *i))
             })
             .collect()
     }
@@ -420,6 +443,7 @@ impl Window {
 
     /// Ce qu'un élément demande : le sien, ou celui du parent qui le porte.
     pub fn act(&self, mut n: Id) -> Option<(String, String)> {
+        if self.inert(n) { return None }
         while n != NONE {
             let x = &self.dom.nodes[n];
             if x.attr("disabled").is_some() {

@@ -108,6 +108,8 @@ pub enum What {
     /// Une forme pleine : couleur ou dégradé.
     Fill { path: Rc<Path>, ink: Fill, even_odd: bool, sharp: bool },
     Stroke { path: Rc<Path>, color: Rgba, stroke: Stroke },
+    /// Un trou dans l'interface (`data-trou`) : ce qui est dessous, le bloc de la carte graphique, se voit là.
+    Hole { shape: Rc<Path>, clip: Option<Rc<Path>>, opacity: f32 },
     /// Une image déjà à sa taille, dans une forme.
     Picture { name: Rc<str>, dst: [f32; 4], shape: Rc<Path> },
     Text { font: FontSpec, glyphs: Rc<[(u32, f32, f32)]>, color: Rgba },
@@ -196,14 +198,21 @@ struct Walk<'a> {
     clip: [f32; 4],
     /// La zone qui défile : son bord haut, son défilement.
     scroller: (f32, f32),
+    /// Les trous de l'écran : percés en dernier, à travers tout.
+    holes: Vec<(Rc<Path>, Option<Rc<Path>>, f32)>,
     clipping: bool,
 }
 
 /// L'écran entier en gestes.
 pub fn scene(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak) -> Scene {
-    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false };
+    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false, holes: Vec::new() };
     let mut ops = Vec::new();
     w.boxed(0, Transform::identity(), &mut ops);
+    for (shape, clip, opacity) in std::mem::take(&mut w.holes) {
+        let frame = frame_of(&shape, Transform::identity(), 0.0);
+        let sig = clip.iter().fold(Sig::new(11).path(&shape).f(&[opacity]), |s, c| s.path(c));
+        ops.push(Op { frame, sig: sig.0, t: Transform::identity(), what: What::Hole { shape, clip, opacity } });
+    }
     w.scene.ops = ops;
     w.scene
 }
@@ -427,13 +436,19 @@ impl Walk<'_> {
             // Collé au haut de la zone tant que son parent est là.
             let p = &self.p.tree.boxes[b.holder];
             let room = (p.y + p.h() - p.layout.padding.bottom - y - h).max(0.0);
-            t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room));
+            t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room).round());
         }
         let t = self.matrix(&s, x, y, w, h, t);
         let clips = s.lay.overflow.x != Overflow::Visible || s.lay.overflow.y != Overflow::Visible;
         let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || s.blend != Blend::Normal || s.isolate && self.blends(i);
         if s.visible && s.opacity > 0.0 {
             self.pane(i, &s, t, out);
+        }
+        let before = self.holes.len();
+        if s.visible && b.node != NONE && b.pseudo == Pseudo::None && self.d.nodes[b.node].attr("data-trou").is_some() {
+            let (x, y, w, h) = snap(x, y, w, h);
+            let r = Round { x, y, w, h, r: self.radii(&s, w, h) };
+            if let Some(p) = opt(r.path().and_then(|p| p.transform(t))) { self.holes.push((p, None, 1.0)) }
         }
         let mut inner = Vec::new();
         let into: &mut Vec<Op> = if grouped { &mut inner } else { out };
@@ -455,7 +470,7 @@ impl Walk<'_> {
             if b.node != NONE && (s.lay.overflow.x == Overflow::Scroll || s.lay.overflow.y == Overflow::Scroll) {
                 self.scene.scrolls.push((b.node, seen, b.overflow()));
             }
-            let outer = std::mem::replace(&mut self.scroller, (cy, sy));
+            let outer = std::mem::replace(&mut self.scroller, (cy + b.layout.padding.top, sy));
             self.content(i, &s, t.pre_translate(-sx, -sy), &mut held);
             self.scroller = outer;
             // Rien ne dépasse des coins : le découpage ne servirait à rien.
@@ -487,6 +502,9 @@ impl Walk<'_> {
         let clip = match clip { Some(None) if matches!(s.clip.as_deref(), Some(Clip::Polygon(_))) => return, c => c.flatten() };
         if matches!(s.clip.as_deref(), Some(Clip::Inset(..))) && clip.is_none() {
             return;
+        }
+        for h in &mut self.holes[before..] {
+            (h.1, h.2) = (h.1.take().or_else(|| clip.clone()), h.2 * s.opacity);
         }
         let mask = s.mask.as_deref().and_then(|l| Some((gradient(&l.image, x, y, w, h)?, path(Round { x, y, w, h, r: [(0.0, 0.0); 4] })?)));
         group_op(out, Group { ops: inner, opacity: s.opacity, clip, square: false, filters: s.filter.clone(), blend: s.blend != Blend::Normal, multiply: s.blend == Blend::Multiply, mask, isolated: true }, t);
@@ -781,8 +799,11 @@ impl Walk<'_> {
             if self.d.nodes[n].attr("preserveAspectRatio") == Some("none") {
                 Transform::from_row(w / vw, 0.0, 0.0, h / vh, x - vx * w / vw, y - vy * h / vh)
             } else {
-                let k = (w / vw).min(h / vh);
-                Transform::from_row(k, 0.0, 0.0, k, x + (w - vw * k) / 2.0 - vx * k, y + (h - vh * k) / 2.0 - vy * k)
+                // `xMidYMin slice` : le dessin remplit la place, son haut reste en vue.
+                let fit = self.d.nodes[n].attr("preserveAspectRatio").unwrap_or("");
+                let k = if fit.ends_with("slice") { (w / vw).max(h / vh) } else { (w / vw).min(h / vh) };
+                let part = |min: &str, max: &str| if fit.contains(min) { 0.0 } else if fit.contains(max) { 1.0 } else { 0.5 };
+                Transform::from_row(k, 0.0, 0.0, k, x + (w - vw * k) * part("xMin", "xMax") - vx * k, y + (h - vh * k) * part("YMin", "YMax") - vy * k)
             }
         } else {
             Transform::from_row(self.screen.k, 0.0, 0.0, self.screen.k, x, y)
@@ -1455,12 +1476,26 @@ impl Surface {
             }
             What::Stroke { path, color, stroke } => {
                 // Le trait devient une forme, dans le repère du dessin, assez finement pour l'échelle de l'écran.
-                let k = o.t.sx.hypot(o.t.ky).max(1.0);
+                let at = o.t.sx.hypot(o.t.ky);
+                let k = at.max(1.0);
+                // Plus fin qu'un pixel, un navigateur ne remplit pas une forme : il trace un fil d'un pixel, plus clair.
+                if stroke.width * at <= 1.0 && stroke.width * o.t.sy.hypot(o.t.kx) <= 1.0 {
+                    let t = self.at(o.t);
+                    self.pix.stroke_path(path, &paint(&Fill::Color(*color), true), stroke, t, None);
+                    return;
+                }
                 // Des tirets tous hors du trait : rien à peindre.
                 let p = match &stroke.dash { Some(d) => path.dash(d, k), None => Some((**path).clone()) };
                 if let Some(s) = p.and_then(|p| p.stroke(stroke, k)) {
                     self.fill(&edges(&s, o.t), false, &Fill::Color(*color), o.t);
                 }
+            }
+            What::Hole { shape, clip, opacity } => {
+                let t = self.at(Transform::identity());
+                let mask = clip.as_ref().and_then(|c| { let mut m = Mask::new(self.pix.width(), self.pix.height())?; m.fill_path(c, FillRule::Winding, true, t); Some(m) });
+                let mut p = paint(&Fill::Color(Rgba { a: *opacity, ..Rgba::hex(0) }), true);
+                p.blend_mode = BlendMode::DestinationOut;
+                self.pix.fill_path(shape, &p, FillRule::Winding, t, mask.as_ref());
             }
             What::Picture { name, dst, shape } => {
                 let straight = o.t.kx == 0.0 && o.t.ky == 0.0 && (o.t.tx.fract() != 0.0 || o.t.ty.fract() != 0.0);

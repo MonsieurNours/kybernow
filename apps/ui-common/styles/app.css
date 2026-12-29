@@ -28,3 +28,10 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 /* la fenêtre de Linux n'a pas de décor : l'app pose ses commandes */
 .fen-b{position:absolute;right:6px;top:3px;display:flex;gap:2px}.fen-b button{width:38px;height:34px;display:grid;place-items:center;border-radius:7px;background:none;color:var(--br)}.fen-b svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round}
 .fen-b button:hover{background:color-mix(in srgb,var(--g) 9%,transparent);color:var(--g)}.fen-b .fermerfen:hover{background:var(--er);color:#fff}
+.vitre img{position:absolute;inset:0;width:100%;height:100%}
+.e-sa{fill:var(--sa)}
+/* les réglages couvrent la dernière image */
+.ecran.rg{background:var(--e0)}
+.rg-grad{display:block}
+/* le bloc du test : dessiné par la carte graphique, vu à travers la boîte */
+.rg-tb{left:1px;top:1px;width:389px;height:calc(100% - 2px);border-radius:17px 0 0 17px}

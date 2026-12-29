@@ -89,6 +89,17 @@ fn curve(e: [f32; 4]) -> Curve {
     Curve { x1: e[0] as f64, y1: e[1] as f64, x2: e[2] as f64, y2: e[3] as f64 }
 }
 
+/// Les éléments d'un dessin qui ont un mouvement dans la feuille.
+fn strokes<'a>(d: &Dom, p: &'a Page) -> Vec<(Id, &'a Rc<Computed>)> {
+    let mut inside = vec![false; d.nodes.len()];
+    let mut out = Vec::new();
+    for (i, n) in d.nodes.iter().enumerate().filter(|(_, n)| n.parent != NONE) {
+        inside[i] = inside[n.parent] || d.nodes[n.parent].tag == "svg";
+        if inside[i] && let Some(s) = p.styles[i].as_ref().filter(|s| !s.animations.is_empty() || !s.transitions.is_empty()) { out.push((i, s)) }
+    }
+    out
+}
+
 impl Anim {
     /// Prépare une image. `fresh` : l'écran vient d'être remis en page ; sinon seule l'heure a changé.
     pub fn prepare(&mut self, d: &Dom, p: &Page, sheet: &Sheet, keys: &[u64], screen: Screen, now: f64, fresh: bool) {
@@ -100,12 +111,14 @@ impl Anim {
             self.fades(d, p, now);
             return;
         }
+        // Les traits d'un dessin n'ont pas de boîte, mais ils bougent comme les autres.
+        let drawn = strokes(d, p);
         if fresh {
-            self.changes(p, keys, now);
+            self.changes(p, &drawn, keys, now);
             self.plans(d, p, sheet, keys, screen, now);
         }
-        for b in p.tree.boxes.iter().filter(|b| b.node != NONE) {
-            let key = (keys[b.node], b.pseudo);
+        for (node, pseudo, style) in p.tree.boxes.iter().filter(|b| b.node != NONE).map(|b| (b.node, b.pseudo, &b.style)).chain(drawn.iter().map(|(n, s)| (*n, Pseudo::None, *s))) {
+            let key = (keys[node], pseudo);
             let mut cur: Option<Rc<Computed>> = None;
             if let Some(t) = self.tracks.get(&key) {
                 let (c, done) = at(t, now);
@@ -116,11 +129,11 @@ impl Anim {
                     cur = Some(Rc::new(c));
                 }
             }
-            for m in b.style.animations.iter().filter(|m| m.ms > 0.0) {
+            for m in style.animations.iter().filter(|m| m.ms > 0.0) {
                 let Some(frames) = sheet.keyframes.get(&*m.name) else { continue };
                 // La lumière d'une connexion passe partout à la même heure.
                 let start = if m.name.starts_with("cx-") { 0.0 } else { *self.born.entry((key.0, key.1, m.name.clone())).or_insert(now) };
-                let base = cur.clone().unwrap_or_else(|| b.style.clone());
+                let base = cur.clone().unwrap_or_else(|| style.clone());
                 let (c, more) = play(m, frames, &base, screen, now - start);
                 self.moving |= more;
                 if let Some(c) = c {
@@ -128,7 +141,7 @@ impl Anim {
                 }
             }
             if let Some(c) = cur {
-                self.shown.insert((b.node, b.pseudo), c);
+                self.shown.insert((node, pseudo), c);
             }
         }
         self.gestures(d, p, keys, screen, now);
@@ -151,26 +164,26 @@ impl Anim {
         }
     }
 
-    fn changes(&mut self, p: &Page, keys: &[u64], now: f64) {
+    fn changes(&mut self, p: &Page, drawn: &[(Id, &Rc<Computed>)], keys: &[u64], now: f64) {
         let mut seen = HashMap::with_capacity(self.before.len());
         let mut alive = std::collections::HashSet::new();
-        for b in p.tree.boxes.iter().filter(|b| b.node != NONE) {
-            let key = (keys[b.node], b.pseudo);
-            for m in b.style.animations.iter() {
+        for (node, pseudo, style) in p.tree.boxes.iter().filter(|b| b.node != NONE).map(|b| (b.node, b.pseudo, &b.style)).chain(drawn.iter().map(|(n, s)| (*n, Pseudo::None, *s))) {
+            let key = (keys[node], pseudo);
+            for m in style.animations.iter() {
                 alive.insert((key.0, key.1, m.name.clone()));
             }
-            if b.style.transitions.is_empty() {
+            if style.transitions.is_empty() {
                 continue;
             }
-            if let Some(old) = self.before.get(&key).filter(|o| o.id != b.style.id) {
+            if let Some(old) = self.before.get(&key).filter(|o| o.id != style.id) {
                 let from = self.tracks.get(&key).map_or_else(|| old.clone(), |t| Rc::new(at(t, now).0));
-                if b.style.transitions.iter().any(|m| m.ms > 0.0 && differs(&from, &b.style, &m.name)) {
-                    self.tracks.insert(key, Track { start: now, from, to: b.style.clone() });
+                if style.transitions.iter().any(|m| m.ms > 0.0 && differs(&from, style, &m.name)) {
+                    self.tracks.insert(key, Track { start: now, from, to: style.clone() });
                 } else {
                     self.tracks.remove(&key);
                 }
             }
-            seen.insert(key, b.style.clone());
+            seen.insert(key, style.clone());
         }
         self.tracks.retain(|k, _| seen.contains_key(k));
         self.born.retain(|k, _| alive.contains(k));
@@ -198,7 +211,7 @@ impl Anim {
             let co: f64 = n.attr("data-co").and_then(|v| v.parse().ok()).unwrap_or(0.0);
             let (w, h) = ((b.w() / k) as f64, (b.h() / k) as f64);
             let items = || -> Vec<Id> {
-                let q: Vec<_> = n.attr("data-items").map(|q| q.split(',').filter_map(|s| selector(s.trim())).collect()).unwrap_or_default();
+                let q: Vec<_> = n.attr("data-items").map(|q| super::css::split(q, ',').into_iter().filter_map(|s| selector(s.trim())).collect()).unwrap_or_default();
                 let inside = |mut x: Id| { while x != NONE { if x == i { return true } x = d.nodes[x].parent } false };
                 (i + 1..d.nodes.len())
                     .filter(|x| !d.nodes[*x].is_text() && inside(*x))
@@ -380,7 +393,7 @@ fn play(m: &Motion, frames: &[super::css::Frame], base: &Computed, screen: Scree
     }
     let t = t.max(0.0);
     let (round, mut part) = if over { (m.count - 1.0, 1.0) } else { (t.floor(), t.fract()) };
-    if m.alternate && round as i64 % 2 == 1 {
+    if (m.alternate && round as i64 % 2 == 1) != m.reverse {
         part = 1.0 - part;
     }
     let mut stops: Vec<(f32, &[super::css::Decl])> = frames.iter().flat_map(|f| f.at.iter().map(|a| (*a, &*f.decls))).collect();
