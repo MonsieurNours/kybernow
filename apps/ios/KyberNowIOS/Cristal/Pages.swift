@@ -64,7 +64,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     private func phone(_ r: CGRect) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0, content: content)
-            Spacer(minLength: 6 * u)
+            Spacer(minLength: 14 * u)
             VStack(spacing: 8 * u, content: actions)
             foot()
         }
@@ -107,7 +107,7 @@ struct JourneyTitle: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         let (size, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
-        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 1.6 : 0), leading: leading, tracking: -0.028, lines: 3)
+        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 3 : 0), leading: leading, tracking: -0.028, lines: 3)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
 }
@@ -296,7 +296,7 @@ struct TouchPassword: View {
             JourneyButton(action: HomeAction(id: "connect", title: Ecran.link("home.connect"), kind: .primary, enabled: !password.isEmpty && !checking, run: save), layout: layout)
             JourneyButton(action: HomeAction(id: "code", title: t("passwordChanged.askForAccessWithA")) {
                 app.homePage = .home
-                app.add(link: Candidate(name: host.name, address: host.address, port: host.consolePort, expected: nil))
+                app.askWithCode(Candidate(name: host.name, address: host.address, port: host.consolePort, expected: host.consoleFingerprint))
             }, layout: layout)
         } foot: { EmptyView() }
     }

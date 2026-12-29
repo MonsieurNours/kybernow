@@ -54,7 +54,9 @@ final class AddHostFlow: ObservableObject {
     @Published var stage: AddHostStage = .pane
 
     init(link: Candidate?, scan: Bool = false) {
-        if let link {
+        if AppModel.shared?.codeFor != nil {
+            method = .code
+        } else if let link {
             stage = .verify(link)
         } else if scan {
             method = .qr

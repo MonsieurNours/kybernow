@@ -79,6 +79,8 @@ extension AppModel {
     func connect(_ host: Host) { connect(host.id) }
     func watch(_ host: Host) { watch(host.id) }
     func add(link: Candidate? = nil) { sheet = .addHost(link) }
+    /// Le code va à cet ordinateur, sans repasser par la liste.
+    func askWithCode(_ c: Candidate) { codeFor = c; sheet = .addHost(nil) }
     func join(link: ShareJoinLink? = nil) { sheet = .join(link) }
     func scan() { sheet = .scan }
 
@@ -176,26 +178,33 @@ extension AppModel {
     /// Un titre choisi : la session s'ouvre et il se lance. Ordinateur éteint :
     /// réveillé d'abord, le titre gardé jusqu'à sa réponse.
     func open(_ title: GameTitle, on id: UUID) {
-        guard session == nil, consoleSession == nil, let host = store.host(id), titles.opens(id) else { return }
+        guard let host = store.host(id), HomeRules.opensTitle(session: session != nil, console: consoleSession != nil, allowed: titles.opens(id), lent: store.lends[id]?.isLent == true) else { return }
         panel = nil
         guard store.status[id]?.online == false else {
             titles.planned = nil
             connect(id, title: title)
             return
         }
-        titles.planned = .init(host: id, title: title)
+        let planned = TitleStore.Planned(host: id, title: title)
+        titles.planned = planned
+        // Deux minutes, pas plus : une session ne s'ouvre jamais seule longtemps après.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(HomeRules.patience + 1))
+            if self?.titles.planned == planned { self?.titles.planned = nil }
+        }
         if store.canWake(host) { store.wake(host) } else { Task { await retry(host) } }
     }
 
     /// L'ordinateur attendu répond, ou ne répondra pas.
     func plannedTitle() {
         guard let p = titles.planned else { return }
+        if HomeRules.forgets(since: p.since) { titles.planned = nil; return }
         if store.status[p.host]?.online == true {
             titles.planned = nil
             // Le temps de lire « en ligne », comme dans la maquette.
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
-                guard selected == p.host, UIApplication.shared.applicationState == .active else { return }
+                guard selected == p.host, titles.planned == nil, UIApplication.shared.applicationState == .active else { return }
                 connect(p.host, title: p.title)
             }
         } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {

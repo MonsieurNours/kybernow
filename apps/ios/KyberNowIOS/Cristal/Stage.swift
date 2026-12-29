@@ -12,7 +12,8 @@ import SwiftUI
 final class StageDirector: ObservableObject {
     let driver: BlockDriver
     /// On est dans l'image : ni bloc, ni accueil, rien d'autre que la session.
-    @Published private(set) var inside = false
+    @Published private var gate = StageGate()
+    var inside: Bool { gate.inside }
     /// L'accueil se lit : pas pendant une session, ni tant que le bloc se referme.
     @Published private(set) var homeShown = true
     /// D'où arrive le prochain ordinateur choisi du doigt.
@@ -24,6 +25,8 @@ final class StageDirector: ObservableObject {
     private var page: CrystalBlock.Place?
     private var holder: UUID?
     private var left: (() -> Void)?
+    /// Une page d'échec est à l'écran.
+    private var failed = false
 
     init() {
         driver = BlockDriver()
@@ -60,7 +63,11 @@ final class StageDirector: ObservableObject {
 
     // MARK: Entrer, sortir
 
-    func sessionBegins() { withAnimation(.linear(duration: 0.18)) { homeShown = false } }
+    func sessionBegins() {
+        gate.begins()
+        (left, failed) = (nil, false)
+        withAnimation(.linear(duration: 0.18)) { homeShown = false }
+    }
 
     /// La première image est là, sous le bloc : on y entre.
     func enter(video: CGRect, first: () -> CGImage?) {
@@ -74,7 +81,7 @@ final class StageDirector: ObservableObject {
     /// `then` : une fois l'accueil revenu.
     func leave(video: CGRect, last: CGImage?, then: @escaping () -> Void) {
         left = then
-        inside = false
+        let mine = gate.leaves()
         page = nil
         holder = nil
         if let last {
@@ -88,11 +95,16 @@ final class StageDirector: ObservableObject {
             self.driver.block.close(to: self.home)
         }
         // Une vue cachée ne joue pas ses animations : la fin ne l'attend pas plus de 1,5 s.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.back() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            // Une autre session a pu commencer entre-temps : ce délai n'est pas le sien.
+            if let self, self.gate.current(mine), self.left != nil { self.back() }
+        }
     }
 
     /// Annulée ou échouée avant l'image : le trait s'éteint, l'accueil revient.
     func cancel() {
+        gate.out()
+        failed = false
         driver.block.close(to: page ?? home)
         page = nil
         holder = nil
@@ -101,7 +113,11 @@ final class StageDirector: ObservableObject {
     }
 
     /// Un échec : le bloc fait place au message, à demi éteint.
-    func trouble() { driver.block.close(to: page ?? home) }
+    func trouble() {
+        gate.out()
+        failed = true
+        driver.block.close(to: page ?? home)
+    }
 
     private func back() {
         withAnimation(.linear(duration: 0.18)) { homeShown = true }
@@ -111,7 +127,8 @@ final class StageDirector: ObservableObject {
 
     private func changed(_ phase: CrystalBlock.Phase) {
         switch phase {
-        case .gone: inside = true
+        // Tombée au moment d'entrer : sa page garde la place.
+        case .gone: if left == nil, !failed { gate.entered() }
         // Les moitiés sont jointes : l'accueil prend la suite pendant que le trait s'éteint.
         case .dimming, .rest: if left != nil { back() }
         default: break
@@ -158,6 +175,8 @@ struct RootStage: View {
                 if let s = app.consoleSession { PlayStationSessionView(session: s).zIndex(3) }
                 CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)
                 // En session, ni accueil ni page : rien ne se redessine au-dessus de l'image.
+                // Un avis de l'app se lit aussi sur l'image ; rien n'y reste monté sans lui.
+                if stage.inside || app.consoleSession != nil, app.toast != nil { NoticeLayer(app: app, layout: layout).zIndex(6).transition(.opacity) }
                 if !stage.inside, app.consoleSession == nil {
                     TouchPages(app: app, stage: stage, found: found, layout: layout, dark: dark).zIndex(2)
                 }
@@ -197,6 +216,8 @@ struct TouchPages: View {
     @ObservedObject var found: FoundComputers
     let layout: TouchLayout
     let dark: Bool
+    /// Ce qui est montré a changé sans la personne : une demi-seconde sans rien prendre.
+    @State private var settling = false
     @Environment(\.knCommands) private var commands
 
     var body: some View {
@@ -205,7 +226,15 @@ struct TouchPages: View {
         ZStack(alignment: .topLeading) {
             home(board)
                 .opacity(stage.homeShown ? 1 : 0)
-                .allowsHitTesting(stage.homeShown)
+                .allowsHitTesting(stage.homeShown && !settling)
+                .environment(\.knDefaultKeys, stage.homeShown && !settling && app.panel == nil && app.menu == nil && app.sheet == nil && app.removing == nil && app.mobileDataAsk == nil)
+                .onChange(of: board.current?.id) { _, id in
+                    guard let id, id != app.selected else { return }
+                    app.selected = id
+                    settling = true
+                    Task { try? await Task.sleep(for: .milliseconds(500)); settling = false }
+                }
+                .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
                 .accessibilityHidden(!stage.homeShown || app.panel != nil)
                 .knTheme(board.tint, overPicture: picture)
             if let s = app.session { SessionPage(session: s, layout: layout, stage: stage).knTheme(s.host.crystal, overPicture: picture) }
@@ -278,7 +307,7 @@ private struct HomeKeys: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-        .disabled(app.inSession || app.panel != nil)
+        .disabled(app.inSession || app.panel != nil || app.sheet != nil)
     }
 
     private func move(_ step: Int) {

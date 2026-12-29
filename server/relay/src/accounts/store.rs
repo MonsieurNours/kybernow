@@ -173,6 +173,21 @@ const EXTRA_TABLES: &str = r#"
     );
 "#;
 
+/// `account_top` : le plus grand numéro de compte jamais donné. L'identité publique d'un compte
+/// ([`super::Accounts::public_account_id`]) vient de son numéro : il ne sert qu'une fois, même après un
+/// effacement. Le déclencheur le tient aussi quand un relais plus ancien efface un compte.
+const ACCOUNT_TOP: &str = r#"
+    CREATE TABLE account_top (one INTEGER PRIMARY KEY CHECK (one = 1), top INTEGER NOT NULL);
+    CREATE TRIGGER account_top_kept AFTER DELETE ON accounts BEGIN
+        UPDATE account_top SET top = MAX(top, OLD.id);
+    END;
+"#;
+/// Une base d'avant n'a pas gardé les numéros des comptes effacés : les suivants repartent bien plus loin.
+const ACCOUNT_GAP: i64 = 1_000_000;
+
+/// Celles des autres modules, de même.
+const MORE_TABLES: [&str; 1] = [super::screens::TABLE];
+
 /// Les adresses IP du journal sont effacées après ce temps (docs/comptes.md : « quelques jours »).
 pub const AUDIT_IP_SECS: i64 = 7 * 24 * 3600;
 /// Le journal lui-même : 12 mois.
@@ -433,7 +448,9 @@ impl Store {
     /// Crée un compte ; `None` si l'adresse est déjà prise.
     pub fn create_account(&self, email: &str, name: &str, password: &str, lang: &str, verified_at: Option<i64>, now: i64) -> Result<Option<i64>> {
         let n = self.conn.execute(
-            "INSERT INTO accounts (email, name, password, lang, verified_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(email) DO NOTHING",
+            "INSERT INTO accounts (id, email, name, password, lang, verified_at, created_at)
+             SELECT 1 + MAX((SELECT top FROM account_top), (SELECT COALESCE(MAX(id), 0) FROM accounts)), ?1, ?2, ?3, ?4, ?5, ?6
+             WHERE true ON CONFLICT(email) DO NOTHING",
             params![email, name, password, lang, verified_at, now],
         )?;
         Ok((n == 1).then(|| self.conn.last_insert_rowid()))
@@ -449,7 +466,8 @@ impl Store {
     pub fn account(&self, id: i64) -> Result<Option<Account>> {
         Ok(self
             .conn
-            .query_row(&format!("SELECT {ACCOUNT_COLS} FROM accounts WHERE id = ?1 AND deleted_at IS NULL"), [id], account_row)
+            .prepare_cached(&format!("SELECT {ACCOUNT_COLS} FROM accounts WHERE id = ?1 AND deleted_at IS NULL"))?
+            .query_row([id], account_row)
             .optional()?)
     }
 
@@ -489,7 +507,7 @@ impl Store {
 
     /// Les identités venues d'un fournisseur liées à ce compte : `(émetteur, sujet)`.
     pub fn external_identities(&self, account: i64) -> Result<Vec<(String, String)>> {
-        let mut stmt = self.conn.prepare("SELECT issuer, subject FROM external_identities WHERE account = ?1 ORDER BY created_at, issuer")?;
+        let mut stmt = self.conn.prepare_cached("SELECT issuer, subject FROM external_identities WHERE account = ?1 ORDER BY created_at, issuer")?;
         let rows = stmt.query_map([account], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
@@ -646,6 +664,11 @@ impl Store {
             .conn
             .query_row(&format!("SELECT {SESSION_COLS} FROM sessions WHERE hash = ?1 AND expires_at > ?2"), params![hash, now], session_row)
             .optional()?)
+    }
+
+    /// Une session encore ouverte, par son numéro.
+    pub fn session_by_id(&self, id: i64, now: i64) -> Result<Option<Session>> {
+        Ok(self.conn.query_row(&format!("SELECT {SESSION_COLS} FROM sessions WHERE id = ?1 AND expires_at > ?2"), params![id, now], session_row).optional()?)
     }
 
     pub fn touch_session(&self, id: i64, now: i64) -> Result<()> {
@@ -1100,6 +1123,7 @@ impl Store {
         self.conn.execute("DELETE FROM group_grants WHERE expires_at IS NOT NULL AND expires_at <= ?1", [now - AUDIT_IP_SECS])?;
         // Migration 9 : les réglages synchronisés des ordinateurs détachés ou qui ne sont plus ouverts au compte.
         self.sweep_settings(now)?;
+        self.sweep_screens(now)?;
         Ok(())
     }
 }
@@ -1149,7 +1173,23 @@ fn migrate(conn: &mut Connection, now: i64) -> Result<()> {
         tx.commit()?;
         tracing::info!(version = i + 1, "base des comptes migrée");
     }
-    conn.execute_batch(EXTRA_TABLES).context("tables ajoutées de la base des comptes")
+    for sql in [EXTRA_TABLES].iter().chain(&MORE_TABLES) {
+        conn.execute_batch(sql).context("tables ajoutées de la base des comptes")?;
+    }
+    keep_account_top(conn, current == 0).context("numéros de compte")
+}
+
+/// Pose [`ACCOUNT_TOP`] une fois ; `fresh` : la base vient d'être créée.
+fn keep_account_top(conn: &mut Connection, fresh: bool) -> Result<()> {
+    // `IMMEDIATE` : le relais et sa ligne de commande peuvent ouvrir la base en même temps.
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let there: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'account_top')", [], |r| r.get(0))?;
+    if !there {
+        tx.execute_batch(ACCOUNT_TOP)?;
+        tx.execute("INSERT INTO account_top (one, top) SELECT 1, COALESCE(MAX(id), 0) + ?1 FROM accounts", [if fresh { 0 } else { ACCOUNT_GAP }])?;
+    }
+    tx.commit()?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1198,6 +1238,39 @@ mod tests {
             conn.prepare("SELECT ident, first_at FROM device_firsts").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
         assert_eq!(rows, vec![("nom:ipad de léa".to_string(), 10)], "une venue par appareil, la plus ancienne");
         assert_eq!(super::super::devices::visit_identities(" IPAD de Léa", None), vec!["nom:ipad de léa".to_string()], "comme lower() de SQLite");
+    }
+
+    /// Un numéro de compte ne sert qu'une fois ; ceux d'une base d'avant ne changent pas.
+    #[test]
+    fn un_numero_de_compte_ne_sert_qu_une_fois() {
+        let add = |s: &Store, n: u32| s.create_account(&format!("{n}@exemple.org"), "A", "h", "fr", Some(0), 0).unwrap().unwrap();
+        let s = Store::memory(0).unwrap();
+        assert_eq!((add(&s, 1), add(&s, 2)), (1, 2));
+        s.conn.execute("DELETE FROM accounts WHERE id = 2", []).unwrap();
+        assert_eq!(add(&s, 3), 3);
+        s.conn.execute("DELETE FROM accounts", []).unwrap();
+        assert_eq!(add(&s, 4), 4);
+        assert_eq!(s.create_account("4@exemple.org", "B", "h", "fr", None, 0).unwrap(), None, "adresse déjà prise");
+        assert_eq!(add(&s, 5), 5);
+
+        // Une base d'avant, rouverte deux fois.
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON; CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)").unwrap();
+        for (i, sql) in MIGRATIONS.iter().enumerate() {
+            conn.execute_batch(sql).unwrap();
+            conn.execute("INSERT INTO migrations (version, applied_at) VALUES (?1, 0)", [(i + 1) as i64]).unwrap();
+        }
+        for n in ["a", "b"] {
+            conn.execute("INSERT INTO accounts (email, name, password, created_at) VALUES (?1, 'A', 'h', 0)", [n]).unwrap();
+        }
+        migrate(&mut conn, 1).unwrap();
+        migrate(&mut conn, 2).unwrap();
+        let old = Store { conn };
+        assert_eq!(old.version().unwrap(), MIGRATIONS.len(), "un relais plus ancien la rouvre");
+        let ids: Vec<i64> = old.conn.prepare("SELECT id FROM accounts ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(ids, [1, 2]);
+        assert_eq!(add(&old, 9), 2 + ACCOUNT_GAP + 1, "bien après ceux qui ont pu être effacés");
+        assert_eq!(add(&old, 10), 2 + ACCOUNT_GAP + 2);
     }
 
     #[test]

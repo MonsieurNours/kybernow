@@ -150,11 +150,17 @@ struct HeroButton: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Faux : une feuille est ouverte devant, Entrée est à elle.
+    @Entry var knDefaultKeys = true
+}
+
 /// Entrée déclenche le bouton principal.
 struct DefaultKey: ViewModifier {
     let on: Bool
+    @Environment(\.knDefaultKeys) private var keys
     func body(content: Content) -> some View {
-        if on { content.keyboardShortcut(.defaultAction) } else { content }
+        if on, keys { content.keyboardShortcut(.defaultAction) } else { content }
     }
 }
 
@@ -188,6 +194,8 @@ struct BannerView: View {
     let banner: HomeBanner
     /// Sur téléphone : plus serré, et une croix à la place du second bouton.
     var compact = false
+    /// Sa hauteur au moins, hors téléphone.
+    var least: CGFloat = 52
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -228,7 +236,7 @@ struct BannerView: View {
             }
         }
         .padding(EdgeInsets(top: 5 * u, leading: 16 * u, bottom: 5 * u, trailing: 6 * u))
-        .frame(minHeight: 52 * u)
+        .frame(minHeight: least * u)
         .modifier(BannerGround())
     }
 
@@ -336,7 +344,7 @@ private struct Tile: View {
         KNPressable(action: tile.choose, radius: KN.Radius.panel * u) { s in
             HStack(spacing: gap * u) {
                 if let picture = tile.picture {
-                    Thumbnail(picture: picture, tint: tile.tint, alive: tile.alive, hover: s.hover, width: yours ? 112 : 96, height: yours ? 63 : 54)
+                    Thumbnail(picture: picture, tint: tile.tint, alive: tile.alive, hover: s.hover, width: yours ? 112 : 96, height: yours ? 63 : 54, stele: tile.kind == .console)
                 } else {
                     // Sans dernière image : son bloc, ou sa stèle, prend la place.
                     CrystalBlockImage(shape: tile.kind == .console || tile.kind == .nearbyConsole ? .stele : .block, tint: tile.tint.block, alive: tile.alive, side: 54 * u)
@@ -371,6 +379,8 @@ struct Thumbnail: View {
     var radius: CGFloat = 10
     var block: CGFloat = 34
     var overhang: CGFloat = 9
+    /// Une console : sa stèle, à la place du bloc.
+    var stele = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -383,10 +393,10 @@ struct Thumbnail: View {
         .knShadow(shape, KN.color(0x05070A, 0.28), blur: 18 * u, y: 6 * u)
         .scaleEffect(hover ? 1.03 : 1)
         .overlay(alignment: .bottomTrailing) {
-            CrystalBlockImage(tint: tint.block, alive: alive, side: block * u)
+            CrystalBlockImage(shape: stele ? .stele : .block, tint: tint.block, alive: alive, side: (stele ? 42 : block) * u)
                 .shadow(color: KN.color(0x05070A, 0.55), radius: 6.5 * u, y: 2 * u)
                 // Par la mise en page, pas par un décalage : elle s'arrondit au pixel.
-                .padding(.trailing, -overhang * u).padding(.bottom, -overhang * u)
+                .padding(.trailing, (stele ? -4 : -overhang) * u).padding(.bottom, (stele ? -11 : -overhang) * u)
         }
         .accessibilityHidden(true)
     }
@@ -402,6 +412,8 @@ struct Header: View {
     let openSettings: () -> Void
     /// Sans ordinateur, le compte est déjà le premier bouton de la page.
     var account = true
+    /// Une console est choisie : ses comptes, à la place de celui des ordinateurs.
+    var consoles: (() -> Void)?
     let toggle: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -414,7 +426,7 @@ struct Header: View {
             #endif
             if Available.palette { KNButton(Ecran.link("titles.search.ouvrir"), icon: .loupe, kind: .bare, key: "⌘K") {} }
             KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, action: openSettings)
-            if account {
+            if let consoles { KNButton(gm("common.accountsAndConsoles"), icon: .pad, kind: .bare, action: consoles) } else if account {
                 KNButton(name, icon: .accounts, kind: .bare) { accounts.accounts.isEmpty ? app.journey.signIn() : toggle() }
                     .disabled(accounts.signingIn)
                     .knCommand("account")
@@ -441,6 +453,12 @@ struct AccountMenu: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if os(iOS)
+            if accounts.accounts.isEmpty {
+                KNMenuRow(accounts.signInTitle, icon: .accounts) { act { accounts.signInMain() } }
+                KNMenuRow(Ecran.link("start.account.createAnAccount"), icon: .plus) { act { app.welcome.createAccount() } }
+            }
+            #endif
             ForEach(Array(accounts.accounts.enumerated()), id: \.element.key) { i, account in
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(account.displayName, .strong(), maxLines: 1)
@@ -480,6 +498,9 @@ struct AccountInvite: View {
     private func signIn() {
         #if os(macOS)
         AppModel.shared.journey.signIn()
+        #elseif os(iOS)
+        // Se connecter, ou créer un compte : le menu du haut propose les deux.
+        AppModel.shared?.menu = .account
         #else
         AppModel.shared?.journey.signIn()
         #endif

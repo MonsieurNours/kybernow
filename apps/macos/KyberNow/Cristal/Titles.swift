@@ -60,6 +60,8 @@ final class TitleStore: ObservableObject {
     struct Planned: Equatable {
         let host: UUID
         let title: GameTitle
+        /// Au bout de deux minutes, l'app l'oublie : il ne s'ouvre jamais seul bien après.
+        var since = Date()
     }
 
     @Published private(set) var shelves: [UUID: Shelf] = [:]

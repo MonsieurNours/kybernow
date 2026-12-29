@@ -166,6 +166,14 @@ final class PSHandoffModel: ObservableObject {
         expired = false
     }
 
+    #if DEBUG
+    /// Vitrine : des appareils qui attendent, ou un code affiché.
+    func demoPose(waiting list: [(name: String, platform: String)] = [], code: String? = nil) {
+        waiting = list.enumerated().map { PSHandoff.Waiting(demo: $1.name, platform: $1.platform, address: "192.0.2.\(50 + $0):1") }
+        self.code = code
+    }
+    #endif
+
     /// « 482 913 ».
     static func spaced(_ code: String) -> String {
         code.count == 6 ? "\(code.prefix(3)) \(code.suffix(3))" : code

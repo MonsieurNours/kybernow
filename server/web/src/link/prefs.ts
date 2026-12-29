@@ -24,8 +24,6 @@ export interface Prefs {
   mouse: MouseMode
   /** « Ctrl agit comme ⌘ », face à une Station Mac seulement (allumé tant qu'on ne l'a pas éteint). */
   controlAsCommand: boolean
-  /** Fiche des gestes déjà vue. */
-  touchGuideSeen: boolean
   /** Micro envoyé à l'ordinateur : `''` celui du système, sinon l'identifiant du navigateur
    * (gardé même débranché : il revient quand on le rebranche). Allumé ou coupé : par ordinateur
    * (micro.svelte.ts). */
@@ -55,7 +53,6 @@ export const defaults: Prefs = {
   autoKeyboard: true,
   mouse: 'auto',
   controlAsCommand: true,
-  touchGuideSeen: false,
   micDevice: '',
   micProcessing: true,
 }

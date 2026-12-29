@@ -199,6 +199,7 @@
 		F7F8816C831CE386C3848E6F /* TouchRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE9798DFB50233072B5736FF /* TouchRules.swift */; };
 		F9483F4C9D2AEE02F8687649 /* CrystalBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5B8B611AFA84D1464119DE2 /* CrystalBlockView.swift */; };
 		F948F3A6F51E9DAF681F542B /* Archivo-wdth-wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 2818F78F98BB9411EFA6DCC9 /* Archivo-wdth-wght.ttf */; };
+		FA5DA73B22DA56C6C5658847 /* HomeRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAEC48ADA0D339AB302C807A /* HomeRules.swift */; };
 		FAC13E576A074C9966A5CBC0 /* PiecesV2.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71D9865628F38A25FFEE30C /* PiecesV2.swift */; };
 		FB877C0A30DB14192EF203A4 /* VideoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64DA3D036216DDE52A215AB /* VideoRenderer.swift */; };
 		FBD75728DEE3B6F7452B074C /* RelayCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33BFA98ADC8A49589A10B603 /* RelayCore.swift */; };
@@ -372,6 +373,7 @@
 		A311A16A82D70847AAB768D2 /* CoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreBridge.swift; sourceTree = "<group>"; };
 		A3E7A618783C6CB97DA829D6 /* AppJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppJournal.swift; sourceTree = "<group>"; };
 		A9806B80E480AFD194BFAAC2 /* d-spectre-jour.webp */ = {isa = PBXFileReference; path = "d-spectre-jour.webp"; sourceTree = "<group>"; };
+		AAEC48ADA0D339AB302C807A /* HomeRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRules.swift; sourceTree = "<group>"; };
 		ABDCD97B58BBD1C275CC99D9 /* d-rubis-nuit.webp */ = {isa = PBXFileReference; path = "d-rubis-nuit.webp"; sourceTree = "<group>"; };
 		B11D56B150733874BAC747E5 /* Borrowed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Borrowed.swift; sourceTree = "<group>"; };
 		B15AA9F9EFA3E6C151832988 /* LinkUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkUI.swift; sourceTree = "<group>"; };
@@ -504,6 +506,7 @@
 			children = (
 				695AAEAD00C4CCC50B9DD189 /* HomeBoard.swift */,
 				6676CE7649FCF5032EC95274 /* HomePhone.swift */,
+				AAEC48ADA0D339AB302C807A /* HomeRules.swift */,
 				D71A43CA6E0F727C8FBA33BB /* HomeTablet.swift */,
 				D71FC9C53E0E29EBCC75CF56 /* Layout.swift */,
 				4F283A3CA6A9B9791E80EAA7 /* Modele.swift */,
@@ -1019,6 +1022,7 @@
 				FE806B8E024E84988DB06C02 /* HomePages.swift in Sources */,
 				D0383A53DCC3E3AD375CF8A4 /* HomeParts.swift in Sources */,
 				99C9C540A02A7D9643C2BF0A /* HomePhone.swift in Sources */,
+				FA5DA73B22DA56C6C5658847 /* HomeRules.swift in Sources */,
 				B6DC74852328F785A54AB399 /* HomeTablet.swift in Sources */,
 				ACA863A23815B8A463F6D63D /* HomeView.swift in Sources */,
 				D9353C111EE87E769FB9D71D /* HostImagery.swift in Sources */,

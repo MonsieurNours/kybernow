@@ -5,39 +5,6 @@
 import KyberKit
 import SwiftUI
 
-/// L'apparence de la puce « HDR » : ordinateurs et consoles PlayStation.
-struct HDRChipButton: View {
-    let on: Bool
-    let available: Bool
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Icon("sparkle", size: 16, bold: true)
-                Text(verbatim: HDRText.label).lineLimit(1)
-            }
-            .font(Theme.sans(14, .semibold))
-            .foregroundStyle(on ? Theme.accent : Theme.text2)
-            .padding(.horizontal, 16)
-            .frame(height: 40)
-            .background(on ? Theme.accentSoft : Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? Theme.accentLine : Theme.line2))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // Jamais « HD / R » sur deux lignes.
-        .fixedSize()
-        .disabled(!available)
-        .opacity(available ? 1 : 0.45)
-        .help(help)
-        .accessibilityLabel(HDRText.accessibility(on))
-        .accessibilityHint(help)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
 /// L'écran de la fenêtre de l'accueil est-il HDR ? Suivi quand la fenêtre
 /// change d'écran ou que les écrans changent.
 @MainActor
@@ -139,18 +106,3 @@ extension HomeScreen {
 let cardSize = CGSize(width: 244, height: 164)
 
 // MARK: - Outils
-
-/// Arrivée en cascade : opacité et petite montée, une fois.
-struct Rise: ViewModifier {
-    let arrived: Bool
-    let delay: Double
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(arrived || reduceMotion ? 1 : 0)
-            .offset(y: arrived || reduceMotion ? 0 : 18)
-            .animation(Animation.timingCurve(0.2, 0.9, 0.1, 1, duration: 0.8).delay(delay), value: arrived)
-    }
-}
-

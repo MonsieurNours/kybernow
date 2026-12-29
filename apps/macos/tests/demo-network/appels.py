@@ -49,12 +49,15 @@ seen, bare, locks, blind = 0, [], 0, []
 for place in PLACES:
     for file in sorted(glob.glob(f"{ROOT}/{place}/**/*.swift", recursive=True)):
         path = file[len(ROOT) + 1:]
-        code = re.sub(r"//.*", lambda m: " " * len(m[0]), open(file, encoding="utf-8").read())
+        text = open(file, encoding="utf-8").read()
+        code = re.sub(r"//.*", lambda m: " " * len(m[0]), text)
         n, b = look(path, code)
         seen += n
         bare += b
         if path.endswith("/RealNetwork.swift"): continue
         for m in LOCK.finditer(code):
+            # Choisit ce que montre une démonstration ; le vrai verrou est dans KyberKit.
+            if "le verrou est dans l'appel" in text[m.end():].split("\n", 1)[0]: continue
             locks += 1
             if len(look(path, code[:m.start()] + " " * len(m[0]) + code[m.end():])[1]) <= len(b):
                 blind.append(f"{path}:{code[:m.start()].count(chr(10)) + 1}")

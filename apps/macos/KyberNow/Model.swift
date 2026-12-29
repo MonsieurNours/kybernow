@@ -783,6 +783,8 @@ final class HostStore: ObservableObject {
     /// Station le connaît (« Prêté à {prénom} » sur l'accueil), relue avec le
     /// sondage ; absente sans prêt possible.
     @Published private(set) var lends: [UUID: LendView] = [:]
+    /// « Réessayer » cherche en ce moment.
+    @Published private(set) var looking: Set<UUID> = []
     /// Image de chaque ordinateur sur l'accueil.
     let imagery = HostImagery()
     private let key = "hosts"
@@ -1085,7 +1087,9 @@ final class HostStore: ObservableObject {
     /// « Réessayer » : le sondage tout de suite, y compris chez le relais (le
     /// cache de présence est passé).
     func retry(_ host: Host) async {
+        guard looking.insert(host.id).inserted else { return }
         await refresh(host, explicit: true)
+        looking.remove(host.id)
     }
 
     func refresh(_ host: Host, explicit: Bool = false) async {
@@ -1413,6 +1417,13 @@ extension Host {
     /// Ami qui emprunte : l'écran virtuel que la Station fait à la taille de
     /// l'appareil, la souris Auto comme un hôte (un jeu en plein écran prend
     /// la souris des jeux).
+    /// Une console, pour garder sa dernière image comme celle d'un ordinateur.
+    static func console(_ id: UUID) -> Host {
+        var h = Host(name: "", address: "", consolePort: 0, username: "")
+        h.id = id
+        return h
+    }
+
     static func visitor(borrow source: BorrowSource) -> Host {
         let name = LendText.computerOf(source.hostHint.isEmpty ? source.target.host : source.hostHint)
         return visitor(name: name, address: source.target.host, port: source.target.port, display: .match, mouse: .auto)
