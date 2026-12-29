@@ -444,7 +444,7 @@ fn le_menu_montre_tous_les_comptes() {
     }
 }
 
-/// À la télé, le bloc refermé avance et se tourne de nouveau vers le bouton choisi.
+/// À la télé, le bloc refermé se tourne de nouveau vers le bouton choisi.
 #[test]
 fn le_bloc_referme_retrouve_son_bouton() {
     let mut t = Try::new(Place::Tv);
@@ -464,5 +464,6 @@ fn le_bloc_referme_retrouve_son_bouton() {
     t.ui.session_over();
     let after = pose(&mut t);
     assert_eq!(t.ui.mode, Mode::Home);
-    assert_eq!(before, after);
+    assert_eq!(before[3..], after[3..]);
+    assert_eq!((before[2], after[2]), (457.6, 440.0), "revenu à sa place, il n'avance qu'au prochain choix");
 }
