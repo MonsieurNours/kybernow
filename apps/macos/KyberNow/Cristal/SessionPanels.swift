@@ -562,9 +562,9 @@ struct ControlsPanel: View {
 
 extension ControlsFacts.Pad {
     /// La manette d'après le cœur (`padChoice`) : ce que les jeux en voient, et ce qui
-    /// marche. Une Station d'avant ne dit rien : on montre le choix, sans rien promettre.
+    /// marche. Une Station d'avant ne dit rien : sa place seule, le choix n'est pas ce que les jeux voient.
     init(id: String, player: String, name: String, told: PadReading.Pad?, view: PadView, chooses: Bool) {
-        let what = told?.seen.map { ["dualsense": t("gamepadView.dualsense"), "dualshock4": "DualShock 4"][$0] ?? t("gamepadView.xbox") } ?? (chooses ? t("gamepadView.\(view.shown.rawValue)") : nil)
+        let what = told?.seen.map { ["dualsense": t("gamepadView.dualsense"), "dualshock4": "DualShock 4"][$0] ?? t("gamepadView.xbox") }
         let colon = LanguageChoice.effective == "fr" ? "\u{202F}: " : ": "
         self.init(id: id, name: name, detail: [player, what.map { t("gamepadView.seenByGames") + colon + $0 }].compactMap { $0 }.joined(separator: " · "))
         xbox = told?.seen == "xbox"
