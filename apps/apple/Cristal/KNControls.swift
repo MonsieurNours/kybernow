@@ -167,7 +167,7 @@ struct KNButton: View {
                 .fill(s.pressed ? kn.fillPress : s.hover ? kn.fillHover : kn.fill)
         } else if kind == .outline {
             // Un grand bouton posé sur l'image a un fond ; un petit n'a que son contour.
-            r.fill(outline == nil && kn.overPicture && size == .large ? kn.background.opacity(0.42) : .clear)
+            r.fill(outline == nil && kn.overPicture && (size == .large || tall >= 46) ? kn.background.opacity(0.42) : .clear)
                 .overlay { r.fill(wash) }
                 .overlay { r.strokeBorder(outline ?? kn.lineStrong, lineWidth: 1) }
         } else {

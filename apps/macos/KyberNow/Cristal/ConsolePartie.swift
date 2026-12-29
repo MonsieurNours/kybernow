@@ -119,7 +119,7 @@ private struct ConsoleDesk: View {
             let high = g.size.height - 78
             ZStack(alignment: .top) {
                 if session.panel == nil { Color.clear } else { Color.clear.contentShape(Rectangle()).onTapGesture { session.setBar(false) }.accessibilityHidden(true) }
-                KNSurface(shown: session.barVisible, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar }.frame(maxWidth: .infinity)
+                KNSurface(shown: session.barVisible, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar.environment(\.sessionStill, session.panel == .state) }.frame(maxWidth: .infinity)
                 if let part = session.panel ?? shown, let from = frames[part] {
                     SessionPanelPlace(from: from, column: nil, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) {
                         KNSurface(shown: session.panel != nil, from: from, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session, gone: { shown = nil }) {

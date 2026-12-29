@@ -30,11 +30,14 @@ final class AppModel: ObservableObject {
     /// Les réglages, une page par-dessus l'accueil ou la session (Cristal/SettingsDesk.swift).
     @Published var settingsPage: SettingsPage? {
         // Ouverts pendant une session : elle prend ce qui a changé.
-        didSet { if settingsPage == nil, oldValue != nil { session?.settingsReturned() } }
+        didSet {
+            session?.covered = settingsPage != nil
+            if settingsPage == nil, oldValue != nil { session?.settingsReturned() }
+        }
     }
     /// L'écran « Réglage du HDR » ouvert depuis l'accueil (démonstration) ;
     /// les réglages l'ouvrent eux-mêmes, par-dessus leur fiche.
-    @Published var calibrating = false
+    @Published var calibrating = false { didSet { session?.covered = calibrating || settingsPage != nil } }
     /// Ordinateur mis en avant sur l'accueil.
     @Published var selected: UUID?
     @Published private(set) var session: SessionController? {

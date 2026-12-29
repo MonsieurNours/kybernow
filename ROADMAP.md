@@ -76,13 +76,15 @@ Tout ce qui fait entrer quelqu'un d'autre sur votre ordinateur. Nom choisi le 26
 - **Prêt de l'ordinateur** (publié en 0.9.0, contrat : [docs/pret.md](docs/pret.md)), suite : réveiller l'ordinateur endormi pour un ami hors de chez vous ; manettes et écran tactile branchés au PC bloqués pendant un prêt ; fenêtres des apps lancées en administrateur.
 - **Piste** : prêter l'ordinateur pendant que vous l'utilisez, par une machine virtuelle qui partage la carte graphique (Hyper-V) ; demande Windows Pro et une 2e licence, se heurte aux anti-triche, encodeur à vérifier.
 
-## Manettes Sony en mode « Fidèle »
+## DualSense entière ([docs/dualsense.md](docs/dualsense.md))
 
-L'ordinateur voit une DualShock 4 (pilote ViGEmBus) : boutons, sticks, gâchettes et vibrations passent ; le pavé tactile n'est qu'un bouton.
+Écrit pour les Stations Mac et Linux, et sur la DualShock 4 virtuelle de Windows : gyroscope, pavé tactile, batterie, lumière, et gâchettes adaptatives hors de Windows. **Jamais essayé avec une vraie manette ni dans un jeu.**
 
-- **Barre lumineuse** : renvoyer à l'app la couleur que le jeu donne à la DualShock 4 virtuelle (le pilote la reçoit déjà), pour éclairer la vraie manette.
-- **Gyroscope et pavé tactile** : étendre le protocole des manettes de Kyber (correctifs côté apps et côté Station, à proposer à Kyber) et le rapport étendu de la DualShock 4 virtuelle, puis chaque app.
-- Pas de gâchettes adaptatives : Windows ne voit pas une DualSense, et aucun pilote libre n'en crée une virtuelle.
+- **Essais** : la liste « Reste à essayer » de la page.
+- **Windows** : une vraie DualSense demande un pilote ; voie à choisir.
+- **Vibrations HD et haut-parleur** : avec ce pilote ; le format est prévu.
+- **Navigateur** : WebHID dans Chrome et Edge.
+- **Réglage « Manette vue par les jeux »** dans chaque app, à la place de « Xbox 360 » et « Fidèle ».
 
 ## Publication, CI, site, marque
 

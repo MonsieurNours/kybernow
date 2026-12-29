@@ -287,7 +287,7 @@ struct TouchPages: View {
             home(board)
                 .opacity(stage.homeShown && !app.journeying ? 1 : 0)
                 .allowsHitTesting(stage.homeShown && !settling && !app.journeying)
-                .environment(\.knDefaultKeys, stage.homeShown && !settling && app.panel == nil && app.menu == nil && !app.journeying && app.settingsPage == nil && app.lending == nil && app.borrowPassword == nil && app.consoles.pair == nil && app.consoles.accounts == nil && app.removing == nil && app.mobileDataAsk == nil)
+                .environment(\.knDefaultKeys, stage.homeShown && !settling && !app.windowOpen)
                 .onChange(of: board.current?.id) { _, id in
                     guard let id, id != app.selected else { return }
                     app.selected = id
@@ -295,7 +295,7 @@ struct TouchPages: View {
                     Task { try? await Task.sleep(for: .milliseconds(500)); settling = false }
                 }
                 .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
-                .accessibilityHidden(!stage.homeShown || app.panel != nil || app.journeying)
+                .accessibilityHidden(!stage.homeShown || app.windowOpen)
                 .knTheme(board.tint, overPicture: picture)
             if let s = app.session { SessionPage(session: s, layout: layout, stage: stage).knTheme(s.host.crystal, overPicture: picture) }
             if let s = app.consoleSession { ConsolePage(session: s, layout: layout, stage: stage).knTheme(.rubis, overPicture: picture) }
@@ -392,11 +392,11 @@ private struct HomeKeys: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-        .disabled(app.inSession || app.journeying || app.panel != nil || app.settingsPage != nil)
+        .disabled(app.inSession || app.windowOpen)
     }
 
     private func move(_ step: Int) {
         let i = board.index + step
-        if board.items.indices.contains(i) { app.choose(board.items[i].id) }
+        if !app.windowOpen, board.items.indices.contains(i) { app.choose(board.items[i].id) }
     }
 }

@@ -228,7 +228,6 @@ struct TabletColumn: View {
 private extension HomeBanner {
     /// Couché, la place est comptée : son titre et ses boutons, sans la phrase.
     var short: HomeBanner {
-        guard primary != nil || secondary != nil else { return self }
         var b = self
         b.text = nil
         return b

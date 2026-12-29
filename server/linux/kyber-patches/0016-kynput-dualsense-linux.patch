@@ -1,0 +1,559 @@
+diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
+index e14bda8..5e2a43f 100644
+--- a/kynput/src/dualsense.rs
++++ b/kynput/src/dualsense.rs
+@@ -53,9 +53,15 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
+ /// buttons, axes and rumble. Linux and macOS create their DualSense in their
+ /// own patches, which also change this.
+ pub(crate) fn host_announcement() -> Option<GamepadExtra> {
++    #[cfg(target_os = "linux")]
++    return std::fs::OpenOptions::new()
++        .write(true)
++        .open("/dev/uhid")
++        .is_ok()
++        .then_some(GamepadExtra::Host { model: crate::types::gamepad_extra::PadModel::DualSense, features: DUALSENSE_FEATURES });
+     #[cfg(target_os = "windows")]
+     return crate::windows::host_gamepad::announcement();
+-    #[cfg(not(target_os = "windows"))]
++    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+     return None;
+ }
+ 
+diff --git a/kynput/src/linux/host_gamepad.rs b/kynput/src/linux/host_gamepad.rs
+index d31864d..d6b2564 100644
+--- a/kynput/src/linux/host_gamepad.rs
++++ b/kynput/src/linux/host_gamepad.rs
+@@ -34,7 +34,9 @@ use log::{debug, error, info, warn};
+ use mio::unix::SourceFd;
+ use mio::{Events, Interest, Poll, Token};
+ 
++use crate::dualsense::DUALSENSE_FEATURES;
+ use crate::linux::uhid_gamepad::DualSense;
++use crate::types::gamepad_extra::{GamepadExtra, PadModel};
+ use crate::linux::uinput_generated::gamepad::DESC;
+ use crate::linux::utils::eventfd_waker::Waker;
+ use crate::linux::utils::uinput_utils::plug_device;
+@@ -377,10 +379,14 @@ impl Backend {
+                             }
+                         } else if let Some(pad) = self.dualsenses.get_mut(&id) {
+                             match pad.process() {
+-                                Ok(Some((large_motor, small_motor))) => {
+-                                    self.send_rumble(id, large_motor, small_motor);
++                                Ok(asked) => {
++                                    if let Some((large_motor, small_motor)) = asked.rumble {
++                                        self.send_rumble(id, large_motor, small_motor);
++                                    }
++                                    if let Some(report) = asked.effect {
++                                        self.send_extra(GamepadExtra::Effect { id, report });
++                                    }
+                                 }
+-                                Ok(None) => {}
+                                 Err(err) => error!("DualSense {id}: {err:?}"),
+                             }
+                         } else {
+@@ -406,6 +412,36 @@ impl Backend {
+         }
+     }
+ 
++    /// Gâchettes, lumière, voyants, ou la manette vue par les jeux.
++    fn send_extra(&self, extra: GamepadExtra) {
++        let Some(consumer) = self.consumer.upgrade() else { return };
++        let pkt = InputPacket::new(InputTarget::Client, Payload::GamepadExtra(extra));
++        if let Err(err) = consumer.consume(pkt) {
++            warn!("Effect not sent: {err:?}");
++        }
++    }
++
++    /// Ce qu'une manette de l'appareil a de plus que ses touches.
++    fn handle_extra(&mut self, extra: &GamepadExtra) -> Result<()> {
++        let Some(id) = extra.id() else { return Ok(()) };
++        let dualsense = self.dualsenses.get_mut(&id);
++        if matches!(extra, GamepadExtra::Caps { .. }) {
++            let (model, features, effect) = match dualsense {
++                Some(pad) => (PadModel::DualSense, DUALSENSE_FEATURES, pad.effects_wanted()),
++                None if self.devices.contains_key(&id) => (PadModel::Xbox, 0, None),
++                None => return Ok(()),
++            };
++            self.send_extra(GamepadExtra::Model { id, model, features });
++            // Ce que le noyau et les jeux ont déjà demandé.
++            if let Some(report) = effect {
++                self.send_extra(GamepadExtra::Effect { id, report });
++            }
++        } else if let Some(pad) = dualsense {
++            pad.set_extra(extra)?;
++        }
++        Ok(())
++    }
++
+     /// KyberNow : une manette PlayStation de l'appareil devient une DualSense
+     /// (uhid), sauf avec « Toutes les manettes en Xbox 360 » ; si uhid n'est
+     /// pas là (module absent, droits), une manette Xbox.
+@@ -542,6 +578,11 @@ impl Backend {
+                         error!("Processing of Gamepad packet failed: {:?}", err);
+                     }
+                 }
++                Payload::GamepadExtra(ref extra) => {
++                    if let Err(err) = self.handle_extra(extra) {
++                        error!("Processing of Gamepad packet failed: {:?}", err);
++                    }
++                }
+                 _ => {
+                     error!("Invalid packet type");
+                     return Err(Error::InvalidType);
+@@ -616,7 +657,7 @@ impl InputHandler for HostGamepadHandler {
+     fn to_consumer(self: Arc<Self>) -> Option<InputConsumerHandle> {
+         Some(InputConsumerHandle {
+             consumer: self,
+-            handled_types: vec![InputType::GamepadControl, InputType::GamepadEvent],
++            handled_types: vec![InputType::GamepadControl, InputType::GamepadEvent, InputType::GamepadExtra],
+         })
+     }
+ }
+diff --git a/kynput/src/linux/uhid_gamepad.rs b/kynput/src/linux/uhid_gamepad.rs
+index 6dfea29..ff95226 100644
+--- a/kynput/src/linux/uhid_gamepad.rs
++++ b/kynput/src/linux/uhid_gamepad.rs
+@@ -24,17 +24,16 @@
+ //! uhid crée un vrai appareil HID ; le pilote `hid-playstation` de Linux le
+ //! prend comme une DualSense branchée en USB (054C:0CE6) : manette, capteurs
+ //! et pavé tactile pour evdev, `hidraw` pour SDL et Steam. Les jeux y voient
+-//! une DualSense (icônes, gâchettes), et ses vibrations nous reviennent dans
+-//! ses rapports de sortie (0x02), que nous renvoyons à l'appareil.
++//! une DualSense (icônes, gâchettes), et ce qu'ils lui demandent nous revient
++//! dans ses rapports de sortie (0x02), que nous renvoyons à l'appareil :
++//! vibrations, gâchettes adaptatives, lumière et voyants.
+ //!
+-//! - Rapports : ceux d'une DualSense en USB (descripteur relevé sur une
+-//!   CFI-ZCT1W), comme la Station Mac (correctif Mac 0011).
++//! - Rapports : ceux d'une DualSense en USB (`dualsense.rs`, commun aux
++//!   Stations).
+ //! - `hid-playstation` lit trois rapports de fonction à l'ouverture
+ //!   (calibrage 0x05, appairage 0x09, micrologiciel 0x20) : nous y répondons
+ //!   (`UHID_GET_REPORT`). Il refuse deux manettes de même adresse MAC (rapport
+-//!   0x09) : chacune a la sienne, tirée de son numéro.
+-//! - La lumière et les gâchettes adaptatives ne reviennent pas à l'appareil :
+-//!   le protocole de Kyber ne porte que la vibration.
++//!   0x09) : chacune a la sienne, tirée au sort par session.
+ //!
+ //! Ce fichier n'utilise que `std` : ses tests passent aussi hors de Linux.
+ 
+@@ -43,6 +42,8 @@ use std::io::{ErrorKind, Read, Write};
+ use std::os::unix::fs::OpenOptionsExt;
+ use std::time::Instant;
+ 
++use crate::dualsense::{DESCRIPTOR, Effects, PadState, feature_report, rumble_from_output, serial};
++use crate::types::gamepad_extra::{EFFECT_SIZE, GamepadExtra};
+ use crate::{GamepadAxis, GamepadButton};
+ 
+ pub(crate) const UHID_PATH: &str = "/dev/uhid";
+@@ -67,138 +68,6 @@ pub(crate) const UHID_EVENT_SIZE: usize = 4 + 128 + 64 + 64 + 2 + 2 + 16 + UHID_
+ const BUS_USB: u16 = 0x03;
+ const EIO: u16 = 5;
+ 
+-/// État d'une manette, tel que l'appareil l'envoie (conventions de SDL :
+-/// axes de -32768 à 32767, Y vers le bas, gâchettes de 0 à 32767).
+-#[derive(Default)]
+-pub(crate) struct PadState {
+-    buttons: u16,
+-    axes: [i16; 6],
+-    seq: u8,
+-}
+-
+-impl PadState {
+-    pub(crate) fn pressed(&self, b: GamepadButton) -> bool {
+-        self.buttons & (1 << b as u16) != 0
+-    }
+-
+-    pub(crate) fn set(&mut self, b: GamepadButton, pressed: bool) {
+-        if pressed {
+-            self.buttons |= 1 << b as u16;
+-        } else {
+-            self.buttons &= !(1 << b as u16);
+-        }
+-    }
+-
+-    pub(crate) fn set_axis(&mut self, a: GamepadAxis, value: i16) {
+-        self.axes[a as usize] = value;
+-    }
+-
+-    fn axis(&self, a: GamepadAxis) -> i16 {
+-        self.axes[a as usize]
+-    }
+-
+-    /// Croix directionnelle : 0 = haut, puis sens horaire (7 = haut-gauche),
+-    /// `None` au repos ; haut et bas (ou gauche et droite) ensemble s'annulent.
+-    fn hat(&self) -> Option<u8> {
+-        let dy = self.pressed(GamepadButton::DPadDown) as i8 - self.pressed(GamepadButton::DPadUp) as i8;
+-        let dx = self.pressed(GamepadButton::DPadRight) as i8 - self.pressed(GamepadButton::DPadLeft) as i8;
+-        match (dx, dy) {
+-            (0, -1) => Some(0),
+-            (1, -1) => Some(1),
+-            (1, 0) => Some(2),
+-            (1, 1) => Some(3),
+-            (0, 1) => Some(4),
+-            (-1, 1) => Some(5),
+-            (-1, 0) => Some(6),
+-            (-1, -1) => Some(7),
+-            _ => None,
+-        }
+-    }
+-
+-    fn stick8(v: i16) -> u8 {
+-        ((v as i32 + 32768) >> 8) as u8
+-    }
+-
+-    fn trigger8(v: i16) -> u8 {
+-        (v.max(0) as u32 * 255 / i16::MAX as u32) as u8
+-    }
+-
+-    /// Rapport 0x01 d'une DualSense en USB (64 octets). `timestamp` : horloge
+-    /// des capteurs, en tiers de microseconde.
+-    pub(crate) fn dualsense_report(&mut self, timestamp: u32) -> [u8; 64] {
+-        use GamepadButton as B;
+-        let mut r = [0u8; 64];
+-        r[0] = 0x01;
+-        r[1] = Self::stick8(self.axis(GamepadAxis::LeftX));
+-        r[2] = Self::stick8(self.axis(GamepadAxis::LeftY));
+-        r[3] = Self::stick8(self.axis(GamepadAxis::RightX));
+-        r[4] = Self::stick8(self.axis(GamepadAxis::RightY));
+-        let l2 = Self::trigger8(self.axis(GamepadAxis::TriggerLeft));
+-        let r2 = Self::trigger8(self.axis(GamepadAxis::TriggerRight));
+-        r[5] = l2;
+-        r[6] = r2;
+-        self.seq = self.seq.wrapping_add(1);
+-        r[7] = self.seq;
+-        let bit = |b: GamepadButton, v: u8| if self.pressed(b) { v } else { 0 };
+-        // Boutons de l'appareil nommés comme ceux d'une manette Xbox : A en
+-        // bas (croix), B à droite (rond), X à gauche (carré), Y en haut (triangle).
+-        r[8] = self.hat().unwrap_or(8) | bit(B::X, 0x10) | bit(B::A, 0x20) | bit(B::B, 0x40) | bit(B::Y, 0x80);
+-        r[9] = bit(B::LeftShoulder, 0x01)
+-            | bit(B::RightShoulder, 0x02)
+-            | if l2 > 0 { 0x04 } else { 0 }
+-            | if r2 > 0 { 0x08 } else { 0 }
+-            | bit(B::Back, 0x10)
+-            | bit(B::Start, 0x20)
+-            | bit(B::LeftStick, 0x40)
+-            | bit(B::RightStick, 0x80);
+-        r[10] = bit(B::Guide, 0x01);
+-        r[28..32].copy_from_slice(&timestamp.to_le_bytes());
+-        // Pavé tactile : deux points inactifs (bit haut levé).
+-        r[33] = 0x80;
+-        r[37] = 0x80;
+-        // Batterie pleine, hors charge.
+-        r[53] = 0x2a;
+-        r[54] = 0x0c;
+-        r
+-    }
+-}
+-
+-/// Vibration lue dans un rapport de sortie 0x02 d'une DualSense en USB
+-/// (numéro du rapport en tête, tel que uhid le donne) : (gros moteur, petit
+-/// moteur), de 0 à 65535 ; `None` si le rapport ne parle pas de vibration
+-/// (lumière, voyants, gâchettes seulement).
+-pub(crate) fn rumble_from_output(data: &[u8]) -> Option<(u16, u16)> {
+-    if data.len() < 5 || data[0] != 0x02 {
+-        return None;
+-    }
+-    // valid_flag0 : vibration « compatible » (0x01) ou choix des moteurs (0x02).
+-    if data[1] & 0x03 == 0 {
+-        return None;
+-    }
+-    let scale = |v: u8| (v as u32 * 65535 / 255) as u16;
+-    // motor_right (petit, aigu), puis motor_left (gros, grave).
+-    Some((scale(data[4]), scale(data[3])))
+-}
+-
+-/// Rapport de fonction demandé par `hid-playstation` (ou SDL) ; `None` :
+-/// inconnu, on répond par une erreur.
+-pub(crate) fn feature_report(rnum: u8, pad: u32) -> Option<Vec<u8>> {
+-    match rnum {
+-        0x05 => Some(DUALSENSE_CALIBRATION.to_vec()),
+-        0x09 => {
+-            let mut r = DUALSENSE_PAIRING.to_vec();
+-            // Adresse MAC (octets 1 à 6, poids faible d'abord) : une par manette,
+-            // sans quoi le pilote refuse la deuxième (« Duplicate device »).
+-            // 02 en tête : adresse administrée localement.
+-            let id = pad.to_le_bytes();
+-            r[1..7].copy_from_slice(&[id[0], id[1], id[2], id[3], 0x4b, 0x02]);
+-            Some(r)
+-        }
+-        0x20 => Some(DUALSENSE_FIRMWARE.to_vec()),
+-        _ => None,
+-    }
+-}
+-
+ fn event(kind: u32) -> Vec<u8> {
+     let mut e = vec![0u8; UHID_EVENT_SIZE];
+     e[0..4].copy_from_slice(&kind.to_ne_bytes());
+@@ -212,16 +81,20 @@ pub(crate) fn create_event(pad: u32) -> Vec<u8> {
+     e[4..4 + name.len()].copy_from_slice(name);
+     let phys = format!("kybernow/gamepad{pad}");
+     e[132..132 + phys.len()].copy_from_slice(phys.as_bytes());
+-    let uniq = format!("KyberNow-{pad}");
++    let uniq = serial(pad);
+     e[196..196 + uniq.len()].copy_from_slice(uniq.as_bytes());
+     let o = 260;
+-    e[o..o + 2].copy_from_slice(&(DUALSENSE_DESCRIPTOR.len() as u16).to_ne_bytes());
++    e[o..o + 2].copy_from_slice(&(DESCRIPTOR.len() as u16).to_ne_bytes());
+     e[o + 2..o + 4].copy_from_slice(&BUS_USB.to_ne_bytes());
+     e[o + 4..o + 8].copy_from_slice(&0x054cu32.to_ne_bytes());
+     e[o + 8..o + 12].copy_from_slice(&0x0ce6u32.to_ne_bytes());
+-    e[o + 12..o + 16].copy_from_slice(&0x0100u32.to_ne_bytes());
++    // La version HID d'une vraie (bcdHID 1.11) : `hid-playstation` y ajoute
++    // 0x8000, et SDL reconnaît à 0x8111 l'ordre des boutons du noyau. Avec une
++    // autre, il prenait celui d'une manette lue sans ce pilote : croix devenait
++    // carré pour les jeux qui la lisent par evdev.
++    e[o + 12..o + 16].copy_from_slice(&0x0111u32.to_ne_bytes());
+     // country : 0
+-    e[o + 20..o + 20 + DUALSENSE_DESCRIPTOR.len()].copy_from_slice(&DUALSENSE_DESCRIPTOR);
++    e[o + 20..o + 20 + DESCRIPTOR.len()].copy_from_slice(&DESCRIPTOR);
+     e
+ }
+ 
+@@ -296,6 +169,15 @@ pub(crate) struct DualSense {
+     born: Instant,
+     /// Dernière vibration renvoyée (une vibration nulle ne part qu'après une vraie).
+     rumble: (u16, u16),
++    effects: Effects,
++}
++
++/// Ce que les jeux demandent à la manette de l'appareil depuis la dernière
++/// lecture : le dernier état de chaque sorte.
++#[derive(Debug, Default, PartialEq, Eq)]
++pub(crate) struct Asked {
++    pub(crate) rumble: Option<(u16, u16)>,
++    pub(crate) effect: Option<[u8; EFFECT_SIZE]>,
+ }
+ 
+ impl DualSense {
+@@ -306,7 +188,7 @@ impl DualSense {
+             .custom_flags(libc::O_NONBLOCK)
+             .open(UHID_PATH)?;
+         file.write_all(&create_event(pad))?;
+-        Ok(Self { pad, file, state: PadState::default(), started: false, born: Instant::now(), rumble: (0, 0) })
++        Ok(Self { pad, file, state: PadState::default(), started: false, born: Instant::now(), rumble: (0, 0), effects: Effects::default() })
+     }
+ 
+     pub(crate) fn file(&self) -> &File {
+@@ -323,20 +205,38 @@ impl DualSense {
+         self.send_report()
+     }
+ 
++    /// Capteurs, pavé tactile, batterie. Rien ne part si rien n'a changé
++    /// pour le jeu.
++    pub(crate) fn set_extra(&mut self, extra: &GamepadExtra) -> std::io::Result<()> {
++        let ticks = self.ticks();
++        if self.state.set_extra(extra, ticks) { self.send_report() } else { Ok(()) }
++    }
++
++    /// L'appareil a dit ce que sa manette a : les effets partent désormais, à
++    /// commencer par ceux que le noyau ou des jeux ont déjà demandés.
++    pub(crate) fn effects_wanted(&mut self) -> Option<[u8; EFFECT_SIZE]> {
++        self.effects.wanted()
++    }
++
++    /// L'horloge des capteurs d'une manette qui n'en a pas, en tiers de
++    /// microseconde.
++    fn ticks(&self) -> u32 {
++        (self.born.elapsed().as_micros() as u64 * 3) as u32
++    }
++
+     fn send_report(&mut self) -> std::io::Result<()> {
+         // Avant UHID_START, le noyau refuse les rapports : l'état part au démarrage.
+         if !self.started {
+             return Ok(());
+         }
+-        let ts = (self.born.elapsed().as_micros() as u64 * 3) as u32;
+-        let report = self.state.dualsense_report(ts);
++        let report = self.state.dualsense_report(self.ticks());
+         self.file.write_all(&input_event(&report))
+     }
+ 
+-    /// Lit tout ce que le noyau a pour nous ; rend la nouvelle vibration s'il
+-    /// y en a une à renvoyer à l'appareil.
+-    pub(crate) fn process(&mut self) -> std::io::Result<Option<(u16, u16)>> {
+-        let mut rumble = None;
++    /// Lit tout ce que le noyau a pour nous ; rend ce qu'il faut renvoyer à
++    /// l'appareil.
++    pub(crate) fn process(&mut self) -> std::io::Result<Asked> {
++        let mut asked = Asked::default();
+         let mut buf = vec![0u8; UHID_EVENT_SIZE];
+         loop {
+             let n = match self.file.read(&mut buf) {
+@@ -361,17 +261,22 @@ impl DualSense {
+                 }
+                 Some(Incoming::SetReport { id }) => self.file.write_all(&set_report_reply(id))?,
+                 Some(Incoming::Output(data)) => {
+-                    if let Some(r) = rumble_from_output(&data)
++                    // Le numéro du rapport est en tête, tel que uhid le donne.
++                    let Some((0x02, report)) = data.split_first() else { continue };
++                    if let Some(r) = rumble_from_output(report)
+                         && r != self.rumble
+                     {
+                         self.rumble = r;
+-                        rumble = Some(r);
++                        asked.rumble = Some(r);
++                    }
++                    if let Some(effect) = self.effects.merge(report) {
++                        asked.effect = Some(effect);
+                     }
+                 }
+                 Some(Incoming::Opened | Incoming::Closed | Incoming::Other(_)) | None => {}
+             }
+         }
+-        Ok(rumble)
++        Ok(asked)
+     }
+ }
+ 
+@@ -381,61 +286,10 @@ impl Drop for DualSense {
+     }
+ }
+ 
+-// Descripteur d'une DualSense en USB (CFI-ZCT1W, 273 octets), relevé par
+-// github.com/nondebug/dualsense ; le même que la Station Mac.
+-const DUALSENSE_DESCRIPTOR: [u8; 273] = [
+-    0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x85, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x32, 0x09, 0x35,
+-    0x09, 0x33, 0x09, 0x34, 0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x06, 0x81, 0x02, 0x06,
+-    0x00, 0xff, 0x09, 0x20, 0x95, 0x01, 0x81, 0x02, 0x05, 0x01, 0x09, 0x39, 0x15, 0x00, 0x25, 0x07,
+-    0x35, 0x00, 0x46, 0x3b, 0x01, 0x65, 0x14, 0x75, 0x04, 0x95, 0x01, 0x81, 0x42, 0x65, 0x00, 0x05,
+-    0x09, 0x19, 0x01, 0x29, 0x0f, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x0f, 0x81, 0x02, 0x06,
+-    0x00, 0xff, 0x09, 0x21, 0x95, 0x0d, 0x81, 0x02, 0x06, 0x00, 0xff, 0x09, 0x22, 0x15, 0x00, 0x26,
+-    0xff, 0x00, 0x75, 0x08, 0x95, 0x34, 0x81, 0x02, 0x85, 0x02, 0x09, 0x23, 0x95, 0x2f, 0x91, 0x02,
+-    0x85, 0x05, 0x09, 0x33, 0x95, 0x28, 0xb1, 0x02, 0x85, 0x08, 0x09, 0x34, 0x95, 0x2f, 0xb1, 0x02,
+-    0x85, 0x09, 0x09, 0x24, 0x95, 0x13, 0xb1, 0x02, 0x85, 0x0a, 0x09, 0x25, 0x95, 0x1a, 0xb1, 0x02,
+-    0x85, 0x20, 0x09, 0x26, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0x21, 0x09, 0x27, 0x95, 0x04, 0xb1, 0x02,
+-    0x85, 0x22, 0x09, 0x40, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0x80, 0x09, 0x28, 0x95, 0x3f, 0xb1, 0x02,
+-    0x85, 0x81, 0x09, 0x29, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0x82, 0x09, 0x2a, 0x95, 0x09, 0xb1, 0x02,
+-    0x85, 0x83, 0x09, 0x2b, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0x84, 0x09, 0x2c, 0x95, 0x3f, 0xb1, 0x02,
+-    0x85, 0x85, 0x09, 0x2d, 0x95, 0x02, 0xb1, 0x02, 0x85, 0xa0, 0x09, 0x2e, 0x95, 0x01, 0xb1, 0x02,
+-    0x85, 0xe0, 0x09, 0x2f, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0xf0, 0x09, 0x30, 0x95, 0x3f, 0xb1, 0x02,
+-    0x85, 0xf1, 0x09, 0x31, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0xf2, 0x09, 0x32, 0x95, 0x0f, 0xb1, 0x02,
+-    0x85, 0xf4, 0x09, 0x35, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0xf5, 0x09, 0x36, 0x95, 0x03, 0xb1, 0x02,
+-    0xc0,
+-];
+-
+-// Rapports de fonction lus à l'ouverture : calibrage des capteurs (0x05,
+-// 41 octets), appairage (0x09, 20 octets), micrologiciel (0x20, 64 octets).
+-// Valeurs d'inputtino (github.com/games-on-whales/inputtino, MIT), qui les
+-// sert au même pilote Linux.
+-const DUALSENSE_CALIBRATION: [u8; 41] = [
+-    0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x27, 0xf0, 0xd8, 0x10, 0x27, 0xf0, 0xd8, 0x10,
+-    0x27, 0xf0, 0xd8, 0xf4, 0x01, 0xf4, 0x01, 0x10, 0x27, 0xf0, 0xd8, 0x10, 0x27, 0xf0, 0xd8, 0x10,
+-    0x27, 0xf0, 0xd8, 0x0b, 0x00, 0x00, 0x00, 0x00, 0x00,
+-];
+-const DUALSENSE_PAIRING: [u8; 20] = [
+-    0x09, 0x74, 0xe7, 0xd6, 0x3a, 0x53, 0x35, 0x08, 0x25, 0x00, 0x1e, 0x00, 0xee, 0x74, 0xd0, 0xbc,
+-    0x00, 0x00, 0x00, 0x00,
+-];
+-const DUALSENSE_FIRMWARE: [u8; 64] = [
+-    0x20, 0x4a, 0x75, 0x6e, 0x20, 0x31, 0x39, 0x20, 0x32, 0x30, 0x32, 0x33, 0x31, 0x34, 0x3a, 0x34,
+-    0x37, 0x3a, 0x33, 0x34, 0x03, 0x00, 0x44, 0x00, 0x08, 0x02, 0x00, 0x01, 0x36, 0x00, 0x00, 0x01,
+-    0xc1, 0xc8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x54, 0x01, 0x00, 0x00,
+-    0x14, 0x00, 0x00, 0x00, 0x0b, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+-];
+-
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
+-    fn pad(buttons: &[GamepadButton]) -> PadState {
+-        let mut s = PadState::default();
+-        for b in buttons {
+-            s.set(*b, true);
+-        }
+-        s
+-    }
+-
+     #[test]
+     fn event_size_matches_the_kernel() {
+         // sizeof(struct uhid_event) sous Linux (x86_64 et arm64).
+@@ -448,11 +302,12 @@ mod tests {
+         assert_eq!(e.len(), UHID_EVENT_SIZE);
+         assert_eq!(&e[0..4], &11u32.to_ne_bytes());
+         assert!(e[4..132].starts_with(b"Sony Interactive Entertainment DualSense"));
+-        assert!(e[196..260].starts_with(b"KyberNow-7\0"));
++        assert!(e[196..260].starts_with(format!("{}\0", serial(7)).as_bytes()));
+         assert_eq!(&e[260..262], &273u16.to_ne_bytes(), "rd_size");
+         assert_eq!(&e[262..264], &3u16.to_ne_bytes(), "bus USB");
+         assert_eq!(&e[264..268], &0x054cu32.to_ne_bytes());
+         assert_eq!(&e[268..272], &0x0ce6u32.to_ne_bytes());
++        assert_eq!(&e[272..276], &0x0111u32.to_ne_bytes(), "version que SDL reconnaît");
+         assert_eq!(&e[280..283], &[0x05, 0x01, 0x09], "descripteur");
+         assert_eq!(e[280 + 272], 0xc0);
+     }
+@@ -478,7 +333,7 @@ mod tests {
+         e[4 + UHID_DATA_MAX..4 + UHID_DATA_MAX + 2].copy_from_slice(&63u16.to_ne_bytes());
+         let Some(Incoming::Output(data)) = parse(&e) else { panic!("rapport de sortie") };
+         assert_eq!(data.len(), 63);
+-        assert_eq!(rumble_from_output(&data), Some((65535, 0x40 * 257)));
++        assert_eq!(rumble_from_output(&data[1..]), Some((65535, 0x40 * 257)));
+ 
+         assert_eq!(parse(&event(UHID_START)), Some(Incoming::Started));
+         assert_eq!(parse(&[0; 3]), None);
+@@ -496,65 +351,4 @@ mod tests {
+         let e = get_report_reply(9, None);
+         assert_eq!(&e[8..10], &EIO.to_ne_bytes());
+     }
+-
+-    #[test]
+-    fn each_pad_has_its_own_mac() {
+-        let a = feature_report(0x09, 1).unwrap();
+-        let b = feature_report(0x09, 2).unwrap();
+-        assert_eq!((a.len(), a[0]), (20, 0x09));
+-        assert_ne!(&a[1..7], &b[1..7]);
+-        assert_eq!(feature_report(0x20, 0).unwrap().len(), 64);
+-        assert_eq!(feature_report(0x42, 0), None);
+-    }
+-
+-    #[test]
+-    fn dualsense_at_rest() {
+-        let r = PadState::default().dualsense_report(0);
+-        assert_eq!(&r[..7], &[0x01, 0x80, 0x80, 0x80, 0x80, 0, 0]);
+-        assert_eq!(r[8], 0x08, "croix au repos");
+-        assert_eq!((r[9], r[10]), (0, 0));
+-        assert_eq!((r[33], r[37]), (0x80, 0x80), "pavé tactile non touché");
+-    }
+-
+-    #[test]
+-    fn dualsense_buttons_and_axes() {
+-        use GamepadButton as B;
+-        let mut s = pad(&[B::A, B::Y, B::DPadUp, B::DPadRight, B::Start, B::Guide, B::RightStick]);
+-        s.set_axis(GamepadAxis::LeftX, i16::MIN);
+-        s.set_axis(GamepadAxis::LeftY, i16::MAX);
+-        s.set_axis(GamepadAxis::TriggerRight, i16::MAX);
+-        let r = s.dualsense_report(0);
+-        assert_eq!((r[1], r[2]), (0x00, 0xff));
+-        assert_eq!(r[6], 0xff);
+-        assert_eq!(r[8], 0x01 | 0x20 | 0x80, "haut-droite, croix, triangle");
+-        assert_eq!(r[9], 0x08 | 0x20 | 0x80, "R2, Options, R3");
+-        assert_eq!(r[10], 0x01, "PS");
+-        assert_eq!(s.dualsense_report(0)[7], r[7].wrapping_add(1), "numéro de rapport");
+-    }
+-
+-    #[test]
+-    fn opposite_directions_cancel() {
+-        use GamepadButton as B;
+-        assert_eq!(pad(&[B::DPadUp, B::DPadDown]).hat(), None);
+-        assert_eq!(pad(&[B::DPadDown, B::DPadLeft]).hat(), Some(5));
+-    }
+-
+-    #[test]
+-    fn rumble_reports() {
+-        let mut ds = vec![0u8; 63];
+-        ds[0] = 0x02;
+-        ds[1] = 0x02; // choix des moteurs (pilote Linux)
+-        ds[3] = 0x40; // petit moteur
+-        ds[4] = 0xff; // gros moteur
+-        assert_eq!(rumble_from_output(&ds), Some((65535, 0x40 * 257)));
+-        ds[1] = 0x00;
+-        ds[2] = 0x04; // lumière seulement
+-        assert_eq!(rumble_from_output(&ds), None);
+-        assert_eq!(rumble_from_output(&[0x05, 0x03, 0, 0, 0]), None, "autre rapport");
+-    }
+-
+-    #[test]
+-    fn descriptor_size() {
+-        assert_eq!(DUALSENSE_DESCRIPTOR.len(), 273);
+-    }
+ }

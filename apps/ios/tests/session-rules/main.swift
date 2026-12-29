@@ -31,6 +31,15 @@ for s: SessionStep in [.preparing, .connecting, .starting, .ending, .ended, .fai
 check(SessionRules.gameOwnsRemote(.streaming), "télécommande au jeu pendant l'image")
 check(!SessionRules.gameOwnsRemote(.reconnecting), "Retour à l'app pendant la reconnexion")
 
+// Une fenêtre devant l'image garde le clavier, la souris et la manette.
+check(!SessionRules.keepsInputs(drawer: false, shortcuts: false, settings: false, external: false), "l'image seule : tout va au jeu")
+check(SessionRules.keepsInputs(drawer: true, shortcuts: false, settings: false, external: false), "le tiroir garde tout")
+check(!SessionRules.keepsInputs(drawer: true, shortcuts: false, settings: false, external: true), "sur un écran externe, le tiroir ne couvre rien")
+for external in [false, true] {
+    check(SessionRules.keepsInputs(drawer: false, shortcuts: true, settings: false, external: external), "la liste des raccourcis garde tout")
+    check(SessionRules.keepsInputs(drawer: false, shortcuts: false, settings: true, external: external), "les réglages gardent tout")
+}
+
 // Plusieurs sessions retiennent la veille : elle revient quand la dernière la rend.
 final class Owner {}
 let a = Owner(), b = Owner()
