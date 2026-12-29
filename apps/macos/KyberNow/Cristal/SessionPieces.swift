@@ -593,6 +593,7 @@ struct PanelPill: View {
     }
 }
 
+#if !os(tvOS)
 /// Un curseur, de 0 à 1.
 struct PanelSlider: View {
     let label: String
@@ -642,8 +643,9 @@ struct PanelSlider: View {
         }
     }
 }
+#endif
 
-/// Un curseur nommé et sa valeur écrite.
+/// Un curseur nommé et sa valeur écrite. À la télé, « − » et « + » à la place du curseur.
 struct PanelDial: View {
     let name: String
     var help: String?
@@ -661,10 +663,14 @@ struct PanelDial: View {
     @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
     var body: some View {
-        if touch != nil { slim } else if sizes.tele { steps } else { row }
+        #if os(tvOS)
+        steps
+        #else
+        if touch != nil { slim } else { row }
+        #endif
     }
 
-    /// À la télé : « − », la valeur, « + ».
+    #if os(tvOS)
     private var steps: some View {
         PanelRow(name: name, ruled: ruled) {
             HStack(spacing: 12 * u) {
@@ -676,6 +682,7 @@ struct PanelDial: View {
         }
     }
 
+    #else
     /// Au doigt : le nom, puis le curseur prend toute la place.
     private var slim: some View {
         HStack(spacing: 15 * u) {
@@ -704,6 +711,7 @@ struct PanelDial: View {
             }
         }
     }
+    #endif
 }
 
 /// « − » ou « + », à la télé.

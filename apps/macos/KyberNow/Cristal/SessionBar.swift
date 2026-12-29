@@ -172,7 +172,9 @@ private struct BarGround: ViewModifier {
             .background(open || on ? SessionInk.medium : hover && enabled ? SessionInk.soft : .clear)
             .overlay(alignment: side ? .leading : .bottom) { if open { kn.accent.frame(width: side ? 2 * u : nil, height: side ? nil : 2 * u) } }
             .contentShape(Rectangle())
+            #if !os(tvOS)
             .onHover { hover = $0 }
+            #endif
             .animation(.linear(duration: 0.15), value: hover)
     }
 }
