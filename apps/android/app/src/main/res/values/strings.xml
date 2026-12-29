@@ -149,6 +149,7 @@
     <string name="station_new_password">New password</string>
     <string name="station_remove">Remove this computer</string>
     <string name="station_remove_yes">Remove</string>
+    <string name="video_not_a_video">This file isn\'t a video: it wasn\'t kept.</string>
     <string name="station_offer_update">Update</string>
     <string name="station_offer_later">Later</string>
     <string name="station_notice_title_one" formatted="true">%1$s has an update too</string>

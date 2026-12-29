@@ -149,6 +149,7 @@
     <string name="station_new_password">Nouveau mot de passe</string>
     <string name="station_remove">Retirer cet ordinateur</string>
     <string name="station_remove_yes">Retirer</string>
+    <string name="video_not_a_video">Ce fichier n\'est pas une vidéo : il n\'a pas été gardé.</string>
     <string name="station_offer_update">Mettre à jour</string>
     <string name="station_offer_later">Plus tard</string>
     <string name="station_notice_title_one" formatted="true">%1$s a aussi une mise à jour</string>

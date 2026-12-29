@@ -203,6 +203,7 @@ S = [
 ("station_new_password", "Nouveau mot de passe", "New password"),
 ("station_remove", "Retirer cet ordinateur", "Remove this computer"),
 ("station_remove_yes", "Retirer", "Remove"),
+("video_not_a_video", "Ce fichier n'est pas une vidéo : il n'a pas été gardé.", "This file isn't a video: it wasn't kept."),
 # Mise à jour des Stations proposée par l'app (docs/link-ui.md, « Mise à jour des Stations ») : le bandeau de l'accueil,
 # la puce des autres ordinateurs, l'avis après une mise à jour de l'app. Les autres textes sont ceux de la rubrique Station.
 ("station_offer_update", "Mettre à jour", "Update"),
