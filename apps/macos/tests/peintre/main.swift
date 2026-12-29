@@ -1,0 +1,126 @@
+// Le peintre des surfaces de session (Cristal/SurfacesPeintes.swift), seul : ni cœur, ni Station,
+// ni fenêtre affichée. La vraie interface passe par tests/peinture, qui demande l'app construite.
+import AppKit
+import KyberKit
+import Metal
+import QuartzCore
+import SwiftUI
+
+final class Model: ObservableObject {
+    @Published var bar = false
+    @Published var number = 11.8
+    @Published var on = false
+    @Published var notice: String?
+    @Published var card = false
+    var barFrame = CGRect.zero
+}
+
+struct Screen: View {
+    @ObservedObject var m: Model
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.clear
+            if m.bar {
+                HStack(spacing: 20) {
+                    Text(String(format: "%.1f ms", m.number)).font(.system(size: 20, weight: .semibold))
+                    Capsule().fill(m.on ? .green : .gray).frame(width: 40, height: 22).overlay(Circle().fill(.white).padding(2).offset(x: m.on ? 9 : -9))
+                    Canvas { c, s in c.fill(Path(CGRect(x: 0, y: s.height * 0.3, width: s.width * m.number / 100, height: 6)), with: .color(.white)) }.frame(width: 200, height: 30)
+                }
+                .padding(.horizontal, 20).frame(height: 60).background(RoundedRectangle(cornerRadius: 10).fill(.black.opacity(0.9)))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { m.barFrame = $0 }
+            }
+            if let n = m.notice {
+                Text(n).foregroundStyle(.white).padding(16).background(.black.opacity(0.92), in: .rect(cornerRadius: 8)).padding(.top, 120)
+            }
+            if m.card {
+                // Un fond découpé et vide de texte par endroits, comme la liste des raccourcis.
+                HStack(spacing: 120) { Text("Ctrl"); Text("Alt") }.padding(60)
+                    .background { Rectangle().fill(.black.opacity(0.97)).mask(RoundedRectangle(cornerRadius: 12)) }.padding(.top, 300)
+            }
+        }
+        .foregroundStyle(.white)
+        .frame(width: 1200, height: 700)
+    }
+}
+
+@MainActor enum Trial {
+    static var failures = 0
+    static func expect(_ ok: Bool, _ what: String) { if !ok { failures += 1 }; print((ok ? "ok      " : "ÉCHEC   ") + what) }
+
+    static func run() async {
+        guard MTLCreateSystemDefaultDevice() != nil else { print("Pas de Metal ici : rien d'essayé."); exit(2) }
+        let m = Model(), box = NSView(frame: CGRect(x: 0, y: 0, width: 1200, height: 700)), k: CGFloat = 1.277
+        let window = NSWindow(contentRect: box.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = box
+        let host = NSHostingView(rootView: Screen(m: m))
+        host.frame = box.bounds
+        let veil = PaintVeil(host)
+        box.addSubview(veil)
+        var shown: [OverlayPiece] = [], turns = 0, longest = 0.0
+        let p = SurfacePainter(host, tint: .glacier)
+        p.scale = { k }
+        p.wanted = { [.init(id: "barre", frame: m.barFrame, shown: m.bar)] }
+        p.push = { a, _ in shown = a }
+        p.measure = { turns += 1; longest = max(longest, $0) }
+        veil.isClear = true
+        func wait(_ s: Double) async { let end = CACurrentMediaTime() + s; while CACurrentMediaTime() < end { box.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(25)) } }
+        func change(_ body: () -> Void) async { body(); await wait(0.12); p.poke(); await wait(0.45); p.poke(); await wait(0.45) }
+        /// Pixels qui diffèrent de la vue dessinée d'un coup, et part d'encre la plus faible.
+        func compare() -> (off: Int, ink: Int) {
+            var off = 0, least = 100
+            for q in shown where q.gesture?.opening != false {
+                let w = q.texture.width, h = q.texture.height
+                let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+                c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: k, y: -k); c.translateBy(x: -q.frame.minX, y: -q.frame.minY)
+                host.layer?.render(in: c)
+                var got = [UInt8](repeating: 0, count: w * h * 4), ink = 0
+                q.texture.getBytes(&got, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+                let want = UnsafeRawBufferPointer(start: c.data!, count: w * h * 4)
+                for i in got.indices { if abs(Int(got[i]) - Int(want[i])) > 12 { off += 1 }; if i % 4 == 3, got[i] > 0 { ink += 1 } }
+                least = min(least, ink * 100 / max(1, w * h))
+            }
+            return (off / 4, least)
+        }
+
+        await wait(0.5)
+        expect(veil.alphaValue == 0 && host.alphaValue == 1, "l'enveloppe est transparente, la vue reste entière")
+        await change { m.bar = true }
+        expect(shown.count == 1 && compare().ink > 80, "la barre est dans l'image")
+        await change { m.notice = "L'image a été relancée." }
+        expect(shown.count == 2 && compare().ink > 80, "un avis aussi, sans qu'on l'ait annoncé (\(shown.count))")
+        await change { m.card = true }
+        expect(shown.count == 3 && compare().ink > 80, "un fond découpé compte entier, pas seulement ses textes (\(shown.map { "\(Int($0.frame.width)) × \(Int($0.frame.height))" }))")
+        turns = 0
+        p.poke()
+        await wait(1)
+        expect(turns > 0 && turns < 30, "sans changement, le peintre s'arrête (\(turns) tours)")
+        var seed: UInt64 = 29_12_2026, wrong = 0
+        func dice(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
+        for _ in 0..<30 {
+            await change {
+                switch dice(5) {
+                case 0: m.on.toggle()
+                case 1: m.notice = m.notice == nil ? "Lien copié." : nil
+                case 2: m.card.toggle()
+                default: m.number = Double(dice(900)) / 10
+                }
+            }
+            if compare().off > 6 { wrong += 1 }
+        }
+        expect(wrong == 0, "trente changements au hasard : \(wrong) peinture(s) fausse(s)")
+        await change { m.bar = false; m.notice = nil; m.card = false }
+        await wait(0.5)
+        expect(shown.isEmpty && !p.showing, "tout est parti")
+        print(String(format: "plus long tour : %.1f ms de fil principal", longest))
+        print(failures == 0 ? "Peintre : tout est juste." : "Peintre : \(failures) échec(s).")
+        withExtendedLifetime(window) {}
+        exit(failures == 0 ? 0 : 1)
+    }
+}
+
+setbuf(stdout, nil)
+MainActor.assumeIsolated {
+    NSApplication.shared.setActivationPolicy(.prohibited)
+    Task { @MainActor in await Trial.run() }
+    NSApplication.shared.run()
+}

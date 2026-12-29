@@ -445,6 +445,22 @@ pub fn frame_origin(client_at: (i32, i32), client: (i32, i32)) -> (i32, i32) {
     (client_at.0 + left, client_at.1 + top)
 }
 
+/// L'heure et les minutes de `at` (secondes Unix), à l'heure de ce PC.
+pub fn local_time(at: u64) -> (u16, u16) {
+    use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    // Depuis 1601, par dixièmes de microseconde.
+    let ticks = (at + 11_644_473_600) * 10_000_000;
+    let file = FILETIME { dwLowDateTime: ticks as u32, dwHighDateTime: (ticks >> 32) as u32 };
+    let (mut utc, mut here) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    unsafe {
+        if FileTimeToSystemTime(&file, &mut utc).is_err() || SystemTimeToTzSpecificLocalTime(None, &utc, &mut here).is_err() {
+            return (utc.wHour, utc.wMinute);
+        }
+    }
+    (here.wHour, here.wMinute)
+}
+
 /// L'écran (nom du périphérique) de la fenêtre active, où s'ouvre une session
 /// de plus (plusieurs ordinateurs) : une fenêtre de l'app au premier plan
 /// (une session, l'accueil, la barre) ; sinon `fallback`, la dernière fenêtre

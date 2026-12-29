@@ -43,7 +43,8 @@ if ! xcrun swiftc ${KYBERNOW_BAR_SPEED:--Onone} -D DEBUG -swift-version 5 -targe
     -F "$PRODUCTS" -framework KyberKit -framework Sparkle -I "$VENDOR/include" -I "$VENDOR/KyberNow/include" -I "$MAC/PyroWave/module" -I "$MAC/../block/include" \
     -L "$VENDOR/Frameworks" -lkybernow -Xlinker -rpath -Xlinker "$PRODUCTS" -Xlinker -rpath -Xlinker "$VENDOR/Frameworks" \
     -o "$APP/MacOS/Essai" "$WORK"/src/*.swift > "$WORK/log" 2>&1; then
-    grep error "$WORK/log" >&2 || cat "$WORK/log" >&2
+    grep "swift:.*error:" "$WORK/log" >&2 || grep error "$WORK/log" >&2 || cat "$WORK/log" >&2
+    cp "$WORK/log" "${KYBERNOW_BAR_LOG:-/dev/null}" 2>/dev/null || true
     echo "Compilation de l'essai ratée." >&2
     exit 1
 fi

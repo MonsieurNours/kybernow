@@ -29,6 +29,8 @@ One sign at a time, in this order. One colour: black or white depending on the b
 
 On Linux the panel is a small window: under Wayland an app does not choose its place on screen. Without WebView2 on Windows, the menu does everything and confirmations use a message box.
 
+KyberNow Link's icon on Windows uses the same page (`server/tray/panel`), with its own views (`apps/windows/src/panel.rs`): a change here shows in both.
+
 Keyboard: arrows to move, left to go back, Escape to go back then close.
 
 ## Where the code is

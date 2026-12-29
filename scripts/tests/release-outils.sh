@@ -449,5 +449,27 @@ EOF
 python3 -I "$ROOT/scripts/release-verifie.py" manifeste "$T/dist" 1.2.3 stable > "$T/msg" && R=0 || R=$?
 MSG="fichier publié absent du manifeste : refusé" vrai grep -q "manifeste : KyberNow-Link-Android.apk manque" "$T/msg"
 
+if [ "$(uname)" = Darwin ]; then
+    echo; echo "== Dépendances propres à ce poste (scripts/dependances-mac.sh)"
+    D="$T/Essai.app/Contents/Frameworks"; mkdir -p "$D" "$T/ailleurs"
+    echo 'int un(void) { return 1; }' > "$T/un.c"
+    echo 'int un(void); int deux(void) { return un() + 1; }' > "$T/deux.c"
+    clang -dynamiclib -install_name @rpath/libun.dylib -o "$D/libun.dylib" "$T/un.c"
+    MSG="app sans dépendance étrangère acceptée" vrai "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app"
+    clang -dynamiclib -install_name /opt/homebrew/opt/un/lib/libun.dylib -o "$T/ailleurs/libun.dylib" "$T/un.c"
+    clang -dynamiclib -install_name @rpath/libdeux.dylib -o "$D/libdeux.dylib" "$T/deux.c" "$T/ailleurs/libun.dylib"
+    "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app" 2> "$T/msg" && R=0 || R=$?
+    MSG="bibliothèque de Homebrew refusée, et nommée" vrai test "$R" = 1 -a "$(grep -c 'libdeux.dylib a besoin de /opt/homebrew/opt/un/lib/libun.dylib' "$T/msg")" = 1
+    rm "$D/libdeux.dylib"
+    clang -dynamiclib -install_name /Users/quelquun/libtrois.dylib -o "$D/libtrois.dylib" "$T/un.c"
+    "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app" 2> "$T/msg" && R=0 || R=$?
+    MSG="identité avec un dossier personnel refusée" vrai test "$R" = 1 -a "$(grep -c 'libtrois.dylib porte comme identité /Users/quelquun/libtrois.dylib' "$T/msg")" = 1
+    install_name_tool -id @rpath/libtrois.dylib "$D/libtrois.dylib" 2> /dev/null
+    install_name_tool -add_rpath /Users/quelquun/lib "$D/libtrois.dylib" 2> /dev/null
+    "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app" 2> "$T/msg" && R=0 || R=$?
+    MSG="dossier de recherche personnel refusé" vrai test "$R" = 1 -a "$(grep -c 'libtrois.dylib cherche ses bibliothèques dans /Users/quelquun/lib' "$T/msg")" = 1
+    MSG="dossier vide : une erreur, pas un accord" faux "$ROOT/scripts/dependances-mac.sh" "$T/ailleurs/rien"
+fi
+
 echo
 if [ "$ECHECS" = 0 ]; then echo "Tous les essais passent."; else echo "$ECHECS essai(s) en échec."; exit 1; fi

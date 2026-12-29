@@ -94,10 +94,11 @@ private struct HomeStage: View {
     @State private var commands = KNCommands()
     @State private var gate = ListGate()
     @State private var menu: Menu?
+    @State private var search = TitleSearch()
     @State private var list: String?
     @Environment(\.colorScheme) private var scheme
 
-    private enum Menu { case account, add, psn }
+    private enum Menu { case account, add, psn, titles }
     @StateObject private var hdr = HDRScreenWatch()
 
     // MARK: Ce qui est choisi
@@ -137,7 +138,12 @@ private struct HomeStage: View {
         return app.lendBack == h.id ? .back(h, app: app) : nil
     }
 
-    private var shelf: TitleStore.Shelf? { Available.titles ? featured.flatMap { titles.shelves[$0.id] } : nil }
+    private var shelf: TitleStore.Shelf? {
+        if let c = featuredBorrowed { return borrowed.states[c.id]?.canBorrow == true ? titles.shelves[c.id] : nil }
+        return featured.flatMap { titles.shelves[$0.id] }
+    }
+    /// Les apps d'un ami se demandent une fois, à l'ouverture de sa carte.
+    private var lentCard: String { featuredBorrowed.map { "\($0.id) \(borrowed.states[$0.id]?.canBorrow == true)" } ?? "" }
 
     private var kind: HomeLayout.Kind {
         if welcome.showing { return welcome.page == .intro ? .first : welcome.page == .account ? .small : .journey }
@@ -146,7 +152,7 @@ private struct HomeStage: View {
         switch app.homePage {
         case .password, .reinstalled: return .journey
         case .consoleEnded: return .console
-        case .home where lent != nil: return .lend
+        case .home where lent != nil: return featuredBorrowed != nil && shelf != nil ? .withTitles : .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
     }
@@ -184,6 +190,7 @@ private struct HomeStage: View {
         .environment(\.knCommands, commands)
         .background(KN.Colors.background.color)
         .onExitCommand { if menu != nil { menu = nil } else if let p = journey.page { if p == .signingIn { journey.cancelSignIn() } else { journey.back() } } else if app.homePage != .home { app.homePage = .home } }
+        .task(id: lentCard) { if let id = featuredBorrowed?.id { titles.showLent(await borrowed.titles(id), for: id) } }
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         // Le bandeau après un appairage sans compte, dès que la place est libre (Welcome.swift).
         .task(id: pairedReveal) {
@@ -196,7 +203,8 @@ private struct HomeStage: View {
         .onAppear {
             #if DEBUG
             if Vitrine.on {
-                menu = app.demoMenu == "account" ? .account : app.demoMenu == "add" ? .add : app.demoMenu == "psn" ? .psn : nil
+                menu = app.demoMenu == "account" ? .account : app.demoMenu == "add" ? .add : app.demoMenu == "psn" ? .psn : app.demoMenu == "titles" ? .titles : nil
+                search = app.demoSearch
                 return
             }
             #endif
@@ -293,7 +301,13 @@ private struct HomeStage: View {
                     }
                 }
                 if let host = featured, lent == nil, let shelf {
-                    TitleRow(host: host, shelf: shelf, titles: titles, off: app.store.status[host.id]?.online == false, layout: l)
+                    TitleRow(name: host.name, shelf: shelf, list: titles.list(host.id), off: app.store.status[host.id]?.online == false,
+                             planned: titles.planned.flatMap { $0.host == host.id ? $0.title : nil }, picture: imagery.cgImage(host.id), layout: l,
+                             act: .init(open: { app.open($0, on: host) }, star: { titles.toggleFavorite($0, of: host.id) }, all: { search = TitleSearch(); menu = .titles },
+                                        choose: { app.openSettings(host, section: .apps) }))
+                }
+                if let c = featuredBorrowed, let shelf {
+                    TitleRow(name: c.title, shelf: shelf, list: titles.list(c.id), off: false, layout: l, act: .init(open: { app.borrow(c, title: $0) }, all: { search = TitleSearch(); menu = .titles }))
                 }
                 bottom(l)
                 header
@@ -389,6 +403,8 @@ private struct HomeStage: View {
         app.homePage = .home
     }
 
+    private var allTitles: TitleList? { (lent == nil || featuredBorrowed != nil) && app.homePage == .home && shelf != nil ? (featuredBorrowed?.id ?? featured?.id).flatMap(titles.list) : nil }
+
     private func bottom(_ l: HomeLayout) -> some View {
         let u = l.unit
         return HStack(spacing: 26 * u) {
@@ -425,7 +441,7 @@ private struct HomeStage: View {
     @ViewBuilder private func menus(_ u: CGFloat) -> some View {
         // Un clic à côté referme.
         if menu != nil {
-            Color.clear.contentShape(Rectangle()).onTapGesture { menu = nil }.accessibilityHidden(true)
+            (menu == .titles ? KN.color(0x05070A, scheme == .dark ? 0.64 : 0.58) : .clear).contentShape(Rectangle()).onTapGesture { menu = nil }.accessibilityHidden(true)
         }
         KNSurface(shown: menu == .account, from: commands.frames["account"]) {
             AccountMenu(app: app, accounts: app.accounts) { menu = nil }
@@ -439,6 +455,16 @@ private struct HomeStage: View {
         .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)
         .offset(x: commands.frames["compte"]?.minX ?? 0, y: (commands.frames["compte"]?.maxY ?? 0) + 8 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        KNSurface(shown: menu == .titles && allTitles != nil, from: commands.frames["titles"]) {
+            if let c = featuredBorrowed, let list = allTitles {
+                AllTitles(name: c.title, list: list, search: $search, open: { menu = nil; app.borrow(c, title: $0) }, star: { _ in }) { menu = nil }
+            } else if let host = featured, let list = allTitles {
+                AllTitles(name: host.name, list: list, search: $search, open: { menu = nil; app.open($0, on: host) }, star: { titles.toggleFavorite($0, of: host.id) }) { menu = nil }
+            }
+        }
+        .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)
+        .padding(.top, 58 * u)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         KNSurface(shown: menu == .add, from: commands.frames["add"]) {
             VStack(spacing: 0) {
                 KNMenuRow(Ecran.link("home.add"), icon: .plus) { menu = nil; app.add() }

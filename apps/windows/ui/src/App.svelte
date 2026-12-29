@@ -26,12 +26,13 @@
 -->
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
-  import { theme, Notice, type NoticeText } from '$cristal'
+  import { Button, theme, Notice, type NoticeText } from '$cristal'
   import { load, tx } from '$cristal/texts'
   import { Block } from '$cristal/block'
   import Caption from './cristal/Caption.svelte'
   import Connecting from './cristal/Connecting.svelte'
   import { Dive } from './cristal/dive.svelte'
+  import { Opening } from './cristal/opening.svelte'
   import End from './cristal/End.svelte'
   import HomeScreen from './cristal/HomeScreen.svelte'
   import Journey, { type Page, type PageAction } from './cristal/Journey.svelte'
@@ -207,6 +208,12 @@
   let elsewhere = $state(false)
 
   const dive = new Dive()
+  /** Les textes d'une lecture qui dure, lus seulement dans ce cas. */
+  let slowWords = $state(false)
+  $effect(() => {
+    if (launch.reading && !slowWords) void load(['linkos'], i18n.lang === 'en' ? 'en' : 'fr').then(() => (slowWords = true), console.error)
+  })
+  const launch = new Opening(import.meta.env.DEV && new URLSearchParams(location.search).has('vitrine'))
   let width = $state(window.innerWidth)
   let height = $state(window.innerHeight)
   const layout = $derived(layoutOf(width, height))
@@ -647,7 +654,12 @@
         }, logged('app_info')),
       ])
         .then(() => invoke<Action | null>('take_action'))
-        .then((a) => a && handle(a))
+        .then((a) => {
+          // Un titre ou un raccourci : pas d'accueil, la connexion prend la suite.
+          const start = a && ['connect', 'title', 'watch'].includes(a.kind) ? 'title' : computers.length || friends.length || ps.consoles.length ? 'normal' : 'first'
+          void launch.begin(start, () => blockAt(layout, kind), selected?.online === false)
+          if (a) void handle(a)
+        })
         .catch(logged('take_action'))
         .finally(takeStationNotice),
     )
@@ -696,6 +708,13 @@
       if (!computers.some((c) => c.id === a.id)) return
       select(a.id)
       connect(a.id)
+    } else if (a.kind === 'title') {
+      // Depuis l'icône : la session s'ouvre et lance le titre. Sa liste n'est peut-être pas encore lue.
+      if (!computers.some((c) => c.id === a.id)) return
+      select(a.id)
+      if (!titles.of(a.id).titles.length) await titles.read(a.id)
+      const title = titles.of(a.id).titles.find((x) => x.id === a.title)
+      if (title) openTitle(a.id, title, null)
     } else if (a.kind === 'watch') {
       if (!computers.some((c) => c.id === a.id)) return
       select(a.id)
@@ -713,7 +732,9 @@
     } else if (a.kind === 'link') {
       try {
         const c = await invoke<Candidate>('parse_link', { link: a.link })
-        adding = { kind: 'found', found: { id: 'lien', name: c.name ?? c.host, host: c.host, port: c.port, fingerprint: c.fingerprint } }
+        // N'importe quelle page peut ouvrir ce lien : l'adresse se remplit, rien ne part, et l'empreinte sera celle de
+        // l'ordinateur, à comparer dans Admin.
+        adding = { kind: 'address', host: `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}` }
       } catch (e) {
         error = String(e)
       }
@@ -1282,12 +1303,23 @@
       life={look.now?.life ?? (!selected && !selectedConsole && !selectedFriend ? 0 : selectedConsole ? +(!!passage?.console || selectedConsole.waking || !['standby', 'offline'].includes(selectedConsole.status)) : selectedFriend ? +!['off', 'offline'].includes(selectedFriend.state) : problem ? 0.42 : selected && selected.online === false ? 0 : 1)}
       picture={behind}
       follow={page}
-      onready={(v) => ((dive.view = v), (ready = true))}
+      onready={(v) => ((dive.view = v), launch.ready(v), (ready = true))}
       onphase={(p) => dive.phase(p)}
     />
   {/if}
   <Caption glass={pictured} />
-  <div class="ui" class:covered={dive.covered} class:pictured style:zoom={layout.unit} style:--left={layout.left} style:--top={layout.top}>
+  {#if launch.reading}
+    {@const b = blockAt(layout, kind)}
+    <div class="reading" role="status" style:left="{b.x / layout.unit}px" style:top="{(b.y + b.side * 0.68) / layout.unit}px" style:zoom={layout.unit} style:font-size="19.5px">
+      {#if slowWords}
+        <p>{tx('linkos', launch.phase === 'slow' ? 'slowStart.readingYourComputers' : 'slowStart.thisIsTakingLongerThan')}</p>
+        {#if launch.phase === 'long'}
+          <div class="acts"><Button size="large" onclick={() => launch.begin('normal', () => blockAt(layout, kind))}>{tx('linkos', 'slowStart.openWithoutWaiting')}</Button><Button kind="bare" size="large" onclick={() => void invoke('share_log').catch((e) => (error = String(e)))}>{tx('linkos', 'slowStart.sendTheLog')}</Button></div>
+        {/if}
+      {/if}
+    </div>
+  {/if}
+  <div class="ui" class:shut={launch.closed} class:enters={launch.phase === 'normal' || launch.phase === 'first'} class:first={launch.phase === 'first'} inert={!launch.awake} class:covered={dive.covered} class:pictured style:zoom={layout.unit} style:--left={layout.left} style:--top={layout.top}>
     {#if dive.scene === 'connecting' && passageFor}
       <Connecting
         name={openingOf?.name ?? passageFor.name}
@@ -1543,6 +1575,52 @@
   }
   .ui > :global(*) {
     transition: opacity 0.18s linear;
+  }
+  /* L'ouverture (docs/mouvement.md, « Démarrage ») : l'accueil paraît et monte de dix points. */
+  .shut {
+    opacity: 0;
+  }
+  .enters {
+    animation: enters 0.31s var(--kn-ease-out) 0.33s both;
+  }
+  .enters.first {
+    animation-duration: 0.36s;
+    animation-delay: 0.2s;
+  }
+  @keyframes enters {
+    from {
+      opacity: 0;
+      translate: 0 10px;
+    }
+  }
+  .reading {
+    position: absolute;
+    z-index: 2;
+    translate: -50% 0;
+    width: 24em;
+    display: grid;
+    justify-items: center;
+    gap: 11.5px;
+    text-align: center;
+    color: var(--kn-text-second);
+    animation: enters 0.2s linear both;
+  }
+  .reading .acts {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .enters,
+    .enters.first,
+    .reading {
+      animation: fades 0.2s linear both;
+    }
+  }
+  @keyframes fades {
+    from {
+      opacity: 0;
+    }
   }
   /* Pendant l'ouverture, plus rien par-dessus l'image. */
   .covered {

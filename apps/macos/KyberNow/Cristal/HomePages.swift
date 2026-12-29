@@ -337,13 +337,13 @@ extension AppModel {
 #if os(macOS)
 extension AppModel {
     /// « Réessayer », après un échec : une nouvelle session dès que la fenêtre de l'ancienne s'est fermée.
-    func reconnect(_ host: Host, attempt: Int = 0) {
+    func reconnect(_ host: Host, title: GameTitle? = nil, attempt: Int = 0) {
         let busy = sessions.session(for: host.id) != nil || (sessions.isEmpty && homeWindow?.isVisible != true)
         if busy, attempt < 40 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.reconnect(host, attempt: attempt + 1) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.reconnect(host, title: title, attempt: attempt + 1) }
             return
         }
-        if let h = store.host(host.id) { connect(h) }
+        if let h = store.host(host.id) { connect(h, title: title) }
     }
 
     /// « Envoyer le journal » : préparé, puis la feuille de partage du système.

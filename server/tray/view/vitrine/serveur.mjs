@@ -24,11 +24,11 @@ export function vues() {
   return JSON.parse(execFileSync('cargo', ['run', '-q', '-j4', '--example', 'vitrine', '--features', 'vitrine', '--', join(ROOT, 'tests/maquettes/catalogue/barre.json')], { cwd: join(ROOT, 'server/tray/view'), env, maxBuffer: 1 << 28 }))
 }
 
-export async function serveur() {
-  const all = vues()
+/** `all` : d'autres vues pour la même page, celles de Link (tests/maquettes/plateformes/panneau-link.mjs). */
+export async function serveur(all = vues()) {
   const s = createServer((q, r) => {
     const path = new URL(q.url, 'http://x').pathname
-    const file = path === '/' ? 'server/tray/panel/index.html' : FILES[path] ?? (path.startsWith('/maquette/v-') ? `docs/refonte-0.90/cristal/img/${path.slice(10)}` : `server/tray/panel${path}`)
+    const file = path === '/' ? 'server/tray/panel/index.html' : FILES[path] ?? (path.startsWith('/maquette/') ? `docs/refonte-0.90/cristal/img/${path.slice(10)}` : `server/tray/panel${path}`)
     if (path === '/vues.json') return r.writeHead(200, { 'content-type': TYPES['.json'] }).end(JSON.stringify(all))
     if (path.includes('..') || !existsSync(join(ROOT, file))) return r.writeHead(404).end()
     let body = readFileSync(join(ROOT, file))

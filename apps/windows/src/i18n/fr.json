@@ -44,7 +44,7 @@
     "ended_body": "Un autre appareil a pris la main, ou Admin y a mis fin.",
     "take_back": "Reprendre la main",
     "close_title": "KyberNow Link est toujours là",
-    "close_body": "Vos ordinateurs vous attendent dans la zone de notification, près de l'horloge (sous la flèche ^ si Windows l'a rangée).",
+    "close_body": "Vos ordinateurs vous attendent près de l'horloge, sous la flèche ^ si Windows a rangé l'icône.",
     "station_update_title": "Mise à jour de la Station de {name}",
     "station_update_body": "La version {version} est prête. Environ une minute ; une session en cours sera coupée.",
     "station_update_setup": "La version {version} s'installe sur l'ordinateur, avec KyberNow-Station-Setup.exe.",
@@ -53,7 +53,10 @@
     "online_body": "Vous pouvez vous connecter.",
     "connect": "Se connecter",
     "no_answer_title": "{name} ne répond toujours pas",
-    "no_answer_body": "Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système)."
+    "no_answer_body": "Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système).",
+    "later": "Plus tard",
+    "open": "Ouvrir",
+    "quit": "Quitter plutôt"
   },
   "shell": {
     "shortcut": "Votre ordinateur sur ce PC",
@@ -76,6 +79,13 @@
     "software": "processeur"
   },
   "tray": {
+    "a_device": "Un appareil",
+    "lent_to": "Prêté à {name}",
+    "left": "Encore {duration}",
+    "no_computer": "Aucun ordinateur",
+    "no_computer_text": "Ajoutez le vôtre : il se retrouvera ici.",
+    "updating_short": "Mise à jour…",
+    "restarting_short": "Redémarrage…",
     "tooltip": "KyberNow Link",
     "tooltip_session": "KyberNow Link · en session sur {name}",
     "tooltip_sessions": "KyberNow Link · en session sur {count} ordinateurs",
@@ -123,14 +133,26 @@
     "open": "Ouvrir KyberNow Link",
     "add": "Ajouter un ordinateur ou une console",
     "join": "Rejoindre avec un code",
-    "app_settings": "Réglages de l'app",
     "app_update": "Version {version} disponible",
     "check_updates": "Rechercher des mises à jour",
     "account": "Compte : {name}",
     "switch_account": "Changer de compte",
     "manage_account": "Gérer le compte",
     "sign_out": "Se déconnecter",
-    "quit": "Quitter KyberNow Link"
+    "quit": "Quitter KyberNow Link",
+    "count_on": "{count} en ligne",
+    "count_off": "{count} hors ligne",
+    "numbers": {
+      "1": "un",
+      "2": "deux",
+      "3": "trois",
+      "4": "quatre",
+      "5": "cinq",
+      "6": "six",
+      "7": "sept",
+      "8": "huit",
+      "9": "neuf"
+    }
   },
   "station": {
     "in_session_title": "{device} est connecté",

@@ -6,6 +6,8 @@ import { setAppearance } from '$cristal'
 import { load, tx } from '$cristal/texts'
 import { setLang } from './i18n/index.svelte'
 import { available } from '../cristal/available.svelte'
+import { demo } from '../cristal/demo'
+import { homeAt } from '../../../../../brand/v3/produits/web/plongee.js'
 
 type Ordi = { id: string; nom: string; systeme: string; enLigne: boolean; affichage: string; teinte: 'spectre' | 'glacier'; liste: string; image: string }
 export type Langue = { console: { name: string }; personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Garni[]; titres: Record<string, Titre>; appareils: { id: string; name: string; kind: string }[] }
@@ -120,6 +122,50 @@ function rangee(o: Garni, titres: Record<string, Titre>, favoris: Set<string>) {
   }
 }
 
+/** L'ouverture de l'app, `t` millisecondes après sa première image. */
+const demarre = (kind: 'normal' | 'first', t: number): Ecran => ({
+  modele: kind === 'first' ? (m) => void ((m.computers.length = 0), (m.accounts.length = 0)) : undefined,
+  prepare: kind === 'first' ? ({ r }) => void (r.welcome_state = { show: true, card: false, card_final: false, relay: '' }) : undefined,
+  pret: kind === 'first' ? '.page h1' : undefined,
+  repos: 0,
+  gestes: async (g) => {
+    const { opening, view } = demo
+    const b = view!.block
+    await g.attend(400)
+    const at = { ...b.place }
+    b.startup(kind, at, at)
+    pose(t)
+    opening!.phase = kind
+    await g.attend(0)
+    // Le banc fige les animations de la page : l'accueil est posé où le moteur le met à cet instant.
+    const { opacity, shift } = homeAt(kind === 'first', t)
+    Object.assign(document.querySelector<HTMLElement>('.ui')!.style, { animation: 'none', opacity, translate: `0 ${shift}px` })
+  },
+})
+/** Le bloc avance de `t` millisecondes, puis s'arrête. */
+function pose(t: number) {
+  const raw = (demo.view as unknown as { raw: { tick: (now: number) => unknown; last: number | null } }).raw
+  const tick = Object.getPrototypeOf(raw).tick
+  raw.last = null
+  for (let x = 0; x < t; x += 10) tick.call(raw, x)
+  raw.tick = () => tick.call(raw, t)
+  demo.view!.draw()
+}
+/** Une lecture qui dure : le trait passe dans la coupe du bloc éteint. */
+const lent = (phase: 'slow' | 'long', beam: number): Ecran => ({
+  repos: 300,
+  gestes: async (g) => {
+    const { opening, view } = demo
+    await g.attend(400)
+    await view!.picture(null)
+    view!.block.setLife(0, 0)
+    view!.block.beam(beam, 0)
+    opening!.phase = phase
+    while (!document.querySelector('.reading p')) await g.attend(17)
+    document.querySelector('.reading')!.getAnimations().forEach((a) => a.finish())
+  },
+})
+
 const eteint = { choisi: 'attic' }
 const tout = (suite?: (g: Gestes) => void | Promise<void>): Ecran => ({
   gestes: async (g) => {
@@ -133,6 +179,9 @@ const cherche = (q: string) => () => {
   i.value = q
   i.dispatchEvent(new Event('input', { bubbles: true }))
 }
+for (const t of [0, 160, 320, 480, 640]) ECRANS[`demarrage.ordi.normal.${t}`] = demarre('normal', t)
+for (const t of [0, 140, 280, 420, 560]) ECRANS[`demarrage.ordi.premier.${t}`] = demarre('first', t)
+Object.assign(ECRANS, { 'demarrage.ordi.lent.0': demarre('normal', 0), 'demarrage.ordi.lent.2200': lent('slow', 200 / 1800), 'demarrage.ordi.lent.8300': lent('long', 1500 / 1800), 'demarrage.ordi.lent.9760': demarre('normal', 160), 'demarrage.ordi.lent.10240': demarre('normal', 640) })
 const jaquette = (nom: string) => `.titles button[title="${nom}"]`
 const etoile = (g: Gestes) => document.querySelector(jaquette('Col de Minuit'))?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })) ?? g
 // Les mêmes écrans, avec la rangée des titres.
@@ -256,7 +305,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
   const favoris = new Map(d.ordinateurs.map((o) => [o.id, new Set(o.favoris)]))
   const invoke = async (cmd: string, args?: Record<string, unknown>) => {
     if (cmd === 'titles_view' || cmd === 'titles_favourite') {
-      if (id.startsWith('link.sans.') || !/^(link|bienvenue|compte)\./.test(id)) return null
+      if (id.startsWith('link.sans.') || !/^(link|bienvenue|compte|demarrage)\./.test(id)) return null
       const o = d.ordinateurs.find((x) => x.id === args?.id)!
       if (ecran?.rangee) return { shelf: ecran.rangee, heading: '', can_launch: true, resume: null, note: null, sources: [], titles: [] }
       const f = favoris.get(o.id)!

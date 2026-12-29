@@ -119,8 +119,8 @@ fn full() -> u8 {
     FULL_INTENSITY
 }
 
-/// Netteté par défaut : modérée.
-pub const DEFAULT_SHARPNESS: u8 = 40;
+/// Netteté par défaut : celle des ordinateurs (docs/agrandissement.md).
+pub use crate::upscale::DEFAULT_SHARPNESS;
 
 fn default_sharpness() -> u8 {
     DEFAULT_SHARPNESS
