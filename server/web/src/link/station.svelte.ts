@@ -11,6 +11,7 @@
 import { backend, StationRefusal } from './backend'
 import { deviceId } from './prefs'
 import { t } from '../lib/i18n/index.svelte'
+import { keptTab } from '../lib/kept'
 
 export type Action = 'restart' | 'update'
 
@@ -70,8 +71,8 @@ async function waitForStation(action: Action, target: string | null): Promise<Ou
 /** Recharge la page avec une phrase à montrer au retour, et la reprise de la connexion si demandée. */
 function reloadWith(text: string, resume = false) {
   try {
-    sessionStorage.setItem(NOTICE_KEY, text)
-    if (resume) sessionStorage.setItem(RESUME_KEY, String(Date.now()))
+    keptTab.setItem(NOTICE_KEY, text)
+    if (resume) keptTab.setItem(RESUME_KEY, String(Date.now()))
   } catch {
     // Sans stockage, la page revient sans la phrase.
   }
@@ -113,7 +114,7 @@ export function cancelConfirm() {
 /** Le dernier recours n'a pas servi dans les dix dernières minutes. */
 export function lastResortAllowed(): boolean {
   try {
-    return Date.now() - Number(sessionStorage.getItem(LAST_RESORT_KEY) ?? 0) > LAST_RESORT_SPACING_MS
+    return Date.now() - Number(keptTab.getItem(LAST_RESORT_KEY) ?? 0) > LAST_RESORT_SPACING_MS
   } catch {
     return false
   }
@@ -130,7 +131,7 @@ export function lastResortAllowed(): boolean {
  */
 export async function restartForConnection(resume: () => boolean): Promise<'refused' | 'slow'> {
   try {
-    sessionStorage.setItem(LAST_RESORT_KEY, String(Date.now()))
+    keptTab.setItem(LAST_RESORT_KEY, String(Date.now()))
   } catch {
     // Sans stockage, pas de dernier recours : on ne saurait pas qu'il a déjà servi.
     return 'refused'
@@ -154,8 +155,8 @@ export async function restartForConnection(resume: () => boolean): Promise<'refu
 /** Reprendre la connexion après le mot de passe : demandé par le dernier recours, il y a moins de dix minutes. */
 export function takeResume(): boolean {
   try {
-    const at = Number(sessionStorage.getItem(RESUME_KEY) ?? 0)
-    sessionStorage.removeItem(RESUME_KEY)
+    const at = Number(keptTab.getItem(RESUME_KEY) ?? 0)
+    keptTab.removeItem(RESUME_KEY)
     return Date.now() - at < LAST_RESORT_SPACING_MS
   } catch {
     return false
@@ -165,8 +166,8 @@ export function takeResume(): boolean {
 /** Phrase laissée par une attente avant le rechargement, lue une fois. */
 export function takeNotice(): string {
   try {
-    const text = sessionStorage.getItem(NOTICE_KEY) ?? ''
-    sessionStorage.removeItem(NOTICE_KEY)
+    const text = keptTab.getItem(NOTICE_KEY) ?? ''
+    keptTab.removeItem(NOTICE_KEY)
     return text
   } catch {
     return ''

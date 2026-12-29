@@ -10,6 +10,7 @@ import { deviceName, measureRefresh } from './device'
 import type { ShareQuality } from '../lib/api'
 import { t } from '../lib/i18n/index.svelte'
 import { send } from '../lib/http'
+import { kept } from '../lib/kept'
 
 /** Ce que reçoit une session d'invité : la réponse de `join`, ce que ce navigateur décode, et la qualité demandée. */
 export interface GuestStart {
@@ -32,7 +33,7 @@ export function qualityName(q: ShareQuality): string {
 /** La qualité retenue pour la fois suivante, sinon « Auto ». */
 export function loadQuality(): ShareQuality {
   try {
-    const saved = localStorage.getItem(QUALITY_KEY) as ShareQuality | null
+    const saved = kept.getItem(QUALITY_KEY) as ShareQuality | null
     if (saved && QUALITIES.includes(saved)) return saved
   } catch {
     // Stockage indisponible (navigation privée) : « Auto ».
@@ -42,7 +43,7 @@ export function loadQuality(): ShareQuality {
 
 export function saveQuality(q: ShareQuality) {
   try {
-    localStorage.setItem(QUALITY_KEY, q)
+    kept.setItem(QUALITY_KEY, q)
   } catch {
     // Sans stockage, la qualité vaut pour cette visite.
   }
@@ -150,7 +151,7 @@ export function groupCode(text: string): string {
 /** Prénom retenu pour la fois suivante, sinon le nom de cet appareil (« Chrome sur Mac »). */
 export function loadName(): string {
   try {
-    const saved = localStorage.getItem(NAME_KEY)
+    const saved = kept.getItem(NAME_KEY)
     if (saved?.trim()) return saved
   } catch {
     // Stockage indisponible (navigation privée) : nom de l'appareil.
@@ -160,7 +161,7 @@ export function loadName(): string {
 
 export function saveName(name: string) {
   try {
-    localStorage.setItem(NAME_KEY, name.trim())
+    kept.setItem(NAME_KEY, name.trim())
   } catch {
     // Sans stockage, le prénom vaut pour cette visite.
   }

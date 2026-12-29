@@ -3,6 +3,9 @@
 //! qu'elles montrent. Sans script ni style en ligne ; la carte est un dessin SVG, ses ordinateurs
 //! des liens.
 
+use kybernow_tunnel::access::Right;
+
+use crate::accounts::pages::console::web_label;
 use crate::accounts::pages::{esc, pct};
 use crate::pages::{Lang, notice_line, t};
 use crate::ui::{self, Doc, Field, Gate, h, h_with};
@@ -239,12 +242,18 @@ pub struct Machine {
     pub code: String,
     /// Ce compte peut ouvrir son Admin.
     pub admin: bool,
-    /// « Ouvrir dans le navigateur », « Réveiller » : dessinés pour le banc, jamais remplis par le relais.
-    pub later_web: bool,
+    /// « Ouvrir dans le navigateur » : ce que ce compte y peut, comme dans son espace.
+    pub web: Option<Right>,
+    /// « Réveiller » : dessiné pour le banc, jamais rempli par le relais.
     pub later_button: String,
 }
 
 impl Machine {
+    /// La page de l'espace du compte qui ouvre l'écran : la gestion n'a pas ses formulaires.
+    fn screen_href(&self, f: &Frame<'_>) -> String {
+        format!("/compte/ecran{}&amp;id={}", f.q(), pct(&self.id))
+    }
+
     fn dot(&self) -> &'static str {
         match self.live {
             Live::Session => "veille",
@@ -261,8 +270,8 @@ impl Machine {
     fn acts(&self, f: &Frame<'_>, short: bool) -> String {
         let of = format!("<span class=\"sr\">\u{202F}: {}</span>", esc(&self.name));
         let mut out = String::new();
-        if self.later_web {
-            out.push_str(&format!("<a class=\"bt web pt\" href=\"#\">{}<span>{}{of}</span>{}</a>", ui::pic("navigateur"), f.k("admin.features.web.ouvre"), ui::pic("biais")));
+        if let Some(right) = self.web {
+            out.push_str(&format!("<a class=\"bt web pt\" href=\"{}\" target=\"_blank\" rel=\"noopener\">{}<span>{}{of}</span>{}</a>", self.screen_href(f), ui::pic("navigateur"), web_label(f.lang, right), ui::pic("biais")));
         } else if !self.later_button.is_empty() {
             out.push_str(&format!("<button type=\"button\" class=\"bt pt\"><span>{}{of}</span></button>", esc(&self.later_button)));
         }
@@ -749,9 +758,9 @@ pub fn teams(f: &Frame<'_>, list: &[TeamCard]) -> String {
                 .iter()
                 .take(2)
                 .map(|m| {
-                    let web = if m.later_web {
-                        let label = format!("{}\u{202F}: {}", f.k("admin.features.web.ouvre"), esc(&m.name));
-                        format!("<a class=\"o-ic\" href=\"#\" title=\"{label}\" aria-label=\"{label}\">{}</a>", ui::pic("navigateur"))
+                    let web = if let Some(right) = m.web {
+                        let label = format!("{}\u{202F}: {}", web_label(f.lang, right), esc(&m.name));
+                        format!("<a class=\"o-ic\" href=\"{}\" target=\"_blank\" rel=\"noopener\" title=\"{label}\" aria-label=\"{label}\">{}</a>", m.screen_href(f), ui::pic("navigateur"))
                     } else {
                         String::new()
                     };

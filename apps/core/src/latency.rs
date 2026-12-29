@@ -173,6 +173,9 @@ pub struct Feedback {
     /// Réparation envoyée sur la dernière seconde, rapportée à l'image
     /// (0,3 = 30 %) ; `None` avant le premier battement de la Station.
     pub repair_ratio: Option<f64>,
+    /// Réparation que la Station vise pour une image ordinaire (60 Ko),
+    /// d'après les pertes seules.
+    pub repair_aimed: Option<f64>,
     /// Attente d'une image manquante en place (ms).
     pub wait_ms: f64,
 }
@@ -361,6 +364,7 @@ impl Inner {
         s.lost += lost;
         s.lost_frames += lost_frames;
         s.repair_ratio = f.repair_ratio_pm.map(|pm| f64::from(pm) / 1000.0);
+        s.repair_aimed = f.repair_pm.map(|pm| f64::from(pm) / 1000.0);
         s.wait_ms = f64::from(f.wait_us) / 1000.0;
         self.feedback_last = Some(f.clone());
     }
@@ -680,12 +684,13 @@ mod tests {
             lost_frames,
             wait_us: 8_000,
             repair_ratio_pm: Some(45),
+            repair_pm: Some(60),
             ..Default::default()
         };
         t.on_metric(&Metric::Feedback(f(1_000, 10, 1)));
         let s = t.drain().feedback.unwrap();
         assert_eq!((s.datagrams, s.lost, s.lost_frames), (1_010, 10, 1));
-        assert_eq!(s.repair_ratio, Some(0.045));
+        assert_eq!((s.repair_ratio, s.repair_aimed), (Some(0.045), Some(0.06)));
         assert_eq!(s.wait_ms, 8.0);
         t.on_metric(&Metric::Feedback(f(3_000, 15, 1)));
         let s = t.drain().feedback.unwrap();
