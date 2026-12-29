@@ -256,16 +256,22 @@ fn une_coupure_ferme_tout_et_le_retour_se_dit() {
     let since = t.board().view.modal.as_ref().unwrap().1.since;
     t.update(|s| s.question = Some(Modal::Lost(2)));
     assert_eq!(t.board().view.modal.as_ref().unwrap().1.since, since, "le décompte ne rejoue pas l'entrée");
-    // Une manette avait déjà appuyé quand la page est arrivée : rien ne repart.
-    t.click("[data-a=reessayer]");
-    assert!(t.asked().is_empty() && t.board().view.modal.is_some());
-    t.wait(600.0);
     t.click("[data-a=reessayer]");
     assert_eq!(t.asked(), [Command::Retry]);
     t.update(|s| (s.link, s.question) = (Link::Ok, None));
     assert!(t.board().view.modal.is_none() && t.win.text().contains("C’est reparti"));
     t.wait(5000.0);
     assert!(t.bare());
+    // Un appui déjà parti quand la fenêtre arrive : rien ne repart avant une demi-seconde.
+    let mut s = t.board().session.clone();
+    (s.link, s.question) = (Link::Lost, Some(Modal::Lost(3)));
+    t.ui.at(t.now);
+    t.ui.set_session(s);
+    t.click("[data-a=reessayer]");
+    assert!(t.asked().is_empty() && t.board().view.modal.is_some());
+    t.wait(600.0);
+    t.click("[data-a=reessayer]");
+    assert_eq!(t.asked(), [Command::Retry]);
 }
 
 #[test]
