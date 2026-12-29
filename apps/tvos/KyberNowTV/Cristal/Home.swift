@@ -20,6 +20,10 @@ import SwiftUI
     var kept: String?
     /// Le dernier qui a eu le focus : une fenêtre fermée le lui rend.
     @ObservationIgnored var last: String?
+    /// Une fenêtre est ouverte ou se ferme : l'élément à qui le focus reviendra.
+    @ObservationIgnored var back: String?
+    /// On rend à la rangée l'élément laissé : le voisin reçu en route ne compte pas.
+    @ObservationIgnored var pulling = false
 }
 
 struct TVHome: View {
@@ -47,6 +51,8 @@ struct TVHome: View {
     var body: some View {
         if let hero = board.hero {
             let place = layout.block(.home(titles: withTitles))
+            // Posé ici et non dans un modificateur : SwiftUI n'évalue pas le corps d'un modificateur qui rend son contenu tel quel.
+            let _ = tv.changed = { id, on in focused(id, on, hero: hero, place: place) }
             ZStack(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     TVHeader(app: app, accounts: accounts, focus: $focus)
@@ -73,8 +79,8 @@ struct TVHome: View {
             .modifier(TVHomeExit(state: state) { focus = main(hero) })
             .defaultFocus($focus, main(hero))
             .tvKeepsFocus($focus, covered ? nil : main(hero), takes: false) { state.last }
+            .task(id: covered) { await giveBack(covered) }
             .modifier(TVHomeQuestions(app: app, store: app.store, accounts: accounts, welcome: welcome))
-            .modifier(TVFocusWatch(focus: tv) { id, on in focused(id, on, hero: hero, place: place) })
             .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
             .onChange(of: board.current?.id) { _, id in
                 // Celui que l'on regardait a disparu : le suivant ne prend pas un appui déjà parti.
@@ -129,14 +135,48 @@ struct TVHome: View {
             if state.title == id { state.title = nil }
             return
         }
-        state.last = id
+        // Pendant qu'une fenêtre se ferme, tvOS donne le focus au premier venu : la page ne bouge pas pour lui.
+        if let back = state.back, back != id { return }
         let title = id.hasPrefix("ti-"), low = id.hasPrefix("pc-"), first = hero.actions.first
         let row = title || id == "tout" || id == "apps"
+        if row, state.level != 1, !state.pulling, let k = state.kept, k != id, holds(k) {
+            state.pulling = true
+            focus = k
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                state.pulling = false
+                if focus == id { focused(id, true, hero: hero, place: place) }
+            }
+            return
+        }
+        state.last = id
         state.level = low ? 2 : row ? 1 : 0
         state.title = title ? id : nil
         state.deep = low || row
         if row { state.kept = id }
         settle(place, facing: id == first?.id && first?.kind == .primary, moving: true)
+    }
+
+    /// La rangée a encore cet élément.
+    private func holds(_ id: String) -> Bool {
+        guard let host = board.host else { return false }
+        return id == "tout" ? titles.opens(host.id) : titles.ordered(host.id).prefix(9).contains { "ti-\($0.id)" == id }
+    }
+
+    /// Une fenêtre se ferme : le focus revient d'où l'on venait, même si tvOS
+    /// l'a posé ailleurs entre-temps ; l'élément parti, au bouton principal.
+    private func giveBack(_ covered: Bool) async {
+        if covered { state.back = state.last ?? board.hero.map(main); return }
+        guard let wanted = state.back else { return }
+        var held = 0
+        for i in 0 ..< 16 where held < 3 {
+            if i == 8, held == 0, let hero = board.hero { state.back = main(hero) }
+            let id = state.back ?? wanted
+            if focus == id { held += 1 } else { held = 0; focus = id }
+            try? await Task.sleep(for: .milliseconds(60))
+        }
+        state.back = nil
+        if let hero = board.hero, let id = focus { focused(id, true, hero: hero, place: layout.block(.home(titles: withTitles))) }
     }
 
     private func settle(_ p: CrystalBlock.Place, facing: Bool, moving: Bool) {
@@ -180,16 +220,6 @@ struct TVHome: View {
                 }
             }
         }
-    }
-}
-
-/// Prévient la page à chaque passage du focus.
-private struct TVFocusWatch: ViewModifier {
-    let focus: TVFocus
-    let changed: (String, Bool) -> Void
-    func body(content: Content) -> some View {
-        focus.changed = changed
-        return content
     }
 }
 
@@ -446,22 +476,30 @@ private struct TVBanner: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
+        // Sur une ligne tant qu'il tient ; sinon le texte passe dessous, jamais les boutons hors du bandeau.
+        ViewThatFits(in: .horizontal) {
+            content(lines: 1).fixedSize()
+            content(lines: 3).frame(maxWidth: 1118 * u)
+        }
+        .frame(maxWidth: 1118 * u, alignment: .leading)
+    }
+
+    private func content(lines: Int) -> some View {
         let r = RoundedRectangle(cornerRadius: 18 * u, style: .circular)
-        HStack(spacing: 22 * u) {
+        return HStack(spacing: 22 * u) {
             icon
             VStack(alignment: .leading, spacing: 0) {
-                KNText(banner.title, .custom(27, weight: 620, leading: 1.3), maxLines: 1)
-                if let t = banner.text, !t.isEmpty { KNText(t, .body(23, leading: 1.3), color: kn.muted, maxLines: 1) }
+                KNText(banner.title, .custom(27, weight: 620, leading: 1.3), maxLines: lines)
+                if let t = banner.text, !t.isEmpty { KNText(t, .body(23, leading: 1.3), color: kn.muted, maxLines: lines) }
             }
+            .padding(.vertical, lines == 1 ? 0 : 12 * u)
             .padding(.trailing, 20 * u)
             if let b = banner.primary { TVItem(title: b.title, id: "ban-\(b.id)", focus: focus, look: .boxed, action: b.run) }
             if let b = banner.secondary { TVItem(title: b.title, id: "ban-\(b.id)", focus: focus, look: .bar, action: b.run) }
         }
         .padding(.leading, 28 * u).padding(.trailing, 12 * u)
-        .frame(height: 84 * u)
-        .fixedSize(horizontal: true, vertical: false)
-        .frame(maxWidth: 1118 * u, alignment: .leading)
-        .background(alignment: .leading) { r.fill(kn.surface.opacity(0.86)).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) } }
+        .frame(minHeight: 84 * u)
+        .background { r.fill(kn.surface.opacity(0.86)).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) } }
         .environment(\.knTextShadowOff, true)
         .accessibilityElement(children: .contain)
     }

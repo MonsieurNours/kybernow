@@ -24,6 +24,9 @@ struct AppSettingsView: View {
     /// « Voir les raccourcis » : la liste, à l'écran entier.
     @State private var shortcuts: ShortcutSheet?
     @FocusState private var focus: Target?
+    /// Le focus est arrivé une première fois à sa place ; ensuite, il est à la personne.
+    @State private var arrived = false
+    @State private var last: Target?
 
     enum Target: Hashable { case back, row(String) }
 
@@ -83,6 +86,12 @@ struct AppSettingsView: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .defaultFocus($focus, .row("icloud"))
+        .tvKeepsFocus($focus, shortcuts == nil && journal == nil ? .row("icloud") : nil, takes: !arrived) { last }
+        .onChange(of: focus) { _, now in
+            guard let now else { return }
+            if now == .row("icloud") { arrived = true }
+            if arrived { last = now }
+        }
         .onExitCommand { if journal == nil, shortcuts == nil { app.screen = .home } }
         .fullScreenCover(isPresented: Binding(get: { shortcuts != nil }, set: { if !$0 { closeShortcuts() } })) {
             if let shortcuts { ShortcutsScreenTV(sheet: shortcuts, close: closeShortcuts) }

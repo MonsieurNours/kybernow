@@ -48,6 +48,9 @@ struct TVColumn<Content: View>: View {
             if TVVitrine.on { tv.shown = first }
             #endif
         }
+        #if DEBUG
+        .onChange(of: first) { _, id in if TVVitrine.on { tv.shown = id } }
+        #endif
         .onDisappear { stage.pagePlace(nil) }
     }
 }
@@ -215,7 +218,7 @@ private struct TVJourneySteps: View {
     var body: some View {
         TVColumn(layout: layout, stage: stage, first: "annuler", focus: $focus) {
             TVHeadline(steps.title)
-            TVStepList(steps: steps).padding(.top, 34 * u).padding(.bottom, 26 * u)
+            TVStepList(steps: steps).padding(.top, 34 * u).padding(.bottom, 12 * u)
             TVItem(title: Ecran.link("connection.cancel"), id: "annuler", focus: $focus, action: steps.cancel)
         }
         .onExitCommand(perform: steps.cancel)
@@ -318,7 +321,11 @@ struct TVReinstalled: View {
     let layout: TVLayout
     let stage: StageDirector
     @State private var compare = false
+    #if DEBUG
+    @State private var presented: String? = TVVitrine.on ? "vitrine" : nil
+    #else
     @State private var presented: String?
+    #endif
     @FocusState private var focus: String?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -359,7 +366,7 @@ struct TVReinstalled: View {
         }
         .task {
             #if DEBUG
-            if TVVitrine.on { presented = "vitrine"; return }
+            if TVVitrine.on { return }
             #endif
             presented = await app.store.presentedFingerprint(of: host)
         }

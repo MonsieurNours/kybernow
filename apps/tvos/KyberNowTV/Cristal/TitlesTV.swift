@@ -337,8 +337,13 @@ struct TVAllTitles: View {
         .onAppear {
             guard TVVitrine.on else { return }
             (source, query) = (TVVitrineState.source, TVVitrineState.query)
-            position.scrollTo(y: TVVitrineState.list)
             tv.shown = app.vitrineWindowFocus ?? "ti-\(all.first?.id ?? "")"
+        }
+        // La grille n'a sa hauteur qu'une fois posée.
+        .task {
+            guard TVVitrine.on, TVVitrineState.list > 0 else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            position.scrollTo(y: TVVitrineState.list)
         }
         #endif
     }

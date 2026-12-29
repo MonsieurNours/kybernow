@@ -83,6 +83,8 @@ final class StageDirector: ObservableObject {
     func pagePlace(_ p: CrystalBlock.Place?) {
         guard !(p == nil && page == nil) else { return }
         page = p
+        // À côté d'un texte, le bloc est de face : il ne se tourne que vers « Se connecter ».
+        if p != nil { driver.block.lean(x: 0, y: 0, now: still) }
         driver.show(scene, at: p ?? home, animated: false, glide: !still)
     }
 

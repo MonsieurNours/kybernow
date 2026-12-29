@@ -162,7 +162,7 @@ enum TVVitrine {
         case "bienvenue.tele.s1", "bienvenue.tele.s2":
             app.accounts.setDemo(name: "", email: "")
             let card = id.hasSuffix("s1")
-            app.vitrineBanner = HomeBanner(icon: .account, title: Ecran.link(card ? "start.accountHint.findYourComputersEverywhere" : "start.accountHint.findItAwayFromHomeAnd"),
+            app.vitrineBanner = HomeBanner(icon: .account, title: Ecran.link(card ? "start.accountHint.findYourComputersEverywhere" : "start.accountHint.findItAwayFromHome"),
                                            text: card ? Ecran.link("start.accountHint.onAllYourDevicesEven") : nil,
                                            primary: .init(id: "account", title: app.accounts.signInTitle) {}, secondary: .init(id: "notnow", title: Ecran.link("start.common.later")) {})
         case "ajouter.tele.x1": return session(.problem(.silent(name, again: {}, home: home)))

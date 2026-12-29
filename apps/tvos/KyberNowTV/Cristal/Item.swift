@@ -48,51 +48,58 @@ struct TVPress<Label: View>: View {
     /// Vrai : elle a le focus.
     @ViewBuilder let label: (Bool) -> Label
     @Environment(\.tvFocus) private var page
+    /// Lu à la même place que `focus` : `isFocused` ignore l'appui maintenu, qui a son propre élément.
+    @FocusState private var mine: Bool
 
     private func act() { if page.takes { action() } }
 
     var body: some View {
         if let hold {
-            Look(id: id, label: label)
+            Look(id: id, focused: mine, label: label)
                 .focusable(enabled)
                 .modifier(Hold(action: act, hold: { if page.takes { hold() } }))
                 .focused(focus, equals: id)
+                .focused($mine)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction(.default, act)
         } else {
             Button(action: act) { EmptyView() }
-                .buttonStyle(Style(id: id, label: label))
+                .buttonStyle(Style(id: id, focused: mine, label: label))
                 .focused(focus, equals: id)
+                .focused($mine)
                 .disabled(!enabled)
         }
     }
 
     private struct Style: ButtonStyle {
         let id: String
+        let focused: Bool
         let label: (Bool) -> Label
-        func makeBody(configuration: Configuration) -> some View { Look(id: id, label: label) }
+        func makeBody(configuration: Configuration) -> some View { Look(id: id, focused: focused, label: label) }
     }
 
     /// OK, bref ou maintenu : la même règle qu'à la manette et au clavier.
     private struct Hold: ViewModifier {
         let action: () -> Void
         let hold: () -> Void
-        @State private var down = false
+        @State private var since: Date?
         func body(content: Content) -> some View {
-            content.onLongPressGesture(minimumDuration: 0.56) {
-                down = false
-                hold()
-            } onPressingChanged: { on in
-                if on { down = true } else if down { down = false; action() }
+            // tvOS annonce la fin de l'appui avant ou après l'avoir reconnu
+            // maintenu, selon la version : seul le temps écoulé tranche.
+            content.onLongPressGesture(minimumDuration: 0.56, perform: hold) { on in
+                if on { since = Date(); return }
+                guard let from = since else { return }
+                since = nil
+                if Date().timeIntervalSince(from) < 0.55 { action() }
             }
         }
     }
 
     private struct Look: View {
         let id: String
+        let focused: Bool
         let label: (Bool) -> Label
-        @Environment(\.isFocused) private var focused
         @Environment(\.tvFocus) private var page
         var body: some View {
             label(page.shown.map { $0 == id } ?? focused)
