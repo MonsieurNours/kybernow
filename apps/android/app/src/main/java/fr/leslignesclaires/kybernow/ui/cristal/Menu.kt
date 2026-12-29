@@ -47,7 +47,7 @@ fun BoxScope.ActionMenu(shown: Boolean, name: String, command: String, entries: 
     val go = { e: MenuEntry -> onDismiss(); e.go() }
     if (form == Form.Phone) return Sheet(shown, name, onDismiss, from = { commands[command] }, spacing = 2.dp, side = 14.dp, bottom = bottom) {
         if (who != null) WhoLine(who)
-        for (e in entries) MenuRow(e.title, e.icon, { go(e) }, Modifier.arrives(), e.detail.ifEmpty { null }, height = 52.dp)
+        entries.forEachIndexed { i, e -> MenuRow(e.title, e.icon, { go(e) }, Modifier.arrives().then(if (i == 0) firstFocus() else Modifier), e.detail.ifEmpty { null }, height = 52.dp) }
     }
     if (form == Form.Tv) return Dialog(shown, name, onDismiss, form, from = { commands[command] }) {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { entries.forEachIndexed { i, e -> TvButton(e.title, { go(e) }, Modifier.arrives().then(if (i == 0) firstFocus() else Modifier), icon = e.icon, look = TvLook.Outline) } }
@@ -105,7 +105,7 @@ fun BoxScope.Dialog(
         if (lead.isNotEmpty()) KText(lead, KnStyle.body(16f), Modifier.arrives(), p.textSecond)
         body?.invoke(this)
         if (acts.isNotEmpty()) Column(Modifier.arrives().padding(top = 4.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-            for (a in acts) KButton(a.title, a.go, Modifier.fillMaxWidth(), a.kind, if (a.kind == Kind.Bare) Scale.Regular else Scale.Large, a.icon, enabled = a.enabled)
+            acts.forEachIndexed { i, a -> KButton(a.title, a.go, (if (i == 0) firstFocus() else Modifier).fillMaxWidth(), a.kind, if (a.kind == Kind.Bare) Scale.Regular else Scale.Large, a.icon, enabled = a.enabled) }
         }
     }
     val tv = form == Form.Tv

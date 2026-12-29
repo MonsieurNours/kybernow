@@ -46,6 +46,8 @@ class OverWindow {
     /** Un champ à remplir passe avant le bouton. */
     internal val fields = mutableStateListOf<FocusRequester>()
     internal val main get() = fields.lastOrNull() ?: mains.lastOrNull()
+    /** La fenêtre entière : sans bouton principal, sa première commande. */
+    internal val whole = FocusRequester()
     internal var inside by mutableStateOf(false)
     internal var from: FocusRequester? = null
 }
@@ -91,11 +93,11 @@ fun Window(shown: Boolean = true, modifier: Modifier = Modifier, content: @Compo
     val main = own.main
     // Le bouton principal, dès qu'il est posé ; et si le focus se perd (un bouton qui part), il y revient.
     LaunchedEffect(top, main, input.inputMode) { if (top && input.inputMode == InputMode.Keyboard) take(main) { false } }
-    LaunchedEffect(top, own.inside, input.inputMode) { if (top && !own.inside && input.inputMode == InputMode.Keyboard) take(own.main) { own.inside } }
+    LaunchedEffect(top, own.inside, input.inputMode) { if (top && !own.inside && input.inputMode == InputMode.Keyboard) take(own.main ?: own.whole) { own.inside } }
     // Fermée : d'où l'on venait. L'effet vit dans la page, pas dans la fenêtre qui s'en va.
     if (!shown) LaunchedEffect(own) { giveBack(own) }
     CompositionLocalProvider(LocalOverWindow provides own) {
-        Box(modifier.focusProperties { onExit = { if (all.top === own) cancelFocusChange() } }.onFocusChanged { own.inside = it.hasFocus }.focusGroup(), propagateMinConstraints = true) { content() }
+        Box(modifier.focusRequester(own.whole).focusProperties { onExit = { if (all.top === own) cancelFocusChange() } }.onFocusChanged { own.inside = it.hasFocus }.focusGroup(), propagateMinConstraints = true) { content() }
     }
 }
 

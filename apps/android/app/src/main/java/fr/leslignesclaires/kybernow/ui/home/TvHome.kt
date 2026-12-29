@@ -106,11 +106,14 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
     // La page suit le focus de la rangée du bas : elle remonte avec lui, et il revient au dernier bouton utilisé.
     val windows = LocalWindows.current
     var above by remember { mutableStateOf<FocusRequester?>(null) }
+    // La commande de la rangée du bas que le focus vient de quitter : une fenêtre fermée l'y ramène, et ce n'est pas « d'où l'on est descendu ».
+    var left by remember { mutableStateOf<FocusRequester?>(null) }
     var onTitle by remember { mutableIntStateOf(-1) }
     var onMain by remember { mutableStateOf(false) }
     val main = remember { FocusRequester() }
     val target = remember { FocusRequester() }
-    BackHandler(low) { if (runCatching { above?.requestFocus() }.getOrDefault(false) != true) runCatching { main.requestFocus() } }
+    val up = { if (runCatching { above?.requestFocus() }.getOrDefault(false) != true) runCatching { main.requestFocus() } }
+    BackHandler(low) { up() }
     LaunchedEffect(item.id, focus, focusAt) { runCatching { (if (focus == TvFocus.Connect) main else target).requestFocus() } }
     val shift by animateFloatAsState(if (low) -330f else 0f, if (still) snap() else tween(340, easing = KnTokens.Curves.out), label = "page")
     val base = if (roomy) BlockPlace(440.0, 470.0, 580.0) else BlockPlace(384.0, 326.0, 440.0)
@@ -158,11 +161,12 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                     Modifier.padding(top = 14.dp).offset(x = (-16).dp).wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = -slid * density }
                         .onFocusChanged { low = it.hasFocus }
                         .focusProperties {
-                            onEnter = { above = windows?.last }
+                            onEnter = { if (windows?.last !== left) above = windows?.last }
                             // Au bout de la rangée, on s'arrête : à droite du dernier, le focus partait en haut de la page.
                             onExit = {
+                                left = windows?.last
                                 when (requestedFocusDirection) {
-                                    FocusDirection.Up -> above?.requestFocus()
+                                    FocusDirection.Up -> up()
                                     FocusDirection.Left, FocusDirection.Right, FocusDirection.Down -> cancelFocusChange()
                                     else -> {}
                                 }
