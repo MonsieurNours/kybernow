@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KyberNow 0.90 · Sons</title>
+<style>
+@font-face{font-family:Archivo;src:url(/*POLICE*/) format('woff2');font-weight:100 900;font-stretch:62% 125%;font-display:block}
+:root{--e0:#F2F5F6;--e1:#E8EDEF;--e3:#fff;--l1:#D8E0E4;--l2:#C3CED4;--g:#0B1117;--g2:#2F3B45;--br:#55636E;--s:#5340E6;--sa:#5340E6;--sa2:#4331CC;--b:clamp(20px,5vw,88px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--e0:#05070A;--e1:#090D12;--e3:#141B23;--l1:#1E2832;--l2:#2B3742;--g:#E3EDF0;--g2:#B4C2C9;--br:#8A99A3;--s:#9A8CFF;--sa:#6D5BFF;--sa2:#7E6EFF;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--e0);color:var(--g);font:400 17px/1.45 Archivo,'Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+h1,h2,p,ul{margin:0;padding:0}ul{list-style:none}b{font-weight:620}
+h1,h2{font-weight:640;font-stretch:125%;letter-spacing:-.028em;line-height:1.06;font-size:clamp(28px,3vw,44px);text-wrap:balance}h1{font-size:clamp(36px,4.2vw,68px);letter-spacing:-.034em}
+p{text-wrap:pretty}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;text-align:inherit;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button:focus{outline:none}button:focus-visible{outline:2px solid var(--s);outline-offset:3px}
+.bt{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:6px;font-weight:600;font-size:15px;white-space:nowrap;box-shadow:inset 0 0 0 1px var(--l2);transition:background .2s}
+.bt:hover{background:color-mix(in srgb,var(--g) 8%,transparent)}.bt:active{background:color-mix(in srgb,var(--g) 15%,transparent)}
+.bt.pr{--c:var(--sa);color:#fff;box-shadow:none;border-radius:6px 6px 0 6px;background:linear-gradient(315deg,transparent 7px,var(--c) 7.6px)}.bt.pr:hover{--c:var(--sa2)}
+.bt[disabled]{color:var(--br);background:none;box-shadow:inset 0 0 0 1px var(--l1);cursor:default}
+.choix{display:flex;padding:3px;border-radius:9px;background:var(--e1);box-shadow:inset 0 0 0 1px var(--l1)}
+.choix button{flex:1 1 0;min-height:44px;padding:0 14px;border-radius:6px;font-size:14.5px;font-weight:550;text-align:center;white-space:nowrap;color:var(--br);transition:background .2s,color .2s}
+.choix button:hover{color:var(--g)}.choix [aria-checked=true]{background:var(--e3);color:var(--g);box-shadow:inset 0 0 0 1px var(--l2)}
+.tete{padding:clamp(40px,6vw,96px) var(--b) clamp(28px,3vw,48px)}.tete p{margin-top:18px;color:var(--g2);max-width:36em}
+section{padding:clamp(48px,6vw,90px) var(--b);border-top:1px solid var(--l1)}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:20px 40px}header p{margin-top:12px;color:var(--g2);max-width:36em}
+.sons{display:grid;grid-template-columns:repeat(4,1fr);gap:0 30px;margin-top:30px}
+.sons button{display:block;width:100%;height:100%;padding:20px 0;border-top:1px solid var(--l1)}
+.onde{display:block;width:102px;height:28px;fill:var(--br)}.sons button:hover .onde{fill:var(--s)}
+.onde.joue path{animation:passe var(--d) linear var(--r) both}@keyframes passe{0%{fill:var(--br)}1%,100%{fill:var(--s)}}
+.sons b{display:block;margin-top:12px}small{font-size:15px;color:var(--br);line-height:1.3;display:block}
+.scene{position:relative;aspect-ratio:16/9;max-height:76vh;width:100%;border-radius:16px;overflow:hidden;background:#05070A;box-shadow:0 0 0 1px var(--l1);margin-top:30px}
+.cmd{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px;align-items:center}.cmd .choix{min-width:330px;margin-right:auto}
+.table{margin-top:30px}.table li{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:10px 30px;align-items:center;padding:14px 0;border-top:1px solid var(--l1)}
+@media (max-width:899px){.sons{grid-template-columns:1fr 1fr;gap:0 18px}.table li{grid-template-columns:minmax(0,1fr)}.cmd .choix{min-width:100%}.scene{aspect-ratio:4/3}.cmd .bt{flex:1 1 auto}}
+</style>
+</head>
+<body>
+<div class="tete"><h1>Sons</h1><p>Trois familles pour les mêmes huit sons. Touchez un son pour l’écouter ; vous pouvez en prendre un ici et un autre là.</p></div>
+<section id="geste"><header><div><h2>Avec l’image</h2><p>Le Passage part quand le bloc s’ouvre, le Retour quand il se referme.</p></div></header>
+<div class="scene"></div>
+<div class="cmd"><div class="choix" role="radiogroup" aria-label="Famille"></div><button class="bt pr" id="pass">Passage</button><button class="bt" id="back" disabled>Retour</button></div></section>
+<div id="familles"></div>
+<section id="choix"><header><div><h2>Votre choix</h2><p>Pour chaque son, passez d’une famille à l’autre et gardez celle que vous préférez.</p></div><div class="cmd" style="margin:0"><button class="bt" id="ecouter">Tout écouter</button><button class="bt pr" id="copier">Copier</button></div></header><ul class="table"></ul></section>
+<script>
+const D=/*DONNEES*/;
+const M={};
+/*MOTEUR*/
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const FAMILLES={
+ cristal:['Cristal','Du verre que l’on touche : clair, il résonne.'],
+ platre:['Plâtre','Du plâtre que l’on pose : mat, chaud, très court.'],
+ bloc:['Bloc','Le contact est en plâtre, la lumière en cristal, comme le bloc. C’est la famille que je vous conseille : elle se reconnaît, et elle fatigue moins que le Cristal seul.']};
+const onde=(f,s)=>`<svg class="onde" viewBox="0 0 102 28" aria-hidden="true" style="--d:${D.barre[s]*17}ms">${D.ondes[f][s].map((h,i)=>`<path style="--r:${D.barre[s]*i}ms" d="M${i*6+1} ${14-h}h2.5v${h*2}h-2.5z"/>`).join('')}</svg>`;
+
+/* Les sons : décodés dès l'ouverture de la page, joués au premier appel ; jamais deux à la fois. */
+const octets=b=>Uint8Array.from(atob(b),c=>c.charCodeAt(0)).buffer,sons={};
+const HORS=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,48000);
+const prets=Promise.all(D.familles.flatMap(f=>D.sons.map(s=>new Promise((r,j)=>HORS.decodeAudioData(octets(D.flac[f][s]),b=>{sons[f+s]=b;r()},j)))));
+let AC,cours,suite=0;
+function reveil(){if(!AC){try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}AC=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'})}if(AC.state!=='running')AC.resume()}
+function coupe(){if(!cours)return;const{n,g}=cours,t=AC.currentTime;g.gain.setValueAtTime(1,t);g.gain.linearRampToValueAtTime(0,t+.008);n.stop(t+.01);cours=null}
+function joue(f,s){reveil();const b=sons[f+s];if(!b)return 0;coupe();const n=AC.createBufferSource(),g=AC.createGain();n.buffer=b;n.connect(g).connect(AC.destination);n.start();const c=cours={n,g};n.onended=()=>{if(cours===c)cours=null};
+ for(const o of $$('.onde.joue'))o.classList.remove('joue');for(const o of $$(`[data-s="${f} ${s}"] .onde`)){void o.getBoundingClientRect();o.classList.add('joue');clearTimeout(o.t);o.t=setTimeout(()=>o.classList.remove('joue'),D.barre[s]*17+60)}
+ return b.duration*1000}
+const attendre=ms=>new Promise(r=>setTimeout(r,ms));
+async function tout(liste,bouton){const moi=++suite,mot='Tout écouter';for(const b of $$('[data-tout]'))b.textContent=mot;if(bouton.dataset.tout==='1'){bouton.dataset.tout='0';if(AC)coupe();return}
+ for(const b of $$('[data-tout]'))b.dataset.tout='0';bouton.dataset.tout='1';bouton.textContent='Arrêter';reveil();await prets;for(const[f,s]of liste){if(moi!==suite)return;await attendre(joue(f,s)+420)}if(moi===suite){bouton.dataset.tout='0';bouton.textContent=mot}}
+const seul=()=>{suite++;for(const b of $$('[data-tout]')){b.dataset.tout='0';b.textContent='Tout écouter'}};
+
+$('#familles').innerHTML=D.familles.map(f=>`<section><header><div><h2>${FAMILLES[f][0]}</h2><p>${FAMILLES[f][1]}</p></div><button class="bt" data-tout="0" data-f="${f}">Tout écouter</button></header><ul class="sons">${D.sons.map(s=>`<li><button data-s="${f} ${s}">${onde(f,s)}<b>${D.textes[s][0]}</b><small>${D.textes[s][1]}</small></button></li>`).join('')}</ul></section>`).join('');
+$('#familles').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.f)tout(D.sons.map(s=>[b.dataset.f,s]),b);else{seul();joue(...b.dataset.s.split(' '))}});
+
+/* Votre choix */
+let garde={};try{garde=JSON.parse(localStorage.getItem('kn90-choix-sons'))||{}}catch{}
+const groupe=(el,vals,i,sur)=>{const pose=k=>{$$('button',el).forEach((b,n)=>{b.setAttribute('aria-checked',n===k);b.tabIndex=n===Math.max(0,k)?0:-1})};el.innerHTML=vals.map(v=>`<button type="button" role="radio">${v}</button>`).join('');pose(i);
+ el.addEventListener('click',e=>{const k=$$('button',el).indexOf(e.target.closest('button'));if(k>=0){pose(k);sur(k)}});
+ el.addEventListener('keydown',e=>{const d={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[e.key];if(!d)return;e.preventDefault();const b=$$('button',el),k=(b.indexOf(document.activeElement)+d+b.length)%b.length;b[k].focus();b[k].click()})};
+const noms=D.familles.map(f=>FAMILLES[f][0]);
+$('.table').innerHTML=D.sons.map(s=>`<li><div><b>${D.textes[s][0]}</b><small>${D.textes[s][1]}</small></div><div class="choix" role="radiogroup" aria-label="${D.textes[s][0]}" data-k="${s}"></div></li>`).join('');
+const etat=()=>{const n=D.sons.filter(s=>garde[s]).length;$('#ecouter').disabled=$('#copier').disabled=!n};
+for(const el of $$('.table .choix')){const s=el.dataset.k;groupe(el,noms,D.familles.indexOf(garde[s]),k=>{garde[s]=D.familles[k];try{localStorage.setItem('kn90-choix-sons',JSON.stringify(garde))}catch{}etat();seul();joue(garde[s],s)})}
+$('#ecouter').dataset.tout='0';$('#ecouter').onclick=e=>tout(D.sons.filter(s=>garde[s]).map(s=>[garde[s],s]),e.currentTarget);
+$('#copier').onclick=async e=>{const b=e.currentTarget,x=D.sons.filter(s=>garde[s]).map(s=>`${D.textes[s][0]} : ${FAMILLES[garde[s]][0]}`).join('\n');try{await navigator.clipboard.writeText(x)}catch{const a=document.createElement('textarea');a.value=x;document.body.append(a);a.select();document.execCommand('copy');a.remove()}b.textContent='Copié';setTimeout(()=>b.textContent='Copier',1600)};
+etat();
+
+/* Avec l'image : le vrai moteur du bloc. Le son part à la phase « opening » ou « closing », pas au clic. */
+{const sc=$('.scene'),place=()=>({x:sc.clientWidth/2,y:sc.clientHeight*.48,side:Math.max(100,Math.min(sc.clientHeight*.56,sc.clientWidth*.5))});let fam='bloc';
+ groupe($('#geste .choix'),noms,2,k=>fam=D.familles[k]);
+ const vue=new M.plongee.BlockView(sc,{place:place(),dark:true,url:n=>D.bloc[n]||D.bloc[n.replace('-jour','-nuit')]}),P=$('#pass'),R=$('#back');vue.picture(D.image);
+ new ResizeObserver(()=>vue.block.setPlace(place())).observe(sc);
+ window.journal=[];
+ vue.onphase=p=>{journal.push([p,performance.now()]);if(p==='opening')joue(fam,'pass');if(p==='closing')joue(fam,'back');P.disabled=p==='lighting'||p==='opening';R.disabled=p!=='inside'};
+ P.onclick=async()=>{seul();reveil();await prets;if(vue.block.opening>0)vue.block.pose(0,0);vue.block.open()};
+ R.onclick=()=>{seul();reveil();vue.block.close(place())}}
+</script>
+</body>
+</html>

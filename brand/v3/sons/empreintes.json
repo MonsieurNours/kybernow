@@ -1,0 +1,29 @@
+{
+ "numpy": "2.4.4",
+ "sons": {
+  "cristal/pass.wav": "19db5a1c6ef34f8b",
+  "cristal/back.wav": "641a2933236ffbfd",
+  "cristal/knock.wav": "093d44d00277ab13",
+  "cristal/key.wav": "38280c34b08fd485",
+  "cristal/notch.wav": "3262bb763fd337cd",
+  "cristal/lamp.wav": "615c66ebfcf3c83a",
+  "cristal/clap.wav": "478eccd61f486119",
+  "cristal/snag.wav": "70f6ce80164edb22",
+  "platre/pass.wav": "12236016760b68d2",
+  "platre/back.wav": "7d07fdf4e2e1e357",
+  "platre/knock.wav": "82ff8418b40e0287",
+  "platre/key.wav": "43828aa7d7cd603b",
+  "platre/notch.wav": "72d83862ae9a2370",
+  "platre/lamp.wav": "e7cae0b39948f243",
+  "platre/clap.wav": "65c10c447feb6573",
+  "platre/snag.wav": "f370034de9097bc2",
+  "bloc/pass.wav": "7b7184ac1d517a2e",
+  "bloc/back.wav": "89909c71682f96ae",
+  "bloc/knock.wav": "60fe4a65fe7ffaa6",
+  "bloc/key.wav": "b8793f923920c2ae",
+  "bloc/notch.wav": "01b9940c423296b4",
+  "bloc/lamp.wav": "ef96737b39816c91",
+  "bloc/clap.wav": "043ce67e12935430",
+  "bloc/snag.wav": "38c77fa92515f26d"
+ }
+}
