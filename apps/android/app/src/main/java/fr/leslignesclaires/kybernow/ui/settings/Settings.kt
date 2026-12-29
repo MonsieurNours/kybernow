@@ -463,6 +463,8 @@ data class AppSettingsState(
     val shortcuts: ShortcutTexts? = null,
     val shortcutsReminder: Boolean = true,
     val shortcutSheet: ShortcutSheet? = null,
+    /** Ceux du clavier, montrés dans la page. */
+    val shortcutKeys: fr.leslignesclaires.kybernow.core.ShortcutSection? = null,
     val appearance: fr.leslignesclaires.kybernow.ui.cristal.Appearance = fr.leslignesclaires.kybernow.ui.cristal.Appearance.SYSTEM,
     /** La carte graphique décode PyroWave. */
     val pyrowave: Boolean = false,
@@ -537,6 +539,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
     // Raccourcis : toute la liste de l'app (face à un PC, puis « Partie PlayStation »), telle que le cœur la donne.
     val shortcutsContext = ShortcutContext.settings(LocalForm.current == FormFactor.TV)
     val shortcutTexts = remember(language) { Core.shortcutsTexts(shortcutsContext) }
+    val shortcutKeys = remember(language) { Core.shortcutsSheet(shortcutsContext)?.sections?.firstOrNull { it.id == "keyboard" } }
     var shortcutsReminder by remember { mutableStateOf(ShortcutsPrefs.reminder(context)) }
     var shortcutSheet by remember { mutableStateOf<ShortcutSheet?>(null) }
     // Retour (et Échap d'un clavier) ferme la liste avant de quitter les réglages.
@@ -559,7 +562,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             language, app.device.name, app.device.os, app.decoders, screen, audio, update, beta, accounts = accounts, signingIn = signingIn,
             syncSettings = syncSettings, syncTexts = syncTexts, mics = mics, micDevice = micDevice, voiceProcessing = voice,
             journalPreparing = journalPreparing, deviceCode = deviceCode,
-            shortcuts = shortcutTexts, shortcutsReminder = shortcutsReminder, shortcutSheet = shortcutSheet,
+            shortcuts = shortcutTexts, shortcutsReminder = shortcutsReminder, shortcutSheet = shortcutSheet, shortcutKeys = shortcutKeys,
             appearance = appearance, pyrowave = PyroWave.decodes,
         ),
         AppSettingsActions(
@@ -604,12 +607,12 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
 
 /** Les réglages de l'app, à la forme de l'écran ; la liste des raccourcis passe par-dessus. */
 @Composable
-fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions, start: String? = null) {
+fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions, start: String? = null, aim: Pair<String, String>? = null, choosing: Boolean = false, list: Boolean = false) {
     val t = texts()
     val sections = appSections(state, actions)
-    val subject = Subject(t.settings("app.titre"), fr.leslignesclaires.kybernow.model.Journal.versionLabel(state.version), Dot.On, KnTokens.Tint.Spectre, true, null, app = true)
+    val subject = Subject(t.settings("app.titre"), t.settings("vautApp"), Dot.On, KnTokens.Tint.Spectre, true, null, app = true)
     Box(Modifier.fillMaxSize()) {
-        if (LocalTv.current) TvSettings(subject, sections, actions.back, start = start?.let { it to "" }) else SettingsView(subject, sections, actions.back, start)
+        if (LocalTv.current) TvSettings(subject, sections, actions.back, start = start?.let { it to "" } ?: aim, choosing = choosing, list = list) else SettingsView(subject, sections, actions.back, start)
         state.shortcutSheet?.let { ShortcutsSheet(it, actions.closeShortcuts) }
     }
 }

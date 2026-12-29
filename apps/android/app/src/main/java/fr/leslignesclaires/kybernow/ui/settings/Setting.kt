@@ -14,7 +14,7 @@ class Option(val name: String, val help: String = "", val off: String? = null)
 
 /** Ce qui se change dans une ligne. */
 sealed interface Control {
-    /** Une valeur parmi [options]. [list] : une ligne par valeur, avec son explication. */
+    /** Une valeur parmi [options] ; [at] négatif : des actions, aucune n'est prise. [list] : une ligne par valeur, avec son explication. */
     class Choice(val options: List<Option>, val at: Int, val list: Boolean = false, val go: (Int) -> Unit) : Control
     class Switch(val on: Boolean, val go: (Boolean) -> Unit) : Control
     /** Une valeur qui se glisse, de [from] à [to]. [log] : la course suit le logarithme. [back] : revenir à celle du profil. */
@@ -22,7 +22,7 @@ sealed interface Control {
         val value: Int, val from: Int, val to: Int, val step: Int, val unit: String, val log: Boolean = false, val who: String = "", val back: Pair<String, () -> Unit>? = null,
         val limit: Int? = null, val go: (Int) -> Unit,
     ) : Control
-    class Button(val title: String, val primary: Boolean = false, val more: Pair<String, () -> Unit>? = null, val go: () -> Unit) : Control
+    class Button(val title: String, val state: String = "", val primary: Boolean = false, val more: Pair<String, () -> Unit>? = null, val go: () -> Unit) : Control
     /** À lire seulement. */
     class Fact(val value: String, val mono: Boolean = false) : Control
     /** Dessiné à part ; [value] : ce que la télé écrit à droite de la ligne. */
@@ -35,6 +35,8 @@ sealed interface Control {
  */
 class Setting(
     val id: String, val label: String, val help: String = "", val control: Control, val later: Boolean = false, val said: String = "", val warn: Boolean = false, val enabled: Boolean = true,
+    /** À la télé, ce que cette ligne montre à droite plutôt que la carte de sa rubrique. */
+    val card: (@Composable () -> Unit)? = null,
 )
 
 class SettingGroup(val title: String?, val settings: List<Setting>)
@@ -48,6 +50,8 @@ class Lock(val title: String, val text: String, val act: Pair<String, () -> Unit
 /** Une rubrique. [lead] : ce qui se tient en tête de sa page (les profils, la vitre) ; [lock] : lisible, mais verrouillée. */
 class Section(
     val id: String, val icon: String, val title: String, val help: String, val side: Side, val groups: List<SettingGroup>, val lock: Lock? = null, val lead: (@Composable () -> Unit)? = null,
+    /** À la télé, ce que la rubrique montre à droite ; nul : l'aperçu de l'ordinateur et de la télé. */
+    val card: (@Composable () -> Unit)? = null,
 ) {
     val settings get() = groups.flatMap { it.settings }
 }

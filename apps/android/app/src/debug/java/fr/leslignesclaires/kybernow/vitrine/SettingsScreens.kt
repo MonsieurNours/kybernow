@@ -34,6 +34,15 @@ import fr.leslignesclaires.kybernow.model.AutoStep
 import fr.leslignesclaires.kybernow.ui.AutoTestActions
 import fr.leslignesclaires.kybernow.ui.AutoTestPanel
 import fr.leslignesclaires.kybernow.ui.AutoTestState
+import fr.leslignesclaires.kybernow.core.AccountSummary
+import fr.leslignesclaires.kybernow.core.ShortcutRow
+import fr.leslignesclaires.kybernow.core.ShortcutSection
+import fr.leslignesclaires.kybernow.core.ShortcutTexts
+import fr.leslignesclaires.kybernow.model.AudioOutput
+import fr.leslignesclaires.kybernow.ui.settings.AppSettingsActions
+import fr.leslignesclaires.kybernow.ui.settings.AppSettingsContent
+import fr.leslignesclaires.kybernow.ui.settings.AppSettingsState
+import fr.leslignesclaires.kybernow.update.UpdateState
 import org.json.JSONObject
 
 private const val COMPUTER = """{"screen":{"trigger":"apps","on_mode_change":"follow","hdr":"auto","hdr_desktop_gamma":"2.2"},"sound":{"trigger":"apps","quality":"hd"},
@@ -75,7 +84,31 @@ private val PROPOSED = listOf(
     AutoChoice("reliable", "Quand une image se perd", "Fiable", "réseau irrégulier"), AutoChoice("adaptive", "Débit adaptatif", "Activé", "suit le réseau pendant la session"),
 )
 
+/** Les réglages de l'app, comptes et raccourcis des maquettes. */
+@Composable
+private fun App(s: Shot, tv: Boolean, start: String?, aim: String = "", choosing: Boolean = false, list: Boolean = false) {
+    val mode = if (tv) ScreenMode(1, 3840, 2160, 60) else ScreenMode(1, 2622, 1206, 120)
+    val hevc = DecoderInfo("hevc", 8192, 4320, true)
+    val state = AppSettingsState(
+        "fr", if (tv) "Salon" else "Apple A19 Pro", "Android 16", Decoders(DecoderInfo("avc", 4096, 2304, true), hevc, if (tv) null else hevc, true, hevcHdr = true), Screen(mode, listOf(mode), !tv, false),
+        AudioOutput("Ampli du salon", 0, 6, false), UpdateState.Idle, false, "0.90",
+        listOf(AccountSummary("a", "Camille", "camille@exemple.org", "share.kybernow.app", ""), AccountSummary("b", "Studio Méridien", "camille@meridien.exemple", "relais.exemple.org", "")),
+        mics = if (tv) null else emptyList(), shortcuts = ShortcutTexts("Raccourcis", "", "Ctrl+Alt+Maj+/", "Voir les raccourcis", "Rappel à chaque session", "Un avis bref en bas de l’image dit comment ouvrir cette liste.", "Raccourcis", "Fermer"),
+        shortcutKeys = ShortcutSection("keyboard", "Clavier", null, listOf("/" to "Tous les raccourcis", "D" to "Se déconnecter", "F" to "Plein écran", "O" to "Ordinateur suivant", "M" to "Souris des jeux ou du bureau", "P" to "Stylet : pression ou souris", "V" to "Micro", "C" to "Caméra", "R" to "Enregistrer ou arrêter", "S" to "Statistiques").map { ShortcutRow("Ctrl+Alt+Maj+" + it.first, it.second, null) }),
+        appearance = fr.leslignesclaires.kybernow.ui.cristal.Appearance.DARK, pyrowave = true,
+    )
+    val actions = AppSettingsActions({}, {}, {}, {}, {})
+    if (tv) TvUnits(s.width) { AppSettingsContent(state, actions, aim = (start ?: "") to aim, choosing = choosing, list = list) }
+    else Box(Modifier.fillMaxSize().background(LocalCristal.current.background).padding(top = if (s.width < s.height) 40.dp else 0.dp)) { AppSettingsContent(state, actions, start) }
+}
+
 internal fun settingsScreens() = with(VitrineScreens) {
+    add("tvset.tel.liste") { s, _ -> App(s, false, null) }
+    for (id in listOf("comptes", "general", "appareil", "raccourcis", "apropos")) { add("tvset.tel.$id") { s, _ -> App(s, false, id) }; add("tvset.$id") { s, _ -> App(s, true, id, list = true) } }
+    for ((r, x) in listOf("general" to "langue", "general" to "accueil", "appareil" to "manettes", "appareil" to "journal", "raccourcis" to "rappel", "apropos" to "versionapp", "apropos" to "canalapp", "apropos" to "licences")) {
+        add("tvset.$r.$x") { s, _ -> App(s, true, r, if (x == "manettes") "testpad" else x) }
+        if (x == "langue" || x == "canalapp") add("tvset.$r.$x.choix") { s, _ -> App(s, true, r, x, choosing = true) }
+    }
     fun test(id: String, make: (VitrineData.Lang) -> AutoTestState) = add("phoneset.$id", 900) { _, d ->
         AutoTestPanel(make(d), AutoTestActions({}, {}, {}), picture = d.title("valrouge")?.asImageBitmap(), onBlock = VitrineScreens::follow)
     }

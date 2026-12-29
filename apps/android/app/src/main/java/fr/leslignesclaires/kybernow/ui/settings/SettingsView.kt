@@ -326,7 +326,7 @@ internal fun SettingRow(x: Setting, first: Boolean, modifier: Modifier = Modifie
             said()
         }
     }
-    val beside = c is Control.Button && c.more == null || c is Control.Fact || wide && c is Control.Choice && !c.list && widths(c, false).sum() + 6 < LocalPageWidth.current * 0.52f
+    val beside = c is Control.Button && c.more == null && (wide || x.id == "testreseau") || c is Control.Fact || wide && c is Control.Choice && !c.list && widths(c, false).sum() + 6 < LocalPageWidth.current * 0.52f
     if (beside) Column(box) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); ControlView(x, c, stretch = false) }
         said()
@@ -364,7 +364,8 @@ private fun ControlView(x: Setting, c: Control, stretch: Boolean) {
         }
         is Control.Switch -> {}
         is Control.Level -> LevelView(x, c)
-        is Control.Button -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        is Control.Button -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (c.state.isNotEmpty()) KText(c.state, KnStyle.body(15f, 500), Modifier.weight(1f, fill = false).padding(end = 2.dp), p.muted)
             KButton(c.title, c.go, kind = if (c.primary) Kind.Primary else Kind.Outline, scale = Scale.Small, enabled = x.enabled)
             c.more?.let { KButton(it.first, it.second, scale = Scale.Small, enabled = x.enabled) }
         }
