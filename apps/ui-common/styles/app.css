@@ -39,3 +39,21 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .lo-ab svg{grid-column:2;grid-row:1}
 .lo-ab div:nth-of-type(1),.lo-ab.ok div:nth-of-type(2){grid-column:1;grid-row:1}
 .lo-ab div:nth-of-type(2),.lo-ab.ok div:nth-of-type(1){grid-column:3;grid-row:1}
+/* une console et un prêt : le bloc est dessiné sous l'interface ; une page sans lui a son fond */
+.g-stele{display:none}.g-enreg>.rideau,.h-dev.sans:not(.vid)>.rideau{opacity:1;transition:none}.h-dev{background:none}
+.g-ui>.l-col,.h-col{margin-left:var(--dx);margin-top:var(--dy)}.g-tl{margin:var(--dy) 0 0 var(--dx)}
+input[type=checkbox]{margin:3px 3px 3px 4px}
+/* le chemin sur la console : un coude dessiné, que toutes les polices n'ont pas */
+.g-ftv li+li::before{content:"";display:inline-block;width:10px;height:11px;margin:0 2.23px 0 7px;vertical-align:5px;background:#65737E;clip-path:polygon(.41px .38px,1.59px .38px,1.59px 9.32px,9.15px 9.32px,9.15px 10.58px,.41px 10.58px)}
+.h-lan kbd .lg-s{width:1.2em;height:1.2em}
+/* associer une console à la télé : la même feuille, à la distance d'un canapé ; un pavé de chiffres à la place du dessin */
+.g-tele .sf.g-as{width:1560px;height:800px;margin-left:-780px;grid-template-columns:620px 1fr;font-size:28px;border-radius:26px}
+.g-tele .g-dr{padding:64px 70px 56px}.g-tele .g-dr h2{font-size:46px}.g-tele .g-dr>.g-et1{font-size:26px}.g-tele .g-dr>p{margin-top:20px}.g-tele .g-lit{margin-top:34px;gap:20px}.g-tele .g-dr .lien{font-size:26px}
+.g-tele .g-dr .champ{margin-top:30px}.g-tele .champ>span,.g-tele .champ small{font-size:24px!important}.g-tele .champ input{height:76px;font-size:28px}.g-tele .g-code input{height:104px;font-size:52px}
+.g-tele .g-qui .sf-li{min-height:84px;font-size:29px;padding:0 26px}.g-tele .g-as .bt,.g-tele .g-cp:not(.g-1) .bt{--h:78px;font-size:27px;padding:0 34px;border-radius:12px}
+.g-tele .g-fsony,.g-tele .g-ftv{transform:scale(1.55)}.g-tele .g-ps.gr{font-size:380px}
+.g-tele .q-pave{display:grid;grid-template-columns:repeat(3,128px);gap:16px}.g-tele .q-pave .t-it{min-height:104px;justify-content:center;font-size:42px}
+.g-tele .g-as :is(.bt,.sf-li,.t-it):focus,.g-tele .g-cp:not(.g-1) :is(.bt,.sf-li):focus{outline:0;background:var(--g);color:#05070A}.g-tele .g-as .bt.pr:focus,.g-tele .g-cp:not(.g-1) .bt.pr:focus{color:#05070A}
+.g-tele .g-cp:not(.g-1){padding:52px 60px 60px;gap:36px 56px}.g-tele .g-cp:not(.g-1) h2{font-size:46px}.g-tele .g-cp:not(.g-1) h3{font-size:27px}.g-tele .g-cp li{min-height:96px}.g-tele .g-cp li small,.g-tele .g-pass p,.g-tele .g-1 .g-aide{font-size:24px}.g-tele .g-cp li .bt{--h:64px;font-size:24px;padding:0 18px}
+.g-tele .g-pass{flex-wrap:wrap;row-gap:22px}.g-tele .g-pass>div{flex:1 0 100%;margin:0}
+.g-tele .g-tl h1+p.l-pb{font-size:30px}.g-ui.t-ui .etapes,.g-tele .t-ui .etapes{left:760px;top:300px}

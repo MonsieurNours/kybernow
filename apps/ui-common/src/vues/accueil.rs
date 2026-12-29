@@ -35,7 +35,7 @@ impl State {
     pub fn dark(&self) -> bool {
         matches!(self, State::Offline | State::Waking(_) | State::Silent(_))
     }
-    fn dot(&self) -> &'static str {
+    pub(super) fn dot(&self) -> &'static str {
         match self {
             State::Offline | State::Searching => "eteint",
             State::Waking(_) | State::Working(_) => "veille",

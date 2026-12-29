@@ -4,12 +4,18 @@
 
 pub mod bloc;
 pub mod boitier;
+mod consoles;
 #[cfg(test)]
 mod essais;
+#[cfg(test)]
+mod essais_pret;
 mod parcours;
+mod pret;
 mod recherche;
 
+pub use consoles::{At as ConsoleAt, ConsoleAsk, ConsolePage};
 pub use parcours::Journey;
+pub use pret::{LoanAsk, LoanPage};
 pub use recherche::{Found, Pal};
 
 use crate::cristal::{Frame, Html, Id, NONE, Window};
@@ -118,6 +124,8 @@ pub struct World {
     pub lists: Vec<String>,
     /// Une console PlayStation : nom, état, image.
     pub console: Option<(String, String, Option<String>)>,
+    /// Toutes les consoles, leurs comptes, et les appareils qui attendent un envoi.
+    pub playstation: crate::vues::consoles::Consoles,
     /// Le compte : nom, adresse.
     pub account: Option<(String, String)>,
     /// Les derniers choix de la recherche.
@@ -145,6 +153,10 @@ pub enum Mode {
     Display,
     /// Un parcours : ajout, échec, fin d'un partage, compte.
     Journey,
+    /// La page d'une console.
+    Console,
+    /// Un moment du prêt, chez l'ami ou chez l'hôte.
+    Lend,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,6 +229,8 @@ pub enum Order {
     Step { act: String, value: String },
     /// Dans un parcours : ce champ vient de changer ([`Journey::form`]).
     Typed(&'static str),
+    Console(ConsoleAsk),
+    Lend(LoanAsk),
     Recent(Vec<String>),
     /// Une sélection bouge : le bruit bref de l'app.
     Sound(&'static str),
@@ -231,6 +245,10 @@ enum Kind {
     AsDisplay,
     Request,
     Notice,
+    /// Associer une console, ses comptes, envoyer, recevoir.
+    Sheet,
+    /// Le compte de la partie.
+    Player,
 }
 
 /// Une surface ouverte.
@@ -269,6 +287,8 @@ enum Later {
     Say(&'static str, String),
     Countdown,
     Backdrop(String),
+    /// L'image de l'emprunt prend l'écran.
+    Session,
 }
 
 /// À l'ouverture, l'interface paraît quand le trait a fini de passer.
@@ -358,6 +378,8 @@ pub struct Ui {
     entered: Option<f64>,
     body: Html,
     journey: Option<Journey>,
+    ps: ConsolePage,
+    loan: Option<LoanPage>,
     /// Un parcours change de vue depuis ; vrai : en revenant en arrière.
     passing: Option<(f64, bool)>,
     want: Option<String>,
@@ -433,6 +455,8 @@ impl Ui {
             entered: None,
             body: Html::default(),
             journey: None,
+            ps: ConsolePage::default(),
+            loan: None,
             passing: None,
             want: None,
             show_choice: false,
@@ -471,7 +495,7 @@ impl Ui {
         self.scale = k;
         if self.size == size { return }
         self.size = size;
-        if self.mode == Mode::Journey { self.light(false) } else {
+        if self.mode == Mode::Journey { self.light(false) } else if self.on_console() { self.block.set_place(self.stele()) } else if self.mode == Mode::Lend { self.block.set_place(self.loan_place()) } else {
             let home = bloc::home(self.place, size, self.wide());
             self.block.set_place(if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) });
         }
@@ -504,6 +528,8 @@ impl Ui {
         // Il a fini par répondre, longtemps après « Toujours pas de réponse ».
         if self.wake == Wake::Silent && !self.machine().state.dark() { self.wake = Wake::None }
         if other { (self.wake, self.planned, self.entered) = (Wake::None, None, Some(self.now)) }
+        // La console montrée est partie, ou s'est éteinte, ou réveillée.
+        if self.mode == Mode::Console { if self.console().is_none() { self.go_home() } else { self.settle_console(false) } }
         let m = self.machine();
         if self.mode == Mode::Home && (other || m.tint != before.tint || m.state.dark() != before.state.dark() || m.picture != before.picture || m.console != before.console) { self.settle() }
         if self.mode == Mode::Home && m_titles(&before) != self.wide() { self.block.move_to(bloc::home(self.place, self.size, self.wide()), 480.0) }
@@ -523,7 +549,7 @@ impl Ui {
     pub fn connecting(&mut self, id: &str, title: Option<String>) {
         self.select(id);
         if let Some(b) = self.machine().picture.clone() { self.backdrop = Some(b) }
-        self.journey = None;
+        (self.journey, self.loan, self.ps.playing) = (None, None, false);
         self.title = title;
         self.start_steps();
     }
@@ -539,7 +565,9 @@ impl Ui {
         if self.mode == Mode::Home { return }
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
-        (self.journey, self.title, self.screen_of, self.called) = (None, None, None, None);
+        (self.journey, self.title, self.screen_of, self.called, self.loan) = (None, None, None, None, None);
+        self.stop_listening();
+        self.ps = ConsolePage::default();
         self.mode = Mode::Home;
         self.settle();
         self.block.set_behind(1.0, 480.0);
@@ -615,7 +643,7 @@ impl Ui {
     /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
     pub fn failed(&mut self, view: View, form: Form) {
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
-        (self.title, self.called) = (None, None);
+        (self.title, self.called, self.loan, self.ps.playing) = (None, None, None, false);
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.block.close(None);
         self.sound("snag");
@@ -692,6 +720,7 @@ impl Ui {
 
     /// La session est finie, ou s'est coupée.
     pub fn session_over(&mut self) {
+        if self.ps.playing { return self.console_over(false) }
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
         self.title = None;
         self.sound("back");
@@ -833,13 +862,13 @@ impl Ui {
         self.close_all();
         self.toast = None;
         self.mode = Mode::Connecting;
-        self.steps = Steps::new(Route::Computer, self.reduced);
-        self.steps.tick(self.now);
+        self.steps = Steps::new(self.route(), self.reduced);
+        let count = self.steps.tick(self.now).count as u32;
         (self.step, self.slow, self.restarting) = (0, false, false);
         self.block.lean_to(0.0, 0.0, false);
         // Le bloc reste où il est, même s'il glissait vers une autre place.
         self.block.set_place(self.block.place());
-        self.block.step(1, 3);
+        self.block.step(1, count);
         self.want = Some(if self.desk() { ".etapes .bt" } else { ".t-ann" }.into());
     }
 
@@ -850,6 +879,7 @@ impl Ui {
         self.orders.push(Order::Cancel);
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
+        if self.ps.playing { return self.leave_joining() }
         self.mode = Mode::Home;
         (self.title, self.screen_of) = (None, None);
         self.settle();
@@ -922,10 +952,13 @@ impl Ui {
             Kind::Search => "[data-a=palette]",
             Kind::AsDisplay => if self.desk() { "[data-a=plus]" } else { "[data-id=ecran]" },
             Kind::Request | Kind::Notice => ".l-act .bt",
+            Kind::Sheet => ".l-act .bt\n.g-tl .t-it\n[data-a=plus]",
+            Kind::Player => "[data-a=quel]",
         }.into());
-        if !self.desk() {
+        if !self.desk() && kind != Kind::Sheet {
             self.want = Some(format!("[data-id=\"{}\"]", self.focus));
         }
+        if kind == Kind::Sheet { self.sheet_closed() }
         if kind == Kind::Request {
             self.ask = None;
             self.timers.retain(|t| t.1 != Later::Countdown);
@@ -994,6 +1027,7 @@ impl Ui {
             self.orders.push(Order::Window(name.into()));
             return;
         }
+        if (self.on_console() || self.on_sheet()) && self.console_act(name, value) || self.loan_act(name, value) { return }
         // Un bouton de la légende, touché du doigt.
         if name == "lg" {
             match value {
@@ -1179,7 +1213,10 @@ impl Ui {
         }
         match e {
             Event::Move(x, y) => {
-                if win.point(Some((x, y))) && !self.desk() {
+                self.drag(x, false, win);
+                let moved = win.point(Some((x, y)));
+                if moved { self.aim(win.hovered(), win); self.hover_launcher(win) }
+                if moved && !self.desk() {
                     // Le pointeur d'une télé choisit ce qu'il survole.
                     if let Some(id) = win.dom.nodes.get(win.hovered()).and_then(|n| n.attr("data-id")).map(String::from) { self.go(&id, win) }
                 }
@@ -1191,8 +1228,10 @@ impl Ui {
                 if self.mode == Mode::Display { self.screen_since = now }
             }
             Event::Leave => { win.point(None); self.block.pointer(None); }
-            Event::Down(x, y) => { self.keyboard = false; win.point(Some((x, y))); win.press(true) }
+            Event::Down(x, y) => { self.keyboard = false; win.point(Some((x, y))); win.press(true); self.drag(x, true, win) }
             Event::Up(x, y) => {
+                // Un curseur que l'on lâche garde la main, où que soit le pointeur.
+                if self.dropped() { win.press(false); return }
                 win.point(Some((x, y)));
                 let n = win.hovered();
                 win.press(false);
@@ -1216,8 +1255,8 @@ impl Ui {
             Event::Text(t) => match self.step_field(win) {
                 Some(f) => self.step_text(&f, |s| s.push_str(&t.chars().filter(|c| !c.is_control()).collect::<String>())),
                 // Taper sans avoir choisi de champ remplit le premier.
-                None if self.mode == Mode::Journey && self.top().is_none() => {
-                    let n = win.find(".q-ui input");
+                None if self.mode == Mode::Journey && self.top().is_none() || self.mode == Mode::Lend || self.on_sheet() => {
+                    let n = win.find(".q-ui input,.h-dia .champ input,.sf .champ input");
                     if n != NONE { win.set_focus(n, true); self.event(Event::Text(t), win, now) }
                 }
                 None => self.typed(&t),
@@ -1271,6 +1310,7 @@ impl Ui {
             return;
         }
         if k == Key::Escape {
+            if self.console_back() || self.loan_back() { return }
             match self.top() { Some(Kind::Request) => self.answer(false, false), Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Journey => self.step_back(win), None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
             return;
         }
@@ -1301,6 +1341,7 @@ impl Ui {
             }
             Key::Back if tag(here) == "input" => match self.step_field(win) { Some(f) => self.step_text(&f, |s| { s.pop(); }), None => self.erase() },
             // Entrée dans un champ : le bouton principal de la page.
+            Key::Enter if tag(here) == "input" && win.act(here).is_some_and(|a| a.0 == "champ") && (self.on_sheet() || self.mode == Mode::Lend) => { let n = win.find(".sf .bt.pr:not([disabled]),.h-dia .bt.pr:not([disabled])"); if n != NONE { self.fire(n, win) } }
             Key::Enter if (here == NONE || tag(here) == "input") && self.mode == Mode::Journey && self.top().is_none() => { let n = win.find(".q-act .bt.pr:not([disabled])"); if n != NONE { self.fire(n, win) } }
             Key::Enter | Key::Space if here != NONE && tag(here) != "input" && !repeat => self.fire(here, win),
             Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End if here != NONE => self.arrows(k, here, root, win),
@@ -1310,6 +1351,7 @@ impl Ui {
 
     fn arrows(&mut self, k: Key, here: Id, root: Id, win: &mut Window) {
         let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
+        if self.nudge(here, dx - dy > 0, win) || self.mode == Mode::Lend && self.walk_launcher(dx, dy, win) { return }
         let up = |mut n: Id, q: &str| { while n != NONE { if win.find_in(q, n) == n { return n } n = win.dom.nodes[n].parent } NONE };
         let go = |win: &mut Window, n: Id, now: f64| { win.set_focus(n, true); win.reveal(n, 8.0, 8.0, Some(now)); };
         let now = self.now;
@@ -1350,7 +1392,13 @@ impl Ui {
     fn key_tv(&mut self, k: Key, repeat: bool, win: &mut Window) {
         let here = win.focused();
         let typing = here != NONE && win.dom.nodes[here].tag == "input";
+        let own = self.on_console() || self.on_sheet() || self.mode == Mode::Lend;
         match k {
+            Key::Left | Key::Right if own && self.nudge(here, k == Key::Right, win) => {}
+            Key::Left | Key::Right | Key::Up | Key::Down if own => {
+                let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
+                if !(typing && dx != 0) && !(self.mode == Mode::Lend && self.walk_launcher(dx, dy, win)) { self.walk_plain(dx, dy, win) }
+            }
             Key::Back if typing => match self.step_field(win) { Some(f) => self.step_text(&f, |s| { s.pop(); }), None => self.erase() },
             Key::Escape | Key::Back => self.back(win),
             Key::Enter if !typing => {
@@ -1379,7 +1427,18 @@ impl Ui {
         if n != NONE { self.fire(n, win) } else { self.orders.push(Order::Step { act: "retour".into(), value: String::new() }) }
     }
 
+    /// Une page sans rangées : le plus proche dans la direction, dans la feuille ouverte s'il y en a une.
+    fn walk_plain(&mut self, dx: i32, dy: i32, win: &mut Window) {
+        let root = self.root(win);
+        let q = if self.on_sheet() { ".sf button:not([disabled]),.sf input" } else if win.find(".h-dia") != NONE { ".h-dia button:not([disabled]),.h-dia input" } else { ".g-ui button:not([disabled]),.h-ui button:not([disabled])" };
+        let l = win.all(q, root);
+        let here = win.focused();
+        let m = if here == NONE { l.first().copied().unwrap_or(NONE) } else { win.neighbour(here, &l, dx, dy) };
+        if m != NONE { self.sound("notch"); win.set_focus(m, true); win.reveal(m, 40.0, 40.0, Some(self.now)); }
+    }
+
     fn back(&mut self, win: &mut Window) {
+        if self.console_back() || self.loan_back() { return }
         match self.mode {
             Mode::Connecting => self.cancel(),
             Mode::Journey => self.step_back(win),
@@ -1479,6 +1538,7 @@ impl Ui {
                 Later::Launch(t) => if self.mode == Mode::Home { self.connect(Some(t)) },
                 Later::Say(i, t) => self.say(i, t),
                 Later::Backdrop(b) => self.backdrop = Some(b),
+                Later::Session => if self.mode == Mode::Lend { self.mode = Mode::Session },
                 Later::Countdown => {
                     self.ask_left = self.ask_left.saturating_sub(1);
                     if self.ask_left == 0 {
@@ -1521,6 +1581,8 @@ impl Ui {
     pub fn next(&self) -> f64 {
         let mut t = self.timers.iter().map(|t| t.0).fold(f64::INFINITY, f64::min);
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
+        // Un décompte change à chaque seconde ronde.
+        if let Some(e) = self.counting() { t = t.min(self.now + (e - self.now - 1.0).rem_euclid(1000.0) + 1.0) }
         if self.mode == Mode::Connecting { t = t.min(self.now + 60.0) }
         for l in &self.layers { if let Some(c) = l.closing { t = t.min(c + CLOSING + 30.0) } }
         if self.case_moving() || self.dawning().is_some_and(|t| t >= 0.0) { t = self.now }
@@ -1595,6 +1657,12 @@ impl Ui {
         All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
     }
 
+    /// La page change : l'ancienne s'efface pendant que la neuve entre.
+    fn pass(&mut self, back: bool) {
+        self.ghost = (!self.reduced).then(|| (self.body.clone(), self.now));
+        self.passing = Some((self.now, back));
+    }
+
     fn layer(&self, k: Kind) -> Layer {
         let (p, f) = (self.place, self.layer_focus.as_str());
         match k {
@@ -1603,6 +1671,8 @@ impl Ui {
             Kind::All => if self.desk() { vue::all_desk(&self.all()) } else { vue::all_tv(&self.all()) },
             Kind::Search => self.search_layer(),
             Kind::Notice => self.last_notice.as_ref().map_or_else(|| notice(&Notice::Busy { title: String::new() }, p, f), |n| notice(n, p, f)),
+            Kind::Sheet => self.sheet_layer(),
+            Kind::Player => self.player_layer(),
             Kind::AsDisplay => {
                 let list = self.machine().list;
                 let l: Vec<Computer> = self.world.machines.iter().filter(|m| m.role == Role::Host && m.list == list).map(Machine::card).collect();
@@ -1623,6 +1693,9 @@ impl Ui {
                 let h = self.home();
                 if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host; vue::tv(&h, self.pad.map_or_else(|| vue::tv_hints(hint), |p| manette::home(p, self.off() && self.wake != Wake::Asked, hint, self.os))) }
             }
+            Mode::Console => self.console_body(),
+            Mode::Lend => self.loan_body(),
+            Mode::Connecting if self.ps.playing => self.console_body(),
             Mode::Connecting => {
                 let title = self.title.as_ref().and_then(|t| self.machine().entries().iter().find(|e| e.title.id == *t)).map(|e| e.title.name.clone());
                 let n = self.screen_of.as_ref().and_then(|s| self.world.machines.iter().find(|m| m.id == s.0)).map(|m| m.name.clone()).or_else(|| self.called.clone()).unwrap_or_else(name);
@@ -1643,8 +1716,9 @@ impl Ui {
             body += &ghost.0;
             body += "</div>";
         }
-        if let (Mode::Journey, Some((t, back))) = (self.mode, self.passing) {
-            body = body.replacen("<div ", &format!("<div data-mouv=\"passe\" data-t=\"{t}\" data-sens=\"{}\" data-items=\".q-col>*,.q-m .q-ban\" ", if back { -1 } else { 1 }), 1);
+        if let (Mode::Journey | Mode::Console | Mode::Lend, Some((t, back))) = (self.mode, self.passing) {
+            let items = match self.mode { Mode::Journey => ".q-col>*,.q-m .q-ban", Mode::Console => ".l-col>*,.l-bas>*,.g-reg nav>*,.g-pg>*", _ => ".h-col>*,.h-act>*" };
+            body = body.replacen("<div ", &format!("<div data-mouv=\"passe\" data-t=\"{t}\" data-sens=\"{}\" data-items=\"{items}\" ", if back { -1 } else { 1 }), 1);
         }
         let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
         let grown = self.grown.as_ref().map(|(r, p, t)| html!("<img class=\"grandit\" src=\"{}\" data-mouv=\"grandit\" data-t=\"{}\" data-de=\"{} {} {} {}\"></img>", p, t, r[0], r[1], r[2], r[3]));
@@ -1663,6 +1737,8 @@ impl Ui {
         let body = self.screen();
         let open = self.block.beam_and_opening().1 > 0.0;
         let margin = bloc::margin(self.place, self.size);
+        if self.on_console() { return crate::vues::consoles::stage(self.place, self.dark, margin, self.console_mode(), open, body) }
+        if self.mode == Mode::Lend { return self.loan_stage(open, body) }
         if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
             return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()), legend: false, margin });
         }
@@ -1678,7 +1754,7 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
-        win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some());
+        win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some()) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);

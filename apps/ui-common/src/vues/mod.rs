@@ -5,9 +5,13 @@
 pub mod accueil;
 pub mod avis;
 pub mod boitier;
+pub mod consoles;
+pub mod consoles_reglages;
+pub mod dessin_manette;
 pub mod dispo;
 pub mod manette;
 pub mod parcours;
+pub mod pret;
 
 use crate::cristal::Html;
 use crate::html;
@@ -69,6 +73,11 @@ pub fn picto_c(name: &str, class: &str) -> Html {
 
 /// Le symbole d'un produit : sa moitié de cristal dit lequel (Link, à droite).
 pub fn symbol(product: &str) -> Html {
+    let (a, b) = symbol_halves(product);
+    html!("<svg class=\"sym\" viewBox=\"-1 -1 50 50\">{}{}<path class=\"s-gaine\" d=\"M3.500 44.500L44.500 3.500\"></path><path class=\"s-coeur\" d=\"M3.500 44.500L44.500 3.500\"></path></svg>", a, b)
+}
+/// Ses deux moitiés, celle du haut et celle du bas.
+pub fn symbol_halves(product: &str) -> (Html, Html) {
     static F: OnceLock<Value> = OnceLock::new();
     let f = F.get_or_init(|| serde_json::from_str(include_str!("../../styles/facettes.json")).unwrap());
     let cut = |half: &str| -> Html {
@@ -81,7 +90,7 @@ pub fn symbol(product: &str) -> Html {
     };
     let (a, b) = ("M7 0L42.275 0A1.2 1.2 0 0 1 43.123 2.049L2.049 43.123A1.2 1.2 0 0 1 0 42.275L0 7A7 7 0 0 1 7 0Z", "M48 5.725L48 41A7 7 0 0 1 41 48L5.725 48A1.2 1.2 0 0 1 4.877 45.951L45.951 4.877A1.2 1.2 0 0 1 48 5.725Z");
     let flat = |d: &str| html!("<path class=\"s-pla\" d=\"{}\"></path>", d);
-    html!("<svg class=\"sym\" viewBox=\"-1 -1 50 50\">{}{}<path class=\"s-gaine\" d=\"M3.500 44.500L44.500 3.500\"></path><path class=\"s-coeur\" d=\"M3.500 44.500L44.500 3.500\"></path></svg>", if matches!(product, "station" | "share") { cut("h") } else { flat(a) }, if matches!(product, "link" | "share") { cut("b") } else { flat(b) })
+    (if matches!(product, "station" | "share") { cut("h") } else { flat(a) }, if matches!(product, "link" | "share") { cut("b") } else { flat(b) })
 }
 pub fn logo(product: &str) -> Html {
     html!("<span class=\"logo\">{}<span><b>KyberNow</b><em>{}</em></span></span>", symbol(product), product)

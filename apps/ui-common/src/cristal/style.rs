@@ -874,7 +874,7 @@ fn background(c: &mut Computed, v: &str, u: &Units) -> bool {
     if v != "none" {
         for one in split(v, ',') {
             let mut l = Layer { image: Image::Url("".into()), size: BgSize::Auto, pos: (Len::ZERO, Len::ZERO), repeat: true };
-            let (mut img, mut pos) = (false, String::new());
+            let (mut img, mut pos, mut size) = (false, String::new(), String::new());
             let one = one.replace("/ ", "/").replace(" /", "/");
             for w in words(&one) {
                 if let Some(i) = image(w, u, c.color) {
@@ -886,7 +886,12 @@ fn background(c: &mut Computed, v: &str, u: &Units) -> bool {
                     l.repeat = false;
                 } else if let Some((p, s)) = w.split_once('/') {
                     pos = format!("{pos} {p}");
+                    size = s.into();
                     l.size = bg_size(s, u);
+                } else if !size.is_empty() && !size.contains(' ') && (w == "auto" || length(w, u).is_some()) {
+                    // « / 300% 100% » : la hauteur suit la largeur.
+                    size = format!("{size} {w}");
+                    l.size = bg_size(&size, u);
                 } else if w != "none" {
                     pos = format!("{pos} {w}");
                 }
@@ -1513,6 +1518,13 @@ mod tests {
     use super::*;
 
     const U: Units = Units { k: 2.0, em: 10.0, ch: 5.0, cqw: 3.0, vw: 1.0, vh: 1.0 };
+
+    #[test]
+    fn un_fond_a_deux_dimensions() {
+        let size = |v: &str| { let mut c = Computed::root(1.0); assert!(background(&mut c, v, &U)); c.layers[0].size.clone() };
+        assert_eq!(size("linear-gradient(red,red) 0 0/300% 50% no-repeat"), BgSize::Size(length("300%", &U), length("50%", &U)));
+        assert_eq!(size("linear-gradient(red,red) center/10px no-repeat"), BgSize::Size(length("10px", &U), None));
+    }
 
     #[test]
     fn longueurs() {
