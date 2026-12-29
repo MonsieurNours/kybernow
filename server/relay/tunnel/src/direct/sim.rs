@@ -117,6 +117,8 @@ struct World {
     default: Path,
     /// Paires d'adresses publiques coupées, dans les deux sens.
     cut: HashSet<(IpAddr, IpAddr)>,
+    /// D'où, vers où : muet ce temps, à partir du premier paquet qui passe.
+    blinks: HashMap<(IpAddr, IpAddr), (Duration, Option<Instant>)>,
     /// Appareils d'où rien ne sort en UDP.
     muted: HashSet<IpAddr>,
     due: BinaryHeap<Due>,
@@ -195,6 +197,11 @@ impl Internet {
         }
     }
 
+    /// Le prochain paquet de `a` vers `b` se perd, et ceux qui le suivent de près.
+    pub fn blink(&self, a: IpAddr, b: IpAddr, span: Duration) {
+        self.world.lock().unwrap().blinks.insert((a, b), (span, None));
+    }
+
     /// Les paires (d'où, vers où) vues sur Internet, une fois chacune.
     pub fn seen(&self) -> Vec<(SocketAddr, SocketAddr)> {
         self.world.lock().unwrap().seen.clone()
@@ -247,6 +254,11 @@ fn travel(w: &mut World, from: SocketAddr, to: SocketAddr, bytes: &[u8]) {
     }
     *w.between.entry(pair).or_default() += 1;
     let p = w.paths.get(&pair).copied().unwrap_or(w.default);
+    if let Some((span, since)) = w.blinks.get_mut(&pair)
+        && since.get_or_insert_with(Instant::now).elapsed() < *span
+    {
+        return;
+    }
     if w.cut.contains(&pair) || random() < p.loss || (p.mtu != 0 && bytes.len() > p.mtu) {
         return;
     }

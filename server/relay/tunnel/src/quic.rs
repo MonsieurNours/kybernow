@@ -28,22 +28,20 @@ pub const DATAGRAM_SEND_BUFFER: usize = 1024 * 1024;
 /// File de réception des datagrammes.
 pub const DATAGRAM_RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
 
-/// Place demandée pour chaque sens d'un socket UDP du tunnel.
-const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
+/// Place demandée pour ce qu'un socket UDP du tunnel reçoit.
+const RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
 
 /// Fait de la place aux grosses images : à 60 Mbit/s, une image arrive d'un coup,
 /// et le système en jetait des paquets quand le programme tardait un peu. Chaque
 /// système a son plafond ; on prend ce qu'il donne, jamais moins qu'avant.
+/// L'envoi garde la place du système : plus grande, l'image y prendrait du retard
+/// sur une ligne trop étroite, au lieu de le dire.
 pub(crate) fn roomy(socket: std::net::UdpSocket) -> std::net::UdpSocket {
     let s = socket2::SockRef::from(&socket);
-    let sizes = || std::iter::successors(Some(SOCKET_BUFFER), |n| Some(n / 2)).take(5);
     let had = s.recv_buffer_size().unwrap_or(0);
-    let _ = sizes().take_while(|n| *n > had).find(|n| s.set_recv_buffer_size(*n).is_ok());
-    let had = s.send_buffer_size().unwrap_or(0);
-    let _ = sizes().take_while(|n| *n > had).find(|n| s.set_send_buffer_size(*n).is_ok());
+    let _ = std::iter::successors(Some(RECEIVE_BUFFER), |n| Some(n / 2)).take(5).take_while(|n| *n > had).find(|n| s.set_recv_buffer_size(*n).is_ok());
     // Un plafond ne se dit pas : seule la taille relue compte.
-    let kib = |n: std::io::Result<usize>| n.unwrap_or(0) / 1024;
-    log::info!("socket du tunnel : {} Kio en réception, {} en envoi", kib(s.recv_buffer_size()), kib(s.send_buffer_size()));
+    log::info!("socket du tunnel : {} Kio en réception", s.recv_buffer_size().unwrap_or(0) / 1024);
     socket
 }
 
@@ -167,6 +165,7 @@ mod tests {
         let (r, w) = (s.recv_buffer_size().unwrap(), s.send_buffer_size().unwrap());
         let wide = roomy(std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
         let s = socket2::SockRef::from(&wide);
-        assert!(s.recv_buffer_size().unwrap() > r && s.send_buffer_size().unwrap() > w);
+        assert!(s.recv_buffer_size().unwrap() > r);
+        assert_eq!(s.send_buffer_size().unwrap(), w, "l'envoi comme avant");
     }
 }
