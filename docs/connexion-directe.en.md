@@ -93,7 +93,7 @@ Measured in simulation on 29 December 2026, with Kyber's versions of quinn, pict
 ### To direct: prove it
 
 1. **Echoes**, for a second and a half, through both paths, at the **real size** of the picture's packets. The round trip must be at least 2 ms shorter, with **no loss** on the direct path.
-2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first step that loses a packet, or that makes either path's round trip 10 ms longer: we then stay on the relay. When nothing is lost, a step that only made the round trip longer is done once more (two in all): a hiccup of the device goes away, a full line does not. A network that throttles UDP shows here, or during the trial that follows.
+2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first step that loses a packet, or that makes either path's round trip 10 ms longer: we then stay on the relay. When nothing is lost, a step that only made the round trip longer is done once more (two in all): a hiccup of the device goes away, a full line does not. The last packets have 250 ms to arrive before they count as lost; past 60 ms, the step was longer. A network that throttles UDP shows here, or during the trial that follows.
 3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread over 20 to 52 ms: this queue always has an end, otherwise a large picture would stay late in it for the whole session. The wait follows the measured gap between the two paths, plus half and 60 ms, limited in time (300 ms) and in memory (2 MiB).
 4. **On trial**, the first five seconds of moving picture: any loss, or a round trip that grows by 10 ms (or by a quarter of what the direct path gains, if that is more) without the relay's doing the same, and the relay takes over. If both grow, it is the device or the line they share: going back would not help.
 
@@ -105,7 +105,7 @@ Its connection stays open for the whole session.
 
 - **Intended**: setting turned off, PyroWave, relay better by 10 ms for 2 seconds. The picture waits for the difference between the two paths: 47 to 71 ms measured for a relay at 45 ms. It is short, it is not “without a stall”.
 - **It loses**: three packets lost in ten seconds, unless the relay was losing as many just before.
-- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Everything moves to the relay at once, three pictures at most are sent again, spread out, and the channel closes: the app will look for another.
+- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Nor is a single lost beat a silence: on a still screen, it is sent again right away, and the second one decides. Everything then moves to the relay at once, three pictures at most are sent again, spread out, and the channel closes: the app will look for another.
 - **Both go silent** (a phone's Wi-Fi pausing): this is not a failure. Nothing changes and nothing is counted.
 
 After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network.
@@ -248,7 +248,7 @@ At **60 Mbit/s**, the bench showed two faults in the tunnel, fixed since:
 | Direct: median delay | 36 to 37 ms | 10 to 12 ms, no stall, in three runs |
 | The same Kyber without the tunnel, on the direct path | | 10 to 11 ms |
 
-- The app and the Station left their sockets the room the system gives: a large picture overflowed it. The tunnel asks for 4 MiB, and the log says what it got. Linux's cap (`net.core.rmem_max`, 208 KiB) is enough here.
+- The app and the Station left their sockets the room the system gives: a large picture overflowed it. The tunnel asks for 4 MiB for what it receives, and the log says what it got. Sending keeps the system's room: with more, the picture would fall behind in it on a line that is too narrow. Linux's cap (`net.core.rmem_max`, 208 KiB) is enough here.
 - The queue of the move to the direct path never emptied under a large picture.
 
 **What this does not tell**: one of the four fixed runs through the relay still stalled, with no packet dropped; the cause is not known, and the machine carrying the VM was very busy. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.

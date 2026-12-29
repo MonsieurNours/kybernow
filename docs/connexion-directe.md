@@ -93,7 +93,7 @@ Mesuré en simulation le 29 décembre 2026, avec les versions de quinn de Kyber,
 ### Vers le direct : le prouver
 
 1. **Les échos**, une seconde et demie, par les deux chemins, à la **taille réelle** des paquets de l'image. Il faut un aller-retour plus court d'au moins 2 ms et **aucune perte** sur le direct.
-2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'à **la moitié** du débit de l'image du moment. Elle s'ajoute à l'image, qui continue par le relais : aller jusqu'au débit entier demanderait une ligne montante deux fois trop grande. Elle s'arrête au premier palier qui perd un paquet, ou qui allonge de 10 ms l'aller-retour de l'un ou l'autre chemin : on reste alors sur le relais. Quand rien n'est perdu, un palier qui n'a fait qu'allonger l'aller-retour se refait une fois (deux en tout) : un à-coup de l'appareil passe, une ligne pleine non. Un réseau qui bride l'UDP se voit ici, ou pendant l'essai qui suit.
+2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'à **la moitié** du débit de l'image du moment. Elle s'ajoute à l'image, qui continue par le relais : aller jusqu'au débit entier demanderait une ligne montante deux fois trop grande. Elle s'arrête au premier palier qui perd un paquet, ou qui allonge de 10 ms l'aller-retour de l'un ou l'autre chemin : on reste alors sur le relais. Quand rien n'est perdu, un palier qui n'a fait qu'allonger l'aller-retour se refait une fois (deux en tout) : un à-coup de l'appareil passe, une ligne pleine non. Les derniers paquets ont 250 ms pour arriver avant de compter comme perdus ; après 60 ms, le palier s'est allongé. Un réseau qui bride l'UDP se voit ici, ou pendant l'essai qui suit.
 3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés sur 20 à 52 ms : cette file a toujours une fin, sinon une grosse image y resterait en retard pour toute la session. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 60 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
 4. **À l'essai**, les cinq premières secondes d'image qui bouge : la moindre perte, ou un aller-retour qui s'allonge de 10 ms (ou du quart de ce que le direct fait gagner, si c'est plus) sans que celui du relais en fasse autant, et le relais reprend. Si les deux s'allongent, c'est l'appareil ou la ligne qu'ils partagent : revenir n'arrangerait rien.
 
@@ -105,7 +105,7 @@ Sa connexion reste ouverte pendant toute la session.
 
 - **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
 - **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant.
-- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. Tout passe aussitôt au relais, trois images au plus sont renvoyées, étalées, et le canal se ferme : l'app en cherchera un autre.
+- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, trois images au plus sont renvoyées, étalées, et le canal se ferme : l'app en cherchera un autre.
 - **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
 Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé.
@@ -248,7 +248,7 @@ Puis avec **le vrai transport de Kyber** (`tools/retard-reseau/reel`, sa file bo
 | En direct : retard médian | 36 à 37 ms | 10 à 12 ms, sans arrêt, en trois passages |
 | Le même Kyber sans tunnel, sur le trajet du direct | | 10 à 11 ms |
 
-- L'app et la Station laissaient à leurs sockets la place que donne le système : une grosse image y débordait. Le tunnel en demande 4 Mio, et le journal dit ce qu'il a obtenu. Le plafond de Linux (`net.core.rmem_max`, 208 Kio) suffit ici.
+- L'app et la Station laissaient à leurs sockets la place que donne le système : une grosse image y débordait. Le tunnel en demande 4 Mio en réception, et le journal dit ce qu'il a obtenu. L'envoi garde la place du système : plus grande, l'image y prendrait du retard sur une ligne trop étroite. Le plafond de Linux (`net.core.rmem_max`, 208 Kio) suffit ici.
 - La file du passage au direct ne se vidait jamais sous une grosse image.
 
 **Ce que cela ne dit pas** : un des quatre passages corrigés par le relais s'est encore arrêté, sans paquet jeté ; la cause n'est pas connue, et la machine qui portait la VM était très chargée. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
