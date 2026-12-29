@@ -24,14 +24,14 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::console::ConsoleError;
+use crate::console::{Answer, ConsoleError};
 use crate::direct::{Miss, Pilot, Road};
 use crate::i18n::{self, Lang, tr};
 
 pub use kybernow_tunnel::lookup::CodeLookup;
 pub use kybernow_tunnel::{DEFAULT_RELAY, RelayAddr, Transport, TunnelError};
 
-use kybernow_tunnel::direct::DirectError;
+use kybernow_tunnel::direct::{DirectError, Offer};
 use kybernow_tunnel::direct::link::Way as DirectWay;
 use kybernow_tunnel::{ClientConfig, ConsoleTarget, LocalListener, Tunnel as KyTunnel};
 
@@ -616,10 +616,14 @@ impl RelayTunnel {
         Ok(addr)
     }
 
+    fn in_direct(&self) -> bool {
+        self.0.tunnel.direct_way() == Some(DirectWay::Direct)
+    }
+
     /// Le chemin en ce moment : relais en QUIC ou en TCP, allers-retours.
     pub fn route_info(&self) -> RouteInfo {
         let s = self.0.tunnel.stats();
-        let direct = self.0.tunnel.direct_way().is_some_and(|w| matches!(w, DirectWay::Direct | DirectWay::Doubt));
+        let direct = self.in_direct();
         RouteInfo {
             transport: match s.transport {
                 _ if direct => RouteTransport::DirectAway,
@@ -636,7 +640,7 @@ impl RelayTunnel {
     /// La Station est là : chez le relais, ou au bout du chemin direct
     /// pendant que le relais redémarre.
     pub fn station_online(&self) -> bool {
-        self.0.tunnel.station_online() || self.0.tunnel.direct_way().is_some_and(|w| matches!(w, DirectWay::Direct | DirectWay::Doubt))
+        self.0.tunnel.station_online() || self.in_direct()
     }
 
     /// Limite les paquets de Kyber à ce qui tient sur les deux chemins : à
@@ -662,6 +666,9 @@ impl RelayTunnel {
     }
 }
 
+/// Ce que signe la clé de l'appareil pour demander le direct.
+const DIRECT_CONTEXT: &str = "kn-direct/1";
+
 /// Ce que le pilote conduit : le vrai tunnel, et Admin au bout.
 struct TunnelRoad {
     tunnel: KyTunnel,
@@ -669,17 +676,28 @@ struct TunnelRoad {
 }
 
 impl Road for TunnelRoad {
-    fn connect(&self) -> std::pin::Pin<Box<dyn Future<Output = Result<(), Miss>> + Send + '_>> {
-        Box::pin(async {
+    fn connect(&self, kbps: u32) -> std::pin::Pin<Box<dyn Future<Output = Result<(), Miss>> + Send + '_>> {
+        Box::pin(async move {
             let ask = self.tunnel.direct_ask().await.map_err(|_| Miss::Impossible)?;
             let console = self.console.clone();
-            let offer = tokio::task::spawn_blocking(move || console.direct_offer(&ask)).await.map_err(|_| Miss::Impossible)?;
-            let offer = offer.map_err(|e| match e {
-                ConsoleError::Http { status: 403 | 429, .. } => Miss::Later,
-                ConsoleError::Http { status: 404 | 405, .. } => Miss::NotAllowed,
-                _ => Miss::Impossible,
-            })?;
-            match self.tunnel.direct_connect(&offer).await {
+            let offer = tokio::task::spawn_blocking(move || {
+                let body = serde_json::to_value(&ask).map_err(|_| Miss::Impossible)?;
+                match console.signed_call(DIRECT_CONTEXT, "POST", "api/stream/direct", Some(&body), Duration::from_secs(6)) {
+                    Ok(Answer::Ok(r)) => r.into_json::<Offer>().map_err(|_| Miss::Impossible),
+                    Ok(Answer::Refused(r)) => Err(match (r.status, r.body.get("code").and_then(|c| c.as_str())) {
+                        (404 | 405, _) | (403, Some("direct_off" | "bad_proof")) => Miss::NotAllowed,
+                        (403, _) => Miss::Later,
+                        (429, _) => Miss::Busy,
+                        _ => Miss::Impossible,
+                    }),
+                    // Une Station d'avant ne donne pas de défi.
+                    Err(ConsoleError::Http { status: 404 | 405, .. }) => Err(Miss::NotAllowed),
+                    Err(_) => Err(Miss::Later),
+                }
+            })
+            .await
+            .map_err(|_| Miss::Impossible)??;
+            match self.tunnel.direct_connect(&offer, kbps).await {
                 Ok(_) => Ok(()),
                 Err(DirectError::NotBetter) => Err(Miss::NotWorth),
                 Err(DirectError::Refused | DirectError::Closed) => Err(Miss::Later),
@@ -697,7 +715,7 @@ impl Road for TunnelRoad {
     }
 
     fn up(&self) -> bool {
-        self.tunnel.direct_way().is_some_and(|w| !matches!(w, DirectWay::Ended(_)))
+        self.tunnel.direct_way().is_some_and(|w| w == DirectWay::Direct)
     }
 
     fn address(&self) -> Option<std::net::IpAddr> {

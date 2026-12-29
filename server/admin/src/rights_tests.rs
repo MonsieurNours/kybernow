@@ -20,6 +20,8 @@ use crate::relay::Via;
 use crate::rights::{self, Role};
 use crate::routes::{Need, ROUTES, Route};
 
+#[path = "access_tests.rs"]
+mod access;
 #[path = "idle_tests.rs"]
 mod idle;
 #[path = "wake_tests.rs"]
@@ -50,7 +52,7 @@ fn empty_station() -> Station {
     Station { s, dir }
 }
 
-fn info(id: &str, name: &str) -> DeviceInfo {
+pub(crate) fn info(id: &str, name: &str) -> DeviceInfo {
     DeviceInfo { id: id.into(), name: name.into(), kind: Some("tablet".into()), os: None, app: None }
 }
 
@@ -161,7 +163,7 @@ pub(crate) fn account(s: &AppState, k: &Signer, device: &str, rights: &[Right]) 
     proven(crate::accounts::token_headers(s, k, "acc_lea", device, rights), &DeviceKey::from_seed(&seed).unwrap())
 }
 
-fn proven(mut h: HeaderMap, key: &DeviceKey) -> HeaderMap {
+pub(crate) fn proven(mut h: HeaderMap, key: &DeviceKey) -> HeaderMap {
     let proof = key.station_proof(crate::accounts::bearer(&h).unwrap());
     h.insert(STATION_HEADER, proof.parse().unwrap());
     h
@@ -1701,19 +1703,23 @@ async fn un_compte_recree_n_est_plus_note_retire() {
     assert!(!s.pending_access.waiting());
 }
 
-/// Bloquer un compte qui a plusieurs appareils : Kyber est interrogé une fois.
+/// Bloquer un compte qui a plusieurs appareils : le compte
+/// est coupé une fois, sans rien demander à Kyber d'abord.
 #[tokio::test]
-async fn bloquer_un_compte_demande_les_sessions_une_fois() {
+async fn bloquer_un_compte_le_coupe_une_fois() {
     let (st, k) = station_with_accounts();
     let s = &st.s;
-    let kyber = fake_kyber(&st).await;
+    let mut kyber = fake_kyber(&st).await;
     for device in ["dev-1", "dev-2", "dev-3"] {
         call(s, Path::Lan, &Method::GET, "/api/lend", &account(s, &k, device, &FULL), "").await;
     }
     let before = kyber.asked.load(Ordering::SeqCst);
     let uri = format!("/api/account/access/{}/block", crate::accounts::entry_id("acc_lea", "dev-1"));
     assert_eq!(call(s, Path::Lan, &Method::POST, &uri, &admin_cookie(s), r#"{"blocked":true,"account":true}"#).await.0, StatusCode::OK);
-    assert_eq!(kyber.asked.load(Ordering::SeqCst) - before, 1);
+    assert_eq!(kyber.asked.load(Ordering::SeqCst), before);
+    assert_eq!(kyber.closed().await.0, crate::accounts::kyber_user("acc_lea"));
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(kyber.closed.try_recv().is_err());
 }
 
 /// Une app qui rejoue son invitation sans s'être servie de l'accès reçu

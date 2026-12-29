@@ -1,21 +1,19 @@
-//! Les titres des ordinateurs (docs/titres.md), par le cœur : la copie de cet appareil, relue après chaque réponse d'un
-//! ordinateur, et ce que devient le titre choisi.
+//! Les titres des ordinateurs (docs/titres.md) : la copie de cet appareil, lue par `kybernow_ui::titles::Shelves`, et ce que
+//! devient le titre choisi.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use kybernow_core::console::{Console, Info};
-use kybernow_core::titles::{self, Shelf, Store, Synced};
+use kybernow_ui::titles::Shelves;
 
-use crate::titles::TitleRow;
+fn store() -> &'static Shelves {
+    static STORE: OnceLock<Shelves> = OnceLock::new();
+    STORE.get_or_init(|| Shelves::new(crate::model::Store::dir().join("titles")))
+}
 
-/// Une session s'ouvre : les images attendent la prochaine réponse de l'ordinateur.
-pub static HOLD: AtomicBool = AtomicBool::new(false);
-
-fn store() -> &'static Store {
-    static STORE: OnceLock<Store> = OnceLock::new();
-    STORE.get_or_init(|| Store::new(crate::model::Store::dir().join("titles")))
+/// Une session s'ouvre ou se ferme : les images attendent.
+pub fn hold(on: bool) {
+    store().hold(on);
 }
 
 /// Au lancement, et quand un ordinateur est retiré : seuls restent ceux de l'app.
@@ -25,40 +23,26 @@ pub fn keep_only(hosts: &[crate::model::Host]) {
 
 /// Les lignes d'un ordinateur dans l'app, et ce qu'elles ne montrent pas.
 pub fn show(app: &mut crate::app::App, host: &str) {
-    app.titles.insert(host.to_string(), rows(host));
-    match store().load(host).filter(|t| t.show && t.can_launch).and_then(|t| t.note(kybernow_core::i18n::current())) {
+    let (shown, rows, note) = store().rows(host);
+    app.shelves.insert(host.to_string(), shown);
+    app.titles.insert(host.to_string(), rows);
+    match note {
         Some(note) => app.title_notes.insert(host.to_string(), note),
         None => app.title_notes.remove(host),
     };
 }
 
-/// Les lignes d'un ordinateur, d'après la copie de cet appareil.
-fn rows(host: &str) -> Vec<TitleRow> {
-    let lang = kybernow_core::i18n::current();
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let list = store().load(host);
-    let Shelf::Ready { .. } = titles::shelf(list.as_ref(), 0) else { return Vec::new() };
-    list.filter(|t| t.can_launch)
-        .map(|t| {
-            t.titles
-                .iter()
-                .map(|x| TitleRow {
-                    id: x.id.clone(),
-                    name: x.name.clone(),
-                    detail: format!("{} · {}", x.source.text(lang), titles::opened_text(x.opened, now, kybernow_ui::time::utc_offset(), lang)),
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+/// L'étoile d'un titre.
+pub fn favourite(console: &Console, host: &str, id: &str, on: bool) {
+    if let Err(e) = store().favourite(console, host, id, on) {
+        log::info!("titres : favori pas gardé ({e})");
+    }
 }
 
 /// Après une réponse de l'ordinateur, hors du fil de l'interface. Vrai : les lignes ont changé.
 pub fn sync(console: &Console, host: &str, info: &Info) -> bool {
-    match store().sync(console, host, info, &|| !HOLD.load(Ordering::Relaxed)) {
-        Ok(s) => s != Synced::Same,
-        Err(e) => {
-            log::info!("titres : liste pas relue ({e})");
-            false
-        }
-    }
+    store().sync(console, host, info).unwrap_or_else(|e| {
+        log::info!("titres : liste pas relue ({e})");
+        false
+    })
 }

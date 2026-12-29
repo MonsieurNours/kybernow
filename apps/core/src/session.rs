@@ -671,7 +671,7 @@ pub trait Platform: Send + Sync {
     fn on_direct(&self, _state: crate::direct::DirectState) {}
     /// L'avis bref du changement de chemin, dans la langue de l'app, une fois
     /// par session chacun : « Connexion directe : l'image arrive {n} ms plus
-    /// tôt. », « La session passe par le relais, sans coupure. »
+    /// tôt. », « La session passe par le relais. »
     fn on_direct_notice(&self, _text: &str) {}
     /// Par le relais : la session finit parce que l'ordinateur n'est pas
     /// joignable hors de chez soi, juste avant [`Self::on_ending`] :
@@ -3863,13 +3863,21 @@ impl Worker {
         if !info.allowed {
             info!("connexion directe : pas permise ({})", info.reason.as_deref().unwrap_or("?"));
         }
-        self.direct = Some(tunnel.direct(console.clone(), self.params.direct));
+        self.direct = Some(tunnel.direct(console.clone(), self.direct_wanted()));
         self.follow_direct();
+    }
+
+    /// PyroWave reste sur le relais : ses débits ne laissent aucune marge.
+    fn direct_wanted(&self) -> bool {
+        self.params.direct && self.effective().codec != Codec::PyroWave
     }
 
     /// Ce que devient la connexion directe : l'état, le chemin, l'avis.
     fn follow_direct(&mut self) {
-        let Some(state) = self.direct.as_ref().map(|d| d.state()) else { return };
+        let wanted = self.direct_wanted();
+        let Some(pilot) = &self.direct else { return };
+        pilot.set(wanted);
+        let state = if self.params.direct && !wanted { crate::direct::DirectState::PyroWave } else { pilot.state() };
         if self.direct_said == Some(state) {
             return;
         }
@@ -3922,6 +3930,8 @@ impl Worker {
         }
         if self.last_route.as_ref().is_none_or(|r| r.transport != route.transport) {
             info!("chemin : {}", route.transport.label(Lang::Fr));
+            // Un aller-retour plus long n'est pas un réseau chargé.
+            self.adaptive.new_path();
         }
         self.last_route = Some(route.clone());
         self.platform.on_route(&route);
@@ -4737,9 +4747,7 @@ impl Worker {
                 Ok(Msg::Resized(mode, result)) => self.resized(mode, result),
                 Ok(Msg::SetDirect(on)) => {
                     self.params.direct = on;
-                    if let Some(d) = &self.direct {
-                        d.set(on);
-                    }
+                    self.follow_direct();
                 }
                 Ok(Msg::SetHdr(hdr)) => {
                     if self.guest.is_none() && self.params.settings.hdr != hdr {
@@ -4880,6 +4888,9 @@ impl Worker {
                 second.hdr = self.streaming.is_some() && self.stream_hdr.iter().any(|h| *h);
                 second.lowered = self.lowered;
                 second.target = self.stats_target();
+                if let (Some(d), Some(t)) = (&self.direct, &second.target) {
+                    d.bitrate(t.bitrate);
+                }
                 *self.last_latency.lock().unwrap() = second.latency_ms;
                 self.platform.on_latency(second.latency_ms);
                 if self.direct.is_some()

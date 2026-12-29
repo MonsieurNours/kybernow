@@ -5,6 +5,7 @@
 //! Une Station et un cœur de démonstration répondent aux demandes de l'app, aux délais des maquettes.
 
 mod hors_ecran;
+mod parcours;
 
 use crate::appli::{Ask, Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
 use crate::cristal::{Screen, Window};
@@ -190,6 +191,11 @@ enum Reply {
     Image,
     Awake(bool),
     Ask(bool),
+    Found(Vec<crate::vues::accueil::Computer>),
+    /// Le relais tapé ne répond pas.
+    Relay,
+    /// La vue suivante, ou l'erreur de celle-ci.
+    Step(Option<crate::vues::parcours::View>, &'static str),
 }
 
 struct Show<'a> {
@@ -220,9 +226,11 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         None => (t.id.clone(), None),
     };
     let (scene, s) = script(bench, &id)?;
-    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, _ => return Err("pas encore dans la vitrine".into()) };
+    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
-    let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k: t.k, reduced: false };
+    // La console portable se dessine en 1728 × 1080, réduits à son écran.
+    let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
+    let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k, reduced: false };
     if !views.iter().any(|v| v.0 == screen) {
         views.push((screen, Window::new(SHEET, screen)));
     }
@@ -230,10 +238,10 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     win.reset();
     // Le banc compare aussi les images d'un mouvement.
     win.exact = crate::cristal::Exact::Always;
-    let mut ui = Ui::new(place, t.size, world(data, t.english, place));
+    let mut ui = Ui::new(place, size, world(data, t.english, place));
     ui.dark = t.dark || place != Place::Desk;
     ui.block.set_dark(ui.dark);
-    ui.block.set_surface(t.size.0 as f64, t.size.1 as f64, t.k as f64);
+    ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
     let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place };
     p.frame(false);
@@ -285,6 +293,13 @@ impl Show<'_> {
                 self.replies.push(if s == Stage::Connecting { (t + 560.0, Reply::Stage(Stage::FirstImages)) } else { (t + if self.titled { 727.0 } else { 710.0 }, Reply::Image) });
                 self.ui.stage(s)
             }
+            Reply::Relay => if let Some(f) = self.ui.step_form() { f.relay_state = crate::vues::parcours::RelayState::Silent },
+            Reply::Found(l) => if let Some(f) = self.ui.step_form() { (f.searching, f.found) = (false, l) },
+            Reply::Step(v, error) => {
+                let Some(f) = self.ui.step_form() else { return };
+                f.searching = false;
+                match v { Some(v) => { let f = f.clone(); self.ui.show_step(v, f, false) } None => self.ui.step_failed(error.into()) }
+            }
             Reply::Image => self.ui.first_image(),
             Reply::Awake(on) => {
                 if on {
@@ -324,6 +339,7 @@ impl Show<'_> {
             Order::Cancel | Order::StopWaking => self.replies.clear(),
             Order::Wake { .. } => self.replies = vec![(t + if self.deaf { 3400.0 } else { 2800.0 }, Reply::Awake(!self.deaf))],
             Order::StopDisplay => self.ui.session_over(),
+            Order::Step { act, value } => parcours::obey(self, &act, &value),
             // Une page d'une autre partie de l'app : pas encore dans la vitrine.
             Order::Page { name, .. } => self.lost = Some(name),
             Order::GiveBack { .. } => self.ui.world.machines.retain(|m| m.role == Role::Host),
@@ -388,6 +404,8 @@ impl Show<'_> {
             }
             "attend" => self.advance(v.parse().map_err(|_| "attente")?),
             "situ" => self.situation(v)?,
+            "js" if v.starts_with("qPar.") => parcours::pose(self, v)?,
+            "js" if v.contains(".q-app input") => { parcours::fill(self, v); self.frame(false); }
             // Une commande des maquettes, sans équivalent à l'écran : seules celles qui ne changent rien passent.
             "js" if v.starts_with("Session.active?.etat") || v.starts_with("document.dispatchEvent") || v.contains("scrollLeft") => {}
             "js" if v.starts_with("PARC.teinte.main=") => { self.ui.world.machines[0].tint = if v.contains("glacier") { Tint::Glacier } else { Tint::Spectre } }
@@ -407,6 +425,8 @@ impl Show<'_> {
         let (dark, block_scale) = (self.ui.dark, self.win.screen().k);
         let mut w = world(self.data, crate::i18n::english(), self.place);
         let mut show = 0;
+        // « Tout voir », ouvert d'emblée (console portable).
+        if k == "tout" { self.ui.at(self.now); self.ui.open_all(); self.frame(false); return Ok(()) }
         match k {
             "normal" => { let t = self.ui.world.machines[0].tint; w.machines[0].tint = t; }
             "vide" => w.machines[0].titles = Titles::Empty,
@@ -436,6 +456,8 @@ impl Show<'_> {
         self.slab = self.gl.slab();
         self.win.reset();
         self.frame(false);
+        // Les maquettes changent de situation sans rejouer le mouvement du foyer : le bloc y reste droit.
+        if self.place != Place::Desk && !matches!(k, "normal") { self.ui.straighten() }
         Ok(())
     }
 
@@ -498,8 +520,8 @@ fn machine(c: &Value, d: &Value, list: usize) -> Machine {
         profile: Some(list.min(1)),
         thumb: Some(img(&format!("v-{}", s("image")))),
         picture: Some(img(&s("image"))),
-        waker: None,
         titles: Titles::Ready(titles),
+        ..Machine::default()
     }
 }
 
@@ -525,5 +547,6 @@ fn world(d: &Value, _english: bool, place: Place) -> World {
         account: Some((d["personne"].as_str().unwrap().into(), d["courriel"].as_str().unwrap().into())),
         recent: ["ti:main:valrouge", "pc:studio", "rg:computer:image:codec"].map(String::from).to_vec(),
         settings: SETTINGS.iter().flat_map(|(p, s, l)| l.split(' ').map(move |i| (*p, *s, i))).collect(),
+        ..World::default()
     }
 }

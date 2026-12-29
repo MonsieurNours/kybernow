@@ -46,7 +46,7 @@ impl Accounts {
             }
             let gone = self.watch.0.lock().unwrap_or_else(|e| e.into_inner()).remove(&(device, station.clone()));
             if let Some(g) = gone {
-                self.stations.send(&station, Msg::AccessCheck { account: Some(g.public) });
+                self.stations.send(&station, Msg::AccessCheck { account: Some(g.public), at: now });
             }
         }
     }

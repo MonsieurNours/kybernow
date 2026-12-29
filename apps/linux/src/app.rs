@@ -1436,6 +1436,10 @@ pub struct SessionUi {
     /// La première image : l'image seule à partir d'elle ; sans elle, une
     /// fin sur erreur est un échec de la connexion.
     pub opened_at: Option<Instant>,
+    /// La première image, réduite : la plongée s'ouvre dessus quand l'ordinateur n'en a pas encore laissé.
+    pub first_picture: Option<std::sync::Arc<tiny_skia::Pixmap>>,
+    /// La taille des images de l'écran principal : la plongée finit là où la vidéo se pose.
+    pub picture_size: Option<(u32, u32)>,
     /// Écrans pris par la session (multi-écrans), tels que le cœur les a
     /// annoncés : 1 tant qu'il ne l'a pas fait. Le même compte partout : les
     /// statistiques de la barre, la dernière session (docs/link-ui.md,
@@ -1534,6 +1538,8 @@ pub struct SessionUi {
     pub shortcuts: bool,
     pub shortcuts_reminded: bool,
     pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
+    /// La Station a redémarré pendant cette connexion : si l'image n'arrive toujours pas, l'échec le dit.
+    pub restarted: bool,
 }
 
 impl SessionUi {
@@ -1619,6 +1625,8 @@ impl SessionUi {
             started: Instant::now(),
             ending_since: None,
             opened_at: None,
+            first_picture: None,
+            picture_size: None,
             screens: 1,
             expected_screens,
             keep_sound: false,
@@ -1665,6 +1673,7 @@ impl SessionUi {
             shortcuts: false,
             shortcuts_reminded: false,
             reminder: None,
+            restarted: false,
         }
     }
 
@@ -1823,6 +1832,8 @@ pub struct AddState {
     pub code: String,
     /// Stations à qui le code a été présenté : (nom, adresse).
     pub asked: Vec<(String, String)>,
+    /// L'adresse du seul ordinateur à qui montrer le code : celui que l'on a choisi. `None` : à personne.
+    pub only: Option<String>,
     pub address: String,
     /// L'adresse MAC en cours de saisie (`AddStep::Mac`).
     pub mac: String,
@@ -1980,6 +1991,27 @@ pub enum Section {
 }
 
 impl Section {
+    /// Son nom dans la recherche de l'accueil (`kybernow_ui::appli::World::settings`).
+    const KEYS: [(Section, &'static str); 11] = [
+        (Section::Profile, "profile"),
+        (Section::Picture, "picture"),
+        (Section::Sound, "sound"),
+        (Section::Controls, "controls"),
+        (Section::Network, "network"),
+        (Section::Station, "station"),
+        (Section::Titles, "titles"),
+        (Section::App, "app"),
+        (Section::Accounts, "accounts"),
+        (Section::Shortcuts, "shortcuts"),
+        (Section::Gamepads, "gamepads"),
+    ];
+    pub fn key(self) -> &'static str {
+        Section::KEYS.iter().find(|k| k.0 == self).map_or("", |k| k.1)
+    }
+    pub fn parse(key: &str) -> Option<Section> {
+        Section::KEYS.iter().find(|k| k.1 == key).map(|k| k.0)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Section::Profile => tr("Profil", "Profile"),
@@ -2638,6 +2670,8 @@ pub enum Action {
     /// Le panneau du journal fermé (« Terminé ») : le dépôt pas encore ouvert est retiré.
     JournalClose,
     OpenUrl(String),
+    /// L'étoile d'un titre (`titles::Store::set_favourite`, hors du fil de l'interface).
+    Favourite { host: String, title: String, on: bool },
     Minimize,
     Maximize,
     Quit,
@@ -2763,11 +2797,16 @@ pub struct App {
     /// Fenêtre plein écran, agrandie (bureau).
     pub fullscreen: bool,
     pub maximized: bool,
-    /// Moins d'animations (`KYBERNOW_REDUCE_MOTION=1`).
+    /// Contraste fort et textes agrandis, demandés par le bureau.
+    pub desk_contrast: bool,
+    pub desk_text: f32,
+    /// Moins d'animations (demandé par le bureau, ou `KYBERNOW_REDUCE_MOTION=1`).
     pub reduce_motion: bool,
     /// Le nom de cet appareil pour Admin (« Steam Deck », nom de la machine).
     pub device_name: String,
     /// KyberNow Link OS : ce que l'app sait de l'OS (`None` ailleurs).
+    /// Le bureau est en thème clair.
+    pub desk_light: bool,
     pub os: Option<OsInfo>,
     pub setup: SetupState,
     /// Rubrique des réglages de l'appareil.
@@ -2796,6 +2835,8 @@ pub struct App {
     pub shortcuts_settings: bool,
     /// Les titres de chaque ordinateur (docs/titres.md).
     pub titles: HashMap<String, Vec<crate::titles::TitleRow>>,
+    /// Leur rangée à l'accueil : cachée, en lecture, vide ou prête.
+    pub shelves: HashMap<String, crate::titles::Shown>,
     /// Ce que cette liste ne montre pas (trop de titres), par ordinateur.
     pub title_notes: HashMap<String, String>,
     /// Le titre à ouvrir avec la prochaine session de cet ordinateur.
@@ -3033,6 +3074,7 @@ impl App {
                 step: AddStep::Code,
                 code: String::new(),
                 asked: Vec::new(),
+                only: None,
                 address: String::new(),
                 mac: String::new(),
                 message: None,
@@ -3056,9 +3098,12 @@ impl App {
             screen_since: Instant::now(),
             fullscreen: false,
             maximized: false,
+            desk_contrast: false,
+            desk_text: 1.0,
             reduce_motion: false,
             device_name: String::new(),
             os: None,
+            desk_light: false,
             setup: SetupState::default(),
             device_section: 0,
             os_update: OsUpdate::default(),
@@ -3071,6 +3116,7 @@ impl App {
             journal_id: 0,
             shortcuts_settings: false,
             titles: HashMap::new(),
+            shelves: HashMap::new(),
             title_notes: HashMap::new(),
             title_wanted: None,
             shortcuts_scroll: 0.0,
@@ -3151,6 +3197,11 @@ impl App {
                 acts
             }
         }
+    }
+
+    /// Le thème de l'app : celui choisi dans ses réglages, sinon celui du bureau.
+    pub fn light(&self) -> bool {
+        match self.store.app.appearance.as_str() { "light" => true, "dark" => false, _ => self.desk_light }
     }
 
     /// KyberNow Link OS.
@@ -3247,15 +3298,27 @@ impl App {
     }
 
     /// Ouvre une rubrique des réglages de l'ordinateur choisi.
-    #[cfg(any(test, not(feature = "device")))]
     pub fn open_host_section(&mut self, section: Section, from: Screen) {
         self.open_settings(false, from);
-        if let Some(i) = HOST_SECTIONS.iter().position(|s| *s == section) {
+        if let Some(i) = self.sections().iter().position(|s| *s == section) {
             self.section = i;
             self.focus = Target::Section(i);
             if self.layout == Layout::Desktop {
                 self.focus = self.first_setting().map(Target::Setting).unwrap_or(Target::Back);
             }
+        }
+    }
+
+    /// Les rubriques des réglages de l'app.
+    pub fn app_sections(&self) -> &'static [Section] {
+        &APP_SECTIONS
+    }
+
+    /// Ouvre une rubrique des réglages de l'app.
+    pub fn open_app_section(&mut self, section: Section) {
+        self.open_settings(true, Screen::Home);
+        if let Some(i) = APP_SECTIONS.iter().position(|s| *s == section) {
+            self.section = i;
         }
     }
 
@@ -3618,7 +3681,6 @@ impl App {
                 self.add.step = AddStep::Code;
                 self.add.message = None;
                 self.go(Screen::Add);
-                acts.push(Action::StartPairing);
                 return acts;
             }
             SetupStep::Computer => {
@@ -4489,12 +4551,14 @@ impl App {
             Target::Found(i) | Target::AddFound(i) => {
                 let Some(f) = self.new_found().get(i).map(|f| (*f).clone()) else { return Vec::new() };
                 self.start_add();
+                self.add.only = Some(f.address.clone());
                 self.add.message = Some(format!("{} {}", tr("Code présenté à", "Code shown to"), f.name));
                 vec![Action::StartPairing]
             }
+            // Ouvrir la page ne demande rien à personne : le code attend que l'on choisisse un ordinateur.
             Target::AddCard => {
                 self.start_add();
-                vec![Action::StartPairing]
+                Vec::new()
             }
             Target::JoinCard => self.start_join(),
             Target::JoinCode => {
@@ -5767,6 +5831,7 @@ impl App {
             step: AddStep::Code,
             code: crate::model::pair_code(),
             asked: Vec::new(),
+            only: None,
             address: self.add.address.clone(),
             mac: String::new(),
             message: None,
