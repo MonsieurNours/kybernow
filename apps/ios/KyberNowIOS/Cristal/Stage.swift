@@ -25,6 +25,9 @@ final class StageDirector: ObservableObject {
     private var holder: UUID?
     private var left: (() -> Void)?
     private var exits = 0
+    /// Le lancement : l'image fixe du système s'anime ; nil : c'est fait.
+    private var launch: CrystalBlock.Place?
+    private var launched = false
 
     init() {
         driver = BlockDriver()
@@ -35,6 +38,7 @@ final class StageDirector: ObservableObject {
 
     func show(_ s: BlockScene) {
         scene = s
+        if launch != nil { return }
         driver.show(s, at: page ?? home, animated: !still, entry: entry)
         entry = nil
     }
@@ -43,7 +47,7 @@ final class StageDirector: ObservableObject {
     func homePlace(_ p: CrystalBlock.Place, moving: Bool = false) {
         guard p.side > 1 else { return }
         home = p
-        guard page == nil, !inside else { return }
+        guard page == nil, !inside, launch == nil else { return }
         driver.show(scene, at: p, animated: false, glide: moving && !still)
     }
 
@@ -56,12 +60,49 @@ final class StageDirector: ObservableObject {
         page = p
         if let p, let old, old.x == p.x, old.y == p.y, old.side == p.side { return }
         if p == nil, old == nil { return }
+        // Pendant le lancement, il y ira de lui-même.
+        if launch != nil { return }
         driver.show(scene, at: p ?? home, animated: false, glide: moving && !still)
+    }
+
+    // MARK: Le lancement
+
+    /// Du bloc éteint de l'image fixe à l'accueil, en 640 ms (docs/refonte-0.90/DEMARRAGE.md) :
+    /// il s'allume, le trait passe, il rejoint sa place, l'accueil paraît. `first` : aucun ordinateur
+    /// encore, il reste éteint. Un parcours ou une session qui commence prend la suite aussitôt.
+    func begin(at place: CrystalBlock.Place, first: Bool, calm: Bool) {
+        guard !launched else { return }
+        launched = true
+        guard !still, !calm, !inside else { return }
+        launch = place
+        homeShown = false
+        var off = scene
+        (off.alive, off.beam, off.opening) = (false, 0, 0)
+        driver.show(off, at: place, animated: false)
+        func after(_ ms: Double, _ run: @escaping () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000) { [weak self] in if self?.launch != nil { run() } }
+        }
+        if !first {
+            after(1) { [self] in driver.block.setLife(scene.life, ms: 200) }
+            after(90) { [self] in driver.block.beam(1, ms: 240) }
+        }
+        after(first ? 120 : 200) { [self] in
+            launch = nil
+            driver.show(scene, at: page ?? home, animated: false, glide: true, ms: 360)
+            if !first { driver.block.beam(scene.beam, ms: 300) }
+            withAnimation(.linear(duration: 0.4).delay(0.04)) { homeShown = true }
+        }
     }
 
     // MARK: Entrer, sortir
 
-    func sessionBegins() { withAnimation(.linear(duration: 0.18)) { homeShown = false } }
+    func sessionBegins() {
+        if launch != nil {
+            launch = nil
+            driver.show(scene, at: page ?? home, animated: false, glide: true)
+        }
+        withAnimation(.linear(duration: 0.18)) { homeShown = false }
+    }
 
     /// La première image est là, sous le bloc : on y entre.
     func enter(video: CGRect, first: () -> CGImage?) {
@@ -144,6 +185,7 @@ struct RootStage: View {
     @State private var commands = KNCommands()
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduce
 
     init(app: AppModel) {
         self.app = app
@@ -187,6 +229,16 @@ struct RootStage: View {
         #endif
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         .onAppear { app.stageAppeared() }
+        .background {
+            // Même centre et même taille que l'image fixe du système.
+            GeometryReader { g in
+                let i = g.safeAreaInsets
+                Color.clear.onAppear {
+                    stage.begin(at: .init(x: i.leading + g.size.width / 2, y: i.top + g.size.height / 2, side: DeviceDisplay.isPad ? 200 : 150),
+                                first: app.store.hosts.isEmpty && app.borrowed.computers.isEmpty && app.playstation.consoles.isEmpty, calm: reduce)
+                }
+            }
+        }
         // Un parcours avance : la scène le suit.
         .onReceive(app.journey.objectWillChange) { _ in app.objectWillChange.send() }
     }

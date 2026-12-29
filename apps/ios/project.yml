@@ -197,7 +197,9 @@ targets:
       - path: ../macos/KyberNow/Cristal/VitrinePret.swift
       - path: ../macos/KyberNow/Cristal/VitrineReglages.swift
       # Icône « A Tuile » (Icon Composer) : la même que le Mac, déclinée par iOS.
-      - path: ../macos/KyberNow/AppIcon.icon
+      - path: ../../brand/v3/produits/icones-app/apple/AppIcon.icon
+      # L'image fixe du lancement : le bloc éteint, que l'app reprend au même endroit.
+      - path: ../../brand/v3/produits/demarrage/apple/Launch.xcassets
         type: file
         buildPhase: resources
     dependencies:
@@ -225,8 +227,8 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         UIRequiredDeviceCapabilities: [arm64]
         UILaunchScreen:
-          UIColorName: LaunchInk
-          UIImageName: LaunchMark
+          UIColorName: LaunchBackground
+          UIImageName: LaunchBlock
           UIImageRespectsSafeAreaInsets: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
