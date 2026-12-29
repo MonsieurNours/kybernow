@@ -41,6 +41,7 @@
     handle = null,
     onshape,
     onidle,
+    onstate,
     glass = 'css',
     touch = false,
   }: {
@@ -61,6 +62,8 @@
     onshape?: (s: { full: boolean; parts: DOMRect[] }) => void
     /** Plus rien à l'écran. */
     onidle?: () => void
+    /** La barre s'est ouverte ou refermée, ou montre un autre panneau. */
+    onstate?: (open: boolean, panel: Panel | null) => void
     /** `native` : l'app floute elle-même l'image sous le verre. */
     glass?: 'css' | 'native'
     /** Au toucher : un tiroir au bord droit (en bas, téléphone debout), dont chaque panneau est une page. `handle` : la poignée. */
@@ -104,9 +107,11 @@
   const command = (p: Panel | null) => (p ? bar?.querySelector<HTMLElement>(`[data-pan=${p}]`) : null)
 
   // ── La barre ──────────────────────────────────────────────────────────────
-  export function openBar(to?: Panel) {
+  /** `keyed` : ouverte au clavier ou à la manette, sa première commande prend le focus. */
+  export function openBar(to?: Panel, keyed = false) {
     if (card) return
     if (!open) {
+      padded = keyed
       const fresh = !barThere
       open = barThere = true
       panel = sub = null
@@ -121,6 +126,7 @@
       still()
     }
     if (to) show(to)
+    else if (keyed && !bar.contains(document.activeElement)) reach(reachable(bar)[0])
   }
   export function closeBar() {
     if (!open) return
@@ -141,6 +147,11 @@
   }
   export const isOpen = () => open
   export const current = () => panel
+  // D'où que vienne le geste (bord haut, clic à côté, manette), l'app le sait.
+  $effect(() => {
+    const now = [open, panel] as const
+    untrack(() => onstate?.(...now))
+  })
 
   /** Fenêtre étroite : les états se retirent d'abord, jamais les commandes. */
   function fit() {
@@ -459,6 +470,9 @@
     return () => seen.disconnect()
   })
 
+  /** Le clavier ou la manette conduit : la commande choisie se voit toujours (le navigateur, lui, ne le devine pas d'un
+   * raccourci ni d'une manette), jusqu'au prochain geste à la souris. */
+  let padded = $state(false)
   // ── La manette ────────────────────────────────────────────────────────────
   const reachable = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),a[href]')].filter((x) => x.getClientRects().length > 0 && !x.closest('[inert]') && !(el === bar && x.ariaDisabled === 'true'))
   const reach = (el: HTMLElement | null | undefined) => {
@@ -467,6 +481,7 @@
   }
   /** La croix va à la commande la plus proche, règle un curseur ; Croix ou A choisit, Rond ou B remonte d'un niveau. */
   export function pad(k: Direction | 'accept' | 'back') {
+    padded = true
     const a = document.activeElement as HTMLElement | null
     // Au toucher, le panneau est une page du tiroir.
     const beside = panel && !touch
@@ -535,6 +550,7 @@
 <div
   class="ks"
   class:relance={dim}
+  class:padded
   class:natif={glass === 'native'}
   data-app={touch ? 'tactile' : undefined}
   data-theme="dark"
@@ -542,9 +558,11 @@
   data-link={facts.bar.link}
   bind:this={root}
   onkeydown={key}
+  onpointermove={() => (padded = false)}
 >
   <div class="ks-coupure" aria-hidden="true"><i></i></div>
-  {#if covers}<div class="ks-fond" onpointerdown={closeBar}></div>{/if}
+  <!-- Fermé à la fin du geste : plus tôt, le doigt ou le bouton se lèverait sur l'image, et l'ordinateur recevrait un clic. -->
+  {#if covers}<div class="ks-fond" onclick={closeBar} oncontextmenu={(e) => (e.preventDefault(), closeBar())}></div>{/if}
   {#if notice}
     {@const n = notice}
     <div class="ks-avis la {n.tone ?? ''} {where}" role="status" bind:this={note}>
@@ -564,7 +582,7 @@
   {/if}
   {#if middle}
     {@const m = middle}
-    <div class="ks-modal" data-m={m.kind} bind:this={centre} onpointerdown={(e) => e.target === e.currentTarget && m.kind === 'shortcuts' && onshortcuts(false)}>
+    <div class="ks-modal" data-m={m.kind} bind:this={centre} onclick={(e) => e.target === e.currentTarget && m.kind === 'shortcuts' && onshortcuts(false)}>
       {#if m.kind === 'shortcuts'}
         <div class="ks-carte ks-racc" role="dialog" aria-label={tx('session', 'common.shortcuts')}><Shortcuts facts={m.shortcuts} onclose={() => onshortcuts(false)} /></div>
       {:else}

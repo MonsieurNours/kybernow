@@ -59,7 +59,7 @@ export class Reveal {
     if (bar.isOpen()) {
       const el = document.querySelector<HTMLElement>('.ks-barre')
       const out = !!el && e.clientY > el.getBoundingClientRect().bottom + 24
-      const keyed = el?.contains(document.activeElement) && document.activeElement?.matches(':focus-visible')
+      const keyed = !!el?.closest('.padded') || (el?.contains(document.activeElement) && document.activeElement?.matches(':focus-visible'))
       if (!out || bar.current() || keyed) this.stop('leaving')
       else
         this.leaving ??= setTimeout(() => {
