@@ -12,7 +12,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-use kybernow::account::{AccountCommand, AccountEvent, Coordinator, ViewCommand};
+use kybernow::account::{AccountCommand, AccountEvent, Coordinator};
+use kybernow::first::{First, FirstCommand, FirstEvent};
 use kybernow::i18n::{self, t};
 use kybernow::mac::checks::MacInfo;
 use kybernow::mac::commands::{Command, Emit, Event, TaskStatus};
@@ -23,15 +24,12 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::macos::WindowBuilderExtMacOS;
 use tao::window::WindowBuilder;
 use wry::http::Request;
-use wry::{WebView, WebViewBuilder};
+use wry::WebViewBuilder;
 
 enum UserEvent {
     Js(String),
     Drag,
     Close,
-    /// La page du relais (étape « Compte KyberNow »).
-    AccountView(ViewCommand),
-    AccountRedirect(String),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -65,10 +63,8 @@ impl Mode {
     /// Taille de la maquette.
     fn size(self) -> (f64, f64) {
         match self {
-            Mode::Install => (960.0, 640.0),
-            Mode::Update => (760.0, 520.0),
-            Mode::Uninstall => (760.0, 580.0),
-            Mode::Permissions => (760.0, 560.0),
+            Mode::Install => (1040.0, 700.0),
+            Mode::Update | Mode::Uninstall | Mode::Permissions => (1000.0, 680.0),
         }
     }
 }
@@ -144,6 +140,12 @@ pub fn main() -> wry::Result<()> {
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let (w, h) = mode.size();
+    // Petit écran ou grande échelle : la fenêtre entière rapetisse.
+    let fit = event_loop.primary_monitor().map_or(1.0, |m| {
+        let size = m.size().to_logical::<f64>(m.scale_factor());
+        super::fitted(size.width, size.height)
+    });
+    let (w, h) = (w * fit, h * fit);
     let window = WindowBuilder::new()
         .with_title(title(mode))
         .with_inner_size(LogicalSize::new(w, h))
@@ -160,7 +162,7 @@ pub fn main() -> wry::Result<()> {
     let (tx, rx) = mpsc::channel::<String>();
     // Pendant l'installation ou la désinstallation, la fenêtre ne se ferme pas.
     let busy = Arc::new(AtomicBool::new(false));
-    spawn_backend(rx, proxy.clone(), busy.clone());
+    let waiting = spawn_backend(rx, proxy.clone(), busy.clone());
 
     let webview = WebViewBuilder::new()
         .with_custom_protocol("kn".into(), |_id, request| super::serve(request))
@@ -176,10 +178,11 @@ pub fn main() -> wry::Result<()> {
         .with_devtools(cfg!(debug_assertions))
         .with_url("kn://localhost/")
         .build(&window)?;
+    if fit < 1.0 {
+        let _ = webview.zoom(fit);
+    }
     place_lights(&window);
 
-    let mut relay_view: Option<(String, WebView)> = None;
-    let redirect_proxy = proxy.clone();
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         let _ = &menu;
@@ -187,38 +190,13 @@ pub fn main() -> wry::Result<()> {
             WinEvent::UserEvent(UserEvent::Js(json)) => {
                 let _ = webview.evaluate_script(&format!("window.__knReceive && window.__knReceive({json})"));
             }
-            WinEvent::UserEvent(UserEvent::AccountView(ViewCommand::AccountView { url, x, y, width, height, signup })) => {
-                let bounds = super::view_bounds(x, y, width, height);
-                match &relay_view {
-                    Some((shown, view)) if *shown == url => {
-                        let _ = view.set_bounds(bounds);
-                        let _ = view.set_visible(true);
-                    }
-                    _ => {
-                        relay_view = None;
-                        let p = redirect_proxy.clone();
-                        match super::account_view(WebViewBuilder::new(), &window, &url, bounds, signup, move |to| {
-                            let _ = p.send_event(UserEvent::AccountRedirect(to));
-                        }) {
-                            Ok(view) => relay_view = Some((url, view)),
-                            Err(e) => eprintln!("page du relais : {e}"),
-                        }
-                    }
-                }
-            }
-            WinEvent::UserEvent(UserEvent::AccountView(ViewCommand::AccountViewHide)) => relay_view = None,
-            WinEvent::UserEvent(UserEvent::AccountRedirect(to)) => {
-                if let Some((_, view)) = &relay_view {
-                    let _ = view.load_url(&to);
-                }
-            }
             WinEvent::UserEvent(UserEvent::Drag) => {
                 let _ = window.drag_window();
             }
             WinEvent::UserEvent(UserEvent::Close) => *control_flow = ControlFlow::Exit,
             WinEvent::WindowEvent { event: WindowEvent::Focused(_) | WindowEvent::Resized(_), .. } => place_lights(&window),
             WinEvent::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                if !busy.load(Ordering::SeqCst) {
+                if !busy.load(Ordering::SeqCst) && !waiting.load(Ordering::SeqCst) {
                     *control_flow = ControlFlow::Exit;
                 }
             }
@@ -227,15 +205,15 @@ pub fn main() -> wry::Result<()> {
     });
 }
 
-/// Feux de la fenêtre à 20 points du haut et de la gauche, sur la colonne
-/// (maquette). tao sait le faire, mais seulement quand sa propre vue se
+/// Feux de la fenêtre à 14 points du haut et de la gauche, dans la barre de
+/// 40 points de la maquette. tao sait le faire, mais seulement quand sa propre vue se
 /// dessine, et la vue web la recouvre : on le refait ici, à l'ouverture et
 /// quand macOS les remet en place (focus).
 fn place_lights(window: &tao::window::Window) {
     use objc2_app_kit::{NSWindow, NSWindowButton};
     use tao::platform::macos::WindowExtMacOS;
-    const X: f64 = 20.0;
-    const Y: f64 = 20.0;
+    const X: f64 = 14.0;
+    const Y: f64 = 13.0;
     let ns_window = window.ns_window() as *const NSWindow;
     let Some(ns_window) = (unsafe { ns_window.as_ref() }) else { return };
     let buttons = [NSWindowButton::CloseButton, NSWindowButton::MiniaturizeButton, NSWindowButton::ZoomButton].map(|b| ns_window.standardWindowButton(b));
@@ -260,7 +238,7 @@ fn place_lights(window: &tao::window::Window) {
     }
 }
 
-fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, busy: Arc<AtomicBool>) {
+fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, busy: Arc<AtomicBool>) -> Arc<AtomicBool> {
     let to_page = {
         let proxy = Mutex::new(proxy.clone());
         Arc::new(move |json: String| {
@@ -277,7 +255,7 @@ fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, b
         }))
     };
     let emit: Emit = {
-        let accounts = accounts.clone();
+        let (accounts, to_page) = (accounts.clone(), to_page.clone());
         Arc::new(move |event: Event| {
             if matches!(&event, Event::Task { id, status: TaskStatus::Done, .. } if id == "admin") || matches!(event, Event::Done { .. }) {
                 accounts.admin_ready();
@@ -287,6 +265,19 @@ fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, b
             }
         })
     };
+    let first = {
+        let to_page = to_page.clone();
+        First::new(
+            Arc::new(move |event: FirstEvent| {
+                if let Ok(json) = serde_json::to_string(&event) {
+                    to_page(json);
+                }
+            }),
+            accounts.clone(),
+        )
+    };
+    let waiting = first.waiting();
+    let kept_open = waiting.clone();
     let info: Arc<Mutex<MacInfo>> = Arc::default();
     // Génération de la surveillance des autorisations : une seule boucle à la fois.
     let watching = Arc::new(AtomicU64::new(0));
@@ -297,14 +288,14 @@ fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, b
                 accounts.handle(command);
                 continue;
             }
-            if let Ok(view) = serde_json::from_str::<ViewCommand>(&message) {
-                let _ = proxy.send_event(UserEvent::AccountView(view));
+            if let Ok(command) = serde_json::from_str::<FirstCommand>(&message) {
+                first.handle(command);
                 continue;
             }
             let command: Command = match serde_json::from_str(&message) {
                 Ok(c) => c,
                 Err(e) => {
-                    eprintln!("commande illisible : {e} ({message})");
+                    eprintln!("commande illisible : {e}");
                     continue;
                 }
             };
@@ -393,11 +384,12 @@ fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, b
                     let _ = proxy.send_event(UserEvent::Drag);
                 }
                 Command::Close => {
-                    if !busy.load(Ordering::SeqCst) {
+                    if !busy.load(Ordering::SeqCst) && !kept_open.load(Ordering::SeqCst) {
                         let _ = proxy.send_event(UserEvent::Close);
                     }
                 }
             }
         }
     });
+    waiting
 }

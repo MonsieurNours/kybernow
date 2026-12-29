@@ -114,6 +114,29 @@ class StartUiTest {
         assertEquals(listOf("s", "scan", "adresse", "compte", "code", "ami", "console"), done)
     }
 
+    @Test fun add_aComputerThatAppears_takesNoTap() {
+        val done = mutableListOf<String>()
+        var found by mutableStateOf(emptyList<Seen>())
+        show { AddListPage(null, found, { done += it.id }, AddWays(null, { done += "adresse" }, null, {}, {}, {}), {}) }
+        said("Entrer une adresse").performClick()
+        found = listOf(Seen("s", "PC du salon", "192.168.1.31", false))
+        rule.waitForIdle()
+        // La liste vient de bouger : ni le nouveau venu, ni ce qu'il a poussé.
+        said("PC du salon").performClick()
+        said("Entrer une adresse").performClick()
+        assertEquals(listOf("adresse"), done)
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        said("PC du salon").performClick()
+        assertEquals(listOf("adresse", "s"), done)
+    }
+
+    @Test fun add_theSameComputer_isKeptOnce() {
+        val h = fr.leslignesclaires.kybernow.model.Host(id = "a", name = "Mon PC", address = "192.168.1.20", port = 1, fingerprint = "sha256:aa", user = "m")
+        assertEquals(h, fr.leslignesclaires.kybernow.ui.add.known(listOf(h), "sha256:aa"))
+        assertEquals(null, fr.leslignesclaires.kybernow.ui.add.known(listOf(h), "sha256:bb"))
+        assertEquals(null, fr.leslignesclaires.kybernow.ui.add.known(listOf(h), null))
+    }
+
     @Test fun compare_theCode_orElsewhere() {
         val done = mutableListOf<String>()
         show { ComparePage(null, "PC du salon", "482913", { done += "annuler" }, { done += "ailleurs" }, {}) }
@@ -125,7 +148,8 @@ class StartUiTest {
     @Test fun check_theFingerprint_beforeAnything() {
         val done = mutableListOf<String>()
         show { CheckPage(null, "PC du salon", "7F3A 09C2 E41B 5D60", { done += "memes" }, { done += "differents" }, {}) }
-        said("7F3A 09C2 E41B 5D60").assertExists()
+        // Une seule fois : le petit Admin dessiné ne recopie pas ce qu'on doit y comparer.
+        rule.onAllNodes(hasContentDescription("7F3A 09C2 E41B 5D60")).apply { assertEquals(1, fetchSemanticsNodes().size) }
         tap("Ce sont les mêmes"); tap("Ils sont différents")
         assertEquals(listOf("memes", "differents"), done)
     }

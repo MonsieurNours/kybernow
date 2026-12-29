@@ -115,7 +115,7 @@ Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../
 
 **Vitrine et banc** : `VitrineActivity` (Debug seulement) montre chaque écran avec les données des maquettes ; [tests/maquettes](../../tests/maquettes/README.md) la photographie et compare (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) joue le passage devant une fausse vidéo et écrit au journal les images en retard et les vues restantes.
 
-**APK d'essai à côté de l'app** : `./gradlew :app:assembleEssai` (autre identifiant, autre nom, sans mise à jour automatique, signé par la clé de débogage).
+**APK d'essai à côté de l'app** : `./gradlew :app:assembleEssai` (autre identifiant, autre nom, ses propres liens `kybernow-essai://`, sans x86_64 ni mise à jour automatique, signé par la clé de débogage ; le retour du navigateur après la connexion à un compte va donc à l'app installée).
 
 **État des essais** (29/12/2026) : essais JVM, banc, et émulateurs Android 17, Android 10 et Android TV 14 ; connexion, session, menus et coupures face à une Station Linux dans une VM. **Jamais essayé sur un appareil.** Les premiers pas n'ont été vus que dans la vitrine et les essais : ajout, partage, comptes et console restent à essayer face à une vraie Station, un vrai relais et une vraie console.
 

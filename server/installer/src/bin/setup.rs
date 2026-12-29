@@ -5,6 +5,8 @@
 //! puis lance l'interface. Avec `--uninstall`, il désinstalle KyberNow Station.
 //! Avec `/quiet [/enroll=<jeton>] [/relay=<adresse>]`, il installe sans écran
 //! (et sans WebView2), puis enrôle la Station (`kybernow::quiet`).
+//! Avec `/resume`, il reprend une installation qu'un redémarrage a coupée
+//! (`kybernow::resume`).
 //!
 //! Pas dans `%TEMP%` : l'interface y tournerait avec le jeton administrateur
 //! depuis un dossier où tout programme de l'utilisateur peut écrire, et
@@ -25,8 +27,19 @@ const WEBVIEW2_LOADER: &[u8] = include_bytes!(env!("KYBERNOW_WEBVIEW2_LOADER"));
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // Tenu jusqu'à la fin du programme.
+    let quiet = kybernow::quiet::parse_args(&args).is_some();
+    let Some(_alone) = kybernow::alone::alone(|| !quiet && kybernow::alone::show(&[t("ui.windowTitle", &[]), t("uninstall.title", &[])])) else {
+        if quiet {
+            std::process::exit(kybernow::quiet::EXIT_BUSY);
+        }
+        if !kybernow::alone::show(&[t("ui.windowTitle", &[]), t("uninstall.title", &[])]) {
+            message(kybernow::DISPLAY_NAME, &t("setup.alreadyRunning", &[]), false);
+        }
+        return;
+    };
     if args.iter().any(|a| a == "--uninstall") {
-        uninstall();
+        uninstall(&args);
         return;
     }
     if let Some(quiet) = kybernow::quiet::parse_args(&args) {
@@ -36,12 +49,12 @@ fn main() {
         };
         std::process::exit(code);
     }
-    if let Err(e) = launch() {
+    if let Err(e) = launch(kybernow::resume::asked(&args)) {
         message(kybernow::DISPLAY_NAME, &t("setup.startFailed", &[("error", &format!("{e:#}"))]), false);
     }
 }
 
-fn launch() -> anyhow::Result<()> {
+fn launch(resume: bool) -> anyhow::Result<()> {
     let exe = std::env::current_exe()?;
     if kybernow::payload::read_footer(&exe).is_err() {
         anyhow::bail!(t("setup.notAPayload", &[]));
@@ -51,7 +64,15 @@ fn launch() -> anyhow::Result<()> {
         kybernow::sys::open_url("https://go.microsoft.com/fwlink/p/?LinkId=2124703");
         return Ok(());
     }
+    let mut args = vec!["--payload".into(), exe.into_os_string()];
+    if resume {
+        args.push("--resume".into());
+    }
+    window(&args).map(|_| ())
+}
 
+/// Dépose l'interface dans le dossier d'installation, la lance et l'attend.
+fn window(args: &[std::ffi::OsString]) -> anyhow::Result<Option<i32>> {
     let tmp: PathBuf = kybernow::sys::install_dir().join(".setup");
     // Reste d'une installation interrompue : effacé, jamais réutilisé.
     if std::fs::symlink_metadata(&tmp).is_ok() {
@@ -63,12 +84,7 @@ fn launch() -> anyhow::Result<()> {
     std::fs::write(tmp.join("WebView2Loader.dll"), WEBVIEW2_LOADER)?;
 
     let webview_data = kybernow::webview_data::create();
-    let status = std::process::Command::new(&ui)
-        .arg("--payload")
-        .arg(&exe)
-        .arg("--webview-data")
-        .arg(&webview_data)
-        .status();
+    let status = std::process::Command::new(&ui).args(args).arg("--webview-data").arg(&webview_data).status();
 
     // WebView2 relâche ses fichiers un peu après la fermeture de l'interface.
     for dir in [&tmp, &webview_data] {
@@ -79,11 +95,32 @@ fn launch() -> anyhow::Result<()> {
             std::thread::sleep(std::time::Duration::from_millis(300));
         }
     }
-    status?;
-    Ok(())
+    Ok(status?.code())
 }
 
-fn uninstall() {
+/// `uninstall.exe --uninstall` : la fenêtre de la Station, ou les boîtes de
+/// Windows si WebView2 manque. Avec `/quiet`, sans écran : les réglages sont
+/// gardés, sauf avec `/purge`.
+fn uninstall(args: &[String]) {
+    /// `EXIT_REMOVED` de l'interface.
+    const REMOVED: i32 = 10;
+    let asked = |name: &str| args.iter().any(|a| a.eq_ignore_ascii_case(name));
+    if asked("/quiet") {
+        // En échec (réglages pas gardés), la Station reste entière.
+        if kybernow::uninstall::run_uninstall(!asked("/purge")).is_err() {
+            std::process::exit(1);
+        }
+        kybernow::uninstall::schedule_removal();
+        std::process::exit(0);
+    }
+    if webview2_installed() && !UI_EXE.is_empty() {
+        match window(&["--uninstall".into()]) {
+            Ok(Some(REMOVED)) => return kybernow::uninstall::schedule_removal(),
+            Ok(Some(0)) => return,
+            // La fenêtre n'a pas pu s'ouvrir : les boîtes de Windows prennent le relais.
+            _ => {}
+        }
+    }
     let title = t("uninstall.title", &[]);
     if !message(&title, &t("uninstall.confirm", &[]), true) {
         return;
@@ -92,7 +129,10 @@ fn uninstall() {
     let done = match kybernow::uninstall::run_uninstall(keep_data) {
         Ok(()) if keep_data => t("uninstall.doneKept", &[]),
         Ok(()) => t("uninstall.done", &[]),
-        Err(e) => t("uninstall.failed", &[("error", &format!("{e:#}"))]),
+        Err(e) => {
+            message(kybernow::DISPLAY_NAME, &t("uninstall.failed", &[("error", &format!("{e:#}"))]), false);
+            return;
+        }
     };
     message(kybernow::DISPLAY_NAME, &done, false);
     // Après la boîte : le dossier est effacé une fois ce programme fermé.

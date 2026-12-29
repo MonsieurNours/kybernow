@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -484,7 +486,8 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
                 if (!ui.tv && ui.padShown && (!ui.guest || role.pads) && ui.passageDone && !ui.leaving && ended?.error == null) OnScreenPadLayer(ui)
                 Witnesses(ui)
                 if (ui.pinned) Pinned(ui, Modifier.align(Alignment.BottomEnd))
-                if (ui.tv) TvBoard(ui) else {
+                // Sous une question, la barre se voit encore, mais la télécommande n'y va plus.
+                if (ui.tv) Box(Modifier.fillMaxSize().focusProperties { if (covered) onEnter = { cancelFocusChange() } }.focusGroup()) { TvBoard(ui) } else {
                     if (ui.keyboardOpen) KeyRow(ui, Modifier.align(Alignment.BottomCenter).imePadding())
                     Drawer(ui, handle, hidden = covered)
                 }

@@ -23,19 +23,33 @@ enum class Diagnosis { UNKNOWN, SILENT, ASLEEP, PASSWORD, REINSTALLED, OFFLINE, 
 
 /**
  * Pourquoi la session n'est pas là, d'après la réponse de l'ordinateur juste après l'échec. [wakes] : on sait le
- * réveiller ; [online] : cet appareil est relié à un réseau ; [local] : l'ordinateur n'est joignable que sur son réseau, et
- * aucun compte n'y changerait rien. Une réponse qu'on ne connaît pas garde la phrase du cœur.
+ * réveiller ; [online] : cet appareil est relié à un réseau ; [elsewhere] : il est, sûrement, sur un autre réseau que
+ * l'ordinateur, et aucun compte ne le relie ([otherNetwork]). Dans le doute, l'ordinateur ne répond pas, sans dire pourquoi.
+ * Une réponse qu'on ne connaît pas garde la phrase du cœur.
  */
-fun diagnose(reply: Reply<HostInfo>, wakes: Boolean, online: Boolean = true, local: Boolean = false): Diagnosis = when (reply) {
+fun diagnose(reply: Reply<HostInfo>, wakes: Boolean, online: Boolean = true, elsewhere: Boolean = false): Diagnosis = when (reply) {
     is Reply.Ok -> Diagnosis.UNKNOWN
     is Reply.Failed -> when {
         !online -> Diagnosis.OFFLINE
         reply.unauthorized -> Diagnosis.PASSWORD
         reply.certificateChanged -> Diagnosis.REINSTALLED
         reply.code == RelayFailure.ACCESS_OFF.code -> Diagnosis.REMOTE_OFF
-        reply.code == RelayFailure.STATION_OFFLINE.code || reply.code == UNREACHABLE -> if (wakes) Diagnosis.ASLEEP else if (local) Diagnosis.AWAY else Diagnosis.SILENT
+        reply.code == RelayFailure.STATION_OFFLINE.code || reply.code == UNREACHABLE -> if (elsewhere) Diagnosis.AWAY else if (wakes) Diagnosis.ASLEEP else Diagnosis.SILENT
         else -> Diagnosis.UNKNOWN
     }
+}
+
+/**
+ * L'ordinateur est-il sûrement sur un autre réseau ? Son adresse est celle d'un réseau privé (« 192.168.1.24 »), et aucun
+ * réseau de cet appareil ne la contient. [mine] : les adresses de l'appareil et la taille de leur réseau ; [vpn] : un VPN peut
+ * mener partout, on ne sait plus. Une adresse qu'on ne sait pas lire, un nom ou une IPv6 ne prouvent rien.
+ */
+fun otherNetwork(address: String, mine: List<Pair<String, Int>>, vpn: Boolean): Boolean {
+    fun number(a: String): Long? = a.split('.').takeIf { it.size == 4 }?.map { it.toIntOrNull()?.takeIf { n -> n in 0..255 } ?: return null }?.fold(0L) { n, b -> n * 256 + b }
+    val his = number(address) ?: return false
+    val home = his shr 24 == 10L || his shr 20 == 0xAC1L || his shr 16 == 0xC0A8L
+    val ours = mine.mapNotNull { (a, bits) -> number(a)?.let { it to bits } }
+    return home && !vpn && ours.isNotEmpty() && ours.none { (a, bits) -> a shr (32 - bits) == his shr (32 - bits) }
 }
 
 /** Personne n'a répondu à cette adresse (docs du pont, `Reply`). */
@@ -72,9 +86,9 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     return when (s.diagnosis) {
         Diagnosis.SILENT -> p.silent(a.again)
         Diagnosis.OFFLINE -> p.offline(a.again)
-        Diagnosis.AWAY -> p.away(a.account)
+        Diagnosis.AWAY -> p.away(a.again, a.account)
         Diagnosis.REMOTE_OFF -> p.remoteOff()
-        Diagnosis.ASLEEP -> p.asleep(a.wake)
+        Diagnosis.ASLEEP -> p.asleep(a.again, a.wake)
         Diagnosis.PASSWORD -> Problem(Who(name), t.link("errors.password.title"), t.link("start.passwordChanged.noLongerAcceptsTheOne", "n" to name), acts = listOf(JourneyAct(t.link("errors.password.action"), Kind.Primary, go = a.password), JourneyAct(t.link("start.common.backToHome"), go = a.home)))
         Diagnosis.REINSTALLED -> Problem(Who(name), t.link("start.reinstalled.thisDeviceNoLongerRecognises", "n" to name), t.link("start.reinstalled.thatsNormalIfYouReinstalled"), acts = listOf(JourneyAct(t.link("start.reinstalled.compareBeforeAndNow"), Kind.Primary, go = a.compare), JourneyAct(t.link("start.common.backToHome"), go = a.home)))
         Diagnosis.UNKNOWN -> p.failed(stringResource(R.string.session_failed), reason, a.again)

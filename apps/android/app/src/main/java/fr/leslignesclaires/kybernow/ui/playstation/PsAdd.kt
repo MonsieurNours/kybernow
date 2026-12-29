@@ -85,6 +85,7 @@ import fr.leslignesclaires.kybernow.ui.start.Mood
 import fr.leslignesclaires.kybernow.ui.start.Place
 import fr.leslignesclaires.kybernow.ui.start.Small
 import fr.leslignesclaires.kybernow.ui.start.StartPage
+import fr.leslignesclaires.kybernow.ui.start.Steady
 import fr.leslignesclaires.kybernow.ui.start.Waits
 import fr.leslignesclaires.kybernow.ui.start.Way
 import fr.leslignesclaires.kybernow.ui.start.Ways
@@ -220,8 +221,9 @@ private fun Consoles(block: HomeBlock?, ps: PlayStations, setStep: (PsStep) -> U
     val soft = @Composable { w: String -> KText(w, KnStyle.body(if (tv) 26f else 15.5f), color = p.muted) }
     Page(block, t.games("accounts.playstation"), back, Alone) {
         val list = found.values.sortedBy { it.name }
+        Steady(list.map { it.hostId }) {
         val first = remember { FocusRequester() }
-        if (tv) LaunchedEffect(list.isEmpty()) { runCatching { first.requestFocus() } }
+        if (tv) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
         Small(t.games("accounts.consolesOnThisNetwork"))
         if (list.isEmpty()) Waits(t.games("common.searching"), note = stringResource(R.string.ps_no_console_found))
         Ways {
@@ -251,6 +253,7 @@ private fun Consoles(block: HomeBlock?, ps: PlayStations, setStep: (PsStep) -> U
             Way(Icons.telecharger, t.games("accounts.receiveFromAnotherDevice"), "", { setStep(PsStep.Receive) })
         }
         KText(t.games("accounts.accountsAndPairedConsolesTravel"), KnStyle.body(if (tv) 25f else 14.5f), Modifier.padding(top = if (tv) 16.dp else 10.dp), p.muted)
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val form = Form.of(maxWidth, maxHeight, tv)
@@ -483,7 +486,7 @@ private fun SendListStep(block: HomeBlock?, ps: PlayStations, setStep: (PsStep) 
     Page(block, g("sendToADevice"), back, lead = g("goTogetherEncryptedOverYour", "x" to counted(accounts.size, consoles.size)), focusFirst = false) {
         Small(g("devicesWaiting"))
         if (waiting.isEmpty()) Waits(g("noDeviceWaiting"), note = g("onTheTvOrThe"))
-        Ways { waiting.forEach { w -> Way(if (w.platform.endsWith("tv") || w.platform == "webos" || w.platform == "tvos") Icons.tv else Icons.devices, w.name, platformLabel(w.platform), { setStep(PsStep.Send(w)) }) } }
+        Steady(waiting.map { it.address }) { Ways { waiting.forEach { w -> Way(if (w.platform.endsWith("tv") || w.platform == "webos" || w.platform == "tvos") Icons.tv else Icons.devices, w.name, platformLabel(w.platform), { setStep(PsStep.Send(w)) }) } } }
     }
 }
 

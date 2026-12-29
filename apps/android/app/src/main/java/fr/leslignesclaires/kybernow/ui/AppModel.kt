@@ -819,6 +819,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Ordinateurs qu'on réveille en ce moment (« Réveil de l'ordinateur… »). */
     val waking: StateFlow<Set<String>> = _waking.asStateFlow()
 
+    private val _woken = MutableSharedFlow<String>(extraBufferCapacity = 2)
+    /** Un ordinateur réveillé d'ici vient de répondre : son nom. Le temps d'un réveil, on regarde ailleurs. */
+    val woken: SharedFlow<String> = _woken.asSharedFlow()
+
     private val _wakeNotes = MutableStateFlow<Map<String, WakeNote>>(emptyMap())
     private val wakes = mutableMapOf<String, kotlinx.coroutines.Job>()
     /** Qui a envoyé la demande, puis ce qu'il faut vérifier si l'ordinateur ne revient pas. */
@@ -863,10 +867,10 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val current = hosts.value.firstOrNull { it.id == id } ?: break
                 back = check(current).online == true
             }
+            if (back) _woken.tryEmit(h.name)
             _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to WakeNote.Silent(by, outcome.optString("silent")))
             _waking.value = _waking.value - id
             // Le temps d'un réveil, on regarde ailleurs : un avis bref dit que l'ordinateur est là.
-            if (back) _notices.tryEmit(fr.leslignesclaires.kybernow.ui.cristal.Texts.of(getApplication<Application>()).link("titles.wake.done", "n" to h.name))
         }
     }
 

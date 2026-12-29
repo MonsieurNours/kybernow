@@ -1080,7 +1080,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val later = Runnable { show() }
         main.postDelayed(later, 2500)
         lifecycleScope.launch {
-            problems.diagnosis = diagnose(console().use { it.info() }, host.wakeTargets.isNotEmpty(), online(), !host.fromAccount && host.relayRoute == null && app.accounts.accounts.value.isEmpty())
+            problems.diagnosis = diagnose(console().use { it.info() }, host.wakeTargets.isNotEmpty(), online(), !host.fromAccount && host.relayRoute == null && app.accounts.accounts.value.isEmpty() && elsewhere())
             main.removeCallbacks(later)
             if (!left) show()
         }
@@ -1115,6 +1115,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             idleNotes.notify(IDLE_NOTE, android.app.Notification.Builder(this, IDLE_CHANNEL).setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle(n.away).setContentText(n.text).setStyle(android.app.Notification.BigTextStyle().bigText(n.text)).setContentIntent(back).setAutoCancel(true).setOnlyAlertOnce(true).build())
             Native.sessionIdleWarned(h, n.id)
         }
+    }
+
+    /** Cet appareil est sûrement sur un autre réseau que l'ordinateur. */
+    private fun elsewhere(): Boolean {
+        val c = getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val n = c.activeNetwork ?: return false
+        val vpn = c.getNetworkCapabilities(n)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) != false
+        return otherNetwork(host.address, c.getLinkProperties(n)?.linkAddresses.orEmpty().mapNotNull { l -> l.address.hostAddress?.let { it to l.prefixLength } }, vpn)
     }
 
     /** L'appareil est relié à un réseau, même sans Internet. */

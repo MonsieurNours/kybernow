@@ -76,14 +76,14 @@ fun WelcomePages(block: HomeBlock?, ui: WelcomeUi, a: WelcomeActions) {
             }
             else -> {
                 fun g(k: String) = t.link("start.welcomeScreen3.$k")
-                Journey(x.form, g("addYourComputer"), lead = g("kybernowStationGoesOnThe"), alone = phone || x.form == Form.PhoneLand, top = top, bottom = low, start = x.start, end = x.end, width = x.width) {
+                Steady(ui.announced.map { it.serviceName }) { Journey(x.form, g("addYourComputer"), lead = g("kybernowStationGoesOnThe"), alone = phone || x.form == Form.PhoneLand, top = top, bottom = low, start = x.start, end = x.end, width = x.width) {
                     if (ui.announced.isEmpty()) Waits(t.link("start.emptyHome.searchingThisNetwork"), Modifier.padding(bottom = if (tv) 14.dp else 8.dp))
                     else { Small(g("onThisNetwork")); Ways(Modifier.padding(bottom = if (tv) 14.dp else 8.dp)) { ui.announced.forEach { c -> Way(Icons.laptop, c.name, c.address, { a.addAnnounced(c) }, act = t.link("start.add.add")) } } }
                     Ways {
                         Way(Icons.code, g("didAFriendGiveYou"), g("enterItToOpenTheir"), a.join)
                         Way(Icons.telecharger, g("stationNotInstalledYet"), ui.stationLabel, a.download, out = true)
                     }
-                }
+                } }
             }
         }
         // Le logo en haut à gauche, « Passer » en haut à droite, l'avancement en bas : les mêmes d'une page à l'autre.

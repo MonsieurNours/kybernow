@@ -252,7 +252,7 @@ enum MenuContent {
     static func computer(_ host: Host, store: HostStore, sessions: SessionManager) -> MenuEntry {
         let state = ComputerState(host, store: store)
         let online = state.online
-        let station = store.status[host.id]?.info?.station
+        let station = store.stationInfo(host)
         let restarting = state.restarting, updating = state.updating
         let session = sessions.session(for: host.id)
         var items: [MenuEntry] = []
@@ -292,19 +292,19 @@ enum MenuContent {
         // Admin, redémarrer, mettre à jour.
         var admin: [MenuEntry] = []
         if online == true { admin.append(MenuEntry(title: StationText.openAdmin, action: .admin(host.id))) }
-        // Par le relais, pas d'action lourde : Admin refuse le redémarrage et la mise à jour (docs/relais.md) ;
-        // « Redémarrer la Station » reste, inactif, avec la raison ; plus de mise à jour.
+        // Selon ce que la Station permet à cet appareil par ce chemin (docs/droits.md) ;
+        // de loin, « Redémarrer la Station » reste, inactif, avec la raison.
         let relayed = store.viaRelay(host)
         if restarting {
             admin.append(MenuEntry(title: StationText.restarting, enabled: false))
-        } else if relayed, online == true {
+        } else if relayed, online == true, !store.mayRestart(host) {
             admin.append(MenuEntry(title: StationText.restart, enabled: false, help: StationText.viaRelay))
-        } else if updating || (online == true && station != nil) {
+        } else if updating || (online == true && station != nil && store.mayRestart(host)) {
             admin.append(MenuEntry(title: StationText.restart, enabled: !updating, action: .restart(host.id)))
         }
         if updating {
             admin.append(MenuEntry(title: StationText.updating, enabled: false))
-        } else if !relayed, online == true, let station, station.updateAvailable, station.installable, let v = station.updateVersion {
+        } else if online == true, store.mayUpdate(host), let station, station.updateAvailable, station.installable, let v = station.updateVersion {
             admin.append(MenuEntry(title: String(localized: "Mettre à jour la Station (\(v))"), enabled: !restarting, action: .update(host.id)))
         }
         if !admin.isEmpty {

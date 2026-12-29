@@ -394,7 +394,6 @@ pub fn main() -> i32 {
             microphone: false,
             pen: Default::default(),
             // Pas de barre ni de liste en ligne de commande : pas d'avis.
-            reminder: None,
             layout,
         },
         Arc::new(CliEvents(std::sync::Mutex::new(tx))),

@@ -247,6 +247,9 @@ pub struct Computer {
     /// Absente : en haut à gauche, à 16 points des bords.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub button_at: Option<[f32; 2]>,
+    /// Sessions de cet ordinateur où ce PC a déjà dit où est le menu (trois au plus). Jamais synchronisé.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub arrivals: u8,
 }
 
 fn is_default<T: Default + PartialEq>(v: &T) -> bool {
@@ -329,6 +332,7 @@ impl Store {
             c.station_notified = old.station_notified.take();
             c.station_offer = std::mem::take(&mut old.station_offer);
             c.button_at = old.button_at.take();
+            c.arrivals = old.arrivals;
             // Une Station qui ne dit pas son relais (ajout par une adresse que le
             // relais ne connaît pas encore) garde celui qu'on connaît.
             if c.relay.is_none() {
@@ -368,7 +372,7 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 fn target(id: &str) -> Vec<u16> {
-    wide(&format!("KyberNow:{id}"))
+    wide(&format!("{}:{id}", crate::space::PREFIX))
 }
 
 pub fn set_password(id: &str, user: &str, password: &str) -> bool {
@@ -412,7 +416,8 @@ pub fn delete_all_passwords() -> usize {
     use windows::Win32::Security::Credentials::{CRED_ENUMERATE_FLAGS, CredEnumerateW};
     let mut count = 0u32;
     let mut list: *mut *mut CREDENTIALW = std::ptr::null_mut();
-    let filter: Vec<u16> = "KyberNow:*".encode_utf16().chain(Some(0)).collect();
+    // Ceux de cette app seulement : une version d'essai ne touche pas à ceux de l'app installée.
+    let filter = wide(&format!("{}:*", crate::space::PREFIX));
     unsafe {
         if CredEnumerateW(PCWSTR(filter.as_ptr()), Some(CRED_ENUMERATE_FLAGS(0)), &mut count, &mut list).is_err() {
             return 0;
@@ -442,7 +447,7 @@ pub fn delete_password(id: &str) {
 /// Préfixe des comptes dans le gestionnaire d'identifiants : hors du filtre
 /// `KyberNow:*` de [`delete_all_passwords`] (les comptes ont le leur,
 /// [`delete_all_accounts`]).
-const ACCOUNT_PREFIX: &str = "KyberNowCompte:";
+const ACCOUNT_PREFIX: &str = crate::space::apart!("KyberNowCompte:", "KyberNowEssaiCompte:");
 /// Taille la plus grande d'un secret du gestionnaire (`CRED_MAX_CREDENTIAL_BLOB_SIZE`).
 const MAX_BLOB: usize = 5 * 512;
 
@@ -543,7 +548,7 @@ pub fn delete_all_accounts() -> usize {
 /// La graine de la clé de cet appareil (docs/relais-prive-et-sso.md, 3), 64
 /// signes hexadécimaux, sous sa propre cible : hors des filtres des mots de
 /// passe (`KyberNow:*`) et des comptes (`KyberNowCompte:*`).
-const DEVICE_KEY_TARGET: &str = "KyberNowAppareil";
+const DEVICE_KEY_TARGET: &str = crate::space::apart!("KyberNowAppareil", "KyberNowEssaiAppareil");
 
 /// La graine gardée, si elle se lit.
 pub fn device_seed() -> Option<String> {

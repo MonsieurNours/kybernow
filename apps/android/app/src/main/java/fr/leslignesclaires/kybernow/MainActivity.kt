@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -99,7 +100,7 @@ sealed class Route {
      * « Ajouter un ordinateur » ; [invite] : un lien d'invitation `kybernow://borrow` (prêt de l'ordinateur, compte d'ami) ;
      * [inviteUnreadable] : un lien `kybernow://borrow` illisible.
      */
-    data class Add(val target: Target? = null, val invite: LendInvite? = null, val inviteUnreadable: Boolean = false, val pairConsole: String? = null, val ask: Boolean = false, val scan: Boolean = false) : Route()
+    data class Add(val target: Target? = null, val invite: LendInvite? = null, val inviteUnreadable: Boolean = false, val pairConsole: String? = null, val ask: Boolean = false, val scan: Boolean = false, val turn: Long = System.nanoTime()) : Route()
     /** « Réglages de {nom} » d'une console PlayStation. */
     data class ConsoleSettings(val id: String) : Route()
     data class HostSettings(val id: String) : Route()
@@ -318,7 +319,8 @@ class MainActivity : AppCompatActivity() {
                                 onManage = { a -> route = Route.ManageAccount(a.key, Route.AppSettings) },
                                 onReplayWelcome = { route = Route.Welcome(accounts = app.accounts.accounts.value.size) },
                             )
-                            is Route.Add -> AddHostScreen(
+                            // Un autre lien, un autre ajout : rien ne reste du précédent.
+                            is Route.Add -> key(r.turn) { AddHostScreen(
                                 r.target, onDone = { h -> model.select(h.id); paired(h); route = Route.Home }, onBack = { route = Route.Home },
                                 onShareLink = { link -> route = Route.Join(link) },
                                 invite = r.invite,
@@ -332,9 +334,9 @@ class MainActivity : AppCompatActivity() {
                                 account = if (app.accounts.accounts.value.isEmpty()) ({ signIn(app.accounts.signInRelay(), Route.Home) }) else null,
                                 scan = r.scan,
                                 ask = r.ask,
-                            )
+                            ) }
                             is Route.ConsoleSettings -> ConsoleSettingsScreen(r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home }, tryPad = { route = Route.Gamepads }, pairOther = { c -> route = Route.Add(pairConsole = c.hostId) })
-                            is Route.Join -> JoinScreen(r.link, unreadable = r.unreadable, onBack = { route = Route.Home }, onJoined = ::joined, onBorrowed = ::borrowed, onInvited = ::invited, block = block)
+                            is Route.Join -> key(r) { JoinScreen(r.link, unreadable = r.unreadable, onBack = { route = Route.Home }, onJoined = ::joined, onBorrowed = ::borrowed, onInvited = ::invited, block = block) }
                             is Route.Welcome -> WelcomeRoute(r, block)
                             is Route.AccountCode -> AccountCodeScreen(
                                 r.relay,
@@ -486,7 +488,9 @@ class MainActivity : AppCompatActivity() {
      * l'accueil d'Android TV.
      */
     private fun handle(intent: Intent?) {
-        val data = intent?.data ?: return
+        val raw = intent?.data ?: return
+        // L'APK d'essai a son propre lien ; la suite ne lit que « kybernow://… ».
+        val data = if (raw.scheme == BuildConfig.LINK && BuildConfig.LINK != "kybernow") android.net.Uri.parse("kybernow" + raw.toString().removePrefix(BuildConfig.LINK)) else raw
         // `kybernow://compte?…` : le retour de la page de connexion du relais (comptes KyberNow), avant tout autre lien.
         if (Accounts.isCallback(data.toString())) {
             KyberNowApp.instance.accounts.finishSignIn(data.toString())

@@ -136,13 +136,14 @@ private fun Modifier.sheetGround(fill: Color, line: Color) = drawBehind {
 
 /** Un mot bref, toujours sombre, quel que soit le thème. */
 @Composable
-fun Notice(text: String, modifier: Modifier = Modifier, icon: String = KnTokens.Icons.ok, warning: Boolean = false, size: Float = 16f) {
+fun Notice(text: String, modifier: Modifier = Modifier, icon: String = KnTokens.Icons.ok, warning: Boolean = false, size: Float = if (LocalTv.current) 28f else 16f) {
+    val tv = LocalTv.current
     val night = LocalCristal.current.copy(dark = true, overPicture = false)
     Tinted(night) {
         Row(
-            modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.ground(night.surface, CutShape(KnTokens.Radius.window), night.lineStrong)
-                .heightIn(min = 48.dp).padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.ground(night.surface, CutShape(if (tv) 20.dp else KnTokens.Radius.window), night.lineStrong)
+                .heightIn(min = if (tv) 84.dp else 48.dp).padding(start = if (tv) 28.dp else 16.dp, end = if (tv) 36.dp else 20.dp, top = 10.dp, bottom = 10.dp),
+            Arrangement.spacedBy(if (tv) 20.dp else 12.dp), Alignment.CenterVertically,
         ) {
             Picto(icon, sideFor(size), color = if (warning) night.warn else night.accent)
             KText(text, KnStyle.body(size, 550), Modifier.weight(1f, fill = false), night.text)

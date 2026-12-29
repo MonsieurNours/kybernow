@@ -115,7 +115,7 @@ New, depending on what the Station allows this device ([docs/droits.md](../../do
 
 **Showcase and bench**: `VitrineActivity` (Debug only) shows each screen with the mockups' data; [tests/maquettes](../../tests/maquettes/README.en.md) photographs and compares it (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) plays the transition in front of a fake video and logs late frames and leftover views.
 
-**Trial APK next to the app**: `./gradlew :app:assembleEssai` (another identifier, another name, no self-update, signed with the debug key).
+**Trial APK next to the app**: `./gradlew :app:assembleEssai` (another identifier, another name, its own `kybernow-essai://` links, no x86_64 and no self-update, signed with the debug key; the browser therefore returns to the installed app after signing in to an account).
 
 **Test status** (29/12/2026): JVM tests, bench, and Android 17, Android 10 and Android TV 14 emulators; connection, session, menus and drops with a Linux Station in a VM. **Never tried on a device.** The first steps were only seen in the showcase and the tests: adding, sharing, accounts and consoles still have to be tried with a real Station, a real relay and a real console.
 
