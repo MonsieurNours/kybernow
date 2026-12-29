@@ -9,9 +9,9 @@
 //! - rien ne part tant que l'ordinateur n'a pas annoncé qu'il sait en faire
 //!   quelque chose, ni pour une manette dont il n'a pas répondu ce que les
 //!   jeux en voient (une Station d'avant ne dit rien et ne reçoit rien) ;
-//! - les mouvements et le doigt qui glisse sont regroupés par tranche de 4 ms
-//!   et jamais réessayés : chaque paquet porte un état entier, le suivant
-//!   rattrape. Posé, levé et le clic du pavé partent tout de suite ;
+//! - les mouvements et le doigt qui glisse sont regroupés par tranche de 4 ms,
+//!   voyagent sur leur propre flux et ne sont jamais réessayés : chaque paquet
+//!   porte un état entier, le suivant rattrape. Posé, levé et le clic du pavé partent tout de suite ;
 //! - le gyroscope d'une tranche est la moyenne de ses mesures : la rotation
 //!   totale que le jeu calcule reste juste ;
 //! - une manette immobile n'envoie plus que dix états par seconde.
@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use kynput_rs::GamepadExtra;
+use kynput_rs::gamepad_extra::safe_trigger;
 pub use kynput_rs::gamepad_extra::{BATTERY_UNKNOWN, EFFECT_SIZE, Finger, PadModel, feature};
 
 use super::PadId;
@@ -261,12 +262,22 @@ impl PadExtras {
         Some(GamepadExtra::Touch { id, fingers, click, mute })
     }
 
+    /// Des doigts déjà posés qui ont glissé, rien d'autre : à part des touches.
+    fn slide_due(&mut self, id: PadId) -> Option<GamepadExtra> {
+        let pad = self.pads.get(&id)?;
+        let (now, sent) = (pad.touch, pad.touch_sent);
+        let same = now.fingers.map(|f| f.is_some()) == sent.fingers.map(|f| f.is_some());
+        let slid = same && (now.click, now.mute) == (sent.click, sent.mute);
+        let due = self.touch_due(id)?;
+        Some(if slid { GamepadExtra::Slide { id, fingers: now.fingers } } else { due })
+    }
+
     /// Ce dont la tranche est finie.
     pub fn due(&mut self, now: Duration) -> Vec<GamepadExtra> {
         let mut out = Vec::new();
         let touches: Vec<PadId> = self.pads.iter().filter(|(_, p)| p.touch_due.is_some_and(|at| at <= now)).map(|(id, _)| *id).collect();
         for id in touches {
-            out.extend(self.touch_due(id));
+            out.extend(self.slide_due(id));
         }
         for (&id, pad) in &mut self.pads {
             let m = &mut pad.motion;
@@ -351,14 +362,16 @@ pub fn reset_effect(id: PadId) -> [u8; EFFECT_SIZE] {
 }
 
 /// Ne laisse d'un rapport d'effets que les gâchettes et les lumières : ni
-/// volume, ni micro, ni mise en veille de la manette, quoi qu'envoie
-/// l'ordinateur.
+/// volume, ni micro, ni mise en veille de la manette, ni mode de réglage des
+/// gâchettes ([`safe_trigger`]), quoi qu'envoie l'ordinateur.
 pub fn safe_effect(report: &[u8; EFFECT_SIZE]) -> [u8; EFFECT_SIZE] {
     let mut r = [0u8; EFFECT_SIZE];
     r[0] = report[0] & (0x04 | 0x08);
     r[1] = report[1] & (0x01 | 0x04 | 0x10);
     r[8] = report[8];
     r[10..32].copy_from_slice(&report[10..32]);
+    safe_trigger(&mut r[10..21]);
+    safe_trigger(&mut r[21..32]);
     r[38] = report[38] & (0x01 | 0x02);
     r[41..47].copy_from_slice(&report[41..47]);
     r
@@ -470,7 +483,7 @@ mod tests {
         assert!(x.finger(0, 0, Some((0.0, 0.0)), MS).is_some(), "posé : tout de suite");
         assert_eq!(x.finger(0, 0, Some((0.5, 0.0)), MS), None, "glisse : à la tranche");
         assert_eq!(x.next_deadline(), Some(MS * 5));
-        assert_eq!(x.due(MS * 5), [GamepadExtra::Touch { id: 0, fingers: [Some((32768, 0)), None], click: false, mute: false }]);
+        assert_eq!(x.due(MS * 5), [GamepadExtra::Slide { id: 0, fingers: [Some((32768, 0)), None] }], "à part des touches");
         assert!(x.finger(0, 0, Some((0.6, 0.0)), MS * 6).is_none());
         // Le clic emporte la position en attente.
         let Some(GamepadExtra::Touch { fingers, click: true, .. }) = x.click(0, true) else { panic!() };
@@ -529,6 +542,18 @@ mod tests {
         let r = safe_effect(&[0xff; EFFECT_SIZE]);
         assert_eq!((r[0], r[1], r[38]), (0x0c, 0x15, 0x03));
         assert!(r[2..8].iter().chain(&r[32..38]).all(|b| *b == 0) && r[9] == 0);
-        assert!(r[10..32].iter().chain(&r[44..47]).all(|b| *b == 0xff));
+        assert!(r[44..47].iter().all(|b| *b == 0xff));
+    }
+
+    /// 0xFC à 0xFE règlent le moteur d'une gâchette : jamais jusqu'à la manette.
+    #[test]
+    fn gachettes_sans_mode_de_reglage() {
+        let mut report = [0u8; EFFECT_SIZE];
+        report[0] = 0x0c;
+        for mode in [0xfc, 0xfd, 0xfe, 0xff, 0x00, 0x24] {
+            (report[10], report[11], report[21], report[22]) = (mode, 9, 0x25, 9);
+            let r = safe_effect(&report);
+            assert_eq!((r[10], r[11], r[21], r[22]), (0x05, 0, 0x25, 9), "{mode:#04x}");
+        }
     }
 }

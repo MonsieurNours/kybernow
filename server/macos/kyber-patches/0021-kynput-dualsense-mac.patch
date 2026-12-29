@@ -1,8 +1,8 @@
 diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
-index ad7ab42..8e62d61 100644
+index 0508de8..21ff40b 100644
 --- a/kynput/src/dualsense.rs
 +++ b/kynput/src/dualsense.rs
-@@ -48,9 +48,12 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
+@@ -53,9 +53,12 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
  /// buttons, axes and rumble. Linux and macOS create their DualSense in their
  /// own patches, which also change this.
  pub(crate) fn host_announcement() -> Option<GamepadExtra> {
@@ -17,7 +17,7 @@ index ad7ab42..8e62d61 100644
  }
  
 diff --git a/kynput/src/macos/host_gamepad.rs b/kynput/src/macos/host_gamepad.rs
-index 79de297..f0c1306 100644
+index 79de297..db2b0b5 100644
 --- a/kynput/src/macos/host_gamepad.rs
 +++ b/kynput/src/macos/host_gamepad.rs
 @@ -32,10 +32,12 @@
@@ -68,7 +68,15 @@ index 79de297..f0c1306 100644
                  ),
                  Model::Xbox => (0x045e, 0x0b13, true, "Xbox Wireless Controller", "Microsoft", &XBOX_DESCRIPTOR, &[]),
              };
-@@ -112,163 +117,70 @@ impl Model {
+@@ -105,170 +110,77 @@ impl Model {
+         p.extend_from_slice(&vid.to_le_bytes());
+         p.extend_from_slice(&pid.to_le_bytes());
+         p.push(bluetooth as u8);
+-        for s in [product, maker, &format!("KyberNow-{id}")] {
++        for s in [product, maker, &dualsense::serial(id)] {
+             p.push(s.len() as u8);
+             p.extend_from_slice(s.as_bytes());
+         }
          p.extend_from_slice(&(descriptor.len() as u16).to_le_bytes());
          p.extend_from_slice(descriptor);
          p.push(features.len() as u8);
@@ -277,7 +285,7 @@ index 79de297..f0c1306 100644
              let scale = |v: u8, on: bool| if on { (v.min(100) as u32 * 65535 / 100) as u16 } else { 0 };
              Some((scale(b[3], b[0] & 0x02 != 0), scale(b[4], b[0] & 0x01 != 0)))
          }
-@@ -276,11 +188,38 @@ fn rumble_from_output(model: Model, report_id: u8, data: &[u8]) -> Option<(u16,
+@@ -276,11 +188,39 @@ fn rumble_from_output(model: Model, report_id: u8, data: &[u8]) -> Option<(u16,
      }
  }
  
@@ -291,7 +299,9 @@ index 79de297..f0c1306 100644
  struct Pads {
      models: HashMap<u32, Model>,
      /// Une vibration nulle n'est envoyée qu'après une vraie (comme sous Windows).
-     rumbled: HashMap<u32, bool>,
+-    rumbled: HashMap<u32, bool>,
++    /// La dernière : l'arrêt, que redit chaque rapport, ne part qu'une fois.
++    rumbled: HashMap<u32, (u16, u16)>,
 +    /// Gâchettes et lumières demandées par les jeux aux DualSense.
 +    effects: HashMap<u32, Effects>,
 +}
@@ -316,7 +326,7 @@ index 79de297..f0c1306 100644
  }
  
  struct Helper {
-@@ -375,6 +314,14 @@ fn read_helper(mut out: impl Read, pads: Arc<Mutex<Pads>>, consumer: Weak<dyn In
+@@ -375,17 +315,25 @@ fn read_helper(mut out: impl Read, pads: Arc<Mutex<Pads>>, consumer: Weak<dyn In
                  // [type][numéro du rapport][octets]
                  let model = pads.lock().ok().and_then(|p| p.models.get(&id).copied());
                  let Some(model) = model else { continue };
@@ -330,8 +340,23 @@ index 79de297..f0c1306 100644
 +                }
                  let Some((large, small)) = rumble_from_output(model, data[1], &data[2..]) else { continue };
                  if let Ok(mut p) = pads.lock() {
-                     let rumbled = p.rumbled.entry(id).or_default();
-@@ -425,7 +372,7 @@ impl Backend {
+-                    let rumbled = p.rumbled.entry(id).or_default();
+-                    if large == 0 && small == 0 && !*rumbled {
++                    let last = p.rumbled.get(&id).copied();
++                    if (large, small) == (0, 0) && last.unwrap_or_default() == (0, 0) {
+                         continue;
+                     }
+                     // La première vibration de chaque manette, au journal.
+-                    if !*rumbled {
++                    if last.is_none() {
+                         info!("Gamepads: first rumble for gamepad {id}: {large}/{small}");
+                     }
+-                    *rumbled = true;
++                    p.rumbled.insert(id, (large, small));
+                 }
+                 if let Some(c) = consumer.upgrade() {
+                     let _ = c.consume(InputPacket::new(
+@@ -425,7 +373,7 @@ impl Backend {
              info!("Gamepads: every gamepad plugged as an Xbox controller");
          }
          Ok(Box::new(Self {
@@ -340,7 +365,7 @@ index 79de297..f0c1306 100644
              devices: HashMap::new(),
              helper: None,
              helper_failed: None,
-@@ -483,8 +430,8 @@ impl Backend {
+@@ -483,8 +431,8 @@ impl Backend {
          // Gardée même sans aide : ses événements sont alors ignorés sans
          // bruit, et un branchement suivant qui relance l'aide la recrée.
          if let Ok(mut p) = self.pads.lock() {
@@ -350,7 +375,7 @@ index 79de297..f0c1306 100644
          }
          self.devices.insert(id, Pad { model, state: PadState::default() });
          // Une aide (re)lancée n'a aucune manette : elle les reçoit toutes.
-@@ -509,8 +456,7 @@ impl Backend {
+@@ -509,8 +457,7 @@ impl Backend {
              return Err(Error::Rejected);
          }
          if let Ok(mut p) = self.pads.lock() {
@@ -360,7 +385,7 @@ index 79de297..f0c1306 100644
          }
          if self.helper.is_some() {
              self.send(OP_DESTROY, id, &[])?;
-@@ -533,11 +479,10 @@ impl Backend {
+@@ -533,11 +480,10 @@ impl Backend {
                  self.send(OP_CREATE, i, &m.create_payload(i))?;
              }
          }
@@ -375,7 +400,7 @@ index 79de297..f0c1306 100644
              None => {
                  warn!("Gamepads: event for unknown gamepad {id}");
                  return Err(Error::Rejected);
-@@ -546,6 +491,33 @@ impl Backend {
+@@ -546,6 +492,33 @@ impl Backend {
          self.send(OP_INPUT, id, &report)
      }
  
@@ -409,7 +434,7 @@ index 79de297..f0c1306 100644
      fn handle_event(&mut self, event: &GamepadEvent) -> Result<()> {
          match *event {
              GamepadEvent::Button { id, type_, pressed } => {
-@@ -556,7 +528,7 @@ impl Backend {
+@@ -556,7 +529,7 @@ impl Backend {
              }
              GamepadEvent::Axis { id, type_, value } => {
                  if let Some(pad) = self.devices.get_mut(&id) {
@@ -418,7 +443,7 @@ index 79de297..f0c1306 100644
                  }
                  self.report(id)
              }
-@@ -576,6 +548,7 @@ impl ThreadedConsumerBackend for Backend {
+@@ -576,6 +549,7 @@ impl ThreadedConsumerBackend for Backend {
              }
              Payload::GamepadControl(GamepadControl::Unplug { id }) => self.unplug(id),
              Payload::GamepadEvent(ref event) => self.handle_event(event),
@@ -426,7 +451,7 @@ index 79de297..f0c1306 100644
              _ => {
                  error!("Unexpected packet type {:?}", pkt.get_type());
                  return Err(Error::InvalidType);
-@@ -615,52 +588,13 @@ impl InputHandler for HostGamepadHandler {
+@@ -615,52 +589,13 @@ impl InputHandler for HostGamepadHandler {
      }
  
      fn to_consumer(self: Arc<Self>) -> Option<InputConsumerHandle> {
@@ -483,7 +508,7 @@ index 79de297..f0c1306 100644
  // Descripteur d'une manette Xbox Series en Bluetooth (micrologiciel 5,
  // 283 octets), relevé par github.com/atar-axis/xpadneo (docs/descriptors).
  const XBOX_DESCRIPTOR: [u8; 283] = [
-@@ -687,6 +621,7 @@ const XBOX_DESCRIPTOR: [u8; 283] = [
+@@ -687,6 +622,7 @@ const XBOX_DESCRIPTOR: [u8; 283] = [
  #[cfg(test)]
  mod tests {
      use super::*;
@@ -491,7 +516,7 @@ index 79de297..f0c1306 100644
  
      fn pad(buttons: &[GamepadButton]) -> PadState {
          let mut s = PadState::default();
-@@ -696,43 +631,17 @@ mod tests {
+@@ -696,43 +632,17 @@ mod tests {
          s
      }
  
@@ -539,7 +564,7 @@ index 79de297..f0c1306 100644
          assert_eq!(&r[7..9], &65534u16.to_le_bytes());
          assert_eq!(&r[9..11], &1023u16.to_le_bytes());
          assert_eq!(r[13], 7, "gauche");
-@@ -740,16 +649,9 @@ mod tests {
+@@ -740,16 +650,9 @@ mod tests {
          assert_eq!(r[15], 0x04 | 0x08 | 0x10 | 0x20);
      }
  
@@ -557,7 +582,18 @@ index 79de297..f0c1306 100644
          assert_eq!(b.model_for(Some(0x054c), Some(0x0ce6)), Model::DualSense);
          assert_eq!(b.model_for(Some(0x054c), Some(0x05c4)), Model::DualSense);
          assert_eq!(b.model_for(Some(0x045e), Some(0x0b13)), Model::Xbox);
-@@ -778,10 +680,50 @@ mod tests {
+@@ -767,8 +670,8 @@ mod tests {
+         ds[4] = 0xff; // gros moteur
+         assert_eq!(rumble_from_output(Model::DualSense, 0x02, &ds), Some((65535, 0x40 * 257)));
+         assert_eq!(rumble_from_output(Model::DualSense, 0x02, &ds[1..]), Some((65535, 0x40 * 257)));
+-        ds[1] = 0x04; // effet de gâchette seulement
+-        assert_eq!(rumble_from_output(Model::DualSense, 0x02, &ds), None);
++        ds[1] = 0x04; // effet de gâchette seulement : les moteurs s'arrêtent
++        assert_eq!(rumble_from_output(Model::DualSense, 0x02, &ds), Some((0, 0)));
+         let xb = [0x03, 0x03, 0, 0, 100, 50, 0xff, 0, 0xeb];
+         assert_eq!(rumble_from_output(Model::Xbox, 0x03, &xb), Some((65535, 32767)));
+         let xb = [0x03, 0x02, 0, 0, 100, 50, 0xff, 0, 0xeb];
+@@ -778,10 +681,50 @@ mod tests {
  
      #[test]
      fn descriptors() {
@@ -566,7 +602,7 @@ index 79de297..f0c1306 100644
          let p = Model::DualSense.create_payload(3);
          assert_eq!(&p[..5], &[0x4c, 0x05, 0xe6, 0x0c, 0]);
          assert_eq!(*p.last().unwrap(), 0x00, "fin du rapport 0x20");
-+        assert_eq!(p.len(), 5 + 30 + 31 + 11 + 2 + 273 + 1 + (3 + 41) + (3 + 20) + (3 + 64));
++        assert_eq!(p.len(), 5 + 30 + 31 + 18 + 2 + 273 + 1 + (3 + 41) + (3 + 20) + (3 + 64));
 +        assert_ne!(p, Model::DualSense.create_payload(4), "une adresse et un numéro par manette");
 +    }
 +
