@@ -653,13 +653,14 @@ struct JourneyCode: View {
 
 struct JourneyLink: View {
     let title: String
+    let size: CGFloat
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    init(_ title: String, action: @escaping () -> Void) { (self.title, self.action) = (title, action) }
+    init(_ title: String, size: CGFloat = 15.5, action: @escaping () -> Void) { (self.title, self.size, self.action) = (title, size, action) }
     var body: some View {
         KNPressable(action: action) { s in
-            KNText(title, .custom(15.5, weight: 600), color: kn.accent, maxLines: 1)
+            KNText(title, .custom(size, weight: 600), color: kn.accent, maxLines: 1)
                 .overlay(alignment: .bottom) { if s.hover { Rectangle().fill(kn.accent).frame(height: 1).padding(.bottom, 2 * u) } }
                 .frame(minHeight: 44 * u)
         }

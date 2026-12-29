@@ -1119,7 +1119,17 @@ Admin contract: `POST /api/stream/station/check` (same right as “Update”, on
 The Mac and Windows apps have an icon next to the clock: in the menu bar on the Mac, in the notification area on Windows. It stays as long as the app runs, window open or closed, and gives access to everything needed to connect quickly.
 
 - **Drawing**: the KyberNow Link symbol alone (the `now` state of [brand/v2](../brand/v2/README.en.md)), in a single colour: a template image on the Mac (the system tints it), white or black depending on the taskbar theme on Windows. It does not look like the KyberNow Station icon (the coloured tile and its badge): a PC that has both shows two icons. In a session, the symbol lights up (a distinct variant, legible at small size). Tooltip: « KyberNow Link » / “KyberNow Link”, in a session « KyberNow Link · en session sur {nom} » / “KyberNow Link · in session on {name}”, on several computers « KyberNow Link · en session sur {n} ordinateurs » / “KyberNow Link · in session on {n} computers”.
-- **Click**: on the Mac, a click opens the menu. On Windows, a right or left click opens the same menu (on a left click, after Windows' double-click delay); a double click opens the window.
+- **Drawing on the Mac since 0.90**: seven states, in a single colour, legible without it (`brand/v3/produits/icones-systeme/mac`). Several at once, the first in this list: a request is waiting, recording, lent, in session, update, no computer online, idle. The tooltip and VoiceOver say the state.
+- **Click**: on the Mac, a click opens the **panel**, a right click (or Ctrl + click) the menu. On Windows, a right or left click opens the same menu (on a left click, after Windows' double-click delay); a double click opens the window.
+
+### Panel (Mac)
+
+Under the icon, 392 points wide, in the app's theme. It closes with Escape, a click elsewhere or an action that leads elsewhere; Escape and the left arrow first go up one level. The commands are the menu's, with the same words.
+
+- **At the top**: “Your computers” and their count (“Two online, one offline”); or the session, its metrics, its picture, “Show” and “Disconnect” (“Give the computer back”, “Leave the share”).
+- **A card**, when something is waiting: first, someone asking to join or to borrow (“Show” leads to the request, in the session or on the home), otherwise a version of the app, with “Update” and “Later” (until the next version).
+- **The computers**: last picture, state, a single button (“Connect”, “Wake”, “Try again”, “Show”, “Take back” for a lent computer). The first computer that is ready has the only filled button, if nothing else is waiting. A click on the row opens its profiles, its settings, Admin and its Station.
+- **At the bottom**: “Session controls” during a session, “Open KyberNow Link”, “Add or join”, “Account, settings, quit”.
 
 ### Menu
 
@@ -1169,6 +1179,8 @@ At the bottom:
 - The first time the window closes, a notification says so, once only: « KyberNow Link est toujours là » / “KyberNow Link is still here”, « Vos ordinateurs vous attendent dans la barre des menus. » / “Your computers are waiting in the menu bar.” (Windows: « … dans la zone de notification, près de l'horloge (sous la flèche ^ si Windows l'a rangée). » / “… in the notification area, next to the clock (under the ^ arrow if Windows tucked it away).”: Windows 11 first puts a new icon under that arrow).
 - Mac: the Dock icon is only there while a window is open (home, settings, session); without a window, the app lives in the menu bar only. Opening the app again (Finder, Launchpad, Spotlight) opens the home screen.
 - **Ouvrir à l'ouverture de session** / “Open at login”, in the App settings, checked by default (from the first launch of the version that brings it; turning it off in the system, System Settings or Task Manager, is respected). Help: « KyberNow Link démarre avec votre Mac, sans fenêtre : vos ordinateurs vous attendent dans la barre des menus. » / “KyberNow Link starts with your Mac, without a window: your computers wait for you in the menu bar.” (Windows: « … démarre avec Windows, … dans la zone de notification. » / “… starts with Windows, … in the notification area.”). Launched this way, the app starts without a window, in the icon only.
+- **Startup (Mac)**: the window shows with its first picture. Computer online: the block lights up, the line runs, the last picture comes, then the home, in 640 ms; otherwise the block stays off and the home arrives in 560 ms. Reduced motion: a fade. Nothing waits for the network. The timings are the core's (`STARTUP_*`).
+- **Very first launch (Mac)**: three steps, “Network”, “Your account”, “Your computers”. macOS asks for local network access on the first search: the app explains it first and **searches nothing before “Continue”**. Refused: the page says so, with “Open System Settings” and “Continue with an account”. Opened from the disk image: “Copy KyberNow Link to this Mac” comes first. Anyone who already had a computer, a console, an account, or saw the welcome does not see these steps. A link opened at that point comes first; if abandoned, the steps return. A trial app never offers the copy.
 - With the window closed, the app keeps following your computers (less often than with the window open, and at once when the menu opens): the menu and the notifications are up to date.
 
 ### Notifications
