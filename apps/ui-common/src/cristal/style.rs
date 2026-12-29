@@ -1210,6 +1210,13 @@ pub fn compute(parent: &Computed, tag_defaults: fn(&mut Computed), decls: &[&Dec
             continue;
         }
         let Some(v) = real(d) else { continue };
+        if &*d.prop == "font" {
+            // La police entière, à son rang : elle efface la graisse d'une règle plus faible, pas la taille déjà trouvée.
+            let size = c.font.size;
+            if &*v == "inherit" { (c.font, c.line_height) = (parent.font, parent.line_height) } else { font(&mut c, &v, &Units { em: parent.font.size, ..u }, parent) }
+            c.font.size = size;
+            continue;
+        }
         if apply(&mut c, parent, &d.prop, &v, &u).is_none() {
             unknown.push(format!("{}:{v}", d.prop));
         }
@@ -1425,7 +1432,11 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "border-bottom-left-radius" => { let r = length(v, u)?; c.radius[3] = (r.clone(), r) }
         "background" => return background(c, v, u).then_some(()),
         "background-color" => c.background = color(v, c.color)?,
-        "background-image" => c.layers = if v == "none" { Rc::from([]) } else { split(v, ',').into_iter().map(|i| Some(Layer { image: image(i.trim(), u, c.color)?, size: c.layers.first().map_or(BgSize::Auto, |l| l.size.clone()), pos: c.layers.first().map_or((Len::ZERO, Len::ZERO), |l| l.pos.clone()), repeat: c.layers.first().is_none_or(|l| l.repeat) })).collect::<Option<Vec<_>>>()?.into() },
+        "background-image" => c.layers = if v == "none" { Rc::from([]) } else { { // Chaque image reprend la place et la taille de celle du même rang.
+            let old = c.layers.clone();
+            let at = |i: usize| if old.is_empty() { None } else { Some(&old[i % old.len()]) };
+            split(v, ',').into_iter().enumerate().map(|(n, i)| Some(Layer { image: image(i.trim(), u, c.color)?, size: at(n).map_or(BgSize::Auto, |l| l.size.clone()), pos: at(n).map_or((Len::ZERO, Len::ZERO), |l| l.pos.clone()), repeat: at(n).is_none_or(|l| l.repeat) })).collect::<Option<Vec<_>>>()?.into()
+        } },
         "background-size" => c.layers = c.layers.iter().map(|l| Layer { size: bg_size(v, u), ..l.clone() }).collect(),
         "background-position" => { let p = position(v, u)?; c.layers = c.layers.iter().map(|l| Layer { pos: p.clone(), ..l.clone() }).collect() }
         "background-repeat" => c.layers = c.layers.iter().map(|l| Layer { repeat: v == "repeat", ..l.clone() }).collect(),
@@ -1539,6 +1550,17 @@ mod tests {
         let v: HashMap<Rc<str>, Rc<str>> = [("--a".into(), "var(--b)".into()), ("--b".into(), "3px".into())].into();
         assert_eq!(resolve_vars("0 var(--a) var(--c,1px)", &v).unwrap(), "0 3px 1px");
         assert_eq!(resolve_vars("var(--c)", &v), None);
+    }
+
+    #[test]
+    fn la_police_entiere_garde_son_rang() {
+        let d = |p: &str, v: &str| Decl { prop: p.into(), value: v.into(), important: false };
+        let l = [d("font-weight", "640"), d("font", "400 27px/20px \"Martian Mono\""), d("font-size", "30px")];
+        let c = compute(&Computed::root(1.0), |_| {}, &l.iter().collect::<Vec<_>>(), Units { k: 1.0, ..U }, &mut Vec::new());
+        assert_eq!((c.font.weight, c.font.size, c.font.mono, c.line_height), (400.0, 30.0, true, LineHeight::Px(20.0)));
+        let l = [d("font", "400 27px/1 Archivo"), d("font-weight", "640")];
+        let c = compute(&Computed::root(1.0), |_| {}, &l.iter().collect::<Vec<_>>(), Units { k: 1.0, ..U }, &mut Vec::new());
+        assert_eq!((c.font.weight, c.font.size), (640.0, 27.0));
     }
 
     #[test]

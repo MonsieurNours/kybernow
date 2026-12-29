@@ -9,6 +9,7 @@ use crate::i18n::english;
 use crate::textes::{tx, txv};
 use crate::vues::accueil::State;
 use crate::vues::reglages::*;
+use crate::vues::reglages_tele::Log;
 use crate::vues::{Place, Tint};
 
 fn pick(fr: &str, en: &str) -> String {
@@ -113,6 +114,8 @@ fn work_out(s: &mut ComputerSettings, r: &Room, tv: bool) {
     let auto = if codec == Codec::PyroWave && b.codec != Codec::PyroWave { (if colours == 1 { 1200.0 } else { 800.0 } * e).round() as u32 } else if codec != Codec::PyroWave && b.codec == Codec::PyroWave { (300.0 * e).round() as u32 } else { b.mbps };
     s.picture.changed = [r.codec.is_some(), r.mbps.is_some(), r.colours.is_some(), r.transport.is_some()].iter().filter(|x| **x).count();
     s.picture.now = Image { codec, mbps: r.mbps.unwrap_or(auto), auto_mbps: auto, colours, transport: r.transport.unwrap_or(b.transport), width: w, height: h, fps, window };
+    s.preview = if tv { try_out(r.clone()) } else { Preview::default() };
+    if let Some(x) = s.row_mut("profil") { x.set(p) }
     (s.picture.codec_by_hand, s.picture.mbps_by_hand) = (r.codec.is_some(), r.mbps.is_some());
     s.path = if r.net == Net::Relay { if s.at("directe") == 1 && s.direct_allowed { crate::vues::reglages::Path::Far } else { crate::vues::reglages::Path::Relay } } else { crate::vues::reglages::Path::Local };
     s.demo.network = (!tv).then(|| network(r.net));
@@ -145,6 +148,32 @@ fn section(key: &'static str, icon: &'static str, scope: Scope, rows: Vec<Row>) 
     Section { key, icon, scope, rows }
 }
 
+/// Auto, puis ceux qui peuvent en réveiller un autre.
+fn wakers_of(up: &[&Machine]) -> Vec<String> {
+    std::iter::once(tx("settings.value.reveilpar.0").to_string()).chain(up.iter().map(|x| x.name.clone())).collect()
+}
+
+/// Ce que la télé règle, dans l'ordre ; le reste demande un clavier ou un doigt.
+fn tv_sections(windows: bool, wakers: &[String]) -> Vec<Section> {
+    use Scope::{Computer as Pc, Device as Me};
+    let on = |k| Row::switch(k, true);
+    let mut l = vec![
+        section("image", "image", Me, vec![Row::choice("profil", 0), Row::choice("codec", 0), Row::slider("debit", 60, 500), Row::choice("couleurs", 0), Row::choice("transport", 0), on("adaptatif"), Row::choice("def", 0), on("agrandir"), Row::slider("nettete", 40, 100), Row::choice("hz", 0), Row::choice("sync", 0), on("garder"), on("caler")]),
+        section("son", "sound", Me, vec![Row::choice("voies", 0), Row::choice("camera", 0), on("spatial"), on("retard")]),
+        section("commandes", "pad", Me, vec![on("telesouris"), on("menuretour"), on("menucombo"), Row::choice("manette", 0), on("vibrations"), Row::choice("padsouris", 1), Row::choice("guide", 0), Row::choice("ordre", 0)]),
+        section("connexion", "route", Me, vec![Row::switch("directe", false), on("reconnexion")]),
+        section("ecrans", "ecran", Pc, vec![Row::choice("virtuel", 0).next(), Row::choice("jeudef", 0), on("hdrpc"), Row::choice("gamma", 0), Row::choice("sonpc", 0).next(), Row::choice("qualite", 1)]),
+        section("veille", "power", Pc, vec![Row::action("reveil"), Row::choice("reveilpar", 0).values(wakers.to_vec()), on("reveille"), on("eveille"), on("demarrer")]),
+        section("apps", "apps", Pc, vec![Row::choice("ouvrir", 1), on("fermer"), on("saufbureau"), on("titres"), Row::choice("titresinv", 0)]),
+        section("invites", "guests", Pc, vec![on("partage"), Row::switch("parler", false)]),
+        section("pret", "lend", Pc, vec![on("pretok"), Row::choice("duree", 1), Row::choice("steam", 0)]),
+        section("videos", "recordings", Pc, vec![on("enreg"), Row::choice("gardervid", 1)]),
+        section("maj", "update", Pc, vec![Row::action("version"), Row::choice("canal", 0), Row::action("relance")]),
+    ];
+    if !windows { l[4].rows.retain(|r| r.key != "gamma") }
+    l
+}
+
 /// Les réglages d'un ordinateur, tels que les maquettes les montrent en arrivant.
 fn sheet(m: &Machine, all: &[Machine], data: &serde_json::Value, place: Place) -> ComputerSettings {
     let k = kit(&m.id);
@@ -154,8 +183,7 @@ fn sheet(m: &Machine, all: &[Machine], data: &serde_json::Value, place: Place) -
     let up: Vec<&Machine> = all.iter().filter(near).filter(|x| !x.state.dark()).collect();
     let by = up.last().map(|x| (x.id.clone(), x.name.clone()));
     let off = m.state.dark();
-    let mut wakers = vec![tx("settings.value.reveilpar.0").to_string()];
-    wakers.extend(up.iter().map(|x| x.name.clone()));
+    let wakers = wakers_of(&up);
     use Scope::{Computer as Pc, Device as Me};
     let keep = |l: Vec<Row>| l.into_iter().filter(|r| !(r.key == "cmd" && mac || r.key == "gamma" && !windows)).collect::<Vec<Row>>();
     let sections = vec![
@@ -171,6 +199,7 @@ fn sheet(m: &Machine, all: &[Machine], data: &serde_json::Value, place: Place) -
         section("videos", "recordings", Pc, vec![Row::switch("enreg", true), Row::choice("gardervid", 1), Row::action("dossier")]),
         section("maj", "update", Pc, vec![Row::action("version"), Row::choice("canal", 0), Row::action("relance")]),
     ];
+    let sections = if tv { tv_sections(windows, &wakers_of(&up)) } else { sections };
     let devices = data["appareils"].as_array().unwrap();
     let launch = |i: usize, app: usize| { let d = &devices[i]; Launch { kind: d["id"].as_str().unwrap().into(), name: d["name"].as_str().unwrap().into(), app, other: None, close: true, not_desktop: true } };
     let mut found: Vec<_> = m.entries().to_vec();
@@ -187,13 +216,13 @@ fn sheet(m: &Machine, all: &[Machine], data: &serde_json::Value, place: Place) -
         pad_driver: k.driver,
         neighbour: sleeper.filter(|_| !off).map(|x| Wake { who: x.name.clone(), who_id: x.id.clone(), by: Some((m.id.clone(), m.name.clone())), ..Wake::default() }),
         asleep: off.then(|| Wake { who: m.name.clone(), who_id: m.id.clone(), by: by.clone(), ..Wake::default() }),
-        launches: vec![launch(3, 0), launch(0, 1), launch(1, 0), launch(2, 0)],
+        launches: if tv { vec![launch(0, 1)] } else { vec![launch(3, 0), launch(0, 1), launch(1, 0), launch(2, 0)] },
         found: found.into_iter().map(|e| Found { source: e.source.clone(), title: e.title, shown: true }).collect(),
         loan: Loan { apps: vec!["Steam".into(), "Playnite".into()], week: [None, None, Some(("Sam".into(), 17, 19)), None, None, Some(("Sam".into(), 14, 18)), None], ..Loan::default() },
         videos: [("jeu", pick("Hier, 21:14", "Yesterday, 21:14"), pick("42 min · 5,1 Go", "42 min · 5.1 GB")), ("pro", pick("20 décembre, 15:02", "20 December, 15:02"), pick("12 min · 1,4 Go", "12 min · 1.4 GB"))].into_iter().map(|(p, when, detail)| Video { id: p.into(), when, detail, picture: Some(format!("img/{p}.webp")) }).collect(),
         versions: ("0.90".into(), "0.90".into()),
         facts: [m.os.clone(), k.gpu.into(), k.address.into(), "7F:3A 91:C4 2D:08 E6:5B".into()],
-        demo: Demo { wake: Some(pick("Maquette : le premier essai échoue, le deuxième réussit.", "Mock-up: the first try fails, the second one works.")), test: Some(pick("Mesures d’exemple", "Example measurements")), trust: Some(html!("<button class=\"bt nu pt\" data-a=\"droit\" data-v=\"\"><span>{}</span></button><small>{}</small>", tx("settings.trust.sans"), pick("Maquette", "Mock-up"))), ..Demo::default() },
+        demo: Demo { wake: Some(pick("Maquette\u{202f}: le premier essai échoue, le deuxième réussit.", "Mock-up: the first try fails, the second one works.")), test: Some(pick("Mesures d’exemple", "Example measurements")), trust: Some(html!("<button class=\"bt nu pt\" data-a=\"droit\" data-v=\"\"><span>{}</span></button><small>{}</small>", tx("settings.trust.sans"), pick("Maquette", "Mock-up"))), ..Demo::default() },
         ..ComputerSettings::default()
     };
     can_add(&mut s);
@@ -210,8 +239,16 @@ fn own(place: Place) -> AppSettings {
     let t = |k: &str| tx(&format!("settings.app.{k}")).to_string();
     let console = |id: &str, name: String, detail: String, paired| Console { id: id.into(), name, detail, paired };
     let tv = place != Place::Desk;
+    let pair = |k: &str| (tx(&format!("{k}.0")).to_string(), tx(&format!("{k}.1")).to_string());
+    let facts = [("app.ecran", pick("3840 × 2160 à 60 Hz, HDR", "3840 × 2160 at 60 Hz, HDR")), ("scene.etapes.4", "HEVC, H.264, PyroWave".into()), ("tv.faits.rows.2.0", pick("décodé", "decoded")), ("tv.faits.rows.3.0", pick("Ampli du salon · 5.1", "Living room amp · 5.1")), ("tv.faits.rows.4.0", "12 ms".into())];
     AppSettings {
-        sections: vec![
+        sections: if tv { vec![
+            app("comptes", "accounts", vec![Row::switch("icloud", true)]),
+            app("general", "reglages", vec![Row::choice("langue", english() as usize), Row::switch("sons", false), Row::action("accueil")]),
+            app("appareil", "tv", vec![Row::action("hdrcal").next(), Row::action("manettes"), Row::action("journal")]),
+            app("raccourcis", "pad", vec![Row::switch("rappel", true)]),
+            app("apropos", "info", vec![Row::action("versionapp"), Row::choice("canalapp", 0), Row::action("licences")]),
+        ] } else { vec![
             app("comptes", "accounts", vec![Row::switch("icloud", true)]),
             app("general", "reglages", vec![Row::choice("langue", english() as usize), Row::choice("apparence", 1), Row::switch("sons", false), Row::switch("ouverture", true), Row::action("accueil")]),
             app("appareil", if tv { "tv" } else { "laptop" }, vec![Row::action("hdrcal").next(), Row::choice("quelmicro", 0), Row::switch("echo", true), Row::action("testpad")]),
@@ -219,7 +256,7 @@ fn own(place: Place) -> AppSettings {
             app("playstation", "pad", vec![Row::new("psn"), Row::new("consoles")]),
             app("majapp", "update", vec![Row::action("versionapp"), Row::choice("canalapp", 0)]),
             app("apropos", "info", vec![Row::action("journal"), Row::action("licences")]),
-        ],
+        ] },
         vars: vec![("manette", pick("DualSense, branchée", "DualSense, plugged in")), ("version", "0.90".into())],
         device: tx(if tv { "settings.tv.thisTv" } else { "settings.thisDevice" }).into(),
         device_inline: tx(if tv { "settings.tv.thisTv2" } else { "settings.thisDeviceInline" }).into(),
@@ -233,19 +270,26 @@ fn own(place: Place) -> AppSettings {
         display: "2560 × 1440 · 120 Hz · HDR".into(),
         decodes: (0..4).map(|i| (t(&format!("decodeL.{i}.0")), crate::textes::maybe(&format!("settings.app.decodeL.{i}.1")).unwrap_or("").to_string())).collect(),
         hdr: t("auto"),
-        shortcuts: (0..10).map(|i| (t(&format!("touches.{i}.0")), t(&format!("touches.{i}.1")))).collect(),
+        facts: facts.into_iter().map(|(k, v)| (tx(&format!("settings.{k}")).to_string(), v)).collect(),
+        shortcuts: if tv { (0..5).map(|i| pair(&format!("settings.tv.raccourcis.{i}"))).collect() } else { (0..10).map(|i| (t(&format!("touches.{i}.0")), t(&format!("touches.{i}.1")))).collect() },
         shortcuts_lead: t("avecT"),
         psn: vec![("Camille_K".into(), tx("games.accounts.n2Consoles").into()), ("Leo-du-salon".into(), tx("games.accounts.n1Console").into())],
         consoles: vec![console("ps5", pick("PS5 du salon", "Living room PS5"), pick("PS5 · En veille", "PS5 · In rest mode"), true), console("ps4", pick("PS4 de la chambre", "Bedroom PS4"), pick("PS4 · Allumée", "PS4 · On"), false)],
-        version: "0.90 · macOS 26".into(),
+        version: if tv { "0.90" } else { "0.90 · macOS 26" }.into(),
         up_to_date: true,
         ..AppSettings::default()
     }
 }
 
+/// Ce qu'un ordinateur a de réglé en arrivant : la télé est reliée par câble, et le réseau y a été mesuré.
+fn fresh(id: &str, place: Place) -> Room {
+    let tv = place != Place::Desk;
+    Room { id: id.into(), net: if tv { Net::Cable } else { Net::Wifi }, tested: tv, ..Room::default() }
+}
+
 /// Remplit le modèle de l'app.
 pub(super) fn fill(w: &mut World, data: &serde_json::Value, place: Place) {
-    w.sheets = w.machines.iter().map(|m| { let mut s = sheet(m, &w.machines, data, place); work_out(&mut s, &Room { id: m.id.clone(), ..Room::default() }, place != Place::Desk); (m.id.clone(), s) }).collect();
+    w.sheets = w.machines.iter().map(|m| { let mut s = sheet(m, &w.machines, data, place); work_out(&mut s, &fresh(&m.id, place), place != Place::Desk); (m.id.clone(), s) }).collect();
     w.app = own(place);
 }
 
@@ -253,17 +297,40 @@ pub(super) fn fill(w: &mut World, data: &serde_json::Value, place: Place) {
 pub(super) fn open(s: &mut Show, scene: &str) {
     s.ui.at(s.now);
     let id = s.ui.machine().id.clone();
+    if scene == "tvset" { s.ui.show_settings(Page::Computer(id, ""), 0, "image", "image"); return }
     s.ui.open_settings(if scene == "settings" { Page::App("") } else { Page::Computer(id, "") });
 }
 
 fn room<'a>(s: &'a mut Show, id: &str) -> &'a mut Room {
-    let i = s.rooms.iter().position(|r| r.id == id).unwrap_or_else(|| { s.rooms.push(Room { id: id.into(), ..Room::default() }); s.rooms.len() - 1 });
+    let i = s.rooms.iter().position(|r| r.id == id).unwrap_or_else(|| { s.rooms.push(fresh(id, s.place)); s.rooms.len() - 1 });
     &mut s.rooms[i]
 }
 fn refresh(s: &mut Show, id: &str) {
     let r = room(s, id).clone();
     let tv = s.place != Place::Desk;
     if let Some(x) = s.ui.sheet_mut(id) { work_out(x, &r, tv) }
+}
+/// L'image qu'un choix donnerait, sans rien changer : la télé la montre avant de valider.
+fn try_out(r: Room) -> Preview {
+    Preview(Some(std::rc::Rc::new(move |s: &ComputerSettings, key: &str, v: usize| {
+        let (mut r, mut s) = (r.clone(), s.clone());
+        let b = of_profile(s.picture.profile, &r, &s);
+        match key {
+            "profil" => {
+                (r.codec, r.mbps, r.colours, r.transport) = (None, None, None, None);
+                if v == 3 && r.auto.is_none() { r.auto = Some(result(r.net, &kit(&r.id), s.picture.screen)) }
+                s.picture.profile = v;
+            }
+            "codec" => r.codec = v.checked_sub(1).map(|i| CODECS[i]),
+            "couleurs" => r.colours = (v != b.colours).then_some(v),
+            "transport" => r.transport = (v != b.transport).then_some(v),
+            "debit" => r.mbps = Some(v as u32),
+            _ => if let Some(x) = s.row_mut(key) { x.set(v) },
+        }
+        s.preview = Preview::default();
+        work_out(&mut s, &r, true);
+        s.picture.now
+    })))
 }
 fn later(s: &mut Show, ms: f64, f: impl FnOnce(&mut Show) + 'static) {
     s.replies.push((s.now + ms, Reply::Do(Box::new(f))));
@@ -326,6 +393,20 @@ fn act(s: &mut Show, id: &str, name: &str, value: &str) {
             refresh(s, id);
         }
         "droit" => if let Some(x) = s.ui.sheet_mut(id) { x.trusted = !x.trusted },
+        // La télé applique ce que le test a trouvé ; il dure cinq fois 620 ms.
+        "tester" if value == "applique" => {
+            s.replies.retain(|r| !matches!(r.1, Reply::Do(_)));
+            for i in 1..5usize { later(s, i as f64 * 633.0, move |s| s.ui.test_step(i, Vec::new())) }
+            let d = screen_of(s.place);
+            later(s, 5.0 * 633.0, move |s| {
+                let r = room(s, &me);
+                r.auto = Some(result(r.net, &kit(&r.id), d));
+                (r.tested, r.codec, r.mbps, r.colours, r.transport) = (true, None, None, None, None);
+                if let Some(x) = s.ui.sheet_mut(&me) { x.picture.profile = 3 }
+                refresh(s, &me);
+                s.ui.test_done();
+            });
+        }
         "tester" => test(s, id),
         "annuletest" => s.replies.retain(|r| !matches!(r.1, Reply::Do(_))),
         "applique" => {
@@ -345,7 +426,12 @@ fn act(s: &mut Show, id: &str, name: &str, value: &str) {
             later(s, 900.0, move |s| set(s, &a, Rising::Waiting));
             later(s, 4500.0, move |s| {
                 set(s, &me, if n > 1 { Rising::Online } else { Rising::Silent });
-                if n > 1 && let Some(m) = s.ui.world.machines.iter_mut().find(|m| m.id == who) { m.state = State::Online }
+                if n > 1 && let Some(m) = s.ui.world.machines.iter_mut().find(|m| m.id == who) {
+                    m.state = State::Online;
+                    let name = m.name.clone();
+                    // Allumé, il peut réveiller les autres à son tour.
+                    if who != me && let Some(Row { control: Control::Choice { values, .. }, .. }) = s.ui.sheet_mut(&me).and_then(|x| x.row_mut("reveilpar")) { values.push(name) }
+                }
             });
         }
         "partager" => {
@@ -394,28 +480,28 @@ fn act(s: &mut Show, id: &str, name: &str, value: &str) {
     }
 }
 
-/// Le test, aux délais de la maquette : cinq étapes, puis la proposition.
+/// Le test, aux délais de la maquette (chaque étape finit à l'image suivante) : cinq étapes, puis la proposition.
 fn test(s: &mut Show, id: &str) {
     s.replies.retain(|r| !matches!(r.1, Reply::Do(_)));
     let (net, k, d) = (room(s, id).net, kit(id), screen_of(s.place));
     let r = result(net, &k, d);
     room(s, id).offer = Some(r);
-    let wifi = [pick("4,8 ms, gigue 1,9 ms", "4.8 ms, jitter 1.9 ms"), "480 Mbit/s".into(), pick("HEVC 4K : 240 images/s", "HEVC 4K: 240 fps"), pick("jusqu’à 440 Mbit/s en HEVC", "up to 440 Mbit/s in HEVC")];
+    let wifi = [pick("4,8 ms, gigue 1,9 ms", "4.8 ms, jitter 1.9 ms"), "480 Mbit/s".into(), pick("HEVC 4K\u{202f}: 240 images/s", "HEVC 4K: 240 fps"), pick("jusqu’à 440 Mbit/s en HEVC", "up to 440 Mbit/s in HEVC")];
     let mut l: Vec<String> = vec![tx(match net { Net::Wifi => "settings.reseau.wifi", Net::Cable => "settings.reseau.cable", Net::Relay => "settings.path.relais" }).into()];
     l.extend(match net {
         Net::Wifi => wifi,
         Net::Cable => {
-            let a = [pick("1,1 ms, gigue 0,2 ms", "1.1 ms, jitter 0.2 ms"), pick("2 350 Mbit/s", "2,350 Mbit/s"), pick("PyroWave 4K : 180 images/s", "PyroWave 4K: 180 fps"), pick("PyroWave choisi", "PyroWave chosen")];
+            let a = [pick("1,1 ms, gigue 0,2 ms", "1.1 ms, jitter 0.2 ms"), pick("2 350 Mbit/s", "2,350 Mbit/s"), pick("PyroWave 4K\u{202f}: 180 images/s", "PyroWave 4K: 180 fps"), pick("PyroWave choisi", "PyroWave chosen")];
             if k.pyrowave { a } else { let [x, y, ..] = a; let [_, _, z, t] = wifi; [x, y, z, t] }
         }
-        Net::Relay => [pick("24 ms, gigue 12 ms", "24 ms, jitter 12 ms"), "90 Mbit/s".into(), pick("HEVC 4K : 240 images/s", "HEVC 4K: 240 fps"), pick("290 Mbit/s acceptés en HEVC", "290 Mbit/s accepted in HEVC")],
+        Net::Relay => [pick("24 ms, gigue 12 ms", "24 ms, jitter 12 ms"), "90 Mbit/s".into(), pick("HEVC 4K\u{202f}: 240 images/s", "HEVC 4K: 240 fps"), pick("290 Mbit/s acceptés en HEVC", "290 Mbit/s accepted in HEVC")],
     });
-    for (i, at) in [(1, 640.0), (2, 1280.0), (3, 2280.0), (4, 2920.0)] {
+    for (i, at) in [(1, 643.0), (2, 1290.0), (3, 2297.0), (4, 2940.0)] {
         let l = l.clone();
         later(s, at, move |s| s.ui.test_step(i, l[..i].to_vec()));
     }
     let name = s.ui.machine().name.clone();
-    later(s, 3560.0, move |s| {
+    later(s, 3587.0, move |s| {
         let why = |k: &str| txv(&format!("settings.test.pourquoi.{k}"), &[("n", &name), ("x", &thousands(holds(net)))]);
         let label = |k: &str| tx(&format!("settings.setting.{k}.label")).to_string();
         s.ui.test_offer(vec![
@@ -429,8 +515,43 @@ fn test(s: &mut Show, id: &str) {
     });
 }
 
+/// L'état que le catalogue pose à la télé : `Object.assign(TVSET.s,{…});TVSET.monte()`.
+fn pose_tv(s: &mut Show, v: &str) -> bool {
+    let Some(j) = v.split("TVSET.s,").nth(1).and_then(|t| t.rsplit_once(");TVSET").map(|t| t.0)).and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok()) else { return false };
+    let (app, level) = (j["app"] == 1, j["niv"].as_u64().unwrap_or(0) as u8);
+    let aimed = j["mem"].as_object().and_then(|m| m.values().next()).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let id = s.ui.machine().id.clone();
+    s.ui.at(s.now);
+    match j["etat"].as_u64() {
+        Some(1) => if let Some(x) = s.ui.sheet_mut(&id) { x.trusted = false },
+        Some(2) => {
+            if let Some(m) = s.ui.world.machines.iter_mut().find(|m| m.id == id) { m.state = State::Offline }
+            let by = s.ui.world.machines.iter().filter(|m| m.id != id && m.list == 0 && !m.state.dark()).next_back().map(|m| (m.id.clone(), m.name.clone()));
+            let who = s.ui.machine().name.clone();
+            let state = match j["rv"].as_str() { Some("envoi") => Rising::Sending, Some("attente") => Rising::Waiting, _ => Rising::Rest };
+            if let Some(x) = s.ui.sheet_mut(&id) { x.asleep = Some(Wake { state, who, who_id: id.clone(), by }) }
+        }
+        _ => {}
+    }
+    s.ui.show_settings(if app { Page::App("") } else { Page::Computer(id, "") }, level, j["r"].as_str().unwrap_or(""), &aimed);
+    s.ui.log_code(super::parcours::sample());
+    if let Some(e) = j["j"]["e"].as_str() {
+        s.ui.open_log(match e { "prep" => Log::Preparing, "envoi" => Log::Sending, "qr" => Log::Code(59), "ouvert" => Log::Opened, "expire" => Log::Expired, "relais" => Log::NoRelay, "vieux" => Log::OldRelay, "trop" => Log::TooMany, _ => Log::Inside });
+        s.ui.still_settings();
+    }
+    s.frame(false);
+    true
+}
+
 /// Les gestes que le catalogue écrit en JavaScript. Faux : il n'est pas d'ici.
 pub(super) fn script(s: &mut Show, v: &str) -> bool {
+    if v.starts_with("Object.assign(TVSET.s,") { return pose_tv(s, v) }
+    if let Some(id) = v.strip_prefix("TVSET.ok('").and_then(|t| t.split('\'').next()) {
+        s.ui.at(s.now);
+        s.ui.choose_tv(id);
+        s.frame(false);
+        return true;
+    }
     let quoted = |after: &str| v.split(after).nth(1).and_then(|t| t.split([']', ')', '"']).next()).unwrap_or("").to_string();
     if v.contains("p.scrollTop+=") {
         // Cette ligne, à tant de points du haut de la page.

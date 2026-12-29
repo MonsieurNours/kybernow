@@ -556,7 +556,7 @@ impl Walk<'_> {
         }
         let g = |a: &str| self.d.nodes[b.node].attr(a).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) * self.screen.k;
         let (mx, my) = b.overflow();
-        (g("data-gauche").clamp(0.0, mx.max(0.0).ceil()).round(), g("data-haut").clamp(0.0, my.max(0.0).ceil()).round())
+        (g("data-gauche").clamp(0.0, mx.max(0.0).round()).round(), g("data-haut").clamp(0.0, my.max(0.0).round()).round())
     }
 
     fn radii(&self, s: &Computed, w: f32, h: f32) -> [(f32, f32); 4] {
@@ -682,6 +682,25 @@ impl Walk<'_> {
             return;
         }
         let (x, y, w, h) = (o.x, o.y, o.w, o.h);
+        // Des bords épais et de couleurs différentes se rejoignent en biais : sans rien dedans, ce sont des triangles.
+        if o.plain() && bw.iter().all(|b| *b > 1.0) && s.border.iter().all(|b| b.0 == Line::Solid) {
+            let (a, b) = ([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], [(x + bw[3], y + bw[0]), (x + w - bw[1], y + bw[0]), (x + w - bw[1], y + h - bw[2]), (x + bw[3], y + h - bw[2])]);
+            let mut done = [false; 4];
+            for i in 0..4 {
+                if done[i] { continue }
+                let mut pb = PathBuilder::new();
+                // Deux côtés de même couleur se dessinent ensemble : pas de couture entre eux.
+                for j in (i..4).filter(|j| s.border[*j].1 == s.border[i].1) {
+                    done[j] = true;
+                    let n = (j + 1) % 4;
+                    pb.move_to(a[j].0, a[j].1);
+                    for p in [a[n], b[n], b[j]] { pb.line_to(p.0, p.1) }
+                    pb.close();
+                }
+                fill_op(out, opt(pb.finish()), Fill::Color(s.border[i].1), t, false, false);
+            }
+            return;
+        }
         for (i, r) in [[x, y, w, bw[0]], [x + w - bw[1], y, bw[1], h], [x, y + h - bw[2], w, bw[2]], [x, y, bw[3], h]].into_iter().enumerate() {
             let (line, c) = s.border[i];
             if line == Line::None || r[2] <= 0.0 || r[3] <= 0.0 {
@@ -724,11 +743,13 @@ impl Walk<'_> {
                 }
             }
             (BgSize::Cover, Some((w, h))) => { let k = (o.w / w).max(o.h / h); (w * k, h * k) }
-            (BgSize::Contain, Some((w, h))) => { let k = (o.w / w).min(o.h / h); (w * k, h * k) }
+            (BgSize::Contain, Some((w, h))) => { // Le côté qui ne remplit pas tombe sur un pixel entier.
+                let k = (o.w / w).min(o.h / h); ((w * k).round().max(1.0), (h * k).round().max(1.0)) }
             (_, Some(n)) => n,
             _ => (o.w, o.h),
         };
         let (dx, dy) = (l.pos.0.get(o.w - w), l.pos.1.get(o.h - h));
+        let (dx, dy) = if l.size == BgSize::Contain { (dx.round(), dy.round()) } else { (dx, dy) };
         let one = |x: f32, y: f32, out: &mut Vec<Op>| {
             if let Image::Url(u) = &l.image {
                 if let Some(p) = path {
@@ -1480,8 +1501,13 @@ impl Surface {
                 let k = at.max(1.0);
                 // Plus fin qu'un pixel, un navigateur ne remplit pas une forme : il trace un fil d'un pixel, plus clair.
                 if stroke.width * at <= 1.0 && stroke.width * o.t.sy.hypot(o.t.kx) <= 1.0 {
-                    let t = self.at(o.t);
-                    self.pix.stroke_path(path, &paint(&Fill::Color(*color), true), stroke, t, None);
+                    // Sur sa propre feuille : coupé par le bord d'une zone redessinée, un fil se décalerait.
+                    let Some(mut own) = Surface::new(o.frame) else { return };
+                    let t = own.at(o.t);
+                    own.pix.stroke_path(path, &paint(&Fill::Color(*color), true), stroke, t, None);
+                    let f = o.frame;
+                    let Some(r) = tiny_skia::Rect::from_ltrb(f.x0 as f32, f.y0 as f32, f.x1 as f32, f.y1 as f32) else { return };
+                    self.lay(&own.pix, f, f.cut(&self.frame()), &aire::flatten(&PathBuilder::from_rect(r), Transform::identity()), false);
                     return;
                 }
                 // Des tirets tous hors du trait : rien à peindre.

@@ -232,7 +232,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         None => (t.id.clone(), None),
     };
     let (scene, s) = script(bench, &id)?;
-    let place = match scene.as_str() { "link" | "computer" | "settings" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
+    let place = match scene.as_str() { "link" | "computer" | "settings" => Place::Desk, "tv" | "tvset" => Place::Tv, "deck" => Place::Deck, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
     // La console portable se dessine en 1728 × 1080, réduits à son écran.
     let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
@@ -251,7 +251,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
     let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, rooms: Vec::new(), chosen: None };
-    if matches!(scene.as_str(), "computer" | "settings") { reglages::open(&mut p, &scene) }
+    if matches!(scene.as_str(), "computer" | "settings" | "tvset") { reglages::open(&mut p, &scene) }
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -425,6 +425,7 @@ impl Show<'_> {
                 let n = self.win.find(q);
                 let key = self.win.dom.nodes.get(n).and_then(|n| n.attr("data-v")).ok_or(format!("pas de curseur : {q}"))?.to_string();
                 self.ui.at(self.now);
+                self.win.set_focus(n, true);
                 self.ui.slide(&key, to.parse().map_err(|_| "valeur")?, true);
                 self.frame(false);
             }

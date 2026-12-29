@@ -51,6 +51,8 @@ pub struct Bx {
     pub lines: Option<Rc<Lines>>,
     /// Décalage du texte centré en hauteur (bouton, champ).
     pub inset_top: f32,
+    /// Ce que [`Tree::stick`] a ajouté à sa place.
+    pub nudge: f32,
     pub center: bool,
     cache: Cache,
     grid: taffy::DetailedLayoutInfo,
@@ -186,7 +188,7 @@ pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&s
         // Rien n'a bougé depuis l'image d'avant (un survol, une couleur) : les places sont déjà connues.
         if let Some(p) = before.filter(|p| p.print == print && p.tree.boxes.len() == tree.boxes.len()) {
             for (x, y) in tree.boxes.iter_mut().zip(&p.tree.boxes) {
-                (x.layout, x.x, x.y, x.lines, x.inset_top, x.holder) = (y.layout, y.x, y.y, y.lines.clone(), y.inset_top, y.holder);
+                (x.layout, x.x, x.y, x.lines, x.inset_top, x.holder, x.nudge) = (y.layout, y.x, y.y, y.lines.clone(), y.inset_top, y.holder, y.nudge);
                 x.hoisted.clone_from(&y.hoisted);
             }
             return Page { print, tree, styles };
@@ -212,7 +214,7 @@ pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&s
 
 impl Bx {
     fn new(node: Id, pseudo: Pseudo, style: Rc<Computed>, kind: Kind, parent: usize) -> Bx {
-        Bx { node, pseudo, style, kind, kids: Vec::new(), hoisted: Vec::new(), parent, holder: 0, layout: Layout::new(), x: 0.0, y: 0.0, lines: None, inset_top: 0.0, center: false, cache: Cache::new(), grid: taffy::DetailedLayoutInfo::None }
+        Bx { node, pseudo, style, kind, kids: Vec::new(), hoisted: Vec::new(), parent, holder: 0, layout: Layout::new(), x: 0.0, y: 0.0, lines: None, nudge: 0.0, inset_top: 0.0, center: false, cache: Cache::new(), grid: taffy::DetailedLayoutInfo::None }
     }
     pub fn w(&self) -> f32 {
         self.layout.size.width
@@ -570,10 +572,34 @@ impl Tree {
             let l = self.boxes[k].layout.location;
             self.boxes[k].holder = i;
             let (x, y) = (x + l.x, y + l.y);
-            // Ce qui tourne, ou se colle, se pose d'abord sur un pixel : un navigateur ne garde pas la fraction au-delà.
+            // Ce qui tourne se pose d'abord sur un pixel : un navigateur ne garde pas la fraction au-delà.
             let s = &self.boxes[k].style;
-            if s.sticky || s.rotate != 0.0 || s.transform.iter().any(|t| matches!(t, style::Transform::Rotate(_))) { self.place(k, x.round(), y.round()) } else { self.place(k, x, y) }
+            if s.rotate != 0.0 || s.transform.iter().any(|t| matches!(t, style::Transform::Rotate(_))) { self.place(k, x.round(), y.round()) } else { self.place(k, x, y) }
         }
+    }
+
+    /// Un élément collé avance d'une longueur qui n'est pas ronde : cette poussière s'ajoute à la place de tout ce qu'il
+    /// contient, comme dans un navigateur, et le reste du chemin se fait en pixels entiers.
+    pub fn stick(&mut self, scrolled: impl Fn(&Bx) -> f32) {
+        for i in 0..self.boxes.len() {
+            if !self.boxes[i].style.sticky { continue }
+            let b = &self.boxes[i];
+            let mut z = b.parent;
+            while z != 0 && self.boxes[z].style.lay.overflow.y != taffy::Overflow::Scroll { z = self.boxes[z].parent }
+            let (s, p) = (&self.boxes[z], &self.boxes[b.holder]);
+            let y = b.y - b.nudge;
+            let room = (p.y + p.h() - p.layout.padding.bottom - y - b.h()).max(0.0);
+            let scroll = scrolled(s);
+            let off = if scroll > 0.0 { ((s.y + s.layout.border.top).round() + s.layout.padding.top + scroll + b.style.stick_top - y).clamp(0.0, room) } else { 0.0 };
+            let d = off - off.round() - b.nudge;
+            self.boxes[i].nudge += d;
+            if d != 0.0 { self.shift(i, d) }
+        }
+    }
+    fn shift(&mut self, i: usize, d: f32) {
+        self.boxes[i].y += d;
+        let kids: Vec<usize> = self.boxes[i].kids.iter().copied().filter(|k| !matches!(self.boxes[*k].style.lay.position, Position::Absolute | Position::Fixed)).chain(self.boxes[i].hoisted.iter().copied()).collect();
+        for k in kids { self.shift(k, d) }
     }
 
     fn compute(&mut self, node: NodeId, inputs: LayoutInput, ctx: Option<&mut taffy::BlockContext<'_>>) -> LayoutOutput {

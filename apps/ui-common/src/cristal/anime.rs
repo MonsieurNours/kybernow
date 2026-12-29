@@ -457,6 +457,9 @@ fn blend(c: &mut Computed, a: &Computed, b: &Computed, t: f32, name: &str) {
     let g = |x: &str| group(name, x);
     if g("background") { c.background = a.background.mix(b.background, t) }
     if g("color") { c.color = a.color.mix(b.color, t) }
+    if g("background-position") && a.layers != b.layers && a.layers.len() == b.layers.len() {
+        c.layers = b.layers.iter().zip(a.layers.iter()).map(|(q, p)| super::style::Layer { pos: (len(&p.pos.0, &q.pos.0, t), len(&p.pos.1, &q.pos.1, t)), ..q.clone() }).collect();
+    }
     if g("opacity") { c.opacity = num(a.opacity, b.opacity, t).clamp(0.0, 1.0) }
     if g("rotate") { c.rotate = num(a.rotate, b.rotate, t) }
     if g("scale") { c.scale = (num(a.scale.0, b.scale.0, t), num(a.scale.1, b.scale.1, t)) }

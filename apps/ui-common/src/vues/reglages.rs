@@ -339,6 +339,21 @@ pub struct Demo {
     pub test: Option<String>,
 }
 
+/// L'image que donnerait un réglage (`codec`, `profil`, `debit`…) à cette valeur : la télé la montre avant de valider.
+#[derive(Clone, Default)]
+pub struct Preview(pub Option<std::rc::Rc<dyn Fn(&ComputerSettings, &str, usize) -> Image>>);
+
+impl std::fmt::Debug for Preview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.0.is_some() { "Preview(oui)" } else { "Preview(non)" })
+    }
+}
+impl Preview {
+    pub fn image(&self, s: &ComputerSettings, key: &str, value: usize) -> Image {
+        self.0.as_ref().map_or(s.picture.now, |f| f(s, key, value))
+    }
+}
+
 /// Les réglages d'un ordinateur.
 #[derive(Clone, Debug, Default)]
 pub struct ComputerSettings {
@@ -369,7 +384,8 @@ pub struct ComputerSettings {
     pub versions: (String, String),
     /// Système, carte graphique, adresse, empreinte.
     pub facts: [String; 4],
-    /// Ses images se passent en 4K60 sur un Mac : le mot change pour l'AV1.
+    /// Télé : l'image qu'un choix donnerait, calculée par le cœur.
+    pub preview: Preview,
     pub demo: Demo,
 }
 
@@ -419,7 +435,7 @@ pub struct AppSettings {
     pub version: String,
     pub up_to_date: bool,
     /// Télé : ce qu'elle sait faire.
-    pub faults: Vec<(String, String)>,
+    pub facts: Vec<(String, String)>,
 }
 
 /// L'adresse d'un relais, tapée et vérifiée.
@@ -739,11 +755,12 @@ impl<'a> View<'a> {
             None => (Html::default(), None),
         };
         html!(
-            "<div class=\"rg-ui\" {}>{}<aside class=\"rg-rail\"><div class=\"rg-hq\"><button class=\"o-ic\" data-a=\"retour\" aria-label=\"{}\">{}</button><label class=\"rg-q\">{}<input type=\"search\" data-a=\"cherche\" data-ch=\"q\" placeholder=\"{}\" data-valeur=\"{}\"></label></div><div class=\"rg-tete\">{}</div><nav class=\"m-groupe\" data-q=\"{}\">{}</nav>{}</aside><main class=\"rg-page\"><div class=\"rg-feuille\" {}>{}{}{}</div></main>{}</div>{}",
+            "<div class=\"rg-ui\" {}>{}<aside class=\"rg-rail\"><div class=\"rg-hq\"><button class=\"o-ic\" data-a=\"retour\" aria-label=\"{}\">{}</button><label class=\"rg-q\">{}<input type=\"search\" data-a=\"cherche\" data-ch=\"q\" placeholder=\"{}\" data-valeur=\"{}\">{}</label></div><div class=\"rg-tete\">{}</div><nav class=\"m-groupe\" data-q=\"{}\">{}</nav>{}</aside><main class=\"rg-page\"><div class=\"rg-feuille\" {}>{}{}{}</div></main>{}</div>{}",
             attr(self.on.test.as_ref().is_some_and(|t| !t.closing), "data-derriere=\"\""),
             window_bar(),
             tx("settings.retour"), picto("retour"),
             picto("loupe"), tx("settings.chercheC"), self.on.query,
+            when(!self.on.query.is_empty(), || html!("<button class=\"rg-x\" data-a=\"effacer\" aria-label=\"{}\"><svg viewBox=\"0 0 8 8\"><path d=\"M1 1l6 6M7 1L1 7\"></path></svg></button>", tx("settings.effacer"))),
             self.head(),
             if q.is_empty() { "" } else { "1" }, self.nav(),
             when(!self.on.app, || html!("<button class=\"rg-adm\" data-a=\"admin\">{}<span><b>{}</b><small>{}</small></span>{}</button>", picto("security"), tx("settings.admin"), tx("settings.adminT"), picto("biais"))),

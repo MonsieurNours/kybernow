@@ -8,6 +8,7 @@ mod essais;
 mod parcours;
 mod recherche;
 mod reglages;
+mod reglages_tele;
 
 pub use parcours::Journey;
 pub use recherche::{Found, Pal};
@@ -342,6 +343,7 @@ pub struct Ui {
     body: Html,
     journey: Option<Journey>,
     pages: Option<reglages::Pages>,
+    tele: Option<reglages_tele::TvPages>,
     /// Un parcours change de vue depuis ; vrai : en revenant en arrière.
     passing: Option<(f64, bool)>,
     want: Option<String>,
@@ -415,6 +417,7 @@ impl Ui {
             body: Html::default(),
             journey: None,
             pages: None,
+            tele: None,
             passing: None,
             want: None,
             show_choice: false,
@@ -900,17 +903,17 @@ impl Ui {
             return;
         }
         if self.mode == Mode::Settings {
-            self.pages_act(name, value, win, on);
+            if self.tele.is_some() { if name == "ok" { self.choose_tv(value) } } else { self.pages_act(name, value, win, on) }
             return;
         }
         // Un bouton de la légende, touché du doigt.
         if name == "lg" {
             match value {
                 "A" => { let n = win.focused(); if n != NONE { self.fire(n, win) } }
-                "Y" => self.orders.push(Order::Page { name: "ordinateur", value: self.machine().id.clone() }),
+                "Y" => self.act_tv("computer", win, on),
                 "X" => self.orders.push(Order::Page { name: "ajouter", value: String::new() }),
                 "select" => self.orders.push(Order::Page { name: "rejoindre", value: String::new() }),
-                "start" => self.orders.push(Order::Page { name: "reglages", value: String::new() }),
+                "start" => self.act_tv("settings", win, on),
                 "R1" => self.next_profile(true),
                 "guide" => self.orders.push(Order::Page { name: "veille", value: String::new() }),
                 _ => {}
@@ -1054,10 +1057,10 @@ impl Ui {
             "fermer" => if let Some(k) = self.top() { self.close(k) },
             "efface" => { (self.query, self.source) = (String::new(), "tout".into()); self.want = Some(".tout .tv-g .t-it".into()) }
             "ps5" => self.orders.push(Order::Page { name: "console", value: String::new() }),
-            "computer" => self.orders.push(Order::Page { name: "ordinateur", value: self.machine().id.clone() }),
+            "computer" => if !self.open_settings(Page::Computer(self.machine().id.clone(), "")) { self.orders.push(Order::Page { name: "ordinateur", value: self.machine().id.clone() }) },
             "add" => self.orders.push(Order::Page { name: "ajouter", value: String::new() }),
             "join" => self.orders.push(Order::Page { name: "rejoindre", value: String::new() }),
-            "settings" => self.orders.push(Order::Page { name: "reglages", value: String::new() }),
+            "settings" => if !self.open_settings(Page::App("")) { self.orders.push(Order::Page { name: "reglages", value: String::new() }) },
             id => self.act(id, "", win, on),
         }
     }
@@ -1066,7 +1069,7 @@ impl Ui {
 
     pub fn event(&mut self, e: Event, win: &mut Window, now: f64) {
         self.now = now;
-        if self.mode == Mode::Session || self.mode == Mode::Settings && self.pages_event(&e, win) {
+        if self.mode == Mode::Session || self.mode == Mode::Settings && if self.tele.is_some() { self.tele_event(&e, win) } else { self.pages_event(&e, win) } {
             return;
         }
         match e {
@@ -1354,6 +1357,7 @@ impl Ui {
         self.now = now;
         self.advance();
         self.pages_tick();
+        self.tele_tick();
         let due: Vec<Later> = { let (a, b) = self.timers.drain(..).partition(|t| t.0 <= now); self.timers = b; let mut a: Vec<(f64, Later)> = a; a.sort_by(|x, y| x.0.total_cmp(&y.0)); a.into_iter().map(|t| t.1).collect() };
         for l in due {
             match l {
@@ -1404,7 +1408,7 @@ impl Ui {
         let mut t = self.timers.iter().map(|t| t.0).fold(f64::INFINITY, f64::min);
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
         if self.mode == Mode::Connecting { t = t.min(self.now + 60.0) }
-        t = t.min(self.pages_next());
+        t = t.min(self.pages_next()).min(self.tele_next());
         for l in &self.layers { if let Some(c) = l.closing { t = t.min(c + CLOSING + 30.0) } }
         (t - self.now).max(0.0)
     }
@@ -1498,7 +1502,7 @@ impl Ui {
             }
             Mode::Ended => vue::ended(wide),
             Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
-            Mode::Settings => self.pages_html(),
+            Mode::Settings => if self.tele.is_some() { self.tele_html() } else { self.pages_html() },
             Mode::Session => html!("<div class=\"{}\" data-mode=\"session\"></div>", if self.desk() { "l-ui" } else { "t-ui" }),
             Mode::Display => { let (id, right) = self.screen_of.clone().unwrap_or_default(); let n = self.world.machines.iter().find(|m| m.id == id).map_or(String::new(), |m| m.name.clone()); vue::being_display(&n, right, self.place) }
         };
@@ -1533,6 +1537,10 @@ impl Ui {
         if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
             return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()), legend: false, class: "", margin });
         }
+        if let (Mode::Settings, Some(p)) = (self.mode, &self.tele) {
+            let tint = if p.on.app { Tint::Spectre } else { self.machine().tint };
+            return vues::stage(Stage { place: self.place, dark: true, tint, block: None, scene: "tvset", body, journey: None, legend: false, class: "", margin });
+        }
         if let (Mode::Settings, Some(p)) = (self.mode, &self.pages) {
             let tint = if p.on.app { Tint::Spectre } else { self.machine().tint };
             return vues::stage(Stage { place: self.place, dark: self.dark, tint, block: None, scene: if p.on.app { "settings" } else { "computer" }, body, journey: None, legend: false, class: if p.on.app { "rg rg-app" } else { "rg" }, margin });
@@ -1551,10 +1559,12 @@ impl Ui {
         self.tick(now);
         win.mark_focus = !self.desk() && self.mode == Mode::Journey;
         self.pages_pictures();
+        self.tele_pictures();
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
             self.pages_scroll(win);
+            self.tele_follow(win);
             // Un élément vient d'apparaître : il prend le foyer.
             // Plusieurs souhaits, un par ligne : le premier qui existe.
             if let Some(q) = self.want.take() {

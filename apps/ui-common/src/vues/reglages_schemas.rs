@@ -249,7 +249,7 @@ fn tv(id: &str, f: &Facts) -> Html {
             for (i, m) in f.steps.iter().enumerate() {
                 let (w, y) = (m * 100.8, 112.0 + i as f32 * 64.0);
                 o.push(html!("<path class=\"c-b {} s-pl\" style=\"--i:{}\" d=\"M{} {}h{}v30h-{}z\"></path>", if i == 3 { "mi" } else if i > 3 { "dr" } else { "" }, i, a, y, w, w));
-                o.push(word(if i < 3 { a + w + 16.0 } else { a - 16.0 }, y + 24.0, &format!("{}  {} ms", s(&format!("etapes.{i}")), decimal(*m)), "g", if i < 3 { "start" } else { "end" }));
+                o.push(word(if i < 3 { a + w + 16.0 } else { a - 16.0 }, y + 24.0, &format!("{} {} ms", s(&format!("etapes.{i}")), decimal(*m)), "g", if i < 3 { "start" } else { "end" }));
                 a += w;
             }
         }

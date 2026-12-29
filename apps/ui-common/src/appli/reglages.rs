@@ -46,6 +46,12 @@ pub enum Page {
     App(&'static str),
 }
 
+impl Page {
+    fn from(app: bool, machine: String, section: &'static str) -> Page {
+        if app { Page::App(section) } else { Page::Computer(machine, section) }
+    }
+}
+
 /// Les pages de réglages d'un ordinateur.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Pages {
@@ -91,6 +97,7 @@ impl Ui {
             Page::Computer(m, s) => (m, false, s),
             Page::App(s) => (String::new(), true, s),
         };
+        if self.place == Device::Tv { return self.open_tele(Page::from(app, machine, section)) }
         if !app && !self.world.sheets.iter().any(|s| s.0 == machine) || app && self.world.app.sections.is_empty() { return false }
         if !app { self.select(&machine) }
         self.close_all();
@@ -116,6 +123,14 @@ impl Ui {
     }
 
     pub fn close_settings(&mut self) {
+        if let Some(p) = self.tele.take() {
+            self.change(Change::Closed);
+            (self.mode, self.entered) = (Mode::Home, Some(self.now));
+            self.settle();
+            self.focus = if p.on.app { "settings" } else { "computer" }.into();
+            self.want = Some(format!("[data-id={}]", self.focus));
+            return;
+        }
         let Some(p) = self.pages.take() else { return };
         self.change(Change::Closed);
         self.block.set_fixed(false);
@@ -215,10 +230,8 @@ impl Ui {
         let below = b[1] + b[3] + 6.0;
         let above = below + h + 6.0 > page[1] + page[3] && b[1] - h - 12.0 > page[1];
         let y = if above { b[1] - 6.0 - h } else { below };
-        // Un menu plus large que sa commande reste dans la page.
-        let long = words.iter().map(|w| w.chars().count()).max().unwrap_or(0) as f32 * 8.2 + 64.0;
-        let x = (b[0] - f[0]).min(f[2] - b[2].max(long).max(180.0)).max(0.0);
-        p.on.menu = Some(Menu { of: of.into(), words, on, at: [x, y - f[1], b[2].max(180.0)], since: now, closing: false });
+        let x = b[0] - f[0];
+        p.on.menu = Some(Menu { of: of.into(), words, on, at: [x, y - f[1], b[2]], since: now, closing: false });
         self.want = Some(".rg-menu [aria-checked=true],.rg-menu button".into());
     }
     fn close_menu(&mut self) {
@@ -243,6 +256,7 @@ impl Ui {
         self.block.set_fixed(true);
         self.block.set_pictures(true);
         self.block.set_behind(0.0, 0.0);
+        if let Some(s) = self.mine().and_then(|s| s.picture.sample.clone()) { self.backdrop = Some(s) }
         self.block.set_life(1.0, 0.0);
         self.block.lean_to(0.0, 0.0, true);
         self.block.pose(0.0, 0.0);
@@ -266,6 +280,7 @@ impl Ui {
     }
     /// L'étape `at` est en cours ; ce que la précédente a mesuré.
     pub fn test_step(&mut self, at: usize, measured: Vec<String>) {
+        if let Some(t) = self.tele.as_mut().and_then(|p| p.on.test.as_mut()) { *t = at.min(4); return }
         let Some(t) = self.pages.as_mut().and_then(|p| p.on.test.as_mut()).filter(|t| !t.closing) else { return };
         if t.at != at { self.block.beam((at + 1).min(5) as f64 / 5.0, TEST_STEP) }
         (t.at, t.measured) = (at.min(4), measured);
@@ -298,6 +313,7 @@ impl Ui {
         match name {
             "retour" => self.close_settings(),
             "cherche" | "champ" | "curseur" | "coupe" => {}
+            "effacer" => { p.on.query.clear(); self.want = Some(".rg-q input".into()) }
             "rub" => { let v = value.to_string(); self.turn_to(&v) }
             "aller" => if let Some((s, r)) = two {
                 p.on.query.clear();
@@ -647,11 +663,14 @@ impl Ui {
         let i = &s.picture;
         comparaison::compare(&Look { sample: sample.clone(), text: p.on.view == 1, size: (346, 226), image: i.now, screen: (i.screen.0, i.screen.1) }, false);
         let at = |k: &str| s.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == k).map_or(0, Row::at);
-        comparaison::upscale(&Upscale { sample, size: (540, 158), on: at("agrandir") == 1, sharpness: at("nettete") as u32, tv: false });
+        comparaison::upscale(&Upscale { sample, size: (540, 158), on: at("agrandir") == 1, sharpness: at("nettete") as u32, text: p.on.view == 1, tv: false });
     }
 
-    /// Une page qui vient d'être mise en place défile où il faut.
+    /// Une page qui vient d'être mise en place défile où il faut ; un menu plus large que sa commande reste dans la page.
     pub(super) fn pages_scroll(&mut self, win: &mut Window) {
+        if let Some(m) = self.pages.as_mut().and_then(|p| p.on.menu.as_mut()) && let (Some(r), Some(f)) = (win.rect(win.find(".rg-menu")), win.rect(win.find(".rg-feuille"))) {
+            m.at[0] = m.at[0].min((f[2] - r[2]).round()).max(0.0);
+        }
         let Some(s) = self.pages.as_mut().and_then(|p| p.scroll.take()) else { return };
         let page = win.find(".rg-page");
         if page == NONE { return }

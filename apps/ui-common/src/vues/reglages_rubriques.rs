@@ -294,7 +294,7 @@ impl View<'_> {
                 RelayCheck::Found => ("d2", a("relaisV").into()),
                 RelayCheck::None => ("d2", txv("settings.app.relaisT", &[("relais", &self.own.usual_relay)])),
             };
-            html!("<div data-pli=\"relais\"><div class=\"rg-relais\"><label class=\"champ {}\"><span>{}</span><input class=\"mono\" data-a=\"champ\" data-v=\"relais\" data-ch=\"relais\" placeholder=\"{}\" data-valeur=\"{}\"></label>{}<p class=\"{}\" role=\"status\">{}</p></div></div>", if self.own.relay == RelayCheck::Wrong { "faux" } else { "" }, a("relais"), a("relaisE"), self.on.relay_text, bt(a("continuer"), "relaisok", "pr", ""), class, said)
+            html!("<div data-pli=\"relais\"><div class=\"rg-relais\"><label class=\"champ {}\"><span>{}</span><input id=\"rg-relais\" class=\"mono\" data-a=\"champ\" data-v=\"relais\" data-ch=\"relais\" placeholder=\"{}\" data-valeur=\"{}\"></label>{}<p class=\"{}\" role=\"status\">{}</p></div></div>", if self.own.relay == RelayCheck::Wrong { "faux" } else { "" }, a("relais"), a("relaisE"), self.on.relay_text, bt(a("continuer"), "relaisok", "pr", ""), class, said)
         });
         html!(
             "<ul class=\"rg-cpts\">{}</ul><div class=\"rg-bts\">{}{}</div>{}{}",
@@ -310,7 +310,7 @@ impl View<'_> {
             self.say(a("decode")), a("decodeT"), self.own.chip, self.own.display, l,
             self.rows(s, "", |r| match r.key {
                 "hdrcal" => Some(control(html!("<span class=\"o-etat\">{}</span>{}", self.own.hdr, bt(tx("settings.button.hdrcal.label"), "hdrcal", "pt", "")))),
-                "testpad" => Some(More { after: when(self.on.pad_open, || { let l: Vec<Html> = ["✕", "○", "□", "△", "L1", "R1", "L2", "R2"].iter().map(|k| html!("<button>{}</button>", k)).collect(); html!("<div data-pli=\"pad\"><div class=\"rg-pad\" role=\"group\">{}</div></div>", l) }), ..More::default() }),
+                "testpad" => Some(More { after: when(self.on.pad_open, || { use super::manette::{Button, Pad, glyphs}; let l: Vec<Html> = [Button::A, Button::B, Button::X, Button::Y].iter().flat_map(|b| glyphs(Pad::Ps, *b)).chain(["L1", "R1", "L2", "R2"].iter().map(|k| html!("{}", k))).map(|k| html!("<button>{}</button>", k)).collect(); html!("<div data-pli=\"pad\"><div class=\"rg-pad\" role=\"group\">{}</div></div>", l) }), ..More::default() }),
                 _ => None,
             })
         )

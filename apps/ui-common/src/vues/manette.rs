@@ -50,7 +50,7 @@ fn sign(d: &str) -> Html {
     html!("<svg class=\"lg-s\" viewBox=\"0 0 24 24\"><path d=\"{}\"></path></svg>", d)
 }
 
-fn glyphs(p: Pad, b: Button) -> Vec<Html> {
+pub(super) fn glyphs(p: Pad, b: Button) -> Vec<Html> {
     let t = |s: &str| html!("{}", s);
     let ps = p == Pad::Ps;
     match b {

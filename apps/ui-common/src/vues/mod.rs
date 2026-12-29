@@ -10,6 +10,7 @@ pub mod reglages;
 mod reglages_image;
 mod reglages_rubriques;
 mod reglages_schemas;
+pub mod reglages_tele;
 
 pub use reglages::Image;
 pub use reglages_image::{CRISP, Effects, HERE, PLAIN, SOFT, density, first_cut, held_cut, mbps_at, slot_of};

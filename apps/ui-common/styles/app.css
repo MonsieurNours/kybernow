@@ -35,3 +35,6 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .rg-grad{display:block}
 /* le bloc du test : dessiné par la carte graphique, vu à travers la boîte */
 .rg-tb{left:1px;top:1px;width:389px;height:calc(100% - 2px);border-radius:17px 0 0 17px}
+/* effacer la recherche : la croix qu'un navigateur dessine lui-même */
+.rg-q:has(.rg-x) input{padding-right:34px}.rg-x{position:absolute;right:0;top:0;width:36px;height:44px;display:grid;place-items:center}.rg-x svg{width:8px;height:8px;fill:none;stroke:#fff;stroke-width:2.1}html:not(.sombre) .rg-x svg{stroke:#000}
+.rg-pad .lg-s{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2}

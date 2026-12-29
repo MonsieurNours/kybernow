@@ -215,6 +215,8 @@ impl Window {
     pub fn paint(&mut self, now: f64) -> Vec<Frame> {
         let begun = std::time::Instant::now();
         let rolling = self.scrolls.values().any(|s| now - s.start < SCROLL_MS && s.from != s.to);
+        let (dom, k) = (&self.dom, self.screen.k);
+        self.page.as_mut().expect("rien à dessiner").tree.stick(|b| dom.nodes.get(b.node).and_then(|n| n.attr("data-haut")).and_then(|v| v.parse::<f32>().ok()).map_or(0.0, |v| (v * k).clamp(0.0, b.overflow().1.max(0.0).round()).round()));
         let page = self.page.as_ref().expect("rien à dessiner");
         let screen = Screen { reduced: self.screen.reduced || self.calm(), ..self.screen };
         self.anim.prepare(&self.dom, page, &self.styler.sheet, &self.keys, screen, now, std::mem::take(&mut self.fresh));
@@ -293,7 +295,7 @@ impl Window {
         let k = self.screen.k;
         let Some((n, _, over)) = self.scene.scrolls.iter().rev().find(|(_, r, o)| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3] && (o.0 > 0.0 && by.0 != 0.0 || o.1 > 0.0 && by.1 != 0.0)).cloned() else { return false };
         let to = self.scrolls.get(&self.keys[n]).map_or((0.0, 0.0), |s| s.to);
-        self.scroll_to(n, ((to.0 + by.0).clamp(0.0, (over.0 / k).ceil()), (to.1 + by.1).clamp(0.0, (over.1 / k).ceil())), Some(now))
+        self.scroll_to(n, ((to.0 + by.0).clamp(0.0, over.0.round() / k), (to.1 + by.1).clamp(0.0, over.1.round() / k)), Some(now))
     }
 
     /// Place le défilement d'une zone, en points ; `now` : en douceur.
@@ -311,7 +313,7 @@ impl Window {
     pub fn scrolled(&self, n: Id) -> (f32, f32) {
         let (mx, my) = self.page.as_ref().and_then(|p| p.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None)).map_or((0.0, 0.0), |b| b.overflow());
         let k = self.screen.k;
-        self.scrolls.get(&self.keys[n]).map_or((0.0, 0.0), |s| (s.to.0.clamp(0.0, (mx.max(0.0) / k).ceil()), s.to.1.clamp(0.0, (my.max(0.0) / k).ceil())))
+        self.scrolls.get(&self.keys[n]).map_or((0.0, 0.0), |s| (s.to.0.clamp(0.0, mx.max(0.0).round() / k), s.to.1.clamp(0.0, my.max(0.0).round() / k)))
     }
 
     /// À quelle hauteur est un élément dans ce qui défile, en points, où que l'on en soit.
@@ -319,6 +321,12 @@ impl Window {
         let page = self.page.as_ref()?;
         let at = |n: Id| page.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None);
         Some((at(n)?.y - at(zone)?.y) / self.screen.k)
+    }
+
+    /// La taille d'un élément, en points.
+    pub fn size(&self, n: Id) -> Option<(f32, f32)> {
+        let k = self.screen.k;
+        self.page.as_ref()?.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None).map(|b| (b.w() / k, b.h() / k))
     }
 
     /// Dans une partie sans effet (`inert`) : ni pointeur, ni clavier.
@@ -438,7 +446,7 @@ impl Window {
         let (top, h, hold) = (((b.y - o.y) / k).round(), (b.h() / k).round(), (o.h() / k).round());
         let cur = self.scrolls.get(&self.keys[z]).map_or(0.0, |s| s.to.1);
         let to = if top - above < cur { top - above } else if top + h + below > cur + hold { top + h + below - hold } else { return false };
-        self.scroll_to(z, (0.0, to.clamp(0.0, (over.1 / k).ceil())), now)
+        self.scroll_to(z, (0.0, to.clamp(0.0, over.1.round() / k)), now)
     }
 
     /// Ce qu'un élément demande : le sien, ou celui du parent qui le porte.

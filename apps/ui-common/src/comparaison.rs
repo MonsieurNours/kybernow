@@ -26,6 +26,7 @@ pub struct Upscale {
     pub size: (u32, u32),
     pub on: bool,
     pub sharpness: u32,
+    pub text: bool,
     /// Le cadre de la télé, qui montre une plus grande part de l'image.
     pub tv: bool,
 }
@@ -51,9 +52,10 @@ pub fn compare(l: &Look, tv: bool) {
 
 pub fn upscale(u: &Upscale) {
     if DRAWN.with_borrow(|d| d.1.as_ref() == Some(u)) { return }
-    let Some(s) = source(&u.sample, false, u.size, u.tv) else { return };
+    let Some(s) = source(&u.sample, u.text, u.size, u.tv) else { return };
     let (w, h) = (u.size.0 * 2, u.size.1 * 2);
-    let small = halved(&s, s.width() / 2, s.height() / 2);
+    let k = if u.text { 0.8 } else { 0.5 };
+    let small = halved(&s, (s.width() as f32 * k) as u32, (s.height() as f32 * k) as u32);
     let soft = linear(&small, [0.0, 0.0, small.width() as f32, small.height() as f32], w, h);
     let mut crisp = if u.on { cubic(&small, w, h) } else { soft.clone() };
     if u.on { sharpen(&mut crisp, 0.35 + u.sharpness as f32 / 100.0 * 2.6) }
