@@ -37,7 +37,7 @@ use crate::i18n::{self, Lang, tr};
 pub mod others;
 
 pub use others::{Outcome, choice_json, choose, from, remember, run};
-pub use kybernow_tunnel::wake::{PACKET_LEN, PORTS, format_mac, magic_packet, parse_mac};
+pub use kybernow_tunnel::wake::{PACKET_LEN, PORTS, format_mac, magic_packet, parse_mac, station_id};
 
 /// Une carte réseau de l'ordinateur à réveiller, telle qu'Admin la donne et
 /// que les apps la gardent. Tous les champs sauf `mac` sont facultatifs : une

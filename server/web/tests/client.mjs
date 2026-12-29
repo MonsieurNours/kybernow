@@ -187,13 +187,19 @@ const essais = {
   'petit écran : le bloc défile avec la page': async () => {
     await ouvre({ w: 320, h: 568 })
     await texte('Se connecter')
-    await pause(1200)
     const [x, y] = [150, 120]
-    const avant = (await photo())(x, y)
+    const ecart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+    // Le bloc est posé quand il ne change plus d'une photo à l'autre : sur un Mac chargé, ses images viennent tard.
+    let avant = (await photo())(x, y)
+    for (let calme = 0, i = 0; calme < 4 && i < 40; i++) {
+      await pause(300)
+      const la = (await photo())(x, y)
+      calme = ecart(avant, la) <= 2 ? calme + 1 : 0
+      avant = la
+    }
     await js(() => scrollTo(0, 80))
     await pause(200)
     const px = await photo()
-    const ecart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
     assert.equal(await js(() => scrollY), 80)
     assert.ok(ecart(avant, px(x, y - 80)) < 14, `le bloc est resté : ${avant} puis ${px(x, y - 80)}`)
   },
