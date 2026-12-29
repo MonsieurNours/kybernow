@@ -3,7 +3,7 @@
   import { Button, Dot, Expand, Icon, Toggle } from '$cristal'
   import { lang, tx } from './texts'
   import { host, mode, send, type Permission } from './bridge'
-  import { allGranted, app, begin, check, DOWNLOAD, permissionsDone, phase, phases, remove, retry } from './state.svelte'
+  import { allGranted, app, begin, check, DOWNLOAD, holding, permissionsDone, phase, phases, remove, retry } from './state.svelte'
 
   const S = (key: string, vars = {}) => tx('installer', `station.installer.${key}`, vars)
   const I = (key: string, vars = {}) => tx('installer', key, vars)
@@ -109,16 +109,17 @@
     </div>
     <div class="i-act">
       {#if app.failure?.reboot}
-        <Button kind="primary" size="large" onclick={() => send({ cmd: 'reboot', resume: true })}>{S('restartTheComputer')}</Button>
+        <Button kind="primary" size="large" disabled={holding()} onclick={() => send({ cmd: 'reboot', resume: true })}>{S('restartTheComputer')}</Button>
         <Button size="large" onclick={retry}>{S('tryAgain')}</Button>
       {:else if app.failure?.task === 'damaged'}
         <Button kind="primary" size="large" onclick={() => send({ cmd: 'openUrl', url: DOWNLOAD[lang()] })}>{I('errors.damaged.action')}</Button>
-        <Button size="large" onclick={() => send({ cmd: 'close' })}>{I('close')}</Button>
+        <Button size="large" disabled={holding()} onclick={() => send({ cmd: 'close' })}>{I('close')}</Button>
       {:else}
         <Button kind="primary" size="large" onclick={retry}>{S('tryAgain')}</Button>
-        <Button size="large" onclick={() => send({ cmd: 'close' })}>{I('close')}</Button>
+        <Button size="large" disabled={holding()} onclick={() => send({ cmd: 'close' })}>{I('close')}</Button>
       {/if}
     </div>
+    {#if holding()}<p class="i-wait" aria-live="polite"><Dot state="waiting" /> {I('access.local.saving')}</p>{/if}
     {#if app.failure?.reboot}<p class="help">{S('theInstallationWillPickUp')}</p>{/if}
   {:else if app.screen === 'permissions'}
     <h1 tabindex="-1">{S(allGranted() ? 'allThreePermissionsAreGranted' : 'macosAsksForThreePermissions')}</h1>
