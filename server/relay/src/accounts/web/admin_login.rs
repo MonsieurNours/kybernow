@@ -33,7 +33,7 @@ use super::{Cx, Reply};
 use crate::ui::h;
 
 /// Le `nonce` d'Admin : 16 octets en base32 minuscule (26 signes).
-fn nonce_ok(n: &str) -> bool {
+pub(super) fn nonce_ok(n: &str) -> bool {
     n.len() == 26 && n.bytes().all(|b| matches!(b, b'a'..=b'z' | b'2'..=b'7'))
 }
 
