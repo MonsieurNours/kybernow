@@ -518,7 +518,12 @@ final class AppModel: ObservableObject {
     }
 
     /// Où en est la personne, le temps d'une réponse (HomeRules.swift).
-    private var place: HomePlace<HomePage> { HomePlace(page: homePage, selected: selected, covered: screen != .home || allTitles != nil || autoTest.panel != nil) }
+    private var place: HomePlace<HomePage> { HomePlace(page: homePage, selected: selected, covered: screen != .home || homeCovered) }
+
+    /// Une fenêtre ou une question est ouverte devant l'accueil.
+    var homeCovered: Bool {
+        allTitles != nil || autoTest.panel != nil || accountMenu || removing != nil || signingOut != nil || welcome.away != nil || store.stationConfirm != nil || store.stationNotice != nil
+    }
 
     /// « Jouer », « Réveiller et jouer », ou « Jouer » hors de chez soi.
     func play(_ c: PlayStationConsole) {
