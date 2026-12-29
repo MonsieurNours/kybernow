@@ -3,6 +3,7 @@ package fr.leslignesclaires.kybernow
 import android.app.Application
 import android.content.res.Configuration
 import android.os.Build
+import android.os.LocaleList
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import fr.leslignesclaires.kybernow.core.BorrowAsk
@@ -16,11 +17,10 @@ import fr.leslignesclaires.kybernow.model.Decoders
 import fr.leslignesclaires.kybernow.model.Discovery
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.HostStore
-import java.util.Locale
 
-/** Les textes dans la langue [tag], quelle que soit celle du système. */
-internal fun android.content.Context.spokenIn(tag: String): android.content.res.Resources =
-    createConfigurationContext(Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }).resources
+/** Les textes dans ces langues, quelle que soit celle du système. */
+internal fun android.content.Context.spokenIn(locales: LocaleList): android.content.res.Resources =
+    createConfigurationContext(Configuration(resources.configuration).apply { setLocales(locales) }).resources
 
 /** Ce que toute l'app partage : ordinateurs, manettes, découverte, décodeurs. */
 open class KyberNowApp : Application() {
@@ -171,7 +171,7 @@ open class KyberNowApp : Application() {
 
     /** `fr` ou `en` : réglage de l'app (Auto / Français / English), sinon le système. */
     fun language(): String {
-        val tag = chosenLanguage.ifEmpty { super.getResources().configuration.locales[0].language }
+        val tag = chosenLanguage.ifEmpty { systemLocales()[0].language }
         return if (tag.startsWith("fr")) "fr" else "en"
     }
 
@@ -190,16 +190,20 @@ open class KyberNowApp : Application() {
         val chosen = if (tag == "auto") "" else tag
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) languages.edit().putString("choisie", chosen).apply()
         // AppCompat lit la langue du système dans les ressources de l'app : traduites, elles la lui cacheraient (retour à « Auto »).
-        spoken = null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) spoken = baseContext.spokenIn(systemLocales())
         AppCompatDelegate.setApplicationLocales(if (chosen.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(chosen))
         speak()
     }
 
+    /** Les langues de l'appareil, que rien dans l'app ne change. */
+    private fun systemLocales(): LocaleList = android.content.res.Resources.getSystem().configuration.locales
+
     /** Les textes de l'app et du cœur, dans la langue choisie. */
     private fun speak() {
         val chosen = chosenLanguage
-        spoken = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || chosen.isEmpty()) null
-        else baseContext.spokenIn(chosen)
+        // Jamais les ressources de base : AppCompat a pu y laisser la langue d'avant.
+        spoken = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) null
+        else baseContext.spokenIn(if (chosen.isEmpty()) systemLocales() else LocaleList.forLanguageTags(chosen))
         tellCore(language())
     }
 
