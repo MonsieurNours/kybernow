@@ -10,6 +10,7 @@
 //! la souris à ce qu'elle survole. Les choix rendent des `Action`, que le
 //! pilote (`device`) exécute.
 
+pub use kybernow_ui::pairing::PairEnd;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -417,21 +418,6 @@ impl Found {
     pub fn key(&self) -> String {
         self.fingerprint.clone().unwrap_or_else(|| format!("{}:{}", self.address, self.port))
     }
-}
-
-/// Pourquoi une demande d'ajout s'arrête.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PairEnd {
-    Refused,
-    /// Personne n'a répondu à temps.
-    Expired,
-    TooMany,
-    /// L'ordinateur ne répond pas.
-    Silent,
-    /// Une Station trop ancienne.
-    Old,
-    /// Ce que dit la Station, ou le certificat qui a changé.
-    Said(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -3053,15 +3039,6 @@ pub struct App {
     pub welcome: crate::welcome::WelcomeUi,
 }
 
-/// L'app ne cherche rien sur le réseau : ni ordinateur, ni console. Pour tout essai chez quelqu'un, dont les ordinateurs ne
-/// doivent rien recevoir. La vitrine du banc et les captures n'ont, elles, aucun code de réseau.
-pub fn hidden_network() -> bool {
-    hides_network(std::env::var("KYBERNOW_NO_DISCOVERY").ok().as_deref())
-}
-fn hides_network(v: Option<&str>) -> bool {
-    v.is_some_and(|v| !matches!(v.trim(), "" | "0"))
-}
-
 impl App {
     /// L'app prend tous les écrans de l'appareil : interface de bureau, hors
     /// KyberNow Link OS (le Steam Deck, le salon et l'OS restent sur un écran).
@@ -3462,14 +3439,7 @@ impl App {
     /// La demande d'ajout s'arrête : refusée ou expirée, sa page le dit ; sinon la liste revient, avec la raison.
     pub fn pair_failed(&mut self, end: PairEnd) {
         if self.add.step != AddStep::Code { return }
-        let text = match end {
-            PairEnd::Refused => tr("Code refusé dans Admin", "Code refused in Admin").to_string(),
-            PairEnd::Expired => tr("La demande a expiré", "The request has expired").into(),
-            PairEnd::TooMany => tr("Trop de demandes en peu de temps. Réessayez dans une minute.", "Too many requests in a short time. Try again in a minute.").into(),
-            PairEnd::Silent => kybernow_ui::textes::tx("link.start.address.nothingAnswersAtThisAddress").into(),
-            PairEnd::Old => tr("Aucune Station n'a reçu le code : est-elle à jour, sur ce réseau ?", "No Station got the code: is it up to date, on this network?").into(),
-            PairEnd::Said(ref s) => s.clone(),
-        };
+        let text = end.text();
         if matches!(end, PairEnd::Refused | PairEnd::Expired) {
             (self.add.declined, self.add.expired, self.add.message) = (true, end == PairEnd::Expired, Some(text));
         } else {
@@ -9242,6 +9212,7 @@ pub(crate) mod tests {
     /// cet ordinateur), ni pour le seuil de « Garder le son » (deux sessions en cours).
     #[test]
     fn un_essai_ne_cherche_rien_sur_le_reseau() {
+        use kybernow_ui::pairing::hides_network;
         assert!(hides_network(Some("1")) && hides_network(Some("oui")));
         assert!(!hides_network(None) && !hides_network(Some("0")) && !hides_network(Some("")));
     }
