@@ -96,9 +96,6 @@ enum TVVitrine {
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
         if id.hasPrefix("bienvenue.") {
             app.vitrineHeader = ["compte"]
-            // Cette suite montre un accueil sans favori ; tv.accueil les montre.
-            for t in app.titles.ordered(d.id("main")) where app.titles.isFavorite(t, of: d.id("main")) { app.titles.toggleFavorite(t, of: d.id("main")) }
-            app.hideNotice()
         }
         switch id {
         case "tv.accueil", "tv.accueil.connexion", "bienvenue.tele.h": break

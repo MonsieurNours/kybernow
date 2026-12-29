@@ -156,6 +156,7 @@
 		B96BE33574AF78B3735C1016 /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 35E2162DA9EA9189EFA5F4A1 /* libiconv.tbd */; };
 		BA2E2F4A7D80F8CB7FA3E17A /* pyrowave_decoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8620FA11AE8DFDA78C261DBA /* pyrowave_decoder.mm */; };
 		BC4ECC7D0BFB0206E7EDC270 /* AccountCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250EA933B889CC56DE287CE4 /* AccountCore.swift */; };
+		BE4756034652684CDF84ABFE /* Question.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF5FC3A04EAD679705109332 /* Question.swift */; };
 		BF0E0AE61204CEF8EE57A897 /* KyberNowTopShelf.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5680458539B0010845C420CE /* KyberNowTopShelf.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		BFE4CD1B372F4329528C71D6 /* Accounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 699FF110DEA829A93426C8D7 /* Accounts.swift */; };
 		C061C90F011E8A35C9773AD7 /* VideoDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E03D3845A43D3E44AA9AF8 /* VideoDecoder.swift */; };
@@ -393,6 +394,7 @@
 		A7661C2DA5C99369FA0A151D /* PlayStation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStation.swift; sourceTree = "<group>"; };
 		A80B559B2CC3040AACBF20E6 /* facettes.webp */ = {isa = PBXFileReference; path = facettes.webp; sourceTree = "<group>"; };
 		AC0716FDE27E489961A197FD /* InputCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputCore.swift; sourceTree = "<group>"; };
+		AF5FC3A04EAD679705109332 /* Question.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Question.swift; sourceTree = "<group>"; };
 		AFAB01159A03D72A1CA6A04A /* VitrineTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VitrineTV.swift; sourceTree = "<group>"; };
 		B0D783B4153B2D58EFAC5B80 /* CrystalStepMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalStepMark.swift; sourceTree = "<group>"; };
 		B296F655C2F85A8DD47B6D24 /* KNText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNText.swift; sourceTree = "<group>"; };
@@ -805,6 +807,7 @@
 				FA905C71F4C599A3A6174245 /* Item.swift */,
 				F3FE194BF50C6AE70F09D2F6 /* Modele.swift */,
 				1B7B414ACB568984CA9F73A4 /* Pages.swift */,
+				AF5FC3A04EAD679705109332 /* Question.swift */,
 				DE8C54D10775CA7EC76198EF /* Stage.swift */,
 				43357B70F712FC42C9EE9F59 /* TitlesTV.swift */,
 				AFAB01159A03D72A1CA6A04A /* VitrineTV.swift */,
@@ -1177,6 +1180,7 @@
 				92420F6CCDD10F6A98DDE02D /* PlayStationSession.swift in Sources */,
 				EC954577BE303462B0DC3AC3 /* PlayStationSync.swift in Sources */,
 				A4D7F6634C8C5B65A6DCD2A5 /* Pret.swift in Sources */,
+				BE4756034652684CDF84ABFE /* Question.swift in Sources */,
 				6AF6DC2A12BD51242201E613 /* SessionController.swift in Sources */,
 				F7523557BADDFFF74D023474 /* SessionMenu.swift in Sources */,
 				70A90A7DC86CAD4E9EB20F3E /* SessionMenuParts.swift in Sources */,

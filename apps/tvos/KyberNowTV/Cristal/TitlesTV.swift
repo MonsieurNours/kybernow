@@ -405,6 +405,8 @@ struct TVField: View {
     var width: CGFloat = 720
     var height: CGFloat = 92
     var size: CGFloat = 31
+    /// Son fond ; posé sur l'image, il la laisse passer un peu.
+    var ground: Color?
     var secure = false
     var bad = false
     var submit: () -> Void = {}
@@ -431,7 +433,7 @@ struct TVField: View {
             .accessibilityHidden(true)
         }
         .frame(width: width * u, height: height * u, alignment: .leading)
-        .background { r.fill(kn.band).overlay { r.strokeBorder(bad ? kn.bad : kn.lineStrong, lineWidth: bad ? 2 : 1) } }
+        .background { r.fill(ground ?? kn.band).overlay { r.strokeBorder(bad ? kn.bad : kn.lineStrong, lineWidth: bad ? 2 : 1) } }
         .overlay { if on { RoundedRectangle(cornerRadius: 18 * u, style: .circular).strokeBorder(KN.color(0xE3EDF0), lineWidth: 4 * u).padding(-8 * u) } }
         .clipShape(Rectangle().inset(by: -10 * u))
         .onChange(of: mine) { _, on in page.moved(id, on) }

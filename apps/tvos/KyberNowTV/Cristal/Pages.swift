@@ -45,6 +45,8 @@ struct TVColumn<Content: View>: View {
         .onExitCommand(perform: back)
         .onAppear {
             stage.pagePlace(layout.block(small ? .small : .journey), owner: owner)
+            // Un appui parti de la page d'avant ne choisit rien ici.
+            tv.settles()
             #if DEBUG
             if TVVitrine.on { tv.shown = first }
             #endif
@@ -291,7 +293,7 @@ struct TVPassword: View {
             TVLead(t("passwordChanged.noLongerAcceptsTheOne", ["n": host.name]))
             VStack(alignment: .leading, spacing: 12 * u) {
                 KNText(t("passwordChanged.newPassword"), .custom(26, weight: 600), maxLines: 1)
-                TVField(prompt: "", text: $password, id: "mdp", focus: $focus, secure: true, bad: refused, submit: save)
+                TVField(prompt: "", text: $password, id: "mdp", focus: $focus, ground: KN.color(0x090D12, 0.82), secure: true, bad: refused, submit: save)
                     .accessibilityLabel(Text(verbatim: t("passwordChanged.newPassword")))
                 KNText(refused ? t("credentials.passwordRefusedCheckTheCapital") : t("credentials.thisDeviceKeepsItIn"), .body(25), color: refused ? kn.bad : kn.muted)
             }

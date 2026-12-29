@@ -108,7 +108,9 @@ struct TVHome: View {
                 settle(place, facing: false, moving: true)
             }
             .onAppear {
-                settle(place, facing: tv.shown == main(hero) || tv.shown == nil, moving: false)
+                settle(place, facing: (tv.shown ?? main(hero)) == "connect", moving: false)
+                // Un appui parti de la page d'avant ne choisit rien ici.
+                tv.settles()
                 welcome.showIfNeeded()
             }
             #if DEBUG
@@ -167,7 +169,7 @@ struct TVHome: View {
         state.title = title ? id : nil
         state.deep = id != first?.id
         if row { state.kept = id }
-        settle(place, facing: id == first?.id && first?.kind == .primary, moving: true)
+        settle(place, facing: id == "connect", moving: true)
     }
 
     /// La rangée a encore cet élément.
@@ -477,7 +479,7 @@ struct TVCheckList: View {
                     .padding(.leading, inset * u)
                     .overlay(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 2 * u, style: .circular).strokeBorder(kn.muted, lineWidth: 2 * u)
-                            .frame(width: box * u, height: box * u)
+                            .frame(width: (box + 4) * u, height: (box + 4) * u)
                             .offset(x: u, y: 0.42 * size * u)
                     }
             }
@@ -496,9 +498,9 @@ private struct TVBanner: View {
         // Sur une ligne tant qu'il tient ; sinon le texte passe dessous, jamais les boutons hors du bandeau.
         ViewThatFits(in: .horizontal) {
             content(lines: 1).fixedSize()
-            content(lines: 3).frame(maxWidth: 1118 * u)
+            content(lines: 3)
         }
-        .frame(maxWidth: 1118 * u, alignment: .leading)
+        .frame(maxWidth: 1130 * u, alignment: .leading)
     }
 
     private func content(lines: Int) -> some View {
@@ -602,6 +604,29 @@ private struct TVHomeQuestions: ViewModifier {
 
     private var confirm: StationConfirm? { store.stationConfirm.flatMap { $0.home ? $0 : nil } }
 
+    /// Retirer, se déconnecter, ou « {appareil} est connecté » après « Mettre à jour » du bandeau.
+    private var question: TVQuestion? {
+        if let r = app.removing {
+            return TVQuestion(id: "remove", title: r.question, action: StationText.removeConfirm, cancel: StationText.cancel) { yes in
+                app.removing = nil
+                if yes { app.remove(r) }
+            }
+        }
+        if let a = app.signingOut {
+            return TVQuestion(id: "signout", title: AccountText.signOutQuestion(a.displayName), action: AccountText.signOut, cancel: StationText.cancel) { yes in
+                app.signingOut = nil
+                if yes { accounts.signOut(a) }
+            }
+        }
+        if let c = confirm {
+            return TVQuestion(id: "station", title: c.title, message: c.message, action: c.confirmLabel, cancel: StationText.cancel) { yes in
+                store.stationConfirm = nil
+                if yes, let host = store.host(c.hostID) { store.updateStationFromBanner(host, force: true) } else { store.cancelStationFromBanner(c.hostID) }
+            }
+        }
+        return nil
+    }
+
     func body(content: Content) -> some View {
         content
             .confirmationDialog(AccountText.buttonName(accounts.accounts), isPresented: $app.accountMenu, titleVisibility: .visible) {
@@ -613,33 +638,7 @@ private struct TVHomeQuestions: ViewModifier {
                 }
                 Button(StationText.cancel, role: .cancel) {}
             }
-            .confirmationDialog(AccountText.signOutQuestion(app.signingOut?.displayName ?? ""),
-                                isPresented: Binding(get: { app.signingOut != nil }, set: { if !$0 { app.signingOut = nil } }), titleVisibility: .visible) {
-                Button(AccountText.signOut, role: .destructive) {
-                    if let a = app.signingOut { accounts.signOut(a) }
-                    app.signingOut = nil
-                }
-                Button(StationText.cancel, role: .cancel) { app.signingOut = nil }
-            }
-            .confirmationDialog(app.removing?.question ?? "", isPresented: Binding(get: { app.removing != nil }, set: { if !$0 { app.removing = nil } }), titleVisibility: .visible) {
-                Button(StationText.removeConfirm, role: .destructive) {
-                    if let r = app.removing { app.remove(r) }
-                    app.removing = nil
-                }
-                Button(StationText.cancel, role: .cancel) { app.removing = nil }
-            }
-            // « {appareil} est connecté », après « Mettre à jour » du bandeau.
-            .alert(confirm?.title ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0, let c = confirm { store.stationConfirm = nil; store.cancelStationFromBanner(c.hostID) } }),
-                   presenting: confirm) { c in
-                Button(c.confirmLabel, role: .destructive) {
-                    store.stationConfirm = nil
-                    if let host = store.host(c.hostID) { store.updateStationFromBanner(host, force: true) }
-                }
-                Button(StationText.cancel, role: .cancel) {
-                    store.stationConfirm = nil
-                    store.cancelStationFromBanner(c.hostID)
-                }
-            } message: { Text($0.message) }
+            .tvAsk(question)
             // « Hors de chez vous ? » : sans navigateur, « Connecter un compte » ouvre le code.
             .alert(WelcomeText.awayTitle, isPresented: Binding(get: { welcome.away != nil }, set: { if !$0 { welcome.away = nil } }), presenting: welcome.away) { _ in
                 Button(accounts.signInTitle) { app.showMainAccountCode(from: .home) }
