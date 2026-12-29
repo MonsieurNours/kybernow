@@ -51,7 +51,7 @@ use crate::follow::{Follow, How, Limits, Pending, Reason, Size, Step};
 use crate::idle::{IdleEnd, IdleNotice, IdleReply, IdleReport, IdleWho, JUST_ACTED};
 use crate::adaptive::{AdaptiveBitrate, Load, RepairShare, TargetBitrate, TargetInputs, REPAIR_BUDGET};
 use crate::latency::{LatencyTracker, Second};
-use crate::media::{Packet, PacketHandler, StreamLoss, packet_sink, packet_sink_tracked};
+use crate::media::{Packet, PacketHandler, StreamEnd, StreamLife, StreamLoss, packet_sink_watched};
 use crate::profile::{Capabilities, Codec, HdrLuminance, SettingsJson, StreamSettings};
 use crate::relay::DIRECT_PROBE;
 use crate::screens::{self, PlannedScreen, Screens};
@@ -578,6 +578,9 @@ pub trait Platform: Send + Sync {
     /// le décodeur de l'appareil suit ([`Session::decoder_fallback`]) : `text`,
     /// l'avis bref de link-ui, une fois, avec la première image.
     fn on_decoder_fallback(&self, _text: &str) {}
+    /// Le son ou l'image s'est arrêté, et une relance n'y a rien fait : `text`,
+    /// l'avis bref, une fois. L'autre moitié et les commandes continuent.
+    fn on_stream_lost(&self, _text: &str) {}
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état.
     /// L'app capte tant que [`crate::micro::MicState::capturing`] et donne
     /// ses échantillons à [`Session::push_microphone`]. Jamais appelé sans
@@ -946,6 +949,90 @@ impl EventSink for Events {
         if self.alive.load(Ordering::Relaxed) {
             let _ = self.tx.lock().unwrap().send(Msg::Event(event.clone()));
         }
+    }
+}
+
+/// Une moitié de la session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Half {
+    Sound,
+    Image,
+}
+
+/// La vie des flux en cours, et ce qui a déjà été fait pour chaque moitié.
+struct Lives {
+    sound: Option<Arc<StreamLife>>,
+    images: Vec<Arc<StreamLife>>,
+    /// La connexion de Kyber tient : sans elle, tous les flux finissent.
+    linked: bool,
+    /// Depuis quand chaque moitié est vue morte.
+    since: [Option<Instant>; 2],
+    /// Déjà relancée ; déjà dite. Pour toute la session.
+    revived: [bool; 2],
+    told: [bool; 2],
+}
+
+/// Attente avant de croire un flux mort : un arrêt demandé, ou une coupure du
+/// réseau, se dit dans l'intervalle.
+const DEAD_AFTER: Duration = Duration::from_secs(1);
+/// Tout est mort à la fois : plutôt la connexion, que Kyber met plus longtemps
+/// à constater.
+const ALL_DEAD_AFTER: Duration = Duration::from_secs(6);
+
+impl Default for Lives {
+    fn default() -> Self {
+        Self { sound: None, images: Vec::new(), linked: true, since: [None; 2], revived: [false; 2], told: [false; 2] }
+    }
+}
+
+impl Lives {
+    fn sound(&mut self) -> Arc<StreamLife> {
+        self.sound.insert(Arc::default()).clone()
+    }
+
+    fn images(&mut self, count: usize) -> Vec<Arc<StreamLife>> {
+        self.images = (0..count).map(|_| Arc::default()).collect();
+        self.images.clone()
+    }
+
+    /// Le flux s'arrête parce qu'on le demande, ou un autre commence.
+    fn forget(&mut self) {
+        self.sound = None;
+        self.images.clear();
+        self.since = [None; 2];
+    }
+
+    fn end(&self, half: Half) -> Option<StreamEnd> {
+        match half {
+            Half::Sound => self.sound.as_ref().and_then(|l| l.end()),
+            Half::Image => self.images.iter().find_map(|l| l.end()),
+        }
+    }
+
+    /// La moitié à traiter : à relancer (vrai), ou à dire (faux).
+    fn check(&mut self, now: Instant) -> Option<(Half, (bool, StreamEnd))> {
+        if !self.linked {
+            return None;
+        }
+        let ends = [self.end(Half::Sound), self.end(Half::Image)];
+        let all = ends[1].is_some() && (self.sound.is_none() || ends[0].is_some());
+        for (i, half) in [Half::Sound, Half::Image].into_iter().enumerate() {
+            let Some(end) = ends[i] else {
+                self.since[i] = None;
+                continue;
+            };
+            let since = *self.since[i].get_or_insert(now);
+            if self.told[i] || now.saturating_duration_since(since) < if all { ALL_DEAD_AFTER } else { DEAD_AFTER } {
+                continue;
+            }
+            if self.revived[i] {
+                self.told[i] = true;
+                return Some((half, (false, end)));
+            }
+            self.revived[i] = true;
+            return Some((half, (true, end)));
+        }
+        None
     }
 }
 
@@ -2258,6 +2345,8 @@ struct Worker {
     /// Pertes de l'image d'une session à un écran (docs/reprise-apres-perte.md) :
     /// la reprise sans image clé part de la dernière image reçue avant elles.
     stream_loss: Option<Arc<StreamLoss>>,
+    /// Le son et l'image en cours, s'ils vivent encore ([`Worker::watch_streams`]).
+    lives: Lives,
     keyframe_held_logged: bool,
     /// Écrans de l'appareil arrivés pendant une adaptation.
     pending_screens: Option<Screens>,
@@ -2579,6 +2668,7 @@ impl Worker {
             streams: Vec::new(),
             first_data: Vec::new(),
             stream_loss: None,
+            lives: Lives::default(),
             keyframe_held_logged: false,
             pending_screens: None,
             single_mode,
@@ -4828,6 +4918,8 @@ impl Worker {
                         self.choose_display(true);
                     }
                 }
+            } else if self.watch_streams(now) {
+                // Une moitié morte : le flux repart, sa veille aussi.
             } else if self.params.recovery.watch_image {
                 if let Some(e) = self.watch_image(now) {
                     return Some(e);
@@ -4916,6 +5008,30 @@ impl Worker {
             self.latency.keyframe_requested();
             let _ = c.request_keyframe();
         }
+    }
+
+    /// Le fil du son ou de l'image est mort en pleine session : le flux est
+    /// relancé une fois (Kyber ne relance pas l'un sans l'autre), et s'il
+    /// retombe, la personne le sait et l'autre moitié continue. Vrai : relancé.
+    fn watch_streams(&mut self, now: Instant) -> bool {
+        let Some((half, act)) = self.lives.check(now) else { return false };
+        let (name, key) = match half {
+            Half::Sound => ("son", "session.sound_lost"),
+            Half::Image => ("image", "session.image_lost"),
+        };
+        let why = match act.1 {
+            StreamEnd::Closed => "son fil chez Kyber est fini ou tombé",
+            StreamEnd::Panicked => "panique dans son gestionnaire",
+        };
+        if act.0 {
+            warn!("{name} arrêté en pleine session ({why}) : flux relancé, une fois");
+            self.last_stall_restart = Some(now);
+            self.restart_streaming(Duration::from_millis(300));
+            return true;
+        }
+        warn!("{name} arrêté de nouveau ({why}) : pas d'autre relance, la session continue sans");
+        self.platform.on_stream_lost(&t(key, &[]));
+        false
     }
 
     /// Veilles du cœur (`watch_image`) : première image en 4 s, image clé en
@@ -5301,6 +5417,8 @@ impl Worker {
                 // « reconnected » qui relancera l'image.
                 self.start_at = None;
                 self.keyframe = None;
+                // Les flux finissent avec la connexion : ce n'est pas une panne à eux.
+                self.lives.linked = false;
                 self.status(Status::Reconnecting {
                     attempt,
                     max: max_attempts,
@@ -5310,6 +5428,8 @@ impl Worker {
                 should_restart_streaming,
             } => {
                 self.reconnected_at = Some(Instant::now());
+                self.lives.linked = true;
+                self.lives.since = [None; 2];
                 self.restored_after_reconnect = false;
                 if should_restart_streaming {
                     // Kyber a pu redémarrer, l'écran virtuel parti avec lui.
@@ -6213,6 +6333,7 @@ impl Worker {
         self.stream_mode.height = self.host_size.1;
         self.streams = screens;
         self.first_data = self.streams.iter().map(|_| Arc::new(AtomicBool::new(false))).collect();
+        self.lives.forget();
         self.stream_loss = (self.streams.len() == 1).then(|| Arc::new(StreamLoss::default()));
         self.keyframe_held_logged = false;
         self.mute_check_at = (self.streams.len() > 1).then(|| Instant::now() + MUTED_AFTER);
@@ -6248,7 +6369,7 @@ impl Worker {
                 }
                 AudioSessionConfig {
                     audio_buffer: None,
-                    packet_sink: Some(packet_sink(h)),
+                    packet_sink: Some(packet_sink_watched(h, None, self.lives.sound())),
                 }
             })
         } else {
@@ -6300,12 +6421,14 @@ impl Worker {
         // En-tête `KNPW` version 2 (métadonnées HDR10) demandé pour toutes
         // les apps, avant la première demande d'image (KYB-29).
         crate::pyrowave::ask_header_v2();
+        let images = self.lives.images(self.streams.len());
         let video: Vec<VideoSessionConfig> = self
             .streams
             .iter()
             .zip(&self.first_data)
             .zip(&hdr)
-            .map(|((screen, first_data), &hdr)| {
+            .zip(&images)
+            .map(|(((screen, first_data), &hdr), life)| {
                 let handler: Arc<dyn PacketHandler> = if multi {
                     Arc::new(ScreenSink { inner: self.platform.screen_video_handler(screen.screen), first_data: first_data.clone() })
                 } else {
@@ -6327,10 +6450,7 @@ impl Worker {
                         window_handle,
                         software_decode: false,
                         video_buffer: 0,
-                        packet_sink: Some(match &stream_loss {
-                            Some(loss) => packet_sink_tracked(handler, loss.clone()),
-                            None => packet_sink(handler),
-                        }),
+                        packet_sink: Some(packet_sink_watched(handler, stream_loss.clone(), life.clone())),
                     },
                 }
             })
@@ -6403,6 +6523,7 @@ impl Worker {
         self.streams.clear();
         self.first_data.clear();
         self.stream_loss = None;
+        self.lives.forget();
         self.mute_check_at = None;
         self.keyframe = None;
         self.image_deadline = None;
@@ -6964,9 +7085,13 @@ mod tests {
         follow: Mutex<Vec<FollowNotice>>,
         keyboard: Mutex<Vec<crate::rules::keyboard::Order>>,
         titles: Mutex<Vec<crate::titles::State>>,
+        lost: Mutex<Vec<String>>,
     }
 
     impl Platform for Recorder {
+        fn on_stream_lost(&self, text: &str) {
+            self.lost.lock().unwrap().push(text.to_owned());
+        }
         fn on_title(&self, progress: &crate::titles::Progress) {
             self.titles.lock().unwrap().push(progress.state);
         }
@@ -7076,6 +7201,128 @@ mod tests {
         w.has_image.store(true, Ordering::Relaxed);
         assert!(w.watch_image(Instant::now()).is_none());
         assert_eq!(w.no_image, 0);
+    }
+
+    /// Le gestionnaire d'une app qui tombe sur chaque paquet.
+    struct Falls;
+    impl PacketHandler for Falls {
+        fn packet(&self, _: Packet<'_>) {
+            panic!("panique forcée");
+        }
+    }
+
+    /// Un flux qui commence et dont le gestionnaire panique, comme Kyber
+    /// l'appelle ; rendu, il le fermerait.
+    fn fallen(life: Arc<StreamLife>) -> kyclient::media_sink::PacketSink {
+        let sink = packet_sink_watched(Arc::new(Falls), None, life);
+        let p = kyclient::media_sink::MediaPacket {
+            kind: kyclient::media_sink::MediaPacketKind::Codec,
+            source_id: 0,
+            codec: crate::media::FOURCC_OPUS,
+            is_config: false,
+            is_key: false,
+            pts: 0,
+            missing_samples: 0,
+            data: std::ptr::null(),
+            len: 0,
+        };
+        (sink.cb)(&p, sink.userdata as *mut std::ffi::c_void);
+        sink
+    }
+
+    /// Une session en cours : l'image et le son commencés, vivants.
+    fn playing(w: &mut Worker) -> (Arc<StreamLife>, Arc<StreamLife>) {
+        w.start_at = None;
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        w.has_image.store(true, Ordering::Relaxed);
+        w.lives.forget();
+        (w.lives.sound(), w.lives.images(1).remove(0))
+    }
+
+    /// Le fil du son, puis celui de l'image, tombe : une relance, puis l'avis,
+    /// une fois ; l'autre moitié continue, rien ne boucle.
+    #[test]
+    fn un_flux_mort_se_relance_une_fois_puis_se_dit() {
+        i18n::set_current(Lang::Fr);
+        for (sound_falls, text) in [(true, "Le son s'est arrêté. Reconnectez-vous pour le retrouver."), (false, "L'image s'est arrêtée. Reconnectez-vous pour la retrouver.")] {
+            let (mut w, seen) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            let t = Instant::now();
+            let at = |s: f64| t + Duration::from_secs_f64(s);
+            let (sound, image) = playing(&mut w);
+            assert!(!w.watch_streams(at(0.0)), "tout va bien");
+            let first = fallen(if sound_falls { sound } else { image });
+            assert!(!w.watch_streams(at(0.1)) && w.streaming.is_some(), "pas tout de suite : un arrêt demandé se dit d'abord");
+            assert!(w.watch_streams(at(1.2)));
+            assert!(w.streaming.is_none() && w.start_at.is_some(), "relancé");
+            assert!(seen.lost.lock().unwrap().is_empty());
+            // L'ancien flux se ferme pendant la relance : il ne compte plus.
+            drop(first);
+            // Le nouveau tombe aussi, et encore : dit une fois, plus jamais relancé.
+            let (sound, image) = playing(&mut w);
+            let _again = fallen(if sound_falls { sound } else { image });
+            for i in 0..100 {
+                assert!(!w.watch_streams(at(2.0 + f64::from(i))), "pas d'autre relance");
+            }
+            assert!(w.streaming.is_some() && w.start_at.is_none(), "l'autre moitié continue");
+            assert_eq!(*seen.lost.lock().unwrap(), [text]);
+            // L'autre moitié garde sa propre relance.
+            let (sound, image) = playing(&mut w);
+            let _other = fallen(if sound_falls { image } else { sound });
+            assert!(!w.watch_streams(at(200.0)));
+            assert!(w.watch_streams(at(201.1)));
+        }
+    }
+
+    /// Le fil de Kyber se termine sans qu'on l'ait demandé : pareil. Un arrêt
+    /// demandé, une coupure du réseau, un son que l'ordinateur n'envoie pas :
+    /// rien de mort.
+    #[test]
+    fn une_fin_demandee_n_est_pas_une_panne() {
+        struct Quiet;
+        impl PacketHandler for Quiet {
+            fn packet(&self, _: Packet<'_>) {}
+        }
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let begin = |life: &Arc<StreamLife>| {
+            let sink = packet_sink_watched(Arc::new(Quiet), None, life.clone());
+            let p = kyclient::media_sink::MediaPacket {
+                kind: kyclient::media_sink::MediaPacketKind::Codec,
+                source_id: 0,
+                codec: crate::media::FOURCC_OPUS,
+                is_config: false,
+                is_key: false,
+                pts: 0,
+                missing_samples: 0,
+                data: std::ptr::null(),
+                len: 0,
+            };
+            (sink.cb)(&p, sink.userdata as *mut std::ffi::c_void);
+            sink
+        };
+        let (mut w, seen) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        // Jamais commencé.
+        let (sound, _) = playing(&mut w);
+        drop(packet_sink_watched(Arc::new(Quiet), None, sound));
+        assert!(!w.watch_streams(at(0)) && !w.watch_streams(at(60)));
+        // Coupure : tout finit, Kyber se reconnecte.
+        let (sound, image) = playing(&mut w);
+        drop((begin(&sound), begin(&image)));
+        assert!(!w.watch_streams(at(100)) && !w.watch_streams(at(103)), "tout à la fois : la connexion d'abord");
+        w.on_event(Event::Reconnecting { attempt: 1, max_attempts: 5 });
+        assert!(!w.watch_streams(at(160)));
+        // Arrêt demandé.
+        w.lives.linked = true;
+        let (sound, _) = playing(&mut w);
+        let kept = begin(&sound);
+        w.stop_streaming();
+        drop(kept);
+        assert!(!w.watch_streams(at(200)) && !w.watch_streams(at(260)));
+        assert!(seen.lost.lock().unwrap().is_empty());
+        // Fini tout seul : relancé.
+        let (sound, _) = playing(&mut w);
+        drop(begin(&sound));
+        assert!(!w.watch_streams(at(300)) && w.watch_streams(at(302)));
     }
 
     /// Bbox 4K, Freebox Player (12/2026) : le décodeur de l'appareil reste

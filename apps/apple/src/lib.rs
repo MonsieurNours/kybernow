@@ -1469,6 +1469,14 @@ impl Platform for ApplePlatform {
         unsafe { f(self.cb.userdata, codec.as_ptr(), c.as_ptr()) };
     }
 
+    /// Un avis bref dont le cœur écrit le texte, comme `KN_NOTICE_HDR_REFUSED` : les apps le montrent tel quel, sous ce numéro.
+    fn on_stream_lost(&self, text: &str) {
+        let Some(f) = self.cb.on_notice else { return };
+        let c = CString::new(text.replace('\0', " ")).unwrap_or_default();
+        let n = KnNotice { kind: KN_NOTICE_HDR_REFUSED, width: 0, height: 0, back: false, level: 0, bitrate_mbps: 0, has_mode: false, error: c.as_ptr() };
+        unsafe { f(self.cb.userdata, &n) };
+    }
+
     fn on_notice(&self, notice: &Notice) {
         let Some(f) = self.cb.on_notice else { return };
         let mut n = KnNotice {

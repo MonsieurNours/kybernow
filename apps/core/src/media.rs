@@ -6,6 +6,7 @@
 //! recopie le paquet et le passe à un autre fil).
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::nal;
@@ -71,6 +72,46 @@ struct Sink {
     handler: Arc<dyn PacketHandler>,
     state: Mutex<SinkState>,
     loss: Arc<StreamLoss>,
+    life: Arc<StreamLife>,
+}
+
+/// La vie d'un flux (son, ou image d'un écran) chez Kyber et dans son
+/// gestionnaire, lue par la session dix fois par seconde. Son fil peut mourir
+/// en pleine session (une panique, une fin que personne n'a demandée) sans que
+/// Kyber en dise rien : l'image se fige ou le son se tait. Rien n'est écrit
+/// aux paquets ordinaires, seulement à son début et à sa fin.
+#[derive(Debug, Default)]
+pub struct StreamLife {
+    begun: AtomicBool,
+    ended: AtomicU8,
+}
+
+/// Pourquoi un flux s'est arrêté.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamEnd {
+    /// Kyber ne le lira plus : son fil est fini, ou tombé.
+    Closed,
+    /// Son gestionnaire (l'app, ou le moteur de son) est tombé sur un paquet.
+    Panicked,
+}
+
+impl StreamLife {
+    /// Le flux est mort après avoir commencé. Jamais commencé : l'ordinateur
+    /// n'en envoie pas (son coupé dans Admin), rien n'est tombé.
+    pub fn end(&self) -> Option<StreamEnd> {
+        match self.ended.load(Ordering::Acquire) {
+            _ if !self.begun.load(Ordering::Acquire) => None,
+            1 => Some(StreamEnd::Closed),
+            2 => Some(StreamEnd::Panicked),
+            _ => None,
+        }
+    }
+
+    fn stop(&self, end: StreamEnd) {
+        let code = if end == StreamEnd::Closed { 1 } else { 2 };
+        // La première raison reste : après une panique, Kyber finit par fermer.
+        let _ = self.ended.compare_exchange(0, code, Ordering::AcqRel, Ordering::Relaxed);
+    }
 }
 
 #[derive(Default)]
@@ -81,7 +122,14 @@ struct SinkState {
 
 extern "C" fn trampoline(packet: *const MediaPacket, userdata: *mut c_void) {
     // Appelé par Kyber (C) : une panique de l'app ou du cœur n'en sort pas.
-    crate::ffi::guard("rappel des paquets de Kyber", (), || unsafe { trampoline_inner(packet, userdata) })
+    let fell = crate::ffi::guard("rappel des paquets de Kyber", true, || {
+        unsafe { trampoline_inner(packet, userdata) };
+        false
+    });
+    // `Closed` a rendu `userdata` : rien à y lire après lui.
+    if fell && !packet.is_null() && !userdata.is_null() && unsafe { (*packet).kind } != MediaPacketKind::Closed {
+        unsafe { (*(userdata as *const Sink)).life.stop(StreamEnd::Panicked) };
+    }
 }
 
 unsafe fn trampoline_inner(packet: *const MediaPacket, userdata: *mut c_void) {
@@ -93,8 +141,12 @@ unsafe fn trampoline_inner(packet: *const MediaPacket, userdata: *mut c_void) {
     let source = p.source_id;
     match p.kind {
         // Dernier appel pour ce flux : on libère la référence.
-        MediaPacketKind::Closed => unsafe { drop(Box::from_raw(sink)) },
+        MediaPacketKind::Closed => unsafe {
+            (*sink).life.stop(StreamEnd::Closed);
+            drop(Box::from_raw(sink))
+        },
         MediaPacketKind::Codec => unsafe {
+            (*sink).life.begun.store(true, Ordering::Release);
             *(*sink).state.lock().unwrap() = SinkState { codec: p.codec, number: None };
             (*sink).loss.reset();
             (*sink).handler.packet_from(source, Packet::Codec { codec: p.codec })
@@ -153,20 +205,26 @@ impl Sink {
 /// Un rappel pour Kyber qui garde une référence au gestionnaire jusqu'au
 /// paquet `Closed`.
 pub fn packet_sink(handler: Arc<dyn PacketHandler>) -> PacketSink {
-    sink(handler, None)
+    sink(handler, None, None)
 }
 
 /// Le même, pour un flux d'image dont la session suit les pertes
 /// ([`StreamLoss`]) : c'est de là qu'elle demande une reprise sans image clé.
 pub fn packet_sink_tracked(handler: Arc<dyn PacketHandler>, loss: Arc<StreamLoss>) -> PacketSink {
-    sink(handler, Some(loss))
+    sink(handler, Some(loss), None)
 }
 
-fn sink(handler: Arc<dyn PacketHandler>, loss: Option<Arc<StreamLoss>>) -> PacketSink {
+/// Le même, dont la session suit aussi la vie ([`StreamLife`]).
+pub fn packet_sink_watched(handler: Arc<dyn PacketHandler>, loss: Option<Arc<StreamLoss>>, life: Arc<StreamLife>) -> PacketSink {
+    sink(handler, loss, Some(life))
+}
+
+fn sink(handler: Arc<dyn PacketHandler>, loss: Option<Arc<StreamLoss>>, life: Option<Arc<StreamLife>>) -> PacketSink {
     let boxed = Box::new(Sink {
         handler,
         state: Mutex::new(SinkState::default()),
         loss: loss.unwrap_or_default(),
+        life: life.unwrap_or_default(),
     });
     PacketSink {
         cb: trampoline,
