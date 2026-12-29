@@ -56,6 +56,8 @@ jobs:
         run: node server/web/tests/comportement.mjs
       - name: Panneau de la Station, ce qu'il garantit
         run: node server/tray/panel/tests/comportement.mjs
+      - name: Fenêtre de l'installateur, ce qu'elle garantit
+        run: node server/installer/ui/tests/comportement.mjs
       - name: Apps déclarées finies
         run: node tests/maquettes/banc.mjs ci
       - name: Rapports
