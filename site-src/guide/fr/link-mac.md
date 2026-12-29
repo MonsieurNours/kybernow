@@ -50,6 +50,7 @@ Trouvé sur le réseau ou ajouté par le lien, l'ordinateur est déjà vérifié
 
 - Amenez le pointeur contre le bord haut de l'image : la barre de session s'ouvre, avec l'ordinateur, l'état, « Image », « Son », « Commandes », « Partager », le micro, la caméra, le plein écran et « Se déconnecter ». Chaque groupe ouvre un panneau. Dans « Commandes », « Menu de session » remplace au choix la barre du haut par un bouton flottant.
 - Les raccourcis de l'app sont ⌃⌥⌘ suivi d'une lettre : D pour se déconnecter, F pour le plein écran, M pour passer de la souris du bureau à la souris des jeux, S pour les statistiques, B pour ouvrir ou fermer la barre.
+- De petits sons accompagnent l'ouverture d'une session, une demande d'accès ou un échec. Ils se taisent quand votre micro est allumé. Pour les couper : Réglages de l'app, Général, « Sons de l'interface ».
 - En plein écran, le mode immersif envoie aussi ⌘ ⇥, ⌘ Espace et les autres raccourcis du Mac à l'ordinateur. La première fois, macOS demande d'autoriser KyberNow Link dans Accessibilité.
 
 <!-- capture : session.bureau.ouvert | La barre de session, ouverte sur l'image. -->

@@ -27,7 +27,7 @@ The home screen tells you what the session will use, for example “2560 × 1440
 | Game | “To play with as little delay as possible.” The lowest latency. Spare data travels with the picture and fills in small losses, without waiting for anything to be sent again. |
 | Desktop | “To work with perfectly sharp text.” Full-resolution colour (4:4:4) keeps text sharp. Anything lost is sent again, so nothing is missing from the picture. |
 | Max | “The best picture this device can show.” Low latency, sharp text and a high bitrate, with the Game profile's spare data. For a device connected by cable. |
-| Auto | “The best settings for this network and this device.” A test of about ten seconds measures your network and your device, then suggests settings. |
+| Auto | “The best settings for this network and this device.” A test of about ten seconds measures your network and your device, then suggests settings. In a browser, never PyroWave. |
 | Custom | “Your own settings.” It appears as soon as a setting differs from the chosen profile. |
 
 The profile is kept for each computer. During a session, change it in the bar, “Picture” group: the picture restarts briefly. Changing the format, the bitrate or the colours gives “Custom, based on Game”, and “Back to Game” undoes it. The Mac and Windows apps also offer it in their icon's menu, in the Mac's menu bar or next to the Windows clock.
@@ -108,6 +108,8 @@ In “Picture”, “Colours” offers “Standard”, “Sharp text” or “HD
 ## Resolution
 
 “Resolution” is “Match this screen”, “4K at most” or “Custom”.
+
+On the Mac, there is also “Match the window”: the computer's display follows the window when you resize it, and the session stays open. When the computer has to rebuild its display (Windows, KDE), the app offers it instead of doing it by itself.
 
 ## HDR
 

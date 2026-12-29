@@ -52,6 +52,7 @@ Found on the network or added with the link, the computer is already checked. Ad
 
 - Move the pointer to the top edge of the picture: the session bar opens, with the computer, the status, “Picture”, “Sound”, “Controls”, “Share”, the microphone, the camera, full screen and “Disconnect”. Each group opens a panel. In “Controls”, “Session menu” lets you swap the top bar for a floating button.
 - The app's shortcuts are ⌃⌥⌘ followed by a letter: D to disconnect, F for full screen, M to switch between the desktop mouse and the gaming mouse, S for statistics, B to open or close the bar.
+- Short sounds go with a session opening, an access request or a failure. They stay silent while your microphone is on. To turn them off: App settings, General, “Interface sounds”.
 - In full screen, immersive mode also sends ⌘ ⇥, ⌘ Space and the Mac's other shortcuts to the computer. The first time, macOS asks you to allow KyberNow Link in Accessibility.
 
 <!-- capture: session.bureau.ouvert | The session bar, open over the picture. -->

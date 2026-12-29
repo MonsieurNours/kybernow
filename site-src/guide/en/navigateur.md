@@ -38,6 +38,10 @@ On a phone or tablet, tap a text field on the computer: a “Keyboard” button 
 
 If the browser cannot start the picture in HEVC, the page switches back to H.264 by itself and tells you with “Picture in H.264: this browser couldn’t start HEVC.”
 
+## PyroWave in the browser
+
+A recent browser, such as Chrome or Safari, can also receive the picture in PyroWave, if the computer offers it. Choose it yourself in “Video format”: “Auto” never picks it here, because the page can't tell whether the device is wired. If the browser or the computer doesn't allow it, the choice is inactive and says why. See [Profiles, video format, bitrate and HDR](/guide/profils-et-qualite/).
+
 ## The browser and the apps
 
 The browser is a good stand-by, for desktop work above all. For gaming, prefer a KyberNow Link app: the browser only has stereo sound, and it does not ask for the picture again when part of it is lost on the way. It also has no HDR, microphone, camera, PlayStation consoles or several displays at once.

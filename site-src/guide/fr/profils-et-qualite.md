@@ -53,7 +53,7 @@ Dans la rubrique « Image » des réglages de l'ordinateur, ou dans « Ima
 
 | Format | Pour quoi |
 |---|---|
-| Auto | Le choix du profil. HEVC la plupart du temps, PyroWave avec Max et Auto quand l'appareil est relié par câble. |
+| Auto | Le choix du profil. HEVC la plupart du temps, PyroWave avec Max et Auto quand l'appareil est relié par câble. Dans un navigateur, jamais PyroWave. |
 | HEVC | Le format par défaut : une image nette pour un débit raisonnable, en Wi-Fi comme hors de chez vous. |
 | H.264 | Le plus ancien, lu par presque tous les appareils et navigateurs. Pas de HDR avec lui. |
 | AV1 | Le plus récent, quand la carte graphique de l'ordinateur et votre appareil le savent. Il ne s'enregistre pas. |
@@ -105,7 +105,9 @@ Dans « Image », « Couleurs » propose « Standard », « Texte 
 
 ## La définition
 
-« Définition » vaut « Comme cet écran », « Au plus 4K » ou « Sur mesure ».
+« Définition » vaut « Comme cet écran », « Au plus 4K » ou « Sur mesure ».
+
+Sur le Mac, « Comme la fenêtre » s'y ajoute : l'écran de l'ordinateur suit la fenêtre quand vous la redimensionnez, et la session reste ouverte. Quand l'ordinateur doit refaire son écran (Windows, KDE), l'app vous le propose au lieu de le faire d'office.
 
 ## Le HDR
 

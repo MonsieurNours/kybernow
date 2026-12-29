@@ -45,15 +45,18 @@ Quatre fonctions en cours de développement, puis celles qui n'existent encore q
 | **Votre DualSense, comme si elle était branchée à l'ordinateur.** Les jeux qui la connaissent retrouvent le gyroscope, le pavé tactile et les gâchettes adaptatives. | **Your DualSense, as if it were plugged into the computer.** Games that support it get the gyroscope, the touchpad and the adaptive triggers. |
 | La Station ajoute un pilote pour cela. Certains jeux en ligne refusent les manettes virtuelles : si un jeu ignore la vôtre, revenez à la manette Xbox dans les réglages. | The Station adds a driver for this. Some online games refuse virtual controllers: if a game ignores yours, go back to the Xbox controller in the settings. |
 
-À vérifier avant : ce qui marche vraiment (son et vibrations fines compris), les systèmes de la Station, la signature du pilote.
+**Où elle en est le 29/12** ([docs/dualsense.md](../../docs/dualsense.md)) : le code est réuni, pas annoncé. Lue par les apps Mac et Windows seulement ; gâchettes adaptatives avec une Station Linux ou Mac, pas Windows, faute de pilote ; « Manette vue par les jeux » reste caché dans les apps ; jamais essayée avec une vraie manette ni dans un jeu. Le texte ci-dessus, écrit pour Windows, est donc à refaire selon la Station.
+
+À vérifier avant : un essai avec une vraie DualSense, dans un jeu ; les vibrations fines et le haut-parleur, qui ne passent pas ; le pilote de la Station Windows.
 
 ## 5. Ce qui n'est allumé que dans certaines apps
 
-Relevé le 29/12/2026 dans `available` (Mac : `Cristal/Available.swift` ; Windows : `ui/src/cristal/available.svelte.ts` ; Linux et LG : `ui-common/src/vues/dispo.rs`). Quand une ligne passe à vrai, le guide se complète.
+Relevé le 29/12/2026, le soir, dans `available` (Mac : `Cristal/Available.swift` ; Windows : `ui/src/cristal/available.svelte.ts` ; Linux et LG : `ui-common/src/vues/dispo.rs`). Quand une ligne passe à vrai, le guide se complète.
 
 | Fonction | Allumée | Où l'écrire ensuite |
 |---|---|---|
-| Jeux et apps à l'accueil | Windows | article de l'app (iPhone et iPad, après « Se connecter » : « Sur l'accueil, les jeux et les apps de l'ordinateur s'ouvrent aussi d'un toucher. » / “On the home screen, the computer's games and apps open with a tap too.”) ; « Puis-je lancer un jeu directement… » dans `faq.md` ; « Ensuite, à l'accueil » dans `connecter-un-appareil.md` |
+| Jeux et apps à l'accueil | Windows, iPhone, iPad | article de l'app ; « Puis-je lancer un jeu directement… » dans `faq.md` |
 | Recherche ⌘K, Ctrl+K | Windows | article de l'app |
-| Avis « Vous êtes toujours là ? » | Windows, navigateur | article de l'app ; « Une session oubliée… » dans `faq.md` |
-| « Comme la fenêtre » | aucune app | `profils-et-qualite.md`, « La définition » : « Sur un ordinateur, « Comme la fenêtre » fait suivre l'écran de l'ordinateur quand vous redimensionnez la fenêtre. Quand il doit refaire son écran (Windows, KDE), l'app propose « Adapter l'écran ». Devant un jeu, elle demande d'abord. » / “On a computer, “Match the window” makes the computer's display follow when you resize the window. When the computer has to rebuild its display (Windows, KDE), the app offers “Match the display”. In a game, it asks first.” |
+| Avis « Vous êtes toujours là ? » | Windows, iPhone, iPad, navigateur | article de l'app ; « Une session oubliée… » dans `faq.md` |
+| « Comme la fenêtre » | Mac | `profils-et-qualite.md`, « La définition » : « Sur le Mac » devient « Sur un ordinateur » quand Windows et Linux l'ont aussi |
+| Sons de l'interface | Mac | article de l'app, comme dans `link-mac.md` |

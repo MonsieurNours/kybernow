@@ -36,6 +36,10 @@ Sur un téléphone ou une tablette, touchez un champ de texte de l'ordinateur 
 
 Si le navigateur n'arrive pas à démarrer l'image en HEVC, la page repasse d'elle-même en H.264 et vous le signale par « Image en H.264 : ce navigateur n'a pas pu démarrer le HEVC. »
 
+## PyroWave dans le navigateur
+
+Un navigateur récent, comme Chrome ou Safari, peut aussi recevoir l'image en PyroWave, si l'ordinateur le propose. Choisissez-le vous-même dans « Format vidéo » : « Auto » ne le prend jamais ici, car la page ne sait pas si l'appareil est relié par câble. Si le navigateur ou l'ordinateur ne le permet pas, le choix est inactif et dit pourquoi. Voir [Profils, format vidéo, débit et HDR](/guide/profils-et-qualite/).
+
 ## Le navigateur et les apps
 
 Le navigateur dépanne bien, pour le bureau surtout. Pour jouer, préférez une app KyberNow Link : le navigateur n'a que le son stéréo, et il ne redemande pas l'image quand une partie se perd en route. Il n'a pas non plus le HDR, le micro, la caméra, les consoles PlayStation ni plusieurs écrans à la fois.

@@ -39,7 +39,7 @@ If you already use KyberNow Link on a Mac with the same iCloud account, your com
 
 “With a friend account” is for [borrowing a computer](/guide/preter/), “Add a PlayStation console” for [playing your console](/guide/playstation/).
 
-Then choose a profile (Game, Desktop, Max or Auto), and “Connect”.
+Then choose a profile (Game, Desktop, Max or Auto), and “Connect”. Under the computer, the home screen also shows its games and apps: one tap opens the session and starts the one you choose. If the computer is asleep, the app wakes it first. The Station must be up to date.
 
 <!-- capture: phone.accueil | The home screen on iPhone, ready to connect. -->
 
