@@ -2,6 +2,14 @@
 # Règles de session sans interface (iPhone, iPad, Apple TV), sans simulateur :
 # veille retenue, perte du premier plan, menu pendant la reconnexion.
 set -euo pipefail
+# Les avis du moteur (image relancée, débit, HDR, son) : l'iPhone et l'iPad les reçoivent par `wire`, commun avec
+# l'Apple TV, et une seule fois ; un second branchement remplacerait le premier.
+ROOT_APPS="$(cd "$(dirname "$0")/../../.." && pwd)"
+IOS="$ROOT_APPS/ios/KyberNowIOS/SessionController.swift"; COMMUN="$ROOT_APPS/tvos/KyberNowTV/SessionModel.swift"
+grep -q "^final class SessionController: SessionModel" "$IOS" && grep -q "wire(engine)" "$IOS" || { echo "ÉCHEC : l'iPhone ne passe plus par wire(engine)"; exit 1; }
+sed -n '/func wire(_ engine/,/^    }$/p' "$COMMUN" | grep -q "engine.onNotice = .*self?.notice(" || { echo "ÉCHEC : wire ne branche plus les avis du moteur"; exit 1; }
+if grep -q "engine.onNotice" "$IOS"; then echo "ÉCHEC : les avis du moteur sont branchés deux fois"; exit 1; fi
+grep -q "if let note = notice" "$ROOT_APPS/ios/KyberNowIOS/Cristal/TouchBoard.swift" || { echo "ÉCHEC : l'avis de la session n'est plus montré"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HERE/../.."
 WORK="$(mktemp -d)"
