@@ -122,10 +122,14 @@
     width: 340px;
     text-align: center;
     opacity: 0;
-    transition: opacity 0.3s;
+    visibility: hidden;
+    transition:
+      opacity 0.3s,
+      visibility 0.3s;
   }
   .shown {
     opacity: 1;
+    visibility: visible;
   }
   .under b {
     display: inline-flex;
