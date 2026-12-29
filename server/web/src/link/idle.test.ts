@@ -37,7 +37,9 @@ test("l'avis se montre, se compte, se confirme, et s'en va à la première actio
   now += 15_000
   idle.tick()
   expect(idle.clock).toBe('1:45')
+  expect(idle.presence.asked).toBe(true)
   idle.stay()
+  expect(idle.presence.asked).toBe(false)
   expect(idle.notice).toBeNull()
   expect(sent.at(-1)).toEqual({ ms: 0, shown: null })
   expect(beats).toBe(1)

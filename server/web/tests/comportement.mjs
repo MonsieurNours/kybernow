@@ -152,6 +152,38 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
     await clique('Couper la connexion', '.a-ecran [role=group]')
     assert.deepEqual(await envoye(), ['["POST","/api/session/end",null]'])
   },
+  'réglages avancés : ce qu’on a tapé survit à un changement de page, pas à la déconnexion': async () => {
+    await ouvre('admin2.avance.normal')
+    await clique('Modifier', 'main .w-liste')
+    await jusqua(() => document.querySelector('.w-change input'), 'champ')
+    await js(() => { const i = document.querySelector('.w-change input'); i.value = '77'; i.dispatchEvent(new Event('input', { bubbles: true })) })
+    await va('depannage')
+    await jusqua(() => !document.querySelector('.w-change'), 'Dépannage')
+    await va('depannage/avance')
+    assert.equal(await jusqua(() => document.querySelector('.w-change input')?.value, 'champ retrouvé'), '77')
+    await js(() => { const s = vitrine.table['/api/session']; vitrine.table['/api/logout'] = { ok: true }; vitrine.table['/api/session'] = { ...s, authenticated: false } })
+    await clique('Se déconnecter')
+    await jusqua(() => document.querySelector('.w-porte'), 'entrée')
+    await js(() => { vitrine.table['/api/session'].authenticated = true; vitrine.table['/api/login'] = { ok: true }; const i = document.querySelector('.w-porte input'); i.value = 'x'; i.dispatchEvent(new Event('input', { bubbles: true })) })
+    await clique('Ouvrir Admin', 'form')
+    await jusqua(() => document.querySelector('#micro, .w-liste.reg'), 'réglages avancés')
+    assert.equal(await js(() => !!document.querySelector('.w-change')), false)
+  },
+  '« Régler le réseau » montre le relais, même lu en retard sur un petit écran': async () => {
+    await taille(390, 700)
+    await ouvre('admin.accueil.session')
+    await clique('Régler le réseau', '.a-trois')
+    await jusqua(() => document.querySelector('.p-network'), 'page Réseau')
+    await jusqua(() => { const r = document.getElementById('relais')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight }, 'relais en vue', 9000)
+    // Une ancienne adresse, ouverte avant que le relais soit lu.
+    await ouvre('admin2.ajouter.choix')
+    await js(() => { window.relais = vitrine.table['/api/relay']; delete vitrine.table['/api/relay'] })
+    await va('appareils/hors-de-chez-vous')
+    await jusqua(() => document.querySelector('.p-network'), 'page Réseau')
+    await pause(500)
+    await js(() => { vitrine.table['/api/relay'] = window.relais })
+    await jusqua(() => { const r = document.getElementById('relais')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight }, 'relais en vue', 9000)
+  },
   'contrastes élevés : une case vide n’a pas l’air cochée': async () => {
     await ouvre('admin2.ajouter.choix')
     // La case d'Admin, telle qu'elle est posée dans les pages.

@@ -128,7 +128,7 @@
         <div><b>{a('network.local.label')}</b><small class="kn-second"><Dot />{!card || card.kind === 'ethernet' ? a('network.local.value') : t('cristal.network.wifi')}</small></div>
       </li>
       {#if relay}
-        <li>
+        <li id="relais">
           <Icon name="route" />
           <div><b>{a('network.away.label')}</b><small class="kn-second">{relay.locked_until && relay.locked_until * 1000 > Date.now() ? t('devices.away.locked') : a('network.away.help')}</small></div>
           <Toggle label={a('network.away.label')} on={relay.remote_access} disabled={saving || !relay.server} onchange={(v) => save({ remote_access: v })} />

@@ -28,6 +28,7 @@
   import SharePage from './SharePage.svelte'
   import StationPage from './StationPage.svelte'
   import Videos from './Videos.svelte'
+  import { forget } from './drafts.svelte'
   import Entry from './Entry.svelte'
   import Home from './Home.svelte'
   import { session as now } from './live.svelte'
@@ -139,6 +140,7 @@
   })
   async function leave() {
     await api.logout().catch(() => {})
+    forget()
     await loadSession()
   }
 </script>

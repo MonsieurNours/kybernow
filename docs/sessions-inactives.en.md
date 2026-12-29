@@ -42,7 +42,7 @@ A real action, even a brief one, always counts: a key, a click, a touch, the pen
 These don't count:
 
 - a held key repeating (pressing and releasing it do);
-- a resting mouse trembling: the pointer must move 6 points away in under a second, and go somewhere. Small random steps end up moving away too: a gesture must go five times further than they do;
+- a resting mouse trembling: the pointer must move 6 points away in under a second, and go somewhere. Small random steps end up moving away too: a gesture must go five times further than they do. **With the notice shown, 6 points are enough**: a fast mouse barely nudged clears it. In exchange, a mouse that keeps moving on its own clears it too: its forgotten session stays open, and no one is cut off by mistake;
 - a drifting pointer, in one go or in jerks: 5 seconds straight on, or five bursts in a row in the same direction, and the movement is taken back out. At the first change of course, it counts again;
 - a resting controller, even with a worn stick: a stick or trigger must move by a quarter of its travel, at once or gently, within 6 seconds.
 

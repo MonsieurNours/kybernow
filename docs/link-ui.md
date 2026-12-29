@@ -758,7 +758,7 @@ Contrat : [relais.md](relais.md). Par le relais, une session ressemble à une se
 | Refus, accès coupé | « {nom} n'est pas joignable hors de chez vous (accès coupé dans Admin). » | “{name} cannot be reached away from home (access turned off in Admin).” |
 | Refus, Station absente du relais | « {nom} n'est pas joignable : l'ordinateur est éteint ou en veille. » | “{name} cannot be reached: the computer is off or asleep.” |
 | Quand dire ces refus | quand on ouvre l'ordinateur hors de chez soi (au lieu de la connexion), avec son nom ; l'accueil dit seulement l'état | |
-| Par le relais, pas d'action lourde | ni redémarrage ni mise à jour de la Station depuis l'app hors de chez soi (Admin les refuse par le relais, sauf à un compte KyberNow avec le droit « Administrer » : `can_update` le dit) ; à la place : « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
+| Par le relais, pas d'action lourde sans ce droit | redémarrer et mettre à jour la Station de loin demandent un compte KyberNow avec le droit « Administrer » (`restart` et `update` d'`access` le disent) ; sans lui : « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
 | Invité en attente, partage arrêté | « Ce partage est arrêté. » | “This share has stopped.” |
 
 **Admin** (rubrique des appareils Link) :
@@ -1514,6 +1514,31 @@ Faite sur Mac et Windows le 28/12/2026 ; les autres apps suivent avec leur lot. 
 **Invité, ami.** Un réglage de l'hôte n'est pas montré : ni voies du son, ni mode immersif, ni menu de session, ni presse-papiers, ni manette vue par les jeux.
 
 **Raccourcis nouveaux** : B ouvre ou ferme la barre ; O ouvre « Ordinateur » (avant : ordinateur suivant, qui reste dans le menu).
+
+### Les réglages
+
+Faits sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `settings` dans `apps/core/src/i18n/ecrans`.
+
+**Deux portes.** L'engrenage d'un ordinateur ouvre ses réglages ; ceux de l'app sont à part (Mac : ⌘,). Même page des deux côtés : un menu à gauche, une rubrique à droite, une recherche en haut qui connaît aussi les mots des habitués (codec, vsync, Alt+Tab). Un résultat amène à la ligne et la signale.
+
+| Groupe | Rubriques | Pour qui |
+|---|---|---|
+| Cet appareil (« Ce Mac ») | Image ; Son, micro et caméra ; Commandes ; Connexion | gardé ici, pour cet ordinateur |
+| L'ordinateur (« {nom} ») | Écrans et son ; Veille et réveil ; Applications ; Invités ; Prêt ; Enregistrements ; Mise à jour | tous ses appareils ; un appareil de confiance seulement ([droits.md](droits.md)) |
+| Sa fiche, en touchant son nom | nom, teinte, certificat, accès, « Retirer » | cet appareil |
+| App | Comptes ; Général ; Ce Mac ; Raccourcis ; PlayStation ; Mises à jour ; À propos | cet appareil |
+
+- **Une rubrique verrouillée** garde ses lignes, éteintes, et dit pourquoi avec le texte du cœur. « Mise à jour » reste ouverte à qui peut redémarrer ou mettre à jour ; « Veille et réveil » reste ouverte quand l'ordinateur dort, pour le réveiller.
+- **Les droits se relisent** à l'ouverture, à chaque rubrique et au retour dans l'app : la confiance donnée dans Admin ouvre la page sans la quitter. Une lecture ratée se refait seule.
+- **Ordinateur prêté** : les réglages se lisent et ne se changent pas. « Reprendre l'ordinateur » et les vidéos restent utilisables.
+- **Mise à jour de loin** : le bouton est là si la Station le permet par ce chemin (`access.update`), avec « Il sera injoignable quelques minutes ». Sinon, la raison est écrite ; jamais un bouton sans effet. Une version qui demande l'installateur le dit.
+- **Vidéo reçue** : l'app n'ouvre qu'un vrai `.mp4`, nom et contenu.
+- **Un changement** se voit tout de suite. Refusé par la Station, il revient, lui seul, et la raison s'affiche telle quelle. Une Station qui demande un accord le dit avec sa phrase.
+- **Un réglage que cette Station ou ce système n'a pas** n'est pas montré.
+- **Image** : quatre profils, puis « Choisi par le profil » et « Quel que soit le profil ». La vitre montre un exemple simulé, et c'est écrit. « Ce que ça change » donne la netteté, le délai et le débit ; au-delà de ce que le réseau a tenu au test, il le dit.
+- **Test du profil Auto** : une fenêtre avec le bloc, dont le trait avance avec les étapes. Rien ne change avant « Appliquer ».
+- **Enregistrements** : « Télécharger » range la vidéo dans les téléchargements de l'appareil ; « Lire » fait de même, puis l'ouvre. Réseau coupé : « En attente du réseau… » (“Waiting for the network…”), jamais une erreur ; le transfert reprend où il en était.
+- **Essayer le réveil** : seulement si un autre ordinateur connu dort. La demande part de celui dont on règle la veille.
 
 ### États de l'icône près de l'horloge
 
