@@ -88,8 +88,8 @@ struct LendLeaving: View {
             VStack(alignment: .leading, spacing: 10) {
                 if big {
                     VStack(alignment: .leading, spacing: 6) {
-                        KNText(title(time), .custom(27, weight: 600, width: 112, leading: 1.2, tracking: -0.015))
-                        KNText(lend("saveYourGame"), .custom(20, leading: 1.35), color: kn.muted, maxLines: 1)
+                        KNText(title(time), .custom(27, weight: 620, width: 112, leading: 1.2, tracking: -0.015))
+                        KNText(lend("saveYourGame"), .custom(20, leading: 1.4), color: kn.textSecond, maxLines: 1)
                     }
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 14) {

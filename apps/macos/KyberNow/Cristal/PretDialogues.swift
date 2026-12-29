@@ -114,7 +114,7 @@ private struct LendCodePage: View {
         }
         .padding(.top, 20 * u)
         LendAllowed(apps: app.lendApps).padding(.top, 18 * u)
-        KNText(lend("yourFriendEntersThisCode"), .body(), color: kn.muted).padding(.top, 14 * u)
+        KNText(lend("yourFriendEntersThisCode"), .body(), color: kn.textSecond).padding(.top, 14 * u)
         // Fermer sans rien annuler : Échap, ou un clic à côté.
         Button("") { app.lending = nil }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
@@ -274,7 +274,7 @@ private struct LendInvited: View {
         let i = journey.lent ?? last
         LendDialog(shown: journey.lent != nil, cancel: { journey.lent = nil }) {
             if let i {
-                KNMiniBlock(side: 104 * u).padding(.top, -8 * u).padding(.leading, -8 * u).padding(.bottom, 8 * u).accessibilityHidden(true)
+                KNMiniBlock(side: 104 * u).padding(.top, -8 * u).padding(.leading, -8 * u).padding(.bottom, 13 * u).accessibilityHidden(true)
                 DialogTitle((i.name ?? app.borrowed.existing(for: i)?.hostName).map { lend("isLendingYouTheirComputer", ["h": $0]) } ?? lend("withAFriendAccount"))
                 DialogWords(lend("itsAddedToYourHome", ["identifiant": i.login]))
                 HStack(spacing: 10 * u) {

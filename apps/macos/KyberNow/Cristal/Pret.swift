@@ -63,7 +63,7 @@ struct LendColumn: View {
             ComputerName(words(facts.title, c, now), size: 54, width: 658, leading: 1.02).padding(.top, 12 * u).padding(.bottom, 14 * u).accessibilityAddTraits(.isHeader)
             if let t = facts.text { KNText(words(t, c, now), .body(18), color: kn.textSecond).frame(maxWidth: 576 * u, alignment: .leading) }
             if let c, facts.bar { LendBar(part: c.part(now), warns: c.warns).frame(width: 440 * u, height: 12 * u).padding(.top, 22 * u) }
-            if facts.working { LendWorking().frame(width: 300 * u, height: 8 * u).padding(.top, 28 * u) }
+            if facts.working { LendWorking().frame(width: 300 * u, height: 8 * u).padding(.top, (facts.text == nil ? 14 : 28) * u) }
             if let t = facts.small { KNText(t, .body(), color: kn.muted).padding(.top, 12 * u) }
             if !facts.actions.isEmpty { HStack(spacing: 10 * u) { ForEach(facts.actions) { HeroButton(action: $0) } }.padding(.top, 26 * u) }
         }
