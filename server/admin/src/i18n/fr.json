@@ -514,5 +514,16 @@
     "unknown": "Ce jeu ou cette app n'est plus sur l'ordinateur.",
     "noImage": "Image introuvable.",
     "noSession": "Aucune session de cet appareil n'est ouverte."
+  },
+  "near": {
+    "notThere": "KyberNow Link n'est plus ouvert sur cet appareil.",
+    "unable": "Cet appareil ou cet ordinateur ne sait pas le faire.",
+    "busy": "Cet appareil répond déjà à une autre demande.",
+    "tooSoon": "Attendez un peu avant de redemander à cet appareil.",
+    "unknown": "Cette demande n'est plus en attente.",
+    "noSession": "La session n'est plus ouverte sur cet appareil.",
+    "never": "Cet appareil ne veut plus de demandes du vôtre.",
+    "cannotAnswer": "{name} est en session et ne peut pas répondre. Réessayez quand la session sera finie.",
+    "cannotAnswerSomeone": "L'appareil en session ne peut pas répondre. Réessayez quand la session sera finie."
   }
 }
