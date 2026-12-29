@@ -138,7 +138,10 @@
       "less": "Moins de réglages",
       "softwareText": "Le processeur s’en charge : plus de délai, et l’appareil chauffe davantage.",
       "camera": "Caméra vers l’ordinateur",
-      "onMac": "{browser} sur ce Mac"
+      "onMac": "{browser} sur ce Mac",
+      "cannotRead": "Ce navigateur ne lit pas ce format.",
+      "newerStation": "Demande une Station plus récente : mettez-la à jour dans Admin.",
+      "shortcutsHint": "{keys} : tous les raccourcis"
     },
     "requests": {
       "one": "{n} appareil demande l’accès",
@@ -193,14 +196,11 @@
   },
   "session": {
     "idle": {
-      "title": "Vous êtes toujours là ?",
       "away": "{computer} : vous êtes toujours là ?",
       "host": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
       "guest": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, vous quittez le partage.",
       "borrower": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, l'ordinateur est rendu à {host}.",
       "recording": "Rien n'a bougé depuis {minutes} minutes. La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite.",
-      "stay": "Rester",
-      "left": "Il reste {time}",
       "comeBack": "Revenir",
       "ended": {
         "host": "Session fermée après {minutes} minutes sans activité.",
@@ -241,75 +241,8 @@
       "cancel": "Annuler",
       "failed": "La connexion a échoué"
     },
-    "sound": {
-      "tap": "Toucher pour le son",
-      "click": "Cliquer pour le son",
-      "mute": "Couper le son",
-      "unmute": "Rétablir le son",
-      "stereo": "Stéréo",
-      "off": "Son coupé"
-    },
     "gamepads": {
       "unavailable": "Manettes indisponibles sur cet ordinateur."
-    },
-    "mouse": {
-      "auto": "Auto",
-      "game": "Souris des jeux",
-      "desktop": "Souris du bureau",
-      "hint": "Souris : Auto passe en souris des jeux quand un jeu est en plein écran sur l'ordinateur ({shortcut} bascule)",
-      "name": "Souris"
-    },
-    "bar": {
-      "show": "Afficher la barre de session",
-      "hide": "Fermer la barre de session",
-      "keys": "Touches",
-      "fullscreen": "Plein écran",
-      "quit": "Se déconnecter",
-      "relay": "Par le relais",
-      "showHint": "Barre de session : Ctrl + Alt + Maj",
-      "floating": "Menu de la session (glisser pour déplacer)",
-      "toolbar": "Barre de session",
-      "fps": "{fps} i/s",
-      "statsHint": "Statistiques ({shortcut})",
-      "profileHint": "Profil : Jeu, Bureau ou Max",
-      "fullscreenHint": "Plein écran ({shortcut})",
-      "quitHint": "Se déconnecter ({shortcut})",
-      "more": "Plus",
-      "moreHint": "Plus de commandes",
-      "clipboard": "Presse-papiers",
-      "clipboardOn": "Presse-papiers partagé avec l'ordinateur (texte)",
-      "clipboardOff": "Presse-papiers non partagé (Réglages)"
-    },
-    "keys": {
-      "title": "Touches",
-      "cad": "Ctrl + Alt + Suppr",
-      "cadSub": "verrouiller, changer",
-      "win": "Touche ⊞ seule",
-      "winSub": "menu Démarrer",
-      "altTab": "Alt + Tab",
-      "altTabSub": "changer d'app",
-      "print": "Impr. écran",
-      "printSub": "capture",
-      "desktop": "⊞ + D",
-      "desktopSub": "bureau",
-      "lock": "⊞ + L",
-      "lockSub": "verrouiller",
-      "close": "Alt + F4",
-      "closeSub": "fermer la fenêtre",
-      "taskManager": "Gestionnaire des tâches",
-      "taskManagerSub": "Ctrl + Maj + Échap",
-      "f11": "F11",
-      "f11Sub": "plein écran",
-      "macSwitch": "⌘ ⇥",
-      "macSwitchSub": "changer d'app",
-      "macSpotlight": "⌘ Espace",
-      "macSpotlightSub": "Spotlight",
-      "macLock": "⌃ ⌘ Q",
-      "macLockSub": "verrouiller",
-      "macScreenshot": "⇧ ⌘ 5",
-      "macScreenshotSub": "capture",
-      "macForceQuit": "⌥ ⌘ Échap",
-      "macForceQuitSub": "forcer à quitter"
     },
     "stats": {
       "title": "Statistiques",
@@ -355,21 +288,9 @@
       "sound": "Son"
     },
     "touch": {
-      "modes": "Toucher",
-      "trackpad": "Pavé tactile",
-      "direct": "Toucher direct",
-      "keyboard": "Clavier",
-      "hideBar": "Masquer la barre",
-      "openKeyboard": "Ouvrir le clavier",
-      "letters": "Clavier complet",
-      "enter": "Entrée",
       "specialKeys": "Touches spéciales",
-      "cad": "Ctrl+Alt+Suppr",
-      "closeKeyboard": "Fermer le clavier",
-      "gestures": "Les gestes",
       "guideTrackpad": "Glissez pour déplacer le pointeur, touchez pour cliquer, à deux doigts pour le clic droit. Glissez à deux doigts pour défiler.",
-      "guideDirect": "Touchez pour cliquer là où est le doigt, longuement pour le clic droit. Glissez à deux doigts pour défiler.",
-      "gotIt": "Compris"
+      "guideDirect": "Touchez pour cliquer là où est le doigt, longuement pour le clic droit. Glissez à deux doigts pour défiler."
     },
     "textInput": "Saisie vers l'ordinateur",
     "pyrowave": {
@@ -378,13 +299,10 @@
       "titleRelay": "PyroWave hors de chez vous",
       "textRelay": "L'image peut saccader.",
       "switch": "Passer en {format}",
-      "close": "Fermer",
       "switched": "Image relancée en {format} pour cette session.",
       "lowered": "Définition ramenée à {width} × {height} pour tenir dans {mbps} Mbit/s.",
-      "lost": "Images perdues",
       "decode": "Décodage PyroWave"
-    },
-    "shortcut": "Ctrl + Alt + Maj + {key}"
+    }
   },
   "web": {
     "app": {
@@ -1086,13 +1004,9 @@
     "off": "Le partage est coupé sur cet ordinateur (Admin › Accès).",
     "inSession": "{name} est en session : le partage se lance depuis cet appareil.",
     "titleLocal": "Partage de l'écran {n}",
-    "titleHost": "Partager {name}",
     "openedBy": "Ouvert depuis la session de {name}.",
     "watchFor": "Ouvert pour {name}, qui regarde avec son compte.",
     "codeLabel": "Code",
-    "codeAria": "Code {digits}",
-    "copy": "Copier le lien",
-    "copied": "Lien copié.",
     "copyFailed": "Copie impossible : sélectionnez le lien à la main.",
     "qrLabel": "QR code du partage",
     "help": "Sur le même réseau : « Rejoindre avec un code » dans KyberNow Link, ou ce lien dans un navigateur.",
@@ -1100,14 +1014,12 @@
     "relayPreparing": "Préparation du lien hors de chez vous…",
     "relayUnreachable": "Pas encore joignable hors de chez vous.",
     "people": "Invités",
-    "participants": "Participants",
     "nobody": "Personne pour l'instant.",
     "requests": "Demandes",
     "asks": "{name} demande à rejoindre",
     "away": "hors de chez vous",
     "accept": "Accepter",
     "refuse": "Refuser",
-    "host": "{name} · Hôte",
     "role": {
       "spectator": "{name} · Spectateur",
       "player": "{name} · Joueur",
@@ -1148,7 +1060,6 @@
       "web": "Navigateur"
     },
     "bar": {
-      "share": "Partager",
       "tooOld": "Le partage demande KyberNow Station 0.8.0 ou plus récente."
     },
     "join": {
@@ -1184,9 +1095,6 @@
     },
     "guest": {
       "on": "Invité sur {name}",
-      "spectator": "Spectateur",
-      "player": "Joueur",
-      "leave": "Quitter le partage",
       "canPlay": "Vous pouvez jouer à la manette.",
       "lostPads": "Les manettes sont reprises.",
       "gotKbm": "Vous avez le clavier et la souris.",
@@ -1198,13 +1106,10 @@
       "noImage": "{host} envoie l'image, mais elle n'arrive pas dans ce navigateur. Essayez Chrome ou Edge.",
       "decode": "Ce navigateur n'arrive pas à décoder l'image de {host}.",
       "lightened": "Image allégée pour suivre.",
-      "noMoreImage": "L'ordinateur ne peut pas faire une image de plus : vous recevez {quality}.",
-      "leaveHint": "Quitter le partage ({shortcut})"
+      "noMoreImage": "L'ordinateur ne peut pas faire une image de plus : vous recevez {quality}."
     }
   },
   "lend": {
-    "open": "Prêter l'ordinateur…",
-    "title": "Prêter {name}",
     "startHelp": "Confiez l'ordinateur à un ami quand vous ne vous en servez pas : un code pour une séance, avec son lien et son QR code.",
     "duration": {
       "label": "Durée",
@@ -1221,7 +1126,6 @@
     "create": "Créer un code",
     "once": "Pour une séance, valable 24 h.",
     "help": "Votre ami entre ce code avec « Rejoindre avec un code » dans KyberNow Link, ou ouvre ce lien dans un navigateur.",
-    "closesSession": "Votre session se fermera quand votre ami arrivera.",
     "cancelCode": "Annuler le code",
     "warning": "Votre ami joue dans votre session Windows. Il ne voit ni votre bureau ni vos fenêtres, mais un jeu peut lire vos fichiers : prêtez à des amis de confiance.",
     "off": "Le prêt est coupé dans Admin (page « Prêt »).",
@@ -1294,9 +1198,7 @@
     "bar": {
       "lentBy": "Prêté par {host}",
       "left": "Encore {time}",
-      "untilTaken": "Jusqu'à ce que {host} reprenne",
-      "giveBack": "Rendre l'ordinateur",
-      "confirm": "Rendre l'ordinateur à {host} ?"
+      "untilTaken": "Jusqu'à ce que {host} reprenne"
     },
     "notice": {
       "takenBack": "{host} reprend l'ordinateur dans 2 min : sauvegardez votre partie.",
@@ -1413,12 +1315,6 @@
     }
   },
   "macos": {
-    "session": {
-      "keys": {
-        "win": "Touche ⌘ seule",
-        "winSub": "Commande"
-      }
-    },
     "web": {
       "keys": {
         "start": "Touche ⌘"
@@ -1527,11 +1423,6 @@
     }
   },
   "linux": {
-    "session": {
-      "keys": {
-        "winSub": "Activités"
-      }
-    },
     "devices": {
       "card": {
         "launchText": "Une app s'ouvre sur l'ordinateur dès que l'écran virtuel est prêt, dans votre session. Si elle est déjà ouverte, elle reste comme elle est."
@@ -1611,14 +1502,9 @@
     }
   },
   "recording": {
-    "record": "Enregistrer",
     "pill": "Enregistrement · {time}",
-    "record_tooltip": "Enregistrer la session sur l'ordinateur ({shortcut})",
-    "stop_tooltip": "Arrêter l'enregistrement ({shortcut})",
-    "stop": "Arrêter l'enregistrement",
     "started": "Enregistrement lancé sur l'ordinateur.",
     "saved": "Enregistrement terminé : retrouvez-le dans Admin › Dépannage › Enregistrements.",
-    "guest_pill": "Enregistrement",
     "guest_notice": "{name} enregistre la session.",
     "guest_stopped": "L'enregistrement est arrêté.",
     "disabled": "L'enregistrement est coupé sur cet ordinateur (Admin › Dépannage › Enregistrements).",

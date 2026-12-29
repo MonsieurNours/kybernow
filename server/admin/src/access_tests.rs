@@ -292,3 +292,113 @@ async fn un_compte_kybernow_garde_sa_cle() {
         }
     }
 }
+
+/// Un appareil prend la main pendant qu'un prêt commence : il est coupé aussi,
+/// comme tout ce que Kyber voit, sauf l'ami.
+#[tokio::test]
+async fn un_pret_coupe_aussi_qui_arrive_pendant_ce_temps() {
+    let st = station();
+    let s = &st.s;
+    let who = crate::lend::Who::new("Léa", "ipad", "ios", false, crate::lend::Kind::Code, None);
+    let loan = s.lend.begin(who, None, crate::lend::Steam::Friend, None).unwrap();
+    let mut kyber = fake_kyber(&st).await;
+    kyber.connect("legacy", None);
+    kyber.connect(&loan.kyber_user(), None);
+    s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    let swap = {
+        let s = s.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            s.activity.end("trusted", Some("id-trusted"), None);
+            s.activity.begin(Some(info("id-added", "added")), "added", None, None);
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            assert!(s.activity.live().unwrap().end_requested, "à lui aussi");
+            s.activity.end("added", Some("id-added"), None);
+        })
+    };
+    cut::access(s, &Cut::Everyone, Why::Lent).await;
+    swap.await.unwrap();
+    let mut closed = [kyber.closed().await.0, kyber.closed().await.0, kyber.closed().await.0];
+    closed.sort();
+    assert_eq!(closed, ["added", "legacy", "trusted"]);
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(kyber.closed.try_recv().is_err(), "pas l'ami");
+}
+
+/// Reprise de main : l'app muette est fermée dans Kyber, sans refus ; un prêt
+/// commencé pendant l'attente ferme la porte à l'arrivant.
+#[tokio::test]
+async fn la_reprise_de_main_ferme_l_app_muette() {
+    let body = json!({ "device": { "id": "id-added", "name": "added" }, "virtual_display": false, "width": 1280, "height": 720, "refresh": 60 }).to_string();
+    let both = [false, true].map(|lent| {
+        let body = body.clone();
+        async move {
+            let st = station();
+            let s = &st.s;
+            let mut kyber = fake_kyber(&st).await;
+            s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+            if lent {
+                let s = s.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    let who = crate::lend::Who::new("Léa", "ipad", "ios", false, crate::lend::Kind::Code, None);
+                    s.lend.begin(who, None, crate::lend::Steam::Friend, None).unwrap();
+                });
+            }
+            let (status, answer) = call(s, Path::Lan, &Method::POST, "/api/stream/prepare", &basic("added"), &body).await;
+            assert_eq!(kyber.closed().await, ("trusted".to_string(), 0));
+            if lent {
+                assert_eq!(status, StatusCode::CONFLICT, "{answer}");
+            }
+            assert_eq!(s.activity.live().is_some_and(|l| l.user == "added"), !lent, "{answer}");
+        }
+    });
+    let [a, b] = both;
+    tokio::join!(a, b);
+}
+
+/// Kyber ne garde que le dernier refus dit : un plus court n'écourte jamais un
+/// plus long, d'où qu'il vienne. Et un ordre jamais fait n'est pas abandonné.
+#[tokio::test]
+async fn un_refus_court_n_ecourte_pas_un_long() {
+    let st = station();
+    let s = &st.s;
+    let mut kyber = fake_kyber(&st).await;
+    cut::access(s, &Cut::Account("trusted".into()), Why::Blocked).await;
+    assert!(kyber.closed().await.1 > 100);
+    s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    let live = s.activity.live().unwrap();
+    cut::replaced(s, &live, "added").await;
+    assert!(kyber.closed().await.1 > 100, "reprise de main");
+    s.activity.request_end();
+    s.activity.end_asked_long_ago();
+    cut::overdue(s).await;
+    assert!(kyber.closed().await.1 > 100, "app qui n'écoute pas");
+    // Débloqué : le suivant est court de nouveau.
+    cut::forget(s, "trusted");
+    cut::replaced(s, &live, "added").await;
+    assert_eq!(kyber.closed().await.1, 0);
+}
+
+/// Un ordre court que Kyber, muet, n'a pas exécuté se redit après son délai.
+#[tokio::test]
+async fn un_ordre_pas_fait_reste_a_faire() {
+    let st = station();
+    let s = &st.s;
+    // Quelqu'un écoute sur son port, sans répondre.
+    let mute = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    s.kyber.apply(&std::collections::BTreeMap::from([("network.port".to_string(), Some(json!(mute.local_addr().unwrap().port())))])).unwrap();
+    s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    s.activity.request_end();
+    s.activity.end_asked_long_ago();
+    cut::overdue(s).await;
+    assert!(s.activity.live().is_none(), "Admin n'attend pas Kyber");
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    cut::repeat(s).await;
+    drop(mute);
+    let mut kyber = fake_kyber(&st).await;
+    cut::repeat(s).await;
+    assert_eq!(kyber.closed().await.0, "trusted");
+    cut::repeat(s).await;
+    assert!(kyber.closed.try_recv().is_err());
+}

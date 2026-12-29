@@ -19,8 +19,6 @@ export interface SecondPoint extends Second {
 export const HISTORY_SECONDS = 30
 /** Médianes de chaque seconde gardées pour la dernière session : 6 h au plus (WEB-18). */
 const MAX_SECOND_MEDIANS = 6 * 3600
-/** Points de la courbe de la barre. */
-const SPARK_POINTS = 32
 
 export class SessionMetrics {
   private s: LiveSession
@@ -28,8 +26,6 @@ export class SessionMetrics {
   latency = $state<number | null>(null)
   /** Images montrées par seconde. */
   fps = $state(0)
-  /** La courbe de la barre. */
-  spark = $state<number[]>([])
   /** Les 30 dernières secondes, la plus récente à la fin (Statistiques ouvertes). */
   seconds = $state<SecondPoint[]>([])
   /** Images sautées depuis le début de la session. */
@@ -41,7 +37,6 @@ export class SessionMetrics {
   /** Les Statistiques sont ouvertes : elles reçoivent chaque seconde. */
   detailed: () => boolean = () => false
 
-  private sparkBuf: number[] = []
   private history: SecondPoint[] = []
   /** Médiane de chaque seconde d'image, et l'heure de la première image : la dernière session et la
    * médiane envoyée à la fin. */
@@ -58,15 +53,10 @@ export class SessionMetrics {
     const e = this.s.engine
     if (!e || this.s.phase !== 'live') return
     const l = e.latency.median()
-    if (l !== null) {
-      this.sparkBuf.push(l)
-      if (this.sparkBuf.length > SPARK_POINTS) this.sparkBuf.shift()
-    }
     if (!this.visible()) return
     this.latency = l
     this.fps = e.latency.fps()
     this.pyro = this.s.plan?.pyrowave ? pyrowaveStats() : null
-    this.spark = this.sparkBuf.slice()
   }
 
   /** Chaque seconde pendant l'image : la seconde écoulée. */

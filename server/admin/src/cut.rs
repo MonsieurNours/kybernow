@@ -6,8 +6,9 @@
 //! Kyber muet ne retarde donc rien d'autre. Une nouveauté qui garde quelque
 //! chose d'ouvert pour un appareil se ferme ici aussi.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::AppState;
@@ -18,7 +19,9 @@ use crate::rights;
 
 /// Une app qui n'a pas fini à temps garde son accès : refusée seulement le
 /// temps de fermer sa session, elle peut revenir aussitôt.
-const SHORT_BAN: u64 = 3;
+const SHORT: Duration = Duration::from_secs(3);
+/// Un accès retiré : le temps que son dernier jeton échoie.
+const REFUSED: Duration = Duration::from_secs(rights::BAN_SECONDS);
 /// Une app à qui l'on a demandé de finir a ce temps pour le faire (un signe de
 /// vie toutes les 5 s) ; ensuite, on la coupe. Un prêt qui commence attend moins.
 const OVERDUE: u64 = 20;
@@ -30,15 +33,20 @@ const LOAN_WAIT: Duration = Duration::from_secs(7);
 #[derive(Default)]
 pub struct Cuts {
     names: Mutex<HashMap<String, Cut>>,
+    /// Le numéro du dernier ordre : ce qui se finit ne vaut que pour le sien.
+    last: AtomicU64,
     /// Un ordre à la fois : un refus levé ne l'est pas avant d'avoir été donné.
     turn: tokio::sync::Mutex<()>,
 }
 
 #[derive(Clone)]
 struct Cut {
+    number: u64,
     until: Instant,
     /// Le lancement de Kyber qui l'a fait (`None` : pas encore fait).
     done: Option<Option<String>>,
+    /// Kyber ne tourne pas : plus aucune session, il ne reste que le refus.
+    gone: bool,
     /// Pour un prêt : levé à sa fin.
     loan: bool,
 }
@@ -123,15 +131,30 @@ pub async fn access(s: &AppState, who: &Who, why: Why) {
         }
         Who::Relay | Who::Away => {}
         Who::Everyone => {
-            s.activity.request_end();
+            // Un appareil peut prendre la main pendant qu'on attend : chaque nom vu compte.
+            let mut names: BTreeSet<String> = live.map(|l| l.kyber_name).into_iter().collect();
             let begun = Instant::now();
-            while s.activity.live().is_some() && begun.elapsed() < LOAN_WAIT {
+            while let Some(now) = s.activity.live() {
+                if !now.end_requested {
+                    s.activity.request_end();
+                }
+                names.insert(now.kyber_name);
+                if begun.elapsed() >= LOAN_WAIT {
+                    break;
+                }
                 tokio::time::sleep(Duration::from_millis(200)).await;
             }
-            // Partie d'elle-même ou non, son dernier jeton ne la ramène pas pendant le prêt.
+            // Parties d'elles-mêmes ou non, leur dernier jeton ne les ramène pas
+            // pendant le prêt ; de même pour tout ce que Kyber voit, sauf l'ami.
             s.relay.revoke_sessions(None);
-            if let Some(live) = live {
-                order(s, &live.kyber_name, true);
+            for name in &names {
+                order(s, name, REFUSED, true);
+            }
+            let friend = s.lend.loan().map(|l| l.kyber_user());
+            for (name, _) in rights::kyber_sessions(s).await.unwrap_or_default() {
+                if Some(&name) != friend.as_ref() && names.insert(name.clone()) {
+                    order(s, &name, REFUSED, true);
+                }
             }
             if s.activity.live().is_some() {
                 s.activity.drop_live(Msg::new("events.lendTookOver"));
@@ -154,10 +177,24 @@ pub async fn overdue(s: &AppState) {
     let Some(live) = s.activity.live().filter(late) else { return };
     tracing::info!("{} n'a pas fini sa session quand on le lui a demandé : elle est coupée", live.name);
     s.relay.revoke_device(&live.device_id);
-    rights::cut_in_kyber(s, &live.kyber_name, SHORT_BAN).await;
+    order(s, &live.kyber_name, SHORT, false);
+    say(s, &live.kyber_name).await;
     // Kyber a pu mettre 4 s à répondre : un autre a peut-être pris la main.
     if s.activity.live().is_some_and(|l| l.device_id == live.device_id && l.started_at == live.started_at) {
         s.activity.drop_live(Msg::new("events.noSignal"));
+    }
+}
+
+/// Un appareil prend la main et l'autre n'a pas répondu : sa session se ferme
+/// dans Kyber, sans refus, le nouveau pouvant venir avec le même compte.
+pub async fn replaced(s: &AppState, live: &crate::activity::Live, by: &str) {
+    s.relay.revoke_device(&live.device_id);
+    let turn = s.cuts.turn.lock().await;
+    let done = rights::cut_in_kyber(s, &live.kyber_name, ban_for(s, &live.kyber_name, Duration::ZERO)).await;
+    drop(turn);
+    // Redit seulement si cela ne peut pas fermer celle du nouveau.
+    if !done && live.kyber_name != by {
+        order(s, &live.kyber_name, SHORT, false);
     }
 }
 
@@ -197,51 +234,76 @@ async fn session(s: &AppState, user: &str, why: Why) {
     if why == Why::Removed {
         rights::hold(s, user, true);
     }
-    order(s, user, false);
+    order(s, user, REFUSED, false);
     if let Some(name) = named {
-        order(s, &name, false);
+        order(s, &name, REFUSED, false);
     }
 }
 
-/// Coupe ce nom dans Kyber, et l'y refuse le temps que son dernier jeton échoie.
-fn order(s: &AppState, name: &str, loan: bool) {
+/// Coupe ce nom dans Kyber, et l'y refuse pendant ce temps. Un refus plus long
+/// déjà donné n'est jamais raccourci, et un retrait ne se lève pas avec le prêt.
+fn order(s: &AppState, name: &str, refuse: Duration, loan: bool) {
     {
         let mut cuts = s.cuts.names.lock().unwrap();
-        // Un retrait ne se lève pas avec le prêt.
-        let loan = loan && cuts.get(name).is_none_or(|c| c.loan || c.until <= Instant::now());
-        cuts.insert(name.to_string(), Cut { until: Instant::now() + Duration::from_secs(rights::BAN_SECONDS), done: None, loan });
+        let now = Instant::now();
+        let old = cuts.get(name).filter(|c| c.until > now);
+        let loan = loan && old.is_none_or(|c| c.loan);
+        let until = old.map_or(now, |c| c.until).max(now + refuse);
+        cuts.insert(name.to_string(), Cut { number: s.cuts.last.fetch_add(1, Ordering::Relaxed), until, done: None, gone: false, loan });
     }
     let (s, name) = (s.clone(), name.to_string());
     tokio::spawn(async move { say(&s, &name).await });
 }
 
+/// Le refus à demander, en secondes : au moins ce que ce nom doit déjà
+/// attendre, d'où que vienne l'ordre. Kyber, lui, ne garde que le dernier dit.
+fn ban_for(s: &AppState, name: &str, want: Duration) -> u64 {
+    if s.pending_access.refused().iter().any(|n| n == name) {
+        return rights::BAN_SECONDS;
+    }
+    let left = s.cuts.names.lock().unwrap().get(name).map_or(Duration::ZERO, |c| c.until.saturating_duration_since(Instant::now()));
+    want.max(left).as_secs_f64().ceil().max(crate::screen::refused_for(s, name) as f64) as u64
+}
+
 async fn say(s: &AppState, name: &str) {
     let _turn = s.cuts.turn.lock().await;
-    let Some(left) = s.cuts.names.lock().unwrap().get(name).map(|c| c.until.saturating_duration_since(Instant::now())) else { return };
+    // Fait entre-temps, ou levé.
+    let Some(number) = s.cuts.names.lock().unwrap().get(name).filter(|c| c.due(s)).map(|c| c.number) else { return };
     let run = s.service.run_id();
-    let done = rights::cut_in_kyber(s, name, left.as_secs().max(1)).await;
-    if done && let Some(c) = s.cuts.names.lock().unwrap().get_mut(name) {
-        c.done = Some(run);
+    // Une seconde au moins : le temps que la session se ferme.
+    let done = rights::cut_in_kyber(s, name, ban_for(s, name, Duration::from_secs(1))).await;
+    let gone = !done && matches!(rights::who_is_there(s).await, rights::There::Nobody);
+    // Un ordre donné pendant ce temps reste à faire.
+    if let Some(c) = s.cuts.names.lock().unwrap().get_mut(name).filter(|c| c.number == number) {
+        c.gone = gone;
+        if done {
+            c.done = Some(run);
+        }
     }
 }
 
-/// Toutes les 5 s : ce que Kyber n'a pas encore fait, ou qu'il a oublié en
-/// redémarrant.
-pub async fn repeat(s: &AppState) {
-    let waiting: Vec<(String, Option<Option<String>>)> = {
-        let mut cuts = s.cuts.names.lock().unwrap();
-        cuts.retain(|_, c| c.until > Instant::now());
-        cuts.iter().map(|(name, c)| (name.clone(), c.done.clone())).collect()
-    };
-    if waiting.is_empty() {
-        return;
-    }
-    // Un Kyber dont on ne sait pas s'il a redémarré : l'ordre se redit à chaque fois.
-    let run = s.service.run_id();
-    for (name, done) in waiting {
-        if run.is_none() || done != Some(run.clone()) {
-            say(s, &name).await;
+impl Cut {
+    /// À dire, ou à redire : pas fait, ou Kyber a redémarré et l'a oublié (on
+    /// ne sait pas toujours s'il l'a fait).
+    fn due(&self, s: &AppState) -> bool {
+        let run = s.service.run_id();
+        match &self.done {
+            None => true,
+            Some(by) => self.until > Instant::now() && (run.is_none() || *by != run),
         }
+    }
+}
+
+/// Toutes les 5 s : ce que Kyber n'a pas encore fait, aussi longtemps qu'il le
+/// faut, ou qu'il a oublié en redémarrant.
+pub async fn repeat(s: &AppState) {
+    let due: Vec<String> = {
+        let mut cuts = s.cuts.names.lock().unwrap();
+        cuts.retain(|_, c| c.until > Instant::now() || (c.done.is_none() && !c.gone));
+        cuts.iter().filter(|(_, c)| c.due(s)).map(|(name, _)| name.clone()).collect()
+    };
+    for name in due {
+        say(s, &name).await;
     }
 }
 
@@ -255,7 +317,10 @@ pub async fn lift_loan(s: &AppState) {
         names
     };
     for name in names {
-        rights::cut_in_kyber(s, &name, 0).await;
+        // Refusé aussi pour une autre raison : ce refus-là reste.
+        if ban_for(s, &name, Duration::ZERO) == 0 {
+            rights::cut_in_kyber(s, &name, 0).await;
+        }
     }
 }
 

@@ -206,7 +206,7 @@ R : réseau local. T : tunnel de l'app par le relais, « Accès hors de chez vou
 
 ## Retrait
 
-Tout passe par une seule fonction, `cut::access` (`server/admin/src/cut.rs`) : elle ferme d'abord le relais, puis ce qu'Admin tient (session, places, prêt), puis les sessions dans Kyber. S'il ne répond pas, ou s'il redémarre et oublie ses refus, le reste est déjà fermé, et l'ordre lui est redit tant que le dernier jeton de l'appareil peut servir (130 secondes). Le retrait se décide sur le compte et l'entrée de l'appareil en session, et ferme le nom que sa session porte dans Kyber.
+Tout passe par une seule fonction, `cut::access` (`server/admin/src/cut.rs`) : elle ferme d'abord le relais, puis ce qu'Admin tient (session, places, prêt), puis les sessions dans Kyber. S'il ne répond pas, le reste est déjà fermé, et l'ordre lui est redit jusqu'à ce qu'il soit fait. S'il redémarre et oublie ses refus, il les réentend tant que le dernier jeton de l'appareil peut servir (130 secondes). Un refus court n'écourte jamais un refus plus long. Le retrait se décide sur le compte et l'entrée de l'appareil en session, et ferme le nom que sa session porte dans Kyber.
 
 - **Un droit** : chaque requête relit le rôle. Le refus vient à la suivante, jeton en cours compris.
 - **Un appareil, un compte, une invitation échue** : son compte est supprimé, sa session est fermée dans Kyber, qui le refuse jusqu'à ce qu'il ait relu ses comptes (l'ordre est renouvelé d'ici là, même après un redémarrage d'Admin : `pending-access.json`) ; il ne joint plus Kyber ni les consoles du réseau par le relais. Les écrans et le son reviennent dans les 20 secondes.
@@ -214,6 +214,7 @@ Tout passe par une seule fonction, `cut::access` (`server/admin/src/cut.rs`) : e
 - **Un compte supprimé puis recréé sous le même nom** n'est plus un compte retiré : il attend son accès, et Kyber refuse l'ancien mot de passe d'ici là.
 - **Un compte KyberNow bloqué**, les comptes coupés ou la Station détachée : la session finit, comme sa place dans un partage et son prêt. Les autres appareils du même compte peuvent attendre deux minutes avant de se reconnecter.
 - **Une fin demandée** (Admin, un autre appareil prend la main) : l'app a 20 secondes pour finir, pendant lesquelles son autorisation par le relais ne se renouvelle plus ; ensuite, elle est coupée. L'appareil garde son accès et peut revenir.
+- **Une reprise de main** : l'app qui n'a pas répondu en 7 secondes est fermée dans Kyber, sans refus.
 - **Un prêt qui commence** : tout ce que les appareils tiennent d'ouvert finit, session en cours ou non. La session a 7 secondes pour finir ; son dernier jeton ne la ramène pas pendant le prêt, et ce refus se lève à la fin du prêt.
 - **Un appareil qui n'est plus de confiance** : sa session continue.
 - **Un appareil ajouté de nouveau** : son ancien accès est coupé de la même façon.

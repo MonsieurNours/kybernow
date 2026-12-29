@@ -25,6 +25,8 @@ import { wheelScale, wheelSign } from './wheel'
 interface GuardOptions {
   /** La cible est-elle l'image (toile ou couche tactile) ? */
   isVideo: (t: EventTarget | null) => boolean
+  /** La cible est-elle une commande de la page (barre, panneau, réglages) ? Ce qu'on y tape et y vise reste à la page. */
+  isOwn?: (t: EventTarget | null) => boolean
   /** La toile, où renvoyer les relâchements. */
   canvas: () => HTMLElement | null
   /** Après un relâchement général (modificateurs collants à oublier). */
@@ -90,13 +92,18 @@ function onMouseButton(e: MouseEvent) {
   e.stopImmediatePropagation()
 }
 
-/** Mouvements de la souris d'un invité sans souris : le moteur ne les voit pas. */
+/** Mouvements d'un invité sans souris, ou au-dessus d'une commande de la page : le moteur ne les voit pas. */
 function onMouseMove(e: MouseEvent) {
-  if (!rights().mouse) e.stopImmediatePropagation()
+  if (!rights().mouse || options?.isOwn?.(e.target)) e.stopImmediatePropagation()
 }
 
 function onKey(e: KeyboardEvent) {
   if (releasing) return
+  if (options?.isOwn?.(e.target)) {
+    // Enfoncée sur l'image, relâchée sur la barre : l'ordinateur doit la voir remonter.
+    if (e.type === 'keyup' && keys.has(e.code)) sendRelease(e)
+    return
+  }
   if (!rights().keyboard) {
     // Le moteur écoute `document` : l'arrêter ici suffit, et les autres
     // écouteurs de `window` (raccourci de la barre) restent servis.
@@ -122,6 +129,16 @@ function onKey(e: KeyboardEvent) {
     keys.delete(e.code)
     assumed.delete(e.code)
   }
+}
+
+function sendRelease(e: KeyboardEvent) {
+  const target = options?.canvas() ?? document.body
+  target.dispatchEvent(new KeyboardEvent('keyup', { key: e.key, code: e.code, location: e.location, bubbles: true, cancelable: true }))
+}
+
+/** Une touche tapée dans la barre s'arrête au document, où le moteur écoute : posé avant lui, après la page. */
+function keepOwn(e: KeyboardEvent) {
+  if (options?.isOwn?.(e.target)) e.stopImmediatePropagation()
 }
 
 /** Le moteur reçoit la touche sous le code `code` : la frappe d'origine
@@ -219,6 +236,8 @@ export function installInputGuard(o: GuardOptions) {
   window.addEventListener('mousemove', onMouseMove, true)
   window.addEventListener('keydown', onKey, true)
   window.addEventListener('keyup', onKey, true)
+  document.addEventListener('keydown', keepOwn)
+  document.addEventListener('keyup', keepOwn)
   window.addEventListener('wheel', onWheel, { capture: true, passive: false })
   window.addEventListener('blur', onBlur)
   document.addEventListener('visibilitychange', onVisibility)
@@ -231,6 +250,8 @@ export function removeInputGuard() {
   window.removeEventListener('mousemove', onMouseMove, true)
   window.removeEventListener('keydown', onKey, true)
   window.removeEventListener('keyup', onKey, true)
+  document.removeEventListener('keydown', keepOwn)
+  document.removeEventListener('keyup', keepOwn)
   window.removeEventListener('wheel', onWheel, true)
   window.removeEventListener('blur', onBlur)
   document.removeEventListener('visibilitychange', onVisibility)

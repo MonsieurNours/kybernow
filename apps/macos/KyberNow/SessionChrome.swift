@@ -302,19 +302,6 @@ private struct PassageCapsule: View {
     }
 }
 
-struct Keycap: View {
-    let keys: String
-    init(_ keys: String) { self.keys = keys }
-
-    var body: some View {
-        Text(keys)
-            .font(Theme.mono(11))
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
-    }
-}
-
 // MARK: - Barre de session
 
 /// Rectangle de la barre, dans le repère de la vue de session : la zone
@@ -329,61 +316,6 @@ struct SessionBarRectKey: PreferenceKey {
 }
 
 // MARK: - Pièces de la barre (sessions d'ordinateur et parties sur console)
-
-/// Une pastille de la barre : icône et texte. `compact` : l'icône seule
-/// (barre étroite), le texte reste pour VoiceOver.
-struct BarChip: View {
-    let icon: String
-    let text: String
-    var tint: Color = Theme.text2
-    var caret = false
-    var compact = false
-    /// Le cran de repli (`BarFold`) où le texte disparaît à son tour.
-    var foldFrom = Int.max
-    @Environment(\.barFold) private var fold
-    @Environment(\.barColumn) private var column
-
-    var body: some View {
-        if column != nil {
-            BarColumnLine(icon: icon, text: text, tint: tint, caret: caret)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(text))
-        } else {
-            row
-        }
-    }
-
-    private var row: some View {
-        let compact = compact || fold >= foldFrom
-        return HStack(spacing: 7) {
-            Icon(icon, size: 16, bold: true).foregroundStyle(tint)
-            if !compact {
-                Text(text).font(Theme.sans(13)).foregroundStyle(Theme.text2).lineLimit(1).fixedSize()
-            }
-            if caret { Icon("caret-down", size: 10, bold: true).foregroundStyle(Theme.faint) }
-        }
-        .padding(.horizontal, compact ? 8 : 10)
-        .frame(height: 34)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(text))
-    }
-}
-
-/// Séparateur vertical de la barre ; un trait horizontal dans la colonne.
-struct BarDivider: View {
-    @Environment(\.barColumn) private var column
-
-    var body: some View {
-        if column != nil {
-            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
-                .padding(.horizontal, 6).padding(.vertical, 4)
-                .frame(maxWidth: .infinity)
-        } else {
-            BarFold(from: 3) { Rectangle().fill(Color.white.opacity(0.12)).frame(width: 1, height: 26) }
-        }
-    }
-}
 
 /// Barre trop large une fois ses commandes dans « Plus » : ses derniers textes
 /// se replient, cran par cran (1 : la courbe et les propositions ; 2 : le
@@ -465,72 +397,6 @@ extension BarColumnLine where Trailing == EmptyView {
     }
 }
 
-/// Anneau de focus quand la manette pilote la barre.
-struct BarRing: View {
-    let on: Bool
-    let focus: Int
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 9)
-            .stroke(Theme.accent, lineWidth: 2)
-            .neon(.lit)
-            .opacity(on ? 1 : 0)
-            .animation(.easeOut(duration: 0.15), value: focus)
-    }
-}
-
-/// « Se déconnecter » : le bouton rouge au bout de la barre.
-struct BarEndButton: View {
-    let title: String
-    var icon = "power"
-    let action: () -> Void
-    @Environment(\.barColumn) private var column
-
-    var body: some View {
-        if column != nil {
-            // Dans la colonne : la dernière ligne, en rouge.
-            Button(action: action) {
-                HStack(spacing: 10) {
-                    Icon(icon, size: 16, bold: true).frame(width: 18)
-                    Text(title).lineLimit(1).truncationMode(.tail)
-                    Spacer(minLength: 8)
-                }
-                .font(Theme.sans(13, .semibold))
-                .foregroundStyle(Theme.dangerText)
-                .padding(.horizontal, 10)
-                .frame(height: BarColumn.row + 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.danger.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.danger.opacity(0.4)))
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 4)
-            .accessibilityLabel(title)
-        } else {
-            row
-        }
-    }
-
-    private var row: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Icon(icon, size: 15, bold: true)
-                BarFold(from: 2) { Text(title).lineLimit(1).fixedSize() }
-            }
-            .font(Theme.sans(13, .semibold))
-            .foregroundStyle(Theme.dangerText)
-            .padding(.horizontal, 14)
-            .frame(height: 36)
-            .background(Theme.danger.opacity(0.14), in: RoundedRectangle(cornerRadius: 9))
-            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.danger.opacity(0.4)))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-    }
-}
-
 /// Plusieurs ordinateurs (docs/link-ui.md) : vos autres ordinateurs, dans
 /// l'ordre de l'accueil, avec leur point et leur état comme dans le menu de
 /// l'icône. Un ordinateur en ligne ouvre sa session (une fenêtre de plus), un
@@ -571,54 +437,3 @@ enum ComputersMenu {
     }
 }
 
-/// Rappel des touches quand la manette pilote la barre (une partie sur
-/// console : ses textes et ses touches).
-struct PadBanner: View {
-    var away = String(localized: "L'ordinateur ne la reçoit plus")
-    var accept = "A / ✕"
-    var back = "B / ○"
-    var combo = "L1 R1 START SELECT"
-    var comboLabel = String(localized: "revenir à l'ordinateur")
-
-    private func key(_ k: String, _ label: String) -> some View {
-        HStack(spacing: 5) {
-            Text(k).font(Theme.mono(11, .medium)).foregroundStyle(Theme.text)
-            Text(label).font(Theme.sans(12)).foregroundStyle(Theme.text2)
-        }
-    }
-
-    var body: some View {
-        // Fenêtre étroite : les phrases laissent la place aux touches, qui défilent au besoin.
-        ViewThatFits(in: .horizontal) {
-            row(title: true, away: true)
-            row(title: true, away: false)
-            row(title: false, away: false)
-            ScrollView(.horizontal, showsIndicators: false) { row(title: false, away: false) }
-        }
-        .frame(height: 40)
-        .glass(12, tint: 0.6)
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.accent.opacity(0.4)))
-        .padding(.horizontal, 8)
-    }
-
-    private func row(title: Bool, away showsAway: Bool) -> some View {
-        HStack(spacing: 16) {
-            if title {
-                HStack(spacing: 7) {
-                    Icon("game-controller", size: 16, bold: true)
-                    Text("La manette pilote KyberNow Link")
-                }
-                .font(Theme.sans(12, .semibold))
-                .foregroundStyle(Theme.accentLight)
-                if showsAway { Text(away).font(Theme.sans(12)).foregroundStyle(Theme.faint) }
-                Rectangle().fill(Color.white.opacity(0.18)).frame(width: 1, height: 18)
-            }
-            key("◀ ▶", String(localized: "naviguer"))
-            key(accept, String(localized: "choisir"))
-            key(back, String(localized: "fermer"))
-            key(combo, comboLabel)
-        }
-        .padding(.horizontal, 16)
-        .fixedSize()
-    }
-}

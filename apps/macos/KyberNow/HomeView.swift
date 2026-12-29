@@ -12,6 +12,8 @@ enum HomePage: Equatable {
     case home
     /// La session vient de finir : « Session terminée ».
     case ended(SessionEnd)
+    /// Une partie sur une console vient de finir.
+    case consoleEnded(ConsoleEnd)
     /// Le mot de passe d'un ordinateur a changé.
     case password(UUID)
     /// La Station a été réinstallée : elle présente une autre empreinte.
@@ -34,9 +36,9 @@ struct HomeView: View {
 
     var body: some View {
         HomeStage(imagery: app.store.imagery, discovery: app.discovery, borrowed: app.borrowed, playstation: playstation, titles: app.titles, welcome: app.welcome, journey: app.journey)
-            .sheet(isPresented: $app.addingConsole) { AddConsoleSheet() }
-            // Consoles PlayStation : l'association (compte PSN, puis le code de la console).
-            .sheet(item: $playstation.pairing) { PairConsoleSheet(target: $0) }
+            // Consoles PlayStation : demandées d'ailleurs (réglages, ajout, menu).
+            .onChange(of: app.addingConsole, initial: true) { _, on in if on { app.addingConsole = false; app.consoles.openAccounts() } }
+            .onChange(of: playstation.pairing?.id, initial: true) { _, id in if id != nil, let t = playstation.pairing { playstation.pairing = nil; app.consoles.start(t) } }
             .onAppear { app.welcome.showIfNeeded() }
             .preferredColorScheme(app.appearance.scheme)
             .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
@@ -76,7 +78,8 @@ private struct HomeStage: View {
     @State private var list: String?
     @Environment(\.colorScheme) private var scheme
 
-    private enum Menu { case account, add }
+    private enum Menu { case account, add, psn }
+    @StateObject private var hdr = HDRScreenWatch()
 
     // MARK: Ce qui est choisi
 
@@ -92,7 +95,7 @@ private struct HomeStage: View {
         featuredBorrowed != nil || featuredConsole != nil ? nil : hosts.first { $0.id == app.selectedID } ?? hosts.first
     }
     private var nothing: Bool { hosts.isEmpty && borrowed.computers.isEmpty && playstation.consoles.isEmpty }
-    private var dark: Bool { scheme == .dark || featuredConsole != nil && journey.page == nil }
+    private var dark: Bool { scheme == .dark }
     private var pairedReveal: String { "\(welcome.pairedPending?.uuidString ?? "")|\(featured?.id.uuidString ?? "")|\(featured.map { app.store.stationBanner($0) != nil } ?? false)" }
 
     /// La page et ce qui s'y trouve sur le réseau : un changement déplace ce qu'on vise.
@@ -129,6 +132,7 @@ private struct HomeStage: View {
         if nothing { return .journey }
         switch app.homePage {
         case .password, .reinstalled: return .journey
+        case .consoleEnded: return .console
         case .home where lent != nil: return .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
@@ -168,12 +172,10 @@ private struct HomeStage: View {
         .task(id: pairedReveal) {
             if let host = featured { welcome.revealPaired(host, stationBanner: app.store.stationBanner(host) != nil) }
         }
-        // L'écran d'une console attend sa refonte (étape des premiers pas) : ses textes sont faits pour le fond sombre.
-        .environment(\.colorScheme, dark ? .dark : .light)
         .onAppear {
             #if DEBUG
             if Vitrine.on {
-                menu = app.demoMenu == "account" ? .account : app.demoMenu == "add" ? .add : nil
+                menu = app.demoMenu == "account" ? .account : app.demoMenu == "add" ? .add : app.demoMenu == "psn" ? .psn : nil
                 return
             }
             #endif
@@ -211,7 +213,7 @@ private struct HomeStage: View {
             return s
         }
         if let c = featuredConsole {
-            return BlockScene(id: c.id, stele: true, tint: .rubis, alive: playstation.status(c).online != false, dark: dark)
+            return BlockScene(id: c.id, stele: true, tint: .rubis, alive: playstation.status(c).online != false, dark: dark, picture: imagery.cgImage(c.id))
         }
         guard let hero else {
             var s = BlockScene(alive: false, dark: dark)
@@ -253,8 +255,8 @@ private struct HomeStage: View {
             case .home:
                 Group {
                     if let console = featuredConsole {
-                        ConsoleHero(console: console, store: playstation, arrived: true, size: CGSize(width: l.size.width * 0.9, height: l.size.height))
-                            .offset(x: l.point(590, 0).x, y: l.point(0, 176).y)
+                        ConsoleColumn(facts: ConsoleFacts(console, store: playstation, app: app, hdrScreen: Available.everything || hdr.hdr)) { menu = menu == .psn ? nil : .psn }
+                            .modifier(Column(layout: l, top: 186, x: 536, width: 704))
                     } else if let lent {
                         LendColumn(facts: lent)
                             .contextMenu { if let c = featuredBorrowed { Button(LendText.removeComputer) { app.removeBorrowed(c) } } }
@@ -273,6 +275,13 @@ private struct HomeStage: View {
             case let .ended(end):
                 EndColumn(end: end, title: l.endTitle) { app.homePage = .home; app.connectAgain(end) } home: { app.homePage = .home }
                     .modifier(Column(layout: l, top: l.end))
+            case let .consoleEnded(end):
+                ConsoleEndColumn(end: end) {
+                    app.homePage = .home
+                    guard let c = playstation.console(end.console) else { return }
+                    playstation.resume(c, app: app, rests: end.rests)
+                } home: { app.homePage = .home }
+                    .modifier(Column(layout: l, top: 232, x: 536, width: 704))
             case let .password(id):
                 if let host = app.store.host(id) { PasswordPage(host: host, app: app, layout: l) }
             case let .reinstalled(id):
@@ -284,7 +293,7 @@ private struct HomeStage: View {
     // MARK: En-tête
 
     private var header: some View {
-        Header(app: app, accounts: app.accounts, version: updates.available, open: menu == .account, openSettings: { app.openAppSettings() }) { menu = menu == .account ? nil : .account }
+        Header(app: app, accounts: app.accounts, version: updates.available, open: menu == .account, openSettings: { app.openAppSettings() }, consoles: featuredConsole == nil ? nil : { menu = nil; app.consoles.openAccounts() }) { menu = menu == .account ? nil : .account }
     }
 
     // MARK: Rangée du bas
@@ -319,8 +328,9 @@ private struct HomeStage: View {
         }
         out += playstation.consoles.filter { $0.id != current }.map { c in
             let s = playstation.status(c)
-            return HomeTile(id: c.id.uuidString, kind: .console, name: c.name, state: s.text, dot: s.online == true ? .on : s.online == nil ? .waiting : .off,
-                            tint: .rubis, alive: s.online != false) { select(c.id) }
+            let mine = playstation.paired.contains(c.id)
+            return HomeTile(id: c.id.uuidString, kind: .console, name: c.name, state: mine || s.online == nil || s == .offline ? s.text : gm("common.onYourNetwork"), dot: s.online == true ? .on : s == .offline ? .off : .waiting,
+                            tint: .rubis, alive: s.online != false, picture: imagery.thumbnail(c.id)) { select(c.id) }
         }
         out += found.newcomers(app.store).map { n in
             HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting) { gate.run { app.add(link: n.candidate) } }
@@ -365,7 +375,7 @@ private struct HomeStage: View {
                 .fixedSize()
             }
             HStack(spacing: 26 * u) {
-                TileStrip(tiles: tiles, yours: featuredBorrowed != nil).padding(.leading, lists.count > 1 ? 0 : -8 * u)
+                TileStrip(tiles: tiles, yours: featuredBorrowed != nil).padding(.leading, lists.count > 1 || featuredConsole != nil ? 0 : -8 * u)
                     .overlay(alignment: .topLeading) {
                         if featuredBorrowed != nil, !tiles.isEmpty { LendYours().offset(y: -23 * u) }
                     }
@@ -373,7 +383,7 @@ private struct HomeStage: View {
                 if app.welcome.cardVisible, featured != nil { AccountInvite(welcome: app.welcome, accounts: app.accounts).fixedSize() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            KNButton(Ecran.link("titles.plus"), icon: .plus, kind: .bare) { menu = menu == .add ? nil : .add }
+            KNButton(featuredConsole == nil ? Ecran.link("titles.plus") : gm("common.addAComputerOrA"), icon: .plus, kind: .bare) { menu = menu == .add ? nil : .add }
                 .fixedSize()
                 .knCommand("add")
         }
@@ -398,10 +408,17 @@ private struct HomeStage: View {
         .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)
         .padding(.top, 92 * u).padding(.trailing, 28 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+        KNSurface(shown: menu == .psn, from: commands.frames["compte"]) {
+            if let c = featuredConsole { ConsoleAccounts(facts: ConsoleFacts(c, store: playstation, app: app, hdrScreen: hdr.hdr), add: { app.consoles.start(PairTarget(console: c, live: playstation.live(c))) }) { menu = nil } }
+        }
+        .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)
+        .offset(x: commands.frames["compte"]?.minX ?? 0, y: (commands.frames["compte"]?.maxY ?? 0) + 8 * u)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         KNSurface(shown: menu == .add, from: commands.frames["add"]) {
             VStack(spacing: 0) {
                 KNMenuRow(Ecran.link("home.add"), icon: .plus) { menu = nil; app.add() }
                 KNMenuRow(Ecran.link("home.join"), icon: .code) { menu = nil; app.join() }
+                if featuredConsole != nil { KNMenuRow(gm("common.accountsAndConsoles"), icon: .pad) { menu = nil; app.consoles.openAccounts() } }
                 if Available.extraDisplay, Available.everything || app.store.ordered.contains(where: { app.near.able($0) }) {
                     KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { menu = nil; app.near.offering = true }
                 }
@@ -445,10 +462,12 @@ struct TitleText: View {
 struct Column: ViewModifier {
     let layout: HomeLayout
     let top: CGFloat
+    var x: CGFloat?
+    var width: CGFloat?
     func body(content: Content) -> some View {
-        let p = layout.point(layout.column.x, top)
+        let p = layout.point(x ?? layout.column.x, top)
         content
-            .frame(width: layout.column.width * layout.unit, alignment: .leading)
+            .frame(width: (width ?? layout.column.width) * layout.unit, alignment: .leading)
             .padding(.leading, p.x)
             .padding(.top, p.y)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
