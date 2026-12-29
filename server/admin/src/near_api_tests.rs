@@ -253,6 +253,7 @@ async fn un_ipad_devient_un_ecran_puis_s_arrete() {
     let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims).unwrap();
     let claims: Value = serde_json::from_slice(&claims).unwrap();
     assert_eq!((claims["kn_role"].as_str(), &claims["kn_display"]), (Some("kbm"), &v["display"]["id"]));
+    assert_eq!(claims["kn_held"], true, "rien ne sort de son écran");
     let b = beat_of(s, &p, &v).await;
     assert!(b["token"].is_string() && b["end"].is_null(), "{b}");
     settle(s).await;
@@ -263,6 +264,21 @@ async fn un_ipad_devient_un_ecran_puis_s_arrete() {
     settle(s).await;
     assert!(s.display.extra().is_none(), "l'écran s'en va avec lui");
     assert_eq!(beat_of(s, &p, &v).await["end"], "cancelled");
+}
+
+/// L'app coupe pendant que l'écran se crée : personne ne le tient, il s'en va.
+#[tokio::test]
+async fn un_ecran_que_personne_ne_tient_s_en_va() {
+    let st = ready();
+    let s = &st.s;
+    let p = Phone::new(1, "added");
+    let v = as_display(s, &p, "right").await;
+    s.near.serving.lock().unwrap().clear();
+    settle(s).await;
+    assert!(s.display.extra().is_some(), "la demande est encore ouverte");
+    s.near.end(v["near"].as_str().unwrap(), End::Gone, Instant::now());
+    settle(s).await;
+    assert!(s.display.extra().is_none());
 }
 
 /// L'écran perdu, l'accès retiré, un prêt : l'appareil l'apprend, l'écran s'en va, même si Kyber se tait.

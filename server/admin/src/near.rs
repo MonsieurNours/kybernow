@@ -824,6 +824,11 @@ impl Near {
         self.changed.notify_waiters();
     }
 
+    /// Un écran en plus est en place, ou se crée.
+    pub fn displaying(&self) -> bool {
+        self.inner.lock().unwrap().asks.iter().any(|a| a.what == What::Screen && a.state == State::Open)
+    }
+
     pub fn is_open(&self, id: &str) -> bool {
         self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.state == State::Open)
     }

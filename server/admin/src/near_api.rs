@@ -292,7 +292,8 @@ fn kyber_user(ask: &str) -> String {
 /// manettes ni presse-papiers.
 fn kyber_token(s: &AppState, ask: &str, display: u32) -> Option<String> {
     let secret = s.kyber.jwt_secret()?;
-    let claims = json!({ "kn_role": "kbm", "kn_display": display, "kn_rev": 1 });
+    // `kn_held` : le pointeur et le clavier restent dans cet écran (correctif 0100).
+    let claims = json!({ "kn_role": "kbm", "kn_display": display, "kn_rev": 1, "kn_held": true });
     Some(crate::kyber_proxy::jwt_with(&secret, &kyber_user(ask), TOKEN_LIFETIME, claims))
 }
 
@@ -435,7 +436,8 @@ async fn settle(s: &AppState) {
     }
     let screen = s.near.serving.lock().unwrap().iter().find(|x| x.0.what == What::Screen).map(|x| x.0.id.clone());
     match screen {
-        None if gone.iter().any(|x| x.0.what == What::Screen) => {
+        // Aussi quand l'app a coupé pendant que l'écran se créait : personne ne le tient.
+        None if !s.near.displaying() && s.display.extra().is_some() => {
             let d = s.display.clone();
             let _ = tokio::task::spawn_blocking(move || d.retract("plus personne ne s'en sert")).await;
         }
