@@ -98,7 +98,7 @@ enum NearNotice {
     /// Une demande à cet ordinateur : c'est à qui s'en sert d'y répondre.
     static func asks(_ r: NearRequest, answer: @escaping (Bool) -> Void) -> NoticeFacts {
         NoticeFacts(id: "near." + r.id, icon: r.what == .screen ? .ecranplus : .suite, title: r.title, text: r.text,
-                    actions: [NoticeAction("no", t("common.decline")) { answer(false) }, NoticeAction("yes", t("common.accept"), primary: true) { answer(true) }])
+                    actions: [NoticeAction("no", t("common.decline")) { answer(false) }, NoticeAction("yes", t("common.accept"), primary: true) { answer(true) }], paired: true)
     }
     /// La session passe à un autre appareil : elle reste ici jusqu'à sa première image.
     static func moves(to device: String, cancel: @escaping () -> Void) -> NoticeFacts {

@@ -160,7 +160,7 @@ struct TouchBoard: View {
             if let n = now ?? last {
                 KNSurface(shown: now != nil, space: Self.space, radius: 8, chamfer: 12, gone: { last = nil }) {
                     SessionNotice(icon: n.icon, tint: n.warns ? kn.warn : nil, title: n.title, combo: n.combo, text: n.text, actions: n.actions, close: n.close,
-                                  room: size.width - 2 * (form == .side ? insets.trailing : 0), wraps: form == .sheet)
+                                  room: size.width - 2 * (form == .side ? insets.trailing : 0), wraps: form == .sheet, paired: n.paired)
                 }
                 .id(n.id)
             }

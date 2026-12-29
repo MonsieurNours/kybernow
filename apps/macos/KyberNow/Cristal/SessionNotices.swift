@@ -16,6 +16,8 @@ struct NoticeFacts {
     var combo: String?
     let text: String
     var actions: [NoticeAction] = []
+    /// Deux réponses à une question : à l'étroit, elles restent côte à côte.
+    var paired = false
     var close: (() -> Void)?
 }
 

@@ -260,7 +260,7 @@ enum TouchVitrine {
         case "near.session.demande":
             let r = NearRequest(id: "1", what: .screen, place: .right, from: .init(id: "2", name: d.device("laptop"), code: "KQ7M-4XPA"), adds: true, computerID: "1", computer: name, until: Date())
             let n = NearNotice.asks(r) { _ in }
-            return session { $0.notice = AnyView(SessionNotice(icon: n.icon, title: n.title, text: n.text, actions: n.actions, room: phone ? 390 : 1180, wraps: phone)) }
+            return session { $0.notice = AnyView(SessionNotice(icon: n.icon, title: n.title, text: n.text, actions: n.actions, room: phone ? 390 : 1180, wraps: phone, paired: n.paired)) }
         case "near.ajouter", "near.ajouter.vide":
             var f = AddDisplayFacts(computer: name, devices: [.init(id: "1", name: d.device("laptop"), icon: .laptop), .init(id: "2", name: d.device("tv"), icon: .tv, busy: true)])
             if full.hasSuffix("vide") { f.devices = [] }
