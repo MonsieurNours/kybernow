@@ -19,6 +19,10 @@ Un iPad, un téléphone, une télé ou un autre ordinateur devient un écran de 
 
 L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il a les mêmes droits que pour ouvrir une session : si personne d'autre n'est en session, il n'y a rien à accepter ; **si un autre appareil est en session, c'est lui qui accepte**, avec « Accepter » ou « Refuser », et la demande dit qui la fait.
 
+**La personne devant l'ordinateur le sait toujours** : l'icône de la Station affiche « iPad est un écran de cet ordinateur », avec « Retirer », tant que l'écran est là.
+
+**Ordinateur verrouillé** : pas de nouvel écran en plus, l'app dit « Déverrouillez l'ordinateur d'abord ». S'il se verrouille pendant ce temps, l'écran reste, il montre l'écran verrouillé du système et ses commandes sont coupées ; elles reviennent au déverrouillage.
+
 ### L'ouverture, image par image
 
 Le calcul du bloc ne change pas ([mouvement.md](mouvement.md), « Le bloc ») : seul le côté d'où il vient est nouveau. Écran posé à droite ; à gauche, tout est inversé.
@@ -49,14 +53,17 @@ Un nom et un identifiant annoncés par l'app ne prouvent rien, et un compte peut
 
 ### Qui apparaît
 
-Chacun voit, parmi les appareils ajoutés où l'app est ouverte :
+Un ordinateur peut avoir les appareils de plusieurs personnes. Parmi les appareils ajoutés où l'app est ouverte, chacun voit seulement :
 
-1. ceux du même compte KyberNow ;
-2. ceux avec qui un accord existe déjà ;
-3. entre eux, les appareils de confiance de cet ordinateur ;
-4. ceux qui ont choisi « Visible par les autres appareils » dans les réglages de l'app.
+1. **les siens** : ceux du même compte, KyberNow ou de l'ordinateur ;
+2. **ceux avec qui un accord existe déjà**.
 
-Un autre appareil n'est pas montré, ni compté. La liste vide dit quoi faire : ouvrir Link sur l'appareil et toucher « Utiliser cet appareil comme écran ». La personne devant l'ordinateur voit tous les appareils prêts, dans l'icône.
+**Quand on ne sait pas à qui est un appareil, il n'est pas montré**, ni compté. C'est le cas d'un appareil ajouté par un code : il a son propre compte, que rien ne relie à une personne. Il se fait connaître d'un geste, puis l'accord le garde dans la liste :
+
+- sur lui, « Utiliser cet appareil comme écran » ou « Reprendre ici » ;
+- devant l'ordinateur, l'icône de la Station, qui montre tous les appareils prêts.
+
+La liste vide le dit : « Ouvrez KyberNow Link sur l'appareil à ajouter, puis touchez « Utiliser cet appareil comme écran » ».
 
 Un appareil venu par une invitation, un invité d'un partage et un ami à qui l'ordinateur est prêté n'apparaissent pas et ne demandent rien. Un appareil en session ne peut pas devenir un écran.
 
@@ -96,7 +103,7 @@ Elle retire l'autorisation du relais, ferme la session chez Kyber et retire l'é
 | Route | Qui | Quoi |
 |---|---|---|
 | `POST /api/stream/near/challenge` | l'app ouverte | un défi à signer |
-| `POST /api/stream/near` | l'app ouverte | se présente (`device`, `screen`, `can`, `visible`) ; la réponse vient dès qu'elle diffère de `tag`, 20 s au plus. `list` : avec les appareils prêts. `leaving` : l'app s'en va |
+| `POST /api/stream/near` | l'app ouverte | se présente (`device`, `screen`, `can`) ; la réponse vient dès qu'elle diffère de `tag`, 20 s au plus. `list` : avec les appareils prêts. `leaving` : l'app s'en va |
 | `POST /api/stream/near/asks` | celui qui demande | `to`, `what`, `place` (`left`, `right`), `window` ; sans `to`, l'appareil se propose lui-même |
 | `POST /api/stream/near/asks/{id}/accept`, `/refuse` | qui doit répondre | sa réponse ; `keep` : toujours, `never` : ne plus demander |
 | `POST /api/stream/near/asks/{id}/stop` | celui qui demande, ou celui qui reçoit | annuler, retirer, arrêter |
@@ -125,7 +132,7 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station 
 
 - L'appareil reçoit un écran virtuel à sa taille et à sa fréquence, et lui seul : le jeton de Kyber porte cet écran et un nom propre à cette demande (`kn-near-…`), sans presse-papiers ni manettes.
 - **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran.
-- **Le clavier de l'appareil est coupé.** Une touche irait à la fenêtre active, où qu'elle soit. On écrit avec le clavier de l'ordinateur ou de la session.
+- **Le clavier ne passe que si la fenêtre active est sur cet écran.** `kynput` le vérifie à chaque touche, et relâche ce qui était tenu si elle change ; les raccourcis du système ne passent pas. Un système où l'on ne peut pas savoir où est la fenêtre active : clavier coupé.
 - Latence et netteté : une image à lui, à la définition de l'appareil, sans passer par celle d'une autre session.
 - Le son reste où il est.
 - Un seul écran en plus à la fois pour commencer, quatre écrans virtuels en tout avec ceux de la session.
@@ -140,6 +147,8 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station 
 | Linux, Sway et Hyprland | oui | par bureau, choisies par le compositeur |
 
 À vérifier avant de l'annoncer : placer l'écran à gauche sous GNOME et KDE sans déplacer les autres ; créer un écran SudoVDA pendant une session sans refaire les siens. Un système qui n'y arrive pas n'annonce pas la fonction.
+
+**Les fenêtres des autres écrans aussi.** Quand un écran arrive ou part, le système peut recaler des fenêtres qui n'étaient pas dessus. L'agent note toutes les places avant de créer l'écran, et remet celles que le système a changées, jamais celles que la personne a déplacées depuis.
 
 ## Avec le reste
 
@@ -164,8 +173,9 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station 
 3. L'ouverture par un bord, à gauche et à droite.
 4. La liaison perdue sur l'écran en plus : l'image figée se sépare, puis revient ou se retire.
 5. « Ajouter un écran » dans l'icône de la Station, pour qui est devant l'ordinateur.
-6. « Appareils acceptés » et « Visible par les autres appareils » dans les réglages de l'app.
+6. « Appareils acceptés » dans les réglages de l'app.
 7. La demande reçue pendant une session : qui veut ajouter un écran.
+8. L'avis dans l'icône de la Station, avec « Retirer » ; l'ordinateur verrouillé.
 
 ## Étapes
 
@@ -181,5 +191,7 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station 
 - La clé : absente, celle d'un autre, appel rejoué, défi échu, autre Station ; deux appareils au même nom, au même identifiant ou au même compte.
 - L'accord : autre sens, autre usage, retiré par chacun, effacé après une réinstallation de l'app ou de l'ordinateur.
 - Le jeton : autre appareil du même compte, autre demande, autre usage, rejoué, échu, droit retiré entre l'accord et l'échange.
-- La coupure : chaque cas de la liste ci-dessus, pendant un écran en plus, un direct, une fenêtre et un passage, avec Kyber muet aussi.
+- La coupure, un essai par cas : appareil retiré, bloqué, droit perdu ; compte supprimé ; comptes KyberNow coupés ; accès hors de chez soi coupé, relais changé, Station détachée ; prêt qui commence ; accord retiré. Chacun pendant une demande, un jeton pas encore servi, un écran en plus, un direct, une fenêtre et un passage, avec Kyber muet aussi.
+- La liste : un appareil d'une autre personne, ou dont on ne sait rien, n'y est pas.
+- L'ordinateur verrouillé avant, et pendant.
 - L'écran demandé pendant la session d'un autre ; un clic, un déplacement et une touche qui voudraient sortir de l'écran en plus.

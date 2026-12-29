@@ -27,7 +27,8 @@ English · [Français](envoyer.md)
 **The live picture only shows with the consent of the device in session**, given for that very device and that use, separately from “Continue here”. Without it, the card keeps the last frame and “Take back control”, as today.
 
 - **An old consent is not the same as knowing**: each time someone watches, an eye and their name are in the session bar and in the Station's icon, with “Stop”.
-- Picture alone: no sound, no input. It stops as soon as the card is off screen, and never runs during a loan.
+- Picture alone: no sound, no input. It stops as soon as the card is off screen. Nothing during a loan.
+- **It costs the session nothing**: same encoding, and the live picture skips frames rather than delay the session. The session's bitrate, frame rate and latency are measured with and without it, at step 4; if they change, the card keeps the last frame.
 
 ### The handover
 
@@ -37,10 +38,10 @@ Today's take-over waits for the old device to be gone (7 s at most). Here the tw
 2. It gets the same picture as the old one, with no second encoding. The old device shows “iPad is taking over” and “Cancel”.
 3. Once its first frame is shown, it says so. Without that word in 10 s, the Station cuts it off and the old one keeps the session.
 4. **The Station hands the session over in one move**, under a single lock: the running session is the one the token names, its device is the one that gave it, no loan or other handover has started. Otherwise nothing changes. Share and recording change host in the same move.
-5. Kyber makes the spectator the host, without redoing its connection or its picture, then closes the old one's session. The name being the handover's own, cutting the old one does not cut the new one, even under the same account.
+5. The new device becomes the host (see below), then Kyber closes the old one's session. The name being the handover's own, cutting the old one does not cut the new one, even under the same account.
 6. The old one learns it at once through the wait it already holds. The display takes the new device's size with the rules of “[The display follows the window](ecran-fenetre.en.md)”: live on Mac, GNOME, Sway and Hyprland. On Windows and KDE the picture fits and the app offers “Match the display”.
 
-**What has to change in Kyber.** Today a session opened as a spectator cannot become the host's. Two ways: open a second host connection, or teach Kyber this handover. **The choice: a `kycontroller` patch**, for Admin only: `POST /kybernow/handover` with the handover's name. The session loses its guest role, gets the sound, the input and the list of displays, and its next tokens are a host's. A second connection would make every app hold two sessions and two pictures at once, for a less certain handover. With a Kyber that lacks this patch, the Station does not announce sending, and the ordinary take-over stays.
+**From spectator to host.** Kyber knows an account, not a device, and there a session opened as a spectator never becomes the host's. The way studied first leaves Kyber unchanged: at the handover, Admin gives a host token to a name of this handover's own, and the app opens a **second connection** while the first keeps the picture; the first closes once the second has its own. A `kycontroller` patch only comes if that does not work. What the study must say, in simulation and before step 4: the picture does not stop, the same encoding serves both, the old one is cut alone, how long it takes at home and through the relay, and what it asks of each app.
 
 **The session then belongs to the handover**: Admin keeps together the device, its key, its account and this name in Kyber. Removing or blocking the device therefore does cut this session.
 
@@ -63,14 +64,14 @@ The same gesture, with “One window” and the list of open windows. The comput
 
 | Station | How | Limits |
 |---|---|---|
-| Mac | ScreenCaptureKit, single-window filter | the app's menus, which are other windows, are not visible |
+| Mac | ScreenCaptureKit, single-window filter | the app's menus are other windows: to be studied, see below |
 | Windows | Windows Graphics Capture of a window | the same; a minimised window has no picture |
 | Linux | later | under Wayland, the system asks the person at the screen to pick the window |
 
 - **The list of windows and their pictures**: only for the device in session and the person at the computer.
 - **Input** goes straight to Kyber: Kyber is what holds it, through a `kynput` patch, not Admin or the app. At each event it checks that the followed window (its number and its program, never its title) is really there and in front. Otherwise the event is dropped, and whatever was held is released.
 - **The keyboard** only goes through when it is in front. System shortcuts never do.
-- **A dialog of the same app** is another window: it is not visible. The app says “A question is waiting on the computer”.
+- **Menus, lists and dialogs** are other windows. A study, handed in before step 5, will say whether the system allows showing those that belong to this window, and only those. Otherwise they stay hidden, and the app says “A question is waiting on the computer”.
 - **What you give**: the picture is limited to the window, not what the app can do. A terminal, a browser or a file manager gives access to much more. The request says so before sending, and offers “Picture only”.
 - **Window closed**: “‘Budget’ was closed.”, then the home screen. **Minimised**: the last frame stays, with “Reopen”.
 - **Sound** stays on the computer.
@@ -114,5 +115,4 @@ The same gesture, with “One window” and the list of open windows. The comput
 ## For the author to decide
 
 1. The live picture: only with the consent of the device in session, and a visible sign each time. Advice: yes.
-2. The menus of the app being sent: hidden to begin with, or shown when they belong to the same window. Advice: hidden, the rule stays easy to keep.
-3. A window being sent: with input, or “Picture only” by default for a terminal, a browser and a file manager. Advice: picture only by default for those, input one touch away.
+2. A window being sent: with input, or “Picture only” by default for a terminal, a browser and a file manager. Advice: picture only by default for those, input one touch away.

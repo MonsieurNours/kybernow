@@ -19,6 +19,10 @@ An iPad, a phone, a TV or another computer becomes one more display of your comp
 
 The device can also start: “Use this device as a display” on its home screen. It has the same rights as for opening a session: if nobody else is in a session, there is nothing to accept; **if another device is in a session, that device accepts**, with “Accept” or “Decline”, and the request says who is asking.
 
+**The person at the computer always knows**: the Station's icon shows “iPad is a display of this computer”, with “Remove”, as long as the display is there.
+
+**Computer locked**: no new extra display, the app says “Unlock the computer first”. If it locks meanwhile, the display stays, shows the system's lock screen and its input is cut; it comes back when unlocked.
+
 ### The opening, frame by frame
 
 The block's calculation does not change ([mouvement.en.md](mouvement.en.md), “The block”): only the side it comes from is new. Display placed on the right; on the left, everything is mirrored.
@@ -49,14 +53,17 @@ A name and an identifier announced by the app prove nothing, and one account can
 
 ### Who appears
 
-Among the added devices where the app is open, each one sees:
+A computer can have several people's devices. Among the added devices where the app is open, each one only sees:
 
-1. those of the same KyberNow account;
-2. those it already has a consent with;
-3. between them, this computer's trusted devices;
-4. those that chose “Visible to other devices” in the app settings.
+1. **its own**: those of the same account, a KyberNow one or the computer's;
+2. **those it already has a consent with**.
 
-Any other device is neither shown nor counted. The empty list says what to do: open Link on the device and touch “Use this device as a display”. The person at the computer sees every device that is ready, in the icon.
+**When nobody knows whose a device is, it is not shown**, nor counted. That is the case of a device added with a code: it has its own account, which nothing links to a person. It makes itself known in one gesture, then the consent keeps it in the list:
+
+- on it, “Use this device as a display” or “Bring back here”;
+- at the computer, the Station's icon, which shows every device that is ready.
+
+The empty list says so: “Open KyberNow Link on the device to add, then touch ‘Use this device as a display’”.
 
 A device that came by an invitation, a guest of a share and a friend borrowing the computer do not appear and ask for nothing. A device in a session cannot become a display.
 
@@ -96,7 +103,7 @@ It removes the relay's authorisation, closes the session in Kyber and removes th
 | Route | Who | What |
 |---|---|---|
 | `POST /api/stream/near/challenge` | the open app | a challenge to sign |
-| `POST /api/stream/near` | the open app | introduces itself (`device`, `screen`, `can`, `visible`); the answer comes as soon as it differs from `tag`, 20 s at most. `list`: with the devices that are ready. `leaving`: the app goes away |
+| `POST /api/stream/near` | the open app | introduces itself (`device`, `screen`, `can`); the answer comes as soon as it differs from `tag`, 20 s at most. `list`: with the devices that are ready. `leaving`: the app goes away |
 | `POST /api/stream/near/asks` | the one asking | `to`, `what`, `place` (`left`, `right`), `window`; without `to`, the device offers itself |
 | `POST /api/stream/near/asks/{id}/accept`, `/refuse` | whoever must answer | its answer; `keep`: always, `never`: stop asking |
 | `POST /api/stream/near/asks/{id}/stop` | the one asking, or the one receiving | cancel, remove, stop |
@@ -125,7 +132,7 @@ The person at the computer has the same gestures in the Station's icon: `POST /a
 
 - The device gets a virtual display at its own size and refresh rate, and only that one: the Kyber token carries this display and a name of this request's own (`kn-near-…`), without clipboard or gamepads.
 - **Touch, pen and mouse do not leave this display.** A guest's role is not enough: it bounds positions, not relative moves, nor a click made where the pointer happens to be. A `kynput` patch refuses them: a button only goes through if the last position came from this device, on its display.
-- **The device's keyboard is off.** A key would go to the active window, wherever it is. You type with the computer's keyboard or the session's.
+- **The keyboard only goes through when the active window is on this display.** `kynput` checks it at each key, and releases whatever was held if that changes; system shortcuts do not go through. On a system where the active window's place cannot be known: keyboard off.
 - Latency and sharpness: a picture of its own, at the device's resolution, without going through another session's.
 - Sound stays where it is.
 - One extra display at a time to begin with, four virtual displays in all with the session's.
@@ -140,6 +147,8 @@ The person at the computer has the same gestures in the Station's icon: `POST /a
 | Linux, Sway and Hyprland | yes | by workspace, chosen by the compositor |
 
 To check before announcing it: placing the display on the left under GNOME and KDE without moving the others; creating a SudoVDA display during a session without rebuilding its own. A system that cannot do it does not announce the feature.
+
+**The windows of the other displays too.** When a display arrives or leaves, the system can shift windows that were not on it. The agent notes every place before creating the display, and puts back those the system changed, never those the person has moved since.
 
 ## With everything else
 
@@ -164,8 +173,9 @@ To check before announcing it: placing the display on the left under GNOME and K
 3. The opening through an edge, left and right.
 4. The link lost on the extra display: the frozen picture parts, then comes back or leaves.
 5. “Add a display” in the Station's icon, for whoever is at the computer.
-6. “Accepted devices” and “Visible to other devices” in the app settings.
+6. “Accepted devices” in the app settings.
 7. The request received during a session: who wants to add a display.
+8. The notice in the Station's icon, with “Remove”; the computer locked.
 
 ## Steps
 
@@ -181,5 +191,7 @@ To check before announcing it: placing the display on the left under GNOME and K
 - The key: missing, someone else's, call played again, challenge expired, another Station; two devices with the same name, the same identifier or the same account.
 - The consent: other way, other use, removed by either side, erased after the app or the computer is reinstalled.
 - The token: another device of the same account, another request, another use, played again, expired, right removed between consent and exchange.
-- The cut-off: every case in the list above, during an extra display, a live picture, a window and a handover, with a silent Kyber too.
+- The cut-off, one test per case: device removed, blocked, right lost; account deleted; KyberNow accounts turned off; access away from home turned off, relay changed, Station detached; loan starting; consent removed. Each during a request, a token not yet used, an extra display, a live picture, a window and a handover, with a silent Kyber too.
+- The list: another person's device, or one nobody knows about, is not in it.
+- The computer locked before, and meanwhile.
 - A display asked for during someone else's session; a click, a move and a key that would leave the extra display.
