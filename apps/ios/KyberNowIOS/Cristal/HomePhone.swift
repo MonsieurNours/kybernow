@@ -345,7 +345,7 @@ private struct SwipeZone: View {
         let i = board.index + step
         if board.items.indices.contains(i) {
             let t = board.tileLook(board.items[i])
-            KNPressable(action: { go(step) }) { _ in
+            KNPressable(action: { go(step) }, name: "(voisin)") { _ in
                 CrystalBlockImage(shape: t.stele ? .stele : .block, tint: t.tint.block, alive: t.alive, side: 92 * u).opacity(0.62)
                     .frame(width: 92 * u)
             }

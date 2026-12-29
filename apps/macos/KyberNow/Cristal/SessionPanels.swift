@@ -99,7 +99,7 @@ struct PicturePanel: View {
 
     var body: some View {
         let narrow = narrow || touch != nil
-        return SessionPanel(title: t("panel.pictureAndQuality"), under: narrow ? (facts.restarting ? t("common.thePictureIsRestarting") : facts.received.joined(separator: " · ")) : nil,
+        return SessionPanel(title: t("panel.pictureAndQuality"), under: narrow ? (facts.restarting ? t("common.thePictureIsRestarting") : facts.received.prefix(touch != nil && u > 1.3 ? 2 : 9).joined(separator: " · ")) : nil,
                      width: narrow ? 420 : 855, maxHeight: maxHeight, close: close) {
             if narrow {
                 VStack(alignment: .leading, spacing: 0) {
@@ -156,8 +156,21 @@ struct PicturePanel: View {
     /// Les profils sur une ligne, dans une fenêtre étroite.
     private var chips: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if touch != nil {
+                ViewThatFits(in: .horizontal) {
+                    chipRow(0..<4)
+                    VStack(spacing: 4.5 * u) { chipRow(0..<2); chipRow(2..<4) }
+                }
+            } else { chipRow(0..<4) }
+            if facts.changed > 0 { custom } else if let p = facts.profile, touch?.short != true {
+                KNText(r("profils.phrases.\(p)"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9 * u).padding(.bottom, 4.14 * u)
+            }
+        }
+    }
+
+    private func chipRow(_ range: Range<Int>) -> some View {
             HStack(spacing: 4.5 * u) {
-                ForEach(Array(Self.profiles.enumerated()), id: \.offset) { i, p in
+                ForEach(Array(Self.profiles.enumerated())[range], id: \.offset) { i, p in
                     let on = facts.profile == i && facts.changed == 0
                     KNPressable(action: { act(.profile(i)) }, radius: 8, focusGap: -3) { s in
                         HStack(spacing: 5.52 * u) {
@@ -172,10 +185,6 @@ struct PicturePanel: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            if facts.changed > 0 { custom } else if let p = facts.profile, touch?.short != true {
-                KNText(r("profils.phrases.\(p)"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9 * u).padding(.bottom, 4.14 * u)
-            }
-        }
     }
 
     private var custom: some View {
@@ -448,11 +457,12 @@ struct ControlsPanel: View {
     private func key(_ k: ControlsFacts.Key) -> some View {
         KNPressable(action: { act(.key(k.id)) }, radius: 4, focusGap: -3) { s in
             VStack(alignment: .leading, spacing: 0) {
-                KNText(k.name, .custom(14.4, weight: 600, leading: 1.22), maxLines: 1)
-                KNText(k.does, .custom(13.05, leading: 1.4023), color: SessionInk.quiet, maxLines: 1).offset(y: 0.65 * u)
+                KNText(k.name, .custom(14.4, weight: 600, leading: 1.22), maxLines: finger == nil ? 1 : nil)
+                KNText(k.does, .custom(13.05, leading: 1.4023), color: SessionInk.quiet, maxLines: finger == nil ? 1 : nil).offset(y: 0.65 * u)
             }
-            .padding(.horizontal, 12.75 * u)
-            .frame(maxWidth: .infinity, minHeight: 54, maxHeight: 54, alignment: .leading)
+            .padding(.horizontal, 12.75 * u).padding(.vertical, finger == nil ? 0 : 6 * u)
+            // Au doigt, un nom long passe à la ligne, et sa rangée grandit.
+            .frame(maxWidth: .infinity, minHeight: 54, maxHeight: finger == nil ? 54 : .infinity, alignment: .leading)
             .background(s.pressed ? KN.color(0x343E48) : s.hover ? KN.color(0x202830) : KN.color(0x0C1117))
         }
         .accessibilityLabel(Text(verbatim: "\(k.name), \(k.does)"))
@@ -527,8 +537,8 @@ struct ControlsPanel: View {
                 HStack(spacing: 12 * u) {
                     KNIcon(.pad, side: 20.1 * u, color: SessionInk.quiet)
                     VStack(alignment: .leading, spacing: 0) {
-                        KNText(pad.name, .rowName, maxLines: 1)
-                        KNText(pad.detail, .custom(13.2, leading: 1.3), color: SessionInk.quiet, maxLines: 1)
+                        KNText(pad.name, .rowName, maxLines: finger == nil ? 1 : nil)
+                        KNText(pad.detail, .custom(13.2, leading: 1.3), color: SessionInk.quiet, maxLines: finger == nil ? 1 : nil)
                     }
                     .layoutPriority(1)
                     Spacer(minLength: 0)

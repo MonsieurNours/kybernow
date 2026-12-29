@@ -278,7 +278,11 @@ struct KNShareRow: Layout {
         let all = s.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, s.count - 1))
         guard shrinks, width.isFinite, all > width + 0.5 else { return nil }
         let k = (width - all) / max(1, s.map(\.width).reduce(0, +))
-        return s.map { $0.width * (1 + k) }
+        let fair = s.map { $0.width * (1 + k) }, short = fair.filter { $0 < least }
+        guard !short.isEmpty, short.count < fair.count else { return fair }
+        // Ce qu'une part trop étroite prend pour arriver à `least`, les autres le rendent, chacune selon sa largeur.
+        let owed = short.reduce(CGFloat(0)) { $0 + least - $1 }, wide = fair.filter { $0 >= least }.reduce(0, +)
+        return fair.map { $0 < least ? least : $0 * (1 - owed / wide) }
     }
 
     private func rows(_ s: [CGSize], _ width: CGFloat) -> [Range<Int>] {

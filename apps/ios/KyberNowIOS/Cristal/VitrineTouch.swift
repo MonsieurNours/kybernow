@@ -56,7 +56,7 @@ enum TouchVitrine {
         guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return [] }
         let screen = CGRect(origin: .zero, size: size ?? w.bounds.size)
         var out: [String] = [], seen: [(String, CGRect)] = []
-        for spot in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where spot.frame.width > 0.5 {
+        for spot in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where spot.frame.width > 0.5 && spot.name != "(voisin)" {
             let f = spot.frame
             func line(_ why: String) { out.append("bouton\t\(why)\t\(spot.name.isEmpty ? "?" : spot.name)\t\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))") }
             let view = (spot.seen ?? screen).intersection(screen), now = f.intersection(view)

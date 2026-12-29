@@ -152,6 +152,10 @@ struct KNSurface<Content: View>: View {
                 }
                 .allowsHitTesting(shown)
                 .accessibilityHidden(!shown)
+                #if os(iOS)
+                // Pendant qu'elle se ferme, Entrée n'est plus à elle.
+                .transformEnvironment(\.knDefaultKeys) { if !shown { $0 = false } }
+                #endif
                 .onAppear { mounted = true }
             }
         }

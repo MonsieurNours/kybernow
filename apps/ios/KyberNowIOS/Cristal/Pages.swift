@@ -452,12 +452,12 @@ struct TouchReinstalled: View {
             VStack(alignment: .leading, spacing: 0) {
                 KNPressable(action: { compare.toggle() }) { _ in
                     HStack(spacing: 10 * u) {
-                        KNText(t("compareBeforeAndNow"), .body(16, weight: 600), maxLines: 1)
+                        KNText(t("compareBeforeAndNow"), .body(16, weight: 600))
                         KNIcon(.bas, side: KNIcon.side(for: 13) * u).rotationEffect(.degrees(compare ? 180 : 0)).animation(.easeInOut(duration: 0.2), value: compare)
                     }
                     .frame(minHeight: 44 * u)
                 }
-                .fixedSize()
+                .fixedSize(horizontal: !layout.large, vertical: true)
                 .accessibilityLabel(Text(verbatim: t("compareBeforeAndNow")))
                 KNExpand(open: compare) {
                     VStack(alignment: .leading, spacing: 10 * u) {

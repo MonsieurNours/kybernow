@@ -75,7 +75,8 @@ struct Sheet<Content: View>: View {
             let inside = VStack(alignment: .leading, spacing: gap * u, content: content)
                 .padding(EdgeInsets(top: (plain ? 28 : 34) * u, leading: edge, bottom: pins && buttons > 1 ? 10 * u : plain && keyboard == 0 ? max(under, 42 * u) : under, trailing: edge))
             if scrolls || layout.large {
-                let low = pins ? buttons : 0, over = needed + low > most + 1
+                // Ses boutons pas encore mesurés en bas : elle reste comme elle est.
+                let low = pins ? buttons : 0, over = pins && buttons < 1 || needed + low > most + 1
                 ScrollView(.vertical) { inside.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { needed = $0 } }
                     .environment(\.knSheetPins, pins)
                     .scrollBounceBehavior(.basedOnSize).modifier(ScrollHint(on: over))

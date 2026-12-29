@@ -583,6 +583,7 @@ struct LendCheck: View {
     @Binding var on: Bool
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.rgPhone) private var phone
     var body: some View {
         KNPressable(action: { on.toggle() }, radius: 6 * u) { s in
             HStack(spacing: 15 * u) {
@@ -594,7 +595,7 @@ struct LendCheck: View {
             }
             .padding(.leading, 4 * u).frame(minHeight: 44 * u)
         }
-        .fixedSize()
+        .fixedSize(horizontal: !phone, vertical: true)
         .accessibilityLabel(Text(verbatim: title)).accessibilityValue(Text(verbatim: rg(on ? "yes" : "no"))).accessibilityAddTraits(.isToggle)
     }
 }
