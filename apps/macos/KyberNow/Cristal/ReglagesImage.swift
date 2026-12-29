@@ -565,10 +565,11 @@ private struct RgUpscale: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         let c = desk.picture, small = !c.window && Double(c.width * c.height) < Double(desk.screen.width * desk.screen.height) * 0.97
+        let frame = phone ? CGSize(width: 350, height: 150) : CGSize(width: 540, height: 158)
         let words = ["a": "\(c.width) × \(c.height)", "b": "\(desk.screen.width) × \(desk.screen.height)"]
         VStack(alignment: .leading, spacing: 8 * u) {
-            RgSplit(left: rg("upscaling.avant"), right: rg(desk.upscale.on ? "upscaling.apres" : "upscaling.avant"), size: phone ? CGSize(width: 350, height: 150) : CGSize(width: 540, height: 158), beam: 2, label: rg("upscaling.aria"),
-                    a: RgExample.shared.enlarged(sharp: nil), b: RgExample.shared.enlarged(sharp: desk.upscale.on ? desk.upscale.sharpness : nil))
+            RgSplit(left: rg("upscaling.avant"), right: rg(desk.upscale.on ? "upscaling.apres" : "upscaling.avant"), size: frame, beam: 2, label: rg("upscaling.aria"),
+                    a: RgExample.shared.enlarged(sharp: nil, frame), b: RgExample.shared.enlarged(sharp: desk.upscale.on ? desk.upscale.sharpness : nil, frame))
             KNText(small ? rg(desk.upscale.on ? "upscaling.etat" : "upscaling.coupe", words) : rg(c.window ? "upscaling.fen" : "upscaling.rien"), .custom(14.5, leading: 1.38), color: kn.textSecond)
         }
         .padding(.top, 8 * u)
@@ -637,10 +638,11 @@ private struct RgGlass: View {
 
     var body: some View {
         RgSplit(left: name, right: rg("comparison.ici"), size: size, beam: 1.4 + log2(max(5, Double(picture.mbps)) / 5) * 0.42, label: rg("comparison.aria"),
-                a: RgExample.shared.source(text: text), b: here ?? RgExample.shared.source(text: text), vivid: picture.colours == 2 && !text)
+                a: RgExample.shared.source(text: text, size), b: here ?? RgExample.shared.source(text: text, size), vivid: picture.colours == 2 && !text)
             .task(id: key) {
                 let k = key
-                let made = await Task.detached(priority: .userInitiated) { RgExample.shared.received(text: k.text, quality: k.q, full: k.net, small: k.small) }.value
+                let size = size
+                let made = await Task.detached(priority: .userInitiated) { RgExample.shared.received(text: k.text, size, quality: k.q, full: k.net, small: k.small) }.value
                 if !Task.isCancelled { here = made }
             }
     }
@@ -723,7 +725,6 @@ final class RgExample: @unchecked Sendable {
     static let shared = RgExample()
     private let lock = NSLock()
     private var kept: [String: CGImage] = [:]
-    private static let w = 346, h = 226
 
     private func once(_ key: String, _ make: () -> CGImage?) -> CGImage? {
         if let i = lock.withLock({ kept[key] }) { return i }
@@ -741,11 +742,19 @@ final class RgExample: @unchecked Sendable {
         canvas(w, h) { $0.interpolationQuality = q; $0.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h)) }
     }
 
+    /// Le haut du jeu d'exemple, aux proportions du cadre : jamais écrasé.
+    private static func part(_ size: CGSize) -> CGImage? {
+        guard let s = KNImages.shared.image("exemple-jeu") else { return nil }
+        let w = min(CGFloat(s.width), size.width * 1.7), h = min(CGFloat(s.height), w * size.height / size.width)
+        return s.cropping(to: CGRect(x: 0, y: 0, width: w, height: h)) ?? s
+    }
+
     /// Ce que l'ordinateur montre : un jeu, ou un tableau de chiffres.
-    func source(text: Bool) -> CGImage? {
-        once("source.\(text)") {
-            guard text else { return KNImages.shared.image("exemple-jeu").flatMap { Self.scaled($0, Self.w, Self.h) } }
-            let w = Int(Double(Self.w) * 0.62), h = Int(Double(Self.h) * 0.62)
+    /// `size` : le cadre, en points de la maquette ; l'image a ses proportions.
+    func source(text: Bool, _ size: CGSize) -> CGImage? {
+        once("source.\(text).\(size.width)x\(size.height)") {
+            guard text else { return Self.part(size).flatMap { Self.scaled($0, Int(size.width), Int(size.height)) } }
+            let w = Int(size.width * 0.62), h = Int(size.height * 0.62)
             return Self.canvas(w, h) { c in Self.sheet(c, CGFloat(w), CGFloat(h)) }
         }
     }
@@ -769,8 +778,8 @@ final class RgExample: @unchecked Sendable {
     }
 
     /// Ce qui arrive ici.
-    func received(text: Bool, quality q: Double, full: Bool, small: Double) -> CGImage? {
-        guard var s = source(text: text) else { return nil }
+    func received(text: Bool, _ size: CGSize, quality q: Double, full: Bool, small: Double) -> CGImage? {
+        guard var s = source(text: text, size) else { return nil }
         let w = s.width, h = s.height
         if small < 0.97, let p = Self.scaled(s, max(20, Int(Double(w) * small * (text ? 1 : 0.8))), max(14, Int(Double(h) * small * (text ? 1 : 0.8)))), let back = Self.scaled(p, w, h, .low) { s = back }
         guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return s }
@@ -821,10 +830,10 @@ final class RgExample: @unchecked Sendable {
     }
 
     /// Du 1080p étiré, ou agrandi et rendu plus net (`sharp`, de 0 à 100).
-    func enlarged(sharp: Int?) -> CGImage? {
-        once("grand.\(sharp ?? -1)") {
-            guard let s = KNImages.shared.image("exemple-jeu") else { return nil }
-            let w = 1080, h = 316, part = s.cropping(to: CGRect(x: 0, y: 0, width: CGFloat(s.width), height: CGFloat(s.width) * 158 / 540)) ?? s
+    func enlarged(sharp: Int?, _ size: CGSize) -> CGImage? {
+        once("grand.\(sharp ?? -1).\(size.width)x\(size.height)") {
+            guard let part = Self.part(size) else { return nil }
+            let w = Int(size.width) * 2, h = Int(size.height) * 2
             guard let p = Self.scaled(part, w / 4, h / 4), let big = Self.scaled(p, w, h, sharp == nil ? .low : .high) else { return nil }
             guard let sharp else { return big }
             let f = CIFilter(name: "CIUnsharpMask", parameters: [kCIInputImageKey: CIImage(cgImage: big), kCIInputRadiusKey: 2.5, kCIInputIntensityKey: 0.35 + Double(sharp) / 100 * 2.6])

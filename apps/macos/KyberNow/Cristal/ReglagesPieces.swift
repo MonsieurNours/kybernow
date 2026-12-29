@@ -53,8 +53,10 @@ struct RgSmall: View {
     var size: CGFloat = 14.5
     var line: CGFloat = 23.2
     @Environment(\.kn) private var kn
+    /// Étroit, il passe à la ligne : rien n'est coupé.
+    @Environment(\.rgPhone) private var phone
     init(_ text: String, size: CGFloat = 14.5, line: CGFloat = 23.2) { self.text = text; self.size = size; self.line = line }
-    var body: some View { KNText(text, .custom(size, leading: line / size), color: kn.muted, maxLines: 1) }
+    var body: some View { KNText(text, .custom(size, leading: line / size), color: kn.muted, maxLines: phone ? 3 : 1) }
 }
 
 /// Ce que le choix veut dire, sous la commande.

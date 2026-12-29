@@ -185,8 +185,13 @@ struct RgComputerPage: View {
 }
 
 extension ComputerDesk {
+    /// Au téléphone, sans les phrases qui donnent un raccourci du clavier.
+    private func plain(_ s: String) -> String {
+        guard device == .phone, s.contains("⌃") else { return s }
+        return s.replacingOccurrences(of: ". ", with: ".\n").split(separator: "\n").filter { !$0.contains("⌃") }.joined(separator: " ")
+    }
     func row(_ id: String, _ c: some View, help: String? = nil, later: Bool = false, below: AnyView? = nil) -> RgRow {
-        RgRow(id: id, title: t("setting.\(id).label"), help: help ?? t("setting.\(id).help"), later: later, control: AnyView(c), below: below)
+        RgRow(id: id, title: t("setting.\(id).label"), help: help ?? plain(t("setting.\(id).help")), later: later, control: AnyView(c), below: below)
     }
     func choice(_ id: String, _ i: Int?, later: Bool = false, help: String? = nil, _ set: @escaping (Int) -> Void) -> RgRow {
         row(id, RgChoice(label: rg("setting.\(id).label"), titles: RgWords.values(id), selection: i, choose: set), help: help, later: later)
@@ -511,8 +516,8 @@ struct RgKeyboards: View {
     private func screen(typed: String, dark: Bool = false, @ViewBuilder _ keys: () -> some View) -> some View {
         let shape = RoundedRectangle(cornerRadius: 14 * u, style: .circular), field = RoundedRectangle(cornerRadius: 7 * u, style: .circular)
         return ZStack(alignment: .top) {
-            KN.color(0x0B1016)
-            if !dark, let i = KNImages.shared.image("exemple-pro") { Image(decorative: i, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).frame(height: 172 * u) }
+            // En surimpression : plus large que son cadre, l'image le poussait sur le voisin.
+            KN.color(0x0B1016).overlay { if !dark, let i = KNImages.shared.image("exemple-pro") { Image(decorative: i, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) } }.clipped()
             KN.color(0x05070A, 0.66)
             HStack(spacing: 3 * u) {
                 if !typed.isEmpty { KNText(typed, .custom(15, weight: 620, leading: 1, mono: true), color: KN.color(0xE3EDF0), maxLines: 1).fixedSize() }
@@ -791,6 +796,7 @@ private struct RgGuestsPage: View {
                             RgIconButton(icon: .non, label: rg("guests.retirer") + " " + g.name) { desk.act(.guestOut(g.id)) }
                         }
                     }
+                    .padding(.vertical, g.pending ? 8 * u : 0)
                     .frame(minHeight: 61 * u).padding(.bottom, 1).overlay(alignment: .bottom) { kn.line.frame(height: 1) }
                 }
                 KNButton(rg("guests.arreter"), size: .small) { desk.act(.shareStop) }.frame(maxWidth: .infinity, minHeight: 62 * u, alignment: .trailing)
@@ -907,6 +913,7 @@ extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? sel
 /// La semaine des habitués : à quelles heures l'ordinateur leur est prêté.
 private struct RgFriends: View {
     let desk: ComputerDesk
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -925,11 +932,11 @@ private struct RgFriends: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 20 * u) {
+            (phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12 * u)) : AnyLayout(HStackLayout(alignment: .top, spacing: 20 * u))) {
                 VStack(alignment: .leading, spacing: 3 * u) { RgTitle(rg("pret.semaine")); KNText(rg("pret.semaineT"), .custom(15), color: kn.muted) }.frame(maxWidth: .infinity, alignment: .leading)
                 KNButton(rg("pret.ami"), icon: .plus, size: .small) { desk.act(.admin) }
             }
-            HStack(alignment: .top, spacing: 8 * u) {
+            HStack(alignment: .top, spacing: (phone ? 4 : 8) * u) {
                 ForEach(0..<7, id: \.self) { d in
                     let list = slots(d), name = rg("pret.jours.\(d)")
                     VStack(spacing: 7 * u) {
@@ -945,7 +952,7 @@ private struct RgFriends: View {
                         .frame(height: 92 * u)
                         .background(kn.band).clipShape(RoundedRectangle(cornerRadius: 6 * u, style: .circular))
                         .overlay { RoundedRectangle(cornerRadius: 6 * u, style: .circular).strokeBorder(kn.line, lineWidth: 1) }
-                        KNText(list.first?.words ?? " ", .custom(13.5), color: kn.muted, maxLines: 1, align: .center)
+                        KNText(list.first?.words ?? " ", .custom(phone ? 12 : 13.5), color: kn.muted, maxLines: phone ? 3 : 1, align: .center)
                     }
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: name + ", " + list.map(\.words).joined(separator: ", ")))
@@ -965,6 +972,7 @@ private struct RgVideosPage: View {
     let desk: ComputerDesk
     @State private var asked: String?
     @State private var folder: String?
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -1013,7 +1021,7 @@ private struct RgVideosPage: View {
             HStack(spacing: 8 * u) {
                 Group { if let p = f.any("picture") as? String { KNImage(p).scaledToFill() } else { KNIcon(.recordings, side: 26 * u, color: kn.muted) } }
                     .frame(width: 96 * u, height: 54 * u).background(kn.surface).clipShape(RoundedRectangle(cornerRadius: 6 * u, style: .circular)).padding(.trailing, 10 * u)
-                VStack(alignment: .leading, spacing: 0) { KNText(title, .strong(), maxLines: 1); RgSmall(desk.downloads[name] ?? detail) }.frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 0) { KNText(title, .strong(), maxLines: phone ? 3 : 1); RgSmall(desk.downloads[name] ?? detail) }.frame(maxWidth: .infinity, alignment: .leading)
                 if desk.downloads[name] != nil { RgIconButton(icon: .non, label: rg("videos.annuler") + ", " + title) { desk.act(.stopDownload(name)) } } else {
                     RgIconButton(icon: .lire, label: rg("videos.lire") + ", " + title) { desk.act(.play(name)) }
                     RgIconButton(icon: .telecharger, label: rg("videos.telecharger") + ", " + title) { desk.act(.download(name)) }

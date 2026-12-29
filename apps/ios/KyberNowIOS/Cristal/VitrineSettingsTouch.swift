@@ -12,10 +12,13 @@ struct TouchVitrineSettings {
     var test: AutoTestFacts?
     var picture: CGImage?
 
-    /// Où la page est défilée, quand ce n'est pas comme au Mac.
+    /// Où la maquette est défilée (`defile` de ses relevés) ; ailleurs, en haut.
     private static let places: [String: CGFloat] = [
-        "image.2": 600, "image.3": 1200, "image.4": 1800, "image.5": 2350, "commandes.2": 500, "apps.2": 500, "pret.2": 500,
-        "image.perso": 0, "commandes.des-jeux": 0, "commandes.du-bureau": 0, "apps.toutes": 500,
+        "apps.2": 500, "apps.bas": 1059, "apps.cache": 402, "apps.toutes": 703, "commandes.2": 500, "commandes.bas": 565, "commandes.manette": 63, "connexion.bas": 249,
+        "ecrans.bas": 401, "image.2": 600, "image.3": 1200, "image.30": 2174, "image.4": 1800, "image.5": 2350, "image.agrandi": 2388, "image.agrandir": 1596,
+        "image.bas": 2627, "image.cable": 227, "image.debit": 765, "image.etire": 2388, "image.exces": 1293, "image.faible": 765, "image.fiable": 1179, "image.fiable.2": 1769,
+        "image.limite": 1232, "image.net": 787, "image.pyrowave": 569, "image.relais": 1227, "image.relais.2": 1209, "image.standard": 991, "image.sur": 1476, "invites.accepte.bas": 78,
+        "pret.2": 500, "pret.bas": 563, "veille.bas": 158,
     ]
 
     @MainActor static func scene(_ full: String, _ d: VitrineData) -> TouchVitrineSettings? {
@@ -33,7 +36,7 @@ struct TouchVitrineSettings {
         if ["image.4", "image.5"].contains(id) { id = "image" }
         if id == "pret.2" { id = "pret" }
         guard var p = VitrineReglages.pose(id, d, phone: true) else { return nil }
-        if let place { p.scroll = .by(place) } else if id.hasPrefix("image."), !id.hasSuffix(".bas") { p.scroll = .by(0) }
+        p.scroll = .by(place ?? 0)
         return .init(pose: p, section: id.hasPrefix("recherche") ? nil : p.section.rawValue)
     }
 }
