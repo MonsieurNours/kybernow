@@ -110,7 +110,6 @@ impl Ui {
     pub fn case_sleep(&mut self) {
         let facts = self.case.take().map(|c| c.facts).unwrap_or_default();
         self.case = Some(Case { now: Now::Asleep, facts, since: self.now, ..Case::default() });
-        self.sound("back");
     }
 
     /// Ce que l'app sait a changé ; la page reste, le foyer aussi s'il existe encore.
@@ -126,7 +125,6 @@ impl Ui {
             _ => false,
         };
         if arrived && c.keyboard.is_none() && let Now::Setup(s) = c.now {
-            self.sound("key");
             let id = first(s, &self.case.as_ref().unwrap().facts);
             self.want = Some(format!("[data-id={id}]"));
         }
@@ -247,7 +245,7 @@ if let Some((h, t)) = &c.ghost {
     pub(super) fn case_event(&mut self, e: Event, win: &mut Window) {
         let Some(c) = &self.case else { return };
         if c.now == Now::Asleep {
-            if matches!(e, Event::Down(..) | Event::Key { .. } | Event::Choose(_)) { self.sound("lamp"); self.case_order("reveille", "") }
+            if matches!(e, Event::Down(..) | Event::Key { .. } | Event::Choose(_)) { self.case_order("reveille", "") }
             return;
         }
         match e {
@@ -308,7 +306,6 @@ if let Some((h, t)) = &c.ghost {
     }
 
     fn case_back(&mut self, win: &mut Window) {
-        self.sound("back");
         let Some(c) = &mut self.case else { return };
         let typing = c.keyboard.take().is_some();
         if typing || c.sure.take().is_some() {

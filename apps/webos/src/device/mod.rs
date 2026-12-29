@@ -27,10 +27,12 @@ mod ndl;
 mod pads;
 mod playstation;
 pub mod sdl;
+mod sounds;
 mod session;
 mod system;
 mod titles;
 
+use kybernow_ui::sons::Around;
 use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -348,7 +350,14 @@ pub fn run(args: &[String]) {
     let mut last_slow_draw = Instant::now();
     let mut last_offers = Instant::now() - Duration::from_secs(60);
 
+    let mut interface = sounds::start();
+
     while !quit {
+        let mut said = front.sounds();
+        if std::mem::take(&mut app.clap) { said.push("clap") }
+        // Rien ne dit qu'un téléviseur accepte deux sorties : dès la connexion, la sienne est à la session.
+        interface.around(Around { on: app.store.app.sounds, session: app.session.is_some(), microphone: false, taken: app.session.is_some() });
+        said.into_iter().for_each(|s| interface.say(s));
         // Animations : l'arrivée en session, les capsules, les vibrations d'essai. La session d'un ordinateur a ses commandes de
         // la 0.90 : elles disent elles-mêmes quand il leur faut une autre image, et rien ne se relit tant que rien ne change.
         let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());

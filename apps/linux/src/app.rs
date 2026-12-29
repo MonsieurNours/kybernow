@@ -2950,6 +2950,10 @@ pub struct App {
     history: Vec<SessionId>,
     next_session: SessionId,
     pub toast: Option<(String, Instant)>,
+    /// L'enregistrement demandé ici a vraiment commencé : « Clap », une fois.
+    pub clap: bool,
+    /// La touche en cours vient d'une manette, pas du clavier.
+    pub by_pad: bool,
     pub version: &'static str,
     pub update: UpdateState,
     /// L'écran d'où l'on vient (Réglages et Manettes ouverts depuis la session).
@@ -3283,6 +3287,8 @@ impl App {
             history: Vec::new(),
             next_session: 1,
             toast: None,
+            clap: false,
+            by_pad: false,
             version: env!("CARGO_PKG_VERSION"),
             update: UpdateState::Unknown,
             back_to: Screen::Home,
@@ -6881,12 +6887,14 @@ impl App {
     /// en avis bref (« PyroWave et AV1 ne s'enregistrent pas : passez en HEVC ou H.264. »…).
     pub fn recording_reply(&mut self, id: SessionId, r: Result<Option<RecordingUi>, String>) {
         let Some(s) = self.session_by_mut(id) else { return };
-        s.recording_busy = false;
+        let running = |s: &SessionUi| s.recording.as_ref().is_some_and(|r| r.active);
+        let asked = std::mem::take(&mut s.recording_busy) && !running(s);
         match r {
             Ok(Some(state)) => s.recording = Some(state),
             Ok(None) => {}
             Err(text) => s.notice = Some((text, Instant::now())),
         }
+        if asked && running(s) { self.clap = true }
     }
 
     /// Une session montre l'enregistrement en cours dans un dessin qui bouge (barre ouverte, menu) : la fenêtre se

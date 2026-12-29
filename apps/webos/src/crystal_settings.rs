@@ -518,6 +518,7 @@ pub fn settings(app: &App) -> AppSettings {
             a("comptes", "accounts", account_rows(app)),
             a("general", "reglages", vec![
                 Some(Row::choice("langue", at(&LANGUAGES, &app.store.app.language.as_str())).values(languages).named(tr("Langue", "Language"), tr("Auto : celle du téléviseur", "Auto: the TV's"))),
+                Some(Row::switch("sons", app.store.app.sounds)),
                 Some(Row::action("accueil")),
             ]),
             a("appareil", "tv", vec![
@@ -741,6 +742,10 @@ pub fn set_app(app: &mut App, key: &str, v: &Value) -> Vec<Action> {
         "langue" => {
             app.store.app.language = LANGUAGES[i.min(2)].into();
             vec![Action::Language, Action::Save]
+        }
+        "sons" => {
+            app.store.app.sounds = i == 1;
+            vec![Action::Save]
         }
         "rappel" => {
             app.store.app.shortcuts_reminder = i == 1;

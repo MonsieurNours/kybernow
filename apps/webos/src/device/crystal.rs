@@ -133,6 +133,10 @@ impl Front {
         changed || self.stale || (self.on || self.crystal.live.waits()) && passed >= READS || self.crystal.ui.next() <= passed.as_secs_f64() * 1000.0
     }
 
+    pub fn sounds(&mut self) -> Vec<&'static str> {
+        std::mem::take(&mut self.crystal.sounds)
+    }
+
     /// Une des quatre touches qui ouvrent et ferment le menu, enfoncée ou relâchée.
     pub fn combo(&mut self, which: u8, down: bool) {
         let Some(i) = [9, 10, 6, 4].iter().position(|b| *b == which) else { return };
