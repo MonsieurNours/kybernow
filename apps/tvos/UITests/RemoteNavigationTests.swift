@@ -643,9 +643,11 @@ final class RemoteNavigationTests: XCTestCase {
     /// Volet « Adresse » : taper l'adresse au clavier de l'écran ne ramène pas au premier volet.
     func testAddressFormSurvivesKeyboard() {
         let app = launch(["-screen", "add"])
-        XCTAssertTrue(app.buttons["Adresse"].waitForExistence(timeout: 5) || app.staticTexts["Adresse"].waitForExistence(timeout: 1))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Adresse")).firstMatch.waitForExistence(timeout: 8))
         sleep(1)
-        for _ in 0..<3 { remote.press(.down) }
+        // Un appui peut se perdre quand la machine est chargée : on regarde où l'on est.
+        for _ in 0..<6 where !focused(app).label.hasPrefix("Adresse") { remote.press(.down); usleep(400_000) }
+        XCTAssertTrue(focused(app).label.hasPrefix("Adresse"), focused(app).label)
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["Son adresse et son port"].waitForExistence(timeout: 3))
         remote.press(.right)
