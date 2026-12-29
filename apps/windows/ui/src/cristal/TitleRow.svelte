@@ -81,7 +81,7 @@
   <section class="titles" class:off aria-label={view.heading}>
     <div class="head">
       <h2>{view.heading}</h2>
-      <p class="kn-second" role="status">{off ? h(planned ? 'prevu' : 'eteint', { t: planned?.name ?? '', n: name }) : ''}</p>
+      <p class="kn-second" role="status">{off && view.can_launch ? h(planned ? 'prevu' : 'eteint', { t: planned?.name ?? '', n: name }) : ''}</p>
       <Button kind="bare" size="small" end="suite" bind:el={all} aria-haspopup="dialog" onclick={onall}>{h('tout')}</Button>
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

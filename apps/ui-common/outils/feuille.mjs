@@ -19,5 +19,7 @@ function tri(css){let o='',i=0;while(i<css.length){const a=css.indexOf('{',i);if
   if(tete[0]==='@')continue;
   const s=coupe(tete,',').map(x=>x.trim()).filter(x=>GARDE.test(x)||!AILLEURS.test(x));if(s.length)o+=`${s.join(',')}{${corps.trim()}}\n`}return o}
 const mouv=readFileSync(join(C,'mouvement.js'),'utf8').split('st.textContent=`')[1].split('`')[0];
+// Les facettes des symboles, dessinées une par une dans les logos.
+const FA=join(ICI,'../styles/facettes.json'),facettes=readFileSync(join(C,'moteur.js'),'utf8').match(/^const FACETTES=(\{.*\});?$/m)[1]+'\n';
 const texte='/* Produit par outils/feuille.mjs depuis docs/refonte-0.90/cristal : ne pas retoucher à la main. */\n'+tri(sans([...FEUILLES.map(f=>readFileSync(join(C,f+'.css'),'utf8')),mouv].join('\n')));
-if(process.argv.includes('--verifie')){if(readFileSync(F,'utf8')!==texte){console.error('styles/cristal.css est périmée : node apps/ui-common/outils/feuille.mjs');process.exit(1)}}else{writeFileSync(F,texte);console.log(F,(texte.length/1024).toFixed(0)+' Ko')}
+if(process.argv.includes('--verifie')){if(readFileSync(F,'utf8')!==texte||readFileSync(FA,'utf8')!==facettes){console.error('styles/cristal.css est périmée : node apps/ui-common/outils/feuille.mjs');process.exit(1)}}else{writeFileSync(F,texte);writeFileSync(FA,facettes);console.log(F,(texte.length/1024).toFixed(0)+' Ko')}

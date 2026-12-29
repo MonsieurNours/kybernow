@@ -255,6 +255,12 @@ pub fn shows(f: &FontSpec, c: char) -> bool {
     c.is_ascii() || matches!(c, '\u{200C}' | '\u{200D}' | '\u{202F}' | '\u{AD}') || !silent(c) && (face(key(f)).face.glyph_index(c).is_some() || fallback(c) != 0)
 }
 
+/// Reste-t-il quelque chose à lire de ce texte sur cet appareil ? Faux : aucune de ses lettres n'a de police.
+pub fn readable(t: &str) -> bool {
+    let f = FontSpec { mono: false, size: 16.0, weight: 400.0, width: 100.0, slant: 0.0, tabular: false };
+    t.chars().any(|c| c.is_ascii_graphic() || !c.is_whitespace() && !c.is_ascii() && !silent(c) && shows(&f, c))
+}
+
 thread_local! {
     static GRID: std::cell::Cell<f32> = const { std::cell::Cell::new(1.0) };
 }
@@ -591,6 +597,7 @@ mod tests {
     fn sans_aucune_police_du_systeme() {
         FOUND.with_borrow_mut(|f| f.files = Some(Vec::new()));
         names();
+        assert!(readable("Salon 🎮") && readable("Été") && !readable("🎮") && !readable("居間") && !readable(" "));
         assert_eq!((read("Salon 🎮 PC"), read("🎮 PC"), read("PC 🎮"), read("PC 居間")), ("Salon PC".into(), "PC".into(), "PC".into(), "PC".into()));
     }
 
