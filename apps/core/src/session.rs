@@ -7756,7 +7756,7 @@ mod tests {
         assert_eq!(rec.follow.lock().unwrap().last(), Some(&question));
         assert_eq!(question.text(Lang::Fr).unwrap().matches('.').count(), 3, "chaque raison a sa phrase");
         assert_eq!(FollowNotice::Cleared.text(Lang::Fr), None);
-        assert_eq!((question.title(Lang::Fr).unwrap(), question.buttons(Lang::En)), ("Adapter l’écran à cette fenêtre ?".into(), vec!["Keep".to_string(), "Match".into()]));
+        assert_eq!((question.title(Lang::Fr).unwrap(), question.buttons(Lang::En)), ("Adapter l’écran à cette fenêtre\u{202f}?".into(), vec!["Keep".to_string(), "Match".into()]));
         assert_eq!(FollowNotice::Offer { size: WINDOW }.buttons(Lang::Fr), ["Adapter l’écran"]);
         // En direct, l'enregistrement et les invités suivent : rien à demander.
         let (mut w, _) = follower(true);

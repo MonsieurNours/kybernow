@@ -3558,12 +3558,20 @@ mod tests {
         assert_eq!(sim.screen.lock().unwrap().mode_fixes, fixes);
         // GNOME rend encore l'ancienne taille et rallume un écran : la veille attend.
         assert_eq!(m.resize("mac", Mode { width: 1600, ..FENETRE }).unwrap(), Some(Resize::Changed(Mode { width: 1600, ..FENETRE })));
-        let (fixes, built) = (sim.screen.lock().unwrap().mode_fixes, sim.screen.lock().unwrap().isolations);
-        sim.screen.lock().unwrap().mode = Some(FENETRE);
-        sim.screen.lock().unwrap().others = 1;
+        // Remises du mode et isolements, sous un seul verrou.
+        let done = || {
+            let screen = sim.screen.lock().unwrap();
+            (screen.mode_fixes, screen.isolations)
+        };
+        let before = done();
+        {
+            let mut screen = sim.screen.lock().unwrap();
+            screen.mode = Some(FENETRE);
+            screen.others = 1;
+        }
         m.watch_tick(Instant::now());
         m.watch_tick(Instant::now() + Duration::from_secs(3));
-        assert_eq!((sim.screen.lock().unwrap().mode_fixes, sim.screen.lock().unwrap().isolations), (fixes, built));
+        assert_eq!(done(), before);
         assert!(m.resize("mac", FENETRE).unwrap().is_some());
         sim.screen.lock().unwrap().others = 0;
         let built = sim.screen.lock().unwrap().isolations;
