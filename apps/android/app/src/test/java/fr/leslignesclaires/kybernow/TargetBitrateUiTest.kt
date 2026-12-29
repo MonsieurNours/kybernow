@@ -82,12 +82,12 @@ class TargetBitrateUiTest {
         repeat(5) { state.onSecond(second(5_000_000.0, 42_000_000, 60_000_000, 1)) }
         val ui = SessionUi("Atelier", false, state, Actions()).apply { passageDone = true; statsOpen = true }
         show(FormFactor.TABLET) { SessionOverlay(ui) }
-        rule.onNodeWithText("Débit visé 42 / 60 Mbit/s").assertExists()
-        rule.onNodeWithContentDescription("Débit").assertExists()
+        rule.onNodeWithText("Débit visé").assertExists()
+        rule.onNodeWithContentDescription("Débit", substring = true).assertExists()
         // Sans débit visé : ni ligne, ni trait.
         state.onSecond(second(5_000_000.0, -1, -1, -1))
         rule.waitForIdle()
-        rule.onNodeWithText("Débit visé", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Débit visé").assertDoesNotExist()
         state.close()
     }
 

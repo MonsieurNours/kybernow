@@ -153,6 +153,15 @@
   {"apps": ["windows"], "ecrans": "session.bureau.etat.ecran.retire,session.bureau.etat.directe.relais", "sel": "[data-vif=ms]", "raison": "mesure tirée au sort chaque seconde"},
   {"apps": ["windows"], "ecrans": "mouvement.panneau.change@100", "sel": ".ks-seg>i", "raison": "repère que la maquette mesure pendant que la surface change de taille ; posé, il se compare à 180 ms"},
   {"apps": ["windows"], "ecrans": "session.bureau.pan.preter", "rect": [985, 262, 140, 52], "raison": "repère posé un point entier plus loin : la maquette l'a mesuré pendant que la surface changeait de taille"},
-  {"apps": ["windows"], "ecrans": "session.pastille.etat.faible", "sel": ".ks-bs", "raison": "signe photographié à la fin de son entrée ; il se compare dans session.pastille.etat.enregistrement"}
+  {"apps": ["windows"], "ecrans": "session.pastille.etat.faible", "sel": ".ks-bs", "raison": "signe photographié à la fin de son entrée ; il se compare dans session.pastille.etat.enregistrement"},
+  {"apps": ["androidtv"], "ecrans": "tv.accueil.mac", "rect": [0, 0, 1920, 1080], "raison": "maquette photographiée 202 points trop bas : le navigateur a fait défiler la page pour montrer l'ordinateur choisi. Même écran que tv.accueil, avec d'autres données"},
+  {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "*.connexion,*.c1,*.c2,*.c3", "sel": ".cx-lu", "raison": "lueur dans la coupe, photographiée entre deux passages : la maquette en garde un reste, le moteur du bloc n'en dessine pas"},
+  {"apps": ["android", "android-tablette"], "ecrans": "ajouter.*,bienvenue.*,compte.*,pret.*,session.*,phoneset.*,tvset.*,demarrage.*", "sel": ".p-stat", "raison": "barre d'état du système"},
+  {"apps": ["android", "android-tablette"], "ecrans": "ajouter.*,bienvenue.*,compte.*,pret.*,session.*,phoneset.*,tvset.*,demarrage.*", "sel": ".p-indic", "raison": "trait d'accueil du système"},
+  {"apps": ["android"], "ecrans": "phone.*,bienvenue.tel.*", "rect": [0, 616, 390, 24], "raison": "l'ombre des jaquettes est coupée net dans la maquette par le bord de sa rangée, ce qui se voit en clair ; l'app la laisse finir"},
+  {"apps": ["androidtv"], "ecrans": "tv.vide,tv.lecture,tv.eteint*,tv.muet*,tv.ami,tv.invite,tv.travail,bienvenue.tele.*", "rect": [60, 60, 640, 550], "raison": "bloc droit alors que « Se connecter » a le focus : ces poses n'ont pas rejoué le mouvement ; tv.accueil, qui le tourne vers le bouton, fait foi"},
+  {"apps": ["androidtv"], "ecrans": "bienvenue.tele.*", "sel": ".t-haut", "raison": "ancienne rangée du haut ; tv.accueil fait foi"},
+  {"apps": ["androidtv"], "ecrans": "bienvenue.tele.*", "rect": [0, 975, 1920, 105], "raison": "la rangée des autres ordinateurs et la légende manquent dans cette suite ; tv.accueil fait foi"},
+  {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "phone.*,tv.*,bienvenue.*,session.*", "sel": ".jq b", "raison": "lettrage des jaquettes : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"}
  ]
 }

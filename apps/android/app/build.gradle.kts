@@ -17,6 +17,8 @@ val kyberNowVersion: String = rootDir.resolve("../Cargo.toml").readLines()
     .substringAfter('"').substringBefore('"')
 val versionParts = kyberNowVersion.split('.').map { it.toIntOrNull() ?: 0 }
 
+val repository: File = rootDir.resolve("../..").canonicalFile
+
 android {
     namespace = "fr.leslignesclaires.kybernow"
     compileSdk = 36
@@ -31,6 +33,9 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         // Mises à jour par GitHub (update/Updates.kt) : oui partout, sauf la version Google Play.
         buildConfigField("boolean", "SELF_UPDATE", "true")
+        // Les liens que l'app ouvre (« kybernow://… ») : à part pour l'APK d'essai, sinon Android demanderait laquelle ouvrir.
+        buildConfigField("String", "LINK", "\"kybernow\"")
+        manifestPlaceholders["link"] = "kybernow"
         // APK d'essai (scripts/release-apk.sh --essai) : son nom dans « À propos » et au journal ; vide partout ailleurs.
         val trial = System.getenv("KYBERNOW_ESSAI").orEmpty().filter { it.isLetterOrDigit() || it in " .-_" }
         buildConfigField("String", "TRIAL", "\"$trial\"")
@@ -63,6 +68,19 @@ android {
             matchingFallbacks += "release"
             buildConfigField("boolean", "SELF_UPDATE", "false")
         }
+        // APK d'essai de la 0.90 (./gradlew :app:assembleEssai) : la publication, sous un autre identifiant et un autre nom
+        // (src/essai/), pour s'installer à côté de l'app. Jamais publié ; signé par la clé de débogage.
+        create("essai") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            applicationIdSuffix = ".essai"
+            versionNameSuffix = "-essai-0.90"
+            buildConfigField("String", "LINK", "\"kybernow-essai\"")
+            manifestPlaceholders["link"] = "kybernow-essai"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+            ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        }
     }
 
     compileOptions {
@@ -81,6 +99,41 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+}
+
+/** Rassemble des fichiers du dépôt dans un dossier de l'app : textes, bloc, symboles. */
+abstract class Gather : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY) abstract val from: ConfigurableFileCollection
+    /** « dossier de l'app » → fichiers, par leur nom. */
+    @get:Internal abstract val plan: MapProperty<String, List<File>>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction fun gather() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        for ((dir, files) in plan.get()) for (f in files) f.copyTo(out.resolve(dir).resolve(f.name), overwrite = true)
+    }
+}
+
+fun webp(dir: String) = repository.resolve("brand/v3/produits/$dir").listFiles { f -> f.extension == "webp" }.orEmpty().sorted()
+val screens = repository.resolve("apps/core/src/i18n/ecrans")
+val knAssets by tasks.registering(Gather::class) {
+    plan.set(mapOf(
+        "ecrans" to listOf("link", "session", "settings", "games", "linkos").flatMap { d -> listOf("fr", "en").map { screens.resolve("$d.$it.json") } },
+        // Le bloc : textures de 960 pixels, et de 480 sur un téléviseur ; les images fixes servent aux deux.
+        "bloc" to webp("plongee/textures/960") + webp("plongee/images") + webp("stele"),
+        "bloc480" to webp("plongee/textures/480"),
+    ))
+    from.from(plan.map { it.values.flatten() })
+}
+val knResources by tasks.registering(Gather::class) {
+    val drawables = repository.resolve("brand/v3/produits/android/res/drawable")
+    plan.set(mapOf("drawable" to drawables.listFiles { f -> f.name.startsWith("kn_mark_link_") || f.name.startsWith("kn_mark_kybernow_") || f.name.startsWith("kn_logo_") }.orEmpty().sorted()))
+    from.from(plan.map { it.values.flatten() })
+}
+androidComponents.onVariants { v ->
+    v.sources.assets?.addGeneratedSourceDirectory(knAssets, Gather::outputDir)
+    v.sources.res?.addGeneratedSourceDirectory(knResources, Gather::outputDir)
 }
 
 kotlin {
@@ -113,7 +166,7 @@ dependencies {
 }
 
 // Sans libkybernow.so l'app s'installe mais meurt au lancement
-// (UnsatisfiedLinkError) : on refuse de construire.
+// (UnsatisfiedLinkError) : on refuse d'assembler un APK. Compiler et lancer les essais JVM (la CI) n'en a pas besoin.
 val checkNativeLibrary by tasks.registering {
     val jniLibs = layout.projectDirectory.dir("src/main/jniLibs")
     doLast {
@@ -127,7 +180,7 @@ val checkNativeLibrary by tasks.registering {
         logger.lifecycle("libkybernow.so : ${found.sorted().joinToString(", ")}")
     }
 }
-tasks.named("preBuild") { dependsOn(checkNativeLibrary) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") && "Test" !in it.name }.configureEach { dependsOn(checkNativeLibrary) }
 
 roborazzi {
     outputDir.set(file("screenshots"))
