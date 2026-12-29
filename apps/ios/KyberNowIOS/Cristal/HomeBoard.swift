@@ -118,7 +118,8 @@ struct HomeBoard {
         }.map { tile($0.element) }
     }
 
-    private func tile(_ item: Item) -> HomeTile {
+    /// Un ordinateur, une console ou une trouvaille, pour une rangée.
+    func tile(_ item: Item) -> HomeTile {
         let choose = { app.choose(item.id) }
         switch item {
         case let .computer(h):

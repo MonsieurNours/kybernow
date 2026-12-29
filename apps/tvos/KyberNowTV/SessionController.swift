@@ -21,10 +21,6 @@ import SwiftUI
 import UIKit
 
 final class SessionController: SessionModel {
-    /// Le passage (les deux moitiés de l'accueil) est dans la hiérarchie :
-    /// jusqu'à la fin de son ouverture, puis retiré pour laisser la couche
-    /// Metal seule à l'écran (voir SessionView).
-    @Published private(set) var passageShown = true
     @Published private(set) var menuOpen = false
     /// Mesures de chaque seconde, dans un objet à part : seul le menu les
     /// observe ; menu fermé, la vue de session n'est plus recalculée chaque seconde.
@@ -46,6 +42,29 @@ final class SessionController: SessionModel {
     private var hdrObservers: [NSObjectProtocol] = []
     /// Des critères d'affichage ont été donnés au téléviseur (à retirer à la fin).
     private var displayCriteriaSet = false
+
+    // MARK: Le bloc et ses pages (Cristal/Stage.swift)
+
+    /// La scène de l'app : le bloc s'ouvre sur l'image, et se referme sur elle.
+    private var stage: StageDirector? { AppModel.shared?.stage }
+    /// L'échec affiché, et quoi faire.
+    @Published private(set) var problem: SessionProblem?
+    /// Les trois étapes de la connexion (docs/plongee.md, « Les étapes ») : un
+    /// objet par connexion ; le trait du bloc les suit tout seul.
+    private lazy var steps: CrystalSteps = {
+        let s = CrystalSteps(.computer, block: stage?.driver.block, reduced: UIAccessibility.isReduceMotionEnabled)
+        s.onStep = { [weak self] m in
+            guard let self, case .steps = self.stagePage else { return }
+            UIAccessibility.post(notification: .announcement, argument: ConnectionSteps.spoken(m, first: self.firstStep))
+        }
+        return s
+    }()
+    /// L'accueil d'où l'on part montrait ses titres : le bloc y est plus haut.
+    private(set) var stageTitles = false
+    /// La Station a redémarré pendant cette connexion.
+    private var restartedStation = false
+    /// Ce que montre le bloc pour l'ordinateur d'un autre, qui n'est pas dans la liste.
+    let sceneID = UUID()
 
     private let onFinish: (SessionController) -> Void
     private var routeObserver: NSObjectProtocol?
@@ -319,10 +338,6 @@ final class SessionController: SessionModel {
         KyberLog.app.notice("téléviseur : \(rate) Hz\(hdr ? ", HDR10" : "", privacy: .public) demandés ; \(HDRDisplay.describeTV(window), privacy: .public)")
     }
 
-    /// La première image : aucune capsule à l'arrivée (les mesures sont dans
-    /// le menu), le passage quitte la hiérarchie une fois ouvert.
-    override func revealed() { dismissPassage() }
-    override var revealDuration: Double { 1.5 }
     /// La liste des raccourcis (docs/link-ui.md, « Raccourcis ») : la
     /// télécommande toujours, une manette branchée, Retour et la combinaison
     /// tels que réglés ; face à une Station Mac, ses touches.
@@ -339,14 +354,6 @@ final class SessionController: SessionModel {
     override func openAutoTestAfterSession() {
         AppModel.current?.autoTest.openAfterSession(host)
         closeMenu()
-    }
-
-    /// Le passage a fini de s'ouvrir (1,5 s) : il quitte la hiérarchie.
-    private func dismissPassage() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in
-            guard let self, self.revealedAt != nil else { return }
-            self.passageShown = false
-        }
     }
 
     /// Les droits de l'invité ont changé (`SessionModel`) : le clavier et la
@@ -384,6 +391,134 @@ final class SessionController: SessionModel {
             engine.cameraOn(id: id, resolution1080: host.settings.camera1080)
         } else {
             engine.cameraOff()
+        }
+    }
+
+    // MARK: - Le bloc et ses pages
+
+    override var entersOnPicture: Bool { true }
+
+    /// Ce que le cœur annonce fait avancer les étapes, dans un sens ou dans l'autre.
+    override func stepChanged() {
+        guard revealedAt == nil else { return }
+        if stationRestarting {
+            restartedStation = true
+            return steps.at(.restarting)
+        }
+        switch phase {
+        case .preparing: steps.at(.preparing)
+        case .connecting: steps.at(.connecting)
+        case .starting: steps.at(.firstImages)
+        default: break
+        }
+    }
+
+    /// La première image est affichée, sous le bloc : il s'ouvre et l'on y entre.
+    override func revealed() {
+        steps.picture()
+        stage?.enter(video: videoArea) { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
+    }
+
+    /// Où l'image se montre dans la fenêtre, en points : entière, centrée, bandes noires comprises.
+    private var videoArea: CGRect {
+        let area = streamView.window?.bounds ?? streamView.bounds, m = streamMode
+        guard !external, area.width > 0, m.width > 0, m.height > 0 else { return area }
+        let k = min(area.width / CGFloat(m.width), area.height / CGFloat(m.height))
+        let w = CGFloat(m.width) * k, h = CGFloat(m.height) * k
+        return CGRect(x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h)
+    }
+
+    /// La page à côté du bloc.
+    var stagePage: StagePage {
+        if let problem { return .problem(problem) }
+        guard revealedAt == nil else { return .none }
+        switch phase {
+        case .preparing, .connecting, .starting:
+            return .steps(ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep) { [weak self] in self?.end() })
+        default: return .none
+        }
+    }
+
+    /// La première étape, dite autrement pour l'ordinateur d'un ami.
+    private var firstStep: String? {
+        if case let .waiting(host)? = borrowFlow?.state { return LendText.waiting(host) }
+        return isBorrower ? LendText.preparing : nil
+    }
+
+    /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
+    private func showProblem(_ message: String) {
+        let home = SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() }
+        let again: () -> Void = { [weak self] in
+            guard let self else { return }
+            let host = self.host
+            self.dismissFailure()
+            AppModel.shared?.reconnect(host)
+        }
+        let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
+        steps.stop()
+        stage?.trouble()
+        if let text = shareEndText {
+            let join = HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary) { [weak self] in
+                self?.dismissFailure()
+                AppModel.shared?.join()
+            }
+            problem = .ended(name, sentence: text, lead: nil, actions: isWatching ? [home] : [join, home])
+            return
+        }
+        if isBorrower {
+            let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
+            if let text = lendEndText {
+                problem = .ended(name, sentence: text, lead: canComeBack ? LendText.comeBackHint : nil, actions: canComeBack ? [back, home] : [home])
+            } else {
+                problem = SessionProblem(name: name, title: Ecran.link("start.sessionStopped.theSessionStopped"), lead: canComeBack ? "\(reason) \(LendText.comeBackHint)" : String(reason),
+                                         actions: canComeBack ? [back, home] : [home], journal: true)
+            }
+            return
+        }
+        if isGuest {
+            problem = SessionProblem(name: name, title: String(localized: "La connexion a échoué"), lead: String(reason), actions: [home], journal: true)
+            return
+        }
+        if message == RelayFailure.accessOff.text(name: name) {
+            problem = .remoteOff(name, home: home)
+            return
+        }
+        problem = revealedAt != nil ? .stopped(name, reason: String(reason), again: again, home: home)
+            : restartedStation ? .noPicture(name, again: again, home: home)
+            : .failed(name, reason: String(reason), again: again, home: home)
+        guard revealedAt == nil, !restartedStation else { return }
+        if AppModel.shared?.offline == true {
+            problem = .offline(name, again: again, home: home)
+            return
+        }
+        // Répond-il encore ? Son état dit souvent la vraie raison.
+        Task { [weak self] in
+            guard let self else { return }
+            await self.store.refresh(self.host)
+            guard case .failed = self.phase, let s = self.store.status[self.host.id] else { return }
+            switch (s.online, s.problem) {
+            // En données mobiles, sans relais : il ne peut être que sur un autre réseau.
+            case (false, _) where self.host.account == nil && self.host.relayRoute == nil && AppModel.shared?.cellularOnly == true:
+                self.problem = .away(name, signIn: { [weak self] in
+                    self?.dismissFailure()
+                    AppModel.shared?.accounts.signInMain()
+                }, home: home)
+            case (false, _) where self.store.canWake(self.host):
+                self.problem = .asleep(name, wake: { [weak self] in
+                    guard let self else { return }
+                    self.store.wake(self.host)
+                    self.dismissFailure()
+                }, home: home)
+            case (false, _): self.problem = .silent(name, again: again, home: home)
+            case (true, .passwordRefused?), (true, .certificateChanged?):
+                let fix: () -> Void = { [weak self] in
+                    guard let self, let p = s.problem else { return }
+                    self.dismissFailure()
+                    AppModel.shared?.fix(p, of: self.host)
+                }
+                self.problem = s.problem == .passwordRefused ? .password(name, enter: fix, home: home) : .reinstalled(name, check: fix, home: home)
+            default: break
+            }
         }
     }
 
@@ -441,7 +576,7 @@ final class SessionController: SessionModel {
         if menuOpen {
             closeMenu()
         } else if case .failed = phase {
-            finish()
+            dismissFailure()
         } else if SessionRules.opensMenu(phase.stage) {
             // Reconnexion : le menu, d'où « Se déconnecter » sort.
             openMenu()
@@ -487,11 +622,9 @@ final class SessionController: SessionModel {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             guard let self else { return }
-            withAnimation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 1.5)) {
-                self.revealedAt = Date()
-                self.phase = .streaming
-            }
-            self.dismissPassage()
+            self.revealedAt = Date()
+            self.phase = .streaming
+            self.revealed()
             self.startedAt = Date().addingTimeInterval(-42 * 60)
             self.modeLabel = String(localized: "\(LinkFormat.dims(3840, 2160)) à \(60) Hz")
             var stats = VideoStats()
@@ -665,13 +798,20 @@ final class SessionController: SessionModel {
         GamepadBridge.shared.macKeys = false
         streamView.padMouse = false
         // Dernière image et statistiques (rien pour un visiteur).
-        recordEnd(last: engine?.snapshot(maxWidth: 1920), hdr: streamHDR)
-        withAnimation(.easeInOut(duration: 0.4)) {
-            phase = .ending
-            menuOpen = false
+        let last = engine?.snapshot(maxWidth: 1920), area = videoArea, entered = revealedAt != nil
+        recordEnd(last: last, hdr: streamHDR)
+        menuOpen = false
+        phase = .ending
+        steps.stop()
+        // L'image rentre dans le bloc, qui reprend sa place à l'accueil ; annulée avant elle, l'accueil revient tout de suite.
+        if entered {
+            stage?.leave(video: area, last: last) { [weak self] in self?.finish() }
+            tearDown()
+        } else {
+            tearDown()
+            stage?.cancel()
+            finish()
         }
-        tearDown()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.finish() }
     }
 
     override func finish() {
@@ -691,10 +831,9 @@ final class SessionController: SessionModel {
         padsWatch = nil
         GamepadBridge.shared.macKeys = false
         tearDown()
-        withAnimation(Theme.easeOut) {
-            menuOpen = false
-            phase = .failed(message)
-        }
+        menuOpen = false
+        phase = .failed(message)
+        showProblem(message)
     }
 
     /// Ce que `end()` et `fail()` défont tous les deux (avant, l'échec gardait

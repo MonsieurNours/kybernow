@@ -75,6 +75,35 @@ final class AppModel: ObservableObject {
     }
     /// Un avis bref sur l'accueil (« Ce lien d'invitation est illisible. »), effacé après 6 s.
     @Published private(set) var notice: String?
+    private(set) var noticeWarning = false
+    private(set) var noticeIcon = KN.Icon.ok
+    private var noticeCount = 0
+    /// Ce que montre l'accueil : lui-même, un mot de passe changé, une Station réinstallée.
+    @Published var homePage: HomePage = .home
+    /// « Tout voir », ouvert sur cet ordinateur.
+    @Published var allTitles: UUID?
+    /// Le menu du compte ; « Retirer », « Se déconnecter du compte » : à confirmer.
+    @Published var accountMenu = false
+    @Published var removing: HomeRemoval?
+    @Published var signingOut: KyberAccount?
+    /// Le bloc de cristal : né avec l'app, jamais pendant une session (docs/plongee.md).
+    let stage = StageDirector()
+    let titles = TitleStore()
+    /// Un titre choisi attend son ordinateur (Cristal/Modele.swift).
+    var plannedWatch: AnyCancellable?
+    #if DEBUG
+    /// Vitrine (Cristal/Vitrine.swift) : ce que la planche impose.
+    var demoLists: [UUID: String] = [:]
+    var demoHomeList: String?
+    var demoMenu: String?
+    @Published var vitrine: VitrinePage?
+    @Published var vitrineInstant: Double?
+    @Published var vitrineBanner: HomeBanner?
+    @Published var vitrineState: String?
+    @Published var vitrineFocus: String?
+    var vitrineHeader: Set<String> = []
+    var vitrineTile: HomeTile?
+    #endif
     /// Écran où revient le test des manettes (accueil ou réglages de l'app).
     var gamepadsReturn: Screen = .home
     /// Écran où revient « Réglage du HDR » (Réglages de l'app ou d'un ordinateur).
@@ -118,7 +147,7 @@ final class AppModel: ObservableObject {
     init() {
         #if DEBUG
         // Ordinateurs de démonstration : `-demo YES` (LinkUI.swift, `loadDemo`).
-        let demo = UserDefaults.standard.bool(forKey: "demo")
+        let demo = UserDefaults.standard.bool(forKey: "demo") || TVVitrine.on
         #else
         let demo = false
         #endif
@@ -158,9 +187,18 @@ final class AppModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.accounts.noteNetwork($0) }
             .store(in: &bag)
-        discovery.start()
+        // Une démonstration et la vitrine n'écoutent ni ne parlent au réseau.
+        if !demo { discovery.start() }
         selected = store.ordered.first?.id ?? playstation.consoles.first?.id
         Self.current = self
+        startTitles()
+        #if DEBUG
+        // La vitrine pose ses propres données (Cristal/Vitrine.swift).
+        if TVVitrine.on {
+            DispatchQueue.main.async { TVVitrine.run(self) }
+            return
+        }
+        #endif
         // Consoles : cherchées toutes les 3 s environ à l'accueil et à l'ajout.
         playstation.startSearching { [weak self] in
             guard let self else { return false }
@@ -169,6 +207,16 @@ final class AppModel: ObservableObject {
             default: return false
             }
         }
+
+        // « Associer », depuis l'accueil commun : l'écran de l'association.
+        playstation.$pairing
+            .compactMap { $0 }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] target in
+                self?.playstation.pairing = nil
+                self?.screen = .consolePair(PairRequest(hostID: target.hostID))
+            }
+            .store(in: &bag)
 
         // Le Top Shelf suit les ordinateurs, leur état et leurs images.
         store.objectWillChange.merge(with: store.imagery.objectWillChange)
@@ -315,18 +363,25 @@ final class AppModel: ObservableObject {
         #endif
     }
 
-    /// Un avis bref (le magasin des consoles, commun avec le Mac).
-    func show(_ text: String, warning: Bool = false) {
-        show(notice: text)
-    }
-
-    /// Un avis bref, par-dessus l'écran du moment.
-    func show(notice text: String) {
+    /// Un avis bref, en bas de l'écran du moment.
+    func show(_ text: String, warning: Bool = false, icon: KN.Icon = .ok) {
+        noticeWarning = warning
+        noticeIcon = warning ? .info : icon
         notice = text
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
-            if self?.notice == text { self?.notice = nil }
+        noticeCount += 1
+        let count = noticeCount
+        UIAccessibility.post(notification: .announcement, argument: text)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (warning ? 8 : 5)) { [weak self] in
+            // Un avis plus récent garde sa durée entière.
+            if let self, self.noticeCount == count { self.notice = nil }
         }
     }
+
+    func show(notice text: String) { show(text) }
+
+    #if DEBUG
+    func hideNotice() { notice = nil }
+    #endif
 
     /// « Réglage du HDR », seulement sur un téléviseur HDR.
     func showCalibration(from: Screen) {
@@ -427,7 +482,8 @@ final class AppModel: ObservableObject {
 
     // MARK: - Session
 
-    func connect(_ id: UUID, synced: Bool = false) {
+    /// `title` : le jeu ou l'app à ouvrir au début de la session.
+    func connect(_ id: UUID, title: GameTitle? = nil, synced: Bool = false) {
         guard session == nil, consoleSession == nil, let host = store.host(id) else { return }
         // Le droit « Regarder » seul : « Se connecter » n'est pas proposé, on regarde.
         if store.watchOnly(host) {
@@ -438,17 +494,16 @@ final class AppModel: ObservableObject {
         if !synced, let accounts = store.accounts, accounts.syncsBeforeSession(host) {
             Task {
                 await accounts.beforeSession(host)
-                connect(id, synced: true)
+                connect(id, title: title, synced: true)
             }
             return
         }
         selected = id
         let controller = SessionController(host: host, store: store) { [weak self] _ in
-            withAnimation(Theme.join) {
-                self?.session = nil
-                self?.screen = .home
-            }
+            self?.session = nil
+            self?.screen = .home
         }
+        controller.openedTitle = title
         session = controller
         screen = .session(id)
         controller.start()
@@ -461,10 +516,8 @@ final class AppModel: ObservableObject {
         guard session == nil, consoleSession == nil, let host = store.host(id) else { return }
         selected = id
         let controller = SessionController(watch: host, store: store) { [weak self] _ in
-            withAnimation(Theme.join) {
-                self?.session = nil
-                self?.screen = .home
-            }
+            self?.session = nil
+            self?.screen = .home
         }
         session = controller
         screen = .session(controller.host.id)
@@ -487,10 +540,8 @@ final class AppModel: ObservableObject {
             return
         }
         let controller = SessionController(guest: found, store: store) { [weak self] _ in
-            withAnimation(Theme.join) {
-                self?.session = nil
-                self?.screen = .home
-            }
+            self?.session = nil
+            self?.screen = .home
         }
         session = controller
         screen = .session(controller.host.id)
@@ -530,10 +581,8 @@ final class AppModel: ObservableObject {
     func openBorrowSession(_ source: BorrowSource) {
         guard session == nil else { return }
         let controller = SessionController(borrow: source, store: store) { [weak self] _ in
-            withAnimation(Theme.join) {
-                self?.session = nil
-                self?.screen = .home
-            }
+            self?.session = nil
+            self?.screen = .home
             // La carte de l'accueil dit de nouveau l'état de l'ordinateur.
             if let self, let id = source.computer, let c = self.borrowed.computer(id) { Task { await self.borrowed.refresh(c) } }
         }

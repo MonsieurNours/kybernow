@@ -1,0 +1,558 @@
+// L'accueil de la télé (maquettes : scènes `tv` et `bienvenue`) : le bloc et
+// l'ordinateur choisi, ses jeux et ses apps dessous, les autres ordinateurs en
+// bas. La page et la rangée avancent pour que l'élément qui a le focus reste
+// entier ; Retour remonte à « Se connecter », puis quitte l'app.
+
+import KyberKit
+import SwiftUI
+
+/// Ce qui bouge avec le focus. Chaque vue n'en lit que ce qui la concerne.
+@Observable final class TVHomeState {
+    /// 0 : l'ordinateur ; 1 : ses titres ; 2 : les autres ordinateurs.
+    var level = 0
+    /// Le titre qui a le focus.
+    var title: String?
+    /// La rangée des titres, de combien elle a avancé.
+    var shift: CGFloat = 0
+    /// Retour ramène à « Se connecter » avant de quitter l'app.
+    var deep = false
+    /// L'élément laissé dans la rangée des titres : on y revient.
+    var kept: String?
+}
+
+struct TVHome: View {
+    let board: HomeBoard
+    let app: AppModel
+    @ObservedObject var titles: TitleStore
+    @ObservedObject var accounts: AccountStore
+    @ObservedObject var welcome: WelcomeStore
+    let layout: TVLayout
+    let stage: StageDirector
+    @State private var state = TVHomeState()
+    @FocusState private var focus: String?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    private var shelf: TitleStore.Shelf? { board.shelf }
+    private var withTitles: Bool { shelf != nil }
+
+    var body: some View {
+        if let hero = board.hero {
+            let place = layout.block(.home(titles: withTitles))
+            ZStack(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    TVHeader(app: app, accounts: accounts, focus: $focus)
+                        .padding(.trailing, 86 * u).padding(.top, 46 * u)
+                        .frame(width: 1920, alignment: .trailing)
+                        .focusSection()
+                    TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, focus: $focus)
+                        .padding(.leading, (withTitles ? 706 : 830) * u)
+                        .padding(.top, top(hero) * u)
+                        .frame(width: 1920 - 96 * u, alignment: .leading)
+                    if let shelf, let host = board.host {
+                        TVTitleRow(host: host, shelf: shelf, titles: titles, off: board.off, layout: layout, app: app, state: state, focus: $focus)
+                            .padding(.top, (banner(hero) == nil ? 586 : 614) * u)
+                    }
+                    others.padding(.top, 984 * u)
+                }
+                .modifier(TVLevel(state: state, layout: layout))
+                TVHomeLegend(state: state, solo: board.host.map { !titles.opens($0.id) } ?? true, hold: withTitles, computer: board.host)
+                    .padding(.trailing, 86 * u).padding(.bottom, 30 * u)
+                    .frame(width: 1920, height: 1080, alignment: .bottomTrailing)
+            }
+            .frame(width: 1920, height: 1080, alignment: .topLeading)
+            .environment(\.tvFocus, tv)
+            .modifier(TVHomeExit(state: state) { focus = main(hero) })
+            .defaultFocus($focus, main(hero))
+            .modifier(TVHomeQuestions(app: app, store: app.store, accounts: accounts, welcome: welcome))
+            .modifier(TVFocusWatch(focus: tv, key: place) { id, on in focused(id, on, hero: hero, place: place) })
+            .onChange(of: board.current?.id) { _, _ in
+                state.kept = nil
+                state.shift = 0
+                focus = main(hero)
+            }
+            // Une action qui disparaît (« Ne plus attendre ») rend le focus au bouton principal.
+            .onChange(of: hero.actions.map(\.id)) { _, _ in if focus == nil { focus = main(hero) } }
+            .onAppear {
+                settle(place, facing: tv.shown == main(hero) || tv.shown == nil, moving: false)
+                welcome.showIfNeeded()
+            }
+            #if DEBUG
+            .onChange(of: app.vitrineFocus, initial: true) { _, id in
+                guard TVVitrine.on else { return }
+                tv.shown = id ?? main(hero)
+                (state.level, state.title, state.shift, state.deep) = (0, nil, 0, false)
+                focused(tv.shown!, true, hero: hero, place: place)
+            }
+            .onChange(of: place) { _, _ in if TVVitrine.on { focused(tv.shown ?? "", true, hero: hero, place: place) } }
+            #endif
+            .fullScreenCover(isPresented: Binding(get: { app.allTitles != nil }, set: { if !$0 { app.allTitles = nil } })) {
+                if let id = app.allTitles, let h = app.store.host(id) {
+                    TVAllTitles(host: h, titles: titles, app: app, layout: layout)
+                        .environment(\.knUnit, u)
+                        .environment(\.kn, kn.solid)
+                }
+            }
+        }
+    }
+
+    @State private var tv = TVFocus()
+
+    private func top(_ hero: HomeHero) -> CGFloat {
+        if case .silent = hero.detail { return withTitles ? 112 : 220 }
+        return withTitles ? 136 : 300
+    }
+    private func main(_ hero: HomeHero) -> String { hero.actions.first?.id ?? "add" }
+    private func banner(_ hero: HomeHero) -> HomeBanner? { hero.banner ?? TVHero.accountCard(welcome, app: app, board: board) }
+
+    // MARK: Le focus
+
+    private func focused(_ id: String, _ on: Bool, hero: HomeHero, place: CrystalBlock.Place) {
+        guard on else {
+            if state.title == id { state.title = nil }
+            return
+        }
+        let title = id.hasPrefix("ti-"), low = id.hasPrefix("pc-"), first = hero.actions.first
+        let row = title || id == "tout" || id == "apps"
+        state.level = low ? 2 : row ? 1 : 0
+        state.title = title ? id : nil
+        state.deep = low || row
+        if row { state.kept = id }
+        settle(place, facing: id == first?.id && first?.kind == .primary, moving: true)
+    }
+
+    private func settle(_ p: CrystalBlock.Place, facing: Bool, moving: Bool) {
+        let lift = TVLevel.lift(state.level, layout)
+        stage.homePlace(.init(x: p.x, y: p.y - lift - (facing ? 4 * u : 0), side: p.side * (facing ? 1.04 : 1)), facing: facing, moving: moving)
+    }
+
+    // MARK: Les autres
+
+    private var tiles: [HomeTile] {
+        let all = board.items.enumerated().filter { $0.offset != board.index }.map { board.tile($0.element) }
+        #if DEBUG
+        if let t = app.vitrineTile { return all + [t] }
+        #endif
+        return all
+    }
+
+    @ViewBuilder private var others: some View {
+        let items = tiles
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 14 * u) {
+                KNText(Ecran.link("tv.home.others"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.leading, 110 * u)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 18 * u) {
+                        ForEach(items) { t in TVComputerTile(tile: t, focus: $focus) }
+                    }
+                    .padding(.horizontal, 94 * u)
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                .frame(width: 1920)
+                .focusSection()
+            }
+        }
+    }
+}
+
+/// Prévient la page à chaque passage du focus.
+private struct TVFocusWatch<Key: Equatable>: ViewModifier {
+    let focus: TVFocus
+    let key: Key
+    let changed: (String, Bool) -> Void
+    func body(content: Content) -> some View {
+        focus.changed = changed
+        return content
+    }
+}
+
+extension CrystalBlock.Place: @retroactive Equatable {
+    public static func == (a: Self, b: Self) -> Bool { a.x == b.x && a.y == b.y && a.side == b.side }
+}
+
+/// La page remonte pour montrer ce qui est en bas.
+struct TVLevel: ViewModifier {
+    let state: TVHomeState
+    let layout: TVLayout
+    /// De combien : 330 points pour les autres ordinateurs ; les titres ne
+    /// demandent rien, sauf texte agrandi.
+    static func lift(_ level: Int, _ l: TVLayout) -> CGFloat {
+        let more = 1080 - l.height
+        return (level == 2 ? 330 + more : level == 1 ? max(0, 978 - l.height) : 0) * l.unit
+    }
+    func body(content: Content) -> some View {
+        content.offset(y: -Self.lift(state.level, layout)).animation(KN.Curves.out.animation(340), value: state.level)
+    }
+}
+
+private struct TVHomeExit: ViewModifier {
+    let state: TVHomeState
+    let up: () -> Void
+    func body(content: Content) -> some View { content.onExitCommand(perform: state.deep ? up : nil) }
+}
+
+/// Les manettes branchées, puis ce que fait chaque touche.
+private struct TVHomeLegend: View {
+    let state: TVHomeState
+    /// Un invité voit les titres : rien à mettre en favori.
+    let solo: Bool
+    let hold: Bool
+    let computer: Host?
+    @EnvironmentObject private var pads: GamepadBridge
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        HStack(spacing: 36 * u) {
+            if let text = controllers {
+                HStack(spacing: 12 * u) {
+                    KNIcon(.pad, side: KNIcon.side(for: 24) * u, color: kn.muted)
+                    KNText(text, .body(24), color: kn.muted, maxLines: 1).fixedSize()
+                }
+                .accessibilityElement(children: .combine)
+            }
+            TVLegend(entries: TVLegend.home + (state.title != nil && !solo ? [TVLegend.hold] : []))
+        }
+    }
+    private var controllers: String? {
+        #if DEBUG
+        if TVVitrine.on { return nil }
+        #endif
+        if let h = computer, !h.gamepadsAvailable { return LinkText.controllersUnavailable }
+        return LinkText.controllers(pads.pads.count)
+    }
+}
+
+// MARK: - En haut
+
+private struct TVHeader: View {
+    let app: AppModel
+    @ObservedObject var accounts: AccountStore
+    let focus: FocusState<String?>.Binding
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        HStack(spacing: 6 * u) {
+            TVItem(title: Ecran.link("tv.home.add"), id: "add", focus: focus, icon: .plus, look: .bar) { app.add() }
+            if shows("join") { TVItem(title: Ecran.link("tv.home.join"), id: "join", focus: focus, icon: .code, look: .bar) { app.join() } }
+            if Available.extraDisplay, shows("ecran") {
+                TVItem(title: Ecran.link("titles.useAsDisplay.court"), id: "ecran", focus: focus, icon: .ecranplus, look: .bar, label: Ecran.link("titles.useAsDisplay.menu")) {}
+            }
+            TVItem(title: Ecran.link("tv.home.settings"), id: "settings-app", focus: focus, icon: .reglages, look: .bar) { app.screen = .appSettings }
+            if shows("compte") {
+                TVItem(title: name, id: "compte", focus: focus, icon: .accounts, look: .bar) {
+                    accounts.accounts.isEmpty ? app.showMainAccountCode(from: .home) : (app.accountMenu = true)
+                }
+            }
+        }
+    }
+
+    /// Les deux planches de l'accueil ne montrent pas les mêmes boutons : l'app les a tous, la vitrine ceux de la planche.
+    private func shows(_ id: String) -> Bool {
+        #if DEBUG
+        if TVVitrine.on { return app.vitrineHeader.contains(id) }
+        #endif
+        return true
+    }
+
+    private var name: String { accounts.accounts.isEmpty ? accounts.signInTitle : AccountText.buttonName(accounts.accounts) }
+}
+
+// MARK: - L'ordinateur choisi
+
+private struct TVHero: View {
+    let hero: HomeHero
+    let board: HomeBoard
+    @ObservedObject var welcome: WelcomeStore
+    let app: AppModel
+    let wide: Bool
+    let focus: FocusState<String?>.Binding
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 16 * u) {
+                KNDot(state: hero.dot, text: 32 * u)
+                KNText(hero.state, .custom(32, weight: 620), maxLines: 1)
+                if let s = hero.system { KNText(s, .body(32), color: kn.muted, maxLines: 1) }
+            }
+            .frame(height: 46.4 * u)
+            .accessibilityElement(children: .combine)
+            ComputerName(hero.name, size: 84, width: wide ? 994 : 1118, leading: 1, tracking: -0.032)
+                .padding(.top, 14 * u)
+            detail
+            HStack(spacing: 18 * u) {
+                ForEach(actions) { a in
+                    TVItem(title: a.title, id: a.id, focus: focus, icon: a.icon == .power ? .nuit : a.icon, look: a.kind == .primary ? .primary : .plain, enabled: a.enabled, action: a.run)
+                }
+            }
+            .padding(.top, (silent ? 20 : 34) * u)
+            .focusSection()
+            choices
+            if let b = hero.banner ?? Self.accountCard(welcome, app: app, board: board) {
+                TVBanner(banner: b, focus: focus).padding(.top, 14 * u).focusSection()
+            }
+        }
+    }
+
+    private var silent: Bool { if case .silent = hero.detail { true } else { false } }
+
+    /// « Regarder » à côté de « Se connecter », quand le compte a les deux droits.
+    private var actions: [HomeAction] {
+        guard let h = board.host, !board.off, hero.actions.first?.id == "connect", app.store.canWatch(h), !app.store.watchOnly(h) else { return hero.actions }
+        return hero.actions + [HomeAction(id: "watch", title: Share.watchWord(.action), icon: .oeil) { app.watch(h) }]
+    }
+
+    @ViewBuilder private var detail: some View {
+        switch hero.detail {
+        case .none: EmptyView()
+        // L'écran demandé est dans « Votre ordinateur » ; ici, seulement ce qui n'est nulle part ailleurs.
+        case let .line(text): if board.host == nil { KNText(text, .body(28), color: kn.muted, maxLines: 1).padding(.top, 20 * u) }
+        case let .problem(text):
+            HStack(spacing: 24 * u) {
+                KNText(text, .body(28, weight: 550), color: kn.warn).frame(maxWidth: 760 * u, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                if let fix = hero.fixProblem { TVItem(title: Ecran.link(password ? "errors.password.action" : "start.reinstalled.compareBeforeAndNow"), id: "fix", focus: focus, look: .boxed, action: fix) }
+            }
+            .padding(.top, 20 * u)
+        case let .asked(who, wait):
+            VStack(alignment: .leading, spacing: 0) {
+                KNText(who, .custom(28, weight: 620), maxLines: 1)
+                KNText(wait, .body(28), color: kn.muted, maxLines: 1)
+            }
+            .padding(.top, 20 * u)
+            .accessibilityElement(children: .combine)
+        case let .silent(text, checks):
+            VStack(alignment: .leading, spacing: 6 * u) {
+                KNText(text, .body(27), maxLines: 2)
+                if !checks.isEmpty { TVCheckList(items: checks, size: 27, spacing: 3, inset: 32, box: 14) }
+            }
+            .padding(.top, 12 * u)
+        }
+    }
+
+    private var password: Bool { board.host.flatMap { app.store.status[$0.id]?.problem } == .passwordRefused }
+
+    /// Les profils ; pour une console associée avec plusieurs comptes, celui de la partie.
+    @ViewBuilder private var choices: some View {
+        if let p = hero.profile {
+            HStack(spacing: 4 * u) {
+                ForEach(Profile.allCases) { x in
+                    TVItem(title: x.label, id: "p-\(x.rawValue)", focus: focus, look: .choice(on: x == p.selection)) { p.choose(x) }
+                }
+                if p.selection == nil, let h = board.host {
+                    TVItem(title: Ecran.link("home.profiles.custom.name"), id: "p-custom", focus: focus, look: .choice(on: true)) { app.openSettings(h) }
+                }
+            }
+            .modifier(TVChoices(label: Ecran.link("home.profileLabel")))
+        } else if !hero.players.isEmpty {
+            HStack(spacing: 4 * u) {
+                ForEach(hero.players) { x in TVItem(title: x.name, id: "j-\(x.id)", focus: focus, look: .choice(on: x.chosen), action: x.choose) }
+            }
+            .modifier(TVChoices(label: PSText.whichAccount))
+        }
+    }
+
+    /// Sans compte, la carte du compte prend la place du bandeau quand elle est libre.
+    static func accountCard(_ welcome: WelcomeStore, app: AppModel, board: HomeBoard) -> HomeBanner? {
+        guard board.host != nil, welcome.cardVisible else { return nil }
+        return HomeBanner(icon: .account, title: Ecran.link("start.accountHint.findYourComputersEverywhere"), text: Ecran.link("start.accountHint.onAllYourDevicesEven"),
+                          primary: .init(id: "account", title: app.accounts.signInTitle) { app.journey.signIn() },
+                          secondary: .init(id: "notnow", title: Ecran.link(welcome.cardCloseIsFinal ? "start.accountHint.dontShowAgain" : "start.common.later")) { welcome.closeCard() })
+    }
+}
+
+private struct TVChoices: ViewModifier {
+    let label: String
+    @Environment(\.knUnit) private var u
+    func body(content: Content) -> some View {
+        content.padding(.top, 20 * u).padding(.leading, -4 * u).focusSection()
+            .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: label))
+    }
+}
+
+/// « À vérifier » : une case vide devant chaque ligne.
+struct TVCheckList: View {
+    let items: [String]
+    var size: CGFloat = 28
+    var spacing: CGFloat = 12
+    var inset: CGFloat = 36
+    var box: CGFloat = 15
+    var color: Color?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        VStack(alignment: .leading, spacing: spacing * u) {
+            ForEach(items, id: \.self) { item in
+                KNText(item, .body(size), color: color ?? kn.textSecond, wrap: .plain)
+                    .padding(.leading, inset * u)
+                    .overlay(alignment: .topLeading) {
+                        RoundedRectangle(cornerRadius: 2 * u, style: .circular).strokeBorder(kn.muted, lineWidth: 2 * u)
+                            .frame(width: box * u, height: box * u)
+                            .offset(x: u, y: 0.42 * size * u)
+                    }
+            }
+        }
+    }
+}
+
+/// Le bandeau : mise à jour de la Station, compte. Un seul à la fois.
+private struct TVBanner: View {
+    let banner: HomeBanner
+    let focus: FocusState<String?>.Binding
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        let r = RoundedRectangle(cornerRadius: 18 * u, style: .circular)
+        HStack(spacing: 22 * u) {
+            icon
+            VStack(alignment: .leading, spacing: 0) {
+                KNText(banner.title, .custom(27, weight: 620, leading: 1.3), maxLines: 1)
+                if let t = banner.text, !t.isEmpty { KNText(t, .body(23, leading: 1.3), color: kn.muted, maxLines: 1) }
+            }
+            .padding(.trailing, 20 * u)
+            if let b = banner.primary { TVItem(title: b.title, id: "ban-\(b.id)", focus: focus, look: .boxed, action: b.run) }
+            if let b = banner.secondary { TVItem(title: b.title, id: "ban-\(b.id)", focus: focus, look: .bar, action: b.run) }
+        }
+        .padding(.leading, 28 * u).padding(.trailing, 12 * u)
+        .frame(height: 84 * u)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: 1118 * u, alignment: .leading)
+        .background(alignment: .leading) { r.fill(kn.surface.opacity(0.86)).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) } }
+        .environment(\.knTextShadowOff, true)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var icon: some View {
+        let side = KNIcon.side(for: 30) * u
+        switch banner.icon {
+        case .update:
+            RoundedRectangle(cornerRadius: 8 * u, style: .circular).fill(kn.fill)
+                .overlay {
+                    Path { p in p.move(to: CGPoint(x: 11, y: 23)); p.addLine(to: CGPoint(x: 19, y: 15)); p.addLine(to: CGPoint(x: 27, y: 23)) }
+                        .applying(CGAffineTransform(scaleX: u, y: u)).stroke(kn.onFill, style: StrokeStyle(lineWidth: 3 * u, lineCap: .square))
+                }
+                .frame(width: 38 * u, height: 38 * u)
+                .accessibilityHidden(true)
+        case .working: Spinner(side: side, color: kn.accent)
+        case .done: KNIcon(.ok, side: side, color: kn.ok)
+        case .failed: KNIcon(.non, side: side, color: kn.bad)
+        case .account: KNIcon(.accounts, side: side, color: kn.accent)
+        }
+    }
+}
+
+// MARK: - Un autre ordinateur
+
+private struct TVComputerTile: View {
+    let tile: HomeTile
+    let focus: FocusState<String?>.Binding
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        TVPress(id: "pc-\(tile.id)", focus: focus, action: tile.choose) { on in
+            VStack(alignment: .leading, spacing: 0) {
+                picture
+                KNText(tile.name, .custom(24, weight: 600, leading: 1.15, tracking: -0.015), maxLines: 1).padding(.top, 22 * u)
+                HStack(spacing: 10 * u) {
+                    KNDot(state: tile.dot, text: 23 * u)
+                    KNText(tile.state, .custom(23, weight: 450), color: kn.muted, maxLines: 1)
+                }
+                .padding(.top, 4 * u)
+            }
+            .padding(EdgeInsets(top: 20 * u, leading: 16 * u, bottom: 18 * u, trailing: 16 * u))
+            .frame(width: 260 * u, alignment: .leading)
+            .background { if on { RoundedRectangle(cornerRadius: 20 * u, style: .circular).strokeBorder(KN.color(0xE3EDF0), lineWidth: 3 * u) } }
+        }
+        // Régler, retirer : OK maintenu.
+        .contextMenu { ForEach(tile.menu) { a in Button(a.title, action: a.run).disabled(!a.enabled) } }
+        .accessibilityLabel(Text(verbatim: "\(tile.name), \(tile.state)"))
+    }
+
+    @ViewBuilder private var picture: some View {
+        let r = RoundedRectangle(cornerRadius: 14 * u, style: .circular)
+        if let cg = tile.picture {
+            Image(decorative: tile.alive ? cg : KNPicture.dimmed(cg, gray: 0.85, brightness: 0.5), scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                .frame(width: 228 * u, height: 128 * u)
+                .clipShape(r)
+                .overlay { r.inset(by: -0.5).stroke(KN.color(0xE3EDF0, 0.1), lineWidth: 1) }
+                .knShadow(r, KN.color(0x05070A, 0.28), blur: 18 * u, y: 6 * u)
+                .overlay(alignment: .bottomTrailing) {
+                    if tile.kind == .computer || tile.kind == .borrowed {
+                        CrystalBlockImage(tint: tile.tint.block, alive: tile.alive, side: 58 * u)
+                            .shadow(color: KN.color(0x05070A, 0.5), radius: 6 * u, y: 2 * u)
+                            .padding(.trailing, -10 * u).padding(.bottom, -14 * u)
+                    }
+                }
+        } else {
+            // Sans dernière image : son bloc, ou sa stèle, prend la place.
+            CrystalBlockImage(shape: tile.kind == .console || tile.kind == .nearbyConsole ? .stele : .block, tint: tile.tint.block, alive: tile.alive, side: 128 * u)
+                .frame(width: 228 * u, height: 128 * u)
+        }
+    }
+}
+
+// MARK: - Questions posées par le système
+
+/// Le menu du compte, et ce qui se confirme.
+private struct TVHomeQuestions: ViewModifier {
+    @ObservedObject var app: AppModel
+    @ObservedObject var store: HostStore
+    @ObservedObject var accounts: AccountStore
+    @ObservedObject var welcome: WelcomeStore
+
+    private var confirm: StationConfirm? { store.stationConfirm.flatMap { $0.home ? $0 : nil } }
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(AccountText.buttonName(accounts.accounts), isPresented: $app.accountMenu, titleVisibility: .visible) {
+                ForEach(accounts.accounts) { a in
+                    let more = accounts.accounts.count > 1 ? " · \(a.displayName)" : ""
+                    Button(AccountText.switchAccount + more) { app.perform(.switchAccount(a.key)) }
+                    Button(AccountText.manage + more) { app.perform(.manageAccount(a.key)) }
+                    Button(AccountText.signOut + more, role: .destructive) { app.perform(.signOutAccount(a.key)) }
+                }
+                Button(StationText.cancel, role: .cancel) {}
+            }
+            .confirmationDialog(AccountText.signOutQuestion(app.signingOut?.displayName ?? ""),
+                                isPresented: Binding(get: { app.signingOut != nil }, set: { if !$0 { app.signingOut = nil } }), titleVisibility: .visible) {
+                Button(AccountText.signOut, role: .destructive) {
+                    if let a = app.signingOut { accounts.signOut(a) }
+                    app.signingOut = nil
+                }
+                Button(StationText.cancel, role: .cancel) { app.signingOut = nil }
+            }
+            .confirmationDialog(app.removing?.question ?? "", isPresented: Binding(get: { app.removing != nil }, set: { if !$0 { app.removing = nil } }), titleVisibility: .visible) {
+                Button(StationText.removeConfirm, role: .destructive) {
+                    if let r = app.removing { app.remove(r) }
+                    app.removing = nil
+                }
+                Button(StationText.cancel, role: .cancel) { app.removing = nil }
+            }
+            // « {appareil} est connecté », après « Mettre à jour » du bandeau.
+            .alert(confirm?.title ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0, let c = confirm { store.stationConfirm = nil; store.cancelStationFromBanner(c.hostID) } }),
+                   presenting: confirm) { c in
+                Button(c.confirmLabel, role: .destructive) {
+                    store.stationConfirm = nil
+                    if let host = store.host(c.hostID) { store.updateStationFromBanner(host, force: true) }
+                }
+                Button(StationText.cancel, role: .cancel) {
+                    store.stationConfirm = nil
+                    store.cancelStationFromBanner(c.hostID)
+                }
+            } message: { Text($0.message) }
+            // « Hors de chez vous ? » : sans navigateur, « Connecter un compte » ouvre le code.
+            .alert(WelcomeText.awayTitle, isPresented: Binding(get: { welcome.away != nil }, set: { if !$0 { welcome.away = nil } }), presenting: welcome.away) { _ in
+                Button(accounts.signInTitle) { app.showMainAccountCode(from: .home) }
+                Button(WelcomeText.notNow, role: .cancel) {}
+            } message: { Text(WelcomeText.awayText($0.name)) }
+            // Le bandeau après un appairage, quand sa place est libre.
+            .task(id: "\(welcome.pairedPending?.uuidString ?? "")|\(app.selected?.uuidString ?? "")") {
+                if let h = app.selected.flatMap(store.host) { welcome.revealPaired(h, stationBanner: store.stationBanner(h) != nil) }
+            }
+    }
+}

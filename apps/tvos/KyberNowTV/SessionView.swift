@@ -1,6 +1,7 @@
-// La session à l'écran : l'image de l'ordinateur, le passage et les étapes
-// de la connexion (maquette « 4 · Le passage »), puis l'image seule ; le menu
-// (« 5 · En session ») et ses rappels.
+// La session à l'écran : l'image de l'ordinateur, seule ; son menu et ses
+// rappels. La connexion, l'entrée dans l'image et les échecs sont sur la scène
+// de l'app (Cristal/Stage.swift, Pages.swift) ; le passage et la carte de la
+// connexion, plus bas, ne servent plus qu'aux consoles PlayStation.
 //
 // L'image vit dans un GCEventViewController : tant que le menu est fermé, la
 // manette et la télécommande ne parlent qu'au jeu (le bouton Retour ne fait
@@ -18,7 +19,6 @@ struct SessionView: View {
     private var streaming: Bool { session.phase == .streaming || isReconnecting }
     private var isReconnecting: Bool { if case .reconnecting = session.phase { return true } else { return false } }
     private var revealed: Bool { session.revealedAt != nil }
-    private var connecting: Bool { [.preparing, .connecting, .starting].contains(session.phase) }
 
     var body: some View {
         ZStack {
@@ -34,7 +34,7 @@ struct SessionView: View {
             // sans transformation ni coins arrondis.
             // Pendant la reconnexion, Retour revient à l'app (menu, « Se déconnecter »).
             SessionStage(view: session.streamView, gameOnly: SessionRules.gameOwnsRemote(session.phase.stage) && !session.menuOpen,
-                         scale: revealed ? (session.menuOpen ? 0.94 : 1) : 1.06, corner: session.menuOpen ? 28 : 0)
+                         scale: session.menuOpen ? 0.94 : 1, corner: session.menuOpen ? 28 : 0)
                 .frame(width: 1920, height: 1080)
                 .overlay(alignment: .topLeading) {
                     // Le voyant de la caméra (docs/link-ui.md), menu fermé : une capsule
@@ -50,34 +50,16 @@ struct SessionView: View {
                     }
                 }
                 .overlay {
-                    if !revealed || session.menuOpen {
+                    if session.menuOpen {
                         ZStack {
-                            Rectangle().fill(.ultraThinMaterial)
-                                .opacity(revealed ? (session.menuOpen ? 0.35 : 0) : 1)
-                            Color.black.opacity(revealed ? (session.menuOpen ? 0.58 : 0) : 0.45)
+                            Rectangle().fill(.ultraThinMaterial).opacity(0.35)
+                            Color.black.opacity(0.58)
                         }
                         .allowsHitTesting(false)
                         .transition(.opacity)
                     }
                 }
                 .animation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 0.5), value: session.menuOpen)
-                .animation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 1.5), value: revealed)
-
-            // Le passage : l'accueil s'ouvre en deux le long de la couture,
-            // puis disparaît de la hiérarchie une fois ouvert (même raison).
-            if session.phase != .ended, session.passageShown {
-                Passage(host: session.host, open: revealed, title: session.title,
-                        button: session.isBorrower ? LendText.borrow : session.isWatching ? Share.watchWord(.action) : session.isGuest ? ShareText.joinButton : String(localized: "Se connecter"))
-                    .allowsHitTesting(false)
-            }
-
-            // La connexion : ses trois étapes et « Annuler », rien d'autre.
-            if !revealed, connecting {
-                ConnectingPanel(session: session)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 110)
-                    .transition(.opacity.combined(with: .offset(y: 18)))
-            }
 
             if session.menuHint, !session.menuOpen {
                 MenuHint(text: String(localized: "Retour ou L1 + R1 + Start + Select : menu"))
@@ -143,13 +125,6 @@ struct SessionView: View {
 
             if session.menuOpen {
                 SessionMenu(session: session)
-                    .transition(.opacity)
-            }
-
-            if case let .failed(message) = session.phase {
-                SessionFailure(host: session.host, title: session.title, message: message, afterImage: revealed,
-                               shareEnd: session.shareEndText != nil || session.lendEndText != nil,
-                               borrower: session.isBorrower, comeBack: session.canComeBack ? { session.comeBack() } : nil) { session.finish() }
                     .transition(.opacity)
             }
         }
@@ -358,37 +333,6 @@ struct HalfShape: Shape {
 }
 
 // MARK: - Connexion : les étapes
-
-/// « Préparation de l'écran », « Connexion », « Premières images » et
-/// « Annuler » (le bouton Retour annule aussi) ; « La Station redémarre… » à
-/// leur place pendant le dernier recours de la connexion.
-struct ConnectingPanel: View {
-    @ObservedObject var session: SessionController
-
-    /// Étape en cours : 0, 1 ou 2.
-    private var current: Int {
-        switch session.phase {
-        case .preparing: return 0
-        case .connecting: return 1
-        default: return 2
-        }
-    }
-
-    /// Ordinateur utilisé : l'hôte doit accepter l'emprunt (« En attente de {hôte}… »).
-    private var waitingHost: String? {
-        guard session.phase == .preparing, case let .waiting(host)? = session.borrowFlow?.state else { return nil }
-        return host
-    }
-
-    var body: some View {
-        // Un invité : les mêmes étapes, titrées « Invité sur {nom} » ; un ami : « Ordinateur de {hôte} ».
-        // Un emprunt : le mode console se met en place d'abord.
-        ConnectingCard(steps: [session.isBorrower ? LendText.preparing : String(localized: "Préparation de l'écran"),
-                               String(localized: "Connexion"), String(localized: "Premières images")],
-                       current: current, title: session.isVisitor || waitingHost != nil ? session.title : nil,
-                       restarting: session.stationRestarting, waiting: waitingHost.map(LendText.waiting)) { session.end() }
-    }
-}
 
 /// La carte de la connexion, commune aux ordinateurs et aux consoles : la
 /// marque allumée, les étapes (faite, en cours, à venir) ou une attente, et

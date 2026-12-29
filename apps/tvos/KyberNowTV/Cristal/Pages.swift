@@ -1,0 +1,466 @@
+// Les pages à côté du bloc, à la télé : les étapes de la connexion, un échec et
+// quoi faire, un mot de passe changé, une Station réinstallée, l'accueil sans
+// ordinateur (maquettes : `tv.connexion`, scènes `ajouter` et `bienvenue`).
+
+import KyberKit
+import SwiftUI
+
+// MARK: - Le cadre d'un parcours
+
+/// Un titre, une phrase, des gestes : centrés en hauteur, face au bloc.
+struct TVColumn<Content: View>: View {
+    let layout: TVLayout
+    let stage: StageDirector
+    /// Le bloc plus petit, la colonne plus large.
+    var small = false
+    /// Le bouton qui a le focus à l'arrivée.
+    let first: String
+    var back: (() -> Void)?
+    let focus: FocusState<String?>.Binding
+    @ViewBuilder let content: () -> Content
+    @State private var tv = TVFocus()
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        let x: CGFloat = small ? 740 : 850
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 0, content: content)
+                .frame(width: 1920 - (x + 110) * u, height: 1080 - 120 * u, alignment: .leading)
+                .padding(.leading, x * u).padding(.top, 60 * u)
+            if back != nil {
+                HStack(spacing: 12 * u) {
+                    TVKey(sign: .icon(.retour))
+                    KNText(Ecran.link("start.common.back"), .body(26), color: kn.textSecond, maxLines: 1)
+                }
+                .padding(.leading, 90 * u).padding(.top, 58 * u)
+                .accessibilityHidden(true)
+            }
+        }
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .environment(\.tvFocus, tv)
+        .defaultFocus(focus, first)
+        .onExitCommand(perform: back)
+        .onAppear {
+            stage.pagePlace(layout.block(small ? .small : .journey))
+            #if DEBUG
+            if TVVitrine.on { tv.shown = first }
+            #endif
+        }
+        .onDisappear { stage.pagePlace(nil) }
+    }
+}
+
+struct TVHeadline: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { ComputerName(text, size: 72, width: 960, leading: 1.04, tracking: -0.03, lines: 3) }
+}
+
+struct TVLead: View {
+    let text: String
+    var color: Color?
+    init(_ text: String, color: Color? = nil) { (self.text, self.color) = (text, color) }
+    @Environment(\.knUnit) private var u
+    /// 52 caractères de large au plus (`max-width: 52ch`).
+    private static let width = 52 * KNText.width("0", .body(31))
+    var body: some View {
+        KNText(text, .body(31), color: color).frame(maxWidth: Self.width * u, alignment: .leading).padding(.top, 22 * u)
+    }
+}
+
+struct TVWho: View {
+    let name: String
+    var dot = KNDot.State.warning
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        HStack(spacing: 16 * u) {
+            KNDot(state: dot, text: 28 * u)
+            KNText(name, .body(28, weight: 600), maxLines: 1)
+        }
+        .padding(.bottom, 18 * u)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Une autre façon de faire : un picto, un titre, une phrase, une flèche.
+struct TVOption: View {
+    let id: String
+    let focus: FocusState<String?>.Binding
+    let icon: KN.Icon
+    let title: String
+    let text: String
+    var waiting = false
+    var height: CGFloat = 112
+    let action: () -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        TVPress(id: id, focus: focus, action: action) { on in
+            let ink = on ? KN.color(0x05070A) : kn.text, soft = on ? KN.color(0x3E4B55) : kn.solid.muted, r = RoundedRectangle(cornerRadius: 18 * u, style: .circular)
+            HStack(spacing: 26 * u) {
+                KNIcon(icon, side: KNIcon.side(for: 32) * u, color: on ? KN.color(0x5340E6) : kn.accent)
+                VStack(alignment: .leading, spacing: 4 * u) {
+                    KNText(title, .custom(30, weight: 620, leading: 1.25), color: ink, maxLines: 1)
+                    HStack(spacing: 13 * u) {
+                        if waiting { KNDot(state: .waiting, text: 25 * u) }
+                        KNText(text, .body(25, leading: 1.3), color: soft, maxLines: 1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                KNIcon(.suite, side: KNIcon.side(for: 22) * u, color: soft)
+            }
+            .padding(.leading, 28 * u).padding(.trailing, 32 * u)
+            .frame(minHeight: height * u)
+            .background { on ? r.fill(KN.color(0xE3EDF0)) : r.fill(kn.surface.opacity(0.62)) }
+            .overlay { if !on { r.strokeBorder(kn.solid.line, lineWidth: 1) } }
+            .environment(\.knTextShadowOff, true)
+        }
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityHint(Text(verbatim: text))
+    }
+}
+
+// MARK: - Pendant une connexion
+
+/// Ce que dit l'écran d'une session tant que l'image n'est pas là, ou plus là.
+struct TVSessionPage: View {
+    @ObservedObject var session: SessionController
+    let layout: TVLayout
+    let stage: StageDirector
+    var body: some View { TVStagePage(page: session.stagePage, titles: session.stageTitles, layout: layout, stage: stage) }
+}
+
+struct TVStagePage: View {
+    let page: StagePage
+    /// L'accueil d'où l'on part avait sa rangée de titres : le bloc est en haut à gauche.
+    let titles: Bool
+    /// Au bout d'un ajout : au milieu du parcours.
+    var journey = false
+    let layout: TVLayout
+    let stage: StageDirector
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            switch page {
+            case let .steps(steps):
+                if journey { TVJourneySteps(steps: steps, layout: layout, stage: stage).transition(.opacity) }
+                else { TVSteps(steps: steps, titles: titles).transition(.opacity) }
+            case let .problem(p): TVProblem(problem: p, layout: layout, stage: stage).transition(.opacity)
+            // L'emprunt a encore ses écrans d'avant (étape 4).
+            case .none, .ended, .lend, .farewell: Color.clear.allowsHitTesting(false)
+            }
+        }
+        .animation(.linear(duration: 0.18), value: page.id)
+    }
+}
+
+/// Le nom, les trois étapes et « Annuler ». Chaque ligne garde sa hauteur, avec
+/// ou sans précision : « Annuler » ne bouge jamais.
+private struct TVSteps: View {
+    let steps: ConnectionSteps
+    let titles: Bool
+    @FocusState private var focus: String?
+    @State private var tv = TVFocus()
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ComputerName(steps.title, size: 84, width: titles ? 1118 : 994, leading: 1, tracking: -0.032).padding(.top, 14 * u)
+            if let d = steps.detail { KNText(d, .body(30), color: kn.textSecond, maxLines: 1).padding(.top, 14 * u) }
+            TVStepList(steps: steps).padding(.top, 34 * u).padding(.bottom, 26 * u)
+            TVPress(id: "annuler", focus: $focus, action: steps.cancel) { on in
+                HStack(spacing: 12 * u) {
+                    TVKey(sign: .icon(.retour))
+                    KNText(Ecran.link("connection.cancel"), .body(26), color: kn.textSecond, maxLines: 1).fixedSize()
+                }
+                .padding(.leading, 14 * u).padding(.trailing, 24 * u)
+                .frame(height: 68 * u)
+                .knFocusRing(on, radius: 12 * u)
+            }
+            .accessibilityLabel(Text(verbatim: Ecran.link("connection.cancel")))
+            .padding(.leading, -14 * u)
+        }
+        .padding(.leading, (titles ? 706 : 830) * u).padding(.top, (titles ? 190 : 300) * u)
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .environment(\.tvFocus, tv)
+        .defaultFocus($focus, "annuler")
+        .onExitCommand(perform: steps.cancel)
+        #if DEBUG
+        .onAppear { if TVVitrine.on { tv.shown = "annuler" } }
+        #endif
+    }
+}
+
+private struct TVStepList: View {
+    let steps: ConnectionSteps
+    var body: some View {
+        switch steps.source {
+        case let .live(s): CrystalStepsReader(s) { StepList(moment: $0, steps: steps, text: 30, row: 2.85, width: 25) }
+        case let .still(m): StepList(moment: m, steps: steps, text: 30, row: 2.85, width: 25)
+        }
+    }
+}
+
+private struct TVJourneySteps: View {
+    let steps: ConnectionSteps
+    let layout: TVLayout
+    let stage: StageDirector
+    @FocusState private var focus: String?
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        TVColumn(layout: layout, stage: stage, first: "annuler", focus: $focus) {
+            TVHeadline(steps.title)
+            TVStepList(steps: steps).padding(.top, 34 * u).padding(.bottom, 26 * u)
+            TVItem(title: Ecran.link("connection.cancel"), id: "annuler", focus: $focus, action: steps.cancel)
+        }
+        .onExitCommand(perform: steps.cancel)
+    }
+}
+
+struct TVProblem: View {
+    let problem: SessionProblem
+    let layout: TVLayout
+    let stage: StageDirector
+    @FocusState private var focus: String?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        TVColumn(layout: layout, stage: stage, first: problem.actions.first?.id ?? "home", focus: $focus) {
+            TVWho(name: problem.name, dot: problem.dot)
+            TVHeadline(problem.title)
+            if let lead = problem.lead { TVLead(lead) }
+            if !problem.checks.isEmpty {
+                VStack(alignment: .leading, spacing: 14 * u) {
+                    KNText(Ecran.link("start.failed.thingsToCheck"), .body(28, weight: 600), maxLines: 1)
+                    TVCheckList(items: problem.checks, color: kn.text)
+                }
+                .padding(.top, 34 * u)
+            }
+            TVActions(actions: problem.actions, focus: $focus)
+        }
+        .id(problem.title)
+        .onExitCommand { problem.actions.first { $0.id == "home" }?.run() }
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// Les gestes d'une page, côte à côte.
+struct TVActions: View {
+    let actions: [HomeAction]
+    let focus: FocusState<String?>.Binding
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        HStack(spacing: 18 * u) {
+            ForEach(actions) { a in
+                TVItem(title: a.title, id: a.id, focus: focus, icon: a.icon == .power ? .nuit : a.icon, look: a.kind == .primary ? .primary : .plain, enabled: a.enabled, action: a.run)
+            }
+        }
+        .padding(.top, 44 * u)
+        .focusSection()
+    }
+}
+
+// MARK: - Mot de passe changé, Station réinstallée
+
+struct TVPassword: View {
+    let host: Host
+    let app: AppModel
+    let layout: TVLayout
+    let stage: StageDirector
+    @State private var password = ""
+    @State private var checking = false
+    @State private var refused = false
+    @FocusState private var focus: String?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.\(k)", v) }
+
+    var body: some View {
+        TVColumn(layout: layout, stage: stage, first: "mdp", back: { app.homePage = .home }, focus: $focus) {
+            TVWho(name: host.name)
+            TVHeadline(t("passwordChanged.thePasswordHasChanged"))
+            TVLead(t("passwordChanged.noLongerAcceptsTheOne", ["n": host.name]))
+            VStack(alignment: .leading, spacing: 12 * u) {
+                KNText(t("passwordChanged.newPassword"), .custom(26, weight: 600), maxLines: 1)
+                TVField(prompt: "", text: $password, id: "mdp", focus: $focus, secure: true, bad: refused, submit: save)
+                    .accessibilityLabel(Text(verbatim: t("passwordChanged.newPassword")))
+                KNText(refused ? t("credentials.passwordRefusedCheckTheCapital") : t("credentials.thisDeviceKeepsItIn"), .body(25), color: refused ? kn.bad : kn.muted)
+            }
+            .padding(.top, 34 * u)
+            TVActions(actions: [HomeAction(id: "connect", title: Ecran.link("home.connect"), kind: .primary, enabled: !password.isEmpty && !checking, run: save),
+                                HomeAction(id: "code", title: t("passwordChanged.askForAccessWithA")) { app.homePage = .home; app.add() }], focus: $focus)
+        }
+        .onChange(of: password) { _, _ in refused = false }
+    }
+
+    private func save() {
+        guard !password.isEmpty, !checking else { return }
+        checking = true
+        refused = false
+        Task {
+            await app.store.replacePassword(password, for: host)
+            checking = false
+            if app.store.status[host.id]?.problem == .passwordRefused { refused = true; return }
+            app.homePage = .home
+            if app.store.status[host.id]?.online == true, app.store.status[host.id]?.problem == nil, let h = app.store.host(host.id) { app.connect(h) }
+        }
+    }
+}
+
+struct TVReinstalled: View {
+    let host: Host
+    let app: AppModel
+    let layout: TVLayout
+    let stage: StageDirector
+    @State private var compare = false
+    @State private var presented: String?
+    @FocusState private var focus: String?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.reinstalled.\(k)", v) }
+
+    var body: some View {
+        TVColumn(layout: layout, stage: stage, first: "trust", back: { app.homePage = .home }, focus: $focus) {
+            TVWho(name: host.name)
+            TVHeadline(t("thisDeviceNoLongerRecognises", ["n": host.name]))
+            TVLead(t("thatsNormalIfYouReinstalled"))
+            VStack(alignment: .leading, spacing: 0) {
+                TVPress(id: "compare", focus: $focus, action: { compare.toggle() }) { on in
+                    HStack(spacing: 18 * u) {
+                        KNText(t("compareBeforeAndNow"), .body(28, weight: 600), color: on ? KN.color(0x05070A) : kn.text, maxLines: 1).environment(\.knTextShadowOff, on)
+                        KNIcon(.bas, side: KNIcon.side(for: 22) * u, color: on ? KN.color(0x05070A) : kn.text).rotationEffect(.degrees(compare ? 180 : 0))
+                    }
+                    .padding(.horizontal, 22 * u)
+                    .frame(height: 72 * u)
+                    .background { if on { RoundedRectangle(cornerRadius: 12 * u, style: .circular).fill(KN.color(0xE3EDF0)) } }
+                }
+                .padding(.leading, -22 * u)
+                .accessibilityLabel(Text(verbatim: t("compareBeforeAndNow")))
+                KNExpand(open: compare) {
+                    VStack(alignment: .leading, spacing: 10 * u) {
+                        row(t("before"), host.consoleFingerprint)
+                        row(t("now"), presented)
+                    }
+                    .padding(.top, 8 * u)
+                }
+            }
+            .padding(.top, 34 * u)
+            TVActions(actions: [HomeAction(id: "trust", title: t("iReinstalledIt"), kind: .primary, enabled: presented != nil) {
+                guard let presented else { return }
+                app.store.trust(fingerprint: presented, for: host)
+                app.homePage = .home
+            }, HomeAction(id: "no", title: t("dontConnect")) { app.homePage = .home }], focus: $focus)
+        }
+        .task {
+            #if DEBUG
+            if TVVitrine.on { presented = "vitrine"; return }
+            #endif
+            presented = await app.store.presentedFingerprint(of: host)
+        }
+        // Le bouton principal attend l'empreinte : le focus y va quand il s'allume.
+        .onChange(of: presented) { _, p in if p != nil, focus == nil || focus == "no" { focus = "trust" } }
+    }
+
+    private func row(_ label: String, _ fingerprint: String?) -> some View {
+        HStack(spacing: 0) {
+            KNText(label, .body(28), color: kn.muted, maxLines: 1).frame(width: 200 * u, alignment: .leading)
+            FingerprintGroups(fingerprint: fingerprint, size: 30)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Sans aucun ordinateur
+
+struct TVEmpty: View {
+    let app: AppModel
+    @ObservedObject var accounts: AccountStore
+    let found: FoundComputers.Item?
+    let layout: TVLayout
+    let stage: StageDirector
+    @FocusState private var focus: String?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.emptyHome.\(k)", v) }
+
+    var body: some View {
+        TVColumn(layout: layout, stage: stage, first: found == nil ? "account" : "add", focus: $focus) {
+            if let found {
+                TVHeadline(t("isNearby", ["n": found.name]))
+                TVLead(t("kybernowStationIsInstalledOn"), color: kn.textSecond)
+                TVActions(actions: [HomeAction(id: "add", title: t("add", ["n": found.name]), kind: .primary) { app.add(link: found.candidate) },
+                                    HomeAction(id: "join", title: Ecran.link("home.join")) { app.join() }], focus: $focus)
+                separated {
+                    TVOption(id: "account", focus: $focus, icon: .accounts, title: accounts.signInTitle, text: Ecran.link("start.add.yourComputersArriveByThemselves")) { app.journey.signIn() }
+                }
+            } else {
+                TVHeadline(t("findYourComputers"))
+                TVLead(t("withAKybernowAccountYour"), color: kn.textSecond)
+                TVActions(actions: [HomeAction(id: "account", title: accounts.signInTitle, kind: .primary) { app.journey.signIn() }], focus: $focus)
+                separated {
+                    KNText(t("orWithoutAnAccount"), .body(27), color: kn.solid.muted, maxLines: 1).padding(.bottom, 16 * u)
+                    TVOption(id: "add", focus: $focus, icon: .plus, title: t("addAComputer"), text: t("searchingThisNetwork"), waiting: true, height: 102) { app.add() }
+                    TVOption(id: "join", focus: $focus, icon: .code, title: t("joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending"), height: 102) { app.join() }.padding(.top, 14 * u)
+                }
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            // Les réglages de l'app restent à portée : langue, raccourcis, journal.
+            if showsSettings {
+                TVItem(title: Ecran.link("tv.home.settings"), id: "settings-app", focus: $focus, icon: .reglages, look: .bar) { app.screen = .appSettings }
+                    .padding(.trailing, 86 * u).padding(.top, 46 * u)
+                    .focusSection()
+            }
+        }
+        .onAppear { app.welcome.showIfNeeded() }
+    }
+
+    private var showsSettings: Bool {
+        #if DEBUG
+        !TVVitrine.on
+        #else
+        true
+        #endif
+    }
+
+    private func separated<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(kn.solid.line).frame(height: 1)
+            VStack(alignment: .leading, spacing: 0, content: content).padding(.top, 34 * u)
+        }
+        .padding(.top, 44 * u)
+        .focusSection()
+    }
+}
+
+// MARK: - Avis
+
+/// Un mot bref en bas de l'écran.
+struct TVNotice: View {
+    let text: String
+    let icon: KN.Icon
+    let warning: Bool
+    @Environment(\.kn) private var kn
+    var body: some View {
+        HStack(spacing: 20) {
+            KNIcon(icon, side: KNIcon.side(for: 28), color: warning ? kn.warn : kn.accent)
+            KNText(text, .body(28, weight: 550))
+        }
+        .padding(EdgeInsets(top: 16, leading: 28, bottom: 16, trailing: 36))
+        .frame(minHeight: 84)
+        .background {
+            let r = RoundedRectangle(cornerRadius: 20, style: .circular)
+            r.fill(kn.surface).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }
+        }
+        .frame(maxWidth: 1500)
+        .fixedSize(horizontal: true, vertical: false)
+        .accessibilityElement(children: .combine)
+    }
+}
