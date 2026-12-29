@@ -85,6 +85,8 @@ final class AppModel: ObservableObject {
     private var noticeCount = 0
     /// Ce que montre l'accueil : lui-même, un mot de passe changé, une Station réinstallée.
     @Published var homePage: HomePage = .home
+    /// « L'ordinateur est de nouveau à vous » (Pret.swift) : la télé ne le montre pas encore.
+    @Published var lendBack: UUID?
     /// La place de l'ordinateur montré : on y reste s'il disparaît.
     var lastIndex = 0
     /// « Tout voir », ouvert sur cet ordinateur.

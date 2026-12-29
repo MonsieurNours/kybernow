@@ -111,7 +111,8 @@ struct TVVitrineSession {
                 if asks { $0.asks = [.init(id: "1", title: t("share.wantsToJoin", ["n": "Nadia"]), detail: t("share.iphoneOrIpadAwayFrom"))] }
                 else { $0.guests = [.init(id: "1", name: "Nadia", role: t("role.spectator"), detail: t("share.iphoneOrIpadAwayFromHome"), pads: false, keyboard: false)] }
             })
-            (s.facts?.share, s.facts?.shareCalls) = (t(asks ? "count.n1Request" : "count.n1Guest"), asks)
+            s.facts?.share = t(asks ? "count.n1Request" : "count.n1Guest")
+            s.facts?.shareCalls = asks
         case "pan.partage.arrete": panel(.share, tab, sharing()); notice(.sessionPartage, t("share.sharingStopped"))
         case "pan.preter": panel(.share, tab, sharing(.lend))
         case "pan.preter.code": panel(.share, tab, sharing(.lend) { $0.lendCode = "864 207"; $0.lendLink = "https://share.kybernow.app/pret#864207" })

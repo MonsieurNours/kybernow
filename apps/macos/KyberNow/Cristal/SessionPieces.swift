@@ -285,6 +285,15 @@ struct PanelHair: View {
 }
 
 extension View {
+    /// Un texte à copier à la main, là où cela se peut.
+    @ViewBuilder func knSelectable() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        textSelection(.enabled)
+        #endif
+    }
+
     /// L'infobulle, là où il y a une souris.
     @ViewBuilder func knHelp(_ text: String) -> some View {
         #if os(tvOS)

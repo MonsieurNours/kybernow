@@ -228,7 +228,7 @@ private struct CodeCard: View {
                     PanelButton(title: other.title, kind: .bare, inset: 0.85, enabled: enabled, action: other.act)
                 }
                 .padding(.top, 10.5 * u)
-                if let copied { KNText(copied, .custom(13.2, leading: 1.32)).textSelection(.enabled).padding(.top, 5) }
+                if let copied { KNText(copied, .custom(13.2, leading: 1.32)).knSelectable().padding(.top, 5) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
