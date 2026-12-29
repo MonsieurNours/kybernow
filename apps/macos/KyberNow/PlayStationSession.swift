@@ -211,7 +211,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         self.window = window
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(input)
-        if fullScreen { window.toggleFullScreen(nil) }
+        if fullScreen { FullScreenLine.shared.enter(window) }
         steps.onStep = { [weak self] m in if self?.revealed == false { SessionController.announce(ConnectionSteps.spoken(m, first: nil)) } }
         observe()
         guard let asleep else { return begin() }

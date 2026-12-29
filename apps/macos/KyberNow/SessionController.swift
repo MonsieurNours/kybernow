@@ -1070,7 +1070,7 @@ final class SessionController: NSObject, ObservableObject {
         // (`-demoFullScreen YES` : plein écran comme en vrai).
         if isFirst, settings.display != .window, !window.styleMask.contains(.fullScreen),
            !AppModel.demo || UserDefaults.standard.bool(forKey: "demoFullScreen") {
-            window.toggleFullScreen(nil)
+            FullScreenLine.shared.enter(window)
         }
     }
 
@@ -1296,7 +1296,9 @@ final class SessionController: NSObject, ObservableObject {
         if !window.styleMask.contains(.fullScreen), window.collectionBehavior.contains(.fullScreenAuxiliary) {
             window.collectionBehavior = [.fullScreenPrimary, .managed]
         }
-        window.toggleFullScreen(nil)
+        // Encore en transition : un second appui n'en ajoute pas une autre.
+        guard !FullScreenLine.shared.holds(window) else { return }
+        if window.styleMask.contains(.fullScreen) { FullScreenLine.shared.leave(window) } else { FullScreenLine.shared.enter(window) }
     }
 
     /// Sortie du plein écran : une session de plus redevient une fenêtre qui
@@ -2660,10 +2662,10 @@ final class SessionController: NSObject, ObservableObject {
                     guard let self else { return }
                     self.refitting = false
                     guard self.phase != .ending, self.phase != .ended else { return }
-                    if self.window?.styleMask.contains(.fullScreen) == false { self.window?.toggleFullScreen(nil) }
+                    if let window = self.window, !window.styleMask.contains(.fullScreen) { FullScreenLine.shared.enter(window) }
                 }
             }
-            window.toggleFullScreen(nil)
+            FullScreenLine.shared.leave(window)
             // Sortie du plein écran refusée (transition en cours) : on n'attend pas sans fin.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                 guard let self, self.refitting else { return }
@@ -3239,11 +3241,10 @@ final class SessionController: NSObject, ObservableObject {
     /// revenait pas (« l'app ne répond plus » en fin de session).
     private func closeWindow() {
         guard let window else { return }
-        guard window.styleMask.contains(.fullScreen) else { return dropWindow() }
-        // Retenue forte, rompue par `dropWindow` (qui vide `onExitFullScreen`).
-        windowDelegate.onExitFullScreen = { self.dropWindow() }
-        window.toggleFullScreen(nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.dropWindow() }
+        guard window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window) else { return dropWindow() }
+        windowDelegate.onExitFullScreen = nil
+        // Après celles des autres écrans ; retenue forte jusqu'à `dropWindow`.
+        FullScreenLine.shared.leave(window) { self.dropWindow() }
     }
 
     private func dropWindow() {
