@@ -46,6 +46,7 @@ pub struct Flow {
     pyrowave: Option<Instant>,
     network: Option<Instant>,
     lost: Option<Instant>,
+    slowing: kybernow_ui::appli::session::Slowing,
     /// Le débit choisi au curseur, et quand il ne bougera plus.
     bitrate: Option<(u32, f64)>,
     /// « Sur mesure » est choisi, même à la taille d'un autre choix.
@@ -350,7 +351,7 @@ fn build(app: &App, s: &SessionUi, size: (f32, f32), flow: &mut Flow) -> Session
     let left = s.borrow.as_ref().map(|b| b.time_left(now_secs()));
     // « Encore 1 h 20 » : la barre écrit le mot, l'app donne la durée.
     let short = left.as_ref().and_then(|l| l.strip_prefix("Encore ").or_else(|| l.strip_suffix(" left"))).map(str::to_string);
-    let lowered = s.stats.as_ref().and_then(|t| t.aim).is_some_and(|a| a.2);
+    let lowered = flow.slowing.see(s.stats.as_ref().and_then(|t| t.aim).map(|a| (a.0, a.1)), Instant::now());
     Session {
         name,
         role: match (&s.guest, &s.borrow) {
@@ -1469,11 +1470,12 @@ mod tests {
         let (mut t, id) = playing(Layout::Tv);
         t.app.pads.push(PadInfo { name: "DualSense".into(), ..Default::default() });
         t.app.live.get_mut("a").unwrap().pads_unavailable = true;
-        let st = crate::app::Stats { latency_ms: Some(8.4), fps: 119.6, mbps: 61.2, decoder: "VA-API HEVC".into(), mode: "2560 × 1440".into(), history: vec![8.0, 8.4], stages: [Some(1.0); 6], aim: Some((60, 90, true)), measured: Some(98.0), session_lost: (3, 40), rtt_ms: Some(2.5), ..Default::default() };
+        let st = crate::app::Stats { latency_ms: Some(8.4), fps: 119.6, mbps: 61.2, decoder: "VA-API HEVC".into(), mode: "2560 × 1440".into(), history: vec![8.0, 8.4], stages: [Some(1.0); 6], aim: Some((50, 90, true)), measured: Some(98.0), session_lost: (3, 40), rtt_ms: Some(2.5), ..Default::default() };
         s(&mut t, id).stats = Some(st);
+        t.c.live.slowing = kybernow_ui::appli::session::Slowing::WEAK;
         t.run(50.0);
         let c = &board(&t).session;
-        assert_eq!((c.image.codec, c.image.size, c.image.fps, c.image.now, c.image.aim, c.image.bitrate, c.link), (Codec::Hevc, (2560, 1440), 120, 61, 60, 90, Link::Weak));
+        assert_eq!((c.image.codec, c.image.size, c.image.fps, c.image.now, c.image.aim, c.image.bitrate, c.link), (Codec::Hevc, (2560, 1440), 120, 61, 50, 90, Link::Weak));
         assert_eq!((c.stats.lost_frames, c.stats.lost_packets, c.stats.steps[0], c.controls.pads.len(), c.controls.pads_refused), (3, 40, 1.0, 1, true));
         assert!(t.text().contains("Le réseau ralentit"), "{}", t.text());
     }

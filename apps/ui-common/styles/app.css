@@ -22,7 +22,9 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .t-ui .q-ban{width:max-content;max-width:none;min-height:84px;gap:22px;margin:14px 0 0;padding:8px 12px 8px 28px;border-radius:18px}.t-ui .q-ban>.pic{font-size:30px}.t-ui .q-ban b{font-size:27px}.t-ui .q-ban small{font-size:23px}.t-ui .q-ban>div{padding-right:20px}.t-ui .q-ban :is(b,small){white-space:nowrap}
 .t-ui .q-ban .t-it.ac:not(.nu):not(.vu){box-shadow:inset 0 0 0 2px var(--l2);color:var(--g)}
 /* Sans titres, la colonne part de plus loin : le bandeau s'arrête à la marge, son texte passe à la ligne. */
-.t-ui.sans-ti .q-ban{width:auto;max-width:994px}.t-ui.sans-ti .q-ban small{white-space:normal;line-height:1.25}.t-ui.sans-ti .q-ban>div{padding-right:0}.t-ui.sans-ti .q-ban .t-it{flex:none;padding:0 22px}.dk-w .t-ui.sans-ti .q-ban small{display:none}.dk-w .t-ui.sans-ti .q-ban{width:max-content}
+.t-ui.sans-ti .q-ban{width:auto;max-width:994px}.t-ui.sans-ti .q-ban small{white-space:normal;line-height:1.25}.t-ui.sans-ti .q-ban>div{padding-right:0}.t-ui.sans-ti .q-ban .t-it{flex:none;padding:0 22px}.dk-w .t-ui .q-ban small{display:none}.dk-w .t-ui.sans-ti .q-ban{width:max-content}
+/* Une console portable est moins large : trois commandes (prêter en est une) y tiennent, sans titres comme avec. */
+.dk-w .t-act:has(>:nth-child(3)) .t-it{padding:0 22px;font-size:28px}.dk-w .t-ui.sans-ti .t-act:has(>:nth-child(3)){gap:12px}.dk-w .t-ui.sans-ti .t-act:has(>:nth-child(3)) .t-it{padding:0 18px;font-size:26px}.dk-w .t-ui .q-ban{max-width:926px}.dk-w .t-ui.sans-ti .q-ban{max-width:802px}
 /* un écran plus grand que les maquettes : la place en trop se partage autour du bloc et de son texte */
 .ecran{--dx:0px;--dy:0px}
 .l-ui>.l-col,.l-ui>.etapes{margin-left:var(--dx);margin-top:var(--dy)}.l-ui>.l-ti{margin:var(--dy) var(--dx) 0}

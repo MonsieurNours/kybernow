@@ -223,6 +223,30 @@ pub const PT: f32 = 48.0;
 pub const PM: f32 = 12.0;
 const THROW: f64 = 560.0;
 
+/// Le réseau peine : le débit visé reste sous les deux tiers de celui voulu pendant trois secondes. Il en sort de même, pour
+/// ne pas clignoter autour de la limite (docs/link-ui.md).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Slowing {
+    weak: bool,
+    since: Option<std::time::Instant>,
+}
+
+impl Slowing {
+    /// Il peine déjà.
+    pub const WEAK: Slowing = Slowing { weak: true, since: None };
+
+    /// `aim` : le débit visé et celui voulu ; `None` : pas encore connus.
+    pub fn see(&mut self, aim: Option<(u32, u32)>, now: std::time::Instant) -> bool {
+        let low = aim.is_some_and(|(aim, full)| aim * 3 < full * 2);
+        if low == self.weak {
+            self.since = None;
+        } else if now.duration_since(*self.since.get_or_insert(now)).as_secs() >= 3 {
+            (self.weak, self.since) = (low, None);
+        }
+        self.weak
+    }
+}
+
 pub struct Board {
     pub session: Session,
     pub view: View,
@@ -252,6 +276,8 @@ pub struct Board {
     /// Le bouton lâché rejoint sa place : l'écart au départ, et depuis quand.
     thrown: Option<((f32, f32), f64)>,
     lost: Option<f64>,
+    /// Quand « Le réseau ralentit » s'est dit.
+    slowed: Option<f64>,
     asked: f64,
     reveal: Option<(&'static str, &'static str)>,
     formed: bool,
@@ -279,6 +305,7 @@ impl Board {
             slide: None,
             thrown: None,
             lost: None,
+            slowed: None,
             asked: f64::NEG_INFINITY,
             reveal: None,
             formed: false,
@@ -360,7 +387,11 @@ impl Board {
                 self.say("ok", txv("session.connectionLost.youreBackAfterAS", &[("n", &n.to_string())]));
             }
         } else if s.link == Link::Weak && old.link == Link::Ok {
-            self.weak();
+            // Rien à régler pour un invité ni un ami ; dit une fois, il ne se répète pas avant dix minutes.
+            if s.host() && self.slowed.is_none_or(|t| self.now - t > 600_000.0) {
+                self.slowed = Some(self.now);
+                self.weak();
+            }
         } else if s.relay != old.relay && s.question.is_none() {
             let gain = (old.stats.last() - s.stats.last()).max(1.0).round();
             if s.relay { self.say("globe", tx("session.path.theSessionGoesThroughThe").into()) } else { self.say("vite", txv("session.path.directConnectionThePictureArrives", &[("n", &format!("{gain}"))])) }

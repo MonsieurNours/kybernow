@@ -488,7 +488,8 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
         h.banner.as_ref().map(|b| banner(b, true, f)),
         tv_titles(h),
-        when(!h.plain, || html!("<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\"{}>{}{}</div></section>", tx("link.tv.home.others"), slid, others, console)),
+        // Seul, il n'a pas d'« autres ordinateurs ».
+        when(!h.plain && !(others.is_empty() && console.is_none()), || html!("<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\"{}>{}{}</div></section>", tx("link.tv.home.others"), slid, others, console)),
         when(!h.plain, || hints)
     )
 }
