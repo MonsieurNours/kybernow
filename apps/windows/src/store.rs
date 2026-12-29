@@ -315,8 +315,15 @@ impl Store {
 
     /// Ajoute ou remplace (même adresse et même port).
     pub fn upsert(&mut self, c: Computer) -> String {
-        let at = self.computers.iter().position(|o| o.host == c.host && o.port == c.port);
+        let at = self.place_of(&c.host, c.port, c.fingerprint.as_deref());
         self.put(c, at)
+    }
+
+    /// Où est déjà cet ordinateur : le même Admin (même empreinte), à quelque adresse que ce soit ; sinon la même
+    /// adresse. Il n'est jamais ajouté deux fois.
+    pub fn place_of(&self, host: &str, port: u16, fingerprint: Option<&str>) -> Option<usize> {
+        let of = |test: &dyn Fn(&Computer) -> bool| self.computers.iter().position(test);
+        of(&|o| kybernow_core::console::same_fingerprint_opt(o.fingerprint.as_deref(), fingerprint)).or_else(|| of(&|o| o.host == host && o.port == port))
     }
 
     /// Remplace l'ordinateur à la place `at` (il garde son identifiant, ses

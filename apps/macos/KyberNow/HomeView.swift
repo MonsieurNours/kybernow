@@ -35,13 +35,25 @@ struct HomeView: View {
     @ObservedObject var playstation = AppModel.shared.playstation
 
     var body: some View {
-        HomeStage(imagery: app.store.imagery, discovery: app.discovery, borrowed: app.borrowed, playstation: playstation, titles: app.titles, welcome: app.welcome, journey: app.journey)
+        Group {
+            if app.firstRun.page != nil {
+                FirstRunView(app: app, run: app.firstRun, found: app.found, accounts: app.accounts, discovery: app.discovery)
+            } else {
+                stage
+            }
+        }
+        .preferredColorScheme(app.appearance.scheme)
+        .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
+        .onAppear {
+            if !app.firstRun.begin(fresh: app.neverUsed, onDiskImage: FirstRun.offersCopy()) { app.welcome.showIfNeeded() }
+        }
+    }
+
+    private var stage: some View {
+        HomeStage(imagery: app.store.imagery, discovery: app.discovery, borrowed: app.borrowed, playstation: playstation, titles: app.titles, welcome: app.welcome, journey: app.journey, found: app.found)
             // Consoles PlayStation : demandées d'ailleurs (réglages, ajout, menu).
             .onChange(of: app.addingConsole, initial: true) { _, on in if on { app.addingConsole = false; app.consoles.openAccounts() } }
             .onChange(of: playstation.pairing?.id, initial: true) { _, id in if id != nil, let t = playstation.pairing { playstation.pairing = nil; app.consoles.start(t) } }
-            .onAppear { app.welcome.showIfNeeded() }
-            .preferredColorScheme(app.appearance.scheme)
-            .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
     }
 }
 
@@ -71,7 +83,9 @@ private struct HomeStage: View {
     @ObservedObject var journey: JourneyModel
     @ObservedObject private var updates = UpdateChannels.shared
     @StateObject private var driver = BlockDriver()
-    @StateObject private var found = FoundComputers()
+    @ObservedObject var found: FoundComputers
+    @ObservedObject private var startup = HomeStartup.shared
+    @Environment(\.accessibilityReduceMotion) private var calm
     @State private var commands = KNCommands()
     @State private var gate = ListGate()
     @State private var menu: Menu?
@@ -101,7 +115,7 @@ private struct HomeStage: View {
     /// La page et ce qui s'y trouve sur le réseau : un changement déplace ce qu'on vise.
     private var aimed: [String] {
         [welcome.showing ? "welcome\(welcome.page.rawValue)" : journey.page.map { "\($0)" } ?? "home"] + tiles.map(\.id)
-            + found.newcomers(app.store).map(\.id) + playstation.newcomers.map(\.hostID) + found.known(app.store).map(\.id.uuidString)
+            + (lent.map { [$0.title] + $0.actions.map(\.title) } ?? []) + found.newcomers(app.store).map(\.id) + playstation.newcomers.map(\.hostID) + found.known(app.store).map(\.id.uuidString)
     }
 
     private var hero: HomeHero? {
@@ -140,7 +154,10 @@ private struct HomeStage: View {
             let hero = hero
             ZStack(alignment: .topLeading) {
                 CrystalBlockSurface(driver.block, pointer: true)
-                    .onChange(of: scene(hero), initial: true) { _, s in driver.show(s, at: place(layout), animated: true) }
+                    .onChange(of: scene(hero), initial: true) { old, s in
+                        driver.show(s, at: place(layout), animated: true)
+                        startup.begin(driver.block, wakes: s.beam > 0 || s.opening > 0 || s.glow != nil ? nil : s.life == 1, at: place(layout), reduced: calm)
+                    }
                     .onChange(of: layout) { _, l in driver.show(scene(hero), at: place(l), animated: false) }
                 Group {
                     title
@@ -148,6 +165,7 @@ private struct HomeStage: View {
                 }
                 .environment(\.knUnit, u)
                 .knTheme(tint, overPicture: overPicture(hero))
+                .arrives(startup)
                 notice(u)
                 menus(u)
             }
@@ -166,6 +184,10 @@ private struct HomeStage: View {
         .task(id: pairedReveal) {
             if let host = featured { welcome.revealPaired(host, stationBanner: app.store.stationBanner(host) != nil) }
         }
+        // Un lien ouvert au tout premier lancement est passé devant : fini, la suite reprend.
+        .onChange(of: journey.page == nil) { _, home in
+            if home, !app.firstRun.searches { _ = app.firstRun.begin(fresh: app.neverUsed, onDiskImage: false) }
+        }
         .onAppear {
             #if DEBUG
             if Vitrine.on {
@@ -173,9 +195,13 @@ private struct HomeStage: View {
                 return
             }
             #endif
-            discovery.start()
-            // Consoles PlayStation : cherchées tant que l'accueil est à l'écran.
-            playstation.startSearching { AppModel.shared.homeWindow?.isVisible ?? true }
+            // Rien ne cherche avant d'avoir annoncé la question de macOS sur le réseau local
+            // (Cristal/PremierLancement.swift) : ni les ordinateurs, ni les consoles.
+            app.firstRun.whenAllowed { [discovery, playstation] in
+                discovery.start()
+                // Consoles PlayStation : cherchées tant que l'accueil est à l'écran.
+                playstation.startSearching { AppModel.shared.homeWindow?.isVisible ?? true }
+            }
             #if DEBUG
             app.demoAppeared()
             if AppModel.demo, UserDefaults.standard.string(forKey: "screen") == "app" {
@@ -252,7 +278,7 @@ private struct HomeStage: View {
                         ConsoleColumn(facts: ConsoleFacts(console, store: playstation, app: app, hdrScreen: Available.everything || hdr.hdr)) { menu = menu == .psn ? nil : .psn }
                             .modifier(Column(layout: l, top: 186, x: 536, width: 704))
                     } else if let lent {
-                        LendColumn(facts: lent)
+                        LendColumn(facts: lent.gated(gate))
                             .contextMenu { if let c = featuredBorrowed { Button(LendText.removeComputer) { app.removeBorrowed(c) } } }
                             .modifier(Column(layout: l, top: l.column.y))
                     } else if let hero {
@@ -428,7 +454,23 @@ private struct HomeStage: View {
         HomeDialogs(app: app, found: found)
     }
 
-    private func notice(_ u: CGFloat) -> some View {
+    private func notice(_ u: CGFloat) -> some View { HomeNotice(app: app, u: u) }
+}
+
+private extension LendFacts {
+    /// « Reprendre » devient « Reprendre tout de suite » au même endroit : un double clic ne doit pas couper l'ami.
+    @MainActor func gated(_ gate: ListGate) -> LendFacts {
+        var f = self
+        f.actions = actions.map { a in HomeAction(id: a.id, title: a.title, icon: a.icon, kind: a.kind, enabled: a.enabled, help: a.help) { gate.run(a.run) } }
+        return f
+    }
+}
+
+/// L'avis bref de l'app, en bas de la fenêtre de l'accueil.
+struct HomeNotice: View {
+    @ObservedObject var app: AppModel
+    let u: CGFloat
+    var body: some View {
         KNSurface(shown: app.toast != nil, radius: KN.Radius.window) {
             KNNotice(text: app.toast ?? app.lastToast, icon: app.toastWarning ? .aide : app.toastIcon, warning: app.toastWarning)
         }

@@ -3,7 +3,7 @@
   import { type Tint } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
 
-  let { picture, tint, off }: { picture: string | null; tint: Tint; off: boolean } = $props()
+  let { picture, tint, off }: { picture: string | null; tint: Tint | 'rubis'; off: boolean } = $props()
 </script>
 
 <span class="vg" class:off>
@@ -45,5 +45,10 @@
     bottom: -9px;
     font-size: 34px;
     filter: drop-shadow(0 2px 6px rgb(5 7 10 / 0.5));
+  }
+  .vg :global(.thumb.stele) {
+    right: -4px;
+    bottom: -11px;
+    font-size: 42px;
   }
 </style>
