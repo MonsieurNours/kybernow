@@ -403,6 +403,20 @@ pub(crate) fn create_whole(path: &Path, bytes: &[u8]) -> std::io::Result<bool> {
     made
 }
 
+/// Passe la base en WAL : plusieurs programmes la lisent pendant qu'un seul écrit. SQLite n'attend pas de
+/// lui-même quand deux programmes le demandent ensemble, au premier démarrage : ici, cinq secondes au plus.
+pub(crate) fn wal(conn: &Connection) -> rusqlite::Result<()> {
+    let start = std::time::Instant::now();
+    loop {
+        match conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get::<_, String>(0)) {
+            Err(e) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::DatabaseBusy) && start.elapsed() < Duration::from_secs(5) => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            other => return other.map(|_| ()),
+        }
+    }
+}
+
 impl Store {
     /// Ouvre (ou crée) la base et applique les migrations.
     pub fn open(path: &Path, now: i64) -> Result<Store> {
@@ -411,8 +425,8 @@ impl Store {
         }
         create_private(path).with_context(|| format!("base des comptes {}", path.display()))?;
         let conn = Connection::open(path).with_context(|| format!("base des comptes {}", path.display()))?;
-        // WAL : le relais et `kybernow-relay accounts add` peuvent l'ouvrir en même temps.
-        let _: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
+        // Le relais et `kybernow-relay accounts add` peuvent l'ouvrir en même temps.
+        wal(&conn).with_context(|| format!("base des comptes {}", path.display()))?;
         Store::setup(conn, now)
     }
 
@@ -1186,38 +1200,35 @@ pub(super) fn atomic<T>(conn: &Connection, f: impl FnOnce() -> Result<T>) -> Res
     }
 }
 
+/// Tout ou rien, en une transaction : un autre programme lancé en même temps attend, puis trouve la base à jour.
 fn migrate(conn: &mut Connection, now: i64) -> Result<()> {
-    conn.execute_batch("CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)")?;
-    let current: i64 = conn.query_row("SELECT COALESCE(MAX(version), 0) FROM migrations", [], |r| r.get(0))?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)")?;
+    let current: i64 = tx.query_row("SELECT COALESCE(MAX(version), 0) FROM migrations", [], |r| r.get(0))?;
     let current = current as usize;
     anyhow::ensure!(current <= MIGRATIONS.len(), "base des comptes en version {current}, plus récente que ce relais ({})", MIGRATIONS.len());
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
-        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        // Un autre programme a pu la passer pendant l'attente.
-        if tx.query_row("SELECT EXISTS (SELECT 1 FROM migrations WHERE version = ?1)", [(i + 1) as i64], |r| r.get(0))? {
-            continue;
-        }
         tx.execute_batch(sql).with_context(|| format!("migration {} de la base des comptes", i + 1))?;
         tx.execute("INSERT INTO migrations (version, applied_at) VALUES (?1, ?2)", params![(i + 1) as i64, now])?;
-        tx.commit()?;
-        tracing::info!(version = i + 1, "base des comptes migrée");
     }
     for sql in [EXTRA_TABLES].iter().chain(&MORE_TABLES) {
-        conn.execute_batch(sql).context("tables ajoutées de la base des comptes")?;
+        tx.execute_batch(sql).context("tables ajoutées de la base des comptes")?;
     }
-    keep_account_top(conn, current == 0).context("numéros de compte")
+    keep_account_top(&tx, current == 0).context("numéros de compte")?;
+    tx.commit()?;
+    if current < MIGRATIONS.len() {
+        tracing::info!(avant = current, version = MIGRATIONS.len(), "base des comptes migrée");
+    }
+    Ok(())
 }
 
 /// Pose [`ACCOUNT_TOP`] une fois ; `fresh` : la base vient d'être créée.
-fn keep_account_top(conn: &mut Connection, fresh: bool) -> Result<()> {
-    // `IMMEDIATE` : le relais et sa ligne de commande peuvent ouvrir la base en même temps.
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+fn keep_account_top(tx: &Connection, fresh: bool) -> Result<()> {
     let there: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'account_top')", [], |r| r.get(0))?;
     if !there {
         tx.execute_batch(ACCOUNT_TOP)?;
         tx.execute("INSERT INTO account_top (one, top) SELECT 1, COALESCE(MAX(id), 0) + ?1 FROM accounts", [if fresh { 0 } else { ACCOUNT_GAP }])?;
     }
-    tx.commit()?;
     Ok(())
 }
 
@@ -1267,6 +1278,30 @@ mod tests {
             conn.prepare("SELECT ident, first_at FROM device_firsts").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(|r| r.unwrap()).collect();
         assert_eq!(rows, vec![("nom:ipad de léa".to_string(), 10)], "une venue par appareil, la plus ancienne");
         assert_eq!(super::super::devices::visit_identities(" IPAD de Léa", None), vec!["nom:ipad de léa".to_string()], "comme lower() de SQLite");
+    }
+
+    /// Ouverte pour la première fois par plusieurs à la fois : chacun attend, et la base n'est faite qu'une fois.
+    #[test]
+    fn premiere_ouverture_a_plusieurs() {
+        for round in 0..20 {
+            let dir = std::env::temp_dir().join(format!("kn-base-{}-{round}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            let start = std::sync::Barrier::new(8);
+            let ids: std::collections::HashSet<i64> = std::thread::scope(|scope| {
+                let open = |n: usize| {
+                    let (dir, start) = (&dir, &start);
+                    scope.spawn(move || {
+                        start.wait();
+                        let s = Store::open(&dir.join("accounts.db"), 1).unwrap_or_else(|e| panic!("{round}, {n} : {e:#}"));
+                        s.create_account(&format!("{n}@exemple.org"), "A", "h", "fr", None, 1).unwrap().unwrap()
+                    })
+                };
+                let all: Vec<_> = (0..8).map(open).collect();
+                all.into_iter().map(|t| t.join().unwrap()).collect()
+            });
+            assert_eq!(ids, (1..=8).collect());
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
     }
 
     /// Un numéro de compte ne sert qu'une fois ; ceux d'une base d'avant ne changent pas.

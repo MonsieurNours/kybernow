@@ -100,13 +100,16 @@ async function ouvre({ w = 1280, h = 800, doigt = false, adresse = url, temoin =
   await media(doigt ? ['pointer', 'any-pointer'].map((name) => ({ name, value: 'coarse' })).concat({ name: 'hover', value: 'none' }) : [])
   await p.va(adresse)
 }
+/** Une commande qui glisse encore (un panneau, une question) se clique une fois posée. */
 async function clique(t) {
   const r = await jusqua((t) => {
     const b = [...document.querySelectorAll('button, a')].find((x) => x.textContent.trim().replaceAll("'", '’').startsWith(t) && x.getClientRects().length && !x.closest('[inert]'))
     if (!b) return null
     b.scrollIntoView({ block: 'nearest' })
     const r = b.getBoundingClientRect()
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    const avant = window.__pose
+    window.__pose = { b, x: r.x, y: r.y, t: avant?.b === b && avant.x === r.x && avant.y === r.y ? avant.t : performance.now() }
+    return performance.now() - window.__pose.t > 150 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
   }, `« ${t} »`, 10_000, t)
   for (const type of ['mousePressed', 'mouseReleased']) await p.d('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 })
 }
