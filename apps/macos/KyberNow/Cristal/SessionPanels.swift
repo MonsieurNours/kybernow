@@ -99,7 +99,7 @@ struct PicturePanel: View {
 
     var body: some View {
         let narrow = narrow || touch != nil
-        return SessionPanel(title: t("panel.pictureAndQuality"), under: narrow ? (facts.restarting ? t("common.thePictureIsRestarting") : facts.received.prefix(touch != nil && u > 1.3 ? 2 : 9).joined(separator: " · ")) : nil,
+        return SessionPanel(title: t("panel.pictureAndQuality"), under: narrow && (touch == nil || u < 1.3) ? (facts.restarting ? t("common.thePictureIsRestarting") : facts.received.joined(separator: " · ")) : nil,
                      width: narrow ? 420 : 855, maxHeight: maxHeight, close: close) {
             if narrow {
                 VStack(alignment: .leading, spacing: 0) {
@@ -158,7 +158,7 @@ struct PicturePanel: View {
         VStack(alignment: .leading, spacing: 0) {
             if touch != nil {
                 ViewThatFits(in: .horizontal) {
-                    chipRow(0..<4)
+                    chipRow(0..<4, least: Self.profiles.map { KNText.width(t("profile.\($0.name)"), .custom(13.8, weight: 600)) + 26 }.max())
                     VStack(spacing: 4.5 * u) { chipRow(0..<2); chipRow(2..<4) }
                 }
             } else { chipRow(0..<4) }
@@ -168,7 +168,8 @@ struct PicturePanel: View {
         }
     }
 
-    private func chipRow(_ range: Range<Int>) -> some View {
+    /// `least` : la largeur de la plus grande ; quatre parts égales plus étroites la couperaient.
+    private func chipRow(_ range: Range<Int>, least: CGFloat? = nil) -> some View {
             HStack(spacing: 4.5 * u) {
                 ForEach(Array(Self.profiles.enumerated())[range], id: \.offset) { i, p in
                     let on = facts.profile == i && facts.changed == 0
@@ -177,7 +178,7 @@ struct PicturePanel: View {
                             KNIcon(p.icon, side: 18.49 * u, color: on ? .white : SessionInk.quiet)
                             KNText(t("profile.\(p.name)"), .custom(13.8, weight: 600, leading: 1.35), maxLines: 1)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .frame(idealWidth: least.map { $0 * u }, maxWidth: .infinity, minHeight: 44)
                         .background(on ? SessionInk.chosen : SessionInk.soft, in: RoundedRectangle(cornerRadius: 8))
                         .overlay(alignment: .bottom) { if on { kn.accent.frame(height: 2).padding(.horizontal, 8.3 * u) } }
                     }

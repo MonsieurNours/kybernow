@@ -633,7 +633,12 @@ struct JourneyCode: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10 * u) {
             KNText(label, .body(15), color: kn.muted)
+            #if os(iOS)
+            // Trop large pour l'écran, le code rapetisse : il se compare d'un coup d'œil.
+            ViewThatFits(in: .horizontal) { KNCodeTiles(code, size: size); KNCodeTiles(code, size: size * 0.8); KNCodeTiles(code, size: size * 0.62); KNCodeTiles(code, size: size * 0.48) }
+            #else
             KNCodeTiles(code, size: size)
+            #endif
         }
         .accessibilityElement(children: .combine)
     }

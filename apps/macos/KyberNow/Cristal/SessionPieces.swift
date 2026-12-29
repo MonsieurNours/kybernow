@@ -586,12 +586,22 @@ struct PanelDial: View {
 
     /// Au doigt : le nom, puis le curseur prend toute la place.
     private var slim: some View {
-        HStack(spacing: 15 * u) {
-            KNText(name, .rowName, maxLines: 1).fixedSize()
-            HStack(spacing: 12 * u) {
-                if let auto { PanelPill(title: auto.title, on: auto.on, action: auto.act) }
-                PanelSlider(label: name, spoken: spoken, value: value, step: step, change: change)
-                KNText(spoken, .figure(12.6), maxLines: 1).fixedSize().frame(minWidth: 70.56 * u, alignment: .trailing)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 15 * u) {
+                KNText(name, .rowName, maxLines: 1).fixedSize()
+                HStack(spacing: 12 * u) {
+                    if let auto { PanelPill(title: auto.title, on: auto.on, action: auto.act) }
+                    slider(50)
+                    KNText(spoken, .figure(12.6), maxLines: 1).fixedSize().frame(minWidth: 70.56 * u, alignment: .trailing)
+                }
+            }
+            // En grand texte, le curseur garde sa course sur sa propre ligne.
+            VStack(alignment: .leading, spacing: 2 * u) {
+                HStack(spacing: 12 * u) { KNText(name, .rowName); Spacer(minLength: 0); KNText(spoken, .figure(12.6), maxLines: 1).fixedSize() }
+                HStack(spacing: 12 * u) {
+                    if let auto { PanelPill(title: auto.title, on: auto.on, action: auto.act) }
+                    slider(30)
+                }
             }
         }
         .padding(.vertical, tight ? 0 : 4.5 * u)
@@ -600,6 +610,10 @@ struct PanelDial: View {
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
         .knPiece()
         .accessibilityElement(children: .contain)
+    }
+
+    private func slider(_ least: CGFloat) -> some View {
+        PanelSlider(label: name, spoken: spoken, value: value, step: step, change: change).frame(minWidth: least * u, idealWidth: least * u, maxWidth: .infinity)
     }
 
     private var row: some View {

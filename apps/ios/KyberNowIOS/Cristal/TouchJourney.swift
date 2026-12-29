@@ -337,7 +337,7 @@ private struct TouchScan: View {
         Journey(layout: layout, stage: stage, room: .alone, centered: !layout.isPhone, back: { model.back() }) {
             JourneyTitle(t("scan.scanTheQrCode"), layout)
             JourneyLead(text: t("scan.onTheComputerOpenAdmin"), layout: layout, color: kn.textSecond)
-            TouchFinder(camera: camera, wrong: model.error, size: layout.isPhone ? CGSize(width: 346, height: 372) : layout.form == .lying ? CGSize(width: 300, height: 190) : CGSize(width: 340, height: 340))
+            TouchFinder(camera: camera, wrong: model.error, size: layout.isPhone ? CGSize(width: 346, height: layout.large ? 0.34 * layout.size.height / u : 372) : layout.form == .lying ? CGSize(width: 300, height: 190) : CGSize(width: 340, height: 340))
                 .padding(.top, (layout.isPhone ? 18 : layout.form == .lying ? 10 : 24) * u)
         } actions: {
             JourneyButton(action: HomeAction(id: "address", title: t("add.enterAnAddress"), kind: .plain) { model.enterAddress() }, layout: layout)
@@ -376,7 +376,7 @@ private struct TouchFinder: View {
                 KNText(wrong ?? t("scan.placeTheQrCodeIn"), .body(15), color: KN.color(0xE3EDF0), align: .center).padding(.horizontal, 16 * u).padding(.bottom, 20 * u).frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
-        .frame(width: size.width * u, height: size.height * u)
+        .frame(maxWidth: size.width * u).frame(height: size.height * u)
         .clipShape(RoundedRectangle(cornerRadius: 22 * u, style: .circular))
         .frame(maxWidth: .infinity)
         .environment(\.colorScheme, .dark)

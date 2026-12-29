@@ -629,10 +629,10 @@ struct PhoneTitles: View {
 
     private func headRow(_ name: String, all: Bool) -> some View {
         HStack(spacing: 0) {
-            KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: all ? 1 : 2).accessibilityAddTraits(.isHeader)
+            KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: all ? 1 : 2).fixedSize(horizontal: all, vertical: false).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8 * u)
             HStack(spacing: 4 * u) {
-                if all { KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1) }
+                if all { KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1).fixedSize() }
                 KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted)
             }
         }
