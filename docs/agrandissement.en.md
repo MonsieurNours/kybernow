@@ -30,7 +30,7 @@ Two settings, specific to the device and kept per computer: “Upscale the pictu
 
 ### On Mac, for now
 
-**Off from the start in every profile**, until the author has tried it on their displays. During a session on three displays, a Mac's middle display froze; the cause is not proven yet, and nothing says whether upscaling plays a part. It adds work for the graphics chip: when in doubt, it waits.
+**Off from the start in every profile**, until it has been tried in a session on several displays. A display can freeze during such a session; the cause is not proven yet, and nothing says whether upscaling plays a part. It adds work for the graphics chip: when in doubt, it waits.
 
 The setting stays visible and the person can turn it on. PlayStation consoles don't change. Nor does the core's rule: it applies to the other apps. To go back on Mac: `upscales`, in `Model.swift`.
 
