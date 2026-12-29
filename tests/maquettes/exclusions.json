@@ -540,6 +540,6 @@
   {"apps": ["linux"], "ecrans": "computer.recherche.rien", "rect": [58, 38, 216, 50], "raison": "lissage de trois lettres : 7 % d'encre de différence"},
   {"apps": ["linux"], "ecrans": "link.ecran,link.ecran.gauche", "rect": [860, 336, 284, 26], "raison": "lissage d'une ligne d'aide en anglais : 7 % d'encre de différence"},
   {"apps": ["salon", "lg"], "ecrans": "tvset.commandes.manette.choix", "rect": [90, 88, 640, 112], "raison": "titre anglais sur deux lignes équilibrées : les deux coupures possibles ont la même largeur à deux points près, Chrome prend l'autre"},
-  {"apps": ["linux"], "ecrans": "link.sans.connexion", "sel": ".cx-m", "raison": "lumière qui passe en boucle dans la marque de l'étape : jamais au même endroit sur deux photos"}
+  {"apps": ["linux"], "ecrans": "link.sans.connexion", "rect": [580, 262, 40, 150], "raison": "lumière qui passe en boucle dans la marque de l'étape : jamais au même endroit sur deux photos"}
  ]
 }
