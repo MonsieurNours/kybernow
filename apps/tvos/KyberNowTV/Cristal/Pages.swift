@@ -255,9 +255,7 @@ struct TVActions: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         HStack(spacing: 18 * u) {
-            ForEach(actions) { a in
-                TVItem(title: a.title, id: a.id, focus: focus, icon: a.icon == .power ? .nuit : a.icon, look: a.kind == .primary ? .primary : .plain, enabled: a.enabled, action: a.run)
-            }
+            ForEach(actions) { TVActionItem(item: $0, focus: focus) }
         }
         .padding(.top, 44 * u)
         .focusSection()

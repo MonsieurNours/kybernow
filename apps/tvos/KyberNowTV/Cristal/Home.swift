@@ -285,9 +285,7 @@ private struct TVHero: View {
                 .padding(.top, 14 * u)
             detail
             HStack(spacing: 18 * u) {
-                ForEach(actions) { a in
-                    TVItem(title: a.title, id: a.id, focus: focus, icon: a.icon == .power ? .nuit : a.icon, look: a.kind == .primary ? .primary : .plain, enabled: a.enabled, action: a.run)
-                }
+                ForEach(actions) { TVActionItem(item: $0, focus: focus) }
             }
             .padding(.top, (silent ? 20 : 34) * u)
             .focusSection()
@@ -315,12 +313,7 @@ private struct TVHero: View {
         case .none: EmptyView()
         // L'écran demandé est dans « Votre ordinateur » ; ici, seulement ce qui n'est nulle part ailleurs.
         case let .line(text): if board.host == nil { KNText(text, .body(28), color: kn.muted, maxLines: 1).padding(.top, 20 * u) }
-        case let .problem(text):
-            HStack(spacing: 24 * u) {
-                KNText(text, .body(28, weight: 550), color: kn.warn).frame(maxWidth: 760 * u, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                if let fix = hero.fixProblem { TVItem(title: Ecran.link(password ? "errors.password.action" : "start.reinstalled.compareBeforeAndNow"), id: "fix", focus: focus, look: .boxed, action: fix) }
-            }
-            .padding(.top, 20 * u)
+        case let .problem(text): problem(text).padding(.top, 20 * u)
         case let .asked(who, wait):
             VStack(alignment: .leading, spacing: 0) {
                 KNText(who, .custom(28, weight: 620), maxLines: 1)
@@ -334,6 +327,19 @@ private struct TVHero: View {
                 if !checks.isEmpty { TVCheckList(items: checks, size: 27, spacing: 3, inset: 32, box: 14) }
             }
             .padding(.top, 12 * u)
+        }
+    }
+
+    private func problem(_ text: String) -> some View {
+        let wide: CGFloat = 760 * u
+        let key: String = password ? "errors.password.action" : "start.reinstalled.compareBeforeAndNow"
+        return HStack(spacing: 24 * u) {
+            KNText(text, .body(28, weight: 550), color: kn.warn)
+                .frame(maxWidth: wide, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+            if let fix = hero.fixProblem {
+                TVItem(title: Ecran.link(key), id: "fix", focus: focus, look: .boxed, action: fix)
+            }
         }
     }
 
@@ -365,6 +371,16 @@ private struct TVHero: View {
         return HomeBanner(icon: .account, title: Ecran.link("start.accountHint.findYourComputersEverywhere"), text: Ecran.link("start.accountHint.onAllYourDevicesEven"),
                           primary: .init(id: "account", title: app.accounts.signInTitle) { app.journey.signIn() },
                           secondary: .init(id: "notnow", title: Ecran.link(welcome.cardCloseIsFinal ? "start.accountHint.dontShowAgain" : "start.common.later")) { welcome.closeCard() })
+    }
+}
+
+/// Une action de l'accueil ou d'une page : le bouton principal, ou un autre.
+struct TVActionItem: View {
+    let item: HomeAction
+    let focus: FocusState<String?>.Binding
+    var body: some View {
+        let look: TVItem.Look = item.kind == .primary ? .primary : .plain
+        TVItem(title: item.title, id: item.id, focus: focus, icon: item.icon, look: look, enabled: item.enabled, action: item.run)
     }
 }
 
