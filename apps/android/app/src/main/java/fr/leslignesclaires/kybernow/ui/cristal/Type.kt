@@ -350,3 +350,7 @@ fun chars(n: Int, size: Float): Dp {
 
 @Composable
 internal fun Gap() = Spacer(Modifier)
+
+private const val THIN = '\u2009'
+/** En cadratins. */
+private const val THIN_WIDTH = 0.105f
