@@ -181,6 +181,8 @@
     <string name="gamepads_left_low">Left · low</string>
     <string name="gamepads_right_high">Right · high</string>
     <string name="gamepads_both">Both</string>
+    <string name="gamepads_no_rumble">No rumble for this controller on this device.</string>
+    <string name="gamepads_no_access">This device does not give access to this controller\'s rumble.</string>
     <string name="gamepads_one_motor_help">A single vibrator on this device: the game\'s two motors are combined.</string>
     <string name="session_failed">The connection failed</string>
     <string name="session_resume">Resume</string>

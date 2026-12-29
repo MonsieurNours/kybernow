@@ -6,6 +6,10 @@
 #   apps/android/scripts/release-apk.sh --essai <nom> <fichier.apk>
 #       de même, reconnaissable : « 0.13.5 · essai <nom> » dans « À propos » et
 #       au journal (jamais pour une publication)
+#   apps/android/scripts/release-apk.sh --apercu <nom> <fichier.apk>
+#       aperçu d'une grande version, à poser par-dessus l'app publiée sur un appareil
+#       à soi : « 0.90 essai 4 » pour nom de version, un numéro sous celui de la
+#       vraie 0.90, sans mise à jour par GitHub, arm64 et armv7 seulement. Jamais publié.
 #   apps/android/scripts/release-apk.sh --check           vérifie clé, outils et textes (strings.py --check)
 #   apps/android/scripts/release-apk.sh --fingerprint     empreinte du certificat
 #   apps/android/scripts/release-apk.sh --play <fichier.aab>
@@ -39,11 +43,16 @@ CERT_FILE="$HERE/scripts/release-cert.sha256"
 
 MODE=build OUTPUT=""
 # Seul --essai donne un nom d'essai : une publication n'en hérite jamais.
-unset KYBERNOW_ESSAI
+unset KYBERNOW_ESSAI KYBERNOW_APERCU
+ABIS="arm64-v8a armeabi-v7a x86_64" NATIVE=()
 case "${1:-}" in
     --essai)
         [ -n "${2:-}" ] && [ -n "${3:-}" ] || { echo "usage : release-apk.sh --essai <nom> <fichier.apk>" >&2; exit 1; }
         export KYBERNOW_ESSAI="$2"; OUTPUT="$3" ;;
+    --apercu)
+        [ -n "${2:-}" ] && [ -n "${3:-}" ] || { echo "usage : release-apk.sh --apercu <nom> <fichier.apk>" >&2; exit 1; }
+        export KYBERNOW_APERCU="$2"; OUTPUT="$3"
+        ABIS="arm64-v8a armeabi-v7a" NATIVE=(--target aarch64-linux-android --target armv7-linux-androideabi) ;;
     --check) MODE=check ;;
     --fingerprint) MODE=fingerprint ;;
     --play) MODE=play; OUTPUT="${2:-}"; [ -n "$OUTPUT" ] || { echo "usage : release-apk.sh --play <fichier.aab>" >&2; exit 1; } ;;
@@ -126,8 +135,8 @@ case "$MODE" in
     check) echo "clé de publication Android : $CERT"; exit 0 ;;
 esac
 
-echo "==> Bibliothèque native (arm64-v8a, armeabi-v7a, x86_64)"
-"$HERE/scripts/build-native.sh"
+echo "==> Bibliothèque native ($ABIS)"
+"$HERE/scripts/build-native.sh" ${NATIVE[@]+"${NATIVE[@]}"}
 
 if [ "$MODE" = play ]; then
     echo "==> Bundle Google Play (R8, signé par la clé d'importation)"
@@ -164,7 +173,7 @@ echo "==> Vérification de la signature"
 # « Signer #1 certificate… » jusqu'à build-tools 36, « V2 Signer: certificate… » ensuite.
 SIGNED="$("$APKSIGNER" verify --print-certs "$APK" | sed -n -E 's/^(Signer #1|V[0-9]+ Signer:) certificate SHA-256 digest: //p' | head -1)"
 [ "$SIGNED" = "$CERT" ] || { echo "APK signé par $SIGNED au lieu de $CERT" >&2; exit 1; }
-for abi in arm64-v8a armeabi-v7a x86_64; do
+for abi in $ABIS; do
     unzip -l "$APK" "lib/$abi/libkybernow.so" > /dev/null || { echo "libkybernow.so absente pour $abi" >&2; exit 1; }
 done
 mkdir -p "$(dirname "$OUTPUT")"

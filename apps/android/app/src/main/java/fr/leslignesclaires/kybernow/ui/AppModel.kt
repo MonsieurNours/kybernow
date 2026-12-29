@@ -235,7 +235,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     // Mise à jour des Stations proposée par l'app (docs/link-ui.md, « Mise à jour des Stations »).
 
-    private val appVersion = BuildConfig.VERSION_NAME
+    private val appVersion = BuildConfig.BASE_VERSION
 
     private val _offers = MutableStateFlow<Map<String, StationOffer>>(emptyMap())
     /** Le bandeau, la puce et l'avis de chaque ordinateur (calcul du cœur, `station_offer`). */

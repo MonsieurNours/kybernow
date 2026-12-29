@@ -102,7 +102,8 @@ Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../
 | « Ajouter », onglets Réseau, Adresse, QR code, compte d'ami, PlayStation | Une liste : les ordinateurs de ce réseau, puis « Scanner un QR code », « Entrer une adresse », « Connecter un compte », « Rejoindre avec un code », « Avec un compte d'ami », « Ajouter une console PlayStation » |
 | Le code envoyé à toutes les Stations du réseau | Le code envoyé **au seul ordinateur touché**, qui l'affiche pour comparer |
 | Identifiant et mot de passe tout de suite | « Je ne suis pas devant l'ordinateur » : son empreinte d'abord, à comparer à celle d'Admin, puis l'identifiant. Rien n'est envoyé avant « Ce sont les mêmes » |
-| Un lien ou un QR code d'Admin | L'identifiant tout de suite (l'empreinte vient d'Admin) ; aucune demande ne part d'elle-même |
+| Un lien ou un QR code d'Admin | L'identifiant tout de suite (l'empreinte vient d'Admin ; un lien sans empreinte la fait d'abord comparer) ; aucune demande ne part d'elle-même. Un nouveau lien ne garde rien du précédent |
+| La liste du réseau | Pendant une demi-seconde après chaque changement, elle ne prend aucun appui : un ordinateur qui apparaît ne prend pas la place de celui qu'on touche. Le même ordinateur (même empreinte) ne s'ajoute pas deux fois |
 | « Rejoindre », choix Code ou QR code | Le code, « Scanner plutôt un QR code » dessous ; refus et absence de réponse de l'hôte ont leur page, avec « Demander de nouveau » |
 | Code de la télé, relais, demande d'accès | Une page chacun ; « Un autre relais » mène à la demande d'accès quand le relais choisit ses appareils |
 | « Gérer le compte » à la télé (fenêtre) | Une page avec le QR code ; « Se déconnecter » demande confirmation |
@@ -110,6 +111,10 @@ Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../
 | Réglages d'une console | La même page que les réglages d'un ordinateur : Image, Clavier et souris, Manette, Console |
 | Test des manettes | Quatre places de joueur, la manette dessinée qui s'allume, « Essayer toutes les touches » (les touches ne pilotent alors plus l'app ; garder B appuyé une seconde pour finir), « Faire vibrer » (un moteur, l'autre, les deux) |
 | Avis des Stations à mettre à jour | Une fenêtre ; les mêmes choix |
+
+**Démarrage** (`ui/home/Startup.kt` ; [docs/mouvement.md](../../docs/mouvement.md), « Démarrage ») : Android montre d'abord le bloc éteint, au thème du système, toujours sombre à la télé ; avant Android 12, c'est le fond de la fenêtre. L'app reprend la même image au même endroit jusqu'à ce que le bloc ait dessiné, puis il s'allume et rejoint sa place pendant que l'accueil paraît : 640 ms, 560 à la première ouverture. L'accueil répond dès qu'il se voit. Lancée depuis la rangée d'Android TV, l'app ouvre l'ordinateur sans montrer l'accueil. Mouvement réduit : un fondu de 200 ms. « Lecture de vos ordinateurs… », prévu pour un démarrage lent, n'existe pas ici : la liste est lue avant la première image.
+
+**Icône, bannière et image de démarrage** : prises dans `brand/v3/produits` à la construction (`knResources`, `app/build.gradle.kts`). Rien n'est copié dans `res/`.
 
 **Vitrine et banc** : `VitrineActivity` (Debug seulement) montre chaque écran avec les données des maquettes ; [tests/maquettes](../../tests/maquettes/README.md) la photographie et compare (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) joue le passage devant une fausse vidéo et écrit au journal les images en retard et les vues restantes.
 
