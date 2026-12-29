@@ -30,9 +30,6 @@ const PROFILE = { jeu: 'game', bureau: 'desktop', max: 'max' } as const
 const kept = (v: string) => (Object.keys(PROFILE) as Profile[]).find((k) => PROFILE[k as keyof typeof PROFILE] === v)!
 const MOUSE = { auto: 'auto', bureau: 'desktop', jeu: 'game' } as const
 const APPS = ['mac', 'windows', 'linux', 'ios', 'tvos', 'android', 'webos', 'web']
-/** Les touches de keysmenu.ts, avec les noms des maquettes. */
-const PC = ['ctrlAltDel:lockSwitchUser', 'alone:startMenu', 'altTab:switchApps', 'printScreen:screenshot', 'd:desktop', 'l:lock', 'altF4:closeTheWindow', 'esc:cancel', 'ctrlShiftEsc:taskManager', 'f11:fullScreen']
-const MAC = ['m1:switchApp', 'space:spotlight', 'q:lock', 'n5:screenshot', 'esc2:forceQuit']
 /** Un lien du relais en préparation : passé ce temps, celui du réseau. */
 const RELAY_WAIT_MS = 10_000
 /** Mesures gardées pour une courbe (metrics.svelte.ts), et celle du moment. */
@@ -306,7 +303,7 @@ export class Desk {
     const { controls, hosting: host, prefs, canKbm, stationMac } = this.s
     const mouse: MouseMode[] = host ? ['auto', 'bureau', 'jeu'] : ['bureau', 'jeu']
     return {
-      keys: canKbm ? (stationMac ? MAC : PC).map((k, i) => [String(i), ...k.split(':')]).map(([id, k, does]) => ({ id, name: s(`keys.${k}`), does: s(`keys.${does}`) })) : [],
+      keys: canKbm ? (stationMac ? MAC_KEYS : PC_KEYS).map((k, i) => ({ id: String(i), name: s(`keys.${k.name}`), does: s(`keys.${k.does}`) })) : [],
       mouse: canKbm && !isTouch ? { options: mouse.map((value) => ({ value, label: s(`mouseChoice.${MOUSE[value]}`) })), value: controls.mouseMode } : undefined,
       touch: canKbm && isTouch ? { options: [{ value: 'trackpad', label: s('touch.touchpad') }, { value: 'direct', label: s('touch.directTouch') }], value: this.page.touch(), help: t(this.page.touch() === 'trackpad' ? 'session.touch.guideTrackpad' : 'session.touch.guideDirect') } : undefined,
       autoKeyboard: canKbm && isTouch ? { on: prefs.autoKeyboard, help: t('web.settings.autoKeyboardHelp') } : undefined,
@@ -528,9 +525,9 @@ export class Desk {
       case 'mic':
         return x.mic.toggle(true)
       case 'key': {
-        const i = Number(a.value)
-        x.pressKey((x.stationMac ? MAC_KEYS : PC_KEYS)[i])
-        return this.notify({ text: s('common.sent', { n: s(`keys.${(x.stationMac ? MAC : PC)[i].split(':')[0]}`) }), icon: 'clavier', ms: 1800 })
+        const k = (x.stationMac ? MAC_KEYS : PC_KEYS)[Number(a.value)]
+        x.pressKey(k)
+        return this.notify({ text: s('common.sent', { n: s(`keys.${k.name}`) }), icon: 'clavier', ms: 1800 })
       }
       case 'mouse':
         return controls.setMouseMode(a.value as MouseMode)

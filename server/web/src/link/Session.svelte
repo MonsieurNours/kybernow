@@ -684,7 +684,7 @@
               <button type="button" aria-pressed={k.sticky ? mods.has(k.key) : undefined} aria-label={mac?.aria ?? k.aria} onclick={() => pressSpecial(k)}>{mac?.label ?? k.label}</button>
             {/each}
             {#if s.stationMac}
-              <button type="button" onclick={() => sendCombo(canvas(), MAC_FORCE_QUIT)}>{MAC_FORCE_QUIT.label}</button>
+              <button type="button" onclick={() => sendCombo(canvas(), MAC_FORCE_QUIT)}>{tx('session', 'keys.esc2')}</button>
             {:else}
               <button type="button" onclick={() => s.engine?.ctrlAltDel()}>{tx('session', 'keys.ctrlAltDel')}</button>
             {/if}

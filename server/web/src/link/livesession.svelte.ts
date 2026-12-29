@@ -163,21 +163,6 @@ export class LiveSession {
   /** Droits : un invité a ceux de son rôle, l'hôte et l'ami ont tout. */
   readonly canKbm = $derived.by(() => this.guest ? this.guest.canKbm : true)
   readonly canPlay = $derived.by(() => this.guest ? this.guest.canPlay : true)
-  /** « Jeu », « Bureau », « Max », ou « Personnalisé » quand les réglages s'en écartent. */
-  readonly profileText = $derived(isCustom(this.prefs) ? t('web.profile.custom') : t(`web.profile.${this.prefs.profile}`))
-  /** Le format des mesures de la barre : « 2560 × 1440 · 120 Hz · HEVC » ; un invité, l'image qu'il
-   * reçoit (une image à part est en 4:2:0), une fois que Kyber la dit. */
-  readonly formatText = $derived.by(() => {
-    const mode = this.mode
-    const plan = this.plan
-    if (!mode || !plan) return ''
-    const image = this.guest?.image
-    if (image?.width && image.height) {
-      return `${image.width} × ${image.height} · ${image.fps ?? mode.refresh} Hz · ${formatLabel(image.codec ?? plan.codec, plan.yuv444 && image.follows_host !== false)}`
-    }
-    return `${mode.width} × ${mode.height} · ${mode.refresh} Hz · ${formatLabel(plan.codec, plan.yuv444)}`
-  })
-
   constructor(o: SessionOptions) {
     this.o = o
     this.g = o.guest
@@ -220,11 +205,6 @@ export class LiveSession {
 
   get prefs(): Prefs {
     return this.o.prefs()
-  }
-
-  /** « Ctrl + Alt + Maj + D » : un raccourci de la session (docs/link-ui.md, « Barre de session »). */
-  shortcut(key: string): string {
-    return t('session.shortcut', { key })
   }
 
   stale(gen: number): boolean {
