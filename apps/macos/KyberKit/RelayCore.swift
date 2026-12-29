@@ -91,7 +91,7 @@ public struct RelayRoute: Sendable, Equatable, Hashable {
 /// cœur, docs/connexion-directe.md) : l'interrupteur des statistiques et sa phrase.
 public struct DirectPath: Sendable, Equatable {
     /// Dans l'ordre des codes du cœur (`DirectState::code`).
-    public enum State: Int, Sendable { case off, notAllowed, searching, on, impossible, notWorth, dropped }
+    public enum State: Int, Sendable { case off, notAllowed, searching, on, impossible, notWorth, dropped, pyroWave }
     public var state: State
     /// La phrase du cœur ; `{n}` : le nom de l'ordinateur.
     public var text: String

@@ -1162,7 +1162,7 @@ pub struct KnPlatform {
     /// La connexion directe hors de chez soi, à chaque changement
     /// (docs/connexion-directe.md) : `state`, le code de `DirectState` (0
     /// éteinte, 1 pas autorisée, 2 recherche, 3 en direct, 4 impossible ici,
-    /// 5 pas mieux que le relais, 6 tombée) ; `text` : la phrase sous
+    /// 5 pas mieux que le relais, 6 tombée, 7 PyroWave, toujours au relais) ; `text` : la phrase sous
     /// l'interrupteur. Jamais appelé sur le réseau, ni face à une Station d'avant.
     pub on_direct: Option<unsafe extern "C" fn(userdata: *mut c_void, state: i32, text: *const c_char)>,
     /// L'avis bref du changement de chemin (« Connexion directe : l'image

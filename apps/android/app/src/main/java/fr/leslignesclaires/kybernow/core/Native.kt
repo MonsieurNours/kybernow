@@ -662,7 +662,7 @@ interface SessionListener {
     fun onRoute(json: String) {}
     /**
      * Connexion directe hors de chez soi (docs/connexion-directe.md), à chaque changement : 0 éteinte, 1 pas autorisée,
-     * 2 recherche, 3 en direct, 4 impossible ici, 5 pas mieux que le relais, 6 tombée ; [text] sous l'interrupteur
+     * 2 recherche, 3 en direct, 4 impossible ici, 5 pas mieux que le relais, 6 tombée, 7 PyroWave ; [text] sous l'interrupteur
      * (`{n}` : le nom de l'ordinateur). Jamais sur le réseau, ni face à une Station d'avant.
      */
     fun onDirect(state: Int, text: String) {}
