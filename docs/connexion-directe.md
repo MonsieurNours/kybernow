@@ -2,23 +2,28 @@
 
 [English](connexion-directe.en.md) · Français
 
-**Écrit : le relais, la Station et le tunnel (`server/relay/tunnel/src/direct`), essayés sur un réseau simulé.** Viennent ensuite le cœur des apps et le banc de la VM, puis les réglages et l'affichage : d'ici là, rien ne se voit et aucune app ne s'en sert.
+**Plan du 29/12/2026, révisé après deux relectures (sécurité, réseau).** Un premier jet du code existe en brouillon ; il sera repris d'après ce plan. Rien ne se voit et aucune app ne s'en sert.
 
-Hors du réseau de l'ordinateur, l'image passe aujourd'hui par le relais ([relais.md](relais.md)). La connexion directe la fait passer d'un appareil à l'autre quand leurs réseaux le permettent. Le relais reste là, prêt à reprendre.
+Hors du réseau de l'ordinateur, l'image passe par le relais ([relais.md](relais.md)). La connexion directe la fait passer d'un appareil à l'autre quand leurs réseaux le permettent. Le relais reste là, prêt à reprendre.
+
+**La règle qui prime : jamais une session moins fluide qu'avec le relais seul. Dans le doute, on reste sur le relais.**
 
 ## Ce que vit la personne
 
 - La session s'ouvre par le relais, comme aujourd'hui, sans rien attendre de plus.
 - Pendant ce temps, les deux appareils se cherchent. Dès que le chemin direct est mesuré meilleur, l'image y passe, sans image perdue. Un avis le dit une fois : « Connexion directe : l'image arrive {n} ms plus tôt. »
-- Si ce chemin tombe, le relais reprend. S'il est impossible, rien ne se passe et la session reste sur le relais.
+- Si ce chemin faiblit ou tombe, le relais reprend. S'il est impossible, rien ne se passe et la session reste sur le relais.
 - Le chemin se lit sous le nom de l'ordinateur et dans les statistiques.
 
 ## Décidé
 
-- **Éteinte d'office**, avec la phrase qui dit que l'adresse IP devient visible par l'autre appareil. Admin autorise ou non.
-- **Les invités passent toujours par le relais** : partage, « Regarder », ami d'un prêt, navigateur. Un appareil ajouté par une invitation, lui, y a droit comme un appareil ajouté, si Admin l'autorise.
+- **Éteinte d'office des deux côtés** : dans Link et dans Admin. Un appareil de confiance allume les deux d'un seul geste depuis Link, avec une seule phrase, qui dit que l'adresse IP de l'appareil **et** celle de l'ordinateur deviennent visibles l'une pour l'autre.
+- **Toujours par le relais** : un partage, « Regarder », l'ami d'un prêt, un navigateur.
+- **Y ont droit**, si Admin l'autorise : un appareil ajouté, y compris par une invitation, et les parties PlayStation jointes par la Station.
 - **Aucun port ouvert sur la box** (ni UPnP, ni NAT-PMP), **aucun service extérieur**, aucun port de plus au relais.
-- **Kyber n'est pas modifié** : aucun correctif.
+- **Kyber n'est pas modifié.**
+- **PyroWave reste sur le relais** dans la 0.90 : ses débits ne laissent aucune marge. Choisi en session, il fait revenir au relais.
+- **Pas d'image envoyée en double**, donc un court arrêt quand le chemin meurt d'un coup.
 
 ## Le principe : le tunnel change de chemin, Kyber ne voit rien
 
@@ -29,31 +34,33 @@ kyclient ─ boucle locale ─ tunnel de l'app ─┬─ relais ─┬─ agent 
                                             └─ direct ─┘
 ```
 
-Un nouveau canal, `kn-direct/1`, relie les deux bouts du tunnel. C'est du QUIC, avec les mêmes datagrammes `[flux][paquet]` que `kn-media/1`. Les deux chemins mènent aux **mêmes flux** : l'autorisation, le socket vers Kyber et la fin de session sont ceux d'aujourd'hui. Fermer un flux le ferme sur les deux.
+Un nouveau canal, `kn-direct/1`, relie les deux bouts du tunnel. C'est du QUIC. Ses datagrammes ressemblent à ceux de `kn-media/1`, avec deux champs de plus : `[flux][époque][numéro][paquet]`. L'époque sert à remettre les paquets dans l'ordre au passage, le numéro à compter les pertes et à renvoyer. Les deux chemins mènent au même socket vers Kyber.
 
 ### Pourquoi pas la migration de QUIC dans Kyber
 
-QUIC sait changer d'adresse en cours de route, et Kyber 0.30 le permet (quinn 0.11.9, réglage d'origine). Mais il n'a qu'un chemin à la fois : au changement d'adresse, il oublie son aller-retour, sa fenêtre d'envoi et sa taille de paquet, et repart prudemment, en pleine image. Il faudrait aussi modifier Kyber dans toutes les apps.
-
-Mesuré le 29/12/2026 en boucle locale, avec des retards simulés : QUIC réglé comme celui de Kyber, 60 images par seconde en datagrammes, passage d'un relais à 20 ou 45 ms (aller) vers un chemin direct à 7 ms.
-
-| Au passage vers le direct | Plus long arrêt | Images perdues | Paquets crus perdus |
-|---|---|---|---|
-| Kyber migre lui-même | 48 à 87 ms | 0 à 2 | 0 à 180 |
-| Le tunnel change, sans précaution | 19 à 25 ms | 0 à 1 | 0 à 90 |
-| **Le tunnel change, paquets remis dans l'ordre** | **21 à 28 ms** | **0** | **0** |
-
-À 60 images par seconde, une image arrive toutes les 17 ms : 21 à 28 ms ne se voient pas. Machine chargée et un seul type de trafic : le banc de l'étape 2 dira ce qu'il en est avec une vraie Station. Avec 0,2 % de pertes au hasard, la mesure n'a rien pu départager : ce QUIC s'y essouffle avant même le changement. Un chemin direct qui perd plus que le relais ne vaut donc rien, même plus court.
+QUIC sait changer d'adresse en cours de route, et Kyber 0.30 le permet (quinn 0.11.9, réglage d'origine). Mais il n'a qu'un chemin à la fois : au changement d'adresse, il oublie son aller-retour, sa fenêtre d'envoi et sa taille de paquet, et repart prudemment, en pleine image (48 à 87 ms d'arrêt dans un premier essai). Il faudrait aussi modifier Kyber dans toutes les apps.
 
 ## Se trouver
 
-1. **L'adresse vue de l'extérieur.** L'app et la Station ont déjà chacune un socket UDP ouvert vers le relais. Le relais leur dit l'adresse et le port qu'il voit (`observed`), et le redit s'ils changent. Le canal direct se sert du **même socket** : l'ouverture dans la box existe déjà.
-2. **IPv6.** Un second socket, avec l'adresse publique de l'appareil. Rien à demander au relais.
-3. **L'échange.** L'app donne ses adresses à Admin (`POST /api/stream/direct`) par `admin_tls` : chiffré de bout en bout, certificat d'Admin épinglé, compte de l'appareil vérifié. Admin répond avec les siennes et un secret pour cette session. Le relais transporte cet échange sans pouvoir le lire ni le changer.
-4. **Les sondes.** Les deux bouts s'envoient de petits paquets signés avec ce secret, en même temps : chacun ouvre ainsi sa box à l'autre. Une sonde venue d'un port inattendu, mais bien signée, donne une adresse de plus à essayer.
-5. **Le canal.** Une paire d'adresses qui répond dans les deux sens reçoit `kn-direct/1`. La Station y présente son identité de toujours, celle que l'app connaît ; l'app prouve qu'elle tient le secret de l'étape 3, par une preuve qui ne vaut que pour cette connexion TLS.
+1. **L'accord d'abord.** Admin autorise, l'app est allumée : avant cela, aucun des deux ne donne ni ne cherche une adresse.
+2. **L'adresse vue de l'extérieur.** L'app et la Station ont déjà chacune un socket UDP ouvert vers le relais. Le relais leur dit l'adresse et le port qu'il voit (`observed`), et le redit s'ils changent. Le canal direct se sert du **même socket** : l'ouverture dans la box existe déjà.
+3. **IPv6.** Un second socket, avec l'adresse **temporaire** de l'appareil. Si le système n'en a pas, ou si elle est celle d'un VPN : pas d'IPv6.
+4. **L'échange.** L'app donne ses adresses à Admin (`POST /api/stream/direct`) par `admin_tls` : chiffré de bout en bout, certificat d'Admin épinglé, compte vérifié. Admin répond avec les siennes et un secret pour cette recherche. Le relais transporte cet échange sans pouvoir le lire ni le changer.
+5. **Les sondes.** Les deux bouts s'envoient de petits paquets signés, en même temps : chacun ouvre ainsi sa box à l'autre. Une sonde bien signée venue d'un port inattendu donne une adresse de plus à essayer, si elle passe le même filtre.
+6. **Le canal.** Une adresse qui a répondu à un défi reçoit `kn-direct/1`. La Station y présente son identité de toujours, dont l'app vérifie qu'elle redonne l'identifiant de 26 signes qu'elle a gardé ; l'app prouve qu'elle tient le secret, pour cette connexion TLS seulement.
 
-Bornes : 8 adresses par côté, une sonde toutes les 50 ms et par adresse, 3 secondes en tout. Ensuite, nouvel essai après 30 secondes, 2 minutes, puis toutes les 10 minutes ; tout de suite si l'adresse d'un des deux change.
+### Bornes, tenues par la Station
+
+| Quoi | Au plus |
+|---|---|
+| Adresses par côté, apprises comprises | 8 |
+| Sondes vers une adresse qui ne répond pas | 5, de plus en plus espacées, puis abandonnée |
+| Recherches en même temps | une par Station |
+| Entre deux recherches | 30 secondes |
+| Recherches par heure | 20 |
+| Durée d'une recherche | 3 secondes |
+
+Une adresse IPv4 demandée doit être celle que le relais voit pour cette app. L'app, elle, réessaie après 30 secondes, 2 minutes, puis toutes les 10 minutes, et dès que son réseau change, dans ces bornes.
 
 ### Quels réseaux
 
@@ -68,25 +75,60 @@ Bornes : 8 adresses par côté, une sonde toutes les 50 ms et par adresse, 3 sec
 
 Pas de devinette de ports : c'est lent, peu sûr, et cela ressemble à un balayage. Le banc comptera la part de réussites par type de réseau ; ce document n'annonce pas de chiffre avant.
 
+## Ce que Kyber supporte mal : les pertes et les réseaux trop petits
+
+C'est ce qui décide des règles de bascule. Quand un paquet se perd, Kyber ralentit (contrôle de congestion Cubic). L'image attend alors dans sa file d'envoi, qui tient 8 Mio, soit plus de 3 secondes à 20 Mbit/s. **Le symptôme est du retard : 4 à 7 secondes au pire, son compris**, dès 0,05 % de pertes à 48 ms d'aller-retour. Un réseau plus petit que l'image fait de même. **Cela arrive aussi par le relais seul.**
+
+Mesuré en simulation le 29 décembre 2026, avec les versions de quinn de Kyber, la réparation d'image et le débit automatique. Le correctif est à part, dans la Station seule : une file bornée à environ 100 ms, en sautant des images entières, et un plancher sous lequel Cubic ne descend pas. À 0,05 % de pertes, le retard passe de 4,5 s à 29 ms. Un autre contrôle de congestion (BBR) a été écarté : il prend la place des autres usages de la ligne.
+
+**Ce correctif passe avant la bascule** : le retour au relais en dépend. Le banc sera rejoué avec lui. Les règles qui suivent restent :
+
+- **le direct doit être propre** : on n'y passe pas s'il perd, on le quitte dès qu'il perd plus que le relais ;
+- **on quitte tôt** : quelques pertes suffisent à ralentir Kyber, et cela se paie sur le chemin le plus long.
+
+[`tools/bascule`](../tools/bascule/src/main.rs) mesure ce que voit le QUIC de Kyber au moment du changement. Un retour au relais après dix secondes sans perte n'y perd aucune image ; sa file, sans réparation ni débit automatique, montre des images cassées là où une vraie session prend du retard.
+
 ## Changer de chemin
 
-**Vers le direct.** Il doit être *prouvé* meilleur, pas seulement ouvert :
+### Vers le direct : le prouver
 
-- pendant 1,5 seconde, les mêmes échos passent par les deux chemins, de bout en bout ;
-- il faut un aller-retour plus court d'au moins 2 ms, et pas plus de pertes ;
-- il faut que les paquets de Kyber y tiennent. Quand la connexion directe est permise, le tunnel limite donc ces paquets à 1350 octets dès l'ouverture de la session, sur les deux chemins. Un paquet qui ne tient pas part par le relais.
+1. **Les échos**, une seconde et demie, par les deux chemins, à la **taille réelle** des paquets de l'image. Il faut un aller-retour plus court d'au moins 2 ms et **aucune perte** sur le direct.
+2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'à **la moitié** du débit de l'image du moment. Elle s'ajoute à l'image, qui continue par le relais : aller jusqu'au débit entier demanderait une ligne montante deux fois trop grande. Elle s'arrête au premier palier qui perd un paquet, ou qui allonge de 10 ms l'aller-retour de l'un ou l'autre chemin : on reste alors sur le relais. Un réseau qui bride l'UDP se voit ici, ou pendant l'essai qui suit.
+3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 20 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
+4. **À l'essai**, les cinq premières secondes d'image qui bouge : la moindre perte, ou un aller-retour qui s'allonge de 10 ms, et le relais reprend.
 
-Chaque bout passe alors ses envois sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, 60 ms au plus : ils sont remis dans l'ordre. L'image n'est jamais envoyée en double : un envoi limité n'y suffirait pas.
+Quand la connexion directe est permise, le tunnel limite les paquets de Kyber à 1350 octets dès l'ouverture de la session. **Un paquet qui ne tient plus fait quitter le direct en entier** : jamais une image partagée entre les deux chemins.
 
-**Vers le relais.** Sa connexion reste ouverte pendant toute la session.
+### Vers le relais
 
-- **Doute** : sans nouvelles du direct pendant 100 ms (ou trois allers-retours), le bout renvoie par le relais ce qui n'a pas été confirmé, et envoie sur les deux chemins. Kyber écarte les doublons.
-- **Retour** : si le direct répond de nouveau en une seconde, le doute est levé. Sinon il est fermé, et la recherche reprend plus tard. Après trois chutes en dix minutes, la session reste sur le relais.
-- Le relais reprend aussi quand il redevient nettement meilleur (10 ms, pendant 2 secondes).
+Sa connexion reste ouverte pendant toute la session.
 
-**Ce qui est vrai de la chute.** Un chemin qui meurt sans prévenir ne se découvre qu'à son silence. Dans la même mesure, un trou de 100 ms arrête l'image environ 130 ms ; grâce au renvoi, aucune image n'est perdue à 20 Mbit/s, deux à 60 Mbit/s. Faire mieux demanderait de doubler l'image en permanence. Une fin prévue (réglage coupé, relais meilleur) est sans arrêt.
+- **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
+- **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant.
+- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. Tout passe aussitôt au relais, trois images au plus sont renvoyées, étalées, et le canal se ferme : l'app en cherchera un autre.
+- **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
-**Le relais redémarre.** L'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Le signe de vie de l'app passe aussi par `kn-direct/1` le temps que le relais revienne. Un compte KyberNow ne dure alors que jusqu'à la fin de son jeton (2 minutes) : seul le relais peut le renouveler.
+Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé.
+
+Pour revenir au direct, tout est à prouver de nouveau. Après trois chutes en dix minutes, la session reste sur le relais.
+
+**Ce que coûte une chute**, mesuré, trois essais par cas, à partir de la dernière image reçue :
+
+| Relais (aller) | Arrêt | Images perdues à 20 Mbit/s | à 60 Mbit/s |
+|---|---|---|---|
+| 24 ms | 140 à 155 ms | 4 | 6 à 8 |
+| 45 ms | 160 à 190 ms | 4 | 7 |
+
+Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est exclu.
+
+**Battements** : un toutes les 30 ms tant que l'image bouge, un par seconde quand l'écran est immobile, pour ne pas réveiller la radio d'un téléphone.
+
+### Le relais s'arrête
+
+- **Il redémarre** : l'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Seul le signe de vie de l'app passe par `kn-direct/1` jusqu'à son retour.
+- **Un appareil de la Station** (compte Kyber) : elle seule en décide, la session continue.
+- **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus.
+- Un flux retiré ne survit pas pour autant : il tombe avec son autorisation.
 
 **Changement de réseau** (Wi-Fi vers 4G) : le relais suit d'abord, puis la recherche recommence depuis la nouvelle adresse.
 
@@ -96,14 +138,16 @@ Chaque bout passe alors ses envois sur le direct et marque la fin sur le relais.
 |---|---|---|
 | `hello.observe` | app, Station → relais | vrai : veut connaître son adresse |
 | `observed` | relais → app, Station | `ip`, `port` ; après `welcome`, puis à chaque changement ; jamais en repli TCP |
-| `open_flow`, `to: "tunnel"` | app → relais → Station | flux de service : échos par le relais et marque de fin ; Admin y répond, rien n'atteint Kyber |
-| `access_check` | relais → Station | `account`, ou tous : un droit ou un compte a changé |
-| `GET /api/stream/info`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
-| `POST /api/stream/direct` | app → Station, par `admin_tls` | `v`, `addresses` ; réponse : `id`, `secret`, `addresses`, `expires` |
+| `open_flow`, `to: "tunnel"` | app → relais → Station | flux de service : échos et marque de fin, **signés** (secret, sens, compteur) ; accepté seulement pour un client autorisé qui a une recherche ou un canal en cours |
+| `access_check` | relais → Station | `account` (ou tous), `at` (l'heure du relais) : un droit, un appareil ou un compte a changé |
+| `GET /api/stream/info` et `prepare`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
+| `POST /api/stream/direct` | app → Station, par `admin_tls`, **signé par la clé de l'appareil** ([droits.md](droits.md), « La clé à chaque appel », usage `kn-direct/1`) | `v`, `addresses` ; réponse : `id`, `secret`, `addresses`, `expires` |
 | `DELETE /api/stream/direct` | app → Station | la session revient sur le relais |
-| `direct_hello`, `direct_ready`, `direct_use` | premier flux de `kn-direct/1` | la recherche et la preuve de l'app ; prête ; par où envoyer désormais |
+| `direct_hello`, `direct_ready` | premier flux de `kn-direct/1` | la recherche et la preuve de l'app ; prête |
+| `direct_load`, `direct_loaded` | le même | `step` (1 à 4, dans l'ordre), `kbps` (débit de l'image) ; réponse : `step`, `sent` (paquets partis) |
+| `direct_use` | le même, après les quatre paliers | `hold_ms` : l'image prend le direct ; ce que ses premiers paquets attendent au plus |
 
-Refus de `POST /api/stream/direct` : `403 direct_off` (pas autorisée dans Admin), `403 not_authorized` (invité, pas de session, jeton d'avant un changement de droits), `403 relay_forbidden` (pas par le tunnel d'une app), `409 relay` (pas d'adresse à échanger), `429 too_many` (deux demandes en deux secondes).
+Refus de `POST /api/stream/direct` : `403 direct_off` (pas autorisée dans Admin), `403 not_authorized` (invité, pas de session en cours, jeton d'avant un changement de droits), `403 relay_forbidden` (pas par le tunnel d'une app), `401 challenge` et `403 bad_proof` (clé), `409 relay` (pas d'adresse à échanger), `429 too_many` (une recherche toutes les 30 secondes).
 
 Réglages : `[relay] direct` dans `kyber-admin.toml`, `PUT /api/relay {"direct"}`, et `PUT /api/computer/away {"direct"}` pour un appareil de confiance ([droits.md](droits.md)).
 
@@ -114,45 +158,43 @@ Un message ou un champ inconnu est déjà ignoré. Il faut que les trois soient 
 | Il manque | Ce qui se passe |
 |---|---|
 | Relais 0.13.5, ou installé chez quelqu'un et pas à jour | pas d'`observed` : `reason: "relay"`, l'app ne cherche rien |
-| Station 0.13.5 | pas de `direct` dans `info` : l'app ne cherche rien et le réglage dit pourquoi |
+| Station 0.13.5 | pas de `direct` : l'app ne cherche rien et le réglage dit pourquoi |
 | App 0.13.5 | elle ne demande rien, la Station n'envoie rien |
 
 Un relais hébergé chez quelqu'un sait le faire dès sa mise à jour, sur le même port UDP. S'il est joint en TCP, il n'y a pas d'adresse à dire : tout passe par lui.
 
 ## Sécurité
 
-- **Chiffrement** : l'image reste chiffrée par Kyber de bout en bout, comme aujourd'hui. `kn-direct/1` ajoute TLS 1.3 : l'app vérifie l'identité de la Station, la Station la preuve de l'app.
-- **Qui y a droit** : seulement un appareil dont la session est déjà autorisée à joindre Kyber (`grant_device`), invitation encore ouverte comprise. Jamais un invité, un ami ni un navigateur. Admin revérifie à la demande et à chaque signe de vie.
-- **Ce que porte le canal** : les flux vers Kyber de cette session, ceux vers les consoles PlayStation que la Station permet déjà par le relais, et Admin avec la même garde. Pas le reste du réseau.
-- **Fin de l'accès** : appareil retiré, compte bloqué dans Admin, session finie, « Accès hors de chez vous » coupé, prêt : tous passent déjà par `revoke_where`, qui ferme le flux et donc les deux chemins, tout de suite. Si un droit ou un compte change au relais, celui-ci prévient la Station (`access_check`) : le direct se ferme aussitôt et ne rouvre qu'avec un jeton neuf.
-- **Station muette** : hors d'une recherche en cours, son socket ne répond à personne d'autre que le relais. Pendant la recherche, un paquet sans signature valable est jeté sans réponse, et QUIC n'est ouvert qu'à une adresse déjà prouvée.
-- **Adresses acceptées** : publiques seulement. Jamais une adresse locale, privée, de diffusion ou réservée : l'app ne peut pas faire écrire la Station sur son propre réseau.
-- **Secret** : tiré pour chaque recherche, gardé en mémoire, échu avec elle. Une sonde rejouée ou trop vieille est refusée.
-- **Relais** : il n'apprend rien de nouveau, il voit déjà les deux adresses. S'il en donnait une fausse, la recherche échouerait et la session resterait chez lui.
-- **Adresses IP** : échangées seulement entre les deux appareils de cette session, gardées en mémoire, effacées à la fin. Ni journal, ni statistiques, ni fichier d'aide : on y lit « IPv4 » ou « IPv6 ». Un essai le vérifie.
+- **Chiffrement** : l'image reste chiffrée par Kyber de bout en bout, comme aujourd'hui. `kn-direct/1` ajoute TLS 1.3, ses rôles et son ALPN fixés, sans reprise de session.
+- **Qui y a droit** : une demande venue par `admin_tls`, du client dont la session (ou la partie sur console) est en cours, avec son compte, et jamais un invité, l'ami d'un prêt ni un navigateur. Le critère est vérifié à la demande et à chaque signe de vie.
+- **Un canal appartient à une autorisation**, et tombe avec elle. Une seule fonction coupe tout ce qu'un accès tenait ouvert : appareil retiré ou bloqué, droit perdu, compte supprimé, invitation échue, session finie, début d'un prêt, « Accès hors de chez vous » coupé, relais changé, Station détachée. En moins d'une seconde.
+- **Un droit qui change au relais** : la Station ferme le direct de ce compte et refuse, pour le direct, tout jeton délivré avant l'heure donnée par `access_check`. Par le relais, la règle d'aujourd'hui ne change pas : la session peut durer encore environ 3 minutes 30 (jeton, tolérance d'horloge, autorisation).
+- **Ce que porte le canal** : les flux de cette session vers Kyber, et ceux vers les consoles et les ports que la Station permet déjà à cet appareil, revérifiés à l'ouverture et à chaque retrait. Les numéros sont ceux des flux qu'elle a acceptés pour ce client : tout autre numéro est jeté. Vers Admin, le signe de vie et la fin du direct, rien de plus.
+- **Station muette** : hors d'une recherche, son socket n'écoute que le relais ; pendant, que les adresses prouvées. Le reste est jeté avant QUIC, sans réponse.
+- **Adresses permises** : une seule fonction, la même des deux côtés, pour une adresse donnée comme pour une adresse apprise. Elle déplie les formes déguisées, n'accepte que les plages publiques ordinaires, et refuse le réseau de ses propres interfaces, sa propre adresse extérieure et les ports sous 1024.
+- **Sondes** : signées sur la version, la recherche, le sens, un compteur et un défi. Une réponse n'est jamais plus grande que la demande. Seule la réponse à un défi prouve une adresse.
+- **Mémoire** : tout ce qui attend ou se garde pour un renvoi est borné en octets ; un canal qui dépasse se ferme.
+- **Le relais** : il voit déjà les deux adresses. Il ne peut ni lire l'échange, ni signer un message du canal. Il pourrait donner une fausse adresse : au pire, la recherche échoue, ou les paquets, toujours chiffrés, passent encore par lui alors que le chemin s'affiche « direct ». On choisit donc son relais comme on choisit à qui on confie ses connexions. **L'accord ne se reporte pas à un autre relais** : en changer éteint le réglage.
+- **Adresses IP** : échangées seulement entre les deux appareils de cette session, gardées en mémoire, effacées à la fin. Ni journal, ni fil d'Admin, ni statistiques, ni fichier d'aide, blocage compris : on y lit « IPv4 » ou « IPv6 ». Un essai le vérifie.
 
 ## Réglages et textes
 
-Ceux des maquettes ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refonte-0.90/SESSION.md)).
+Ceux des maquettes ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refonte-0.90/SESSION.md)), sauf la phrase sur l'adresse, à compléter.
 
 | Où | Quoi |
 |---|---|
 | Link, réglages de l'ordinateur, Connexion | « Chemin utilisé aujourd'hui » : « Directe, sur votre réseau », « Directe, par Internet », « Par le relais » |
-| | « Connexion directe hors de chez vous », éteinte ; grisée si Admin ne l'autorise pas, avec la raison |
+| | « Connexion directe hors de chez vous », éteinte. « L'image prend le chemin le plus court, sans passer par le relais. En échange, cet appareil et l'ordinateur voient l'adresse IP l'un de l'autre. » Pas autorisée dans Admin : grisée, avec la raison, sauf pour un appareil de confiance |
 | | « Vos invités » : « Ils passent toujours par le relais. » |
 | Session, sous le nom et dans les statistiques | « Connexion directe » ou « Par le relais » |
 | Session, statistiques | l'interrupteur, avec effet tout de suite ; « Ce réseau ne la permet pas : la session reste sur le relais. » |
-| Avis, une fois par session chacun | « Connexion directe : l'image arrive {n} ms plus tôt. » ; « La session passe par le relais, sans coupure. » |
-| Admin, accès hors de chez vous | « Connexion directe », sous « Accès hors de chez vous » |
+| Avis, une fois par session chacun | « Connexion directe : l'image arrive {n} ms plus tôt. » ; « La session passe par le relais. » |
+| Admin, accès hors de chez vous | « Connexion directe », sous « Accès hors de chez vous », éteinte. « L'image prend le chemin le plus court, sans passer par le relais. En échange, les appareils que vous avez ajoutés, même par une invitation, peuvent voir l'adresse IP de cet ordinateur. » |
 
-- **{n}** est mesuré : la latence médiane de l'image pendant les 2 secondes d'avant, moins celle des 2 secondes d'après. Sous 1 ms, l'avis se tait et seule la ligne du chemin change.
-- L'avis attend la fin d'un autre avis, et ne sort jamais pendant les premières images.
-- Pas d'avis de recherche ni d'échec : la session va bien, il n'y a rien à dire.
+- **{n}** est mesuré : la latence médiane de l'image avant le passage, moins celle d'après. Sous 1 ms, pas d'avis : seule la ligne du chemin change.
+- « La session passe par le relais, **sans coupure** » (maquette) devient « La session passe par le relais. » : il y a un court arrêt.
+- L'avis attend la fin d'un autre avis, et ne sort jamais pendant les premières images. Pas d'avis de recherche ni d'échec.
 - Dans le cœur, `RouteTransport` gagne `direct_away` (« Connexion directe », code 3 des ponts). `direct` reste le réseau local : le débit automatique, PyroWave et le profil Auto distinguent toujours « chez vous » et « hors de chez vous ».
-
-## Consoles PlayStation
-
-Une partie jointe par une Station prend aussi la connexion directe : ses paquets passent déjà par les mêmes flux du tunnel. L'autorisation reste celle des consoles (`grant_console`), à part de Kyber : l'une peut tomber sans l'autre, et un appareil ajouté par une invitation n'y a toujours pas accès. Le canal se ferme quand il ne reste aucune des deux. La session d'ouverture de la console, en TCP, reste sur le relais.
 
 ## Client web
 
@@ -160,48 +202,54 @@ Une partie jointe par une Station prend aussi la connexion directe : ses paquets
 
 ## Ce qui n'y est pas
 
-- Le contrôle de Kyber en TCP (`kyber_tcp`) : par le relais. L'image, le son, le clavier, la souris et les manettes passent par le direct.
+- Le contrôle de Kyber en TCP (`kyber_tcp`) et l'ouverture d'une session de console, en TCP : par le relais. L'image, le son, le clavier, la souris et les manettes passent par le direct.
 - Retrouver le réseau local en pleine session, en rentrant chez soi : à la connexion suivante.
 
 ## Banc
 
-Deux niveaux, les mêmes cas :
+1. **Programme de mesure** ([`tools/bascule`](../tools/bascule/src/main.rs), quinn 0.11.9 et quinn-proto 0.11.18, comme Kyber) : ce que voit le QUIC de Kyber quand le chemin change. Il **ne simule pas** QUIC dans QUIC, la correction d'erreurs, la reprise après perte, le débit automatique, le son, les commandes ni la gigue. Il a tourné sur un Mac chargé : les arrêts sont des ordres de grandeur.
+2. **Réseau simulé en mémoire** (`server/relay/tests/direct.rs`) : le vrai relais, l'agent et le tunnel, derrière des box de toutes sortes. Rapide, joué à chaque changement.
+3. **VM Linux** (`server/relay/tests/banc-reseaux.sh`) : espaces de noms, vraies règles de NAT, `netem`, puis le **vrai Kyber**.
 
-1. **Dans les essais** (`server/relay/tunnel`) : un NAT simulé en mémoire (même port ou un port par destination ; filtre large, par adresse, par adresse et port), retards, pertes, blocage de l'UDP. Rapide, joué à chaque changement.
-2. **Dans la VM Linux** : espaces de noms, vraies règles de NAT et `netem`, relais local, vraie Station d'essai.
+### Réseaux et versions
 
 | Cas | Attendu |
 |---|---|
 | Deux box ordinaires ; double NAT ; IPv6 seul | direct |
 | Port par destination d'un côté, puis des deux | relais, ou direct si le filtre le permet ; relais |
-| UDP bloqué d'un côté ; relais 0.13.5 ; Station 0.13.5 ; app 0.13.5 | relais, comme aujourd'hui |
-| Pertes de 0,5 et 2 %, gigue de 20 ms | pas de va-et-vient |
-| Chemin direct coupé, puis rétabli | relais sans fin de session, puis direct |
-| Wi-Fi vers 4G ; relais redémarré | session gardée |
-| Appareil retiré, compte bloqué, interrupteurs coupés, en session directe | direct fermé en moins d'une seconde |
+| UDP bloqué d'un côté ; relais, Station ou app 0.13.5 | relais, comme aujourd'hui |
+| Relais redémarré ; Wi-Fi vers 4G | session gardée |
 
-Mesures : part de réussites par cas, temps avant le direct, aller-retour et latence de l'image avant et après, plus long arrêt, images perdues, débit envoyé en double, processeur des deux bouts.
+### Fluidité, avec le vrai Kyber, une ligne montante limitée, à 20 et 60 Mbit/s, trois essais
 
-### Relevé sur le réseau simulé (29/12/2026)
+| Cas | Attendu |
+|---|---|
+| Dix minutes de direct à 0,05, 0,1 et 0,5 % de pertes, puis coupure | le direct est quitté tôt ; temps avant une image stable et débit après 10 s, comparés au relais seul |
+| Direct plus court, mais bridé sous le débit de l'image | pas de passage, ou retour en moins de 2 s |
+| Relais à 90 ms (aller), dans les deux sens | aucune image perdue au passage voulu |
+| Pause du Wi-Fi de 100 à 300 ms sur les deux chemins, dix fois | aucune chute comptée |
+| Taille de paquet réduite en route, dont IPv6 et VPN | retour au relais en entier |
+| Écran immobile, veille puis réveil | batterie, première image, session gardée |
+| Son et manettes à chaque passage | coupures, décalage avec l'image, retard des boutons |
+| Processeur sur une télé et un boîtier, 60 Mbit/s | pas plus que par le relais |
 
-`cargo test --test direct` dans `server/relay` : le vrai relais, l'agent de la Station et le tunnel des apps, une image à 60 par seconde (12 Mbit/s), 48 ms d'aller-retour par le relais et 14 en direct.
+### Accès
 
-| Cas | Chemin | Plus long arrêt | Images perdues |
-|---|---|---|---|
-| Deux box ordinaires, double NAT, IPv6 seul, téléphone vers une box large | direct en 2 s | 20 à 36 ms | 0 |
-| Téléphone vers une box stricte, deux téléphones, direct plus long, direct qui perd | relais | celui d'aujourd'hui | 0 |
-| Chemin direct coupé net | relais, puis direct de nouveau | 118 à 142 ms | 0 |
-| Retour voulu au relais | relais | 37 ms | 0 |
-| Relais redémarré en session directe | direct | 19 ms | 0 |
-| Changement de réseau | relais, puis direct | 870 ms | 49 |
-| Accès retiré | aucun | fermé en 12 ms | |
-
-Au changement de réseau, l'image attend que le relais retrouve l'appareil à sa nouvelle adresse, comme aujourd'hui : le direct n'y change rien.
+| Cas | Attendu |
+|---|---|
+| Chaque plage d'adresses et chaque forme refusée, donnée ou apprise | jamais un paquet vers elle |
+| Demandes à la suite, adresses muettes | paquets sortis comptés, dans les bornes |
+| Retrait, blocage, prêt, invitation échue, interrupteurs, fin par Admin, détachement, relais changé, avec le relais présent puis muet | canal fermé en moins d'une seconde |
+| Jeton d'avant un changement de droits ; relais arrêté | refusé ; fin à l'échéance exacte |
+| Flux d'un autre client, numéro inconnu, console pas acceptée, chaque route d'Admin par le canal | refusés |
+| Sonde rejouée, d'une autre recherche ou dans l'autre sens ; marque non signée | sans effet |
+| Paquets inconnus, avec et sans recherche | aucune réponse |
+| Navigateur, invité, ami d'un prêt | refusés |
+| Journaux, fil, statistiques, fichier d'aide, blocage compris | aucune adresse |
 
 ## Découpage
 
-Trois PR vers `refonte-0.90`, chacune utilisable seule et sans effet visible avant la dernière :
-
-1. **Relais et Station** : `observed`, flux de service, agent, autorisation dans Admin, NAT simulé.
-2. **Cœur** : recherche, mesure, bascule et retour, chemin annoncé, banc de la VM.
-3. **Textes, réglages, affichage** : catalogues français et anglais, ponts de toutes les apps, usage complet dans Link pour Mac.
+1. **Accès**, petite PR à part, utile dès aujourd'hui au relais : une seule fonction de coupure, une clé par appareil, plusieurs autorisations par client. Partagée avec l'écran en plus et l'envoi.
+2. **Relais et Station** : `observed`, flux de service, agent, autorisation dans Admin, réseau simulé.
+3. **Cœur** : recherche, preuve, passage et retour, débit automatique prévenu, banc de la VM avec le vrai Kyber.
+4. **Textes, réglages, affichage** : catalogues français et anglais, ponts de toutes les apps, usage complet dans Link pour Mac.
