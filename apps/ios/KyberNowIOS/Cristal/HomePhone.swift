@@ -664,7 +664,7 @@ struct PhoneCover: View {
         let out: CGFloat = title.isApp ? -3 : 6, radius: CGFloat = title.isApp ? 0.22 * 82 : 8
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { _ in
             Cover(title: title, width: 82, radius: radius, off: off)
-                .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, 0.36), blur: 22 * u, y: 8 * u) // 0,32 dans la maquette : le flou du système rend l'ombre un peu plus claire au bord
+                .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, kn.dark ? 0.36 : 0.32), blur: 22 * u, y: 8 * u) // 0,32 dans la maquette ; sur un fond sombre, le flou du système rend moins
         }
         .overlay(alignment: low ? .bottomLeading : .topLeading) {
             if first {

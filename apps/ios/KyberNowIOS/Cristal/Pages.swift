@@ -62,7 +62,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     private func phone(_ r: CGRect) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0, content: content)
-            Spacer(minLength: 14 * u)
+            Spacer(minLength: 6 * u)
             VStack(spacing: 8 * u, content: actions)
             foot()
         }
@@ -105,7 +105,7 @@ struct JourneyTitle: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         let (size, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
-        ComputerName(text, size: size, width: layout.journey(small: false).width / u, leading: leading, tracking: -0.028, lines: 3)
+        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 0.6 : 0), leading: leading, tracking: -0.028, lines: 3)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
 }
@@ -245,7 +245,7 @@ struct TouchProblem: View {
             if !problem.checks.isEmpty {
                 VStack(alignment: .leading, spacing: 9 * u) {
                     KNText(Ecran.link("start.failed.thingsToCheck"), .body(16, weight: 600), maxLines: 1)
-                    CheckList(items: problem.checks, color: kn.overPicture ? kn.text : kn.textSecond)
+                    CheckList(items: problem.checks, wrap: .plain, color: kn.overPicture ? kn.text : kn.textSecond)
                 }
                 .padding(.top, (layout.isPhone ? 18 : layout.form == .lying ? 12 : 24) * u)
             }

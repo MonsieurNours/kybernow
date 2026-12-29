@@ -163,13 +163,14 @@ struct CheckList: View {
     let items: [String]
     var spacing: CGFloat = 7
     var inset: CGFloat = 22
+    var wrap = KNTextLayout.Wrap.pretty
     var color: Color?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
         VStack(alignment: .leading, spacing: spacing * u) {
             ForEach(items, id: \.self) { item in
-                KNText(item, .body(), color: color ?? kn.textSecond)
+                KNText(item, .body(), color: color ?? kn.textSecond, wrap: wrap)
                     .padding(.leading, inset * u)
                     .overlay(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 2 * u, style: .circular).strokeBorder(kn.muted, lineWidth: u)

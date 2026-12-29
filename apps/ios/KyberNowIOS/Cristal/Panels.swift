@@ -302,7 +302,7 @@ private struct GridTitle: View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { _ in
             VStack(alignment: .leading, spacing: 0) {
                 Cover(title: title, width: width, radius: radius)
-                    .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, 0.36), blur: 22 * u, y: 8 * u)
+                    .knShadow(RoundedRectangle(cornerRadius: radius * u, style: .circular), KN.color(0x05070A, kn.dark ? 0.36 : 0.32), blur: 22 * u, y: 8 * u)
                 VStack(alignment: .leading, spacing: 1 * u) {
                     KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1)
                     KNText(title.source, .body(14), color: kn.muted, maxLines: 1).padding(.trailing, 22 * u)
