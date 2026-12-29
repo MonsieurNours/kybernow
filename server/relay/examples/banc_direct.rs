@@ -125,7 +125,7 @@ async fn station(dir: PathBuf, addr: SocketAddr, mbit: u32, kyber: Option<Socket
     };
     while let Some(event) = incoming.recv().await {
         match event {
-            Incoming::Flow(req) => req.accept("127.0.0.1:0".parse().unwrap(), kyber).unwrap(),
+            Incoming::Flow(req) => req.accept("127.0.0.1:0".parse().unwrap(), kyber, true).unwrap(),
             Incoming::Stream { header, mut stream } if header.kind == StreamKind::KyberTcp => {
                 let agent = agent.clone();
                 tokio::spawn(async move {
@@ -133,7 +133,7 @@ async fn station(dir: PathBuf, addr: SocketAddr, mbit: u32, kyber: Option<Socket
                     if stream.read_to_string(&mut asked).await.is_ok()
                         && let Ok(ask) = serde_json::from_str::<Ask>(&asked)
                     {
-                        let answer = match agent.direct_offer(&header.client, "banc", header.ip, &ask) {
+                        let answer = match agent.direct_offer(&header.client, "banc", "banc", header.ip, &ask) {
                             Ok(offer) => serde_json::to_string(&offer).unwrap(),
                             Err(e) => e.to_string(),
                         };
