@@ -344,17 +344,20 @@ Playing your PS5 (or PS4) on this Mac, without Kyber or a Station (contract: [do
 
 ## Version 0.90 (Cristal)
 
-The app moves to 0.90 one step at a time ([docs/link-ui.en.md](../../docs/link-ui.en.md), "Version 0.90"). Done: the home screen, connecting, failures, the whole session (bar, panels, floating button, notices, signals, interruption, shortcuts, guest and friend, controller) and its end. Everything else (settings, welcome, adding a computer, the menu bar panel, PlayStation games) keeps its former look until its own step.
+The app moves to 0.90 one step at a time ([docs/link-ui.en.md](../../docs/link-ui.en.md), "Version 0.90"). Done: the home screen, connecting, failures, the whole session (bar, panels, floating button, notices, signals, interruption, shortcuts, guest and friend, controller) and its end, the computer's and the app's settings, the Auto profile test. Everything else (welcome, adding a computer, the menu bar panel, PlayStation games) keeps its former look until its own step.
 
 - **One block from start to finish**: the block on the home screen (`Cristal/HomeHero`) and the one in the session window (`Cristal/DiveScene`) sit in the same place, with the same picture. We enter the picture once the first one has really been decoded (`SessionEngine.onPicture`), not when the core announces the stream; until then, "First pictures" and "Cancel".
 - **Scale**: the whole screen follows `HomeLayout.unit`, like zooming the 1280 × 800 mockups. In a session, the bar keeps its size.
 - **The session**: the views only know values (`…Facts`) and say what is asked of them (`…Action`); `Cristal/SessionDesk.swift` fills them from the session and applies the requests, the showcase fills them with the shared data. `SessionDeskView` places the bar and the open panel, `SessionNotices` the notices and central dialogs, `SessionButton` the floating button.
 - **Signals without delay**: the recording, the camera and the microphone stay visible for the whole session. `VideoRenderer.setSignals` draws them in the picture, like the edge marker: no layer sits on top of the video. The statistics panel, which stays open, and the figures kept on screen have no blur.
 - **Controller**: `apps/apple/Cristal/KNDeck.swift`. Each control registers with its frame; the D-pad goes to the nearest one, in the top layer.
-- **What is not written yet** (the row of games and apps, waking through another Station, the palette, an extra display…) is stated in one place, `Cristal/Available.swift`: the showcase draws it, the app does not show it.
+- **What is not written yet** (the row of games and apps, the palette, an extra display…) is stated in one place, `Cristal/Available.swift`: the showcase draws it, the app does not show it.
+- **Settings**: `RgShell` (menu, search, page) serves both doors. The pages only know `ComputerDesk` and `AppDesk`; `ReglagesVrai.swift` fills them (this Mac's preferences, and the Station's `/api/computer` through `StationDesk`), `VitrineReglages.swift` with the common data. The diagrams are drawn (`ReglagesSchemas.swift`). Videos download to Downloads, resumed by the core.
+- **Trying against a real Station** (Debug): `-demo YES -screen settings` with `KN_ESSAI_STATION=host:port`, `KN_ESSAI_COMPTE` and `KN_ESSAI_MDP` adds that very computer to the demonstration; the password stays in memory, with no keychain. Videos then go to the temporary folder.
+- **Updates away from home**: `HostStore.stationAwayIfDue` reads the Station's announcement through the relay, once a day, and keeps it (`stationAway`).
 - **Showcase** (`Cristal/Vitrine.swift`, Debug only): the app photographs itself screen by screen with the shared data, for the bench ([tests/maquettes](../../tests/maquettes/README.en.md)). `node banc.mjs essaie mac link.accueil --app=<Debug app>`; build with `SWIFT_OPTIMIZATION_LEVEL=-O GCC_OPTIMIZATION_LEVEL=2`, otherwise the block's images take several seconds to load.
 - **Trial app**: `apps/macos/scripts/essai.sh` builds `dist/essai-<n>/KyberNow 0.90 essai.app`, signed, with the identifier `fr.leslignesclaires.kybernow.essai`. Its settings, keychain and folder are its own (`KyberKit/AppSpace.swift`); no iCloud, no updates. It lives next to the installed app. Each trial has a number, shown in About, and its own folder: an open trial is never replaced.
-- **Appearance** (App settings: System, Light, Dark): dark by default, and only the home screen follows it, as long as the settings and adding a computer keep their old design. A PlayStation console's screen stays dark.
+- **Appearance** (App settings: System, Light, Dark): dark by default; the home screen and the settings follow it, adding a computer keeps its old design until its step. A PlayStation console's screen stays dark.
 - **Connection steps**: `CrystalSteps` (`apps/apple/Block`), one object per connection, held by `SessionController`; `Cristal/ConnectionStage.swift` draws the three lines.
 - **Driving a trial from outside** (`Cristal/Trial.swift`, Debug and trial app): open a session, click or end it with a local notification, without taking over the Mac's mouse.
 
@@ -395,7 +398,7 @@ apps/macos/
 │   ├── Lend               # lending the computer app side: lent computers, borrowing, the host's loan (shared with Apple TV, iPhone and iPad)
 │   ├── LendViews          # “Lend the computer…”, adding a lent computer, friend and host home screens
 │   ├── Cristal/           # 0.90: home screen, block, connecting, end, session bar, showcase (Debug), what is available
-│   ├── HomeView, HostImagery, AddHostFlow, SettingsView, AppSettingsView
+│   ├── HomeView, HostImagery, AddHostFlow, PlayStationSettings
 │   ├── PlayStation, PlayStationViews, PlayStationSettings, PlayStationSession, PlayStationBar  # PlayStation consoles: kept consoles, search, home, pairing, settings, play window and game bar
 │   ├── PlayStationSync, PlayStationCloud, PlayStationHandoffModel  # consoles on several devices, shared by the Apple apps (neither AppKit nor UIKit): shared format and iCloud rules, iCloud sync, sending model and texts
 │   ├── PlayStationHandoff  # “Send to a device” and “Receive from another device” in the PlayStation tab (Mac)
@@ -457,6 +460,7 @@ apps/macos/tests/screen/run.sh  # window for 2 × 2.5 s: the session surface rea
 apps/macos/tests/fullscreen/run.sh  # several displays: another display's window, frames received while it is occluded then a full-screen transition with no new frame: the frame is rendered, redrawn, shown at the full-screen size and whole (`run.sh 5120x2880 444`: a 5K in 4:4:4, `&8v4` frames like a Studio Display)
 apps/macos/tests/session-bar/run.sh  # session off screen (nothing opens), in French and English: the bar for every role, from 2000 to 480 points; each panel in a wide, a narrow and a short window; notices with buttons; the floating button's column and place; KYBERNOW_BAR_SNAPSHOTS=folder writes the images there (a Debug build first)
 apps/macos/tests/modifiers/run.sh  # modifiers and clicks of the session view, through real AppKit events (nothing opens, nothing to build first): Ctrl, Shift or ⌘ goes before the click, once
+apps/macos/tests/settings/run.sh  # rules of the computer's settings: rights, lending, updating from afar, close changes, received videos
 ```
 
 Sound, clipboard and inputs are tested in the core (`cargo test -p kybernow-core`, [apps/core/README.en.md](../core/README.en.md)).

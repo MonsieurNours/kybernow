@@ -6,6 +6,7 @@
   import { t } from '../lib/i18n/index.svelte'
   import { app, errorText, field, kyber, loadKyber, markRestartPending, notify, setValues, value } from '../lib/store.svelte'
   import Confirm from './Confirm.svelte'
+  import { drafts } from './drafts.svelte'
   import Pick from './Pick.svelte'
   import Row from './Row.svelte'
   import { start, station } from './station.svelte'
@@ -45,43 +46,40 @@
     api.streamInfo().then((i) => (pyroNo = i.pyrowave?.available === false && i.pyrowave.reason === 'vulkan')).catch(() => {})
   })
 
-  /** Le nombre qu'on change : débit minimum ou port. */
-  let editing = $state<'' | 'rate' | 'port'>('')
-  let draft = $state('')
   let input: HTMLInputElement | null = $state(null)
   const rate = $derived(Math.round(Number(value('video.minimum_bitrate') ?? 0) / 1_000_000))
   async function edit(what: 'rate' | 'port') {
-    editing = editing === what ? '' : what
-    draft = String(what === 'rate' ? rate : value('network.port'))
+    drafts.editing = drafts.editing === what ? '' : what
+    drafts.number = String(what === 'rate' ? rate : value('network.port'))
     await tick()
     input?.select()
   }
-  const ok = $derived(editing === 'rate' ? Number(draft) >= 1 && Number(draft) <= 1000 : Number.isInteger(Number(draft)) && Number(draft) >= 1024 && Number(draft) <= 65535)
+  const ok = $derived(drafts.editing === 'rate' ? Number(drafts.number) >= 1 && Number(drafts.number) <= 1000 : Number.isInteger(Number(drafts.number)) && Number(drafts.number) >= 1024 && Number(drafts.number) <= 65535)
   async function save(e: SubmitEvent) {
     e.preventDefault()
     if (!ok) return
-    await setValues(editing === 'rate' ? { 'video.minimum_bitrate': Math.round(Number(draft) * 1_000_000) } : { 'network.port': Number(draft) })
-    editing = ''
+    await setValues(drafts.editing === 'rate' ? { 'video.minimum_bitrate': Math.round(Number(drafts.number) * 1_000_000) } : { 'network.port': Number(drafts.number) })
+    drafts.editing = ''
   }
 
-  let raw = $state<string | null>(null)
-  let original = $state('')
+  // Ouvert et laissé tel quel : relu à la prochaine ouverture.
+  if (drafts.raw === drafts.original) drafts.raw = null
   let rawError = $state('')
   async function toggleFile() {
-    if (raw !== null) return void (raw = null)
+    if (drafts.raw !== null) return void (drafts.raw = null)
     try {
-      original = raw = (await api.rawConfig()).text
+      drafts.original = drafts.raw = (await api.rawConfig()).text
       rawError = ''
     } catch (e) {
       notify('error', errorText(e))
     }
   }
   async function saveFile() {
-    if (raw === null) return
+    if (drafts.raw === null) return
     busy = true
     try {
-      await api.updateRawConfig(raw)
-      original = raw
+      await api.updateRawConfig(drafts.raw)
+      drafts.original = drafts.raw
       rawError = ''
       markRestartPending()
       kyber.loaded = false
@@ -97,11 +95,11 @@
 
 {#snippet back(id: string)}{#if changed(id)}<p class="w-chg"><Dot state="waiting" />{a('advanced.changed')} <Button size="small" kind="bare" onclick={() => restore(id)}>{a('advanced.restoreTheDefaultValue')}</Button></p>{/if}{/snippet}
 {#snippet number(what: 'rate' | 'port', label: string)}
-  {#if editing === what}
+  {#if drafts.editing === what}
     <form class="w-change" onsubmit={save}>
-      <label class="field"><span class="kn-sr">{label}</span><input bind:this={input} bind:value={draft} inputmode="numeric" autocomplete="off" aria-invalid={!ok || undefined} /></label>
+      <label class="field"><span class="kn-sr">{label}</span><input bind:this={input} bind:value={drafts.number} inputmode="numeric" autocomplete="off" aria-invalid={!ok || undefined} /></label>
       {#if what === 'port'}<small>{t('system.advanced.confirmPort')}</small>{/if}
-      <div class="act"><Button type="submit" size="small" disabled={!ok}>{a('common.save')}</Button><Button size="small" kind="bare" onclick={() => (editing = '')}>{a('common.cancel')}</Button></div>
+      <div class="act"><Button type="submit" size="small" disabled={!ok}>{a('common.save')}</Button><Button size="small" kind="bare" onclick={() => (drafts.editing = '')}>{a('common.cancel')}</Button></div>
     </form>
   {/if}
 {/snippet}
@@ -153,21 +151,21 @@
         {/if}
         <Row title={a('advanced.minimumBitrate')} text={a('advanced.thePictureNeverDropsBelow')}>
           {#snippet below()}{@render number('rate', a('advanced.minimumBitrate'))}{/snippet}
-          <span class="kn-code-text">{rate} Mbit/s</span><Button size="small" aria-expanded={editing === 'rate'} onclick={() => edit('rate')}>{a('common.edit')}<span class="kn-sr"> : {a('advanced.minimumBitrate')}</span></Button>
+          <span class="kn-code-text">{rate} Mbit/s</span><Button size="small" aria-expanded={drafts.editing === 'rate'} onclick={() => edit('rate')}>{a('common.edit')}<span class="kn-sr"> : {a('advanced.minimumBitrate')}</span></Button>
         </Row>
         <Row title={a('advanced.picturePort')} text={a('advanced.ifYouChangeItYou')}>
           {#snippet below()}{@render number('port', a('advanced.picturePort'))}{/snippet}
-          <span class="kn-code-text">{String(value('network.port')).replace(/\B(?=(\d{3})+$)/g, ' ')}</span><Button size="small" aria-expanded={editing === 'port'} onclick={() => edit('port')}>{a('common.edit')}<span class="kn-sr"> : {a('advanced.picturePort')}</span></Button>
+          <span class="kn-code-text">{String(value('network.port')).replace(/\B(?=(\d{3})+$)/g, ' ')}</span><Button size="small" aria-expanded={drafts.editing === 'port'} onclick={() => edit('port')}>{a('common.edit')}<span class="kn-sr"> : {a('advanced.picturePort')}</span></Button>
         </Row>
         <li class="w-fic">
           <div><b>{a('advanced.configurationFile')}</b><small>{a('advanced.forSettingsThatHaveNo')}</small></div>
-          <Button size="small" aria-expanded={raw !== null} onclick={toggleFile}>{a(raw === null ? 'advanced.openTheFile' : 'advanced.closeTheFile')}</Button>
+          <Button size="small" aria-expanded={drafts.raw !== null} onclick={toggleFile}>{a(drafts.raw === null ? 'advanced.openTheFile' : 'advanced.closeTheFile')}</Button>
         </li>
       </ul>
-      {#if raw !== null}
-        <textarea class="w-code" rows="18" spellcheck="false" aria-label={a('advanced.configurationFile')} bind:value={raw}></textarea>
+      {#if drafts.raw !== null}
+        <textarea class="w-code" rows="18" spellcheck="false" aria-label={a('advanced.configurationFile')} bind:value={drafts.raw}></textarea>
         {#if rawError}<p class="kn-error" role="alert">{rawError}</p>{/if}
-        <div class="act"><Button disabled={busy || raw === original} onclick={saveFile}>{a('common.save')}</Button><Button kind="bare" disabled={raw === original} onclick={() => (raw = original)}>{t('system.advanced.revert')}</Button></div>
+        <div class="act"><Button disabled={busy || drafts.raw === drafts.original} onclick={saveFile}>{a('common.save')}</Button><Button kind="bare" disabled={drafts.raw === drafts.original} onclick={() => (drafts.raw = drafts.original)}>{t('system.advanced.revert')}</Button></div>
       {/if}
     {/if}
   </div>

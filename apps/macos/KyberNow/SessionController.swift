@@ -339,13 +339,14 @@ final class SessionController: NSObject, ObservableObject {
     private var awaited = false
     /// L'accord donné, le temps passé à l'attendre ne compte pas : les étapes repartent de zéro.
     private func followHost() {
-        let waits = waitsForHost
-        if awaited, !waits, revealedAt == nil, phase == .preparing {
-            steps.stop()
-            steps = makeSteps()
-            steps.at(.preparing)
-        }
+        let waits = waitsForHost, granted = awaited && !waits
         awaited = waits
+        guard granted, revealedAt == nil, phase == .preparing else { return }
+        // Appelé après coup (`updateCompositing`) : la vue tient encore l'ancien objet.
+        objectWillChange.send()
+        steps.stop()
+        steps = makeSteps()
+        steps.at(.preparing)
     }
     private var waitsForHost: Bool { if case .waiting? = borrowFlow?.state { true } else { false } }
     /// Le texte de la connexion s'efface pendant que le bloc s'ouvre.
@@ -3542,6 +3543,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Démonstration : un état de la session, demandé de l'extérieur (Trial.swift).
     func trial(_ state: String) {
         switch state {
+        case "accord": borrowFlow?.demo(nil, waiting: nil)
         case "coupe": phaseChanged(.reconnecting(attempt: 1, of: 5))
         case "reprise": phaseChanged(.streaming)
         case "ailleurs":
@@ -3663,6 +3665,8 @@ final class SessionController: NSObject, ObservableObject {
         let host = borrowSource?.hostHint.nonEmpty ?? "Matthieu"
         if waiting {
             phase = .preparing
+            // Comme au vrai démarrage : la vue suit l'emprunt.
+            borrowWatch = borrowFlow?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
             borrowFlow?.demo(nil, waiting: host)
             return
         }

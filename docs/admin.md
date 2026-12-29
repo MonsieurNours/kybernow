@@ -37,7 +37,8 @@ Toutes les anciennes adresses, onglets compris (`#/appareils`, `#/image-son/son`
 ## Ce que la page garantit
 
 - **« Accepter » vise l'appareil montré** : une carte par demande, avec son code, son système, son adresse et le temps qui lui reste. Une demande garde sa place tant qu'elle vit ; un clic au moment où une autre prend sa place ne compte pas. Un nouveau code est une nouvelle demande, à accepter à nouveau. L'étape des droits ne s'ouvre qu'après avoir comparé le code.
-- **Une Station figée se voit** : une lecture attend 15 s au plus (l'état, 5 s), une écriture 90 s, puis « La Station ne répond pas ».
+- **Une Station figée se voit** : une lecture attend 15 s au plus (l'état, 5 s), une écriture 3 min, puis « La Station ne répond pas » ; installer une mise à jour, qui télécharge d'abord, n'a pas de délai.
+- **Ce qu'on tape dans « Réglages avancés » se garde** d'une page à l'autre tant qu'on reste connecté (`drafts.svelte.ts`).
 - **Une question se pose sur place**, sous la commande, jamais dans une fenêtre du navigateur (`Confirm.svelte`).
 - **Une Station plus ancienne ou plus récente** : une partie absente de la réponse d'Admin ne se montre pas. Aucune route n'a changé ; `POST /api/login` ajoute `left` (essais restants) et `seconds` (attente) à son refus.
 - **Aucun droit ne change** : la Station décide et vérifie, la page montre sa réponse.

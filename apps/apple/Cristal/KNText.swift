@@ -242,12 +242,16 @@ struct KNText: View {
     private var maxLines: Int?
     private var align: TextAlignment = .leading
     private var bold: CGFloat = 620
+    /// Les mots en gras, d'une autre couleur.
+    private var strong: Color?
+    @Environment(\.self) private var environment
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var unit
     @Environment(\.displayScale) private var displayScale
     @Environment(\.knTextShadowOff) private var shadowOff
 
-    init(_ string: String, _ style: KNStyle = .body(), color: Color? = nil, wrap: KNTextLayout.Wrap = .pretty, maxLines: Int? = nil, align: TextAlignment = .leading, bold: CGFloat = 620) {
+    init(_ string: String, _ style: KNStyle = .body(), color: Color? = nil, wrap: KNTextLayout.Wrap = .pretty, maxLines: Int? = nil, align: TextAlignment = .leading, bold: CGFloat = 620, strong: Color? = nil) {
+        self.strong = strong
         self.string = string
         self.style = style
         self.color = color
@@ -263,7 +267,7 @@ struct KNText: View {
 
     var body: some View {
         let s = style.scaled(unit)
-        let text = Self.attributed(string, s, bold: bold)
+        let text = Self.attributed(string, s, bold: bold, strong: strong?.resolve(in: environment).cgColor)
         KNTextSizing(string: text, style: s, wrap: wrap, maxLines: maxLines) {
             Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
                 let l = KNTextLayout(text, style: s, width: size.width - 2 * KNTextSizing.bleed + 0.5, wrap: wrap, maxLines: maxLines)
@@ -285,13 +289,17 @@ struct KNText: View {
     private static func thinSpace(mono: Bool) -> CGFloat { mono ? 0.2 : 0.107 }
 
     /// `*mot*` : en gras ; la couleur vient du contexte de dessin.
-    static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat) -> NSAttributedString {
+    static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat, strong: CGColor? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, part) in s.split(separator: "*", omittingEmptySubsequences: false).enumerated() where !part.isEmpty {
             var a: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): style.font(weight: i % 2 == 1 ? bold : nil),
                 NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
             ]
+            if i % 2 == 1, let strong {
+                a[NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String)] = nil
+                a[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = strong
+            }
             if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
             // `02:14` : un chiffre dans la phrase, en Martian Mono.
             for (k, piece) in part.split(separator: "`", omittingEmptySubsequences: false).enumerated() where !piece.isEmpty {
