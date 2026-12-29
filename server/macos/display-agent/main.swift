@@ -272,7 +272,7 @@ final class Agent {
         }
         state.ids.append(contentsOf: ids.filter { !state.ids.contains($0) })
         switchedOff = state
-        state.save()
+        OffState.locked { if !OffState.heldByOther { state.save() } }
     }
 
     /// Éteint les écrans `ids` un par un (extinction.swift), gardien à son poste.
@@ -280,21 +280,35 @@ final class Agent {
     private func switchOff(_ ids: [CGDirectDisplayID], primary: CGDirectDisplayID) -> KeptOn? {
         if ids.isEmpty { return keptOn }
         if keptOn == nil {
-            if !guarded { guarded = startGuard(of: getpid()) }
-            keptOn = guarded ? Extinction.run(ids, MacScreens(primary: primary)) : .noGuard
-            if !guarded { Journal.write("écrans du Mac laissés allumés : pas de gardien") }
+            if OffState.locked({ OffState.heldByOther }) {
+                keptOn = .otherAgent
+                Journal.write("écrans du Mac laissés allumés : un autre agent les tient")
+            } else {
+                if !guarded { guarded = startGuard(of: getpid()) }
+                if guarded {
+                    let done = Extinction.run(ids, MacScreens(primary: primary))
+                    keptOn = done.keptOn
+                    doubtful.formUnion(done.doubtful)
+                } else {
+                    keptOn = .noGuard
+                    Journal.write("écrans du Mac laissés allumés : pas de gardien")
+                }
+            }
         }
-        // Rien ne reste éteint : seules les places d'avant sont encore à rendre.
+        // Restent à rendre : les places d'avant, et tout écran douteux, que
+        // macOS peut encore éteindre en retard.
         if keptOn != nil, var state = switchedOff {
-            state.ids.removeAll { id in activeDisplays().contains(id) }
+            state.ids = Extinction.stillOwed(state.ids, on: Set(activeDisplays()), doubtful: doubtful)
             switchedOff = state
-            state.save()
+            OffState.locked { if !OffState.heldByOther { state.save() } }
         }
         return keptOn
     }
 
     /// Pourquoi les écrans du Mac sont restés allumés pendant cette session.
     private var keptOn: KeptOn?
+    /// Écrans que macOS n'a pas confirmés : rendus à la fin, même allumés.
+    private var doubtful: Set<CGDirectDisplayID> = []
     /// Le gardien de cet agent est à son poste.
     private var guarded = false
 
@@ -303,10 +317,12 @@ final class Agent {
 
     private func restore() -> [String: Any] {
         if let state = switchedOff {
-            state.switchOn()
+            // Sous le verrou : un nouvel Admin peut vouloir les rendre au même moment.
+            OffState.locked { state.switchOn() }
             switchedOff = nil
         }
         keptOn = nil
+        doubtful = []
         return ["exit": virtuals.isEmpty]
     }
 
@@ -572,7 +588,8 @@ func configure(_ change: (CGDisplayConfigRef?) -> Void) {
 /// la Station), et dans `display-journal.log`, forcé sur le disque à chaque
 /// ligne. macOS peut se figer pendant l'appel : la ligne d'avant doit y être.
 enum Journal {
-    static let file = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/KyberNow/display-journal.log")
+    /// À côté de la liste des écrans éteints (dans un dossier à part pendant les essais).
+    static let file = OffState.file.deletingLastPathComponent().appendingPathComponent("display-journal.log")
     /// Au-delà, le fichier devient `display-journal.log.1`.
     static let most = 256 * 1024
 
@@ -620,6 +637,8 @@ enum Journal {
 struct OffState {
     var ids: [CGDirectDisplayID]
     var origins: [CGDirectDisplayID: CGPoint]
+    /// L'agent qui les a éteints : tant qu'il vit, lui seul les rend.
+    var agent = ProcessMark.me
 
     /// `KYBERNOW_DISPLAY_OFF_FILE` : l'essai du gardien (`self-test`).
     static let file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KYBERNOW_DISPLAY_OFF_FILE"]
@@ -627,9 +646,12 @@ struct OffState {
 
     var isEmpty: Bool { ids.isEmpty && origins.isEmpty }
 
+    /// Sous le verrou (`OffState.locked`).
     func save() {
         let body: [String: Any] = [
             "ids": ids,
+            "agent": Int(agent.pid),
+            "agent_started": agent.started,
             "origins": Dictionary(uniqueKeysWithValues: origins.map { ("\($0.key)", [Int($0.value.x), Int($0.value.y)]) }),
         ]
         try? FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -646,13 +668,16 @@ struct OffState {
         for (k, v) in body["origins"] as? [String: [Int]] ?? [:] where v.count == 2 {
             if let id = UInt32(k) { origins[id] = CGPoint(x: v[0], y: v[1]) }
         }
-        return OffState(ids: ids, origins: origins)
+        // Sans numéro (Station d'avant) : son agent est parti.
+        let agent = ProcessMark(pid: pid_t((body["agent"] as? NSNumber)?.int32Value ?? 0), started: (body["agent_started"] as? NSNumber)?.int64Value ?? 0)
+        return OffState(ids: ids, origins: origins, agent: agent)
     }
 
     /// Rallume les écrans un par un (le dernier éteint d'abord), remet leur
     /// place, puis efface le fichier.
     func switchOn() {
-        defer { try? FileManager.default.removeItem(at: Self.file) }
+        // Le fichier d'un autre agent bien vivant n'est pas à nous.
+        defer { if !Self.heldByOther { try? FileManager.default.removeItem(at: Self.file) } }
         // Rien de noté : macOS n'est pas dérangé.
         guard !isEmpty else { return }
         Journal.write("retour des écrans du Mac : \(ids.count)")

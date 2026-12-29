@@ -11,6 +11,8 @@
     "mode": "{width} × {height} at {refresh} Hz"
   },
   "api": {
+    "displaysChanging": "This computer's displays are still changing. Try again in a few seconds.",
+    "displaysStuck": "This computer's displays have stopped responding. Wait a minute, then try again. If nothing changes, restart it.",
     "tooManyTries": "too many attempts: try again in {seconds} s",
     "wrongPassword": "incorrect password",
     "localOnly": "only available on this computer",

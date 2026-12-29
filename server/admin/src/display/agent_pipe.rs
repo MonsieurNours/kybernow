@@ -12,7 +12,6 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::time::Duration;
@@ -20,6 +19,8 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
+
+use crate::i18n::Msg;
 
 /// Délai d'une requête qui change les écrans (créer, placer, retirer, rendre).
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -48,8 +49,12 @@ pub struct AgentPipe {
     /// sa fin, puis `<agent> recover` rend les écrans qu'il aurait laissés.
     gentle: bool,
     /// Un agent s'en va encore : aucun autre n'est lancé d'ici là.
-    leaving: Arc<AtomicBool>,
+    /// Depuis quand.
+    leaving: Arc<Mutex<Option<Instant>>>,
 }
+
+/// Un agent du Mac qui s'en va depuis plus longtemps : macOS est sans doute figé.
+const STUCK_AFTER: Duration = Duration::from_secs(20);
 
 impl AgentPipe {
     pub fn new(path: PathBuf) -> Self {
@@ -67,7 +72,7 @@ impl AgentPipe {
         if !self.gentle {
             return r.kill();
         }
-        self.leaving.store(true, Ordering::SeqCst);
+        *self.leaving.lock().unwrap() = Some(Instant::now());
         let (path, leaving) = (self.path.clone(), Arc::clone(&self.leaving));
         std::thread::spawn(move || {
             let Running { mut child, stdin, lines } = r;
@@ -79,7 +84,7 @@ impl AgentPipe {
                 Ok(out) => tracing::warn!("retour des écrans du Mac : {}", String::from_utf8_lossy(&out.stdout).trim()),
                 Err(e) => tracing::warn!("retour des écrans du Mac : {e}"),
             }
-            leaving.store(false, Ordering::SeqCst);
+            *leaving.lock().unwrap() = None;
         });
     }
 
@@ -119,8 +124,9 @@ impl AgentPipe {
             if !start {
                 return Ok(None);
             }
-            if self.leaving.load(Ordering::SeqCst) {
-                bail!("les écrans de l'ordinateur sont encore en train de changer : réessayez dans un instant");
+            // La personne lit cette phrase dans l'app : quoi faire, pas ce qui s'est passé.
+            if let Some(since) = *self.leaving.lock().unwrap() {
+                bail!(Msg::new(if since.elapsed() < STUCK_AFTER { "api.displaysChanging" } else { "api.displaysStuck" }));
             }
             *running = Some(self.spawn()?);
         }
@@ -131,6 +137,9 @@ impl AgentPipe {
             Err(RecvTimeoutError::Timeout) => {
                 self.retire(running.take().expect("agent lancé"));
                 tracing::warn!("agent des écrans muet depuis {} s : arrêté ({})", timeout.as_secs(), req["cmd"]);
+                if self.gentle {
+                    bail!(Msg::new("api.displaysStuck"));
+                }
                 bail!("l'agent des écrans ne répond pas (plus de {} s)", timeout.as_secs());
             }
             Err(RecvTimeoutError::Disconnected) => {
@@ -221,15 +230,20 @@ mod tests {
         let pipe = AgentPipe::new(path).gentle();
         let gone = || {
             let t = Instant::now();
-            while pipe.leaving.load(Ordering::SeqCst) && t.elapsed() < Duration::from_secs(10) {
+            while pipe.leaving.lock().unwrap().is_some() && t.elapsed() < Duration::from_secs(10) {
                 std::thread::sleep(Duration::from_millis(20));
             }
         };
         pipe.call(&json!({ "cmd": "create" }), true, CALL_TIMEOUT).unwrap();
-        assert!(pipe.call(&json!({ "cmd": "lent" }), false, Duration::from_millis(100)).is_err());
+        let mute = pipe.call(&json!({ "cmd": "lent" }), false, Duration::from_millis(100)).unwrap_err();
+        assert!(mute.to_string().contains("redémarrez-le"), "dit quoi faire : {mute}");
         assert_eq!(journal(), "", "encore au travail, pas tué");
         let busy = pipe.call(&json!({ "cmd": "create" }), true, CALL_TIMEOUT).unwrap_err();
-        assert!(busy.to_string().contains("en train de changer"), "{busy}");
+        assert!(busy.to_string().contains("dans quelques secondes"), "{busy}");
+        // Toujours là bien plus tard : macOS est figé.
+        *pipe.leaving.lock().unwrap() = Instant::now().checked_sub(STUCK_AFTER);
+        let stuck = pipe.call(&json!({ "cmd": "create" }), true, CALL_TIMEOUT).unwrap_err();
+        assert!(stuck.to_string().contains("redémarrez-le"), "{stuck}");
         gone();
         assert_eq!(journal(), "fini\nrendu\n", "il finit, puis les écrans sont rendus");
         // Tombé : vu à la requête suivante, ou pendant celle-ci.

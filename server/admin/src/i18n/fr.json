@@ -11,6 +11,8 @@
     "mode": "{width} × {height} à {refresh} Hz"
   },
   "api": {
+    "displaysChanging": "Les écrans de cet ordinateur finissent de changer. Réessayez dans quelques secondes.",
+    "displaysStuck": "Les écrans de cet ordinateur ne répondent plus. Attendez une minute, puis réessayez. Si rien ne change, redémarrez-le.",
     "tooManyTries": "trop d'essais : réessayez dans {seconds} s",
     "wrongPassword": "mot de passe incorrect",
     "localOnly": "réservé à l'ordinateur local",
