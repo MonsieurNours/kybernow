@@ -120,6 +120,21 @@ import SwiftUI
                 desk.closePanel()
             }
         }
+        // L'agrandissement : ce que dit la ligne, ce que gardent les réglages, et la coupure.
+        func row() -> PictureFacts.Toggle? { desk.pictureFacts.upscale }
+        expect(row()?.on == true && row()?.help.contains("1920 × 1080") == true && desk.pictureFacts.sharpness?.value == 0.4, "agrandissement allumé, netteté à 40 % : \(row()?.help ?? "—")")
+        desk.change(.sharpness(0.63, done: true))
+        expect(desk.host.settings.sharpness == 65 && desk.host.settings.profile != nil, "netteté à 65 %, le profil reste")
+        desk.change(.upscale(false))
+        expect(row()?.on == false && !desk.host.settings.upscale, "coupé par la personne : \(row()?.help ?? "—")")
+        desk.change(.upscale(true))
+        desk.demoUpscale?.demo(cut: true)
+        expect(row()?.on == false && row()?.warns == true && desk.host.settings.upscale, "coupé tout seul, le réglage reste : \(row()?.help ?? "—")")
+        desk.openPanel(.picture)
+        await show(desk, CGSize(width: 1512, height: 900), snapshot: "panneau-agrandissement-coupe")
+        desk.closePanel()
+        desk.change(.upscale(true))
+        expect(row()?.on == true && row()?.warns == false, "rallumé : \(row()?.help ?? "—")")
         // Un avis à boutons reste dans une fenêtre étroite.
         for width in [1280.0, 860, 640, 480] {
             let s = await host(app, recording: false, banner: nil)

@@ -120,6 +120,15 @@ public final class UpscaleRule: @unchecked Sendable {
         }
     }
 
+    #if DEBUG
+    /// Démonstration : du 1080p sur un écran 4K ; `cut` : l'appareil n'a pas suivi.
+    public func demo(cut: Bool) {
+        _ = picture(screen: 0, source: (1920, 1080), shown: (3840, 2160))
+        guard cut else { return }
+        for i in 0..<400 { _ = kn_upscale_drawn(rule, Double(i) / 60, 14) }
+    }
+    #endif
+
     /// MetalFX refuse ces images.
     func refused() { kn_upscale_unavailable(rule) }
 

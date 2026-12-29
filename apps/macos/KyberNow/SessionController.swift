@@ -781,6 +781,12 @@ final class SessionController: NSObject, ObservableObject {
     /// L'agrandissement : ce que dit le cœur, et s'il s'est coupé tout seul ;
     /// nil : ce Mac ne sait pas le faire.
     var upscaleState: (help: String, cut: Bool)? {
+        #if DEBUG
+        if let rule = demoUpscale {
+            let cut = if case .tooSlow = rule.report()?.state { true } else { false }
+            return rule.help(window: false).map { ($0, cut) }
+        }
+        #endif
         guard let engine, let help = engine.upscaleHelp(window: !isFullScreen) else { return nil }
         if case .tooSlow = engine.upscaleReport?.state { return (help, true) }
         return (help, false)
@@ -790,6 +796,10 @@ final class SessionController: NSObject, ObservableObject {
     /// `again` : rallumé après s'être coupé tout seul, il a de nouveau sa chance.
     func editUpscale(again: Bool = false, _ change: @escaping (inout ConnectionSettings) -> Void) {
         edit(live: false, change)
+        #if DEBUG
+        if again { demoUpscale?.set(nil) }
+        demoUpscale?.set(host.settings.upscaleSettings)
+        #endif
         if again { engine?.setUpscale(nil) }
         engine?.setUpscale(host.settings.upscaleSettings)
     }
@@ -1947,6 +1957,8 @@ final class SessionController: NSObject, ObservableObject {
     }
     #if DEBUG
     private var demoLink: PyroWaveLink?
+    /// Démonstration : l'agrandissement, sans image.
+    var demoUpscale: UpscaleRule?
     #endif
 
     /// La puce ambre de la barre : l'image est en PyroWave sans câble ou par le relais.
@@ -3824,6 +3836,8 @@ final class SessionController: NSObject, ObservableObject {
             : #"{"record":"Enregistrer","pill":"Enregistrement · {time}","stop":"Arrêter l'enregistrement","on_computer":"Sur l'ordinateur","guest_pill":"Enregistrement","guest_tooltip":"Matthieu enregistre la session.","disabled":""}"#
         recording = RecordingState(json: #"{"available":true,"allowed":true,"active":\#(active),"elapsed":134,"texts":\#(texts)}"#)
         guard !isVisitor else { return }
+        demoUpscale = UpscaleRule()
+        demoUpscale?.demo(cut: false)
         modeRestoreOffer = String(localized: "Remettre \(LinkFormat.dims(2560, 1440))")
         screenOffer = ScreenMode(width: 3024, height: 1964, refresh: 120)
         virtualDisplay = false
