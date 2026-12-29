@@ -8,8 +8,6 @@ import { NetworkError } from './http'
 export const app = $state({
   status: null as Status | null,
   toast: null as { kind: 'ok' | 'error'; text: string } | null,
-  /** Section demandée dans l'espace en cours (#/systeme/journaux → « journaux »). */
-  section: '',
 })
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined

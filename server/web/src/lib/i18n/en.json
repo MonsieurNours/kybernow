@@ -29,9 +29,7 @@
     },
     "access": {
       "startOf": "When a session from {name} starts",
-      "more": "Accounts and lending",
-      "noSubject": "this access isn’t in the list yet",
-      "addedNotTrusted": "{name} can connect, but isn’t a trusted device: {why}"
+      "more": "Accounts and lending"
     },
     "add": {
       "waiting": "Waiting for your device",
@@ -130,6 +128,10 @@
       "cannotRead": "This browser can’t read this format.",
       "newerStation": "Needs a newer Station: update it in Admin.",
       "shortcutsHint": "{keys}: all shortcuts"
+    },
+    "requests": {
+      "one": "{n} device is asking for access",
+      "other": "{n} devices are asking for access"
     }
   },
   "common": {
@@ -522,7 +524,9 @@
     "endRequested": "End requested…",
     "otherTitle": "A device is connected",
     "cutConnection": "Cut the connection",
-    "lastSession": "Nobody is connected. Last session: {name}, {when}, for {duration}."
+    "lastSession": "Nobody is connected. Last session: {name}, {when}, for {duration}.",
+    "confirmEnd": "End {who}'s session?",
+    "confirmCut": "Cut the current connection? The server restarts, for a few seconds."
   },
   "devices": {
     "accepted": "{name} now has access.",
@@ -715,7 +719,8 @@
         "ubisoft": "Ubisoft Connect",
         "app": "App"
       }
-    }
+    },
+    "remaining": "{time} left"
   },
   "users": {
     "accounts": {

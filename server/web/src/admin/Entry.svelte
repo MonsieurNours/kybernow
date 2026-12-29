@@ -3,7 +3,7 @@
   l'ordinateur prouve qu'on y a accès) et le changement de mot de passe. Même modèle que les pages du compte.
 -->
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { Button, Logo } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { api, ApiError } from '../lib/api'
@@ -42,6 +42,11 @@
   const wait = $derived(until - now < 60_000 ? t('cristal.entry.blockedSoon', { n: Math.ceil((until - now) / 1000) }) : t('cristal.entry.blocked', { n: Math.ceil((until - now) / 60_000) }))
   let field: HTMLInputElement | null = $state(null)
   let title: HTMLElement | null = $state(null)
+
+  // La page d'avant s'en va avec son focus (session finie, « Se déconnecter ») : le premier champ le prend.
+  onMount(() => {
+    if (!document.activeElement || document.activeElement === document.body) field?.focus({ preventScroll: true })
+  })
 
   $effect(() => {
     if (!until) return

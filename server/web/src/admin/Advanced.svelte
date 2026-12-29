@@ -126,7 +126,7 @@
           </Row>
         {/if}
         {#if micro}
-          <Row title={a('advanced.virtualMicrophone')} text={micro.state === 'unsupported' ? t('imageSound.micro.unsupported') : a('advanced.itReceivesTheMicrophoneOf')} notes={[micro.state === 'missing' && !cable && t('imageSound.micro.missing')]}>
+          <Row id="micro" title={a('advanced.virtualMicrophone')} text={micro.state === 'unsupported' ? t('imageSound.micro.unsupported') : a('advanced.itReceivesTheMicrophoneOf')} notes={[micro.state === 'missing' && !cable && t('imageSound.micro.missing')]}>
             {#snippet below()}
               {#if micro?.state === 'missing' && micro.installable}
                 <div class="act"><Button size="small" disabled={busy} onclick={installMicro}>{busy ? t('imageSound.micro.installing') : a('advanced.installVbCable')}</Button></div>

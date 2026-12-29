@@ -108,7 +108,7 @@
 <div class="w-corps">
   <Title title={a('advanced.pictureAndSound')} text={t('cristal.help.image')} />
   <div class="w-col large">
-    <h2>{t('imageSound.display.title')}</h2>
+    <h2 id="ecran">{t('imageSound.display.title')}</h2>
     {#if displayState}<p class="o-etat"><Dot state={displayState.dot} />{displayState.text}</p>{/if}
     {#if display?.last_error}<p class="w-note" role="alert">{display.last_error}</p>{/if}
     {#if display && !display.driver.available && display.driver.error}<p class="w-note" role="alert">{display.driver.error}</p>{/if}
@@ -150,7 +150,7 @@
       </ul>
     {/if}
 
-    <h2>{t('imageSound.sound.title')}</h2>
+    <h2 id="son">{t('imageSound.sound.title')}</h2>
     {#if audioState}<p class="o-etat"><Dot state={audioState.dot} />{audioState.text}</p>{/if}
     {#if audio && audio.supported && !audio.devices.speakers}<p class="w-note">{t('imageSound.sound.installSteam')}</p>{/if}
     {#if audio?.last_error}<p class="w-note" role="alert">{audio.last_error}</p>{/if}
@@ -164,7 +164,7 @@
     </ul>
 
     {#if kyber.loaded}
-      <h2>{t('imageSound.inputs.title')}</h2>
+      <h2 id="commandes">{t('imageSound.inputs.title')}</h2>
       <ul class="w-liste reg">{#each INPUTS as id (id)}{@render setting(id, id === 'input.gamepad_force_xbox360' ? t('imageSound.inputNotes.gamepad') : '')}{/each}</ul>
     {/if}
     <Titles />

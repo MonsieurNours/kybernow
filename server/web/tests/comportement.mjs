@@ -1,0 +1,251 @@
+// node server/web/tests/comportement.mjs [mot] : ce que les pages d'Admin garantissent, joué dans Chrome avec de vrais
+// clics, sur les fausses réponses de la vitrine. Demande `npm ci --prefix server/web`.
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { ouvreChrome } from '../../../tests/maquettes/moteur/chrome.mjs'
+import { vite } from '../../../tests/maquettes/plateformes/web.mjs'
+import { LEGACY } from '../src/admin/routes.ts'
+
+const depot = resolve(import.meta.dirname, '../../..')
+const seul = process.argv[2]
+const donnees = readFileSync(join(depot, 'tests/maquettes/vitrine/donnees.json')).toString('base64')
+const serveur = await vite('server/web')
+const chrome = await ouvreChrome()
+const p = await chrome.page()
+await p.d('Fetch.enable', { patterns: [{ urlPattern: '*/_vitrine/*' }] })
+p.sur('Fetch.requestPaused', (e) => p.d('Fetch.fulfillRequest', { requestId: e.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }], body: donnees }))
+
+const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+const js = (f, ...a) => p.js(`(${f})(...${JSON.stringify(a)})`)
+async function jusqua(f, quoi, ms = 6000, ...a) {
+  for (let i = 0; i < ms / 50; i++) {
+    const v = await js(f, ...a)
+    if (v) return v
+    await pause(50)
+  }
+  assert.fail(`${quoi} : jamais ; page : ${(await js(() => document.body.innerText)).slice(0, 300)}`)
+}
+const taille = (width, height = 800) => p.d('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+async function ouvre(ecran, langue = 'fr') {
+  await p.va('about:blank')
+  await p.va(`${serveur.url}?vitrine=${ecran}&langue=${langue}&theme=sombre`)
+  await jusqua(() => document.documentElement.dataset.vitrine === 'prete', `écran ${ecran}`)
+  await js(() => document.fonts.ready.then(() => 1))
+}
+const va = (path) => js((path) => { location.hash = `/${path}` }, path)
+/** Un vrai clic au milieu du bouton qui porte ce texte, dans `scope`. */
+async function clique(texte, scope = 'body') {
+  const r = await jusqua((texte, scope) => {
+    const b = [...document.querySelectorAll(`${scope} :is(button, a)`)].find((x) => x.textContent.trim().startsWith(texte) && !x.disabled && x.getClientRects().length)
+    if (!b) return null
+    b.scrollIntoView({ block: 'center' })
+    const r = b.getBoundingClientRect()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  }, `bouton « ${texte} »`, 6000, texte, scope)
+  await souris(r.x, r.y)
+}
+async function souris(x, y) {
+  for (const type of ['mousePressed', 'mouseReleased']) await p.d('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+  await pause(40)
+}
+const envoye = () => js(() => vitrine.sent.map((x) => JSON.stringify(x)))
+/** Les demandes telles que la Station les donne, la plus récente d'abord. */
+const demandes = (...l) => js((l) => { const s = vitrine.table['/api/status']; s.pair_requests = l.map(([id, code, name, reste]) => ({ id, code, name, kind: 'tablet', os: 'iPadOS 26', app: null, address: '192.168.1.42', expires_at: Date.now() / 1000 + reste })) }, l)
+const cartes = () => js(() => [...document.querySelectorAll('.a-dem h2, .w-dems h2')].map((h) => h.textContent))
+const nombre = (n) => jusqua((n) => document.querySelectorAll('.a-dem, .w-dems section').length === n, `${n} cartes`, 8000, n)
+const h1 = () => js(() => document.querySelector('main h1')?.textContent ?? '')
+const accepte = { username: 'x', restarted: false, restart_pending: false, pending_access: [], pair_requests: [], devices: [] }
+/** Ce qui sort de la fenêtre, ou se couvre, parmi ces éléments. */
+const heurts = (...sel) => js((sel) => {
+  const l = sel.flatMap((s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length).map((e) => ({ s, r: e.getBoundingClientRect() })))
+  const out = l.filter(({ r }) => r.right > innerWidth + 0.5 || r.left < -0.5).map(({ s }) => `${s} sort`)
+  l.forEach((a, i) => l.slice(i + 1).forEach((b) => { if (Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left) > 1 && Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) > 1) out.push(`${a.s} couvre ${b.s}`) }))
+  return out
+}, sel)
+
+const essais = {
+  'demandes : une carte chacune, la première garde sa place, « Accepter » vise celle-là': async () => {
+    await ouvre('admin.accueil')
+    await demandes(['un', '111111', 'iPad du salon', 280])
+    await jusqua(() => document.querySelector('.a-dem h2')?.textContent.includes('iPad du salon'), 'première demande')
+    // Une autre arrive : la Station la donne en tête.
+    await demandes(['deux', '222222', 'iPad inconnu', 299], ['un', '111111', 'iPad du salon', 270])
+    await nombre(2)
+    assert.deepEqual(await cartes(), ['iPad du salon demande l’accès', 'iPad inconnu demande l’accès'])
+    const texte = await js(() => document.querySelector('.a-zone').innerText.replace(/\s/g, ' '))
+    for (const mot of ['2 appareils demandent l’accès', 'iPadOS 26', '192.168.1.42', 'encore 4 min']) assert.ok(texte.includes(mot), `${mot} : ${texte}`)
+    assert.deepEqual(await heurts('.a-etat', '.a-zone', '.a-trois', '.a-jour'), [])
+    await js((r) => { vitrine.table['/api/pair/accept/un'] = r }, accepte)
+    await clique('Accepter cet appareil', '.a-dem')
+    assert.deepEqual(await envoye(), ['["POST","/api/pair/accept/un",null]'])
+  },
+  'demandes : celle qui monte à la place d’une autre ne prend pas le clic en route': async () => {
+    await ouvre('admin.accueil')
+    await demandes(['deux', '222222', 'iPad inconnu', 299], ['un', '111111', 'iPad du salon', 270])
+    await nombre(2)
+    // La première s'en va ; la seconde est cliquée à l'image même où elle prend sa place.
+    await js(() => { window.vu = new Promise((ok) => new MutationObserver(() => { if (document.querySelectorAll('.a-dem').length === 1) { document.querySelector('.a-dem .primary').click(); ok(1) } }).observe(document.querySelector('.a-zone'), { childList: true, subtree: true })) })
+    await demandes(['deux', '222222', 'iPad inconnu', 299])
+    await js(() => window.vu)
+    assert.deepEqual(await envoye(), [])
+    await pause(900)
+    await clique('Accepter cet appareil', '.a-dem')
+    assert.deepEqual(await envoye(), ['["POST","/api/pair/accept/deux",null]'])
+  },
+  'ajouter : pas d’étape suivante sans code comparé, et c’est l’appareil comparé qui entre': async () => {
+    await ouvre('admin2.ajouter.code')
+    await va('acces/ajouter/role')
+    await jusqua(() => location.hash === '#/acces/ajouter/code', 'retour au code')
+    await demandes(['un', '111111', 'iPad du salon', 280])
+    await jusqua(() => document.querySelector('.w-dems h2')?.textContent.includes('iPad du salon'), 'première demande')
+    await demandes(['deux', '222222', 'iPad inconnu', 299], ['un', '111111', 'iPad du salon', 270])
+    await nombre(2)
+    await pause(800)
+    await clique('Les codes sont identiques', '.w-dems section')
+    await jusqua(() => document.querySelector('.w-cartes'), 'étape des droits')
+    assert.match(await h1(), /iPad du salon/)
+    await js((r) => { vitrine.table['/api/pair/accept/un'] = r }, accepte)
+    await clique('Ajouter l’appareil', 'form')
+    await jusqua(() => vitrine.sent.length, 'envoi')
+    assert.deepEqual(await envoye(), ['["POST","/api/pair/accept/un",{"trust":false}]'])
+    // Revenir en avant ne redonne pas l'étape.
+    await jusqua(() => location.hash === '#/acces', 'accès')
+    await va('acces/ajouter/role')
+    await jusqua(() => location.hash === '#/acces/ajouter/code', 'retour au code')
+  },
+  'adresses d’avant : chacune ouvre sa page, onglets compris': async () => {
+const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accès', 'acces/compte': 'Compte KyberNow', 'acces/pret': 'Prêt', 'acces/utilisateurs': 'Utilisateurs', reseau: 'Réseau', depannage: 'Dépannage', 'depannage/image': 'Image et son', 'depannage/videos': 'Enregistrements', 'depannage/ordinateur': 'Station et mises à jour', 'depannage/journal': 'Journal', 'depannage/avance': 'Réglages avancés' }
+    await ouvre('admin.accueil.session')
+    for (const [adresse, to] of Object.entries(LEGACY)) {
+      const [path, endroit] = typeof to === 'string' ? [to] : to
+      assert.ok(path in TITRES, `${adresse} : page inconnue, ${path}`)
+      await va('acces/ajouter/invite')
+      const titre = (t) => { const l = [...document.querySelectorAll('main h1')]; return l.length === 1 && l[0].textContent.includes(t) && !document.getAnimations().some((a) => a.effect.getTiming().iterations === 1 && a.playState === 'running') }
+      await jusqua(titre, 'page de départ', 6000, 'Inviter')
+      await va(adresse)
+      await jusqua(titre, `#/${adresse}`, 6000, TITRES[path])
+      // Le micro n'a sa place que si la Station en a un.
+      if (endroit && endroit !== 'micro') await jusqua((id) => { const y = document.getElementById(id)?.getBoundingClientRect().top; return y !== undefined && y > -20 && y < innerHeight }, `#/${adresse}, endroit`, 3000, endroit)
+    }
+  },
+  'langue et comptes KyberNow acceptés se règlent une fois connecté': async () => {
+    await ouvre('admin.accueil.session')
+    await va('securite')
+    await jusqua(() => document.querySelector('main [role=switch][aria-label*=ompte]'), 'comptes acceptés')
+    await js(() => { vitrine.table['/api/account'] = { ...vitrine.table['/api/account'], accept: false }; document.querySelector('main [role=switch][aria-label*=ompte]').click() })
+    await jusqua(() => vitrine.sent.length, 'envoi')
+    assert.deepEqual(await envoye(), ['["PUT","/api/account",{"accept":false}]'])
+    await va('depannage/ordinateur')
+    await clique('English', 'main')
+    await jusqua(() => document.querySelector('.w-barre nav').innerText.includes('Security'), 'anglais')
+  },
+  'couper un client inconnu demande d’abord': async () => {
+    await ouvre('admin.accueil.libre')
+    await js(() => { vitrine.table['/api/display'] = { session: { origin: 'client' } }; vitrine.table['/api/audio'] = { session: null }; vitrine.table['/api/session/end'] = { ok: true, method: 'restart' } })
+    await va('acces')
+    await jusqua(() => document.querySelector('.a-tit'), 'accès')
+    await va('')
+    await clique('Couper la connexion', '.a-ecran')
+    await pause(400)
+    assert.deepEqual(await envoye(), [])
+    await clique('Couper la connexion', '.a-ecran [role=group]')
+    assert.deepEqual(await envoye(), ['["POST","/api/session/end",null]'])
+  },
+  'contrastes élevés : une case vide n’a pas l’air cochée': async () => {
+    await ouvre('admin2.ajouter.choix')
+    // La case d'Admin, telle qu'elle est posée dans les pages.
+    await js(() => { const e = document.createElement('div'); e.innerHTML = '<label class="w-coche"><input type="checkbox"><i><svg class="kn-pic" viewBox="0 0 24 24"><path d="M4 12l6 6L20 6" stroke="currentColor"/></svg></i></label>'; document.querySelector('main').append(e) })
+    const vu = () => js(() => { const i = document.querySelector('.w-coche i'); return [getComputedStyle(i.firstChild).visibility, getComputedStyle(i).borderTopWidth] })
+    await p.d('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
+    try {
+      assert.deepEqual(await vu(), ['hidden', '1px'])
+      await js(() => document.querySelector('.w-coche input').click())
+      assert.deepEqual(await vu(), ['visible', '1px'])
+    } finally {
+      await p.d('Emulation.setEmulatedMedia', { features: [] })
+    }
+  },
+  'Station arrêtée, nom long : rien ne se couvre ni ne sort, de 640 à 1440 points': async () => {
+    for (const langue of ['fr', 'en']) {
+      await taille(1280)
+      await ouvre('admin.accueil', langue)
+      await js(() => { const s = vitrine.table['/api/status']; s.service.state = 'stopped'; s.hostname = 'ORDINATEUR-DU-BUREAU-DE-LA-MAISON' })
+      await jusqua(() => document.querySelector('.a-marq').textContent.includes('MAISON'), 'nom long')
+      for (const w of [1440, 1280, 1200, 1181, 1180, 1120, 1050, 980, 961, 960, 800, 640]) {
+        await taille(w)
+        await pause(60)
+        assert.deepEqual(await heurts('.a-marq', '.w-barre nav a', '.w-sort'), w > 960 ? [] : (await heurts('.a-marq', '.w-sort')), `barre, ${w}, ${langue}`)
+        assert.deepEqual(await heurts('.a-etat', '.a-zone', '.a-trois', '.a-jour'), [], `accueil, ${w}, ${langue}`)
+        assert.equal(await js(() => document.documentElement.scrollWidth <= innerWidth), true, `largeur, ${w}, ${langue}`)
+      }
+    }
+  },
+  'mots de passe : les champs et leurs refus tiennent dans la page à 640 points': async () => {
+    for (const ecran of ['admin2.entree.connexion', 'admin2.entree.premiereE', 'admin2.entree.changer'])
+      for (const w of [1280, 1000, 861, 640, 480]) {
+        await taille(w)
+        await ouvre(ecran)
+        const dehors = await js(() => { const c = document.querySelector('.w-form').getBoundingClientRect(); return [...document.querySelectorAll('.w-form :is(input, p, h1, button, a)')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > c.right + 1 || r.right > innerWidth) }).map((e) => e.textContent || e.type) })
+        assert.deepEqual(dehors, [], `${ecran}, ${w}`)
+        assert.ok((await js(() => document.querySelector('.w-champ:not(.court) input, .w-champ input').getBoundingClientRect().width)) > 220, `champ étroit : ${ecran}, ${w}`)
+      }
+  },
+  'Station figée : l’avis « ne répond pas » vient': async () => {
+    await ouvre('admin.accueil.session')
+    await js(() => { vitrine.table['/api/status'] = 'muette' })
+    await jusqua(() => document.querySelector('.w-band.muet'), 'avis', 30_000)
+  },
+  'horloge en retard : « Voir comment la régler » mène à l’explication': async () => {
+    await ouvre('admin.accueil.session')
+    const texte = 'Réglez la date, l’heure et le fuseau horaire'
+    await js((texte) => { vitrine.table['/api/events'].events.unshift({ at: Date.now() / 1000 - 60, kind: 'warn', key: 'events.accountClockBehind', params: { minutes: 7 }, text: texte }) }, texte)
+    await va('acces')
+    await jusqua(() => document.querySelector('.a-tit'), 'accès')
+    await va('')
+    await jusqua(() => document.querySelector('.a-etat a'), 'accueil', 12_000)
+    await clique('Voir comment la régler', '.a-etat')
+    await jusqua((texte) => document.querySelector('.w-log')?.textContent.includes(texte), 'explication', 6000, texte)
+  },
+  '« Mettre fin à la session » demande d’abord ; annuler rend le focus': async () => {
+    await ouvre('admin.accueil.session')
+    await js(() => { vitrine.table['/api/session/end'] = { ok: true, method: 'app' } })
+    await clique('Mettre fin à la session', '.a-sess')
+    await pause(400)
+    assert.deepEqual(await envoye(), [])
+    assert.match(await js(() => document.querySelector('.a-sess [role=group]').textContent), /Mettre fin à la session de/)
+    await clique('Annuler', '.a-sess')
+    await pause(100)
+    assert.equal(await js(() => document.activeElement.textContent.trim()), 'Mettre fin à la session')
+    await clique('Mettre fin à la session', '.a-sess')
+    await pause(400)
+    await clique('Mettre fin à la session', '.a-sess [role=group]')
+    assert.deepEqual(await envoye(), ['["POST","/api/session/end",null]'])
+  },
+  'session échue : le focus va au mot de passe': async () => {
+    await ouvre('admin.accueil.session')
+    await js(() => { document.querySelector('.w-barre nav a').focus(); vitrine.table['/api/status'] = { __status: 401, error: '' } })
+    await jusqua(() => document.querySelector('.w-porte'), 'entrée')
+    await pause(50)
+    assert.equal(await js(() => document.activeElement.type), 'password')
+  },
+}
+
+let rate = 0
+try {
+  for (const [nom, f] of Object.entries(essais)) {
+    if (seul && !nom.includes(seul)) continue
+    await taille(1280)
+    try {
+      await f()
+      console.log(`ok   ${nom}`)
+    } catch (e) {
+      rate++
+      console.log(`RATÉ ${nom}\n     ${e.message.split('\n').slice(0, 14).join('\n     ')}`)
+    }
+  }
+} finally {
+  await chrome.ferme()
+  await serveur.ferme()
+}
+process.exitCode = rate ? 1 : 0

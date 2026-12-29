@@ -82,8 +82,6 @@
 <style>
   .steps {
     --t: 18px;
-    --todo: #4d5963;
-    --past: #2f3b45;
     position: relative;
     isolation: isolate;
     display: grid;
@@ -91,10 +89,6 @@
     max-width: 100%;
     margin: 20px 0 16px;
     font-size: var(--t);
-  }
-  :global([data-theme='dark']) .steps {
-    --todo: #a5b3bc;
-    --past: #d3dee3;
   }
   /* Un voile doux derrière les mots : ils se lisent sur n'importe quelle image. */
   .steps::before {
@@ -118,7 +112,7 @@
     column-gap: 0.85em;
     align-content: start;
     height: calc(var(--t) * 2.85);
-    color: color-mix(in srgb, var(--kn-text) calc(var(--now) * 100%), color-mix(in srgb, var(--past) calc(var(--done) * 100%), var(--todo)));
+    color: color-mix(in srgb, var(--kn-text) calc(var(--now) * 100%), color-mix(in srgb, var(--kn-step-done) calc(var(--done) * 100%), var(--kn-step-todo)));
   }
   .mark {
     margin-top: 0.06em;
@@ -135,7 +129,7 @@
     display: block;
     font-size: 0.87em;
     line-height: 1.3;
-    color: var(--past);
+    color: var(--kn-step-done);
     opacity: var(--note);
   }
 </style>
