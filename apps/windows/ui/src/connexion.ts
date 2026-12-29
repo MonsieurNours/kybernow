@@ -3,10 +3,10 @@ import '../../../../brand/v3/produits/web/kybernow.css'
 import './app.css'
 import '$cristal/cristal.css'
 import './lib/nomenu'
-import { setAppearance } from '$cristal'
+import { startAppearance } from './lib/appearance.svelte'
 import { applyLang } from './lib/lang'
 
-setAppearance('system')
+startAppearance()
 await applyLang()
 const { default: Connexion } = await import('./Connexion.svelte')
 mount(Connexion, { target: document.getElementById('app')! })

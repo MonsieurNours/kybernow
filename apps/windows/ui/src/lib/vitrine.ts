@@ -7,13 +7,13 @@ import { load, tx } from '$cristal/texts'
 import { available } from '../cristal/available.svelte'
 
 type Ordi = { id: string; nom: string; systeme: string; enLigne: boolean; affichage: string; teinte: 'spectre' | 'glacier'; liste: string; image: string }
-type Langue = { personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Garni[]; titres: Record<string, Titre> }
+type Langue = { console: { name: string }; personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Garni[]; titres: Record<string, Titre> }
 
 const images = import.meta.glob('../../../../../docs/refonte-0.90/cristal/img/{jeu,jeu2,pro,pro2}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const image = (nom: string) => Object.entries(images).find(([p]) => p.endsWith(`/${nom}`))?.[1] ?? null
 
 /** Ce qu'un écran change au modèle, puis les gestes qui y mènent. */
-type Ecran = { rangee?: 'reading' | 'empty'; choisi?: string; modele?: (m: Modele) => void; gestes?: (g: Gestes) => Promise<void> | void }
+type Ecran = { console?: boolean; rangee?: 'reading' | 'empty'; choisi?: string; modele?: (m: Modele) => void; gestes?: (g: Gestes) => Promise<void> | void }
 type Modele = { computers: Record<string, unknown>[]; accounts: Record<string, unknown>[] }
 type Gestes = { clic: (sel: string) => void; dit: (nom: string, charge: unknown) => void; attend: (ms: number) => Promise<void>; modele: Modele }
 
@@ -153,6 +153,24 @@ Object.assign(ECRANS, {
   'link.tout.rien': tout(cherche('zzz')),
   'link.tout.travail': { ...tout(), choisi: 'montage' },
   'link.tout.studio': { ...tout(), choisi: 'studio' },
+  ...Object.fromEntries(
+    Object.entries({ '': [], '.titre': ['col'], '.reglage': ['codec'], '.rien': ['zzz'], '.un': ['quinconce'], '.suivant': ['ArrowDown', 'ArrowDown'], '.bas': ['ArrowUp'] }).map(([k, pas]) => [
+      `link.palette${k}`,
+      {
+        console: true,
+        gestes: async (g: Gestes) => {
+          g.clic('.search button')
+          await g.attend(700)
+          const i = document.querySelector<HTMLInputElement>('.palette input')!
+          for (const p of pas) {
+            if (p.startsWith('Arrow')) i.dispatchEvent(new KeyboardEvent('keydown', { key: p, bubbles: true, cancelable: true }))
+            else ((i.value = p), i.dispatchEvent(new Event('input', { bubbles: true })))
+            await g.attend(500)
+          }
+        },
+      },
+    ]),
+  ),
   'link.favori': { gestes: (g: Gestes) => void etoile(g) },
   'link.favori.enleve': {
     gestes: async (g: Gestes) => {
@@ -207,6 +225,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
   ecran?.modele?.(modele)
   localStorage.clear()
   localStorage.setItem('kybernow.selected', ecran?.choisi ?? 'main')
+  localStorage.setItem('kybernow.palette', JSON.stringify(['ti:main:valrouge', 'pc:studio', 'rg:pc:image:codec']))
   localStorage.setItem('kybernow.tints', JSON.stringify(Object.fromEntries(d.ordinateurs.map((o) => [o.id, o.teinte]))))
 
   const ecoutes = new Map<string, ((e: { payload: unknown }) => void)[]>()
@@ -215,7 +234,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 },
     snapshot: { computers: modele.computers, discovered: [], this_pc: { name: 'PC', gpu: '', hevc: true, hdr: false, width: 2560, height: 1440, refresh: 120, os: 'Windows 11' }, sessions: [], version: '' },
     lend_friends: [],
-    ps_state: { accounts: [], consoles: [], found: [], searched: true },
+    ps_state: { accounts: [], consoles: ecran?.console ? [{ id: 'ps-1', host_id: '1', name: d.console.name, model: 'PS5', status: 'standby', accounts: [], address: '', running_app: null, chosen: null, free_accounts: 0, custom: false, hdr: false, waking: false, reaching: false, in_session: false, found: null }] : [], found: [], searched: true },
     account_list: modele.accounts,
     welcome_state: { show: false, card: false, card_final: false, relay: '' },
     app_info: { version: '', channel: 'stable', language: fr ? 'fr' : 'en', lang: fr ? 'fr' : 'en', update: null, battery: 'alleger' },
@@ -246,6 +265,12 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     },
   })
 
+  if (id.startsWith('link.palette')) {
+    // Les pages des réglages et leurs textes d'abord : la vitrine n'attend pas leur première lecture.
+    const { page } = await import('../settings/page.svelte')
+    page.mock = fr ? { moi: 'Ce Mac', lemoi: 'ce Mac' } : { moi: 'This Mac', lemoi: 'this Mac' }
+    await Promise.all([import('../settings'), load(['settings'], fr ? 'fr' : 'en')])
+  }
   return async () => {
     if (!ecran) {
       document.documentElement.dataset.vitrine = 'inconnue'

@@ -27,7 +27,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { theme, Notice, type NoticeText } from '$cristal'
-  import { tx } from '$cristal/texts'
+  import { load, tx } from '$cristal/texts'
   import { Block } from '$cristal/block'
   import TitleBar from './TitleBar.svelte'
   import Caption from './cristal/Caption.svelte'
@@ -41,11 +41,9 @@
   import { tintOf } from './cristal/tints.svelte'
   import { available } from './cristal/available.svelte'
   import { listenTitles, titles, type Title } from './cristal/titles.svelte'
+  import type { Choice as PaletteChoice } from './settings/Palette.svelte'
   import { applyLang } from './lib/lang'
   import AddSheet from './AddSheet.svelte'
-  import Settings from './Settings.svelte'
-  import AppSheet from './AppSheet.svelte'
-  import AutoTest from './AutoTest.svelte'
   import JoinSheet from './JoinSheet.svelte'
   import InviteSheet from './InviteSheet.svelte'
   import LendSheet from './LendSheet.svelte'
@@ -57,8 +55,8 @@
   import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
   import type { PsFound, PsState, StationNotice as StationNoticeData } from './lib/api'
   import type { WelcomeView } from './lib/api'
-  import { guestComputer, invoke, isConsoleId, listen, stationBannerFor, values } from './lib/api'
-  import { t } from './lib/i18n/index.svelte'
+  import { guestComputer, invoke, isConsoleId, listen, psStatusText, stationBannerFor, values } from './lib/api'
+  import { i18n, t } from './lib/i18n/index.svelte'
 
   let computers = $state<Computer[]>([])
   let discovered = $state<Found[]>([])
@@ -119,6 +117,7 @@
   let inviting = $state<{ ticket: number; computer: string } | null>(null)
   /** Les ordinateurs en session, dans l'ordre d'ouverture (plusieurs ordinateurs, quatre au plus). */
   let sessions = $state<string[]>([])
+  let version = $state('')
   let error = $state<string | null>(null)
   let appSheet = $state(false)
   /** Réglages de l'app ouverts par « Rechercher des mises à jour » (menu de l'icône). */
@@ -154,12 +153,17 @@
   let stationNotice = $state<StationNoticeData | null>(null)
   /** Profil Auto : l'ordinateur dont le panneau du test est ouvert. */
   let autotestId = $state<string | null>(null)
-  /** Profil Auto appliqué : les réglages enregistrés, que l'écran des réglages ouvert reprend. */
-  let autoApplied = $state<{ id: string; settings: ComputerSettings } | null>(null)
-  // Un autre écran des réglages (ou aucun) : il part des réglages enregistrés, déjà à jour.
+  /** Les réglages de l'app : la rubrique à ouvrir. */
+  let appRubric = $state<string | null>(null)
+  /** Les pages des réglages et leurs textes : lus à la première ouverture, l'accueil ne les porte pas. */
+  let pages = $state.raw<typeof import('./settings') | null>(null)
+  let asked = false
+  /** Ctrl+K, sur l'accueil et à la fin d'une session. */
+  let palette = $state(false)
   $effect(() => {
-    void settingsId
-    autoApplied = null
+    if (!(settingsId || appSheet || autotestId || palette) || asked) return
+    asked = true
+    void Promise.all([import('./settings'), load(['settings'], i18n.lang === 'en' ? 'en' : 'fr')]).then(([m]) => (pages = m), (e) => ((asked = false), console.error(e)))
   })
 
   // MARK: - La page : le bloc, l'accueil, la connexion, la fin
@@ -217,7 +221,51 @@
     })
   })
   const cancel = () => passage && !passage.borrowing && invoke('session_command', { id: passage.id, command: 'disconnect' })
+  function shortcut(e: KeyboardEvent) {
+    if (!e.ctrlKey || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || !available.palette) return
+    e.preventDefault()
+    // Une question en cours, une feuille, des réglages : la recherche attend.
+    if (palette) palette = false
+    else if (!away && !welcomeOpen && !adding && !joining && !inviting && !lendSheet && !pairing && !autotestId && (dive.scene === 'home' || dive.scene === 'end') && !document.querySelector('.surface')) palette = true
+  }
+  function found(c: PaletteChoice) {
+    palette = false
+    if (c.do === 'computer') {
+      const x = computers.find((y) => y.id === c.id)
+      if (!x) return
+      select(c.id)
+      if (x.online !== false) void connect(c.id)
+      else if ((x.wake?.length ?? 0) > 0) void wake(c.id)
+      else void retry(c.id)
+    } else if (c.do === 'console') {
+      select(c.id)
+      play(c.id)
+    } else if (c.do === 'title') {
+      select(c.id)
+      openTitle(c.id, c.title, c.art)
+    } else if (c.do === 'setting') {
+      if (c.app) {
+        appCheck = false
+        appRubric = c.at
+        appSheet = true
+      } else if (selected ?? computers[0]) {
+        settingsRubric = c.at
+        settingsId = (selected ?? computers[0]).id
+      }
+    } else if (c.id === 'installer') {
+      addingWay = null
+      adding = { found: null }
+    } else if (c.id === 'rejoindre') void join()
+    else if (c.id === 'reglagesapp') {
+      appRubric = null
+      appSheet = true
+    } else if (c.id === 'compte') {
+      if (accounts.length) accountMenu = { confirm: null }
+      else void connectAccount()
+    }
+  }
   function escape(e: KeyboardEvent) {
+    shortcut(e)
     if (e.key === 'Escape' && dive.scene === 'connecting') cancel()
   }
 
@@ -240,8 +288,8 @@
     const again = (main = true): PageAction => ({ label: f(shown ? 'sessionStopped.resume' : 'common.tryAgain'), main, run: () => reconnect(id) })
     const journal = () => void invoke('share_log').catch(() => {})
     if (shown) return { name, dot: 'alert', title: f('sessionStopped.theSessionStopped'), lead: reason, actions: [again(), back()], journal }
-    if (c?.problem === 'password_refused') return { name, dot: 'alert', title: f('passwordChanged.thePasswordHasChanged'), lead: f('passwordChanged.noLongerAcceptsTheOne', { n: name }), actions: [{ label: tx('link', 'errors.password.action'), main: true, run: () => (goHome(), (settingsRubric = 'station'), (settingsId = id)) }, back()] }
-    if (c?.problem === 'reinstalled') return { name, dot: 'alert', title: f('reinstalled.thisDeviceNoLongerRecognises', { n: name }), lead: f('reinstalled.thatsNormalIfYouReinstalled'), actions: [{ label: f('reinstalled.compareBeforeAndNow'), main: true, run: () => (goHome(), (settingsRubric = 'station'), (settingsId = id)) }, back()] }
+    if (c?.problem === 'password_refused') return { name, dot: 'alert', title: f('passwordChanged.thePasswordHasChanged'), lead: f('passwordChanged.noLongerAcceptsTheOne', { n: name }), actions: [{ label: tx('link', 'errors.password.action'), main: true, run: () => (goHome(), (settingsRubric = 'fiche'), (settingsId = id)) }, back()] }
+    if (c?.problem === 'reinstalled') return { name, dot: 'alert', title: f('reinstalled.thisDeviceNoLongerRecognises', { n: name }), lead: f('reinstalled.thatsNormalIfYouReinstalled'), actions: [{ label: f('reinstalled.compareBeforeAndNow'), main: true, run: () => (goHome(), (settingsRubric = 'fiche'), (settingsId = id)) }, back()] }
     if (c && c.online === false && (c.wake?.length ?? 0) > 0) return { name, dot: 'alert', title: tx('link', 'errors.asleep.title'), lead: tx('link', 'errors.asleep.text'), actions: [{ label: f('asleep.wake'), icon: 'power', main: true, run: () => (goHome(), wake(id)) }, back()] }
     if (c && c.online === false) return { name, dot: 'alert', title: tx('link', 'errors.silent.title'), lead: f('noAnswer.hasntSentAnythingBackFor', { n: name }), checks: [f('noAnswer.itsOnAndSignedIn'), f('noAnswer.theStationIconIsNext'), f('noAnswer.thisDeviceAndTheComputer')], actions: [again(), back()], journal }
     if (passage?.phase === 'first_images' || passage?.phase === 'streaming') return { name, dot: 'alert', title: f('noPicture.thePictureIsntComingThrough'), lead: reason, checks: [f('noPicture.restartTheComputerIfYoure'), f('noPicture.checkThatItsGraphicsDriver')], actions: [again(), back()], journal }
@@ -334,7 +382,14 @@
     void connect(p.id, p.title)
   })
   const consoleSettingsFor = $derived(ps.consoles.find((c) => c.id === consoleSettingsId) ?? null)
-  const settingsFor = $derived(computers.find((c) => c.id === settingsId) ?? null)
+  const settingsFor = $derived(pages ? (computers.find((c) => c.id === settingsId) ?? null) : null)
+  const appOpen = $derived(appSheet && !!pages)
+  /** Une page de réglages couvre l'accueil. */
+  const away = $derived(!!settingsFor || appOpen || !!consoleSettingsFor)
+  function leaveSettings() {
+    settingsId = null
+    tick().then(() => page?.querySelector<HTMLElement>('.acts button:not([disabled])')?.focus({ preventScroll: true }))
+  }
   /** Ce que le passage montre : l'ordinateur, ou « Invité sur {nom} » pour une session d'invité. */
   const passageFor = $derived(
     computers.find((c) => c.id === passage?.id) ??
@@ -468,6 +523,7 @@
           computers = s.computers
           discovered = s.discovered
           thisPc = s.this_pc ?? thisPc
+          version = s.version
           sessions = s.sessions ?? []
         }, logged('snapshot')),
         invoke<Friend[]>('lend_friends').then((f) => (friends = f), logged('lend_friends')),
@@ -528,6 +584,7 @@
     } else if (a.kind === 'app') {
       adding = null
       appCheck = a.check
+      appRubric = null
       appSheet = true
     } else if (a.kind === 'autotest') {
       // Le panneau du test du profil Auto (menu de l'icône, ou demandé pendant la session).
@@ -1060,25 +1117,49 @@
 
 <svelte:window bind:innerWidth={width} bind:innerHeight={height} onkeydown={escape} />
 
-{#if settingsFor || consoleSettingsFor}
-  <TitleBar title={t('app.title_settings')} onback={() => ((settingsId = null), (consoleSettingsId = null))} />
+{#if consoleSettingsFor && !settingsFor}
+  <TitleBar title={t('app.title_settings')} onback={() => (consoleSettingsId = null)} />
 {/if}
 
-{#if settingsFor}
+{#if pages && settingsFor}
   {#key settingsFor.id}
-    <Settings
+    <pages.ComputerSettings
       computer={settingsFor}
+      others={computers.filter((c) => c.id !== settingsFor!.id)}
       {thisPc}
       {battery}
       start={settingsRubric}
       accountName={settingsFor.account ? (accounts.find((a) => a.key === settingsFor!.account!.account)?.name ?? null) : null}
-      applied={autoApplied?.id === settingsFor.id ? autoApplied.settings : null}
       inSession={sessions.includes(settingsFor.id)}
-      onprofile={setProfile}
-      onautotest={runAutotest}
-      onremoved={() => (settingsId = null)}
+      {version}
+      onback={leaveSettings}
+      onremoved={leaveSettings}
+      onwake={wake}
     />
   {/key}
+{:else if pages && appSheet}
+  <pages.AppSettings
+    start={appRubric}
+    {update}
+    {progress}
+    {thisPc}
+    {battery}
+    check={appCheck}
+    {accounts}
+    {signingIn}
+    {signInError}
+    {lastRelay}
+    {ps}
+    onsignin={signIn}
+    oncancelsignin={cancelSignIn}
+    onbattery={setBattery}
+    onback={() => (appSheet = false)}
+    oninstall={installUpdate}
+    onwelcome={() => ((appSheet = false), (error = null), (welcomeOpen = true))}
+    onpsaccount={() => ((psAlready = false), (pairing = { found: null }))}
+    onpshandoff={() => ((addingWay = 'playstation'), (adding = { found: null }))}
+    onpair={pair}
+  />
 {:else if consoleSettingsFor}
   {#key consoleSettingsFor.id}
     <ConsoleSettings console={consoleSettingsFor} onremoved={() => ((consoleSettingsId = null), (selectedId = null))} />
@@ -1086,7 +1167,7 @@
 {/if}
 
 <!-- Le bloc vit avec la page, réglages ouverts compris : en créer un juste avant une session la ralentirait. -->
-<div class="kn" data-theme={theme.now} data-tint={selectedConsole ? 'rubis' : tintOf(selected?.id)} class:away={!!settingsFor || !!consoleSettingsFor} inert={!!settingsFor || !!consoleSettingsFor} bind:this={page}>
+<div class="kn" data-theme={theme.now} data-tint={selectedConsole ? 'rubis' : tintOf(selected?.id)} class:away={away} inert={away} bind:this={page}>
   {#if page}
     <Block
       place={blockAt(layout, kind)}
@@ -1151,7 +1232,8 @@
         onsignout={signOutAccount}
         {signingOut}
         bind:accountMenu
-        onapp={() => ((appCheck = false), (appSheet = true))}
+        onpalette={() => (palette = true)}
+        onapp={() => ((appCheck = false), (appRubric = null), (appSheet = true))}
         {welcome}
         {pairedHint}
         onsignup={signUp}
@@ -1182,8 +1264,21 @@
         {update}
         {progress}
         oninstall={installUpdate}
-        onnews={() => ((appCheck = false), (appSheet = true))}
+        onnews={() => ((appCheck = false), (appRubric = 'majapp'), (appSheet = true))}
       />
+    {/if}
+    {#if pages}
+      <div class="menus"><pages.Palette
+        open={palette}
+        {computers}
+        selected={selected ?? computers[0] ?? null}
+        consoles={ps.consoles}
+        listOf={(c) => (c.account?.owner.kind === 'organization' ? c.account.owner.name : t('home.at_home'))}
+        consoleState={psStatusText}
+        from={() => page?.querySelector('.search button')}
+        onclose={() => (palette = false)}
+        onpick={found}
+      /></div>
     {/if}
     <Notice notice={brief} onend={() => (brief = null)} />
   </div>
@@ -1267,37 +1362,15 @@
   />
 {/if}
 
-{#if autotestId}
+{#if pages && autotestId}
   {@const target = computers.find((c) => c.id === autotestId)}
   {#if target}
     {#key target.id}
-      <AutoTest
-        computer={target}
-        onclose={() => (autotestId = null)}
-        onapplied={(settings) => (autoApplied = { id: target.id, settings })}
-      />
+      <div class="kn rg" data-theme={theme.now} data-tint={tintOf(target.id)}>
+        <pages.AutoTest computer={target} here={t('settings.this_pc_inline')} dark={theme.now === 'dark'} onclose={() => (autotestId = null)} onapplied={() => {}} />
+      </div>
     {/key}
   {/if}
-{/if}
-
-{#if appSheet}
-  <AppSheet
-    {update}
-    {progress}
-    {thisPc}
-    {battery}
-    check={appCheck}
-    {accounts}
-    {signingIn}
-    {signInError}
-    {lastRelay}
-    onsignin={signIn}
-    oncancelsignin={cancelSignIn}
-    onbattery={setBattery}
-    onclose={() => (appSheet = false)}
-    oninstall={installUpdate}
-    onwelcome={() => ((appSheet = false), (error = null), (welcomeOpen = true))}
-  />
 {/if}
 
 {#if welcomeOpen && !passage}

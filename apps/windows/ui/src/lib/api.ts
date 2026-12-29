@@ -191,6 +191,8 @@ export type LastSession = {
   route?: RouteInfo | null
   /** Un écran au moins a été en HDR : « HDR » après le format. */
   hdr?: boolean
+  /** Le trajet moyen d'une image, étape par étape (ms) : capture, encodage, envoi, réseau, décodage, affichage. */
+  stages?: number[] | null
   /** « Bureau · HEVC 4:4:4 », en français (0.4.x). */
   label?: string
 }

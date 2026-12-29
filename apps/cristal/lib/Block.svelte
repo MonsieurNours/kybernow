@@ -19,6 +19,7 @@
     follow,
     onready,
     onphase,
+    fixed = false,
   }: {
     place: Place
     /** Le nom de cette place : quand il change, le bloc y glisse ; sinon (fenêtre redimensionnée) il y est tout de suite. */
@@ -33,6 +34,8 @@
     follow?: HTMLElement | null
     onready?: (view: BlockView) => void
     onphase?: (phase: Phase) => void
+    /** Il s'entrouvre sans bouger (installateurs, test du profil Auto) : l'image reste entre ses deux moitiés. */
+    fixed?: boolean
   } = $props()
 
   let el: HTMLElement
@@ -41,7 +44,7 @@
   let drawn = $state(false)
 
   onMount(() => {
-    const v = new BlockView(el, { place, shape, tint, dark, url: blockUrl })
+    const v = new BlockView(el, { place, shape, tint, dark, fixed, url: blockUrl })
     v.onphase = (p) => onphase?.(p)
     v.onframe = () => {
       drawn = true

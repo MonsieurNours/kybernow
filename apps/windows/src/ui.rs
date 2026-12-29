@@ -94,6 +94,8 @@ mod camera;
 mod pen;
 // Jeux et apps à l'accueil (docs/titres.md).
 mod titles;
+// Réglages de l'ordinateur depuis un appareil de confiance (docs/droits.md).
+mod computer;
 // Raccourcis : la liste du cœur dans la barre et les réglages, Ctrl+Alt+Maj+/,
 // l'avis de la première image, « Rappel à chaque session » (docs/link-ui.md
 // « Raccourcis »).
@@ -2072,26 +2074,31 @@ fn open_admin(app: AppHandle, id: String) -> Result<(), String> {
 /// montrer. Refus, dans la langue de l'app : rien n'est parti, et pourquoi.
 #[tauri::command(async)]
 fn wake(app: AppHandle, id: String) -> Result<String, String> {
-    let c = app.state::<UiState>().with_store(|s| s.get(&id).cloned()).ok_or_else(|| t("errors.unknown_computer", &[]))?;
-    // Attendu dès maintenant (2 min au plus), que la fenêtre soit ouverte ou non.
-    let state = app.state::<UiState>();
-    state.wake_notes.locked().remove(&id);
-    state.waking.locked().insert(id.clone(), Instant::now());
-    emit_computers(&app);
-    let lang = kybernow_core::i18n::current();
     // Hors de chez soi, les autres ordinateurs ne se joignent que par le relais.
+    let state = app.state::<UiState>();
     let away: Vec<String> = state.live.locked().iter().filter(|(k, l)| **k != id && l.away).map(|(k, _)| k.clone()).collect();
     let away: Vec<Console> = state.with_store(|s| away.iter().filter_map(|k| s.get(k).cloned()).collect::<Vec<_>>()).iter().map(|c| console_via(c, true)).collect();
-    let outcome = kybernow_core::wake::run(&c.wake, &away.iter().collect::<Vec<_>>());
+    wake_with(&app, id, |targets| kybernow_core::wake::run(targets, &away.iter().collect::<Vec<_>>()))
+}
+
+/// La demande de réveil elle-même, et l'attente de l'ordinateur `id` (2 min au plus), que la fenêtre soit ouverte ou non.
+fn wake_with(app: &AppHandle, id: String, ask: impl FnOnce(&[kybernow_core::wake::WakeTarget]) -> kybernow_core::wake::Outcome) -> Result<String, String> {
+    let state = app.state::<UiState>();
+    let c = state.with_store(|s| s.get(&id).cloned()).ok_or_else(|| t("errors.unknown_computer", &[]))?;
+    state.wake_notes.locked().remove(&id);
+    state.waking.locked().insert(id.clone(), Instant::now());
+    emit_computers(app);
+    let lang = kybernow_core::i18n::current();
+    let outcome = ask(&c.wake);
     let text = outcome.text(lang);
     if !outcome.sent() {
         state.waking.locked().remove(&id);
-        emit_computers(&app);
+        emit_computers(app);
         return Err(text);
     }
     log::info!("réveil de {} : demande envoyée{}", c.name, if outcome.by.is_some() { " par un autre ordinateur" } else { "" });
     state.wake_notes.locked().insert(id, (text.clone(), outcome.silent(lang, &c.name)));
-    emit_computers(&app);
+    emit_computers(app);
     Ok(text)
 }
 
@@ -2862,6 +2869,7 @@ impl HostEvents for UiEvents {
                     mbps: Some(sent.mbps()),
                     route: self.route.locked().clone(),
                     hdr: s.hdr,
+                    stages: s.stages,
                     label: String::new(),
                 }
             };
@@ -4649,6 +4657,16 @@ pub fn run(args: Vec<String>) {
             autotest::autotest_later,
             titles::titles_view,
             titles::titles_favourite,
+            computer::computer_rights,
+            computer::computer_call,
+            computer::recordings_here,
+            computer::recording_download,
+            computer::recording_stop,
+            computer::recording_open,
+            computer::station_check,
+            computer::wake_from,
+            computer::wake_choice,
+            computer::wake_choose,
             install_update,
             poll_now,
             station_restart,

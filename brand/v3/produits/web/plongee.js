@@ -83,7 +83,7 @@ export class Block {
     this.shape = shape; this.tint = tint;
   }
   setVeil(v) { this.veil = v; }
-  /** Installateurs : le bloc reste à sa place en s'entrouvrant, en images. */
+  /** Installateurs, test du profil Auto : le bloc reste à sa place en s'entrouvrant, en images ; la dernière image n'est qu'entre ses moitiés. */
   setFixed(on) { this.fixed = on; }
   setPictures(on) { if (on !== this.pictures) { this.#dissolve(V.block.crossfade, EASE_OUT); this.pictures = on; } }
   /** Rien ne peut être dessiné : les gestes deviennent des fondus, les phases avancent quand même. */
@@ -105,6 +105,8 @@ export class Block {
   setAlive(on) { this.setLife(on ? 1 : 0, V.block.wake); }
   /** À demi éteint (pages d'attente et d'échec) : de 0, éteint, à 1, en ligne, en `ms`, par la courbe de setAlive. */
   setLife(life, ms) { const a = this.v.alive, to = clamp(life, 0, 1); if (!this.drawn) a.set(to); else if (a.to !== to) a.go(to, this.#calm ? 0 : ms, OUT); }
+  /** Fixe (`setFixed`) : il s'entrouvre sur la dernière image sans quitter sa place, ou se referme (0). La plongée, elle, s'appelle `open`. */
+  ajar(share, ms) { this.v.opening.go(clamp(share, 0, 1), this.#calm ? 0 : ms, OUT); }
   setPart(part, ms) { this.v.part.go(clamp(part, 0, 1), this.#calm ? 0 : ms, OUT); }
   /** Le pointeur sur la surface, ou null s'il en est sorti. Jamais au toucher. */
   pointer(x, y) {
@@ -245,7 +247,7 @@ export class Block {
       const s = this.stage, a = at, b = fitted(iw / ih, { x: s.x * sx, y: s.y * sy, width: s.width * sx, height: s.height * sy }, false);
       bands = smooth(0.15, 1, o); at = Object.fromEntries(Object.keys(a).map((k) => [k, mix(a[k], b[k], bands)]));
     }
-    const n = [w, h, v.x.now * sx, v.y.now * sy, side, v.beam.now, o, v.alive.now, this.size && !this.veiled ? v.behind.now : 0, this.veil, +!this.dark, Math.hypot(w, h) / Math.max(side, 1) * 1.25,
+    const n = [w, h, v.x.now * sx, v.y.now * sy, side, v.beam.now, o, v.alive.now, this.size && !this.veiled && !this.fixed ? v.behind.now : 0, this.veil, +!this.dark, Math.hypot(w, h) / Math.max(side, 1) * 1.25,
       this.leanNow[0] * (1 - o), this.leanNow[1] * (1 - o), v.part.now, +this.fixed, ...this.color, +stele, ...GROUND[this.dark ? "dark" : "light"], sy, at.x, at.y, at.width, at.height, iw, bands, 0, +(this.tint === "glacier"), light(now), v.glow.now, 0, 0];
     return { n: new Float32Array(n), width: w, height: h, fade: v.fade.now, cover: v.cover.now, program: this.program, phase: this.phase, capture, moving };
   }

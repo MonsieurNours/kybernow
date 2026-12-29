@@ -198,13 +198,26 @@ export function expand(el, on) {
   return a.finished.then(() => { if (expanding.get(el) === a) expanding.delete(el); if (!on) el.hidden = true; }, () => {});
 }
 
+/**
+ * La place de `el` dans `group`, au pixel de l'écran comme le navigateur pose un fond : `offsetLeft` arrondit au point, et
+ * le repère déborderait aux échelles 125 et 150 %. Pendant une entrée animée, la place vue à l'écran bouge : celle de la
+ * mise en page fait foi.
+ */
+function inside(group, el) {
+  const g = group.getBoundingClientRect(), e = el.getBoundingClientRect(), k = g.width / group.offsetWidth || 1, dots = globalThis.devicePixelRatio || 1;
+  const flat = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+  const seen = [(e.left - g.left) / k - group.clientLeft + group.scrollLeft, (e.top - g.top) / k - group.clientTop + group.scrollTop, e.width / k, e.height / k];
+  if (seen.some((v, i) => Math.abs(v - flat[i]) >= 1)) return flat;
+  const snap = (v) => Math.round(v * dots) / dots, x = snap(e.left), y = snap(e.top);
+  return [(x - snap(g.left)) / k - group.clientLeft + group.scrollLeft, (y - snap(g.top)) / k - group.clientTop + group.scrollTop, (snap(e.right) - x) / k, (snap(e.bottom) - y) / k];
+}
 export function marker(group, el) {
   setup();
   group.classList.add("kn-group");
   let m = group.querySelector(":scope>.kn-marker");
   const fresh = !m;
   if (fresh) { m = document.createElement("i"); m.className = "kn-marker"; m.setAttribute("aria-hidden", "true"); group.prepend(m); }
-  const from = spot.get(m), to = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+  const from = spot.get(m), to = inside(group, el);
   spot.set(m, to);
   Object.assign(m.style, { width: to[2] + "px", height: to[3] + "px", translate: `${to[0]}px ${to[1]}px` });
   if (!fresh && from && !calm.matches && from.some((v, i) => v !== to[i]))

@@ -29,6 +29,7 @@ export class Block {
   moveTo(place: Place, ms: number): void
   setAlive(on: boolean): void
   setLife(life: number, ms: number): void
+  ajar(share: number, ms: number): void
   setPart(part: number, ms: number): void
   pointer(x: number | null, y?: number): boolean
   lean(x: number, y: number, now?: boolean): boolean

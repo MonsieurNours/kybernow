@@ -6,7 +6,7 @@ export const available = $state({
   /** Jeux et apps à l'accueil (fonction 3). */
   titles: true,
   /** Recherche Ctrl+K (fonction 11). */
-  palette: false,
+  palette: true,
   /** Cet appareil comme écran en plus (fonction 6). */
   extraDisplay: false,
   /** Continuer sur un autre appareil (fonction 7). */
@@ -21,4 +21,12 @@ export const available = $state({
   sharpUpscale: false,
   /** Vraie DualSense (fonction 5). */
   realDualSense: false,
+  /** « Images par seconde » : le cœur suit la définition, sans choix à part. */
+  frameRate: false,
+  /** Sons de l'interface : attendus de leur lot. */
+  sounds: false,
+  /** Réglage du HDR en quatre étapes. */
+  hdrSetup: false,
+  /** Une page qui nomme les logiciels libres employés. */
+  licences: false,
 })

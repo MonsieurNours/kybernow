@@ -118,6 +118,9 @@ pub struct Summary {
     /// Une de ses fenêtres était au premier plan à sa fin.
     #[serde(skip)]
     pub was_front: bool,
+    /// Le trajet moyen d'une image, étape par étape (ms), si l'ordinateur donne les siennes.
+    #[serde(skip)]
+    pub stages: Option<[f64; 6]>,
 }
 
 /// Ce que la session fait d'un écran de ce PC.
@@ -697,6 +700,8 @@ struct WinPlatform {
     /// joignable hors de chez soi (accès coupé dans Admin, éteint ou en veille,
     /// relais muet), tel que le cœur le dit juste avant la fin.
     relay_error: Mutex<Option<RelayError>>,
+    /// Les secondes qui ont mesuré tout le trajet d'une image : leur nombre et la somme de chaque étape (ms).
+    stages: Mutex<(u32, [f64; 6])>,
     /// La capture du micro de ce PC, tant que le cœur la demande (`on_microphone`).
     mic: Mutex<Option<crate::micro::Capture>>,
     /// La session à qui le fil du micro donne ses échantillons (posée juste
@@ -864,7 +869,13 @@ impl Platform for WinPlatform {
         // Les temps de ce PC, toujours relevés (la seconde suivante repart de zéro).
         let (decode, display) = self.app.link.local_second();
         let chain = match second.chain {
-            Some(c) => c.all().map(Some),
+            Some(c) => {
+                let all = c.all();
+                let mut sum = self.stages.locked();
+                sum.0 += 1;
+                sum.1.iter_mut().zip(all).for_each(|(s, v)| *s += v);
+                all.map(Some)
+            }
             None => [None, None, None, None, decode, display],
         };
         self.events.stats(&Stats {
@@ -1091,6 +1102,7 @@ fn run(
         session: Mutex::new(None),
         clipboard: params.clipboard,
         relay_error: Mutex::new(None),
+        stages: Mutex::default(),
         mic: Mutex::new(None),
         mic_session: Arc::new(Mutex::new(None)),
     });
@@ -1182,6 +1194,10 @@ fn run(
         shown,
         was_front,
         hdr: session.hdr_used(),
+        stages: match *platform.stages.locked() {
+            (0, _) => None,
+            (n, sum) => Some(sum.map(|s| s / f64::from(n))),
+        },
     });
     app.let_go();
     events.gone();

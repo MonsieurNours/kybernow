@@ -166,6 +166,9 @@ pub struct LastSession {
     /// Un écran au moins a été en HDR (« HDR » après le format).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hdr: bool,
+    /// Le trajet d'une image : capture, encodage, envoi, réseau, décodage, affichage (ms), pour « Connexion ».
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stages: Option<[f64; 6]>,
     /// Profil et format en français (« Bureau · HEVC 4:4:4 ») : seulement
     /// dans les fichiers de la 0.4.x, montré tant qu'une session ne l'a pas
     /// remplacé.
