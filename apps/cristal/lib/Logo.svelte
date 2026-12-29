@@ -1,4 +1,4 @@
-<!-- Le logo d'un produit : symbole, « KyberNow », étiquette au coin coupé. 1em : le côté du symbole. -->
+<!-- Le logo d'un produit : symbole, « KyberNow », étiquette au coin coupé. `--logo` : sa taille, le côté du symbole. -->
 <script lang="ts">
   import { type Product, type Tint } from '../../../brand/v3/produits/web/symboles.js'
   import Mark from './Mark.svelte'
@@ -17,7 +17,7 @@
     display: inline-flex;
     align-items: flex-start;
     gap: 0.34em;
-    font-size: 20px;
+    font-size: var(--logo, 20px);
     line-height: 1;
     white-space: nowrap;
   }
