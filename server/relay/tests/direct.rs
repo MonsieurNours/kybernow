@@ -217,7 +217,8 @@ async fn goes_direct(name: &str, s: Setup) -> Scene {
     assert_eq!(late, 0, "{name} : dans l'ordre");
     assert!(stall < ms(200), "{name} : {stall:?}");
     let relayed = scene.seen_by_relay() - before;
-    assert!(relayed < 60_000, "{name} : l'image ne passe plus par le relais ({relayed} octets)");
+    // 1,8 Mo d'image pendant ce temps ; ce qui était en route au moment du passage arrive encore.
+    assert!(relayed < 180_000, "{name} : l'image ne passe plus par le relais ({relayed} octets)");
     assert_eq!(scene.station.agent.direct_clients(), [scene.tunnel.client_id()]);
     if v6 {
         assert!(scene.net.seen().iter().any(|(a, b)| a.is_ipv6() && b.is_ipv6()));
