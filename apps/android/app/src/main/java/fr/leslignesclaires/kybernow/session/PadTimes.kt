@@ -38,9 +38,9 @@ data class PadLatency(
  * qu'aux trous entre deux lectures d'un stick qu'on fait tourner ; celui du réseau est la moitié de l'aller-retour des Statistiques. Rien de personnel n'y est gardé.
  */
 class PadTimes(
-    private val now: () -> Double = { System.nanoTime() / 1e6 },
     /** Entre la copie et le calcul, pour un essai : le verrou est rendu. */
     private val copied: () -> Unit = {},
+    private val now: () -> Double = { System.nanoTime() / 1e6 },
 ) {
     private class Sample(val at: Double, val wait: Double, val send: Double)
 
