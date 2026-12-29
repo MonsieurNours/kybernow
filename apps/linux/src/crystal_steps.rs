@@ -40,6 +40,7 @@ pub fn page(app: &App) -> Option<(View, Form)> {
         found: app.new_found().iter().map(|f| Computer { name: f.name.clone(), tint: Tint::Spectre, state: State::Offline, ..Computer::default() }).collect(),
         known: app.store.hosts.iter().map(|h| card(app, h)).collect(),
         searching: app.found.is_empty(),
+        consoles: true,
         ..Form::default()
     };
     match app.screen {

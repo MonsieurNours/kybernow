@@ -122,6 +122,13 @@ impl Ui {
 
     /// Ce qu'un champ contient déjà.
     pub(super) fn step_value(&self, field: &str) -> String {
+        if self.on_sheet() {
+            let e = &self.ps.entry;
+            return match field { "id" => &e.id, "nom" => &e.name, "adr" => &e.address, _ => &e.code }.clone();
+        }
+        if let Some(l) = self.loan.as_ref().filter(|_| self.mode == Mode::Lend).map(|p| &p.loan) {
+            return match field { "id" => &l.login, "mdp" => &l.password, "adr" => &l.address, _ => &l.typed }.clone();
+        }
         let Some(f) = self.journey.as_ref().map(|j| &j.form) else { return String::new() };
         match field { "u" => &f.user, "p" => &f.password, "adr" => &f.address, "lien" => &f.link, "rel" => &f.relay, "prenom" => &f.first_name, "code" => &f.code, _ => return String::new() }.clone()
     }

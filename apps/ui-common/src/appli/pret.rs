@@ -50,6 +50,8 @@ pub enum LoanAsk {
     Wake,
     /// L'avis ou la fin a été lu, la fenêtre s'est fermée.
     Close,
+    /// Envoyer le journal de l'app : la connexion n'a pas abouti.
+    Log,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -84,6 +86,8 @@ impl Ui {
         if still { (self.ghost, self.passing) = (None, None) } else { self.pass((view as u8) < before.map_or(0, |b| b.0 as u8)) }
         let list = view == View::Launcher;
         self.want = (list || !self.desk() || self.keyboard || view.dialog()).then(|| if list { self.tile() } else { FIRST.into() });
+        // Le bouton « Annuler » d'une arrivée qui dure.
+        if view == View::Arriving { self.later(vue::PATIENCE + 1.0, super::Later::Look) }
         if view.over_video() { return }
         if self.block.beam_and_opening().1 > 0.0 { self.block.close(None) }
         self.backdrop = picture;
@@ -155,6 +159,7 @@ impl Ui {
         if matches!(v, View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot) && self.now < p.since + super::ASK_GUARD { return true }
         match name {
             "champ" => {}
+            "station" => if let Some(n) = l.near.get(i) { (l.address, l.wrong, l.told) = (n.1.clone(), false, None); self.sound("notch") },
             "oeil" => { l.reveal = !l.reveal; self.sound("notch") }
             "retenir" => { l.remember = !l.remember; self.sound("notch") }
             "duree" => { l.duration = i; self.sound("notch") }
@@ -196,6 +201,7 @@ impl Ui {
             "rendre" => { l.sure = true; p.since = self.now; self.want = Some(FIRST.into()); self.sound("notch") }
             "garder" => { l.sure = false; self.want = Some(self.tile()) }
             "ouirendre" => { self.sound("back"); self.lend(LoanAsk::GiveBack) }
+            "journal" => self.lend(LoanAsk::Log),
             "revenir" => { l.busy = true; self.lend(LoanAsk::ComeBack) }
             // L'hôte
             "preter" => { self.lend(LoanAsk::Prepare); self.change(View::NewCode) }
@@ -233,6 +239,7 @@ impl Ui {
         match v {
             View::Launcher if sure => { self.loan_act("garder", ""); }
             View::Launcher => { self.loan_act("rendre", ""); }
+            View::Arriving if self.loan.as_ref().is_some_and(|p| !p.loan.ready) => { self.loan_act("annuler", ""); }
             View::Waiting | View::Preparing => { self.loan_act("annuler", ""); }
             // Une demande et un créneau attendent une vraie réponse ; une image, une arrivée ne se quittent pas ainsi.
             View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot | View::Playing | View::Arriving => {}
@@ -304,6 +311,6 @@ impl Ui {
         self.loan_shown().map_or(Html::default(), |(s, l)| vue::inner(s, l))
     }
     pub(super) fn loan_stage(&self, open: bool, body: Html) -> Html {
-        self.loan_shown().map_or(Html::default(), |(s, _)| vue::stage(s, self.dark, self.size, if self.desk() { bloc::margin(self.place, self.size) } else { (0.0, 0.0) }, open, body))
+        self.loan_shown().map_or(Html::default(), |(s, _)| vue::stage(s, self.dark, self.size, if self.desk() { bloc::margin(self.place, self.size) } else { (0.0, 0.0) }, open, body, self.typing_html()))
     }
 }

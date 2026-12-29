@@ -65,7 +65,8 @@ pub struct Console {
     pub via: String,
     pub picture: Option<String>,
     pub thumb: Option<String>,
-    pub hdr: bool,
+    /// Le HDR de la prochaine partie ; `None` : cet écran, ou cette console, ne le fait pas.
+    pub hdr: Option<bool>,
     pub prefs: Prefs,
     /// Ce qui n'a pas marché, à la place de la phrase d'état.
     pub said: Option<String>,
@@ -120,6 +121,8 @@ pub struct Consoles {
     pub devices: Vec<Device>,
     /// La page de Sony s'ouvre dans le navigateur de l'ordinateur : l'adresse où elle mène se colle ici.
     pub browser: bool,
+    /// Une console peut aussi se chercher à son adresse (par un VPN).
+    pub address: bool,
 }
 
 /// La stèle d'une console, en petit.
@@ -136,10 +139,17 @@ fn near_text(c: &Computer) -> String {
 
 fn others(c: &Console, all: &Consoles, near: &[Near]) -> Html {
     let pc: Vec<Html> = near.iter().take(2).map(|(i, x)| html!("<button data-a=\"pc\" data-v=\"{}\">{}<span><b>{}</b><small>{}{}</small></span></button>", i, thumb(x), x.name, voyant(x.state.dot()), near_text(x))).collect();
-    let ps: Vec<Html> = all.list.iter().filter(|x| x.id != c.id).take(1).map(|x| {
+    let ps: Vec<Html> = next_consoles(c, all, pc.len()).map(|x| {
         html!("<button data-a=\"console\" data-v=\"{}\"><span class=\"vg g-vg\">{}{}</span><span><b>{}</b><small>{}{}</small></span></button>", x.id, x.thumb.as_ref().map(|t| html!("<img src=\"{}\"></img>", t)), little(true, ""), x.name, voyant(x.dot()), x.word())
     }).collect();
     html!("<div class=\"l-autres\">{}{}</div>", pc, ps)
+}
+
+/// Les autres consoles, en commençant par la suivante : de l'une à l'autre, toutes s'atteignent. Trois places avec les
+/// ordinateurs.
+fn next_consoles<'a>(c: &Console, all: &'a Consoles, computers: usize) -> impl Iterator<Item = &'a Console> {
+    let (at, n) = (all.list.iter().position(|x| x.id == c.id).unwrap_or(0), all.list.len());
+    (1..n.max(1)).map(move |i| &all.list[(at + i) % n]).take(3usize.saturating_sub(computers))
 }
 
 fn said(c: &Console) -> Html {
@@ -158,11 +168,11 @@ pub fn desk(c: &Console, all: &Consoles, near: &[Near], searching: bool) -> Html
             "<div class=\"g-puces\"><button data-a=\"reglages\" data-v=\"image\">{}<span>{}</span></button>{}</div>",
             picto("ecran"),
             tx(if c.prefs.custom() { "games.common.pictureCustom" } else { "games.common.pictureAuto" }),
-            when(!c.ps4, || html!("<button role=\"switch\" aria-checked=\"{}\" data-a=\"hdr\">{}<span>{}</span></button>", c.hdr, picto(if c.hdr { "ok" } else { "plus" }), tx("games.common.hdr")))
+            c.hdr.filter(|_| !c.ps4).map(|on| html!("<button role=\"switch\" aria-checked=\"{}\" data-a=\"hdr\">{}<span>{}</span></button>", on, picto(if on { "ok" } else { "plus" }), tx("games.common.hdr")))
         )
     });
     html!(
-        "{}<div class=\"l-col g-col\"><p class=\"l-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"l-act\">{}{}{}</div>{}</div><div class=\"l-bas\"><h2 class=\"sr\">{}</h2>{}{}</div><div class=\"l-haut\">{}</div>",
+        "{}<div class=\"l-col g-col\"><p class=\"l-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"l-act\">{}{}{}</div>{}</div><div class=\"l-bas\"><h2 class=\"sr\">{}</h2>{}{}</div><div class=\"l-haut\">{}{}</div>",
         window_bar(),
         voyant(c.dot()),
         c.word(),
@@ -176,7 +186,9 @@ pub fn desk(c: &Console, all: &Consoles, near: &[Near], searching: bool) -> Html
         tx("games.common.yourComputersAndConsoles"),
         others(c, all, near),
         bt(tx("games.common.addAComputerOrA"), "ajouter", "nu l-plus", "plus"),
-        bt(tx("games.common.accountsAndConsoles"), "liste", "nu", "pad")
+        bt(tx("games.common.accountsAndConsoles"), "liste", "nu", "pad"),
+        // Sans ordinateur, il n'y a pas d'autre page où trouver les réglages de l'app.
+        when(near.is_empty(), || bt(tx("link.home.settings"), "reglagesapp", "nu", "reglages"))
     )
 }
 
@@ -189,9 +201,9 @@ fn it(text: &str, act: &str, value: &str, class: &str, icon: &str) -> Html {
 pub fn tv(c: &Console, all: &Consoles, near: &[Near], searching: bool) -> Html {
     let (text, act, _) = c.main();
     let pc: Vec<Html> = near.iter().take(2).map(|(i, x)| html!("<button class=\"t-it\" data-a=\"pc\" data-v=\"{}\">{}<span>{}</span></button>", i, petit(x.tint, !x.state.dark()), x.name)).collect();
-    let ps: Vec<Html> = all.list.iter().filter(|x| x.id != c.id).take(1).map(|x| html!("<button class=\"t-it\" data-a=\"console\" data-v=\"{}\">{}<span>{}</span></button>", x.id, little(true, ""), x.name)).collect();
+    let ps: Vec<Html> = next_consoles(c, all, pc.len()).map(|x| html!("<button class=\"t-it\" data-a=\"console\" data-v=\"{}\">{}<span>{}</span></button>", x.id, little(true, ""), x.name)).collect();
     html!(
-        "<div class=\"g-tl\"><p class=\"t-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"t-act\">{}{}{}</div></div><div class=\"g-tb\">{}</div><section class=\"g-t3\"><h2>{}</h2><div>{}{}</div></section>",
+        "<div class=\"g-tl\"><p class=\"t-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"t-act\">{}{}{}</div></div><div class=\"g-tb\">{}</div><section class=\"g-t3\"><h2>{}</h2><div>{}{}{}</div></section>",
         voyant(c.dot()),
         c.word(),
         c.model(),
@@ -203,7 +215,8 @@ pub fn tv(c: &Console, all: &Consoles, near: &[Near], searching: bool) -> Html {
         it(tx("games.accounts.receiveFromAnotherDevice"), "recevoir", "", "ac", "telecharger"),
         tx("games.common.yourComputersAndConsoles"),
         pc,
-        ps
+        ps,
+        when(near.is_empty(), || html!("{}{}", it(tx("link.tv.home.add"), "ajouter", "", "", "plus"), it(tx("link.tv.home.settings"), "reglagesapp", "", "", "reglages")))
     )
 }
 
@@ -320,7 +333,7 @@ fn count(accounts: usize, consoles: usize) -> String {
 
 /// Un champ d'une feuille.
 fn field(id: &str, label: &str, value: &str, class: &str, hint: &str, note: Option<Html>) -> Html {
-    html!("<label class=\"champ {}\"><span>{}</span><input data-ch=\"{}\" data-a=\"champ\" data-v=\"{}\" type=\"text\" data-valeur=\"{}\" class=\"{}\" placeholder=\"{}\">{}</label>", class, label, id, id, value, if id == "nom" { "" } else { "mono" }, hint, note)
+    html!("<label class=\"champ {}\"><span>{}</span><input data-nom=\"{}\" data-ch=\"{}\" data-a=\"champ\" data-v=\"{}\" type=\"text\" data-valeur=\"{}\" class=\"{}\" placeholder=\"{}\">{}</label>", class, label, label, id, id, value, if id == "nom" { "" } else { "mono" }, hint, note)
 }
 
 /// La fenêtre de Sony, dessinée : ce que l'on y tape reste chez Sony.
@@ -353,6 +366,11 @@ fn error(t: &str) -> Html {
     html!("<p class=\"p-err\" role=\"alert\">{}</p>", t)
 }
 
+/// Les comptes qui peuvent encore s'associer à cette console.
+pub fn free_accounts<'a>(c: Option<&'a Console>, all: &'a Consoles) -> impl Iterator<Item = &'a Account> {
+    all.accounts.iter().filter(move |a| c.is_none_or(|c| c.accounts.iter().all(|x| x.id != a.id)))
+}
+
 /// Une feuille. `t`, `back` : elle vient de changer (à cette heure, en revenant), et son contenu entre.
 pub fn sheet(v: Sheet, c: Option<&Console>, all: &Consoles, e: &Entry, place: Place, change: Option<(f64, bool)>) -> Layer {
     let desk = place == Place::Desk;
@@ -366,7 +384,7 @@ pub fn sheet(v: Sheet, c: Option<&Console>, all: &Consoles, e: &Entry, place: Pl
     if v.pairing() {
         let (left, right) = match v {
             Sheet::Which => {
-                let l: Vec<Html> = all.accounts.iter().map(|a| choice("prend", &a.id, "accounts", &a.name, true)).collect();
+                let l: Vec<Html> = free_accounts(c, all).map(|a| choice("prend", &a.id, "accounts", &a.name, true)).collect();
                 (sony(), html!("<h2>{}</h2><p>{}</p><div class=\"g-qui\">{}{}</div><div class=\"sf-bts\">{}</div>", tx("games.common.whichAccount"), txv("games.pairing.pair", &[("n", n)]), l, choice("vasony", "", "plus", tx("games.pairing.addAnAccount"), false), cancel()))
             }
             // Une télé n'ouvre pas la page de Sony : le compte vient d'un autre appareil, ou se tape.
@@ -427,11 +445,12 @@ pub fn sheet(v: Sheet, c: Option<&Console>, all: &Consoles, e: &Entry, place: Pl
                 html!("<li>{}<div><b>{}</b><small>{} · {}</small><small>{}</small></div>{}</li>", little(true, ""), x.name, x.model(), x.power.text(), line, when(!x.paired(), || btv(tx("games.common.pair"), "associercelle", &x.id, "pt pr", "")))
             }).collect();
             html!(
-                "<div class=\"g-cp\" {}><header><h2>{}</h2><button class=\"sf-x\" data-a=\"sfFerme\" aria-label=\"{}\">{}</button></header><section><h3>{}</h3><ul>{}</ul>{}</section><section><h3>{}</h3><ul>{}</ul>{}</section><section class=\"g-pass\"><div><h3>{}</h3><p>{}</p></div>{}{}</section></div>",
+                "<div class=\"g-cp\" {}><header><h2>{}</h2><button class=\"sf-x\" data-a=\"sfFerme\" aria-label=\"{}\">{}</button></header><section><h3>{}</h3><ul>{}</ul>{}</section><section><h3>{}</h3><ul>{}</ul>{}{}</section><section class=\"g-pass\"><div><h3>{}</h3><p>{}</p></div>{}{}</section></div>",
                 enter(".g-cp>*"), tx("games.accounts.playstation"), tx("games.common.close"), picto("non"), tx("games.accounts.playstationNetworkAccounts"), accounts, bt(tx("games.pairing.addAnAccount"), "ajoutcompte", "pt", "plus"),
                 tx("games.accounts.consolesOnThisNetwork"), consoles,
                 when(all.list.is_empty(), || html!("<p class=\"d2\">{}</p>", tr("Aucune console pour l'instant. Laissez-la allumée ou en veille, sur le même réseau.", "No console yet. Keep it on or in rest mode, on the same network."))),
-                tx("games.accounts.yourOtherDevices"), tx("games.accounts.accountsAndPairedConsolesTravel"), bt(tx("games.accounts.sendToADevice"), "envoyer", "", "envoi"), bt(tx("games.accounts.receiveFromAnotherDevice"), "recevoir", "", "telecharger")
+                when(all.address, || bt(tx("link.start.add.enterAnAddress"), "adresse", "pt", "plus")),
+                tx("games.accounts.yourOtherDevices"), tx("games.accounts.accountsAndPairedConsolesTravel"), when(desk, || bt(tx("games.accounts.sendToADevice"), "envoyer", "", "envoi")), bt(tx("games.accounts.receiveFromAnotherDevice"), "recevoir", "", "telecharger")
             )
         }
         Sheet::Rename => one(html!("<h2>{}</h2>{}<div class=\"sf-bts\">{}{}</div>", tx("games.accounts.rename"), field("nom", tx("games.pairing.name"), &e.name, "", "", None), main_bt(tx("games.common.continue"), "renommeok", e.name.trim().is_empty()), back("liste"))),

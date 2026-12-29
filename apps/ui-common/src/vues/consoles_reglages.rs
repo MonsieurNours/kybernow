@@ -1,6 +1,7 @@
 //! Les réglages d'une console : l'image, le clavier et la souris, la manette, et la console elle-même.
 
 use super::consoles::{Console, back_bt, little};
+use super::dispo::{Fonction, has};
 use super::dessin_manette::{Lit, Model, drawing};
 use super::{bt, btv, choix, picto, when, window_bar};
 use crate::cristal::Html;
@@ -149,7 +150,7 @@ fn picture(c: &Console) -> Html {
     let mb = |x: u32| txv("games.settings.mbitS", &[("x", &x.to_string())]);
     let fps = [60, 30].map(|x| txv("games.settings.fps", &[("x", &x.to_string())]));
     html!(
-        "<h2>{}</h2><p class=\"d2\">{}</p>{}{}{}{}{}<h3>{}</h3>{}{}",
+        "<h2>{}</h2><p class=\"d2\">{}</p>{}{}{}{}{}{}",
         t("picture"),
         t("theConsoleSends1080pAt"),
         line(t("resolution"), t(if p.definition > 0 { "lessDetailButLessBitrate" } else { "theHighestTheConsoleAccepts" }), choix(t("resolution"), &DEFINITIONS, Some(p.definition), "def", "")),
@@ -157,9 +158,12 @@ fn picture(c: &Console) -> Html {
         line(t("bitrate"), t(if p.bitrate > 0 { "setByHand" } else { "followsTheResolution" }), html!("<div class=\"g-deb\"><button class=\"bt pt\" aria-pressed=\"{}\" data-a=\"debitauto\">{}</button>{}</div>", p.bitrate == 0, t("auto"), slider("debit", t("bitrate"), p.mbit() as f32, range_of("debit"), &mb(p.mbit())))),
         line(t("videoFormat"), t(if c.ps4 { "thePs4OnlySendsH" } else { ["h265IfThisDevice", "noHdr", "sharperThanH264At"][p.format.min(2)] }), if c.ps4 { Html("<b class=\"mono\">H.264</b>".into()) } else { choix(t("videoFormat"), &["Auto", "H.264", "H.265"], Some(p.format), "format", "") }),
         line(t("openTheGameInFull"), "", switch(t("openTheGameInFull"), p.full, "plein")),
-        t("appliesRightAway"),
-        line(t("upscaleThePictureToThe"), &txv("games.settings.from19201080ToThis", &[("x", &p.screen)]), switch(t("upscaleThePictureToThe"), p.upscale, "agr")),
-        folded(p.upscale, line(t("sharpness"), "", slider("nette", t("sharpness"), p.sharp as f32, range_of("nette"), &percent(p.sharp))))
+        when(has(Fonction::Agrandissement), || html!(
+            "<h3>{}</h3>{}{}",
+            t("appliesRightAway"),
+            line(t("upscaleThePictureToThe"), &txv("games.settings.from19201080ToThis", &[("x", &p.screen)]), switch(t("upscaleThePictureToThe"), p.upscale, "agr")),
+            folded(p.upscale, line(t("sharpness"), "", slider("nette", t("sharpness"), p.sharp as f32, range_of("nette"), &percent(p.sharp))))
+        ))
     )
 }
 

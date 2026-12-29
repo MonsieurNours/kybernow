@@ -9,6 +9,7 @@ mod autotest;
 mod country;
 mod crystal;
 mod crystal_os;
+mod crystal_ps;
 mod crystal_steps;
 #[cfg(feature = "device")]
 mod device;

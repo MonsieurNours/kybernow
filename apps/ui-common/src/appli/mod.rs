@@ -282,6 +282,8 @@ pub struct Ask {
 #[derive(Clone, Debug, PartialEq)]
 enum Later {
     ToastEnds,
+    /// L'écran se regarde de nouveau : quelque chose y paraît avec le temps.
+    Look,
     /// L'app s'est ouverte : le trait se repose.
     Dawn,
     Launch(String),
@@ -1031,6 +1033,10 @@ impl Ui {
             self.orders.push(Order::Window(name.into()));
             return;
         }
+        if name == "champ" && !self.desk() && self.mode != Mode::Journey && self.has_fields() {
+            self.type_in(value, win);
+            return;
+        }
         if (self.on_console() || self.on_sheet()) && self.console_act(name, value) || self.loan_act(name, value) { return }
         // Un bouton de la légende, touché du doigt.
         if name == "lg" {
@@ -1414,7 +1420,7 @@ impl Ui {
             Key::Back if typing => match self.step_field(win) { Some(f) => self.step_text(&f, |s| { s.pop(); }), None => self.erase() },
             Key::Escape | Key::Back => self.back(win),
             // Le champ d'un parcours : son clavier, à la croix.
-            Key::Enter if typing && self.mode == Mode::Journey && self.top().is_none() => if let Some(f) = self.step_field(win).filter(|_| !repeat) { self.type_in(&f, win) },
+            Key::Enter if typing && self.has_fields() => if let Some(f) = self.step_field(win).filter(|_| !repeat) { self.type_in(&f, win) },
             Key::Enter if !typing => {
                 if repeat || here == NONE { return }
                 let id = win.dom.nodes[here].attr("data-id").unwrap_or("").to_string();
@@ -1552,7 +1558,13 @@ impl Ui {
                 Later::Launch(t) => if self.mode == Mode::Home { self.connect(Some(t)) },
                 Later::Say(i, t) => self.say(i, t),
                 Later::Backdrop(b) => self.backdrop = Some(b),
-                Later::Session => if self.mode == Mode::Lend { self.mode = Mode::Session },
+                Later::Look => {}
+                Later::Session => if self.mode == Mode::Lend {
+                    // On entre dans l'image, comme dans une session.
+                    self.mode = Mode::Session;
+                    self.block.open();
+                    self.block.video_ready();
+                },
                 Later::Countdown => {
                     self.ask_left = self.ask_left.saturating_sub(1);
                     if self.ask_left == 0 {
@@ -1734,8 +1746,8 @@ impl Ui {
             let items = match self.mode { Mode::Journey => ".q-col>*,.q-m .q-ban", Mode::Console => ".l-col>*,.l-bas>*,.g-reg nav>*,.g-pg>*", _ => ".h-col>*,.h-act>*" };
             body = body.replacen("<div ", &format!("<div data-mouv=\"passe\" data-t=\"{t}\" data-sens=\"{}\" data-items=\"{items}\" ", if back { -1 } else { 1 }), 1);
         }
-        if self.mode != Mode::Journey { self.typing = None }
-        let typing = self.typing_html();
+        if !self.has_fields() { self.typing = None }
+        let typing = self.typing_html().filter(|_| self.mode != Mode::Lend);
         let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
         let grown = self.grown.as_ref().map(|(r, p, t)| html!("<img class=\"grandit\" src=\"{}\" data-mouv=\"grandit\" data-t=\"{}\" data-de=\"{} {} {} {}\"></img>", p, t, r[0], r[1], r[2], r[3]));
         let toast = self.toast.as_ref().map(|t| vue::toast(t.icon, &t.text, t.closing.unwrap_or(t.since), t.closing.is_some()));
@@ -1743,7 +1755,7 @@ impl Ui {
             let (s, x, y) = (f.to[2], f.to[0] - f.to[2] / 2.0, f.to[1] - f.to[2] / 2.0);
             html!("<div class=\"envol\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\" data-mouv=\"envol\" data-t=\"{}\" data-fin=\"{}\" data-de=\"{} {} {} {}\"><img src=\"{}\"></img></div>", x, y, s, s, f.since, f.dropped.map_or(String::new(), |d| d.to_string()), f.from[0], f.from[1], f.from[2], f.from[3], f.cover)
         });
-        html!("{}{}{}{}{}{}", Html(body), typing, grown, flight, vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" }), toast)
+        html!("{}{}{}{}{}{}", Html(body), grown, flight, vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" }), typing, toast)
     }
 
     /// Le gabarit de l'écran, à cette heure.

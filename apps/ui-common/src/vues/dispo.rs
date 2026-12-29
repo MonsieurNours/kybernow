@@ -26,6 +26,8 @@ pub enum Fonction {
     SansEtreDevant,
     /// Le lanceur de l'emprunteur dessiné par l'app : la Station montre le sien dans l'image, et n'en donne pas la liste.
     Lanceur,
+    /// « Pas cette fois » : annuler le créneau d'un ami. La Station sait refuser une demande, pas un créneau.
+    PasCetteFois,
     /// Changer d'ordinateur par une liste de travail (« Studio Méridien ») : les équipes du compte.
     Listes,
 }
@@ -54,6 +56,7 @@ pub fn has(f: Fonction) -> bool {
         Fonction::Inactivite => false,
         Fonction::SansEtreDevant => false,
         Fonction::Lanceur => false,
+        Fonction::PasCetteFois => false,
         Fonction::Listes => true,
     }
 }
