@@ -200,15 +200,13 @@ struct TouchBoard: View {
         let n = idle.notice, rec = session.recordingActive ? session.recording : nil
         return KNSurface(shown: true, space: Self.space, radius: 10, chamfer: SessionDialog.chamfer) {
             SessionDialog(title: n.title, text: n.text, extra: AnyView(IdleCount(ends: idle.ends, recording: rec?.active == true ? { rec?.clock(at: $0) ?? "" } : nil)), keys: false,
-                          actions: session.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary) { gate.run(a.run) } })
+                          actions: session.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary, run: a.run) })
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.idleRect = $0 }
         .id(n.id)
         .padding(12)
         .frame(width: size.width, height: size.height)
         .onAppear {
-            // L'avis arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
-            gate.show(["\(n.id)"])
             session.idleDisplayed(n.id)
         }
     }
