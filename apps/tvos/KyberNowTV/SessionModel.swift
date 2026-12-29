@@ -237,6 +237,8 @@ class SessionModel: ObservableObject {
     func end() { preconditionFailure("SessionController.end") }
     func fail(_ message: String) { preconditionFailure("SessionController.fail") }
     func finish() { preconditionFailure("SessionController.finish") }
+    /// L'ordinateur a fermé la session, sans erreur : comme une fin voulue, ou avec sa raison.
+    func closedElsewhere() { end() }
     /// Le panneau du partage, ou celui du prêt, est ouvert : une demande s'y voit déjà.
     var sharePanelOpen: Bool { false }
     var lendPanelOpen: Bool { false }
@@ -538,7 +540,7 @@ class SessionModel: ObservableObject {
             phase = .starting
             if entersOnPicture { return revealIfReady() }
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
-                guard let self, self.revealedAt == nil, self.engineStreaming, self.engine != nil else { return }
+                guard let self, self.revealedAt == nil, self.engineStreaming, self.engine != nil, self.isLive else { return }
                 self.reveal()
             }
         case let .reconnecting(attempt, _):
@@ -561,20 +563,21 @@ class SessionModel: ObservableObject {
                 fail(reason)
                 return
             }
-            // Fin demandée par Admin : comme une fin voulue.
-            if phase != .ending, phase != .ended { end() }
+            // Personne ne l'a demandée ici : Admin, ou un autre appareil.
+            if phase != .ending, phase != .ended { closedElsewhere() }
         case let .ended(error, _):
             if let error, phase != .ending, phase != .ended {
                 fail(error)
                 return
             }
-            if phase != .ending, phase != .ended { end() }
+            if phase != .ending, phase != .ended { closedElsewhere() }
         }
     }
 
     /// La première image et le flux sont là tous les deux, dans un ordre ou dans l'autre.
     private func revealIfReady() {
-        guard entersOnPicture, pictureSeen, revealedAt == nil, engineStreaming, engine != nil else { return }
+        // Annulée au même instant : l'image n'ouvre plus rien.
+        guard entersOnPicture, pictureSeen, revealedAt == nil, engineStreaming, engine != nil, isLive else { return }
         reveal()
     }
 
