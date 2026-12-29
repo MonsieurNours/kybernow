@@ -173,6 +173,8 @@ pub enum Event {
     /// Clic droit, ou appui long du doigt.
     Second(f32, f32),
     Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    /// Un doigt : posé, il glisse et fait défiler, ou il touche et choisit ; tenu sur un titre, il le met en favori.
+    Finger(Touch, f32, f32),
     /// `ctrl`, `shift` ; `repeat` : la touche est tenue.
     Key { key: Key, ctrl: bool, shift: bool, repeat: bool },
     KeyUp(Key),
@@ -180,6 +182,18 @@ pub enum Event {
     /// L'élément que vise ce sélecteur est validé, sans pointeur (lecteur d'écran, essais).
     Choose(String),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touch {
+    Down,
+    Move,
+    Up,
+    /// Le système reprend le geste.
+    Lost,
+}
+
+/// De combien un doigt bouge avant de faire défiler, en points.
+const SLIP: f32 = 12.0;
 
 /// Ce que l'écran demande à l'app.
 #[derive(Clone, Debug, PartialEq)]
@@ -358,6 +372,8 @@ pub struct Ui {
     held: Option<(String, f64)>,
     /// L'action sous le doigt ou la souris quand l'appui a commencé.
     pressed: Option<(String, String)>,
+    /// Où est le doigt, et s'il a déjà glissé.
+    finger: Option<((f32, f32), bool)>,
     /// L'ordinateur que la page montre, et la liste dont elle a tiré les autres.
     drawn: Option<(String, Vec<String>)>,
     now: f64,
@@ -430,6 +446,7 @@ impl Ui {
             low: false,
             held: None,
             pressed: None,
+            finger: None,
             drawn: None,
             now: 0.0,
         };
@@ -1104,7 +1121,9 @@ impl Ui {
         if self.mode == Mode::Session {
             return;
         }
+        let e = match e { Event::Finger(t, x, y) => match self.finger(t, x, y, win) { Some(e) => e, None => return }, e => e };
         match e {
+            Event::Finger(..) => {}
             Event::Move(x, y) => {
                 if win.point(Some((x, y))) && !self.desk() {
                     // Le pointeur d'une télé choisit ce qu'il survole.
@@ -1124,7 +1143,7 @@ impl Ui {
                 win.press(true);
                 self.pressed = win.act(win.hovered());
                 // Au doigt ou à la télécommande qui pointe, un titre tenu devient un favori, comme avec OK.
-                if !self.desk() && let Some(id) = self.pressed.as_ref().and_then(|a| a.1.strip_prefix("ti-")) { self.held = Some((format!("ti-{id}"), now)) }
+                if (!self.desk() || self.finger.is_some()) && let Some(id) = self.pressed.as_ref().and_then(|a| if a.0 == "titre" { Some(a.1.as_str()) } else { a.1.strip_prefix("ti-") }) { self.held = Some((format!("ti-{id}"), now)) }
             }
             Event::Up(x, y) => {
                 win.point(Some((x, y)));
@@ -1133,7 +1152,9 @@ impl Ui {
                 // Un clic se relâche là où il a commencé, et un appui long a déjà fait son effet.
                 let kept = self.held.take().is_some();
                 let same = self.pressed.take() == win.act(n);
-                if same && (kept || self.desk() || !win.act(n).is_some_and(|a| a.1.starts_with("ti-"))) { self.click(n, win) }
+                let title = win.act(n).is_some_and(|a| a.0 == "titre" || a.1.starts_with("ti-"));
+                let touched = self.finger.take().is_some();
+                if same && (kept || !title || self.desk() && !touched) { self.click(n, win) }
             }
             Event::Second(x, y) => {
                 (self.pressed, self.held) = (None, None);
@@ -1143,7 +1164,7 @@ impl Ui {
                 let id = a.and_then(|(a, v)| if a == "titre" { Some(v) } else { v.strip_prefix("ti-").map(String::from) });
                 if let Some(t) = id { self.favourite(&t) }
             }
-            Event::Wheel { x, y, dx, dy } => { win.wheel(x, y, (dx, dy), now); }
+            Event::Wheel { x, y, dx, dy } => { (self.pressed, self.held) = (None, None); win.wheel(x, y, (dx, dy), now); }
             Event::Choose(q) => match win.find(&q) {
                 NONE => {}
                 n => {
@@ -1165,6 +1186,30 @@ impl Ui {
                 // Maintenu, le titre est déjà en favori ; bref, il s'ouvre.
                 if now - t < HOLD { let n = win.find(&format!("[data-id=\"{id}\"]")); if n != NONE { self.fire(n, win) } }
             },
+        }
+    }
+
+    /// Le geste d'un doigt, en geste de souris ou de molette. Rien : il ne compte pas encore, ou plus.
+    fn finger(&mut self, t: Touch, x: f32, y: f32, win: &Window) -> Option<Event> {
+        match (t, self.finger) {
+            (Touch::Down, _) => {
+                self.finger = Some(((x, y), false));
+                Some(Event::Down(x, y))
+            }
+            (Touch::Move, Some((q, slid))) => {
+                let k = win.screen().k;
+                let (dx, dy) = ((q.0 - x) / k, (q.1 - y) / k);
+                if !slid && dx.hypot(dy) < SLIP { return None }
+                self.finger = Some(((x, y), true));
+                Some(Event::Wheel { x, y, dx, dy })
+            }
+            (Touch::Up, Some((_, false))) => Some(Event::Up(x, y)),
+            // Après un glissement, rien n'est choisi, et rien ne reste survolé.
+            (Touch::Up | Touch::Lost, Some(_)) => {
+                self.finger = None;
+                Some(Event::Leave)
+            }
+            _ => None,
         }
     }
 
