@@ -198,7 +198,10 @@
   // MARK: - La page : le bloc, l'accueil, la connexion, la fin
 
   /** Une connexion qui n'a pas abouti, ou une session qui s'est arrêtée : la page dit pourquoi (`problem`). */
-  type Failed = { id: string; name: string; reason: string; shown: boolean; phase: Phase['phase']; cause?: string | null; /** Sa raison se lit telle quelle (invité, ami, console). */ said?: boolean; /** Fermée faute d'activité : la phrase du cœur, et « Revenir ». */ idle?: { text: string; come_back: string | null } }
+  type Failed = { id: string; name: string; reason: string; shown: boolean; phase: Phase['phase']; cause?: string | null; /** Sa raison se lit telle quelle (invité, ami, console). */ said?: boolean; /** Qui partageait. */ host?: string; /** Fermée faute d'activité : la phrase du cœur, et « Revenir ». */ idle?: { text: string; come_back: string | null } }
+
+  /** Le dernier échec : ce PC est sur un autre réseau que l'ordinateur. */
+  let elsewhere = $state(false)
 
   const dive = new Dive()
   let width = $state(window.innerWidth)
@@ -331,6 +334,9 @@
       const comeBack = failed.idle.come_back
       return { name, dot: 'off', title: failed.idle.text.replace(/\.$/, ''), actions: [...(comeBack ? [{ label: comeBack, main: true, run: again }] : []), { ...back(), main: !comeBack }] }
     }
+    // Le partage est fini, ou continue sans vous : la page dit qui.
+    if (cause === 'share_stopped' && failed.host) return page(f('shareStopped.stoppedSharing', { personne: failed.host }), f('shareStopped.askThemForANew'), [{ label: f('join.joinWithACode'), main: true, run: () => (goHome(), void join()) }, back()], { dot: 'off' })
+    if (cause === 'share_removed' && failed.host) return page(f('removedFromShare.removedYouFromTheShare', { personne: failed.host }), f('removedFromShare.theShareGoesOnWithout'), [{ ...back(), main: true }], { dot: 'off' })
     // Un invité, un ami, une console : la raison telle quelle.
     if (failed.said) return page(shown ? f('sessionStopped.theSessionStopped') : t('app.connection_failed'), reason, isConsoleId(id) ? [again, back()] : [{ ...back(), main: true }])
     if (cause === 'remote_off') return page(e('remoteOff.title'), e('remoteOff.text'), [{ ...back(), main: true }])
@@ -338,6 +344,7 @@
     if (!navigator.onLine) return page(e('network.title'), e('network.text'), [{ ...again, label: e('network.action') }, back()])
     // Ajouté par un code, l'ordinateur a créé un accès pour cet appareil : refusé, c'est qu'on le lui a retiré.
     if (c?.problem === 'password_refused' && c.by_code) return page(e('revoked.title'), e('revoked.text'), [{ label: f('passwordChanged.askForAccessWithA'), main: true, run: () => (goHome(), (adding = { kind: 'found', found: { id: c.id, name: c.name, host: c.host, port: c.port, fingerprint: c.fingerprint } })) }, back()])
+    if (c?.online === false && elsewhere && accounts.length === 0) return page(e('away.title'), e('away.text'), [{ label: e('away.action'), main: true, run: () => (goHome(), void connectAccount()) }, back()])
     if (c?.online === false && (c.wake?.length ?? 0) > 0) return page(e('asleep.title'), e('asleep.text'), [{ label: f('asleep.wake'), icon: 'power', main: true, run: () => (goHome(), wake(id)) }, back()])
     if (c?.online === false) return page(e('silent.title'), f('noAnswer.hasntSentAnythingBackFor', { n: name }), [again, back()], { checks: [f('noAnswer.itsOnAndSignedIn'), f('noAnswer.theStationIconIsNext'), f('noAnswer.thisDeviceAndTheComputer')], journal })
     if (phase === 'first_images' || phase === 'streaming') return page(f('noPicture.thePictureIsntComingThrough'), reason, [again, back()], { checks: [f('noPicture.restartTheComputerIfYoure'), f('noPicture.checkThatItsGraphicsDriver')], journal })
@@ -374,7 +381,11 @@
     // Une connexion est repartie pendant que l'image rentrait dans le bloc : la page est à elle.
     if (passage !== mine) return
     failed = next.failed ?? null
-    if (failed && !failed.said) void invoke('poll_now', { id }).catch(() => {})
+    if (failed && !failed.said) {
+      void invoke('poll_now', { id }).catch(() => {})
+      elsewhere = false
+      if (accounts.length === 0) void invoke<boolean>('on_other_network', { id }).then((yes) => failed?.id === id && (elsewhere = yes), () => {})
+    }
     ended = !next.failed && !next.quiet && shown ? { id, again: next.again !== false, text: next.text } : null
     passage = null
     fresh = !shown
@@ -585,7 +596,7 @@
         else if (summary.idle) finish(id, shown, { failed: { id, name, reason: '', shown, phase, said: true, idle: summary.idle } })
         else if (lend) finish(id, shown, { quiet: true })
         else if (!summary.error) finish(id, shown, { again: !guest })
-        else finish(id, shown, { failed: { id, name, reason: summary.error, shown, phase, cause: summary.cause, said: guest || isConsoleId(id) } })
+        else finish(id, shown, { failed: { id, name, reason: summary.error, shown, phase, cause: summary.cause, host: passage.guest?.host, said: guest || isConsoleId(id) } })
       }),
     ]
     // L'état complet une fois les écoutes en place (rien ne passe entre deux).

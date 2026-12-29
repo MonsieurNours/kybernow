@@ -1,7 +1,7 @@
 <!-- « Prêter {ordinateur} » : la durée, le compte Steam, puis le code à donner et son lien. -->
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { Button, Choice, CodeTiles, Icon, Surface } from '$cristal'
+  import { Button, Choice, CodeTiles, Icon, Qr, Surface } from '$cristal'
   import { tx } from '$cristal/texts'
   import type { LendCode } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
@@ -53,7 +53,7 @@
         <p class="soft">{L('forOneSessionValidFor')}</p>
         <div class="acts"><Button size="small" icon={copied ? 'ok' : undefined} onclick={() => void oncopy().then((ok) => (copied = ok))}>{L(copied ? 'linkCopied' : 'copyLink')}</Button><Button size="small" kind="bare" disabled={working} onclick={oncancel}>{L('cancelTheCode')}</Button></div>
       </div>
-      {#if code.qr}<svg class="qr" viewBox="-2 -2 {code.qr.size + 4} {code.qr.size + 4}" aria-hidden="true"><path fill="#fff" d="M-2-2h{code.qr.size + 4}v{code.qr.size + 4}h-{code.qr.size + 4}z" /><path fill="#05070A" d={code.qr.path} /></svg>{/if}
+      {#if code.qr}<div class="qr"><Qr size={code.qr.size} path={code.qr.path} /></div>{/if}
     </div>
     {@render permitted()}
     <p class="soft after">{L('yourFriendEntersThisCode')}</p>
@@ -113,6 +113,7 @@
     width: 152px;
     height: 152px;
     border-radius: 10px;
+    overflow: hidden;
   }
   .acts {
     display: flex;

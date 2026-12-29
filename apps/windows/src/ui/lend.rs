@@ -869,7 +869,7 @@ impl UiEvents {
         log::info!("[{}] préavis du prêt : {:?}", b.title, notice.reason);
         *b.notice.locked() = Some(NoticeView::new(notice, text.to_string()));
         let _ = self.app.emit_to("bar", "lend-borrow", BorrowEvent { id: self.id.clone(), borrow: b.bar() });
-        super::share::notice(&self.app, &self.id, &b.title, text);
+        super::share::panel_notice(&self.app, &self.id, &b.title, text, "loan_end");
     }
 
     /// Session d'emprunt : la fin du prêt, gardée pour la carte de fin.

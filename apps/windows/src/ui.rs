@@ -1587,6 +1587,22 @@ fn poll_now(app: AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Ce PC est sur un autre réseau que l'ordinateur (qui a une adresse privée) : la page de l'échec propose un compte.
+/// La route vers son adresse suffit à le dire ; rien n'est envoyé.
+#[tauri::command(async)]
+fn on_other_network(app: AppHandle, id: String) -> bool {
+    let Some(host) = app.state::<UiState>().with_store(|s| s.get(&id).map(|c| c.host.clone())) else { return false };
+    let Ok(there) = host.parse::<std::net::Ipv4Addr>() else { return false };
+    if !there.is_private() {
+        return false;
+    }
+    let here = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((there, 9)).and_then(|()| s.local_addr()));
+    match here {
+        Ok(std::net::SocketAddr::V4(a)) => a.ip().octets()[..3] != there.octets()[..3],
+        _ => false,
+    }
+}
+
 /// Les écrans, vus par l'accueil et les réglages d'un ordinateur : ce que le
 /// cœur en dit (`Screens::choice`, `screens_profile`, `session_plan_for`), le
 /// même calcul que la session.
@@ -4781,6 +4797,7 @@ pub fn run(args: Vec<String>) {
             computer::wake_choose,
             install_update,
             poll_now,
+            on_other_network,
             station_restart,
             station_update,
             stations::station_later,

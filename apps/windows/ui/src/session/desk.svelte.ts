@@ -589,11 +589,17 @@ export class Desk {
       const pads = kind === 'reminder_pad' ? ['L1', 'R1', 'Start', 'Select'] : undefined
       return this.deck.notify({ text: pads ? s(this.handle ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts') : text, icon: pads ? 'pad' : 'clavier', pads, ms: 5000, low: !pads })
     }
+    if (kind === 'loan_end') return this.givenBack(this.borrow)
     if (kind === 'share' || kind === 'lend') return this.asked(kind, text, live)
     const icons: Record<string, string> = { gamepad: 'pad', mic: 'micro', camera: 'cam', record: 'rond', eye: 'oeil', keyboard: 'clavier', help: 'aide' }
     this.deck.notify({ text, icon: icon ? (icons[icon] ?? icon) : undefined }, live)
   }
 
+  /** L'hôte reprend l'ordinateur dans deux minutes : en grand le temps de le lire, puis le compte reste dans la barre. */
+  private givenBack(b: BorrowBar | null) {
+    if (!b?.notice) return
+    this.deck.notify({ title: r('lend.isTakingTheComputerBack', { h: b.host, t: '{t}' }), text: r('lend.saveYourGame'), ms: 9000, ask: { brief: true, ends: b.notice.at * 1000, of: 120 } })
+  }
   /** Une demande à rejoindre ou à emprunter se règle dans l'avis même. */
   private asked(kind: 'share' | 'lend', text: string, live: boolean) {
     // Le panneau ouvert la montre déjà.
@@ -601,6 +607,7 @@ export class Desk {
     const q = kind === 'share' ? this.share?.requests.at(-1) : this.lend?.requests.at(-1)
     const detail = q ? this.from(q) : ''
     this.tab = kind
+    if (kind === 'lend' && q) return this.borrows(q as LendRequest)
     this.deck.notify({
       title: detail ? text : undefined,
       text: detail || text,
@@ -612,6 +619,37 @@ export class Desk {
             { label: s('common.accept'), run: () => this.ask({ do: 'answer', id: q.id, yes: true }), primary: true },
           ]
         : [{ label: s('common.show'), run: () => this.deck.openBar('share') }],
+    })
+  }
+  /**
+   * On veut emprunter l'ordinateur, ou un créneau commence : la question a son heure. Elle reste vingt secondes sur l'image ;
+   * ensuite la barre la garde jusqu'au bout, pour que rien ne se dessine devant l'image pendant qu'on joue.
+   */
+  private borrows(q: LendRequest) {
+    const slot = q.kind === 'slot'
+    const answer = (yes: boolean) => () => void this.lendAct('lend_answer', { request: q.id, accept: yes, steam: this.steam ? 'host' : 'friend' })
+    const app = this.from({ app: q.app, away: false })
+    const L = (k: string, v = {}) => r(`lend.${k}`, v)
+    this.deck.notify({
+      title: L(slot ? 'theComputerIsLentTo' : 'wantsToBorrowTheComputer', { a: q.name, t: '{t}' }),
+      text: L(slot ? 'yourSessionWillCloseNot' : 'ifYouAcceptYourSession'),
+      ms: 20000,
+      ask: { who: slot ? L('sTimeSlot', { a: q.name }) : q.away && app ? L('awayFromHome', { d: app }) : app, strong: slot, ends: slot && this.lend?.notice ? this.lend.notice.at * 1000 : (q.since + 120) * 1000, of: 120 },
+      buttons: slot
+        ? [
+            { label: L('gotIt'), run: () => {}, primary: true },
+            {
+              label: L('notThisTime'),
+              run: () => {
+                answer(false)()
+                this.deck.notify({ title: L('timeSlotCancelled'), text: '', ms: 6000, ask: {}, buttons: [{ label: L('gotIt'), run: () => {} }] })
+              },
+            },
+          ]
+        : [
+            { label: L('accept'), run: answer(true), primary: true },
+            { label: L('decline'), run: answer(false) },
+          ],
     })
   }
   private fail = (e: unknown) => this.deck.notify({ text: String(e), icon: 'aide', tone: 'averti' })

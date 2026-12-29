@@ -7,20 +7,23 @@ import { load, tx } from '$cristal/texts'
 import { available } from '../cristal/available.svelte'
 
 type Ordi = { id: string; nom: string; systeme: string; enLigne: boolean; affichage: string; teinte: 'spectre' | 'glacier'; liste: string; image: string }
-type Langue = { console: { name: string }; personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Garni[]; titres: Record<string, Titre> }
+export type Langue = { console: { name: string }; personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Garni[]; titres: Record<string, Titre>; appareils: { id: string; name: string; kind: string }[] }
 
 const images = import.meta.glob('../../../../../docs/refonte-0.90/cristal/img/{jeu,jeu2,pro,pro2}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const image = (nom: string) => Object.entries(images).find(([p]) => p.endsWith(`/${nom}`))?.[1] ?? null
 
 /** Ce qu'un écran change au modèle, puis les gestes qui y mènent. */
-type Ecran = { console?: boolean; rangee?: 'reading' | 'empty'; choisi?: string; modele?: (m: Modele) => void; gestes?: (g: Gestes) => Promise<void> | void }
-type Modele = { computers: Record<string, unknown>[]; accounts: Record<string, unknown>[] }
-type Gestes = { clic: (sel: string) => void; dit: (nom: string, charge: unknown) => void; attend: (ms: number) => Promise<void>; modele: Modele }
+/** `prepare` : ce que l'app répondra ; une fonction reçoit les arguments. `pret` : ce qu'on attend avant le geste. */
+export type Reponses = Record<string, unknown>
+export type Decor = { r: Reponses; m: Modele; d: Langue; fr: boolean; image: (nom: string) => string | null }
+export type Ecran = { prepare?: (x: Decor) => void; pret?: string; repos?: number; console?: boolean; rangee?: 'reading' | 'empty'; choisi?: string; modele?: (m: Modele) => void; gestes?: (g: Gestes) => Promise<void> | void }
+export type Modele = { computers: Record<string, unknown>[]; accounts: Record<string, unknown>[] }
+export type Gestes = { clic: (sel: string) => void; dit: (nom: string, charge: unknown) => void; attend: (ms: number) => Promise<void>; modele: Modele }
 
 const ordi = (m: Modele, id: string) => m.computers.find((c) => c.id === id)!
 const profil = (p: string) => (m: Modele) => void ((ordi(m, 'main').settings as Record<string, unknown>).profile = p)
 const etape = (g: Gestes, phase: string) => g.dit('session-status', { id: 'main', phase, detail: null })
-const relie = async (g: Gestes) => {
+export const relie = async (g: Gestes) => {
   g.clic('.hero [data-act=connect]')
   await g.attend(0)
 }
@@ -29,7 +32,7 @@ const ouvre = async (g: Gestes) => {
   g.dit('session-picture', 'main')
 }
 /** La connexion part, puis échoue : ce que l'ordinateur est devenu, et la raison. */
-const echoue = (raison: string, devient: Record<string, unknown>): Ecran => ({
+export const echoue = (raison: string, devient: Record<string, unknown>): Ecran => ({
   gestes: async (g) => {
     await relie(g)
     Object.assign(ordi(g.modele, 'main'), devient)
@@ -191,6 +194,7 @@ Object.assign(ECRANS, {
 export async function prepare(q: URLSearchParams): Promise<(app: unknown) => void> {
   const id = q.get('vitrine') ?? ''
   const fr = q.get('langue') !== 'en'
+  Object.assign(ECRANS, (await import('../journey/vitrine')).ECRANS)
   const ecran = ECRANS[id]
   document.documentElement.lang = fr ? 'fr' : 'en'
   ;(window as unknown as { __KN_LANG: string }).__KN_LANG = fr ? 'fr' : 'en'
@@ -221,7 +225,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     })),
     accounts: [{ key: 'c', name: d.personne, email: d.courriel, relay: '' }],
   }
-  await load(['link'], fr ? 'fr' : 'en')
+  await load(['link', 'games', 'settings'], fr ? 'fr' : 'en')
   ecran?.modele?.(modele)
   localStorage.clear()
   localStorage.setItem('kybernow.selected', ecran?.choisi ?? 'main')
@@ -241,10 +245,11 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     home_hdr: false,
     connect: { screens: 1, windowed: false },
   }
+  ecran?.prepare?.({ r: reponses, m: modele, d, fr, image })
   const favoris = new Map(d.ordinateurs.map((o) => [o.id, new Set(o.favoris)]))
   const invoke = async (cmd: string, args?: Record<string, unknown>) => {
     if (cmd === 'titles_view' || cmd === 'titles_favourite') {
-      if (id.startsWith('link.sans.') || !id.startsWith('link.')) return null
+      if (id.startsWith('link.sans.') || !/^(link|bienvenue|compte)\./.test(id)) return null
       const o = d.ordinateurs.find((x) => x.id === args?.id)!
       if (ecran?.rangee) return { shelf: ecran.rangee, heading: '', can_launch: true, resume: null, note: null, sources: [], titles: [] }
       const f = favoris.get(o.id)!
@@ -255,7 +260,8 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
       const c = modele.computers.find((x) => x.id === args?.id)
       return { enabled: true, shown: 'auto', count: 1, virtual_display: true, hdr: { shown: false, available: false, reason: null, kind: null }, hdr_on: false, plan: { custom: false, base: {}, width: 2560, height: 1440, refresh: 120, mbps: 55, label: '' }, line: c?.line }
     }
-    return reponses[cmd] ?? null
+    const rep = reponses[cmd]
+    return (typeof rep === 'function' ? await rep(args) : rep) ?? null
   }
   Object.assign(window, {
     __TAURI__: {
@@ -281,13 +287,13 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
       for (let i = 0; i < 200 && !document.querySelector(sel); i++) await attend(17)
     }
     await document.fonts.ready
-    await la(id.startsWith('bienvenue') ? '.page h1' : '.hero .line, .hero .wake')
+    await la(ecran.pret ?? (id.startsWith('bienvenue') ? '.page h1' : '.hero .line, .hero .wake'))
     await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
     // Au repos avant le geste : l'accueil ne rejoue pas son arrivée pendant la photo.
     await attend(330)
     await ecran.gestes?.({ clic: (sel) => document.querySelector<HTMLElement>(sel)?.click(), dit, attend, modele })
     // Le banc clique à la souris dans les maquettes : pas d'anneau de focus. Ici, le geste est fait par le code.
-    await attend(50)
+    await attend(ecran.repos ?? 50)
     // Un champ de texte garde le sien, à la souris aussi.
     if (!document.activeElement?.matches('input')) (document.activeElement as HTMLElement | null)?.blur()
     document.documentElement.dataset.vitrine = 'prete'

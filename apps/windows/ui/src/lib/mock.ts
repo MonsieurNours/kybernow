@@ -893,7 +893,7 @@ let friends: Friend[] =
 const emitFriends = () => emit('lend-friends', structuredClone(friends))
 // L'hôte : Bureau-Salon prêté à Léa (`?pret=prete`, `?pret=reprise`).
 if (lendFlag === 'prete' || lendFlag === 'reprise') {
-  const lent: HomeLend = { state: 'lent', name: 'Léa', since: now - 40 * 60, connected: lendFlag !== 'perdu', until: now + 80 * 60, notice_at: lendFlag === 'reprise' ? now + 102 : null, notice: lendFlag === 'reprise' ? 'taken_back' : null }
+  const lent: HomeLend = { state: 'lent', name: 'Léa', since: now - 40 * 60, connected: true, until: now + 80 * 60, notice_at: lendFlag === 'reprise' ? now + 102 : null, notice: lendFlag === 'reprise' ? 'taken_back' : null }
   ;(computers[0] as Computer).lend = lent
 }
 /** Le prêt de l'hôte dans la barre (`/bar.html?pret=…`). */
