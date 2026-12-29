@@ -127,6 +127,11 @@ struct TouchLayout: Equatable {
     }
 }
 
+extension EnvironmentValues {
+    /// La forme de l'écran, pour ce qui change de place entre téléphone et tablette.
+    @Entry var touchLayout: TouchLayout?
+}
+
 extension DynamicTypeSize {
     /// Combien les lettres de l'app grandissent : la courbe du corps de texte du système.
     var knScale: CGFloat {

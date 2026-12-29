@@ -32,6 +32,8 @@ extension View {
 extension EnvironmentValues {
     /// Tout un ensemble hors d'usage, éteint d'un bloc : ses commandes gardent leurs couleurs.
     @Entry var knInert = false
+    /// Les boutons d'une feuille de téléphone prennent toute la largeur.
+    @Entry var knWide = false
 }
 
 /// Où en est une commande : survolée, enfoncée, utilisable.
@@ -105,6 +107,7 @@ struct KNButton: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.knOutline) private var outline
+    @Environment(\.knWide) private var fills
 
     init(_ title: String, icon: KN.Icon? = nil, trailing: KN.Icon? = nil, kind: Kind = .outline, size: Size = .regular,
          key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, height: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, tint: Color? = nil, action: @escaping () -> Void) {
@@ -138,7 +141,7 @@ struct KNButton: View {
                 if let trailing { KNIcon(trailing, side: KNIcon.side(for: text * (size == .small ? 0.9 : 1)) * u, color: ink(s)) }
             }
             .padding(.horizontal, side * u)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: tall * u)
+            .frame(maxWidth: wide || fills ? .infinity : nil, minHeight: tall * u)
             .background { ground(s) }
         }
         .accessibilityLabel(Text(verbatim: title))
