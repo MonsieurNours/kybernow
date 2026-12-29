@@ -492,12 +492,12 @@ fn computer_href(v: &View<'_>, id: &str) -> String {
 
 // --- Vos ordinateurs ---------------------------------------------------------------------
 
-/// Ce que le lot « Ouvrir dans le navigateur » montrera (docs/refonte-0.90/PLAN-DE-CODE.md) : dessiné
-/// pour le banc. Le relais ne le remplit ([`Later::of`]) qu'avec
-/// [`OPEN_IN_BROWSER`](super::super::screens::OPEN_IN_BROWSER).
+/// « Ouvrir dans le navigateur » (docs/ouvrir-dans-le-navigateur.md) et l'état de l'écran, d'après la Station
+/// ([`Later::of`]). Le reste (« Réveiller », la dernière fois) est dessiné pour le banc.
 #[derive(Debug, Clone, Default)]
 pub struct Later {
-    pub web: bool,
+    /// L'écran s'ouvre ici, avec ce droit : ouvrir, regarder ou rejoindre.
+    pub web: Option<Right>,
     /// L'état, à la place de « En ligne » ou « Hors ligne » : sa pastille et ses mots.
     pub state: Option<(&'static str, String)>,
     /// Un autre bouton que l'ouverture : son libellé.
@@ -527,9 +527,9 @@ impl Later {
             ("lent", ..) => t(lang, "Prêté", "Lent"),
             _ => String::new(),
         };
-        // Un prêt ne se coupe pas d'ici ; regarder ne coupe personne.
-        let open = s.open == "ready" && (s.state != "lent" || screen.right != Right::Session);
-        Later { web: open, state: (!words.is_empty()).then_some(("veille", words)), ..Later::default() }
+        // Un ordinateur prêté ne s'ouvre pas d'ici, et ne se regarde pas non plus.
+        let open = s.open == "ready" && s.state != "lent";
+        Later { web: open.then_some(screen.right), state: (!words.is_empty()).then_some(("veille", words)), ..Later::default() }
     }
 }
 
@@ -557,21 +557,41 @@ pub struct ComputersView {
     /// Combien il en voit en tout, avant la recherche.
     pub total: usize,
     pub search: String,
+    /// Une page du banc : sans « Rattacher un ordinateur » ni « Pour bien démarrer », comme dessinée.
+    pub drawn: bool,
     pub shell: Shell,
 }
 
 /// Au-delà, une recherche.
 pub const SEARCH_FROM: usize = 8;
 
-/// « Ouvrir dans le navigateur » : dessiné, pas encore montré par le relais.
-fn web_link(v: &View<'_>, computer: &str, class: &str) -> String {
+/// « Ouvrir dans le navigateur », « Regarder… » ou « Rejoindre… », selon le droit, en HTML.
+pub fn web_label(lang: Lang, right: Right) -> String {
+    match right {
+        Right::View => t(lang, "Regarder dans le navigateur", "Watch in the browser"),
+        Right::Share => t(lang, "Rejoindre dans le navigateur", "Join in the browser"),
+        _ => esc(crate::textes::text(lang, "admin.features.web.ouvre")),
+    }
+}
+
+/// Le départ vers l'écran de cet ordinateur (`POST /compte/ecran`), dans un nouvel onglet.
+fn web_button(v: &View<'_>, id: &str, computer: &str, right: Right, class: &str) -> String {
     format!(
-        "<a class=\"bt web {class}\" href=\"#\">{}<span>{}<span class=\"sr\">\u{202F}: {}</span></span>{}</a>",
+        "<form class=\"r-web\" method=\"post\" action=\"/compte/ecran{}\" target=\"_blank\" rel=\"noopener\">{}{}<button class=\"bt web {class}\" type=\"submit\">{}<span>{}<span class=\"sr\">\u{202F}: {}</span></span>{}</button></form>",
+        v.q(),
+        v.csrf_field(),
+        hidden("id", id),
         ui::pic("navigateur"),
-        k(v, "admin.features.web.ouvre"),
+        web_label(v.lang, right),
         h_with(v.lang, "admin.features.web.onglet", &[("n", computer)]),
         ui::pic("biais"),
     )
+}
+
+/// « Qui y a accès », ou « Voir » : la page de cet ordinateur.
+fn computer_link(v: &View<'_>, c: &ComputerCard, class: &str) -> String {
+    let label = if c.manage { k(v, "relay.space.computer.whoHasAccess") } else { v.tr("Voir", "View") };
+    ui::link(&computer_href(v, &c.id), class, "", &format!("{label}<span class=\"sr\">\u{202F}: {}</span>", esc(&c.name)))
 }
 
 /// L'état d'un ordinateur : la pastille, le mot, le détail.
@@ -600,16 +620,20 @@ fn admin_link(v: &View<'_>, c: &ComputerCard, short: bool) -> String {
 /// Ce qu'on fait d'un ordinateur ; `class` : `gr pr` pour celui du haut, `pt` dans la liste.
 fn computer_act(v: &View<'_>, c: &ComputerCard, class: &str) -> String {
     let of = format!("<span class=\"sr\">\u{202F}: {}</span>", esc(&c.name));
-    if c.later.web {
-        web_link(v, &c.name, class)
+    if let Some(right) = c.later.web {
+        web_button(v, &c.id, &c.name, right, class)
     } else if let Some(label) = &c.later.button {
         format!("<button type=\"button\" class=\"bt {class}\"><span>{}{of}</span></button>", esc(label))
-    } else if c.later.dim || c.later.state.is_some() || c.id.is_empty() {
+    } else if c.id.is_empty() {
         String::new()
     } else {
-        let label = if c.manage { k(v, "relay.space.computer.whoHasAccess") } else { v.tr("Voir", "View") };
-        ui::link(&computer_href(v, &c.id), class, "", &format!("{label}{of}"))
+        computer_link(v, c, class)
     }
+}
+
+/// À côté de l'ouverture, le chemin vers la page de l'ordinateur ; `class` : `nu` en haut, `nu pt` dans la liste.
+fn beside(v: &View<'_>, c: &ComputerCard, class: &str) -> String {
+    if c.later.web.is_none() || c.id.is_empty() { String::new() } else { computer_link(v, c, class) }
 }
 
 fn computer_row(v: &View<'_>, c: &ComputerCard) -> String {
@@ -617,14 +641,15 @@ fn computer_row(v: &View<'_>, c: &ComputerCard) -> String {
         .later
         .ask
         .as_ref()
-        .map(|a| format!("<div class=\"r-quand\"><p>{}</p>{}<button type=\"button\" class=\"bt nu pt\"><span>{}</span></button></div>", esc(a), web_link(v, &c.name, "pt"), k(v, "admin.features.cpt.annuler")))
+        .map(|a| format!("<div class=\"r-quand\"><p>{}</p>{}<button type=\"button\" class=\"bt nu pt\"><span>{}</span></button></div>", esc(a), web_button(v, &c.id, &c.name, Right::Session, "pt"), k(v, "admin.features.cpt.annuler")))
         .unwrap_or_default();
     let block = ui::block(c.online);
     let block = if c.later.dim { block.replacen("class=\"pb", "class=\"pb off", 1) } else { block.to_string() };
     format!(
-        "<li>{block}<div><b>{}</b><p class=\"r-dit\">{}</p></div><div class=\"act\">{}{}</div>{ask}</li>",
+        "<li>{block}<div><b>{}</b><p class=\"r-dit\">{}</p></div><div class=\"act\">{}{}{}</div>{ask}</li>",
         esc(&c.name),
         state_html(v, c),
+        beside(v, c, "nu pt"),
         admin_link(v, c, true),
         computer_act(v, c, "pt"),
     )
@@ -668,12 +693,13 @@ pub fn computers(v: &View<'_>, c: &ComputersView, notice: Option<Notice>) -> Str
         Some(p) => {
             let last = p.later.last.as_ref().map(|l| format!("<p class=\"d2\">{}</p>", esc(l))).unwrap_or_default();
             format!(
-                "<section class=\"r-une\">{}<h2>{}</h2><p class=\"r-dit\">{}</p>{last}<div class=\"act\">{}{}</div></section>",
+                "<section class=\"r-une\">{}<h2>{}</h2><p class=\"r-dit\">{}</p>{last}<div class=\"act\">{}{}{}</div></section>",
                 ui::block(p.online),
                 esc(&p.name),
                 state_html(v, p),
                 computer_act(v, p, "gr pr"),
                 admin_link(v, p, false),
+                beside(v, p, "nu pt"),
             )
         }
         None if c.total == 0 => format!(
@@ -690,8 +716,8 @@ pub fn computers(v: &View<'_>, c: &ComputersView, notice: Option<Notice>) -> Str
     if !c.search.is_empty() && c.list.is_empty() {
         rows = format!("<li class=\"vide\"><p class=\"r-vide\">{}</p></li>", k(v, "admin.features.cpt.rien"));
     }
-    let later = c.list.iter().any(|p| p.later.web);
-    if !later {
+    let later = c.list.iter().any(|p| p.later.web.is_some());
+    if !c.drawn {
         if c.total > 0 {
             rows.push_str(&format!(
                 "<li class=\"r-plus\">{}<div><b>{}</b><p>{}</p></div><div class=\"act\">{}</div></li>",
@@ -849,8 +875,10 @@ pub struct PeopleView {
     pub shell: Shell,
     /// Des droits réduits, à confirmer.
     pub confirm: Option<Lowered>,
-    /// « Ouvrir dans le navigateur » : dessiné pour le banc, jamais rempli par le relais.
-    pub later_web: bool,
+    /// « Ouvrir dans le navigateur », avec ce droit.
+    pub web: Option<Right>,
+    /// Pourquoi ce bouton manque, et que faire, en HTML ; vide, il n'y a rien à en dire.
+    pub no_web: String,
 }
 
 /// « Qui peut l'ouvrir ? » (docs/comptes.md, « Qui peut ouvrir un ordinateur de la famille ou de
@@ -1194,13 +1222,16 @@ pub fn people(v: &View<'_>, p: &PeopleView, notice: Option<Notice>) -> String {
     let state = if p.online { ("", v.tr("en ligne", "online")) } else { ("eteint", v.tr("hors ligne", "offline")) };
     let words = if p.detail.is_empty() { upper_first(&state.1) } else { format!("{} · {}", p.detail, state.1) };
     let mut acts = String::new();
-    if p.later_web {
-        acts.push_str(&web_link(v, &p.name, "pr"));
+    if let Some(right) = p.web {
+        acts.push_str(&web_button(v, &p.id, &p.name, right, "pr"));
     }
     if p.admin && p.online {
-        acts.push_str(&ui::link(&admin_href(v, &p.id), if p.later_web { "" } else { "pr" }, "", &k(v, "admin.features.cpt.admin")));
+        acts.push_str(&ui::link(&admin_href(v, &p.id), if p.web.is_some() { "" } else { "pr" }, "", &k(v, "admin.features.cpt.admin")));
     }
-    let acts = if acts.is_empty() { String::new() } else { format!("<div class=\"act\">{acts}</div>") };
+    let mut acts = if acts.is_empty() { String::new() } else { format!("<div class=\"act\">{acts}</div>") };
+    if !p.no_web.is_empty() {
+        acts.push_str(&format!("<p class=\"w-aide\">{}</p>", p.no_web));
+    }
     let top = if open_panel { String::new() } else { notice_top(v.lang, &notice) };
     let page = format!(
         "<header class=\"w-otete\">{}<div><h1>{}</h1><p>{} {}</p>{acts}</div></header>{top}<div class=\"w-col\">{body}</div>",
@@ -1506,8 +1537,8 @@ pub struct OrgComputer {
     pub closed: bool,
     /// Le droit Administrer : « Admin ».
     pub admin: bool,
-    /// « Ouvrir dans le navigateur » : dessiné pour le banc, jamais rempli par le relais.
-    pub later_web: bool,
+    /// « Ouvrir dans le navigateur », avec ce droit.
+    pub web: Option<Right>,
 }
 
 /// La page d'une famille ou d'une équipe.
@@ -1904,9 +1935,10 @@ fn computers_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> 
         .iter()
         .map(|c| {
             let mut act = String::new();
-            if c.later_web {
-                act.push_str(&web_link(v, &c.name, "pt"));
-            } else {
+            if let Some(right) = c.web {
+                act.push_str(&web_button(v, &c.id, &c.name, right, "pt"));
+            }
+            if !c.id.is_empty() {
                 if c.admin && c.online {
                     act.push_str(&ui::link(&admin_href(v, &c.id), "nu pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k(v, "admin.features.cpt.adminC"), esc(&c.name))));
                 }
@@ -2306,6 +2338,12 @@ pub fn open_screen_ask(v: &View<'_>, computer: &str, account: (&str, &str), fiel
     page90(v, path, &title, &v.tr("L’ordinateur demandera ensuite votre clé.", "The computer will then ask for your key."), false, &body)
 }
 
+/// « Ouvrir {ordinateur} dans le navigateur » : depuis une page qui ne peut pas le demander elle-même (la gestion).
+pub fn open_screen_page(v: &View<'_>, id: &str, computer: &str, right: Right) -> String {
+    let button = button_form(v, "/compte/ecran", &hidden("id", id), &ui::submit("pr gr", "", &web_label(v.lang, right), ""));
+    page90(v, &format!("/compte/ecran?id={}", pct(id)), &esc(computer), &v.tr("L’ordinateur demandera ensuite votre clé.", "The computer will then ask for your key."), false, &format!("<div class=\"act\">{button}</div>"))
+}
+
 /// Vers Admin, avec le jeton (lien, et rafraîchissement sans script).
 pub fn open_admin_go(v: &View<'_>, target: &str) -> String {
     page90_head(
@@ -2555,12 +2593,13 @@ pub(super) mod tests {
             used_at,
             revoked_at,
         };
-        let card = |id: &str, manage| ComputerCard { id: id.into(), name: "PC du <salon>".into(), online: id == "st1", detail: "De Léa <b>".into(), manage, admin: manage, later: Later::default() };
+        let card = |id: &str, manage| ComputerCard { id: id.into(), name: "PC du <salon>".into(), online: id == "st1", detail: "De Léa <b>".into(), manage, admin: manage, later: if manage { Later { web: Some(Right::Session), ..Later::default() } } else { Later::default() } };
         let computers_view = ComputersView {
             invites: 1,
             list: vec![card("st1", true), card("st2", false), card("st3", true)],
             total: 3,
             search: String::new(),
+            drawn: false,
             shell: shell(),
         };
         let row = |grant, edit, icon, name: &str, detail: String| PersonRow { grant, edit, icon, name: name.into(), detail, rights: Rights::new([Right::Session]), until: Some(1_798_761_600), loss: Loss::default() };
@@ -2601,7 +2640,8 @@ pub(super) mod tests {
             moves: vec![("org_abc".into(), "Les Lignes Claires".into()), ("org_fam".into(), "Famille Martin".into())],
             now: 1_700_000_000,
             shell: shell(),
-            later_web: false,
+            web: None,
+            no_web: t(v.lang, "Vous n’avez pas encore de clé pour ouvrir cet ordinateur dans un navigateur. Elle s’ajoute dans Admin, sur place.", "You don’t have a key yet to open this computer in a browser. It is added in Admin, on site."),
         };
         let move_view = MoveView {
             id: "st1".into(),
@@ -2688,8 +2728,8 @@ pub(super) mod tests {
             groups: vec![Group { id: 3, name: "Graphistes".into(), members: vec![(3, "Membre 3".into())] }],
             group_opens: vec![(3, vec!["Station <de rendu>".into()])],
             computers: vec![
-                OrgComputer { id: "st3".into(), name: "Station de rendu".into(), online: true, access: t(v.lang, "Ouvert au groupe Graphistes", "Open to the Graphistes group"), closed: false, admin: manage, later_web: false },
-                OrgComputer { id: "st4".into(), name: "Poste <2>".into(), online: false, access: String::new(), closed: true, admin: manage, later_web: false },
+                OrgComputer { id: "st3".into(), name: "Station de rendu".into(), online: true, access: t(v.lang, "Ouvert au groupe Graphistes", "Open to the Graphistes group"), closed: false, admin: manage, web: None },
+                OrgComputer { id: "st4".into(), name: "Poste <2>".into(), online: false, access: String::new(), closed: true, admin: manage, web: None },
             ],
             station_groups: vec![
                 StationGroup {

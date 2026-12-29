@@ -200,7 +200,7 @@
     },
     "directe": {
       "label": "Connexion directe hors de chez vous",
-      "help": "L’image prend le chemin le plus court, sans passer par le relais. En échange, votre adresse IP devient visible par l’autre appareil."
+      "help": "L’image prend le chemin le plus court. En échange, cet appareil et l’ordinateur voient l’adresse IP l’un de l’autre."
     },
     "invrelais": {
       "label": "Vos invités",

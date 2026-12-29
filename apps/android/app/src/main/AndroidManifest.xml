@@ -119,5 +119,9 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/images_paths" />
         </provider>
+        <!-- La langue choisie dans l'app, gardée d'un lancement à l'autre avant Android 13 (ensuite, le système s'en charge). -->
+        <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService" android:enabled="false" android:exported="false">
+            <meta-data android:name="autoStoreLocales" android:value="true" />
+        </service>
     </application>
 </manifest>

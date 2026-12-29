@@ -1,58 +1,19 @@
 package fr.leslignesclaires.kybernow.session
 
-import fr.leslignesclaires.kybernow.ui.FitTitle
 import android.os.SystemClock
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.RelayPhase
 import fr.leslignesclaires.kybernow.core.RelayWait
 import fr.leslignesclaires.kybernow.core.ShareGuest
 import fr.leslignesclaires.kybernow.core.ShareRelay
 import fr.leslignesclaires.kybernow.core.ShareRole
-import fr.leslignesclaires.kybernow.core.ShareState
-import fr.leslignesclaires.kybernow.ui.Body
-import fr.leslignesclaires.kybernow.ui.Eyebrow
-import fr.leslignesclaires.kybernow.ui.GlassButton
-import fr.leslignesclaires.kybernow.ui.Kn
-import fr.leslignesclaires.kybernow.ui.LocalMotion
-import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Mono
-import fr.leslignesclaires.kybernow.ui.QrCode
 import fr.leslignesclaires.kybernow.ui.home.duration
 import kotlinx.coroutines.delay
 
@@ -75,15 +36,6 @@ internal fun relayPhase(code: String, relay: ShareRelay?, wait: RelayWait): Rela
     }
     return RelayPhase.of(relay, if (expired) RelayPhase.WAIT_MS else waited)
 }
-
-/**
- * Le panneau est plein : il porte le code et le QR code, qui doivent rester lisibles par-dessus la barre ou
- * le menu (le verre des autres feuilles les laisserait transparaître).
- */
-internal fun Modifier.opaquePanel(): Modifier = this
-    .clip(RoundedCornerShape(22.dp))
-    .background(Kn.panel)
-    .border(BorderStroke(1.dp, Kn.line), RoundedCornerShape(22.dp))
 
 /** « Léa · Spectateur », « Léa · Joueur », « Léa · Clavier et souris », « Léa · Joueur, clavier et souris ». */
 @Composable

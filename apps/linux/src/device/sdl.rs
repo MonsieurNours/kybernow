@@ -65,6 +65,8 @@ pub const SDL_CONTROLLERTOUCHPADDOWN: u32 = 0x656;
 pub const SDL_CONTROLLERTOUCHPADMOTION: u32 = 0x657;
 pub const SDL_CONTROLLERTOUCHPADUP: u32 = 0x658;
 pub const SDL_CONTROLLERSENSORUPDATE: u32 = 0x659;
+/// Batterie d'une manette : instance (8), niveau (12).
+pub const SDL_JOYBATTERYUPDATED: u32 = 0x607;
 pub const SDL_SENSOR_ACCEL: c_int = 1;
 pub const SDL_SENSOR_GYRO: c_int = 2;
 /// `SDL_JOYSTICK_POWER_WIRED` : la manette est branchée par un câble.
@@ -386,6 +388,9 @@ unsafe extern "C" {
     pub fn SDL_JoystickInstanceID(j: *mut SDL_Joystick) -> i32;
     pub fn SDL_JoystickGetDeviceInstanceID(device_index: c_int) -> i32;
     pub fn SDL_GameControllerSendEffect(c: *mut SDL_GameController, data: *const c_void, size: c_int) -> c_int;
+    pub fn SDL_GameControllerGetNumTouchpads(c: *mut SDL_GameController) -> c_int;
+    pub fn SDL_GameControllerHasLED(c: *mut SDL_GameController) -> c_int;
+    pub fn SDL_GameControllerSetLED(c: *mut SDL_GameController, r: u8, g: u8, b: u8) -> c_int;
     pub fn SDL_GameControllerHasSensor(c: *mut SDL_GameController, kind: c_int) -> c_int;
     pub fn SDL_GameControllerSetSensorEnabled(c: *mut SDL_GameController, kind: c_int, enabled: c_int) -> c_int;
     pub fn SDL_GetNumAudioDevices(iscapture: c_int) -> c_int;

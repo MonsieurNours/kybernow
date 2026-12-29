@@ -215,7 +215,7 @@ Everything goes through a single function, `cut::access` (`server/admin/src/cut.
 - **A blocked KyberNow account**, accounts turned off or the Station detached: the session ends, and so do its place in a share and its loan. The same account's other devices may have to wait two minutes before reconnecting.
 - **An end that was asked for** (Admin, another device taking over): the app has 20 seconds to finish, during which its authorisation through the relay is no longer renewed; then it is cut. The device keeps its access and can come back.
 - **A takeover**: the app that hasn't answered within 7 seconds is closed in Kyber, without a refusal.
-- **A loan that starts**: whatever the devices keep open ends, with or without a session in progress. The session has 7 seconds to finish; its last token doesn't bring it back during the loan, and that refusal is lifted when the loan ends.
+- **A loan that starts**: whatever the devices keep open ends, with or without a session in progress. The session has 7 seconds to finish; Kyber refuses its account until the loan ends, password included, and that refusal is then lifted at once.
 - **A device that is no longer trusted**: its session goes on.
 - **A device added again**: its previous access is cut the same way.
 - If the disk refuses the write, the withdrawal still applies and Admin shows the error; a right being granted is not.

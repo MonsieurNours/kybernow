@@ -11,6 +11,8 @@
     "mode": "{width} × {height} at {refresh} Hz"
   },
   "api": {
+    "displaysChanging": "This computer's displays are still changing. Try again in a few seconds.",
+    "displaysStuck": "This computer's displays have stopped responding. Wait a minute, then try again. If nothing changes, restart it.",
     "tooManyTries": "too many attempts: try again in {seconds} s",
     "wrongPassword": "incorrect password",
     "localOnly": "only available on this computer",
@@ -130,6 +132,8 @@
     "apply": "apply account changes"
   },
   "events": {
+    "displaysKeptOn": "The computer's displays stay on during this session: switching them off now was not safe. Everything else works as usual.",
+    "displaysNoPicture": "The computer's displays are back on: the device received no picture. They stay on for this session.",
     "connected": "{name} connected",
     "connectedMode": "{name} connected, {width} × {height} display at {refresh} Hz",
     "connectedScreens": "{name} connected, {count} displays: {modes}",
