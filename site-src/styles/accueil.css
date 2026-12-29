@@ -207,10 +207,10 @@
   .debout .ph-im { -webkit-mask-image:linear-gradient(transparent,#000 7%,#000 80%,transparent); mask-image:linear-gradient(transparent,#000 7%,#000 80%,transparent) }
   .s-situ { display:block }
   .s-situ figure { display:block }
-  .s-situ .un img { width:calc(100% + 40px); margin:0 -20px; max-width:none }
+  .s-situ .un img { width:calc(100% + var(--b)*2); margin:0 calc(var(--b)*-1); max-width:none }
   .s-situ .deux { margin-left:0 }
   .s-situ>h2 { margin-bottom:28px }
-  .s-situ .deux img { width:100%; margin-left:20px }
+  .s-situ .deux img { width:100%; margin-left:var(--b) }
   .s-situ .deux figcaption { padding:0 }
   .s-situ figcaption { margin-top:20px }
   .s-prets dl>div { grid-template-columns:minmax(0,1fr); padding:22px 0 }

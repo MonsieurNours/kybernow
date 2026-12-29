@@ -53,7 +53,14 @@ const photo = {
 
 /* ---- Le bloc ---- */
 const scene = $('.s-scene');
-const place = () => { const l = scene.clientWidth, h = scene.clientHeight; return doigt() ? { x: l / 2, y: h - Math.min(l * .62, h * .34) * .56 - 62, side: Math.min(l * .62, h * .34) } : { x: l * .735, y: h * .5, side: Math.min(l * .38, h * .6) }; };
+/** Sous le texte au téléphone, à sa droite en large. Fenêtre basse : le bloc rapetisse plutôt que de passer sous les boutons. */
+const place = () => {
+  const l = scene.clientWidth, h = scene.clientHeight;
+  if (!doigt()) return { x: l * .735, y: h * .5, side: Math.min(l * .38, h * .6) };
+  const heros = $('.s-hero').getBoundingClientRect(), bas = $('.s-prend').getBoundingClientRect().bottom - heros.top;
+  const side = Math.min(l * .62, h * .34, Math.max(96, (h - 70 - bas) / 1.06));
+  return { x: l / 2, y: Math.max(h - side * .56 - 62, bas + side / 2 + 8), side };
+};
 const image = () => `/assets/img/${SCENES[mode].image}${Math.max(scene.clientWidth, scene.clientHeight * 16 / 9) * Math.min(devicePixelRatio, 1.5) > 1400 ? '' : '-1200'}.webp`;
 const petites = place().side * Math.min(devicePixelRatio, 1.5) < 500;   // docs/plongee.md, « Quelle taille »
 const bloc = new BlockView(scene, { place: place(), tint: TEINTE[mode], dark: nuit.matches, veil: .85, url: (n) => n.startsWith('textures/') ? `/assets/bloc/${petites ? 480 : 960}/${n.slice(9)}.webp` : `/assets/bloc/${n.replace(/^images\//, '')}.webp` });

@@ -225,9 +225,9 @@
   .w-som { display:block }
   .w-art article { font-size:18px; line-height:1.6 }
   .w-art h2 { margin-top:44px }
-  .w-art figure:has(img[width]) { margin-inline:-20px }
+  .w-art figure:has(img[width]) { margin-inline:calc(var(--b)*-1) }
   .w-art figure:has(img[width]) img { border-radius:0 }
-  .w-art figure:has(img[width]) figcaption { padding:0 20px }
+  .w-art figure:has(img[width]) figcaption { padding:0 var(--b) }
   .w-mini { padding:20px 16px 6px }
   .w-mr2 .mono { display:none }
   .w-frise ol { grid-template-columns:1fr; gap:0 }
@@ -263,7 +263,8 @@ html:not([data-os]) .w-os[data-os=win],[data-os=win] .w-os[data-os=win],[data-os
 
 /* ---- Ce que l'article dessiné ne montre pas : sous-titres, tableaux, touches, code, captures ---- */
 .w-art article h3 { font-size:21px; margin:34px 0 10px }
-.w-art kbd { font:500 .82em/1 var(--kn-font-mono); letter-spacing:-.02em; padding:.2em .45em; border-radius:5px; background:var(--kn-surface); box-shadow:inset 0 0 0 1px var(--kn-line-strong); white-space:nowrap }
+/* Martian Mono n'a ni ⌘ ni ⌥ : la police du système les dessine à la bonne taille */
+.w-art kbd { font:500 .82em/1 'Martian Mono',-apple-system,system-ui,sans-serif; letter-spacing:-.02em; padding:.2em .45em; border-radius:5px; background:var(--kn-surface); box-shadow:inset 0 0 0 1px var(--kn-line-strong); white-space:nowrap }
 .w-art code { font:400 .84em/1.5 var(--kn-font-mono); letter-spacing:-.02em; overflow-wrap:anywhere }
 .w-art pre { margin:20px 0 0; padding:16px 18px; overflow-x:auto; border-radius:12px; background:var(--kn-surface); box-shadow:inset 0 0 0 1px var(--kn-line) }
 .w-art pre code { overflow-wrap:normal; white-space:pre }
