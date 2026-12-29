@@ -99,13 +99,15 @@ fun BoxScope.Dialog(
     shown: Boolean, title: String, onDismiss: () -> Unit, form: Form, modifier: Modifier = Modifier, from: () -> Rect? = { null }, lead: String = "", acts: List<JourneyAct> = emptyList(), bottom: Dp = 0.dp,
     dismissible: Boolean = true, body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
+    // Un contenu à remplir garde le focus (une touche à donner, un nom, un mot de passe) : jamais le bouton d'emblée.
+    val main = acts.indexOfFirst { it.safe }.takeIf { it >= 0 } ?: if (body == null) 0 else -1
     if (form == Form.Phone) return Sheet(shown, title, onDismiss, modifier, from, bottom = bottom, dismissible = dismissible) {
         val p = LocalCristal.current
         KText(title, KnStyle.title(25f), Modifier.arrives(), wrap = Wrap.Balance, title = true)
         if (lead.isNotEmpty()) KText(lead, KnStyle.body(16f), Modifier.arrives(), p.textSecond)
         body?.invoke(this)
         if (acts.isNotEmpty()) Column(Modifier.arrives().padding(top = 4.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-            acts.forEachIndexed { i, a -> KButton(a.title, a.go, (if (i == 0) firstFocus() else Modifier).fillMaxWidth(), a.kind, if (a.kind == Kind.Bare) Scale.Regular else Scale.Large, a.icon, enabled = a.enabled) }
+            acts.forEachIndexed { i, a -> KButton(a.title, a.go, (if (i == main) firstFocus() else Modifier).fillMaxWidth(), a.kind, if (a.kind == Kind.Bare) Scale.Regular else Scale.Large, a.icon, enabled = a.enabled) }
         }
     }
     val tv = form == Form.Tv
@@ -124,7 +126,7 @@ fun BoxScope.Dialog(
                 if (body != null) Column(Modifier.arrives().padding(top = if (tv) 30.dp else 18.dp), content = body)
                 if (acts.isNotEmpty()) FlowRow(Modifier.arrives().padding(top = if (tv) 40.dp else 26.dp), Arrangement.spacedBy(if (tv) 18.dp else 10.dp), Arrangement.spacedBy(if (tv) 18.dp else 10.dp)) {
                     acts.forEachIndexed { i, a ->
-                        val m = if (i == 0) firstFocus() else Modifier
+                        val m = if (i == main) firstFocus() else Modifier
                         if (tv) TvButton(a.title, a.go, m, if (a.kind == Kind.Primary) TvLook.Primary else TvLook.Outline, a.icon, enabled = a.enabled) else KButton(a.title, a.go, m, a.kind, Scale.Large, a.icon, enabled = a.enabled)
                     }
                 }

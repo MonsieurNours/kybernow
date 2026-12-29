@@ -151,4 +151,55 @@ class StartRemoteTest {
         // « Aucune manette » n'a rien à choisir : seulement Retour.
         "manettes" to { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}) },
             )
+
+    // Les fenêtres et OK
+
+    private fun page(content: @Composable () -> Unit) {
+        rule.setContent {
+            LocalInputModeManager.current.requestInputMode(InputMode.Keyboard)
+            KnTheme(FormFactor.TV, motion = false) { AppFrame(FormFactor.TV, Appearance.DARK) { content() } }
+        }
+        rule.waitForIdle()
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+    }
+    private fun at() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { name(it) }
+    private fun press(vararg k: Key) = k.forEach { rule.onNode(isFocused()).performKeyInput { pressKey(it) }; rule.waitForIdle() }
+
+    /** « Appuyez sur une touche » : la touche va à la fenêtre, pas à « Annuler ». */
+    @Test
+    fun une_touche_se_donne_au_clavier() {
+        var c by mutableStateOf(PsConsole("h", "h", "PS5 du salon", "PS5", "", "", settings = "{}", layout = "{}"))
+        page { ConsoleSettingsContent(c, PsStatus.ON, emptyList(), { f -> c = f(c) }, {}, {}, {}, null, start = "console.commandes") }
+        press(Key.DirectionCenter)
+        press(Key.W)
+        val b = org.json.JSONObject(c.layout!!).getJSONArray("bindings")
+        assertEquals(b.toString(), 1, b.length())
+        assertEquals(26, b.getJSONArray(0).getJSONObject(0).getInt("key"))
+        assertEquals("left_stick_up", b.getJSONArray(0).getString(1))
+    }
+
+    /** Une question qui retire : OK deux fois de suite ne retire rien. */
+    @Test
+    fun retirer_et_se_deconnecter_visent_annuler() {
+        var out = 0
+        page { ManagePage(null, AccountSummary("a", "Camille", "camille@exemple.org", "share.kybernow.app", "https://share.kybernow.app/compte"), { out++ }, {}) }
+        assertEquals("Se déconnecter", at())
+        press(Key.DirectionCenter)
+        assertEquals("Annuler", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, out)
+        assertEquals("Se déconnecter", at())
+        press(Key.DirectionCenter, Key.DirectionLeft, Key.DirectionCenter)
+        assertEquals(1, out)
+    }
+
+    /** OK ouvre bien chaque façon d'ajouter. */
+    @Test
+    fun ajouter_ok_ouvre() {
+        val done = mutableListOf<String>()
+        page { AddListPage(null, listOf(Seen("s", "PC", "192.168.1.31", false)), { done += it.id }, AddWays(null, { done += "adresse" }, null, { done += "code" }, { done += "ami" }, { done += "console" }), {}) }
+        press(Key.DirectionCenter)
+        repeat(4) { press(Key.DirectionDown, Key.DirectionCenter) }
+        assertEquals(listOf("s", "adresse", "code", "ami", "console"), done)
+    }
 }

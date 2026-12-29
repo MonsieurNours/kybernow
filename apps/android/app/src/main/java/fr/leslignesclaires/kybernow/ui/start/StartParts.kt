@@ -127,19 +127,19 @@ fun Waits(text: String, modifier: Modifier = Modifier, note: String = "", dot: D
     }
 }
 
-/** Vrai juste après un changement de liste : les lignes n'obéissent pas, le temps que l'œil voie où elles sont. */
+/** Vrai à l'arrivée d'une liste et juste après un changement : les lignes n'obéissent pas, le temps que l'œil voie où elles sont. */
 private val LocalHold = compositionLocalOf<() -> Boolean> { { false } }
 
 /**
- * Une liste qui change toute seule (ordinateurs du réseau). Pendant une demi-seconde après [what], aucun appui n'est pris : un
+ * Une liste qui change toute seule (ordinateurs du réseau). Pendant une demi-seconde à son arrivée, puis après [what], aucun appui n'est pris : un
  * ordinateur qui apparaît ne prend jamais la place de ce qu'on allait toucher.
  */
 @Composable
 fun Steady(what: Any, content: @Composable () -> Unit) {
-    val at = remember { longArrayOf(0L) }
+    val at = remember { longArrayOf(SystemClock.uptimeMillis()) }
     val seen = remember { arrayOf(what) }
     if (seen[0] != what) { seen[0] = what; at[0] = SystemClock.uptimeMillis() }
-    CompositionLocalProvider(LocalHold provides { at[0] != 0L && SystemClock.uptimeMillis() - at[0] < 500 }, content = content)
+    CompositionLocalProvider(LocalHold provides { SystemClock.uptimeMillis() - at[0] < 500 }, content = content)
 }
 
 /** Un petit titre dans une page. */
