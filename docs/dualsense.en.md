@@ -15,12 +15,12 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 | Gyroscope, accelerometer | yes | yes | yes | yes |
 | Touchpad (two fingers, click) | yes | yes | yes | yes |
 | Adaptive triggers | yes | yes | no | yes |
-| Light | yes | yes | yes | yes |
+| Light bar | yes | yes | yes | yes |
 | Player lights, microphone button | yes | yes | no | yes |
 | Battery | yes | yes | yes | yes |
 | HD haptics, speaker | no | no | no | depends on the driver |
 
-| Device | Gyroscope | Touchpad | Adaptive triggers | Light | Battery |
+| Device | Gyroscope | Touchpad | Adaptive triggers | Light bar | Battery |
 |---|---|---|---|---|---|
 | Mac, Windows (the core's reader, SDL) | yes | yes | yes | yes | yes |
 | Linux, Steam Deck, Raspberry Pi (SDL) | yes | yes | yes, if SDL reads the controller through `hidraw` | yes | yes |

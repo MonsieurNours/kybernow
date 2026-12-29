@@ -223,8 +223,11 @@ public struct BorrowRequest: Sendable, Equatable {
     public let credentials: LendCredentials
     public let name: String
     public let screen: LendScreen
+    /// Une app de `LendTarget.titles`, ouverte à l'arrivée de l'ami.
+    public let title: String?
 
-    public init(target: LendTarget, credentials: LendCredentials, name: String, screen: LendScreen) {
+    public init(target: LendTarget, credentials: LendCredentials, name: String, screen: LendScreen, title: String? = nil) {
+        self.title = title
         self.target = target
         self.credentials = credentials
         self.name = name
@@ -243,6 +246,7 @@ public struct BorrowRequest: Sendable, Equatable {
         fields["app"] = Share.app
         fields["screen"] = screen.json
         fields["codecs"] = codecs
+        if let title { fields["title"] = title }
         return LendJSON.text(fields)
     }
 }

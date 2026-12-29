@@ -25,7 +25,9 @@ use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::UI::Shell::{
     DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, SHStrDupW, ShellLink,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId, HICON, IMAGE_ICON, LR_SHARED, LoadImageW, SM_CXICON, SM_CXSMICON, SYSTEM_METRICS_INDEX,
+};
 use windows::core::{HSTRING, Interface, PCWSTR};
 
 /// Identité des notifications (inscrite dans HKCU\Software\Classes\AppUserModelId).
@@ -39,6 +41,17 @@ const SHORTCUT: &str = crate::space::apart!("KyberNow Link.lnk", "KyberNow Link 
 /// Nom des raccourcis posés par les versions 0.3.1 et avant : retiré quand les
 /// nouveaux sont posés.
 const OLD_SHORTCUT: &str = "KyberNow.lnk";
+
+/// L'icône de l'app pour les fenêtres qu'elle crée elle-même (sessions, parties) : la grande et la petite.
+pub fn window_icons(instance: windows::Win32::Foundation::HINSTANCE) -> (HICON, HICON) {
+    /// Le numéro que Tauri donne à l'icône dans l'exécutable.
+    const ICON: usize = 32512;
+    let load = |side: SYSTEM_METRICS_INDEX| unsafe {
+        let n = GetSystemMetrics(side);
+        LoadImageW(Some(instance), PCWSTR(ICON as *const u16), IMAGE_ICON, n, n, LR_SHARED).map(|h| HICON(h.0)).unwrap_or_default()
+    };
+    (load(SM_CXICON), load(SM_CXSMICON))
+}
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -83,7 +96,7 @@ pub fn register() -> bool {
         && set_string(HKEY_CURRENT_USER, &format!(r"{base}\shell\open\command"), None, &format!("\"{exe_s}\" \"%1\""));
     let aumid = format!(r"Software\Classes\AppUserModelId\{AUMID}");
     let mut ok2 = set_string(HKEY_CURRENT_USER, &aumid, Some("DisplayName"), DISPLAY_NAME);
-    let png = exe.with_file_name("kybernow.png");
+    let png = exe.with_file_name("kybernow-link.png");
     if png.exists() {
         ok2 &= set_string(HKEY_CURRENT_USER, &aumid, Some("IconUri"), &png.display().to_string());
     }
@@ -157,6 +170,18 @@ pub fn install(desktop: bool) -> bool {
     })
     .join()
     .unwrap_or(false);
+    // L'icône a pu changer avec cette version : Windows relit celles des raccourcis et de la barre des tâches.
+    unsafe {
+        use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNE_UPDATEITEM, SHCNF_FLUSH, SHCNF_PATHW, SHChangeNotify};
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, None, None);
+        // L'épingle de la barre des tâches garde son image tant qu'on ne lui dit pas, à elle.
+        let pinned = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+        for link in pinned.iter().flat_map(|d| [d.join(SHORTCUT), d.join(OLD_SHORTCUT)]).filter(|l| l.exists()) {
+            let path = HSTRING::from(link.as_os_str());
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, Some(path.as_ptr().cast()), None);
+            log::info!("épingle : icône relue");
+        }
+    }
     ok
 }
 
@@ -320,16 +345,21 @@ pub fn notify(title: &str, body: &str, action: Option<(&str, &str)>) {
 /// (`kybernow://open?id=…` : l'accueil sur cet ordinateur ;
 /// `kybernow://station?id=…` : sa rubrique Station).
 pub fn notify_to(launch: &str, title: &str, body: &str, action: Option<(&str, &str)>) {
+    let buttons: Vec<(&str, &str)> = action.into_iter().chain(action.map(|_| ("OK", ""))).collect();
+    notify_with(launch, title, body, &buttons);
+}
+
+/// Avec ses boutons : le texte et le lien de chacun ; un lien vide range la notification.
+pub fn notify_with(launch: &str, title: &str, body: &str, buttons: &[(&str, &str)]) {
     log::info!("notification : {title} ({launch})");
-    let actions = action
+    let actions: String = buttons
+        .iter()
         .map(|(label, link)| {
-            format!(
-                r#"<actions><action content="{}" activationType="protocol" arguments="{}"/><action content="OK" activationType="system" arguments="dismiss"/></actions>"#,
-                xml_escape(label),
-                xml_escape(link)
-            )
+            let (kind, link) = if link.is_empty() { ("system", "dismiss") } else { ("protocol", *link) };
+            format!(r#"<action content="{}" activationType="{kind}" arguments="{}"/>"#, xml_escape(label), xml_escape(link))
         })
-        .unwrap_or_default();
+        .collect();
+    let actions = if actions.is_empty() { actions } else { format!("<actions>{actions}</actions>") };
     let xml = format!(
         r#"<toast activationType="protocol" launch="{}"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual>{actions}</toast>"#,
         xml_escape(launch),

@@ -46,10 +46,10 @@ struct ClockSession: Equatable {
 
 struct ClockTitle: Identifiable, Equatable {
     let id: String
-    let name: String
-    let cover: URL?
+    let title: GameTitle
     let host: UUID
     let on: String
+    var name: String { title.name }
 }
 
 /// Une carte en tête : une version qui attend.
@@ -206,7 +206,7 @@ struct ClockPanel: View {
                 ForEach(facts.recents) { r in
                     KNPressable(action: { play(r) }, radius: 6) { s in
                         VStack(alignment: .leading, spacing: 5) {
-                            Group { if let c = r.cover { RemotePicture(url: c) } else { kn.relief.overlay { KNIcon(.apps, side: 26, color: kn.muted) } } }
+                            Group { if r.title.cover != nil || r.title.initials.isEmpty { RemotePicture(url: r.title.cover) } else { DrawnCover(initials: r.title.initials, tint: r.title.tint, size: 28).environment(\.knUnit, 1) } }
                                 .frame(width: 82, height: 78).clipShape(RoundedRectangle(cornerRadius: 6, style: .circular))
                             KNText(r.name, .custom(13, leading: 1.2), color: s.hover ? kn.accent : kn.text, maxLines: 1)
                         }

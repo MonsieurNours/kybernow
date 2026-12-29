@@ -1,23 +1,36 @@
 import { mount } from 'svelte'
-import './app.css'
-import App from './App.svelte'
-import { isNative } from './lib/backend'
-import { i18n, setLang } from './lib/i18n/index.svelte'
+import { setAppearance } from '$cristal'
+import { load, type Lang } from '$cristal/texts'
+import '../../../../../brand/v3/produits/web/kybernow.css'
+import '$cristal/cristal.css'
+import './setup.css'
+import { s } from './texts'
 
-setLang(i18n.lang)
+const target = document.getElementById('app')!
+const query = new URLSearchParams(location.search)
+/** La langue de Windows, donnée par l'installateur ; dans un navigateur, la sienne ou `?lang`. */
+const lang: Lang = /^fr/i.test(query.get('lang') ?? navigator.language) ? 'fr' : 'en'
 
 // Dans l'installateur, pas de menu contextuel ni de zoom du navigateur.
-if (isNative) {
+if (window.ipc) {
   window.addEventListener('contextmenu', (e) => e.preventDefault())
   window.addEventListener('wheel', (e) => e.ctrlKey && e.preventDefault(), { passive: false })
 }
 
-// Vitrine des maquettes 0.90 (tests/maquettes) : en développement seulement, jamais dans l'installateur livré.
-let prete: (() => Promise<void>) | undefined
-if (import.meta.env.DEV) {
-  const q = new URLSearchParams(location.search)
-  if (q.has('vitrine')) prete = await (await import('./lib/vitrine')).prepare(q)
+async function start() {
+  setAppearance('system')
+  if (import.meta.env.DEV && query.has('vitrine')) {
+    const { prepare } = await import('./vitrine')
+    const ready = await prepare(query)
+    const { default: App } = await import('./App.svelte')
+    mount(App, { target, props: { frozen: true } })
+    return ready()
+  }
+  document.documentElement.lang = lang
+  await load(['system'], lang)
+  document.title = s('common.kybernowLinkInstallation')
+  const { default: App } = await import('./App.svelte')
+  mount(App, { target })
 }
 
-export default mount(App, { target: document.getElementById('app')! })
-if (import.meta.env.DEV) await prete?.()
+void start()
