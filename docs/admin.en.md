@@ -37,7 +37,8 @@ Every old address, tabs included (`#/appareils`, `#/image-son/son`, `#/settings`
 ## What the page guarantees
 
 - **“Accept” targets the device shown**: one card per request, with its code, system, address and time left. A request keeps its place as long as it lives; a click just as another one takes its place doesn't count. A new code is a new request, to be accepted again. The rights step only opens once the code has been compared.
-- **A frozen Station shows**: a read waits 15 s at most (the status, 5 s), a write 90 s, then “The Station isn't answering”.
+- **A frozen Station shows**: a read waits 15 s at most (the status, 5 s), a write 3 min, then “The Station isn't answering”; installing an update, which downloads first, has no limit.
+- **What you type in “Advanced settings” is kept** from page to page while you stay signed in (`drafts.svelte.ts`).
 - **A question is asked in place**, under its command, never in a browser window (`Confirm.svelte`).
 - **An older or newer Station**: a part missing from Admin's answer is not shown. No route has changed; `POST /api/login` adds `left` (tries left) and `seconds` (wait) to its refusal.
 - **No right changes**: the Station decides and checks, the page shows its answer.

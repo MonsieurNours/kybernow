@@ -1,6 +1,6 @@
 // Client de l'API kyber-admin.
 
-import { send } from './http'
+import { send, WORK_MS } from './http'
 import { t } from './i18n/index.svelte'
 import type { RecordingState } from './recording'
 
@@ -975,11 +975,12 @@ export const api = {
   audio: () => request<AudioStatus>('GET', '/api/audio'),
   pairing: () => request<Pairing>('GET', '/api/pairing'),
   update: () => request<UpdateStatus>('GET', '/api/update'),
-  updateCheck: () => request<UpdateStatus>('POST', '/api/update/check'),
+  updateCheck: () => request<UpdateStatus>('POST', '/api/update/check', undefined, 0),
   updateChannel: (channel: UpdateChannel) => request<UpdateStatus>('PUT', '/api/update', { channel }),
   /** 409 si un appareil est en session, sauf `force`. */
-  updateInstall: (force = false) => request<{ ok: boolean; version: string }>('POST', '/api/update/install', force ? { force } : undefined),
-  updateRollback: (force = false) => request<{ ok: boolean; version: string }>('POST', '/api/update/rollback', force ? { force } : undefined),
+  /** La réponse vient une fois le paquet téléchargé : aussi long que la connexion est lente. L'avis de silence, lui, veille toujours. */
+  updateInstall: (force = false) => request<{ ok: boolean; version: string }>('POST', '/api/update/install', force ? { force } : undefined, 0),
+  updateRollback: (force = false) => request<{ ok: boolean; version: string }>('POST', '/api/update/rollback', force ? { force } : undefined, 0),
   /** Redémarre la Station entière (Kyber et Admin) : 409 (`code` : `session`) si un appareil est en session, sauf `force`. */
   stationRestart: (force = false) => request<{ ok: boolean }>('POST', '/api/station/restart', force ? { force } : undefined),
   audioSettings: (settings: AudioSettings) => request<AudioStatus>('PUT', '/api/audio/settings', settings),
@@ -989,7 +990,8 @@ export const api = {
   setLaunch: (id: string, launch: Launch | null) =>
     request<{ devices: Device[] }>('PUT', `/api/devices/${encodeURIComponent(id)}/launch`, { launch }),
   /** Catalogue des apps de l'ordinateur (lu à la première demande). */
-  apps: () => request<Catalogue>('GET', '/api/apps'),
+  /** La première lecture parcourt l'ordinateur. */
+  apps: () => request<Catalogue>('GET', '/api/apps', undefined, WORK_MS),
   appsRefresh: () => request<Catalogue>('POST', '/api/apps/refresh'),
   appsBrowse: (path?: string) => request<Browse>('GET', `/api/apps/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`),
   appIconUrl: (name: string) => `/api/apps/icon/${encodeURIComponent(name)}`,

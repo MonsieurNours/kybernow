@@ -16,11 +16,17 @@ export const go = (path: string) => {
 const depth = (p: string) => SPACES.findIndex((s) => s.id === spaceOf(p)) * 10 + p.split('/').length
 
 /** Une ancienne adresse d'onglet : son sujet, dans la page qui les réunit, une fois la page lue. */
-function reveal(section: string, tries = 40) {
+let looking: ReturnType<typeof setTimeout> | undefined
+function reveal(section: string, tries = 160) {
+  clearTimeout(looking)
   if (!section) return
   const el = document.getElementById(section)
-  if (el) el.scrollIntoView({ block: 'start' })
-  else if (tries) setTimeout(() => reveal(section, tries - 1), 50)
+  if (!el) {
+    if (tries) looking = setTimeout(() => reveal(section, tries - 1), 50)
+    return
+  }
+  const r = el.getBoundingClientRect()
+  if (r.top < 64 || r.bottom > innerHeight) el.scrollIntoView({ block: 'start' })
 }
 
 /** À appeler une fois : suit l'adresse et joue le passage dans `main()`. */
