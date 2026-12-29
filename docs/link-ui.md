@@ -202,6 +202,8 @@ Raccourcis : ⌃⌥⌘ + lettre sur Mac, Ctrl+Alt+Maj + lettre sur Windows et Li
 
 Un invité d'un partage ou un ami qui emprunte ne voit pas cet avis (son app ne lit pas `/api/stream/info` de l'hôte).
 
+**Manette vue par les jeux** : « Auto », « DualSense », « Xbox », retenu pour chaque ordinateur ; « Auto » d'office. En session, le changement est immédiat (« La manette se reconnecte un instant. »), et la ligne dit ce qui marche avec ce choix, d'après le cœur (`Session::pad_choice`) : jamais une promesse écrite dans l'app. Règles : [dualsense.md](dualsense.md).
+
 **Avis brefs** (« Léa demande à rejoindre. », « Vous pouvez jouer à la manette. », « Image allégée pour suivre. »…) : une petite capsule centrée en haut de l'image, sans la barre, avec son icône, quelques secondes ; elle ne prend pas le clavier à la session. Celle d'une demande se choisit : la barre s'ouvre avec le panneau de « Partager » ou de « Prêter l'ordinateur… ». Barre ouverte, pas de capsule : les pastilles et les puces le montrent déjà. Seul l'avis des raccourcis, à l'arrivée de l'image, est en bas (voir « Raccourcis »).
 
 Au toucher (iPhone, iPad, Android hors téléviseur) :

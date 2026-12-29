@@ -20,6 +20,7 @@ use serde::Deserialize;
 
 use kybernow_core::console::Mode;
 use kybernow_core::decoder::{Ability, Fallback, Ladder, Stream};
+use kybernow_core::input::pad_extras;
 use kybernow_core::input::{Clock, GamepadRumble, InputPipeline, InputPlatform, MonotonicClock, Options, PadId, PadKey, Pasteboard, PointerLayer};
 use kybernow_core::kynput_rs::Pipeline;
 use kybernow_core::latency::Second;
@@ -796,6 +797,22 @@ impl InputPlatform for InputCallbacks {
             "(IIII)V",
             &[JValue::Int(r.id as i32), JValue::Int(r.large_motor as i32), JValue::Int(r.small_motor as i32), JValue::Int(r.duration_ms)],
         );
+    }
+
+    /// Android ne laisse aux apps que la couleur : pas de gâchettes adaptatives, ni de voyants un par un.
+    fn pad_effect(&self, pad: PadId, report: &[u8; pad_extras::EFFECT_SIZE]) {
+        let color = if *report == pad_extras::reset_effect(pad) {
+            -1
+        } else if let Some([r, g, b]) = pad_extras::effect_color(report) {
+            i32::from_be_bytes([0, r, g, b])
+        } else {
+            return;
+        };
+        self.0.listener.void("onPadLight", "(II)V", &[JValue::Int(pad as i32), JValue::Int(color)]);
+    }
+
+    fn pad_motion_wanted(&self, pad: PadId, wanted: bool) {
+        self.0.listener.void("onPadMotion", "(IZ)V", &[JValue::Int(pad as i32), JValue::Bool(wanted as u8)]);
     }
 
     fn combo_formed(&self, pad: PadId) {

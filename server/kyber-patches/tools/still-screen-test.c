@@ -6,16 +6,18 @@
  *   still-screen-test [h264_videotoolbox|hevc_videotoolbox]
  *
  * Vérifie, et échoue (1) sinon :
- *  1. une page qui apparaît puis ne bouge plus est encodée de nouveau, environ
- *     dix fois par seconde, et gagne en netteté ;
- *  2. plus rien ne sort après trois secondes ;
+ *  1. une page qui apparaît puis ne bouge plus est encodée de nouveau, dix
+ *     fois, et gagne en netteté ;
+ *  2. plus rien ne sort après deux secondes ;
  *  3. une image neuve passe tout de suite, plus récente que tout ce qui est
  *     sorti, et remet le compte à zéro ;
  *  4. captée avant la dernière répétition mais arrivée après, elle garde un
  *     horodatage qui avance ;
  *  5. un changement de définition en pleine série repart d'une image clé, à la
  *     nouvelle taille, et l'affinage reprend ;
- *  6. une vidéo à 24 images par seconde n'est jamais répétée.
+ *  6. une vidéo à 24 images par seconde n'est jamais répétée ;
+ *  7. des images qui se suivent à leur rythme (une frappe) ne le sont pas non
+ *     plus, et l'affinage reprend dès qu'il en manque une.
  *
  * Pas livré. Sur le Mac, après server/macos/scripts/build-kyber.sh, avec
  * K=<sources de Kyber>/kysdk/kymedia et R=<rootfs-arm64-macos> :
@@ -220,11 +222,11 @@ int main(int argc, char **argv)
     usleep(1700000);
     int in_all = count() - before;
     snprintf(line, sizeof(line), "%d images en 2 s, netteté de %.1f à %.1f dB", in_two, first, after);
-    check(in_two >= 12 && after > first + 1, line);
+    check(in_two >= 9 && in_two <= 11 && after > first + 1, line);
     usleep(3000000);
     snprintf(line, sizeof(line), "%d images en tout, la dernière après %.1f s, puis %d", in_all,
              (out[before + in_all - 1].at - asked) / 1e6, count() - before - in_all);
-    check(in_all <= 31 && count() - before == in_all, line);
+    check(in_all == 11 && count() - before == in_all, line);
 
     /* 3 : au milieu d'une série de répétitions. */
     give(0);
@@ -240,17 +242,17 @@ int main(int argc, char **argv)
     check(took >= 0 && took < 50000 && pts > newest, line);
     usleep(3600000);
     snprintf(line, sizeof(line), "compte remis à zéro : %d images depuis", count() - before);
-    check(count() - before >= 25 && count() - before <= 31, line);
+    check(count() - before == 11, line);
 
-    /* 4 : la répétition a au plus 100 ms, l'image en a 150. */
+    /* 4 : la répétition a au plus 200 ms, l'image en a 300. */
     give(0);
     usleep(1020000);
     before = count();
     newest = out[before - 1].pkt->pts;
-    give_late(1, 150000);
+    give_late(1, 300000);
     usleep(60000);
     pts = count() > before ? out[before].pkt->pts : 0;
-    snprintf(line, sizeof(line), "image captée 150 ms plus tôt : horodatage plus récent de %lld µs",
+    snprintf(line, sizeof(line), "image captée 300 ms plus tôt : horodatage plus récent de %lld µs",
              (long long)(pts - newest));
     check(pts > newest, line);
     int ordered = 1;
@@ -269,7 +271,7 @@ int main(int argc, char **argv)
     after = sharpness(count(), pages[2], W2, H2);
     snprintf(line, sizeof(line), "%d x %d : %s, netteté de %.1f à %.1f dB, %d images", W2, H2,
              key ? "image clé" : "pas d'image clé", first, after, count() - before);
-    check(key && first > 0 && after >= first && count() - before >= 25 && count() - before <= 31, line);
+    check(key && first > 0 && after >= first && count() - before == 11, line);
 
     /* 6. */
     before = count();
@@ -283,6 +285,22 @@ int main(int argc, char **argv)
     usleep(20000);
     snprintf(line, sizeof(line), "48 images données à 24 par seconde, %d sorties", count() - before);
     check(count() - before <= 48, line);
+
+    /* 7 : une lettre toutes les 160 à 200 ms. */
+    usleep(1000000);
+    give(0);
+    usleep(180000);
+    give(1);
+    before = count();
+    for (int i = 0; i < 12; i++) {
+        usleep(160000 + next_rnd() % 40000);
+        give(i & 1);
+    }
+    usleep(100000);
+    int typed = count() - before;
+    usleep(2300000);
+    snprintf(line, sizeof(line), "12 images à la vitesse d'une frappe, %d sorties, puis %d de plus", typed, count() - before - typed);
+    check(typed <= 13 && count() - before - typed == 10, line);
 
     puts(failed ? "ÉCHEC" : "RÉUSSI");
     fflush(stdout);

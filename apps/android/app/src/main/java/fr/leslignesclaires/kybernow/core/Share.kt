@@ -9,6 +9,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -521,8 +522,7 @@ object Share {
         val request = joinRequest(code, name, device.id, quality, auto)
         val list = JSONArray().apply { targets.forEach { put(it.json()) } }
         val servers = JSONArray().apply { relays.distinct().forEach { put(it) } }
-        val text = withContext(Dispatchers.IO) { Native.shareJoinAnywhere(list.toString(), servers.toString(), request.toString(), capabilities(decoders).toString()) }
-        return settle(readJoin(text))
+        return Late.finish({ readJoin(withContext(Dispatchers.IO) { Native.shareJoinAnywhere(list.toString(), servers.toString(), request.toString(), capabilities(decoders).toString()) }) }, ::undo)
     }
 
     /**
@@ -535,8 +535,7 @@ object Share {
         quality: ShareQuality = ShareQuality.AUTO, auto: JSONObject? = null,
     ): JoinReply {
         val request = joinRequest(code, name, device.id, quality, auto)
-        val text = withContext(Dispatchers.IO) { Native.shareJoinLink(link.copy(code = code).json().toString(), request.toString(), capabilities(decoders).toString()) }
-        return settle(readJoin(text))
+        return Late.finish({ readJoin(withContext(Dispatchers.IO) { Native.shareJoinLink(link.copy(code = code).json().toString(), request.toString(), capabilities(decoders).toString()) }) }, ::undo)
     }
 
     /**
@@ -576,14 +575,10 @@ object Share {
      * Si l'appelant a renoncé pendant l'attente, l'invité repart tout de suite au lieu d'attendre la fin de son signe
      * de vie, et une demande en attente est retirée de la liste de l'hôte.
      */
-    private suspend fun settle(reply: JoinReply): JoinReply {
-        if (currentCoroutineContext().isActive) return reply
-        when (reply) {
-            is JoinReply.Joined -> leave(reply.found)
-            is JoinReply.Pending -> cancel(reply.pending)
-            is JoinReply.Refused, is JoinReply.Lend, is JoinReply.Invite -> {}
-        }
-        throw CancellationException("rejoindre annulé")
+    private fun undo(reply: JoinReply) = when (reply) {
+        is JoinReply.Joined -> leave(reply.found)
+        is JoinReply.Pending -> cancel(reply.pending)
+        is JoinReply.Refused, is JoinReply.Lend, is JoinReply.Invite -> {}
     }
 
     /**
@@ -598,7 +593,7 @@ object Share {
         var failures = 0
         try {
             while (true) {
-                val text = withContext(Dispatchers.IO) { Native.shareWait(pending.json, caps) }
+                val text = withContext(NonCancellable + Dispatchers.IO) { Native.shareWait(pending.json, caps) }
                 val o = runCatching { JSONObject(text) }.getOrNull() ?: return JoinReply.Refused("other", "")
                 when (val code = o.optInt("code", 1)) {
                     0 -> {

@@ -28,6 +28,22 @@ pub const DATAGRAM_SEND_BUFFER: usize = 1024 * 1024;
 /// File de réception des datagrammes.
 pub const DATAGRAM_RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
 
+/// Place demandée pour chaque sens d'un socket UDP du tunnel.
+const SOCKET_BUFFER: usize = 4 * 1024 * 1024;
+
+/// Fait de la place aux grosses images : à 60 Mbit/s, une image arrive d'un coup,
+/// et le système en jetait des paquets quand le programme tardait un peu. Chaque
+/// système a son plafond ; on prend ce qu'il donne, jamais moins qu'avant.
+pub(crate) fn roomy(socket: std::net::UdpSocket) -> std::net::UdpSocket {
+    let s = socket2::SockRef::from(&socket);
+    let sizes = || std::iter::successors(Some(SOCKET_BUFFER), |n| Some(n / 2)).take(5);
+    let had = s.recv_buffer_size().unwrap_or(0);
+    let _ = sizes().take_while(|n| *n > had).find(|n| s.set_recv_buffer_size(*n).is_ok());
+    let had = s.send_buffer_size().unwrap_or(0);
+    let _ = sizes().take_while(|n| *n > had).find(|n| s.set_send_buffer_size(*n).is_ok());
+    socket
+}
+
 /// Les deux connexions QUIC d'un bout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -134,5 +150,20 @@ mod server {
         let mut cfg = base.clone();
         cfg.transport = Arc::new(server_transport(mode.clone()));
         (cfg, mode)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_socket_a_de_la_place() {
+        let plain = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let s = socket2::SockRef::from(&plain);
+        let (r, w) = (s.recv_buffer_size().unwrap(), s.send_buffer_size().unwrap());
+        let wide = roomy(std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
+        let s = socket2::SockRef::from(&wide);
+        assert!(s.recv_buffer_size().unwrap() > r && s.send_buffer_size().unwrap() > w);
     }
 }

@@ -2317,6 +2317,20 @@ impl App {
         }
     }
 
+    /// Le jeu a l'écran : ni menu, ni dialogue, ni clavier par-dessus.
+    pub fn in_game(&self) -> bool {
+        self.screen == Screen::Session
+            && self.dialog.is_none()
+            && self.session.as_ref().is_some_and(|s| {
+                s.ps.is_none() && !s.menu && !s.keys && !s.share_panel && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
+            })
+    }
+
+    /// Capteurs et pavé tactile d'une manette vont au jeu : pas quand elle pilote le pointeur.
+    pub fn pads_play(&self) -> bool {
+        self.in_game() && self.session.as_ref().is_some_and(|s| !s.pad_mouse)
+    }
+
     /// Ouvre le menu de session (bouton Retour, combinaison de la manette).
     pub fn open_menu(&mut self) -> Vec<Action> {
         if let Some(s) = self.session.as_mut()

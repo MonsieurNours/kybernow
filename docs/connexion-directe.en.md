@@ -95,7 +95,7 @@ Measured in simulation on 29 December 2026, with Kyber's versions of quinn, pict
 1. **Echoes**, for a second and a half, through both paths, at the **real size** of the picture's packets. The round trip must be at least 2 ms shorter, with **no loss** on the direct path.
 2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first step that loses a packet, or that makes either path's round trip 10 ms longer: we then stay on the relay. When nothing is lost, a step that only made the round trip longer is done once more (two in all): a hiccup of the device goes away, a full line does not. A network that throttles UDP shows here, or during the trial that follows.
 3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread out. The wait follows the measured gap between the two paths, plus half and 60 ms, limited in time (300 ms) and in memory (2 MiB).
-4. **On trial**, the first five seconds of moving picture: any loss, or a round trip that grows by 10 ms without the relay's doing the same, and the relay takes over. If both grow, it is the device or the line they share: going back would not help.
+4. **On trial**, the first five seconds of moving picture: any loss, or a round trip that grows by 10 ms (or by a quarter of what the direct path gains, if that is more) without the relay's doing the same, and the relay takes over. If both grow, it is the device or the line they share: going back would not help.
 
 When the direct connection is allowed, the tunnel limits Kyber's packets to 1350 bytes from the start of the session. **A packet that no longer fits makes the session leave the direct path entirely**: never a picture split between the two paths.
 
@@ -213,6 +213,33 @@ Those of the mockups ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refo
 1. **Measuring program** ([`tools/bascule`](../tools/bascule/src/main.rs), quinn 0.11.9 and quinn-proto 0.11.18, like Kyber): what Kyber's QUIC sees when the path changes. It **does not simulate** QUIC inside QUIC, error correction, recovery after a loss, automatic bitrate, sound, controls or jitter. It ran on a busy Mac: the stalls are orders of magnitude.
 2. **Network simulated in memory** (`server/relay/tests/direct.rs`): the real relay, the agent and the tunnel, behind routers of all kinds. Fast, run at each change.
 3. **Linux VM** (`server/relay/tests/banc-reseaux.sh`): network namespaces, real NAT rules, `netem`, then the **real Kyber**.
+
+### Measured on 29 December 2026
+
+In a Linux VM, through real NAT rules, 24 ms one way through the relay, 7 ms from one router to the other. First with a test picture:
+
+| Case | Result |
+|---|---|
+| Ordinary routers, double NAT, IPv6 only | direct: from 24 to 6 ms, no picture lost on the move |
+| Phone facing a strict router, two phones, UDP blocked | relay |
+| Jittery network (8 ms) | direct: from 31 to 13 ms |
+| Direct path cut | 164 to 169 ms stall, then direct again |
+| Relay gone for six seconds | the picture goes on; 0 picture lost, then 9 in a second test |
+| Wi-Fi to 4G | 152 ms stall, then direct from the new network |
+
+Then with **Kyber's real transport** (`tools/retard-reseau/reel`, its limited queue), picture at 20 Mbit/s, 30 seconds per test, the move included:
+
+| Case | Relay alone, median delay | With direct | Stalls over 100 ms, relay then direct |
+|---|---|---|---|
+| Healthy network | 28.7 ms | 7.6 ms | 0, 0 |
+| Distant relay (90 ms), five runs | 94 to 95 ms | 7.3 to 7.8 ms | 2 in four runs, 7 in five |
+| 0.05% of losses on the direct path | 26.5 ms | 25.6 ms | 0, 0 |
+| 0.5% of losses on the direct path | 31.0 ms | 26.9 ms | 0, 0 |
+| Sudden cut | 25.8 ms | 24.8 ms | 0, 1 |
+| Direct path at three quarters of the picture's bitrate (16 seconds) | 28.6 ms | 27.0 ms | 2, 1; left after 124 ms and 8 lost packets |
+| Wi-Fi silent for 200 ms, ten times | 30.2 ms | 8.4 ms | 8, 8 |
+
+**What this does not tell**: through the relay alone too, the picture sometimes stalled, with no loss added. At 60 Mbit/s, these stalls are frequent (22 per minute through the relay), while the same VM holds that bitrate without the tunnel: the cause is still to be found, in the tunnel or in the load at that moment. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
 
 ### Networks and versions
 

@@ -143,10 +143,10 @@ impl Keys {
             if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
                 std::fs::create_dir_all(dir).with_context(|| format!("dossier de la clé {}", dir.display()))?;
             }
-            store::create_private(path).with_context(|| format!("clé des comptes {}", path.display()))?;
             let hex: String = random::<32>().iter().map(|b| format!("{b:02x}")).collect();
-            std::fs::write(path, format!("{hex}\n")).with_context(|| format!("clé des comptes {}", path.display()))?;
-            tracing::info!(fichier = %path.display(), "clé des comptes créée");
+            if store::create_whole(path, format!("{hex}\n").as_bytes()).with_context(|| format!("clé des comptes {}", path.display()))? {
+                tracing::info!(fichier = %path.display(), "clé des comptes créée");
+            }
         }
         let text = std::fs::read(path).with_context(|| format!("clé des comptes {}", path.display()))?;
         let secret = text.trim_ascii();
@@ -513,11 +513,14 @@ impl Accounts {
         let hash = self.hasher.hash(password);
         let now = self.now();
         let db = self.db();
-        let id = db.create_account(&email, name.trim(), &hash, "fr", Some(now), now)?.context("cette adresse a déjà un compte")?;
-        // Lots 4 et 5 : les invitations qui attendaient cette adresse.
-        db.claim_invitations(id, now)?;
-        db.audit(Some(id), "compte_cree_par_l_administrateur", None, now)?;
-        Ok(id)
+        // Tout ou rien : « compte non créé » veut dire qu'il ne l'est pas.
+        store::atomic(&db.conn, || {
+            let id = db.create_account(&email, name.trim(), &hash, "fr", Some(now), now)?.context("cette adresse a déjà un compte")?;
+            // Lots 4 et 5 : les invitations qui attendaient cette adresse.
+            db.claim_invitations(id, now)?;
+            db.audit(Some(id), "compte_cree_par_l_administrateur", None, now)?;
+            Ok(id)
+        })
     }
 
     /// L'adresse du compte d'une session entière de navigateur (cookie `__Host-kn_session`) :

@@ -95,7 +95,7 @@ Mesuré en simulation le 29 décembre 2026, avec les versions de quinn de Kyber,
 1. **Les échos**, une seconde et demie, par les deux chemins, à la **taille réelle** des paquets de l'image. Il faut un aller-retour plus court d'au moins 2 ms et **aucune perte** sur le direct.
 2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'à **la moitié** du débit de l'image du moment. Elle s'ajoute à l'image, qui continue par le relais : aller jusqu'au débit entier demanderait une ligne montante deux fois trop grande. Elle s'arrête au premier palier qui perd un paquet, ou qui allonge de 10 ms l'aller-retour de l'un ou l'autre chemin : on reste alors sur le relais. Quand rien n'est perdu, un palier qui n'a fait qu'allonger l'aller-retour se refait une fois (deux en tout) : un à-coup de l'appareil passe, une ligne pleine non. Un réseau qui bride l'UDP se voit ici, ou pendant l'essai qui suit.
 3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 60 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
-4. **À l'essai**, les cinq premières secondes d'image qui bouge : la moindre perte, ou un aller-retour qui s'allonge de 10 ms sans que celui du relais en fasse autant, et le relais reprend. Si les deux s'allongent, c'est l'appareil ou la ligne qu'ils partagent : revenir n'arrangerait rien.
+4. **À l'essai**, les cinq premières secondes d'image qui bouge : la moindre perte, ou un aller-retour qui s'allonge de 10 ms (ou du quart de ce que le direct fait gagner, si c'est plus) sans que celui du relais en fasse autant, et le relais reprend. Si les deux s'allongent, c'est l'appareil ou la ligne qu'ils partagent : revenir n'arrangerait rien.
 
 Quand la connexion directe est permise, le tunnel limite les paquets de Kyber à 1350 octets dès l'ouverture de la session. **Un paquet qui ne tient plus fait quitter le direct en entier** : jamais une image partagée entre les deux chemins.
 
@@ -213,6 +213,33 @@ Ceux des maquettes ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refont
 1. **Programme de mesure** ([`tools/bascule`](../tools/bascule/src/main.rs), quinn 0.11.9 et quinn-proto 0.11.18, comme Kyber) : ce que voit le QUIC de Kyber quand le chemin change. Il **ne simule pas** QUIC dans QUIC, la correction d'erreurs, la reprise après perte, le débit automatique, le son, les commandes ni la gigue. Il a tourné sur un Mac chargé : les arrêts sont des ordres de grandeur.
 2. **Réseau simulé en mémoire** (`server/relay/tests/direct.rs`) : le vrai relais, l'agent et le tunnel, derrière des box de toutes sortes. Rapide, joué à chaque changement.
 3. **VM Linux** (`server/relay/tests/banc-reseaux.sh`) : espaces de noms, vraies règles de NAT, `netem`, puis le **vrai Kyber**.
+
+### Mesuré le 29/12/2026
+
+Dans une VM Linux, à travers de vraies règles de NAT, 24 ms à l'aller par le relais, 7 ms d'une box à l'autre. D'abord avec une image d'essai :
+
+| Cas | Résultat |
+|---|---|
+| Box ordinaires, double NAT, IPv6 seul | direct : de 24 à 6 ms, aucune image perdue au passage |
+| Téléphone face à une box stricte, deux téléphones, UDP bloqué | relais |
+| Réseau qui gigote (8 ms) | direct : de 31 à 13 ms |
+| Coupure du direct | 164 à 169 ms d'arrêt, puis le direct revient |
+| Relais absent six secondes | l'image continue ; 0 image perdue, puis 9 dans un second essai |
+| Wi-Fi vers 4G | 152 ms d'arrêt, puis direct depuis le nouveau réseau |
+
+Puis avec **le vrai transport de Kyber** (`tools/retard-reseau/reel`, sa file bornée), image à 20 Mbit/s, 30 secondes par essai, le passage compris :
+
+| Cas | Relais seul, retard médian | Avec le direct | Arrêts de plus de 100 ms, relais puis direct |
+|---|---|---|---|
+| Réseau sain | 28,7 ms | 7,6 ms | 0, 0 |
+| Relais lointain (90 ms), cinq passages | 94 à 95 ms | 7,3 à 7,8 ms | 2 en quatre passages, 7 en cinq |
+| 0,05 % de pertes sur le direct | 26,5 ms | 25,6 ms | 0, 0 |
+| 0,5 % de pertes sur le direct | 31,0 ms | 26,9 ms | 0, 0 |
+| Coupure franche | 25,8 ms | 24,8 ms | 0, 1 |
+| Direct aux trois quarts du débit de l'image (16 secondes) | 28,6 ms | 27,0 ms | 2, 1 ; quitté après 124 ms et 8 paquets perdus |
+| Wi-Fi qui se tait 200 ms, dix fois | 30,2 ms | 8,4 ms | 8, 8 |
+
+**Ce que cela ne dit pas** : par le relais seul aussi, l'image s'est parfois arrêtée, sans perte provoquée. À 60 Mbit/s, ces arrêts sont nombreux (22 par minute par le relais), alors que la même VM tient ce débit sans tunnel : la cause reste à trouver, dans le tunnel ou dans la charge du moment. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
 
 ### Réseaux et versions
 

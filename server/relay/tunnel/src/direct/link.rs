@@ -933,7 +933,7 @@ impl Link {
             // Le relais s'allonge aussi : c'est l'appareil, ou la ligne que les
             // deux partagent ; y revenir n'arrangerait rien.
             let grown = |now: Option<Duration>, path: usize| now.map_or(Duration::ZERO, |n| n.saturating_sub(w.base[path]));
-            let slower = grown(d, DIRECT) > GROWTH && grown(r, RELAY) < grown(d, DIRECT) / 2;
+            let slower = grown(d, DIRECT) > growth(w.base) && grown(r, RELAY) < grown(d, DIRECT) / 2;
             if !w.losses.is_empty() || slower {
                 said(&format!("à l'essai, {} perdu(s), relais {r:?}, direct {d:?}, avant {:?}", w.losses.len(), w.base));
                 return Some(Ended::Worse);
@@ -953,6 +953,12 @@ impl Link {
         }
         None
     }
+}
+
+/// Ce dont le direct peut s'allonger à l'essai : 10 ms, ou le quart de ce qu'il
+/// fait gagner. Face à un relais lointain, 15 ms de plus ne valent pas un retour.
+fn growth(base: [Duration; 2]) -> Duration {
+    GROWTH.max(base[RELAY].saturating_sub(base[DIRECT]) / 4)
 }
 
 /// Au journal, sans adresse ; à l'écran dans les essais.
@@ -1038,6 +1044,13 @@ mod tests {
         assert_eq!(station.open(&p), Some(&[MARK, 1][..]));
         assert_eq!(station.open(&p), None, "rejoué");
         assert_eq!(station.open(b""), None);
+    }
+
+    #[test]
+    fn la_tolerance_suit_le_gain() {
+        assert_eq!(growth([ms(48), ms(14)]), GROWTH, "un relais ordinaire");
+        assert_eq!(growth([ms(200), ms(20)]), ms(45), "un relais lointain");
+        assert_eq!(growth([ms(10), ms(30)]), GROWTH);
     }
 
     #[test]

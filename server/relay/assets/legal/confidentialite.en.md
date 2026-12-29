@@ -50,6 +50,7 @@ We have not appointed a data protection officer: the law does not require us to.
 | Organizations: name, members and roles, groups | Managing an organization's fleet |
 | People added by email who do not have an account yet: email address, offered rights | Sending them the invitation and attaching the rights when they create their account |
 | Access tokens issued (identifier, account, device, computer, rights; valid 5 minutes) | Opening a computer; preventing a token from being used twice |
+| Screens opened in a browser: computer, account, browser identifier, session, device, IP address, dates | Checking during the session that access still holds |
 
 ### 2.4 The log
 
@@ -102,6 +103,7 @@ We do not use your data for advertising, profiling or automated decisions about 
 | Organizations, members, groups | Lifetime of the organization; a removed member disappears immediately |
 | People added without an account | `[TO DECIDE: 30 days without creating an account, then erased]` |
 | Log (security, access, rights) | **12 months** |
+| Screens opened in a browser | 15 minutes if the screen doesn't open, 9 hours otherwise |
 | Relay technical logs (IP addresses, connection times) | **A few days** (logs rotated by size) `[TO SPECIFY: maximum period in days]` |
 | Share codes | For the duration of the share; never in the logs |
 | Accounts never verified | `[TO DECIDE: 7 days]` |
@@ -166,6 +168,9 @@ The console only sets cookies needed for the service, which do not require your 
 | Trusted browser | Not asking for two-factor authentication again | 30 days |
 | Form protection | Preventing forged requests | Lifetime of the page |
 | `__Host-kn_envoi` | Completing a form that first asks you to sign in | 1 minute |
+| `__Host-kn_ecran` | Linking the opening of a computer in this browser to the page that asked for it | 5 minutes |
+| `__Host-kn_navigateur` | Recognising this browser, so a computer's host can block it | 400 days after the last opening |
+| `__Host-kybernow_ecran` (screen opened in a browser, set by the computer) | Keeping the screen open | Lifetime of the session, 8 hours at most |
 | `__Host-kybernow_guest` (sharing in a browser) | Recognising you as a guest of a share | Duration of the share `[TO CHECK]` |
 
 No audience measurement, advertising or social network cookies. The relay's pages load nothing from any other site.

@@ -546,6 +546,10 @@ async fn changement_de_reseau() {
     assert!(s.until(|w| w.is_none(), Duration::from_secs(4)).await);
     let mut seen = s.tunnel.observed().unwrap();
     timeout(Duration::from_secs(5), seen.wait_for(|a| a.is_some_and(|a| a.ip() == IpAddr::from(MOBILE)))).await.expect("nouvelle adresse").unwrap();
+    // Et la Station l'apprend du relais : c'est la seule qu'elle accepte de l'app.
+    let _stream = s.tunnel.open_stream(kybernow_tunnel::Service::KyberTcp).await.unwrap();
+    sleep(ms(200)).await;
+    assert_eq!(s.station.headers.lock().unwrap().last().unwrap().ip, IpAddr::from(MOBILE));
     s.connect().await.expect("direct depuis la 4G");
     sleep(ms(500)).await;
     let (lost, stall, _) = s.since(from);
