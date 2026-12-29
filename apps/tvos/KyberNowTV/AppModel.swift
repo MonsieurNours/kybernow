@@ -114,6 +114,8 @@ final class AppModel: ObservableObject {
     @Published var vitrineFocus: String?
     var vitrineHeader: Set<String> = []
     var vitrineTile: HomeTile?
+    var vitrineOthers = 3
+    var vitrineWindowFocus: String?
     #endif
     /// Écran où revient le test des manettes (accueil ou réglages de l'app).
     var gamepadsReturn: Screen = .home

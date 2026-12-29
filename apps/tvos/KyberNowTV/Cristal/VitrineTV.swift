@@ -57,7 +57,8 @@ enum TVVitrine {
         app.store.stationConfirm = nil
         app.allTitles = nil
         (app.vitrine, app.vitrineInstant, app.vitrineBanner, app.vitrineState, app.vitrineFocus) = (nil, nil, nil, nil, nil)
-        (TVVitrineState.source, TVVitrineState.query) = ("", "")
+        (TVVitrineState.source, TVVitrineState.query, TVVitrineState.list) = ("", "", 0)
+        app.vitrineWindowFocus = nil
         app.vitrineHeader = ["join", "ecran"]
         app.homePage = .home
         app.hideNotice()
@@ -81,10 +82,15 @@ enum TVVitrine {
         func cover(_ key: String) { app.vitrineFocus = "ti-\(key)" }
         func session(_ page: StagePage, titles: Bool = false, beam: Double = 0) -> Int {
             app.vitrine = AppModel.VitrinePage(page: page, titles: titles, journey: !id.hasPrefix("tv."))
+            app.stage.sessionBegins()
             if beam > 0 { app.stage.driver.block.pose(beam: beam, opening: 0) }
             return 600
         }
         pick("main")
+        // Les quatre ordinateurs de la planche, dans son ordre ; aucune console d'un essai passé.
+        let keys = ["main", "studio", "attic", "montage"]
+        app.store.hosts.filter { h in !keys.contains { d.id($0) == h.id } }.forEach { app.store.remove($0) }
+        app.playstation.demoSet(consoles: [], accounts: [], pairings: [:], found: [:], away: nil)
         let french = LanguageChoice.effective == "fr"
         app.vitrineTile = HomeTile(id: "ps5", kind: .console, name: french ? "PS5 du salon" : "Living-room PS5", state: french ? "En veille" : "In rest mode", dot: .waiting, tint: .rubis, picture: d.image("v-jeu2.webp")) {}
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
@@ -114,16 +120,17 @@ enum TVVitrine {
             app.store.setDemoWake(d.id("attic"), waking: false, unanswered: true, by: d.name("studio"))
         case "tv.favori":
             if let t = app.titles.ordered(d.id("main")).first(where: { $0.id == "col" }) { app.titles.toggleFavorite(t, of: d.id("main")) }
-            cover("quin")
+            cover("col")
             app.show(Ecran.link("titles.mis", ["t": "Col de Minuit"]), icon: .etoile)
         case "tv.tout", "tv.tout.bas", "tv.tout.source", "tv.tout.recherche", "tv.tout.rien":
             switch id {
-            case "tv.tout.bas": cover("veilleuse")
-            case "tv.tout.source": TVVitrineState.source = "steam"; app.vitrineFocus = "src-steam"
-            case "tv.tout.recherche": TVVitrineState.query = "col"; app.vitrineFocus = "q"
-            case "tv.tout.rien": TVVitrineState.query = "zzz"; app.vitrineFocus = "q"
+            case "tv.tout.bas": app.vitrineWindowFocus = "ti-veilleuse"; TVVitrineState.list = 65
+            case "tv.tout.source": TVVitrineState.source = "steam"; app.vitrineWindowFocus = "src-steam"
+            case "tv.tout.recherche": TVVitrineState.query = "col"; app.vitrineWindowFocus = "q"
+            case "tv.tout.rien": TVVitrineState.query = "zzz"; app.vitrineWindowFocus = "q"
             default: break
             }
+            app.vitrineFocus = "tout"
             app.allTitles = d.id("main")
             return 1200
         case "tv.connexion": return session(.steps(steps(name, .connecting)), titles: true, beam: 1 / 3)
@@ -209,6 +216,7 @@ enum TVVitrine {
 enum TVVitrineState {
     nonisolated(unsafe) static var source = ""
     nonisolated(unsafe) static var query = ""
+    nonisolated(unsafe) static var list: CGFloat = 0
 }
 
 extension AppModel {

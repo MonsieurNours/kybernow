@@ -94,9 +94,9 @@ struct TVHome: View {
                 welcome.showIfNeeded()
             }
             #if DEBUG
-            .onChange(of: app.vitrineFocus, initial: true) { _, id in
+            .onChange(of: "\(app.vitrineFocus ?? "")|\(main(hero))|\(board.index)|\(app.vitrineInstant ?? 0)", initial: true) { _, _ in
                 guard TVVitrine.on else { return }
-                tv.shown = id ?? main(hero)
+                tv.shown = app.vitrineFocus ?? main(hero)
                 (state.level, state.title, state.shift, state.deep) = (0, nil, 0, false)
                 focused(tv.shown!, true, hero: hero, place: place)
             }
@@ -149,7 +149,7 @@ struct TVHome: View {
     private var tiles: [HomeTile] {
         let all = board.items.enumerated().filter { $0.offset != board.index }.map { board.tile($0.element) }
         #if DEBUG
-        if let t = app.vitrineTile { return all + [t] }
+        if let t = app.vitrineTile { return all.prefix(app.vitrineOthers) + [t] }
         #endif
         return all
     }

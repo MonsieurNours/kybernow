@@ -190,9 +190,9 @@ struct TVTitle: View {
             }
             .scaleEffect(on ? (large ? 1.05 : 1.075) : 1)
             .animation(KN.Motion.tvFocus, value: on)
-            .zIndex(on ? 2 : 0)
         }
         .accessibilityLabel(Text(verbatim: [large && resumes ? Ecran.link("titles.reprendre") : nil, title.name, favorite ? Ecran.link("titles.favori") : nil].compactMap { $0 }.joined(separator: ", ")))
+        .modifier(TVFront(id: "ti-\(title.id)"))
         .modifier(TVStarAction(name: Ecran.link(favorite ? "titles.retirer" : "titles.mettre", ["t": title.name]), star: star))
     }
 
@@ -274,7 +274,7 @@ struct TVAllTitles: View {
     @State private var source = ""
     @State private var query = ""
     @State private var tv = TVFocus()
-    @State private var asked = false
+    @State private var position = ScrollPosition()
     @FocusState private var focus: String?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -283,7 +283,9 @@ struct TVAllTitles: View {
     private var sources: [(id: String, name: String)] {
         var out: [(String, String)] = []
         for t in all where !out.contains(where: { $0.0 == t.origin }) { out.append((t.origin, t.source)) }
-        return out
+        // Les magasins toujours dans le même ordre ; les apps à la fin.
+        let order = ["steam", "epic", "gog", "ubisoft", "app"]
+        return out.sorted { (order.firstIndex(of: $0.0) ?? 4) < (order.firstIndex(of: $1.0) ?? 4) }
     }
     private var found: [GameTitle] {
         func flat(_ s: String) -> String { s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current) }
@@ -296,10 +298,10 @@ struct TVAllTitles: View {
         ZStack(alignment: .topLeading) {
             KN.color(0x05070A, 0.62).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
+                HStack {
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .title(50, leading: 1.06), maxLines: 1).accessibilityAddTraits(.isHeader)
-                        KNText("\(host.name) · \(Ecran.link(shown.count == 1 ? "titles.countOne" : "titles.count", ["x": "\(shown.count)"]))", .body(28), color: kn.muted, maxLines: 1)
+                        KNText("\(host.name) · \(Ecran.link(shown.count == 1 ? "titles.countOne" : "titles.count", ["x": "\(shown.count)"]))", .body(28), color: kn.muted, maxLines: 1).padding(.top, 3 * u)
                     }
                     Spacer(minLength: 40 * u)
                     search
@@ -335,7 +337,8 @@ struct TVAllTitles: View {
         .onAppear {
             guard TVVitrine.on else { return }
             (source, query) = (TVVitrineState.source, TVVitrineState.query)
-            tv.shown = app.vitrineFocus ?? "ti-\(all.first?.id ?? "")"
+            position.scrollTo(y: TVVitrineState.list)
+            tv.shown = app.vitrineWindowFocus ?? "ti-\(all.first?.id ?? "")"
         }
         #endif
     }
@@ -368,6 +371,7 @@ struct TVAllTitles: View {
             if let note = titles.note(host.id) { KNText(note, .body(24), color: kn.muted).padding(.horizontal, 56 * u) }
         }
         .scrollIndicators(.hidden)
+        .scrollPosition($position)
         .padding(.horizontal, -56 * u).padding(.top, 10 * u).padding(.bottom, 78 * u)
         .focusSection()
     }
@@ -412,6 +416,6 @@ struct TVField: View {
         .background { r.fill(kn.band).overlay { r.strokeBorder(bad ? kn.bad : kn.lineStrong, lineWidth: bad ? 2 : 1) } }
         .overlay { if on { RoundedRectangle(cornerRadius: 18 * u, style: .circular).strokeBorder(KN.color(0xE3EDF0), lineWidth: 4 * u).padding(-8 * u) } }
         .clipShape(Rectangle().inset(by: -10 * u))
-        .onChange(of: mine) { _, on in page.changed(id, on) }
+        .onChange(of: mine) { _, on in page.moved(id, on) }
     }
 }

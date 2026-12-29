@@ -11,6 +11,12 @@ import SwiftUI
 @Observable final class TVFocus {
     /// L'élément qui a le focus, prévenu par lui-même : la page se décale, la légende change.
     @ObservationIgnored var changed: (String, Bool) -> Void = { _, _ in }
+    /// Celui qui l'a : dessiné devant ses voisins, son ombre avec lui.
+    private(set) var current: String?
+    func moved(_ id: String, _ on: Bool) {
+        if on { current = id } else if current == id { current = nil }
+        changed(id, on)
+    }
     /// Ce qui est montré a changé sans la personne : une demi-seconde sans rien prendre.
     @ObservationIgnored private var quiet = Date.distantPast
     func settles() { quiet = Date().addingTimeInterval(0.5) }
@@ -90,9 +96,16 @@ struct TVPress<Label: View>: View {
         @Environment(\.tvFocus) private var page
         var body: some View {
             label(page.shown.map { $0 == id } ?? focused)
-                .onChange(of: focused) { _, on in page.changed(id, on) }
+                .onChange(of: focused) { _, on in page.moved(id, on) }
         }
     }
+}
+
+/// Devant ses voisins quand il a le focus.
+struct TVFront: ViewModifier {
+    let id: String
+    @Environment(\.tvFocus) private var page
+    func body(content: Content) -> some View { content.zIndex((page.shown ?? page.current) == id ? 2 : 0) }
 }
 
 /// Une page n'est jamais sans focus : à son arrivée, et à chaque fois que
@@ -221,7 +234,7 @@ struct TVKey: View {
             .overlay {
                 switch sign {
                 case .ok: dot
-                case .hold: dot.overlay { Circle().stroke(kn.muted, lineWidth: 2 * u).padding(-5 * u) }
+                case .hold: dot.background { Circle().fill(KN.color(0x05070A)).padding(-4 * u) }.overlay { Circle().stroke(kn.muted, lineWidth: 2 * u).padding(-5 * u) }
                 case let .icon(i): KNIcon(i, side: KNIcon.side(for: 20) * u, color: kn.muted)
                 }
             }
