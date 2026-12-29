@@ -892,7 +892,7 @@ diff --git a/kyproto/src/picture_queue.rs b/kyproto/src/picture_queue.rs
 new file mode 100644
 --- /dev/null
 +++ b/kyproto/src/picture_queue.rs
-@@ -0,0 +1,692 @@
+@@ -0,0 +1,696 @@
 +// Project Kyber: picture_queue.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -1284,8 +1284,8 @@ new file mode 100644
 +pub(crate) struct Gate {
 +    /// More waits than quinn may hold.
 +    behind: bool,
-+    /// Something else was given its turn.
-+    gave_way: bool,
++    /// Something else has its turn, until the wake asked for.
++    gives_way: bool,
 +}
 +
 +#[derive(Debug, PartialEq, Eq)]
@@ -1299,9 +1299,16 @@ new file mode 100644
 +}
 +
 +impl Gate {
-+    /// `queued`: bytes in quinn's queue; `burst`: what it may hold;
-+    /// `give_way`: whether something else than the picture is due.
-+    pub(crate) fn room(&mut self, queued: usize, burst: usize, give_way: impl FnOnce() -> bool) -> Room {
++    /// `queued`: bytes in quinn's queue; `burst`: what it may hold; `woken`:
++    /// the wake asked for came (not a frame more); `give_way`: whether
++    /// something else than the picture is due.
++    pub(crate) fn room(
++        &mut self,
++        queued: usize,
++        burst: usize,
++        woken: bool,
++        give_way: impl FnOnce() -> bool,
++    ) -> Room {
 +        if !self.behind {
 +            if queued < burst {
 +                return Room::Bytes(burst - queued);
@@ -1311,12 +1318,8 @@ new file mode 100644
 +        if queued > 0 {
 +            return Room::AfterSent(queued);
 +        }
-+        if !self.gave_way && give_way() {
-+            self.gave_way = true;
-+            return Room::AfterAck;
-+        }
-+        self.gave_way = false;
-+        Room::Bytes(burst)
++        self.gives_way = if self.gives_way { !woken } else { give_way() };
++        if self.gives_way { Room::AfterAck } else { Room::Bytes(burst) }
 +    }
 +
 +    /// The room given was used; `more`: frames still wait.
@@ -1572,24 +1575,25 @@ new file mode 100644
 +    fn quinn_holds_a_burst_at_most_and_gives_way() {
 +        let mut g = Gate::default();
 +        // A healthy path: as much as fits, at once.
-+        assert_eq!(g.room(0, 1000, || panic!()), Room::Bytes(1000));
++        assert_eq!(g.room(0, 1000, false, || panic!()), Room::Bytes(1000));
 +        g.used(false);
-+        assert_eq!(g.room(400, 1000, || panic!()), Room::Bytes(600));
++        assert_eq!(g.room(400, 1000, false, || panic!()), Room::Bytes(600));
 +        g.used(true);
 +        // Behind: by whole bursts, once the last one left, and what else was
 +        // to leave had its turn.
-+        assert_eq!(g.room(300, 1000, || panic!()), Room::AfterSent(300));
-+        assert_eq!(g.room(0, 1000, || true), Room::AfterAck);
-+        assert_eq!(g.room(0, 1000, || panic!("one turn")), Room::Bytes(1000));
++        assert_eq!(g.room(300, 1000, false, || panic!()), Room::AfterSent(300));
++        assert_eq!(g.room(0, 1000, true, || true), Room::AfterAck);
++        assert_eq!(g.room(0, 1000, false, || panic!()), Room::AfterAck, "a frame more is no reason");
++        assert_eq!(g.room(0, 1000, true, || panic!("one turn")), Room::Bytes(1000));
 +        g.used(true);
-+        assert_eq!(g.room(0, 1000, || false), Room::Bytes(1000));
++        assert_eq!(g.room(0, 1000, true, || false), Room::Bytes(1000));
 +    }
 +}
 diff --git a/kyproto/src/pictures.rs b/kyproto/src/pictures.rs
 new file mode 100644
 --- /dev/null
 +++ b/kyproto/src/pictures.rs
-@@ -0,0 +1,244 @@
+@@ -0,0 +1,259 @@
 +// Project Kyber: pictures.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -1647,8 +1651,10 @@ new file mode 100644
 +    /// Held while sending: the datagrams of a frame keep their order. The
 +    /// calls to quinn it covers never wait.
 +    state: Mutex<State>,
-+    /// What waits can go, or something waits.
++    /// What waits can go.
 +    wake: KyArc<Notify>,
++    /// Something waits.
++    waits: Notify,
 +    skips: broadcast::Sender<PictureSkip>,
 +}
 +
@@ -1680,6 +1686,7 @@ new file mode 100644
 +                told: 0,
 +            }),
 +            wake,
++            waits: Notify::new(),
 +            skips,
 +        }
 +    }
@@ -1732,9 +1739,9 @@ new file mode 100644
 +        }
 +        let mut state = self.state.lock().await;
 +        state.queue.push(self.now(), info, datagrams);
-+        if let Next::Wake = self.hand_over(&mut state).await? {
-+            // `run` takes over; its first look sets what wakes it.
-+            self.wake.notify_one();
++        if let Next::Wake = self.hand_over(&mut state, false).await? {
++            // `run` takes over.
++            self.waits.notify_one();
 +        }
 +        Ok(())
 +    }
@@ -1744,13 +1751,18 @@ new file mode 100644
 +        if !self.bounded() {
 +            return;
 +        }
++        let mut waits = false;
 +        loop {
-+            let next = self.hand_over(&mut *self.state.lock().await).await;
++            if waits {
++                let _ = runtime::timeout(LOOK_AGAIN, self.wake.notified()).await;
++            } else {
++                self.waits.notified().await;
++                waits = true;
++                continue;
++            }
++            let next = self.hand_over(&mut *self.state.lock().await, true).await;
 +            match next {
-+                Ok(Next::Frame) => self.wake.notified().await,
-+                Ok(Next::Wake) => {
-+                    let _ = runtime::timeout(LOOK_AGAIN, self.wake.notified()).await;
-+                }
++                Ok(next) => waits = matches!(next, Next::Wake),
 +                // The connection is over: its frames' senders see it too.
 +                Err(err) => {
 +                    info!("Picture queue ended: {err}");
@@ -1760,7 +1772,12 @@ new file mode 100644
 +        }
 +    }
 +
-+    async fn hand_over(&self, state: &mut State) -> Result<Next, SendDatagramError> {
++    /// `woken`: by what was waited for, not by a new frame.
++    async fn hand_over(
++        &self,
++        state: &mut State,
++        mut woken: bool,
++    ) -> Result<Next, SendDatagramError> {
 +        let Some(flow) = self.conn.flow() else {
 +            return Ok(Next::Frame);
 +        };
@@ -1771,7 +1788,9 @@ new file mode 100644
 +                return Ok(Next::Frame);
 +            }
 +            let queued = self.conn.datagrams_queued();
-+            let mut room = match state.gate.room(queued, flow.burst(), || flow.give_way()) {
++            let gate = state.gate.room(queued, flow.burst(), woken, || flow.give_way());
++            woken = false;
++            let mut room = match gate {
 +                Room::Bytes(room) => room as i64,
 +                Room::AfterSent(bytes) => {
 +                    flow.wake_after(bytes);

@@ -69,6 +69,7 @@ cargo run --release -- [clé=valeur…]
   duree=60 graines=5 trace=0";
 
 fn main() {
+    #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "aide" || a == "--help" || !a.contains('=')) {

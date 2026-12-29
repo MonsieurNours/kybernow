@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque};
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -140,9 +141,10 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
     let woken = Arc::new(std::sync::atomic::AtomicBool::new(false));
     if mode.bounded() {
         let woken = woken.clone();
-        flow.set_waker(move || woken.store(true, std::sync::atomic::Ordering::Relaxed));
+        flow.set_waker(move || woken.store(true, Relaxed));
     }
     let mut look_again: Option<Instant> = None;
+    let mut pushed = false;
     let mut room_when_empty = 0usize;
     let mut control_sent: VecDeque<Instant> = VecDeque::new();
     let mut sound_sent: Vec<Instant> = vec![];
@@ -174,9 +176,11 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
         if mode.bounded()
             && links[0].up
             && !queue.is_empty()
-            && (woken.swap(false, std::sync::atomic::Ordering::Relaxed) || look_again.is_some_and(|t| t <= now))
+            && (pushed || woken.load(Relaxed) || look_again.is_some_and(|t| t <= now))
         {
-            look_again = hand_over(&mut links[0], &mut queue, &mut gate, &flow, room_when_empty, now - start)
+            let by_wake = woken.swap(false, Relaxed) || look_again.is_some_and(|t| t <= now);
+            pushed = false;
+            look_again = hand_over(&mut links[0], &mut queue, &mut gate, &flow, room_when_empty, now - start, by_wake)
                 .then_some(now + Duration::from_millis(20));
         }
 
@@ -241,7 +245,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                 }
             }
         }
-        if mode.bounded() && !queue.is_empty() && woken.load(std::sync::atomic::Ordering::Relaxed) {
+        if mode.bounded() && !queue.is_empty() && woken.load(Relaxed) {
             continue; // la file reprend la main
         }
 
@@ -374,7 +378,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                             let bytes = datagrams.iter().map(Vec::len).sum();
                             flow.set_offered(if mode == Mode::After { queue.offer(now - start, bytes) } else { 0 });
                             queue.push(now - start, info, datagrams.into_iter().map(Bytes::from).collect());
-                            woken.store(true, std::sync::atomic::Ordering::Relaxed);
+                            pushed = true;
                         } else {
                             for d in datagrams {
                                 let _ = conn.datagrams().send(Bytes::from(d), true);
@@ -526,6 +530,7 @@ fn hand_over(
     flow: &Flow,
     room_when_empty: usize,
     now: Duration,
+    mut woken: bool,
 ) -> bool {
     let conn = &mut link.station_conn.as_mut().unwrap().1;
     loop {
@@ -534,7 +539,9 @@ fn hand_over(
             return false;
         }
         let queued = room_when_empty - conn.datagrams().send_buffer_space();
-        let mut room = match gate.room(queued, flow.burst(), || flow.give_way()) {
+        let gate_says = gate.room(queued, flow.burst(), woken, || flow.give_way());
+        woken = false;
+        let mut room = match gate_says {
             Room::Bytes(room) => room as i64,
             Room::AfterSent(bytes) => {
                 flow.wake_after(bytes);

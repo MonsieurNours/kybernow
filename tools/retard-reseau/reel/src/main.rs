@@ -2,7 +2,7 @@
 //! la Station envoie une image synthétique, du son et du contrôle, l'app mesure
 //! (../README.md). Les deux sont sur la même machine, donc à la même horloge ;
 //! le réseau entre eux est celui du système (`netem`).
-#![allow(dead_code)]
+#![allow(dead_code, deprecated)]
 
 #[path = "../../../../apps/core/src/adaptive.rs"]
 mod adaptive;

@@ -39,6 +39,7 @@ KyberNow brings together three products:
 | `docs/archives/` | Dated records, which do not describe the current state: reference prototype and its results (19 October 2026), audit and requested measurements (20 October 2026), proposals on HDR, Apple TV latency and app at start (22 October 2026; the audit and proposals are in French only) |
 | `tools/latency/` | Latency of a session (stages of the chain) |
 | `tools/banc/` | Measurement bench: screen-to-screen latency, network shaper, trace recording and replay, report comparing two versions, see [docs/banc-de-mesure.en.md](docs/banc-de-mesure.en.md) |
+| `tools/retard-reseau/` | Picture delay on an imperfect network: simulation and bench of the real transport, see [its README](tools/retard-reseau/README.en.md) |
 
 Documentation exists in French (`*.md`, the source) and in English (`*.en.md`, next to each French file); every change updates both in the same commit. It describes the project as it is; history lives in `CHANGELOG.md` and in git, planned work in `ROADMAP.md`. Writing rules: [docs/i18n.en.md](docs/i18n.en.md#documentation).
 

@@ -48,6 +48,12 @@ la plus récente qu'il a envoyée jusque-là). La demande de l'app (étape 2)
 reste le filet de sécurité, pour une app ou une Station sans canal de
 retour, et une session à plusieurs écrans.
 
+**Images sautées sur l'ordinateur** ([file-de-l-image.md](file-de-l-image.md),
+correctif 0101) : quand le réseau ne suit plus, la Station saute les images en
+retard et demande elle-même la réparation, depuis la dernière image partie. Les
+images qui en dépendent ne partent pas : la première que l'app reçoit ensuite
+est celle qui répare.
+
 Plusieurs demandes avant l'image suivante (plusieurs apps sur une image
 partagée) : la plus ancienne l'emporte, elle répare tout le monde. La même
 perte signalée deux fois (canal de retour, puis l'app) : la seconde demande,
