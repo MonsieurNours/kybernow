@@ -1482,10 +1482,13 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     /// Mac : cet écran n'affiche plus ce qu'on lui envoie, ou on réessaie.
-    public func setScreenStuck(_ stuck: Bool, screen: Int) {
+    /// `rearm` : ce n'était pas une panne (l'écran dort…), ou la personne réessaie ; la surveillance repart entière.
+    public func setScreenStuck(_ stuck: Bool, screen: Int, rearm: Bool = false) {
         lock.lock()
         if stuck { stuckScreens.insert(screen) } else { stuckScreens.remove(screen) }
+        let renderers = rearm ? videos.filter { streamScreens[$0.key] == screen }.map(\.value.renderer) : []
         lock.unlock()
+        renderers.forEach { $0.rearmStuck() }
         updatePauses()
     }
 

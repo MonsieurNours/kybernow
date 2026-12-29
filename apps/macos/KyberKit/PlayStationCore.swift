@@ -428,12 +428,15 @@ public final class PlayStationPlay: @unchecked Sendable {
     private var stuckCall: (() -> Void)?
     private var stuck = false
 
-    public func setStuck(_ on: Bool) {
+    public func setStuck(_ on: Bool, rearm: Bool = false) {
         lock.lock()
         stuck = on
         let renderers = videos.values.map(\.renderer)
         lock.unlock()
-        for r in renderers where r.paused != on { r.paused = on }
+        for r in renderers {
+            if rearm { r.rearmStuck() }
+            if r.paused != on { r.paused = on }
+        }
     }
     #endif
 

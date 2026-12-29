@@ -4,7 +4,7 @@
 //
 //   surimpression --verifie                    règles d'arrêt seules, aucune fenêtre
 //   surimpression --liste                      écrans branchés, aucune fenêtre
-//   surimpression --mode verre-anime --ecran 5 --accord
+//   surimpression --mode temoin --ecran 5 --accord
 //
 // Une fenêtre couvre l'écran nommé : jamais sans l'accord de la personne qui
 // s'en sert (`--accord`). L'essai ne change aucun réglage d'écran. Il s'arrête
@@ -20,8 +20,15 @@ import SwiftUI
 struct Judge {
     /// Rien de montré depuis tant de secondes alors que des images partent.
     static let silence = 0.25
-    /// Les lignes de WindowServer qui ont précédé ou accompagné le blocage du 29/12/2026.
-    static let signs = ["Invalid actual_host_time", "timed out fence", "has become stuck", "failed set_cursor_surface"]
+    /// WindowServer dit l'écran bloqué : arrêt, toujours.
+    static let fatal = "has become stuck"
+    /// Les lignes qui ont précédé ou accompagné le blocage du 29/12/2026. Comptées ; elles
+    /// n'arrêtent l'essai que si la vidéo seule (`temoin`) ne les produit pas.
+    static let signs = ["Invalid actual_host_time", "timed out fence", "failed set_cursor_surface"]
+    /// Celles que `temoin` a déjà montrées sur cet écran, ou toutes pendant `temoin`.
+    var normal: Set<String> = []
+    /// L'écran essayé, comme l'écrit le journal (« 0x5 ») ; vide : tous.
+    var display = ""
 
     let start: Double
     var lastShown: Double
@@ -34,9 +41,12 @@ struct Judge {
     mutating func sent() { sentSince += 1 }
     mutating func shown(at t: Double) { if t > lastShown { lastShown = t; sentSince = 0 } }
     mutating func log(_ line: String) {
+        if line.contains(Self.fatal) { counts[Self.fatal, default: 0] += 1; return stop("WindowServer : \(Self.fatal)") }
         for s in Self.signs where line.contains(s) {
+            // L'horloge d'un autre écran n'est pas la nôtre ; les autres lignes ne nomment pas le leur.
+            if line.contains("display: 0x"), !display.isEmpty, !line.contains("display: \(display) ") { continue }
             counts[s, default: 0] += 1
-            stop("WindowServer : \(s)")
+            if !normal.contains(s) { stop("WindowServer : \(s), absent de la vidéo seule") }
         }
     }
     /// La première seconde ne compte pas : la fenêtre s'installe.
@@ -63,8 +73,17 @@ func verify() -> Never {
     var d = Judge(start: 0)
     d.log("Display 4 swap brightness: 485.839")
     expect(d.reason == nil, "ligne ordinaire du système : pas d'arrêt")
-    d.log("Invalid actual_host_time received from display: 0x5")
-    expect(d.reason != nil && d.counts.count == 1, "horloge de l'écran déréglée : arrêt")
+    d.display = "0x5"
+    d.log("Invalid actual_host_time received from display: 0x4  new time: 1")
+    expect(d.reason == nil && d.counts.isEmpty, "l'horloge d'un autre écran ne compte pas")
+    d.log("Invalid actual_host_time received from display: 0x5  new time: 1")
+    expect(d.reason != nil && d.counts.count == 1, "horloge de cet écran déréglée, absente de la vidéo seule : arrêt")
+    var e = Judge(start: 0)
+    e.normal = ["Invalid actual_host_time"]
+    e.log("Invalid actual_host_time received from display: 0x5  new time: 1")
+    expect(e.reason == nil && e.counts["Invalid actual_host_time"] == 1, "déjà là avec la vidéo seule : comptée, sans arrêt")
+    e.log("[ Watchdog ] display 5 has become stuck after 10.00198s")
+    expect(e.reason != nil, "écran dit bloqué : arrêt, toujours")
     print(failures == 0 ? "surimpression : tout est bon" : "surimpression : \(failures) échec(s)")
     exit(failures == 0 ? 0 : 1)
 }
@@ -270,6 +289,9 @@ final class Trial: NSObject {
     init(_ mode: Mode, _ screen: NSScreen, seconds: Double, rate: Double, beat: Double) throws {
         (self.mode, self.screen, self.seconds, self.rate, self.beat) = (mode, screen, seconds, rate, beat)
         film = try Film()
+        // Pendant `temoin`, tout se compte et rien n'arrête, sauf un écran bloqué ou muet.
+        let known = Set((option("--normal") ?? "").split(separator: ",").map(String.init))
+        film.with { $0.normal = mode == .temoin ? Set(Judge.signs) : known; $0.display = "0x" + String(id(screen), radix: 16) }
         film.scan = 1000 / Double(max(1, screen.maximumFramesPerSecond))
     }
 
@@ -316,7 +338,11 @@ final class Trial: NSObject {
         box.addSubview(picture)
         build(in: box)
         window = w
-        film.with { $0 = Judge(start: CACurrentMediaTime()) }
+        film.with { j in
+            let (normal, display) = (j.normal, j.display)
+            j = Judge(start: CACurrentMediaTime())
+            (j.normal, j.display) = (normal, display)
+        }
         w.orderFrontRegardless()
         let l = picture.displayLink(target: self, selector: #selector(refreshed))
         l.add(to: .main, forMode: .common)
@@ -443,6 +469,7 @@ final class Trial: NSObject {
         print("\(mode.rawValue) (\(mode.says)) : \(turns) ouvertures et fermetures, \(refreshes) rafraîchissements lus, \(missed) ratés, plus long trou \(String(format: "%.1f", longest * 1000)) ms")
         print(film.report())
         for (k, n) in counts.sorted(by: { $0.key < $1.key }) { print("WindowServer, \(k) : \(n)") }
+        print("NORMAL=" + counts.keys.sorted().joined(separator: ","))
         exit(stopped ? 1 : 0)
     }
 }
@@ -545,7 +572,7 @@ MainActor.assumeIsolated {
     }
     guard let mode = option("--mode").flatMap(Mode.init(rawValue:)), let wanted = option("--ecran").flatMap(UInt32.init),
           let screen = NSScreen.screens.first(where: { id($0) == wanted }) else {
-        print("surimpression --mode <mode> --ecran <numéro> --accord [--secondes 8] [--images 120] [--rythme 1]")
+        print("surimpression --mode <mode> --ecran <numéro> --accord [--secondes 8] [--images 60] [--rythme 1]")
         for m in Mode.allCases { print("  \(m.rawValue) : \(m.says)") }
         exit(2)
     }
@@ -553,11 +580,16 @@ MainActor.assumeIsolated {
         print("Une fenêtre va couvrir l'écran \(wanted) : ajoutez --accord une fois l'accord de son utilisateur obtenu.")
         exit(2)
     }
+    // Cette app règle elle aussi les écrans : elle fausserait l'essai, et a touché l'écran central le 29/12.
+    guard NSRunningApplication.runningApplications(withBundleIdentifier: "pro.betterdisplay.BetterDisplay").isEmpty else {
+        print("BetterDisplay est ouvert : à quitter avant l'essai.")
+        exit(2)
+    }
     let seconds = min(30, max(2, option("--secondes").flatMap(Double.init) ?? 8))
     print("écran \(wanted) : \(Int(screen.frame.width)) × \(Int(screen.frame.height)) points, \(cadence(screen)) ; \(mode.rawValue), \(Int(seconds)) s au plus")
     NSApplication.shared.setActivationPolicy(.accessory)
     do {
-        let trial = try Trial(mode, screen, seconds: seconds, rate: min(240, max(10, option("--images").flatMap(Double.init) ?? 120)),
+        let trial = try Trial(mode, screen, seconds: seconds, rate: min(240, max(10, option("--images").flatMap(Double.init) ?? 60)),
                               beat: min(5, max(0.2, option("--rythme").flatMap(Double.init) ?? 1)))
         trial.begin()
         withExtendedLifetime(trial) { NSApplication.shared.run() }

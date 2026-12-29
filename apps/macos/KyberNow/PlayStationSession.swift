@@ -331,7 +331,9 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func toggleFullScreen() {
-        window?.toggleFullScreen(nil)
+        // Encore en transition : un second appui n'en ajoute pas une autre.
+        guard let window, !FullScreenLine.shared.holds(window) else { return }
+        if window.styleMask.contains(.fullScreen) { FullScreenLine.shared.leave(window) } else { FullScreenLine.shared.enter(window) }
     }
 
     /// « Prendre la souris » / « Rendre la souris » (⌃⌥⌘M).
@@ -735,19 +737,15 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         streamView.detach()
         // En plein écran : sortie d'abord (sinon un espace noir reste), puis
         // fermeture ; 3 s au plus. La session se retient jusque-là.
-        if let window, window.styleMask.contains(.fullScreen) {
-            closingWindow = { self.dropWindow() }
-            window.toggleFullScreen(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.dropWindow() }
+        if let window, window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window) {
+            FullScreenLine.shared.leave(window) { self.dropWindow() }
         } else {
             dropWindow()
         }
     }
 
     /// Une fois sortie du plein écran (ou tout de suite) : fenêtre fermée, fin dite.
-    private var closingWindow: (() -> Void)?
     private func dropWindow() {
-        closingWindow = nil
         guard let window else { return }
         self.window = nil
         window.delegate = nil
@@ -761,8 +759,9 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
 
     /// Rien ne s'affiche depuis 2 s : comme pour un ordinateur (EcranRegles.swift).
     private func screenStuck() {
-        guard phase == .streaming, let window, ScreenState.now(window).verdict == .stop else {
-            play?.setStuck(false)
+        let verdict = window.map { ScreenState.now($0).verdict }
+        guard phase == .streaming, let window, verdict == .stop else {
+            play?.setStuck(false, rearm: verdict == .wait)
             return
         }
         KyberLog.app.error("console : rien d'affiché en 2 s (\(OverlayLog.place(window), privacy: .public)), plus d'image, sortie du plein écran")
@@ -798,7 +797,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             isFullScreen = true
             onFullScreen(true)
             // Repassée en plein écran : on réessaie.
-            if stuck { stuck = false; play?.setStuck(false) }
+            if stuck { stuck = false; play?.setStuck(false, rearm: true) }
         }
     }
 
@@ -806,7 +805,6 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         MainActor.assumeIsolated {
             isFullScreen = false
             onFullScreen(false)
-            closingWindow?()
         }
     }
 

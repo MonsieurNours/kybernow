@@ -1300,7 +1300,7 @@ final class SessionController: NSObject, ObservableObject {
             KyberLog.app.notice("écran \(index) : de nouveau en plein écran, l'image reprend")
             surface.backdrop.message = nil
             surface.backdrop.isHidden = true
-            engine?.setScreenStuck(false, screen: index)
+            engine?.setScreenStuck(false, screen: index, rearm: true)
             engine?.refreshScreen(index)
         }
         guard multiScreen, let index = deviceIndex(of: surface) else { return }
@@ -1319,7 +1319,7 @@ final class SessionController: NSObject, ObservableObject {
         let found = multiScreen ? surface(forDevice: index) : mainSurface
         let window = found?.window, state = window.map { ScreenState.now($0) }
         guard phase == .streaming, let surface = found, let window, let state, state.verdict == .stop else {
-            engine?.setScreenStuck(false, screen: index)
+            engine?.setScreenStuck(false, screen: index, rearm: state?.verdict == .wait)
             if state?.verdict == .redraw { engine?.refreshScreen(index) }
             return
         }
