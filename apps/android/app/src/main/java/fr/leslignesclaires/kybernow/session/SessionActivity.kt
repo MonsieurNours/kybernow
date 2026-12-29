@@ -661,6 +661,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // « Stylet : Pression / Souris » de cet ordinateur (« Pression » pour un invité ou un emprunt) : dit au cœur juste
         // après le départ, qui le garde pour chaque chaîne d'entrées de la session.
         Native.sessionSetPenMode(handle, host.settings.pen)
+        // « Manette vue par les jeux » de cet ordinateur ; « Auto » pour un invité ou un emprunt, qui ne la règlent pas.
+        Native.setPadView(handle, host.settings.padView)
         // Micro retenu allumé pour cet ordinateur : dit au cœur juste après le départ ; l'autorisation perdue entre-temps
         // (« Seulement cette fois ») est redemandée, sans avis à l'arrivée.
         if (ui.micChoice) {
@@ -1337,6 +1339,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(cb) }.isSuccess) linkWatch = cb
     }
 
+    override fun padChoice(): String? = if (handle != 0L) runCatching { Native.padChoice(handle) }.getOrNull() else null
+
     override fun retestAuto() {
         if (!hostSession) return
         app.autoTestAfterSession(host.id)
@@ -1356,6 +1360,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (now.codec != was.codec) { runCatching { Native.decoderForget() }; hevcInstead = false; ui.pyroChosen = now.codec == "pyrowave" }
         haptics.level = now.padHaptics
         if (now.autoKeyboard != was.autoKeyboard) Native.sessionSetAutoKeyboard(handle, now.autoKeyboard)
+        // La manette se reconnecte un instant.
+        if (now.padView != was.padView) Native.setPadView(handle, now.padView)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
         if (now.codec != was.codec || now.mbps != was.mbps || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
     }
