@@ -65,7 +65,8 @@ final class ConsoleSheets: ObservableObject {
     func go(_ p: Pair, back: Bool = false) { (self.back, error) = (back, nil); if p == .code { code = "" }; pair = p }
     func take(_ a: PSNAccount) { account = a; go(.code) }
     /// Le choix du compte, ou celui de Sony quand il n'y en a pas d'autre.
-    func other() { go(free.isEmpty ? .sony : .which, back: true) }
+    /// Pas pendant l'envoi du code : la console répondrait pour un autre compte que celui affiché.
+    func other() { guard !busy else { return }; go(free.isEmpty ? .sony : .which, back: true) }
     func closePair() { turn += 1; (pair, web, busy) = (nil, false, false) }
 
     func openSony() { error = nil; web = true; if pair != .waiting { go(.waiting) } }

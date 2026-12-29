@@ -700,18 +700,13 @@ mod tests {
 
     #[test]
     fn libelles_de_qualite() {
-        // Les choix de la barre et de « Rejoindre » (catalogues de l'interface) disent ce que dit le cœur.
-        for (lang, ui) in [(Lang::Fr, include_str!("../ui/src/lib/i18n/fr.json")), (Lang::En, include_str!("../ui/src/lib/i18n/en.json"))] {
+        // Les choix de la barre (textes des maquettes, dans le catalogue commun) disent ce que dit le cœur.
+        for (lang, ui) in [(Lang::Fr, include_str!("../../core/src/i18n/ecrans/session.fr.json")), (Lang::En, include_str!("../../core/src/i18n/ecrans/session.en.json"))] {
             let ui: serde_json::Value = serde_json::from_str(ui).unwrap();
-            let share = &ui["share"];
-            for (q, key) in [
-                (ShareQuality::Auto, "quality_auto"),
-                (ShareQuality::Host, "quality_host"),
-                (ShareQuality::P2160_60, "quality_2160p60"),
-                (ShareQuality::P1080_60, "quality_1080p60"),
-                (ShareQuality::P720_30, "quality_720p30"),
-            ] {
-                assert_eq!(share[key].as_str(), Some(q.label(lang).as_str()), "{lang:?} {key}");
+            for (q, key) in [(ShareQuality::Auto, "auto"), (ShareQuality::Host, "sameAsHost"), (ShareQuality::P2160_60, "n4k60Hz"), (ShareQuality::P1080_60, "n1080p60Hz"), (ShareQuality::P720_30, "n720p30Hz")] {
+                // Mêmes mots, l'apostrophe et l'espace typographiques à part.
+                let shown = ui["guestQuality"][key].as_str().unwrap_or_default().replace('’', "'").replace('\u{a0}', " ");
+                assert_eq!(shown, q.label(lang), "{lang:?} {key}");
             }
         }
         assert_eq!(ShareQuality::P1080_60.label(Lang::Fr), "1080p · 60 Hz");
@@ -719,7 +714,7 @@ mod tests {
     }
 
     /// Les choix de la barre et de « Rejoindre » (`shareQualities` et le type `ShareQuality` de `api.ts`) sont ceux du
-    /// cœur, dans son ordre, sous leurs noms de l'échange avec Admin ; le catalogue dit chacun des cinq.
+    /// cœur, dans son ordre, sous leurs noms de l'échange avec Admin.
     #[test]
     fn choix_de_qualite_de_l_interface() {
         let api = include_str!("../ui/src/lib/api.ts");
@@ -730,12 +725,6 @@ mod tests {
         let kind = api.lines().find(|l| l.starts_with("export type ShareQuality")).expect("le type");
         let typed: Vec<&str> = kind.split('\'').skip(1).step_by(2).collect();
         assert_eq!(typed, core, "le type dit les mêmes noms");
-        for ui in [include_str!("../ui/src/lib/i18n/fr.json"), include_str!("../ui/src/lib/i18n/en.json")] {
-            let ui: serde_json::Value = serde_json::from_str(ui).unwrap();
-            for name in &core {
-                assert!(ui["share"][format!("quality_{name}")].is_string(), "libellé de {name}");
-            }
-        }
     }
 
     /// `app.json` retient « 4K · 60 Hz » (`2160p60`) et le relit ; un nom inconnu (fichier plus récent ou écrit à la

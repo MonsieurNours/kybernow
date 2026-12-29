@@ -60,6 +60,8 @@ pub enum AccountStep {
     Browser,
     /// « Gérer le compte » au salon : le QR code de la page du compte (clé du compte).
     Manage(String),
+    /// Le compte vient d'être connecté (son nom) : ses ordinateurs arrivent.
+    Done(String),
 }
 
 /// La vérification d'un relais tapé (« Un autre relais… », `account::probe` du cœur, textes du cœur).
@@ -184,6 +186,8 @@ pub struct AccountFlow {
     pub code: Option<TvCodeUi>,
     /// Le code a été refusé sur le téléphone.
     pub denied: bool,
+    /// Relais privé : « Demander l'accès » est expliqué avant d'être envoyé.
+    pub asking: bool,
     /// Un code est demandé au relais (ou la page du relais se prépare).
     pub busy: bool,
     /// Un refus du relais (relais muet, trop d'essais…), sous le code.
@@ -316,7 +320,12 @@ impl App {
 
     /// Le code se montre : l'écran des comptes, ou l'écran 2 de l'accueil au salon (la carte du code à droite).
     pub fn code_screen(&self) -> bool {
-        self.screen == Screen::Account || self.welcome_code()
+        self.screen == Screen::Account || self.welcome_code() || self.setup_code()
+    }
+
+    /// KyberNow Link OS : le code du compte se montre à côté des ordinateurs trouvés, à la fin du premier réglage.
+    pub fn setup_code(&self) -> bool {
+        self.setup.active && self.screen == Screen::Setup && self.setup.step == crate::app::SetupStep::Computer
     }
 
     /// Un compte au moins est connecté : les pastilles d'origine se montrent.
@@ -376,7 +385,7 @@ impl App {
     }
 
     /// La connexion part vers `relay` (vide : le relais public) : un code, ou la page du relais.
-    fn account_start(&mut self, relay: String, typed: bool) -> Vec<Action> {
+    pub fn account_start(&mut self, relay: String, typed: bool) -> Vec<Action> {
         let by_code = self.sign_in_by_code();
         let f = &mut self.accounts.flow;
         f.attempt += 1;
@@ -390,7 +399,7 @@ impl App {
         f.step = if by_code { AccountStep::Code } else { AccountStep::Browser };
         let attempt = f.attempt;
         // Au salon, l'écran 2 de l'accueil montre le code lui-même : on y reste.
-        if !self.welcome_code() {
+        if !self.welcome_code() && !self.setup_code() {
             self.go(Screen::Account);
         }
         if by_code {
@@ -456,7 +465,8 @@ impl App {
         let current = self.code_screen() && self.accounts.flow.attempt == attempt && matches!(self.accounts.flow.step, AccountStep::Code | AccountStep::Browser);
         match r {
             Ok(a) => {
-                self.toast(signed_in_notice(&a.label()));
+                let label = a.label();
+                self.toast(signed_in_notice(&label));
                 // Dernier relais : retenu à chaque connexion réussie (sur share.kybernow.app, le bouton redevient
                 // « Connecter un compte »).
                 self.store.app.last_relay = a.relay.clone();
@@ -468,8 +478,21 @@ impl App {
                     self.store.app.welcome.welcome_done();
                     self.accounts.flow.back_to = Some(Screen::Home);
                 }
+                // Au premier réglage d'un boîtier : ses ordinateurs arrivent, le réglage est fini.
+                if self.setup_code() {
+                    self.accounts.flow = AccountFlow { attempt: self.accounts.flow.attempt + 1, ..AccountFlow::default() };
+                    let mut acts = self.finish_setup();
+                    acts.push(Action::AccountsRefresh);
+                    return acts;
+                }
                 if current || (self.screen == Screen::Account && self.accounts.flow.step == AccountStep::Browser) {
-                    self.account_leave();
+                    // Ouverte depuis l'accueil : une page dit que les ordinateurs arrivent. Depuis les réglages, on y revient.
+                    if matches!(self.accounts.flow.back_to, Some(Screen::Home) | None) && self.sessions.is_empty() {
+                        self.accounts.flow = AccountFlow { step: AccountStep::Done(label), attempt: self.accounts.flow.attempt + 1, back_to: Some(Screen::Home), ..AccountFlow::default() };
+                        self.go(Screen::Account);
+                    } else {
+                        self.account_leave();
+                    }
                 } else if self.screen == Screen::Welcome {
                     self.accounts.flow = AccountFlow { attempt: self.accounts.flow.attempt + 1, ..AccountFlow::default() };
                     self.go(Screen::Home);
@@ -554,7 +577,7 @@ impl App {
     }
 
     /// L'écran des comptes se referme : retour d'où l'on vient.
-    fn account_leave(&mut self) {
+    pub fn account_leave(&mut self) {
         let to = self.accounts.flow.back_to.take().unwrap_or(Screen::Home);
         let attempt = self.accounts.flow.attempt + 1;
         self.accounts.flow = AccountFlow { attempt, ..AccountFlow::default() };
@@ -594,7 +617,7 @@ impl App {
                 self.account_leave();
                 vec![Action::AccountCancel]
             }
-            AccountStep::Relay | AccountStep::Manage(_) => {
+            AccountStep::Relay | AccountStep::Manage(_) | AccountStep::Done(_) => {
                 self.account_leave();
                 Vec::new()
             }
@@ -645,7 +668,7 @@ impl App {
 
     /// Le champ « Relais » a changé : la vérification repart, 450 ms après la dernière touche (une réponse en route est
     /// écartée) ; vide, rien sous le champ.
-    fn relay_edited(&mut self) {
+    pub fn relay_edited(&mut self) {
         let f = &mut self.accounts.flow;
         f.field_message = None;
         f.check_seq += 1;
@@ -782,7 +805,7 @@ impl App {
 
     /// « Continuer » (inactif tant que le relais tapé n'est pas vérifié, avec des comptes) : la connexion part vers ce
     /// relais ; un refus ramène au champ.
-    fn relay_go(&mut self) -> Vec<Action> {
+    pub fn relay_go(&mut self) -> Vec<Action> {
         // Relais privé sans comptes : le même bouton demande l'accès.
         if self.access_offered() {
             return self.request_access();
@@ -1092,6 +1115,8 @@ mod tests {
         // Approuvé : le compte est gardé, l'accueil revient, ses ordinateurs sont demandés.
         let acts = app.account_signed_in(attempt, Ok(lea()));
         assert_eq!(acts, vec![Action::Save, Action::AccountsRefresh]);
+        assert!(matches!(&app.accounts.flow.step, AccountStep::Done(w) if w == "Léa Martin"), "une page dit que ses ordinateurs arrivent");
+        app.back();
         assert_eq!(app.screen, Screen::Home);
         assert_eq!(app.store.accounts.len(), 1);
         assert_eq!(app.toast.as_ref().map(|t| t.0.as_str()), Some("Connecté à Léa Martin."));

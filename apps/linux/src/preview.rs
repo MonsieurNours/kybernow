@@ -2462,6 +2462,7 @@ mod tests {
                 let mut app = one_computer(en, layout);
                 let hst = app.store.hosts.remove(0);
                 let id = app.paired(hst);
+                app.go(Screen::Home);
                 widest(&mut app, &id);
                 let hits = ui::draw(&app, &mut cv);
                 fits(&hits, w, h, &what("rangée sans compte"));
@@ -2507,6 +2508,7 @@ mod tests {
                 let mut app = one_computer(en, layout);
                 let hst = app.store.hosts.remove(0);
                 let id = app.paired(hst);
+                app.go(Screen::Home);
                 let hits = ui::draw(&app, &mut cv);
                 fits(&hits, w, h, &what("sans compte"));
                 // La fenêtre la plus étroite (trois places : l'ordinateur, celui du réseau, l'ajout) n'a pas de place libre pour la carte.
