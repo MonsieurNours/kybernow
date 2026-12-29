@@ -77,7 +77,7 @@
 {:else if failure}
   <Band icon="non" state="failed" title={u('theUpdateDidntGoThrough')} text={failure} actions={[{ label: tx('link', 'start.common.tryAgain'), run: () => update(), main: true }, { label: u('openAdmin'), run: () => invoke('open_admin', { id: computer.id }).catch(() => {}) }]} />
 {:else if banner.kind === 'update'}
-  <Band icon="arrow" title={u('kybernowStationIsAvailable', { v: banner.version })} text={u('aboutAMinute')} actions={[{ label: u('update2'), run: () => update(), main: true }, wait]} />
+  <Band icon="arrow" title={u('kybernowStationIsAvailable', { v: banner.version })} text={computer.offer?.away_text ?? u('aboutAMinute')} actions={[{ label: u('update2'), run: () => update(), main: true }, wait]} />
 {:else if banner.kind === 'setup'}
   <Band icon="arrow" title={u('kybernowStationIsAvailable', { v: banner.version })} text={u('itInstallsOnTheComputer')} actions={[wait]} />
 {:else if banner.kind === 'away'}

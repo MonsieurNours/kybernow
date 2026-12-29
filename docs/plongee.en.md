@@ -259,6 +259,7 @@ Direct3D has no engine: the Windows home screen is a page.
 | `close(place)` | End of session or cancel. Give the new last picture first: it replaces the other one without a fade |
 | `startup(kind, from, to)` | Before the app's first frame, `from` being the block's place on the system picture |
 | `part`, `fixed` | Installers |
+| `ajar(part, ms)` | Pages, `fixed` block: it opens slightly onto the last picture without leaving its place (end of the Auto profile test) |
 | `lean`, `pointer` | Remote or finger, mouse |
 
 Phases: rest, beam, waiting, opening, **inside** (holding the last picture), handing over to the video, **gone** (the surface is released), closing, beam going out. "Inside" is always announced when there is a picture, even if the video is already there. The home screen hides on opening and comes back on closing. Nothing is drawn while nothing moves.
