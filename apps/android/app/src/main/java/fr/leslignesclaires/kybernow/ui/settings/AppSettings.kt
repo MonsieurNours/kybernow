@@ -81,6 +81,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions): 
         Setting("langue", t.settings("setting.langue.label"), t.settings("setting.langue.help"), Control.Choice(langs.map { Option(it.second) }, langs.indexOfFirst { it.first == state.language }.coerceAtLeast(0)) { actions.setLanguage(langs[it].first) }),
         // Une télé reste sombre.
         if (tv) null else Setting("apparence", t.settings("setting.apparence.label"), t.settings("setting.apparence.help"), Control.Choice(looks.map { Option(it.second) }, looks.indexOfFirst { it.first == state.appearance }.coerceAtLeast(0)) { actions.setAppearance(looks[it].first) }),
+        Setting("sons", t.settings("setting.sons.label"), t.settings("setting.sons.help"), Control.Switch(state.sounds, actions.setSounds)),
         Setting("accueil", t.settings("setting.accueil.label"), t.settings("setting.accueil.help"), Control.Button(t.settings("button.accueil.label"), go = actions.replayWelcome)),
     ), card = { TvHello() })
 

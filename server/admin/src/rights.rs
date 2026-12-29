@@ -423,7 +423,7 @@ impl Rights {
         self.cuts.lock().unwrap().contains_key(account)
     }
 
-    fn name_of(&self, account: &str) -> Option<String> {
+    pub fn name_of(&self, account: &str) -> Option<String> {
         self.stored().accounts.get(account).map(|e| e.name.clone()).filter(|n| !n.is_empty())
     }
 
