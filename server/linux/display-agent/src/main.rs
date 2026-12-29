@@ -67,7 +67,7 @@ const HIDPI_FROM_WIDTH: u32 = 2048;
 type Result<T> = std::result::Result<T, String>;
 
 /// Un écran tel que le bureau le montre.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Mon {
     /// Connecteur (« HDMI-A-1 », « Meta-0 », « KyberNow-1 »).
     pub connector: String,
@@ -195,6 +195,9 @@ struct Physical {
 struct Layout {
     screens: Vec<LayoutScreen>,
     keep_others: bool,
+    /// Attendre que chaque écran virtuel soit à sa taille (changée par
+    /// `set_mode`) : le bureau remet sinon son échelle en la changeant.
+    sized: bool,
 }
 
 #[derive(Clone)]
@@ -335,6 +338,15 @@ fn shift_to_origin(places: impl Iterator<Item = (i32, i32)>) -> (i32, i32) {
     if min_x == i32::MAX { (0, 0) } else { (-min_x, -min_y) }
 }
 
+/// Chaque écran virtuel de `layout` a-t-il la taille demandée ? GNOME la
+/// change quand la capture de Kyber la redemande.
+fn at_their_size(layout: &Layout, connectors: &[Option<String>], virtuals: &[&Mon]) -> bool {
+    layout.screens.iter().all(|ls| {
+        let connector = connectors[ls.slot].as_deref();
+        virtuals.iter().any(|m| Some(m.connector.as_str()) == connector && m.enabled && (m.width, m.height) == (ls.width, ls.height))
+    })
+}
+
 /// Applique `layout` si tous ses écrans virtuels sont sur le bureau. Rend
 /// vrai une fois appliquée.
 fn apply_layout(desk: &dyn Desk, shared: &Mutex<Shared>, layout: &Layout) -> Result<bool> {
@@ -364,6 +376,9 @@ fn apply_layout(desk: &dyn Desk, shared: &Mutex<Shared>, layout: &Layout) -> Res
         sh.connectors[ls.slot] = found.map(|m| m.connector.clone());
     }
     if layout.screens.iter().any(|ls| sh.connectors[ls.slot].is_none()) {
+        return Ok(false);
+    }
+    if layout.sized && !at_their_size(layout, &sh.connectors, &virtuals) {
         return Ok(false);
     }
     let others: Vec<&Mon> = mons.iter().filter(|m| !m.virt && m.enabled).collect();
@@ -447,6 +462,8 @@ struct Agent {
     physicals: Vec<Physical>,
     shared: Arc<Mutex<Shared>>,
     file: PathBuf,
+    /// La disposition de la session, à refaire quand un écran change de taille.
+    layout: Option<Layout>,
 }
 
 impl Agent {
@@ -460,6 +477,7 @@ impl Agent {
             physicals: Vec::new(),
             shared: Arc::new(Mutex::new(Shared::default())),
             file: screens_file(),
+            layout: None,
         })
     }
 
@@ -592,7 +610,8 @@ impl Agent {
             screens.push(LayoutScreen { slot, width: v.width, height: v.height, x, y, hidpi: v.hidpi });
             placed.push(json!({ "id": id, "width": v.width, "height": v.height, "refresh": v.refresh, "x": x, "y": y }));
         }
-        let layout = Layout { screens, keep_others };
+        let layout = Layout { screens, keep_others, sized: false };
+        self.layout = Some(layout.clone());
         // Compté avant la disposition, qui les retire du bureau.
         let disabled = if keep_others { 0 } else { self.physical_count() };
         // Déjà visibles : tout de suite ; sinon, dès qu'ils apparaissent.
@@ -609,6 +628,7 @@ impl Agent {
     }
 
     fn restore(&mut self) -> Value {
+        self.layout = None;
         let saved = {
             let mut sh = self.shared.lock().unwrap();
             sh.set_pending(None);
@@ -683,7 +703,16 @@ impl Agent {
         if let Some(h) = hidpi {
             v.hidpi = h;
         }
+        let hidpi = v.hidpi;
         self.write_sources();
+        // Échelle, place et écrans éteints : remis dès que la taille y est.
+        if let Some(layout) = self.layout.as_mut() {
+            if let Some(ls) = layout.screens.iter_mut().find(|ls| ls.slot == slot) {
+                (ls.width, ls.height, ls.hidpi) = (width, height, hidpi);
+            }
+            let layout = Layout { sized: true, ..layout.clone() };
+            self.shared.lock().unwrap().set_pending(Some(layout));
+        }
         Ok(json!({ "width": width, "height": height, "refresh": refresh }))
     }
 
@@ -1022,6 +1051,19 @@ mod signal_tests {
 #[cfg(test)]
 mod tests {
     use super::shift_to_origin;
+
+    #[test]
+    fn la_disposition_attend_la_nouvelle_taille() {
+        let mon = |connector: &str, width, height, enabled| Mon { connector: connector.into(), width, height, enabled, virt: true, ..Mon::default() };
+        let screen = LayoutScreen { slot: 0, width: 1400, height: 900, x: 0, y: 0, hidpi: false };
+        let layout = Layout { screens: vec![screen], keep_others: false, sized: true };
+        let connectors = vec![Some("Meta-0".to_string()), None];
+        let (old, new) = (mon("Meta-0", 1920, 1080, true), mon("Meta-0", 1400, 900, true));
+        assert!(!at_their_size(&layout, &connectors, &[&old]));
+        assert!(at_their_size(&layout, &connectors, &[&new]));
+        assert!(!at_their_size(&layout, &connectors, &[&mon("Meta-0", 1400, 900, false)]), "éteint");
+        assert!(!at_their_size(&layout, &connectors, &[&mon("Meta-1", 1400, 900, true)]), "un autre écran");
+    }
 
     #[test]
     fn un_ecran_a_gauche_fait_glisser_le_bureau() {

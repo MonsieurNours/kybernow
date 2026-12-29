@@ -20,6 +20,7 @@
     "localDuringLoan": "not while the computer is lent: use KyberNow Admin",
     "unknownAction": "unknown action: {action}",
     "unreadableBody": "unreadable request: {error}",
+    "resizeNotInSession": "Only the device in a session can change the size of this computer's display.",
     "hdrNotInSession": "Only the device in a session can change this computer's HDR.",
     "lastUser": "at least one account must remain",
     "kyberCredentials": "Kyber credentials required",

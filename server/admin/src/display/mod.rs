@@ -201,6 +201,39 @@ impl Mode {
     }
 }
 
+/// « Comme la fenêtre » (docs/ecran-fenetre.md) : la place à prévoir pour un
+/// écran qui changera de taille pendant la session (`follow` de `prepare`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Follow {
+    pub max_width: u32,
+    pub max_height: u32,
+    /// Pixels par point, gardés toute la session : 1 ou 2.
+    #[serde(default)]
+    pub scale: u32,
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+impl Follow {
+    /// Bornée comme un mode demandé, et jamais plus petite que lui.
+    fn room(self, mode: Mode) -> (u32, u32) {
+        (self.max_width.min(7680).max(mode.width), self.max_height.min(4320).max(mode.height))
+    }
+
+    fn hidpi(self) -> bool {
+        self.scale >= 2
+    }
+}
+
+/// Ce qu'est devenu l'écran ([`Manager::resize`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resize {
+    Changed(Mode),
+    /// Cet écran ne change pas de taille en direct : il faut le refaire.
+    Rebuild,
+    /// Refusé ; l'écran est à ce mode, celui d'avant.
+    Failed(Mode, String),
+}
+
 /// Au plus quatre écrans par session (`screens` de `prepare`).
 pub const MAX_SCREENS: usize = 4;
 
@@ -944,6 +977,13 @@ trait Backend: Send + Sync {
     fn observe(&self) -> Option<Observed>;
     /// Remet `mode` sur l'écran `gdi_name` ; rend le mode obtenu.
     fn set_mode(&self, gdi_name: &str, mode: Mode) -> Result<Mode>;
+    /// Avant `create` : l'écran suivra la fenêtre de l'app, ou non.
+    fn reserve(&self, _: Option<Follow>) {}
+    /// L'écran en place peut prendre n'importe quelle taille par `set_mode`.
+    /// Faux sous Windows : SudoVDA fixe ses modes à la création de l'écran.
+    fn resizes(&self) -> bool {
+        false
+    }
     /// Les écrans actifs de l'ordinateur (partage depuis le PC).
     fn displays(&self) -> Result<Vec<PhysicalDisplay>>;
     /// Passe chaque écran virtuel au HDR voulu et attend que Windows le
@@ -969,6 +1009,8 @@ pub struct Manager {
     alive: AtomicBool,
     /// La prochaine session garde les écrans physiques allumés (prêt).
     keep_others: AtomicBool,
+    /// La prochaine session suivra la fenêtre de l'app.
+    follow: Mutex<Option<Follow>>,
     /// Sérialise l'agrandissement et la remise du pointeur.
     pointer: Mutex<()>,
     /// Pointeur agrandi pour la session en cours : pas de remise au repos.
@@ -1038,6 +1080,7 @@ impl Manager {
             last_error: Mutex::new(None),
             alive: AtomicBool::new(false),
             keep_others: AtomicBool::new(false),
+            follow: Mutex::new(None),
             pointer: Mutex::new(()),
             pointer_in_use: AtomicBool::new(false),
             pointer_retry_after: Mutex::new(None),
@@ -1807,6 +1850,7 @@ impl Manager {
         duration: Option<Duration>,
         policy: Option<PolicyChoice>,
     ) -> Result<Started> {
+        let follow = self.follow.lock().unwrap().take();
         let default_policy = self.settings.lock().unwrap().on_mode_change;
         let mut fixes: Vec<Fix> = Vec::new();
         let mut hdr_changes: Vec<HdrTarget> = Vec::new();
@@ -1882,6 +1926,7 @@ impl Manager {
         // (Une taille de pointeur restée d'une session interrompue est rendue
         // au repos, par `retry_pointer`, sans retarder celle-ci.)
         self.stop_locked("remplacée par une nouvelle session");
+        self.backend.reserve(follow.filter(|_| layout.len() == 1));
 
         // Identifiants fixes : Windows retrouve la disposition de session
         // enregistrée pour ces écrans (voir topology.rs).
@@ -2087,6 +2132,73 @@ impl Manager {
             }
             Err(e) => self.fail(&e),
         }
+    }
+
+    /// `follow` de `prepare`, pour la session qui commence ensuite.
+    pub fn set_follow(&self, follow: Option<Follow>) {
+        *self.follow.lock().unwrap() = follow;
+    }
+
+    /// L'écran de `device` peut changer de taille en direct.
+    pub fn resizes(&self, device: &str) -> bool {
+        let session = self.session.lock().unwrap();
+        session.as_ref().is_some_and(|s| s.slots.len() == 1 && !s.keep_others && s.device.as_deref() == Some(device)) && self.backend.resizes()
+    }
+
+    /// `POST /api/stream/resize` : l'écran de la session de `device` à `mode`,
+    /// sans le refaire. En cas de refus, il reprend son mode d'avant.
+    /// `None` : l'écran en place n'est pas celui de cet appareil.
+    pub fn resize(&self, device: &str, mode: Mode) -> Result<Option<Resize>> {
+        mode.validate()?;
+        // La veille passe son tour : elle prendrait ce changement pour celui d'un jeu.
+        let _op = self.ops.lock().unwrap();
+        if !self.owned_by(device) {
+            return Ok(None);
+        }
+        if !self.resizes(device) {
+            return Ok(Some(Resize::Rebuild));
+        }
+        let (before, name) = {
+            let session = self.session.lock().unwrap();
+            let Some(s) = session.as_ref() else { return Ok(None) };
+            let slot = &s.slots[0];
+            let name = slot.gdi_name.clone().or_else(|| s.applied["gdi_name"].as_str().map(str::to_owned)).unwrap_or_default();
+            (slot.target(), name)
+        };
+        let begun = Instant::now();
+        let refused = match self.backend.set_mode(&name, mode) {
+            Ok(got) if (got.width, got.height) == (mode.width, mode.height) => {
+                self.resized(got);
+                tracing::info!("écran virtuel : {} → {}, en {} ms", label(before), label(got), begun.elapsed().as_millis());
+                return Ok(Some(Resize::Changed(got)));
+            }
+            Ok(got) => format!("{} obtenu au lieu de {}", label(got), label(mode)),
+            Err(e) => format!("{e:#}"),
+        };
+        tracing::warn!("écran virtuel : {} refusé ({refused}), retour à {}", label(mode), label(before));
+        if let Err(e) = self.backend.set_mode(&name, before) {
+            // La veille annonce l'écran perdu, l'app le redemande.
+            self.fail(&e);
+        }
+        Ok(Some(Resize::Failed(before, refused)))
+    }
+
+    /// Le nouveau mode devient celui de la session : la politique `restore`
+    /// et une reprise s'y tiennent.
+    fn resized(&self, mode: Mode) {
+        let mut session = self.session.lock().unwrap();
+        let Some(s) = session.as_mut() else { return };
+        let slot = &mut s.slots[0];
+        slot.placed = slot.placed.at(mode, slot.placed.x, slot.placed.y);
+        slot.announced = None;
+        let index = slot.index;
+        s.layout[index] = s.layout[index].at(mode, s.layout[index].x, s.layout[index].y);
+        for (key, value) in [("width", mode.width), ("height", mode.height), ("refresh", mode.refresh)] {
+            s.applied[key] = json!(value);
+        }
+        s.observed = None;
+        s.others_since = None;
+        s.last_seen = Instant::now();
     }
 
     /// L'écran virtuel en place a-t-il été créé pour cet appareil ?
@@ -2582,6 +2694,8 @@ struct SimScreen {
     user_assoc: Vec<String>,
     user_fails: bool,
     user_restore_fails: bool,
+    /// L'écran suit la fenêtre de l'app.
+    follow: Option<Follow>,
     /// Attente demandée (`wait_ms`) à chaque pose de profil, et à chaque appel de l'agent de l'utilisateur.
     waits: Vec<Option<u64>>,
     user_waits: Vec<u64>,
@@ -2754,6 +2868,12 @@ impl Backend for Simulated {
         }
         *screen.slot_mut(slot as usize) = Some(mode);
         Ok(mode)
+    }
+    fn reserve(&self, follow: Option<Follow>) {
+        self.screen.lock().unwrap().follow = follow;
+    }
+    fn resizes(&self) -> bool {
+        self.screen.lock().unwrap().follow.is_some()
     }
     fn observe(&self) -> Option<Observed> {
         let mut screen = self.screen.lock().unwrap();
@@ -3337,6 +3457,67 @@ mod tests {
 
     fn screen_mode(sim: &Simulated) -> Mode {
         sim.screen.lock().unwrap().mode.unwrap()
+    }
+
+    const FENETRE: Mode = Mode { width: 1400, height: 900, refresh: 60 };
+    const PLACE: Follow = Follow { max_width: 3024, max_height: 1964, scale: 1 };
+
+    fn suivi() -> (Arc<Manager>, Simulated, Events) {
+        let (m, sim, events) = simulated(VdSettings::default());
+        m.set_follow(Some(PLACE));
+        m.start(Origin::App, TV, Some("matthieu".into()), Some("mac".into()), None, Some(PolicyChoice::Restore)).unwrap();
+        (m, sim, events)
+    }
+
+    #[test]
+    fn l_ecran_suit_la_fenetre_sans_etre_refait() {
+        let (m, sim, events) = suivi();
+        let created = sim.screen.lock().unwrap().created;
+        assert!(m.resizes("mac") && !m.resizes("tv"));
+        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
+        assert_eq!(sim.screen.lock().unwrap().created, created, "le même écran");
+        // « Remettre » tient la nouvelle taille, pas celle du début.
+        let fixes = sim.screen.lock().unwrap().mode_fixes;
+        m.watch_tick(Instant::now());
+        m.watch_tick(Instant::now() + Duration::from_secs(60));
+        assert_eq!(sim.screen.lock().unwrap().mode_fixes, fixes);
+        assert!(events.lock().unwrap().is_empty(), "rien au fil : personne n'a changé de définition");
+        // Une reprise de la session, à la même taille, garde l'écran.
+        m.set_follow(Some(PLACE));
+        m.start(Origin::App, FENETRE, Some("matthieu".into()), Some("mac".into()), None, None).unwrap();
+        assert_eq!(sim.screen.lock().unwrap().created, created);
+        assert!(m.resizes("mac"));
+    }
+
+    #[test]
+    fn un_mode_refuse_rend_celui_d_avant() {
+        let (m, sim, _) = suivi();
+        sim.screen.lock().unwrap().refuse_modes = true;
+        assert!(matches!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Failed(TV, _))));
+        assert_eq!(sim.screen.lock().unwrap().mode, Some(TV));
+        sim.screen.lock().unwrap().refuse_modes = false;
+        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
+        assert!(m.resize("mac", Mode { width: 300, ..FENETRE }).is_err(), "hors des bornes");
+        assert_eq!(sim.screen.lock().unwrap().mode, Some(FENETRE));
+    }
+
+    #[test]
+    fn seul_l_appareil_en_session_change_la_taille() {
+        let (m, sim, _) = suivi();
+        assert_eq!(m.resize("invite", FENETRE).unwrap(), None);
+        m.stop("fin");
+        assert_eq!(m.resize("mac", FENETRE).unwrap(), None);
+        // Un écran qui n'a pas été prévu pour ça, plusieurs écrans, un prêt : à refaire.
+        m.start(Origin::App, TV, None, Some("mac".into()), None, None).unwrap();
+        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Rebuild));
+        m.set_follow(Some(PLACE));
+        m.start_screens(Origin::App, trois_ecrans(), None, Some("mac".into()), None).unwrap();
+        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Rebuild));
+        m.stop("fin");
+        m.set_follow(Some(PLACE));
+        m.start_keeping_others(TV, Some("ami".into()), None).unwrap();
+        assert_eq!(m.resize("ami", FENETRE).unwrap(), Some(Resize::Rebuild));
+        assert_eq!(sim.screen.lock().unwrap().mode, Some(TV));
     }
 
     #[test]
