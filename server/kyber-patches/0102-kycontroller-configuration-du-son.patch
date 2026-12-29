@@ -1,0 +1,51 @@
+diff --git a/kycontroller/src/kydup.rs b/kycontroller/src/kydup.rs
+--- a/kycontroller/src/kydup.rs
++++ b/kycontroller/src/kydup.rs
+@@ -678,8 +678,14 @@ async fn wait_for_first_packet(
+         match rx.recv().await {
+             Ok(AVBroadcast::Shutdown) => return Ok(SyncOutcome::Shutdown),
+             Ok(AVBroadcast::Data(packet, headers)) => {
++                // KyberNow: a header packet is already in its own headers. Sent
++                // again, applications before 0.90 lost their sound (their
++                // receiver took one config per session).
++                let sent = is_header(&packet) && headers.version != *last_headers_version;
+                 send_headers_if_changed(send, &headers, last_headers_version).await?;
+-                send.send(packet).await?;
++                if !sent {
++                    send.send(packet).await?;
++                }
+                 return Ok(SyncOutcome::Synced);
+             }
+             Err(broadcast::error::RecvError::Lagged(_)) => {}
+@@ -1129,6 +1135,31 @@ mod tests {
+         assert!(matches!(&p[3], AVPacket::Media(m) if m.header.pts == 33));
+     }
+ 
++    /// KyberNow: the session starts just as its sound does, wherever it lands
++    /// (before the codec, between codec and config, after): one config, once.
++    #[tokio::test]
++    async fn audio_config_is_sent_once() {
++        for before in 0..=2 {
++            let (kydup, upstream) = KydupAudio::new(|| LagAction::Continue);
++            let mut proto = upstream.ready().await.unwrap();
++            let start = [codec(1), config(b"opus")];
++            for packet in &start[..before] {
++                proto.send(packet.clone()).await.unwrap();
++            }
++            let (collect, pkts) = collect_output();
++            let oh = kydup.add_output(collect);
++            for packet in &start[before..] {
++                proto.send(packet.clone()).await.unwrap();
++            }
++            proto.send(media(10, b"s")).await.unwrap();
++            drop(proto);
++            oh.await;
++            let p = pkts.lock().unwrap();
++            let configs = p.iter().filter(|p| matches!(p, AVPacket::Media(m) if m.header.is_config)).count();
++            assert_eq!((configs, p.len()), (1, 3), "joined after {before} headers");
++        }
++    }
++
+     /// A client attaching after the stream has started must wait for the next
+     /// keyframe, then receive cached headers + that keyframe + subsequent
+     /// media. We pump enough packets to drain the broadcast before adding the
