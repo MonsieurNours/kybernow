@@ -212,7 +212,7 @@ impl App {
         let look = Look::from_name(self.view["icon"].as_str().unwrap_or_default());
         #[cfg(windows)]
         {
-            let (size, dark) = (self.panel.icon_size(), os::light_bar());
+            let (size, dark) = (os::icon_size(), os::light_bar());
             if self.look != Some((look, size, dark)) && crate::icons::icon(look, size, dark).is_ok_and(|i| self.tray.set_icon(Some(i)).is_ok()) {
                 self.look = Some((look, size, dark));
             }

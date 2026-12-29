@@ -42,8 +42,9 @@ pub struct Model {
     error: Option<String>,
     /// Admin refuse le jeton de ce compte : la session est à quelqu'un d'autre.
     locked: bool,
-    /// La barre des tâches est claire : l'icône change de couleur avec elle.
+    /// La barre des tâches est claire, et la taille de ses icônes : la nôtre se redessine avec elles.
     light: bool,
+    size: u32,
     /// Ce qui est en cours, et ce qui attend son tour.
     running: Vec<String>,
     queue: VecDeque<Job>,
@@ -102,7 +103,7 @@ impl Model {
     fn mark(&self) -> String {
         let mut input = self.input();
         input["now"] = (now() / 60).into();
-        input["light"] = self.light.into();
+        input["bar"] = json!([self.light, self.size]);
         if let Some(recording) = input["state"]["recording"].as_object_mut() {
             recording.remove("elapsed");
         }
@@ -124,7 +125,7 @@ pub fn watch(shared: Shared, wake: Receiver<()>, changed: impl Fn()) {
         let port = console::port().filter(|_| admin == State::Running);
         let answer = port.map_or(Ok(None), |p| client.state(p));
         let (locked, state) = (answer.is_err(), answer.ok().flatten());
-        let light = os::light_bar();
+        let (light, size) = (os::light_bar(), os::icon_size());
         // Le mot de passe a été choisi : le code ne sert plus.
         let waiting_code = lock(&shared).setup_code.is_some();
         let configured = waiting_code && port.and_then(|p| client.configured(p)) == Some(true);
@@ -134,6 +135,7 @@ pub fn watch(shared: Shared, wake: Receiver<()>, changed: impl Fn()) {
             m.startup = startup;
             m.locked = locked;
             m.light = light;
+            m.size = size;
             match state {
                 Some(state) => {
                     m.state = state;
@@ -399,12 +401,15 @@ mod tests {
         assert_eq!(lock(&shared).input()["busy"], "updating");
     }
 
-    /// Le thème de Windows change : de quoi redessiner tout de suite.
+    /// Le thème ou l'échelle de Windows change : de quoi redessiner tout de suite.
     #[test]
-    fn la_couleur_de_la_barre_compte() {
+    fn la_couleur_et_l_echelle_de_la_barre_comptent() {
         let mut m = Model::default();
         let before = m.mark();
         m.light = true;
-        assert_ne!(m.mark(), before);
+        let light = m.mark();
+        assert_ne!(light, before);
+        m.size = 32;
+        assert_ne!(m.mark(), light);
     }
 }

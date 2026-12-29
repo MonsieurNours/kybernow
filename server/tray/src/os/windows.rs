@@ -87,6 +87,20 @@ pub fn single_instance() -> bool {
     mutex.is_null() || unsafe { GetLastError() } != ERROR_ALREADY_EXISTS
 }
 
+/// Les pixels d'une petite icône à l'échelle de la barre des tâches. La sienne,
+/// pas celle de ce programme : Windows la fige à son lancement.
+pub fn icon_size() -> u32 {
+    use windows_sys::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, SM_CXSMICON};
+    let class = crate::wide("Shell_TrayWnd");
+    let pixels = unsafe {
+        let bar = FindWindowW(class.as_ptr(), std::ptr::null());
+        // Sans barre (l'Explorateur redémarre) : zéro, donc l'échelle de 100 %.
+        GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForWindow(bar).max(96))
+    };
+    (pixels.max(16) as u32).min(64)
+}
+
 /// La barre des tâches est-elle claire ? En contrastes élevés, d'après sa couleur.
 pub fn light_bar() -> bool {
     unsafe {
