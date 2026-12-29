@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -28,6 +29,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -38,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +61,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
 import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
+import fr.leslignesclaires.kybernow.ui.cristal.LocalTyping
 import fr.leslignesclaires.kybernow.ui.cristal.Picto
 import fr.leslignesclaires.kybernow.ui.cristal.Pressable
 import fr.leslignesclaires.kybernow.ui.cristal.StateDot
@@ -95,7 +100,13 @@ fun StartPage(block: HomeBlock?, mood: Mood, page: @Composable (Place) -> Unit) 
         val (w, h) = maxWidth to maxHeight
         if (block != null && mood.size != null) LaunchedEffect(form, w, h, mood.size) { block.lay(form.blockPlace(mood.size, w.value.toDouble(), h.value.toDouble())) }
         val s = WindowInsets.safeDrawing.asPaddingValues()
-        CompositionLocalProvider(LocalWide provides (form == Form.Tablet || form == Form.TabletPortrait)) { Tinted(LocalCristal.current.copy(overPicture = mood.picture != null || LocalCristal.current.overPicture)) {
+        // On tape : là où la page est sous le bloc, il s'efface et lui rend sa place. Sinon le texte passerait par-dessus.
+        val ime = WindowInsets.ime
+        val density = LocalDensity.current
+        val open by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+        val typing = open && (form == Form.Phone || form == Form.TabletPortrait)
+        if (block != null) LaunchedEffect(block, typing) { block.typing(typing, reduced) }
+        CompositionLocalProvider(LocalTyping provides typing, LocalWide provides (form == Form.Tablet || form == Form.TabletPortrait)) { Tinted(LocalCristal.current.copy(overPicture = mood.picture != null || LocalCristal.current.overPicture)) {
             page(Place(form, w, h, LocalTopBar.current ?: s.calculateTopPadding(), s.calculateBottomPadding(), s.calculateStartPadding(LayoutDirection.Ltr), s.calculateEndPadding(LayoutDirection.Ltr)))
         } }
     }
