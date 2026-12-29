@@ -57,6 +57,11 @@ MSG="verrou neuf sans « qui » (moins d'une minute) : jamais retiré" vrai test
 MSG="nom de machine : verrou écrit sous « hostname -s » reconnu d'ici" vrai kyber_verrou_ici "$(hostname -s)"
 MSG="nom de machine : verrou écrit sous le nom local reconnu d'ici" vrai kyber_verrou_ici "$(kyber_verrou_machine)"
 MSG="nom de machine : une autre machine n'est pas d'ici" faux kyber_verrou_ici "kybernow-vm-essai"
+MSG="nom de machine : renommé par macOS (« -2 » devenu « -3 »), toujours d'ici" vrai kyber_verrou_ici "$(kyber_verrou_racine "$(kyber_verrou_machine)")-27"
+mkdir "$T/renomme.verrou"
+printf 'pid=999999\ndebut=x\nmachine=%s-27\n' "$(kyber_verrou_racine "$(kyber_verrou_machine)")" > "$T/renomme.verrou/qui"
+MSG="verrou d'avant un plantage, Mac renommé depuis : repris" vrai kyber_verrou_prendre "$T/renomme" essai
+kyber_verrou_rendre "$T/renomme"
 
 # Rendu à la sortie, avec un trap existant plein de guillemets (piège du 25/11).
 cat > "$T/sortie.sh" << FIN
