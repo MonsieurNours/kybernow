@@ -1937,6 +1937,10 @@ struct HeartbeatBody {
     /// Politique du profil choisi en ce moment (voir `PrepareBody`).
     #[serde(default)]
     mode_policy: Option<PolicyChoice>,
+    /// Sessions inactives (docs/sessions-inactives.md) ; absent : l'app ne
+    /// sait pas prévenir, sa session n'est jamais fermée.
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    idle: Option<crate::idle::Report>,
 }
 
 #[derive(Deserialize)]
@@ -1994,6 +1998,20 @@ async fn stream_heartbeat(
     s.audio.heartbeat();
     s.foreground.touch();
     let end = s.activity.heartbeat(&user, device, body.latency_ms, body.profile);
+    // Sessions inactives : seulement pour la session en cours, et jamais par-dessus
+    // une fin déjà demandée (Admin, un autre appareil prend la main).
+    let who = s.activity.live().filter(|l| activity::Activity::is_live(l, &user, device)).map(|l| format!("host:{}:{}", l.started_at, l.device_id));
+    let idle = match &who {
+        Some(who) if end => s.idle.ended(who),
+        Some(who) => crate::idle::beat(&s, who, body.idle, crate::idle::host_hold(&s)),
+        None => crate::idle::Say::Nothing,
+    };
+    if let crate::idle::Say::Ended { minutes } = idle
+        && !end
+    {
+        s.activity.end_idle(&user, device, minutes);
+    }
+    let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
     let observed = if active { s.display.observed() } else { None };
     let mut answer = json!({
@@ -2011,6 +2029,9 @@ async fn stream_heartbeat(
     // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
     if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {
         answer["lend"] = lend;
+    }
+    if let Some(idle) = idle.to_json() {
+        answer["idle"] = idle;
     }
     // Le titre choisi à l'accueil : ce qu'il devient, absent sans titre.
     if let Some(title) = device.and_then(|d| s.launcher.title_for(d)) {

@@ -255,6 +255,12 @@ impl Recorder {
         self.state.lock().unwrap().0.is_some()
     }
 
+    /// Essais : comme si une vidéo s'enregistrait.
+    #[cfg(test)]
+    pub fn pretend(&self, on: bool) {
+        self.state.lock().unwrap().0 = on.then(|| Active { started_at_ms: now_ms(), by: None, files: Vec::new(), bytes: 0 });
+    }
+
     fn current_files(&self) -> Vec<String> {
         self.state.lock().unwrap().0.as_ref().map(|a| a.files.clone()).unwrap_or_default()
     }

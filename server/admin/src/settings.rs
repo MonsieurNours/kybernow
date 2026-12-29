@@ -43,6 +43,9 @@ pub struct Settings {
     /// Veille : « Rester éveillé pendant une session ».
     #[serde(default)]
     pub power: crate::awake::PowerSettings,
+    /// « Sessions inactives » (docs/sessions-inactives.md).
+    #[serde(default)]
+    pub idle: crate::idle::IdleSettings,
     /// Réveil entre ordinateurs (docs/reveil.md).
     #[serde(default)]
     pub wake: crate::wake_others::WakeSettings,
