@@ -102,7 +102,7 @@ struct AppSettings: View {
         d.psn = playstation.accounts.map { a in .init(id: a.id.uuidString, name: a.name ?? String(localized: "Compte PlayStation"), detail: "", paired: true) }
         d.consoles = playstation.consoles.map { c in .init(id: c.id.uuidString, name: c.name, detail: c.model, paired: playstation.paired.contains(c.id)) }
         let build = info?["CFBundleVersion"] as? String ?? ""
-        d.version = (info?["CFBundleShortVersionString"] as? String ?? "–") + (build.isEmpty ? "" : " (\(build))")
+        d.version = AppSpace.shownVersion + (build.isEmpty ? "" : " (\(build))")
         d.system = "\(tablet ? "iPadOS" : "iOS") \(UIDevice.current.systemVersion)"
         d.updates = false
         d.journalBusy = journal
