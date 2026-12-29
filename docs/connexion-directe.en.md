@@ -34,7 +34,7 @@ kyclient ─ loopback ─ app tunnel ─┬─ relay ──┬─ Admin agent �
                                   └─ direct ─┘
 ```
 
-A new channel, `kn-direct/1`, joins the two ends of the tunnel. It is QUIC. Its datagrams are like those of `kn-media/1`, with two more fields: `[flow][epoch][number][packet]`. The epoch is used to put packets back in order at the change, the number to count losses and to resend. Both paths lead to the same socket to Kyber.
+A new channel, `kn-direct/1`, joins the two ends of the tunnel. It is QUIC. Its datagrams are like those of `kn-media/1`, with two more fields: `[flow][epoch][number][packet]`. The epoch is used to put packets back in order at the change, the number to count losses. Both paths lead to the same socket to Kyber.
 
 ### Why not QUIC migration inside Kyber
 
@@ -105,7 +105,7 @@ Its connection stays open for the whole session.
 
 - **Intended**: setting turned off, PyroWave, relay better by 10 ms for 2 seconds. The picture waits for the difference between the two paths: 47 to 71 ms measured for a relay at 45 ms. It is short, it is not “without a stall”.
 - **It loses**: three packets lost in ten seconds, unless the relay was losing as many just before.
-- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Nor is a single lost beat a silence: on a still screen, it is sent again right away, and the second one decides. Everything then moves to the relay at once, three pictures at most are sent again, spread out, and the channel closes: the app will look for another.
+- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Nor is a single lost beat a silence: on a still screen, it is sent again right away, and the second one decides. Everything then moves to the relay at once, and the channel closes: the app will look for another. What was lost is not sent again: the last pictures build on others, lost too, and Kyber repairs.
 - **Both go silent** (a phone's Wi-Fi pausing): this is not a failure. Nothing changes and nothing is counted.
 
 After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network.
@@ -245,7 +245,7 @@ At **60 Mbit/s**, the bench showed two faults in the tunnel, fixed since:
 
 | At 60 Mbit/s, healthy network | Before | After |
 |---|---|---|
-| Through the relay: stalls per minute | 9 to 15 in four runs | 0, 0, 0 and 12 |
+| Through the relay: stalls per minute | 9 to 15 in four runs | none in six runs, 12 in the seventh |
 | Through the relay: packets dropped by the device | 43 to 97 | none |
 | Direct: median delay | 36 to 37 ms | 10 to 12 ms, no stall, in three runs |
 | The same Kyber without the tunnel, on the direct path | | 10 to 11 ms |
@@ -253,7 +253,7 @@ At **60 Mbit/s**, the bench showed two faults in the tunnel, fixed since:
 - The app and the Station left their sockets the room the system gives: a large picture overflowed it. The tunnel asks for 4 MiB for what it receives, and the log says what it got. Sending keeps the system's room: with more, the picture would fall behind in it on a line that is too narrow. Linux's cap (`net.core.rmem_max`, 208 KiB) is enough here.
 - The queue of the move to the direct path never emptied under a large picture.
 
-**What this does not tell**: one of the four fixed runs through the relay still stalled, with no packet dropped; the cause is not known, and the machine carrying the VM was very busy. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
+**What this does not tell**: one of the seven fixed runs through the relay still stalled, with no packet dropped. The likely cause is the VM itself: a witness later saw it freeze as a whole, 50 to 170 ms, at the same instant in the app, the Station and the relay (`COMPTEURS=1`). It was not there during that run. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
 
 ### Networks and versions
 

@@ -34,7 +34,7 @@ kyclient ─ boucle locale ─ tunnel de l'app ─┬─ relais ─┬─ agent 
                                             └─ direct ─┘
 ```
 
-Un nouveau canal, `kn-direct/1`, relie les deux bouts du tunnel. C'est du QUIC. Ses datagrammes ressemblent à ceux de `kn-media/1`, avec deux champs de plus : `[flux][époque][numéro][paquet]`. L'époque sert à remettre les paquets dans l'ordre au passage, le numéro à compter les pertes et à renvoyer. Les deux chemins mènent au même socket vers Kyber.
+Un nouveau canal, `kn-direct/1`, relie les deux bouts du tunnel. C'est du QUIC. Ses datagrammes ressemblent à ceux de `kn-media/1`, avec deux champs de plus : `[flux][époque][numéro][paquet]`. L'époque sert à remettre les paquets dans l'ordre au passage, le numéro à compter les pertes. Les deux chemins mènent au même socket vers Kyber.
 
 ### Pourquoi pas la migration de QUIC dans Kyber
 
@@ -105,7 +105,7 @@ Sa connexion reste ouverte pendant toute la session.
 
 - **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
 - **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant.
-- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, trois images au plus sont renvoyées, étalées, et le canal se ferme : l'app en cherchera un autre.
+- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, et le canal se ferme : l'app en cherchera un autre. Ce qui s'est perdu n'est pas renvoyé : les dernières images s'appuient sur d'autres, perdues aussi, et Kyber répare.
 - **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
 Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé.
@@ -245,7 +245,7 @@ Puis avec **le vrai transport de Kyber** (`tools/retard-reseau/reel`, sa file bo
 
 | À 60 Mbit/s, réseau sain | Avant | Après |
 |---|---|---|
-| Par le relais : arrêts par minute | 9 à 15 en quatre passages | 0, 0, 0 et 12 |
+| Par le relais : arrêts par minute | 9 à 15 en quatre passages | aucun en six passages, 12 au septième |
 | Par le relais : paquets jetés par l'appareil | 43 à 97 | aucun |
 | En direct : retard médian | 36 à 37 ms | 10 à 12 ms, sans arrêt, en trois passages |
 | Le même Kyber sans tunnel, sur le trajet du direct | | 10 à 11 ms |
@@ -253,7 +253,7 @@ Puis avec **le vrai transport de Kyber** (`tools/retard-reseau/reel`, sa file bo
 - L'app et la Station laissaient à leurs sockets la place que donne le système : une grosse image y débordait. Le tunnel en demande 4 Mio en réception, et le journal dit ce qu'il a obtenu. L'envoi garde la place du système : plus grande, l'image y prendrait du retard sur une ligne trop étroite. Le plafond de Linux (`net.core.rmem_max`, 208 Kio) suffit ici.
 - La file du passage au direct ne se vidait jamais sous une grosse image.
 
-**Ce que cela ne dit pas** : un des quatre passages corrigés par le relais s'est encore arrêté, sans paquet jeté ; la cause n'est pas connue, et la machine qui portait la VM était très chargée. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
+**Ce que cela ne dit pas** : un des sept passages corrigés par le relais s'est encore arrêté, sans paquet jeté. La cause probable est la VM elle-même : un témoin l'a vue ensuite se figer d'un bloc, 50 à 170 ms, au même instant dans l'app, la Station et le relais (`COMPTEURS=1`). Il n'était pas là pendant ce passage. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.
 
 ### Réseaux et versions
 

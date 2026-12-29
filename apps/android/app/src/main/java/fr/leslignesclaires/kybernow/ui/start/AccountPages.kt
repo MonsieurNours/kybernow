@@ -225,7 +225,7 @@ fun ManagePage(block: HomeBlock?, account: AccountSummary, signOut: () -> Unit, 
             }
         }
         Box(Modifier.fillMaxSize()) {
-            Dialog(asking, stringResource(R.string.account_sign_out_confirm, account.displayName), { asking = false }, x.form, bottom = x.bottom, acts = listOf(JourneyAct(s("signOut")) { asking = false; signOut() }, JourneyAct(t.link("start.common.cancel"), safe = true) { asking = false }))
+            Dialog(asking, stringResource(R.string.account_sign_out_confirm, account.displayName), { asking = false }, x.form, bottom = x.bottom, acts = listOf(JourneyAct(s("signOut")) { asking = false; signOut() }, JourneyAct(t.link("start.common.cancel"), first = true) { asking = false }))
         }
     }
 }

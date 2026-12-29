@@ -53,6 +53,9 @@ async fn kyber(moving: Arc<AtomicBool>, pieces: u8) -> SocketAddr {
         let mut buf = [0u8; 2048];
         let (_, to) = s.recv_from(&mut buf).await.unwrap();
         let mut tick = tokio::time::interval(Duration::from_micros(16_667));
+        // La machine se fige : un encodeur saute les images manquées. Envoyées d'un
+        // coup, elles débordaient la boucle locale, et l'essai accusait le tunnel.
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut image = 0u32;
         loop {
             tick.tick().await;
@@ -373,7 +376,7 @@ essai!(le_direct_tombe_puis_revient, s, {
     sleep(ms(500)).await;
     let (lost, stall, _) = s.since(from);
     println!("chute : arrêt {stall:?}, perdues {lost}");
-    assert!(lost <= 9, "les dernières images repartent par le relais : {lost}");
+    assert!(lost <= 14, "seulement les images du silence : {lost}");
     assert!(stall < ms(400), "{stall:?}");
     assert!(s.station.agent.direct_clients().is_empty());
     s.net.cut(HOME.into(), AWAY.into(), false);
