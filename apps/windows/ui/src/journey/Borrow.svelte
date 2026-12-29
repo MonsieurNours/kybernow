@@ -108,8 +108,8 @@
     <h2 id="borrow-t">{title}</h2>
     <p>{text}</p>
     <form onsubmit={submit}>
-      <Entry label={L('username')} autocomplete="username" readonly={s.kind === 'password'} disabled={working} bind:value={login} />
-      <Entry label={L('password')} secret autocomplete="current-password" disabled={working} bind:value={password} {error} oninput={() => (error = null)} />
+      <Entry tight label={L('username')} autocomplete="username" readonly={s.kind === 'password'} disabled={working} bind:value={login} />
+      <Entry tight label={L('password')} secret autocomplete="current-password" disabled={working} bind:value={password} {error} oninput={() => (error = null)} />
       <label class="keep"><input type="checkbox" bind:checked={remember} disabled={working} />{L('rememberThePassword')}</label>
       <div class="acts"><Button kind="primary" size="large" type="submit" disabled={working || !login.trim() || !password}>{action}</Button><Button kind="bare" size="large" disabled={working} onclick={leave}>{f('cancel')}</Button></div>
     </form>

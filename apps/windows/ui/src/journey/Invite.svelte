@@ -28,7 +28,7 @@
 
 <Stage look={{ at: 'journey', life: 0, picture: null, beam: 0.7 }} title={computer ? t('invite.title', { name: computer }) : t('invite.title_unnamed')} lead={t('invite.help')} onback={() => !working && onclose()} onsubmit={add} actions={[{ label: t('invite.add'), main: true, submit: true, disabled: working || !password.trim() }, { label: tx('link', 'start.common.cancel'), disabled: working, run: onclose }]}>
   {#snippet body()}
-    <Entry label={t('invite.password')} secret mono placeholder="xxxx-xxxx-xxxx" maxlength={40} disabled={working} bind:value={password} {error} oninput={() => (error = null)} />
+    <Entry tight label={t('invite.password')} secret mono placeholder="xxxx-xxxx-xxxx" maxlength={40} disabled={working} bind:value={password} {error} oninput={() => (error = null)} />
     {#if working}<Wait text={computer ? t('invite.adding', { name: computer }) : t('invite.adding_unnamed')} />{/if}
   {/snippet}
 </Stage>

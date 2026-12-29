@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
-  import { CodeTiles } from '$cristal'
+  import { CodeTiles, Icon } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { tx } from '$cristal/texts'
   import Thumb from '../cristal/Thumb.svelte'
@@ -256,7 +256,7 @@
     {@const c = computers.find((x) => x.id === added)}
     <Stage look={{ at: 'journey', life: 1, picture: c?.preview ?? null }} title={f('added.hasBeenAdded', { n: c?.name ?? name })} lead={c?.preview ? f('added.hereIsItsLatestPicture') : ''} onback={onclose} actions={[{ label: f('common.connect'), main: true, run: () => added && onconnect(added) }, { label: f('common.backToHome'), run: onclose }]}>
       {#snippet after()}
-        {#if !c?.account}<div class="or"><Line icon="accounts" title={f('add.connectAnAccount')} text={f('accountHint.findItAwayFromHome')} onpick={onaccount} /></div>{/if}
+        {#if !c?.account}<div class="or"><Line icon="accounts" title={f('add.connectAnAccount')} text={f('accountHint.findItAwayFromHomeAnd')} onpick={onaccount} /></div>{/if}
       {/snippet}
     </Stage>
   {:else if view === 'password'}
@@ -267,7 +267,7 @@
     <Stage look={half} {name} dot="alert" title={f('reinstalled.thisDeviceNoLongerRecognises', { n: name })} lead={f('reinstalled.thatsNormalIfYouReinstalled')} onback={onclose} actions={[{ label: f('reinstalled.iReinstalledIt'), main: true, disabled: !now, run: again }, { label: f('reinstalled.dontConnect'), run: onclose }]}>
       {#snippet body()}
         <details bind:open={details}>
-          <summary>{f('reinstalled.compareBeforeAndNow')}</summary>
+          <summary>{f('reinstalled.compareBeforeAndNow')}<Icon name="bas" /></summary>
           <dl><div><dt>{f('reinstalled.before')}</dt><dd><Groups small fingerprint={known?.fingerprint_short ?? null} /></dd></div><div><dt>{f('reinstalled.now')}</dt><dd>{#if now}<Groups small fingerprint={now.fingerprint_short ?? now.fingerprint} />{/if}</dd></div></dl>
         </details>
       {/snippet}
@@ -383,17 +383,12 @@
     cursor: pointer;
     list-style: none;
   }
-  summary::after {
-    content: '';
-    width: 7px;
-    height: 7px;
-    border: solid currentColor;
-    border-width: 0 1.6px 1.6px 0;
-    rotate: 45deg;
+  summary :global(.kn-pic) {
+    font-size: 13px;
     transition: rotate 0.2s;
   }
-  details[open] summary::after {
-    rotate: 225deg;
+  details[open] summary :global(.kn-pic) {
+    rotate: 180deg;
   }
   dl {
     display: grid;

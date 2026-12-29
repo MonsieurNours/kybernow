@@ -210,7 +210,7 @@
     "state_locked": "Verrouillé",
     "state_off": "Prêt coupé",
     "refused_credentials": "Identifiant ou mot de passe refusé.",
-    "slot_range": "Votre créneau : {day}, {start} – {end}",
+    "slot_range": "Votre créneau : {day}, de {start} à {end}.",
     "slot_until": "Votre créneau, jusqu'à {time}",
     "borrow": "Emprunter",
     "ask": "Demander à {host}",
@@ -255,7 +255,6 @@
     "sign_out_confirm": "Se déconnecter de {account} ? Ses ordinateurs quittent cet appareil ; ceux que vous avez appairés restent."
   },
   "ps": {
-    "by_address": "Ajouter une console par son adresse",
     "on": "Allumée",
     "standby": "En veille",
     "waking": "Réveil de la console…",
@@ -278,7 +277,6 @@
     "remove_question_none": "Retirer le compte {name} ?",
     "remove_question_one": "Retirer le compte {name} et sa console ?",
     "remove_question_other": "Retirer le compte {name} et ses {n} consoles ?",
-    "unreachable": "Console injoignable.",
     "action": {
       "left_stick_up": "Stick gauche vers le haut",
       "left_stick_down": "Stick gauche vers le bas",

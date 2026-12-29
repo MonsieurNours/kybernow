@@ -70,6 +70,9 @@
     font-size: 20px;
     color: var(--kn-text-second);
   }
+  .acts :global(.kn-bt:not(.primary)) {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kn-text) 42%, transparent);
+  }
   .acts {
     display: flex;
     flex-wrap: wrap;

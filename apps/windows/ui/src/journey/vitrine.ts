@@ -1,7 +1,8 @@
 // Les écrans des parcours pour le banc : bienvenue, ajout, compte, prêt, consoles (KYBERNOW_VITRINE). Les vraies pages de
 // l'app, face à des réponses toutes prêtes. Développement seulement.
 import { tx } from '$cristal/texts'
-import { echoue, relie, type Decor, type Ecran, type Gestes } from '../lib/vitrine'
+import { look } from './look.svelte'
+import { echoue, image, relie, type Decor, type Ecran, type Gestes } from '../lib/vitrine'
 import type { PsConsole, PsFound, PsInput } from '../lib/api'
 
 const jamais = () => new Promise<never>(() => {})
@@ -30,7 +31,16 @@ const seul = ({ m, r, fr }: Decor) => {
   m.accounts.length = 0
   ;(r.snapshot as { discovered: unknown[] }).discovered = [trouve(fr)]
 }
+/** La maquette est photographiée pendant la recherche. */
+const cherche = ({ r }: Decor) => void ((r.snapshot as { discovered: unknown[] }).discovered = [])
 const decouvre = ({ r, fr }: Decor) => void ((r.snapshot as { discovered: unknown[] }).discovered = [trouve(fr)])
+/**
+ * L'image des maquettes derrière une page où l'app n'en a pas (rien d'ajouté, ordinateur d'un ami) : posée ici pour comparer le
+ * reste sur le même fond.
+ */
+function derriere(nom: string) {
+  look.fake = image(nom)
+}
 const clair = () => (document.activeElement as HTMLElement | null)?.blur()
 
 // ── Bienvenue, mises à jour ─────────────────────────────────────────────────
@@ -46,17 +56,24 @@ const offre = (banner: object, plus: object = {}) => (x: Decor) => {
   }
 }
 const bienvenue: Record<string, Ecran> = {
-  b1: { prepare: (x) => (seul(x), accueil(x)) },
-  b2: { prepare: (x) => (seul(x), accueil(x)), gestes: continuer },
+  b1: { prepare: (x) => (seul(x), accueil(x)), gestes: () => derriere('jeu') },
+  b2: {
+    prepare: (x) => (seul(x), accueil(x)),
+    gestes: async (g) => {
+      await continuer(g)
+      derriere('jeu')
+    },
+  },
   'b2.creer': {
     prepare: (x) => (seul(x), accueil(x)),
     gestes: async (g) => {
       await continuer(g)
       appuie(S('account.createAnAccount'))
+      derriere('jeu')
     },
   },
   b3: {
-    prepare: (x) => (seul(x), accueil(x)),
+    prepare: (x) => (seul(x), accueil(x), cherche(x)),
     gestes: async (g) => {
       await continuer(g)
       appuie(S('account.continueWithoutAnAccount'))
@@ -177,6 +194,7 @@ const invite = (cause: string): Ecran =>
       await g.attend(60)
       g.dit('session-ended', { id: 'guest-1', summary: { error: '-', cause, median_ms: null, p95_ms: null, seconds: 60 } })
       await g.attend(700)
+      derriere('jeu2')
     },
     ({ r, fr }) => {
       r.share_join = { kind: 'joined', id: 'guest-1', title: nom(fr, 'sam'), host: 'Sam', role: 'gamepads', fingerprint: null }
@@ -185,9 +203,12 @@ const invite = (cause: string): Ecran =>
   )
 const connu = (problem: string, plus: object = {}): Ecran => ({ prepare: ({ r, fr }) => void (r.probe_address = { ...candidat(fr), fingerprint_short: EMP }), gestes: echoue('-', { problem, fingerprint_short: 'B21D 6E07 90AF C348', ...plus }).gestes, repos: 700 })
 const ajouter: Record<string, Ecran> = {
-  a1: ajoute(),
+  a1: ajoute(undefined, (x) => {
+    cherche(x)
+    x.m.computers[0].away = true
+  }),
   a2: ajoute(parCode),
-  a3: ajoute(parCode, ({ r }) => void (r.pair_poll = 'refused')),
+  a3: ajoute(async (g) => (await parCode(g), await g.attend(1600)), ({ r }) => void (r.pair_poll = 'refused')),
   a4: ajoute(() => appuie(S('add.pasteALink'))),
   'a4.faux': ajoute(
     async (g) => {
@@ -288,7 +309,7 @@ ajouter.a9.gestes = (g) => ((ecoute = () => g.dit('computers', structuredClone(g
 // ── Compte ──────────────────────────────────────────────────────────────────
 const relais = (r: object) => (x: Decor) => ((x.m.accounts.length = 0), (x.r.account_sign_in = null), void (x.r.account_probe = r))
 const connecte = async (g: Gestes) => {
-  g.clic('.top .kn-bt:last-child')
+  appuie(tx('link', 'home.connectAccount'))
   await g.attend(700)
 }
 const autre = (adresse: string) => async (g: Gestes) => {
@@ -341,17 +362,23 @@ const compte: Record<string, Ecran> = {
 
 // ── Prêt ────────────────────────────────────────────────────────────────────
 const maintenant = () => Date.now() / 1000
-/** 19 h 30, l'heure de la fin dans la maquette, aux deux tiers du temps. */
-const fin = () => new Date(new Date().getFullYear(), 0, 1, 19, 30).getTime() / 1000
+/** Il est 16 h 40, comme dans la maquette : le prêt finit à 18 h. */
+function heure() {
+  const zero = new Date().setHours(16, 40, 0, 0)
+  const depuis = performance.now()
+  Date.now = () => zero + performance.now() - depuis
+}
 const prete = (plus: object, gestes?: Ecran['gestes']): Ecran => ({
   pret: '.loan, .hero .line',
   prepare: ({ m }) => {
+    heure()
     const n = maintenant()
-    const d = Math.floor(n / 86400) * 86400
-    void d
-    m.computers[0].lend = { state: 'lent', name: 'Sam', since: n - 3400, until: n + 6600, connected: true, notice_at: null, notice: null, ...plus }
+    m.computers[0].lend = { state: 'lent', name: 'Sam', since: n - 4800 * (0.34 / 0.66), until: n + 4800, connected: true, notice_at: null, notice: null, ...plus }
   },
-  gestes,
+  gestes: async (g) => {
+    await gestes?.(g)
+    clair()
+  },
   repos: 300,
 })
 const ami = (state: string, gestes?: Ecran['gestes'], prepare?: (x: Decor) => void): Ecran => ({
@@ -362,7 +389,11 @@ const ami = (state: string, gestes?: Ecran['gestes'], prepare?: (x: Decor) => vo
     x.r.share_defaults = { name: 'Sam', quality: 'auto' }
     prepare?.(x)
   },
-  gestes,
+  gestes: async (g) => {
+    derriere('jeu')
+    await gestes?.(g)
+    clair()
+  },
   repos: 300,
 })
 function samedi(h: number) {
@@ -374,6 +405,10 @@ function samedi(h: number) {
 const emprunte = async (g: Gestes) => {
   g.clic('.loan .kn-bt.primary')
   await g.attend(700)
+}
+const motDePasse = async (g: Gestes) => {
+  await emprunte(g)
+  await tape(g, '.borrow input[type=password]', 'meridien')
 }
 const attente = { kind: 'pending', wait: 1, host: 'Camille' }
 const finit = (lend: object) => ({
@@ -408,8 +443,12 @@ const pret: Record<string, Ecran> = {
   'ami.ordi.verrou': ami('locked'),
   'ami.ordi.off': ami('off'),
   'ami.ordi.hors': ami('offline'),
-  'ami.ordi.motdepasse': ami('password', emprunte),
-  'ami.ordi.motdepasse.faux': ami('refused', emprunte),
+  'ami.ordi.motdepasse': ami('password', motDePasse),
+  'ami.ordi.motdepasse.faux': ami('password', async (g) => {
+    await motDePasse(g)
+    g.clic('.borrow .kn-bt.primary')
+    await g.attend(500)
+  }, ({ r }) => void (r.lend_borrow = () => Promise.reject(L('usernameOrPasswordRefused')))),
   'ami.ordi.demande': ami('busy', emprunte, ({ r }) => ((r.lend_borrow = attente), void (r.lend_wait = jamais))),
   'ami.ordi.refus': ami('busy', emprunte, ({ r }) => ((r.lend_borrow = attente), void (r.lend_wait = () => Promise.reject(L('declined', { h: 'Camille' }))))),
   'ami.ordi.fin': ami('free', finit({}).gestes),
@@ -419,7 +458,6 @@ const pret: Record<string, Ecran> = {
 }
 const preavis = pret['hote.app.preavis'].prepare!
 pret['hote.app.preavis'].prepare = (x) => (preavis(x), void ((x.m.computers[0].lend as { notice_at: number }).notice_at = maintenant() + 118))
-void fin
 
 // ── Consoles ────────────────────────────────────────────────────────────────
 const NOMS = { ps5: ['PS5 du salon', 'Living room PS5'], ps4: ['PS4 de la chambre', 'Bedroom PS4'] }
@@ -461,7 +499,10 @@ const joue = (plus: Partial<PsConsole> = {}, gestes?: Ecran['gestes'], prepare?:
     x.m.computers.splice(2)
     prepare?.(x)
   },
-  gestes,
+  gestes: async (g) => {
+    derriere('jeu2')
+    await gestes?.(g)
+  },
   repos: 400,
 })
 /** Une PS4 du réseau, choisie. */
@@ -561,7 +602,9 @@ const part = (plus: Partial<PsConsole>): Ecran =>
     plus,
     async (g) => {
       g.clic('.hero .kn-bt.primary')
-      await g.attend(700)
+      await g.attend(400)
+      g.dit('session-status', { id: 'ps-1', phase: plus.status ? 'preparing' : 'first_images', detail: null })
+      await g.attend(400)
     },
     ({ r }) => void (r.ps_play = { windowed: false }),
   )

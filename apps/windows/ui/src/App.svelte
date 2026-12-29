@@ -428,7 +428,9 @@
   /** Où se tient le bloc. */
   /** Un parcours donne son bloc ; sans lui, celui de l'accueil. */
   const stele = $derived(!!selectedConsole && !look.now)
-  const pictured = $derived(!!(look.now ? look.now.picture : selected?.preview))
+  /** L'image derrière la page. L'ordinateur d'un ami ou d'un partage n'en laisse pas : jamais celle d'un autre à sa place. */
+  const behind = $derived(import.meta.env.DEV && look.fake ? look.fake : look.now ? look.now.picture : failed && !computers.some((c) => c.id === failed!.id) ? null : (selected?.preview ?? null))
+  const pictured = $derived(!!behind)
   /** Les Stations du réseau, sans celles déjà là. */
   const strangers = $derived(discovered.filter((x) => !computers.some((c) => sameComputer(c, x))))
   let ready = $state(false)
@@ -1257,7 +1259,7 @@
       tint={stele ? 'rubis' : tintOf(selected?.id)}
       dark={theme.now === 'dark'}
       life={look.now?.life ?? (!selected && !selectedConsole && !selectedFriend ? 0 : problem ? 0.42 : selected && selected.online === false ? 0 : 1)}
-      picture={look.now ? look.now.picture : (selected?.preview ?? null)}
+      picture={behind}
       follow={page}
       onready={(v) => ((dive.view = v), (ready = true))}
       onphase={(p) => dive.phase(p)}
@@ -1272,6 +1274,7 @@
         steps={dive.steps}
         titles={rowShown}
         {journey}
+        {stele}
         first={passage?.borrow ? t('lend.preparing') : passage?.many ? tx('link', 'connection.displays') : undefined}
         cancellable={!passage?.borrowing}
         oncancel={cancel}
@@ -1471,13 +1474,6 @@
         onclose={() => (shelf = null)}
         onpair={pair}
         onaddaccount={() => (pairing = { found: null })}
-        onprobe={async (host) => {
-          const f = await invoke<PsFound | null>('ps_probe_address', { host }).catch(() => null)
-          if (!f) return t('ps.unreachable')
-          shelf = null
-          pair(f)
-          return null
-        }}
       />
     {/if}
     {#if awayPrompt}

@@ -19,7 +19,7 @@
   const busy = $derived(notice.stations.some((s) => row(s.id).state === 'busy'))
   const done = $derived(notice.stations.every((s) => row(s.id).state === 'done'))
   /** Hors ligne : à faire plus tard, sur place. */
-  const off = $derived(computers.filter((c) => c.online === false && !notice.stations.some((s) => s.id === c.id)))
+  const off = $derived(computers.filter((c) => c.online === false && c.account?.owner.kind !== 'organization' && !notice.stations.some((s) => s.id === c.id)))
   const of = (id: string) => computers.find((c) => c.id === id)
 
   onMount(() => {

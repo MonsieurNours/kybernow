@@ -210,7 +210,7 @@
     "state_locked": "Locked",
     "state_off": "Lending off",
     "refused_credentials": "Username or password refused.",
-    "slot_range": "Your time slot: {day}, {start} – {end}",
+    "slot_range": "Your time slot: {day}, {start} to {end}.",
     "slot_until": "Your time slot, until {time}",
     "borrow": "Borrow",
     "ask": "Ask {host}",
@@ -255,7 +255,6 @@
     "sign_out_confirm": "Sign out of {account}? Its computers leave this device; the ones you paired stay."
   },
   "ps": {
-    "by_address": "Add a console by its address",
     "on": "On",
     "standby": "In rest mode",
     "waking": "Waking the console…",
@@ -278,7 +277,6 @@
     "remove_question_none": "Remove the account {name}?",
     "remove_question_one": "Remove the account {name} and its console?",
     "remove_question_other": "Remove the account {name} and its {n} consoles?",
-    "unreachable": "Console unreachable.",
     "action": {
       "left_stick_up": "Left stick up",
       "left_stick_down": "Left stick down",

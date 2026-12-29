@@ -817,6 +817,27 @@ mod tests {
         // Le préavis d'un créneau n'est pas une reprise.
         let slot = LendView { notice: Some(LendNotice { reason: LendNoticeReason::SlotStart, at: 9 }), ..v };
         assert_eq!(HomeLend::of(&slot).unwrap().notice_at, None);
+        // De quoi dire le temps qui reste, et si l'ami est parti.
+        assert_eq!((h.since, h.connected), (10, true));
+    }
+
+    #[test]
+    fn question_a_l_accueil() {
+        assert!(HomeAsk::of(&LendView::default()).is_none());
+        // Une demande : deux minutes pour répondre.
+        let asked = LendView { requests: vec![LendRequest { id: "r1".into(), name: "Inès".into(), since: 100, ..LendRequest::default() }], ..LendView::default() };
+        let a = HomeAsk::of(&asked).unwrap();
+        assert_eq!((a.id.as_deref(), a.name.as_str(), a.slot, a.ends), (Some("r1"), "Inès", false, 220));
+        // Un créneau qui commence passe devant, avec ou sans sa demande.
+        let slot = LendView { notice: Some(LendNotice { reason: LendNoticeReason::SlotStart, at: 300 }), ..asked.clone() };
+        let a = HomeAsk::of(&slot).unwrap();
+        assert_eq!((a.id, a.slot, a.ends), (None, true, 300));
+        let mut both = slot.clone();
+        both.requests.push(LendRequest { id: "r2".into(), name: "Léa".into(), kind: LendKind::Slot, ..LendRequest::default() });
+        let a = HomeAsk::of(&both).unwrap();
+        assert_eq!((a.id.as_deref(), a.name.as_str()), (Some("r2"), "Léa"));
+        // Un préavis de reprise n'est pas une question.
+        assert!(HomeAsk::of(&LendView { notice: Some(LendNotice { reason: LendNoticeReason::TakenBack, at: 9 }), ..LendView::default() }).is_none());
     }
 
     #[test]

@@ -8,19 +8,16 @@
   import { BlockThumb } from '$cristal/thumb'
   import { tx } from '$cristal/texts'
   import { swap } from '../../../../../brand/v3/produits/web/mouvement.js'
-  import { invoke, listen, psAccountName, psConsoleCount, psPlatform, psStatusText, type PsAccount, type PsFound, type PsHandoffEvent, type PsState, type PsWaiting } from '../lib/api'
+  import { invoke, listen, psAccountName, psConsoleCount, psStatusText, type PsAccount, type PsFound, type PsHandoffEvent, type PsState, type PsWaiting } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
-  import Entry from '../journey/Entry.svelte'
   import Digits from './Digits.svelte'
 
-  let { ps, start = 'list', onclose, onpair, onaddaccount, onprobe }: {
+  let { ps, start = 'list', onclose, onpair, onaddaccount }: {
     ps: PsState
     start?: 'list' | 'send' | 'receive'
     onclose: () => void
     onpair: (console: PsFound) => void
     onaddaccount: () => void
-    /** Une console d'un autre réseau, par son adresse ; rend le refus, ou rien. */
-    onprobe: (address: string) => Promise<string | null>
   } = $props()
   const g = (k: string, v = {}) => tx('games', k, v)
 
@@ -65,17 +62,6 @@
     ...ps.consoles.map((c) => ({ id: c.host_id, name: c.name, model: c.model, state: psStatusText(c), detail: c.accounts.length ? g('accounts.paired', { c: c.accounts.map(psAccountName).join(', ') }) : g('accounts.notPairedYet'), pair: c.accounts.length ? null : c.found })),
     ...ps.found.filter((f) => !ps.consoles.some((c) => c.host_id === f.host_id)).map((f) => ({ id: f.host_id, name: f.name, model: f.model, state: g(f.state === 'ready' ? 'common.on' : 'common.inRestMode'), detail: g('accounts.notPairedYet'), pair: f })),
   ])
-  let address = $state('')
-  let probing = $state(false)
-  let missed = $state<string | null>(null)
-  async function probe() {
-    if (!address.trim() || probing) return
-    probing = true
-    missed = await onprobe(address.trim())
-    probing = false
-    if (!missed) address = ''
-  }
-
   // ── Envoyer ───────────────────────────────────────────────────────────────
   let waiting = $state<PsWaiting[]>([])
   let to = $state<PsWaiting | null>(null)
@@ -163,7 +149,7 @@
   <div class="sheet" bind:this={sheet}>
     {#if page === 'list'}
       <div class="two">
-        <header><h2>{g('common.accountsAndConsoles')}</h2><Button kind="bare" icon="non" aria-label={g('common.close')} onclick={() => leave()} /></header>
+        <header><h2>{g('accounts.playstation')}</h2><Button kind="bare" icon="non" aria-label={g('common.close')} onclick={() => leave()} /></header>
         <section>
           <h3>{g('accounts.playstationNetworkAccounts')}</h3>
           <ul>
@@ -196,15 +182,11 @@
               </li>
             {:else}<li class="none"><small>{g(ps.searched ? 'web.noConsole' : 'common.searching')}</small></li>{/each}
           </ul>
-          <form class="address" onsubmit={(e) => (e.preventDefault(), probe())}>
-            <Entry label={t('ps.by_address')} placeholder="192.168.1.20" mono bind:value={address} error={missed} disabled={probing} oninput={() => (missed = null)} />
-            <Button size="small" type="submit" disabled={probing || !address.trim()}>{tx('link', 'start.add.add')}</Button>
-          </form>
         </section>
         {#if error}<p class="error" role="alert">{error}</p>{/if}
         <section class="pass">
           <div><h3>{g('accounts.yourOtherDevices')}</h3><p>{g('accounts.accountsAndPairedConsolesTravel')}</p></div>
-          <Button icon="suite" disabled={!ps.accounts.length} onclick={() => go('send')}>{g('accounts.sendToADevice')}</Button>
+          <Button icon="envoi" disabled={!ps.accounts.length} onclick={() => go('send')}>{g('accounts.sendToADevice')}</Button>
           <Button icon="telecharger" onclick={() => go('receive')}>{g('accounts.receiveFromAnotherDevice')}</Button>
         </section>
       </div>
@@ -214,7 +196,7 @@
         <p>{g('send.goTogetherEncryptedOverYour', { x: what })}</p>
         <h3>{g('send.devicesWaiting')}</h3>
         {#if waiting.length}
-          <div class="rows">{#each waiting as d (d.address)}<button type="button" class="row" onclick={() => ((to = d), (code = ''), go('code'))}><Icon name={/tv|webos/.test(d.platform) ? 'tv' : 'laptop'} /><span>{d.name}<small>{psPlatform(d.platform)}</small></span><Icon name="suite" /></button>{/each}</div>
+          <div class="rows">{#each waiting as d (d.address)}<button type="button" class="row" onclick={() => ((to = d), (code = ''), go('code'))}><Icon name={/tv|webos/.test(d.platform) ? 'tv' : 'laptop'} /><span>{d.name}</span><Icon name="suite" /></button>{/each}</div>
         {:else}<p role="status">{g('send.noDeviceWaiting')}</p>{/if}
         <p class="aid">{g('send.onTheTvOrThe')}</p>
         <div class="acts"><Button onclick={() => go('list')}>{g('common.back')}</Button></div>
@@ -324,15 +306,6 @@
     border-radius: var(--kn-r-field);
     background: var(--kn-band);
     box-shadow: inset 0 0 0 1px var(--kn-line-strong);
-  }
-  .address {
-    display: flex;
-    align-items: flex-end;
-    gap: 10px;
-    margin-top: 12px;
-  }
-  .address > :global(:first-child) {
-    flex: 1;
   }
   .pass {
     display: flex;

@@ -4,13 +4,14 @@
 
 import { setAppearance } from '$cristal'
 import { load, tx } from '$cristal/texts'
+import { setLang } from './i18n/index.svelte'
 import { available } from '../cristal/available.svelte'
 
 type Ordi = { id: string; nom: string; systeme: string; enLigne: boolean; affichage: string; teinte: 'spectre' | 'glacier'; liste: string; image: string }
 export type Langue = { console: { name: string }; personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Garni[]; titres: Record<string, Titre>; appareils: { id: string; name: string; kind: string }[] }
 
 const images = import.meta.glob('../../../../../docs/refonte-0.90/cristal/img/{jeu,jeu2,pro,pro2}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
-const image = (nom: string) => Object.entries(images).find(([p]) => p.endsWith(`/${nom}`))?.[1] ?? null
+export const image = (nom: string) => Object.entries(images).find(([p]) => p.endsWith(`/${nom}`) || p.endsWith(`/${nom}.webp`))?.[1] ?? null
 
 /** Ce qu'un écran change au modèle, puis les gestes qui y mènent. */
 /** `prepare` : ce que l'app répondra ; une fonction reçoit les arguments. `pret` : ce qu'on attend avant le geste. */
@@ -197,6 +198,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
   Object.assign(ECRANS, (await import('../journey/vitrine')).ECRANS)
   const ecran = ECRANS[id]
   document.documentElement.lang = fr ? 'fr' : 'en'
+  setLang(fr ? 'fr' : 'en')
   ;(window as unknown as { __KN_LANG: string }).__KN_LANG = fr ? 'fr' : 'en'
   setAppearance(q.get('theme') === 'clair' ? 'light' : 'dark')
   for (const k of Object.keys(available) as (keyof typeof available)[]) available[k] = true
@@ -244,6 +246,11 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     app_info: { version: '', channel: 'stable', language: fr ? 'fr' : 'en', lang: fr ? 'fr' : 'en', update: null, battery: 'alleger' },
     home_hdr: false,
     connect: { screens: 1, windowed: false },
+  }
+  // Ces planches montrent l'accueil sans la recherche ni les listes d'équipe, comparées avec `link.*`.
+  if (/^(bienvenue|pret)/.test(id)) {
+    available.palette = false
+    modele.computers.splice(0, Infinity, ...modele.computers.filter((c) => !c.account))
   }
   ecran?.prepare?.({ r: reponses, m: modele, d, fr, image })
   const favoris = new Map(d.ordinateurs.map((o) => [o.id, new Set(o.favoris)]))
@@ -295,7 +302,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     // Le banc clique à la souris dans les maquettes : pas d'anneau de focus. Ici, le geste est fait par le code.
     await attend(ecran.repos ?? 50)
     // Un champ de texte garde le sien, à la souris aussi.
-    if (!document.activeElement?.matches('input')) (document.activeElement as HTMLElement | null)?.blur()
+    if (/^(ajouter|compte|pret|console)/.test(id) || !document.activeElement?.matches('input')) (document.activeElement as HTMLElement | null)?.blur()
     document.documentElement.dataset.vitrine = 'prete'
   }
 }

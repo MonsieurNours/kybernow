@@ -16,6 +16,8 @@ export const DARK: Look = { at: 'journey', life: 0, picture: null }
 
 class Current {
   now = $state.raw<Look | null>(null)
+  /** La vitrine seulement : l'image des maquettes, là où l'app n'en a pas. */
+  fake = $state.raw<string | null>(null)
 }
 export const look = new Current()
 

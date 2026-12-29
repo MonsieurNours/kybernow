@@ -165,8 +165,8 @@
       <form class="side" onsubmit={(e) => (e.preventDefault(), byHand())}>
         <p class="step">{p('of2', { x: 1 })}</p>
         <h2>{p('enterTheIdByHand')}</h2>
-        <div class="field-of"><Entry label={p('accountId')} mono maxlength={12} bind:value={id} {error} oninput={() => (error = null)} /></div>
-        <div class="field-of"><Entry label={p('name')} help={p('toRecogniseItInThe')} maxlength={40} bind:value={name} /></div>
+        <div class="field-of"><Entry tight label={p('accountId')} mono maxlength={12} bind:value={id} {error} oninput={() => (error = null)} /></div>
+        <div class="field-of"><Entry tight label={p('name')} help={p('toRecogniseItInThe')} maxlength={40} bind:value={name} /></div>
         <div class="acts"><Button kind="primary" type="submit" disabled={busy || !psValidId(id) || !name.trim()}>{c('continue')}</Button><Button onclick={() => go('sony')}>{c('back')}</Button></div>
       </form>
     {:else if step === 'code'}

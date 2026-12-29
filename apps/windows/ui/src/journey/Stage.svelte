@@ -169,6 +169,9 @@
     top: 48px;
     z-index: 4;
   }
+  .back :global(.kn-pic) {
+    font-size: 0.9em;
+  }
   .logo {
     position: absolute;
     left: 48px;

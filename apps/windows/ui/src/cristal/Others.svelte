@@ -17,6 +17,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { Button, Choice, Dot } from '$cristal'
   import { tx } from '$cristal/texts'
   import Thumb from './Thumb.svelte'
@@ -29,7 +30,8 @@
     plusOpen,
     onplus,
     plus = $bindable(null),
-  }: { tiles: Tile[]; lists: { value: string; label: string }[]; list: string; onlist: (v: string) => void; plusOpen: boolean; onplus: () => void; plus?: HTMLButtonElement | null } = $props()
+    card,
+  }: { tiles: Tile[]; lists: { value: string; label: string }[]; list: string; onlist: (v: string) => void; plusOpen: boolean; onplus: () => void; plus?: HTMLButtonElement | null; /** L'invitation au compte. */ card?: Snippet } = $props()
 
   // Plus d'ordinateurs que de place : la molette fait défiler la rangée.
   function wheel(e: WheelEvent & { currentTarget: HTMLElement }) {
@@ -47,7 +49,8 @@
       </button>
     {/each}
   </div>
-  <span class="plus"><Button kind="bare" icon="plus" bind:el={plus} aria-haspopup="menu" aria-expanded={plusOpen} onclick={onplus}>{tx('link', 'titles.plus')}</Button></span>
+  {@render card?.()}
+  <span class="plus" class:after={!!card}><Button kind="bare" icon="plus" bind:el={plus} aria-haspopup="menu" aria-expanded={plusOpen} onclick={onplus}>{tx('link', 'titles.plus')}</Button></span>
 </nav>
 
 <style>
@@ -113,5 +116,8 @@
   .plus {
     margin-left: auto;
     flex: none;
+  }
+  .after {
+    margin-left: 0;
   }
 </style>

@@ -118,7 +118,7 @@
     color: var(--kn-muted);
   }
   h1 {
-    font-size: 64px;
+    font-size: 58px;
     margin: 10px 0 12px -0.03em;
     letter-spacing: -0.03em;
     line-height: 1;

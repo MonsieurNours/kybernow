@@ -12,6 +12,7 @@
   import { i18n, t } from '../lib/i18n/index.svelte'
   import AllTitles from './AllTitles.svelte'
   import { available } from './available.svelte'
+  import AccountCard from './AccountCard.svelte'
   import Band from './Band.svelte'
   import ConsoleHero from './ConsoleHero.svelte'
   import Loan, { type LoanFacts } from './Loan.svelte'
@@ -444,20 +445,18 @@
     {#if hdr}<p class="hdr"><Button size="small" aria-pressed={hdr.on} disabled={!!hdr.why} title={hdr.why ?? undefined} onclick={hdr.toggle}>{hdr.on ? t('hdr.on') : t('hdr.off')}</Button></p>{/if}
     {#if stationBand && selected}
       {#key selected.id}<StationBand computer={selected} />{/key}
-    {:else if invite}
+    {:else if invite === 'paired'}
       <Band
         icon="accounts"
-        title={tx('link', invite === 'paired' ? 'start.accountHint.findItAwayFromHome' : 'start.accountHint.findYourComputersEverywhere')}
-        text={invite === 'paired' ? '' : tx('link', 'start.accountHint.onAllYourDevicesEven')}
+        title={tx('link', 'start.accountHint.findItAwayFromHomeAnd')}
         actions={[
           { label: signInLabel ?? h('connectAccount'), run: onsignin, main: true, disabled: signingIn },
-          invite === 'paired' ? { label: tx('link', 'start.common.later'), run: onpairedlater } : { label: tx('link', welcome?.card_final ? 'start.accountHint.dontShowAgain' : 'start.common.later'), run: onclosecard },
+          { label: tx('link', 'start.common.later'), run: onpairedlater },
         ]}
-        link={invite === 'card' ? { label: tx('link', 'start.account.createAnAccount'), run: onsignup } : undefined}
       />
     {/if}
   {/snippet}
-  <Hero {facts} titles={rowShown} {fresh} band={hdr || stationBand || invite ? under : undefined} />
+  <Hero {facts} titles={rowShown} {fresh} band={hdr || stationBand || invite === 'paired' ? under : undefined} />
   {#if shelfOf && rowShown}
     {#key shelfOf.id}<TitleRow computer={shelfOf.id} name={shelfOf.name} view={shelf} picture={shelfOf.preview} off={shelfOf.online === false} planned={planned?.id === shelfOf.id ? planned.title : null} bind:all={allButton} onopen={openTitle} onall={() => (allOpen = true)} onfavourite={favourite} onapps={() => onsettings(shelfOf.id)} />{/key}
   {/if}
@@ -465,7 +464,8 @@
   <Empty {discovered} consoles={unpaired} {signInLabel} {signingIn} {error} {onsignin} {oncancelsignin} {onsignup} {onadd} {onjoin} {onpair} />
 {/if}
 
-{#if some}<Others {tiles} {lists} {list} {onlist} {plusOpen} onplus={() => (plusOpen = !plusOpen)} bind:plus={plusButton} />{/if}
+{#snippet invitation()}<AccountCard last={!!welcome?.card_final} disabled={signingIn} {onsignin} onclose={onclosecard} />{/snippet}
+{#if some}<Others {tiles} {lists} {list} {onlist} {plusOpen} onplus={() => (plusOpen = !plusOpen)} bind:plus={plusButton} card={invite === 'card' ? invitation : undefined} />{/if}
 
 <div class="menus">
   {#if shelfOf && rowShown}<AllTitles open={allOpen} computer={shelfOf.id} name={shelfOf.name} view={shelf} from={() => allButton} onclose={() => (allOpen = false)} onopen={openTitle} onfavourite={favourite} />{/if}

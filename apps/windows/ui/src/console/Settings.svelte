@@ -204,7 +204,7 @@
 {/snippet}
 {#snippet line(title: string, help: string)}<div><b>{title}</b>{#if help}<p>{help}</p>{/if}</div>{/snippet}
 
-<div class="ps-settings" data-theme={theme} data-tint="rubis">
+<div class="kn ps-settings" data-theme={theme} data-tint="rubis">
   <Caption glass={false} />
   <nav aria-label={c('settingsFor', { n: target.name })}>
     <span class="back"><Button kind="bare" size="small" icon="retour" onclick={onclose}>{c('back')}</Button></span>
