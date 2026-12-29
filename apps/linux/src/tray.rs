@@ -117,7 +117,8 @@ pub fn menu(app: &App) -> Vec<Item> {
     let mut l = Vec::new();
     for s in &app.sessions {
         l.push(said(txv("system.linkMenu.inSessionOn", &[("n", &s.name)])));
-        l.push(item(m("show"), Act::Show(s.id)));
+        // Un ordinateur à soi a sa ligne plus bas, avec « Afficher ».
+        if s.guest.is_some() || s.borrow.is_some() { l.push(item(m("show"), Act::Show(s.id))) }
         l.push(item(m(if s.guest.is_some() { "leaveTheShare" } else if s.borrow.is_some() { "giveTheComputerBack" } else { "disconnect" }), Act::End(s.id)));
         if matches!(s.phase, Phase::Streaming) && s.console.is_none() {
             let mut c = vec![check(m("fullScreen"), Act::Full(s.id), app.fullscreen)];
