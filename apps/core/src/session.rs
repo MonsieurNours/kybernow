@@ -967,26 +967,36 @@ impl EventSink for Events {
     }
 }
 
-/// Une moitié de la session.
+/// Ce que la session reçoit, et que l'on relance à part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Half {
     Sound,
+    /// L'image de l'écran principal.
     Image,
+    /// Un écran secondaire (multi-écrans).
+    Others,
 }
 
-/// La vie des flux en cours, et ce qui a déjà été fait pour chaque moitié.
+const HALVES: [Half; 3] = [Half::Sound, Half::Image, Half::Others];
+
+/// La vie des flux en cours, et ce qui a déjà été fait pour chacun.
 struct Lives {
     sound: Option<Arc<StreamLife>>,
+    /// Un par écran, le principal d'abord.
     images: Vec<Arc<StreamLife>>,
     /// La connexion de Kyber tient : sans elle, tous les flux finissent.
     linked: bool,
-    /// Depuis quand chaque moitié est vue morte.
-    since: [Option<Instant>; 2],
-    /// Déjà relancée ; déjà dite. Pour toute la session.
-    revived: [bool; 2],
-    told: [bool; 2],
+    /// Depuis quand chacun est vu mort, et combien de fois il était alors
+    /// reparti seul.
+    since: [Option<(Instant, u32)>; 3],
+    /// Déjà relancé ; déjà dit. Pour toute la session.
+    revived: [bool; 3],
+    told: [bool; 3],
     /// La relance en cours : son heure, et si « Reconnexion… » est dit.
     restarted: Option<(Instant, bool)>,
+    /// L'image était là quand nous l'avons coupée pour relancer : tant qu'elle
+    /// n'est pas revenue, son absence ne dit rien du débit ni de l'encodeur.
+    spare: bool,
 }
 
 /// Attente avant de croire un flux mort : un arrêt demandé, ou une coupure du
@@ -998,7 +1008,7 @@ const ALL_DEAD_AFTER: Duration = Duration::from_secs(6);
 
 impl Default for Lives {
     fn default() -> Self {
-        Self { sound: None, images: Vec::new(), linked: true, since: [None; 2], revived: [false; 2], told: [false; 2], restarted: None }
+        Self { sound: None, images: Vec::new(), linked: true, since: [None; 3], revived: [false; 3], told: [false; 3], restarted: None, spare: false }
     }
 }
 
@@ -1016,30 +1026,37 @@ impl Lives {
     fn forget(&mut self) {
         self.sound = None;
         self.images.clear();
-        self.since = [None; 2];
+        self.since = [None; 3];
     }
 
-    fn end(&self, half: Half) -> Option<StreamEnd> {
+    fn of(&self, half: Half) -> &[Arc<StreamLife>] {
         match half {
-            Half::Sound => self.sound.as_ref().and_then(|l| l.end()),
-            Half::Image => self.images.iter().find_map(|l| l.end()),
+            Half::Sound => self.sound.as_slice(),
+            Half::Image => &self.images[..self.images.len().min(1)],
+            Half::Others => self.images.get(1..).unwrap_or_default(),
         }
     }
 
-    /// La moitié à traiter : à relancer (vrai), ou à dire (faux).
+    /// Le flux à traiter : à relancer (vrai), ou à dire (faux).
     fn check(&mut self, now: Instant) -> Option<(Half, (bool, StreamEnd))> {
         if !self.linked {
             return None;
         }
-        let ends = [self.end(Half::Sound), self.end(Half::Image)];
-        let all = ends[1].is_some() && (self.sound.is_none() || ends[0].is_some());
-        for (i, half) in [Half::Sound, Half::Image].into_iter().enumerate() {
-            let Some(end) = ends[i] else {
+        // Un son jamais commencé ne vit pas : un ordinateur qui n'en envoie
+        // pas a droit à la même attente que les autres.
+        let alive = self.sound.iter().chain(&self.images).any(|l| l.begun() && l.end().is_none());
+        let wait = if alive { DEAD_AFTER } else { ALL_DEAD_AFTER };
+        for (i, half) in HALVES.into_iter().enumerate() {
+            let Some((end, back)) = self.of(half).iter().find_map(|l| l.end().map(|e| (e, l.recoveries()))) else {
                 self.since[i] = None;
                 continue;
             };
-            let since = *self.since[i].get_or_insert(now);
-            if self.told[i] || now.saturating_duration_since(since) < if all { ALL_DEAD_AFTER } else { DEAD_AFTER } {
+            // Reparti seul entre-temps : l'attente recommence.
+            let since = match self.since[i] {
+                Some((at, seen)) if seen == back => at,
+                _ => self.since[i].insert((now, back)).0,
+            };
+            if self.told[i] || now.saturating_duration_since(since) < wait {
                 continue;
             }
             if self.revived[i] {
@@ -4760,6 +4777,7 @@ impl Worker {
                     // Profil choisi à la main : le repli de la session repart de zéro,
                     // le débit automatique aussi.
                     self.fallback = 0;
+                    self.lives.spare = false;
                     self.adaptive = AdaptiveBitrate::new();
                     *self.profile_label.lock().unwrap() = (s.label().to_string(), s.mode_policy().to_string());
                     // Multi-écrans : le nombre d'écrans suit le profil tout de suite.
@@ -5037,31 +5055,39 @@ impl Worker {
     fn watch_streams(&mut self, now: Instant) -> bool {
         let Some((half, act)) = self.lives.check(now) else { return false };
         let (name, key) = match half {
-            Half::Sound => ("son", "session.sound_lost"),
-            Half::Image => ("image", "session.image_lost"),
+            Half::Sound => ("son", Some("session.sound_lost")),
+            Half::Image => ("image", Some("session.image_lost")),
+            // Les autres écrans vont bien : ce n'est pas « l'image ».
+            Half::Others => ("image d'un écran secondaire", None),
         };
         let why = match act.1 {
             StreamEnd::Closed => "plus rien à lire chez Kyber, sans arrêt demandé",
             StreamEnd::Fell => "panique du fil de Kyber qui le lit",
-            StreamEnd::Panicked => "panique dans son gestionnaire",
+            StreamEnd::Panicked => "panique de son gestionnaire à chaque paquet",
         };
         if act.0 {
             warn!("{name} arrêté en pleine session ({why}) : flux relancé, une fois");
             self.last_stall_restart = Some(now);
             self.restart_streaming(Duration::from_millis(300));
             // L'image part avec le son : sa durée d'absence se mesure d'ici.
+            self.lives.spare |= self.has_image.load(Ordering::Relaxed);
             self.has_image.store(false, Ordering::Relaxed);
             self.lives.restarted = Some((now, false));
             return true;
         }
         warn!("{name} arrêté de nouveau ({why}) : pas d'autre relance, la session continue sans");
-        self.platform.on_stream_lost(&t(key, &[]));
+        if let Some(key) = key {
+            self.platform.on_stream_lost(&t(key, &[]));
+        }
         false
     }
 
     /// La relance de [`Worker::watch_streams`] : combien de temps l'image a
     /// manqué, au journal ; au-delà d'une seconde, la personne le sait.
     fn watch_restart(&mut self, now: Instant) {
+        if self.lives.spare && self.has_image.load(Ordering::Relaxed) {
+            self.lives.spare = false;
+        }
         let Some((at, told)) = self.lives.restarted else { return };
         let missing = now.saturating_duration_since(at);
         if self.has_image.load(Ordering::Relaxed) {
@@ -5128,6 +5154,10 @@ impl Worker {
     /// n'y a plus rien à alléger.
     fn degrade(&mut self) -> bool {
         if !self.host_only(HostOnly::Fallback) {
+            return false;
+        }
+        if self.lives.spare {
+            info!("pas d'image après notre propre relance : le débit reste");
             return false;
         }
         let Some(cap) = self.params.recovery.fallback_bitrate else { return false };
@@ -5472,7 +5502,7 @@ impl Worker {
             } => {
                 self.reconnected_at = Some(Instant::now());
                 self.lives.linked = true;
-                self.lives.since = [None; 2];
+                self.lives.since = [None; 3];
                 self.restored_after_reconnect = false;
                 if should_restart_streaming {
                     // Kyber a pu redémarrer, l'écran virtuel parti avec lui.
@@ -5538,7 +5568,7 @@ impl Worker {
         // quel, il retombe aussitôt. Le débit redescend de 50 Mbit/s par
         // écran, puis le flux est allégé comme sans image en 4 s.
         if !self.has_image.load(Ordering::Relaxed) {
-            if let Some(mbps) = self.step_encoder_down() {
+            if !self.lives.spare && let Some(mbps) = self.step_encoder_down() {
                 warn!("image refusée au départ : débit ramené à {mbps} Mbit/s par écran");
                 self.last_retry = Some(Instant::now());
                 self.relaunched = true;
@@ -7269,8 +7299,150 @@ mod tests {
             data: std::ptr::null(),
             len: 0,
         };
-        (sink.cb)(&p, sink.userdata as *mut std::ffi::c_void);
+        for _ in 0..3 {
+            (sink.cb)(&p, sink.userdata as *mut std::ffi::c_void);
+        }
         sink
+    }
+
+    /// Un flux vivant, dont le gestionnaire tombe quand on le demande : rend
+    /// de quoi lui envoyer des paquets (vrai : celui-là fait tomber).
+    fn alive(life: Arc<StreamLife>) -> impl Fn(bool) {
+        struct Sometimes(Arc<AtomicBool>);
+        impl PacketHandler for Sometimes {
+            fn packet(&self, _: Packet<'_>) {
+                assert!(!self.0.load(Ordering::Relaxed), "panique forcée");
+            }
+        }
+        let falls = Arc::new(AtomicBool::new(false));
+        let sink = packet_sink_watched(Arc::new(Sometimes(falls.clone())), None, life);
+        let send = move |fall: bool| {
+            falls.store(fall, Ordering::Relaxed);
+            let p = kyclient::media_sink::MediaPacket {
+                kind: kyclient::media_sink::MediaPacketKind::Codec,
+                source_id: 0,
+                codec: crate::media::FOURCC_OPUS,
+                is_config: false,
+                is_key: false,
+                pts: 0,
+                missing_samples: 0,
+                data: std::ptr::null(),
+                len: 0,
+            };
+            (sink.cb)(&p, sink.userdata as *mut std::ffi::c_void);
+        };
+        send(false);
+        send
+    }
+
+    /// Une panique sur un paquet, ou de temps en temps : le flux avance encore.
+    #[test]
+    fn une_panique_passagere_ne_relance_rien() {
+        let (mut w, seen) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        let (sound, image) = playing(&mut w);
+        let (sound, _image) = (alive(sound), alive(image));
+        let t = Instant::now();
+        let mut tick = 0u32;
+        let mut turn = |w: &mut Worker| {
+            tick += 1;
+            w.watch_streams(t + Duration::from_millis(100 * u64::from(tick)))
+        };
+        // Un paquet, puis plus rien (écran immobile, silence).
+        sound(true);
+        assert!((0..30).all(|_| !turn(&mut w)));
+        // Quatre de suite puis un qui passe, sans fin, vus toujours au pire moment.
+        for _ in 0..50 {
+            sound(false);
+            (0..4).for_each(|_| sound(true));
+            assert!(!turn(&mut w));
+        }
+        assert!(seen.lost.lock().unwrap().is_empty() && w.streaming.is_some());
+        // Plus aucun ne passe : là, il est mort.
+        assert!((0..15).any(|_| { sound(true); turn(&mut w) }));
+    }
+
+    /// Le son relancé par nous : une image lente à revenir, ou refusée une
+    /// fois, ne coûte pas de débit à la session.
+    #[test]
+    fn notre_relance_ne_baisse_pas_le_debit() {
+        let start = || {
+            let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            w.params.recovery = Recovery { watch_image: true, fallback_bitrate: Some(5_000_000), restart_station: false };
+            playing(&mut w);
+            w
+        };
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let late = |w: &mut Worker| {
+            w.start_at = None;
+            w.streaming = Some(display(1, 0, 0, 1920, 1080));
+            w.image_deadline = Some(at(6));
+            assert!(w.watch_image(at(7)).is_none());
+        };
+        // Sans nous, la règle d'avant : le débit baisse.
+        let mut w = start();
+        w.has_image.store(false, Ordering::Relaxed);
+        late(&mut w);
+        assert_eq!(w.fallback, 1);
+        // Après notre relance : relancée, même débit.
+        let mut w = start();
+        let (sound, image) = playing(&mut w);
+        let (_dead, _image) = (fallen(sound), alive(image));
+        assert!(!w.watch_streams(at(0)) && w.watch_streams(at(2)));
+        late(&mut w);
+        assert_eq!((w.fallback, w.no_image), (0, 1));
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        assert!(w.pipeline_failed("Video").is_none());
+        assert_eq!((w.fallback, w.encoder_step), (0, None));
+        // L'image revenue, la règle d'avant reprend.
+        w.has_image.store(true, Ordering::Relaxed);
+        w.watch_restart(at(8));
+        w.has_image.store(false, Ordering::Relaxed);
+        late(&mut w);
+        assert_eq!(w.fallback, 1);
+    }
+
+    /// Un ordinateur qui n'envoie pas de son : six secondes aussi.
+    #[test]
+    fn sans_son_la_connexion_a_le_meme_delai() {
+        let t = Instant::now();
+        for silent in [true, false] {
+            let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            let (sound, image) = playing(&mut w);
+            let _sound = (!silent).then(|| fallen(sound));
+            let _image = fallen(image);
+            assert!((0..=59).all(|i| !w.watch_streams(t + Duration::from_millis(100 * i))), "sans son : {silent}");
+            assert!(w.watch_streams(t + Duration::from_millis(6_100)));
+        }
+    }
+
+    /// Un écran secondaire mort : sa propre relance, aucun avis sur « l'image »,
+    /// et l'écran principal garde la sienne.
+    #[test]
+    fn un_ecran_secondaire_mort_n_est_pas_l_image() {
+        i18n::set_current(Lang::Fr);
+        let (mut w, seen) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let two = |w: &mut Worker| {
+            let (sound, _) = playing(w);
+            let mut images = w.lives.images(2);
+            (alive(sound), images.remove(0), images.remove(0))
+        };
+        let (_s, main, other) = two(&mut w);
+        let (_m, _o) = (alive(main), fallen(other));
+        assert!(!w.watch_streams(at(0)) && w.watch_streams(at(2)), "relancé une fois");
+        let (_s, main, other) = two(&mut w);
+        let (_m, _o) = (alive(main), fallen(other));
+        assert!((3..60).all(|i| !w.watch_streams(at(i))));
+        assert!(seen.lost.lock().unwrap().is_empty());
+        let (_s, main, other) = two(&mut w);
+        let (_m, _o) = (fallen(main), alive(other));
+        assert!(!w.watch_streams(at(60)) && w.watch_streams(at(62)), "l'écran principal a encore sa relance");
+        let (_s, main, other) = two(&mut w);
+        let (_m, _o) = (fallen(main), alive(other));
+        assert!((70..90).all(|i| !w.watch_streams(at(i))));
+        assert_eq!(*seen.lost.lock().unwrap(), ["L'image s'est arrêtée. Reconnectez-vous pour la retrouver."]);
     }
 
     /// Une session en cours : l'image et le son commencés, vivants.
@@ -7293,7 +7465,8 @@ mod tests {
             let at = |s: f64| t + Duration::from_secs_f64(s);
             let (sound, image) = playing(&mut w);
             assert!(!w.watch_streams(at(0.0)), "tout va bien");
-            let first = fallen(if sound_falls { sound } else { image });
+            let (dies, lives) = if sound_falls { (sound, image) } else { (image, sound) };
+            let (first, _lives) = (fallen(dies), alive(lives));
             assert!(!w.watch_streams(at(0.1)) && w.streaming.is_some(), "pas tout de suite : un arrêt demandé se dit d'abord");
             assert!(w.watch_streams(at(1.2)));
             assert!(w.streaming.is_none() && w.start_at.is_some(), "relancé");
@@ -7317,7 +7490,8 @@ mod tests {
             drop(first);
             // Le nouveau tombe aussi, et encore : dit une fois, plus jamais relancé.
             let (sound, image) = playing(&mut w);
-            let _again = fallen(if sound_falls { sound } else { image });
+            let (dies, lives) = if sound_falls { (sound, image) } else { (image, sound) };
+            let (_again, _lives) = (fallen(dies), alive(lives));
             for i in 0..100 {
                 assert!(!w.watch_streams(at(3.0 + f64::from(i))), "pas d'autre relance");
             }
@@ -7325,7 +7499,8 @@ mod tests {
             assert_eq!(*seen.lost.lock().unwrap(), [text]);
             // L'autre moitié garde sa propre relance.
             let (sound, image) = playing(&mut w);
-            let _other = fallen(if sound_falls { image } else { sound });
+            let (dies, lives) = if sound_falls { (image, sound) } else { (sound, image) };
+            let (_other, _lives) = (fallen(dies), alive(lives));
             assert!(!w.watch_streams(at(200.0)));
             assert!(w.watch_streams(at(201.1)));
         }
@@ -7392,7 +7567,8 @@ mod tests {
         assert!(!w.watch_streams(at(200)) && !w.watch_streams(at(260)));
         assert!(seen.lost.lock().unwrap().is_empty());
         // Fini tout seul : relancé.
-        let (sound, _) = playing(&mut w);
+        let (sound, image) = playing(&mut w);
+        let _image = begin(&image);
         drop(begin(&sound));
         assert!(!w.watch_streams(at(300)) && w.watch_streams(at(302)));
     }
