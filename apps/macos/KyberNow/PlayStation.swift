@@ -890,7 +890,7 @@ final class PlayStationStore: ObservableObject {
     /// Cherche toutes les 3 s environ tant que l'accueil est à l'écran (ou
     /// qu'une console se réveille).
     func startSearching(visible: @escaping @MainActor () -> Bool) {
-        guard !demo, searching == nil else { return }
+        guard RealNetwork.allowed, !demo, searching == nil else { return }
         searching = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }

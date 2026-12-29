@@ -23,6 +23,7 @@ final class StationDesk: ObservableObject {
     @Published var friends = RgJSON()
     @Published var share = RgJSON()
     @Published var recordings = RgJSON()
+    @Published var titles: RgTitles?
     /// La dernière lecture a échoué : pourquoi.
     @Published var failed: String?
     @Published var busy = ""
@@ -74,6 +75,8 @@ final class StationDesk: ObservableObject {
         case .apps:
             if let j = await call(console, "GET", "apps/devices") { devices = j }
             if let j = await call(console, "GET", "apps") { apps = j }
+            // Une Station d'avant les titres refuse : leurs lignes ne viennent pas.
+            if let console { titles = (try? await console.titlesSettings()).map(RgTitles.init) }
         case .invites: if let j = await call(console, "GET", "share") { share = j }
         case .pret:
             if let j = await call(console, "GET", "lend/friends") { friends = j }
@@ -164,6 +167,28 @@ final class StationDesk: ObservableObject {
         guard play else { return NSWorkspace.shared.activateFileViewerSelecting([file]) }
         guard ReceivedVideo.opens(file) else { return AppModel.shared.show(Self.notVideo, warning: true) }
         NSWorkspace.shared.open(file)
+    }
+
+    // MARK: Les titres
+
+    private var titleTurn = 0
+
+    /// Montré tout de suite, puis ce que répond la Station au dernier changement ;
+    /// refusé, on relit : les autres changements restent.
+    func titles(_ console: ConsoleClient, _ change: (inout RgTitles) -> Void, _ send: @escaping () async throws -> TitlesSettings) {
+        if var now = titles { change(&now); titles = now }
+        titleTurn += 1
+        let mine = titleTurn, before = queue
+        queue = Task {
+            await before?.value
+            do {
+                let now = try await send()
+                if mine == titleTurn { titles = RgTitles(now) }
+            } catch {
+                AppModel.shared.show((error as? TitlesError)?.message ?? error.localizedDescription, warning: true)
+                if mine == titleTurn, let now = try? await console.titlesSettings() { titles = RgTitles(now) }
+            }
+        }
     }
 
     /// Une action qui dure : le mot du bouton change le temps qu'il faut.
@@ -287,6 +312,7 @@ struct ComputerSettings: View {
         d.hostName = station.all.text("lend.host_name").flatMap { $0.isEmpty ? nil : $0 } ?? station.all.text("lend.host_default") ?? ""
         d.freeSpace = station.recordings.any("free").flatMap { ($0 as? NSNumber)?.int64Value }.map { $0.formatted(.byteCount(style: .file)) }
         d.presented = station.presented.map(Fingerprint.short)
+        d.titles = station.titles
         d.downloads = station.downloads.mapValues { $0.map { String(localized: "Téléchargement : \($0.formatted(.percent.precision(.fractionLength(0))))") } ?? String(localized: "En attente du réseau…") }
         d.lock = switch StationGate.of(alive: d.alive, settings: station.gate, read: station.all.root.count > 0, failed: station.failed) {
         case .open: nil
@@ -400,6 +426,15 @@ struct ComputerSettings: View {
             if let console { return s.put(console, host.id, "wake/by", ["computer": id ?? NSNull()], "waking.by", id) }
             // Il dort : ce Mac garde le choix avec ses cartes, et le lui dira à son retour.
             if var h = store.host(host.id), let cards = Wake.choose(h.wake ?? [], by: id) { h.wake = cards; store.update(h) }
+        case let .open(there): section = there; aim = nil
+        case let .titlesShow(on): if let console { s.titles(console, { $0.show = on }) { try await console.setTitlesShown(on) } }
+        case let .titlesGuests(i): if let console { s.titles(console, { $0.guests = i }) { try await console.setTitlesGuests(TitlesGuests.allCases[i]) } }
+        case let .titleShown(id, on): if let console { s.titles(console, { t in if let i = t.list.firstIndex(where: { $0.id == id }) { t.list[i].shown = on } }) { try await console.setTitle(id, shown: on) } }
+        case let .titleFavourite(id, on):
+            if let console { s.titles(console, { t in if let i = t.list.firstIndex(where: { $0.id == id }) { t.list[i].favourite = on } }) {
+                _ = try await console.setFavourite(computer: host.id.uuidString, title: id, on)
+                return try await console.titlesSettings()
+            } }
         case let .refresh(section): Task { await s.load(section, console) }
         }
     }
@@ -601,17 +636,17 @@ struct AppSettings: View {
         switch a {
         case let .manage(id): if let c = accounts.accounts.first(where: { $0.key == id }), let url = URL(string: c.console) { openURL(url) }
         case let .signOut(id): if let c = accounts.accounts.first(where: { $0.key == id }) { accounts.signOut(c) }
-        case let .signIn(relay): accounts.signIn(relay: relay)
+        case let .signIn(relay): app.signIn(relay)
         case .welcome: app.route = .home; app.welcome.replay()
         case .calibrate: HDRCalibrationWindow.open(on: NSApp.keyWindow?.screen ?? NSScreen.main)
         case .shortcuts: if sheet == nil, let s = Shortcuts.sheet(.settings(.mac)) { sheet = s; keys = ShortcutsKeyMonitor(swallow: false) { closeShortcuts() } }
         case .update: app.checkForUpdates()
         case .journal: sendJournal()
         case .licences: if let u = URL(string: "https://github.com/MonsieurNours/kybernow/blob/main/LICENSE") { openURL(u) }
-        case .addPSN: app.route = .home; app.add(tab: .playstation)
+        case .addPSN: app.addConsole()
         case let .pair(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { playstation.pairing = PairTarget(console: c, live: playstation.live(c)) }
         case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.openSettings(c) }
-        case .send: app.route = .home; app.add(tab: .playstation)
+        case .send: app.addConsole()
         case .loginSettings: SMAppService.openSystemSettingsLoginItems()
         }
     }
