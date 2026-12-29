@@ -3588,6 +3588,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            displays_on: false,
         });
         if j.watch.is_some() {
             self.watch_display.store(d.id, Ordering::Relaxed);
@@ -3650,6 +3651,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            displays_on: false,
         });
         self.apply_borrowed_hdr(d.hdr);
 
@@ -6792,6 +6794,7 @@ mod tests {
             title: None,
             resize: ResizeAbility::OnRequest,
             sizes: Vec::new(),
+            displays_on: false,
         }
     }
 
