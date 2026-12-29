@@ -37,6 +37,7 @@ pub const KN_LEND_END_TIME_UP: i32 = 1;
 pub const KN_LEND_END_SLOT_END: i32 = 2;
 pub const KN_LEND_END_LEFT: i32 = 3;
 pub const KN_LEND_END_STOPPED: i32 = 4;
+pub const KN_LEND_END_IDLE: i32 = 5;
 
 /// Le compte Steam du prêt : celui de l'ami (« Son compte Steam »), celui de
 /// l'hôte (« Votre compte Steam »).

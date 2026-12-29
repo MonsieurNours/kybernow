@@ -150,7 +150,9 @@ enum class LendEnd(val code: Int) {
     SLOT_END(2),
     /** L'ami a rendu l'ordinateur (depuis l'app ou le lanceur) : une fin voulue, « Vous avez rendu l'ordinateur. ». */
     LEFT(3),
-    STOPPED(4);
+    STOPPED(4),
+    /** Rendu faute d'activité (docs/sessions-inactives.md). */
+    IDLE(5);
 
     companion object {
         fun of(code: Int) = entries.firstOrNull { it.code == code } ?: STOPPED

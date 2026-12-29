@@ -48,7 +48,7 @@ At the top: « Réglages de l'app » / “App settings” (Link OS: « Réglages
 
 ## Connecting
 
-The connection screen shows the steps, nothing else:
+The connection screen shows the steps, nothing else. From 0.90, all three stay visible: finished ones are filled, a light runs through the current one, and the ones to come are greyed out ([refonte-0.90/FONCTIONS.md](refonte-0.90/FONCTIONS.md), in French; shared calculation: [plongee.en.md](plongee.en.md)). After 8 seconds, a line under the step says it is taking longer than usual and what it is waiting for; its place is already reserved, so “Cancel” never moves.
 
 | Step | Français | English |
 |---|---|---|
@@ -283,7 +283,9 @@ The sections, in this order; an empty section isn't shown:
 | F | « Plein écran » (« Sauf avec plusieurs écrans ») | “Full screen” (“Not with several displays”) | Mac, Windows, Linux |
 | M | « Souris des jeux ou du bureau » | “Game or desktop mouse” | Mac, Windows, Linux |
 | M | « Barre de session » ; on a TV « Menu » | “Session bar”; on a TV “Menu” | Android |
-| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Mac, Windows, Linux |
+| B | « Ouvrir ou fermer la barre » | “Open or close the bar” | Mac (0.90) |
+| O | « Écrans et autres ordinateurs » | “Displays and other computers” | Mac (0.90) |
+| O | « Ordinateur suivant » (« Avec plusieurs sessions ouvertes ») | “Next computer” (“With several sessions open”) | Windows, Linux |
 | P | « Stylet : pression ou souris » | “Pen: pressure or mouse” | Mac, iPad, Windows, Linux, Android |
 | R | « Enregistrer ou arrêter » (« Quand l'ordinateur enregistre ») | “Record or stop” (“When the computer records”) | Mac, Windows, Linux, Android, iPad |
 | S | « Statistiques » | “Statistics” | Mac, Windows, Linux, Android, iPad |
@@ -375,6 +377,21 @@ When the first picture of each session arrives (not after a reconnection or a di
 | Phone or tablet without a keyboard or controller | no notice | |
 
 The icon: a keyboard; a controller when the notice talks about the controller; a remote for Back. This notice replaces the Apple TV's reminder when a game's picture arrives (« Retour ou Options + Create + L1 + R1 : menu »). A help already at the bottom of the picture (PlayStation game: “Click the picture…”) waits for the notice to end.
+
+**The first three sessions with a computer** (0.90, every app, decided on 2026-12-28), another notice takes its place: where the menu is. It shows at the **top** of the picture for five seconds. From the fourth session on, the shortcuts reminder is back, in each session. Never both in the same session.
+
+| Device | Français | English |
+|---|---|---|
+| Bar at the top (Mac, Windows, Linux on a desk) | « Le menu est en haut de l'écran : approchez le pointeur du bord. » | “The menu is at the top of the screen: move the pointer to the edge.” |
+| Floating button | « Le menu est dans ce bouton. Glissez-le où il ne gêne pas. » | “The menu is in this button. Drag it out of the way.” |
+| Phone, tablet | « Le menu se tire depuis le bord droit de l'écran. » | “Pull the menu in from the right edge of the screen.” |
+| TV, controller connected, or games mouse (the picture has taken the pointer) | the shortcuts reminder, from the first session: it already says how to open the menu | |
+
+- The count is kept per computer and per device, when the first picture arrives. A reconnection, a display change or a cancelled connection does not count.
+- A guest, a friend who borrows and a console game keep the shortcuts reminder.
+- This notice never erases another: with “Controllers unavailable on this computer.”, they follow each other.
+- “Reminder in each session” turned off: neither of them.
+- Texts: `session.arrival` in `apps/core/src/i18n/ecrans`.
 
 ### App settings
 
@@ -1374,6 +1391,26 @@ The text for a refusal from the computer is picked from the reason its camera he
 
 **The microphone** has its own section (“Microphone”): its « Micro » entry comes just before « Caméra » (bar, icon menu, tile in tile menus), with its own sign (see the indicator above), its shortcut (V) and its refusals.
 
+## Inactive sessions
+
+Rule, exchange and where the apps stand: [sessions-inactives.en.md](sessions-inactives.en.md). The texts come from the core (`idle`); the web client has the same ones.
+
+| Element | French | English |
+|---|---|---|
+| Notice, in the middle of the picture, bar and menus closed | « Vous êtes toujours là ? » | “Are you still there?” |
+| The host's session | « Rien n'a bougé depuis 28 minutes. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes. » | “Nothing has moved for 28 minutes. With no answer, the session closes; your windows stay open.” |
+| Guest; someone watching | « … Sans réponse, vous quittez le partage. » ; « … vous arrêtez de regarder. » | “… With no answer, you leave the share.”; “… you stop watching.” |
+| Borrower | « … Sans réponse, l'ordinateur est rendu à {hôte}. » | “… With no answer, the computer goes back to {host}.” |
+| A video is being recorded, no countdown | « … La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite. » | “… The session stays open while the computer is recording, and closes afterwards.” |
+| Session not on screen: tab title, notification, notice on top of another session | « {ordinateur} : vous êtes toujours là ? » ; même texte, même bouton | “{computer}: are you still there?”; same text, same button |
+| Button; time left, every second | « Rester » ; « Il reste 1:45 » | “Stay”; “1:45 left” |
+| End card | « Session fermée après 30 minutes sans activité. » ; « Vous avez quitté le partage après 30 minutes sans activité. » ; « L'ordinateur a été rendu à {hôte} après 30 minutes sans activité. » | “Session closed after 30 minutes without activity.”; “You left the share after 30 minutes without activity.”; “The computer went back to {host} after 30 minutes without activity.” |
+| The card's button | « Revenir » ; emprunteur : « Fermer » ; invité du client web : « Rejoindre » | “Come back”; borrower: “Close”; web client guest: “Join” |
+
+- The notice goes away on the first real action, which also goes to the computer; “Stay” has the focus on a TV.
+- A screen reader reads the notice once, not the countdown.
+- The end isn't an error: no red, no “Reconnect”.
+
 ## Games and apps on the home screen
 
 Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` and `ecrans/settings` catalogues, states in the core's catalogue (`titles.*`).
@@ -1393,7 +1430,8 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 ### What does not change
 
 - The principles, the vocabulary and the tone. A button fits on one line; “Connect” is reserved for a computer.
-- Nothing over the picture when it arrives. The shortcuts notice is still governed by “Notice in each session”.
+- Nothing over the picture when it arrives, except a single short notice (“Notice in each session”).
+- We enter the picture on the first one that has really been decoded; until then, “First pictures” and “Cancel”. The closing text waits until the picture is back inside the block. A session that stopped on its own says “The session stopped” and why, instead of “Session ended”.
 - Same screens, same words and same order in every app; only the shape follows the device.
 
 ### Material
@@ -1424,7 +1462,7 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 | Section | In 0.90 |
 |---|---|
 | Home | The block and the chosen computer; below, its games and apps; the other computers as small blocks. Search with ⌘K or Ctrl+K on computers, outside a session |
-| Session bar | **Computer · Status ╱ Picture · Sound · Controls · Share · microphone · camera · full screen · Disconnect.** Each group shows its name and its state. The “More” menu goes away: the bar tightens |
+| Session bar | **Computer · Status ╱ Picture · Sound · Controls · Share · microphone · camera · full screen · Disconnect.** Each group shows its name and its state. The “More” menu goes away. The bar tightens in this order: the text of “Disconnect”, then the names and states of Sound, Controls and Share, then the state of Picture; as a last resort it scrolls |
 | Floating button | A button you drag, which settles on the nearest edge; its menu opens on the free side. The choice between “Bar at the top” and “Floating button” is illustrated |
 | Apple TV session menu, tile menus | The same bar, at the bottom of the picture, on every TV; L1 + R1 + Start + Select opens it and goes back to the game from any level, Back goes up one level |
 | Phone and tablet | A handle on the right edge, a drawer; a sheet from the bottom on an upright phone |
@@ -1432,6 +1470,49 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 | Icon near the clock | One colour, seven states readable without it; a panel on click on Windows and Mac, the system menu on right click and on Linux |
 
 The details are in `docs/refonte-0.90` (in French): [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (startup, Link OS, handheld) and [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Each app's batch copies here, in the relevant section, what becomes the rule, and removes the old one once no app follows it.
+
+### The session
+
+Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts: `session` and `settings` in `apps/core/src/i18n/ecrans`.
+
+**One panel per group.** A click on a group opens its panel, a second one closes it; a click on the picture or Esc closes the panel, then the bar. One panel at a time. The bar does not close while a panel is open.
+
+| Group | In its panel |
+|---|---|
+| Computer | the display shown; adapting or restoring the resolution; the other computers (open, show, wake); its settings |
+| State | “Statistics”: latency, the path of a frame, the curves, the target bitrate, losses; “Keep on screen” leaves three figures at the bottom right with the bar closed |
+| Picture | the profiles, what is received, then two parts: what applies at once and what restarts the picture for a moment |
+| Sound | the channels, muting here, “Keep sound”, the microphone, the camera |
+| Controls | the keys to send, the mouse, the pen, immersive mode, the session menu, the clipboard, the controllers; “Shortcuts” |
+| Share | three tabs: share, lend, record |
+
+- **A setting changed by hand** keeps the name of the profile it started from: “Custom”, from Game, and a way back to it.
+- **A setting that cannot change during a session** (sound channels, clipboard, controller seen by games) is kept, and its row says it applies from the next connection.
+- **An impossible choice** stays visible, struck through, with its reason.
+- **“Create a code”**: opening the “Share” tab shares nothing; the code comes from a click.
+- **Leaving**: the question only comes when leaving stops something else, a recording or a share. A friend chooses between disconnecting and giving the computer back.
+
+**Notices.** One at a time, at the top of the picture; under the bar when it is open; at the bottom when a panel is open. A request is settled in the notice itself: “Decline”, “Accept”.
+
+**“The network is slowing down”.** The bitrate falls below two thirds of the wanted one for three seconds: a notice says so, with “See why” (the statistics) and “Lighten the picture” (1920 × 1080 at 60 Hz, for this session). Once every ten minutes at most; never to a guest or a friend.
+
+**Signals.** With the bar closed, at the top left: the recording and its time, the camera, the microphone. With the floating button, they sit beside it. An app draws them in the picture, or in a way that adds no delay.
+
+**Picture cut.** The picture splits and darkens. “The connection dropped” says the computer keeps running, with “Disconnect” and “Try again”. When it comes back, a notice says how long the interruption lasted.
+
+**Session ended elsewhere.** Another device took over, or Admin ended it: the last picture stays, darkened, with “Back to home” and “Take back control”. A guest and a friend keep their own ending.
+
+**Floating button.** 48 points, cut corner, 12 points from the edges. Once released, it joins the nearest edge, or a corner less than 84 points away. It half fades after 2.8 s without being approached. Its menu is 300 points wide.
+
+**Controller.** L1 + R1 + Start + Select opens the bar. The D-pad goes to the nearest control, in the bar as in a panel; A chooses, left and right move a slider, B goes up one level. A central dialog comes before everything else. In front of “The connection dropped” and “Take back control”, the controller drives the window by itself, starting from the main button; nothing from it goes to the computer.
+
+**Keyboard.** The bar opened with ⌃⌥⌘B or ⌃⌥⌘O takes the keyboard: Tab and Shift + Tab go from one control to the next, the arrows go to the nearest one, Return or Space chooses. Escape closes the panel, then the bar, and gives the keyboard back to the computer. With the floating button, Tab also reaches the button: the arrows take it from one place to the next along the edges, and the screen reader says which. Opened with the mouse, the bar leaves the keyboard to the computer.
+
+**Waiting for the host.** During “Waiting for {host}…”, you are waiting for a person: never “Longer than usual”. Once they accept, the steps start again from zero.
+
+**Guest, friend.** A setting of the host is not shown: no sound channels, immersive mode, session menu, clipboard, or controller seen by games.
+
+**New shortcuts**: B opens or closes the bar; O opens “Computer” (it used to be next computer, which stays in the menu).
 
 ### States of the icon near the clock
 

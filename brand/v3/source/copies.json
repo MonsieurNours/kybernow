@@ -8,6 +8,7 @@
     { "de": "produits/web/kybernow.css", "vers": "server/relay/assets/jetons.css" },
     { "de": "produits/svg/pictos.svg", "vers": "server/relay/assets/pictos.svg" },
     { "de": "produits/svg/favicon/share-glacier.svg", "vers": "server/relay/assets/share-glacier.svg" },
+    { "de": "produits/logos-png/share-symbole-69.png", "vers": "server/relay/assets/share-mail.png" },
     { "de": "produits/plongee/images/p-glacier-jour.webp", "vers": "server/relay/assets/bloc/glacier-jour.webp" },
     { "de": "produits/plongee/images/p-glacier-nuit.webp", "vers": "server/relay/assets/bloc/glacier-nuit.webp" },
     { "de": "produits/plongee/images/p-eteint-jour.webp", "vers": "server/relay/assets/bloc/eteint-jour.webp" },

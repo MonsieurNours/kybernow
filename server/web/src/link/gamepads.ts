@@ -10,6 +10,11 @@
 
 const native = typeof Navigator !== 'undefined' ? Navigator.prototype.getGamepads : undefined
 
+/** Les manettes vraiment branchées, même cachées au moteur (la personne est là). */
+export function realGamepads(): (Gamepad | null)[] {
+  return native?.call(navigator) ?? []
+}
+
 let allowed: () => boolean = () => true
 let installed = false
 /** Nos propres événements de branchement (rôle changé) passent la garde. */

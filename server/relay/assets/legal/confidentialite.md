@@ -165,6 +165,7 @@ La console dépose seulement les cookies nécessaires au service, qui ne demande
 | `__Host-kn_session` | Vous garder connecté | Durée de la session `[À PRÉCISER]` |
 | Navigateur de confiance | Ne pas redemander la double authentification | 30 jours |
 | Protection des formulaires | Empêcher les requêtes forgées | Durée de la page |
+| `__Host-kn_envoi` | Aller au bout d'un formulaire qui demande d'abord de se connecter | 1 minute |
 | `__Host-kybernow_guest` (partage dans un navigateur) | Vous reconnaître comme invité d'un partage | Durée du partage `[À VÉRIFIER]` |
 
 Pas de cookie de mesure d'audience, de publicité ou de réseau social. Les pages du relais ne chargent rien d'un autre site.
