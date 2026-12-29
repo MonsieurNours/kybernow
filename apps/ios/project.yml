@@ -96,6 +96,7 @@ targets:
       - path: ../macos/KyberNow/AutoProfile.swift
       - path: ../macos/KyberNow/Share.swift
       - path: ../macos/KyberNow/Lend.swift
+      - path: ../macos/KyberNow/Borrowed.swift
       # Comptes KyberNow : comptes, ordinateurs du compte, textes (docs/comptes.md).
       - path: ../macos/KyberNow/Accounts.swift
       - path: ../macos/KyberNow/SignInTurn.swift

@@ -746,6 +746,12 @@ final class HostStore: ObservableObject {
     @Published var stationAway: [UUID: StationAway] = [:]
     /// Ce que cet appareil peut y faire, lu par le relais.
     @Published var awayRights: [UUID: ComputerRights] = [:]
+    /// Un ami parti sans rendre l'ordinateur, et depuis quand.
+    var lendGone: [UUID: Date] = [:]
+    /// L'ordinateur est de nouveau à l'hôte.
+    var onLendBack: ((UUID) -> Void)?
+    /// Chaque vue du prêt reçue, d'où qu'elle vienne.
+    var onLendView: ((UUID, LendView?) -> Void)?
     /// Mises à jour lancées depuis le bandeau de l'accueil : le bandeau en
     /// montre la suite (pendant, en place, échec).
     @Published var stationBannerFollow: Set<UUID> = []
@@ -1277,7 +1283,13 @@ final class HostStore: ObservableObject {
     }
 
     func setLend(_ view: LendView?, for id: UUID) {
-        if lends[id] != view { lends[id] = view }
+        onLendView?(id, view)
+        let old = lends[id]
+        guard old != view else { return }
+        lends[id] = view
+        // L'ami n'est plus là : son prêt reste ouvert un quart d'heure.
+        if view?.isLent == true, view?.borrower?.connected == false { if old?.borrower?.connected == true { lendGone[id] = Date() } } else { lendGone[id] = nil }
+        if old?.isLent == true, view?.isLent != true { onLendBack?(id) }
     }
 
     #if DEBUG

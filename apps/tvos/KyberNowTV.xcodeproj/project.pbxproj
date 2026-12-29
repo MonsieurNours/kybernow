@@ -127,6 +127,7 @@
 		EED3E920F231B71EDC66827C /* MicUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FD599A97DE35104E2E00B30 /* MicUI.swift */; };
 		F1356014C5801F4CEC87CB2E /* StreamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 244CC1D072B43F4A58082CF6 /* StreamView.swift */; };
 		F309C4BDF54ADEBA5D6FCD6D /* PlayStationCloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1086E3ACF07530081B51917F /* PlayStationCloud.swift */; };
+		F5D67B2619491F97EA2C7FAC /* Borrowed.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5380CA3A902E075CEA62BB4 /* Borrowed.swift */; };
 		F7523557BADDFFF74D023474 /* SessionMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32AF9E5AF89DE0A46B958768 /* SessionMenu.swift */; };
 		F7AE3287A1E7E95408692797 /* ShareCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98802BF2F33E3D7BC10FF259 /* ShareCore.swift */; };
 		F7D9EAC6E5D20253D0746D21 /* AutoTestCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8E65510FEFF17583E72ED75 /* AutoTestCore.swift */; };
@@ -271,6 +272,7 @@
 		A7661C2DA5C99369FA0A151D /* PlayStation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStation.swift; sourceTree = "<group>"; };
 		AC0716FDE27E489961A197FD /* InputCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputCore.swift; sourceTree = "<group>"; };
 		B2D26FF0F070B7151F94C27E /* RealNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealNetwork.swift; sourceTree = "<group>"; };
+		B5380CA3A902E075CEA62BB4 /* Borrowed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Borrowed.swift; sourceTree = "<group>"; };
 		B5DDFEE3126E3594F63BA6C6 /* HDRShader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRShader.swift; sourceTree = "<group>"; };
 		B5F933505AA41A6122515B30 /* CoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreBridge.swift; sourceTree = "<group>"; };
 		B6D77E82DEC090B1E6892D2A /* TopShelfStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TopShelfStore.swift; sourceTree = "<group>"; };
@@ -422,6 +424,7 @@
 			children = (
 				699FF110DEA829A93426C8D7 /* Accounts.swift */,
 				33CD1BD29DC0FE276610E4B1 /* AutoProfile.swift */,
+				B5380CA3A902E075CEA62BB4 /* Borrowed.swift */,
 				72AAACDD20D1A7BE25E7960F /* Discovery.swift */,
 				DCB0A07752E4AD009B4519E9 /* Lend.swift */,
 				C038544172704B17A5CAB374 /* LinkUI.swift */,
@@ -774,6 +777,7 @@
 				B155FDF44F97218547919B63 /* AutoProfile.swift in Sources */,
 				4EA0ACF2F28CBABCCD80D1E9 /* AutoTestView.swift in Sources */,
 				49222371EEE67F2DE41F4B4A /* Backdrops.swift in Sources */,
+				F5D67B2619491F97EA2C7FAC /* Borrowed.swift in Sources */,
 				19EC14DFC8515AF215310E98 /* CloudSync.swift in Sources */,
 				E82B7C26247B96A00884AB17 /* Discovery.swift in Sources */,
 				6D10BF1561E600B622751250 /* FramePath.swift in Sources */,

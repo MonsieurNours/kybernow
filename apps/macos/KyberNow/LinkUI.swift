@@ -965,7 +965,7 @@ extension HostStore {
     /// (`access`, docs/droits.md) ; nil : pas encore lu.
     func rights(_ host: Host) -> ComputerRights? {
         #if DEBUG
-        if demo { return .demo }
+        if demo, host.id != trialHost { return .demo }
         #endif
         return status[host.id]?.away == true ? awayRights[host.id] : status[host.id]?.info?.rights
     }

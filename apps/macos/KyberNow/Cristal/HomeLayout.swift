@@ -7,7 +7,7 @@ import SwiftUI
 
 struct HomeLayout: Equatable {
     /// `small` : un parcours dont la colonne est large ; `first` : le tout premier écran.
-    enum Kind { case withTitles, alone, journey, small, first }
+    enum Kind { case withTitles, alone, journey, small, first, lend }
 
     static let reference = CGSize(width: 1280, height: 800)
     static let minimum = CGSize(width: 1100, height: 690)
@@ -36,6 +36,7 @@ struct HomeLayout: Equatable {
         case .alone: (296, 334, 430)
         case .journey, .first: (296, 404, 400)
         case .small: (232, 404, 300)
+        case .lend: (296, 330, 420)
         }
     }
 
@@ -58,6 +59,7 @@ struct HomeLayout: Equatable {
         case .journey: (566, 64, 650)
         case .small: (440, 64, 776)
         case .first: (606, 64, 610)
+        case .lend: (566, 196, 658)
         }
     }
 

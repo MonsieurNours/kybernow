@@ -305,6 +305,8 @@ struct TileStrip: View {
     /// Entre la vignette et le nom, puis au bout de la tuile.
     var gap: CGFloat = 20
     var trailing: CGFloat = 18
+    /// « Vos ordinateurs », sous celui d'un ami : plus grands, l'état dit seulement s'il manque.
+    var yours = false
     @Environment(\.knUnit) private var u
 
     var body: some View {
@@ -318,7 +320,7 @@ struct TileStrip: View {
     }
 
     private var row: some View {
-        HStack(spacing: spacing * u) { ForEach(tiles) { Tile(tile: $0, gap: gap, trailing: trailing) } }.fixedSize()
+        HStack(spacing: spacing * u) { ForEach(tiles) { Tile(tile: $0, gap: gap, trailing: trailing, yours: yours) } }.fixedSize()
     }
 }
 
@@ -326,6 +328,7 @@ private struct Tile: View {
     let tile: HomeTile
     let gap: CGFloat
     let trailing: CGFloat
+    var yours = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -333,7 +336,7 @@ private struct Tile: View {
         KNPressable(action: tile.choose, radius: KN.Radius.panel * u) { s in
             HStack(spacing: gap * u) {
                 if let picture = tile.picture {
-                    Thumbnail(picture: picture, tint: tile.tint, alive: tile.alive, hover: s.hover)
+                    Thumbnail(picture: picture, tint: tile.tint, alive: tile.alive, hover: s.hover, width: yours ? 112 : 96, height: yours ? 63 : 54)
                 } else {
                     // Sans dernière image : son bloc, ou sa stèle, prend la place.
                     CrystalBlockImage(shape: tile.kind == .console || tile.kind == .nearbyConsole ? .stele : .block, tint: tile.tint.block, alive: tile.alive, side: 54 * u)
@@ -341,9 +344,11 @@ private struct Tile: View {
                 }
                 VStack(alignment: .leading, spacing: 2 * u) {
                     KNText(tile.name, .strong(), maxLines: 1)
-                    HStack(spacing: 7 * u) {
-                        KNDot(state: tile.dot, text: 14.5 * u)
-                        KNText(tile.state, .body(14.5), color: kn.muted, maxLines: 1)
+                    if !yours || tile.dot != .on {
+                        HStack(spacing: 7 * u) {
+                            KNDot(state: tile.dot, text: 14.5 * u)
+                            KNText(tile.state, .body(14.5), color: kn.muted, maxLines: 1)
+                        }
                     }
                 }
             }

@@ -65,6 +65,22 @@
         }
       }
     },
+    "Comparez avec ce qu’affiche Admin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with what Admin shows"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparez avec ce qu’affiche Admin"
+          }
+        }
+      }
+    },
     "Demander l'accès" : {
       "localizations" : {
         "en" : {
@@ -77,6 +93,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Demander l'accès"
+          }
+        }
+      }
+    },
+    "La demande a expiré" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request has expired"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La demande a expiré"
           }
         }
       }
@@ -113,6 +145,22 @@
         }
       }
     },
+    "Personne ne l’a acceptée à temps sur %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody accepted it in time on %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne ne l’a acceptée à temps sur %@."
+          }
+        }
+      }
+    },
     "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil." : {
       "localizations" : {
         "en" : {
@@ -125,6 +173,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil."
+          }
+        }
+      }
+    },
+    "Trop de demandes en peu de temps. Réessayez dans une minute." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests in a short time. Try again in a minute."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de demandes en peu de temps. Réessayez dans une minute."
           }
         }
       }
@@ -11969,22 +12033,6 @@
         }
       }
     },
-    "Se prête depuis une session : ouvrez-la, puis « Partager » dans la barre." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lent from a session: open it, then “Share” in the bar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se prête depuis une session : ouvrez-la, puis « Partager » dans la barre."
-          }
-        }
-      }
-    },
     "Vidéos › KyberNow" : {
       "localizations" : {
         "en" : {
@@ -12113,66 +12161,50 @@
         }
       }
     },
-    "La demande a expiré" : {
+    "Votre ami" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The request has expired"
+            "value" : "Your friend"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La demande a expiré"
+            "value" : "Votre ami"
           }
         }
       }
     },
-    "Personne ne l’a acceptée à temps sur %@." : {
+    "votre ami" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nobody accepted it in time on %@."
+            "value" : "your friend"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Personne ne l’a acceptée à temps sur %@."
+            "value" : "votre ami"
           }
         }
       }
     },
-    "Trop de demandes en peu de temps. Réessayez dans une minute." : {
+    "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Too many requests in a short time. Try again in a minute."
+            "value" : "This link isn't from the computer you know at %1$@'s. If %2$@ reinstalled KyberNow Station, remove this computer, then add it again."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trop de demandes en peu de temps. Réessayez dans une minute."
-          }
-        }
-      }
-    },
-    "Comparez avec ce qu’affiche Admin" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compare with what Admin shows"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparez avec ce qu’affiche Admin"
+            "value" : "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau."
           }
         }
       }
