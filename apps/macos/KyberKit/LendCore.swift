@@ -735,7 +735,7 @@ public enum Lend {
     private static func blocking(_ call: @escaping @Sendable (inout UnsafeMutablePointer<CChar>?, inout UnsafeMutablePointer<CChar>?) -> Int32)
         async -> (status: Int32, out: String?, message: String) {
         guard RealNetwork.allowed else { return (KN_ERROR, nil, RealNetwork.refusal) }
-        await withCheckedContinuation { continuation in
+        return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var out: UnsafeMutablePointer<CChar>?
                 var error: UnsafeMutablePointer<CChar>?

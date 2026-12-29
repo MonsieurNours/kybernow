@@ -129,7 +129,7 @@ public enum PlayStation {
 
     /// Le compte d'après l'adresse de retour de Sony. Bloque.
     public static func account(redirect: URL) -> Result<Account, AccountError> {
-        guard RealNetwork.allowed else { return .failure(.network) }
+        guard RealNetwork.allowed else { return .failure(AccountError(detail: RealNetwork.refusal)) }
         guard let text = Core.take(kn_ps_account(redirect.absoluteString)),
               let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return .failure(AccountError(detail: "")) }
         if let id = o["account"] as? String { return .success(Account(id: id, onlineID: o["online_id"] as? String)) }
@@ -168,7 +168,7 @@ public enum PlayStation {
     /// Réveille une console associée. Vrai si le paquet est parti.
     public static func wake(address: String, registered: String) -> Bool {
         guard RealNetwork.allowed else { return false }
-        kn_ps_wake(address, registered)
+        return kn_ps_wake(address, registered)
     }
 
     /// Réglages par défaut d'une console (JSON du cœur : Auto, 60 i/s, plein écran).
