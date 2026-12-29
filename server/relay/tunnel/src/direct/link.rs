@@ -144,11 +144,12 @@ impl Measure {
         matches!((self.relay, self.direct), (Some(r), Some(d)) if d + GAIN <= r) && self.direct_lost == 0
     }
 
-    /// Ce que le premier paquet direct attend du dernier relayé : l'écart
-    /// entre les deux allers, moitié en plus, et 20 ms.
+    /// Ce que le premier paquet direct attend au plus du dernier relayé :
+    /// l'écart entre les deux allers, moitié en plus, et 60 ms. La marque de fin
+    /// arrive d'ordinaire bien avant : ce délai ne sert que si elle se perd.
     pub fn hold(&self) -> Duration {
         let gap = self.relay.unwrap_or_default().saturating_sub(self.direct.unwrap_or_default()) / 2;
-        (gap * 3 / 2 + ms(20)).min(HOLD_MAX)
+        (gap * 3 / 2 + ms(60)).min(HOLD_MAX)
     }
 }
 
@@ -282,7 +283,8 @@ struct Beat {
 /// Ce que l'app surveille une fois passée en direct.
 struct Watched {
     trial: Duration,
-    base: Duration,
+    /// Les allers-retours d'avant : le relais, le direct.
+    base: [Duration; 2],
     limit: usize,
     /// Pertes déjà comptées, et quand.
     seen: u32,
@@ -475,7 +477,7 @@ impl Link {
 
     /// Passe ses envois sur le direct, et marque la fin de ceux du relais.
     /// `hold` : ce que les premiers paquets directs reçus attendent, au plus.
-    pub fn engage(&self, hold: Duration) {
+    pub fn engage(self: &Arc<Self>, hold: Duration) {
         let mut st = self.st.lock().unwrap();
         st.hold = hold.min(HOLD_MAX);
         if st.way != Way::Relay || st.quitting {
@@ -485,11 +487,17 @@ impl Link {
         st.beats.clear();
         st.active = Instant::now();
         self.set(&mut st, Way::Direct);
-        // Deux fois : une marque perdue coûterait l'attente entière.
-        for _ in 0..2 {
-            self.ends.relay(SERVICE, &self.seal.close(&[MARK, st.epoch]));
-        }
+        let epoch = st.epoch;
         drop(st);
+        // Un instant après : un paquet déjà parti pour le relais passe encore
+        // devant. Trois fois : une marque perdue coûterait l'attente entière.
+        let me = self.clone();
+        tokio::spawn(async move {
+            for wait in [2, 8, 15] {
+                tokio::time::sleep(ms(wait)).await;
+                me.ends.relay(SERVICE, &me.seal.close(&[MARK, epoch]));
+            }
+        });
         self.wake.notify_one();
     }
 
@@ -502,7 +510,7 @@ impl Link {
     pub fn watch(&self, m: &Measure) {
         self.st.lock().unwrap().watched = Some(Watched {
             trial: TRIAL,
-            base: m.direct.unwrap_or_default(),
+            base: [m.relay.unwrap_or_default(), m.direct.unwrap_or_default()],
             // Un relais qui perd aussi : pas mieux à attendre de lui.
             limit: LOSSES * (1 + m.relay_lost as usize),
             seen: 0,
@@ -918,15 +926,22 @@ impl Link {
             if moving {
                 w.trial = w.trial.saturating_sub(passed);
             }
-            if !w.losses.is_empty() || d.is_some_and(|d| d > w.base + GROWTH) {
+            // Le relais s'allonge aussi : c'est l'appareil, ou la ligne que les
+            // deux partagent ; y revenir n'arrangerait rien.
+            let grown = |now: Option<Duration>, path: usize| now.map_or(Duration::ZERO, |n| n.saturating_sub(w.base[path]));
+            let slower = grown(d, DIRECT) > GROWTH && grown(r, RELAY) < grown(d, DIRECT) / 2;
+            if !w.losses.is_empty() || slower {
+                said(&format!("à l'essai, {} perdu(s), relais {r:?}, direct {d:?}, avant {:?}", w.losses.len(), w.base));
                 return Some(Ended::Worse);
             }
         }
         if w.losses.len() >= w.limit {
+            said(&format!("{} paquets perdus en dix secondes", w.losses.len()));
             return Some(Ended::Worse);
         }
         if matches!((r, d), (Some(r), Some(d)) if r + GROWTH < d) {
             if w.relay_wins.get_or_insert_with(Instant::now).elapsed() > RELAY_WINS_FOR {
+                said("le relais est redevenu meilleur");
                 return Some(Ended::Worse);
             }
         } else {
@@ -934,6 +949,13 @@ impl Link {
         }
         None
     }
+}
+
+/// Au journal, sans adresse ; à l'écran dans les essais.
+pub(super) fn said(what: &str) {
+    log::info!("connexion directe : {what}");
+    #[cfg(feature = "test-net")]
+    println!("{what}");
 }
 
 fn note(v: &mut VecDeque<Duration>, d: Duration) {
@@ -996,7 +1018,7 @@ mod tests {
         assert!(!m(some(40), some(14), 3, 1).better(), "plus court, mais il perd");
         assert!(!m(some(40), None, 0, 30).better());
         assert!(!m(None, some(14), 30, 0).better(), "rien à comparer : dans le doute, le relais");
-        assert_eq!(m(some(180), some(14), 0, 0).hold(), Duration::from_micros(144_500));
+        assert_eq!(m(some(180), some(14), 0, 0).hold(), Duration::from_micros(184_500));
         assert_eq!(m(some(900), some(14), 0, 0).hold(), HOLD_MAX);
     }
 

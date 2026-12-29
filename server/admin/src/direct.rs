@@ -270,6 +270,54 @@ mod tests {
         assert!(!r.may_go_direct("c1", None, Some("added")));
     }
 
+    /// Une partie sur une console et une session par le même client du relais :
+    /// chacune a son autorisation, et en couper une laisse l'autre.
+    #[tokio::test]
+    async fn une_partie_et_une_session_se_coupent_a_part() {
+        let st = station();
+        let s = &st.s;
+        let live = Some(("trusted", "id-trusted"));
+        let both = || {
+            s.relay.grant_device(&via(), "id-trusted", "trusted");
+            s.relay.grant_console(&via(), "trusted");
+        };
+        let may = || (s.relay.may_go_direct("c1", live, None), s.relay.may_go_direct("c1", None, Some("trusted")));
+        both();
+        assert_eq!(may(), (true, true));
+        s.relay.revoke_device("id-trusted");
+        assert_eq!(may(), (false, true), "la partie continue");
+        both();
+        s.relay.revoke_consoles_of(|h| h == "trusted");
+        assert_eq!(may(), (true, false), "la session continue");
+        // Un prêt : la partie reste, mais plus rien n'ouvre de canal.
+        both();
+        cut::access(s, &Who::Everyone, Why::Lent).await;
+        assert_eq!(may(), (false, true));
+        assert!(s.relay.console_authorized("c1"));
+        // L'appareil retiré : les deux.
+        both();
+        cut::access(s, &Who::Account("trusted".into()), Why::Removed).await;
+        assert_eq!(may(), (false, false));
+    }
+
+    /// Un appareil d'invitation ne joint aucune console, par aucun chemin, et
+    /// son accès tombe à l'échéance.
+    #[tokio::test]
+    async fn un_appareil_d_invitation() {
+        let st = station();
+        let s = &st.s;
+        for path in [Path::Lan, Path::Tunnel] {
+            assert_eq!(call(s, path, &Method::POST, "/api/consoles/beat", &basic("invited"), "{}").await.0, StatusCode::FORBIDDEN);
+        }
+        assert!(!s.relay.console_authorized("c1"));
+        s.activity.begin(Some(device("id-invited", "invited")), "invited", None, None);
+        s.relay.grant_device(&via(), "id-invited", "invited");
+        let live = Some(("invited", "id-invited"));
+        assert!(s.relay.may_go_direct("c1", live, None));
+        crate::api::revoke_device(s, "id-invited").await.ok().unwrap();
+        assert!(!s.relay.may_go_direct("c1", live, None) && !s.relay.authorized("c1"));
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn une_adresse_qui_n_est_pas_la_sienne_ne_sert_a_rien() {
         let (st, _relay) = linked().await;

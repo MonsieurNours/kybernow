@@ -14,8 +14,12 @@ enum Available {
     static let searching = true
     #endif
 
-    /// Jeux et apps à l'accueil (fonction 3).
+    /// Jeux et apps à l'accueil (fonction 3). Le Mac attend « Tout voir ».
+    #if os(iOS)
+    static var titles: Bool { true }
+    #else
     static var titles: Bool { everything }
+    #endif
     /// Recherche ⌘K (fonction 11).
     static var palette: Bool { everything && searching }
     /// Cet appareil comme écran en plus (fonction 6).
@@ -27,7 +31,7 @@ enum Available {
     /// Fin des sessions inactives (fonction 12).
     static var idleEnd: Bool { everything }
     /// L'écran suit la fenêtre (fonction 8).
-    static var followsWindow: Bool { everything }
+    static let followsWindow = true
     /// Agrandissement net pour ordinateur (fonction 10).
     static var sharpUpscale: Bool { everything }
     /// Essai d'une manette, touche par touche.

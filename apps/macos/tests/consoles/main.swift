@@ -80,17 +80,55 @@ func expect(_ ok: Bool, _ what: String) { print(ok ? "ok     " : "ÉCHEC  ", wha
         let (s, c, _) = made()
         fake.state = "standby"
         await s.searchOnce()
+        fake.pause = 1.5
         s.wakeAndPlay(c, app: app)
         expect(await until { s.waking.contains(c.id) && !fake.wakes.isEmpty }, "le réveil part")
         PlayStationSession.opened.first?.close()
-        expect(await until(1) { !s.waking.contains(c.id) }, "fenêtre fermée : le bouton de l'accueil revient tout de suite")
+        expect(await until(0.7) { !s.waking.contains(c.id) }, "fenêtre fermée : le bouton de l'accueil revient tout de suite")
+        let first = PlayStationSession.opened.first
+        fake.pause = 0.02
+        try? await Task.sleep(for: .milliseconds(1700))
         let n = fake.searches
         try? await Task.sleep(for: .milliseconds(300))
+        expect(first?.address == nil && first?.problem == false, "la fenêtre fermée ne reçoit plus rien, pas même un échec")
         expect(fake.searches == n, "et plus personne n'interroge la console")
         PlayStationSession.opened = []
         s.wakeAndPlay(c, app: app)
         fake.state = "ready"
         expect(await until { PlayStationSession.opened.first?.address == "192.168.1.20" }, "un second essai la réveille et joue")
+        // Fermée puis rouverte aussitôt : l'ancien réveil ne rend pas le bouton du nouveau.
+        fake.state = "standby"
+        await s.searchOnce()
+        PlayStationSession.opened.forEach { $0.close() }
+        PlayStationSession.opened = []
+        s.wakeAndPlay(c, app: app)
+        _ = await until { s.waking.contains(c.id) }
+        PlayStationSession.opened.first?.close()
+        _ = await until { !s.waking.contains(c.id) }
+        s.wakeAndPlay(c, app: app)
+        _ = await until { s.waking.contains(c.id) }
+        try? await Task.sleep(for: .milliseconds(150))
+        expect(s.waking.contains(c.id), "rouverte aussitôt : le nouveau réveil reste en cours")
+        PlayStationSession.opened.last?.close()
+    }
+
+    // 4. Le compte pendant l'envoi du code.
+    do {
+        keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        let app = AppModel(), s = app.playstation, m = ConsoleSheets(app: app)
+        let camille = s.keep(accountID: "AAAAAAAAAAA=", name: "Camille").account, sam = s.keep(accountID: "AQEBAQEBAQE=", name: "Sam").account
+        m.start(PairTarget(found: .init(address: "192.168.1.20", hostID: "XYZ", name: "PS5", model: "PS5", state: "ready", target: "ps5_1", runningApp: nil)))
+        m.take(camille)
+        m.code = "1234 5678"
+        PlayStation.answer = nil
+        m.associate()
+        expect(m.busy, "le code part")
+        m.other()
+        expect(m.pair == .code, "« Retour » attend la réponse de la console")
+        m.account = sam
+        PlayStation.answer = .success("{}")
+        expect(await until { m.pair == .paired }, "la console répond")
+        expect(m.account?.id == camille.id && s.consoles.first?.account == camille.id, "le compte affiché est celui qui vient d'être associé")
     }
 }
 

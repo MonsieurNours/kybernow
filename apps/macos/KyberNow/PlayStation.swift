@@ -483,6 +483,22 @@ struct PairTarget: Identifiable {
     private init() { found = nil }
 }
 
+/// L'attente du réveil d'une console, tenue par la fenêtre de la partie : finie avec elle.
+@MainActor
+final class ConsoleWake {
+    private var task: Task<Void, Never>?
+
+    /// `then` : son adresse, ou rien si elle ne répond pas ; jamais après `stop`.
+    func start(_ asleep: @escaping () async -> String?, then: @escaping (String?) -> Void) {
+        task = Task {
+            let found = await asleep()
+            if !Task.isCancelled { then(found) }
+        }
+    }
+
+    func stop() { task?.cancel() }
+}
+
 @MainActor
 final class PlayStationStore: ObservableObject {
     /// État d'une console vue d'ici.
@@ -597,6 +613,8 @@ final class PlayStationStore: ObservableObject {
     /// Comptes, consoles ou associations changés : la synchro iCloud
     /// (CloudPublisher) repart.
     var onChange: (() -> Void)?
+    /// La console réveillée répond.
+    var woke: ((UUID) -> Void)?
     /// La dernière image de cette console s'efface (Mac : HostImagery).
     var forgetPicture: ((UUID) -> Void)?
 
@@ -959,9 +977,16 @@ final class PlayStationStore: ObservableObject {
         // La fenêtre s'ouvre tout de suite : le réveil est sa première étape.
         play(c, app: app, asleep: { [weak self] in
             guard let self else { return nil }
-            waking.insert(c.id)
-            defer { waking.remove(c.id) }
-            return await wake(c, registered: registered) ? live(c)?.address ?? c.address : nil
+            // La fenêtre se ferme : le bouton de l'accueil revient tout de suite, sans
+            // attendre la fin de la recherche en cours ; celle-ci ne touche plus à rien.
+            let mine = UUID()
+            (wakes[c.id], _) = (mine, waking.insert(c.id))
+            defer { woken(c.id, mine) }
+            return await withTaskCancellationHandler {
+                guard await self.wake(c, registered: registered) else { return nil }
+                self.woke?(c.id)
+                return self.live(c)?.address ?? c.address
+            } onCancel: { Task { @MainActor in self.woken(c.id, mine) } }
         })
         #else
         waking.insert(c.id)
@@ -971,6 +996,14 @@ final class PlayStationStore: ObservableObject {
             if ready { play(c, app: app) }
         }
         #endif
+    }
+
+    /// Le réveil en cours de chaque console : un ancien, abandonné, ne finit pas le nouveau.
+    private var wakes: [UUID: UUID] = [:]
+    private func woken(_ id: UUID, _ mine: UUID) {
+        guard wakes[id] == mine else { return }
+        wakes[id] = nil
+        waking.remove(id)
     }
 
     /// Jouer de nouveau (« Réessayer », « Reprendre la partie ») : par le relais si

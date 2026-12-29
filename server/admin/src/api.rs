@@ -1794,6 +1794,7 @@ async fn prepare_for(
         // Si l'arrivant veut la même app que le partant, elle reste ouverte.
         let next = title.as_ref().and_then(|t| t.as_ref().ok()).map(|w| &w.launch).or(launch.as_ref());
         s.launcher.expect_takeover(&device_name, next);
+        let _waits = s.activity.waits();
         let deadline = tokio::time::Instant::now() + TAKEOVER_WAIT;
         loop {
             match s.activity.live_device_id() {
@@ -3331,9 +3332,9 @@ mod tests {
                 info["pyrowave"].clone()
             }
         };
-        // Linux sans pyrowave-device-validation à côté des tests : « vulkan ».
+        // Linux sans pyrowave-device-validation à côté des tests : « tool ».
         if cfg!(target_os = "linux") {
-            assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "vulkan" }));
+            assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "tool" }));
             return;
         }
         // Ni Windows, ni Mac, ni Linux : jamais proposé (et pas de réglage).
@@ -3341,9 +3342,9 @@ mod tests {
             assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "windows" }));
             return;
         }
-        // Mac sans kybernow-pyrowave-check à côté des tests : « metal ».
+        // Mac sans kybernow-pyrowave-check à côté des tests : « tool ».
         if cfg!(target_os = "macos") && std::env::var_os("KYBERNOW_PYROWAVE_CHECK").is_none() {
-            assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "metal" }));
+            assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "tool" }));
         }
         // Réglé sur non : la première raison.
         c.s.kyber.apply(&BTreeMap::from([("video.pyrowave".to_string(), Some(json!(false)))])).unwrap();

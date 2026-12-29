@@ -15,7 +15,7 @@ use tiny_skia::Pixmap;
 
 use crate::i18n::{english, tr};
 use crate::model::{Host, Profile, Store, WakeTarget};
-pub use kybernow_ui::lend::{LendAvail, LendState, LendSlotUi, LendLive, BorrowSource, BorrowUi, waiting_for, ask_host, LendSteam, lend_duration_label, LendHostState, LendNoticeKind, LendRequestUi, LendHostView, LendOp, InviteUi, invitation_added_notice, BorrowSessionUi, LendCodeUi};
+pub use kybernow_ui::lend::{LendAvail, LendState, LendSlotUi, LendLive, BorrowSource, BorrowUi, waiting_for, ask_host, LendSteam, lend_duration_label, LendHostState, LendNoticeKind, LendRequestUi, LendHostView, LendOp, InviteUi, invitation_added_notice, BorrowSessionUi, LendCodeUi, LEND_DURATIONS, LEND_DURATION_DEFAULT};
 pub use kybernow_ui::share::{relay_wait, ShareRelay, ShareRole, ShareAvail, ShareGuest, guests_label, guest_title, ShareMove, watch_stop_word, watch_title, ShareQuality, requests_label, watch_word, watch_screen_word};
 // Pour les captures et les essais (`preview.rs`).
 #[cfg(any(test, not(feature = "device")))]
@@ -700,14 +700,6 @@ pub enum ShareOp {
 }
 
 // MARK: - Prêt de l'ordinateur (docs/pret.md ; textes : docs/link-ui.md, « Prêt de l'ordinateur »)
-
-
-/// Les durées d'un code de prêt, dans l'ordre du choix : 1 h, 2 h (proposée), 4 h, « Jusqu'à ce que je reprenne ».
-pub const LEND_DURATIONS: [Option<u64>; 4] = [Some(3600), Some(7200), Some(14400), None];
-/// La durée proposée : 2 heures.
-pub const LEND_DURATION_DEFAULT: usize = 1;
-
-
 
 // MARK: - Enregistrement de la session (docs/enregistrement.md ; textes : docs/link-ui.md, « Enregistrement de la session »)
 
@@ -3622,6 +3614,8 @@ impl App {
             Ok(mut v) => {
                 v.keep_relay_since(s.lend.as_ref());
                 let before = s.lend.replace(v);
+                // La première réponse porte la durée réglée sur l'ordinateur ; ensuite, celle que l'on a choisie reste.
+                if before.is_none() { s.lend_duration = s.lend.as_ref().map_or(LEND_DURATION_DEFAULT, LendHostView::duration) }
                 s.lend_error = None;
                 let created = before.as_ref().is_none_or(|b| b.code.is_none()) && s.lend.as_ref().is_some_and(|v| v.code.is_some());
                 if created && s.lend_panel {
@@ -3644,6 +3638,7 @@ impl App {
             v.keep_relay_since(s.lend.as_ref());
         }
         let before = std::mem::replace(&mut s.lend, view);
+        if before.is_none() && let Some(v) = &s.lend { s.lend_duration = v.duration() }
         self.notice_lend(before.as_ref());
     }
 

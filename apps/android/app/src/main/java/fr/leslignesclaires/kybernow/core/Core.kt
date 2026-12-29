@@ -36,6 +36,7 @@ object Core {
         fun welcomeSignUpUrl(relay: String): String
         fun welcomeStationUrl(): String
         fun penTexts(): String?
+        fun computerRights(infoJson: String): String?
         fun penNotice(mode: String): String
         /** La liste des raccourcis, l'avis du début de session et leurs textes (`kybernow_core::shortcuts`), en JSON. */
         fun shortcutsSheet(context: String): String? = null
@@ -50,6 +51,7 @@ object Core {
     /** La bibliothèque native. */
     object NativeSource : Source {
         override fun shortFingerprint(fp: String) = Native.shortFingerprint(fp)
+        override fun computerRights(infoJson: String) = ComputerNative.rights(infoJson)
         override fun fingerprintSame(a: String, b: String) = Native.fingerprintSame(a, b)
         override fun parseAddress(text: String, defaultPort: Int) = Native.parseAddress(text, defaultPort)
         override fun valuesJson(capabilitiesJson: String) = Native.valuesJson(capabilitiesJson)

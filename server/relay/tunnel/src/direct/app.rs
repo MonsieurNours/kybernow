@@ -14,7 +14,7 @@ use rustls::{DigitallySignedStruct, SignatureScheme};
 use tokio::sync::watch;
 use tokio::time::timeout;
 
-use super::link::{Ended, Ends, LOAD_AGAIN, LOAD_STEPS, Link, Load, Measure, Way};
+use super::link::{Ended, Ends, LOAD_AGAIN, LOAD_STEPS, Link, Load, Measure, Way, said};
 use super::nets::Guard;
 use super::probe::{Search, Searches, proof, unhex};
 use super::{ALPN_DIRECT, DirectError, Offer, Port, SEARCH, VERSION};
@@ -26,13 +26,6 @@ use crate::transport::{AbortOnDrop, RelayStream};
 /// Après une première réponse, le temps d'en voir une meilleure.
 const SETTLE: Duration = Duration::from_millis(150);
 const HANDSHAKE: Duration = Duration::from_secs(3);
-
-/// Au journal, sans adresse.
-fn say(what: &str) {
-    log::info!("connexion directe : {what}");
-    #[cfg(feature = "test-net")]
-    println!("{what}");
-}
 
 /// La Station, reconnue à l'identifiant que l'app a gardé.
 #[derive(Debug)]
@@ -156,12 +149,12 @@ impl AppSide {
     pub async fn prove(&self, kbps: u32) -> Result<Measure, DirectError> {
         let doubt = || if matches!(self.link.way(), Way::Ended(_)) { DirectError::NoPath } else { DirectError::NotBetter };
         if !self.link.ready().await {
-            say("les paquets de l'image ne tiennent pas");
+            said("les paquets de l'image ne tiennent pas");
             return Err(doubt());
         }
         let m = self.link.measure().await;
         if !m.better() {
-            say(&format!("pas mieux que le relais ({m:?})"));
+            said(&format!("pas mieux que le relais ({m:?})"));
             return Err(doubt());
         }
         let mut again = LOAD_AGAIN;
@@ -174,7 +167,7 @@ impl AppSide {
                 passed = self.load(step, kbps, &m).await.unwrap_or(Load::Lost);
             }
             if passed != Load::Passed {
-                say(&format!("la charge ne passe pas (palier {step}, {:?})", self.link.round_trips()));
+                said(&format!("la charge ne passe pas (palier {step}, {:?})", self.link.round_trips()));
                 return Err(doubt());
             }
         }
@@ -200,7 +193,7 @@ impl AppSide {
         };
         let passed = self.link.load_passed(sent, m).await;
         if passed != Load::Passed {
-            say(&format!("palier {step} : {passed:?}, {} paquets sur {sent}", self.link.loaded()));
+            said(&format!("palier {step} : {passed:?}, {} paquets sur {sent}", self.link.loaded()));
         }
         Ok(passed)
     }

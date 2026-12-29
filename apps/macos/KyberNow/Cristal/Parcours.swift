@@ -561,41 +561,6 @@ struct WelcomePage: View {
     }
 }
 
-/// Le logo de KyberNow Link : le symbole, le nom, et « Link » sur sa cale.
-struct KNLogo: View {
-    /// Corps du nom, en points de la maquette.
-    var size: CGFloat = 25
-    var product = KNMark.Product.link
-    var wedge: Color?
-    @Environment(\.kn) private var kn
-    @Environment(\.knUnit) private var u
-    var body: some View {
-        let tag = max(0.26 * size, 9)
-        HStack(alignment: .top, spacing: 0.34 * size * u) {
-            KNMark(product: product, side: 1.042 * size * u).padding(.top, -0.02 * size * u).padding(.leading, -0.02 * size * u)
-            VStack(alignment: .trailing, spacing: 0) {
-                HStack(spacing: 0) {
-                    KNText("Kyber", .custom(size, weight: 480, width: 125, leading: 1), maxLines: 1).fixedSize()
-                    KNText("Now", .custom(size, weight: 720, width: 125, leading: 1), maxLines: 1).fixedSize()
-                }
-                KNText(product == .share ? "SHARE" : "LINK", .custom(tag, weight: 500, leading: 1.42, tracking: 0.02, mono: true), color: kn.textSecond, maxLines: 1).fixedSize()
-                    .padding(.leading, 1.55 * tag * u).padding(.trailing, 0.38 * tag * u)
-                    .background { LogoWedge(cut: 1.42 * tag * u).fill(wedge ?? kn.line) }
-                    .padding(.top, -0.02 * tag * u).padding(.trailing, 0.2 * tag * u)
-            }
-        }
-        .fixedSize()
-        .accessibilityElement().accessibilityLabel(Text(verbatim: product == .share ? "KyberNow Share" : "KyberNow Link"))
-    }
-}
-
-private struct LogoWedge: Shape {
-    let cut: CGFloat
-    func path(in r: CGRect) -> Path {
-        Path { $0.addLines([CGPoint(x: r.minX + cut, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]); $0.closeSubpath() }
-    }
-}
-
 // MARK: - Les pièces
 
 struct JourneyHead: View {
@@ -653,13 +618,14 @@ struct JourneyCode: View {
 
 struct JourneyLink: View {
     let title: String
+    let size: CGFloat
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    init(_ title: String, action: @escaping () -> Void) { (self.title, self.action) = (title, action) }
+    init(_ title: String, size: CGFloat = 15.5, action: @escaping () -> Void) { (self.title, self.size, self.action) = (title, size, action) }
     var body: some View {
         KNPressable(action: action) { s in
-            KNText(title, .custom(15.5, weight: 600), color: kn.accent, maxLines: 1)
+            KNText(title, .custom(size, weight: 600), color: kn.accent, maxLines: 1)
                 .overlay(alignment: .bottom) { if s.hover { Rectangle().fill(kn.accent).frame(height: 1).padding(.bottom, 2 * u) } }
                 .frame(minHeight: 44 * u)
         }

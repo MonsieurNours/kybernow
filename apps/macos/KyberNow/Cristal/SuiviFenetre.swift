@@ -1,0 +1,164 @@
+// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'app dit au cœur la taille de
+// l'image, le début et la fin du geste, le plein écran. Le cœur décide quand
+// l'ordinateur change de taille ; ici, on montre sa proposition ou sa question.
+
+import AppKit
+import KyberKit
+import SwiftUI
+
+/// Ce que la fenêtre de session dit au cœur, tant que l'écran la suit.
+@MainActor
+final class WindowFollower {
+    private var tokens: [NSObjectProtocol] = []
+
+    init(_ window: NSWindow, engine: SessionEngine, pixels: @escaping @MainActor () -> (width: Int, height: Int)) {
+        func on(_ name: Notification.Name, _ act: @escaping @MainActor () -> Void) {
+            tokens.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in MainActor.assumeIsolated(act) })
+        }
+        let tell = { [weak engine] in
+            let size = pixels()
+            engine?.windowSize(width: size.width, height: size.height)
+        }
+        on(NSWindow.didResizeNotification, tell)
+        // Un autre écran n'a pas les mêmes pixels par point.
+        on(NSWindow.didChangeBackingPropertiesNotification, tell)
+        on(NSWindow.willStartLiveResizeNotification) { [weak engine] in engine?.windowDragging(true) }
+        on(NSWindow.didEndLiveResizeNotification) { [weak engine] in
+            tell()
+            engine?.windowDragging(false)
+        }
+        // Avant l'animation : ses tailles de passage ne comptent pas.
+        on(NSWindow.willEnterFullScreenNotification) { [weak engine] in engine?.windowFullScreen(true) }
+        on(NSWindow.didExitFullScreenNotification) { [weak engine] in
+            engine?.windowFullScreen(false)
+            tell()
+        }
+        engine.windowFullScreen(window.styleMask.contains(.fullScreen))
+        tell()
+    }
+
+    deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
+}
+
+/// Ce que le cœur propose ou demande, tant que la fenêtre garde cette taille.
+struct FollowShown: Equatable {
+    enum Kind { case offer, question }
+    let kind: Kind
+    let text: String
+    /// L'avis est sur l'image. Refermé, la commande reste dans le panneau Image.
+    var notice = true
+
+    static let questionTime = 10.0, offerTime = 12.0
+    static var adapt: String { String(localized: "Adapter l'écran") }
+}
+
+extension SessionController {
+    /// L'écran de l'ordinateur suit la fenêtre, si c'est la définition choisie
+    /// pour lui. Une session de plus garde la taille de sa fenêtre au départ.
+    func followWindow() {
+        guard let engine else { return }
+        guard host.settings.display == .window, extraWindow == nil, !isVisitor, let window else {
+            if follower != nil { engine.followWindow(max: nil) }
+            return stopFollowing()
+        }
+        engine.onFollow = { [weak self] in self?.follow($0) }
+        let largest = Self.largestScreen(NSScreen.screens.map(DisplayInfo.nativePixels))
+        // L'échelle reste celle du début : le texte ne saute pas du simple au double.
+        let room = (width: largest.width, height: largest.height, scale: followRoom?.scale ?? (window.backingScaleFactor >= 1.5 ? 2 : 1))
+        followRoom = room
+        engine.followWindow(max: (room.width, room.height), scale: room.scale)
+        follower = WindowFollower(window, engine: engine) { [weak self] in
+            guard let self, let screen = self.window?.screen ?? NSScreen.main else { return (0, 0) }
+            let m = wantedMode(host.settings, on: screen)
+            return (m.width, m.height)
+        }
+    }
+
+    /// La fenêtre peut passer sur n'importe quel écran branché : la place est
+    /// celle du plus large et du plus haut.
+    static func largestScreen(_ screens: [(width: Int, height: Int)]) -> (width: Int, height: Int) {
+        (screens.map(\.width).max() ?? 0, screens.map(\.height).max() ?? 0)
+    }
+
+    /// Un écran branché ou débranché. Plus petit, la place d'avant suffit.
+    func followScreens() {
+        guard follower != nil, let room = followRoom else { return }
+        let largest = Self.largestScreen(NSScreen.screens.map(DisplayInfo.nativePixels))
+        if largest.width > room.width || largest.height > room.height { followWindow() }
+    }
+
+    func stopFollowing() {
+        follower = nil
+        followRoom = nil
+        show(follow: nil)
+    }
+
+    private func follow(_ notice: SessionEngine.FollowNotice) {
+        switch notice {
+        case let .offer(_, text): show(follow: FollowShown(kind: .offer, text: text))
+        case let .question(_, text): show(follow: FollowShown(kind: .question, text: text))
+        case .cleared: show(follow: nil)
+        case let .failed(_, _, text):
+            show(follow: nil)
+            showHint(.notice(text, .alerte), after: 0, for: 6)
+        }
+    }
+
+    func show(follow shown: FollowShown?) {
+        guard shown != followShown else { return }
+        followHide?.cancel()
+        // Le même avis, plus tard, attend de nouveau sa demi-seconde.
+        followGate.show([])
+        withAnimation(shown == nil ? .easeIn(duration: 0.25) : Theme.easeOut) { followShown = shown }
+        if shown?.notice != true { followRect = .zero }
+        updateCompositing()
+        guard let shown, shown.notice else { return }
+        Self.announce((shown.kind == .question ? Ecran.session("taille.matchTheDisplayToThis") + " " : "") + shown.text)
+        followHide = Task { [weak self] in
+            // Seulement le temps où on le voit : une demande d'invité passe devant,
+            // et la manette ou un panneau ouvert laissent le temps de choisir.
+            var left = shown.kind == .question ? FollowShown.questionTime : FollowShown.offerTime
+            // Le temps vraiment passé : un Mac chargé dort plus d'une demi-seconde.
+            var last = ProcessInfo.processInfo.systemUptime
+            while left > 0 {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self else { return }
+                let now = ProcessInfo.processInfo.systemUptime
+                if followSeen { left -= now - last }
+                last = now
+            }
+            self?.closeFollow()
+        }
+    }
+
+    private var followSeen: Bool { noticeShown?.id.hasPrefix("follow.") == true && !padMode && panel == nil }
+
+    /// La croix, ou le temps passé : ce n'est pas une réponse, rien ne change
+    /// et la commande reste dans le panneau Image.
+    func closeFollow() {
+        guard var shown = followShown, shown.notice else { return }
+        shown.notice = false
+        show(follow: shown)
+    }
+
+    func answerFollow(_ yes: Bool) {
+        show(follow: nil)
+        engine?.followAnswer(yes)
+    }
+
+    /// L'avis à montrer ; ses boutons attendent une demi-seconde : il arrive
+    /// quand la souris vient de lâcher la fenêtre.
+    func followNotice(_ kind: FollowShown.Kind) -> NoticeFacts? {
+        guard let shown = followShown, shown.kind == kind, shown.notice else { return nil }
+        func act(_ id: String, _ title: String, primary: Bool = false, _ yes: Bool) -> NoticeAction {
+            NoticeAction(id, title, primary: primary) { [weak self] in self?.followGate.run { self?.answerFollow(yes) } }
+        }
+        switch kind {
+        case .question:
+            return NoticeFacts(id: "follow.question", icon: .displays, title: Ecran.session("taille.matchTheDisplayToThis"), text: shown.text,
+                               actions: [act("no", Ecran.session("taille.keep"), false), act("yes", Ecran.session("taille.match"), primary: true, true)])
+        case .offer:
+            return NoticeFacts(id: "follow.offer", icon: .displays, text: shown.text, actions: [act("adapt", FollowShown.adapt, true)], close: { [weak self] in self?.closeFollow() })
+        }
+    }
+}
