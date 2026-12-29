@@ -1510,6 +1510,10 @@ final class VideoRenderer {
         guard stats.rendered > 0 else { return }
         if stats.presented > 0 {
             stuckSeconds = 0
+            #if os(macOS)
+            // L'image revient : la surveillance repart entière (un écran qui dort ne l'use pas).
+            heals = 0
+            #endif
             return
         }
         if logPresentStats, unseenReports < 3 {

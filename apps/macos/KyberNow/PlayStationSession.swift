@@ -79,6 +79,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// La console a ouvert son clavier : les touches y écrivent (bandeau en bas).
     @Published private(set) var consoleKeyboard = false
     private var play: PlayStationPlay?
+    /// Une vraie image, pas une démonstration.
+    var hasPlay: Bool { play != nil }
     private var window: NSWindow?
     private var end: PlayStationPlay.End?
     private var finished = false
@@ -234,6 +236,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         input.play = play
         play.onState = { [weak self] in self?.stateChanged($0) }
         play.onMenu = { [weak self] in self?.padCombo() }
+        play.onStuck = { [weak self] in self?.screenStuck() }
         play.onNavigate = { [weak self] in self?.padNavigate($0) }
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
         input.onConsoleKeyboardDone = { [weak self] in self?.consoleKeyboard = false }
@@ -753,6 +756,22 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         onEnd(self, end)
     }
 
+    /// L'écran n'affichait plus l'image : elle est arrêtée jusqu'au prochain plein écran.
+    @Published private(set) var stuck = false
+
+    /// Rien ne s'affiche depuis 2 s : comme pour un ordinateur (EcranRegles.swift).
+    private func screenStuck() {
+        guard phase == .streaming, let window, ScreenState.now(window).verdict == .stop else {
+            play?.setStuck(false)
+            return
+        }
+        KyberLog.app.error("console : rien d'affiché en 2 s (\(OverlayLog.place(window), privacy: .public)), plus d'image, sortie du plein écran")
+        stuck = true
+        setBar(false)
+        updateChrome()
+        FullScreenLine.shared.leave(window)
+    }
+
     // MARK: NSWindowDelegate
 
     /// Plein écran sans barre des menus ni Dock, comme une session
@@ -778,6 +797,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         MainActor.assumeIsolated {
             isFullScreen = true
             onFullScreen(true)
+            // Repassée en plein écran : on réessaie.
+            if stuck { stuck = false; play?.setStuck(false) }
         }
     }
 
