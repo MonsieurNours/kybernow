@@ -17,7 +17,7 @@ Un iPad, un téléphone, une télé ou un autre ordinateur devient un écran de 
 | 5. Arrêter | « Retirer » | un geste montre « Écran de droite de PC du salon » et « Arrêter » |
 | 6. Retour | les fenêtres reviennent, chacune à sa place | le bloc se referme vers le même bord, puis l'accueil |
 
-L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il n'y a alors rien à accepter.
+L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il a les mêmes droits que pour ouvrir une session : si personne d'autre n'est en session, il n'y a rien à accepter ; **si un autre appareil est en session, c'est lui qui accepte**, avec « Accepter » ou « Refuser », et la demande dit qui la fait.
 
 ### L'ouverture, image par image
 
@@ -35,30 +35,99 @@ Mouvement réduit : fondu de 220 ms, sans déplacement.
 
 ## Trouver un appareil, lui demander
 
-**La Station est le point de rendez-vous.** Une app Link ouverte se présente à chacun de ses ordinateurs et attend une demande. Aucun appareil n'ouvre de port ni ne s'annonce sur le réseau, et le même échange passe par le relais.
+**La Station est le point de rendez-vous.** Une app Link ouverte se présente à chacun de ses ordinateurs et attend une demande. Aucun appareil n'ouvre de port ni ne s'annonce sur le réseau, et le même échange passe par le relais, dans le tunnel des apps seulement : ni une page servie par le relais ni le client web n'y ont accès.
 
-- **Qui apparaît** : les appareils déjà ajoutés à cet ordinateur, où l'app est ouverte. Un appareil ajouté par une invitation, un invité d'un partage et un ami à qui l'ordinateur est prêté n'apparaissent pas et ne peuvent rien demander.
-- **Accord** : gardé sur l'appareil qui reçoit, pour un ordinateur (son empreinte). « Toujours accepter » s'annule dans les réglages de l'app. Sans réponse en 60 s, la demande expire.
-- **Jeton** : l'accord donne un jeton tiré au hasard, valable 30 s et une seule fois, pour cet appareil, cette demande et cet ordinateur. Il ne remplace pas le compte de l'appareil : il faut les deux. Aucun mot de passe ne circule.
+### Qui est cet appareil
+
+Un nom et un identifiant annoncés par l'app ne prouvent rien, et un compte peut servir à plusieurs appareils. **Chaque appareil prouve donc sa clé à chaque appel.**
+
+- C'est la clé que l'app a déjà ([droits.md](droits.md), « Avec un compte KyberNow »). Elle sert ici avec tous les comptes, ceux de l'ordinateur compris.
+- La Station donne un défi, valable 10 minutes. L'app signe : un contexte propre à cette fonction, l'empreinte de la Station, le défi, un numéro qui augmente, la route et l'empreinte du contenu. Un appel rejoué, ou présenté à une autre Station, est refusé.
+- Une attente, une demande, un accord et un jeton appartiennent à la clé **et** au compte. Deux appareils d'un même compte sont deux appareils.
+- Le nom montré est celui que la Station connaît. Deux noms pareils, ou une clé jamais vue sous ce nom : le code de l'appareil (« KQ7M-4XPA ») s'affiche avec lui.
+- Sans clé prouvée, l'appareil n'apparaît pas et ne demande rien.
+
+### Qui apparaît
+
+Chacun voit, parmi les appareils ajoutés où l'app est ouverte :
+
+1. ceux du même compte KyberNow ;
+2. ceux avec qui un accord existe déjà ;
+3. entre eux, les appareils de confiance de cet ordinateur ;
+4. ceux qui ont choisi « Visible par les autres appareils » dans les réglages de l'app.
+
+Un autre appareil n'est pas montré, ni compté. La liste vide dit quoi faire : ouvrir Link sur l'appareil et toucher « Utiliser cet appareil comme écran ». La personne devant l'ordinateur voit tous les appareils prêts, dans l'icône.
+
+Un appareil venu par une invitation, un invité d'un partage et un ami à qui l'ordinateur est prêté n'apparaissent pas et ne demandent rien. Un appareil en session ne peut pas devenir un écran.
+
+### Les accords
+
+**La Station garde les accords et les vérifie.** Un accord vaut pour une paire d'appareils, dans un sens et pour un usage :
+
+| Usage | Qui l'accorde |
+|---|---|
+| `screen` : cet appareil devient un écran | l'appareil qui devient un écran ; et l'appareil en session, quand la demande ne vient pas de lui |
+| `session` : la session passe à cet appareil | l'appareil en session, et celui qui la reçoit |
+| `live` : voir l'image de la session depuis l'accueil | l'appareil en session, à part de `session` |
+| `window` : une fenêtre s'ouvre sur cet appareil | l'appareil qui la reçoit |
+
+- « Toujours accepter » l'enregistre, « Accepter une fois » non. Les deux appareils le voient et le retirent dans leurs réglages, et Admin aussi.
+- **Sur l'appareil**, l'app garde de son côté à qui elle a dit oui : cet ordinateur (son empreinte) **et** ce demandeur. Cela ne sert qu'à ne pas redemander ; la Station n'en tient pas compte.
+- Ordinateur réinstallé, app réinstallée, compte changé, appareil retiré : la clé ou l'empreinte n'est plus la même, l'accord est effacé, jamais reporté.
+- Une demande à la fois entre deux appareils, 60 s pour répondre. Après un refus : 15 s, puis 1 min, puis 5 min avant de pouvoir redemander. « Ne plus demander » arrête les demandes de cet appareil jusqu'à ce qu'on le rouvre dans les réglages.
+
+### Le jeton
+
+L'accord donne un jeton tiré au hasard, valable 30 s et une seule fois. Il est lié aux deux appareils (leurs clés), à l'ordinateur, à la demande, à l'usage, à la place et, pour un envoi, à la session en cours à ce moment-là. Il ne remplace pas le compte de l'appareil : il faut les deux. La Station relit les droits à l'échange, puis à chaque signe de vie. Aucun mot de passe ne circule.
+
+### Tout s'arrête au même endroit
+
+Une seule fonction coupe un appareil : ses demandes, ses jetons, son écran en plus, son image en direct, sa fenêtre et son passage. Elle est appelée quand :
+
+- un appareil est retiré, bloqué, ou perd son droit ;
+- un compte est supprimé, ou les comptes KyberNow ne sont plus acceptés ;
+- l'accès hors de chez soi est coupé, le relais change, la Station est détachée ;
+- un prêt commence, ou l'accord est retiré.
+
+Elle retire l'autorisation du relais, ferme la session chez Kyber et retire l'écran virtuel. Si Kyber ne répond pas, l'écran est retiré quand même et la fermeture est retentée ; le jeton de Kyber n'est plus renouvelé et s'éteint en 2 minutes au plus.
+
+### Les routes
 
 | Route | Qui | Quoi |
 |---|---|---|
-| `POST /api/stream/near` | l'app ouverte | se présente (`device`, `screen`, ce qu'elle sait faire) ; la réponse attend une nouvelle, 20 s au plus |
-| `GET /api/stream/near/devices` | celui qui demande | les appareils prêts |
-| `POST /api/stream/near/asks` | celui qui demande | `to`, `what` (`screen`, `session`, `window`), `place` (`left`, `right`) |
-| `GET`, `DELETE /api/stream/near/asks/{id}` | celui qui demande | où elle en est ; annuler ou retirer |
-| `POST /api/stream/near/asks/{id}/accept`, `/refuse` | l'appareil visé | l'accord rend le jeton |
-| `POST /api/stream/near/open` | l'appareil visé | échange le jeton contre l'écran |
-| `POST /api/stream/near/beat`, `/leave` | l'appareil visé | signe de vie, départ |
+| `POST /api/stream/near/challenge` | l'app ouverte | un défi à signer |
+| `POST /api/stream/near` | l'app ouverte | se présente (`device`, `screen`, `can`, `visible`) ; la réponse vient dès qu'elle diffère de `tag`, 20 s au plus. `list` : avec les appareils prêts. `leaving` : l'app s'en va |
+| `POST /api/stream/near/asks` | celui qui demande | `to`, `what`, `place` (`left`, `right`), `window` ; sans `to`, l'appareil se propose lui-même |
+| `POST /api/stream/near/asks/{id}/accept`, `/refuse` | qui doit répondre | sa réponse ; `keep` : toujours, `never` : ne plus demander |
+| `POST /api/stream/near/asks/{id}/stop` | celui qui demande, ou celui qui reçoit | annuler, retirer, arrêter |
+| `POST /api/stream/near/open`, `/beat` | l'appareil qui reçoit | échanger le jeton contre l'image, signe de vie |
+| `GET /api/stream/near/consents`, `DELETE …/{id}` | un des deux appareils | voir ses accords, en retirer un |
 
-La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station (`/api/local/near…`). `GET /api/stream/info` annonce `near` : ce que cette Station sait faire. Absent, l'app ne montre rien.
+La réponse de `near` :
+
+| Champ | Sens |
+|---|---|
+| `tag` | à renvoyer à l'appel suivant |
+| `ask` | la demande reçue : `id`, `what`, `place`, `from` (`id`, `name`, `code` ; `null` : la personne devant l'ordinateur), `expires_in` |
+| `asked` | ses propres demandes : `state` (`waiting`, `accepted`, `open`, `ended`), `end`, et `ticket` pour l'appareil qui reçoit |
+| `receiving` | les demandes dont il reçoit l'image |
+| `watched` | pour l'appareil en session : qui regarde en direct, ou se prépare à prendre la suite |
+| `devices` | avec `list` : `id`, `name`, `kind`, `can`, `busy` |
+
+- `what` : `screen` (devenir un écran), `session` (recevoir la session), `bring` (rendre la session à celui qui demande), `live` (la regarder depuis l'accueil), `window` (une fenêtre).
+- `end` : `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`.
+- Refus : `{"error", "code"}`, avec `not_there`, `unable`, `busy`, `too_soon`, `unknown`, `no_session`, `lent`, `no_key`.
+- Un mot inconnu, dans un sens ou dans l'autre, est laissé de côté.
+
+La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station : `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` annonce `near` (`{"can": ["screen"]}`) : ce que cette Station sait faire. Absent ou `null`, l'app ne montre rien.
 
 ## L'image et les commandes
 
-- L'appareil reçoit un écran virtuel à sa taille et à sa fréquence, et lui seul : le jeton de Kyber porte cet écran et un rôle sans presse-papiers, comme pour un prêt ([pret.md](pret.md)). Kyber n'a pas à changer.
+- L'appareil reçoit un écran virtuel à sa taille et à sa fréquence, et lui seul : le jeton de Kyber porte cet écran et un nom propre à cette demande (`kn-near-…`), sans presse-papiers ni manettes.
+- **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran.
+- **Le clavier de l'appareil est coupé.** Une touche irait à la fenêtre active, où qu'elle soit. On écrit avec le clavier de l'ordinateur ou de la session.
 - Latence et netteté : une image à lui, à la définition de l'appareil, sans passer par celle d'une autre session.
 - Le son reste où il est.
-- Le toucher, le stylet, la souris et le clavier de l'appareil agissent sur cet écran.
 - Un seul écran en plus à la fois pour commencer, quatre écrans virtuels en tout avec ceux de la session.
 
 ## Ce que permet chaque système
@@ -76,13 +145,14 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station 
 
 | Avec | Ce qui se passe |
 |---|---|
-| Session d'un autre appareil | elle continue ; en plein écran, pousser le pointeur contre le bord le fait passer |
+| Session de l'appareil qui l'a demandé | elle continue ; en plein écran, pousser le pointeur contre le bord le fait passer |
+| Un autre appareil ouvre une session | l'écran en plus se retire d'abord : il n'a pas été accepté par celui qui arrive |
 | Fin de cette session | l'écran en plus s'arrête avec elle s'il a été demandé depuis elle |
 | Session à plusieurs écrans | possible tant qu'il reste un écran virtuel libre |
 | Partage | les invités gardent l'écran partagé, jamais l'écran en plus |
 | Prêt | l'écran en plus se retire avant ; aucun pendant le prêt |
 | Enregistrement | l'écran principal seul, comme aujourd'hui |
-| HDR | si l'écran de l'appareil l'est et que la Station sait le faire |
+| HDR | non pour commencer |
 | PyroWave | non pour commencer : l'image suit les règles d'un prêt |
 | Hors de chez soi | par le relais, avec le même échange |
 | App ou Station 0.13.5 | la fonction ne se montre pas |
@@ -94,12 +164,22 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station 
 3. L'ouverture par un bord, à gauche et à droite.
 4. La liaison perdue sur l'écran en plus : l'image figée se sépare, puis revient ou se retire.
 5. « Ajouter un écran » dans l'icône de la Station, pour qui est devant l'ordinateur.
-6. « Ordinateurs acceptés » dans les réglages de l'app.
+6. « Appareils acceptés » et « Visible par les autres appareils » dans les réglages de l'app.
+7. La demande reçue pendant une session : qui veut ajouter un écran.
 
 ## Étapes
 
 1. Ce plan.
-2. Découverte et demande : Station, cœur, essais.
-3. Écran en plus : Mac vers iPad, puis Windows et Linux.
+2. Découverte et demande : clé prouvée, accords, coupure, Station et cœur, essais.
+3. Écran en plus : le correctif de `kynput`, Mac vers iPad, puis Windows et Linux.
 4. [Envoyer](envoyer.md) toute la session, dans les deux sens.
 5. Envoyer une seule fenêtre.
+
+## Ce que les essais vérifient
+
+- Chaque route, par chaque rôle (de confiance, ajouté, comme avant, invitation, invité, emprunteur, accès retiré) et par chaque voie (réseau, tunnel des apps, page servie par le relais, client web).
+- La clé : absente, celle d'un autre, appel rejoué, défi échu, autre Station ; deux appareils au même nom, au même identifiant ou au même compte.
+- L'accord : autre sens, autre usage, retiré par chacun, effacé après une réinstallation de l'app ou de l'ordinateur.
+- Le jeton : autre appareil du même compte, autre demande, autre usage, rejoué, échu, droit retiré entre l'accord et l'échange.
+- La coupure : chaque cas de la liste ci-dessus, pendant un écran en plus, un direct, une fenêtre et un passage, avec Kyber muet aussi.
+- L'écran demandé pendant la session d'un autre ; un clic, un déplacement et une touche qui voudraient sortir de l'écran en plus.

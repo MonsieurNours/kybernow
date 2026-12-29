@@ -2,7 +2,7 @@
 
 English · [Français](envoyer.md)
 
-> **Plan for feature 7, being written.** Nothing is in a published version yet. Discovery, request, consent and token are those of the [extra display](ecran-en-plus.en.md).
+> **Plan for feature 7, being written.** Nothing is in a published version yet. Discovery, the devices' key, the request, the consents, the token and the cut-off are those of the [extra display](ecran-en-plus.en.md#finding-a-device-asking-it).
 
 “Continue on…” moves your session, or a single window, to another device. “Bring back here” does the reverse. Nothing closes and nothing pauses on the computer.
 
@@ -14,7 +14,7 @@ English · [Français](envoyer.md)
 |---|---|---|
 | 1 | “Continue on…”, then iPad | the home screen |
 | 2, the first time | “Request sent to iPad”; the session goes on | “Continue the session here?” |
-| 3 | still picture and sound | the block lights up, the picture gets ready |
+| 3 | still picture and sound; “iPad is taking over”, “Cancel” | the block lights up, the picture gets ready |
 | 4. The first frame is shown over there | the picture closes into the block, the sound fades in 20 ms | the picture opens, the sound arrives |
 | 5 | “The session continues on iPad”, “Bring back here” | the resolution becomes the iPad's, with no connection screen |
 
@@ -24,17 +24,25 @@ English · [Français](envoyer.md)
 2. The computer's card shows the live picture, with “Bring back here”.
 3. One touch: the picture already there opens full screen, the Mac closes its own.
 
-**The live picture only shows between two devices that have already accepted each other.** Elsewhere the card keeps the last frame and “Take back control”, as today: nobody sees someone else's screen without them knowing. The first request is asked on the device in session.
+**The live picture only shows with the consent of the device in session**, given for that very device and that use, separately from “Continue here”. Without it, the card keeps the last frame and “Take back control”, as today.
 
-### The handover between the two
+- **An old consent is not the same as knowing**: each time someone watches, an eye and their name are in the session bar and in the Station's icon, with “Stop”.
+- Picture alone: no sound, no input. It stops as soon as the card is off screen, and never runs during a loan.
 
-Today's take-over waits for the old device to be gone (7 s at most). Here the two overlap:
+### The handover
 
-1. The new device trades its token: the Station gives it the display in place, as it is, without taking over.
-2. It connects to Kyber and gets the same picture as the old one, with no second encoding.
-3. Once its first frame is shown, it says so. The Station hands it the session in one move: display, sound, gamepads, open app, recording and share stay.
-4. The old one learns it at once through the wait it already holds, not at its next sign of life.
-5. The display takes the new device's size with the rules of “[The display follows the window](ecran-fenetre.en.md)”: live on Mac, GNOME, Sway and Hyprland. On Windows and KDE the picture fits and the app offers “Match the display”.
+Today's take-over waits for the old device to be gone (7 s at most). Here the two overlap, **10 seconds at most**:
+
+1. The new device trades its token. The Station opens the picture in place for it, under a name of this handover's own (`kn-near-…`), as a mere spectator: no sound, no input, no other display.
+2. It gets the same picture as the old one, with no second encoding. The old device shows “iPad is taking over” and “Cancel”.
+3. Once its first frame is shown, it says so. Without that word in 10 s, the Station cuts it off and the old one keeps the session.
+4. **The Station hands the session over in one move**, under a single lock: the running session is the one the token names, its device is the one that gave it, no loan or other handover has started. Otherwise nothing changes. Share and recording change host in the same move.
+5. Kyber makes the spectator the host, without redoing its connection or its picture, then closes the old one's session. The name being the handover's own, cutting the old one does not cut the new one, even under the same account.
+6. The old one learns it at once through the wait it already holds. The display takes the new device's size with the rules of “[The display follows the window](ecran-fenetre.en.md)”: live on Mac, GNOME, Sway and Hyprland. On Windows and KDE the picture fits and the app offers “Match the display”.
+
+**What has to change in Kyber.** Today a session opened as a spectator cannot become the host's. Two ways: open a second host connection, or teach Kyber this handover. **The choice: a `kycontroller` patch**, for Admin only: `POST /kybernow/handover` with the handover's name. The session loses its guest role, gets the sound, the input and the list of displays, and its next tokens are a host's. A second connection would make every app hold two sessions and two pictures at once, for a less certain handover. With a Kyber that lacks this patch, the Station does not announce sending, and the ordinary take-over stays.
+
+**The session then belongs to the handover**: Admin keeps together the device, its key, its account and this name in Kyber. Removing or blocking the device therefore does cut this session.
 
 If a step fails, the old device keeps the session, as if nothing had been asked. If the new device cannot read the current format: the ordinary take-over, last frame kept on both sides.
 
@@ -59,16 +67,19 @@ The same gesture, with “One window” and the list of open windows. The comput
 | Windows | Windows Graphics Capture of a window | the same; a minimised window has no picture |
 | Linux | later | under Wayland, the system asks the person at the screen to pick the window |
 
-- **Input**: a position outside the window is ignored. Before a click, the Station checks that this window is really there and brings it forward; otherwise the click is dropped.
-- **The keyboard** only goes through when it is in front.
+- **The list of windows and their pictures**: only for the device in session and the person at the computer.
+- **Input** goes straight to Kyber: Kyber is what holds it, through a `kynput` patch, not Admin or the app. At each event it checks that the followed window (its number and its program, never its title) is really there and in front. Otherwise the event is dropped, and whatever was held is released.
+- **The keyboard** only goes through when it is in front. System shortcuts never do.
+- **A dialog of the same app** is another window: it is not visible. The app says “A question is waiting on the computer”.
+- **What you give**: the picture is limited to the window, not what the app can do. A terminal, a browser or a file manager gives access to much more. The request says so before sending, and offers “Picture only”.
 - **Window closed**: “‘Budget’ was closed.”, then the home screen. **Minimised**: the last frame stays, with “Reopen”.
 - **Sound** stays on the computer.
 
 ## Rights
 
 - Only a device added to the computer can ask and receive. A device that came by an invitation, a guest and a borrower cannot.
-- During a loan, nothing can be sent.
-- The token is the one of the [extra display](ecran-en-plus.en.md#finding-a-device-asking-it): 30 s, once, for both devices and the computer.
+- During a loan, nothing can be sent or watched. A loan that starts stops everything.
+- The token is the one of the [extra display](ecran-en-plus.en.md#the-token), also tied to the running session: if that changes in between, it is worth nothing.
 
 ## With everything else
 
@@ -87,13 +98,21 @@ The same gesture, with “One window” and the list of open windows. The comput
 ## Screens missing from the mockups
 
 1. The home card with the live picture and “Bring back here”.
-2. The request received during a session, without covering the picture.
+2. The request received during a session, without covering the picture; the eye and the name of who is watching; “iPad is taking over”.
 3. “The session continues on iPad” on the old device, with the block closing.
 4. Declined, no answer, unreadable format.
 5. The list of real windows, with their picture.
 6. Window closed, minimised, or picture stopped for lack of a guarantee.
 
+## What the tests check
+
+- A handover that never announces its first frame; cancelled by the old device; a third device or a loan arriving at the same moment; two devices on the same account, the old one cut and the new one kept.
+- A spectator has no sound, no input and no other display before the handover.
+- The live picture: without consent, consent removed while watching, card left, loan starting.
+- A window: a click while it moves, dragging outwards, system shortcuts, window recreated, dialog, locked screen, notification and window on top, change of space.
+
 ## For the author to decide
 
-1. The live picture only between devices that have accepted each other. Advice: yes.
+1. The live picture: only with the consent of the device in session, and a visible sign each time. Advice: yes.
 2. The menus of the app being sent: hidden to begin with, or shown when they belong to the same window. Advice: hidden, the rule stays easy to keep.
+3. A window being sent: with input, or “Picture only” by default for a terminal, a browser and a file manager. Advice: picture only by default for those, input one touch away.

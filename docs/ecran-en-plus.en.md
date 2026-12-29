@@ -17,7 +17,7 @@ An iPad, a phone, a TV or another computer becomes one more display of your comp
 | 5. Stop | “Remove” | a gesture shows “Right display of Living room PC” and “Stop” |
 | 6. Back | the windows come back, each to its place | the block closes towards the same edge, then the home screen |
 
-The device can also start: “Use this device as a display” on its home screen. There is then nothing to accept.
+The device can also start: “Use this device as a display” on its home screen. It has the same rights as for opening a session: if nobody else is in a session, there is nothing to accept; **if another device is in a session, that device accepts**, with “Accept” or “Decline”, and the request says who is asking.
 
 ### The opening, frame by frame
 
@@ -35,31 +35,100 @@ Reduced motion: a 220 ms fade, nothing moves.
 
 ## Finding a device, asking it
 
-**The Station is the meeting point.** An open Link app introduces itself to each of its computers and waits for a request. No device opens a port or announces itself on the network, and the same exchange goes through the relay.
+**The Station is the meeting point.** An open Link app introduces itself to each of its computers and waits for a request. No device opens a port or announces itself on the network, and the same exchange goes through the relay, in the apps' tunnel only: neither a page served by the relay nor the web client has access to it.
 
-- **Who appears**: devices already added to this computer, where the app is open. A device added by an invitation, a guest of a share and a friend borrowing the computer do not appear and cannot ask for anything.
-- **Consent**: kept on the receiving device, for one computer (its fingerprint). “Always accept” can be undone in the app settings. Without an answer in 60 s, the request expires.
-- **Token**: consent gives a random token, valid for 30 s and once only, for this device, this request and this computer. It does not replace the device's account: both are needed. No password travels.
+### Which device this is
+
+A name and an identifier announced by the app prove nothing, and one account can serve several devices. **So each device proves its key with every call.**
+
+- It is the key the app already has ([droits.en.md](droits.en.md), “With a KyberNow account”). Here it serves with every account, the computer's own ones included.
+- The Station gives a challenge, valid for 10 minutes. The app signs: a context of this feature's own, the Station's fingerprint, the challenge, a number that goes up, the route and the content's hash. A call played again, or shown to another Station, is refused.
+- A wait, a request, a consent and a token belong to the key **and** the account. Two devices on one account are two devices.
+- The name shown is the one the Station knows. Two identical names, or a key never seen under that name: the device's code (“KQ7M-4XPA”) shows next to it.
+- Without a proven key, the device does not appear and asks for nothing.
+
+### Who appears
+
+Among the added devices where the app is open, each one sees:
+
+1. those of the same KyberNow account;
+2. those it already has a consent with;
+3. between them, this computer's trusted devices;
+4. those that chose “Visible to other devices” in the app settings.
+
+Any other device is neither shown nor counted. The empty list says what to do: open Link on the device and touch “Use this device as a display”. The person at the computer sees every device that is ready, in the icon.
+
+A device that came by an invitation, a guest of a share and a friend borrowing the computer do not appear and ask for nothing. A device in a session cannot become a display.
+
+### Consents
+
+**The Station keeps the consents and checks them.** A consent holds for a pair of devices, one way, for one use:
+
+| Use | Who gives it |
+|---|---|
+| `screen`: this device becomes a display | the device that becomes a display; and the device in session, when the request is not its own |
+| `session`: the session moves to this device | the device in session, and the one receiving it |
+| `live`: see the session's picture from the home screen | the device in session, separately from `session` |
+| `window`: a window opens on this device | the device receiving it |
+
+- “Always accept” records it, “Accept once” does not. Both devices see it and can remove it in their settings, and so can Admin.
+- **On the device**, the app keeps for itself who it said yes to: this computer (its fingerprint) **and** this requester. It only serves not to ask again; the Station takes no account of it.
+- Computer reinstalled, app reinstalled, account changed, device removed: the key or the fingerprint is no longer the same, the consent is erased, never carried over.
+- One request at a time between two devices, 60 s to answer. After a refusal: 15 s, then 1 min, then 5 min before asking again. “Stop asking” ends this device's requests until it is allowed again in the settings.
+
+### The token
+
+Consent gives a random token, valid for 30 s and once only. It is tied to both devices (their keys), the computer, the request, the use, the side and, for a session being sent, the session running at that moment. It does not replace the device's account: both are needed. The Station reads the rights again at the exchange, then at each sign of life. No password travels.
+
+### Everything stops in the same place
+
+A single function cuts a device off: its requests, its tokens, its extra display, its live picture, its window and its handover. It is called when:
+
+- a device is removed, blocked, or loses its right;
+- an account is deleted, or KyberNow accounts are no longer accepted;
+- access away from home is turned off, the relay changes, the Station is detached;
+- a loan starts, or the consent is removed.
+
+It removes the relay's authorisation, closes the session in Kyber and removes the virtual display. If Kyber does not answer, the display is removed anyway and the closing is tried again; the Kyber token is no longer renewed and dies within 2 minutes.
+
+### The routes
 
 | Route | Who | What |
 |---|---|---|
-| `POST /api/stream/near` | the open app | introduces itself (`device`, `screen`, what it can do); the answer waits for news, 20 s at most |
-| `GET /api/stream/near/devices` | the one asking | the devices that are ready |
-| `POST /api/stream/near/asks` | the one asking | `to`, `what` (`screen`, `session`, `window`), `place` (`left`, `right`) |
-| `GET`, `DELETE /api/stream/near/asks/{id}` | the one asking | where it stands; cancel or remove |
-| `POST /api/stream/near/asks/{id}/accept`, `/refuse` | the device asked | consent returns the token |
-| `POST /api/stream/near/open` | the device asked | trades the token for the display |
-| `POST /api/stream/near/beat`, `/leave` | the device asked | sign of life, departure |
+| `POST /api/stream/near/challenge` | the open app | a challenge to sign |
+| `POST /api/stream/near` | the open app | introduces itself (`device`, `screen`, `can`, `visible`); the answer comes as soon as it differs from `tag`, 20 s at most. `list`: with the devices that are ready. `leaving`: the app goes away |
+| `POST /api/stream/near/asks` | the one asking | `to`, `what`, `place` (`left`, `right`), `window`; without `to`, the device offers itself |
+| `POST /api/stream/near/asks/{id}/accept`, `/refuse` | whoever must answer | its answer; `keep`: always, `never`: stop asking |
+| `POST /api/stream/near/asks/{id}/stop` | the one asking, or the one receiving | cancel, remove, stop |
+| `POST /api/stream/near/open`, `/beat` | the receiving device | trade the token for the picture, sign of life |
+| `GET /api/stream/near/consents`, `DELETE …/{id}` | either device | see its consents, remove one |
 
-The person at the computer has the same gestures in the Station's icon (`/api/local/near…`). `GET /api/stream/info` announces `near`: what this Station can do. Without it, the app shows nothing.
+The answer of `near`:
+
+| Field | Meaning |
+|---|---|
+| `tag` | to send back with the next call |
+| `ask` | the request received: `id`, `what`, `place`, `from` (`id`, `name`, `code`; `null`: the person at the computer), `expires_in` |
+| `asked` | its own requests: `state` (`waiting`, `accepted`, `open`, `ended`), `end`, and `ticket` for the receiving device |
+| `receiving` | the requests whose picture it receives |
+| `watched` | for the device in session: who is watching live, or getting ready to take over |
+| `devices` | with `list`: `id`, `name`, `kind`, `can`, `busy` |
+
+- `what`: `screen` (become a display), `session` (receive the session), `bring` (hand the session to the one asking), `live` (watch it from the home screen), `window` (one window).
+- `end`: `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`.
+- Refusals: `{"error", "code"}`, with `not_there`, `unable`, `busy`, `too_soon`, `unknown`, `no_session`, `lent`, `no_key`.
+- An unknown word, either way, is left aside.
+
+The person at the computer has the same gestures in the Station's icon: `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` announces `near` (`{"can": ["screen"]}`): what this Station can do. Absent or `null`, the app shows nothing.
 
 ## Picture and input
 
-- The device gets a virtual display at its own size and refresh rate, and only that one: the Kyber token carries this display and a role without the clipboard, as for a loan ([pret.en.md](pret.en.md)). Kyber does not have to change.
-- Latency and sharpness: a picture of its own, at the device's resolution, not derived from another session's.
+- The device gets a virtual display at its own size and refresh rate, and only that one: the Kyber token carries this display and a name of this request's own (`kn-near-…`), without clipboard or gamepads.
+- **Touch, pen and mouse do not leave this display.** A guest's role is not enough: it bounds positions, not relative moves, nor a click made where the pointer happens to be. A `kynput` patch refuses them: a button only goes through if the last position came from this device, on its display.
+- **The device's keyboard is off.** A key would go to the active window, wherever it is. You type with the computer's keyboard or the session's.
+- Latency and sharpness: a picture of its own, at the device's resolution, without going through another session's.
 - Sound stays where it is.
-- The device's touch, pen, mouse and keyboard act on this display.
-- One extra display at a time to begin with, four virtual displays in all including the session's.
+- One extra display at a time to begin with, four virtual displays in all with the session's.
 
 ## What each system allows
 
@@ -76,13 +145,14 @@ To check before announcing it: placing the display on the left under GNOME and K
 
 | With | What happens |
 |---|---|
-| Another device's session | it goes on; in full screen, pushing the pointer against the edge moves it across |
+| Session of the device that asked for it | it goes on; in full screen, pushing the pointer against the edge moves it across |
+| Another device opens a session | the extra display is removed first: the newcomer has not accepted it |
 | End of that session | the extra display stops with it if it was asked from it |
 | Session with several displays | possible while a virtual display is free |
 | Share | guests keep the shared display, never the extra one |
 | Loan | the extra display is removed first; none during the loan |
 | Recording | the main display only, as today |
-| HDR | if the device's screen is HDR and the Station can do it |
+| HDR | not to begin with |
 | PyroWave | not to begin with: the picture follows the rules of a loan |
 | Away from home | through the relay, with the same exchange |
 | App or Station 0.13.5 | the feature is not shown |
@@ -94,12 +164,22 @@ To check before announcing it: placing the display on the left under GNOME and K
 3. The opening through an edge, left and right.
 4. The link lost on the extra display: the frozen picture parts, then comes back or leaves.
 5. “Add a display” in the Station's icon, for whoever is at the computer.
-6. “Accepted computers” in the app settings.
+6. “Accepted devices” and “Visible to other devices” in the app settings.
+7. The request received during a session: who wants to add a display.
 
 ## Steps
 
 1. This plan.
-2. Discovery and request: Station, core, tests.
-3. Extra display: Mac to iPad, then Windows and Linux.
+2. Discovery and request: proven key, consents, cut-off, Station and core, tests.
+3. Extra display: the `kynput` patch, Mac to iPad, then Windows and Linux.
 4. [Send](envoyer.en.md) the whole session, both ways.
 5. Send a single window.
+
+## What the tests check
+
+- Every route, by every role (trusted, added, as before, invitation, guest, borrower, access removed) and by every way in (network, apps' tunnel, page served by the relay, web client).
+- The key: missing, someone else's, call played again, challenge expired, another Station; two devices with the same name, the same identifier or the same account.
+- The consent: other way, other use, removed by either side, erased after the app or the computer is reinstalled.
+- The token: another device of the same account, another request, another use, played again, expired, right removed between consent and exchange.
+- The cut-off: every case in the list above, during an extra display, a live picture, a window and a handover, with a silent Kyber too.
+- A display asked for during someone else's session; a click, a move and a key that would leave the extra display.

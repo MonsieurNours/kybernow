@@ -2,7 +2,7 @@
 
 [English](envoyer.en.md) · Français
 
-> **Plan de la fonction 7, en cours d'écriture.** Rien n'est encore dans une version publiée. La découverte, la demande, l'accord et le jeton sont ceux de l'[écran en plus](ecran-en-plus.md).
+> **Plan de la fonction 7, en cours d'écriture.** Rien n'est encore dans une version publiée. La découverte, la clé des appareils, la demande, les accords, le jeton et la coupure sont ceux de l'[écran en plus](ecran-en-plus.md#trouver-un-appareil-lui-demander).
 
 « Continuer sur… » passe votre session, ou une seule fenêtre, sur un autre appareil. « Reprendre ici » fait l'inverse. Rien ne se ferme et rien ne se met en pause sur l'ordinateur.
 
@@ -14,7 +14,7 @@
 |---|---|---|
 | 1 | « Continuer sur… », puis iPad | l'accueil |
 | 2, la première fois | « Demande envoyée à iPad » ; la session continue | « Continuer la session ici ? » |
-| 3 | toujours l'image et le son | le bloc s'allume, l'image se prépare |
+| 3 | toujours l'image et le son ; « iPad prend la suite », « Annuler » | le bloc s'allume, l'image se prépare |
 | 4. La première image est affichée là-bas | l'image se referme dans le bloc, le son s'éteint en 20 ms | l'image s'ouvre, le son arrive |
 | 5 | « La session continue sur iPad », « Reprendre ici » | la définition passe à celle de l'iPad, sans écran de connexion |
 
@@ -24,17 +24,25 @@
 2. La carte de l'ordinateur montre l'image en direct, avec « Reprendre ici ».
 3. Un toucher : l'image déjà là s'ouvre en plein écran, le Mac referme la sienne.
 
-**L'image en direct ne se montre qu'entre deux appareils qui se sont déjà acceptés.** Ailleurs, la carte garde la dernière image et « Reprendre la main », comme aujourd'hui : personne ne voit l'écran d'un autre sans qu'il le sache. La première demande se pose sur l'appareil en session.
+**L'image en direct ne se montre qu'avec l'accord de l'appareil en session**, donné pour cet appareil-là et pour cet usage, à part de « Continuer ici ». Sans lui, la carte garde la dernière image et « Reprendre la main », comme aujourd'hui.
 
-### Le relais entre les deux
+- **Un accord ancien ne suffit pas à savoir** : chaque fois que quelqu'un regarde, un œil et son nom sont dans la barre de la session et dans l'icône de la Station, avec « Arrêter ».
+- Image seule : ni son, ni commandes. Elle s'arrête dès que la carte n'est plus à l'écran, et jamais pendant un prêt.
 
-La reprise de main d'aujourd'hui attend que l'ancien appareil soit parti (7 s au plus). Ici, les deux se recouvrent :
+### Le passage
 
-1. Le nouvel appareil échange son jeton : la Station lui donne l'écran en place, tel qu'il est, sans prendre la main.
-2. Il se connecte à Kyber et reçoit la même image que l'ancien, sans second encodage.
-3. Sa première image affichée, il le dit. La Station lui passe la session d'un seul geste : écran, son, manettes, app ouverte, enregistrement et partage restent.
-4. L'ancien l'apprend tout de suite par l'attente qu'il tient déjà, pas au signe de vie suivant.
-5. L'écran prend la taille du nouvel appareil avec les règles de « [L'écran suit la fenêtre](ecran-fenetre.md) » : en direct sur Mac, GNOME, Sway et Hyprland. Sous Windows et KDE, l'image s'ajuste et l'app propose « Adapter l'écran ».
+La reprise de main d'aujourd'hui attend que l'ancien appareil soit parti (7 s au plus). Ici, les deux se recouvrent, **10 secondes au plus** :
+
+1. Le nouvel appareil échange son jeton. La Station lui ouvre l'image en place, sous un nom propre à ce passage (`kn-near-…`), en simple spectateur : ni son, ni commandes, ni autre écran.
+2. Il reçoit la même image que l'ancien, sans second encodage. L'ancien appareil montre « iPad prend la suite » et « Annuler ».
+3. Sa première image affichée, il le dit. Sans cette annonce en 10 s, la Station le coupe et l'ancien garde la session.
+4. **La Station passe la session d'un seul geste**, sous un seul verrou : la session en cours est bien celle que le jeton désigne, son appareil est bien celui qui l'a donnée, aucun prêt ni autre passage n'a commencé. Sinon rien ne change. Le partage et l'enregistrement changent d'hôte dans ce même geste.
+5. Kyber fait du spectateur l'hôte, sans refaire sa connexion ni son image, puis ferme la session de l'ancien. Le nom étant propre au passage, couper l'ancien ne coupe pas le nouveau, même sous le même compte.
+6. L'ancien l'apprend tout de suite par l'attente qu'il tient déjà. L'écran prend la taille du nouvel appareil avec les règles de « [L'écran suit la fenêtre](ecran-fenetre.md) » : en direct sur Mac, GNOME, Sway et Hyprland. Sous Windows et KDE, l'image s'ajuste et l'app propose « Adapter l'écran ».
+
+**Ce qu'il faut changer dans Kyber.** Aujourd'hui, une session ouverte en spectateur ne peut pas devenir celle de l'hôte. Deux voies : ouvrir une seconde connexion d'hôte, ou apprendre ce passage à Kyber. **Le choix : un correctif de `kycontroller`**, réservé à Admin : `POST /kybernow/handover` avec le nom du passage. La session perd son rôle d'invité, reçoit le son, les commandes et la liste des écrans, et ses jetons suivants sont ceux d'un hôte. Une seconde connexion obligerait chaque app à tenir deux sessions et deux images à la fois, pour un passage moins sûr. Un Kyber sans ce correctif : la Station n'annonce pas l'envoi, et la reprise de main ordinaire reste.
+
+**La session appartient ensuite au passage** : Admin garde ensemble l'appareil, sa clé, son compte et ce nom chez Kyber. Retirer ou bloquer l'appareil coupe donc bien cette session.
 
 Une étape échoue : l'ancien appareil garde la session, comme si rien n'avait été demandé. Le nouvel appareil ne lit pas le format en cours : la reprise de main ordinaire, dernière image gardée des deux côtés.
 
@@ -59,16 +67,19 @@ Le même geste, avec « Une fenêtre » et la liste des fenêtres ouvertes. L'or
 | Windows | Windows Graphics Capture d'une fenêtre | pareil ; une fenêtre réduite n'a plus d'image |
 | Linux | plus tard | sous Wayland, le système demande à la personne devant l'écran de choisir la fenêtre |
 
-- **Les commandes** : une position hors de la fenêtre est ignorée. Avant un clic, la Station vérifie que c'est bien elle à cet endroit et la met devant ; sinon le clic se perd.
-- **Le clavier** ne part que si elle est au premier plan.
+- **La liste des fenêtres et leurs images** : seulement pour l'appareil en session et la personne devant l'ordinateur.
+- **Les commandes** vont droit à Kyber : c'est lui qui les tient, par un correctif de `kynput`, pas Admin ni l'app. À chaque événement, il vérifie que la fenêtre suivie (son numéro et son programme, jamais son titre) est bien à cet endroit et au premier plan. Sinon l'événement se perd, et ce qui était tenu est relâché.
+- **Le clavier** ne passe que si elle est au premier plan. Les raccourcis du système ne passent jamais.
+- **Un dialogue de la même app** est une autre fenêtre : il ne se voit pas. L'app dit « Une question attend sur l'ordinateur ».
+- **Ce que l'on donne** : l'image est limitée à la fenêtre, pas ce que l'app sait faire. Un terminal, un navigateur ou un gestionnaire de fichiers donne accès à bien plus. La demande le dit avant l'envoi, et propose « Image seule ».
 - **Fenêtre fermée** : « « Budget » a été fermée. », puis l'accueil. **Réduite** : la dernière image reste, avec « Rouvrir ».
 - **Le son** reste sur l'ordinateur.
 
 ## Droits
 
 - Seul un appareil ajouté à l'ordinateur peut demander et recevoir. Un appareil venu par une invitation, un invité et un emprunteur, non.
-- Pendant un prêt, rien ne s'envoie.
-- Le jeton est celui de [l'écran en plus](ecran-en-plus.md#trouver-un-appareil-lui-demander) : 30 s, une seule fois, pour les deux appareils et l'ordinateur.
+- Pendant un prêt, rien ne s'envoie et rien ne se regarde. Un prêt qui commence arrête tout.
+- Le jeton est celui de [l'écran en plus](ecran-en-plus.md#le-jeton), lié en plus à la session en cours : si elle change entre-temps, il ne vaut plus rien.
 
 ## Avec le reste
 
@@ -87,13 +98,21 @@ Le même geste, avec « Une fenêtre » et la liste des fenêtres ouvertes. L'or
 ## Écrans qui manquent aux maquettes
 
 1. La carte de l'accueil avec l'image en direct et « Reprendre ici ».
-2. La demande reçue pendant une session, sans couvrir l'image.
+2. La demande reçue pendant une session, sans couvrir l'image ; l'œil et le nom de qui regarde ; « iPad prend la suite ».
 3. « La session continue sur iPad » côté ancien appareil, avec la fermeture du bloc.
 4. Refusé, sans réponse, format illisible.
 5. La liste des vraies fenêtres, avec leur image.
 6. Fenêtre fermée, réduite, ou image arrêtée faute de garantie.
 
+## Ce que les essais vérifient
+
+- Un passage qui n'annonce jamais sa première image ; annulé par l'ancien ; un troisième appareil ou un prêt qui arrive au même moment ; deux appareils du même compte, l'ancien coupé et le nouveau gardé.
+- Un spectateur n'a ni son, ni commandes, ni autre écran avant le passage.
+- Le direct : sans accord, accord retiré pendant qu'il regarde, carte quittée, prêt qui commence.
+- Une fenêtre : clic pendant qu'elle bouge, glisser vers l'extérieur, raccourcis du système, fenêtre recréée, dialogue, écran verrouillé, notification et fenêtre par-dessus, changement d'espace.
+
 ## À trancher par l'auteur
 
-1. L'image en direct seulement entre appareils qui se sont acceptés. Conseil : oui.
+1. L'image en direct : seulement avec l'accord de l'appareil en session, et un signe visible chaque fois. Conseil : oui.
 2. Les menus de l'app envoyée : cachés pour commencer, ou montrés s'ils appartiennent à la même fenêtre. Conseil : cachés, la règle reste simple à tenir.
+3. Une fenêtre envoyée : avec les commandes, ou « Image seule » par défaut pour un terminal, un navigateur et un gestionnaire de fichiers. Conseil : image seule par défaut pour ceux-là, les commandes d'un geste.
