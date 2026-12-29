@@ -35,10 +35,10 @@ Poussé à plus de 80 % du centre, un stick est tenu, jamais « usé » : aucun 
 
 **Proposer.** Sur la page seulement, si le stick reste immobile une seconde et demie à plus de 8 % du centre. En dessous, la page dit « Il revient bien au centre » : on peut mesurer quand même.
 
-**Où elle s'applique.** Une fois, à l'entrée du cœur : les jeux de l'ordinateur, les consoles, la manette en souris et les menus de l'app lisent la même valeur corrigée. Le cadran, lui, lit la valeur brute.
+**Où elle s'applique.** Une fois, à l'entrée du cœur, pour les jeux de l'ordinateur et les consoles. La manette en souris et les menus que l'app calcule elle-même doivent demander la même valeur corrigée au cœur. Le cadran, lui, lit la valeur brute.
 
 **Jamais deux fois.**
-- Android ajoute la zone que la manette déclare (`flat`), axe par axe. Avec une zone à nous sur ce stick, elle est ignorée ; sans elle, rien ne change.
+- Android ajoute la zone que la manette déclare (`flat`), axe par axe. Avec une zone à nous sur ce stick, elle est ignorée ; sans elle, rien ne change en jeu. **Page ouverte, l'app donne toujours la valeur brute, zone posée ou non** : sinon une dérive de 8 % sous un `flat` de 10 % se mesurerait à zéro, puis reviendrait en jeu une fois `flat` écarté.
 - La manette dessinée à l'écran du téléphone a déjà la sienne : elle n'est ni mesurée ni corrigée.
 - Une session passe d'un appareil à l'autre sans la zone : elle appartient à la manette, sur cet appareil.
 
@@ -118,7 +118,7 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 1. Au départ : `pad_zone::global().load(texte gardé)`.
 2. À chaque branchement, avant le premier axe : `identify(id, PadIdentity::new(marque, modèle, numéro))` ; au débranchement, `forget(id)`. Mac et Windows : déjà fait par le lecteur du cœur.
 3. Donner au cœur la valeur **brute** de la manette, sans autre zone sur un stick qui a la nôtre.
-4. Menus de l'app : `stick(id, …)` donne la valeur corrigée.
+4. Menus de l'app et manette en souris : `stick(id, …)` donne la valeur corrigée. À vérifier dans chaque app qui calcule la souris elle-même : Android (`PadMouse`), Linux et LG (`mouse_input`, qui lit aujourd'hui la valeur de la manette).
 5. La page : `Watch` (proposer, agrandir), `Measure` (les deux secondes), puis `Gamepads::set_zones`, et garder `json()`.
 
 ## Essais
