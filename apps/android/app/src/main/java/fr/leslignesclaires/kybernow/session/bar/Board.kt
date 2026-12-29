@@ -438,7 +438,10 @@ fun TvBoard(ui: SessionUi) = CompositionLocalProvider(LocalEm provides 26f) {
                 Spacer(Modifier.size(142.dp).drawBehind {
                     val path = androidx.compose.ui.graphics.Path().apply { lineTo(size.width, 0f); lineTo(0f, size.height); close() }
                     drawPath(path, Glass.light)
-                    drawLine(sheath.copy(alpha = 0.35f), Offset(0f, size.height), Offset(size.width, 0f), 7.dp.toPx())
+                    // La lueur de la coupe, douce des deux côtés.
+                    val m = center
+                    val d = Offset(6.dp.toPx(), 6.dp.toPx())
+                    drawLine(androidx.compose.ui.graphics.Brush.linearGradient(*glow.map { (at, a) -> at to sheath.copy(alpha = a) }.toTypedArray(), start = m - d, end = m + d), Offset(0f, size.height), Offset(size.width, 0f), 17.dp.toPx())
                     drawLine(beam, Offset(0f, size.height), Offset(size.width, 0f), 2.dp.toPx())
                 })
                 Shared(Modifier.weight(1f).layout { m, c -> val d = 34.dp.roundToPx(); val q = m.measure(c.copy(minWidth = c.maxWidth + d - 18.dp.roundToPx(), maxWidth = c.maxWidth + d - 18.dp.roundToPx())); layout(c.maxWidth, q.height) { q.place(-d, 0) } }.padding(vertical = 10.dp)) {
@@ -468,6 +471,11 @@ private fun Computer(ui: SessionUi) = Row(Modifier.heightIn(min = 122.dp).paddin
 
 @Composable private fun Help(content: @Composable () -> Unit) = Box(Modifier.ground(Glass.pane, CutShape(9.dp)).padding(horizontal = 18.3.dp, vertical = 8.dp)) { content() }
 
+/** Une marge de chaque côté, au pixel près ensemble : arrondies chacune de son côté, elles se perdraient sur quatre touches. */
+private fun Modifier.around(d: androidx.compose.ui.unit.Dp) = layout { m, c -> val all = kotlin.math.ceil(d.toPx() * 2).toInt(); val q = m.measure(c); layout(q.width + all, q.height) { q.place(all / 2, 0) } }
+
+private val glow = listOf(0f to 0f, 0.15f to 0.02f, 0.3f to 0.11f, 0.42f to 0.23f, 0.5f to 0.27f, 0.58f to 0.23f, 0.7f to 0.11f, 0.85f to 0.02f, 1f to 0f)
+
 /** « Retour ou L1 + R1 + Start + Select : fermer le menu » : {c} devient les quatre touches. */
 @Composable
 internal fun Combo(text: String, size: Float = 22.88f) {
@@ -476,16 +484,16 @@ internal fun Combo(text: String, size: Float = 22.88f) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         text.split("{c}").forEachIndexed { i, part ->
             // Les touches dépassent de la ligne sans l'agrandir.
-            if (i > 0) Row(Modifier.padding(horizontal = (size * 0.1f).dp).layout { m, c -> val q = m.measure(c); val h = (size * 1.35f).dp.roundToPx(); layout(q.width, h) { q.place(0, (h - q.height) / 2) } }.semantics { contentDescription = "L1 + R1 + Start + Select" }, Arrangement.spacedBy((size * 0.28f).dp), Alignment.CenterVertically) {
+            if (i > 0) Row(Modifier.padding(horizontal = (size * 0.1f).dp).layout { m, c -> val q = m.measure(c); val h = (size * 1.35f).dp.roundToPx(); layout(q.width, h) { q.place(0, (h - q.height) / 2) } }.semantics { contentDescription = "L1 + R1 + Start + Select" }, Arrangement.Start, Alignment.CenterVertically) {
                 listOf("L1", "R1", "Start", "Select").forEachIndexed { k, name ->
-                    if (k > 0) KText("+", KnStyle.body(size * 0.85f, leading = 1.35f), color = Color(0x99E3EDF0), spoken = "", shaded = false)
+                    if (k > 0) KText("+", KnStyle.body(size * 0.85f, leading = 1.35f), Modifier.around((size * 0.28f).dp), color = Color(0x99E3EDF0), spoken = "", shaded = false)
                     val big = key.dp
                     val small = (key * 0.3f).dp
                     val shape = when (k) { 0 -> RoundedCornerShape(big, small, small, small); 1 -> RoundedCornerShape(small, big, small, small); else -> RoundedCornerShape((key * 0.95f).dp) }
-                    Box(Modifier.height((key * 1.95f).dp).background(Color(0x21E3EDF0), shape).border(1.dp, Color(0x6BE3EDF0), shape).padding(horizontal = (key * 0.62f).dp), Alignment.Center) { KText(name, KnStyle.body(key, 600, 1f), color = Glass.text, spoken = "", shaded = false) }
+                    Box(Modifier.height((key * 1.95f).dp).background(Color(0x21E3EDF0), shape).border(1.dp, Color(0x6BE3EDF0), shape).around((key * 0.62f).dp), Alignment.Center) { KText(name, KnStyle.body(key, 600, 1f), color = Glass.text, spoken = "", shaded = false) }
                 }
             }
-            if (part.isNotBlank()) KText(part.trim(' '), style, Modifier.padding(start = if (part.startsWith(' ')) (size * 0.21f).dp else 0.dp, end = if (part.endsWith(' ')) (size * 0.21f).dp else 0.dp), Glass.text, maxLines = 1, shaded = false, fit = true)
+            if (part.isNotBlank()) KText(part.trim(' '), style, Modifier.padding(start = if (part.startsWith(' ')) (size * 0.21f).dp else if (part.startsWith('\u202F')) (size * 0.13f).dp else 0.dp, end = if (part.endsWith(' ')) (size * 0.21f).dp else 0.dp), Glass.text, maxLines = 1, shaded = false, fit = true)
         }
     }
 }
