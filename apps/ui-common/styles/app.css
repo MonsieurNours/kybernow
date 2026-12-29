@@ -39,3 +39,7 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .ks-sg{display:inline-block;height:.8em;vertical-align:-.03em;fill:none;stroke:currentColor;stroke-width:8.5;stroke-linejoin:round}
 /* ce qui s'efface ne répond plus */
 .ks .m-fantome *{pointer-events:none!important}
+/* à la télé, le coin coupé du panneau est un tracé et non un masque : le verre le suit ; les commandes passent sur la couture */
+[data-app=tele]>.ks-pan{mask:none;clip-path:polygon(calc(var(--co) + .5px) 0,100% 0,100% 100%,0 100%,0 calc(var(--co) + .5px))}
+[data-app=tele]>.ks-barre .ks-d{position:relative}
+[data-app=tele] .ks-racc .ks-corps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2.4em}

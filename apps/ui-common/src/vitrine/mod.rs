@@ -228,6 +228,8 @@ struct Show<'a> {
     live: bool,
     /// L'ordinateur ne prend pas la taille de la fenêtre.
     refuses_size: bool,
+    /// Le menu s'ouvre une fois la session là.
+    menu: bool,
 }
 
 fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Vec<(Screen, Window)>) -> Result<(), String> {
@@ -259,7 +261,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     ui.block.set_dark(ui.dark);
     ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, sim: None, floating: s.floating, live: false, refuses_size: s.params.contains("tailleNon") };
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, sim: None, floating: s.floating, live: false, refuses_size: s.params.contains("tailleNon"), menu: false };
     if scene == "session" { session::start(&mut p, &s.params)?; }
     p.frame(false);
     p.advance(s.arrival);
@@ -463,6 +465,8 @@ impl Show<'_> {
         let mut show = 0;
         // « Tout voir », ouvert d'emblée (console portable).
         if k == "tout" { self.ui.at(self.now); self.ui.open_all(); self.frame(false); return Ok(()) }
+        // Une session, depuis un titre (console portable) ; puis son menu.
+        if matches!(k, "session" | "menu") { self.menu = k == "menu"; self.send(Event::Choose("[data-id=ti-cap]".into())); return Ok(()) }
         match k {
             "normal" => { let t = self.ui.world.machines[0].tint; w.machines[0].tint = t; }
             "vide" => w.machines[0].titles = Titles::Empty,

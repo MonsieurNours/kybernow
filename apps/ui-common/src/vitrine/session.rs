@@ -18,6 +18,7 @@ pub enum Event {
     /// Chaque seconde, à cette heure.
     Tick(f64),
     Arrival,
+    Menu,
     Request,
     Display,
     Gone,
@@ -217,6 +218,7 @@ pub fn follow(p: &mut Show) {
     s.s.floating = p.floating;
     p.ui.under = picture(p.ui.backdrop.as_deref().unwrap_or("img/jeu.webp"), "");
     p.replies.push((p.now + 700.0, Reply::Live(Event::Arrival)));
+    if p.menu { p.replies.push((p.now + 500.0, Reply::Live(Event::Menu))) }
     p.ui.at(p.now);
     p.ui.set_session(s.session());
     if let Some(b) = &mut p.ui.board { b.still = true }
@@ -408,6 +410,7 @@ pub fn happen(p: &mut Show, e: Event) {
     match e {
         Event::Tick(at) => { s.tick(); p.replies.push((at + 1000.0, Reply::Live(Event::Tick(at + 1000.0)))) }
         Event::Arrival => { if let Some(b) = &mut p.ui.board { b.arrival() } return }
+        Event::Menu => { if let Some(b) = &mut p.ui.board { b.open(None) } return }
         Event::Request => if !s.s.share.code.is_empty() && s.s.share.guests.is_empty() { s.s.share.request = Some(("Nadia".into(), tx("session.share.iphoneOrIpadAwayFrom").into())) },
         Event::Display => if let Some(a) = &mut s.s.computer.added { a.1 = false },
         Event::Gone => {

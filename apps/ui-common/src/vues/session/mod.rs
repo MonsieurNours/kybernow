@@ -259,7 +259,7 @@ pub(super) fn head(v: &View, title: &str, more: Option<Html>, under: Option<Html
 /// Les signes des touches que la charte n'a pas, et que toutes les machines n'ont pas : dessinés, à la taille du texte. Leur
 /// largeur, le vide de chaque côté et leur tracé, en centièmes de la taille.
 const SIGNS: [(char, u32, &str); 6] = [
-    ('⊞', 70, "M10 10h58v58h-58zM39 10v58M10 39h58"),
+    ('⊞', 73, "M11 14h54v54h-54zM38 14v54M11 41h54"),
     ('⌘', 93, "M31 27V18a10 10 0 1 0-10 10H71a10 10 0 1 0-10-10V62a10 10 0 1 0 10-10H21a10 10 0 1 0 10 10z"),
     ('⇧', 107, "M53 6L92 42H72V70H34V42H14z"),
     ('⌥', 97, "M10 18H31L53 66H76M52 18H76"),

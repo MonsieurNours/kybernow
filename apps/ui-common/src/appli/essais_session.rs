@@ -414,3 +414,25 @@ fn aucun_texte_ne_manque_ni_ne_garde_d_accolade() {
     crate::vues::dispo::show_all(false);
     assert!(crate::textes::missing().is_empty());
 }
+
+/// Ce que les écrans de la session demandent au moteur : un bas estompé, une rangée qui se replie, un verre aux coins ronds.
+#[test]
+fn le_moteur_estompe_replie_et_coupe() {
+    use crate::cristal::{Exact, Html, Screen};
+    let css = ".z{position:absolute;left:0;top:0;width:100px;height:100px;overflow:auto;-kn-estompe:40px}.z i{display:block;height:300px;background:#fff}.r{position:absolute;left:50%;top:150px;display:flex}.r p{margin:0}.v{position:absolute;left:20px;top:220px;width:60px;height:60px;border-radius:20px;backdrop-filter:blur(1px);clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}.f{position:absolute;left:0;top:200px;width:200px;height:100px;background:#fff}";
+    let mut w = Window::new(css, Screen { w: 200.0, h: 300.0, k: 1.0, reduced: false });
+    w.exact = Exact::Always;
+    let page = Html("<div class=\"z\"><i></i></div><div class=\"r\"><p>des mots et des mots et encore des mots</p></div><div class=\"f\"></div><div class=\"v\"></div>".into());
+    w.draw(&page, 0.0);
+    let alpha = |w: &Window, x: u32, y: u32| w.surface.pix.pixel(x, y).unwrap().alpha();
+    assert_eq!((alpha(&w, 50, 50), alpha(&w, 50, 99) < 10), (255, true));
+    // Tout en bas, plus rien ne s'estompe.
+    let z = w.find(".z");
+    w.scroll_to(z, (0.0, w.room(z)), None);
+    w.draw(&page, 1.0);
+    assert_eq!(alpha(&w, 50, 99), 255);
+    let r = w.laid(w.find(".r")).unwrap();
+    assert!(r[2] <= 100.0 && r[3] > 20.0, "{r:?}");
+    // Le verre ne déborde pas de ses coins : le fond y reste le même.
+    assert_eq!(w.surface.pix.pixel(21, 221).unwrap().red(), 255);
+}

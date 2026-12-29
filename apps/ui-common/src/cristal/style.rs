@@ -347,6 +347,8 @@ pub struct Computed {
     pub ellipsis: bool,
     pub underline: bool,
     pub struck: bool,
+    /// L'épaisseur de ces traits ; 0 : celle de la police.
+    pub line_width: f32,
     pub valign: Valign,
     pub container: Option<Rc<str>>,
     pub animations: Rc<[Motion]>,
@@ -452,6 +454,7 @@ impl Computed {
             ellipsis: false,
             underline: false,
             struck: false,
+            line_width: 0.0,
             valign: Valign::Baseline,
             container: None,
             animations: Rc::from([]),
@@ -498,6 +501,7 @@ impl Computed {
             ellipsis: false,
             underline: false,
             struck: false,
+            line_width: 0.0,
             valign: Valign::Baseline,
             container: None,
             animations: f.animations,
@@ -1428,7 +1432,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "background-color" => c.background = color(v, c.color)?,
         "background-image" => c.layers = if v == "none" { Rc::from([]) } else { split(v, ',').into_iter().map(|i| Some(Layer { image: image(i.trim(), u, c.color)?, size: c.layers.first().map_or(BgSize::Auto, |l| l.size.clone()), pos: c.layers.first().map_or((Len::ZERO, Len::ZERO), |l| l.pos.clone()), repeat: c.layers.first().is_none_or(|l| l.repeat) })).collect::<Option<Vec<_>>>()?.into() },
         "background-size" => c.layers = c.layers.iter().map(|l| Layer { size: bg_size(v, u), ..l.clone() }).collect(),
-        "background-position" => { let p = position(v, u)?; c.layers = c.layers.iter().map(|l| Layer { pos: p.clone(), ..l.clone() }).collect() }
+        "background-position" => { let p = split(v, ',').into_iter().map(|p| position(p.trim(), u)).collect::<Option<Vec<_>>>()?; c.layers = c.layers.iter().enumerate().map(|(i, l)| Layer { pos: p[i % p.len()].clone(), ..l.clone() }).collect() }
         "background-repeat" => c.layers = c.layers.iter().map(|l| Layer { repeat: v == "repeat", ..l.clone() }).collect(),
         "background-clip" => {}
         "box-shadow" => c.shadow = shadows(v, u, c.color)?,
@@ -1467,6 +1471,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "overflow-clip-margin" => c.clip_margin = px(v)?,
         "text-overflow" => c.ellipsis = v == "ellipsis",
         "text-decoration" | "text-decoration-line" => { c.underline = v.contains("underline"); c.struck = v.contains("line-through") }
+        "text-decoration-thickness" => c.line_width = if v == "auto" { 0.0 } else { px(v)? },
         "vertical-align" => c.valign = match v { "baseline" => Valign::Baseline, "middle" => Valign::Middle, "top" | "text-top" => Valign::Top, "bottom" | "text-bottom" => Valign::Bottom, v => Valign::Raise(length(v, u)?.get(0.0)) },
         "font-weight" => c.font.weight = weight(v)?,
         "font-stretch" => c.font.width = stretch(v)?,
@@ -1506,7 +1511,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "transition" => c.transitions = if v == "none" { Rc::from([]) } else { split(v, ',').into_iter().map(motion).collect() },
         "transition-duration" | "transition-delay" => {}
         // Sans effet sur l'image, ou propre aux pages.
-        "cursor" | "user-select" | "touch-action" | "scrollbar-width" | "scrollbar-color" | "will-change" | "contain" | "list-style" | "caret-color" | "color-scheme" | "resize" | "hyphens" | "backface-visibility" | "transform-style" | "perspective" | "overscroll-behavior" | "scroll-behavior" | "scroll-snap-type" | "scroll-snap-align" | "scroll-margin-top" | "scroll-margin" | "text-underline-offset" | "text-decoration-thickness" | "text-decoration-color" | "appearance" | "counter-reset" | "counter-increment" | "font-feature-settings" | "text-rendering" | "columns" | "break-inside" | "scroll-padding" | "background-attachment" => {}
+        "cursor" | "user-select" | "touch-action" | "scrollbar-width" | "scrollbar-color" | "will-change" | "contain" | "list-style" | "caret-color" | "color-scheme" | "resize" | "hyphens" | "backface-visibility" | "transform-style" | "perspective" | "overscroll-behavior" | "scroll-behavior" | "scroll-snap-type" | "scroll-snap-align" | "scroll-margin-top" | "scroll-margin" | "text-underline-offset" | "text-decoration-color" | "appearance" | "counter-reset" | "counter-increment" | "font-feature-settings" | "text-rendering" | "columns" | "break-inside" | "scroll-padding" | "background-attachment" => {}
         p if p.starts_with("-webkit-") => {}
         _ => return None,
     }
@@ -1549,5 +1554,14 @@ mod tests {
         assert_eq!((s.len(), s[0].spread, s[1].inset, s[1].blur), (2, 2.0, true, 8.0));
         let Some(Image::Linear { angle, stops, .. }) = image("linear-gradient(315deg,transparent 7px,#fff 7.6px)", &U, INK) else { panic!() };
         assert_eq!((angle, stops.len(), stops[1].at.clone()), (315.0, 2, Some(Len::Px(15.2))));
+        // Chaque couche a sa place ; `font` remet les chiffres à leur largeur propre.
+        let mut c = Computed::root(1.0);
+        background(&mut c, "linear-gradient(#000,#fff),linear-gradient(#fff,#000)", &U);
+        let up = c.clone();
+        apply(&mut c, &up, "background-position", "100% 0,0 0", &U);
+        assert_eq!((c.layers[0].pos.0.clone(), c.layers[1].pos.0.clone()), (Len::Pct(1.0), Len::Px(0.0)));
+        c.font.tabular = true;
+        font(&mut c, "400 15px Archivo", &U, &up);
+        assert!(!c.font.tabular);
     }
 }

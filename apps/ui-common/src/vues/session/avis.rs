@@ -175,7 +175,7 @@ fn shortcuts(s: &Session, v: &View) -> Html {
     let body = if tv {
         let mouse = block(tx("session.shortcuts.controllerAsMouse"), "", two(&[("session.shortcuts.leftStick", "session.shortcuts.pointer"), ("session.shortcuts.rightStick", "session.shortcuts.scrollWheel"), ("session.shortcuts.aXB", "session.shortcuts.clickRightClickMiddleClick"), ("session.shortcuts.l1R1", "session.shortcuts.previousNextWindow")]));
         let remote = block(tx("session.shortcuts.remote"), "", two(&[("session.shortcuts.back", "session.shortcuts.menu"), ("session.shortcuts.arrowsOkPlay", "session.shortcuts.arrowKeysReturnSpace")]));
-        html!("<div>{}{}</div><div>{}</div>", pad, mouse, remote)
+        html!("<div>{}</div><div>{}{}</div>", pad, mouse, remote)
     } else {
         let all = [('/', "session.shortcuts.allShortcuts"), ('B', "session.shortcuts.openOrCloseTheBar"), ('C', "session.shortcuts.cameraOnOrOff"), ('D', "session.shortcuts.disconnect"), ('F', "session.shortcuts.fullScreen"), ('M', if con { "session.shortcuts.captureOrReleaseTheMouse" } else { "session.shortcuts.gameOrDesktopMouse" }), ('O', "session.shortcuts.displaysAndOtherComputers"), ('P', "session.shortcuts.penPressureOrMouse"), ('R', "session.shortcuts.recordOrStop"), ('S', "session.shortcuts.statistics"), ('V', "session.shortcuts.microphoneOnOrOff")];
         let l = all.iter().filter(|(k, _)| allowed(s, tv, *k)).map(|(k, t)| row(&format!("{}{k}", tx("session.shortcuts.ctrlAltShift")), tx(t))).collect();

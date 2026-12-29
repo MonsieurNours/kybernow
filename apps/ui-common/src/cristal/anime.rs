@@ -443,6 +443,9 @@ fn ink(a: &Ink, b: &Ink, t: f32) -> Ink {
 fn blend(c: &mut Computed, a: &Computed, b: &Computed, t: f32, name: &str) {
     let g = |x: &str| group(name, x);
     if g("background") { c.background = a.background.mix(b.background, t) }
+    if g("background") && a.layers.len() == b.layers.len() && a.layers.iter().zip(b.layers.iter()).any(|(p, q)| p.pos != q.pos) {
+        c.layers = a.layers.iter().zip(b.layers.iter()).map(|(p, q)| super::style::Layer { pos: (len(&p.pos.0, &q.pos.0, t), len(&p.pos.1, &q.pos.1, t)), ..q.clone() }).collect();
+    }
     if g("color") { c.color = a.color.mix(b.color, t) }
     if g("opacity") { c.opacity = num(a.opacity, b.opacity, t).clamp(0.0, 1.0) }
     if g("rotate") { c.rotate = num(a.rotate, b.rotate, t) }

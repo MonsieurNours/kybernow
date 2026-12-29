@@ -995,7 +995,7 @@ impl Walk<'_> {
                         text_op(out, style.font, o, style.color, t);
                         let (line, struck) = *under.last().unwrap();
                         // Souligné : 0,22 cadratin sous la ligne ; barré : à mi-hauteur des minuscules.
-                        for (on, dy, w) in [(line, size * 0.22, self.screen.k), (struck, -lettres::x_height(&style.font) * 0.5 - size * 0.05, (size * 0.1).max(self.screen.k))] {
+                        for (on, dy, w) in [(line, size * 0.22, self.screen.k), (struck, -lettres::x_height(&style.font) * 0.5 - size * 0.05, if style.line_width > 0.0 { style.line_width } else { (size * 0.1).max(self.screen.k) })] {
                             if on {
                                 let (ux, uy, uw, _) = snap(x0 + p.x, y + dy, p.w, 1.0);
                                 fill_op(out, opt(tiny_skia::Rect::from_xywh(ux, uy, uw, w.round().max(1.0)).map(PathBuilder::from_rect)), Fill::Color(style.color), t, false, true);
