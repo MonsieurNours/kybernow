@@ -544,17 +544,70 @@ func configure(_ change: (CGDisplayConfigRef?) -> Void) {
     CGCompleteDisplayConfiguration(config, .forAppOnly)
 }
 
+/// Journal des écrans éteints et rendus : sur la sortie d'erreur (journal de
+/// la Station), et dans `display-journal.log`, forcé sur le disque à chaque
+/// ligne. macOS peut se figer pendant l'appel : la ligne d'avant doit y être.
+enum Journal {
+    static let file = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/KyberNow/display-journal.log")
+    /// Au-delà, le fichier devient `display-journal.log.1`.
+    static let most = 256 * 1024
+
+    static func write(_ text: String) {
+        let time = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withInternetDateTime, .withFractionalSeconds])
+        let line = "\(time) \(text)\n"
+        fputs("écrans : " + line, stderr)
+        append(line, to: file, most: most)
+    }
+
+    static func append(_ line: String, to file: URL, most: Int) {
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var info = stat()
+        if stat(file.path, &info) == 0, info.st_size > most { rename(file.path, file.path + ".1") }
+        let fd = open(file.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return }
+        defer { close(fd) }
+        let bytes = Array(line.utf8)
+        _ = Darwin.write(fd, bytes, bytes.count)
+        // `fsync` seul laisse la ligne dans le cache du disque.
+        if fcntl(fd, F_FULLFSYNC) != 0 { fsync(fd) }
+    }
+
+    /// L'écran, sans son numéro de série : « 3 (intégré, 3024 × 1964, 610-a050) ».
+    static func name(_ id: CGDirectDisplayID) -> String {
+        let m = CGDisplayCopyDisplayMode(id)
+        return describe(id, builtIn: CGDisplayIsBuiltin(id) != 0, width: m?.pixelWidth ?? 0, height: m?.pixelHeight ?? 0,
+                        vendor: CGDisplayVendorNumber(id), model: CGDisplayModelNumber(id))
+    }
+
+    static func describe(_ id: UInt32, builtIn: Bool, width: Int, height: Int, vendor: UInt32, model: UInt32) -> String {
+        let size = width > 0 ? "\(width) × \(height)" : "sans image"
+        return "\(id) (\(builtIn ? "intégré" : "externe"), \(size), \(String(vendor, radix: 16))-\(String(model, radix: 16)))"
+    }
+
+    /// Ce que l'appel a donné : fait, refusé, ou pas confirmé.
+    static func outcome(on: Bool, done: Bool, error: Int32, ms: Int) -> String {
+        if error != 0 { return "refusé par macOS (erreur \(error)) après \(ms) ms" }
+        return done ? "\(on ? "rallumé" : "éteint") en \(ms) ms" : "toujours \(on ? "éteint" : "allumé") après \(ms) ms"
+    }
+}
+
 /// Allume ou éteint un écran du Mac (`CGSConfigureDisplayEnabled`, privé),
 /// seul dans sa configuration, et attend que macOS l'ait fait (4 s au plus).
+/// Écrit au journal avant et après.
 func setDisplayEnabled(_ id: CGDirectDisplayID, _ on: Bool) {
+    let name = Journal.name(id), begun = DispatchTime.now().uptimeNanoseconds
+    Journal.write("écran \(name) : \(on ? "retour" : "extinction") demandé\(on ? "" : "e")")
     typealias Fn = @convention(c) (CGDisplayConfigRef?, CGDirectDisplayID, Bool) -> CGError
     guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGSConfigureDisplayEnabled") else { return }
     let enable = unsafeBitCast(sym, to: Fn.self)
     var config: CGDisplayConfigRef?
     CGBeginDisplayConfiguration(&config)
-    _ = enable(config, id, on)
-    CGCompleteDisplayConfiguration(config, .forSession)
+    let asked = enable(config, id, on)
+    let applied = CGCompleteDisplayConfiguration(config, .forSession)
     waitUntil(seconds: 4) { activeDisplays().contains(id) == on }
+    let ms = Int((DispatchTime.now().uptimeNanoseconds - begun) / 1_000_000)
+    let error = asked != .success ? asked.rawValue : applied.rawValue
+    Journal.write("écran \(name) : " + Journal.outcome(on: on, done: activeDisplays().contains(id) == on, error: error, ms: ms))
 }
 
 /// Écrans du Mac éteints pendant la session et leur place d'avant, aussi
@@ -590,13 +643,17 @@ struct OffState {
     /// Rallume les écrans un par un (le dernier éteint d'abord), remet leur
     /// place, puis efface le fichier.
     func switchOn() {
+        Journal.write("retour des écrans du Mac : \(ids.count)")
         for id in ids.reversed() { setDisplayEnabled(id, true) }
+        let begun = DispatchTime.now().uptimeNanoseconds
+        Journal.write("places d'avant : remises…")
         var config: CGDisplayConfigRef?
         CGBeginDisplayConfiguration(&config)
         for (id, o) in origins where onlineDisplays().contains(id) {
             CGConfigureDisplayOrigin(config, id, Int32(o.x), Int32(o.y))
         }
-        CGCompleteDisplayConfiguration(config, .forSession)
+        let applied = CGCompleteDisplayConfiguration(config, .forSession)
+        Journal.write("places d'avant : erreur \(applied.rawValue), \(Int((DispatchTime.now().uptimeNanoseconds - begun) / 1_000_000)) ms")
         try? FileManager.default.removeItem(at: Self.file)
     }
 }
@@ -650,6 +707,23 @@ func oneShot(_ command: String, _ rest: [String]) throws -> [String: Any]? {
     }
 }
 
+/// Le journal des écrans, dans un dossier à part : aucun écran n'est touché.
+func journalSelfTest() throws {
+    let cases = [
+        (Journal.describe(3, builtIn: true, width: 3024, height: 1964, vendor: 0x610, model: 0xA050), "3 (intégré, 3024 × 1964, 610-a050)"),
+        (Journal.outcome(on: false, done: true, error: 0, ms: 312), "éteint en 312 ms"),
+        (Journal.outcome(on: true, done: false, error: 0, ms: 4003), "toujours éteint après 4003 ms"),
+        (Journal.outcome(on: false, done: false, error: 1001, ms: 2), "refusé par macOS (erreur 1001) après 2 ms"),
+    ]
+    for (got, want) in cases where got != want { throw Failure(message: "journal des écrans : « \(got) » au lieu de « \(want) »") }
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kybernow-journal-\(getpid())")
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appendingPathComponent("journal.log")
+    for line in ["un\n", "deux\n", "trois\n"] { Journal.append(line, to: file, most: 5) }
+    let now = try? String(contentsOf: file, encoding: .utf8), before = try? String(contentsOf: dir.appendingPathComponent("journal.log.1"), encoding: .utf8)
+    guard now == "trois\n", before == "un\ndeux\n" else { throw Failure(message: "journal des écrans : lignes perdues") }
+}
+
 /// `kybernow-display self-test` (build.sh) : les commandes ponctuelles
 /// qu'Admin lance sont bien reconnues, et le choix de la sortie à rendre.
 func selfTest() throws -> [String: Any] {
@@ -659,6 +733,7 @@ func selfTest() throws -> [String: Any] {
         throw Failure(message: "commande « \(command) » inconnue de l'agent")
     }
     try audioSelfTest()
+    try journalSelfTest()
     return ["checked": true]
 }
 
@@ -684,6 +759,7 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] != "recover" {
 // Écrans laissés éteints par un agent arrêté en route : rallumés d'abord.
 // `kybernow-display recover` ne fait que cela (Admin le lance à son démarrage).
 if let left = OffState.load() {
+    Journal.write("écrans laissés éteints par un agent arrêté en route")
     left.switchOn()
 }
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "recover" {
