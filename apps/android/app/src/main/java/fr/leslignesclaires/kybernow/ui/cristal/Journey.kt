@@ -20,7 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.zIndex
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 
@@ -68,6 +69,9 @@ fun Form.blockPlace(b: JourneyBlock, width: Double, height: Double): BlockPlace 
 /** Une fenêtre plus large que la maquette : la page reste au milieu. */
 private fun tabletSide(width: Double) = ((width - 1280) / 2).coerceAtLeast(0.0)
 
+/** Le clavier est ouvert, et le bloc s'est effacé : la page prend sa place. */
+val LocalTyping = staticCompositionLocalOf { false }
+
 /** Un bouton d'une page. */
 @Immutable data class JourneyAct(val title: String, val kind: Kind = Kind.Outline, val icon: String? = null, val enabled: Boolean = true, val go: () -> Unit)
 
@@ -91,6 +95,7 @@ fun Journey(
     val tv = form == Form.Tv
     if (tv && focusFirst) LaunchedEffect(title) { runCatching { first.requestFocus() } }
     val phone = form == Form.Phone
+    val alone = alone || LocalTyping.current
     val side = tabletSide(width.value.toDouble()).dp
     // Le haut et le bas de la colonne, comme la maquette ; sur un vrai appareil, jamais sous les barres du système.
     val pad = when (form) {

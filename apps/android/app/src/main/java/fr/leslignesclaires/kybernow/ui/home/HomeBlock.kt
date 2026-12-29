@@ -77,13 +77,28 @@ class HomeBlock internal constructor(val view: CrystalBlockView, private val sca
         view.setLife(life)
         // Entrouvert ([open]) : la coupe s'écarte et y reste.
         if (open > 0) { view.pose(1.0, 0.0); view.split(open, if (reduced) 0.0 else 620.0) } else { view.split(0.0, 0.0); if (reduced) view.pose(beam, 0.0) else view.beam(beam, 620.0) }
-        view.alpha = if (away) 0f else 1f
+        this.away = away
+        view.animate().cancel()
+        view.alpha = if (away || typing) 0f else 1f
+    }
+
+    private var away = false
+    private var typing = false
+
+    /** On tape là où la page est sous le bloc : il s'efface, et revient avec la fin de la saisie. */
+    fun typing(on: Boolean, reduced: Boolean) {
+        if (on == typing) return
+        typing = on
+        view.animate().alpha(if (away || on) 0f else 1f).setDuration(if (reduced) 0 else 160)
     }
 
     /** La page est partie : le bloc redevient celui de l'ordinateur choisi. */
     fun settled() {
         if (!moody) return
         moody = false
+        away = false
+        typing = false
+        view.animate().cancel()
         view.alpha = 1f
         view.split(0.0, 0.0)
         view.pose(0.0, 0.0)
