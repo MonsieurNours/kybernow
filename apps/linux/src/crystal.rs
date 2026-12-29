@@ -1442,8 +1442,9 @@ pub(crate) mod tests {
         t.app.activate(Target::AddCard);
         t.app.add.step = crate::app::AddStep::Address;
         t.app.add.address = "192.0.2.40".into();
-        assert!(!t.app.activate(Target::KeyOk).is_empty() && t.app.add.busy);
-        let (a, p) = ("192.0.2.40", if let Some((_, p)) = crate::app::parse_address("192.0.2.40", None) { p } else { 0 });
+        let asked = t.app.activate(Target::KeyOk);
+        let [Action::Probe { address, port }] = &asked[..] else { panic!("{asked:?}") };
+        let (a, p) = (address.as_str(), *port);
         assert!(t.app.probe_waited(a, p) && !t.app.probe_waited("192.0.2.41", p));
         t.app.back();
         assert!(!t.app.probe_waited(a, p));

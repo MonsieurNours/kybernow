@@ -36,6 +36,17 @@ fn sides(o: &mut Pixmap, side: f32, pad: f32, grey: [[u8; 3]; 2], glass: [u8; 3]
     }
 }
 
+/// Le fond ne passe pas entre les deux faces, dont les bords adoucis se touchent sans se couvrir.
+fn seam(o: &mut Pixmap, side: f32, pad: f32, [r, g, b]: [u8; 3]) {
+    let at = |v: f32| pad + v * side;
+    let mut l = tiny_skia::PathBuilder::new();
+    l.move_to(at(0.955), at(0.0375));
+    l.line_to(at(0.0415), at(0.9585));
+    let Some(l) = l.finish() else { return };
+    let paint = tiny_skia::Paint { shader: tiny_skia::Shader::SolidColor(tiny_skia::Color::from_rgba8(r, g, b, 255)), anti_alias: true, ..Default::default() };
+    o.stroke_path(&l, &paint, &tiny_skia::Stroke { width: 2.0, ..Default::default() }, Transform::identity(), None);
+}
+
 /// L'intégrale de la courbe en cloche, de −∞ à `x` écarts.
 fn bell(x: f32) -> f32 {
     let t = 1.0 / (1.0 + 0.231_641_9 * x.abs());
@@ -86,6 +97,7 @@ fn draw(side: f32, beam: Option<f32>, dark: bool) -> Option<Pixmap> {
         (false, false) => ([[163, 173, 179]; 2], [60, 59, 72]),
     };
     sides(&mut o, side, pad, grey, glass);
+    if beam.is_none() { seam(&mut o, side, pad, grey[0]) }
     lay(&mut o, if dark { "g-nuit" } else { "g-jour" }, if dark { 0.42 } else { 0.8 })?;
     if let Some(b) = beam { glow(&mut o, side, pad, b) }
     lay(&mut o, if dark { "d-eteint-nuit" } else { "d-eteint-jour" }, 1.0)?;
@@ -157,6 +169,20 @@ pub fn boot(w: u32, h: u32, os: bool) -> Option<Pixmap> {
 
 #[cfg(test)]
 mod tests {
+    /// Entre le plâtre et le cristal, rien ne laisse voir ce qui est derrière.
+    #[test]
+    fn la_coupe_ne_laisse_rien_passer() {
+        for (side, dark) in [(288.0, false), (288.0, true), (457.6, true), (613.0, false)] {
+            let p = super::off(side, dark).unwrap();
+            let pad = (side * super::AROUND).ceil();
+            for n in 10..90 {
+                let v = n as f32 / 100.0;
+                let (y, x0) = ((pad + v * side) as u32, pad + (0.995 - v) * side);
+                for x in (x0 - 6.0) as u32..(x0 + 6.0) as u32 { assert!(p.pixel(x, y).unwrap().alpha() > 240, "{side} {dark} : {x}, {y}") }
+            }
+        }
+    }
+
     /// Le trait allumé avance ; rien ne déborde du cadre donné.
     #[test]
     fn le_trait_avance() {
