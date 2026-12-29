@@ -404,8 +404,7 @@ extension AppModel {
             guard let session = sessions.session(for: id) else { return }
             sessions.setKeepSound(!session.keepSound, for: session)
         case let .title(id, title):
-            guard let host = store.host(id), let l = titles.list(id), l.canLaunch, let t = l.titles.first(where: { $0.id == title }) else { return }
-            connectFromOutside(host, title: t)
+            Task { await openFromOutside(title, on: id) }
         case let .connect(id): if let host = store.host(id) { connectFromOutside(host) }
         case let .wake(id): if let host = store.host(id) { store.wake(host) }
         case let .retry(id): if let host = store.host(id) { Task { await retry(host) } }

@@ -2849,8 +2849,6 @@ final class SessionController: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay + duration) { [weak self] in
             guard let self, self.hintGeneration == generation, self.hint == which else { return }
             withAnimation(.easeIn(duration: 0.35)) { self.hint = nil }
-            // Le titre encore en route reprend sa place, sauf après les deux minutes de son propre avis.
-            if which == self.titleHint { self.titleSaid = nil } else { self.showTitle() }
         }
     }
     private var hintGeneration = 0
@@ -2872,36 +2870,39 @@ final class SessionController: NSObject, ObservableObject {
     func open(_ title: GameTitle) {
         guard isLive, !isVisitor else { return }
         wantedTitle = title
+        titleHint = nil
         engine?.openTitle(title.id)
     }
 
-    /// Où en est le titre choisi : un avis par étape, sans jamais retenir la
-    /// session ; ouvert, il se voit, rien à dire (docs/titres.md).
+    /// Où en est le titre choisi : un avis bref par étape, sans jamais retenir
+    /// la session ; ouvert, il se voit, rien à dire (docs/titres.md).
     private func titleChanged(_ p: TitleProgress) {
         guard let title = wantedTitle else { return }
-        let (text, problem, waiting) = p.said(title: title.name, computer: host.name)
-        titleSaid = text.isEmpty ? nil : (.notice(text, problem ? .aide : title.isApp ? .apps : .pad), waiting)
+        let (text, problem, _) = p.said(title: title.name, computer: host.name)
+        titleSaid = text.isEmpty ? nil : .notice(text, problem ? .aide : title.isApp ? .apps : .pad)
         if titleSaid == nil, titleHint != nil, hint == titleHint { dismissHint() } else { showTitle() }
     }
 
-    /// Avant l'image, l'avis attend l'arrivée ; derrière un autre, son tour.
-    /// En route, il reste jusqu'au suivant.
+    /// Avant l'image, l'avis attend l'arrivée ; derrière un autre, son tour, et
+    /// seule la dernière étape se montre. Cinq secondes, même si le titre est
+    /// encore en route : rien ne reste posé sur la vidéo.
     private func showTitle() {
-        guard let titleSaid, revealedAt != nil, isLive, phase != .ending else { return }
+        guard let said = titleSaid, revealedAt != nil, isLive, phase != .ending else { return }
         let mine = hint != nil && hint == titleHint, wait = hintEnds.timeIntervalSinceNow
         if !mine, wait > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.5) { [weak self] in self?.showTitle() }
             return
         }
-        guard hint != titleSaid.hint else { return }
-        titleHint = titleSaid.hint
-        showHint(titleSaid.hint, after: 0, for: titleSaid.waiting ? 120 : 5)
-        if !titleSaid.waiting { self.titleSaid = nil }
+        titleSaid = nil
+        // La même étape redite n'est pas montrée deux fois.
+        guard said != titleHint else { return }
+        titleHint = said
+        showHint(said, after: 0, for: 5)
     }
 
     /// Le titre ouvert avec la session, ou pendant elle.
     var wantedTitle: GameTitle?
-    private var titleSaid: (hint: Hint, waiting: Bool)?
+    private var titleSaid: Hint?
     /// Le dernier avis montré pour lui.
     private var titleHint: Hint?
 

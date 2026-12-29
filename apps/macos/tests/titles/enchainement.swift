@@ -20,6 +20,8 @@ enum KN { enum Icon { case ok, etoile } }
     @Published var status: [UUID: HostStatus] = [:]
     @Published var waking: Set<UUID> = []
     var lends: [UUID: Lent] = [:], trialHost: UUID?
+    /// L'ordinateur a été prêté depuis la dernière réponse.
+    var lentSince = false
     var onAnswer: ((UUID, ConsoleClient) -> Void)?, onRemoved: ((UUID) -> Void)?
     let port: UInt16
     init(port: UInt16) { self.port = port }
@@ -30,7 +32,7 @@ enum KN { enum Icon { case ok, etoile } }
     func retry(_ h: Host) async { await refresh(h) }
     func refresh(_ h: Host) async {
         guard let c = console(for: h) else { return }
-        do { _ = try await c.info(); status[h.id] = HostStatus(online: true); onAnswer?(h.id, c) } catch { status[h.id] = HostStatus(online: false) }
+        do { _ = try await c.info(); status[h.id] = HostStatus(online: true); if lentSince { lends[h.id] = Lent(isLent: true) }; onAnswer?(h.id, c) } catch { status[h.id] = HostStatus(online: false) }
     }
 }
 
@@ -41,6 +43,8 @@ enum KN { enum Icon { case ok, etoile } }
     var sessions: [SessionEngine] = [], said: [String] = []
     init(port: UInt16) { self.port = port; store = HostStore(port: port); store.trialHost = store.hosts[0].id; followTitles() }
     func show(_ t: String, warning: Bool = false, icon: KN.Icon = .ok) { said.append(t) }
+    var outside = 0
+    func connectFromOutside(_ h: Host, title: GameTitle? = nil) { outside += 1; connect(h, title: title) }
     /// La même chose que `SessionController.start` : le titre dans les paramètres.
     func connect(_ h: Host, title: GameTitle? = nil) {
         let e = SessionEngine(view: StreamView(frame: CGRect(x: 0, y: 0, width: 640, height: 360)))
@@ -87,7 +91,16 @@ enum KN { enum Icon { case ok, etoile } }
         app.open(l!.titles[0], on: h)
         check("prêté : aucun clic n'ouvre", app.sessions.isEmpty && app.titles.planned == nil)
         app.store.lends = [:]
-        // 5. Éteint : gardé, puis ouvert dès qu'il répond.
+        // 5. Depuis l'horloge ou le menu : la même règle, sur un état relu.
+        app.store.lentSince = true
+        await app.openFromOutside("steam-1", on: h.id)
+        check("horloge : tout juste prêté, rien ne s'ouvre", app.store.lends[h.id]?.isLent == true && app.sessions.isEmpty && app.outside == 0 && app.titles.planned == nil)
+        app.store.lentSince = false; app.store.lends = [:]
+        let sent = prepares().count
+        await app.openFromOutside("steam-2", on: h.id)
+        check("horloge : libre, la session s'ouvre avec le titre", await until { prepares().count == sent + 1 && prepares().last!.contains("\"steam-2\"") } && app.outside == 1)
+        app.sessions.forEach { $0.stop() }; app.sessions = []
+        // 6. Éteint : gardé, puis ouvert dès qu'il répond.
         mode("eteint")
         await app.store.refresh(h)
         check("éteint : la rangée reste", app.store.status[h.id]?.online == false && app.titles.list(h.id)?.titles.count == 2)
@@ -98,13 +111,13 @@ enum KN { enum Icon { case ok, etoile } }
         check("il répond : la session s'ouvre avec le titre gardé", await until { prepares().contains { $0.contains("\"steam-1\"") } })
         check("une seule fois", app.titles.planned == nil && app.sessions.count == 1)
         app.sessions.forEach { $0.stop() }
-        // 6. Un invité voit, sans ouvrir ni étoile.
+        // 7. Un invité voit, sans ouvrir ni étoile.
         mode("invite")
         app = AppModel(port: port); h = app.store.hosts[0]
         await app.store.refresh(h)
         check("un invité voit les titres", await until { app.titles.list(h.id)?.titles.count == 2 })
         let g = app.titles.list(h.id), before = prepares().count
-        app.open(g!.titles[0], on: h); app.titles.toggleFavorite(g!.titles[0], of: h.id)
+        app.open(g!.titles[0], on: h); await app.openFromOutside("steam-1", on: h.id); app.titles.toggleFavorite(g!.titles[0], of: h.id)
         try? await Task.sleep(for: .seconds(1))
         check("sans « Reprendre », et la liste le dit : il n'ouvre pas", g?.canLaunch == false && g?.resume == nil)
         check("ses clics n'ouvrent rien", app.sessions.isEmpty && app.titles.planned == nil && prepares().count == before)

@@ -41,12 +41,13 @@ extension AppModel {
 
     /// Un titre choisi à l'accueil : la session s'ouvre avec lui. Endormi,
     /// l'ordinateur est réveillé et le titre l'attend.
-    func open(_ title: GameTitle, on host: Host) {
+    /// `outside` : choisi hors de la fenêtre (horloge, menu).
+    func open(_ title: GameTitle, on host: Host, outside: Bool = false) {
         switch TitleChoice.of(canLaunch: titles.opens(host.id), lent: store.lends[host.id]?.isLent == true, online: store.status[host.id]?.online, canWake: store.canWake(host)) {
         case .nothing: break
         case .open:
             titles.planned = nil
-            connect(host, title: title)
+            if outside { connectFromOutside(host, title: title) } else { connect(host, title: title) }
         case let .keep(wake):
             let planned = TitleStore.Planned(host: host.id, title: title)
             titles.planned = planned
@@ -55,6 +56,16 @@ extension AppModel {
             if store.waking.contains(host.id) { return }
             if wake { store.wake(host) } else { Task { await store.retry(host) } }
         }
+    }
+
+    /// Depuis l'horloge ou son menu : la même règle qu'à l'accueil, sur un état
+    /// relu à l'instant. App en arrière-plan, il peut dater d'une demi-minute, et
+    /// l'ordinateur avoir été prêté depuis.
+    func openFromOutside(_ title: String, on id: UUID) async {
+        guard let host = store.host(id) else { return }
+        await store.refresh(host)
+        guard let t = titles.list(id)?.titles.first(where: { $0.id == title }) else { return }
+        open(t, on: host, outside: true)
     }
 
     /// L'ordinateur attendu répond, ou ne répondra pas.
