@@ -22,10 +22,10 @@ Off by default until the on-screen test has run: `-surfacesPeintes YES`.
 | No surface open | nothing: no painting, no extra pass |
 | Bar and statistics open, per frame | + 0.16 ms of GPU time, 0.1 of it for the blur |
 | While opening | + 0.20 ms |
-| Repainting what changed, once a second with statistics open | about 30 ms of the main thread, in slices of 1.6 ms median, 4 at most |
-| Opening: painting everything | 36 to 55 ms, in 5 ms slices; the surface then appears |
+| One second of figures, statistics open | 11 ms of the main thread in all, in slices of 1.8 ms at most |
+| Opening: painting everything | 14 ms, in slices of 4.8 ms at most; the surface then appears |
 
-Measured on a busy Mac, Debug app. Between two slices, mouse and keyboard get through. `LayerScan` spots what changed without drawing anything: SwiftUI replaces a layer’s contents instead of modifying them. Fifty random changes give the same image as a full painting, to within one edge pixel.
+CPU time, Debug app; on a very busy Mac, count double. Between two slices, mouse and keyboard get through. `LayerScan` spots what changed without drawing anything: SwiftUI replaces a layer’s contents instead of modifying them. Fifty random changes give the same image as a full painting, to within one edge pixel.
 
 ## Not done yet
 

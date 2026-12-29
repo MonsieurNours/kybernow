@@ -22,10 +22,10 @@ Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La caus
 | Aucune surface ouverte | rien : ni peinture, ni passe de plus |
 | Barre et statistiques ouvertes, à chaque image | + 0,16 ms de puce graphique, dont 0,1 pour le flou |
 | Pendant l'ouverture | + 0,20 ms |
-| Repeindre ce qui a changé, une fois par seconde avec les statistiques ouvertes | une trentaine de ms de fil principal, par tranches de 1,6 ms en médiane, 4 au plus |
-| Ouverture : tout peindre | 36 à 55 ms, par tranches de 5 ms ; la surface paraît ensuite |
+| Une seconde de mesures, statistiques ouvertes | 11 ms de fil principal en tout, par tranches de 1,8 ms au plus |
+| Ouverture : tout peindre | 14 ms, par tranches de 4,8 ms au plus ; la surface paraît ensuite |
 
-Mesuré sur un Mac chargé, app Debug. Entre deux tranches, la souris et le clavier passent. `LayerScan` repère ce qui a changé sans rien dessiner : SwiftUI remplace le contenu d’une couche au lieu de le modifier. Cinquante changements au hasard donnent la même image qu’une peinture entière, à un pixel de bord près.
+Temps de processeur, app Debug ; sur un Mac très chargé, compter le double. Entre deux tranches, la souris et le clavier passent. `LayerScan` repère ce qui a changé sans rien dessiner : SwiftUI remplace le contenu d’une couche au lieu de le modifier. Cinquante changements au hasard donnent la même image qu’une peinture entière, à un pixel de bord près.
 
 ## Pas encore fait
 
