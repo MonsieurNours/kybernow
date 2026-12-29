@@ -17,6 +17,7 @@ import { Engine, allStopped, isStartFailure, retire, supportedCodecs, type Codec
 import { applyFallbacks, NO_FALLBACK, nextFallback, pyrowaveFallback, take, type Fallbacks, type StartFallback } from './fallback'
 import { GuestSession } from './guest.svelte'
 import { Heartbeat } from './heartbeat'
+import { SessionIdle } from './idle.svelte'
 import { guestTarget, lendTarget, sendHeartbeat } from './heartbeat-call'
 import { Hosting } from './hosting.svelte'
 import { currentDisplayId, engineInputs, forgetInputSocket, learnDisplayId } from './inputs'
@@ -90,6 +91,8 @@ export class LiveSession {
   readonly mic: SessionMic
   readonly controls: SessionControls
   readonly heartbeat: Heartbeat
+  /** « Vous êtes toujours là ? » (docs/sessions-inactives.md). */
+  readonly idle: SessionIdle
 
   phase = $state<Phase>('preparing')
   /** Change à chaque connexion : l'écran des étapes repart de la première. */
@@ -176,11 +179,13 @@ export class LiveSession {
     this.metrics = new SessionMetrics(this)
     this.mic = new SessionMic(this)
     this.controls = new SessionControls(this)
+    this.idle = new SessionIdle(this)
     // Signal de vie depuis un Worker : il continue dans un onglet masqué. Celui d'un invité va à
     // `/api/share/beat`, celui d'un ami à `/api/lend/beat`, avec leur secret.
     this.heartbeat = new Heartbeat(
       (r) => {
         if (this.ended || this.phase === 'ended') return
+        this.idle.apply(r.data?.idle)
         if (this.guest) return this.guest.onBeat(r)
         if (this.borrowing) return this.borrowing.onBeat(r)
         if (r.status === 401) this.fail(this.expired())
@@ -188,6 +193,7 @@ export class LiveSession {
         // (demande acceptée, code créé depuis cette session, créneau d'un ami).
         else if (r.end) {
           const lentTo = this.hosting?.lentTo()
+          if (this.idle.ended) return this.fail(SessionIdle.endText('host', r.data?.idle))
           this.fail(lentTo ? t('lend.host.lentComputer', { name: lentTo }) : t('session.error.taken'))
         } else if (r.status === 200) {
           this.hosting?.onBeat(r.data)
@@ -608,6 +614,8 @@ export class LiveSession {
     this.phase = 'live'
     if (this.relaunching) this.o.view.hold(false)
     this.relaunching = false
+    this.idle.presence.imageShown()
+    this.idle.tell()
     this.reconnecting = ''
     if (this.pendingNotice) {
       this.showNotice(this.pendingNotice)
@@ -721,6 +729,7 @@ export class LiveSession {
   reconnect() {
     this.attempt++
     this.ended = false
+    this.idle.ended = false
     this.wasLive = false
     this.padsNoticed = false
     this.metrics.reset()

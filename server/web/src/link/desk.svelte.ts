@@ -32,6 +32,8 @@ const MOUSE = { auto: 'auto', bureau: 'desktop', jeu: 'game' } as const
 const APPS = ['mac', 'windows', 'linux', 'ios', 'tvos', 'android', 'webos', 'web']
 /** Un lien du relais en préparation : passé ce temps, celui du réseau. */
 const RELAY_WAIT_MS = 10_000
+/** Le compte à rebours de « Vous êtes toujours là ? » : deux minutes (docs/sessions-inactives.md). */
+const IDLE_WARNING = 120
 /** Mesures gardées pour une courbe (metrics.svelte.ts), et celle du moment. */
 const POINTS = 31
 
@@ -111,14 +113,21 @@ export class Desk {
     if (!cut && this.wasCut && this.s.phase === 'live') this.notify({ text: s('connectionLost.youreBackAfterAS', { n: Math.max(1, Math.round((Date.now() - this.cutAt) / 1000)) }), icon: 'ok' })
     this.wasCut = cut
   }
+  /** La question au centre : la liaison coupée, ou « Vous êtes toujours là ? » (docs/sessions-inactives.md). */
   get card(): CardFacts | null {
-    if (!this.s.reconnecting || this.s.phase !== 'live') return null
+    const { reconnecting, idle, guest } = this.s
+    if (this.s.phase !== 'live') return null
+    const leave = { label: s(guest ? 'leave.leave' : 'common.disconnect'), run: () => void this.s.quit() }
+    if (reconnecting) return { kind: 'cut', title: s('connectionLost.theConnectionDropped'), text: s('connectionLost.yourComputerKeepsRunningThe'), state: reconnecting, buttons: [leave] }
+    if (!idle.notice) return null
+    const { left } = idle.notice
     return {
-      kind: 'cut',
-      title: s('connectionLost.theConnectionDropped'),
-      text: s('connectionLost.yourComputerKeepsRunningThe'),
-      state: this.s.reconnecting,
-      buttons: [{ label: s(this.s.guest ? 'leave.leave' : 'common.disconnect'), run: () => void this.s.quit() }],
+      kind: 'away',
+      title: s('stillThere.areYouStillThere'),
+      text: idle.text,
+      left: left === null ? undefined : { seconds: left, of: IDLE_WARNING },
+      recording: left === null ? this.recordingTime : undefined,
+      buttons: [leave, { label: s('stillThere.stay'), run: () => idle.stay(), primary: true }],
     }
   }
 

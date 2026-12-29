@@ -36,6 +36,20 @@ pub(super) fn attach(cx: Cx<'_>, post: bool) -> Reply {
     let Some((_, account)) = cx.full_session() else {
         return sign_in_first(cx);
     };
+    // Un nom qui porte une adresse web s'écrirait dans les e-mails : il se change sur l'ordinateur.
+    if acc.stations.pending(&code, cx.now).is_some_and(|p| super::super::stations::has_address(&p.name)) {
+        let page = pages::message(
+            &cx.view(),
+            "/compte/rattacher",
+            &cx.tr("Cet ordinateur doit changer de nom", "This computer needs another name"),
+            &cx.tr(
+                "Son nom contient une adresse web (« :// » ou « www. »). Renommez-le dans les réglages de son système, puis recommencez depuis Admin.",
+                "Its name contains a web address (“://” or “www.”). Rename it in its system settings, then start again from Admin.",
+            ),
+            ("/compte", &cx.tr("Votre compte", "Your account")),
+        );
+        return cx.page(400, page);
+    }
     if !post {
         let Some(pending) = acc.stations.pending(&code, cx.now) else {
             return expired(cx);

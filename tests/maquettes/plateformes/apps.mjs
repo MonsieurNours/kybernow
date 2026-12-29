@@ -21,7 +21,7 @@ export const APPS={
  admin:{etat:'marche : tous les écrans',capture:viteApp('server/web')},
  'client-web':{etat:'marche : tous les écrans, session comprise',capture:viteApp('server/web','link/')},
  'client-web-toucher':{etat:'marche : le tiroir au toucher, téléphone et tablette',capture:viteApp('server/web','link/')},
- relais:{etat:'toutes les pages, gestion comprise : FR et EN, clair et sombre',capture:relais,manque:'les e-mails'},
+ relais:{etat:'toutes les pages, gestion comprise, et les e-mails : FR et EN, clair et sombre',capture:relais,manque:'rien : « public.relie » est un état que le relais ne montre pas'},
  site:{etat:'marche : pages Jouer et Travailler',capture:site,manque:'les états ouverts (questions, menu) par une ancre ou un paramètre'},
  'site-mobile':{etat:'marche : pages Jouer et Travailler',capture:site,manque:'comme le site'},
  mac:{etat:'marche : l’app Debug se photographie, un lancement par langue',capture:surMac(),manque:'les écrans des étapes suivantes, dans apps/macos/KyberNow/Cristal/Vitrine.swift'},

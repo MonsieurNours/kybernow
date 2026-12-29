@@ -20,7 +20,7 @@
   import { connecting, dive, leave, room, setLive } from './dive.svelte'
   import { diag, diagEnabled, installDiag, watchDiag } from './diag'
   import { isFixedEngine } from './engine'
-  import { gamepadsChanged, installGamepadGate, removeGamepadGate } from './gamepads'
+  import { gamepadsChanged, installGamepadGate, realGamepads, removeGamepadGate } from './gamepads'
   import { installInputGuard, releaseAll, removeInputGuard } from './guard'
   import { allowPackets, engineInputs, forgetInputSocket, injected, watchInputSocket } from './inputs'
   import { MAC_FORCE_QUIT, sendCombo } from './keysmenu'
@@ -36,6 +36,7 @@
   import { canvas, Stage } from './stage'
   import { loadSessionTexts } from './text'
   import { MAC_SPECIAL_LABELS, SPECIAL_KEYS, TEXT_ATTRIBUTE, TouchInput, TypedText, sendKey } from './touch'
+  import { watchPresence } from './presence'
   import { ICONS } from '../../../../brand/v3/produits/web/symboles.js'
 
   /** `guest` : la session d'un invité du partage (KyberNow Share, docs/kybernow-share.md) : pas de
@@ -468,6 +469,8 @@
     installDiag()
     // Avant le moteur : seuls les clics sur l'image partent à l'ordinateur, et tout ce qui y est tenu
     // enfoncé est relâché quand la page perd la main.
+    // Avant la garde : elle arrête les événements.
+    const stopPresence = watchPresence(s.idle.presence, realGamepads)
     installInputGuard({
       isVideo: (target) => target === canvas() || (!!stage.touchLayer && target === stage.touchLayer),
       isOwn,
@@ -496,6 +499,7 @@
       setInterval(() => s.borrowing?.tick(), 10_000),
       // Le temps de l'enregistrement, chaque seconde (barre fermée comprise).
       setInterval(() => s.recording.tick(), 1000),
+      setInterval(() => s.idle.tick(), 1000),
       // Souris « Auto » de l'hôte.
       setInterval(() => void s.controls.pollForeground(), 1000),
       setInterval(() => s.metrics.halfSecond(), 500),
@@ -541,6 +545,7 @@
     // Onglet qui passe en arrière-plan : un signal tout de suite, et le débit plafonné jusqu'au retour.
     const visibility = () => {
       if (document.visibilityState === 'hidden' && s.heartbeat.running) s.heartbeat.now()
+      s.idle.look()
       s.controls.applyBitrate()
     }
     const listen: [EventTarget | undefined | null, string, EventListener, boolean?][] = [
@@ -584,6 +589,7 @@
     return () => {
       setLive(null)
       leave()
+      stopPresence()
       offGpuLost()
       for (const timer of timers) clearInterval(timer)
       stopDiag()

@@ -9,6 +9,7 @@ import { t } from '../lib/i18n/index.svelte'
 import { backend, type AutoCaps, type GuestBeat, type GuestJoin } from './backend'
 import { retire } from './engine'
 import { guestTarget, sendHeartbeat, type HeartbeatResult } from './heartbeat-call'
+import { SessionIdle } from './idle.svelte'
 import { forgetInputSocket } from './inputs'
 import type { Plan } from './plan'
 import { lightened, near, qualityStep, rights, roleNotices, imageNotice } from './guestrules'
@@ -66,6 +67,7 @@ export class GuestSession {
     // Station injoignable, ou passagèrement sans clé (503) : le signe suivant le dira.
     if (r.status !== 200 || !r.data) return
     const beat = r.data as GuestBeat
+    if (beat.end === 'idle') return s.fail(SessionIdle.endText('guest', r.data.idle))
     if (beat.end) return this.endedByHost(beat.end)
     s.recording.applyBeat(beat.recording)
     if (beat.role && beat.role !== this.role) this.changeRole(beat.role)

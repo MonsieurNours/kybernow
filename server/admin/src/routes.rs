@@ -234,6 +234,7 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/computer/screen/restore", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/sound", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/awake", Settings, Class::Settings),
+    r(Method::PUT, "/api/computer/idle", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/startup", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/wake/others", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/wake/by", Settings, Class::Settings),

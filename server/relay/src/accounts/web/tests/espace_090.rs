@@ -255,6 +255,75 @@ fn petits_points_du_compte_et_de_l_equipe() {
     assert!(txt(&ana.get("/compte?lang=fr")).contains("id=\"appareils\""));
 }
 
+/// Un compte pas encore vérifié n'est pas salué par le nom tapé, et un nom ne porte pas d'adresse web.
+#[test]
+fn noms_et_e_mails() {
+    let w = world(true);
+    let mut b = w.browser_at("192.0.2.40");
+    let sign_up = |b: &mut Browser, name: &str| b.post("/compte/inscription?lang=fr", &[("name", name), ("email", "nora@exemple.org"), ("password", PASSWORD), ("conditions", "1")]);
+    for name in ["Nora www.ailleurs.test", "Nora HTTPS://ailleurs.test"] {
+        let page = txt(&sign_up(&mut b, name));
+        assert!(page.contains("Un nom ne peut pas contenir d’adresse web") && page.contains("id=\"name-e\""), "{page}");
+        assert!(w.acc.db().account_by_email("nora@exemple.org").unwrap().is_none());
+    }
+    assert!(sign_up(&mut b, "Nora").location.is_some());
+    let mail = w.mail("nora@exemple.org");
+    assert!(mail.text.contains("\n\nBonjour,\n\n") && !mail.text.contains("Nora") && !mail.html.contains("Nora"), "{}", mail.text);
+    // La même adresse, reprise avant d'être vérifiée : pas de nom non plus.
+    let mut c = w.browser_at("192.0.2.41");
+    sign_up(&mut c, "Autre");
+    assert!(!w.mail("nora@exemple.org").text.contains("Nora"));
+
+    let link = linked(&w);
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    assert!(txt(&ana.post("/compte/nom?lang=fr", &[("nom", "Ana www.x")])).contains("Un nom ne peut pas contenir d’adresse web"));
+    assert_eq!(w.acc.db().account_by_email("ana@exemple.org").unwrap().unwrap().name, "Ana");
+    super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+    assert!(txt(&ana.post("/compte/organisations/creer?lang=fr", &[("genre", "equipe"), ("nom", "http://x")])).contains("Un nom ne peut pas contenir d’adresse web"));
+    let id = w.account_id("ana@exemple.org");
+    assert!(w.acc.db().orgs_of(id).unwrap().is_empty());
+    let org = w.acc.db().create_org("Atelier", Kind::Team, id, w.now()).unwrap();
+    assert!(txt(&ana.post("/compte/organisation/renommer?lang=fr", &[("id", &org.public_id), ("nom", "www.x")])).contains("Un nom ne peut pas contenir d’adresse web"));
+    assert_eq!(w.acc.db().org(org.id).unwrap().unwrap().name, "Atelier");
+    // Un ordinateur : refusé à la page, sans user son code.
+    let st = station(76);
+    link.online.lock().unwrap().insert(st.clone());
+    let (code, _, _) = w.acc.attach_request(&st, "PC www.ailleurs.test");
+    assert!(txt(&ana.get(&format!("/compte/rattacher?lang=fr&code={code}"))).contains("Cet ordinateur doit changer de nom"));
+    ana.post("/compte/rattacher?lang=fr", &[("code", &code), ("action", "rattacher"), ("proprietaire", "moi")]);
+    assert!(w.acc.db().station(&st).unwrap().is_none());
+    // Sans personne devant : l'adresse perd sa forme.
+    assert_eq!(crate::accounts::stations::without_address("PC wWw.x http://y"), "PC www x http y");
+}
+
+/// Réduire des droits n'écrit pas « … vous ouvre … » ; en donner plus, si.
+#[test]
+fn reduire_des_droits_n_ecrit_rien() {
+    let w = world(true);
+    let link = linked(&w);
+    let st = station(77);
+    link.online.lock().unwrap().insert(st.clone());
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let _ = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
+    attach(&w, &mut ana, &st);
+    let give = |b: &mut Browser, more: &[(&str, &str)]| {
+        let form: Vec<(&str, &str)> = [("id", st.as_str()), ("email", "lea@exemple.org"), ("session", "1")].into_iter().chain(more.iter().copied()).collect();
+        b.post("/compte/ordinateur/ajouter?lang=fr", &form)
+    };
+    give(&mut ana, &[("share", "1")]);
+    w.accept_invites("lea@exemple.org");
+    let count = || w.outbox.count_to("lea@exemple.org");
+    let before = count();
+    assert!(txt(&give(&mut ana, &[])).contains("ses droits sont mis à jour"));
+    let end = crate::pages::t(Lang::En, "", "2030-01-31");
+    give(&mut ana, &[("fin", &end)]);
+    assert_eq!(count(), before, "des droits en moins, puis une fin : rien");
+    give(&mut ana, &[("fin", &end), ("view", "1")]);
+    assert_eq!(count(), before + 1, "un droit de plus");
+    give(&mut ana, &[("view", "1")]);
+    assert_eq!(count(), before + 2, "plus de fin");
+}
+
 /// Celui qui n'est pas d'une équipe n'apprend ni son nom, ni qui en est ; d'une invitation qui attend,
 /// rien n'est dit de plus que l'adresse.
 #[test]
