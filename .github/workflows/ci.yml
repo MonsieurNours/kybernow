@@ -197,6 +197,8 @@ jobs:
       # Barre, avis et cartes tracés dans l'image : tout y est, tel quel, et le peintre s'arrête.
       - name: Essai d'apps/macos/tests/peintre
         run: apps/macos/tests/peintre/run.sh
+      - name: Essai d'apps/macos/tests/manette
+        run: apps/macos/tests/manette/run.sh
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
       # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.
