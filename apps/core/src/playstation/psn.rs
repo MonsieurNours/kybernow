@@ -75,6 +75,24 @@ fn basic_auth() -> String {
     format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(raw))
 }
 
+/// Une panne de réseau, sans l'adresse appelée : celle du compte porte le jeton,
+/// et ce texte va au journal de l'app.
+fn network(e: ureq::Error) -> PsnError {
+    match e {
+        ureq::Error::Transport(t) => PsnError::Network(match t.message() {
+            Some(m) => format!("{} ({m})", t.kind()),
+            None => t.kind().to_string(),
+        }),
+        ureq::Error::Status(status, _) => PsnError::Refused(format!("HTTP {status}")),
+    }
+}
+
+/// Le refus de Sony, sans ce que l'app lui a envoyé.
+fn refused(status: u16, answer: ureq::Response, secret: &str) -> PsnError {
+    let text = answer.into_string().unwrap_or_default();
+    PsnError::Refused(format!("HTTP {status} {}", if secret.is_empty() { text } else { text.replace(secret, "…") }))
+}
+
 /// Un compte lu chez Sony : son identifiant et son pseudo (s'il est donné).
 #[derive(Debug, Clone)]
 pub struct Account {
@@ -98,9 +116,9 @@ pub fn account(code: &str) -> Result<Account, PsnError> {
     {
         Ok(r) => r.into_json().map_err(|e| PsnError::Network(e.to_string()))?,
         Err(ureq::Error::Status(status, r)) => {
-            return Err(PsnError::Refused(format!("HTTP {status} {}", r.into_string().unwrap_or_default())));
+            return Err(refused(status, r, code));
         }
-        Err(e) => return Err(PsnError::Network(e.to_string())),
+        Err(e) => return Err(network(e)),
     };
     let access = token["access_token"]
         .as_str()
@@ -109,9 +127,9 @@ pub fn account(code: &str) -> Result<Account, PsnError> {
     let info: serde_json::Value = match ureq::get(&format!("{TOKEN_URL}/{access}")).set("Authorization", &basic_auth()).call() {
         Ok(r) => r.into_json().map_err(|e| PsnError::Network(e.to_string()))?,
         Err(ureq::Error::Status(status, r)) => {
-            return Err(PsnError::Refused(format!("HTTP {status} {}", r.into_string().unwrap_or_default())));
+            return Err(refused(status, r, access));
         }
-        Err(e) => return Err(PsnError::Network(e.to_string())),
+        Err(e) => return Err(network(e)),
     };
     let user_id = match &info["user_id"] {
         serde_json::Value::String(s) => s.parse::<u64>().ok(),
@@ -135,6 +153,20 @@ mod tests {
         assert_eq!(percent_decode("a%2F"), "a/");
         assert_eq!(percent_decode("a%2"), "a%2");
         assert_eq!(percent_decode("a+b"), "a b");
+    }
+
+    /// Le jeton est dans l'adresse du compte : il ne doit jamais arriver au journal.
+    #[test]
+    fn a_network_failure_never_shows_the_token() {
+        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let e = ureq::get(&format!("http://127.0.0.1:{port}/token/jeton-secret")).call().unwrap_err();
+        assert!(e.to_string().contains("jeton-secret"), "l'adresse n'est plus dans l'erreur d'ureq : {e}");
+        let shown = network(e);
+        assert!(matches!(shown, PsnError::Network(_)));
+        assert!(!format!("{shown} {shown:?}").contains("jeton-secret"), "{shown}");
+        let answer = ureq::Response::new(401, "Unauthorized", "invalid token jeton-secret").unwrap();
+        let shown = refused(401, answer, "jeton-secret");
+        assert_eq!(shown.to_string(), "Sony refuse : HTTP 401 invalid token …");
     }
 
     #[test]
