@@ -8,12 +8,15 @@
   import { isLent } from '../lib/lend'
   import { poll } from '../lib/poll'
   import { app } from '../lib/store.svelte'
+  import Confirm from './Confirm.svelte'
   import { endSession, session } from './live.svelte'
   import { href } from './nav.svelte'
   import { a } from './text'
 
   const live = $derived(app.status?.activity.live ?? null)
   const last = $derived(app.status?.activity.last ?? null)
+  let asking = $state(false)
+  let cutButton: HTMLButtonElement | null = $state(null)
   let picture = $state<{ url: string; at: number } | null>(null)
   let failed = $state(false)
   /** Un écran ou un son virtuel sert, sans appareil connu en session : un client qui ne se présente pas. */
@@ -63,7 +66,10 @@
   <!-- La place de l'image est gardée tant qu'on l'attend : rien ne glisse sous le pointeur quand elle arrive. -->
   {#if picture}<img src={picture.url} alt={t('cristal.screen.alt')} />{:else if !failed}<div class="a-vide"></div>{/if}
   <p class="kn-second">{#if live || other}<Dot />{/if}{[line, picture ? t('overview.previewAgo', { ago: ago(picture.at) }) : failed ? t('overview.previewUnavailable') : ''].filter(Boolean).join(' · ')}</p>
-  {#if other}<Button size="small" disabled={session.ending} onclick={endSession}>{t('overview.cutConnection')}</Button>{/if}
+  {#if other}
+    <Button size="small" bind:el={cutButton} disabled={session.ending} aria-expanded={asking} onclick={() => (asking = true)}>{t('overview.cutConnection')}</Button>
+    <Confirm open={asking} text={t('overview.confirmCut')} yes={t('overview.cutConnection')} onyes={() => ((asking = false), endSession())} oncancel={() => (asking = false)} back={() => cutButton} />
+  {/if}
   <ul class="w-liste nav">
     {#if app.status?.share_enabled !== undefined}<li><a href={href('partage')}><Icon name="partage" /><span><b>{t('cristal.share.title')}</b><small>{t('cristal.screen.share')}</small></span><Icon name="suite" /></a></li>{/if}
     <li><a href={href('acces/pret/maintenant')}><Icon name="lend" /><span><b>{t('lend.admin.lendNow')}</b><small>{t('lend.startHelp')}</small></span><Icon name="suite" /></a></li>
