@@ -73,11 +73,11 @@ internal fun journeyScreens() = with(VitrineScreens) {
         page("c2", Lights(beam = 2 / 3.0)) { s, d -> ConnectionScreen(Connecting(d.name("main"), steps(2, 8500.0)), form, {}, inPlace = false, top = form.top(), width = s.width.dp) }
         page("c3", Lights(beam = 2 / 3.0)) { s, d -> ConnectionScreen(Connecting(d.name("main"), steps(2, restarting = true)), form, {}, inPlace = false, top = form.top(), width = s.width.dp) }
         problem("x1") { it.silent {} }
-        problem("x2") { it.asleep {} }
+        problem("x2") { it.asleep({}) {} }
         problem("x3") { it.noPicture {} }
         problem("x4") { it.revoked {} }
         problem("x5") { it.remoteOff() }
-        problem("x6") { it.away {} }
+        problem("x6") { it.away({}) {} }
         problem("x7") { it.offline {} }
         problem("f4") { it.stopped("") {} }
         page("p1", DIM) { s, d -> PasswordPage(d.name("main"), form, {}, {}, {}, top = form.top(), width = s.width.dp) }

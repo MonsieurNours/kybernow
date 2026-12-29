@@ -14,7 +14,7 @@
 
 use std::net::IpAddr;
 
-use super::mail::{self, Message};
+use super::mail::{self, After, Message};
 use super::pages::{self, AccountView, Forgot, Notice, PASSWORD_PAGE, SessionView, SignUp, SignUpErrors, View};
 use super::store::{Account, CodeCheck, Session};
 use super::{Accounts, Limited, b64, new_code, new_token, normalize_email, password, token_hash, totp, unb64};
@@ -318,6 +318,11 @@ impl<'a> Cx<'a> {
 
     fn ip(&self) -> String {
         self.req.ip.to_canonical().to_string()
+    }
+
+    /// Pourquoi ce compte ne gère pas encore : sans protection, ou sa passkey attendue.
+    fn need_two_factor(&self, account: &Account) -> Notice {
+        if self.acc.db().passkey_awaited(account.id).unwrap_or(false) { Notice::NeedPasskey } else { Notice::NeedTwoFactor }
     }
 
     fn audit(&self, account: Option<i64>, kind: &str) {
@@ -953,8 +958,18 @@ fn code_post(mut cx: Cx<'_>) -> Reply {
             cx.cookies.push(set_cookie(TRUST_COOKIE, &token, Some(TRUST_SECS)));
         }
     }
+    // Une identité d'un fournisseur attendait ce code pour se lier à ce compte.
+    let waiting = acc.sso_waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&session.id).filter(|w| w.account == account.id && cx.now - w.at < HALF_SESSION_SECS);
     // Un nouveau jeton pour la session entière ; la demi-session est fermée.
-    cx.open_session(account.id, true);
+    let opened = cx.open_session(account.id, true);
+    if let (Some(w), Some(id)) = (waiting, opened) {
+        let db = acc.db();
+        if db.external_account(&w.issuer, &w.subject).ok().flatten().is_none() && db.link_external(&w.issuer, &w.subject, account.id, cx.now).is_ok() {
+            let _ = db.set_session_sso(id, &w.issuer, &w.token);
+            drop(db);
+            cx.audit(Some(account.id), "sso_lie");
+        }
+    }
     device_pages::after_sign_in(cx)
 }
 
@@ -1216,8 +1231,17 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         return cx.page(200, page);
     }
     let hash = acc.hasher.hash(password);
-    {
+    let after = {
         let db = acc.db();
+        // D'abord : la suite efface les passkeys récentes, qui protégeaient ce compte elles aussi.
+        let awaited = match db.await_passkey(account.id, cx.now) {
+            Ok(awaited) => awaited,
+            Err(e) => {
+                tracing::warn!("nouveau mot de passe : {e:#}");
+                drop(db);
+                return cx.failed();
+            }
+        };
         let _ = db.set_password(account.id, &hash);
         let _ = db.delete_email_tokens(account.id, "reset");
         // Le lien prouve l'adresse.
@@ -1229,16 +1253,34 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         let _ = db.forget_trusted_browsers(account.id);
         // Les passkeys ajoutées ces derniers jours partent aussi : un cookie volé a pu en ajouter une (REL-06).
         let _ = db.delete_passkeys_since(account.id, cx.now - RESET_PASSKEY_SECS);
-    }
+        // L'application de codes et ses codes de secours restent toujours, quel que soit leur âge : un
+        // e-mail ne suffit jamais à les ôter. Seul le gestionnaire le peut ([`Accounts::remove_codes`]).
+        if db.has_codes(account.id).unwrap_or(false) {
+            After::Codes
+        } else if !awaited {
+            After::Nothing
+        } else if db.passkeys(account.id).is_ok_and(|l| l.is_empty()) {
+            After::Person
+        } else {
+            // Une passkey d'avant est la seule protection : elle devra servir une fois avant de gérer une équipe.
+            After::Passkey
+        }
+    };
     cx.audit(Some(account.id), "mot_de_passe_change");
     let lang = lang_of(&account);
     let link = cx.url(&format!("/compte?lang={}", lang.code()));
     let forgot = cx.forgot_url(lang);
     let (when, from) = cx.now_from(lang);
-    cx.mail(&account.email, &account.name, lang, Message::PasswordChanged { when: &when, from: &from, account: &link, forgot: &forgot });
+    cx.mail(&account.email, &account.name, lang, Message::PasswordChanged { when: &when, from: &from, account: &link, forgot: &forgot, after });
     cx.cookies.push(clear_cookie(SESSION_COOKIE));
     cx.cookies.push(clear_cookie(TRUST_COOKIE));
-    let page = cx.sign_in_page(&account.email, Some(Notice::PasswordChanged), true, true);
+    let notice = match after {
+        After::Codes => Notice::PasswordChangedCodes,
+        After::Passkey => Notice::PasswordChangedPasskey,
+        After::Person => Notice::PasswordChangedPerson,
+        After::Nothing => Notice::PasswordChanged,
+    };
+    let page = cx.sign_in_page(&account.email, Some(notice), true, true);
     cx.page(200, page)
 }
 

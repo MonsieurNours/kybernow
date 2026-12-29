@@ -57,6 +57,8 @@ export class Presence {
   private moved = -Infinity
   private seen = false
   private held = new Set<string>()
+  /** L'avis est affiché : 6 pixels suffisent, même par des pas d'un pixel qui ressemblent au hasard. */
+  asked = false
   private at: Point = [0, 0]
   private spans: Span[] = [0, 1].map(() => ({ from: [0, 0], turn: -1, noise: 0 }))
   private run: Run | null = null
@@ -111,7 +113,7 @@ export class Presence {
       if (step <= SMALL_STEP) span.noise += step * step
       const [x, y] = [to[0] - span.from[0], to[1] - span.from[1]]
       const far = Math.hypot(x, y)
-      if (!way && far >= MOVED && far >= DIRECT * Math.sqrt(span.noise)) way = [x / far, y / far]
+      if (!way && far >= MOVED && (this.asked || far >= DIRECT * Math.sqrt(span.noise))) way = [x / far, y / far]
     })
     this.at = to
     if (!way) return

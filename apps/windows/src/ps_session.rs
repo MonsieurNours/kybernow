@@ -351,6 +351,13 @@ thread_local! {
     static CTX: RefCell<Option<Ctx>> = const { RefCell::new(None) };
 }
 
+/// L'image de chaque partie ouverte, par fenêtre : ce que l'app y trace (`overlay.rs`).
+static PICTURES: Mutex<Vec<(isize, Arc<Shared>, Arc<VideoHandler>)>> = Mutex::new(Vec::new());
+
+pub fn picture_of(hwnd: isize) -> Option<(Arc<crate::overlay::Slot>, Arc<VideoHandler>)> {
+    PICTURES.locked().iter().find(|p| p.0 == hwnd).map(|(_, s, v)| (s.overlay.clone(), v.clone()))
+}
+
 fn with_ctx<T>(f: impl FnOnce(&mut Ctx) -> T) -> Option<T> {
     CTX.with(|c| c.try_borrow_mut().ok().and_then(|mut c| c.as_mut().map(f)))
 }
@@ -536,6 +543,7 @@ fn run(start: Start, inner: Arc<Inner>) {
     let notice = Hint::new(hwnd, Place::Middle, Look::Text);
     let reminder = Hint::new(hwnd, Place::Bottom, Look::IconText);
     let reminder_text = start.reminder.clone();
+    PICTURES.locked().push((hwnd.0 as isize, shared.clone(), video.clone()));
     CTX.with(|c| {
         *c.borrow_mut() = Some(Ctx {
             inner: inner.clone(),
@@ -577,6 +585,7 @@ fn run(start: Start, inner: Arc<Inner>) {
     let ctx = CTX.with(|c| c.borrow_mut().take());
     // Le fil de l'image s'arrête d'abord (la partie ne reste pas bloquée sur sa file), puis
     // la partie (sa fin peut prendre quelques secondes pendant la connexion), verrou relâché.
+    PICTURES.locked().retain(|p| p.0 != hwnd.0 as isize);
     video.stop();
     let play = inner.play.locked().take();
     if let Some(mut p) = play {

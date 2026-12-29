@@ -69,11 +69,6 @@ pub fn active() -> Option<FocusId> {
     core::global().active()
 }
 
-/// « Ordinateur suivant » : la session ouverte après l'active.
-pub fn next() -> Option<FocusId> {
-    core::global().next()
-}
-
 /// Sessions inscrites.
 pub fn count() -> usize {
     core::global().count()
