@@ -163,9 +163,12 @@ struct HomeBoard {
             var out: [HomeAction] = []
             if !app.store.watchOnly(h) { out.append(HomeAction(id: "connect", title: Ecran.link("home.connect"), enabled: on) { app.connect(h) }) }
             if app.store.canWatch(h) || app.store.watchOnly(h) { out.append(HomeAction(id: "watch", title: Share.watchWord(.action), enabled: on) { app.watch(h) }) }
+            // À la télé, on prête depuis la session.
+            #if !os(tvOS)
             if app.store.lendAvailability(of: h.id).isAvailable {
                 out.append(HomeAction(id: "lend", title: lend("lendTheComputer"), enabled: free && app.store.status[h.id]?.online == true) { app.choose(h.id); app.lending = h })
             }
+            #endif
             out.append(HomeAction(id: "settings", title: LinkText.settingsTitle(h.name)) { app.openSettings(h) })
             // Un ordinateur d'un compte quitte l'accueil avec le compte.
             if h.account == nil { out.append(HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .computer(h) }) }
@@ -175,14 +178,18 @@ struct HomeBoard {
             return [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.canBorrow && free) { app.borrow(c) },
                     HomeAction(id: "remove", title: LendText.removeComputer) { app.removing = .borrowed(c) }]
         case let .console(c):
-            return [HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openSettings(c) },
-                    HomeAction(id: "accounts", title: gm("common.accountsAndConsoles")) { app.consoles.openAccounts() },
-                    HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .console(c) }]
+            let settings = HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openSettings(c) }, remove = HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .console(c) }
+            #if os(tvOS)
+            return [settings, remove]
+            #else
+            return [settings, HomeAction(id: "accounts", title: gm("common.accountsAndConsoles")) { app.consoles.openAccounts() }, remove]
+            #endif
         case .nearby, .nearbyConsole: return []
         }
     }
 }
 
+#if !os(tvOS)
 extension HomeHero {
     /// Une console PlayStation : son état, son jeu en cours, un seul geste pour jouer.
     @MainActor init(console c: PlayStationConsole, app: AppModel, dark: Bool) {
@@ -197,6 +204,7 @@ extension HomeHero {
         }
     }
 }
+#endif
 
 extension AppModel {
     func choose(_ id: UUID) {

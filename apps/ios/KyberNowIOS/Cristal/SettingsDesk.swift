@@ -155,6 +155,8 @@ struct ComputerSettings: View {
         }
         if let l = LastSessionSummary(host), let median = l.median { d.last = .init(when: l.when, median: median, p95: l.p95, chain: nil) }
         station.fill(&d, host, info, status, store: store, names: [UIDevice.current.name], live: app.session?.host.id == host.id)
+        // En session, « Affichage des images » attend la prochaine : la page le dit.
+        d.inSession = app.session?.host.id == host.id
         d.padParts = (reading?.pads.first { !$0.told.isEmpty }?.told ?? []).compactMap { f in f.name.map { ($0, f.works) } }
         d.first = touch()
         d.autoKeyboard = prefs.autoKeyboard
