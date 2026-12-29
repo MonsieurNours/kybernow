@@ -14,6 +14,7 @@ pub enum Extends {
     /// Tant qu'aucune session n'a ses propres écrans virtuels.
     #[cfg_attr(target_os = "macos", allow(dead_code))]
     Alone,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Always,
 }
 
