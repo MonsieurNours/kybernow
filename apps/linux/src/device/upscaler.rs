@@ -245,6 +245,22 @@ mod tests {
         // Éteint : rien de créé.
         let enlarge = Enlarge::default();
         assert!(screen.draw(r, size, Some((&enlarge, true))).is_some() && !screen.upscales());
+        // Éteint, le tracé coûte ce qu'il coûtait : sans agrandissement du tout, puis avec lui, éteint.
+        let mut time = |how: Option<(&Enlarge, bool)>| {
+            let mut all: Vec<f64> = (0..600)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    screen.draw(r, size, how);
+                    unsafe { sdl::SDL_RenderFlush(r) };
+                    t.elapsed().as_secs_f64() * 1e6
+                })
+                .collect();
+            all.sort_by(f64::total_cmp);
+            all[all.len() / 2]
+        };
+        for turn in 1..=3 {
+            println!("éteint, tour {turn} : {:.1} µs sans l'agrandissement, {:.1} µs avec", time(None), time(Some((&enlarge, true))));
+        }
         enlarge.set(Some(true), "jeu", 40);
         assert!(screen.draw(r, size, Some((&enlarge, true))).is_some());
         assert!(screen.upscales(), "{:?}", enlarge.view(kybernow_core::i18n::Lang::Fr, false));
