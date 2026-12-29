@@ -556,22 +556,26 @@ pub async fn people(s: &AppState) -> (Vec<crate::screen_keys::Person>, bool) {
 
 /// `told` : ce que dit le relais.
 pub fn people_with(s: &AppState, told: Vec<kybernow_tunnel::msg::PersonWithRight>) -> Vec<crate::screen_keys::Person> {
-    let mut all: Vec<crate::screen_keys::Person> = Vec::new();
+    use kybernow_tunnel::msg::{PersonWithRight, tell_apart};
+    let mut all: Vec<PersonWithRight> = Vec::new();
     let mut add = |account: String, name: String| {
         if !account.is_empty() && !all.iter().any(|p| p.account == account) {
             // Un compte sans nom : le relais ne donne jamais son adresse à la place.
             let name = if name.trim().is_empty() { Msg::new("remoteKey.noName").text() } else { name };
-            all.push(crate::screen_keys::Person { account, name });
+            all.push(PersonWithRight { account, name });
         }
     };
     if let Some(o) = s.settings.lock().unwrap().account.owner.clone().filter(|o| o.kind == OwnerKind::Person) {
-        add(o.id, o.name);
+        // Le relais a pu lui donner son repère, à côté de quelqu'un du même nom.
+        let name = told.iter().find(|p| p.account == o.id).map(|p| p.name.clone()).unwrap_or(o.name);
+        add(o.id, name);
     }
     told.into_iter().for_each(|p| add(p.account, p.name));
     let mut seen = s.accounts.entries();
     seen.sort_by_key(|e| std::cmp::Reverse(e.last_seen));
-    seen.into_iter().for_each(|e| add(e.account, e.name));
-    all
+    seen.into_iter().for_each(|e| add(e.account, e.name.replace('·', "-")));
+    tell_apart(&mut all);
+    all.into_iter().map(|p| crate::screen_keys::Person { account: p.account, name: p.name }).collect()
 }
 
 /// L'une d'elles, par son compte.

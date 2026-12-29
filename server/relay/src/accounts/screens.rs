@@ -17,7 +17,7 @@ use std::sync::Mutex;
 
 use anyhow::Result;
 use kybernow_tunnel::access::{Names, Right, Rights};
-use kybernow_tunnel::msg::{ErrorCode, Msg, PersonWithRight, SIGNED_OUT, ScreenAnswer, ScreenAsk, ScreenStatus};
+use kybernow_tunnel::msg::{ErrorCode, Msg, PersonWithRight, SIGNED_OUT, ScreenAnswer, ScreenAsk, ScreenStatus, mark_of, tell_apart};
 use kybernow_tunnel::screen::{self, Aim, ScreenClaims, screen_rights};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
@@ -49,8 +49,10 @@ pub const TABLE: &str = r#"
 
 /// Une ouverture sans suite est oubliée après ce temps : jeton et clé tiennent en moins de 5 minutes.
 const UNOPENED_SECS: i64 = 15 * 60;
-/// Ouvertures sans suite gardées par compte, au plus : les plus anciennes laissent leur place.
+/// Ouvertures sans suite gardées par compte : au-delà, celles qui ne peuvent plus aboutir s'en vont.
 const MAX_UNOPENED: usize = 20;
+/// Une ouverture peut encore aboutir pendant ce temps : elle garde sa place, quoi qu'il en arrive d'autres.
+const OPENING_SECS: i64 = 5 * 60;
 /// Une session d'écran dure 8 heures au plus (la Station y veille) ; sa ligne, un peu plus.
 const OPENED_SECS: i64 = 9 * 3600;
 /// Une session que la Station ne redemande plus depuis ce temps est finie.
@@ -59,6 +61,9 @@ const LIVE_SECS: i64 = 3 * 60;
 const MAX_ASKED: usize = 64;
 /// Personnes données à la Station, au plus (une trame de 64 Ko).
 const MAX_PEOPLE: usize = 150;
+/// Personnes dont les droits sont lus pour cette liste, au plus : le propriétaire et ceux à qui
+/// l'ordinateur est ouvert en propre d'abord, puis qui gère l'équipe, puis les autres, par nom.
+const MAX_CANDIDATES: usize = 300;
 
 /// Une ouverture demandée par un navigateur.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,9 +158,9 @@ impl Store {
     /// Garde une ouverture. Faux : ce `nonce` a déjà servi à un autre compte, une autre session ou un autre ordinateur.
     pub fn add_screen(&self, s: &ScreenRow, now: i64) -> Result<bool> {
         self.conn.execute(
-            "DELETE FROM screens WHERE account = ?1 AND opened_at IS NULL AND rowid NOT IN
+            "DELETE FROM screens WHERE account = ?1 AND opened_at IS NULL AND created_at <= ?3 AND rowid NOT IN
              (SELECT rowid FROM screens WHERE account = ?1 AND opened_at IS NULL ORDER BY rowid DESC LIMIT ?2)",
-            params![s.account, MAX_UNOPENED - 1],
+            params![s.account, MAX_UNOPENED - 1, now - OPENING_SECS],
         )?;
         self.conn.execute(
             "INSERT INTO screens (id, station, account, session, browser, device, ip, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO NOTHING",
@@ -182,16 +187,24 @@ impl Store {
         Ok(())
     }
 
-    /// Ceux qui peuvent avoir un droit sur cet ordinateur : lui-même, son équipe, et à qui il est ouvert.
+    /// Ceux qui peuvent avoir un droit sur cet ordinateur : lui-même, son équipe, et à qui il est ouvert ;
+    /// un de plus que [`MAX_CANDIDATES`] quand il y en a trop.
     fn screen_candidates(&self, station: &str) -> Result<Vec<i64>> {
         let mut stmt = self.conn.prepare(
-            "SELECT account FROM stations WHERE id = ?1 AND account IS NOT NULL
-             UNION SELECT m.account FROM org_members m JOIN stations s ON s.org = m.org WHERE s.id = ?1
-             UNION SELECT account FROM grants WHERE station = ?1 AND account IS NOT NULL
-             UNION SELECT m.account FROM org_members m JOIN grants g ON g.org = m.org AND g.grp IS NULL WHERE g.station = ?1
-             UNION SELECT gm.account FROM group_members gm JOIN grants g ON g.grp = gm.grp WHERE g.station = ?1",
+            "SELECT a.id FROM (
+                 SELECT account, 0 AS rank FROM stations WHERE id = ?1 AND account IS NOT NULL
+                 UNION ALL SELECT account, 0 FROM grants WHERE station = ?1 AND account IS NOT NULL
+                 UNION ALL SELECT m.account, CASE m.role WHEN 'member' THEN 2 ELSE 1 END FROM org_members m JOIN stations s ON s.org = m.org WHERE s.id = ?1
+                 UNION ALL SELECT m.account, 2 FROM org_members m JOIN grants g ON g.org = m.org AND g.grp IS NULL WHERE g.station = ?1
+                 UNION ALL SELECT gm.account, 2 FROM group_members gm JOIN grants g ON g.grp = gm.grp WHERE g.station = ?1
+                 UNION ALL SELECT gg.account, 0 FROM group_grants gg JOIN station_group_members s ON s.sgroup = gg.sgroup WHERE s.station = ?1 AND gg.account IS NOT NULL
+                 UNION ALL SELECT m.account, 2 FROM org_members m JOIN group_grants gg ON gg.org = m.org JOIN station_group_members s ON s.sgroup = gg.sgroup WHERE s.station = ?1
+                 UNION ALL SELECT gm.account, 2 FROM group_members gm JOIN group_grants gg ON gg.grp = gm.grp JOIN station_group_members s ON s.sgroup = gg.sgroup WHERE s.station = ?1
+             ) c JOIN accounts a ON a.id = c.account
+             WHERE a.verified_at IS NOT NULL AND a.suspended_at IS NULL AND a.deleted_at IS NULL
+             GROUP BY a.id ORDER BY MIN(c.rank), lower(a.name), a.id LIMIT ?2",
         )?;
-        let rows = stmt.query_map([station], |r| r.get(0))?;
+        let rows = stmt.query_map(params![station, MAX_CANDIDATES + 1], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -351,7 +364,11 @@ impl Accounts {
                 self.screens.live.lock().unwrap_or_else(|e| e.into_inner()).insert(live.ask.id.clone(), live);
                 self.note_opened(&row, &account);
             }
-            Ok(_) => tracing::info!(station, "écran : ouverture inconnue, ou qui ne vaut plus"),
+            // Le droit a changé depuis le jeton : la Station redemande tout de suite, et l'écran finit.
+            Ok(_) => {
+                tracing::info!(station, "écran : ouverture inconnue, ou qui ne vaut plus");
+                self.stations.send(station, Msg::ScreenCheck { account: Some(ask.account) });
+            }
             Err(e) => tracing::warn!("écran : ouverture pas notée : {e:#}"),
         }
     }
@@ -384,27 +401,35 @@ impl Accounts {
     /// `people` d'une Station : ceux dont le droit ouvre son écran, par nom. La liste se lit devant
     /// l'ordinateur : elle ne nomme que ceux que son propriétaire connaît déjà, ceux à qui l'accès est donné
     /// en propre, et les membres des équipes et familles dont il est. Un accès donné à une autre équipe ne
-    /// dit pas qui en fait partie (`partial`). Un compte sans nom reste sans nom : jamais son adresse.
+    /// dit pas qui en fait partie (`partial`). Un compte sans nom reste sans nom : jamais son adresse. Deux
+    /// personnes du même nom ont chacune leur repère ([`tell_apart`]), que la page de l'ordinateur montre aussi.
     pub fn screen_people(&self, station: &str, req: u32) -> Msg {
         let list = || -> Result<(Vec<PersonWithRight>, bool)> {
-            let (db, now) = (self.db(), self.now());
+            let now = self.now();
+            let db = self.db();
             let Some(computer) = db.station(station)? else { return Ok((Vec::new(), false)) };
             let known: Vec<i64> = match (computer.org, computer.account) {
                 (Some(org), _) => vec![org],
                 (None, Some(owner)) => db.orgs_of(owner)?.into_iter().map(|(o, _)| o.id).collect(),
                 (None, None) => Vec::new(),
             };
-            let (mut people, mut partial) = (Vec::new(), false);
-            for id in db.screen_candidates(station)? {
+            let (mut people, mut candidates) = (Vec::new(), db.screen_candidates(station)?);
+            let mut partial = candidates.len() > MAX_CANDIDATES;
+            candidates.truncate(MAX_CANDIDATES);
+            drop(db);
+            for id in candidates {
+                // Une personne à la fois : le reste du relais passe entre deux.
+                let db = self.db();
                 let Some(account) = db.account_at_rest(id)?.filter(|a| a.verified() && !a.suspended()) else { continue };
                 let Some(standing) = db.standing(&account, &computer, now)?.filter(|s| !screen_rights(&s.rights).is_empty()) else { continue };
                 let shown = standing.by_role || !screen_rights(&live_rights(&db.rights_ends_within(id, station, now, Some(&known))?, now)).is_empty();
                 if shown {
-                    people.push(PersonWithRight { account: self.public_account_id(id), name: account.name.trim().to_string() });
+                    people.push(PersonWithRight { account: self.public_account_id(id), name: account.name.trim().replace('·', "-") });
                 } else {
                     partial = true;
                 }
             }
+            tell_apart(&mut people);
             people.sort_by_cached_key(|p| p.name.to_lowercase());
             if people.len() > MAX_PEOPLE {
                 tracing::info!(station, personnes = people.len(), "écran : liste des personnes écourtée");
@@ -420,6 +445,12 @@ impl Accounts {
                 Msg::error(Some(req), ErrorCode::Other, None)
             }
         }
+    }
+
+    /// Le repère de ceux qui ont un homonyme dans cette liste, par identifiant public.
+    pub fn screen_marks(&self, station: &str) -> HashMap<String, String> {
+        let Msg::PeopleList { people, .. } = self.screen_people(station, 0) else { return HashMap::new() };
+        people.into_iter().filter_map(|p| Some((p.account, mark_of(&p.name)?.to_string()))).collect()
     }
 
     /// Chaque seconde : si la base a changé, une session d'écran dont la réponse ne serait plus la même est

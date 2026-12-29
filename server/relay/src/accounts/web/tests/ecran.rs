@@ -559,7 +559,10 @@ fn les_ouvertures_finies_s_oublient() {
         *w.acc.limits.lock().unwrap() = crate::accounts::Limiter::default();
         w.open(&mut b, &st, &nonce(n));
     }
-    assert!(!known(&first) && known(&used) && w.acc.db().screen(&nonce(11)).unwrap().is_some());
+    assert!(known(&first), "elle peut encore aboutir");
+    w.advance(6 * 60);
+    w.open(&mut b, &st, &nonce(31));
+    assert!(!known(&first) && known(&used) && w.acc.db().screen(&nonce(30)).unwrap().is_some());
     w.advance(3600);
     w.acc.sweep();
     assert!(!known(&used));
@@ -571,7 +574,7 @@ fn les_personnes_qui_ont_un_droit() {
     let w = world(true);
     linked(&w);
     let add = |name: &str| w.acc.add_verified(&format!("{name}@exemple.org"), name, PASSWORD).unwrap();
-    let (ana, lea, max, zoe, tom, _sam) = (add("ana"), add("lea"), add("max"), add("zoe"), add("tom"), add("sam"));
+    let (ana, lea, max, zoe, tom, sam) = (add("ana"), add("lea"), add("max"), add("zoe"), add("tom"), add("sam"));
     let (st, now) = (station(1), w.now());
     let db = || w.acc.db();
     let team = db().create_org("Atelier", Kind::Team, ana, now).unwrap();
@@ -602,6 +605,12 @@ fn les_personnes_qui_ont_un_droit() {
         db().grant_person(&st, lea, &Rights::new([right]), None, ana, w.now()).unwrap();
         assert!(!names().iter().any(|(n, _)| n == "lea"), "{right:?}");
     }
+    // Un droit donné par un groupe d'ordinateurs compte aussi.
+    db().set_member(team.id, sam, Role::Member, now).unwrap();
+    let posts = db().create_station_group(team.id, "Postes", now).unwrap().unwrap();
+    assert!(db().set_station_group_member(team.id, posts, &st, true).unwrap());
+    db().grant_station_group(posts, crate::accounts::station_groups::GroupTarget::Member(sam), &Rights::new([Right::View]), None, ana, now).unwrap();
+    assert!(names().iter().any(|(n, _)| n == "sam"));
     // Un compte sans nom reste sans nom : jamais son adresse.
     db().set_name(max, "").unwrap();
     assert_eq!(names()[0], (String::new(), w.acc.public_account_id(max)));
@@ -680,4 +689,104 @@ fn l_etat_se_montre_a_qui_a_un_droit() {
         let shown = html(&r);
         assert!(!shown.contains("/compte/ecran") && !shown.contains("dans le navigateur") && !shown.contains("Occupé"), "{page}");
     }
+}
+
+/// Un compte effacé emporte son identité : le suivant n'a ni son identifiant, ni ses droits.
+#[test]
+fn l_identite_d_un_compte_ne_sert_qu_une_fois() {
+    let w = world(true);
+    let link = linked(&w);
+    person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let ana = w.account_id("ana@exemple.org");
+    let st = ready(&w, &link, 1, ana);
+    let lea = w.acc.add_verified("lea@exemple.org", "Léa", PASSWORD).unwrap();
+    let id = w.acc.public_account_id(lea);
+    w.acc.db().grant_person(&st, lea, &Rights::new([Right::Session]), None, ana, w.now()).unwrap();
+    w.acc.erase_by_email("lea@exemple.org").unwrap();
+    let next = w.acc.add_verified("max@exemple.org", "Max", PASSWORD).unwrap();
+    assert_ne!(w.acc.public_account_id(next), id);
+}
+
+/// Une ouverture qui peut encore aboutir garde sa place ; les plus vieilles laissent la leur.
+#[test]
+fn une_ouverture_en_cours_garde_sa_place() {
+    let w = world(true);
+    let link = linked(&w);
+    let mut b = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let id = w.account_id("ana@exemple.org");
+    let st = ready(&w, &link, 1, id);
+    let ask = w.open(&mut b, &st, NONCE);
+    let row = w.acc.db().screen(NONCE).unwrap().unwrap();
+    let add = |n: u8| w.acc.db().add_screen(&crate::accounts::screens::ScreenRow { id: nonce(n), ..row.clone() }, w.now()).unwrap();
+    assert!((100..140).all(add));
+    w.advance(10);
+    w.acc.screen_opened(&st, ask.clone());
+    assert!(w.renew(&st, &ask).is_some());
+    w.advance(5 * 60);
+    assert!(add(200));
+    let kept = (100..140).filter(|n| w.acc.db().screen(&nonce(*n)).unwrap().is_some()).count();
+    assert_eq!(kept, 19, "avec la nouvelle, vingt");
+}
+
+/// Le droit a changé entre le jeton et l'ouverture : la Station est prévenue aussitôt.
+#[test]
+fn une_ouverture_qui_ne_vaut_plus_se_redemande() {
+    let w = world(true);
+    let link = linked(&w);
+    let mut b = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let id = w.account_id("ana@exemple.org");
+    let st = ready(&w, &link, 1, id);
+    let ask = w.open(&mut b, &st, NONCE);
+    w.acc.db().delete_sessions(id, None).unwrap();
+    assert!(link.sent.lock().unwrap().is_empty());
+    w.acc.screen_opened(&st, ask.clone());
+    let sent = link.sent.lock().unwrap().clone();
+    assert!(matches!(&sent[..], [(to, Msg::ScreenCheck { account: Some(a) })] if *to == st && *a == ask.account), "{sent:?}");
+    assert_eq!(w.renew(&st, &ask), None);
+}
+
+/// Deux personnes du même nom ont chacune leur repère, le même dans Admin et sur les pages du relais.
+#[test]
+fn les_homonymes_ont_leur_repere() {
+    let w = world(true);
+    let link = linked(&w);
+    let mut b = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let (ana, now) = (w.account_id("ana@exemple.org"), w.now());
+    let st = ready(&w, &link, 1, ana);
+    let add = |mail: &str, name: &str| {
+        let id = w.acc.add_verified(mail, name, PASSWORD).unwrap();
+        w.acc.db().grant_person(&st, id, &Rights::new([Right::View]), None, ana, now).unwrap();
+        id
+    };
+    let (other, lea) = (add("ana2@exemple.org", "ana"), add("lea@exemple.org", "Léa · 1234"));
+    let Msg::PeopleList { people, .. } = w.acc.screen_people(&st, 1) else { panic!() };
+    let name = |id: i64| people.iter().find(|p| p.account == w.acc.public_account_id(id)).unwrap().name.clone();
+    let mark = |id: i64| kybernow_tunnel::msg::account_mark(&w.acc.public_account_id(id), 4);
+    assert_eq!((name(ana), name(other), name(lea)), (format!("Ana · {}", mark(ana)), format!("ana · {}", mark(other)), "Léa - 1234".into()));
+    assert!(!people.iter().any(|p| p.name.contains('@')));
+    let page = html(&b.get(&format!("/compte/ordinateur?id={st}&{LANG}"))).to_string();
+    assert!(page.contains(&mark(ana)) && page.contains(&mark(other)) && !page.contains(&mark(lea)), "{page}");
+}
+
+/// Dans une grande équipe, la liste nomme d'abord ceux à qui l'ordinateur est ouvert en propre, et dit
+/// qu'elle n'est pas entière.
+#[test]
+fn une_grande_equipe_est_lue_en_partie() {
+    let w = world(true);
+    let ana = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let (st, now) = (station(7), w.now());
+    let db = w.acc.db();
+    let team = db.create_org("Grande", Kind::Team, ana, now).unwrap();
+    db.attach_station_to_org(&st, "Poste", team.id, Some(ana), None, now).unwrap();
+    for i in 0..400 {
+        let id = db.create_account(&format!("p{i}@exemple.org"), &format!("P {i}"), "x", "fr", Some(1), 1).unwrap().unwrap();
+        db.set_member(team.id, id, Role::Member, 1).unwrap();
+    }
+    db.grant_org(&st, team.id, &Rights::new([Right::View]), ana, now).unwrap();
+    let last = db.create_account("z@exemple.org", "A Zoé", "x", "fr", Some(1), 1).unwrap().unwrap();
+    db.grant_person(&st, last, &Rights::new([Right::Session]), None, ana, now).unwrap();
+    drop(db);
+    let Msg::PeopleList { people, partial, .. } = w.acc.screen_people(&st, 1) else { panic!() };
+    assert_eq!((people.len(), partial), (150, true));
+    assert_eq!(people[0].name, "A Zoé");
 }

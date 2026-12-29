@@ -2,6 +2,7 @@
 //! JSON par trame, dont le champ `t` donne le type. Un type inconnu devient
 //! [`Msg::Unknown`] et un champ inconnu est ignoré : on ajoute sans casser.
 
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
@@ -339,6 +340,37 @@ pub struct PersonWithRight {
     pub name: String,
 }
 
+/// Le repère d'un compte : `len` signes de son identifiant public, qui ne disent rien de lui.
+pub fn account_mark(account: &str, len: usize) -> String {
+    account.strip_prefix("acc_").unwrap_or(account).chars().filter(char::is_ascii_alphanumeric).take(len).collect::<String>().to_uppercase()
+}
+
+/// Le repère que [`tell_apart`] a mis à ce nom.
+pub fn mark_of(name: &str) -> Option<&str> {
+    name.rsplit_once(" · ").map(|(_, mark)| mark)
+}
+
+/// Ce qui se lit d'un nom : ses lettres et ses chiffres ; à défaut, le nom lui-même.
+pub fn read_as(name: &str) -> String {
+    let key: String = name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    if key.is_empty() { name.trim().to_string() } else { key }
+}
+
+/// Ajoute à ceux qui portent le même nom leur repère : « Ana · 8IGY ». Un compte sans nom le reste.
+pub fn tell_apart(people: &mut [PersonWithRight]) {
+    let mut twins: HashMap<String, Vec<usize>> = HashMap::new();
+    for (i, p) in people.iter().enumerate().filter(|(_, p)| !p.name.trim().is_empty()) {
+        twins.entry(read_as(&p.name)).or_default().push(i);
+    }
+    for group in twins.into_values().filter(|g| g.len() > 1) {
+        let marks = |len| group.iter().map(|&i| account_mark(&people[i].account, len)).collect::<Vec<_>>();
+        let marks = (4..16).map(marks).find(|m| m.iter().collect::<HashSet<_>>().len() == m.len()).unwrap_or_else(|| marks(16));
+        for (i, mark) in group.into_iter().zip(marks) {
+            people[i].name = format!("{} · {mark}", people[i].name.trim());
+        }
+    }
+}
+
 /// La réponse pour une session : un jeton « continuer », ou rien (elle finit).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScreenAnswer {
@@ -636,6 +668,16 @@ impl Msg {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deux_personnes_du_meme_nom_se_distinguent() {
+        let mut people: Vec<PersonWithRight> = [("acc_8iGy-SsUT", "Ana"), ("acc_8igyxxxx", " ANA."), ("acc_zzzz0000", "Léa"), ("acc_a", ""), ("acc_b", "")]
+            .map(|(a, n)| PersonWithRight { account: a.into(), name: n.into() })
+            .into();
+        tell_apart(&mut people);
+        let names: Vec<&str> = people.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["Ana · 8IGYS", "ANA. · 8IGYX", "Léa", "", ""]);
+    }
 
     #[test]
     fn noms_du_contrat() {

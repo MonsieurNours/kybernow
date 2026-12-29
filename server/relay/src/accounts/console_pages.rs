@@ -1634,7 +1634,8 @@ fn members_tab(v: &View<'_>, o: &OrgView, back: &str, panels: &mut String) -> St
         } else {
             String::new()
         };
-        rows.push_str(&ui::row(&ui::initial(&m.name), &name, &format!("{} · {protected}", role_name(v.lang, m.role)), &act));
+        let mark = if m.mark.is_empty() { String::new() } else { format!(" · {}", esc(&m.mark)) };
+        rows.push_str(&ui::row(&ui::initial(&m.name), &name, &format!("{} · {protected}{mark}", role_name(v.lang, m.role)), &act));
     }
     for i in &o.invites {
         let act = if o.manage {
@@ -2623,6 +2624,7 @@ pub(super) mod tests {
             joined_at: 1_700_000_000,
             two_factor: id != 3,
             groups: vec!["Graphistes".into()],
+            mark: if id == 3 { "8IGY".into() } else { String::new() },
         };
         let line = |kind: &str| LogLine {
             actor_name: "Claire".into(),
