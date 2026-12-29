@@ -14,7 +14,7 @@ diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
  pub fn init_crypto() {
      #[cfg(any(feature = "kynet-quinn", feature = "kynet-wtransport"))]
      // FIXME: replace `ring` with a crate that supports post-quantum algorithms
-@@ -85,16 +90,28 @@
+@@ -85,15 +90,26 @@
  #[derive(Debug, Clone)]
  pub struct Connection {
      driver: KyArc<dyn ConnectionDriver>,
@@ -33,17 +33,15 @@ diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
  
 +    /// KyberNow (0101): a connection just accepted, whose congestion
 +    /// controller tells `flow` what it sees.
-     #[cfg(all(feature = "kynet-quinn", not(target_family = "wasm")))]
-+    fn with_flow(mut self, flow: std::sync::Arc<flow::Flow>) -> Self {
++    pub fn with_flow(mut self, flow: std::sync::Arc<flow::Flow>) -> Self {
 +        self.flow = Some((flow, self.driver.datagram_send_buffer_space()));
 +        self
 +    }
 +
-+    #[cfg(all(feature = "kynet-quinn", not(target_family = "wasm")))]
+     #[cfg(all(feature = "kynet-quinn", not(target_family = "wasm")))]
      pub async fn quinn_connect(
          addr: SocketAddr,
-         server_name: &str,
-@@ -143,11 +160,12 @@
+@@ -143,11 +159,12 @@
      }
  
      pub async fn open_uni(&self) -> Result<SendStream, ConnectionError> {
@@ -58,7 +56,7 @@ diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
      }
  
      pub async fn accept_uni(&self) -> Result<RecvStream, ConnectionError> {
-@@ -155,7 +173,8 @@
+@@ -155,7 +172,8 @@
      }
  
      pub async fn accept_bi(&self) -> Result<(SendStream, RecvStream), ConnectionError> {
@@ -68,11 +66,10 @@ diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
      }
  
      pub async fn read_datagram(&self) -> Result<Bytes, ConnectionError> {
-@@ -180,7 +199,47 @@
- 
+@@ -181,6 +199,46 @@
      pub async fn stats(&self) -> ConnectionStats {
          self.driver.stats().await
-+    }
+     }
 +
 +    /// KyberNow (0101): only for the Station's connections.
 +    pub fn flow(&self) -> Option<&std::sync::Arc<flow::Flow>> {
@@ -85,7 +82,7 @@ diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
 +        self.flow
 +            .as_ref()
 +            .map_or(0, |(_, room)| room.saturating_sub(self.driver.datagram_send_buffer_space()))
-     }
++    }
 +
 +    /// KyberNow (0101): writes to a stream that carries a picture what the
 +    /// path takes soon, and no more: the rest waits with its frames, where a
@@ -116,7 +113,7 @@ diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
  }
  
  #[derive(Debug, Copy, Clone)]
-@@ -192,12 +251,15 @@
+@@ -192,12 +250,15 @@
  #[derive(Debug)]
  pub struct SendStream {
      driver: Box<dyn SendStreamDriver>,
@@ -132,7 +129,7 @@ diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
          }
      }
  
-@@ -220,7 +282,11 @@
+@@ -220,7 +281,11 @@
          cx: &mut Context<'_>,
          buf: &[u8],
      ) -> Poll<std::io::Result<usize>> {
@@ -1006,7 +1003,7 @@ diff --git a/kyproto/src/picture_queue.rs b/kyproto/src/picture_queue.rs
 new file mode 100644
 --- /dev/null
 +++ b/kyproto/src/picture_queue.rs
-@@ -0,0 +1,891 @@
+@@ -0,0 +1,896 @@
 +// Project Kyber: picture_queue.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -1319,6 +1316,11 @@ new file mode 100644
 +        // Not that frame: one before it, which the encoder still knows.
 +        picture.last_pts = Some(info.pts.saturating_sub(1));
 +        PictureSkip { endpoint: info.endpoint, last_pts: picture.last_pts, count: 1 }
++    }
++
++    /// Nothing more is wanted but the end of the frame begun.
++    pub(crate) fn finish(&mut self) {
++        self.frames.truncate(usize::from(self.begun));
 +    }
 +
 +    pub(crate) fn is_empty(&self) -> bool {
@@ -1902,7 +1904,7 @@ diff --git a/kyproto/src/pictures.rs b/kyproto/src/pictures.rs
 new file mode 100644
 --- /dev/null
 +++ b/kyproto/src/pictures.rs
-@@ -0,0 +1,406 @@
+@@ -0,0 +1,430 @@
 +// Project Kyber: pictures.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -1935,9 +1937,9 @@ new file mode 100644
 +};
 +use crate::router::KyChannelSend;
 +use crate::runtime::{self, Duration, Instant};
-+use crate::task::Task;
 +
 +use std::collections::VecDeque;
++use std::sync::atomic::{AtomicBool, Ordering};
 +
 +use bytes::{Buf, Bytes};
 +use kymux_util::*;
@@ -2184,13 +2186,27 @@ new file mode 100644
 +/// skipped them.
 +pub(crate) struct StreamPicture {
 +    shared: KyArc<StreamShared>,
-+    _task: Task,
 +}
++
++/// Dropped (the display's stream stops, not always the connection): the frame
++/// begun is finished, for the viewer to read the end of the stream after a
++/// whole frame, not an error in the middle of one.
++impl Drop for StreamPicture {
++    fn drop(&mut self) {
++        self.shared.closed.store(true, Ordering::Relaxed);
++        self.shared.waits.notify_one();
++        self.shared.pictures.acks.notify_waiters();
++    }
++}
++
++/// Longest it takes to finish it: a path that no longer answers is not waited for.
++const LAST_FRAME: Duration = Duration::from_secs(1);
 +
 +struct StreamShared {
 +    pictures: KyArc<Pictures>,
 +    state: Mutex<StreamState>,
 +    waits: Notify,
++    closed: AtomicBool,
 +}
 +
 +struct StreamState {
@@ -2215,9 +2231,11 @@ new file mode 100644
 +                failed: None,
 +            }),
 +            waits: Notify::new(),
++            closed: AtomicBool::new(false),
 +        });
 +        let task = shared.clone();
-+        Self { shared, _task: Task::spawn_task(async move { task.run().await }, "stream picture") }
++        runtime::spawn(async move { task.run().await });
++        Self { shared }
 +    }
 +
 +    /// Something else than a frame (codec, parameter sets), in its place.
@@ -2255,9 +2273,17 @@ new file mode 100644
 +
 +impl StreamShared {
 +    async fn run(&self) {
-+        loop {
++        let mut closed: Option<Instant> = None;
++        while closed.is_none() {
 +            self.waits.notified().await;
 +            loop {
++                if closed.is_none() && self.closed.load(Ordering::Relaxed) {
++                    closed = Some(Instant::now());
++                    self.state.lock().await.queue.finish();
++                }
++                if closed.is_some_and(|t| t.elapsed() > LAST_FRAME) {
++                    return;
++                }
 +                // Made before the look, not to miss what comes meanwhile.
 +                let ack = self.pictures.acks.notified();
 +                let mut state = self.state.lock().await;
@@ -2398,6 +2424,101 @@ diff --git a/kyproto/src/feedback/mod.rs b/kyproto/src/feedback/mod.rs
      fn losses_out_of_order_are_all_handled_once() {
          let mut st = host_state();
          // Lost(3) lost: the report repeats [3, 4] after Lost(4).
+diff --git a/kyproto/src/feedback/loopback.rs b/kyproto/src/feedback/loopback.rs
+--- a/kyproto/src/feedback/loopback.rs
++++ b/kyproto/src/feedback/loopback.rs
+@@ -60,10 +60,13 @@
+ }
+ 
+ fn stream() -> (SendStream, RecvStream) {
+-    let (a, b) = tokio::io::duplex(1 << 20);
++    let (a, b) = tokio::io::duplex(STREAM);
+     (SendStream::new(Writer(a)), RecvStream::new(Reader(b)))
+ }
+ 
++/// What a stream holds between the two sides.
++const STREAM: usize = 1 << 20;
++
+ /// One side of the in-memory connection. Datagrams this side sends are
+ /// dropped when `drop(n)` says so (n: their rank, from 0).
+ #[derive(Debug)]
+@@ -292,4 +295,76 @@
+     }
+     let media_n = counter.await.unwrap();
+     assert!(media_n < 201 && media_n >= 186, "{media_n}");
++}
++
++/// KyberNow (0101): the Station's reliable transport over a stream the viewer
++/// does not read for a while, with the viewer's own reader (unchanged).
++async fn reliable() -> (Connection, Connection, kymux_types::ProtocolSend<AVPacket>, kymux_types::ProtocolRecv<AVPacket>) {
++    let (a, b) = pair(0);
++    let a = a.with_flow(std::sync::Arc::new(kynet::flow::Flow::default()));
++    let (station, viewer) = tokio::join!(Connection::accept(a), Connection::connect(b));
++    let (station, viewer) = (station.unwrap(), viewer.unwrap());
++    let (id, out) = station.register_video_endpoint(VideoProtocol::Reliable).await.unwrap();
++    let inp = viewer.connect_video_endpoint(id, VideoProtocol::Reliable).unwrap();
++    let (out, inp) = tokio::join!(out.ready(), inp.ready());
++    (station, viewer, out.unwrap(), inp.unwrap())
++}
++
++/// The pts of a frame received whole.
++fn whole(packet: AVPacket) -> Option<u64> {
++    let AVPacket::Media(packet) = packet else { return None };
++    if packet.header.is_config {
++        return None;
++    }
++    let pts = packet.header.pts;
++    assert!(packet.payload.iter().all(|&b| b == (pts % 251) as u8), "frame {pts} damaged");
++    Some(pts)
+ }
++
++#[tokio::test]
++async fn a_stream_that_is_not_read_skips_whole_frames() {
++    let (station, _viewer, mut out, mut inp) = reliable().await;
++    let mut skips = station.picture_skips();
++    out.send(codec(0)).await.unwrap();
++    out.send(config()).await.unwrap();
++    // 100 KB per image, 1 MiB held by the stream: full after ten.
++    let mut last_key = 0;
++    for pts in 0..60 {
++        let key = pts == 0 || skips.try_recv().is_ok();
++        if key {
++            last_key = pts;
++        }
++        tokio::time::timeout(Duration::from_millis(500), out.send(media(pts, key, 100_000)))
++            .await
++            .expect("the encoder is never held back")
++            .unwrap();
++        tokio::time::sleep(Duration::from_millis(10)).await;
++    }
++    assert!(last_key > 0, "frames were skipped, and the repair came");
++    let mut got = vec![];
++    while let Ok(Ok(Some(packet))) = tokio::time::timeout(Duration::from_millis(300), inp.recv()).await {
++        got.extend(whole(packet));
++    }
++    assert!((12..40).contains(&got.len()), "{got:?}");
++    assert!(got.windows(2).all(|w| w[0] < w[1]), "in order: {got:?}");
++    assert!(got.contains(&last_key), "the repair is not skipped: {last_key} in {got:?}");
++}
++
++#[tokio::test]
++async fn a_stream_that_stops_ends_after_a_whole_frame() {
++    let (_station, _viewer, mut out, mut inp) = reliable().await;
++    out.send(codec(0)).await.unwrap();
++    for pts in 0..20 {
++        out.send(media(pts, pts == 0, 150_000)).await.unwrap();
++    }
++    drop(out);
++    let mut got = vec![];
++    loop {
++        match tokio::time::timeout(Duration::from_secs(2), inp.recv()).await.expect("the end comes") {
++            Ok(Some(packet)) => got.extend(whole(packet)),
++            Ok(None) => break,
++            Err(err) => panic!("cut in the middle of a frame: {err}"),
++        }
++    }
++    assert!((6..20).contains(&got.len()), "what had begun, not the rest: {got:?}");
++}
 diff --git a/kyproto/src/protocol/mod.rs b/kyproto/src/protocol/mod.rs
 --- a/kyproto/src/protocol/mod.rs
 +++ b/kyproto/src/protocol/mod.rs

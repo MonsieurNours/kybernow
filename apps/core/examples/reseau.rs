@@ -11,8 +11,11 @@
 //! Le retard est compté au-dessus du plus court de la session : l'arrivée d'un
 //! paquet moins son heure de capture, rapportée au minimum. Il dit ce que le
 //! réseau et les files ajoutent, sans horloge commune. À lancer avec un écran
-//! qui bouge ; les cinq premières secondes ne comptent pas.
+//! qui bouge ; les cinq premières secondes ne comptent pas. `KN_FLUX=<fichier>` :
+//! ce que le décodeur aurait reçu (H.264), pour comparer la dernière image à
+//! l'écran.
 
+use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -69,9 +72,18 @@ struct Image(Arc<App>, Mutex<Decoder>);
 
 #[derive(Default)]
 struct Decoder {
+    file: Option<std::fs::File>,
     gate: ResumeGate,
     /// Il attend une image clé, ou une qui répare.
     waits: bool,
+}
+
+impl Decoder {
+    fn write(&mut self, data: &[u8]) {
+        if let Some(file) = &mut self.file {
+            let _ = file.write_all(data);
+        }
+    }
 }
 
 impl PacketHandler for Image {
@@ -83,12 +95,14 @@ impl PacketHandler for Image {
                 image.holes += 1;
                 decoder.waits = true;
             }
-            Packet::Media { is_config: false, is_key, pts, data, resume } => {
+            Packet::Media { is_config: true, data, .. } => decoder.write(data),
+            Packet::Media { is_key, pts, data, resume, .. } => {
                 image.bytes += data.len();
                 image.keys += u32::from(is_key);
                 if is_key || !decoder.waits || decoder.gate.resumes(resume) {
                     decoder.waits = false;
                     decoder.gate.fed(pts);
+                    decoder.write(data);
                     image.packets.push((now_micros(), pts as i64));
                     drop(image);
                     if let Some(s) = self.0.session.lock().unwrap().upgrade() {
@@ -128,7 +142,8 @@ impl Platform for Shared {
         handle
     }
     fn video_handler(&self) -> Arc<dyn PacketHandler> {
-        Arc::new(Image(self.0.clone(), Mutex::default()))
+        let file = std::env::var("KN_FLUX").ok().and_then(|f| std::fs::File::create(f).ok());
+        Arc::new(Image(self.0.clone(), Mutex::new(Decoder { file, ..Decoder::default() })))
     }
     fn audio_handler(&self) -> Option<Arc<dyn PacketHandler>> {
         Some(Arc::new(Sound(self.0.clone())))
