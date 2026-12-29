@@ -190,7 +190,7 @@ enum VitrineSessions {
         case "session.fenetre.image": s.size = CGSize(width: 853, height: 533)
         case "session.fenetre.taille":
             // La maquette tire la fenêtre jusqu'à 930 × 460 points.
-            s.size = CGSize(width: 930, height: 460); s.tag = "1860\u{A0}×\u{A0}920"
+            s.size = CGSize(width: 930, height: 460); s.stretchedFrom = CGSize(width: 853, height: 533); s.tag = "1860\u{A0}×\u{A0}920"
             s.notice = AnyView(SessionNotice(icon: .displays, title: t("taille.matchTheDisplayToThis"), text: t("taille.theGameChangesResolutionIt"),
                                              actions: [NoticeAction("no", t("taille.keep")) {}, NoticeAction("yes", t("taille.match"), primary: true) {}], room: 930))
         case "session.bureau.souris": notice(.commandes, t("mouse.gameMouse"))
@@ -457,6 +457,8 @@ struct VitrineMove: View {
 struct VitrineSession: View {
     var picture: CGImage?
     var size = CGSize(width: 1280, height: 800)
+    /// La taille de la fenêtre avant le geste.
+    var stretchedFrom: CGSize?
     var tint: KN.Tint = .spectre
     var facts: SessionBarFacts?
     var open: SessionBarPart?
@@ -481,7 +483,12 @@ struct VitrineSession: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            if let picture { Image(decorative: picture, scale: 2).resizable().aspectRatio(contentMode: .fill).frame(width: size.width, height: size.height).clipped() }
+            if let picture {
+                // Pendant le geste, la dernière image s'étire avec la fenêtre.
+                let was = stretchedFrom ?? size
+                Image(decorative: picture, scale: 2).resizable().aspectRatio(contentMode: .fill).frame(width: was.width, height: was.height).clipped()
+                    .scaleEffect(x: size.width / was.width, y: size.height / was.height).frame(width: size.width, height: size.height)
+            }
             if let signals { SessionSignals(facts: signals).padding(14).frame(maxWidth: .infinity, alignment: .leading) }
             if let cut { SessionCut(split: cut, still: true) }
             if let dialog { dialog.frame(maxHeight: .infinity) }
