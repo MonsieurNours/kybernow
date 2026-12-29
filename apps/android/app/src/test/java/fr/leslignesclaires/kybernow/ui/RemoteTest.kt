@@ -230,4 +230,120 @@ class RemoteTest {
     fun avis_des_stations() = overPage(null, returns = true) {
         if (open) StationNoticePanel(StationNotice("0.90", listOf(NoticeEntry("a", "Atelier", "0.90"), NoticeEntry("b", "Studio", "0.90"))), emptyMap(), StationNoticeActions({ _, _ -> acted++ }, { acted++ }, {}))
     }
+
+    /** Une console éteinte : « Jouer » est grisé, le focus va à « Réglages » ; au bord des boutons, il ne bouge pas. */
+    @Test
+    fun accueil_bouton_principal_grise() {
+        val items = List(2) { i -> StageItem("$i", "Console $i", "PS5", state = "Hors ligne", primary = StageAct("Jouer", enabled = false) {}, second = StageAct("Réglages") {}) }
+        tv { TvHome(items, 0, StageActions(go = { went = it }), null) }
+        assertEquals("Réglages", at("ouverture"))
+        press(Key.DirectionLeft); assertEquals("Réglages", at("à gauche"))
+        press(Key.DirectionRight); assertEquals("Réglages", at("à droite"))
+        press(Key.DirectionUp)
+        repeat(5) { press(Key.DirectionLeft) }
+        assertTrue(at("en haut à gauche"), at("en haut à gauche").startsWith("Ajouter"))
+    }
+
+    /** Le test Auto s'ouvre sans avis des Stations, et l'avis sans test. */
+    @Test
+    fun test_auto_sans_avis_des_stations() {
+        var shown by mutableStateOf<AutoTestState?>(AutoTestState("a", "Atelier", steps))
+        var notice by mutableStateOf<StationNotice?>(null)
+        tv { TvButton("Dessous", { under++ }); OverPages(notice, emptyMap(), StationNoticeActions({ _, _ -> }, {}, {}), shown, { AutoTestActions({}, { cancelled++ }, {}) }, live = false) }
+        assertEquals("Annuler", at("test"))
+        press(Key.DirectionCenter)
+        assertEquals(1, cancelled)
+        shown = null
+        notice = StationNotice("0.90", listOf(NoticeEntry("a", "Atelier", "0.90")))
+        rule.waitForIdle()
+        assertTrue(at("avis"), at("avis") != "Dessous")
+        assertEquals(0, under)
+    }
+
+    /** Ouvert puis fermé avec le focus sur « Vos autres ordinateurs » : Haut et Retour remontent toujours la page. */
+    @Test
+    fun avis_ferme_sur_les_autres_ordinateurs() {
+        val items = List(4) { i -> StageItem("$i", "Ordinateur $i", "Windows 11 Pro", state = "En ligne", primary = StageAct("Se connecter") {}, second = StageAct("Votre ordinateur") {}) }
+        tv {
+            TvHome(items, 0, StageActions(go = { went = it }), null)
+            ReturnsFocus(open)
+            if (open) StationNoticePanel(StationNotice("0.90", listOf(NoticeEntry("a", "Atelier", "0.90"))), emptyMap(), StationNoticeActions({ _, _ -> }, {}, {}))
+        }
+        for (leave in listOf<() -> Unit>({ press(Key.DirectionUp) }, { back() })) {
+            repeat(4) { if (!at("descente").startsWith("Ordinateur")) press(Key.DirectionDown) }
+            press(Key.DirectionRight)
+            val from = at("en bas")
+            assertTrue(from, from.startsWith("Ordinateur"))
+            open = true
+            rule.waitForIdle()
+            assertTrue("l'avis a le focus", !at("avis").startsWith("Ordinateur"))
+            open = false
+            rule.waitForIdle()
+            assertEquals("fermé, le focus revient", from, at("avis fermé"))
+            leave()
+            assertTrue("la page remonte : ${at("en haut")}", !at("en haut").startsWith("Ordinateur"))
+        }
+    }
+
+    // Le lecteur d'écran
+
+    /** TalkBack atteint-il ce texte ? Android ne reçoit pas ce qu'une surface recouvre. */
+    private fun read(text: String): Boolean {
+        val nodes = rule.onAllNodes(androidx.compose.ui.test.hasText(text), useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue("« $text » est à l'écran", nodes.isNotEmpty())
+        return nodes.any { n -> generateSequence(n) { it.parent }.any { it.parent != null && (it.root as androidx.compose.ui.platform.ViewRootForTest).view.accessibilityNodeProvider.createAccessibilityNodeInfo(it.id)?.let { i -> text in "${i.text} ${i.contentDescription}" } == true } }
+    }
+
+    private fun covers(form: FormFactor) {
+        rule.setContent {
+            KnTheme(form, motion = false) { AppFrame(form, Appearance.DARK) { Box(Modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Column { for (i in 1..12) fr.leslignesclaires.kybernow.ui.cristal.KButton("Dessous $i", {}) }
+                if (open) StationNoticePanel(StationNotice("0.90", listOf(NoticeEntry("a", "Atelier", "0.90"))), emptyMap(), StationNoticeActions({ _, _ -> }, {}, {}))
+            } } }
+        }
+        rule.waitForIdle()
+        assertTrue("sans avis, la page se lit", read("Dessous 1"))
+        open = true
+        rule.waitForIdle()
+        for (i in 1..12) assertTrue("« Dessous $i » se lit sous l'avis", !read("Dessous $i"))
+        assertTrue("l'avis se lit", read("Plus tard"))
+    }
+
+    @Test fun lecteur_d_ecran_avis_tele() = covers(FormFactor.TV)
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-mdpi") fun lecteur_d_ecran_avis_tablette() = covers(FormFactor.TABLET)
+    @Test @Config(qualifiers = "fr-w412dp-h915dp-port-xhdpi") fun lecteur_d_ecran_avis_telephone() = covers(FormFactor.PHONE)
+
+    // Au doigt, puis au clavier
+
+    private fun fingerThenKeys(main: String, window: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+        lateinit var input: androidx.compose.ui.input.InputModeManager
+        rule.setContent {
+            input = LocalInputModeManager.current
+            KnTheme(FormFactor.PHONE, motion = false) { AppFrame(FormFactor.PHONE, Appearance.DARK) { Box(Modifier.fillMaxSize()) {
+                androidx.compose.foundation.layout.Column { for (i in 1..4) fr.leslignesclaires.kybernow.ui.cristal.KButton("Dessous $i", { under++ }) }
+                window()
+            } } }
+        }
+        rule.waitForIdle()
+        assertEquals("au doigt d'abord", InputMode.Touch, input.inputMode)
+        open = true
+        rule.waitForIdle()
+        rule.runOnUiThread { input.requestInputMode(InputMode.Keyboard) }
+        rule.waitForIdle()
+        assertEquals("au clavier, le bouton principal a le focus", main, at("clavier"))
+        for (k in listOf(Key.Tab, Key.DirectionDown, Key.Tab, Key.DirectionUp, Key.DirectionUp, Key.DirectionUp)) {
+            press(k)
+            assertTrue("$k : le focus est sorti, ${at("feuille")}", !at("feuille").startsWith("Dessous"))
+        }
+        assertEquals(0, under)
+    }
+
+    @Test @Config(qualifiers = "fr-w412dp-h915dp-port-xhdpi")
+    fun feuille_au_doigt_puis_au_clavier() = fingerThenKeys("Un") { ActionMenu(open, "Menu", "x", listOf(MenuEntry("Un", null) {}, MenuEntry("Deux", null) {}), Form.Phone, { open = false }) }
+
+    @Test @Config(qualifiers = "fr-w412dp-h915dp-port-xhdpi")
+    fun dialogue_au_doigt_puis_au_clavier() = fingerThenKeys("Oui") { Dialog(open, "Question", { open = false }, Form.Phone, lead = "Une phrase.", acts = listOf(JourneyAct("Oui", Kind.Primary) {}, JourneyAct("Non") {})) }
+
+    @Test @Config(qualifiers = "fr-w412dp-h915dp-port-xhdpi")
+    fun fenetre_sans_bouton_principal_au_clavier() = fingerThenKeys("Seul") { Dialog(open, "Question", { open = false }, Form.Phone) { fr.leslignesclaires.kybernow.ui.cristal.KButton("Seul", {}) } }
 }

@@ -247,6 +247,7 @@
 		F9483F4C9D2AEE02F8687649 /* CrystalBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5B8B611AFA84D1464119DE2 /* CrystalBlockView.swift */; };
 		F948F3A6F51E9DAF681F542B /* Archivo-wdth-wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 2818F78F98BB9411EFA6DCC9 /* Archivo-wdth-wght.ttf */; };
 		FA5DA73B22DA56C6C5658847 /* HomeRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAEC48ADA0D339AB302C807A /* HomeRules.swift */; };
+		FAC7C8BD54BE45E760417460 /* PadTraits.swift in Sources */ = {isa = PBXBuildFile; fileRef = F60534830EC407E230C73995 /* PadTraits.swift */; };
 		FB877C0A30DB14192EF203A4 /* VideoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64DA3D036216DDE52A215AB /* VideoRenderer.swift */; };
 		FBD75728DEE3B6F7452B074C /* RelayCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33BFA98ADC8A49589A10B603 /* RelayCore.swift */; };
 		FBDB346D99F1EDA2A3F86258 /* ShareCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC436DE0AD11DE6B0C09E612 /* ShareCore.swift */; };
@@ -521,6 +522,7 @@
 		F0FC01552ACFFE060EB414DC /* OFL.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = OFL.txt; sourceTree = "<group>"; };
 		F1C443DAC93EC079C1684794 /* Welcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Welcome.swift; sourceTree = "<group>"; };
 		F5209938CBDB61B7A681C9DB /* Platform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Platform.swift; sourceTree = "<group>"; };
+		F60534830EC407E230C73995 /* PadTraits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadTraits.swift; sourceTree = "<group>"; };
 		F6220CC03047D04B419F8D42 /* Stage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stage.swift; sourceTree = "<group>"; };
 		F6252F747ADD2695330E7860 /* ScreenPadLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenPadLogic.swift; sourceTree = "<group>"; };
 		F77998A9ABC66951B347F9AF /* exemple-jeu.webp */ = {isa = PBXFileReference; path = "exemple-jeu.webp"; sourceTree = "<group>"; };
@@ -735,6 +737,7 @@
 				87E8B27E96302CC1E18EB72E /* GamepadBridge.swift */,
 				62BC5E83B7193B1F27746462 /* KeyboardMouse.swift */,
 				90C6C805EDA4B6095D33A5AD /* MetalSurface.swift */,
+				F60534830EC407E230C73995 /* PadTraits.swift */,
 			);
 			name = KyberKitTV;
 			path = ../tvos/KyberKitTV;
@@ -1345,6 +1348,7 @@
 				19E6B33FA39328971210BB37 /* MetalSurface.swift in Sources */,
 				A4777A2E8077EAC8EB57D8C2 /* MicUI.swift in Sources */,
 				C658D13F1CD015225C4EFD89 /* Motion.swift in Sources */,
+				FAC7C8BD54BE45E760417460 /* PadTraits.swift in Sources */,
 				3AF2A47B1780A6EF38E902EF /* PlayStationCore.swift in Sources */,
 				EFBB54B2A3267D21FD5F7228 /* PlayStationKeyMouse.swift in Sources */,
 				A30BEBCD8731CC7892BFB4C1 /* PlayStationPart.swift in Sources */,

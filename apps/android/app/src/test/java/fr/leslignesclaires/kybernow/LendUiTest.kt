@@ -55,7 +55,6 @@ import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.home.FriendHero
 import fr.leslignesclaires.kybernow.ui.home.EndedPage
 import fr.leslignesclaires.kybernow.ui.home.LentHome
-import fr.leslignesclaires.kybernow.ui.share.JoinContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -541,22 +540,5 @@ class LendUiTest {
         rule.onNodeWithText("Reprise dans", substring = true).assertExists()
         rule.onNodeWithText("Reprendre tout de suite").performClick()
         assertEquals(listOf(true), taken)
-    }
-
-    // MARK: - Rejoindre avec un code de prêt
-
-    @Test
-    fun aLendCode_waitsForTheHostByName() {
-        var cancelled = 0
-        show(FormFactor.PHONE) { JoinContent(null, false, "Léa", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }, waiting = true, onCancel = { cancelled++ }, waitingFor = "Matthieu") }
-        rule.onNodeWithText("En attente de Matthieu…").assertExists()
-        rule.onNodeWithText("Annuler").performClick()
-        assertEquals(1, cancelled)
-    }
-
-    @Test
-    fun aLendCode_preparesTheComputer() {
-        show(FormFactor.PHONE) { JoinContent(null, false, "Léa", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }, preparing = true) }
-        rule.onNodeWithText("Préparation de l'ordinateur").assertExists()
     }
 }

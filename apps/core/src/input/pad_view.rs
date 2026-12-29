@@ -63,6 +63,21 @@ impl PadView {
         [Self::Auto, Self::DualSense, Self::Xbox, Self::AsIs].into_iter().find(|v| v.key() == key)
     }
 
+    /// Le réglage d'avant la 0.90, repris une fois. « Xbox 360 » était d'office :
+    /// presque personne ne l'avait choisi, il devient « Auto ». « Fidèle » était
+    /// un choix : il reste, et une manette PlayStation garde sa forme même sous
+    /// Windows sans pilote, où « Auto » en ferait une Xbox.
+    pub fn from_former(xbox360: bool) -> Self {
+        if xbox360 { Self::Auto } else { Self::AsIs }
+    }
+
+    /// Le choix à cocher parmi les trois : « Fidèle » se montre comme
+    /// « DualSense », ce qu'il donne à une manette PlayStation, jusqu'à ce que
+    /// la personne choisisse.
+    pub fn shown(self) -> Self {
+        if self == Self::AsIs { Self::DualSense } else { self }
+    }
+
     /// La manette à annoncer. `dualsense` : l'ordinateur sait créer une
     /// DualSense.
     pub fn ids(self, real: PadIds, dualsense: bool) -> PadIds {
@@ -94,7 +109,7 @@ pub struct PadChoice {
 }
 
 impl PadChoice {
-    /// Pour les apps et les ponts : `{view, dualsense, pads: [{id, seen,
+    /// Pour les apps et les ponts (`view` : `auto`, `dualsense` ou `xbox`, [`PadView::shown`]) : `{view, dualsense, pads: [{id, seen,
     /// features: [{key, works, why}]}]}`. `seen` : `xbox`, `dualshock4`,
     /// `dualsense` ou `null` (une Station d'avant, qui ne le dit pas). Dans
     /// `features`, ce que la manette a, dans l'ordre des écrans ; `why` quand
@@ -129,7 +144,7 @@ impl PadChoice {
                 serde_json::json!({ "id": p.id, "seen": seen, "features": features })
             })
             .collect();
-        serde_json::json!({ "view": self.view.key(), "dualsense": self.dualsense, "pads": pads })
+        serde_json::json!({ "view": self.view.shown().key(), "dualsense": self.dualsense, "pads": pads })
     }
 }
 
@@ -244,6 +259,18 @@ mod tests {
         assert_eq!(ui["pads"][0]["features"][1], serde_json::json!({"key": "adaptiveTriggers", "works": false, "why": "computer"}));
         assert_eq!(ui["pads"][1]["features"][0]["why"], "xbox");
         assert_eq!(ui["pads"][2], serde_json::json!({"id": 2, "seen": null, "features": []}));
+    }
+
+    #[test]
+    fn reprise_du_reglage_d_avant() {
+        // « Xbox 360 », d'office : la DualSense passe là où l'ordinateur sait.
+        assert_eq!(PadView::from_former(true).ids(DS5, true), DS5);
+        assert_eq!(PadView::from_former(true).ids(DS5, false), XBOX);
+        // « Fidèle » : toujours une PlayStation, et une Xbox reste une Xbox.
+        let kept = PadView::from_former(false);
+        assert_eq!((kept.ids(DS5, false), kept.ids(SERIES, true)), (DS5, SERIES));
+        assert_eq!(PadView::parse(kept.key()), Some(kept), "gardé tel quel d'un lancement à l'autre");
+        assert_eq!([kept, PadView::Auto, PadView::Xbox].map(|v| v.shown().key()), ["dualsense", "auto", "xbox"]);
     }
 
     #[test]
