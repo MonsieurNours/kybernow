@@ -181,6 +181,8 @@ struct RootStage: View {
         #endif
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         .onAppear { app.stageAppeared() }
+        // Un parcours avance : la scène le suit.
+        .onReceive(app.journey.objectWillChange) { _ in app.objectWillChange.send() }
     }
 
     private var dark: Bool { scheme == .dark }
@@ -219,6 +221,7 @@ struct TouchPages: View {
             if let v = app.vitrine { StagePageView(page: v.page, titles: v.titles, layout: layout, stage: stage).knTheme(board.tint, overPicture: picture) }
             #endif
             HomeMenus(app: app, layout: layout).knTheme(board.tint)
+            if app.session == nil { HomeDialogs(app: app, found: found).environment(\.touchLayout, layout).knTheme(board.tint) }
             PanelLayer(app: app, layout: layout).knTheme(board.tint)
             NoticeLayer(app: app, layout: layout).knTheme(board.tint)
         }

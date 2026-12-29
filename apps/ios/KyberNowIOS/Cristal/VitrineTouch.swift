@@ -134,7 +134,6 @@ enum TouchVitrine {
             return 500
         }
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
-<<<<<<< HEAD
         if full.hasPrefix("session.") {
             app.vitrineSession = TouchVitrineSession.scene(full, d)
             return app.vitrineSession == nil ? nil : 500
@@ -142,10 +141,9 @@ enum TouchVitrine {
         if full.hasPrefix("phoneset.") {
             app.vitrineSettings = TouchVitrineSettings.scene(full, d)
             return app.vitrineSettings == nil ? nil : 700
-=======
+        }
         if !phone, id.hasPrefix("bienvenue.m") {
             app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(station: StationInfo(version: "0.90", updateAvailable: true, updateVersion: "0.91", installable: true, requiresSetup: false))), for: d.id("studio"))
->>>>>>> claude/refonte-ios-2d07f9
         }
         switch id {
         case "phone.accueil", "bienvenue.h": break

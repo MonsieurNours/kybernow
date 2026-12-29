@@ -304,7 +304,7 @@ struct ComputerSettings: View {
         if live != nil { return share(live, .lend) }
         app.settingsPage = nil
         app.selected = host.id
-        app.show(String(localized: "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre."))
+        app.lending = host
     }
 
     private func share(_ live: SessionController?, _ tab: SharingFacts.Tab) {

@@ -10,25 +10,11 @@ import SwiftUI
 @MainActor
 final class AppModel: ObservableObject {
     enum Sheet: Identifiable, Equatable {
-        case addHost(Candidate?)
-        /// KyberNow Share : « Rejoindre avec un code » (le lien `kybernow://join` qui l'ouvre, s'il y en a un).
-        case join(ShareJoinLink?)
-        /// Le lecteur de QR code, ouvert d'emblée.
-        case scan
-        /// Prêter l'ordinateur : le lien d'invitation d'un ami (`kybernow://borrow`).
-        case invite(LendInvite)
-        /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
-        case borrowPassword(UUID)
         /// « Réglages de {nom} » d'une console PlayStation.
         case consoleSettings(UUID)
 
         var id: String {
             switch self {
-            case .addHost: return "add"
-            case .scan: return "scan"
-            case .join: return "join"
-            case let .invite(invite): return "invite-\(invite.id)"
-            case let .borrowPassword(id): return "borrow-\(id)"
             case let .consoleSettings(id): return "console-\(id)"
             }
         }
@@ -36,6 +22,17 @@ final class AppModel: ObservableObject {
 
     /// Fiche par-dessus l'accueil.
     @Published var sheet: Sheet?
+    /// Les premiers pas : ajouter, rejoindre, un compte (Cristal/TouchJourney.swift).
+    let journey = JourneyModel()
+    /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
+    @Published var borrowPassword: BorrowedComputer?
+    /// « Prêter {ordinateur} », depuis l'accueil ou les réglages.
+    @Published var lending: Host? { didSet { if let h = lending, h.id != oldValue?.id { prepareLend(h) } } }
+    @Published var lendModel: LendHostModel?
+    @Published var lendApps: [LendAllowed.App] = []
+    #if DEBUG
+    var demoLendError: String?
+    #endif
     /// Les réglages, une page par-dessus l'accueil ou la session (Cristal/SettingsDesk.swift).
     @Published var settingsPage: SettingsPage? {
         // Ouverts pendant une session : elle prend ce qui a changé.
@@ -135,6 +132,7 @@ final class AppModel: ObservableObject {
         playstation = PlayStationStore(demo: demo)
         // L'écran du test du profil Auto : celui de l'appareil (« Comme cet écran »).
         autoTest = AutoTestModel(store: store)
+        defer { journey.app = self }
         autoTest.screen = { _ in DeviceDisplay.native() }
         borrowed.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         playstation.attach(hosts: store)
@@ -259,8 +257,8 @@ final class AppModel: ObservableObject {
         // `-demoWaking YES` : le réveil de l'ordinateur choisi, déjà lancé.
         if UserDefaults.standard.bool(forKey: "demoWaking"), let host = selectedHost { store.wake(host) }
         switch UserDefaults.standard.string(forKey: "screen") {
-        case "add": sheet = .addHost(nil)
-        case "join": sheet = .join(nil)
+        case "add": add()
+        case "join": join()
         case "guest":
             // `-screen guest -demoRole spectator|player|kbm|player_kbm` : la session d'un invité, sans Station.
             launched = true
@@ -272,7 +270,7 @@ final class AppModel: ObservableObject {
             openBorrowSession(BorrowSource(target: target, credentials: .code("482915"), name: "Camille", hostHint: "Matthieu"))
         case "watch": if let id = selectedHost?.id { watch(id) }
         case "invite":
-            if let invite = Lend.parseInvite("kybernow://borrow?host=192.168.1.30&port=37462&fp=sha256:ab12&login=camille") { sheet = .invite(invite) }
+            if let invite = Lend.parseInvite("kybernow://borrow?host=192.168.1.30&port=37462&fp=sha256:ab12&login=camille") { journey.open(invite) }
         case "app": settingsPage = .app(nil)
         // `-screen psSession -demoPlayStation YES -psDemo bar|padbar|stats|keyboard|pad|connecting|ended` :
         // une partie sur console, sans console (une mire).
@@ -484,7 +482,7 @@ final class AppModel: ObservableObject {
     func borrow(_ computer: BorrowedComputer) {
         guard session == nil, let target = computer.target else { return }
         guard let password = borrowed.password(for: computer) else {
-            sheet = .borrowPassword(computer.id)
+            borrowPassword = computer
             return
         }
         selected = computer.id
@@ -520,22 +518,10 @@ final class AppModel: ObservableObject {
         controller.start()
     }
 
-    /// Un QR code ou un lien d'invitation lu dans la fenêtre d'ajout : l'ajout de l'ordinateur prêté prend sa place.
-    func invite(fromAddSheet invite: LendInvite) {
-        sheet = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.sheet = .invite(invite) }
-    }
-
     /// « Retirer » un ordinateur prêté de cet appareil (après la confirmation de l'accueil).
     func removeBorrowed(_ computer: BorrowedComputer) {
         borrowed.remove(computer)
         if selected == computer.id { selected = store.ordered.first?.id ?? borrowed.computers.first?.id }
-    }
-
-    /// Un QR code ou un lien de partage lu dans la fenêtre d'ajout : l'écran « Rejoindre » prend sa place.
-    func join(fromAddSheet link: ShareJoinLink) {
-        sheet = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.sheet = .join(link) }
     }
 
     /// kybernow://adresse:port?name=…&fp=… (QR code ou lien d'Admin,
@@ -544,9 +530,9 @@ final class AppModel: ObservableObject {
     func open(_ url: URL) {
         guard session == nil, let kind = LinkKind.parse(url.absoluteString) else { return }
         guard case let .computer(candidate) = kind else {
-            if case let .join(link) = kind { sheet = .join(link) }
+            if case let .join(link) = kind { join(link: link) }
             // kybernow://borrow?… : un ami prête son ordinateur ; illisible, on le dit.
-            if case let .borrow(invite) = kind { sheet = .invite(invite) }
+            if case let .borrow(invite) = kind { journey.open(invite) }
             if case .badInvite = kind { show(LendText.badInvite) }
             return
         }
@@ -554,7 +540,7 @@ final class AppModel: ObservableObject {
             show(String(localized: "\(candidate.name) est déjà dans vos ordinateurs"))
             return
         }
-        sheet = .addHost(candidate)
+        journey.open(candidate)
     }
 
     /// Les avis des consoles PlayStation (comme le Mac : `warning`, sans effet ici).

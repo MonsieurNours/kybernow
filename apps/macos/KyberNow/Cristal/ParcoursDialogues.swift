@@ -11,7 +11,9 @@ struct HomeDialogs: View {
     @ObservedObject var app: AppModel
     @ObservedObject var store: HostStore
     @ObservedObject var welcome: WelcomeStore
+    #if os(macOS)
     @ObservedObject private var updates = UpdateChannels.shared
+    #endif
     @State private var awayName = ""
     @State private var notice: StationNotice?
     @Environment(\.kn) private var kn
@@ -24,7 +26,9 @@ struct HomeDialogs: View {
     var body: some View {
         away
         stations
+        #if os(macOS)
         ready
+        #endif
         LendDialogs(app: app, found: found)
     }
 
@@ -87,6 +91,7 @@ struct HomeDialogs: View {
         store.ordered.filter { h in store.status[h.id]?.online == false && !n.lines.contains { $0.hostID == h.id } }
     }
 
+    #if os(macOS)
     // MARK: L'app
 
     private var ready: some View {
@@ -115,6 +120,7 @@ struct HomeDialogs: View {
             .padding(.top, 26 * u).knItem()
         }
     }
+    #endif
 }
 
 private struct StationLine: View {

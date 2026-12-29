@@ -40,12 +40,12 @@ struct LendAskActions: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        HStack(spacing: 10 * u) {
+        DialogActions {
             KNButton(lend(request.slot ? "gotIt" : "accept"), kind: .primary, size: .large) { answer(request.slot ? nil : true) }
                 .keyboardShortcut(keys && request.slot ? .defaultAction : nil)
             KNButton(lend(request.slot ? "notThisTime" : "decline"), size: .large) { answer(false) }
         }
-        .fixedSize().padding(.top, 22 * u)
+        .padding(.top, 22 * u)
     }
 }
 

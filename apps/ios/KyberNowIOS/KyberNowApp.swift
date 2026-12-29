@@ -115,16 +115,8 @@ struct RootView: View {
         .hdrCalibrationCover(isPresented: $app.calibrating)
         // Le test du profil Auto, par-dessus l'accueil ou les réglages.
         .modifier(AutoTestPresenter(model: app.autoTest))
-        // Accueil au premier lancement, « Hors de chez vous ? » (WelcomeViews.swift).
-        .modifier(WelcomePresenter(app: app, welcome: app.welcome))
         .sheet(item: $app.sheet) { sheet in
             Group { switch sheet {
-            case let .addHost(candidate): AddHostView(link: candidate)
-            case .scan: AddHostView(link: nil, scan: true)
-            case let .join(link): JoinView(link: link)
-            case let .invite(invite): InviteView(invite: invite)
-            case let .borrowPassword(id):
-                if let computer = app.borrowed.computer(id) { BorrowPasswordView(computer: computer) }
             case let .consoleSettings(id):
                 if let console = app.playstation.console(id) { ConsoleSettingsView(console: console, store: app.playstation) }
             } }
@@ -157,9 +149,6 @@ struct RootView: View {
         .sheet(item: Binding(get: { app.playstation.pairing }, set: { app.playstation.pairing = $0 })) { target in
             PairConsoleSheet(target: target, store: app.playstation)
         }
-        // Après une mise à jour de l'app : les Stations à mettre à jour aussi
-        // (LinkUI.swift), sur l'accueil seulement.
-        .modifier(StationNoticePresenter(store: app.store, free: app.launched && app.sheet == nil && app.settingsPage == nil && !app.inSession))
         .onChange(of: app.inSession, initial: true) { _, inSession in
             // Une partie sur console se joue couchée ; un ordinateur, comme on tient l'appareil.
             Orientation.lockLandscape(app.consoleSession != nil)

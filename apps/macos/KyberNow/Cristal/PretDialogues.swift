@@ -62,6 +62,36 @@ struct LendDialogs: View {
 
 // MARK: - L'hôte
 
+extension AppModel {
+    /// La fenêtre « Prêter » s'ouvre : son code en cours, les apps permises, les demandes.
+    func prepareLend(_ host: Host) {
+        let m = LendHostModel(console: store.console(for: host)) { [store] in store.lendAvailability(of: host.id) }
+        #if DEBUG
+        m.demo = store.demo
+        #endif
+        lendModel = m
+        lendApps = []
+        guard !store.demo else { return }
+        Task {
+            await m.load()
+            // Sans session, personne d'autre ne redit la vue : le lien « hors de chez
+            // vous » d'un code neuf arrive ainsi, puis les demandes.
+            Task { [weak self, weak m] in
+                while let self, let m, lendModel === m, lending?.id == host.id {
+                    try? await Task.sleep(for: .seconds(2))
+                    if m.relay == .connecting, let view = try? await store.console(for: host)?.lendState() { store.setLend(view, for: host.id) }
+                }
+            }
+            guard let console = store.console(for: host), let data = try? await console.computer("GET", "lend", body: nil) else { return }
+            let j = RgJSON(data: data), shelf = titles.shelves[host.id]
+            var apps = j.list("apps").compactMap { a in a.text("name").map { n in LendAllowed.App(id: a.text("target") ?? n, name: n, cover: shelf?.cover(named: n)) } }
+            // Steam seulement si l'hôte le permet.
+            if j.bool("steam") == true, (store.status[host.id]?.info?.os ?? "").contains("Windows") { apps.insert(.init(id: "steam", name: "Steam", cover: nil, steam: true), at: 0) }
+            if lending?.id == host.id { lendApps = apps }
+        }
+    }
+}
+
 /// « Prêter {ordinateur} » : la durée, le compte Steam, puis le code.
 private struct LendCodeDialog: View {
     @ObservedObject var app: AppModel

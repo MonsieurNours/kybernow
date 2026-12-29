@@ -157,8 +157,13 @@ targets:
       # La session : panneaux, avis, témoins, coupure (Cristal/TouchBoard.swift les pose).
       - path: ../macos/KyberNow/Cristal/Inactif.swift
       - path: ../macos/KyberNow/Cristal/InactifRegles.swift
+      - path: ../macos/KyberNow/Cristal/Parcours.swift
+      - path: ../macos/KyberNow/Cristal/ParcoursDialogues.swift
+      - path: ../macos/KyberNow/Cristal/ParcoursModel.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
       - path: ../macos/KyberNow/Cristal/Pret.swift
+      - path: ../macos/KyberNow/Cristal/PretDialogues.swift
+      - path: ../macos/KyberNow/Cristal/PretSession.swift
       - path: ../macos/KyberNow/Cristal/ReglagesApp.swift
       - path: ../macos/KyberNow/Cristal/ReglagesDesk.swift
       - path: ../macos/KyberNow/Cristal/ReglagesImage.swift

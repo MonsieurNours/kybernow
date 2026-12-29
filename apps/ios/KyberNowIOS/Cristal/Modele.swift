@@ -69,6 +69,15 @@ extension AppModel {
 
     func connect(_ host: Host) { connect(host.id) }
     func watch(_ host: Host) { watch(host.id) }
+    enum Route { case home }
+    /// L'accueil : sur iPhone et iPad, il est toujours là, dessous.
+    var route: Route { get { .home } set {} }
+    /// Un ordinateur vient d'être ajouté.
+    func paired(_ host: Host) {
+        welcome.paired(host)
+        if welcome.pairedPending == host.id { selected = host.id }
+    }
+
     /// Un parcours, ou le premier lancement, tient la place de l'accueil.
     var journeying: Bool { session == nil && (journey.page != nil || welcome.showing && launched) }
 
@@ -77,12 +86,6 @@ extension AppModel {
     func scan() { panel = nil; journey.scan() }
     /// Une console, par son compte puis son code.
     func addConsole() { playstation.pairing = PairTarget() }
-
-    /// Le mot de passe d'un ordinateur prêté, demandé.
-    var borrowPassword: BorrowedComputer? {
-        get { nil }
-        set { if let c = newValue { sheet = .borrowPassword(c.id) } }
-    }
 
     func openSettings(_ host: Host) { settingsPage = .computer(host.id, nil) }
     func openSettings() { settingsPage = .app(nil) }
