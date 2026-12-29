@@ -508,5 +508,13 @@
     "unknown": "Ce jeu ou cette app n'est plus sur l'ordinateur.",
     "noImage": "Image introuvable.",
     "noSession": "Aucune session de cet appareil n'est ouverte."
+  },
+  "near": {
+    "notThere": "KyberNow Link n'est plus ouvert sur cet appareil.",
+    "unable": "Cet appareil ou cet ordinateur ne sait pas le faire.",
+    "busy": "Cet appareil répond déjà à une autre demande.",
+    "tooSoon": "La demande vient d'être refusée. Réessayez dans quelques secondes.",
+    "unknown": "Cette demande n'est plus en attente.",
+    "noSession": "La session n'est plus ouverte sur cet appareil."
   }
 }

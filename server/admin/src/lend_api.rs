@@ -405,6 +405,7 @@ async fn prepare(s: &AppState, loan: lend::Loan) -> bool {
     if s.share.is_open() {
         crate::share_api::close_share(s).await;
     }
+    s.near.end_all(Instant::now());
     // L'écran virtuel à la taille de l'ami, et le son.
     let screen = loan.who.screen;
     // HDR de l'ami, comme pour un hôte (docs/hdr.md), s'il est proposé.

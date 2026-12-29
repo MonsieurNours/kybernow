@@ -197,6 +197,13 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/wake", post(crate::wake_others::ask))
         .route("/api/wake/station", post(crate::wake_others::hear))
         .route("/api/wake/computers/{id}", post(crate::wake_others::ask_from_admin))
+        // Les appareils proches (docs/ecran-en-plus.md) : se présenter, demander, répondre.
+        .route("/api/stream/near", post(crate::near_api::near))
+        .route("/api/stream/near/asks", post(crate::near_api::ask))
+        .route("/api/stream/near/asks/{id}/{action}", post(crate::near_api::act))
+        .route("/api/local/near", post(crate::near_api::local_near))
+        .route("/api/local/near/asks", post(crate::near_api::local_ask))
+        .route("/api/local/near/asks/{id}", axum::routing::delete(crate::near_api::local_stop))
         .route("/api/consoles", get(crate::consoles::get))
         .route("/api/consoles/beat", post(crate::consoles::beat))
         // KyberNow Share (docs/kybernow-share.md) : l'hôte (compte de
@@ -1235,6 +1242,8 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         // Jeux et apps à l'accueil (docs/titres.md) : `null` pour qui n'en voit
         // pas, absent d'une Station d'avant. La liste : `/api/titles`.
         "titles": crate::titles::api::info(&s, &headers, via.as_ref().map(|v| &v.0)),
+        // Écran en plus, envoi (docs/ecran-en-plus.md) : `null` si la Station ne sait pas.
+        "near": crate::near_api::info(&s),
     })))
 }
 
@@ -2406,6 +2415,7 @@ pub(crate) async fn revoke_device(s: &AppState, id: &str) -> ApiResult<bool> {
     }
     // En dernier : un accès qui n'a pas pu être supprimé reste dans la liste.
     s.activity.forget(id);
+    s.near.forget(id, std::time::Instant::now());
     Ok(revoked)
 }
 

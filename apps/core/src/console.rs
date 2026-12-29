@@ -259,6 +259,10 @@ pub struct Info {
     /// rien à montrer à cet appareil. À donner à [`crate::titles::Store::sync`].
     #[serde(default, deserialize_with = "crate::titles::lenient")]
     pub titles: Option<crate::titles::TitlesInfo>,
+    /// Écran en plus, envoi d'une session (docs/ecran-en-plus.md) ; `None` :
+    /// cette Station ne sait pas, l'app ne montre rien.
+    #[serde(default)]
+    pub near: Option<crate::near::NearInfo>,
 }
 
 impl Info {
