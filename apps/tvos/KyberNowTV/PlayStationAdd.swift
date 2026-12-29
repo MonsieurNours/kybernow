@@ -71,13 +71,12 @@ struct PlayStationPane: View {
             Button(PSText.rename) { playstation.rename(a, to: newName); renaming = nil }
             Button(PSText.cancel, role: .cancel) { renaming = nil }
         }
-        .alert(removing.map { PSText.removeQuestion(playstation.name($0), consoles: playstation.consoles(of: $0).count) } ?? "",
-               isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { a in
-            Button(PSText.remove, role: .destructive) { playstation.removeAccount(a); removing = nil }
-            Button(PSText.cancel, role: .cancel) { removing = nil }
-        } message: { _ in
-            Text(PSText.removeHelp)
-        }
+        .tvAsk(removing.map { a in
+            TVQuestion(id: "remove", title: PSText.removeQuestion(playstation.name(a), consoles: playstation.consoles(of: a).count), message: PSText.removeHelp, action: PSText.remove, cancel: PSText.cancel) { yes in
+                removing = nil
+                if yes { playstation.removeAccount(a) }
+            }
+        })
     }
 
     private func accountRow(_ a: PSNAccount) -> some View {

@@ -30,6 +30,9 @@ use crate::model::{self, Shared, lock};
 use crate::panel::Panel;
 use crate::{TITLE, os};
 
+/// Deux « Toc toc » : trois secondes d'écart au moins (docs/sons.md).
+const KNOCK_APART: Duration = Duration::from_secs(3);
+
 /// Ce qui réveille la boucle.
 pub enum UserEvent {
     /// La Station a changé.
@@ -50,6 +53,8 @@ struct App {
     tray: TrayIcon,
     panel: Panel,
     toasts: os::Toasts,
+    /// Le dernier « Toc toc ».
+    knocked: Option<Instant>,
     shared: Shared,
     wake: Sender<()>,
     /// La dernière vue calculée.
@@ -103,6 +108,7 @@ pub fn run() -> Result<()> {
         tray: tray(&panel)?,
         panel,
         toasts,
+        knocked: None,
         shared,
         wake,
         view: Value::Null,
@@ -245,14 +251,22 @@ impl App {
             self.toasts.hide(gone);
         }
         let known = std::mem::replace(&mut self.notices, ids);
-        for notice in all {
-            let id = notice["id"].as_str().unwrap_or_default();
-            if known.contains(id) || (notice["once"] == true && !self.once.first(id)) || self.panel.is_visible() {
+        for mut notice in all {
+            let id = notice["id"].as_str().unwrap_or_default().to_owned();
+            if known.contains(&id) || (notice["once"] == true && !self.once.first(&id)) || self.panel.is_visible() {
                 continue;
             }
             // Windows ouvre le panneau pour ce qui se lit tout de suite (un code à
             // comparer), ou quand ses notifications sont coupées.
             let panel = cfg!(windows) && notice["reveal"] == true;
+            // « Toc toc » une fois par demande, trois secondes d'écart au moins (docs/sons.md).
+            let knock = notice["knock"] == true && self.knocked.is_none_or(|at| at.elapsed() >= KNOCK_APART);
+            notice["knock"] = knock.into();
+            if knock {
+                self.knocked = Some(Instant::now());
+                #[cfg(windows)]
+                os::knock();
+            }
             if (panel || !self.toasts.show(&notice)) && cfg!(windows) && notice["once"] != true {
                 self.reveal(notice["open"]["page"].as_str().unwrap_or("home"));
             }
