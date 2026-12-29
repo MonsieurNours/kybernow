@@ -70,6 +70,8 @@ mod rights;
 // Le service simulé n'existe pas sous Windows (comme les essais de `relay.rs`).
 #[cfg(all(test, not(windows)))]
 mod rights_tests;
+#[cfg(all(test, not(windows)))]
+mod station_essai;
 mod routes;
 mod share;
 mod share_api;
