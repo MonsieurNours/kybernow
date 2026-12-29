@@ -7,8 +7,8 @@ use std::path::PathBuf;
 fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=resources");
-        println!("cargo:rerun-if-changed=../installer/resources/kybernow.ico");
-        let rc = version_resources("tray", "../../installer/resources/kybernow.ico");
+        println!("cargo:rerun-if-changed=../../brand/v3/produits/icones-app/windows/station.ico");
+        let rc = version_resources("tray", "../../../brand/v3/produits/icones-app/windows/station.ico");
         embed_resource::compile(&rc, embed_resource::NONE)
             .manifest_required()
             .unwrap();
