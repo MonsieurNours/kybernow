@@ -161,6 +161,18 @@ const MIGRATIONS: &[&str] = &[
     super::devices::FIRSTS_MIGRATION,
 ];
 
+/// Des tables ajoutées sans numéro de version : un relais plus ancien rouvre la base et les ignore.
+///
+/// `passkey_awaited` : un mot de passe refait par e-mail sur un compte que seule une passkey protège.
+/// Jusqu'à ce qu'une passkey d'avant serve, le compte ne vaut pas double authentification. Un relais
+/// plus ancien n'applique pas cette attente ; elle reprend avec celui-ci.
+const EXTRA_TABLES: &str = r#"
+    CREATE TABLE IF NOT EXISTS passkey_awaited (
+        account INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+        since INTEGER NOT NULL
+    );
+"#;
+
 /// Les adresses IP du journal sont effacées après ce temps (docs/comptes.md : « quelques jours »).
 pub const AUDIT_IP_SECS: i64 = 7 * 24 * 3600;
 /// Le journal lui-même : 12 mois.
@@ -840,7 +852,34 @@ impl Store {
     /// Note une connexion par la passkey : son compteur, l'heure.
     pub fn use_passkey(&self, id: i64, counter: i64, now: i64) -> Result<()> {
         self.conn.execute("UPDATE passkeys SET counter = ?2, seen_at = ?3 WHERE id = ?1", params![id, counter, now])?;
+        // Une passkey d'avant le nouveau mot de passe : c'est bien la même personne.
+        self.conn.execute(
+            "DELETE FROM passkey_awaited WHERE since > (SELECT created_at FROM passkeys WHERE id = ?1) AND account = (SELECT account FROM passkeys WHERE id = ?1)",
+            [id],
+        )?;
         Ok(())
+    }
+
+    /// Le mot de passe est refait par e-mail, et seule une passkey protégeait ce compte : elle devra
+    /// servir une fois avant qu'il vaille de nouveau double authentification. Vrai si c'est le cas. Refait
+    /// encore, la première date reste : une passkey ajoutée depuis n'est pas « d'avant ». À appeler avant
+    /// d'effacer des passkeys : une passkey récente protégeait le compte elle aussi.
+    pub fn await_passkey(&self, account: i64, now: i64) -> Result<bool> {
+        self.conn.execute(
+            "INSERT INTO passkey_awaited (account, since) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM passkeys WHERE account = ?1)
+             AND NOT EXISTS (SELECT 1 FROM totp WHERE account = ?1 AND activated_at IS NOT NULL) ON CONFLICT(account) DO NOTHING",
+            params![account, now],
+        )?;
+        self.passkey_awaited(account)
+    }
+
+    pub fn passkey_awaited(&self, account: i64) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT EXISTS (SELECT 1 FROM passkey_awaited WHERE account = ?1)", [account], |r| r.get(0))?)
+    }
+
+    /// Le gestionnaire du relais a vérifié qui est la personne ; faux si rien n'était attendu.
+    pub fn stop_awaiting_passkey(&self, account: i64) -> Result<bool> {
+        Ok(self.conn.execute("DELETE FROM passkey_awaited WHERE account = ?1", [account])? == 1)
     }
 
     /// Renomme une passkey du compte ; faux si elle n'est pas à lui.
@@ -1110,7 +1149,7 @@ fn migrate(conn: &mut Connection, now: i64) -> Result<()> {
         tx.commit()?;
         tracing::info!(version = i + 1, "base des comptes migrée");
     }
-    Ok(())
+    conn.execute_batch(EXTRA_TABLES).context("tables ajoutées de la base des comptes")
 }
 
 #[cfg(test)]
@@ -1216,6 +1255,32 @@ mod tests {
         let id = store.create_session(b"t", 1, "Firefox", 10, 1000, true).unwrap();
         assert!(store.end_session(id).unwrap() && !store.end_session(id).unwrap());
         assert!(store.take_ended_session(b"t").unwrap() && !store.take_ended_session(b"t").unwrap());
+    }
+
+    /// L'attente d'une passkey est une table à part : la version de la base ne bouge pas, un relais plus
+    /// ancien la rouvre. Il ne connaît pas la table, et supprimer un compte y efface sa ligne.
+    #[test]
+    fn la_passkey_attendue_ne_change_pas_la_version() {
+        assert!(!MIGRATIONS.iter().any(|m| m.contains("passkey_awaited")));
+        // La base d'un relais plus ancien : les migrations seules.
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON; CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)").unwrap();
+        for (i, sql) in MIGRATIONS.iter().enumerate() {
+            conn.execute_batch(sql).unwrap();
+            conn.execute("INSERT INTO migrations (version, applied_at) VALUES (?1, 0)", [(i + 1) as i64]).unwrap();
+        }
+        // Ouverte par celui-ci, deux fois : la même version, et la table.
+        migrate(&mut conn, 500).unwrap();
+        migrate(&mut conn, 600).unwrap();
+        let s = Store { conn };
+        assert_eq!(s.version().unwrap(), MIGRATIONS.len());
+        let id = s.create_account("a@exemple.org", "A", "h", "fr", Some(0), 0).unwrap().unwrap();
+        let key = NewPasskey { credential: b"c".to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+        s.add_passkey(id, &key, "Clé", "", 10).unwrap();
+        assert!(s.await_passkey(id, 700).unwrap() && s.passkey_awaited(id).unwrap());
+        // Ce que fait un relais plus ancien : le même DELETE, sans rien savoir de cette table.
+        s.conn.execute("DELETE FROM accounts WHERE id = ?1", [id]).unwrap();
+        assert!(!s.passkey_awaited(id).unwrap());
     }
 
     #[test]

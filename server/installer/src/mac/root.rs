@@ -2,9 +2,8 @@
 //! (`do shell script … with administrator privileges`), pour que macOS
 //! demande le mot de passe du Mac une fois, dans sa propre fenêtre.
 //!
-//! Le script est écrit dans le dossier temporaire de l'utilisateur
-//! (`$TMPDIR`, réservé à son compte), sans aucune donnée venue de l'extérieur
-//! autrement que citée (`quote`).
+//! Le texte du script est confié à `osascript` tel quel, jamais écrit dans un
+//! fichier ; ce qui vient de l'extérieur y est cité (`quote`).
 
 use std::path::Path;
 
@@ -24,27 +23,17 @@ fn applescript_string(s: &str) -> String {
     format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+/// `script` pour AppleScript, qui le donne à `/bin/sh` : la première erreur l'arrête.
+fn shell_step(script: &str) -> String {
+    format!("do shell script {}", applescript_string(&format!("set -e\n{script}\n")))
+}
+
 /// Lance `script` (lignes de shell, `set -e`) en administrateur, avec `prompt`
 /// dans la fenêtre du mot de passe. Rend la sortie du script ; l'erreur est
 /// [`Cancelled`] si l'utilisateur a annulé.
 pub fn run(script: &str, prompt: &str) -> Result<String> {
-    let dir = std::env::temp_dir().join(format!("kybernow-root-{}", std::process::id()));
-    std::fs::create_dir_all(&dir)?;
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
-    }
-    let path = dir.join("etape-administrateur.sh");
-    std::fs::write(&path, format!("#!/bin/sh\nset -e\n{script}\n"))?;
-    let command = format!("/bin/sh {}", quote_path(&path));
-    let apple = format!(
-        "do shell script {} with prompt {} with administrator privileges",
-        applescript_string(&command),
-        applescript_string(prompt)
-    );
-    let out = std::process::Command::new("/usr/bin/osascript").args(["-e", &apple]).output();
-    let _ = std::fs::remove_dir_all(&dir);
-    let out = out?;
+    let apple = format!("{} with prompt {} with administrator privileges", shell_step(script), applescript_string(prompt));
+    let out = std::process::Command::new("/usr/bin/osascript").args(["-e", &apple]).output()?;
     let text = super::output_text(&out);
     if out.status.success() {
         return Ok(text);
@@ -80,6 +69,17 @@ mod tests {
     fn quotes_for_the_shell() {
         assert_eq!(quote("/Applications/KyberNow Station.app"), "'/Applications/KyberNow Station.app'");
         assert_eq!(quote("l'app"), r"'l'\''app'");
+    }
+
+    /// Le script arrive entier au shell : lignes, apostrophes, guillemets, barres, accents.
+    #[test]
+    fn le_script_passe_par_applescript_sans_changer() {
+        let script = format!("dit=été\nif true; then\n  printf '%s|%s|%s\\n' \"$dit\" {} 'a\\b'\nfi\nfalse\necho jamais", quote(r#"l'app "neuve""#));
+        let run = |s: &str| std::process::Command::new("/usr/bin/osascript").args(["-e", &shell_step(s)]).output().unwrap();
+        let ok = run(script.replace("false\n", "").replace("echo jamais", "true").as_str());
+        assert_eq!(String::from_utf8_lossy(&ok.stdout).trim(), r#"été|l'app "neuve"|a\b"#, "{}", String::from_utf8_lossy(&ok.stderr));
+        let stopped = run(&script);
+        assert!(!stopped.status.success() && !String::from_utf8_lossy(&stopped.stdout).contains("jamais"));
     }
 
     #[test]

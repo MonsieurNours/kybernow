@@ -35,7 +35,7 @@ pub fn log_files() -> (PathBuf, PathBuf) {
 
 fn data_dir(var: &str) -> PathBuf {
     let base = std::env::var_os(var).map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("KyberNow");
+    let dir = base.join(crate::space::FOLDER);
     let _ = fs::create_dir_all(&dir);
     dir
 }
@@ -351,6 +351,14 @@ pub fn set_home_window(hwnd: isize) {
     HOME_WINDOW.store(hwnd, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// L'accueil se montre sans prendre le premier plan : il revient où il était, derrière la fenêtre de la session.
+pub fn show_behind(hwnd: isize) {
+    use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};
+    unsafe {
+        let _ = ShowWindow(HWND(hwnd as *mut _), SW_SHOWNA);
+    }
+}
+
 /// « Cet écran » : le nom de périphérique (`\\.\DISPLAY2`) de l'écran où se
 /// trouve la fenêtre de l'accueil ; `None` sans elle (ligne de commande) :
 /// l'écran principal.
@@ -604,4 +612,14 @@ pub fn probe_only() -> Result<(), String> {
     println!("Son        : {} voies", crate::audio::default_output_channels());
     println!("Système    : {}", os_version());
     Ok(())
+}
+
+/// « Animations réduites » est demandé à Windows (Paramètres › Accessibilité › Effets visuels).
+pub fn calm() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
+    let mut on = windows::core::BOOL(1);
+    unsafe {
+        let _ = SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, Some(&mut on as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+    }
+    !on.as_bool()
 }

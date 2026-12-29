@@ -551,7 +551,8 @@ export type Phase = { id: string; phase: 'preparing' | 'connecting' | 'first_ima
  */
 export type StationRestarting = { id: string }
 
-export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number }
+/** `cause` : `remote_off`, l'accès hors de chez vous est coupé dans Admin. */
+export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; cause?: string | null }
 
 export type Stats = {
   /** PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », le texte du cœur. */
@@ -600,7 +601,8 @@ export type Stats = {
 }
 
 /** Événement `stats` de la barre : les mesures de la session `id` (une seule barre, elle garde celles de la session qu'elle sert). */
-export type SessionStats = Stats & { id: string }
+/** `slow` : le débit reste loin de celui voulu depuis trois secondes, à cause du réseau. */
+export type SessionStats = Stats & { id: string; slow?: boolean }
 
 /**
  * Un ordinateur du menu « Ordinateurs » de la barre (`bar_computers`, événement `bar-computers`) :
@@ -656,7 +658,7 @@ export type ConnexionView = {
 export type HdrState = { shown: boolean; available: boolean; reason: string | null; kind: string | null }
 
 /** `hdr_on` : le HDR sera demandé (allumé et possible, sur un écran HDR) : « …, en HDR », 4:4:4 inactif. */
-export type DisplaysInfo = { enabled: boolean; shown: Settings['displays']; count: number; virtual_display: boolean; hdr: HdrState; hdr_on: boolean; plan: SessionPlan }
+export type DisplaysInfo = { enabled: boolean; shown: Settings['displays']; count: number; virtual_display: boolean; hdr: HdrState; hdr_on: boolean; plan: SessionPlan; line?: string | null }
 
 /**
  * Ce que la session demandera, calculé par le cœur (`plan::plan`, WINAPP-52) : `custom` (« Personnalisé »),
