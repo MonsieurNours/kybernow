@@ -65,7 +65,7 @@ extension AppModel {
     func openAsDisplay(_ opened: NearOpened) {
         guard let id = UUID(uuidString: opened.computerID), let host = store.host(id), !inSession else { return near.center.end(opened.computerID, opened.id) }
         near.offering = false
-        (sheet, panel, menu) = (nil, nil, nil)
+        (settingsPage, panel, menu) = (nil, nil, nil)
         selected = id
         begin(SessionController(near: opened, host: host, store: store) { [weak self] s in
             self?.endSession()
