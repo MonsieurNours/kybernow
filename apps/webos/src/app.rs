@@ -864,6 +864,8 @@ pub struct FriendForm {
     pub address: String,
     /// La Station à qui le compte ira, une fois son empreinte connue.
     pub to: Option<FriendTo>,
+    /// L'empreinte connue, ou donnée par le lien ou l'annonce : une autre arrête tout ; la même se compare quand même.
+    pub claimed: Option<String>,
 }
 
 #[cfg(test)]
@@ -3846,18 +3848,30 @@ impl App {
             }
         };
         let (address, port) = (target.address.clone(), target.port);
-        (self.friend.to, self.friend.busy, self.friend.message) = (Some(target), true, None);
-        match fp {
+        (self.friend.to, self.friend.claimed, self.friend.busy, self.friend.message) = (Some(target), fp.clone(), true, None);
+        match fp.filter(|_| f.editing.is_some()) {
+            // Un ordinateur déjà ajouté : son empreinte a été comparée ce jour-là, et rien ne part à une autre.
             Some(fp) => self.friend_send(fp),
+            // Un lien remplit la page, il ne fait pas foi.
             None => vec![Action::FriendProbe { address, port }],
         }
     }
 
-    /// L'empreinte que présente la Station (`None` : elle ne répond pas) : à comparer à l'œil. Rien n'est encore parti.
+    /// L'empreinte que présente la Station (`None` : elle ne répond pas) : à comparer à l'œil, lien ou pas. Rien n'est
+    /// encore parti.
     pub fn friend_probed(&mut self, address: String, port: u16, fingerprint: Option<String>) {
         let asked = self.typing_friend() && self.friend.busy;
         if !asked || !self.friend.to.as_ref().is_some_and(|t| t.address == address && t.port == port) { return }
-        let Some(fingerprint) = fingerprint else { return self.friend_failed(nothing_answers()) };
+        let claimed = self.friend.claimed.clone();
+        let fingerprint = match (fingerprint, &claimed) {
+            (Some(seen), Some(c)) if !kybernow_rules::fingerprint::same_opt(Some(c), Some(&seen)) => {
+                return self.friend_failed(tr("L'ordinateur qui répond à cette adresse n'est pas celui attendu. Votre mot de passe n'est pas parti.", "The computer answering at this address isn't the expected one. Your password wasn't sent.").into());
+            }
+            (Some(seen), _) => seen,
+            // Hors de portée : le relais n'ouvrira que vers la Station qui a l'empreinte du lien. C'est elle que l'on compare.
+            (None, Some(c)) if self.friend.to.as_ref().is_some_and(|t| t.relay.is_some() && t.sid.is_some()) => c.clone(),
+            (None, _) => return self.friend_failed(nothing_answers()),
+        };
         self.friend.busy = false;
         self.add.step = AddStep::FriendVerify { address, port, fingerprint };
         (self.add.message, self.add.differs) = (None, false);

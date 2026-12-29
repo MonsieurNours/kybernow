@@ -578,8 +578,12 @@ mod tests {
             t.choose("[data-a=station][data-v=\"1\"]");
             write(&mut t, "id", "sam");
             write(&mut t, "mdp", "secret");
-            let acts = t.choose("[data-a=ajoute]");
+            // Une annonce du réseau ne fait pas foi non plus.
+            assert_eq!(t.choose("[data-a=ajoute]"), vec![Action::FriendProbe { address: "192.0.2.41".into(), port: 9443 }]);
+            t.app.friend_probed("192.0.2.41".into(), 9443, Some("AA:41".into()));
+            let acts = t.app.activate(Target::VerifyOk);
             assert!(matches!(&acts[..], [Action::FriendAdd { address, login, remember: true, editing: None, .. }] if address == "192.0.2.41" && login == "sam"), "{acts:?}");
+            t.run(500.0);
             t.app.friend_failed("Identifiant ou mot de passe refusé.".into());
             t.run(100.0);
             // Une adresse que personne n'a annoncée : l'empreinte d'abord, le mot de passe ne part pas.
@@ -600,7 +604,23 @@ mod tests {
             t.run(500.0);
             assert_eq!(view(&t), Some(View::Password));
             write(&mut t, "mdp", "secret");
-            assert!(matches!(&t.choose("[data-a=mdpok]")[..], [Action::FriendAdd { address, editing: None, .. }] if address == "192.0.2.40"));
+            let probe = vec![Action::FriendProbe { address: "192.0.2.40".into(), port: 9443 }];
+            assert_eq!(t.choose("[data-a=mdpok]"), probe, "le lien remplit, il ne fait pas foi");
+            // Une autre empreinte que celle du lien arrête tout.
+            t.app.friend_probed("192.0.2.40".into(), 9443, Some("CC:66".into()));
+            t.run(100.0);
+            assert!(t.app.add.step == AddStep::Friend && t.app.friend.message.is_some() && !t.app.friend.busy);
+            // Injoignable, sans relais : rien à comparer, rien ne part.
+            t.app.friend.fill("sam", "secret");
+            assert_eq!(t.app.activate(Target::FriendGo), probe);
+            t.app.friend_probed("192.0.2.40".into(), 9443, None);
+            assert!(t.app.add.step == AddStep::Friend && t.app.friend.message.is_some());
+            // La même : elle se compare à l'œil, puis le mot de passe part.
+            t.app.friend.fill("sam", "secret");
+            assert_eq!(t.app.activate(Target::FriendGo), probe);
+            t.app.friend_probed("192.0.2.40".into(), 9443, Some("AA:40".into()));
+            assert!(matches!(t.app.add.step, AddStep::FriendVerify { .. }));
+            assert!(matches!(&t.app.activate(Target::VerifyOk)[..], [Action::FriendAdd { address, fingerprint, editing: None, .. }] if address == "192.0.2.40" && fingerprint == "AA:40"));
             // Une invitation : son mot de passe, puis retour au code.
             t.app.friend.busy = false;
             t.app.activate(Target::JoinCard);
