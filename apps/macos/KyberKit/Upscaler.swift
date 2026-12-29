@@ -1,9 +1,11 @@
-// Agrandissement de l'image d'une console (docs/playstation.md,
-// « Agrandissement ») : la PS5 n'envoie pas plus de 1080p ; l'image est
-// agrandie aux pixels de l'écran (ou de la fenêtre) par MetalFX, puis
-// rendue plus nette par un filtre de contours réglable.
+// Agrandir l'image reçue aux pixels de l'écran ou de la fenêtre
+// (docs/agrandissement.md) : ordinateurs dont l'image arrive plus petite,
+// consoles (la PS5 n'envoie pas plus de 1080p). MetalFX agrandit, un filtre de
+// contours réglable rend plus net. Quand agrandir, avec quelle netteté et quand
+// y renoncer : la règle du cœur (`UpscaleRule`).
 //
-// Trois passes à chaque image, sur la puce graphique :
+// Trois passes à chaque image, sur la puce graphique, dans la commande de
+// l'image :
 // 1. YCbCr → RGB à la taille de l'image reçue, dans la chaîne de la couche
 //    (sRGB 8 bits en SDR, PQ ou lumière linéaire en FP16 en HDR) ;
 // 2. MetalFX « spatial » vers la taille affichée (FSR 1 d'AMD, image par
@@ -13,26 +15,22 @@
 //
 // Pourquoi MetalFX seul : la super-résolution de VideoToolbox « à faible
 // latence » refuse plus de 1280 pixels de côté, et l'autre ne fait que ×4
-// et prend 413 ms par image en 1080p (M4 Max, 2026-11-03). MetalFX :
-// 0,4 ms vers 4K, 0,7 ms vers 5K, 1 ms vers 6K, en SDR comme en HDR.
-//
-// Coût : mesuré sur les 120 premières images (passes 1 et 2, à part de
-// l'image). Au-delà de 2 ms en médiane, l'agrandissement se coupe pour la
-// partie (filtre bilinéaire, comme avant) et le dit.
+// et prend 413 ms par image en 1080p (M4 Max, 2026-11-03). Coûts mesurés :
+// docs/agrandissement.md.
 //
 // Plateformes : Mac (macOS 13+), iPhone et iPad (iOS 16+), Apple TV
 // (tvOS 27.2+, MetalFX n'y est pas avant ; sur l'Apple TV, seulement en SDR :
 // en HDR, l'image passe par la couche vidéo du système, qui l'agrandit
-// elle-même). Ailleurs, `Upscaler` n'existe pas et le rendu garde le filtre
-// bilinéaire.
+// elle-même). Ailleurs, le rendu garde le filtre bilinéaire.
 
 import Metal
 #if canImport(MetalFX)
 import MetalFX
 #endif
 import QuartzCore
+@_implementationOnly import CKyberNow
 
-/// Réglages de l'agrandissement (ceux de la console).
+/// Réglages de l'agrandissement (ceux de l'ordinateur ou de la console).
 public struct UpscaleSettings: Equatable, Sendable {
     /// Netteté, de 0 (coupée) à 1.
     public var sharpness: Float
@@ -40,14 +38,18 @@ public struct UpscaleSettings: Equatable, Sendable {
     public init(sharpness: Float) {
         self.sharpness = max(0, min(1, sharpness))
     }
+
+    /// Netteté d'office, en %.
+    public static let defaultSharpness = Int(kn_upscale_default_sharpness())
 }
 
-/// Ce que l'agrandissement fait en ce moment (statistiques de la partie).
+/// Ce que l'agrandissement fait en ce moment.
 public struct UpscaleReport: Equatable, Sendable {
     public enum State: Equatable, Sendable {
         /// Image agrandie (taille affichée, en pixels).
         case active(width: Int, height: Int)
-        /// L'image n'est pas plus petite que l'écran : rien à agrandir.
+        /// L'image n'est pas plus petite que l'écran, ou de si peu que
+        /// l'agrandir n'y gagnerait rien.
         case notNeeded
         /// Coupé : trop lent sur cet appareil (médiane mesurée, en ms).
         case tooSlow(ms: Double)
@@ -56,7 +58,7 @@ public struct UpscaleReport: Equatable, Sendable {
     }
 
     public var state: State
-    /// Coût médian des passes 1 et 2 (nil : pas encore mesuré).
+    /// Coût médian du dessin d'une image (nil : pas encore mesuré).
     public var gpuMs: Double?
 
     public init(state: State, gpuMs: Double?) {
@@ -78,6 +80,103 @@ public enum Upscaling {
     }()
 }
 
+/// La règle du cœur (`kybernow_core::upscale`), une par session ou par partie,
+/// pour tous ses écrans : la puce graphique est la même. Tous les fils.
+public final class UpscaleRule: @unchecked Sendable {
+    private let rule: OpaquePointer
+
+    /// L'agrandissement vient de se couper : à dire une fois (fil du GPU).
+    var onCut: (() -> Void)?
+
+    public init() {
+        rule = kn_upscale_new()
+        if !Upscaling.available { kn_upscale_unavailable(rule) }
+    }
+
+    deinit { kn_upscale_free(rule) }
+
+    /// Allumé pour cet ordinateur ? `choice` : ce que la personne a choisi, nil
+    /// tant qu'elle n'a rien touché ; d'office, éteint en profil Jeu. `base` :
+    /// le profil dont part « Personnalisé ».
+    public static func on(choice: Bool?, profile: String?, base: String?) -> Bool {
+        kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base)
+    }
+
+    /// nil : coupé par la personne.
+    public func set(_ s: UpscaleSettings?) {
+        kn_upscale_set(rule, s != nil, UInt8(((s?.sharpness ?? 0) * 100).rounded()))
+    }
+
+    enum Draw: Equatable { case plain, wait(Double), sharp(Float) }
+
+    func picture(screen: Int, source: (Int, Int), shown: (Int, Int)) -> Draw {
+        func side(_ v: Int) -> UInt32 { UInt32(clamping: v) }
+        let d = kn_upscale_picture(rule, side(screen), CACurrentMediaTime(), side(source.0), side(source.1), side(shown.0), side(shown.1))
+        return switch d.how {
+        case UInt32(KN_UPSCALE_DRAW_SHARP): .sharp(d.sharpness)
+        case UInt32(KN_UPSCALE_DRAW_WAIT): .wait(d.wait)
+        default: .plain
+        }
+    }
+
+    /// Une image agrandie est dessinée, en `ms` de puce graphique.
+    func drawn(ms: Double) {
+        if kn_upscale_drawn(rule, CACurrentMediaTime(), ms) {
+            KyberLog.video.notice("agrandissement coupé : \(String(format: "%.1f", ms), privacy: .public) ms par image, l'appareil ne suit pas")
+            onCut?()
+        }
+    }
+
+    #if DEBUG
+    /// Démonstration : du 1080p sur un écran 4K ; `cut` : l'appareil n'a pas suivi.
+    public func demo(cut: Bool) {
+        _ = picture(screen: 0, source: (1920, 1080), shown: (3840, 2160))
+        guard cut else { return }
+        for i in 0..<400 { _ = kn_upscale_drawn(rule, Double(i) / 60, 14) }
+    }
+    #endif
+
+    /// MetalFX refuse ces images.
+    func refused() { kn_upscale_unavailable(rule) }
+
+    func forget(screen: Int) { kn_upscale_forget(rule, UInt32(clamping: screen)) }
+
+    /// Où en est l'agrandissement d'un écran ; nil : coupé par la personne, ou
+    /// pas encore d'image.
+    public func report(screen: Int = 0) -> UpscaleReport? {
+        let s = kn_upscale_state(rule, UInt32(clamping: screen)), ms = s.ms > 0 ? s.ms : nil
+        return switch s.kind {
+        case UInt32(KN_UPSCALE_ACTIVE): UpscaleReport(state: .active(width: Int(s.width), height: Int(s.height)), gpuMs: ms)
+        case UInt32(KN_UPSCALE_FITS), UInt32(KN_UPSCALE_NEAR): UpscaleReport(state: .notNeeded, gpuMs: nil)
+        case UInt32(KN_UPSCALE_TOO_SLOW): UpscaleReport(state: .tooSlow(ms: s.ms), gpuMs: ms)
+        case UInt32(KN_UPSCALE_UNAVAILABLE): UpscaleReport(state: .unavailable, gpuMs: nil)
+        default: nil
+        }
+    }
+
+    /// L'aide sous le réglage, dans la langue de l'app ; nil : ne pas le proposer.
+    public func help(screen: Int = 0, window: Bool) -> String? {
+        guard let t = kn_upscale_text(rule, UInt32(clamping: screen), window) else { return nil }
+        defer { kn_string_free(t) }
+        return String(cString: t)
+    }
+
+    /// Pourquoi une image de cette taille ne serait pas agrandie sur cet
+    /// écran ; nil : elle le serait.
+    public static func pointless(width: Int, height: Int, on screen: (width: Int, height: Int)) -> String? {
+        guard let t = kn_upscale_plan(UInt32(clamping: width), UInt32(clamping: height), UInt32(clamping: screen.width), UInt32(clamping: screen.height)) else { return nil }
+        defer { kn_string_free(t) }
+        return String(cString: t)
+    }
+
+    /// « L'agrandissement s'est coupé : … »
+    public static var cutNotice: String {
+        guard let t = kn_upscale_cut_notice() else { return "" }
+        defer { kn_string_free(t) }
+        return String(cString: t)
+    }
+}
+
 /// Réglages de la passe de netteté (passe 3), lus par le nuanceur.
 struct UpscalerSharpenUniforms {
     /// 0 : coupée ; 1 : la plus forte (RCAS à 0 stop).
@@ -91,11 +190,6 @@ struct UpscalerSharpenUniforms {
 #if canImport(MetalFX)
 @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
 final class Upscaler {
-    /// Au-delà, l'agrandissement se coupe pour la partie.
-    static let budgetMs = 2.0
-    /// Images mesurées avant de décider (les 10 premières sont écartées).
-    static let measured = 120
-
     private let device: MTLDevice
     private let library: MTLLibrary?
     private var sharpenPipelines: [MTLPixelFormat: MTLRenderPipelineState] = [:]
@@ -105,20 +199,6 @@ final class Upscaler {
     private var output: MTLTexture?
     /// Formats que MetalFX refuse (un échec n'est pas retenté à chaque image).
     private var refused = Set<MTLPixelFormat>()
-
-    private let lock = NSLock()
-    private var samples: [Double] = []
-    private var count = 0
-    /// Trop lent : la médiane mesurée (lue par le fil de rendu).
-    var tooSlow: Double? {
-        lock.lock()
-        defer { lock.unlock() }
-        return slow
-    }
-    private var slow: Double?
-
-    /// Dernier état dit (le rendu ne le redit qu'au changement).
-    var lastReport: UpscaleReport?
 
     private struct Key: Equatable {
         var format: MTLPixelFormat
@@ -144,18 +224,10 @@ final class Upscaler {
         }
     }
 
-    /// Médiane mesurée sur les `measured` premières images (nil : pas encore).
-    var medianMs: Double? {
-        lock.lock()
-        defer { lock.unlock() }
-        return decided
-    }
-    private var decided: Double?
-
     /// Les textures et le scaler pour cette taille (refaits si elle change).
     /// `hdr` : valeurs au-delà de 1 (couche en lumière linéaire).
     func prepare(format: MTLPixelFormat, input inW: Int, _ inH: Int, output outW: Int, _ outH: Int, hdr: Bool) -> Textures? {
-        guard tooSlow == nil, !refused.contains(format), let sharpen = sharpenPipeline(format) else { return nil }
+        guard !refused.contains(format), let sharpen = sharpenPipeline(format) else { return nil }
         let wanted = Key(format: format, inW: inW, inH: inH, outW: outW, outH: outH, hdr: hdr)
         if key != wanted || scaler == nil {
             scaler = nil
@@ -193,28 +265,6 @@ final class Upscaler {
         }
         guard let scaler, let input, let output else { return nil }
         return Textures(input: input, output: output, scaler: scaler, sharpen: sharpen)
-    }
-
-    /// Coût des passes 1 et 2 d'une image (fin du GPU). Décide après
-    /// `measured` images : trop lent, l'agrandissement se coupe.
-    func record(_ commands: MTLCommandBuffer) {
-        let ms = (commands.gpuEndTime - commands.gpuStartTime) * 1000
-        guard ms > 0 else { return }
-        lock.lock()
-        defer { lock.unlock() }
-        count += 1
-        guard count > 10, decided == nil else { return }
-        samples.append(ms)
-        if samples.count == Self.measured {
-            let median = samples.sorted()[samples.count / 2]
-            decided = median
-            if median > Self.budgetMs {
-                slow = median
-                KyberLog.video.notice("agrandissement coupé : \(String(format: "%.2f", median), privacy: .public) ms par image (plus de \(Self.budgetMs, privacy: .public) ms)")
-            } else {
-                KyberLog.video.notice("agrandissement : \(String(format: "%.2f", median), privacy: .public) ms par image")
-            }
-        }
     }
 
     private func sharpenPipeline(_ format: MTLPixelFormat) -> MTLRenderPipelineState? {

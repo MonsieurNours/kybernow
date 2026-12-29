@@ -245,14 +245,10 @@ public final class PlayStationPlay: @unchecked Sendable {
     private var silenced = false
     /// Trait de repère de la barre (repris par chaque flux d'image).
     private var marker = false
-    /// Agrandissement MetalFX (repris par chaque flux d'image).
-    private var upscale: UpscaleSettings?
-    /// Dernier état de l'agrandissement (statistiques).
-    public private(set) var upscaleReport: UpscaleReport? {
-        get { lock.lock(); defer { lock.unlock() }; return report }
-        set { lock.lock(); report = newValue; lock.unlock() }
-    }
-    private var report: UpscaleReport?
+    /// Agrandissement net de l'image (une règle pour la partie).
+    private let upscale = UpscaleRule()
+    /// Où en est l'agrandissement (statistiques).
+    public var upscaleReport: UpscaleReport? { upscale.report() }
 
     public init(view: StreamView) {
         Core.install()
@@ -429,15 +425,13 @@ public final class PlayStationPlay: @unchecked Sendable {
         renderers.forEach { $0.topMarker = on }
     }
 
-    /// Agrandissement de l'image (nil : filtre bilinéaire), tout de suite ;
-    /// jamais sur un appareil qui ne le fait pas (`Upscaling.available`).
+    /// Agrandissement de l'image (nil : filtre bilinéaire), tout de suite.
     public func setUpscale(_ u: UpscaleSettings?) {
-        let u = Upscaling.available ? u : nil
+        upscale.set(u)
         lock.lock()
-        upscale = u
         let renderers = videos.values.map(\.renderer)
         lock.unlock()
-        renderers.forEach { $0.upscale = u }
+        renderers.forEach { $0.redraw() }
     }
 
     /// Met la console en mode repos (la partie se termine ensuite).
@@ -520,11 +514,7 @@ public final class PlayStationPlay: @unchecked Sendable {
         }
         pipeline.renderer.streamHDR = hdr
         pipeline.renderer.topMarker = marker
-        pipeline.renderer.upscale = upscale
-        pipeline.renderer.onUpscale = { [weak self] r in
-            self?.upscaleReport = r
-            KyberLog.video.notice("PlayStation : agrandissement \(String(describing: r.state), privacy: .public)")
-        }
+        pipeline.renderer.setUpscale(upscale)
         // Référence perdue : le cœur redemande une image clé à la console
         // jusqu'à ce qu'elle arrive (verrou tenu : `stop` libère la partie
         // après avoir remis `play` à nil sous le même verrou).

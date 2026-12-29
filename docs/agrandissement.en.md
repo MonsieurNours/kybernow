@@ -1,0 +1,101 @@
+# Upscaling the picture to the screen's size
+
+English · [Français](agrandissement.md)
+
+When the picture arrives smaller than the screen or the window, KyberNow Link upscales it to its pixels, then sharpens it. For a computer as for a PlayStation console.
+
+When it helps with a computer: “Resolution” on “Custom”, or on “4K at most” on a 6K screen; a picture lightened when the network slows down; a resolution lowered with PyroWave; a guest, a viewer or a friend in front of a larger screen than the host's.
+
+The rule is in the core (`apps/core/src/upscale.rs`), the same for every app. The app gives the size of each picture and what drawing it cost; it decides nothing.
+
+## What the person sees
+
+| Situation | What happens |
+|---|---|
+| Picture smaller than the screen | upscaled and sharper, with nothing to do |
+| At the screen's size, larger, or nearly its size | drawn as before |
+| The window changes size | stretched during the gesture, sharp as soon as it stops |
+| The device can't keep up | off for this session; a notice says so once, and so does the setting's help. Turning it back on gives it another chance |
+| The device can't do it | the setting doesn't show |
+
+Two settings, specific to the device and kept per computer: “Upscale the picture to the screen size” and “Sharpness” (0 to 100 % in steps of 5, 40 % from the start). They apply right away and don't change the profile.
+
+**From the start, off in the Game profile, on in Desktop, Max and Auto** (`upscale::on`): in a game, every millisecond counts.
+
+- “Custom, based on Game” stays off: changing the bitrate by hand turns nothing on.
+- Changing profile in a session applies the new profile's starting value. The picture is redrawn in place, letters don't move.
+- **The person's choice comes first**, in every profile, as soon as they touch the switch. It is kept for that computer.
+- A guest, a friend or a viewer doesn't have this setting: they follow the Game profile, so it is off.
+- A console has no profile. It keeps its own setting, on from the start.
+
+## The rule
+
+- **From 1.2 times up**, or 1.5 times for a picture already in 4K, whose letters have two pixels per point. Below that, upscaling hardens the edges and brings nothing back: the picture is simply stretched. A 4K picture therefore stays stretched on a 5K screen.
+- **Sharpness follows the enlargement**: in full from twice the size, 30 % of the chosen value at 1.2 times. Closer to the screen's size, the edges are already crisp.
+- **Text and games the same way.** At the same enlargement, the same values suit both: only the size ratio matters.
+- **A size must hold for 0.15 s** before being upscaled: nothing is rebuilt at each step while the window moves. The first picture doesn't wait.
+- **Turns itself off** when the graphics chip spends more than 60 % of the time drawing, or more than 8 ms per picture at the median, three seconds in a row. All the session's displays count together: the chip is the same.
+- **A second of fewer than 20 pictures doesn't judge the device**: in front of a nearly still desktop, the chip slows down and each picture costs it more.
+
+## How, on Mac, iPhone, iPad and Apple TV
+
+`apps/macos/KyberKit/Upscaler.swift`, three passes in the picture's command: colours at the received size, MetalFX “spatial” to the shown size, then sharpening (FidelityFX RCAS, MIT licence). HDR included: in PQ, MetalFX works in perceptual mode; in linear light, in HDR mode. On the Apple TV, from tvOS 27.2, and in SDR only: in HDR, the system's video layer does its own upscaling.
+
+VideoToolbox super-resolution was ruled out: its “low latency” version refuses more than 1280 pixels per side, and the other takes 413 ms per picture at 1080p.
+
+## Measured
+
+M4 Max Mac, on 29/12/2026, with `apps/macos/tests/upscale/run.sh nettete` and `cout`. The reference is the same picture, drawn directly at the screen's size.
+
+**Likeness** to the reference, from 0 to 1 (SSIM, on letters and edges), stretched then upscaled at 40 % sharpness:
+
+| Received → screen | Page of text | Code, dark background | Game |
+|---|---|---|---|
+| 1080p → 4K | 0.827 → 0.901 | 0.814 → 0.879 | 0.783 → 0.826 |
+| 1440p → 4K | 0.874 → 0.914 | 0.884 → 0.924 | 0.894 → 0.915 |
+| 1080p → 1440p | 0.859 → 0.887 | 0.855 → 0.875 | 0.928 → 0.939 |
+| 4K → 5K | 0.909 → 0.911 | 0.876 → 0.868 | – |
+
+- A stretched picture keeps 45 to 80 % of the edges' strength; upscaled, 89 to 120 %.
+- 4K to 5K: text gains nothing there, for 4 ms more. The rule therefore leaves the picture stretched.
+- After the Station's encoding (HEVC, 24 Mbit/s at 1080p), the gains are the same to within 0.005.
+- At 1.1 times, the stretched picture is closer to the reference, for text as for games: hence the 1.2 limit.
+- Sharpness at 100 % at twice the size: a visible halo, and a game looks less like the reference than when stretched (0.706 against 0.783).
+- Game: two pictures from the repository, reduced then upscaled by the same ratio.
+
+**Added delay**, from the drawing call to the end of the graphics chip's work, at a session's pace (medians, 60 and 120 pictures per second, SDR and HDR):
+
+| Screen | Stretched | Upscaled | Extra |
+|---|---|---|---|
+| 2560 × 1440 | 0.6 to 0.7 ms | 1.7 to 1.8 ms | 1.1 ms |
+| 3840 × 2160 | 0.7 to 0.9 ms | 3.0 to 3.4 ms | 2.4 ms |
+| 5120 × 2880 | 0.8 to 0.9 ms | 3.6 to 5.0 ms | 4 ms |
+| 6016 × 3384 | 1.0 ms | 4.4 to 5.4 ms | 4 ms |
+
+In a real 1920 × 1080 window, from sending to the screen: 9.8 ms stretched, 10.2 ms upscaled. An upscaler rebuilt for a new size costs 2 ms more, once.
+
+The graphics chip sets its speed by the work asked of it: MetalFX alone takes 0.4 ms to 4K when it runs flat out, 2 ms at a session's pace. A threshold in milliseconds therefore judged wrongly: the former 2 ms limit turned upscaling off in 5K and 6K on this very Mac.
+
+HDR: a bright area keeps its value to within 0.2 % with the layer in use.
+
+**Not tried**: a real session with a Station, a less powerful Mac, an iPhone, an iPad, an Apple TV, several displays.
+
+## API
+
+Rust, one `Upscale` per session:
+
+| When | Call |
+|---|---|
+| At the start, and at each change, profile included | `set(upscale::on(choice, profile, base), sharpness)`; `choice` is `None` until the person touches it |
+| Before drawing each picture | `picture(display, now, received, shown)`: `Plain`, `Wait(seconds)` or `Sharp(sharpness)` |
+| The upscaled picture is drawn | `drawn(now, ms)`; true: show `State::cut_notice` |
+| The help under the setting | `state(display).text(language, window)` |
+| The graphics chip can't do it | `unavailable()` |
+| Before the session, in the settings | `plan(received, screen)` |
+
+After `Wait`, draw the last picture again once the delay is over: a still desktop doesn't send another. Apple: `kn_upscale_*`, and in KyberKit `SessionEngine.setUpscale`, `upscaleHelp`, `onUpscaleCut`.
+
+## Not there yet
+
+- Windows, Linux, Android, LG TVs and the web client have no upscaler: they stretch the picture, and the setting doesn't show there.
+- iPhone, iPad and Apple TV: the engine is ready for computers, the app doesn't turn it on yet. For a console, it already is.

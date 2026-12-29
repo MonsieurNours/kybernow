@@ -3,6 +3,8 @@
 // invisible jusqu'à ce que sa ligne passe à vrai. La vitrine (Debug) les montre
 // toutes, pour les comparer aux maquettes.
 
+import KyberKit
+
 enum Available {
     #if DEBUG
     /// Posé par la vitrine avant la première vue.
@@ -33,7 +35,7 @@ enum Available {
     /// L'écran suit la fenêtre (fonction 8).
     static let followsWindow = true
     /// Agrandissement net pour ordinateur (fonction 10).
-    static var sharpUpscale: Bool { everything }
+    static var sharpUpscale: Bool { everything || Upscaling.available }
     /// Essai d'une manette, touche par touche.
     static var padTest: Bool { everything }
     /// Vraie DualSense (fonction 5).
