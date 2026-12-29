@@ -457,13 +457,15 @@ pub struct AppSettings {
     pub shortcuts_reminder: bool,
     /// « Apparence » : `auto` (celle du bureau), `light`, `dark`.
     pub appearance: String,
+    /// La fenêtre s'est déjà fermée une fois en laissant l'app près de l'horloge : on ne le redit pas.
+    pub closed_once: bool,
     /// Les derniers choix de la recherche de l'accueil.
     pub recent: Vec<String>,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, appearance: "auto".into(), recent: Vec::new() }
+        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, appearance: "auto".into(), closed_once: false, recent: Vec::new() }
     }
 }
 
@@ -909,10 +911,10 @@ impl Store {
         self.put_at(i, host)
     }
 
-    /// Invitations (docs/invitations.md) : ajoute l'ordinateur d'une invitation. Le même ordinateur déjà là (même
+    /// Ajoute l'ordinateur d'un code ou d'une invitation (docs/invitations.md). Le même ordinateur déjà là (même
     /// empreinte d'Admin, sinon même adresse) prend le nouvel accès (adresse, compte, relais) au lieu d'être ajouté
     /// deux fois.
-    pub fn put_invited(&mut self, host: Host) -> String {
+    pub fn put_known(&mut self, host: Host) -> String {
         let same_fp = self.hosts.iter().position(|h| kybernow_rules::fingerprint::same_opt(h.fingerprint.as_deref(), host.fingerprint.as_deref()));
         let i = same_fp.or_else(|| self.hosts.iter().position(|h| h.address == host.address && h.port == host.port));
         self.put_at(i, host)
@@ -943,9 +945,16 @@ impl Store {
         self.borrowed.iter().find(|b| b.id == id)
     }
 
+    /// Celui du même compte sur la même Station : à cette adresse, ou ailleurs avec la même empreinte.
+    pub fn borrowed_like(&self, address: &str, port: u16, login: &str, fingerprint: Option<&str>) -> Option<&Borrowed> {
+        let mine = || self.borrowed.iter().filter(|b| b.login == login);
+        mine().find(|b| b.address == address && b.port == port).or_else(|| mine().find(|b| kybernow_rules::fingerprint::same_opt(b.fingerprint.as_deref(), fingerprint)))
+    }
+
     /// Ajoute un ordinateur emprunté, ou met à jour celui du même compte sur la même Station.
     pub fn put_borrowed(&mut self, b: Borrowed) -> String {
-        if let Some(old) = self.borrowed.iter_mut().find(|o| o.address == b.address && o.port == b.port && o.login == b.login) {
+        let known = self.borrowed(&b.id).or_else(|| self.borrowed_like(&b.address, b.port, &b.login, b.fingerprint.as_deref())).map(|k| k.id.clone());
+        if let Some(old) = known.and_then(|id| self.borrowed.iter_mut().find(|o| o.id == id)) {
             let id = old.id.clone();
             // Le choix « HDR » de cet ordinateur reste.
             *old = Borrowed { id: id.clone(), hdr_off: old.hdr_off, mic: old.mic, pen_mouse: old.pen_mouse, ..b };
