@@ -25,7 +25,9 @@ use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
 use windows::Win32::UI::Shell::{
     DestinationList, EnumerableObjectCollection, ICustomDestinationList, IShellLinkW, SHStrDupW, ShellLink,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetSystemMetrics, GetWindowThreadProcessId, HICON, IMAGE_ICON, LR_SHARED, LoadImageW, SM_CXICON, SM_CXSMICON, SYSTEM_METRICS_INDEX,
+};
 use windows::core::{HSTRING, Interface, PCWSTR};
 
 /// Identité des notifications (inscrite dans HKCU\Software\Classes\AppUserModelId).
@@ -39,6 +41,17 @@ const SHORTCUT: &str = crate::space::apart!("KyberNow Link.lnk", "KyberNow Link 
 /// Nom des raccourcis posés par les versions 0.3.1 et avant : retiré quand les
 /// nouveaux sont posés.
 const OLD_SHORTCUT: &str = "KyberNow.lnk";
+
+/// L'icône de l'app pour les fenêtres qu'elle crée elle-même (sessions, parties) : la grande et la petite.
+pub fn window_icons(instance: windows::Win32::Foundation::HINSTANCE) -> (HICON, HICON) {
+    /// Le numéro que Tauri donne à l'icône dans l'exécutable.
+    const ICON: usize = 32512;
+    let load = |side: SYSTEM_METRICS_INDEX| unsafe {
+        let n = GetSystemMetrics(side);
+        LoadImageW(Some(instance), PCWSTR(ICON as *const u16), IMAGE_ICON, n, n, LR_SHARED).map(|h| HICON(h.0)).unwrap_or_default()
+    };
+    (load(SM_CXICON), load(SM_CXSMICON))
+}
 
 fn exe() -> PathBuf {
     std::env::current_exe().unwrap_or_default()
@@ -159,8 +172,15 @@ pub fn install(desktop: bool) -> bool {
     .unwrap_or(false);
     // L'icône a pu changer avec cette version : Windows relit celles des raccourcis et de la barre des tâches.
     unsafe {
-        use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_FLUSH, SHChangeNotify};
+        use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNE_UPDATEITEM, SHCNF_FLUSH, SHCNF_PATHW, SHChangeNotify};
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_FLUSH, None, None);
+        // L'épingle de la barre des tâches garde son image tant qu'on ne lui dit pas, à elle.
+        let pinned = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join(r"Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"));
+        for link in pinned.iter().flat_map(|d| [d.join(SHORTCUT), d.join(OLD_SHORTCUT)]).filter(|l| l.exists()) {
+            let path = HSTRING::from(link.as_os_str());
+            SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, Some(path.as_ptr().cast()), None);
+            log::info!("épingle : icône relue");
+        }
     }
     ok
 }

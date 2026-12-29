@@ -27,11 +27,11 @@ mod ui {
     use knsetup::events::{Command, Emit, Event};
     use knsetup::i18n::{lang, tr};
     use knsetup::{checks, install, sys, uninstall};
-    use tao::dpi::LogicalSize;
+    use tao::dpi::{LogicalSize, PhysicalSize};
     use tao::event::{Event as WinEvent, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-    use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
-    use tao::window::WindowBuilder;
+    use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
+    use tao::window::{Icon, WindowBuilder};
     use wry::http::{Request, Response, header::CONTENT_TYPE};
     use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
@@ -124,7 +124,13 @@ mod ui {
         let proxy = event_loop.create_proxy();
         // L'ombre de tao réserve autour de la fenêtre une bande de cadre que
         // Windows peint en clair : on la fait nous-mêmes, sans bande (frame).
+        // L'icône de l'exécutable (resources/ui.rc.in), à la taille de l'écran : sans elle, Windows montre la sienne dans la
+        // barre des tâches.
+        let scale = event_loop.primary_monitor().map_or(1.0, |m| m.scale_factor());
+        let icon = |side: f64| Icon::from_resource(1, Some(PhysicalSize::new((side * scale) as u32, (side * scale) as u32))).ok();
         let window = WindowBuilder::new()
+            .with_window_icon(icon(16.0))
+            .with_taskbar_icon(icon(32.0))
             .with_title(tr(lang(), "setup.windowTitle", &[]))
             .with_inner_size(LogicalSize::new(960.0, 660.0))
             .with_resizable(false)
