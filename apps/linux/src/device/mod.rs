@@ -3407,8 +3407,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 }
             }
             if finished {
-                // Un emprunt rendu : « Vous avez rendu l'ordinateur. », en avis sur l'accueil qui revient.
-                let said = s.borrow.as_ref().and_then(|b| b.end_text.clone());
+                // Un emprunt rendu a sa page ; annulé avant l'image, il n'a que cet avis.
+                let said = s.borrow.as_ref().filter(|_| s.opened_at.is_none()).and_then(|b| b.end_text.clone());
                 // L'hôte n'a plus la main : un prêt commence peut-être, l'accueil le dira.
                 actions.extend(app.lend_after(id));
                 // Fin sans erreur : la session sort de la liste, sa fenêtre se ferme ; la dernière ramène l'accueil.
@@ -4260,6 +4260,9 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::LendHome { host, op } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 jobs::lend_home(h, op, tx.clone());
+            } else {
+                // Retiré entre-temps : personne ne répondra.
+                app.lend_home_busy = false;
             }
         }
         Action::LendLook(id) => {
