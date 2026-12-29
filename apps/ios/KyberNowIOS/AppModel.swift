@@ -41,7 +41,10 @@ final class AppModel: ObservableObject {
     /// Fiche par-dessus l'accueil.
     @Published var sheet: Sheet? {
         // Les réglages ouverts pendant une session : elle prend ce qui a changé.
-        didSet { if sheet == nil, oldValue != nil { session?.settingsReturned() } }
+        didSet {
+            if sheet == nil, oldValue != nil { session?.settingsReturned() }
+            if case .addHost? = sheet {} else if codeAsk != nil { codeAsk = nil }
+        }
     }
     /// L'écran « Réglage du HDR » ouvert depuis l'accueil (démonstration) ;
     /// les réglages l'ouvrent eux-mêmes, par-dessus leur fiche.
@@ -79,7 +82,8 @@ final class AppModel: ObservableObject {
     /// La rubrique à ouvrir dans les réglages d'un ordinateur.
     var settingsSection: ComputerSection?
     /// L'ordinateur à qui demander l'accès avec un code (mot de passe changé).
-    var codeFor: Candidate?
+    /// Gardé ici, avec son code : une fenêtre d'iPad qui change de largeur refait la page.
+    @Published var codeAsk: CodeAsk?
     /// La place de l'ordinateur montré, dans la suite de l'accueil.
     var lastIndex = 0
     /// Le bloc de cristal : né avec l'app, jamais pendant une session (docs/plongee.md).

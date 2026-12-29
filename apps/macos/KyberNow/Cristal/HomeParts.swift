@@ -386,7 +386,7 @@ struct Thumbnail: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius * u, style: .circular)
-        Image(decorative: alive ? picture : KNPicture.dimmed(picture, gray: 0.85, brightness: 0.5), scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+        KNDimmedPicture(image: picture, dim: alive ? nil : (0.85, 0.5))
         .frame(width: width * u, height: height * u)
         .clipShape(shape)
         .overlay { shape.inset(by: -0.5).stroke(KN.color(0xE3EDF0, 0.1), lineWidth: 1) }
