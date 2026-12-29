@@ -374,6 +374,8 @@ async fn account_page(accounts: Arc<Accounts>, req: Request<Incoming>, ip: IpAdd
             r
         }
     };
+    // Une page ouverte par une autre, ou qui en ouvre une, ne la tient pas.
+    r.headers_mut().insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
     for c in reply.cookies {
         if let Ok(v) = HeaderValue::from_str(&c) {
             r.headers_mut().append(header::SET_COOKIE, v);
@@ -486,6 +488,8 @@ async fn gestion_page(hub: &Hub, approvals: Option<Arc<crate::approval::Approval
         }
         (None, page) => html(StatusCode::from_u16(reply.status).unwrap_or(StatusCode::OK), page.unwrap_or_default()),
     };
+    // Une page ouverte par une autre, ou qui en ouvre une, ne la tient pas.
+    r.headers_mut().insert("cross-origin-opener-policy", HeaderValue::from_static("same-origin"));
     for c in reply.cookies {
         if let Ok(v) = HeaderValue::from_str(&c) {
             r.headers_mut().append(header::SET_COOKIE, v);
