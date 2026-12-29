@@ -2347,6 +2347,16 @@
         }
       }
     },
+    "Choisissez l'ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the computer"
+          }
+        }
+      }
+    },
     "Clavier complet" : {
       "localizations" : {
         "en" : {
@@ -2423,6 +2433,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "hier, %@"
+          }
+        }
+      }
+    },
+    "KyberNow Link" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link"
+          }
+        }
+      }
+    },
+    "la Station ne répond pas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the Station isn't responding"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la Station ne répond pas"
           }
         }
       }

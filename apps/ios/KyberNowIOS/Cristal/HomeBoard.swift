@@ -49,13 +49,15 @@ struct HomeBoard {
             all += app.playstation.newcomers.map(Item.nearbyConsole)
         }
         items = all
-        index = all.firstIndex { $0.id == app.selected } ?? 0
+        index = HomeRules.index(all.map(\.id), selected: app.selected, last: app.lastIndex)
     }
 
     var current: Item? { items.indices.contains(index) ? items[index] : nil }
     var empty: Bool { items.isEmpty }
     var host: Host? { if case let .computer(h)? = current { h } else { nil } }
-    var shelf: TitleStore.Shelf? { Available.titles ? host.flatMap { app.store.lends[$0.id]?.isLent == true ? nil : app.titles.shelves[$0.id] } : nil }
+    /// À quelqu'un d'autre en ce moment.
+    var lentOut: Bool { host.map { app.store.lends[$0.id]?.isLent == true } ?? false }
+    var shelf: TitleStore.Shelf? { HomeRules.showsTitles(available: Available.titles, lent: lentOut) ? host.flatMap { app.titles.shelves[$0.id] } : nil }
     var off: Bool { host.map { app.store.status[$0.id]?.online == false } ?? false }
     /// Hors de chez soi : la connexion passera par le relais.
     var away: Bool { host.map { app.store.status[$0.id]?.away == true } ?? false }
