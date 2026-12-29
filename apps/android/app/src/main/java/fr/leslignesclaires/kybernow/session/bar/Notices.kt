@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.session.bar
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,6 +68,8 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.texts
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import fr.leslignesclaires.kybernow.core.IdleNotice
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -198,11 +203,11 @@ fun Pinned(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProvi
 /** Une question, par-dessus tout : elle garde la manette et le clavier. [split] : l'image se fend le long de la couture. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Question(title: String, text: String, offers: List<Offer>, split: Boolean = false, note: String = "", body: (@Composable () -> Unit)? = null) {
+internal fun Question(title: String, text: String, offers: List<Offer>, split: Boolean = false, note: String = "", focus: Boolean = false, body: (@Composable () -> Unit)? = null) {
     val e = LocalEm.current
     val tv = LocalTv.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(title) { if (body == null) runCatching { first.requestFocus() } }
+    LaunchedEffect(title) { if (body == null || focus) runCatching { first.requestFocus() } }
     Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
         drawRect(Color(0x99050709))
         if (split) rotate(-45f) {
@@ -231,7 +236,30 @@ internal fun Question(title: String, text: String, offers: List<Offer>, split: B
 @Composable
 internal fun asked(ui: SessionUi): Boolean {
     val c by ui.state.capsule.collectAsState()
-    return c is Capsule.Reconnecting && ui.passageDone || ui.leaveAsk || ui.giveBackConfirm && ui.borrower || ui.typing
+    val idle by ui.state.idle.collectAsState()
+    return c is Capsule.Reconnecting && ui.passageDone || idle?.visible == true || ui.leaveAsk || ui.giveBackConfirm && ui.borrower || ui.typing
+}
+
+/**
+ * « Vous êtes toujours là ? » : la première vraie action l'enlève (le cœur le voit), « Rester » aussi. Le temps se compte
+ * ici, recalé à chaque signe de l'ordinateur ; un lecteur d'écran lit l'avis, pas le décompte.
+ */
+@Composable
+private fun StillThere(ui: SessionUi, n: IdleNotice) {
+    val t = texts()
+    val p = LocalCristal.current
+    val whole = remember(n.id) { (n.endsIn ?: 0).coerceAtLeast(1) }
+    var left by remember(n.id) { mutableIntStateOf(n.endsIn ?: 0) }
+    LaunchedEffect(n) { left = n.endsIn ?: 0; while (left > 0) { delay(1000); left-- } }
+    Question(
+        n.title, n.text, listOf(Offer(n.stay, true) { ui.actions.stay() }, Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }),
+        body = if (n.endsIn == null) null else ({
+            Column(Modifier.clearAndSetSemantics { }) {
+                KText(n.left.replace("{time}", "%d:%02d".format(left / 60, left % 60)), KnStyle.mono(LocalEm.current * 1.1f), color = if (left <= 30) p.warn else Glass.text, shaded = false)
+                Spacer(Modifier.padding(top = 0.5f.em).fillMaxWidth().height(4.dp).drawBehind { drawRect(Glass.thin); drawRect(if (left <= 30) p.warn else p.accent, size = androidx.compose.ui.geometry.Size(size.width * left / whole, size.height)) })
+            }
+        }), focus = true,
+    )
 }
 
 /** Partir pendant un enregistrement ou un partage, rendre l'ordinateur, taper du texte, une coupure. */
@@ -240,8 +268,10 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
     val t = texts()
     val c by ui.state.capsule.collectAsState()
     val again = c as? Capsule.Reconnecting
+    val idle by ui.state.idle.collectAsState()
     when {
         again != null && ui.passageDone -> Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOf(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}")
+        idle?.visible == true -> idle?.let { StillThere(ui, it) }
         ui.leaveAsk -> {
             val rec = ui.state.recording.collectAsState().value?.active == true
             val guests = ui.state.share.collectAsState().value?.guests.orEmpty()

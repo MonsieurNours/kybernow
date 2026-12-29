@@ -60,7 +60,9 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     val left = if (e.displayRestored == false || e.audioRestored == false) stringResource(R.string.session_not_restored) else ""
     val reason = listOf(sentence(e.error.orEmpty()), left).filter { it.isNotBlank() }.joinToString(" ")
     val seen = ui.state.firstImageAt.get() != 0L
-    if (ui.borrower) return borrowProblem(ui, e, a)
+    if (ui.borrower && ui.state.idleEnd == null) return borrowProblem(ui, e, a)
+    // Fermée faute d'activité : ce n'est pas une panne, « Revenir » refait la même connexion.
+    ui.state.idleEnd?.let { x -> return p.ended(x.text, "", x.comeBack?.takeIf { !ui.guest }?.let { JourneyAct(it, Kind.Primary, go = a.again) }) }
     ui.state.shareEndText?.let { return p.ended(it, "", JourneyAct(t.link("home.join"), Kind.Primary, go = a.join)) }
     if (ui.guest) return p.failed(stringResource(if (seen) R.string.session_ended_title else R.string.session_failed), reason, null)
     if (e.error == Core.relayErrorText(RelayFailure.ACCESS_OFF.code, name)) return p.remoteOff()

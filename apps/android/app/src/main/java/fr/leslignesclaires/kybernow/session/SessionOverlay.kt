@@ -406,7 +406,7 @@ class SessionUi(
 
     /** Suit ce qu'il y a à montrer ; [extra] : ce qu'une partie PlayStation ajoute. Au départ d'un menu, le temps de son mouvement. */
     suspend fun followOverlay(extra: () -> Boolean = { false }, show: (Boolean) -> Unit) {
-        combine(snapshotFlow { anything || extra() }, state.capsule, state.witness) { a, c, w -> a || c != null || w && passageDone && !leaving }.distinctUntilChanged().collectLatest { on ->
+        combine(snapshotFlow { anything || extra() }, state.capsule, state.witness, state.idle) { a, c, w, i -> a || c != null || (w || i?.visible == true) && passageDone && !leaving }.distinctUntilChanged().collectLatest { on ->
             if (!on) delay(380)
             overlaid = on
             show(on)
@@ -428,6 +428,8 @@ data class WatchUi(val stop: String, val screen: String, val screens: List<Pair<
 
 interface SessionActions {
     fun resume()
+    /** « Rester » : la session ne se ferme pas faute d'activité. */
+    fun stay() {}
     fun quit()
     fun setProfile(p: Profile)
     /** « HDR » coché ou non en session : gardé pour cet ordinateur, l'image est relancée. */

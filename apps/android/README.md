@@ -87,6 +87,8 @@ Où sont passés les anciens réglages (`ui/settings/`, une seule description po
 
 Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../../docs/droits.md)) : écrans et son, veille et réveil, applications, invités, prêt et enregistrements de l'ordinateur se règlent d'ici. Sans le droit, ou ordinateur éteint, la rubrique reste et dit pourquoi ; ce qu'une Station plus ancienne ne connaît pas n'est pas montré.
 
+**Session inactive** ([docs/sessions-inactives.md](../../docs/sessions-inactives.md)) : « Vous êtes toujours là ? » au centre de l'image, barre et menus fermés, avec le temps qui reste ; la première vraie action l'enlève, « Rester » aussi (il a le focus à la télé). App cachée : une notification si elles sont déjà permises, sinon l'ordinateur attend. La page de fin dit pourquoi et propose « Revenir ».
+
 **Test du profil Auto** : un panneau (`ui/AutoTestPanel.kt`) dont le bloc s'allume d'une part par étape, puis s'entrouvre sur la dernière image ; rien ne change avant « Appliquer ». À la télé, dans les réglages, il se suit dans la page et ses réglages sont pris à la fin. Le bloc a pour cela deux appels de plus dans le cœur : `split` (il s'écarte sans plonger) et `set_backdrop`.
 
 **À la télé** : trois niveaux (rubrique, réglage, décision), l'aperçu toujours à droite. Un schéma par rubrique (`TvScheme.kt`) montre l'état des réglages, et le choix visé avant de le prendre.

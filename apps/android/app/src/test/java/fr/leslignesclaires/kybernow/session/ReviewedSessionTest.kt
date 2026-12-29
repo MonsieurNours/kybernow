@@ -83,6 +83,24 @@ class ReviewedSessionTest {
     }
 
     @Test
+    fun `une session inactive demande, compte, et « Rester » répond`() {
+        val seen = fr.leslignesclaires.kybernow.SeenActions()
+        val state = SessionState(ApplicationProvider.getApplicationContext(), Gamepads(ApplicationProvider.getApplicationContext()))
+        state.phase.value = Phase.STREAMING
+        state.firstImageAt.set(1)
+        var stayed = 0
+        val ui = SessionUi("Atelier", false, state, object : SessionActions by seen { override fun stay() { stayed++ } }, computerName = "Atelier").apply { passageDone = true }
+        rule.setContent { AppFrame(FormFactor.PHONE, Appearance.DARK, true) { SessionOverlay(ui) } }
+        val notice = { left: Int -> """{"id":4,"ends_in":$left,"visible":true,"title":"Vous êtes toujours là ?","away":"Atelier : vous êtes toujours là ?","text":"Rien n'a bougé depuis 28 minutes.","stay":"Rester","left":"Il reste {time}"}""" }
+        rule.runOnIdle { state.onIdle(notice(105)) }
+        rule.onNodeWithText("Vous êtes toujours là ?").assertExists()
+        rule.onNodeWithText("Rester").performClick()
+        assertEquals(1, stayed)
+        rule.runOnIdle { state.onIdle(null) }
+        rule.onNodeWithText("Vous êtes toujours là ?").assertDoesNotExist()
+    }
+
+    @Test
     fun `la combinaison du menu compte quatre boutons`() {
         assertEquals(setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT), SessionActivity.MENU_COMBO)
     }

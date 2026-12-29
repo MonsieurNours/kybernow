@@ -87,6 +87,8 @@ Where the former settings went (`ui/settings/`, one description for the phone, t
 
 New, depending on what the Station allows this device ([docs/droits.md](../../docs/droits.md)): the computer's displays and sound, sleep and wake, apps, guests, lending and recordings are set from here. Without the right, or with the computer off, the section stays and says why; what an older Station does not know is not shown.
 
+**Idle session** ([docs/sessions-inactives.md](../../docs/sessions-inactives.md)): "Are you still there?" in the middle of the picture, bar and menus closed, with the time left; the first real action removes it, so does "Stay" (it has the focus on TV). App hidden: a notification if they are already allowed, otherwise the computer waits. The end page says why and offers "Come back".
+
 **Auto profile test**: a panel (`ui/AutoTestPanel.kt`) whose block lights up by one share per step, then opens slightly on the last picture; nothing changes before "Apply". On TV, inside the settings, it is followed in the page and its settings are taken at the end. The block has two more calls in the core for this: `split` (it parts without diving) and `set_backdrop`.
 
 **On TV**: three levels (section, setting, decision), the preview always on the right. One diagram per section (`TvScheme.kt`) shows the state of the settings, and the aimed choice before it is taken.
