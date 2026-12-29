@@ -77,7 +77,6 @@ export function hostLoan(c: Computer, h: Host): LoanFacts {
 type Theirs = { borrow: () => void; remove: () => void; ask: (on: boolean) => void; asking: boolean; why?: string; error?: string }
 const SAID: Partial<Record<FriendState, { dot: LoanFacts['dot']; state: string; text?: string }>> = {
   free: { dot: 'on', state: 'available' },
-  password: { dot: 'on', state: 'available' },
   refused: { dot: 'alert', state: 'available', text: 'usernameOrPasswordRefused' },
   busy: { dot: 'waiting', state: 'busy', text: 'isUsingItYouCan' },
   lent: { dot: 'waiting', state: 'lentToSomeoneElse', text: 'comeBackALittleLater' },
@@ -89,11 +88,12 @@ export const canBorrow = (f: Friend) => ['free', 'busy', 'password', 'unknown', 
 /** Chez l'ami. */
 export function friendLoan(f: Friend, h: Theirs): LoanFacts {
   const s = SAID[f.state]
-  const base = { key: f.id, dot: s?.dot ?? ('waiting' as const), state: s ? L(s.state) : t(f.state === 'unsupported' ? 'lend.unsupported' : 'common.searching'), title: L('sComputer', { h: f.owner }), error: h.error }
+  // Sans mot de passe, la Station ne dit rien : l'app n'annonce pas l'ordinateur disponible.
+  const base = { key: f.id, dot: s?.dot ?? ('waiting' as const), state: s ? L(s.state) : t(f.state === 'unsupported' ? 'lend.unsupported' : f.state === 'password' ? 'lend.with_friend' : 'common.searching'), title: L('sComputer', { h: f.owner }), error: h.error }
   if (h.asking) return { ...base, text: t('lend.remove_confirm', { host: f.owner }), actions: [{ id: 'remove', label: t('station.remove'), main: true, run: h.remove }, { id: 'keep', label: L('cancel'), run: () => h.ask(false) }] }
   return {
     ...base,
-    text: s?.text ? L(s.text, { h: f.owner }) : (slotText(f.slot) ?? undefined),
+    text: s?.text ? L(s.text, { h: f.owner }) : f.state === 'password' ? t('lend.enter_password') : (slotText(f.slot) ?? undefined),
     actions: [
       ...(canBorrow(f) ? [{ id: 'borrow', label: f.state === 'busy' ? L('ask', { h: f.owner }) : L('borrow'), main: true, disabled: !!h.why, why: h.why, run: h.borrow }] : []),
       { id: 'remove', label: t('lend.remove'), bare: true, run: () => h.ask(true) },
