@@ -1473,7 +1473,7 @@ Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md),
 
 ### La session
 
-Faite sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `session` et `settings` dans `apps/core/src/i18n/ecrans`.
+Faite sur Mac et Windows le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `session` et `settings` dans `apps/core/src/i18n/ecrans`.
 
 **Un panneau par groupe.** Un clic sur un groupe ouvre son panneau, un second le ferme ; un clic sur l'image ou Échap ferme le panneau, puis la barre. Un seul panneau à la fois. La barre ne se referme pas tant qu'un panneau est ouvert.
 
