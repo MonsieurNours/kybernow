@@ -401,7 +401,7 @@ fn station_sections(app: &App, h: &Host, d: &Desk, console: bool) -> Vec<Section
             Some(Row::text("prenom", Some(d.text("lend.host_name")).filter(|n| !n.is_empty()).unwrap_or(d.text("lend.host_default")))),
         ] } else { Vec::new() }),
         part("videos", "recordings", pc, vec![
-            switch(d, "enreg", "recordings.allowed"),
+            switch(d, "enreg", "recordings.allowed").map(|r| Row { help: Some(tr("Tout le monde dans la session voit qu'elle est enregistrée. Ctrl + Alt + Maj + R pour commencer.", "Everyone in the session sees that it's being recorded. Ctrl + Alt + Shift + R to start.").into()), ..r }),
             d.number("recordings.keep_days").map(|n| Row::choice("gardervid", KEPT.iter().position(|k| *k == n).unwrap_or(1))),
             d.has("recordings.folder").then(|| Row::text("dossier", d.text("recordings.folder")).named(tx("settings.setting.dossier.label"), free(d).map_or(String::new(), |f| txv("settings.setting.dossier.help", &[("place", &f)])))),
         ]),
@@ -720,23 +720,30 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
 
 // MARK: L'écran suit l'app
 
-/// La rubrique que l'app a choisie, à l'ouverture.
-fn section(app: &App) -> &'static str {
-    if !app.settings_page.is_empty() { return app.settings_page }
+/// Une rubrique de l'app, sous sa clé dans la page.
+pub fn page_of(s: app::Section) -> &'static str {
     use app::Section as S;
-    match app.current_section() {
+    match s {
         S::Sound => "son",
         S::Controls => "commandes",
         // De l'accueil, « Réveil » mène à la veille.
         S::Network => "veille",
         S::Station => "maj",
         S::Titles => "apps",
-        S::Statistics if app.layout == Layout::Desktop => "fiche",
-        S::Accounts => if app.layout == Layout::Handheld { "compte" } else { "comptes" },
+        S::Statistics => "fiche",
+        S::Accounts => "comptes",
         S::Shortcuts => "raccourcis",
         S::Gamepads => "appareil",
         S::App => "general",
         _ => "",
+    }
+}
+/// La rubrique où s'ouvrir. Sans la fiche au salon, et « Comptes » n'a pas la même clé sur une console.
+fn section(app: &App) -> &'static str {
+    match (app.settings_page, app.layout) {
+        ("comptes", Layout::Handheld) => "compte",
+        ("fiche", Layout::Handheld | Layout::Tv) => "maj",
+        (k, _) => k,
     }
 }
 

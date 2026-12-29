@@ -91,6 +91,9 @@ impl<'a> TvView<'a> {
     pub fn row(&self, key: &str) -> Option<&'a Row> {
         self.sections().iter().flat_map(|s| &s.rows).find(|r| r.key == key)
     }
+    fn is_tv(&self) -> bool {
+        self.own.device_inline == tx("settings.tv.thisTv2")
+    }
     pub fn off(&self) -> bool {
         self.who.state.dark()
     }
@@ -326,6 +329,7 @@ impl<'a> TvView<'a> {
             loan: &self.set.loan,
             versions: (&self.set.versions.0, &self.set.versions.1),
             running: self.set.update == Update::Running,
+            app: self.row("ouvrir").and_then(|r| r.words().get(r.at()).cloned()),
             steps: self.set.last.as_ref().map_or([0.0; 6], |l| l.steps),
             tint: self.who.tint,
             desktop: self.set.picture.profile == 1,
@@ -344,7 +348,7 @@ impl<'a> TvView<'a> {
                 html!("<div class=\"h-fi cp\"><h3>{}</h3><ul>{}</ul><p>{}</p></div>", t("comptes.0"), l, t("comptes.1"))
             }
             "general" => html!("<div class=\"h-fi la\">{}<h3>{}</h3><p>{}</p></div>", petit(super::Tint::Spectre, true), t("langue.0"), t("langue.1")),
-            "appareil" => html!("<div class=\"h-fi\"><h3>{}</h3><dl>{}</dl></div>", t("faits.whatThisTvCanDo"), pairs(&self.own.facts)),
+            "appareil" => html!("<div class=\"h-fi\"><h3>{}</h3><dl>{}</dl></div>", if self.is_tv() { t("faits.whatThisTvCanDo") } else { &self.own.device }, pairs(&self.own.facts)),
             "raccourcis" => html!("<div class=\"h-fi\"><h3>{}</h3><dl>{}</dl></div>", tx("settings.section.raccourcis.title"), pairs(&self.own.shortcuts)),
             "apropos" => html!("<div class=\"h-fi ap\">{}<h3>KyberNow Link</h3><p class=\"mono\">{}</p></div>", symbol("link"), self.own.version),
             _ => Html::default(),
@@ -363,7 +367,13 @@ impl<'a> TvView<'a> {
             0 => {
                 let s = self.sections().iter().find(|s| s.key == self.on.focus);
                 let note = if self.on.app { "forAllYourComputersOn" } else if s.is_some_and(|s| s.scope == Scope::Computer) { "forAllYourDevices" } else { "forThisTvOnly" };
-                (self.title_of(&self.on.focus), self.help_of(&self.on.focus), t(note).to_string())
+                let note = match note {
+                    // Un boîtier ou un ordinateur branché à la télé n'est pas la télé.
+                    "forThisTvOnly" if !self.is_tv() => txv("settings.seulMoi", &[("lemoi", &self.own.device_inline)]),
+                    "forAllYourComputersOn" if !self.is_tv() => tx("settings.vautApp").into(),
+                    n => t(n).to_string(),
+                };
+                (self.title_of(&self.on.focus), self.help_of(&self.on.focus), note)
             }
             _ if self.section().is_some_and(|s| self.locked(s).is_some()) => (self.title_of(&self.on.section), self.help_of(&self.on.section), t("forAllYourDevices").into()),
             1 => {

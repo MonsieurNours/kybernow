@@ -2852,7 +2852,8 @@ pub struct App {
     pub journal: Option<JournalStep>,
     /// Admin de cet ordinateur, en QR code, par-dessus la page.
     pub admin_code: Option<String>,
-    /// La rubrique demandée par la recherche, sous sa clé dans les écrans de la 0.90.
+    /// La rubrique demandée (par la recherche, un raccourci, l'accueil), sous sa clé dans les écrans de la 0.90 ; vide : la
+    /// première.
     pub settings_page: &'static str,
     pub journal_preparing: bool,
     /// Le numéro de l'envoi en cours, que son fil rend avec ses réponses : celles d'un envoi fermé ne touchent plus le
@@ -3335,6 +3336,7 @@ impl App {
     /// Ouvre une rubrique des réglages de l'ordinateur choisi.
     pub fn open_host_section(&mut self, section: Section, from: Screen) {
         self.open_settings(false, from);
+        self.settings_page = crate::crystal_settings::page_of(section);
         if let Some(i) = self.sections().iter().position(|s| *s == section) {
             self.section = i;
             self.focus = Target::Section(i);
@@ -3352,6 +3354,7 @@ impl App {
     /// Ouvre une rubrique des réglages de l'app.
     pub fn open_app_section(&mut self, section: Section) {
         self.open_settings(true, Screen::Home);
+        self.settings_page = crate::crystal_settings::page_of(section);
         if let Some(i) = APP_SECTIONS.iter().position(|s| *s == section) {
             self.section = i;
         }

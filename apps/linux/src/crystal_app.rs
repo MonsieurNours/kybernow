@@ -33,7 +33,11 @@ fn own_line(app: &App, k: &str) -> Option<Setting> {
 }
 /// Les lignes d'une rubrique de l'app, telles quelles.
 fn rest(app: &App, prefix: &'static str, s: S, keep: impl Fn(Setting) -> bool) -> Vec<Row> {
-    app.rows(s).iter().enumerate().filter(|(_, r)| keep(r.setting)).map(|(i, r)| line(r, key(prefix, i), true)).collect()
+    app.rows(s).iter().enumerate().filter(|(_, r)| keep(r.setting)).map(|(i, r)| {
+        let row = line(r, key(prefix, i), true);
+        // Un bouton qui redit son nom : à la manette, la ligne est le bouton.
+        if app.layout.console() && matches!(&r.kind, RowKind::Button { text, .. } if *text == r.label) { Row { control: Control::Action { names: Vec::new(), busy: None }, ..row } } else { row }
+    }).collect()
 }
 
 fn decodes(app: &App) -> Vec<(String, String)> {
@@ -46,6 +50,13 @@ fn decodes(app: &App) -> Vec<(String, String)> {
     if m.decodes("av1") { l.push(("AV1".into(), pi(m.hw_av1).into())) }
     if m.pyrowave { l.push(("PyroWave".into(), how(true).into())) }
     l
+}
+
+/// La touche d'un raccourci qui se tient avec Ctrl + Alt + Maj.
+fn letter(keys: &str) -> Option<&str> {
+    let k = keys.strip_prefix("Ctrl+Alt+")?;
+    let k = k.strip_prefix("Maj+").or(k.strip_prefix("Shift+"))?;
+    (k.chars().count() == 1).then_some(k)
 }
 
 /// Le reste de sa fiche : le système, la carte, le son, la batterie, le réseau.
@@ -79,10 +90,14 @@ fn update(app: &App) -> (Row, bool) {
     let mut row = Row::action("versionapp").named(format!("KyberNow Link {}", app.version), app.rows(S::App).iter().find(|r| r.setting == Setting::UpdateChannel).map_or(String::new(), |r| r.hint.clone()));
     let mut fresh = true;
     match &app.update {
-        UpdateState::Checking => row.control = Control::Action { names: Vec::new(), busy: Some(0) },
-        UpdateState::Available { version, .. } => (row.help, fresh) = (Some(txv("settings.stationUpdate.dispo", &[("version", version)])), false),
+        UpdateState::Checking => (fresh, row.control) = (false, Control::Action { names: Vec::new(), busy: Some(0) }),
+        UpdateState::Available { version, .. } => {
+            (row.help, fresh) = (Some(txv("settings.stationUpdate.dispo", &[("version", version)])), false);
+            row = row.values(vec![tr("Voir", "View").into()]);
+        }
         UpdateState::Failed(e) => (row.help, fresh) = (Some(e.clone()), false),
-        _ => {}
+        UpdateState::UpToDate => {}
+        UpdateState::Unknown => fresh = false,
     }
     (row, fresh)
 }
@@ -124,6 +139,11 @@ pub fn settings(app: &App) -> AppSettings {
     };
     let facts = machine(app);
     let list: Vec<(String, String)> = crate::shortcuts::whole(app).sections.into_iter().flat_map(|s| s.rows).map(|r| (r.keys, r.action)).collect();
+    // Au bureau, ce qui se fait avec Ctrl + Alt + Maj a son dessin : une touche, ce qu'elle fait. Le reste se lit dessous.
+    let (held, other): (Vec<_>, Vec<_>) = list.iter().cloned().partition(|(k, _)| letter(k).is_some());
+    let mut seen = Vec::new();
+    let held: Vec<(String, String)> = held.into_iter().filter_map(|(k, a)| { let k = letter(&k)?.to_string(); (!seen.contains(&k)).then(|| { seen.push(k.clone()); (k, a) }) }).collect();
+    let other = other.into_iter().enumerate().map(|(i, (k, a))| Some(Row::fixed(key("touche", i), k).named(a, "")));
     let mut sections = if console {
         vec![
             app_part("comptes", "accounts", accounts.into_iter().map(Some).collect()),
@@ -137,7 +157,7 @@ pub fn settings(app: &App) -> AppSettings {
             app_part("comptes", "accounts", accounts.into_iter().map(Some).collect()),
             app_part("general", "reglages", vec![language, look, interface, Some(again)]),
             app_part("appareil", "laptop", [mic, echo, battery, pads].into_iter().chain(facts.iter().enumerate().map(|(i, (a, b))| Some(Row::fixed(key("fait", i), b.clone()).named(a.clone(), "")))).collect()),
-            app_part("raccourcis", "clavier", vec![Some(reminder)]),
+            app_part("raccourcis", "clavier", std::iter::once(Some(reminder)).chain(other).collect()),
             app_part("playstation", "pad", vec![Some(Row::new("psn")), Some(Row::new("consoles"))]),
             app_part("majapp", "update", vec![Some(version), channel]),
             app_part("apropos", "info", vec![Some(journal)]),
@@ -158,8 +178,8 @@ pub fn settings(app: &App) -> AppSettings {
         chip: [&m.model, &m.os].into_iter().find(|x| !x.is_empty()).cloned().unwrap_or_default(),
         display,
         decodes: decodes(app),
-        shortcuts: list,
-        shortcuts_lead: String::new(),
+        shortcuts: if console { list } else { held },
+        shortcuts_lead: tr("Tenez Ctrl + Alt + Maj, puis :", "Hold Ctrl + Alt + Shift, then:").into(),
         psn: ps.accounts.iter().map(|a| (a.name.clone(), if a.consoles == 0 { String::new() } else { count(a.consoles) })).collect(),
         consoles: ps.list.iter().map(|c| Console { id: c.id.clone(), name: c.name.clone(), detail: if c.ps4 { "PS4" } else { "PS5" }.into(), paired: !c.accounts.is_empty() }).collect(),
         version: format!("{} · {}", app.version, m.os).trim_end_matches(" · ").into(),

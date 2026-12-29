@@ -67,7 +67,8 @@ pub fn upscale(u: &Upscale) {
 /// Un morceau de l'image d'exemple, ou une page de texte.
 fn source(sample: &str, text: bool, size: (u32, u32), tv: bool) -> Option<Pixmap> {
     if text { return page((size.0 as f32 * 0.62).round() as u32, (size.1 as f32 * 0.62).round() as u32) }
-    let p = peint::load_picture(sample)?;
+    // Sans dernière image de l'ordinateur : un paysage à nous.
+    let p = peint::load_picture(sample).unwrap_or_else(landscape);
     let (iw, ih) = (p.width() as f32, p.height() as f32);
     if tv {
         let (w, h) = ((size.0 as f32 * 0.7).round() as u32, (size.1 as f32 * 0.7).round() as u32);
@@ -77,6 +78,43 @@ fn source(sample: &str, text: bool, size: (u32, u32), tv: bool) -> Option<Pixmap
     }
     let k = iw / 1920.0;
     Some(linear(&p, [330.0 * k, 470.0 * k, size.0 as f32 * 1.7 * k, size.1 as f32 * 1.7 * k], size.0, size.1))
+}
+
+/// Des crêtes au crépuscule, et de l'herbe : de grands aplats, un bord net, et des détails fins qui bougent dans un jeu.
+fn landscape() -> std::rc::Rc<Pixmap> {
+    use tiny_skia::{Color, FillRule, GradientStop, LinearGradient, Paint, PathBuilder, Point, Rect, SpreadMode, Stroke, Transform};
+    thread_local!(static DONE: std::rc::Rc<Pixmap> = {
+        let (w, h) = (1920.0f32, 1080.0f32);
+        let mut p = Pixmap::new(w as u32, h as u32).unwrap();
+        let c = |r: u8, g: u8, b: u8| Color::from_rgba8(r, g, b, 255);
+        let paint = |c: Color| { let mut p = Paint::default(); p.set_color(c); p.anti_alias = true; p };
+        let sky = [(0.0, c(22, 24, 64)), (0.45, c(92, 62, 150)), (0.75, c(238, 134, 110))].map(|(t, c)| GradientStop::new(t, c)).to_vec();
+        let shader = LinearGradient::new(Point::from_xy(0.0, 0.0), Point::from_xy(0.0, h), sky, SpreadMode::Pad, Transform::identity()).unwrap();
+        p.fill_rect(Rect::from_xywh(0.0, 0.0, w, h).unwrap(), &Paint { shader, ..Paint::default() }, Transform::identity(), None);
+        p.fill_path(&PathBuilder::from_circle(760.0, 640.0, 70.0).unwrap(), &paint(c(255, 226, 170)), FillRule::Winding, Transform::identity(), None);
+        // Toujours le même : aucun hasard.
+        let mut seed = 7u32;
+        let mut next = move || { seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345); (seed >> 16 & 0x7fff) as f32 / 32767.0 };
+        for (y, tall, color) in [(690.0, 130.0, c(74, 58, 128)), (800.0, 120.0, c(44, 40, 92)), (900.0, 70.0, c(20, 34, 48))] {
+            let mut b = PathBuilder::new();
+            b.move_to(0.0, h);
+            let mut x = 0.0;
+            while x <= w + 40.0 { b.line_to(x, y - tall * (0.5 + 0.5 * (x / 170.0 + y).sin()) - next() * tall * 0.45); x += 14.0 + next() * 34.0 }
+            b.line_to(w + 60.0, h);
+            b.close();
+            p.fill_path(&b.finish().unwrap(), &paint(color), FillRule::Winding, Transform::identity(), None);
+        }
+        for i in 0..900 {
+            let (x, tall) = (i as f32 * 2.2 - 20.0 + next() * 6.0, 40.0 + next() * 110.0);
+            let mut b = PathBuilder::new();
+            b.move_to(x, h);
+            b.quad_to(x + 4.0, h - tall * 0.6, x + next() * 30.0 - 8.0, h - tall);
+            let k = next();
+            p.stroke_path(&b.finish().unwrap(), &paint(c((40.0 + k * 60.0) as u8, (96.0 + k * 110.0) as u8, (70.0 + k * 40.0) as u8)), &Stroke { width: 1.6, ..Stroke::default() }, Transform::identity(), None);
+        }
+        std::rc::Rc::new(p)
+    });
+    DONE.with(Clone::clone)
 }
 
 /// Du haut du carré d'une lettre d'Archivo à sa base, et deux espaces, pour une taille de 1.

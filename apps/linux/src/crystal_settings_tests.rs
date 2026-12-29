@@ -479,3 +479,68 @@ fn admin_par_qr_code() {
     t.run(600.0);
     assert!(!t.has(".lo-q") && t.app.admin_code.is_none() && t.c.ui.mode == Mode::Settings);
 }
+
+/// `KN_SHOTS=dossier cargo test … voir_les_pages -- --ignored` : les pages telles que l'app les remplit, à regarder.
+#[test]
+#[ignore]
+fn voir_les_pages() {
+    let Some(dir) = std::env::var_os("KN_SHOTS").map(std::path::PathBuf::from) else { return };
+    kybernow_ui::images::install(|_| None);
+    let shot = |t: &mut Test, name: &str| {
+        for _ in 0..60 {
+            t.run(16.0);
+            t.win.paint(t.now);
+        }
+        t.win.surface.pix.save_png(dir.join(format!("{name}.png"))).unwrap();
+    };
+    let fill = |t: &mut Test| {
+        t.app.mics = vec!["Micro USB".into()];
+        t.app.machine.battery = Some((60, false));
+        t.app.machine.os = "Debian 13".into();
+        t.app.store.hosts[0].name = "PC du salon".into();
+        t.app.store.hosts[0].os = Some("Windows 11 Pro".into());
+        t.app.store.hosts[0].gpu = Some("GeForce RTX 4070".into());
+        t.app.store.hosts[0].last = Some(crate::model::LastSession { median: 6.8, p95: 9.4, seconds: 4320, mode: "1920 × 1200".into(), hz: 120, codec: "HEVC".into(), mbps: 38.0, at: 1_790_000_000, ..Default::default() });
+    };
+    for s in ["image", "son", "commandes", "connexion", "ecrans", "veille", "apps", "invites", "pret", "videos", "maj", "fiche"] {
+        let mut t = page(Layout::Desktop);
+        fill(&mut t);
+        t.app.open_settings(false, Screen::Home);
+        t.app.settings_page = s;
+        shot(&mut t, &format!("bureau-{s}"));
+    }
+    for s in ["comptes", "general", "appareil", "raccourcis", "playstation", "majapp", "apropos"] {
+        let mut t = page(Layout::Desktop);
+        fill(&mut t);
+        t.app.open_settings(true, Screen::Home);
+        t.app.settings_page = s;
+        shot(&mut t, &format!("app-{s}"));
+    }
+    for (l, n) in [(Layout::Tv, "tele"), (Layout::Handheld, "deck")] {
+        for global in [false, true] {
+            let mut t = page(l);
+            fill(&mut t);
+            t.app.open_settings(global, Screen::Home);
+            shot(&mut t, &format!("{n}-{}", if global { "app" } else { "ordinateur" }));
+            let l_: Vec<&str> = if global { vec!["comptes", "general", "appareil", "apropos"] } else { vec!["image", "connexion", "veille", "maj"] };
+            for s in l_ {
+                if l == Layout::Tv {
+                    let mut t = page(l);
+                    fill(&mut t);
+                    t.app.open_settings(global, Screen::Home);
+                    t.run(600.0);
+                    t.c.ui.choose_tv(s);
+                    shot(&mut t, &format!("{n}-{}-{s}", global as u8));
+                } else {
+                    t.choose(&format!("[data-id=r-{}]", match s { "comptes" => "compte", "apropos" => "maj", s => s }));
+                    shot(&mut t, &format!("{n}-{}-{s}", global as u8));
+                }
+            }
+        }
+    }
+    let mut t = page(Layout::Desktop);
+    t.app.open_settings(true, Screen::Home);
+    t.run(600.0);
+    t.app.choose(Setting::Pads, usize::MAX);
+    shot(&mut t, "bureau-manettes");
+}

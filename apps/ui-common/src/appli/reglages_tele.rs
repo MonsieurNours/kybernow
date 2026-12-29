@@ -376,7 +376,7 @@ impl Ui {
     pub(super) fn tele_pictures(&self) {
         self.tele_view(|v| {
             if !v.compares() { return }
-            let Some(sample) = v.set.picture.sample.clone() else { return };
+            let sample = v.set.picture.sample.clone().unwrap_or_default();
             let at = |k: &str| v.row(k).map_or(0, Row::at);
             if v.shows_upscale() {
                 let (key, k) = v.aimed();

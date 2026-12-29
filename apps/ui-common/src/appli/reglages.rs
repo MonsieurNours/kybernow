@@ -696,7 +696,7 @@ impl Ui {
     pub(super) fn pages_pictures(&self) {
         let Some(p) = self.pages.as_ref().filter(|p| !p.on.app && p.on.section == "image") else { return };
         let Some(s) = self.sheet(&p.machine) else { return };
-        let Some(sample) = s.picture.sample.clone() else { return };
+        let sample = s.picture.sample.clone().unwrap_or_default();
         let i = &s.picture;
         comparaison::compare(&Look { sample: sample.clone(), text: p.on.view == 1, size: (346, 226), image: i.now, screen: (i.screen.0, i.screen.1) }, false);
         let at = |k: &str| s.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == k).map_or(0, Row::at);

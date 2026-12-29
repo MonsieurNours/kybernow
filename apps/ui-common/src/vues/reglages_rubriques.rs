@@ -339,7 +339,8 @@ impl View<'_> {
     }
 
     fn app_version(&self, r: &Row) -> More {
+        let words = r.words();
         let busy = matches!(r.control, Control::Action { busy: Some(_), .. });
-        control(html!("<span class=\"o-etat\">{}{}</span>{}", voyant(if self.own.up_to_date { "" } else { "veille" }), tx("settings.app.derniere"), btv(tx(if busy { "settings.stationUpdate.cherche" } else { "settings.button.versionapp.label" }), "fait", "versionapp|0", "pt", "")))
+        control(html!("<span class=\"o-etat\">{}{}</span>{}", when(self.own.up_to_date, || voyant("")), when(self.own.up_to_date, || html!("{}", tx("settings.app.derniere"))), btv(if busy { tx("settings.stationUpdate.cherche") } else { words.first().filter(|w| !w.is_empty()).map_or(tx("settings.button.versionapp.label"), |w| w) }, "fait", "versionapp|0", "pt", "")))
     }
 }
