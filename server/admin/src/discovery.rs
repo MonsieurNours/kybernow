@@ -30,6 +30,24 @@ pub fn kyber_ready(forced: bool, config_found: bool, service: &dyn ServiceContro
     forced || (config_found && !service.is_simulated() && !matches!(service.state(), Ok(ServiceState::NotInstalled)))
 }
 
+/// La variable qui vaut `--no-announce`, pour un lanceur d'essais.
+pub const QUIET_ENV: &str = "KYBERNOW_NO_ANNOUNCE";
+
+/// Cet Admin peut-il s'annoncer ? Un Admin d'essai prendrait sinon la place
+/// d'un ordinateur de la maison dans les apps. `refused` : `--no-announce` ;
+/// `asked` : `--announce-kyber`, pour essayer l'ajout depuis les apps.
+pub fn may_announce(refused: bool, asked: bool) -> bool {
+    let quiet = refused || std::env::var_os(QUIET_ENV).is_some_and(|v| !v.is_empty() && v != "0");
+    let station = !cfg!(target_os = "macos") || crate::mac::is_station() || std::env::current_exe().is_ok_and(|exe| crate::mac::in_app(&exe));
+    allowed(quiet, asked, station)
+}
+
+/// `station` : l'Admin d'une app installée, ou d'une Station que l'on désigne
+/// (`KYBERNOW_KYBER_PLIST`). Toujours vrai hors du Mac, où l'on n'a pas ce repère.
+fn allowed(quiet: bool, asked: bool, station: bool) -> bool {
+    !quiet && (asked || station)
+}
+
 /// Démarre l'annonce ; elle dure tant que le démon renvoyé est gardé.
 /// Le nom d'instance : le nom de l'ordinateur et les quatre premiers signes
 /// de l'empreinte (`sha256:64:30:81:…` → « 6430 »), pour qu'aucun autre
@@ -155,6 +173,19 @@ mod tests {
         assert_eq!(instance_name("PC-DE-MATTHIEU", Some("sha256:AB:CD:EF:01")), "PC-DE-MATTHIEU · abcd");
         assert_eq!(instance_name("PC-DE-MATTHIEU", None), "PC-DE-MATTHIEU");
         assert_eq!(instance_name("PC", Some("sha256:6")), "PC");
+    }
+
+    /// Un Admin d'essai reste muet sur le réseau de la maison.
+    #[test]
+    fn un_admin_d_essai_ne_s_annonce_pas() {
+        assert!(allowed(false, false, true), "une vraie Station s'annonce");
+        assert!(!allowed(false, false, false), "compilé pour travailler, sur Mac");
+        assert!(allowed(false, true, false), "--announce-kyber le demande");
+        assert!(!allowed(true, false, true) && !allowed(true, true, true), "--no-announce passe avant tout");
+        // Ces essais tournent depuis un dossier de compilation.
+        if cfg!(target_os = "macos") && std::env::var_os(crate::mac::PLIST_ENV).is_none() {
+            assert!(!may_announce(false, false));
+        }
     }
 
     #[test]

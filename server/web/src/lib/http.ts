@@ -9,13 +9,14 @@ export interface SendOptions {
   signal?: AbortSignal
   /** La requête survit à la fermeture de la page (fin de session). */
   keepalive?: boolean
-  /** Au-delà, la Station est dite injoignable (ms). Sans objet avec `signal` ou `keepalive`. */
+  /** Au-delà, la Station est dite injoignable (ms) ; 0 : jamais. Sans objet avec `signal` ou `keepalive`. */
   timeout?: number
 }
 
-/** Une Station figée garde la connexion ouverte sans rien dire. Une écriture peut attendre que Kyber redémarre. */
+/** Une Station figée garde la connexion ouverte sans rien dire. */
 const READ_MS = 15_000
-const WRITE_MS = 90_000
+/** Plus que la plus longue attente de la Station : deux minutes (lire les apps et les jeux, installer VB-CABLE). */
+export const WORK_MS = 180_000
 
 /** La Station ne répond pas du tout : pas de statut HTTP. */
 export class NetworkError extends Error {
@@ -32,7 +33,8 @@ export async function send(method: string, path: string, body?: unknown, opts: S
   if (method !== 'GET') headers['x-kyber-admin'] = '1'
   if (body !== undefined) headers['content-type'] = 'application/json'
   const late = opts.signal || opts.keepalive ? undefined : new AbortController()
-  const timer = late && setTimeout(() => late.abort(), opts.timeout ?? (method === 'GET' ? READ_MS : WRITE_MS))
+  const ms = opts.timeout ?? (method === 'GET' ? READ_MS : WORK_MS)
+  const timer = late && ms ? setTimeout(() => late.abort(), ms) : undefined
   let res: Response
   let text = ''
   try {

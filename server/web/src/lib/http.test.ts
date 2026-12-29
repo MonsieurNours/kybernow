@@ -24,7 +24,7 @@ describe('send', () => {
 
   // Une Station figée : la connexion s'ouvre, la réponse ne vient jamais.
   const frozen = (_: string, i: RequestInit) => new Promise((_r, no) => i.signal!.addEventListener('abort', () => no(new DOMException('stop', 'AbortError'))))
-  for (const [method, timeout, ms] of [['GET', undefined, 15_000], ['POST', undefined, 90_000], ['GET', 5000, 5000]] as const)
+  for (const [method, timeout, ms] of [['GET', undefined, 15_000], ['POST', undefined, 180_000], ['GET', 5000, 5000]] as const)
     it(`Station figée (${method}, ${ms / 1000} s) : injoignable, pas une attente sans fin`, async () => {
       vi.useFakeTimers()
       vi.stubGlobal('fetch', frozen)
@@ -35,6 +35,15 @@ describe('send', () => {
       await vi.advanceTimersByTimeAsync(1)
       expect(e).toBeInstanceOf(NetworkError)
     })
+
+  it('sans délai (installer une mise à jour) : on attend la Station', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', frozen)
+    let e: unknown = 'attend'
+    void send('POST', '/api/update/install', undefined, { timeout: 0 }).catch((x) => (e = x))
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(e).toBe('attend')
+  })
 
   it('une attente longue de l’appelant garde son délai', async () => {
     vi.useFakeTimers()

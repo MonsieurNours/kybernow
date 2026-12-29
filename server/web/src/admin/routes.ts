@@ -27,8 +27,10 @@ export const LEGACY: Record<string, string | [path: string, section: string]> = 
   'appareils/appareils': 'acces',
   'appareils/invitations': 'acces',
   'appareils/partage': 'partage',
-  'appareils/hors-de-chez-vous': 'reseau',
-  'hors-de-chez-vous': 'reseau',
+  'appareils/hors-de-chez-vous': ['reseau', 'relais'],
+  'hors-de-chez-vous': ['reseau', 'relais'],
+  // Pas une ancienne adresse : « Régler le réseau », depuis l'accueil.
+  'reseau/relais': ['reseau', 'relais'],
   compte: 'acces/compte',
   pret: 'acces/pret',
   utilisateurs: 'acces/utilisateurs',
