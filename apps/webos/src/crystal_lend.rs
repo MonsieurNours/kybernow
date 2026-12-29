@@ -42,10 +42,6 @@ pub struct Flow {
     polled: Option<Instant>,
 }
 
-fn t(k: &str) -> &'static str {
-    tx(&format!("settings.lend.{k}"))
-}
-
 // MARK: À l'accueil
 
 /// Ce que dit l'ordinateur d'un ami : son créneau, ou pourquoi il n'est pas libre.
