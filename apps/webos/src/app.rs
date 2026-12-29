@@ -3846,8 +3846,10 @@ impl App {
         };
         let (address, port) = (target.address.clone(), target.port);
         (self.friend.to, self.friend.claimed, self.friend.busy, self.friend.message) = (Some(target), fp.clone(), true, None);
-        match fp.filter(|_| f.editing.is_some()) {
-            // Un ordinateur déjà ajouté : son empreinte a été comparée ce jour-là, et rien ne part à une autre.
+        // Choisi dans la liste du réseau : ni lien, ni adresse tapée.
+        let found = f.invite.is_none() && self.found.get(f.station).is_some_and(|s| s.address == address && s.port == port);
+        match fp.filter(|_| f.editing.is_some() || found) {
+            // Déjà ajouté, ou annoncé par le réseau (docs/link-ui.md) : rien ne part à une autre empreinte que celle-là.
             Some(fp) => self.friend_send(fp),
             // Un lien remplit la page, il ne fait pas foi.
             None => vec![Action::FriendProbe { address, port }],

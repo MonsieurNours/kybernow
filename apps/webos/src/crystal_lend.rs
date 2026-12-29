@@ -578,12 +578,9 @@ mod tests {
             t.choose("[data-a=station][data-v=\"1\"]");
             write(&mut t, "id", "sam");
             write(&mut t, "mdp", "secret");
-            // Une annonce du réseau ne fait pas foi non plus.
-            assert_eq!(t.choose("[data-a=ajoute]"), vec![Action::FriendProbe { address: "192.0.2.41".into(), port: 9443 }]);
-            t.app.friend_probed("192.0.2.41".into(), 9443, Some("AA:41".into()));
-            let acts = t.app.activate(Target::VerifyOk);
-            assert!(matches!(&acts[..], [Action::FriendAdd { address, login, remember: true, editing: None, .. }] if address == "192.0.2.41" && login == "sam"), "{acts:?}");
-            t.run(500.0);
+            // Trouvé sur le réseau : l'empreinte de son annonce est exigée, sans comparaison à l'œil.
+            let acts = t.choose("[data-a=ajoute]");
+            assert!(matches!(&acts[..], [Action::FriendAdd { address, fingerprint, login, remember: true, editing: None, .. }] if address == "192.0.2.41" && fingerprint == "AA:41" && login == "sam"), "{acts:?}");
             t.app.friend_failed("Identifiant ou mot de passe refusé.".into());
             t.run(100.0);
             // Une adresse que personne n'a annoncée : l'empreinte d'abord, le mot de passe ne part pas.
