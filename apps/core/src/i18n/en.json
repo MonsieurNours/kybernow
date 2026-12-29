@@ -39,6 +39,8 @@
     "network": "no wake-up packet could be sent ({error})"
   },
   "session": {
+    "mode_physical": "this computer shows its own display, which keeps its resolution",
+    "mode_screens": "with several displays, each one keeps the resolution of yours",
     "account_no_kyber_token": "This Station doesn't give tokens to KyberNow accounts yet: update it.",
     "internal": "internal session error",
     "no_image": "the computer is not sending a picture (its encoder is not responding: see its log in Admin, System › Logs)",
