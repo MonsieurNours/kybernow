@@ -22,15 +22,16 @@ Off by default until the on-screen test has run: `-surfacesPeintes YES`.
 | No surface open | nothing: no painting, no extra pass |
 | Bar and statistics open, per frame | + 0.16 ms of GPU time, 0.1 of it for the blur |
 | While opening | + 0.20 ms |
-| One painting of the bar and statistics | 27 ms of CPU time, on the main thread (busy Mac, Debug app) |
+| Repainting what changed, once a second with statistics open | about 30 ms of the main thread, in slices of 1.6 ms median, 4 at most |
+| Opening: painting everything | 36 to 55 ms, in 5 ms slices; the surface then appears |
 
-Painting is too slow: input waits during those 27 ms. To be reduced before turning this on.
+Measured on a busy Mac, Debug app. Between two slices, mouse and keyboard get through. `LayerScan` spots what changed without drawing anything: SwiftUI replaces a layer’s contents instead of modifying them. Fifty random changes give the same image as a full painting, to within one edge pixel.
 
 ## Not done yet
 
 - The other surfaces: notices, figures kept on screen, floating button, lending, shortcuts, PlayStation, block. When one of them appears, the SwiftUI layer comes back.
 - The staggered arrival of a panel's items while it opens.
 - Tooltips are macOS windows: to be drawn by us, or removed during a session.
-- On screen: clicks, VoiceOver, and whether a view at opacity 0 keeps the picture direct.
+- On screen: whether a view at opacity 0 keeps the picture direct. Clicks, screen reader and mouse-free control are verified, in a window placed off the displays.
 
 Tests: `apps/macos/tests/peinture` (off screen), `apps/macos/tests/surimpression` (on screen, with its user's agreement).

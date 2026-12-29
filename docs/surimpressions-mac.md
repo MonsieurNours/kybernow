@@ -22,15 +22,16 @@ Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La caus
 | Aucune surface ouverte | rien : ni peinture, ni passe de plus |
 | Barre et statistiques ouvertes, à chaque image | + 0,16 ms de puce graphique, dont 0,1 pour le flou |
 | Pendant l'ouverture | + 0,20 ms |
-| Une peinture de la barre et des statistiques | 27 ms de processeur, sur le fil principal (Mac chargé, app Debug) |
+| Repeindre ce qui a changé, une fois par seconde avec les statistiques ouvertes | une trentaine de ms de fil principal, par tranches de 1,6 ms en médiane, 4 au plus |
+| Ouverture : tout peindre | 36 à 55 ms, par tranches de 5 ms ; la surface paraît ensuite |
 
-La peinture est trop lente : pendant ces 27 ms, les entrées attendent. À réduire avant d'allumer.
+Mesuré sur un Mac chargé, app Debug. Entre deux tranches, la souris et le clavier passent. `LayerScan` repère ce qui a changé sans rien dessiner : SwiftUI remplace le contenu d’une couche au lieu de le modifier. Cinquante changements au hasard donnent la même image qu’une peinture entière, à un pixel de bord près.
 
 ## Pas encore fait
 
 - Les autres surfaces : avis, chiffres gardés à l'écran, bouton flottant, prêt, raccourcis, PlayStation, bloc. Quand l'une d'elles paraît, la couche SwiftUI revient.
 - L'arrivée des éléments d'un panneau, l'un après l'autre, pendant l'ouverture.
 - Les infobulles sont des fenêtres de macOS : à tracer nous-mêmes ou à retirer pendant une session.
-- Sur écran : clics, VoiceOver, et si une vue à l'opacité 0 laisse l'image directe.
+- Sur écran : si une vue à l’opacité 0 laisse l’image directe. Clics, lecteur d’écran et conduite sans souris sont vérifiés, dans une fenêtre hors des écrans.
 
 Essais : `apps/macos/tests/peinture` (hors écran), `apps/macos/tests/surimpression` (sur écran, avec l'accord de son utilisateur).
