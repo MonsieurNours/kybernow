@@ -324,6 +324,7 @@ impl Crystal {
         c.ui = Ui::starting_at(place(app.layout), size, w, at);
         c.ui.reduced = app.reduce_motion;
         c.ui.at(now);
+        c.ui.dawn();
         c
     }
 
@@ -749,7 +750,10 @@ mod tests {
             let win = Window::new(kybernow_ui::vues::SHEET, Surface { w: size.0, h: size.1, k: 1.0, reduced: false });
             let c = Crystal::new(&app, size, 0.0);
             let mut t = Test { app, c, win, now: 0.0 };
-            t.run(100.0);
+            // L'ouverture de l'app, jusqu'au bout.
+            t.run(50.0);
+            t.c.ui.ready();
+            t.run(800.0);
             t
         }
         /// Fait passer du temps, comme la boucle de l'app.

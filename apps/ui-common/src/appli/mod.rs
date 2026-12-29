@@ -263,11 +263,18 @@ pub struct Ask {
 #[derive(Clone, Debug, PartialEq)]
 enum Later {
     ToastEnds,
+    /// L'app s'est ouverte : le trait se repose.
+    Dawn,
     Launch(String),
     Say(&'static str, String),
     Countdown,
     Backdrop(String),
 }
+
+/// À l'ouverture, l'interface paraît quand le trait a fini de passer.
+const DAWN: f64 = 330.0;
+/// La place du bloc quand « Se connecter » a le foyer : l'image du système l'y montre déjà, rien ne bouge.
+const TV_SPOT: kybernow_rules::block::Place = kybernow_rules::block::Place { x: 384.0, y: 322.0, side: 457.6 };
 
 /// La jaquette d'un titre, en vol vers le cristal.
 #[derive(Clone, Debug)]
@@ -299,6 +306,8 @@ pub struct Ui {
     pub pad: Option<Pad>,
     /// KyberNow Link OS : l'appareil entier est à l'app, il se règle et se met en veille d'ici.
     pub os: bool,
+    /// L'app s'ouvre : `Some(None)`, le bloc éteint attend d'être prêt ; `Some(Some(t))`, il s'allume depuis `t`.
+    dawn: Option<Option<f64>>,
     /// KyberNow Link OS a l'écran : démarrage, premier réglage, réglages du boîtier.
     pub case: Option<boitier::Case>,
     /// Pixels par point.
@@ -386,6 +395,7 @@ impl Ui {
             pad: (place == Place::Deck).then_some(Pad::Deck),
             os: false,
             case: None,
+            dawn: None,
             scale: 1.0,
             size,
             world,
@@ -535,6 +545,71 @@ impl Ui {
         self.block.set_behind(1.0, 480.0);
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
         self.want = Some(self.main().into());
+    }
+
+    /// L'app s'ouvre : le bloc est à sa place, éteint, comme dans l'image du système ; tout s'allume quand il est prêt
+    /// ([`Ui::ready`]).
+    pub fn dawn(&mut self) {
+        if self.reduced || self.mode != Mode::Home { return }
+        self.dawn = Some(None);
+        self.block.lean_to(0.0, 0.0, false);
+        self.block.set_place(self.dawn_place());
+        self.block.set_life(0.0, 0.0);
+        self.block.set_behind(0.0, 0.0);
+    }
+
+    /// Le bloc peut se dessiner.
+    pub fn ready(&mut self) {
+        if self.dawn != Some(None) { return }
+        self.dawn = Some(Some(self.now));
+        if self.mode == Mode::Home { self.settle() }
+        self.brighten();
+        self.later(700.0, Later::Dawn);
+    }
+
+    /// Où le bloc attend : à sa place au bureau ; à celle de l'image du système ailleurs, quel que soit l'accueil.
+    fn dawn_place(&self) -> kybernow_rules::block::Place {
+        if self.desk() { bloc::home(self.place, self.size, self.wide()) } else { bloc::inside(self.place, self.size, if self.os { boitier::SPOT } else { TV_SPOT }) }
+    }
+
+    /// Où en est l'ouverture de l'app, en millisecondes : avant 0, le bloc n'est pas prêt.
+    fn dawning(&self) -> Option<f64> {
+        self.dawn.filter(|_| self.mode == Mode::Home && self.case.is_none()).map(|t| t.map_or(-1.0, |t| self.now - t))
+    }
+
+    /// Le bloc s'allume, le trait passe, la dernière image de l'ordinateur arrive : une heure, une image.
+    fn brighten(&mut self) {
+        use kybernow_rules::motion::Curve;
+        let Some(t) = self.dawning().filter(|t| *t >= 0.0) else { return };
+        let p = |a: f64, b: f64, c: Curve| c.at(((t - a) / (b - a)).clamp(0.0, 1.0));
+        let out = Curve { x1: 0.2, y1: 0.9, x2: 0.1, y2: 1.0 };
+        if !self.machine().state.dark() {
+            self.block.set_life(p(0.0, 200.0, out), 0.0);
+            self.block.beam(p(90.0, 330.0, Curve { x1: 0.3, y1: 0.0, x2: 0.5, y2: 1.0 }), 0.0);
+        }
+        self.block.set_behind(p(240.0, 600.0, out), 0.0);
+        let (a, b, m) = (self.dawn_place(), bloc::home(self.place, self.size, self.wide()), p(200.0, 560.0, out));
+        if a != b && t < 600.0 { self.block.set_place(kybernow_rules::block::Place { x: a.x + (b.x - a.x) * m, y: a.y + (b.y - a.y) * m, side: a.side + (b.side - a.side) * m }) }
+    }
+
+    /// L'interface par-dessus le bloc : son opacité, et de combien elle est encore plus bas, en points.
+    pub fn veil(&self) -> (f32, f32) {
+        // Avant, la page est le bloc éteint de l'image du système, qui s'efface.
+        let Some(t) = self.dawning().filter(|t| *t >= DAWN) else { return (1.0, 0.0) };
+        let e = kybernow_rules::motion::Curve { x1: 0.2, y1: 0.9, x2: 0.1, y2: 1.0 }.at(((t - DAWN) / 310.0).clamp(0.0, 1.0)) as f32;
+        (e, (1.0 - e) * 10.0)
+    }
+
+    /// La page de l'ouverture : le bloc éteint, exactement celui de l'image du système.
+    fn dawn_html(&mut self, t: f64) -> Html {
+        let e = kybernow_rules::motion::Curve { x1: 0.2, y1: 0.9, x2: 0.1, y2: 1.0 }.at((t / 200.0).clamp(0.0, 1.0));
+        let at = self.dawn_place();
+        let (side, k) = (at.side as f32, self.scale);
+        if t < 0.0 { crate::cristal::set_picture_once("ouverture/bloc", (side * k) as u32 * 2 + self.dark as u32, || crate::eteint::off(side * k, self.dark)) }
+        let pad = (side * k * crate::eteint::AROUND).ceil();
+        let (whole, pad) = ((side * k + 2.0 * pad).ceil() / k, pad / k);
+        let img = (e < 1.0).then(|| html!("<div class=\"aube\" style=\"opacity:{}\"><img class=\"lo-bl\" src=\"ouverture/bloc\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\"></img></div>", 1.0 - e, at.x as f32 - side / 2.0 - pad, at.y as f32 - side / 2.0 - pad, whole, whole));
+        vues::stage(Stage { place: self.place, dark: self.dark, tint: Default::default(), block: None, scene: if self.desk() { "link" } else { "tv" }, body: html!("{}", img), journey: None, legend: false, margin: (0.0, 0.0) })
     }
 
     /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
@@ -1092,6 +1167,16 @@ impl Ui {
         if self.mode == Mode::Session {
             return;
         }
+        // Un geste pendant l'ouverture : l'accueil est là tout de suite.
+        if self.dawning().is_some() && matches!(e, Event::Down(..) | Event::Key { .. } | Event::Choose(_) | Event::Text(_)) {
+            self.dawn = None;
+            self.timers.retain(|t| t.1 != Later::Dawn);
+            self.settle();
+            self.block.set_place(bloc::home(self.place, self.size, self.wide()));
+            self.block.beam(0.0, 200.0);
+            self.block.set_behind(1.0, 200.0);
+            self.update(win, now);
+        }
         match e {
             Event::Move(x, y) => {
                 if win.point(Some((x, y))) && !self.desk() {
@@ -1382,10 +1467,15 @@ impl Ui {
     pub fn tick(&mut self, now: f64) -> bool {
         self.now = now;
         self.advance();
+        self.brighten();
         let due: Vec<Later> = { let (a, b) = self.timers.drain(..).partition(|t| t.0 <= now); self.timers = b; let mut a: Vec<(f64, Later)> = a; a.sort_by(|x, y| x.0.total_cmp(&y.0)); a.into_iter().map(|t| t.1).collect() };
         for l in due {
             match l {
                 Later::ToastEnds => if let Some(t) = &mut self.toast { t.closing = Some(now) },
+                Later::Dawn => {
+                    self.dawn = None;
+                    if self.mode == Mode::Home { self.block.beam(0.0, 320.0) }
+                }
                 Later::Launch(t) => if self.mode == Mode::Home { self.connect(Some(t)) },
                 Later::Say(i, t) => self.say(i, t),
                 Later::Backdrop(b) => self.backdrop = Some(b),
@@ -1433,7 +1523,7 @@ impl Ui {
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
         if self.mode == Mode::Connecting { t = t.min(self.now + 60.0) }
         for l in &self.layers { if let Some(c) = l.closing { t = t.min(c + CLOSING + 30.0) } }
-        if self.case_moving() { t = self.now }
+        if self.case_moving() || self.dawning().is_some_and(|t| t >= 0.0) { t = self.now }
         (t - self.now).max(0.0)
     }
 
@@ -1481,6 +1571,7 @@ impl Ui {
             update: self.world.update.clone(),
             card: self.world.card && self.world.account.is_none(),
             plain: self.world.plain,
+            os: self.os,
             problem: m.problem.clone().filter(|_| self.wake == Wake::None),
             // À la télé, la carte du compte est un bandeau.
             banner: m.banner.clone().or_else(|| {
@@ -1568,6 +1659,7 @@ impl Ui {
     /// Le gabarit de l'écran, à cette heure.
     pub fn html(&mut self) -> Html {
         if self.case.is_some() { return self.case_html() }
+        if let Some(t) = self.dawning().filter(|t| *t < DAWN) { return self.dawn_html(t) }
         let body = self.screen();
         let open = self.block.beam_and_opening().1 > 0.0;
         let margin = bloc::margin(self.place, self.size);

@@ -160,7 +160,7 @@ impl Window {
         if self.mark_focus {
             // Une télécommande ne survole rien : l'élément choisi porte la classe des maquettes.
             let vu = super::dom::name("vu");
-            for (i, n) in self.dom.nodes.iter_mut().enumerate() {
+            for (i, n) in self.dom.nodes.iter_mut().enumerate().filter(|(_, n)| n.attr("data-tenu").is_none()) {
                 n.classes.retain(|c| *c != vu);
                 if i == live.focus && n.attr("disabled").is_none() { n.classes.push(vu) }
             }

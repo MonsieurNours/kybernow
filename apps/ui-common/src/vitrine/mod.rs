@@ -230,7 +230,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         None => (t.id.clone(), None),
     };
     let (scene, s) = script(bench, &id)?;
-    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "linkos" => Place::Tv, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
+    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "linkos" => Place::Tv, "demarrage" => match id.split('.').nth(2) { Some("normal") if id.starts_with("demarrage.ordi") => Place::Desk, Some("normal") if id.starts_with("demarrage.lg") => Place::Tv, _ => return Err("pas encore dans la vitrine".into()) }, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
     // La console portable se dessine en 1728 × 1080, réduits à son écran.
     let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
@@ -248,6 +248,17 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
     let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, boxed: scene == "linkos", last: id.starts_with("linkos.") && id.ends_with(".fin") };
+    // L'ouverture de l'app, à un instant précis ; l'image du système est celle que l'app fournit.
+    if scene == "demarrage" {
+        let at = id.rsplit('.').next().and_then(|n| n.parse::<f64>().ok());
+        if let Some(d) = t.out.parent() { let _ = std::fs::create_dir_all(d); }
+        let Some(at) = at else { return crate::eteint::boot(screen.w as u32, screen.h as u32, false).ok_or("image du bloc")?.save_png(&t.out).map_err(|e| e.to_string()) };
+        p.ui.dawn();
+        p.frame(false);
+        p.ui.ready();
+        p.advance(at);
+        return p.photo().save_png(&t.out).map_err(|e| e.to_string());
+    }
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -481,7 +492,8 @@ impl Show<'_> {
             let q = PixmapPaint { opacity: cover, ..q };
             o.draw_pixmap(0, 0, b.as_ref(), &q, Transform::from_scale(w as f32 / b.width() as f32, h as f32 / b.height() as f32), None);
         }
-        o.draw_pixmap(0, 0, self.win.surface.pix.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        let (opacity, down) = self.ui.veil();
+        o.draw_pixmap(0, 0, self.win.surface.pix.as_ref(), &PixmapPaint { opacity, ..PixmapPaint::default() }, Transform::from_translate(0.0, (down * s.k).round()), None);
         o
     }
 }

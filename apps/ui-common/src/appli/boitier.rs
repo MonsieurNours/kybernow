@@ -10,7 +10,7 @@ use crate::vues::{self, Stage};
 use kybernow_rules::block::Place;
 
 /// La place du bloc de l'accueil, au salon : celle de l'image du démarrage.
-const SPOT: Place = Place { x: 384.0, y: 326.0, side: 440.0 };
+pub(super) const SPOT: Place = Place { x: 384.0, y: 326.0, side: 440.0 };
 const GLIDE: f64 = 420.0;
 /// Le bloc éteint, redessiné à chaque avancée de son trait.
 const OFF: &str = "boitier/eteint";
@@ -148,6 +148,8 @@ impl Ui {
     pub fn case_done(&mut self) {
         if self.case.take().is_some() {
             self.go_home();
+            self.settle();
+            self.dawn();
             self.want = Some(self.main().into());
         }
     }
@@ -223,7 +225,7 @@ if let Some((h, t)) = &c.ghost {
             }
         }
         // Sous un clavier ou une question, ce qui avait le foyer se voit encore.
-        if (c.keyboard.is_some() || c.sure.is_some()) && let Some(i) = body.find(&format!("\" data-id=\"{}\"", c.kept)) { body.insert_str(i, " vu") }
+        if (c.keyboard.is_some() || c.sure.is_some()) && let Some(i) = body.find(&format!("\" data-id=\"{}\"", c.kept)) { body.insert_str(i, " vu\" data-tenu=\"") }
         let over = |class: &str, h: Html| html!("<div class=\"sf-v\" data-mouv=\"voile\" data-t=\"{}\"></div><div class=\"sf {}\" data-mouv=\"ouvre\" data-t=\"{}\" data-items=\"none\">{}</div>", c.since, class, c.since, h);
         if let Some(k) = &c.keyboard { body += &over(if k.digits { "dia kb court" } else { "dia kb" }, vue::keyboard(k, p)).0 }
         if let Some(k) = c.sure { body += &over("dia", vue::confirm(k)).0 }

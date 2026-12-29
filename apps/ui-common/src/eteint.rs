@@ -24,13 +24,13 @@ fn outline(l: &[(f32, f32)], side: f32, pad: f32, k: f32) -> Option<tiny_skia::P
 }
 
 /// L'épaisseur du bloc, derrière ses deux faces : elle ne se voit qu'à la coupe.
-fn sides(o: &mut Pixmap, side: f32, pad: f32) {
+fn sides(o: &mut Pixmap, side: f32, pad: f32, grey: [[u8; 3]; 2], glass: [u8; 3]) {
     use tiny_skia::{Color, FillRule, GradientStop, LinearGradient, Paint, Point, Shader, SpreadMode};
-    let c = Color::from_rgba8;
+    let c = |[r, g, b]: [u8; 3]| Color::from_rgba8(r, g, b, 255);
     for i in (1..=6).rev() {
         let k = 3.4 / (3.4 + 0.026 * i as f32);
-        let grey = LinearGradient::new(Point::from_xy(0.0, pad), Point::from_xy(0.0, pad + side), vec![GradientStop::new(0.0, c(174, 180, 187, 255)), GradientStop::new(1.0, c(111, 118, 126, 255))], SpreadMode::Pad, Transform::identity());
-        for (l, shader) in [(&PLASTER[..], grey.unwrap_or(Shader::SolidColor(Color::BLACK))), (&CRYSTAL[..], Shader::SolidColor(c(42, 26, 114, 255)))] {
+        let front = LinearGradient::new(Point::from_xy(0.0, pad), Point::from_xy(0.0, pad + side), vec![GradientStop::new(0.0, c(grey[0])), GradientStop::new(1.0, c(grey[1]))], SpreadMode::Pad, Transform::identity());
+        for (l, shader) in [(&PLASTER[..], front.unwrap_or(Shader::SolidColor(Color::BLACK))), (&CRYSTAL[..], Shader::SolidColor(c(glass)))] {
             if let Some(p) = outline(l, side, pad, k) { o.fill_path(&p, &Paint { shader, anti_alias: true, ..Paint::default() }, FillRule::Winding, Transform::identity(), None) }
         }
     }
@@ -52,6 +52,15 @@ fn cover(x: f32, a: f32, b: f32, s: f32) -> f32 {
 /// Le bloc de côté `side`, en pixels, sur fond transparent, au milieu d'une image plus grande de [`AROUND`] de chaque bord.
 /// `beam` : de 0 à 1, ce que le trait a déjà parcouru.
 pub fn picture(side: f32, beam: f32) -> Option<Pixmap> {
+    draw(side, Some(beam), true)
+}
+
+/// Le même sans aucun trait : l'image du système, avant que l'app ne s'allume. `dark` : le thème.
+pub fn off(side: f32, dark: bool) -> Option<Pixmap> {
+    draw(side, None, dark)
+}
+
+fn draw(side: f32, beam: Option<f32>, dark: bool) -> Option<Pixmap> {
     let pad = (side * AROUND).ceil();
     let size = (side + 2.0 * pad).ceil() as u32;
     let mut o = Pixmap::new(size, size)?;
@@ -71,11 +80,16 @@ pub fn picture(side: f32, beam: f32) -> Option<Pixmap> {
         o.draw_pixmap(0, 0, p.as_ref(), &PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() }, Transform::from_scale(k, k).post_translate(pad, pad), None);
         Some(())
     };
-    sides(&mut o, side, pad);
-    lay(&mut o, "g-nuit", 0.42)?;
-    glow(&mut o, side, pad, beam);
-    lay(&mut o, "d-eteint-nuit", 1.0)?;
-    line(&mut o, side, pad, beam);
+    let (grey, glass) = match (beam.is_some(), dark) {
+        (true, _) => ([[174, 180, 187], [111, 118, 126]], [42, 26, 114]),
+        (false, true) => ([[51, 55, 60]; 2], [11, 10, 18]),
+        (false, false) => ([[163, 173, 179]; 2], [60, 59, 72]),
+    };
+    sides(&mut o, side, pad, grey, glass);
+    lay(&mut o, if dark { "g-nuit" } else { "g-jour" }, if dark { 0.42 } else { 0.8 })?;
+    if let Some(b) = beam { glow(&mut o, side, pad, b) }
+    lay(&mut o, if dark { "d-eteint-nuit" } else { "d-eteint-jour" }, 1.0)?;
+    if let Some(b) = beam { line(&mut o, side, pad, b) }
     Some(o)
 }
 
@@ -123,5 +137,33 @@ fn line(o: &mut Pixmap, side: f32, pad: f32, beam: f32) {
         let q = |v: f32| (v + 0.5) as u8;
         let a = q(c[3]);
         *p = tiny_skia::PremultipliedColorU8::from_rgba(q(c[0]).min(a), q(c[1]).min(a), q(c[2]).min(a), a).unwrap();
+    }
+}
+
+/// L'image du démarrage, plein écran : le bloc éteint à la place qu'il a dans l'accueil, sur le fond de l'app. Celle de
+/// Plymouth et celle du lanceur de la LG en sont tirées.
+///
+/// `os` : KyberNow Link OS, dont le bloc attend un peu plus petit, comme pendant tout le premier réglage.
+pub fn boot(w: u32, h: u32, os: bool) -> Option<Pixmap> {
+    let mut o = Pixmap::new(w, h)?;
+    o.fill(tiny_skia::Color::from_rgba8(5, 7, 10, 255));
+    let k = (w as f32 / 1920.0).min(h as f32 / 1080.0);
+    let (y, side) = if os { (326.0, 440.0 * k) } else { (322.0, 457.6 * k) };
+    let pad = (side * AROUND).ceil();
+    let at = |v: f32, whole: u32, whole0: f32| ((whole as f32 - whole0 * k) / 2.0 + v * k - side / 2.0 - pad).round() as i32;
+    o.draw_pixmap(at(384.0, w, 1920.0), at(y, h, 1080.0), if os { picture(side, 0.0)? } else { off(side, true)? }.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+    Some(o)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Le trait allumé avance ; rien ne déborde du cadre donné.
+    #[test]
+    fn le_trait_avance() {
+        let light = |b: f32| super::picture(220.0, b).unwrap().pixels().iter().map(|p| p.red() as u64).sum::<u64>();
+        let (none, half, whole) = (light(0.0), light(0.5), light(1.0));
+        assert!(none < half && half < whole);
+        let p = super::boot(960, 540, true).unwrap();
+        assert_eq!((p.pixel(0, 0).unwrap().red(), p.pixel(959, 539).unwrap().blue()), (5, 10));
     }
 }

@@ -234,3 +234,24 @@ fn les_textes_existent_dans_les_deux_langues() {
     }
     crate::i18n::force_english(false);
 }
+
+/// À l'ouverture, le bloc de l'image du système, puis l'accueil ; un geste n'attend pas la fin du mouvement.
+#[test]
+fn l_ouverture_part_du_bloc_eteint_et_n_arrete_personne() {
+    let mut b = Try::new(Place::Tv);
+    b.ui.dawn();
+    b.wait(100.0);
+    assert!(b.there(".aube .lo-bl") && !b.there(".t-it"), "le bloc éteint, seul");
+    b.ui.ready();
+    b.wait(420.0);
+    assert!(b.there(".t-it") && b.ui.veil().0 > 0.0);
+    b.wait(400.0);
+    assert_eq!(b.ui.veil(), (1.0, 0.0));
+    let mut b = Try::new(Place::Tv);
+    b.ui.dawn();
+    b.ui.ready();
+    b.wait(60.0);
+    b.key(Key::Enter);
+    b.wait(20.0);
+    assert!(b.there("[data-id=connect]") || b.ui.mode == Mode::Connecting);
+}

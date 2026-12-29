@@ -166,6 +166,8 @@ pub struct Home {
     pub card: bool,
     /// La variante de l'accueil dessinée avec les bandeaux et les avis : sans recherche, sans étoiles. Pour la vitrine.
     pub plain: bool,
+    /// KyberNow Link OS : l'appareil entier se règle d'ici.
+    pub os: bool,
     /// Ce qui ne va pas et que l'on peut régler, sous le nom.
     pub problem: Option<String>,
     pub banner: Option<Banner>,
@@ -421,7 +423,7 @@ fn tv_top(f: &str, h: &Home) -> Html {
         when(!h.plain, || one("join", "code", tx("link.tv.home.join"))),
         h.update.as_ref().map(|v| item("appmaj", html!("{}{}", picto("update"), txv("link.start.update.versionAvailable", &[("v", v)])), "ac", f)),
         when(has(Fonction::EcranEnPlus) && !h.plain, || one("ecran", "ecranplus", tx("link.titles.useAsDisplay.court"))),
-        one("settings", "reglages", tx(if h.plain { "link.home.settings" } else { "link.tv.home.settings" })),
+        one("settings", "reglages", tx(if h.os { "linkos.legend.boxSettings" } else if h.plain { "link.home.settings" } else { "link.tv.home.settings" })),
         when(h.plain, || one("compte", "accounts", if h.account.is_empty() { tx("link.home.connectAccount") } else { &h.account }))
     )
 }

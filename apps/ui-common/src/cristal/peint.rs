@@ -209,10 +209,8 @@ pub fn scene(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak) -> Scene {
 }
 
 fn snap(x: f32, y: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
-    // Une somme de demi-points tombe parfois un rien au-dessous : elle s'arrondit comme le demi-point.
-    let r = |v: f32| (v + 0.004).round();
-    let (a, b) = (r(x), r(y));
-    (a, b, r(x + w) - a, r(y + h) - b)
+    let (a, b) = (x.round(), y.round());
+    (a, b, (x + w).round() - a, (y + h).round() - b)
 }
 
 fn opt(p: Option<Path>) -> Option<Rc<Path>> {
@@ -1218,6 +1216,12 @@ pub fn set_picture(name: &str, p: Option<Pixmap>) {
         s.sizes.insert(name.into(), p.as_ref().map(|p| (p.width(), p.height())));
         match p { Some(p) => { s.whole.insert(name.into(), Rc::new(p)); } None => { s.whole.remove(name); } }
     });
+}
+
+/// Une image que l'app dessine elle-même, refaite seulement quand `key` change.
+pub fn set_picture_once(name: &str, key: u32, draw: impl FnOnce() -> Option<Pixmap>) {
+    thread_local!(static KEYS: RefCell<HashMap<String, u32>> = RefCell::default());
+    if KEYS.with_borrow_mut(|k| k.insert(name.into(), key)) != Some(key) { set_picture(name, draw()) }
 }
 
 fn whole(name: &str) -> Option<Rc<Pixmap>> {

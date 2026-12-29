@@ -163,7 +163,10 @@ fn item(icon: &str, a: &str, b: &str) -> Html {
 fn qr(q: &Option<(String, u32)>) -> Option<Html> {
     q.as_ref().map(|(d, n)| {
         let m = n + 4;
-        html!("<svg class=\"lo-q\" viewBox=\"-2 -2 {} {}\"><path fill=\"#fff\" d=\"M-2-2h{}v{}h-{}z\"></path><path fill=\"#05070A\" d=\"{}\"></path></svg>", m, m, m, m, m, d)
+        // Le fond blanc et ses coins arrondis : 14 points pour 262.
+        let (r, s) = (m as f32 * 14.0 / 262.0, m as f32 * (1.0 - 28.0 / 262.0));
+        let back = format!("M{x} -2h{s}a{r} {r} 0 0 1 {r} {r}v{s}a{r} {r} 0 0 1 -{r} {r}h-{s}a{r} {r} 0 0 1 -{r} -{r}v-{s}a{r} {r} 0 0 1 {r} -{r}z", x = r - 2.0);
+        html!("<svg class=\"lo-q\" viewBox=\"-2 -2 {} {}\"><path fill=\"#fff\" d=\"{}\"></path><path fill=\"#05070A\" d=\"{}\"></path></svg>", m, m, back, d)
     })
 }
 fn bars(n: u8) -> Html {
