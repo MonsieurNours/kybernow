@@ -7,6 +7,7 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## Prochaine version
 
+- **Votre iPad, votre iPhone ou un autre Mac devient un écran de plus de votre ordinateur.** Touchez « Utiliser cet appareil comme écran » sur l'appareil, ou « Ajouter un écran » devant l'ordinateur, et posez-le à gauche ou à droite : vous y glissez vos fenêtres, vos écrans restent allumés. L'appareil accepte la première fois, et peut toujours arrêter. Mettez à jour l'app et la Station. Pendant une session, il faut une Station Mac.
 - **Apple TV : un nouvel accueil, avec vos jeux et vos apps.** Sous l'ordinateur choisi, le jeu que vous reprenez, vos favoris et les derniers ouverts : OK ouvre la session et le lance, OK maintenu le met en favori. Si l'ordinateur dort, l'app le réveille d'abord. La connexion montre ses étapes, et l'écran s'ouvre dès que l'image est là. Un échec dit quoi vérifier et quoi faire. L'app a aussi sa nouvelle icône et sa nouvelle image en haut de l'écran d'accueil.
 - **Apple TV : un code, pour l'ordinateur que vous choisissez.** Pour ajouter un ordinateur par code, vous le choisissez d'abord : lui seul reçoit la demande. Refusée ou expirée, elle dit pourquoi, et n'en renvoie une autre que si vous le demandez.
 - **Le son est là dès le début, à chaque session.** Il manquait parfois du début à la fin, jusqu'à ce que vous vous reconnectiez. Mettre à jour l'app ou la Station suffit.

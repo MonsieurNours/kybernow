@@ -193,7 +193,7 @@ When a display arrives or leaves, the system sometimes shifts windows that were 
 | Recording | the main display only, as today |
 | HDR | not to begin with |
 | PyroWave | not to begin with: the picture follows the rules of a loan |
-| Away from home | through the relay, with the same exchange |
+| Away from home | through the relay, with the same exchange; never over the direct connection, even when a session uses it alongside |
 | App or Station 0.13.5 | the feature is not shown |
 
 ## Screens missing from the mockups

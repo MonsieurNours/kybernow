@@ -193,7 +193,7 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 | Enregistrement | l'écran principal seul, comme aujourd'hui |
 | HDR | non pour commencer |
 | PyroWave | non pour commencer : l'image suit les règles d'un prêt |
-| Hors de chez soi | par le relais, avec le même échange |
+| Hors de chez soi | par le relais, avec le même échange ; jamais par la connexion directe, même si une session s'en sert à côté |
 | App ou Station 0.13.5 | la fonction ne se montre pas |
 
 ## Écrans qui manquent aux maquettes

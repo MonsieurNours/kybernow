@@ -6,6 +6,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **Your iPad, your iPhone or another Mac becomes one more display of your computer.** Touch “Use this device as a display” on the device, or “Add a display” at the computer, and place it on the left or on the right: drag your windows onto it, your own displays stay on. The device accepts the first time, and can always stop. Update the app and the Station. During a session, this needs a Mac Station.
 - **Apple TV: a new home, with your games and apps.** Under the computer you pick, the game you left off, your favourites and the last ones opened: OK opens the session and starts it, holding OK makes it a favourite. If the computer is asleep, the app wakes it first. The connection shows its steps, and the screen opens as soon as the picture is there. A failure says what to check and what to do. The app also has its new icon and its new picture at the top of the Home Screen.
 - **Apple TV: one code, for the computer you choose.** To add a computer with a code, you choose it first: it alone gets the request. If it is declined or expires, the app says why, and only sends another when you ask.
 - **Sound is there from the start, in every session.** It was sometimes missing from beginning to end, until you reconnected. Updating either the app or the Station is enough.
