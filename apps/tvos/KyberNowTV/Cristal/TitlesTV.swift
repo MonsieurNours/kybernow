@@ -14,6 +14,8 @@ struct TVTitleRow: View {
     let layout: TVLayout
     let app: AppModel
     let state: TVHomeState
+    /// Où l'on remonte quand rien n'est juste au-dessus.
+    let up: String
     let focus: FocusState<String?>.Binding
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -69,6 +71,11 @@ struct TVTitleRow: View {
             .modifier(TVRowShift(state: state, ids: shown.map { "ti-\($0.id)" } + (opens ? ["tout"] : []), layout: layout))
             .frame(width: 1920, alignment: .leading)
             .focusSection()
+            // Texte très agrandi : ce qui est au-dessus est sorti de l'écran, on y remonte quand même.
+            .onMoveCommand { way in
+                guard way == .up, let id = state.kept else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { if focus.wrappedValue == id { focus.wrappedValue = up } }
+            }
             .modifier(TVRowMemory(state: state, focus: focus, first: "ti-\(shown[0].id)"))
         }
         .accessibilityElement(children: .contain)

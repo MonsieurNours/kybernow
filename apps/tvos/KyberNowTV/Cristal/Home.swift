@@ -24,6 +24,8 @@ import SwiftUI
     @ObservationIgnored var back: String?
     /// On rend à la rangée l'élément laissé : le voisin reçu en route ne compte pas.
     @ObservationIgnored var pulling = false
+    /// Le dernier à avoir perdu le focus, et quand.
+    @ObservationIgnored var lost: (id: String, at: Date)?
 }
 
 struct TVHome: View {
@@ -61,10 +63,12 @@ struct TVHome: View {
                         .focusSection()
                     TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, focus: $focus)
                         .padding(.leading, (withTitles ? 706 : 830) * u)
-                        .padding(.top, top(hero) * u)
                         .frame(width: 1920 - 96 * u, alignment: .leading)
+                        // Sur toute la largeur : haut, depuis les titres ou les ordinateurs, y mène avant le bandeau du haut.
+                        .focusSection()
+                        .padding(.top, top(hero) * u)
                     if let shelf, let host = board.host {
-                        TVTitleRow(host: host, shelf: shelf, titles: titles, off: board.off, layout: layout, app: app, state: state, focus: $focus)
+                        TVTitleRow(host: host, shelf: shelf, titles: titles, off: board.off, layout: layout, app: app, state: state, up: main(hero), focus: $focus)
                             .padding(.top, (banner(hero) == nil ? 586 : 614) * u)
                     }
                     others.padding(.top, 984 * u)
@@ -81,6 +85,14 @@ struct TVHome: View {
             .tvKeepsFocus($focus, covered ? nil : main(hero), takes: false) { state.last }
             .task(id: covered) { await giveBack(covered) }
             .modifier(TVHomeQuestions(app: app, store: app.store, accounts: accounts, welcome: welcome))
+            .onChange(of: hero.actions.map(\.id)) { old, new in
+                // « Réveiller » devient « Ne plus attendre » : le bouton parti rend son focus au suivant.
+                guard let gone = old.first, let next = new.first, gone != next, !new.contains(gone), !covered, state.back == nil,
+                      focus == gone || state.lost.map({ $0.id == gone && Date().timeIntervalSince($0.at) < 0.4 }) == true else { return }
+                tv.settles()
+                state.back = next
+                Task { await giveBack(false) }
+            }
             .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
             .onChange(of: board.current?.id) { _, id in
                 // Celui que l'on regardait a disparu : le suivant ne prend pas un appui déjà parti.
@@ -133,6 +145,7 @@ struct TVHome: View {
     private func focused(_ id: String, _ on: Bool, hero: HomeHero, place: CrystalBlock.Place) {
         guard on else {
             if state.title == id { state.title = nil }
+            state.lost = (id, Date())
             return
         }
         // Pendant qu'une fenêtre se ferme, tvOS donne le focus au premier venu : la page ne bouge pas pour lui.
@@ -152,7 +165,7 @@ struct TVHome: View {
         state.last = id
         state.level = low ? 2 : row ? 1 : 0
         state.title = title ? id : nil
-        state.deep = low || row
+        state.deep = id != first?.id
         if row { state.kept = id }
         settle(place, facing: id == first?.id && first?.kind == .primary, moving: true)
     }
@@ -176,7 +189,8 @@ struct TVHome: View {
             if i == 30, held == 0, let hero = board.hero { state.back = main(hero) }
             let id = state.back ?? wanted
             if focus == id { held += 1 } else { held = 0; focus = id }
-            try? await Task.sleep(for: .milliseconds(60))
+            // Une autre fenêtre s'est ouverte : c'est elle qui rendra le focus.
+            do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
         }
         state.back = nil
         if let hero = board.hero, let id = focus { focused(id, true, hero: hero, place: layout.block(.home(titles: withTitles))) }

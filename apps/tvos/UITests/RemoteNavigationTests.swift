@@ -115,7 +115,8 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertEqual(app.buttons[start].frame.midY, button.midY, accuracy: 3, "\(what) : la page n'est pas redescendue", file: file, line: line)
         if let name, let title { XCTAssertEqual(app.staticTexts[name].firstMatch.frame.midY, title.midY, accuracy: 3, "\(what) : le nom reste coupé", file: file, line: line) }
         // Retour, tout en bas, remonte la page avant de quitter.
-        for _ in 0..<down { _ = press(.down) }
+        var low = 0
+        while low < 12, press(.down) { low += 1 }
         remote.press(.menu)
         sleep(1)
         XCTAssertEqual(focused(app).label, start, "\(what) : Retour remonte d'abord", file: file, line: line)
