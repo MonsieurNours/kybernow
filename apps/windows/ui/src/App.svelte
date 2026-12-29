@@ -39,6 +39,7 @@
   import { blockAt, layoutOf, type Kind } from './cristal/layout'
   import { tintOf } from './cristal/tints.svelte'
   import { available } from './cristal/available.svelte'
+  import { loans } from './cristal/loans.svelte'
   import { listenTitles, titles, type Title } from './cristal/titles.svelte'
   import type { Choice as PaletteChoice } from './settings/Palette.svelte'
   import { applyLang } from './lib/lang'
@@ -47,7 +48,7 @@
   import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
   import type { PsFound, PsState, StationNotice as StationNoticeData } from './lib/api'
   import type { WelcomeView } from './lib/api'
-  import { guestComputer, invoke, isConsoleId, listen, psStatusText, stationBannerFor, values, watchRight } from './lib/api'
+  import { guestComputer, invoke, sameComputer, isConsoleId, listen, psStatusText, stationBannerFor, values, watchRight } from './lib/api'
   import { i18n, t } from './lib/i18n/index.svelte'
 
   let computers = $state<Computer[]>([])
@@ -164,10 +165,24 @@
   let steps = $state.raw<typeof import('./journey') | null>(null)
   let stepsAsked = false
   $effect(() => {
-    if (!(adding || joining || inviting || lendSheet || pairing || shelf || accountPage || welcomeOpen || awayPrompt || stationNotice || consoleSettingsId) || stepsAsked) return
+    if (!(adding || joining || inviting || lendSheet || asking || pairing || shelf || accountPage || welcomeOpen || awayPrompt || stationNotice || consoleSettingsId) || stepsAsked) return
     stepsAsked = true
-    void import('./journey').then((m) => (steps = m), (e) => ((stepsAsked = false), console.error(e)))
+    void Promise.all([import('./journey'), load(['settings'], i18n.lang === 'en' ? 'en' : 'fr')]).then(([m]) => (steps = m), (e) => ((stepsAsked = false), console.error(e)))
   })
+  /** Le prêt à l'accueil : ses mots se lisent dès qu'un ordinateur est prêté, ou qu'on emprunte celui d'un ami. */
+  let lendWords = $state(false)
+  $effect(() => {
+    if (lendWords || !(friends.length || computers.some((c) => c.lend || c.lend_ask))) return
+    void load(['settings'], i18n.lang === 'en' ? 'en' : 'fr').then(() => (lendWords = true), console.error)
+  })
+  $effect(() => {
+    const now = $state.snapshot(computers) as Computer[]
+    untrack(() => loans.watch(now))
+  })
+  /** Quelqu'un attend une réponse de l'hôte : la question se pose à l'accueil, une fois ; en session, la barre la pose. */
+  let answered = $state<string[]>([])
+  const askKey = (c: Computer) => `${c.id} ${c.lend_ask!.id ?? ''} ${c.lend_ask!.ends}`
+  const asking = $derived(passage ? null : (computers.find((c) => c.lend_ask && !sessions.includes(c.id) && !answered.includes(askKey(c))) ?? null))
   /** Une page à la place de l'accueil. */
   const onPage = $derived(!!(adding || joining || inviting || accountPage || (welcomeOpen && !passage) || (lendSheet && lendSheet.kind !== 'invite' && lendSheet.kind !== 'password')))
   /** Ce qui était ouvert se ferme : une demande vient d'ailleurs. */
@@ -398,13 +413,13 @@
     if (first) select(first.id)
   }
   /** Les jeux et les apps de l'ordinateur choisi : le bloc leur laisse la place, connexion et fin comprises. */
-  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && titles.of(selected.id).shelf !== 'hidden')
+  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && titles.of(selected.id).shelf !== 'hidden' && !(lendWords && loans.shows(selected)))
   /** Où se tient le bloc. */
   /** Un parcours donne son bloc ; sans lui, celui de l'accueil. */
   const stele = $derived(!!selectedConsole && !look.now)
   const pictured = $derived(!!(look.now ? look.now.picture : selected?.preview))
   /** Les Stations du réseau, sans celles déjà là. */
-  const strangers = $derived(discovered.filter((x) => !computers.some((c) => c.host === x.host && c.port === x.port)))
+  const strangers = $derived(discovered.filter((x) => !computers.some((c) => sameComputer(c, x))))
   let ready = $state(false)
   $effect(() => {
     const l = look.now
@@ -414,7 +429,7 @@
       dive.view?.block.ajar(l?.ajar ?? 0, 520)
     })
   })
-  const kind = $derived<Kind>(look.now ? (look.now.at === 'near' ? 'near' : 'journey') : selectedConsole ? 'console' : problem || (journey && dive.scene === 'connecting') || (!selected && !selectedFriend) ? 'journey' : rowShown ? 'titles' : 'alone')
+  const kind = $derived<Kind>(look.now ? look.now.at : selectedConsole ? 'console' : problem || (journey && dive.scene === 'connecting') || (!selected && !selectedFriend) ? 'journey' : selectedFriend || (lendWords && loans.shows(selected)) ? 'loan' : rowShown ? 'titles' : 'alone')
   /** Le titre choisi, tant que sa session n'est pas à l'écran. */
   let opening = $state<{ id: string; title: Title } | null>(null)
   const openingOf = $derived(opening && passage?.id === opening.id ? opening.title : null)
@@ -556,10 +571,8 @@
       }),
       listen<{ id: string; summary: Summary; lend?: LendEnd | null; resume?: boolean }>('session-ended', ({ id, summary, lend, resume }) => {
         // Une session d'emprunt : sa carte de fin (texte du prêt, ou « Revenir » pendant 15 min) ;
-        // l'ordinateur rendu : l'avis « Vous avez rendu l'ordinateur. », sans carte.
-        if (lend?.left) notice = lend.text
-        // Rendu faute d'activité : la page de fin le dit.
-        else if (lend && !summary.idle) lendSheet = { kind: 'end', end: lend }
+        // l'ordinateur rendu aussi. Rendu faute d'activité : la page de fin le dit.
+        if (lend && !summary.idle) lendSheet = { kind: 'end', end: lend }
         // Seulement la session du passage : une session suivante montre son échec dans
         // sa propre fenêtre de connexion, ou par une notification.
         if (!passage || passage.id !== id) return void (resume && connect(id))
@@ -1133,11 +1146,12 @@
       console: { name: c?.name ?? '', wakes: c?.status === 'standby' },
     })
     if (!following) passage = fresh()
+    const mine = following ? null : passage
     try {
       const started = await invoke<{ windowed: boolean }>('ps_play', { id })
       if (started.windowed) {
         if (passage?.id === id && !passage.opening) passage = null
-      } else if (!(passage?.id === id && !passage.closing)) {
+      } else if (!passage || passage !== mine || passage.closing) {
         passage = fresh()
       }
     } catch (e) {
@@ -1386,6 +1400,7 @@
         onborrow={(f) => borrow({ friend: f.id }, f.owner, f.state === 'busy')}
         onremovefriend={removeFriend}
         ontakeback={takeBack}
+        {lendWords}
         {update}
         {progress}
         oninstall={installUpdate}
@@ -1431,6 +1446,10 @@
   <!-- Les questions par-dessus l'accueil ou les réglages. -->
   <div class="kn over" data-theme={theme.now} data-tint={pairing || shelf ? 'rubis' : tintOf(selected?.id)}>
     {#if lendSheet?.kind === 'invite' || lendSheet?.kind === 'password'}{@render borrowing(lendSheet)}{/if}
+    {#if asking}
+      {@const c = asking}
+      {#key askKey(c)}<steps.LendAsk computer={c.id} name={c.name} ask={c.lend_ask!} onclose={() => (answered = [...answered, askKey(c)])} />{/key}
+    {/if}
     {#if pairing}
       {#key pairing}<steps.Pair target={pairing.found} {ps} onclose={() => (pairing = null)} onaccount={() => (shelf = appSheet ? null : 'list')} onpaired={select} onplay={(id) => void play(id)} />{/key}
     {/if}

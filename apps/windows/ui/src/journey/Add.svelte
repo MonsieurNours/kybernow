@@ -9,16 +9,17 @@
   import { tx } from '$cristal/texts'
   import Thumb from '../cristal/Thumb.svelte'
   import { tintOf } from '../cristal/tints.svelte'
-  import { invoke, values, type Candidate, type Computer, type Found, type PsFound } from '../lib/api'
+  import { invoke, sameComputer, values, type Candidate, type Computer, type Found, type PsFound } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
   import Groups from './Groups.svelte'
   import Line from './Line.svelte'
+  import { Settled } from './settled'
   import type { Look } from './look.svelte'
   import Stage from './Stage.svelte'
   import Wait from './Wait.svelte'
 
-  type View = 'list' | 'code' | 'declined' | 'link' | 'address' | 'check' | 'wrong' | 'credentials' | 'friend' | 'added' | 'password' | 'reinstalled'
+  type View = 'list' | 'code' | 'declined' | 'silent' | 'link' | 'address' | 'check' | 'wrong' | 'credentials' | 'friend' | 'added' | 'password' | 'reinstalled'
   export type Start = { kind: 'list' } | { kind: 'found'; found: Found } | { kind: 'password' | 'reinstalled'; computer: Computer }
 
   let { start, discovered, computers, onclose, onadded, onfriend, onaccount, onjoin, onconsole, onconsolefound, onconnect }: {
@@ -48,8 +49,10 @@
   function of(x: Found): Candidate {
     return { host: x.host, port: x.port, name: x.name, fingerprint: x.fingerprint }
   }
-  const isKnown = (x: Found) => computers.find((c) => c.host === x.host && c.port === x.port)
-  const near = $derived([...discovered.filter((x) => !isKnown(x)).map((x) => ({ found: x, computer: null })), ...computers.filter((c) => c.online && !c.away && !c.account).map((c) => ({ found: null, computer: c }))])
+  const near = $derived([...discovered.filter((x) => !computers.some((c) => sameComputer(c, x))).map((x) => ({ found: x, computer: null })), ...computers.filter((c) => c.online && !c.away && !c.account).map((c) => ({ found: null, computer: c }))])
+
+  const still = new Settled()
+  $effect(() => still.watch(near.map((n) => n.found?.id ?? n.computer!.id).join()))
 
   function go(to: View) {
     if (view === 'code' && to !== 'code') stopCode()
@@ -91,7 +94,8 @@
         if (n !== turn) return
         const r = await invoke<string>('pair_poll')
         if (n !== turn) return
-        if (r === 'refused' || r === 'expired') return go('declined')
+        if (r === 'refused') return go('declined')
+        if (r === 'expired') return go('silent')
         if (r !== 'pending') return done(r)
       }
     } catch (e) {
@@ -176,7 +180,7 @@
           <div class="list" role="group" aria-label={f('add.onThisNetwork')}>
             {#each near as n (n.found?.id ?? n.computer!.id)}
               {#if n.found}
-                <Line strong title={n.found.name} dot="waiting" text={f('add.onThisNetwork')} action={f('add.add')} onpick={() => choose(n.found!)}>{#snippet picture()}<BlockThumb off />{/snippet}</Line>
+                <Line strong title={n.found.name} dot="waiting" text={f('add.onThisNetwork')} action={f('add.add')} onpick={still.pick(() => choose(n.found!))}>{#snippet picture()}<BlockThumb off />{/snippet}</Line>
               {:else if n.computer}
                 <Line disabled title={n.computer.name} dot="on" text={n.computer.info?.os || n.computer.os} note={f('add.alreadyAdded')}>{#snippet picture()}<span class="vg"><Thumb picture={n.computer!.preview} tint={tintOf(n.computer!.id)} off={false} /></span>{/snippet}</Line>
               {/if}
@@ -194,14 +198,18 @@
       {/snippet}
     </Stage>
   {:else if view === 'code'}
-    <Stage look={dark('journey', 0.35)} title={f('compareCode.compareThisCode')} lead={f('compareCode.aRequestIsShowingOn', { n: name })} onback={list} {error} actions={[{ label: f('common.cancel'), run: list }, { label: f('compareCode.imNotAtTheComputer'), bare: true, run: () => go('check') }]}>
+    <Stage look={dark('journey', 0.35)} title={f('compareCode.compareThisCode')} lead={f('compareCode.aRequestIsShowingOn', { n: name })} onback={list} {error} actions={[error ? { label: f('compareCode.askForANewCode'), main: true, run: () => void askCode() } : { label: f('common.cancel'), run: list }, { label: f('compareCode.imNotAtTheComputer'), bare: true, run: () => go('check') }]}>
       {#snippet body()}
-        <div class="code"><small>{f('compareCode.thisDevicesCode')}</small><CodeTiles code={code ? `${code.slice(0, 3)} ${code.slice(3)}` : '      '} /></div>
-        <Wait text={f('compareCode.waitingForYouToAccept', { n: name })} more={f('compareCode.youOnlyDoThisOnce')} />
+        {#if !error}
+          <div class="code"><small>{f('compareCode.thisDevicesCode')}</small><CodeTiles code={code ? `${code.slice(0, 3)} ${code.slice(3)}` : '      '} /></div>
+          <Wait text={f('compareCode.waitingForYouToAccept', { n: name })} more={f('compareCode.youOnlyDoThisOnce')} />
+        {/if}
       {/snippet}
     </Stage>
   {:else if view === 'declined'}
     <Stage look={dark('journey')} title={f('compareCode.theRequestWasDeclinedOn', { n: name })} lead={f('compareCode.ifThatWasAMistake')} onback={list} actions={[{ label: f('compareCode.askForANewCode'), main: true, run: () => void askCode() }, { label: f('wrongComputer.backToTheList'), run: list }]} />
+  {:else if view === 'silent'}
+    <Stage look={dark('journey')} title={t('add.silent', { name })} onback={list} actions={[{ label: f('compareCode.askForANewCode'), main: true, run: () => void askCode() }, { label: f('wrongComputer.backToTheList'), run: list }]} />
   {:else if view === 'link'}
     <Stage look={dark('journey')} title={f('scan.pasteTheLink')} lead={f('scan.onTheComputerOpenAdmin')} onback={list} onsubmit={fromLink} actions={[{ label: f('common.continue'), main: true, submit: true, disabled: !link.trim() || working }, { label: f('scan.paste'), run: paste }]}>
       {#snippet body()}<Entry label={f('scan.adminLink')} mono placeholder="kybernow://" bind:value={link} {error} oninput={() => (error = null)} />{/snippet}
@@ -218,7 +226,7 @@
       {#snippet body()}
         <div class="compare">
           <div><small>{f('checkComputer.onThisDevice')}</small><Groups fingerprint={candidate?.fingerprint_short ?? candidate?.fingerprint ?? null} /></div>
-          <div aria-hidden="true"><small>{f('checkComputer.inAdmin')}</small><div class="admin"><span></span><p><i></i><i></i><i></i></p><Groups small fingerprint={candidate?.fingerprint_short ?? candidate?.fingerprint ?? null} /></div></div>
+          <div aria-hidden="true"><small>{f('checkComputer.inAdmin')}</small><!-- Jamais ce que l'ordinateur a répondu : la comparaison se fait sur son écran. --><div class="admin"><span></span><p><i></i><i></i><i></i></p><Groups small fingerprint={null} /></div></div>
         </div>
       {/snippet}
     </Stage>

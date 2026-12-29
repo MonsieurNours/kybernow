@@ -5,8 +5,7 @@
     "cancel": "Annuler",
     "continue": "Continuer",
     "searching": "Recherche…",
-    "four_at_most": "Quatre ordinateurs au plus en même temps.",
-    "ok": "OK"
+    "four_at_most": "Quatre ordinateurs au plus en même temps."
   },
   "profiles": {
     "jeu": "Jeu",
@@ -72,7 +71,8 @@
   },
   "add": {
     "own_account": "Avec mon propre accès",
-    "add": "Ajouter"
+    "add": "Ajouter",
+    "silent": "Personne n'a répondu sur {name}"
   },
   "settings": {
     "settings_of": "Réglages de",
@@ -233,7 +233,8 @@
     "remove": "Retirer cet ordinateur",
     "remove_confirm": "Retirer l'ordinateur de {host} de cet appareil ?",
     "enter_password": "Entrez votre mot de passe pour emprunter.",
-    "brand": "KyberNow Share"
+    "brand": "KyberNow Share",
+    "your_friend": "Votre ami"
   },
   "invite": {
     "title": "Ajouter {name}",

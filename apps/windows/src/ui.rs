@@ -234,6 +234,8 @@ pub struct ComputerView {
     station_pending: Option<&'static str>,
     /// Prêté à un ami : « Prêté à {prénom} », « Reprendre l'ordinateur ».
     lend: Option<crate::lending::HomeLend>,
+    /// Une demande d'emprunt, ou un créneau qui commence : la question se pose à l'accueil.
+    lend_ask: Option<crate::lending::HomeAsk>,
     /// La pastille d'origine (comptes KyberNow, seulement avec un compte
     /// connecté) : « Compte », « Compte · {relais} », l'organisation, « Ouvert
     /// par {prénom} », « Appairé ».
@@ -706,11 +708,12 @@ impl UiState {
                 let station_pending = pending.get(&c.id).map(|k| k.code());
                 let via_relay = l.away || relayed.contains(&c.id);
                 let lend = l.lend.as_ref().and_then(crate::lending::HomeLend::of);
+                let lend_ask = l.lend.as_ref().and_then(crate::lending::HomeAsk::of);
                 let origin = origins.remove(&c.id);
                 let fingerprint_short = c.fingerprint.as_deref().map(console::short_fingerprint).unwrap_or_default();
                 let relay_label = c.account.as_ref().map(|a| kybernow_core::account::relay_label(&a.relay)).unwrap_or_default();
                 let address = format!("{}:{}", console::host_for_url(&c.host), c.port);
-                ComputerView { computer: c, fingerprint_short, problem: l.problem, address, relay_label, online: l.online, away: l.away, via_relay, info: l.info, preview, preview_source, waking, wake_note, station_pending, lend, origin, offer }
+                ComputerView { computer: c, fingerprint_short, problem: l.problem, address, relay_label, online: l.online, away: l.away, via_relay, info: l.info, preview, preview_source, waking, wake_note, station_pending, lend, lend_ask, origin, offer }
             })
             .collect()
     }
@@ -1831,7 +1834,7 @@ fn add(app: &AppHandle, candidate: &Candidate, user: &str, password: &str, by_co
     // n'est pas ajouté (il apparaîtrait, et chaque connexion échouerait), et
     // un ordinateur déjà connu garde son compte.
     let id = state
-        .with_store(|s| s.computers.iter().find(|o| o.host == candidate.host && o.port == candidate.port).map(|o| o.id.clone()))
+        .with_store(|s| s.place_of(&candidate.host, candidate.port, fingerprint.as_deref()).map(|i| s.computers[i].id.clone()))
         .unwrap_or_else(store::new_id);
     if !store::set_password(&id, user, password) {
         return Err(t("errors.password_store", &[]));

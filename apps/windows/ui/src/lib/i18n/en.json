@@ -5,8 +5,7 @@
     "cancel": "Cancel",
     "continue": "Continue",
     "searching": "Searching…",
-    "four_at_most": "Four computers at most at the same time.",
-    "ok": "OK"
+    "four_at_most": "Four computers at most at the same time."
   },
   "profiles": {
     "jeu": "Game",
@@ -72,7 +71,8 @@
   },
   "add": {
     "own_account": "With my own access",
-    "add": "Add"
+    "add": "Add",
+    "silent": "Nobody answered on {name}"
   },
   "settings": {
     "settings_of": "Settings for",
@@ -233,7 +233,8 @@
     "remove": "Remove this computer",
     "remove_confirm": "Remove {host}'s computer from this device?",
     "enter_password": "Enter your password to borrow.",
-    "brand": "KyberNow Share"
+    "brand": "KyberNow Share",
+    "your_friend": "Your friend"
   },
   "invite": {
     "title": "Add {name}",

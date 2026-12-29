@@ -559,7 +559,11 @@ pub struct HomeLend {
     /// `preparing`, `lent`, `ending`.
     pub state: &'static str,
     pub name: String,
+    /// Début et fin du prêt (secondes Unix) : la part de temps qui reste.
+    pub since: u64,
     pub until: Option<u64>,
+    /// Son image arrive. Coupée, la Station lui garde l'ordinateur quinze minutes.
+    pub connected: bool,
     /// La fin du préavis en cours (« Reprise dans 1:42 »).
     pub notice_at: Option<u64>,
     pub notice: Option<&'static str>,
@@ -575,9 +579,48 @@ impl HomeLend {
         Some(HomeLend {
             state: state_code(view.state),
             name: b.name.clone(),
+            since: b.since,
             until: b.until,
+            connected: b.connected,
             notice_at: notice.map(|n| n.at),
             notice: notice.map(|n| notice_reason(n.reason)),
+        })
+    }
+}
+
+/// Ce qui attend une réponse de l'hôte, à l'accueil : la première demande
+/// d'emprunt, ou le créneau qui commence dans deux minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HomeAsk {
+    /// La demande à laquelle répondre ; un créneau peut ne pas en avoir encore.
+    pub id: Option<String>,
+    pub name: String,
+    pub slot: bool,
+    pub app: String,
+    pub away: bool,
+    pub steam: &'static str,
+    /// Quand la question s'en va d'elle-même (secondes Unix).
+    pub ends: u64,
+}
+
+impl HomeAsk {
+    /// Une demande attend deux minutes, comme à la Station.
+    const WAIT: u64 = 120;
+
+    pub fn of(view: &LendView) -> Option<Self> {
+        let slot = view.notice.filter(|n| n.reason == LendNoticeReason::SlotStart);
+        let request = view.requests.iter().find(|r| (r.kind == LendKind::Slot) == slot.is_some());
+        if slot.is_none() && request.is_none() {
+            return None;
+        }
+        Some(HomeAsk {
+            id: request.map(|r| r.id.clone()),
+            name: request.map_or_else(|| slot_name(view), |r| r.name.clone()),
+            slot: slot.is_some(),
+            app: request.map(|r| r.app.clone()).unwrap_or_default(),
+            away: request.is_some_and(|r| r.via == ShareVia::Relay),
+            steam: request.map_or("friend", |r| steam_code(r.steam)),
+            ends: slot.map_or_else(|| request.map_or(0, |r| r.since + Self::WAIT), |n| n.at),
         })
     }
 }

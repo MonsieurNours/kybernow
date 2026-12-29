@@ -1,10 +1,10 @@
-<!-- Les quatre groupes d'une empreinte : à comparer d'un coup d'œil avec ceux d'Admin. -->
+<!-- Les quatre groupes d'une empreinte : à comparer d'un coup d'œil avec ceux d'Admin. `null` : leur place seule. -->
 <script lang="ts">
   let { fingerprint, small = false }: { fingerprint: string | null; small?: boolean } = $props()
-  const groups = $derived((fingerprint ?? '').replace(/[^0-9a-f]/gi, '').toUpperCase().slice(0, 16).match(/.{4}/g) ?? [])
+  const groups = $derived(fingerprint === null ? Array<string>(4).fill('••••') : fingerprint.replace(/[^0-9a-f]/gi, '').toUpperCase().slice(0, 16).match(/.{4}/g) ?? [])
 </script>
 
-<span class="groups" class:small role="img" aria-label={groups.join(' ')}>{#each groups as g, i (i)}<i>{g}</i>{/each}</span>
+<span class="groups" class:small role="img" aria-label={fingerprint === null ? '' : groups.join(' ')}>{#each groups as g, i (i)}<i>{g}</i>{/each}</span>
 
 <style>
   .groups {

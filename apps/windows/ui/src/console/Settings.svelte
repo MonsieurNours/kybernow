@@ -31,7 +31,7 @@
 
   let view = $state<PsSettingsView | null>(untrack(() => fake))
   let error = $state<string | null>(null)
-  if (!fake) invoke<PsSettingsView>('ps_settings', { id }).then((v) => (view = v), (e) => (error = String(e)))
+  if (!untrack(() => fake)) invoke<PsSettingsView>('ps_settings', { id }).then((v) => (view = v), (e) => (error = String(e)))
   const s = $derived(view?.settings ?? null)
   const l = $derived(view?.layout ?? null)
   const ps4 = $derived(target.model === 'PS4')

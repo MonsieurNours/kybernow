@@ -17,6 +17,7 @@
   import Combo from './Combo.svelte'
   import Computer from './Computer.svelte'
   import Controls from './Controls.svelte'
+  import Ask from './Ask.svelte'
   import { PANELS, type Asks, type CardFacts, type NoticeFacts, type Panel, type SessionFacts, type ShortcutFacts, type SubPage } from './facts'
   import Ic from './Ic.svelte'
   import Leave from './Leave.svelte'
@@ -492,10 +493,13 @@
   {#if covers}<div class="ks-fond" onpointerdown={closeBar}></div>{/if}
   {#if notice}
     {@const n = notice}
-    <div class="ks-avis la {n.tone ?? ''} {where}" role="status" bind:this={note}>
+    <div class={n.ask ? `ks-demande ${n.ask.brief ? 'bref' : ''}` : `ks-avis la ${n.tone ?? ''} ${where}`} role={n.ask && n.buttons ? 'alertdialog' : 'status'} aria-label={n.ask ? n.title?.replace('{t}', '') : undefined} bind:this={note}>
+    {#if n.ask}<Ask facts={n} onanswer={(run) => (endNotice(), run())} />
+    {:else}
       {#if n.icon}<Ic name={n.icon} />{/if}
       <div>{#if n.title}<b>{n.title}</b>{/if}<span>{#if n.pads}<Combo text={n.text} keys={n.pads} {held} />{:else}{n.text}{/if}</span></div>
       {#each n.buttons ?? [] as b (b.label)}<Btn label={b.label} class={b.primary ? 'pr' : ''} onclick={() => (endNotice(), b.run())} />{/each}
+    {/if}
     </div>
   {/if}
   {#if barThere}

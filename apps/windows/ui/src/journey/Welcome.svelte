@@ -5,6 +5,7 @@
   import { tx } from '$cristal/texts'
   import { invoke, type Found } from '../lib/api'
   import Line from './Line.svelte'
+  import { Settled } from './settled'
   import Stage from './Stage.svelte'
   import Wait from './Wait.svelte'
 
@@ -23,6 +24,8 @@
   } = $props()
   const f = (k: string, v = {}) => tx('link', `start.${k}`, v)
   let step = $state(0)
+  const still = new Settled()
+  $effect(() => still.watch(discovered.map((x) => x.id).join()))
   let opened = $state(false)
   let failed = $state<string | null>(null)
   const page = (command: string) => invoke(command).then(() => ((failed = null), true), (e) => ((failed = String(e)), false))
@@ -61,7 +64,7 @@
       {#snippet body()}
         <div class="list">
           {#each discovered as x (x.id)}
-            <Line strong title={x.name} dot="waiting" text={f('welcomeScreen3.onThisNetwork')} action={f('add.add')} onpick={() => onadd(x)}>{#snippet picture()}<BlockThumb off />{/snippet}</Line>
+            <Line strong title={x.name} dot="waiting" text={f('welcomeScreen3.onThisNetwork')} action={f('add.add')} onpick={still.pick(() => onadd(x))}>{#snippet picture()}<BlockThumb off />{/snippet}</Line>
           {:else}<div class="wait"><Wait text={f('add.searchingThisNetwork')} /></div>{/each}
           <Line icon="code" title={f('welcomeScreen3.didAFriendGiveYou')} text={f('welcomeScreen3.enterItToOpenTheir')} onpick={onjoin} />
           <Line icon="telecharger" away title={f('welcomeScreen3.stationNotInstalledYet')} text={f('welcomeScreen3.wwwKybernowAppEnDownload')} onpick={() => page('welcome_station_download')} />

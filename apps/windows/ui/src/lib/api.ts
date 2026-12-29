@@ -252,6 +252,7 @@ export type Computer = {
   station_pending?: 'restart' | 'update' | null
   /** Prêté à un ami : « Prêté à {prénom} », « Reprendre l'ordinateur » (absent : rien de prêté). */
   lend?: HomeLend | null
+  lend_ask?: HomeAsk | null
   /**
    * Un ordinateur d'un compte KyberNow qui n'est pas appairé sur ce PC (docs/comptes.md) : ouvert avec le jeton d'accès du
    * relais, sans compte ni mot de passe (`user` vide) ; il quitte l'accueil avec son compte. Absent : un ordinateur appairé.
@@ -1046,8 +1047,13 @@ export type RecordingEvent = { id: string; recording: RecordingView | null }
 /** Un texte du cœur, `{time}` et `{shortcut}` remplis. */
 export const fillRecording = (text: string, time: string, shortcut: string) => text.split('{time}').join(time).split('{shortcut}').join(shortcut)
 
+/**
+ * Quelqu'un attend une réponse de l'hôte, à l'accueil : une demande d'emprunt (`id`), ou un créneau qui commence (`slot`).
+ * `ends` : quand la question s'en va (secondes Unix).
+ */
+export type HomeAsk = { id: string | null; name: string; slot: boolean; app: string; away: boolean; steam: 'friend' | 'host'; ends: number }
 /** L'accueil de l'hôte pendant un prêt : « Prêté à {prénom} » (jusqu'à `until`), « Reprise dans 1:42 » jusqu'à `notice_at`. */
-export type HomeLend = { state: 'preparing' | 'lent' | 'ending'; name: string; until: number | null; notice_at: number | null; notice: LendNotice['reason'] | null }
+export type HomeLend = { state: 'preparing' | 'lent' | 'ending'; name: string; since: number; until: number | null; connected: boolean; notice_at: number | null; notice: LendNotice['reason'] | null }
 
 /**
  * La fin d'une session d'emprunt (dans `session-ended`) : la carte de fin avec le texte du prêt, ou `come_back`
@@ -1190,6 +1196,10 @@ export type PsStats = { id: string; width: number; height: number; fps_asked: nu
 export type PsBarNav = { id: string; key: 'left' | 'right' | 'up' | 'down' | 'accept' | 'back' }
 /** Réponse de `ps_login` et `ps_account_manual` : le compte gardé (`existed` : « Ce compte est déjà là. »). */
 export type PsKept = { account: PsAccount; existed: boolean }
+
+const bare = (f?: string | null) => (f ?? '').toLowerCase().replace(/^sha256|[^0-9a-f]/g, '')
+/** Le même ordinateur, déjà là : même adresse, ou même empreinte à une autre adresse. */
+export const sameComputer = (c: { host: string; port: number; fingerprint?: string | null }, x: { host: string; port: number; fingerprint: string | null }) => (c.host === x.host && c.port === x.port) || (!!bare(x.fingerprint) && bare(c.fingerprint) === bare(x.fingerprint))
 
 /** Une session de console (`ps-<HOSTID>`) plutôt que d'ordinateur. */
 export const isConsoleId = (id: string | null | undefined) => !!id && id.startsWith('ps-')

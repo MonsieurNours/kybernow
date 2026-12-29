@@ -1,10 +1,11 @@
 <!-- « Prêt » : prêter l'ordinateur ou le reprendre, ce que l'ami y trouve, et les créneaux des habitués. -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Button, Choice, CodeTiles, Dot, Icon } from '$cristal'
+  import { Button, Choice, Dot, Icon } from '$cristal'
   import { clock, invoke, type LendPanel } from '../lib/api'
   import { from } from './guests'
   import { t } from '../lib/i18n/index.svelte'
+  import LendCode from './LendCode.svelte'
   import Dropdown from './Dropdown.svelte'
   import type { Room } from './model.svelte'
   import { page } from './page.svelte'
@@ -17,19 +18,25 @@
   const DURATIONS = [3600, 7200, 14400, null]
   const l = $derived(station.all?.lend ?? null)
   let panel = $state.raw<LendPanel | null>(null)
-  let copied = $state(false)
+  /** La fenêtre du code. */
+  let coding = $state(false)
+  let lender: HTMLButtonElement | null = $state(null)
   let naming = $state(false)
   const lent = $derived(panel && panel.state !== 'free' ? panel : null)
   const steam = $derived(l?.steam ? 'host' : 'friend')
   // Une Station d'avant ne dit pas la durée : 2 heures, comme avant.
   const duration = $derived(l && 'duration' in l ? (l.duration ?? null) : 7200)
 
+  let working = $state(false)
   async function ask(command: string, args: object = {}) {
+    working = command !== 'lend_state'
     try {
       panel = await invoke<LendPanel>(command, { id: room.computer.id, ...args })
       station.error = ''
     } catch (e) {
       station.error = String(e)
+    } finally {
+      working = false
     }
   }
   onMount(() => {
@@ -43,7 +50,7 @@
     station.put('lend', { apps: apps.map((a) => ({ kind: a.kind, target: a.target, close_at_end: a.close_at_end ?? true, skip_desktop: a.skip_desktop ?? false })) })
   const others = $derived(station.apps.filter((a) => !l?.apps.some((x) => x.kind === a.kind && x.target === a.target)))
   async function copy() {
-    await invoke('copy_text', { text: panel?.code?.web || panel?.code?.link || '' }).then(() => (copied = true), (e) => (station.error = String(e)))
+    return invoke('copy_text', { text: panel?.code?.web || panel?.code?.link || '' }).then(() => true, (e) => ((station.error = String(e)), false))
   }
 
   // ── La semaine : les créneaux de chaque habitué, jour par jour (lundi d'abord) ──
@@ -67,6 +74,21 @@
 </script>
 
 {#if l}
+  <LendCode
+    open={coding && !lent}
+    name={room.computer.name}
+    code={panel?.code ?? null}
+    apps={l.apps}
+    {duration}
+    {steam}
+    {working}
+    error={coding ? station.error : ''}
+    from={() => lender}
+    onclose={() => (coding = false)}
+    oncreate={(duration, steam) => void ask('lend_code', { duration, steam })}
+    oncancel={() => void ask('lend_cancel_code')}
+    oncopy={copy}
+  />
   <Scene kind="pret" name={room.computer.name} v={{ pretok: l.enabled ? 1 : 0, duree: Math.max(0, DURATIONS.indexOf(duration)) }} x={{ prete: !!lent, ami: lent?.borrower?.name ?? '', t: { v: { duree: [0, 1, 2, 3].map((i) => T(`value.duree.${i}`)) } } }} />
   {#if panel?.requests.length}
     <ul class="rg-gens">
@@ -79,29 +101,15 @@
       {/each}
     </ul>
   {/if}
-  {#if panel?.code && !lent}
-    <div class="rg-part">
-      <div class="rg-code">
-        <h4>{t('settings.lend_code')}</h4>
-        <CodeTiles code={panel.code.code} />
-        <p>{T('guests.aide')}</p>
-        <div class="rg-bts">
-          <Button size="small" icon={copied ? 'ok' : undefined} onclick={copy}>{T(copied ? 'guests.copie' : 'guests.copier')}</Button>
-          <Button size="small" kind="bare" onclick={() => ((copied = false), void ask('lend_cancel_code'))}>{t('lend.cancel_code')}</Button>
-        </div>
-      </div>
-    </div>
-  {:else}
-    <div class="rg-appel" class:is-off={!l.enabled} inert={!l.enabled}>
-      {#if lent}
-        <Button size="large" onclick={() => ask('lend_take_back', { now: false })}>{T('pret.reprendre')}</Button>
-        <p><b>{lent.borrower?.until ? T('pret.enPret', { personne: lent.borrower.name, heure: clock(lent.borrower.until) }) : t('lend.lent_to', { name: lent.borrower?.name ?? '' })}</b> {T('pret.avis', { personne: lent.borrower?.name ?? '' })}</p>
-      {:else}
-        <Button kind="primary" size="large" onclick={() => ask('lend_code', { duration, steam })}>{T('pret.preter')}</Button>
-        <p>{T('pret.note')}</p>
-      {/if}
-    </div>
-  {/if}
+  <div class="rg-appel" class:is-off={!l.enabled} inert={!l.enabled}>
+    {#if lent}
+      <Button size="large" onclick={() => ask('lend_take_back', { now: false })}>{T('pret.reprendre')}</Button>
+      <p><b>{lent.borrower?.until ? T('pret.enPret', { personne: lent.borrower.name, heure: clock(lent.borrower.until) }) : t('lend.lent_to', { name: lent.borrower?.name ?? '' })}</b> {T('pret.avis', { personne: lent.borrower?.name ?? '' })}</p>
+    {:else}
+      <Button kind="primary" size="large" bind:el={lender} aria-haspopup="dialog" onclick={() => (coding = true)}>{T('pret.preter')}</Button>
+      <p>{T('pret.note')}</p>
+    {/if}
+  </div>
   <ul class="rg-ls">
     <Row id="pretok" on={l.enabled} onchange={(enabled) => station.put('lend', { enabled })} />
     {#if 'duration' in l}<Row id="duree" off={!l.enabled}><Choice label={T('setting.duree.label')} options={DURATIONS.map((value, i) => ({ value: i, label: T(`value.duree.${i}`) }))} value={DURATIONS.indexOf(duration)} onpick={(i) => station.put('lend', { duration: DURATIONS[i] })} /></Row>{/if}

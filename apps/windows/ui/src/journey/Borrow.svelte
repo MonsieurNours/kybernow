@@ -10,8 +10,9 @@
   import { invoke, type Friend, type LendSheetKind, type LendWaitOutcome, type LoanReady } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
-  import Share from './Share.svelte'
-  import Stage from './Stage.svelte'
+  import Loan, { type LoanFacts } from '../cristal/Loan.svelte'
+  import LoanEnd from './LoanEnd.svelte'
+  import { show } from './look.svelte'
 
   let { sheet, onclose, onadded, onpassword, onready, onagain, oncomeback }: {
     sheet: LendSheetKind
@@ -90,6 +91,15 @@
   onDestroy(withdraw)
   const host = $derived(s.kind === 'waiting' || s.kind === 'preparing' ? s.host : s.kind === 'end' ? s.end.host : s.kind === 'password' ? s.friend.owner : (s.invite.host ?? ''))
   const theirs = $derived(host ? L('sComputer', { h: host }) : t('lend.brand'))
+  const loan = $derived.by((): LoanFacts | null => {
+    if (s.kind === 'preparing') return { key: 'preparing', dot: 'waiting', state: theirs, title: L('gettingTheComputerReady'), busy: true, actions: [] }
+    if (s.kind !== 'waiting') return null
+    const close = { id: 'close', label: L('close'), run: onclose }
+    // La réponse, telle que le cœur la dit ; sans réponse en deux minutes, on peut redemander.
+    if (error) return { key: 'no', dot: 'off', state: theirs, title: error, text: L(left > 0 ? 'youCanAskAnotherTime' : 'theRequestLasted2Minutes'), actions: left > 0 ? [close] : [{ id: 'again', label: L('askAgain'), main: true, run: onagain }, close] }
+    return { key: 'waiting', dot: 'waiting', state: theirs, title: L('waitingFor', { h: host }), text: L('withoutAnAnswerTheRequest', { t: clock }), left: left / 120, actions: [{ id: 'cancel', label: L('cancel'), run: () => (withdraw(), onclose()) }] }
+  })
+  $effect(() => (loan ? show({ at: 'loan', life: 1, picture: null }) : undefined))
 </script>
 
 {#snippet account(title: string, text: string, action: string)}
@@ -110,25 +120,7 @@
   {@render account(host ? L('isLendingYouTheirComputer', { h: host }) : L('withAFriendAccount'), L('itsAddedToYourHome', { identifiant: s.invite.login }), L('add'))}
 {:else if s.kind === 'password'}
   {@render account(L('borrowFrom', { h: host }), L('withTheAccountGaveYou', { h: host }), L('borrow'))}
-{:else if s.kind === 'preparing'}
-  <Stage look={{ at: 'journey', life: 0.5, picture: null, beam: 0.3 }} name={theirs} dot="waiting" title={L('gettingTheComputerReady')} />
-{:else if s.kind === 'waiting'}
-  {#if error}
-    <Stage look={{ at: 'journey', life: 0.42, picture: null }} name={theirs} title={error} lead={L(left > 0 ? 'youCanAskAnotherTime' : 'theRequestLasted2Minutes')} actions={[left > 0 ? null : { label: L('askAgain'), main: true, run: onagain }, { label: f('close'), run: onclose }]} />
-  {:else}
-    <Stage look={{ at: 'journey', life: 1, picture: null, beam: 0.5 }} name={theirs} dot="waiting" title={L('waitingFor', { h: host })} lead={L('withoutAnAnswerTheRequest', { t: clock })} onback={() => (withdraw(), onclose())} actions={[{ label: f('cancel'), run: () => (withdraw(), onclose()) }]}>
-      {#snippet body()}<Share left={left / 120} />{/snippet}
-    </Stage>
-  {/if}
-{:else}
-  <Stage
-    look={{ at: 'journey', life: 0.75, picture: null }}
-    name={theirs}
-    title={s.end.come_back ? L('theConnectionDropped') : (s.end.text ?? theirs)}
-    lead={s.end.come_back ? t('lend.come_back_hint') : ''}
-    actions={s.end.come_back ? [{ label: L('comeBack'), main: true, run: oncomeback }, { label: f('close'), run: onclose }] : [{ label: f('close'), run: onclose }]}
-  />
-{/if}
+{:else if loan}<Loan facts={loan} />{:else if s.kind === 'end'}<LoanEnd end={s.end} at={ends - 120_000} {onclose} {oncomeback} />{/if}
 
 <style>
   :global(.at-dialog > .surface.borrow) {

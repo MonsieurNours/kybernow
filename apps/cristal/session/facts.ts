@@ -172,6 +172,11 @@ export type NoticeFacts = {
   buttons?: NoticeButton[]
   ms?: number
   low?: boolean
+  /**
+   * Une question qui a son heure, en grand dans le coin de l'image. `{t}` dans le titre : le temps qui reste jusqu'à `ends`
+   * (millisecondes), sur `of` secondes. `brief` : un avis sans réponse, sur une ligne.
+   */
+  ask?: { who?: string; strong?: boolean; ends?: number; of?: number; brief?: boolean }
 }
 /** Une fenêtre au centre de l'image : on y répond. */
 export type CardFacts = {

@@ -8,12 +8,14 @@
   import { Button, MenuItem, Surface, type IconName } from '$cristal'
   import { tx } from '$cristal/texts'
   import type { AccountView, Battery, Computer, DisplaysInfo, Found, Friend, PsConsole, PsFound, SessionPlan, Settings, ThisPc, WatchWords, WelcomeView } from '../lib/api'
-  import { clock, countdown, friendStateText, invoke, listen, psAccountName, psStatusText, psTarget, slotText, stationBannerFor, values, watchRight } from '../lib/api'
+  import { clock, friendStateText, invoke, listen, psAccountName, psStatusText, psTarget, stationBannerFor, values, watchRight } from '../lib/api'
   import { i18n, t } from '../lib/i18n/index.svelte'
   import AllTitles from './AllTitles.svelte'
   import { available } from './available.svelte'
   import Band from './Band.svelte'
   import ConsoleHero from './ConsoleHero.svelte'
+  import Loan, { type LoanFacts } from './Loan.svelte'
+  import { canBorrow, friendLoan, hostLoan, loans } from './loans.svelte'
   import Hero, { type HeroAction, type HeroFacts } from './Hero.svelte'
   import Empty from './Empty.svelte'
   import Others, { type Tile } from './Others.svelte'
@@ -53,6 +55,7 @@
     onborrow,
     onremovefriend,
     ontakeback,
+    lendWords = false,
     consoles = [],
     psFound = [],
     selectedConsole = null,
@@ -91,6 +94,8 @@
     battery: Battery
     selected: Computer | null
     friends?: Friend[]
+    /** Les mots du prêt sont lus. */
+    lendWords?: boolean
     selectedFriend?: Friend | null
     sessions?: string[]
     retrying: boolean
@@ -238,13 +243,11 @@
 
   let now = $state(Date.now() / 1000)
   $effect(() => {
-    if (!selected?.lend?.notice_at) return
+    if (!selected?.lend) return
     const timer = setInterval(() => (now = Date.now() / 1000), 1000)
     return () => clearInterval(timer)
   })
-  const takingBack = $derived(selected?.lend?.notice_at && selected.lend.notice_at > now ? t('lend.taking_back', { time: countdown(selected.lend.notice_at, now) }) : null)
   let confirmRemove = $state<string | null>(null)
-  const canBorrow = (f: Friend) => ['free', 'busy', 'password', 'unknown', 'refused'].includes(f.state)
 
   const profileKeys = { jeu: 'game', bureau: 'desktop', max: 'max', auto: 'auto' } as const
   const profiles = $derived((Object.keys(profileKeys) as (keyof typeof profileKeys)[]).map((value) => ({ value, label: h(`profiles.${profileKeys[value]}.name`) })))
@@ -273,8 +276,7 @@
     if (!c) return null
     const settings: HeroAction = { id: 'computer', label: h('computer'), run: () => onsettings(c.id) }
     const actions: HeroAction[] = []
-    if (c.lend && c.online !== false) actions.push({ id: 'back', label: takingBack ? t('lend.take_back_now') : h('takeBack'), main: true, run: () => ontakeback(c.id, !!takingBack) }, settings)
-    else if (inSession) actions.push({ id: 'show', label: h('showSession'), main: true, run: () => onshow(c.id) }, settings)
+    if (inSession) actions.push({ id: 'show', label: h('showSession'), main: true, run: () => onshow(c.id) }, settings)
     else if (c.online === false && wake === 'asked') actions.push({ id: 'stop', label: w('stop'), run: () => (wakeOf = { id: c.id, state: 'left' }) }, settings)
     else if (c.online === false && (c.wake?.length ?? 0) > 0)
       actions.push({ id: 'wake', label: wake === 'silent' ? w('encore') : tx('link', 'titles.reveiller'), icon: 'power', main: true, disabled: waking, run: () => onwake(c.id) }, wake === 'silent' ? { id: 'computer', label: w('regler'), run: () => onsettings(c.id, 'network') } : settings)
@@ -293,7 +295,7 @@
       // D'où il vient, quand un compte est connecté (« Compte », « Ouvert par Léa », « Appairé »).
       system: [c.info?.os || c.os, c.origin].filter(Boolean).join(' · '),
       name: c.name,
-      line: takingBack ?? (watching?.only ? '' : line),
+      line: watching?.only ? '' : line,
       // Qui a envoyé la demande, puis quoi vérifier : les mots du cœur (`wake_note`), jamais « réveillé ».
       wake: wake === 'asked' && planned?.id === c.id ? { ...note(c.wake_note ?? w('moi'), true), text: tx('link', 'titles.prevu', { t: planned.title.name, n: c.name }) } : wake ? note(wake === 'asked' ? (c.wake_note ?? `${w('moi')} ${w('attente')}`) : (c.wake_note ?? w('rienT', { p: 'KyberNow', n: c.name })), wake === 'asked') : undefined,
       alert: c.problem ? t(`home.problem_${c.problem}`) : (error ?? undefined),
@@ -304,33 +306,20 @@
     }
   })
 
-  const friendFacts = $derived.by((): HeroFacts | null => {
+  /** Prêté, tout juste revenu, ou celui d'un ami : une page à part. Les mots du prêt se lisent au besoin. */
+  const loan = $derived.by((): LoanFacts | null => {
+    if (!lendWords || selectedConsole) return null
     const f = selectedFriend
-    if (!f) return null
-    const removing = confirmRemove === f.id
-    return {
-      key: f.id,
-      dot: f.state === 'free' ? 'on' : f.state === 'unknown' || f.state === 'busy' ? 'waiting' : 'off',
-      state: friendStateText(f.state) || h('states.searching'),
-      system: f.computer,
-      name: t('lend.computer_of', { host: f.owner }),
-      line: removing ? t('lend.remove_confirm', { host: f.owner }) : (slotText(f.slot) ?? ''),
-      alert: error ?? undefined,
-      actions: removing
-        ? [
-            { id: 'remove', label: t('station.remove'), main: true, run: () => ((confirmRemove = null), onremovefriend(f.id)) },
-            { id: 'keep', label: t('common.cancel'), run: () => (confirmRemove = null) },
-          ]
-        : [
-            { id: 'borrow', label: f.state === 'busy' ? t('lend.ask', { host: f.owner }) : t('lend.borrow'), main: true, disabled: full || !canBorrow(f), why: limit, run: () => onborrow(f) },
-            { id: 'remove', label: t('lend.remove'), run: () => (confirmRemove = f.id) },
-          ],
-    }
+    if (f)
+      return friendLoan(f, { borrow: () => onborrow(f), remove: () => ((confirmRemove = null), onremovefriend(f.id)), ask: (on) => (confirmRemove = on ? f.id : null), asking: confirmRemove === f.id, why: limit, error: error ?? undefined })
+    const c = selected
+    if (!c || !loans.shows(c)) return null
+    return hostLoan(c, { connect: () => (loans.forget(c.id), onconnect(c.id)), settings: () => onsettings(c.id), takeBack: (at) => ontakeback(c.id, at), now, error: c.problem ? t(`home.problem_${c.problem}`) : (error ?? undefined) })
   })
 
-  const facts = $derived(selectedConsole ? null : (friendFacts ?? computerFacts))
+  const facts = $derived(selectedConsole || selectedFriend || loan ? null : computerFacts)
   /** Quelque chose à montrer : un ordinateur, celui d'un ami, une console. */
-  const some = $derived(!!facts || !!selectedConsole)
+  const some = $derived(!!facts || !!loan || !!selectedConsole || !!selectedFriend)
 
   /** « HDR » : montré seulement sur un écran HDR ; sa place définitive est dans les réglages (« Couleurs »). */
   const hdr = $derived.by(() => {
@@ -350,7 +339,7 @@
   const unpaired = $derived(psFound.filter((f) => !consoles.some((c) => c.host_id === f.host_id)))
 
   const tiles = $derived.by((): Tile[] => {
-    const here = selectedConsole?.id ?? friendFacts?.key ?? computerFacts?.key
+    const here = selectedConsole?.id ?? selectedFriend?.id ?? selected?.id
     const mine = computers.filter((c) => (c.account?.owner.kind === 'organization' ? c.account.owner.id : 'home') === list)
     const all: Tile[] = mine.map((c) => ({
       id: c.id,
@@ -448,6 +437,8 @@
     onaccount={(a) => onchooseaccount(c.id, a)}
     onhdr={(on) => void invoke('ps_set_hdr', { id: c.id, on }).catch(() => {})}
   />
+{:else if loan}
+  <Loan facts={loan} {fresh} />
 {:else if facts}
   {#snippet under()}
     {#if hdr}<p class="hdr"><Button size="small" aria-pressed={hdr.on} disabled={!!hdr.why} title={hdr.why ?? undefined} onclick={hdr.toggle}>{hdr.on ? t('hdr.on') : t('hdr.off')}</Button></p>{/if}
