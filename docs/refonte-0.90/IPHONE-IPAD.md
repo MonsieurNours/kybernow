@@ -50,3 +50,46 @@ Les pièces de l'accueil et de la connexion du Mac (`apps/macos/KyberNow/Cristal
 | Étapes sur une carte | trois lignes, la lumière dans celle en cours et dans le bloc |
 | Écran d'échec, « Retour » | ce qui ne va pas, quoi vérifier, « Réessayer », « Réveiller », « Entrer le mot de passe », « Envoyer le journal » |
 | iPhone toujours couché en session | comme on le tient ; couché dès que la manette à l'écran est affichée |
+
+## En session
+
+| Aujourd'hui | Maintenant |
+|---|---|
+| Barre en haut, menu « Session » | la poignée au bord droit, puis le tiroir : couché à droite, debout en bas, en carte sur iPad |
+| Panneau des statistiques | « État » dans le tiroir ; « Garder à l'écran » pose trois mesures en bas à droite |
+| Partager, prêter, enregistrer | « Partager », trois onglets |
+| Clavier, touches de l'ordinateur, manette à l'écran | la poignée ouvre le clavier ou referme la manette ; le reste dans « Commandes » |
+| Avis en capsules | un seul à la fois, en haut de l'image |
+| *Nouveau* : « Vous êtes toujours là ? » | l'avis des sessions oubliées. L'app en arrière-plan, rien ne peut prévenir : la session n'est pas fermée |
+| Glisser du bord haut, trois doigts, L1 + R1 + Start + Select, ⌃⌥⌘ | inchangés : ils ouvrent le tiroir |
+
+## Où est passé chaque réglage
+
+« Votre ordinateur » s'ouvre par-dessus l'accueil ou la session. Au téléphone, une liste de rubriques puis une page ; sur un iPad large, le menu à gauche. Les pages sont celles du Mac (`Reglages*.swift`), en une colonne au téléphone (`\.rgPhone`).
+
+| Aujourd'hui | Maintenant |
+|---|---|
+| Profil | Image, en haut |
+| Définition, fréquence, écran virtuel, format, texte net, HDR, débit, débit adaptatif, affichage des images, dernière image | Image |
+| Son, audio spatial, son en retard, micro, définition de la caméra | Son, micro et caméra |
+| Toucher, vitesse du pointeur, clavier tout seul, souris, stylet (iPad), manette à l'écran, manette vue par l'ordinateur, vibrations, combinaison, ⌘ en Ctrl, presse-papiers | Commandes. « ⌘ en Ctrl » : iPad, ou iPhone avec un clavier branché |
+| Transport de l'image | Image |
+| Reconnexion automatique | Connexion |
+| Réveil par le réseau | Veille et réveil |
+| Dernière session | Connexion |
+| Système, carte graphique, adresse, empreinte, certificat à comparer | la fiche de l'ordinateur |
+| Version de la Station, redémarrer, mettre à jour | Mise à jour |
+| Ouvrir Admin | en bas de la liste |
+| Compte de la Station, mot de passe refusé, retirer | la fiche |
+| *Nouveau* : réglages de l'ordinateur (écrans, veille, applications, invités, prêt, enregistrements, canal) | leurs rubriques, pour un appareil de confiance ([droits.md](../droits.md)) |
+
+| Réglages de l'app aujourd'hui | Maintenant |
+|---|---|
+| Comptes, autre relais, réglages synchronisés, code de l'appareil, iCloud | Comptes |
+| Revoir l'accueil, langue, données mobiles, disposition du clavier, clavier Apple ISO | Général ; *nouveau* : clair, sombre ou comme le système |
+| Écran, décodage, sortie du son, réseau, réglage du HDR, micro, écho | Cet iPhone, Cet iPad ; *nouveau* : essayer sa manette |
+| Liste des raccourcis, rappel à chaque session | Raccourcis |
+| Comptes et consoles PlayStation | PlayStation |
+| Version, journal | À propos ; *nouveau* : licences |
+
+Le canal des versions et la mise à jour de l'app restent au Mac : sur iPhone et iPad, elle vient de l'App Store ou de la source d'installation.
