@@ -160,6 +160,18 @@ struct KNSurface<Content: View>: View {
     @ViewBuilder private func drawn(at ms: Double?) -> some View {
         let g = gesture
         let shape = KNCutShape(radius: radius * u, chamfer: chamfer * u)
+        #if os(tvOS)
+        // Toujours les mêmes vues, avant, pendant et après le geste : recréées, elles perdraient le focus.
+        let now: (g: KNGesture, ms: Double)? = if let g, let ms, !reduce { (g, ms) } else { nil }
+        let d = now.map { $0.g.front.distance(at: $0.ms) } ?? 0
+        content()
+            .environment(\.knFront, now.flatMap { $0.g.front.opening && $0.g.arrivals ? KNFrontMoment(front: $0.g.front, ms: $0.ms) : nil })
+            .coordinateSpace(.named(KNFrontMoment.space))
+            .overlay { if let now, now.g.front.opening { KNFrontBeam(front: now.g.front, distance: d, opacity: now.g.front.fade(at: now.ms)).clipShape(shape) } }
+            .clipShape(KNStillClip(clip: now.map { KNFrontClip(front: $0.g.front, distance: d) }))
+            .opacity(now.map { $0.g.front.opening ? 1 : $0.g.front.fade(at: $0.ms) } ?? (size == .zero && !reduce && frozen == nil ? 0 : reduce && !shown ? 0 : 1))
+            .animation(now == nil ? .linear(duration: (shown ? KN.Motion.reducedOpen : KN.Motion.reducedClose) / 1000) : nil, value: shown)
+        #else
         if let g, let ms, !reduce {
             let d = g.front.distance(at: ms)
             content()
@@ -180,6 +192,7 @@ struct KNSurface<Content: View>: View {
                 .opacity(size == .zero && !reduce && frozen == nil ? 0 : (reduce && !shown ? 0 : 1))
                 .animation(.linear(duration: (shown ? KN.Motion.reducedOpen : KN.Motion.reducedClose) / 1000), value: shown)
         }
+        #endif
     }
 
     private var command: CGRect? { from.map { $0.offsetBy(dx: -frame.minX, dy: -frame.minY) } }
@@ -223,6 +236,14 @@ struct KNSurface<Content: View>: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000, execute: body)
     }
 }
+
+#if os(tvOS)
+/// Le front pendant le geste ; après, rien n'est coupé.
+private struct KNStillClip: Shape {
+    let clip: KNFrontClip?
+    func path(in rect: CGRect) -> Path { clip?.path(in: rect) ?? Path(rect.insetBy(dx: -600, dy: -600)) }
+}
+#endif
 
 /// Le repère commun d'une fenêtre : une commande y donne son cadre, une surface en naît.
 enum KNStage { static let space = "kn.stage" }
@@ -284,6 +305,9 @@ struct KNPage<ID: Hashable, Content: View>: View {
                         .offset(a.offset)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
+                        #if os(tvOS)
+                        .disabled(true)
+                        #endif
                 } }
         }
         .animation(reduce ? nil : KN.Motion.swapCurve.animation(KN.Motion.swapDuration), value: id)
@@ -346,7 +370,12 @@ private struct KNPiece: ViewModifier {
     @Environment(\.knFront) private var front
     @Environment(\.knPageMoment) private var page
     @ViewBuilder func body(content: Content) -> some View {
+        #if os(tvOS)
+        // La même vue tout du long : ce qui a le focus ne se recrée pas.
+        moving(content)
+        #else
         if settles, front == nil, page == nil { content } else { moving(content) }
+        #endif
     }
 
     private func moving(_ content: Content) -> some View {

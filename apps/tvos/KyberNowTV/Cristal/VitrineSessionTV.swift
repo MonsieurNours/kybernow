@@ -212,7 +212,7 @@ struct TVVitrineBoard: View {
                 .disabled(s.panel != nil)
             }
             if let v = s.panel, let part = s.part, let from = frames[part] {
-                TVPanelPlace(from: from, right: part == .picture) { v.environment(\.knWanted, s.wanted).environment(\.panelBare, true).environment(\.sessionFlat, part == .state).modifier(TVPanelGlass()) }.frame(width: 1920, height: 1080)
+                TVPanelPlace(from: from, right: part == .picture) { v.environment(\.knWanted, s.wanted).environment(\.panelBare, true).environment(\.sessionFlat, part == .state).modifier(TVPanelGlass()) }.frame(width: 1920, height: TVPanelPlace.floor(1))
             }
             if let n = s.notice {
                 SessionNotice(facts: n, warn: KNPalette(dark: true, tint: .spectre).warn, room: 1920).padding(.top, 44).frame(width: 1920, height: 1080, alignment: .top)

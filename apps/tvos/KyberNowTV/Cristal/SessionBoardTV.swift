@@ -128,8 +128,10 @@ private struct TVSessionMenu: View {
                 KNSurface(shown: session.menuOpen, from: CGRect(x: 64, y: 988, width: 1, height: 1), space: SessionBoardSpace.name, radius: 0) { bar }
                 TVBarHelp(deep: session.panel != nil, combo: session.prefs.menuCombo ? SessionController.combo : nil).opacity(session.menuOpen ? 1 : 0)
             }
-            .frame(width: 1920, height: 1080 - 26, alignment: .bottom)
+            .frame(width: 1920, height: 1080 - 26 - TVPanelPlace.floor(unit), alignment: .bottom)
+            // Les deux zones du focus ne se recouvrent pas : le panneau au-dessus, la barre dessous.
             .focusSection()
+            .padding(.top, TVPanelPlace.floor(unit))
             // La barre compte en points de la télé, les panneaux à la taille de texte de 15.
             .environment(\.knUnit, unit)
             panel
@@ -270,7 +272,7 @@ private struct TVSessionMenu: View {
                 }
             }
             .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: KN.Motion.swapDuration / 1000), value: part)
-            .frame(width: 1920, height: 1080)
+            .frame(width: 1920, height: TVPanelPlace.floor(unit))
             .focusSection()
             .environment(\.knFocusSpy, spy)
             .environment(\.knWanted, wanted)
@@ -280,7 +282,7 @@ private struct TVSessionMenu: View {
     }
 
     @ViewBuilder private func content(_ part: SessionBarPart) -> some View {
-        let close = { leavePanel() }, high: CGFloat = 1080 - 292
+        let close = { leavePanel() }, high = TVPanelPlace.floor(unit) - 42
         switch part {
         case .computer: ComputerPanel(facts: session.computerFacts, maxHeight: high, close: close) { session.change($0) }
         case .state: FiguresPanel(facts: session.figureFacts, maxHeight: high, close: close) { session.change($0) }
@@ -315,7 +317,8 @@ struct TVPanelPlace: Layout {
     let from: CGRect
     var right = false
     static let margin: CGFloat = 64
-    static let bottom: CGFloat = 250
+    /// Le bas des panneaux, seize points au-dessus de la barre et de son aide, qui grandissent avec le texte.
+    static func floor(_ unit: CGFloat) -> CGFloat { 1080 - 42 - 208 * unit }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
 
@@ -323,7 +326,7 @@ struct TVPanelPlace: Layout {
         guard let v = subviews.first else { return }
         let size = v.sizeThatFits(.unspecified), m = Self.margin
         let x = right ? b.width - size.width - m : min(max(from.midX - size.width / 2, m), max(m, b.width - size.width - m))
-        v.place(at: CGPoint(x: b.minX + x, y: b.minY + b.height - Self.bottom - size.height), proposal: .unspecified)
+        v.place(at: CGPoint(x: b.minX + x, y: b.minY + b.height - size.height), proposal: .unspecified)
     }
 }
 
@@ -385,7 +388,6 @@ private struct TVSessionNotices: View {
         }
         .padding(.top, 44)
         .frame(width: 1920, height: 1080, alignment: .top)
-        .focusSection()
         .disabled(now?.actions.isEmpty != false || !session.menuOpen)
         .onChange(of: now?.id, initial: true) { _, _ in
             guard let now else { return }
