@@ -592,6 +592,7 @@ pub fn confirm_texts(app: &App, c: &Confirm) -> (String, String, &'static str, b
             tr("Se déconnecter", "Sign out"),
             true,
         ),
+        Confirm::Computer { text, .. } => (text.clone(), String::new(), tr("Continuer", "Continue"), false),
         // « Rendre l'ordinateur à {hôte} ? » : la question seule, sans autre texte (docs/link-ui.md).
         Confirm::GiveBack { host, .. } => (
             if crate::i18n::english() { format!("Give the computer back to {host}?") } else { format!("Rendre l'ordinateur à {host} ?") },

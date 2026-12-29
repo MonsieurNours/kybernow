@@ -131,7 +131,7 @@ impl<'a> TvView<'a> {
     pub fn options(&self, r: &Row) -> Vec<Option_> {
         let p = &self.set.picture;
         let words = r.words();
-        words.iter().enumerate().take(if matches!(r.key, "ouvrir" | "def") { 3 } else { usize::MAX }).map(|(i, n)| {
+        words.iter().enumerate().take(if matches!(r.key, "ouvrir" | "def") && !matches!(&r.control, Control::Choice { values, .. } if !values.is_empty()) { 3 } else { usize::MAX }).map(|(i, n)| {
             let why = r.why_not(i);
             let told = match (r.key, why) {
                 (_, Some(w)) => w.to_string(),
@@ -161,6 +161,7 @@ impl<'a> TvView<'a> {
             Control::Action { busy: Some(_), .. } => tx("settings.stationUpdate.cherche").into(),
             Control::Action { .. } if r.key == "version" => match &self.set.update { Update::Ready(_) => tx("settings.button.version.done").into(), Update::Checking => tx("settings.stationUpdate.cherche").into(), Update::Running => tx("settings.stationUpdate.cours").into(), Update::UpToDate => tx("settings.button.versionapp.label").into() },
             Control::Action { .. } => maybe(&format!("settings.tv.button.{}", r.key)).map_or_else(|| r.words().first().cloned().unwrap_or_default(), String::from),
+            Control::Text(t) => t.clone(),
             Control::Fixed(x) => x.clone(),
             Control::None => String::new(),
         }

@@ -363,6 +363,7 @@ pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<
                             relay: None,
                             settings: HostSettings::default(),
                             last: None,
+                            tint: String::new(),
                         };
                         let c = Console::new(&host.address, host.port, &host.user, &host.password, fp);
                         if let Ok(info) = c.info() {
@@ -455,6 +456,7 @@ fn invited_host(code: &invite::InviteCode, i: invite::Invited) -> Host {
         relay: i.relay.as_ref().map(host_relay),
         settings: HostSettings::default(),
         last: None,
+        tint: String::new(),
     };
     // Ajouté sur le réseau : Admin répond aussi à `info` (par le relais, l'accueil le sondera).
     if !i.via_relay {

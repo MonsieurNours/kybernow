@@ -229,7 +229,9 @@ if let Some((h, t)) = &c.ghost {
         let over = |class: &str, h: Html| html!("<div class=\"sf-v\" data-mouv=\"voile\" data-t=\"{}\"></div><div class=\"sf {}\" data-mouv=\"ouvre\" data-t=\"{}\" data-items=\"none\">{}</div>", c.since, class, c.since, h);
         if let Some(k) = &c.keyboard { body += &over(if k.digits { "dia kb court" } else { "dia kb" }, vue::keyboard(k, p)).0 }
         if let Some(k) = c.sure { body += &over("dia", vue::confirm(k)).0 }
-        let hints = match &c.now { Now::Setup(s) => Some(vue::legend_of(Some(*s), p)), Now::Settings => Some(vue::legend_of(None, p)), _ => None };
+        let now_ = c.now.clone();
+        if let Some(o) = self.over() { body += &html!("<div class=\"g-tele\">{}</div>", o).0 }
+        let hints = match &now_ { Now::Setup(s) => Some(vue::legend_of(Some(*s), p)), Now::Settings => Some(vue::legend_of(None, p)), _ => None };
         vues::stage(Stage { place: self.place, dark: true, tint: Default::default(), block: None, scene: "tv", body: html!("{}<div class=\"sf-c\">{}{}</div>", block.map(|b| html!("<div class=\"lo-en vie\">{}{}</div>", b, said)), Html(body), hints), journey: None, legend: true, class: "", margin })
     }
 

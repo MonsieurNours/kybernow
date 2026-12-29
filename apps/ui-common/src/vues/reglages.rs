@@ -67,6 +67,8 @@ pub enum Control {
     Action { names: Vec<String>, busy: Option<usize> },
     /// Un choix fait ailleurs : il se lit.
     Fixed(String),
+    /// Un mot à écrire : un prénom, un dossier, une adresse.
+    Text(String),
 }
 
 impl Row {
@@ -81,6 +83,12 @@ impl Row {
     }
     pub fn action(key: &'static str) -> Row {
         Row { key, control: Control::Action { names: Vec::new(), busy: None }, ..Row::default() }
+    }
+    pub fn text(key: &'static str, now: impl Into<String>) -> Row {
+        Row { key, control: Control::Text(now.into()), ..Row::default() }
+    }
+    pub fn fixed(key: &'static str, now: impl Into<String>) -> Row {
+        Row { key, control: Control::Fixed(now.into()), ..Row::default() }
     }
     pub fn slider(key: &'static str, at: u32, max: u32) -> Row {
         Row { key, control: Control::Slider { at, max }, ..Row::default() }
@@ -271,6 +279,8 @@ pub struct Wake {
     pub who: String,
     pub who_id: String,
     pub by: Option<(String, String)>,
+    /// La phrase du cœur, à la place de celle du catalogue.
+    pub said: Option<String>,
 }
 
 /// Ce qui s'ouvre au début d'une session, pour un appareil.
@@ -279,8 +289,10 @@ pub struct Launch {
     /// `laptop`, `tv`, `tablet`, `phone` : aussi le nom de son pictogramme.
     pub kind: String,
     pub name: String,
+    /// Cet appareil.
+    pub mine: bool,
     pub app: usize,
-    /// Une autre app que Steam et Playnite.
+    /// Une autre app que celles proposées d'abord.
     pub other: Option<String>,
     pub close: bool,
     pub not_desktop: bool,
@@ -371,8 +383,11 @@ pub struct ComputerSettings {
     pub sections: Vec<Section>,
     /// Les variables des textes : `personne`, `place`, `version`…
     pub vars: Vec<(&'static str, String)>,
-    /// Cet appareil peut régler l'ordinateur.
+    /// Cet appareil peut régler l'ordinateur ; sinon, ce qu'on lui dit (titre, texte) à la place du catalogue, et les rubriques
+    /// ouvertes quand même.
     pub trusted: bool,
+    pub closed: Option<(String, String)>,
+    pub open_anyway: Vec<&'static str>,
     pub picture: Picture,
     pub path: Path,
     /// Le relais par lequel l'image passe, ou passerait.
@@ -386,6 +401,8 @@ pub struct ComputerSettings {
     pub neighbour: Option<Wake>,
     pub asleep: Option<Wake>,
     pub launches: Vec<Launch>,
+    /// Les apps que « Choisir une app… » propose ; vide : les titres trouvés.
+    pub choices: Vec<String>,
     pub found: Vec<Found>,
     pub sharing: Option<Sharing>,
     pub loan: Loan,
@@ -395,6 +412,9 @@ pub struct ComputerSettings {
     pub versions: (String, String),
     /// Système, carte graphique, adresse, empreinte.
     pub facts: [String; 4],
+    /// D'autres lignes de sa fiche ; et pourquoi il ne se retire pas d'ici.
+    pub more_facts: Vec<(String, String)>,
+    pub kept: Option<String>,
     /// Télé : l'image qu'un choix donnerait, calculée par le cœur.
     pub preview: Preview,
     pub demo: Demo,
@@ -617,7 +637,7 @@ impl<'a> View<'a> {
     /// quand l'ordinateur dort : c'est de là qu'on le réveille.
     pub fn locked(&self, s: &Section) -> Option<&'static str> {
         if s.scope != Scope::Computer { return None }
-        if self.off() { (s.key != "veille").then_some("hors") } else if !self.set.trusted { Some("manque") } else { None }
+        if self.off() { (s.key != "veille").then_some("hors") } else if !self.set.trusted && !self.set.open_anyway.contains(&s.key) { Some("manque") } else { None }
     }
     pub fn title_of(&self, key: &str) -> String {
         if key == "appareil" { return self.own.device.clone() }
@@ -640,6 +660,10 @@ impl<'a> View<'a> {
                 html!("{}", l)
             }
             Control::Fixed(t) => html!("<span class=\"o-etat\">{}</span>", t),
+            Control::Text(t) => {
+                let now = match &self.on.typing { Some((k, s)) if *k == r.key => s, _ => t };
+                html!("<label class=\"champ rg-mot\"><input data-a=\"champ\" data-v=\"{}\" data-ch=\"{}\" data-valeur=\"{}\" aria-label=\"{}\"></label>", r.key, r.key, now, name)
+            }
             _ => Html::default(),
         });
         let wide = matches!(r.control, Control::Choice { .. }) && words.iter().map(|w| w.encode_utf16().count()).sum::<usize>() > 30;
@@ -715,9 +739,10 @@ impl<'a> View<'a> {
     }
 
     pub(super) fn lock(&self, why: &str) -> Html {
+        let (title, text) = self.set.closed.clone().filter(|_| why == "manque").unwrap_or_else(|| (self.say(tx(&format!("settings.trust.{why}"))), self.say(tx(&format!("settings.trust.{why}T")))));
         html!(
             "<div class=\"rg-verrou\">{}<div><b>{}</b><p>{}</p></div>{}</div>",
-            picto("cadenas"), self.say(tx(&format!("settings.trust.{why}"))), self.say(tx(&format!("settings.trust.{why}T"))),
+            picto("cadenas"), title, text,
             when(why != "hors", || html!("{}{}", bt(tx("settings.admin"), "admin", "pt", ""), self.set.demo.trust.as_ref().map(|_| bt(tx("settings.trust.avec"), "droit", "nu pt", ""))))
         )
     }
@@ -730,7 +755,7 @@ impl<'a> View<'a> {
         let why = s.and_then(|s| self.locked(s));
         let on_computer = s.is_some_and(|s| s.scope == Scope::Computer);
         let scope = when(!self.on.app && s.is_some(), || html!("<span class=\"rg-pour\">{}{}</span>", side(on_computer), if on_computer { tx("settings.tousApp").to_string() } else { self.say(tx("settings.seulMoi")) }));
-        let badge = when(on_computer && why.is_none() && !self.off(), || {
+        let badge = when(on_computer && why.is_none() && self.set.trusted && !self.off(), || {
             let open = self.on.badge;
             let panel = open.map(|(t, closing)| html!(
                 "<div class=\"dalle\" data-mouv=\"{}\" data-t=\"{}\" data-de=\"a=badge\"><b>{}</b><p>{}</p>{}{}</div>",

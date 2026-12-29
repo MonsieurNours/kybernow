@@ -4582,6 +4582,7 @@ fn borrower_host(loan: &lend::Loan, key: &str) -> crate::model::Host {
         relay: None,
         settings: crate::model::HostSettings { clipboard: false, ..crate::model::HostSettings::default() },
         last: None,
+        tint: String::new(),
     }
 }
 
@@ -4616,6 +4617,7 @@ fn guest_host(found: &share::Found, title: &str) -> crate::model::Host {
         relay: None,
         settings: crate::model::HostSettings::default(),
         last: None,
+        tint: String::new(),
     }
 }
 
@@ -5269,6 +5271,7 @@ mod tests {
             relay: None,
             settings: Default::default(),
             last: None,
+            tint: String::new(),
         }
     }
 

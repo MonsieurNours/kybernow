@@ -128,6 +128,8 @@ pub struct HostLive {
     pub virtual_display: Option<bool>,
     /// La Station, depuis sa dernière réponse (`None` : jamais répondu).
     pub station: Option<StationLive>,
+    /// Ce que cet appareil peut régler de l'ordinateur (`None` : jamais répondu).
+    pub rights: Option<crate::computer::Rights>,
     /// Le compte de cet appareil a été créé par l'appairage par code (Admin
     /// 0.5.0 et suivantes ; `None` : Admin ne le dit pas).
     pub own_device: Option<bool>,
@@ -397,6 +399,8 @@ pub enum Confirm {
     RemovePsAccount { account: String, name: String, consoles: usize },
     /// Comptes KyberNow : « Se déconnecter de {compte} ? » (la clé du compte, son nom).
     SignOut { account: String, name: String },
+    /// Un réglage de l'ordinateur que la Station veut voir confirmé (`text`) : la même demande, refaite.
+    Computer { host: String, text: String, path: String, body: serde_json::Value },
 }
 
 /// Une Station trouvée sur le réseau (mDNS `_kybernow._tcp`), pas encore ajoutée.
@@ -2587,6 +2591,8 @@ pub enum Action {
     PairAddress { address: String, port: u16, fingerprint: String },
     Probe { address: String, port: u16 },
     Wake(String),
+    /// Un réglage de l'ordinateur, demandé à sa Station (`computer`, hors du fil de l'interface).
+    Computer { host: String, ask: crate::computer::Ask },
     /// Sonder les ordinateurs maintenant (Réessayer).
     Poll,
     /// Redémarrer ou mettre à jour la Station de cet ordinateur ; `force` :
@@ -2769,6 +2775,8 @@ pub struct App {
     /// dernier mouvement de souris (bureau).
     pub keyboard_focus: bool,
     pub live: HashMap<String, HostLive>,
+    /// Les réglages de chaque ordinateur, tels que sa Station les donne.
+    pub desks: HashMap<String, crate::computer::Desk>,
     /// Image de chaque ordinateur (dernière session, sinon aperçu d'Admin).
     pub images: HashMap<String, Pixmap>,
     /// D'où vient l'image : dernière session (vrai) ou aperçu d'Admin.
@@ -2843,6 +2851,10 @@ pub struct App {
     /// « Envoyer le journal » : le panneau et son étape (QR code, ou e-mail/téléchargement au bureau) ;
     /// `journal_preparing` garde la ligne des réglages pendant la préparation au bureau.
     pub journal: Option<JournalStep>,
+    /// Admin de cet ordinateur, en QR code, par-dessus la page.
+    pub admin_code: Option<String>,
+    /// La rubrique demandée par la recherche, sous sa clé dans les écrans de la 0.90.
+    pub settings_page: &'static str,
     pub journal_preparing: bool,
     /// Le numéro de l'envoi en cours, que son fil rend avec ses réponses : celles d'un envoi fermé ne touchent plus le
     /// panneau (`journal_step`, `journal_done`).
@@ -3081,6 +3093,7 @@ impl App {
             pointer: None,
             keyboard_focus: layout.console(),
             live: HashMap::new(),
+            desks: HashMap::new(),
             images: HashMap::new(),
             image_is_last: HashMap::new(),
             found: Vec::new(),
@@ -3137,6 +3150,8 @@ impl App {
             journal: None,
             journal_preparing: false,
             journal_id: 0,
+            admin_code: None,
+            settings_page: "",
             shortcuts_settings: false,
             titles: HashMap::new(),
             shelves: HashMap::new(),
@@ -3310,6 +3325,7 @@ impl App {
 
     pub fn open_settings(&mut self, global: bool, from: Screen) {
         self.settings_global = global;
+        self.settings_page = "";
         self.section = self.first_desktop_section();
         self.scroll = 0.0;
         self.back_to = from;
@@ -3593,6 +3609,7 @@ impl App {
         let Some(h) = self.store.host_mut(id) else { return };
         let Some(a) = h.settings.auto_view() else { return };
         if a.height > 0 {
+            h.settings.resolution_width = 0;
             h.settings.resolution = if a.height >= display.1 { 0 } else { [2160u32, 1440, 1080, 800, 720].into_iter().find(|r| *r <= a.height).unwrap_or(720) };
         }
         if a.refresh > 0 {
@@ -5071,7 +5088,7 @@ impl App {
 
     /// « Terminé », Échap : le panneau se ferme, le dépôt pas encore ouvert est retiré (le pilote) et le fichier
     /// temporaire effacé (pendant l'enregistrement, à sa fin : `journal_done`).
-    fn close_journal(&mut self) -> Vec<Action> {
+    pub(crate) fn close_journal(&mut self) -> Vec<Action> {
         let discard = self.journal.as_ref().and_then(|s| s.downloadable()).map(|p| Action::DiscardLog(p.into()));
         self.journal_closed();
         std::iter::once(Action::JournalClose).chain(discard).collect()
@@ -5413,7 +5430,7 @@ impl App {
     /// bouton est inactif (estompé, la raison est son infobulle) ; à la manette la tuile se choisit et ouvre le
     /// panneau réduit à la raison. Tant qu'Admin n'a pas dit ce que l'ordinateur permet, le panneau attend sa
     /// réponse (`share_known`) au lieu de laisser un bouton muet.
-    fn share_button(&mut self, menu: bool) -> Vec<Action> {
+    pub(crate) fn share_button(&mut self, menu: bool) -> Vec<Action> {
         let Some(s) = self.session() else { return Vec::new() };
         if s.guest.is_some() {
             return Vec::new();
@@ -5710,6 +5727,7 @@ impl App {
                 self.focus = Target::AccountTop;
                 return;
             }
+            Some(Confirm::Computer { .. }) => Setting::Info,
             Some(Confirm::SignOut { account, .. }) => Setting::AccountSignOut(self.store.accounts.iter().position(|a| a.key() == account).unwrap_or(0) as u8),
             Some(Confirm::Force { kind: StationKind::Update, .. }) if self.station_origin == crate::station_offer::Origin::Banner => {
                 self.focus = Target::Connect;
@@ -5735,6 +5753,10 @@ impl App {
             }
             Some(Confirm::RemovePsAccount { account, .. }) => self.ps_remove_account(&account),
             Some(Confirm::SignOut { account, .. }) => self.account_sign_out(&account),
+            Some(Confirm::Computer { host, path, mut body, .. }) => {
+                body["confirm"] = true.into();
+                vec![Action::Computer { host, ask: crate::computer::Ask::Call { method: "PUT", path, body: Some(body) } }]
+            }
             Some(Confirm::Remove { host, name }) => {
                 self.store.remove(&host);
                 self.live.remove(&host);
@@ -7118,7 +7140,7 @@ impl App {
     }
 
     /// Choisit la valeur `i` d'un réglage (`usize::MAX` : basculer, ou l'action).
-    fn choose(&mut self, s: Setting, i: usize) -> Vec<Action> {
+    pub(crate) fn choose(&mut self, s: Setting, i: usize) -> Vec<Action> {
         if let Some(acts) = self.ps_choose(s, i) {
             return acts;
         }
@@ -7295,7 +7317,7 @@ impl App {
         let st = &mut h.settings;
         let pick = |opts: &[&str], i: usize| opts[i.min(opts.len() - 1)].to_string();
         match s {
-            Setting::Resolution => st.resolution = [0u32, 2160, 1440, 1080, 800, 720][i.min(5)],
+            Setting::Resolution => (st.resolution, st.resolution_width) = ([0u32, 2160, 1440, 1080, 800, 720][i.min(5)], 0),
             // Inactif (définition sur mesure, sans écran virtuel) : rien à changer.
             // Ne rend pas le profil « Personnalisé » : `custom()` ne le regarde pas.
             Setting::Displays if enabled => st.displays = pick(&["auto", "this", "all"], i),
@@ -7373,7 +7395,7 @@ impl App {
         let (pw, ph) = display;
         let (pw, ph) = (pw.max(640), ph.max(480));
         let height = if h.settings.resolution == 0 { ph } else { h.settings.resolution };
-        let width = ((height as u64 * pw as u64 / ph as u64) as u32) & !1;
+        let width = if h.settings.resolution != 0 && h.settings.resolution_width != 0 { h.settings.resolution_width } else { ((height as u64 * pw as u64 / ph as u64) as u32) & !1 };
         let mut fps = if h.settings.fps == 0 { refresh.max(30) } else { h.settings.fps };
         if h.settings.battery_light && self.machine.on_battery() {
             fps = fps.min(60);
@@ -7910,6 +7932,7 @@ pub(crate) mod tests {
             relay: None,
             settings: Default::default(),
             last: None,
+            tint: String::new(),
         }
     }
 

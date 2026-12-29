@@ -413,6 +413,10 @@
     "licences": {
       "label": "Open-source software",
       "help": "KyberNow uses Kyber, VLC and other open-source software."
+    },
+    "inactif": {
+      "label": "Idle sessions",
+      "help": "So that a forgotten session doesn’t keep the computer busy."
     }
   },
   "value": {
@@ -554,6 +558,12 @@
     "reveil": {
       "0": "Allowed",
       "1": "Not allowed"
+    },
+    "inactif": {
+      "0": "Never",
+      "1": "15 min",
+      "2": "30 min",
+      "3": "60 min"
     }
   },
   "button": {
@@ -677,7 +687,8 @@
     "testpad": "gamepad",
     "rappel": "keys",
     "journal": "bug help support",
-    "canalapp": "beta stable"
+    "canalapp": "beta stable",
+    "inactif": "inactivity idle forgotten timeout"
   },
   "profils": {
     "titre": "Profile",

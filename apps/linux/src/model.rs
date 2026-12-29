@@ -83,6 +83,8 @@ pub struct HostSettings {
     pub profile: Profile,
     /// 0 : comme cet écran ; sinon hauteur (2160, 1440, 1080, 800, 720).
     pub resolution: u32,
+    /// La largeur d'une définition sur mesure ; 0 : celle qui garde les proportions de l'écran.
+    pub resolution_width: u32,
     /// Écrans pris par la session (multi-écrans, docs/multi-ecrans.md) : `auto`
     /// (tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et
     /// en Personnalisé), `this` (cet écran), `all` (tous les écrans). Gardé
@@ -168,6 +170,7 @@ impl Default for HostSettings {
         Self {
             profile: Profile::Jeu,
             resolution: 0,
+            resolution_width: 0,
             displays: "auto".into(),
             fps: 0,
             codec: "auto".into(),
@@ -349,6 +352,9 @@ pub struct Host {
     pub relay: Option<HostRelay>,
     #[serde(default)]
     pub settings: HostSettings,
+    /// La teinte de son cristal (`spectre`, `glacier` ; vide : la première).
+    #[serde(default)]
+    pub tint: String,
     #[serde(default)]
     pub last: Option<LastSession>,
 }
@@ -1143,6 +1149,7 @@ impl Store {
                     relay,
                     settings: HostSettings::default(),
                     last: None,
+                    tint: String::new(),
                 }),
             }
             keep.push(id);

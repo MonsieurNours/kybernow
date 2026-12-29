@@ -68,6 +68,7 @@ pub(crate) fn host(id: &str, name: &str, addr: &str) -> Host {
         relay: None,
         settings: HostSettings::default(),
         last: None,
+        tint: String::new(),
     }
 }
 

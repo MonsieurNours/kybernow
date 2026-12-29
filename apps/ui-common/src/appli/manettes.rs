@@ -21,6 +21,8 @@ pub enum Pads {
     Test,
     CancelTest,
     ApplyTest,
+    /// La page se referme.
+    Closed,
 }
 
 /// Tenu une seconde, Retour finit l'essai.
@@ -31,6 +33,8 @@ const TRAIL: usize = 46;
 #[derive(Clone, Debug, Default)]
 pub(super) struct PadPage {
     pub board: Board,
+    /// La page d'où l'on vient : une console a ses réglages à elle.
+    under: Option<Mode>,
     /// Depuis quand le bouton Retour est tenu.
     leaving: Option<f64>,
 }
@@ -40,13 +44,29 @@ impl Ui {
     pub fn open_pads(&mut self, sheet: Sheet, pads: Vec<Option<Pad>>) {
         self.close_all();
         let computer = self.machine().name.clone();
-        self.pads = Some(PadPage { board: Board { sheet, pads, computer, ..Board::default() }, leaving: None });
+        let calibrates = self.world.app.sections.iter().any(|s| s.rows.iter().any(|r| r.key == "hdrcal")) || self.world.app.sections.is_empty();
+        self.pads = Some(PadPage { board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None });
         self.mode = Mode::Settings;
         self.pads_focus(FIRST);
+    }
+    /// La page des manettes a l'écran : elle est dessinée pour 1920 × 1080, même au bureau.
+    pub fn on_pads(&self) -> bool {
+        self.mode == Mode::Settings && self.pads.is_some()
+    }
+    /// Une manette s'essaie : ses boutons ne pilotent plus rien.
+    pub fn trying_pad(&self) -> bool {
+        self.pads.as_ref().is_some_and(|p| p.board.sheet == Sheet::Try)
+    }
+    /// L'app referme la page : le test est fini, ou une session s'ouvre.
+    pub fn close_pads(&mut self) {
+        if self.pads.is_some() { self.pads_back(); self.orders.retain(|o| !matches!(o, Order::Pads(_) | Order::Settings(_))) }
     }
     /// L'état de cet écran, à mettre à jour quand une manette arrive, part ou s'use.
     pub fn pads(&mut self) -> Option<&mut Board> {
         self.pads.as_mut().map(|p| &mut p.board)
+    }
+    pub(super) fn pads_leaving(&self) -> bool {
+        self.pads.as_ref().is_some_and(|p| p.leaving.is_some())
     }
     fn pads_focus(&mut self, q: &str) {
         self.want = Some(q.into());
@@ -133,8 +153,14 @@ impl Ui {
             Sheet::Light(_) => self.pads_sheet(Sheet::List),
             _ => {
                 // Les réglages, s'ils étaient ouverts dessous ; sinon l'accueil.
-                self.pads = None;
-                if self.tele.is_none() { self.close_settings() }
+                if let Some(m) = p.under {
+                    (self.pads, self.mode) = (None, m);
+                    self.want = Some("[data-a=essai]".into());
+                } else if self.tele.is_none() && self.pages.is_none() && self.salon.is_none() { self.close_settings() } else {
+                    self.pads = None;
+                    self.want = self.salon.as_ref().map(|p| format!("[data-id=\"{}\"]", p.focus()));
+                }
+                self.ask_pads(Pads::Closed);
             }
         }
     }

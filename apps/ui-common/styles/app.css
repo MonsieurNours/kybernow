@@ -32,6 +32,12 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .fen-b button:hover{background:color-mix(in srgb,var(--g) 9%,transparent);color:var(--g)}.fen-b .fermerfen:hover{background:var(--er);color:#fff}
 .vitre img{position:absolute;inset:0;width:100%;height:100%}
 .e-sa{fill:var(--sa)}
+/* un appareil modeste : rien ne se redessine sans cesse */
+.fige .c-f{animation:none}
+/* une longue liste d'apps défile dans son menu */
+.rg-menu:has(button:nth-child(12)){max-height:430px;overflow-y:auto}
+/* le QR code d'une question */
+.q-dia .lo-q{width:220px;height:220px;margin:18px auto 0;border-radius:10px;display:block}
 /* les réglages couvrent la dernière image */
 .ecran.rg{background:var(--e0)}
 .rg-grad{display:block}

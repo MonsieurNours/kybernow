@@ -24,6 +24,8 @@ pub struct Pad {
     /// En pour cent ; `None` : elle ne le dit pas.
     pub battery: Option<u8>,
     pub rumble: bool,
+    /// Ce que le système dit de sa charge ou de sa liaison, quand il ne donne pas de nombre.
+    pub said: Option<String>,
 }
 
 /// Ce que l'on fait de ses doigts : les touches tenues, les deux sticks (-1 à 1), les gâchettes (0 à 1).
@@ -73,11 +75,13 @@ pub struct Board {
     pub computer: String,
     /// La mire est simulée : cet écran n'est pas en HDR.
     pub simulated: bool,
+    /// L'app sait régler le HDR de cet écran.
+    pub calibrates: bool,
 }
 
 impl Default for Board {
     fn default() -> Board {
-        Board { sheet: Sheet::List, pads: Vec::new(), on: 0, waiting: None, touch: Touch::default(), trail: Default::default(), drift: None, tried: Vec::new(), leaving: 0.0, lights: LIGHTS, computer: String::new(), simulated: false }
+        Board { sheet: Sheet::List, pads: Vec::new(), on: 0, waiting: None, touch: Touch::default(), trail: Default::default(), drift: None, tried: Vec::new(), leaving: 0.0, lights: LIGHTS, computer: String::new(), simulated: false, calibrates: true }
     }
 }
 
@@ -173,7 +177,7 @@ impl Board {
             html!("<div role=\"listitem\">{}</div>", match self.pads.get(i).and_then(Option::as_ref) {
                 Some(p) => {
                     let battery = p.battery.map(|b| html!("<span class=\"g-batt {}\"><i><u style=\"width:{}%\"></u></i>{}</span>", if b < 50 { "bas" } else { "" }, b, super::reglages::percent(b as u32)));
-                    item(&format!("j{i}"), html!("<b class=\"g-j\">{}</b><span><b>{}</b><small>{}</small></span>{}", n, p.name, c(if p.usb { "usb" } else { "bluetooth" }), battery), if i == self.on { "g-pp actif" } else { "g-pp" }, "")
+                    item(&format!("j{i}"), html!("<b class=\"g-j\">{}</b><span><b>{}</b><small>{}</small></span>{}", n, p.name, p.said.clone().unwrap_or_else(|| c(if p.usb { "usb" } else { "bluetooth" }).into()), battery), if i == self.on { "g-pp actif" } else { "g-pp" }, "")
                 }
                 None => html!("<div class=\"g-pp vide\"><b class=\"g-j\">{}</b><span><b>{}</b><small>{}</small></span></div>", n, c("freeSlot"), c("turnOnAControllerTo")),
             })
@@ -185,7 +189,7 @@ impl Board {
             self.waiting.as_ref().map(|n| html!("<p class=\"g-at\">{}<span><b>{}</b> {}</span></p>", picto("pad"), txv("games.controllers.isWaitingForASlot", &[("n", n)]), c("fourPlayersAtMostIt"))),
             self.draw(&[]), told, go("essai", c("tryEveryButton"), "pr", ""),
             if now.rumble { go("vibre", c("testRumble"), "", "vibre") } else { html!("<p class=\"d2\">{}</p>", c("thisControllerHasNoRumble")) },
-            go("hdr", c("hdrCalibration"), "ac", "ecran")
+            when(self.calibrates, || go("hdr", c("hdrCalibration"), "ac", "ecran"))
         )
     }
 

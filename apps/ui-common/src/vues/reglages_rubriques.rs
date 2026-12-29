@@ -83,7 +83,7 @@ impl View<'_> {
         let k = match w.state { Rising::Rest => "repos", Rising::Sending => "envoi", Rising::Waiting => "attente", Rising::Silent => "rien", Rising::Online => "ligne" };
         let going = matches!(w.state, Rising::Sending | Rising::Waiting);
         let say = |k: &str| txv(&format!("settings.wake.{k}"), &[("c", &w.who), ("par", by)]);
-        let told = if w.state == Rising::Sending { String::new() } else if w.by.is_none() { tx("settings.wake.aucun").into() } else { say(&format!("{k}T")) };
+        let told = if let Some(s) = &w.said { s.clone() } else if w.state == Rising::Sending { String::new() } else if w.by.is_none() { tx("settings.wake.aucun").into() } else { say(&format!("{k}T")) };
         let note = self.set.demo.wake.as_ref();
         let end = match &w.by {
             Some((id, _)) if here && w.state != Rising::Online => Some(html!("<div class=\"rg-bts\" {}>{}{}</div>", attr(going, "inert=\"\""), btv(tx(if w.state == Rising::Silent { "settings.wake.encore" } else { "settings.wake.bouton" }), "reveille", &format!("{}|{id}", w.who_id), "pr", ""), note.map(|n| html!("<small>{}</small>", n)))),
@@ -124,15 +124,17 @@ impl View<'_> {
         let l = &self.set.launches;
         let none = Launch::default();
         let now = l.get(self.on.device).unwrap_or(&none);
-        let app = |a: &Launch| match (&a.other, a.app) { (Some(o), 3) => o.clone(), _ => tx(&format!("settings.apps.liste.{}", a.app.min(3))).replace('…', "") };
+        let names = s.rows.iter().find(|r| r.key == "ouvrir").map(|r| r.words()).unwrap_or_default();
+        let last = names.len().saturating_sub(1);
+        let app = |a: &Launch| match &a.other { Some(o) if a.app >= last => o.clone(), _ => names.get(a.app.min(last)).map_or(String::new(), |n| n.replace('…', "")) };
         let devices: Vec<Html> = l.iter().enumerate().map(|(i, d)| html!(
             "<button role=\"radio\" aria-checked=\"{}\" data-a=\"dev\" data-v=\"{}\">{}<span><b>{}</b><small>{}</small></span></button>",
-            i == self.on.device, i, picto(&d.kind), if i == 0 { &self.own.device } else { &d.name }, app(d)
+            i == self.on.device, i, picto(&d.kind), if d.mine { &self.own.device } else { &d.name }, app(d)
         )).collect();
         let tiles_of = |r: &Row| {
             let l: Vec<Html> = r.words().iter().enumerate().map(|(i, n)| {
-                let more = i == 3;
-                html!("<button role=\"radio\" aria-checked=\"{}\" data-a=\"{}\" data-v=\"lance|{}\" {}>{}{}</button>", i == now.app, if more { "autre" } else { "val" }, i, attr(more && self.on.menu.as_ref().is_some_and(|m| m.of == "autre" && !m.closing), "aria-expanded=\"true\""), now.other.as_ref().filter(|_| more).unwrap_or(n), when(more, || picto("bas")))
+                let more = i == last;
+                html!("<button role=\"radio\" aria-checked=\"{}\" data-a=\"{}\" data-v=\"lance|{}\" {}>{}{}</button>", i == now.app.min(last), if more { "autre" } else { "val" }, i, attr(more && self.on.menu.as_ref().is_some_and(|m| m.of == "autre" && !m.closing), "aria-expanded=\"true\""), now.other.as_ref().filter(|_| more).unwrap_or(n), when(more, || picto("bas")))
             }).collect();
             wide(html!("<div class=\"rg-tuiles\" role=\"radiogroup\" aria-label=\"{}\">{}</div>", r.label(), l))
         };
@@ -238,8 +240,8 @@ impl View<'_> {
             }
             let name = |k: &str| format!("{}, {}", v(k), x.when);
             html!(
-                "<li><i class=\"rg-min\" style=\"{}\"></i><span><b>{}</b><small>{}</small></span>{}{}{}</li>",
-                x.picture.as_ref().map_or(String::new(), |p| format!("background-image:url({p})")), x.when, x.detail,
+                "<li>{}<span><b>{}</b><small>{}</small></span>{}{}{}</li>",
+                x.picture.as_ref().map(|p| html!("<i class=\"rg-min\" style=\"background-image:url({})\"></i>", p)), x.when, x.detail,
                 icon_button("lire", &x.id, "lire", &name("lire")), icon_button("telecharger", &x.id, "telecharger", &name("telecharger")), icon_button("conf", &format!("v{i}"), "corbeille", &name("supprimer"))
             )
         }).collect();
@@ -252,7 +254,7 @@ impl View<'_> {
 
     fn station(&self, s: &Section) -> Html {
         let u = |k: &str| tx(&format!("settings.stationUpdate.{k}"));
-        let rows = self.rows(s, "", |r| (r.key == "version").then(|| control(match &self.set.update {
+        let rows = self.rows(s, "", |r| (r.key == "version" && !matches!(r.control, Control::Fixed(_))).then(|| control(match &self.set.update {
             Update::Running => html!("<span class=\"o-etat\">{}{}</span>", voyant("veille"), u("cours")),
             Update::Ready(n) => html!("<span class=\"o-etat\">{}{}</span>{}", voyant("veille"), txv("settings.stationUpdate.dispo", &[("version", n)]), btv(tx("settings.button.version.done"), "fait", "version|1", "pr pt", "")),
             now => html!("<span class=\"o-etat\">{}{}</span>{}", voyant(""), u("ajour"), btv(if *now == Update::Checking { u("cherche") } else { tx("settings.button.version.label") }, "fait", "version|0", "pt", "")),
@@ -265,14 +267,14 @@ impl View<'_> {
         let c = |k: &str| tx(&format!("settings.computerCard.{k}"));
         let name = match &self.on.typing { Some(("nom", t)) => t.clone(), _ => self.who.name.clone() };
         let facts = self.set.facts.iter().cloned().chain([c(if self.set.trusted { "acces" } else { "accesNon" }).to_string()]);
-        let l: Vec<Html> = facts.enumerate().filter(|f| !f.1.is_empty()).map(|(i, v)| html!("<div><dt>{}</dt><dd class=\"{}\">{}</dd></div>", tx(&format!("settings.computerCard.lignes.{i}")), if i == 2 || i == 3 { "mono" } else { "" }, v)).collect();
+        let l: Vec<Html> = facts.enumerate().filter(|f| !f.1.is_empty()).map(|(i, v)| html!("<div><dt>{}</dt><dd class=\"{}\">{}</dd></div>", tx(&format!("settings.computerCard.lignes.{i}")), if i == 2 || i == 3 { "mono" } else { "" }, v)).chain(self.set.more_facts.iter().map(|(k, v)| html!("<div><dt>{}</dt><dd>{}</dd></div>", k, v))).collect();
         let tints: Vec<Html> = [Tint::Spectre, Tint::Glacier].iter().map(|t| html!("<button role=\"radio\" aria-checked=\"{}\" data-a=\"teinte\" data-v=\"{}\">{}{}</button>", *t == self.who.tint, t.name(), petit(*t, true), tx(&format!("link.teintes.{}", t.name())))).collect();
         let sure = self.on.confirm.as_deref() == Some("pc");
         html!(
             "<div class=\"rg-fiche\"><div class=\"rg-gros\">{}</div><div><label class=\"champ\"><span>{}</span><input data-a=\"champ\" data-v=\"nom\" data-ch=\"nom\" data-valeur=\"{}\"></label><h4>{}</h4><p class=\"d2\">{}</p><div class=\"rg-teintes\" role=\"radiogroup\" aria-label=\"{}\">{}</div></div></div>{}<dl class=\"rg-dl\">{}</dl><div class=\"rg-ret\"><p>{}<small>{}</small></p>{}</div>",
             petit(self.who.tint, !self.off()), c("nom"), name, c("teinte"), c("teinteT"), c("teinte"), tints, heading(c("infos")), l,
-            if sure { self.say(c("confirme")) } else { c("retirer").into() }, self.say(c("retirerT")),
-            if sure { html!("{}{}", bt(c("oui"), "retire", "pt", ""), bt(c("non"), "conf", "nu pt", "")) } else { btv(c("oui"), "conf", "pc", "pt", "") }
+            if sure { self.say(c("confirme")) } else { c("retirer").into() }, self.set.kept.clone().unwrap_or_else(|| self.say(c("retirerT"))),
+            if self.set.kept.is_some() { Html::default() } else if sure { html!("{}{}", bt(c("oui"), "retire", "pt", ""), bt(c("non"), "conf", "nu pt", "")) } else { btv(c("oui"), "conf", "pc", "pt", "") }
         )
     }
 

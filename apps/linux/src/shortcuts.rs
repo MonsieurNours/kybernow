@@ -77,6 +77,11 @@ impl SessionUi {
     }
 }
 
+/// Tout ce que l'app sait faire au clavier et à la manette, pour les réglages.
+pub fn whole(app: &App) -> Sheet {
+    sc::sheet(&app.shortcuts_context(None))
+}
+
 impl App {
     /// Ce qu'est l'app pour la liste : depuis les réglages (`None`), tout ce qu'elle sait faire (l'accueil du salon
     /// ou du bureau, KyberNow Link OS) ; en session, le clavier (toujours au bureau, au salon quand il a servi), une
