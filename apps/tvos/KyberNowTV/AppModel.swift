@@ -265,6 +265,12 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if demo {
             store.loadDemo()
+            // `-demoAccount YES` : un compte connecté, son menu en haut de l'accueil.
+            if UserDefaults.standard.bool(forKey: "demoAccount") { accounts.setDemo(name: "Camille", email: "camille@example.org") }
+            // `-demoStationNotice YES` : l'avis des Stations à mettre à jour, au premier lancement après une mise à jour de l'app.
+            if UserDefaults.standard.bool(forKey: "demoStationNotice") {
+                store.stationNotice = StationNotice(lines: store.ordered.prefix(2).map { .init(hostID: $0.id, name: $0.name, version: "0.91") }, app: "0.91")
+            }
             // `-demoOne YES` : un seul ordinateur.
             if UserDefaults.standard.bool(forKey: "demoOne") { for h in store.ordered.dropFirst() { store.remove(h) } }
             // `-demoPlayStation YES` : deux comptes, une console associée aux deux, une autre sur le réseau.

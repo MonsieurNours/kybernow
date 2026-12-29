@@ -167,6 +167,55 @@ final class RemoteNavigationTests: XCTestCase {
         app.terminate()
     }
 
+    /// Le menu du compte : ouvert du bandeau du haut, il rend le focus au bouton du compte.
+    func testAccountMenuHoldsEverything() {
+        holdsEverything(["-demoAccount", "YES"], from: "Camille", moves: [.up, .right, .right, .right, .right], window: "Changer de compte")
+    }
+
+    /// Retirer un ordinateur : OK maintenu sur sa tuile, puis la question ; « Annuler » le garde et rend le focus à la tuile.
+    func testRemovalAsksFirst() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        let tile = "Mac mini du studio, En ligne"
+        XCTAssertTrue(reach(tile, by: .down, limit: 4, in: app), focused(app).label)
+        remote.press(.select, forDuration: 1.2)
+        let remove = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Retirer")).firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "OK maintenu ouvre ce que l'on peut faire de l'ordinateur")
+        for _ in 0..<4 where !focused(app).label.hasPrefix("Retirer") { remote.press(.down); usleep(400_000) }
+        XCTAssertTrue(focused(app).label.hasPrefix("Retirer"), focused(app).label)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 5), "la question est posée")
+        sleep(1)
+        XCTAssertTrue(reach("Annuler", by: .down, limit: 3, in: app) || reach("Annuler", by: .up, limit: 3, in: app), focused(app).label)
+        remote.press(.select)
+        sleep(2)
+        XCTAssertFalse(app.buttons["Annuler"].exists)
+        XCTAssertEqual(focused(app).label, tile, "l'ordinateur est toujours là, et garde le focus")
+    }
+
+    /// L'avis des Stations : le bouton principal a le focus, toutes les touches restent dans l'avis, Retour rend l'accueil.
+    func testStationNoticeHoldsEverything() {
+        let app = launch(["-demoStationNotice", "YES"])
+        let later = app.buttons["Plus tard"]
+        XCTAssertTrue(later.waitForExistence(timeout: 8), "l'avis ne s'ouvre pas")
+        sleep(2)
+        let screen = app.windows.firstMatch.frame
+        for b: XCUIRemote.Button in [.up, .up, .left, .down, .down, .down, .right, .right, .up] {
+            remote.press(b)
+            usleep(350_000)
+            let f = focused(app)
+            XCTAssertTrue(f.exists, "focus perdu")
+            guard f.exists else { continue }
+            XCTAssertFalse(["Se connecter", "Votre ordinateur", "Bureau", "Ajouter un ordinateur"].contains(f.label), "le focus est passé dessous (\(f.label))")
+            XCTAssertTrue(screen.contains(f.frame), "\(f.label) coupé")
+        }
+        remote.press(.menu)
+        sleep(2)
+        XCTAssertFalse(later.exists)
+        XCTAssertEqual(focused(app).label, "Se connecter")
+    }
+
     /// « Annuler » dans la question du bandeau : OK y répond, et l'accueil n'a rien reçu.
     func testUpdateQuestionAnswers() {
         let app = launch(["-demoStation", "update", "-stationInSession", "YES"])
