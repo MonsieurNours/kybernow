@@ -432,7 +432,7 @@ impl Win {
     /// Ferme la fenêtre et ce qui lui appartient.
     fn destroy(mut self) {
         if let Some(f) = &mut self.front {
-            f.destroy();
+            f.destroy(self.renderer);
         }
         self.video.reset();
         // La sous-surface HDR avant la fenêtre dont elle dépend.
@@ -1293,7 +1293,7 @@ pub fn run(args: &[String]) {
             }
         }
         // Les images des titres attendent la fin des sessions.
-        titles::HOLD.store(!app.sessions.is_empty(), Ordering::Relaxed);
+        titles::hold(!app.sessions.is_empty());
         if last_clip.elapsed() > Duration::from_millis(500) {
             last_clip = Instant::now();
             focus::sync_clipboards(&lives);
@@ -1869,7 +1869,7 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
             }
         };
         if let Some(f) = win.front.as_mut().filter(|f| f.on) {
-            f.draw(win.renderer, win.out_size);
+            f.draw(win.renderer, win.premul, win.out_size);
         }
         if show_ui && !win.ui.is_null() {
             match strip {
