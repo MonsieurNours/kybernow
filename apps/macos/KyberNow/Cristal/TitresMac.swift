@@ -13,7 +13,7 @@ extension TitleStore {
         guard !all.isEmpty else { return nil }
         let origins = ["steam", "epic", "gog", "ubisoft", "app"].filter { o in all.contains { $0.origin == o } }
         return TitleList(heading: Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), canLaunch: opens(id), lent: lent(id), resume: resumes(id) ? all.first : nil, titles: all,
-                         favorites: favorites[id] ?? [], sources: origins.map { .init(key: $0, text: Ecran.link("titles.sources.\($0)")) }, note: note(id))
+                         favorites: opens(id) && !lent(id) ? favorites[id] ?? [] : [], sources: origins.map { .init(key: $0, text: Ecran.link("titles.sources.\($0)")) }, note: note(id))
     }
 }
 

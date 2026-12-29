@@ -61,7 +61,7 @@ struct AllTitles: View {
             }
             .knItem()
             Spacer(minLength: 0)
-            KNField(prompt: Ecran.link("titles.chercher"), text: $search.words, icon: .loupe, height: 46, marked: frozen != nil, starts: true).frame(width: 330 * u).knItem()
+            KNField(prompt: Ecran.link("titles.chercher"), text: $search.words, icon: .loupe, marked: frozen != nil, height: 46, starts: true).frame(width: 330 * u).knItem()
             KNPressable(action: close, radius: 9 * u) { s in
                 KNIcon(.non, side: KNIcon.side(for: 16) * u, color: kn.textSecond)
                     .frame(width: 44 * u, height: 44 * u)

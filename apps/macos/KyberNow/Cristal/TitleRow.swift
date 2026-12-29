@@ -57,7 +57,7 @@ struct TitleRow: View {
             head(l.heading, note: !off || !l.canLaunch ? nil : planned.map { Ecran.link("titles.prevu", ["t": $0.name, "n": name]) } ?? Ecran.link("titles.eteint"), all: !l.lent || l.others.count > places)
             // Une grande tuile et six jaquettes, l'espace partagé entre elles.
             ZStack(alignment: .topLeading) {
-                if let r = l.resume { Resume(title: r, picture: picture, off: off) { act.open(r) } }
+                if let r = l.resume { Resume(title: r, off: off, picture: picture) { act.open(r) } }
                 ForEach(Array(l.others.prefix(places).enumerated()), id: \.element.id) { i, t in
                     CoverTile(title: t, favorite: l.favorites.contains(t.id), off: off, canStar: l.canStar) { act.open(t) } star: { act.star(t) }
                         .offset(x: wide == 1 ? Self.x(i, u) : (CGFloat(i) * (120 + (1200 - 8 * 120) / 7) * u * 2).rounded() / 2)
