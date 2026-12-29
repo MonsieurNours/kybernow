@@ -278,6 +278,8 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     },
   })
 
+  // Les parcours, lus d'avance : ici, leur première lecture n'est pas ce qu'on compare.
+  if (/^(ajouter|bienvenue|compte|pret|console)/.test(id)) await import('../journey')
   if (id.startsWith('link.palette')) {
     // Les pages des réglages et leurs textes d'abord : la vitrine n'attend pas leur première lecture.
     const { page } = await import('../settings/page.svelte')

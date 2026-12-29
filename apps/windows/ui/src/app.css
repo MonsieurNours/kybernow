@@ -9,6 +9,8 @@ body,
   margin: 0;
   height: 100%;
   overflow: hidden;
+  font: 400 16px/1.45 var(--kn-font-text);
+  color: var(--kn-text);
   /* Une app, pas un document : on ne sélectionne que ce qui se copie. */
   user-select: none;
 }

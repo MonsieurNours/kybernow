@@ -46,6 +46,9 @@
   }
   h2 {
     font-size: 25px;
+    font-stretch: 125%;
+    letter-spacing: -0.018em;
+    line-height: 1.06;
   }
   .who + h2 {
     margin-top: 8px;
@@ -68,6 +71,7 @@
     order: -1;
   }
   .brief b {
+    color: var(--kn-text);
     display: block;
     font-size: 27px;
     font-stretch: 112%;

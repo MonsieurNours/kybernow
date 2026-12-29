@@ -94,6 +94,7 @@ const bienvenue: Record<string, Ecran> = {
       await g.attend(50)
       g.clic('.page .strong')
       await g.attend(1560)
+      g.dit('discovered', [])
       appuie(S('common.backToHome'))
       await g.attend(50)
     },

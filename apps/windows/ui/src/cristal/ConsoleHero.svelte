@@ -72,7 +72,7 @@
 
 {#key c.id}
   <div class="hero" class:kn-rise={fresh}>
-    <p class="state"><Dot state={dot} /><b>{paired || c.status !== 'searching' ? psStatusText(c) : g('onYourNetwork')}</b><span>{c.model}</span></p>
+    <p class="state"><Dot state={dot} /><b>{paired ? psStatusText(c) : g('onYourNetwork')}</b><span>{c.model}</span></p>
     <h1>{c.name}</h1>
     {#if said}<p class="said">{said}</p>{/if}
     {#if error}<p class="kn-error" role="alert">{error}</p>{/if}

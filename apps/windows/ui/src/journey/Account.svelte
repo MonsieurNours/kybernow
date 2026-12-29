@@ -38,6 +38,8 @@
     if (!refused) view = 'browser'
   }
   const leave = () => (oncancel(), onclose())
+  /** Le relais auquel on demande l'accès : la vérification s'arrête en quittant sa page. */
+  let gate = $state('')
   const dark = (beam = 0): Look => ({ at: 'journey', life: 0, picture: null, beam })
   const a = $derived(check.access)
 </script>
@@ -54,7 +56,7 @@
       {#snippet body()}<Wait text={f('account.kybernowAccount', { r: relay })} />{/snippet}
     </Stage>
   {:else if view === 'relay'}
-    <Stage look={dark()} title={f('relay.anotherRelay')} lead={f('relay.forAnAccountOpenedAt', { relais: values.default_relay })} onback={onclose} error={refused} onsubmit={() => found?.accounts && void open(found.relay)} actions={[closed ? { label: f('relay.requestAccess'), main: true, run: () => (view = 'access') } : { label: f('relay.continue'), main: true, submit: true, disabled: !found?.accounts }, { label: f('relay.backTo', { relais: values.default_relay }), bare: true, run: () => void open(null) }]}>
+    <Stage look={dark()} title={f('relay.anotherRelay')} lead={f('relay.forAnAccountOpenedAt', { relais: values.default_relay })} onback={onclose} error={refused} onsubmit={() => found?.accounts && void open(found.relay)} actions={[closed ? { label: f('relay.requestAccess'), main: true, run: () => ((gate = found!.relay), (view = 'access')) } : { label: f('relay.continue'), main: true, submit: true, disabled: !found?.accounts }, { label: f('relay.backTo', { relais: values.default_relay }), bare: true, run: () => void open(null) }]}>
       {#snippet body()}
         <Entry label={f('relay.relayAddress')} mono placeholder="relais.exemple.org:9443" bind:value={check.typed} error={check.state.no ? f('relay.theRelayIsntAnsweringCheck') : null} />
         {#if check.state.checking}<p class="said" role="status"><Dot state="waiting" /><b>{f('relay.checking')}</b></p>
@@ -65,7 +67,7 @@
       {/snippet}
     </Stage>
   {:else if !a}
-    <Stage look={dark()} title={f('deviceAccess.thisRelayChoosesItsDevices')} lead={f('deviceAccess.thePersonWhoManagesHas', { r: found?.relay ?? '' })} onback={() => (view = 'relay')} error={check.accessError || null} actions={[{ label: f('relay.requestAccess'), main: true, disabled: check.asking, run: () => found && void check.request(found.relay) }, { label: f('common.cancel'), run: () => (view = 'relay') }]} />
+    <Stage look={dark()} title={f('deviceAccess.thisRelayChoosesItsDevices')} lead={f('deviceAccess.thePersonWhoManagesHas', { r: gate })} onback={() => (view = 'relay')} error={check.accessError || null} actions={[{ label: f('relay.requestAccess'), main: true, disabled: check.asking, run: () => void check.request(gate) }, { label: f('common.cancel'), run: () => (view = 'relay') }]} />
   {:else if a.status === 'accepted'}
     <Stage look={{ at: 'journey', life: 0.5, picture: null, beam: 1 }} title={f('deviceAccess.accessGranted')} lead={f('deviceAccess.youCanNowConnectYour', { r: a.relay })} error={refused} actions={[{ label: f('account.connectAnAccount'), main: true, run: () => void open(a.relay) }]} />
   {:else}

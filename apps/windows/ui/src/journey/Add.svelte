@@ -284,9 +284,6 @@
   .pairs {
     grid-template-columns: 1fr 1fr;
   }
-  .wait {
-    margin: 12px 0;
-  }
   h2 {
     margin: 22px 0 8px;
     font-size: 16px;
