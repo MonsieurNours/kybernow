@@ -22,6 +22,8 @@ export async function parcours({dossier,domaine,port,adresse,mdp,images,kyber,pe
   await d('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
   await d('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await d('Emulation.setLocaleOverride',{locale:'fr'});await d('Network.enable');await d('Network.setExtraHTTPHeaders',{headers:{'accept-language':'fr'}});
+  // « Quitter la page ? », pendant une session : oui
+  p.sur('Page.javascriptDialogOpening',()=>{d('Page.handleJavaScriptDialog',{accept:true}).catch(()=>{})});
   p.sur('Log.entryAdded',e=>console_.push(e.entry.level+' '+e.entry.text+' '+(e.entry.url||'')));p.sur('Runtime.exceptionThrown',e=>console_.push('exception '+(e.exceptionDetails.exception?.description||e.exceptionDetails.text)));p.sur('Runtime.consoleAPICalled',e=>console_.push(e.type+' '+e.args.map(a=>a.value??a.description??'').join(' ')));
   const lieu=()=>js(`document.readyState==='complete'?location.host+location.pathname+location.search:''`),texte=()=>js('document.body.innerText');
   const photo=async nom=>{if(!images)return;const s=await d('Page.captureScreenshot',{format:'png'});writeFileSync(join(images,nom+'.png'),Buffer.from(s.data,'base64'))};

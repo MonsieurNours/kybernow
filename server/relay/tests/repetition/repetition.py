@@ -162,11 +162,11 @@ class Navigateur:
             code, champs, page = self.demande("GET", chemin)
         return code, chemin, page
 
-    def envoie(self, page: str, action: str, **reponses):
-        """Remplit et envoie le formulaire qui part vers `action`."""
+    def envoie(self, page: str, ou: str, **reponses):
+        """Remplit et envoie le formulaire qui part vers `ou`."""
         for m in re.finditer(r"<form\b([^>]*)>(.*?)</form>", page, re.S):
             vers = html.unescape(re.search(r'action="([^"]*)"', m[1])[1])
-            if vers.split("?")[0] != action or "data-passkey" in m[1]:
+            if vers.split("?")[0] != ou or "data-passkey" in m[1]:
                 continue
             corps = {}
             for champ in re.findall(r"<input\b[^>]*>", m[2]):
@@ -174,12 +174,14 @@ class Navigateur:
                 if "name" in a and (a.get("type") not in ("radio", "checkbox") or re.search(r"\schecked\b", champ)):
                     corps[a["name"]] = a.get("value", "")
             return self.va(vers, corps | reponses)
-        raise AssertionError(f"pas de formulaire vers {action}")
+        raise AssertionError(f"pas de formulaire vers {ou}")
 
     def connecte(self, adresse: str) -> "Navigateur":
         _, _, page = self.va("/compte/connexion")
         code, ou, page = self.envoie(page, "/compte/connexion", email=adresse, password=MDP)
         assert code == 200 and "/connexion" not in ou, f"{adresse} : {code} {ou}"
+        if ou.startswith("/compte/bienvenue"):
+            self.envoie(page, "/compte/bienvenue")  # « Passer » le tour
         return self
 
     def dedans(self) -> bool:
@@ -197,8 +199,8 @@ def ssl_(*args):
 def installe():
     """Un relais 0.13.5 comme le README l'installe, sur `latest`, avec des comptes."""
     travail.mkdir(parents=True)
-    (travail / "ca.cnf").write_text("[req]\ndistinguished_name=n\nx509_extensions=v\nprompt=no\n[n]\nCN=Autorite d essai\n[v]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n")
-    (travail / "leaf.cnf").write_text(f"basicConstraints=CA:FALSE\nsubjectAltName=DNS:{DOMAINE},DNS:*.{DOMAINE},DNS:localhost\n")
+    (travail / "ca.cnf").write_text("[req]\ndistinguished_name=n\nx509_extensions=v\nprompt=no\n[n]\nCN=Autorite d essai\n[v]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\nsubjectKeyIdentifier=hash\n")
+    (travail / "leaf.cnf").write_text(f"basicConstraints=CA:FALSE\nauthorityKeyIdentifier=keyid\nsubjectAltName=DNS:{DOMAINE},DNS:*.{DOMAINE},DNS:localhost\n")
     import_ = travail / "certificat"
     import_.mkdir()
     for cle in ("ca.key", "certificat/privkey.pem"):

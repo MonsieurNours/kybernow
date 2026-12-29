@@ -16,8 +16,8 @@ const enfants=[];const lance=(nom,prog,args,env)=>{const j=openSync(join(images,
 let code=0;
 try{
  // une autorité d'essai, et le certificat du relais
- writeFileSync(f('ca.cnf'),'[req]\ndistinguished_name=n\nx509_extensions=v\nprompt=no\n[n]\nCN=Autorite d essai\n[v]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\n');
- writeFileSync(f('leaf.cnf'),`basicConstraints=CA:FALSE\nsubjectAltName=DNS:${DOMAINE},DNS:*.${DOMAINE},DNS:localhost\n`);
+ writeFileSync(f('ca.cnf'),'[req]\ndistinguished_name=n\nx509_extensions=v\nprompt=no\n[n]\nCN=Autorite d essai\n[v]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=keyCertSign\nsubjectKeyIdentifier=hash\n');
+ writeFileSync(f('leaf.cnf'),`basicConstraints=CA:FALSE\nauthorityKeyIdentifier=keyid\nsubjectAltName=DNS:${DOMAINE},DNS:*.${DOMAINE},DNS:localhost\n`);
  for(const n of ['ca','relais'])ssl('genpkey','-algorithm','EC','-pkeyopt','ec_paramgen_curve:P-256','-out',n+'.key');
  ssl('req','-x509','-new','-key','ca.key','-days','2','-config','ca.cnf','-out','ca.pem');
  ssl('req','-new','-key','relais.key','-subj','/CN='+DOMAINE,'-out','relais.csr');
@@ -33,14 +33,15 @@ try{
   // l'image : le canevas n'est plus vide, et il change
   const lit=()=>js(`(()=>{const l=[...document.querySelectorAll('canvas,video')].map(e=>e.tagName+' '+(e.width||e.videoWidth)+'×'+(e.height||e.videoHeight)+' '+Math.round(e.getBoundingClientRect().width));return l.join(', ')||0})()`);
   for(const s of [2,5,10]){await dodo(s===2?2000:s===5?3000:5000);console.log(s+' s :',await lit(),'|',(await texte()).replace(/\s+/g,' ').slice(0,160),'| en cours :',etat(f('station')).en_cours);await photo('3-image-'+s+'s')}
-  // la souris et le clavier arrivent
-  for(let i=0;i<20;i++){await d('Input.dispatchMouseEvent',{type:'mouseMoved',x:300+i*20,y:300+i*8});await dodo(30)}
-  await dodo(800);await photo('4-souris');
-  await d('Input.dispatchMouseEvent',{type:'mousePressed',x:640,y:400,button:'right',clickCount:1});await d('Input.dispatchMouseEvent',{type:'mouseReleased',x:640,y:400,button:'right',clickCount:1});
-  await dodo(1500);await photo('5-clic-droit');
-  for(const type of ['keyDown','keyUp'])await d('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await dodo(800);await photo('6-echap');
+  // La souris et le clavier, à juger sur les images. Les fenêtres de la machine changent d'une fois à l'autre :
+  // KN_ESSAI_CLICS=531,589;674,531 dit où cliquer dans la page.
+  for(const [i,xy] of (process.env.KN_ESSAI_CLICS||'').split(';').filter(Boolean).entries()){const [x,y]=xy.split(',').map(Number);
+   await d('Input.dispatchMouseEvent',{type:'mouseMoved',x:x-40,y:y-30});await dodo(100);await d('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});await dodo(200);
+   for(const type of ['mousePressed','mouseReleased']){await d('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1});await dodo(80)}
+   await dodo(1800);await photo('4-clic-'+(i+1))}
+  for(const type of ['keyDown','keyUp'])await d('Input.dispatchKeyEvent',{type,key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await dodo(1000);await photo('5-echap');
   // recharger : la session reprend sans redemander la clé
-  await d('Page.reload');await dodo(8000);console.log('rechargée :',await lit(),'|',(await texte()).replace(/\s+/g,' ').slice(0,200));await photo('7-rechargee');
+  await d('Page.reload');await dodo(8000);console.log('rechargée :',await lit(),'|',(await texte()).replace(/\s+/g,' ').slice(0,300));await photo('6-rechargee');
  }});
  writeFileSync(join(images,'console.txt'),r.console.join('\n'));
 }catch(e){console.error('✗ '+e.message);code=1}
