@@ -305,6 +305,7 @@ struct SessionDrawer: View {
                         KNIcon(.sessionFin, side: 21.306 * u, color: SessionInk.end)
                         KNText(bar.end, .custom(15, weight: 620, leading: 1.2867), color: SessionInk.end, maxLines: facts.giveBack == nil ? 1 : 2)
                     }
+                    .padding(.horizontal, 13.8 * u)
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(KN.color(0xFF6B6B, s.pressed ? 0.22 : 0.13), in: RoundedRectangle(cornerRadius: 9))
                 }

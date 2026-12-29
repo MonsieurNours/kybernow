@@ -56,7 +56,7 @@ struct FiguresPanel: View {
     private var path: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 5.25 * u) {
-                KNText(facts.latency.map(Self.number) ?? "–", .custom(49.5, weight: 620, width: 118, leading: 1, tracking: -0.035), maxLines: 1).fixedSize()
+                KNText(facts.latency.map(Self.number) ?? "–", .custom(49.5, weight: 620, width: 118, leading: 1, tracking: -0.035).looseDigits(), maxLines: 1).fixedSize()
                 KNText("ms", .custom(19.5, weight: 560, leading: 1.35), maxLines: 1).fixedSize()
                 KNText(t("statistics.fromCaptureToYourScreen"), .panelText, color: SessionInk.quiet, maxLines: touch == nil ? 1 : 2).padding(.leading, 6 * u)
             }
@@ -159,8 +159,7 @@ struct FigureCurve: View {
         VStack(alignment: .leading, spacing: 5.25 * u) {
             HStack(alignment: .firstTextBaseline, spacing: 7.5 * u) {
                 KNText(curve.name, .custom(15, weight: 600, leading: 1.35), maxLines: 1).fixedSize()
-                KNText(t("statistics.last30Seconds"), .custom(13.05, leading: 1.35), color: SessionInk.quiet, maxLines: 1)
-                Spacer(minLength: 0)
+                KNText(t("statistics.last30Seconds"), .custom(13.05, leading: 1.35), color: SessionInk.quiet, maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
                 KNText(curve.values.last.flatMap { $0 }.map(curve.say) ?? "–", .figure(12.6), maxLines: 1).fixedSize()
             }
             GeometryReader { g in

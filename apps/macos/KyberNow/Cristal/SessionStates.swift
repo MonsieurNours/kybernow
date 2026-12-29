@@ -78,12 +78,18 @@ struct SessionNotice: View {
         if let title {
             VStack(alignment: .leading, spacing: 0) {
                 KNText(title, .custom(15, weight: 620, leading: 1.3))
-                KNText(text, .custom(14.25, leading: 19.5 / 14.25), color: SessionInk.quiet)
+                KNText(text, .custom(14.25, leading: 19.5 / 14.25), color: SessionInk.quiet, wrap: wraps ? .plain : .pretty)
+            }
+        } else if let combo, wraps {
+            // À l'étroit, la phrase suit les touches et passe à la ligne mot à mot.
+            Flow(spacing: 4 * u, line: 0) {
+                PadCombo(keys: combo, size: 12, plus: 400).padding(.leading, 2.25 * u)
+                ForEach(Array(text.split(separator: " ", omittingEmptySubsequences: true).enumerated()), id: \.offset) { _, w in KNText(String(w), .custom(15, leading: 1.3), maxLines: 1).fixedSize() }
             }
         } else if let combo {
             HStack(spacing: 2.3 * u) { PadCombo(keys: combo, size: 12, plus: 400).padding(.leading, 2.25 * u); KNText(text, .custom(15, leading: 1.3), maxLines: 1).fixedSize() }
         } else {
-            KNText(text, .custom(15, leading: 1.3))
+            KNText(text, .custom(15, leading: 1.3), wrap: wraps ? .plain : .pretty)
         }
     }
 }
@@ -289,16 +295,17 @@ struct ShortcutBoard: View {
     let close: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionTouch) private var touch
 
     var body: some View {
         let two = size.width > 900
-        SessionPanel(title: facts.title, width: min(855 * u, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, chamfer: SessionDialog.chamfer, close: close) {
+        SessionPanel(title: facts.title, width: min(855 * u, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, chamfer: SessionDialog.chamfer, free: true, close: close) {
             Group {
                 if two, facts.groups.count > 1 {
                     HStack(alignment: .top, spacing: 36 * u) { column([facts.groups[0]]); column(Array(facts.groups.dropFirst())) }
                 } else { column(facts.groups) }
             }
-            .padding(.top, 3 * u)
+            .padding(.top, touch == nil ? 3 * u : 0)
         }
         .accessibilityAddTraits(.isModal)
     }

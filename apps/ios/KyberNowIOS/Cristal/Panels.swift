@@ -27,6 +27,8 @@ struct Sheet<Content: View>: View {
     var side: CGFloat = 22
     /// Un contenu qui peut dépasser l'écran : il défile, et reste au-dessus du clavier.
     var scrolls = false
+    /// Une question courte : au centre dès que l'écran est couché.
+    var card = false
     let close: () -> Void
     @ViewBuilder let content: () -> Content
     @State private var pulled: CGFloat = 0
@@ -36,7 +38,7 @@ struct Sheet<Content: View>: View {
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
 
-    private var low: Bool { layout.isPhone || layout.form == .lying }
+    private var low: Bool { layout.isPhone || layout.form == .lying && !card }
 
     var body: some View {
         ZStack(alignment: low ? .bottom : .center) {
@@ -122,7 +124,7 @@ struct PanelLayer: View {
                 }
             }
             if case let .confirm(c)? = shown {
-                Sheet(shown: { if case .confirm? = now { true } else { false } }(), layout: layout, close: close) { ConfirmSheet(confirm: c, app: app, phone: layout.isPhone, close: close) }
+                Sheet(shown: { if case .confirm? = now { true } else { false } }(), layout: layout, card: true, close: close) { ConfirmSheet(confirm: c, app: app, phone: layout.isPhone, close: close) }
             }
         }
         .allowsHitTesting(now != nil)

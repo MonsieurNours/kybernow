@@ -85,7 +85,7 @@ struct TouchVitrineSession {
         case "arrivee": notice(nil, t("arrival.pullTheMenuInFrom"))
         case "ouvert": open()
         case "ouvert.travail": open(bar(V.bar(d.name("montage"), desktop: true)))
-        case "clavier": s.keyboard = true; s.keys = AnyView(KeyRow(mac: false, held: []) { _ in }.padding(.bottom, tablet ? 0 : 175))
+        case "clavier": s.keyboard = true; s.keys = AnyView(KeyRow(mac: false, held: []) { _ in }.environment(\.knUnit, 1).padding(.bottom, tablet ? 0 : 175))
         // Debout, la manette à l’écran couche l’app : cet écran n’y est pas.
         case "manette" where !full.contains(".debout."): s.pad = .full
         case "manette.complete" where !full.contains(".debout."): s.pad = .simple
@@ -182,7 +182,7 @@ struct TouchVitrineSession {
             s.dialog = AnyView(ShortcutBoard(facts: ShortcutBoardFacts(title: t("common.shortcuts"), close: t("raccourcis.closeShortcuts"), groups: [
                 .init(title: t("shortcuts.keyboard"), rows: [k("/", "allShortcuts"), k("C", "cameraOnOrOff"), k("D", "disconnect"), k("O", "displaysAndOtherComputers"), k("P", "penPressureOrMouse"), k("R", "recordOrStop"), k("S", "statistics"), k("V", "microphoneOnOrOff")]),
                 .init(title: t("shortcuts.controller"), rows: [.init(keys: t("shortcuts.l1R1StartSelect"), action: t("shortcuts.openOrCloseTheBar")), .init(keys: t("shortcuts.dPadAB"), action: t("shortcuts.inTheBarOrMenu"))]),
-            ]), size: tablet ? CGSize(width: 1180, height: 820) : narrow ? CGSize(width: 390, height: 844) : CGSize(width: 844, height: 390)) {}.environment(\.sessionTouch, nil))
+            ]), size: tablet ? CGSize(width: 1180, height: 820) : narrow ? CGSize(width: 390, height: 844) : CGSize(width: 844, height: 390)) {}.environment(\.sessionTouch, SessionTouch()))
         default: return nil
         }
         return s
@@ -213,9 +213,11 @@ struct TouchVitrineBoard: View {
                 SessionHandle(keyboard: s.guest ? nil : s.keyboard, pad: s.pad != nil, open: {}, toggle: {})
                     .position(x: size.width - 22, y: high ? 62 : (form == .sheet ? 0.58 : 0.5) * size.height)
             }
+            // L'image s'assombrit pendant qu'elle se relance ; le tiroir reste devant.
+            if s.cut == false { SessionCut(split: false, still: true) }
             if let keys = s.keys { keys.frame(width: size.width, height: size.height, alignment: .bottom) }
             if let f = s.facts, let over = s.over { drawer(f, over) }
-            if let cut = s.cut { SessionCut(split: cut, still: true) }
+            if s.cut == true { SessionCut(split: true, still: true) }
             if let dialog = s.dialog { dialog.padding(12).frame(width: size.width, height: size.height) }
             if let n = s.notice { n.padding(.top, form == .sheet ? 54 : 14).frame(width: size.width, alignment: .top) }
         }

@@ -237,7 +237,7 @@ struct RemotePicture: View {
     var body: some View {
         let shown = url.flatMap { u in Self.cache.object(forKey: u as NSURL) ?? (read?.url == u ? read?.image : nil) }
         ZStack {
-            if let cg = shown { Image(decorative: dim.map { KNPicture.dimmed(cg, gray: $0.gray, brightness: $0.brightness) } ?? cg, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) } else { KN.color(0x10151C) }
+            if let cg = shown { KNDimmedPicture(image: cg, dim: dim) } else { KN.color(0x10151C) }
         }
         .task(id: url) {
             guard let url, Self.cache.object(forKey: url as NSURL) == nil, let i = await Self.load(url) else { return }

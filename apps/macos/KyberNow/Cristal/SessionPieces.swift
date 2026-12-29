@@ -54,6 +54,8 @@ struct SessionPanel<Extra: View, Content: View>: View {
     var density = 0.9
     var ringed = false
     var chamfer = KN.Chamfer.session
+    /// Au doigt, hors du tiroir : son propre verre, et rien où revenir.
+    var free = false
     let close: () -> Void
     @ViewBuilder var extra: Extra
     @ViewBuilder let content: Content
@@ -67,16 +69,19 @@ struct SessionPanel<Extra: View, Content: View>: View {
     @Environment(\.panelHeight) private var given
 
     var body: some View {
-        if let touch { drawer(touch) } else { panel }
+        if let touch {
+            if free { drawer(touch).frame(width: width).modifier(PanelGlass(density: density, chamfer: chamfer)) } else { drawer(touch) }
+        } else { panel }
     }
 
     /// Dans le tiroir : revenir, le titre, fermer, un filet, puis le contenu.
     private func drawer(_ touch: SessionTouch) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6 * u) {
-                PanelIcon(icon: .retour, label: Ecran.session("common.back"), action: back ?? touch.back).knPiece()
+                if !free { PanelIcon(icon: .retour, label: Ecran.session("common.back"), action: back ?? touch.back).knPiece() }
                 VStack(alignment: .leading, spacing: 1.8 * u) {
-                    KNText(title, .panel, maxLines: 1).accessibilityAddTraits(.isHeader)
+                    // Une question longue tient sur deux lignes, jamais coupée.
+                    KNText(title, .panel, wrap: .balance, maxLines: 2).accessibilityAddTraits(.isHeader)
                     if let under { KNText(under, .custom(12, weight: 450, width: 84, leading: 1.3), maxLines: 1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -89,7 +94,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
             .frame(minHeight: 56)
             .overlay(alignment: .bottom) { PanelHair(ink: SessionInk.line) }
             PanelScroll(maxHeight: (given ?? maxHeight) - 56) {
-                content.padding(EdgeInsets(top: (tight ? 8.25 : 13.5) * u, leading: 16.5 * u, bottom: 21 * u, trailing: 16.5 * u))
+                content.padding(EdgeInsets(top: (free ? 9 : tight ? 8.25 : 13.5) * u, leading: 16.5 * u, bottom: 21 * u, trailing: 16.5 * u))
             }
         }
         .accessibilityElement(children: .contain)
@@ -147,8 +152,8 @@ struct PanelGlass: ViewModifier {
 }
 
 extension SessionPanel where Extra == EmptyView {
-    init(title: String, under: String? = nil, back: (() -> Void)? = nil, width: CGFloat = 420, maxHeight: CGFloat = 722, density: Double = 0.9, ringed: Bool = false, chamfer: CGFloat = KN.Chamfer.session, close: @escaping () -> Void, @ViewBuilder content: () -> Content) {
-        self.init(title: title, under: under, back: back, width: width, maxHeight: maxHeight, density: density, ringed: ringed, chamfer: chamfer, close: close, extra: { EmptyView() }, content: content)
+    init(title: String, under: String? = nil, back: (() -> Void)? = nil, width: CGFloat = 420, maxHeight: CGFloat = 722, density: Double = 0.9, ringed: Bool = false, chamfer: CGFloat = KN.Chamfer.session, free: Bool = false, close: @escaping () -> Void, @ViewBuilder content: () -> Content) {
+        self.init(title: title, under: under, back: back, width: width, maxHeight: maxHeight, density: density, ringed: ringed, chamfer: chamfer, free: free, close: close, extra: { EmptyView() }, content: content)
     }
 }
 
@@ -186,7 +191,7 @@ struct PanelScroll<Content: View>: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fade)
                 }
             }
-            .onChange(of: hidden) { _, _ in if atEnd { reader.scrollTo("fin", anchor: .bottom) } }
+            .onChange(of: hidden, initial: true) { _, _ in if atEnd { DispatchQueue.main.async { reader.scrollTo("fin", anchor: .bottom) } } }
         }
     }
 }
