@@ -635,6 +635,11 @@ fn due_cuts(s: &AppState) -> Vec<String> {
         .collect()
 }
 
+/// Secondes pendant lesquelles Kyber doit encore refuser ce nom, celui d'une session d'écran finie.
+pub fn refused_for(s: &AppState, name: &str) -> u64 {
+    s.screens.cuts.lock().unwrap().get(name).map_or(0, |c| c.until.saturating_sub(now_secs()))
+}
+
 async fn cut_one(s: &AppState, user: String) {
     // Rien n'écoute sur le port de Kyber : il ne sert personne, et le jeton échoit de lui-même.
     let done = crate::rights::cut_in_kyber(s, &user, crate::rights::BAN_SECONDS).await || matches!(crate::rights::who_is_there(s).await, crate::rights::There::Nobody);

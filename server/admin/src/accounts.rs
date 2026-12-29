@@ -1571,6 +1571,8 @@ pub async fn block_account(s: &AppState, account: &str, name: &str, blocked: boo
     s.activity.event("info", Msg::new(key).with("name", name));
     if blocked {
         cut_blocked(s, account, None).await;
+    } else {
+        cut::forget(s, &kyber_user(account));
     }
 }
 

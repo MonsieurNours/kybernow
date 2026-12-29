@@ -293,8 +293,6 @@ impl Activity {
         // redémarrage de Kyber. La session continue.
         if let Some(live) = s.live.as_mut().filter(|l| l.device_id == info.id && l.user == user) {
             live.last_beat = now;
-            // Il rejoint Kyber avec son compte.
-            live.kyber_name = user.to_string();
             if mode.is_some() {
                 live.mode = mode;
                 live.screens = screens;
