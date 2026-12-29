@@ -2426,6 +2426,7 @@ final class SessionController: NSObject, ObservableObject {
         params.computerName = host.name
         params.autoReconnect = settings.autoReconnect
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
+        params.padView = settings.padView.rawValue
         // Pour toute la session : jamais basculée sur une couche affichée. Un changement vaut à la suivante.
         params.vsync = settings.vsync
         // HDR : l'écran de ce Mac qui reçoit la session (multi-écrans : `screens.list[i].hdr`),

@@ -284,6 +284,8 @@ private struct NetworkPane: View {
         resolving = found.id
         Task {
             let c = await Discovery.resolve(found)
+            // Quittée entre-temps : une adresse trouvée après n'ouvre plus rien.
+            guard resolving == found.id else { return }
             resolving = nil
             candidate = c
         }
@@ -391,7 +393,6 @@ private struct CodePane: View {
     @EnvironmentObject private var discovery: Discovery
     @StateObject private var pair = PairOne()
     @State private var now = Date()
-    @State private var resolving: String?
     /// QR code d'Admin de l'ordinateur choisi.
     @State private var adminQR: CGImage?
     /// La liste change toute seule : un appui parti trop tôt viserait un autre ordinateur.
@@ -412,6 +413,8 @@ private struct CodePane: View {
             if let c = app.adding { app.adding = nil; ask(c) }
         }
         .onDisappear { pair.back() }
+        // Retour pendant la recherche de l'adresse l'arrête, et laisse sur la liste.
+        .onExitCommand { if pair.resolving != nil { pair.back() } else { app.screen = .home } }
         .onChange(of: found.map(\.id), initial: true) { _, ids in gate.show(ids) }
         .tvKeepsFocus($focus, first, takes: true)
     }
@@ -453,7 +456,7 @@ private struct CodePane: View {
                             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
                         VStack(alignment: .leading, spacing: 8) {
                             Text(f.name).font(Theme.display(34, 640)).tracking(-0.7).lineLimit(1)
-                            Text(resolving == f.id ? "Recherche de son adresse…" : "Annoncé par KyberNow Station")
+                            Text(pair.resolving == f.id ? "Recherche de son adresse…" : "Annoncé par KyberNow Station")
                                 .font(Theme.mono(17)).foregroundStyle(Theme.muted)
                         }
                         Spacer()
@@ -473,18 +476,20 @@ private struct CodePane: View {
         #if DEBUG
         if app.store.demo { return ask(Candidate(name: f.name, address: "192.0.2.40", port: 9443, expected: nil)) }
         #endif
-        resolving = f.id
-        Task {
+        pair.choose(f.id) {
             let c = await Discovery.resolve(f)
-            guard resolving == f.id else { return }
-            resolving = nil
-            if let c { ask(c) }
+            if let c { show(c) }
+            return c
         }
     }
 
     private func ask(_ c: Candidate) {
-        adminQR = CoreAddress.adminURL(host: c.address, port: Int(c.port)).flatMap { Share.qrImage(for: $0.absoluteString) }
+        show(c)
         pair.ask(c)
+    }
+
+    private func show(_ c: Candidate) {
+        adminQR = CoreAddress.adminURL(host: c.address, port: Int(c.port)).flatMap { Share.qrImage(for: $0.absoluteString) }
     }
 
     // MARK: Demander
@@ -657,6 +662,8 @@ private struct FriendPane: View {
         resolving = found.id
         Task {
             let c = await Discovery.resolve(found)
+            // Quittée entre-temps : une adresse trouvée après n'ouvre plus rien.
+            guard resolving == found.id else { return }
             resolving = nil
             if let c { invite = LendInvite(host: c.address, port: c.port, fingerprint: c.expected, login: "") }
         }

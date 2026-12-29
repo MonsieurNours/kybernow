@@ -50,8 +50,6 @@ final class SessionController: SessionModel {
     private(set) var statsHistory: [VideoStats] = []
     /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
     private(set) var startedAudio = AudioChoice.auto
-    private(set) var startedClipboard = true
-    private(set) var startedXbox = false
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
     @Published private(set) var screens: [KyberDisplay] = []
     @Published private(set) var shownDisplay: UInt32?
@@ -308,7 +306,7 @@ final class SessionController: SessionModel {
     private func launch(settings: ConnectionSettings, password: String, mode: (width: Int, height: Int, refresh: Int)) {
         let engine = SessionEngine(view: streamView)
         wire(engine)
-        (startedAudio, startedClipboard, startedXbox) = (settings.audio, settings.clipboard, settings.gamepad == .xbox360)
+        startedAudio = settings.audio
         engine.onDisplays = { [weak self] in self?.screens = $0 }
         engine.onShownDisplay = { [weak self] in self?.shownDisplay = $0.id }
         // La Station ne ferme une session oubliée que si l'appareil sait prévenir (docs/sessions-inactives.md).
@@ -697,6 +695,7 @@ final class SessionController: SessionModel {
             host.settings.hdr = old.hdr
             setHDR(saved.settings.hdr)
         }
+        if saved.settings.padView != old.padView { engine?.setPadView(saved.settings.padView.rawValue) }
         resize { _ in }
     }
 

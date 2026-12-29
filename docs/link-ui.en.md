@@ -1527,7 +1527,7 @@ Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts
 | Share | three tabs: share, lend, record |
 
 - **A setting changed by hand** keeps the name of the profile it started from: “Custom”, from Game, and a way back to it.
-- **A setting that cannot change during a session** (sound channels, clipboard, controller seen by games) is kept, and its row says it applies from the next connection.
+- **A setting that cannot change during a session** (sound channels, clipboard) is kept, and its row says it applies from the next connection. “Controller seen by games” changes right away where the app offers the three choices: Apple TV, for now.
 - **An impossible choice** stays visible, struck through, with its reason.
 - **“Create a code”**: opening the “Share” tab shares nothing; the code comes from a click.
 - **Leaving**: the question only comes when leaving stops something else, a recording or a share. A friend chooses between disconnecting and giving the computer back.

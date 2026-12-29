@@ -1527,7 +1527,7 @@ Faite sur Mac et Windows le 28/12/2026 ; les autres apps suivent avec leur lot. 
 | Partager | trois onglets : partager, prêter, enregistrer |
 
 - **Un réglage changé à la main** garde le nom du profil de départ : « Personnalisé, à partir de Jeu », et « Revenir à Jeu ».
-- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers, manette vue par les jeux) est gardé, et sa ligne dit « À partir de la prochaine connexion ».
+- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite là où l'app donne les trois choix : Apple TV, pour l'instant.
 - **Un choix impossible** reste visible, barré, avec sa raison.
 - **« Créer un code »** : ouvrir l'onglet « Partager » ne partage rien ; le code naît d'un clic.
 - **Partir** : la question ne vient que si partir arrête autre chose, un enregistrement ou un partage. Un ami choisit entre se déconnecter et rendre l'ordinateur.

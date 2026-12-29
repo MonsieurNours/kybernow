@@ -208,6 +208,24 @@ enum GamepadChoice: String, Codable, CaseIterable {
     }
 }
 
+/// « Manette vue par les jeux » (docs/dualsense.md) : ce que la session demande
+/// au cœur. Trois choix à l'écran ; `asis` est l'ancien « Fidèle », montré
+/// comme DualSense jusqu'à ce que la personne choisisse.
+enum PadView: String, Codable, CaseIterable {
+    case auto, dualsense, xbox, asis
+
+    /// L'ancien réglage, repris une fois : « Xbox 360 » était d'office, il devient Auto.
+    init(former: GamepadChoice) { self = former == .xbox360 ? .auto : .asis }
+
+    /// Ce qui est gardé : la nouvelle clé, sinon (app d'avant, ou choix inconnu) l'ancien réglage.
+    static func kept(_ key: String?, former: GamepadChoice?) -> PadView { key.flatMap(PadView.init(rawValue:)) ?? PadView(former: former ?? .xbox360) }
+
+    /// L'ancienne clé, toujours écrite pour les apps d'avant la 0.90 (iCloud, compte).
+    var former: GamepadChoice { self == .auto || self == .xbox ? .xbox360 : .faithful }
+
+    var shown: PadView { self == .asis ? .dualsense : self }
+}
+
 /// Manette à l'écran (iPhone, iPad, Android ; docs/link-ui.md) : ses deux
 /// dispositions fixes. Les libellés sont dans l'app qui l'affiche.
 enum ScreenPadLayout: String, Codable, CaseIterable {
@@ -262,8 +280,10 @@ struct ConnectionSettings: Codable, Hashable {
     var camera1080 = false
     /// Garder la dernière image de la session sur ce Mac (fond de l'accueil).
     var keepLastImage = true
-    /// Manette vue par l'ordinateur : Xbox 360 (compatible) ou fidèle.
-    var gamepad: GamepadChoice = .xbox360
+    /// « Manette vue par les jeux » : Auto, DualSense, Xbox. L'ancienne clé suit, et réciproquement.
+    var padView: PadView = .auto { didSet { if gamepad != padView.former { gamepad = padView.former } } }
+    /// L'ancienne clé : Xbox 360 (compatible) ou fidèle.
+    var gamepad: GamepadChoice = .xbox360 { didSet { if padView.former != gamepad { padView = PadView(former: gamepad) } } }
     /// Manette à l'écran (iPhone, iPad) : affichée (bouton de la barre de
     /// session), sa disposition, sa taille, son opacité (0,2 à 1) et son
     /// retour haptique. Les autres apps lisent et gardent ces champs sans
@@ -462,7 +482,7 @@ extension ConnectionSettings {
         case profile, display, customWidth, customHeight, customRefresh, codec, yuv444, bitrateMbps, transport
         case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
         case screenPad, screenPadLayout, screenPadSize, screenPadOpacity, screenPadHaptics, hdr
-        case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase
+        case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase, padView
     }
 
     init(from decoder: Decoder) throws {
@@ -489,7 +509,9 @@ extension ConnectionSettings {
         mouse = (try? c.decodeIfPresent(MouseChoice.self, forKey: .mouse)) ?? mouse
         clipboard = (try? c.decodeIfPresent(Bool.self, forKey: .clipboard)) ?? clipboard
         keepLastImage = (try? c.decodeIfPresent(Bool.self, forKey: .keepLastImage)) ?? keepLastImage
-        gamepad = (try? c.decodeIfPresent(GamepadChoice.self, forKey: .gamepad)) ?? gamepad
+        // Écrit par une app d'avant, qui ne connaît pas la nouvelle clé : l'ancien choix est repris.
+        padView = PadView.kept((try? c.decodeIfPresent(String.self, forKey: .padView)) ?? nil, former: (try? c.decodeIfPresent(GamepadChoice.self, forKey: .gamepad)) ?? nil)
+        gamepad = padView.former
         screenPad = (try? c.decodeIfPresent(Bool.self, forKey: .screenPad)) ?? screenPad
         screenPadLayout = (try? c.decodeIfPresent(ScreenPadLayout.self, forKey: .screenPadLayout)) ?? screenPadLayout
         screenPadSize = (try? c.decodeIfPresent(ScreenPadSize.self, forKey: .screenPadSize)) ?? screenPadSize

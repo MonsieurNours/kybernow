@@ -566,8 +566,9 @@ struct SettingsView: View {
             if prefs.menuCombo, !prefs.menuBack { return }
             prefs.menuCombo.toggle()
         }
-        seg("gamepad", String(localized: "Manette vue par l'ordinateur"), s.gamepad.hint, GamepadChoice.allCases.map { ($0.rawValue, $0.label) }, s.gamepad.rawValue) { v in
-            edit { st in st.gamepad = GamepadChoice(rawValue: v) ?? .xbox360 }
+        seg("gamepad", Ecran.settings("setting.manette.label"), s.padView.help, PadView.choices.map { ($0.rawValue, $0.title) }, s.padView.shown.rawValue) { v in
+            // Reprendre le choix déjà montré ne change rien à l'ancien « Fidèle ».
+            if let view = PadView(rawValue: v), view != s.padView.shown { edit { st in st.padView = view } }
         }
         toggle("rumble", String(localized: "Vibrations"), String(localized: "Renvoyées par le jeu, sur chaque manette"), prefs.rumble) {
             prefs.rumble.toggle()

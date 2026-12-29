@@ -273,6 +273,8 @@ public final class SessionEngine: @unchecked Sendable {
         /// « Stylet ») : le choix retenu par l'app, Pression par défaut, donné
         /// au cœur juste après le départ.
         public var penMode: PenMode = .pressure
+        /// « Manette vue par les jeux » : `auto`, `dualsense`, `xbox` ou `asis`.
+        public var padView = "auto"
         /// « Ouvrir le clavier tout seul » (docs/clavier-automatique.md) :
         /// iPhone et iPad ; le Mac et l'Apple TV n'ouvrent rien d'eux-mêmes.
         public var autoKeyboard = false
@@ -831,6 +833,8 @@ public final class SessionEngine: @unchecked Sendable {
         kn_session_set_microphone(s, p.microphone)
         // « Stylet : Pression / Souris » retenu pour cet ordinateur.
         kn_session_set_pen_mode(s, p.penMode.rawValue)
+        // « Manette vue par les jeux » retenu pour cet ordinateur.
+        kn_session_set_pad_view(s, p.padView)
         hasSession = true
         // Plusieurs ordinateurs : inscrite, elle devient la session active ;
         // refusée (registre plein), elle s'arrête aussitôt, jamais hors registre.
@@ -1210,6 +1214,22 @@ public final class SessionEngine: @unchecked Sendable {
     public func keyboardLetters() -> Bool {
         guard let s = live else { return false }
         return kn_session_keyboard_letters(s)
+    }
+
+    // MARK: - Manette vue par les jeux (docs/dualsense.md)
+
+    /// Le choix change tout de suite ; la manette se reconnecte un instant.
+    public func setPadView(_ view: String) {
+        lock.lock()
+        params?.padView = view
+        lock.unlock()
+        if let s = live { kn_session_set_pad_view(s, view) }
+    }
+
+    /// Ce que les jeux voient de chaque manette et ce qui marche, en JSON.
+    public func padChoice() -> String? {
+        guard let s = live else { return nil }
+        return Core.take(kn_session_pad_choice_json(s))
     }
 
     // MARK: - Stylet : Pression / Souris (docs/link-ui.md, « Stylet »)

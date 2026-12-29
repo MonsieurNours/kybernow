@@ -143,6 +143,8 @@ targets:
       - path: ../macos/KyberNow/Cristal/HomeLayout.swift
       - path: ../macos/KyberNow/Cristal/HomePages.swift
       - path: ../macos/KyberNow/Cristal/HomeParts.swift
+      - path: ../macos/KyberNow/Cristal/PadSeen.swift
+      - path: ../macos/KyberNow/Cristal/PadSeenText.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
       - path: ../macos/KyberNow/Cristal/Pret.swift
       - path: ../macos/KyberNow/Cristal/Inactif.swift

@@ -70,16 +70,15 @@ extension SessionController {
 
     var controlsFacts: ControlsFacts {
         let s = host.settings, french = LanguageChoice.effective == "fr", typing = hasKeyboardAndMouse
-        let later = s.gamepad == .xbox360 ? !startedXbox : startedXbox
+        let told = PadSeen.read(engine?.padChoice())
         let pads = !hasPads ? [] : GamepadBridge.shared.pads.map { pad in
-            let sony = pad.kind == .playstation
-            let seen = sony && s.gamepad == .faithful ? GamepadChoice.faithful.label : t("gamepadView.xbox")
             let place = pad.waiting ? String(localized: "En attente d'une place") : t("common.player", ["n": "\(pad.player)"])
+            guard !isVisitor else { return ControlsFacts.Pad(id: "\(pad.id)", name: pad.name, detail: place) }
             return ControlsFacts.Pad(
-                id: "\(pad.id)", name: pad.name,
-                detail: "\(place) · \(t("gamepadView.seenByGames"))\(french ? "\u{202F}: " : ": ")\(seen)",
-                seen: sony && !isVisitor ? .init(options: [.init(id: GamepadChoice.xbox360.rawValue, title: t("gamepadView.xbox")), .init(id: GamepadChoice.faithful.rawValue, title: GamepadChoice.faithful.label)],
-                                                 selection: s.gamepad.rawValue, help: s.gamepad.hint + (later ? " " + r("prochaine") + "." : "")) : nil)
+                id: "\(pad.id)", name: pad.name, detail: "\(place) · \(t("gamepadView.seenByGames"))\(french ? "\u{202F}: " : ": ")\(s.padView.title)",
+                seen: .init(options: PadView.choices.map { .init(id: $0.rawValue, title: $0.title) }, selection: s.padView.shown.rawValue,
+                            help: s.padView.help + " " + t("gamepadView.theControllerReconnectsForA")),
+                features: told.first { $0.id == pad.id }?.rows ?? [])
         }
         var facts = ControlsFacts(
             keys: !typing ? [] : (macKeys ? Self.macKeyList : Self.pcKeyList).map { .init(id: $0.id, name: t("keys.\($0.id)"), does: t("keys.\($0.does)")) },
@@ -99,7 +98,7 @@ extension SessionController {
     func change(_ a: ControlsAction) {
         switch a {
         case let .key(id): if let k = (Self.pcKeyList + Self.macKeyList).first(where: { $0.id == id }) { chord(k.held, k.key) }
-        case let .padSeen(_, v): if let c = GamepadChoice(rawValue: v) { edit(live: false) { $0.gamepad = c } }
+        case let .padSeen(_, v): if let view = PadView(rawValue: v), view != host.settings.padView.shown { seePads(as: view) }
         case .shortcuts: sheet = .shortcuts
         case .pads: sheet = .pads
         case .type: sheet = .typing
@@ -114,6 +113,15 @@ extension SessionController {
             }
         case .touch, .autoKeyboard, .screenPad, .haptics, .mouse, .pen, .controlIsCommand, .immersive, .menu, .clipboard: break
         }
+    }
+}
+
+extension SessionController {
+    /// « Manette vue par les jeux » : gardé, et pris tout de suite. Ce qui marche se relit une seconde après.
+    func seePads(as view: PadView) {
+        edit(live: false) { $0.padView = view }
+        engine?.setPadView(view.rawValue)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.objectWillChange.send() }
     }
 }
 
