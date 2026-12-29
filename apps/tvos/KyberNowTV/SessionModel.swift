@@ -59,6 +59,8 @@ class SessionModel: ObservableObject {
     /// le relais hors de chez soi (puce « Par le relais », « Chemin » des
     /// statistiques). Donné par le cœur, au départ puis quand il change.
     @Published var path = RouteInfo.direct
+    /// La connexion directe hors de chez soi ; nil sur le réseau, ou avec une Station d'avant.
+    @Published private(set) var directPath: DirectPath?
     @Published var modeLabel = ""
     @Published var startedAt = Date()
     /// Capsule d'information en haut de l'image (mode changé, image relancée…).
@@ -470,6 +472,9 @@ class SessionModel: ObservableObject {
         // Enregistrement : l'état (hôte et invité) et l'avis bref du cœur.
         engine.onRecording = { [weak self] state, notice in self?.recordingChanged(state, notice: notice) }
         engine.onRoute = { [weak self] in self?.routeChanged($0) }
+        // Connexion directe hors de chez soi (docs/connexion-directe.md).
+        engine.onDirect = { [weak self] in self?.directPath = $0 }
+        engine.onDirectNotice = { [weak self] in self?.show(notice: $0, for: 4) }
         self.engine = engine
         if !isVisitor {
             share.setConsole(store.console(for: host))
@@ -504,6 +509,7 @@ class SessionModel: ObservableObject {
         // nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
         params.autoReconnect = settings.autoReconnect
+        params.direct = settings.direct
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
         params.padView = settings.padView.rawValue
         params.title = openedTitle?.id
