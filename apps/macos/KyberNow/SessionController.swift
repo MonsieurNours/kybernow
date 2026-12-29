@@ -1300,7 +1300,8 @@ final class SessionController: NSObject, ObservableObject {
         let paints = alone && engine != nil
         // Transparente, elle garde clics, clavier et VoiceOver.
         if (chrome.alphaValue == 0) != paints { chrome.alphaValue = paints ? 0 : 1 }
-        if paints { painter.poke() } else { painter.clear() }
+        // Rien d'ouvert : rien à peindre, aucun coût.
+        if !paints { painter.clear() } else if barVisible || painter.showing { painter.poke() }
     }
 
     private var overlayLog = OverlayLog()

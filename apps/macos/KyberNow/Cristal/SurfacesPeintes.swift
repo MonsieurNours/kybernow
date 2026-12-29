@@ -40,6 +40,9 @@ final class SurfacePainter {
     /// Le temps de la dernière peinture, en ms (mesures).
     private(set) var cost = 0.0
 
+    /// Une surface est encore sur l'image.
+    var showing: Bool { !surfaces.isEmpty }
+
     init(_ host: NSView) { self.host = host }
 
     /// Quelque chose a pu changer : on repeint jusqu'à ce que deux peintures se suivent sans différence.
