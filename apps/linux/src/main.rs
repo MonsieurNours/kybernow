@@ -6,7 +6,6 @@
 mod accounts;
 mod app;
 mod autotest;
-mod computer;
 mod country;
 mod crystal;
 mod crystal_app;
@@ -42,6 +41,8 @@ mod tray;
 mod ui;
 mod video_rules;
 mod welcome;
+
+use kybernow_ui::computer;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

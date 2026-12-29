@@ -20,10 +20,14 @@
 pub mod appli;
 pub mod autotest;
 pub mod comparaison;
+pub mod computer;
+pub mod computer_page;
 pub mod cristal;
 #[cfg(feature = "bloc")]
 pub mod ecran;
 pub mod eteint;
+#[cfg(feature = "core")]
+pub mod computer_core;
 #[cfg(feature = "core")]
 pub mod from_core;
 pub mod i18n;

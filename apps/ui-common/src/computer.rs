@@ -1,6 +1,7 @@
 //! Les réglages de l'ordinateur, lus et changés par sa Station (docs/droits.md). Un changement se voit tout de suite, puis la
 //! Station répond ; refusé, tout se relit et la raison s'affiche. Sans le cœur ni l'appareil : les captures et les essais s'en
-//! servent. Les appels, l'un après l'autre : `device::computer`.
+//! servent. Les appels : [`crate::computer_core`] ; la page :
+//! [`crate::computer_page`].
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
