@@ -68,3 +68,6 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 /* « Envoyer le journal » après un échec, à la télé : sous les boutons, plus discret */
 /* Sous les boutons, sans décaler la page. */
 .t-ui .q-jnl{height:58px;margin:26px 0 -90px -24px;font-size:26px;color:var(--br)}
+
+/* Où regarder, sous l'empreinte de cet appareil : à côté de la vignette, plus haute, rien ne descend. */
+.q-comp .q-vois{margin:10px 0 -28px}

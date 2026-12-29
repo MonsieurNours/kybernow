@@ -1118,6 +1118,7 @@ impl Ui {
                 self.type_in(value, win);
                 return;
             }
+            if self.too_soon(name, value) { return }
             if !self.step_act(name, value) {
                 self.orders.push(Order::Step { act: name.into(), value: value.into() });
             }
@@ -1888,6 +1889,7 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
+        self.watch_list();
         win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some()) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
         for _ in 0..3 {
             let h = self.html();

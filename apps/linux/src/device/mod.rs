@@ -136,7 +136,7 @@ pub enum Event {
     Probed { address: String, port: u16, fingerprint: Result<String, String> },
     PairAsked { name: String },
     PairAccepted(crate::model::Host),
-    PairFailed(String),
+    PairFailed(crate::app::PairEnd),
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
     Invited { attempt: u32, result: Result<crate::model::Host, String> },
@@ -3385,7 +3385,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             // Le premier réglage d'un boîtier finit avec son premier ordinateur.
             if app.setup.active { actions.extend(app.finish_setup()) }
         }
-        Event::PairFailed(msg) => (app.add.declined, app.add.message) = (true, Some(msg)),
+        Event::PairFailed(end) => app.pair_failed(end),
         Event::Session(id, e) => session_event(id, e, app, pads, lives, wins, actions),
         // KyberNow Share, invité : un ordinateur a pris le code. La session s'ouvre si la recherche est encore celle
         // de l'écran ; sinon (retour, autre recherche) l'invité repart de la Station tout de suite.

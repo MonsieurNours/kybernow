@@ -493,8 +493,10 @@ impl Crystal {
         if empty && !matches!(self.ui.mode, Mode::Journey | Mode::Connecting | Mode::Session | Mode::Console | Mode::Lend) || empty && matches!(self.ui.step(), Some(View::V0 | View::V1)) {
             let near = app.new_found();
             let v = if near.is_empty() { View::V0 } else { View::V1 };
-            if self.ui.step() != Some(v) {
-                self.ui.show_step(v, Form { name: near.first().map_or(String::new(), |f| f.name.clone()), account_relay: app.last_relay().unwrap_or("share.kybernow.app").to_string(), ..Form::default() }, false);
+            // Le bouton vise l'ordinateur nommé : un autre à sa place refait la page.
+            let found: Vec<_> = near.first().map(|f| kybernow_ui::vues::accueil::Computer { id: f.key(), name: f.name.clone(), ..Default::default() }).into_iter().collect();
+            if self.ui.step() != Some(v) || self.ui.step_form().is_some_and(|f| f.found.first().map(|c| &c.id) != found.first().map(|c| &c.id)) {
+                self.ui.show_step(v, Form { name: near.first().map_or(String::new(), |f| f.name.clone()), found, account_relay: app.last_relay().unwrap_or("share.kybernow.app").to_string(), ..Form::default() }, false);
             }
         } else if !empty && self.ui.mode == Mode::Journey {
             self.ui.leave_steps();
@@ -562,6 +564,10 @@ impl Crystal {
             match (&o, form.filter(|_| self.walking)) {
                 (Order::Typed(field), Some(f)) => crate::crystal_steps::typed(app, field, &f),
                 (Order::Step { act, value }, Some(f)) => acts.extend(crate::crystal_steps::obey(app, act, value, f.quality)),
+                (Order::Step { act, .. }, _) if act == "choisir" => {
+                    let at = self.ui.step_form().and_then(|f| f.found.first()).and_then(|c| app.found_at(&c.id));
+                    acts.extend(at.map(|i| app.activate(Target::Found(i))).unwrap_or_default())
+                }
                 _ => acts.extend(obey(app, session, o)),
             }
         }
@@ -782,7 +788,6 @@ fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> V
             close(app);
             app.activate(Target::JoinCard)
         }
-        "choisir" => app.activate(Target::Found(0)),
         _ => Vec::new(),
     }
 }
@@ -1073,6 +1078,48 @@ pub(crate) mod tests {
         }
     }
 
+    /// Un ordinateur qui arrive pendant qu'on vise ne prend pas la demande, et chaque refus dit sa raison.
+    #[test]
+    fn ajouter_vise_ce_qui_etait_montre() {
+        use crate::app::PairEnd;
+        for layout in [Layout::Desktop, Layout::Tv] {
+            let mut t = Test::new(layout);
+            let near = |n: &str, a: &str| crate::app::Found { name: n.into(), address: a.into(), port: 9443, fingerprint: None };
+            t.app.found = vec![near("PC du salon 2", "192.0.2.31")];
+            t.app.activate(Target::AddCard);
+            t.run(100.0);
+            assert!(t.choose("[data-a=choisir]").is_empty(), "{layout:?} : la page vient d'arriver");
+            t.run(900.0);
+            t.app.found.insert(0, near("Autre", "192.0.2.30"));
+            t.run(100.0);
+            assert!(t.choose("[data-a=choisir]").is_empty(), "{layout:?} : la liste vient de changer");
+            t.run(900.0);
+            t.choose("[data-v=\"192.0.2.31:9443\"]");
+            assert_eq!(t.app.add.only.as_deref(), Some("192.0.2.31"), "{layout:?}");
+            t.app.pair_failed(PairEnd::Expired);
+            t.run(900.0);
+            assert!(t.text().contains("La demande a expiré") && t.text().contains("PC du salon 2"), "{layout:?} : {}", t.text());
+            t.choose("[data-v=a2]");
+            t.run(900.0);
+            t.app.pair_failed(PairEnd::TooMany);
+            t.run(900.0);
+            assert_eq!(t.c.ui.step(), Some(View::A1), "{layout:?}");
+            assert!(t.app.toast.as_ref().is_some_and(|m| m.0.contains("Réessayez dans une minute")));
+        }
+    }
+
+    /// La même Station, retrouvée à une autre adresse, n'est pas un ordinateur de plus.
+    #[test]
+    fn jamais_ajoute_deux_fois() {
+        let mut t = Test::new(Layout::Desktop);
+        let host = |id: &str, a: &str| serde_json::from_value::<crate::model::Host>(serde_json::json!({ "id": id, "name": "PC", "address": a, "port": 9443, "fingerprint": "AA:BB:CC:DD", "user": "u", "settings": {} })).unwrap();
+        let n = t.app.store.hosts.len();
+        let first = t.app.paired(host("x", "192.0.2.50"));
+        assert_eq!(t.app.paired(host("y", "192.0.2.51")), first);
+        assert_eq!(t.app.store.hosts.len(), n + 1);
+        assert_eq!(t.app.store.host(&first).unwrap().address, "192.0.2.51");
+    }
+
     /// Un seul ordinateur reçoit le code : celui que l'on a choisi.
     #[test]
     fn ajouter_un_ordinateur_du_debut_a_la_fin() {
@@ -1084,11 +1131,11 @@ pub(crate) mod tests {
         t.run(900.0);
         assert_eq!(t.c.ui.step(), Some(View::A1));
         assert!(t.text().contains("PC du salon 2"));
-        let acts = t.choose("[data-a=choisir][data-v=\"1\"]");
+        let acts = t.choose("[data-a=choisir][data-v=\"192.168.1.31:9443\"]");
         assert_eq!(acts, vec![Action::StopPairing, Action::StartPairing]);
         assert_eq!((t.app.add.only.as_deref(), t.c.ui.step()), (Some("192.168.1.31"), Some(View::A2)));
         // Refusé, puis un nouveau code pour le même.
-        (t.app.add.declined, t.app.add.message) = (true, Some("Code refusé dans Admin".into()));
+        t.app.pair_failed(crate::app::PairEnd::Refused);
         t.run(900.0);
         assert_eq!(t.c.ui.step(), Some(View::A3));
         let code = t.app.add.code.clone();

@@ -911,10 +911,10 @@ impl Store {
         self.put_at(i, host)
     }
 
-    /// Invitations (docs/invitations.md) : ajoute l'ordinateur d'une invitation. Le même ordinateur déjà là (même
+    /// Ajoute l'ordinateur d'un code ou d'une invitation (docs/invitations.md). Le même ordinateur déjà là (même
     /// empreinte d'Admin, sinon même adresse) prend le nouvel accès (adresse, compte, relais) au lieu d'être ajouté
     /// deux fois.
-    pub fn put_invited(&mut self, host: Host) -> String {
+    pub fn put_known(&mut self, host: Host) -> String {
         let same_fp = self.hosts.iter().position(|h| kybernow_rules::fingerprint::same_opt(h.fingerprint.as_deref(), host.fingerprint.as_deref()));
         let i = same_fp.or_else(|| self.hosts.iter().position(|h| h.address == host.address && h.port == host.port));
         self.put_at(i, host)
