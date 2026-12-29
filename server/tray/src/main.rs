@@ -30,6 +30,8 @@ mod model;
 mod os;
 #[cfg(any(windows, target_os = "linux"))]
 mod panel;
+#[cfg(any(windows, test))]
+mod place;
 #[cfg(windows)]
 mod password;
 #[cfg(windows)]

@@ -713,6 +713,15 @@ struct AudioWire {
     channels: Option<u16>,
 }
 
+/// Le corps d'un signe de vie d'invité ou d'emprunteur.
+pub(crate) fn beat_body(field: &str, id: &str, idle: Option<crate::idle::IdleReport>) -> serde_json::Value {
+    let mut body = serde_json::json!({ field: id });
+    if let Some(idle) = idle {
+        body["idle"] = serde_json::json!(idle);
+    }
+    body
+}
+
 impl PreparedWire {
     fn prepared(self) -> Prepared {
         let usable = |m: &ScreenMode| m.width > 0 && m.height > 0;
@@ -741,6 +750,10 @@ pub struct Heartbeat {
     pub profile: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mode_policy: Option<String>,
+    /// Sessions inactives (docs/sessions-inactives.md) ; absent : l'app ne
+    /// sait pas prévenir, la Station ne ferme pas la session.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub idle: Option<crate::idle::IdleReport>,
 }
 
 /// Réponse de `POST /api/stream/heartbeat`.
@@ -768,6 +781,8 @@ pub struct HeartbeatReply {
     /// Un compte KyberNow : un jeton de Kyber neuf, pour ses reconnexions.
     #[serde(default)]
     pub kyber_token: Option<KyberToken>,
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    pub(crate) idle: Option<crate::idle::IdleReply>,
     /// Le titre choisi à l'accueil (docs/titres.md) ; absent sans titre.
     #[serde(default, deserialize_with = "crate::titles::progress")]
     pub title: Option<crate::titles::Progress>,
@@ -1690,16 +1705,17 @@ impl Console {
     /// Signe de vie de l'invité (toutes les `beat` secondes) : rôle, jeton
     /// de Kyber renouvelé, fin du partage.
     pub fn share_beat(&self, guest: &str, secret: &str) -> Result<ShareBeat> {
-        self.share_beat_within(guest, secret, Duration::from_secs(10))
+        self.share_beat_within(guest, secret, None, Duration::from_secs(10))
     }
 
     /// [`Self::share_beat`] avec un autre délai (la session d'un invité qui
-    /// finit demande vite si c'est le partage qui l'a finie).
-    pub fn share_beat_within(&self, guest: &str, secret: &str, timeout: Duration) -> Result<ShareBeat> {
+    /// finit demande vite si c'est le partage qui l'a finie), et depuis quand
+    /// l'invité n'a rien fait (`idle`).
+    pub fn share_beat_within(&self, guest: &str, secret: &str, idle: Option<crate::idle::IdleReport>, timeout: Duration) -> Result<ShareBeat> {
         let r = self
             .request("POST", "api/share/beat", timeout)
             .set("x-kybernow-guest", secret)
-            .send_json(serde_json::json!({ "guest": guest }));
+            .send_json(beat_body("guest", guest, idle));
         self.read(r)
     }
 

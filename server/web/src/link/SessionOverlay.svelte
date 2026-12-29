@@ -36,7 +36,7 @@
           {#if !borrowing.over}<button type="button" class="primary" onclick={() => borrowing.comeBack()}>{t('lend.friend.comeBack')}</button>{/if}
           <button type="button" class={borrowing.over ? 'primary' : 'ghost'} onclick={() => s.quit()}>{t('lend.close')}</button>
         {:else}
-          <button type="button" class="primary" onclick={() => s.reconnect()}>{t('session.start.reconnect')}</button>
+          <button type="button" class="primary" onclick={() => s.reconnect()}>{t(s.idle.ended ? 'session.idle.comeBack' : 'session.start.reconnect')}</button>
           <button type="button" class="ghost" onclick={() => s.quit()}>{t('session.start.home')}</button>
         {/if}
       </div>

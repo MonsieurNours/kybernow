@@ -70,6 +70,7 @@
       "takenBack": "{host} a repris l'ordinateur.",
       "timeUp": "Le prêt est terminé.",
       "slotEnd": "Votre créneau est terminé.",
+      "idle": "Vous n'étiez plus là : l'ordinateur a été rendu.",
       "stopped": "Le prêt s'est arrêté."
     },
     "opened": "{app} est ouvert. Fermez-le pour revenir au lanceur.",
