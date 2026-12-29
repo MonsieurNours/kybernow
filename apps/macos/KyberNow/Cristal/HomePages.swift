@@ -204,6 +204,7 @@ struct KNDialog<Content: View>: View {
     let shown: Bool
     var width: CGFloat = 560
     var from: CGRect?
+    var insets = EdgeInsets(top: 34, leading: 36, bottom: 28, trailing: 36)
     let cancel: () -> Void
     @ViewBuilder let content: () -> Content
     @Environment(\.kn) private var kn
@@ -220,7 +221,7 @@ struct KNDialog<Content: View>: View {
             }
             KNSurface(shown: shown, from: from) {
                 VStack(alignment: .leading, spacing: 0, content: content)
-                    .padding(EdgeInsets(top: 34 * u, leading: 36 * u, bottom: 28 * u, trailing: 36 * u))
+                    .padding(EdgeInsets(top: insets.top * u, leading: insets.leading * u, bottom: insets.bottom * u, trailing: insets.trailing * u))
                     .frame(width: width * u, alignment: .leading)
                     .knPanel()
                     .accessibilityElement(children: .contain)

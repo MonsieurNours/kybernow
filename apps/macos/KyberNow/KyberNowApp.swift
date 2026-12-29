@@ -132,6 +132,10 @@ final class AppModel: ObservableObject {
         accounts.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         accounts.onNotice = { [weak self] in self?.show($0) }
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        store.onLendBack = { [weak self] id, name in
+            guard let self, sessions.session(for: id) == nil else { return }
+            lendBack = (id, name)
+        }
         welcome.onNotice = { [weak self] _ in self?.show(Ecran.link("start.welcomeScreen2.yourBrowserIsOpeningOnce"), icon: .navigateur) }
         discovery.$found
             .receive(on: DispatchQueue.main)
@@ -225,6 +229,41 @@ final class AppModel: ObservableObject {
 
     /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
     @Published var borrowPassword: BorrowedComputer?
+    #if DEBUG
+    /// Vitrine : le refus écrit dans la fenêtre.
+    var demoLendError: String?
+    func demoLendApps(_ d: VitrineData) {
+        let all = d.gameTitles("main")
+        lendApps = [.init(id: "steam", name: "Steam", cover: nil, steam: true)] + ["cap", "quin", "col", "cita", "potager"].compactMap { k in all.first { $0.id == k }.map { .init(id: k, name: $0.name, cover: $0.cover) } }
+    }
+    #endif
+
+    // MARK: Prêter l'ordinateur (l'hôte)
+
+    /// « Prêter {ordinateur} », ouvert sur cet ordinateur.
+    @Published private(set) var lendModel: LendHostModel?
+    @Published private(set) var lendApps: [LendAllowed.App] = []
+    @Published var lending: Host? { didSet { if let h = lending, h.id != oldValue?.id { prepareLend(h) } } }
+    /// Repris ou rendu : l'accueil le dit une fois.
+    @Published var lendBack: (host: UUID, gaveBack: String?)?
+
+    private func prepareLend(_ host: Host) {
+        let m = LendHostModel(console: store.console(for: host)) { [store] in store.lendAvailability(of: host.id) }
+        #if DEBUG
+        m.demo = Self.demo
+        #endif
+        lendModel = m
+        lendApps = []
+        guard !Self.demo else { return }
+        Task {
+            await m.load()
+            guard let console = store.console(for: host), let data = try? await console.computer("GET", "lend", body: nil) else { return }
+            let j = RgJSON(data: data), shelf = titles.shelves[host.id]
+            var apps = j.list("apps").compactMap { a in a.text("name").map { n in LendAllowed.App(id: a.text("target") ?? n, name: n, cover: shelf?.cover(named: n)) } }
+            if (store.status[host.id]?.info?.os ?? "").contains("Windows") { apps.insert(.init(id: "steam", name: "Steam", cover: nil, steam: true), at: 0) }
+            if lending?.id == host.id { lendApps = apps }
+        }
+    }
 
     /// « {hôte} vous prête son ordinateur. » : l'ajout, identifiant rempli.
     func openInvite(_ invite: LendInvite) {

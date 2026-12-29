@@ -24,6 +24,12 @@ final class TitleStore: ObservableObject {
         case reading
         /// Du plus récent au plus ancien.
         case titles([GameTitle])
+
+        /// La jaquette du titre de ce nom.
+        func cover(named n: String) -> URL? {
+            guard case let .titles(l) = self else { return nil }
+            return l.first { $0.name.caseInsensitiveCompare(n) == .orderedSame }?.cover
+        }
     }
 
     @Published private(set) var shelves: [UUID: Shelf] = [:]

@@ -167,6 +167,35 @@ final class BorrowedStore: ObservableObject {
         return computer
     }
 
+    /// Un lien de prêt accepté : l'ordinateur vient à l'accueil. Son mot de passe
+    /// sera demandé à « Emprunter ».
+    func keep(_ invite: LendInvite) -> BorrowedComputer {
+        var c = existing(for: invite) ?? BorrowedComputer(invite: invite)
+        c.invite = invite
+        if let i = computers.firstIndex(where: { $0.id == c.id }) { computers[i] = c } else { computers.append(c) }
+        if states[c.id] == nil { states[c.id] = .checking }
+        save()
+        Task { await refresh(c) }
+        return c
+    }
+
+    /// L'identifiant et le mot de passe tapés à « Emprunter » : rend le refus, ou
+    /// les garde. Une Station injoignable n'est pas un refus.
+    func check(_ password: String, login: String, remember: Bool, for computer: BorrowedComputer) async -> String? {
+        guard var c = self.computer(computer.id) else { return nil }
+        let old = c.invite
+        if login != old.login { c.invite = old.with(login: login) }
+        if !demo, let target = c.target {
+            do { states[c.id] = .status(try await Lend.status(target, login: login, password: password)) } catch let e as LendError where !e.unreachable {
+                if case .badCredentials = e { return BorrowFlow.text(e) }
+            } catch {}
+        }
+        c.rememberPassword = remember
+        update(c)
+        setPassword(password, for: c)
+        return nil
+    }
+
     /// Un nouveau mot de passe (refusé, ou pas retenu) : gardé, puis vérifié.
     func updatePassword(_ password: String, remember: Bool, for computer: BorrowedComputer) {
         guard var c = self.computer(computer.id) else { return }
@@ -246,6 +275,15 @@ final class BorrowedStore: ObservableObject {
         setDemoState(state, for: c.id)
     }
 
+    /// Vitrine : l'ordinateur de cet ami.
+    func demoAdd(host: String, login: String) -> BorrowedComputer {
+        for c in computers { remove(c) }
+        let c = BorrowedComputer(invite: LendInvite(host: "192.0.2.24", port: 9443, fingerprint: nil, login: login), host: host)
+        computers = [c]
+        return c
+    }
+    func demoState(_ s: BorrowedState, for id: UUID) { states[id] = s }
+
     func setDemoState(_ state: String, for id: UUID) {
         let now = Date()
         switch state {
@@ -311,6 +349,8 @@ final class BorrowFlow: ObservableObject {
     private(set) var request: BorrowRequest?
     /// Le prêt, une fois obtenu.
     private(set) var loan: LendLoan?
+    /// Le dernier refus : l'hôte a dit non, n'a pas répondu…
+    private(set) var failure: LendError?
     var onReady: ((LendLoan) -> Void)?
     var onFailed: ((String) -> Void)?
     private var task: Task<Void, Never>?
@@ -399,6 +439,7 @@ final class BorrowFlow: ObservableObject {
         guard mine == attempt else { return }
         pending = nil
         let text = Self.text(error)
+        failure = error as? LendError
         state = .failed(text)
         onFailed?(text)
     }
@@ -656,6 +697,15 @@ extension HostStore {
     /// « Prêter l'ordinateur… » avec cet ordinateur.
     func lendAvailability(of id: UUID) -> LendHostAvailability {
         LendHostAvailability.of(status[id]?.info)
+    }
+
+    /// Répondre à une demande depuis l'accueil, sans session ouverte. Rend le texte d'un refus.
+    func answerLend(_ host: Host, _ request: LendRequest, accept: Bool) async -> String? {
+        #if DEBUG
+        if demo { return nil }
+        #endif
+        guard let console = console(for: host) else { return nil }
+        do { setLend(try await console.lendAnswer(request.id, accept: accept, steam: request.steam), for: host.id); return nil } catch { return ShareText.sentence(error.localizedDescription) }
     }
 
     /// « Reprendre l'ordinateur » (préavis de 2 min) ou « Reprendre tout de

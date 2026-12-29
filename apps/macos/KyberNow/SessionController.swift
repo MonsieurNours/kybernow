@@ -322,6 +322,12 @@ final class SessionController: NSObject, ObservableObject {
     private var inside = false
     /// La connexion et la fin, telles qu'elles se lisent à côté du bloc (ConnectionStage.swift).
     @Published private(set) var stageKind: HomeLayout.Kind = .alone
+    /// Un emprunt refusé, ou fini : sa page, à la place du message d'une session.
+    @Published private(set) var lendPage: StagePage?
+    /// Par quoi le prêt a fini, et la dernière image vue.
+    private var lendEnd: LendEnd?
+    private var farewell: CGImage?
+    private var askedAt = Date()
     /// L'échec affiché, et quoi faire.
     @Published private(set) var problem: SessionProblem?
     /// Les trois étapes de la connexion (docs/plongee.md, « Les étapes ») : un
@@ -342,6 +348,7 @@ final class SessionController: NSObject, ObservableObject {
     /// L'accord donné, le temps passé à l'attendre ne compte pas : les étapes repartent de zéro.
     private func followHost() {
         let waits = waitsForHost, granted = awaited && !waits
+        if waits, !awaited { askedAt = Date() }
         awaited = waits
         guard granted, revealedAt == nil, phase == .preparing else { return }
         // Appelé après coup (`updateCompositing`) : la vue tient encore l'ancien objet.
@@ -846,6 +853,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = source
         borrowFlow = BorrowFlow(source: source)
+        stageKind = .lend
         share = ShareHostModel(console: nil) { .available }
         lend = LendHostModel(console: nil) { .available }
     }
@@ -3193,18 +3201,14 @@ final class SessionController: NSObject, ObservableObject {
         if !text.isEmpty { showHint(.notice(text, .lend), after: 0, for: 10) }
     }
 
-    /// La fin par le prêt, dite juste avant `.ending` : rendu ici (« Rendre
-    /// l'ordinateur »), la fin est voulue et le passage se referme ; rendu
-    /// depuis le lanceur, « Vous avez rendu l'ordinateur. » reste à l'écran,
-    /// comme les autres fins (« Le prêt s'est arrêté. »…).
+    /// La fin par le prêt, dite juste avant `.ending` : rendu (« Vous avez rendu
+    /// l'ordinateur. »), repris, ou arrêté, elle reste à l'écran sur la dernière
+    /// image (`LendFarewell`).
     private func lendEnded(_ end: LendEnd, text: String) {
         guard isBorrower else { return }
-        if end == .left {
-            if !givingBack { lendEndText = text.isEmpty ? nil : text }
-            givingBack = true
-        } else {
-            lendEndText = text.isEmpty ? nil : text
-        }
+        lendEnd = end
+        if end == .left { givingBack = true }
+        lendEndText = text.isEmpty ? (end == .left ? LendFarewell.gaveBack : nil) : text
     }
 
     /// « Rendre l'ordinateur » : la confirmation (« Rendre l'ordinateur à {hôte} ? »), puis le prêt finit.
@@ -3258,6 +3262,7 @@ final class SessionController: NSObject, ObservableObject {
         KyberLog.app.error("session : \(message, privacy: .public)")
         // Une session coupée après l'image compte aussi.
         if revealedAt != nil { keepLastPicture(); recordSession() }
+        if isBorrower, revealedAt != nil { farewell = engine?.snapshot(maxWidth: 1600) ?? lastSeen }
         clearScreenOffer()
         engine?.stop()
         stats = nil
@@ -3331,8 +3336,14 @@ final class SessionController: NSObject, ObservableObject {
 
     /// La page à côté du bloc.
     var stagePage: StagePage {
+        if let lendPage { return lendPage }
         if let problem { return .problem(problem) }
         switch phase {
+        case .preparing where borrowFlow != nil && loan == nil:
+            // L'emprunt d'abord : l'hôte, ou l'ordinateur qui se prépare.
+            let stop: () -> Void = { [weak self] in self?.end() }
+            if case let .waiting(h)? = borrowFlow?.state { return .lend(.waiting(h, computer: title, since: askedAt, cancel: stop)) }
+            return .lend(.preparing(computer: title, cancel: stop))
         case .preparing, .connecting, .starting:
             // La connexion reprise en session (écrans ou profil changés) garde sa capsule sur l'image.
             guard revealedAt == nil else { return .none }
@@ -3381,13 +3392,13 @@ final class SessionController: NSObject, ObservableObject {
             return
         }
         if isBorrower {
-            let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
-            if let text = lendEndText {
-                problem = .ended(name, sentence: text, lead: canComeBack ? LendText.comeBackHint : nil, actions: canComeBack ? [back, home] : [home])
-            } else {
-                problem = SessionProblem(name: name, title: Ecran.link("start.sessionStopped.theSessionStopped"), lead: String(reason),
-                                         actions: canComeBack ? [back, home] : [home], journal: true)
+            if let page = lendFinished(String(reason)) {
+                stageKind = .lend
+                scene.resume(.lend)
+                lendPage = page
+                return
             }
+            problem = SessionProblem(name: name, title: Ecran.link("start.sessionStopped.theSessionStopped"), lead: String(reason), actions: [home], journal: true)
             return
         }
         if isGuest || watchHost != nil {
@@ -3435,6 +3446,26 @@ final class SessionController: NSObject, ObservableObject {
             default: break
             }
         }
+    }
+
+    /// L'emprunt refusé, resté sans réponse, ou fini. nil : une autre panne, que son message dit mieux.
+    private func lendFinished(_ reason: String) -> StagePage? {
+        let h = lendHost, close = HomeAction(id: "close", title: rg("lend.close")) { [weak self] in self?.dismissFailure() }
+        if loan == nil {
+            switch borrowFlow?.failure {
+            case .refused?: return .lend(.declined(h, computer: title, close: close))
+            case .expired?: return .lend(.unanswered(h, computer: title, again: { [weak self] in self?.comeBack() }, close: close))
+            default: return nil
+            }
+        }
+        let bye = rg("lend.yourGamesAreClosedSee", ["a": borrowSource?.name ?? ""])
+        if let text = lendEndText {
+            let said = switch lendEnd { case .takenBack?: rg("lend.tookBackTheComputer", ["h": h]); case .left?: LendFarewell.gaveBack; default: text }
+            return .farewell(LendFarewell(title: said, text: bye, actions: [close]), farewell)
+        }
+        guard canComeBack else { return nil }
+        return .farewell(LendFarewell(title: rg("lend.theConnectionDropped"), text: rg("lend.theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
+                                      actions: [HomeAction(id: "back", title: rg("lend.comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
 
     /// « Réessayer » : la même connexion, dans une nouvelle session.

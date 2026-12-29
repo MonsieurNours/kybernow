@@ -232,7 +232,7 @@ private struct CodeCard: View {
 }
 
 /// Un QR code net, encre sur blanc, avec sa marge.
-private struct SessionQR: View {
+struct SessionQR: View {
     let link: String
     @State private var kept: (link: String, image: CGImage)?
     var body: some View {

@@ -23,7 +23,7 @@ struct HomeDialogs: View {
         away
         stations
         ready
-        BorrowPassword(app: app)
+        LendDialogs(app: app)
     }
 
     private func title(_ s: String) -> some View { KNText(s, .title(26), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }
@@ -146,37 +146,5 @@ private struct StationLine: View {
     private var failure: String? { switch line?.state { case .failed, .inSession: line?.status; default: nil } }
     private func state(_ dot: KNDot.State, _ text: String) -> some View {
         HStack(spacing: 9 * u) { KNDot(state: dot, text: 16 * u); KNText(text, .body(16, weight: 550)) }.padding(.trailing, 6 * u).accessibilityElement(children: .combine)
-    }
-}
-
-/// « Emprunter » sans mot de passe retenu.
-private struct BorrowPassword: View {
-    @ObservedObject var app: AppModel
-    @State private var last: BorrowedComputer?
-    @State private var password = ""
-    @State private var remember = true
-    @Environment(\.knUnit) private var u
-    @Environment(\.kn) private var kn
-    var body: some View {
-        let c = app.borrowPassword ?? last
-        KNDialog(shown: app.borrowPassword != nil, cancel: { app.borrowPassword = nil }) {
-            KNText(c?.title ?? "", .title(26)).accessibilityAddTraits(.isHeader).knItem()
-            KNText(LendText.enterPassword, .body(), color: kn.textSecond).padding(.top, 10 * u).knItem()
-            JourneyField(LendText.password, text: $password, help: c?.login, secret: true, starts: true, submit: borrow).padding(.top, 20 * u).knItem()
-            KNSwitchRow(title: LendText.rememberPassword, on: $remember).padding(.top, 10 * u).knItem()
-            HStack(spacing: 10 * u) {
-                KNButton(LendText.borrow, kind: .primary, size: .large, action: borrow).disabled(password.isEmpty).keyboardShortcut(.defaultAction)
-                KNButton(t("common.cancel"), size: .large) { app.borrowPassword = nil }.keyboardShortcut(.cancelAction)
-            }
-            .fixedSize().padding(.top, 26 * u).knItem()
-        }
-        .onChange(of: app.borrowPassword?.id) { _, _ in if let n = app.borrowPassword { (last, password, remember) = (n, "", n.rememberPassword) } }
-    }
-
-    private func borrow() {
-        guard !password.isEmpty, let c = app.borrowPassword else { return }
-        app.borrowed.updatePassword(password, remember: remember, for: c)
-        app.borrowPassword = nil
-        app.borrow(c)
     }
 }

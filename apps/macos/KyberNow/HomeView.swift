@@ -100,6 +100,14 @@ private struct HomeStage: View {
         return nil
     }
 
+    /// L'ordinateur d'un ami, ou celui-ci pendant qu'il est prêté : une colonne à part.
+    private var lent: LendFacts? {
+        if let c = featuredBorrowed { return .friend(c, app: app) }
+        guard let h = featured else { return nil }
+        if let v = app.store.lends[h.id], let f = LendFacts.host(v, h, app: app) { return f }
+        return app.lendBack.flatMap { $0.host == h.id ? .back(h, gaveBack: $0.gaveBack, app: app) : nil }
+    }
+
     private var shelf: TitleStore.Shelf? { Available.titles ? featured.flatMap { titles.shelves[$0.id] } : nil }
 
     private var kind: HomeLayout.Kind {
@@ -108,6 +116,7 @@ private struct HomeStage: View {
         if nothing { return .journey }
         switch app.homePage {
         case .password, .reinstalled: return .journey
+        case .home where lent != nil: return .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
     }
@@ -196,6 +205,7 @@ private struct HomeStage: View {
             return s
         }
         var s = hero.scene
+        if app.homePage == .home, let lent { s.alive = !lent.dark }
         switch app.homePage {
         case .password, .reinstalled: (s.alive, s.faded) = (true, true)
         default: break
@@ -230,13 +240,15 @@ private struct HomeStage: View {
                     if let console = featuredConsole {
                         ConsoleHero(console: console, store: playstation, arrived: true, size: CGSize(width: l.size.width * 0.9, height: l.size.height))
                             .offset(x: l.point(590, 0).x, y: l.point(0, 176).y)
+                    } else if let lent {
+                        LendColumn(facts: lent).modifier(Column(layout: l, top: l.column.y))
                     } else if let hero {
                         HeroColumn(hero: hero, alone: l.kind == .alone)
                             .id(hero.id)
                             .modifier(Column(layout: l, top: l.column.y - (hero.banner == nil || l.kind == .alone ? 0 : 12)))
                     }
                 }
-                if let host = featured, let shelf {
+                if let host = featured, lent == nil, let shelf {
                     TitleRow(host: host, shelf: shelf, titles: titles, off: app.store.status[host.id]?.online == false, layout: l)
                 }
                 bottom(l)

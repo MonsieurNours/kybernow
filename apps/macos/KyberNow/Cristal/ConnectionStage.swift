@@ -315,6 +315,8 @@ struct StageContent: View {
                 if title, page.id != 0 { TitleText().frame(maxWidth: .infinity).accessibilityHidden(true).transition(.opacity) }
                 switch page {
                 case .none: EmptyView()
+                case let .lend(facts): LendColumn(facts: facts).modifier(Column(layout: layout, top: layout.column.y)).transition(.opacity)
+                case let .farewell(facts, picture): LendFarewellView(facts: facts, picture: picture).transition(.opacity)
                 case let .steps(steps):
                     StepsColumn(steps: steps, layout: layout).transition(.opacity)
                 case let .problem(problem):
@@ -342,6 +344,10 @@ enum StagePage {
     case steps(ConnectionSteps)
     case problem(SessionProblem)
     case ended
+    /// L'emprunt : on attend l'hôte, ou il a répondu non.
+    case lend(LendFacts)
+    /// La fin d'un emprunt, plein cadre sur la dernière image.
+    case farewell(LendFarewell, CGImage?)
 
-    var id: Int { switch self { case .none: 0; case .steps: 1; case .problem: 2; case .ended: 3 } }
+    var id: Int { switch self { case .none: 0; case .steps: 1; case .problem: 2; case .ended: 3; case .lend: 4; case .farewell: 5 } }
 }
