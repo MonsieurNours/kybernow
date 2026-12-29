@@ -176,7 +176,7 @@ struct TabletColumn: View {
             if let banner = hero.banner {
                 BannerView(banner: banner)
                     .frame(width: (up ? 700 : min(700, width)) * u)
-                    .padding(.top, (small ? 10 : 16) * u)
+                    .padding(.top, (small ? 10 : up ? 14 : 16) * u)
                     .modifier(Rising(index: 3, arrived: arrived))
             }
         }
