@@ -178,6 +178,11 @@ impl Presence {
         self.held(id, button, pressed);
     }
 
+    /// Un doigt sur le pavé tactile d'une manette, son clic, la touche du micro.
+    pub(crate) fn pad_touched(&self, _id: PadId) {
+        self.act();
+    }
+
     fn held(&self, id: PadId, code: u32, pressed: bool) {
         let mut m = self.motions.lock().unwrap();
         let changed = if pressed { m.held.insert((id, code)) } else { m.held.remove(&(id, code)) };

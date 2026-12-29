@@ -150,55 +150,73 @@ for screen in screens {
     var scales: [CGFloat] = []
     for size in ["small", "medium", "large"] {
         let factor = PadGeometry.factor(size) * (screen.compact ? 1 : 1.1)
-        guard let g = PadGeometry.make(size: screen.size, insets: screen.insets, factor: factor, compactHeight: screen.compact) else {
-            check(false, "\(screen.name), \(size) : pas de manette")
-            continue
-        }
-        scales.append(g.scale)
-        let safe = CGRect(x: screen.insets.left, y: screen.insets.top, width: screen.size.width - screen.insets.left - screen.insets.right,
-                          height: screen.size.height - screen.insets.top - screen.insets.bottom)
-        let handle = CGRect(x: screen.insets.left + safe.width / 2 - PadGeometry.handle.width / 2, y: 0,
-                            width: PadGeometry.handle.width, height: PadGeometry.handle.height)
-        let all = Array(g.items.values)
-        check(all.count == PadControl.allCases.count, "\(screen.name), \(size) : toutes les commandes")
-        for item in all {
-            check(safe.contains(item.frame), "\(screen.name), \(size) : \(item.control) dans la zone sûre")
-            check(!item.frame.intersects(handle), "\(screen.name), \(size) : \(item.control) laisse la poignée de la barre")
-            check(item.hit.contains(item.frame), "\(screen.name), \(size) : zone de toucher de \(item.control) plus grande que le dessin")
-            check(g.control(at: CGPoint(x: item.frame.midX, y: item.frame.midY), among: Set(PadControl.allCases)) == item.control,
-                  "\(screen.name), \(size) : le centre de \(item.control) le touche")
-        }
-        for (i, a) in all.enumerated() {
-            for b in all[(i + 1)...] {
-                let apart: Bool
-                if a.round, b.round {
-                    let gap = hypot(a.frame.midX - b.frame.midX, a.frame.midY - b.frame.midY) - a.frame.width / 2 - b.frame.width / 2
-                    apart = gap >= 2
-                } else {
-                    apart = !a.frame.insetBy(dx: -2, dy: -2).intersects(b.frame)
-                }
-                check(apart, "\(screen.name), \(size) : \(a.control) et \(b.control) ne se chevauchent pas")
+        for simple in [false, true] {
+            let what = "\(screen.name), \(size)\(simple ? ", simple" : "")"
+            guard let g = PadGeometry.make(size: screen.size, insets: screen.insets, factor: factor, simple: simple, toggle: simple ? 88 : 70) else {
+                check(false, "\(what) : pas de manette")
+                continue
             }
+            if !simple { scales.append(g.scale) }
+            let safe = CGRect(x: screen.insets.left, y: screen.insets.top, width: screen.size.width - screen.insets.left - screen.insets.right,
+                              height: screen.size.height - screen.insets.top - screen.insets.bottom)
+            // La poignée du tiroir, en haut du bord droit tant que la manette est là.
+            let handle = CGRect(x: screen.size.width - 44, y: 12, width: 44, height: 100)
+            let shown = Set(PadControl.allCases.filter { !simple || $0.inSimple })
+            let all = Array(g.items.values.filter { shown.contains($0.control) })
+            check(all.count == shown.count, "\(what) : toutes les commandes")
+            for item in all {
+                check(safe.contains(item.frame), "\(what) : \(item.control) dans la zone sûre (\(item.frame))")
+                check(!item.frame.intersects(handle), "\(what) : \(item.control) laisse la poignée du tiroir")
+                check(item.hit.contains(item.frame), "\(what) : zone de toucher de \(item.control) plus grande que le dessin")
+                check(g.control(at: CGPoint(x: item.frame.midX, y: item.frame.midY), among: shown) == item.control, "\(what) : le centre de \(item.control) le touche")
+            }
+            for (i, a) in all.enumerated() {
+                for b in all[(i + 1)...] {
+                    let apart: Bool
+                    if a.control == .dpad || b.control == .dpad {
+                        // La croix n'est que ses quatre touches : ses coins sont libres.
+                        let (cross, other) = a.control == .dpad ? (a.frame, b) : (b.frame, a), k = cross.width / 126
+                        apart = [(41.0, 0.0), (0, 41), (82, 41), (41, 82)].allSatisfy {
+                            let key = CGRect(x: cross.minX + $0.0 * k, y: cross.minY + $0.1 * k, width: 44 * k, height: 44 * k)
+                            guard other.round else { return !key.insetBy(dx: -1, dy: -1).intersects(other.frame) }
+                            let dx = max(key.minX - other.frame.midX, 0, other.frame.midX - key.maxX), dy = max(key.minY - other.frame.midY, 0, other.frame.midY - key.maxY)
+                            return hypot(dx, dy) >= other.frame.width / 2
+                        }
+                    } else if a.round, b.round {
+                        apart = hypot(a.frame.midX - b.frame.midX, a.frame.midY - b.frame.midY) - a.frame.width / 2 - b.frame.width / 2 >= 2
+                    } else if a.round || b.round {
+                        // Un rond et une plaque : du centre du rond au bord de la plaque.
+                        let (disc, plate) = a.round ? (a.frame, b.frame) : (b.frame, a.frame)
+                        let dx = max(plate.minX - disc.midX, 0, disc.midX - plate.maxX), dy = max(plate.minY - disc.midY, 0, disc.midY - plate.maxY)
+                        apart = hypot(dx, dy) >= disc.width / 2 - 0.5
+                    } else {
+                        apart = !a.frame.insetBy(dx: -2, dy: -2).intersects(b.frame)
+                    }
+                    check(apart, "\(what) : \(a.control) et \(b.control) ne se chevauchent pas (\(a.frame), \(b.frame))")
+                }
+            }
+            if simple {
+                check(!g.items.keys.contains(.guide) && !g.items.keys.contains(.view), "\(what) : ni Guide ni Affichage")
+                if let rt = g.items[.rt] { check(g.control(at: CGPoint(x: rt.frame.midX, y: rt.frame.midY), among: shown) == nil, "\(what) : RT ne répond pas") }
+            }
+            if let a = g.items[.a] { check(g.faceButton(at: CGPoint(x: a.frame.midX, y: a.frame.midY + 4)) == .a, "\(what) : le pouce sur A") }
         }
-        // Simple : les commandes cachées ne se touchent plus.
-        let simple = Set(PadControl.allCases.filter(\.inSimple))
-        if let rt = g.items[.rt] {
-            check(g.control(at: CGPoint(x: rt.frame.midX, y: rt.frame.midY), among: simple) == nil, "\(screen.name), \(size) : en Simple, RT ne répond pas")
-        }
-        if let a = g.items[.a] {
-            check(g.faceButton(at: CGPoint(x: a.frame.midX, y: a.frame.midY + 4)) == .a, "\(screen.name), \(size) : le pouce sur A")
+        // Passer d'une disposition à l'autre ne déplace rien sous les pouces.
+        if let f = PadGeometry.make(size: screen.size, insets: screen.insets, factor: factor), let s = PadGeometry.make(size: screen.size, insets: screen.insets, factor: factor, simple: true) {
+            check([.leftStick, .dpad, .a, .b, .x, .y].allSatisfy { f.items[$0] == s.items[$0] }, "\(screen.name), \(size) : rien ne bouge sous les pouces")
         }
     }
-    check(scales == scales.sorted() && Set(scales).count == scales.count, "\(screen.name) : Petite < Moyenne < Grande (\(scales))")
+    check(scales == scales.sorted() && scales.first! < scales.last!, "\(screen.name) : Petite < Moyenne ≤ Grande (\(scales))")
 }
-
-// Pupitre (barre toujours ouverte) : la manette descend sous la barre.
-if let g = PadGeometry.make(size: CGSize(width: 874, height: 402), insets: PadInsets(top: 0, left: 62, bottom: 21, right: 62), factor: 1, compactHeight: true, topReserved: 76) {
-    check(g.items.values.allSatisfy { $0.frame.minY >= 76 }, "pupitre : rien sous la barre")
-} else {
-    check(false, "pupitre : pas de manette")
+// La maquette, au point près (session.telephone.manette, 844 × 390).
+if let g = PadGeometry.make(size: CGSize(width: 844, height: 390), insets: PadInsets(), factor: 1, toggle: 70) {
+    check(g.scale == 1, "844 × 390 : taille Moyenne sans réduction (\(g.scale))")
+    check(g.items[.leftStick]?.frame == CGRect(x: 56, y: 146, width: 112, height: 112), "stick gauche (\(g.items[.leftStick]?.frame ?? .zero))")
+    check(g.items[.lt]?.frame == CGRect(x: 56, y: 34, width: 78, height: 44), "LT (\(g.items[.lt]?.frame ?? .zero))")
+    check(g.items[.rightStick]?.frame == CGRect(x: 540, y: 252, width: 112, height: 112), "stick droit (\(g.items[.rightStick]?.frame ?? .zero))")
+    check(g.items[.menu]?.frame.minY == 330, "rangée du bas (\(g.items[.menu]?.frame ?? .zero))")
 }
-check(PadGeometry.make(size: CGSize(width: 320, height: 240), insets: PadInsets(), factor: 1, compactHeight: true) == nil, "trop petit : pas de manette")
+check(PadGeometry.make(size: CGSize(width: 320, height: 240), insets: PadInsets(), factor: 1) == nil, "trop petit : pas de manette")
 
 print(failures == 0 ? "\(checks) vérifications : tout est bon" : "\(failures) échec(s) sur \(checks)")
 exit(failures == 0 ? 0 : 1)

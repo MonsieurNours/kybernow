@@ -37,14 +37,15 @@ final class SessionController: SessionModel {
     @Published private(set) var barOpen = false
     /// La manette pilote la barre (L1 + R1 + Start + Select).
     @Published private(set) var padMode = false
-    @Published private(set) var stats: VideoStats?
-    @Published private(set) var audioStats: AudioStats?
+    /// Une mesure par seconde ; elles ne redessinent rien tant que personne ne les lit (`measured`).
+    private(set) var stats: VideoStats?
+    private(set) var audioStats: AudioStats?
     /// Latences des dernières secondes (courbe de la barre).
-    @Published private(set) var latencyHistory: [Double] = []
+    private(set) var latencyHistory: [Double] = []
     /// Mesures des 30 dernières secondes (feuille des mesures).
-    @Published private(set) var statsHistory: [VideoStats] = []
+    private(set) var statsHistory: [VideoStats] = []
     /// Pertes depuis le début de la session.
-    @Published private(set) var sessionLosses = (frames: 0, packets: 0)
+    private(set) var sessionLosses = (frames: 0, packets: 0)
 
     /// Les caméras de cet appareil (avant, arrière), relues à l'ouverture du menu.
     @Published private(set) var cameras: [CameraChoice] = []
@@ -52,17 +53,39 @@ final class SessionController: SessionModel {
     @Published private(set) var keyboardShown = false
     /// Ouvert par l'ordinateur, sur un champ de texte (docs/clavier-automatique.md).
     private var keyboardAuto = false
-    /// Le pavé du code PIN est sorti : « ABC » dans la rangée de touches.
-    @Published private(set) var keyboardPin = false
     /// Un clavier demandé pendant l'arrivée de l'image.
     private var keyboardWaiting: Task<Void, Never>?
     /// Manette à l'écran affichée (retenu pour cet ordinateur).
     @Published private(set) var screenPad = false
     /// Ctrl, Alt, ⊞ collants allumés (rangée de touches).
     @Published private(set) var sticky: Set<UInt16> = []
-    /// Feuilles : menu Touches, statistiques.
-    @Published var keysMenu = false
-    @Published var statsSheet = false
+    /// Le panneau ouvert dans le tiroir ; nil : le tiroir lui-même.
+    @Published var panel: SessionBarPart?
+    /// L'onglet de « Partager ».
+    @Published var sharingTab: SharingFacts.Tab = .share
+    /// « Lien copié. »
+    @Published var copied: String?
+    /// « Garder à l'écran » : trois mesures en bas à droite.
+    @Published var figuresPinned = false { didSet { if figuresPinned != oldValue { measuresShown() } } }
+    /// Le son de l'ordinateur, coupé sur cet appareil.
+    @Published var soundMuted = false { didSet { engine?.muted = soundMuted } }
+    /// « Vous êtes toujours là ? » (Cristal/SessionIdle.swift).
+    @Published var idle: IdleShown?
+    var idleTold: UInt64?
+    /// Où est l'avis : le toucher d'un de ses boutons n'est pas « Rester ».
+    var idleRect = CGRect.zero
+    var idleTouch: IdleTouch?
+    var lastStay = Date.distantPast
+    func confirmIdle(_ id: UInt64) { engine?.idleWarned(id) }
+    func idleStay() { engine?.stay() }
+    /// À l'arrivée, les trois premières fois : où est le menu.
+    @Published private(set) var menuReminder = false
+    /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
+    private(set) var startedAudio = AudioChoice.auto
+    private(set) var startedClipboard = true
+    private(set) var startedXbox = false
+    /// La manette dans le tiroir.
+    let deck = KNDeck()
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
     @Published private(set) var screens: [KyberDisplay] = []
     @Published private(set) var shownDisplay: UInt32?
@@ -76,16 +99,38 @@ final class SessionController: SessionModel {
     private var screenLuminance: HDRLuminance?
     @Published private(set) var sessionHDR = false
 
+    // MARK: Le bloc et ses pages (Cristal/Stage.swift)
+
+    /// La scène de l'app : le bloc s'ouvre sur l'image, et se referme sur elle.
+    private var stage: StageDirector? { AppModel.shared?.stage }
+    /// L'échec affiché, et quoi faire.
+    @Published private(set) var problem: SessionProblem?
+    /// Les trois étapes de la connexion (docs/plongee.md, « Les étapes ») : un
+    /// objet par connexion ; le trait du bloc les suit tout seul.
+    private lazy var steps: CrystalSteps = {
+        let s = CrystalSteps(.computer, block: stage?.driver.block, reduced: UIAccessibility.isReduceMotionEnabled)
+        s.onStep = { [weak self] m in
+            guard let self, case .steps = self.stagePage else { return }
+            UIAccessibility.post(notification: .announcement, argument: ConnectionSteps.spoken(m, first: self.firstStep))
+        }
+        return s
+    }()
+    /// L'accueil d'où l'on part montrait ses titres : le bloc y est plus haut.
+    private(set) var stageTitles = false
+    /// La Station a redémarré pendant cette connexion.
+    private var restartedStation = false
+    /// Ce que montre le bloc pour l'ordinateur d'un autre, qui n'est pas dans la liste.
+    let sceneID = UUID()
+
     private let onFinish: (SessionController) -> Void
     private var observers: [NSObjectProtocol] = []
     private var externalWatch: AnyCancellable?
     /// La fenêtre de la session est passée en arrière-plan (débit plafonné, image figée).
-    private var inBackground = false
+    private(set) var inBackground = false
 
     // MARK: KyberNow Share
 
     /// Le panneau de l'hôte (code, QR code, invités) est ouvert.
-    @Published var shareSheet = false
 
     // MARK: Prêt de l'ordinateur
 
@@ -93,8 +138,6 @@ final class SessionController: SessionModel {
     /// (docs/link-ui.md). Un invité ou un ami ne connaît pas le système de
     /// l'ordinateur : touches d'un PC.
     var macKeys: Bool { !isVisitor && host.isMac }
-    /// Le panneau « Prêter l'ordinateur… » est ouvert.
-    @Published var lendSheet = false
 
     // MARK: - Création
 
@@ -149,6 +192,11 @@ final class SessionController: SessionModel {
         return host.settings.hdrState(store.status[host.id]?.info, screenHDR: screenHDR)
     }
 
+    /// Quand le HDR a été demandé en session.
+    private var hdrAsked: Date?
+    /// Voulu, possible, et vraiment dans l'image (`SessionRules.showsHDR`).
+    var hdrShown: Bool { SessionRules.showsHDR(wanted: hdrOn, active: sessionHDR, asked: hdrAsked) }
+
     /// « HDR » coché dans la barre.
     var hdrOn: Bool { hdrState.on(host.settings.hdr) }
 
@@ -187,6 +235,7 @@ final class SessionController: SessionModel {
     func setHDR(_ on: Bool) {
         guard !isGuest, hdrState.available, on != host.settings.hdr else { return }
         host.settings.hdr = on
+        hdrAsked = on ? Date() : nil
         if !isBorrower { store.update(host) }
         engine?.setHDR(on)
     }
@@ -304,10 +353,158 @@ final class SessionController: SessionModel {
         engine?.screenHDRChanged(0, hdr: hdr, luminance: luminance)
     }
 
+    // MARK: - Le bloc et ses pages
+
+    override var entersOnPicture: Bool { true }
+
+    /// Ce que le cœur annonce fait avancer les étapes, dans un sens ou dans l'autre.
+    override func stepChanged() {
+        guard revealedAt == nil else { return }
+        if stationRestarting {
+            restartedStation = true
+            return steps.at(.restarting)
+        }
+        switch phase {
+        case .preparing: steps.at(.preparing)
+        case .connecting: steps.at(.connecting)
+        case .starting: steps.at(.firstImages)
+        default: break
+        }
+    }
+
+    /// La première image est affichée, sous le bloc : il s'ouvre et l'on y entre.
+    override func revealed() {
+        // Où est le menu : les trois premières sessions d'un ordinateur ici.
+        if ArrivalNotice.due(for: host.id) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let self, self.phase == .streaming, !self.barOpen else { return }
+                self.menuReminder = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.menuReminder = false }
+            }
+        }
+        watchTouches()
+        steps.picture()
+        stage?.enter(video: videoArea) { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
+    }
+
+    /// Où l'image se montre dans la fenêtre, en points : entière, centrée, bandes noires comprises.
+    private var videoArea: CGRect {
+        let area = streamView.window?.bounds ?? streamView.bounds, m = streamMode
+        guard !external, area.width > 0, m.width > 0, m.height > 0 else { return area }
+        let k = min(area.width / CGFloat(m.width), area.height / CGFloat(m.height))
+        let w = CGFloat(m.width) * k, h = CGFloat(m.height) * k
+        return CGRect(x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h)
+    }
+
+    /// La page à côté du bloc.
+    var stagePage: StagePage {
+        if let problem { return .problem(problem) }
+        guard revealedAt == nil else { return .none }
+        switch phase {
+        case .preparing, .connecting, .starting:
+            return .steps(ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep) { [weak self] in self?.end() })
+        default: return .none
+        }
+    }
+
+    /// La première étape, dite autrement pour l'ordinateur d'un ami.
+    private var firstStep: String? {
+        if case let .waiting(host)? = borrowFlow?.state { return LendText.waiting(host) }
+        return isBorrower ? LendText.preparing : nil
+    }
+
+    /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
+    private func showProblem(_ message: String) {
+        let home = SessionProblem.backHome(true) { [weak self] in self?.dismissFailure() }
+        let again: () -> Void = { [weak self] in
+            guard let self else { return }
+            let host = self.host
+            self.dismissFailure()
+            AppModel.shared?.reconnect(host)
+        }
+        let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
+        steps.stop()
+        stage?.trouble()
+        if let idleEnded, !isBorrower {
+            let back = idleEnded.comeBack.map { HomeAction(id: "back", title: $0, kind: .primary) { [weak self] in self?.comeBackIdle() } }
+            problem = .ended(name, sentence: idleEnded.text, lead: nil, actions: [back, home].compactMap { $0 })
+            return
+        }
+        if let text = shareEndText {
+            let join = HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary) { [weak self] in
+                self?.dismissFailure()
+                AppModel.shared?.join()
+            }
+            problem = .ended(name, sentence: text, lead: nil, actions: isWatching ? [home] : [join, home])
+            return
+        }
+        if isBorrower {
+            let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
+            if let text = lendEndText {
+                problem = .ended(name, sentence: text, lead: canComeBack ? LendText.comeBackHint : nil, actions: canComeBack ? [back, home] : [home])
+            } else {
+                problem = SessionProblem(name: name, title: Ecran.link("start.sessionStopped.theSessionStopped"), lead: canComeBack ? "\(reason) \(LendText.comeBackHint)" : String(reason),
+                                         actions: canComeBack ? [back, home] : [home], journal: true)
+            }
+            return
+        }
+        if isGuest {
+            problem = SessionProblem(name: name, title: revealedAt != nil ? Ecran.link("start.sessionStopped.theSessionStopped") : String(localized: "La connexion a échoué"), lead: String(reason), actions: [home], journal: true)
+            return
+        }
+        if message == RelayFailure.accessOff.text(name: name) {
+            problem = .remoteOff(name, home: home)
+            return
+        }
+        problem = revealedAt != nil ? .stopped(name, reason: String(reason), again: again, home: home)
+            : restartedStation ? .noPicture(name, again: again, home: home)
+            : .failed(name, reason: String(reason), again: again, home: home)
+        guard revealedAt == nil, !restartedStation else { return }
+        if AppModel.shared?.offline == true {
+            problem = .offline(name, again: again, home: home)
+            return
+        }
+        // Répond-il encore ? Son état dit souvent la vraie raison.
+        Task { [weak self] in
+            guard let self else { return }
+            await self.store.refresh(self.host)
+            guard case .failed = self.phase, let s = self.store.status[self.host.id] else { return }
+            switch (s.online, s.problem) {
+            // En données mobiles, sans relais : il ne peut être que sur un autre réseau.
+            case (false, _) where self.host.account == nil && self.host.relayRoute == nil && AppModel.shared?.cellularOnly == true:
+                self.problem = .away(name, signIn: { [weak self] in
+                    self?.dismissFailure()
+                    AppModel.shared?.accounts.signInMain()
+                }, home: home)
+            case (false, _) where self.store.canWake(self.host):
+                self.problem = .asleep(name, wake: { [weak self] in
+                    guard let self else { return }
+                    self.store.wake(self.host)
+                    self.dismissFailure()
+                }, home: home)
+            case (false, _): self.problem = .silent(name, again: again, home: home)
+            case (true, .passwordRefused?), (true, .certificateChanged?):
+                let fix: () -> Void = { [weak self] in
+                    guard let self, let p = s.problem else { return }
+                    self.dismissFailure()
+                    AppModel.shared?.fix(p, of: self.host)
+                }
+                self.problem = s.problem == .passwordRefused ? .password(name, enter: fix, home: home) : .reinstalled(name, check: fix, home: home)
+            default: break
+            }
+        }
+    }
+
+    #if DEBUG
+    func demoProblem(_ message: String) { showProblem(message) }
+    #endif
+
     // MARK: - Déroulé
 
     func start() {
         let settings = host.settings
+        stageTitles = Available.titles && AppModel.shared?.titles.shelves[host.id] != nil
+        stage?.sessionBegins()
         // « Comme cet écran » : l'écran externe s'il est branché, sinon celui de l'appareil.
         let mode = ExternalDisplay.shared.mode(for: settings) ?? DeviceDisplay.mode(for: settings, screen: deviceScreen)
         modeLabel = SessionModel.modeLabel(mode.width, mode.height, mode.refresh)
@@ -324,6 +521,8 @@ final class SessionController: SessionModel {
             if !pads.isEmpty { self?.padsUnavailableNotice() }
         }
         watchShortcutDevices()
+        // Les témoins suivent ce qui change dans la session.
+        signalsWatch = objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refreshSignals() }
         let hdr = HDRDisplay.isHDR(imageScreen) && host.settings.hdr
         begin(shareScreen: DeviceDisplay.shareScreen(),
               lendScreen: LendScreen(width: mode.width, height: mode.height, refresh: mode.refresh, hdr: hdr,
@@ -335,6 +534,7 @@ final class SessionController: SessionModel {
     /// La session du cœur : celle de l'ordinateur, d'un invité ou d'un ami qui emprunte.
     private func startEngine(mode: (width: Int, height: Int, refresh: Int), password: String) {
         let settings = host.settings
+        (startedAudio, startedClipboard, startedXbox) = (settings.audio, settings.clipboard, settings.gamepad == .xbox360)
         let engine = SessionEngine(view: streamView)
         wire(engine)
         engine.onDisplays = { [weak self] in self?.screens = $0 }
@@ -351,6 +551,8 @@ final class SessionController: SessionModel {
         engine.onHDR = { [weak self] screens in self?.sessionHDR = screens.contains(true) }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
         engine.onKeyboard = { [weak self] in self?.autoKeyboard($0) }
+        engine.onIdle = { [weak self] in self?.idleChanged($0) }
+        engine.onIdleEnd = { [weak self] in self?.idleEnded = $0 }
         streamView.tapGoesThroughKeyboard = { [weak self, weak engine] in
             self?.keyboardAuto == true && engine?.keyboardTapGoesThrough == true
         }
@@ -409,7 +611,7 @@ final class SessionController: SessionModel {
     // MARK: - Écrans
 
     /// L'écran de l'appareil (celui de la fenêtre de l'app).
-    private var deviceScreen: UIScreen {
+    var deviceScreen: UIScreen {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.session.role == .windowApplication }?.screen ?? UIScreen.main
@@ -426,15 +628,12 @@ final class SessionController: SessionModel {
         guard on != external, phase != .ending, phase != .ended else { return }
         let display = ExternalDisplay.shared
         external = on
+        keepInputs()
         updateScreenHDR()
         streamView.showImage(in: on ? display.imageHost : nil)
         display.showingImage(on)
-        if on {
-            setBar(true)
-            if DeviceDisplay.isPad { statsSheet = true }
-        } else {
-            statsSheet = false
-        }
+        // Sur l'iPad qui sert de pavé, les mesures restent sous les yeux.
+        if DeviceDisplay.isPad { figuresPinned = on }
         guard adapt else { return }
         show(notice: on ? String(localized: "L'image passe sur l'écran externe") : String(localized: "L'image est revenue sur \(deviceName)"))
         let mode = on ? display.mode(for: host.settings) : DeviceDisplay.mode(for: host.settings, screen: deviceScreen)
@@ -458,6 +657,7 @@ final class SessionController: SessionModel {
         // pour la liste des raccourcis (docs/link-ui.md, « Raccourcis »).
         streamView.shortcutLetters = Self.shortcutKeys
         streamView.onShortcut = { [weak self] key in self?.keyShortcut(key) }
+        streamView.onKeptKey = { [weak self] in self?.stayed() }
         let gamepads = GamepadBridge.shared
         gamepads.onMenuRequest = { [weak self] in self?.gamepadCombo() }
         gamepads.menuFromCombo = prefs.menuCombo
@@ -498,6 +698,7 @@ final class SessionController: SessionModel {
                     KyberLog.app.notice("fenêtre de la session active : image et débit repris")
                     self.inBackground = false
                     self.engine?.setBackground(false)
+                    self.stayed()
                 }
             },
             center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -540,6 +741,7 @@ final class SessionController: SessionModel {
     }
 
     private func received(_ stats: VideoStats) {
+        let wasWeak = networkWeak
         self.stats = stats
         if let ms = stats.latencyMs {
             latencyHistory.append(ms)
@@ -550,6 +752,7 @@ final class SessionController: SessionModel {
         sessionLosses.frames += stats.lostFrames
         sessionLosses.packets += stats.lostPackets
         followCodec()
+        if measured || networkWeak != wasWeak { objectWillChange.send() }
     }
 
     /// Les droits de l'invité ont changé (`SessionModel`) : le clavier et la
@@ -562,8 +765,8 @@ final class SessionController: SessionModel {
         if !role.pads, screenPad { toggleScreenPad() }
     }
 
-    override var sharePanelOpen: Bool { shareSheet }
-    override var lendPanelOpen: Bool { lendSheet }
+    override var sharePanelOpen: Bool { barOpen && panel == .share && sharingTab == .share }
+    override var lendPanelOpen: Bool { barOpen && panel == .share && sharingTab == .lend }
     override func restoreOfferHint(_ offer: String) -> String { String(localized: " · « \(offer) » dans la barre") }
     override func openAutoTestAfterSession() { AppModel.shared?.autoTest.openAfterSession(host) }
 
@@ -575,18 +778,44 @@ final class SessionController: SessionModel {
 
     func setBar(_ open: Bool) {
         guard phase == .streaming || !open else { return }
-        // Pupitre (image sur l'écran externe) : la barre reste.
-        if !open, external, phase == .streaming { return }
-        if !open, padMode {
+        if !open {
             padMode = false
-            GamepadBridge.shared.setCaptured(false)
+            deck.clear()
         }
         guard open != barOpen else { return }
         // La tuile « Stylet » : relue à l'ouverture de la barre.
         if open { refreshPen() }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barOpen = open }
+        if open { panel = nil }
+        barOpen = open
+        measuresShown()
+        refreshSignals()
         // Pupitre : tout l'écran reste le pavé tactile, barre ouverte ou non.
-        streamView.touchesSuspended = open && !external
+        keepInputs()
+    }
+
+    /// Les réglages sont ouverts par-dessus la session.
+    var covered = false {
+        didSet {
+            guard covered != oldValue else { return }
+            keepInputs()
+            // L'avis attendait derrière : il se voit maintenant.
+            if !covered, let idle { idleDisplayed(idle.notice.id) }
+        }
+    }
+
+    /// Une fenêtre de l'app devant l'image garde le clavier, la souris et la
+    /// manette ; elle fermée, tout revient à l'ordinateur.
+    private func keepInputs() {
+        let keep = SessionRules.keepsInputs(drawer: barOpen, shortcuts: shortcuts != nil, settings: covered, external: external)
+        // Le clavier de l'écran couvrirait la fenêtre, et taperait derrière elle.
+        // Sur un écran externe aussi : le tiroir est alors sur l'iPhone.
+        if keep || barOpen, keyboardShown { toggleKeyboard() }
+        streamView.keyboardKeptByApp = keep
+        streamView.touchesSuspended = keep
+        // À la manette, le tiroir reste à elle même sur un écran externe.
+        let pad = keep || padMode
+        GamepadBridge.shared.onCapturedPress = pad ? { [weak self] in self?.padPressed($0) } : nil
+        GamepadBridge.shared.setCaptured(pad)
     }
 
     /// L1 + R1 + Start + Select : la barre s'ouvre et la manette la pilote, ou
@@ -594,13 +823,182 @@ final class SessionController: SessionModel {
     private func gamepadCombo() {
         guard phase == .streaming else { return }
         if shortcuts != nil { return closeShortcuts() }
-        if padMode {
+        if padMode || barOpen && !external {
             setBar(false)
         } else {
-            withAnimation(.easeOut(duration: 0.2)) { padMode = true }
-            GamepadBridge.shared.setCaptured(true)
+            deck.clear()
+            padMode = true
             setBar(true)
+            keepInputs()
         }
+    }
+
+    /// La manette dans le tiroir : la croix va d'une commande à l'autre, A
+    /// choisit, B revient d'un pas.
+    private func padPressed(_ button: String) {
+        // L'ordinateur ne reçoit pas ces appuis : c'est ici que l'on dit être là.
+        stayed()
+        if covered || dialogPad != nil { return }
+        if shortcuts != nil { return button == PadButton.b.name ? closeShortcuts() : () }
+        // Ouvert au doigt, le tiroir passe à la manette dès qu'elle parle.
+        if barOpen, !padMode { padMode = true }
+        switch button {
+        case PadButton.dpadLeft.name: deck.move(-1, 0)
+        case PadButton.dpadRight.name: deck.move(1, 0)
+        case PadButton.dpadUp.name: deck.move(0, -1)
+        case PadButton.dpadDown.name: deck.move(0, 1)
+        case PadButton.a.name: deck.press()
+        case PadButton.b.name: if panel != nil { panel = nil } else { setBar(false) }
+        default: break
+        }
+    }
+
+    // MARK: La manette dans une fenêtre du milieu
+
+    private var dialogPad: DialogPad?
+    /// La manette conduit « La connexion est coupée » : l'anneau se montre.
+    @Published private(set) var padDialog = false
+
+    /// La connexion coupée, plus rien ne lit la manette : l'app la lit elle-même,
+    /// tiroir ouvert ou non, le temps de la fenêtre.
+    func dialogShown(_ on: Bool) {
+        guard on != (dialogPad != nil) else { return }
+        dialogPad?.stop()
+        dialogPad = on ? DialogPad { [weak self] in self?.dialogKey($0) } : nil
+        if !on, padDialog {
+            padDialog = false
+            deck.clear()
+        }
+    }
+
+    private func dialogKey(_ key: PadKey) {
+        // Le premier appui montre où l'on est, sans rien choisir.
+        guard padDialog else { return padDialog = true }
+        switch key {
+        case .left: deck.move(-1, 0)
+        case .right: deck.move(1, 0)
+        case .up: deck.move(0, -1)
+        case .down: deck.move(0, 1)
+        case .accept: deck.press()
+        case .back: break
+        }
+    }
+
+    /// Ouvre un panneau du tiroir, et le tiroir s'il le faut.
+    func openPanel(_ part: SessionBarPart) {
+        if !barOpen { setBar(true) }
+        guard barOpen else { return }
+        if part == .share, sharingTab == .lend || !lend.requests.isEmpty { Task { await lend.load() } }
+        panel = part
+    }
+
+    /// Le tiroir s'est refermé.
+    func drawerGone() { if !barOpen { panel = nil } }
+
+    /// Les mesures arrivent chaque seconde : elles ne redessinent l'interface
+    /// que si quelqu'un les lit.
+    private var measured: Bool { barOpen || figuresPinned }
+    private func measuresShown() { if measured { objectWillChange.send() } }
+
+    /// « Tous les réglages » : ceux de l'ordinateur, par-dessus la session ;
+    /// refermés, elle prend ce qui a changé.
+    func allSettings() {
+        guard !isVisitor else { return }
+        setBar(false)
+        AppModel.shared?.openSettings(host)
+    }
+
+    func settingsReturned() {
+        guard !isVisitor, isLive, let saved = store.host(host.id), saved.settings != host.settings else { return }
+        let old = host.settings
+        host = saved
+        if saved.settings.codec != old.codec { codecOverride = nil }
+        engine?.setSettings(engineSettings)
+        streamView.mouseMode = saved.settings.mouse.streamMode
+        streamView.commandAsControl = host.commandAsControl
+        takeLive(old, saved.settings)
+        if saved.settings.screenPad != screenPad { showScreenPad(saved.settings.screenPad) }
+        resize { _ in }
+    }
+
+    /// HDR, micro, stylet : chacun a son chemin dans le cœur, pris tout de suite.
+    /// Le son et l'écran de l'ordinateur attendent la prochaine session, et le panneau le dit.
+    private func takeLive(_ old: ConnectionSettings, _ new: ConnectionSettings) {
+        if new.hdr != old.hdr {
+            host.settings.hdr = old.hdr
+            setHDR(new.hdr)
+        }
+        if new.pen != old.pen {
+            host.settings.pen = old.pen
+            setPenMode(new.pen)
+        }
+        if new.microphone != old.microphone {
+            host.settings.microphone = old.microphone
+            setMicrophone(new.microphone)
+        }
+    }
+
+    /// L'ordinateur à ouvrir une fois la question du départ répondue.
+    var leavingFor: Host?
+
+    /// Ouvrir un autre ordinateur : une session à la fois, celle-ci se termine.
+    func goTo(_ other: Host) {
+        if leaveFacts != nil {
+            leavingFor = other
+            return openPanel(.end)
+        }
+        end()
+        AppModel.shared?.reconnect(other)
+    }
+
+    /// « Réessayer », pendant une coupure : une nouvelle session, tout de suite.
+    func connectAgain() {
+        let host = host
+        end()
+        AppModel.shared?.reconnect(host)
+    }
+
+    func setAutoKeyboard(_ on: Bool) {
+        prefs.autoKeyboard = on
+        followPhysicalKeyboard()
+    }
+
+    /// Le mode que demandent les réglages, sur l'écran qui montre l'image.
+    var wantedMode: (width: Int, height: Int, refresh: Int) {
+        ExternalDisplay.shared.mode(for: host.settings) ?? DeviceDisplay.mode(for: host.settings, screen: deviceScreen)
+    }
+
+    /// Couché, l'encoche est-elle à droite ?
+    var notchRight: Bool { streamView.window?.windowScene?.interfaceOrientation == .landscapeLeft }
+
+    // MARK: - Témoins
+
+    /// Ce qui part de cet appareil ou s'enregistre, tiroir fermé : tracé dans
+    /// l'image elle-même, sans rien poser au-dessus d'elle.
+    private var signals: SignalFacts {
+        guard phase == .streaming, !barOpen else { return SignalFacts() }
+        return SignalFacts(recording: recordingActive ? isGuest ? "" : recording?.clock() : nil, camera: cameraState == .sending, microphone: micShown && micOn && mic.reason == nil)
+    }
+    private var drawnSignals = SignalFacts()
+    private var signalsClock: Timer?
+    private var signalsWatch: AnyCancellable?
+
+    func refreshSignals() {
+        let now = signals, ticks = now.recording?.isEmpty == false && engine != nil
+        if ticks != (signalsClock != nil) {
+            signalsClock?.invalidate()
+            signalsClock = ticks ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSignals() } } : nil
+        }
+        guard now != drawnSignals, let engine else { return }
+        if now.any, now.camera != drawnSignals.camera || now.microphone != drawnSignals.microphone || (now.recording == nil) != (drawnSignals.recording == nil) {
+            UIAccessibility.post(notification: .announcement, argument: now.spoken)
+        }
+        drawnSignals = now
+        guard now.any else { return engine.setSignals(nil) }
+        let drawing = ImageRenderer(content: SessionSignals(facts: now).environment(\.sessionFlat, true).environment(\.knUnit, 16 / 15)
+            .environment(\.kn, KNPalette(dark: true, tint: host.crystal)).environment(\.colorScheme, .dark))
+        drawing.scale = streamView.window?.screen.scale ?? 3
+        engine.setSignals(drawing.cgImage, top: streamView.bounds.width <= 600 ? 54 : 14)
     }
 
     /// Souris : Auto (jeu en plein écran), Bureau, Jeu.
@@ -649,31 +1047,28 @@ final class SessionController: SessionModel {
         guard phase == .streaming, let sheet = Shortcuts.sheet(shortcutsContext), !sheet.sections.isEmpty else { return }
         setBar(false)
         hideShortcutsReminder()
-        if keyboardShown { toggleKeyboard() }
-        streamView.keyboardKeptByApp = true
-        streamView.touchesSuspended = true
-        GamepadBridge.shared.onCapturedPress = { [weak self] button in
-            if button == "b" { self?.closeShortcuts() }
-        }
-        GamepadBridge.shared.setCaptured(true)
-        withAnimation(Theme.easeOut) { shortcuts = sheet }
+        shortcuts = sheet
+        keepInputs()
     }
 
     /// Échap, ⌃⌥⌘/, la croix, un toucher à côté, B : la liste se ferme,
     /// le clavier et la manette reviennent à l'ordinateur.
     func closeShortcuts() {
         guard shortcuts != nil else { return }
-        withAnimation(Theme.easeOut) { shortcuts = nil }
-        GamepadBridge.shared.onCapturedPress = nil
-        streamView.keyboardKeptByApp = false
-        streamView.touchesSuspended = barOpen && !external
-        if !padMode { GamepadBridge.shared.setCaptured(false) }
+        shortcuts = nil
+        keepInputs()
     }
 
     /// ⌃⌥⌘ + touche au clavier de l'iPad : ce que font les tuiles et les
     /// boutons de la barre ; Échap, liste ouverte, la ferme.
     private func keyShortcut(_ key: String) {
-        if key == "escape" { return closeShortcuts() }
+        if key == "escape" {
+            // Échap, d'un pas : la liste, le panneau, puis le tiroir. Les réglages ont le leur.
+            if covered { return }
+            if shortcuts != nil { return closeShortcuts() }
+            if panel != nil { panel = nil } else { setBar(false) }
+            return
+        }
         if key == String(Shortcuts.listKey) { return toggleShortcuts() }
         guard phase == .streaming else { return }
         if shortcuts != nil { closeShortcuts() }
@@ -682,9 +1077,9 @@ final class SessionController: SessionModel {
             togglePenMode()
             show(notice: host.settings.pen.notice, for: 2)
         case "c": toggleCamera()
-        case "d": end()
+        case "d": act(.end)
         case "r": if recordingShown { toggleRecording() }
-        case "s": withAnimation(Theme.easeOut) { statsSheet.toggle() }
+        case "s": barOpen && panel == .state ? setBar(false) : openPanel(.state)
         case "v": if micShown { toggleMicrophone() }
         default: break
         }
@@ -702,6 +1097,8 @@ final class SessionController: SessionModel {
 
     private func showScreenPad(_ on: Bool) {
         screenPad = on
+        // La manette à l'écran se tient à deux mains : l'iPhone se couche.
+        Orientation.lockLandscape(on)
         streamView.touchAsMouse = !on
         GamepadBridge.shared.setScreenPad(on, name: ScreenPadText.name)
     }
@@ -749,7 +1146,6 @@ final class SessionController: SessionModel {
 
     private func useKeys(_ keys: KeyboardKeys, auto: Bool) {
         keyboardAuto = auto
-        if keyboardPin != (keys == .pin) { keyboardPin = keys == .pin }
         streamView.keys = keys
     }
 
@@ -775,7 +1171,7 @@ final class SessionController: SessionModel {
             }
             return
         }
-        let busy = barOpen || screenPad || shortcuts != nil || shareSheet || lendSheet || streamView.touchesSuspended
+        let busy = barOpen || screenPad || shortcuts != nil || streamView.touchesSuspended
         if !keyboardShown, phase != .streaming || busy || (isGuest && !shareRole.keyboardAndMouse) {
             engine?.keyboardByHand(false)
             return
@@ -839,6 +1235,8 @@ final class SessionController: SessionModel {
         share.demo = true
         lend.demo = true
         configureView()
+        stage?.sessionBegins()
+        streamMode = (2622, 1206, 120)
         streamView.startTestPattern()
         // HDR : l'écran de démonstration (`-hdrScreen YES` au simulateur), et un écran en HDR dès l'image.
         screenHDR = HDRDisplay.isHDR(imageScreen)
@@ -847,6 +1245,10 @@ final class SessionController: SessionModel {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
                 self?.phase = .connecting
                 if what == .restarting { self?.stationRestarting = true }
+                // `-demoFailure silent|asleep|picture|stopped` : l'échec, deux secondes après.
+                if let f = UserDefaults.standard.string(forKey: "demoFailure") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self?.fail(f == "stopped" ? "la Station ne répond plus" : String(localized: "la Station ne répond pas")) }
+                }
             }
             return
         }
@@ -856,10 +1258,9 @@ final class SessionController: SessionModel {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.phase = .starting }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
             guard let self else { return }
-            withAnimation(.timingCurve(0.2, 0.9, 0.1, 1, duration: 1.2)) {
-                self.revealedAt = Date()
-                self.phase = .streaming
-            }
+            self.revealedAt = Date()
+            self.phase = .streaming
+            self.revealed()
             self.startedAt = Date().addingTimeInterval(-12 * 60)
             self.modeLabel = "2622 × 1206 · 120 Hz"
             // `-demoPyroWave wifi|relay` : l'image en PyroWave choisi à la main, en Wi-Fi ou par le relais
@@ -896,7 +1297,7 @@ final class SessionController: SessionModel {
             self.demoEverything()
             // `-demoStats YES` : les statistiques ouvertes.
             if UserDefaults.standard.bool(forKey: "demoStats") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.statsSheet = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.openPanel(.state) }
             }
             if what == .bar { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.setBar(true) } }
             if UserDefaults.standard.bool(forKey: "demoKeyboard") {
@@ -911,7 +1312,7 @@ final class SessionController: SessionModel {
                     self.share.demoAddGuest(name: "Hugo", app: "tvos", image: ShareImage.demo("host", 2560, 1440, 120, follows: true))
                     self.share.demoAddGuest(name: "Sam", app: "web", role: .playerKbm, image: ShareImage.demo("720p30", 1280, 720, 30, follows: false))
                     self.share.demoAddGuest(name: "Zoé", app: "mac", role: .kbm, image: ShareImage.demo("auto"))
-                    self.shareSheet = true
+                    self.sharingTab = .share; self.openPanel(.share)
                 }
             }
             // `-demoLend YES` : le panneau « Prêter l'ordinateur… » ouvert ; `-demoLendRequest Léa` :
@@ -922,7 +1323,7 @@ final class SessionController: SessionModel {
                     if let name = UserDefaults.standard.string(forKey: "demoLendRequest") {
                         self.demoLendRequest(name: name)
                     }
-                    if UserDefaults.standard.bool(forKey: "demoLend") { self.lendSheet = true }
+                    if UserDefaults.standard.bool(forKey: "demoLend") { self.sharingTab = .lend; self.openPanel(.share) }
                 }
             }
             // `-demoRelay YES` : la session passe par le relais (puce « Par le relais », ligne « Chemin »).
@@ -940,7 +1341,7 @@ final class SessionController: SessionModel {
                     if requests > 1 { self.share.demoAddGuest(name: "Hugo", app: "tvos", pending: true, viaRelay: true) }
                     self.share.demoAddGuest(name: "Sam", app: "android", role: .player, viaRelay: true)
                     self.share.demoAddGuest(name: "Zoé", app: "mac", role: .kbm)
-                    if UserDefaults.standard.bool(forKey: "demoSheetClosed") == false { self.shareSheet = true }
+                    if UserDefaults.standard.bool(forKey: "demoSheetClosed") == false { self.sharingTab = .share; self.openPanel(.share) }
                 }
             }
             // `-demoRole spectator|player|kbm|player_kbm` : séance d'invité (`-screen guest`), les droits d'abord ;
@@ -1015,6 +1416,7 @@ final class SessionController: SessionModel {
         if waiting {
             phase = .preparing
             configureView()
+            stage?.sessionBegins()
             borrowFlow?.demo(nil, waiting: host)
             return
         }
@@ -1038,14 +1440,21 @@ final class SessionController: SessionModel {
         GamepadBridge.shared.onMenuRequest = nil
         streamView.hideKeyboard()
         // Dernière image et statistiques (rien pour un visiteur).
-        recordEnd(snapshotWidth: 1600, hdr: sessionHDR)
-        withAnimation(.easeInOut(duration: 0.4)) {
-            phase = .ending
-            barOpen = false
-            shortcuts = nil
+        let last = engine?.snapshot(maxWidth: 1600)
+        let area = videoArea, entered = revealedAt != nil
+        recordEnd(last: last, hdr: sessionHDR)
+        barOpen = false
+        shortcuts = nil
+        phase = .ending
+        steps.stop()
+        // L'image rentre dans le bloc, qui reprend sa place à l'accueil ; annulée avant elle, l'accueil revient tout de suite.
+        if entered {
+            stage?.leave(video: area, last: last) { [weak self] in self?.finish() }
+        } else {
+            stage?.cancel()
+            finish()
         }
         tearDown()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.finish() }
     }
 
     /// Fin de session : l'écran externe retrouve son image d'attente.
@@ -1066,23 +1475,39 @@ final class SessionController: SessionModel {
         onFinish(self)
     }
 
+    override func onStopped() { AppModel.shared?.show(Ecran.link("start.sessionStopped.theSessionStopped")) }
+
+    /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
+    override func closedElsewhere() {
+        fail(Ecran.session("openElsewhere.anotherDeviceTookOverOr"))
+    }
+
     override func fail(_ message: String) {
         KyberLog.app.error("session : \(message, privacy: .public)")
         GamepadBridge.shared.onMenuRequest = nil
+        // Une session vraiment commencée garde sa dernière image, même finie par une panne.
+        if revealedAt != nil { recordEnd(last: engine?.snapshot(maxWidth: 1600), hdr: sessionHDR) }
         tearDown()
-        withAnimation(Theme.easeOut) {
-            barOpen = false
-            shortcuts = nil
-            phase = .failed(message)
-        }
+        barOpen = false
+        shortcuts = nil
+        phase = .failed(message)
+        showProblem(message)
     }
 
-    func dismissFailure() { finish() }
+    /// Un échec refermé : l'accueil reprend la place.
+    func dismissFailure() {
+        stage?.cancel()
+        finish()
+    }
 
     /// Ce que `end()` et `fail()` défont tous les deux : écran externe, entrées,
     /// moteur, observateurs, et la rangée du clavier (qui tient ce contrôleur :
     /// sans la lâcher, chaque session restait en mémoire).
     private func tearDown() {
+        dialogShown(false)
+        idleCleared()
+        idleTouch?.remove()
+        idleTouch = nil
         hideShortcutsReminder()
         shortcutsWatch.forEach(NotificationCenter.default.removeObserver)
         shortcutsWatch = []
@@ -1090,10 +1515,17 @@ final class SessionController: SessionModel {
         leaveExternal()
         streamView.detach()
         streamView.keyboardAccessory = nil
+        streamView.pinPad = nil
         keyboardShown = false
+        Orientation.lockLandscape(false)
         engine?.stop()
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         padsWatch = nil
+        signalsWatch = nil
+        signalsClock?.invalidate()
+        signalsClock = nil
+        GamepadBridge.shared.onCapturedPress = nil
+        deck.clear()
     }
 }
