@@ -186,6 +186,8 @@ func checks() {
     check(slow.help(window: false) != nil && !UpscaleRule.cutNotice.isEmpty, "texte : \(UpscaleRule.cutNotice)")
     slow.set(nil)
     slow.set(UpscaleSettings(sharpness: 0.4))
+    if case .tooSlow = slow.report()?.state {} else { check(false, "coupé même si un profil le rallume") }
+    slow.retry()
     check(slow.report() == nil || slow.report()?.state == .active(width: 3840, height: 2160), "rallumé par la personne")
 
     print("HDR, couche \(VideoRenderer.hdrLayer.rawValue)")

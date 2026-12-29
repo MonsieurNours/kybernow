@@ -119,12 +119,23 @@ pub unsafe extern "C" fn kn_upscale_free(u: *mut KnUpscale) {
     })
 }
 
-/// Les réglages de la personne ; `sharpness` de 0 à 100. Tout de suite.
+/// Ce que valent les réglages maintenant ; `sharpness` de 0 à 100. Tout de suite.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_upscale_set(u: *const KnUpscale, on: bool, sharpness: u8) {
     kybernow_core::ffi_guard!({
         if let Some(u) = unsafe { u.as_ref() } {
             u.lock().set(on, sharpness);
+        }
+    })
+}
+
+/// La personne vient de le rallumer elle-même : une coupure s'efface. Jamais pour
+/// un changement de profil.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_upscale_retry(u: *const KnUpscale) {
+    kybernow_core::ffi_guard!({
+        if let Some(u) = unsafe { u.as_ref() } {
+            u.lock().retry();
         }
     })
 }
@@ -222,6 +233,12 @@ mod tests {
             assert!(d.wait > 0.0);
             assert_eq!((0..600).filter(|i| kn_upscale_drawn(u, 2.0 + f64::from(*i) / 60.0, 15.0)).count(), 1);
             assert_eq!((kn_upscale_state(u, 0).kind, kn_upscale_state(u, 0).ms), (KN_UPSCALE_TOO_SLOW, 15.0));
+            // Un profil qui le rallume garde la coupure ; la personne l'efface.
+            kn_upscale_set(u, false, 40);
+            kn_upscale_set(u, true, 40);
+            assert_eq!(kn_upscale_state(u, 0).kind, KN_UPSCALE_TOO_SLOW);
+            kn_upscale_retry(u);
+            assert_eq!(kn_upscale_state(u, 0).kind, KN_UPSCALE_ACTIVE);
             let t = kn_upscale_text(u, 0, true);
             assert!(!t.is_null());
             crate::kn_string_free(t);
@@ -233,7 +250,7 @@ mod tests {
             crate::kn_string_free(t);
             assert!(kn_upscale_plan(1920, 1080, 3840, 2160).is_null());
             let (jeu, bureau, nul) = (c"jeu".as_ptr(), c"bureau".as_ptr(), std::ptr::null());
-            assert!(!kn_upscale_on(-1, jeu, nul) && !kn_upscale_on(-1, nul, jeu) && kn_upscale_on(-1, bureau, jeu) && kn_upscale_on(-1, nul, nul));
+            assert!(!kn_upscale_on(-1, jeu, nul) && !kn_upscale_on(-1, nul, jeu) && kn_upscale_on(-1, bureau, jeu) && !kn_upscale_on(-1, nul, nul));
             assert!(kn_upscale_on(1, jeu, nul) && !kn_upscale_on(0, bureau, nul));
             // Un pointeur nul ne fait rien.
             assert_eq!(kn_upscale_picture(std::ptr::null(), 0, 0.0, 1, 1, 2, 2).how, KN_UPSCALE_DRAW_PLAIN);

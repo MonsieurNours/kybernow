@@ -77,6 +77,8 @@ final class PlayStationSession: ObservableObject {
     @Published private(set) var shortcutsReachable = SessionController.keyboardPlugged || SessionController.padPlugged
     /// L'avis de l'arrivée de la première image, en bas (5 s).
     @Published private(set) var shortcutsReminder: ShortcutReminder?
+    /// L'agrandissement vient de se couper tout seul.
+    @Published private(set) var upscaleCut = false
     private var shortcutsReminderGeneration = 0
     @Published private(set) var stats: PlayStationPlay.Stats?
     @Published private(set) var lostTotal = 0
@@ -155,6 +157,7 @@ final class PlayStationSession: ObservableObject {
         play.onNavigate = { [weak self] in self?.padNavigate($0) }
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
         play.setUpscale((try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8)))?.upscaleSettings)
+        play.onUpscaleCut = { [weak self] in self?.upscaleWasCut() }
         self.play = play
         GamepadBridge.shared.attachConsole()
         GamepadBridge.shared.$pads
@@ -352,6 +355,14 @@ final class PlayStationSession: ObservableObject {
                 guard let self, self.shortcutsReminderGeneration == generation else { return }
                 self.hideShortcutsReminder()
             }
+        }
+    }
+
+    /// L'agrandissement s'est coupé tout seul : dit six secondes, une fois.
+    private func upscaleWasCut() {
+        withAnimation(Theme.easeOut) { upscaleCut = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            withAnimation(Theme.easeOut) { self?.upscaleCut = false }
         }
     }
 

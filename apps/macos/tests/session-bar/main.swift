@@ -135,7 +135,8 @@ import SwiftUI
     static func upscaling(_ app: AppModel) async {
         let s = await host(app, recording: false, banner: nil)
         func row() -> PictureFacts.Toggle? { s.pictureFacts.upscale }
-        func drawn() -> Bool { if case .active = s.demoUpscale?.report()?.state { true } else { false } }
+        // Ce que ferait vraiment l'image suivante.
+        func drawn() -> Bool { s.demoUpscale?.demo() != nil }
         for (profile, on) in [(Profile.jeu, false), (.bureau, true), (.max, true), (.jeu, false)] {
             s.select(profile)
             expect(row()?.on == on && drawn() == on && s.host.settings.upscale == nil, "profil \(profile.rawValue) : \(on ? "allumé" : "éteint") d'office")
@@ -154,6 +155,24 @@ import SwiftUI
         expect(row()?.on == false && row()?.warns == true && s.host.settings.upscales, "coupé tout seul, le choix reste : \(row()?.help ?? "—")")
         s.change(.upscale(true))
         expect(row()?.on == true && row()?.warns == false, "rallumé : \(row()?.help ?? "—")")
+        // Une coupure tient quand on change de profil ; seule la personne l'efface.
+        s.demoUpscale?.demo(cut: true)
+        for profile in [Profile.bureau, .jeu] { s.select(profile) }
+        expect(row()?.warns == true && !drawn(), "coupé tout seul, puis profil changé : toujours coupé")
+        // Réglages › Image, ouverts pendant la session : `edit`, sans passer par le panneau.
+        s.edit { $0.upscale = false }
+        expect(row()?.on == false && !drawn(), "Réglages, pendant la session : éteint")
+        s.edit { $0.upscale = true }
+        expect(row()?.on == true && row()?.warns == false && drawn(), "Réglages, pendant la session : rallumé, la coupure s'efface")
+        s.edit { $0.sharpness = 80 }
+        expect(s.demoUpscale?.demo() == 0.8, "Réglages, pendant la session : la netteté suit l'image en cours")
+        s.edit { $0.upscale = nil; $0.apply(.jeu) }
+        expect(!drawn(), "Réglages, pendant la session : profil Jeu, éteint d'office")
+        s.edit { $0.apply(.bureau) }
+        expect(drawn(), "Réglages, pendant la session : profil Bureau, allumé d'office")
+        s.edit { $0.profile = nil; $0.profileBase = nil }
+        expect(!drawn(), "« Personnalisé » sans profil de départ connu : éteint")
+        s.select(.bureau)
         s.change(.upscale(false))
         s.select(.bureau)
         expect(row()?.on == false && !drawn(), "éteint par la personne, gardé en Bureau : \(row()?.help ?? "—")")

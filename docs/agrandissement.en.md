@@ -15,16 +15,16 @@ The rule is in the core (`apps/core/src/upscale.rs`), the same for every app. Th
 | Picture smaller than the screen | upscaled and sharper, with nothing to do |
 | At the screen's size, larger, or nearly its size | drawn as before |
 | The window changes size | stretched during the gesture, sharp as soon as it stops |
-| The device can't keep up | off for this session; a notice says so once, and so does the setting's help. Turning it back on gives it another chance |
+| The device can't keep up | off for this session, even when the profile changes; a notice says so only once, and so does the setting's help. Turning it back on yourself gives it another chance |
 | The device can't do it | the setting doesn't show |
 
 Two settings, specific to the device and kept per computer: “Upscale the picture to the screen size” and “Sharpness” (0 to 100 % in steps of 5, 40 % from the start). They apply right away and don't change the profile.
 
-**From the start, off in the Game profile, on in Desktop, Max and Auto** (`upscale::on`): in a game, every millisecond counts.
+**From the start, off in the Game profile, on in Desktop, Max and Auto** (`upscale::on`): the delay comes before the sharpness.
 
-- “Custom, based on Game” stays off: changing the bitrate by hand turns nothing on.
+- “Custom, based on Game” stays off: changing the bitrate by hand turns nothing on. With no known starting profile, off too: when in doubt, nothing is added.
 - Changing profile in a session applies the new profile's starting value. The picture is redrawn in place, letters don't move.
-- **The person's choice comes first**, in every profile, as soon as they touch the switch. It is kept for that computer.
+- **The person's choice comes first**, in every profile, as soon as they touch the switch. It is kept for that computer. From the session's panel or from Settings, the current picture follows right away.
 - A guest, a friend or a viewer doesn't have this setting: they follow the Game profile, so it is off.
 - A console has no profile. It keeps its own setting, on from the start.
 
@@ -35,7 +35,7 @@ Two settings, specific to the device and kept per computer: “Upscale the pictu
 - **Text and games the same way.** At the same enlargement, the same values suit both: only the size ratio matters.
 - **A size must hold for 0.15 s** before being upscaled: nothing is rebuilt at each step while the window moves. The first picture doesn't wait.
 - **Turns itself off** when the graphics chip spends more than 60 % of the time drawing, or more than 8 ms per picture at the median, three seconds in a row. All the session's displays count together: the chip is the same.
-- **A second of fewer than 20 pictures doesn't judge the device**: in front of a nearly still desktop, the chip slows down and each picture costs it more.
+- **A second of fewer than 20 pictures doesn't judge the device if the chip is hardly busy**: in front of a nearly still desktop, it slows down and each picture costs it more. Busy more than 60 % of the time, it is what holds the pictures back: the second counts.
 
 ## How, on Mac, iPhone, iPad and Apple TV
 
@@ -88,7 +88,8 @@ Rust, one `Upscale` per session:
 |---|---|
 | At the start, and at each change, profile included | `set(upscale::on(choice, profile, base), sharpness)`; `choice` is `None` until the person touches it |
 | Before drawing each picture | `picture(display, now, received, shown)`: `Plain`, `Wait(seconds)` or `Sharp(sharpness)` |
-| A picture has just been upscaled | `drawn(now, ms)`, without the bar or the panels: say nothing while they are open; true: show `State::cut_notice` |
+| A picture has just been upscaled | `drawn(now, ms)`, without the bar or the panels: say nothing while they are open; true, once per session: show `State::cut_notice` |
+| The person turns it back on themselves | `retry()`, never for a change of profile |
 | The help under the setting | `state(display).text(language, window)` |
 | The graphics chip can't do it | `unavailable()` |
 | Before the session, in the settings | `plan(received, screen)` |

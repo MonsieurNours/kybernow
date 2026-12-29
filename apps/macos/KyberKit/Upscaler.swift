@@ -97,7 +97,7 @@ public final class UpscaleRule: @unchecked Sendable {
 
     /// Allumé pour cet ordinateur ? `choice` : ce que la personne a choisi, nil
     /// tant qu'elle n'a rien touché ; d'office, éteint en profil Jeu. `base` :
-    /// le profil dont part « Personnalisé ».
+    /// le profil dont part « Personnalisé » ; inconnu, éteint.
     public static func on(choice: Bool?, profile: String?, base: String?) -> Bool {
         kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base)
     }
@@ -106,6 +106,10 @@ public final class UpscaleRule: @unchecked Sendable {
     public func set(_ s: UpscaleSettings?) {
         kn_upscale_set(rule, s != nil, UInt8(((s?.sharpness ?? 0) * 100).rounded()))
     }
+
+    /// La personne vient de le rallumer elle-même : une coupure s'efface. Jamais
+    /// pour un changement de profil.
+    public func retry() { kn_upscale_retry(rule) }
 
     enum Draw: Equatable { case plain, wait(Double), sharp(Float) }
 
@@ -130,11 +134,13 @@ public final class UpscaleRule: @unchecked Sendable {
     }
 
     #if DEBUG
-    /// Démonstration : du 1080p sur un écran 4K ; `cut` : l'appareil n'a pas suivi.
-    public func demo(cut: Bool) {
-        _ = picture(screen: 0, source: (1920, 1080), shown: (3840, 2160))
-        guard cut else { return }
-        for i in 0..<400 { _ = kn_upscale_drawn(rule, Double(i) / 60, 14) }
+    /// Démonstration : du 1080p sur un écran 4K ; `cut` : l'appareil ne suit pas.
+    /// Rend la netteté du dessin (nil : étiré).
+    @discardableResult
+    public func demo(cut: Bool = false) -> Float? {
+        let draw = picture(screen: 0, source: (1920, 1080), shown: (3840, 2160))
+        if cut { for i in 0..<400 { _ = kn_upscale_drawn(rule, Double(i) / 60, 14) } }
+        return if case let .sharp(s) = draw { s } else { nil }
     }
     #endif
 

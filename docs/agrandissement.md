@@ -15,16 +15,16 @@ La règle est dans le cœur (`apps/core/src/upscale.rs`), la même pour toutes l
 | Image plus petite que l'écran | agrandie et plus nette, sans rien faire |
 | À la taille de l'écran, plus grande, ou presque à sa taille | dessinée comme avant |
 | La fenêtre change de taille | étirée pendant le geste, nette dès qu'elle s'arrête |
-| L'appareil ne suit pas | coupé pour cette session ; un avis le dit une fois, l'aide du réglage aussi. Le rallumer lui redonne sa chance |
+| L'appareil ne suit pas | coupé pour cette session, même si l'on change de profil ; un avis le dit une seule fois, l'aide du réglage aussi. Le rallumer soi-même lui redonne sa chance |
 | L'appareil ne sait pas le faire | le réglage n'apparaît pas |
 
 Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'image à la taille de l'écran » et « Netteté » (0 à 100 % par pas de 5, 40 % d'office). Ils s'appliquent tout de suite et ne changent pas le profil.
 
-**D'office, éteint en profil Jeu, allumé en Bureau, Max et Auto** (`upscale::on`) : en jeu, chaque milliseconde compte.
+**D'office, éteint en profil Jeu, allumé en Bureau, Max et Auto** (`upscale::on`) : le délai passe avant la netteté.
 
-- « Personnalisé, à partir de Jeu » reste éteint : changer le débit à la main n'allume rien.
+- « Personnalisé, à partir de Jeu » reste éteint : changer le débit à la main n'allume rien. Sans profil de départ connu, éteint aussi : dans le doute, on n'ajoute rien.
 - Changer de profil en session applique la valeur d'office du nouveau profil. L'image est redessinée sur place, les lettres ne bougent pas.
-- **Le choix de la personne passe avant**, dans tous les profils, dès qu'elle touche à l'interrupteur. Il est gardé pour cet ordinateur.
+- **Le choix de la personne passe avant**, dans tous les profils, dès qu'elle touche à l'interrupteur. Il est gardé pour cet ordinateur. Depuis le panneau de la session ou depuis Réglages, l'image en cours suit tout de suite.
 - Un invité, un ami ou un spectateur n'a pas ce réglage : il suit le profil Jeu, donc éteint.
 - Une console n'a pas de profil. Elle garde son propre réglage, allumé d'office.
 
@@ -35,7 +35,7 @@ Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'
 - **Texte et jeu de la même façon.** À agrandissement égal, les mêmes valeurs conviennent aux deux : seul le rapport de taille compte.
 - **Une taille doit tenir 0,15 s** avant d'être agrandie : rien n'est refait à chaque pas pendant que la fenêtre bouge. La première image n'attend pas.
 - **Coupé tout seul** quand la puce graphique passe plus de 60 % du temps à dessiner, ou plus de 8 ms par image en médiane, trois secondes de suite. Tous les écrans de la session comptent ensemble : la puce est la même.
-- **Une seconde de moins de 20 images ne juge pas l'appareil** : devant un bureau presque immobile, la puce tourne au ralenti et chaque image lui coûte plus.
+- **Une seconde de moins de 20 images ne juge pas l'appareil si la puce est peu occupée** : devant un bureau presque immobile, elle tourne au ralenti et chaque image lui coûte plus. Occupée plus de 60 % du temps, c'est elle qui retient les images : la seconde compte.
 
 ## Comment, sur Mac, iPhone, iPad et Apple TV
 
@@ -88,7 +88,8 @@ Rust, un `Upscale` par session :
 |---|---|
 | Au début, et à chaque changement, profil compris | `set(upscale::on(choix, profil, base), netteté)` ; `choix` vaut `None` tant que la personne n'a rien touché |
 | Avant de dessiner chaque image | `picture(écran, maintenant, reçue, affichée)` : `Plain`, `Wait(secondes)` ou `Sharp(netteté)` |
-| Une image vient d'être agrandie | `drawn(maintenant, ms)`, sans la barre ni les panneaux : ne rien dire tant qu'ils sont ouverts ; vrai : montrer `State::cut_notice` |
+| Une image vient d'être agrandie | `drawn(maintenant, ms)`, sans la barre ni les panneaux : ne rien dire tant qu'ils sont ouverts ; vrai, une fois par session : montrer `State::cut_notice` |
+| La personne le rallume elle-même | `retry()`, jamais pour un changement de profil |
 | L'aide sous le réglage | `state(écran).text(langue, fenêtre)` |
 | La puce graphique ne sait pas faire | `unavailable()` |
 | Avant la session, dans les réglages | `plan(reçue, écran)` |

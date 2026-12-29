@@ -58,6 +58,7 @@ struct PlayStationChrome: View {
                 switch n {
                 case .protected: SessionNotice(icon: .oeilnon, text: t("playstation.theConsoleCantStreamWhat"))
                 case .keyboard: SessionNotice(icon: .sessionClavier, text: t("playstation.typeYourTextReturnTo"))
+                case .cut: SessionNotice(icon: .ecran, text: UpscaleRule.cutNotice)
                 case let .shortcuts(r): ShortcutsReminderToast(reminder: r)
                 case .pad: SessionNotice(combo: "L1 + R1 + Options + Create", text: t("common.theControllerGoesBackTo"))
                 case .release: SessionNotice(icon: .souris2, text: PSText.releaseMouse)
@@ -69,7 +70,7 @@ struct PlayStationChrome: View {
     }
 }
 
-enum ConsoleNotice: Equatable { case protected, keyboard, shortcuts(ShortcutReminder), pad, release, click }
+enum ConsoleNotice: Equatable { case protected, keyboard, cut, shortcuts(ShortcutReminder), pad, release, click }
 
 // MARK: - Le bloc et ses pages
 
@@ -93,6 +94,7 @@ extension PlayStationSession {
         if cantDisplay { return .protected }
         if consoleKeyboard { return .keyboard }
         if shortcuts != nil { return nil }
+        if upscaleCut { return .cut }
         if padMode, barVisible { return .pad }
         if let shortcutsReminder { return .shortcuts(shortcutsReminder) }
         if showReleaseHint { return .release }

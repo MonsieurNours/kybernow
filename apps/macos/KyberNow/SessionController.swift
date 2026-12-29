@@ -783,9 +783,13 @@ final class SessionController: NSObject, ObservableObject {
     /// Un réglage changé depuis un panneau : gardé, et donné au cœur.
     func edit(live: Bool = true, _ change: @escaping (inout ConnectionSettings) -> Void) {
         guard !isVisitor else { return }
-        let codec = host.settings.codec
+        let before = host.settings
         commit { change(&$0.settings) }
-        if host.settings.codec != codec { codecOverride = nil }
+        if host.settings.codec != before.codec { codecOverride = nil }
+        // Ici, donc aussi depuis Réglages › Image pendant une session.
+        if host.settings.upscaleSettings != before.upscaleSettings {
+            applyUpscale(again: host.settings.upscale == true && before.upscale != true)
+        }
         guard live else { return }
         engine?.setSettings(engineSettings)
         engine?.setVSync(host.settings.vsync)
@@ -806,21 +810,21 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     /// L'agrandissement et sa netteté : ce Mac seul, l'image ne repart pas.
-    /// `again` : rallumé après s'être coupé tout seul, il a de nouveau sa chance.
+    /// `again` : la personne le rallume, même sans que le réglage ait changé
+    /// (il s'était coupé tout seul).
     func editUpscale(again: Bool = false, _ change: @escaping (inout ConnectionSettings) -> Void) {
         edit(live: false, change)
-        applyUpscale(again: again)
+        if again { applyUpscale(again: true) }
     }
 
     /// Ce que valent maintenant les réglages, choix de la personne ou valeur
     /// d'office du profil : la même image, redessinée sur place.
     private func applyUpscale(again: Bool = false) {
         #if DEBUG
-        if again { demoUpscale?.set(nil) }
         demoUpscale?.set(host.settings.upscaleSettings)
+        if again { demoUpscale?.retry() }
         #endif
-        if again { engine?.setUpscale(nil) }
-        engine?.setUpscale(host.settings.upscaleSettings)
+        engine?.setUpscale(host.settings.upscaleSettings, again: again)
     }
 
     /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.

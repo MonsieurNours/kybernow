@@ -95,6 +95,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// « ⌃⌥⌘/ : tous les raccourcis » (ou la combinaison de la manette), en
     /// bas de l'image, à l'arrivée de la première image.
     @Published private(set) var shortcutsReminder: ShortcutReminder?
+    /// L'agrandissement vient de se couper tout seul.
+    @Published private(set) var upscaleCut = false
     private var shortcutsKeys: ShortcutsKeyMonitor?
     private var shortcutsReminderGeneration = 0
     /// Dernières mesures (une fois par seconde) et pertes depuis le début de la partie.
@@ -237,6 +239,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
         input.onConsoleKeyboardDone = { [weak self] in self?.consoleKeyboard = false }
         play.setUpscale((try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8)))?.upscaleSettings)
+        play.onUpscaleCut = { [weak self] in self?.upscaleWasCut() }
         self.play = play
         if !play.start(address: address, registered: registered, settings: settings,
                        hevcDecoder: DecoderCapabilities.current.hevc, layout: layout) {
@@ -281,6 +284,12 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     func setLayout(_ json: String) {
         layout = json
         play?.setLayout(json)
+    }
+
+    /// L'agrandissement s'est coupé tout seul : dit six secondes, une fois.
+    private func upscaleWasCut() {
+        upscaleCut = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.upscaleCut = false }
     }
 
     /// Agrandissement changé dans les réglages : tout de suite dans la partie.

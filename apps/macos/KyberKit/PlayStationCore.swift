@@ -247,12 +247,17 @@ public final class PlayStationPlay: @unchecked Sendable {
     private var marker = false
     /// Agrandissement net de l'image (une règle pour la partie).
     private let upscale = UpscaleRule()
+    private var upscaleAsked: UpscaleSettings?
+    /// L'agrandissement s'est coupé tout seul (fil principal), une fois par
+    /// partie : montrer `UpscaleRule.cutNotice`.
+    public var onUpscaleCut: (() -> Void)?
     /// Où en est l'agrandissement (statistiques).
     public var upscaleReport: UpscaleReport? { upscale.report() }
 
     public init(view: StreamView) {
         Core.install()
         self.view = view
+        upscale.onCut = { [weak self] in DispatchQueue.main.async { self?.onUpscaleCut?() } }
     }
 
     /// Lance la partie (la console doit être allumée) avec les réglages de la
@@ -425,10 +430,13 @@ public final class PlayStationPlay: @unchecked Sendable {
         renderers.forEach { $0.topMarker = on }
     }
 
-    /// Agrandissement de l'image (nil : filtre bilinéaire), tout de suite.
+    /// Agrandissement de l'image (nil : filtre bilinéaire), tout de suite. Une
+    /// console n'a pas de profil : seule la personne le rallume.
     public func setUpscale(_ u: UpscaleSettings?) {
         upscale.set(u)
         lock.lock()
+        if upscaleAsked == nil, u != nil { upscale.retry() }
+        upscaleAsked = u
         let renderers = videos.values.map(\.renderer)
         lock.unlock()
         renderers.forEach { $0.redraw() }
