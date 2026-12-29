@@ -252,7 +252,7 @@ extension HostImagery {
 #if DEBUG
 extension HostImagery {
     /// Vitrine : une image des maquettes et sa vignette, sans rien écrire sur l'appareil.
-    func demoSet(_ image: CGImage, for host: Host, source: Source, thumbnail: CGImage?) {
+    func demoSet(_ image: CGImage, for host: Host, source: Source, thumbnail: CGImage? = nil) {
         let date = Date()
         setPicture(Picture(image: UIImage(cgImage: image), date: date, source: source), for: host.id)
         small[host.id] = (date, thumbnail ?? image)

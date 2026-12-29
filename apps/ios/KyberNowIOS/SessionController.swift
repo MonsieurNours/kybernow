@@ -30,6 +30,9 @@ import Combine
 import GameController
 import KyberKit
 import SwiftUI
+
+/// Les textes du prêt ; dans la session, `lend` est l'hôte qui prête.
+private func said(_ key: String, _ values: [String: String] = [:]) -> String { lend(key, values) }
 import UIKit
 
 final class SessionController: SessionModel {
@@ -425,7 +428,7 @@ final class SessionController: SessionModel {
 
     /// L'emprunt refusé, resté sans réponse, ou fini. nil : une autre panne, que son message dit mieux.
     private func lendFinished(_ reason: String) -> StagePage? {
-        let h = lendHost, close = HomeAction(id: "close", title: lend("close")) { [weak self] in self?.dismissFailure() }
+        let h = lendHost, close = HomeAction(id: "close", title: said("close")) { [weak self] in self?.dismissFailure() }
         if loan == nil {
             switch borrowFlow?.failure {
             case .refused?: return .lend(.declined(h, computer: title, close: close))
@@ -436,15 +439,15 @@ final class SessionController: SessionModel {
             }
         }
         // Le nom de l'appareil n'est pas un prénom : la phrase s'arrête avant « À bientôt ».
-        let name = borrowSource?.name ?? "", whole = lend("yourGamesAreClosedSee", ["a": name])
+        let name = borrowSource?.name ?? "", whole = said("yourGamesAreClosedSee", ["a": name])
         let bye = name.isEmpty || name == GuestName.deviceName ? whole.range(of: ". ").map { String(whole[..<$0.lowerBound]) + "." } ?? whole : whole
         if let text = lendEndText {
-            let said = switch lendEnd { case .takenBack?: lend("tookBackTheComputer", ["h": h]); case .left?: LendFarewell.gaveBack; default: text.replacingOccurrences(of: "'", with: "’") }
-            return .farewell(LendFarewell(title: said, text: bye, actions: [close]), farewell)
+            let words = switch lendEnd { case .takenBack?: said("tookBackTheComputer", ["h": h]); case .left?: LendFarewell.gaveBack; default: text.replacingOccurrences(of: "'", with: "’") }
+            return .farewell(LendFarewell(title: words, text: bye, actions: [close]), farewell)
         }
         guard canComeBack else { return nil }
-        return .farewell(LendFarewell(title: lend("theConnectionDropped"), text: lend("theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
-                                      actions: [HomeAction(id: "back", title: lend("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
+        return .farewell(LendFarewell(title: said("theConnectionDropped"), text: said("theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
+                                      actions: [HomeAction(id: "back", title: said("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
 
     /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
