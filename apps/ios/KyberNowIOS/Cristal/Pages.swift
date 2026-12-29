@@ -40,10 +40,12 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
         r.size.height = min(r.height, max(0, keyboard - 10 * u - r.minY))
         return r
     }
-    private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + 1 }
+    /// Au téléphone, une page un peu trop longue descend vers le trait d'accueil avant que le bloc rapetisse.
+    private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? 20 * u : 0 }
+    private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + spare + 1 }
 
     var body: some View {
-        let r = frame(small: small)
+        let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: max(full.height, min(needed, full.height + spare))))
         ZStack(alignment: .topLeading) {
             ScrollView(.vertical) {
                 Group { if layout.isPhone { phone(r) } else { wide(r) } }
@@ -119,7 +121,7 @@ struct JourneyTitle: View {
     var body: some View {
         let (usual, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
         let size = large ?? usual
-        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 0.6 : 0), leading: leading, tracking: -0.028, lines: 3)
+        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 1.6 : 0), leading: leading, tracking: -0.028, lines: 3)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
 }

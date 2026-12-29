@@ -16,6 +16,8 @@ struct SessionProblem {
     var actions: [HomeAction] = []
     /// « Envoyer le journal », sous les boutons.
     var journal = false
+    /// La vie du bloc ; nil : à demi éteint, comme pour un échec.
+    var life: Double?
 }
 
 extension SessionProblem {
@@ -77,8 +79,11 @@ extension SessionProblem {
 
     /// Un autre appareil a repris la session (fonction 7, « Continuer sur un autre appareil »).
     static func elsewhere(_ name: String, device: String, back: @escaping () -> Void, home: HomeAction) -> SessionProblem {
-        ended(name, sentence: t("takenOver.theSessionHasMoved"), lead: t("takenOver.tookOverNothingIsLost", ["appareil": device, "n": name]),
-              actions: [HomeAction(id: "back", title: t("takenOver.takeBackControl"), kind: .primary, run: back), home])
+        // Rien n'est perdu : le bloc reste presque allumé.
+        var p = ended(name, sentence: t("takenOver.theSessionHasMoved"), lead: t("takenOver.tookOverNothingIsLost", ["appareil": device, "n": name]),
+                      actions: [HomeAction(id: "back", title: t("takenOver.takeBackControl"), kind: .primary, run: back), home])
+        p.life = 0.75
+        return p
     }
 
     /// Son accès a été retiré dans Admin.

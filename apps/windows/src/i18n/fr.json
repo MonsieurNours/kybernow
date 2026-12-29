@@ -14,6 +14,7 @@
     "bad_address": "adresse invalide",
     "no_port": "port absent du lien",
     "password_store": "le mot de passe n'a pas pu être rangé dans le gestionnaire d'identifiants",
+    "not_a_video": "Ce fichier n'est pas une vidéo : il n'a pas été gardé.",
     "unknown_computer": "ordinateur inconnu",
     "session_already_open": "une session est déjà ouverte",
     "four_at_most": "Quatre ordinateurs au plus en même temps.",

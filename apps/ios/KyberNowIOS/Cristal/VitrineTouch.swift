@@ -217,6 +217,8 @@ enum TouchVitrine {
         case "ajouter.x6": return session(.problem(.away(name, signIn: {}, home: home)))
         case "ajouter.x7": return session(.problem(.offline(name, again: {}, home: home)))
         case "ajouter.x5": return session(.problem(.remoteOff(name, home: home)))
+        // Au téléphone, la connexion est dessinée deux fois : l'app suit `phone.connexion`.
+        case "ajouter.c1", "ajouter.c2", "ajouter.c3" where full.contains(".tel."): return nil
         case "ajouter.c1": return session(.steps(steps(name, .connecting)), beam: 1 / 3)
         case "ajouter.c2": return session(.steps(steps(name, .firstImages, long: true)), beam: 2 / 3)
         case "ajouter.c3": return session(.steps(steps(name, .restarting)), beam: 2 / 3)
@@ -227,7 +229,7 @@ enum TouchVitrine {
             let wait = session(.problem(end))
             app.vitrine?.picture = d.image(d.lent("image"))
             return wait
-        case "ajouter.f3": return session(.problem(.elsewhere(name, device: LanguageChoice.effective == "fr" ? "Télé du salon" : "Living room TV", back: {}, home: home)))
+        case "ajouter.f3": return session(.problem(.elsewhere(name, device: LanguageChoice.effective == "fr" ? "Télé du salon" : "The living room TV", back: {}, home: home)))
         case "ajouter.f4": return session(.problem(.stopped(name, reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": name]), again: {}, home: home)))
         case "ajouter.p1": app.homePage = .password(d.id("main"))
         case "ajouter.p2": app.homePage = .reinstalled(d.id("main"))

@@ -620,6 +620,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         slow: Default::default(),
         again: std::sync::atomic::AtomicBool::new(false),
         cut_told: std::sync::atomic::AtomicBool::new(false),
+        idle_told: std::sync::atomic::AtomicU64::new(0),
         auto_check: None,
         auto_told: AtomicBool::new(false),
         title: Mutex::new(None),

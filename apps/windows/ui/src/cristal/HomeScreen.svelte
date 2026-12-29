@@ -74,6 +74,7 @@
     signingOut = null,
     accountMenu = $bindable(null),
     onapp,
+    onpalette,
     welcome = null,
     pairedHint = null,
     onsignup,
@@ -142,6 +143,8 @@
     /** Le menu du compte, ouvert ; `confirm` : la déconnexion de ce compte à confirmer. */
     accountMenu?: { confirm: string | null } | null
     onapp: () => void
+    /** « Rechercher », ou Ctrl+K. */
+    onpalette: () => void
     welcome?: WelcomeView | null
     pairedHint?: string | null
     onsignup: () => void
@@ -399,7 +402,7 @@
   })
 
   // Jeux et apps (docs/titres.md) : seulement l'ordinateur choisi, jamais une console ni l'ordinateur d'un ami.
-  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only ? selected : null)
+  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only && !selected.lend ? selected : null)
   const shelf = $derived(titles.of(shelfOf?.id))
   const rowShown = $derived(!!shelfOf && shelf.shelf !== 'hidden')
   $effect(() => {
@@ -446,7 +449,7 @@
 
 <div class="top">
   {#if update}<span class="new"><Button kind="bare" icon="telecharger" disabled={progress !== null} onclick={oninstall}>{progress === null ? t('app.update_ready', { version: update.version }) : `${progress} %`}</Button><Button kind="bare" onclick={onnews}>{t('app.whats_new')}</Button></span>{/if}
-  {#if available.palette && facts}<span class="search"><Button kind="bare" icon="loupe" aria-haspopup="dialog" aria-keyshortcuts="Control+K">{tx('link', 'titles.search.ouvrir')}<kbd>Ctrl K</kbd></Button></span>{/if}
+  {#if available.palette && facts}<span class="search"><Button kind="bare" icon="loupe" aria-haspopup="dialog" aria-keyshortcuts="Control+K" onclick={onpalette}>{tx('link', 'titles.search.ouvrir')}<kbd>Ctrl K</kbd></Button></span>{/if}
   <Button kind="bare" icon="reglages" onclick={onapp}>{h('settings')}</Button>
   {#if signingIn}
     <Button kind="bare" icon="accounts" title={t('common.cancel')} onclick={oncancelsignin}>{tx('link', 'start.account.signingIn')}</Button>
