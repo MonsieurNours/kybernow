@@ -753,6 +753,11 @@ impl Relay {
         out["remote_admin_sessions"] = json!(s.auth.remote_names());
         // Les clés d'Admin à distance (STWIN-17) ; `current` : valable pour le nom de bout en bout du moment.
         out["remote_keys"] = s.accounts.remote_keys.view(crate::remote_keys::e2e_name(s).as_deref());
+        // Celles d'avant un détachement : elles n'ouvrent plus rien, et la page le dit.
+        for k in out["remote_keys"].as_array_mut().into_iter().flatten() {
+            let nobody = k["id"].as_str().and_then(|id| s.screens.keys.linked(id)).is_some_and(|p| p.is_nobody());
+            k["detached"] = json!(nobody);
+        }
         // L'écran dans un navigateur : ses clés, celles à confirmer, ses navigateurs, sa suspension.
         out["screen"] = crate::screen::view(s);
         // Navigateur chiffré de bout en bout : le certificat de la Station, et la suspension.

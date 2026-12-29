@@ -207,12 +207,13 @@ Set aside: the account's passkey, checked by the Station (its public key would c
 **Since 0.90** ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md), “Les clés”, in French), for these keys as for the screen ones:
 
 - `POST /api/relay/keys {password, account?, usage?}`: Admin asks for its password again, and refuses (`409 at_a_distance`) while someone holds the keyboard remotely. `account`: who it is for; `usage`: `admin` (default) or `screen`, which needs an account.
-- An added key only works once **confirmed**: `POST /api/relay/keys/{id}/confirm`, on site. Without confirmation, it is forgotten after 24 hours.
+- An added key only works once **confirmed**: `POST /api/relay/keys/{id}/confirm`, on site. The Station draws a six-digit code, shown on the device adding the key (`code` in the answer) and in Admin (`screen.keys[].code`), along with the person. Without confirmation, it is forgotten after 24 hours. A key identifier already known is refused (`403 invalid`).
 - A key linked to an account opens Admin for that account only. An earlier key, without an account, keeps its role; `PUT /api/relay/keys/{id}/account {password, account}` links it.
 - `GET /api/relay/people`: who a key can be added for, the owner and anyone with a right, even if they never came.
-- Detaching the computer makes a linked key unusable until a new link, on site.
+- Detaching the computer makes the Admin keys, linked or not, unusable until a new link, on site (`detached` in `remote_keys`).
 - One WebAuthn identifier per account for the screen: two people each have their own passkey on the same phone. Admin keeps the Station's, so a key still works after going back to the previous version; a phone that already holds one says so.
 - Keys to confirm, screen keys and links to an account are in `<data>/relay/screen.json`; `remote-keys.json` keeps its shape.
+- `POST /api/relay/screen/resume {password, certificates}` resumes a suspended opening, for the unknown certificates the page showed (`screen.certificates`); another one since: `409 changed`. `POST /api/relay/screen/block {account, browser, blocked, whole?}` blocks a browser, or the whole account (`whole`).
 
 **Adding (on site).**
 

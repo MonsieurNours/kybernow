@@ -94,6 +94,10 @@ impl St {
             req = req.header(header::COOKIE, a.cookies.join("; "));
         }
         if let Some(o) = a.origin.filter(|_| a.method != Method::GET) {
+            // Comme un navigateur : depuis la page de la Station, il le dit aussi ainsi.
+            if o == format!("https://{}", self.name) && !a.extra.contains_key("sec-fetch-site") {
+                req = req.header("sec-fetch-site", "same-origin");
+            }
             req = req.header(header::ORIGIN, o);
         }
         let mut req = req.body(Body::from(a.body)).unwrap();
@@ -132,7 +136,7 @@ impl St {
         let options = keys.enroll_options(&code, &rp.id, "PC", &self.screens.keys).unwrap();
         let (client, object) = phone.create(options["challenge"].as_str().unwrap());
         let (key, target) = keys.enroll_finish(&code, &rp, &client, &object, "iPhone").unwrap();
-        self.screens.keys.hold(key.clone(), target).unwrap();
+        self.screens.keys.hold(key.clone(), target, &keys.all_ids()).unwrap();
         if confirm {
             self.screens.keys.confirm(&key.id, |k| keys.keep(k)).unwrap();
         }
@@ -323,9 +327,9 @@ async fn la_cle_de_quelqu_un_d_autre_n_ouvre_rien() {
     assert_eq!(s.begin("lea", "nav1", &[Right::Session]).await.code(), "no_key");
     s.add(&max, Some("max"), Usage::Screen, true);
     assert_eq!(s.begin("lea", "nav1", &[Right::Session]).await.code(), "no_key", "celle de Max ne compte pas");
-    s.add(&lea, Some("lea"), Usage::Screen, false);
+    let id = s.add(&lea, Some("lea"), Usage::Screen, false);
     assert_eq!(s.begin("lea", "nav1", &[Right::Session]).await.code(), "not_confirmed");
-    s.add(&lea, Some("lea"), Usage::Screen, true);
+    s.screens.keys.confirm(&id, |_| Ok(())).unwrap();
     let begun = s.begin("lea", "nav1", &[Right::Session]).await;
     assert_eq!(s.key(&begun, &mut max, &[]).await.code(), "invalid");
     // L'essai manqué ne ferme pas l'ouverture : cinq au plus.
@@ -686,7 +690,7 @@ async fn chaque_raison_coupe_l_ecran() {
             (st.relay.remote_access, st.account.accept) = (true, true);
         }
         let _ = s.screens.keys.block_browser("nav1", "lea", false);
-        s.screens.keys.resume().unwrap();
+        s.screens.keys.resume(&["ab".into()]).unwrap();
         s.screens.keys.stored_for_tests(|v| v["seen"] = json!([]));
         s.ended(&cookie, why).await;
         if !has_keys(&s) {
@@ -905,8 +909,10 @@ async fn detacher_ne_donne_une_cle_a_personne() {
         assert!(!admin(&mut linked, account), "{account:?}");
         assert!(keys_of(&s, account, &s.name).is_empty(), "ni l'écran");
     }
-    // Une clé jamais liée reste comme avant.
-    assert!(admin(&mut free, "max"));
+    // Une clé jamais liée non plus : elle était pour les comptes d'avant.
+    assert!(!admin(&mut free, "max") && !admin(&mut free, ""));
+    let view = s.relay.status(&s)["remote_keys"].clone();
+    assert!(view.as_array().unwrap().len() == 2 && view.as_array().unwrap().iter().all(|k| k["detached"] == true), "{view}");
     s.screens.keys.link(&id, s.person("max")).unwrap();
     assert!(admin(&mut linked, "max") && !admin(&mut linked, "lea"));
 }
@@ -982,14 +988,22 @@ async fn le_certificat_et_la_suspension_ne_dependent_pas_d_admin_a_distance() {
     assert!(s.screens.keys.suspended().is_some());
     s.auth.set_password_for_tests("cheval agrafe");
     let admin = format!("{}={}", crate::auth::COOKIE, s.auth.open_session());
-    let resume = |kind: Option<StreamKind>, password: &str| {
-        let mut a = s.ask(Method::POST, "/api/relay/screen/resume", &[&admin], json!({ "password": password }));
+    let resume = |kind: Option<StreamKind>, password: &str, seen: &[&str]| {
+        let mut a = s.ask(Method::POST, "/api/relay/screen/resume", &[&admin], json!({ "password": password, "certificates": seen }));
         a.kind = kind;
         a
     };
-    assert_eq!(s.send(resume(None, "autre")).await.code(), "wrong_password");
-    assert_eq!(s.send(resume(Some(E2E), "cheval agrafe")).await.status, StatusCode::FORBIDDEN);
-    assert_eq!(s.send(resume(None, "cheval agrafe")).await.status, StatusCode::OK);
+    assert_eq!(s.send(resume(None, "autre", &["ab"])).await.code(), "wrong_password");
+    assert_eq!(s.send(resume(Some(E2E), "cheval agrafe", &["ab"])).await.status, StatusCode::FORBIDDEN);
+    // La reprise ne vaut que pour les certificats montrés : un autre trouvé entre-temps la refuse.
+    assert_eq!(view(&s)["certificates"], json!(["ab"]));
+    s.screens.keys.suspend("foreign", &["cd".into()]);
+    for seen in [&[][..], &["ab"][..]] {
+        assert_eq!(s.send(resume(None, "cheval agrafe", seen)).await.code(), "changed", "{seen:?}");
+        assert!(s.screens.keys.suspended().is_some());
+    }
+    assert_eq!(view(&s)["certificates"], json!(["ab", "cd"]));
+    assert_eq!(s.send(resume(None, "cheval agrafe", &["ab", "cd"])).await.status, StatusCode::OK);
     assert!(s.screens.keys.suspended().is_none());
 }
 
@@ -1081,5 +1095,399 @@ async fn ni_jeton_ni_cookie_sur_le_disque() {
             let text = String::from_utf8_lossy(&std::fs::read(e.path()).unwrap()).into_owned();
             assert!(secrets.iter().all(|x| !text.contains(x.as_str())), "{}", e.path().display());
         }
+    }
+}
+
+// --- Kyber, le jeton du moment, et chaque fin de bureau ------------------------------------
+
+/// Un WebSocket de la page vers Kyber, et la première réponse.
+async fn socket(s: &St, cookie: &str) -> (tokio::io::DuplexStream, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (mut page, station) = tokio::io::duplex(64 * 1024);
+    let header = StreamHeader::new(E2E, "c1", "82.1.2.3".parse().unwrap(), Some(s.name.clone()));
+    tokio::spawn(crate::relay::serve_http(station, crate::relay::router(s.st.s.clone()), header));
+    let text = format!("GET /ws HTTP/1.1\r\nhost: {0}\r\norigin: https://{0}\r\ncookie: {cookie}\r\nconnection: Upgrade\r\nupgrade: websocket\r\nsec-websocket-version: 13\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n", s.name);
+    page.write_all(text.as_bytes()).await.unwrap();
+    let mut buf = vec![0u8; 4096];
+    let n = tokio::time::timeout(Duration::from_secs(5), page.read(&mut buf)).await.unwrap().unwrap();
+    (page, String::from_utf8_lossy(&buf[..n]).into_owned())
+}
+
+/// Fermé par la Station, vite.
+async fn closed(page: &mut tokio::io::DuplexStream) -> bool {
+    let mut rest = Vec::new();
+    tokio::time::timeout(Duration::from_secs(3), tokio::io::AsyncReadExt::read_to_end(page, &mut rest)).await.is_ok()
+}
+
+impl St {
+    /// Le bureau ouvert : le nom chez Kyber.
+    async fn desk(&self, cookie: &str) -> String {
+        let r = self.post("/api/ecran/prepare", cookie, PREPARE).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        r.json()["kyber_token"]["user"].as_str().unwrap().to_string()
+    }
+
+    fn user_of(&self, cookie: &str) -> String {
+        self.screens.with(&self.id_of(cookie), |x| x.kyber_user.clone()).unwrap()
+    }
+
+    fn share_a_screen(&self) {
+        let display = crate::share::ShareDisplay { id: 1, index: 1, width: 1920, height: 1080, refresh: 60, name: "E1".into() };
+        self.share.open(crate::share::Origin::Local, display).unwrap();
+    }
+}
+
+/// Kyber n'ouvre qu'avec un jeton : la Station pose celui du moment, et rien de ce que la page envoie n'y arrive.
+#[tokio::test]
+async fn la_station_presente_le_jeton_du_moment() {
+    let s = station();
+    let kyber = fake_kyber(&s.st).await;
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session, Right::Share], &mut phone).await;
+    let user = s.desk(&cookie).await;
+    let other = crate::kyber_proxy::jwt("cle-de-test", "max", 120);
+    for path in ["/session/login", "/session/renew"] {
+        for sent in [None, Some(format!("Bearer {other}")), Some("Basic bWF4Om1heA==".into())] {
+            let mut a = s.ask(Method::POST, path, &[&cookie], "{}");
+            if let Some(sent) = &sent {
+                a.extra.insert(header::AUTHORIZATION, sent.parse().unwrap());
+            }
+            assert_eq!(s.send(a).await.status, StatusCode::OK, "{path} {sent:?}");
+        }
+    }
+    assert_eq!(*kyber.signed.lock().unwrap(), vec![user.clone(); 6]);
+    // Pendant qu'un premier bureau se prépare, l'occupant d'avant est encore là : pas de jeton.
+    s.change(&cookie, |x| (x.doing, x.token_until) = (Doing::Preparing, 0));
+    assert_eq!(s.post("/session/login", &cookie, "{}").await.status, StatusCode::FORBIDDEN);
+    s.change(&cookie, |x| x.doing = Doing::Desktop);
+    s.post("/api/ecran/end", &cookie, "{}").await;
+    // Une place dans un partage : le jeton de l'invité, avec son rôle.
+    s.share_a_screen();
+    assert_eq!(s.post("/api/ecran/join", &cookie, "{}").await.status, StatusCode::OK);
+    assert_eq!(s.post("/session/login", &cookie, "{}").await.status, StatusCode::OK);
+    assert_eq!(kyber.signed.lock().unwrap().last(), Some(&s.share.guests()[0].kyber_user()));
+}
+
+/// Rendre le bureau ferme ses connexions, coupe son nom chez Kyber, et le suivant en a un autre.
+#[tokio::test]
+async fn chaque_fin_de_bureau_ferme_et_change_de_nom() {
+    type Change = fn(&St, &str);
+    let ends: [(&str, Change); 4] = [
+        ("rendu par la page", |_, _| ()),
+        ("plus de signe de l'app", |s, _| s.activity.drop_live(Msg::new("events.noSignal"))),
+        ("Admin demande la fin, la page ne répond pas", |s, c| {
+            assert!(s.activity.request_end());
+            tick(s);
+            s.change(c, |x| x.asked_out = Some(ago(LEAVE_WITHIN)));
+        }),
+        ("la préparation suivante échoue", |s, _| s.activity.drop_live(Msg::new("events.noSignal"))),
+    ];
+    for (n, (what, change)) in ends.into_iter().enumerate() {
+        let s = station();
+        let mut kyber = fake_kyber(&s.st).await;
+        let mut phone = s.phone();
+        s.add(&phone, Some("lea"), Usage::Screen, true);
+        let cookie = s.open("lea", "nav1", &[Right::Session, Right::View], &mut phone).await;
+        let user = s.desk(&cookie).await;
+        assert_eq!(s.user_of(&cookie), user);
+        let (mut page, answer) = socket(&s, &cookie).await;
+        assert!(answer.starts_with("HTTP/1.1 101"), "{answer}");
+        change(&s, &cookie);
+        match n {
+            0 => assert_eq!(s.post("/api/ecran/end", &cookie, "{}").await.status, StatusCode::OK),
+            3 => {
+                crate::rights_tests::lend_to(&s, "Max");
+                // Le refus d'avant toute préparation ne change rien ; la veille voit que le bureau est fini.
+                assert_eq!(s.post("/api/ecran/prepare", &cookie, PREPARE).await.code(), "lent");
+                settle(&s).await;
+            }
+            _ => settle(&s).await,
+        }
+        assert!(closed(&mut page).await, "{what} : la connexion tient encore");
+        assert_eq!(kyber.closed().await.0, user, "{what}");
+        assert_ne!(s.user_of(&cookie), user, "{what} : le même nom");
+        assert!(s.activity.live().is_none(), "{what}");
+        // La session reste, sans rien qui joigne Kyber ; le jeton d'avant est refusé, le bureau suivant s'ouvre.
+        assert_eq!(s.get("/api/ecran/session", &cookie).await.status, StatusCode::OK, "{what}");
+        assert_eq!(s.post("/session/login", &cookie, "{}").await.status, StatusCode::FORBIDDEN, "{what}");
+        if n < 3 {
+            assert_ne!(s.desk(&cookie).await, user);
+            assert_eq!(s.post("/session/login", &cookie, "{}").await.status, StatusCode::OK, "{what}");
+        }
+    }
+}
+
+/// Le droit baisse après un bureau rendu, et quelqu'un d'autre s'installe : rien d'avant ne reste ouvert.
+#[tokio::test]
+async fn rien_du_bureau_ne_reste_a_qui_regarde() {
+    let s = station();
+    let mut kyber = fake_kyber(&s.st).await;
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    let user = s.desk(&cookie).await;
+    let (mut page, _) = socket(&s, &cookie).await;
+    s.post("/api/ecran/end", &cookie, "{}").await;
+    assert_eq!(kyber.closed().await.0, user);
+    let id = s.id_of(&cookie);
+    let ask = ScreenAsk { id: id.clone(), account: "lea".into(), browser: "nav1".into() };
+    let token = screen::sign(&s.signer, &s.claims("lea", "nav1", Aim::Continue, &[Right::View], &id));
+    renewed(&s, &ask, Some(&token)).await;
+    s.share_a_screen();
+    let r = s.post("/api/ecran/watch", &cookie, "{}").await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert!(closed(&mut page).await);
+    let me = s.screens.me(cookie.split_once('=').unwrap().1).unwrap();
+    // Et rendre la place ferme aussi ses connexions.
+    s.post("/api/ecran/end", &cookie, "{}").await;
+    tokio::time::timeout(Duration::from_secs(1), me.ended()).await.expect("la place aussi");
+}
+
+/// Un compte venu seulement par un navigateur se bloque en entier depuis la liste des navigateurs, et se débloque de même.
+#[tokio::test]
+async fn un_compte_se_bloque_depuis_ses_navigateurs() {
+    let s = station();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    assert!(s.accounts.entries().is_empty(), "un navigateur ne compte pas parmi les apps du compte");
+    let admin = format!("{}={}", crate::auth::COOKIE, s.auth.open_session());
+    let block = |body: Value| {
+        let mut a = s.ask(Method::POST, "/api/relay/screen/block", &[&admin], body);
+        a.kind = None;
+        s.send(a)
+    };
+    assert_eq!(block(json!({ "account": "max", "blocked": true, "whole": true })).await.status, StatusCode::NOT_FOUND);
+    let r = block(json!({ "account": "lea", "blocked": true, "whole": true })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    assert_eq!(r.json()["screen"]["browsers"][0]["account_blocked"], true);
+    settle(&s).await;
+    s.ended(&cookie, "closed_here").await;
+    // Un autre navigateur, et les apps du compte.
+    assert_eq!(s.begin("lea", "nav2", &[Right::Session]).await.code(), "blocked");
+    let app = crate::accounts::token_headers(&s, &s.signer, "lea", "ipad", &[Right::Session]);
+    let mut a = s.ask(Method::GET, "/api/stream/info", &[], "");
+    (a.kind, a.extra) = (Some(StreamKind::AdminTls), app.clone());
+    assert_eq!(s.send(a).await.code(), "blocked");
+    assert_eq!(block(json!({ "account": "lea", "blocked": false, "whole": true })).await.status, StatusCode::OK);
+    assert_eq!(s.begin("lea", "nav1", &[Right::Session]).await.status, StatusCode::OK);
+    // Un seul navigateur : l'autre reste.
+    assert_eq!(block(json!({ "account": "lea", "browser": "nav1", "blocked": true })).await.status, StatusCode::OK);
+    assert_eq!(s.begin("lea", "nav1", &[Right::Session]).await.code(), "blocked");
+    assert_eq!(s.begin("lea", "nav2", &[Right::Session]).await.status, StatusCode::OK);
+}
+
+/// Seul ce que la personne touche repousse la fin des 30 minutes.
+#[tokio::test]
+async fn ouvrir_n_est_pas_un_geste() {
+    let s = station();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    s.share_a_screen();
+    let cookie = s.open("lea", "nav1", &[Right::Session, Right::View, Right::Share], &mut phone).await;
+    s.change(&cookie, |x| x.touched = ago(Duration::from_secs(29 * 60)));
+    for path in ["/api/ecran/watch", "/api/ecran/join", "/api/ecran/prepare"] {
+        s.post(path, &cookie, PREPARE).await;
+        s.post("/api/ecran/end", &cookie, "{}").await;
+        let left = s.post("/api/ecran/beat", &cookie, r#"{"idle":{"ms":1740000}}"#).await.json()["idle_in"].as_u64().unwrap();
+        assert!(left <= 60, "{path} : encore {left} s");
+    }
+    let left = s.post("/api/ecran/beat", &cookie, r#"{"idle":{"ms":0}}"#).await.json()["idle_in"].as_u64().unwrap();
+    assert!(left > 29 * 60, "toucher, si");
+}
+
+/// Une clé déjà connue n'est jamais remplacée par un ajout, et le code montré est celui qu'Admin affiche.
+#[tokio::test]
+async fn un_ajout_ne_remplace_jamais_une_cle() {
+    let s = station();
+    let (lea, admin) = (s.phone(), s.phone());
+    let id = s.add(&lea, Some("lea"), Usage::Screen, true);
+    s.add(&admin, Some("lea"), Usage::Admin, true);
+    let keys = &s.accounts.remote_keys;
+    let add = |phone: Authenticator, usage: Usage| {
+        let s = &s;
+        async move {
+            let code = keys.new_enroll(Target { person: Some(s.person("max")), usage });
+            let o = s.post("/api/login/key/add/options", "", json!({ "code": code })).await.json();
+            let (client, object) = phone.create(o["challenge"].as_str().unwrap());
+            s.post("/api/login/key/add", "", json!({ "code": code, "client_data": remote_keys::b64(&client), "attestation": remote_keys::b64(&object) })).await
+        }
+    };
+    for known in [&lea, &admin] {
+        for usage in [Usage::Screen, Usage::Admin] {
+            let mut same = s.phone();
+            same.credential = known.credential.clone();
+            assert_eq!(add(same, usage).await.code(), "invalid");
+        }
+    }
+    assert_eq!((s.screens.keys.ids_of("lea", &s.name), s.screens.keys.ids_of("max", &s.name).len()), (vec![id], 0));
+    let r = add(s.phone(), Usage::Screen).await;
+    let shown = r.json()["code"].as_str().unwrap().to_string();
+    let waiting = view(&s)["keys"].as_array().unwrap().iter().find(|k| k["confirmed"] == false).cloned().unwrap();
+    assert_eq!((waiting["code"].as_str(), waiting["person"].as_str()), (Some(shown.as_str()), Some("max")));
+}
+
+/// Les routes d'Admin, avec une session d'écran et le cookie d'Admin de cette Station, par chaque voie du relais.
+#[tokio::test]
+async fn la_session_d_ecran_n_ajoute_rien_a_admin() {
+    let s = station();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    let admin = format!("{}={}", crate::auth::COOKIE, s.auth.open_session());
+    for r in ROUTES.iter().filter(|r| matches!(r.need, Need::Admin | Need::Settings | Need::Station)) {
+        let path = crate::routes::tests::sample(r.path);
+        for kind in [E2E, StreamKind::AdminHttp, StreamKind::AdminTls] {
+            let mut a = s.ask(r.method.clone(), &path, &[&cookie, &admin], "{}");
+            a.kind = Some(kind);
+            let got = s.send(a).await;
+            assert!(!got.status.is_success(), "{} {path} {kind:?} : {}", r.method, got.status);
+        }
+    }
+}
+
+/// Une autre origine, un autre site, ou un chemin écrit autrement.
+#[tokio::test]
+async fn origines_et_chemins_voisins() {
+    let s = station();
+    let _kyber = fake_kyber(&s.st).await;
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    let n = &s.name;
+    for origin in ["https://share.kybernow.app".to_string(), "null".into(), format!("http://{n}"), format!("https://{n}:443"), format!("https://{n}.exemple.org"), format!("https://x.{n}")] {
+        let mut a = s.ask(Method::POST, "/api/ecran/prepare", &[&cookie], PREPARE);
+        a.origin = Some(origin.clone());
+        assert!(!s.send(a).await.status.is_success(), "{origin}");
+    }
+    for site in ["same-site", "cross-site", "none"] {
+        let mut a = s.ask(Method::POST, "/api/ecran/prepare", &[&cookie], PREPARE);
+        a.extra.insert("sec-fetch-site", site.parse().unwrap());
+        assert!(!s.send(a).await.status.is_success(), "{site}");
+    }
+    for path in ["/api/ecran/../status", "/api/ecran/%2e%2e/status", "//api/status", "/link/../api/status", "/link/..%2fapi/status", "/API/status", "/api/ecran/session/../../status", "/session/../api/status"] {
+        let v = s.get(path, &cookie).await.json();
+        assert!(v["service"].is_null() && v["version"].is_null(), "{path}");
+    }
+}
+
+/// La clé retirée, le navigateur bloqué ou l'accès coupé entre la demande et la réponse : rien ne reste ouvert.
+#[tokio::test]
+async fn un_retrait_pendant_l_ouverture_l_arrete() {
+    for what in 0..3 {
+        let s = station();
+        let mut phone = s.phone();
+        let id = s.add(&phone, Some("lea"), Usage::Screen, true);
+        s.screens.keys.note_browser("nav1", "lea", "lea", "nav");
+        let begun = s.begin("lea", "nav1", &[Right::Session]).await;
+        match what {
+            0 => drop(s.screens.keys.remove(&id)),
+            1 => drop(s.screens.keys.block_browser("nav1", "lea", true)),
+            _ => s.settings.lock().unwrap().relay.remote_access = false,
+        }
+        s.key(&begun, &mut phone, &[]).await;
+        settle(&s).await;
+        assert!(s.screens.sessions.lock().unwrap().is_empty(), "cas {what}");
+    }
+}
+
+/// Vingt bonnes réponses en même temps : une seule session.
+#[tokio::test(flavor = "multi_thread")]
+async fn une_ouverture_une_session() {
+    let s = Arc::new(station());
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let begun = s.begin("lea", "nav1", &[Right::Session]).await;
+    let (challenge, opening) = (begun.json()["challenge"].as_str().unwrap().to_string(), begun.cookie(OPENING_COOKIE).unwrap());
+    let b64 = remote_keys::b64;
+    let mut all = tokio::task::JoinSet::new();
+    for _ in 0..20 {
+        let a = phone.get(&challenge);
+        let body = json!({ "id": b64(&a.credential), "client_data": b64(&a.client_data), "authenticator": b64(&a.authenticator), "signature": b64(&a.signature), "user": "" });
+        let (s, opening) = (s.clone(), opening.clone());
+        all.spawn(async move { s.send(s.ask(Method::POST, "/api/login/ecran/cle", &[&opening], body)).await.status.is_success() });
+    }
+    assert_eq!(all.join_all().await.into_iter().filter(|ok| *ok).count(), 1);
+    assert_eq!(s.screens.sessions.lock().unwrap().len(), 1);
+}
+
+/// Chaque raison décidée ici ferme aussi le WebSocket, tout de suite.
+#[tokio::test]
+async fn chaque_coupure_d_ici_ferme_le_websocket() {
+    for what in 0..5 {
+        let s = station();
+        let _kyber = fake_kyber(&s.st).await;
+        let mut phone = s.phone();
+        let id = s.add(&phone, Some("lea"), Usage::Screen, true);
+        let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+        s.desk(&cookie).await;
+        let (mut page, answer) = socket(&s, &cookie).await;
+        assert!(answer.starts_with("HTTP/1.1 101"));
+        match what {
+            0 => drop(s.screens.keys.remove(&id)),
+            1 => drop(s.screens.keys.block_browser("nav1", "lea", true)),
+            2 => s.settings.lock().unwrap().relay.remote_access = false,
+            3 => drop(s.screens.keys.suspend("foreign", &["ab".into()])),
+            _ => crate::accounts::detach(&s).unwrap(),
+        }
+        tick(&s);
+        assert!(closed(&mut page).await, "cas {what}");
+    }
+}
+
+/// Face à un vrai Kyber (docs/ouvrir-dans-le-navigateur.md, « Essais ») : ouvrir, prolonger, recevoir ses
+/// messages, rendre le bureau, rouvrir. `KYBERNOW_KYBER_ADDR`, `KYBERNOW_KYBER_FINGERPRINT` et la clé de ses
+/// jetons dans `KYBERNOW_KYBER_KEY`. Aucune image n'est demandée.
+#[tokio::test]
+#[ignore = "demande un vrai Kyber"]
+async fn avec_un_vrai_kyber() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let secret = std::env::var("KYBERNOW_KYBER_KEY").expect("KYBERNOW_KYBER_KEY").trim().to_string();
+    let s = station();
+    s.kyber.set_jwt_secret(&secret).unwrap();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    let kyber_cookie = |r: &Answer| r.headers.get_all(header::SET_COOKIE).iter().map(|c| c.to_str().unwrap().split(';').next().unwrap().to_string()).collect::<Vec<_>>().join("; ");
+    let there = || async { crate::rights::kyber_sessions(&s).await.expect("ses sessions").into_iter().map(|(user, _)| user).collect::<Vec<_>>() };
+    let mut before = String::new();
+    for turn in 0..2 {
+        let user = s.desk(&cookie).await;
+        assert_ne!(user, before);
+        // Ouvrir : Kyber accepte le jeton posé par la Station.
+        let r = s.post("/session/login", &cookie, "{}").await;
+        assert_eq!(r.status, StatusCode::OK, "tour {turn} : {}", r.body);
+        let jar = format!("{cookie}; {}", kyber_cookie(&r));
+        assert!(there().await.contains(&user));
+        // Prolonger, avec la session que Kyber vient de donner.
+        let renewed = s.send(s.ask(Method::POST, "/session/renew", &[&jar], "{}")).await;
+        assert_eq!(renewed.status, StatusCode::OK, "tour {turn} : {}", renewed.body);
+        // Le WebSocket de contrôle, avec son jeton à usage unique : la liste des écrans arrive.
+        let (mut page, answer) = socket(&s, &jar).await;
+        assert!(answer.starts_with("HTTP/1.1 101"), "{answer}");
+        let text = json!({ "token": r.json()["websocket"] }).to_string();
+        let mut frame = vec![0x81, 0x80 | 126, (text.len() >> 8) as u8, text.len() as u8, 0, 0, 0, 0];
+        assert!((126..65536).contains(&text.len()));
+        frame.extend_from_slice(text.as_bytes());
+        page.write_all(&frame).await.unwrap();
+        let listed = async {
+            let (mut got, mut buf) = (String::new(), vec![0u8; 16 * 1024]);
+            while !got.contains("isplay") {
+                let n = page.read(&mut buf).await.unwrap();
+                assert!(n > 0, "fermé : {got}");
+                got.push_str(&String::from_utf8_lossy(&buf[..n]));
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), listed).await.expect("pas de liste des écrans");
+        // Rendu : la page est coupée, Kyber ne connaît plus ce nom, et refuse le jeton encore valable.
+        let old = crate::kyber_proxy::jwt(&secret, &user, 60);
+        assert_eq!(s.post("/api/ecran/end", &cookie, "{}").await.status, StatusCode::OK);
+        assert!(closed(&mut page).await);
+        let gone = async { while there().await.contains(&user) { tokio::time::sleep(Duration::from_millis(100)).await } };
+        tokio::time::timeout(Duration::from_secs(5), gone).await.expect("Kyber le connaît encore");
+        assert_eq!(crate::kyber_proxy::login_for_tests(&s, &old).await, StatusCode::UNAUTHORIZED);
+        assert_eq!(s.send(s.ask(Method::POST, "/session/renew", &[&jar], "{}")).await.status, StatusCode::FORBIDDEN);
+        before = user;
     }
 }

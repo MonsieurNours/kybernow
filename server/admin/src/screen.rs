@@ -8,8 +8,11 @@
 //! `/api/ecran/*`, la page `/link/` et le passage vers Kyber.
 //!
 //! - **De bout en bout seulement** (`browser_tls`, sur le nom de la Station).
-//! - **Une session, un compte de Kyber** ([`KYBER_USER`]) : la couper ne
-//!   touche ni l'app, ni un autre navigateur du même compte.
+//! - **Un nom chez Kyber par bureau ouvert** ([`KYBER_USER`]) : le couper ne
+//!   touche ni l'app, ni un autre navigateur du même compte. Rendu, le bureau
+//!   ferme ses connexions et ce nom ne sert plus.
+//! - **Kyber ne lit que la Station** : elle pose elle-même le jeton du moment,
+//!   la page n'en présente aucun ([`kyber_token`]).
 //! - **Elle finit d'ici** : [`tick`], chaque seconde, relit tout ce dont elle
 //!   dépend (réglages, clé, blocages, suspension, durées) et redemande au
 //!   relais, toutes les 30 secondes, si l'accès vaut encore.
@@ -68,6 +71,8 @@ const RENEW_WITHIN: Duration = Duration::from_secs(2 * 60);
 /// Kyber n'a pas coupé une session : nouvel essai ; coupée, le refus se redit (Kyber a pu redémarrer).
 const CUT_RETRY: Duration = Duration::from_secs(5);
 const CUT_AGAIN: Duration = Duration::from_secs(60);
+/// La page a ce temps pour rendre le bureau quand on le lui demande ; ensuite, la Station le reprend.
+const LEAVE_WITHIN: Duration = Duration::from_secs(10);
 /// Pourquoi une session a fini se dit encore pendant ce temps.
 const ENDED_FOR: Duration = Duration::from_secs(10 * 60);
 /// Le certificat est voulu ce temps après la demande d'une première clé.
@@ -158,8 +163,10 @@ struct Session {
     touched: Instant,
     renewed: Instant,
     doing: Doing,
-    /// Échéance du dernier jeton de Kyber donné (secondes Unix).
+    /// Échéance du dernier jeton de Kyber donné à ce nom (secondes Unix) ; zéro : aucun.
     token_until: u64,
+    /// Depuis quand Admin, ou un autre appareil, demande que le bureau soit rendu.
+    asked_out: Option<Instant>,
     /// `true` : ses connexions relayées vers Kyber se ferment.
     closed: watch::Sender<bool>,
 }
@@ -243,6 +250,11 @@ pub struct Screens {
 
 /// Le relais, la Station et les clés épinglées d'un vérificateur.
 type Pinned = (String, String, Vec<kybernow_tunnel::access::PublicKey>);
+
+/// Un nom neuf chez Kyber : un par bureau ouvert, jamais repris.
+fn kyber_name() -> String {
+    format!("{KYBER_USER}{}", kybernow_tunnel::id::base32_lower(&rand::random::<[u8; 10]>()))
+}
 
 fn digest(cookie: &str) -> String {
     hex::encode(ring::digest::digest(&ring::digest::SHA256, cookie.as_bytes()))
@@ -331,13 +343,14 @@ impl Screens {
             rights: claims.rights.clone(),
             key,
             rp: rp.into(),
-            kyber_user: format!("{KYBER_USER}{}", kybernow_tunnel::id::base32_lower(&rand::random::<[u8; 10]>())),
+            kyber_user: kyber_name(),
             opened: now,
             beat: now,
             touched: now,
             renewed: now,
             doing: Doing::Nothing,
             token_until: 0,
+            asked_out: None,
             closed: watch::channel(false).0,
         };
         let me = session.me();
@@ -354,14 +367,40 @@ impl Screens {
         self.with(id, |_| ()).is_some()
     }
 
-    /// Un jeton de Kyber neuf pour cette session ; `None` : elle a fini.
+    /// Un jeton de Kyber neuf pour le bureau de cette session ; `None` : il n'est pas ouvert. Pendant qu'il
+    /// se prépare, l'occupant d'avant est encore là : seul un bureau déjà ouvert sous ce nom continue.
     fn token(&self, s: &AppState, id: &str) -> Option<Value> {
         let secret = s.kyber.jwt_secret()?;
         let lifetime = crate::accounts::KYBER_TOKEN_LIFETIME;
         self.with(id, |x| {
+            if !(x.doing == Doing::Desktop || (x.doing == Doing::Preparing && x.token_until > 0)) {
+                return None;
+            }
             x.token_until = now_secs() + lifetime as u64;
-            json!({ "token": crate::kyber_proxy::jwt(&secret, &x.kyber_user, lifetime), "user": x.kyber_user, "expires": lifetime })
-        })
+            Some(json!({ "token": crate::kyber_proxy::jwt(&secret, &x.kyber_user, lifetime), "user": x.kyber_user, "expires": lifetime }))
+        })?
+    }
+
+    /// Coupe ce nom chez Kyber, et le lui fait refuser tant que son dernier jeton vaut.
+    fn cut(&self, user: String, token_until: u64) {
+        if token_until > 0 {
+            self.cuts.lock().unwrap().insert(user, Cut { until: token_until + CLOCK_SKEW_SECS, done: false, tried: None });
+        }
+    }
+
+    /// Le bureau, ou la place, est rendu et la session reste : ses connexions vers Kyber se ferment, le nom
+    /// sous lequel elles étaient ouvertes ne sert plus, un neuf le remplace. Rend la session d'avant ; ce qui
+    /// reste à couper suit dans [`release`].
+    fn stand_down(&self, id: &str) -> Option<Me> {
+        let (before, user, token_until) = self.with(id, |x| {
+            let before = x.me();
+            x.closed.send_replace(true);
+            x.closed = watch::channel(false).0;
+            (x.doing, x.asked_out) = (Doing::Nothing, None);
+            (before, std::mem::replace(&mut x.kyber_user, kyber_name()), std::mem::take(&mut x.token_until))
+        })?;
+        self.cut(user, token_until);
+        Some(before)
     }
 
     /// Le vérificateur des jetons d'écran, refait quand le rattachement change.
@@ -527,10 +566,7 @@ fn close(s: &AppState, id: &str, why: End) -> Option<Closed> {
         _ => None,
     };
     tracing::info!("écran : session de {} finie ({})", session.browser_name, why.code());
-    if session.token_until > 0 {
-        let cut = Cut { until: session.token_until + CLOCK_SKEW_SECS, done: false, tried: None };
-        s.screens.cuts.lock().unwrap().insert(session.kyber_user.clone(), cut);
-    }
+    s.screens.cut(session.kyber_user.clone(), session.token_until);
     if !matches!(why, End::Left | End::Silent) {
         s.activity.event("info", Msg::new("events.screenEnded").with("name", session.me().device().name).with_msg("reason", why.msg()));
     }
@@ -661,17 +697,17 @@ pub fn tick(s: &AppState) {
 }
 
 fn close_due(s: &AppState) -> Vec<Closed> {
-    let list: Vec<(String, Option<End>)> = {
+    let list: Vec<(String, Option<End>, bool)> = {
         let sessions = s.screens.sessions.lock().unwrap();
         let facts: Vec<_> = sessions
             .values()
             .map(|x| {
-                let holds = (x.doing == Doing::Desktop).then(|| x.kyber_user.clone());
+                let holds = (x.doing == Doing::Desktop).then(|| (x.kyber_user.clone(), x.asked_out));
                 (x.id.clone(), x.account.clone(), x.browser.clone(), x.key.clone(), x.rp.clone(), x.opened.elapsed(), x.touched.elapsed(), x.beat.elapsed(), x.renewed.elapsed(), holds)
             })
             .collect();
         drop(sessions);
-        let live = s.activity.live().map(|l| l.user);
+        let live = s.activity.live();
         let possible = possible(s).map_err(|(code, _)| code);
         let name = remote_keys::e2e_name(s);
         facts
@@ -685,18 +721,34 @@ fn close_due(s: &AppState) -> Vec<Closed> {
                     // Un autre nom : un autre relais, ou une autre zone.
                     Ok(()) if name.as_ref().is_some_and(|n| *n != rp) => Some(End::Here),
                     // Un autre appareil a pris la main et tient l'écran.
-                    Ok(()) if holds.as_ref().is_some_and(|me| live.as_ref().is_some_and(|l| l != me)) => Some(End::Replaced),
+                    Ok(()) if holds.as_ref().is_some_and(|(me, _)| live.as_ref().is_some_and(|l| l.user != *me)) => Some(End::Replaced),
                     Ok(()) if opened >= LONGEST => Some(End::TooLong),
                     Ok(()) if touched >= IDLE => Some(End::Idle),
                     Ok(()) if beat >= SILENT => Some(End::Silent),
                     Ok(()) if renewed >= RENEW_WITHIN => Some(End::RelayLost),
                     Ok(()) => None,
                 };
-                (id, why)
+                let over = holds.filter(|_| why.is_none()).is_some_and(|(_, asked)| over(s, live.as_ref(), &id, asked));
+                (id, why, over)
             })
             .collect()
     };
-    list.into_iter().filter_map(|(id, why)| close(s, &id, why?)).collect()
+    let gone = |(id, why, over): (String, Option<End>, bool)| match why {
+        Some(why) => close(s, &id, why),
+        None if over => s.screens.stand_down(&id).map(|me| Closed { me, guest: None }),
+        None => None,
+    };
+    list.into_iter().filter_map(gone).collect()
+}
+
+/// Le bureau que cette session tenait est-il fini sans qu'elle l'ait rendu ? Admin ne la voit plus en
+/// session (l'onglet s'est tu), ou on lui demande de finir depuis [`LEAVE_WITHIN`].
+fn over(s: &AppState, live: Option<&crate::activity::Live>, id: &str, asked: Option<Instant>) -> bool {
+    let Some(live) = live else { return true };
+    if live.end_requested != asked.is_some() {
+        s.screens.with(id, |x| x.asked_out = live.end_requested.then(Instant::now));
+    }
+    live.end_requested && asked.is_some_and(|t| t.elapsed() >= LEAVE_WITHIN)
 }
 
 /// Redemande au relais, toutes les 30 secondes et en une fois, si chaque accès vaut encore.
@@ -1115,7 +1167,7 @@ fn right_or_refuse(me: &Me, right: Right) -> Result<(), Response> {
     if allows(&me.rights, right) { Ok(()) } else { Err(crate::accounts::Denied::Right(right).response()) }
 }
 
-/// Rend la place que la session avait dans un partage.
+/// Rend la place que la session avait dans un partage ; ses connexions vers Kyber tombent avec elle.
 async fn give_seat_back(s: &AppState, me: &Me) {
     let seat = s.screens.with(&me.id, |x| match std::mem::replace(&mut x.doing, Doing::Nothing) {
         Doing::Seat(guest, _) => Some(guest),
@@ -1125,7 +1177,17 @@ async fn give_seat_back(s: &AppState, me: &Me) {
         }
     });
     if let Some(Some(guest)) = seat {
+        s.screens.stand_down(&me.id);
         let _ = crate::share_api::remove_guest(s, &guest).await;
+    }
+}
+
+/// Ce que la Station présente à Kyber pour cette session, à la place de la page : le jeton du moment, du
+/// bureau ou de sa place dans un partage. `None` : elle n'a ni l'un ni l'autre.
+pub fn kyber_token(s: &AppState, me: &Me) -> Option<String> {
+    match seat_of(s, me) {
+        Some(guest) => crate::share_api::token_of(s, &guest),
+        None => s.screens.token(s, &me.id)?["token"].as_str().map(str::to_owned),
     }
 }
 
@@ -1141,34 +1203,50 @@ pub async fn prepare(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<S
         return r;
     }
     give_seat_back(&s, &me).await;
-    s.screens.with(&me.id, |x| {
-        x.doing = Doing::Preparing;
-        (x.beat, x.touched) = (Instant::now(), Instant::now());
+    // Ouvrir n'est pas un geste sur l'écran : les 30 minutes sans rien toucher continuent. La session est
+    // relue : son nom chez Kyber a pu changer avec la place rendue.
+    let started = s.screens.with(&me.id, |x| {
+        (x.doing, x.beat) = (Doing::Preparing, Instant::now());
+        x.me()
     });
+    let Some(me) = started else { return refuse(StatusCode::UNAUTHORIZED, "ended", Msg::new("screen.end")) };
     let answer = crate::api::prepare_screen(&s, peer, headers, via, &me, agreed.as_deref(), body).await;
-    // Finie pendant la préparation : ce qui vient d'être préparé est rendu.
-    if !s.screens.alive(&me.id) {
+    // Finie, ou le bureau rendu, pendant la préparation : ce qui vient d'être préparé est rendu.
+    if s.screens.with(&me.id, |x| x.kyber_user == me.kyber_user && x.doing != Doing::Nothing) != Some(true) {
         give_back(&s, &me).await;
-        return refuse(StatusCode::UNAUTHORIZED, "ended", Msg::new("screen.end"));
+        let status = if s.screens.alive(&me.id) { StatusCode::CONFLICT } else { StatusCode::UNAUTHORIZED };
+        return refuse(status, "ended", Msg::new("screen.end"));
+    }
+    let holds = s.activity.live().is_some_and(|l| l.user == me.kyber_user);
+    if holds {
+        s.screens.with(&me.id, |x| (x.doing, x.beat) = (Doing::Desktop, Instant::now()));
     }
     match answer {
         Ok(mut v) => match s.screens.token(&s, &me.id) {
             Some(token) => {
-                s.screens.with(&me.id, |x| {
-                    x.doing = Doing::Desktop;
-                    x.beat = Instant::now();
-                });
                 v["kyber_token"] = token;
                 (no_store(), Json(v)).into_response()
             }
-            None => refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable", Msg::new("api.noTokenKey")),
+            None => {
+                give_desk_back(&s, &me).await;
+                refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable", Msg::new("api.noTokenKey"))
+            }
         },
         Err(r) => {
-            let still = s.activity.live().is_some_and(|l| l.user == me.kyber_user);
-            s.screens.with(&me.id, |x| x.doing = if still { Doing::Desktop } else { Doing::Nothing });
+            // Le bureau d'avant, s'il y en avait un, n'est plus à elle.
+            if !holds {
+                give_desk_back(&s, &me).await;
+            }
             r
         }
     }
+}
+
+/// Le bureau est rendu, la session reste : connexions fermées d'abord, puis l'écran et le son, et Kyber à part.
+async fn give_desk_back(s: &AppState, me: &Me) {
+    s.screens.stand_down(&me.id);
+    release_soon(s, Vec::new());
+    give_back(s, me).await;
 }
 
 #[derive(Deserialize, Default)]
@@ -1213,10 +1291,11 @@ pub async fn stop(State(s): State<AppState>, me: Option<axum::Extension<Me>>, he
         Err(r) => return r,
     };
     give_seat_back(&s, &me).await;
+    // Ses connexions d'abord : la page ne tient plus rien, même si Kyber ne répond pas.
+    s.screens.stand_down(&me.id);
+    release_soon(&s, Vec::new());
     let latency = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["latency_ms"].as_f64());
-    let ended = crate::api::end_stream(&s, &me.kyber_user, Some(me.device().id), latency).await;
-    s.screens.with(&me.id, |x| x.doing = Doing::Nothing);
-    match ended {
+    match crate::api::end_stream(&s, &me.kyber_user, Some(me.device().id), latency).await {
         Ok(v) => (no_store(), Json(v)).into_response(),
         Err(e) => e.into_response(),
     }
@@ -1252,8 +1331,8 @@ async fn sit(State(s): State<AppState>, me: Option<axum::Extension<Me>>, via: Op
     match seated {
         Ok((guest, res)) => {
             let kept = s.screens.with(&me.id, |x| {
-                x.doing = Doing::Seat(guest.clone(), right);
-                (x.beat, x.touched) = (Instant::now(), Instant::now());
+                // Prendre une place n'est pas un geste sur l'écran non plus.
+                (x.doing, x.beat) = (Doing::Seat(guest.clone(), right), Instant::now());
             });
             // Finie entre-temps : la place est rendue.
             if kept.is_none() {
@@ -1272,10 +1351,14 @@ async fn sit(State(s): State<AppState>, me: Option<axum::Extension<Me>>, via: Op
 pub struct ResumeBody {
     #[serde(default)]
     password: String,
+    /// Les numéros des certificats inconnus que la page a montrés (`screen.certificates` de `GET /api/relay`).
+    #[serde(default)]
+    certificates: Vec<String>,
 }
 
-/// `POST /api/relay/screen/resume {password}` (session d'Admin, sur place seulement) : l'ouverture reprend
-/// après une suspension. À part d'« Admin à distance ».
+/// `POST /api/relay/screen/resume {password, certificates}` (session d'Admin, sur place seulement) :
+/// l'ouverture reprend après une suspension. À part d'« Admin à distance ». Seuls les certificats que
+/// l'hôte a vus sont acceptés : un autre trouvé depuis, `409 changed`, et rien ne reprend.
 pub async fn resume(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, via: Option<axum::Extension<Via>>, Json(body): Json<ResumeBody>) -> Response {
     if let Err(r) = remote_keys::on_site(&s, via.is_some()).await {
         return r;
@@ -1283,12 +1366,13 @@ pub async fn resume(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<So
     if let Err(r) = remote_keys::password_again(&s, peer, body.password).await {
         return r;
     }
-    match s.screens.keys.resume() {
+    match s.screens.keys.resume(&body.certificates) {
         Ok(()) => {
             tracing::info!("écran : ouverture reprise sur place");
             s.activity.event("info", Msg::new("events.screenResumed"));
             Json(s.relay.status(&s)).into_response()
         }
+        Err(Refusal::Expired) => refuse(StatusCode::CONFLICT, "changed", Msg::new("screen.certificatesChanged")),
         Err(r) => refused(r),
     }
 }
@@ -1296,12 +1380,24 @@ pub async fn resume(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<So
 #[derive(Deserialize)]
 pub struct BlockBody {
     account: String,
+    #[serde(default)]
     browser: String,
     blocked: bool,
+    /// Tout le compte : ses navigateurs et ses apps, même s'il n'est venu que par un navigateur.
+    #[serde(default)]
+    whole: bool,
 }
 
-/// `POST /api/relay/screen/block {account, browser, blocked}` (session d'Admin) : un navigateur, et lui seul.
+/// `POST /api/relay/screen/block {account, browser, blocked, whole?}` (session d'Admin) : un navigateur, et
+/// lui seul, ou tout son compte.
 pub async fn block(State(s): State<AppState>, Json(body): Json<BlockBody>) -> Response {
+    if body.whole {
+        let Some(known) = s.screens.keys.browsers().into_iter().find(|b| b.account == body.account) else {
+            return refuse(StatusCode::NOT_FOUND, "unknown", Msg::new("remoteKey.unknown"));
+        };
+        crate::accounts::block_account(&s, &known.account, &known.person, body.blocked).await;
+        return Json(s.relay.status(&s)).into_response();
+    }
     match s.screens.keys.block_browser(&body.browser, &body.account, body.blocked) {
         Ok(true) => {
             tick(&s);
@@ -1319,10 +1415,11 @@ pub fn view(s: &AppState) -> Value {
         let open = s.screens.sessions.lock().unwrap();
         s.screens.keys.browsers().into_iter().map(|b| {
             let now = open.values().any(|x| x.browser == b.id && x.account == b.account);
-            json!({ "id": b.id, "account": b.account, "person": b.person, "name": b.name, "last": b.last, "blocked": b.blocked.is_some(), "open": now })
+            let whole = s.accounts.account_blocked(&b.account).is_some();
+            json!({ "id": b.id, "account": b.account, "person": b.person, "name": b.name, "last": b.last, "blocked": b.blocked.is_some(), "account_blocked": whole, "open": now })
         }).collect()
     };
-    json!({ "state": status(s).open, "suspended": s.screens.keys.suspended(), "keys": s.screens.keys.view(rp.as_deref()), "browsers": browsers })
+    json!({ "state": status(s).open, "suspended": s.screens.keys.suspended(), "certificates": s.screens.keys.foreign(), "keys": s.screens.keys.view(rp.as_deref()), "browsers": browsers })
 }
 
 // --- La page -------------------------------------------------------------------------

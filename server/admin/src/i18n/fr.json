@@ -408,7 +408,8 @@
     "endWatchOnly": "Vous pouvez maintenant seulement regarder cet ordinateur.",
     "endRelayLost": "Le relais ne répond plus.",
     "endHere": "L'accès a été coupé sur cet ordinateur.",
-    "endReplaced": "Un autre appareil a pris la main."
+    "endReplaced": "Un autre appareil a pris la main.",
+    "certificatesChanged": "Un autre certificat a été trouvé entre-temps : relisez la liste, puis recommencez."
   },
   "remoteKey": {
     "notSaved": "Le disque n'a pas gardé ce changement : réessayez.",
@@ -425,7 +426,7 @@
     "addTitle": "Ajouter une clé",
     "addText": "Cette clé est une passkey, gardée par cet appareil ou par votre trousseau. Cet ordinateur la demandera en plus de votre compte KyberNow quand vous l'ouvrirez de loin.",
     "addButton": "Ajouter la clé",
-    "added": "Clé ajoutée. Il reste à la confirmer dans Admin, sur place : elle servira ensuite.",
+    "added": "Clé ajoutée. Son code : {code}. Il reste à la confirmer dans Admin, sur place, où le même code s'affiche : elle servira ensuite.",
     "addExpired": "Ce lien a expiré ou a déjà servi : demandez-en un nouveau dans Admin, sur place.",
     "addFailed": "La clé n'a pas été ajoutée : réessayez.",
     "full": "Il y a déjà trop de clés sur cet ordinateur : retirez-en une dans Admin.",

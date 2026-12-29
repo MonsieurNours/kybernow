@@ -24,7 +24,7 @@
   /** Le mot de passe d'Admin, demandé avant le lien d'ajout ; jamais gardé. */
   let asking = $state(false)
   let password = $state('')
-  /** Ajoutées, pas encore confirmées : l'hôte vérifie l'appareil et l'heure. */
+  /** Ajoutées, pas encore confirmées : l'hôte vérifie pour qui, l'appareil, l'heure, et le code que cet appareil affiche. */
   const waiting = $derived((relay.screen?.keys ?? []).filter((k) => k.usage === 'admin' && !k.confirmed))
 
   async function add(e: SubmitEvent) {
@@ -73,7 +73,8 @@
   function line(k: NonNullable<RelayStatus['remote_keys']>[number]): string {
     let s = t('devices.away.keys.added', { device: k.name, date: dayOf(k.added) })
     if (k.used) s += t('devices.away.keys.used', { date: dayOf(k.used) })
-    if (!k.current) s += ` ${t('devices.away.keys.otherRelay')}`
+    if (k.detached) s += ` ${t('devices.away.keys.detached')}`
+    else if (!k.current) s += ` ${t('devices.away.keys.otherRelay')}`
     return s
   }
 </script>
@@ -85,7 +86,10 @@
     <ul>
       {#each waiting as k (k.id)}
         <li>
-          <span>{t('devices.away.keys.waiting', { device: k.name, time: hhmm(k.added) })}</span>
+          <span>
+            {t('devices.away.keys.waiting', { device: k.name, person: k.person || t('devices.away.keys.anyone'), time: hhmm(k.added) })}
+            {#if k.code}<b class="code">{t('devices.away.keys.code', { code: k.code })}</b>{/if}
+          </span>
           <span class="acts">
             <button type="button" class="primary small" disabled={busy || relay.via_relay} onclick={() => confirm(k.id)}>{t('devices.away.keys.confirm')}</button>
             <button type="button" class="ghost small" disabled={busy} onclick={() => remove(k.id)}>{t('devices.away.keys.remove')}</button>
@@ -160,6 +164,11 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+  }
+
+  .code {
+    display: block;
+    font-variant-numeric: tabular-nums;
   }
 
   .acts {

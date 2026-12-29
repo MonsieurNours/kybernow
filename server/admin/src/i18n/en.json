@@ -408,7 +408,8 @@
     "endWatchOnly": "You can now only watch this computer.",
     "endRelayLost": "The relay isn't answering any more.",
     "endHere": "Access was cut on this computer.",
-    "endReplaced": "Another device took over."
+    "endReplaced": "Another device took over.",
+    "certificatesChanged": "Another certificate was found in the meantime: read the list again, then start over."
   },
   "remoteKey": {
     "notSaved": "The disk didn't keep this change: try again.",
@@ -425,7 +426,7 @@
     "addTitle": "Add a key",
     "addText": "This key is a passkey, kept by this device or your keychain. This computer will ask for it, on top of your KyberNow account, when you open it from afar.",
     "addButton": "Add the key",
-    "added": "Key added. It still has to be confirmed in Admin, on site, before it can be used.",
+    "added": "Key added. Its code: {code}. It still has to be confirmed in Admin, on site, where the same code is shown, before it can be used.",
     "addExpired": "This link has expired or was already used: ask for a new one in Admin, on site.",
     "addFailed": "The key wasn't added: try again.",
     "full": "There are already too many keys on this computer: remove one in Admin.",

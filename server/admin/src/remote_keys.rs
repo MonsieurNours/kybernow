@@ -383,6 +383,12 @@ impl RemoteKeys {
         Ok((key, target))
     }
 
+    /// La Station est détachée : les liens d'ajout et les ouvertures en cours étaient pour d'autres comptes.
+    pub fn forget_pending(&self) {
+        self.enrolls.lock().unwrap().clear();
+        self.pending.lock().unwrap().clear();
+    }
+
     /// Garde une clé d'Admin à distance, confirmée sur place.
     pub fn keep(&self, key: Key) -> Result<(), Refusal> {
         let mut stored = self.stored.lock().unwrap();
@@ -695,13 +701,15 @@ pub async fn add(State(s): State<AppState>, via: Option<axum::Extension<Via>>, h
     let name = device_of(headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()).unwrap_or(""));
     let added = s.accounts.remote_keys.enroll_finish(body.code.trim(), &rp, &client, &object, &name).and_then(|(key, target)| {
         s.accounts.remote_keys.room(&target, &s.screens.keys)?;
-        s.screens.keys.hold(key.clone(), target).map(|()| key)
+        let shown = s.screens.keys.hold(key.clone(), target, &s.accounts.remote_keys.all_ids())?;
+        Ok((key, shown))
     });
     match added {
-        Ok(key) => {
+        Ok((key, shown)) => {
             tracing::info!("relais : clé ajoutée, à confirmer ({})", key.name);
             s.activity.event("info", Msg::new("events.remoteKeyToConfirm").with("name", key.name.clone()));
-            Json(json!({ "ok": true, "name": key.name })).into_response()
+            // Le même code que dans Admin : l'hôte confirme celle-ci, pas une autre.
+            Json(json!({ "ok": true, "name": key.name, "code": shown })).into_response()
         }
         Err(r) => {
             tracing::warn!("relais : clé d'Admin à distance refusée ({})", r.code());
@@ -853,7 +861,7 @@ if(!window.PublicKeyCredential){say(d.unsupported,true);b.hidden=true;return;}
 if(k==='add'&&!code){say(d.expired,true);b.hidden=true;return;}
 b.onclick=function(){b.disabled=true;say(d.wait,false);
 (k==='add'?post('/api/login/key/add/options',{code:code}).then(function(o){o.challenge=u8(o.challenge);o.user.id=u8(o.user.id);o.excludeCredentials.forEach(function(c){c.id=u8(c.id);});
-return navigator.credentials.create({publicKey:o});}).then(function(c){return post('/api/login/key/add',{code:code,client_data:s64(c.response.clientDataJSON),attestation:s64(c.response.attestationObject)});}).then(function(){say(d.done,false);b.hidden=true;document.getElementById('home').hidden=false;})
+return navigator.credentials.create({publicKey:o});}).then(function(c){return post('/api/login/key/add',{code:code,client_data:s64(c.response.clientDataJSON),attestation:s64(c.response.attestationObject)});}).then(function(j){say(d.done.replace('{code}',j.code),false);b.hidden=true;document.getElementById('home').hidden=false;})
 :post('/api/login/key/options',{}).then(function(o){o.challenge=u8(o.challenge);o.allowCredentials.forEach(function(c){c.id=u8(c.id);});return navigator.credentials.get({publicKey:o});}).then(function(c){var r=c.response;
 return post('/api/login/key',{id:s64(c.rawId),client_data:s64(r.clientDataJSON),authenticator:s64(r.authenticatorData),signature:s64(r.signature),user:r.userHandle?s64(r.userHandle):''});}).then(function(){location.replace('/');}))
 .catch(function(e){b.disabled=false;say(e&&e.name==='NotAllowedError'?d.cancelled:(e&&e.message)||d.failed,true);});};})();"#;

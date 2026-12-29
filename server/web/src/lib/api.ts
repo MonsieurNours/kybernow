@@ -621,9 +621,9 @@ export interface RelayStatus {
   via_relay?: boolean
   /** Clés d'Admin à distance (Admin 0.11.8, STWIN-17 ; absent d'un Admin plus ancien) : `added`, `used` en secondes
    * Unix ; `current` faux : une clé d'un ancien relais. */
-  remote_keys?: { id: string; name: string; added: number; used: number | null; current: boolean }[]
+  remote_keys?: { id: string; name: string; added: number; used: number | null; current: boolean; detached?: boolean }[]
   /** Les clés gardées à part (0.90) : celles qui attendent d'être confirmées, ici, avant de servir. */
-  screen?: { keys: { id: string; name: string; added: number; usage: 'admin' | 'screen'; confirmed: boolean }[] }
+  screen?: { keys: { id: string; name: string; added: number; usage: 'admin' | 'screen'; confirmed: boolean; person: string | null; code: string | null }[] }
 }
 
 /**

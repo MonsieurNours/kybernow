@@ -207,12 +207,13 @@ Réalisée le 27/11/2026 (phase 2b de l'audit), pour Station 0.11.8 : `server/ad
 **Depuis la 0.90** ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md), « Les clés »), pour ces clés comme pour celles de l'écran :
 
 - `POST /api/relay/keys {password, account?, usage?}` : Admin redemande son mot de passe, et refuse (`409 at_a_distance`) tant que quelqu'un tient le clavier à distance. `account` : pour qui ; `usage` : `admin` (par défaut) ou `screen`, qui demande un compte.
-- Une clé ajoutée ne sert qu'une fois **confirmée** : `POST /api/relay/keys/{id}/confirm`, sur place. Sans confirmation, elle est oubliée après 24 heures.
+- Une clé ajoutée ne sert qu'une fois **confirmée** : `POST /api/relay/keys/{id}/confirm`, sur place. La Station tire un code de six chiffres, montré sur l'appareil qui ajoute (`code` dans la réponse) et dans Admin (`screen.keys[].code`), avec la personne. Sans confirmation, elle est oubliée après 24 heures. Un identifiant de clé déjà connu est refusé (`403 invalid`).
 - Une clé liée à un compte n'ouvre Admin que pour lui. Une clé d'avant, sans compte, garde son rôle ; `PUT /api/relay/keys/{id}/account {password, account}` la lie.
 - `GET /api/relay/people` : pour qui une clé peut être ajoutée, le propriétaire et toute personne qui a un droit, même jamais venue.
-- Détacher l'ordinateur rend une clé liée inutilisable jusqu'à un nouveau lien, sur place.
+- Détacher l'ordinateur rend les clés d'Admin, liées ou non, inutilisables jusqu'à un nouveau lien, sur place (`detached` dans `remote_keys`).
 - Un identifiant WebAuthn par compte pour l'écran : deux personnes ont chacune leur passkey sur le même téléphone. Admin garde celui de la Station, pour qu'une clé serve encore après un retour à la version d'avant ; un téléphone qui en tient déjà une le dit.
 - Les clés à confirmer, les clés d'écran et les liens vers un compte sont dans `<données>/relay/screen.json` ; `remote-keys.json` garde sa forme.
+- `POST /api/relay/screen/resume {password, certificates}` reprend l'ouverture suspendue, pour les certificats inconnus que la page a montrés (`screen.certificates`) ; un autre depuis : `409 changed`. `POST /api/relay/screen/block {account, browser, blocked, whole?}` bloque un navigateur, ou tout le compte (`whole`).
 
 **Ajout (sur place).**
 

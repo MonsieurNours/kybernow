@@ -279,6 +279,20 @@ impl Accounts {
         entry
     }
 
+    /// Bloque ou débloque un compte entier, connu ou non de cette liste.
+    fn set_account_blocked(&self, account: &str, blocked: bool) {
+        let mut s = self.stored.lock().unwrap();
+        if blocked {
+            s.blocked_accounts.insert(account.to_string(), now_secs());
+        } else {
+            s.blocked_accounts.remove(account);
+            for e in s.entries.iter_mut().filter(|e| e.account == account) {
+                e.blocked = None;
+            }
+        }
+        self.save(&s);
+    }
+
     /// Note un appel accepté. Rend vrai pour un appareil jamais vu
     /// (« Avis à chaque nouvel appareil »).
     fn note(&self, claims: &Claims, via_relay: bool) -> (String, bool) {
@@ -455,7 +469,8 @@ pub fn detach(s: &AppState) -> Result<()> {
     s.update_settings(|st| st.account = AccountSettings::default())?;
     s.accounts.reset_verifier();
     s.accounts.clear();
-    s.screens.keys.clear();
+    s.accounts.remote_keys.forget_pending();
+    s.screens.keys.clear(&s.accounts.remote_keys.all_ids());
     s.rights.clear_kybernow();
     cut_sessions(s);
     s.auth.close_remote_sessions();
@@ -1540,17 +1555,39 @@ pub async fn block(State(s): State<AppState>, UrlPath(id): UrlPath<String>, Json
     };
     tracing::info!("comptes : {label} {}", if body.blocked { "bloqué" } else { "débloqué" });
     s.activity.event("info", Msg::new(key).with("name", if body.account { entry.name.clone() } else { label }));
-    // Bloqué : ce qu'il a d'ouvert finit maintenant, et il n'est plus de confiance.
+    if body.account {
+        s.screens.keys.block_browsers_of(&entry.account, body.blocked);
+    }
     if body.blocked {
-        // Demandé une fois pour tous les appareils : c'est le même compte de Kyber.
-        let user = kyber_user(&entry.account);
-        let sessions = crate::rights::kyber_sessions(&s).await.map(|l| l.iter().filter(|(u, _)| *u == user).count());
-        for e in s.accounts.entries().into_iter().filter(|e| if body.account { e.account == entry.account } else { e.id == entry.id }) {
-            s.rights.kybernow_blocked(&e.id);
-            cut_entry(&s, &e, sessions).await;
-        }
+        cut_blocked(&s, &entry.account, (!body.account).then_some(entry.id.as_str())).await;
     }
     Json(access_view(&s)).into_response()
+}
+
+/// Bloqué : ce que ce compte a d'ouvert finit maintenant, et il n'est plus de confiance. `only` : cet
+/// appareil seulement.
+async fn cut_blocked(s: &AppState, account: &str, only: Option<&str>) {
+    // Ses navigateurs d'abord : cela n'attend pas Kyber.
+    crate::screen::tick(s);
+    // Demandé une fois pour tous les appareils : c'est le même compte de Kyber.
+    let user = kyber_user(account);
+    let sessions = crate::rights::kyber_sessions(s).await.map(|l| l.iter().filter(|(u, _)| *u == user).count());
+    for e in s.accounts.entries().into_iter().filter(|e| e.account == account && only.is_none_or(|id| e.id == id)) {
+        s.rights.kybernow_blocked(&e.id);
+        cut_entry(s, &e, sessions).await;
+    }
+}
+
+/// Un compte entier, depuis la liste des navigateurs : il se bloque même s'il n'est jamais venu par une app.
+pub async fn block_account(s: &AppState, account: &str, name: &str, blocked: bool) {
+    s.accounts.set_account_blocked(account, blocked);
+    s.screens.keys.block_browsers_of(account, blocked);
+    tracing::info!("comptes : {name} {}", if blocked { "bloqué" } else { "débloqué" });
+    let key = if blocked { "events.accountBlockedAll" } else { "events.accountUnblocked" };
+    s.activity.event("info", Msg::new(key).with("name", name));
+    if blocked {
+        cut_blocked(s, account, None).await;
+    }
 }
 
 /// Pour les essais des autres modules (hors Windows, comme eux) : rattache la Station à une clé neuve.

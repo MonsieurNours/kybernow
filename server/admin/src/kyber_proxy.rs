@@ -184,7 +184,7 @@ fn error(status: StatusCode, text: &str) -> Response {
 }
 
 /// Relaie une requête du moteur web vers kycontroller.
-pub async fn proxy(State(s): State<AppState>, req: Request) -> Response {
+pub async fn proxy(State(s): State<AppState>, mut req: Request) -> Response {
     // La session de la console, comme pour /api : le moteur tourne dans la
     // page, en même origine, et le navigateur joint le cookie. Ou un invité
     // du navigateur, tant qu'il est dans le partage.
@@ -210,6 +210,16 @@ pub async fn proxy(State(s): State<AppState>, req: Request) -> Response {
     // par ici, même avec le cookie.
     if !origin_is_own(req.headers(), req.uri().authority().map(|a| a.as_str())) {
         return error(StatusCode::FORBIDDEN, "origine refusée");
+    }
+    // Kyber demande un jeton pour ouvrir et prolonger. Pour une session d'écran, la Station le pose
+    // elle-même : ce que la page envoie n'arrive jamais jusqu'à Kyber.
+    if let Some(me) = &screen {
+        req.headers_mut().remove(header::AUTHORIZATION);
+        if matches!(req.uri().path(), "/session/login" | "/session/renew") {
+            let bearer = crate::screen::kyber_token(&s, me).and_then(|t| HeaderValue::from_str(&format!("Bearer {t}")).ok());
+            let Some(bearer) = bearer else { return error(StatusCode::FORBIDDEN, "écran pas ouvert") };
+            req.headers_mut().insert(header::AUTHORIZATION, bearer);
+        }
     }
     let Some(addr) = target(&s) else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "port de Kyber inconnu");
@@ -432,6 +442,15 @@ pub async fn kyber_call(s: &AppState, method: Method, path: &str, body: Option<s
         anyhow::Ok((status, json))
     };
     tokio::time::timeout(ADMIN_CALL_TIMEOUT, call).await.map_err(|_| anyhow::anyhow!("Kyber ne répond pas en {} s", ADMIN_CALL_TIMEOUT.as_secs()))?
+}
+
+/// Ce que Kyber répond à ce jeton, présenté directement.
+#[cfg(all(test, not(windows)))]
+pub(crate) async fn login_for_tests(s: &AppState, token: &str) -> StatusCode {
+    let addr = target(s).unwrap();
+    let mut sender = connect(&addr, pinned_connector(s).unwrap()).await.unwrap();
+    let req = hyper::Request::post("/session/login").header(header::HOST, &addr).header(header::AUTHORIZATION, format!("Bearer {token}")).body(Body::empty()).unwrap();
+    sender.send_request(req).await.unwrap().status()
 }
 
 /// Nouvelle connexion TCP + TLS (empreinte vérifiée) + HTTP/1.1 vers kycontroller.

@@ -74,6 +74,9 @@ struct Held {
     /// Confirmée dans Admin, sur place. Une clé d'Admin confirmée n'est plus ici.
     #[serde(default)]
     confirmed: bool,
+    /// Montré sur l'appareil qui l'a ajoutée et dans Admin : l'hôte confirme la bonne.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
 }
 
 /// Un navigateur qui a ouvert l'écran.
@@ -118,6 +121,12 @@ fn now_secs() -> u64 {
     crate::display::now_secs()
 }
 
+/// Six chiffres au hasard, « 482 916 » : tirés par la Station, l'appareil qui ajoute n'y peut rien.
+fn new_code() -> String {
+    let n = u32::from_le_bytes(rand::random()) % 1_000_000;
+    format!("{:03} {:03}", n / 1000, n % 1000)
+}
+
 impl ScreenKeys {
     pub fn load(data_dir: &Path) -> ScreenKeys {
         let path = data_dir.join(FILE);
@@ -141,13 +150,14 @@ impl ScreenKeys {
         Ok(out)
     }
 
-    /// La Station est détachée : les comptes d'avant ne disent plus rien. La suspension reste. Une clé
-    /// d'Admin liée à quelqu'un n'est plus à personne : elle n'ouvre rien jusqu'à un nouveau lien.
-    pub fn clear(&self) {
+    /// La Station est détachée : les comptes d'avant ne disent plus rien. La suspension reste. Aucune clé
+    /// d'Admin (`admin` : celles qui existent), liée ou non, n'est plus à personne : elle n'ouvre rien
+    /// jusqu'à un nouveau lien, sur place.
+    pub fn clear(&self, admin: &[String]) {
         let clear = |s: &mut Stored| {
             s.keys.clear();
             s.browsers.clear();
-            s.links.values_mut().for_each(|p| *p = Person::nobody());
+            s.links = admin.iter().map(|id| (id.clone(), Person::nobody())).collect();
         };
         let _ = self.change(clear);
         // Même si le disque refuse, rien ne sert plus.
@@ -172,13 +182,19 @@ impl ScreenKeys {
         self.stored.lock().unwrap().keys.iter().filter(|k| k.usage == Usage::Admin && k.stands()).count()
     }
 
-    /// Garde une clé qui vient d'être ajoutée : elle attend la confirmation.
-    pub fn hold(&self, key: Key, target: Target) -> Result<(), Refusal> {
+    /// Garde une clé qui vient d'être ajoutée : elle attend la confirmation. Rend le code à comparer. Un
+    /// identifiant déjà connu, d'écran ou d'Admin (`admin`), est refusé : un ajout ne remplace jamais une clé.
+    pub fn hold(&self, key: Key, target: Target, admin: &[String]) -> Result<String, Refusal> {
         self.room(&target)?;
+        let code = new_code();
         self.change(|s| {
-            s.keys.retain(|k| k.key.id != key.id && k.stands());
-            s.keys.push(Held { key, person: target.person, usage: target.usage, confirmed: false });
-        })
+            s.keys.retain(Held::stands);
+            if admin.contains(&key.id) || s.keys.iter().any(|k| k.key.id == key.id) {
+                return Err(Refusal::Invalid);
+            }
+            s.keys.push(Held { key, person: target.person, usage: target.usage, confirmed: false, code: Some(code.clone()) });
+            Ok(code)
+        })?
     }
 
     /// Confirme une clé. Une clé d'Admin est rendue, à garder par [`crate::remote_keys`].
@@ -197,7 +213,7 @@ impl ScreenKeys {
         } else {
             self.change(|s| {
                 if let Some(k) = s.keys.iter_mut().find(|k| k.key.id == id) {
-                    k.confirmed = true;
+                    (k.confirmed, k.code) = (true, None);
                 }
             })?;
         }
@@ -302,6 +318,19 @@ impl ScreenKeys {
         })
     }
 
+    /// Bloque ou débloque tous les navigateurs de ce compte.
+    pub fn block_browsers_of(&self, account: &str, blocked: bool) {
+        let set = |s: &mut Stored| {
+            for b in s.browsers.iter_mut().filter(|b| b.account == account) {
+                b.blocked = if blocked { b.blocked.or_else(|| Some(now_secs())) } else { None };
+            }
+        };
+        if self.change(set).is_err() && blocked {
+            // Bloqués tout de suite, même si le disque refuse.
+            set(&mut self.stored.lock().unwrap());
+        }
+    }
+
     // --- Suspension ---
 
     pub fn suspended(&self) -> Option<String> {
@@ -322,8 +351,11 @@ impl ScreenKeys {
             s.suspended.is_none()
         };
         let set = |s: &mut Stored| {
-            s.suspended.get_or_insert_with(|| why.to_string());
             let more: Vec<String> = serials.iter().filter(|x| !s.seen.contains(x) && !s.foreign.contains(x)).cloned().collect();
+            // Un certificat inconnu passe devant l'autre raison : c'est lui que l'hôte doit voir.
+            if s.suspended.is_none() || !more.is_empty() {
+                s.suspended = Some(why.to_string());
+            }
             s.foreign.extend(more);
         };
         let _ = self.change(set);
@@ -332,13 +364,23 @@ impl ScreenKeys {
         new
     }
 
-    /// Reprend, sur place : l'hôte a vu les certificats inconnus, ils ne suspendront plus.
-    pub fn resume(&self) -> Result<(), Refusal> {
+    /// Les certificats inconnus à montrer avant de reprendre.
+    pub fn foreign(&self) -> Vec<String> {
+        self.stored.lock().unwrap().foreign.clone()
+    }
+
+    /// Reprend, sur place : l'hôte a vu ces certificats inconnus (`shown`), ils ne suspendront plus. Un
+    /// autre attend, qu'il n'a pas vu : rien ne reprend, [`Refusal::Expired`].
+    pub fn resume(&self, shown: &[String]) -> Result<(), Refusal> {
         self.change(|s| {
+            if s.foreign.iter().any(|x| !shown.contains(x)) {
+                return Err(Refusal::Expired);
+            }
             s.suspended = None;
-            let vus = std::mem::take(&mut s.foreign);
-            s.seen.extend(vus);
-        })
+            let seen = std::mem::take(&mut s.foreign);
+            s.seen.extend(seen);
+            Ok(())
+        })?
     }
 
     /// Change ce qui est gardé, pour un essai.
@@ -361,7 +403,7 @@ impl ScreenKeys {
             .map(|k| {
                 json!({
                     "id": k.key.id, "name": k.key.name, "added": k.key.added, "used": k.key.used,
-                    "current": rp == Some(k.key.rp.as_str()), "usage": k.usage.as_str(), "confirmed": k.confirmed,
+                    "current": rp == Some(k.key.rp.as_str()), "usage": k.usage.as_str(), "confirmed": k.confirmed, "code": k.code,
                     "account": k.person.as_ref().map(|p| p.account.as_str()), "person": k.person.as_ref().map(|p| p.name.as_str()),
                 })
             })
@@ -416,7 +458,7 @@ mod tests {
     #[test]
     fn une_cle_ne_sert_qu_une_fois_confirmee_et_a_son_compte() {
         let (k, dir) = keys();
-        k.hold(key("a"), target("lea", Usage::Screen)).unwrap();
+        k.hold(key("a"), target("lea", Usage::Screen), &[]).unwrap();
         assert!(k.ids_of("lea", "pc").is_empty() && k.waits("lea") && !k.waits("max"));
         assert_eq!(k.check("a", "lea", "pc", |_| Ok(())), None, "pas confirmée");
         k.confirm("a", |_| panic!("une clé d'écran ne va jamais avec celles d'Admin")).unwrap();
@@ -428,7 +470,7 @@ mod tests {
         assert_eq!(k.confirm("a", |_| Ok(())), Err(Refusal::Expired));
         assert_eq!(ScreenKeys::load(&dir).ids_of("lea", "pc"), vec!["a"]);
         // Une clé d'Admin confirmée part de ce fichier, avec son lien.
-        k.hold(key("b"), target("lea", Usage::Admin)).unwrap();
+        k.hold(key("b"), target("lea", Usage::Admin), &[]).unwrap();
         let mut kept = None;
         k.confirm("b", |key| {
             kept = Some(key.id);
@@ -443,7 +485,8 @@ mod tests {
         assert!(k.remove("a").is_some());
         assert!(k.any(&["b".into()]) && !k.any(&[]) && !k.any(&["autre".into()]));
         // Détachée : la clé n'est plus à personne, et le reste après un redémarrage.
-        k.clear();
+        k.clear(&["b".into(), "jamais-liee".into()]);
+        assert!(k.linked("jamais-liee").unwrap().is_nobody());
         assert!(k.linked("b").unwrap().is_nobody() && !k.any(&["b".into()]));
         assert!(ScreenKeys::load(&dir).linked("b").unwrap().is_nobody());
         k.unlink("b");
@@ -451,27 +494,45 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Un ajout ne remplace jamais une clé déjà connue, d'écran ou d'Admin, confirmée ou non.
+    #[test]
+    fn un_identifiant_deja_connu_est_refuse() {
+        let (k, dir) = keys();
+        let code = k.hold(key("a"), target("lea", Usage::Screen), &[]).unwrap();
+        assert!(code.len() == 7 && code.replace(' ', "").bytes().all(|b| b.is_ascii_digit()), "{code}");
+        assert_eq!(k.view(None)[0]["code"], code.as_str());
+        assert_eq!(k.hold(key("a"), target("max", Usage::Screen), &[]), Err(Refusal::Invalid), "elle attend");
+        k.confirm("a", |_| Ok(())).unwrap();
+        assert!(k.view(None)[0]["code"].is_null(), "le code ne sert qu'à confirmer");
+        for usage in [Usage::Screen, Usage::Admin] {
+            assert_eq!(k.hold(key("a"), target("max", usage), &[]), Err(Refusal::Invalid));
+            assert_eq!(k.hold(key("b"), target("max", usage), &["b".into()]), Err(Refusal::Invalid), "une clé d'Admin");
+        }
+        assert_eq!((k.ids_of("lea", "pc"), k.ids_of("max", "pc")), (vec!["a".to_string()], vec![]));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn plafonds_et_oubli_des_cles_jamais_confirmees() {
         let (k, dir) = keys();
         for i in 0..MAX_PER_ACCOUNT {
-            k.hold(key(&format!("l{i}")), target("lea", Usage::Screen)).unwrap();
+            k.hold(key(&format!("l{i}")), target("lea", Usage::Screen), &[]).unwrap();
         }
-        assert_eq!(k.hold(key("l9"), target("lea", Usage::Screen)), Err(Refusal::Full));
-        k.hold(key("m"), target("max", Usage::Screen)).unwrap();
+        assert_eq!(k.hold(key("l9"), target("lea", Usage::Screen), &[]), Err(Refusal::Full));
+        k.hold(key("m"), target("max", Usage::Screen), &[]).unwrap();
         let mut old = key("vieille");
         old.added -= CONFIRM_WITHIN;
-        k.hold(old, target("max", Usage::Screen)).unwrap();
+        k.hold(old, target("max", Usage::Screen), &[]).unwrap();
         assert_eq!(k.confirm("vieille", |_| Ok(())), Err(Refusal::Expired));
         assert!(k.view(None).as_array().unwrap().iter().all(|v| v["id"] != "vieille"));
-        k.hold(key("m2"), target("max", Usage::Screen)).unwrap();
+        k.hold(key("m2"), target("max", Usage::Screen), &[]).unwrap();
         // Jamais confirmées, elles ne comptent plus : ni place, ni attente, ni certificat.
-        k.hold(key("a1"), target("zoe", Usage::Admin)).unwrap();
+        k.hold(key("a1"), target("zoe", Usage::Admin), &[]).unwrap();
         assert!(k.waiting_admin() == 1 && k.waits("zoe") && k.any(&[]));
         k.stored.lock().unwrap().keys.iter_mut().for_each(|h| h.key.added -= CONFIRM_WITHIN);
         assert!(k.waiting_admin() == 0 && !k.waits("zoe") && !k.waits("lea") && !k.any(&[]));
         assert_eq!(k.room(&target("lea", Usage::Screen)), Ok(()), "les cinq d'avant ne prennent plus de place");
-        k.hold(key("l10"), target("lea", Usage::Screen)).unwrap();
+        k.hold(key("l10"), target("lea", Usage::Screen), &[]).unwrap();
         assert!(!k.stored.lock().unwrap().keys.iter().any(|h| h.key.id != "l10"));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -482,24 +543,34 @@ mod tests {
         let serials = vec!["ab".to_string()];
         assert!(k.suspend("foreign", &serials) && !k.suspend("foreign", &serials));
         assert_eq!(ScreenKeys::load(&dir).suspended().as_deref(), Some("foreign"), "tient après un redémarrage");
-        k.clear();
+        k.clear(&[]);
         assert!(k.suspended().is_some(), "détacher ne reprend pas");
         // Un de plus pendant la suspension, puis un redémarrage : la reprise les connaît tous les deux.
         assert!(!k.suspend("foreign", &["ab".into(), "ef".into()]));
         let k = ScreenKeys::load(&dir);
-        k.resume().unwrap();
+        // Seulement avec tous ceux qu'il a vus.
+        assert_eq!(k.foreign(), vec!["ab", "ef"]);
+        assert_eq!(k.resume(&["ab".into()]), Err(Refusal::Expired));
+        assert!(k.suspended().is_some() && ScreenKeys::load(&dir).foreign().len() == 2);
+        k.resume(&k.foreign()).unwrap();
         let k = ScreenKeys::load(&dir);
         assert!(k.suspended().is_none() && !k.suspend("foreign", &["ab".into(), "ef".into()]), "l'hôte a vu ceux-là");
         assert!(k.suspend("foreign", &["ab".into(), "ef".into(), "cd".into()]), "pas celui-ci");
-        k.resume().unwrap();
+        k.resume(&["cd".into()]).unwrap();
         assert!(k.suspend("lost", &[]) && !k.suspend("lost", &[]));
+        // Trouvé pendant une suspension pour une autre raison : montré, et la reprise le demande.
+        k.suspend("foreign", &["gh".into()]);
+        assert_eq!((k.suspended().as_deref(), k.foreign()), (Some("foreign"), vec!["gh".to_string()]));
+        assert_eq!(k.resume(&[]), Err(Refusal::Expired));
+        k.resume(&["gh".into()]).unwrap();
+        assert!(k.suspended().is_none());
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn un_disque_qui_refuse_ne_confirme_rien() {
         let (k, dir) = keys();
-        k.hold(key("a"), target("lea", Usage::Screen)).unwrap();
+        k.hold(key("a"), target("lea", Usage::Screen), &[]).unwrap();
         // Le dossier devient un fichier : plus rien ne s'écrit.
         std::fs::remove_dir_all(&dir).unwrap();
         std::fs::write(&dir, b"").unwrap();

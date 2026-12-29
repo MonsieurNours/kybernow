@@ -501,6 +501,8 @@ pub(crate) struct FakeKyber {
     asked: std::sync::Arc<AtomicU32>,
     sessions: std::sync::Arc<std::sync::Mutex<Vec<Value>>>,
     closed: tokio::sync::mpsc::UnboundedReceiver<(String, u64)>,
+    /// Les noms qui ont ouvert ou prolongé une session, dans l'ordre.
+    pub(crate) signed: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
 }
 
 impl FakeKyber {
@@ -538,9 +540,12 @@ pub(crate) async fn fake_kyber(st: &Station) -> FakeKyber {
     let listed = sessions.clone();
     let asked = std::sync::Arc::new(AtomicU32::new(0));
     let count = asked.clone();
+    let signed: std::sync::Arc<std::sync::Mutex<Vec<String>>> = Default::default();
+    let (cut, users) = (std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), signed.clone());
     tokio::spawn(async move {
         while let Ok((tcp, _)) = listener.accept().await {
             let (acceptor, tx, listed, count) = (acceptor.clone(), tx.clone(), listed.clone(), count.clone());
+            let (cut, users) = (cut.clone(), users.clone());
             tokio::spawn(async move {
                 let Ok(mut tls) = acceptor.accept(tcp).await else { return };
                 let mut seen = Vec::new();
@@ -565,19 +570,54 @@ pub(crate) async fn fake_kyber(st: &Station) -> FakeKyber {
                         let Ok(body) = serde_json::from_str::<Value>(body) else { continue };
                         if head.starts_with("POST /kybernow/close ") {
                             let user = body["user"].as_str().unwrap().to_string();
+                            cut.lock().unwrap().push(user.clone());
                             listed.lock().unwrap().retain(|s| s["user"] != user.as_str());
                             let _ = tx.send((user, body["ban_seconds"].as_u64().unwrap()));
                         }
                         json!({ "closed": 1 })
                     }
                     .to_string();
-                    let _ = tls.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{answer}", answer.len()).as_bytes()).await;
+                    // Comme le vrai : un jeton signé ici ouvre et prolonge, rien d'autre ; un nom coupé est refusé.
+                    let signs_in = ["POST /session/login ", "POST /session/renew "].iter().any(|p| head.starts_with(p));
+                    let status = if !head.starts_with("GET ") && !same_origin(head) {
+                        "403 Forbidden"
+                    } else if signs_in { signed_in(head, &cut, &users) } else { "200 OK" };
+                    let _ = tls.write_all(format!("HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{answer}", answer.len()).as_bytes()).await;
                     seen.clear();
                 }
             });
         }
     });
-    FakeKyber { sessions, closed, asked }
+    FakeKyber { sessions, closed, asked, signed }
+}
+
+fn header_of<'a>(head: &'a str, name: &str) -> Option<&'a str> {
+    head.lines().filter_map(|l| l.split_once(':')).find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim())
+}
+
+/// La règle d'origine de Kyber : une page le dit par `Sec-Fetch-Site`, Admin lui-même n'envoie ni l'un ni l'autre.
+fn same_origin(head: &str) -> bool {
+    match header_of(head, "sec-fetch-site") {
+        Some(site) => matches!(site, "same-origin" | "none"),
+        None => header_of(head, "origin").is_none(),
+    }
+}
+
+/// Ce que Kyber répond à qui veut ouvrir ou prolonger une session, d'après `Authorization` seulement.
+fn signed_in(head: &str, cut: &std::sync::Mutex<Vec<String>>, users: &std::sync::Mutex<Vec<String>>) -> &'static str {
+    let bearer = header_of(head, "authorization").and_then(|v| v.strip_prefix("Bearer "));
+    let Some((signed, tag)) = bearer.and_then(|t| t.rsplit_once('.')) else { return "400 Bad Request" };
+    let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, b"cle-de-test");
+    if crate::remote_keys::unb64(tag).is_none_or(|tag| ring::hmac::verify(&key, signed.as_bytes(), &tag).is_err()) {
+        return "401 Unauthorized";
+    }
+    let claims: Value = signed.split_once('.').and_then(|(_, c)| crate::remote_keys::unb64(c)).and_then(|c| serde_json::from_slice(&c).ok()).unwrap();
+    let user = claims["sub"].as_str().unwrap().to_string();
+    if cut.lock().unwrap().contains(&user) {
+        return "401 Unauthorized";
+    }
+    users.lock().unwrap().push(user);
+    "200 OK"
 }
 
 /// Le retrait n'attend ni le signe de vie de l'app, ni un redémarrage de Kyber :

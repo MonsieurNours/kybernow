@@ -391,6 +391,12 @@ fn guest_token(s: &AppState, guest: &Guest, display: u32) -> Option<String> {
     Some(crate::kyber_proxy::jwt_with(&secret, &guest.kyber_user(), share::TOKEN_LIFETIME, claims))
 }
 
+/// Le jeton de Kyber du moment de cet invité ; `None` : il n'a plus de place.
+pub(crate) fn token_of(s: &AppState, id: &str) -> Option<String> {
+    let guest = s.share.guests().into_iter().find(|g| g.id == id)?;
+    guest_token(s, &guest, s.share.snapshot()?.display.id)
+}
+
 /// Ferme tout de suite les sessions de Kyber d'un invité, et lui refuse son
 /// vieux jeton le temps qu'il expire.
 async fn kyber_close(s: &AppState, guest: &Guest) {
