@@ -74,7 +74,11 @@ struct TVHome: View {
                 state.shift = 0
                 focus = main(hero)
             }
-            .onChange(of: withTitles) { _, _ in settle(place, facing: false, moving: true) }
+            .onChange(of: withTitles) { _, _ in
+                // Les titres sont partis avec le focus : il revient au bouton principal, et la page aussi.
+                if !withTitles, state.level == 1 || state.kept != nil { state.kept = nil; if state.level == 1 { focus = main(hero) } }
+                settle(place, facing: false, moving: true)
+            }
             // Une action qui disparaît (« Ne plus attendre ») rend le focus au bouton principal.
             .onChange(of: hero.actions.map(\.id)) { _, _ in if focus == nil { focus = main(hero) } }
             .onAppear {
@@ -158,6 +162,13 @@ struct TVHome: View {
                 .scrollClipDisabled()
                 .frame(width: 1920)
                 .focusSection()
+                // Rien à prendre au-dessus (titres en cours de lecture, page très agrandie) : on remonte quand même.
+                .onMoveCommand { way in
+                    guard way == .up else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                        if state.level == 2, let up = state.kept ?? board.hero.map(main) { focus = up }
+                    }
+                }
             }
         }
     }

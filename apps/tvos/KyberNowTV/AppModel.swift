@@ -263,6 +263,8 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if demo {
             store.loadDemo()
+            // `-demoOne YES` : un seul ordinateur.
+            if UserDefaults.standard.bool(forKey: "demoOne") { for h in store.ordered.dropFirst() { store.remove(h) } }
             // `-demoPlayStation YES` : deux comptes, une console associée aux deux, une autre sur le réseau.
             if UserDefaults.standard.bool(forKey: "demoPlayStation") {
                 playstation.loadDemo()

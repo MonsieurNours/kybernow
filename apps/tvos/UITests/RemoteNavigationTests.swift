@@ -80,6 +80,57 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(["Ajouter un ordinateur", "Rejoindre avec un code", "Réglages de l’app"].contains(focused(app).label), focused(app).label)
     }
 
+    /// Descendre partout, remonter partout : le focus existe toujours, entier à
+    /// l'écran ; revenue en haut, la page est exactement où elle était (sur une
+    /// autre télé, elle restait remontée : le nom et les boutons coupés).
+    private func walk(_ args: [String], start: String = "Se connecter", name: String? = "Tour du bureau", rows: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let app = launch(args), what = args.joined(separator: " ")
+        XCTAssertTrue(app.buttons[start].waitForExistence(timeout: 8), what, file: file, line: line)
+        sleep(1)
+        let screen = app.windows.firstMatch.frame, button = app.buttons[start].frame, title = name.map { app.staticTexts[$0].firstMatch.frame }
+        var path: [String] = []
+        /// Faux : le focus n'a pas bougé.
+        func press(_ b: XCUIRemote.Button) -> Bool {
+            let was = focused(app), before = was.exists ? "\(was.label) \(was.frame)" : ""
+            remote.press(b)
+            usleep(450_000)
+            let f = focused(app)
+            guard f.exists else { XCTFail("\(what) : focus perdu après \(path)", file: file, line: line); return false }
+            path.append(f.label)
+            XCTAssertTrue(screen.contains(f.frame), "\(what) : \(f.label) coupé, \(f.frame)", file: file, line: line)
+            return "\(f.label) \(f.frame)" != before
+        }
+        var down = 0
+        while down < 10, press(.down) {
+            down += 1
+            // Chaque rangée d'un bout à l'autre.
+            var n = 0
+            while n < 14, press(.right) { n += 1 }
+            while n > 0, press(.left) { n -= 1 }
+        }
+        XCTAssertGreaterThanOrEqual(down, rows, "\(what) : rangées atteintes \(path)", file: file, line: line)
+        var up = 0
+        while up < 12, press(.up) { up += 1 }
+        XCTAssertGreaterThanOrEqual(up, down, "\(what) : tout remonter \(path)", file: file, line: line)
+        XCTAssertEqual(app.buttons[start].frame.midY, button.midY, accuracy: 3, "\(what) : la page n'est pas redescendue", file: file, line: line)
+        if let name, let title { XCTAssertEqual(app.staticTexts[name].firstMatch.frame.midY, title.midY, accuracy: 3, "\(what) : le nom reste coupé", file: file, line: line) }
+        // Retour, tout en bas, remonte la page avant de quitter.
+        for _ in 0..<down { _ = press(.down) }
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, start, "\(what) : Retour remonte d'abord", file: file, line: line)
+        XCTAssertEqual(app.buttons[start].frame.midY, button.midY, accuracy: 6, "\(what) : Retour remonte la page", file: file, line: line)
+        app.terminate()
+    }
+
+    func testHomeWalkWithTitles() { walk(["-demoTitles", "YES"], rows: 3) }
+    func testHomeWalkWithoutTitles() { walk([], rows: 2) }
+    func testHomeWalkOneComputer() { walk(["-demoOne", "YES", "-demoTitles", "YES"], rows: 2) }
+    func testHomeWalkOneComputerAlone() { walk(["-demoOne", "YES"], rows: 1) }
+    func testHomeWalkWithBanner() { walk(["-demoTitles", "YES", "-demoStation", "update"], rows: 4) }
+    func testHomeWalkOffline() { walk(["-demoTitles", "YES", "-demoState", "offline"], start: "Réveiller", rows: 3) }
+    func testHomeWalkWithConsoles() { walk(["-demoTitles", "YES", "-demoPlayStation", "YES"], rows: 3) }
+
     /// OK maintenu sur un titre le met en favori, sans l'ouvrir ; « Tout voir » s'ouvre et Retour le ferme.
     func testHoldMakesAFavourite() {
         let app = launch(["-demoTitles", "YES"])
