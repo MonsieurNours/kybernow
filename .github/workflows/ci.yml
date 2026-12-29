@@ -181,6 +181,13 @@ jobs:
         run: apps/macos/tests/lend/run.sh
       - name: Essai d'apps/macos/tests/sounds
         run: apps/macos/tests/sounds/run.sh
+      # Les surfaces sur la vidéo : règles d'arrêt, puis une vue transparente qui garde clics et VoiceOver.
+      - name: Essai d'apps/macos/tests/surimpression
+        run: |
+          apps/macos/tests/surimpression/run.sh
+          apps/macos/tests/surimpression/run.sh --usage
+      - name: Essai d'apps/macos/tests/ecran-bloque
+        run: apps/macos/tests/ecran-bloque/run.sh
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
       # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.

@@ -47,7 +47,50 @@ pub fn backend(path: PathBuf) -> AgentBackend {
         Ok(out) => tracing::warn!("reprise des écrans du Mac : {}", String::from_utf8_lossy(&out.stdout).trim()),
         Err(e) => tracing::warn!("reprise des écrans du Mac : {e}"),
     });
-    AgentBackend::new(System::Mac, path, "CGVirtualDisplay (macOS)", Some(set_hdr))
+    let backend = AgentBackend::new(System::Mac, path, "CGVirtualDisplay (macOS)", Some(set_hdr));
+    // Le Mac change-t-il ses écrans ? Sur un fil à part, le verrou pris après
+    // la lecture : si macOS se fige, ce fil attend seul.
+    let calm = std::sync::Arc::clone(&backend.calm);
+    std::thread::spawn(move || {
+        loop {
+            let layout = screen_layout();
+            calm.lock().unwrap().look(layout, std::time::Instant::now());
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+    backend
+}
+
+/// Les écrans allumés et leur place, tels que macOS les donne à ce processus.
+pub fn screen_layout() -> Vec<[i64; 5]> {
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Rect {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGGetActiveDisplayList(max: u32, displays: *mut u32, count: *mut u32) -> i32;
+        fn CGDisplayBounds(display: u32) -> Rect;
+    }
+    let (mut ids, mut count) = ([0u32; 32], 0u32);
+    // SAFETY: le tampon a la taille annoncée ; `count` ne la dépasse pas.
+    if unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) } != 0 {
+        return Vec::new();
+    }
+    let mut out: Vec<[i64; 5]> = ids[..(count as usize).min(ids.len())]
+        .iter()
+        .map(|&id| {
+            // SAFETY: lecture seule ; un écran parti rend un cadre vide.
+            let r = unsafe { CGDisplayBounds(id) };
+            [i64::from(id), r.x as i64, r.y as i64, r.width as i64, r.height as i64]
+        })
+        .collect();
+    out.sort_unstable();
+    out
 }
 
 /// Écran virtuel du Mac en HDR : même mode, fonction de transfert HDR
