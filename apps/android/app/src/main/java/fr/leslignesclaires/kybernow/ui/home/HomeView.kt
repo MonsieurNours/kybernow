@@ -67,7 +67,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
         val start = insets.calculateStartPadding(LayoutDirection.Ltr)
         val end = insets.calculateEndPadding(LayoutDirection.Ltr)
         if (item == null) {
-            LaunchedEffect(form, maxWidth, maxHeight) { block?.lay(form.blockPlace(JourneyBlock.Large, maxWidth.value.toDouble(), maxHeight.value.toDouble())) }
+            LaunchedEffect(form, maxWidth, maxHeight, bars.top) { block?.lay(form.blockPlace(JourneyBlock.Large, maxWidth.value.toDouble(), maxHeight.value.toDouble(), bars.top)) }
             Tinted(LocalCristal.current.copy(overPicture = false)) {
                 Journey(
                     form, t.link("home.empty.title"), lead = t.link("home.empty.text"), top = bars.top, bottom = bars.bottom, start = start, end = end, width = maxWidth,

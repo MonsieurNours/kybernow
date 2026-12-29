@@ -55,11 +55,12 @@ enum class Form {
 /** Où se tient le bloc à côté d'une page : grand, petit, ou celui de l'accueil. */
 enum class JourneyBlock { Large, Small }
 
-fun Form.blockPlace(b: JourneyBlock, width: Double, height: Double): BlockPlace {
+/** Sa place. [top] : la barre d'état ; au téléphone, le bloc la suit comme le texte, pour que l'un ne remonte pas sur l'autre. */
+fun Form.blockPlace(b: JourneyBlock, width: Double, height: Double, top: Dp = 47.dp): BlockPlace {
     fun p(x: Double, y: Double, s: Double) = BlockPlace(x, y, s)
     val large = b == JourneyBlock.Large
     return when (this) {
-        Form.Phone -> (if (large) p(195.0, 214.0, 206.0) else p(195.0, 134.0, 104.0)).copy(x = width / 2)
+        Form.Phone -> (if (large) p(195.0, 214.0, 206.0) else p(195.0, 134.0, 104.0)).let { it.copy(x = width / 2, y = it.y + barShift(top).value) }
         Form.PhoneLand -> if (large) p(166.0, height / 2 + 1, 214.0) else p(120.0, height / 2 + 1, 140.0)
         Form.Tablet -> (if (large) p(276.0, 404.0, 360.0) else p(214.0, 404.0, 280.0)).let { it.copy(x = it.x + tabletSide(width), y = height / 2 - 6) }
         Form.TabletPortrait -> (if (large) p(410.0, 330.0, 380.0) else p(410.0, 210.0, 220.0)).copy(x = width / 2)
@@ -75,6 +76,9 @@ val LocalTyping = staticCompositionLocalOf { false }
 
 /** Un titre qui dépasse d'un rien, arrondis compris, ne passe pas à la ligne pour autant. */
 private val roomy = Modifier.layout { m, c -> val q = m.measure(c.copy(maxWidth = c.maxWidth + 4.dp.roundToPx())); layout(q.width.coerceAtMost(c.maxWidth), q.height) { q.place(0, 0) } }
+
+/** De combien une page descend, ou remonte, avec la barre d'état : celle des maquettes en fait 47. */
+fun barShift(top: Dp) = (top - 47.dp).coerceAtLeast((-20).dp)
 
 /** Un bouton d'une page. */
 @Immutable data class JourneyAct(val title: String, val kind: Kind = Kind.Outline, val icon: String? = null, val enabled: Boolean = true, val go: () -> Unit)
@@ -103,7 +107,7 @@ fun Journey(
     val side = tabletSide(width.value.toDouble()).dp
     // Le haut et le bas de la colonne, comme la maquette ; sur un vrai appareil, jamais sous les barres du système.
     val pad = when (form) {
-        Form.Phone -> Frame(22.dp, 22.dp, (if (alone) 108.dp else if (small) 212.dp else 338.dp) + (top - 47.dp).coerceAtLeast((-20).dp), maxOf(34.dp, bottom + 14.dp))
+        Form.Phone -> Frame(22.dp, 22.dp, (if (alone) 108.dp else if (small) 212.dp else 338.dp) + barShift(top), maxOf(34.dp, bottom + 14.dp))
         Form.PhoneLand -> Frame(maxOf(if (alone) 56.dp else if (small) 236.dp else 326.dp, start + 16.dp), maxOf(56.dp, end + 16.dp), maxOf(40.dp, top + 8.dp), maxOf(16.dp, bottom + 8.dp))
         Form.Tablet -> Frame((if (alone) 120.dp else if (small) 400.dp else 520.dp) + side, 52.dp + side, maxOf(50.dp, top + 24.dp), maxOf(24.dp, bottom + 8.dp))
         Form.TabletPortrait -> Frame(80.dp, 80.dp, if (alone) 120.dp else if (small) 360.dp else 560.dp, maxOf(70.dp, bottom + 24.dp))
