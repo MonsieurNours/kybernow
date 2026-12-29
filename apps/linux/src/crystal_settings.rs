@@ -440,6 +440,14 @@ fn station(app: &App, h: &Host, d: &Desk, console: bool) -> Section {
     };
     let busy = op.is_some_and(|o| o.busy() && o.kind == StationKind::Restart) || known.is_some_and(|s| s.restarting);
     let mut restart = Row::action("relance").off(!busy && !app.station_ready(&h.id) || !may(|r| r.restart));
+    // Grisé, le bouton dit pourquoi.
+    if !busy {
+        let why = if relay { Some(app::station_via_relay_text().to_string()) }
+            else if let Some(r) = rights.filter(|r| !r.restart) { Some(if r.text.is_empty() { tr("Cet appareil n’a pas le droit de la redémarrer.", "This device isn’t allowed to restart it.").into() } else { r.text.clone() }) }
+            else if known.is_some_and(|s| s.installing) || op.is_some_and(|o| o.busy()) { Some(tx("settings.stationUpdate.cours").into()) }
+            else if !app.station_ready(&h.id) { Some(format!("{}.", tx("link.errors.asleep.title"))) } else { None };
+        if let Some(w) = why { restart = restart.named(tx("settings.setting.relance.label"), w) }
+    }
     if busy { restart.control = kybernow_ui::vues::reglages::Control::Action { names: Vec::new(), busy: Some(0) } }
     let mut rows = vec![Some(row), choice(d, "canal", "update.channel", &CHANNELS), Some(restart).filter(|_| known.is_none_or(|s| s.supported))];
     // Une console n'a pas de fiche : ce que l'on sait de l'ordinateur, Admin et le retirer sont ici.
