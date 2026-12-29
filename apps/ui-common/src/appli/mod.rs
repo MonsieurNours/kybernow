@@ -5,8 +5,10 @@
 mod bloc;
 #[cfg(test)]
 mod essais;
+mod parcours;
 mod recherche;
 
+pub use parcours::Journey;
 pub use recherche::{Found, Pal};
 
 use crate::cristal::{Frame, Html, Id, NONE, Window};
@@ -118,6 +120,8 @@ pub enum Mode {
     Ended,
     /// Cet appareil est un écran de l'ordinateur.
     Display,
+    /// Un parcours : ajout, échec, fin d'un partage, compte.
+    Journey,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -174,6 +178,10 @@ pub enum Order {
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
     Page { name: &'static str, value: String },
     SignOut,
+    /// Dans un parcours : la commande choisie et sa valeur.
+    Step { act: String, value: String },
+    /// Dans un parcours : ce champ vient de changer ([`Journey::form`]).
+    Typed(&'static str),
     Recent(Vec<String>),
     /// Une sélection bouge : le bruit bref de l'app.
     Sound(&'static str),
@@ -294,6 +302,9 @@ pub struct Ui {
     /// Le contenu entre en cascade depuis.
     entered: Option<f64>,
     body: Html,
+    journey: Option<Journey>,
+    /// Un parcours change de vue depuis ; vrai : en revenant en arrière.
+    passing: Option<(f64, bool)>,
     want: Option<String>,
     /// La réponse choisie au clavier doit se voir.
     show_choice: bool,
@@ -355,6 +366,8 @@ impl Ui {
             ghost: None,
             entered: None,
             body: Html::default(),
+            journey: None,
+            passing: None,
             want: None,
             show_choice: false,
             keyboard: true,
@@ -748,6 +761,12 @@ impl Ui {
             self.act_tv(value, win, on);
             return;
         }
+        if self.mode == Mode::Journey && self.top().is_none() {
+            if !self.step_act(name, value) {
+                self.orders.push(Order::Step { act: name.into(), value: value.into() });
+            }
+            return;
+        }
         match name {
             "connecter" => self.connect(None),
             "annuler" => self.cancel(),
@@ -896,7 +915,15 @@ impl Ui {
                     self.fire(n, win);
                 }
             },
-            Event::Text(t) => self.typed(&t),
+            Event::Text(t) => match self.step_field(win) {
+                Some(f) => self.step_text(&f, |s| s.push_str(&t.chars().filter(|c| !c.is_control()).collect::<String>())),
+                // Taper sans avoir choisi de champ remplit le premier.
+                None if self.mode == Mode::Journey && self.top().is_none() => {
+                    let n = win.find(".q-ui input");
+                    if n != NONE { win.set_focus(n, true); self.event(Event::Text(t), win, now) }
+                }
+                None => self.typed(&t),
+            },
             Event::Key { key, ctrl, shift, repeat } => { self.keyboard = true; self.key(key, ctrl, shift, repeat, win) }
             Event::KeyUp(k) => if k == Key::Enter && let Some((id, t)) = self.held.take() {
                 // Maintenu, le titre est déjà en favori ; bref, il s'ouvre.
@@ -946,7 +973,7 @@ impl Ui {
             return;
         }
         if k == Key::Escape {
-            match self.top() { Some(Kind::Request) => self.answer(false, false), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
+            match self.top() { Some(Kind::Request) => self.answer(false, false), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Journey => { let n = win.find(".q-ret"); if n != NONE { self.fire(n, win) } } None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
             return;
         }
         let here = win.focused();
@@ -974,7 +1001,9 @@ impl Ui {
                 win.set_focus(l[j], true);
                 win.reveal(l[j], 8.0, 8.0, Some(self.now));
             }
-            Key::Back if tag(here) == "input" => self.erase(),
+            Key::Back if tag(here) == "input" => match self.step_field(win) { Some(f) => self.step_text(&f, |s| { s.pop(); }), None => self.erase() },
+            // Entrée dans un champ : le bouton principal de la page.
+            Key::Enter if (here == NONE || tag(here) == "input") && self.mode == Mode::Journey && self.top().is_none() => { let n = win.find(".q-act .bt.pr:not([disabled])"); if n != NONE { self.fire(n, win) } }
             Key::Enter | Key::Space if here != NONE && tag(here) != "input" && !repeat => self.fire(here, win),
             Key::Up | Key::Down | Key::Left | Key::Right | Key::Home | Key::End if here != NONE => self.arrows(k, here, root, win),
             _ => {}
@@ -1024,7 +1053,7 @@ impl Ui {
         let here = win.focused();
         let typing = here != NONE && win.dom.nodes[here].tag == "input";
         match k {
-            Key::Back if typing => self.erase(),
+            Key::Back if typing => match self.step_field(win) { Some(f) => self.step_text(&f, |s| { s.pop(); }), None => self.erase() },
             Key::Escape | Key::Back => self.back(win),
             Key::Enter if !typing => {
                 if repeat || here == NONE { return }
@@ -1032,9 +1061,11 @@ impl Ui {
                 // Un titre maintenu devient un favori : on attend de savoir.
                 if id.starts_with("ti-") && self.machine().role == Role::Host { self.held = Some((id, self.now)) } else { self.fire(here, win) }
             }
-            Key::Left | Key::Right | Key::Up | Key::Down if self.mode == Mode::Home => {
+            Key::Left | Key::Right | Key::Up | Key::Down if matches!(self.mode, Mode::Home | Mode::Journey) => {
                 let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
-                if typing {
+                if self.mode == Mode::Journey {
+                    if !(typing && dx != 0) { self.walk_step(dx, dy, win) }
+                } else if typing {
                     if dy > 0 { let n = win.find(".tout .tv-g .t-it"); if n != NONE { self.land(n, win) } }
                 } else {
                     self.walk(dx, dy, win);
@@ -1047,6 +1078,7 @@ impl Ui {
     fn back(&mut self, win: &mut Window) {
         match self.mode {
             Mode::Connecting => self.cancel(),
+            Mode::Journey => { let n = win.find(".q-ret"); if n != NONE { self.fire(n, win) } }
             Mode::Display => self.orders.push(Order::StopDisplay),
             _ => match self.top() {
                 Some(Kind::Request) => self.answer(false, false),
@@ -1080,6 +1112,14 @@ impl Ui {
             m = if kept != NONE { kept } else { win.find_in(".t-it", g) };
         }
         self.land(m, win);
+    }
+
+    /// Les commandes d'un parcours, à la télécommande : les boutons et les champs, le plus proche dans la direction.
+    fn walk_step(&mut self, dx: i32, dy: i32, win: &mut Window) {
+        let l: Vec<Id> = win.all(".q-ui button:not([disabled]),.q-ui input", 0).into_iter().filter(|n| !win.dom.nodes[*n].has_class("t-ann") && !win.dom.nodes[*n].has_class("q-voir")).collect();
+        let here = win.focused();
+        let m = if here == NONE { l.first().copied().unwrap_or(NONE) } else { win.neighbour(here, &l, dx, dy) };
+        if m != NONE { self.sound("notch"); win.set_focus(m, true) }
     }
 
     fn go(&mut self, id: &str, win: &mut Window) {
@@ -1146,6 +1186,7 @@ impl Ui {
         if self.toast.as_ref().is_some_and(|t| t.closing.is_some_and(|c| now - c >= ended)) { self.toast = None }
         if self.ghost.as_ref().is_some_and(|g| now - g.1 >= 90.0) { self.ghost = None }
         if self.entered.is_some_and(|t| now - t > 500.0) { self.entered = None }
+        if self.passing.is_some_and(|p| now - p.0 > 700.0) { self.passing = None }
         if self.flight.as_ref().is_some_and(|f| now - f.since >= FLIGHT + LANDED || f.dropped.is_some_and(|d| now - d >= 120.0)) { self.flight = None }
         if self.grown.as_ref().is_some_and(|g| now - g.2 >= 560.0) { self.grown = None }
         if let Some((id, t)) = self.held.clone() && now - t >= HOLD {
@@ -1260,6 +1301,7 @@ impl Ui {
                 vue::connecting(&n, title.as_deref(), &vue::Steps { at: self.step, slow: self.slow, restarting: self.restarting, light: None }, &vue::computer_steps(), self.place, wide)
             }
             Mode::Ended => vue::ended(wide),
+            Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
             Mode::Session => html!("<div class=\"{}\" data-mode=\"session\"></div>", if self.desk() { "l-ui" } else { "t-ui" }),
             Mode::Display => { let (id, right) = self.screen_of.clone().unwrap_or_default(); let n = self.world.machines.iter().find(|m| m.id == id).map_or(String::new(), |m| m.name.clone()); vue::being_display(&n, right, self.place) }
         };
@@ -1268,10 +1310,13 @@ impl Ui {
         let mut body = body.0;
         if let Some((h, t)) = &self.ghost {
             let inner = h.0.split_once('>').map_or("", |x| x.1);
-            let ghost = html!("<div class=\"m-fantome\" data-mouv=\"fantome\" data-t=\"{}\">{}</div>", t, Html(inner.strip_suffix("</div>").unwrap_or(inner).to_string()));
+            let ghost = html!("<div class=\"m-fantome\" data-mouv=\"fantome\" data-t=\"{}\" data-sens=\"{}\">{}</div>", t, if self.passing.is_some_and(|p| p.1) { "-1" } else { "1" }, Html(inner.strip_suffix("</div>").unwrap_or(inner).to_string()));
             body.truncate(body.rfind("</div>").unwrap_or(body.len()));
             body += &ghost.0;
             body += "</div>";
+        }
+        if let (Mode::Journey, Some((t, back))) = (self.mode, self.passing) {
+            body = body.replacen("<div ", &format!("<div data-mouv=\"passe\" data-t=\"{t}\" data-sens=\"{}\" data-items=\".q-col>*,.q-m .q-ban\" ", if back { -1 } else { 1 }), 1);
         }
         let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
         let grown = self.grown.as_ref().map(|(r, p, t)| html!("<img class=\"grandit\" src=\"{}\" data-mouv=\"grandit\" data-t=\"{}\" data-de=\"{} {} {} {}\"></img>", p, t, r[0], r[1], r[2], r[3]));
@@ -1286,7 +1331,11 @@ impl Ui {
     /// Le gabarit de l'écran, à cette heure.
     pub fn html(&mut self) -> Html {
         let body = self.screen();
-        vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(self.block.beam_and_opening().1 > 0.0), scene: if self.desk() { "link" } else { "tv" }, body })
+        let open = self.block.beam_and_opening().1 > 0.0;
+        if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
+            return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()) });
+        }
+        vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: if self.desk() { "link" } else { "tv" }, body, journey: None })
     }
 
     /// Met l'écran à jour et le dessine ; rend les cadres redessinés.
@@ -1298,17 +1347,17 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
+        win.mark_focus = !self.desk() && self.mode == Mode::Journey;
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
             // Un élément vient d'apparaître : il prend le foyer.
+            // Plusieurs souhaits, un par ligne : le premier qui existe.
             if let Some(q) = self.want.take() {
-                let n = win.all(&q, 0).into_iter().last().unwrap_or(NONE);
-                if n != NONE {
-                    let first = win.all(&q, 0)[0];
+                if let Some(first) = q.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
                     if self.desk() { win.set_focus(first, self.keyboard || win.dom.nodes[first].tag == "input") } else { self.land(first, win) }
                 }
-            } else if !self.desk() && win.focused() == NONE && matches!(self.mode, Mode::Home) && self.top().is_none() {
+            } else if !self.desk() && win.focused() == NONE && self.mode == Mode::Home && self.top().is_none() {
                 let id = self.focus.clone();
                 self.go(&id, win);
             }

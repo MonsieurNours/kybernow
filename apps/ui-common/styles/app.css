@@ -2,6 +2,11 @@
 *{box-sizing:border-box}
 html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;background:none!important}
 .ecran{position:absolute;inset:0;overflow:hidden;background:none}
+.q-app{inset:0;background:none;box-shadow:none;border-radius:0}
+/* un QR code ou un pavé à la place du bloc : le fond le recouvre */
+.rideau{position:absolute;inset:0;background:#F2F5F6;opacity:0;transition:opacity .3s}.sombre .rideau,.nuit .rideau{background:#05070A}.sans-bloc>.rideau{opacity:1}
+.qr{background:#fff}
+.q-et li:nth-child(1)::before{content:"1"}.q-et li:nth-child(2)::before{content:"2"}.q-et li:nth-child(3)::before{content:"3"}
 .dk-w{position:absolute;inset:0}
 .bloc{display:none}
 /* la touche Entrée, absente de la police */

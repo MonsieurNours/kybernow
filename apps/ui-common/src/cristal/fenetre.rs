@@ -58,6 +58,8 @@ pub struct Window {
     /// Images d'un mouvement trop longues à dessiner, de suite ; au bout de quelques-unes, les gestes se passent de
     /// mouvement (Raspberry Pi 3) : l'écran d'arrivée vient tout de suite.
     slow: u32,
+    /// Pose la classe `vu` sur l'élément qui a le foyer.
+    pub mark_focus: bool,
 }
 
 /// Quand un écran se dessine à la lettre : une fois arrêté (l'app), ou à chaque image (le banc).
@@ -94,6 +96,7 @@ impl Window {
             rough: Vec::new(),
             exact: Exact::Settled,
             slow: 0,
+            mark_focus: false,
         }
     }
 
@@ -119,7 +122,7 @@ impl Window {
     /// Un écran neuf : ni foyer, ni défilement, ni mouvement en cours. Les styles déjà calculés restent.
     pub fn reset(&mut self) {
         let old = std::mem::replace(self, Window::new("", self.screen));
-        (self.styler, self.exact, self.slow) = (old.styler, old.exact, old.slow);
+        (self.styler, self.exact, self.slow, self.mark_focus) = (old.styler, old.exact, old.slow, old.mark_focus);
     }
 
     /// Une autre image est attendue, sans qu'il se passe rien.
@@ -153,6 +156,14 @@ impl Window {
         let live = Live { hover: self.id_of(self.hover), active: self.id_of(self.press), focus: self.id_of(self.focus), ring: self.ring };
         self.fresh |= live.hover != self.live.hover || live.active != self.live.active || live.focus != self.live.focus || live.ring != self.live.ring;
         self.live = live;
+        if self.mark_focus {
+            // Une télécommande ne survole rien : l'élément choisi porte la classe des maquettes.
+            let vu = super::dom::name("vu");
+            for (i, n) in self.dom.nodes.iter_mut().enumerate() {
+                n.classes.retain(|c| *c != vu);
+                if i == live.focus && n.attr("disabled").is_none() { n.classes.push(vu) }
+            }
+        }
         self.roll(now);
         if self.fresh || self.page.is_none() || !self.drawn || self.sliding {
             for _ in 0..2 {

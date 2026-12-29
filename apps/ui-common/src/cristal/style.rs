@@ -1215,7 +1215,8 @@ pub fn compute(parent: &Computed, tag_defaults: fn(&mut Computed), decls: &[&Dec
     let last = |d: &Decl| decls.iter().rev().find(|o| o.prop == d.prop).is_some_and(|o| std::ptr::eq(*o, d));
     let late: Vec<&&Decl> = decls.iter().filter(|d| last(d) && d.value.contains("ch") && !d.prop.starts_with("--") && d.value.split(|c: char| !c.is_alphanumeric() && c != '.').any(|w| w.strip_suffix("ch").is_some_and(|n| n.parse::<f32>().is_ok()))).collect();
     if !late.is_empty() {
-        u.ch = super::lettres::shape(&c.font, false, "0").first().map_or(0.5, |g| g.advance) * c.font.size;
+        // Le zéro ordinaire de la police, même quand les chiffres sont à chasse fixe.
+        u.ch = super::lettres::shape(&FontSpec { tabular: false, ..c.font }, false, "0").first().map_or(0.5, |g| g.advance) * c.font.size;
         for d in late {
             if let Some(v) = real(d) {
                 apply(&mut c, parent, &d.prop, &v, &u);

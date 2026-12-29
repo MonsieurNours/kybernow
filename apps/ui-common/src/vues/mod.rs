@@ -4,6 +4,7 @@
 
 pub mod accueil;
 pub mod dispo;
+pub mod parcours;
 
 use crate::cristal::Html;
 use crate::html;
@@ -63,6 +64,26 @@ pub fn picto_c(name: &str, class: &str) -> Html {
     html!("<svg class=\"pic {}\" viewBox=\"0 0 24 24\"><path d=\"{}\"></path></svg>", class, d)
 }
 
+/// Le symbole d'un produit : sa moitié de cristal dit lequel (Link, à droite).
+pub fn symbol(product: &str) -> Html {
+    static F: OnceLock<Value> = OnceLock::new();
+    let f = F.get_or_init(|| serde_json::from_str(include_str!("../../styles/facettes.json")).unwrap());
+    let cut = |half: &str| -> Html {
+        let mut o = String::new();
+        for x in f[half]["spectre"].as_array().into_iter().flatten() {
+            let (d, c) = (x[0].as_str().unwrap_or(""), x[1].as_str().unwrap_or(""));
+            o += &html!("<path d=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\".15\"></path>", d, c, c).0;
+        }
+        Html(o)
+    };
+    let (a, b) = ("M7 0L42.275 0A1.2 1.2 0 0 1 43.123 2.049L2.049 43.123A1.2 1.2 0 0 1 0 42.275L0 7A7 7 0 0 1 7 0Z", "M48 5.725L48 41A7 7 0 0 1 41 48L5.725 48A1.2 1.2 0 0 1 4.877 45.951L45.951 4.877A1.2 1.2 0 0 1 48 5.725Z");
+    let flat = |d: &str| html!("<path class=\"s-pla\" d=\"{}\"></path>", d);
+    html!("<svg class=\"sym\" viewBox=\"-1 -1 50 50\">{}{}<path class=\"s-gaine\" d=\"M3.500 44.500L44.500 3.500\"></path><path class=\"s-coeur\" d=\"M3.500 44.500L44.500 3.500\"></path></svg>", if matches!(product, "station" | "share") { cut("h") } else { flat(a) }, if matches!(product, "link" | "share") { cut("b") } else { flat(b) })
+}
+pub fn logo(product: &str) -> Html {
+    html!("<span class=\"logo\">{}<span><b>KyberNow</b><em>{}</em></span></span>", symbol(product), product)
+}
+
 /// Un bouton. `class` : `pr` principal, `gr` grand, `nu` sans contour, `pt` petit.
 pub fn bt(text: &str, act: &str, class: &str, icon: &str) -> Html {
     btv(text, act, "", class, icon)
@@ -106,11 +127,18 @@ pub struct Stage<'a> {
     pub block: Option<bool>,
     pub scene: &'a str,
     pub body: Html,
+    /// Un parcours : les classes de sa scène.
+    pub journey: Option<String>,
 }
 
 pub fn stage(s: Stage) -> Html {
     let dark = s.dark || s.place != Place::Desk;
     let class = match (s.place, dark) { (Place::Desk, _) => "ecran", _ => "ecran nuit" };
+    if let Some(j) = &s.journey {
+        let dev = if s.place == Place::Desk { "ordi" } else { "tele" };
+        let inner = html!("<div class=\"q-app ecran {} {}\" data-dev=\"{}\" data-teinte=\"{}\">{}<div class=\"rideau\"></div>{}</div>", if dark { "nuit" } else { "" }, j, dev, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
+        return html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\"><div class=\"ecran q-ecran {}\">{}</div></section></body></html>", if dark { "sombre" } else { "" }, s.scene, if dark { "nuit" } else { "" }, inner);
+    }
     let inner = html!("<div class=\"{}\" data-teinte=\"{}\">{}{}</div>", class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
     let inner = if s.place == Place::Deck { html!("<div class=\"dk-w\" data-scene=\"tv\">{}</div>", inner) } else { inner };
     html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", if dark { "sombre" } else { "" }, s.scene, inner)

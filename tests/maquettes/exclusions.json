@@ -78,6 +78,19 @@
   {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "sel": "pre", "raison": "l'adresse de « Mot de passe oublié » est écrite sous la phrase ; la suite descend d'une ligne"},
   {"apps": ["relais"], "ecrans": "relais2.mail.sup", "rect": [350, 396, 580, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
   {"apps": ["relais"], "ecrans": "relais2.mail.sup.texte", "rect": [320, 270, 640, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
-  {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "rect": [320, 536, 640, 40], "raison": "la même ligne de plus, sous le texte de la maquette"}
+  {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "rect": [320, 536, 640, 40], "raison": "la même ligne de plus, sous le texte de la maquette"},
+  {"apps": ["linux"], "ecrans": "ajouter.ordi.*,bienvenue.ordi.*,compte.ordi.*", "rect": [0, 0, 1280, 40], "raison": "barre de titre du système : la maquette montre celle du Mac"},
+  {"apps": ["linux"], "ecrans": "bienvenue.ordi.b*", "rect": [46, 58, 30, 30], "raison": "trait de lumière du symbole, épais d'un quart de point : un peu plus clair que celui de Chrome, même place, même longueur"},
+  {"apps": ["linux"], "ecrans": "ajouter.ordi.a4*", "rect": [856, 330, 240, 30], "raison": "espace fine dans les guillemets (docs/i18n.md) au lieu d'une espace pleine : la fin de la ligne est trois points plus à gauche"},
+  {"apps": ["linux"], "ecrans": "ajouter.ordi.c1,ajouter.ordi.c2,ajouter.ordi.c3", "rect": [112, 536, 56, 56], "raison": "lueur qui passe le long de la coupe : la maquette et l'app sont photographiées à un autre instant de la boucle"},
+  {"apps": ["salon", "lg"], "ecrans": "ajouter.tele.c1,ajouter.tele.c2,ajouter.tele.c3", "rect": [880, 672, 160, 44], "raison": "ombre de la dernière étape : la maquette la laisse déborder sur le bouton « Annuler » et le grise ; l'app la garde derrière lui"},
+  {"apps": ["salon", "lg"], "ecrans": "ajouter.tele.c1,ajouter.tele.c2,ajouter.tele.c3", "rect": [180, 744, 64, 64], "raison": "lueur qui passe le long de la coupe : la maquette et l'app sont photographiées à un autre instant de la boucle"},
+  {"apps": ["salon", "lg"], "ecrans": "ajouter.tele.a5.rien", "rect": [836, 560, 890, 130], "raison": "après une erreur, l'app rend le foyer au champ à corriger ; la maquette ne choisit plus rien, ce qui bloque une télécommande"},
+  {"apps": ["salon", "lg"], "ecrans": "ajouter.tele.j6", "rect": [104, 498, 580, 40], "raison": "espace fine avant « : » ou dans les guillemets (docs/i18n.md) au lieu d'une espace pleine"},
+  {"apps": ["salon", "lg"], "ecrans": "compte.tele.k1", "rect": [896, 362, 750, 48], "raison": "espace fine avant « : » ou dans les guillemets (docs/i18n.md) au lieu d'une espace pleine"},
+  {"apps": ["salon", "lg"], "ecrans": "compte.tele.k1", "rect": [896, 564, 350, 46], "raison": "espace fine avant « : » ou dans les guillemets (docs/i18n.md) au lieu d'une espace pleine"},
+  {"apps": ["salon", "lg"], "ecrans": "compte.tele.k1", "rect": [844, 636, 770, 42], "raison": "espace fine avant « : » ou dans les guillemets (docs/i18n.md) au lieu d'une espace pleine"},
+  {"apps": ["salon", "lg"], "ecrans": "compte.tele.k1", "rect": [1196, 836, 510, 40], "raison": "espace fine avant « : » ou dans les guillemets (docs/i18n.md) au lieu d'une espace pleine"},
+  {"apps": ["salon", "lg"], "ecrans": "compte.tele.r1.verif", "rect": [846, 750, 240, 84], "raison": "bouton qui se grise : la maquette et l'app sont photographiées à un autre instant de ce fondu de 160 ms"}
  ]
 }

@@ -2,8 +2,8 @@
 //! variables : chaque graisse et chaque largeur des maquettes est exacte, sans fichier de plus.
 
 use super::style::FontSpec;
-use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder, Tag};
-use rustybuzz::{Face, Feature, UnicodeBuffer, Variation};
+use harfrust::{Buffer, Feature, Font, ShapeOptions, ShaperFont, Tag};
+use ttf_parser::{Face, GlyphId, OutlineBuilder};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -29,8 +29,12 @@ struct FaceKey {
     width: u16,
 }
 
+/// Les longueurs d'une mise en forme sont en 64es d'unité : une graisse intermédiaire a des chasses fractionnaires.
+const FINE: i32 = 64;
+
 struct Loaded {
     face: Face<'static>,
+    shaper: ShaperFont<'static, 'static>,
     em: f32,
     ascent: f32,
     descent: f32,
@@ -84,8 +88,14 @@ fn face(k: FaceKey) -> Rc<Loaded> {
     if let Some(f) = STORE.with_borrow(|s| s.faces.get(&k).cloned()) {
         return f;
     }
-    let mut face = Face::from_slice(if k.mono { MARTIAN } else { ARCHIVO }, 0).expect("police de la charte illisible");
-    face.set_variations(&[Variation { tag: Tag::from_bytes(b"wght"), value: k.weight as f32 }, Variation { tag: Tag::from_bytes(b"wdth"), value: k.width as f32 / 10.0 }]);
+    let data = if k.mono { MARTIAN } else { ARCHIVO };
+    let axes = [("wght", k.weight as f32), ("wdth", k.width as f32 / 10.0)];
+    let mut face = Face::parse(data, 0).expect("police de la charte illisible");
+    for (tag, v) in axes {
+        face.set_variation(ttf_parser::Tag::from_bytes(tag.as_bytes().try_into().unwrap()), v);
+    }
+    // Une police par graisse et largeur de la charte, gardée jusqu'à la fin : quelques dizaines en tout.
+    let font: &'static Font = Box::leak(Box::new(Font::new(data, 0).expect("police de la charte illisible").instance_builder().variations(axes).build()));
     let em = face.units_per_em() as f32;
     let f = Rc::new(Loaded {
         em,
@@ -93,6 +103,7 @@ fn face(k: FaceKey) -> Rc<Loaded> {
         descent: -face.descender() as f32 / em,
         x_height: face.x_height().unwrap_or(500) as f32 / em,
         cap: face.capital_height().unwrap_or(700) as f32 / em,
+        shaper: ShaperFont::new(font).with_scale(em as i32 * FINE),
         face,
     });
     STORE.with_borrow_mut(|s| s.faces.insert(k, f.clone()));
@@ -126,14 +137,7 @@ pub fn shape(f: &FontSpec, apart: bool, text: &str) -> Rc<[Glyph]> {
         return g;
     }
     let l = face(k.0);
-    let mut b = UnicodeBuffer::new();
-    // L'espace fine insécable manque à la police : une espace, resserrée après coup (docs/i18n.md).
-    const THIN: char = '\u{202F}';
-    for (i, c) in text.char_indices() {
-        b.add(if c == THIN { '\u{A0}' } else { c }, i as u32);
-    }
-    b.guess_segment_properties();
-    let on = |t: &[u8; 4], v: u32| Feature::new(Tag::from_bytes(t), v, ..);
+    let on = |t: &[u8; 4], v: u32| Feature::new(Tag::new(t), v, ..);
     let mut features = Vec::new();
     if f.tabular {
         features.extend([on(b"tnum", 1), on(b"lnum", 1)]);
@@ -141,23 +145,29 @@ pub fn shape(f: &FontSpec, apart: bool, text: &str) -> Rc<[Glyph]> {
     if apart {
         features.extend([on(b"liga", 0), on(b"clig", 0)]);
     }
-    let out = rustybuzz::shape(&l.face, &features, b);
-    // Une graisse intermédiaire a des chasses fractionnaires : la bibliothèque les arrondit à l'unité, un navigateur non.
-    let exact = |id: GlyphId| -> f32 {
-        let t = l.face.tables();
-        let whole = t.hmtx.and_then(|h| h.advance(id)).unwrap_or(0) as f32;
-        let more = t.hvar.and_then(|h| h.advance_offset(id, l.face.variation_coordinates())).unwrap_or(0.0);
-        whole + more - l.face.glyph_hor_advance(id).unwrap_or(0) as f32
-    };
-    let g: Rc<[Glyph]> = out
-        .glyph_infos()
-        .iter()
-        .zip(out.glyph_positions())
-        .map(|(i, p)| {
-            let thin = !f.mono && text[i.cluster as usize..].starts_with(THIN);
-            Glyph { id: i.glyph_id as u16, at: i.cluster, advance: (p.x_advance as f32 + exact(GlyphId(i.glyph_id as u16))) / l.em * if thin { 0.6 } else { 1.0 }, x: p.x_offset as f32 / l.em, y: p.y_offset as f32 / l.em }
-        })
-        .collect();
+    let em = l.em * FINE as f32;
+    // L'espace fine insécable manque à la police (docs/i18n.md) : elle coupe le texte en morceaux, comme dans un
+    // navigateur, et vaut une espace resserrée.
+    const THIN: char = '\u{202F}';
+    let mut g: Vec<Glyph> = Vec::new();
+    let mut at = 0;
+    for (i, part) in text.split(THIN).enumerate() {
+        if i > 0 {
+            let id = l.face.glyph_index(' ').unwrap_or_default();
+            g.push(Glyph { id: id.0, at: at as u32, advance: l.shaper.glyph_h_advance(harfrust::GlyphId::new(id.0 as u32)) as f32 / em * if f.mono { 1.0 } else { 0.6 }, x: 0.0, y: 0.0 });
+            at += THIN.len_utf8();
+        }
+        let mut b = Buffer::new();
+        for (i, c) in part.char_indices() {
+            b.push(c as u32, (at + i) as u32);
+        }
+        b.guess_segment_properties();
+        if harfrust::shape(&l.shaper, &mut b, ShapeOptions::new().features(&features)).is_ok() {
+            g.extend(b.glyph_infos().iter().zip(b.glyph_positions()).map(|(i, p)| Glyph { id: i.glyph_id as u16, at: i.cluster, advance: p.x_advance as f32 / em, x: p.x_offset as f32 / em, y: p.y_offset as f32 / em }));
+        }
+        at += part.len();
+    }
+    let g: Rc<[Glyph]> = g.into();
     STORE.with_borrow_mut(|s| {
         if s.shapes.len() >= GENERATION {
             s.old_shapes = std::mem::take(&mut s.shapes);

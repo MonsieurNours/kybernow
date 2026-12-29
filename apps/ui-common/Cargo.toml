@@ -19,10 +19,11 @@ kybernow-block = { path = "../block", optional = true }
 image-webp = { version = "0.2", optional = true }
 # Le socle visuel Cristal (src/cristal), en Rust pur : boîtes (flex et grille), lettres des polices variables, formes.
 taffy = { version = "0.17", default-features = false, features = ["std", "flexbox", "grid", "block_layout", "calc", "content_size", "detailed_layout_info"] }
-rustybuzz = "0.20"
+ttf-parser = "0.25"
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
 # Celui de tiny-skia : les textures du bloc se lisent sans alpha prémultiplié.
 png = "0.17"
+harfrust = "0.16"
 
 [features]
 # La couche appareil de Linux et de LG : les conversions depuis les types du cœur.
