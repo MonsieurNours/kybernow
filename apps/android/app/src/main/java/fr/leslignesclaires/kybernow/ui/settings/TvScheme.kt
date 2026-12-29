@@ -70,10 +70,10 @@ internal fun TvScheme(room: Section, all: List<Section>, name: String, facts: Sc
         Canvas(Modifier.fillMaxSize()) {
             val k = size.width / 1010f
             // Les deux moitiés, chacune son dégradé.
-            drawRect(p.surface)
-            drawRect(Brush.linearGradient(0f to lerp(p.surface, p.accent, 0.38f), 0.72f to lerp(p.surface, p.accent, 0.09f), start = Offset(size.width, size.height), end = Offset(size.width * 0.22f, 0f)))
+            drawRect(p.band)
+            drawRect(Brush.linearGradient(0f to lerp(p.band, p.fill, 0.38f), 0.72f to lerp(p.band, p.fill, 0.09f), start = Offset(size.width, size.height), end = Offset(size.width * 0.22f, 0f)))
             upper.upperSide(size.width, size.height, 793f * k)
-            clipPath(upper) { drawRect(Brush.linearGradient(0f to lerp(p.surface, p.plaster, 0.15f), 0.66f to p.surface, start = Offset.Zero, end = Offset(size.width * 0.78f, size.height))) }
+            clipPath(upper) { drawRect(Brush.linearGradient(0f to lerp(p.band, p.plaster, 0.15f), 0.66f to p.band, start = Offset.Zero, end = Offset(size.width * 0.78f, size.height))) }
             scale(k, k, Offset.Zero) {
                 drawLine(p.beam.copy(alpha = 0.25f), Offset(793f, 0f), Offset(225f, 568f), 9f)
                 drawLine(p.beam, Offset(793f, 0f), Offset(225f, 568f), 2f)
@@ -109,11 +109,11 @@ private class Pen(val p: Cristal, val run: Float) {
     /** Un écran et son pied ; [inside] dessine dedans, depuis son coin. */
     fun DrawScope.screen(r: FloatArray, lit: Boolean, inside: (DrawScope.(Float, Float) -> Unit)? = { w, h -> picture(2.5f, 2.5f, w - 5, h - 5) }) = translate(r[0], r[1]) {
         val (w, h) = r[2] to r[3]
-        box(0f, 0f, w, h, p.relief, frame, 1.5f)
+        box(0f, 0f, w, h, p.surface, frame, 1.5f)
         box(2.5f, 2.5f, w - 5, h - 5, line = if (lit) frame else p.lineStrong)
         inside?.invoke(this, w, h)
         val foot = Path().apply { moveTo(w / 2 - 3, h); lineTo(w / 2 + 3, h); lineTo(w / 2 + 3, h + 5); lineTo(w / 2 + 9, h + 5); lineTo(w / 2 + 9, h + 7.5f); lineTo(w / 2 - 9, h + 7.5f); lineTo(w / 2 - 9, h + 5); lineTo(w / 2 - 3, h + 5); close() }
-        drawPath(foot, p.relief); drawPath(foot, frame, style = Stroke(1.5f))
+        drawPath(foot, p.surface); drawPath(foot, frame, style = Stroke(1.5f))
     }
     /** Une image : un ciel, deux monts, un soleil carré. */
     fun DrawScope.picture(x: Float, y: Float, w: Float, h: Float) {
@@ -177,7 +177,7 @@ private fun scheme(id: String, t: Texts, f: SchemeFacts, at: (String) -> Int, wo
             Drawing((if (bare) emptyList() else listOf(Word(56f, 252f, s("eteints"), quiet = true), Word(56f, 466f, s("cree"), strong = true))) + if (near) emptyList() else listOf(Word(954f, 222f, s("son"), 1, true))) { pen ->
                 with(pen) {
                     for (x in listOf(56f, 240f)) screen(floatArrayOf(x, 100f, 164f, 100f), bare, if (bare) ({ _, _ -> picture(2.5f, 2.5f, 159f, 95f) }) else null)
-                    if (bare) way(420f, 170f, 598f, 330f) else { box(56f, 292f, 210f, 130f, p.relief, p.muted, 1.5f); picture(59f, 295f, 204f, 124f); way(284f, 358f, 596f, 358f) }
+                    if (bare) way(420f, 170f, 598f, 330f) else { box(56f, 292f, 210f, 130f, p.surface, p.muted, 1.5f); picture(59f, 295f, 204f, 124f); way(284f, 358f, 596f, 358f) }
                     screen(TV, true)
                     if (!near) if (bare) way(420f, 206f, 598f, 366f, thin = true) else way(284f, 392f, 596f, 392f, thin = true)
                 }

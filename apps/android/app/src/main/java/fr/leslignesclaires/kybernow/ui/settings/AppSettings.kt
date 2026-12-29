@@ -122,7 +122,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions): 
         mics?.let { Setting("echo", t.settings("setting.echo.label"), t.settings("setting.echo.help"), Control.Switch(state.voiceProcessing, actions.setVoiceProcessing)) },
         Setting("testpad", t.settings(if (tv) "tv.setting.manettes.label" else "setting.testpad.label"), stringResource(R.string.app_settings_gamepads_help), Control.Button(t.settings(if (tv) "tv.button.manettes" else "button.testpad.label"), go = actions.gamepads)),
         if (tv) journal else null,
-    ), title = thisDevice(), lead = if (tv) null else ({ Decodes(state.deviceName + " · " + state.deviceOs to size, formats) }), card = { TvFacts(t.settings("tv.faits.whatThisTvCanDo"), tvFacts) })
+    ), title = thisDevice(), lead = if (tv) null else ({ Decodes(state.deviceName to size, formats) }), card = { TvFacts(t.settings("tv.faits.whatThisTvCanDo"), tvFacts) })
 
     // Raccourcis : ceux du clavier dans la page, toute la liste du cœur derrière « Voir la liste », et le rappel.
     state.shortcuts?.let { x ->
@@ -155,7 +155,8 @@ private fun Accounts(state: AppSettingsState, actions: AppSettingsActions) {
     val t = texts()
     val p = LocalCristal.current
     var asking by remember { mutableStateOf<String?>(null) }
-    val wide = LocalTablet.current
+    // Les boutons à côté du nom quand la page en a la place, textes agrandis compris.
+    val wide = LocalTablet.current && LocalPageWidth.current / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 640f
     val row = @Composable { content: @Composable () -> Unit -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { content() } }
     val under = Modifier.fillMaxWidth().drawBehind { drawRect(p.line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) }
     Column(Modifier.fillMaxWidth()) {
@@ -186,7 +187,7 @@ private fun Accounts(state: AppSettingsState, actions: AppSettingsActions) {
         if (state.signingIn) KText(stringResource(R.string.account_signing_in), KnStyle.body(15.5f), color = p.textSecond)
         else row {
             if (state.accounts.isEmpty()) KButton(signInLabel(), actions.signIn, kind = Kind.Primary) else KButton(t.settings("app.ajouter"), actions.addAccount, icon = Icons.plus)
-            if (state.accounts.isEmpty()) KButton(t.settings("app.relais"), actions.otherRelay, kind = Kind.Bare)
+            KButton(t.settings("app.relais"), actions.otherRelay, kind = Kind.Bare)
         }
     }
 }

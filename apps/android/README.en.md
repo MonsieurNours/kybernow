@@ -69,6 +69,28 @@ A setting the session cannot change (sound, resolution, frames per second, clipb
 
 Drawn in the showcase, not in the app yet (`Available.kt`): mute here, upscaling and sharpness, a choice for sharp text, extra display, "Continue on…", the other computers, "Lighten the picture", "Try again" while the connection is down, shortcuts B and O.
 
+Where the former settings went (`ui/settings/`, one description for the phone, the tablet, the TV and the search: `Setting.kt`):
+
+| Before | Now |
+| --- | --- |
+| Profile, format, bitrate, adaptive bitrate, transport, HDR, sharp text, resolution, refresh rate, frame display, virtual display, matching the screen, game mode | Your computer, Picture; at the top, the four profiles and what the setting changes. Sharp text still follows the profile |
+| Sound, microphone, camera | Your computer, Sound |
+| Mouse, pen, controller seen by games, Guide button, menu with Back or the combination, clipboard, on-screen controller | Your computer, Controls |
+| Network (reconnection, wake), statistics of the last session | Your computer, Connection |
+| Station (version, update, restart) | Your computer, Update |
+| Admin, account, fingerprint, remove | At the top of "Your computer": its card; Admin at the bottom of the list (QR code on TV) |
+| Accounts, sync, device code | App settings, Accounts |
+| Language, see the welcome again | App settings, General, with the appearance (new; a TV stays dark) |
+| Device, decoding, chosen microphone, echo, controllers | App settings, This phone (This tablet, This TV) |
+| App updates | App settings, Updates; on TV, in "About"; nothing in the Google Play version |
+| Log | App settings, About; on TV, in "This TV", and nothing leaves before "Show the QR code" |
+
+New, depending on what the Station allows this device ([docs/droits.md](../../docs/droits.md)): the computer's displays and sound, sleep and wake, apps, guests, lending and recordings are set from here. Without the right, or with the computer off, the section stays and says why; what an older Station does not know is not shown.
+
+**Auto profile test**: a panel (`ui/AutoTestPanel.kt`) whose block lights up by one share per step, then opens slightly on the last picture; nothing changes before "Apply". On TV, inside the settings, it is followed in the page and its settings are taken at the end. The block has two more calls in the core for this: `split` (it parts without diving) and `set_backdrop`.
+
+**On TV**: three levels (section, setting, decision), the preview always on the right. One diagram per section (`TvScheme.kt`) shows the state of the settings, and the aimed choice before it is taken.
+
 **Showcase and bench**: `VitrineActivity` (Debug only) shows each screen with the mockups' data; [tests/maquettes](../../tests/maquettes/README.en.md) photographs and compares it (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) plays the transition in front of a fake video and logs late frames and leftover views.
 
 **Trial APK next to the app**: `./gradlew :app:assembleEssai` (another identifier, another name, no self-update, signed with the debug key).

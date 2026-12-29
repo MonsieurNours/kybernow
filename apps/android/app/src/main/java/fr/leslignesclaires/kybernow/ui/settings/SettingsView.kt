@@ -181,18 +181,18 @@ private fun List(subject: Subject, sections: List<Section>, query: String, onQue
     val t = texts()
     val p = LocalCristal.current
     KButton(t.settings("retour"), onBack, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour)
-    Who(subject, 78.dp, 25f, 15.5f, Modifier.padding(top = 6.dp)) { subject.card?.let { open(it.id) } }
-    Search(query, onQuery, t.settings("cherche"), Modifier.padding(top = 6.dp).fillMaxWidth(), 17f, 48.dp)
+    Who(subject, 78.dp, 25f, 15.5f, Modifier.padding(top = if (subject.app) 16.dp else 6.dp)) { subject.card?.let { open(it.id) } }
+    Search(query, onQuery, t.settings("cherche"), Modifier.padding(top = if (subject.app) 21.dp else 6.dp).fillMaxWidth(), 17f, 48.dp)
     if (query.isNotBlank()) Found(query, sections, open)
     else Column(Modifier.semantics { paneTitle = t.settings("rubriques") }) {
         sections.groupBy { it.side }.forEach { (side, list) ->
             if (side != Side.APP) {
                 Row(Modifier.padding(top = 20.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { HalfMark(side, Modifier.size(20.dp)); KText(sideName(side, subject), KnStyle(false, 620, 112f, 19f, 1.06f), title = true) }
                 KText(t.settings(if (side == Side.COMPUTER) "vautPc" else "vautMoi"), KnStyle.body(15f), Modifier.padding(top = 4.dp, bottom = 4.dp), p.muted)
-            } else Spacer(Modifier.height(16.dp))
+            } else Spacer(Modifier.height(10.dp))
             list.forEachIndexed { i, s ->
                 Pressable({ open(s.id) }, Modifier.fillMaxWidth(), align = Alignment.CenterStart, focus = FocusLook(8.dp, (-2).dp), label = s.title + (s.lock?.let { ", " + it.title } ?: "")) { press ->
-                    Row(Modifier.fillMaxWidth().ground(press.wash(p), CutShape(0.dp)).drawBehind { if (i > 0 || side != Side.APP) drawRect(p.line, size = Size(size.width, 1.dp.toPx())) }.heightIn(min = 55.dp).padding(horizontal = 2.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().ground(press.wash(p), CutShape(0.dp)).drawBehind { drawRect(p.line, size = Size(size.width, 1.dp.toPx())) }.heightIn(min = 55.dp).padding(horizontal = 2.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
                         Picto(s.icon, 27.7.dp, color = p.muted)
                         KText(s.title, KnStyle.body(17f, 550), Modifier.weight(1f), spoken = "")
                         Picto(if (s.lock != null) Icons.cadenas else Icons.suite, if (s.lock != null) 20.dp else 27.7.dp, color = p.faint)
@@ -221,7 +221,8 @@ private fun Who(subject: Subject, side: androidx.compose.ui.unit.Dp, name: Float
     val p = LocalCristal.current
     val body = @Composable { fill: Modifier ->
         Row(fill.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy((side.value * 0.155f).dp), Alignment.CenterVertically) {
-            if (subject.app) Mark(side * 0.62f) else MiniBlock(side, tint = subject.tint, alive = subject.alive)
+            // La marque de l'app occupe la place d'un bloc plus petit, au milieu.
+            if (subject.app) Box(Modifier.size(side * 0.62f), Alignment.CenterEnd) { Mark(side * 0.485f) } else MiniBlock(side, tint = subject.tint, alive = subject.alive)
             Column(Modifier.weight(1f)) {
                 KText(subject.name, KnStyle(false, 640, 110f, name, 1.2f))
                 if (subject.under.isNotEmpty()) Row(Modifier.padding(top = 1.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { if (!subject.app) StateDot(subject.dot, under); KText(subject.under, KnStyle.body(under, leading = 1.35f), color = p.muted) }
@@ -318,7 +319,7 @@ internal fun SettingRow(x: Setting, first: Boolean, modifier: Modifier = Modifie
     }
     val said = @Composable { if (x.said.isNotEmpty()) KText(x.said, KnStyle.body(15f, leading = 1.38f), Modifier.padding(top = 10.dp), if (x.warn) p.warn else p.textSecond) }
     val line = if (first) Modifier else Modifier.drawBehind { drawRect(p.line, size = Size(size.width, 1.dp.toPx())) }
-    val box = modifier.fillMaxWidth().then(line).padding(vertical = 14.dp)
+    val box = modifier.fillMaxWidth().then(line).padding(top = if (quiet && first) 0.dp else 14.dp, bottom = 14.dp)
     // Un interrupteur : toute la ligne se touche.
     if (c is Control.Switch) return Pressable({ c.go(!c.on) }, box, x.enabled, Role.Switch, x.label, FocusLook(8.dp, 2.dp), Alignment.CenterStart, selected = c.on) {
         Column(Modifier.fillMaxWidth()) {
@@ -330,11 +331,11 @@ internal fun SettingRow(x: Setting, first: Boolean, modifier: Modifier = Modifie
     if (beside) Column(box) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { words(Modifier.weight(1f)); ControlView(x, c, stretch = false) }
         said()
-    } else Column(box) { words(Modifier); Box(Modifier.padding(top = if (quiet) 0.dp else 10.dp).fillMaxWidth()) { ControlView(x, c, stretch = !wide || c !is Control.Choice) }; said() }
+    } else Column(box) { words(Modifier); Box(Modifier.padding(top = if (quiet) 0.dp else if (c is Control.Button && !wide) 8.dp else 10.dp).fillMaxWidth()) { ControlView(x, c, stretch = !wide || c !is Control.Choice) }; said() }
 }
 
 /** La largeur utile d'une page, en points. */
-private val LocalPageWidth = androidx.compose.runtime.staticCompositionLocalOf { 360f }
+internal val LocalPageWidth = androidx.compose.runtime.staticCompositionLocalOf { 360f }
 
 /** La largeur de chaque choix sur une ligne, à la taille de texte de l'appareil. */
 @Composable

@@ -5,14 +5,11 @@
     <string name="tv_channel">Resume on a computer</string>
     <string name="home_connect">Connect</string>
     <string name="home_retry">Try again</string>
-    <string name="home_wake">Wake the computer</string>
-    <string name="home_waking">Waking the computer…</string>
     <string name="home_app_settings">App settings</string>
     <string name="home_host_settings">Settings</string>
     <string name="home_add">Add a computer or a console</string>
     <string name="home_join">Join with a code</string>
     <string name="home_on_network">On your network</string>
-    <string name="home_your_computers">Your computers</string>
     <string name="home_searching">Searching…</string>
     <string name="home_online">Online</string>
     <string name="home_offline">Offline</string>
@@ -24,14 +21,8 @@
     <string name="home_display_match_hdr" formatted="true">%1$d × %2$d display at %3$d Hz, sized for this screen, in HDR</string>
     <string name="home_display_custom_hdr" formatted="true">%1$d × %2$d display at %3$d Hz, in HDR</string>
     <string name="home_display_as_is">The computer\'s own displays, as they are</string>
-    <string name="home_pads_none">No controller</string>
-    <string name="home_pads_one">1 controller</string>
-    <string name="home_pads_many" formatted="true">%1$d controllers</string>
-    <string name="home_pads_unavailable">Controllers unavailable on this computer</string>
     <string name="home_account_refused">Password refused: update it in the settings.</string>
     <string name="home_certificate_changed">The Station was reinstalled: check its fingerprint in the settings.</string>
-    <string name="welcome_title">Find your computers</string>
-    <string name="welcome_body">With a KyberNow account, your computers and the ones opened to you show up here, wherever you are.</string>
     <string name="profile_game">Game</string>
     <string name="profile_desktop">Desktop</string>
     <string name="profile_max">Max</string>
@@ -52,9 +43,6 @@
     <string name="autotest_other_network">Different network from the test</string>
     <string name="autotest_other_network_text">Adaptive bitrate will handle it.</string>
     <string name="autotest_later">The test will run when the session ends.</string>
-    <string name="settings_adaptive">Adaptive bitrate</string>
-    <string name="settings_adaptive_help">Lowers the bitrate when the network is saturated, then raises it again. Off, the bitrate never moves.</string>
-    <string name="settings_adaptive_pyrowave">With PyroWave it pauses: the resolution goes down instead.</string>
     <string name="motors_two">2 motors</string>
     <string name="motors_one">1 motor</string>
     <string name="motors_none">no rumble</string>
@@ -99,46 +87,15 @@
     <string name="add_qr_permission">Camera access is denied: allow it in Android\'s settings.</string>
     <string name="settings_for" formatted="true">Settings for %1$s</string>
     <string name="settings_for_elided" formatted="true">Settings for %1$s</string>
-    <string name="settings_profile">Profile</string>
-    <string name="settings_image">Picture</string>
-    <string name="settings_sound">Sound</string>
-    <string name="settings_controls">Controls</string>
-    <string name="settings_network">Network</string>
-    <string name="settings_stats">Statistics</string>
-    <string name="settings_station">Station</string>
-    <string name="settings_auto">Auto</string>
-    <string name="settings_like_screen">Match this display</string>
-    <string name="settings_resolution">Resolution</string>
-    <string name="settings_refresh">Refresh rate</string>
-    <string name="settings_refresh_help" formatted="true">At 1080p: up to %1$d Hz. At this display\'s resolution: %2$d Hz. A rate the display can\'t hold lowers the resolution.</string>
     <string name="settings_virtual_display">Virtual display</string>
     <string name="settings_virtual_display_help">The computer creates a display sized for this device during the session; its own displays switch off, then come back at the end.</string>
     <string name="settings_virtual_display_none">This computer\'s Station can\'t create a virtual display: the session shows its own displays as they are.</string>
-    <string name="settings_codec">Video format</string>
-    <string name="settings_codec_help">Auto: HEVC when this device can decode it in hardware, otherwise H.264.</string>
-    <string name="settings_bitrate">Bitrate</string>
-    <string name="settings_bitrate_help">Auto: the profile\'s, adjusted to the resolution and refresh rate.</string>
-    <string name="settings_mbps" formatted="true">%1$d Mbit/s</string>
-    <string name="settings_444">Sharp text (4:4:4)</string>
-    <string name="settings_444_help">Full colour: text stays sharp, at the cost of a higher bitrate.</string>
-    <string name="settings_444_yes">Desktop and Max profiles</string>
-    <string name="settings_444_no">Not on this device</string>
-    <string name="settings_444_hdr">HDR doesn\'t exist in 4:4:4.</string>
-    <string name="pyrowave_help_chosen">Almost no compression delay, but 5 to 10 times the bitrate of HEVC. Made for an Ethernet cable.</string>
-    <string name="pyrowave_help_auto_wired">Auto: PyroWave, because this device is connected by cable. Otherwise HEVC.</string>
-    <string name="pyrowave_help_auto_wifi">Auto: HEVC. PyroWave is only used when this device is connected by cable.</string>
-    <string name="pyrowave_help_auto_profile">Auto: HEVC. PyroWave is used by Max and Auto, when this device is connected by cable.</string>
-    <string name="pyrowave_warn_wifi">On Wi-Fi, PyroWave may stutter: it needs about 300 Mbit/s at 1080p. Keep “Auto” if you\'re not sure.</string>
-    <string name="pyrowave_warn_relay">Away from home, PyroWave goes through the relay and your internet connection: the picture may stutter. Keep “Auto” if you\'re not sure.</string>
     <string name="pyrowave_wifi">PyroWave on Wi-Fi</string>
     <string name="pyrowave_away">PyroWave away from home</string>
     <string name="pyrowave_may_stutter">The picture may stutter.</string>
     <string name="pyrowave_switch_hevc">Switch to HEVC</string>
     <string name="pyrowave_strained">The network is saturated</string>
-    <string name="pyrowave_444_help">With PyroWave, almost free: only the bitrate goes up.</string>
-    <string name="pyrowave_not_offered" formatted="true">%1$s doesn\'t offer PyroWave.</string>
     <string name="pyrowave_no_decoder">This device can\'t decode PyroWave.</string>
-    <string name="stats_lost_frames">Lost frames</string>
     <string name="stats_target_bitrate">Target bitrate</string>
     <string name="account_sync_settings">Sync computer settings</string>
     <string name="account_sync_settings_help">Each computer\'s profile, format, bitrate, HDR and immersive mode follow you on your devices.</string>
@@ -147,62 +104,23 @@
     <string name="hdr_off">HDR, off</string>
     <string name="hdr_help">Richer colours and brighter highlights, on this HDR screen.</string>
     <string name="hdr_help_settings">Richer colours and brighter highlights, on this HDR screen. Sharp text (4:4:4) doesn\'t exist in HDR.</string>
-    <string name="hdr_tile_on">on</string>
-    <string name="hdr_tile_off">off</string>
     <string name="hdr_refused">The computer couldn\'t switch to HDR: picture in SDR.</string>
-    <string name="settings_frame_display">Frame display</string>
     <string name="settings_frame_immediate">Immediate</string>
     <string name="settings_frame_display_help">Each frame shows as soon as it is decoded; the newest replaces the others.</string>
-    <string name="settings_match_display">Match the display to the session</string>
-    <string name="settings_match_display_help">The HDMI output takes the session\'s resolution and refresh rate (1080p at 120 Hz, for example) during the session.</string>
     <string name="settings_game_mode">TV game mode</string>
     <string name="settings_game_mode_help">Asks the TV to turn off its picture processing (ALLM) during the session.</string>
     <string name="settings_game_mode_unsupported">This display does not offer it.</string>
-    <string name="settings_sound_help">Auto follows the output: 5.1 or 7.1 to an HDMI amplifier, stereo elsewhere.</string>
-    <string name="settings_sound_computer">On the computer</string>
-    <string name="mic">Microphone</string>
     <string name="mic_shortcut">Ctrl + Alt + Shift + V</string>
-    <string name="record_shortcut">Ctrl + Alt + Shift + R</string>
-    <string name="pen_shortcut">Ctrl + Alt + Shift + P</string>
     <string name="mic_no_access">KyberNow Link can\'t access the microphone. Allow it in Settings.</string>
-    <string name="settings_mic_help">Sends this device\'s microphone to the computer during the session, to talk in a game, a call or a video meeting.</string>
-    <string name="app_settings_mic_system">System default</string>
     <string name="app_settings_mic_unnamed">Device microphone</string>
-    <string name="share_guests_speak">Let guests speak</string>
-    <string name="share_guests_speak_help">Their microphone reaches the computer, for a game or a call.</string>
-    <string name="app_settings_voice">Reduce echo and noise</string>
-    <string name="app_settings_voice_help">The device\'s voice processing removes the computer\'s sound and the noise around you. Turn it off for a studio microphone.</string>
-    <string name="settings_gamepad_seen">Controller seen by the computer</string>
-    <string name="settings_gamepad_seen_help">Xbox 360: every controller becomes one. As is: a Sony controller stays a DualShock 4.</string>
-    <string name="settings_gamepad_faithful">As is</string>
-    <string name="settings_combo">L1 + R1 + Start + Select open the menu</string>
-    <string name="settings_combo_help">Held together for 250 ms. Shorter, they go to the game.</string>
-    <string name="settings_back_menu">Back opens the menu</string>
-    <string name="settings_back_menu_help">Otherwise the remote\'s Back button goes to the computer as Esc.</string>
-    <string name="settings_guide">Guide button</string>
-    <string name="settings_guide_help">Game: it goes to the game (Steam Big Picture). Long press: Start held for 600 ms. System: it stays with Android.</string>
-    <string name="settings_guide_game">Game</string>
-    <string name="settings_guide_long">Long press</string>
     <string name="settings_guide_system">System</string>
-    <string name="settings_mouse">Mouse</string>
-    <string name="settings_mouse_help">Auto switches to the game mouse when Admin sees a full-screen game on the computer.</string>
-    <string name="mouse_desktop">Desktop mouse</string>
-    <string name="mouse_game">Game mouse</string>
     <string name="settings_touch">Touch</string>
-    <string name="touch_trackpad">Trackpad</string>
-    <string name="touch_direct">Direct touch</string>
-    <string name="settings_auto_keyboard">Open the keyboard automatically</string>
-    <string name="settings_auto_keyboard_help">Tap a text field on the computer and the keyboard opens. It closes when you leave the field, unless you opened it yourself.</string>
     <string name="keyboard_letters">Full keyboard</string>
-    <string name="settings_clipboard">Shared clipboard</string>
-    <string name="settings_clipboard_help">Copied text goes both ways; this device\'s is read only when the computer pastes.</string>
     <string name="settings_ctrl_command">Ctrl acts as ⌘</string>
     <string name="settings_ctrl_command_help">Copy, paste and the Mac\'s other shortcuts with Ctrl, as on a PC. The ⊞ key becomes ⌃.</string>
     <string name="pad_on_screen">On-screen controller</string>
     <string name="pad_on_screen_help">An Xbox controller over the picture, for both thumbs; the session bar button shows or hides it. While it is shown, the screen does not act as a mouse. Tap a stick twice to click it.</string>
     <string name="pad_layout">Layout</string>
-    <string name="pad_layout_full">Full</string>
-    <string name="pad_layout_simple">Simple</string>
     <string name="pad_size">Size</string>
     <string name="pad_size_small">Small</string>
     <string name="pad_size_medium">Medium</string>
@@ -214,14 +132,7 @@
     <string name="pad_haptics_medium">Medium</string>
     <string name="pad_haptics_strong">Strong</string>
     <string name="pad_haptics_none">This device has no vibration motor: each press shows on screen, without being felt.</string>
-    <string name="pad_switch_simple">Simple controller</string>
-    <string name="pad_switch_full">Full controller</string>
     <string name="settings_percent" formatted="true">%1$d%%</string>
-    <string name="settings_transport">Picture transport</string>
-    <string name="settings_transport_fast">Fast</string>
-    <string name="settings_transport_reliable">Reliable</string>
-    <string name="settings_transport_help">Fast suits your home network and gaming. Reliable resends what gets lost, at the cost of a little delay.</string>
-    <string name="settings_reconnect">Reconnect automatically</string>
     <string name="settings_wake">Wake on LAN</string>
     <string name="settings_wake_ready">Ready</string>
     <string name="settings_wake_none">No address yet: connect to this computer once.</string>
@@ -238,26 +149,14 @@
     <string name="last_seconds" formatted="true">%1$d s</string>
     <string name="last_help">The delay between the computer and this screen. Below a mark, the picture arrives before the next frame at that refresh rate.</string>
     <string name="last_none">No session on this computer yet.</string>
-    <string name="computer_title">This computer</string>
-    <string name="computer_system">System</string>
-    <string name="computer_gpu">Graphics card</string>
-    <string name="computer_address">Address</string>
     <string name="computer_fingerprint">Fingerprint</string>
-    <string name="computer_fingerprint_new">New fingerprint</string>
     <string name="computer_fingerprint_help">The Station was reinstalled. Compare these four groups with those shown in KyberNow Admin › Link devices.</string>
     <string name="computer_fingerprint_reading">Reading the fingerprint…</string>
     <string name="computer_fingerprint_unreachable">Admin does not answer: try again when the computer is online.</string>
-    <string name="station_version" formatted="true">KyberNow Station %1$s</string>
     <string name="station_up_to_date">Up to date</string>
-    <string name="station_available" formatted="true">Version %1$s available</string>
-    <string name="station_open_admin">Open Admin</string>
-    <string name="station_admin_help">Admin opens in your browser and asks for its password. The browser may warn about the certificate: the Station signs its own connection, this is expected.</string>
     <string name="station_admin_qr">Scan this code with your phone to open Admin.</string>
-    <string name="station_restart">Restart the Station</string>
-    <string name="station_restart_help">About 30 seconds. A session in progress will be cut off.</string>
     <string name="station_via_relay">Away from home, the app can neither restart nor update the Station.</string>
     <string name="station_update">Update the Station</string>
-    <string name="station_update_help" formatted="true">Version %1$s. About a minute. A session in progress will be cut off.</string>
     <string name="station_requires_setup" formatted="true">Version %1$s installs on the computer, with KyberNow-Station-Setup.exe.</string>
     <string name="station_in_session" formatted="true">%1$s is connected</string>
     <string name="station_in_session_unknown">A device is connected</string>
@@ -265,7 +164,6 @@
     <string name="station_in_session_update">The update will end its session.</string>
     <string name="station_restart_anyway">Restart anyway</string>
     <string name="station_update_anyway">Update anyway</string>
-    <string name="station_restarting">The Station is restarting…</string>
     <string name="station_updating">Updating the Station…</string>
     <string name="station_restarted">The Station has restarted.</string>
     <string name="station_updated" formatted="true">KyberNow Station %1$s is installed.</string>
@@ -278,7 +176,6 @@
     <string name="station_account_help">The KyberNow Admin account for this computer. The password stays on this device, encrypted.</string>
     <string name="station_new_password">New password</string>
     <string name="station_remove">Remove this computer</string>
-    <string name="station_remove_confirm" formatted="true">Remove %1$s from this device? You can add it again later.</string>
     <string name="station_remove_yes">Remove</string>
     <string name="station_offer_available" formatted="true">KyberNow Station %1$s is available for this computer. About a minute.</string>
     <string name="station_offer_update">Update</string>
@@ -293,47 +190,24 @@
     <string name="station_notice_version" formatted="true">Version %1$s</string>
     <string name="station_notice_update_all">Update all</string>
     <string name="station_notice_updating">Updating…</string>
-    <string name="app_settings_title">App settings</string>
-    <string name="app_settings_language">Language</string>
-    <string name="app_settings_language_help">Auto follows Android: French when it is in French, English otherwise.</string>
-    <string name="app_settings_device">This device</string>
-    <string name="app_settings_device_name">Name seen by Admin</string>
-    <string name="app_settings_decoders">Hardware decoding</string>
-    <string name="app_settings_screen">Display</string>
-    <string name="app_settings_sound">Sound</string>
     <string name="app_settings_available">Yes</string>
     <string name="app_settings_unavailable">No</string>
     <string name="app_settings_vrr">Variable refresh rate (VRR)</string>
-    <string name="app_settings_vrr_help_yes">The display follows the arrival of each frame.</string>
-    <string name="app_settings_vrr_help_no">Android gives apps no control over HDMI VRR.</string>
-    <string name="app_settings_gamepads">Controllers</string>
     <string name="app_settings_gamepads_help">Buttons, sticks, triggers and rumble of each controller.</string>
-    <string name="app_settings_about">About</string>
-    <string name="updates_section">Updates</string>
-    <string name="updates_channel">Versions offered</string>
-    <string name="updates_channel_help">Betas arrive earlier, sometimes with rough edges.</string>
-    <string name="updates_stable">Stable</string>
-    <string name="updates_beta">Betas too</string>
-    <string name="updates_title" formatted="true">KyberNow Link %1$s</string>
-    <string name="updates_signed">Each version is checked against KyberNow\'s signed manifest before it is installed.</string>
     <string name="updates_idle">Not checked yet</string>
     <string name="updates_checking">Looking for a new version…</string>
-    <string name="updates_up_to_date">Up to date</string>
     <string name="updates_available" formatted="true">Version %1$s available</string>
     <string name="updates_downloading" formatted="true">Downloading %1$s: %2$s of %3$s</string>
     <string name="updates_ready" formatted="true">Version %1$s downloaded and verified</string>
     <string name="updates_installing" formatted="true">Installing %1$s…</string>
     <string name="updates_failed" formatted="true">Failed: %1$s</string>
-    <string name="updates_check">Check now</string>
     <string name="updates_download">Download and install</string>
     <string name="updates_install">Install</string>
-    <string name="updates_notes">Release notes</string>
     <string name="updates_permission">Allow KyberNow Link to install apps, then come back here: installation will resume.</string>
     <string name="updates_permission_tv">Android Settings › Apps › Security &amp; restrictions › Unknown sources: turn on KyberNow Link, then come back here.</string>
     <string name="updates_conflict">The installed app is not signed with the release key (development build): uninstall it once, then install the release APK. You will need to add your computers again.</string>
     <string name="updates_install_failed" formatted="true">Android refused the installation (%1$s)</string>
     <string name="app_settings_about_body">KyberNow Link, by Les Lignes Claires. Built on Kyber, not affiliated with it.</string>
-    <string name="app_settings_licenses">Licences</string>
     <string name="app_settings_licenses_body">KyberNow and Kyber: AGPL-3.0. Archivo and Martian Mono: SIL OFL 1.1. AndroidX (including Jetpack Compose and CameraX), Kotlin and kotlinx.coroutines, zxing, JmDNS: Apache 2.0.</string>
     <string name="gamepads_title">Test controllers</string>
     <string name="gamepads_none">No controller: turn one on, or plug it in.</string>
@@ -349,42 +223,14 @@
     <string name="gamepads_both">Both</string>
     <string name="gamepads_no_rumble">Android gives no vibrator for this controller.</string>
     <string name="gamepads_one_motor_help">A single vibrator on this device: the game\'s two motors are combined.</string>
-    <string name="session_preparing">Preparing the display</string>
-    <string name="session_connecting">Connecting</string>
-    <string name="session_first_images">First frames</string>
     <string name="session_failed">The connection failed</string>
-    <string name="session_hint_tv_both">The Back button opens the menu, as does L1 + R1 + Start + Select.</string>
-    <string name="session_hint_tv_back">The Back button opens the menu.</string>
-    <string name="session_hint_combo">L1 + R1 + Start + Select open the menu.</string>
-    <string name="session_hint_touch">The Back gesture opens the session bar.</string>
     <string name="session_resume">Resume</string>
     <string name="session_disconnect">Disconnect</string>
-    <string name="session_leaving">Disconnecting…</string>
-    <string name="session_leaving_detail">The computer gets its display and sound back</string>
-    <string name="session_switch_profile">Switch profile</string>
-    <string name="session_sound">Sound</string>
-    <string name="session_sound_channels" formatted="true">%1$d channels</string>
-    <string name="session_remote_mouse">Remote as mouse</string>
-    <string name="session_pad_mouse">Controller as mouse</string>
-    <string name="session_on">on</string>
-    <string name="session_off">off</string>
-    <string name="session_type_text">Type text</string>
-    <string name="session_keys">Keys</string>
-    <string name="session_keyboard">Keyboard</string>
-    <string name="session_stats">Statistics</string>
     <string name="session_close">Close</string>
     <string name="session_send">Send</string>
     <string name="session_send_enter">Send + Enter</string>
-    <string name="session_mouse_auto">Mouse: Auto</string>
-    <string name="session_fps" formatted="true">%1$d fps</string>
-    <string name="session_losses" formatted="true">%1$d loss(es)</string>
-    <string name="session_restore" formatted="true">Restore %1$d × %2$d</string>
-    <string name="session_screen" formatted="true">Display %1$d · %2$d × %3$d</string>
-    <string name="session_computer_screen">Computer display</string>
-    <string name="session_pad_bar">The controller drives the bar and the game receives nothing; B closes it.</string>
     <string name="session_ended_title">The session stopped</string>
     <string name="session_not_restored">The computer\'s displays or sound were not restored: see KyberNow Admin.</string>
-    <string name="session_back_home">Back to home</string>
     <string name="capsule_reconnecting" formatted="true">Reconnecting… (%1$d of %2$d)</string>
     <string name="capsule_relaunched">The picture was restarted</string>
     <string name="capsule_mode_changed" formatted="true">The computer switched to %1$d × %2$d</string>
@@ -395,63 +241,12 @@
     <string name="capsule_adapt_failed">The virtual display could not change</string>
     <string name="capsule_gamepad" formatted="true">%1$s connected · P%2$d · %3$s</string>
     <string name="capsule_pads_unavailable">Controllers unavailable on this computer.</string>
-    <string name="keys_print">Print Screen</string>
-    <string name="keys_task_manager">Task Manager</string>
     <string name="keys_escape">Esc</string>
-    <string name="keys_delete">Del</string>
-    <string name="keys_ctrl_alt_del">Ctrl + Alt + Del</string>
     <string name="keys_ctrl_alt_del_short">Ctrl+Alt+Del</string>
-    <string name="keys_win">⊞ key alone</string>
-    <string name="keys_hint_ctrl_alt_del">lock, switch user</string>
-    <string name="keys_hint_win">Start menu</string>
-    <string name="keys_hint_alt_tab">switch apps</string>
-    <string name="keys_hint_print">screenshot</string>
-    <string name="keys_hint_win_d">desktop</string>
-    <string name="keys_hint_win_l">lock</string>
-    <string name="keys_hint_alt_f4">close the window</string>
-    <string name="keys_hint_task_manager">Ctrl + Shift + Esc</string>
-    <string name="keys_hint_f11">full screen</string>
-    <string name="keys_mac_switch">⌘ ⇥</string>
-    <string name="keys_mac_spotlight">⌘ Space</string>
-    <string name="keys_mac_lock">⌃ ⌘ Q</string>
-    <string name="keys_mac_screenshot">⇧ ⌘ 5</string>
     <string name="keys_mac_force_quit">⌥ ⌘ Esc</string>
-    <string name="stats_latency">Latency</string>
-    <string name="stats_shortcut">Ctrl + Alt + Shift + S</string>
-    <string name="stats_close">Close statistics</string>
     <string name="stats_waiting">Statistics appear as soon as the picture arrives.</string>
-    <string name="stats_from_capture">from capture to your screen</string>
-    <string name="stats_path_title">Path of a frame</string>
-    <string name="stats_step_capture">Capture</string>
-    <string name="stats_step_encode">Encoding</string>
-    <string name="stats_step_send">Sending</string>
-    <string name="stats_step_network">Network</string>
-    <string name="stats_step_decode">Decoding</string>
-    <string name="stats_step_display">Display</string>
-    <string name="stats_help_capture">From capturing the frame to the start of its encoding</string>
-    <string name="stats_help_encode">Frame compression by the computer\'s graphics card</string>
-    <string name="stats_help_send">Packetising and sending over the network</string>
-    <string name="stats_help_network">From leaving the computer to the full frame received here</string>
-    <string name="stats_help_decode" formatted="true">Frame decompression by %1$s</string>
-    <string name="stats_help_display">Rendering and waiting for the display\'s next refresh</string>
-    <string name="stats_on_computer">On the computer</string>
-    <string name="stats_place_network">Network</string>
-    <string name="stats_on_device" formatted="true">On %1$s</string>
-    <string name="stats_this_device">this device</string>
-    <string name="stats_this_tv">this TV</string>
-    <string name="stats_bitrate">Bitrate</string>
-    <string name="stats_one_frame">1 frame</string>
-    <string name="stats_losses_30s">Losses · 30 s</string>
-    <string name="stats_lost_packets">Lost packets</string>
-    <string name="stats_keyframes">Keyframes</string>
     <string name="stats_session_losses" formatted="true">Session: %1$d frames, %2$d packets</string>
-    <string name="stats_row_path">Path</string>
-    <string name="stats_row_network">Network</string>
-    <string name="stats_round_trip" formatted="true">round trip %1$s ms</string>
-    <string name="stats_row_image">Picture</string>
-    <string name="stats_row_measures">Measures</string>
     <string name="stats_measured" formatted="true">%1$d%% of frames</string>
-    <string name="stats_row_sound">Sound</string>
     <string name="stats_sound_buffer" formatted="true">buffer %1$.0f ms</string>
     <string name="stats_row_pad">Controller</string>
     <string name="stats_pad_times" formatted="true">%1$.1f ms, 95%% under %2$.1f ms</string>
@@ -462,7 +257,6 @@
     <string name="trial_a">A, no vibration</string>
     <string name="trial_b">B, no fast Wi-Fi</string>
     <string name="trial_c">C, without both</string>
-    <string name="stats_trial_reads" formatted="true">stick read every %1$.0f ms, 95%% under %2$.0f ms, %3$d gaps</string>
     <string name="share_join_title">Join with a code</string>
     <string name="share_join_help">The code of a share, a loan or an invitation.</string>
     <string name="share_join_name">Your name</string>
@@ -481,9 +275,6 @@
     <string name="invite_adding_unnamed">Adding the computer…</string>
     <string name="invite_added" formatted="true">%1$s has been added.</string>
     <string name="share_guest_on" formatted="true">Guest on %1$s</string>
-    <string name="share_role_spectator">Spectator</string>
-    <string name="share_role_player">Player</string>
-    <string name="share_leave">Leave</string>
     <string name="share_notice_play">You can play with a controller.</string>
     <string name="share_notice_pads_back">The controllers were taken back.</string>
     <string name="share_notice_keyboard_mouse">You have the keyboard and mouse.</string>
@@ -492,9 +283,6 @@
     <string name="account_sign_in">Connect an account</string>
     <string name="account_sign_in_to" formatted="true">Sign in to %1$s</string>
     <string name="account_code_title">Connect a KyberNow account</string>
-    <string name="account_sign_in_help_window">The relay\'s page opens: password, passkey or two-factor authentication happen there, never in the app. No account yet: “Create an account” on that page.</string>
-    <string name="account_sign_in_help_code">A code appears: you approve it from your phone.</string>
-    <string name="account_without">or without an account</string>
     <string name="account_signing_in">Signing in…</string>
     <string name="account_signed_in" formatted="true">Signed in to %1$s.</string>
     <string name="account_code_step_scan">Scan the QR code with your phone,</string>
@@ -510,7 +298,6 @@
     <string name="account_relay_title">Another relay</string>
     <string name="account_relay_field">Relay</string>
     <string name="account_relay_help">Your account\'s relay address, if it isn\'t share.kybernow.app.</string>
-    <string name="account_section">Accounts</string>
     <string name="account_section_help">Create an account, change its password or delete it: on the account\'s page.</string>
     <string name="account_manage">Manage account</string>
     <string name="account_sign_out">Sign out</string>
@@ -521,7 +308,6 @@
     <string name="account_unknown_computer">This computer is no longer on your account.</string>
     <string name="account_bad_relay">Unreadable relay address.</string>
     <string name="account_probe_checking">Checking…</string>
-    <string name="account_switch">Switch account</string>
     <string name="account_manage_qr">Scan this code with your phone to open the account\'s page.</string>
     <string name="account_device_code" formatted="true">Code of this device: %1$s</string>
     <string name="account_device_code_help">For a private relay: its manager compares it before accepting this device.</string>
@@ -557,21 +343,9 @@
     <string name="welcome3_code_body">A friend opens their computer to you: enter the code they gave you.</string>
     <string name="welcome3_station_title">Not installed yet</string>
     <string name="welcome3_station_body">Download KyberNow Station on the computer you want to reach.</string>
-    <string name="welcome_replay">Show the welcome again</string>
     <string name="journal_send">Send the log</string>
-    <string name="journal_send_help">If the app closes or a session cuts out, this text file tells what happened. Attach it to your message: you choose who to send it to.</string>
     <string name="journal_preparing">Preparing the log…</string>
-    <string name="journal_send_help_tv">If the app closes or a session cuts out, this text file tells what happened. It goes through your phone: you choose who to send it to.</string>
-    <string name="journal_uploading">Uploading the log…</string>
-    <string name="journal_qr_body">Scan this QR code with your phone, then save or share the log.</string>
-    <string name="journal_qr_note">Encrypted on this device: only this QR code opens it. It works once, for one hour.</string>
-    <string name="journal_done">Done</string>
-    <string name="journal_opened">Log opened on the phone.</string>
-    <string name="journal_expired">This QR code has expired.</string>
-    <string name="journal_new_qr">New QR code</string>
     <string name="journal_unreachable">The relay isn\'t answering: check the internet connection, then try again.</string>
-    <string name="journal_old_relay">This relay doesn\'t take logs yet: it needs updating.</string>
-    <string name="journal_too_many">Too many uploads: try again in an hour.</string>
     <string name="account_card_eyebrow">KyberNow account</string>
     <string name="account_card_title">Find your computers everywhere</string>
     <string name="account_card_body">On all your devices, even away from home.</string>
@@ -587,37 +361,17 @@
     <string name="share_quality_2160p60">4K · 60 Hz</string>
     <string name="share_quality_1080p60">1080p · 60 Hz</string>
     <string name="share_quality_720p30">720p · 30 Hz</string>
-    <string name="share_button">Share</string>
-    <string name="share_tile_detail">Code and QR code</string>
-    <string name="share_title" formatted="true">Share %1$s</string>
     <string name="share_code_label">Code</string>
-    <string name="share_qr_label">QR code for the share</string>
-    <string name="share_copy_link">Copy link</string>
-    <string name="share_link_copied">Link copied.</string>
-    <string name="share_copy_failed">Could not copy: select the link by hand.</string>
     <string name="share_help">On the same network: “Join with a code” in KyberNow Link, or this link in a browser.</string>
     <string name="share_help_relay">On the same network or elsewhere: “Join with a code” in KyberNow Link, or this link in a browser. Away from home, you accept each guest.</string>
     <string name="share_relay_preparing">Getting the away-from-home link ready…</string>
     <string name="share_relay_unreachable">Not reachable away from home yet.</string>
-    <string name="share_requests_title">Requests</string>
-    <string name="share_request_wants" formatted="true">%1$s wants to join</string>
     <string name="share_request_notice" formatted="true">%1$s wants to join.</string>
-    <string name="share_accept">Accept</string>
-    <string name="share_refuse">Decline</string>
     <string name="share_away">away from home</string>
-    <string name="share_guests_title">Guests</string>
-    <string name="share_nobody">Nobody yet.</string>
     <string name="share_guest_spectator" formatted="true">%1$s · Spectator</string>
     <string name="share_guest_player" formatted="true">%1$s · Player</string>
     <string name="share_guest_kbm" formatted="true">%1$s · Keyboard and mouse</string>
     <string name="share_guest_player_kbm" formatted="true">%1$s · Player, keyboard and mouse</string>
-    <string name="share_give_pads">Give controllers</string>
-    <string name="share_take_pads">Take back controllers</string>
-    <string name="share_give_keyboard_mouse">Give keyboard and mouse</string>
-    <string name="share_take_keyboard_mouse">Take back keyboard and mouse</string>
-    <string name="share_remove">Remove</string>
-    <string name="share_new_code">New code</string>
-    <string name="share_stop">Stop sharing</string>
     <string name="share_limit">Four guests at most.</string>
     <string name="share_since" formatted="true">for %1$s</string>
     <string name="share_duration_short">under a minute</string>
@@ -629,21 +383,12 @@
     <string name="share_app_android">Android</string>
     <string name="share_app_webos">LG TV</string>
     <string name="share_app_web">Browser</string>
-    <string name="lend_button">Lend the computer…</string>
-    <string name="lend_title" formatted="true">Lend %1$s</string>
-    <string name="lend_duration">Duration</string>
     <string name="lend_duration_1h">1 hour</string>
     <string name="lend_duration_2h">2 hours</string>
     <string name="lend_duration_4h">4 hours</string>
     <string name="lend_duration_open">Until I take it back</string>
-    <string name="lend_steam">Steam account</string>
     <string name="lend_steam_friend">Their Steam account</string>
     <string name="lend_steam_host">Your Steam account</string>
-    <string name="lend_create">Create a code</string>
-    <string name="lend_code_valid">For one session, valid for 24 h.</string>
-    <string name="lend_help">Your friend enters this code with “Join with a code” in KyberNow Link, or opens this link in a browser.</string>
-    <string name="lend_session_closes">Your session will close when your friend arrives.</string>
-    <string name="lend_cancel_code">Cancel code</string>
     <string name="lend_qr_label">QR code for the loan</string>
     <string name="lend_off">Lending is off in Admin (“Lending” page).</string>
     <string name="lend_too_old">Lending needs KyberNow Station 0.9.0 or later.</string>
@@ -652,7 +397,6 @@
     <string name="lend_accept_closes">Your session will close.</string>
     <string name="lend_slot_start" formatted="true">%1$s\'s time slot: the computer is lent to them in 2 min.</string>
     <string name="lend_lent_to" formatted="true">Lent to %1$s</string>
-    <string name="lend_lent_to_until" formatted="true">Lent to %1$s until %2$s</string>
     <string name="lend_take_back">Take back the computer</string>
     <string name="lend_taking_back" formatted="true">Taking back in %1$s</string>
     <string name="lend_take_back_now">Take back now</string>
@@ -667,11 +411,8 @@
     <string name="lend_add">Add</string>
     <string name="lend_waiting" formatted="true">Waiting for %1$s…</string>
     <string name="lend_preparing">Preparing the computer</string>
-    <string name="lend_lent_by" formatted="true">Lent by %1$s</string>
     <string name="lend_left" formatted="true">%1$s left</string>
     <string name="lend_until_taken" formatted="true">Until %1$s takes it back</string>
-    <string name="lend_give_back">Give back the computer</string>
-    <string name="lend_give_back_confirm" formatted="true">Give the computer back to %1$s?</string>
     <string name="lend_come_back_hint">You can come back for 15 min.</string>
     <string name="lend_come_back">Come back</string>
     <string name="lend_remove_confirm" formatted="true">Remove %1$s\'s computer from this device?</string>
@@ -679,7 +420,6 @@
     <string name="lend_invite_unreadable">This invitation link can\'t be read.</string>
     <string name="share_link_unreadable">This share link cannot be read.</string>
     <string name="lend_password_needed">Enter your password to borrow.</string>
-    <string name="lend_end_eyebrow">KyberNow Share</string>
     <string name="lend_end_left">You gave back the computer.</string>
     <string name="lend_end_stopped">The loan has stopped.</string>
     <string name="ps_on">On</string>
@@ -775,25 +515,17 @@
     <string name="ps_remove_console">Remove the console</string>
     <string name="ps_remove_console_confirm" formatted="true">Remove %1$s from this device?</string>
     <string name="ps_connecting">Connecting to the console…</string>
-    <string name="ps_step_wake">Waking the console</string>
-    <string name="ps_step_connect">Connecting to the console</string>
-    <string name="ps_cant_display">The console can\'t stream what it\'s showing.</string>
-    <string name="ps_rest_mode">Put the console in rest mode</string>
     <string name="ps_end_in_use">The console is already being played remotely by another device.</string>
     <string name="ps_end_not_paired">The console no longer recognises this device: pair it again.</string>
     <string name="ps_end_unreachable">The console isn\'t answering.</string>
     <string name="ps_end_decoder">This device can\'t show the console\'s picture. Try another format or a lower resolution in its settings.</string>
     <string name="ps_end_remote">The console ended the session.</string>
-    <string name="ps_mute">Mute</string>
-    <string name="ps_unmute">Unmute</string>
     <string name="ps_stats_asked" formatted="true">%1$d × %2$d · %3$d fps · %4$s · %5$d Mbit/s requested</string>
     <string name="ps_stats_asked_hdr" formatted="true">%1$d × %2$d · %3$d fps · %4$s · HDR · %5$d Mbit/s requested</string>
     <string name="ps_stats_received" formatted="true">Received: %1$d fps · %2$s Mbit/s</string>
     <string name="ps_stats_losses" formatted="true">Pictures lost: %1$d · repaired: %2$d</string>
     <string name="ps_keyboard_banner">Type your text · Return to accept · Escape to cancel</string>
     <string name="ps_keyboard_banner_touch">Type your text · ✓ to accept · ✕ to cancel</string>
-    <string name="ps_hint_tv">The Back button opens the menu, as does Options + Create + L1 + R1.</string>
-    <string name="ps_pad_bar">The controller drives the bar and the console receives nothing; Circle closes it.</string>
     <string name="ps_sign_in_title">PlayStation Network</string>
     <string name="ps_action_left_stick_up">Left stick up</string>
     <string name="ps_action_left_stick_down">Left stick down</string>
@@ -839,16 +571,14 @@
     <string name="ps_deadzone">Minimum tilt</string>
     <string name="ps_deadzone_help">To get past games\' dead zone.</string>
     <string name="ps_invert_y">Invert vertical axis</string>
-    <string name="camera">Camera</string>
-    <string name="camera_starting">Camera…</string>
-    <string name="camera_turn_on">Turn on camera</string>
-    <string name="camera_turn_off">Turn off camera</string>
     <string name="camera_indicator">● Camera</string>
     <string name="camera_front">Front camera</string>
     <string name="camera_back">Back camera</string>
     <string name="camera_external">External camera</string>
-    <string name="camera_resolution">Camera resolution</string>
-    <string name="camera_resolution_help">30 frames per second. In 1080p, the camera needs about 4 Mbit/s towards the computer.</string>
+    <string name="keys_delete">Del</string>
+    <string name="this_phone">This phone</string>
+    <string name="this_tablet">This tablet</string>
+    <string name="settings_sharp_by_profile">Comes with the Desktop and Max profiles.</string>
     <plurals name="share_guests">
         <item quantity="one">%d guest</item>
         <item quantity="other">%d guests</item>
@@ -857,8 +587,4 @@
         <item quantity="one">%d request</item>
         <item quantity="other">%d requests</item>
     </plurals>
-    <!-- Réglages de la 0.90 -->
-    <string name="this_phone">This phone</string>
-    <string name="this_tablet">This tablet</string>
-    <string name="settings_sharp_by_profile">Comes with the Desktop and Max profiles.</string>
 </resources>

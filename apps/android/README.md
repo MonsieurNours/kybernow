@@ -69,6 +69,28 @@ Un réglage que la session ne peut pas changer (son, définition, images par sec
 
 Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : couper le son ici, agrandissement et netteté, texte net au choix, écran en plus, « Continuer sur… », les autres ordinateurs, « Alléger l'image », « Réessayer » pendant une coupure, raccourcis B et O.
 
+Où sont passés les anciens réglages (`ui/settings/`, une seule description pour le téléphone, la tablette, la télé et la recherche : `Setting.kt`) :
+
+| Avant | Maintenant |
+| --- | --- |
+| Profil, format, débit, débit adaptatif, transport, HDR, texte net, définition, fréquence, affichage des images, écran virtuel, caler l'écran, mode jeu | Votre ordinateur, Image ; en tête, les quatre profils et ce que le réglage change. Le texte net suit toujours le profil |
+| Son, micro, caméra | Votre ordinateur, Son |
+| Souris, stylet, manette vue par les jeux, bouton Guide, menu par Retour ou par la combinaison, presse-papiers, manette à l'écran | Votre ordinateur, Commandes |
+| Réseau (reconnexion, réveil), statistiques de la dernière session | Votre ordinateur, Connexion |
+| Station (version, mise à jour, redémarrage) | Votre ordinateur, Mise à jour |
+| Admin, compte, empreinte, retirer | En haut de « Votre ordinateur » : sa fiche ; Admin au bas de la liste (QR code à la télé) |
+| Comptes, synchronisation, code de l'appareil | Réglages de l'app, Comptes |
+| Langue, revoir l'accueil | Réglages de l'app, Général, avec l'apparence (nouveau ; une télé reste sombre) |
+| Appareil, décodage, micro choisi, écho, manettes | Réglages de l'app, Ce téléphone (Cette tablette, Cette télé) |
+| Mises à jour de l'app | Réglages de l'app, Mises à jour ; à la télé, dans « À propos » ; rien dans la version Google Play |
+| Journal | Réglages de l'app, À propos ; à la télé, dans « Cette télé », et rien ne part avant « Afficher le QR code » |
+
+Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../../docs/droits.md)) : écrans et son, veille et réveil, applications, invités, prêt et enregistrements de l'ordinateur se règlent d'ici. Sans le droit, ou ordinateur éteint, la rubrique reste et dit pourquoi ; ce qu'une Station plus ancienne ne connaît pas n'est pas montré.
+
+**Test du profil Auto** : un panneau (`ui/AutoTestPanel.kt`) dont le bloc s'allume d'une part par étape, puis s'entrouvre sur la dernière image ; rien ne change avant « Appliquer ». À la télé, dans les réglages, il se suit dans la page et ses réglages sont pris à la fin. Le bloc a pour cela deux appels de plus dans le cœur : `split` (il s'écarte sans plonger) et `set_backdrop`.
+
+**À la télé** : trois niveaux (rubrique, réglage, décision), l'aperçu toujours à droite. Un schéma par rubrique (`TvScheme.kt`) montre l'état des réglages, et le choix visé avant de le prendre.
+
 **Vitrine et banc** : `VitrineActivity` (Debug seulement) montre chaque écran avec les données des maquettes ; [tests/maquettes](../../tests/maquettes/README.md) la photographie et compare (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) joue le passage devant une fausse vidéo et écrit au journal les images en retard et les vues restantes.
 
 **APK d'essai à côté de l'app** : `./gradlew :app:assembleEssai` (autre identifiant, autre nom, sans mise à jour automatique, signé par la clé de débogage).

@@ -2,6 +2,7 @@ package fr.leslignesclaires.kybernow
 
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import fr.leslignesclaires.kybernow.core.FormFactor
@@ -48,7 +49,7 @@ class JournalQrUiTest {
         rule.onNodeWithText("Envoyer le journal").assertExists()
         rule.onNodeWithText("Scannez ce QR code avec votre téléphone, puis enregistrez ou partagez le journal.").assertExists()
         rule.onNodeWithText("Chiffré sur cet appareil : seul ce QR code l’ouvre. Il sert une fois, pendant une heure.").assertExists()
-        rule.onNodeWithText("Terminé").performClick()
+        rule.onNodeWithContentDescription("Terminé").performClick()
         assertEquals(1, done)
     }
 
@@ -63,7 +64,7 @@ class JournalQrUiTest {
     @Test
     fun unreachableRelayOffersToTryAgain() {
         show(JournalQrStep.Unreachable)
-        rule.onNodeWithText("Le relais ne répond pas : vérifiez la connexion à Internet, puis réessayez.").assertExists()
+        rule.onNodeWithText("Vérifiez la connexion à Internet, puis réessayez.").assertExists()
         rule.onNodeWithText("Réessayer").performClick()
         assertEquals(1, retried)
     }

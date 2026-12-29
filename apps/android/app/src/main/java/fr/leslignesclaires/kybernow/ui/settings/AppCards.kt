@@ -70,8 +70,8 @@ internal fun TvCard(modifier: Modifier = Modifier, content: @Composable BoxScope
         // Le dégradé à 135° de la maquette, jusqu'à 58 % de sa course.
         val half = (size.width + size.height) / 4
         val c = Offset(size.width / 2, size.height / 2)
-        drawRect(p.surface)
-        drawRect(Brush.linearGradient(0f to lerp(p.surface, p.plaster, 0.11f), 0.58f to p.surface, start = c - Offset(half, half), end = c + Offset(half, half)))
+        drawRect(p.band)
+        drawRect(Brush.linearGradient(0f to lerp(p.band, p.plaster, 0.11f), 0.58f to p.band, start = c - Offset(half, half), end = c + Offset(half, half)))
     }, content = content)
 }
 
@@ -143,7 +143,7 @@ internal fun TvJournalInside() = TvCard {
     val p = LocalCristal.current
     val list = @Composable { title: String, lines: List<String>, icon: String, color: Color, m: Modifier ->
         Column(m) {
-            Box(Modifier.heightIn(min = 68.dp).padding(bottom = 14.dp), Alignment.BottomStart) { KText(title, KnStyle(false, 640, 125f, 32f, 1.06f), title = true) }
+            Box(Modifier.heightIn(min = 68.dp).padding(bottom = 14.dp), Alignment.BottomStart) { KText(title, KnStyle(false, 640, 125f, 32f, 1.06f), title = true, maxLines = 2, fit = true) }
             lines.forEach { l ->
                 Row(Modifier.fillMaxWidth().above(p.line).padding(top = 16.dp, bottom = 14.dp), Arrangement.spacedBy(16.dp)) {
                     Picto(icon, 35.6.dp, Modifier.padding(top = 3.dp), color)
@@ -208,19 +208,19 @@ internal fun AboutLead(version: String) {
 internal fun Decodes(device: Pair<String, String>, formats: List<Triple<String, String, Boolean>>) {
     val t = texts()
     val p = LocalCristal.current
-    val wide = LocalTablet.current
+    val wide = LocalTablet.current && LocalPageWidth.current / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 640f
     val words = @Composable { m: Modifier ->
         Column(m) {
             KText(t.settings("app.decode", "lemoi" to thisDevice(true)), KnStyle(false, 620, 106f, 16.5f, 1.25f), title = true)
             KText(t.settings("app.decodeT"), KnStyle.body(15f), Modifier.padding(top = 4.dp, bottom = 10.dp), p.muted, wrap = Wrap.Plain)
             Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                KText(device.first, KnStyle.body(15.5f), Modifier.weight(1f, fill = false), p.muted)
-                KText(device.second, KnStyle.body(15.5f), Modifier.weight(1f), align = 1)
+                KText(device.first, KnStyle.body(15.5f), Modifier.weight(1f), p.muted)
+                KText(device.second, KnStyle.body(15.5f), Modifier.widthIn(max = 230.dp), align = 1)
             }
         }
     }
     val grid = @Composable { m: Modifier ->
-        Column(m.ground(p.relief, CutShape(14.dp), p.line)) {
+        Column(m.ground(p.surface, CutShape(14.dp), p.line)) {
             formats.chunked(2).forEachIndexed { y, line ->
                 Row(Modifier.fillMaxWidth().then(if (y > 0) Modifier.above(p.line, 1.dp) else Modifier).drawBehind { drawRect(p.line, Offset(size.width / 2, 0f), Size(1.dp.toPx(), size.height)) }) {
                     line.forEach { (name, says, on) ->
@@ -247,7 +247,7 @@ internal fun KeysLead(s: ShortcutSection) {
     val p = LocalCristal.current
     val held = heldKeys(s.rows.map { it.keys })
     val (keys, others) = s.rows.partition { held.isNotEmpty() && it.keys.startsWith(held) && it.keys.length - held.length <= 6 }
-    val columns = if (LocalTablet.current) 2 else 1
+    val columns = if (LocalTablet.current && LocalPageWidth.current / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 640f) 2 else 1
     Column(Modifier.fillMaxWidth()) {
         if (keys.isNotEmpty()) KText(t.settings("app.avecT").replace("⌃ ⌥ ⌘", held.removeSuffix("+").replace("+", " + ")), KnStyle(false, 600, 112f, 20f, 1.45f), Modifier.padding(bottom = 10.dp), title = true)
         val rows = keys.map { it to true } + others.map { it to false }
