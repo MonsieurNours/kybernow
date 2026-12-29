@@ -35,6 +35,16 @@ enum TouchVitrine {
         return n.count == 2 ? CGSize(width: n[0], height: n[1]) : nil
     }()
 
+    /// Descend la page ou le tiroir le plus long, sans dépasser sa fin.
+    private static func scroll(by points: Double) {
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+        var all: [UIScrollView] = []
+        func walk(_ v: UIView) { if let s = v as? UIScrollView, s.contentSize.height > s.bounds.height + 1 { all.append(s) }; v.subviews.forEach(walk) }
+        walk(w)
+        guard let s = all.max(by: { $0.contentSize.height < $1.contentSize.height }) else { return }
+        s.setContentOffset(CGPoint(x: s.contentOffset.x, y: min(points, s.contentSize.height - s.bounds.height)), animated: false)
+    }
+
     /// Ce qu'un doigt n'atteint pas : hors de l'écran sans défilement, trop petit, ou sous un autre bouton.
     private static func unreachable(_ app: AppModel) -> [String] {
         guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return [] }
@@ -117,6 +127,10 @@ enum TouchVitrine {
         app.vitrineTurned = false
         app.vitrineTurned = await !turn(s.ecran)
         try? await Task.sleep(for: .milliseconds(Double(env["KYBERNOW_VITRINE_ATTENTE"] ?? "") ?? Double(wait)))
+        if let down = env["KYBERNOW_VITRINE_DESCEND"].flatMap(Double.init) {
+            scroll(by: down)
+            try? await Task.sleep(for: .milliseconds(200))
+        }
         if let p = s.pret { FileManager.default.createFile(atPath: p, contents: Data(((app.vitrineTurned ? ["tournee"] : []) + KNTextLayout.cuts.take().map { "coupe\t" + $0 } + (KNTouchSpots.shared.on ? ["boutons\t\(KNTouchSpots.shared.spots.count)"] + unreachable(app) : [])).joined(separator: "\n").utf8)) }
         return true
     }
