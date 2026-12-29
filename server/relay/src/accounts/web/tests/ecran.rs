@@ -10,7 +10,7 @@ use super::lot45::{person, with_totp};
 use super::*;
 use crate::accounts::orgs::{Kind, Role};
 use crate::accounts::pages::console::Later;
-use crate::accounts::screens::{OPEN_IN_BROWSER, ScreenView};
+use crate::accounts::screens::ScreenView;
 
 const NONCE: &str = "abcdefghijklmnopqrstuvwxyz";
 const LANG: &str = "lang=fr";
@@ -648,12 +648,12 @@ fn une_equipe_n_est_pas_nommee_a_qui_n_en_est_pas() {
     assert_eq!(list(), (["chef", "hote", "lea", "max"].map(String::from).to_vec(), false));
 }
 
-/// Libre, occupé ou prêté : à qui a un droit d'écran, sans nom ; et rien dans les pages pour l'instant.
+/// Libre, occupé ou prêté : à qui a un droit d'écran, sans nom.
 #[test]
 fn l_etat_se_montre_a_qui_a_un_droit() {
     let w = world(true);
     let link = linked(&w);
-    let mut b = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
     person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
     let (ana, lea) = (w.account_id("ana@exemple.org"), w.account_id("lea@exemple.org"));
     let st = ready(&w, &link, 1, ana);
@@ -675,20 +675,84 @@ fn l_etat_se_montre_a_qui_a_un_droit() {
     let at = |s: i64| Some((now + s) as u64);
     let busy = ScreenStatus { since: at(-720), ..status("ready", "busy") };
     let lent = ScreenStatus { since: at(-60), until: at(3600), ..status("ready", "lent") };
-    assert_eq!(say(Right::Session, status("ready", "free")), (true, None));
-    assert_eq!(say(Right::Session, busy), (true, Some("Occupé depuis 12 minutes".into())));
-    assert_eq!(say(Right::Session, lent.clone()), (false, Some("Prêté, encore 1 heure".into())));
-    assert!(say(Right::View, lent).0);
-    assert_eq!(say(Right::Session, status("no_key", "free")), (false, None));
-    // Le bouton reste coupé : aucune page n'y mène.
-    const { assert!(!OPEN_IN_BROWSER) };
-    b.post("/compte/bienvenue?lang=fr", &[("etape", "fin")]);
-    w.acc.db().set_welcomed(ana, now).unwrap();
-    for page in ["/compte/ordinateurs?lang=fr".to_string(), format!("/compte/ordinateur?id={st}&lang=fr"), "/compte?lang=fr".into()] {
-        let r = b.get(&page);
-        let shown = html(&r);
-        assert!(!shown.contains("/compte/ecran") && !shown.contains("dans le navigateur") && !shown.contains("Occupé"), "{page}");
+    assert_eq!(say(Right::Session, status("ready", "free")), (Some(Right::Session), None));
+    assert_eq!(say(Right::Session, busy), (Some(Right::Session), Some("Occupé depuis 12 minutes".into())));
+    assert_eq!(say(Right::Session, lent.clone()), (None, Some("Prêté, encore 1 heure".into())));
+    assert_eq!(say(Right::View, lent).0, Some(Right::View));
+    assert_eq!(say(Right::Session, status("no_key", "free")), (None, None));
+}
+
+/// Le bouton, partout où l'ordinateur se montre, dans un nouvel onglet ; avec les mots de son droit, et
+/// la raison à sa place quand il manque. La page de l'ordinateur reste à portée.
+#[test]
+fn le_bouton_est_partout_ou_dit_pourquoi() {
+    let w = world(true);
+    let link = linked(&w);
+    let mut b = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let mut l = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
+    let (ana, lea, now) = (w.account_id("ana@exemple.org"), w.account_id("lea@exemple.org"), w.now());
+    for a in [ana, lea] {
+        w.acc.db().set_welcomed(a, now).unwrap();
     }
+    let st = ready(&w, &link, 1, ana);
+    let (list, sheet) = (format!("/compte/ordinateurs?{LANG}"), format!("/compte/ordinateur?id={st}&{LANG}"));
+    let button = |page: &str| page.contains("action=\"/compte/ecran?lang=fr\" target=\"_blank\"") && page.contains(&format!("name=\"id\" value=\"{st}\""));
+    for page in [&list, &sheet] {
+        let shown = html(&b.get(page)).to_string();
+        assert!(button(&shown) && shown.contains("Ouvrir dans le navigateur"), "{page} : {shown}");
+    }
+    let shown = html(&b.get(&list)).to_string();
+    assert!(shown.contains(&format!("/compte/ordinateur?lang=fr&amp;id={st}")) && shown.contains("Rattacher un ordinateur"), "{shown}");
+    // Regarder, rejoindre : leurs mots ; Administrer seul : rien.
+    for (right, words) in [(Right::View, Some("Regarder dans le navigateur")), (Right::Share, Some("Rejoindre dans le navigateur")), (Right::Admin, None)] {
+        w.acc.db().grant_person(&st, lea, &Rights::new([right]), None, ana, now).unwrap();
+        let shown = html(&l.get(&list)).to_string();
+        assert_eq!(button(&shown), words.is_some(), "{right:?}");
+        assert!(words.is_none_or(|w| shown.contains(w)), "{right:?} : {shown}");
+        let r = l.get(&format!("/compte/ecran?id={st}&{LANG}"));
+        assert_eq!(r.status, if words.is_some() { 200 } else { 403 });
+    }
+    // Occupé : l'ordinateur le dit, sans nom, et le bouton reste.
+    link.screen.lock().unwrap().insert(st.clone(), status("ready", "busy"));
+    let shown = html(&b.get(&list)).to_string();
+    assert!(button(&shown) && shown.contains("Occupé"), "{shown}");
+    // Chaque raison, à la place du bouton, sur sa page ; à qui a le droit seulement.
+    for (open, words) in [("off", "coupé sur cet ordinateur"), ("suspended", "suspendue"), ("no_certificate", "réessayez dans quelques minutes"), ("no_key", "aucune clé")] {
+        link.screen.lock().unwrap().insert(st.clone(), status(open, "free"));
+        let shown = html(&b.get(&sheet)).replace('\u{202F}', " ");
+        assert!(!button(&shown) && shown.contains(words), "{open} : {shown}");
+        assert!(!button(html(&b.get(&list))));
+        assert!(!html(&l.get(&sheet)).contains(words), "{open}");
+    }
+    link.screen.lock().unwrap().insert(st.clone(), status("ready", "free"));
+    link.tls.lock().unwrap().clear();
+    assert!(!button(html(&b.get(&list))), "sans adresse de bout en bout");
+    link.screen.lock().unwrap().clear();
+    assert!(html(&b.get(&sheet)).contains("à mettre à jour"));
+    link.online.lock().unwrap().clear();
+    let shown = html(&b.get(&sheet)).to_string();
+    assert!(shown.contains("ors ligne") && !shown.contains("à mettre à jour"), "hors ligne, rien d'autre à dire");
+}
+
+/// Dans une équipe, sur son onglet « Ordinateurs » : à qui l'a, et à côté du reste.
+#[test]
+fn le_bouton_dans_l_equipe() {
+    let w = world(true);
+    let link = linked(&w);
+    person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let mut l = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
+    let (ana, lea, now) = (w.account_id("ana@exemple.org"), w.account_id("lea@exemple.org"), w.now());
+    w.acc.db().set_welcomed(lea, now).unwrap();
+    let st = ready(&w, &link, 1, ana);
+    let team = w.acc.db().create_org("Atelier", Kind::Team, ana, now).unwrap();
+    w.acc.db().attach_station_to_org(&st, "Poste 1", team.id, Some(ana), None, now).unwrap();
+    w.acc.db().set_member(team.id, lea, Role::Member, now).unwrap();
+    let shown = |b: &mut Browser| html(&b.get(&format!("/compte/organisation?id={}&vue=ordinateurs&{LANG}", team.public_id))).to_string();
+    let before = shown(&mut l);
+    assert!(before.contains("Poste 1") && !before.contains("/compte/ecran"), "{before}");
+    w.acc.db().grant_person(&st, lea, &Rights::new([Right::Session]), None, ana, now).unwrap();
+    let after = shown(&mut l);
+    assert!(after.contains("action=\"/compte/ecran?lang=fr\"") && after.contains("Ouvrir dans le navigateur") && after.contains(&format!("/compte/ordinateur?lang=fr&amp;id={st}")), "{after}");
 }
 
 /// Un compte effacé emporte son identité : le suivant n'a ni son identifiant, ni ses droits.

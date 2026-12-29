@@ -11,8 +11,16 @@ import {parListe,surMac,surVm,cargo,emulateur} from './natif.mjs';
 
 const adresse=q=>`?vitrine=${encodeURIComponent(q.montre.id)}&langue=${q.langue}&theme=${q.theme}&lang=${q.langue}${q.montre.instant!=null?'&instant='+q.montre.instant:''}`;
 const viteApp=(d,page='')=>(L,o)=>captureWeb(L,{...o,serveur:()=>vite(d),adresse:q=>page+adresse(q)});
-const site=(L,o)=>captureWeb(L,{...o,signal:false,pleine:true,serveur:()=>sers(join(DEPOT,'site')),adresse:q=>{const p={'site.jouer':'jeu/','site.travailler':'pro/'}[q.ecran.id];return p?(q.langue==='en'?'en/':'')+p:null},
- prepare:q=>`try{localStorage.setItem('kn-lang','${q.langue}');localStorage.setItem('kn-theme','${q.theme==='sombre'?'dark':'light'}')}catch{}`});
+// Le site publié, tel quel : chaque écran est une page, et les états s'obtiennent par les gestes du visiteur. `data-en-plus` marque ce que les maquettes ne montrent pas.
+const PAGES_SITE={fr:{jouer:'',travailler:'pro/',accueil:'guide/',article:'guide/hors-de-chez-vous/',faq:'guide/faq/',dl:'telecharger/',tech:'technologie/',share:'share/'},en:{jouer:'en/',travailler:'en/pro/',accueil:'en/guide/',article:'en/guide/away-from-home/',faq:'en/guide/faq/',dl:'en/download/',tech:'en/technology/',share:'en/share/'}};
+// « choisit » amène l'élément à l'écran avant de le toucher, comme dans les maquettes ; un geste « js » n'y touche pas.
+const cherche=x=>`const i=document.querySelector('#recherche');${x==='wifi'?'i.focus();':''}i.value='${x}';i.dispatchEvent(new Event('input',{bubbles:true}))`,clic=s=>`const e=document.querySelector('${s}');e.scrollIntoView({block:'nearest'});e.click()`,touche=s=>`document.querySelector('${s}').click()`;
+const GESTES_SITE={'site.jouer.avance':'scrollTo(0,700);dispatchEvent(new Event("scroll"))','site.jouer.photo':'scrollTo(0,2300);dispatchEvent(new Event("scroll"))','site.menu':clic('[data-menu]'),'guide.menu':clic('[data-menu]'),'guide.accueil.recherche':cherche('wifi'),'guide.accueil.rien':cherche('zzz'),'guide.article.oui':clic('[data-avis=oui]'),'guide.article.non':clic('[data-avis=non]'),'guide.faq.ouverte':clic('.w-faq summary')};
+// La maquette dit que chaque fichier est signé, ce qui est faux ; le site a une autre phrase (exclusions.json). Le banc remet celle de la maquette le temps de la photo : plus courte ou plus longue d'une ligne, elle décalerait tout le bas de la page.
+const SIGNE_MAQUETTE={fr:'Chaque fichier est signé, et son empreinte est publiée avec la version.',en:'Every file is signed, and its fingerprint is published with the version.'};
+const gesteSite=q=>{const id=q.ecran.id,m=id.match(/^site\.jouer\.confiance\.(\d)$/),d=id.match(/^guide\.dl(?:\.(\w+))?$/);return m?touche(`[data-item="${m[1]-1}"]`):d?`document.documentElement.dataset.os='${d[1]||(q.appareil.plateforme==='ios'?'ios':'mac')}';document.querySelector('.w-tout>p.d2').firstChild.data='${SIGNE_MAQUETTE[q.langue]} '`:GESTES_SITE[id]};
+const site=(L,o)=>captureWeb(L,{...o,signal:false,pleine:true,serveur:()=>sers(join(DEPOT,'site')),apres:gesteSite,style:'[data-en-plus]{display:none!important}.accueil{padding-bottom:58px}html{scroll-behavior:auto!important}',
+ adresse:q=>{const[s,p]=q.ecran.id.split('.'),k=s==='site'&&p==='menu'?'jouer':s==='guide'&&p==='menu'?'accueil':p;return PAGES_SITE[q.langue][k]===undefined?null:PAGES_SITE[q.langue][k]||'?'},prepare:q=>`try{localStorage.setItem('kn-lang','${q.langue}')}catch{}`});
 const relais=(L,o)=>{const d=process.env.BANC_PAGES;if(!d)throw new Souci('donnez le dossier des pages : BANC_PAGES=<dossier> node banc.mjs capture relais. Il se remplit par « KN_PAGES_DIR=<dossier> cargo test --lib --features vitrine ecrire_la_vitrine », dans server/relay');return captureWeb(L,{...o,signal:false,serveur:()=>sers(d),adresse:q=>`${q.ecran.id}.${q.langue}.html?theme=${q.theme}`})};
 
 // L'icône de la Station : le panneau est la même page sur les trois systèmes, avec les vues que calcule server/tray/view.
@@ -35,8 +43,8 @@ export const APPS={
  'client-web':{etat:'marche : tous les écrans, session comprise',capture:viteApp('server/web','link/'),manque:'rien : trois écrans à la fois (session.bureau.etat.ecrans) n’existe pas dans un navigateur'},
  'client-web-toucher':{etat:'marche : le tiroir au toucher, téléphone et tablette',capture:viteApp('server/web','link/'),manque:'la manette à l’écran et la caméra, que le client web n’a pas'},
  relais:{etat:'toutes les pages, gestion comprise, et les e-mails : FR et EN, clair et sombre',capture:relais,manque:'rien : « public.relie » est un état que le relais ne montre pas'},
- site:{etat:'marche : pages Jouer et Travailler',capture:site,manque:'les états ouverts (questions, menu) par une ancre ou un paramètre'},
- 'site-mobile':{etat:'marche : pages Jouer et Travailler',capture:site,manque:'comme le site'},
+ site:{etat:'marche : tous les écrans du site et du guide',capture:site,manque:'rien'},
+ 'site-mobile':{etat:'marche : tous les écrans, téléphone',capture:site,manque:'rien'},
  mac:{etat:'marche : l’app Debug se photographie, un lancement par langue',capture:surMac(),manque:'les écrans des étapes suivantes, dans apps/macos/KyberNow/Cristal/Vitrine.swift'},
  iphone:{etat:'commande prête',capture:simulateur({os:'iOS',points:[390,844],conseil:'iPhone-16e',app:'fr.leslignesclaires.kybernow'}),manque:'lire KYBERNOW_VITRINE dans la version Debug, thème clair'},
  ipad:{etat:'commande prête',capture:simulateur({os:'iOS',points:[1180,820],conseil:'iPad-A16',app:'fr.leslignesclaires.kybernow'}),manque:'comme l’iPhone. L’accueil et les réglages de l’iPad ne sont pas dessinés'},
