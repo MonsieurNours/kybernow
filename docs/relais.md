@@ -79,10 +79,10 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `tls_zone` | relais → Station | `zone` (`station.share.kybernow.app`), juste après `welcome` : le relais fait passer le TLS des noms `<id>.<zone>` jusqu'à la Station (0.11.8 ; jamais envoyé par un relais d'avant, ni passage coupé) |
 | `admin_status` | Station → relais | `admin_lan`, `remote_admin` (docs/comptes.md, « Admin depuis KyberNow Share ») et, depuis la 0.11.8, `tls_ready` ; à chaque changement |
 | `admin_status`, champ `screen` | Station → relais | 0.90, l'écran dans un navigateur : `open` (`ready`, sinon `off`, `suspended`, `no_certificate`, `no_key`), `state` (`free`, `busy`, `lent`), `since`, `until` ; jamais qui s'en sert. Absent : une Station qui n'ouvre pas son écran dans un navigateur |
-| `screen_renew` / `screen_renewed` | Station → relais / réponse | 0.90 : `sessions` (`id`, `account`, `browser`), toutes les 30 s ; réponse : pour chaque `id`, un jeton d'écran « continuer », ou rien (la session finit) |
-| `screen_check` | relais → Station | 0.90 : un droit ou un compte a changé (`account`, ou tous) : redemander tout de suite |
+| `screen_renew` / `screen_renewed` | Station → relais / réponse | 0.90 : `sessions` (`id`, `account`, `browser`), toutes les 30 s ; réponse : pour chaque `id`, un jeton d'écran « continuer », ou rien (la session finit). `error` (`other`, `too_many`, `no_accounts`) : pas de réponse, à redemander. 64 sessions au plus par demande |
+| `screen_check` | relais → Station | 0.90 : la réponse d'une session en cours changerait (`account`, ou tous) : redemander tout de suite |
 | `screen_opened` | Station → relais | 0.90 : une session d'écran s'ouvre (`id`, `account`, `browser`), pour le journal |
-| `people` / `people_list` | Station → relais / réponse | 0.90 : qui a un droit sur cet ordinateur (`account`, `name`), pour donner une clé à quelqu'un qui n'est jamais venu |
+| `people` / `people_list` | Station → relais / réponse | 0.90 : qui a un droit sur cet ordinateur (`account`, `name`), pour donner une clé à quelqu'un qui n'est jamais venu ; 150 au plus. Avec `screen_renew` et `screen_opened`, 60 par minute, à part des demandes de rattachement |
 | `attached` / `detached` | relais → Station | Rattachée (relais, compte, propriétaire, clés) ; détachée dans la console |
 | `enroll` | Station → relais | Comptes KyberNow, lot 5 : enrôlement (installation silencieuse) par un jeton d'organisation ; réponse `attached` (avec `req`) ou `error` `enroll_refused` (raison dans `message`) / `no_accounts` (docs/comptes.md, « Personnes, droits et organisations » et « Installateurs ») |
 

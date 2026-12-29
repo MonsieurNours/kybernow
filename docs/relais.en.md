@@ -79,10 +79,10 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 | `tls_zone` | relay → Station | `zone` (`station.share.kybernow.app`), right after `welcome`: the relay passes the TLS of names `<id>.<zone>` through to the Station (0.11.8; never sent by an older relay, nor with passthrough off) |
 | `admin_status` | Station → relay | `admin_lan`, `remote_admin` (docs/comptes.en.md, “Admin from KyberNow Share”) and, since 0.11.8, `tls_ready`; on each change |
 | `admin_status`, `screen` field | Station → relay | 0.90, the screen in a browser: `open` (`ready`, otherwise `off`, `suspended`, `no_certificate`, `no_key`), `state` (`free`, `busy`, `lent`), `since`, `until`; never who is using it. Absent: a Station that doesn't open its screen in a browser |
-| `screen_renew` / `screen_renewed` | Station → relay / answer | 0.90: `sessions` (`id`, `account`, `browser`), every 30 s; answer: for each `id`, a “continue” screen token, or nothing (the session ends) |
-| `screen_check` | relay → Station | 0.90: a right or an account has changed (`account`, or all): ask again right away |
+| `screen_renew` / `screen_renewed` | Station → relay / answer | 0.90: `sessions` (`id`, `account`, `browser`), every 30 s; answer: for each `id`, a “continue” screen token, or nothing (the session ends). `error` (`other`, `too_many`, `no_accounts`): no answer, to ask again. 64 sessions at most per request |
+| `screen_check` | relay → Station | 0.90: the answer for an ongoing session would change (`account`, or all): ask again right away |
 | `screen_opened` | Station → relay | 0.90: a screen session opens (`id`, `account`, `browser`), for the log |
-| `people` / `people_list` | Station → relay / answer | 0.90: who has a right on this computer (`account`, `name`), to give a key to someone who has never come |
+| `people` / `people_list` | Station → relay / answer | 0.90: who has a right on this computer (`account`, `name`), to give a key to someone who has never come; 150 at most. Together with `screen_renew` and `screen_opened`, 60 per minute, apart from the attaching requests |
 | `attached` / `detached` | relay → Station | Attached (relay, account, owner, keys); detached in the console |
 | `enroll` | Station → relay | KyberNow accounts, batch 5: enrollment (silent installation) with an organization token; answer `attached` (with `req`) or `error` `enroll_refused` (reason in `message`) / `no_accounts` (docs/comptes.en.md, “People, rights and organizations” and “Installers”) |
 

@@ -1,0 +1,404 @@
+//! L'écran d'un ordinateur dans un navigateur, côté relais (docs/ouvrir-dans-le-navigateur.md) : ce
+//! que la Station dit de son écran, le jeton d'écran donné à un navigateur, et la réponse à la Station
+//! qui redemande si chaque session vaut encore.
+//!
+//! - **Une ouverture est gardée** (table `screens`, sans numéro de version : un relais plus ancien
+//!   rouvre la base) avec le compte, le navigateur et la session web qui l'a demandée. La session
+//!   fermée, sa ligne part avec elle.
+//! - **Tout est relu à chaque demande** ([`Accounts::screen_renew`]) : la session web, le compte, ses
+//!   droits sur l'ordinateur, sa double authentification. Une base qui ne répond pas donne une erreur,
+//!   jamais « rien » : « rien » finit la session.
+//! - **La Station est prévenue** ([`Accounts::screens_watch`]) quand une réponse déjà donnée changerait,
+//!   quelle qu'en soit la cause, la ligne de commande comprise.
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use anyhow::Result;
+use kybernow_tunnel::access::{Names, Right, Rights};
+use kybernow_tunnel::msg::{ErrorCode, Msg, PersonWithRight, ScreenAnswer, ScreenAsk, ScreenStatus};
+use kybernow_tunnel::screen::{self, Aim, ScreenClaims, screen_rights};
+use rusqlite::{OptionalExtension, params};
+use serde_json::json;
+
+use super::Accounts;
+use super::stations::StationRow;
+use super::store::{Account, Store};
+
+/// Le bouton « Ouvrir dans le navigateur » : coupé tant que le client web ne sait pas s'en servir.
+pub const OPEN_IN_BROWSER: bool = false;
+
+/// Voir `EXTRA_TABLES` de [`super::store`]. `id` : le `nonce` de la Station, qui nomme la session d'écran.
+pub const TABLE: &str = r#"
+    CREATE TABLE IF NOT EXISTS screens (
+        id TEXT PRIMARY KEY,
+        station TEXT NOT NULL,
+        account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+        session INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        browser TEXT NOT NULL,
+        device TEXT NOT NULL,
+        ip TEXT,
+        created_at INTEGER NOT NULL,
+        opened_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS screens_session ON screens(session);
+    CREATE INDEX IF NOT EXISTS screens_account ON screens(account);
+"#;
+
+/// Une ouverture sans suite est oubliée après ce temps : jeton et clé tiennent en moins de 5 minutes.
+const UNOPENED_SECS: i64 = 15 * 60;
+/// Ouvertures sans suite gardées par compte, au plus : les plus anciennes laissent leur place.
+const MAX_UNOPENED: usize = 20;
+/// Une session d'écran dure 8 heures au plus (la Station y veille) ; sa ligne, un peu plus.
+const OPENED_SECS: i64 = 9 * 3600;
+/// Une session que la Station ne redemande plus depuis ce temps est finie.
+const LIVE_SECS: i64 = 3 * 60;
+/// Sessions dans une demande, au plus : la Station en tient 16.
+const MAX_ASKED: usize = 64;
+/// Personnes données à la Station, au plus (une trame de 64 Ko).
+const MAX_PEOPLE: usize = 150;
+
+/// Une ouverture demandée par un navigateur.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenRow {
+    pub id: String,
+    pub station: String,
+    pub account: i64,
+    pub session: i64,
+    pub browser: String,
+    pub device: String,
+    pub ip: Option<String>,
+    pub opened_at: Option<i64>,
+}
+
+/// Ce que ce compte voit de l'écran d'un ordinateur : jamais qui s'en sert.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScreenView {
+    /// Le droit le plus fort : ouvrir, sinon regarder, sinon rejoindre.
+    pub right: Right,
+    pub status: ScreenStatus,
+}
+
+/// Pourquoi l'écran ne s'ouvre pas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closed {
+    /// Aucun droit d'écran, ou ordinateur inconnu : rien de plus n'est dit.
+    NoRight,
+    /// Ce compte gère l'équipe, mais sa double authentification manque.
+    TwoFactor,
+    Offline,
+    /// La Station n'annonce pas cette ouverture.
+    TooOld,
+    /// « Accès hors de chez vous » ou les comptes sont coupés sur l'ordinateur.
+    Off,
+    Suspended,
+    NoCertificate,
+    NoKey,
+    /// La base ne répond pas.
+    Failed,
+}
+
+/// Les sessions d'écran en cours, d'après les demandes de la Station ; en mémoire.
+#[derive(Default)]
+pub struct Screens {
+    live: Mutex<HashMap<String, Live>>,
+    /// L'état de la base au dernier passage de [`Accounts::screens_watch`].
+    stamp: Mutex<Option<(i64, i64)>>,
+}
+
+struct Live {
+    ask: ScreenAsk,
+    station: String,
+    /// La dernière réponse : ses droits.
+    rights: Rights,
+    at: i64,
+}
+
+fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ScreenRow> {
+    Ok(ScreenRow { id: r.get(0)?, station: r.get(1)?, account: r.get(2)?, session: r.get(3)?, browser: r.get(4)?, device: r.get(5)?, ip: r.get(6)?, opened_at: r.get(7)? })
+}
+
+impl Store {
+    /// Garde une ouverture. Faux : ce `nonce` a déjà servi à un autre compte, une autre session ou un autre ordinateur.
+    pub fn add_screen(&self, s: &ScreenRow, now: i64) -> Result<bool> {
+        self.conn.execute(
+            "DELETE FROM screens WHERE account = ?1 AND opened_at IS NULL AND rowid NOT IN
+             (SELECT rowid FROM screens WHERE account = ?1 AND opened_at IS NULL ORDER BY rowid DESC LIMIT ?2)",
+            params![s.account, MAX_UNOPENED - 1],
+        )?;
+        self.conn.execute(
+            "INSERT INTO screens (id, station, account, session, browser, device, ip, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) ON CONFLICT(id) DO NOTHING",
+            params![s.id, s.station, s.account, s.session, s.browser, s.device, s.ip, now],
+        )?;
+        let kept = self.screen(&s.id)?;
+        Ok(kept.is_some_and(|k| (&k.station, k.account, k.session, &k.browser) == (&s.station, s.account, s.session, &s.browser) && k.opened_at.is_none()))
+    }
+
+    pub fn screen(&self, id: &str) -> Result<Option<ScreenRow>> {
+        Ok(self.conn.query_row("SELECT id, station, account, session, browser, device, ip, opened_at FROM screens WHERE id = ?1", [id], row).optional()?)
+    }
+
+    /// Cette ouverture a abouti ; vrai la première fois.
+    fn screen_opened(&self, id: &str, now: i64) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE screens SET opened_at = ?2 WHERE id = ?1 AND opened_at IS NULL", params![id, now])? == 1)
+    }
+
+    pub(super) fn sweep_screens(&self, now: i64) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM screens WHERE (opened_at IS NULL AND created_at <= ?1) OR opened_at <= ?2",
+            params![now - UNOPENED_SECS, now - OPENED_SECS],
+        )?;
+        Ok(())
+    }
+
+    /// Ceux qui peuvent avoir un droit sur cet ordinateur : lui-même, son équipe, et à qui il est ouvert.
+    fn screen_candidates(&self, station: &str) -> Result<Vec<i64>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT account FROM stations WHERE id = ?1 AND account IS NOT NULL
+             UNION SELECT m.account FROM org_members m JOIN stations s ON s.org = m.org WHERE s.id = ?1
+             UNION SELECT account FROM grants WHERE station = ?1 AND account IS NOT NULL
+             UNION SELECT m.account FROM org_members m JOIN grants g ON g.org = m.org AND g.grp IS NULL WHERE g.station = ?1
+             UNION SELECT gm.account FROM group_members gm JOIN grants g ON g.grp = gm.grp WHERE g.station = ?1",
+        )?;
+        let rows = stmt.query_map([station], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Change dès que quelque chose est écrit, ici ou par un autre programme (la ligne de commande).
+    fn change_stamp(&self) -> Result<(i64, i64)> {
+        Ok((self.conn.query_row("PRAGMA data_version", [], |r| r.get(0))?, self.conn.query_row("SELECT total_changes()", [], |r| r.get(0))?))
+    }
+}
+
+/// Le droit d'écran le plus fort.
+fn strongest(rights: &Rights) -> Option<Right> {
+    [Right::Session, Right::View, Right::Share].into_iter().find(|r| rights.has(*r))
+}
+
+/// Ce que dit une Station de son écran, si cela se lit.
+pub fn clean_status(s: Option<ScreenStatus>) -> Option<ScreenStatus> {
+    s.filter(|s| ["ready", "off", "suspended", "no_certificate", "no_key"].contains(&s.open.as_str()) && ["free", "busy", "lent"].contains(&s.state.as_str()))
+}
+
+impl Accounts {
+    /// Ce que ce compte voit de l'écran de cet ordinateur : rien sans droit d'écran, ni d'une Station
+    /// absente ou qui ne sait pas s'ouvrir ainsi.
+    pub fn screen_view(&self, account: &Account, station: &StationRow) -> Option<ScreenView> {
+        let right = strongest(&self.rights_on(account, station)?)?;
+        Some(ScreenView { right, status: self.stations.screen(&station.id)? })
+    }
+
+    /// L'écran peut-il s'ouvrir pour ce compte ? L'ordinateur, ses droits d'écran et l'adresse de la Station.
+    pub fn screen_ready(&self, account: &Account, station: &str) -> Result<(StationRow, Rights, String), Closed> {
+        let (row, rights) = {
+            let db = self.db();
+            let failed = |e: anyhow::Error| {
+                tracing::warn!("écran : {e:#}");
+                Closed::Failed
+            };
+            let row = db.station(station).map_err(failed)?.ok_or(Closed::NoRight)?;
+            let rights = db.standing(account, &row, self.now()).map_err(failed)?.map(|s| screen_rights(&s.rights)).unwrap_or_default();
+            if rights.is_empty() {
+                let manages = match row.org {
+                    Some(org) => db.org_role(org, account.id).map_err(failed)?.is_some_and(|r| r.manages()),
+                    None => false,
+                };
+                return Err(if manages && !db.has_two_factor(account) { Closed::TwoFactor } else { Closed::NoRight });
+            }
+            (row, rights)
+        };
+        if !self.stations.online(station) {
+            return Err(Closed::Offline);
+        }
+        let status = self.stations.screen(station).ok_or(Closed::TooOld)?;
+        match status.open.as_str() {
+            "ready" => {}
+            "suspended" => return Err(Closed::Suspended),
+            "no_certificate" => return Err(Closed::NoCertificate),
+            "no_key" => return Err(Closed::NoKey),
+            _ => return Err(Closed::Off),
+        }
+        let origin = self.stations.tls_origin(station).ok_or(Closed::NoCertificate)?;
+        Ok((row, rights, origin))
+    }
+
+    fn screen_token(&self, s: &ScreenRow, account: &Account, rights: &Rights, aim: Aim) -> String {
+        let names = Names { account: account.name.clone(), email: None, device: s.device.clone() };
+        let claims = ScreenClaims::issue(&self.relay_name(), &s.station, &self.public_account_id(account.id), &s.browser, aim, rights, names, &s.id, self.now().max(0) as u64);
+        screen::sign(self.stations.keys.signer(), &claims)
+    }
+
+    /// Garde cette ouverture et donne son jeton ; `None` : ce `nonce` a déjà servi ailleurs.
+    pub fn screen_open(&self, s: &ScreenRow, account: &Account, rights: &Rights) -> Result<Option<String>> {
+        let kept = self.db().add_screen(s, self.now())?;
+        Ok(kept.then(|| self.screen_token(s, account, rights, Aim::Open)))
+    }
+
+    /// Cette session d'écran vaut-elle encore ? Tout est relu. `None` : non.
+    fn screen_check(&self, db: &Store, station: &str, ask: &ScreenAsk) -> Result<Option<(ScreenRow, Account, Rights)>> {
+        let now = self.now();
+        let Some(row) = db.screen(&ask.id)? else { return Ok(None) };
+        if row.station != station || row.browser != ask.browser || self.public_account_id(row.account) != ask.account {
+            return Ok(None);
+        }
+        let Some(session) = db.session_by_id(row.session, now)?.filter(|s| s.mfa_done && s.account == row.account) else { return Ok(None) };
+        let Some(mut account) = db.account(row.account)?.filter(|a| a.verified() && !a.suspended()) else { return Ok(None) };
+        account.sso_session = session.sso.is_some();
+        let Some(computer) = db.station(station)? else { return Ok(None) };
+        let rights = db.standing(&account, &computer, now)?.map(|s| screen_rights(&s.rights)).unwrap_or_default();
+        Ok((!rights.is_empty()).then_some((row, account, rights)))
+    }
+
+    /// `screen_renew` d'une Station : un jeton « continuer » pour chaque session qui vaut encore, rien pour
+    /// les autres. Une seule erreur de lecture, et toute la réponse est une erreur : la Station redemandera.
+    pub fn screen_renew(&self, station: &str, req: u32, sessions: Vec<ScreenAsk>) -> Msg {
+        if sessions.len() > MAX_ASKED {
+            return Msg::error(Some(req), ErrorCode::BadRequest, None);
+        }
+        let mut checked = Vec::new();
+        {
+            let db = self.db();
+            for ask in sessions {
+                match self.screen_check(&db, station, &ask) {
+                    Ok(found) => checked.push((ask, found)),
+                    Err(e) => {
+                        tracing::warn!("écran : accès pas relus : {e:#}");
+                        return Msg::error(Some(req), ErrorCode::Other, None);
+                    }
+                }
+            }
+        }
+        let now = self.now();
+        let mut answers = Vec::new();
+        for (ask, found) in checked {
+            let mut live = self.screens.live.lock().unwrap_or_else(|e| e.into_inner());
+            let token = match found {
+                Some((row, account, rights)) => {
+                    live.insert(ask.id.clone(), Live { ask: ask.clone(), station: station.into(), rights: rights.clone(), at: now });
+                    drop(live);
+                    self.note_opened(&row, &account);
+                    Some(self.screen_token(&row, &account, &rights, Aim::Continue))
+                }
+                None => {
+                    live.remove(&ask.id);
+                    None
+                }
+            };
+            answers.push(ScreenAnswer { id: ask.id, token });
+        }
+        Msg::ScreenRenewed { req, sessions: answers }
+    }
+
+    /// `screen_opened` d'une Station : la clé a servi, l'écran est ouvert.
+    pub fn screen_opened(&self, station: &str, ask: ScreenAsk) {
+        let found = self.screen_check(&self.db(), station, &ask);
+        match found {
+            Ok(Some((row, account, rights))) => {
+                let live = Live { station: station.into(), rights, at: self.now(), ask };
+                self.screens.live.lock().unwrap_or_else(|e| e.into_inner()).insert(live.ask.id.clone(), live);
+                self.note_opened(&row, &account);
+            }
+            Ok(None) => tracing::info!(station, "écran : ouverture inconnue, ou qui ne vaut plus"),
+            Err(e) => tracing::warn!("écran : ouverture pas notée : {e:#}"),
+        }
+    }
+
+    /// « Écran ouvert », une fois, au journal du compte et de l'équipe. L'adresse en part après sept
+    /// jours, comme les autres ([`Store::sweep`]).
+    fn note_opened(&self, s: &ScreenRow, account: &Account) {
+        if s.opened_at.is_some() {
+            return;
+        }
+        let now = self.now();
+        let db = self.db();
+        let note = || -> Result<()> {
+            if !db.screen_opened(&s.id, now)? {
+                return Ok(());
+            }
+            db.audit(Some(account.id), "ecran_ouvert", s.ip.as_deref(), now)?;
+            if let Some(station) = db.station(&s.station)?
+                && let Some(org) = station.org
+            {
+                db.org_log(org, Some(account), "ecran_ouvert", json!({ "station": station.name, "device": s.device }), s.ip.as_deref(), now)?;
+            }
+            Ok(())
+        };
+        if let Err(e) = note() {
+            tracing::warn!("écran : ouverture pas notée : {e:#}");
+        }
+    }
+
+    /// `people` d'une Station : ceux qui ont un droit sur elle, par nom.
+    pub fn screen_people(&self, station: &str, req: u32) -> Msg {
+        let list = || -> Result<Vec<PersonWithRight>> {
+            let (db, now) = (self.db(), self.now());
+            let Some(computer) = db.station(station)? else { return Ok(Vec::new()) };
+            let mut people = Vec::new();
+            for id in db.screen_candidates(station)? {
+                let Some(account) = db.account_at_rest(id)?.filter(|a| a.verified() && !a.suspended()) else { continue };
+                if db.standing(&account, &computer, now)?.is_some() {
+                    people.push(PersonWithRight { account: self.public_account_id(id), name: account.display_name() });
+                }
+            }
+            people.sort_by_cached_key(|p| p.name.to_lowercase());
+            if people.len() > MAX_PEOPLE {
+                tracing::info!(station, personnes = people.len(), "écran : liste des personnes écourtée");
+                people.truncate(MAX_PEOPLE);
+            }
+            Ok(people)
+        };
+        match list() {
+            Ok(people) => Msg::PeopleList { req, people },
+            Err(e) => {
+                tracing::warn!("écran : personnes pas lues : {e:#}");
+                Msg::error(Some(req), ErrorCode::Other, None)
+            }
+        }
+    }
+
+    /// Chaque seconde : si la base a changé, une session d'écran dont la réponse ne serait plus la même est
+    /// à redemander tout de suite (`screen_check`). Rien à lire quand aucun écran n'est ouvert.
+    pub fn screens_watch(&self) {
+        let now = self.now();
+        let asks: Vec<(String, ScreenAsk, Rights)> = {
+            let mut live = self.screens.live.lock().unwrap_or_else(|e| e.into_inner());
+            live.retain(|_, l| now - l.at < LIVE_SECS);
+            live.values().map(|l| (l.station.clone(), l.ask.clone(), l.rights.clone())).collect()
+        };
+        let mut stamp = self.screens.stamp.lock().unwrap_or_else(|e| e.into_inner());
+        if asks.is_empty() {
+            *stamp = None;
+            return;
+        }
+        let look = || -> Result<Option<((i64, i64), Vec<(String, ScreenAsk)>)>> {
+            let db = self.db();
+            let current = db.change_stamp()?;
+            if *stamp == Some(current) {
+                return Ok(None);
+            }
+            let mut changed = Vec::new();
+            for (station, ask, rights) in &asks {
+                let found = self.screen_check(&db, station, ask)?;
+                if found.is_none_or(|(_, _, r)| r != *rights) {
+                    changed.push((station.clone(), ask.clone()));
+                }
+            }
+            Ok(Some((current, changed)))
+        };
+        let changed = match look() {
+            Ok(Some((current, changed))) => {
+                *stamp = Some(current);
+                changed
+            }
+            Ok(None) => return,
+            // Pas lu : la Station redemandera d'elle-même ; ici, de nouveau dans une seconde.
+            Err(e) => return tracing::warn!("écran : changements pas lus : {e:#}"),
+        };
+        drop(stamp);
+        for (station, ask) in changed {
+            // La prochaine demande de la Station la remet, si elle vaut encore.
+            self.screens.live.lock().unwrap_or_else(|e| e.into_inner()).remove(&ask.id);
+            self.stations.send(&station, Msg::ScreenCheck { account: Some(ask.account) });
+        }
+    }
+}

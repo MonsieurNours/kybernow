@@ -644,25 +644,37 @@ pub struct Standing {
     pub admin_needs_2fa: bool,
 }
 
-impl Accounts {
+impl Store {
     /// Ce qu'un compte peut faire de cette Station (`None` : rien).
-    pub fn standing(&self, account: &Account, station: &StationRow) -> Option<Standing> {
-        let now = self.now();
-        let db = self.db();
+    pub fn standing(&self, account: &Account, station: &StationRow, now: i64) -> Result<Option<Standing>> {
         let mine = station.account == Some(account.id);
-        let two_factor = db.has_two_factor(account);
+        let two_factor = account.sso_session || self.two_factor(account.id)?;
         // Lot 5 : les Propriétaires et Administrateurs de l'organisation propriétaire ont tout, avec la double authentification.
-        let org_admin = station.org.is_some_and(|o| db.org_role(o, account.id).ok().flatten().is_some_and(|r| r.manages())) && two_factor;
-        let mut rights = if mine || org_admin { Rights::new(Right::ALL) } else { db.granted_rights(account.id, &station.id, now).unwrap_or_default() };
+        let role = match station.org {
+            Some(org) => self.org_role(org, account.id)?,
+            None => None,
+        };
+        let org_admin = role.is_some_and(|r| r.manages()) && two_factor;
+        let mut rights = if mine || org_admin { Rights::new(Right::ALL) } else { self.granted_rights(account.id, &station.id, now)? };
         let admin_needs_2fa = rights.has(Right::Admin) && !two_factor;
         if admin_needs_2fa {
             rights = rights.iter().filter(|r| *r != Right::Admin).collect();
         }
         if rights.is_empty() {
-            return None;
+            return Ok(None);
         }
         let manage = mine || org_admin || rights.has(Right::Admin);
-        Some(Standing { rights, mine, manage, admin_needs_2fa })
+        Ok(Some(Standing { rights, mine, manage, admin_needs_2fa }))
+    }
+}
+
+impl Accounts {
+    /// Ce qu'un compte peut faire de cette Station (`None` : rien, ou la base ne répond pas).
+    pub fn standing(&self, account: &Account, station: &StationRow) -> Option<Standing> {
+        self.db().standing(account, station, self.now()).unwrap_or_else(|e| {
+            tracing::warn!("droits pas lus : {e:#}");
+            None
+        })
     }
 
     /// Les droits d'un compte sur une Station rattachée.

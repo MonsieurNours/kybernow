@@ -173,6 +173,9 @@ const EXTRA_TABLES: &str = r#"
     );
 "#;
 
+/// Celles des autres modules, de même.
+const MORE_TABLES: [&str; 1] = [super::screens::TABLE];
+
 /// Les adresses IP du journal sont effacées après ce temps (docs/comptes.md : « quelques jours »).
 pub const AUDIT_IP_SECS: i64 = 7 * 24 * 3600;
 /// Le journal lui-même : 12 mois.
@@ -648,6 +651,11 @@ impl Store {
             .optional()?)
     }
 
+    /// Une session encore ouverte, par son numéro.
+    pub fn session_by_id(&self, id: i64, now: i64) -> Result<Option<Session>> {
+        Ok(self.conn.query_row(&format!("SELECT {SESSION_COLS} FROM sessions WHERE id = ?1 AND expires_at > ?2"), params![id, now], session_row).optional()?)
+    }
+
     pub fn touch_session(&self, id: i64, now: i64) -> Result<()> {
         self.conn.execute("UPDATE sessions SET seen_at = ?2 WHERE id = ?1", params![id, now])?;
         Ok(())
@@ -1100,6 +1108,7 @@ impl Store {
         self.conn.execute("DELETE FROM group_grants WHERE expires_at IS NOT NULL AND expires_at <= ?1", [now - AUDIT_IP_SECS])?;
         // Migration 9 : les réglages synchronisés des ordinateurs détachés ou qui ne sont plus ouverts au compte.
         self.sweep_settings(now)?;
+        self.sweep_screens(now)?;
         Ok(())
     }
 }
@@ -1149,7 +1158,10 @@ fn migrate(conn: &mut Connection, now: i64) -> Result<()> {
         tx.commit()?;
         tracing::info!(version = i + 1, "base des comptes migrée");
     }
-    conn.execute_batch(EXTRA_TABLES).context("tables ajoutées de la base des comptes")
+    for sql in [EXTRA_TABLES].iter().chain(&MORE_TABLES) {
+        conn.execute_batch(sql).context("tables ajoutées de la base des comptes")?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

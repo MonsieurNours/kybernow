@@ -1530,3 +1530,97 @@ async fn famille_effacee_ordinateurs_prevenus() {
     .await
     .expect("délai");
 }
+
+/// L'écran dans un navigateur, par la vraie connexion de contrôle (docs/ouvrir-dans-le-navigateur.md) :
+/// l'état donné par la Station, ses demandes, le changement qui la prévient, et des limites à part.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn l_ecran_dans_un_navigateur_par_la_connexion_de_controle() {
+    use kybernow_relay::accounts::screens::ScreenRow;
+    use kybernow_tunnel::access::Rights;
+    use kybernow_tunnel::msg::{ErrorCode, ScreenAsk, ScreenStatus};
+    use kybernow_tunnel::screen::{Aim, ScreenVerifier};
+    use kybernow_tunnel::station::AdminInfo;
+    timeout(T * 3, async {
+        let pki = pki();
+        // Un relais sans comptes : une réponse, et rien à ouvrir.
+        let off = relay(&pki, |_| {}).await;
+        let lone = fake_station(relay_addr(&off), pki.roots.clone(), false, Policy::default());
+        lone.joined().await;
+        let ask = |id: &str, account: &str| vec![ScreenAsk { id: id.into(), account: account.into(), browser: "nav_1".into() }];
+        for refused in [lone.agent.people().await.err(), lone.agent.screen_renew(ask("n", "acc")).await.err()] {
+            assert!(matches!(refused, Some(TunnelError::Refused(ErrorCode::NoAccounts, _))), "{refused:?}");
+        }
+        drop((lone, off));
+
+        let dir = pki.dir.join("comptes-ecran");
+        let relay = relay(&pki, |cfg| {
+            cfg.accounts.enabled = true;
+            cfg.accounts.database = dir.join("accounts.db");
+            cfg.accounts.secret_key = dir.join("secret.key");
+        })
+        .await;
+        let accounts = relay.hub.accounts.clone().unwrap();
+        let ana = accounts.add_verified("ana@exemple.org", "Ana", "cheval agrafe pile").unwrap();
+        let station = fake_station(relay_addr(&relay), pki.roots.clone(), false, Policy { browser_tls: true, ..Policy::default() });
+        station.joined().await;
+        let id = station.id().to_string();
+        assert_eq!(accounts.stations.screen(&id), None, "elle n'a rien dit");
+        let say = |state: &str| station.agent.admin_status(AdminInfo { tls_ready: true, screen: Some(ScreenStatus { open: "ready".into(), state: state.into(), since: Some(5), until: None }), ..AdminInfo::default() });
+        let said = |state: &'static str| {
+            let (accounts, id) = (accounts.clone(), id.clone());
+            async move {
+                while accounts.stations.screen(&id).is_none_or(|s| s.state != state) {
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            }
+        };
+        say("free");
+        said("free").await;
+        say("busy");
+        said("busy").await;
+
+        let now = accounts.now();
+        let session = {
+            let db = accounts.db();
+            db.attach_station(&id, "PC", ana, ana, now).unwrap();
+            db.create_session(b"session", ana, "Firefox", now, now + 3600, true).unwrap()
+        };
+        let me = accounts.public_account_id(ana);
+        assert_eq!(station.agent.people().await.unwrap().into_iter().map(|p| p.account).collect::<Vec<_>>(), vec![me.clone()]);
+        let account = accounts.db().account(ana).unwrap().unwrap();
+        let row = ScreenRow { id: "ouverture".into(), station: id.clone(), account: ana, session, browser: "nav_1".into(), device: "Firefox".into(), ip: None, opened_at: None };
+        accounts.screen_open(&row, &account, &kybernow_tunnel::access::Right::ALL.into_iter().collect::<Rights>()).unwrap().expect("un jeton");
+        let verifier = ScreenVerifier::new(&accounts.relay_name(), &id, &accounts.stations.keys.key_set().keys);
+        let got = station.agent.screen_renew(ask("ouverture", &me)).await.unwrap();
+        assert_eq!(verifier.verify(got[0].token.as_deref().unwrap(), Aim::Continue, "ouverture", now as u64).unwrap().account, me);
+        assert!(station.agent.screen_opened(ask("ouverture", &me).remove(0)));
+
+        // Le compte suspendu : la Station l'apprend sans attendre sa demande suivante.
+        accounts.suspend("ana@exemple.org", true).unwrap();
+        while station.checks.lock().unwrap().is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(station.checks.lock().unwrap()[0].as_deref(), Some(me.as_str()));
+        assert_eq!(station.agent.screen_renew(ask("ouverture", &me)).await.unwrap()[0].token, None);
+
+        // Trop de demandes : une erreur, jamais « rien » ; et le rattachement garde les siennes.
+        let mut refused = None;
+        for _ in 0..80 {
+            if let Err(e) = station.agent.screen_renew(ask("ouverture", &me)).await {
+                refused = Some(e);
+                break;
+            }
+        }
+        assert!(matches!(refused, Some(TunnelError::Refused(ErrorCode::TooMany, _))), "{refused:?}");
+        station.agent.attach_code("PC").await.expect("sa propre limite");
+
+        // Partie : plus rien à dire de son écran.
+        drop(station);
+        while accounts.stations.online(&id) {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(accounts.stations.screen(&id), None);
+    })
+    .await
+    .expect("délai");
+}

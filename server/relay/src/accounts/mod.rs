@@ -38,6 +38,7 @@ pub mod pages;
 pub mod people;
 pub mod password;
 pub mod reach;
+pub mod screens;
 pub mod settings;
 pub mod sso;
 pub mod station_groups;
@@ -377,6 +378,8 @@ pub struct Accounts {
     pub sso_tested: Mutex<Option<(i64, bool, usize)>>,
     /// Les identités qui attendent le code du compte pour s'y lier, par demi-session ; en mémoire.
     pub sso_waiting: Mutex<HashMap<i64, SsoWaiting>>,
+    /// Les sessions d'écran que les Stations redemandent ; en mémoire.
+    pub screens: screens::Screens,
 }
 
 /// Une identité vérifiée par son fournisseur, à lier à un compte une fois son code donné.
@@ -460,6 +463,7 @@ impl Accounts {
             managers: Vec::new(),
             sso_tested: Mutex::new(None),
             sso_waiting: Mutex::new(HashMap::new()),
+            screens: screens::Screens::default(),
         }
     }
 

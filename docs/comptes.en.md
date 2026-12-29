@@ -364,6 +364,7 @@ Done on the relay side (console, API, database) and on the Admin side; the apps 
 | `GET/POST /compte/lien/kla_…` | “{name} opens {computer} to you”: signed out, “Sign in” and “Create an account” (then back here); signed in, the rights, the end date and “Accept” (the POST); the refusals |
 | `POST /compte/organisation/groupes-ordinateurs/creer`, `/supprimer`, `/ordinateur`, `/ouvrir`, `/retirer` | “Computers” tab (Owners and Administrators; `#groupe-ordinateurs`, `#ordinateurs-<n>` panels): `nom`; `groupe`; `groupe`, `ordinateur`, `action` (`ajouter`, `retirer`); `groupe`, `a` (`org`, `grp:<n>`, `compte:<n>`), rights, `fin`; `groupe`, `acces` |
 | `GET/POST /compte/ouvrir-admin` | “Open Admin of {computer}?” (`station`, `nonce`, `retour`) |
+| `POST /compte/ecran`; `GET/POST /compte/ouvrir-ecran` | The screen in a browser ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md), in French): the departure (`id`) to the Station, or why it doesn't happen; the return (`station`, `nonce`, `retour`), which leads to the Station with the screen token, or asks “Open {computer} in this browser?” if the departure wasn't from here. No page leads there yet |
 | `POST /compte/ordinateur/deplacer` | “Move…”: `id`, `vers` (`moi`, `org_…`) → “What changes”; `action=deplacer`, `garder` (`1`) → the move (see “Synced settings and moving a computer (migration 9)”) |
 
 The console bar (“Computers”, each organization, “Account”) is also at the top of `/compte`. Detaching from “People” goes back to “Computers”.

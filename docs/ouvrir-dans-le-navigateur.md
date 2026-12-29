@@ -66,7 +66,7 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 
 **Le `nonce`** n'occupe aucune place dans la Station : le cookie porte sa valeur, son échéance et la signature de la Station, qui les vérifie au retour. Un départ sans suite ne laisse rien. Le jeton, lui, ne sert qu'une fois : la Station retient ceux qu'elle a acceptés jusqu'à leur échéance.
 
-**Le navigateur** a un identifiant à lui, tiré par le relais et gardé dans un cookie `__Host-` de ce compte. C'est lui qu'Admin montre et que l'hôte bloque : bloquer un navigateur ne bloque ni les autres ni les apps. De la même liste, l'hôte bloque aussi le compte entier, même venu seulement par un navigateur. Il désigne, il ne prouve rien ; effacé, c'est un nouveau navigateur.
+**Le navigateur** a un identifiant à lui, tiré par le relais dans un cookie `__Host-`, et différent pour chaque compte qui s'en sert. C'est lui qu'Admin montre et que l'hôte bloque : bloquer un navigateur ne bloque ni les autres ni les apps. De la même liste, l'hôte bloque aussi le compte entier, même venu seulement par un navigateur. Il désigne, il ne prouve rien ; effacé, c'est un nouveau navigateur.
 
 **La session d'écran** a son cookie, `__Host-kybernow_ecran` : `Secure`, `HttpOnly`, `SameSite=Strict`, en mémoire de la Station seulement. Ses routes ne lisent que ce cookie. La garde du relais ne lui ouvre que la page, ses fichiers, `/api/ecran/*` et le passage vers Kyber. Tout le reste d'Admin répond `403`.
 
@@ -87,7 +87,9 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 
 ## Ce qui coupe un accès
 
-La Station redemande au relais, par leur connexion de contrôle, un jeton « continuer » pour chaque session : toutes les 30 secondes, en une seule demande, avec sa propre limite, à part de celle du rattachement. Le relais prévient aussi tout de suite quand quelque chose change.
+La Station redemande au relais, par leur connexion de contrôle, un jeton « continuer » pour chaque session : toutes les 30 secondes, en une seule demande, avec sa propre limite, à part de celle du rattachement. Le relais prévient aussi, en une seconde, quand la réponse d'une session en cours ne serait plus la même, quelle qu'en soit la cause, une commande sur le serveur comprise.
+
+**Ce que le relais garde** : chaque ouverture (l'ordinateur, le compte, le navigateur, la session web qui l'a demandée), pour qu'un redémarrage ne finisse aucune session. Une ouverture sans suite s'efface après 15 minutes, une session après 9 heures. Si la base ne répond pas, le relais donne une erreur, jamais « rien » : « rien » finit la session.
 
 | Changement | Effet |
 |---|---|
@@ -173,8 +175,8 @@ La Station annonce la capacité dans sa connexion de contrôle ; les champs et m
 Trois PR, rien de visible pour ouvrir un écran avant la dernière :
 
 1. **Station et tunnel** : jeton d'écran, clés par compte, départ, retour, session d'écran, garde, coupures, certificat, suspension, messages de contrôle. Admin demande déjà son mot de passe et la confirmation pour ajouter une clé d'Admin à distance.
-2. **Relais** : états, pages, identifiant du navigateur, jeton d'écran, vérification pendant la session. Le bouton reste caché.
-3. **Client web, puis le bouton** : `/link/` au nom d'un compte, « Ouvrir quand même », politique de contenu, clés d'écran dans Admin, documentation FR et EN.
+2. **Relais** : états, pages, identifiant du navigateur, jeton d'écran, vérification pendant la session (`server/relay/src/accounts/screens.rs`, `web/screen_pages.rs`). Le bouton reste caché (`OPEN_IN_BROWSER`).
+3. **Client web, puis le bouton** : `/link/` au nom d'un compte, « Ouvrir quand même », politique de contenu, clés d'écran dans Admin, le bouton dans la gestion, les deux nouveaux cookies dans la page de confidentialité, documentation FR et EN.
 
 ## Essais
 

@@ -112,6 +112,14 @@ macro_rules! signed_in {
 }
 pub(super) use signed_in;
 
+/// « Ouvrir dans le navigateur » et l'état de l'écran : rien tant que le bouton est coupé.
+fn later_of(cx: &Cx<'_>, account: &Account, station: &StationRow) -> console::Later {
+    if !super::super::screens::OPEN_IN_BROWSER {
+        return console::Later::default();
+    }
+    cx.acc.screen_view(account, station).map(|s| console::Later::of(cx.lang, &s, cx.now)).unwrap_or_default()
+}
+
 /// `GET /compte/ordinateurs` : les siens, ceux qu'on lui a ouverts, ceux de ses organisations.
 pub(super) fn computers(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
     let account = signed_in!(cx);
@@ -144,7 +152,7 @@ pub(super) fn computers(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
         };
         let online = acc.stations.online(&s.id);
         let rank = (!online, if standing.mine { 0 } else if s.org.is_some() { 1 } else { 2 });
-        cards.push((rank, ComputerCard { id: s.id.clone(), name: s.name.clone(), online, detail, manage: standing.manage, admin: standing.rights.has(Right::Admin), later: Default::default() }));
+        cards.push((rank, ComputerCard { id: s.id.clone(), name: s.name.clone(), online, detail, manage: standing.manage, admin: standing.rights.has(Right::Admin), later: later_of(&cx, &account, s) }));
     }
     cards.sort_by_key(|(rank, _)| *rank);
     let mut list: Vec<ComputerCard> = cards.into_iter().map(|(_, card)| card).collect();
