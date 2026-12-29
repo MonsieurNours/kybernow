@@ -88,6 +88,10 @@ struct Pad {
     seen: Option<(PadModel, u32)>,
     motion: Motion,
     touch: Touch,
+    /// Le numéro de contact de chaque doigt : un doigt reposé en est un autre,
+    /// et une glisse en retard ne le déplace pas.
+    contacts: [u8; 2],
+    last_contact: u8,
     touch_sent: Touch,
     touch_due: Option<Duration>,
     battery: Option<(u8, bool)>,
@@ -164,7 +168,7 @@ impl PadExtras {
         let host = self.host?;
         let pad = self.pads.get_mut(&id)?;
         // Une autre manette chez l'ordinateur : tout est à redire.
-        let known = Pad { has: pad.has, battery: pad.battery, touch: pad.touch, ..Pad::default() };
+        let known = Pad { has: pad.has, battery: pad.battery, touch: pad.touch, contacts: pad.contacts, last_contact: pad.last_contact, ..Pad::default() };
         *pad = known;
         let features = pad.has & host.1;
         (pad.has != 0).then_some(GamepadExtra::Caps { id, features })
@@ -226,6 +230,11 @@ impl PadExtras {
             }
             return None;
         }
+        if at.is_some() {
+            // Sept bits, comme dans le rapport de la manette.
+            pad.last_contact = (pad.last_contact + 1) & 0x7f;
+            pad.contacts[finger] = pad.last_contact;
+        }
         self.touch_due(id)
     }
 
@@ -259,17 +268,17 @@ impl PadExtras {
         pad.touch_due = None;
         pad.touch_sent = pad.touch;
         let Touch { fingers, click, mute } = pad.touch;
-        Some(GamepadExtra::Touch { id, fingers, click, mute })
+        Some(GamepadExtra::Touch { id, fingers, contacts: pad.contacts, click, mute })
     }
 
     /// Des doigts déjà posés qui ont glissé, rien d'autre : à part des touches.
     fn slide_due(&mut self, id: PadId) -> Option<GamepadExtra> {
         let pad = self.pads.get(&id)?;
-        let (now, sent) = (pad.touch, pad.touch_sent);
+        let (now, sent, contacts) = (pad.touch, pad.touch_sent, pad.contacts);
         let same = now.fingers.map(|f| f.is_some()) == sent.fingers.map(|f| f.is_some());
         let slid = same && (now.click, now.mute) == (sent.click, sent.mute);
         let due = self.touch_due(id)?;
-        Some(if slid { GamepadExtra::Slide { id, fingers: now.fingers } } else { due })
+        Some(if slid { GamepadExtra::Slide { id, fingers: now.fingers, contacts } } else { due })
     }
 
     /// Ce dont la tranche est finie.
@@ -310,7 +319,7 @@ impl PadExtras {
             pad.touch_due = None;
             if pad.touch != pad.touch_sent {
                 pad.touch_sent = pad.touch;
-                out.push(GamepadExtra::Touch { id, fingers: [None; 2], click: false, mute: false });
+                out.push(GamepadExtra::Touch { id, fingers: [None; 2], contacts: pad.contacts, click: false, mute: false });
             }
             let m = &mut pad.motion;
             (m.sum, m.count, m.due) = ([0.0; 3], 0, None);
@@ -431,7 +440,7 @@ mod tests {
             x.seen(0, PadModel::DualSense, ALL),
             [
                 GamepadExtra::Battery { id: 0, percent: 50, charging: false },
-                GamepadExtra::Touch { id: 0, fingers: [Some((0, 65535)), None], click: false, mute: false }
+                GamepadExtra::Touch { id: 0, fingers: [Some((0, 65535)), None], contacts: [1, 0], click: false, mute: false }
             ]
         );
         assert!(turn(&mut x, 100.0, 0, MS));
@@ -483,15 +492,40 @@ mod tests {
         assert!(x.finger(0, 0, Some((0.0, 0.0)), MS).is_some(), "posé : tout de suite");
         assert_eq!(x.finger(0, 0, Some((0.5, 0.0)), MS), None, "glisse : à la tranche");
         assert_eq!(x.next_deadline(), Some(MS * 5));
-        assert_eq!(x.due(MS * 5), [GamepadExtra::Slide { id: 0, fingers: [Some((32768, 0)), None] }], "à part des touches");
+        assert_eq!(x.due(MS * 5), [GamepadExtra::Slide { id: 0, fingers: [Some((32768, 0)), None], contacts: [1, 0] }], "à part des touches");
         assert!(x.finger(0, 0, Some((0.6, 0.0)), MS * 6).is_none());
         // Le clic emporte la position en attente.
         let Some(GamepadExtra::Touch { fingers, click: true, .. }) = x.click(0, true) else { panic!() };
         assert_eq!(fingers[0], Some((39321, 0)));
         assert_eq!(x.next_deadline(), None);
         assert_eq!(x.finger(0, 2, Some((0.0, 0.0)), MS), None, "deux doigts seulement");
-        assert_eq!(x.rest(), [GamepadExtra::Touch { id: 0, fingers: [None; 2], click: false, mute: false }]);
+        assert_eq!(x.rest(), [GamepadExtra::Touch { id: 0, fingers: [None; 2], contacts: [1, 0], click: false, mute: false }]);
         assert!(x.rest().is_empty());
+    }
+
+    /// Levé puis reposé : un autre contact, que porte aussi la glisse suivante.
+    #[test]
+    fn un_doigt_repose_est_un_autre_contact() {
+        let mut x = ready();
+        let contacts = |e: Option<GamepadExtra>| match e {
+            Some(GamepadExtra::Touch { contacts, .. } | GamepadExtra::Slide { contacts, .. }) => contacts,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(contacts(x.finger(0, 0, Some((0.1, 0.1)), MS)), [1, 0]);
+        assert_eq!(contacts(x.finger(0, 1, Some((0.9, 0.9)), MS)), [1, 2]);
+        x.finger(0, 0, None, MS);
+        assert_eq!(contacts(x.finger(0, 0, Some((0.5, 0.5)), MS)), [3, 2]);
+        x.finger(0, 0, Some((0.6, 0.5)), MS);
+        assert_eq!(contacts(x.due(MS * 9).pop()), [3, 2]);
+        // La session revient, la manette est rebranchée : la suite, pas le début.
+        x.plugged(0);
+        x.seen(0, PadModel::DualSense, ALL);
+        x.finger(0, 0, None, MS);
+        assert_eq!(contacts(x.finger(0, 0, Some((0.5, 0.5)), MS)), [4, 2]);
+        for _ in 0..200 {
+            x.finger(0, 0, None, MS);
+            assert!(contacts(x.finger(0, 0, Some((0.5, 0.5)), MS))[0] < 128);
+        }
     }
 
     #[test]

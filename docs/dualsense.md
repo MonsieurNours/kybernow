@@ -48,7 +48,7 @@ Un type d'entrée de kynput en plus, `GamepadExtra` (12), en plus des boutons, a
 
 1. À la connexion, la Station annonce la meilleure manette qu'elle crée et ce qui en passe (`Host`).
 2. Après chaque branchement, l'app dit ce que la manette a (`Caps`) ; la Station répond par ce que voient les jeux (`Model`).
-3. L'app n'envoie que ce que les deux ont : `Motion` (gyroscope en 1/16 de degré par seconde, accéléromètre en 1/8192 de g, heure de la mesure), `Touch` (deux doigts, clic, micro), `Slide` (des doigts déjà posés qui glissent : ce message, qui voyage à part et peut arriver en retard, n'en pose ni n'en lève aucun), `Battery`.
+3. L'app n'envoie que ce que les deux ont : `Motion` (gyroscope en 1/16 de degré par seconde, accéléromètre en 1/8192 de g, heure de la mesure), `Touch` (deux doigts, clic, micro), `Slide` (des doigts déjà posés qui glissent : ce message, qui voyage à part et peut arriver en retard ou en avance, n'en pose ni n'en lève aucun, et ne vaut que pour le même contact, numéroté par l'app), `Battery`.
 4. La Station renvoie `Effect` : le rapport de sortie d'une DualSense, réduit aux gâchettes et aux lumières. Volumes, micro et mise en veille ne passent jamais, et l'app les retire de son côté aussi. Des gâchettes, seuls passent les vrais effets (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 à 0x23, 0x25 à 0x27) ; tout autre libère la gâchette, des deux côtés (`safe_trigger`). Les modes 0xFC à 0xFE règlent le moteur de la gâchette et pourraient dérégler une vraie manette.
 
 Chaque message porte un état entier : le suivant rattrape un perdu.
@@ -94,7 +94,7 @@ Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le r
   - SDL 2 (2.30.0 et 2.32.8) ne voit pas le `hidraw` d'une manette USB virtuelle et passe par `evdev` : touches et vibrations, capteurs avec la 2.32, ni pavé, ni lumière, ni gâchettes. Un jeu qui embarque un vieux SDL en reste là ;
   - la manette annonce maintenant la version HID d'une vraie (1.11). Avec l'ancienne, SDL 2 se trompait d'ordre de boutons : croix arrivait comme carré, déjà en 0.13.5.
 - **Mac** (`0021`) : l'aide « KyberNow Manettes » ne change pas ; elle rendait déjà les rapports de sortie. GameController, SDL et Steam lisent les rapports d'une vraie DualSense. **À vérifier** : que GameController donne capteurs et gâchettes pour une manette virtuelle (il n'y annonce pas de vibrations, [station-macos.md](station-macos.md)).
-- **Windows** (`0098`) : la DualShock 4 de ViGEmBus reçoit le rapport complet (ViGEmBus 1.17 et après ; plus ancien, le rapport court comme avant), et sa lumière revient. Le pilote oublie un rapport arrivé sans lecture en attente : un bouton, un stick ou un doigt est maintenant réessayé, pendant 3 ms environ. Toutes les manettes partagent un fil : si le pilote se tait, il n'est attendu qu'une fois, jusqu'à ce qu'il reprenne un rapport. Simulé sur un Mac, 400 touches refusées de suite : 2,6 ms d'attente en tout, contre 3,9 s sans cette règle. En retard, le fil n'envoie que le dernier mouvement de chaque manette, et n'en garde pas plus de 64. Rien de cela n'a tourné sous Windows.
+- **Windows** (`0098`) : la DualShock 4 de ViGEmBus reçoit le rapport complet (ViGEmBus 1.17 et après ; plus ancien, le rapport court comme avant), et sa lumière revient. Le pilote oublie un rapport arrivé sans lecture en attente : un bouton, un stick ou un doigt est maintenant réessayé, pendant 3 ms environ. Toutes les manettes partagent un fil : si le pilote se tait, il n'est attendu qu'une fois, jusqu'à ce qu'il reprenne un rapport. Ce qu'il a refusé lui est redonné toutes les 10 ms jusqu'à ce qu'il le prenne : un bouton relâché ne reste pas enfoncé, une manette arrêtée ne tourne plus. Simulé sur un Mac, 400 touches refusées de suite : 2,6 ms d'attente en tout, contre 3,9 s sans cette règle. Un seul mouvement par manette attend dans la file, toujours le dernier. Rien de cela n'a tourné sous Windows.
 
 ## Une vraie DualSense sous Windows : à décider
 
@@ -111,11 +111,19 @@ ViGEmBus reste dans tous les cas, et le choix « Xbox » ramène en arrière. Au
 
 ## Reste à essayer
 
-Avec une vraie DualSense, en USB puis en Bluetooth. Steam n'a été essayé nulle part.
+Avec une vraie DualSense. Rien n'a été essayé ainsi, Steam compris. Commencer par la Station Linux ou Mac, en USB puis en Bluetooth ; ensuite la Station Windows, avec « DualSense » choisi (gyroscope, pavé et lumière, sans les gâchettes). Les gestes 1 à 5 se voient dans Steam, « Tester la manette ».
 
-1. Station Linux, Mac, puis Windows : la manette est reconnue dans Steam (« Tester la manette ») ; gyroscope, pavé, clic du pavé et batterie y répondent.
-2. Un jeu qui a des effets de gâchettes : elles durcissent, la lumière change, et tout se relâche en quittant la session.
-3. Menu de session ouvert, manette bougée : le jeu ne bouge pas.
-4. « Xbox », puis « Auto » en pleine partie.
-5. iPhone ou iPad, Apple TV, Android 12 ou plus récent, Linux : pareil. Téléviseur LG : ce que le journal dit de la manette.
-6. Une app 0.13.5 face à une Station 0.90, et l'inverse.
+1. Appuyer sur chaque bouton : le bon s'allume, croix est croix.
+2. Tourner la manette, puis la poser : l'image suit, puis s'arrête.
+3. Glisser un doigt, puis deux ; lever, reposer ailleurs : les points suivent, sans revenir à l'ancienne place.
+4. Cliquer le pavé : c'est le pavé qui répond, pas Create.
+5. Regarder la batterie : à peu près celle de la manette.
+6. Presser R2 dans un jeu à gâchettes adaptatives : elle durcit, la lumière change.
+7. Ouvrir le menu de session en tournant la manette : le jeu ne bouge plus.
+8. Quitter l'app (iPhone, iPad, Apple TV, Android), revenir : gâchettes et lumière se relâchent, puis reviennent ; rien ne tourne entre-temps.
+9. Choisir « Xbox », puis « Auto », en pleine partie : les icônes du jeu changent, la manette répond toujours.
+10. Éteindre la manette, la rallumer : tout remarche.
+11. Quitter la session : gâchettes souples, lumière d'origine.
+12. Inviter quelqu'un qui a aussi une DualSense, Station Linux : les deux manettes répondent.
+13. Mélanger une app 0.13.5 et une Station 0.90, puis l'inverse : boutons et vibrations comme avant.
+14. Téléviseur LG : lire dans le journal ce que la manette y donne.
