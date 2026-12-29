@@ -160,7 +160,7 @@ fn titles(app: &App, h: &Host) -> Titles {
         Shown::Hidden => Titles::Hidden,
         Shown::Reading => Titles::Reading,
         Shown::Empty => Titles::Empty,
-        Shown::Ready => Titles::Ready(
+        Shown::Ready | Shown::Look => Titles::Ready(
             app.titles
                 .get(&h.id)
                 .into_iter()
@@ -243,6 +243,7 @@ fn host(app: &App, h: &Host) -> Machine {
         thumb: picture.clone(),
         picture,
         titles: titles(app, h),
+        looks: (app.shelves.get(&h.id) == Some(&kybernow_ui::titles::Shown::Look)).then(|| txv("link.titles.inviteT", &[("personne", &h.name)])),
         commands,
         keeps_profiles,
         problem: error.filter(|_| lent.is_none()).map(|p| crate::ui::home::problem_text(p).to_string()),
@@ -989,5 +990,18 @@ pub(crate) mod tests {
         t.c.ui.event(Event::Choose("[data-id=ti-steam-1]".into()), &mut t.win, t.now);
         assert!(matches!(&t.run(32.0)[..], [Action::Connect { .. }]));
         assert_eq!(t.app.take_title("a").map(|t| t.name), Some("Valrouge".into()));
+    }
+
+    /// Un appareil invité voit les titres que l'ordinateur lui montre ; il ne les ouvre pas.
+    #[test]
+    fn un_invite_voit_les_titres_sans_les_ouvrir() {
+        let mut t = Test::new();
+        t.app.titles.insert("a".into(), vec![kybernow_ui::titles::TitleRow { id: "steam-1".into(), name: "Valrouge".into(), when: "Hier".into(), ..Default::default() }]);
+        t.app.shelves.insert("a".into(), kybernow_ui::titles::Shown::Look);
+        t.app.store.selected = Some("a".into());
+        t.run(600.0);
+        let say = txv("link.titles.inviteT", &[("personne", &t.app.store.host("a").unwrap().name)]);
+        assert!(t.text().contains(&say), "{}", t.text());
+        assert!(t.choose("[data-id=ti-steam-1]").iter().all(|a| !matches!(a, Action::Connect { .. })), "rien ne s'ouvre");
     }
 }
