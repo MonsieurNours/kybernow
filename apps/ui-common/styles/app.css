@@ -21,6 +21,8 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .l-ui:not(.sans-ti) .l-col:has(.q-ban){top:92px}.l-ui.sans-ti .q-ban{width:640px;margin-top:22px}
 .t-ui .q-ban{width:max-content;max-width:none;min-height:84px;gap:22px;margin:14px 0 0;padding:8px 12px 8px 28px;border-radius:18px}.t-ui .q-ban>.pic{font-size:30px}.t-ui .q-ban b{font-size:27px}.t-ui .q-ban small{font-size:23px}.t-ui .q-ban>div{padding-right:20px}.t-ui .q-ban :is(b,small){white-space:nowrap}
 .t-ui .q-ban .t-it.ac:not(.nu):not(.vu){box-shadow:inset 0 0 0 2px var(--l2);color:var(--g)}
+/* Sans titres, la colonne part de plus loin : le bandeau s'arrête à la marge, son texte passe à la ligne. */
+.t-ui.sans-ti .q-ban{width:auto;max-width:994px}.t-ui.sans-ti .q-ban small{white-space:normal;line-height:1.25}.t-ui.sans-ti .q-ban>div{padding-right:0}.t-ui.sans-ti .q-ban .t-it{flex:none;padding:0 22px}.dk-w .t-ui.sans-ti .q-ban small{display:none}.dk-w .t-ui.sans-ti .q-ban{width:max-content}
 /* un écran plus grand que les maquettes : la place en trop se partage autour du bloc et de son texte */
 .ecran{--dx:0px;--dy:0px}
 .l-ui>.l-col,.l-ui>.etapes{margin-left:var(--dx);margin-top:var(--dy)}.l-ui>.l-ti{margin:var(--dy) var(--dx) 0}
@@ -32,3 +34,9 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 /* l'icône d'une app, comme dans systeme.css */
 .y-app{display:inline-grid;place-items:center;flex:none;width:var(--p);height:var(--p);border-radius:calc(var(--p)*.225);background:linear-gradient(135deg,#1a222b,#05070A);box-shadow:inset 0 0 0 1px rgb(255 255 255/.12)}.y-app>svg{width:62%;height:62%;font-size:calc(var(--p)*.62)}.y-app .s-pla{fill:#E3EDF0}.y-app .s-gaine{stroke:#6D5BFF}
 .t-ui .q-fl{width:38px;height:38px;border-radius:8px}.t-ui .q-fl::after{left:13px;top:15px;width:11px;height:11px;border-width:3px 0 0 3px}.t-ui:has(.q-ban) .t-ti{top:614px}
+/* un ordinateur dont l'image n'est pas encore connue : sa place, sans image */
+.vg.nu::before{content:"";position:absolute;inset:0;border-radius:10px;background:color-mix(in srgb,var(--g) 7%,transparent);box-shadow:inset 0 0 0 1px var(--l1)}.t-ui .vg.nu::before{border-radius:14px}
+/* un nom plus long que sa place finit par trois points */
+.t-rang .t-it.pc b,.l-autres button b{overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* contraste fort demandé par l'appareil : ni texte ni trait en demi-teinte */
+.contraste :is(.l-ui,.t-ui,.p-ui,.q-ui,.g-ui,.h-ui,.sf){--br:var(--g)!important;--g2:var(--g)!important;--fa:var(--g)!important;--l1:color-mix(in srgb,var(--g) 60%,transparent)!important;--l2:color-mix(in srgb,var(--g) 80%,transparent)!important}

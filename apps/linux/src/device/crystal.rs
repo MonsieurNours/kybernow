@@ -8,7 +8,7 @@ use kybernow_rules::block::Rect;
 use kybernow_ui::cristal::{Screen as Surface, Window};
 use kybernow_ui::ecran::{self, Sheet};
 use kybernow_ui::images;
-use kybernow_ui::vues::{Bar, SHEET, set_window_bar};
+use kybernow_ui::vues::{Bar, SHEET, set_contrast, set_window_bar};
 
 use super::sdl;
 use crate::app::{Action, App, Layout, Nav, SessionId, SessionUi};
@@ -81,13 +81,14 @@ pub struct Front {
     touch: Option<((f32, f32), bool)>,
 }
 
-/// La taille en points et l'échelle : les maquettes grandissent tout ensemble.
-fn scale(layout: Layout, out: (i32, i32), density: f32) -> ((f32, f32), f32) {
+/// La taille en points et l'échelle : les maquettes grandissent tout ensemble, plus loin quand le bureau agrandit ses
+/// textes.
+fn scale(layout: Layout, out: (i32, i32), density: f32, text: f32) -> ((f32, f32), f32) {
     let (w, h) = (out.0.max(1) as f32, out.1.max(1) as f32);
     let k = match layout {
         Layout::Desktop => {
             let d = density.max(1.0);
-            d * (w / d / 1280.0).min(h / d / 800.0).clamp(0.8, 1.6)
+            d * (w / d / 1280.0).min(h / d / 800.0).clamp(0.8, 1.6 * text)
         }
         Layout::Handheld => (w / 1728.0).min(h / 1080.0),
         Layout::Tv => (w / 1920.0).min(h / 1080.0),
@@ -99,7 +100,7 @@ impl Front {
     pub fn new(app: &App, out: (i32, i32), density: f32) -> Front {
         let small = app.machine.pi.is_some();
         prepare(small);
-        let (size, k) = scale(app.layout, out, density);
+        let (size, k) = scale(app.layout, out, density, app.desk_text);
         let mut crystal = Crystal::new(app, size, 0.0);
         crystal.ui.resize(size, k);
         // Un Raspberry Pi d'avant le 4 : le bloc en images, sans attendre qu'il peine.
@@ -113,8 +114,9 @@ impl Front {
     /// La fenêtre et l'écran ont changé, ou l'app : l'interface suit. Rend ce que l'écran demande.
     pub fn follow(&mut self, app: &mut App, session: Option<SessionId>, out: (i32, i32), density: f32) -> Vec<Action> {
         let now = self.sheet.now();
-        let (size, k) = scale(app.layout, out, density);
+        let (size, k) = scale(app.layout, out, density, app.desk_text);
         self.k = k;
+        set_contrast(app.desk_contrast);
         set_window_bar(if app.layout != Layout::Desktop || app.fullscreen || app.is_os() { Bar::None } else { Bar::Buttons });
         self.sheet.win.resize(Surface { w: out.0 as f32, h: out.1 as f32, k, reduced: app.reduce_motion });
         self.crystal.ui.resize(size, k);

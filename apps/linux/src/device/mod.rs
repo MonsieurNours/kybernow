@@ -1121,7 +1121,8 @@ pub fn run(args: &[String]) {
     let mut present = true;
     let mut quit = false;
     theme::start();
-    app.desk_light = theme::light();
+    let still = system::reduce_motion();
+    desk_wishes(&mut app, still);
     // Ce que les écrans de la 0.90 ont demandé au tour d'avant.
     let mut asked: Vec<Action> = Vec::new();
 
@@ -1201,7 +1202,9 @@ pub fn run(args: &[String]) {
             }
             handle_event(e, &mut app, &mut pads, &mut lives, &mut wins, &mut actions, &mut pairing, &tx);
         }
-        app.desk_light = theme::light();
+        if desk_wishes(&mut app, still) {
+            dirty = true;
+        }
         for a in actions.drain(..) {
             if let Some(a) = route_ps(a, &mut ps, &mut app, &mut pads, &mut wins) {
                 perform(a, &mut app, &mut pads, &mut lives, &mut wins, &tx, &mut pairing, &mut quit);
@@ -1761,6 +1764,15 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
     let taken = f.event(ev, app, session, density, actions);
     *dirty |= taken && !actions.is_empty();
     taken
+}
+
+/// Ce que le bureau préfère va à l'app. Vrai : quelque chose a changé.
+fn desk_wishes(app: &mut App, still: bool) -> bool {
+    let w = theme::wishes();
+    let new = (w.light, w.contrast, w.text, w.still || still);
+    let changed = (app.desk_light, app.desk_contrast, app.desk_text, app.reduce_motion) != new;
+    (app.desk_light, app.desk_contrast, app.desk_text, app.reduce_motion) = new;
+    changed
 }
 
 /// Chaque fenêtre qui montre un écran de la 0.90 : il suit l'app, se dessine s'il a changé, et rend ce qu'il demande.
