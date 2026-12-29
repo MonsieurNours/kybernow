@@ -9,6 +9,7 @@ let beats = 0
 
 async function session(phase = 'live') {
   const { SessionIdle } = await import('./idle.svelte')
+  ;(await import('../lib/i18n/index.svelte')).i18n.lang = 'fr'
   const s = { phase, hostname: 'PC du salon', g: null, b: null, heartbeat: { idle: (ms: number, shown: number | null) => sent.push({ ms, shown }), now: () => beats++ } }
   const idle = new SessionIdle(s as unknown as LiveSession)
   idle.presence.imageShown()
