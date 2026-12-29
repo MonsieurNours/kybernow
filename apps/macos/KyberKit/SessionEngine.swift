@@ -1766,7 +1766,7 @@ public final class SessionEngine: @unchecked Sendable {
             return
         case KN_NOTICE_FOLLOW_OFFER, KN_NOTICE_FOLLOW_QUESTION, KN_NOTICE_FOLLOW_CLEARED, KN_NOTICE_FOLLOW_FAILED:
             let size = Mode(width: Int(n.width), height: Int(n.height), refresh: 0), text = n.error.map { String(cString: $0) } ?? ""
-            let follow: FollowNotice = switch n.kind {
+            let follow: FollowNotice = switch Int32(n.kind) {
             case KN_NOTICE_FOLLOW_OFFER: .offer(size, text: text)
             case KN_NOTICE_FOLLOW_QUESTION: .question(size, text: text)
             case KN_NOTICE_FOLLOW_FAILED: .failed(size, stopped: n.back, text: text)
