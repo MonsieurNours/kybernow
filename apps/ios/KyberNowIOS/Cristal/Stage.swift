@@ -169,11 +169,14 @@ struct RootStage: View {
         // Mesurée dans la zone sûre, la scène prend tout l'écran : ses vues savent où sont l'encoche et la barre d'accueil.
         GeometryReader { geo in
             let i = geo.safeAreaInsets
-            let full = CGSize(width: geo.size.width + i.leading + i.trailing, height: geo.size.height + i.top + i.bottom)
+            let full = turned(CGSize(width: geo.size.width + i.leading + i.trailing, height: geo.size.height + i.top + i.bottom))
             let layout = TouchLayout(size: full, insets: i.filled(full), textScale: type.knScale)
             ZStack(alignment: .topLeading) {
                 KN.Colors.background.color
-                if let s = app.session { SessionView(session: s).zIndex(0) }
+                if let s = app.session { SessionView(session: s, size: full, insets: layout.insets).zIndex(0) }
+                #if DEBUG
+                if let s = app.vitrineSession { TouchVitrineBoard(s: s, size: full, insets: layout.insets).statusBarHidden().persistentSystemOverlays(.hidden).zIndex(4) }
+                #endif
                 if let s = app.consoleSession { PlayStationSessionView(session: s).zIndex(3) }
                 CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)
                 // En session, ni accueil ni page : rien ne se redessine au-dessus de l'image.
@@ -187,6 +190,9 @@ struct RootStage: View {
             .frame(width: full.width, height: full.height, alignment: .topLeading)
             .environment(\.knUnit, layout.unit)
             .coordinateSpace(.named(KNStage.space))
+            #if DEBUG
+            .modifier(VitrineTurned(on: app.vitrineTurned, size: full))
+            #endif
             .ignoresSafeArea()
         }
         // Le clavier passe par-dessus : une page qui en a besoin fait elle-même de la place.
@@ -200,7 +206,26 @@ struct RootStage: View {
     }
 
     private var dark: Bool { scheme == .dark }
+
+    /// Vitrine : un simulateur qui refuse de se coucher montre la vue couchée quand même.
+    private func turned(_ s: CGSize) -> CGSize {
+        #if DEBUG
+        if app.vitrineTurned { return CGSize(width: s.height, height: s.width) }
+        #endif
+        return s
+    }
 }
+
+#if DEBUG
+/// Un quart de tour dans le sens des aiguilles ; le banc redresse la photographie.
+private struct VitrineTurned: ViewModifier {
+    let on: Bool
+    let size: CGSize
+    func body(content: Content) -> some View {
+        if on { content.rotationEffect(.degrees(90)).frame(width: size.height, height: size.width) } else { content }
+    }
+}
+#endif
 
 private extension EdgeInsets {
     /// Couché, l'encoche n'est que d'un côté pour le système ; le dessin garde la même marge des deux.
@@ -229,7 +254,7 @@ struct TouchPages: View {
             home(board)
                 .opacity(stage.homeShown ? 1 : 0)
                 .allowsHitTesting(stage.homeShown && !settling)
-                .environment(\.knDefaultKeys, stage.homeShown && !settling && app.panel == nil && app.menu == nil && app.sheet == nil && app.removing == nil && app.mobileDataAsk == nil)
+                .environment(\.knDefaultKeys, stage.homeShown && !settling && !app.windowOpen)
                 .onChange(of: board.current?.id) { _, id in
                     guard let id, id != app.selected else { return }
                     app.selected = id
@@ -237,7 +262,7 @@ struct TouchPages: View {
                     Task { try? await Task.sleep(for: .milliseconds(500)); settling = false }
                 }
                 .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
-                .accessibilityHidden(!stage.homeShown || app.panel != nil)
+                .accessibilityHidden(!stage.homeShown || app.windowOpen)
                 .knTheme(board.tint, overPicture: picture)
             if let s = app.session { SessionPage(session: s, layout: layout, stage: stage).knTheme(s.host.crystal, overPicture: picture) }
             #if DEBUG
@@ -309,11 +334,11 @@ private struct HomeKeys: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-        .disabled(app.inSession || app.panel != nil || app.sheet != nil)
+        .disabled(app.inSession || app.windowOpen)
     }
 
     private func move(_ step: Int) {
         let i = board.index + step
-        if app.sheet == nil, board.items.indices.contains(i) { app.choose(board.items[i].id) }
+        if !app.windowOpen, board.items.indices.contains(i) { app.choose(board.items[i].id) }
     }
 }

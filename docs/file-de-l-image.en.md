@@ -76,7 +76,9 @@ The Linux Station in a virtual machine, its controller before and after this pat
 | Other profiles, 50 Mbit/s and a file transfer | 5.8 s | **98 to 105 ms** | 5.8 s | 93 to 121 ms | 32 → 0 to 6 |
 | Other profiles, no limit | 11 ms | 6 ms | 45 ms | 45 ms | 0 → 0 |
 
-An older app (core 0.13.2) against this Station: 30 ms with 0.05% lost and 200 ms at 15 Mbit/s with the Desktop profile, 158 ms at 15 Mbit/s otherwise. In the streams received with the Desktop profile (four sessions, 331 to 451 frames, 10 to 16 repairs), the decoder finds no frame missing between two repairs; before, it found 1 to 19 per session with the other profiles.
+An older app (core 0.13.2) against this Station: 30 ms with 0.05% lost and 200 ms at 15 Mbit/s with the Desktop profile, 158 ms at 15 Mbit/s otherwise. In the streams received with the Desktop profile (four sessions, 331 to 451 frames, 10 to 16 repairs), the decoder finds no frame missing between two repairs; before, it found 1 to 19 per session with the other profiles. One or two remain with those, at the start on the 15 Mbit/s line: packets dropped by the router, reported and repaired, never a frame skipped.
+
+The screen that moves then stops, on the 15 Mbit/s line: the last frame received is the screen's.
 
 ### Kyber's real transport
 
@@ -134,6 +136,7 @@ On a line that is too small, the price of the delay removed is a brief, more fre
 
 - Losses of 0.5% in bursts of ten packets: the delay goes away (4.9 s to 33 ms), not the stops, as many as before (18 per minute against 16). A burst takes more of a frame than the error correction repairs.
 - **Still screen under GNOME**: the repair of a frame waits for the next one, which GNOME only gives again once per second. On Windows and on the Mac, the encoder takes the last image again within 50 ms (0060).
+- **x264 on a screen that stops**: it can leave a few bands of the image before, for lack of bitrate when everything changes. Seen twice in eight with the old controller, four times in twelve with the new one, including with the Desktop profile where nothing is lost: it comes from the encoder.
 - A line shared with a large file transfer remains difficult: the round trip grows by the whole queue of the router, which the Station cannot empty.
 - A bitrate set by hand well above the line, with “Adaptive bitrate” off: the picture stays on time, but stutters.
 - The web client's WebSocket fallback (TCP) has no datagrams: it keeps its own queue.

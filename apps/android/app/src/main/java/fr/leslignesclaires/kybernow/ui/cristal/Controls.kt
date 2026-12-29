@@ -98,8 +98,10 @@ fun Pressable(
     val pressed by i.collectIsPressedAsState()
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val press = Press(hover && enabled, pressed && enabled, focused && keys, enabled)
+    val under = covered()
+    val onClick = { if (!under()) onClick() }
     Box(
-        modifier
+        modifier.remembered()
             .focusRing(press.focused, LocalCristal.current.accent, focus.radius, focus.gap, focus.width)
             .then(when {
                 selected != null -> Modifier.selectable(selected, i, null, enabled, role, onClick)

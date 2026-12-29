@@ -158,7 +158,7 @@ internal fun sessionScreens() = with(VitrineScreens) {
         screen("etat.relais") { relayed(); state.capsule.value = Capsule.ByRelay }
         screen("etat.relais.ouvert", open = true) { relayed() }
         screen("etat.directe.ouvert", open = true)
-        screen("etat.faible") { slow(); state.capsule.value = Capsule.Weak(49, 24) }
+        screen("etat.faible") { slow(); state.capsule.value = Capsule.Weak(if (tv) 60 else 49, 24) }
         screen("etat.faible.ouvert", open = true) { slow() }
         screen("pan.partage.code", panel = Panel.SHARE) { state.share.value = shared("305718", "305 718") }
         screen("pan.preter.code", panel = Panel.SHARE, tab = 1) { t -> state.lend.value = LendView(true, LendHostState.FREE, code = LendCodeView("864207", "864 207", "kybernow://join?code=864207", "https://share.kybernow.app/j/864207", LendDuration.TWO_HOURS, LendSteam.FRIEND, null, ShareRelay.JOINED)) }

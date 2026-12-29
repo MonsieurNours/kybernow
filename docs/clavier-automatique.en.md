@@ -74,7 +74,7 @@ The rule is written once, `kybernow_rules::keyboard` (`apps/core/rules/src/keybo
 
 | App | What it does |
 |---|---|
-| iPhone, iPad | opens and closes the system keyboard; “ABC” and “⏎” in the row for a PIN (iOS's digit pad has no Return); “Close the keyboard” at the end of the row. Settings › Controls, for the whole device, like “Touch” |
+| iPhone, iPad | opens and closes the system keyboard; for a PIN, a number pad drawn by the app (Delete, Enter, “Full keyboard”: iOS's own has no Return); “Close the keyboard” at the end of the row and below the pad. Settings › Controls, for the whole device, like “Touch” |
 | Android (phone, tablet) | the same; folded by its own key, the row goes with it. Settings › Controls, per computer |
 | Web client, on touch | a “Keyboard” button next to the tapped field; it closes when the field is left. Settings › Controls, for this browser |
 | Mac, Windows | not concerned: these computers have a keyboard. On a Windows tablet without one, the touch keyboard is Windows' own |

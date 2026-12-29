@@ -49,7 +49,7 @@ public enum AppJournal {
 
     static func header() -> String {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let version = (info?["CFBundleShortVersionString"] as? String ?? "?") + (AppSpace.trialName.map { ", \($0)" } ?? "")
         let build = info?["CFBundleVersion"] as? String ?? "?"
         let os = ProcessInfo.processInfo.operatingSystemVersion
         // « Appareil : » et « Journal écrit le » : les deux lignes que la page

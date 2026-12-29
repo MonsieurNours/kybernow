@@ -127,6 +127,8 @@ class SessionModel: ObservableObject {
     var shareImageLabel: String { GuestQuality.barLabel(image: shareImage, quality: shareQuality) }
     /// La raison d'une fin par le partage (« {hôte} a arrêté le partage. »).
     @Published var shareEndText: String?
+    /// La session s'est fermée faute d'activité ; une app qui ne sait pas prévenir ne le reçoit jamais.
+    var idleEnded: IdleEnd?
     /// Le partage de cette session d'hôte (« Partager »).
     let share: ShareHostModel
     /// « Partager » avec cet ordinateur : disponible, ou inactif avec la raison.
@@ -555,7 +557,7 @@ class SessionModel: ObservableObject {
 
     /// La session se termine : `SessionFate` dit s'il faut en montrer la raison.
     private func over(reason: String?) {
-        switch SessionFate.decide(phase.stage, share: isGuest ? shareEndText : nil, lend: isBorrower ? lendEndText : nil, reason: reason,
+        switch SessionFate.decide(phase.stage, idle: isBorrower ? nil : idleEnded?.text, share: isGuest ? shareEndText : nil, lend: isBorrower ? lendEndText : nil, reason: reason,
                                  givingBack: givingBack, visitor: isVisitor, comesBack: canComeBack) {
         case nil: break
         case .leave: end()

@@ -76,7 +76,9 @@ La Station pour Linux dans une machine virtuelle, son contrôleur avant et aprè
 | Autres profils, 50 Mbit/s et un envoi de fichiers | 5,8 s | **98 à 105 ms** | 5,8 s | 93 à 121 ms | 32 → 0 à 6 |
 | Autres profils, sans limite | 11 ms | 6 ms | 45 ms | 45 ms | 0 → 0 |
 
-Une app plus ancienne (cœur 0.13.2) face à cette Station : 30 ms avec 0,05 % de pertes et 200 ms à 15 Mbit/s en Bureau, 158 ms à 15 Mbit/s sinon. Dans les flux reçus en Bureau (quatre sessions, 331 à 451 images, 10 à 16 réparations), le décodeur ne relève aucune image manquante entre deux réparations ; avant, il en relevait 1 à 19 par session dans les autres profils.
+Une app plus ancienne (cœur 0.13.2) face à cette Station : 30 ms avec 0,05 % de pertes et 200 ms à 15 Mbit/s en Bureau, 158 ms à 15 Mbit/s sinon. Dans les flux reçus en Bureau (quatre sessions, 331 à 451 images, 10 à 16 réparations), le décodeur ne relève aucune image manquante entre deux réparations ; avant, il en relevait 1 à 19 par session dans les autres profils. Il en reste 1 ou 2 dans ceux-là, au démarrage sur la ligne à 15 Mbit/s : des paquets jetés par le routeur, signalés et réparés, jamais une image sautée.
+
+L'écran qui bouge puis s'arrête, sur la ligne à 15 Mbit/s : la dernière image reçue est bien celle de l'écran.
 
 ### Le vrai transport de Kyber
 
@@ -134,6 +136,7 @@ Sur une ligne trop petite, le prix du retard supprimé est un accroc bref et plu
 
 - Des pertes de 0,5 % en rafales de dix paquets : le retard disparaît (4,9 s à 33 ms), pas les arrêts, aussi nombreux qu'avant (18 par minute contre 16). Une rafale emporte plus d'une image que la correction d'erreurs n'en répare.
 - **Écran immobile sous GNOME** : la réparation d'une image attend la suivante, que GNOME ne redonne qu'une fois par seconde. Sous Windows et sur Mac, l'encodeur reprend la dernière image en 50 ms (0060).
+- **x264 sur un écran qui s'arrête** : il peut laisser quelques bandes de l'image d'avant, faute de débit au moment du grand changement. Vu deux fois sur huit avec l'ancien contrôleur, quatre sur douze avec le nouveau, y compris en Bureau où rien ne se perd : cela vient de l'encodeur.
 - Une ligne partagée avec un gros envoi de fichiers reste difficile : l'aller-retour s'allonge de toute la file de la box, que la Station ne peut pas vider.
 - Un débit réglé à la main bien au-dessus de la ligne, « Débit adaptatif » coupé : l'image reste à l'heure, mais saccade.
 - Le repli du client web en WebSocket (TCP) n'a pas de datagrammes : il garde sa propre file.
