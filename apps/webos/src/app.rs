@@ -1190,6 +1190,10 @@ impl SessionUi {
 /// Étapes de l'ajout d'un ordinateur.
 #[derive(Clone, Debug, PartialEq)]
 pub enum AddStep {
+    /// Les ordinateurs du réseau et les autres façons d'ajouter : rien n'est demandé à personne tant que l'on n'a pas choisi.
+    List,
+    /// L'ordinateur vient d'être ajouté (son identifiant).
+    Added(String),
     /// Le code à six chiffres, présenté à chaque Station trouvée.
     Code,
     /// Prêt de l'ordinateur : « Avec un compte d'ami » (une Station du réseau, l'identifiant, le mot de passe).
@@ -1208,6 +1212,13 @@ pub struct AddState {
     pub code: String,
     /// Stations à qui le code a été présenté : (nom, adresse).
     pub asked: Vec<(String, String)>,
+    /// L'adresse et le nom du seul ordinateur à qui le code est destiné.
+    pub only: Option<String>,
+    pub name: String,
+    /// La demande n'a pas abouti : refusée, expirée, sans réponse. `message` dit pourquoi.
+    pub declined: bool,
+    /// L'empreinte n'est pas la même que dans Admin.
+    pub differs: bool,
     pub address: String,
     pub message: Option<String>,
     pub busy: bool,
@@ -1734,7 +1745,7 @@ impl App {
             tv: TvInfo::default(),
             net: NetInfo::default(),
             pads: Vec::new(),
-            add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), address: String::new(), message: None, busy: false },
+            add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), only: None, name: String::new(), declined: false, differs: false, address: String::new(), message: None, busy: false },
             section: 0,
             settings_global: false,
             dialog: None,
@@ -1918,6 +1929,7 @@ impl App {
                 AddStep::Code => {
                     if self.new_found().is_empty() { Target::AddByAddress } else { Target::AddFound(0) }
                 }
+                AddStep::List | AddStep::Added(_) => Target::Back,
                 AddStep::Address => Target::Key('1'),
                 AddStep::Verify { .. } => Target::VerifyOk,
                 AddStep::Friend => Target::Key('q'),
@@ -2153,7 +2165,7 @@ impl App {
         }
     }
 
-    fn back(&mut self) -> Vec<Action> {
+    pub fn back(&mut self) -> Vec<Action> {
         if matches!(self.screen, Screen::PlayStation | Screen::PsSettings) {
             return self.ps_back();
         }
@@ -2181,8 +2193,13 @@ impl App {
             Screen::Home => vec![Action::Quit],
             Screen::Add => match self.add.step {
                 AddStep::Code => {
-                    self.go(Screen::Home);
+                    self.add.step = AddStep::List;
+                    self.go(Screen::Add);
                     vec![Action::StopPairing]
+                }
+                AddStep::List | AddStep::Added(_) => {
+                    self.go(Screen::Home);
+                    Vec::new()
                 }
                 // Un mot de passe redemandé pour « Emprunter » : retour à l'accueil.
                 AddStep::Friend if self.friend.editing.is_some() || self.friend.invite.is_some() => {
@@ -2197,8 +2214,8 @@ impl App {
                     Vec::new()
                 }
                 _ => {
-                    self.add.step = AddStep::Code;
-                    self.add.message = None;
+                    self.add.step = AddStep::List;
+                    (self.add.message, self.add.busy, self.add.differs) = (None, false, false);
                     self.go(Screen::Add);
                     Vec::new()
                 }
@@ -2489,12 +2506,14 @@ impl App {
             Target::Found(i) | Target::AddFound(i) => {
                 let Some(f) = self.new_found().get(i).map(|f| (*f).clone()) else { return Vec::new() };
                 self.start_add();
-                self.add.message = Some(format!("{} {}", tr("Code présenté à", "Code shown to"), f.name));
-                vec![Action::StartPairing]
+                // Le code n'est montré qu'à l'ordinateur choisi.
+                (self.add.only, self.add.name) = (Some(f.address.clone()), f.name.clone());
+                vec![Action::StopPairing, Action::StartPairing]
             }
             Target::AddCard => {
                 self.start_add();
-                vec![Action::StartPairing]
+                self.add.step = AddStep::List;
+                Vec::new()
             }
             Target::JoinCard => self.start_join(),
             Target::Borrowed(i) => {
@@ -3737,11 +3756,15 @@ impl App {
         }
     }
 
-    fn start_add(&mut self) {
+    pub fn start_add(&mut self) {
         self.add = AddState {
             step: AddStep::Code,
             code: crate::model::pair_code(),
             asked: Vec::new(),
+            only: None,
+            name: String::new(),
+            declined: false,
+            differs: false,
             address: self.add.address.clone(),
             message: None,
             busy: false,

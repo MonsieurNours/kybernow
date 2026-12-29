@@ -16,6 +16,8 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
     // Les consoles PlayStation sont là aussi (docs/link-ui.md, « Consoles PlayStation »).
     widgets::label(cv, 96.0, 104.0, tr("Ajouter un ordinateur ou une console", "Add a computer or a console"));
     match &app.add.step {
+        // Dessinés par les écrans de la 0.90 (`crystal_steps`).
+        AddStep::List | AddStep::Added(_) => {}
         AddStep::Code => code(app, cv, f),
         AddStep::Address => address(app, cv, f),
         AddStep::Verify { address, port, fingerprint } => verify(cv, f, address, *port, fingerprint),

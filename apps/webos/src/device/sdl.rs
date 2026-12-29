@@ -186,6 +186,8 @@ unsafe extern "C" {
     pub fn SDL_CreateTexture(r: *mut SDL_Renderer, format: u32, access: c_int, w: c_int, h: c_int) -> *mut SDL_Texture;
     pub fn SDL_DestroyTexture(t: *mut SDL_Texture);
     pub fn SDL_UpdateTexture(t: *mut SDL_Texture, rect: *const SDL_Rect, pixels: *const c_void, pitch: c_int) -> c_int;
+    pub fn SDL_SetTextureColorMod(t: *mut SDL_Texture, r: u8, g: u8, b: u8) -> c_int;
+    pub fn SDL_SetTextureAlphaMod(t: *mut SDL_Texture, alpha: u8) -> c_int;
     pub fn SDL_SetTextureBlendMode(t: *mut SDL_Texture, mode: c_int) -> c_int;
     pub fn SDL_SetRenderDrawColor(r: *mut SDL_Renderer, red: u8, g: u8, b: u8, a: u8) -> c_int;
     pub fn SDL_SetRenderDrawBlendMode(r: *mut SDL_Renderer, mode: c_int) -> c_int;

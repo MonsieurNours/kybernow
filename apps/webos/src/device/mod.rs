@@ -1049,16 +1049,15 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             for c in pairing.drain(..) {
                 c.store(true, Ordering::Relaxed);
             }
-            let name = host.name.clone();
             let id = app.store.put(host);
             // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
             app.after_pairing(&id);
-            app.store.selected = Some(id);
+            app.store.selected = Some(id.clone());
             app.store.save();
-            app.toast(format!("{name} {}", tr("est ajouté", "added")));
-            app.go(Screen::Home);
+            app.add.step = crate::app::AddStep::Added(id);
+            app.go(Screen::Add);
         }
-        Event::PairFailed(msg) => app.add.message = Some(msg),
+        Event::PairFailed(msg) => (app.add.declined, app.add.message) = (true, Some(msg)),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
             let mut first_image = false;
@@ -1506,7 +1505,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             let targets: Vec<jobs::Target> = app
                 .new_found()
                 .iter()
-                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address))
+                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address) && app.add.only.as_ref().is_none_or(|a| *a == f.address))
                 .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
                 .collect();
             if targets.is_empty() {

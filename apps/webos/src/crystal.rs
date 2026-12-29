@@ -23,7 +23,7 @@ use crate::ps::PsTarget;
 use crate::station_offer::{HomeBanner, RowState};
 
 /// L'image de l'ordinateur, telle que les écrans la nomment.
-fn picture_name(id: &str) -> String {
+pub fn picture_name(id: &str) -> String {
     format!("vue:{id}")
 }
 
@@ -41,13 +41,15 @@ pub struct Crystal {
     /// Les images déjà données, par ordinateur : où elles étaient en mémoire.
     given: HashMap<String, usize>,
     world: String,
+    /// Un parcours de l'app a l'écran (`crystal_steps`).
+    walking: bool,
 }
 
 /// Le nouvel écran a-t-il de quoi montrer ce que l'app montre ? Le reste garde son dessin en attendant sa refonte.
 pub fn owns(app: &App) -> bool {
     match &app.session {
         Some(s) if app.screen == Screen::Session => s.ps.is_none() && (matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages) && !s.streamed || matches!(s.phase, Phase::Ended { error: Some(_) })),
-        _ => app.screen == Screen::Home,
+        _ => app.screen == Screen::Home || crate::crystal_steps::page(app).is_some(),
     }
 }
 
@@ -105,7 +107,7 @@ fn answer(app: &mut App, act: &str, value: &str) -> Vec<Action> {
     Vec::new()
 }
 
-fn command(act: &'static str, label: impl Into<String>, main: bool) -> Command {
+pub fn command(act: &'static str, label: impl Into<String>, main: bool) -> Command {
     Command { act, label: label.into(), icon: "", main, off: false }
 }
 
@@ -292,7 +294,7 @@ pub fn world(app: &App) -> World {
         crate::app::UpdateState::Available { version, .. } => Some(version.clone()),
         _ => None,
     };
-    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), recent: Vec::new(), settings, update, card: app.account_card_shown(), notice: notice(app), plain: false }
+    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), recent: Vec::new(), settings, update, card: app.account_card_shown(), notice: notice(app), ..World::default() }
 }
 
 /// Ce qui change l'accueil, en une ligne : sans changement, rien n'est refait.
@@ -313,13 +315,14 @@ fn stage(p: &Phase) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(Place::Tv, size, World::default()), session: false, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new() };
+        let mut c = Crystal { ui: Ui::new(Place::Tv, size, World::default()), session: false, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new(), walking: false };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
         let at = app.store.selected.as_deref().and_then(|id| w.machines.iter().position(|m| m.id == id)).unwrap_or(0);
         c.ui = Ui::starting_at(Place::Tv, size, w, at);
         c.ui.at(now);
+        c.ui.dawn();
         c
     }
 
@@ -366,6 +369,7 @@ impl Crystal {
         }
         match &app.session {
             Some(s) => self.follow(app, s),
+            None if self.steps(app) => self.told = None,
             None => self.home(app),
         }
         self.asked = false;
@@ -394,6 +398,31 @@ impl Crystal {
         }
     }
 
+    /// Un parcours ouvert dans l'app : sa page. Vrai : l'écran est à lui.
+    fn steps(&mut self, app: &App) -> bool {
+        let Some((v, f)) = crate::crystal_steps::page(app) else {
+            if std::mem::take(&mut self.walking) { self.ui.leave_steps() }
+            return false;
+        };
+        self.walking = true;
+        if self.ui.step() != Some(v) {
+            let back = self.ui.step().is_some_and(|w| w > v);
+            if let View::A9 = v && let Some(id) = app.store.selected.as_deref() { self.ui.select(id) }
+            self.ui.show_step(v, f, back);
+            return true;
+        }
+        // Ce qui vient d'être tapé n'est pas encore à l'app : la page l'attend.
+        if self.ui.orders.iter().any(|o| matches!(o, Order::Typed(_))) { return true }
+        let Some(old) = self.ui.step_form() else { return true };
+        // Ce qui ne regarde que l'écran reste : un mot de passe montré, un détail déplié, la qualité choisie.
+        let failed = old.error.is_empty() && !f.error.is_empty();
+        let f = Form { reveal: old.reveal, detail: old.detail, quality: old.quality, ..f };
+        let error = f.error.clone();
+        *old = f;
+        if failed { self.ui.step_failed(error) }
+        true
+    }
+
     fn home(&mut self, app: &App) {
         self.told = None;
         if std::mem::take(&mut self.session) {
@@ -420,6 +449,8 @@ impl Crystal {
 
     /// Une touche de manette, ou une touche du clavier qui y ressemble.
     pub fn nav(&mut self, app: &mut App, n: Nav, win: &mut Window, now: f64) -> Vec<Action> {
+        // Le clavier de l'écran : X, Y et Start sont à lui.
+        if let Some(b) = pad_button(n) && self.ui.typing_button(b) { return Vec::new() }
         let key = match n {
             Nav::Up => Key::Up,
             Nav::Down => Key::Down,
@@ -460,10 +491,22 @@ impl Crystal {
             if matches!(o, Order::Wake { .. }) {
                 self.woke = self.ui.now();
             }
-            acts.extend(obey(app, o));
+            // Un parcours : ce qui se tape va à l'app, qui le garde ; la qualité choisie part avec la demande.
+            let form = self.ui.step_form().cloned();
+            match (&o, form.filter(|_| self.walking)) {
+                (Order::Typed(field), Some(f)) => acts.extend(crate::crystal_steps::typed(app, field, &f)),
+                (Order::Step { act, value }, Some(f)) => acts.extend(crate::crystal_steps::obey(app, act, value, f.quality)),
+                _ => acts.extend(obey(app, o)),
+            }
         }
         acts
     }
+}
+
+/// Le bouton de la manette derrière un raccourci de l'accueil.
+fn pad_button(n: Nav) -> Option<kybernow_ui::vues::manette::Button> {
+    use kybernow_ui::vues::manette::Button;
+    Some(match n { Nav::Add => Button::X, Nav::Options => Button::Y, Nav::Menu => Button::Start, _ => return None })
 }
 
 /// L'échec, et la page qui le dit.
@@ -514,6 +557,8 @@ fn select(app: &mut App, id: &str) {
 
 fn obey(app: &mut App, o: Order) -> Vec<Action> {
     match o {
+        // Un boîtier n'est pas une télé ; consoles et prêt gardent leur ancien écran en attendant le leur.
+        Order::Case { .. } | Order::Console(_) | Order::Lend(_) => Vec::new(),
         Order::Connect { machine, title } => {
             select(app, &machine);
             app.title_wanted = title.map(|t| (machine, t));
@@ -691,7 +736,9 @@ mod tests {
             let win = Window::new(kybernow_ui::vues::SHEET, Surface { w: 1920.0, h: 1080.0, k: 1.0, reduced: false });
             let c = Crystal::new(&app, (1920.0, 1080.0), 0.0);
             let mut t = Test { app, c, win, now: 0.0 };
-            t.run(100.0);
+            t.run(50.0);
+            t.c.ui.ready();
+            t.run(800.0);
             t
         }
         /// Fait passer du temps, comme la boucle de l'app.
