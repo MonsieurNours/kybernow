@@ -850,8 +850,10 @@ impl PreparedWire {
 #[derive(Debug, Clone, Serialize)]
 pub struct Heartbeat {
     pub device_id: String,
-    /// L'appareil a montré une image de cette session.
-    pub picture: bool,
+    /// L'appareil a-t-il montré une image de cette session ? Absent : rien à
+    /// en dire (app cachée).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latency_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
