@@ -102,11 +102,16 @@ const COLOR = /#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b|\b(?:rgba?|hsla?|hwb
 // Un jeton éclairci ou assombri le suit toujours.
 const SHADE = /color-mix\(in srgb, var\(--kn-[\w-]+\) \d+%, #(?:000|fff)\)/g
 const colors = (text) => (text.replace(SHADE, '').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|^\s*\/\/.*$/gm, '').match(COLOR) ?? [])
+// Ce qui ne suit exprès ni le thème ni la teinte.
+const FIXED = {
+  'session/session.css': 'les commandes en session sont posées sur l’image, toujours sombres',
+  'lib/Qr.svelte': 'un QR code reste sombre sur blanc, sinon il ne se lit plus',
+}
 test('aucune couleur en dur : seulement des jetons', () => {
   for (const bad of ['color: #fff', 'background:#1a2B3c80', 'box-shadow: 0 0 rgb(0 0 0 / .2)', 'fill: oklch(70% .1 200)', 'border: 1px solid white']) assert.equal(colors(bad).length, 1, bad)
   for (const good of ['color: var(--kn-text)', "href('#/acces')", '{#each list as x}', 'color-mix(in srgb, var(--kn-text), transparent)', '--c: color-mix(in srgb, var(--kn-fill) 84%, #000)', 'outline: 2px solid Highlight', "style:mask=\"url(#coupe)\""]) assert.deepEqual(colors(good), [], good)
   const root = join(here, '..')
-  const files = readdirSync(root, { recursive: true }).filter((f) => /\.(svelte|ts|js|css)$/.test(f) && !/^(tests|node_modules)\b/.test(f))
+  const files = readdirSync(root, { recursive: true }).filter((f) => /\.(svelte|ts|js|css)$/.test(f) && !/^(tests|node_modules)\b/.test(f) && !(f in FIXED))
   assert.ok(files.length > 20)
   for (const f of files) assert.deepEqual(colors(readFileSync(join(root, f), 'utf8')), [], `${f} : une couleur se prend dans brand/v3`)
 })
