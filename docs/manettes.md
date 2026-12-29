@@ -2,7 +2,7 @@
 
 [English](manettes.en.md) · Français
 
-Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). Aucune app n'a encore la page : personne ne peut régler de zone, et rien ne change pour les manettes.** Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
+Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android TV ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes », à la télé. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
 
 ## Ce que la personne vit
 
@@ -33,7 +33,9 @@ Un stick usé ne se repose pas toujours au même endroit. Tant que la page est o
 
 Poussé à plus de 80 % du centre, un stick est tenu, jamais « usé » : aucun ressort ne le laisse là.
 
-**Proposer.** Sur la page seulement, si le stick reste immobile une seconde et demie à plus de 8 % du centre. En dessous, la page dit « Il revient bien au centre » : on peut mesurer quand même.
+**Proposer.** Sur la page seulement, si le stick reste immobile une seconde et demie à plus de 8 % du centre. La proposition reste tant qu'il ne s'est pas reposé au centre : le stick sert aussi à aller jusqu'au bouton. En dessous de 8 %, « Régler les sticks » ouvre la même page : elle dit « Il revient bien au centre », et on peut mesurer quand même, ou revenir sur un réglage.
+
+**Pendant la mesure et le réglage**, pousser le stick ne fait plus passer d'un bouton à l'autre : on l'essaie. La croix et la télécommande, si.
 
 **Où elle s'applique.** Une fois, à l'entrée du cœur, pour les jeux de l'ordinateur et les consoles. La manette en souris et les menus que l'app calcule elle-même doivent demander la même valeur corrigée au cœur. Le cadran, lui, lit la valeur brute.
 
@@ -119,13 +121,17 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 2. À chaque branchement, avant le premier axe : `identify(id, PadIdentity::new(marque, modèle, numéro))` ; au débranchement, `forget(id)`. Mac et Windows : déjà fait par le lecteur du cœur.
 3. Donner au cœur la valeur **brute** de la manette, sans autre zone sur un stick qui a la nôtre.
 4. Menus de l'app et manette en souris : `stick(id, …)` donne la valeur corrigée. À vérifier dans chaque app qui calcule la souris elle-même : Android (`PadMouse`), Linux et LG (`mouse_input`, qui lit aujourd'hui la valeur de la manette).
-5. La page : `Watch` (proposer, agrandir), `Measure` (les deux secondes), puis `Gamepads::set_zones`, et garder `json()`.
+5. La page : `Gamepads::page_open(id)`, puis `page_tick(position brute)` à chaque image, même quand rien ne bouge. Le cœur propose, mesure, pose la zone et l'agrandit ; `Shown` dit quoi montrer (`packed()` pour les ponts), et `changed` quand garder `json()`. `page_measure`, `page_cancel`, `set_zone` pour les boutons et la barre, `page_close` en partant.
+6. Le réglage reste sur l'appareil : ni compte, ni transfert vers un autre.
+
+Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Le numéro est le `descriptor` ; une manette qui ne donne pas le sien peut en changer d'une liaison à l'autre, et se mesure alors de nouveau.
 
 ## Essais
 
 Écrits, dans le cœur : calcul, mesure, stick tenu ou usé, cercle qui grandit, zone d'un jeu, deux manettes du même modèle avec et sans numéro, rebranchement, réglage abîmé, valeur corrigée une seule fois vers l'ordinateur et vers une console, « Xbox » choisi.
 
-Restent à écrire avec les pages :
+Écrits, sur Android : proposer, mesurer, régler et remettre à la télécommande ; mesure annulée ; réglage gardé, relu, la manette à une autre place ; manette à l'écran ignorée ; une seule zone pour la manette en souris.
 
-- la mesure annulée, la zone d'Android jamais comptée deux fois, la manette à l'écran ignorée, les menus de chaque app.
+Restent, avec les autres pages : les menus et la souris de chaque app.
+
 - **Par l'auteur** : sa manette qui dérive, sur sa Shield.

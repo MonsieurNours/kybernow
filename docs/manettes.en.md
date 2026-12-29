@@ -2,7 +2,7 @@
 
 English · [Français](manettes.md)
 
-A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). No app has the page yet: nobody can set a zone, and nothing changes for controllers.** See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
+A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android TV; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene, on TV. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
 
 ## What the person goes through
 
@@ -33,7 +33,9 @@ A worn stick does not always settle in the same place. As long as the page is op
 
 Pushed more than 80% from the centre, a stick is being held, never “worn out”: no spring leaves it there.
 
-**Offering.** On the page only, if the stick stays still for a second and a half more than 8% from the centre. Below that, the page says “It comes back to the centre”: measuring is still possible.
+**Offering.** On the page only, if the stick stays still for a second and a half more than 8% from the centre. The offer stays until the stick has rested at the centre: the stick is also used to reach the button. Below 8%, “Adjust the sticks” opens the same page: it says “It comes back to the centre”, and one can measure anyway, or change a setting.
+
+**While measuring and adjusting**, pushing the stick no longer moves from one button to the next: it is being tried. The d-pad and the remote still do.
 
 **Where it applies.** Once, at the entrance of the core, for the computer's games and consoles. The controller as a mouse and the menus an app computes itself must ask the core for the same corrected value. The dial reads the raw value.
 
@@ -102,13 +104,17 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 2. Each time a controller is plugged in, before its first axis: `identify(id, PadIdentity::new(make, model, number))`; when unplugged, `forget(id)`. Mac and Windows: already done by the core's reader.
 3. Give the core the controller's **raw** value, with no other zone on a stick that has ours.
 4. The app's menus and the controller as a mouse: `stick(id, …)` gives the corrected value. To be checked in every app that computes the mouse itself: Android (`PadMouse`), Linux and LG (`mouse_input`, which reads the controller's value today).
-5. The page: `Watch` (offer, grow), `Measure` (the two seconds), then `Gamepads::set_zones`, and store `json()`.
+5. The page: `Gamepads::page_open(id)`, then `page_tick(raw position)` on every frame, even when nothing moves. The core offers, measures, sets the zone and grows it; `Shown` says what to show (`packed()` for the bridges), and `changed` when to store `json()`. `page_measure`, `page_cancel`, `set_zone` for the buttons and the bar, `page_close` when leaving.
+6. The setting stays on the device: neither the account, nor a transfer to another one.
+
+Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. The number is the `descriptor`; a controller that does not give its own may change it from one connection to the other, and is then measured again.
 
 ## Tests
 
 Written, in the core: computation, measuring, held or worn stick, growing circle, a game's zone, two controllers of the same model with and without a number, plugging in again, damaged setting, value corrected only once towards the computer and towards a console, “Xbox” chosen.
 
-Still to be written with the pages:
+Written, on Android: offering, measuring, adjusting and putting back with the remote; cancelled measuring; setting stored, read again, controller in another slot; on-screen controller ignored; a single zone for the controller as a mouse.
 
-- cancelled measuring, Android's zone never counted twice, on-screen controller ignored, the menus of each app.
+Still to come, with the other pages: the menus and the mouse of each app.
+
 - **By the author**: their drifting controller, on their Shield.
