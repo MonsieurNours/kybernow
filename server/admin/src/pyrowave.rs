@@ -517,9 +517,9 @@ mod tests {
 
     #[test]
     fn a_mac_without_the_check_tool_does_not_offer_it() {
-        // Les tests tournent sans l'outil à côté d'eux : « metal ».
+        // Les tests tournent sans l'outil à côté d'eux : « tool ».
         if check_tool().is_none() {
-            assert_eq!(unavailable(true, Path::new("nulle-part")), Some("metal"));
+            assert_eq!(unavailable(true, Path::new("nulle-part")), Some("tool"));
         }
     }
 
