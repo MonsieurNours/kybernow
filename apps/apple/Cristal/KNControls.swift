@@ -454,6 +454,8 @@ struct KNField: View {
     var height: CGFloat = KN.Size.fieldHeight
     var fontSize: CGFloat = 16
     var mono = false
+    /// Prêt à taper dès qu'il paraît.
+    var starts = false
     var submit: () -> Void = {}
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
@@ -481,6 +483,7 @@ struct KNField: View {
             }
             .overlay(alignment: .leading) { if let icon { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.muted).padding(.leading, 14 * u) } }
             .knFocusRing(focused || marked, radius: KN.Radius.field * u)
+            .onAppear { if starts { focused = true } }
             .accessibilityLabel(Text(verbatim: title ?? prompt))
             if let error { KNText(error, .custom(14.5, weight: 550), color: kn.bad) }
         }

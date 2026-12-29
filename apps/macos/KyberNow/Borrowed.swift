@@ -165,6 +165,14 @@ final class BorrowedStore: ObservableObject {
         return c
     }
 
+    /// Les apps que l'hôte prête, demandées une fois à l'ouverture de la carte ;
+    /// nul : rien à montrer, ou pas de quoi le demander.
+    func titles(_ id: UUID) async -> HomeTitles? {
+        guard !mute, let c = computer(id), states[id]?.canBorrow == true, !needsPassword.contains(id), !changed.contains(id),
+              c.invite.fingerprint != nil, let target = c.target, let password = password(for: c) else { return nil }
+        return try? await target.titles(login: c.login, password: password)
+    }
+
     func password(for computer: BorrowedComputer) -> String? {
         if demo || !computer.rememberPassword { return memory[computer.id] }
         return Keychain.get(computer.id)

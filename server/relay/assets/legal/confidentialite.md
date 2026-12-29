@@ -2,7 +2,7 @@
 
 [English](confidentialite.en.md) · Français
 
-> **Brouillon à faire relire par un juriste.** Ce texte n'est pas en vigueur et ne doit pas être publié tel quel. Il décrit ce que le relais garde réellement d'après le cadrage ([comptes.md](../comptes.md), section « Données gardées par le relais ») et [relais.md](../relais.md) ; si le code change, ce texte doit changer avec lui. Les passages entre crochets attendent une information ou une décision ; les notes « Pour le juriste » disparaissent de la version publiée. Version 0.2 du 25/11/2026.
+> **Brouillon à faire relire par un juriste.** Ce texte n'est pas en vigueur et ne doit pas être publié tel quel. Il décrit ce que le relais garde réellement d'après le cadrage ([comptes.md](../comptes.md), section « Données gardées par le relais ») et [relais.md](../relais.md) ; si le code change, ce texte doit changer avec lui. Les passages entre crochets attendent une information ou une décision ; les notes « Pour le juriste » disparaissent de la version publiée. Version 0.3 du 29/12/2026.
 
 Cette politique dit quelles données personnelles le **service KyberNow** traite (les comptes, la console et le relais public `share.kybernow.app`), pourquoi, combien de temps, qui les voit, et comment exercer vos droits. Elle complète les [conditions d'utilisation](conditions.md).
 
@@ -31,7 +31,7 @@ Nous n'avons pas désigné de délégué à la protection des données : la lo
 | Secret de double authentification (chiffré), empreintes des codes de secours | Double authentification |
 | Passkeys : identifiant, clé publique, compteur, nom, dates | Connexion par passkey (la clé privée reste sur votre appareil) |
 | Dates : création, vérification, suppression demandée ; offre du compte | Gérer le compte |
-| `[À DÉCIDER : version des conditions acceptée et date]` | Prouver l'acceptation des conditions |
+| Version des conditions acceptée et date | Prouver l'acceptation des conditions |
 
 ### 2.2 Vos appareils et sessions
 
@@ -50,14 +50,14 @@ Nous n'avons pas désigné de délégué à la protection des données : la lo
 | Organisations : nom, membres et rôles, groupes | Gérer la flotte d'une organisation |
 | Personnes ajoutées par e-mail qui n'ont pas encore de compte : adresse e-mail, droits proposés | Leur envoyer l'invitation et rattacher les droits quand elles créent leur compte |
 | Jetons d'accès délivrés (identifiant, compte, appareil, ordinateur, droits ; valables 5 minutes) | Ouvrir un ordinateur ; empêcher qu'un jeton serve deux fois |
-| Écrans ouverts dans un navigateur : ordinateur, compte, identifiant du navigateur, session, appareil, adresse IP, dates | Vérifier pendant la session que l'accès vaut encore |
+| Écrans ouverts dans un navigateur : ordinateur, compte, identifiant du navigateur, session, appareil, adresse IP, dates | Vérifier pendant la session que l'accès vaut encore |
 
 ### 2.4 Le journal
 
 | Donnée | À quoi elle sert |
 |---|---|
-| Événements de sécurité du compte : connexion, échec, nouvel appareil, double authentification changée, avec la date et l'adresse IP | Vous montrer l'activité de votre compte, détecter une intrusion |
-| Journal des accès et des droits : qui a ouvert quel ordinateur, quand, depuis quelle adresse IP et quel appareil ; chaque changement de droits et par qui | Sécurité ; pour une organisation, savoir qui a accédé à ses ordinateurs |
+| Événements de sécurité du compte : connexion, échec, nouvel appareil, double authentification changée, avec la date et, pendant 7 jours, l'adresse IP | Vous montrer l'activité de votre compte, détecter une intrusion |
+| Journal des accès et des droits : qui a ouvert quel ordinateur, quand, depuis quel appareil et, pendant 7 jours, depuis quelle adresse IP ; chaque changement de droits et par qui | Sécurité ; pour une organisation, savoir qui a accédé à ses ordinateurs |
 
 ### 2.5 Le passage par le relais
 
@@ -94,25 +94,25 @@ Nous n'utilisons pas vos données pour de la publicité, du profilage ou des dé
 | Donnée | Durée |
 |---|---|
 | Compte (e-mail, nom, mot de passe, double authentification, passkeys) | Vie du compte |
-| Appareils connectés et sessions | Vie de l'appareil : jusqu'à sa déconnexion ou la fin de la session `[À PRÉCISER : durée d'une session d'appareil inactive]` |
+| Appareils connectés et sessions | Jusqu'à leur déconnexion ; d'eux-mêmes, 30 jours après la connexion dans un navigateur, 90 jours sans s'en servir dans une app |
 | Navigateurs de confiance | 30 jours |
 | Jetons d'e-mail | 24 heures (vérification) ou une heure (mot de passe) |
 | Jetons d'accès | 5 minutes ; leur identifiant le temps d'empêcher qu'ils resservent |
 | Ordinateurs rattachés | Jusqu'au détachement |
 | Droits | Jusqu'à leur retrait ou leur échéance |
 | Organisations, membres, groupes | Vie de l'organisation ; un membre retiré disparaît tout de suite |
-| Personnes ajoutées sans compte | `[À DÉCIDER : 30 jours sans création de compte, puis effacées]` |
-| Journal (sécurité, accès, droits) | **12 mois** |
+| Personnes ajoutées sans compte | L'invitation vaut 30 jours ; l'adresse reste ensuite dans la liste jusqu'à ce que la personne soit retirée `[À DÉCIDER : ou effacée d'elle-même à 30 jours]` |
+| Journal (sécurité, accès, droits) | **12 mois** ; l'adresse IP en est effacée après **7 jours** |
 | Écrans ouverts dans un navigateur | 15 minutes si l'écran ne s'ouvre pas, 9 heures sinon |
 | Journaux techniques du relais (adresses IP, heures de connexion) | **Quelques jours** (journaux tournés par taille) `[À PRÉCISER : durée maximale en jours]` |
 | Codes de partage | Le temps du partage ; jamais dans les journaux |
-| Comptes jamais vérifiés | `[À DÉCIDER : 7 jours]` |
+| Comptes jamais vérifiés | 7 jours |
 | Comptes inactifs | `[À DÉCIDER : 3 ans sans connexion, après deux e-mails d'avertissement]` |
 | Échanges avec nous | `[À DÉCIDER : 3 ans après le dernier échange]` |
 
-**Compte supprimé** : toutes ses données sont effacées **sous 30 jours, sauvegardes comprises**. Les lignes du journal d'une organisation qui le concernent restent à l'organisation jusqu'à la fin de leur durée de 12 mois `[À DÉCIDER : ou anonymisées à la suppression du compte]`.
+**Compte supprimé** : toutes ses données sont effacées du relais **tout de suite**, et des sauvegardes **sous 30 jours**. Les lignes du journal d'une organisation qui le concernent restent à l'organisation jusqu'à la fin de leur durée de 12 mois `[À DÉCIDER : ou anonymisées à la suppression du compte]`.
 
-> **Pour le juriste.** (1) Le journal garde l'adresse IP 12 mois, alors que les journaux techniques la gardent quelques jours : faut-il tronquer ou effacer l'adresse du journal plus tôt (par exemple après 3 mois) ? (2) Le décret n° 2021-1362 sur la conservation des données d'identification s'applique-t-il au service (accès, hébergement, ni l'un ni l'autre) ? Si oui, certaines données devraient être gardées un an après la suppression du compte, ce qui contredit « sous 30 jours ».
+> **Pour le juriste.** (1) L'adresse IP est effacée du journal après 7 jours, la ligne reste 12 mois : ces deux durées conviennent-elles ? (2) Le décret n° 2021-1362 sur la conservation des données d'identification s'applique-t-il au service (accès, hébergement, ni l'un ni l'autre) ? Si oui, certaines données devraient être gardées un an après la suppression du compte, ce qui contredit « sous 30 jours ».
 
 ## 5. Qui voit vos données
 
@@ -164,14 +164,18 @@ La console dépose seulement les cookies nécessaires au service, qui ne demande
 
 | Cookie | À quoi il sert | Durée |
 |---|---|---|
-| `__Host-kn_session` | Vous garder connecté | Durée de la session `[À PRÉCISER]` |
-| Navigateur de confiance | Ne pas redemander la double authentification | 30 jours |
-| Protection des formulaires | Empêcher les requêtes forgées | Durée de la page |
+| `__Host-kn_session` | Vous garder connecté | 30 jours ; 10 minutes tant que la double authentification n'est pas faite |
+| Navigateur de confiance (`__Host-kn_confiance`) | Ne pas redemander la double authentification | 30 jours |
+| Protection des formulaires (`__Host-kn_csrf`) | Empêcher les requêtes forgées | Jusqu'à la fermeture du navigateur |
+| `__Host-kn_attente` | Reconnaître le navigateur qui vient de créer un compte, le temps de vérifier l'adresse | 24 heures |
+| `__Host-kn_suite` | Revenir à ce que vous faisiez après la connexion | 15 minutes, 1 heure après un lien d'accès |
+| `__Host-kn_reconnexion` | Après une déconnexion, redemander une vraie connexion | 1 an, ou jusqu'à la connexion suivante |
 | `__Host-kn_envoi` | Aller au bout d'un formulaire qui demande d'abord de se connecter | 1 minute |
 | `__Host-kn_ecran` | Relier l'ouverture d'un ordinateur dans ce navigateur à la page qui l'a demandée | 5 minutes |
 | `__Host-kn_navigateur` | Reconnaître ce navigateur, pour que l'hôte d'un ordinateur puisse le bloquer | 400 jours après la dernière ouverture |
 | `__Host-kybernow_ecran` (écran ouvert dans un navigateur, posé par l'ordinateur) | Garder l'écran ouvert | Durée de la session, 8 heures au plus |
-| `__Host-kybernow_guest` (partage dans un navigateur) | Vous reconnaître comme invité d'un partage | Durée du partage `[À VÉRIFIER]` |
+| `__Host-kybernow_guest` (partage dans un navigateur) | Vous reconnaître comme invité d'un partage | 12 heures au plus |
+| `__Host-kybernow_lend` (prêt dans un navigateur) | Vous reconnaître comme l'ami à qui l'ordinateur est prêté | 12 heures au plus |
 
 Pas de cookie de mesure d'audience, de publicité ou de réseau social. Les pages du relais ne chargent rien d'un autre site.
 

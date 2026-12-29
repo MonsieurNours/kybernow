@@ -3,6 +3,8 @@
 // invisible jusqu'à ce que sa ligne passe à vrai. La vitrine (Debug) les montre
 // toutes, pour les comparer aux maquettes.
 
+import KyberKit
+
 enum Available {
     #if DEBUG
     /// Posé par la vitrine avant la première vue.
@@ -14,12 +16,8 @@ enum Available {
     static let searching = true
     #endif
 
-    /// Jeux et apps à l'accueil (fonction 3). Le Mac attend « Tout voir ».
-    #if os(iOS) || os(tvOS)
-    static var titles: Bool { true }
-    #else
-    static var titles: Bool { everything }
-    #endif
+    /// Jeux et apps à l'accueil (fonction 3).
+    static let titles = true
     /// Recherche ⌘K (fonction 11).
     static var palette: Bool { everything && searching }
     /// Cet appareil comme écran en plus (fonction 6).
@@ -33,7 +31,7 @@ enum Available {
     /// L'écran suit la fenêtre (fonction 8).
     static let followsWindow = true
     /// Agrandissement net pour ordinateur (fonction 10).
-    static var sharpUpscale: Bool { everything }
+    static var sharpUpscale: Bool { everything || Upscaling.available }
     /// Essai d'une manette, touche par touche.
     static var padTest: Bool { everything }
 }

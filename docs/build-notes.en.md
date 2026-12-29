@@ -135,7 +135,7 @@ KyberNow's build scripts set `CARGO_PROFILE_RELEASE_STRIP=false`, except `apps/a
 
 ### Embedding the libraries in the app without crashing it
 
-`apps/macos/scripts/embed-kyber.sh` (Xcode build phase) signs a working copy of `Vendor/Frameworks` (in `DERIVED_FILE_DIR`), re-signing only what has changed. It copies into the app only the files that differ.
+`apps/macos/scripts/embed-kyber.sh` (Xcode build phase) signs a working copy of `Vendor/Frameworks` (in `DERIVED_FILE_DIR`), re-signing only what has changed. It copies into the app only the files that differ. Four VLC modules never go in (`libadaptive`, `libgnutls`, `librtp`, `libstream_out_rtp`): Link does not use them, and they look for Homebrew libraries. The others get an `@rpath` identity before being signed: VLC's was the build machine's path, with its account name. `scripts/dependances-mac.sh` then refuses any path of the build machine (dependency, identity, search folder); `release.sh` runs it again on the finished app and Station.
 
 - **Why**: rewriting the app's libraries while it runs makes VLC crash at the start of the next session (`config_GetInt` on NULL, in `libsyslog_plugin`). Its modules, loaded on demand from the new files, link a new `libvlccore` file while the old one is already in memory: two VLC cores coexist.
 - **After `build-kyclient.sh` or `build-apple.sh`**: the libraries really change. Quit the app before rebuilding, then relaunch it.

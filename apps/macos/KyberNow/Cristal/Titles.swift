@@ -21,12 +21,14 @@ struct GameTitle: Identifiable, Equatable {
     /// Sans jaquette, l'app la dessine : ces lettres, une teinte parmi huit.
     var initials = ""
     var tint = 0
+    /// La jaquette elle-même : les apps d'un prêt, jamais gardées sur l'appareil.
+    var data: Data?
 }
 
 extension GameTitle {
     init(_ t: HomeTitle) {
         self.init(id: t.id, name: t.name, origin: t.source, source: t.sourceText, isApp: !t.game, cover: t.image, art: nil,
-                  lastPlayed: t.when, initials: t.initials, tint: t.tint)
+                  lastPlayed: t.when, initials: t.initials, tint: t.tint, data: t.data)
     }
 }
 
@@ -52,6 +54,8 @@ final class TitleStore: ObservableObject {
         var resumes = true
         /// Un invité voit les titres sans pouvoir les ouvrir.
         var opens = true
+        /// Les apps d'un ordinateur emprunté : ouvertes sans favoris.
+        var lent = false
         /// Des titres laissés de côté, à dire sous « Tout voir ».
         var note: String?
     }
@@ -74,6 +78,8 @@ final class TitleStore: ObservableObject {
     var starred: (GameTitle, UUID, Bool) -> Void = { _, _, _ in }
     /// La console d'un ordinateur, pour garder un favori chez lui.
     var console: (UUID) -> ConsoleClient? = { _ in nil }
+    /// Un favori refusé par l'ordinateur : pourquoi.
+    var refused: (String) -> Void = { _ in }
     private var live = false
     private var syncing: Set<UUID> = []
 
@@ -122,6 +128,13 @@ final class TitleStore: ObservableObject {
         show(await Task.detached(priority: .userInitiated) { Titles.view(computer: id.uuidString) }.value, for: id)
     }
 
+    /// Les apps qu'un ami prête, demandées à l'ouverture de sa carte.
+    func showLent(_ v: HomeTitles?, for id: UUID) {
+        guard let v else { return set(nil, for: id) }
+        show(v, for: id)
+        if extras[id]?.lent != true { extras[id]?.lent = true }
+    }
+
     private func show(_ v: HomeTitles, for id: UUID) {
         let shelf: Shelf? = switch v.shelf {
         case .hidden: nil
@@ -153,17 +166,21 @@ final class TitleStore: ObservableObject {
     func isFavorite(_ title: GameTitle, of id: UUID) -> Bool { favorites[id]?.contains(title.id) == true }
     func resumes(_ id: UUID) -> Bool { extras[id]?.resumes ?? true }
     func opens(_ id: UUID) -> Bool { extras[id]?.opens ?? true }
+    func lent(_ id: UUID) -> Bool { extras[id]?.lent ?? false }
     func note(_ id: UUID) -> String? { extras[id]?.note }
 
     func toggleFavorite(_ title: GameTitle, of id: UUID) {
-        guard opens(id) else { return }
+        guard opens(id), !lent(id) else { return }
         let on = !isFavorite(title, of: id)
         // Tout de suite à l'écran ; la réponse remet la liste dans son ordre.
         if on { favorites[id, default: []].insert(title.id) } else { favorites[id]?.remove(title.id) }
         starred(title, id, on)
         guard live, let console = console(id) else { return }
         Task {
-            if let v = try? await console.setFavourite(computer: id.uuidString, title: title.id, on) { show(v, for: id) } else { await reload(id) }
+            do { show(try await console.setFavourite(computer: id.uuidString, title: title.id, on), for: id) } catch {
+                await reload(id)
+                if let why = (error as? TitlesError)?.message, !why.isEmpty { refused(why) }
+            }
         }
     }
 
