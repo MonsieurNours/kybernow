@@ -656,6 +656,12 @@ impl Relay {
         self.revoke_where(|g| g.holder == Holder::Guest(guest_id.to_string()));
     }
 
+    /// Un écran en plus, ou une session qui passe, finit : son nom chez Kyber.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn revoke_near(&self, kyber_name: &str) {
+        self.revoke_where(|g| g.holder == Holder::Near(kyber_name.to_string()));
+    }
+
     /// La session d'un appareil finit.
     pub fn revoke_device(&self, device_id: &str) {
         self.revoke_where(|g| g.holder == Holder::Device(device_id.to_string()));
