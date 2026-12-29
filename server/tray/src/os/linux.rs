@@ -30,13 +30,14 @@ const SESSION: &str = "graphical-session.target";
 /// Admin installé par le paquet.
 const ADMIN_EXE: &str = "/usr/lib/kybernow-station/bin/kyber-admin";
 
-/// Dossier de la Station de cet utilisateur (`~/.local/share/kybernow/station`).
+/// Dossier de la Station de cet utilisateur, au même endroit que les services
+/// (`server/linux/packaging/*.service`), quel que soit `XDG_DATA_HOME`.
 pub fn station_dir() -> Option<PathBuf> {
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))?;
-    Some(data.join("kybernow/station"))
+    Some(station_in(std::env::var_os("HOME")?))
+}
+
+fn station_in(home: impl Into<PathBuf>) -> PathBuf {
+    home.into().join(".local/share/kybernow/station")
 }
 
 /// L'accès n'est pas encore choisi (`premier-lancement`, laissé par
@@ -446,6 +447,19 @@ impl Toasts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Le dossier que les services nomment en toutes lettres : `XDG_DATA_HOME` n'y change rien.
+    #[test]
+    fn le_dossier_est_celui_des_services() {
+        let service = include_str!("../../../linux/packaging/kybernow-admin.service");
+        let dir = station_in("%h");
+        assert!(service.contains(&format!("--data-dir {}/admin", dir.display())), "{service}");
+        let with = station_dir();
+        // SAFETY: seul essai de ce programme à toucher cette variable.
+        unsafe { std::env::set_var("XDG_DATA_HOME", "/ailleurs") };
+        assert_eq!(station_dir(), with);
+        unsafe { std::env::remove_var("XDG_DATA_HOME") };
+    }
 
     #[test]
     fn etat_des_unites() {

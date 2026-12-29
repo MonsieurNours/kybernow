@@ -197,12 +197,10 @@ fn root_script(req: &InstallRequest, info: &MacInfo, payload: &Path, app: &Path)
     let user = quote(super::user_name());
     let (src, dst) = (quote_path(payload), quote_path(app));
     let new = quote(format!("{}.new", app.display()));
-    let mut s = format!(
-        "rm -rf {new}\n/usr/bin/ditto {src} {new}\nrm -rf {dst}\nmv {new} {dst}\nchown -R {user}:staff {dst}\n/usr/bin/xattr -dr com.apple.quarantine {dst} 2>/dev/null || true\necho \"app : {}\"\n",
-        app.display()
-    );
+    // La copie est à root tant que la sortie son n'en est pas tirée ; l'app est rendue à la personne ensuite.
+    let mut s = format!("rm -rf {new}\n/usr/bin/ditto {src} {new}\nchown -R root:wheel {new}\n");
     if req.virtual_audio {
-        let driver = quote_path(&app_resource(app, super::DRIVER_NAME));
+        let driver = quote_path(&app_resource(Path::new(&format!("{}.new", app.display())), super::DRIVER_NAME));
         let target = quote(format!("{}/{}", super::HAL_DIR, super::DRIVER_NAME));
         let staged = quote(format!("{}/{}.new", super::HAL_DIR, super::DRIVER_NAME));
         // Même pilote déjà en place : Core Audio n'est pas relancé (le son ne coupe pas).
@@ -211,6 +209,9 @@ fn root_script(req: &InstallRequest, info: &MacInfo, payload: &Path, app: &Path)
             hal = quote(super::HAL_DIR)
         ));
     }
+    s.push_str(&format!(
+        "rm -rf {dst}\nmv {new} {dst}\nchown -R {user}:staff {dst}\n/usr/bin/xattr -dr com.apple.quarantine {dst} 2>/dev/null || true\necho 'app : posée'\n"
+    ));
     if info.firewall_on {
         let fw = "/usr/libexec/ApplicationFirewall/socketfilterfw";
         for exe in ["kycontroller", "kyber-admin"] {
@@ -407,6 +408,22 @@ fn wait_port(port: u16, timeout: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn la_sortie_son_vient_de_la_copie_avant_que_l_app_soit_rendue() {
+        let req: InstallRequest = serde_json::from_value(serde_json::json!({
+            "user": "kybernow", "password": "", "streamPort": 1, "consolePort": 2, "virtualDisplay": true, "virtualAudio": true,
+            "startWithMac": true, "keepReachable": false, "keepSettings": true,
+        }))
+        .unwrap();
+        let script = root_script(&req, &MacInfo::default(), Path::new("/Volumes/x/KyberNow Station.app"), Path::new("/Applications/KyberNow Station.app"));
+        let at = |text: &str| script.find(text).unwrap_or_else(|| panic!("{text} absent de {script}"));
+        assert!(at("chown -R root:wheel '/Applications/KyberNow Station.app.new'") < at("/usr/bin/ditto '/Applications/KyberNow Station.app.new/Contents"));
+        assert!(at("killall coreaudiod") < at(":staff"));
+        assert!(at("mv '/Applications/KyberNow Station.app.new' '/Applications/KyberNow Station.app'") < at(":staff"));
+        // Le shell comprend le script (rien n'est lancé).
+        assert!(std::process::Command::new("/bin/sh").args(["-n", "-c", &script]).status().unwrap().success());
+    }
 
     #[test]
     fn plist_is_well_formed() {
