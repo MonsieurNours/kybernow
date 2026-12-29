@@ -521,3 +521,21 @@ fn la_rangee_de_l_accueil_suit_le_doigt() {
         assert!(t.there(".tout"), "{place:?} : « Tout voir » se touche");
     }
 }
+
+/// Trois cents titres arrivent par morceaux, tous, en quelques images ; une recherche repart du début.
+#[test]
+fn tout_voir_arrive_par_morceaux() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        let mut w = world();
+        if let Titles::Ready(l) = &mut w.machines[0].titles { *l = (0..300).map(|i| entry(&format!("t{i}"), i, false)).collect() }
+        t.ui.set_world(w);
+        t.wait(100.0);
+        t.send(Event::Choose(if place == Place::Desk { "[data-a=tout]" } else { "[data-id=tout]" }.into()));
+        let count = |t: &Try| t.win.all(".tout .tu,.tout .tt", 0).len();
+        assert!((40..100).contains(&count(&t)), "{place:?} : {}", count(&t));
+        assert_eq!(t.ui.next(), 0.0, "la suite n'attend pas un geste");
+        for _ in 0..6 { t.now += 16.0; t.ui.update(&mut t.win, t.now) }
+        assert_eq!(count(&t), 300, "{place:?}");
+    }
+}

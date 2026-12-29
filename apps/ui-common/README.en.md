@@ -48,20 +48,31 @@ Everything is drawn by the processor: one frame too many shows on a Raspberry Pi
 - **What moves as one piece has its layer** (`couches`): a page going down, a tile growing, a surface opening, a scrolling area are drawn once, then placed where they are at that moment. During a motion, placing is rounded to the pixel and a large blur is computed small. **Once still, everything is redrawn to the letter**, an eighth of a screen at a time, one piece per frame: a gesture that comes meanwhile does not wait. A test compares, pixel by pixel, the screen reached in small steps with the same one drawn in one go, for each thing that is kept.
 - **Nothing is computed twice**: an element's rules, its style, the layout as long as no place changes, the scene as long as nothing moves, halos, shadows, gradients and pictures at their size, wherever they are placed.
 - **A device that cannot keep up** (over 45 ms per frame, layout included, four times in a row) finishes that gesture without motion: the final screen comes at once. The next gesture tries again, with two slow frames at most if the one before could not keep up.
-- **Picture memory is bounded** (`galerie`): a share of the machine's (38 MB on a Raspberry Pi 3, 128 at most), set with `cristal::set_memory`. A picture is kept at the size it is shown. Beyond that, the least recent ones are reduced further; if one of them comes back on screen, it is in `cristal::wanted_pictures()`: the app reads it again on another thread and gives it back with `set_picture`. What drawing derives from them takes half as much again. 300 covers browsed: 46 MB with a limit of 38 (341 before).
+- **Picture memory is bounded** (`galerie`): a share of the machine's (38 MB on a Raspberry Pi 3, 128 at most), set with `cristal::set_memory`. A picture is kept at the size it is shown. **An app gives `images::install_reader`**: the size is read from the file header and the pixels are decoded on two other threads, only for what is shown; the interface never waits, each picture appears when it is ready. Beyond that, the least recent ones are reduced further; if one of them comes back on screen, it is in `cristal::wanted_pictures()`: the app reads it again on another thread and gives it back with `set_picture`. What drawing derives from them takes half as much again. 300 covers browsed: 46 MB with a limit of 38 (341 before).
 
-The **budget** is counted in millions of instructions (Mi): unlike time, the load of the machine does not change it. The test `cristal::cout::tests::budget` checks it (`BUDGETS`, in `cout.rs`), and `--example cout budget` does so strictly, in a release build.
+The **budget** is counted in millions of instructions (Mi): unlike time, the load of the machine does not change it. The test `cristal::cout::tests::budget` checks it (`BUDGETS`, in `cout.rs`), on Mac and on Linux: where the processor does not give its count (a virtual machine, those of the CI), its time is used, measured against a calculation whose instructions are known, with some more margin; and `--example cout budget` does so strictly, in a release build.
 
 | Gesture, on a television (1920 × 1080) | Middle frame | Worst | Mac M4 Max | Raspberry Pi 3 | LG |
 |---|---|---|---|---|---|
 | One focus step | 35 Mi | 100 Mi | 2 ms, 6 at worst | 40 ms, 110 at worst | 18 ms, 50 at worst |
 | The page goes down or up | 27 | 90 | 2, 6 | 30, 100 | 14, 45 |
-| "See all" opens or closes | 70 | 125 | 5, 8 | 80, 140 | 35, 63 |
-| One step in its grid | 32 | 70 | 2, 4 | 35, 80 | 16, 35 |
-| Another computer | 110 | 170 | 6, 9 | 120, 190 | 55, 85 |
-| Connecting | 10 | 115 | 1, 8 | 11, 130 | 5, 58 |
-| One step in a grid of 300 titles | 45 | 165 | 3, 9 | 50, 180 | 23, 83 |
-| "See all", 300 titles | 105 | 300 | 6, 17 | 115, 330 | 53, 150 |
+| "See all" opens or closes | 75 | 130 | 5, 8 | 83, 145 | 38, 65 |
+| One step in its grid | 35 | 75 | 2, 4 | 39, 83 | 18, 38 |
+| Another computer | 110 | 185 | 6, 10 | 120, 205 | 55, 93 |
+| Connecting | 10 | 120 | 1, 8 | 11, 130 | 5, 60 |
+| One step in a grid of 300 titles | 50 | 180 | 3, 10 | 55, 200 | 25, 90 |
+| "See all", 300 titles | 100 | 215 | 6, 12 | 110, 235 | 50, 110 |
+
+| Gesture | Computer (1280 × 800) | Handheld (1280 × 800) |
+|---|---|---|
+| One focus step; a button under the pointer | 3 Mi, 8 at worst | 26, 75 |
+| "See all" opens or closes | 45, 85 | 55, 115 |
+| "See all", 300 titles | 80, 235 | 75, 220 |
+| Search opens or closes | 55, 85 | |
+| Another computer | 80, 110 | 70, 135 |
+| Connecting | 8, 100 | 8, 98 |
+
+No frame goes over 16 ms on this Mac. "See all" arrives in pieces of sixty titles, one per frame.
 
 This Mac runs 18 Mi per millisecond. The two other columns are **estimated, not measured**: the Raspberry Pi 3 (Cortex-A53, 1.2 GHz, same instruction set as the Mac) finishes a little under one instruction per cycle and its memory is slow, that is 1.1 ms per Mi, twenty times this Mac; an LG television (Cortex-A73 class, 32-bit), 0.5 ms per Mi, nine times this Mac. Sending the frames to the graphics card is not included.
 

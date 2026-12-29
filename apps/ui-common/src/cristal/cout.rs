@@ -107,7 +107,7 @@ pub fn etalon() -> f64 {
 }
 
 /// Les millions d'instructions de [`etalon`], en version finie et en version d'essai : relevés sur Mac (`cout etalon`).
-pub const ETALON: [f64; 2] = [0.0, 93.0];
+pub const ETALON: [f64; 2] = [22.6, 93.0];
 
 /// Les millions d'instructions par milliseconde de cette machine, à cette compilation : le plus rapide de plusieurs
 /// passages, ce que le reste de la machine ajoute n'y est pas.
@@ -376,13 +376,34 @@ pub struct Budget {
 pub const BUDGETS: &[Budget] = &[
     Budget { place: Place::Tv, titles: 10, what: "foyer", median: 35.0, worst: 100.0, pixels: 750 },
     Budget { place: Place::Tv, titles: 10, what: "la page", median: 27.0, worst: 90.0, pixels: 1600 },
-    Budget { place: Place::Tv, titles: 10, what: "grille", median: 32.0, worst: 70.0, pixels: 850 },
-    Budget { place: Place::Tv, titles: 10, what: "« Tout voir »", median: 70.0, worst: 125.0, pixels: 1500 },
-    Budget { place: Place::Tv, titles: 10, what: "un autre ordinateur", median: 110.0, worst: 170.0, pixels: 1550 },
-    Budget { place: Place::Tv, titles: 10, what: "la connexion", median: 10.0, worst: 115.0, pixels: 300 },
-    Budget { place: Place::Tv, titles: 10, what: "premier écran", median: 245.0, worst: 245.0, pixels: 2100 },
-    Budget { place: Place::Tv, titles: 300, what: "grille", median: 45.0, worst: 165.0, pixels: 900 },
-    Budget { place: Place::Tv, titles: 300, what: "« Tout voir »", median: 105.0, worst: 300.0, pixels: 1500 },
+    Budget { place: Place::Tv, titles: 10, what: "grille", median: 35.0, worst: 75.0, pixels: 850 },
+    Budget { place: Place::Tv, titles: 10, what: "« Tout voir »", median: 75.0, worst: 130.0, pixels: 1500 },
+    Budget { place: Place::Tv, titles: 10, what: "un autre ordinateur", median: 110.0, worst: 185.0, pixels: 1550 },
+    Budget { place: Place::Tv, titles: 10, what: "la connexion", median: 10.0, worst: 120.0, pixels: 300 },
+    Budget { place: Place::Tv, titles: 10, what: "premier écran", median: 235.0, worst: 235.0, pixels: 2100 },
+    Budget { place: Place::Tv, titles: 300, what: "grille", median: 50.0, worst: 180.0, pixels: 900 },
+    Budget { place: Place::Tv, titles: 300, what: "« Tout voir »", median: 100.0, worst: 215.0, pixels: 1500 },
+    Budget { place: Place::Desk, titles: 10, what: "un bouton", median: 3.0, worst: 8.0, pixels: 40 },
+    Budget { place: Place::Desk, titles: 10, what: "un menu", median: 30.0, worst: 52.0, pixels: 200 },
+    Budget { place: Place::Desk, titles: 10, what: "« Tout voir »", median: 45.0, worst: 85.0, pixels: 950 },
+    Budget { place: Place::Desk, titles: 10, what: "la recherche", median: 55.0, worst: 85.0, pixels: 950 },
+    Budget { place: Place::Desk, titles: 10, what: "une lettre", median: 38.0, worst: 38.0, pixels: 400 },
+    Budget { place: Place::Desk, titles: 10, what: "un autre ordinateur", median: 80.0, worst: 110.0, pixels: 800 },
+    Budget { place: Place::Desk, titles: 10, what: "la connexion", median: 8.0, worst: 100.0, pixels: 200 },
+    Budget { place: Place::Desk, titles: 10, what: "premier écran", median: 195.0, worst: 195.0, pixels: 1030 },
+    Budget { place: Place::Desk, titles: 300, what: "la grille", median: 33.0, worst: 105.0, pixels: 700 },
+    Budget { place: Place::Desk, titles: 300, what: "« Tout voir »", median: 80.0, worst: 235.0, pixels: 950 },
+    Budget { place: Place::Desk, titles: 300, what: "une lettre", median: 155.0, worst: 155.0, pixels: 900 },
+    Budget { place: Place::Desk, titles: 300, what: "elle s'efface", median: 95.0, worst: 145.0, pixels: 300 },
+    Budget { place: Place::Deck, titles: 10, what: "foyer", median: 26.0, worst: 75.0, pixels: 400 },
+    Budget { place: Place::Deck, titles: 10, what: "la page", median: 22.0, worst: 100.0, pixels: 1000 },
+    Budget { place: Place::Deck, titles: 10, what: "grille", median: 23.0, worst: 58.0, pixels: 450 },
+    Budget { place: Place::Deck, titles: 10, what: "« Tout voir »", median: 55.0, worst: 115.0, pixels: 950 },
+    Budget { place: Place::Deck, titles: 10, what: "un autre ordinateur", median: 70.0, worst: 135.0, pixels: 900 },
+    Budget { place: Place::Deck, titles: 10, what: "la connexion", median: 8.0, worst: 98.0, pixels: 200 },
+    Budget { place: Place::Deck, titles: 10, what: "premier écran", median: 185.0, worst: 185.0, pixels: 1030 },
+    Budget { place: Place::Deck, titles: 300, what: "grille", median: 36.0, worst: 150.0, pixels: 450 },
+    Budget { place: Place::Deck, titles: 300, what: "« Tout voir »", median: 75.0, worst: 220.0, pixels: 950 },
 ];
 
 /// Les gestes qui sortent de leur budget. `slack` : une version d'essai (vérifications, moins d'optimisation) en fait plus.

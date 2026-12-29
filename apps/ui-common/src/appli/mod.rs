@@ -207,6 +207,9 @@ pub enum Event {
     Choose(String),
 }
 
+/// Assez de titres pour remplir l'écran, et pas plus d'une image à la fois.
+const PIECE: usize = 60;
+
 /// Un glissement en cours sur l'accueil d'une télé ou d'une console.
 #[derive(Clone, Debug)]
 struct Slide {
@@ -409,6 +412,9 @@ pub struct Ui {
     /// Un glissement sur l'accueil d'une télé ou d'une console : dans la longueur d'une rangée ou non, la vitesse, le chemin
     /// fait vers le haut.
     slide: Option<Slide>,
+    /// « Tout voir » arrive par morceaux : combien de titres sont là, et pour quelle recherche.
+    poured: usize,
+    pour: String,
     low: bool,
     /// Le bloc est fermé, à sa place.
     closed: bool,
@@ -489,6 +495,8 @@ impl Ui {
             shift: 0.0,
             aside: 0.0,
             slide: None,
+            poured: PIECE,
+            pour: String::new(),
             low: false,
             closed: true,
             held: None,
@@ -1619,6 +1627,7 @@ impl Ui {
     pub fn next(&self) -> f64 {
         let mut t = self.timers.iter().map(|t| t.0).fold(f64::INFINITY, f64::min);
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
+        if self.pouring() { t = self.now }
         if self.mode == Mode::Connecting { t = t.min(self.now + 60.0) }
         for l in &self.layers { if let Some(c) = l.closing { t = t.min(c + CLOSING + 30.0) } }
         (t - self.now).max(0.0)
@@ -1690,7 +1699,7 @@ impl Ui {
         for k in kybernow_rules::titles::present(m.entries().iter().map(|e| e.source.as_str())) {
             sources.push((k.into(), tx(&format!("link.titles.sources.{k}")).into()));
         }
-        All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
+        All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().take(self.poured).map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
     }
 
     fn layer(&self, k: Kind) -> Layer {
@@ -1774,6 +1783,8 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
+        let all = if self.is_open(Kind::All) { format!("{}|{}|{}", self.machine().id, self.source, self.query) } else { String::new() };
+        if self.pour != all { (self.pour, self.poured) = (all, PIECE) } else if self.pouring() { self.poured += PIECE }
         win.mark_focus = !self.desk() && self.mode == Mode::Journey;
         for _ in 0..3 {
             let h = self.html();
@@ -1801,6 +1812,11 @@ impl Ui {
             // Le gabarit ne se refait que si un choix vient de changer : avec trois cents titres, c'est le plus long.
             if self.chosen() == before || self.html().0 == h.0 { break }
         }
+    }
+
+    /// Des titres de « Tout voir » attendent leur tour.
+    fn pouring(&self) -> bool {
+        self.is_open(Kind::All) && self.poured < self.machine().entries().len() && self.poured < self.wanted().len()
     }
 
     /// Ce que la mise en page peut changer du gabarit : ce qui est choisi, et ce qui avance pour le montrer.
