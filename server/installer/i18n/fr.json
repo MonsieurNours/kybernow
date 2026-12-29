@@ -1,6 +1,7 @@
 {
   "setup": {
     "startFailed": "L'installation n'a pas pu démarrer :\n\n{error}",
+    "alreadyRunning": "Une installation de KyberNow Station est déjà en cours sur cet ordinateur. Attendez qu'elle se termine, puis réessayez.",
     "notAPayload": "ce fichier ne contient pas KyberNow Station. Téléchargez à nouveau l'installateur complet.",
     "webview2Missing": "Pour s'afficher, l'installateur a besoin de Microsoft Edge WebView2, un composant de Microsoft. Il est présent sur Windows 11 et sur la plupart des Windows 10, mais manque sur cet ordinateur.\n\nLa page de téléchargement de Microsoft va s'ouvrir : installez-le, puis relancez KyberNow-Station-Setup."
   },

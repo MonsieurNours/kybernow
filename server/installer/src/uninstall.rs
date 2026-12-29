@@ -127,7 +127,7 @@ fn put_aside(dir: &Path, kept: &Path) -> Result<()> {
 
 /// Ce que l'icône et Admin rangent dans `%LOCALAPPDATA%\KyberNow`. L'app Link y
 /// a aussi ses journaux : on ne retire que ces noms, puis le dossier s'il est vide.
-const PROFILE_ITEMS: [&str; 7] = ["local-token", "setup-code.txt", "avis.json", "station.png", "tray-webview", "lend", "station"];
+const PROFILE_ITEMS: [&str; 8] = ["agent", "local-token", "setup-code.txt", "avis.json", "station.png", "tray-webview", "lend", "station"];
 /// Le nom de l'icône auprès des notifications de Windows (server/tray/src/os/toast.rs).
 const TOAST_APP: &str = "LesLignesClaires.KyberNow.Station";
 
@@ -295,6 +295,7 @@ mod tests {
         let (root, dir, _) = bench("profil");
         let profile = dir.join("profil");
         std::fs::create_dir_all(profile.join("tray-webview/EBWebView")).unwrap();
+        std::fs::create_dir_all(profile.join("agent")).unwrap();
         for f in ["local-token", "avis.json", "station.png", "setup.log"] {
             std::fs::write(profile.join(f), "x").unwrap();
         }

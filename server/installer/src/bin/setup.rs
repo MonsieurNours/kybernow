@@ -27,6 +27,17 @@ const WEBVIEW2_LOADER: &[u8] = include_bytes!(env!("KYBERNOW_WEBVIEW2_LOADER"));
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // Tenu jusqu'à la fin du programme.
+    let quiet = kybernow::quiet::parse_args(&args).is_some();
+    let Some(_alone) = kybernow::alone::alone(|| !quiet && kybernow::alone::show(&[t("ui.windowTitle", &[]), t("uninstall.title", &[])])) else {
+        if quiet {
+            std::process::exit(kybernow::quiet::EXIT_BUSY);
+        }
+        if !kybernow::alone::show(&[t("ui.windowTitle", &[]), t("uninstall.title", &[])]) {
+            message(kybernow::DISPLAY_NAME, &t("setup.alreadyRunning", &[]), false);
+        }
+        return;
+    };
     if args.iter().any(|a| a == "--uninstall") {
         uninstall(&args);
         return;
