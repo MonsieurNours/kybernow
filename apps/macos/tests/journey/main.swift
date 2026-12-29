@@ -87,7 +87,7 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
     }
 
     // Chaque refus a sa raison.
-    for (what, error, said) in [("trop de demandes", ConsoleError.http(429, "x") as Error?, "start.compareCode.tooManyRequests"),
+    for (what, error, said) in [("trop de demandes", ConsoleError.http(429, "x") as Error?, PairText.tooMany),
                                 ("rien ne répond", ConsoleError.network("x"), "start.address.nothingAnswersAtThisAddress")] {
         let (app, j) = start()
         let pc = Fake(); pc.request = error
