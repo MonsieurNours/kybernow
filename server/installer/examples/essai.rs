@@ -3,6 +3,7 @@
 //!
 //! ```text
 //! essai.exe <Setup.exe> [garder] [ecran] [manettes] [son]
+//! essai.exe ouvre <adresse>
 //! ```
 //!
 //! Sans option, aucun pilote : une machine virtuelle ARM n'a pas ceux du PC.
@@ -18,6 +19,10 @@ fn main() {
         eprintln!("usage : essai <Setup.exe> [garder] [ecran] [manettes] [son]");
         std::process::exit(2);
     };
+    // `essai.exe ouvre <adresse>` : le navigateur, comme l'ouvre la fenêtre.
+    if args[0] == "ouvre" {
+        return kybernow::sys::open_url(args.get(1).map_or("", String::as_str));
+    }
     let has = |name: &str| args.iter().any(|a| a == name);
     let emit: Emit = Arc::new(|event| println!("{}", serde_json::to_string(&event).unwrap_or_default()));
     let info = kybernow::checks::run(&emit);
