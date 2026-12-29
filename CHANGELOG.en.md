@@ -53,6 +53,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Android: the picture reaches more devices**, TV boxes, phones and tablets. On some operators' boxes (Bbox 4K, Freebox Player), the sound came through but never the picture, and the session ended up stopping. When the device's decoder shows nothing, the app now tries other ways of opening it, then H.264, then decoding with the processor, and remembers for a while what works. These boxes are still to be tried: tell us what you see.
 - **Android and Android TV: a clear reason when the picture doesn't come.** If nothing works, the app says which format to try, and the Station is no longer restarted when it is the device that can't show the picture. A console game also ends with its reason, instead of a black screen.
 - **A withdrawn access is cut faster, everywhere.** Device removed or blocked, “Access away from home” turned off, relay changed: whatever goes through the relay closes at once, even if the computer's engine doesn't answer. A session asked to end is cut after 20 seconds if the app doesn't do it. Updating the Station is enough.
+- **Android and Android TV: small sounds go with the app.** Opening a session, an access request, a failure. They stay silent during a session and while your microphone is on; turn them off in App settings, General.
+- **Android 10 to 12: the language chosen in the app is kept**, everywhere and after a restart.
 
 ## 0.13.5
 
