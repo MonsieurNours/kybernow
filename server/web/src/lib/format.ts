@@ -13,10 +13,6 @@ export function hhmm(seconds: number): string {
   return new Date(seconds * 1000).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 }
 
-export function isToday(seconds: number): boolean {
-  return new Date(seconds * 1000).toDateString() === new Date().toDateString()
-}
-
 function day(then: Date): string {
   return then.toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
 }
