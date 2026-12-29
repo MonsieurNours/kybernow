@@ -244,7 +244,7 @@ extension SessionController {
             place = BorrowClock.label(until: loan?.until, notice: lendNotice, host: lendHost, now: now)
             picture = codec
         } else {
-            place = t(path.viaRelay ? "common.viaTheRelay" : "common.directConnection")
+            place = path.transport == .directAway || !path.viaRelay ? t("common.directConnection") : t("common.viaTheRelay")
             picture = "\(host.settings.profileLabel) · \(codec)"
         }
         let channels = switch audioStats?.channels { case 6?: t("channels.51"); case 8?: t("channels.71"); case 2?: t("channels.stereo"); default: t("channels.\(["auto", "stereo", "51", "71", "onTheComputer"][AudioChoice.allCases.firstIndex(of: host.settings.audio) ?? 0])") }

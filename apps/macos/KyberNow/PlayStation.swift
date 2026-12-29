@@ -890,6 +890,7 @@ final class PlayStationStore: ObservableObject {
                 app.show(PSText.end(.unreachable) ?? "", warning: true)
                 return
             }
+            remote.setDirect(station.settings.direct)
             let address = remote.address
             var ready = remote.state == "ready"
             if !ready {
