@@ -635,6 +635,8 @@ struct OptionRow: View {
     var waiting = false
     /// Au téléphone : plus bas, plus serré.
     var low = false
+    /// Au téléphone couché : le nom seul ; la phrase reste au lecteur d'écran.
+    var terse = false
     var trailing: KN.Icon = .suite
     let action: () -> Void
     @Environment(\.kn) private var kn
@@ -646,16 +648,16 @@ struct OptionRow: View {
                 KNIcon(icon, side: KNIcon.side(for: 19) * u, color: kn.accent)
                 VStack(alignment: .leading, spacing: 2 * u) {
                     KNText(title, .custom(16.5, weight: 620, leading: 1.25))
-                    HStack(spacing: 8 * u) {
+                    if !terse { HStack(spacing: 8 * u) {
                         if waiting { KNDot(state: .waiting, text: 14.5 * u) }
                         KNText(text, .body(14.5, leading: 1.3), color: kn.muted, wrap: .plain)
-                    }
+                    } }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 KNIcon(trailing, side: KNIcon.side(for: 13) * u, color: kn.muted)
             }
-            .padding(EdgeInsets(top: (low ? 6 : 8) * u, leading: (low ? 14 : 16) * u, bottom: (low ? 6 : 8) * u, trailing: (low ? 14 : 18) * u))
-            .frame(maxWidth: .infinity, minHeight: (low ? 60 : 68) * u, maxHeight: paired ? .infinity : nil)
+            .padding(EdgeInsets(top: (terse ? 4 : low ? 6 : 8) * u, leading: (low ? 14 : 16) * u, bottom: (terse ? 4 : low ? 6 : 8) * u, trailing: (low ? 14 : 18) * u))
+            .frame(maxWidth: .infinity, minHeight: (terse ? 52 : low ? 60 : 68) * u, maxHeight: paired ? .infinity : nil)
             .background {
                 let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
                 r.fill(s.hover || s.pressed ? kn.relief : kn.surface.opacity(0.62)).overlay { r.strokeBorder(s.hover ? kn.lineStrong : kn.line, lineWidth: 1) }

@@ -152,8 +152,7 @@ struct TabletColumn: View {
             HStack(spacing: 10 * u) {
                 ForEach(hero.actions) { a in
                     KNButton(a.title, icon: a.icon, kind: a.kind == .primary ? .primary : .outline, size: small ? .regular : .large,
-                             padding: small ? 20 : nil, fontSize: small ? 16 : nil, action: a.run)
-                        .frame(minHeight: small ? 46 * u : nil)
+                             padding: small ? 20 : nil, fontSize: small ? 16 : nil, height: small ? 46 : nil, action: a.run)
                         .fixedSize()
                         .disabled(!a.enabled)
                         .modifier(DefaultKey(on: a.kind == .primary))
@@ -174,9 +173,9 @@ struct TabletColumn: View {
                 .padding(.top, 18 * u)
             }
             if let banner = hero.banner {
-                BannerView(banner: banner, least: small ? 50 : 56)
+                BannerView(banner: small ? banner.short : banner, least: small ? (banner.primary == nil && banner.secondary == nil ? 50 : 54) : 56)
                     .frame(width: (up ? 700 : min(700, width)) * u)
-                    .padding(.top, (small ? 10 : 16) * u)
+                    .padding(.top, (small ? 8 : 16) * u)
                     .modifier(Rising(index: 3, arrived: arrived))
             }
         }
@@ -204,6 +203,16 @@ struct TabletColumn: View {
                 if !checks.isEmpty { CheckList(items: checks, spacing: 5, inset: 20) }
             }
         }
+    }
+}
+
+private extension HomeBanner {
+    /// Couché, la place est comptée : son titre et ses boutons, sans la phrase.
+    var short: HomeBanner {
+        guard primary != nil || secondary != nil else { return self }
+        var b = self
+        b.text = nil
+        return b
     }
 }
 
