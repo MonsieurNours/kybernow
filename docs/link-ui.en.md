@@ -1502,6 +1502,17 @@ Done on iPhone and iPad on 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD
 - **The end** goes straight back to the home screen, without a “Session ended” page; a session that stopped by itself keeps its page and its reason.
 - **A sheet** rises from the bottom and closes when pulled down; on a tablet, a menu grows from its button.
 
+### Home and connection on the TV
+
+Done on Apple TV ([APPLE-TV.md](refonte-0.90/APPLE-TV.md), in French: where each element went).
+
+- **Only one element has the focus**, bright and filled; when a page arrives, it is the main button. It is never lost, even when its element goes away, and stays whole on screen: the page and the row move with it. Back at the top, the home screen is exactly where it was. A row you left gives back the element you were on. An open window keeps every button press; once closed, it gives the focus back where you were. A question that removes, disconnects or interrupts opens on “Cancel”. A press started on one page selects nothing on the next. While you read, the focus never jumps to another button. A dimmed button keeps the focus, greyed and ringed; OK does nothing on it.
+- **OK** selects; **holding OK** makes a title a favourite, or opens what can be done with another computer. **Back** goes up to “Connect”, then leaves the app; while connecting, it cancels.
+- **The block turns** towards the main button (“Connect”, “Wake”) when it has the focus.
+- **At the bottom**, the connected controllers, then what each button does.
+- **The end** goes straight back home; a session that stopped by itself keeps its page and its reason.
+- **Larger text** enlarges the whole screen, up to 1.28 times; the page scrolls with the focus.
+
 ### The session
 
 Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts: `session` and `settings` in `apps/core/src/i18n/ecrans`.

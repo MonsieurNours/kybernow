@@ -174,7 +174,7 @@ private struct ConsoleMenu: View {
             }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
-        .defaultFocus($focus, .resume)
+        .tvArrives($focus, .resume)
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focus = .resume }
         }
@@ -280,21 +280,20 @@ struct ConsoleSettingsView: View {
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
-        .defaultFocus($focus, .section(0))
+        .tvArrives($focus, .section(0))
         .onExitCommand {
             switch focus {
             case .row?: focus = .section(section)
             default: leave()
             }
         }
-        .alert(PSTVText.removeQuestion(console?.name ?? ""), isPresented: $confirmRemove) {
-            Button(StationText.removeConfirm, role: .destructive) {
-                if let console { playstation.remove(console) }
-                app.selected = app.store.ordered.first?.id ?? playstation.consoles.first?.id
-                leave()
-            }
-            Button(StationText.cancel, role: .cancel) {}
-        }
+        .tvAsk(!confirmRemove ? nil : TVQuestion(id: "remove", title: PSTVText.removeQuestion(console?.name ?? ""), action: StationText.removeConfirm, cancel: StationText.cancel) { yes in
+            confirmRemove = false
+            guard yes else { return }
+            if let console { playstation.remove(console) }
+            app.selected = app.store.ordered.first?.id ?? playstation.consoles.first?.id
+            leave()
+        })
     }
 
     private func leave() {

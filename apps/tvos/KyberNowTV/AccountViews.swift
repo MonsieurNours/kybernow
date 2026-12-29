@@ -274,7 +274,7 @@ struct AccountRelayView: View {
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
-        .defaultFocus($focus, .field)
+        .tvArrives($focus, .field)
         .onExitCommand { cancel() }
         .onChange(of: relay.text) { _, _ in relay.changed() }
         // La demande d'accès n'est relue que pendant que cet écran est là.
@@ -375,7 +375,7 @@ struct AccountsView: View {
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
-        .defaultFocus($focus, accounts.accounts.isEmpty ? .add : .manage(accounts.accounts[0].key))
+        .tvArrives($focus, accounts.accounts.isEmpty ? .add : .manage(accounts.accounts[0].key))
         .onExitCommand { app.screen = app.accountsReturn }
         .onAppear {
             // « Gérer le compte » du bouton du compte de l'accueil : son QR code, tout de suite.
@@ -388,17 +388,14 @@ struct AccountsView: View {
             }
         }
         .animation(Theme.join, value: managing)
-        .confirmationDialog(AccountText.signOutQuestion(signingOut?.displayName ?? ""),
-                            isPresented: Binding(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }), titleVisibility: .visible) {
-            Button(AccountText.signOut, role: .destructive) {
-                if let a = signingOut {
-                    if managing == a.key { managing = nil }
-                    accounts.signOut(a)
-                }
+        .tvAsk(signingOut.map { a in
+            TVQuestion(id: "signout", title: AccountText.signOutQuestion(a.displayName), action: AccountText.signOut, cancel: StationText.cancel) { yes in
                 signingOut = nil
+                guard yes else { return }
+                if managing == a.key { managing = nil }
+                accounts.signOut(a)
             }
-            Button(StationText.cancel, role: .cancel) { signingOut = nil }
-        }
+        })
     }
 
     private func row(_ a: KyberAccount) -> some View {
