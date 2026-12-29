@@ -85,7 +85,7 @@ struct TouchVitrineSession {
         case "arrivee": notice(nil, t("arrival.pullTheMenuInFrom"))
         case "ouvert": open()
         case "ouvert.travail": open(bar(V.bar(d.name("montage"), desktop: true)))
-        case "clavier": s.keyboard = true; s.keys = AnyView(KeyRow(mac: false, held: []) { _ in }.environment(\.knUnit, 1).padding(.bottom, tablet ? 0 : 175))
+        case "clavier": s.keyboard = true; s.keys = AnyView(KeyRow(mac: false, held: []) { _ in }.environment(\.knUnit, 1).padding(.bottom, tablet ? 263 : 175))
         // Debout, la manette à l’écran couche l’app : cet écran n’y est pas.
         case "manette" where !full.contains(".debout."): s.pad = .full
         case "manette.complete" where !full.contains(".debout."): s.pad = .simple
@@ -154,6 +154,12 @@ struct TouchVitrineSession {
                 .init(id: UUID(), name: $0.0, state: t(["displays.offline", "displays.online", "displays.inSession"][$0.1]), tint: $0.2, alive: $0.1 > 0, action: $0.1 == 2 ? t("displays.show") : nil)
             }
             panel(ComputerPanel(facts: f, close: {}) { _ in })
+        case "pan.image.pyrowave":
+            var f = V.custom("pyrowave")
+            f.received[0] = size; f.definition.options.removeAll { $0.id == 3 }; f.displays = nil
+            panel(PicturePanel(facts: f, close: {}) { _ in })
+        // Le pavé de chiffres ; derrière lui, l'écran de l'ordinateur n'est pas à l'app.
+        case "verrou": s.keyboard = true; s.keys = AnyView(PinPad(act: { _ in }, width: room).environment(\.knUnit, 1))
         case "pan.image.perso", "pan.image.relance":
             var f = V.custom("h264")
             f.received[0] = size; f.received[f.received.count - 1] = rate; f.bitrate.spoken = rate; f.bitrate.value = tablet ? 0.528 : 0.496; f.definition.options.removeAll { $0.id == 3 }; f.displays = nil
@@ -194,6 +200,7 @@ struct TouchVitrineBoard: View {
     let s: TouchVitrineSession
     let size: CGSize
     let insets: EdgeInsets
+    @Environment(\.dynamicTypeSize) private var type
     private var form: DrawerForm { DrawerForm(size) }
 
     var body: some View {
@@ -224,7 +231,7 @@ struct TouchVitrineBoard: View {
         .frame(width: size.width, height: size.height)
         .environment(\.panelAtEnd, s.atEnd)
         .environment(\.kn, KNPalette(dark: true, tint: s.tint))
-        .environment(\.knUnit, 16 / 15)
+        .environment(\.knUnit, 16 / 15 * min(1.4, type.knScale))
         .environment(\.sessionTouch, SessionTouch())
         .environment(\.colorScheme, .dark)
     }
@@ -233,7 +240,7 @@ struct TouchVitrineBoard: View {
         let high = form == .sheet ? 0.76 * size.height : form == .card ? size.height - 40 : size.height
         return Group {
             switch over {
-            case .root: SessionDrawer(facts: f, form: form, fills: form == .side) { _ in }.frame(maxHeight: form == .side ? .infinity : nil, alignment: .top)
+            case .root: SessionDrawer(facts: f, form: form, fills: form == .side, room: high - (form == .sheet ? 16 : 0)) { _ in }.frame(maxHeight: form == .side ? .infinity : nil, alignment: .top)
             case let .panel(v): v.environment(\.panelHeight, high - (form == .sheet ? 16 : 0))
             }
         }
