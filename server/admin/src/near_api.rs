@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use crate::AppState;
 use crate::accounts::KYBER_USER;
 use crate::activity::DeviceInfo;
-use crate::api::{ApiResult, Refusal, local_only};
+use crate::api::{Refusal, local_only};
 use crate::cut::{Who, Why};
 use crate::device_key::{self, Proved};
 use crate::display::now_secs;
