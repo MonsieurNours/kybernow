@@ -19,7 +19,7 @@
   "display": {
     "title": "Ajouter un écran",
     "intro": "Un autre appareil devient un écran de cet ordinateur. Vous y glissez vos fenêtres.",
-    "nobody": "Ouvrez KyberNow Link sur l’appareil à ajouter : il apparaîtra ici.",
+    "nobody": "Ouvrez KyberNow Link sur l’appareil à ajouter, puis touchez « Utiliser cet appareil comme écran ».",
     "left": "À gauche",
     "right": "À droite",
     "waiting": "Demande envoyée. Acceptez-la sur cet appareil : il ne la posera que la première fois.",
@@ -32,7 +32,11 @@
     "refused": "La demande a été refusée.",
     "expired": "Personne n’a répondu à temps.",
     "gone": "KyberNow Link n’est plus ouvert sur cet appareil.",
-    "failed": "L’écran n’a pas pu être ajouté."
+    "failed": "L’écran n’a pas pu être ajouté.",
+    "isDisplay": "{n} est un écran de cet ordinateur",
+    "leftText": "À gauche des vôtres.",
+    "rightText": "À droite des vôtres.",
+    "notice": "Il a été ajouté depuis cet appareil. Vos fenêtres restent où elles sont."
   },
   "busy": {
     "starting": "Démarrage de la Station…",

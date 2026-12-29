@@ -347,3 +347,24 @@ fn ajouter_un_ecran_en_un_geste_par_cote() {
     assert_eq!(page("ended")["why"], "La demande a été refusée.");
     assert!(with(|_| ())["panel"]["display"].is_null(), "un ordinateur qui ne sait pas n'en dit rien");
 }
+
+/// Un écran en plus se dit à l'accueil du panneau, avec « Retirer » ; un avis
+/// seulement quand c'est l'appareil qui s'est proposé.
+#[test]
+fn un_ecran_en_plus_se_voit_et_se_retire() {
+    let open = |here: Value| {
+        with(|i| {
+            i["state"]["near"] = near("open");
+            i["state"]["near"]["asked"][0]["here"] = here.clone();
+        })
+    };
+    let remove = json!({ "cmd": "displayStop", "id": "d1" });
+    let shown = open(false.into());
+    let block = &shown["panel"]["home"]["blocks"][0];
+    assert_eq!((&block["title"], &block["buttons"][0]["cmd"]), (&json!("iPad est un écran de cet ordinateur"), &remove), "{}", shown["panel"]["home"]);
+    let notice = shown["notices"].as_array().unwrap().iter().find(|n| n["id"] == "display:d1").expect("un avis");
+    assert_eq!(notice["buttons"][0]["cmd"], remove);
+    for asked_here in [Value::from(true), Value::Null] {
+        assert!(!open(asked_here)["notices"].to_string().contains("display:"), "demandé d'ici : pas d'avis");
+    }
+}

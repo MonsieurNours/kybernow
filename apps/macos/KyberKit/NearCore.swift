@@ -213,7 +213,7 @@ private final class NearWatch {
     init?(_ computers: [NearComputer], _ hello: NearHello, said: @escaping @Sendable (String, [String: Any]?) -> Void) {
         let box = Unmanaged.passRetained(Box(said)).toOpaque()
         let made = Self.with(computers) { ids, consoles, count in
-            kn_near_watch_start(ids, consoles, count, Near.json(hello), { userdata, computer, news in
+            kn_near_watch_start(ids, consoles, UInt(count), Near.json(hello), { userdata, computer, news in
                 guard let userdata, let computer else { return }
                 let o = news.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String: Any]
                 Unmanaged<Box>.fromOpaque(userdata).takeUnretainedValue().said(String(cString: computer), o)
@@ -229,7 +229,7 @@ private final class NearWatch {
 
     func present(_ hello: NearHello) { kn_near_watch_present(raw, Near.json(hello)) }
     func look(_ on: Bool) { kn_near_watch_look(raw, on) }
-    func computers(_ list: [NearComputer]) { Self.with(list) { kn_near_watch_computers(raw, $0, $1, $2) } }
+    func computers(_ list: [NearComputer]) { Self.with(list) { kn_near_watch_computers(raw, $0, $1, UInt($2)) } }
 
     private static func with<T>(_ list: [NearComputer], _ body: (UnsafePointer<UnsafePointer<CChar>?>?, UnsafePointer<OpaquePointer?>?, Int) -> T) -> T {
         let ids = list.map { strdup($0.id) }

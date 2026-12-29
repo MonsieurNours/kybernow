@@ -317,6 +317,13 @@ fn blocks(f: &Facts) -> Vec<Value> {
         };
         out.push(json!({ "bare": true, "bar": bar, "buttons": [action] }));
     }
+    // Un appareil est un écran de cet ordinateur : dit tant qu'il l'est, même s'il s'est proposé lui-même.
+    if let Some(on) = extra_displays(f).find(|a| a["state"] == "open").filter(|_| f.answered()) {
+        out.push(json!({
+            "title": is_display(f, on), "text": f.s(if on["place"] == "left" { "station.display.leftText" } else { "station.display.rightText" }, &[]),
+            "buttons": [button("plain", f.s("station.display.remove", &[]), json!({ "cmd": "displayStop", "id": on["id"] }))],
+        }));
+    }
     if let Some(recording) = f.recording() {
         let folder = other_folder(f).map_or_else(|| f.s("stationMenu.inVideosKybernow", &[]), |name| f.s("station.inFolder", &[("dossier", &name)]));
         out.push(json!({
@@ -393,8 +400,13 @@ fn adds_displays(f: &Facts) -> bool {
 }
 
 /// Les demandes d'écran, d'ici ou d'un appareil, la dernière à la fin.
-fn extra_displays<'a>(f: &Facts<'a>) -> impl DoubleEndedIterator<Item = &'a Value> + use<'a> {
+pub(crate) fn extra_displays<'a>(f: &Facts<'a>) -> impl DoubleEndedIterator<Item = &'a Value> + use<'a> {
     f.state["near"]["asked"].as_array().into_iter().flatten().filter(|a| a["what"] == "screen")
+}
+
+/// « iPad est un écran de cet ordinateur ».
+pub(crate) fn is_display(f: &Facts, ask: &Value) -> String {
+    f.s("station.display.isDisplay", &[("n", ask["to_name"].as_str().unwrap_or_default())])
 }
 
 /// « Ajouter un écran » : les appareils dont l'app est ouverte, un bouton par côté.

@@ -47,6 +47,8 @@ pub fn mac_agent_path() -> Option<std::path::PathBuf> {
 }
 #[cfg(target_os = "linux")]
 mod linux;
+#[allow(dead_code)] // branché avec l'écran en plus sous Windows
+pub mod places;
 #[cfg(windows)]
 pub mod pointer;
 #[cfg(windows)]

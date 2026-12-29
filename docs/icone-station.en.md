@@ -16,6 +16,8 @@ Next to the clock on Windows and Linux, in the menu bar on the Mac. Since 0.90 i
 | Update | arrow | a version is ready and nobody is connected |
 | Idle | the other half as an outline | the rest of the time |
 
+**An extra display** ([ecran-en-plus.en.md](ecran-en-plus.en.md)) shows in the panel as long as it is there: “iPad is a display of this computer”, and “Remove”. When the device offered itself (`here` is `false` in Admin's state), a system notification says so too. “Add a display” gives the devices that are ready, one button per side.
+
 One sign at a time, in this order. One colour: black or white depending on the bar.
 
 ## Gestures

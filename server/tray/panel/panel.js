@@ -110,7 +110,7 @@ const PAGES = {
     return `${back(v.title)}${v.code ? shared(v.code, T.share.shareQrCode) : ''}<p class="text">${esc(v.text)}</p>${linkNote(v)}${problem()}<ul class="people">${v.people.map(person).join('')}</ul><section class="block bare">${buttons(v.buttons)}</section>`
   },
   display: ({ display: v }) =>
-    `${back(v.title)}<p class="text">${esc(v.text)}</p>${v.why ? `<p class="text quiet" role="status">${esc(v.why)}</p>` : ''}${problem()}<ul class="people">${v.people.map(person).join('')}</ul>`,
+    `${back(v.title)}<p class="text">${esc(v.text)}</p>${v.why ? `<p class="text quiet" role="status">${esc(v.why)}</p>` : ''}${problem()}${v.people.length ? `<ul class="people">${v.people.map(person).join('')}</ul>` : ''}`,
   lend({ lend: v }) {
     if (v.code) return `${back(v.title)}${shared(v.code, T.share.shareQrCode)}<p class="text">${esc(v.text)}</p>${linkNote(v)}${problem()}<section class="block bare">${buttons(v.buttons)}</section>`
     if (v.why !== undefined) return `${back(v.title)}<p class="text">${esc(v.why)}</p>${problem()}`

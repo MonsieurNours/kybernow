@@ -16,6 +16,8 @@ Près de l'horloge sous Windows et sous Linux, dans la barre des menus sur Mac. 
 | Mise à jour | flèche | une version est prête, personne n'est connecté |
 | Repos | l'autre moitié en contour | le reste du temps |
 
+**Un écran en plus** ([ecran-en-plus.md](ecran-en-plus.md)) se lit dans le panneau tant qu'il est là : « iPad est un écran de cet ordinateur », et « Retirer ». Quand c'est l'appareil qui s'est proposé (`here` à `false` dans l'état d'Admin), un avis du système le dit aussi. « Ajouter un écran » donne les appareils prêts, un bouton par côté.
+
 Un seul signe à la fois, dans cet ordre. Une couleur : noir ou blanc selon la barre.
 
 ## Gestes
