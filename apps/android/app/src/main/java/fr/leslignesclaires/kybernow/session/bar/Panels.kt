@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -86,14 +87,14 @@ internal fun PicturePanel(ui: SessionUi) {
     val t = texts()
     if (ui.guest) return GuestQuality(ui)
     val set = ui.settings ?: return Column { Hdr(ui, true); Restore(ui) }
-    Column {
+    androidx.compose.runtime.CompositionLocalProvider(LocalTight provides LocalTv.current) { Column {
         Profiles(ui, set)
         Effect(Signs.now, t.session("effet.appliesRightAway"), first = true)
         Bitrate(ui, set)
         Switch(t.session("common.adaptiveBitrate"), set.adaptive, if (LocalTv.current) t.session("adapt.lowersTheBitrateWhenThe") else "") { on -> ui.actions.change { it.copy(adaptive = on) } }
         if (Available.sharpUpscale) {
             Switch(t.session("common.upscaleThePictureToThe"), true, if (LocalTv.current) t.session("upscaling.thePictureAlreadyMatchesThis") else "") {}
-            Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 74.dp else 44.dp).drawBehind { drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 66.dp else 44.dp).drawBehind { drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
                 KText(t.session("common.sharpness"), KnStyle.body(LocalEm.current, 560), color = Glass.text, shaded = false)
                 if (LocalTv.current) Spacer(Modifier.weight(1f))
                 Slider(t.session("common.sharpness"), 40f, 0f..100f, 5f, t.session("common.pct", "n" to "40"), if (LocalTv.current) Modifier else Modifier.weight(1f)) {}
@@ -123,7 +124,7 @@ internal fun PicturePanel(ui: SessionUi) {
         }
         Restore(ui)
         if (Available.settingsInSession) Act(t.session("common.allSettings"), {}, icon = Icons.reglages, bare = true)
-    }
+    } }
 }
 
 /** La définition a changé sur l'ordinateur : revenir à celle d'avant. */
@@ -308,7 +309,7 @@ private fun Pads(ui: SessionUi) {
         Heading(t.session("common.controllers"))
         list.forEachIndexed { i, p ->
             Command({ open = if (open == i) -1 else i }, Modifier.fillMaxWidth(), 8.dp, enabled = set != null) {
-                Row(Modifier.fillMaxWidth().heightIn(min = if (tv) 78.dp else 52.dp), Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = if (tv) 83.dp else 52.dp), Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
                     Sign(Icons.pad, 1.34f)
                     Column(Modifier.weight(1f)) {
                         KText(p.name, KnStyle.body(e, 560, 1.35f), color = ink(Glass.text), maxLines = 1, shaded = false, fit = true)
@@ -384,6 +385,7 @@ internal fun ComputerPanel(ui: SessionUi) {
     val t = texts()
     val e = LocalEm.current
     val p = LocalCristal.current
+    val tv = LocalTv.current
     val displays by ui.state.displays.collectAsState()
     val current by ui.state.display.collectAsState()
     val watched by ui.state.watchDisplay.collectAsState()
@@ -396,15 +398,15 @@ internal fun ComputerPanel(ui: SessionUi) {
             FlexRow(Modifier.padding(top = 0.6f.em, bottom = 1f.em)) {
                 list.forEachIndexed { i, (id, name, size) ->
                     val here = id == on || list.size == 1
-                    Command({ if (watch != null) ui.actions.watchScreen(id) else ui.actions.pickDisplay(id) }, Modifier.weight(if (i == 0) 1.3f else 1f), 6.dp, if (here) Glass.marker else Color(0x4D000000), line = if (here) Color.Unspecified else Color(0x52E3EDF0), selected = here) {
-                        Column(Modifier.then(if (here) Modifier.ground(Color.Transparent, CutShape(6.dp), p.accent, 2.dp) else Modifier).heightIn(min = ((if (i == 0) 6f else 4.8f)).em).padding(horizontal = 0.5f.em), Arrangement.Center, Alignment.CenterHorizontally) {
+                    Command({ if (watch != null) ui.actions.watchScreen(id) else ui.actions.pickDisplay(id) }, Modifier.weight(if (i == 0) (if (tv) 1.265f else 1.3f) else 1f), 6.dp, if (here) Glass.marker else Color(0x4D000000), line = if (here) Color.Unspecified else Color(0x52E3EDF0), selected = here) {
+                        Column(Modifier.then(if (here && !LocalInk.current) Modifier.ground(Color.Transparent, CutShape(6.dp), p.accent, 2.dp) else Modifier).then(if (tv) Modifier.height(5.4f.em) else Modifier.heightIn(min = (if (i == 0) 6f else 4.8f).em)).padding(horizontal = 0.5f.em), Arrangement.Center, Alignment.CenterHorizontally) {
                             KText(name, KnStyle.body(e, 600, 1.2f), color = ink(Glass.text), align = 0, maxLines = 1, shaded = false, fit = true)
                             if (size.isNotEmpty()) KText(size, KnStyle.mono(e * 0.84f, tracking = -0.035f), color = ink(Glass.soft), align = 0, maxLines = 1, shaded = false, fit = true)
                         }
                     }
                 }
                 if (Available.extraDisplay && watch == null) Command({}, Modifier.weight(0.9f), 6.dp) {
-                    Column(Modifier.drawBehind { drawRoundRect(Color(0x73E3EDF0), Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(6.dp.toPx()), Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) }.heightIn(min = 4.8f.em).padding(horizontal = 0.4f.em), Arrangement.Center, Alignment.CenterHorizontally) {
+                    Column(Modifier.drawBehind { drawRoundRect(Color(0x73E3EDF0), Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(6.dp.toPx()), Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) }.heightIn(min = (if (tv) 4.416f else 4.8f).em).padding(horizontal = 0.4f.em), Arrangement.Center, Alignment.CenterHorizontally) {
                         Sign(Icons.plus, 1.1f)
                         KText(t.session("displays.addADisplay"), KnStyle.body(e * 0.94f, leading = 1.2f), color = ink(Glass.soft), align = 0, wrap = Wrap.Balance, shaded = false)
                     }
@@ -415,9 +417,10 @@ internal fun ComputerPanel(ui: SessionUi) {
         if (Available.otherComputers && watch == null) {
             Heading(t.session("displays.yourOtherComputers"), Modifier.padding(top = 1f.em, bottom = 0.3f.em))
             ui.others.forEachIndexed { i, o ->
-                Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 96.dp else 60.dp).drawBehind { if (i > 0) drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.8f.em), Alignment.CenterVertically) {
-                    Two(o.first, t.session(if (o.second) "displays.online" else "displays.offline"), Modifier.weight(1f))
-                    Act(t.session(if (o.second) "displays.open" else "displays.wake"), {})
+                Row(Modifier.fillMaxWidth().heightIn(min = if (LocalTv.current) 96.dp else 60.dp).drawBehind { if (i > 0) drawRect(Glass.thin, size = Size(size.width, 1.dp.toPx())) }, Arrangement.spacedBy(0.9f.em), Alignment.CenterVertically) {
+                    fr.leslignesclaires.kybernow.ui.cristal.MiniBlock(if (tv) 70.dp else 42.dp, tint = o.tint, alive = o.on)
+                    Two(o.name, t.session(if (o.on) "displays.online" else "displays.offline"), Modifier.weight(1f))
+                    Act(t.session(if (o.on) "displays.open" else "displays.wake"), {})
                 }
             }
         }

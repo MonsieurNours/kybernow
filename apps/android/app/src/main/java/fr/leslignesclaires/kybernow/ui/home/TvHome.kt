@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
@@ -306,12 +307,7 @@ private fun TvResume(x: Title, picture: android.graphics.Bitmap?, go: () -> Unit
     TvPressable(go, modifier, 1.05f, t.link("titles.reprendre") + ", " + x.name, onLong = favorite, onFocus = onFocus) { f ->
         Box(Modifier.size(512.dp, 288.dp).tvHalo(f, p.text, 14.dp).clip(RoundedCornerShape(14.dp)).ground(Color(0xFF10151C), CutShape(0.dp))) {
             if (wide != null) Picture(wide, filter = if (off && !f) dimTitle else null)
-            Box(Modifier.fillMaxSize().drawWithContent {
-                drawRect(Brush.verticalGradient(0.34f to Color(0x0005070A), 1f to Color(0xDB05070A)))
-                drawContent()
-                val w = 1.dp.toPx()
-                drawRoundRect(Color.White.copy(alpha = 0.16f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(14.dp.toPx() - w / 2), Stroke(w))
-            }) {
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0.34f to Color(0x0005070A), 1f to Color(0xDB05070A))) }) {
                 Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 24.dp).width(82.dp).ring(8.dp), 8.dp, shaded = false)
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 128.dp, end = 20.dp, bottom = 22.dp)) {
                     val s = KnStyle.body(24f, 450, 1.35f)
