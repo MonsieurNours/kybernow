@@ -17,9 +17,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Les jeux et les apps à l'accueil : ce qui se montre, ce qui attend, ce qui s'oublie. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
 class TitlesTest {
     private fun view(launch: Boolean = true, shelf: String = "ready") = HomeTitles.of(JSONObject("""{"shelf":"$shelf","can_launch":$launch,"resume":"steam-1","titles":[
         {"id":"steam-1","name":"Épée d’Été","game":true,"source":"steam","source_text":"Steam","favourite":false,"when":"Hier","drawn":{"initials":"ÉÉ","tint":3}},
