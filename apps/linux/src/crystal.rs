@@ -11,6 +11,7 @@ use kybernow_ui::appli::{Entry, Event, Key, Machine, Mode, Order, Titles, Ui, Wo
 use kybernow_ui::cristal::{Window, set_picture};
 use kybernow_ui::textes::{tx, txv};
 use kybernow_ui::vues::accueil::{Banner, Command, State, Title};
+use kybernow_ui::vues::manette::Pad;
 use kybernow_ui::vues::parcours::{Form, View};
 use kybernow_ui::vues::Place;
 
@@ -285,6 +286,13 @@ impl Crystal {
     pub fn sync(&mut self, app: &App, session: Option<&SessionUi>, now: f64) {
         self.ui.at(now);
         self.ui.reduced = app.reduce_motion;
+        self.ui.os = app.is_os();
+        // La légende parle de la manette en main ; à la télécommande (CEC), celle des maquettes de la télé.
+        self.ui.pad = match app.layout {
+            Layout::Desktop => None,
+            Layout::Handheld => Some(app.pads.first().map_or(Pad::Deck, |p| Pad::of(&p.name, 0))).map(|p| if p == Pad::Xbox { Pad::Deck } else { p }),
+            Layout::Tv => app.pads.first().map(|p| Pad::of(&p.name, 0)),
+        };
         self.give_pictures(app);
         let w = world(app);
         let m = mark(&w);
@@ -557,6 +565,7 @@ fn page(app: &mut App, name: &str, value: &str) -> Vec<Action> {
             }
             Vec::new()
         }
+        "veille" => app.activate(Target::Setting(crate::app::Setting::OsStandby)),
         "ajouter" => app.activate(Target::AddCard),
         "rejoindre" => app.activate(Target::JoinCard),
         "compte" => if app.has_accounts() { app.account_add() } else { app.activate(Target::AccountSignIn) },

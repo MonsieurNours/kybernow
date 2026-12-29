@@ -110,9 +110,9 @@ pub enum What {
     Stroke { path: Rc<Path>, color: Rgba, stroke: Stroke },
     /// Une image déjà à sa taille, dans une forme.
     Picture { name: Rc<str>, dst: [f32; 4], shape: Rc<Path> },
-    Text { font: FontSpec, glyphs: Rc<[(u16, f32, f32)]>, color: Rgba },
+    Text { font: FontSpec, glyphs: Rc<[(u32, f32, f32)]>, color: Rgba },
     /// L'ombre d'un texte.
-    Haze { font: FontSpec, glyphs: Rc<[(u16, f32, f32)]>, color: Rgba, blur: f32 },
+    Haze { font: FontSpec, glyphs: Rc<[(u32, f32, f32)]>, color: Rgba, blur: f32 },
     /// L'ombre d'une boîte ; `hole` : ce qu'elle ne recouvre pas.
     Shadow { shape: Round, blur: f32, color: Rgba, hole: Option<Round>, inset: Option<Round> },
     /// Un verre : ce qui est déjà peint dessous, filtré. Sans fond sous l'interface (une session, le bloc), c'est la carte
@@ -877,7 +877,7 @@ impl Walk<'_> {
             let w: f32 = g.iter().map(|g| g.advance * f.size + s.spacing * k).sum();
             let mut pen = a("x") - match s.anchor { TextAlign::Left => 0.0, TextAlign::Center => w / 2.0, TextAlign::Right => w };
             let mut o = Vec::new();
-            for q in g.iter() { o.push((q.id, pen + q.x * f.size, a("y") - q.y * f.size)); pen += q.advance * f.size + s.spacing * k }
+            for q in g.iter() { o.push((q.code(), pen + q.x * f.size, a("y") - q.y * f.size)); pen += q.advance * f.size + s.spacing * k }
             if let Ink::Color(c) = s.fill { text_op(&mut own, f, o.into(), c, t) }
         }
         let kids: Vec<Id> = self.d.elements(n).collect();
@@ -969,10 +969,10 @@ impl Walk<'_> {
                         let dots;
                         let list: &[lettres::Glyph] = if p.dots { dots = lettres::shape(&style.font, false, "…"); &dots } else { &glyphs[p.glyphs.0 as usize..p.glyphs.1 as usize] };
                         for (j, g) in list.iter().enumerate() {
-                            o.push((g.id, pen + g.x * size, y - g.y * size));
+                            o.push((g.code(), pen + g.x * size, y - g.y * size));
                             pen += g.advance * size + if list.get(j + 1).is_none_or(|n| n.at != g.at) { style.spacing } else { 0.0 };
                         }
-                        let o: Rc<[(u16, f32, f32)]> = o.into();
+                        let o: Rc<[(u32, f32, f32)]> = o.into();
                         for sh in style.text_shadow.iter().rev() {
                             haze_op(out, style.font, &o, sh, t);
                         }
@@ -1117,16 +1117,16 @@ fn picture_op(out: &mut Vec<Op>, name: Rc<str>, dst: [f32; 4], shape: Rc<Path>, 
     out.push(Op { frame, sig, t, what: What::Picture { name, dst, shape } });
 }
 
-fn text_frame(f: &FontSpec, g: &[(u16, f32, f32)], t: Transform, pad: f32) -> Frame {
+fn text_frame(f: &FontSpec, g: &[(u32, f32, f32)], t: Transform, pad: f32) -> Frame {
     let (Some(a), Some(b)) = (g.first(), g.last()) else { return Frame::EMPTY };
     let m = mapped(t, [a.1 - f.size * 0.4, a.2 - f.size * 1.15, b.1 - a.1 + f.size * 2.2, f.size * 1.6]);
     Frame { x0: (m[0] - pad).floor() as i32, y0: (m[1] - pad).floor() as i32, x1: (m[0] + m[2] + pad).ceil() as i32, y1: (m[1] + m[3] + pad).ceil() as i32 }
 }
-fn text_sig(k: u8, f: &FontSpec, g: &[(u16, f32, f32)], c: Rgba) -> Sig {
+fn text_sig(k: u8, f: &FontSpec, g: &[(u32, f32, f32)], c: Rgba) -> Sig {
     g.iter().fold(Sig::new(k).f(&[f.size, f.weight, f.width, f.slant]).n(f.mono as u64).c(c), |s, g| s.n(g.0 as u64).f(&[g.1, g.2]))
 }
 
-fn text_op(out: &mut Vec<Op>, font: FontSpec, glyphs: Rc<[(u16, f32, f32)]>, color: Rgba, t: Transform) {
+fn text_op(out: &mut Vec<Op>, font: FontSpec, glyphs: Rc<[(u32, f32, f32)]>, color: Rgba, t: Transform) {
     if color.a <= 0.0 || glyphs.is_empty() {
         return;
     }
@@ -1134,11 +1134,11 @@ fn text_op(out: &mut Vec<Op>, font: FontSpec, glyphs: Rc<[(u16, f32, f32)]>, col
     out.push(Op { frame, sig, t, what: What::Text { font, glyphs, color } });
 }
 
-fn haze_op(out: &mut Vec<Op>, font: FontSpec, g: &Rc<[(u16, f32, f32)]>, s: &Shadow, t: Transform) {
+fn haze_op(out: &mut Vec<Op>, font: FontSpec, g: &Rc<[(u32, f32, f32)]>, s: &Shadow, t: Transform) {
     if s.color.a <= 0.0 || g.is_empty() {
         return;
     }
-    let glyphs: Rc<[(u16, f32, f32)]> = g.iter().map(|g| (g.0, g.1 + s.x, g.2 + s.y)).collect();
+    let glyphs: Rc<[(u32, f32, f32)]> = g.iter().map(|g| (g.0, g.1 + s.x, g.2 + s.y)).collect();
     let (frame, sig) = (text_frame(&font, &glyphs, t, s.blur * 1.5 + 1.0), text_sig(6, &font, &glyphs, s.color).f(&[s.blur]).t(t));
     out.push(Op { frame, sig, t, what: What::Haze { font, glyphs, color: s.color, blur: s.blur } });
 }
@@ -1653,7 +1653,7 @@ impl Surface {
         }
     }
 
-    fn glyphs(&mut self, font: &FontSpec, glyphs: &[(u16, f32, f32)], color: Rgba, t: Transform) {
+    fn glyphs(&mut self, font: &FontSpec, glyphs: &[(u32, f32, f32)], color: Rgba, t: Transform) {
         if t.kx != 0.0 || t.ky != 0.0 || (t.sx - t.sy).abs() > 1e-4 || t.sx <= 0.0 {
             // Tournées ou étirées : par leur contour.
             let mut pb = PathBuilder::new();

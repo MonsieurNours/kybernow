@@ -280,6 +280,8 @@ pub struct Ui {
     pub reduced: bool,
     /// La manette en main : ses boutons s'annoncent en bas. Sans elle, une télécommande.
     pub pad: Option<Pad>,
+    /// KyberNow Link OS : l'appareil entier est à l'app, il se règle et se met en veille d'ici.
+    pub os: bool,
     /// La taille de l'écran, en points.
     pub size: (f32, f32),
     pub world: World,
@@ -360,6 +362,7 @@ impl Ui {
             dark: true,
             reduced: false,
             pad: (place == Place::Deck).then_some(Pad::Deck),
+            os: false,
             size,
             world,
             mode: Mode::Home,
@@ -887,6 +890,7 @@ impl Ui {
                 "select" => self.orders.push(Order::Page { name: "rejoindre", value: String::new() }),
                 "start" => self.orders.push(Order::Page { name: "reglages", value: String::new() }),
                 "R1" => self.next_profile(true),
+                "guide" => self.orders.push(Order::Page { name: "veille", value: String::new() }),
                 _ => {}
             }
             return;
@@ -1450,7 +1454,7 @@ impl Ui {
         let body = match self.mode {
             Mode::Home => {
                 let h = self.home();
-                if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host; vue::tv(&h, self.pad.map_or_else(|| vue::tv_hints(hint), |p| manette::home(p, self.off() && self.wake != Wake::Asked, hint))) }
+                if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host; vue::tv(&h, self.pad.map_or_else(|| vue::tv_hints(hint), |p| manette::home(p, self.off() && self.wake != Wake::Asked, hint, self.os))) }
             }
             Mode::Connecting => {
                 let title = self.title.as_ref().and_then(|t| self.machine().entries().iter().find(|e| e.title.id == *t)).map(|e| e.title.name.clone());

@@ -15,6 +15,8 @@ const MARTIAN: &[u8] = include_bytes!("../../../../brand/v3/fonts/MartianMono-wd
 #[derive(Clone, Copy, Debug)]
 pub struct Glyph {
     pub id: u16,
+    /// D'une police du système : la charte n'a pas ce caractère ([`fallback`]). 0 : une des nôtres.
+    pub font: u8,
     /// Octet du texte où commence sa grappe.
     pub at: u32,
     pub advance: f32,
@@ -22,11 +24,19 @@ pub struct Glyph {
     pub y: f32,
 }
 
+impl Glyph {
+    /// La lettre et sa police, en un nombre : ce que le dessin garde.
+    pub fn code(&self) -> u32 {
+        (self.font as u32) << 16 | self.id as u32
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 struct FaceKey {
     mono: bool,
     weight: u16,
     width: u16,
+    other: u8,
 }
 
 /// Les longueurs d'une mise en forme sont en 64es d'unité : une graisse intermédiaire a des chasses fractionnaires.
@@ -81,21 +91,22 @@ const GENERATION: usize = 3000;
 
 fn key(f: &FontSpec) -> FaceKey {
     let (lo, hi, a, b) = if f.mono { (100.0, 800.0, 75.0, 112.5) } else { (100.0, 900.0, 62.0, 125.0) };
-    FaceKey { mono: f.mono, weight: f.weight.clamp(lo, hi).round() as u16, width: (f.width.clamp(a, b) * 10.0).round() as u16 }
+    FaceKey { mono: f.mono, weight: f.weight.clamp(lo, hi).round() as u16, width: (f.width.clamp(a, b) * 10.0).round() as u16, other: 0 }
 }
 
 fn face(k: FaceKey) -> Rc<Loaded> {
     if let Some(f) = STORE.with_borrow(|s| s.faces.get(&k).cloned()) {
         return f;
     }
-    let data = if k.mono { MARTIAN } else { ARCHIVO };
+    let data = match k.other { 0 if k.mono => MARTIAN, 0 => ARCHIVO, n => FOUND.with_borrow(|f| f.fonts[n as usize - 1].0) };
     let axes = [("wght", k.weight as f32), ("wdth", k.width as f32 / 10.0)];
-    let mut face = Face::parse(data, 0).expect("police de la charte illisible");
+    let index = if k.other == 0 { 0 } else { FOUND.with_borrow(|f| f.fonts[k.other as usize - 1].1) };
+    let mut face = Face::parse(data, index).expect("police de la charte illisible");
     for (tag, v) in axes {
         face.set_variation(ttf_parser::Tag::from_bytes(tag.as_bytes().try_into().unwrap()), v);
     }
     // Une police par graisse et largeur de la charte, gardée jusqu'à la fin : quelques dizaines en tout.
-    let font: &'static Font = Box::leak(Box::new(Font::new(data, 0).expect("police de la charte illisible").instance_builder().variations(axes).build()));
+    let font: &'static Font = Box::leak(Box::new(Font::new(data, index).expect("police de la charte illisible").instance_builder().variations(axes).build()));
     let em = face.units_per_em() as f32;
     let f = Rc::new(Loaded {
         em,
@@ -115,6 +126,65 @@ pub fn metrics(f: &FontSpec) -> (f32, f32) {
     let l = face(key(f));
     let g = GRID.get();
     ((l.ascent * f.size / g).round() * g, (l.descent * f.size / g).round() * g)
+}
+
+/// Les polices du système déjà ouvertes, et celle qui a chaque caractère demandé.
+#[derive(Default)]
+struct Found {
+    fonts: Vec<(&'static [u8], u32)>,
+    chars: HashMap<char, u8>,
+    /// Les fichiers pas encore ouverts, les plus complets d'abord.
+    files: Option<Vec<std::path::PathBuf>>,
+}
+
+thread_local! {
+    static FOUND: RefCell<Found> = RefCell::default();
+}
+
+/// Les polices du système, dans l'ordre où les essayer. Celles d'un Flatpak sont dans `/run/host`.
+fn system_fonts() -> Vec<std::path::PathBuf> {
+    let home = std::env::var("HOME").map(|h| format!("{h}/.local/share/fonts")).unwrap_or_default();
+    let mut todo: Vec<std::path::PathBuf> = ["/usr/share/fonts", "/run/host/fonts", "/run/host/user-fonts", "/usr/local/share/fonts", home.as_str(), "/System/Library/Fonts"].iter().filter(|d| !d.is_empty()).map(Into::into).collect();
+    let mut all = Vec::new();
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten().take(2000) {
+            let p = e.path();
+            if e.file_type().is_ok_and(|t| t.is_dir()) { todo.push(p) } else if p.extension().is_some_and(|x| ["ttf", "otf", "ttc"].iter().any(|k| x.eq_ignore_ascii_case(k))) { all.push(p) }
+        }
+    }
+    let rank = |p: &std::path::PathBuf| {
+        let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let known = ["notosans-regular", "notosans[", "dejavusans.", "notosanscjk", "notosansarabic", "notosanssymbols", "applesymbols", "apple symbols", "sfns", "liberationsans-regular"].iter().position(|k| n.contains(k)).unwrap_or(20);
+        (known, ["bold", "italic", "mono", "serif", "emoji", "condensed", "light", "thin", "black"].iter().filter(|x| n.contains(*x)).count(), n)
+    };
+    all.sort_by_key(rank);
+    all.truncate(120);
+    all
+}
+
+/// Un nom en grec, en arabe, en japonais, un signe que la charte n'a pas : la première police du système qui l'a. 0 :
+/// aucune, et la case vide de la charte se voit.
+fn fallback(c: char) -> u8 {
+    FOUND.with_borrow_mut(|f| {
+        if let Some(n) = f.chars.get(&c) {
+            return *n;
+        }
+        let owns = |d: &[u8], i: u32| Face::parse(d, i).is_ok_and(|x| x.glyph_index(c).is_some_and(|g| x.glyph_bounding_box(g).is_some()));
+        let mut n = f.fonts.iter().position(|(d, i)| owns(d, *i)).map_or(0, |i| i as u8 + 1);
+        let files = f.files.get_or_insert_with(system_fonts);
+        let mut i = 0;
+        while n == 0 && i < files.len() && f.fonts.len() < 12 {
+            if let Some(d) = std::fs::read(&files[i]).ok().filter(|d| owns(d, 0)) {
+                files.remove(i);
+                f.fonts.push((Box::leak(d.into_boxed_slice()), 0));
+                n = f.fonts.len() as u8;
+            } else {
+                i += 1;
+            }
+        }
+        f.chars.insert(c, n);
+        n
+    })
 }
 
 thread_local! {
@@ -161,22 +231,43 @@ pub fn shape(f: &FontSpec, apart: bool, text: &str) -> Rc<[Glyph]> {
     // navigateur, et vaut une espace resserrée.
     const THIN: char = '\u{202F}';
     let mut g: Vec<Glyph> = Vec::new();
-    let mut at = 0;
-    for (i, part) in text.split(THIN).enumerate() {
-        if i > 0 {
-            let id = l.face.glyph_index(' ').unwrap_or_default();
-            g.push(Glyph { id: id.0, at: at as u32, advance: l.shaper.glyph_h_advance(harfrust::GlyphId::new(id.0 as u32)) as f32 / em * if f.mono { 1.0 } else { 0.6 }, x: 0.0, y: 0.0 });
-            at += THIN.len_utf8();
+    let mut run = |from: usize, to: usize, font: u8| {
+        if from == to {
+            return;
         }
+        let o = if font == 0 { l.clone() } else { face(FaceKey { other: font, ..k.0 }) };
+        let em = o.em * FINE as f32;
         let mut b = Buffer::new();
-        for (i, c) in part.char_indices() {
-            b.push(c as u32, (at + i) as u32);
+        for (i, c) in text[from..to].char_indices() {
+            b.push(c as u32, (from + i) as u32);
         }
         b.guess_segment_properties();
-        if harfrust::shape(&l.shaper, &mut b, ShapeOptions::new().features(&features)).is_ok() {
-            g.extend(b.glyph_infos().iter().zip(b.glyph_positions()).map(|(i, p)| Glyph { id: i.glyph_id as u16, at: i.cluster, advance: p.x_advance as f32 / em, x: p.x_offset as f32 / em, y: p.y_offset as f32 / em }));
+        if harfrust::shape(&o.shaper, &mut b, ShapeOptions::new().features(&features)).is_ok() {
+            g.extend(b.glyph_infos().iter().zip(b.glyph_positions()).map(|(i, p)| Glyph { id: i.glyph_id as u16, font, at: i.cluster, advance: p.x_advance as f32 / em, x: p.x_offset as f32 / em, y: p.y_offset as f32 / em }));
         }
-        at += part.len();
+    };
+    let (mut from, mut font) = (0, 0);
+    let mut thin = Vec::new();
+    for (i, c) in text.char_indices() {
+        if c == THIN {
+            run(from, i, font);
+            (from, font) = (i + THIN.len_utf8(), 0);
+            thin.push(i as u32);
+            continue;
+        }
+        // Une espace, un accent posé à part suivent la police d'avant.
+        let f = if c.is_ascii() || l.face.glyph_index(c).is_some() { if c == ' ' { font } else { 0 } } else { fallback(c) };
+        if f != font {
+            run(from, i, font);
+            (from, font) = (i, f);
+        }
+    }
+    run(from, text.len(), font);
+    if !thin.is_empty() {
+        let id = l.face.glyph_index(' ').unwrap_or_default();
+        let advance = l.shaper.glyph_h_advance(harfrust::GlyphId::new(id.0 as u32)) as f32 / em * if f.mono { 1.0 } else { 0.6 };
+        g.extend(thin.into_iter().map(|at| Glyph { id: id.0, font: 0, at, advance, x: 0.0, y: 0.0 }));
+        g.sort_by_key(|g| g.at);
     }
     let g: Rc<[Glyph]> = g.into();
     STORE.with_borrow_mut(|s| {
@@ -189,8 +280,9 @@ pub fn shape(f: &FontSpec, apart: bool, text: &str) -> Rc<[Glyph]> {
 }
 
 /// Le dessin d'une lettre, commencé à `part` quarts de pixel.
-pub fn bitmap(f: &FontSpec, glyph: u16, part: u8) -> Rc<Bitmap> {
-    let k = BitmapKey { face: key(f), glyph, size: f.size.to_bits(), part, slant: (f.slant * 10.0) as i16 };
+pub fn bitmap(f: &FontSpec, code: u32, part: u8) -> Rc<Bitmap> {
+    let glyph = code as u16;
+    let k = BitmapKey { face: FaceKey { other: (code >> 16) as u8, ..key(f) }, glyph, size: f.size.to_bits(), part, slant: (f.slant * 10.0) as i16 };
     if let Some(b) = STORE.with_borrow_mut(|s| {
         s.bitmaps.get(&k).cloned().or_else(|| {
             let b = s.old_bitmaps.remove(&k)?;
@@ -214,8 +306,8 @@ pub fn bitmap(f: &FontSpec, glyph: u16, part: u8) -> Rc<Bitmap> {
 }
 
 /// Le contour d'une lettre en segments, y vers le bas, la ligne de base à zéro.
-pub fn outline(f: &FontSpec, glyph: u16) -> Vec<[f32; 4]> {
-    let l = face(key(f));
+pub fn outline(f: &FontSpec, code: u32) -> Vec<[f32; 4]> {
+    let (l, glyph) = (face(FaceKey { other: (code >> 16) as u8, ..key(f) }), code as u16);
     let mut o = Outline { k: f.size / l.em, lean: f.slant.abs().to_radians().tan(), ..Outline::default() };
     l.face.outline_glyph(GlyphId(glyph), &mut o);
     o.lines
@@ -372,5 +464,17 @@ mod tests {
         assert!(w(&FontSpec { width: 125.0, ..F }, "KyberNow") > 1.15 * w(&F, "KyberNow"));
         assert!((w(&F, "111") - w(&F, "888")).abs() < 0.01);
         assert_eq!(metrics(&F), (14.0, 3.0));
+    }
+
+    #[test]
+    fn un_nom_d_un_autre_alphabet_prend_une_police_du_systeme() {
+        let f = FontSpec { mono: false, size: 20.0, weight: 400.0, width: 100.0, slant: 0.0, tabular: false };
+        let g = shape(&f, false, "PC 居間 α!");
+        assert_eq!((g[0].font, g.last().unwrap().font), (0, 0), "le latin garde la charte");
+        // Sans aucune police du système (une compilation dans un conteneur), la case vide de la charte reste.
+        if let Some(k) = g.iter().find(|g| g.font != 0) {
+            assert!(k.advance > 0.3 && bitmap(&f, k.code(), 0).w > 4, "{k:?}");
+        }
+        assert!(g.windows(2).all(|w| w[0].at <= w[1].at));
     }
 }

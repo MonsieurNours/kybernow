@@ -43,6 +43,7 @@ pub enum Button {
     Sides,
     Start,
     Select,
+    Guide,
 }
 
 fn sign(d: &str) -> Html {
@@ -64,6 +65,9 @@ fn glyphs(p: Pad, b: Button) -> Vec<Html> {
         Button::Sides => match p { Pad::Xbox => vec![t("LB"), t("RB")], Pad::Switch => vec![t("L"), t("R")], _ => vec![t("L1"), t("R1")] },
         Button::Start if p == Pad::Switch => vec![t("+")],
         Button::Start => vec![sign("M5 7.500h14M5 12h14M5 16.500h14")],
+        Button::Guide if ps => vec![t("PS")],
+        Button::Guide if p == Pad::Deck => vec![t("…")],
+        Button::Guide => vec![sign("M12 4v7.500M7.500 6.700a7 7 0 1 0 9 0")],
         Button::Select if ps => vec![t("Create")],
         Button::Select if p == Pad::Switch => vec![t("−")],
         Button::Select => vec![sign("M4.500 4.500h10v10h-10zM9.500 17.500v2h10v-10h-2")],
@@ -88,17 +92,24 @@ pub fn legend(p: Pad, l: &[Hint]) -> Html {
         .map(|h| {
             let round = matches!(h.button, Button::A | Button::B | Button::X | Button::Y);
             let k: Vec<Html> = glyphs(p, h.button).into_iter().map(|g| html!("<kbd class=\"lg-k {}\">{}</kbd>", if round { "rond" } else { "" }, g)).collect();
-            let v = match h.button { Button::A => "A", Button::B => "B", Button::X => "X", Button::Y => "Y", Button::Sides => "R1", Button::Start => "start", Button::Select => "select" };
+            let v = match h.button { Button::A => "A", Button::B => "B", Button::X => "X", Button::Y => "Y", Button::Sides => "R1", Button::Start => "start", Button::Select => "select", Button::Guide => "guide" };
             html!("<button tabindex=\"-1\" class=\"lg-b {} {}\" data-a=\"lg\" data-v=\"{}\">{}<span>{}</span></button>", if h.end { "fin" } else { "" }, if h.long { "lg-mt" } else { "" }, v, k, h.text)
         })
         .collect();
     html!("<div class=\"lg\"><div class=\"lg-l\" role=\"group\" aria-label=\"{}\">{}</div></div>", tx("linkos.legend.yourControllersButtons"), items)
 }
 
-/// Celle de l'accueil. `off` : l'ordinateur est éteint ; `title` : un titre a le foyer.
-pub fn home(p: Pad, off: bool, title: bool) -> Html {
-    let mut l = vec![hint(Button::A, if off { "wake" } else { "connect" }), hint(Button::Y, "yourComputer"), hint(Button::X, "add"), hint(Button::Select, "code"), hint(Button::Sides, "profile")];
+/// Celle de l'accueil. `off` : l'ordinateur est éteint ; `title` : un titre a le foyer ; `os` : KyberNow Link OS, qui se met
+/// en veille.
+pub fn home(p: Pad, off: bool, title: bool, os: bool) -> Html {
+    let mut l = vec![hint(Button::A, if off { "wake" } else { "connect" }), hint(Button::Y, "yourComputer"), hint(Button::X, "add")];
+    if !os { l.push(hint(Button::Select, "code")) }
+    l.push(hint(Button::Sides, "profile"));
     if title { l.push(Hint { long: true, ..hint(Button::A, "holdFavourite") }) }
-    l.push(Hint { end: true, ..hint(Button::Start, "appSettings") });
+    if os {
+        l.extend([Hint { end: true, ..hint(Button::Guide, "standby") }, hint(Button::Start, "boxSettings")]);
+    } else {
+        l.push(Hint { end: true, ..hint(Button::Start, "appSettings") });
+    }
     legend(p, &l)
 }

@@ -1452,6 +1452,9 @@ pub fn run(args: &[String]) {
         // la barre se voit : il ne change pas, on ne le redessine ni ne le renvoie à chaque
         // seconde, et seul son bandeau se pose sur l'image.
         let active = app.active_id();
+        if dirty && wins.list.iter().any(|w| w.front.as_ref().is_some_and(|f| f.on)) {
+            app.pads = pads.infos();
+        }
         asked.extend(front_step(&mut app, &lives, &mut wins, &mut dirty));
         let covered = crate::crystal::covered(&app);
         let views: Vec<(ui::View, bool, bool)> = wins

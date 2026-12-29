@@ -25,8 +25,9 @@ Both apps show the mock-ups of `docs/refonte-0.90/cristal` **from their own styl
 
 | Module | Contents |
 |---|---|
-| `cristal` | The visual base, in pure Rust: a subset of CSS (`css`, `style`), layout (`mise`: flex, grid, blocks, with `taffy`), the letters of the brand's variable fonts (`lettres`, `lignes`, with `rustybuzz`), pixel drawing the way Chrome does it (`peint`, `aire`, with `tiny-skia`), motion (`anime`, computed by `kybernow_rules::motion`), and `fenetre`: focus, pointer, scrolling, frames to redraw. The rules found in Chrome are commented where they apply |
+| `cristal` | The visual base, in pure Rust: a subset of CSS (`css`, `style`), layout (`mise`: flex, grid, blocks, with `taffy`), the letters of the brand's variable fonts (`lettres`, `lignes`, with `harfrust`, and a system font for scripts the brand font lacks), pixel drawing the way Chrome does it (`peint`, `aire`, with `tiny-skia`), motion (`anime`, computed by `kybernow_rules::motion`), and `fenetre`: focus, pointer, scrolling, frames to redraw. The rules found in Chrome are commented where they apply |
 | `vues` | The screens: pure functions, from what is read to a template (`html!`, which always escapes) made of the mock-ups' elements and classes. `dispo` is **the only place** that says which features are available: when `false`, the showcase shows them, the app never does |
+| `vues::parcours`, `vues::manette` | The journeys (adding, failures, ends of a share, account): `Ui::show_step`, `Ui::failed`, typed text in `Form`; the button legend for the controller in hand |
 | `appli` | The app on screen: `World` (what the app knows), `Ui` (what is shown, every gesture, the surfaces, the block and the dive through `kybernow_rules::block`), `Order` (what is asked of the device layer). Mouse, keyboard, remote and controller all go through `Event` |
 | `textes` | The texts, read from `apps/core/src/i18n/ecrans`: `tx("link.home.connect")` |
 | `vitrine` | `vitrine` feature, never shipped: the bench catalogue's gestures played on the real screens, on a simulated clock, with the block drawn off screen |
@@ -35,6 +36,8 @@ Both apps show the mock-ups of `docs/refonte-0.90/cristal` **from their own styl
 - **One more screen**: a function in `vues`, its state in `appli`, then `node tests/maquettes/banc.mjs essaie linux '<screen>'`. `cargo run --release -p kybernow-ui --features vitrine --example vitrine -- <list.json>` is faster while working.
 - **The engine itself** is checked without an app: `outils/dom.mjs` takes each mock-up's tree out of Chrome, `--example maquettes` draws it again, `--example loupe` compares closely. `--example cout` measures every frame of a gesture.
 - **Cost**: at rest, nothing is computed; only the frames that change are redrawn. A device that cannot keep up (over 45 ms per frame, four times in a row) goes without motion, and the final screen comes at once. The block is drawn by the graphics card (`apps/block`).
+- **In an app**: `apps/linux/src/crystal.rs` shows how. On every turn: `Ui::set_world` if anything changed, `connecting`, `stage`, `first_image`, `failed` or `session_over` depending on the session, then the orders. What the mockups do not show goes through `Machine::commands`, `problem`, `banner` and `door`. `apps/linux/src/device/crystal.rs`: the texture whose changed rectangles alone are sent again, the block between the video and the interface.
+- **Any size**: the mockups grow as a whole; the room left over is shared around the content (`appli::bloc::margin`).
 - **Pictures**: the brand's are in the binary (`images`); everything else goes by name, with `images::install` at startup and `cristal::set_picture`.
 
 Tests: `cargo test -p kybernow-ui` (and `--features core`).

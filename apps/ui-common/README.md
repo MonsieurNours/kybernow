@@ -25,8 +25,9 @@ Les deux apps montrent les maquettes de `docs/refonte-0.90/cristal` **à partir 
 
 | Module | Contenu |
 |---|---|
-| `cristal` | Le socle visuel, en Rust pur : un sous-ensemble de CSS (`css`, `style`), la mise en page (`mise` : flex, grille, blocs, avec `taffy`), les lettres des polices variables de la charte (`lettres`, `lignes`, avec `rustybuzz`), le dessin au pixel comme Chrome (`peint`, `aire`, avec `tiny-skia`), le mouvement (`anime`, calcul de `kybernow_rules::motion`), et `fenetre` : foyer, pointeur, défilement, cadres à redessiner. Règles et cas retrouvés dans Chrome en commentaire à leur place |
+| `cristal` | Le socle visuel, en Rust pur : un sous-ensemble de CSS (`css`, `style`), la mise en page (`mise` : flex, grille, blocs, avec `taffy`), les lettres des polices variables de la charte (`lettres`, `lignes`, avec `harfrust`, et une police du système pour les alphabets que la charte n'a pas), le dessin au pixel comme Chrome (`peint`, `aire`, avec `tiny-skia`), le mouvement (`anime`, calcul de `kybernow_rules::motion`), et `fenetre` : foyer, pointeur, défilement, cadres à redessiner. Règles et cas retrouvés dans Chrome en commentaire à leur place |
 | `vues` | Les écrans : des fonctions pures, de ce qui se lit à un gabarit (`html!`, qui échappe toujours) fait des éléments et des classes des maquettes. `dispo` est **le seul endroit** qui dit quelles fonctions sont disponibles : à `false`, la vitrine les montre, l'app jamais |
+| `vues::parcours`, `vues::manette` | Les parcours (ajout, échecs, fins d'un partage, compte) : `Ui::show_step`, `Ui::failed`, ce qui se tape dans `Form` ; la légende des boutons de la manette en main |
 | `appli` | L'app à l'écran : `World` (ce que l'app sait), `Ui` (ce qui est montré, chaque geste, les surfaces, le bloc et la plongée par `kybernow_rules::block`), `Order` (ce qui est demandé à la couche appareil). La souris, le clavier, la télécommande et la manette passent par `Event` |
 | `textes` | Les textes, lus dans `apps/core/src/i18n/ecrans` : `tx("link.home.connect")` |
 | `vitrine` | Fonctionnalité `vitrine`, jamais livrée : les gestes du catalogue du banc joués sur les vrais écrans, à une horloge simulée, avec le bloc dessiné hors écran |
@@ -35,6 +36,8 @@ Les deux apps montrent les maquettes de `docs/refonte-0.90/cristal` **à partir 
 - **Un écran de plus** : une fonction dans `vues`, son état dans `appli`, puis `node tests/maquettes/banc.mjs essaie linux '<écran>'`. `cargo run --release -p kybernow-ui --features vitrine --example vitrine -- <liste.json>` va plus vite pendant le travail.
 - **Le moteur lui-même** se vérifie sans app : `outils/dom.mjs` sort l'arbre de chaque maquette de Chrome, `--example maquettes` le redessine, `--example loupe` compare de près. `--example cout` mesure chaque image d'un geste.
 - **Coût** : au repos, rien n'est calculé ; seuls les cadres qui changent sont redessinés. Un appareil qui ne suit pas (plus de 45 ms par image, quatre fois de suite) se passe de mouvement, l'écran d'arrivée vient tout de suite. Le bloc, lui, est dessiné par la carte graphique (`apps/block`).
+- **Dans une app** : `apps/linux/src/crystal.rs` montre comment faire. À chaque tour : `Ui::set_world` si quelque chose a changé, `connecting`, `stage`, `first_image`, `failed` ou `session_over` selon la session, puis les ordres. Ce que les maquettes ne montrent pas passe par `Machine::commands`, `problem`, `banner` et `door`. `apps/linux/src/device/crystal.rs` : la texture dont seuls les cadres changés repartent, le bloc entre la vidéo et l'interface.
+- **Toutes les tailles** : les maquettes grandissent d'un bloc ; ce qui reste de place se partage autour du contenu (`appli::bloc::margin`).
 - **Images** : la charte est dans le binaire (`images`) ; tout le reste par son nom, avec `images::install` au démarrage et `cristal::set_picture`.
 
 Essais : `cargo test -p kybernow-ui` (et `--features core`).
