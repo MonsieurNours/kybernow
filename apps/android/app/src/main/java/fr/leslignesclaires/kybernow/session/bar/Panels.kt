@@ -246,6 +246,7 @@ internal fun SoundPanel(ui: SessionUi) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ControlsPanel(ui: SessionUi) {
+    val trial by ui.state.trial.collectAsState()
     val t = texts()
     val tv = LocalTv.current
     val allowed = ui.keyboardMouseAllowed()
@@ -281,6 +282,8 @@ internal fun ControlsPanel(ui: SessionUi) {
             }
             FlowRow(Modifier.padding(top = 1f.em), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.5f.em)) {
                 if (tv && allowed && ui.console == null) Act(t.session("tvMouse.typeText"), { ui.typing = true }, icon = Icons.texte)
+                // Un APK d'essai seulement : le réglage suivant, dit par le bouton.
+                trial?.let { Act(stringResource(R.string.stats_row_trial) + " : " + stringResource(it.label), { ui.actions.nextTrial() }) }
                 if (ui.shortcutTexts != null && (tv || ui.keyboardPlugged || ui.padPlugged)) Act(t.session("common.shortcuts"), { ui.actions.openShortcuts() }, icon = Signs.help)
             }
         }

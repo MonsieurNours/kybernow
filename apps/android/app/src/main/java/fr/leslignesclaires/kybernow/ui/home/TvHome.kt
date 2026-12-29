@@ -109,6 +109,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
         block?.view?.lean(if (onMain) -13 / 9.0 else 0.0, if (onMain) -2 / 9.0 else 0.0)
     }
     block?.nameTop = if (roomy) 300f else 190f
+    block?.nameStart = if (roomy) 830f else 706f
     fun mark(want: TvFocus, i: Int = 0) = if (focus == want && focusAt == i) Modifier.focusRequester(target) else Modifier
 
     Box(modifier.fillMaxSize()) {

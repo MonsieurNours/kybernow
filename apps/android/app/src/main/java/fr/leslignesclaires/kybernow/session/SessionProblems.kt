@@ -19,21 +19,30 @@ import fr.leslignesclaires.kybernow.ui.cristal.Who
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 
 /** Ce qu'une page d'échec propose, une fois l'ordinateur interrogé. */
-enum class Diagnosis { UNKNOWN, SILENT, ASLEEP, PASSWORD, REINSTALLED }
+enum class Diagnosis { UNKNOWN, SILENT, ASLEEP, PASSWORD, REINSTALLED, OFFLINE, AWAY, REMOTE_OFF }
 
-/** Pourquoi la session n'est pas là, d'après la réponse de l'ordinateur juste après l'échec. [wakes] : on sait le réveiller. */
-fun diagnose(reply: Reply<HostInfo>, wakes: Boolean): Diagnosis = when (reply) {
+/**
+ * Pourquoi la session n'est pas là, d'après la réponse de l'ordinateur juste après l'échec. [wakes] : on sait le
+ * réveiller ; [online] : cet appareil est relié à un réseau ; [local] : l'ordinateur n'est joignable que sur son réseau, et
+ * aucun compte n'y changerait rien. Une réponse qu'on ne connaît pas garde la phrase du cœur.
+ */
+fun diagnose(reply: Reply<HostInfo>, wakes: Boolean, online: Boolean = true, local: Boolean = false): Diagnosis = when (reply) {
     is Reply.Ok -> Diagnosis.UNKNOWN
     is Reply.Failed -> when {
+        !online -> Diagnosis.OFFLINE
         reply.unauthorized -> Diagnosis.PASSWORD
         reply.certificateChanged -> Diagnosis.REINSTALLED
-        wakes -> Diagnosis.ASLEEP
-        else -> Diagnosis.SILENT
+        reply.code == RelayFailure.ACCESS_OFF.code -> Diagnosis.REMOTE_OFF
+        reply.code == RelayFailure.STATION_OFFLINE.code || reply.code == UNREACHABLE -> if (wakes) Diagnosis.ASLEEP else if (local) Diagnosis.AWAY else Diagnosis.SILENT
+        else -> Diagnosis.UNKNOWN
     }
 }
 
+/** Personne n'a répondu à cette adresse (docs du pont, `Reply`). */
+private const val UNREACHABLE = 1
+
 /** Ce que la page demande à l'activité. */
-class ProblemActions(val home: () -> Unit, val again: () -> Unit, val join: () -> Unit = {}, val password: () -> Unit = {}, val compare: () -> Unit = {}, val wake: () -> Unit = {})
+class ProblemActions(val home: () -> Unit, val again: () -> Unit, val join: () -> Unit = {}, val password: () -> Unit = {}, val compare: () -> Unit = {}, val wake: () -> Unit = {}, val account: () -> Unit = {})
 
 /** L'état de la page d'échec : [diagnosis] arrive après la réponse de l'ordinateur. */
 class ProblemState { var diagnosis by mutableStateOf(Diagnosis.UNKNOWN); var restarted = false }
@@ -56,9 +65,13 @@ fun sessionProblem(ui: SessionUi, e: Ended, s: ProblemState, a: ProblemActions):
     if (ui.guest) return p.failed(stringResource(if (seen) R.string.session_ended_title else R.string.session_failed), reason, null)
     if (e.error == Core.relayErrorText(RelayFailure.ACCESS_OFF.code, name)) return p.remoteOff()
     if (seen) return p.stopped(reason, a.again)
-    if (s.restarted) return p.noPicture(a.again)
+    // Relancée sans succès : la raison du cœur d'abord (un format que cet appareil n'affiche pas ne se répare pas sur l'ordinateur).
+    if (s.restarted) return if (reason.isBlank()) p.noPicture(a.again) else p.failed(t.link("errors.noPicture.title"), reason, a.again)
     return when (s.diagnosis) {
         Diagnosis.SILENT -> p.silent(a.again)
+        Diagnosis.OFFLINE -> p.offline(a.again)
+        Diagnosis.AWAY -> p.away(a.account)
+        Diagnosis.REMOTE_OFF -> p.remoteOff()
         Diagnosis.ASLEEP -> p.asleep(a.wake)
         Diagnosis.PASSWORD -> Problem(Who(name), t.link("errors.password.title"), t.link("start.passwordChanged.noLongerAcceptsTheOne", "n" to name), acts = listOf(JourneyAct(t.link("errors.password.action"), Kind.Primary, go = a.password), JourneyAct(t.link("start.common.backToHome"), go = a.home)))
         Diagnosis.REINSTALLED -> Problem(Who(name), t.link("start.reinstalled.thisDeviceNoLongerRecognises", "n" to name), t.link("start.reinstalled.thatsNormalIfYouReinstalled"), acts = listOf(JourneyAct(t.link("start.reinstalled.compareBeforeAndNow"), Kind.Primary, go = a.compare), JourneyAct(t.link("start.common.backToHome"), go = a.home)))

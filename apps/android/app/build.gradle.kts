@@ -161,7 +161,7 @@ dependencies {
 }
 
 // Sans libkybernow.so l'app s'installe mais meurt au lancement
-// (UnsatisfiedLinkError) : on refuse de construire.
+// (UnsatisfiedLinkError) : on refuse d'assembler un APK. Compiler et lancer les essais JVM (la CI) n'en a pas besoin.
 val checkNativeLibrary by tasks.registering {
     val jniLibs = layout.projectDirectory.dir("src/main/jniLibs")
     doLast {
@@ -175,7 +175,7 @@ val checkNativeLibrary by tasks.registering {
         logger.lifecycle("libkybernow.so : ${found.sorted().joinToString(", ")}")
     }
 }
-tasks.named("preBuild") { dependsOn(checkNativeLibrary) }
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") && "Test" !in it.name }.configureEach { dependsOn(checkNativeLibrary) }
 
 roborazzi {
     outputDir.set(file("screenshots"))

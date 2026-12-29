@@ -71,6 +71,7 @@ import fr.leslignesclaires.kybernow.session.Capsule
 import fr.leslignesclaires.kybernow.session.SessionUi
 import fr.leslignesclaires.kybernow.session.lendTimeText
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.Available
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.KText
 import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
@@ -178,7 +179,9 @@ private fun shareState(ui: SessionUi): Pair<String, Boolean> {
 private fun groups(ui: SessionUi): List<Panel> {
     val role by ui.state.shareRole.collectAsState()
     return buildList {
-        if (ui.console == null) add(Panel.PICTURE)
+        // Un ami n'a que le HDR et la définition à remettre ; sans l'un ni l'autre, rien à ouvrir.
+        val offer by ui.state.restoreOffer.collectAsState()
+        if (ui.console == null && (ui.guest || ui.settings != null || ui.hdrState.shown || offer != null)) add(Panel.PICTURE)
         add(Panel.SOUND)
         if (!ui.guest || role.keyboardMouse || role.pads) add(Panel.CONTROLS)
         if (!ui.guest && !ui.borrower && ui.console == null) add(Panel.SHARE)
@@ -211,7 +214,12 @@ private fun PanelBody(ui: SessionUi, p: Panel) = when (p) {
     Panel.SHARE -> SharingPanel(ui)
 }
 
-private fun hasComputer(ui: SessionUi) = ui.console == null && (!ui.guest || ui.watch != null)
+/** Le panneau de l'ordinateur a quelque chose à montrer : ses écrans, à son propriétaire ou à qui regarde avec son compte. */
+@Composable
+internal fun hasComputer(ui: SessionUi): Boolean {
+    val displays by ui.state.displays.collectAsState()
+    return ui.console == null && !ui.borrower && if (ui.guest) ui.watch?.screens?.isNotEmpty() == true else displays.isNotEmpty() || Available.handoff || Available.otherComputers
+}
 
 // Au toucher : le tiroir
 

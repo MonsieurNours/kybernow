@@ -32,12 +32,14 @@ class HomeBlock internal constructor(val view: CrystalBlockView, private val sca
     private var shownPicture: Bitmap? = null
     /** Le haut du nom, sous le bloc, en points : les étapes de la connexion y prennent sa place. */
     var nameTop = 0f
+    /** À la télé, le bord gauche de sa colonne : il dépend de ce que l'accueil montre. */
+    var nameStart = 0f
 
     /** Ce que la session reprend : le même bloc, au même endroit. */
     fun handover(): Handover? {
         val p = place ?: return null
         val i = item ?: return null
-        return Handover(p.scaled(), i.tint, shownPicture, i.console, nameTop)
+        return Handover(p.scaled(), i.tint, shownPicture, i.console, nameTop, nameStart)
     }
 
     /** Au retour d'une session : la dernière image est là, le trait s'éteint. */

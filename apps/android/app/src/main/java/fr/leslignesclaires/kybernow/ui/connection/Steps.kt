@@ -99,10 +99,11 @@ private fun StepList(c: Connecting, look: StepsLook, modifier: Modifier = Modifi
 
 /**
  * L'écran d'une connexion. [inPlace] : parti de l'accueil au téléphone ou à la télé, le bloc reste où il est et les
- * étapes prennent la place du nom et des boutons ; sinon, la page des parcours. [y] : le haut du nom, sous le bloc.
+ * étapes prennent la place du nom et des boutons ; sinon, la page des parcours. [y] : le haut du nom, sous le bloc ; [x], à la
+ * télé : le bord de sa colonne, celui de l'accueil.
  */
 @Composable
-fun ConnectionScreen(c: Connecting, form: Form, cancel: () -> Unit, modifier: Modifier = Modifier, inPlace: Boolean = true, y: Dp = 424.dp, top: Dp = 0.dp, bottom: Dp = 0.dp, start: Dp = 0.dp, width: Dp = 0.dp) {
+fun ConnectionScreen(c: Connecting, form: Form, cancel: () -> Unit, modifier: Modifier = Modifier, inPlace: Boolean = true, y: Dp = 424.dp, x: Dp = 706.dp, top: Dp = 0.dp, bottom: Dp = 0.dp, start: Dp = 0.dp, width: Dp = 0.dp) {
     val t = texts()
     val p = LocalCristal.current
     val stop = t.link("connection.cancel")
@@ -115,7 +116,7 @@ fun ConnectionScreen(c: Connecting, form: Form, cancel: () -> Unit, modifier: Mo
     if (inPlace && form == Form.Tv) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-        return Column(modifier.fillMaxSize().padding(start = 706.dp, end = 96.dp, top = y)) {
+        return Column(modifier.fillMaxSize().padding(start = x, end = 96.dp, top = y)) {
             KText(c.name, KnStyle.title(84f, 1f, -0.032f), Modifier.padding(top = 14.dp).offset(x = (-2.5).dp), wrap = Wrap.Balance, title = true, maxLines = 2)
             if (c.detail.isNotEmpty()) KText(c.detail, KnStyle.body(30f), Modifier.padding(top = 14.dp), p.textSecond, maxLines = 1)
             StepList(c, StepsLook.Tv, Modifier.padding(top = 34.dp, bottom = 24.5.dp))

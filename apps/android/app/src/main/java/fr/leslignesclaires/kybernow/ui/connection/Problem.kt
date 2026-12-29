@@ -19,6 +19,9 @@ import fr.leslignesclaires.kybernow.ui.cristal.texts
 /** Une connexion qui n'aboutit pas, ou une session qui s'arrête : ce qui se passe, et quoi faire. */
 @Immutable data class Problem(val who: Who, val title: String, val lead: String = "", val checks: List<String> = emptyList(), val acts: List<JourneyAct>, val journal: Boolean = false)
 
+/** Un nom du moteur entre parenthèses (« ControlPlaneTimeout ») : il va au journal, il n'explique rien à personne. */
+private val CODE = Regex("""\((?:[A-Z][a-z0-9]+){2,}""")
+
 /** Les pages d'échec, mot pour mot celles des maquettes. [home] : « Revenir à l'accueil ». */
 class Problems(private val t: Texts, private val name: String, private val home: () -> Unit) {
     private fun s(k: String, vararg v: Pair<String, String>) = t.link("start.$k", *v)
@@ -53,7 +56,7 @@ class Problems(private val t: Texts, private val name: String, private val home:
     fun offline(again: () -> Unit) = Problem(who, t.link("errors.network.title"), t.link("errors.network.text"), acts = listOf(main(s("common.tryAgain"), go = again), back))
 
     /** La session s'est arrêtée après l'image. [reason] : ce que le cœur en dit. */
-    fun stopped(reason: String, again: () -> Unit) = Problem(who, s("sessionStopped.theSessionStopped"), reason.ifEmpty { s("sessionStopped.hasntAnsweredFor20Seconds", "n" to name) }, acts = listOf(main(s("sessionStopped.resume"), go = again), back), journal = true)
+    fun stopped(reason: String, again: () -> Unit) = Problem(who, s("sessionStopped.theSessionStopped"), reason.takeIf { it.isNotEmpty() && !CODE.containsMatchIn(it) } ?: s("sessionStopped.hasntAnsweredFor20Seconds", "n" to name), acts = listOf(main(s("sessionStopped.resume"), go = again), back), journal = true)
 
     /** Un échec dont le cœur dit la raison lui-même. */
     fun failed(title: String, reason: String, again: (() -> Unit)?) = Problem(who, title, reason, acts = listOfNotNull(again?.let { main(s("common.tryAgain"), go = it) }, back), journal = true)

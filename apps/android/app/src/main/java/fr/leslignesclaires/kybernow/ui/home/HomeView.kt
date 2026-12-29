@@ -75,10 +75,13 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 StageActions(
                     go = { i -> stage.items.getOrNull(i)?.let { actions.select(it.id) } },
                     profile = { i -> state.hosts.firstOrNull { it.id == item.id }?.let { h -> if (i == CUSTOM) actions.hostSettings(h) else actions.setProfile(h.id, HOME_PROFILES[i]) } },
-                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.add, more = { menu = "ordinateur" },
+                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = if (state.accounts.size > 1) "comptes" else "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.add, more = { menu = "ordinateur" },
                 )
             }
-            val banner: (@Composable () -> Unit)? = stage.banner?.let { b -> { BannerView(b, form) } }
+            val banner: (@Composable () -> Unit)? = stage.banner?.takeIf {
+                // Un téléphone couché n'a pas la hauteur : l'invitation au compte attend qu'il soit debout, son bouton reste en haut.
+                form != Form.PhoneLand || it.look != Banner.Look.Account
+            }?.let { b -> { BannerView(b, form) } }
             when (form) {
                 Form.Phone -> PhoneHome(stage.items, stage.at, a, bars, block, banner = banner)
                 Form.Tv -> TvHome(stage.items, stage.at, a, block, banner = banner)
@@ -96,7 +99,14 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
     password: BorrowedComputer?, setPassword: (BorrowedComputer?) -> Unit, removing: BorrowedComputer?, setRemoving: (BorrowedComputer?) -> Unit,
 ) {
     val t = texts()
-    val account = state.accounts.firstOrNull()
+    // Plusieurs comptes : d'abord lequel, puis ce qu'on en fait.
+    var chosen by remember { mutableStateOf("") }
+    val account = state.accounts.firstOrNull { it.key == chosen } ?: state.accounts.firstOrNull()
+    ActionMenu(
+        menu == "comptes" && state.accounts.isNotEmpty(), t.settings("tv.comptes.0"), "comptes",
+        state.accounts.map { x -> MenuEntry(if (state.accounts.count { it.displayName == x.displayName } > 1) x.displayName + " · " + x.relayLabel else x.displayName, Icons.accounts) { chosen = x.key; setMenu("compte") } },
+        form, { setMenu("") }, bottom = bars.bottom,
+    )
     ActionMenu(
         menu == "compte" && account != null, t.link("home.accountMenu.manage"), "compte",
         if (account == null) emptyList() else listOf(

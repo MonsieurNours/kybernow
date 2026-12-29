@@ -363,7 +363,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         SessionSurface.frameRate(s, refresh)
         PsNative.setSurface(handle, s, refresh)
         PadTimes.readAtOnce(surfaceView)
-        surfaceView.requestFocus()
+        if (stage.done && !ui.covering) surfaceView.requestFocus()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}

@@ -50,7 +50,10 @@ Where the items of the old bar and the old TV menu went:
 
 | Before | Now |
 | --- | --- |
-| Back gesture, L1 + R1 + Start + Select | The same, plus the handle on the right edge of the picture |
+| Back gesture, L1 + R1 + Start + Select | The same, plus the handle on the right edge of the picture; the combination also closes what it opened |
+| "Trial" (trial APK only) | "Controls" panel, at the bottom |
+| Opening a panel with keys or buttons held | Everything is released on the computer when it opens; the controller goes back to it when it closes |
+| During a dropout | The "Disconnect" question has the keys; no menu opens underneath |
 | Live figures in the bar | "Smooth" and the latency at the top; everything else in "Statistics" |
 | Profiles, HDR, "Back to 2560 × 1440" | Picture |
 | Bitrate, video format, adaptive bitrate | Picture (before: only in the settings) |

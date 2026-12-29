@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,7 +77,7 @@ private fun tabletSide(width: Double) = ((width - 1280) / 2).coerceAtLeast(0.0)
 /**
  * Une page à une seule idée, à côté du bloc : un titre, une phrase, un contenu, ses boutons. Connexion, échecs, ajout,
  * comptes, bienvenue et prêt la suivent toutes, dans leurs cinq formes. [back] : « Retour », en haut. [foot] : un lien
- * discret au bout. [tight] : un contenu qui garde déjà sa place (les étapes) : les boutons le suivent de près. [bars] : ce que couvre le système.
+ * discret au bout, dernière commande de la rangée à la télé et au téléphone couché. [tight] : un contenu qui garde déjà sa place (les étapes) : les boutons le suivent de près. [bars] : ce que couvre le système.
  */
 @Composable
 fun Journey(
@@ -102,7 +103,8 @@ fun Journey(
     Box(modifier.fillMaxSize().semantics { paneTitle = title }) {
         val upper = phone || form == Form.TabletPortrait
         Column(
-            Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(pad.start, pad.top, pad.end, pad.bottom),
+            // Le clavier ouvert, la page se tient au-dessus de lui, et défile s'il le faut : le champ reste visible.
+            Modifier.fillMaxSize().imePadding().then(if (tv) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(pad.start, pad.top, pad.end, pad.bottom),
             if (upper) Arrangement.Top else Arrangement.Center,
         ) {
             if (who != null) Row(Modifier.padding(bottom = if (tv) 18.dp else 12.dp), Arrangement.spacedBy(if (tv) 16.dp else 10.dp), Alignment.CenterVertically) {
@@ -119,7 +121,9 @@ fun Journey(
             }
             if (body != null) Column(Modifier.padding(top = if (tight) (if (tv) 34.dp else if (phone) 18.dp else 20.dp) else when (form) { Form.Phone -> 18.dp; Form.PhoneLand -> 12.dp; Form.Tv -> 34.dp; else -> 24.dp }).fillMaxWidth(), content = body)
             if (phone && !tight) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            if (acts.isNotEmpty()) {
+            // À la télé et au téléphone couché, le lien du bout est la dernière commande de la rangée.
+            val aside = foot.takeIf { tv || form == Form.PhoneLand }
+            if (acts.isNotEmpty() || aside != null) {
                 if (phone) Column(Modifier.padding(top = if (tight) 26.dp else 14.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
                     for (a in acts) KButton(a.title, a.go, Modifier.fillMaxWidth(), a.kind, Scale.Large, a.icon, enabled = a.enabled, height = if (a.kind == Kind.Bare) 46.dp else 52.dp, padding = 14.dp)
                 } else FlowRow(
@@ -132,6 +136,7 @@ fun Journey(
                         else if (form == Form.PhoneLand) KButton(a.title, a.go, m, a.kind, Scale.Regular, a.icon, enabled = a.enabled, padding = 16.dp)
                         else KButton(a.title, a.go, m, a.kind, Scale.Large, a.icon, enabled = a.enabled)
                     }
+                    if (aside != null) { if (tv) TvButton(aside.first, aside.second, look = TvLook.Action) else KButton(aside.first, aside.second, kind = Kind.Bare) }
                 }
             }
             footer?.invoke(this)
