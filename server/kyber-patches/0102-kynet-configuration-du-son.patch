@@ -1,0 +1,605 @@
+diff --git a/kyproto/src/protocol/driver/av/audio_unreliable.rs b/kyproto/src/protocol/driver/av/audio_unreliable.rs
+--- a/kyproto/src/protocol/driver/av/audio_unreliable.rs
++++ b/kyproto/src/protocol/driver/av/audio_unreliable.rs
+@@ -378,7 +378,10 @@ impl AudioUnreliableProtocolRecvDriver {
+                 .recv_datagram()
+                 .await
+                 .map_err(ProtocolError::new)?;
+-            assert!(datagram.len() >= DATAGRAM_HEADER_SIZE);
++            // KyberNow: a datagram too short is dropped, never an assert (0102).
++            if datagram.len() < DATAGRAM_HEADER_SIZE {
++                continue;
++            }
+             let _endpoint_id = datagram.get_u16();
+             let raw_kypacket_seq = datagram.get_u32();
+ 
+@@ -429,7 +432,10 @@ impl AudioUnreliableProtocolRecvDriver {
+         let mut pending_group = PendingGroup::new();
+         let mut next_kypacket_seq = 0u64;
+         let mut deadline = None;
+-        let mut frame_size = None;
++        let mut frame_size = 0u16;
++        // KyberNow: what the client already has, to skip an identical copy.
++        let mut last_codec = None;
++        let mut last_config: Option<Bytes> = None;
+ 
+         loop {
+             tokio::select! {
+@@ -438,8 +444,13 @@ impl AudioUnreliableProtocolRecvDriver {
+                         Some(RecvMsg::Stream(msg)) => {
+                             if let AVPacket::Codec(packet) = &msg.packet {
+                                 debug!("===== SEND codec packet to client");
+-                                frame_size = Some(packet.header.frame_size);
+-                                assert!(frame_size.unwrap() > 0);
++                                // KyberNow: the same codec again says nothing new.
++                                if last_codec == Some((packet.header.codec, packet.header.frame_size)) {
++                                    continue;
++                                }
++                                last_codec = Some((packet.header.codec, packet.header.frame_size));
++                                last_config = None;
++                                frame_size = packet.header.frame_size;
+                                 tx_client.send(msg.packet).await.map_err(ProtocolError::new)?;
+                                 continue;
+                             }
+@@ -486,7 +497,6 @@ impl AudioUnreliableProtocolRecvDriver {
+                     kypacket_seq,
+                     packet,
+                 } => {
+-                    assert!(frame_size.is_some());
+                     if kypacket_seq > next_kypacket_seq {
+                         let missing_packets = kypacket_seq - next_kypacket_seq;
+                         {
+@@ -506,7 +516,6 @@ impl AudioUnreliableProtocolRecvDriver {
+                         }
+ 
+                         let missing_packets = kypacket_seq - next_kypacket_seq;
+-                        let frame_size = frame_size.expect("No frame_size set");
+                         let missing_audio_samples = missing_packets * frame_size as u64;
+                         let missing_audio_samples =
+                             std::cmp::min(missing_audio_samples, u32::MAX.into()) as u32;
+@@ -521,6 +530,15 @@ impl AudioUnreliableProtocolRecvDriver {
+ 
+                     debug!("===== SEND kypacket {kypacket_seq} to client");
+                     next_kypacket_seq = kypacket_seq + 1;
++                    if let AVPacket::Media(media) = &packet
++                        && media.header.is_config
++                    {
++                        if last_config.as_ref() == Some(&media.payload) {
++                            deadline = None;
++                            continue;
++                        }
++                        last_config = Some(media.payload.clone());
++                    }
+                     tx_client.send(packet).await.map_err(ProtocolError::new)?;
+                     deadline = None;
+                 }
+@@ -620,6 +638,8 @@ struct PendingGroup {
+ #[derive(Debug)]
+ struct PendingGroup {
+     config_packet: ConfigPacket,
++    /// KyberNow: a config already went to the client: the next one keeps its rank.
++    config_sent: bool,
+     datagrams: VecDeque<DatagramPacket>,
+     segments: Vec<DatagramSegments>,
+ }
+@@ -628,13 +648,16 @@ impl PendingGroup {
+     fn new() -> Self {
+         Self {
+             config_packet: ConfigPacket::None,
++            config_sent: false,
+             datagrams: VecDeque::new(),
+             segments: Vec::new(),
+         }
+     }
+ 
+     fn insert_stream_packet(&mut self, kypacket_seq: u64, packet: AVPacket) {
+-        assert!(self.config_packet.is_none());
++        // KyberNow: a second config (sent twice by the computer when the session
++        // starts just as its sound does, or a new sound device) replaces the
++        // first. This was an assert, and the session lost its sound for good.
+         self.config_packet = ConfigPacket::Ready(StreamPacket {
+             packet,
+             kypacket_seq,
+@@ -657,6 +680,10 @@ impl PendingGroup {
+ 
+             if is_complete {
+                 let segments = self.segments.remove(index);
++                // KyberNow: too short for its own header: dropped.
++                if segments.total_segment_bytes < AVPacketHeader::SERIALIZED_SIZE {
++                    return;
++                }
+                 let datagram_packet = segments.assemble();
+                 self.insert_datagram_packet(datagram_packet);
+             }
+@@ -721,8 +748,11 @@ impl PendingGroup {
+                 }
+                 if ready {
+                     // Send either the datagram or the previous config packet if not sent yet
++                    // KyberNow: a config that comes later waits for its turn.
++                    let config_first = matches!(&self.config_packet, ConfigPacket::Ready(config)
++                        if config.kypacket_seq < datagrams[0].kypacket_seq || !self.config_sent);
+                     return NextPacket::Ready(PacketRef {
+-                        config_packet: self.config_packet.is_ready(),
++                        config_packet: config_first,
+                     });
+                 }
+             }
+@@ -746,6 +776,7 @@ impl PendingGroup {
+                 if packet_ref.config_packet {
+                     assert!(self.config_packet.is_ready());
+                     let config_packet = self.config_packet.consume();
++                    self.config_sent = true;
+                     Action::Packet {
+                         kypacket_seq: config_packet.kypacket_seq,
+                         packet: config_packet.packet,
+@@ -854,7 +885,137 @@ mod tests {
+ mod tests {
+     use super::*;
+ 
++    fn config(tag: &'static [u8]) -> AVPacket {
++        AVPacket::Media(MediaPacket {
++            header: MediaPacketHeader { is_config: true, is_key: false, pts: 0, size: tag.len() as u32 },
++            payload: Bytes::from_static(tag),
++        })
++    }
++
++    fn sound(tag: u8) -> Bytes {
++        let mut buf = BytesMut::new();
++        buf.put(&MediaPacketHeader { is_config: false, is_key: true, pts: 0, size: 1 }.serialize()[..]);
++        buf.put_u8(tag);
++        buf.freeze()
++    }
++
++    fn next(group: &mut PendingGroup, seq: &mut u64) -> Option<(u64, bool)> {
++        match group.take_next_packet(*seq) {
++            Action::Packet { kypacket_seq, packet } => {
++                *seq = kypacket_seq + 1;
++                Some((kypacket_seq, matches!(packet, AVPacket::Media(m) if m.header.is_config)))
++            }
++            _ => None,
++        }
++    }
++
++    // KyberNow: the computer sent its config twice, the sound never came back.
+     #[test]
++    fn a_second_config_does_not_stop_the_sound() {
++        let (mut group, mut seq) = (PendingGroup::new(), 0);
++        group.insert_stream_packet(0, config(b"a"));
++        assert_eq!(next(&mut group, &mut seq), Some((0, true)));
++        group.insert_stream_packet(1, config(b"a"));
++        assert_eq!(next(&mut group, &mut seq), Some((1, true)));
++        group.insert_datagram(2, 0, true, sound(2));
++        assert_eq!(next(&mut group, &mut seq), Some((2, false)));
++    }
++
++    fn codec() -> AVPacket {
++        AVPacket::Codec(CodecPacket { header: CodecPacketHeader { codec: 1, rotation: 0, frame_size: 240 } })
++    }
++
++    /// What the client gets from these stream packets then 20 sounds, in every
++    /// order the network may give (`turn`).
++    async fn session(start: &[AVPacket], turn: usize) -> Vec<AVPacket> {
++        let (tx, rx) = mpsc::channel(64);
++        let (tx_client, mut rx_client) = mpsc::channel(256);
++        let process = tokio::spawn(AudioUnreliableProtocolRecvDriver::process(rx, tx_client, KyArc::new(KyMutex::new(ProtocolStats::default()))));
++        let mut seq = 0;
++        let mut stream = VecDeque::new();
++        for packet in start {
++            stream.push_back(RecvMsg::Stream(StreamMsg { packet: packet.clone(), raw_kypacket_seq: seq }));
++            if !matches!(packet, AVPacket::Codec(_)) {
++                seq += 1;
++            }
++        }
++        // The codec always comes first; sounds may overtake the configs.
++        tx.send(stream.pop_front().unwrap()).await.ok();
++        for i in 0..20u32 {
++            if (i as usize + turn) % (1 + turn % 5) == 0
++                && let Some(msg) = stream.pop_front()
++            {
++                tx.send(msg).await.ok();
++            }
++            tx.send(RecvMsg::Datagram(DatagramMsg { data: sound(i as u8), raw_kypacket_seq: seq + i, datagram_number: 0, end: true })).await.ok();
++            tokio::task::yield_now().await;
++        }
++        for msg in stream {
++            tx.send(msg).await.ok();
++        }
++        tokio::time::sleep(Duration::from_millis(25)).await;
++        drop(tx);
++        assert!(process.await.is_ok(), "the task died (turn {turn})");
++        let mut got = Vec::new();
++        while let Some(packet) = rx_client.recv().await {
++            got.push(packet);
++        }
++        got
++    }
++
++    fn configs(got: &[AVPacket]) -> usize {
++        got.iter().filter(|p| matches!(p, AVPacket::Media(m) if m.header.is_config)).count()
++    }
++
++    fn sounds(got: &[AVPacket]) -> usize {
++        got.iter().filter(|p| matches!(p, AVPacket::Media(m) if !m.header.is_config)).count()
++    }
++
++    // This application against a computer that sends its config once, or twice:
++    // one hundred starts of each, always one config and the sound.
++    #[tokio::test]
++    async fn the_sound_starts_whatever_the_computer_sends_twice() {
++        for turn in 0..100 {
++            for start in [vec![codec(), config(b"a")], vec![codec(), config(b"a"), config(b"a")], vec![codec(), codec(), config(b"a")]] {
++                let got = session(&start, turn).await;
++                assert_eq!(configs(&got), 1, "turn {turn}");
++                assert!(sounds(&got) >= 10, "turn {turn}: {} sounds", sounds(&got));
++            }
++        }
++    }
++
++    // Another sound (channels, rate): both configs, the session goes on.
++    #[tokio::test]
++    async fn a_new_config_reaches_the_client() {
++        let got = session(&[codec(), config(b"stereo"), config(b"5.1")], 0).await;
++        assert!((1..=2).contains(&configs(&got)));
++        let last = got.iter().rev().find_map(|p| match p {
++            AVPacket::Media(m) if m.header.is_config => Some(m.payload.clone()),
++            _ => None,
++        });
++        assert_eq!(last.as_deref(), Some(&b"5.1"[..]));
++        assert!(sounds(&got) >= 10);
++    }
++
++    // The second one before the first was read, and a new one in mid-session.
++    #[test]
++    fn a_later_config_keeps_its_rank() {
++        let (mut group, mut seq) = (PendingGroup::new(), 0);
++        group.insert_stream_packet(0, config(b"a"));
++        group.insert_stream_packet(1, config(b"b"));
++        group.insert_datagram(2, 0, true, sound(2));
++        group.datagrams[0].instant -= Duration::from_millis(50);
++        assert_eq!(next(&mut group, &mut seq), Some((1, true)));
++        assert_eq!(next(&mut group, &mut seq), Some((2, false)));
++        group.insert_stream_packet(4, config(b"c"));
++        group.insert_datagram(3, 0, true, sound(3));
++        group.insert_datagram(5, 0, true, sound(5));
++        assert_eq!(next(&mut group, &mut seq), Some((3, false)));
++        assert_eq!(next(&mut group, &mut seq), Some((4, true)));
++        assert_eq!(next(&mut group, &mut seq), Some((5, false)));
++    }
++
++    #[test]
+     fn inconsistent_segments_are_dropped() {
+         // Sent in two, then its copy in one (the datagram size grew).
+         let mut segments = DatagramSegments::new(7);
+diff --git a/kyproto/src/protocol/driver/av/audio_unreliable_fec.rs b/kyproto/src/protocol/driver/av/audio_unreliable_fec.rs
+--- a/kyproto/src/protocol/driver/av/audio_unreliable_fec.rs
++++ b/kyproto/src/protocol/driver/av/audio_unreliable_fec.rs
+@@ -282,7 +282,10 @@ impl AudioUnreliableFecProtocolRecvDriver {
+                 .recv_datagram()
+                 .await
+                 .map_err(ProtocolError::new)?;
+-            assert!(datagram.len() >= DATAGRAM_HEADER_SIZE);
++            // KyberNow: a datagram too short is dropped, never an assert (0102).
++            if datagram.len() < DATAGRAM_HEADER_SIZE {
++                continue;
++            }
+             let _endpoint_id = datagram.get_u16();
+             let raw_kypacket_seq = datagram.get_u32();
+ 
+@@ -290,6 +293,11 @@ impl AudioUnreliableFecProtocolRecvDriver {
+             datagram.copy_to_slice(&mut oti);
+             let oti = raptorq::ObjectTransmissionInformation::deserialize(&oti);
+ 
++            // KyberNow: raptorq divides by these.
++            if oti.symbol_size() == 0 || oti.transfer_length() == 0 || oti.source_blocks() == 0 || oti.sub_blocks() == 0 || oti.symbol_alignment() == 0 {
++                continue;
++            }
++
+             let mut payload_id = [0; 4];
+             datagram.copy_to_slice(&mut payload_id);
+             let payload_id = raptorq::PayloadId::deserialize(&payload_id);
+@@ -314,7 +322,10 @@ impl AudioUnreliableFecProtocolRecvDriver {
+         let mut pending_group = PendingGroup::new();
+         let mut next_kypacket_seq = 0u64;
+         let mut deadline = None;
+-        let mut frame_size = None;
++        let mut frame_size = 0u16;
++        // KyberNow: what the client already has, to skip an identical copy.
++        let mut last_codec = None;
++        let mut last_config: Option<Bytes> = None;
+ 
+         loop {
+             tokio::select! {
+@@ -323,8 +334,13 @@ impl AudioUnreliableFecProtocolRecvDriver {
+                         Some(RecvMsg::Stream(msg)) => {
+                             if let AVPacket::Codec(packet) = &msg.packet {
+                                 debug!("===== SEND codec packet to client");
+-                                frame_size = Some(packet.header.frame_size);
+-                                assert!(frame_size.unwrap() > 0);
++                                // KyberNow: the same codec again says nothing new.
++                                if last_codec == Some((packet.header.codec, packet.header.frame_size)) {
++                                    continue;
++                                }
++                                last_codec = Some((packet.header.codec, packet.header.frame_size));
++                                last_config = None;
++                                frame_size = packet.header.frame_size;
+                                 tx_client.send(msg.packet).await.map_err(ProtocolError::new)?;
+                                 continue;
+                             }
+@@ -371,7 +387,6 @@ impl AudioUnreliableFecProtocolRecvDriver {
+                     kypacket_seq,
+                     packet,
+                 } => {
+-                    assert!(frame_size.is_some());
+                     if kypacket_seq > next_kypacket_seq {
+                         let missing_packets = kypacket_seq - next_kypacket_seq;
+                         {
+@@ -391,7 +406,6 @@ impl AudioUnreliableFecProtocolRecvDriver {
+                         }
+ 
+                         let missing_packets = kypacket_seq - next_kypacket_seq;
+-                        let frame_size = frame_size.expect("No frame_size set");
+                         let missing_audio_samples = missing_packets * frame_size as u64;
+                         let missing_audio_samples =
+                             std::cmp::min(missing_audio_samples, u32::MAX.into()) as u32;
+@@ -406,6 +420,15 @@ impl AudioUnreliableFecProtocolRecvDriver {
+ 
+                     debug!("===== SEND kypacket {kypacket_seq} to client");
+                     next_kypacket_seq = kypacket_seq + 1;
++                    if let AVPacket::Media(media) = &packet
++                        && media.header.is_config
++                    {
++                        if last_config.as_ref() == Some(&media.payload) {
++                            deadline = None;
++                            continue;
++                        }
++                        last_config = Some(media.payload.clone());
++                    }
+                     tx_client.send(packet).await.map_err(ProtocolError::new)?;
+                     deadline = None;
+                 }
+@@ -505,6 +528,8 @@ struct PendingGroup {
+ #[derive(Debug)]
+ struct PendingGroup {
+     config_packet: ConfigPacket,
++    /// KyberNow: a config already went to the client: the next one keeps its rank.
++    config_sent: bool,
+     datagrams: VecDeque<DatagramPacket>,
+     segments: Vec<DatagramSegments>,
+ }
+@@ -513,13 +538,14 @@ impl PendingGroup {
+     fn new() -> Self {
+         Self {
+             config_packet: ConfigPacket::None,
++            config_sent: false,
+             datagrams: VecDeque::new(),
+             segments: Vec::new(),
+         }
+     }
+ 
+     fn insert_stream_packet(&mut self, kypacket_seq: u64, packet: AVPacket) {
+-        assert!(self.config_packet.is_none());
++        // KyberNow: see audio_unreliable.rs, a second config replaces the first.
+         self.config_packet = ConfigPacket::Ready(StreamPacket {
+             packet,
+             kypacket_seq,
+@@ -617,8 +643,10 @@ impl PendingGroup {
+                 }
+                 if ready {
+                     // Send either the datagram or the previous config packet if not sent yet
++                    let config_first = matches!(&self.config_packet, ConfigPacket::Ready(config)
++                        if config.kypacket_seq < datagrams[0].kypacket_seq || !self.config_sent);
+                     return NextPacket::Ready(PacketRef {
+-                        config_packet: self.config_packet.is_ready(),
++                        config_packet: config_first,
+                     });
+                 }
+             }
+@@ -642,6 +670,7 @@ impl PendingGroup {
+                 if packet_ref.config_packet {
+                     assert!(self.config_packet.is_ready());
+                     let config_packet = self.config_packet.consume();
++                    self.config_sent = true;
+                     Action::Packet {
+                         kypacket_seq: config_packet.kypacket_seq,
+                         packet: config_packet.packet,
+@@ -686,10 +715,15 @@ impl DatagramSegments {
+         payload_id: raptorq::PayloadId,
+         data: Bytes,
+     ) {
+-        assert!(self.assembled.is_none());
+-        assert!(oti == self.oti);
++        // KyberNow: a copy, or a datagram that does not match the others, is dropped.
++        if self.assembled.is_some() || oti != self.oti {
++            return;
++        }
+         let encoding_packet = raptorq::EncodingPacket::new(payload_id, data.into());
+-        self.assembled = self.decoder.decode(encoding_packet);
++        self.assembled = self
++            .decoder
++            .decode(encoding_packet)
++            .filter(|data| data.len() >= AVPacketHeader::SERIALIZED_SIZE);
+     }
+ 
+     fn is_complete(&self) -> bool {
+diff --git a/kyproto/src/protocol/driver/av/video_unreliable.rs b/kyproto/src/protocol/driver/av/video_unreliable.rs
+--- a/kyproto/src/protocol/driver/av/video_unreliable.rs
++++ b/kyproto/src/protocol/driver/av/video_unreliable.rs
+@@ -515,7 +515,10 @@ impl VideoUnreliableProtocolRecvDriver {
+                 .recv_datagram()
+                 .await
+                 .map_err(ProtocolError::new)?;
+-            assert!(datagram.len() >= DATAGRAM_HEADER_SIZE);
++            // KyberNow: a datagram too short is dropped, never an assert (0102).
++            if datagram.len() < DATAGRAM_HEADER_SIZE {
++                continue;
++            }
+             let _endpoint_id = datagram.get_u16();
+             let raw_kypacket_seq = datagram.get_u32();
+             let raw_group_seq = datagram.get_u32();
+@@ -750,7 +753,11 @@ impl PendingGroups {
+         let index = self.prepare_pending_group(group_seq);
+ 
+         let pending_group = &mut self.pending_groups[index];
+-        assert!(pending_group.config_packet.is_none());
++        // KyberNow: sent twice for the same group, the last one is kept; already
++        // given to the client, it is not needed again.
++        if matches!(pending_group.config_packet, ConfigPacket::Sent) {
++            return;
++        }
+         pending_group.config_packet = ConfigPacket::Ready(StreamPacket {
+             packet,
+             kypacket_seq,
+@@ -912,6 +919,10 @@ impl PendingGroup {
+ 
+             if is_complete {
+                 let segments = self.segments.remove(index);
++                // KyberNow: too short for its own header: dropped.
++                if segments.total_segment_bytes < AVPacketHeader::SERIALIZED_SIZE {
++                    return;
++                }
+                 let datagram_packet = segments.assemble();
+                 self.insert_datagram_packet(datagram_packet);
+             }
+@@ -951,6 +962,9 @@ impl PendingGroup {
+     }
+ }
+ 
++/// KyberNow: most datagrams in one picture (64 MB at 1 kB each).
++const MAX_SEGMENTS: usize = 1 << 16;
++
+ #[derive(Debug)]
+ struct DatagramSegments {
+     kypacket_seq: u64,
+@@ -986,6 +1000,11 @@ impl DatagramSegments {
+     }
+ 
+     fn set_segment(&mut self, index: usize, segment: Bytes, end: bool) {
++        // KyberNow: a segment that contradicts the others is dropped (as for the sound).
++        if index >= MAX_SEGMENTS || self.total_segments.is_some_and(|total| index >= total || end) || end && self.segments.len() > index + 1 {
++            debug!("Discarding inconsistent datagram {}:{index}", self.kypacket_seq);
++            return;
++        }
+         if index >= self.segments.len() {
+             self.segments.resize(index + 1, None);
+         }
+@@ -1026,7 +1045,35 @@ mod tests {
+ mod tests {
+     use super::*;
+ 
++    // KyberNow: the config of a picture group sent twice: never a dead task.
+     #[test]
++    fn a_config_sent_twice_is_harmless() {
++        let config = |tag: &'static [u8]| {
++            AVPacket::Media(MediaPacket {
++                header: MediaPacketHeader { is_config: true, is_key: false, pts: 0, size: tag.len() as u32 },
++                payload: Bytes::from_static(tag),
++            })
++        };
++        let mut groups = PendingGroups::new();
++        groups.insert_stream_packet(0, 0, config(b"a"));
++        groups.insert_stream_packet(0, 0, config(b"a"));
++        assert!(matches!(groups.take_next_packet(0), Action::Packet { kypacket_seq: 0, .. }));
++        groups.insert_stream_packet(0, 1, config(b"a"));
++        assert!(matches!(groups.take_next_packet(1), Action::None));
++    }
++
++    #[test]
++    fn contradictory_segments_are_dropped() {
++        let mut segments = DatagramSegments::new(7);
++        segments.set_segment(1, Bytes::from_static(b"cd"), true);
++        segments.set_segment(0, Bytes::from_static(b"ab"), true);
++        segments.set_segment(5, Bytes::from_static(b"x"), false);
++        assert!(!segments.is_complete());
++        segments.set_segment(0, Bytes::from_static(b"ab"), false);
++        assert!(segments.is_complete());
++    }
++
++    #[test]
+     fn test() {
+         let d0 = {
+             let mut buf = BytesMut::with_capacity(128);
+diff --git a/kyproto/src/protocol/driver/av/video_unreliable_fec.rs b/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
+--- a/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
++++ b/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
+@@ -552,7 +552,10 @@ impl VideoUnreliableFecProtocolRecvDriver {
+                 .recv_datagram()
+                 .await
+                 .map_err(ProtocolError::new)?;
+-            assert!(datagram.len() >= DATAGRAM_HEADER_SIZE);
++            // KyberNow: a datagram too short is dropped, never an assert (0102).
++            if datagram.len() < DATAGRAM_HEADER_SIZE {
++                continue;
++            }
+             let _endpoint_id = datagram.get_u16();
+             let raw_kypacket_seq = datagram.get_u32();
+             let raw_group_seq = datagram.get_u32();
+@@ -561,6 +564,11 @@ impl VideoUnreliableFecProtocolRecvDriver {
+             datagram.copy_to_slice(&mut oti);
+             let oti = raptorq::ObjectTransmissionInformation::deserialize(&oti);
+ 
++            // KyberNow: raptorq divides by these.
++            if oti.symbol_size() == 0 || oti.transfer_length() == 0 || oti.source_blocks() == 0 || oti.sub_blocks() == 0 || oti.symbol_alignment() == 0 {
++                continue;
++            }
++
+             let mut payload_id = [0; 4];
+             datagram.copy_to_slice(&mut payload_id);
+             let payload_id = raptorq::PayloadId::deserialize(&payload_id);
+@@ -800,7 +808,11 @@ impl PendingGroups {
+         let index = self.prepare_pending_group(group_seq);
+ 
+         let pending_group = &mut self.pending_groups[index];
+-        assert!(pending_group.config_packet.is_none());
++        // KyberNow: sent twice for the same group, the last one is kept; already
++        // given to the client, it is not needed again.
++        if matches!(pending_group.config_packet, ConfigPacket::Sent) {
++            return;
++        }
+         pending_group.config_packet = ConfigPacket::Ready(StreamPacket {
+             packet,
+             kypacket_seq,
+@@ -1035,10 +1047,15 @@ impl DatagramSegments {
+         payload_id: raptorq::PayloadId,
+         data: Bytes,
+     ) {
+-        assert!(self.assembled.is_none());
+-        assert!(oti == self.oti);
++        // KyberNow: a copy, or a datagram that does not match the others, is dropped.
++        if self.assembled.is_some() || oti != self.oti {
++            return;
++        }
+         let encoding_packet = raptorq::EncodingPacket::new(payload_id, data.into());
+-        self.assembled = self.decoder.decode(encoding_packet);
++        self.assembled = self
++            .decoder
++            .decode(encoding_packet)
++            .filter(|data| data.len() >= AVPacketHeader::SERIALIZED_SIZE);
+     }
+ 
+     fn is_complete(&self) -> bool {
+@@ -1064,3 +1081,25 @@ impl DatagramSegments {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    // KyberNow: the config of a picture group sent twice: never a dead task.
++    #[test]
++    fn a_config_sent_twice_is_harmless() {
++        let config = |tag: &'static [u8]| {
++            AVPacket::Media(MediaPacket {
++                header: MediaPacketHeader { is_config: true, is_key: false, pts: 0, size: tag.len() as u32 },
++                payload: Bytes::from_static(tag),
++            })
++        };
++        let mut groups = PendingGroups::new();
++        groups.insert_stream_packet(0, 0, config(b"a"));
++        groups.insert_stream_packet(0, 0, config(b"a"));
++        assert!(matches!(groups.take_next_packet(0), Action::Packet { kypacket_seq: 0, .. }));
++        groups.insert_stream_packet(0, 1, config(b"a"));
++        assert!(matches!(groups.take_next_packet(1), Action::None));
++    }
++}

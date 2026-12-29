@@ -13,7 +13,7 @@ class RouteTest {
         listOf(
             Route.Home, Route.AppSettings, Route.Gamepads, Route.HostSettings("pc-1"), Route.ConsoleSettings("ps5"),
             Route.Join(), Route.Welcome(2, 1), Route.Add(pairConsole = "ps5"), Route.Add(),
-            Route.AccountCode("share.kybernow.app", Route.AppSettings), Route.AccountRelay(true, Route.AccountCode("r", Route.Home)),
+            Route.AccountCode("share.kybernow.app", Route.AppSettings), Route.AccountRelay(Route.AccountCode("r", Route.Home)),
         ).forEach(::roundTrip)
     }
 

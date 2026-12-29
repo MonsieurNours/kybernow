@@ -417,6 +417,11 @@ impl Screens {
         Some(before)
     }
 
+    /// Ce nom chez Kyber ne sert plus : sa session d'écran l'a quitté.
+    fn is_cut(&self, user: &str) -> bool {
+        self.cuts.lock().unwrap().contains_key(user)
+    }
+
     /// Le vérificateur des jetons d'écran, refait quand le rattachement change.
     fn verifier(&self, s: &AppState) -> Option<Arc<ScreenVerifier>> {
         let account = s.settings.lock().unwrap().account.clone();
@@ -457,6 +462,12 @@ pub fn has_keys(s: &AppState) -> bool {
     s.screens.keys.any(&s.accounts.remote_keys.all_ids())
 }
 
+/// Les comptes dont une clé confirmée ouvre l'écran, pour le nom du moment.
+fn key_accounts(s: &AppState) -> Vec<String> {
+    let Some(rp) = remote_keys::e2e_name(s) else { return Vec::new() };
+    s.screens.keys.accounts(&rp, &s.accounts.remote_keys.ids(&rp))
+}
+
 /// L'écran a-t-il besoin du certificat de bout en bout ?
 pub fn needs_certificate(s: &AppState) -> bool {
     has_keys(s) || s.screens.certificate_asked.lock().unwrap().is_some_and(|t| t.elapsed() < CERTIFICATE_ASKED)
@@ -495,7 +506,7 @@ pub fn status(s: &AppState) -> ScreenStatus {
         Some(o) => ("busy", Some(o.since), None),
         None => ("free", None, None),
     };
-    ScreenStatus { open: open.into(), state: state.into(), since, until }
+    ScreenStatus { open: open.into(), state: state.into(), since, until, accounts: Some(key_accounts(s)) }
 }
 
 // --- Qui s'en sert -------------------------------------------------------------------
@@ -522,7 +533,9 @@ fn occupant(s: &AppState, me: &str, seat: Option<&str>) -> Option<Occupant> {
     if let Some(loan) = s.lend.loan() {
         return Some(Occupant { id: id(&format!("prêt {}", loan.id)), name: loan.who.name.clone(), since: loan.since, lent: true, until: loan.until });
     }
-    if let Some(live) = s.activity.live() {
+    // Un bureau d'écran déjà coupé, que la Station finit de rendre, n'est plus à personne : la même personne
+    // qui rouvre aussitôt ne se voit pas répondre qu'elle s'en sert.
+    if let Some(live) = s.activity.live().filter(|l| !s.screens.is_cut(&l.user)) {
         if live.user == me {
             return None;
         }
@@ -878,6 +891,22 @@ pub fn is_page_path(path: &str, class: crate::relay::Class) -> bool {
     }
 }
 
+/// La page de l'écran dans son mode : elle ne garde rien dans le navigateur (`server/web/src/lib/kept.ts`), et
+/// doit le savoir avant de lire quoi que ce soit.
+pub const PAGE: &str = "/link/?ecran";
+
+/// `GET /link/` sans ce mode, avec une session d'écran (l'adresse tapée, un favori) : il faut y mener.
+pub fn wants_mode(method: &Method, uri: &axum::http::Uri) -> bool {
+    *method == Method::GET && matches!(uri.path(), "/link" | "/link/") && !uri.query().is_some_and(|q| q.split('&').any(|p| p == "ecran" || p.starts_with("ecran=")))
+}
+
+/// Ce navigateur avait une session d'écran, finie depuis peu : la page et ses fichiers restent, pour dire
+/// pourquoi elle est finie quand on recharge l'onglet. Rien d'autre.
+pub fn just_ended(s: &AppState, method: &Method, kind: Option<StreamKind>, headers: &HeaderMap) -> bool {
+    let Some(cookie) = cookie_of(headers, COOKIE).filter(|_| kind == Some(StreamKind::BrowserTls) && matches!(*method, Method::GET | Method::HEAD)) else { return false };
+    s.screens.ended.lock().unwrap().get(&digest(&cookie)).is_some_and(|(_, at)| at.elapsed() < ENDED_FOR)
+}
+
 /// La session d'écran de cette requête, si elle arrive de bout en bout, depuis sa propre page.
 pub fn session_of(s: &AppState, method: &Method, kind: Option<StreamKind>, headers: &HeaderMap) -> Option<Me> {
     if kind != Some(StreamKind::BrowserTls) {
@@ -1175,7 +1204,7 @@ pub async fn session(State(s): State<AppState>, me: Option<axum::Extension<Me>>,
         Ok(me) => me,
         Err(r) => return r,
     };
-    let left = s.screens.with(&me.id, |x| LONGEST.saturating_sub(x.opened.elapsed()).as_secs()).unwrap_or(0);
+    let (left, idle) = s.screens.with(&me.id, |x| (LONGEST.saturating_sub(x.opened.elapsed()).as_secs(), x.touched.elapsed().as_secs())).unwrap_or_default();
     let body = json!({
         "computer": crate::system::computer_name(),
         "person": me.person,
@@ -1185,6 +1214,8 @@ pub async fn session(State(s): State<AppState>, me: Option<axum::Extension<Me>>,
         "share_open": s.share.is_open(),
         "left": left,
         "idle_after": IDLE.as_secs(),
+        // Depuis quand la personne n'a rien touché : la page rechargée repart de là.
+        "idle": idle,
     });
     (no_store(), Json(body)).into_response()
 }
@@ -1478,7 +1509,7 @@ if(!t)return over(d.expired);
 say(d.wait,false);
 post('/api/login/ecran',{token:t}).then(function(o){t='';o.challenge=u8(o.challenge);o.allowCredentials.forEach(function(c){c.id=u8(c.id);});say('',false);b.hidden=false;
 b.onclick=function(){b.disabled=true;say(d.key,false);navigator.credentials.get({publicKey:o}).then(function(c){var a=c.response;
-return post('/api/login/ecran/cle',{id:s64(c.rawId),client_data:s64(a.clientDataJSON),authenticator:s64(a.authenticatorData),signature:s64(a.signature),user:a.userHandle?s64(a.userHandle):''});}).then(function(){location.replace('/link/');})
+return post('/api/login/ecran/cle',{id:s64(c.rawId),client_data:s64(a.clientDataJSON),authenticator:s64(a.authenticatorData),signature:s64(a.signature),user:a.userHandle?s64(a.userHandle):''});}).then(function(){location.replace('/link/?ecran');})
 .catch(function(e){b.disabled=false;if(e&&e.code&&e.code!=='invalid')return over(e.message);say(e&&e.name==='NotAllowedError'?d.cancelled:(e&&e.message)||d.failed,true);});};})
 .catch(function(e){over((e&&e.message)||d.failed);});})();"#;
 

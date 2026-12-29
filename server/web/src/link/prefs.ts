@@ -1,5 +1,7 @@
 // Réglages du client web, et dernière session, gardés dans ce navigateur.
 
+import { kept } from '../lib/kept'
+
 export type Profile = 'jeu' | 'bureau' | 'max'
 export type Transport = 'auto' | 'fiable' | 'rapide'
 export type Codec = 'auto' | 'h264' | 'hevc' | 'pyrowave'
@@ -59,7 +61,7 @@ export const defaults: Prefs = {
 
 export function loadPrefs(): Prefs {
   try {
-    const raw = localStorage.getItem(KEY)
+    const raw = kept.getItem(KEY)
     if (raw) {
       const p = { ...defaults, ...JSON.parse(raw) }
       if (!PROFILES.includes(p.profile)) p.profile = defaults.profile
@@ -73,7 +75,7 @@ export function loadPrefs(): Prefs {
 
 export function savePrefs(p: Prefs) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p))
+    kept.setItem(KEY, JSON.stringify(p))
   } catch {
     // Sans stockage, les réglages valent pour cette visite.
   }
@@ -102,10 +104,10 @@ export function profileName(p: Prefs): string {
 /** Identifiant stable de ce navigateur pour la liste des appareils de la console. */
 export function deviceId(): string {
   try {
-    let id = localStorage.getItem(DEVICE_KEY)
+    let id = kept.getItem(DEVICE_KEY)
     if (!id) {
       id = crypto.randomUUID()
-      localStorage.setItem(DEVICE_KEY, id)
+      kept.setItem(DEVICE_KEY, id)
     }
     return id
   } catch {
@@ -136,7 +138,7 @@ export const MIN_SESSION_SECONDS = 3
 
 export function loadLastSession(): LastSession | null {
   try {
-    const raw = localStorage.getItem(LAST_KEY)
+    const raw = kept.getItem(LAST_KEY)
     if (!raw) return null
     const s = JSON.parse(raw)
     return typeof s?.median === 'number' && Number.isFinite(s.median) ? (s as LastSession) : null
@@ -147,7 +149,7 @@ export function loadLastSession(): LastSession | null {
 
 export function saveLastSession(s: LastSession) {
   try {
-    localStorage.setItem(LAST_KEY, JSON.stringify(s))
+    kept.setItem(LAST_KEY, JSON.stringify(s))
   } catch {
     // Sans stockage, rien n'est gardé.
   }

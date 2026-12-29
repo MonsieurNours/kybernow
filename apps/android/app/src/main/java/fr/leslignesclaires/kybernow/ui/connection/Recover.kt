@@ -71,7 +71,9 @@ fun BesideBlock(block: HomeBlock, size: JourneyBlock = JourneyBlock.Large, page:
         val form = Form.of(maxWidth, maxHeight, tv)
         val w = maxWidth
         val h = maxHeight
-        LaunchedEffect(form, w, h, size) { block.lay(form.blockPlace(size, w.value.toDouble(), h.value.toDouble())) }
-        page(form, w, WindowInsets.safeDrawing.asPaddingValues())
+        val safe = WindowInsets.safeDrawing.asPaddingValues()
+        val top = safe.calculateTopPadding()
+        LaunchedEffect(form, w, h, size, top) { block.lay(form.blockPlace(size, w.value.toDouble(), h.value.toDouble(), top)) }
+        page(form, w, safe)
     }
 }

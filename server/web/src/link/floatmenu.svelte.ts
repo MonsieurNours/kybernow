@@ -4,6 +4,7 @@
 // fractions de l'image, jamais synchronisée : les écrans diffèrent.
 
 import type { FloatPlace } from '$cristal/session'
+import { kept } from '../lib/kept'
 
 /** Les deux choix, comme la clé `menu` des apps. */
 export type SessionMenu = 'bar' | 'button'
@@ -13,7 +14,7 @@ const PLACE_KEY = 'kybernow.link.menuButton'
 
 function load<T>(key: string): Record<string, T> {
   try {
-    const raw = localStorage.getItem(key)
+    const raw = kept.getItem(key)
     const v = raw ? JSON.parse(raw) : null
     if (v && typeof v === 'object') return v
   } catch {
@@ -24,7 +25,7 @@ function load<T>(key: string): Record<string, T> {
 
 function save(key: string, value: unknown) {
   try {
-    localStorage.setItem(key, JSON.stringify(value))
+    kept.setItem(key, JSON.stringify(value))
   } catch {
     // Sans stockage, le choix vaut pour cette visite.
   }

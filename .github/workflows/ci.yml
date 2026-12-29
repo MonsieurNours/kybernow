@@ -156,7 +156,7 @@ jobs:
       # un essai pas encore fusionné est simplement absent.
       - name: Essais de apps/ios/tests
         run: |
-          for t in screen-pad session-rules home-rules; do
+          for t in screen-pad session-rules home-rules pad-extras; do
             if [ -x "apps/ios/tests/$t/run.sh" ]; then
               echo "== $t"
               "apps/ios/tests/$t/run.sh"

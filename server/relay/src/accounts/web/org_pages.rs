@@ -59,9 +59,11 @@ pub(super) fn page(cx: Cx<'_>) -> Reply {
 fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: Option<Notice>) -> Reply {
     let acc = cx.acc;
     let manage = acc.org_manager(account, Some(org.id));
+    // Ceux dont l'écran s'ouvre ici pour ce compte ; relu avant de garder la base.
+    let stations = acc.db().stations_of_org(org.id).unwrap_or_default();
+    let screens: Vec<Option<Right>> = stations.iter().map(|s| super::console::later_of(&cx, account, s).web).collect();
     let view = {
         let db = acc.db();
-        let stations = db.stations_of_org(org.id).unwrap_or_default();
         // Les droits de tous les ordinateurs en une requête (REL-33).
         let mut grants = db.grants_of_many(&stations.iter().map(|s| s.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
         // Les ordinateurs ouverts à chaque groupe de personnes, pour l'onglet « Groupes ».
@@ -69,7 +71,8 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
         let computers = stations
             .iter()
             .cloned()
-            .map(|s| {
+            .zip(screens)
+            .map(|(s, web)| {
                 let list = grants.remove(&s.id).unwrap_or_default();
                 for g in list.iter().filter(|g| !g.expired(cx.now)) {
                     if let Subject::Group { grp, .. } = &g.subject {
@@ -80,7 +83,7 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
                     }
                 }
                 let access = opened_to(cx.lang, org, &list, cx.now);
-                OrgComputer { online: acc.stations.online(&s.id), id: s.id, name: s.name, closed: access.is_none(), access: access.unwrap_or_else(|| crate::textes::text(cx.lang, "relay.space.team.ownersAndAdministratorsOnly").to_string()), admin: manage, later_web: false }
+                OrgComputer { online: acc.stations.online(&s.id), id: s.id, name: s.name, closed: access.is_none(), access: access.unwrap_or_else(|| crate::textes::text(cx.lang, "relay.space.team.ownersAndAdministratorsOnly").to_string()), admin: manage, web }
             })
             .collect();
         // Les ordinateurs ouverts à un groupe de personnes par un groupe d'ordinateurs aussi.
