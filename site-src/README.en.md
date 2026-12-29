@@ -62,7 +62,14 @@ The first checks links, languages, tone and weight; the second what the page doe
 
 ## Before going live
 
-1. **App Store**: put the app's address in `APP_STORE` (`adresses.mjs`). While empty, iPhone and iPad go to their guide article.
+1. **App Store**: put the app's address in `APP_STORE` (`adresses.mjs`). While empty, iPhone and iPad go to their guide article. **If the app isn't there that day**, these places say it is, in French and in English, and must be changed:
+   - `textes/fr.json`, `textes/en.json`, `download.links`: the “App Store” label of the “iPhone and iPad” and “Apple TV” lines; `download.os.ios`, `button`: “Install on this iPhone” (the iPad follows from it);
+   - `guide/*/iphone-ipad.md` and `guide/*/apple-tv.md`: the header's `description`, and the first step of “Install the app”;
+   - `guide/*/faq.md`: “Is KyberNow on the App Store?”;
+   - `guide/*/mettre-a-jour.md`: the “Apple TV, iPhone, iPad” line of the table;
+   - `llms.txt`: “KyberNow Link”, the sentence “Apple TV and iPhone/iPad apps are on the App Store”.
+
+   Check: `grep -rn "App Store" site-src --include="*.json" --include="*.md" --include="llms.txt"`.
 2. Replace the screenshots with those of the finished apps.
 3. Read `CHANGELOG.en.md` and the guide again, move the `relu:` date of the reviewed articles and `JOUR` in `generer.mjs`.
 4. `node site-src/generer.mjs --restes`: the files in `site/` that nothing names any more.

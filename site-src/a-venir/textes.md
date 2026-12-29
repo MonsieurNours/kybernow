@@ -53,7 +53,7 @@ Relevé le 29/12/2026 dans `available` (Mac : `Cristal/Available.swift` ; Window
 
 | Fonction | Allumée | Où l'écrire ensuite |
 |---|---|---|
-| Jeux et apps à l'accueil | Windows | article de l'app ; « Puis-je lancer un jeu directement… » dans `faq.md` ; « Ensuite, à l'accueil » dans `connecter-un-appareil.md` |
+| Jeux et apps à l'accueil | Windows | article de l'app (iPhone et iPad, après « Se connecter » : « Sur l'accueil, les jeux et les apps de l'ordinateur s'ouvrent aussi d'un toucher. » / “On the home screen, the computer's games and apps open with a tap too.”) ; « Puis-je lancer un jeu directement… » dans `faq.md` ; « Ensuite, à l'accueil » dans `connecter-un-appareil.md` |
 | Recherche ⌘K, Ctrl+K | Windows | article de l'app |
 | Avis « Vous êtes toujours là ? » | Windows, navigateur | article de l'app ; « Une session oubliée… » dans `faq.md` |
 | « Comme la fenêtre » | aucune app | `profils-et-qualite.md`, « La définition » : « Sur un ordinateur, « Comme la fenêtre » fait suivre l'écran de l'ordinateur quand vous redimensionnez la fenêtre. Quand il doit refaire son écran (Windows, KDE), l'app propose « Adapter l'écran ». Devant un jeu, elle demande d'abord. » / “On a computer, “Match the window” makes the computer's display follow when you resize the window. When the computer has to rebuild its display (Windows, KDE), the app offers “Match the display”. In a game, it asks first.” |

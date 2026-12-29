@@ -339,6 +339,7 @@
  {"apps": ["site-mobile"], "ecrans": "site.jouer,site.travailler,site.jouer.confiance*,site.jouer.avance", "rect": [0, 64, 390, 780], "raison": "au téléphone, le bloc prend ses textures de 480 points (docs/plongee.md, « Quelle taille ») et l'image de 1200 : quelques niveaux d'écart dans les facettes, trois fois moins à télécharger"},
  {"apps": ["site-mobile"], "ecrans": "guide.dl.android", "rect": [10, 580, 370, 100], "raison": "la maquette n'a pas ce texte et montre sa clé, [gu.d.android.l] ; ici, le lien du fichier .apk"},
  {"apps": ["site", "site-mobile"], "ecrans": "guide.dl*", "sel": ".w-tout section+section li:nth-child(4) .mono", "raison": "Link pour Mac se publie en .zip ; la maquette dit .dmg. Le site écrit l'extension du vrai fichier"},
- {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [66, 3640, 44, 56], "raison": "le symbole du pied de page, un point plus haut ou plus bas selon l'arrondi de la hauteur de la page"}
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [66, 3640, 44, 56], "raison": "le symbole du pied de page, un point plus haut ou plus bas selon l'arrondi de la hauteur de la page"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.dl*", "sel": ".w-tout>p.d2", "raison": "la maquette dit que chaque fichier est signé : faux, l'installateur Windows ne l'est pas encore. Le site ne parle que des empreintes publiées"}
 ]
 }

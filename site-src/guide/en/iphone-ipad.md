@@ -39,7 +39,7 @@ If you already use KyberNow Link on a Mac with the same iCloud account, your com
 
 “With a friend account” is for [borrowing a computer](/guide/preter/), “Add a PlayStation console” for [playing your console](/guide/playstation/).
 
-Then choose a profile (Game, Desktop, Max or Auto), and “Connect”. On the home screen, the computer's games and apps open with a tap too.
+Then choose a profile (Game, Desktop, Max or Auto), and “Connect”.
 
 <!-- capture: phone.accueil | The home screen on iPhone, ready to connect. -->
 

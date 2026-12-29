@@ -37,7 +37,7 @@ Si vous utilisez déjà KyberNow Link sur un Mac avec le même compte iCloud, vo
 
 « Avec un compte d'ami » sert à [emprunter un ordinateur](/guide/preter/), « Ajouter une console PlayStation » à [jouer à votre console](/guide/playstation/).
 
-Choisissez ensuite un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter ». Sur l'accueil, les jeux et les apps de l'ordinateur s'ouvrent aussi d'un toucher.
+Choisissez ensuite un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter ».
 
 <!-- capture : phone.accueil | L'accueil sur iPhone, prêt à se connecter. -->
 

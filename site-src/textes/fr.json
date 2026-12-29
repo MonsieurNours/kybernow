@@ -823,7 +823,7 @@
    ]
   ],
   "browser": "Rien à installer dans un navigateur : Admin propose « Ouvrir dans le navigateur ».",
-  "signed": "Chaque fichier est signé, et son empreinte est publiée avec la version.",
+  "signed": "L’empreinte de chaque fichier est publiée avec la version.",
   "sums": "Voir les empreintes SHA-256",
   "notes": "Notes de version",
   "next": "Ensuite",
@@ -1006,7 +1006,7 @@
   },
   "download": {
    "title": "Télécharger KyberNow · Station et Link",
-   "description": "KyberNow Station pour l’ordinateur à retrouver, KyberNow Link pour vos écrans. Fichiers signés, empreintes publiées, gratuits.",
+   "description": "KyberNow Station pour l’ordinateur à retrouver, KyberNow Link pour vos écrans. Empreintes de chaque fichier publiées, gratuit et libre.",
    "share": "Télécharger KyberNow"
   },
   "guide": {

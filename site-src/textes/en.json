@@ -823,7 +823,7 @@
    ]
   ],
   "browser": "Nothing to install in a browser: Admin offers “Open in the browser”.",
-  "signed": "Every file is signed, and its fingerprint is published with the version.",
+  "signed": "The fingerprint of every file is published with the version.",
   "sums": "View the SHA-256 fingerprints",
   "notes": "Release notes",
   "next": "What next",
@@ -1006,7 +1006,7 @@
   },
   "download": {
    "title": "Download KyberNow · Station and Link",
-   "description": "KyberNow Station for the computer you want to reach, KyberNow Link for your screens. Signed files, published fingerprints, free.",
+   "description": "KyberNow Station for the computer you want to reach, KyberNow Link for your screens. The fingerprint of every file is published. Free and open source.",
    "share": "Download KyberNow"
   },
   "guide": {
