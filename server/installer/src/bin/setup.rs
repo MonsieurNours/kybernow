@@ -95,12 +95,12 @@ fn uninstall(args: &[String]) {
     const REMOVED: i32 = 10;
     let asked = |name: &str| args.iter().any(|a| a.eq_ignore_ascii_case(name));
     if asked("/quiet") {
-        let code = match kybernow::uninstall::run_uninstall(!asked("/purge")) {
-            Ok(()) => 0,
-            Err(_) => 1,
-        };
+        // En échec (réglages pas gardés), la Station reste entière.
+        if kybernow::uninstall::run_uninstall(!asked("/purge")).is_err() {
+            std::process::exit(1);
+        }
         kybernow::uninstall::schedule_removal();
-        std::process::exit(code);
+        std::process::exit(0);
     }
     if webview2_installed() && !UI_EXE.is_empty() {
         match window(&["--uninstall".into()]) {
@@ -118,7 +118,10 @@ fn uninstall(args: &[String]) {
     let done = match kybernow::uninstall::run_uninstall(keep_data) {
         Ok(()) if keep_data => t("uninstall.doneKept", &[]),
         Ok(()) => t("uninstall.done", &[]),
-        Err(e) => t("uninstall.failed", &[("error", &format!("{e:#}"))]),
+        Err(e) => {
+            message(kybernow::DISPLAY_NAME, &t("uninstall.failed", &[("error", &format!("{e:#}"))]), false);
+            return;
+        }
     };
     message(kybernow::DISPLAY_NAME, &done, false);
     // Après la boîte : le dossier est effacé une fois ce programme fermé.

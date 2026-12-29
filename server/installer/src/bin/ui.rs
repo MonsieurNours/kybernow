@@ -8,8 +8,7 @@
 
 use std::borrow::Cow;
 use std::path::PathBuf;
-#[cfg(target_os = "macos")]
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 use kybernow::account::{AccountCommand, AccountEvent, Coordinator};
@@ -188,7 +187,7 @@ fn windows_main() -> wry::Result<()> {
     let (tx, rx) = mpsc::channel::<String>();
     // Vrai pendant l'installation : la fenêtre refuse alors de se fermer.
     let installing = Arc::new(Mutex::new(false));
-    spawn_backend(rx, proxy.clone(), payload, installing.clone());
+    let waiting = spawn_backend(rx, proxy.clone(), payload, installing.clone());
 
     let mut context = WebContext::new(Some(webview_data));
     let url = if cfg!(windows) { "http://kn.localhost/" } else { "kn://localhost/" };
@@ -221,9 +220,10 @@ fn windows_main() -> wry::Result<()> {
             WinEvent::UserEvent(UserEvent::Close) => *control_flow = ControlFlow::ExitWithCode(if removed { EXIT_REMOVED } else { 0 }),
             WinEvent::UserEvent(UserEvent::Removed) => removed = true,
             // Alt+F4, barre des tâches : ignoré pendant l'installation, qui
-            // laisserait sinon l'ordinateur à moitié installé.
+            // laisserait sinon l'ordinateur à moitié installé, et tant que le
+            // mot de passe choisi n'est pas confirmé.
             WinEvent::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                if !*installing.lock().unwrap_or_else(std::sync::PoisonError::into_inner) {
+                if !*installing.lock().unwrap_or_else(std::sync::PoisonError::into_inner) && !waiting.load(Ordering::SeqCst) {
                     *control_flow = ControlFlow::ExitWithCode(if removed { EXIT_REMOVED } else { 0 });
                 }
             }
@@ -234,7 +234,7 @@ fn windows_main() -> wry::Result<()> {
 
 /// Fil de travail : reçoit les commandes de l'interface et exécute les tâches.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
-fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, payload: Option<PathBuf>, installing: Arc<Mutex<bool>>) {
+fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, payload: Option<PathBuf>, installing: Arc<Mutex<bool>>) -> Arc<AtomicBool> {
     let to_page = {
         let proxy = Mutex::new(proxy.clone());
         Arc::new(move |json: String| {
@@ -272,6 +272,8 @@ fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, p
             accounts.clone(),
         )
     };
+    let waiting = first.waiting();
+    let kept_open = waiting.clone();
     let info: Arc<Mutex<SystemInfo>> = Arc::default();
 
     std::thread::spawn(move || {
@@ -376,13 +378,14 @@ fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, p
                     let _ = proxy.send_event(UserEvent::Drag);
                 }
                 Command::Close => {
-                    if !*installing.lock().unwrap_or_else(std::sync::PoisonError::into_inner) {
+                    if !*installing.lock().unwrap_or_else(std::sync::PoisonError::into_inner) && !kept_open.load(Ordering::SeqCst) {
                         let _ = proxy.send_event(UserEvent::Close);
                     }
                 }
             }
         }
     });
+    waiting
 }
 
 /// Habillage de Windows 11 sans cadre : coins arrondis, liseré sombre, et

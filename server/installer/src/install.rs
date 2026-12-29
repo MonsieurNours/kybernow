@@ -216,7 +216,7 @@ fn install(ctx: &Ctx, req: &InstallRequest, info: &SystemInfo, payload: &Path) -
             n => ctx.log(format!("Installation interrompue : {n} fichier(s) de la version en place remis")),
         }
         if keep {
-            for file in take_back_kept(&ctx.dir, &kept_dir()) {
+            for file in take_back_kept(&ctx.dir, &kept_dir())? {
                 ctx.log(format!("{file} repris de la désinstallation précédente"));
             }
             secure_kyber_secrets(ctx);
@@ -224,8 +224,11 @@ fn install(ctx: &Ctx, req: &InstallRequest, info: &SystemInfo, payload: &Path) -
         }
         // La Station en place tourne encore : rien n'y change avant que tout le contenu soit prêt à côté.
         let (footer, _) = crate::payload::read_footer(payload).map_err(|e| Known { task: "damaged", message: format!("{e:#}") })?;
-        let needed = footer.unpacked_bytes + 300_000_000;
+        let needed = footer.unpacked_bytes.saturating_add(300_000_000);
         if let Some(free) = crate::swap::free_space(&ctx.dir).filter(|free| *free < needed) {
+            if !crate::payload::is_intact(payload) {
+                return Err(Known { task: "damaged", message: t("install.payloadIncomplete", &[]) }.into());
+            }
             return Err(Known { task: "disk", message: t("install.diskFull", &[("needed", &gigabytes(needed)), ("free", &gigabytes(free))]) }.into());
         }
         let staged = crate::swap::staged(&ctx.dir);
@@ -748,15 +751,36 @@ pub fn kept_dir() -> PathBuf {
 }
 
 /// Remet ces fichiers à leur place, sans jamais remplacer ceux d'une Station en place.
-/// Rend ce qui a été repris.
-pub fn take_back_kept(dir: &Path, kept: &Path) -> Vec<String> {
+/// Rend ce qui a été repris ; un fichier gardé qui ne se copie pas arrête tout,
+/// plutôt que de changer de certificat sans le dire.
+pub fn take_back_kept(dir: &Path, kept: &Path) -> Result<Vec<String>> {
     let kyber = dir.join("kyber");
     if kyber.join("kyber_config.toml").exists() || !kept.join("kyber_config.toml").is_file() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let _ = std::fs::create_dir_all(&kyber);
-    let files = ["kyber_config.toml", KYBER_CERT[0], KYBER_CERT[1]];
-    files.into_iter().filter(|f| std::fs::copy(kept.join(f), kyber.join(f)).is_ok()).map(str::to_string).collect()
+    std::fs::create_dir_all(&kyber)?;
+    let mut back = Vec::new();
+    // Les réglages en dernier : leur présence dit que tout est revenu.
+    for file in [KYBER_CERT[0], KYBER_CERT[1], "kyber_config.toml"] {
+        if kept.join(file).is_file() {
+            copy_checked(&kept.join(file), &kyber.join(file))?;
+            back.push(file.to_string());
+        }
+    }
+    Ok(back)
+}
+
+/// Copie forcée sur le disque, puis relue et comparée.
+pub fn copy_checked(from: &Path, to: &Path) -> Result<()> {
+    let copy = || -> Result<()> {
+        let bytes = std::fs::read(from)?;
+        write_durable(to, &bytes)?;
+        if std::fs::read(to)? != bytes {
+            anyhow::bail!(to.display().to_string());
+        }
+        Ok(())
+    };
+    copy().with_context(|| t("install.backup", &[("path", &from.display())]))
 }
 
 /// « Conserver mes réglages » : ceux de Kyber et d'Admin doivent exister.
@@ -1096,13 +1120,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         let (dir, kept) = (root.join("KyberNow"), root.join("kept"));
         std::fs::create_dir_all(&kept).unwrap();
-        assert!(take_back_kept(&dir, &kept).is_empty());
+        assert!(take_back_kept(&dir, &kept).unwrap().is_empty());
         for f in ["kyber_config.toml", KYBER_CERT[0], KYBER_CERT[1]] {
             std::fs::write(kept.join(f), "gardé").unwrap();
         }
-        assert_eq!(take_back_kept(&dir, &kept).len(), 3);
+        // Un certificat gardé qui ne revient pas : l'installation s'arrête, elle n'en refait pas un autre.
+        std::fs::create_dir_all(dir.join("kyber").join(KYBER_CERT[1])).unwrap();
+        assert!(take_back_kept(&dir, &kept).is_err());
+        assert!(!dir.join("kyber/kyber_config.toml").exists());
+        std::fs::remove_dir(dir.join("kyber").join(KYBER_CERT[1])).unwrap();
+        assert_eq!(take_back_kept(&dir, &kept).unwrap().len(), 3);
         std::fs::write(dir.join("kyber/kyber_config.toml"), "en place").unwrap();
-        assert!(take_back_kept(&dir, &kept).is_empty());
+        assert!(take_back_kept(&dir, &kept).unwrap().is_empty());
         assert_eq!(std::fs::read_to_string(dir.join("kyber/kyber_config.toml")).unwrap(), "en place");
         assert_eq!(std::fs::read_to_string(dir.join("kyber").join(KYBER_CERT[0])).unwrap(), "gardé");
         assert!(needs_reboot("nefconc a échoué (code -536870389) : …") && !needs_reboot("code 5"));

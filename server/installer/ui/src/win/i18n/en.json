@@ -27,6 +27,10 @@
       "button": "Use this relay",
       "default": "Back to the KyberNow relay",
       "cancel": "Cancel"
+    },
+    "local": {
+      "saving": "Admin is saving your password…",
+      "late": "Admin didn’t answer, so this password isn’t saved yet. Try again. If it still doesn’t answer, you can choose another one later from the Station icon, with “Reset the Admin password”."
     }
   },
   "progress": {

@@ -46,7 +46,7 @@ export type Event =
   | { type: 'accountFailed'; code: string; message: string }
   // Mot de passe et premier appareil
   | { type: 'passwordSet' }
-  | { type: 'passwordFailed'; message: string }
+  | { type: 'passwordFailed'; message: string; late?: boolean }
   | { type: 'deviceRequest'; id: string; name: string; code: string }
   | { type: 'deviceGone' }
   | { type: 'deviceAdded'; name: string }

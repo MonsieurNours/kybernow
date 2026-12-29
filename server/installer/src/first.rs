@@ -7,7 +7,7 @@
 //! le remplace quand Admin a démarré.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -17,13 +17,15 @@ use serde_json::{Value, json};
 use crate::account::{Admin, Coordinator, Refusal};
 
 const POLL_EVERY: Duration = Duration::from_millis(1200);
-const PATIENCE: Duration = Duration::from_secs(60);
+/// Un premier démarrage d'Admin sur un ordinateur lent a pris 78 s.
+const PATIENCE: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum FirstEvent {
     PasswordSet,
-    PasswordFailed { message: String },
+    /// `late` : Admin n'a pas répondu à temps ; sinon il a refusé, et `message` dit pourquoi.
+    PasswordFailed { message: String, late: bool },
     /// Un appareil demande l'accès ; `code` est le même que sur son écran.
     DeviceRequest { id: String, name: String, code: String },
     /// La demande affichée a expiré, ou l'appareil l'a retirée.
@@ -50,11 +52,19 @@ pub struct First {
     watch: Arc<AtomicU64>,
     /// Le dernier mot de passe choisi l'emporte.
     password: Arc<AtomicU64>,
+    /// Admin a démarré et n'a pas encore pris le mot de passe choisi.
+    waiting: Arc<AtomicBool>,
 }
 
 impl First {
     pub fn new(emit: Emit, accounts: Coordinator) -> First {
-        First { emit, accounts, watch: Arc::default(), password: Arc::default() }
+        First { emit, accounts, watch: Arc::default(), password: Arc::default(), waiting: Arc::default() }
+    }
+
+    /// Vrai tant que le mot de passe choisi attend Admin : la fenêtre ne se
+    /// ferme pas, la Station garderait celui tiré au hasard. Au plus [`PATIENCE`].
+    pub fn waiting(&self) -> Arc<AtomicBool> {
+        self.waiting.clone()
     }
 
     pub fn handle(&self, command: FirstCommand) {
@@ -91,20 +101,12 @@ impl First {
             }
             std::thread::sleep(Duration::from_millis(300));
         }
-        let deadline = Instant::now() + PATIENCE;
-        loop {
-            let result = Admin::locate().and_then(|a| a.set_password(password));
-            if !alive() {
-                return;
-            }
-            match result {
-                Ok(_) => return (self.emit)(FirstEvent::PasswordSet),
-                // Un refus d'Admin (trop court) est définitif ; le reste, Admin qui démarre.
-                Err(e) if e.downcast_ref::<Refusal>().is_some_and(|r| r.status == 400) || Instant::now() >= deadline => {
-                    return (self.emit)(FirstEvent::PasswordFailed { message: plain(&e) });
-                }
-                Err(_) => std::thread::sleep(Duration::from_secs(1)),
-            }
+        self.waiting.store(true, Ordering::SeqCst);
+        let event = confirm(&alive, PATIENCE, Duration::from_secs(1), || Admin::locate().and_then(|a| a.set_password(password)));
+        // Un choix plus récent attend à son tour.
+        if let Some(event) = event {
+            self.waiting.store(false, Ordering::SeqCst);
+            (self.emit)(event);
         }
     }
 
@@ -134,6 +136,28 @@ impl First {
             }
             std::thread::sleep(POLL_EVERY);
         }
+    }
+}
+
+/// Redemande jusqu'à la confirmation d'Admin, son refus, ou la fin de la patience.
+fn confirm(alive: &dyn Fn() -> bool, patience: Duration, pause: Duration, mut ask: impl FnMut() -> Result<Value>) -> Option<FirstEvent> {
+    let deadline = Instant::now() + patience;
+    loop {
+        let result = ask();
+        if !alive() {
+            return None;
+        }
+        match result {
+            Ok(_) => return Some(FirstEvent::PasswordSet),
+            // Un refus d'Admin (trop court) est définitif ; le reste, Admin qui démarre.
+            Err(e) => {
+                let refused = e.downcast_ref::<Refusal>().is_some_and(|r| r.status == 400);
+                if refused || Instant::now() >= deadline {
+                    return Some(FirstEvent::PasswordFailed { message: plain(&e), late: !refused });
+                }
+            }
+        }
+        std::thread::sleep(pause);
     }
 }
 
@@ -193,6 +217,23 @@ mod tests {
         // Pendant un prêt, Admin tait le code : rien à comparer, rien à montrer ici.
         assert_eq!(latest(&json!({ "pair_requests": [{ "id": "c3", "name": "x" }] })), None);
         assert_eq!(latest(&json!({})), None);
+    }
+
+    #[test]
+    fn le_mot_de_passe_attend_la_confirmation() {
+        let ms = Duration::from_millis;
+        let mut asked = 0;
+        let starting = |asked: &mut u32, ok_at: u32| {
+            *asked += 1;
+            if *asked >= ok_at { Ok(Value::Null) } else { Err(anyhow::anyhow!("Admin démarre")) }
+        };
+        assert_eq!(confirm(&|| true, ms(5000), ms(1), || starting(&mut asked, 4)), Some(FirstEvent::PasswordSet));
+        assert_eq!(asked, 4);
+        // Rien ne vient : on le dit, et ce n'est pas un refus.
+        let late = confirm(&|| true, ms(20), ms(5), || Err(anyhow::anyhow!("muet")));
+        assert_eq!(late, Some(FirstEvent::PasswordFailed { message: "muet".into(), late: true }));
+        // Un autre mot de passe choisi entre-temps : celui-ci se tait.
+        assert_eq!(confirm(&|| false, ms(5000), ms(1), || Ok(Value::Null)), None);
     }
 
     #[test]
