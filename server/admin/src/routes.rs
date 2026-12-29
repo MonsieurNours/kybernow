@@ -194,6 +194,7 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/stream/prepare", Connect, Class::Device),
     r(Method::POST, "/api/stream/heartbeat", Connect, Class::Device),
     r(Method::POST, "/api/stream/hdr", Connect, Class::Device),
+    r(Method::POST, "/api/stream/resize", Connect, Class::Device),
     r(Method::GET, "/api/stream/foreground", Connect, Class::Device),
     r(Method::GET, "/api/stream/preview", Connect, Class::Device),
     r(Method::POST, "/api/stream/end", Connect, Class::Device),

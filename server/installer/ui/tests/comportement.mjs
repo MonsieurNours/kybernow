@@ -52,9 +52,10 @@ async function essai(nom, joue) {
 }
 
 await essai('arrêtée pendant qu’Admin enregistre le mot de passe : « Fermer » attend, et le dit', async () => {
-  await arrete('echec=fin&lent')
+  await arrete('echec=fin&lent=signal')
   assert.deepEqual([await bouton('Fermer'), await croix(), await attend()], [true, true, true])
   assert.equal(await bouton('Réessayer'), false, '« Réessayer » reste possible')
+  await js(() => void window.dispatchEvent(new Event('admin-repond')))
   await jusqua(() => ![...document.querySelectorAll('.aside button')].find((b) => b.textContent.trim() === 'Fermer')?.disabled, '« Fermer » libéré')
   assert.deepEqual([await croix(), await attend()], [false, false])
 })

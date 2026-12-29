@@ -19,6 +19,8 @@ enum VitrineParcours {
         j.close()
         app.welcome.hide()
         app.updateReady = false
+        (app.lending, app.lendBack, app.borrowPassword) = (nil, nil, nil)
+        for c in app.borrowed.computers { app.borrowed.remove(c) }
         UpdateChannels.shared.available = nil
         UpdateChannels.shared.news = []
         (app.welcome.away, store.stationNotice, store.stationConfirm) = (nil, nil, nil)

@@ -20,6 +20,8 @@
     "localDuringLoan": "pas pendant un prêt de l'ordinateur : passez par KyberNow Admin",
     "unknownAction": "action inconnue : {action}",
     "unreadableBody": "corps illisible : {error}",
+    "resizeNotInSession": "Seul l'appareil en session peut changer la taille de l'écran de cet ordinateur.",
+    "resizeTooSoon": "L'écran vient de changer de taille. Réessayez dans un instant.",
     "hdrNotInSession": "Seul l'appareil en session peut changer le HDR de cet ordinateur.",
     "lastUser": "il doit rester au moins un utilisateur",
     "kyberCredentials": "identifiants Kyber requis",

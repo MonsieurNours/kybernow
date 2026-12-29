@@ -68,6 +68,8 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
         let share = j.share!
         j.open(b)
         check("une demande à rejoindre s'arrête", share.stopped && j.share == nil)
+        j.open(LendInvite())
+        check("un lien de prêt aussi arrête l'ajout", j.page == nil && j.lent != nil && !j.busy)
     }
 
     // Une demande expirée ne repart pas seule.

@@ -88,18 +88,21 @@ const texte = (t) => jusqua((t) => document.body.innerText.replaceAll("'", '’'
 const media = (features = []) => p.d('Emulation.setEmulatedMedia', { features })
 /** Note chaque image de la pièce : percée, ouverte ou partie, et depuis quand la session a dessiné. */
 const TEMOIN = `localStorage.setItem('kybernow.lang','fr');window.blobs=new Map();
-const c=URL.createObjectURL,r=URL.revokeObjectURL;URL.createObjectURL=(b)=>{const u=c.call(URL,b);if(b.type.startsWith('image/'))blobs.set(u,true);return u};URL.revokeObjectURL=(u)=>{blobs.set(u,false);r.call(URL,u)};`
-async function ouvre({ w = 1280, h = 800, adresse = url, temoin = TEMOIN, ...plus } = {}) {
+const c=URL.createObjectURL,r=URL.revokeObjectURL;URL.createObjectURL=(b)=>{const u=c.call(URL,b);if(b.type.startsWith('image/'))blobs.set(u,true);return u};URL.revokeObjectURL=(u)=>{blobs.set(u,false);r.call(URL,u)};
+// Une manette d'essai : presse(4, 5) tient ces touches.
+window.manette=null;Navigator.prototype.getGamepads=()=>[manette,null,null,null];window.presse=(...b)=>{manette={index:0,id:'Manette d’essai',connected:true,mapping:'standard',timestamp:1,axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({pressed:b.includes(i),touched:false,value:+b.includes(i)}))}}`
+async function ouvre({ w = 1280, h = 800, doigt = false, adresse = url, temoin = TEMOIN, ...plus } = {}) {
   etat = { ...neuf(), ...plus }
   p = await chrome.page()
-  await p.d('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false })
+  await p.d('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: doigt })
+  if (doigt) await p.d('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await p.d('Page.addScriptToEvaluateOnNewDocument', { source: temoin })
-  await media()
+  await media(doigt ? ['pointer', 'any-pointer'].map((name) => ({ name, value: 'coarse' })).concat({ name: 'hover', value: 'none' }) : [])
   await p.va(adresse)
 }
 async function clique(t) {
   const r = await jusqua((t) => {
-    const b = [...document.querySelectorAll('button, a')].find((x) => x.textContent.trim().startsWith(t) && x.getClientRects().length && !x.closest('[inert]'))
+    const b = [...document.querySelectorAll('button, a')].find((x) => x.textContent.trim().replaceAll("'", '’').startsWith(t) && x.getClientRects().length && !x.closest('[inert]'))
     if (!b) return null
     b.scrollIntoView({ block: 'nearest' })
     const r = b.getBoundingClientRect()
@@ -136,6 +139,48 @@ async function entre(plus, mouvement = []) {
   await clique('Se connecter')
   await jusqua(() => vu.at(-1)?.partie, 'session', 30_000)
   return js(() => vu)
+}
+/** En session, l'image à l'écran. */
+async function session(plus = {}) {
+  await ouvre(plus)
+  if (plus.doigt) {
+    await texte('Se connecter')
+    await touche_('button.primary')
+  } else await clique('Se connecter')
+  await jusqua(() => document.querySelector('.kn.room.gone'), 'session', 30_000)
+  await jusqua(() => window.__stub?.log.some((x) => x.kind === 'start-streaming'), 'moteur')
+  await pause(700)
+}
+/** Combien de fois le moteur a reçu cela. */
+const recu = (kind) => js((kind) => __stub.log.filter((x) => x.kind === kind).length, kind)
+async function clicA(x, y) {
+  await p.d('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+  for (const type of ['mousePressed', 'mouseReleased']) await p.d('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 })
+  await pause(250)
+}
+async function doigt(x, y) {
+  await p.d('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+  await pause(60)
+  await p.d('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await pause(200)
+}
+async function touche_(sel, dx = 0, dy = 0) {
+  const r = await jusqua((sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r?.width ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null }, sel, 10_000, sel)
+  await doigt(r.x + dx, r.y + dy)
+}
+const CODES = { Escape: 27, Tab: 9 }
+async function touche(key, code, modifiers = 0) {
+  for (const type of ['keyDown', 'keyUp']) await p.d('Input.dispatchKeyEvent', { type, key, code, modifiers, windowsVirtualKeyCode: CODES[key] ?? key.toUpperCase().charCodeAt(0) })
+  await pause(80)
+}
+/** Ctrl + Alt + Maj + cette touche. */
+async function accord(key, code) {
+  const mods = [['Control', 'ControlLeft', 2], ['Alt', 'AltLeft', 1], ['Shift', 'ShiftLeft', 8]]
+  let m = 0
+  for (const [k, c, v] of mods) await p.d('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: c, modifiers: (m |= v) })
+  await touche(key, code, m)
+  for (const [k, c, v] of mods.reverse()) await p.d('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: c, modifiers: (m &= ~v) })
+  await pause(80)
 }
 const ouvertes = () => js(() => [...blobs.values()].filter(Boolean).length)
 
@@ -268,13 +313,19 @@ const essais = {
   'petit écran : le bloc défile avec la page': async () => {
     await ouvre({ w: 320, h: 568 })
     await texte('Se connecter')
-    await pause(1200)
     const [x, y] = [150, 120]
-    const avant = (await photo())(x, y)
+    const ecart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+    // Le bloc est posé quand il ne change plus d'une photo à l'autre : sur un Mac chargé, ses images viennent tard.
+    let avant = (await photo())(x, y)
+    for (let calme = 0, i = 0; calme < 4 && i < 40; i++) {
+      await pause(300)
+      const la = (await photo())(x, y)
+      calme = ecart(avant, la) <= 2 ? calme + 1 : 0
+      avant = la
+    }
     await js(() => scrollTo(0, 80))
     await pause(200)
     const px = await photo()
-    const ecart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
     assert.equal(await js(() => scrollY), 80)
     assert.ok(ecart(avant, px(x, y - 80)) < 14, `le bloc est resté : ${avant} puis ${px(x, y - 80)}`)
   },
@@ -299,6 +350,160 @@ const essais = {
     const vus = (await entre({ apercu: false })).filter((v) => v.fondu)
     assert.ok(vus.length >= 1 && vus.every((v) => v.visible && !v.perce), 'pas de fondu sur la session')
     assert.equal(vus[0].fondu, 420)
+  },
+  'arrêtée pendant le fondu, la session suivante revient comme la première': async () => {
+    await ouvre({ apercu: false })
+    await texte('Se connecter')
+    await pause(1200)
+    // Le moteur s'arrête à la première image du fondu.
+    await js(() => {
+      const tour = () => (document.querySelector('.session.through') ? __stub.cb('stopped', { reason: 'essai' }) : requestAnimationFrame(tour))
+      requestAnimationFrame(tour)
+    })
+    await clique('Se connecter')
+    await texte('Se reconnecter')
+    await pause(100)
+    assert.deepEqual(await js(() => [getComputedStyle(document.querySelector('.kn.room')).opacity, document.querySelector('.kn.room').getAnimations().length, !!document.querySelector('.session.through')]), ['1', 0, false])
+    await js(() => {
+      window.fondu = 0
+      const tour = () => ((window.fondu ||= document.querySelector('.kn.room').getAnimations()[0]?.effect.getTiming().duration ?? 0), requestAnimationFrame(tour))
+      requestAnimationFrame(tour)
+    })
+    await clique('Se reconnecter')
+    await jusqua(() => document.querySelector('.kn.room.gone'), 'session', 30_000)
+    assert.equal(await js(() => fondu), 420)
+  },
+  'déconnecté après une session : plus aucune image en mémoire': async () => {
+    await entre({})
+    assert.ok((await ouvertes()) > 0)
+    await js(() => __stub.cb('stopped', { reason: 'essai' }))
+    await clique('Revenir à l’accueil')
+    await texte('Se connecter')
+    await pause(1200)
+    await clique('Réglages')
+    await pause(500)
+    await clique('Se déconnecter')
+    await jusqua(() => document.querySelector('input[type=password]'), 'mot de passe')
+    await pause(900)
+    assert.equal(await ouvertes(), 0)
+  },
+  'au doigt : fermer le tiroir en touchant à côté n’envoie aucun clic': async () => {
+    await session({ w: 390, h: 844, doigt: true })
+    await touche_('.ks-poignee button', 0, -30)
+    await jusqua(() => document.querySelector('.ks-fond'), 'tiroir')
+    await pause(500)
+    const avant = await recu('input-mousedown')
+    await doigt(30, 30)
+    await jusqua(() => !document.querySelector('.ks-barre'), 'tiroir fermé')
+    await pause(400)
+    assert.equal(await recu('input-mousedown'), avant)
+    // L'image, elle, reçoit toujours les doigts.
+    await doigt(30, 60)
+    await pause(400)
+    assert.equal(await recu('input-mousedown'), avant + 1)
+  },
+  'à la souris aussi : le clic à côté d’un panneau reste à la page': async () => {
+    await session()
+    await accord('s', 'KeyS')
+    await jusqua(() => document.querySelector('.ks-pan'), 'statistiques')
+    await pause(500)
+    const avant = [await recu('input-mousedown'), await recu('input-mouseup')]
+    await clicA(200, 700)
+    await jusqua(() => !document.querySelector('.ks-pan'), 'fermé')
+    assert.deepEqual([await recu('input-mousedown'), await recu('input-mouseup')], avant)
+  },
+  'barre ouverte par le bord haut : Échap la ferme, l’ordinateur ne le voit pas': async () => {
+    await session()
+    await p.d('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y: 300 })
+    await p.d('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y: 1 })
+    await jusqua(() => document.querySelector('.ks-barre'), 'barre')
+    await pause(300)
+    const avant = await recu('input-key')
+    await touche('Escape', 'Escape')
+    await jusqua(() => !document.querySelector('.ks-barre:not([inert])'), 'fermée')
+    assert.equal(await recu('input-key'), avant)
+    await pause(500)
+    await touche('Escape', 'Escape')
+    assert.equal(await recu('input-key'), avant + 1)
+  },
+  'barre ouverte au clavier : elle prend le focus, Tab reste à la page': async () => {
+    await session()
+    await accord('b', 'KeyB')
+    await jusqua(() => document.querySelector('.ks-barre'), 'barre')
+    await pause(300)
+    assert.ok(await js(() => document.querySelector('.ks-barre').contains(document.activeElement) && getComputedStyle(document.activeElement).outlineStyle === 'solid'))
+    const avant = await recu('input-key')
+    await touche('Tab', 'Tab')
+    assert.equal(await recu('input-key'), avant)
+    assert.ok(await js(() => !!document.activeElement.closest('.ks')))
+  },
+  'liste des raccourcis : Ctrl, Alt et Maj remontent chez l’ordinateur, la suite reste à la page': async () => {
+    await session()
+    await js(() => { window.recues = []; for (const t of ['keydown', 'keyup']) document.addEventListener(t, (e) => recues.push([t, e.code])) })
+    for (const [k, c, v] of [['Control', 'ControlLeft', 2], ['Alt', 'AltLeft', 3], ['Shift', 'ShiftLeft', 11]]) await p.d('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: c, modifiers: v })
+    await touche('/', 'Slash', 11)
+    await jusqua(() => document.querySelector('.ks-racc'), 'raccourcis')
+    await pause(300)
+    // Le focus quitte la fenêtre : les touches se lèvent sans elle.
+    await js(() => document.activeElement.blur())
+    for (const [k, c] of [['Shift', 'ShiftLeft'], ['Alt', 'AltLeft'], ['Control', 'ControlLeft']]) await p.d('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: c })
+    await touche('a', 'KeyA')
+    const tenues = await js(() => { const t = new Set(); for (const [k, c] of recues) k === 'keydown' ? t.add(c) : t.delete(c); return [...t] })
+    assert.deepEqual(tenues, [])
+    assert.ok(!(await js(() => recues.some(([, c]) => c === 'KeyA'))))
+  },
+  'connexion coupée : « Réessayer » a le focus, rien ne part à l’ordinateur': async () => {
+    await session()
+    await js(() => __stub.cb('reconnecting', { attempt: 1, maxAttempts: 5 }))
+    await texte('La connexion est coupée')
+    await pause(400)
+    assert.equal(await js(() => document.activeElement.textContent.trim()), 'Réessayer')
+    const avant = await recu('input-key')
+    await touche('a', 'KeyA')
+    await js(() => document.activeElement.blur())
+    await touche('b', 'KeyB')
+    await touche('Tab', 'Tab')
+    assert.equal(await recu('input-key'), avant)
+    assert.ok(await js(() => !!document.activeElement.closest('.ks-carte')))
+    const relances = etat.log.filter((x) => x === 'POST /api/stream/prepare').length
+    await clique('Réessayer')
+    for (let i = 0; i < 100 && etat.log.filter((x) => x === 'POST /api/stream/prepare').length === relances; i++) await pause(100)
+    assert.equal(etat.log.filter((x) => x === 'POST /api/stream/prepare').length, relances + 1)
+  },
+  'manette : elle ouvre, parcourt et ferme la barre ; le jeu la voit au repos': async () => {
+    await session()
+    const jeu = () => js(() => navigator.getGamepads()[0].buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0))
+    const tient = (ms, ...b) => js((b) => presse(...b), b).then(() => pause(ms))
+    await tient(100, 0)
+    assert.deepEqual(await jeu(), [0])
+    await tient(100)
+    await tient(450, 4, 5, 8, 9)
+    await jusqua(() => document.querySelector('.ks-barre'), 'barre')
+    assert.deepEqual(await jeu(), [])
+    await tient(100)
+    const ou = () => js(() => document.activeElement.closest('.ks-barre') ? document.activeElement.textContent.trim() || document.activeElement.ariaLabel : null)
+    const premier = await ou()
+    assert.ok(premier, 'aucune commande choisie')
+    assert.equal(await js(() => getComputedStyle(document.activeElement).outlineStyle), 'solid')
+    await tient(80, 15)
+    await tient(80)
+    assert.notEqual(await ou(), premier)
+    assert.deepEqual(await jeu(), [])
+    await tient(400, 4, 5, 8, 9)
+    await jusqua(() => !document.querySelector('.ks-barre:not([inert])'), 'fermée')
+    // Encore tenues : le jeu ne les voit pas.
+    assert.deepEqual(await jeu(), [])
+    await tient(100)
+    await tient(100, 2)
+    assert.deepEqual(await jeu(), [2])
+  },
+  'stylet : il sert de souris': async () => {
+    await session()
+    const avant = await recu('input-mousedown')
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await p.d('Input.dispatchMouseEvent', { type, x: 600, y: 400, pointerType: 'pen', force: 0.5, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) })
+    assert.equal(await recu('input-mousedown'), avant + 1)
+    for (const y of [300, 1]) await p.d('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y, pointerType: 'pen' })
+    await jusqua(() => document.querySelector('.ks-barre'), 'barre au survol du stylet')
   },
   'mouvement réduit : l’image vient en 220 ms, sans ouverture': async () => {
     const vus = await entre({}, [{ name: 'prefers-reduced-motion', value: 'reduce' }])

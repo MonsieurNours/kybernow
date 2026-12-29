@@ -379,6 +379,21 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
     await js(() => { vitrine.table['/api/relay'] = window.relais })
     await jusqua(() => { const r = document.getElementById('relais')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight }, 'relais en vue', 9000)
   },
+  'barre : le trait suit son onglet quand la police arrive après lui, au téléphone aussi': async () => {
+    for (const w of [1280, 390]) {
+      await taille(w)
+      await ouvre('admin.accueil.session')
+      await va('securite')
+      await jusqua(() => document.querySelector('.w-barre [aria-current=page]')?.textContent === 'Sécurité', 'Sécurité')
+      await pause(600)
+      const ecart = () => js(() => { const a = document.querySelector('.w-barre [aria-current=page]').getBoundingClientRect(), m = document.querySelector('.w-barre .kn-marker').getBoundingClientRect(); return Math.max(Math.abs(a.x - m.x), Math.abs(a.width - m.width)) })
+      assert.ok((await ecart()) < 1, `avant, ${w} : ${await ecart()}`)
+      // Une police plus large prend la place de l'autre : chaque onglet change, la barre non.
+      await js(() => { for (const a of document.querySelectorAll('.w-barre nav a')) a.style.letterSpacing = '0.6px' })
+      await pause(150)
+      assert.ok((await ecart()) < 1, `après, ${w} : ${await ecart()} points`)
+    }
+  },
   'contrastes élevés : une case vide n’a pas l’air cochée': async () => {
     await ouvre('admin2.ajouter.choix')
     // La case d'Admin, telle qu'elle est posée dans les pages.

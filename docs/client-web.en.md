@@ -39,7 +39,10 @@ The controls are the ones every page shares ([apps/cristal](../apps/cristal/READ
 
 - **Changing a picture setting** keeps the last frame, dimmed, until the next one; choices made close together only restart once. The bitrate changes without a restart when the engine can do it.
 - **What the browser can't do isn't shown**: camera, HDR, displays, other computers, consoles, on-screen controller, received bitrate. Its “Picture” panel therefore has no colours, resolution or adaptive bitrate.
-- **New on the keyboard**: `B` opens the bar, `/` the list of shortcuts (after Ctrl + Alt + Shift).
+- **New on the keyboard**: `B` opens the bar, `/` the list of shortcuts (after Ctrl + Alt + Shift). Opened from the keyboard, the bar takes the focus: Tab, arrows and Esc stay with the page.
+- **The controller drives the bar**: L1 + R1 + Start + Select, held for 250 ms, open and close it; D-pad or left stick to move, A to select, B to go up a level. Meanwhile, and until its buttons are released, the game sees a controller at rest.
+- **A question in the middle takes the keyboard, the mouse and the controller**: nothing goes to the computer while it waits. “The connection dropped” offers “Try again” (a guest or a friend comes back with their code instead).
+- **The pen is a mouse**: no pressure or tilt in the browser (see [stylet.md](stylet.md)).
 - **No extra work while the picture runs**: with the bar closed nothing is redrawn; figures only reach the screen when the bar is open or the figures are pinned.
 
 ## What the page guarantees

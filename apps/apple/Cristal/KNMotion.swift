@@ -141,7 +141,8 @@ struct KNSurface<Content: View>: View {
                     drawn(at: frozen ?? gesture?.ms(time.date))
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(space)) } action: { r in
-                    let first = size == .zero
+                    // Figée (vitrine), elle garde la taille de son contenu : un texte arrivé après l'agrandit.
+                    let first = size == .zero || frozen != nil && size != r.size
                     size = r.size
                     frame = r
                     if first, shown { open() }

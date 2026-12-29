@@ -306,11 +306,11 @@ iPad : ⌃⌥⌘C, D, R, S et V font la même chose que sur Mac (ajoutés le 02/
 | ⌃⌥⌘F, Ctrl+Alt+Maj+F | « Sortir : quitter le plein écran » | “Exit: leave full screen” | Mac ; Windows, Linux |
 | Clic sur une autre fenêtre | « Sortir » | “Exit” | Mac, Windows, Linux |
 
-**3. « Manette » / “Controller”** (session d'ordinateur ; pas Windows, où les manettes vont au jeu)
+**3. « Manette » / “Controller”** (session d'ordinateur ; pas l'app Windows, où les manettes vont au jeu ; dans le navigateur, quand une manette est branchée)
 
 | Touches | Français | English | Apps |
 |---|---|---|---|
-| L1 + R1 + Start + Select (tenus) | « Barre de session » (Mac, iPhone, iPad, Android hors téléviseur) ; « Menu » (Apple TV, Android TV, Linux, LG) ; dessous « Réglage de l'ordinateur » quand elle peut être coupée | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG |
+| L1 + R1 + Start + Select (tenus) | « Barre de session » (Mac, iPhone, iPad, Android hors téléviseur) ; « Ouvrir ou fermer la barre » (navigateur) ; « Menu » (Apple TV, Android TV, Linux, LG) ; dessous « Réglage de l'ordinateur » quand elle peut être coupée | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG, navigateur |
 | Croix, A, B | « Dans la barre ou le menu : aller, choisir, fermer » | “In the bar or menu: move, select, close” | les mêmes |
 | Start ou Select | « Menu, pour un invité sans les manettes » | “Menu, for a guest without the controllers” | Android, Linux, LG |
 | Start tenu (Apple TV : Menu ou Options tenu) | « Bouton Guide » (« Si le bouton Guide est sur Appui long ») | “Guide button” (“If the Guide button is set to Long press”) | Apple TV, Android |
@@ -792,7 +792,7 @@ Ce qui vaut pour toute l'app (langue, iCloud, mises à jour de l'app, test des m
 
 | Français | English | Valeurs (FR / EN) |
 |---|---|---|
-| Définition | Resolution | Comme cet écran / Match this display ; Au plus 4K / 4K at most ; Sur mesure / Custom. Apple TV : pas d'« Au plus 4K » (le téléviseur ne dépasse pas la 4K), et « Sur mesure » y propose des définitions toutes faites (pas de champ de saisie à la télécommande). Linux : les hauteurs 2160p à 720p à la place d'« Au plus 4K » et « Sur mesure » (choix gardé par l'app) |
+| Définition | Resolution | Comme cet écran / Match this display ; Comme la fenêtre / Match the window (Mac, Windows, Linux ; si l'écran est à refaire, le panneau Image propose « Adapter l'écran » / “Match the display” : [ecran-fenetre.md](ecran-fenetre.md)) ; Au plus 4K / 4K at most ; Sur mesure / Custom. Apple TV : pas d'« Au plus 4K » (le téléviseur ne dépasse pas la 4K), et « Sur mesure » y propose des définitions toutes faites (pas de champ de saisie à la télécommande). Linux : les hauteurs 2160p à 720p à la place d'« Au plus 4K » et « Sur mesure » (choix gardé par l'app) |
 | Écrans | Displays | Auto ; Cet écran / This display ; Tous les écrans / All displays ; aide : « Auto : tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et en Personnalisé. Chaque écran reçoit un écran de l'ordinateur, placé de la même façon. » / “Auto: all of this device's displays in Desktop and Max, one in Game and Custom. Each display gets a display on the computer, laid out the same way.” Inactif, sur « Cet écran », avec une définition sur mesure (aide : « Avec une définition sur mesure, la session prend un seul écran. » / “With a custom resolution, the session takes a single display.”), avec une session dans une fenêtre (même aide que la définition sur mesure, la fenêtre fixant la taille de l'écran) et sans écran virtuel (réglage coupé, ou Station sans écran virtuel utilisable : alors sans aide, la ligne grisée sur « Cet écran » se suffit et l'écran virtuel a la sienne ; avec une définition sur mesure, l'aide de la définition sur mesure reste). Apps Mac, Windows et Linux ([multi-ecrans.md](multi-ecrans.md)) |
 | Fréquence | Refresh rate | « 120 Hz » |
 | Écran virtuel | Virtual display | aide : « L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin. » / “The computer creates a display sized for this device during the session; its own displays switch off, then come back at the end.” |
@@ -1420,7 +1420,7 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
 - **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
 - **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
-- **Un invité voit les titres sans pouvoir les ouvrir** : pas de bouton, pas de favori.
+- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 
@@ -1555,6 +1555,31 @@ Faits sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `l
 **Fenêtres posées sur l'accueil** : « Hors de chez vous ? », « Vos Stations aussi ont une mise à jour » (un ordinateur éteint y est dit « Hors ligne, à faire plus tard »), « KyberNow Link {v} est prête ».
 
 **Titres, dans les réglages de l'ordinateur** (« Applications ») : montrer ou non les titres à l'accueil ; la liste par magasin, un favori, un titre caché ; ce que voient les invités. Tout est dans la Station, pour tous les appareils. Une Station qui ne les connaît pas n'a pas ces lignes.
+
+### Le prêt
+
+Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `settings.lend` dans `apps/core/src/i18n/ecrans`. Règles : [pret.md](pret.md).
+
+**Une seule colonne**, à côté du bloc, pour tous les moments : qui, ce qui se passe, une phrase, le temps qui reste (une barre en biais ; ambre pendant le préavis), un geste.
+
+| Moment | Chez l'hôte, à l'accueil | Chez l'ami |
+|---|---|---|
+| Avant | « Prêter l'ordinateur » : dans les réglages, le menu de l'ordinateur et la barre de session. Durée, compte Steam, apps permises, puis le code, son lien et son QR code | « Ordinateur de {hôte} » : disponible, occupé, prêté à quelqu'un d'autre, verrouillé, prêt coupé, hors ligne. Un seul bouton, ou aucun |
+| Demande | « {prénom} veut emprunter l'ordinateur. » : Accepter, Refuser, deux minutes | « En attente de {hôte}… » ; « {hôte} a refusé. » ; « {hôte} n'a pas répondu. », avec « Demander à nouveau » |
+| Créneau | « L'ordinateur lui est prêté dans 1:58. » : Compris, Pas cette fois | « Préparation de l'ordinateur » |
+| Pendant | « Prêté à {prénom} », « Reprendre l'ordinateur » ; puis « Reprise dans 1:58 », « Reprendre tout de suite » ; « {prénom} n'est plus connecté » | sa session |
+| Fin | « L'ordinateur est à vous » | plein cadre, sur la dernière image floue : repris, rendu, ou « La connexion s'est coupée. » avec « Revenir » pendant 15 minutes |
+
+- **En session**, l'hôte lit la demande ou le créneau dans une carte, en haut à droite, avec les mêmes deux boutons, deux minutes au plus ; les autres avis attendent. S'il accepte, ou si l'ami arrive avec un code, la session se ferme et l'accueil dit « Prêté à {prénom} ». Chez l'ami, le préavis vient en grand neuf secondes, puis le compte reste dans le coin. Ni l'un ni l'autre ne prend la manette ou le clavier.
+- **La connexion qui tombe pendant un prêt** ne renvoie jamais à l'accueil sans rien dire : « La connexion s'est coupée. », et l'app demande à la Station si le prêt tient encore. S'il est fini, elle le dit et retire « Revenir ». Une réponse manquée ne finit rien : elle redemande pendant le quart d'heure.
+- **« L'ordinateur est à vous »** se lit une minute, ou jusqu'à ce qu'on choisisse un autre ordinateur. La Station ne dit pas pourquoi le prêt a fini : l'accueil n'affirme pas que l'ami l'a rendu.
+- **« Accepter » attend** : la carte et la fenêtre d'une demande ne prennent ni clic ni Entrée pendant une demi-seconde, puis la carte reste jusqu'à la réponse de la Station. Une réponse pas partie dit sa raison.
+- **« Un autre appareil a pris la main »** ne se dit qu'après avoir demandé à la Station si l'ordinateur est prêté.
+- **Le mot de passe d'un ami** est vérifié dans la fenêtre « Emprunter à {hôte} », avant d'ouvrir une session. S'il a changé, « Emprunter » y mène ; l'ancien ne repart plus.
+- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par le lien ou par l'annonce du réseau, sinon comparée à l'œil. Un lien ne change jamais une empreinte connue.
+- **« Avec un compte d'ami »** montre d'abord les ordinateurs trouvés sur ce réseau, puis l'adresse.
+- **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
+- **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.
 
 ### Les réglages
 

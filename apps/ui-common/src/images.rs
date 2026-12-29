@@ -35,6 +35,12 @@ pub fn install(other: impl Fn(&str) -> Option<Pixmap> + 'static) {
     crate::cristal::set_loader(move |n| brand(n).or_else(|| other(n)));
 }
 
+/// Dans une app : la charte d'abord ; le reste se lit et se décode sur d'autres fils, sans jamais arrêter l'interface.
+pub fn install_reader(r: crate::cristal::Reader) {
+    crate::cristal::set_loader(brand);
+    crate::cristal::set_reader(r);
+}
+
 /// Les octets d'un PNG tels quels, alpha non prémultiplié : ce que veulent les textures du bloc.
 pub fn straight(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let mut d = png::Decoder::new(std::io::Cursor::new(png));
@@ -45,4 +51,18 @@ pub fn straight(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     b.truncate(i.buffer_size());
     let px = match i.color_type { png::ColorType::GrayscaleAlpha => b.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(), _ => b };
     Some((i.width, i.height, px))
+}
+
+/// Les textures du bloc, par le nom que leur donne `kybernow_block::gl::Engine::missing` : le bloc vivant (960 points, 480 sur
+/// un appareil modeste), et le bloc en images quand la carte graphique ne suit pas.
+pub fn texture(name: &str) -> Option<&'static [u8]> {
+    macro_rules! files {
+        ($($n:literal)*) => { [$(($n, include_bytes!(concat!("../../../brand/v3/produits/", $n, ".png")) as &[u8])),*] };
+    }
+    static LIVE: [(&str, &[u8]); 18] = files!(
+        "plongee/textures/960/carte-x" "plongee/textures/960/carte-y" "plongee/textures/960/g-cle" "plongee/textures/960/d-cle" "plongee/textures/960/lumiere" "plongee/textures/960/facettes"
+        "plongee/textures/480/carte-x" "plongee/textures/480/carte-y" "plongee/textures/480/g-cle" "plongee/textures/480/d-cle" "plongee/textures/480/lumiere" "plongee/textures/480/facettes"
+        "plongee/images-png/sol-spectre" "plongee/images-png/sol-glacier" "stele/d-rubis-jour" "stele/d-rubis-nuit" "stele/petite-allumee-nuit" "stele/petite-allumee-jour"
+    );
+    LIVE.iter().find(|t| t.0 == name).map(|t| t.1).or_else(|| BRAND.iter().find(|b| Some(b.0) == name.strip_prefix("plongee/images-png/")).map(|b| b.1))
 }
