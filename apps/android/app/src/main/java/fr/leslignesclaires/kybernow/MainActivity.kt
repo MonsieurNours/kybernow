@@ -215,7 +215,9 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 val appearance by app.appearance.current.collectAsState()
-                AppFrame(app.form, appearance) {
+                // Les écrans pas encore refaits sont sombres : la barre d'état les suit.
+                val redone = when (route) { Route.Home, is Route.Password, is Route.Reinstalled, is Route.HostSettings, Route.AppSettings, Route.JournalCode -> true; else -> false }
+                AppFrame(app.form, appearance, alwaysDark = !redone) {
                     // Un seul bloc, posé avec l'app et gardé d'un écran à l'autre : jamais créé près d'une session (docs/plongee.md).
                     val block = rememberHomeBlock()
                     homeBlock = block
@@ -274,14 +276,32 @@ class MainActivity : AppCompatActivity() {
                         when (val r = route) {
                             is Route.Password -> PasswordRoute(model, r.id, block, askCode = { route = Route.Add(app.hosts.get(r.id)?.let { h -> Target(h.address, h.port, h.name, h.fingerprint) }) }, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
                             is Route.Reinstalled -> ReinstalledRoute(model, r.id, block, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
+                            Route.JournalCode -> fr.leslignesclaires.kybernow.ui.settings.JournalQrScreen(app.accounts.accounts.value.firstOrNull()?.relay ?: Core.values().defaultRelay) { route = Route.Home }
+                            is Route.HostSettings -> HostSettingsScreen(model, r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home })
+                            Route.AppSettings -> AppSettingsScreen(
+                                onBack = { route = Route.Home }, onGamepads = { route = Route.Gamepads },
+                                onSignIn = { signIn(app.accounts.signInRelay(), Route.AppSettings) },
+                                onAddAccount = { route = Route.AccountRelay(back = Route.AppSettings) },
+                                onOtherRelay = { route = Route.AccountRelay(other = true, back = Route.AppSettings) },
+                                onReplayWelcome = { route = Route.Welcome(accounts = app.accounts.accounts.value.size) },
+                            )
                             else -> {}
+                        }
+                        // Profil Auto : le panneau du test, par-dessus l'écran du moment (docs/link-ui.md). À la télé, les réglages le suivent dans leur page.
+                        val autoTest by model.autoTest.collectAsState()
+                        fr.leslignesclaires.kybernow.ui.cristal.ReturnsFocus(autoTest != null)
+                        autoTest?.takeIf { !(app.form == FormFactor.TV && route is Route.HostSettings) }?.let { st ->
+                            val images by model.images.collectAsState()
+                            AutoTestPanel(
+                                st, AutoTestActions(apply = model::applyAutoTest, cancel = model::closeAutoTest, again = { model.openAutoTest(st.hostId) }),
+                                if (app.hosts.get(st.hostId)?.tint == "glacier") fr.leslignesclaires.kybernow.ui.KnTokens.Tint.Glacier else fr.leslignesclaires.kybernow.ui.KnTokens.Tint.Spectre, images[st.hostId],
+                            )
                         }
                     }
                 }
                 when (val r = route) {
                     // L'accueil est posé sous cet aiguillage, avec le bloc.
-                    Route.Home, is Route.Password, is Route.Reinstalled -> Unit
-                    Route.JournalCode -> fr.leslignesclaires.kybernow.ui.settings.JournalQrScreen(app.accounts.accounts.value.firstOrNull()?.relay ?: Core.values().defaultRelay) { route = Route.Home }
+                    Route.Home, is Route.Password, is Route.Reinstalled, is Route.HostSettings, Route.AppSettings, Route.JournalCode -> Unit
                     is Route.Add -> AddHostScreen(
                         r.target, onDone = { h -> model.select(h.id); paired(h); route = Route.Home }, onBack = { route = Route.Home },
                         onShareLink = { link -> route = Route.Join(link) },
@@ -293,14 +313,6 @@ class MainActivity : AppCompatActivity() {
                     )
                     is Route.ConsoleSettings -> ConsoleSettingsScreen(r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home })
                     is Route.Join -> JoinScreen(r.link, unreadable = r.unreadable, onBack = { route = Route.Home }, onJoined = ::joined, onBorrowed = ::borrowed, onInvited = ::invited)
-                    is Route.HostSettings -> HostSettingsScreen(model, r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home })
-                    Route.AppSettings -> AppSettingsScreen(
-                        onBack = { route = Route.Home }, onGamepads = { route = Route.Gamepads },
-                        onSignIn = { signIn(app.accounts.signInRelay(), Route.AppSettings) },
-                        onAddAccount = { route = Route.AccountRelay(back = Route.AppSettings) },
-                        onOtherRelay = { route = Route.AccountRelay(other = true, back = Route.AppSettings) },
-                        onReplayWelcome = { route = Route.Welcome(accounts = app.accounts.accounts.value.size) },
-                    )
                     is Route.Welcome -> WelcomeRoute(r)
                     is Route.AccountCode -> AccountCodeScreen(
                         r.relay,
@@ -332,14 +344,10 @@ class MainActivity : AppCompatActivity() {
                     )
                 }
                 manageQr?.let { a -> fr.leslignesclaires.kybernow.ui.account.AccountManageQrDialog(a) { manageQr = null } }
-                // Profil Auto : le panneau du test, par-dessus l'écran du moment (docs/link-ui.md).
-                val autoTest by model.autoTest.collectAsState()
-                autoTest?.let { st ->
-                    AutoTestPanel(st, AutoTestActions(apply = model::applyAutoTest, cancel = model::closeAutoTest, again = { model.openAutoTest(st.hostId) }))
-                }
                 // Après une mise à jour de l'app : l'avis des Stations à mettre à jour aussi (docs/link-ui.md, « Mise à jour des Stations »).
                 val notice by model.notice.collectAsState()
                 val stationTasks by model.station.collectAsState()
+                fr.leslignesclaires.kybernow.ui.cristal.ReturnsFocus(notice != null)
                 notice?.let { n ->
                     StationNoticePanel(n, stationTasks, StationNoticeActions(update = model::noticeUpdate, updateAll = model::noticeUpdateAll, close = model::noticeClose))
                 }

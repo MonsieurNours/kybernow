@@ -39,7 +39,6 @@ import fr.leslignesclaires.kybernow.ui.home.HomeState
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,9 +98,9 @@ class AutoProfileUiTest {
     @Test
     fun panneau_pendant_le_test() {
         var cancelled = false
-        show(FormFactor.TABLET) { AutoTestPanel(AutoTestState("a", "Atelier", steps), AutoTestActions({}, { cancelled = true }, {})) }
+        show(FormFactor.TABLET) { AutoTestPanel(AutoTestState("a", "Atelier", steps), AutoTestActions({}, { cancelled = true }, {}), live = false) }
         rule.onNodeWithText("Profil Auto").assertExists()
-        rule.onNodeWithText("KyberNow mesure votre réseau et cet appareil, puis propose les meilleurs réglages.").assertExists()
+        rule.onNodeWithText("KyberNow mesure votre réseau et cette tablette, puis propose des réglages. Rien ne change avant votre accord.").assertExists()
         rule.onNodeWithText("Latence au repos").assertExists()
         rule.onNodeWithText("2,1 ms · gigue 0,4 ms").assertExists()
         rule.onNodeWithText("Décodage de cet appareil").assertExists()
@@ -120,13 +119,13 @@ class AutoProfileUiTest {
             AutoChoice("adaptive", "Débit adaptatif", "Oui", "suit le réseau pendant la session"),
         )
         show(FormFactor.TABLET) {
-            AutoTestPanel(AutoTestState("a", "Atelier", steps, result = result, choices = choices), AutoTestActions({ applied = true }, {}, { again = true }))
+            AutoTestPanel(AutoTestState("a", "Atelier", steps, result = result, choices = choices), AutoTestActions({ applied = true }, {}, { again = true }), live = false)
         }
-        rule.onNodeWithText("Réglages proposés".uppercase()).assertExists()
+        rule.onNodeWithText("Réglages proposés").assertExists()
         rule.onNodeWithText("relié par câble, et le réseau le porte").assertExists()
-        rule.onNodeWithText("Refaire le test").performScrollTo().performClick()
+        rule.onNodeWithText("Refaire le test").performClick()
         assertTrue(again)
-        rule.onNodeWithText("Appliquer").performScrollTo().performClick()
+        rule.onNodeWithText("Appliquer").performClick()
         assertTrue(applied)
     }
 
@@ -134,7 +133,7 @@ class AutoProfileUiTest {
     fun panneau_echec() {
         var again = false
         show(FormFactor.TABLET) {
-            AutoTestPanel(AutoTestState("a", "Atelier", steps, error = "Le test n'a pas pu joindre Atelier."), AutoTestActions({}, {}, { again = true }))
+            AutoTestPanel(AutoTestState("a", "Atelier", steps, error = "Le test n'a pas pu joindre Atelier."), AutoTestActions({}, {}, { again = true }), live = false)
         }
         rule.onNodeWithText("Le test n'a pas pu joindre Atelier.").assertExists()
         rule.onNodeWithText("Réessayer").performClick()
@@ -148,7 +147,7 @@ class AutoProfileUiTest {
         show(FormFactor.PHONE) {
             HostSettingsContent(
                 HostSettingsState(h, HostStatus(true), screen, decoders, "https://192.168.1.20:41234/", pyrowave = PyroWaveChoice.of(h, decodes = true, wired = true, relayed = false)),
-                actions, Rubric.PICTURE, only = Rubric.PICTURE,
+                actions, "image",
             )
         }
     }
@@ -171,9 +170,7 @@ class AutoProfileUiTest {
     @Test
     fun carte_debit_aide_pyrowave() {
         settings(HostSettings(profile = Profile.GAME, codec = "pyrowave"))
-        rule.onNodeWithText(
-            fr("Baisse le débit quand le réseau sature, puis le remonte. Coupé, le débit ne bouge jamais. En PyroWave, il est en pause : la définition baisse à la place."),
-        ).performScrollTo().assertExists()
+        rule.onNodeWithText("En PyroWave, il est en pause", substring = true).performScrollTo().assertExists()
         rule.onNodeWithText("Choisi par le test du", substring = true).assertDoesNotExist()
     }
 
