@@ -548,9 +548,13 @@ pub enum Msg {
     },
     /// Relais → Station : un droit ou un compte a changé (tous sans `account`) :
     /// la connexion directe de ce compte se referme.
+    /// `at` : l'heure du relais (secondes Unix) ; un jeton d'avant ne vaut plus
+    /// pour elle.
     AccessCheck {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<String>,
+        #[serde(default)]
+        at: i64,
     },
     /// App → Station, premier message de `kn-direct/1` : la recherche, et la
     /// preuve (base64) qu'elle en tient le secret, pour cette connexion TLS.
@@ -559,9 +563,20 @@ pub enum Msg {
         proof: String,
     },
     DirectReady {},
-    /// App → Station : par où envoyer, désormais.
+    /// App → Station : ce palier de la charge d'essai, pour une image de ce débit.
+    DirectLoad {
+        step: u8,
+        kbps: u32,
+    },
+    /// Station → app : le palier est fini, tant de paquets sont partis.
+    DirectLoaded {
+        step: u8,
+        sent: u32,
+    },
+    /// App → Station : l'image prend le direct ; ce que ses premiers paquets
+    /// attendent au plus de ceux du relais.
     DirectUse {
-        direct: bool,
+        hold_ms: u32,
     },
     /// Station → relais : qui a un droit sur cet ordinateur, pour donner une clé
     /// à quelqu'un qui n'est jamais venu. Réponse `people_list`.
@@ -654,6 +669,8 @@ impl Msg {
             Msg::AccessCheck { .. } => "access_check",
             Msg::DirectHello { .. } => "direct_hello",
             Msg::DirectReady {} => "direct_ready",
+            Msg::DirectLoad { .. } => "direct_load",
+            Msg::DirectLoaded { .. } => "direct_loaded",
             Msg::DirectUse { .. } => "direct_use",
             Msg::People { .. } => "people",
             Msg::PeopleList { .. } => "people_list",

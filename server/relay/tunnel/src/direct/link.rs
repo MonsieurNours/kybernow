@@ -1,28 +1,29 @@
 //! Le canal `kn-direct/1` et la bascule entre les deux chemins, la même
-//! mécanique à chaque bout du tunnel.
+//! mécanique à chaque bout du tunnel (docs/connexion-directe.md, « Changer de
+//! chemin »).
 //!
-//! Chaque bout choisit le chemin de ce qu'il **envoie** :
+//! Règle qui prime : jamais moins fluide qu'avec le relais seul. L'app prouve
+//! le direct ([`Link::ready`], [`Link::measure`], [`Link::load`]), le met à
+//! l'essai, puis le surveille ; au premier doute, les deux bouts reviennent au
+//! relais ([`Link::quit`]) et le canal se ferme. Pour y retourner, tout se
+//! prouve à nouveau.
 //!
-//! - **relais** : au départ, et pour finir ;
-//! - **direct** : l'app l'a mesuré meilleur ([`Link::measure`]) et le dit
-//!   à la Station ; chacun marque la fin de ses envois sur le relais, et
-//!   l'autre retient les premiers paquets directs jusqu'à cette marque : Kyber
-//!   les reçoit dans l'ordre ;
-//! - **doute** : le direct se tait ; ce qui n'est pas confirmé repart par le
-//!   relais, et tout part sur les deux chemins. Il répond de nouveau : direct.
-//!   Toujours rien après une seconde : relais, et le canal se ferme.
-//!
-//! Un paquet de Kyber porte ici `[clé du flux][époque][numéro][paquet]` ; la
-//! clé est celle que l'app donne au flux, la même par les deux chemins. La
-//! clé 0 est au tunnel lui-même : battements, échos, marques.
+//! Un paquet de Kyber porte ici `[clé du flux][époque][numéro][paquet]` : la
+//! clé est celle que l'app donne au flux, la même par les deux chemins ;
+//! l'époque remet dans l'ordre au passage, le numéro compte les pertes. La clé
+//! 0 est au tunnel lui-même : battements, échos, marques. Par le relais, ces
+//! messages sont signés : il ne peut ni provoquer ni empêcher une bascule.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use bytes::{BufMut, Bytes, BytesMut};
-use tokio::sync::watch;
+use ring::hmac;
+use tokio::sync::{Notify, watch};
 
+use super::{PACKET_CAP, Window};
 use crate::frame::put_varint;
 use crate::transport::{DropReason, MediaReceiver, MediaSender, Sent};
 
@@ -33,27 +34,52 @@ const BEAT_BACK: u8 = 2;
 const ECHO: u8 = 3;
 const ECHO_BACK: u8 = 4;
 const MARK: u8 = 5;
+const LOAD: u8 = 6;
+const QUIT: u8 = 7;
 
-/// Un battement à ce rythme tant que le direct sert.
-const BEAT_EVERY: Duration = Duration::from_millis(30);
-/// Sans battement confirmé pendant l'aller-retour plus ce délai : doute.
-const SILENCE: Duration = Duration::from_millis(100);
-/// Un doute qui dure autant finit sur le relais.
-const DOUBT_MAX: Duration = Duration::from_secs(1);
-/// Les premiers paquets directs attendent la marque au plus ce temps.
-const HOLD_MAX: Duration = Duration::from_millis(60);
-/// Paquets gardés pour les renvoyer : ce temps, et ces octets, au plus.
-const KEEP_FOR: Duration = Duration::from_millis(600);
-const KEEP_BYTES: usize = 6 * 1024 * 1024;
+const fn ms(n: u64) -> Duration {
+    Duration::from_millis(n)
+}
+
+/// Un battement à ce rythme tant que l'image bouge ; écran immobile, à l'autre.
+const BEAT_MOVING: Duration = ms(30);
+const BEAT_STILL: Duration = ms(1000);
+/// Sans paquet depuis ce temps, l'écran est immobile.
+const STILL: Duration = ms(500);
+/// Un battement attendu et sans réponse, l'aller-retour plus ce délai : le
+/// direct s'est tu, si le relais, lui, répond.
+const SILENCE: Duration = ms(100);
+/// Ce qui repart par le relais après un silence : trois images à 60 par seconde.
+const KEEP_FOR: Duration = ms(50);
+/// Octets qui attendent, au plus, dans chaque sens.
+const QUEUE_BYTES: usize = 2 * 1024 * 1024;
+/// Les premiers paquets directs attendent la fin du relais au plus ce temps.
+pub const HOLD_MAX: Duration = ms(300);
+/// Après un retour au relais, les paquets en route sur le direct arrivent encore.
+const LINGER: Duration = ms(300);
+/// Un trou dans les numéros est une perte après ce temps, pas un désordre.
+const REORDER: Duration = ms(60);
+
 /// La mesure avant de choisir : autant d'échos, à ce rythme, par chemin.
-const MEASURES: u32 = 30;
-const MEASURE_EVERY: Duration = Duration::from_millis(50);
+const MEASURES: usize = 30;
+const MEASURE_EVERY: Duration = ms(50);
 /// Le direct doit gagner au moins cela d'aller-retour.
-const GAIN: Duration = Duration::from_millis(2);
-/// Le relais reprend s'il gagne cela, deux secondes de suite.
-const RELAY_GAIN: Duration = Duration::from_millis(10);
-/// Battements perdus sur les 64 derniers : au-delà, le direct perd trop.
-const LOST_BEATS: usize = 8;
+const GAIN: Duration = ms(2);
+/// Un aller-retour qui s'allonge d'autant : le chemin se remplit.
+const GROWTH: Duration = ms(10);
+/// La charge d'essai : autant de paliers, de cette durée.
+pub const LOAD_STEPS: u8 = 4;
+const LOAD_STEP: Duration = ms(200);
+/// Débit d'image pris en compte, au plus et au moins (kbit/s).
+const LOAD_KBPS: (u32, u32) = (2_000, 120_000);
+
+/// Les premières secondes d'image : une seule perte suffit pour revenir.
+const TRIAL: Duration = Duration::from_secs(5);
+/// Ensuite : autant de pertes dans ce temps.
+const LOSSES: usize = 3;
+const LOSSES_WITHIN: Duration = Duration::from_secs(10);
+/// Le relais reprend s'il gagne [`GROWTH`] pendant ce temps.
+const RELAY_WINS_FOR: Duration = Duration::from_secs(2);
 
 /// Ce que le canal attend de son bout du tunnel. Appelé sous le verrou du
 /// canal : ne jamais rappeler le canal d'ici.
@@ -71,8 +97,26 @@ pub enum Ended {
     Asked,
     /// Le chemin s'est tu.
     Silent,
-    /// Trop de pertes, ou le relais est redevenu meilleur.
+    /// Trop de pertes, un paquet qui ne passe plus, ou le relais redevenu meilleur.
     Worse,
+}
+
+impl Ended {
+    fn code(self) -> u8 {
+        match self {
+            Ended::Asked => 0,
+            Ended::Silent => 1,
+            Ended::Worse => 2,
+        }
+    }
+
+    fn from_code(c: u8) -> Ended {
+        match c {
+            1 => Ended::Silent,
+            2 => Ended::Worse,
+            _ => Ended::Asked,
+        }
+    }
 }
 
 /// Où va ce que ce bout envoie.
@@ -80,47 +124,7 @@ pub enum Ended {
 pub enum Way {
     Relay,
     Direct,
-    /// Les deux, le temps de savoir.
-    Doubt,
     Ended(Ended),
-}
-
-struct Kept {
-    seq: u32,
-    key: u32,
-    at: Instant,
-    payload: Bytes,
-}
-
-struct Beat {
-    seq: u32,
-    at: Instant,
-    back: bool,
-}
-
-struct State {
-    way: Way,
-    doubt_since: Option<Instant>,
-    epoch: u8,
-    seq: u32,
-    kept: VecDeque<Kept>,
-    kept_bytes: usize,
-    // Battements.
-    engaged: bool,
-    beat: u32,
-    beats: VecDeque<Beat>,
-    /// Départ du dernier battement confirmé.
-    confirmed: Instant,
-    /// Plus haut numéro de paquet reçu par le direct.
-    received: u32,
-    // Réception : l'époque ouverte, et ce qui attend sa marque.
-    open_epoch: u8,
-    marked: u8,
-    held: Option<(u8, Vec<(u32, Bytes)>)>,
-    // Échos : numéro → (direct, départ).
-    echo: u32,
-    echoes: HashMap<u32, (bool, Instant)>,
-    rtts: [VecDeque<Duration>; 2],
 }
 
 /// Une mesure des deux chemins.
@@ -133,23 +137,192 @@ pub struct Measure {
 }
 
 impl Measure {
-    /// Le direct vaut-il mieux : plus court, sans perdre davantage.
+    /// Le direct vaut-il mieux : plus court, et sans aucune perte.
     pub fn better(&self) -> bool {
-        match (self.relay, self.direct) {
-            (Some(r), Some(d)) => d + GAIN <= r && self.direct_lost <= self.relay_lost + 1,
-            // Le relais ne rend rien, le direct si : c'est mieux.
-            (None, Some(_)) => self.direct_lost <= MEASURES / 10,
-            _ => false,
-        }
+        matches!((self.relay, self.direct), (Some(r), Some(d)) if d + GAIN <= r) && self.direct_lost == 0
+    }
+
+    /// Ce que le premier paquet direct attend du dernier relayé : l'écart
+    /// entre les deux allers, moitié en plus, et 20 ms.
+    pub fn hold(&self) -> Duration {
+        let gap = self.relay.unwrap_or_default().saturating_sub(self.direct.unwrap_or_default()) / 2;
+        (gap * 3 / 2 + ms(20)).min(HOLD_MAX)
     }
 }
+
+/// Signe ce que le tunnel dit par le relais : sens, numéro, message.
+struct Seal {
+    key: hmac::Key,
+    mine: u8,
+    sent: AtomicU64,
+    seen: Mutex<Window>,
+}
+
+const TAG: usize = 16;
+
+impl Seal {
+    fn new(secret: &[u8; 32], station: bool) -> Seal {
+        let key = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, secret), b"kn-service/1");
+        Seal { key: hmac::Key::new(hmac::HMAC_SHA256, key.as_ref()), mine: u8::from(station), sent: AtomicU64::new(0), seen: Mutex::default() }
+    }
+
+    fn tag(&self, side: u8, body: &[u8]) -> hmac::Tag {
+        let mut c = hmac::Context::with_key(&self.key);
+        c.update(&[side]);
+        c.update(body);
+        c.sign()
+    }
+
+    fn close(&self, p: &[u8]) -> Vec<u8> {
+        let n = self.sent.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut out = Vec::with_capacity(8 + p.len() + TAG);
+        out.extend_from_slice(&n.to_be_bytes());
+        out.extend_from_slice(p);
+        let tag = self.tag(self.mine, &out);
+        out.extend_from_slice(&tag.as_ref()[..TAG]);
+        out
+    }
+
+    fn open<'a>(&self, p: &'a [u8]) -> Option<&'a [u8]> {
+        let (body, tag) = p.split_at_checked(p.len().checked_sub(TAG)?)?;
+        let n = u64::from_be_bytes(body.get(..8)?.try_into().ok()?);
+        let good = self.tag(1 - self.mine, body);
+        // Comparaison à temps constant.
+        let same = good.as_ref()[..TAG].iter().zip(tag).fold(0, |a, (x, y)| a | (x ^ y)) == 0;
+        (same && self.seen.lock().unwrap().take(n)).then(|| &body[8..])
+    }
+}
+
+/// Une file rendue peu à peu : d'un bloc, elle déborderait les tampons.
+#[derive(Default)]
+struct Paced {
+    q: VecDeque<(u32, Bytes)>,
+    bytes: usize,
+    /// Elle se vide : ce qui suit attend derrière.
+    draining: bool,
+}
+
+impl Paced {
+    /// Faux si elle déborde.
+    fn push(&mut self, key: u32, p: Bytes) -> bool {
+        if self.bytes + p.len() > QUEUE_BYTES {
+            return false;
+        }
+        self.bytes += p.len();
+        self.q.push_back((key, p));
+        true
+    }
+
+    fn some(&mut self) -> Vec<(u32, Bytes)> {
+        let n = self.q.len().div_ceil(10).max(8).min(self.q.len());
+        let out: Vec<_> = self.q.drain(..n).collect();
+        self.bytes -= out.iter().map(|(_, p)| p.len()).sum::<usize>();
+        self.draining = !self.q.is_empty();
+        out
+    }
+
+    fn clear(&mut self) {
+        *self = Paced::default();
+    }
+}
+
+/// Les pertes d'un sens, d'après les numéros reçus.
+#[derive(Default)]
+struct Losses {
+    top: Option<u32>,
+    missing: BTreeMap<u32, Instant>,
+    lost: u32,
+}
+
+impl Losses {
+    fn got(&mut self, seq: u32) {
+        let Some(top) = self.top else {
+            self.top = Some(seq);
+            return;
+        };
+        let ahead = seq.wrapping_sub(top);
+        if ahead == 0 || ahead > u32::MAX / 2 {
+            self.missing.remove(&seq);
+            return;
+        }
+        let now = Instant::now();
+        for n in 1..ahead.min(512) {
+            self.missing.insert(top.wrapping_add(n), now);
+        }
+        self.lost = self.lost.wrapping_add(ahead.saturating_sub(512));
+        self.top = Some(seq);
+    }
+
+    fn count(&mut self) -> u32 {
+        let before = self.missing.len();
+        self.missing.retain(|_, at| at.elapsed() < REORDER);
+        self.lost = self.lost.wrapping_add((before - self.missing.len()) as u32);
+        self.lost
+    }
+}
+
+struct Beat {
+    n: u32,
+    at: Instant,
+    /// Réponse reçue par le relais, par le direct.
+    back: [bool; 2],
+}
+
+/// Ce que l'app surveille une fois passée en direct.
+struct Watched {
+    trial: Duration,
+    base: Duration,
+    limit: usize,
+    /// Pertes déjà comptées, et quand.
+    seen: u32,
+    losses: VecDeque<Instant>,
+    relay_wins: Option<Instant>,
+    /// Les deux chemins muets à la fois : l'appareil fait une pause.
+    paused: Option<Instant>,
+    last: Instant,
+}
+
+struct State {
+    way: Way,
+    quitting: bool,
+    active: Instant,
+    // Envoi.
+    epoch: u8,
+    seq: u32,
+    kept: VecDeque<(Instant, u32, Bytes)>,
+    out: Paced,
+    // Réception.
+    open_epoch: u8,
+    marked: u8,
+    waiting: Option<u8>,
+    hold: Duration,
+    inn: Paced,
+    rx: Losses,
+    /// Ce que l'autre bout dit avoir perdu.
+    peer_lost: u32,
+    // Battements.
+    beat: u32,
+    beats: VecDeque<Beat>,
+    // Mesure : échos sans réponse, allers-retours récents par chemin, charge reçue.
+    echo: u32,
+    echoes: HashMap<u32, (usize, Instant)>,
+    rtts: [VecDeque<Duration>; 2],
+    loaded: (u8, u32),
+    watched: Option<Watched>,
+}
+
+const RELAY: usize = 0;
+const DIRECT: usize = 1;
 
 pub(crate) struct Link {
     conn: quinn::Connection,
     tx: MediaSender,
     ends: Arc<dyn Ends>,
+    seal: Seal,
     st: Mutex<State>,
     way: watch::Sender<Way>,
+    /// L'image repart après un écran immobile : un battement tout de suite.
+    wake: Arc<Notify>,
 }
 
 impl std::fmt::Debug for Link {
@@ -168,36 +341,45 @@ fn newer(a: u8, b: u8) -> bool {
     a != b && a.wrapping_sub(b) < 128
 }
 
+fn number(p: &[u8], at: usize) -> Option<u32> {
+    p.get(at..at + 4).map(|b| u32::from_be_bytes(b.try_into().expect("quatre octets")))
+}
+
 impl Link {
-    pub fn new(conn: quinn::Connection, ends: Arc<dyn Ends>) -> Arc<Link> {
-        let now = Instant::now();
+    pub fn new(conn: quinn::Connection, secret: &[u8; 32], station: bool, ends: Arc<dyn Ends>) -> Arc<Link> {
         let link = Arc::new(Link {
             tx: MediaSender::quic(conn.clone()),
             conn: conn.clone(),
             ends,
+            seal: Seal::new(secret, station),
             st: Mutex::new(State {
                 way: Way::Relay,
-                doubt_since: None,
+                quitting: false,
+                active: Instant::now(),
                 epoch: 0,
                 seq: 0,
                 kept: VecDeque::new(),
-                kept_bytes: 0,
-                engaged: false,
-                beat: 0,
-                beats: VecDeque::new(),
-                confirmed: now,
-                received: 0,
+                out: Paced::default(),
                 open_epoch: 0,
                 marked: 0,
-                held: None,
+                waiting: None,
+                hold: ms(60),
+                inn: Paced::default(),
+                rx: Losses::default(),
+                peer_lost: 0,
+                beat: 0,
+                beats: VecDeque::new(),
                 echo: 0,
                 echoes: HashMap::new(),
                 rtts: Default::default(),
+                loaded: (0, 0),
+                watched: None,
             }),
             way: watch::channel(Way::Relay).0,
+            wake: Arc::default(),
         });
         tokio::spawn(receive(link.clone(), MediaReceiver::quic(conn)));
-        tokio::spawn(pulse(Arc::downgrade(&link)));
+        tokio::spawn(pulse(Arc::downgrade(&link), link.wake.clone()));
         link
     }
 
@@ -213,9 +395,9 @@ impl Link {
         *self.way.borrow()
     }
 
-    /// Le direct sert, ou servait à l'instant : les flux n'attendent plus le relais.
+    /// L'image passe par ici : les flux n'attendent plus le relais.
     pub fn in_use(&self) -> bool {
-        matches!(self.way(), Way::Direct | Way::Doubt)
+        self.way() == Way::Direct
     }
 
     fn set(&self, st: &mut State, way: Way) {
@@ -225,14 +407,33 @@ impl Link {
         }
     }
 
-    /// Envoie un paquet ; vrai s'il doit (aussi) partir par le relais.
-    pub fn send(&self, key: u32, payload: &[u8]) -> bool {
+    fn touch(&self, st: &mut State) {
+        if st.active.elapsed() > STILL {
+            self.wake.notify_one();
+        }
+        st.active = Instant::now();
+    }
+
+    // --- Envoi ---
+
+    /// Envoie un paquet de Kyber ; vrai s'il doit partir par le relais.
+    pub fn send(self: &Arc<Self>, key: u32, payload: &[u8]) -> bool {
         let mut st = self.st.lock().unwrap();
-        let doubt = match st.way {
-            Way::Relay | Way::Ended(_) => return true,
-            Way::Direct => false,
-            Way::Doubt => true,
-        };
+        match st.way {
+            Way::Ended(_) => return true,
+            // Ce qui repart par le relais passe d'abord : l'ordre est gardé.
+            Way::Relay if st.out.draining => {
+                st.out.push(key, Bytes::copy_from_slice(payload));
+                return false;
+            }
+            Way::Relay => return true,
+            Way::Direct => {}
+        }
+        // Kyber cherche une taille plus grande : perdu, il redescend.
+        if payload.len() > PACKET_CAP {
+            return false;
+        }
+        self.touch(&mut st);
         let seq = st.seq.wrapping_add(1);
         let mut d = BytesMut::with_capacity(13 + payload.len());
         put_varint(&mut d, u64::from(key));
@@ -241,87 +442,144 @@ impl Link {
         d.put_u32(seq);
         d.put_slice(payload);
         let d = d.freeze();
-        match self.tx.send_datagram(d.clone(), payload.len()) {
+        let why = match self.tx.send_datagram(d.clone(), payload.len()) {
             Sent::Datagram | Sent::Fallback => {
                 st.seq = seq;
-                if !doubt {
-                    st.kept_bytes += payload.len();
-                    st.kept.push_back(Kept { seq, key, at: Instant::now(), payload: d.slice(head..) });
-                    trim(&mut st);
-                }
-                doubt
+                st.kept.push_back((Instant::now(), key, d.slice(head..)));
+                trim(&mut st);
+                return false;
             }
-            Sent::Dropped(DropReason::TooLarge | DropReason::Full | DropReason::Unsupported) => true,
-            Sent::Dropped(DropReason::Closed) => {
-                self.doubt(&mut st);
-                true
-            }
+            // Il ne tient plus : tout revient au relais, jamais une image à cheval.
+            Sent::Dropped(DropReason::TooLarge | DropReason::Full | DropReason::Unsupported) => Ended::Worse,
+            Sent::Dropped(DropReason::Closed) => Ended::Silent,
+        };
+        self.back_to_relay(&mut st, why, true);
+        // Il passe par la file s'il y en a une.
+        if st.out.draining {
+            st.out.push(key, d.slice(head..));
+            return false;
         }
+        true
     }
 
     /// Passe ses envois sur le direct, et marque la fin de ceux du relais.
-    pub fn engage(&self) {
+    /// `hold` : ce que les premiers paquets directs reçus attendent, au plus.
+    pub fn engage(&self, hold: Duration) {
         let mut st = self.st.lock().unwrap();
-        if st.way != Way::Relay {
+        st.hold = hold.min(HOLD_MAX);
+        if st.way != Way::Relay || st.quitting {
             return;
         }
         st.epoch = st.epoch.wrapping_add(1).max(1);
-        st.confirmed = Instant::now();
         st.beats.clear();
-        st.engaged = true;
+        st.active = Instant::now();
         self.set(&mut st, Way::Direct);
         // Deux fois : une marque perdue coûterait l'attente entière.
         for _ in 0..2 {
-            self.ends.relay(SERVICE, &[MARK, st.epoch]);
+            self.ends.relay(SERVICE, &self.seal.close(&[MARK, st.epoch]));
         }
+        drop(st);
+        self.wake.notify_one();
     }
 
-    /// Revient au relais. Ce qui est en route sur le direct y arrive encore.
-    pub fn disengage(&self) {
-        let mut st = self.st.lock().unwrap();
-        st.engaged = false;
-        st.kept.clear();
-        st.kept_bytes = 0;
-        self.set(&mut st, Way::Relay);
+    /// Ce que les premiers paquets directs reçus attendront, au plus.
+    pub fn holds(&self, hold: Duration) {
+        self.st.lock().unwrap().hold = hold.min(HOLD_MAX);
     }
 
-    /// Ferme le canal ; ce que ce bout envoie part par le relais.
+    /// Côté app, juste avant [`Link::engage`] : à l'essai, puis surveillé.
+    pub fn watch(&self, m: &Measure) {
+        self.st.lock().unwrap().watched = Some(Watched {
+            trial: TRIAL,
+            base: m.direct.unwrap_or_default(),
+            // Un relais qui perd aussi : pas mieux à attendre de lui.
+            limit: LOSSES * (1 + m.relay_lost as usize),
+            seen: 0,
+            losses: VecDeque::new(),
+            relay_wins: None,
+            paused: None,
+            last: Instant::now(),
+        });
+    }
+
+    /// Revient au relais tout de suite, le dit à l'autre bout, et ferme le
+    /// canal une fois arrivé ce qui est en route.
+    pub fn quit(self: &Arc<Self>, why: Ended) {
+        self.back_to_relay(&mut self.st.lock().unwrap(), why, true);
+    }
+
+    fn back_to_relay(self: &Arc<Self>, st: &mut State, why: Ended, tell: bool) {
+        if st.quitting || matches!(st.way, Way::Ended(_)) {
+            return;
+        }
+        st.quitting = true;
+        let kept = std::mem::take(&mut st.kept);
+        if st.way == Way::Direct {
+            self.set(st, Way::Relay);
+            let recent = |v: &VecDeque<Duration>| median(v.iter().rev().take(8).copied()).unwrap_or_default();
+            let mut wait = Duration::ZERO;
+            if why == Ended::Silent {
+                for (_, key, p) in kept {
+                    st.out.push(key, p);
+                }
+            } else {
+                // Le relais plus court : ce qui part par lui ne double pas ce qui est en route.
+                wait = (recent(&st.rtts[DIRECT]).saturating_sub(recent(&st.rtts[RELAY])) / 2).min(HOLD_MAX);
+            }
+            if !st.out.q.is_empty() || !wait.is_zero() {
+                st.out.draining = true;
+                self.drain(true, wait);
+            }
+        }
+        if tell {
+            let p = [QUIT, why.code()];
+            self.ends.relay(SERVICE, &self.seal.close(&p));
+            let _ = self.tx.send(u64::from(SERVICE), &p);
+        }
+        let me = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(LINGER).await;
+            while me.st.lock().unwrap().out.draining {
+                tokio::time::sleep(ms(2)).await;
+            }
+            me.end(why);
+        });
+    }
+
+    /// Vide une file peu à peu, vers le relais (`out`) ou vers ce bout.
+    fn drain(self: &Arc<Self>, out: bool, wait: Duration) {
+        let me = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(wait).await;
+            loop {
+                {
+                    let mut st = me.st.lock().unwrap();
+                    let q = if out { &mut st.out } else { &mut st.inn };
+                    for (key, p) in q.some() {
+                        if out { me.ends.relay(key, &p) } else { me.ends.deliver(key, p) }
+                    }
+                    if !(if out { st.out.draining } else { st.inn.draining }) {
+                        return;
+                    }
+                }
+                tokio::time::sleep(ms(1)).await;
+            }
+        });
+    }
+
+    /// Ferme le canal maintenant, avec tout ce qui y attend : accès retiré.
     pub fn end(&self, why: Ended) {
         {
             let mut st = self.st.lock().unwrap();
             if matches!(st.way, Way::Ended(_)) {
                 return;
             }
-            st.engaged = false;
             st.kept.clear();
-            st.kept_bytes = 0;
-            self.release(&mut st);
+            st.out.clear();
+            st.inn.clear();
             self.set(&mut st, Way::Ended(why));
         }
         self.conn.close(0u32.into(), b"");
-    }
-
-    /// Le chemin se tait : tout ce qui n'est pas confirmé repart par le relais.
-    fn doubt(&self, st: &mut State) {
-        if st.way != Way::Direct {
-            return;
-        }
-        st.doubt_since = Some(Instant::now());
-        self.set(st, Way::Doubt);
-        let again = std::mem::take(&mut st.kept);
-        st.kept_bytes = 0;
-        let ends = self.ends.clone();
-        if let Ok(rt) = tokio::runtime::Handle::try_current() {
-            rt.spawn(async move {
-                // Par petits paquets : un renvoi d'un bloc déborderait les files.
-                for (i, k) in again.into_iter().enumerate() {
-                    ends.relay(k.key, &k.payload);
-                    if i % 48 == 47 {
-                        tokio::time::sleep(Duration::from_millis(1)).await;
-                    }
-                }
-            });
-        }
     }
 
     // --- Réception ---
@@ -329,241 +587,343 @@ impl Link {
     fn on_direct(self: &Arc<Self>, key: u64, rest: Bytes) {
         let Ok(key) = u32::try_from(key) else { return };
         if key == SERVICE {
-            return self.on_service(true, &rest);
+            return self.service(DIRECT, &rest);
         }
         if rest.len() < 5 {
             return;
         }
         let epoch = rest[0];
-        let seq = u32::from_be_bytes(rest[1..5].try_into().expect("quatre octets"));
         let payload = rest.slice(5..);
         let mut st = self.st.lock().unwrap();
         if matches!(st.way, Way::Ended(_)) {
             return;
         }
-        if seq.wrapping_sub(st.received) < u32::MAX / 2 {
-            st.received = seq;
-        }
-        if newer(epoch, st.open_epoch) {
+        self.touch(&mut st);
+        st.rx.got(number(&rest, 1).expect("quatre octets"));
+        if newer(epoch, st.open_epoch) && st.waiting != Some(epoch) {
             if st.marked == epoch {
-                self.open(&mut st, epoch);
+                st.open_epoch = epoch;
             } else {
-                match &mut st.held {
-                    Some((e, held)) if *e == epoch => held.push((key, payload)),
-                    _ => {
-                        self.release(&mut st);
-                        st.held = Some((epoch, vec![(key, payload)]));
-                        let me = Arc::downgrade(self);
-                        tokio::spawn(async move {
-                            tokio::time::sleep(HOLD_MAX).await;
-                            if let Some(me) = me.upgrade() {
-                                let mut st = me.st.lock().unwrap();
-                                if st.held.as_ref().is_some_and(|(e, _)| *e == epoch) {
-                                    me.open(&mut st, epoch);
-                                }
-                            }
-                        });
+                st.waiting = Some(epoch);
+                let (me, hold) = (Arc::downgrade(self), st.hold);
+                tokio::spawn(async move {
+                    tokio::time::sleep(hold).await;
+                    if let Some(me) = me.upgrade() {
+                        me.open(&mut me.st.lock().unwrap(), epoch);
                     }
-                }
-                return;
+                });
             }
         }
-        self.ends.deliver(key, payload);
-    }
-
-    fn open(&self, st: &mut State, epoch: u8) {
-        st.open_epoch = epoch;
-        self.release(st);
-    }
-
-    fn release(&self, st: &mut State) {
-        if let Some((_, held)) = st.held.take() {
-            for (key, p) in held {
-                self.ends.deliver(key, p);
-            }
+        if st.waiting.is_none() && !st.inn.draining {
+            return self.ends.deliver(key, payload);
+        }
+        if !st.inn.push(key, payload) {
+            // Plus que ce qu'un passage demande : quelque chose ne va pas.
+            self.back_to_relay(&mut st, Ended::Worse, true);
         }
     }
 
-    /// Un message du tunnel lui-même, par l'un des deux chemins.
-    pub fn on_service(&self, direct: bool, p: &[u8]) {
-        let number = |at: usize| p.get(at..at + 4).map(|b| u32::from_be_bytes(b.try_into().expect("quatre octets")));
+    fn open(self: &Arc<Self>, st: &mut State, epoch: u8) {
+        if st.waiting == Some(epoch) {
+            st.waiting = None;
+            st.open_epoch = epoch;
+            if !st.inn.q.is_empty() && !st.inn.draining {
+                st.inn.draining = true;
+                self.drain(false, Duration::ZERO);
+            }
+        }
+    }
+
+    /// Un message du tunnel arrivé par le relais : signé, ou ignoré.
+    pub fn on_service(self: &Arc<Self>, p: &[u8]) {
+        if let Some(p) = self.seal.open(p) {
+            self.service(RELAY, p);
+        }
+    }
+
+    fn service(self: &Arc<Self>, path: usize, p: &[u8]) {
         let Some(kind) = p.first() else { return };
         match *kind {
-            MARK => {
+            MARK if path == RELAY => {
                 let Some(epoch) = p.get(1).copied() else { return };
                 let mut st = self.st.lock().unwrap();
                 if newer(epoch, st.open_epoch) {
                     st.marked = epoch;
-                    if st.held.as_ref().is_some_and(|(e, _)| *e == epoch) {
-                        self.open(&mut st, epoch);
-                    }
+                    self.open(&mut st, epoch);
                 }
+            }
+            QUIT => {
+                let why = Ended::from_code(p.get(1).copied().unwrap_or(0));
+                self.back_to_relay(&mut self.st.lock().unwrap(), why, false);
             }
             ECHO => {
-                let mut back = p.get(..5).unwrap_or_default().to_vec();
-                if let Some(k) = back.first_mut() {
-                    *k = ECHO_BACK;
-                    self.service(direct, &back);
-                }
+                let mut back = p.to_vec();
+                back[0] = ECHO_BACK;
+                self.say(path, &back);
             }
             ECHO_BACK => {
-                let Some(n) = number(1) else { return };
+                let Some(n) = number(p, 1) else { return };
                 let mut st = self.st.lock().unwrap();
-                if let Some((way, at)) = st.echoes.remove(&n)
-                    && way == direct
+                if let Some((asked, at)) = st.echoes.get(&n).copied()
+                    && asked == path
                 {
-                    let rtts = &mut st.rtts[usize::from(direct)];
-                    rtts.push_back(at.elapsed());
-                    if rtts.len() > MEASURES as usize {
-                        rtts.pop_front();
-                    }
+                    st.echoes.remove(&n);
+                    note(&mut st.rtts[path], at.elapsed());
                 }
             }
-            BEAT if direct => {
-                let Some(n) = number(1) else { return };
+            LOAD => {
+                let step = p.get(1).copied().unwrap_or(0);
+                let mut st = self.st.lock().unwrap();
+                if st.loaded.0 == step {
+                    st.loaded.1 += 1;
+                }
+            }
+            BEAT => {
+                let Some(n) = number(p, 1) else { return };
+                let lost = self.st.lock().unwrap().rx.count();
                 let mut back = [0u8; 9];
                 back[0] = BEAT_BACK;
                 back[1..5].copy_from_slice(&n.to_be_bytes());
-                back[5..].copy_from_slice(&self.st.lock().unwrap().received.to_be_bytes());
-                self.service(true, &back);
+                back[5..].copy_from_slice(&lost.to_be_bytes());
+                self.say(path, &back);
             }
-            BEAT_BACK if direct => {
-                let (Some(n), Some(received)) = (number(1), number(5)) else { return };
+            BEAT_BACK => {
+                let (Some(n), Some(lost)) = (number(p, 1), number(p, 5)) else { return };
                 let mut st = self.st.lock().unwrap();
-                let Some(b) = st.beats.iter_mut().find(|b| b.seq == n) else { return };
-                b.back = true;
-                let at = b.at;
-                st.confirmed = st.confirmed.max(at);
-                while st.kept.front().is_some_and(|k| received.wrapping_sub(k.seq) < u32::MAX / 2) {
-                    let k = st.kept.pop_front().expect("un paquet gardé");
-                    st.kept_bytes -= k.payload.len();
-                }
-                if st.way == Way::Doubt && at.elapsed() < self.patience() {
-                    st.doubt_since = None;
-                    self.set(&mut st, Way::Direct);
-                }
+                st.peer_lost = st.peer_lost.max(lost);
+                let Some(b) = st.beats.iter_mut().find(|b| b.n == n) else { return };
+                b.back[path] = true;
+                let rtt = b.at.elapsed();
+                note(&mut st.rtts[path], rtt);
             }
             _ => {}
         }
     }
 
-    fn service(&self, direct: bool, p: &[u8]) {
-        if direct {
-            let _ = self.tx.send(u64::from(SERVICE), p);
+    /// Un message du tunnel par ce chemin.
+    fn say(&self, path: usize, p: &[u8]) {
+        if path == RELAY {
+            self.ends.relay(SERVICE, &self.seal.close(p));
         } else {
-            self.ends.relay(SERVICE, p);
+            let mut d = BytesMut::with_capacity(1 + p.len());
+            put_varint(&mut d, u64::from(SERVICE));
+            d.put_slice(p);
+            // `usize::MAX` : jamais par un flux de secours, ce serait mesurer autre chose.
+            let _ = self.tx.send_datagram(d.freeze(), usize::MAX);
         }
     }
+
+    // --- Preuve ---
+
+    /// Un écho à la taille des paquets de l'image.
+    fn echo(&self, path: usize) {
+        let n = {
+            let mut st = self.st.lock().unwrap();
+            st.echo = st.echo.wrapping_add(1);
+            let n = st.echo;
+            st.echoes.insert(n, (path, Instant::now()));
+            n
+        };
+        let mut p = vec![0u8; PACKET_CAP - if path == RELAY { 8 + TAG } else { 0 }];
+        p[0] = ECHO;
+        p[1..5].copy_from_slice(&n.to_be_bytes());
+        self.say(path, &p);
+    }
+
+    fn forget_echoes(&self) {
+        let mut st = self.st.lock().unwrap();
+        st.echoes.clear();
+        st.rtts = Default::default();
+    }
+
+    /// Attend que le direct laisse passer, dans les deux sens, un paquet de
+    /// l'image. QUIC cherche cette taille en quelques allers-retours.
+    pub async fn ready(&self) -> bool {
+        self.forget_echoes();
+        for _ in 0..40 {
+            self.echo(DIRECT);
+            tokio::time::sleep(MEASURE_EVERY).await;
+            if !self.st.lock().unwrap().rtts[DIRECT].is_empty() {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Les mêmes échos par les deux chemins, une seconde et demie.
+    pub async fn measure(&self) -> Measure {
+        self.forget_echoes();
+        let mut tick = tokio::time::interval(MEASURE_EVERY);
+        for _ in 0..MEASURES {
+            tick.tick().await;
+            self.echo(RELAY);
+            self.echo(DIRECT);
+        }
+        // Le temps que les derniers reviennent, sans attendre les perdus.
+        tokio::time::sleep(ms(300)).await;
+        let st = self.st.lock().unwrap();
+        let lost = |path| st.echoes.values().filter(|(p, _)| *p == path).count() as u32;
+        Measure {
+            relay: median(st.rtts[RELAY].iter().copied()),
+            direct: median(st.rtts[DIRECT].iter().copied()),
+            relay_lost: lost(RELAY),
+            direct_lost: lost(DIRECT),
+        }
+    }
+
+    /// Côté Station : ce palier de charge, en plus de l'image qui continue par
+    /// le relais. `kbps` : le débit de l'image ; le dernier palier en fait la
+    /// moitié. Rend le nombre de paquets partis.
+    pub async fn load(&self, step: u8, kbps: u32) -> u32 {
+        let kbps = u64::from(kbps.clamp(LOAD_KBPS.0, LOAD_KBPS.1)) / 2 * u64::from(step.min(LOAD_STEPS)) / u64::from(LOAD_STEPS);
+        let total = (kbps * LOAD_STEP.as_millis() as u64 / 8 / PACKET_CAP as u64).max(1);
+        let mut p = vec![0u8; PACKET_CAP];
+        p[..2].copy_from_slice(&[LOAD, step]);
+        let begun = Instant::now();
+        let mut sent = 0;
+        while sent < total {
+            let due = (begun.elapsed().as_micros() as u64 * total / LOAD_STEP.as_micros() as u64 + 1).min(total);
+            while sent < due {
+                self.say(DIRECT, &p);
+                sent += 1;
+            }
+            tokio::time::sleep(ms(2)).await;
+        }
+        sent as u32
+    }
+
+    /// Côté app : ce palier commence ; des échos disent si un chemin se remplit.
+    pub fn load_begins(&self, step: u8) {
+        self.forget_echoes();
+        self.st.lock().unwrap().loaded = (step, 0);
+    }
+
+    pub fn load_echo(&self) {
+        self.echo(RELAY);
+        self.echo(DIRECT);
+    }
+
+    /// Le palier fini : rien de perdu, et aucun chemin ne s'est allongé.
+    pub async fn load_passed(&self, sent: u32, m: &Measure) -> bool {
+        // Les derniers paquets sont peut-être encore en route.
+        for _ in 0..12 {
+            if self.st.lock().unwrap().loaded.1 >= sent {
+                break;
+            }
+            tokio::time::sleep(ms(5)).await;
+        }
+        let st = self.st.lock().unwrap();
+        let grew = |path: usize, base: Option<Duration>| median(st.rtts[path].iter().copied()).is_some_and(|d| d > base.unwrap_or_default() + GROWTH);
+        st.loaded.1 >= sent && !grew(RELAY, m.relay) && !grew(DIRECT, m.direct)
+    }
+
+    /// L'aller-retour récent de chaque chemin : le relais, puis le direct.
+    pub fn round_trips(&self) -> (Option<Duration>, Option<Duration>) {
+        let st = self.st.lock().unwrap();
+        let recent = |v: &VecDeque<Duration>| median(v.iter().rev().take(8).copied());
+        (recent(&st.rtts[RELAY]), recent(&st.rtts[DIRECT]))
+    }
+
+    // --- Surveillance ---
 
     fn patience(&self) -> Duration {
         self.conn.rtt() + SILENCE
     }
 
-    // --- Mesure ---
-
-    fn echo(&self, direct: bool) {
-        let mut st = self.st.lock().unwrap();
-        st.echo = st.echo.wrapping_add(1);
-        let n = st.echo;
-        st.echoes.insert(n, (direct, Instant::now()));
-        drop(st);
-        let mut p = [0u8; 5];
-        p[0] = ECHO;
-        p[1..].copy_from_slice(&n.to_be_bytes());
-        self.service(direct, &p);
+    fn moving(&self) -> bool {
+        self.st.lock().unwrap().active.elapsed() < STILL
     }
 
-    /// Les mêmes échos par les deux chemins, une seconde et demie.
-    pub async fn measure(&self) -> Measure {
-        {
+    /// Un battement par chemin, et ce que disent les précédents.
+    fn beat(self: &Arc<Self>) {
+        let n = {
             let mut st = self.st.lock().unwrap();
-            st.echoes.clear();
-            st.rtts = Default::default();
-        }
-        let mut tick = tokio::time::interval(MEASURE_EVERY);
-        for _ in 0..MEASURES {
-            tick.tick().await;
-            self.echo(false);
-            self.echo(true);
-        }
-        // Le temps que les derniers reviennent, sans attendre les perdus.
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        let st = self.st.lock().unwrap();
-        let lost = |direct| st.echoes.values().filter(|(d, _)| *d == direct).count() as u32;
-        Measure {
-            relay: median(st.rtts[0].iter().copied()),
-            direct: median(st.rtts[1].iter().copied()),
-            relay_lost: lost(false),
-            direct_lost: lost(true),
-        }
-    }
-
-    /// L'aller-retour récent de chaque chemin.
-    pub fn round_trips(&self) -> (Option<Duration>, Option<Duration>) {
-        let st = self.st.lock().unwrap();
-        let recent = |v: &VecDeque<Duration>| median(v.iter().rev().take(5).copied());
-        (recent(&st.rtts[0]), recent(&st.rtts[1]))
-    }
-
-    /// Le relais est-il redevenu nettement meilleur ?
-    fn relay_wins(&self) -> bool {
-        matches!(self.round_trips(), (Some(r), Some(d)) if r + RELAY_GAIN < d)
-    }
-
-    /// Côté app, une fois par seconde : un écho par chemin ; vrai si le direct
-    /// ne vaut plus la peine.
-    pub async fn watch_quality(&self) {
-        let mut tick = tokio::time::interval(Duration::from_secs(1));
-        let mut worse = 0;
-        while !matches!(self.way(), Way::Ended(_)) {
-            tick.tick().await;
-            let lossy = {
-                let mut st = self.st.lock().unwrap();
-                let old = Instant::now() - self.patience();
-                st.echoes.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(5));
-                st.beats.len() >= 64 && st.beats.iter().filter(|b| !b.back && b.at < old).count() >= LOST_BEATS
-            };
-            worse = if lossy || self.relay_wins() { worse + 1 } else { 0 };
-            if worse > 2 && self.way() == Way::Direct {
+            if st.way != Way::Direct {
                 return;
             }
-            self.echo(false);
-            self.echo(true);
-        }
-    }
-
-    /// Un battement, et le doute s'il le faut.
-    fn beat(&self) {
-        let mut st = self.st.lock().unwrap();
-        if !st.engaged || matches!(st.way, Way::Ended(_)) {
-            return;
-        }
-        st.beat = st.beat.wrapping_add(1);
-        let (n, now) = (st.beat, Instant::now());
-        st.beats.push_back(Beat { seq: n, at: now, back: false });
-        if st.beats.len() > 64 {
-            st.beats.pop_front();
-        }
-        trim(&mut st);
-        if st.way == Way::Direct && st.confirmed.elapsed() > self.patience() {
-            self.doubt(&mut st);
-        }
-        drop(st);
+            trim(&mut st);
+            if let Some(why) = self.verdict(&mut st) {
+                log::info!("connexion directe : l'image revient au relais ({why:?})");
+                return self.back_to_relay(&mut st, why, true);
+            }
+            st.beat = st.beat.wrapping_add(1);
+            let n = st.beat;
+            st.beats.push_back(Beat { n, at: Instant::now(), back: [false; 2] });
+            if st.beats.len() > 128 {
+                st.beats.pop_front();
+            }
+            n
+        };
         let mut p = [0u8; 5];
         p[0] = BEAT;
         p[1..].copy_from_slice(&n.to_be_bytes());
-        self.service(true, &p);
+        self.say(RELAY, &p);
+        self.say(DIRECT, &p);
     }
 
-    fn doubted_too_long(&self) -> bool {
-        self.st.lock().unwrap().doubt_since.is_some_and(|t| t.elapsed() > DOUBT_MAX)
+    fn verdict(&self, st: &mut State) -> Option<Ended> {
+        let patience = self.patience();
+        // Par chemin, le premier battement sans réponse depuis la dernière reçue.
+        let overdue = |path: usize| {
+            let from = st.beats.iter().rposition(|b| b.back[path]).map_or(0, |i| i + 1);
+            st.beats.get(from).filter(|b| b.at.elapsed() > patience).map(|b| b.n)
+        };
+        let (relay, direct) = (overdue(RELAY), overdue(DIRECT));
+        if let Some(n) = direct
+            && st.beats.iter().any(|b| b.n.wrapping_sub(n) < u32::MAX / 2 && b.back[RELAY])
+        {
+            return Some(Ended::Silent);
+        }
+        let lost = st.rx.count().wrapping_add(st.peer_lost);
+        let recent = |v: &VecDeque<Duration>| median(v.iter().rev().take(8).copied());
+        let (r, d) = (recent(&st.rtts[RELAY]), recent(&st.rtts[DIRECT]));
+        let moving = st.active.elapsed() < STILL;
+        let w = st.watched.as_mut()?;
+        if relay.is_some() && direct.is_some() {
+            w.paused = Some(Instant::now());
+        }
+        let new = lost.wrapping_sub(w.seen);
+        w.seen = lost;
+        if !w.paused.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+            w.losses.extend(std::iter::repeat_n(Instant::now(), new.min(64) as usize));
+        }
+        while w.losses.front().is_some_and(|t| t.elapsed() > LOSSES_WITHIN) {
+            w.losses.pop_front();
+        }
+        let passed = std::mem::replace(&mut w.last, Instant::now()).elapsed();
+        if !w.trial.is_zero() {
+            // Seule compte une image qui bouge : un écran immobile n'éprouve rien.
+            if moving {
+                w.trial = w.trial.saturating_sub(passed);
+            }
+            if !w.losses.is_empty() || d.is_some_and(|d| d > w.base + GROWTH) {
+                return Some(Ended::Worse);
+            }
+        }
+        if w.losses.len() >= w.limit {
+            return Some(Ended::Worse);
+        }
+        if matches!((r, d), (Some(r), Some(d)) if r + GROWTH < d) {
+            if w.relay_wins.get_or_insert_with(Instant::now).elapsed() > RELAY_WINS_FOR {
+                return Some(Ended::Worse);
+            }
+        } else {
+            w.relay_wins = None;
+        }
+        None
+    }
+}
+
+fn note(v: &mut VecDeque<Duration>, d: Duration) {
+    v.push_back(d);
+    if v.len() > MEASURES {
+        v.pop_front();
     }
 }
 
 fn trim(st: &mut State) {
-    while st.kept.front().is_some_and(|k| st.kept_bytes > KEEP_BYTES || k.at.elapsed() > KEEP_FOR) {
-        let k = st.kept.pop_front().expect("un paquet gardé");
-        st.kept_bytes -= k.payload.len();
+    while st.kept.front().is_some_and(|k| k.0.elapsed() > KEEP_FOR) {
+        st.kept.pop_front();
     }
 }
 
@@ -572,27 +932,26 @@ async fn receive(link: Arc<Link>, mut rx: MediaReceiver) {
         link.on_direct(key, rest);
     }
     // La connexion est finie : fermée par l'autre, ou perdue.
-    {
-        let mut st = link.st.lock().unwrap();
-        link.doubt(&mut st);
+    match link.conn.close_reason() {
+        Some(quinn::ConnectionError::ApplicationClosed(_) | quinn::ConnectionError::LocallyClosed) => link.end(Ended::Asked),
+        _ => link.quit(Ended::Silent),
     }
-    let asked = matches!(link.conn.close_reason(), Some(quinn::ConnectionError::ApplicationClosed(_) | quinn::ConnectionError::LocallyClosed));
-    link.end(if asked { Ended::Asked } else { Ended::Silent });
 }
 
-async fn pulse(link: Weak<Link>) {
-    let mut tick = tokio::time::interval(BEAT_EVERY);
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+async fn pulse(link: Weak<Link>, wake: Arc<Notify>) {
     loop {
-        tick.tick().await;
-        let Some(link) = link.upgrade() else { return };
-        if matches!(link.way(), Way::Ended(_)) {
-            return;
+        let every = {
+            let Some(link) = link.upgrade() else { return };
+            if matches!(link.way(), Way::Ended(_)) {
+                return;
+            }
+            link.beat();
+            if link.moving() { BEAT_MOVING } else { BEAT_STILL }
+        };
+        tokio::select! {
+            _ = tokio::time::sleep(every) => {}
+            _ = wake.notified() => {}
         }
-        if link.doubted_too_long() {
-            return link.end(Ended::Silent);
-        }
-        link.beat();
     }
 }
 
@@ -608,12 +967,42 @@ mod tests {
 
     #[test]
     fn prouve_meilleur() {
-        let ms = |n| Some(Duration::from_millis(n));
-        let m = |relay, direct, relay_lost, direct_lost| Measure { relay, direct, relay_lost, direct_lost }.better();
-        assert!(m(ms(40), ms(14), 0, 0));
-        assert!(!m(ms(15), ms(14), 0, 0), "un gain qui ne se voit pas");
-        assert!(!m(ms(40), ms(14), 0, 4), "plus court, mais il perd");
-        assert!(!m(ms(40), None, 0, 30));
-        assert!(m(None, ms(14), 30, 0), "le relais ne répond plus");
+        let some = |n| Some(ms(n));
+        let m = |relay, direct, relay_lost, direct_lost| Measure { relay, direct, relay_lost, direct_lost };
+        assert!(m(some(40), some(14), 0, 0).better());
+        assert!(!m(some(15), some(14), 0, 0).better(), "un gain qui ne se voit pas");
+        assert!(!m(some(40), some(14), 3, 1).better(), "plus court, mais il perd");
+        assert!(!m(some(40), None, 0, 30).better());
+        assert!(!m(None, some(14), 30, 0).better(), "rien à comparer : dans le doute, le relais");
+        assert_eq!(m(some(180), some(14), 0, 0).hold(), Duration::from_micros(144_500));
+        assert_eq!(m(some(900), some(14), 0, 0).hold(), HOLD_MAX);
+    }
+
+    #[test]
+    fn un_message_signe_ne_vaut_qu_une_fois_et_que_dans_un_sens() {
+        let (app, station, other) = (Seal::new(&[1; 32], false), Seal::new(&[1; 32], true), Seal::new(&[2; 32], true));
+        let p = app.close(&[MARK, 1]);
+        assert_eq!(app.open(&p), None, "renvoyé à son auteur");
+        assert_eq!(other.open(&p), None, "une autre recherche");
+        let mut bad = p.clone();
+        bad[9] = 2;
+        assert_eq!(station.open(&bad), None, "changé en route");
+        assert_eq!(station.open(&p), Some(&[MARK, 1][..]));
+        assert_eq!(station.open(&p), None, "rejoué");
+        assert_eq!(station.open(b""), None);
+    }
+
+    #[test]
+    fn les_pertes_ne_sont_pas_le_desordre() {
+        let mut l = Losses::default();
+        for n in [1, 2, 4, 3, 5, 8] {
+            l.got(n);
+        }
+        assert_eq!(l.count(), 0, "6 et 7 peuvent encore arriver");
+        l.got(7);
+        std::thread::sleep(REORDER + ms(5));
+        assert_eq!(l.count(), 1);
+        l.got(2000);
+        assert!(l.count() > 1000, "un grand trou, tout de suite");
     }
 }

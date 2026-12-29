@@ -41,6 +41,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::AppState;
+use crate::cut::{self, Who, Why};
 use crate::display::now_secs;
 use crate::i18n::Msg;
 
@@ -208,9 +209,9 @@ pub struct Accounts {
     /// L'entrée (compte et appareil) de chaque session ouverte par un jeton,
     /// d'après l'identifiant que l'appareil a annoncé.
     sessions: Mutex<HashMap<String, String>>,
-    /// Par compte : la date (celle du relais) du dernier jeton vu, et celle
-    /// que le suivant doit dépasser pour la connexion directe.
-    issued: Mutex<HashMap<String, (u64, u64)>>,
+    /// Par compte (`None` : tous), l'heure du relais au dernier changement de
+    /// droits : un jeton d'avant ne vaut plus pour la connexion directe.
+    changed: Mutex<HashMap<Option<String>, i64>>,
     /// Les clés d'Admin à distance de la Station (STWIN-17, docs/relais.md).
     pub remote_keys: crate::remote_keys::RemoteKeys,
 }
@@ -227,7 +228,7 @@ impl Accounts {
             verifier: Mutex::new(None),
             web_logins: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
-            issued: Mutex::default(),
+            changed: Mutex::default(),
             remote_keys: crate::remote_keys::RemoteKeys::load(data_dir),
         }
     }
@@ -392,6 +393,11 @@ impl Accounts {
         self.entries().into_iter().filter(|e| kyber_user(&e.account) == user && !self.is_blocked(&e.account, &e.device)).collect()
     }
 
+    /// L'entrée dont vient la session de cet appareil, si on la connaît.
+    pub fn entry_in_session(&self, device_id: &str) -> Option<String> {
+        self.sessions.lock().unwrap().get(device_id).cloned()
+    }
+
     /// La garde du relais vient de vérifier un jeton de cette entrée.
     fn mark_relay(&self, id: &str) {
         let mut marks = self.relay_marks.lock().unwrap();
@@ -476,7 +482,7 @@ pub fn detach(s: &AppState) -> Result<()> {
     s.accounts.remote_keys.forget_pending();
     s.screens.keys.clear(&s.accounts.remote_keys.all_ids());
     s.rights.clear_kybernow();
-    cut_sessions(s);
+    cut::soon(s, Who::KyberNow, Why::Detached);
     s.auth.close_remote_sessions();
     tracing::info!("comptes : Station détachée");
     s.activity.event("info", Msg::new("events.accountDetached"));
@@ -1082,11 +1088,6 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
     {
         return Err(Denied::Right(right));
     }
-    {
-        let mut issued = s.accounts.issued.lock().unwrap();
-        let seen = issued.entry(claims.account.clone()).or_default();
-        seen.0 = seen.0.max(claims.iat);
-    }
     let id = entry_id(&claims.account, &claims.device);
     let via_relay = relay_guard || s.accounts.relay_marked(&id);
     let (entry, new) = s.accounts.note(&claims, via_relay);
@@ -1102,21 +1103,21 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
     Ok(grant)
 }
 
-/// Un droit ou un compte a changé au relais (`access_check`, `None` : tous) :
-/// ses canaux directs se ferment, et n'en rouvrent qu'avec un jeton délivré
-/// depuis. La session, elle, suit la règle de toujours par le relais.
-pub fn access_changed(s: &AppState, account: Option<&str>) {
+/// Un droit ou un compte a changé au relais à cette heure, la sienne
+/// (`access_check`, `None` : tous) : ses canaux directs se ferment, et n'en
+/// rouvrent qu'avec un jeton délivré depuis. La session, elle, suit la règle
+/// de toujours par le relais.
+pub fn access_changed(s: &AppState, account: Option<&str>, at: i64) {
     {
-        let mut issued = s.accounts.issued.lock().unwrap();
-        for (_, seen) in issued.iter_mut().filter(|(a, _)| account.is_none_or(|x| x == a.as_str())) {
-            seen.1 = seen.0;
-        }
+        let mut changed = s.accounts.changed.lock().unwrap();
+        let last = changed.entry(account.map(str::to_owned)).or_insert(at);
+        *last = at.max(*last);
+        // Un jeton d'avant n'existe plus depuis longtemps.
+        changed.retain(|_, t| at - *t < 3600);
     }
-    let ids: Vec<String> = {
-        let stored = s.accounts.stored.lock().unwrap();
-        stored.entries.iter().filter(|e| account.is_none_or(|x| x == e.account)).map(|e| format!("kn-{}", e.id)).collect()
-    };
-    s.relay.close_direct_of(|holder| ids.iter().any(|i| i == holder));
+    let user = account.map(kyber_user);
+    let ids: Vec<String> = s.accounts.entries().iter().filter(|e| account.is_none_or(|x| x == e.account)).map(|e| format!("kn-{}", e.id)).collect();
+    s.relay.close_direct_of(|u| user.as_deref().map_or(u.starts_with(KYBER_USER), |x| x == u), |h| ids.iter().any(|i| i == h));
 }
 
 /// Le jeton de cette requête est-il d'après le dernier changement de droits ?
@@ -1124,8 +1125,20 @@ pub fn access_changed(s: &AppState, account: Option<&str>) {
 pub fn fresh(s: &AppState, headers: &HeaderMap) -> bool {
     match authorize(s, headers, None, Use::Reusable, false) {
         None => true,
-        Some(Ok(g)) => s.accounts.issued.lock().unwrap().get(&g.claims.account).is_none_or(|seen| g.claims.iat > seen.1),
+        Some(Ok(g)) => {
+            let changed = s.accounts.changed.lock().unwrap();
+            [None, Some(g.claims.account.clone())].iter().all(|who| changed.get(who).is_none_or(|at| g.claims.iat as i64 > *at))
+        }
         Some(Err(_)) => false,
+    }
+}
+
+/// Secondes avant l'échéance exacte du jeton de cette requête, sans tolérance
+/// d'horloge ; `None` : un compte de la Station.
+pub fn token_left(s: &AppState, headers: &HeaderMap) -> Option<u64> {
+    match authorize(s, headers, None, Use::Reusable, false)? {
+        Ok(g) => Some((g.claims.exp as u64).saturating_sub(now_secs())),
+        Err(_) => Some(0),
     }
 }
 
@@ -1504,7 +1517,7 @@ pub async fn put(State(s): State<AppState>, Json(body): Json<AccountBody>) -> Re
             tracing::info!("comptes : comptes KyberNow {}", if on { "acceptés" } else { "refusés" });
             s.activity.event("info", Msg::new(if on { "events.accountsOn" } else { "events.accountsOff" }));
             if !on {
-                cut_sessions(&s);
+                cut::soon(&s, Who::KyberNow, Why::Off);
             }
         }
     }
@@ -1568,52 +1581,6 @@ pub fn note_session(s: &AppState, headers: &HeaderMap, device_id: &str) {
     }
 }
 
-/// Ce que ce compte a d'ouvert depuis cet appareil finit maintenant : sa
-/// session, sa place dans un partage, son prêt.
-/// `sessions` : combien Kyber en compte à ce compte (`None` : il ne le dit pas).
-async fn cut_entry(s: &AppState, e: &Entry, sessions: Option<usize>) {
-    let id = format!("kn-{}", e.id);
-    s.relay.revoke_device(&id);
-    s.relay.revoke_consoles_of(|holder| holder == id);
-    let user = kyber_user(&e.account);
-    // Kyber connaît le compte, pas l'appareil. Une seule session, que l'on sait
-    // être celle d'un autre appareil du compte : elle reste. Sinon, tout se
-    // coupe, et le dernier jeton de l'appareil ne sert plus.
-    let other = s.activity.live().filter(|l| l.user == user).is_some_and(|l| s.accounts.sessions.lock().unwrap().get(&l.device_id).is_some_and(|entry| *entry != e.id));
-    if !(other && sessions.is_some_and(|n| n <= 1)) {
-        crate::rights::cut(s, &user, false).await;
-    }
-    for guest in s.share.guests().into_iter().filter(|g| g.device == id) {
-        let _ = crate::share_api::remove_guest(s, &guest.id).await;
-    }
-    crate::lend_api::drop_borrower(s, &id);
-}
-
-/// Les comptes KyberNow ne sont plus acceptés : la session, les places et le
-/// prêt de l'un d'eux finissent.
-fn cut_sessions(s: &AppState) {
-    s.relay.revoke_consoles_of(|holder| holder.starts_with("kn-"));
-    let s = s.clone();
-    let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
-    runtime.spawn(async move {
-        // Ce que Kyber voit, et ce qu'Admin sait.
-        let mut users: Vec<String> = crate::rights::kyber_sessions(&s).await.unwrap_or_default().into_iter().map(|(u, _)| u).collect();
-        users.extend(s.activity.live().map(|l| l.user));
-        users.retain(|u| u.starts_with(KYBER_USER));
-        users.sort();
-        users.dedup();
-        for user in users {
-            crate::rights::cut(&s, &user, false).await;
-        }
-        for guest in s.share.guests().into_iter().filter(|g| g.device.starts_with("kn-")) {
-            let _ = crate::share_api::remove_guest(&s, &guest.id).await;
-        }
-        if let Some(id) = s.lend.loan().and_then(|l| l.who.friend).filter(|f| f.starts_with("kn-")) {
-            crate::lend_api::drop_borrower(&s, &id);
-        }
-    });
-}
-
 pub async fn block(State(s): State<AppState>, UrlPath(id): UrlPath<String>, Json(body): Json<BlockBody>) -> Response {
     let Some(entry) = s.accounts.set_blocked(&id, body.blocked, body.account) else {
         return (StatusCode::NOT_FOUND, Json(json!({ "error": Msg::new("accounts.unknownEntry").text() }))).into_response();
@@ -1640,13 +1607,11 @@ pub async fn block(State(s): State<AppState>, UrlPath(id): UrlPath<String>, Json
 async fn cut_blocked(s: &AppState, account: &str, only: Option<&str>) {
     // Ses navigateurs d'abord : cela n'attend pas Kyber.
     crate::screen::tick(s);
-    // Demandé une fois pour tous les appareils : c'est le même compte de Kyber.
-    let user = kyber_user(account);
-    let sessions = crate::rights::kyber_sessions(s).await.map(|l| l.iter().filter(|(u, _)| *u == user).count());
     for e in s.accounts.entries().into_iter().filter(|e| e.account == account && only.is_none_or(|id| e.id == id)) {
         s.rights.kybernow_blocked(&e.id);
-        cut_entry(s, &e, sessions).await;
     }
+    let who = only.map_or_else(|| Who::Account(kyber_user(account)), |id| Who::Entry(id.to_string()));
+    cut::access(s, &who, Why::Blocked).await;
 }
 
 /// Un compte entier, depuis la liste des navigateurs : il se bloque même s'il n'est jamais venu par une app.

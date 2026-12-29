@@ -345,6 +345,13 @@ pub fn fake_station_with(identity: Arc<StationIdentity>, relay: RelayAddr, roots
                 Incoming::ClientGone { .. } => {}
                 Incoming::Attached(a) => got_attached.lock().unwrap().push(*a),
                 Incoming::ScreenCheck { .. } | Incoming::AccessCheck { .. } => {}
+                // Admin : une réponse suffit à dire que le chemin mène à lui.
+                Incoming::Direct { mut stream, .. } => {
+                    tokio::spawn(async move {
+                        let _ = tokio::io::AsyncWriteExt::write_all(&mut stream, b"admin").await;
+                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    });
+                }
                 Incoming::Detached => {
                     got_detached.fetch_add(1, Ordering::Relaxed);
                 }

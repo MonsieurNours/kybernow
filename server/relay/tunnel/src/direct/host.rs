@@ -5,7 +5,8 @@
 //! Admin seul décide ([`crate::station::Agent::direct_offer`]) ; retirer une
 //! autorisation ferme le canal ([`crate::station::Agent::direct_close`]).
 
-use std::net::SocketAddr;
+use std::collections::VecDeque;
+use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -15,7 +16,7 @@ use base64::engine::general_purpose::STANDARD;
 use rustls::pki_types::PrivateKeyDer;
 use tokio::time::timeout;
 
-use super::link::{Ended, Ends, Link};
+use super::link::{Ended, Ends, LOAD_STEPS, Link};
 use super::probe::{Search, Searches, check_proof, unhex};
 use super::{ALPN_DIRECT, Port};
 use crate::frame::{read_msg, write_msg};
@@ -25,14 +26,50 @@ use crate::quic::{self, Kind};
 use crate::transport::{Conn, RelayStream};
 
 const HANDSHAKE: Duration = Duration::from_secs(5);
-/// Entre deux offres au même appareil.
-pub(crate) const OFFER_EVERY: Duration = Duration::from_secs(2);
+/// Recherches permises par heure, tous appareils confondus.
+const SEARCHES_PER_HOUR: usize = 20;
+
+/// Le rythme des recherches, tenu par la Station quoi qu'on lui demande.
+#[derive(Default)]
+pub(crate) struct Budget(Mutex<VecDeque<Instant>>);
+
+impl Budget {
+    /// Une recherche de plus, si la précédente a au moins `every`.
+    pub fn take(&self, every: Duration) -> bool {
+        let mut all = self.0.lock().unwrap();
+        while all.front().is_some_and(|t| t.elapsed() >= Duration::from_secs(3600)) {
+            all.pop_front();
+        }
+        if all.len() >= SEARCHES_PER_HOUR || all.back().is_some_and(|t| t.elapsed() < every) {
+            return false;
+        }
+        all.push_back(Instant::now());
+        true
+    }
+}
+
+/// Les adresses que cette app peut demander : en IPv4, celle que le relais lui
+/// voit ; en IPv6, son réseau s'il la voit ainsi, sinon une seule.
+pub(crate) fn may_ask(seen: IpAddr, asked: &[SocketAddr]) -> Vec<SocketAddr> {
+    let seen = seen.to_canonical();
+    let (mut v4, mut v6) = (Vec::new(), Vec::new());
+    for a in asked {
+        match (a.ip().to_canonical(), seen) {
+            (IpAddr::V4(ip), IpAddr::V4(s)) if ip == s => v4.push(*a),
+            (IpAddr::V6(ip), IpAddr::V6(s)) if ip.octets()[..8] == s.octets()[..8] => v6.push(*a),
+            (IpAddr::V6(_), IpAddr::V4(_)) => v6.push(*a),
+            _ => {}
+        }
+    }
+    v6.truncate(1);
+    v4.extend(v6);
+    v4
+}
 
 /// La place du canal d'un client : ses flux la gardent, le canal y vient et en part.
 #[derive(Default)]
 pub(crate) struct Slot {
     link: Mutex<Option<Arc<Link>>>,
-    pub last_offer: Mutex<Option<Instant>>,
     pub search: Mutex<Option<Arc<Search>>>,
     /// Un de plus à chaque fermeture voulue : un canal qui s'installe pendant
     /// qu'un accès se retire le voit, et ne reste pas.
@@ -99,8 +136,8 @@ pub(crate) trait Host: Send + Sync + 'static {
     /// le tour de celle-ci ([`Slot::turn`]) pendant que la recherche valait.
     fn claim(&self, search: &Arc<Search>) -> Option<(String, Arc<Slot>, u64)>;
     fn ends(&self, client: &str) -> Arc<dyn Ends>;
-    /// Un flux vers Admin, comme par le relais.
-    fn admin(&self, client: &str, from: SocketAddr, stream: RelayStream);
+    /// Un flux vers Admin : signes de vie et fin du direct seulement.
+    fn admin(&self, client: &str, stream: RelayStream);
 }
 
 /// Les connexions qui arrivent sur ce socket, tant qu'une recherche court.
@@ -133,7 +170,7 @@ async fn serve(incoming: quinn::Incoming, searches: Arc<Searches>, host: Arc<dyn
     .await;
     let Ok(Some((conn, mut ctl, search, client, slot, turn))) = opened else { return };
     search.finish(Some(from));
-    let link = Link::new(conn.clone(), host.ends(&client));
+    let link = Link::new(conn.clone(), &search.secret, true, host.ends(&client));
     if !slot.install(link.clone(), turn) {
         // L'accès vient d'être retiré.
         link.end(Ended::Asked);
@@ -148,16 +185,24 @@ async fn serve(incoming: quinn::Incoming, searches: Arc<Searches>, host: Arc<dyn
                 while let Some(mut s) = conn.accept().await {
                     match timeout(HANDSHAKE, read_msg(&mut s)).await {
                         // Admin seulement : Kyber en TCP et les consoles restent par le relais.
-                        Ok(Ok(Some(Msg::Open { service: crate::msg::Service::AdminTls, .. }))) => host.admin(&client, from, s),
+                        Ok(Ok(Some(Msg::Open { service: crate::msg::Service::AdminTls, .. }))) => host.admin(&client, s),
                         _ => s.reset(),
                     }
                 }
             })
         };
+        let mut loaded = 0;
         while let Ok(Some(msg)) = read_msg(&mut ctl).await {
             match msg {
-                Msg::DirectUse { direct: true } => link.engage(),
-                Msg::DirectUse { direct: false } => link.disengage(),
+                // Chaque palier une fois, dans l'ordre, avant que l'image ne passe.
+                Msg::DirectLoad { step, kbps } if step == loaded + 1 && step <= LOAD_STEPS && !link.in_use() => {
+                    loaded = step;
+                    let sent = link.load(step, kbps).await;
+                    if write_msg(&mut ctl, &Msg::DirectLoaded { step, sent }).await.is_err() {
+                        break;
+                    }
+                }
+                Msg::DirectUse { hold_ms } if loaded == LOAD_STEPS => link.engage(Duration::from_millis(hold_ms.into())),
                 _ => {}
             }
         }
@@ -180,6 +225,23 @@ mod tests {
     impl Ends for Nowhere {
         fn relay(&self, _: u32, _: &[u8]) {}
         fn deliver(&self, _: u32, _: bytes::Bytes) {}
+    }
+
+    #[test]
+    fn au_rythme_de_la_station() {
+        let b = Budget::default();
+        assert!(b.take(Duration::from_secs(30)));
+        assert!(!b.take(Duration::from_secs(30)), "trop tôt");
+        assert_eq!((0..1000).filter(|_| b.take(Duration::ZERO)).count(), SEARCHES_PER_HOUR - 1);
+    }
+
+    #[test]
+    fn une_app_ne_demande_que_chez_elle() {
+        let list = |s: &[&str]| s.iter().map(|a| a.parse().unwrap()).collect::<Vec<SocketAddr>>();
+        let asked = list(&["82.64.1.2:40000", "5.6.7.8:40000", "[2a01:e0a:1::2]:40000", "[2a01:e0a:9::2]:40000"]);
+        assert_eq!(may_ask("82.64.1.2".parse().unwrap(), &asked), list(&["82.64.1.2:40000", "[2a01:e0a:1::2]:40000"]));
+        assert_eq!(may_ask("2a01:e0a:9::7".parse().unwrap(), &asked), list(&["[2a01:e0a:9::2]:40000"]));
+        assert!(may_ask("9.9.9.9".parse().unwrap(), &asked[..2]).is_empty());
     }
 
     /// Une place fermée entre la preuve de l'app et l'installation du canal
@@ -208,7 +270,7 @@ mod tests {
         let slot = Slot::default();
         let turn = slot.turn();
         slot.close();
-        let link = Link::new(conn, Arc::new(Nowhere));
+        let link = Link::new(conn, &[0; 32], true, Arc::new(Nowhere));
         assert!(!slot.install(link.clone(), turn), "fermée entre-temps");
         assert!(slot.link().is_none());
         assert!(slot.install(link, slot.turn()), "un nouvel accord, un nouveau canal");

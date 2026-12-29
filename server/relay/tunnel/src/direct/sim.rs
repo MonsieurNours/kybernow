@@ -78,7 +78,14 @@ pub struct Path {
     pub jitter: Duration,
     /// De 0 à 1.
     pub loss: f64,
+    /// Débit (kbit/s) et 50 ms de file, au-delà perdu ; 0 : sans limite.
+    pub kbps: u64,
+    /// Plus grand paquet UDP ; 0 : sans limite.
+    pub mtu: usize,
 }
+
+/// La file d'un chemin bridé.
+const BUFFER: Duration = Duration::from_millis(50);
 
 struct Due(Instant, u64, SocketAddr, SocketAddr, Vec<u8>);
 
@@ -115,6 +122,10 @@ struct World {
     due: BinaryHeap<Due>,
     /// Dernière arrivée par trajet : sans gigue, l'ordre est gardé.
     last: HashMap<(SocketAddr, SocketAddr), Instant>,
+    /// Quand un chemin bridé aura fini ce qu'il a déjà pris.
+    busy: HashMap<(IpAddr, IpAddr), Instant>,
+    /// Paquets vus vers chaque adresse publique.
+    to: HashMap<IpAddr, u64>,
     next: u64,
     port: u16,
     seen: Vec<(SocketAddr, SocketAddr)>,
@@ -189,6 +200,11 @@ impl Internet {
         self.world.lock().unwrap().seen.clone()
     }
 
+    /// Paquets partis vers cette adresse publique.
+    pub fn sent_to(&self, ip: IpAddr) -> u64 {
+        self.world.lock().unwrap().to.get(&ip).copied().unwrap_or(0)
+    }
+
     /// Paquets partis en tout.
     pub fn sent(&self) -> u64 {
         self.sent.load(Ordering::Relaxed)
@@ -229,11 +245,22 @@ fn travel(w: &mut World, from: SocketAddr, to: SocketAddr, bytes: &[u8]) {
     if !w.seen.contains(&(from, to)) {
         w.seen.push((from, to));
     }
+    *w.to.entry(to.ip()).or_default() += 1;
     let p = w.paths.get(&pair).copied().unwrap_or(w.default);
-    if w.cut.contains(&pair) || random() < p.loss {
+    if w.cut.contains(&pair) || random() < p.loss || (p.mtu != 0 && bytes.len() > p.mtu) {
         return;
     }
     let mut at = Instant::now() + p.delay;
+    if p.kbps != 0 {
+        let now = Instant::now();
+        let free = w.busy.entry(pair).or_insert(now);
+        *free = (*free).max(now);
+        if *free - now > BUFFER {
+            return;
+        }
+        *free += Duration::from_micros(bytes.len() as u64 * 8_000 / p.kbps);
+        at = *free + p.delay;
+    }
     if p.jitter.is_zero() {
         let last = w.last.entry((from, to)).or_insert(at);
         at = at.max(*last);
@@ -350,6 +377,14 @@ impl Net for SimHost {
 
     fn own_v6(&self) -> Option<Ipv6Addr> {
         self.v6
+    }
+
+    fn mine(&self) -> Vec<IpAddr> {
+        [Some(IpAddr::from(self.v4)), self.v6.map(IpAddr::from)].into_iter().flatten().collect()
+    }
+
+    fn search_every(&self) -> Duration {
+        Duration::from_millis(200)
     }
 
     fn tcp(&self) -> bool {

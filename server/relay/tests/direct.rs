@@ -7,6 +7,7 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -14,7 +15,7 @@ use common::*;
 use kybernow_tunnel::client::{ClientConfig, Tunnel};
 use kybernow_tunnel::direct::link::{Measure, Way};
 use kybernow_tunnel::direct::sim::{Filter, Internet, Mapping, Path, SimHost};
-use kybernow_tunnel::direct::{DirectError, Net};
+use kybernow_tunnel::direct::{Ask, DirectError, Net, Offer};
 use kybernow_tunnel::{RelayAddr, id};
 use rustls::pki_types::CertificateDer;
 use rustls::pki_types::pem::PemObject;
@@ -34,17 +35,25 @@ fn way(delay: u64) -> Path {
     Path { delay: ms(delay), ..Path::default() }
 }
 
+/// Le débit de l'image : 60 fois 20 paquets de 1200 octets.
+const KBPS: u32 = 11_520;
+
 /// Un Kyber de pacotille : à la première demande, 60 images par seconde vers
 /// qui l'a appelé, vingt paquets par image.
-async fn kyber() -> SocketAddr {
+async fn kyber(moving: Arc<AtomicBool>) -> SocketAddr {
     let s = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
     let addr = s.local_addr().unwrap();
     tokio::spawn(async move {
         let mut buf = [0u8; 2048];
         let (_, to) = s.recv_from(&mut buf).await.unwrap();
         let mut tick = tokio::time::interval(Duration::from_micros(16_667));
-        for image in 0u32.. {
+        let mut image = 0u32;
+        loop {
             tick.tick().await;
+            if !moving.load(Ordering::Relaxed) {
+                continue;
+            }
+            image += 1;
             for i in 0..20u8 {
                 let mut p = vec![0u8; 1200];
                 p[..4].copy_from_slice(&image.to_be_bytes());
@@ -73,6 +82,7 @@ struct Scene {
     door: quinn::Endpoint,
     relay: kybernow_relay::Relay,
     relay_host: SimHost,
+    moving: Arc<AtomicBool>,
 }
 
 type Gate = (Mapping, Filter);
@@ -84,11 +94,13 @@ struct Setup {
     away: Vec<Gate>,
     v6: bool,
     direct: Path,
+    /// Entre le relais et chacun.
+    relay: Path,
 }
 
 impl Default for Setup {
     fn default() -> Self {
-        Setup { home: vec![BOX], away: vec![BOX], v6: false, direct: way(7) }
+        Setup { home: vec![BOX], away: vec![BOX], v6: false, direct: way(7), relay: way(12) }
     }
 }
 
@@ -104,7 +116,7 @@ impl Scene {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let pki = pki();
         let relay = relay(&pki, |_| {}).await;
-        let net = Internet::new(way(12));
+        let net = Internet::new(s.relay);
         // Les étages d'une même maison : seul le dernier est sur Internet.
         let gates = |list: &[Gate], outside: Ipv4Addr| -> Vec<usize> {
             let n = list.len();
@@ -128,7 +140,8 @@ impl Scene {
         let door = open_door(&relay, &relay_host);
         let cert = CertificateDer::from_pem_file(&pki.cert).unwrap();
         let addr = RelayAddr { host: RELAY.to_string(), port: 443, pin: Some(id::fingerprint(&cert)) };
-        let policy = Policy { net: Arc::new(home.clone()), kyber: Some(kyber().await), ..Policy::default() };
+        let moving = Arc::new(AtomicBool::new(true));
+        let policy = Policy { net: Arc::new(home.clone()), kyber: Some(kyber(moving.clone()).await), ..Policy::default() };
         let station = fake_station(addr.clone(), pki.roots.clone(), false, policy);
         station.joined().await;
         let tunnel = Tunnel::open(ClientConfig { net: Arc::new(app.clone()), ..ClientConfig::new(addr, station.id()) }).await.unwrap();
@@ -155,13 +168,19 @@ impl Scene {
                 }
             }
         });
-        Scene { net, app, station, tunnel, seen, door, relay, relay_host }
+        Scene { net, app, station, tunnel, seen, door, relay, relay_host, moving }
     }
 
     async fn connect(&self) -> Result<Measure, DirectError> {
         let ask = self.tunnel.direct_ask().await?;
-        let offer = self.station.agent.direct_offer(self.tunnel.client_id(), &ask)?;
-        self.tunnel.direct_connect(&offer).await
+        let offer = self.offer(&ask)?;
+        self.tunnel.direct_connect(&offer, KBPS).await
+    }
+
+    /// Ce que fait Admin : l'adresse que le relais voit à l'app.
+    fn offer(&self, ask: &Ask) -> Result<Offer, DirectError> {
+        let seen = self.tunnel.observed().unwrap().borrow().unwrap().ip();
+        self.station.agent.direct_offer(self.tunnel.client_id(), seen, ask)
     }
 
     fn mark(&self) -> u32 {
@@ -245,6 +264,7 @@ macro_rules! direct {
 direct!(deux_box_ordinaires, Setup::default());
 direct!(double_nat, Setup { home: vec![BOX, BOX], away: vec![BOX, BOX], ..Setup::default() });
 direct!(telephone_vers_une_box_large, Setup { home: vec![(Mapping::Same, Filter::Address)], away: vec![PHONE], ..Setup::default() });
+direct!(relais_lointain, Setup { relay: way(45), ..Setup::default() });
 direct!(ipv6_quand_l_ipv4_ne_passe_pas, Setup { home: vec![PHONE], away: vec![PHONE], v6: true, ..Setup::default() });
 
 /// Pas de chemin, ou pas mieux : la session reste sur le relais, intacte.
@@ -272,49 +292,150 @@ macro_rules! relay {
 relay!(telephone_vers_une_box_stricte, Setup { away: vec![PHONE], ..Setup::default() }, DirectError::NoPath);
 relay!(deux_telephones, Setup { home: vec![PHONE], away: vec![PHONE], ..Setup::default() }, DirectError::NoPath);
 relay!(chemin_plus_long, Setup { direct: way(30), ..Setup::default() }, DirectError::NotBetter);
-relay!(chemin_qui_perd, Setup { direct: Path { delay: ms(7), loss: 0.4, ..Path::default() }, ..Setup::default() }, DirectError::NotBetter);
+relay!(chemin_bride_sous_la_moitie_de_l_image, Setup { direct: Path { kbps: 4_000, ..way(7) }, ..Setup::default() }, DirectError::NotBetter);
+relay!(petits_paquets_seulement, Setup { direct: Path { mtu: 1300, ..way(7) }, ..Setup::default() }, DirectError::NotBetter);
+relay!(chemin_qui_perd, Setup { direct: Path { delay: ms(7), loss: 0.1, ..Path::default() }, ..Setup::default() }, DirectError::NotBetter);
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn le_direct_tombe_puis_revient() {
-    let s = goes_direct("avant la chute", Setup::default()).await;
+macro_rules! essai {
+    ($(#[$doc:meta])* $name:ident, $s:ident, $body:block) => {
+        $(#[$doc])*
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn $name() {
+            timeout(Duration::from_secs(40), async {
+                let $s = goes_direct(stringify!($name), Setup::default()).await;
+                $body
+            })
+            .await
+            .expect("délai");
+        }
+    };
+}
+
+essai!(le_direct_tombe_puis_revient, s, {
     let from = s.mark();
     s.net.cut(HOME.into(), AWAY.into(), true);
-    assert!(s.until(|w| w == Some(Way::Doubt), ms(1500)).await, "le silence se voit");
-    assert!(s.until(|w| w.is_none(), Duration::from_secs(4)).await, "puis le canal se ferme");
+    assert!(s.until(|w| w == Some(Way::Relay), ms(500)).await, "le silence se voit");
+    assert!(s.until(|w| w.is_none(), Duration::from_secs(2)).await, "puis le canal se ferme");
     sleep(ms(500)).await;
     let (lost, stall, _) = s.since(from);
     println!("chute : arrêt {stall:?}, perdues {lost}");
-    assert_eq!(lost, 0, "ce qui n'était pas confirmé est reparti par le relais");
-    assert!(stall < ms(700), "{stall:?}");
+    assert!(lost <= 9, "les dernières images repartent par le relais : {lost}");
+    assert!(stall < ms(400), "{stall:?}");
     assert!(s.station.agent.direct_clients().is_empty());
     s.net.cut(HOME.into(), AWAY.into(), false);
     s.connect().await.expect("un nouveau canal");
     assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
-}
+});
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn un_hoquet_ne_ferme_rien() {
-    let s = goes_direct("avant le hoquet", Setup::default()).await;
-    let from = s.mark();
-    s.net.cut(HOME.into(), AWAY.into(), true);
-    sleep(ms(300)).await;
-    s.net.cut(HOME.into(), AWAY.into(), false);
-    assert!(s.until(|w| w == Some(Way::Direct), Duration::from_secs(2)).await);
-    sleep(ms(800)).await;
-    assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
-    assert_eq!(s.since(from).0, 0);
-}
+essai!(
+    /// Le Wi-Fi de l'app fait une pause : ce n'est pas une chute du direct.
+    une_pause_des_deux_chemins_ne_ferme_rien, s, {
+        for _ in 0..4 {
+            for to in [HOME, RELAY] {
+                s.net.cut(to.into(), AWAY.into(), true);
+            }
+            sleep(ms(250)).await;
+            for to in [HOME, RELAY] {
+                s.net.cut(to.into(), AWAY.into(), false);
+            }
+            sleep(ms(900)).await;
+            assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+        }
+    }
+);
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn retour_voulu_sans_arret() {
-    let s = goes_direct("avant le retour", Setup::default()).await;
+essai!(
+    /// Un écran immobile n'envoie rien : le silence ne dit rien.
+    un_ecran_immobile_ne_ferme_rien, s, {
+        s.moving.store(false, Ordering::Relaxed);
+        sleep(ms(700)).await;
+        let before = s.net.sent();
+        sleep(ms(3000)).await;
+        let still = s.net.sent() - before;
+        println!("écran immobile : {still} paquets en 3 s");
+        assert!(still < 120, "la radio se repose : {still}");
+        assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+        // L'image repart, et le chemin tombe : vu aussi vite que d'habitude.
+        s.moving.store(true, Ordering::Relaxed);
+        sleep(ms(200)).await;
+        s.net.cut(HOME.into(), AWAY.into(), true);
+        assert!(s.until(|w| w == Some(Way::Relay), ms(500)).await);
+    }
+);
+
+essai!(retour_voulu, s, {
     let from = s.mark();
     s.tunnel.direct_leave().await;
     sleep(ms(600)).await;
     let (lost, stall, _) = s.since(from);
     println!("retour voulu : arrêt {stall:?}, perdues {lost}");
     assert_eq!(lost, 0);
-    assert_eq!(s.tunnel.direct_way(), None);
+    assert!(stall < ms(150), "{stall:?}");
+    assert!(s.until(|w| w.is_none(), ms(500)).await);
+});
+
+essai!(
+    /// Le chemin se met à perdre : on n'attend pas que l'image casse.
+    des_pertes_ramenent_au_relais, s, {
+        s.net.path(HOME.into(), AWAY.into(), Path { loss: 0.005, ..way(7) });
+        assert!(s.until(|w| w != Some(Way::Direct), Duration::from_secs(3)).await);
+        assert!(s.until(|w| w.is_none(), Duration::from_secs(1)).await);
+        let from = s.mark();
+        sleep(ms(700)).await;
+        assert_eq!(s.since(from + 10).0, 0, "le relais est intact");
+    }
+);
+
+essai!(
+    /// Un chemin plus étroit que l'image, vu pendant les premières secondes.
+    un_chemin_qui_se_bride_ramene_au_relais, s, {
+        s.net.path(HOME.into(), AWAY.into(), Path { kbps: 8_000, ..way(7) });
+        assert!(s.until(|w| w != Some(Way::Direct), Duration::from_secs(2)).await, "en moins de 2 s");
+    }
+);
+
+essai!(
+    /// Les gros paquets ne passent plus : jamais une image à cheval.
+    des_paquets_trop_grands_ramenent_au_relais, s, {
+        s.net.path(HOME.into(), AWAY.into(), Path { mtu: 1230, ..way(7) });
+        assert!(s.until(|w| w != Some(Way::Direct), Duration::from_secs(2)).await);
+        sleep(ms(500)).await;
+        let from = s.mark();
+        sleep(ms(500)).await;
+        assert_eq!(s.since(from).0, 0);
+    }
+);
+
+/// Un relais lointain, puis un retour voulu : rien de perdu dans aucun sens.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn retour_vers_un_relais_lointain() {
+    let s = goes_direct("relais lointain", Setup { relay: way(45), ..Setup::default() }).await;
+    let from = s.mark();
+    s.tunnel.direct_leave().await;
+    sleep(ms(800)).await;
+    let (lost, stall, _) = s.since(from);
+    println!("retour vers un relais lointain : arrêt {stall:?}, perdues {lost}");
+    assert_eq!(lost, 0);
+}
+
+/// Une app qui ne répond pas : quelques sondes par adresse, puis plus rien ;
+/// et jamais vers une adresse que le relais ne lui voit pas.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn des_adresses_muettes_ne_recoivent_presque_rien() {
+    let s = Scene::new(Setup::default()).await;
+    let victim = Ipv4Addr::new(5, 6, 7, 8);
+    let ask = |ip: Ipv4Addr| Ask { v: 1, addresses: (0..8).map(|i| SocketAddr::from((ip, 50_000 + i))).collect() };
+    assert_eq!(s.offer(&ask(victim)).err(), Some(DirectError::NoAddress));
+    sleep(ms(300)).await;
+    s.moving.store(false, Ordering::Relaxed);
+    let before = s.net.sent_to(AWAY.into());
+    s.offer(&ask(AWAY)).unwrap();
+    assert!((0..1000).all(|_| s.offer(&ask(AWAY)).is_err()), "une recherche à la fois");
+    sleep(ms(4000)).await;
+    let sent = s.net.sent_to(AWAY.into()) - before;
+    println!("huit adresses muettes : {sent} paquets");
+    assert!(sent <= 8 * 5 + 10, "{sent}");
+    assert_eq!(s.net.sent_to(victim.into()), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -334,26 +455,26 @@ async fn acces_retire_ferme_les_deux_chemins() {
 async fn retrait_pendant_la_recherche() {
     let s = Scene::new(Setup::default()).await;
     let ask = s.tunnel.direct_ask().await.unwrap();
-    let offer = s.station.agent.direct_offer(s.tunnel.client_id(), &ask).unwrap();
+    let offer = s.offer(&ask).unwrap();
     s.station.agent.direct_close(s.tunnel.client_id());
-    assert!(s.tunnel.direct_connect(&offer).await.is_err(), "l'offre ne vaut plus");
+    assert!(s.tunnel.direct_connect(&offer, KBPS).await.is_err(), "l'offre ne vaut plus");
     assert!(s.station.agent.direct_clients().is_empty());
     // Une offre ne sert qu'une fois.
-    sleep(ms(2100)).await;
+    sleep(ms(300)).await;
     let ask = s.tunnel.direct_ask().await.unwrap();
-    let offer = s.station.agent.direct_offer(s.tunnel.client_id(), &ask).unwrap();
-    s.tunnel.direct_connect(&offer).await.unwrap();
+    let offer = s.offer(&ask).unwrap();
+    s.tunnel.direct_connect(&offer, KBPS).await.unwrap();
     s.tunnel.direct_leave().await;
-    assert!(s.tunnel.direct_connect(&offer).await.is_err());
+    assert!(s.tunnel.direct_connect(&offer, KBPS).await.is_err());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mauvais_secret() {
     let s = Scene::new(Setup::default()).await;
     let ask = s.tunnel.direct_ask().await.unwrap();
-    let mut offer = s.station.agent.direct_offer(s.tunnel.client_id(), &ask).unwrap();
+    let mut offer = s.offer(&ask).unwrap();
     offer.secret = "00".repeat(32);
-    assert_eq!(s.tunnel.direct_connect(&offer).await, Err(DirectError::NoPath));
+    assert_eq!(s.tunnel.direct_connect(&offer, KBPS).await, Err(DirectError::NoPath));
     assert!(s.station.agent.direct_clients().is_empty());
 }
 
@@ -363,7 +484,7 @@ async fn mauvais_secret() {
 async fn silence_pour_les_inconnus() {
     let s = Scene::new(Setup { home: vec![(Mapping::Same, Filter::Anyone)], ..Setup::default() }).await;
     let ask = s.tunnel.direct_ask().await.unwrap();
-    let offer = s.station.agent.direct_offer(s.tunnel.client_id(), &ask).unwrap();
+    let offer = s.offer(&ask).unwrap();
     let stranger: SocketAddr = "5.6.7.8:5555".parse().unwrap();
     let mut initial = vec![0u8; 1200];
     initial[..6].copy_from_slice(&[0xc0, 0, 0, 0, 1, 8]);
@@ -424,22 +545,12 @@ async fn changement_de_reseau() {
     assert!(stall < Duration::from_secs(2), "{stall:?}");
 }
 
-/// Un réseau mobile qui gigote et perd un peu : pas de va-et-vient.
+/// Un réseau mobile qui gigote, sans rien perdre : pas de va-et-vient.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn gigue_et_pertes_sans_va_et_vient() {
-    let direct = Path { delay: ms(6), jitter: ms(12), loss: 0.005 };
+async fn gigue_sans_va_et_vient() {
+    let direct = Path { delay: ms(6), jitter: ms(8), ..Path::default() };
     let s = Scene::new(Setup { direct, ..Setup::default() }).await;
     s.connect().await.unwrap();
-    let mut way = s.tunnel.direct_subscribe().unwrap();
-    way.mark_unchanged();
-    let mut changes = 0;
-    let _ = timeout(Duration::from_secs(5), async {
-        while way.changed().await.is_ok() {
-            changes += 1;
-        }
-    })
-    .await;
+    sleep(Duration::from_secs(5)).await;
     assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
-    println!("gigue et pertes : {changes} hésitations en 5 s");
-    assert!(changes <= 4, "{changes}");
 }

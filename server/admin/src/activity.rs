@@ -105,6 +105,9 @@ pub struct Live {
     /// Dernière latence médiane annoncée par l'app.
     pub latency_ms: Option<f64>,
     pub end_requested: bool,
+    /// Depuis quand (secondes Unix) : une app qui n'en tient pas compte est coupée.
+    #[serde(skip)]
+    pub end_since: Option<u64>,
     /// Nom de l'appareil qui prend la main (la fin a été demandée pour lui).
     #[serde(default)]
     pub taking_over: Option<String>,
@@ -240,6 +243,7 @@ impl Activity {
         let previous = live.name.clone();
         let already = live.taking_over.as_deref() == Some(newcomer);
         live.end_requested = true;
+        live.end_since.get_or_insert_with(now_secs);
         live.taking_over = Some(newcomer.to_string());
         if !already {
             self.push(&mut s, "info", Msg::new("events.takeover").with("newcomer", newcomer).with("previous", previous.as_str()));
@@ -332,6 +336,7 @@ impl Activity {
             profile,
             latency_ms: None,
             end_requested: false,
+            end_since: None,
             taking_over: None,
             last_beat: now,
         });
@@ -420,9 +425,16 @@ impl Activity {
         let mut s = self.state.lock().unwrap();
         let Some(live) = s.live.as_mut().filter(|l| Self::is_live(l, user, device_id)) else { return false };
         live.end_requested = true;
+        live.end_since.get_or_insert_with(now_secs);
         let name = live.name.clone();
         self.push(&mut s, "info", Msg::new("events.idleHost").with("name", name).with("minutes", minutes));
         true
+    }
+
+    /// Pour les essais : la fin demandée depuis longtemps.
+    #[cfg(test)]
+    pub fn end_asked_long_ago(&self) {
+        self.state.lock().unwrap().live.as_mut().unwrap().end_since = Some(0);
     }
 
     /// La console demande la fin de la session d'une app. Faux sans session d'app.
@@ -431,6 +443,7 @@ impl Activity {
         let mut s = self.state.lock().unwrap();
         let Some(live) = s.live.as_mut() else { return false };
         live.end_requested = true;
+        live.end_since.get_or_insert_with(now_secs);
         let name = live.name.clone();
         self.push(&mut s, "info", Msg::new("events.endRequested").with("name", name));
         true

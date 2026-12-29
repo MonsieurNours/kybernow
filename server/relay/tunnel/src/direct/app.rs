@@ -2,7 +2,7 @@
 //! mesurer les deux chemins, et ne basculer que si le direct est meilleur.
 
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine;
@@ -14,7 +14,8 @@ use rustls::{DigitallySignedStruct, SignatureScheme};
 use tokio::sync::watch;
 use tokio::time::timeout;
 
-use super::link::{Ended, Ends, Link, Measure, Way};
+use super::link::{Ended, Ends, LOAD_STEPS, Link, Measure, Way};
+use super::nets::Guard;
 use super::probe::{Search, Searches, proof, unhex};
 use super::{ALPN_DIRECT, DirectError, Offer, Port, SEARCH, VERSION};
 use crate::frame::{read_msg, write_msg};
@@ -25,8 +26,6 @@ use crate::transport::{AbortOnDrop, RelayStream};
 /// Après une première réponse, le temps d'en voir une meilleure.
 const SETTLE: Duration = Duration::from_millis(150);
 const HANDSHAKE: Duration = Duration::from_secs(3);
-/// Au retour voulu vers le relais, les paquets en route arrivent encore.
-const LINGER: Duration = Duration::from_millis(300);
 
 /// La Station, reconnue à l'identifiant que l'app a gardé.
 #[derive(Debug)]
@@ -84,7 +83,6 @@ pub(crate) struct AppSide {
     ctl: tokio::sync::Mutex<RelayStream>,
     port: Port,
     addr: SocketAddr,
-    quality: Mutex<Option<AbortOnDrop>>,
 }
 
 impl Drop for AppSide {
@@ -96,12 +94,12 @@ impl Drop for AppSide {
 
 impl AppSide {
     /// Cherche la Station et ouvre le canal ; rien ne change encore de chemin.
-    pub async fn open(searches: &Searches, ports: Vec<Port>, station: &str, offer: &Offer, ends: Arc<dyn Ends>) -> Result<AppSide, DirectError> {
+    pub async fn open(searches: &Searches, ports: Vec<Port>, guard: Guard, station: &str, offer: &Offer, ends: Arc<dyn Ends>) -> Result<AppSide, DirectError> {
         let (Some(id), Some(secret)) = (unhex::<8>(&offer.id), unhex::<32>(&offer.secret)) else { return Err(DirectError::Refused) };
         if offer.v != VERSION {
             return Err(DirectError::Refused);
         }
-        let search = Search::new(false, id, secret, ports, &offer.addresses);
+        let search = Search::new(false, id, secret, ports, guard, &offer.addresses);
         if !search.has_targets() {
             return Err(DirectError::NoAddress);
         }
@@ -136,7 +134,7 @@ impl AppSide {
         match timeout(HANDSHAKE, hello).await.ok().flatten() {
             Some(ctl) => {
                 log::info!("connexion directe : un chemin en {} s'ouvre", super::family(&addr));
-                Ok(AppSide { link: Link::new(conn, ends), ctl: tokio::sync::Mutex::new(ctl), port, addr, quality: Mutex::default() })
+                Ok(AppSide { link: Link::new(conn, &search.secret, false, ends), ctl: tokio::sync::Mutex::new(ctl), port, addr })
             }
             None => {
                 conn.close(0u32.into(), b"");
@@ -145,44 +143,60 @@ impl AppSide {
         }
     }
 
-    /// Mesure, puis bascule si c'est mieux.
-    pub async fn engage(self: &Arc<Self>) -> Result<Measure, DirectError> {
+    /// Prouve que le direct vaut mieux que le relais, sans que l'image y passe
+    /// encore : sa taille de paquet, son aller-retour, puis une courte charge
+    /// (`kbps` : le débit de l'image). Au moindre doute, non.
+    pub async fn prove(&self, kbps: u32) -> Result<Measure, DirectError> {
+        let doubt = || if matches!(self.link.way(), Way::Ended(_)) { DirectError::NoPath } else { DirectError::NotBetter };
+        if !self.link.ready().await {
+            return Err(doubt());
+        }
         let m = self.link.measure().await;
-        if matches!(self.link.way(), Way::Ended(_)) {
-            return Err(DirectError::NoPath);
-        }
         if !m.better() {
-            return Err(DirectError::NotBetter);
+            return Err(doubt());
         }
-        self.say(true).await.map_err(|_| DirectError::NoPath)?;
-        self.link.engage();
-        let me = Arc::downgrade(self);
-        let link = self.link.clone();
-        let task = tokio::spawn(async move {
-            link.watch_quality().await;
-            if link.in_use() {
-                log::info!("connexion directe : le relais est redevenu meilleur");
-                if let Some(me) = me.upgrade() {
-                    me.leave(Ended::Worse).await;
-                }
+        for step in 1..=LOAD_STEPS {
+            if !self.load(step, kbps, &m).await.unwrap_or(false) {
+                return Err(doubt());
             }
-        });
-        *self.quality.lock().unwrap() = Some(AbortOnDrop(task));
+        }
         Ok(m)
     }
 
-    async fn say(&self, direct: bool) -> std::io::Result<()> {
-        write_msg(&mut *self.ctl.lock().await, &Msg::DirectUse { direct }).await
+    async fn load(&self, step: u8, kbps: u32, m: &Measure) -> std::io::Result<bool> {
+        self.link.load_begins(step);
+        let mut ctl = self.ctl.lock().await;
+        write_msg(&mut *ctl, &Msg::DirectLoad { step, kbps }).await?;
+        let echoes = async {
+            loop {
+                self.link.load_echo();
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        };
+        let sent = tokio::select! {
+            r = timeout(HANDSHAKE, read_msg(&mut *ctl)) => match r {
+                Ok(Ok(Some(Msg::DirectLoaded { step: s, sent }))) if s == step => sent,
+                _ => return Ok(false),
+            },
+            () = echoes => return Ok(false),
+        };
+        Ok(self.link.load_passed(sent, m).await)
     }
 
-    /// Revient au relais sans arrêt, puis ferme.
+    /// L'image passe sur le direct, d'abord à l'essai.
+    pub async fn engage(&self, m: &Measure) -> Result<(), DirectError> {
+        let hold = m.hold();
+        self.link.watch(m);
+        self.link.holds(hold);
+        write_msg(&mut *self.ctl.lock().await, &Msg::DirectUse { hold_ms: hold.as_millis() as u32 }).await.map_err(|_| DirectError::NoPath)?;
+        self.link.engage(hold);
+        Ok(())
+    }
+
+    /// Revient au relais, puis ferme.
     pub async fn leave(&self, why: Ended) {
-        if self.link.in_use() {
-            self.link.disengage();
-            let _ = timeout(LINGER, self.say(false)).await;
-            tokio::time::sleep(LINGER).await;
-        }
-        self.link.end(why);
+        self.link.quit(why);
+        let _ = timeout(HANDSHAKE, self.link.subscribe().wait_for(|w| matches!(w, Way::Ended(_)))).await;
     }
 
     pub fn subscribe(&self) -> watch::Receiver<Way> {
