@@ -468,11 +468,11 @@
     "renderingAndWaitingForThe": "Rendering and waiting for the display’s next refresh"
   },
   "path": {
-    "oftenFasterThanTheRelay": "Often faster than the relay. Your IP address becomes visible to the computer.",
+    "oftenFasterThanTheRelay": "The picture takes the shortest path. In return, this device and the computer can see each other’s IP address.",
     "thisNetworkDoesntAllowIt": "This network doesn’t allow it: the session stays on the relay.",
     "aGuestAlwaysGoesThrough": "A guest always goes through the relay.",
     "directConnectionThePictureArrives": "Direct connection: the picture arrives {n} ms sooner.",
-    "theSessionGoesThroughThe": "The session goes through the relay, without interruption."
+    "theSessionGoesThroughThe": "The session goes through the relay."
   },
   "leave": {
     "leave": "Leave",
