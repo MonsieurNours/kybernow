@@ -443,10 +443,11 @@ struct TouchEmpty: View {
                 if layout.form != .lying { KNText(t("orWithoutAnAccount"), .body(15), color: kn.muted).padding(.top, (layout.isPhone ? 14 : 20) * u).padding(.bottom, 10 * u) }
                 let rows = layout.isPhone ? AnyLayout(VStackLayout(spacing: 8 * u)) : AnyLayout(HStackLayout(spacing: 8 * u))
                 rows {
-                    OptionRow(icon: .plus, paired: !layout.isPhone, title: t("addAComputer"), text: t("searchingThisNetwork"), waiting: true, low: layout.isPhone) { app.add() }
-                    OptionRow(icon: .code, paired: !layout.isPhone, title: t("joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending"), low: layout.isPhone) { app.join() }
+                    OptionRow(icon: .plus, paired: !layout.isPhone, title: t("addAComputer"), text: t("searchingThisNetwork"), waiting: true, low: layout.isPhone, terse: layout.form == .lying) { app.add() }
+                    OptionRow(icon: .code, paired: !layout.isPhone, title: t("joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending"), low: layout.isPhone, terse: layout.form == .lying) { app.join() }
                 }
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, layout.form == .lying ? 12 * u : 0)
             }
         }
         .padding(.top, (layout.isPhone ? 14 : layout.form == .lying ? 12 : 28) * u)
