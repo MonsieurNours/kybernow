@@ -281,3 +281,22 @@ fn un_champ_se_tape_a_la_croix() {
     b.wait(300.0);
     assert_eq!(b.ui.step_form().unwrap().address, "192.168.1.24");
 }
+
+/// Au repos, rien ne se redessine : ni l'interface, ni le bloc.
+#[test]
+fn l_accueil_au_repos_ne_bouge_pas() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut b = Try::new(place);
+        b.ui.dawn();
+        b.ui.ready();
+        b.wait(4000.0);
+        let mut moved = Vec::new();
+        for _ in 0..40 {
+            b.now += 50.0;
+            let cuts = b.ui.frame(&mut b.win, b.now);
+            let f = b.ui.block.tick(b.now);
+            if !cuts.is_empty() || f.moving || b.win.moving() || b.ui.veil().0 < 1.0 { moved.push((cuts.len(), f.moving, b.win.moving(), b.ui.veil().0, b.ui.next())) }
+        }
+        assert!(moved.is_empty(), "{place:?} {moved:?}");
+    }
+}
