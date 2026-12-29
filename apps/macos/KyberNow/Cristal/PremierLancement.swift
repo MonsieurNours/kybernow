@@ -20,6 +20,8 @@ struct FirstRunView: View {
     @ObservedObject private var login = LoginItem.shared
     @State private var block = CrystalBlock(place: .init(x: 214, y: 326, side: 262))
     @State private var detail = false
+    /// La liste change pendant qu'on vise : ni clic ni Entrée une demi-seconde.
+    @State private var gate = ListGate()
     @State private var copying = false
     @ObservedObject private var startup = HomeStartup.shared
     @Environment(\.accessibilityReduceMotion) private var calm
@@ -45,7 +47,7 @@ struct FirstRunView: View {
                     .onChange(of: scheme, initial: true) { _, s in block.setDark(s == .dark) }
                     .onAppear { block.setFixed(true) }
                     .onChange(of: page, initial: true) { old, p in block.setPart(p.part, ms: old == p ? 0 : 460) }
-                Page(page: page, app: app, run: run, accounts: accounts, login: login, rows: rows, none: none, detail: open, copying: $copying)
+                Page(page: page, app: app, run: run, accounts: accounts, login: login, rows: rows, none: none, detail: open, copying: $copying, gate: gate)
                     .frame(width: Self.size.width * u, height: Self.size.height * u, alignment: .topLeading).offset(x: dx, y: dy)
                     .environment(\.knUnit, u)
                 HomeNotice(app: app, u: u).environment(\.knUnit, u)
@@ -68,12 +70,14 @@ struct FirstRunView: View {
         return $detail
     }
 
+    private func close() { run.finish(); app.welcome.finish() }
+
     private var rows: [Row] {
         #if DEBUG
         if let r = posed?.rows { return r }
         #endif
-        let mine = app.store.ordered.map { h in Row(id: h.id.uuidString, name: h.name, system: h.os) { run.finish(); app.welcome.finish(); app.connect(h) } }
-        return mine + found.newcomers(app.store).map { n in Row(id: n.id, name: n.name, system: nil) { run.finish(); app.welcome.finish(); app.add(link: n.candidate) } }
+        let mine = app.store.ordered.map { h in Row(id: h.id.uuidString, name: h.name, system: h.os) { gate.run { close(); app.connect(h) } } }
+        return mine + found.newcomers(app.store).map { n in Row(id: n.id, name: n.name, system: nil) { gate.run { close(); app.add(link: n.candidate) } } }
     }
 
     private var none: Bool {
@@ -94,7 +98,7 @@ private struct Page: View {
     let none: Bool
     @Binding var detail: Bool
     @Binding var copying: Bool
-    @State private var gate = ListGate()
+    let gate: ListGate
     /// Quelques secondes de recherche avant de dire qu'il n'y a rien.
     @State private var searched = false
     @Environment(\.kn) private var kn
@@ -248,7 +252,7 @@ private struct Page: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    KNButton(t("found.connect"), kind: i == 0 ? .primary : .outline) { gate.run(r.add) }.fixedSize().accessibilityLabel(Text(verbatim: "\(t("found.connect")), \(r.name)"))
+                    KNButton(t("found.connect"), kind: i == 0 ? .primary : .outline) { r.add() }.fixedSize().accessibilityLabel(Text(verbatim: "\(t("found.connect")), \(r.name)"))
                 }
                 .frame(minHeight: 70 * u)
             }
