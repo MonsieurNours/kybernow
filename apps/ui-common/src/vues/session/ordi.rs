@@ -155,7 +155,7 @@ pub(super) fn table(l: Vec<(&str, String)>) -> Html {
 
 pub(super) fn stats(s: &Session, v: &View) -> Html {
     let (t, i) = (&s.stats, &s.image);
-    let (sum, one) = (t.steps.iter().sum::<f64>(), 1000.0 / i.fps.max(1) as f64);
+    let (sum, one) = (t.steps.iter().map(|v| v.max(0.0)).sum::<f64>(), 1000.0 / i.fps.max(1) as f64);
     let most = (sum * 1.08).max(one * 1.12);
     let mut x = 0.0;
     let mut places = Vec::new();
@@ -164,11 +164,12 @@ pub(super) fn stats(s: &Session, v: &View) -> Html {
             .clone()
             .map(|k| {
                 let a = x;
-                x += t.steps[k];
-                html!("<div class=\"ks-et\"><span>{}</span><i><u style=\"left:{}%;width:{}%\"></u></i><span class=\"ks-m\">{}</span></div>", tx(STEPS[k]), a / most * 100.0, t.steps[k] / most * 100.0, number(t.steps[k], 1))
+                let step = t.steps[k].max(0.0);
+                x += step;
+                html!("<div class=\"ks-et\"><span>{}</span><i><u style=\"left:{}%;width:{}%\"></u></i><span class=\"ks-m\">{}</span></div>", tx(STEPS[k]), a / most * 100.0, step / most * 100.0, if t.steps[k] < 0.0 { "—".into() } else { number(step, 1) })
             })
             .collect();
-        places.push(html!("<div class=\"ks-lieu {}\">{}{}</div>", class, (!name.is_empty()).then(|| html!("<p><b>{}</b><span class=\"ks-m\">{}</span></p>", tx(name), number(t.steps[l].iter().sum(), 1))), rows));
+        places.push(html!("<div class=\"ks-lieu {}\">{}{}</div>", class, (!name.is_empty()).then(|| html!("<p><b>{}</b><span class=\"ks-m\">{}</span></p>", tx(name), number(t.steps[l].iter().map(|v| v.max(0.0)).sum(), 1))), rows));
     }
     let cascade = html!("<div class=\"ks-casc\" style=\"--im:{}%\"><span class=\"ks-une\"><em>{}</em></span>{}</div>", one / most * 100.0, tx("session.statistics.n1Frame"), places);
     let path = if s.guest() {

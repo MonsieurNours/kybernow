@@ -34,8 +34,9 @@ pub enum Command {
     Sharpness(u32),
     /// L'image d'un invité.
     Quality(usize),
-    /// 1080p à 60 Hz, pour cette session.
+    /// 1080p à 60 Hz, pour cette session ; ou l'image entière de nouveau.
     Lighten,
+    Whole,
     /// La fenêtre a changé de taille : l'écran de l'ordinateur la suit, ou garde la sienne.
     MatchWindow(bool),
     // Son
@@ -56,6 +57,8 @@ pub enum Command {
     Clipboard(bool),
     CtrlCommand(bool),
     PadSeen { pad: usize, seen: usize },
+    /// La page qui essaie les manettes.
+    OpenPads,
     Rumble(bool),
     RemoteMouse(bool),
     PadMouse(bool),
@@ -112,7 +115,7 @@ impl Command {
     /// L'image s'arrête un instant pour l'appliquer.
     pub fn restarts(&self) -> bool {
         use Command::*;
-        matches!(self, Profile(_) | BackToProfile | Format(_) | Colours(_) | Definition(_) | CustomSize(_) | Rate(_) | Displays(_) | Quality(_) | Lighten | Display(_))
+        matches!(self, Profile(_) | BackToProfile | Format(_) | Colours(_) | Definition(_) | CustomSize(_) | Rate(_) | Displays(_) | Quality(_) | Lighten | Whole | Display(_))
     }
 }
 
@@ -135,6 +138,7 @@ fn apply(s: &mut Session, c: &Command) {
         Upscale(v) => (i.upscale, i.upscale_failed) = (*v, false),
         Sharpness(v) => i.sharpness = *v,
         Quality(v) => i.quality = *v,
+        Lighten | Whole => i.light = i.light.map(|_| *c == Lighten),
         Channels(v) => s.sound.channels = *v,
         Mute(v) => s.sound.muted = *v,
         KeepSound(v) => s.sound.keep = *v,
@@ -737,6 +741,7 @@ impl Board {
         let c = match k {
             "hdr" => Command::Colours(if s.image.colours == 2 { 0 } else { 2 }),
             "adapt" => Command::Adaptive(!s.image.adaptive),
+            "leger" => if s.image.light == Some(true) { Command::Whole } else { Command::Lighten },
             "agr" => Command::Upscale(!s.image.upscale),
             "muet" => Command::Mute(!s.sound.muted),
             "garder" => Command::KeepSound(!s.sound.keep),
@@ -831,6 +836,7 @@ impl Board {
             }
             "reveille" => self.send(Command::WakeComputer(value.into())),
             "reglages" => self.send(Command::Settings),
+            "manettes" => self.send(Command::OpenPads),
             "plein" => { self.toast(plain("plein", tx(if self.session.full_screen { "session.plein.exitFullScreen" } else { "session.common.fullScreen" }).into()), 1500.0); self.send(Command::FullScreen) }
             // Partir
             "fin" => {

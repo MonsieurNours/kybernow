@@ -1099,20 +1099,21 @@ pub fn run(args: &[String]) {
         // Animations : lancement, passage, capsules, ajout, écran des manettes.
         let animating = app.screen == Screen::Launch
             || app.sessions.iter().any(|s| {
-                matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages | Phase::Ending) || s.notice.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2) || s.console.as_ref().is_some_and(|c| c.captured_at.is_some_and(|t| t.elapsed().as_secs_f32() < 4.4))
+                matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages | Phase::Ending) || !s.crystal && s.notice.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2) || !s.crystal && s.console.as_ref().is_some_and(|c| c.captured_at.is_some_and(|t| t.elapsed().as_secs_f32() < 4.4))
             })
             || app.ps.live.values().any(|l| l.waking.is_some()) && app.screen == Screen::Home
             || app.waking_host().is_some() && app.screen == Screen::Home
             || app.station_op.as_ref().is_some_and(|o| o.busy()) && matches!(app.screen, Screen::Settings | Screen::Home)
-            || app.toast.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2)
+            || app.toast.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2) && !app.session().is_some_and(|s| s.crystal)
             // Profil Auto : la roue du test qui tourne ; les bandeaux du début de session, jusqu'à leur départ (8 s).
             || app.autotest.as_ref().is_some_and(|p| matches!(p.state, crate::autotest::State::Running(_)))
-            || app.sessions.iter().any(|s| s.auto_banner.is_some_and(|t| t.elapsed().as_secs_f32() < 8.2) || s.pw_banner.is_some_and(|t| t.elapsed().as_secs_f32() < 8.2))
-            // L'avis des raccourcis (5 s) et son fondu.
-            || app.sessions.iter().any(|s| s.reminder.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 5.2))
-            || app.sessions.iter().any(|s| s.share_busy || s.share_copied.is_some_and(|(t, _)| t.elapsed().as_secs_f32() < 4.2))
-            // Le lien du relais en préparation : le cercle d'attente tourne, et la fenêtre se redessine à la fin de l'attente.
-            || app.sessions.iter().any(|s| s.share.as_ref().is_some_and(crate::app::ShareView::relay_wait_redraw) || s.lend.as_ref().is_some_and(crate::app::LendHostView::relay_wait_redraw))
+            // Ce que l'ancien dessin fait bouger sur l'image : bandeaux, avis des raccourcis, partage, lien du relais attendu. Les
+            // commandes de la 0.90 disent elles-mêmes quand il leur faut une image.
+            || app.sessions.iter().filter(|s| !s.crystal).any(|s| {
+                let since = |t: &Option<Instant>, d: f32| t.is_some_and(|t| t.elapsed().as_secs_f32() < d);
+                since(&s.auto_banner, 8.2) || since(&s.pw_banner, 8.2) || since(&s.reminder.as_ref().map(|r| r.1), 5.2) || s.share_busy || since(&s.share_copied.map(|c| c.0), 4.2)
+                    || s.share.as_ref().is_some_and(crate::app::ShareView::relay_wait_redraw) || s.lend.as_ref().is_some_and(crate::app::LendHostView::relay_wait_redraw)
+            })
             // L'enregistrement en cours, barre ou menu ouverts : le temps et le rond qui bat.
             || app.recording_redraw()
             || pads.mouse_active();
@@ -1120,6 +1121,8 @@ pub fn run(args: &[String]) {
         // d'un code, accueil en trois écrans) : 30 i/s suffisent, plus 60 (LINAPP-35, surtout sensible sur le Pi).
         let watching = matches!(app.screen, Screen::Gamepads | Screen::Add | Screen::Join | Screen::Account | Screen::Welcome);
         let timeout = if animating { 16 } else if watching { 33 } else if streaming { 100 } else { 50 };
+        // Ce que l'écran a demandé au tour d'avant part tout de suite.
+        let timeout = if asked.is_empty() { timeout } else { 0 };
         // Les écrans de la 0.90 disent eux-mêmes quand il leur faut une autre image ; la synchro verticale donne la cadence.
         let timeout = wins.list.iter().filter_map(|w| w.front.as_ref()).fold(timeout, |t, f| t.min(f.wait()));
         let animating = animating || watching;
@@ -2124,17 +2127,23 @@ fn apply_devices(app: &mut App, l: &mut Live, wins: &mut Wins, d: screens::Detec
     let old = std::mem::replace(&mut l.devices, d);
     let Some(h) = app.store.host(&l.host).cloned() else { return };
     let Some(base) = l.screens_base.clone() else { return };
-    let before = plan_of(l);
     let current = l.devices.current(main_window_of(wins, l.id));
     // Ce qui décide du nombre d'écrans (le réglage « Écrans », une définition sur mesure, ce que la
-    // Station crée) est celui du départ de la session : il ne change qu'à la session suivante.
+    // Station crée) est celui du départ de la session, ou celui choisi depuis dans la
+    // barre (`Action::Displays`) : un réglage changé ailleurs vaut pour la session suivante.
     let screens = session_screens(app, &h, &l.devices, current, &base);
+    replan(l, wins, &old, screens);
+}
+
+/// Le cœur reçoit ces écrans ; si son plan change, les fenêtres de plus qui ne sont plus à leur place se ferment.
+fn replan(l: &mut Live, wins: &mut Wins, old: &screens::Detected, screens: kybernow_core::screens::Screens) {
+    let before = plan_of(l);
+    l.followed = screens.current;
     l.screens_base = Some(screens.clone());
-    l.followed = current;
     let after = plan_of(l);
     l.handle.session.set_screens(screens);
     if before == after {
-        log::info!("écrans de l'appareil changés : le plan de la session ne change pas");
+        log::info!("écrans de la session : le plan ne change pas");
         return;
     }
     // Plan différent : le cœur refait la session (« Préparation » efface les images, puis ses écrans
@@ -4014,11 +4023,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         Action::Displays(id) => {
             let Some(h) = app.session_by(id).and_then(|s| app.store.host(&s.host)).cloned() else { return };
-            let current = wins.main_of(id).map_or(0, |i| wins.list[i].screen);
-            if let Some(l) = lives.get_mut(id) && let Some(base) = l.screens_base.clone() {
+            // Une session de plus garde un seul écran, à la taille de sa fenêtre.
+            if let Some(l) = lives.get_mut(id).filter(|l| l.multi && l.surface.is_none()) && let Some(base) = l.screens_base.clone() {
+                let current = l.devices.current(main_window_of(wins, id));
                 let new = kybernow_core::screens::Screens { setting: kybernow_core::screens::DisplaysSetting::parse(&h.settings.displays).unwrap_or_default(), custom_resolution: h.settings.resolution != 0, ..session_screens(app, &h, &l.devices, current, &base) };
-                l.screens_base = Some(new.clone());
-                l.handle.session.set_screens(new);
+                let old = l.devices.clone();
+                replan(l, wins, &old, new);
             }
         }
         Action::Clipboard(id, on) => {

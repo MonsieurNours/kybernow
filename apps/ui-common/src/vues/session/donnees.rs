@@ -126,6 +126,8 @@ pub struct Image {
     /// Plus petite que l'écran d'ici.
     pub smaller: bool,
     pub restarting: Restart,
+    /// L'image est allégée pour cette session ; `None` : la barre n'en parle pas.
+    pub light: Option<bool>,
     /// L'image d'un invité : Auto, Comme l'hôte, 4K, 1080p, 720p.
     pub quality: usize,
 }
@@ -162,6 +164,7 @@ impl Default for Image {
             screen: (1920, 1080),
             smaller: false,
             restarting: Restart::No,
+            light: None,
             quality: 0,
         }
     }
@@ -219,6 +222,8 @@ pub struct Controls {
     pub remote: bool,
     pub remote_mouse: bool,
     pub pad_mouse: bool,
+    /// Au bureau aussi, la manette peut servir de souris.
+    pub pad_mouse_here: bool,
     /// Face à un Mac : ses touches, et Ctrl agit comme ⌘.
     pub mac: bool,
     pub ctrl_command: bool,
@@ -226,7 +231,7 @@ pub struct Controls {
 
 impl Default for Controls {
     fn default() -> Controls {
-        Controls { mouse: 0, pen: 0, no_pen: false, immersive: 0, clipboard: true, pads: Vec::new(), pads_refused: false, rumble: true, remote: true, remote_mouse: false, pad_mouse: false, mac: false, ctrl_command: true }
+        Controls { mouse: 0, pen: 0, no_pen: false, immersive: 0, clipboard: true, pads: Vec::new(), pads_refused: false, rumble: true, remote: true, remote_mouse: false, pad_mouse: false, pad_mouse_here: false, mac: false, ctrl_command: true }
     }
 }
 
@@ -309,7 +314,7 @@ pub struct Computer {
 /// Les mesures, une par seconde.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stats {
-    /// Le trajet d'une image, en millisecondes : capture, encodage, envoi, réseau, décodage, affichage.
+    /// Le trajet d'une image, en millisecondes : capture, encodage, envoi, réseau, décodage, affichage. Négatif : pas mesuré.
     pub steps: [f64; 6],
     /// Les trente dernières secondes, la plus récente à la fin.
     pub latency: Vec<f64>,
@@ -338,6 +343,8 @@ pub struct Console {
     /// Une PS4 : H.264 seul.
     pub ps4: bool,
     pub hdr: bool,
+    /// Ses réglages s'ouvrent aussi à la télé.
+    pub settings: bool,
     /// Une manette joue ; sinon le clavier et la souris.
     pub pad: bool,
     pub captured: bool,

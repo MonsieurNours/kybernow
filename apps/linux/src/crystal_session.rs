@@ -155,6 +155,7 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         // Une autre fréquence, choisie dans les réglages : aucune des trois n'est cochée.
         rate: match set.fps { 0 => 0, 60 => 1, 30 => 2, _ => 3 },
         displays: at(&DISPLAYS, &set.displays),
+        light: Some(s.light),
         ..i
     }
 }
@@ -192,6 +193,7 @@ fn controls(app: &App, s: &SessionUi) -> Controls {
         remote: false,
         remote_mouse: false,
         pad_mouse: s.pad_mouse,
+        pad_mouse_here: true,
         mac: app.session_mac(s),
         ctrl_command: h.is_none_or(|h| h.settings.ctrl_command.unwrap_or(true)),
     }
@@ -252,11 +254,13 @@ fn computer(app: &App, s: &SessionUi) -> Computer {
 fn stats(s: &SessionUi) -> Stats {
     let Some(t) = &s.stats else { return Stats::default() };
     let mut more = Vec::new();
+    if s.via_relay() && !same(s.path().label(), tx("session.common.viaTheRelay")) { more.push((tx("session.statistics.connection").to_string(), s.path().label().to_string())) }
+    if let Some((how, _)) = t.decoder.split_once(' ') { more.push((tx("session.step.decoding").to_string(), if how == "CPU" { tr("processeur", "processor") } else { tr("matériel", "hardware") }.to_string())) }
     if let Some(l) = &t.lowered { more.push((tx("session.common.resolution").to_string(), l.trim_end_matches('.').to_string())) }
     if let Some(p) = t.measured { more.push((tx("session.statistics.measurements").to_string(), format!("{:.0}{}", p, tr("\u{a0}% des images", "% of frames")))) }
     if let Some(l) = &s.camera_line { more.push((tx("session.common.camera").to_string(), l.clone())) }
     Stats {
-        steps: t.stages.map(|v| v.unwrap_or(0.0)),
+        steps: t.stages.map(|v| v.unwrap_or(-1.0)),
         latency: t.history.clone(),
         bitrate: t.bitrate_history.iter().map(|b| b.0).collect(),
         round_trip: s.route.and_then(|r| r.total_ms()).filter(|_| s.via_relay()).or(t.rtt_ms).unwrap_or(0.0),
@@ -277,6 +281,7 @@ fn console(app: &App, s: &SessionUi) -> Option<Console> {
         model: if ps4 { "PS4" } else { "PS5" }.into(),
         ps4,
         hdr: p.hdr,
+        settings: true,
         pad: p.pads,
         captured: s.relative,
         definition: c.map_or(0, |c| at(&DEFINITIONS, &c.settings.resolution)),
@@ -664,7 +669,8 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             });
             if !done { return Vec::new() }
             session!(|s| s.light = false);
-            vec![Action::Light(id, false), Action::Save]
+            // Une définition choisie ne prend qu'un écran : le plan se refait avec l'image.
+            vec![Action::Displays(id), Action::Light(id, false), Action::Save]
         }
         C::Displays(n) => if set!(|h| h.displays = DISPLAYS[n.min(2)].into()) { vec![Action::Displays(id), Action::Save] } else { Vec::new() },
         C::Quality(n) => app.quality_pick(QUALITIES[n.min(4)]),
@@ -672,6 +678,10 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         C::Lighten => {
             session!(|s| s.light = true);
             vec![Action::Light(id, true)]
+        }
+        C::Whole => {
+            session!(|s| s.light = false);
+            vec![Action::Light(id, false)]
         }
 
         // Son
@@ -766,6 +776,12 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             if console.is_some() { return app.activate(Target::BarPsSettings) }
             app.store.selected = Some(host);
             app.open_settings(false, Screen::Session);
+            Vec::new()
+        }
+        C::OpenPads => {
+            leave_board(ui);
+            app.back_to = Screen::Session;
+            app.go(Screen::Gamepads);
             Vec::new()
         }
         C::Pin(on) => {
@@ -953,7 +969,7 @@ mod tests {
         assert!(matches!(&acts[..], [Action::SetHdr(_, true), Action::SetProfile(..), Action::Save]), "{acts:?}");
         assert!(settings(&t).hdr && !settings(&t).yuv444 && board(&t).session.image.colours == 2);
         let acts = send(&mut t, Command::Definition(2));
-        assert!(matches!(&acts[..], [Action::Light(_, false), Action::Save]), "{acts:?}");
+        assert!(matches!(&acts[..], [Action::Displays(_), Action::Light(_, false), Action::Save]), "{acts:?}");
         assert_eq!((settings(&t).resolution, board(&t).session.image.definition), (1080, 2));
         send(&mut t, Command::CustomSize(0));
         assert_eq!((settings(&t).resolution, board(&t).session.image.definition, board(&t).session.image.custom), (2160, 2, 0));
@@ -964,6 +980,7 @@ mod tests {
         assert!(matches!(&acts[..], [Action::Displays(_), Action::Save]) && settings(&t).displays == "all", "{acts:?}");
         let acts = send(&mut t, Command::Lighten);
         assert!(matches!(&acts[..], [Action::Light(_, true)]) && s(&mut t, id).light, "{acts:?}");
+        assert!(matches!(&send(&mut t, Command::Whole)[..], [Action::Light(_, false)]) && board(&t).session.image.light == Some(false));
     }
 
     #[test]
@@ -1106,8 +1123,15 @@ mod tests {
         t.app.go(Screen::Session);
         assert!(matches!(&send(&mut t, Command::Leave { give_back: false })[..], [Action::Disconnect(i)] if *i == id));
         // Les appareils à une session n'en ouvrent pas d'autre.
-        let (t, _) = playing(Layout::Tv);
+        let (mut t, _) = playing(Layout::Tv);
         assert!(board(&t).session.computer.others.is_empty());
+        // Une manette de la liste mène à la page qui l'essaie, et l'on en revient.
+        t.app.pads.push(PadInfo { name: "Manette".into(), ..Default::default() });
+        t.run(50.0);
+        t.c.ui.board.as_mut().unwrap().panel(Pan::Controls, true, None);
+        t.run(400.0);
+        t.choose("[data-a=manettes]");
+        assert!(t.app.screen == Screen::Gamepads && t.app.back_to == Screen::Session);
     }
 
     #[test]

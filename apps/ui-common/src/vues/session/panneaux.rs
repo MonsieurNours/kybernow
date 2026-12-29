@@ -113,12 +113,13 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
     let hz = li(tx("settings.setting.hz.label"), "", Some(segn("hz", tx("session.common.framesPerSecond"), &[tx("settings.value.hz.0"), tx("settings.value.hz.1"), tx("settings.value.hz.2")], i.rate, tv)), "");
     let seen = when(!tv, || li(tx("settings.setting.vus.label"), "", Some(segn("vus", tx("session.common.displays"), &[tx("settings.value.vus.0"), tx("settings.value.vus.1"), tx("settings.value.vus.2")], i.displays, tv)), ""));
     let rest = html!(
-        "{}{}{}{}{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}{}{}{}{}",
         effect("session.effet.appliesRightAway", "vite"),
         rate,
         lsw("adapt", i.adaptive, tx("settings.setting.adaptatif.label"), if i.codec == Codec::PyroWave { tx("settings.debit.pause") } else { tx("settings.setting.adaptatif.help") }, None),
         up,
         effect("session.effet.restartsThePictureBriefly", "relance"),
+        i.light.map(|on| lsw("leger", on, tx("session.weakNetwork.lightenThePicture"), tx("session.weakNetwork.pictureAt19201080And"), None)),
         format,
         colours,
         def,
@@ -189,8 +190,10 @@ fn pads(s: &Session, v: &View) -> Html {
             let colon = if crate::i18n::english() { ": " } else { "\u{a0}: " };
             let seen = has(Fonction::ManetteVue).then(|| format!(" · {}{colon}{}", tx("session.gamepadView.seenByGames"), names[if p.xbox { 2 } else { p.seen.min(2) }])).unwrap_or_default();
             html!(
-                "<li data-k=\"m{}\"><button class=\"ks-ml\" data-a=\"manOuv\" data-v=\"{}\" aria-expanded=\"{}\">{}<span><b>{}</b><small>{}{}</small></span>{}</button>{}</li>",
+                "<li data-k=\"m{}\"><button class=\"ks-ml\" data-a=\"{}\" data-v=\"{}\" aria-expanded=\"{}\">{}<span><b>{}</b><small>{}{}</small></span>{}</button>{}</li>",
                 k,
+                // Sans détail à déplier, la manette mène à la page qui l'essaie.
+                if has(Fonction::ManetteVue) { "manOuv" } else { "manettes" },
                 k,
                 open,
                 ic("pad"),
@@ -226,14 +229,15 @@ pub(super) fn controls(s: &Session, v: &View) -> Html {
             .map(|(k, f, t)| html!("<button role=\"radio\" data-a=\"regle\" data-v=\"menu:{}\" aria-checked=\"{}\" tabindex=\"{}\">{}<span>{}</span></button>", k, s.floating == f, if s.floating == f { "0" } else { "-1" }, sketch(!f), t))
             .collect();
         html!(
-            "{}{}{}{}{}{}{}",
+            "{}{}{}{}{}{}{}{}",
             li(tx("session.common.mouse"), tx("session.souris.autoSwitchesToTheGame"), Some(segn("souris", tx("session.common.mouse"), &[tx("session.mouseChoice.auto"), tx("session.mouseChoice.desktop"), tx("session.mouseChoice.game")], c.mouse, tv)), "haut2"),
             when(!c.no_pen, || li(tx("session.common.pen"), "", Some(segn("stylet", tx("session.common.pen"), &[tx("session.statistics.pressure"), tx("session.statistics.mouse")], c.pen, tv)), "")),
             when(c.mac, || lsw("ctrlCmd", c.ctrl_command, tx("session.common.ctrlActsAs"), tx("session.ctrlCmd.copyPasteAndTheMacs"), None)),
             li(tx("session.common.immersiveMode"), tx("session.immersif.altTabTheKeyAnd"), Some(segn("immersif", tx("session.common.immersiveMode"), &[tx("session.immersive.inFullScreen"), tx("session.immersive.always"), tx("session.immersive.never")], c.immersive, tv)), "haut2"),
             li(tx("session.common.sessionMenu"), "", Some(html!("<div class=\"ks-mm m-groupe\" role=\"radiogroup\" aria-label=\"{}\">{}{}</div>", tx("session.common.sessionMenu"), repere(), menus)), "haut2"),
             when(s.host(), || lsw("presse", c.clipboard, tx("session.common.sharedClipboard"), "", None)),
-            pads(s, v)
+            pads(s, v),
+            when(c.pad_mouse_here && !c.pads.is_empty(), || lsw("manSouris", c.pad_mouse, tx("session.tvMouse.controllerAsMouse"), tx("session.tvMouse.leftStickPointerAClick"), None))
         )
     };
     html!("{}<div class=\"ks-corps deux com\"><div class=\"ks-a\">{}</div><div class=\"ks-z\">{}</div></div>", head(v, tx("session.group.controls"), (!tv).then(|| btn(tx("session.common.shortcuts"), "raccourcis", "nu", "aide", "")), None), keys, rest)

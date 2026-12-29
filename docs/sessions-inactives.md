@@ -88,6 +88,6 @@ Le fil d'Admin le dit : « Session de {appareil} fermée après 30 min sans acti
 - **Ponts** : Apple `on_idle`, `on_idle_end`, `kn_session_idle_warned`, `kn_session_stay` (Swift `onIdle`, `onIdleEnd`, `idleWarned`, `stay()`) ; Android `warns_idle`, `onIdle`, `onIdleEnd`, `Native.sessionIdleWarned`, `Native.sessionStay`.
 - **Client web** : `presence.ts` (mêmes règles), `idle.svelte.ts`, `IdleNotice.svelte`. La durée est tenue par le Worker du signe de vie, qu'un onglet masqué ne ralentit pas.
 
-**Où en sont les apps** : le client web montre l'avis. Les autres ont tout ce qu'il faut et le montreront avec leur nouvel écran de session ; d'ici là, elles ne disent rien et leur session n'est jamais fermée.
+**Où en sont les apps** : le client web et l'app Linux montrent l'avis. Les autres ont tout ce qu'il faut et le montreront avec leur nouvel écran de session ; d'ici là, elles ne disent rien et leur session n'est jamais fermée.
 
 Essais : horloges simulées dans `idle.rs` (Station), `idle_tests.rs` (par les vraies routes), `presence.rs` et `session.rs` (cœur), `presence.test.ts` et `idle.test.ts` (client web). À faire sur de vrais appareils : [ROADMAP.md](../ROADMAP.md).

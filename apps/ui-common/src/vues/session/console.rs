@@ -41,7 +41,7 @@ pub(super) fn controls(v: &View, c: &Console) -> Html {
         html!("<p class=\"ks-intro\">{}</p>{}", tx("session.playstation.theKeyboardAndMouseStand"), li(tx("session.playstation.mouse"), tx("session.playstation.capturedItTurnsTheCamera"), Some(btn(tx(if c.captured { "session.playstation.releaseTheMouse" } else { "session.playstation.captureTheMouse" }), "prendSouris", "", "", "")), ""))
     };
     let foot = if tv { btn(tx("session.common.shortcuts"), "raccourcis", "", "aide", "") } else { btn(tx("session.playstation.setUpTheKeys"), "consoleR", "", "clavier", "") };
-    html!("{}<div class=\"ks-corps\">{}<div class=\"ks-pied\">{}</div></div>", head(v, tx("session.group.controls"), (!tv).then(|| btn(tx("session.common.shortcuts"), "raccourcis", "nu", "aide", "")), None), body, foot)
+    html!("{}<div class=\"ks-corps\">{}<div class=\"ks-pied\">{}{}</div></div>", head(v, tx("session.group.controls"), (!tv).then(|| btn(tx("session.common.shortcuts"), "raccourcis", "nu", "aide", "")), None), body, when(tv && c.settings, || btn(tx("session.common.allSettings"), "reglages", "", "reglages", "")), foot)
 }
 
 pub(super) fn stats(s: &Session, v: &View, c: &Console) -> Html {

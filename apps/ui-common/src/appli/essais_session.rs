@@ -448,3 +448,74 @@ fn toucher_le_haut_d_une_console_portable_ouvre_le_menu() {
     t.wait(300.0);
     assert!(t.board().view.open);
 }
+
+/// Un clic parti à l'ordinateur au bord haut (un onglet) : la barre attend que le pointeur le quitte.
+#[test]
+fn un_clic_au_bord_n_ouvre_pas_la_barre() {
+    let mut t = Try::new(Place::Desk, session());
+    t.send(Event::Move(640.0, 2.0));
+    assert!(!t.ui.owns(&t.win, 640.0, 2.0), "le bord est à l'ordinateur");
+    t.board().passed();
+    t.wait(900.0);
+    assert!(!t.board().is_open());
+    t.send(Event::Move(640.0, 200.0));
+    t.send(Event::Move(640.0, 2.0));
+    t.wait(900.0);
+    assert!(t.board().is_open() && t.ui.owns(&t.win, 640.0, 600.0));
+}
+
+/// Un avis à réponses ne prend que ses boutons ; la manette le reçoit quand le menu est demandé.
+#[test]
+fn un_avis_a_reponses_laisse_le_jeu_jouer() {
+    use crate::vues::session::{Reply, Toast};
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place, session());
+        t.wait(3000.0);
+        assert!(!t.board().shown());
+        let r = |v: &str| Reply { text: v.into(), act: "app", value: v.into(), main: v == "deux" };
+        t.board().toast(Toast { icon: "stats", title: "Un avis".into(), text: "Son texte".into(), combo: None, replies: vec![r("un"), r("deux")], tone: Default::default(), place: "", motion: Default::default(), swap: None }, 8000.0);
+        t.wait(400.0);
+        assert!(t.board().shown() && !t.ui.holds_input() && !t.ui.owns(&t.win, 640.0, 500.0));
+        let (x, y) = t.at("[data-v=deux]");
+        assert!(t.ui.owns(&t.win, x, y));
+        t.ui.toggle_menu();
+        t.wait(9000.0);
+        assert!(t.ui.holds_input() && t.win.find(".ks-avis") != NONE, "il attend la réponse");
+        t.key(Key::Left);
+        t.ui.orders.clear();
+        t.key(Key::Enter);
+        assert!(t.ui.orders.contains(&Order::Session(Command::Answer("un".into()))), "{place:?} : {:?}", t.ui.orders);
+        assert!(!t.ui.holds_input());
+        t.wait(1000.0);
+        assert!(!t.board().shown());
+    }
+}
+
+/// Fermé, les quatre touches se remplissent sans rien ouvrir : l'app s'en charge.
+#[test]
+fn la_combinaison_peut_etre_reconnue_par_l_app() {
+    let mut t = Try::new(Place::Tv, session());
+    t.board().outside = true;
+    for i in 0..4 { t.board().combo(i, true) }
+    t.wait(600.0);
+    assert!(!t.ui.holds_input());
+    for i in 0..4 { t.board().combo(i, false) }
+    t.ui.toggle_menu();
+    t.wait(300.0);
+    for i in 0..4 { t.board().combo(i, true) }
+    t.wait(600.0);
+    assert!(!t.ui.holds_input(), "ouvert, elles le referment");
+}
+
+/// L'avis d'inactivité dit la phrase du cœur ; pour une session cachée, on ne peut que la garder.
+#[test]
+fn l_avis_du_coeur_garde_ses_mots() {
+    use crate::vues::session::Said;
+    let said = |away, left: &str| Said { title: "Bureau : vous êtes toujours là ?".into(), text: "Rien depuis 28 minutes.".into(), stay: "Rester".into(), left: left.into(), away };
+    let mut t = Try::new(Place::Desk, session());
+    t.update(|s| s.question = Some(Modal::Still(Still { minutes: 0, left: 75, of: 120, said: Some(said(true, "Il reste {time}")) })));
+    assert!(t.win.text().contains("Bureau : vous êtes toujours là ?") && t.win.text().contains("Il reste 1:15") && !t.win.text().contains('{'), "{}", t.win.text());
+    assert!(t.win.find("[data-a=part]") == NONE);
+    t.update(|s| s.question = Some(Modal::Still(Still { minutes: 0, left: 0, of: 1, said: Some(said(false, "")) })));
+    assert!(!t.win.text().contains("Il reste") && t.win.find("[data-a=part]") != NONE);
+}
