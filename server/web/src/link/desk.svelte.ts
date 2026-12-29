@@ -120,7 +120,7 @@ export class Desk {
     const leave = { label: s(guest ? 'leave.leave' : 'common.disconnect'), run: () => void this.s.quit() }
     // « Réessayer » : une connexion neuve, sans attendre l'essai suivant. Un invité et un ami reviennent par leur code.
     const again = { label: s('connectionLost.tryAgain'), run: () => this.s.reconnect(), primary: true }
-    if (reconnecting) return { kind: 'cut', title: s('connectionLost.theConnectionDropped'), text: s('connectionLost.yourComputerKeepsRunningThe'), state: reconnecting, buttons: this.s.hosting ? [leave, again] : [leave] }
+    if (reconnecting) return { kind: 'cut', title: s('connectionLost.theConnectionDropped'), text: s('connectionLost.yourComputerKeepsRunningThe'), state: reconnecting, buttons: this.s.own ? [leave, again] : [leave] }
     if (!idle.notice) return null
     const { left } = idle.notice
     return {

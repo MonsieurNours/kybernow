@@ -279,6 +279,16 @@ const essais = {
     await tant(() => recus('/api/ecran/join').length === 1, 'place demandée')
     await image()
   },
+  'depuis le relais : connexion coupée, « Réessayer » rouvre sans la clé': async () => {
+    await relais()
+    await image()
+    await jusqua(() => window.__stub?.log.some((x) => x.kind === 'start-streaming'), 'moteur')
+    await js(() => __stub.cb('reconnecting', { attempt: 1, maxAttempts: 5 }))
+    await texte('La connexion est coupée')
+    await clique('Réessayer')
+    await tant(() => recus('/api/ecran/prepare').length === 2, 'écran préparé de nouveau')
+    await image()
+  },
   'depuis le relais : quitter rend l’ordinateur et finit la session': async () => {
     await relais({ droits: ['view'] })
     await image()
