@@ -1,6 +1,7 @@
 // Les sons de l'interface (docs/sons.md) : sur une sortie à eux, jamais dans le
 // moteur audio d'une session. Rien ne les attend, et un échec se tait.
 
+import AppKit
 import AVFoundation
 import KyberKit
 
