@@ -502,7 +502,6 @@ impl Window {
     }
 
     /// Ce qui manque au foyer pour être entier à l'écran : `None`, rien (essais, vitrine).
-    #[cfg(any(test, feature = "vitrine"))]
     pub fn cut_short(&self) -> Option<String> {
         let n = self.focused();
         if n == NONE { return Some("aucun foyer".into()) }

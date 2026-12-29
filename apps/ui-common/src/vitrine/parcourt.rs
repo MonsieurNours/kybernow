@@ -52,9 +52,14 @@ impl Show<'_> {
     }
     /// Une touche ; vrai si le foyer a changé. Partout où il arrive, il est entier.
     fn go(&mut self, k: Key, trail: &mut String) -> Result<bool, String> {
-        let from = self.at();
+        let (from, under) = (self.at(), self.ui.covered());
         self.press(k);
         let to = self.at();
+        // Une surface est devant : le foyer y reste, et ce qui est dessous ne bouge pas.
+        if under.is_some() && self.ui.covered().is_some() {
+            if under != self.ui.covered() { return Err(format!("la page de dessous a bougé (après {trail})")) }
+            if !self.ui.holds(self.win) { return Err(format!("le foyer est passé derrière la surface : {to} (après {trail})")) }
+        }
         if from != to { trail.push_str(match k { Key::Up => "↑", Key::Down => "↓", Key::Left => "←", _ => "→" }) }
         match self.win.cut_short() { Some(e) => Err(format!("{e} (après {trail})")), None => Ok(from != to) }
     }

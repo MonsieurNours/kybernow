@@ -823,3 +823,46 @@ fn l_accueil_se_parcourt_aller_et_retour() {
         }
     }
 }
+
+/// Une surface est ouverte devant l'accueil : toutes les touches y restent, dessous rien ne bouge et rien ne s'y lance ;
+/// fermée, le foyer revient d'où l'on venait.
+#[test]
+fn une_surface_garde_toutes_les_touches() {
+    for (place, os) in [(Place::Tv, false), (Place::Tv, true), (Place::Deck, false)] {
+        for from in ["connect", "tout", "p2", "pc1"] {
+            for what in ["demande", "avis", "tout"] {
+                if what == "tout" && from != "tout" { continue }
+                let mut t = Try::new(place);
+                t.ui.os = os;
+                t.wait(100.0);
+                if !t.there(&format!("[data-id={from}]")) { continue }
+                t.ui.update(&mut t.win, t.now);
+                t.ui.go(from, &mut t.win);
+                t.wait(500.0);
+                assert_eq!(t.focus(), from, "{place:?}");
+                t.orders();
+                match what {
+                    "demande" => t.ui.asked(Ask { display: false, computer: "un".into(), from: "portable".into() }),
+                    "avis" => { let mut w = t.ui.world.clone(); w.notice = Some(crate::vues::avis::Notice::Away { name: "PC du grenier".into() }); t.ui.set_world(w) }
+                    _ => t.key(Key::Enter),
+                }
+                t.wait(900.0);
+                let under = t.ui.covered();
+                assert!(under.is_some() && t.ui.holds(&t.win), "{place:?} {from} {what} : le foyer entre dans la surface");
+                for k in [Key::Down, Key::Down, Key::Right, Key::Right, Key::Up, Key::Left, Key::Up, Key::Up, Key::Left, Key::Down] {
+                    t.key(k);
+                    t.wait(400.0);
+                    t.ui.frame(&mut t.win, t.now);
+                    assert!(t.ui.covered() == under && t.ui.holds(&t.win), "{place:?} {from} {what} {k:?} : dessous, rien ne bouge");
+                    assert_eq!(t.win.cut_short(), None, "{place:?} {from} {what} {k:?}");
+                    assert!(t.orders().is_empty(), "{place:?} {from} {what} {k:?} : rien ne se lance");
+                }
+                t.key(Key::Escape);
+                if what == "avis" { let mut w = t.ui.world.clone(); w.notice = None; t.ui.set_world(w) }
+                t.wait(900.0);
+                assert!(!t.orders().iter().any(|o| matches!(o, Order::Connect { .. })), "{place:?} {from} {what}");
+                assert_eq!((t.ui.covered(), t.focus().as_str()), (None, from), "{place:?} {what} : le foyer revient");
+            }
+        }
+    }
+}
