@@ -15,9 +15,27 @@ import Foundation
     do {
         let s = Station(), store = BorrowedStore()
         Station.at = ["10.0.0.1": s]
-        let i = LendInvite(host: "10.0.0.1", port: 9443, fingerprint: nil, login: "sam")
+        // Le lien d'un prêt se vérifie comme les autres.
+        let given = try! store.keep(LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "AA", login: "sam"))
+        check("un lien ne prouve rien : son empreinte n'est pas retenue", store.computer(given.id)?.invite.fingerprint == nil && store.computer(given.id)?.invite.claimed == "AA")
+        store.updatePassword("bon", remember: true, for: given)
+        await store.refresh(store.computer(given.id)!)
+        let blocked = await store.check("bon", login: "sam", remember: true, for: given)
+        check("sans comparaison, aucun mot de passe ne part", blocked != nil && s.passwords.isEmpty)
+        check("celle vue d'ici est à comparer", await store.proof(of: store.computer(given.id)!.invite) == .compare("AA"))
+        s.print = "ZZ"
+        check("une autre que celle du lien arrête tout", await store.proof(of: store.computer(given.id)!.invite) == .changed)
+        s.print = "AA"
+        store.compared(given, "AA")
+        check("comparée, elle est la bonne", await store.proof(of: store.computer(given.id)!.invite) == .sure && store.computer(given.id)?.invite.fingerprint == "AA")
+        store.remove(given)
+        let scanned = try! store.keep(LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "AA", login: "sam"), scanned: true)
+        check("un QR code lu dans l'app garde son chemin", store.computer(scanned.id)?.invite.fingerprint == "AA")
+        store.remove(scanned)
+        s.passwords = []
+        let i = LendInvite(host: "10.0.0.1", port: 9443, fingerprint: "AA", login: "sam")
         let c = try! await store.add(invite: i, password: "bon", remember: true)
-        check("ajouté : l'empreinte est retenue", store.computer(c.id)?.invite.fingerprint == "AA" && s.passwords == ["bon"])
+        check("ajouté : l'empreinte comparée est retenue", store.computer(c.id)?.invite.fingerprint == "AA" && s.passwords == ["bon"])
         // Ses apps : à une Station reconnue seulement, le mot de passe part avec la demande.
         let apps = await store.titles(c.id)
         check("disponible : ses apps se demandent", (apps == HomeTitles(ids: ["app-1"])) == (store.states[c.id]?.canBorrow == true) && LendTarget.titlesAsked == (apps == nil ? 0 : 1))
@@ -41,7 +59,7 @@ import Foundation
         check("la même Station à une autre adresse : le même ordinateur", moved.id == c.id && store.computers.count == 1 && store.computers[0].invite.host == "10.0.0.7")
     }
 
-    // Une Station muette ne reçoit rien ; gardée d'avant sans empreinte, elle est retenue avant le mot de passe.
+    // Une Station muette ne reçoit rien ; gardée d'avant sans empreinte, elle se compare avant le mot de passe.
     do {
         let store = BorrowedStore()
         Station.at = [:]
@@ -50,15 +68,15 @@ import Foundation
         let s = Station()
         Station.at = ["10.0.0.2": s]
         await store.refresh(c)
-        check("rallumée : l'empreinte, puis le mot de passe", s.probes == 1 && s.passwords == ["bon"] && store.computers[0].invite.fingerprint == "AA")
+        check("rallumée : rien ne part sans comparer", s.passwords.isEmpty && store.computers[0].invite.fingerprint == nil)
+        check("son empreinte est à comparer", await store.proof(of: c.invite) == .compare("AA"))
+        store.compared(c, "AA")
         await store.refresh(store.computers[0])
-        check("l'empreinte n'est demandée qu'une fois", s.probes == 1)
+        check("comparée : le mot de passe part, à elle seule", s.passwords == ["bon"])
         let web = LendInvite(json: #"{"host":"10.0.0.9","port":9443,"login":"sam","route":{"admin_fp":"BB"}}"#)!
         let w = try! store.keep(web)
-        await store.refresh(w)
-        store.updatePassword("bon", remember: true, for: w)
-        _ = await until { store.computer(w.id)?.invite.fingerprint == "BB" }
-        check("un lien par le relais donne son empreinte", store.computer(w.id)?.invite.fingerprint == "BB")
+        check("hors de portée, par le relais : celle qu'il exigera se compare aussi", store.computer(w.id)?.invite.fingerprint == nil)
+        check("et rien d'autre", await store.proof(of: store.computer(w.id)!.invite) == .compare("BB"))
     }
 
     // L'hôte a changé le mot de passe.
