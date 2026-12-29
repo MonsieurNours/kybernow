@@ -1394,4 +1394,44 @@ pub(crate) mod tests {
             assert!(t.app.selected_titles().is_empty(), "les réglages ne les proposent pas");
         }
     }
+
+    /// Refusé ou expiré après un ajout par adresse : le nouveau code part à la même adresse, avec l'empreinte vérifiée.
+    #[test]
+    fn un_nouveau_code_pour_une_adresse() {
+        use crate::app::PairEnd;
+        for end in [PairEnd::Refused, PairEnd::Expired] {
+            let mut t = Test::new(Layout::Desktop);
+            t.app.activate(Target::AddCard);
+            t.app.add.step = crate::app::AddStep::Verify { address: "192.0.2.40".into(), port: 9443, fingerprint: "AB:CD".into() };
+            let ask = Action::PairAddress { address: "192.0.2.40".into(), port: 9443, fingerprint: "AB:CD".into() };
+            assert_eq!(t.app.activate(Target::VerifyOk), vec![ask.clone()]);
+            for _ in 0..2 {
+                t.run(900.0);
+                let code = t.app.add.code.clone();
+                t.app.pair_failed(end.clone());
+                t.run(900.0);
+                assert_eq!(t.choose("[data-v=a2]"), vec![Action::StopPairing, ask.clone()], "{end:?}");
+                assert!(t.app.add.code != code && t.app.add.name == "192.0.2.40");
+            }
+            // Un autre ordinateur, choisi ensuite dans la liste, ne garde rien de cette adresse.
+            t.app.found = vec![crate::app::Found { name: "PC".into(), address: "192.0.2.41".into(), port: 9443, fingerprint: None }];
+            t.app.activate(Target::Found(0));
+            assert_eq!(t.app.add.verified, None);
+        }
+    }
+
+    /// Link OS : le code part à l'ordinateur lu, même si la liste change au même instant.
+    #[test]
+    fn link_os_un_voisin_se_designe_par_son_empreinte() {
+        let mut app = App::new(Store::default(), Layout::Tv);
+        let near = |n: u8| crate::app::Found { name: format!("Voisin {n}"), address: format!("192.0.2.{n}"), port: 9443, fingerprint: Some(format!("{n:02}")) };
+        app.found = vec![near(2)];
+        let seen = format!("o-{}", app.new_found()[0].key());
+        app.found.insert(0, near(1));
+        crate::crystal_os::obey(&mut app, &seen, "");
+        assert_eq!(app.add.only.as_deref(), Some("192.0.2.2"));
+        app.found.remove(1);
+        app.add.only = None;
+        assert!(crate::crystal_os::obey(&mut app, &seen, "").is_empty() && app.add.only.is_none(), "parti : personne ne reçoit le code");
+    }
 }

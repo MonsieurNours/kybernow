@@ -118,7 +118,7 @@ pub fn facts(app: &App) -> Facts {
         address: app.net.address.clone(),
         wifi: app.setup.wifi.iter().map(|w| Wifi { name: w.ssid.clone(), bars: 1 + (w.signal.min(99) / 25), locked: w.secured }).collect(),
         scanning: app.setup.wifi_scanning,
-        near: app.new_found().iter().map(|f| Near { name: f.name.clone(), os: String::new(), tint: Tint::Spectre }).collect(),
+        near: app.new_found().iter().map(|f| Near { key: f.key(), name: f.name.clone(), os: String::new(), tint: Tint::Spectre }).collect(),
         friend_code: true,
         who: app.add.asked.first().map(|a| a.0.clone()).unwrap_or_else(|| tr("votre ordinateur", "your computer").into()),
         code: app.add.code.clone(),
@@ -190,7 +190,7 @@ pub fn obey(app: &mut App, act: &str, value: &str) -> Vec<Action> {
     }
     if let Some(i) = n("w-") { return app.activate(Target::SetupWifi(i)) }
     if let Some(i) = n("u-") { app.setup.usage = i; return Vec::new() }
-    if let Some(i) = n("o-") { return app.activate(Target::Found(i)) }
+    if let Some(k) = act.strip_prefix("o-") { return app.found_at(k).map_or(Vec::new(), |i| app.activate(Target::Found(i))) }
     match act {
         "rubrique" => {
             if let Some(s) = RUBRICS.iter().find(|r| r.0 == value).map(|r| r.1) { app.device_section = OS_SECTIONS.iter().position(|x| *x == s).unwrap_or(0) }

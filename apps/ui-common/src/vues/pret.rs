@@ -149,6 +149,8 @@ pub struct Loan {
     pub qr: Option<(String, u32)>,
     pub copied: bool,
     pub duration: usize,
+    /// Celle que l'ordinateur propose : elle suit ce qu'il dit tant que l'on n'en a pas choisi une autre.
+    pub proposed: usize,
     pub steam: usize,
     // Ce que l'ami tape.
     pub login: String,

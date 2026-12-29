@@ -107,3 +107,6 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 .q-comp .q-vois{margin:10px 0 -28px}
 /* des titres à regarder : une image et un nom, pas un bouton */
 .tu>span.ti{display:block;cursor:default}.tu>span.ti:hover .jq{transform:none}
+/* « Ajouter » : plus d'ordinateurs que l'écran n'en montre, la liste défile entre le titre et le pied */
+.q-col.v-a1>.q-corps{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;margin:18px -8px -6px;padding:6px 8px}
+.t-ui .q-col.v-a1>.q-corps{margin-top:28px}

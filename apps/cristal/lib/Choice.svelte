@@ -44,7 +44,7 @@
     const el = at < 0 ? null : (group?.querySelectorAll<HTMLElement>('[role=radio]')[at] ?? null)
     if (!group) return
     fit(group)
-    if (el) marker(group, el)
+    if (el) marker(group, el, true)
     else group.querySelector(':scope > .kn-marker')?.remove()
   })
   /** Mesuré sans retour à la ligne : le groupe ne passe sur deux rangs que si les mots n'y tiennent plus. */
@@ -63,7 +63,7 @@
       const el = g.querySelector<HTMLElement>('[aria-checked=true]')
       if (!el) return
       g.querySelector(':scope > .kn-marker')?.remove()
-      marker(g, el)
+      marker(g, el, true)
     })
     for (const el of [g, ...g.querySelectorAll('[role=radio]')]) seen.observe(el)
     return () => seen.disconnect()

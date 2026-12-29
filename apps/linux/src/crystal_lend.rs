@@ -93,11 +93,13 @@ fn of_friend(app: &App, b: &Borrowed) -> Loan {
     Loan { host: b.host.clone(), computer: b.computer.clone(), login: b.login.clone(), remember: b.remember, ..mine(app) }
 }
 pub fn of_host(app: &App, h: &Host) -> Loan {
+    let proposed = app.live.get(&h.id).and_then(|l| l.lend_view.as_ref()).map_or(crate::app::LEND_DURATION_DEFAULT, LendHostView::duration);
     Loan {
         computer: h.name.clone(),
         os: h.os.clone().unwrap_or_default(),
         friend: tr("Votre ami", "Your friend").into(),
-        duration: crate::app::LEND_DURATION_DEFAULT,
+        duration: proposed,
+        proposed,
         picture: app.images.contains_key(&h.id).then(|| picture_name(&h.id)),
         ..Loan::default()
     }
@@ -234,7 +236,7 @@ fn show(ui: &mut Ui, flow: &mut Flow, v: View, mut l: Loan) {
             address: std::mem::take(&mut o.address),
             reveal: o.reveal,
             remember: o.remember,
-            duration: o.duration,
+            duration: if o.duration == o.proposed { l.proposed } else { o.duration },
             steam: o.steam,
             wrong: o.wrong,
             told: if l.told.is_some() { l.told.take() } else { o.told.take() },
@@ -1073,5 +1075,37 @@ mod tests {
         t.app.lend_polled("a", Some(LendAvail::Available), Some(LendHostView { enabled: true, ..Default::default() }));
         t.run(500.0);
         assert!(view(&t) == Some(View::Yours) && !t.text().contains("a rendu"), "{}", t.text());
+    }
+
+    /// La durée d'un nouveau code est celle réglée sur l'ordinateur, tant que l'on n'en choisit pas une autre.
+    #[test]
+    fn la_duree_proposee_vient_de_l_ordinateur() {
+        let code = |d| Action::LendHome { host: "a".into(), op: LendOp::Code(d, LendSteam::Friend) };
+        let says = |p| LendHostView { proposed: p, ..Default::default() };
+        for (p, d) in [(None, Some(7200)), (Some(Some(3600)), Some(3600)), (Some(Some(14400)), Some(14400)), (Some(None), None), (Some(Some(999)), Some(7200))] {
+            let mut t = host(Layout::Desktop, says(p));
+            t.choose("[data-a=preter]");
+            t.run(500.0);
+            assert!(t.choose("[data-a=creer]").contains(&code(d)), "{p:?}");
+        }
+        let mut t = host(Layout::Desktop, says(Some(Some(14400))));
+        t.choose("[data-a=preter]");
+        t.run(500.0);
+        // Changée sur l'ordinateur pendant que la page est là, puis choisie ici.
+        put_view(&mut t, says(Some(Some(3600))));
+        t.run(100.0);
+        assert!(t.has("[data-a=duree][data-v=\"0\"][aria-checked=true]"), "{}", t.text());
+        t.choose("[data-a=duree][data-v=\"3\"]");
+        put_view(&mut t, says(Some(Some(7200))));
+        t.run(100.0);
+        assert!(t.choose("[data-a=creer]").contains(&code(None)), "le choix fait ici reste");
+        // Pendant une session : le panneau part de la même durée.
+        let id = t.app.new_session_id();
+        t.app.open_session(SessionUi::new(id, "a", "PC", crate::model::Profile::Jeu, false, false, 1));
+        t.app.lend_reply(id, Ok(says(Some(Some(14400)))));
+        assert_eq!(t.app.session_by_mut(id).unwrap().lend_duration, 2);
+        t.app.session_by_mut(id).unwrap().lend_duration = 0;
+        t.app.lend_reply(id, Ok(says(Some(Some(14400)))));
+        assert_eq!(t.app.session_by_mut(id).unwrap().lend_duration, 0);
     }
 }

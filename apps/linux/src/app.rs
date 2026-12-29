@@ -24,7 +24,7 @@ use kybernow_rules::limits::{clamp_manual_mbps, manual_mbps, Device, MAX_GUESTS}
 use crate::i18n::{english, tr};
 use crate::journal::{JournalDone, JournalStep};
 use crate::model::{Host, Profile, Store};
-pub use kybernow_ui::lend::{LendAvail, LendState, LendSlotUi, LendLive, BorrowSource, BorrowUi, waiting_for, ask_host, time_left_label, LendSteam, lend_duration_label, LendHostState, LendNoticeKind, LendRequestUi, LendHostView, LendOp, InviteUi, invitation_added_notice, BorrowSessionUi, LendCodeUi};
+pub use kybernow_ui::lend::{LendAvail, LendState, LendSlotUi, LendLive, BorrowSource, BorrowUi, waiting_for, ask_host, time_left_label, LendSteam, lend_duration_label, LendHostState, LendNoticeKind, LendRequestUi, LendHostView, LendOp, InviteUi, invitation_added_notice, BorrowSessionUi, LendCodeUi, LEND_DURATIONS, LEND_DURATION_DEFAULT};
 pub use kybernow_ui::share::{relay_wait, RELAY_LINK_WAIT, ShareRelay, ShareRole, ShareAvail, ShareGuest, app_label, duration_label, guests_label, guest_title, ShareMove, watch_stop_word, watch_title, ShareQuality, requests_label, watch_word, watch_screen_word};
 
 /// Un rectangle, en points de l'interface (ceux des maquettes).
@@ -333,9 +333,16 @@ pub struct StationLive {
     pub requires_setup: bool,
     pub installing: bool,
     pub restarting: bool,
+    /// Le compte de cet appareil ne la redémarre pas (`Info::can_restart`).
+    pub no_restart: bool,
 }
 
 impl StationLive {
+    /// « Redémarrer la Station » a un sens d'ici : elle connaît la commande, et cet appareil en a le droit.
+    pub fn can_restart(&self) -> bool {
+        self.supported && !self.no_restart
+    }
+
     /// Une mise à jour à lancer depuis cet appareil : sa version.
     pub fn installable_version(&self) -> Option<&str> {
         (self.supported && self.available && self.installable && !self.requires_setup).then(|| self.update_version.as_deref().unwrap_or(""))
@@ -1060,7 +1067,6 @@ pub enum ShareOp {
 
 // MARK: - Prêt de l'ordinateur (docs/pret.md ; textes : docs/link-ui.md, « Prêt de l'ordinateur »)
 
-
 fn nothing_answers() -> String {
     kybernow_ui::textes::tx("link.start.address.nothingAnswersAtThisAddress").into()
 }
@@ -1071,10 +1077,6 @@ pub fn remove_borrowed_question(host: &str) -> String {
     if crate::i18n::english() { format!("Remove {host}'s computer from this device?") } else { format!("Retirer l'ordinateur {} de cet appareil ?", crate::i18n::de(host)) }
 }
 
-/// Les durées d'un code de prêt, dans l'ordre du choix : 1 h, 2 h (proposée), 4 h, « Jusqu'à ce que je reprenne ».
-pub const LEND_DURATIONS: [Option<u64>; 4] = [Some(3600), Some(7200), Some(14400), None];
-/// La durée proposée : 2 heures.
-pub const LEND_DURATION_DEFAULT: usize = 1;
 
 
 
@@ -1970,6 +1972,8 @@ pub struct AddState {
     pub asked: Vec<(String, String)>,
     /// L'adresse du seul ordinateur à qui montrer le code : celui que l'on a choisi. `None` : à personne.
     pub only: Option<String>,
+    /// Ajouté par son adresse : l'adresse, le port et l'empreinte vérifiés, pour lui demander un nouveau code.
+    pub verified: Option<(String, u16, String)>,
     /// Le nom de l'ordinateur choisi.
     pub name: String,
     /// La demande n'a pas abouti : refusée, expirée, sans réponse. `message` dit pourquoi.
@@ -3250,6 +3254,7 @@ impl App {
                 code: String::new(),
                 asked: Vec::new(),
                 only: None,
+                verified: None,
                 name: String::new(),
                 declined: false,
                 expired: false,
@@ -4997,6 +5002,7 @@ impl App {
                 self.add.code = crate::model::pair_code();
                 self.add.started = Instant::now();
                 (self.add.name, self.add.declined, self.add.expired, self.add.message) = (address.clone(), false, false, None);
+                (self.add.only, self.add.verified) = (None, Some((address.clone(), port, fingerprint.clone())));
                 self.go(Screen::Add);
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
@@ -6068,6 +6074,7 @@ impl App {
             code: crate::model::pair_code(),
             asked: Vec::new(),
             only: None,
+            verified: None,
             name: String::new(),
             declined: false,
             expired: false,
@@ -6784,6 +6791,8 @@ impl App {
             Ok(mut v) => {
                 v.keep_relay_since(s.lend.as_ref());
                 let before = s.lend.replace(v);
+                // La première réponse porte la durée réglée sur l'ordinateur ; ensuite, celle que l'on a choisie reste.
+                if before.is_none() { s.lend_duration = s.lend.as_ref().map_or(LEND_DURATION_DEFAULT, LendHostView::duration) }
                 s.lend_error = None;
                 // Un code créé : le focus va à « Annuler le code » (à la manette, dans le panneau ouvert).
                 let created = before.as_ref().is_none_or(|b| b.code.is_none()) && s.lend.as_ref().is_some_and(|v| v.code.is_some());
@@ -6807,6 +6816,7 @@ impl App {
             v.keep_relay_since(s.lend.as_ref());
         }
         let before = std::mem::replace(&mut s.lend, view);
+        if before.is_none() && let Some(v) = &s.lend { s.lend_duration = v.duration() }
         self.notice_lend(id, before.as_ref());
     }
 
@@ -7597,7 +7607,7 @@ impl App {
             Setting::Title(i) => return self.open_title(i as usize),
             Setting::StationRestart => {
                 self.station_origin = crate::station_offer::Origin::Settings;
-                return if self.station_ready(&id) { self.start_station(id, StationKind::Restart, false) } else { Vec::new() };
+                return if self.station_ready(&id) && self.station(&id).is_some_and(StationLive::can_restart) { self.start_station(id, StationKind::Restart, false) } else { Vec::new() };
             }
             Setting::StationUpdate => {
                 let installable = self.station(&id).and_then(|s| s.installable_version()).is_some();

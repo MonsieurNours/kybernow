@@ -1888,7 +1888,7 @@ impl Ui {
         let l: Vec<Id> = win.all(".q-ui button:not([disabled]),.q-ui input", 0).into_iter().filter(|n| !win.dom.nodes[*n].has_class("t-ann") && !win.dom.nodes[*n].has_class("q-voir")).collect();
         let here = win.focused();
         let m = if here == NONE { l.first().copied().unwrap_or(NONE) } else { win.neighbour(here, &l, dx, dy) };
-        if m != NONE { self.sound("notch"); win.set_focus(m, true) }
+        if m != NONE { self.sound("notch"); win.set_focus(m, true); win.reveal(m, 40.0, 40.0, Some(self.now)); }
     }
 
     fn go(&mut self, id: &str, win: &mut Window) {
