@@ -297,6 +297,7 @@ final class SessionController: SessionModel {
     private func applyMicrophone(_ on: Bool) {
         host.settings.microphone = on
         if !isVisitor { store.update(host) }
+        if on { UISounds.shared.hush() }
         micUI.set(on)
         refreshMic()
         engine?.setMicrophone(on)
@@ -1517,6 +1518,8 @@ final class SessionController: SessionModel {
         onFinish(self)
     }
 
+    override func requestKnocks(_ id: String) { UISounds.shared.play(.knock, id: id) }
+    override func recordingBegins() { UISounds.shared.play(.clap) }
     override func onStopped() { AppModel.shared?.show(Ecran.link("start.sessionStopped.theSessionStopped")) }
 
     /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.

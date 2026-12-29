@@ -114,12 +114,14 @@ final class StageDirector: ObservableObject {
         driver.block.setStage(video)
         driver.block.open()
         driver.block.videoReady()
+        UISounds.shared.playOwn(.pass)
     }
 
     /// Fin de session : l'image se referme dans le bloc, à sa place de l'accueil.
     /// `then` : une fois l'accueil revenu.
     func leave(video: CGRect, last: CGImage?, then: @escaping () -> Void) {
         left = then
+        UISounds.shared.playOwn(.back)
         let mine = gate.leaves()
         page = nil
         holder = nil
@@ -157,6 +159,7 @@ final class StageDirector: ObservableObject {
     func trouble() {
         gate.out()
         failed = true
+        UISounds.shared.playOwn(.snag)
         driver.block.close(to: page ?? home)
     }
 

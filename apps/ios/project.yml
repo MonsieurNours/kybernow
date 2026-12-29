@@ -125,6 +125,21 @@ targets:
       - path: ../tvos/KyberNowTV/Backdrops.swift
       - path: ../macos/KyberNow/Fonts
         buildPhase: resources
+      # Les sons de l'interface (docs/sons.md) ; Cran n'est pas pour le toucher.
+      - path: ../../brand/v3/produits/sons/pass.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/back.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/knock.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/key.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/lamp.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/clap.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/snag.wav
+        buildPhase: resources
       # Les réglages : l'image d'exemple, et le bureau derrière le clavier dessiné.
       - path: ../macos/KyberNow/Images/exemple-jeu.webp
         buildPhase: resources
@@ -190,6 +205,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/ReglagesTitres.swift
       - path: ../macos/KyberNow/Cristal/ReglagesVrai.swift
       - path: ../macos/KyberNow/Cristal/SessionBar.swift
+      - path: ../macos/KyberNow/Cristal/SonsRegles.swift
       - path: ../macos/KyberNow/Cristal/SessionBoard.swift
       - path: ../macos/KyberNow/Cristal/SessionDeskView.swift
       - path: ../macos/KyberNow/Cristal/SessionFigures.swift

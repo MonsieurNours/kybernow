@@ -243,6 +243,9 @@ class SessionModel: ObservableObject {
     func onStopped() {}
     /// Admin ou un autre appareil a fermé la session, sans donner de raison.
     func closedElsewhere() { end() }
+    /// Une demande arrive, l'enregistrement demandé d'ici commence : le son de l'app (docs/sons.md).
+    func requestKnocks(_ id: String) {}
+    func recordingBegins() {}
     /// Le panneau du partage, ou celui du prêt, est ouvert : une demande s'y voit déjà.
     var sharePanelOpen: Bool { false }
     var lendPanelOpen: Bool { false }
@@ -751,7 +754,9 @@ class SessionModel: ObservableObject {
     /// demande à rejoindre. » (6 s), qui ouvre le panneau du partage quand on
     /// le choisit ; rien si le panneau est déjà ouvert (la demande y est).
     private func requestArrived(_ request: ShareGuest) {
-        guard isLive, !sharePanelOpen else { return }
+        guard isLive else { return }
+        requestKnocks(request.id)
+        guard !sharePanelOpen else { return }
         show(notice: ShareText.requestNotice(request.name), for: 6, opensShare: true)
     }
 
@@ -765,7 +770,10 @@ class SessionModel: ObservableObject {
         guard isLive else { return }
         if request.slot {
             show(notice: LendText.slotStarts(request.name), for: 8)
-        } else if !lendPanelOpen {
+            return
+        }
+        requestKnocks(request.id)
+        if !lendPanelOpen {
             show(notice: LendText.wantsToBorrow(request.name), for: 8, opensLend: true)
         }
     }
@@ -849,7 +857,10 @@ class SessionModel: ObservableObject {
             do {
                 let next = try await console.recording(deviceId: ConsoleClient.thisDeviceID, record: record)
                 // L'état rendu tout de suite ; l'avis vient avec le signe de vie suivant.
-                if let next, next.available { self?.recording = next }
+                if let next, next.available {
+                    self?.recording = next
+                    if record, next.active { self?.recordingBegins() }
+                }
             } catch let failure as RecordingFailure {
                 if !failure.message.isEmpty { self?.show(notice: failure.message, for: 6) }
             } catch {

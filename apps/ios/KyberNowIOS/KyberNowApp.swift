@@ -19,6 +19,7 @@ struct KyberNowApp: App {
         DispatchQueue.global(qos: .userInitiated).async { DecoderCapabilities.prepare() }
         // Câble Ethernet ou non (« Auto » et PyroWave, docs/pyrowave-client-apple.md).
         NetworkLink.start()
+        UISounds.shared.prepare()
     }
 
     var body: some Scene {
