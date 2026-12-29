@@ -143,6 +143,8 @@ final class SessionController: NSObject, ObservableObject {
     /// La demande d'emprunt ou le créneau qui attend l'hôte (`SessionLend`), et sa place.
     @Published private var lendAsked: LendRequest?
     var lendAskedRect: CGRect = .zero
+    /// L'hôte vient d'accepter : la session se ferme pour l'ami.
+    private var lendAccepted = false
     /// Le bandeau de PyroWave (« Passer en HEVC », croix), dans le repère de
     /// la vue de session : il prend les clics.
     var pyrowaveBannerRect: CGRect = .zero
@@ -1118,7 +1120,7 @@ final class SessionController: NSObject, ObservableObject {
         // ils sont tracés dans l'image (`setSignals`), pas dans cette couche.
         refreshSignals()
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || screenOfferShown
-            || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil
+            || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
@@ -2116,7 +2118,7 @@ final class SessionController: NSObject, ObservableObject {
                 self.fail(text)
             }
             #if DEBUG
-            if AppModel.demo { return }
+            if AppModel.demo, BorrowedStore.trial == nil { return }
             #endif
             let hdr = HDRDisplay.isHDR(window?.screen) && host.settings.hdr
             flow.start(screen: LendScreen(width: mode.width, height: mode.height, refresh: mode.refresh, hdr: hdr,
@@ -2202,6 +2204,7 @@ final class SessionController: NSObject, ObservableObject {
             guard let self else { return }
             self.lend.heartbeat(view)
             self.store.setLend(view, for: self.host.id)
+            self.updateCompositing()
         }
         lend.onRequest = { [weak self] in self?.lendRequestArrived($0) }
         engine.onLendNotice = { [weak self] notice, text in self?.lendNoticed(notice, text: text) }
@@ -2227,7 +2230,8 @@ final class SessionController: NSObject, ObservableObject {
         // Démonstration avec `-demoCore YES` : une vraie session du cœur (pour
         // le registre des sessions), vers une adresse de documentation que rien
         // ne route (RFC 5737) : jamais une Station, elle échoue au bout de 5 s.
-        if AppModel.demo { console = "192.0.2.1" }
+        // Sauf la Station d'essai déclarée (`KN_ESSAI_STATION`) : une vraie session.
+        if AppModel.demo, host.id != store.trialHost { console = "192.0.2.1" }
         #endif
         var params: SessionEngine.Params
         if let loan {
@@ -2376,10 +2380,16 @@ final class SessionController: NSObject, ObservableObject {
                 fail(reason)
                 return
             }
+            // La connexion perdue pendant un prêt : « Revenir », tant qu'il tient encore.
+            if canComeBack {
+                fail(String(localized: "l'ordinateur prêté ne répond plus"))
+                Task { [weak self] in await self?.checkLoan() }
+                return
+            }
             // Fin demandée par la console, un autre appareil, ou connexion perdue
             // sans reprise : l'image reste, et la personne choisit.
             // Le réseau perdu : la raison suit, l'accueil la dit (« La session s'est arrêtée »).
-            if isVisitor || droppedAt != nil { end() } else { showTakenOver() }
+            if isVisitor || droppedAt != nil { end() } else if lendAccepted || lend.view?.code != nil { lendOrTakenOver() } else { showTakenOver() }
         case let .ended(error, report):
             if phase != .ending, phase != .ended { endedByComputer = true }
             endError = error
@@ -2846,6 +2856,26 @@ final class SessionController: NSObject, ObservableObject {
     }
     @Published private(set) var takenOver: TakenOver?
 
+    /// Un ami arrive (demande acceptée, ou code donné) : l'accueil dit « Prêté à {prénom} ».
+    /// Sans réponse de l'ordinateur en une seconde et demie, la fin ordinaire.
+    private func lendOrTakenOver() {
+        lendAccepted = false
+        let console = store.console(for: host)
+        Task {
+            let view = await withTaskGroup(of: LendView?.self) { g in
+                g.addTask { try? await console?.lendState() }
+                g.addTask { try? await Task.sleep(for: .milliseconds(1500)); return nil }
+                defer { g.cancelAll() }
+                return await g.next() ?? nil
+            }
+            guard view?.isLent == true else { return showTakenOver() }
+            store.setLend(view, for: host.id)
+            keepLastPicture()
+            recordSession()
+            finish()
+        }
+    }
+
     /// Un autre appareil a pris la main, ou Admin y a mis fin : l'image reste, assombrie,
     /// et la personne choisit (« Reprendre la main », « Revenir à l'accueil »).
     private func showTakenOver() {
@@ -3143,6 +3173,7 @@ final class SessionController: NSObject, ObservableObject {
     func answerLend(_ request: LendRequest, _ yes: Bool?) {
         lendAsked = nil
         guard let yes else { return }
+        lendAccepted = yes
         Task {
             await lend.answer(request, accept: yes)
             if !yes, isLive { showHint(.notice(request.slot ? lendWords("timeSlotCancelled") : lendWords("youDeclinedSRequest", ["a": request.name]), .lend), after: 0, for: 4) }
@@ -3227,8 +3258,17 @@ final class SessionController: NSObject, ObservableObject {
     private func lendEnded(_ end: LendEnd, text: String) {
         guard isBorrower else { return }
         lendEnd = end
+        // Le flux s'arrête juste après : la dernière image reste derrière la fin.
+        lastSeen = engine?.snapshot(maxWidth: 1600) ?? lastSeen
         if end == .left { givingBack = true }
         lendEndText = text.isEmpty ? (end == .left ? LendFarewell.gaveBack : nil) : text
+    }
+
+    /// La Station dit si le prêt de cet ami tient encore ; sinon il est fini, et rien n'attend.
+    private func checkLoan() async {
+        guard let source = borrowSource, case let .account(login, password) = source.credentials,
+              let status = try? await Lend.status(source.target, login: login, password: password), !status.mine, canComeBack else { return }
+        lendEndText = String(localized: "Le prêt est terminé.")
     }
 
     /// « Rendre l'ordinateur » : la confirmation (« Rendre l'ordinateur à {hôte} ? »), puis le prêt finit.
@@ -3478,9 +3518,11 @@ final class SessionController: NSObject, ObservableObject {
             default: return nil
             }
         }
-        let bye = rg("lend.yourGamesAreClosedSee", ["a": borrowSource?.name ?? ""])
+        // Le nom de l'appareil n'est pas un prénom : la phrase s'arrête avant « À bientôt ».
+        let name = borrowSource?.name ?? "", whole = rg("lend.yourGamesAreClosedSee", ["a": name])
+        let bye = name.isEmpty || name == GuestName.deviceName ? whole.range(of: ". ").map { String(whole[..<$0.lowerBound]) + "." } ?? whole : whole
         if let text = lendEndText {
-            let said = switch lendEnd { case .takenBack?: rg("lend.tookBackTheComputer", ["h": h]); case .left?: LendFarewell.gaveBack; default: text }
+            let said = switch lendEnd { case .takenBack?: rg("lend.tookBackTheComputer", ["h": h]); case .left?: LendFarewell.gaveBack; default: text.replacingOccurrences(of: "'", with: "’") }
             return .farewell(LendFarewell(title: said, text: bye, actions: [close]), farewell)
         }
         guard canComeBack else { return nil }

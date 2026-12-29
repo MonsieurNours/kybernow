@@ -100,7 +100,9 @@ struct JourneyView: View {
                     .disabled(model.username.isEmpty || model.password.isEmpty || model.busy).keyboardShortcut(.defaultAction)
             }
         case .added:
-            JourneyHead(t("added.hasBeenAdded", ["n": model.name]), t("added.hereIsItsLatestPicture"))
+            // Sans image à montrer (Station qui n'en donne pas), la seconde phrase seule.
+            let both = t("added.hereIsItsLatestPicture"), seen = Available.everything || model.added.map { app.store.imagery.cgImage($0) != nil } == true
+            JourneyHead(t("added.hasBeenAdded", ["n": model.name]), seen ? both : both.range(of: ". ").map { String(both[$0.upperBound...]) } ?? both)
             JourneyActions {
                 KNButton(t("common.connect"), kind: .primary, size: .large) { model.connectAdded() }.disabled(app.sessions.isFull).keyboardShortcut(.defaultAction)
                 KNButton(t("common.backToHome"), size: .large) { model.close() }

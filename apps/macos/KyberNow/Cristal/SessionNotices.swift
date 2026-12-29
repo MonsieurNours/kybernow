@@ -36,7 +36,8 @@ extension SessionController {
 
     /// L'avis à montrer maintenant ; nil : l'image seule.
     var noticeShown: NoticeFacts? {
-        guard phase == .streaming, shortcuts == nil else { return nil }
+        // La carte du prêt passe devant : les autres avis attendent.
+        guard phase == .streaming, shortcuts == nil, lendShown == nil else { return nil }
         if let copied, copied == t("share.linkCopied") { return NoticeFacts(id: "copied", icon: .ok, text: copied) }
         if let hint { return facts(hint) }
         if pyrowaveBanner {

@@ -1543,7 +1543,9 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 | Pendant | « Prêté à {prénom} », « Reprendre l'ordinateur » ; puis « Reprise dans 1:58 », « Reprendre tout de suite » ; « {prénom} n'est plus connecté » | sa session |
 | Fin | « L'ordinateur est à vous » | plein cadre, sur la dernière image floue : repris, rendu, ou « La connexion s'est coupée. » avec « Revenir » pendant 15 minutes |
 
-- **En session**, l'hôte lit la demande dans l'avis de la barre, pas dans une fenêtre.
+- **En session**, l'hôte lit la demande ou le créneau dans une carte, en haut à droite, avec les mêmes deux boutons, deux minutes au plus ; les autres avis attendent. S'il accepte, ou si l'ami arrive avec un code, la session se ferme et l'accueil dit « Prêté à {prénom} ». Chez l'ami, le préavis vient en grand neuf secondes, puis le compte reste dans le coin. Ni l'un ni l'autre ne prend la manette ou le clavier.
+- **La connexion qui tombe pendant un prêt** ne renvoie jamais à l'accueil sans rien dire : « La connexion s'est coupée. », et l'app demande à la Station si le prêt tient encore. S'il est fini, elle le dit et retire « Revenir ».
+- **« L'ordinateur est à vous »** se lit une minute, ou jusqu'à ce qu'on choisisse un autre ordinateur.
 - **Le mot de passe d'un ami** est vérifié dans la fenêtre « Emprunter à {hôte} », avant d'ouvrir une session.
 - **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
 - **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.

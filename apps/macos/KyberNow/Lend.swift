@@ -91,6 +91,28 @@ final class BorrowedStore: ObservableObject {
     @Published private(set) var states: [UUID: BorrowedState] = [:]
     /// Démonstration (`-demo YES`, Debug) : préférences à part, rien sur le réseau.
     let demo: Bool
+    /// Rien ne part : une démonstration sans Station d'essai.
+    private var mute: Bool {
+        #if DEBUG
+        return demo && Self.trial == nil
+        #else
+        return false
+        #endif
+    }
+    #if DEBUG
+    /// `KN_ESSAI_AMI=identifiant:mot de passe`, avec `KN_ESSAI_STATION` : l'ordinateur
+    /// d'un ami, sur la Station d'essai déclarée.
+    static let trial: (login: String, password: String)? = ProcessInfo.processInfo.environment["KN_ESSAI_AMI"]
+        .map { $0.split(separator: ":", maxSplits: 1).map(String.init) }.flatMap { $0.count == 2 ? ($0[0], $0[1]) : nil }
+    private func joinTrial() {
+        guard demo, let t = Self.trial, let (host, port) = ProcessInfo.processInfo.environment["KN_ESSAI_STATION"].flatMap({ CoreAddress.parse($0, defaultPort: Int(Host.adminPort)) }) else { return }
+        for c in computers { remove(c) }
+        let c = BorrowedComputer(invite: LendInvite(host: host, port: UInt16(port), fingerprint: nil, login: t.login))
+        computers = [c]
+        memory[c.id] = t.password
+        startPolling()
+    }
+    #endif
     private let defaults: UserDefaults
     private let key = "borrowed"
     /// Mots de passe non retenus (et ceux de la démonstration) : le temps de l'app.
@@ -107,6 +129,9 @@ final class BorrowedStore: ObservableObject {
             computers = saved
         }
         if !demo { startPolling() }
+        #if DEBUG
+        joinTrial()
+        #endif
     }
 
     func computer(_ id: UUID) -> BorrowedComputer? { computers.first { $0.id == id } }
@@ -185,7 +210,7 @@ final class BorrowedStore: ObservableObject {
         guard var c = self.computer(computer.id) else { return nil }
         let old = c.invite
         if login != old.login { c.invite = old.with(login: login) }
-        if !demo, let target = c.target {
+        if !mute, let target = c.target {
             do { states[c.id] = .status(try await Lend.status(target, login: login, password: password)) } catch let e as LendError where !e.unreachable {
                 if case .badCredentials = e { return BorrowFlow.text(e) }
             } catch {}
@@ -241,7 +266,7 @@ final class BorrowedStore: ObservableObject {
     /// Le statut de la carte (« Disponible », « Occupé »…). Sans mot de passe
     /// (pas retenu, app relancée), rien n'est demandé : l'ami le tapera à « Emprunter ».
     func refresh(_ computer: BorrowedComputer) async {
-        guard !demo, let target = computer.target else { return }
+        guard !mute, let target = computer.target else { return }
         guard let password = password(for: computer) else {
             if states[computer.id] == nil { states[computer.id] = .checking }
             return
@@ -705,7 +730,7 @@ extension HostStore {
     /// Répondre à une demande depuis l'accueil, sans session ouverte. Rend le texte d'un refus.
     func answerLend(_ host: Host, _ request: LendRequest, accept: Bool) async -> String? {
         #if DEBUG
-        if demo { return nil }
+        if demo, host.id != trialHost { return nil }
         #endif
         guard let console = console(for: host) else { return nil }
         do { setLend(try await console.lendAnswer(request.id, accept: accept, steam: request.steam), for: host.id); return nil } catch { return ShareText.sentence(error.localizedDescription) }
@@ -716,7 +741,7 @@ extension HostStore {
     @discardableResult
     func takeBack(_ host: Host, now: Bool) async -> String? {
         #if DEBUG
-        if demo {
+        if demo, host.id != trialHost {
             guard var view = lends[host.id], let borrower = view.borrower else { return nil }
             if now {
                 setDemoLend(nil, for: host.id)
@@ -735,6 +760,11 @@ extension HostStore {
             setLend(view, for: host.id)
             return nil
         } catch {
+            // Rendu entre-temps : rien à reprendre, l'accueil le dit.
+            if let view = try? await console.lendState() {
+                setLend(view, for: host.id)
+                if !view.isLent { return nil }
+            }
             return ShareText.sentence(error.localizedDescription)
         }
     }

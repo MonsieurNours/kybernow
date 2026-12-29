@@ -233,6 +233,8 @@ struct ComputerSettings: View {
             trusted = ImmersiveKeyboard.trusted
             Task { await read(host) }
         }
+        // Un droit donné ou retiré dans Admin pendant qu'on est sur la page.
+        .onChange(of: store.rights(host)) { _, r in if r != station.rights { Task { await read(host) } } }
         .onAppear { section = app.section }
         .onChange(of: app.section) { _, s in section = s }
         .onChange(of: section) { _, s in if app.section != s { app.section = s } }

@@ -135,6 +135,12 @@ final class AppModel: ObservableObject {
         store.onLendBack = { [weak self] id, name in
             guard let self, sessions.session(for: id) == nil else { return }
             lendBack = (id, name)
+            // Lu : une minute avec l'app sous les yeux, puis l'accueil ordinaire.
+            Task { @MainActor [weak self] in
+                var seen = 0
+                while seen < 60 { try? await Task.sleep(for: .seconds(1)); if NSApp.isActive { seen += 1 } }
+                if self?.lendBack?.host == id { self?.lendBack = nil }
+            }
         }
         welcome.onNotice = { [weak self] _ in self?.show(Ecran.link("start.welcomeScreen2.yourBrowserIsOpeningOnce"), icon: .navigateur) }
         discovery.$found
@@ -425,7 +431,7 @@ final class AppModel: ObservableObject {
                 if case var .ended(end)? = self?.homePage, end.host == host.id {
                     end.restored = true
                     self?.homePage = .ended(end)
-                } else {
+                } else if self?.store.lends[host.id]?.isLent != true {
                     self?.show(String(localized: "\(host.name) a retrouvé ses écrans et son son"))
                 }
             } else if closing.displayRestored == false {

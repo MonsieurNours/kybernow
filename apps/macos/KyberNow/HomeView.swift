@@ -331,6 +331,8 @@ private struct HomeStage: View {
     }
 
     private func select(_ id: UUID) {
+        // « L'ordinateur est à vous » se lit une fois.
+        app.lendBack = nil
         app.selectedID = id
         app.homePage = .home
     }

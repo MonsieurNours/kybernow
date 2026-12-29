@@ -200,6 +200,7 @@ private struct LendAsked: View {
         Task {
             if let why = await store.answerLend(a.host, a.request, accept: yes) { app.show(why, warning: true) } else {
                 seen.insert(a.request.id)
+                if yes { app.homePage = .home; app.selectedID = a.host.id }
                 if !yes { app.show(a.request.slot ? lend("timeSlotCancelled") : lend("youDeclinedSRequest", ["a": a.request.name])) }
             }
             busy = false
