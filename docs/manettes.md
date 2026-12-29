@@ -42,7 +42,14 @@ Poussé à plus de 80 % du centre, un stick est tenu, jamais « usé » : aucun 
 - La manette dessinée à l'écran du téléphone a déjà la sienne : elle n'est ni mesurée ni corrigée.
 - Une session passe d'un appareil à l'autre sans la zone : elle appartient à la manette, sur cet appareil.
 
-**Boutons.** Ils ne passent pas par ce calcul. Leur délai est mesuré avant et après.
+**Délai.** Les boutons ne passent pas par ce calcul. Mesuré sur un Mac à puce Apple, de l'entrée du cœur à la file d'envoi, neuf séries chacun, valeur médiane (de la plus basse à la plus haute) :
+
+| | Avant | Après, sans zone | Après, zone de 18 % |
+|---|---|---|---|
+| Un bouton | 201 ns (194 à 208) | 207 ns (196 à 210) | 206 ns (194 à 209) |
+| Un axe | 115 ns (109 à 119) | 125 ns (115 à 129) | 211 ns (202 à 217) |
+
+Les boutons : aucun écart qui sorte du bruit de la mesure. Un axe sans zone coûte environ 10 ns de plus, soit un cent-millième de milliseconde, et il n'attend rien de plus : les axes partent toujours par tranches de 4 ms. La mesure ne compte ni la manette, ni le système, ni le réseau. Pour la refaire : essai `delai_des_manettes`, dans `apps/core/src/gamepads/mod.rs`.
 
 ## Avec la zone d'un jeu
 

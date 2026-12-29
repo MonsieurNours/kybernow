@@ -42,7 +42,14 @@ Pushed more than 80% from the centre, a stick is being held, never â€œworn outâ€
 - The controller drawn on the phone's screen already has its own: it is neither measured nor corrected.
 - A session moves from one device to another without the zone: it belongs to the controller, on this device.
 
-**Buttons.** They do not go through this computation. Their delay is measured before and after.
+**Delay.** Buttons do not go through this computation. Measured on an Apple silicon Mac, from the entrance of the core to the send queue, nine runs each, median (lowest to highest):
+
+| | Before | After, no zone | After, 18% zone |
+|---|---|---|---|
+| A button | 201 ns (194 to 208) | 207 ns (196 to 210) | 206 ns (194 to 209) |
+| An axis | 115 ns (109 to 119) | 125 ns (115 to 129) | 211 ns (202 to 217) |
+
+Buttons: no difference beyond the noise of the measurement. An axis without a zone costs about 10 ns more, one hundred-thousandth of a millisecond, and waits for nothing more: axes still leave in 4 ms slices. The measurement counts neither the controller, nor the system, nor the network. To redo it: the `delai_des_manettes` test, in `apps/core/src/gamepads/mod.rs`.
 
 ## With a game's own zone
 
