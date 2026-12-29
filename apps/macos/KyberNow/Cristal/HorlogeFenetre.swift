@@ -56,6 +56,8 @@ final class ClockWindow: NSObject, ObservableObject, NSWindowDelegate {
         window = w
         fit(host.fittingSize)
         w.makeKeyAndOrderFront(nil)
+        // Rien n'a le focus tant qu'on n'appuie pas sur Tab.
+        HomeFocus.clear(w, passes: 2)
         // Les ordinateurs, relus tout de suite.
         Task { await app.store.refreshAll() }
         outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
