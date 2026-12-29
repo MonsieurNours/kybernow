@@ -234,9 +234,9 @@ def compte(adresse: str, nom: str) -> int:
 
 
 def comptes() -> dict[str, int]:
-    """Adresse → numéro, comme les donne `comptes liste`."""
+    """Adresse → numéro, comme les donne `comptes liste` (la 0.13.5 ne dit pas le numéro : 0)."""
     liste = lance("docker", "compose", "exec", "-T", "relay", "kybernow-relay", "comptes", "liste")
-    return {m[2]: int(m[1]) for m in re.finditer(r"^\s*(\d+)\s+(\S+@\S+)", liste, re.M)}
+    return {m[2]: int(m[1] or 0) for m in re.finditer(r"^\s*(\d+)?\s*(\S+@\S+)", liste, re.M)}
 
 
 def sante() -> dict:
