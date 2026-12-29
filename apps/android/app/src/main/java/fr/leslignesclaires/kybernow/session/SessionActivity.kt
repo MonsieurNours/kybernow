@@ -112,6 +112,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         /** Volume, alimentation : au système, toujours. */
         val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER)
         const val EXTRA_HOST = "host"
+        /** Le titre choisi à l'accueil (docs/titres.md) : son identifiant, et son nom pour le dire. */
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_TITLE_NAME = "title_name"
         /** Session d'invité (KyberNow Share) : la Station et ses jetons sont remis en mémoire par `KyberNowApp.handOverGuest`. */
         const val EXTRA_GUEST = "guest"
         /** Session d'emprunt (prêt de l'ordinateur) : le prêt et sa demande sont remis en mémoire par `KyberNowApp.handOverLoan`. */
@@ -289,6 +292,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
         // Les refus du relais disent l'ordinateur par son nom (pour un invité, l'ordinateur du partage).
         state.computerName = host.name
+        state.titleName = intent.getStringExtra(EXTRA_TITLE_NAME)
         guest?.let {
             state.shareRole.value = it.role
             // La « Qualité de l'image » de « Rejoindre » (retenue) ; la Station dit l'image reçue (`onShareImage`).
@@ -394,7 +398,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
         // L'avant et l'après de l'image : les étapes, l'entrée, un échec, le retour (SessionStage).
         stage = SessionStage(
-            this, root, host.name, if (title == host.name) "" else title, if (loan != null) getString(R.string.lend_preparing) else "", CrystalSteps.Route.Computer,
+            this, root, state.titleName ?: host.name, state.titleName?.let { titleOn(host.name) } ?: if (title == host.name) "" else title, if (loan != null) getString(R.string.lend_preparing) else "", CrystalSteps.Route.Computer,
             cancel = ::quit, journal = { if (tv) leave(then = Handovers.Then.JOURNAL) else lifecycleScope.launch { Journal.share(this@SessionActivity, getString(R.string.journal_send)) } },
         )
         // Un trou dans une fenêtre transparente se voit : la surface de l'image n'arrive qu'avec le bloc.
@@ -626,6 +630,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("microphone", ui.micChoice)
             .put("computer_name", state.computerName)
             .put("mic_shortcut", getString(R.string.mic_shortcut))
+            // Le titre choisi à l'accueil s'ouvre à la place de l'app du début ; une reprise ne le rouvre pas (le cœur).
+            .putOpt("title", intent.getStringExtra(EXTRA_TITLE))
             .put("recovery", JSONObject().put("watch_image", true).put("fallback_bitrate", 150_000_000))
             .putHdr()
         // Hors de chez soi : « Auto », le réseau d'abord (Admin répond en 1,5 s), le relais de l'ordinateur sinon, Admin
@@ -1067,11 +1073,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     }
 
     /** Le retour à l'accueil : la dernière image se referme dans le bloc. [then] : ce que l'accueil fera ensuite. */
+    /** « Sur {ordinateur} », sous le titre qui s'ouvre. */
+    private fun titleOn(name: String) = fr.leslignesclaires.kybernow.ui.cristal.Texts.of(this).link("titles.sur", "n" to name)
+
     private fun leave(picture: Bitmap? = null, then: Handovers.Then = Handovers.Then.NOTHING) {
         if (isFinishing || left) return
         left = true
         overlay.visibility = View.GONE
-        Handovers.back(Handovers.Return(host.id, picture.takeIf { hostSession }, then))
+        Handovers.back(Handovers.Return(host.id, picture.takeIf { hostSession }, then, intent.getStringExtra(EXTRA_TITLE).takeIf { !ui.passageDone }))
         stage.leave(picture) { finishSession() }
     }
     private var left = false

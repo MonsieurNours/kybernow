@@ -257,9 +257,12 @@ private fun TvShelf(item: StageItem, a: ShelfActions, on: Int, onChange: (Int) -
     if (shelf == Shelf.Empty) return Column(modifier.padding(start = 110.dp)) {
         Box(Modifier.height(44.dp)) { KText(t.link("titles.vide.0"), head, title = true) }
         KText(t.link("titles.vide.1", "n" to item.name), KnStyle.body(28f), Modifier.padding(top = 14.dp, bottom = 26.dp), p.muted)
-        TvButton(t.link("titles.vide.2"), a.all)
+        TvButton(t.link("titles.vide.2"), a.choose)
     }
-    val list = (shelf as? Shelf.Titles)?.list.orEmpty()
+    val titles = shelf as? Shelf.Titles
+    val list = titles?.list.orEmpty()
+    val opens = titles?.opens != false
+    val star = { x: Title -> if (opens && !solo) a.favorite(x) }
     val off = !item.alive
     Column(modifier.fillMaxWidth()) {
         Row(Modifier.height(44.dp).padding(start = 110.dp), Arrangement.spacedBy(26.dp)) {
@@ -267,7 +270,7 @@ private fun TvShelf(item: StageItem, a: ShelfActions, on: Int, onChange: (Int) -
             val focused = list.getOrNull(on)
             val note = when {
                 shelf == Shelf.Reading -> t.link("titles.lecture", "n" to item.name)
-                off && item.wake !is WakeNote.Silent -> (item.wake as? WakeNote.Asked)?.opens ?: t.link("titles.eteint")
+                off && opens && item.wake !is WakeNote.Silent -> (item.wake as? WakeNote.Asked)?.opens ?: t.link("titles.eteint")
                 !off && focused != null -> listOf(focused.name, focused.sourceName, focused.played).filter { it.isNotEmpty() }.joinToString(" · ")
                 else -> ""
             }
@@ -297,7 +300,7 @@ private fun TvShelf(item: StageItem, a: ShelfActions, on: Int, onChange: (Int) -
                     val at = remember { FloatArray(2) }
                     val m = Modifier.onPlaced { at[0] = it.positionInParent().x; at[1] = it.size.width.toFloat() }.then(if (focus?.first == i) Modifier.focusRequester(focus.second) else Modifier).zIndex(if (on == i) 1f else 0f)
                     val f = { yes: Boolean -> if (yes) { onChange(i); bring(i, at[0], at[1]) } else if (on == i) onChange(-1) }
-                    if (i == 0) TvResume(x0, item.picture?.takeIf { x0.app }, { a.open(x0) }, { a.favorite(x0) }, off, m, f) else TvCover(x0, { a.open(x0) }, { a.favorite(x0) }, off, m, f)
+                    if (i == titles?.first) TvResume(x0, item.picture?.takeIf { x0.app || x0.wide == null }, { a.open(x0) }, { star(x0) }, off, m, f) else TvCover(x0, { if (opens) a.open(x0) }, { star(x0) }, off, m, f, opens)
                 }
                 if (!solo) {
                     val at = remember { FloatArray(2) }
@@ -316,7 +319,7 @@ private fun TvShelf(item: StageItem, a: ShelfActions, on: Int, onChange: (Int) -
 }
 
 /** Le contour du focus d'une jaquette : un vide d'encre, puis un anneau de givre. */
-private fun Modifier.tvHalo(on: Boolean, ring: Color, radius: androidx.compose.ui.unit.Dp) = if (!on) this else this
+internal fun Modifier.tvHalo(on: Boolean, ring: Color, radius: androidx.compose.ui.unit.Dp) = if (!on) this else this
     .shade(Color(0x9905070A), 50.dp, 22.dp, shape = CutShape(radius))
     .ground(Color.Transparent, CutShape(0.dp))
     .drawWithContent {
@@ -327,10 +330,10 @@ private fun Modifier.tvHalo(on: Boolean, ring: Color, radius: androidx.compose.u
     }
 
 @Composable
-private fun TvCover(x: Title, go: () -> Unit, favorite: () -> Unit, off: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit) {
+private fun TvCover(x: Title, go: () -> Unit, favorite: () -> Unit, off: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit, opens: Boolean = true) {
     val p = LocalCristal.current
     val t = texts()
-    TvPressable(go, modifier.padding(top = if (x.app) 48.dp else 0.dp), 1.075f, x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLong = favorite, onFocus = onFocus) { f ->
+    TvPressable(go, modifier.padding(top = if (x.app) 48.dp else 0.dp), 1.075f, x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLong = favorite, inert = !opens, onFocus = onFocus) { f ->
         Box(Modifier.width(192.dp).tvHalo(f, p.text, if (x.app) 42.dp else 14.dp)) {
             Cover(x, radius = 14.dp, off = off && !f, shaded = !f)
             if (x.favorite) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(38.dp).ground(Color(0xA805070A), CutShape(9.dp)), Alignment.Center) { Picto(Icons.etoile, 26.4.dp, color = Color.White, filled = true) }
@@ -343,7 +346,8 @@ private fun TvCover(x: Title, go: () -> Unit, favorite: () -> Unit, off: Boolean
 private fun TvResume(x: Title, picture: android.graphics.Bitmap?, go: () -> Unit, favorite: () -> Unit, off: Boolean, modifier: Modifier, onFocus: (Boolean) -> Unit) {
     val p = LocalCristal.current
     val t = texts()
-    val wide = remember(x.id, picture) { x.wide ?: picture?.asImageBitmap() ?: x.cover }
+    val own = cover(x).first
+    val wide = remember(x.id, picture, own) { x.wide ?: picture?.asImageBitmap() ?: own }
     TvPressable(go, modifier, 1.05f, t.link("titles.reprendre") + ", " + x.name, onLong = favorite, onFocus = onFocus) { f ->
         Box(Modifier.size(512.dp, 288.dp).tvHalo(f, p.text, 14.dp).clip(RoundedCornerShape(14.dp)).ground(Color(0xFF10151C), CutShape(0.dp))) {
             if (wide != null) Picture(wide, filter = if (off && !f) dimTitle else null)

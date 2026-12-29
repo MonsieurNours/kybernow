@@ -81,6 +81,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                     go = { i -> stage.items.getOrNull(i)?.let { actions.select(it.id) } },
                     profile = { i -> state.hosts.firstOrNull { it.id == item.id }?.let { h -> if (i == CUSTOM) actions.hostSettings(h) else actions.setProfile(h.id, HOME_PROFILES[i]) } },
                     account = { if (state.accounts.isEmpty()) actions.signIn() else menu = if (state.accounts.size > 1) "comptes" else "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.scan, more = { menu = "ordinateur" },
+                    shelf = shelfActions(state, actions, item, { menu = "titres" }) { b -> password = b },
                 )
             }
             val banner: (@Composable () -> Unit)? = stage.banner?.takeIf {
@@ -93,17 +94,34 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 else -> WideHome(stage.items, stage.at, a, form, bars, block, account = state.accounts.firstOrNull()?.name.orEmpty(), more = { menu = "plus" }, start = start, end = end, banner = banner)
             }
         }
-        HomeNotice(state.woken?.let { t.link("titles.wake.done", "n" to it) }, form, bars.top)
+        val said = when (val x = state.said) { is TitleSaid.Star -> t.link(if (x.on) "titles.mis" else "titles.enleve", "t" to x.name); is TitleSaid.Refused -> x.why; null -> null }
+        HomeNotice(state.woken?.let { t.link("titles.wake.done", "n" to it) } ?: said, form, bars.top, if (state.woken == null && state.said is TitleSaid.Star) Icons.etoile else Icons.ok)
+        if (item != null) {
+            Tinted(LocalCristal.current.copy(tint = item.tint)) { AllTitles(menu == "titres", item, shelfActions(state, actions, item, {}) { b -> password = b }, form, { menu = "" }, bars) }
+            // La carte d'un ami : ses apps se demandent une fois, à l'ouverture (chaque demande porte son mot de passe).
+            val friend = state.borrowed.firstOrNull { it.id == item.id && state.friends[it.id]?.status?.borrowable == true }
+            LaunchedEffect(friend?.id) { friend?.let(actions.friendShown) }
+        }
         Over(state, actions, item, form, bars, menu, { menu = it }, password, { password = it }, removing, { removing = it })
     }
 }
 
+/** Ce que font les titres d'un ordinateur : les siens, ou ceux d'un ami, qui partent avec la demande d'emprunt. */
+private fun shelfActions(state: HomeState, a: HomeActions, item: StageItem, all: () -> Unit, ask: (BorrowedComputer) -> Unit): ShelfActions {
+    val host = state.hosts.firstOrNull { it.id == item.id }
+    val friend = state.borrowed.firstOrNull { it.id == item.id }
+    return ShelfActions(
+        open = { x -> if (host != null) a.openTitle(host, x.id) else if (friend != null) { if (friend.id in state.knownPasswords) a.borrowTitle(friend, x.id) else ask(friend) } },
+        favorite = { x -> host?.let { a.favourite(it, x.id) } }, all = all, choose = { host?.let(a.chooseTitles) },
+    )
+}
+
 /** Un avis bref : en haut au téléphone, au-dessus de la rangée du bas à la télé, en bas ailleurs. */
 @Composable
-internal fun BoxScope.HomeNotice(text: String?, form: Form, top: Dp) {
+internal fun BoxScope.HomeNotice(text: String?, form: Form, top: Dp, icon: String = Icons.ok) {
     if (text == null) return
     val at = when (form) { Form.Phone -> Modifier.align(Alignment.TopCenter).padding(top = top + 11.dp); Form.Tv -> Modifier.align(Alignment.BottomCenter).padding(bottom = 110.dp); else -> Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp) }
-    Notice(text, at.padding(horizontal = 16.dp), size = if (form == Form.Tv) 28f else 15f)
+    Notice(text, at.padding(horizontal = 16.dp), icon, size = if (form == Form.Tv) 28f else 15f)
 }
 
 /** Les surfaces de l'accueil : menus, confirmation d'une mise à jour, mot de passe d'un ami. */

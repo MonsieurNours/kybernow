@@ -1,5 +1,13 @@
 package fr.leslignesclaires.kybernow.ui.home
 
+import fr.leslignesclaires.kybernow.model.TitlePictures
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -76,10 +84,36 @@ fun Cover(t: Title, modifier: Modifier = Modifier, radius: Dp = 9.dp, off: Boole
             }
             .clip(shape).then(Modifier.ground(Color(0xFF10151C), CutShape(0.dp))),
     ) {
-        if (t.cover != null) Picture(t.cover, filter = if (off) asleep else null)
-        else KText(t.name, KnStyle(false, 700, 112f, 13f, 0.96f, -0.02f), Modifier.align(Alignment.BottomStart).padding(7.dp), Color.White, Wrap.Balance, spoken = "")
+        val (image, waits) = cover(t)
+        if (image != null) Picture(image, filter = if (off) asleep else null) else if (!waits) Drawn(t, off)
     }
 }
+
+/** La jaquette, et si elle est encore à lire : le cadre reste vide le temps de la lire, au lieu de montrer des initiales. */
+@Composable
+internal fun cover(x: Title): Pair<ImageBitmap?, Boolean> {
+    if (x.cover != null) return x.cover to false
+    val key = TitlePictures.key(x.file, x.data) ?: return null to false
+    val kept = remember(key) { TitlePictures.kept(key) }
+    val read by produceState(kept to (kept == null), key) { if (kept == null) value = TitlePictures.read(x.file, x.data) to false }
+    return read
+}
+
+/** Sans image : ses initiales, sur une des huit teintes que le cœur choisit. */
+@Composable
+private fun Drawn(x: Title, off: Boolean) {
+    val (from, to) = HUES[Math.floorMod(x.tint, HUES.size)]
+    BoxWithConstraints(Modifier.fillMaxSize().drawBehind {
+        drawRect(Brush.linearGradient(listOf(from, to), Offset.Zero, Offset(size.width, size.height)), colorFilter = if (off) asleep else null)
+    }, Alignment.Center) {
+        KText(x.initials.ifEmpty { x.name.take(1) }, KnStyle(false, 680, 112f, maxWidth.value * 0.34f, 1f, -0.02f), color = Color.White.copy(alpha = if (off) 0.62f else 1f), maxLines = 1, align = 0, spoken = "")
+    }
+}
+
+/** Les mêmes que dans l'app Windows ; le blanc s'y lit toujours. */
+private val HUES = listOf(
+    0xFF4A3FAE to 0xFF241D63, 0xFF1F6F96 to 0xFF0F3A52, 0xFF1F7A63 to 0xFF0E3F34, 0xFF5D7327 to 0xFF2F3B12, 0xFF94651A to 0xFF4C320B, 0xFF9A4727 to 0xFF4F2112, 0xFF95335F to 0xFF4C1830, 0xFF4B5A66 to 0xFF232C34,
+).map { (a, b) -> Color(a) to Color(b) }
 
 /** Un filet clair autour d'une petite jaquette posée sur une image. */
 internal fun Modifier.ring(radius: Dp) = drawWithContent {
@@ -91,7 +125,7 @@ internal fun Modifier.ring(radius: Dp) = drawWithContent {
 /** `grayscale(.75) brightness(.62)` : les titres d'un ordinateur qui dort. */
 internal val asleep = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.25f); timesAssign(ColorMatrix().apply { setToScale(0.62f, 0.62f, 0.62f, 1f) }) })
 
-class ShelfActions(val open: (Title) -> Unit = {}, val favorite: (Title) -> Unit = {}, val all: () -> Unit = {})
+class ShelfActions(val open: (Title) -> Unit = {}, val favorite: (Title) -> Unit = {}, val all: () -> Unit = {}, val choose: () -> Unit = {})
 
 /** « Jeux et apps », au téléphone. */
 @Composable
@@ -106,7 +140,10 @@ fun PhoneShelf(item: StageItem, a: ShelfActions, modifier: Modifier = Modifier) 
         KText(t.link("titles.vide.0"), KnStyle.body(16f, 620), align = 0)
         KText(t.link("titles.vide.1", "n" to item.name), KnStyle.body(15f), Modifier.padding(top = 4.dp), p.muted, Wrap.Balance, align = 0)
     }
-    val list = (shelf as? Shelf.Titles)?.list.orEmpty()
+    val titles = shelf as? Shelf.Titles
+    val list = titles?.list.orEmpty()
+    val opens = titles?.opens != false
+    val star = opens && !item.friend
     val name = t.link(if (list.isNotEmpty() && list.all { it.app }) "titles.apps" else "titles.mixte")
     Column(modifier.semantics { contentDescription = name }) {
         val head = @Composable { all: Boolean ->
@@ -118,7 +155,7 @@ fun PhoneShelf(item: StageItem, a: ShelfActions, modifier: Modifier = Modifier) 
                 }
             }
         }
-        if (item.friend) head(false) else Pressable(a.all, Modifier.command("tout"), enabled = shelf != Shelf.Reading, focus = FocusLook(gap = (-4).dp)) { head(true) }
+        if (item.friend || !opens) head(false) else Pressable(a.all, Modifier.command("tout"), enabled = shelf != Shelf.Reading, focus = FocusLook(gap = (-4).dp)) { head(true) }
         if (shelf == Shelf.Reading) return@Column Reading(t.link("titles.lecture", "n" to item.name))
         val off = !item.alive
         // Un carré d'app se centre sur les jaquettes, s'il y en a.
@@ -126,11 +163,12 @@ fun PhoneShelf(item: StageItem, a: ShelfActions, modifier: Modifier = Modifier) 
         LazyRow(state = rememberLazyListState(), contentPadding = PaddingValues(20.dp, 4.dp, 20.dp, 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             itemsIndexed(list.take(8), key = { _, x -> x.id }) { i, x ->
                 Box(Modifier.width(82.dp).then(if (x.app) Modifier.padding(top = drop) else Modifier)) {
-                    Pressable({ a.open(x) }, Modifier.fillMaxWidth(), label = (if (i == 0) t.link("titles.reprendre") + ", " else "") + x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLongClick = if (item.friend) null else ({ a.favorite(x) }), focus = FocusLook(11.dp, 4.dp)) {
+                    val first = i == titles?.first
+                    Seen(opens, (if (first) t.link("titles.reprendre") + ", " else "") + x.name + if (x.favorite) ", " + t.link("titles.favori") else "", { a.open(x) }, if (star) ({ a.favorite(x) }) else null, FocusLook(11.dp, 4.dp), Modifier.fillMaxWidth()) {
                         Cover(x, radius = 8.dp, off = off)
                     }
                     val e = if (x.app) (-3).dp else 6.dp
-                    if (i == 0) Box(Modifier.offset(e, e).size(28.dp).ground(p.fill, CutShape(6.dp, square = true)), Alignment.Center) { Picto(KnTokens.Icons.lire, sideFor(13f), color = p.onFill, filled = true) }
+                    if (first) Box(Modifier.offset(e, e).size(28.dp).ground(p.fill, CutShape(6.dp, square = true)), Alignment.Center) { Picto(KnTokens.Icons.lire, sideFor(13f), color = p.onFill, filled = true) }
                     if (x.favorite) Box(Modifier.align(Alignment.TopEnd).offset(-e, e).size(24.dp).ground(Color(0x9E05070A), CutShape(6.dp)), Alignment.Center) { Picto(KnTokens.Icons.etoile, sideFor(12f), color = Color.White, filled = true) }
                 }
             }

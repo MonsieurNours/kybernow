@@ -546,6 +546,7 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.PyroWaveFallback -> c.text
     is Capsule.DecoderFallback -> c.text
     is Capsule.PenNotice -> c.text
+    is Capsule.TitleNotice -> c.text
     Capsule.MicNoAccess -> stringResource(R.string.mic_no_access)
 }
 

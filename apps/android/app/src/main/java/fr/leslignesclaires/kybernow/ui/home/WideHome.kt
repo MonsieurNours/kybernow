@@ -209,7 +209,10 @@ private fun WideShelf(item: StageItem, a: ShelfActions, g: Wide, form: Form, mod
     val t = texts()
     val p = LocalCristal.current
     val land = form == Form.PhoneLand
-    val list = (shelf as? Shelf.Titles)?.list.orEmpty()
+    val titles = shelf as? Shelf.Titles
+    val list = titles?.list.orEmpty()
+    val opens = titles?.opens != false
+    val first = titles?.first ?: 0
     Column(modifier.fillMaxWidth()) {
         if (!land) Row(Modifier.fillMaxWidth().padding(start = g.side, end = if (g.centered) 20.dp else g.side - 12.dp).height(44.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             KText(t.link(if (list.isNotEmpty() && list.all { it.app }) "titles.apps" else if (shelf == Shelf.Empty) "titles.vide.0" else "titles.mixte"), KnStyle(false, 620, 100f, 17f, 1.06f, -0.005f), title = true)
@@ -220,16 +223,16 @@ private fun WideShelf(item: StageItem, a: ShelfActions, g: Wide, form: Form, mod
         val (wide, small, tall) = if (land) Triple(212.dp, 80.dp, 120.dp) else Triple(300.dp, 114.dp, 171.dp)
         BoxWithConstraints(Modifier.padding(top = if (land) 0.dp else 6.dp).fillMaxWidth()) {
             // Sept places qui se partagent la largeur ; plus étroit, la rangée défile.
-            val shown = list.take(7)
-            val free = maxWidth - g.side * 2 - wide - small * (shown.size - 1)
+            val shown = list.take(if (first == 0) 7 else 9)
+            val free = maxWidth - g.side * 2 - (if (first == 0) wide else small) - small * (shown.size - 1)
             val gap = if (land) 35.6.dp else if (shown.size > 1 && free / (shown.size - 1) >= 12.dp) minOf(free / (shown.size - 1), 26.dp) else 18.dp
             // Les maquettes coupent la rangée au bord de sa colonne.
             val out = if (land) g.side else if (g.centered) g.side - 4.dp else 0.dp
             Row(Modifier.padding(start = out).horizontalScroll(rememberScrollState()).padding(start = g.side - out, end = g.side, bottom = 24.dp), Arrangement.spacedBy(gap)) {
                 shown.forEachIndexed { i, x ->
-                    val say = (if (i == 0) t.link("titles.reprendre") + ", " else "") + x.name + if (x.favorite) ", " + t.link("titles.favori") else ""
-                    Pressable({ a.open(x) }, Modifier.width(if (i == 0) wide else small), label = say, onLongClick = if (item.friend) null else ({ a.favorite(x) }), focus = FocusLook(11.dp, 4.dp)) {
-                        if (i == 0) Resume(x, item.picture, tall, !land, off) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    val say = (if (i == first) t.link("titles.reprendre") + ", " else "") + x.name + if (x.favorite) ", " + t.link("titles.favori") else ""
+                    Seen(opens, say, { a.open(x) }, if (item.friend || !opens) null else ({ a.favorite(x) }), FocusLook(11.dp, 4.dp), Modifier.width(if (i == first) wide else small)) {
+                        if (i == first) Resume(x, item.picture, tall, !land, off) else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Cover(x, Modifier.fillMaxWidth(), 9.dp, off)
                             if (x.app && !land) KText(x.name, KnStyle(false, 600, 100f, 14.5f, 1.2f), Modifier.padding(top = 10.dp), maxLines = 1, align = 0, spoken = "")
                         }
@@ -244,7 +247,8 @@ private fun WideShelf(item: StageItem, a: ShelfActions, g: Wide, form: Form, mod
 @Composable
 private fun Resume(x: Title, picture: android.graphics.Bitmap?, height: Dp, cover: Boolean, off: Boolean) {
     val t = texts()
-    val image = remember(x.id, picture) { x.wide ?: picture?.asImageBitmap() ?: x.cover }
+    val own = cover(x).first
+    val image = remember(x.id, picture, own) { x.wide ?: picture?.asImageBitmap() ?: own }
     Box(Modifier.fillMaxWidth().height(height).shade(Color(0x5205070A), 22.dp, 8.dp, shape = CutShape(11.dp)).clip(RoundedCornerShape(11.dp)).ground(Color(0xFF10151C), CutShape(0.dp))) {
         if (image != null) Picture(image, filter = if (off) asleep else null)
         Box(Modifier.fillMaxSize().drawWithContent {
