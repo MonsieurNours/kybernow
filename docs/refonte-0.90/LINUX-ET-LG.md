@@ -96,7 +96,7 @@ L'icône a le menu du système : sessions, ordinateurs, jeux et apps récents, c
 | Éteindre et redémarrer sans confirmation | Une question, « Annuler » choisi d'avance | fait |
 | Veille, Start tenu trois secondes | Pareil | fait |
 
-Dessiné, pas montré dans l'app parce que le système ne le fait pas encore : le nom du boîtier, le mot de passe du Wi-Fi donné par un téléphone, le code du compte sur la page « Ajoutez votre ordinateur » (il est à un appui, dans « Comptes »), le son au démarrage à couper.
+Dessiné, pas montré dans l'app parce que le système ne le fait pas encore : le nom du boîtier, le mot de passe du Wi-Fi donné par un téléphone, le son au démarrage à couper.
 
 Pages des maquettes qui ne sont pas l'app : `linkos.carte*` et `linkos.petite` (site), `linkinstall.linux.*` (logithèque du système et page de téléchargement ; la bienvenue de l'app fait le reste).
 

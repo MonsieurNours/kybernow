@@ -320,7 +320,12 @@ impl App {
 
     /// Le code se montre : l'écran des comptes, ou l'écran 2 de l'accueil au salon (la carte du code à droite).
     pub fn code_screen(&self) -> bool {
-        self.screen == Screen::Account || self.welcome_code()
+        self.screen == Screen::Account || self.welcome_code() || self.setup_code()
+    }
+
+    /// KyberNow Link OS : le code du compte se montre à côté des ordinateurs trouvés, à la fin du premier réglage.
+    pub fn setup_code(&self) -> bool {
+        self.setup.active && self.screen == Screen::Setup && self.setup.step == crate::app::SetupStep::Computer
     }
 
     /// Un compte au moins est connecté : les pastilles d'origine se montrent.
@@ -394,7 +399,7 @@ impl App {
         f.step = if by_code { AccountStep::Code } else { AccountStep::Browser };
         let attempt = f.attempt;
         // Au salon, l'écran 2 de l'accueil montre le code lui-même : on y reste.
-        if !self.welcome_code() {
+        if !self.welcome_code() && !self.setup_code() {
             self.go(Screen::Account);
         }
         if by_code {
@@ -472,6 +477,13 @@ impl App {
                 if from_welcome {
                     self.store.app.welcome.welcome_done();
                     self.accounts.flow.back_to = Some(Screen::Home);
+                }
+                // Au premier réglage d'un boîtier : ses ordinateurs arrivent, le réglage est fini.
+                if self.setup_code() {
+                    self.accounts.flow = AccountFlow { attempt: self.accounts.flow.attempt + 1, ..AccountFlow::default() };
+                    let mut acts = self.finish_setup();
+                    acts.push(Action::AccountsRefresh);
+                    return acts;
                 }
                 if current || (self.screen == Screen::Account && self.accounts.flow.step == AccountStep::Browser) {
                     // Ouverte depuis l'accueil : une page dit que les ordinateurs arrivent. Depuis les réglages, on y revient.

@@ -3681,6 +3681,9 @@ impl App {
                 acts.push(Action::Save);
                 // L'ordinateur : ceux du réseau, puis le code à comparer pour celui que l'on choisit.
                 self.setup.step = SetupStep::Computer;
+                self.go(Screen::Setup);
+                acts.extend(self.setup_ask_code());
+                return acts;
             }
             SetupStep::Computer => {
                 return self.finish_setup();
@@ -3690,12 +3693,20 @@ impl App {
         acts
     }
 
+    /// Le code du compte, demandé en arrivant sur la dernière étape ; sans réseau, rien à demander.
+    pub fn setup_ask_code(&mut self) -> Vec<Action> {
+        if self.net.kind == NetKind::Unknown || self.has_accounts() { return Vec::new() }
+        let relay = self.last_relay().unwrap_or_default().to_string();
+        self.accounts.flow = crate::accounts::AccountFlow { attempt: self.accounts.flow.attempt + 1, back_to: Some(Screen::Setup), ..Default::default() };
+        self.account_start(relay, false)
+    }
+
     /// Fin du premier démarrage : l'usage choisi s'applique, l'accueil.
     pub fn finish_setup(&mut self) -> Vec<Action> {
         self.setup.active = false;
         self.store.app.os_setup_done = true;
         self.home_or_welcome();
-        vec![Action::Save, Action::Interface, Action::Os(OsAction::SetupDone), Action::StopPairing]
+        vec![Action::Save, Action::Interface, Action::Os(OsAction::SetupDone), Action::StopPairing, Action::AccountCancel]
     }
 
     /// Fin du lancement animé : l'accueil prend la main (ou, la première fois, l'accueil en trois écrans).

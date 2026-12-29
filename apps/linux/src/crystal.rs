@@ -1035,6 +1035,7 @@ mod tests {
         t.app.os = Some(crate::app::OsInfo { version: "0.90".into(), ab: true, ..Default::default() });
         t.app.store.hosts.clear();
         t.app.start_setup();
+        t.app.net.kind = crate::app::NetKind::Wifi;
         t.run(900.0);
         assert_eq!(t.c.ui.case_step_now(), Some(Step::Controller));
         t.choose("[data-id=suite]");
@@ -1058,6 +1059,11 @@ mod tests {
         t.choose("[data-id=suite]");
         t.run(900.0);
         assert_eq!(t.c.ui.case_step_now(), Some(Step::Computer));
+        // Le code du compte arrive à côté des ordinateurs.
+        let attempt = t.app.accounts.flow.attempt;
+        t.app.account_code(attempt, Ok(crate::accounts::TvCodeUi { code: "KQ7M-4XPA".into(), relay: "share.kybernow.app".into(), url_complete: "https://share.kybernow.app/tv?code=KQ7M-4XPA".into(), ..Default::default() }));
+        t.run(300.0);
+        assert!(t.text().contains("KQ7M-4XPA") && t.has(".lo-q"));
         t.choose("[data-id=finir]");
         assert!(t.app.store.app.os_setup_done);
         t.app.store.app.welcome.welcome_done();
