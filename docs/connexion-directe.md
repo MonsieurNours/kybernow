@@ -112,12 +112,12 @@ Après un retour, le débit automatique est prévenu que le chemin a changé (`n
 
 Pour revenir au direct, tout est à prouver de nouveau. Après trois chutes en dix minutes, la session reste sur le relais.
 
-**Ce que coûte une chute**, mesuré, trois essais par cas, à partir de la dernière image reçue :
+**Ce que coûte une chute**, à partir de la dernière image reçue. Réseau simulé, relais à 24 ms à l'aller, image à 12 Mbit/s, trois essais : 150 à 151 ms d'arrêt, 7 images perdues, puis Kyber répare. Avant, les trois dernières images étaient renvoyées ; dans la VM, avec le vrai transport de Kyber, cela ne changeait rien à ce qui se voit :
 
-| Relais (aller) | Arrêt | Images perdues à 20 Mbit/s | à 60 Mbit/s |
-|---|---|---|---|
-| 24 ms | 140 à 155 ms | 4 | 6 à 8 |
-| 45 ms | 160 à 190 ms | 4 | 7 |
+| Coupure du direct, 24 secondes | Images montrées |
+|---|---|
+| Trois images renvoyées | 98,3 %, 98,3 %, 98,8 % |
+| Rien de renvoyé | 98,7 %, 98,8 %, et 95,0 % pendant que la VM se figeait huit fois |
 
 Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est exclu.
 

@@ -112,12 +112,12 @@ After a return, the automatic bitrate is told that the path has changed (`new_pa
 
 To go back to direct, everything must be proven again. After three failures in ten minutes, the session stays on the relay.
 
-**What a failure costs**, measured, three tries per case, from the last picture received:
+**What a failure costs**, from the last picture received. Simulated network, relay at 24 ms one way, picture at 12 Mbit/s, three tries: a 150 to 151 ms stall, 7 pictures lost, then Kyber repairs. The last three pictures used to be sent again; in the VM, with Kyber's real transport, it changed nothing visible:
 
-| Relay (one way) | Stall | Pictures lost at 20 Mbit/s | at 60 Mbit/s |
-|---|---|---|---|
-| 24 ms | 140 to 155 ms | 4 | 6 to 8 |
-| 45 ms | 160 to 190 ms | 4 | 7 |
+| Direct path cut, 24 seconds | Pictures shown |
+|---|---|
+| Three pictures sent again | 98.3%, 98.3%, 98.8% |
+| Nothing sent again | 98.7%, 98.8%, and 95.0% while the VM froze eight times |
 
 Doing better would mean sending the picture twice all the time, which is ruled out.
 
