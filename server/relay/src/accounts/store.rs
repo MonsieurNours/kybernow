@@ -11,7 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 /// Les migrations, dans l'ordre : la n-ième porte la version n. On n'en
 /// change jamais une déjà publiée ; on en ajoute une.
@@ -387,6 +387,22 @@ pub(crate) fn create_private(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Crée ce fichier avec ce contenu, d'un coup, s'il n'existe pas encore ; vrai s'il vient d'être créé. Deux
+/// programmes lancés ensemble lisent ensuite le même.
+pub(crate) fn create_whole(path: &Path, bytes: &[u8]) -> std::io::Result<bool> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let draft = path.with_file_name(format!(".{name}.{}-{:08x}", std::process::id(), u32::from_ne_bytes(super::random::<4>())));
+    create_private(&draft)?;
+    let made = std::fs::write(&draft, bytes).and_then(|()| match std::fs::hard_link(&draft, path) {
+        Ok(()) => Ok(true),
+        Err(_) if path.exists() => Ok(false),
+        // Un disque sans liens durs : renommé.
+        Err(_) => std::fs::rename(&draft, path).map(|()| true),
+    });
+    let _ = std::fs::remove_file(&draft);
+    made
+}
+
 impl Store {
     /// Ouvre (ou crée) la base et applique les migrations.
     pub fn open(path: &Path, now: i64) -> Result<Store> {
@@ -408,6 +424,9 @@ impl Store {
 
     fn setup(mut conn: Connection, now: i64) -> Result<Store> {
         conn.busy_timeout(Duration::from_secs(5))?;
+        // Une transaction prend l'écriture dès son début : sans cela, une ligne de commande lancée à côté du
+        // relais la ferait échouer au milieu, au lieu de l'attendre.
+        conn.set_transaction_behavior(TransactionBehavior::Immediate);
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")?;
         migrate(&mut conn, now)?;
         Ok(Store { conn })
@@ -1148,6 +1167,12 @@ pub fn iso(unix: i64) -> String {
 /// Des écritures tout ou rien, même dans une transaction déjà ouverte (un `SAVEPOINT`, qui
 /// s'imbrique, au lieu de `BEGIN`, qui ne s'imbrique pas) : REL-25 et REL-26.
 pub(super) fn atomic<T>(conn: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    if conn.is_autocommit() {
+        let tx = conn.unchecked_transaction()?;
+        let v = f()?;
+        tx.commit()?;
+        return Ok(v);
+    }
     conn.execute_batch("SAVEPOINT kn_atomic")?;
     match f() {
         Ok(v) => {
@@ -1167,7 +1192,11 @@ fn migrate(conn: &mut Connection, now: i64) -> Result<()> {
     let current = current as usize;
     anyhow::ensure!(current <= MIGRATIONS.len(), "base des comptes en version {current}, plus récente que ce relais ({})", MIGRATIONS.len());
     for (i, sql) in MIGRATIONS.iter().enumerate().skip(current) {
-        let tx = conn.transaction()?;
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        // Un autre programme a pu la passer pendant l'attente.
+        if tx.query_row("SELECT EXISTS (SELECT 1 FROM migrations WHERE version = ?1)", [(i + 1) as i64], |r| r.get(0))? {
+            continue;
+        }
         tx.execute_batch(sql).with_context(|| format!("migration {} de la base des comptes", i + 1))?;
         tx.execute("INSERT INTO migrations (version, applied_at) VALUES (?1, ?2)", params![(i + 1) as i64, now])?;
         tx.commit()?;
@@ -1182,7 +1211,7 @@ fn migrate(conn: &mut Connection, now: i64) -> Result<()> {
 /// Pose [`ACCOUNT_TOP`] une fois ; `fresh` : la base vient d'être créée.
 fn keep_account_top(conn: &mut Connection, fresh: bool) -> Result<()> {
     // `IMMEDIATE` : le relais et sa ligne de commande peuvent ouvrir la base en même temps.
-    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let there: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'account_top')", [], |r| r.get(0))?;
     if !there {
         tx.execute_batch(ACCOUNT_TOP)?;

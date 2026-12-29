@@ -529,7 +529,7 @@ Mockup: “Sign-up and sign-in” row of https://claude.ai/artifact/RSTsS6BYAt9S
 
 Migration 2 (batch 1b): on `accounts`, `webauthn_user` (WebAuthn identifier, 32 random bytes), `terms_version`, `terms_accepted_at`, `privacy_version`, `privacy_accepted_at`; on `passkeys`, `alg` (COSE) and `transports`; `webauthn_used` (hash of a challenge already used, expiry). Migration 3 is batch 2's (see “Attaching and devices on the relay”).
 
-`account_top` (0.90, added without a version number): the highest account number ever given. An account's public identity (`acc_…`) comes from its number: it is used once only, even after an erasure. Existing accounts keep their identity; on an earlier database, new numbers start a million further.
+`account_top` (0.90, added without a version number): the highest account number ever given. An account's public identity (`acc_…`) comes from its number: it is used once only, even after an erasure. Existing accounts keep their identity; on an earlier database, new numbers start a million further. A 0.13.5 relay reopening this database doesn't keep that promise ([relay README](../server/relay/README.en.md), “Going back to the previous version”).
 
 ### Settings (`relay.toml`, `[accounts]` section)
 
