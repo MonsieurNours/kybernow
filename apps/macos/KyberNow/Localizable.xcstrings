@@ -6054,7 +6054,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The update will end its session."
+            "value" : "The update will cut its session off."
           }
         },
         "fr" : {
@@ -7766,7 +7766,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restarting the Station will end its session."
+            "value" : "Restarting the Station will cut its session off."
           }
         },
         "fr" : {

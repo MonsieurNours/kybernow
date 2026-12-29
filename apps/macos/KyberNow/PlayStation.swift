@@ -613,6 +613,8 @@ final class PlayStationStore: ObservableObject {
     /// Comptes, consoles ou associations changés : la synchro iCloud
     /// (CloudPublisher) repart.
     var onChange: (() -> Void)?
+    /// La console réveillée répond.
+    var woke: ((UUID) -> Void)?
     /// La dernière image de cette console s'efface (Mac : HostImagery).
     var forgetPicture: ((UUID) -> Void)?
 
@@ -980,7 +982,9 @@ final class PlayStationStore: ObservableObject {
             (wakes[c.id], _) = (mine, waking.insert(c.id))
             defer { woken(c.id, mine) }
             return await withTaskCancellationHandler {
-                await self.wake(c, registered: registered) ? self.live(c)?.address ?? c.address : nil
+                guard await self.wake(c, registered: registered) else { return nil }
+                self.woke?(c.id)
+                return self.live(c)?.address ?? c.address
             } onCancel: { Task { @MainActor in self.woken(c.id, mine) } }
         })
         #else

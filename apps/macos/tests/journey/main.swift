@@ -40,7 +40,9 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
         let pc = Fake(); pc.status = [.pending, .accepted(username: "neuf", password: "secret")]
         Fake.at[a.address] = pc
         j.choose(a)
+        UISounds.shared.played = []
         check("accepté par code", await until { j.page == .added })
+        check("Clé, une fois : on attendait", UISounds.shared.played == [.key])
         check("il n'est pas ajouté deux fois", app.store.hosts.count == 1)
         check("il garde son nom, prend le nouvel accès", app.store.hosts[0].name == "Salon" && app.store.hosts[0].username == "neuf" && app.store.hosts[0].address == a.address && app.store.passwords[old.id] == "secret")
         check("c'est lui qui est choisi", app.selectedID == old.id && j.added == old.id)
@@ -78,7 +80,9 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
         let pc = Fake(); pc.status = [.pending, .expired]
         Fake.at[a.address] = pc
         j.choose(a)
+        UISounds.shared.played = []
         check("expirée : c'est dit", await until { j.page == .expired })
+        check("Accroc, une fois", UISounds.shared.played == [.snag])
         try? await Task.sleep(for: .milliseconds(100))
         check("une seule demande est partie", Fake.asked.count == 1)
         pc.status = [.pending]

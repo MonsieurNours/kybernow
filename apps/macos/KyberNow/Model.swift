@@ -790,6 +790,8 @@ final class HostStore: ObservableObject {
     /// Station le connaît (« Prêté à {prénom} » sur l'accueil), relue avec le
     /// sondage ; absente sans prêt possible.
     @Published private(set) var lends: [UUID: LendView] = [:]
+    /// « Réessayer » cherche en ce moment.
+    @Published private(set) var looking: Set<UUID> = []
     /// Image de chaque ordinateur sur l'accueil.
     let imagery = HostImagery()
     private let key = "hosts"
@@ -823,6 +825,10 @@ final class HostStore: ObservableObject {
     /// (PlayStationStore), qui retiennent par quelle Station passer hors de
     /// chez soi. Demandé une fois par minute au plus par ordinateur.
     var onConsoles: ((UUID, [PlayStation.StationConsole]) -> Void)?
+    /// L'ordinateur vient de répondre : ses jeux et ses apps (Cristal/Titles.swift).
+    var onAnswer: ((UUID, ConsoleClient) -> Void)?
+    /// L'ordinateur n'est plus dans l'app.
+    var onRemoved: ((UUID) -> Void)?
     private var consolesAsked: [UUID: Date] = [:]
     /// Les comptes KyberNow de l'appareil (Accounts.swift) : la console et la
     /// session de leurs ordinateurs, leur état hors du réseau.
@@ -887,6 +893,7 @@ final class HostStore: ObservableObject {
         guard next != hosts else { return }
         for h in gone {
             imagery.forget(h)
+            onRemoved?(h.id)
             status[h.id] = nil
             stationTasks[h.id] = nil
             lends[h.id] = nil
@@ -966,6 +973,7 @@ final class HostStore: ObservableObject {
 
     func remove(_ host: Host) {
         imagery.forget(host)
+        onRemoved?(host.id)
         hosts.removeAll { $0.id == host.id }
         status[host.id] = nil
         stationTasks[host.id] = nil
@@ -1086,7 +1094,9 @@ final class HostStore: ObservableObject {
     /// « Réessayer » : le sondage tout de suite, y compris chez le relais (le
     /// cache de présence est passé).
     func retry(_ host: Host) async {
+        guard looking.insert(host.id).inserted else { return }
         await refresh(host, explicit: true)
+        looking.remove(host.id)
     }
 
     func refresh(_ host: Host, explicit: Bool = false) async {
@@ -1110,6 +1120,7 @@ final class HostStore: ObservableObject {
             setStatus(HostStatus(online: true, info: info), for: host.id)
             // Mise à jour des Stations : demander à la Station de vérifier, quand c'est le moment (LinkUI.swift).
             stationCheckIfDue(host)
+            onAnswer?(host.id, console)
             // Le prêt de l'ordinateur (Station 0.9.0 et suivantes) : « Prêté à {prénom} » sur l'accueil.
             if info.lend?.available == true {
                 if let view = try? await console.lendState(), self.host(host.id) != nil { setLend(view, for: host.id) }
@@ -1254,6 +1265,9 @@ final class HostStore: ObservableObject {
             wakeNotes[host.id] = status[host.id]?.online == true ? nil : silent
             waking.remove(host.id)
             if status[host.id]?.online != true { unanswered.insert(host.id) }
+            #if os(macOS)
+            UISounds.shared.woken(status[host.id]?.online == true)
+            #endif
         }
     }
 
@@ -1287,6 +1301,9 @@ final class HostStore: ObservableObject {
         let old = lends[id]
         guard old != view else { return }
         lends[id] = view
+        #if os(macOS)
+        if let view, let host = host(id) { for r in view.requests where !r.slot { UISounds.shared.knock(r.id, person: r.name, borrows: true, host: host) } }
+        #endif
         // L'ami n'est plus là : son prêt reste ouvert un quart d'heure.
         if view?.isLent == true, view?.borrower?.connected == false { if old?.borrower?.connected == true { lendGone[id] = Date() } } else { lendGone[id] = nil }
         if old?.isLent == true, view?.isLent != true { onLendBack?(id) }

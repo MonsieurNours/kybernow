@@ -38,7 +38,6 @@ import fr.leslignesclaires.kybernow.ui.home.HomeState
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -188,7 +187,7 @@ class MacStationTest {
         val screen = Screen(ScreenMode(1, 1080, 2400, 120), listOf(ScreenMode(1, 1080, 2400, 120)), false, true)
         val decoders = Decoders(DecoderInfo("c2.qti.avc.decoder", 8192, 4320, true), null, null, false)
         val actions = HostSettingsActions(update, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {})
-        HostSettingsContent(HostSettingsState(host, HostStatus(true), screen, decoders, "https://192.168.1.30:41234/", mac = mac), actions, Rubric.CONTROLS, only = Rubric.CONTROLS)
+        HostSettingsContent(HostSettingsState(host, HostStatus(true), screen, decoders, "https://192.168.1.30:41234/", mac = mac), actions, "commandes")
     }
 
     @Test

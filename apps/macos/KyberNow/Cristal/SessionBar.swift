@@ -81,7 +81,12 @@ struct SessionGlass<S: Shape>: View {
         let through = (1 - density) / 0.54
         func ink(_ shift: UInt32) -> Double {
             // Le matériau du système tire un peu vers le rouge : un niveau de vert, un et demi de bleu.
+            // Sur iOS il est plus clair : deux à quatre niveaux de trop, mesurés sur les captures.
+            #if os(iOS)
+            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? -3.4 : shift == 0 ? -1.8 : -2.2)
+            #else
             let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? 1 : shift == 0 ? 1.6 : 0)
+            #endif
             return max(0, (density * c - through * 23) / (1 - through)) / 255
         }
         return ZStack {

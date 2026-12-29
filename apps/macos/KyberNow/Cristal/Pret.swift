@@ -7,7 +7,7 @@ import KyberKit
 import SwiftUI
 
 /// Un texte du prêt (`settings.lend`).
-func lend(_ key: String, _ values: [String: String] = [:]) -> String { rg("lend.\(key)", values) }
+func lend(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.settings("lend.\(key)", values) }
 
 /// Un temps qui file : la barre, et « 1:58 » dans une phrase.
 struct LendClock {
@@ -121,6 +121,7 @@ struct LendWorking: View {
 
 // MARK: - Les moments
 
+#if os(macOS)
 extension LendFacts {
     // L'ami, à l'accueil.
     @MainActor static func friend(_ c: BorrowedComputer, app: AppModel) -> LendFacts {
@@ -203,6 +204,7 @@ extension LendFacts {
                          actions: [HomeAction(id: "connect", title: lend("connect"), kind: .primary) { app.lendBack = nil; app.connect(host) }])
     }
 }
+#endif
 
 // MARK: - Les fins, plein cadre
 
