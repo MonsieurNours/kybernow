@@ -36,6 +36,9 @@
 import CoreGraphics
 import CoreVideo
 import Metal
+#if os(macOS)
+import MetalPerformanceShaders
+#endif
 import QuartzCore
 import os
 import simd
@@ -142,6 +145,8 @@ public struct OverlayPiece: @unchecked Sendable {
     /// En points, dans la vue, origine en haut à gauche.
     public var frame: CGRect
     public var gesture: Gesture?
+    /// L'image se voit floue à travers l'encre, comme sur les maquettes (26 points, couleurs un peu plus vives).
+    public var frosted = true
     /// Le trait de lumière du front : son cœur et sa lueur (sRGB), le retrait et l'épaisseur en points.
     public var beam: (core: SIMD3<Float>, glow: SIMD3<Float>, inset: Float, thickness: Float)
     public init(texture: MTLTexture, frame: CGRect, gesture: Gesture? = nil,
@@ -438,7 +443,53 @@ final class VideoRenderer {
     }
 
     /// Trace les surfaces, dans l'encodeur de l'image.
-    private func drawOverlays(_ encoder: MTLRenderCommandEncoder, target: MTLTexture, hdr: Bool) {
+    /// L'image de la vidéo, réduite au quart puis floutée, pour ce qui se voit à travers une
+    /// surface ; nil : aucune n'en a besoin. Dans la commande de l'image : toujours la même qu'elle.
+    private func frosted(_ luma: CVMetalTexture, _ chroma: CVMetalTexture, _ conversion: ColorConversion, like target: MTLTexture,
+                         at r: (Double, Double, Double, Double), _ commands: MTLCommandBuffer) -> MTLTexture? {
+        guard overlays.contains(where: \.frosted) else {
+            frostSheets = nil
+            return nil
+        }
+        let k = 4, w = max(1, target.width / k), h = max(1, target.height / k)
+        if frostSheets?.0.width != w || frostSheets?.0.height != h || frostSheets?.0.pixelFormat != target.pixelFormat {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: target.pixelFormat, width: w, height: h, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead, .shaderWrite]
+            d.storageMode = .private
+            guard let a = device.makeTexture(descriptor: d), let b = device.makeTexture(descriptor: d) else { return nil }
+            frostSheets = (a, b)
+        }
+        guard let (small, soft) = frostSheets else { return nil }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = small
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        pass.colorAttachments[0].storeAction = .store
+        guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        let q = Double(k)
+        e.setViewport(MTLViewport(originX: r.0 / q, originY: r.1 / q, width: r.2 / q, height: r.3 / q, znear: 0, zfar: 1))
+        e.setRenderPipelineState(target.pixelFormat == Self.hdrPixelFormat ? hdrPipeline : pipeline)
+        var c = conversion
+        e.setFragmentTexture(CVMetalTextureGetTexture(luma), index: 0)
+        e.setFragmentTexture(CVMetalTextureGetTexture(chroma), index: 1)
+        e.setFragmentBytes(&c, length: MemoryLayout<ColorConversion>.stride, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.endEncoding()
+        lock.lock()
+        let sigma = Float(26 * markerPixelsPerPoint) / Float(k)
+        lock.unlock()
+        if frostBlur?.sigma != sigma {
+            let blur = MPSImageGaussianBlur(device: device, sigma: sigma)
+            blur.edgeMode = .clamp
+            frostBlur = blur
+        }
+        frostBlur?.encode(commandBuffer: commands, sourceTexture: small, destinationTexture: soft)
+        return soft
+    }
+    private var frostSheets: (MTLTexture, MTLTexture)?
+    private var frostBlur: MPSImageGaussianBlur?
+
+    private func drawOverlays(_ encoder: MTLRenderCommandEncoder, target: MTLTexture, hdr: Bool, frost: MTLTexture?) {
         guard !overlays.isEmpty, let pipelines = Self.overlayCore else { return }
         let now = CACurrentMediaTime()
         lock.lock()
@@ -453,6 +504,7 @@ final class VideoRenderer {
             u.rect = SIMD4(x, y, x + Float(p.texture.width), y + Float(p.texture.height))
             u.target = SIMD2(Float(target.width), Float(target.height))
             u.scale = scale
+            u.frost = p.frosted && frost != nil ? 1 : 0
             u.white = !hdr ? 1 : Self.hdrLayer == .linear ? 2 : 3
             u.core = SIMD4(p.beam.core, p.beam.thickness)
             u.glow = SIMD4(p.beam.glow, p.beam.inset)
@@ -469,6 +521,7 @@ final class VideoRenderer {
             encoder.setVertexBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
             encoder.setFragmentBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
             encoder.setFragmentTexture(p.texture, index: 0)
+            encoder.setFragmentTexture(p.frosted ? frost : nil, index: 1)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
     }
@@ -481,6 +534,7 @@ final class VideoRenderer {
         var core = SIMD4<Float>.zero, glow = SIMD4<Float>.zero
         var target = SIMD2<Float>.zero
         var scale: Float = 1, white: Float = 1
+        var frost: Float = 0, rest = SIMD3<Float>.zero
     }
 
     private static let overlayCore: (sdr: MTLRenderPipelineState, hdr: MTLRenderPipelineState)? = {
@@ -511,7 +565,7 @@ final class VideoRenderer {
     private static let overlayShader = """
     #include <metal_stdlib>
     using namespace metal;
-    struct U { float4 rect; float4 front; float4 core; float4 glow; float2 target; float scale; float white; };
+    struct U { float4 rect; float4 front; float4 core; float4 glow; float2 target; float scale; float white; float frost; };
     struct O { float4 position [[position]]; };
     vertex O kn_overlay_vertex(uint id [[vertex_id]], constant U &u [[buffer(0)]]) {
         float2 px = mix(u.rect.xy, u.rect.zw, float2(id & 1, id >> 1));
@@ -528,12 +582,15 @@ final class VideoRenderer {
         float o = a + below.a * (1.0 - a);
         return float4(o > 0.0 ? (c * a + below.rgb * below.a * (1.0 - a)) / o : float3(0.0), o);
     }
-    fragment float4 kn_overlay_fragment(O in [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> image [[texture(0)]]) {
+    fragment float4 kn_overlay_fragment(O in [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> image [[texture(0)]],
+                                        texture2d<float> soft [[texture(1)]]) {
         float2 p = in.position.xy - u.rect.xy;
         if (any(p < 0.0) || p.x >= image.get_width() || p.y >= image.get_height()) discard_fragment();
         float4 c = image.read(uint2(p));
         if (c.a <= 0.0) discard_fragment();
         c.rgb /= c.a;
+        float solid = saturate(c.a * 1.12);
+        float cut = 1.0;
         if (u.front.w > 0.5) {
             // Le front à 45° : la même géométrie que KNFrontClip et KNFrontBeam.
             float2 q = p / u.scale, size = (u.rect.zw - u.rect.xy) / u.scale;
@@ -541,14 +598,13 @@ final class VideoRenderer {
             float inside = saturate((u.front.x - at) * 0.70710678 * u.scale + 0.5);
             if (u.front.w < 1.5) {
                 float d = (at - (u.front.x - 2.0 * u.glow.w)) * 0.70710678, h = u.core.w * 0.5, k = u.front.y;
-                float shape = c.a;
                 c = over(c, u.glow.rgb, band(d, h + 4.0, 17.0) * 0.45 * k);
                 c = over(c, u.glow.rgb, band(d, h + 1.0, 5.0) * k);
                 c = over(c, u.core.rgb, saturate((h - abs(d)) * u.scale + 0.5) * k);
                 // Les bords de la surface arrêtent le trait.
-                c.a *= saturate(shape * 1.12);
-            } else { c.a *= u.front.y; }
-            c.a *= inside;
+                c.a *= solid;
+            } else { cut = u.front.y; }
+            cut *= inside;
         }
         if (u.white > 1.5) {
             c.rgb = select(pow((c.rgb + 0.055) / 1.055, 2.4), c.rgb / 12.92, c.rgb <= 0.04045);
@@ -557,6 +613,16 @@ final class VideoRenderer {
                 c.rgb = pow((0.8359375 + 18.8515625 * m) / (1.0 + 18.6875 * m), 78.84375);
             }
         }
+        if (u.frost > 0.5) {
+            // À travers l'encre, l'image floue au lieu de l'image nette.
+            constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+            float3 b = soft.sample(smooth, in.position.xy / u.target).rgb;
+            float grey = dot(b, float3(0.2126, 0.7152, 0.0722));
+            b = max(grey + (b - grey) * 1.25, 0.0);
+            float a = max(c.a, solid);
+            c = float4((c.rgb * c.a + b * (a - c.a)) / a, a);
+        }
+        c.a *= cut;
         return c;
     }
     """
@@ -1173,6 +1239,9 @@ final class VideoRenderer {
         }
         #endif
         upscaledLast = upscaled != nil
+        #if os(macOS)
+        let frost = upscaling ? frosted(luma, chroma, color, like: target, at: (originX, originY, w, h), commands) : nil
+        #endif
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
             // La commande ne partira pas : les textures agrandies ne valent rien.
             #if canImport(MetalFX)
@@ -1223,7 +1292,7 @@ final class VideoRenderer {
         }
         #if os(macOS)
         // Jamais dans une photographie (`upscaling` : l'image qui part à l'écran).
-        if upscaling { drawOverlays(encoder, target: target, hdr: hdrTarget) }
+        if upscaling { drawOverlays(encoder, target: target, hdr: hdrTarget, frost: frost) }
         #endif
         encoder.endEncoding()
         commands.addCompletedHandler { _ in _ = (luma, chroma) } // garde les textures jusqu'à la fin du GPU

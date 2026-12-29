@@ -14,7 +14,7 @@ import SwiftUI
 
     static func time(_ name: String, _ n: Int = 12, _ body: () -> CGImage?) {
         var times: [Double] = [], last: CGImage?
-        for _ in 0..<n { let t = CACurrentMediaTime(); last = body(); times.append((CACurrentMediaTime() - t) * 1000) }
+        for _ in 0..<n { let t = SurfacePainter.busy(); last = body(); times.append((SurfacePainter.busy() - t) * 1000) }
         times.sort()
         // Une image vide se voit à sa seule couleur.
         var filled = 0
@@ -42,29 +42,50 @@ import SwiftUI
         func click(_ p: CGPoint) async {
             let at = host.convert(host.isFlipped ? p : CGPoint(x: p.x, y: size.height - p.y), to: nil)
             for kind in [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-                if let e = NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0) {
-                    let v = host.hitTest(host.convert(at, from: nil))
-                    switch kind { case .leftMouseDown: v?.mouseDown(with: e); case .leftMouseUp: v?.mouseUp(with: e); default: v?.mouseMoved(with: e) }
-                }
-                try? await Task.sleep(for: .milliseconds(80))
+                if let e = NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0) { window.sendEvent(e) }
+                try? await Task.sleep(for: .milliseconds(120))
             }
         }
-        expect(host.superview?.alphaValue == 0, "la vue est transparente")
-        let end = CGPoint(x: s.panelRect.maxX - 30, y: s.panelRect.minY + 30)
-        expect(host.hitTest(host.convert(host.isFlipped ? end : CGPoint(x: end.x, y: size.height - end.y), to: host.superview)) != nil, "elle reçoit la souris là où est le panneau")
-        await click(end)
-        expect(s.panel == nil, "un clic sur la croix ferme le panneau")
-        s.openPanel(.state)
-        try? await Task.sleep(for: .milliseconds(400))
-        var names: [String] = [], left = 4000
-        func walk(_ e: Any?) {
-            guard left > 0, let a = e as? NSAccessibilityProtocol else { return }
-            left -= 1
-            if let l = a.accessibilityLabel(), !l.isEmpty { names.append(l) }
-            a.accessibilityChildren()?.forEach(walk)
+        func spoken() -> [String] {
+            var names: [String] = [], left = 6000
+            func walk(_ e: Any?) {
+                guard left > 0, let a = e as? NSAccessibilityProtocol else { return }
+                left -= 1
+                if let l = a.accessibilityLabel(), !l.isEmpty { names.append(l) }
+                a.accessibilityChildren()?.forEach(walk)
+            }
+            walk(host)
+            return names
         }
-        walk(host)
-        expect(names.count > 10, "VoiceOver trouve \(names.count) éléments nommés, dont \(names.prefix(6).joined(separator: " | "))")
+        // SwiftUI ne construit son arbre que si quelqu'un l'écoute, comme VoiceOver.
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        // Opaque d'abord : le témoin de l'essai lui-même.
+        var results: [(closed: Bool, names: [String])] = []
+        for alpha in [1.0, 0] {
+            host.superview?.alphaValue = alpha
+            s.openPanel(.state)
+            try? await Task.sleep(for: .milliseconds(500))
+            _ = spoken()
+            try? await Task.sleep(for: .milliseconds(300))
+            let names = spoken()
+            await click(CGPoint(x: s.panelRect.maxX - 27, y: s.panelRect.minY + 27))
+            results.append((s.panel == nil, names))
+        }
+        print("opaque : clic \(results[0].closed ? "reçu" : "perdu"), \(results[0].names.count) éléments nommés")
+        // Sans fenêtre affichée, SwiftUI peut ne rien recevoir, même opaque : l'essai ne dit alors rien.
+        guard results[0].closed, !results[0].names.isEmpty else {
+            print("à voir     clic et VoiceOver : rien reçu, même opaque ; se vérifie avec une fenêtre affichée (tests/surimpression --usage)")
+            s.toggleBar()
+            s.toggleBar()
+            try? await Task.sleep(for: .milliseconds(300))
+            expect(s.barVisible && s.keyMode, "la barre s'ouvre au clavier")
+            s.openPanel(.state)
+            try? await Task.sleep(for: .milliseconds(500))
+            return
+        }
+        expect(results[1].closed == results[0].closed, "transparente, le clic fait la même chose : \(results[1].closed ? "reçu" : "perdu")")
+        expect(results[1].names == results[0].names, "transparente, VoiceOver lit les mêmes \(results[1].names.count) éléments : \(results[1].names.prefix(8).joined(separator: " | "))")
+        s.openPanel(.state)
         s.toggleBar()
         s.toggleBar()
         try? await Task.sleep(for: .milliseconds(300))
@@ -104,12 +125,12 @@ import SwiftUI
         expect(pieces.count == 2, "deux surfaces : la barre et les statistiques")
         var idle: [Double] = [], changed = 0
         for i in 1...20 {
-            let t = CACurrentMediaTime()
+            let t = SurfacePainter.busy()
             if painter.tick(at: began + Double(i) / 60) { changed += 1 }
-            idle.append((CACurrentMediaTime() - t) * 1000)
+            idle.append((SurfacePainter.busy() - t) * 1000)
         }
         idle.sort()
-        print(String(format: "repeindre les deux : médiane %.1f ms, plus long %.1f ms ; %d changement(s) sur 20 alors que rien ne bouge", idle[10], idle[19], changed))
+        print(String(format: "repeindre les deux, temps de processeur : médiane %.1f ms, plus long %.1f ms ; %d changement(s) sur 20 alors que rien ne bouge", idle[10], idle[19], changed))
 
         guard let renderer = VideoRenderer(), let device = VideoRenderer.sharedDevice, let queue = device.makeCommandQueue() else { return expect(false, "Metal") }
         renderer.markerScale = CGFloat(scale)
@@ -136,7 +157,8 @@ import SwiftUI
             return bytes
         }
         let plain = draw("sans surface", [])
-        let still = draw("ouvertes", pieces.map { var p = $0; p.gesture = nil; return p })
+        let still = draw("ouvertes, encre seule", pieces.map { var p = $0; p.gesture = nil; p.frosted = false; return p })
+        _ = draw("ouvertes", pieces.map { var p = $0; p.gesture = nil; return p })
         _ = draw("sans surface (reprise)", [], save: false)
         // Le geste, figé à trois instants.
         for ms in [80.0, 160, 260] {

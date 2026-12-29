@@ -28,6 +28,8 @@ final class SurfacePainter {
     private var order: [String] = []
     private var clock: Timer?
     private var until = 0.0
+    /// Peintures de suite sans rien de neuf, depuis la dernière demande.
+    private var same = 0
     private var events: Any?
     /// Ce qui est demandé en ce moment, et où va le résultat.
     var wanted: () -> [Wanted] = { [] }
@@ -43,8 +45,9 @@ final class SurfacePainter {
     /// Quelque chose a pu changer : on repeint jusqu'à ce que deux peintures se suivent sans différence.
     func poke() {
         until = CACurrentMediaTime() + 0.35
+        same = 0
         guard clock == nil else { return }
-        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        let t = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
         clock = t
         if events == nil {
@@ -100,10 +103,12 @@ final class SurfacePainter {
         }
         if changed {
             push(order.compactMap { surfaces[$0]?.piece })
-            until = max(until, now + 0.05)
+            until = max(until, now + 0.1)
         }
-        let moving = surfaces.values.contains { !$0.shown }
-        if now > until, !moving {
+        // Une surface qui part ne se repeint plus : seule la fin de son geste reste à attendre.
+        let leaving = surfaces.values.contains { !$0.shown }
+        same = changed ? 0 : same + 1
+        if !leaving, same >= 2 || now > until {
             clock?.invalidate()
             clock = nil
             if surfaces.isEmpty { clear() }
@@ -144,7 +149,7 @@ final class SurfacePainter {
 
     /// Peint la zone ; vrai si l'image diffère de la précédente.
     private func paint(_ s: Surface, _ frame: CGRect, _ host: NSView) -> Bool {
-        let k = scale(), began = CACurrentMediaTime()
+        let k = scale(), began = Self.busy()
         // Au pixel près, comme la passe la posera.
         let x = (frame.minX * k).rounded(), y = (frame.minY * k).rounded()
         let w = Int((frame.maxX * k).rounded() - x), h = Int((frame.maxY * k).rounded() - y)
@@ -156,7 +161,7 @@ final class SurfacePainter {
         c.translateBy(x: -x / k, y: -y / k)
         Self.draw(host, in: c)
         c.restoreGState()
-        cost = (CACurrentMediaTime() - began) * 1000
+        cost = (Self.busy() - began) * 1000
         guard let bytes = c.data else { return false }
         let now = Data(bytes: bytes, count: c.bytesPerRow * h)
         let place = CGRect(x: x / k, y: y / k, width: frame.width, height: frame.height)
@@ -165,6 +170,13 @@ final class SurfacePainter {
         s.piece = OverlayPiece(texture: sheet.texture, frame: place, gesture: s.piece?.gesture,
                                beam: (beam.core, beam.glow, Float(KN.Motion.frontInset), Float(KN.Motion.frontThickness)))
         return true
+    }
+
+    /// Le temps de processeur de ce fil, en secondes : juste même sur un Mac chargé.
+    static func busy() -> Double {
+        var t = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
+        return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9
     }
 
     /// Le dessin de la vue, repère en haut à gauche, y vers le bas.

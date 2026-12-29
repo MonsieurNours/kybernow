@@ -465,6 +465,63 @@ let args = CommandLine.arguments
 func option(_ name: String) -> String? { args.firstIndex(of: name).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
 func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 ?? 0 }
 
+/// Une vue SwiftUI à l'opacité 0 garde-t-elle clics, clavier et lecteur d'écran ? Une petite fenêtre, trois secondes.
+@MainActor final class Use: ObservableObject {
+    @Published var clicks = 0
+    @Published var slid = 0.0
+    @Published var hovered = false
+    struct Sheet: View {
+        @ObservedObject var use: Use
+        var body: some View {
+            VStack {
+                Button("Statistiques") { use.clicks += 1 }.frame(width: 200, height: 60).contentShape(Rectangle()).onHover { use.hovered = $0 }
+                Slider(value: $use.slid, in: 0...1).accessibilityLabel("Volume").frame(width: 200)
+            }.frame(width: 300, height: 200)
+        }
+    }
+    static func run() {
+        let use = Use(), host = NSHostingView(rootView: Sheet(use: use)), box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        host.frame = box.bounds
+        box.addSubview(host)
+        let w = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        w.title = "Essai KyberNow"
+        w.contentView = box
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        func names() -> [String] {
+            var out: [String] = []
+            func walk(_ e: Any?, _ depth: Int) {
+                guard depth < 20, let a = e as? NSAccessibilityProtocol else { return }
+                if let l = a.accessibilityLabel(), !l.isEmpty { out.append(l) }
+                a.accessibilityChildren()?.forEach { walk($0, depth + 1) }
+            }
+            walk(host, 0)
+            return out
+        }
+        func click() {
+            for (i, kind) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 * Double(i)) {
+                    if let e = NSEvent.mouseEvent(with: kind, location: NSPoint(x: 150, y: 118), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: i == 0 ? 1 : 0) { NSApp.postEvent(e, atStart: false) }
+                }
+            }
+        }
+        var seen: [(Int, [String])] = []
+        for (i, alpha) in [1.0, 0].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 1.2 * Double(i)) { host.alphaValue = alpha; use.clicks = 0; _ = names(); click() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 1.2 * Double(i)) { seen.append((use.clicks, names())) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+            print("opaque : \(seen[0].0) clic reçu, éléments lus : \(seen[0].1)")
+            print("transparente : \(seen[1].0) clic reçu, éléments lus : \(seen[1].1)")
+            guard seen[0].0 == 1 else { print("à voir : même opaque, le clic n'arrive pas ici"); exit(2) }
+            let ok = seen[1].0 == 1 && seen[1].1 == seen[0].1
+            print(ok ? "ok      transparente, la vue garde ses clics et ce que lit VoiceOver" : "ÉCHEC   transparente, la vue perd quelque chose")
+            exit(ok ? 0 : 1)
+        }
+    }
+}
+
 func cadence(_ s: NSScreen) -> String {
     let slow = s.maximumRefreshInterval > 0 ? Int((1 / s.maximumRefreshInterval).rounded()) : 0
     return slow > 0 && slow < s.maximumFramesPerSecond ? "\(slow) à \(s.maximumFramesPerSecond) Hz variable" : "\(s.maximumFramesPerSecond) Hz fixe"
@@ -476,6 +533,15 @@ MainActor.assumeIsolated {
     if args.contains("--liste") {
         for s in NSScreen.screens { print("écran \(id(s)) : \(Int(s.frame.width)) × \(Int(s.frame.height)) points à \(Int(s.backingScaleFactor))x, \(cadence(s)), \(s.localizedName)") }
         exit(0)
+    }
+    if args.contains("--usage") {
+        guard args.contains("--accord") || ProcessInfo.processInfo.environment["CI"] != nil else {
+            print("Une petite fenêtre va s'ouvrir trois secondes : ajoutez --accord une fois l'accord de l'utilisateur obtenu.")
+            exit(2)
+        }
+        NSApplication.shared.setActivationPolicy(.regular)
+        Use.run()
+        NSApplication.shared.run()
     }
     guard let mode = option("--mode").flatMap(Mode.init(rawValue:)), let wanted = option("--ecran").flatMap(UInt32.init),
           let screen = NSScreen.screens.first(where: { id($0) == wanted }) else {
