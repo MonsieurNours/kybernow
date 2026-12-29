@@ -693,6 +693,41 @@ pub async fn local_relay(State(s): State<AppState>, ConnectInfo(peer): ConnectIn
     }
 }
 
+#[derive(Deserialize)]
+pub struct LocalPasswordBody {
+    password: String,
+}
+
+/// `PUT /api/local/password {password}` : l'accès choisi dans l'installateur
+/// (« Avec un mot de passe »). L'installation part avant ce choix, avec un mot
+/// de passe tiré au hasard : fermée en route, la Station reste protégée. Le
+/// compte d'installation de Kyber le reçoit aussi : on ajoute l'ordinateur à la
+/// main dans une app avec lui.
+pub async fn local_password(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(body): Json<LocalPasswordBody>) -> Response {
+    if let Err(r) = installer_guard(&s, peer, &headers) {
+        return r;
+    }
+    let (auth, password) = (s.auth.clone(), body.password.clone());
+    let hash = match auth.clone().hash_limited(move || auth.replace_password(&password)).await {
+        Ok(hash) => hash,
+        Err(e) => return crate::api::ApiError::from(e).into_response(),
+    };
+    if let Err(e) = s.update_settings(|st| st.admin_password_hash = Some(hash)) {
+        return crate::api::ApiError::from(e).into_response();
+    }
+    let account = s.settings.lock().unwrap().install_account.clone();
+    if let Some(account) = account.filter(|a| s.kyber.users().is_ok_and(|u| u.iter().any(|u| u.username == *a))) {
+        let role = s.rights.role(&s, &account);
+        match s.kyber.upsert_user(&account, &body.password).and_then(|_| s.rights.password_changed(&s, &account, role)) {
+            Ok(()) => {
+                crate::api::apply_accounts(&s, &account, &account, true).await;
+            }
+            Err(e) => tracing::warn!("mot de passe du compte « {account} » de Kyber non changé : {e:#}"),
+        }
+    }
+    Json(json!({ "ok": true })).into_response()
+}
+
 /// `POST /api/local/account/attach {relay?}` : comme « Se connecter » dans
 /// Admin, la page du relais à ouvrir (`{url, expires}`), pour la fenêtre de l'installateur.
 pub async fn local_attach(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(body): Json<LocalRelayBody>) -> Response {
@@ -1892,6 +1927,31 @@ mod tests {
         let (status, _) = body(local_get(State(s.clone()), here(), session).await).await;
         assert_eq!(status, StatusCode::OK);
         assert_ne!(s.settings.lock().unwrap().relay.server(), "relais.pirate.example");
+    }
+
+    /// Le mot de passe choisi dans l'installateur remplace celui tiré au hasard, pour Admin et pour le compte
+    /// d'installation de Kyber ; trop court, sans le jeton de l'installateur ou d'ailleurs, rien ne change.
+    #[tokio::test]
+    async fn le_mot_de_passe_choisi_dans_l_installateur() {
+        let st = crate::rights_tests::station();
+        let s = &st.s;
+        s.update_settings(|x| x.install_account = Some("legacy".into())).unwrap();
+        let before = s.kyber.login_hash("legacy");
+        let ask = |peer: ConnectInfo<SocketAddr>, headers: HeaderMap, password: &str| local_password(State(s.clone()), peer, headers, Json(LocalPasswordBody { password: password.into() }));
+        let mut session = local(s);
+        session.remove(crate::local_token::INSTALLER_HEADER);
+        let (status, v) = body(ask(here(), session, "soleil-bleu-14").await).await;
+        assert_eq!((status, v["code"].as_str()), (StatusCode::FORBIDDEN, Some("installer_only")));
+        let far = ConnectInfo(SocketAddr::from(([192, 168, 1, 20], 50000)));
+        assert_eq!(body(ask(far, local(s), "soleil-bleu-14").await).await.0, StatusCode::FORBIDDEN);
+        assert!(!body(ask(here(), local(s), "court").await).await.0.is_success());
+        assert!(!s.auth.verify("soleil-bleu-14"));
+        assert_eq!(s.kyber.login_hash("legacy"), before);
+        let role = s.rights.role(s, "legacy");
+        assert_eq!(body(ask(here(), local(s), "soleil-bleu-14").await).await.0, StatusCode::OK);
+        assert!(s.auth.verify("soleil-bleu-14"));
+        assert_ne!(s.kyber.login_hash("legacy"), before);
+        assert_eq!(s.rights.role(s, "legacy"), role, "son rôle ne change pas");
     }
 
     #[tokio::test]

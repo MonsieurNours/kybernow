@@ -92,6 +92,33 @@ pub fn system_root() -> PathBuf {
     env_dir("SystemRoot", r"C:\Windows")
 }
 
+/// Le fond d'écran de la personne : le bloc s'ouvre dessus à la fin de l'installation.
+pub fn wallpaper() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SPI_GETDESKWALLPAPER, SystemParametersInfoW};
+        let mut buffer = [0u16; 1024];
+        let ok = unsafe { SystemParametersInfoW(SPI_GETDESKWALLPAPER, buffer.len() as u32, buffer.as_mut_ptr().cast(), 0) };
+        let end = buffer.iter().position(|c| *c == 0).unwrap_or(0);
+        let path = PathBuf::from(String::from_utf16_lossy(&buffer[..end]));
+        // Une image, d'une taille raisonnable ; un aplat de couleur n'en a pas.
+        (ok != 0 && end > 0 && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() < 40_000_000)).then_some(path)
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Type d'une image d'après ses premiers octets (`TranscodedWallpaper` n'a pas d'extension).
+pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
+    match bytes {
+        [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
+        [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [b'B', b'M', ..] => Some("image/bmp"),
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
+        _ => None,
+    }
+}
+
 /// Adresse web qu'on peut confier au navigateur : `https://` (ou `http://`),
 /// sans espace, guillemet ni caractère de contrôle.
 pub fn safe_web_url(url: &str) -> bool {
@@ -101,21 +128,19 @@ pub fn safe_web_url(url: &str) -> bool {
 }
 
 /// Ouvre une adresse web dans le navigateur par défaut. Sous Windows par
-/// `ShellExecuteW` : jamais par `cmd /C start`, qui exécuterait ce qui suit un
-/// `&` de l'adresse.
+/// l'Explorateur, comme l'icône : l'installateur est administrateur, parfois
+/// avec le compte de quelqu'un d'autre, et le navigateur doit être celui de la
+/// personne, avec ses droits. Jamais par `cmd /C start`, qui exécuterait ce qui
+/// suit un `&` de l'adresse.
 pub fn open_url(url: &str) {
     if !safe_web_url(url) {
         return;
     }
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        let (verb, target) = (wide("open"), wide(url));
-        unsafe {
-            ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), target.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
-        }
+        use std::os::windows::process::CommandExt;
+        // Entre guillemets : l'Explorateur couperait l'adresse à une virgule.
+        let _ = Command::new(system_root().join("explorer.exe")).raw_arg(format!("\"{url}\"")).spawn();
     }
     #[cfg(target_os = "macos")]
     let _ = Command::new("/usr/bin/open").arg(url).spawn();

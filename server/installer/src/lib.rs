@@ -5,6 +5,7 @@ pub mod account;
 /// Droits du dossier de données, partagés avec Admin.
 #[path = "../../admin/src/update/acl.rs"]
 pub mod acl;
+pub mod alone;
 pub mod checks;
 /// Listes partagées avec l'applicateur des mises à jour d'Admin.
 #[path = "../../admin/src/update/windows_common.rs"]
@@ -18,6 +19,10 @@ pub mod mac;
 pub mod payload;
 pub mod ports;
 pub mod quiet;
+pub mod resume;
+/// Le premier accès : mot de passe et premier appareil.
+pub mod first;
+pub mod swap;
 pub mod sys;
 pub mod uninstall;
 /// Les processus de Windows, partagés avec Admin.

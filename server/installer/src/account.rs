@@ -184,9 +184,19 @@ impl Admin {
         Ok(Admin { client: Client::pinned(&fingerprint)?, port, token, installer })
     }
 
-    fn call(&self, method: &str, path: &str, body: Option<Value>, timeout: Duration) -> Result<Value> {
+    pub(crate) fn call(&self, method: &str, path: &str, body: Option<Value>, timeout: Duration) -> Result<Value> {
+        self.call_as(method, path, body, timeout, true)
+    }
+
+    /// `installer` : avec le jeton de l'installateur, ou seulement celui de l'ordinateur.
+    pub(crate) fn call_as(&self, method: &str, path: &str, body: Option<Value>, timeout: Duration, installer: bool) -> Result<Value> {
         let bytes = body.map(|b| b.to_string().into_bytes());
-        let reply = self.client.send(method, self.port, path, &[("x-kyber-local", &self.token), ("x-kyber-installer", &self.installer)], bytes.as_deref(), timeout)?;
+        // Admin refuse toute écriture sans `x-kyber-admin` (une page web ne peut pas le poser).
+        let mut headers = vec![("x-kyber-local", self.token.as_str()), ("x-kyber-admin", "1")];
+        if installer {
+            headers.push(("x-kyber-installer", self.installer.as_str()));
+        }
+        let reply = self.client.send(method, self.port, path, &headers, bytes.as_deref(), timeout)?;
         let v: Value = serde_json::from_slice(&reply.body).unwrap_or_default();
         if reply.status != 200 {
             let code = v["code"].as_str().unwrap_or(if reply.status == 404 { "not_found" } else { "refused" }).to_string();
