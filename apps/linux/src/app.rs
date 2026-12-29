@@ -1452,6 +1452,9 @@ pub struct SessionUi {
     pub phase: Phase,
     /// Menu de session (manette, tuiles).
     pub menu: bool,
+    /// L'agrandissement s'est coupé tout seul ; la personne vient de le rallumer (`device::follow_upscale`).
+    pub upscale_cut: bool,
+    pub upscale_again: bool,
     pub keys: bool,
     pub stats: Option<Stats>,
     pub show_stats: bool,
@@ -1726,6 +1729,8 @@ impl SessionUi {
             profile,
             phase: Phase::Preparing,
             menu: false,
+            upscale_cut: false,
+            upscale_again: false,
             keys: false,
             stats: None,
             show_stats: false,

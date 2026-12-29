@@ -40,6 +40,7 @@ mod system;
 mod titles;
 mod theme;
 mod tray;
+mod upscaler;
 mod video;
 
 use std::collections::HashMap;
@@ -724,6 +725,8 @@ struct Live {
     hz: u32,
     codec: &'static str,
     game_fullscreen: bool,
+    /// Agrandissement : les réglages que la session applique (choix, profil, netteté).
+    upscale: Option<(Option<bool>, &'static str, u8)>,
     /// Par où passe la session (`Platform::on_route`) : gardé pour la dernière session.
     path: crate::app::PathKind,
     /// Par le relais : pourquoi la session a fini quand l'ordinateur n'est pas joignable hors de chez soi
@@ -1967,7 +1970,7 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
                 sdl::SDL_RenderFillRect(win.renderer, &r);
                 Some(r)
             }
-            (true, None) => win.video.draw(win.renderer, win.out_size),
+            (true, None) => win.video.draw(win.renderer, win.out_size, live.map(|l| (&l.handle.shared.enlarge, !win.extra))),
             // Hors de l'image (connexion, fin) : la sous-surface se retire.
             (false, hdr) => {
                 if hdr.is_some() {
@@ -2017,11 +2020,40 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
     }
 }
 
+/// L'agrandissement suit l'ordinateur, d'où que son réglage ou son profil change (panneau Image, réglages, autre
+/// appareil) : l'image en place est redessinée, elle ne repart pas. Rien pour un invité ou un ami, ni sur un
+/// Raspberry Pi, dont la puce graphique n'en a pas la force.
+fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, present: &mut bool, dirty: &mut bool) {
+    let visitor = app.sessions[si].visitor() || app.machine.pi.is_some() || app.is_os();
+    let now = app.store.host(&app.sessions[si].host).filter(|_| !visitor).map(|h| (h.settings.upscale, h.settings.profile.id(), h.settings.sharpness));
+    let enlarge = &l.handle.shared.enlarge;
+    let s = &mut app.sessions[si];
+    let mut redraw = false;
+    if let Some((choice, profile, sharpness)) = now.filter(|n| l.upscale != Some(*n)) {
+        enlarge.set(choice, profile, sharpness);
+        l.upscale = now;
+        redraw = true;
+    }
+    if std::mem::take(&mut s.upscale_again) {
+        enlarge.again();
+        redraw = true;
+    }
+    let cut = enlarge.view(kybernow_core::i18n::current(), false).is_some_and(|v| v.cut);
+    if cut != s.upscale_cut {
+        s.upscale_cut = cut;
+        *dirty = true;
+    }
+    for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && (redraw || w.video.settled())) {
+        (w.present, *present) = (true, true);
+    }
+}
+
 /// Ce qui se règle à chaque tour pendant une session : pour la session active, souris des jeux ou du
 /// bureau, barre du bureau, curseur du système ; pour toutes, les écrans de l'appareil.
 fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, present: &mut bool) {
     let layout = app.layout;
     let Some(si) = app.sessions.iter().position(|s| s.id == l.id) else { return };
+    follow_upscale(app, si, l, wins, present, dirty);
     // La caméra de l'appareil : les réponses de l'ordinateur (voyant, refus, image clé) et la ligne des statistiques.
     if l.camera.is_some() {
         use kybernow_core::camera::{CameraEvent, event_notice, stats_line};
@@ -4759,6 +4791,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         hz: primary_mode.2,
         codec: codec_label,
         game_fullscreen: false,
+        upscale: None,
         path: crate::app::PathKind::Direct,
         relay_error: None,
         mouse: mouse_mode(&h.settings.mouse),

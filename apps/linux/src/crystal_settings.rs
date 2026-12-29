@@ -289,6 +289,8 @@ fn image_rows(app: &App, h: &Host, l: &Lines, p: &Picture, console: bool) -> Vec
         Some(colours),
         Some(Row::choice("transport", st.reliable as usize)),
         size,
+        Some(Row::switch("agrandir", st.upscales())),
+        Some(Row::slider("nettete", u32::from(st.sharpness), 100)),
         rate,
         screens,
         l.line(Setting::Display, "sync"),
@@ -871,6 +873,11 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         }
         "mac" => if let Value::Text(t) = v { mac(app, id, t) } else { Vec::new() },
         "adaptatif" => flip(app, S::Picture, Setting::Adaptive, on),
+        "agrandir" | "nettete" => {
+            let Some(h) = app.store.host_mut(id) else { return Vec::new() };
+            if key == "agrandir" { h.settings.upscale = Some(on) } else { h.settings.sharpness = i.min(100) as u8 }
+            save()
+        }
         "garder" => flip(app, S::Picture, Setting::KeepImage, on),
         "ecranvirtuel" => flip(app, S::Picture, Setting::VirtualDisplay, on),
         "micro" => flip(app, S::Sound, Setting::Mic, on),

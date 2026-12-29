@@ -122,6 +122,8 @@ pub struct Shared {
     screens: Mutex<ScreensState>,
     layers: Mutex<HashMap<usize, Arc<PointerLayer>>>,
     primary: AtomicUsize,
+    /// Agrandissement (docs/agrandissement.md), pour tous les écrans de la session.
+    pub enlarge: kybernow_core::enlarge::Enlarge,
     /// Décodeur matériel par format : H.264, HEVC, AV1 (VA-API, ou V4L2 sur le Pi).
     hw: [bool; 3],
     /// Lequel : 1 VA-API, 2 V4L2 (Raspberry Pi).
@@ -169,6 +171,7 @@ impl Shared {
             control_as_command: AtomicBool::new(false),
             codec: Mutex::new(String::new()),
             wanted: AtomicU32::new(0),
+            enlarge: Default::default(),
             pyrowave_failed: AtomicBool::new(false),
             latests: Mutex::new(HashMap::new()),
             screens: Mutex::new(ScreensState::default()),
@@ -936,6 +939,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
         control_as_command: AtomicBool::new(control_as_command),
         codec: Mutex::new(String::new()),
         wanted: AtomicU32::new(wanted),
+        enlarge: Default::default(),
         pyrowave_failed: AtomicBool::new(false),
         latests: Mutex::new(HashMap::new()),
         screens: Mutex::new(ScreensState::default()),
@@ -1102,6 +1106,7 @@ mod tests {
             control_as_command: AtomicBool::new(false),
             codec: Mutex::new(String::new()),
             wanted: AtomicU32::new(0),
+            enlarge: Default::default(),
             pyrowave_failed: AtomicBool::new(false),
             latests: Mutex::new(HashMap::new()),
             screens: Mutex::new(ScreensState::default()),

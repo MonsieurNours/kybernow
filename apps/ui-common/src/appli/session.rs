@@ -282,6 +282,8 @@ pub struct Board {
     lost: Option<f64>,
     /// Quand « Le réseau ralentit » s'est dit.
     slowed: Option<f64>,
+    /// L'agrandissement coupé tout seul : dit une fois par session.
+    upscale_told: bool,
     asked: f64,
     /// Les réponses de l'avis sur la taille comptent à partir d'ici.
     gate: f64,
@@ -313,7 +315,7 @@ impl Board {
             slide: None,
             thrown: None,
             lost: None,
-            slowed: None,
+            slowed: None, upscale_told: false,
             asked: f64::NEG_INFINITY,
             gate: f64::NEG_INFINITY,
             fresh: f64::NEG_INFINITY,
@@ -422,7 +424,7 @@ impl Board {
             if self.view.sub.is_some() { self.panel(Pan::Computer, true, None) }
             self.say(a.kind, txv("session.continueOn.continuesOn", &[("n", w), ("m", &a.name)]));
         }
-        if s.image.upscale_failed && !old.image.upscale_failed && self.view.pan != Some(Pan::Image) {
+        if s.image.upscale_failed && !old.image.upscale_failed && !std::mem::replace(&mut self.upscale_told, true) && self.view.pan != Some(Pan::Image) {
             self.toast(Toast { tone: Tone::Warning, replies: vec![reply(tx("session.common.show"), "voir", false)], ..plain("image", tx("session.upscaling.upscalingTurnedItselfOffThis").into()) }, 9000.0);
         }
         if let (Role::Guest(vue::Right::Watch), Role::Guest(r)) = (old.role, s.role) && matches!(r, vue::Right::Play | vue::Right::Both) { self.say("pad", tx("session.guest.youCanPlayWithA").into()) }

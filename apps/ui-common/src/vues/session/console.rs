@@ -20,7 +20,7 @@ pub(super) fn image(s: &Session, v: &View, c: &Console) -> Html {
     html!(
         "{}<div class=\"ks-corps\">{}{}{}{}{}</div>",
         head(v, tx("session.group.picture"), None, v.narrow().then(|| html!("<p class=\"ks-rl\">{}</p>", received(c, i).join(" · ")))),
-        when(has(Fonction::Agrandissement), || html!("{}{}{}", effect("session.effet.appliesRightAway", "vite"), lsw("agr", i.upscale, tx("settings.setting.agrandir.label"), &txv("session.upscaling.fromToThisScreens", &[("n", &sizes.0), ("m", &sizes.1)]), None), when(i.upscale, || fold("nette", sharpness(i, tv))))),
+        when(has(Fonction::AgrandissementConsole), || html!("{}{}{}", effect("session.effet.appliesRightAway", "vite"), lsw("agr", i.upscale, tx("settings.setting.agrandir.label"), &txv("session.upscaling.fromToThisScreens", &[("n", &sizes.0), ("m", &sizes.1)]), None), when(i.upscale, || fold("nette", sharpness(i, tv))))),
         effect("session.playstation.fromTheNextGame", "relance"),
         li(tx("session.common.resolution"), "", Some(segn("cdef", tx("session.common.resolution"), &["Auto", "1080p", "720p", "540p"], c.definition, tv)), "haut2"),
         li(tx("session.common.framesPerSecond"), "", Some(segn("chz", tx("session.common.framesPerSecond"), &["60", "30"], c.rate, tv)), ""),

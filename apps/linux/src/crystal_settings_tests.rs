@@ -102,6 +102,11 @@ fn chaque_reglage_de_cet_appareil_est_garde() {
     assert!(st(&t).reliable);
     saved(&flip_it(&mut t, "adaptatif"));
     assert!(!st(&t).adaptive);
+    // L'agrandissement : la valeur du profil tant que l'on n'y touche pas, puis le choix.
+    assert!(st(&t).upscale.is_none() && st(&t).upscales() != (st(&t).profile == Profile::Jeu));
+    saved(&set(&mut t.app, "a", "agrandir", &Value::Number(0)));
+    saved(&set(&mut t.app, "a", "nettete", &Value::Number(70)));
+    assert_eq!((st(&t).upscale, st(&t).upscales(), st(&t).sharpness), (Some(false), false, 70));
     saved(&pick(&mut t, "hz", 2));
     assert_eq!(st(&t).fps, 60);
     saved(&pick(&mut t, "sync", 1));

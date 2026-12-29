@@ -150,6 +150,13 @@ pub struct HostSettings {
     /// profil comme pour un débit choisi ; envoyé dans les réglages du flux (`adaptive`). Ne rend jamais le profil
     /// « Personnalisé ».
     pub adaptive: bool,
+    /// « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) : ce que la personne a choisi ; `None`
+    /// tant qu'elle n'y a pas touché, la valeur suit alors le profil ([`HostSettings::upscales`]). Hors du profil,
+    /// propre à cet appareil : jamais synchronisé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upscale: Option<bool>,
+    /// Sa netteté, de 0 à 100.
+    pub sharpness: u8,
     /// Le résultat du test du profil Auto pour cet ordinateur (`AutoResult` du cœur, en JSON), gardé à
     /// « Appliquer » ; `None` : jamais appliqué (choisir Auto ouvre le test).
     pub auto: Option<serde_json::Value>,
@@ -199,6 +206,8 @@ impl Default for HostSettings {
             yuv444: false,
             hdr: true,
             adaptive: true,
+            upscale: None,
+            sharpness: kybernow_rules::upscale::DEFAULT_SHARPNESS,
             auto: None,
             encoder_max: None,
             mic: false,
@@ -214,6 +223,11 @@ impl HostSettings {
     /// transport sont ceux du test ; « Débit adaptatif » n'y compte jamais.
     pub fn custom(&self) -> bool {
         self.changes() > 0
+    }
+
+    /// L'agrandissement est allumé : le choix de la personne, sinon la valeur du profil (éteint en Jeu).
+    pub fn upscales(&self) -> bool {
+        kybernow_rules::upscale::on(self.upscale, Some(self.profile.id()))
     }
 
     /// Combien de réglages s'écartent du profil.
