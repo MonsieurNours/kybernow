@@ -25,6 +25,7 @@ Les pièces de l'accueil et de la connexion du Mac (`apps/macos/KyberNow/Cristal
 | État, nom, système, origine du compte | sous le bloc |
 | Écran que la session demandera | iPad : sous le nom. Téléphone : dans « Votre ordinateur », comme sur la maquette |
 | « Se connecter », « Regarder », « Réveiller », « Réessayer », « Reprendre l'ordinateur » | le bouton principal |
+| *Nouveau* : jeux et apps de l'ordinateur | la rangée sous l'ordinateur ; « Tout voir » avec recherche et origines. Un titre ouvre la session et se lance ; ordinateur éteint, il est réveillé d'abord ([titres.md](../titres.md)). Sans titres (Station d'avant, titres coupés), le bloc prend la place |
 | Profils | au téléphone au-dessus des boutons ; sur iPad dessous. Couché avec les titres : dans « Votre ordinateur » |
 | Puce « HDR » | dans « Votre ordinateur », Image |
 | Phrase du profil | dans « Votre ordinateur », Image : ces maquettes ne la montrent pas |
