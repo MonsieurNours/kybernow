@@ -463,54 +463,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 }
 
-/// Un menu de `MenuEntry` ouvert sous un bouton de la fenêtre (le bouton du
-/// compte de l'accueil) : mêmes lignes et mêmes actions (`AppModel.perform`)
-/// que le menu de l'icône. Un menu SwiftUI ne garde pas l'allure des boutons
-/// de la barre de titre sur Mac.
-@MainActor
-final class MenuPopup: NSObject {
-    private let app: AppModel
-
-    init(app: AppModel) {
-        self.app = app
-        super.init()
-    }
-
-    /// Le menu, sous `view`, aligné sur son bord gauche.
-    func popUp(_ entries: [MenuEntry], below view: NSView) {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for e in entries { menu.addItem(item(e)) }
-        let y = view.isFlipped ? view.bounds.height + 4 : -4
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: view)
-    }
-
-    private func item(_ e: MenuEntry) -> NSMenuItem {
-        if e.separator { return .separator() }
-        let it = NSMenuItem(title: e.title, action: nil, keyEquivalent: "")
-        it.isEnabled = e.enabled
-        it.state = e.checked ? .on : .off
-        it.toolTip = e.help
-        if let action = e.action {
-            it.target = self
-            it.action = #selector(run(_:))
-            it.representedObject = MenuBarController.ActionBox(action)
-        }
-        if let children = e.children {
-            let sub = NSMenu(title: e.title)
-            sub.autoenablesItems = false
-            for c in children { sub.addItem(item(c)) }
-            it.submenu = sub
-        }
-        return it
-    }
-
-    @objc private func run(_ sender: NSMenuItem) {
-        guard let action = (sender.representedObject as? MenuBarController.ActionBox)?.action else { return }
-        app.perform(action)
-    }
-}
-
 /// Le symbole de KyberNow Link pour la barre des menus, une seule couleur
 /// (image modèle) : la moitié « vous » pleine, la moitié « ordinateur » en
 /// contour ; en session, les deux moitiés pleines (le lien établi). Carré de
