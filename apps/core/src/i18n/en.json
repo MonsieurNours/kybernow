@@ -601,6 +601,13 @@
     "accepted_here": "From this computer",
     "accepted_from": "On {computer}",
     "accepted_drop": "Remove",
-    "cannot_answer": "{device} is in a session and cannot answer. Try again once the session is over."
+    "cannot_answer": "{device} is in a session and cannot answer. Try again once the session is over.",
+    "session": "A session started on the computer and took its displays.",
+    "leaving": "A session is starting: this display is leaving.",
+    "ask_live": "{from} wants to see this session",
+    "ask_live_text": "Its home screen will show the live picture, without sound or controls.",
+    "busy": "Already busy",
+    "never": "Stop asking",
+    "accepted_never": "On {computer}, always declined"
   }
 }

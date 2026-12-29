@@ -123,6 +123,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/devices/{id}/launch", put(set_launch))
         // Ce que chaque appareil peut faire (docs/droits.md) : rôles et avis d'après la mise à jour.
         .route("/api/rights", get(get_rights))
+        .route("/api/near/consents", get(crate::near_api::all_consents))
+        .route("/api/near/consents/{id}", axum::routing::delete(crate::near_api::admin_revoke))
         .route("/api/rights/review", post(review_rights))
         .route("/api/rights/{id}", put(put_right))
         // App ouverte au début des sessions : catalogue du menu Démarrer,
@@ -203,6 +205,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/near/asks/{id}/{action}", post(crate::near_api::act))
         .route("/api/stream/near/open", post(crate::near_api::open))
         .route("/api/stream/near/beat", post(crate::near_api::beat))
+        .route("/api/stream/near/consents", get(crate::near_api::consents))
+        .route("/api/stream/near/consents/{id}", axum::routing::delete(crate::near_api::revoke))
         .route("/api/local/near", post(crate::near_api::local_near))
         .route("/api/local/near/asks", post(crate::near_api::local_ask))
         .route("/api/local/near/asks/{id}", axum::routing::delete(crate::near_api::local_stop))
@@ -223,6 +227,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/share/watch", post(share_api::watch))
         .route("/api/share/watch/display", post(share_api::watch_display))
         // Prêt de l'ordinateur (docs/pret.md) : l'ami, l'hôte, les réglages.
+        .route("/api/device/challenge", post(crate::device_key::challenge))
         .route("/api/titles", get(crate::titles::api::titles))
         .route("/api/titles/image/{name}", get(crate::titles::api::image))
         .route("/api/titles/{id}/open", post(open_title))
@@ -1756,19 +1761,22 @@ async fn prepare_for(
     let _preparing = Preparing::new(&s.preparing);
     let port = s.kyber.port();
     let (device_id, device_name) = activity::identity(body.device.as_ref(), &user);
-    crate::accounts::note_session(&s, &headers, &device_id);
+    let (entry, key) = crate::accounts::session_owner(&s, &headers);
     // Par le relais : ce client joint Kyber, et le fil le dit une fois.
     let relay_session = via.map(|axum::Extension(v)| (v, device_id.clone(), device_name.clone()));
     // Station Mac branchée en Ethernet et en Wi-Fi : l'image par l'Ethernet.
     let kyber_host = if relay_session.is_none() { preferred_kyber_host(peer, &headers) } else { None };
     let relay_ready = |s: &AppState| {
         if let Some((via, id, name)) = &relay_session
-            && s.relay.note_session(via, id, name)
+            && s.relay.note_session(via, id, &user, name)
         {
             tracing::info!("{name} est en session par le relais");
             s.activity.event("info", Msg::new("events.relaySession").with("name", name.as_str()));
         }
     };
+
+    // Un écran en plus que cette session n'a pas voulu, ou dont elle prend la place.
+    crate::near_api::make_room(&s, &user, virtual_display).await;
 
     // Compte accepté pendant la session d'un autre : Kyber ne le connaît pas encore.
     if s.pending_access.waits_for(&user) {
@@ -1838,6 +1846,7 @@ async fn prepare_for(
             _ => vec![false],
         };
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
+        s.activity.owned_by(&device_id, entry, key);
         let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
         let mut answer = json!({
@@ -1848,6 +1857,9 @@ async fn prepare_for(
             "hdr": hdr,
         });
         account_kyber_token(&s, &headers, &user, &mut answer);
+        if gate.is_none() {
+        near_session(&s, &user, &mut answer);
+    }
         return Ok(Json(answer));
     }
     let d = s.display.clone();
@@ -1908,6 +1920,7 @@ async fn prepare_for(
     // La session n'est ouverte qu'une fois l'écran en place : un échec ne
     // laisse pas un appareil « connecté » dans la vue d'ensemble.
     s.activity.begin_screens(body.device.clone(), &user, Some(mode_info), taken, body.profile.clone());
+    s.activity.owned_by(&device_id, entry, key);
     // Son partage suit son écran principal (recréé, il a pu changer de nom).
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
@@ -1935,7 +1948,20 @@ async fn prepare_for(
         answer["screens"] = json!(screens);
     }
     account_kyber_token(&s, &headers, &user, &mut answer);
+    if gate.is_none() {
+        near_session(&s, &user, &mut answer);
+    }
     Ok(Json(answer))
+}
+
+/// Ce que l'app montre avec sa clé pour dire que cette session est la sienne
+/// (docs/ecran-en-plus.md) ; rien si la Station n'a rien à y proposer.
+fn near_session(s: &AppState, user: &str, answer: &mut Value) {
+    if !s.near.offered().is_empty()
+        && let Some(live) = s.activity.live().filter(|l| l.user == user)
+    {
+        answer["near_session"] = live.secret.into();
+    }
 }
 
 /// Au début d'une session : le titre choisi à l'accueil, sinon l'app de
@@ -2134,8 +2160,10 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     // Par le relais : l'appareil en session reste autorisé à joindre Kyber.
     if let Some(via) = &via {
         let id = device.map(str::to_owned).unwrap_or_else(|| activity::identity(None, user).0);
-        if s.activity.live().is_some_and(|l| l.device_id == id && l.user == user) {
-            s.relay.grant_device(via, &id);
+        // La fin demandée, l'autorisation ne se renouvelle plus : une app qui
+        // n'écoute pas ne reste pas (le reste : `cut::overdue`).
+        if s.activity.live().is_some_and(|l| l.device_id == id && l.user == user && !l.end_requested) {
+            s.relay.grant_device(via, &id, user);
         }
     }
     s.audio.heartbeat();
@@ -2414,7 +2442,6 @@ pub(crate) async fn revoke_device(s: &AppState, id: &str) -> ApiResult<bool> {
     }
     // En dernier : un accès qui n'a pas pu être supprimé reste dans la liste.
     s.activity.forget(id);
-    s.near.forget(id, std::time::Instant::now());
     Ok(revoked)
 }
 
@@ -2579,6 +2606,8 @@ pub fn supervise_access(s: AppState) {
         let mut tick = tokio::time::interval(ACCESS_CHECK);
         loop {
             tick.tick().await;
+            crate::cut::overdue(&s).await;
+            crate::cut::repeat(&s).await;
             if s.pending_access.waiting() {
                 rights::hold_cuts(&s).await;
                 apply_pending_access(&s, None, Some("events.contextNobody")).await;

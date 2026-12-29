@@ -20,6 +20,8 @@ use crate::relay::Via;
 use crate::rights::{self, Role};
 use crate::routes::{Need, ROUTES, Route};
 
+#[path = "access_tests.rs"]
+mod access;
 #[path = "idle_tests.rs"]
 mod idle;
 #[path = "wake_tests.rs"]
@@ -227,7 +229,7 @@ fn allowed(who: Who, need: Need, path: Path) -> bool {
     }
 }
 
-fn refused(status: StatusCode) -> bool {
+pub(crate) fn refused(status: StatusCode) -> bool {
     status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN
 }
 
@@ -297,18 +299,17 @@ async fn admin_et_l_ordinateur_restent_fermes_aux_appareils() {
     }
 }
 
-/// Les appareils proches : ni un appareil venu par une invitation, ni l'ami
-/// d'un prêt, ni une page du relais.
+/// Les appareils proches demandent en plus la clé de l'appareil : un compte seul
+/// n'y passe jamais. Avec sa clé, chaque rôle et chaque voie : `near_api_tests.rs`.
 #[tokio::test]
-async fn les_appareils_proches() {
+async fn les_appareils_proches_demandent_une_cle() {
     let (st, k) = station_with_accounts();
     for route in ROUTES.iter().filter(|r| r.need == Need::Near) {
         let uri = crate::routes::tests::sample(route.path);
-        let body = r#"{"device":{"id":"x","name":"x"},"what":"screen","leaving":true}"#;
         for who in WHO.into_iter().filter(|w| *w != Who::Borrower) {
             for path in [Path::Lan, Path::Tunnel, Path::Page] {
-                let (status, v) = call(&st.s, path, &route.method, &uri, &credentials(&st.s, &k, who), body).await;
-                assert_eq!(refused(status), !allowed(who, Need::Near, path), "{who:?} {path:?} {uri} : {status} {v}");
+                let (status, v) = call(&st.s, path, &route.method, &uri, &credentials(&st.s, &k, who), "{}").await;
+                assert!(refused(status), "{who:?} {path:?} {uri} : {status} {v}");
             }
         }
     }
@@ -1718,19 +1719,23 @@ async fn un_compte_recree_n_est_plus_note_retire() {
     assert!(!s.pending_access.waiting());
 }
 
-/// Bloquer un compte qui a plusieurs appareils : Kyber est interrogé une fois.
+/// Bloquer un compte qui a plusieurs appareils : le compte
+/// est coupé une fois, sans rien demander à Kyber d'abord.
 #[tokio::test]
-async fn bloquer_un_compte_demande_les_sessions_une_fois() {
+async fn bloquer_un_compte_le_coupe_une_fois() {
     let (st, k) = station_with_accounts();
     let s = &st.s;
-    let kyber = fake_kyber(&st).await;
+    let mut kyber = fake_kyber(&st).await;
     for device in ["dev-1", "dev-2", "dev-3"] {
         call(s, Path::Lan, &Method::GET, "/api/lend", &account(s, &k, device, &FULL), "").await;
     }
     let before = kyber.asked.load(Ordering::SeqCst);
     let uri = format!("/api/account/access/{}/block", crate::accounts::entry_id("acc_lea", "dev-1"));
     assert_eq!(call(s, Path::Lan, &Method::POST, &uri, &admin_cookie(s), r#"{"blocked":true,"account":true}"#).await.0, StatusCode::OK);
-    assert_eq!(kyber.asked.load(Ordering::SeqCst) - before, 1);
+    assert_eq!(kyber.asked.load(Ordering::SeqCst), before);
+    assert_eq!(kyber.closed().await.0, crate::accounts::kyber_user("acc_lea"));
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(kyber.closed.try_recv().is_err());
 }
 
 /// Une app qui rejoue son invitation sans s'être servie de l'accès reçu

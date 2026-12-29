@@ -31,6 +31,7 @@ use serde_json::{Value, json};
 
 use crate::AppState;
 use crate::api::{ApiError, blocking, stream_user};
+use crate::cut;
 use crate::display::{Mode, Origin, now_secs};
 use crate::i18n::Msg;
 use crate::lend::{self, Beat, Kind, LocalTime, Reason, Screen, Steam, Wait, Who};
@@ -393,21 +394,17 @@ async fn prepare(s: &AppState, loan: lend::Loan) -> bool {
         return false;
     }
     let _ = crate::durable::write(&s.data_dir.join(ACTIVE_FILE), &loan.id);
-    // La session de l'hôte : on lui demande de finir (7 s), puis on la ferme.
-    if s.activity.live().is_some() {
-        s.activity.request_end();
-        let deadline = Instant::now() + Duration::from_secs(7);
-        while s.activity.live().is_some() && Instant::now() < deadline {
-            tokio::time::sleep(Duration::from_millis(200)).await;
-        }
-        if s.activity.live().is_some() {
-            s.activity.drop_live(Msg::new("events.lendTookOver"));
-        }
+    // Tout ce que les appareils tiennent d'ouvert finit : la session de l'hôte
+    // d'abord, à qui l'on demande de finir.
+    cut::access(s, &cut::Who::Everyone, cut::Why::Lent).await;
+    if !alive(s, &loan.id) {
+        // Fini pendant ce temps : personne ne reste dehors pour lui.
+        cut::lift_loan(s).await;
+        return abandoned(s, &loan.id);
     }
     if s.share.is_open() {
         crate::share_api::close_share(s).await;
     }
-    s.near.end_all(Instant::now());
     // L'écran virtuel à la taille de l'ami, et le son.
     let screen = loan.who.screen;
     // HDR de l'ami, comme pour un hôte (docs/hdr.md), s'il est proposé.
@@ -553,6 +550,8 @@ pub async fn finish(s: &AppState, id: &str, reason: Reason) {
         Ok(())
     })
     .await;
+    // L'hôte retrouve son ordinateur sans attendre.
+    cut::lift_loan(s).await;
     s.lend.ended(&loan.id, reason);
     let _ = std::fs::remove_file(s.data_dir.join(ACTIVE_FILE));
     // Les derniers prêts : seulement un prêt qui a commencé.

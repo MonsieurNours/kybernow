@@ -601,6 +601,13 @@
     "accepted_here": "Depuis cet ordinateur",
     "accepted_from": "Sur {computer}",
     "accepted_drop": "Retirer",
-    "cannot_answer": "{device} est en session et ne peut pas répondre. Réessayez quand la session sera finie."
+    "cannot_answer": "{device} est en session et ne peut pas répondre. Réessayez quand la session sera finie.",
+    "session": "Une session a commencé sur l’ordinateur : elle a pris ses écrans.",
+    "leaving": "Une session commence : cet écran se retire.",
+    "ask_live": "{from} veut voir cette session",
+    "ask_live_text": "Son accueil en montrera l’image en direct, sans le son ni les commandes.",
+    "busy": "Déjà occupé",
+    "never": "Ne plus demander",
+    "accepted_never": "Sur {computer}, toujours refusé"
   }
 }

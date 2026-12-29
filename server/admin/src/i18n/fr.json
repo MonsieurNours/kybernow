@@ -502,7 +502,8 @@
     "unread": "Le registre des droits ne se lit pas pour l'instant : réessayez, ou redémarrez l'ordinateur.",
     "badBody": "Demande trop longue ou incomplète.",
     "noKeyFixed": "Ouvrez d'abord cet ordinateur depuis cet appareil, avec une app à jour.",
-    "keyChanged": "L'appareil a changé de clé entre-temps : comparez de nouveau son code."
+    "keyChanged": "L'appareil a changé de clé entre-temps : comparez de nouveau son code.",
+    "noProof": "Cet appareil n'a pas pu prouver que c'est bien lui. Mettez KyberNow Link à jour, puis réessayez."
   },
   "titles": {
     "unknown": "Ce jeu ou cette app n'est plus sur l'ordinateur.",
@@ -514,8 +515,12 @@
     "notThere": "KyberNow Link n'est plus ouvert sur cet appareil.",
     "unable": "Cet appareil ou cet ordinateur ne sait pas le faire.",
     "busy": "Cet appareil répond déjà à une autre demande.",
-    "tooSoon": "La demande vient d'être refusée. Réessayez dans quelques secondes.",
+    "tooSoon": "La demande vient d'être refusée. Réessayez un peu plus tard.",
     "unknown": "Cette demande n'est plus en attente.",
-    "noSession": "La session n'est plus ouverte sur cet appareil."
+    "noSession": "La session n'est plus ouverte sur cet appareil.",
+    "never": "Cet appareil ne veut plus de demandes du vôtre.",
+    "cannotAnswer": "{name} est en session et ne peut pas répondre. Réessayez quand la session sera finie.",
+    "cannotAnswerSomeone": "L'appareil en session ne peut pas répondre. Réessayez quand la session sera finie.",
+    "locked": "Déverrouillez {name} d'abord, puis recommencez."
   }
 }

@@ -39,6 +39,8 @@ extension SessionController {
         // La carte du prêt passe devant : les autres avis attendent.
         guard phase == .streaming, shortcuts == nil, lendShown == nil else { return nil }
         if let copied, copied == t("share.linkCopied") { return NoticeFacts(id: "copied", icon: .ok, text: copied) }
+        // Une minute pour répondre : elle passe devant les avis.
+        if let nearNotice { return nearNotice }
         if let hint { return facts(hint) }
         if pyrowaveBanner {
             if autoNetworkBanner {

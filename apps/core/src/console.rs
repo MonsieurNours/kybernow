@@ -769,6 +769,9 @@ struct PreparedWire {
     screens: Option<Vec<Option<ScreenMode>>>,
     #[serde(default)]
     hdr: Option<Vec<bool>>,
+    /// Ce qui dit que cette session est la nôtre (docs/ecran-en-plus.md).
+    #[serde(default)]
+    near_session: Option<String>,
     #[serde(default)]
     kyber_token: Option<KyberToken>,
     #[serde(default, deserialize_with = "crate::titles::progress")]
@@ -932,6 +935,8 @@ pub struct Console {
     seen: Arc<Mutex<Option<String>>>,
     /// Par le relais ([`Self::with_relay`]) : Admin par le tunnel.
     relay: Option<RelayLink>,
+    /// Pour les appels que cet appareil signe ([`crate::signed`]).
+    pub(crate) challenge: Mutex<crate::signed::Challenge>,
 }
 
 /// La console par le relais : le tunnel, ouvert au premier appel, et la
@@ -1121,6 +1126,7 @@ impl Console {
             agent,
             seen,
             relay: None,
+            challenge: Mutex::default(),
         }
     }
 
@@ -1260,7 +1266,7 @@ impl Console {
 
     /// Un refus d'Admin : pour un compte KyberNow, un jeton refusé
     /// (`401 token_expired` ou `bad_token`) fait demander un jeton neuf.
-    fn refused(&self, status: u16, body: Option<serde_json::Value>) -> ConsoleError {
+    pub(crate) fn refused(&self, status: u16, body: Option<serde_json::Value>) -> ConsoleError {
         if status == 401
             && let Auth::Account(access) = &self.authorization
             && matches!(body.as_ref().and_then(|v| v.get("code")).and_then(|c| c.as_str()), Some("token_expired" | "bad_token"))
@@ -1437,6 +1443,9 @@ impl Console {
             let r = self.request("POST", "api/stream/prepare", Duration::from_secs(40)).send_json(req);
             self.read(r)
         })?;
+        if let (Some(secret), Some(fingerprint)) = (&w.near_session, self.fingerprint_seen()) {
+            crate::near::session_opened(&fingerprint, secret);
+        }
         Ok(w.prepared())
     }
 

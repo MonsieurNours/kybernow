@@ -23,7 +23,11 @@ final class NearDesk: ObservableObject {
     func attach(_ app: AppModel) {
         guard Available.extraDisplay else { return }
         self.app = app
-        center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        center.objectWillChange.sink { [weak self, weak app] _ in
+            self?.objectWillChange.send()
+            for s in app?.sessions.all ?? [] where !s.isVisitor { s.objectWillChange.send() }
+        }.store(in: &watchers)
+        center.onLeaving = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.withdraw() }
         center.onOpen = { [weak app] in app?.openAsDisplay($0) }
         center.onEnd = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.end() }
         center.$extras.sink { [weak app] extras in
@@ -41,9 +45,13 @@ final class NearDesk: ObservableObject {
     }
 
     /// Les ordinateurs qui savent le faire, en ligne et à soi.
-    func able(_ h: Host, _ what: NearWhat = .screen) -> Bool {
+    /// `during` : même pendant une session ouverte sur lui.
+    func able(_ h: Host, _ what: NearWhat = .screen, during: Bool = false) -> Bool {
+        #if DEBUG
+        if Vitrine.on { return app?.store.status[h.id]?.online == true }
+        #endif
         guard let app, !app.store.watchOnly(h), let s = app.store.status[h.id], s.online == true else { return false }
-        return s.info?.near.contains(what) == true
+        return (during ? s.info?.nearDuring : s.info?.near)?.contains(what) == true
     }
 
     private func refresh() {
@@ -103,7 +111,8 @@ struct NearDialogs: View {
     @State private var last: NearRequest?
 
     var body: some View {
-        let now = near.center.request
+        // Pendant une session, la demande s'y montre en avis (SessionNear.swift).
+        let now = app.sessions.isEmpty ? near.center.request : nil
         KNDialog(shown: now != nil, cancel: { near.center.answer(.no) }) {
             if let r = now ?? last { KNNearRequest(request: r) { near.center.answer($0) } }
         }

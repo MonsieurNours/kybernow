@@ -1,39 +1,48 @@
 //! Routes des appareils proches (docs/ecran-en-plus.md) : une app ouverte se
-//! présente et attend, demande, répond. L'état et les règles : [`crate::near`].
+//! présente et attend, demande, répond, gère ses accords. L'état et les
+//! règles : [`crate::near`].
 //!
-//! - un appareil ajouté (pas par une invitation) : `/api/stream/near…` ; par
-//!   le relais, dans le tunnel des apps seulement ;
+//! - un appareil ajouté (pas par une invitation), qui prouve sa clé à chaque
+//!   appel ([`crate::device_key`]) : `/api/stream/near…` ; par le relais, dans
+//!   le tunnel des apps seulement ;
 //! - l'appareil qui reçoit échange son jeton contre l'image (`open`), puis
 //!   donne signe de vie (`beat`) ; quoi qu'il arrive, [`supervise`] retire
 //!   l'écran de ce qui n'est plus ouvert ;
-//! - la personne devant l'ordinateur (l'icône, jeton local) : `/api/local/near…`.
+//! - la personne devant l'ordinateur (l'icône, jeton local) : `/api/local/near…` ;
+//! - Admin voit les accords et les retire : `/api/near/consents`.
 
 use std::net::SocketAddr;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use axum::Json;
-use axum::extract::{ConnectInfo, Path, State};
+use axum::body::Bytes;
+use axum::extract::{ConnectInfo, OriginalUri, Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::AppState;
-use crate::activity::{self, DeviceInfo};
-use crate::api::{ApiError, ApiResult, Refusal, blocking, local_only, stream_user};
-use crate::display::extra;
-use crate::display::Mode;
+use crate::accounts::KYBER_USER;
+use crate::activity::DeviceInfo;
+use crate::api::{ApiError, Refusal, blocking, local_only};
+use crate::cut::{Who, Why};
+use crate::device_key::{self, Proved};
+use crate::display::{Mode, extra, now_secs};
 use crate::i18n::Msg;
-use crate::near::{Arrival, Ask, Asker, End, HOLD, No, Place, Size, What, Wish};
+use crate::near::{Arrival, Ask, End, HOLD, Holder, No, Party, Place, Reply, Size, What, Wish, party_id};
 use crate::relay::Via;
-use crate::rights;
 
 type NearResult<T> = Result<T, Refusal>;
 
+/// Ce que signe l'app pour ces routes, et pour elles seules.
+pub const CONTEXT: &str = "kn-proche/1";
 const NAME_MAX: usize = 60;
 /// Durée du jeton de Kyber, renouvelé à chaque signe de vie.
 const TOKEN_LIFETIME: i64 = 120;
 const BEAT_SECONDS: u64 = 5;
+/// Une session commence : le temps laissé à l'écran en plus pour se refermer.
+const LEAVE_WAIT: Duration = Duration::from_millis(1500);
 
 /// Un texte venu d'un appareil : sans caractères de contrôle, borné.
 fn clean(text: &str) -> String {
@@ -46,12 +55,6 @@ fn offered(s: &AppState) -> Vec<What> {
         return Vec::new();
     }
     s.near.offered().into_iter().filter(|w| *w != What::Screen || s.display.can_extend()).collect()
-}
-
-/// `near` de `info` : ce que la Station sait faire, absent si elle ne sait rien.
-pub fn info(s: &AppState) -> Value {
-    let can = s.near.offered();
-    if can.is_empty() { Value::Null } else { json!({ "can": can }) }
 }
 
 /// Pour l'icône, avec le reste de son relevé : les appareils prêts, et toutes
@@ -67,33 +70,96 @@ pub fn for_icon(s: &AppState) -> Value {
     v
 }
 
-fn refusal(no: No) -> Refusal {
-    let (status, code, key) = match no {
-        No::NotThere => (StatusCode::NOT_FOUND, "not_there", "near.notThere"),
-        No::Unable => (StatusCode::CONFLICT, "unable", "near.unable"),
-        No::Busy => (StatusCode::CONFLICT, "busy", "near.busy"),
-        No::TooSoon => (StatusCode::TOO_MANY_REQUESTS, "too_soon", "near.tooSoon"),
-        No::Unknown => (StatusCode::NOT_FOUND, "unknown", "near.unknown"),
-    };
-    Refusal::new(status, code, Msg::new(key))
+/// `near` de `info` : ce que la Station sait faire, absent si elle ne sait rien.
+pub fn info(s: &AppState) -> Value {
+    let can = s.near.offered();
+    if can.is_empty() {
+        return Value::Null;
+    }
+    // `during` : ce qui marche aussi pendant une session (docs/ecran-en-plus.md).
+    let during: Vec<What> = can.iter().copied().filter(|w| *w != What::Screen || !s.display.extends_alone()).collect();
+    json!({ "can": can, "during": during })
 }
 
-/// L'appareil qui appelle : son compte, puis son identifiant chez Admin.
-fn device(s: &AppState, headers: &HeaderMap, claimed: Option<&DeviceInfo>) -> ApiResult<(String, String, String)> {
-    crate::consoles::holder(s, headers)?;
-    let user = stream_user(s, headers)?;
-    let (id, name) = activity::identity(claimed, &user);
-    Ok((rights::device_key(s, &user, &id), clean(&name), user))
+fn refusal(no: No) -> Refusal {
+    let (status, code, msg) = match no {
+        No::NotThere => (StatusCode::NOT_FOUND, "not_there", Msg::new("near.notThere")),
+        No::Unable => (StatusCode::CONFLICT, "unable", Msg::new("near.unable")),
+        No::Busy => (StatusCode::CONFLICT, "busy", Msg::new("near.busy")),
+        No::TooSoon => (StatusCode::TOO_MANY_REQUESTS, "too_soon", Msg::new("near.tooSoon")),
+        No::Never => (StatusCode::CONFLICT, "never", Msg::new("near.never")),
+        No::CannotAnswer(name) if name.is_empty() => (StatusCode::CONFLICT, "cannot_answer", Msg::new("near.cannotAnswerSomeone")),
+        No::CannotAnswer(name) => (StatusCode::CONFLICT, "cannot_answer", Msg::new("near.cannotAnswer").with("name", name)),
+        No::NoSession => (StatusCode::CONFLICT, "no_session", Msg::new("near.noSession")),
+        No::Unknown => (StatusCode::NOT_FOUND, "unknown", Msg::new("near.unknown")),
+    };
+    Refusal::new(status, code, msg)
+}
+
+/// L'appel d'un appareil : son compte y a droit, sa clé l'a signé.
+struct Caller {
+    proved: Proved,
+    id: String,
+    away: bool,
+}
+
+struct Request {
+    method: Method,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
+    via: Option<axum::Extension<Via>>,
+    body: Bytes,
+}
+
+impl Request {
+    fn caller(&self, s: &AppState) -> NearResult<Caller> {
+        // Ni un appareil venu par une invitation, ni un ami, ni une page.
+        crate::consoles::holder(s, &self.headers)?;
+        let path = self.uri.path_and_query().map_or(self.uri.path(), |p| p.as_str());
+        let proved = device_key::proved(s, &self.headers, &self.method, path, &self.body, CONTEXT)?;
+        Ok(Caller { id: party_id(&proved.user, &proved.key), proved, away: self.via.is_some() })
+    }
+
+    /// Le corps, lu une fois l'appel prouvé.
+    fn read<T: DeserializeOwned>(&self) -> NearResult<T> {
+        let body = if self.body.is_empty() { b"{}".as_slice() } else { &self.body };
+        serde_json::from_slice(body).map_err(|e| Refusal::new(StatusCode::BAD_REQUEST, "unreadable", Msg::new("api.unreadableBody").with("error", e.to_string())))
+    }
+}
+
+/// Le nom que la Station connaît à cet appareil, et si son compte peut servir à
+/// plusieurs personnes. Un compte créé pour un appareil, ou l'entrée d'un compte
+/// KyberNow, est à une seule ; un compte tapé à la main, on ne sait pas.
+fn known(s: &AppState, p: &Proved, claimed: &str) -> (String, bool) {
+    if let Some(entry) = p.entry.as_deref().and_then(|id| s.accounts.entry(id)) {
+        let name = if entry.device_name.is_empty() { claimed.to_string() } else { entry.device_name };
+        return (clean(&name), false);
+    }
+    let own = s.rights.device_of(&p.user).is_some();
+    let name = s.rights.name_of(&p.user).filter(|_| own).unwrap_or_else(|| claimed.to_string());
+    (clean(&name), !own)
+}
+
+/// L'appareil en session, tel que sa clé le désigne.
+fn holder(s: &AppState) -> Holder {
+    let Some(live) = s.activity.live().filter(|l| !l.end_requested) else { return Holder::Nobody };
+    match &live.key {
+        Some(key) => Holder::Known { id: party_id(&live.user, key), session: live.secret.clone() },
+        None => Holder::Mute { name: live.name },
+    }
 }
 
 #[derive(Deserialize)]
-pub struct NearBody {
+struct Hello {
     device: DeviceInfo,
     #[serde(default)]
     screen: Option<Size>,
     /// Ce que l'app sait recevoir ; les mots inconnus sont laissés de côté.
     #[serde(default)]
     can: Vec<Value>,
+    /// Ce que `prepare` a donné à la session ouverte ici : c'est bien elle qui l'a.
+    #[serde(default)]
+    session: Option<String>,
     /// Le `tag` de la dernière réponse : tant que rien ne change, on attend.
     #[serde(default)]
     tag: Option<String>,
@@ -107,17 +173,24 @@ pub struct NearBody {
 
 /// `POST /api/stream/near` : l'app ouverte se présente ; la réponse vient
 /// dès qu'il y a du nouveau pour elle, [`HOLD`] au plus.
-pub async fn near(State(s): State<AppState>, headers: HeaderMap, Json(body): Json<NearBody>) -> NearResult<Json<Value>> {
-    let (key, name, user) = device(&s, &headers, Some(&body.device))?;
-    if body.leaving {
-        s.near.depart(&key, Instant::now());
+pub async fn near(State(s): State<AppState>, method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap, via: Option<axum::Extension<Via>>, body: Bytes) -> NearResult<Json<Value>> {
+    let req = Request { method, uri, headers, via, body };
+    let c = req.caller(&s)?;
+    let hello: Hello = req.read()?;
+    if hello.leaving {
+        s.near.depart(&c.id, Instant::now());
         return Ok(Json(json!({ "ok": true })));
     }
-    let can = body.can.into_iter().filter_map(|w| serde_json::from_value(w).ok()).collect();
-    let screen = body.screen.filter(|m| Mode { width: m.width, height: m.height, refresh: m.refresh }.validate().is_ok());
-    let kind = clean(body.device.kind.as_deref().unwrap_or("other"));
-    let turn = s.near.arrive(Arrival { key: key.clone(), user, name, kind, screen, can }, Instant::now());
-    Ok(Json(wait(&s, Some((&key, turn)), body.tag.as_deref(), body.list).await))
+    if let Some(secret) = &hello.session {
+        s.activity.prove_live(&c.proved.user, secret, &c.proved.key);
+    }
+    let (name, shared) = known(&s, &c.proved, &hello.device.name);
+    let can = hello.can.into_iter().filter_map(|w| serde_json::from_value(w).ok()).collect();
+    let screen = hello.screen.filter(|m| Mode { width: m.width, height: m.height, refresh: m.refresh }.validate().is_ok());
+    let kind = clean(hello.device.kind.as_deref().unwrap_or("other"));
+    let party = Party { id: c.id.clone(), user: c.proved.user, entry: c.proved.entry, away: c.away };
+    let turn = s.near.arrive(Arrival { party, name, code: c.proved.code, shared, kind, screen, can }, Instant::now());
+    Ok(Json(wait(&s, Some((&c.id, turn)), hello.tag.as_deref(), hello.list).await))
 }
 
 /// Attend une nouvelle pour cet appareil (ou pour l'ordinateur, `None`).
@@ -128,8 +201,8 @@ async fn wait(s: &AppState, who: Option<(&str, u64)>, tag: Option<&str>, list: b
         tokio::pin!(changed);
         changed.as_mut().enable();
         let news = s.near.news(who.map(|w| w.0), &offered(s), list, Instant::now());
-        // Une attente plus récente du même appareil a pris la place.
-        let replaced = who.is_some_and(|(key, turn)| !s.near.current(key, turn));
+        // Une attente plus récente du même appareil a pris la place, ou il n'a plus accès.
+        let replaced = who.is_some_and(|(id, turn)| !s.near.current(id, turn));
         if replaced || news["tag"].as_str() != tag || tokio::time::timeout_at(deadline, changed).await.is_err() {
             return news;
         }
@@ -138,9 +211,6 @@ async fn wait(s: &AppState, who: Option<(&str, u64)>, tag: Option<&str>, list: b
 
 #[derive(Deserialize)]
 pub struct AskBody {
-    /// L'appareil qui demande (absent depuis l'ordinateur).
-    #[serde(default)]
-    device: Option<DeviceInfo>,
     /// L'appareil visé, tel que la liste le nomme ; absent : soi-même.
     #[serde(default)]
     to: Option<String>,
@@ -151,7 +221,7 @@ pub struct AskBody {
     window: Option<String>,
 }
 
-fn ask_for(s: &AppState, from: Asker, to: Option<String>, body: AskBody) -> NearResult<Json<Value>> {
+async fn ask_for(s: &AppState, from: Option<String>, body: AskBody) -> NearResult<Json<Value>> {
     if let Some(name) = s.lend.borrower() {
         return Err(Refusal::new(StatusCode::CONFLICT, "lent", Msg::new("lend.inUse").with("name", name)));
     }
@@ -159,68 +229,60 @@ fn ask_for(s: &AppState, from: Asker, to: Option<String>, body: AskBody) -> Near
     if !offered(s).contains(&needs) {
         return Err(refusal(No::Unable));
     }
-    // Envoyer sa session demande d'en avoir une ; la reprendre, que l'autre l'ait.
-    let live = s.activity.live().filter(|l| !l.end_requested).map(|l| l.device_id);
-    let holder = match (body.what, &from) {
-        (What::Session, Asker::Device { key, .. }) => Some(key.clone()),
-        (What::Session, Asker::Here) => return Err(refusal(No::Unable)),
-        (What::Bring, _) => to.clone(),
-        _ => None,
-    };
-    if holder.is_some() && holder != live {
-        return Err(Refusal::new(StatusCode::CONFLICT, "no_session", Msg::new("near.noSession")));
+    // Personne ne verrait l'avis, et le bureau est derrière l'écran verrouillé.
+    if body.what == What::Screen && locked().await {
+        let name = crate::system::computer_name().unwrap_or_default();
+        return Err(Refusal::new(StatusCode::LOCKED, "locked", Msg::new("near.locked").with("name", name)));
     }
-    let to = to.ok_or_else(|| refusal(No::NotThere))?;
     let window = body.window.map(|w| clean(&w)).filter(|w| !w.is_empty());
     if (body.what == What::Window) != window.is_some() {
         return Err(refusal(No::Unable));
     }
-    let wish = Wish { what: body.what, from, to, place: body.place.unwrap_or(Place::Right), window };
-    s.near.ask(wish, Instant::now()).map(Json).map_err(refusal)
+    let wish = Wish { what: body.what, from, to: body.to, place: body.place.unwrap_or(Place::Right), window };
+    s.near.ask(wish, &holder(s), Instant::now()).map(Json).map_err(refusal)
 }
 
 /// `POST /api/stream/near/asks` : une demande à un autre appareil, ou se
-/// proposer soi-même (sans `to`).
-pub async fn ask(State(s): State<AppState>, headers: HeaderMap, Json(body): Json<AskBody>) -> NearResult<Json<Value>> {
-    let (key, name, _) = device(&s, &headers, body.device.as_ref())?;
-    let to = body.to.clone().unwrap_or_else(|| key.clone());
-    ask_for(&s, Asker::Device { key, name }, Some(to), body)
+/// proposer soi-même comme écran (sans `to`).
+pub async fn ask(State(s): State<AppState>, method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap, via: Option<axum::Extension<Via>>, body: Bytes) -> NearResult<Json<Value>> {
+    let req = Request { method, uri, headers, via, body };
+    let c = req.caller(&s)?;
+    ask_for(&s, Some(c.id), req.read()?).await
+}
+
+async fn locked() -> bool {
+    use crate::lend_sys::{SessionState, session_state};
+    // Les essais ne dépendent pas de l'écran de la machine.
+    !cfg!(test) && tokio::task::spawn_blocking(session_state).await.is_ok_and(|st| st == SessionState::Locked)
 }
 
 #[derive(Deserialize, Default)]
-pub struct WhoBody {
+struct ReplyBody {
+    /// Toujours accepter.
     #[serde(default)]
-    device_id: Option<String>,
+    keep: bool,
+    /// Ne plus demander.
+    #[serde(default)]
+    never: bool,
 }
 
-/// L'appareil d'après `device_id` seul (réponses, arrêts).
-fn named(s: &AppState, headers: &HeaderMap, body: &WhoBody) -> ApiResult<String> {
-    crate::consoles::holder(s, headers)?;
-    let user = stream_user(s, headers)?;
-    let id = body.device_id.clone().unwrap_or_else(|| activity::identity(None, &user).0);
-    Ok(rights::device_key(s, &user, &id))
-}
-
-/// `POST /api/stream/near/asks/{id}/{action}` : `accept`, `refuse` (l'appareil
-/// visé), `stop` (celui qui a demandé, ou celui qui reçoit).
-pub async fn act(State(s): State<AppState>, headers: HeaderMap, Path((id, action)): Path<(String, String)>, body: Option<Json<WhoBody>>) -> NearResult<Json<Value>> {
-    let key = named(&s, &headers, &body.map(|b| b.0).unwrap_or_default())?;
+/// `POST /api/stream/near/asks/{id}/{action}` : `accept`, `refuse` (un appareil
+/// à qui l'on demande), `stop` (ceux que la demande concerne).
+pub async fn act(State(s): State<AppState>, Path((id, action)): Path<(String, String)>, method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap, via: Option<axum::Extension<Via>>, body: Bytes) -> NearResult<Json<Value>> {
+    let req = Request { method, uri, headers, via, body };
+    let c = req.caller(&s)?;
+    let how: ReplyBody = req.read()?;
     let now = Instant::now();
-    match action.as_str() {
-        "accept" | "refuse" => s.near.answer(&id, &key, action == "accept", now).map(Json).map_err(refusal),
-        "stop" => s.near.stop(&id, Some(&key), now).map(|_| Json(json!({ "ok": true }))).ok_or_else(|| refusal(No::Unknown)),
-        _ => Err(refusal(No::Unknown)),
-    }
+    let reply = match action.as_str() {
+        "accept" if how.keep => Reply::Always,
+        "accept" => Reply::Once,
+        "refuse" if how.never => Reply::Never,
+        "refuse" => Reply::No,
+        "stop" => return s.near.stop(&id, Some(&c.id), now).map(|_| Json(json!({ "ok": true }))).ok_or_else(|| refusal(No::Unknown)),
+        _ => return Err(refusal(No::Unknown)),
+    };
+    s.near.answer(&id, &c.id, reply, now_secs(), now).map(Json).map_err(refusal)
 }
-
-/// Ce que la Station montre à un appareil en ce moment.
-struct Serving {
-    ask: Ask,
-    /// L'écran chez Kyber.
-    display: u32,
-}
-
-static SERVING: Mutex<Vec<Serving>> = Mutex::new(Vec::new());
 
 fn kyber_user(ask: &str) -> String {
     format!("kn-near-{ask}")
@@ -234,22 +296,31 @@ fn kyber_token(s: &AppState, ask: &str, display: u32) -> Option<String> {
     Some(crate::kyber_proxy::jwt_with(&secret, &kyber_user(ask), TOKEN_LIFETIME, claims))
 }
 
+/// Cet appareil a-t-il encore accès à l'ordinateur ? Relu à l'échange et à
+/// chaque signe de vie ; un retrait, lui, coupe tout de suite ([`cut`]).
+fn still(s: &AppState, p: &Party) -> bool {
+    match &p.entry {
+        Some(id) => s.accounts.entry(id).is_some_and(|e| !s.accounts.is_blocked(&e.account, &e.device)),
+        None => s.kyber.login_hash(&p.user).is_some(),
+    }
+}
+
 #[derive(Deserialize)]
-pub struct OpenBody {
-    #[serde(default)]
-    device_id: Option<String>,
+struct OpenBody {
     #[serde(default)]
     ticket: String,
 }
 
 /// `POST /api/stream/near/open` : le jeton, une fois, contre l'image.
-pub async fn open(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<Via>>, Json(body): Json<OpenBody>) -> NearResult<Json<Value>> {
-    let key = named(&s, &headers, &WhoBody { device_id: body.device_id })?;
-    let (ask, who) = s.near.redeem(&body.ticket, &key, Instant::now()).map_err(refusal)?;
+pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap, via: Option<axum::Extension<Via>>, body: Bytes) -> NearResult<Json<Value>> {
+    let req = Request { method, uri, headers, via, body };
+    let c = req.caller(&s)?;
+    let given: OpenBody = req.read()?;
+    let (ask, who) = s.near.redeem(&given.ticket, &c.id, &holder(&s), |p| still(&s, p), Instant::now()).map_err(refusal)?;
     let opened = match ask.what {
         What::Screen => open_screen(&s, &ask, &who).await,
-        // Pas encore proposés (`near::Near::offer`).
-        What::Session | What::Bring | What::Window => Err(refusal(No::Unable)),
+        // Pas encore proposés ([`crate::near::Near::offer`]).
+        What::Session | What::Bring | What::Live | What::Window => Err(refusal(No::Unable)),
     };
     let (display, mode) = match opened {
         Ok(d) => d,
@@ -258,7 +329,7 @@ pub async fn open(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
             return Err(e);
         }
     };
-    SERVING.lock().unwrap().push(Serving { ask: ask.clone(), display });
+    s.near.serving.lock().unwrap().push((ask.clone(), display));
     if ask.what == What::Screen {
         s.near.placed(&ask.id, display, ask.place);
     }
@@ -270,8 +341,8 @@ pub async fn open(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
         s.near.end(&ask.id, End::Failed, Instant::now());
         return Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "failed", Msg::new("near.failed")));
     };
-    if let Some(axum::Extension(via)) = &via {
-        s.relay.grant_guest(via, &kyber_user(&ask.id));
+    if let Some(axum::Extension(via)) = &req.via {
+        s.relay.grant_near(via, &kyber_user(&ask.id), &c.proved.user);
     }
     Ok(Json(json!({
         "near": ask.id,
@@ -287,7 +358,7 @@ pub async fn open(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
         },
         "display": { "id": display, "width": mode.width, "height": mode.height, "refresh": mode.refresh, "hdr": false },
         "beat": BEAT_SECONDS,
-        "relay": via.is_some(),
+        "relay": req.via.is_some(),
     })))
 }
 
@@ -295,7 +366,7 @@ pub async fn open(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
 async fn open_screen(s: &AppState, ask: &Ask, who: &Arrival) -> NearResult<(u32, Mode)> {
     let size = who.screen.ok_or_else(|| refusal(No::Unable))?;
     let mode = Mode { width: size.width, height: size.height, refresh: size.refresh };
-    let wanted = extra::Ask::new(mode, ask.place == Place::Left, &who.name, &who.key);
+    let wanted = extra::Ask::new(mode, ask.place == Place::Left, &who.name, &who.party.id);
     let d = s.display.clone();
     let made = blocking(move || d.extend(&wanted)).await.map_err(|e: ApiError| Refusal::from(e).code("failed"))?;
     s.activity.event("info", Msg::new("events.extraScreen").with("name", who.name.as_str()));
@@ -309,9 +380,7 @@ async fn open_screen(s: &AppState, ask: &Ask, who: &Arrival) -> NearResult<(u32,
 }
 
 #[derive(Deserialize)]
-pub struct BeatBody {
-    #[serde(default)]
-    device_id: Option<String>,
+struct BeatBody {
     #[serde(default)]
     near: String,
     #[serde(default)]
@@ -319,41 +388,54 @@ pub struct BeatBody {
 }
 
 /// `POST /api/stream/near/beat` : jeton de Kyber renouvelé, ou la fin.
-pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<Via>>, Json(body): Json<BeatBody>) -> NearResult<Json<Value>> {
-    let key = named(&s, &headers, &WhoBody { device_id: body.device_id })?;
-    match s.near.beat(&body.near, &key, &body.secret, Instant::now()) {
+pub async fn beat(State(s): State<AppState>, method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap, via: Option<axum::Extension<Via>>, body: Bytes) -> NearResult<Json<Value>> {
+    let req = Request { method, uri, headers, via, body };
+    let c = req.caller(&s)?;
+    let b: BeatBody = req.read()?;
+    if !s.near.allowed(&b.near, |p| still(&s, p)) {
+        s.near.end(&b.near, End::Stopped, Instant::now());
+    }
+    match s.near.beat(&b.near, &c.id, &b.secret, Instant::now()) {
         Ok(()) => {}
         Err(Some(why)) => return Ok(Json(json!({ "end": why }))),
         Err(None) => return Err(refusal(No::Unknown)),
     }
-    let display = SERVING.lock().unwrap().iter().find(|x| x.ask.id == body.near).map(|x| x.display);
-    if let Some(axum::Extension(via)) = &via {
-        s.relay.grant_guest(via, &kyber_user(&body.near));
+    let display = s.near.serving.lock().unwrap().iter().find(|x| x.0.id == b.near).map(|x| x.1);
+    if let Some(axum::Extension(via)) = &req.via {
+        s.relay.grant_near(via, &kyber_user(&b.near), &c.proved.user);
     }
-    let token = display.and_then(|d| kyber_token(&s, &body.near, d));
+    let token = display.and_then(|d| kyber_token(&s, &b.near, d));
     Ok(Json(json!({ "token": token, "expires": TOKEN_LIFETIME, "end": null })))
 }
 
-/// Ce qui n'est plus ouvert se ferme : Kyber d'abord, puis l'écran. Et un
-/// écran que le système a perdu finit sa demande.
+/// Ce qui n'est plus ouvert se ferme : le relais et Kyber d'abord, puis
+/// l'écran. Et un écran que le système a perdu finit sa demande.
 async fn settle(s: &AppState) {
-    let gone: Vec<Serving> = {
-        let mut serving = SERVING.lock().unwrap();
-        let (open, gone) = serving.drain(..).partition(|x| s.near.is_open(&x.ask.id));
+    let gone: Vec<(Ask, u32)> = {
+        let mut serving = s.near.serving.lock().unwrap();
+        let (open, gone) = serving.drain(..).partition(|x| s.near.is_open(&x.0.id));
         *serving = open;
         gone
     };
-    for x in &gone {
-        let user = kyber_user(&x.ask.id);
-        let body = json!({ "user": user, "ban_seconds": TOKEN_LIFETIME + 10 });
-        if let Err(e) = crate::kyber_proxy::kyber_call(s, Method::POST, "/kybernow/close", Some(body)).await {
-            tracing::warn!("appareils proches : image non coupée : {e:#}");
-        }
-        s.relay.revoke_guest(&user);
+    for (ask, _) in &gone {
+        let user = kyber_user(&ask.id);
+        s.relay.revoke_near(&user);
+        // Hors de l'attente : un Kyber muet ne retient pas le retrait de l'écran.
+        let s = s.clone();
+        tokio::spawn(async move {
+            let body = json!({ "user": user, "ban_seconds": TOKEN_LIFETIME + 10 });
+            for pause in [1, 3, 10, 30, 0] {
+                match crate::kyber_proxy::kyber_call(&s, Method::POST, "/kybernow/close", Some(body.clone())).await {
+                    Ok(_) => return,
+                    Err(e) => tracing::warn!("appareils proches : image pas encore coupée : {e:#}"),
+                }
+                tokio::time::sleep(Duration::from_secs(pause)).await;
+            }
+        });
     }
-    let screen = SERVING.lock().unwrap().iter().find(|x| x.ask.what == What::Screen).map(|x| x.ask.id.clone());
+    let screen = s.near.serving.lock().unwrap().iter().find(|x| x.0.what == What::Screen).map(|x| x.0.id.clone());
     match screen {
-        None if gone.iter().any(|x| x.ask.what == What::Screen) => {
+        None if gone.iter().any(|x| x.0.what == What::Screen) => {
             let d = s.display.clone();
             let _ = tokio::task::spawn_blocking(move || d.retract("plus personne ne s'en sert")).await;
         }
@@ -362,6 +444,56 @@ async fn settle(s: &AppState) {
         }
         _ => {}
     }
+}
+
+/// Une session commence. Sous Windows et Linux, elle prend les écrans
+/// virtuels ; sur Mac, l'écran en plus reste s'il vient d'elle. Sinon, son
+/// appareil l'annonce et se referme ; sans réponse, il est retiré quand même.
+pub async fn make_room(s: &AppState, user: &str, takes_screens: bool) {
+    let alone = takes_screens && s.display.extends_alone();
+    let leaving = s.near.ask_to_leave(|p| !alone && p.user == user, Instant::now());
+    if leaving.is_empty() {
+        return;
+    }
+    let deadline = tokio::time::Instant::now() + LEAVE_WAIT;
+    while leaving.iter().any(|id| s.near.is_open(id)) {
+        let changed = s.near.changed();
+        tokio::pin!(changed);
+        changed.as_mut().enable();
+        if !leaving.iter().any(|id| s.near.is_open(id)) || tokio::time::timeout_at(deadline, changed).await.is_err() {
+            break;
+        }
+    }
+    for id in &leaving {
+        s.near.end(id, End::Session, Instant::now());
+    }
+    settle(s).await;
+}
+
+/// `GET /api/stream/near/consents` : les accords où est cet appareil.
+pub async fn consents(State(s): State<AppState>, method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap, via: Option<axum::Extension<Via>>, body: Bytes) -> NearResult<Json<Value>> {
+    let c = Request { method, uri, headers, via, body }.caller(&s)?;
+    Ok(Json(json!({ "consents": s.near.consents(Some(&c.id)) })))
+}
+
+/// `DELETE /api/stream/near/consents/{id}` : l'un des deux le retire.
+pub async fn revoke(State(s): State<AppState>, Path(id): Path<String>, method: Method, OriginalUri(uri): OriginalUri, headers: HeaderMap, via: Option<axum::Extension<Via>>, body: Bytes) -> NearResult<Json<Value>> {
+    let c = Request { method, uri, headers, via, body }.caller(&s)?;
+    revoked(&s, &id, Some(&c.id))
+}
+
+fn revoked(s: &AppState, id: &str, me: Option<&str>) -> NearResult<Json<Value>> {
+    if s.near.revoke(id, me, Instant::now()) { Ok(Json(json!({ "ok": true }))) } else { Err(refusal(No::Unknown)) }
+}
+
+/// `GET /api/near/consents` : tous, pour Admin.
+pub async fn all_consents(State(s): State<AppState>) -> Json<Value> {
+    Json(json!({ "consents": s.near.consents(None) }))
+}
+
+/// `DELETE /api/near/consents/{id}`
+pub async fn admin_revoke(State(s): State<AppState>, Path(id): Path<String>) -> NearResult<Json<Value>> {
+    revoked(&s, &id, None)
 }
 
 #[derive(Deserialize, Default)]
@@ -377,17 +509,36 @@ pub async fn local_near(State(s): State<AppState>, ConnectInfo(peer): ConnectInf
     Ok(Json(wait(&s, None, tag.as_deref(), true).await))
 }
 
-/// `POST /api/local/near/asks`
+/// `POST /api/local/near/asks` : par la personne devant l'ordinateur, pas par
+/// qui en tient le clavier de loin.
 pub async fn local_ask(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Json(body): Json<AskBody>) -> NearResult<Json<Value>> {
     local_only(&s, peer, &headers)?;
-    let to = body.to.clone();
-    ask_for(&s, Asker::Here, to, body)
+    crate::rights::at_the_desk(&s, crate::rights::Doubt::Refuse).await.map_err(|msg| Refusal::new(StatusCode::FORBIDDEN, "at_a_distance", msg))?;
+    ask_for(&s, None, body).await
 }
 
-/// `DELETE /api/local/near/asks/{id}` : annuler, ou retirer l'écran.
+/// `DELETE /api/local/near/asks/{id}` : annuler, ou retirer l'écran. Toujours possible.
 pub async fn local_stop(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, headers: HeaderMap, Path(id): Path<String>) -> NearResult<Json<Value>> {
     local_only(&s, peer, &headers)?;
     s.near.stop(&id, None, Instant::now()).map(|_| Json(json!({ "ok": true }))).ok_or_else(|| refusal(No::Unknown))
+}
+
+/// Un accès retiré ([`crate::cut::access`]) : demandes, jetons et ce qui était
+/// ouvert finissent tout de suite. Un appareil retiré ou bloqué perd aussi ses
+/// accords ; un prêt, un droit baissé ou un relais coupé les laissent.
+pub fn cut(s: &AppState, who: &Who, why: Why) {
+    let theirs = |p: &Party| match who {
+        Who::Account(user) => p.user == *user,
+        Who::Entry(id) => p.entry.as_deref() == Some(id),
+        Who::KyberNow => p.user.starts_with(KYBER_USER),
+        Who::Relay | Who::Away => p.away,
+        Who::Everyone => true,
+    };
+    let forget = matches!(why, Why::Removed | Why::Blocked | Why::Detached) && !matches!(who, Who::Everyone | Who::Relay | Who::Away);
+    let ended = s.near.cut(theirs, forget, Instant::now());
+    if ended > 0 {
+        tracing::info!("appareils proches : {ended} demande(s) arrêtée(s) ({why:?})");
+    }
 }
 
 /// Ce que le temps finit (demandes sans réponse, appareils partis), et ce qui
@@ -400,154 +551,12 @@ pub fn supervise(s: AppState) {
         loop {
             let _ = tokio::time::timeout(Duration::from_secs(1), s.near.changed()).await;
             s.near.tick(Instant::now());
+            s.near.follow(&holder(&s), Instant::now());
             settle(&s).await;
         }
     });
 }
 
 #[cfg(test)]
-mod tests {
-    use axum::http::Method;
-
-    use super::*;
-    use crate::rights_tests::{Path as Way, basic, call, station};
-
-    /// Les demandes ouvertes sont communes au processus : un essai à la fois.
-    static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-    #[tokio::test]
-    async fn un_ipad_devient_un_ecran_puis_s_arrete() {
-        let _alone = ALONE.lock().await;
-        let st = station();
-        let s = &st.s;
-        s.near.offer(vec![What::Screen]);
-        let added = basic("added");
-        call(s, Way::Lan, &Method::POST, "/api/stream/near", &added, &body("id-added", "iPad", "")).await;
-        let me = r#"{"device":{"id":"id-added","name":"iPad"},"what":"screen","place":"left"}"#;
-        let (_, own) = call(s, Way::Lan, &Method::POST, "/api/stream/near/asks", &added, me).await;
-        let open = format!(r#"{{"device_id":"id-added","ticket":{}}}"#, own["ticket"]);
-        let (code, _) = call(s, Way::Lan, &Method::POST, "/api/stream/near/open", &basic("trusted"), &open.replace("id-added", "id-trusted")).await;
-        assert_eq!(code, StatusCode::NOT_FOUND, "le jeton d'un autre");
-        let (code, v) = call(s, Way::Lan, &Method::POST, "/api/stream/near/open", &added, &open).await;
-        assert_eq!((code, v["display"]["width"].as_u64(), v["place"].as_str()), (StatusCode::OK, Some(2752), Some("left")), "{v}");
-        assert!(s.display.extra().is_some_and(|e| u64::from(e.display_id()) == v["display"]["id"].as_u64().unwrap()));
-        let claims = v["kyber"]["token"].as_str().unwrap().split('.').nth(1).unwrap();
-        let claims = base64::Engine::decode(&base64::engine::general_purpose::URL_SAFE_NO_PAD, claims).unwrap();
-        let claims: Value = serde_json::from_slice(&claims).unwrap();
-        assert_eq!((claims["kn_role"].as_str(), &claims["kn_display"]), (Some("kbm"), &v["display"]["id"]));
-        let beat = format!(r#"{{"device_id":"id-added","near":{},"secret":{}}}"#, v["near"], v["secret"]);
-        let (_, b) = call(s, Way::Lan, &Method::POST, "/api/stream/near/beat", &added, &beat).await;
-        assert!(b["token"].is_string() && b["end"].is_null(), "{b}");
-        settle(s).await;
-        assert!(s.display.extra().is_some());
-        let news = s.near.news(Some("autre"), &[], false, Instant::now());
-        assert_eq!(news["extra"], json!({ "display": v["display"]["id"], "place": "left" }), "un appareil en session sait où pousser le pointeur");
-        let stop = format!("/api/stream/near/asks/{}/stop", v["near"].as_str().unwrap());
-        call(s, Way::Lan, &Method::POST, &stop, &added, r#"{"device_id":"id-added"}"#).await;
-        settle(s).await;
-        assert!(s.display.extra().is_none(), "l'écran s'en va avec lui");
-        assert!(s.near.news(Some("autre"), &[], false, Instant::now())["extra"].is_null());
-        let (_, b) = call(s, Way::Lan, &Method::POST, "/api/stream/near/beat", &added, &beat).await;
-        assert_eq!(b["end"], "cancelled");
-    }
-
-    /// L'écran perdu (une session l'a pris, l'ordinateur l'a retiré) le dit à l'appareil.
-    #[tokio::test]
-    async fn un_ecran_perdu_finit_la_demande() {
-        let _alone = ALONE.lock().await;
-        let st = station();
-        let s = &st.s;
-        s.near.offer(vec![What::Screen]);
-        let added = basic("added");
-        call(s, Way::Lan, &Method::POST, "/api/stream/near", &added, &body("id-added", "iPad", "")).await;
-        let (_, own) = call(s, Way::Lan, &Method::POST, "/api/stream/near/asks", &added, r#"{"device":{"id":"id-added","name":"iPad"},"what":"screen"}"#).await;
-        let open = format!(r#"{{"device_id":"id-added","ticket":{}}}"#, own["ticket"]);
-        let (_, v) = call(s, Way::Lan, &Method::POST, "/api/stream/near/open", &added, &open).await;
-        s.display.retract("essai");
-        settle(s).await;
-        let beat = format!(r#"{{"device_id":"id-added","near":{},"secret":{}}}"#, v["near"], v["secret"]);
-        let (_, b) = call(s, Way::Lan, &Method::POST, "/api/stream/near/beat", &added, &beat).await;
-        assert_eq!(b["end"], "stopped", "{b}");
-        settle(s).await;
-    }
-
-    const SCREEN: &str = r#""screen":{"width":2752,"height":2064,"refresh":120},"can":["screen","session","hologramme"]"#;
-
-    fn body(id: &str, name: &str, more: &str) -> String {
-        format!(r#"{{"device":{{"id":"{id}","name":"{name}","kind":"tablet"}},{SCREEN}{more}}}"#)
-    }
-
-    #[tokio::test]
-    async fn se_presenter_demander_repondre() {
-        let st = station();
-        let s = &st.s;
-        s.near.offer(vec![What::Screen]);
-        let near = "/api/stream/near";
-        let (code, first) = call(s, Way::Lan, &Method::POST, near, &basic("added"), &body("id-added", "iPad", "")).await;
-        assert_eq!((code, &first["ask"]), (StatusCode::OK, &Value::Null), "{first}");
-        // L'autre appareil le voit, par le relais aussi.
-        let (_, seen) = call(s, Way::Tunnel, &Method::POST, near, &basic("trusted"), &body("id-trusted", "Mac", r#","list":true"#)).await;
-        assert_eq!((seen["devices"][0]["name"].as_str(), &seen["devices"][0]["can"]), (Some("iPad"), &json!(["screen"])), "{seen}");
-        // L'attente de l'iPad répond dès que la demande arrive.
-        let tag = format!(r#","tag":{}"#, first["tag"]);
-        let waiting = body("id-added", "iPad", &tag);
-        let headers = basic("added");
-        let hold = call(s, Way::Lan, &Method::POST, near, &headers, &waiting);
-        let ask = async {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            let to = seen["devices"][0]["id"].as_str().unwrap();
-            let b = format!(r#"{{"device":{{"id":"id-trusted","name":"Mac"}},"to":"{to}","what":"screen","place":"left"}}"#);
-            call(s, Way::Lan, &Method::POST, "/api/stream/near/asks", &basic("trusted"), &b).await
-        };
-        let started = Instant::now();
-        let ((_, news), (code, asked)) = tokio::join!(hold, ask);
-        assert!(started.elapsed() < Duration::from_secs(3), "sans attendre la fin");
-        assert_eq!((code, news["ask"]["from"]["name"].as_str(), news["ask"]["place"].as_str()), (StatusCode::OK, Some("Mac"), Some("left")), "{news} {asked}");
-        let uri = format!("/api/stream/near/asks/{}/accept", asked["id"].as_str().unwrap());
-        let (code, v) = call(s, Way::Lan, &Method::POST, &uri, &basic("trusted"), r#"{"device_id":"id-trusted"}"#).await;
-        assert_eq!((code, v["code"].as_str()), (StatusCode::NOT_FOUND, Some("unknown")), "on ne répond pas à sa propre demande");
-        let (code, yes) = call(s, Way::Lan, &Method::POST, &uri, &basic("added"), r#"{"device_id":"id-added"}"#).await;
-        assert_eq!((code, yes["ticket"].as_str().map(str::len)), (StatusCode::OK, Some(64)), "{yes}");
-    }
-
-    /// L'identifiant annoncé ne suffit pas : c'est le compte qui compte.
-    #[tokio::test]
-    async fn on_ne_repond_pas_a_la_place_d_un_autre() {
-        let st = station();
-        let s = &st.s;
-        s.near.offer(vec![What::Screen]);
-        call(s, Way::Lan, &Method::POST, "/api/stream/near", &basic("added"), &body("id-added", "iPad", "")).await;
-        let asked = s.near.ask(Wish { what: What::Screen, from: Asker::Here, to: "id-added".into(), place: Place::Right, window: None }, Instant::now()).unwrap();
-        let uri = format!("/api/stream/near/asks/{}/accept", asked["id"].as_str().unwrap());
-        let (code, _) = call(s, Way::Lan, &Method::POST, &uri, &basic("trusted"), r#"{"device_id":"id-added"}"#).await;
-        assert_eq!(code, StatusCode::NOT_FOUND);
-    }
-
-    #[tokio::test]
-    async fn rien_quand_l_ordinateur_ne_sait_pas_ou_sans_session() {
-        let st = station();
-        let s = &st.s;
-        assert_eq!(info(s), Value::Null);
-        call(s, Way::Lan, &Method::POST, "/api/stream/near", &basic("added"), &body("id-added", "iPad", "")).await;
-        let ask = |what: &str| format!(r#"{{"device":{{"id":"id-trusted","name":"Mac"}},"to":"id-added","what":"{what}"}}"#);
-        let asks = "/api/stream/near/asks";
-        let (_, v) = call(s, Way::Lan, &Method::POST, asks, &basic("trusted"), &ask("screen")).await;
-        assert_eq!(v["code"], "unable");
-        s.near.offer(vec![What::Screen, What::Session]);
-        assert_eq!(info(s), json!({ "can": ["screen", "session"] }));
-        let (_, v) = call(s, Way::Lan, &Method::POST, asks, &basic("trusted"), &ask("session")).await;
-        assert_eq!(v["code"], "no_session", "il n'y a rien à envoyer");
-        let (_, v) = call(s, Way::Lan, &Method::POST, asks, &basic("trusted"), &ask("bring")).await;
-        assert_eq!(v["code"], "no_session");
-    }
-
-    #[tokio::test]
-    async fn partir_se_dit() {
-        let st = station();
-        let s = &st.s;
-        s.near.offer(vec![What::Screen]);
-        call(s, Way::Lan, &Method::POST, "/api/stream/near", &basic("added"), &body("id-added", "iPad", "")).await;
-        call(s, Way::Lan, &Method::POST, "/api/stream/near", &basic("added"), &body("id-added", "iPad", r#","leaving":true"#)).await;
-        assert_eq!(s.near.news(None, &[What::Screen], true, Instant::now())["devices"], json!([]));
-    }
-}
+#[path = "near_api_tests.rs"]
+mod tests;

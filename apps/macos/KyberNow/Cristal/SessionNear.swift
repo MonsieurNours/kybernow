@@ -64,13 +64,13 @@ struct AddDisplayPanel: View {
                 KNIcon(d.icon, side: 24, color: kn.textSecond)
                 KNText(d.name, .custom(15, weight: 600, leading: 1.25), color: d.busy ? SessionInk.quiet : kn.text, maxLines: 1)
                 Spacer(minLength: 0)
-                KNIcon(.suite, side: 16, color: SessionInk.quiet)
+                if d.busy { KNText(Near.word("busy"), .custom(13.8), color: SessionInk.quiet, maxLines: 1).fixedSize() } else { KNIcon(.suite, side: 16, color: SessionInk.quiet) }
             }
             .padding(.horizontal, 9).frame(maxWidth: .infinity, minHeight: 52)
             .background(s.hover ? SessionInk.soft : .clear, in: RoundedRectangle(cornerRadius: 7))
         }
         .disabled(d.busy)
-        .accessibilityLabel(Text(verbatim: d.name))
+        .accessibilityLabel(Text(verbatim: d.busy ? "\(d.name), \(Near.word("busy"))" : d.name))
     }
 
     private func waiting(_ d: AddDisplayFacts.Device) -> some View {
@@ -95,12 +95,10 @@ enum NearText {
 
 /// Ce que l'appareil en session apprend des autres, sans que l'image soit couverte.
 enum NearNotice {
-    /// Un autre appareil veut devenir un écran de cet ordinateur : c'est à qui s'en sert de le dire.
-    /// `code` : quand le nom ne suffit pas à le reconnaître.
-    static func adds(_ id: String, device: String, code: String? = nil, computer: String, answer: @escaping (Bool) -> Void) -> NoticeFacts {
-        let who = code.map { "\(device) (\($0))" } ?? device
-        return NoticeFacts(id: "near." + id, icon: .ecranplus, title: Near.word("adds_title", ["device": who]), text: Near.word("adds_text", ["computer": computer]),
-                           actions: [NoticeAction("no", t("common.decline")) { answer(false) }, NoticeAction("yes", t("common.accept"), primary: true) { answer(true) }])
+    /// Une demande à cet ordinateur : c'est à qui s'en sert d'y répondre.
+    static func asks(_ r: NearRequest, answer: @escaping (Bool) -> Void) -> NoticeFacts {
+        NoticeFacts(id: "near." + r.id, icon: r.what == .screen ? .ecranplus : .suite, title: r.title, text: r.text,
+                    actions: [NoticeAction("no", t("common.decline")) { answer(false) }, NoticeAction("yes", t("common.accept"), primary: true) { answer(true) }])
     }
     /// La session passe à un autre appareil : elle reste ici jusqu'à sa première image.
     static func moves(to device: String, cancel: @escaping () -> Void) -> NoticeFacts {
@@ -136,7 +134,13 @@ extension SessionController {
     private var computerID: String { host.id.uuidString }
 
     /// « Ajouter un écran » a sa place : cet ordinateur sait le faire.
-    var canAddDisplay: Bool { !isVisitor && desk.able(host) }
+    var canAddDisplay: Bool { !isVisitor && desk.able(host, during: true) }
+
+    /// Un autre appareil demande quelque chose à l'ordinateur de cette session.
+    var nearNotice: NoticeFacts? {
+        guard !isVisitor, let r = desk.center.request, r.computerID == computerID else { return nil }
+        return NearNotice.asks(r) { [weak self] yes in self?.desk.center.answer(yes ? .once : .no) }
+    }
 
     /// L'écran en plus de cette session, ou la demande en cours.
     var addedDisplay: NearAsk? { desk.center.asked[computerID]?.last { $0.what == .screen && $0.stage != .ended } }
@@ -144,7 +148,7 @@ extension SessionController {
     var addDisplayFacts: AddDisplayFacts {
         let center = desk.center, mine = center.asked[computerID]?.last { $0.what == .screen }
         let devices = (center.devices[computerID] ?? []).filter { $0.can.contains(.screen) }.map {
-            AddDisplayFacts.Device(id: $0.id, name: $0.name, icon: AddDisplayFacts.icon($0.kind), busy: $0.busy)
+            AddDisplayFacts.Device(id: $0.id, name: $0.label, icon: AddDisplayFacts.icon($0.kind), busy: $0.busy)
         }
         var facts = AddDisplayFacts(computer: host.name, devices: devices, place: addPlace)
         if let mine, mine.stage == .waiting || mine.stage == .accepted {

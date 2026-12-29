@@ -268,6 +268,7 @@ final class SessionController: NSObject, ObservableObject {
     /// « Ajouter un écran » a pris la place du panneau de l'ordinateur.
     @Published var addingDisplay = false
     @Published var addPlace = NearPlace.right
+    @Published private(set) var withdrawing = false
     /// Une demande est partie d'ici : son échec se dit.
     @Published var asking = false
     /// L'emprunt avant la session : « Préparation de l'ordinateur », « En attente de {hôte}… ».
@@ -776,6 +777,14 @@ final class SessionController: NSObject, ObservableObject {
         panel = nil
         panelRect = .zero
         window?.makeFirstResponder(streamView)
+    }
+
+    /// Une session commence sur l'ordinateur dont ce Mac est un écran : le mot se
+    /// lit, puis l'image se referme. La Station attend une seconde et demie.
+    func withdraw() {
+        guard near != nil, !withdrawing else { return }
+        withdrawing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
     }
 
     /// L'ordinateur a un écran de plus, ou n'en a plus (Near.swift) : le pointeur

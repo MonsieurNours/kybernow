@@ -57,7 +57,7 @@ struct SessionChrome: View {
             // La barre de la 0.90 : montée pendant sa fermeture, absente ensuite.
             // Un écran de plus n'a pas de barre : un mot, et « Arrêter ».
             if let near = session.near {
-                if streaming { KNAsDisplay(name: session.host.name, place: near.place, stirred: session.stirred, rect: { session.barRect = $0 }) { session.end() } }
+                if streaming { KNAsDisplay(name: session.host.name, place: near.place, stirred: session.stirred, leaving: session.withdrawing, rect: { session.barRect = $0 }) { session.end() } }
             } else {
                 SessionDeskView(session: session, share: session.share, lend: session.lend, sessions: AppModel.shared.sessions)
             }

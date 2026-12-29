@@ -44,6 +44,16 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 
 So the relay alone never opens the settings. A device blocked in Admin is no longer trusted, even once unblocked. Detaching the Station erases these decisions.
 
+#### The key on every call
+
+One of the computer's accounts can serve several devices, and a device announces its own name and identifier. For what must apply to one device only, the app signs each call with that same key.
+
+1. `POST /api/device/challenge` `{"key"}` (public key, base64), with the device's account → `{"challenge","expires":600}`. The challenge is good for ten minutes, for this account and this key. Through the relay: the app's tunnel only.
+2. The call carries `x-kybernow-challenge: <challenge>.<number>` and `x-kybernow-proof: <public key>.<signature>`. What is signed, one line per item: `kn-appareil-appel/1`, the use (“kn-direct/1”), the fingerprint of Admin's certificate (hexadecimal, without `:`), the challenge, the number, the method, the path with its parameters, the SHA-256 of the body.
+3. A number is good only once. Two calls made at the same time may arrive out of order.
+
+Refusals: `401 challenge` (no challenge, expired or already used: the app asks for one and makes the call again, once), `403 bad_proof`. With a KyberNow account, the key is the one that signed the token. A page of the web client has no key. In Admin: `device_key::proved`; in the core: `Console::signed_call`. Nearby devices ask for it ([ecran-en-plus.en.md](ecran-en-plus.en.md)), use “kn-proche/1”.
+
 ### Migration
 
 The first time this version starts, each existing account gets a role, written to `device-rights.json` (data folder, readable by SYSTEM and Administrators only):
@@ -196,10 +206,15 @@ N: local network. T: the app's tunnel through the relay, with “Away-from-home 
 
 ## Withdrawal
 
+Everything goes through a single function, `cut::access` (`server/admin/src/cut.rs`): it closes the relay first, then what Admin holds (session, places, loan), then the sessions in Kyber. If Kyber doesn't answer, or restarts and forgets its refusals, the rest is already closed, and it is told again for as long as the device's last token can be used (130 seconds). The withdrawal is decided on the account and the entry of the device in session, and closes the name its session has in Kyber.
+
 - **A right**: every request reads the role again. The next one is refused, current token included.
 - **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then, even after Admin restarts: `pending-access.json`); it no longer reaches Kyber or the network's consoles through the relay. Displays and sound come back within 20 seconds.
 - **Kyber reads its accounts again** by restarting, as soon as it serves nobody: Admin asks it first (`GET /kybernow/sessions`), because after a restart of Admin alone, only Kyber knows about the session in progress. If it stays silent, it is restarted after a minute. Started again in the meantime (computer restarted), it has already read everything: nothing more. Unreadable waiting list with no copy: it reads everything again.
 - **An account deleted then created again under the same name** is no longer a removed account: it waits for its access, and Kyber refuses the old password until then.
 - **A blocked KyberNow account**, accounts turned off or the Station detached: the session ends, and so do its place in a share and its loan. The same account's other devices may have to wait two minutes before reconnecting.
+- **An end that was asked for** (Admin, another device taking over): the app has 20 seconds to finish, during which its authorisation through the relay is no longer renewed; then it is cut. The device keeps its access and can come back.
+- **A loan that starts**: whatever the devices keep open ends, with or without a session in progress. The session has 7 seconds to finish; its last token doesn't bring it back during the loan, and that refusal is lifted when the loan ends.
+- **A device that is no longer trusted**: its session goes on.
 - **A device added again**: its previous access is cut the same way.
 - If the disk refuses the write, the withdrawal still applies and Admin shows the error; a right being granted is not.

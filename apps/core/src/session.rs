@@ -3776,13 +3776,13 @@ impl Worker {
     /// retire après 20 s sans nouvelles ; la session finit alors aussi.
     fn spawn_near_beat(&self, o: crate::near::Opened) {
         let console = self.console.clone().expect("console");
-        let (tx, device) = (self.tx.clone(), self.device_id.clone());
+        let tx = self.tx.clone();
         let seconds = o.beat.max(1);
         self.spawn_guest_beat(
             "kybernow-ecran",
             seconds,
             move |_| {
-                Ok(match console.near_beat(&device, &o, BEAT_WITHIN) {
+                Ok(match console.near_beat(&o, BEAT_WITHIN) {
                     Ok(beat) => Ok(Some(beat)),
                     Err(crate::near::NearError::Refused { code, .. }) if code == "unknown" => Ok(None),
                     Err(e) => Err(e),
@@ -3831,7 +3831,7 @@ impl Worker {
         if self.near_end.is_none()
             && let (Some(o), Some(console)) = (self.near.clone(), self.console.clone())
         {
-            self.near_end = match console.near_beat(&self.device_id, &o, Duration::from_secs(3)) {
+            self.near_end = match console.near_beat(&o, Duration::from_secs(3)) {
                 Ok(b) => b.end,
                 Err(crate::near::NearError::Refused { code, .. }) if code == "unknown" => Some(crate::near::End::Stopped),
                 Err(_) => None,
@@ -6637,7 +6637,7 @@ impl Worker {
             if let Some(o) = &self.near
                 && self.near_end.is_none()
             {
-                match console.near_stop(&self.device_id, &o.near) {
+                match console.near_stop(&o.near) {
                     Ok(()) => info!("écran en plus retiré"),
                     Err(e) => warn!("écran en plus : départ non dit ({})", e.text(Lang::Fr)),
                 }

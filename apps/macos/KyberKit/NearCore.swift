@@ -12,25 +12,29 @@
 //   near.ask(…), near.offer(…)            demander ; se proposer comme écran
 //   near.onOpen                           ouvrir la session (`Params.near`)
 //   near.onEnd                            l'ordinateur y a mis fin
+//   near.onLeaving                        une session commence : l'écran va se retirer
 
 import Foundation
 @_implementationOnly import CKyberNow
 
-public enum NearWhat: String, Sendable { case screen, session, bring, window }
+public enum NearWhat: String, Sendable { case screen, session, bring, live, window }
 public enum NearPlace: String, Sendable, CaseIterable { case left, right }
 
 /// Celui qui demande.
 public struct NearWho: Equatable, Sendable, Hashable {
     public let id: String
     public let name: String
+    /// Le code de l'appareil, quand son nom ne suffit pas à le reconnaître.
+    public let code: String?
 
     init?(_ o: Any?) {
         guard let o = o as? [String: Any], let id = o["id"] as? String else { return nil }
         self.id = id
         name = o["name"] as? String ?? ""
+        code = o["code"] as? String
     }
-    var json: [String: Any] { ["id": id, "name": name] }
-    public init(id: String, name: String) { (self.id, self.name) = (id, name) }
+    var json: [String: Any] { ["id": id, "name": name].merging(code.map { ["code": $0] } ?? [:]) { a, _ in a } }
+    public init(id: String, name: String, code: String? = nil) { (self.id, self.name, self.code) = (id, name, code) }
 }
 
 /// Un ordinateur à qui l'app se présente.
@@ -66,6 +70,8 @@ public struct NearRequest: Identifiable, Equatable, Sendable {
     public let place: NearPlace
     /// Nul : la personne devant l'ordinateur.
     public let from: NearWho?
+    /// Un autre appareil veut devenir un écran pendant la session de celui-ci.
+    public let adds: Bool
     public let computerID: String
     public let computer: String
     /// Sans réponse à cette heure, elle expire.
@@ -75,11 +81,16 @@ public struct NearRequest: Identifiable, Equatable, Sendable {
     public let text: String
     public let origin: String
 
-    public init(id: String, what: NearWhat, place: NearPlace, from: NearWho?, computerID: String, computer: String, until: Date) {
-        (self.id, self.what, self.place, self.from, self.computerID, self.computer, self.until) = (id, what, place, from, computerID, computer, until)
-        let ask: [String: Any] = ["id": id, "what": what.rawValue, "place": place.rawValue, "from": from?.json ?? NSNull()]
+    public init(id: String, what: NearWhat, place: NearPlace, from: NearWho?, adds: Bool = false, computerID: String, computer: String, until: Date) {
+        (self.id, self.what, self.place, self.from, self.adds, self.computerID, self.computer, self.until) = (id, what, place, from, adds, computerID, computer, until)
+        let ask = Self.json(id, what, place, from, adds)
         let words = (try? Near.call(nil, "words", ["ask": ask, "computer": computer])) as? [String] ?? []
         (title, text, origin) = (words.first ?? computer, words.count > 1 ? words[1] : "", words.count > 2 ? words[2] : "")
+    }
+
+    var json: [String: Any] { Self.json(id, what, place, from, adds) }
+    private static func json(_ id: String, _ what: NearWhat, _ place: NearPlace, _ from: NearWho?, _ adds: Bool) -> [String: Any] {
+        ["id": id, "what": what.rawValue, "place": place.rawValue, "from": from?.json ?? NSNull(), "adds": adds]
     }
 
     public static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.computerID == b.computerID }
@@ -94,7 +105,7 @@ public struct NearAsk: Identifiable, Equatable, Sendable {
     public let name: String
     public let place: NearPlace
     public let stage: Stage
-    /// `refused`, `expired`, `gone`, `left`, `stopped`, `failed`, `cancelled`.
+    /// `refused`, `expired`, `gone`, `left`, `stopped`, `session`, `failed`, `cancelled`.
     public let end: String?
     let ticket: String?
 
@@ -121,14 +132,20 @@ public struct NearAsk: Identifiable, Equatable, Sendable {
 public struct NearDevice: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
+    /// Le code de l'appareil, quand deux portent le même nom.
+    public let code: String?
     public let kind: String
     public let can: [NearWhat]
     public let busy: Bool
+
+    /// « iPad », ou « iPad (KQ7M-4XPA) ».
+    public var label: String { code.map { "\(name) (\($0))" } ?? name }
 
     init?(_ o: [String: Any]) {
         guard let id = o["id"] as? String else { return nil }
         self.id = id
         name = o["name"] as? String ?? ""
+        code = o["code"] as? String
         kind = o["kind"] as? String ?? "other"
         can = (o["can"] as? [String] ?? []).compactMap(NearWhat.init)
         busy = o["busy"] as? Bool ?? false
@@ -136,7 +153,7 @@ public struct NearDevice: Identifiable, Equatable, Sendable {
 
     /// Pour la vitrine et les essais.
     public init(id: String, name: String, kind: String, can: [NearWhat] = [.screen, .session, .window], busy: Bool = false) {
-        (self.id, self.name, self.kind, self.can, self.busy) = (id, name, kind, can, busy)
+        (self.id, self.name, self.code, self.kind, self.can, self.busy) = (id, name, nil, kind, can, busy)
     }
 }
 
@@ -170,12 +187,18 @@ public struct NearError: Error, Equatable, Sendable {
     public let kind: String
 }
 
-/// Un accord gardé (« Toujours accepter »), pour les réglages de l'app.
+/// Un accord gardé (« Toujours accepter », « Ne plus demander »), pour les réglages de l'app.
 public struct NearConsent: Identifiable, Equatable, Sendable {
     public let computer: String
     public let computerName: String
     public let from: NearWho?
-    public var id: String { "\(computer)|\(from?.id ?? "")" }
+    /// `display`, `adds`, `receive`, `give`, `live`, `window`.
+    public let use: String
+    /// « Ne plus demander ».
+    public var never = false
+    /// L'accord chez la Station ; nul quand elle ne répond pas.
+    var agreement: String?
+    public var id: String { "\(computer)|\(from?.id ?? "")|\(use)" }
 }
 
 public enum Near {
@@ -250,7 +273,7 @@ public struct NearExtra: Equatable, Sendable {
 /// Ce qu'une app montre des appareils proches. Un seul par app.
 @MainActor
 public final class NearCenter: ObservableObject {
-    public enum Answer { case always, once, no }
+    public enum Answer: String { case always, once, no, never }
 
     /// La demande à montrer ; une à la fois.
     @Published public private(set) var request: NearRequest?
@@ -269,6 +292,10 @@ public final class NearCenter: ObservableObject {
     public var onOpen: ((NearOpened) -> Void)?
     /// Cet ordinateur (son identifiant) a mis fin à ce que l'appareil recevait.
     public var onEnd: ((String) -> Void)?
+    /// Une session commence sur cet ordinateur : l'app le dit, puis se referme d'elle-même.
+    public var onLeaving: ((String) -> Void)?
+    /// Ce que chaque Station garde, une fois lu (`loadAgreements`).
+    @Published private var agreements: [String: [NearConsent]] = [:]
 
     private let defaults: UserDefaults
     private static let key = "near.consents"
@@ -278,6 +305,7 @@ public final class NearCenter: ObservableObject {
     /// Chaque demande a sa réponse une fois, même si l'ordinateur la redit.
     private var answered: Set<String> = []
     private var receiving: [String: Set<String>] = [:]
+    private var warned: Set<String> = []
 
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
@@ -327,14 +355,16 @@ public final class NearCenter: ObservableObject {
             let now = Set(news["receiving"] as? [String] ?? [])
             if let gone = receiving[id], !gone.isEmpty, gone.isDisjoint(with: now) { onEnd?(id) }
             receiving[id] = now
+            let leaving = Set(news["leaving"] as? [String] ?? []).intersection(now)
+            if !leaving.isSubset(of: warned) { warned.formUnion(leaving); onLeaving?(id) }
         }
         if let ask, let key = ask["id"] as? String, !answered.contains(key), let what = (ask["what"] as? String).flatMap(NearWhat.init) {
             let left = (ask["expires_in"] as? NSNumber)?.doubleValue ?? 60
             let r = NearRequest(id: key, what: what, place: (ask["place"] as? String).flatMap(NearPlace.init) ?? .right,
-                                from: NearWho(ask["from"]), computerID: id, computer: computer.name, until: Date().addingTimeInterval(left))
+                                from: NearWho(ask["from"]), adds: ask["adds"] as? Bool ?? false, computerID: id, computer: computer.name, until: Date().addingTimeInterval(left))
             if covers(computer, ask) {
                 answered.insert(key)
-                Task { await reply(r, computer, yes: true) }
+                Task { await reply(r, computer, .always) }
             } else if request == nil || request?.computerID == id {
                 request = r
             }
@@ -354,15 +384,15 @@ public final class NearCenter: ObservableObject {
         guard let r = request, let computer = computers[r.computerID] else { return }
         request = nil
         answered.insert(r.id)
-        if answer == .always { consents = (try? Near.call(nil, "give", subject(computer, ["id": r.id, "what": r.what.rawValue, "from": r.from?.json ?? NSNull()]))) as? String ?? consents }
-        Task { await reply(r, computer, yes: answer != .no) }
+        if answer == .always { consents = (try? Near.call(nil, "give", subject(computer, r.json))) as? String ?? consents }
+        Task { await reply(r, computer, answer) }
     }
 
-    private func reply(_ r: NearRequest, _ computer: NearComputer, yes: Bool) async {
-        let device = ConsoleClient.thisDeviceID
+    private func reply(_ r: NearRequest, _ computer: NearComputer, _ answer: Answer) async {
+        let yes = answer == .always || answer == .once
         do {
             let mine = try await computer.console.call { console -> NearAsk? in
-                (try Near.call(console, "answer", ["device_id": device, "ask": r.id, "yes": yes]) as? [String: Any]).flatMap(NearAsk.init)
+                (try Near.call(console, "answer", ["ask": r.id, "reply": answer.rawValue]) as? [String: Any]).flatMap(NearAsk.init)
             }
             // Rendre sa session n'ouvre rien ici.
             if let mine, yes, mine.ticket != nil { await open(mine, computer) }
@@ -388,7 +418,7 @@ public final class NearCenter: ObservableObject {
         Task {
             do {
                 let mine = try await computer.console.call { console -> NearAsk? in
-                    (try Near.call(console, "ask", (fields as [String: Any]).merging(["device": ConsoleClient.thisDevice]) { a, _ in a }) as? [String: Any]).flatMap(NearAsk.init)
+                    (try Near.call(console, "ask", fields) as? [String: Any]).flatMap(NearAsk.init)
                 }
                 guard let mine else { return }
                 if mine.ticket != nil, answered.insert(mine.id).inserted { await open(mine, computer) }
@@ -399,20 +429,18 @@ public final class NearCenter: ObservableObject {
     /// Annuler sa demande, retirer l'écran, ou s'arrêter.
     public func end(_ computer: String, _ ask: String) {
         guard let computer = computers[computer] else { return }
-        let device = ConsoleClient.thisDeviceID
         receiving[computer.id]?.remove(ask)
-        Task { try? await computer.console.call { _ = try Near.call($0, "stop", ["device_id": device, "ask": ask]) } }
+        Task { try? await computer.console.call { _ = try Near.call($0, "stop", ["ask": ask]) } }
     }
 
     private func open(_ mine: NearAsk, _ computer: NearComputer) async {
         guard let ticket = mine.ticket else { return }
-        let device = ConsoleClient.thisDeviceID
         opening = computer.id
         defer { opening = nil }
         let (id, name) = (computer.id, computer.name)
         do {
             let opened = try await computer.console.call { console -> NearOpened? in
-                (try Near.call(console, "open", ["device_id": device, "ticket": ticket]) as? [String: Any]).flatMap { NearOpened($0, computerID: id, name: name) }
+                (try Near.call(console, "open", ["ticket": ticket]) as? [String: Any]).flatMap { NearOpened($0, computerID: id, name: name) }
             }
             if let opened {
                 receiving[id, default: []].insert(opened.id)
@@ -441,16 +469,37 @@ public final class NearCenter: ObservableObject {
         (try? Near.call(nil, "covers", subject(c, ask))) as? Bool ?? false
     }
 
-    /// Pour « Ordinateurs acceptés », dans les réglages de l'app.
+    /// Pour « Appareils acceptés », dans les réglages de l'app : ce que garde
+    /// chaque Station qui répond, et ce que l'app garde pour les autres.
     public var accepted: [NearConsent] {
         let o = (try? JSONSerialization.jsonObject(with: Data(consents.utf8))) as? [String: Any]
-        return (o?["given"] as? [[String: Any]] ?? []).compactMap { c in
-            (c["computer"] as? String).map { NearConsent(computer: $0, computerName: c["computer_name"] as? String ?? "", from: NearWho(c["from"])) }
+        let read = Set(agreements.keys.compactMap { computers[$0]?.fingerprint })
+        let kept = (o?["given"] as? [[String: Any]] ?? []).compactMap { c in
+            (c["computer"] as? String).map { NearConsent(computer: $0, computerName: c["computer_name"] as? String ?? "", from: NearWho(c["from"]), use: c["use"] as? String ?? "display") }
+        }
+        return agreements.sorted { $0.key < $1.key }.flatMap(\.value) + kept.filter { !read.contains($0.computer) }
+    }
+
+    /// Les réglages s'ouvrent : relire ce que gardent les Stations.
+    public func loadAgreements() { for c in computers.values { Task { await load(c) } } }
+
+    private func load(_ c: NearComputer) async {
+        guard let list = try? await c.console.call({ try Near.call($0, "agreements") as? [[String: Any]] }) else { return }
+        agreements[c.id] = list.filter { $0["given"] as? Bool == true }.compactMap { a in
+            guard let id = a["id"] as? String, let use = a["use"] as? String else { return nil }
+            return NearConsent(computer: c.fingerprint, computerName: c.name, from: NearWho(a["other"]), use: use, never: a["never"] as? Bool ?? false, agreement: id)
         }
     }
 
+    /// Des deux côtés : l'app l'oublie, la Station arrête ce qu'il permettait.
     public func revoke(_ c: NearConsent) {
-        consents = (try? Near.call(nil, "revoke", ["consents": consents, "computer": c.computer, "from": c.from?.json ?? NSNull()])) as? String ?? consents
+        consents = (try? Near.call(nil, "revoke", ["consents": consents, "computer": c.computer, "from": c.from?.json ?? NSNull(), "use": c.use])) as? String ?? consents
+        guard let agreement = c.agreement, let computer = computers.values.first(where: { $0.fingerprint == c.computer }) else { return }
+        agreements[computer.id]?.removeAll { $0.id == c.id }
+        Task {
+            do { try await computer.console.call { _ = try Near.call($0, "drop", ["agreement": agreement]) } } catch { said(error) }
+            await load(computer)
+        }
     }
 
     /// L'ordinateur est retiré de l'app.

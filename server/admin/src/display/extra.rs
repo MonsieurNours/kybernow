@@ -61,6 +61,11 @@ impl Manager {
         }
     }
 
+    /// Une session y prend tous les écrans virtuels : l'écran en plus s'en va.
+    pub fn extends_alone(&self) -> bool {
+        self.backend.extends() == Extends::Alone
+    }
+
     /// Ce système sait le faire, maintenant ou plus tard.
     pub fn extends(&self) -> bool {
         self.backend.extends() != Extends::No

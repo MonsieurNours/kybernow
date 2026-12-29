@@ -153,6 +153,11 @@ struct KNNearRequest: View {
     private var foot: some View {
         VStack(alignment: .leading, spacing: 4 * u) {
             KNText(t("toujoursT", ["n": request.computer]), .body(14.5), color: kn.muted)
+            KNPressable(action: { answer(.never) }, radius: 4) { s in
+                KNText(Near.word("never"), .body(14.5), color: s.hover ? kn.text : kn.textSecond).padding(.vertical, 4 * u)
+                    .overlay(alignment: .bottom) { (s.hover ? kn.text : kn.muted).frame(height: 1).padding(.bottom, 3 * u) }
+            }
+            .disabled(!ready)
             // Seul le nombre change.
             TimelineView(.periodic(from: .now, by: 1)) { now in
                 let left = max(0, Int(request.until.timeIntervalSince(now.date).rounded(.up)))
@@ -250,6 +255,8 @@ struct KNAsDisplay: View {
     let place: NearPlace
     /// Augmente à chaque geste de la personne sur cet appareil.
     var stirred = 0
+    /// Une session commence sur l'ordinateur : l'écran l'annonce, puis se retire.
+    var leaving = false
     /// Sous l'encoche ou la barre du système.
     var top: CGFloat = 22
     /// Où elle se tient, dans la fenêtre : ses clics ne vont pas à l'ordinateur ; vide quand elle est effacée.
@@ -262,15 +269,16 @@ struct KNAsDisplay: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        KNSurface(shown: shown, radius: 14) {
+        KNSurface(shown: shown || leaving, radius: 14) {
             HStack(spacing: 20 * u) {
                 HStack(spacing: 11 * u) {
                     KNDot(state: .on)
-                    KNText(Ecran.link("titles.useAsDisplay.shown.\(place == .left ? 0 : 1)", ["n": name]), .custom(16, weight: 550), color: KN.color(0xE3EDF0), maxLines: 1)
+                    KNText(leaving ? Near.word("leaving") : Ecran.link("titles.useAsDisplay.shown.\(place == .left ? 0 : 1)", ["n": name]), .custom(16, weight: 550), color: KN.color(0xE3EDF0), maxLines: 1)
                 }
-                KNButton(Ecran.link("titles.useAsDisplay.stop"), action: stop)
+                if !leaving { KNButton(Ecran.link("titles.useAsDisplay.stop"), action: stop) }
             }
-            .padding(EdgeInsets(top: 7 * u, leading: 20 * u, bottom: 7 * u, trailing: 7 * u))
+            .padding(EdgeInsets(top: 7 * u, leading: 20 * u, bottom: 7 * u, trailing: (leaving ? 20 : 7) * u))
+            .frame(minHeight: 54 * u)
             .background(KN.color(0x0E141A), in: RoundedRectangle(cornerRadius: 14 * u))
             .overlay { RoundedRectangle(cornerRadius: 14 * u).strokeBorder(KN.color(0x2B3742), lineWidth: 1) }
         }

@@ -94,7 +94,22 @@ pub struct Live {
     pub device_id: String,
     pub name: String,
     pub kind: String,
+    /// Le compte sous lequel l'appareil est venu : c'est sur lui, l'entrée et la
+    /// clé que se décide un retrait ([`crate::cut`]).
     pub user: String,
+    /// Son entrée, s'il vient avec un compte KyberNow, et la clé qu'il a prouvée.
+    #[serde(skip)]
+    pub entry: Option<String>,
+    #[serde(skip)]
+    pub key: Option<String>,
+    /// Le nom de sa session dans Kyber, celui que l'on ferme : son compte,
+    /// sauf si elle est passée d'un appareil à l'autre ([`Activity::renamed`]).
+    #[serde(skip)]
+    pub kyber_name: String,
+    /// Donné à l'app à l'ouverture (`prepare`), et à elle seule : elle prouve
+    /// ainsi, avec sa clé, que cette session est la sienne ([`Activity::prove_live`]).
+    #[serde(skip)]
+    pub secret: String,
     pub started_at: u64,
     pub mode: Option<ModeInfo>,
     /// Modes des écrans de la session quand elle en a plusieurs (le
@@ -105,6 +120,9 @@ pub struct Live {
     /// Dernière latence médiane annoncée par l'app.
     pub latency_ms: Option<f64>,
     pub end_requested: bool,
+    /// Depuis quand (secondes Unix) : une app qui n'en tient pas compte est coupée.
+    #[serde(skip)]
+    pub end_since: Option<u64>,
     /// Nom de l'appareil qui prend la main (la fin a été demandée pour lui).
     #[serde(default)]
     pub taking_over: Option<String>,
@@ -240,6 +258,7 @@ impl Activity {
         let previous = live.name.clone();
         let already = live.taking_over.as_deref() == Some(newcomer);
         live.end_requested = true;
+        live.end_since.get_or_insert_with(now_secs);
         live.taking_over = Some(newcomer.to_string());
         if !already {
             self.push(&mut s, "info", Msg::new("events.takeover").with("newcomer", newcomer).with("previous", previous.as_str()));
@@ -278,6 +297,8 @@ impl Activity {
         // redémarrage de Kyber. La session continue.
         if let Some(live) = s.live.as_mut().filter(|l| l.device_id == info.id && l.user == user) {
             live.last_beat = now;
+            // Il rejoint Kyber avec son compte.
+            live.kyber_name = user.to_string();
             if mode.is_some() {
                 live.mode = mode;
                 live.screens = screens;
@@ -326,12 +347,17 @@ impl Activity {
             name: info.name.clone(),
             kind,
             user: user.to_string(),
+            entry: None,
+            key: None,
+            kyber_name: user.to_string(),
+            secret: hex::encode(rand::random::<[u8; 16]>()),
             started_at: now,
             mode,
             screens: screens.clone(),
             profile,
             latency_ms: None,
             end_requested: false,
+            end_since: None,
             taking_over: None,
             last_beat: now,
         });
@@ -420,9 +446,39 @@ impl Activity {
         let mut s = self.state.lock().unwrap();
         let Some(live) = s.live.as_mut().filter(|l| Self::is_live(l, user, device_id)) else { return false };
         live.end_requested = true;
+        live.end_since.get_or_insert_with(now_secs);
         let name = live.name.clone();
         self.push(&mut s, "info", Msg::new("events.idleHost").with("name", name).with("minutes", minutes));
         true
+    }
+
+    /// L'appareil de la session en cours : son entrée et sa clé, s'il les a prouvées.
+    pub fn owned_by(&self, device_id: &str, entry: Option<String>, key: Option<String>) {
+        if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
+            (live.entry, live.key) = (entry, key);
+        }
+    }
+
+    /// L'app en session montre le secret reçu à son ouverture : sa clé, une fois
+    /// pour toutes, pour cette session.
+    pub fn prove_live(&self, user: &str, secret: &str, key: &str) {
+        if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.user == user && crate::lend::same(secret, &l.secret)) {
+            live.key.get_or_insert_with(|| key.to_string());
+        }
+    }
+
+    /// La session de cet appareil porte un autre nom dans Kyber que son compte.
+    #[cfg_attr(not(test), expect(dead_code, reason = "servira aux sessions passées d'un appareil à l'autre"))]
+    pub fn renamed(&self, device_id: &str, kyber_name: &str) {
+        if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
+            live.kyber_name = kyber_name.to_string();
+        }
+    }
+
+    /// Pour les essais : la fin demandée depuis longtemps.
+    #[cfg(test)]
+    pub fn end_asked_long_ago(&self) {
+        self.state.lock().unwrap().live.as_mut().unwrap().end_since = Some(0);
     }
 
     /// La console demande la fin de la session d'une app. Faux sans session d'app.
@@ -431,6 +487,7 @@ impl Activity {
         let mut s = self.state.lock().unwrap();
         let Some(live) = s.live.as_mut() else { return false };
         live.end_requested = true;
+        live.end_since.get_or_insert_with(now_secs);
         let name = live.name.clone();
         self.push(&mut s, "info", Msg::new("events.endRequested").with("name", name));
         true

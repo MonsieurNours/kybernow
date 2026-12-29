@@ -6,12 +6,15 @@
 //! ordinateurs et attend. Rien n'est ouvert ni annoncé sur le réseau : la
 //! Station est le point de rendez-vous, sur place comme par le relais.
 //!
-//! L'app montre la demande ([`Asked`]) ou l'accepte sans la montrer, selon
-//! [`Consents::covers`] ; elle garde les accords ([`Consents`]) sur l'appareil.
+//! La Station garde les accords et les vérifie. L'app montre la demande
+//! ([`Asked`]), ou l'accepte sans la montrer quand la Station et elle ont toutes
+//! deux gardé un « Toujours accepter » ([`Consents::covers`]).
+//!
+//! Chaque appel est signé avec la clé de l'appareil ([`crate::signed`]).
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +24,8 @@ use crate::console::{Answer, Console, ConsoleError, DeviceInfo};
 use crate::i18n::{self, Lang, tr};
 use crate::share::{ShareDisplay, ShareKyber};
 
+/// Ce que l'app signe pour ces appels, et pour eux seuls.
+const CONTEXT: &str = "kn-proche/1";
 /// La Station tient sa réponse 20 s au plus.
 const HOLD_WITHIN: Duration = Duration::from_secs(35);
 const CALL_WITHIN: Duration = Duration::from_secs(10);
@@ -44,6 +49,8 @@ pub enum What {
     Session,
     /// Rendre la session à celui qui demande (« Reprendre ici »).
     Bring,
+    /// Voir l'image de la session depuis l'accueil.
+    Live,
     /// Recevoir une seule fenêtre.
     Window,
 }
@@ -62,11 +69,19 @@ pub enum Place {
 pub struct NearInfo {
     #[serde(default, deserialize_with = "known")]
     pub can: Vec<What>,
+    /// Ce qui marche aussi pendant une session ouverte sur cet ordinateur.
+    #[serde(default, deserialize_with = "known")]
+    pub during: Vec<What>,
 }
 
 impl NearInfo {
     pub fn can(&self, what: What) -> bool {
         self.can.contains(&if what == What::Bring { What::Session } else { what })
+    }
+
+    /// « Ajouter un écran » depuis une session.
+    pub fn during(&self, what: What) -> bool {
+        self.during.contains(&if what == What::Bring { What::Session } else { what })
     }
 }
 
@@ -75,7 +90,7 @@ fn known<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<What>, D::Error> 
     Ok(Vec::<Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
 }
 
-fn known_asks<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Mine>, D::Error> {
+fn known_list<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(d: D) -> Result<Vec<T>, D::Error> {
     Ok(Vec::<Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
 }
 
@@ -121,6 +136,19 @@ impl PartialEq for DeviceInfoEq {
 pub struct Who {
     pub id: String,
     pub name: String,
+    /// Le code de l'appareil, quand son nom ne suffit pas à le reconnaître.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
+impl Who {
+    /// « iPad », ou « iPad (KQ7M-4XPA) ».
+    pub fn label(&self) -> String {
+        match &self.code {
+            Some(code) => format!("{} ({code})", self.name),
+            None => self.name.clone(),
+        }
+    }
 }
 
 /// Une demande reçue.
@@ -133,25 +161,15 @@ pub struct Asked {
     /// `None` : la personne devant l'ordinateur.
     #[serde(default)]
     pub from: Option<Who>,
+    /// Un autre appareil veut devenir un écran pendant la session de celui-ci.
+    #[serde(default)]
+    pub adds: bool,
+    /// La Station garde déjà cet accord.
+    #[serde(default)]
+    pub known: bool,
     /// Secondes avant qu'elle expire.
     #[serde(default)]
     pub expires_in: u64,
-}
-
-impl Asked {
-    /// Ce que lit la personne : la question, ce qui va se passer, qui demande.
-    pub fn words(&self, lang: Lang, computer: &str) -> [String; 3] {
-        let from = self.from.as_ref().map_or("", |f| f.name.as_str());
-        let say = |key: &str| tr(lang, key, &[("computer", computer), ("from", from)]);
-        let (title, text) = match self.what {
-            What::Screen if self.place == Place::Left => ("near.ask_screen", "near.ask_screen_left"),
-            What::Screen => ("near.ask_screen", "near.ask_screen_right"),
-            What::Session => ("near.ask_session", "near.ask_session_text"),
-            What::Bring => ("near.ask_bring", "near.ask_bring_text"),
-            What::Window => ("near.ask_window", "near.ask_window_text"),
-        };
-        [say(title), say(text), say(if self.from.is_some() { "near.ask_from" } else { "near.ask_here" })]
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,6 +192,8 @@ pub enum End {
     Gone,
     Left,
     Stopped,
+    /// Une session a commencé et a pris les écrans.
+    Session,
     #[serde(other)]
     Failed,
 }
@@ -187,6 +207,7 @@ impl End {
             End::Gone => "near.gone",
             End::Left => "near.left",
             End::Stopped => "near.stopped",
+            End::Session => "near.session",
             End::Failed => "near.failed",
             End::Cancelled => return None,
         };
@@ -213,11 +234,84 @@ pub struct Mine {
     pub ticket: Option<String>,
 }
 
+impl Asked {
+    /// Ce que lit la personne : la question, ce qui va se passer, qui demande.
+    pub fn words(&self, lang: Lang, computer: &str) -> [String; 3] {
+        let from = self.from.as_ref().map(Who::label).unwrap_or_default();
+        let say = |key: &str| tr(lang, key, &[("computer", computer), ("from", &from), ("device", &from)]);
+        let (title, text) = match self.what {
+            What::Screen if self.adds => ("near.adds_title", "near.adds_text"),
+            What::Screen if self.place == Place::Left => ("near.ask_screen", "near.ask_screen_left"),
+            What::Screen => ("near.ask_screen", "near.ask_screen_right"),
+            What::Session => ("near.ask_session", "near.ask_session_text"),
+            What::Bring => ("near.ask_bring", "near.ask_bring_text"),
+            What::Live => ("near.ask_live", "near.ask_live_text"),
+            What::Window => ("near.ask_window", "near.ask_window_text"),
+        };
+        [say(title), say(text), say(if self.from.is_some() { "near.ask_from" } else { "near.ask_here" })]
+    }
+
+    /// Ce que l'accord permettrait : les mots de la Station.
+    pub fn usage(&self) -> &'static str {
+        match self.what {
+            What::Screen if self.adds => "adds",
+            What::Screen => "display",
+            What::Session => "receive",
+            What::Bring => "give",
+            What::Live => "live",
+            What::Window => "window",
+        }
+    }
+}
+
+/// Une réponse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reply {
+    Once,
+    Always,
+    No,
+    /// Ne plus demander.
+    Never,
+}
+
+/// Qui regarde la session de cet appareil, ou s'apprête à la prendre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Watched {
+    pub id: String,
+    pub what: What,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub code: Option<String>,
+}
+
+/// Un accord que garde la Station, vu de cet appareil.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Agreement {
+    pub id: String,
+    #[serde(rename = "use")]
+    pub use_: String,
+    /// Donné par cet appareil ; sinon, donné à lui.
+    #[serde(default)]
+    pub given: bool,
+    /// « Ne plus demander ».
+    #[serde(default)]
+    pub never: bool,
+    #[serde(default)]
+    pub since: u64,
+    /// `None` : la personne devant l'ordinateur.
+    #[serde(default)]
+    pub other: Option<Who>,
+}
+
 /// Un appareil prêt à recevoir.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Device {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
     #[serde(default)]
     pub kind: String,
     #[serde(default, deserialize_with = "known")]
@@ -238,18 +332,22 @@ pub struct Extra {
     pub place: Place,
 }
 
-/// Ce qu'un ordinateur a à dire à cet appareil.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct News {
     #[serde(default)]
     pub tag: String,
     #[serde(default, deserialize_with = "known_ask")]
     pub ask: Option<Asked>,
-    #[serde(default, deserialize_with = "known_asks")]
+    #[serde(default, deserialize_with = "known_list")]
     pub asked: Vec<Mine>,
     /// Les demandes dont cet appareil reçoit l'image en ce moment.
     #[serde(default)]
     pub receiving: Vec<String>,
+    #[serde(default, deserialize_with = "known_list")]
+    pub watched: Vec<Watched>,
+    /// Celles qui vont finir : une session commence, l'écran se retire.
+    #[serde(default)]
+    pub leaving: Vec<String>,
     /// L'écran en plus de l'ordinateur en ce moment, de qui qu'il vienne.
     #[serde(default)]
     pub extra: Option<Extra>,
@@ -360,6 +458,9 @@ pub struct Consent {
     pub computer_name: String,
     /// `None` : la personne devant cet ordinateur.
     pub from: Option<Who>,
+    /// Pour quoi ([`Asked::usage`]).
+    #[serde(default, rename = "use")]
+    pub use_: String,
 }
 
 impl Consents {
@@ -376,13 +477,14 @@ impl Consents {
         &self.given
     }
 
-    fn is(c: &Consent, computer: &str, from: Option<&Who>) -> bool {
-        c.computer == computer && c.from.as_ref().map(|f| &f.id) == from.map(|f| &f.id)
+    fn is(c: &Consent, computer: &str, from: Option<&Who>, use_: &str) -> bool {
+        c.computer == computer && c.use_ == use_ && c.from.as_ref().map(|f| &f.id) == from.map(|f| &f.id)
     }
 
-    /// Cette demande s'accepte sans être montrée. Jamais sans empreinte connue.
+    /// Cette demande s'accepte sans être montrée : la Station **et** cet
+    /// appareil ont gardé l'accord. Jamais sans empreinte connue.
     pub fn covers(&self, computer: &str, ask: &Asked) -> bool {
-        !computer.is_empty() && self.given.iter().any(|c| Self::is(c, computer, ask.from.as_ref()))
+        ask.known && !computer.is_empty() && self.given.iter().any(|c| Self::is(c, computer, ask.from.as_ref(), ask.usage()))
     }
 
     /// « Toujours accepter ». La plus ancienne s'en va au-delà de 64.
@@ -390,16 +492,16 @@ impl Consents {
         if computer.is_empty() {
             return;
         }
-        self.revoke(computer, ask.from.as_ref());
+        self.revoke(computer, ask.from.as_ref(), ask.usage());
         if self.given.len() >= MAX_CONSENTS {
             self.given.remove(0);
         }
-        self.given.push(Consent { computer: computer.into(), computer_name: computer_name.into(), from: ask.from.clone() });
+        self.given.push(Consent { computer: computer.into(), computer_name: computer_name.into(), from: ask.from.clone(), use_: ask.usage().into() });
     }
 
     /// Un accord repris dans les réglages de l'app.
-    pub fn revoke(&mut self, computer: &str, from: Option<&Who>) {
-        self.given.retain(|c| !Self::is(c, computer, from));
+    pub fn revoke(&mut self, computer: &str, from: Option<&Who>, use_: &str) {
+        self.given.retain(|c| !Self::is(c, computer, from, use_));
     }
 
     /// L'ordinateur est retiré de l'app.
@@ -408,73 +510,113 @@ impl Consents {
     }
 }
 
+/// La session ouverte par cette app sur chaque ordinateur, d'après son
+/// empreinte : ce que la Station lui a donné pour dire que c'est la sienne.
+static SESSIONS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+static WATCHES: Mutex<Vec<Weak<Shared>>> = Mutex::new(Vec::new());
+
+/// Une session s'ouvre : l'attente repart, pour que la Station sache aussitôt
+/// que cet appareil peut répondre pour elle.
+pub(crate) fn session_opened(fingerprint: &str, secret: &str) {
+    {
+        let mut all = SESSIONS.lock().unwrap();
+        all.retain(|(f, _)| f != fingerprint);
+        all.push((fingerprint.into(), secret.into()));
+    }
+    let watches: Vec<Arc<Shared>> = WATCHES.lock().unwrap().iter().filter_map(Weak::upgrade).collect();
+    for w in watches {
+        w.again();
+    }
+}
+
+fn session_on(fingerprint: Option<String>) -> Option<String> {
+    let fingerprint = fingerprint?;
+    SESSIONS.lock().unwrap().iter().find(|(f, _)| *f == fingerprint).map(|(_, s)| s.clone())
+}
+
 impl Console {
-    fn near_call(&self, path: &str, body: &Value, within: Duration) -> Result<Value, NearError> {
-        let call = || match self.request("POST", path, within).send_json(body) {
-            Err(ureq::Error::Status(401, r)) => Err(NearError::Other(self.failure(ureq::Error::Status(401, r)))),
-            sent => match self.answer(sent).map_err(NearError::Other)? {
-                Answer::Ok(r) => r.into_json::<Value>().map_err(|_| NearError::StationTooOld),
-                Answer::Refused(r) => Err(NearError::from_reply(r.status, &r.body)),
-            },
-        };
-        self.retry_on_refused_token(call)
+    fn near_call(&self, method: &str, path: &str, body: Option<&Value>, within: Duration) -> Result<Value, NearError> {
+        match self.signed_call(CONTEXT, method, path, body, within) {
+            Ok(Answer::Ok(r)) => r.into_json::<Value>().map_err(|_| NearError::StationTooOld),
+            Ok(Answer::Refused(r)) => Err(NearError::from_reply(r.status, &r.body)),
+            // Le défi lui-même est inconnu : une Station d'avant.
+            Err(ConsoleError::Http { status: 404 | 405, .. }) => Err(NearError::StationTooOld),
+            Err(e) => Err(NearError::Other(e)),
+        }
+    }
+
+    fn near_read<T: serde::de::DeserializeOwned>(&self, method: &str, path: &str, body: Option<&Value>, within: Duration) -> Result<T, NearError> {
+        let v = self.near_call(method, path, body, within)?;
+        serde_json::from_value(v).map_err(|e| NearError::Other(ConsoleError::Invalid(e.to_string())))
     }
 
     /// Se présenter, et attendre du nouveau depuis `tag` (20 s au plus).
     pub fn near(&self, hello: &Hello, tag: &str, list: bool) -> Result<News, NearError> {
         let mut body = serde_json::to_value(hello).unwrap_or_default();
         (body["tag"], body["list"]) = (json!(tag), json!(list));
-        let v = self.near_call("api/stream/near", &body, HOLD_WITHIN)?;
-        serde_json::from_value(v).map_err(|e| NearError::Other(ConsoleError::Invalid(e.to_string())))
+        if let Some(secret) = session_on(self.fingerprint_seen()) {
+            body["session"] = secret.into();
+        }
+        self.near_read("POST", "api/stream/near", Some(&body), HOLD_WITHIN)
     }
 
     /// L'app se ferme ou passe à l'arrière-plan.
     pub fn near_leave(&self, device: &DeviceInfo) -> Result<(), NearError> {
-        self.near_call("api/stream/near", &json!({ "device": device, "leaving": true }), Duration::from_secs(3)).map(|_| ())
+        self.near_call("POST", "api/stream/near", Some(&json!({ "device": device, "leaving": true })), Duration::from_secs(3)).map(|_| ())
     }
 
     /// Demander à `to` ([`Device::id`]) ; `None` : cet appareil lui-même
-    /// (« Utiliser cet appareil comme écran »), accepté d'emblée.
-    pub fn near_ask(&self, device: &DeviceInfo, to: Option<&str>, what: What, place: Place, window: Option<&str>) -> Result<Mine, NearError> {
-        let mut body = json!({ "device": device, "what": what, "place": place });
+    /// (« Utiliser cet appareil comme écran »).
+    pub fn near_ask(&self, to: Option<&str>, what: What, place: Place, window: Option<&str>) -> Result<Mine, NearError> {
+        let mut body = json!({ "what": what, "place": place });
         if let Some(to) = to {
             body["to"] = json!(to);
         }
         if let Some(window) = window {
             body["window"] = json!(window);
         }
-        self.mine("api/stream/near/asks", &body)
-    }
-
-    fn mine(&self, path: &str, body: &Value) -> Result<Mine, NearError> {
-        let v = self.near_call(path, body, CALL_WITHIN)?;
-        serde_json::from_value(v).map_err(|e| NearError::Other(ConsoleError::Invalid(e.to_string())))
+        self.near_read("POST", "api/stream/near/asks", Some(&body), CALL_WITHIN)
     }
 
     /// Répondre à une demande reçue. Acceptée par l'appareil qui reçoit, elle
     /// porte son jeton ([`Mine::ticket`]).
-    pub fn near_answer(&self, device_id: &str, ask: &str, yes: bool) -> Result<Mine, NearError> {
+    pub fn near_answer(&self, ask: &str, reply: Reply) -> Result<Mine, NearError> {
+        let yes = matches!(reply, Reply::Once | Reply::Always);
         let path = format!("api/stream/near/asks/{}/{}", crate::console::path_segment(ask), if yes { "accept" } else { "refuse" });
-        self.mine(&path, &json!({ "device_id": device_id }))
+        self.near_read("POST", &path, Some(&json!({ "keep": reply == Reply::Always, "never": reply == Reply::Never })), CALL_WITHIN)
     }
 
     /// Échanger le jeton ([`Mine::ticket`]) contre l'image. L'écran se crée
     /// pendant l'appel.
-    pub fn near_open(&self, device_id: &str, ticket: &str) -> Result<Opened, NearError> {
-        let v = self.near_call("api/stream/near/open", &json!({ "device_id": device_id, "ticket": ticket }), OPEN_WITHIN)?;
-        serde_json::from_value(v).map_err(|e| NearError::Other(ConsoleError::Invalid(e.to_string())))
+    pub fn near_open(&self, ticket: &str) -> Result<Opened, NearError> {
+        self.near_read("POST", "api/stream/near/open", Some(&json!({ "ticket": ticket })), OPEN_WITHIN)
     }
 
     /// Signe de vie de l'appareil qui reçoit : jeton de Kyber, ou la fin.
-    pub(crate) fn near_beat(&self, device_id: &str, opened: &Opened, within: Duration) -> Result<NearBeat, NearError> {
-        let v = self.near_call("api/stream/near/beat", &json!({ "device_id": device_id, "near": opened.near, "secret": opened.secret }), within)?;
-        serde_json::from_value(v).map_err(|e| NearError::Other(ConsoleError::Invalid(e.to_string())))
+    pub(crate) fn near_beat(&self, opened: &Opened, within: Duration) -> Result<NearBeat, NearError> {
+        self.near_read("POST", "api/stream/near/beat", Some(&json!({ "near": opened.near, "secret": opened.secret })), within)
     }
 
-    /// Annuler sa demande, retirer l'écran, ou arrêter de recevoir.
-    pub fn near_stop(&self, device_id: &str, ask: &str) -> Result<(), NearError> {
+    /// Annuler sa demande, retirer l'écran, arrêter de recevoir, ou ne plus vouloir d'un accord en cours.
+    pub fn near_stop(&self, ask: &str) -> Result<(), NearError> {
         let path = format!("api/stream/near/asks/{}/stop", crate::console::path_segment(ask));
-        self.near_call(&path, &json!({ "device_id": device_id }), CALL_WITHIN).map(|_| ())
+        self.near_call("POST", &path, Some(&json!({})), CALL_WITHIN).map(|_| ())
+    }
+
+    /// Les accords que la Station garde, où est cet appareil.
+    pub fn near_consents(&self) -> Result<Vec<Agreement>, NearError> {
+        #[derive(Deserialize)]
+        struct Kept {
+            #[serde(default, deserialize_with = "known_list")]
+            consents: Vec<Agreement>,
+        }
+        self.near_read::<Kept>("GET", "api/stream/near/consents", None, CALL_WITHIN).map(|k| k.consents)
+    }
+
+    /// Retirer un accord ([`Agreement::id`]) : ce qu'il permettait s'arrête.
+    pub fn near_revoke(&self, id: &str) -> Result<(), NearError> {
+        let path = format!("api/stream/near/consents/{}", crate::console::path_segment(id));
+        self.near_call("DELETE", &path, None, CALL_WITHIN).map(|_| ())
     }
 }
 
@@ -514,6 +656,23 @@ impl Shared {
     fn rest(&self, turn: u64, how_long: Duration) {
         let guard = self.nap.lock().unwrap();
         let _ = self.wake.wait_timeout_while(guard, how_long, |_| self.current(turn));
+    }
+
+    /// Un nouveau tour : chaque ordinateur répond tout de suite, et l'attente
+    /// d'avant s'arrête d'elle-même (la Station ne garde que la dernière).
+    fn again(self: &Arc<Self>) {
+        let turn = {
+            let _nap = self.nap.lock().unwrap();
+            self.turn.fetch_add(1, Ordering::SeqCst) + 1
+        };
+        self.wake.notify_all();
+        for c in self.computers.lock().unwrap().values().cloned() {
+            let shared = self.clone();
+            let spawned = std::thread::Builder::new().name("kybernow-near".into()).spawn(move || shared.follow(c, turn));
+            if let Err(e) = spawned {
+                log::warn!("appareils proches : fil refusé ({e})");
+            }
+        }
     }
 
     fn follow(self: &Arc<Self>, computer: Computer, turn: u64) {
@@ -569,46 +728,33 @@ impl Watch {
             wake: Condvar::new(),
             listener,
         }));
-        w.again();
+        let mut all = WATCHES.lock().unwrap();
+        all.retain(|w| w.strong_count() > 0);
+        all.push(Arc::downgrade(&w.0));
+        drop(all);
+        w.0.again();
         w
-    }
-
-    /// Un nouveau tour : chaque ordinateur répond tout de suite, et l'attente
-    /// d'avant s'arrête d'elle-même (la Station ne garde que la dernière).
-    fn again(&self) {
-        let turn = {
-            let _nap = self.0.nap.lock().unwrap();
-            self.0.turn.fetch_add(1, Ordering::SeqCst) + 1
-        };
-        self.0.wake.notify_all();
-        for c in self.0.computers.lock().unwrap().values().cloned() {
-            let shared = self.0.clone();
-            let spawned = std::thread::Builder::new().name("kybernow-near".into()).spawn(move || shared.follow(c, turn));
-            if let Err(e) = spawned {
-                log::warn!("appareils proches : fil refusé ({e})");
-            }
-        }
     }
 
     /// L'appareil a changé : son écran, son nom, une session ouverte ou finie.
     pub fn present(&self, hello: Hello) {
         let same = std::mem::replace(&mut *self.0.hello.lock().unwrap(), hello.clone()) == hello;
         if !same {
-            self.again();
+            self.0.again();
         }
     }
 
     /// La personne regarde la liste des appareils, ou ne la regarde plus.
     pub fn look(&self, on: bool) {
         if self.0.list.swap(on, Ordering::SeqCst) != on {
-            self.again();
+            self.0.again();
         }
     }
 
     /// Les ordinateurs de l'app ont changé.
     pub fn computers(&self, computers: Vec<Computer>) {
         *self.0.computers.lock().unwrap() = computers.into_iter().map(|c| (c.id.clone(), c)).collect();
-        self.again();
+        self.0.again();
     }
 }
 
@@ -633,13 +779,15 @@ impl Drop for Watch {
 ///
 /// | `call` | Champs | `value` |
 /// |---|---|---|
-/// | `ask` (console) | `device`, `what`, `place`, `to`, `window` | [`Mine`] |
-/// | `answer` (console) | `device_id`, `ask`, `yes` | [`Mine`] |
-/// | `stop` (console) | `device_id`, `ask` | nul |
-/// | `open` (console) | `device_id`, `ticket` | [`Opened`], à donner à la session (`near`) |
+/// | `ask` (console) | `what`, `place`, `to`, `window` | [`Mine`] |
+/// | `answer` (console) | `ask`, `reply` ([`Reply`]) | [`Mine`] |
+/// | `stop` (console) | `ask` | nul |
+/// | `open` (console) | `ticket` | [`Opened`], à donner à la session (`near`) |
+/// | `agreements` (console) | | les accords de la Station ([`Agreement`]) |
+/// | `drop` (console) | `agreement` | nul |
 /// | `covers` | `consents`, `computer`, `ask` | vrai : accepter sans montrer |
 /// | `give` | `consents`, `computer`, `computer_name`, `ask` | les accords à garder |
-/// | `revoke` | `consents`, `computer`, `from` | les accords à garder |
+/// | `revoke` | `consents`, `computer`, `from`, `use` | les accords à garder |
 /// | `forget` | `consents`, `computer` | les accords à garder |
 /// | `words` | `ask`, `computer` | la question, ce qui va se passer, qui demande ([`Asked::words`]) |
 /// | `end` | `end`, `device` | la phrase, ou nul |
@@ -664,28 +812,34 @@ fn answer_call(console: Option<&Console>, v: &Value) -> Result<Value, NearError>
     fn read<T: serde::de::DeserializeOwned>(v: &Value, k: &str) -> Option<T> {
         v.get(k).and_then(|x| serde_json::from_value(x.clone()).ok())
     }
+    fn value(x: impl Serialize) -> Value {
+        serde_json::to_value(x).unwrap_or_default()
+    }
     let ask = || read::<Asked>(v, "ask").ok_or_else(|| bad("ask"));
     let mut consents = Consents::from_json(word("consents").unwrap_or_default());
-    let value = |x: Mine| serde_json::to_value(x).unwrap_or_default();
     Ok(match word("call").unwrap_or_default() {
         "ask" => {
-            let device: DeviceInfo = read(v, "device").ok_or_else(|| bad("device"))?;
             let what = read(v, "what").ok_or_else(|| bad("what"))?;
-            value(console()?.near_ask(&device, word("to"), what, read(v, "place").unwrap_or_default(), word("window"))?)
+            value(console()?.near_ask(word("to"), what, read(v, "place").unwrap_or_default(), word("window"))?)
         }
-        "answer" => value(console()?.near_answer(field("device_id")?, field("ask")?, v["yes"].as_bool().unwrap_or(false))?),
+        "answer" => value(console()?.near_answer(field("ask")?, read(v, "reply").ok_or_else(|| bad("reply"))?)?),
         "stop" => {
-            console()?.near_stop(field("device_id")?, field("ask")?)?;
+            console()?.near_stop(field("ask")?)?;
             Value::Null
         }
-        "open" => serde_json::to_value(console()?.near_open(field("device_id")?, field("ticket")?)?).unwrap_or_default(),
+        "open" => value(console()?.near_open(field("ticket")?)?),
+        "agreements" => value(console()?.near_consents()?),
+        "drop" => {
+            console()?.near_revoke(field("agreement")?)?;
+            Value::Null
+        }
         "covers" => json!(consents.covers(field("computer")?, &ask()?)),
         "give" => {
             consents.give(field("computer")?, word("computer_name").unwrap_or_default(), &ask()?);
             json!(consents.to_json())
         }
         "revoke" => {
-            consents.revoke(field("computer")?, read::<Who>(v, "from").as_ref());
+            consents.revoke(field("computer")?, read::<Who>(v, "from").as_ref(), field("use")?);
             json!(consents.to_json())
         }
         "forget" => {
@@ -706,8 +860,8 @@ pub(crate) mod tests {
     use super::*;
 
     fn asked(from: Option<&str>) -> Asked {
-        let from = from.map(|id| Who { id: id.into(), name: format!("Nom de {id}") });
-        Asked { id: "d1".into(), what: What::Screen, place: Place::Right, from, expires_in: 60 }
+        let from = from.map(|id| Who { id: id.into(), name: format!("Nom de {id}"), code: None });
+        Asked { id: "d1".into(), what: What::Screen, place: Place::Right, from, adds: false, known: true, expires_in: 60 }
     }
 
     #[test]
@@ -723,7 +877,10 @@ pub(crate) mod tests {
         renamed.from.as_mut().unwrap().name = "Autre nom".into();
         assert!(c.covers("sha256:aa", &renamed));
         assert_eq!(Consents::from_json(&c.to_json()), c);
-        c.revoke("sha256:aa", None);
+        let (forgotten, during) = (Asked { known: false, ..asked(None) }, Asked { adds: true, ..asked(None) });
+        assert!(!c.covers("sha256:aa", &forgotten), "la Station ne garde plus l'accord : on redemande");
+        assert!(!c.covers("sha256:aa", &during), "un autre usage");
+        c.revoke("sha256:aa", None, "display");
         assert!(!c.covers("sha256:aa", &asked(None)) && c.covers("sha256:aa", &renamed));
         c.forget("sha256:aa");
         assert!(c.list().is_empty());
@@ -769,9 +926,9 @@ pub(crate) mod tests {
 
     #[test]
     fn les_fins_se_disent_dans_les_deux_langues() {
-        for end in [End::Refused, End::Expired, End::Gone, End::Left, End::Stopped, End::Failed] {
+        for end in [End::Refused, End::Expired, End::Gone, End::Left, End::Stopped, End::Session, End::Failed] {
             for lang in [Lang::Fr, Lang::En] {
-                assert!(end.text(lang, "iPad").is_some_and(|t| t.contains("iPad") || end == End::Stopped), "{end:?} {lang:?}");
+                assert!(end.text(lang, "iPad").is_some_and(|t| t.contains("iPad") || matches!(end, End::Stopped | End::Session)), "{end:?} {lang:?}");
             }
         }
         assert_eq!(End::Cancelled.text(Lang::Fr, "iPad"), None);
@@ -789,27 +946,41 @@ pub(crate) mod tests {
         Hello { device: DeviceInfoEq(device), screen: Some(Size { width: 2752, height: 2064, refresh: 120, hdr: false }), can: vec![What::Screen] }
     }
 
-    /// Le fil se présente, dit ce qui est nouveau une seule fois, et prévient
-    /// l'ordinateur en partant.
+    /// Le fil se présente avec sa clé, dit ce qui est nouveau une seule fois, et
+    /// prévient l'ordinateur en partant.
     #[test]
     fn l_attente_dit_ce_qui_est_nouveau_puis_s_en_va() {
+        kybernow_tunnel::device::set_local(&[3; 32], "essai");
         let answers = vec![
-            (200, r#"{"tag":"a","asked":[]}"#),
-            (200, r#"{"tag":"b","ask":{"id":"1","what":"screen","place":"left","from":{"id":"mac","name":"Mac"},"expires_in":60}}"#),
-            (500, r#"{}"#),
+            (200, "", r#"{"challenge":"un"}"#),
+            (200, "", r#"{"tag":"a","asked":[]}"#),
+            (200, "", r#"{"tag":"b","ask":{"id":"1","what":"screen","place":"left","from":{"id":"mac","name":"Mac","code":"KQ7M-4XPA"},"adds":true,"expires_in":60}}"#),
+            (500, "", r#"{}"#),
         ];
-        let (port, seen) = crate::console::tests::fake_admin_replies(answers.into_iter().map(|(s, b)| (s, b.as_bytes().to_vec())).collect());
+        let (port, seen, print) = crate::console::tests::fake_admin_pinned(answers);
         let (tx, rx) = mpsc::channel();
-        let console = Console::new("127.0.0.1", port, "u", "p", None);
+        let console = Console::new("127.0.0.1", port, "u", "p", Some(print));
         let watch = Watch::start(vec![Computer { id: "pc".into(), console: Arc::new(console) }], hello(), Arc::new(Seen(Mutex::new(tx))));
         let next = || rx.recv_timeout(Duration::from_secs(10)).expect("du nouveau");
         assert_eq!(next().1.unwrap().ask, None);
         let ask = next().1.unwrap().ask.unwrap();
-        assert_eq!((ask.place, ask.from.unwrap().name.as_str()), (Place::Left, "Mac"));
+        assert_eq!((ask.place, ask.usage(), ask.from.unwrap().label().as_str()), (Place::Left, "adds", "Mac (KQ7M-4XPA)"));
         assert_eq!(next().1, None, "il ne répond plus : tout s'enlève");
         drop(watch);
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "plus un mot après la fin");
-        assert!(seen.lock().unwrap().iter().all(|(line, _)| line.starts_with("POST /api/stream/near ")));
+        let lines: Vec<String> = seen.lock().unwrap().iter().map(|(line, _)| line.clone()).collect();
+        assert!(lines[0].starts_with("POST /api/device/challenge "), "{lines:?}");
+        assert!(lines[1..].iter().all(|l| l.starts_with("POST /api/stream/near ")), "{lines:?}");
+    }
+
+    /// La session ouverte par cette app se dit à la Station qui l'a ouverte, et à elle seule.
+    #[test]
+    fn la_session_se_dit_a_son_ordinateur() {
+        session_opened("sha256:essai-session", "secret");
+        assert_eq!(session_on(Some("sha256:essai-session".into())).as_deref(), Some("secret"));
+        session_opened("sha256:essai-session", "suivant");
+        assert_eq!(session_on(Some("sha256:essai-session".into())).as_deref(), Some("suivant"));
+        assert_eq!((session_on(Some("sha256:autre".into())), session_on(None)), (None, None));
     }
 
     #[test]
@@ -819,11 +990,11 @@ pub(crate) mod tests {
         let kept = call(json!({ "call": "give", "consents": "", "computer": "sha256:aa", "computer_name": "PC", "ask": ask }))["value"].clone();
         let covers = |kept: &Value| call(json!({ "call": "covers", "consents": kept, "computer": "sha256:aa", "ask": ask }))["value"].clone();
         assert_eq!(covers(&kept), true);
-        let kept = call(json!({ "call": "revoke", "consents": kept, "computer": "sha256:aa", "from": { "id": "mac", "name": "" } }))["value"].clone();
+        let kept = call(json!({ "call": "revoke", "consents": kept, "computer": "sha256:aa", "from": { "id": "mac", "name": "" }, "use": "display" }))["value"].clone();
         assert_eq!(covers(&kept), false);
         assert!(call(json!({ "call": "end", "end": "refused", "device": "iPad" }))["value"].as_str().unwrap().contains("iPad"));
         assert!(call(json!({ "call": "end", "end": "cancelled", "device": "iPad" }))["value"].is_null());
-        assert_eq!(call(json!({ "call": "open", "device_id": "a", "ticket": "b" }))["kind"], "invalid", "sans console");
+        assert_eq!(call(json!({ "call": "open", "ticket": "b" }))["kind"], "invalid", "sans console");
     }
 
     #[test]
@@ -831,12 +1002,15 @@ pub(crate) mod tests {
         let mut a = asked(Some("mac"));
         let [title, text, from] = a.words(Lang::Fr, "Atelier");
         assert!(title.starts_with("Atelier") && text.contains("droite") && from.contains("Nom de mac"));
-        (a.place, a.from) = (Place::Left, None);
+        a.from.as_mut().unwrap().code = Some("KQ7M-4XPA".into());
+        a.adds = true;
+        assert!(a.words(Lang::Fr, "Atelier")[0].contains("(KQ7M-4XPA)"), "deux appareils du même nom se distinguent");
+        (a.place, a.from, a.adds) = (Place::Left, None, false);
         let [_, text, from] = a.words(Lang::En, "Atelier");
         assert!(text.contains("left") && !from.contains('{'), "{from}");
-        for what in [What::Session, What::Bring, What::Window] {
+        for what in [What::Session, What::Bring, What::Live, What::Window] {
             a.what = what;
-            assert!(a.words(Lang::Fr, "Atelier").iter().all(|w| !w.is_empty() && !w.contains('{')));
+            assert!(a.words(Lang::Fr, "Atelier").iter().all(|w| !w.is_empty() && !w.contains('{') && !w.starts_with("near.")));
         }
     }
 

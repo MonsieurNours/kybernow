@@ -557,7 +557,7 @@ struct AppSettings: View {
         .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
         .overlay { if let sheet { ShortcutsOverlay(sheet: sheet, close: closeShortcuts) } }
         .overlay(alignment: .bottom) { if let t = app.toast { KNNotice(text: t, warning: app.toastWarning).padding(.bottom, 28).transition(.opacity) } }
-        .onAppear { login.refresh(); microphones = MicrophoneDevices.list() }
+        .onAppear { login.refresh(); microphones = MicrophoneDevices.list(); app.near.center.loadAgreements() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login.refresh(); microphones = MicrophoneDevices.list() }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in pads += 1 }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in pads += 1 }
@@ -594,7 +594,7 @@ struct AppSettings: View {
         d.psn = playstation.accounts.map { a in .init(id: a.id.uuidString, name: a.name ?? String(localized: "Compte PlayStation"), detail: "", paired: true) }
         d.consoles = playstation.consoles.map { c in .init(id: c.id.uuidString, name: c.name, detail: c.model, paired: playstation.paired.contains(c.id)) }
         d.accepted = app.near.center.accepted.map { c in
-            .init(id: c.id, name: c.from?.name ?? c.computerName, detail: c.from == nil ? Near.word("accepted_here") : Near.word("accepted_from", ["computer": c.computerName]), icon: c.from == nil ? .displays : .ecranplus)
+            .init(id: c.id, name: c.from?.name ?? c.computerName, detail: c.never ? Near.word("accepted_never", ["computer": c.computerName]) : c.from == nil ? Near.word("accepted_here") : Near.word("accepted_from", ["computer": c.computerName]), icon: c.from == nil ? .displays : .ecranplus)
         }
         d.version = info?["CFBundleShortVersionString"] as? String ?? "–"
         let v = ProcessInfo.processInfo.operatingSystemVersion

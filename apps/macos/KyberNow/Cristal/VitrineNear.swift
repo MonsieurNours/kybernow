@@ -50,6 +50,10 @@ enum VitrineNear {
             VitrineSession(picture: d.picture("montage"))
             KNAsDisplay(name: name, place: place) {}
         }))
+        case "ecran.retire": return VitrineScene(view: AnyView(ZStack {
+            VitrineSession(picture: d.picture("montage"))
+            KNAsDisplay(name: name, place: place, leaving: true) {}
+        }))
         case "perdu": return session {
             $0.picture = d.picture("montage")
             $0.cut = true
@@ -62,7 +66,7 @@ enum VitrineNear {
         case "ajouter.vide": return panel { $0.devices = [] }
         case "ajouter.attente": return panel { $0.waiting = $0.devices[0] }
         case "ajouter.refus": return panel { $0.problem = Near.word("refused", ["device": tablet]) }
-        case "session.demande": return notice(NearNotice.adds("1", device: d.device("phone"), code: "KQ7M-4XPA", computer: name) { _ in })
+        case "session.demande": return notice(NearNotice.asks(NearRequest(id: "1", what: .screen, place: .right, from: .init(id: "2", name: d.device("phone"), code: "KQ7M-4XPA"), adds: true, computerID: "1", computer: name, until: Date())) { _ in })
         case "session.suite": return notice(NearNotice.moves(to: tablet) {})
         case "session.regarde": return notice(NearNotice.watches(tablet) {})
         case "session.ailleurs": return stage(.moved(name, to: tablet, back: {}, home: SessionProblem.backHome(true) {}))

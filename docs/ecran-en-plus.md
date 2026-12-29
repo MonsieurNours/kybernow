@@ -50,6 +50,7 @@ Un nom et un identifiant annoncés par l'app ne prouvent rien, et un compte peut
 - Une attente, une demande, un accord et un jeton appartiennent à la clé **et** au compte. Deux appareils d'un même compte sont deux appareils.
 - Le nom montré est celui que la Station connaît. Deux noms pareils, ou une clé jamais vue sous ce nom : le code de l'appareil (« KQ7M-4XPA ») s'affiche avec lui.
 - Sans clé prouvée, l'appareil n'apparaît pas et ne demande rien.
+- **L'appareil en session** le prouve aussi : `prepare` lui donne `near_session`, qu'il renvoie une fois avec sa clé. Un nom, un identifiant ou le même compte n'y suffisent pas.
 
 ### Qui apparaît
 
@@ -79,7 +80,7 @@ Un appareil venu par une invitation, un invité d'un partage et un ami à qui l'
 | `window` : une fenêtre s'ouvre sur cet appareil | l'appareil qui la reçoit |
 
 - « Toujours accepter » l'enregistre, « Accepter une fois » non. Les deux appareils le voient et le retirent dans leurs réglages, et Admin aussi.
-- **Sur l'appareil**, l'app garde de son côté à qui elle a dit oui : cet ordinateur (son empreinte) **et** ce demandeur. Cela ne sert qu'à ne pas redemander ; la Station n'en tient pas compte.
+- **Sur l'appareil**, l'app garde de son côté à qui elle a dit oui : cet ordinateur (son empreinte) **et** ce demandeur. Cela ne sert qu'à ne pas redemander, et seulement si la Station garde aussi l'accord ; elle n'en tient pas compte.
 - Ordinateur réinstallé, app réinstallée, compte changé, appareil retiré : la clé ou l'empreinte n'est plus la même, l'accord est effacé, jamais reporté.
 - Une demande à la fois entre deux appareils, 60 s pour répondre. Après un refus : 15 s, puis 1 min, puis 5 min avant de pouvoir redemander. « Ne plus demander » arrête les demandes de cet appareil jusqu'à ce qu'on le rouvre dans les réglages.
 
@@ -103,30 +104,33 @@ Elle retire l'autorisation du relais, ferme la session chez Kyber et retire l'é
 | Route | Qui | Quoi |
 |---|---|---|
 | `POST /api/device/challenge` | l'app ouverte | un défi à signer, commun avec la connexion directe |
-| `POST /api/stream/near` | l'app ouverte | se présente (`device`, `screen`, `can`) ; la réponse vient dès qu'elle diffère de `tag`, 20 s au plus. `list` : avec les appareils prêts. `leaving` : l'app s'en va |
+| `POST /api/stream/near` | l'app ouverte | se présente (`device`, `screen`, `can`, `session`) ; la réponse vient dès qu'elle diffère de `tag`, 20 s au plus. `list` : avec les appareils prêts. `leaving` : l'app s'en va |
 | `POST /api/stream/near/asks` | celui qui demande | `to`, `what`, `place` (`left`, `right`), `window` ; sans `to`, l'appareil se propose lui-même |
 | `POST /api/stream/near/asks/{id}/accept`, `/refuse` | qui doit répondre | sa réponse ; `keep` : toujours, `never` : ne plus demander |
 | `POST /api/stream/near/asks/{id}/stop` | celui qui demande, ou celui qui reçoit | annuler, retirer, arrêter |
 | `POST /api/stream/near/open`, `/beat` | l'appareil qui reçoit | échanger le jeton contre l'image, signe de vie |
-| `GET /api/stream/near/consents`, `DELETE …/{id}` | un des deux appareils | voir ses accords, en retirer un |
+| `GET /api/stream/near/consents`, `DELETE …/{id}` | un des deux appareils | voir ses accords (`use`, `given`, `never`, `other`), en retirer un |
+| `GET /api/near/consents`, `DELETE …/{id}` | Admin | voir tous les accords, en retirer un |
 
 La réponse de `near` :
 
 | Champ | Sens |
 |---|---|
 | `tag` | à renvoyer à l'appel suivant |
-| `ask` | la demande reçue : `id`, `what`, `place`, `from` (`id`, `name`, `code` ; `null` : la personne devant l'ordinateur), `expires_in` |
+| `ask` | la demande reçue : `id`, `what`, `place`, `from` (`id`, `name`, et `code` quand le nom ne suffit pas ; `null` : la personne devant l'ordinateur), `adds` (un autre appareil veut devenir un écran pendant ma session), `known` (la Station garde déjà cet accord), `expires_in` |
 | `asked` | ses propres demandes : `state` (`waiting`, `accepted`, `open`, `ended`), `end`, et `ticket` pour l'appareil qui reçoit |
 | `receiving` | les demandes dont il reçoit l'image |
 | `watched` | pour l'appareil en session : qui regarde en direct, ou se prépare à prendre la suite |
-| `devices` | avec `list` : `id`, `name`, `kind`, `can`, `busy` |
+| `leaving` | les demandes reçues qui vont finir : une session commence, l'appareil l'annonce et se referme |
+| `extra` | l'écran en plus en place : `display` (son numéro chez Kyber), `place` |
+| `devices` | avec `list` : `id`, `name`, `code`, `kind`, `can`, `busy` |
 
 - `what` : `screen` (devenir un écran), `session` (recevoir la session), `bring` (rendre la session à celui qui demande), `live` (la regarder depuis l'accueil), `window` (une fenêtre).
-- `end` : `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`.
-- Refus : `{"error", "code"}`, avec `not_there`, `unable`, `busy`, `too_soon`, `unknown`, `no_session`, `lent`, `no_key`.
+- `end` : `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`, `session` (une session a commencé).
+- Refus : `{"error", "code"}`, avec `not_there`, `unable`, `busy`, `too_soon`, `never`, `cannot_answer`, `unknown`, `no_session`, `lent`, `locked` (l'ordinateur est verrouillé), `at_a_distance` ; et ceux de la clé, `challenge` et `bad_proof` ([droits.md](droits.md)).
 - Un mot inconnu, dans un sens ou dans l'autre, est laissé de côté.
 
-La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station. Qui tient le clavier de loin ne s'en sert pas à sa place : pendant une session, demander par l'icône suit la règle « devant l'ordinateur » des autres réglages ([droits.md](droits.md)) ; « Retirer » reste toujours possible. Les routes : `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` annonce `near` (`{"can": ["screen"]}`) : ce que cette Station sait faire. Absent ou `null`, l'app ne montre rien.
+La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station. Qui tient le clavier de loin ne s'en sert pas à sa place : pendant une session, demander par l'icône suit la règle « devant l'ordinateur » des autres réglages ([droits.md](droits.md)) ; « Retirer » reste toujours possible. Les routes : `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` annonce `near` (`{"can": ["screen"], "during": ["screen"]}`) : ce que cette Station sait faire, et ce qui marche aussi pendant une session ouverte sur elle (`during`, sans `screen` sous Windows et Linux). « Ajouter un écran » ne se montre dans une session que si `during` le dit. Absent ou `null`, l'app ne montre rien.
 
 ## L'image et les commandes
 
@@ -142,9 +146,11 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station.
 | Station | L'écran | Fenêtres à la fin |
 |---|---|---|
 | Mac | oui : `CGVirtualDisplay`, les écrans du Mac gardés | remises à leur place, par l'accessibilité que la Station a déjà |
-| Windows | oui, hors d'une session : SudoVDA. C'est alors son premier écran, et les deux défauts connus des écrans suivants ne le touchent pas. Une session qui commence le retire | remises à leur place |
-| Linux, GNOME et KDE | oui, hors d'une session : l'agent des écrans garde les autres, qui glissent ensemble quand il est à gauche | elles reviennent sur les écrans restants ; **le bureau choisit la place**, un programme n'a pas ce droit sous Wayland |
-| Linux, Sway et Hyprland | oui | par bureau, choisies par le compositeur |
+| Windows | oui, **hors d'une session** : SudoVDA. C'est alors son premier écran, et les deux défauts connus des écrans suivants ne le touchent pas | remises à leur place |
+| Linux, GNOME et KDE | oui, **hors d'une session** : l'agent des écrans garde les autres, qui glissent ensemble quand il est à gauche | elles reviennent sur les écrans restants ; **le bureau choisit la place**, un programme n'a pas ce droit sous Wayland |
+| Linux, Sway et Hyprland | oui, **hors d'une session** | par bureau, choisies par le compositeur |
+
+**Sous Windows et Linux, l'écran en plus sert devant l'ordinateur.** Pendant une session, « Ajouter un écran » ne se montre que face à une Station Mac. Une session qui commence prend les écrans : l'écran en plus prévient, puis se retire, et les fenêtres reviennent.
 
 À vérifier avant de l'annoncer : la place à gauche sous GNOME et KDE, et un écran SudoVDA à côté de vrais écrans. Un système qui n'y arrive pas n'annonce pas la fonction.
 
@@ -176,7 +182,7 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 | Avec | Ce qui se passe |
 |---|---|
 | Session de l'appareil qui l'a demandé | Station Mac : elle continue ; en plein écran, pousser le pointeur contre le bord le fait passer |
-| Un autre appareil ouvre une session | l'écran en plus se retire d'abord : il n'a pas été accepté par celui qui arrive |
+| Une session commence sur un autre appareil | l'écran en plus se retire d'abord : celui qui arrive ne l'a pas accepté. L'appareil l'annonce, « Une session commence : cet écran se retire. », puis se referme ; sans réponse en 1,5 s, la Station le retire quand même |
 | Fin de cette session | l'écran en plus s'arrête avec elle s'il a été demandé depuis elle |
 | Session à plusieurs écrans | possible tant qu'il reste un écran virtuel libre |
 | Partage | les invités gardent l'écran partagé, jamais l'écran en plus |
