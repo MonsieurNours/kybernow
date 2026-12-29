@@ -196,10 +196,11 @@ internal fun <T> Segments(label: String, options: List<Pair<T, String>>, chosen:
                 Box(Modifier.padding(horizontal = if (tv) 0.82f.em else 0.4f.em), Alignment.Center) {
                     KText(name, KnStyle.body(e * 0.94f, 550, 1.35f), Modifier.drawBehind { if (no) drawRect(Color(0xFF7C8A94), Offset(0f, size.height / 2), Size(size.width, 1.dp.toPx())) }, ink(if (no) Color(0xFF7C8A94) else if (on) Color.White else Glass.soft), maxLines = 1, shaded = false, fit = true)
                 }
+                val line = ink(p.accent)
                 if (on) Box(Modifier.drawBehind {
                     val pad = (0.82f * e).dp.toPx()
                     val t = (if (tv) 3 else 2).dp.toPx()
-                    drawRect(p.accent, Offset(pad, size.height - (if (tv) 7 else 5).dp.toPx() - t), Size(size.width - 2 * pad, t))
+                    drawRect(line, Offset(pad, size.height - (if (tv) 7 else 5).dp.toPx() - t), Size(size.width - 2 * pad, t))
                 })
             }
         }

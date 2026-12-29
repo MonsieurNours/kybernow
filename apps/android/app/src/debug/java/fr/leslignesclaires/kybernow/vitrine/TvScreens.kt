@@ -41,7 +41,7 @@ private fun VitrineData.Lang.tv(t: Texts, awake: Set<String> = emptySet(), profi
 }
 
 @Composable
-private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = false, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, banner: Banner? = null, connecting: Connecting? = null, over: @Composable () -> Unit = {}) {
+private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, banner: Banner? = null, connecting: Connecting? = null, over: @Composable () -> Unit = {}) {
     TvUnits(s.width) {
         CristalTheme(items[at].tint, alwaysDark = true, overPicture = true) {
             val block = rememberHomeBlock()
@@ -49,7 +49,7 @@ private fun Tv(s: Shot, items: List<StageItem>, at: Int = 0, solo: Boolean = fal
             Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
                 HomeBlockSurface(block)
                 if (connecting != null) { block.lay(BlockPlace(384.0, 326.0, 440.0)); ConnectionScreen(connecting, Form.Tv, {}, y = 190.dp) } else
-                TvHome(items.map { it.copy(note = "") }, at, StageActions(), block, solo = solo, focus = focus, focusAt = focusAt, banner = banner?.let { b -> { BannerView(b, Form.Tv) } })
+                TvHome(items.map { it.copy(note = "") }, at, StageActions(), block, focus = focus, focusAt = focusAt, banner = banner?.let { b -> { BannerView(b, Form.Tv) } })
                 over()
             }
         }
@@ -71,8 +71,8 @@ internal fun tvScreens() = with(VitrineScreens) {
     add("tv.vide") { s, d -> Tv(s, d.tv(texts()).map { it.copy(shelf = Shelf.Empty) }) }
     add("tv.lecture") { s, d -> Tv(s, d.tv(texts()).map { it.copy(shelf = Shelf.Reading) }) }
     add("tv.travail") { s, d -> Tv(s, d.tv(texts()), 3) }
-    add("tv.ami") { s, d -> Tv(s, listOf(d.friend(texts(), false)) + d.tv(texts()), solo = true) }
-    add("tv.invite") { s, d -> Tv(s, listOf(d.friend(texts(), true)) + d.tv(texts()), solo = true) }
+    add("tv.ami") { s, d -> Tv(s, listOf(d.friend(texts(), false)) + d.tv(texts())) }
+    add("tv.invite") { s, d -> Tv(s, listOf(d.friend(texts(), true)) + d.tv(texts())) }
     add("tv.eteint") { s, d -> Tv(s, d.tv(texts()), 2) }
     add("tv.eteint.demande") { s, d -> Tv(s, d.tvAsleep(texts(), Dot.Waiting, WakeNote.Asked(d.name("studio"))), 2) }
     add("tv.eteint.reussi") { s, d -> Tv(s, d.tv(texts(), awake = setOf("attic")), 2) { Box(Modifier.fillMaxSize()) { HomeNotice(texts().link("titles.wake.done", "n" to d.name("attic")), Form.Tv, 0.dp) } } }

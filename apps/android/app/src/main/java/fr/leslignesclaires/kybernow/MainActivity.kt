@@ -100,7 +100,7 @@ sealed class Route {
      * « Ajouter un ordinateur » ; [invite] : un lien d'invitation `kybernow://borrow` (prêt de l'ordinateur, compte d'ami) ;
      * [inviteUnreadable] : un lien `kybernow://borrow` illisible.
      */
-    data class Add(val target: Target? = null, val invite: LendInvite? = null, val inviteUnreadable: Boolean = false, val pairConsole: String? = null, val ask: Boolean = false, val scan: Boolean = false, val turn: Long = System.nanoTime()) : Route()
+    data class Add(val target: Target? = null, val invite: LendInvite? = null, val inviteUnreadable: Boolean = false, val pairConsole: String? = null, val ask: Boolean = false, val scan: Boolean = false) : Route()
     /** « Réglages de {nom} » d'une console PlayStation. */
     data class ConsoleSettings(val id: String) : Route()
     data class HostSettings(val id: String) : Route()
@@ -320,7 +320,7 @@ class MainActivity : AppCompatActivity() {
                                 onReplayWelcome = { route = Route.Welcome(accounts = app.accounts.accounts.value.size) },
                             )
                             // Un autre lien, un autre ajout : rien ne reste du précédent.
-                            is Route.Add -> key(r.turn) { AddHostScreen(
+                            is Route.Add -> key(r) { AddHostScreen(
                                 r.target, onDone = { h -> model.select(h.id); paired(h); route = Route.Home }, onBack = { route = Route.Home },
                                 onShareLink = { link -> route = Route.Join(link) },
                                 invite = r.invite,
