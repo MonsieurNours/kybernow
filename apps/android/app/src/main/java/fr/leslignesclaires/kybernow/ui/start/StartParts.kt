@@ -98,8 +98,9 @@ fun StartPage(block: HomeBlock?, mood: Mood, page: @Composable (Place) -> Unit) 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val form = Form.of(maxWidth, maxHeight, tv)
         val (w, h) = maxWidth to maxHeight
-        if (block != null && mood.size != null) LaunchedEffect(form, w, h, mood.size) { block.lay(form.blockPlace(mood.size, w.value.toDouble(), h.value.toDouble())) }
         val s = WindowInsets.safeDrawing.asPaddingValues()
+        val top = LocalTopBar.current ?: s.calculateTopPadding()
+        if (block != null && mood.size != null) LaunchedEffect(form, w, h, mood.size, top) { block.lay(form.blockPlace(mood.size, w.value.toDouble(), h.value.toDouble(), top)) }
         // On tape : là où la page est sous le bloc, il s'efface et lui rend sa place. Sinon le texte passerait par-dessus.
         val ime = WindowInsets.ime
         val density = LocalDensity.current
@@ -107,7 +108,7 @@ fun StartPage(block: HomeBlock?, mood: Mood, page: @Composable (Place) -> Unit) 
         val typing = open && (form == Form.Phone || form == Form.TabletPortrait)
         if (block != null) LaunchedEffect(block, typing) { block.typing(typing, reduced) }
         CompositionLocalProvider(LocalTyping provides typing, LocalWide provides (form == Form.Tablet || form == Form.TabletPortrait)) { Tinted(LocalCristal.current.copy(overPicture = mood.picture != null || LocalCristal.current.overPicture)) {
-            page(Place(form, w, h, LocalTopBar.current ?: s.calculateTopPadding(), s.calculateBottomPadding(), s.calculateStartPadding(LayoutDirection.Ltr), s.calculateEndPadding(LayoutDirection.Ltr)))
+            page(Place(form, w, h, top, s.calculateBottomPadding(), s.calculateStartPadding(LayoutDirection.Ltr), s.calculateEndPadding(LayoutDirection.Ltr)))
         } }
     }
 }
