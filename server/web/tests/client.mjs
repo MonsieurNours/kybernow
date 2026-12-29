@@ -232,6 +232,10 @@ const essais = {
     await relais({ occupant: { ...LEA, lent: true, until: Date.now() / 1000 + 3600 } })
     await texte('Prêté à Léa jusqu’à')
     assert.equal(await js(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('quand même'))), false)
+    // À l'accueil non plus, rien qui coupe le prêt : « Regarder » est la première commande, et la page dit pourquoi.
+    await clique('Annuler')
+    await texte('ne se reprend pas d’ici')
+    assert.deepEqual(await js(() => [...document.querySelectorAll('.acts button')].map((b) => [b.textContent.trim(), b.disabled])), [['Regarder', false]])
     await clique('Regarder')
     await tant(() => recus('/api/ecran/watch').length === 1, 'place de spectateur')
     await image()
@@ -243,6 +247,7 @@ const essais = {
       await image()
       etat.fini = { code, error }
       await texte(error)
+      assert.ok(await js(() => document.querySelector('.steps-col .state')?.textContent.includes('PC du bureau')), 'quel ordinateur')
       const liens = await js(() => [...document.querySelectorAll('.acts a')].map((a) => [a.textContent.trim(), a.getAttribute('href')]))
       assert.deepEqual(liens, [...(cle ? [['Utiliser ma clé', '/api/login/ecran/start?lang=fr']] : []), ['Vos ordinateurs', 'https://relais.exemple.org/compte/ordinateurs']], code)
       // Rechargée, la page le dit encore.
