@@ -69,6 +69,44 @@ import SwiftUI
         return s
     }
 
+    /// « Manette vue par les jeux » : le choix gardé, donné au départ, et tout de suite en session.
+    static func pads(_ app: AppModel) async {
+        func kept(_ json: String) -> PadView? { try? JSONDecoder().decode(ConnectionSettings.self, from: Data(json.utf8)).padView }
+        func written(_ v: PadView) -> String {
+            var s = ConnectionSettings()
+            s.padView = v
+            let o = (try? JSONEncoder().encode(s)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+            return "\(o["padView"] ?? "-") \(o["gamepad"] ?? "-")"
+        }
+        expect(kept(#"{"gamepad":"xbox360"}"#) == .auto && kept("{}") == .auto, "réglage d'avant « Xbox 360 », ou aucun : Auto")
+        expect(kept(#"{"gamepad":"\#(GamepadChoice.faithful.rawValue)"}"#) == .asis, "réglage d'avant « Fidèle » : gardé tel quel")
+        expect(PadView.allCases.map(written) == ["auto xbox360", "dualsense \(GamepadChoice.faithful.rawValue)", "xbox xbox360", "asis \(GamepadChoice.faithful.rawValue)"],
+               "l'ancienne clé reste écrite pour les apps d'avant : \(PadView.allCases.map(written))")
+
+        let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
+        s.demoHeadless()
+        s.edit { $0.padView = .asis }
+        expect(s.startPadView == .asis, "au départ, le choix de l'ordinateur")
+        let before = s.trialPadViews.count
+        s.change(ControlsAction.padSeen("0", "dualsense"))
+        expect(s.trialPadViews.count == before && s.host.settings.padView == .asis, "« Fidèle » se coche comme DualSense : le choisir ne reconnecte rien")
+        s.change(ControlsAction.padSeen("0", "xbox"))
+        expect(s.trialPadViews.last == "xbox" && s.host.settings.padView == .xbox, "changé en session : donné au moteur tout de suite, et gardé")
+        s.edit { $0.audio = $0.audio }
+        expect(s.trialPadViews.count == before + 1, "un autre réglage ne reconnecte pas la manette")
+        s.edit { $0.padView = .auto }
+
+        // Ce qui se montre est ce que dit le cœur.
+        func shown(_ told: PadReading.Pad?, chooses: Bool = true) -> ControlsFacts.Pad { .init(id: "0", player: "Joueur 1", name: "DualSense", told: told, view: .auto, chooses: chooses) }
+        let no = PadReading.read(#"{"view":"auto","dualsense":false,"pads":[{"id":1,"seen":"dualshock4","features":[{"key":"gyroscope","works":true,"why":null},{"key":"lightbar","works":false,"why":"computer"}]},{"id":2,"seen":null,"features":[{"key":"gyroscope","works":true,"why":null}]}]}"#)!
+        let f = shown(no.pads[0])
+        expect(f.features.map(\.works) == [true, false] && f.features[1].note != nil && f.detail.contains("DualShock 4"), "la liste du cœur, avec son « non » : \(f.features.map { "\($0.name) \($0.works ? "oui" : $0.note ?? "non")" })")
+        expect(shown(no.pads[1]).features.isEmpty && shown(no.pads[1]).seen?.options.count == 3, "Station muette : les trois choix, sans rien promettre")
+        expect(shown(no.pads[0], chooses: false).seen == nil, "un invité ne voit pas le réglage")
+        let g = SessionController(guest: ShareFound(demoComputer: "PC-DE-MATTHIEU", host: "Matthieu", role: .player, viaRelay: true), store: app.store, opening: .first(home: nil)) { _ in }
+        expect(g.startPadView == .auto, "un invité part en Auto")
+    }
+
     /// « Comme la fenêtre » (docs/ecran-fenetre.md) : la proposition et la question sur l'image.
     static func follow(_ app: AppModel) async {
         let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
@@ -151,10 +189,78 @@ import SwiftUI
         expect(area == frame.size && window.contentLayoutRect.height < area.height, "zone dessinée : \(Int(area.width)) × \(Int(area.height)), barre de titre comprise")
     }
 
+    /// L'agrandissement : la valeur d'office de chaque profil, le choix gardé, la
+    /// coupure, les réglages d'une ancienne version. Aucune vue, aucune fenêtre.
+    static func upscaling(_ app: AppModel) async {
+        let s = await host(app, recording: false, banner: nil)
+        func row() -> PictureFacts.Toggle? { s.pictureFacts.upscale }
+        // Ce que ferait vraiment l'image suivante.
+        func drawn() -> Bool { s.demoUpscale?.demo() != nil }
+        // Sur Mac, pour l'instant (docs/agrandissement.md) : le réglage se voit, éteint d'office.
+        for profile in [Profile.jeu, .bureau, .max, .jeu] {
+            s.select(profile)
+            expect(row()?.on == false && !drawn() && s.host.settings.upscale == nil, "profil \(profile.rawValue) : éteint d'office")
+        }
+        s.change(.bitrate(0.5, done: true))
+        expect(s.host.settings.profile == nil && s.host.settings.profileBase == .jeu && row()?.on == false, "« Personnalisé, à partir de Jeu » reste éteint")
+        s.select(.bureau)
+        s.change(.upscale(true))
+        s.change(.sharpness(0.63, done: true))
+        expect(row()?.on == true && s.host.settings.sharpness == 65 && s.host.settings.profile == .bureau, "netteté à 65 %, le profil reste : \(row()?.help ?? "—")")
+        // Allumé par la personne en Jeu : gardé d'un profil à l'autre.
+        s.select(.jeu)
+        s.change(.upscale(true))
+        for profile in [Profile.bureau, .jeu, .max, .jeu] { s.select(profile) }
+        expect(row()?.on == true && drawn() && s.host.settings.upscale == true, "allumé par la personne en Jeu, gardé")
+        s.demoUpscale?.demo(cut: true)
+        expect(row()?.on == false && row()?.warns == true && s.host.settings.upscales, "coupé tout seul, le choix reste : \(row()?.help ?? "—")")
+        s.change(.upscale(true))
+        expect(row()?.on == true && row()?.warns == false, "rallumé : \(row()?.help ?? "—")")
+        // Une coupure tient quand on change de profil ; seule la personne l'efface.
+        s.demoUpscale?.demo(cut: true)
+        for profile in [Profile.bureau, .jeu] { s.select(profile) }
+        expect(row()?.warns == true && !drawn(), "coupé tout seul, puis profil changé : toujours coupé")
+        // Réglages › Image, ouverts pendant la session : `edit`, sans passer par le panneau.
+        s.edit { $0.upscale = false }
+        expect(row()?.on == false && !drawn(), "Réglages, pendant la session : éteint")
+        s.edit { $0.upscale = true }
+        expect(row()?.on == true && row()?.warns == false && drawn(), "Réglages, pendant la session : rallumé, la coupure s'efface")
+        s.edit { $0.sharpness = 80 }
+        expect(s.demoUpscale?.demo() == 0.8, "Réglages, pendant la session : la netteté suit l'image en cours")
+        s.edit { $0.upscale = nil; $0.apply(.jeu) }
+        expect(!drawn(), "Réglages, pendant la session : profil Jeu, éteint d'office")
+        s.edit { $0.apply(.bureau) }
+        expect(!drawn(), "Réglages, pendant la session : profil Bureau, éteint d'office")
+        s.edit { $0.profile = nil; $0.profileBase = nil }
+        expect(!drawn(), "« Personnalisé » sans profil de départ connu : éteint")
+        s.select(.bureau)
+        s.change(.upscale(false))
+        s.select(.bureau)
+        expect(row()?.on == false && !drawn(), "éteint par la personne, gardé en Bureau : \(row()?.help ?? "—")")
+        // Réglages enregistrés avant l'agrandissement, puis avec un choix.
+        func read(_ profile: Profile, _ choice: Bool?) -> ConnectionSettings? {
+            var old = ConnectionSettings()
+            old.apply(profile)
+            guard let data = try? JSONEncoder().encode(old), var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+            json["upscale"] = choice
+            json["sharpness"] = nil
+            return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? JSONDecoder().decode(ConnectionSettings.self, from: $0) }
+        }
+        expect(read(.jeu, nil)?.upscales == false && read(.bureau, nil)?.upscales == false && read(.max, nil)?.sharpness == 40, "réglages d'une ancienne version : éteint, netteté à 40 %")
+        expect(read(.jeu, true)?.upscale == true && read(.bureau, false)?.upscales == false, "le choix se relit")
+    }
+
     static func run() async {
         room()
         let app = AppModel.shared
+        await upscaling(app)
+        // Les règles seules : rien de dessiné.
+        if ProcessInfo.processInfo.environment["KYBERNOW_BAR_RULES"] == "1" {
+            print(failures == 0 ? "Règles de la session : tout est juste." : "Règles de la session : \(failures) échec(s).")
+            exit(failures == 0 ? 0 : 1)
+        }
         await follow(app)
+        await pads(app)
         await bar("hôte qui enregistre", await host(app, recording: true, banner: nil))
         await bar("hôte, PyroWave en Wi-Fi", await host(app, recording: false, banner: "pyrowave"))
         for role in [ShareRole.spectator, .playerKbm] {
@@ -206,6 +312,12 @@ import SwiftUI
                 desk.closePanel()
             }
         }
+        // La ligne de l'agrandissement quand il s'est coupé tout seul.
+        desk.change(.upscale(true))
+        desk.demoUpscale?.demo(cut: true)
+        desk.openPanel(.picture)
+        await show(desk, CGSize(width: 1512, height: 900), snapshot: "panneau-agrandissement-coupe")
+        desk.closePanel()
         // Un avis à boutons reste dans une fenêtre étroite.
         for width in [1280.0, 860, 640, 480] {
             let s = await host(app, recording: false, banner: nil)

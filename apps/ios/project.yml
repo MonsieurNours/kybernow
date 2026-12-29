@@ -192,6 +192,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/DialogPad.swift
       - path: ../macos/KyberNow/Cristal/Inactif.swift
       - path: ../macos/KyberNow/Cristal/InactifRegles.swift
+      - path: ../macos/KyberNow/Cristal/ManetteRegles.swift
       - path: ../macos/KyberNow/Cristal/Parcours.swift
       - path: ../macos/KyberNow/Cristal/ParcoursDialogues.swift
       - path: ../macos/KyberNow/Cristal/ParcoursModel.swift

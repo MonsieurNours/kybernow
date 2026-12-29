@@ -47,6 +47,7 @@ pub mod near;
 pub mod playstation;
 pub mod recording;
 pub mod titles;
+pub mod upscale;
 pub mod relay;
 pub mod rules;
 pub mod share;

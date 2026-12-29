@@ -182,8 +182,10 @@ const ACCOUNT_TOP: &str = r#"
         UPDATE account_top SET top = MAX(top, OLD.id);
     END;
 "#;
-/// Une base d'avant n'a pas gardé les numéros des comptes effacés : les suivants repartent bien plus loin.
-const ACCOUNT_GAP: i64 = 1_000_000;
+/// Une base d'avant n'a pas gardé les numéros des comptes effacés : les suivants repartent de l'heure Unix. Bien
+/// plus loin, et jamais deux fois du même endroit : la même sauvegarde peut être remise plusieurs fois
+/// (docs/relais-public-0-90.md, étape 6).
+const ACCOUNT_RESTART: &str = "CAST(strftime('%s', 'now') AS INTEGER)";
 
 /// Celles des autres modules, de même.
 const MORE_TABLES: [&str; 1] = [super::screens::TABLE];
@@ -1227,7 +1229,8 @@ fn keep_account_top(tx: &Connection, fresh: bool) -> Result<()> {
     let there: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'account_top')", [], |r| r.get(0))?;
     if !there {
         tx.execute_batch(ACCOUNT_TOP)?;
-        tx.execute("INSERT INTO account_top (one, top) SELECT 1, COALESCE(MAX(id), 0) + ?1 FROM accounts", [if fresh { 0 } else { ACCOUNT_GAP }])?;
+        let from = if fresh { "0" } else { ACCOUNT_RESTART };
+        tx.execute(&format!("INSERT INTO account_top (one, top) SELECT 1, MAX(COALESCE(MAX(id), 0), {from}) FROM accounts"), [])?;
     }
     Ok(())
 }
@@ -1333,8 +1336,10 @@ mod tests {
         assert_eq!(old.version().unwrap(), MIGRATIONS.len(), "un relais plus ancien la rouvre");
         let ids: Vec<i64> = old.conn.prepare("SELECT id FROM accounts ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
         assert_eq!(ids, [1, 2]);
-        assert_eq!(add(&old, 9), 2 + ACCOUNT_GAP + 1, "bien après ceux qui ont pu être effacés");
-        assert_eq!(add(&old, 10), 2 + ACCOUNT_GAP + 2);
+        let clock = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        let next = add(&old, 9);
+        assert!((clock - 60..=clock + 1).contains(&next), "de l'heure du moment, bien après ceux qui ont pu être effacés : {next}");
+        assert_eq!(add(&old, 10), next + 1);
     }
 
     #[test]

@@ -3,6 +3,7 @@
 // raison : l'image seule n'a que la poignée au-dessus d'elle, et rien ne se
 // redessine tant qu'on ne touche à rien.
 
+import Combine
 import GameController
 import KyberKit
 import SwiftUI
@@ -62,6 +63,8 @@ struct TouchBoard: View {
         .environment(\.knUnit, u)
         .environment(\.sessionTouch, SessionTouch())
         .environment(\.knDeck, session.padMode || session.padDialog ? session.deck : nil)
+        // « Commandes » ouvert, une manette arrive ou part : ce que les jeux en voient est relu.
+        .onReceive(GamepadBridge.shared.$pads.dropFirst().debounce(for: .seconds(1), scheduler: DispatchQueue.main)) { _ in if session.panel == .controls { session.readPads() } }
         .onChange(of: session.panel) { old, p in back = (p?.touchRank ?? 0) < (old?.touchRank ?? 0) }
     }
 

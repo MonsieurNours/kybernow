@@ -5,6 +5,7 @@
 
 #if os(macOS)
 import AppKit
+import Combine
 import ServiceManagement
 #endif
 import AVFoundation
@@ -361,6 +362,8 @@ extension StationDesk {
 #if os(macOS)
 struct ComputerSettings: View {
     let hostID: UUID
+    /// Ce que les jeux voient des manettes, si une session de cet ordinateur est ouverte.
+    @State private var reading: PadReading?
     @ObservedObject private var app = AppModel.shared
     @ObservedObject private var store = AppModel.shared.store
     @StateObject private var station = StationDesk()
@@ -395,7 +398,8 @@ struct ComputerSettings: View {
         }
         // Un droit donné ou retiré dans Admin pendant qu'on est sur la page.
         .onChange(of: store.rights(host)) { _, r in if r != station.rights { Task { await read(host) } } }
-        .onAppear { section = app.section }
+        .onAppear { section = app.section; app.sessions.session(for: host.id)?.readPads() }
+        .onReceive(app.sessions.session(for: host.id)?.$padReading.eraseToAnyPublisher() ?? Just(nil).eraseToAnyPublisher()) { reading = $0 }
         .onChange(of: app.section) { _, s in section = s }
         .onChange(of: section) { _, s in if app.section != s { app.section = s } }
         .task(id: "\(store.status[hostID]?.online == true)") {
@@ -451,6 +455,7 @@ struct ComputerSettings: View {
         d.hdrShown = hdr.shown
         d.hdrRefused = hdr.shown && !hdr.available ? HDRText.help(hdr) : nil
         d.padsRefused = host.gamepadsAvailable ? nil : LinkText.controllersUnavailable
+        d.padParts = (reading?.pads.first { !$0.told.isEmpty }?.told ?? []).compactMap { f in f.name.map { ($0, f.works) } }
         d.immersiveDenied = !trusted
         if micDenied || s.microphone && AVCaptureDevice.authorizationStatus(for: .audio) == .denied { d.micHelp = MicText.permission }
         if let l = LastSessionSummary(host), let median = l.median { d.last = .init(when: l.when, median: median, p95: l.p95, chain: nil) }
