@@ -72,7 +72,11 @@ final class AppModel: ObservableObject {
     /// La partie en cours sur une console.
     @Published private(set) var consoleSession: PlayStationSession? {
         // Mise à jour des Stations : ni bandeau ni vérification en session ; l'avis attend la fin.
-        didSet { store.sessionOpen = session != nil || consoleSession != nil }
+        didSet {
+            store.sessionOpen = session != nil || consoleSession != nil
+            // Une partie sur console : rien n'est demandé aux ordinateurs pour leurs titres.
+            Titles.pause(consoleSession != nil)
+        }
     }
     /// Un avis bref sur l'accueil (« Ce lien d'invitation est illisible. »), effacé après 6 s.
     @Published private(set) var notice: String?
@@ -81,6 +85,8 @@ final class AppModel: ObservableObject {
     private var noticeCount = 0
     /// Ce que montre l'accueil : lui-même, un mot de passe changé, une Station réinstallée.
     @Published var homePage: HomePage = .home
+    /// La place de l'ordinateur montré : on y reste s'il disparaît.
+    var lastIndex = 0
     /// « Tout voir », ouvert sur cet ordinateur.
     @Published var allTitles: UUID?
     /// Le menu du compte ; « Retirer », « Se déconnecter du compte » : à confirmer.

@@ -11,6 +11,10 @@ import SwiftUI
 @Observable final class TVFocus {
     /// L'élément qui a le focus, prévenu par lui-même : la page se décale, la légende change.
     @ObservationIgnored var changed: (String, Bool) -> Void = { _, _ in }
+    /// Ce qui est montré a changé sans la personne : une demi-seconde sans rien prendre.
+    @ObservationIgnored private var quiet = Date.distantPast
+    func settles() { quiet = Date().addingTimeInterval(0.5) }
+    var takes: Bool { Date() >= quiet }
     /// Vitrine : l'élément montré avec le focus, à la place du vrai.
     var shown: String?
 }
@@ -37,18 +41,21 @@ struct TVPress<Label: View>: View {
     let action: () -> Void
     /// Vrai : elle a le focus.
     @ViewBuilder let label: (Bool) -> Label
+    @Environment(\.tvFocus) private var page
+
+    private func act() { if page.takes { action() } }
 
     var body: some View {
         if let hold {
             Look(id: id, label: label)
                 .focusable(enabled)
-                .modifier(Hold(action: action, hold: hold))
+                .modifier(Hold(action: act, hold: { if page.takes { hold() } }))
                 .focused(focus, equals: id)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction(.default, action)
+                .accessibilityAction(.default, act)
         } else {
-            Button(action: action) { EmptyView() }
+            Button(action: act) { EmptyView() }
                 .buttonStyle(Style(id: id, label: label))
                 .focused(focus, equals: id)
                 .disabled(!enabled)

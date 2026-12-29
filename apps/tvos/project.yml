@@ -147,6 +147,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/TitleRow.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
       - path: ../ios/KyberNowIOS/Cristal/HomeBoard.swift
+      - path: ../ios/KyberNowIOS/Cristal/HomeRules.swift
     dependencies:
       - target: KyberKit
         embed: true

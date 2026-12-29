@@ -22,6 +22,7 @@
 		0E14D916B65806C587147275 /* games.en.json in Resources */ = {isa = PBXBuildFile; fileRef = CE7638C77075DD13B7D29C88 /* games.en.json */; };
 		0EEBF34CD151590185DF113C /* lumiere.webp in Resources */ = {isa = PBXBuildFile; fileRef = 4764381E4CB0AAC4BC4BD2D3 /* lumiere.webp */; };
 		0F100D4FEADC9813FD933D9D /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 62FE3E9D1E34B31C3A9DD531 /* Localizable.xcstrings */; };
+		0FB0E814C9419B07CAB8C526 /* HomeRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4001759D12DF6FE7B5E0E297 /* HomeRules.swift */; };
 		0FBBBDD54F9DA62037A2AA30 /* PyroWaveConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6095E916254A254C29B6C0B2 /* PyroWaveConfig.swift */; };
 		104E1B5E76DB860C90182D09 /* ShortcutsTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22FAF58FD5ED631C7B5C9198 /* ShortcutsTV.swift */; };
 		114568C2325FDEA9D35A29A8 /* HomeHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5DD1589CA228E0B53DC277 /* HomeHero.swift */; };
@@ -310,6 +311,7 @@
 		3E9A93215139C3374BBBCE54 /* p-eteint-jour.webp */ = {isa = PBXFileReference; path = "p-eteint-jour.webp"; sourceTree = "<group>"; };
 		3FEF93D2C6B0878C79E24A54 /* KyberNowTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KyberNowTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3FFB7D1D66B184FAE7062B40 /* SignInTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInTurn.swift; sourceTree = "<group>"; };
+		4001759D12DF6FE7B5E0E297 /* HomeRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRules.swift; sourceTree = "<group>"; };
 		41FC50A907BD6DAF12DD33D8 /* GamepadBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadBridge.swift; sourceTree = "<group>"; };
 		42567BEAC24E7ACEFBB3CAEB /* HDRCalibrationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRCalibrationView.swift; sourceTree = "<group>"; };
 		432BABA58F7A947007D56FF2 /* ConnectionStage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStage.swift; sourceTree = "<group>"; };
@@ -789,6 +791,7 @@
 			isa = PBXGroup;
 			children = (
 				047D5185506C531C6F95F263 /* HomeBoard.swift */,
+				4001759D12DF6FE7B5E0E297 /* HomeRules.swift */,
 			);
 			name = Cristal;
 			path = ../ios/KyberNowIOS/Cristal;
@@ -1143,6 +1146,7 @@
 				AD71C598F383A38D8AE65482 /* HomeLayout.swift in Sources */,
 				64BEA7933679ECAB28D03137 /* HomePages.swift in Sources */,
 				CE14769D753905B85218B8C2 /* HomeParts.swift in Sources */,
+				0FB0E814C9419B07CAB8C526 /* HomeRules.swift in Sources */,
 				3D79F85D0FC6ED59114661A5 /* HomeView.swift in Sources */,
 				9B2319FDD4FCE9B5E5F6F2B2 /* HostImagery.swift in Sources */,
 				8C61C2B7FC5A7243B34F5DB2 /* Item.swift in Sources */,

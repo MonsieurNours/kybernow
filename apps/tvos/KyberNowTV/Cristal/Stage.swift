@@ -45,7 +45,10 @@ extension DynamicTypeSize {
 final class StageDirector: ObservableObject {
     let driver: BlockDriver
     /// On est dans l'image : ni bloc, ni page, rien d'autre que la session.
-    @Published private(set) var inside = false
+    @Published private var gate = StageGate()
+    var inside: Bool { gate.inside }
+    /// Une page d'échec est à l'écran.
+    private var failed = false
     /// L'accueil se lit : pas tant que le bloc se referme.
     @Published private(set) var homeShown = true
 
@@ -85,7 +88,11 @@ final class StageDirector: ObservableObject {
 
     // MARK: Entrer, sortir
 
-    func sessionBegins() { driver.block.lean(x: 0, y: 0, now: still) }
+    func sessionBegins() {
+        gate.begins()
+        (left, failed) = (nil, false)
+        driver.block.lean(x: 0, y: 0, now: still)
+    }
 
     /// La première image est là, sous le bloc : on y entre.
     func enter(video: CGRect, first: () -> CGImage?) {
@@ -100,7 +107,7 @@ final class StageDirector: ObservableObject {
     func leave(video: CGRect, last: CGImage?, then: @escaping () -> Void) {
         left = then
         homeShown = false
-        inside = false
+        let mine = gate.leaves()
         page = nil
         if let last { scene.picture = last; driver.show(scene, at: home, animated: false) }
         driver.block.setStage(video)
@@ -110,12 +117,16 @@ final class StageDirector: ObservableObject {
             self.driver.block.close(to: self.home)
         }
         // Une vue cachée ne joue pas ses animations : la fin ne l'attend pas plus de 1,5 s.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.back() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            // Une autre session a pu commencer entre-temps : ce délai n'est pas le sien.
+            if let self, self.gate.current(mine), self.left != nil { self.back() }
+        }
     }
 
     /// Annulée ou échouée avant l'image : le trait s'éteint, l'accueil revient.
     func cancel() {
-        inside = false
+        gate.out()
+        failed = false
         driver.block.close(to: home)
         page = nil
         driver.show(scene, at: home, animated: false, glide: !still)
@@ -124,7 +135,8 @@ final class StageDirector: ObservableObject {
 
     /// Un échec : le bloc fait place au message, à demi éteint.
     func trouble() {
-        inside = false
+        gate.out()
+        failed = true
         driver.block.close(to: page ?? home)
     }
 
@@ -137,7 +149,8 @@ final class StageDirector: ObservableObject {
 
     private func changed(_ phase: CrystalBlock.Phase) {
         switch phase {
-        case .gone: inside = true
+        // Tombée au moment d'entrer : sa page garde la place.
+        case .gone: if left == nil, !failed { gate.entered() }
         // Les moitiés sont jointes : l'accueil prend la suite pendant que le trait s'éteint.
         case .dimming, .rest: if left != nil { back() }
         default: break

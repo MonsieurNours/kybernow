@@ -66,7 +66,10 @@ struct TVHome: View {
             .defaultFocus($focus, main(hero))
             .modifier(TVHomeQuestions(app: app, store: app.store, accounts: accounts, welcome: welcome))
             .modifier(TVFocusWatch(focus: tv) { id, on in focused(id, on, hero: hero, place: place) })
-            .onChange(of: board.current?.id) { _, _ in
+            .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
+            .onChange(of: board.current?.id) { _, id in
+                // Celui que l'on regardait a disparu : le suivant ne prend pas un appui déjà parti.
+                if let id, id != app.selected { app.selected = id; tv.settles() }
                 state.kept = nil
                 state.shift = 0
                 focus = main(hero)
@@ -299,6 +302,10 @@ private struct TVHero: View {
 
     /// « Regarder » à côté de « Se connecter », quand le compte a les deux droits.
     private var actions: [HomeAction] {
+        if case let .borrowed(c)? = board.current {
+            // Retirer se confirme.
+            return hero.actions.map { a in a.id == "remove" ? HomeAction(id: a.id, title: a.title) { app.removing = .borrowed(c) } : a }
+        }
         guard let h = board.host, !board.off, hero.actions.first?.id == "connect", app.store.canWatch(h), !app.store.watchOnly(h) else { return hero.actions }
         return hero.actions + [HomeAction(id: "watch", title: Share.watchWord(.action), icon: .oeil) { app.watch(h) }]
     }
