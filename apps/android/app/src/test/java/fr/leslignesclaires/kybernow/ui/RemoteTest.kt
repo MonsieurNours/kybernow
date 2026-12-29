@@ -346,4 +346,18 @@ class RemoteTest {
 
     @Test @Config(qualifiers = "fr-w412dp-h915dp-port-xhdpi")
     fun fenetre_sans_bouton_principal_au_clavier() = fingerThenKeys("Seul") { Dialog(open, "Question", { open = false }, Form.Phone) { fr.leslignesclaires.kybernow.ui.cristal.KButton("Seul", {}) } }
+
+    /** Ouvert, le bloc du test tient dans sa place, quelle qu'elle soit. */
+    @Test
+    fun test_auto_le_bloc_ouvert_tient_dans_sa_place() {
+        val closed = fr.leslignesclaires.kybernow.block.BlockPlace(190.0, 250.0, 236.0)
+        for (room in listOf(androidx.compose.ui.geometry.Rect(22f, 22f, 368f, 538f), androidx.compose.ui.geometry.Rect(12f, 47f, 378f, 238f), androidx.compose.ui.geometry.Rect(12f, 12f, 232f, 348f))) {
+            val p = openPlace(closed, room)
+            val half = p.side * (1 + GAP) / 2
+            assertTrue("$room : ${p.x} ± $half", p.x - half >= room.left - 0.01 && p.x + half <= room.right + 0.01 && p.y - half >= room.top - 0.01 && p.y + half <= room.bottom + 0.01)
+            // L'écart rendu par le moteur (part puissance 1,7, sur le coin le plus loin) est bien celui voulu.
+            val w = Math.pow(openShare(p, 940.0, 560.0), 1.7) * ((940 - p.x + 560 - p.y).coerceAtLeast(p.x + p.y) / Math.sqrt(2.0))
+            assertEquals(p.side * GAP, 2 * w / Math.sqrt(2.0), 0.5)
+        }
+    }
 }
