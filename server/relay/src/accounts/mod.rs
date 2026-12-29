@@ -495,12 +495,13 @@ impl Accounts {
 
     /// L'adresse du compte d'une session entière de navigateur (cookie `__Host-kn_session`) :
     /// pour la page `/gestion` d'un relais à appareils approuvés (`[access] managers`). Vrai avec elle :
-    /// son mot de passe a été refait par e-mail et sa passkey d'avant est attendue, elle ne gère rien.
+    /// son mot de passe a été refait par e-mail et sa passkey d'avant est attendue, elle ne gère rien. Une
+    /// session ouverte par le SSO vaut double authentification, ici comme pour les équipes : rien d'attendu.
     pub fn session_email(&self, token: &str) -> Option<(String, bool)> {
         let db = self.db();
         let s = db.session(&token_hash(token), self.now()).ok()??;
         let a = db.account(s.account).ok()??;
-        let awaited = db.passkey_awaited(a.id).unwrap_or(true);
+        let awaited = s.sso.is_none() && db.passkey_awaited(a.id).unwrap_or(true);
         (s.mfa_done && a.verified() && !a.suspended()).then_some((a.email, awaited))
     }
 
