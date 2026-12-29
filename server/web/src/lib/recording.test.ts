@@ -34,7 +34,7 @@ describe("enregistrement de la session", () => {
     expect(recordingNotice(idle, on, 'host')).toBe("Enregistrement lancé sur l'ordinateur.")
     expect(recordingNotice(undefined, on, 'host')).toBeNull()
     expect(recordingNotice(on, on, 'host')).toBeNull()
-    expect(recordingNotice(on, saved, 'host')).toBe('Enregistrement terminé : retrouvez-le dans Admin › Enregistrements.')
+    expect(recordingNotice(on, saved, 'host')).toBe('Enregistrement terminé : retrouvez-le dans Admin › Dépannage › Enregistrements.')
     expect(recordingNotice(on, full, 'host')).toBe("L'enregistrement s'est arrêté : le disque de l'ordinateur est plein.")
     expect(recordingNotice(on, ended, 'host')).toBeNull()
   })
@@ -53,7 +53,7 @@ describe("enregistrement de la session", () => {
     expect(recordingTooltip(idle)).toBe("Enregistrer la session sur l'ordinateur")
     expect(recordingTooltip(on)).toBe("Arrêter l'enregistrement")
     expect(recordingTooltip(idle, '⌃⌥⌘R')).toBe("Enregistrer la session sur l'ordinateur (⌃⌥⌘R)")
-    expect(recordingTooltip({ ...idle, allowed: false })).toBe("L'enregistrement est coupé sur cet ordinateur (Admin › Enregistrements).")
+    expect(recordingTooltip({ ...idle, allowed: false })).toBe("L'enregistrement est coupé sur cet ordinateur (Admin › Dépannage › Enregistrements).")
   })
 
   it('écrit la taille et la durée des fichiers', () => {

@@ -11,6 +11,11 @@ import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsScreen
 import kotlinx.coroutines.launch
 
 import android.content.Intent
+import fr.leslignesclaires.kybernow.session.Handovers
+import fr.leslignesclaires.kybernow.session.noTransition
+import fr.leslignesclaires.kybernow.ui.connection.PasswordRoute
+import fr.leslignesclaires.kybernow.ui.connection.ReinstalledRoute
+import fr.leslignesclaires.kybernow.ui.home.HomeBlock
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
@@ -21,6 +26,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +51,12 @@ import fr.leslignesclaires.kybernow.core.ShareLink
 import fr.leslignesclaires.kybernow.model.Host
 import fr.leslignesclaires.kybernow.session.SessionActivity
 import fr.leslignesclaires.kybernow.tv.TvChannel
+import androidx.compose.ui.Modifier
+import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.ui.AppModel
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.home.HomeBlockSurface
+import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
 import fr.leslignesclaires.kybernow.ui.AutoTestActions
 import fr.leslignesclaires.kybernow.ui.AutoTestPanel
 import androidx.compose.runtime.collectAsState
@@ -81,6 +94,12 @@ sealed class Route {
     data object Gamepads : Route()
     /** « Rejoindre avec un code » (KyberNow Share) ; [link] : un lien ou un QR code `kybernow://join` qui donne la Station et le code. */
     /** « Rejoindre avec un code » ; [unreadable] : un lien `kybernow://join` illisible (« Ce lien de partage est illisible. »). */
+    /** Le mot de passe de l'ordinateur a changé : le nouveau, ou un code. */
+    data class Password(val id: String) : Route()
+    /** La Station a été réinstallée : ses deux empreintes, avant et maintenant. */
+    data class Reinstalled(val id: String) : Route()
+    /** À la télé : le QR code du journal, après un échec. */
+    data object JournalCode : Route()
     data class Join(val link: ShareLink? = null, val unreadable: Boolean = false) : Route()
     /**
      * Comptes KyberNow, Android TV : le code à approuver depuis le téléphone, sur [relay] ; [back] : l'écran d'où l'on
@@ -107,6 +126,9 @@ sealed class Route {
         is Add -> "add|${pairConsole ?: ""}"
         is ConsoleSettings -> "console|$id"
         is HostSettings -> "host|$id"
+        is Password -> "password|$id"
+        is Reinstalled -> "reinstalled|$id"
+        JournalCode -> "home"
         AppSettings -> "app"
         Gamepads -> "gamepads"
         is Join -> "join"
@@ -125,6 +147,8 @@ sealed class Route {
                 "add" -> Add(pairConsole = p.getOrNull(1)?.takeIf { it.isNotEmpty() })
                 "console" -> p.getOrNull(1)?.let { ConsoleSettings(it) }
                 "host" -> p.getOrNull(1)?.let { HostSettings(it) }
+                "password" -> p.getOrNull(1)?.let { Password(it) }
+                "reinstalled" -> p.getOrNull(1)?.let { Reinstalled(it) }
                 "app" -> AppSettings
                 "gamepads" -> Gamepads
                 "join" -> Join()
@@ -139,6 +163,8 @@ sealed class Route {
 
 class MainActivity : AppCompatActivity() {
     private val model: AppModel by viewModels()
+    /** Le bloc de l'accueil : la session le reprend au même endroit, et le rend au retour. */
+    private var homeBlock: HomeBlock? = null
     private var route by mutableStateOf<Route>(Route.Home)
     /** « Hors de chez vous ? » : l'ordinateur, et ce que « Pas maintenant » laisse faire (réessayer, réveiller). */
     private var awayHint by mutableStateOf<Pair<Host, () -> Unit>?>(null)
@@ -188,8 +214,14 @@ class MainActivity : AppCompatActivity() {
                         else -> Route.Home
                     }
                 }
-                when (val r = route) {
-                    Route.Home -> HomeScreen(
+                val appearance by app.appearance.current.collectAsState()
+                AppFrame(app.form, appearance) {
+                    // Un seul bloc, posé avec l'app et gardé d'un écran à l'autre : jamais créé près d'une session (docs/plongee.md).
+                    val block = rememberHomeBlock()
+                    homeBlock = block
+                    Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
+                        HomeBlockSurface(block)
+                        if (route == Route.Home) HomeScreen(
                         model,
                         HomeActions(
                             select = model::select,
@@ -203,6 +235,10 @@ class MainActivity : AppCompatActivity() {
                             appSettings = { route = Route.AppSettings },
                             // Réveiller : l'ordinateur dort chez vous, il n'est pas « hors de chez vous ».
                             wake = { h -> wake(h) },
+                            admin = { h -> openBrowser(fr.leslignesclaires.kybernow.core.Native.adminUrl(h.address, h.port)) },
+                            stopWaking = { h -> model.stopWaking(h.id) },
+                            password = { h -> route = Route.Password(h.id) },
+                            reinstalled = { h -> route = Route.Reinstalled(h.id) },
                             join = { route = Route.Join() },
                             signIn = { signIn(app.accounts.signInRelay(), Route.Home) },
                             // Sans compte : « Créer un compte », la carte du compte, le bandeau après un appairage.
@@ -215,7 +251,7 @@ class MainActivity : AppCompatActivity() {
                             manageAccount = { a -> if (app.form == FormFactor.TV) manageQr = a else openBrowser(a.console) },
                             signOut = { a -> app.accounts.signOut(a.key) },
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
-                            watch = { h -> model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this).current, ::joined) },
+                            watch = { h -> model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current, ::joined) },
                             borrow = { b, password -> model.borrow(b.id, password, ::borrowed) },
                             cancelBorrow = { b -> model.cancelBorrow(b.id) },
                             removeBorrowed = { b -> model.removeBorrowed(b.id) },
@@ -232,7 +268,20 @@ class MainActivity : AppCompatActivity() {
                                 setHdr = { c, on -> app.ps.store.update(c.id) { it.copy(hdr = on) } },
                             ),
                         ),
-                    )
+                        block,
+                        )
+                        // Les reprises gardent le bloc : même fond, il se range à côté de la page.
+                        when (val r = route) {
+                            is Route.Password -> PasswordRoute(model, r.id, block, askCode = { route = Route.Add(app.hosts.get(r.id)?.let { h -> Target(h.address, h.port, h.name, h.fingerprint) }) }, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
+                            is Route.Reinstalled -> ReinstalledRoute(model, r.id, block, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
+                            else -> {}
+                        }
+                    }
+                }
+                when (val r = route) {
+                    // L'accueil est posé sous cet aiguillage, avec le bloc.
+                    Route.Home, is Route.Password, is Route.Reinstalled -> Unit
+                    Route.JournalCode -> fr.leslignesclaires.kybernow.ui.settings.JournalQrScreen(app.accounts.accounts.value.firstOrNull()?.relay ?: Core.values().defaultRelay) { route = Route.Home }
                     is Route.Add -> AddHostScreen(
                         r.target, onDone = { h -> model.select(h.id); paired(h); route = Route.Home }, onBack = { route = Route.Home },
                         onShareLink = { link -> route = Route.Join(link) },
@@ -383,7 +432,9 @@ class MainActivity : AppCompatActivity() {
      * l'accueil d'Android TV.
      */
     private fun handle(intent: Intent?) {
-        val data = intent?.data ?: return
+        val raw = intent?.data ?: return
+        // L'APK d'essai a son propre lien ; la suite ne lit que « kybernow://… ».
+        val data = if (raw.scheme == BuildConfig.LINK && BuildConfig.LINK != "kybernow") android.net.Uri.parse("kybernow" + raw.toString().removePrefix(BuildConfig.LINK)) else raw
         // `kybernow://compte?…` : le retour de la page de connexion du relais (comptes KyberNow), avant tout autre lien.
         if (Accounts.isCallback(data.toString())) {
             KyberNowApp.instance.accounts.finishSignIn(data.toString())
@@ -413,7 +464,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         KyberNowApp.instance.handOverGuest(found)
-        startActivity(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_GUEST, true))
+        openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_GUEST, true))
         route = Route.Home
     }
 
@@ -426,7 +477,7 @@ class MainActivity : AppCompatActivity() {
         // à la Station (rien n'est rendu) : l'ami y revient avec « Emprunter » ou le même code.
         if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         KyberNowApp.instance.handOverLoan(loan, ask)
-        startActivity(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_BORROW, true))
+        openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_BORROW, true))
         route = Route.Home
     }
 
@@ -493,6 +544,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        backFromSession()
         KyberNowApp.instance.updates.onResume()
     }
 
@@ -509,15 +561,39 @@ class MainActivity : AppCompatActivity() {
     private fun connect(h: Host) {
         model.connect(h.id) { open ->
             // Un ordinateur du compte : ses réglages synchronisés d'abord (un instant au plus, jamais un refus).
-            if (open.account == null) startActivity(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
+            if (open.account == null) openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
             else lifecycleScope.launch {
                 KyberNowApp.instance.accounts.syncBeforeSession(open)
-                startActivity(Intent(this@MainActivity, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
+                openSession(Intent(this@MainActivity, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
             }
         }
     }
 
     private fun wake(h: Host) = model.wake(h.id)
+
+    /** La session s'ouvre par-dessus l'accueil, sans l'animation du système : elle y reprend le bloc là où il est. */
+    private fun openSession(i: Intent) {
+        Handovers.leave(if (route == Route.Home) homeBlock?.handover() else null)
+        startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        noTransition()
+    }
+
+    /** Retour d'une session : le bloc reprend la dernière image, et ce que la page d'échec a demandé se fait. */
+    private fun backFromSession() {
+        val r = Handovers.takeBack() ?: return
+        homeBlock?.back(r.picture)
+        val host = KyberNowApp.instance.hosts.get(r.host)
+        when (r.then) {
+            Handovers.Then.PASSWORD -> if (host != null) route = Route.Password(r.host)
+            Handovers.Then.REINSTALLED -> if (host != null) route = Route.Reinstalled(r.host)
+            Handovers.Then.WAKE -> host?.let(::wake)
+            Handovers.Then.JOIN -> route = Route.Join()
+            Handovers.Then.ACCOUNT -> signIn(KyberNowApp.instance.accounts.signInRelay(), Route.Home)
+            Handovers.Then.JOURNAL -> route = Route.JournalCode
+            Handovers.Then.AGAIN -> if (host != null) connect(host) else KyberNowApp.instance.ps.store.console(r.host)?.let(::playConsole)
+            Handovers.Then.NOTHING -> {}
+        }
+    }
 
     /**
      * « Jouer » une console (docs/link-ui.md, « Consoles PlayStation ») : allumée, la partie s'ouvre ; en veille, elle
@@ -546,7 +622,7 @@ class MainActivity : AppCompatActivity() {
             val i = Intent(this@MainActivity, PsSessionActivity::class.java).putExtra(PsSessionActivity.EXTRA_CONSOLE, c.id).putExtra(PsSessionActivity.EXTRA_ADDRESS, address)
                 .putExtra(PsSessionActivity.EXTRA_WOKEN, woken)
             remote?.let { KyberNowApp.instance.handOverRemote(it); i.putExtra(PsSessionActivity.EXTRA_REMOTE, true) }
-            startActivity(i)
+            openSession(i)
         }
     }
 

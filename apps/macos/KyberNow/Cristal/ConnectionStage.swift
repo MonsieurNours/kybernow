@@ -63,6 +63,42 @@ extension SessionProblem {
         return SessionProblem(name: name, title: Ecran.link("errors.remoteOff.title"), lead: Ecran.link("errors.remoteOff.text"), actions: [only])
     }
 
+    /// L'hôte a arrêté le partage : sa phrase, et comment revenir.
+    static func shareStopped(_ name: String, sentence: String, join: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        ended(name, sentence: sentence, lead: t("shareStopped.askThemForANew"), actions: [HomeAction(id: "join", title: t("join.joinWithACode"), kind: .primary, run: join), home])
+    }
+
+    /// L'hôte a retiré cet invité.
+    static func shareRemoved(_ name: String, sentence: String, home: HomeAction) -> SessionProblem {
+        var only = home
+        only.kind = .primary
+        return ended(name, sentence: sentence, lead: t("removedFromShare.theShareGoesOnWithout"), actions: [only])
+    }
+
+    /// Un autre appareil a repris la session (fonction 7, « Continuer sur un autre appareil »).
+    static func elsewhere(_ name: String, device: String, back: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        ended(name, sentence: t("takenOver.theSessionHasMoved"), lead: t("takenOver.tookOverNothingIsLost", ["appareil": device, "n": name]),
+              actions: [HomeAction(id: "back", title: t("takenOver.takeBackControl"), kind: .primary, run: back), home])
+    }
+
+    /// Son accès a été retiré dans Admin.
+    static func revoked(_ name: String, ask: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        SessionProblem(name: name, title: Ecran.link("errors.revoked.title"), lead: Ecran.link("errors.revoked.text"),
+                       actions: [HomeAction(id: "ask", title: t("passwordChanged.askForAccessWithA"), kind: .primary, run: ask), home])
+    }
+
+    /// Hors de chez soi, sans compte : rien ne mène à l'ordinateur.
+    static func away(_ name: String, signIn: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        SessionProblem(name: name, title: Ecran.link("errors.away.title"), lead: Ecran.link("errors.away.text"),
+                       actions: [HomeAction(id: "account", title: Ecran.link("errors.away.action"), kind: .primary, run: signIn), home])
+    }
+
+    /// Cet appareil n'a pas de réseau.
+    static func offline(_ name: String, again: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        SessionProblem(name: name, title: Ecran.link("errors.network.title"), lead: Ecran.link("errors.network.text"),
+                       actions: [HomeAction(id: "again", title: Ecran.link("errors.network.action"), kind: .primary, run: again), home])
+    }
+
     /// La session s'est arrêtée après l'image ; `reason` : ce que le cœur en dit.
     static func stopped(_ name: String, reason: String, again: @escaping () -> Void, home: HomeAction) -> SessionProblem {
         SessionProblem(name: name, title: t("sessionStopped.theSessionStopped"), lead: reason,

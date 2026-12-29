@@ -4,7 +4,7 @@ import { capital } from '../lib/format'
 import { t } from '../lib/i18n/index.svelte'
 import { app, errorText, notify, refreshStatus, setLend, setShare } from '../lib/store.svelte'
 
-export const session = $state({ ending: false, /** L'heure, en secondes, avancée par le cadre. */ now: Date.now() / 1000 })
+export const session = $state({ ending: false, /** L'heure, en secondes, avancée par le cadre. */ now: Date.now() / 1000, /** Relevés de l'état ratés de suite : à deux, la Station est dite muette. */ missed: 0 })
 
 async function run(call: () => Promise<unknown>) {
   session.ending = true

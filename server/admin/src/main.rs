@@ -134,6 +134,10 @@ pub struct RunArgs {
     /// tester l'ajout et l'appairage depuis les apps)
     #[arg(long)]
     announce_kyber: bool,
+    /// Ne pas s'annoncer sur le réseau local : un Admin d'essai n'est pas un
+    /// ordinateur de la maison (aussi `KYBERNOW_NO_ANNOUNCE=1`)
+    #[arg(long, conflicts_with = "announce_kyber")]
+    no_announce: bool,
 }
 
 #[derive(Subcommand)]
@@ -1115,10 +1119,15 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     }
     // Les apps n'affichent que les consoles qui ont un serveur Kyber derrière.
     let kyber_ready = discovery::kyber_ready(args.announce_kyber, config_path.exists(), service.as_ref());
-    if !kyber_ready {
-        tracing::warn!("pas de serveur Kyber utilisable : annoncée avec kyber=0, les apps ne la proposent pas");
-    }
-    let bonjour = discovery::announce(listen.port(), tls_fingerprint.as_deref(), kyber_ready);
+    let bonjour = if discovery::may_announce(args.no_announce, args.announce_kyber) {
+        if !kyber_ready {
+            tracing::warn!("pas de serveur Kyber utilisable : annoncée avec kyber=0, les apps ne la proposent pas");
+        }
+        discovery::announce(listen.port(), tls_fingerprint.as_deref(), kyber_ready)
+    } else {
+        tracing::info!("Admin d'essai : pas annoncé sur le réseau local");
+        None
+    };
 
     // Mises à jour : vérification de fond, et relance de l'icône après une installation.
     let updater = Arc::new(update::Updater::new(&data_dir));

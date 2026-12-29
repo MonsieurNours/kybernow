@@ -407,6 +407,8 @@ pub enum SsoRefusal {
     Code(i64),
     /// …ou depuis le compte ouvert avec sa passkey.
     Passkey,
+    /// Son mot de passe a été refait par e-mail : sa passkey d'avant doit d'abord servir une fois.
+    Awaited,
     Failed(anyhow::Error),
 }
 
@@ -499,12 +501,13 @@ impl Accounts {
 
     /// L'adresse du compte d'une session entière de navigateur (cookie `__Host-kn_session`) :
     /// pour la page `/gestion` d'un relais à appareils approuvés (`[access] managers`). Vrai avec elle :
-    /// son mot de passe a été refait par e-mail et sa passkey d'avant est attendue, elle ne gère rien.
+    /// son mot de passe a été refait par e-mail et sa passkey d'avant est attendue, elle ne gère rien. Une
+    /// session ouverte par le SSO vaut double authentification, ici comme pour les équipes : rien d'attendu.
     pub fn session_email(&self, token: &str) -> Option<(String, bool)> {
         let db = self.db();
         let s = db.session(&token_hash(token), self.now()).ok()??;
         let a = db.account(s.account).ok()??;
-        let awaited = db.passkey_awaited(a.id).unwrap_or(true);
+        let awaited = s.sso.is_none() && db.passkey_awaited(a.id).unwrap_or(true);
         (s.mfa_done && a.verified() && !a.suspended()).then_some((a.email, awaited))
     }
 
@@ -539,6 +542,11 @@ impl Accounts {
                 // n'ôte pas la protection du compte. Dans les domaines d'un fournisseur obligatoire (`only`),
                 // il fait foi comme avec `strict` : c'est la seule entrée de ces comptes.
                 if !provider.cfg.strict && !provider.forbids_password(&email) {
+                    // D'abord : ce qu'il reste au compte, ou ce qui s'y est ajouté depuis, ne remplace pas la
+                    // passkey attendue.
+                    if db.passkey_awaited(a.id).map_err(SsoRefusal::Failed)? {
+                        return Err(SsoRefusal::Awaited);
+                    }
                     if db.has_codes(a.id).map_err(SsoRefusal::Failed)? {
                         return Err(SsoRefusal::Code(a.id));
                     }
