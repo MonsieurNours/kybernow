@@ -222,7 +222,7 @@ struct KNDialog<Content: View>: View {
     var body: some View {
         #if os(iOS)
         if let layout, layout.isPhone || layout.form == .lying {
-            Sheet(shown: shown, layout: layout, gap: 0, scrolls: true, close: cancel, content: content).environment(\.rgPhone, true)
+            Sheet(shown: shown, layout: layout, gap: 0, side: fades ? 24 : 22, scrolls: true, plain: fades, close: cancel, content: content).environment(\.rgPhone, true)
         } else { window }
         #else
         window

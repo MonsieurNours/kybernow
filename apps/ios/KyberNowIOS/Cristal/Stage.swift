@@ -365,7 +365,7 @@ struct TouchPages: View {
                 // L'ordinateur vient d'être ajouté, ou le compte d'arriver : sa dernière image.
                 if p == .added || p == .connected { (s.alive, s.picture) = (true, (app.journey.added ?? app.store.ordered.first?.id).flatMap { app.store.imagery.cgImage($0) }) }
                 if p == .accessGranted { s.glow = 0.5 }
-            } else if app.welcome.page == .intro { (s.alive, s.beam, s.opening) = (true, 1, 0.105) }
+            } else if app.welcome.page == .intro { (s.alive, s.beam, s.opening, s.picture) = (true, 1, 0.105, KNImages.shared.image("bienvenue")) }
             return s
         }
         guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: dark) }

@@ -109,7 +109,7 @@ enum TouchVitrine {
         func away(_ key: String) { app.store.setDemoStatus(HostStatus(online: true, info: nil, away: true), for: d.id(key)) }
         pick("main")
         // Les ordinateurs de la maquette, dans son ordre : quatre au téléphone, hors de chez soi ; ceux de chez soi sur iPad.
-        let phone = id.hasPrefix("phone.") || id.contains(".tel."), keys = phone ? ["main", "studio", "montage", "attic"] : ["main", "studio", "attic"]
+        let phone = id.hasPrefix("phone.") || id.contains(".tel."), keys = id.hasPrefix("compte.") ? ["main", "studio", "attic"] : phone ? ["main", "studio", "montage", "attic"] : ["main", "studio", "attic"]
         app.store.hosts.filter { h in !keys.contains { d.id($0) == h.id } }.forEach { app.store.remove($0) }
         for (i, key) in keys.enumerated() {
             guard var h = app.store.host(d.id(key)) else { continue }
@@ -255,7 +255,8 @@ enum TouchVitrine {
             for form in ["tel", "couche", "tabp", "tab"] { key = key.replacingOccurrences(of: ".\(form).", with: ".ordi.") }
             guard VitrineParcours.pose(key, app, d) else { return nil }
             app.launched = true
-            return 700
+            // Le bloc finit de s'éteindre ou de s'allumer.
+            return 1200
         }
         return 500
     }

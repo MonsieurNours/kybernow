@@ -17,7 +17,7 @@ struct HomePhone: View {
 
     var body: some View {
         if let hero = board.hero.map(board.phone) {
-            let zone = PhoneZone(hero: hero, shelf: board.shelf, loin: loin(hero))
+            let zone = PhoneZone(hero: hero, shelf: board.shelf, loin: loin(hero), banner: hero.banner != nil || invite != nil)
             GeometryReader { geo in
                 ScrollView(.vertical) {
                     PhoneStack(viewport: geo.size.height, u: u, zone: zone, top: layout.origin.y + 48 * u, bottom: max(24 * u, layout.insets.bottom - 10 * u)) {
@@ -90,8 +90,8 @@ struct PhoneZone: Equatable {
     /// Hauteur de la zone, place du bloc dedans, ce qui suit, en points des maquettes depuis le haut de la zone.
     let height, center, side, neighbour, dots, text, titles: CGFloat
 
-    init(hero: HomeHero, shelf: TitleStore.Shelf?, loin: String?) {
-        if hero.banner != nil, shelf != nil {
+    init(hero: HomeHero, shelf: TitleStore.Shelf?, loin: String?, banner: Bool) {
+        if banner, shelf != nil {
             (height, center, side, neighbour, dots, text, titles) = (180, 83, 132, 44, 164, 182, 180)
         } else if shelf == nil, !hero.isSilent {
             (height, center, side, neighbour, dots, text, titles) = (300, 144, 248, 98, 304, 336, 108)

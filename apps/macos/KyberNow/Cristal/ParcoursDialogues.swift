@@ -4,8 +4,46 @@
 
 import KyberKit
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.link("start.\(key)", values) }
+
+/// Cet appareil, un chemin coupé, l'ordinateur ; au téléphone, tout au milieu.
+private struct AwayDrawing: View {
+    let device: KN.Icon
+    @Environment(\.rgPhone) private var phone
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        HStack(spacing: 14 * u) {
+            KNIcon(device, side: 62 * u, weight: 1.1)
+            Path { $0.move(to: CGPoint(x: 0, y: 1)); $0.addLine(to: CGPoint(x: 70 * u, y: 1)) }.stroke(kn.faint, style: StrokeStyle(lineWidth: 2, dash: [6, 4])).frame(width: 70 * u, height: 2)
+            KNMiniBlock(side: 72 * u, alive: false)
+        }
+        .frame(maxWidth: phone ? .infinity : nil).frame(height: 76 * u).padding(.bottom, (phone ? 12 : 16) * u).accessibilityHidden(true).knItem()
+    }
+}
+
+private struct AwayWords: View {
+    let title: String
+    let text: String
+    static var phone: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
+    @Environment(\.rgPhone) private var phone
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        KNText(title, .title(phone ? 25 : 26), wrap: .balance, align: phone ? .center : .leading).frame(maxWidth: phone ? .infinity : nil).accessibilityAddTraits(.isHeader).knItem()
+        KNText(text, .body(), color: kn.textSecond, align: phone ? .center : .leading).frame(maxWidth: phone ? .infinity : nil).padding(.top, 10 * u).knItem()
+    }
+}
 
 struct HomeDialogs: View {
     @ObservedObject var app: AppModel
@@ -20,6 +58,13 @@ struct HomeDialogs: View {
     @Environment(\.knUnit) private var u
 
     let found: FoundComputers
+    private static var device: KN.Icon {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .phone ? .phone : .tablet
+        #else
+        .laptop
+        #endif
+    }
 
     init(app: AppModel, found: FoundComputers) { (self.app, store, welcome, self.found) = (app, app.store, app.welcome, found) }
 
@@ -40,18 +85,12 @@ struct HomeDialogs: View {
 
     private var away: some View {
         KNDialog(shown: welcome.away != nil, width: 640, cancel: { welcome.away = nil }) {
-            HStack(spacing: 14 * u) {
-                KNIcon(.laptop, side: 62 * u, weight: 1.1)
-                Path { $0.move(to: CGPoint(x: 0, y: 1)); $0.addLine(to: CGPoint(x: 70 * u, y: 1)) }.stroke(kn.faint, style: StrokeStyle(lineWidth: 2, dash: [6, 4])).frame(width: 70 * u, height: 2)
-                KNMiniBlock(side: 72 * u, alive: false)
-            }
-            .frame(height: 76 * u).padding(.bottom, 16 * u).accessibilityHidden(true).knItem()
-            title(t("accountHint.awayFromHome"))
-            words(t("accountHint.isntOnThisNetworkTo", ["n": awayName]))
+            AwayDrawing(device: Self.device)
+            AwayWords(title: t("accountHint.awayFromHome"), text: t("accountHint.isntOnThisNetworkTo", ["n": awayName]))
             DialogActions {
                 KNButton(app.accounts.signInTitle, kind: .primary, size: .large) { welcome.away = nil; app.journey.signIn() }.keyboardShortcut(.defaultAction)
                 KNButton(t("account.createAnAccount"), size: .large) { welcome.away = nil; welcome.createAccount() }
-                Spacer(minLength: 0)
+                if !AwayWords.phone { Spacer(minLength: 0) }
                 KNButton(t("accountHint.notNow"), kind: .bare) { welcome.away = nil }.keyboardShortcut(.cancelAction)
             }
             .padding(.top, 26 * u).knItem()

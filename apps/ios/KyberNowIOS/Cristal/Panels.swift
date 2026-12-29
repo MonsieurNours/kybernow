@@ -29,6 +29,8 @@ struct Sheet<Content: View>: View {
     var scrolls = false
     /// Une question courte : au centre dès que l'écran est couché.
     var card = false
+    /// Une fenêtre du prêt : pas de poignée, le titre plus haut, le geste du bas plus loin.
+    var plain = false
     let close: () -> Void
     @ViewBuilder let content: () -> Content
     @State private var pulled: CGFloat = 0
@@ -68,7 +70,7 @@ struct Sheet<Content: View>: View {
         let most = layout.size.height - keyboard - max(layout.insets.top + 17 * u, 24), under = tall ? 0 : low ? (keyboard > 0 ? 16 * u : max(36 * u, layout.insets.bottom + 2 * u)) : 28 * u
         return Group {
             let inside = VStack(alignment: .leading, spacing: gap * u, content: content)
-                .padding(EdgeInsets(top: 34 * u, leading: edge, bottom: under, trailing: edge))
+                .padding(EdgeInsets(top: (plain ? 28 : 34) * u, leading: edge, bottom: plain && keyboard == 0 ? max(under, 42 * u) : under, trailing: edge))
             if scrolls {
                 ScrollView(.vertical) { inside.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { needed = $0 } }
                     .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
@@ -77,7 +79,7 @@ struct Sheet<Content: View>: View {
         }
             .frame(maxWidth: low ? layout.width : 560 * u, alignment: .leading)
             .frame(height: tall ? layout.size.height - (low ? max(layout.insets.top + 17 * u, 24) : 120 * u) : nil, alignment: .top)
-            .overlay(alignment: .top) { if low { handle } }
+            .overlay(alignment: .top) { if low { handle.opacity(plain ? 0 : 1) } }
             .background {
                 shape.fill(kn.surface).overlay { shape.strokeBorder(kn.line, lineWidth: 1) }
                     // Tirée vers le haut, elle ne laisse pas voir dessous.

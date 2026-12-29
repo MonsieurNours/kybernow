@@ -33,7 +33,7 @@ struct TouchJourney: View {
                        actions: [HomeAction], @ViewBuilder foot: @escaping () -> some View = { EmptyView() }) -> some View {
         Journey(layout: layout, stage: stage, room: room, back: p.back ? { model.back() } : nil) {
             JourneyTitle(title, layout)
-            if let text { JourneyLead(text: text, layout: layout) }
+            if let text { JourneyLead(text: text, layout: layout, color: kn.overPicture ? kn.text : kn.textSecond) }
             let more = body()
             if !(more is EmptyView) { more.padding(.top, gap) }
         } actions: {
@@ -56,7 +56,7 @@ struct TouchJourney: View {
             sheet(p, t("compareCode.compareThisCode"), t("compareCode.aRequestIsShowingOn", ["n": model.name]), body: {
                 VStack(alignment: .leading, spacing: gap) {
                     JourneyCode(label: t("compareCode.thisDevicesCode"), code: model.code, size: phone ? 29 : 36)
-                    JourneyWait(t("compareCode.waitingForYouToAccept", ["n": model.name]), t("compareCode.youOnlyDoThisOnce"))
+                    JourneyWait(t("compareCode.waitingForYouToAccept", ["n": model.name]), t("compareCode.youOnlyDoThisOnce")).padding(.top, phone ? 6 * u : 0)
                 }
             }, actions: [go(t("common.cancel"), primary: false) { model.list() }, go(t("compareCode.imNotAtTheComputer"), primary: false, bare: true) { model.notThere() }])
         case .declined:
@@ -158,12 +158,15 @@ struct JourneyRule<Content: View>: View {
 struct JourneyFoot: View {
     let text: String
     let layout: TouchLayout
+    /// Plus claire, ou à la teinte : à lire, ou à toucher.
+    var strong = false
+    var tinted = false
     var action: (() -> Void)?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
         if layout.form != .lying {
-            let words = KNText(text, .body(layout.isPhone ? 14.5 : 15), color: kn.muted, align: layout.isPhone ? .center : .leading)
+            let words = KNText(text, .body(layout.isPhone ? 14.5 : 15), color: tinted ? kn.accent : strong ? KN.color(kn.dark ? 0xC2CED3 : 0x3E4B55) : kn.muted, align: layout.isPhone ? .center : .leading)
             Group {
                 if let action { KNPressable(action: action) { _ in words.frame(minHeight: 44 * u) } } else { words }
             }
@@ -236,7 +239,7 @@ private struct TouchAccessWait: View {
     var body: some View {
         VStack(alignment: .leading, spacing: gap) {
             JourneyCode(label: t("deviceAccess.thisDevicesCode"), code: JourneyWords.device(relay.access?.code), size: size)
-            JourneyWait(t("deviceAccess.waitingForTheirApproval"), relay.accessError)
+            JourneyWait(t("deviceAccess.waitingForTheirApproval"), relay.accessError).padding(.top, size < 30 ? 6 : 0)
         }
     }
 }
@@ -274,15 +277,20 @@ private struct TouchComputerList: View {
                 KNText(t("add.notInTheList"), .body(16, weight: 600, leading: 1.06), color: kn.textSecond)
                     .padding(.top, (phone ? 18 : 22) * u).padding(.bottom, 8 * u).accessibilityAddTraits(.isHeader)
                 options
+                if phone { console.padding(.top, 2 * u) }
             }
             .padding(.top, (phone ? 18 : layout.form == .lying ? 12 : 24) * u)
         } actions: { EmptyView() } foot: {
             VStack(spacing: 0) {
-                JourneyFoot(text: t("add.addAPlaystationConsole"), layout: layout) { gate.run { model.close(); app.addConsole() } }
-                JourneyFoot(text: Ecran.settings("lend.withAFriendAccount"), layout: layout) { gate.run { model.borrow(nil) } }.padding(.top, -10 * u)
+                if !phone { console }
+                JourneyFoot(text: Ecran.settings("lend.withAFriendAccount"), layout: layout) { gate.run { model.borrow(nil) } }.padding(.top, phone ? 0 : -10 * u)
             }
         }
         .task { try? await Task.sleep(for: .seconds(6)); late = true }
+    }
+
+    private var console: some View {
+        JourneyFoot(text: t("add.addAPlaystationConsole"), layout: layout, tinted: phone) { gate.run { model.close(); app.addConsole() } }
     }
 
     @ViewBuilder private var options: some View {
@@ -318,7 +326,7 @@ private struct TouchScan: View {
     var body: some View {
         Journey(layout: layout, stage: stage, room: .alone, centered: !layout.isPhone, back: { model.back() }) {
             JourneyTitle(t("scan.scanTheQrCode"), layout)
-            JourneyLead(text: t("scan.onTheComputerOpenAdmin"), layout: layout)
+            JourneyLead(text: t("scan.onTheComputerOpenAdmin"), layout: layout, color: kn.textSecond)
             TouchFinder(camera: camera, wrong: model.error, size: layout.isPhone ? CGSize(width: 346, height: 372) : layout.form == .lying ? CGSize(width: 300, height: 190) : CGSize(width: 340, height: 340))
                 .padding(.top, (layout.isPhone ? 18 : layout.form == .lying ? 10 : 24) * u)
         } actions: {
@@ -404,7 +412,7 @@ private struct TouchJoin: View {
     var body: some View {
         Journey(layout: layout, stage: stage, room: phone ? .alone : .small, back: { model.back() }) {
             JourneyTitle(t("join.joinWithACode"), layout)
-            JourneyLead(text: t("join.theCodeOfAShare"), layout: layout)
+            JourneyLead(text: t("join.theCodeOfAShare"), layout: layout, color: kn.textSecond)
             VStack(alignment: .leading, spacing: 20 * u) {
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(t("join.sixDigitCode"), .custom(14.5, weight: 600)).padding(.bottom, 8 * u).accessibilityHidden(true)
@@ -412,7 +420,7 @@ private struct TouchJoin: View {
                     HStack(spacing: 8 * u) {
                         if share.looking { KNDot(state: .waiting, text: 15 * u); KNText(t("join.lookingForTheShare"), .body(15)) } else if let said { KNText(said, .custom(15, weight: 550), color: kn.bad) }
                     }
-                    .frame(minHeight: 24 * u, alignment: .top).padding(.top, 12 * u)
+                    .frame(minHeight: (phone && !share.looking && said == nil ? 30 : 24) * u, alignment: .top).padding(.top, 12 * u)
                     .accessibilityElement(children: .combine)
                 }
                 VStack(alignment: .leading, spacing: 16 * u) {
@@ -459,11 +467,17 @@ private struct TouchRelay: View {
     var body: some View {
         Journey(layout: layout, stage: stage, back: { model.back() }) {
             JourneyTitle(t("relay.anotherRelay"), layout)
-            JourneyLead(text: t("relay.forAnAccountOpenedAt", ["relais": Accounts.defaultRelay]), layout: layout)
+            JourneyLead(text: t("relay.forAnAccountOpenedAt", ["relais": Accounts.defaultRelay]), layout: layout, color: kn.textSecond)
             VStack(alignment: .leading, spacing: 0) {
                 JourneyField(t("relay.relayAddress"), text: $relay.text, prompt: "relais.exemple.org:9443", error: { if case let .silent(e) = said { e } else { nil } }(), mono: true, starts: true) { relay.submit { _ in model.signInToRelay() } }
                     .keyboardType(.URL).frame(maxWidth: layout.isPhone ? .infinity : 520 * u)
-                    .onChange(of: relay.text) { _, _ in relay.changed() }
+                    .onChange(of: relay.text) { _, _ in
+                        #if DEBUG
+                        // La vitrine a déjà posé sa réponse.
+                        if TouchVitrine.on { return }
+                        #endif
+                        relay.changed()
+                    }
                 switch said {
                 case .checking: line(.waiting, t("relay.checking"))
                 case .ok: line(.on, t("relay.relayReachedAccountsOn"))
@@ -518,7 +532,7 @@ struct TouchWelcome: View {
                 .padding(.top, layout.point(0, phone ? 48 : lying ? 10 : layout.form == .tabletUp ? 56 : 24).y)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             HStack(spacing: 8 * u) { ForEach(1...3, id: \.self) { i in RoundedRectangle(cornerRadius: 2 * u).fill(i <= page.rawValue ? kn.text : kn.lineStrong).frame(width: (phone ? 30 : lying ? 24 : 44) * u, height: 4 * u) } }
-                .padding(.bottom, max((phone ? 24 : lying ? 12 : 26) * u, layout.insets.bottom))
+                .padding(.bottom, phone ? 24 * u : max((lying ? 12 : 26) * u, layout.insets.bottom))
                 .padding(.trailing, lying ? 56 * u : 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: lying ? .bottomTrailing : .bottom)
                 .accessibilityElement().accessibilityLabel(Text(verbatim: t("welcome.screenOf3", ["n": "\(page.rawValue)"])))
@@ -544,11 +558,11 @@ struct TouchWelcome: View {
                 JourneyButton(action: HomeAction(id: "signin", title: accounts.signInTitle, kind: .primary, enabled: !accounts.signInBusy) { app.journey.signIn() }, layout: layout)
                 JourneyButton(action: HomeAction(id: "create", title: t("account.createAnAccount"), kind: .plain) { welcome.createAccount() }, layout: layout)
                 JourneyButton(action: HomeAction(id: "without", title: t("account.continueWithoutAnAccount"), kind: .bare) { welcome.next() }, layout: layout)
-            } foot: { JourneyFoot(text: t("welcomeScreen2.youTypeYourPasswordOn", ["relais": welcome.relayLabel]), layout: layout) }
+            } foot: { JourneyFoot(text: t("welcomeScreen2.youTypeYourPasswordOn", ["relais": welcome.relayLabel]), layout: layout, strong: phone) }
         case .computer:
             Journey(layout: layout, stage: stage, room: phone ? .alone : .full, top: phone ? 122 : nil, low: phone ? 14 : 0) {
                 JourneyTitle(t("welcomeScreen3.addYourComputer"), layout)
-                if !lying { JourneyLead(text: t("welcomeScreen3.kybernowStationGoesOnThe"), layout: layout) }
+                if !lying { JourneyLead(text: t("welcomeScreen3.kybernowStationGoesOnThe"), layout: layout, color: phone ? kn.textSecond : nil) }
                 VStack(alignment: .leading, spacing: 8 * u) {
                     let news = found.newcomers(app.store)
                     if news.isEmpty { JourneyWait(t("add.searchingThisNetwork")).padding(.bottom, -8 * u) }
@@ -577,7 +591,7 @@ struct TouchWelcome: View {
             KNIcon(icon, side: KNIcon.side(for: 20) * u, color: kn.accent).padding(.top, 1 * u)
             VStack(alignment: .leading, spacing: (phone ? 1 : 3) * u) {
                 KNText(t("welcomeScreen2.\(title)"), .custom(phone ? 16 : lying ? 15 : 17, weight: 600))
-                if !lying { KNText(t("welcomeScreen2.\(text)"), .custom(phone ? 15 : 15.5, leading: 1.4), color: kn.overPicture ? kn.text : kn.textSecond) }
+                if !lying { KNText(t("welcomeScreen2.\(text)"), .custom(phone ? 15 : 15.5, leading: 1.4), color: phone || kn.overPicture ? kn.text : kn.textSecond) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

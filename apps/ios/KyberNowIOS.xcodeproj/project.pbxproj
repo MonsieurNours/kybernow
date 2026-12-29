@@ -99,6 +99,7 @@
 		6F90344EF9EDD3E75A95F74D /* PyroWaveSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBFD14C0F55E9F4E5273F288 /* PyroWaveSupport.swift */; };
 		6F9B57AA87C6D3AAA36655B9 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C4F5C6D95599975901557ED5 /* Localizable.xcstrings */; };
 		6FE37D5BF61E9EC6F2E05395 /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFDC3C4579F50D443D946774 /* Language.swift */; };
+		7061F9C1230EB65C7CCF1E85 /* bienvenue.webp in Resources */ = {isa = PBXBuildFile; fileRef = 850E4C884E329DF5B64F6C79 /* bienvenue.webp */; };
 		70EAD097B4F376E782F1CE07 /* HDRPatternView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98D90F96A6B8BC39AA37500D /* HDRPatternView.swift */; };
 		720F6C334472F0D5F71E7258 /* VitrineSettingsTouch.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3F4E4B57ACA120C066109AC /* VitrineSettingsTouch.swift */; };
 		72295CC1D8DDBEE9C1401465 /* MartianMono-wdth-wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9E3B603CEA837A73C842BE69 /* MartianMono-wdth-wght.ttf */; };
@@ -387,6 +388,7 @@
 		8401B2DDF967F3905011154E /* Pages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pages.swift; sourceTree = "<group>"; };
 		84866482E10A62F84B93EDD4 /* AutoTestCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoTestCore.swift; sourceTree = "<group>"; };
 		84EF7081073F19971ACC23A2 /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
+		850E4C884E329DF5B64F6C79 /* bienvenue.webp */ = {isa = PBXFileReference; path = bienvenue.webp; sourceTree = "<group>"; };
 		857785FE81CC6DAF2BFC1566 /* Available.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Available.swift; sourceTree = "<group>"; };
 		85AB88A76316A54F8E3A2F1D /* pyrowave_bitstream.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = pyrowave_bitstream.cpp; sourceTree = "<group>"; };
 		870E2555358C6BB1C4336B25 /* sol-spectre.webp */ = {isa = PBXFileReference; path = "sol-spectre.webp"; sourceTree = "<group>"; };
@@ -897,6 +899,7 @@
 		F64EF8802AE41C903E6A0BC1 /* Images */ = {
 			isa = PBXGroup;
 			children = (
+				850E4C884E329DF5B64F6C79 /* bienvenue.webp */,
 				F77998A9ABC66951B347F9AF /* exemple-jeu.webp */,
 				BF8F88DB9F793AFF3ECCD347 /* exemple-pro.webp */,
 			);
@@ -1069,6 +1072,7 @@
 				72295CC1D8DDBEE9C1401465 /* MartianMono-wdth-wght.ttf in Resources */,
 				86468B92C625C587213360F0 /* OFL.txt in Resources */,
 				D2BBFD706C4AB15BE685F384 /* PrivacyInfo.xcprivacy in Resources */,
+				7061F9C1230EB65C7CCF1E85 /* bienvenue.webp in Resources */,
 				B4D7A6144E0B908442D588B2 /* carte-x.webp in Resources */,
 				B12D2EDCFBB877783378A8D5 /* carte-y.webp in Resources */,
 				33060B39EA2F85A9D5E0B20E /* d-cle.webp in Resources */,

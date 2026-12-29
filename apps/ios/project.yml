@@ -130,6 +130,9 @@ targets:
         buildPhase: resources
       - path: ../macos/KyberNow/Images/exemple-pro.webp
         buildPhase: resources
+      # La première page de bienvenue, avant tout ordinateur.
+      - path: ../macos/KyberNow/Images/bienvenue.webp
+        buildPhase: resources
       # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
       # Apple, bloc de cristal, jetons et images de brand/v3, textes communs.
       - path: ../apple/Cristal

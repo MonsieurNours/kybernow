@@ -30,8 +30,9 @@ struct DialogActions<Content: View>: View {
 struct DialogTitle: View {
     let text: String
     var size: CGFloat
+    @Environment(\.rgPhone) private var phone
     init(_ text: String, size: CGFloat = 29) { self.text = text; self.size = size }
-    var body: some View { KNText(text, .title(size, leading: 1.06, tracking: -0.024), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }
+    var body: some View { KNText(text, .title(phone ? 25 : size, leading: 1.06, tracking: -0.024), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }
 }
 
 struct DialogWords: View {
@@ -152,7 +153,7 @@ private struct LendCodePage: View {
                 .fixedSize().padding(.top, 22 * u)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let link = model.linkToCopy { SessionQR(link: link, framed: true).frame(width: 152 * u, height: 152 * u) }
+            if let link = model.linkToCopy { SessionQR(link: link, framed: true).frame(width: 152 * u, height: 152 * u).frame(maxWidth: phone ? .infinity : nil) }
         }
         .padding(.top, 20 * u)
         LendAllowed(apps: app.lendApps).padding(.top, 18 * u)
@@ -170,6 +171,7 @@ private struct LendCodePage: View {
 struct LendAllowed: View {
     struct App: Identifiable { var id: String, name: String, cover: URL?, steam = false }
     let apps: [App]
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -188,7 +190,7 @@ struct LendAllowed: View {
                     KNText(Self.words(apps), .body(15, leading: 1.35), color: kn.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 6 * u) {
+                HStack(spacing: (phone ? 3 : 6) * u) {
                     ForEach(apps.prefix(6)) { a in
                         Group {
                             if let c = a.cover { RemotePicture(url: c) } else {
@@ -196,7 +198,7 @@ struct LendAllowed: View {
                                     .overlay { KNIcon(.apps, side: KNIcon.side(for: 15) * u, color: KN.color(0xC9BFFF)) }
                             }
                         }
-                        .frame(width: 32 * u, height: 44 * u).clipShape(RoundedRectangle(cornerRadius: 5 * u, style: .circular))
+                        .frame(width: (phone ? 25 : 32) * u, height: (phone ? 35 : 44) * u).clipShape(RoundedRectangle(cornerRadius: 5 * u, style: .circular))
                     }
                 }
                 .accessibilityHidden(true)
