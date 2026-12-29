@@ -151,7 +151,12 @@ fn le_test_auto_garde_toutes_les_touches() {
     let press = |t: &mut Test, key: Key| {
         t.c.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
         t.c.ui.event(Event::KeyUp(key), &mut t.win, t.now);
-        t.run(500.0)
+        // L'app peint chaque image : un mouvement part de la première.
+        let mut acts = t.run(16.0);
+        t.win.paint(t.now);
+        acts.extend(t.run(500.0));
+        t.win.paint(t.now);
+        acts
     };
     let around = |t: &mut Test, main: &str| for key in [Key::Down, Key::Down, Key::Right, Key::Right, Key::Up, Key::Up, Key::Left, Key::Left, Key::Down, Key::Left, Key::Up] {
         let acts = press(t, key);
