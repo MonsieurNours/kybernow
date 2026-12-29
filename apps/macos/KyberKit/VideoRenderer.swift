@@ -36,6 +36,9 @@
 import CoreGraphics
 import CoreVideo
 import Metal
+#if os(macOS)
+import MetalPerformanceShaders
+#endif
 import QuartzCore
 import os
 import simd
@@ -328,6 +331,301 @@ final class VideoRenderer {
         return texture
     }
 
+    #if os(macOS)
+    static var sharedDevice: MTLDevice? { core?.device }
+
+    /// Les surfaces posées sur l'image, de la plus basse à la plus haute. La vidéo mène : elles
+    /// partent avec ses images, et l'image affichée n'est redessinée que si la vidéo se tait.
+    func setOverlays(_ pieces: [OverlayPiece]) {
+        renderQueue.async { [self] in
+            guard !overlays.isEmpty || !pieces.isEmpty else { return }
+            overlays = pieces
+            overlaysChanged = CACurrentMediaTime()
+            followOverlays()
+        }
+    }
+    #if DEBUG
+    /// Essai hors écran : les surfaces, sans redessin.
+    func trialOverlays(_ pieces: [OverlayPiece]) { renderQueue.sync { overlays = pieces } }
+    #endif
+    /// Le pointeur de l'ordinateur en mode jeu : la dernière place connue part avec chaque image.
+    func setPointer(_ piece: OverlayPiece?) {
+        lock.lock()
+        let useful = pointerPiece != nil || piece != nil
+        pointerPiece = piece
+        // Mille déplacements par seconde : une seule demande en attente.
+        let tell = useful && !pointerTold
+        if tell { pointerTold = true }
+        lock.unlock()
+        guard tell else { return }
+        renderQueue.async { [self] in
+            lock.lock()
+            pointerTold = false
+            lock.unlock()
+            overlaysChanged = CACurrentMediaTime()
+            followOverlays()
+        }
+    }
+    private var pointerPiece: OverlayPiece?
+    private var pointerTold = false
+
+    /// L'image du bloc qui s'efface sur la vidéo ; nil : plus rien.
+    func setFade(_ fade: OverlayFade?) {
+        lock.lock()
+        let useful = self.fade !== fade
+        self.fade = fade
+        lock.unlock()
+        guard useful else { return }
+        renderQueue.async { [self] in
+            // Fini : une image de plus, sans lui, même si la vidéo se tait.
+            overlaysChanged = CACurrentMediaTime()
+            followOverlays()
+        }
+    }
+    private var fade: OverlayFade?
+    /// Ce que porte l'image en plus des surfaces.
+    private func extras() -> (pointer: OverlayPiece?, fade: OverlayFade?) {
+        lock.lock(); defer { lock.unlock() }
+        return (pointerPiece, fade?.active == true ? fade : nil)
+    }
+    /// Tout ce qui suit : sur le fil de rendu.
+    private(set) var overlays: [OverlayPiece] = []
+    private var overlaysChanged = 0.0
+    private var overlaysFollowed = false
+    /// La dernière image envoyée, vidéo ou redessin.
+    private var drawnAt = 0.0
+    /// Images de plus par seconde, au plus, quand la vidéo n'en donne pas.
+    var overlayRate = 60.0
+
+    private func followOverlays() {
+        guard !overlaysFollowed else { return }
+        overlaysFollowed = true
+        // Le pointeur se suit de l'œil : deux fois plus d'images quand la vidéo se tait.
+        let rate = extras().pointer == nil ? overlayRate : overlayRate * 2
+        renderQueue.asyncAfter(deadline: .now() + 1 / rate) { [weak self] in
+            guard let self else { return }
+            overlaysFollowed = false
+            let now = CACurrentMediaTime()
+            // Un geste fini compte jusqu'à l'image qui le montre fini.
+            let drawn = drawnAt
+            let moving = extras().fade != nil || overlays.contains { p in p.gesture.map { !$0.over(drawn) } ?? false }
+            guard moving || drawnAt < overlaysChanged else { return }
+            if now - drawnAt > 0.9 / rate { redrawInPlace() }
+            // Fenêtre cachée : rien ne se dessine, le retour redessinera.
+            if !paused { followOverlays() }
+        }
+    }
+
+    /// Trace les surfaces, dans l'encodeur de l'image.
+    /// L'image de la vidéo, réduite au quart puis floutée, pour ce qui se voit à travers une
+    /// surface ; nil : aucune n'en a besoin. Dans la commande de l'image : toujours la même qu'elle.
+    private func frosted(_ luma: CVMetalTexture, _ chroma: CVMetalTexture, _ conversion: ColorConversion, like target: MTLTexture,
+                         at r: (Double, Double, Double, Double), _ commands: MTLCommandBuffer) -> MTLTexture? {
+        guard overlays.contains(where: \.frosted) else {
+            frostSheets = nil
+            return nil
+        }
+        let k = 4, w = max(1, target.width / k), h = max(1, target.height / k)
+        if frostSheets?.0.width != w || frostSheets?.0.height != h || frostSheets?.0.pixelFormat != target.pixelFormat {
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: target.pixelFormat, width: w, height: h, mipmapped: false)
+            d.usage = [.renderTarget, .shaderRead, .shaderWrite]
+            d.storageMode = .private
+            guard let a = device.makeTexture(descriptor: d), let b = device.makeTexture(descriptor: d) else { return nil }
+            frostSheets = (a, b)
+        }
+        guard let (small, soft) = frostSheets else { return nil }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = small
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        pass.colorAttachments[0].storeAction = .store
+        guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        let q = Double(k)
+        e.setViewport(MTLViewport(originX: r.0 / q, originY: r.1 / q, width: r.2 / q, height: r.3 / q, znear: 0, zfar: 1))
+        e.setRenderPipelineState(target.pixelFormat == Self.hdrPixelFormat ? hdrPipeline : pipeline)
+        var c = conversion
+        e.setFragmentTexture(CVMetalTextureGetTexture(luma), index: 0)
+        e.setFragmentTexture(CVMetalTextureGetTexture(chroma), index: 1)
+        e.setFragmentBytes(&c, length: MemoryLayout<ColorConversion>.stride, index: 0)
+        e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        e.endEncoding()
+        lock.lock()
+        let sigma = Float(26 * markerPixelsPerPoint) / Float(k)
+        lock.unlock()
+        if frostBlur?.sigma != sigma {
+            let blur = MPSImageGaussianBlur(device: device, sigma: sigma)
+            blur.edgeMode = .clamp
+            frostBlur = blur
+        }
+        frostBlur?.encode(commandBuffer: commands, sourceTexture: small, destinationTexture: soft)
+        return soft
+    }
+    private var frostSheets: (MTLTexture, MTLTexture)?
+    private var frostBlur: MPSImageGaussianBlur?
+
+    private func drawOverlays(_ pieces: [OverlayPiece], fade: OverlayFade?, _ encoder: MTLRenderCommandEncoder, target: MTLTexture, hdr: Bool, frost: MTLTexture?) {
+        guard let pipelines = Self.overlayCore else { return }
+        let now = CACurrentMediaTime()
+        lock.lock()
+        let scale = Float(markerPixelsPerPoint)
+        lock.unlock()
+        encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(target.width), height: Double(target.height), znear: 0, zfar: 1))
+        encoder.setRenderPipelineState(hdr ? pipelines.hdr : pipelines.sdr)
+        let white: Float = !hdr ? 1 : Self.hdrLayer == .linear ? 2 : 3
+        if let fade, let now = fade.now {
+            var u = OverlayUniforms()
+            u.target = SIMD2(Float(target.width), Float(target.height))
+            u.rect = SIMD4(0, 0, u.target.x, u.target.y)
+            u.core = SIMD4(Float(now.frame.minX), Float(now.frame.minY), Float(now.frame.maxX), Float(now.frame.maxY)) * scale
+            u.white = white
+            u.fade = Float(now.cover)
+            encoder.setVertexBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+            encoder.setFragmentTexture(now.texture, index: 0)
+            encoder.setFragmentTexture(nil, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
+        for p in pieces {
+            var u = OverlayUniforms()
+            // Au pixel près : la peinture se lit telle quelle.
+            let x = (Float(p.frame.minX) * scale).rounded(), y = (Float(p.frame.minY) * scale).rounded()
+            u.rect = SIMD4(x, y, x + Float(p.texture.width), y + Float(p.texture.height))
+            u.target = SIMD2(Float(target.width), Float(target.height))
+            u.scale = scale
+            u.frost = p.frosted && frost != nil ? 1 : 0
+            u.white = white
+            u.core = SIMD4(p.beam.core, p.beam.thickness)
+            u.glow = SIMD4(p.beam.glow, p.beam.inset)
+            if let g = p.gesture {
+                let ms = min(g.duration, (now - g.start) * 1000)
+                if g.over(now) {
+                    // Fermée : plus rien ; ouverte : entière, sans trait.
+                    if !g.opening { continue }
+                } else {
+                    let v = g.at(max(0, ms))
+                    u.front = SIMD4(Float(v.distance), Float(v.fade), g.fromEnd ? 1 : 0, g.opening ? 1 : 2)
+                }
+            }
+            encoder.setVertexBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+            encoder.setFragmentTexture(p.texture, index: 0)
+            encoder.setFragmentTexture(p.frosted ? frost : nil, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
+    }
+
+    private struct OverlayUniforms {
+        var rect = SIMD4<Float>.zero
+        /// Distance, opacité, départ (0 : haut gauche, 1 : bas droit), geste (0 : aucun, 1 : ouvre, 2 : ferme).
+        var front = SIMD4<Float>.zero
+        /// Couleur, puis épaisseur ou retrait, en points.
+        var core = SIMD4<Float>.zero, glow = SIMD4<Float>.zero
+        var target = SIMD2<Float>.zero
+        var scale: Float = 1, white: Float = 1
+        /// Au-dessus de zéro : l'image du bloc, étirée à la place `core`, à cette opacité.
+        var frost: Float = 0, fade: Float = -1
+        var rest = SIMD2<Float>.zero
+    }
+
+    private static let overlayCore: (sdr: MTLRenderPipelineState, hdr: MTLRenderPipelineState)? = {
+        guard let device = core?.device else { return nil }
+        do {
+            let library = try device.makeLibrary(source: overlayShader, options: nil)
+            let desc = MTLRenderPipelineDescriptor()
+            desc.vertexFunction = library.makeFunction(name: "kn_overlay_vertex")
+            desc.fragmentFunction = library.makeFunction(name: "kn_overlay_fragment")
+            let color = desc.colorAttachments[0]!
+            color.pixelFormat = sdrPixelFormat
+            color.isBlendingEnabled = true
+            color.sourceRGBBlendFactor = .sourceAlpha
+            color.sourceAlphaBlendFactor = .one
+            color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            let sdr = try device.makeRenderPipelineState(descriptor: desc)
+            color.pixelFormat = hdrPixelFormat
+            return (sdr, try device.makeRenderPipelineState(descriptor: desc))
+        } catch {
+            KyberLog.video.error("surfaces sur l'image : \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }()
+    /// Les surfaces peuvent se tracer ici ; sinon l'app garde ses vues à l'écran.
+    static var overlaysWork: Bool { overlayCore != nil }
+
+    private static let overlayShader = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct U { float4 rect; float4 front; float4 core; float4 glow; float2 target; float scale; float white; float frost; float fade; };
+    struct O { float4 position [[position]]; };
+    vertex O kn_overlay_vertex(uint id [[vertex_id]], constant U &u [[buffer(0)]]) {
+        float2 px = mix(u.rect.xy, u.rect.zw, float2(id & 1, id >> 1));
+        return { float4(px.x / u.target.x * 2.0 - 1.0, 1.0 - px.y / u.target.y * 2.0, 0.0, 1.0) };
+    }
+    // L'intégrale d'une gaussienne : une bande floue se calcule, sans flou (à 1e-4 près).
+    float erf1(float x) {
+        float a = abs(x), t = 1.0 + a * (0.278393 + a * (0.230389 + a * (0.000972 + a * 0.078108)));
+        return sign(x) * (1.0 - 1.0 / (t * t * t * t));
+    }
+    // Un trait de demi-largeur `h`, flou de rayon `s`, à la distance `d`.
+    float band(float d, float h, float s) { float k = 0.70710678 / s; return 0.5 * (erf1((d + h) * k) - erf1((d - h) * k)); }
+    float4 over(float4 below, float3 c, float a) {
+        float o = a + below.a * (1.0 - a);
+        return float4(o > 0.0 ? (c * a + below.rgb * below.a * (1.0 - a)) / o : float3(0.0), o);
+    }
+    // Une couleur sRGB, dans la chaîne de l'image (HDR linéaire ou PQ).
+    float3 toned(float3 c, float white) {
+        if (white < 1.5) return c;
+        c = select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
+        if (white < 2.5) return c;
+        float3 m = pow(c * 0.0203, 0.1593017578);
+        return pow((0.8359375 + 18.8515625 * m) / (1.0 + 18.6875 * m), 78.84375);
+    }
+    fragment float4 kn_overlay_fragment(O in [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> image [[texture(0)]],
+                                        texture2d<float> soft [[texture(1)]]) {
+        if (u.fade >= 0.0) {
+            constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+            float2 q = (in.position.xy - u.core.xy) / (u.core.zw - u.core.xy);
+            float3 c = all(q >= 0.0) && all(q <= 1.0) ? image.sample(smooth, q).rgb : float3(0.0);
+            return float4(toned(c, u.white), u.fade);
+        }
+        float2 p = in.position.xy - u.rect.xy;
+        if (any(p < 0.0) || p.x >= image.get_width() || p.y >= image.get_height()) discard_fragment();
+        float4 c = image.read(uint2(p));
+        if (c.a <= 0.0) discard_fragment();
+        c.rgb /= c.a;
+        float solid = saturate(c.a * 1.12);
+        float cut = 1.0;
+        if (u.front.w > 0.5) {
+            // Le front à 45° : la même géométrie que KNFrontClip et KNFrontBeam.
+            float2 q = p / u.scale, size = (u.rect.zw - u.rect.xy) / u.scale;
+            float at = u.front.z > 0.5 ? size.x + size.y - q.x - q.y : q.x + q.y;
+            float inside = saturate((u.front.x - at) * 0.70710678 * u.scale + 0.5);
+            if (u.front.w < 1.5) {
+                float d = (at - (u.front.x - 2.0 * u.glow.w)) * 0.70710678, h = u.core.w * 0.5, k = u.front.y;
+                c = over(c, u.glow.rgb, band(d, h + 4.0, 17.0) * 0.45 * k);
+                c = over(c, u.glow.rgb, band(d, h + 1.0, 5.0) * k);
+                c = over(c, u.core.rgb, saturate((h - abs(d)) * u.scale + 0.5) * k);
+                // Les bords de la surface arrêtent le trait.
+                c.a *= solid;
+            } else { cut = u.front.y; }
+            cut *= inside;
+        }
+        c.rgb = toned(c.rgb, u.white);
+        if (u.frost > 0.5) {
+            // À travers l'encre, l'image floue au lieu de l'image nette.
+            constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+            float3 b = soft.sample(smooth, in.position.xy / u.target).rgb;
+            float grey = dot(b, float3(0.2126, 0.7152, 0.0722));
+            b = max(grey + (b - grey) * 1.25, 0.0);
+            float a = max(c.a, solid);
+            c = float4((c.rgb * c.a + b * (a - c.a)) / a, a);
+        }
+        c.a *= cut;
+        return c;
+    }
+    """
+    #endif
+
     private var markerOn = false
     private var markerPixelsPerPoint: CGFloat = 1
 
@@ -464,6 +762,7 @@ final class VideoRenderer {
         _ = core
         #if os(macOS)
         _ = markerCore
+        _ = overlayCore
         #endif
     }
 
@@ -626,6 +925,10 @@ final class VideoRenderer {
         }
         lock.unlock()
         if go { render() } else if frame == nil { redrawInPlace() }
+        #if os(macOS)
+        // Un geste ou un fondu attendait le retour de l'image.
+        followOverlays()
+        #endif
     }
 
     /// Nouvelle image (fil du décodeur) : elle remplace celle qui attendait.
@@ -776,6 +1079,9 @@ final class VideoRenderer {
         commands.present(drawable)
         commands.commit()
         present.rendered += 1
+        #if os(macOS)
+        drawnAt = committed
+        #endif
         lock.lock()
         shown = (buffer, layout)
         lock.unlock()
@@ -852,6 +1158,9 @@ final class VideoRenderer {
         #endif
         commands.present(drawable)
         commands.commit()
+        #if os(macOS)
+        drawnAt = CACurrentMediaTime()
+        #endif
     }
 
     /// Matrice de couleur de l'image, lue à chaque changement de format ou de
@@ -927,11 +1236,21 @@ final class VideoRenderer {
         var upscaled: (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)?
         #if canImport(MetalFX)
         if upscaling, #available(macOS 13.0, iOS 16.0, tvOS 27.2, *) {
-            upscaled = upscaleIfWanted(luma: luma, chroma: chroma, color: &color, source: (Int(width), Int(height)),
+            upscaled = upscaleIfWanted(buffer, luma: luma, chroma: chroma, color: &color, source: (Int(width), Int(height)),
                                        shown: (Int(w), Int(h)), target: target, commands: commands)
         }
         #endif
-        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        upscaledLast = upscaled != nil
+        #if os(macOS)
+        let frost = upscaling ? frosted(luma, chroma, color, like: target, at: (originX, originY, w, h), commands) : nil
+        #endif
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+            // La commande ne partira pas : les textures agrandies ne valent rien.
+            #if canImport(MetalFX)
+            if #available(macOS 13.0, iOS 16.0, tvOS 27.2, *) { (upscalerBox as? Upscaler)?.forget() }
+            #endif
+            return false
+        }
         encoder.setViewport(MTLViewport(originX: originX, originY: originY, width: w, height: h, znear: 0, zfar: 1))
         if let (image, sharpen, uniforms) = upscaled {
             // Passe 3 : l'image agrandie, plus nette, dans le tampon de l'écran.
@@ -973,69 +1292,90 @@ final class VideoRenderer {
             encoder.setFragmentTexture(image, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
+        #if os(macOS)
+        // Jamais dans une photographie (`upscaling` : l'image qui part à l'écran).
+        if upscaling {
+            let (pointer, fade) = extras()
+            // Le pointeur sous la barre, comme avant.
+            let pieces = (pointer.map { [$0] } ?? []) + overlays
+            if !pieces.isEmpty || fade != nil {
+                drawOverlays(pieces, fade: fade, encoder, target: target, hdr: hdrTarget, frost: frost)
+                let held = pieces.map(\.sheet), fading = fade?.now == nil ? nil : fade
+                commands.addCompletedHandler { _ in withExtendedLifetime(held) {}; fading?.shown() }
+            }
+        }
+        #endif
         encoder.endEncoding()
         commands.addCompletedHandler { _ in _ = (luma, chroma) } // garde les textures jusqu'à la fin du GPU
         return true
     }
 
-    /// Agrandissement MetalFX de l'image (consoles, `Upscaler`) ; nil : filtre
-    /// bilinéaire, comme pour un ordinateur. Un changement redessine l'image.
-    /// Sans MetalFX (Apple TV avant tvOS 27.2), l'état dit `unavailable`.
-    var upscale: UpscaleSettings? {
-        get { lock.lock(); defer { lock.unlock() }; return upscaleWanted }
-        set {
-            lock.lock()
-            let changed = upscaleWanted != newValue
-            upscaleWanted = newValue
-            lock.unlock()
-            if changed { renderQueue.async { [weak self] in self?.redrawInPlace() } }
-        }
+    /// Agrandissement net de l'image (`Upscaler`), selon la règle de la session
+    /// ou de la partie ; nil : filtre bilinéaire. `screen` : son écran.
+    func setUpscale(_ rule: UpscaleRule?, screen: Int = 0) {
+        lock.lock()
+        let old = upscaleRule
+        (upscaleRule, upscaleScreen) = (rule, screen)
+        lock.unlock()
+        if old !== rule { redraw() }
     }
-    private var upscaleWanted: UpscaleSettings?
-    /// L'état de l'agrandissement change (fil de rendu ; statistiques).
-    var onUpscale: ((UpscaleReport) -> Void)?
+    private var upscaleRule: UpscaleRule?
+    private var upscaleScreen = 0
     /// Créé à la première image à agrandir (fil de rendu) : un `Upscaler`,
     /// gardé sans son type (il n'existe qu'avec MetalFX).
     private var upscalerBox: AnyObject?
-    private var upscalerTried = false
+    /// Une image étirée est à redessiner quand la taille tiendra (fil de rendu).
+    private var upscaleDue = false
+    /// La dernière image dessinée l'a été agrandie (essais).
+    private(set) var upscaledLast = false
 
     #if canImport(MetalFX)
+    /// Passes 1 et 2 de l'agrandissement : l'image en RGB à sa taille, puis
+    /// MetalFX à la taille affichée. Rend l'image agrandie et la passe 3 à
+    /// faire, ou nil (la règle ne le veut pas, ou MetalFX refuse).
     @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
-    private var upscaler: Upscaler? { upscalerBox as? Upscaler }
-
-    /// Passes 1 et 2 de l'agrandissement, dans une commande à part (son coût
-    /// est mesuré seul) : l'image en RGB à sa taille, puis MetalFX à la
-    /// taille affichée. Rend l'image agrandie et la passe 3 à faire, ou nil
-    /// (pas voulu, pas plus petite que l'écran, trop lent, refusé).
-    @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
-    private func upscaleIfWanted(luma: CVMetalTexture, chroma: CVMetalTexture, color: inout ColorConversion,
+    private func upscaleIfWanted(_ buffer: CVPixelBuffer, luma: CVMetalTexture, chroma: CVMetalTexture, color: inout ColorConversion,
                                  source: (Int, Int), shown: (Int, Int), target: MTLTexture,
                                  commands: MTLCommandBuffer) -> (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)? {
         lock.lock()
-        let wanted = upscaleWanted
+        let (rule, screen) = (upscaleRule, upscaleScreen)
         lock.unlock()
-        guard let wanted else { return nil }
-        if !upscalerTried {
-            upscalerTried = true
-            upscalerBox = Upscaler(device: device)
-            if upscalerBox == nil { KyberLog.video.notice("MetalFX absent : pas d'agrandissement") }
+        guard let rule else { return nil }
+        let sharpness: Float
+        switch rule.picture(screen: screen, source: source, shown: shown) {
+        case .plain:
+            (upscalerBox as? Upscaler)?.forget()
+            return nil
+        case let .wait(delay):
+            (upscalerBox as? Upscaler)?.forget()
+            // La fenêtre bouge : étirée, puis nette quand elle s'arrête, même
+            // si l'ordinateur n'envoie plus rien.
+            guard !upscaleDue else { return nil }
+            upscaleDue = true
+            renderQueue.asyncAfter(deadline: .now() + delay + 0.002) { [weak self] in
+                self?.upscaleDue = false
+                self?.redrawInPlace()
+            }
+            return nil
+        case let .sharp(s): sharpness = s
         }
-        guard let upscaler else { return report(UpscaleReport(state: .unavailable, gpuMs: nil)) }
-        if let slow = upscaler.tooSlow { return report(UpscaleReport(state: .tooSlow(ms: slow), gpuMs: slow)) }
-        // Pas plus petite que l'écran (à 2 % près) : rien à agrandir.
-        guard Double(shown.0) > Double(source.0) * 1.02 || Double(shown.1) > Double(source.1) * 1.02 else {
-            return report(UpscaleReport(state: .notNeeded, gpuMs: nil))
-        }
+        if upscalerBox == nil { upscalerBox = Upscaler(device: device) }
         let hdrTarget = target.pixelFormat == Self.hdrPixelFormat
         let linear = hdrTarget && color.mode == ColorConversion.pqToEDR
-        guard let t = upscaler.prepare(format: target.pixelFormat, input: source.0, source.1, output: shown.0, shown.1, hdr: linear),
-              let pre = queue.makeCommandBuffer()
-        else { return report(UpscaleReport(state: .unavailable, gpuMs: nil)) }
+        guard let upscaler = upscalerBox as? Upscaler,
+              let t = upscaler.prepare(format: target.pixelFormat, input: source.0, source.1, output: shown.0, shown.1, hdr: linear)
+        else {
+            rule.refused()
+            return nil
+        }
+        let sharp = (t.output, t.sharpen, UpscalerSharpenUniforms(sharpness: sharpness, hdr: linear ? 1 : 0, origin: .zero))
+        // La même image vidéo (une surface s'anime sur une image immobile) : la dernière passe suffit.
+        if upscaler.holds(buffer, color: color) { return sharp }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = t.input
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
-        guard let encoder = pre.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
         encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(source.0), height: Double(source.1), znear: 0, zfar: 1))
         encoder.setRenderPipelineState(hdrTarget ? hdrPipeline : pipeline)
         encoder.setFragmentTexture(CVMetalTextureGetTexture(luma), index: 0)
@@ -1043,23 +1383,16 @@ final class VideoRenderer {
         encoder.setFragmentBytes(&color, length: MemoryLayout<ColorConversion>.stride, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
-        t.scaler.encode(commandBuffer: pre)
-        pre.addCompletedHandler { [weak upscaler] cb in upscaler?.record(cb) }
-        // Envoyée avant la commande de l'image : la file les garde dans l'ordre.
-        pre.commit()
-        _ = report(UpscaleReport(state: .active(width: shown.0, height: shown.1), gpuMs: upscaler.medianMs.map { ($0 * 10).rounded() / 10 }))
-        return (t.output, t.sharpen, UpscalerSharpenUniforms(sharpness: wanted.sharpness, hdr: linear ? 1 : 0, origin: .zero))
-    }
-
-    /// Dit l'état de l'agrandissement s'il a changé ; rend toujours nil.
-    @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
-    private func report(_ r: UpscaleReport) -> (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)? {
-        if let upscaler {
-            guard upscaler.lastReport != r else { return nil }
-            upscaler.lastReport = r
-        }
-        onUpscale?(r)
-        return nil
+        t.scaler.encode(commandBuffer: commands)
+        upscaler.keep(buffer, color: color)
+        #if os(macOS)
+        // Une surface dans la même commande : son temps n'est pas celui de l'agrandissement.
+        let (pointer, fade) = extras(), alone = overlays.isEmpty && pointer == nil && fade == nil
+        #else
+        let alone = true
+        #endif
+        if alone { commands.addCompletedHandler { cb in rule.drawn(ms: (cb.gpuEndTime - cb.gpuStartTime) * 1000) } }
+        return sharp
     }
     #endif
 

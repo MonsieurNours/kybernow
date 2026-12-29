@@ -2,7 +2,7 @@
 
 English · [Français](confidentialite.md)
 
-> **Draft for review by a lawyer.** This text is not in force and must not be published as it stands. It describes what the relay actually keeps according to the specification ([comptes.en.md](../comptes.en.md), section "Data kept by the relay") and [relais.en.md](../relais.en.md); if the code changes, this text must change with it. Passages in brackets await information or a decision; the "For the lawyer" notes are removed from the published version. Version 0.2 of 25/11/2026. The French version prevails.
+> **Draft for review by a lawyer.** This text is not in force and must not be published as it stands. It describes what the relay actually keeps according to the specification ([comptes.en.md](../comptes.en.md), section "Data kept by the relay") and [relais.en.md](../relais.en.md); if the code changes, this text must change with it. Passages in brackets await information or a decision; the "For the lawyer" notes are removed from the published version. Version 0.3 of 29/12/2026. The French version prevails.
 
 This policy explains which personal data the **KyberNow service** (accounts, the console and the public relay `share.kybernow.app`) processes, why, for how long, who sees it, and how to exercise your rights. It supplements the [terms of use](conditions.en.md).
 
@@ -31,7 +31,7 @@ We have not appointed a data protection officer: the law does not require us to.
 | Two-factor secret (encrypted), recovery code hashes | Two-factor authentication |
 | Passkeys: identifier, public key, counter, name, dates | Signing in with a passkey (the private key stays on your device) |
 | Dates: creation, verification, deletion requested; account plan | Managing the account |
-| `[TO DECIDE: version of the terms accepted and date]` | Proving acceptance of the terms |
+| Version of the terms accepted and date | Proving acceptance of the terms |
 
 ### 2.2 Your devices and sessions
 
@@ -56,8 +56,8 @@ We have not appointed a data protection officer: the law does not require us to.
 
 | Data | What it is for |
 |---|---|
-| Account security events: sign-in, failure, new device, two-factor changed, with date and IP address | Showing you your account's activity, detecting an intrusion |
-| Access and rights log: who opened which computer, when, from which IP address and which device; every change of rights and by whom | Security; for an organization, knowing who accessed its computers |
+| Account security events: sign-in, failure, new device, two-factor changed, with the date and, for 7 days, the IP address | Showing you your account's activity, detecting an intrusion |
+| Access and rights log: who opened which computer, when, from which device and, for 7 days, from which IP address; every change of rights and by whom | Security; for an organization, knowing who accessed its computers |
 
 ### 2.5 Passing through the relay
 
@@ -94,25 +94,25 @@ We do not use your data for advertising, profiling or automated decisions about 
 | Data | Period |
 |---|---|
 | Account (email, name, password, two-factor, passkeys) | Lifetime of the account |
-| Connected devices and sessions | Lifetime of the device: until it is signed out or the session ends `[TO SPECIFY: lifetime of an inactive device session]` |
+| Connected devices and sessions | Until they are signed out; on their own, 30 days after signing in in a browser, 90 days without use in an app |
 | Trusted browsers | 30 days |
 | Email tokens | 24 hours (verification) or one hour (password) |
 | Access tokens | 5 minutes; their identifier for as long as needed to prevent reuse |
 | Attached computers | Until detached |
 | Rights | Until removed or expired |
 | Organizations, members, groups | Lifetime of the organization; a removed member disappears immediately |
-| People added without an account | `[TO DECIDE: 30 days without creating an account, then erased]` |
-| Log (security, access, rights) | **12 months** |
+| People added without an account | The invitation is valid for 30 days; the address then stays in the list until the person is removed `[TO DECIDE: or erased on its own after 30 days]` |
+| Log (security, access, rights) | **12 months**; the IP address is erased from it after **7 days** |
 | Screens opened in a browser | 15 minutes if the screen doesn't open, 9 hours otherwise |
 | Relay technical logs (IP addresses, connection times) | **A few days** (logs rotated by size) `[TO SPECIFY: maximum period in days]` |
 | Share codes | For the duration of the share; never in the logs |
-| Accounts never verified | `[TO DECIDE: 7 days]` |
+| Accounts never verified | 7 days |
 | Inactive accounts | `[TO DECIDE: 3 years without sign-in, after two warning emails]` |
 | Messages with us | `[TO DECIDE: 3 years after the last exchange]` |
 
-**Deleted account**: all its data is erased **within 30 days, backups included**. Lines of an organization's log that concern it remain with the organization until the end of their 12-month period `[TO DECIDE: or anonymised when the account is deleted]`.
+**Deleted account**: all its data is erased from the relay **right away**, and from backups **within 30 days**. Lines of an organization's log that concern it remain with the organization until the end of their 12-month period `[TO DECIDE: or anonymised when the account is deleted]`.
 
-> **For the lawyer.** (1) The log keeps the IP address for 12 months, whereas the technical logs keep it for a few days: should the address be truncated or erased from the log sooner (for example after 3 months)? (2) Does decree no. 2021-1362 on retention of identification data apply to the service (access provider, host, neither)? If so, some data would have to be kept for a year after account deletion, which contradicts "within 30 days".
+> **For the lawyer.** (1) The IP address is erased from the log after 7 days, the line stays for 12 months: are these two periods suitable? (2) Does decree no. 2021-1362 on retention of identification data apply to the service (access provider, host, neither)? If so, some data would have to be kept for a year after account deletion, which contradicts "within 30 days".
 
 ## 5. Who sees your data
 
@@ -164,14 +164,18 @@ The console only sets cookies needed for the service, which do not require your 
 
 | Cookie | What it is for | Duration |
 |---|---|---|
-| `__Host-kn_session` | Keeping you signed in | Session lifetime `[TO SPECIFY]` |
-| Trusted browser | Not asking for two-factor authentication again | 30 days |
-| Form protection | Preventing forged requests | Lifetime of the page |
+| `__Host-kn_session` | Keeping you signed in | 30 days; 10 minutes until two-factor authentication is done |
+| Trusted browser (`__Host-kn_confiance`) | Not asking for two-factor authentication again | 30 days |
+| Form protection (`__Host-kn_csrf`) | Preventing forged requests | Until the browser is closed |
+| `__Host-kn_attente` | Recognising the browser that just created an account, while the address is verified | 24 hours |
+| `__Host-kn_suite` | Returning to what you were doing after signing in | 15 minutes, 1 hour after an access link |
+| `__Host-kn_reconnexion` | After signing out, asking for a real sign-in again | 1 year, or until the next sign-in |
 | `__Host-kn_envoi` | Completing a form that first asks you to sign in | 1 minute |
 | `__Host-kn_ecran` | Linking the opening of a computer in this browser to the page that asked for it | 5 minutes |
 | `__Host-kn_navigateur` | Recognising this browser, so a computer's host can block it | 400 days after the last opening |
 | `__Host-kybernow_ecran` (screen opened in a browser, set by the computer) | Keeping the screen open | Lifetime of the session, 8 hours at most |
-| `__Host-kybernow_guest` (sharing in a browser) | Recognising you as a guest of a share | Duration of the share `[TO CHECK]` |
+| `__Host-kybernow_guest` (sharing in a browser) | Recognising you as a guest of a share | 12 hours at most |
+| `__Host-kybernow_lend` (loan in a browser) | Recognising you as the friend the computer is lent to | 12 hours at most |
 
 No audience measurement, advertising or social network cookies. The relay's pages load nothing from any other site.
 

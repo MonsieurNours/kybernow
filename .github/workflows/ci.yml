@@ -156,7 +156,7 @@ jobs:
       # un essai pas encore fusionné est simplement absent.
       - name: Essais de apps/ios/tests
         run: |
-          for t in screen-pad session-rules home-rules pad-extras; do
+          for t in screen-pad session-rules home-rules pad-extras pad-view; do
             if [ -x "apps/ios/tests/$t/run.sh" ]; then
               echo "== $t"
               "apps/ios/tests/$t/run.sh"
@@ -194,6 +194,11 @@ jobs:
           apps/macos/tests/surimpression/run.sh --usage
       - name: Essai d'apps/macos/tests/ecran-bloque
         run: apps/macos/tests/ecran-bloque/run.sh
+      # Barre, avis et cartes tracés dans l'image : tout y est, tel quel, et le peintre s'arrête.
+      - name: Essai d'apps/macos/tests/peintre
+        run: apps/macos/tests/peintre/run.sh
+      - name: Essai d'apps/macos/tests/manette
+        run: apps/macos/tests/manette/run.sh
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
       # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.

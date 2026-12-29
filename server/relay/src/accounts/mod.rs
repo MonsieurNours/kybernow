@@ -45,6 +45,7 @@ pub mod station_groups;
 pub mod stations;
 pub mod store;
 pub mod totp;
+mod watch;
 pub mod web;
 
 use std::net::IpAddr;
@@ -395,6 +396,8 @@ pub struct Accounts {
     pub sso_tested: Mutex<Option<(i64, bool, usize)>>,
     /// Les identités qui attendent le code du compte pour s'y lier, par demi-session ; en mémoire.
     pub sso_waiting: Mutex<HashMap<i64, SsoWaiting>>,
+    /// Les accès délivrés, à revoir quand un droit change.
+    watch: watch::Watch,
     /// Les sessions d'écran que les Stations redemandent ; en mémoire.
     pub screens: screens::Screens,
 }
@@ -482,6 +485,7 @@ impl Accounts {
             managers: Vec::new(),
             sso_tested: Mutex::new(None),
             sso_waiting: Mutex::new(HashMap::new()),
+            watch: watch::Watch::default(),
             screens: screens::Screens::default(),
         }
     }

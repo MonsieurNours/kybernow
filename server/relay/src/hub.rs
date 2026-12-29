@@ -15,7 +15,7 @@ use bytes::Bytes;
 use kybernow_tunnel::frame::{read_msg, write_msg};
 use kybernow_tunnel::id;
 use kybernow_tunnel::lookup::{self, CodeLookup};
-use kybernow_tunnel::msg::{ConsoleTarget, ErrorCode, Hello, Msg, Role, ScreenAsk, ScreenStatus, Service, StreamHeader, StreamKind, Welcome, holder_ok};
+use kybernow_tunnel::msg::{ConsoleTarget, ErrorCode, Hello, Msg, Role, ScreenAsk, ScreenStatus, Service, StreamHeader, StreamKind, To, Welcome, holder_ok};
 use kybernow_tunnel::transport::{Conn, DropReason, MediaReceiver, MediaSender, RelayStream, Sent, Transport, media_over_stream};
 use tokio::io::{AsyncRead, AsyncWrite, ReadHalf};
 use tokio::sync::mpsc;
@@ -146,6 +146,15 @@ pub struct ClientPeer {
 }
 
 impl ClientPeer {
+    /// Son adresse en ce moment : en QUIC, l'app garde sa connexion en changeant
+    /// de réseau (du Wi-Fi à la 4G).
+    fn ip_now(&self) -> IpAddr {
+        match &self.conn {
+            Conn::Quic(c) => c.remote_address().ip().to_canonical(),
+            Conn::Yamux(_) => self.ip,
+        }
+    }
+
     /// Depuis quand il n'a ni flux ni connexion relayée ; `None` s'il en a.
     fn idle_since(&self) -> Option<Instant> {
         let busy = self.streams.load(Ordering::Relaxed) > 0 || !self.flows.lock().unwrap().is_empty();
@@ -661,6 +670,7 @@ impl Hub {
         {
             let _ = tx.send(Msg::TlsZone { zone });
         }
+        let watcher = hello.observe.then(|| tell_observed(&conn, tx.clone())).flatten();
         tracing::info!(station = %id, ip = %ip, transport = %conn.transport(), version = hello.version.as_deref().unwrap_or("?"), "Station connectée");
         self.notify_station(&id, true);
         // Les flux se prennent à part : une lecture de message interrompue
@@ -682,6 +692,9 @@ impl Hub {
         if let Some(p) = pinger {
             p.abort();
         }
+        if let Some(w) = watcher {
+            w.abort();
+        }
         self.station_gone(&peer);
         conn.close("fin");
         drop(writer);
@@ -697,7 +710,7 @@ impl Hub {
                 });
             }
             Msg::Release { code } => self.codes.lock().unwrap().release(&peer.id, &code),
-            Msg::FlowAccept { flow } => {
+            Msg::FlowAccept { flow, direct } => {
                 let pending = peer.pending.lock().unwrap().remove(&flow);
                 let Some(p) = pending else { return };
                 match p.client.upgrade() {
@@ -705,7 +718,7 @@ impl Hub {
                         client.touch();
                         client.flows.lock().unwrap().insert(p.cflow, (Arc::downgrade(peer), flow));
                         peer.flows.lock().unwrap().insert(flow, (Arc::downgrade(&client), p.cflow));
-                        let _ = client.ctl.send(Msg::FlowReady { req: p.req, flow: p.cflow });
+                        let _ = client.ctl.send(Msg::FlowReady { req: p.req, flow: p.cflow, direct });
                     }
                     _ => {
                         let _ = peer.ctl.send(Msg::FlowClose { flow });
@@ -969,6 +982,7 @@ impl Hub {
         }
         let online = hello.station.as_deref().map(|s| self.station(s).is_some());
         let _ = tx.send(Msg::Welcome(Welcome { v: 1, id: id.clone(), relay: VERSION.into(), online, codes: vec![] }));
+        let watcher = hello.observe.then(|| tell_observed(&conn, tx.clone())).flatten();
         tracing::debug!(client = %id, "client connecté");
         // L'aller-retour de la Station, toutes les 5 s, pour la ligne « Chemin ».
         let stats = hello.station.clone().map(|station| {
@@ -1006,6 +1020,9 @@ impl Hub {
         if let Some(s) = stats {
             s.abort();
         }
+        if let Some(w) = watcher {
+            w.abort();
+        }
         self.client_gone(&peer);
         conn.close("fin");
         drop(writer);
@@ -1024,19 +1041,27 @@ impl Hub {
             Msg::OpenFlow { req, key, to, host_id, port, holder } => {
                 // Vers une console (docs/relais.md, « Consoles PlayStation ») :
                 // passé tel quel à la Station, qui seule décide ; incomplet, refusé.
-                let console = ConsoleTarget::from_fields(to, &host_id, port).ok().filter(|_| holder.as_deref().is_none_or(holder_ok));
-                let Some(console) = console else {
-                    let _ = peer.ctl.send(Msg::FlowRefused { req, reason: "bad_request".into() });
-                    return;
+                // Vers le tunnel de la Station (docs/connexion-directe.md) : de même,
+                // et ce flux de service ne prend pas la place d'un autre.
+                let tunnel = to == Some(To::Tunnel);
+                let (to, host_id, port, holder) = if tunnel {
+                    (to, None, None, None)
+                } else {
+                    let console = ConsoleTarget::from_fields(to, &host_id, port).ok().filter(|_| holder.as_deref().is_none_or(holder_ok));
+                    let Some(console) = console else {
+                        let _ = peer.ctl.send(Msg::FlowRefused { req, reason: "bad_request".into() });
+                        return;
+                    };
+                    let (to, host_id, port) = ConsoleTarget::fields(console.as_ref());
+                    (to, host_id, port, holder)
                 };
-                let (to, host_id, port) = ConsoleTarget::fields(console.as_ref());
                 let Some(station) = peer.station.as_deref().and_then(|s| self.station(s)) else {
                     let _ = peer.ctl.send(Msg::FlowRefused { req, reason: "offline".into() });
                     return;
                 };
                 let pending_mine =
                     station.pending.lock().unwrap().values().filter(|p| p.client.upgrade().is_some_and(|c| Arc::ptr_eq(&c, peer))).count();
-                if peer.flows.lock().unwrap().len() + pending_mine >= self.cfg.limits.flows_per_client {
+                if peer.flows.lock().unwrap().len() + pending_mine >= self.cfg.limits.flows_per_client + usize::from(tunnel) {
                     self.metrics.limit_hit("flows_per_client");
                     let _ = peer.ctl.send(Msg::FlowRefused { req, reason: "too_many".into() });
                     return;
@@ -1044,7 +1069,7 @@ impl Hub {
                 let sflow = station.next_flow.fetch_add(1, Ordering::Relaxed);
                 let cflow = peer.next_flow.fetch_add(1, Ordering::Relaxed);
                 station.pending.lock().unwrap().insert(sflow, Pending { client: Arc::downgrade(peer), req, cflow });
-                let _ = station.ctl.send(Msg::FlowOpen { flow: sflow, client: peer.id.clone(), key, ip: peer.ip, to, host_id, port, holder });
+                let _ = station.ctl.send(Msg::FlowOpen { flow: sflow, client: peer.id.clone(), key, ip: peer.ip_now(), to, host_id, port, holder });
                 let (st, client) = (Arc::downgrade(&station), Arc::downgrade(peer));
                 tokio::spawn(async move {
                     tokio::time::sleep(FLOW_TIMEOUT).await;
@@ -1094,12 +1119,12 @@ impl Hub {
                 // son identifiant et son port (la Station décide) ; `console_tcp`
                 // sans console, ou une console pour un autre service : coupé.
                 let header = match (service, ConsoleTarget::from_fields(to, &host_id, port)) {
-                    (Service::ConsoleTcp, Ok(Some(target))) => StreamHeader::console_tcp(peer.id.clone(), peer.ip, &target),
+                    (Service::ConsoleTcp, Ok(Some(target))) => StreamHeader::console_tcp(peer.id.clone(), peer.ip_now(), &target),
                     (Service::ConsoleTcp, _) | (_, Err(())) | (_, Ok(Some(_))) => return s.reset(),
                     (Service::KyberTcp, _) if !holder.as_deref().is_none_or(holder_ok) => return s.reset(),
                     (_, Ok(None)) => StreamHeader {
                         holder: holder.filter(|_| service == Service::KyberTcp),
-                        ..StreamHeader::new(service.kind(), peer.id.clone(), peer.ip, None)
+                        ..StreamHeader::new(service.kind(), peer.id.clone(), peer.ip_now(), None)
                     },
                 };
                 let Some(mut to_station) = open_to_station(&station, header).await else { return s.reset() };
@@ -1379,6 +1404,27 @@ async fn open_to_station(station: &StationPeer, header: StreamHeader) -> Option<
     .await
     .ok()
     .flatten()
+}
+
+/// L'adresse qu'on voit à ce bout (`observed`, docs/connexion-directe.md) :
+/// après `welcome`, puis quand elle change. En QUIC seulement, où c'est celle
+/// du socket que la connexion directe réutilise. Jamais dans un journal.
+fn tell_observed(conn: &Conn, ctl: Ctl) -> Option<tokio::task::JoinHandle<()>> {
+    let Conn::Quic(conn) = conn.clone() else { return None };
+    Some(tokio::spawn(async move {
+        let mut said = None;
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            tick.tick().await;
+            let now = conn.remote_address();
+            if said != Some(now) {
+                if !ctl.send(Msg::Observed { ip: now.ip().to_canonical(), port: now.port() }) {
+                    return;
+                }
+                said = Some(now);
+            }
+        }
+    }))
 }
 
 /// Origine des `ping` du relais (`n` en microsecondes depuis elle).

@@ -197,7 +197,8 @@ The Station announces the capability in its control connection; new fields and m
 - **“Open anyway”**: the occupant changes between the question and the agreement.
 - **Page**: frame, another origin, zone under the relay's domain and on another one, cookies, nothing in storage or logs (the test reads the files).
 - **Failures**: each line of the table, in a real Chrome, with a local relay, a fake Station then the real Admin.
-- **A real Kyber**: opening, extending, giving the desktop back, reopening (`avec_un_vrai_kyber`, run by hand).
+- **A real Kyber**: opening, extending, giving the desktop back, reopening (`avec_un_vrai_kyber`, run by hand). With the picture, mouse, keyboard and reloading, in Chrome, from a local relay: `server/relay/tests/repetition/image.mjs`, by hand too.
+- **A certificate** given by a test authority through the relay, then the whole path in Chrome: `.github/workflows/relais-repetition.yml`.
 - **Compatibility**: real 0.13.5 Station and relay, both ways.
 - **Bench**: the screens already drawn for “Your computers”, the management pages and the web client.
-- By hand before release: a phone as the key of a shared computer, Safari, Firefox, a real picture.
+- By hand before release: a phone as the key of a shared computer, Safari, Firefox, a certificate from a real authority.

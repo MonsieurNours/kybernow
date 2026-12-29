@@ -30,6 +30,7 @@ tient KyberNowIOS/Cristal/SettingsDesk.swift "live.settingsReturned(); live.sele
 tient KyberNowIOS/Cristal/Sounds.swift "microphone: app?.session?.micSending ?? false" "un son se joue dans le micro ouvert"
 grep -qF 'if physical { (def.off, def.help)' "$APP/../macos/KyberNow/Cristal/ReglagesImage.swift" && grep -qF 'if physical { (hz.off, hz.help)' "$APP/../macos/KyberNow/Cristal/ReglagesImage.swift" || { echo "ÉCHEC : écran virtuel coupé, la définition ou la fréquence le rallument"; exit 1; }
 tient KyberNowIOS/Cristal/SessionTouchDesk.swift "facts.definition.refuse(SettingsText.ownDefinition)" "écran virtuel coupé, le panneau de la session le rallume"
+tient KyberNowIOS/Cristal/SettingsDesk.swift "d.inSession = app.session?.host.id == host.id" "un réglage qui attend la prochaine session ne le dit plus"
 tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un nom ou une couleur changés ne reviennent plus dans la session"
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
 grep -q "over(reason: engine?.endingError)" "$APP/../tvos/KyberNowTV/SessionModel.swift" || { echo "ÉCHEC : la raison d'une fin n'est plus lue"; exit 1; }

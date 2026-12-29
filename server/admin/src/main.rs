@@ -16,6 +16,7 @@ mod computer_api;
 mod consoles;
 mod cut;
 mod device_key;
+mod direct;
 mod discovery;
 mod display;
 mod encoder;
@@ -72,6 +73,8 @@ mod rights;
 // Le service simulé n'existe pas sous Windows (comme les essais de `relay.rs`).
 #[cfg(all(test, not(windows)))]
 mod rights_tests;
+#[cfg(all(test, not(windows)))]
+mod station_essai;
 mod routes;
 mod share;
 mod share_api;
@@ -1020,8 +1023,10 @@ fn kyber_secrets_at_start(kyber: &KyberConfig, mut settings: Settings, data_dir:
 }
 
 pub fn init_logging(file: Option<PathBuf>) {
+    // quinn_udp écrit l'adresse visée quand un envoi échoue : jamais dans le journal
+    // (docs/connexion-directe.md).
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,quinn_udp=off"));
     let builder = tracing_subscriber::fmt().with_env_filter(filter);
     // Journal tourné à 5 Mo, cinq fichiers gardés (voir `logs::RotatingFile`).
     match file.and_then(|p| logs::RotatingFile::open(p).ok()) {
