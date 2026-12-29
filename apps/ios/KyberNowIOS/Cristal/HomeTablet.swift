@@ -349,7 +349,7 @@ private struct NoTitles: View {
 }
 
 /// Une grande tuile et des jaquettes ; debout, la rangée continue sous le doigt.
-private struct TabletTitles: View {
+struct TabletTitles: View {
     let host: Host
     let shelf: TitleStore.Shelf
     @ObservedObject var titles: TitleStore
@@ -366,8 +366,8 @@ private struct TabletTitles: View {
                 KNText(Ecran.link(!all.isEmpty && all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .custom(17, weight: 620, leading: 1.06, tracking: -0.005), maxLines: 1).accessibilityAddTraits(.isHeader)
                 if let note { KNText(note, .body(15), color: kn.muted, maxLines: 1) }
                 Spacer(minLength: 0)
-                if !all.isEmpty {
-                KNButton(Ecran.link("titles.tout"), kind: .bare, size: .small) { app.present(.titles(host.id)) }.fixedSize()
+                if !all.isEmpty, !lent {
+                KNButton(Ecran.link("titles.tout"), kind: .bare, size: .small) { titles.settles(host.id); app.present(.titles(host.id)) }.fixedSize()
                     .padding(.trailing, up ? 20 * u : -12 * u)
                 }
             }
@@ -377,10 +377,10 @@ private struct TabletTitles: View {
             } else if all.isEmpty { NoTitles(host: host).padding(.top, 6 * u) } else {
             ScrollView(.horizontal) {
                 HStack(spacing: (up ? 18 : (1108 - 300 - 6 * 114) / 6) * u) {
-                    let resumes = opens && titles.resumes(host.id)
-                    if resumes, let first = all.first { Resume(title: first, off: off, width: 300, height: 171) { titles.open(first, host.id) }.modifier(OnlySeen(on: !opens)) }
+                    let resumes = (opens || lent) && titles.resumes(host.id)
+                    if resumes, let first = all.first { Resume(title: first, off: off || lent, width: 300, height: 171, says: opens) { titles.choose(first, host.id) }.modifier(OnlySeen(on: !opens)) }
                     ForEach(all.dropFirst(resumes ? 1 : 0).prefix(up ? 10 : resumes ? 6 : 8)) { t in
-                        CoverTile(title: t, favorite: opens && titles.isFavorite(t, of: host.id), off: off, width: 114) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                        CoverTile(title: t, favorite: opens && titles.isFavorite(t, of: host.id), off: off || lent, width: 114) { titles.choose(t, host.id) } star: { titles.star(t, of: host.id) }
                         .modifier(OnlySeen(on: !opens))
                     }
                 }
@@ -396,17 +396,18 @@ private struct TabletTitles: View {
         }
     }
 
-    private var opens: Bool { titles.opens(host.id) }
+    private var lent: Bool { app.store.lends[host.id]?.isLent == true }
+    private var opens: Bool { titles.opens(host.id) && !lent }
     /// À côté du nom de la rangée : ce que l'on attend, ou ce que l'on peut faire.
     private var note: String? {
         switch shelf {
         case .reading: Ecran.link("titles.lecture", ["n": host.name])
-        case let .titles(all): all.isEmpty ? nil : !opens ? Ecran.link("titles.inviteT", ["personne": host.name]) : off ? Ecran.link("titles.eteint") : nil
+        case let .titles(all): all.isEmpty ? nil : !titles.opens(host.id) ? Ecran.link("titles.inviteT", ["personne": host.name]) : lent ? Ecran.link("titles.prete") : off ? Ecran.link("titles.eteint") : nil
         }
     }
 }
 
-private struct LyingTitles: View {
+struct LyingTitles: View {
     let host: Host
     let shelf: TitleStore.Shelf
     @ObservedObject var titles: TitleStore
@@ -414,7 +415,8 @@ private struct LyingTitles: View {
     let app: AppModel
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    private var opens: Bool { titles.opens(host.id) }
+    private var lent: Bool { app.store.lends[host.id]?.isLent == true }
+    private var opens: Bool { titles.opens(host.id) && !lent }
 
     var body: some View {
         switch shelf {
@@ -427,14 +429,14 @@ private struct LyingTitles: View {
         let all = titles.ordered(host.id)
         return ScrollView(.horizontal) {
             HStack(spacing: 35.6 * u) {
-                let resumes = opens && titles.resumes(host.id)
-                if resumes, let first = all.first { Resume(title: first, off: off, width: 212, height: 120, plain: true) { titles.open(first, host.id) }.modifier(OnlySeen(on: !opens)) }
+                let resumes = (opens || lent) && titles.resumes(host.id)
+                if resumes, let first = all.first { Resume(title: first, off: off || lent, width: 212, height: 120, plain: true, says: opens) { titles.choose(first, host.id) }.modifier(OnlySeen(on: !opens)) }
                 ForEach(all.dropFirst(resumes ? 1 : 0).prefix(8)) { t in
-                    CoverTile(title: t, favorite: false, off: off, width: 80) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                    CoverTile(title: t, favorite: false, off: off || lent, width: 80) { titles.choose(t, host.id) } star: { titles.star(t, of: host.id) }
                         .modifier(OnlySeen(on: !opens))
                 }
                 // La hauteur ne laisse pas de ligne de titre : « Tout voir » finit la rangée.
-                KNButton(Ecran.link("titles.tout"), kind: .outline) { app.present(.titles(host.id)) }.fixedSize()
+                if !lent { KNButton(Ecran.link("titles.tout"), kind: .outline) { titles.settles(host.id); app.present(.titles(host.id)) }.fixedSize() }
             }
             .padding(EdgeInsets(top: 6 * u, leading: 0, bottom: 16 * u, trailing: 20 * u))
         }

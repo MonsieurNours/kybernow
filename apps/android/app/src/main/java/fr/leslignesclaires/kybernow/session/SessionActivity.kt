@@ -294,7 +294,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
         // Les refus du relais disent l'ordinateur par son nom (pour un invité, l'ordinateur du partage).
         state.computerName = host.name
-        state.titleName = intent.getStringExtra(EXTRA_TITLE_NAME)
+        state.titleName = intent.getStringExtra(EXTRA_TITLE_NAME) ?: borrowAsk?.title
         guest?.let {
             state.shareRole.value = it.role
             // La « Qualité de l'image » de « Rejoindre » (retenue) ; la Station dit l'image reçue (`onShareImage`).

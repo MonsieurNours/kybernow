@@ -754,7 +754,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         _borrowErrors.value = _borrowErrors.value - id
         _borrowing.value = _borrowing.value + (id to BorrowStep.Preparing)
-        val ask = Borrowing.ask(getApplication(), ShareTarget(b.address, b.port, b.fingerprint), b.route, kn.guestName, login = b.login, password = pw, title = title)
+        val ask = Borrowing.ask(getApplication(), ShareTarget(b.address, b.port, b.fingerprint), b.route, kn.guestName, login = b.login, password = pw,
+            title = title, titleName = title?.let { x -> titles.shelves.value[id]?.titles?.firstOrNull { it.id == x }?.name })
         lateinit var job: kotlinx.coroutines.Job
         job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {

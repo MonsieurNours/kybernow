@@ -7,8 +7,9 @@ enum HomeRules {
     /// L'accueil suit ses ordinateurs ; pendant une session, rien ne se redessine sur l'image.
     static func redraws(session: Bool, console: Bool) -> Bool { !session && !console }
 
-    /// La rangée des titres : pas pour un ordinateur prêté à quelqu'un.
-    static func showsTitles(available: Bool, lent: Bool) -> Bool { available && !lent }
+    /// La rangée des titres. Prêté à quelqu'un (`page` : sa page prend la place de
+    /// l'accueil), elle reste, inactive, avec sa raison : seulement si elle a des titres.
+    static func showsTitles(available: Bool, page: Bool, lent: Bool, some: Bool) -> Bool { available && (!page && !lent || lent && some) }
 
     /// Un titre choisi ouvre une session : jamais à la place d'une autre, ni sur un ordinateur prêté.
     static func opensTitle(session: Bool, console: Bool, allowed: Bool, lent: Bool) -> Bool { !session && !console && allowed && !lent }

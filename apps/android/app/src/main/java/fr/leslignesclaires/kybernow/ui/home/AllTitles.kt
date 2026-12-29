@@ -24,9 +24,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.cristal.*
+import fr.leslignesclaires.kybernow.ui.start.LocalHold
 import java.text.Normalizer
 
 /** Ce que l'on cherche dans « Tout voir » : sans accents ni majuscules, dans l'ordre de l'accueil. */
@@ -64,7 +67,7 @@ data class TitleSearch(val words: String = "", val source: String = "") {
 @Composable
 fun BoxScope.AllTitles(shown: Boolean, item: StageItem, a: ShelfActions, form: Form, onDismiss: () -> Unit, bars: Bars, start: TitleSearch = TitleSearch()) {
     val shelf = item.shelf as? Shelf.Titles
-    val open = shown && shelf != null
+    val open = shown && shelf != null && !shelf.lent
     var search by remember(open) { mutableStateOf(start) }
     val t = texts()
     val name = t.link("titles.tout")
@@ -75,58 +78,65 @@ fun BoxScope.AllTitles(shown: Boolean, item: StageItem, a: ShelfActions, form: F
     val count = if (found.size == 1) t.link("titles.countOne") else t.link("titles.count", "x" to "%,d".format(found.size))
     val sources = remember(list) { listOf("steam", "epic", "gog", "ubisoft", "app").filter { s -> list.any { it.source == s } } }
     val choices = if (sources.size < 2) emptyList() else listOf("" to t.link("titles.sources.tout")) + sources.map { it to t.link("titles.sources.$it") }
-    // Un titre choisi ferme la liste, puis s'ouvre.
-    val go = { x: Title -> onDismiss(); a.open(x) }
-    val star: ((Title) -> Unit)? = a.favorite.takeIf { shelf?.opens == true && !item.friend }
-    val note = shelf?.note.orEmpty().takeIf { search == TitleSearch() }.orEmpty()
+    // Rien ne s'ouvre d'ici (liste partie, ordinateur prêté) : fermée pour de bon, elle ne revient pas toute seule.
+    if (shown && (shelf == null || shelf.lent)) LaunchedEffect(Unit) { onDismiss() }
+    SteadyShelf(open to found.map { it.id }, a) { a ->
+        // Un titre choisi ferme la liste, puis s'ouvre ; un invité la garde.
+        val hold by rememberUpdatedState(LocalHold.current)
+        val go = { x: Title -> if (!hold() && shelf?.opens == true) { onDismiss(); a.open(x) } }
+        val star: ((Title) -> Unit)? = a.favorite.takeIf { shelf?.opens == true && !item.friend }
+        val note = shelf?.note.orEmpty().takeIf { search == TitleSearch() }.orEmpty()
 
-    if (form == Form.Phone) return Sheet(open, name, onDismiss, Modifier.fillMaxHeight(), spacing = 0.dp, side = 20.dp, bottom = 0.dp, top = 64.dp, full = true) {
-        val p = LocalCristal.current
-        Row(Modifier.arrives().fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            KText(heading, KnStyle.title(25f), Modifier.weight(1f), title = true, maxLines = 1)
-            KText(count, KnStyle.body(16f), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, p.muted, maxLines = 1)
-        }
-        KField(search.words, { search = search.copy(words = it) }, Modifier.arrives(), prompt = t.link("titles.chercher"), icon = Icons.loupe, height = 46.dp)
-        if (choices.isNotEmpty()) Box(Modifier.arrives().padding(top = 12.dp).bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            ChoiceRow(t.link("titles.source"), choices, search.source, { search = search.copy(source = it) }, stretch = false)
-        }
-        Grid(found, 3, 14.dp, 18.dp, PaddingValues(20.dp, 4.dp, 20.dp, bars.bottom + 40.dp), Modifier.padding(top = 14.dp).bleed(20.dp).weight(1f), search, { search = TitleSearch() }, note) { x -> Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) }
-    }
-
-    Veil(open, onDismiss)
-    BackHandler(open, onDismiss)
-    val tv = form == Form.Tv
-    Tinted(LocalCristal.current.solid) {
-        val p = LocalCristal.current
-        val shape = CutShape(if (tv) 28.dp else KnTokens.Radius.card)
-        val edge = when (form) { Form.Tv -> PaddingValues(70.dp, 54.dp, 70.dp, 44.dp); Form.PhoneLand -> PaddingValues(24.dp, 12.dp, 24.dp, 12.dp); else -> PaddingValues(40.dp, bars.top + 34.dp, 40.dp, bars.bottom + 26.dp) }
-        Window(open, Modifier.align(Alignment.Center).fillMaxSize()) { Surface45(open, Modifier.padding(edge).fillMaxSize(), shape = shape) {
-            val side = if (tv) 56.dp else 28.dp
-            Column(Modifier.semantics { paneTitle = name }.fillMaxSize().ground(p.surface, shape, p.line, if (tv) 2.dp else 1.dp).focusGroup().padding(top = if (tv) 44.dp else if (form == Form.PhoneLand) 14.dp else 24.dp)) {
-                Row(Modifier.arrives().fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        KText(heading, KnStyle.title(if (tv) 50f else if (form == Form.PhoneLand) 22f else 28f), title = true, maxLines = 1)
-                        KText(item.name + " · " + count, KnStyle.body(if (tv) 28f else 16f), Modifier.padding(top = 3.dp).semantics { liveRegion = LiveRegionMode.Polite }, p.muted, maxLines = 1)
-                    }
-                    KField(
-                        search.words, { search = search.copy(words = it) }, Modifier.width(if (tv) 520.dp else if (form == Form.PhoneLand) 260.dp else 330.dp), prompt = t.link("titles.chercher"), icon = Icons.loupe,
-                        text = if (tv) 27f else 16f, height = if (tv) 76.dp else 46.dp,
-                    )
-                    if (!tv) IconButton(Icons.non, t.link("start.common.close"), onDismiss)
-                }
-                if (choices.isNotEmpty() && tv) Row(Modifier.arrives().padding(start = side, top = 22.dp).focusGroup(), Arrangement.spacedBy(6.dp)) {
-                    for ((k, n) in choices) TvButton(n, { search = search.copy(source = k) }, look = TvLook.Choice, active = k == search.source)
-                } else if (choices.isNotEmpty()) Box(Modifier.arrives().padding(top = if (form == Form.PhoneLand) 10.dp else 18.dp).horizontalScroll(rememberScrollState()).padding(horizontal = side)) {
-                    ChoiceRow(t.link("titles.source"), choices, search.source, { search = search.copy(source = it) }, stretch = false)
-                }
-                val columns = when (form) { Form.Tv, Form.PhoneLand -> 8; Form.TabletPortrait -> 5; else -> 8 }
-                Grid(
-                    found, columns, if (tv) 28.dp else 18.dp, if (tv) 26.dp else 18.dp, if (tv) PaddingValues(56.dp, 24.dp, 56.dp, 24.dp) else PaddingValues(28.dp, 6.dp, 28.dp, 28.dp),
-                    Modifier.padding(top = if (tv) 10.dp else 18.dp).weight(1f), search, { search = TitleSearch() }, note, tv,
-                ) { x -> if (tv) TvTile(x, x.id == found.firstOrNull()?.id, shelf?.opens == true, go, star) else Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) }
-                if (tv) Box(Modifier.align(Alignment.End).padding(end = 56.dp, bottom = 26.dp, top = 10.dp)) { TvLegend(hold = if (star != null) t.link("titles.maintenir") else null) }
+        if (form == Form.Phone) return@SteadyShelf Sheet(open, name, onDismiss, Modifier.fillMaxHeight(), spacing = 0.dp, side = 20.dp, bottom = 0.dp, top = 64.dp, full = true) {
+            val p = LocalCristal.current
+            Row(Modifier.arrives().fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                KText(heading, KnStyle.title(25f), Modifier.weight(1f), title = true, maxLines = 1)
+                KText(count, KnStyle.body(16f), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, p.muted, maxLines = 1)
             }
-        } }
+            KField(search.words, { search = search.copy(words = it) }, Modifier.arrives(), prompt = t.link("titles.chercher"), icon = Icons.loupe, height = 46.dp)
+            if (choices.isNotEmpty()) Box(Modifier.arrives().padding(top = 12.dp).bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+                ChoiceRow(t.link("titles.source"), choices, search.source, { search = search.copy(source = it) }, stretch = false)
+            }
+            Grid(found, 3, 14.dp, 18.dp, PaddingValues(20.dp, 4.dp, 20.dp, bars.bottom + 40.dp), Modifier.padding(top = 14.dp).bleed(20.dp).weight(1f), search, { search = TitleSearch() }, note) { x -> Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) }
+        }
+
+        Veil(open, onDismiss)
+        BackHandler(open, onDismiss)
+        val tv = form == Form.Tv
+        Tinted(LocalCristal.current.solid) {
+            val p = LocalCristal.current
+            val shape = CutShape(if (tv) 28.dp else KnTokens.Radius.card)
+            val edge = when (form) { Form.Tv -> PaddingValues(70.dp, 54.dp, 70.dp, 44.dp); Form.PhoneLand -> PaddingValues(24.dp, 12.dp, 24.dp, 12.dp); else -> PaddingValues(40.dp, bars.top + 34.dp, 40.dp, bars.bottom + 26.dp) }
+            Window(open, Modifier.align(Alignment.Center).fillMaxSize()) { Surface45(open, Modifier.padding(edge).fillMaxSize(), shape = shape) {
+                val side = if (tv) 56.dp else 28.dp
+                Column(Modifier.semantics { paneTitle = name }.fillMaxSize().ground(p.surface, shape, p.line, if (tv) 2.dp else 1.dp).focusGroup().padding(top = if (tv) 44.dp else if (form == Form.PhoneLand) 14.dp else 24.dp)) {
+                    Row(Modifier.arrives().fillMaxWidth().padding(horizontal = side), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            KText(heading, KnStyle.title(if (tv) 50f else if (form == Form.PhoneLand) 22f else 28f), title = true, maxLines = 1)
+                            KText(item.name + " · " + count, KnStyle.body(if (tv) 28f else 16f), Modifier.padding(top = 3.dp).semantics { liveRegion = LiveRegionMode.Polite }, p.muted, maxLines = 1)
+                        }
+                        KField(
+                            search.words, { search = search.copy(words = it) }, Modifier.width(if (tv) 520.dp else if (form == Form.PhoneLand) 260.dp else 330.dp), prompt = t.link("titles.chercher"), icon = Icons.loupe,
+                            text = if (tv) 27f else 16f, height = if (tv) 76.dp else 46.dp,
+                        )
+                        if (!tv) IconButton(Icons.non, t.link("start.common.close"), onDismiss)
+                    }
+                    if (choices.isNotEmpty() && tv) Row(Modifier.arrives().padding(start = side, top = 22.dp).focusGroup(), Arrangement.spacedBy(6.dp)) {
+                        for ((k, n) in choices) TvButton(n, { search = search.copy(source = k) }, look = TvLook.Choice, active = k == search.source)
+                    } else if (choices.isNotEmpty()) Box(Modifier.arrives().padding(top = if (form == Form.PhoneLand) 10.dp else 18.dp).horizontalScroll(rememberScrollState()).padding(horizontal = side)) {
+                        ChoiceRow(t.link("titles.source"), choices, search.source, { search = search.copy(source = it) }, stretch = false)
+                    }
+                    val columns = when (form) { Form.Tv, Form.PhoneLand -> 8; Form.TabletPortrait -> 5; else -> 8 }
+                    // Le premier focus est à la grille entière, qui reste quand la liste change : ni la recherche, ni le filtre, ni une
+                    // jaquette relue en remontant ne le reprennent.
+                    Box((if (tv) firstFocus().focusGroup() else Modifier).weight(1f)) { Grid(
+                        found, columns, if (tv) 28.dp else 18.dp, if (tv) 26.dp else 18.dp, if (tv) PaddingValues(56.dp, 24.dp, 56.dp, 24.dp) else PaddingValues(28.dp, 6.dp, 28.dp, 28.dp),
+                        Modifier.padding(top = if (tv) 10.dp else 18.dp).fillMaxHeight(), search, { search = TitleSearch() }, note, tv,
+                    ) { x -> if (tv) TvTile(x, shelf?.opens == true, go, star) else Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) } }
+                    if (tv) Box(Modifier.align(Alignment.End).padding(end = 56.dp, bottom = 26.dp, top = 10.dp)) { TvLegend(hold = if (star != null) t.link("titles.maintenir") else null) }
+                }
+            } }
+        }
     }
 }
 
@@ -169,10 +179,10 @@ private fun Tile(x: Title, radius: Dp, low: Boolean, opens: Boolean, go: (Title)
 }
 
 @Composable
-private fun TvTile(x: Title, first: Boolean, opens: Boolean, go: (Title) -> Unit, star: ((Title) -> Unit)?) {
+private fun TvTile(x: Title, opens: Boolean, go: (Title) -> Unit, star: ((Title) -> Unit)?) {
     val t = texts()
     val p = LocalCristal.current
-    TvPressable({ go(x) }, if (first) firstFocus() else Modifier, 1.075f, x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLong = star?.let { { it(x) } }, inert = !opens) { f ->
+    TvPressable({ go(x) }, Modifier, 1.075f, x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLong = star?.let { { it(x) } }, inert = !opens) { f ->
         Column {
             Box(Modifier.fillMaxWidth().tvHalo(f, p.text, if (x.app) 42.dp else 14.dp)) {
                 Cover(x, Modifier.fillMaxWidth(), 14.dp, shaded = !f)

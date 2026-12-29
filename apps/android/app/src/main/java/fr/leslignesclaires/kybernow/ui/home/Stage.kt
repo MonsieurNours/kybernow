@@ -13,11 +13,11 @@ import fr.leslignesclaires.kybernow.ui.cristal.Dot
 
 /**
  * Un jeu ou une app d'un ordinateur (docs/titres.md). Sa jaquette : [cover] (vitrine), sinon [file] ou [data] (un prêt), lue
- * hors du fil de l'interface ; sans image, [initials] sur une des huit teintes.
+ * hors du fil de l'interface ; sans image, [initials] sur le dégradé [from] → [to] que donne le cœur.
  */
 @Immutable data class Title(
     val id: String, val name: String, val app: Boolean, val cover: ImageBitmap?, val source: String, val sourceName: String, val favorite: Boolean = false, val played: String = "", val wide: ImageBitmap? = null,
-    val file: java.io.File? = null, val data: String? = null, val initials: String = "", val tint: Int = 0,
+    val file: java.io.File? = null, val data: String? = null, val initials: String = "", val from: Int = 0, val to: Int = 0,
 )
 
 /** La rangée des titres. */
@@ -26,11 +26,11 @@ sealed interface Shelf {
     data object Empty : Shelf
     /**
      * Dans l'ordre de l'accueil. [resumes] : le premier se reprend (« Reprendre »). [opens] : faux pour un invité, qui les
-     * voit sans les ouvrir. [note] : des titres sont laissés de côté.
+     * voit sans les ouvrir, et pour un ordinateur prêté ([lent]) ; [why] le dit. [note] : des titres sont laissés de côté.
      */
-    @Immutable data class Titles(val list: List<Title>, val resumes: Boolean = true, val opens: Boolean = true, val note: String = "") : Shelf {
+    @Immutable data class Titles(val list: List<Title>, val resumes: Boolean = true, val opens: Boolean = true, val note: String = "", val lent: Boolean = false, val why: String = "") : Shelf {
         /** Le rang de celui qui se montre en grand, ou −1. */
-        val first get() = if (resumes && opens && list.isNotEmpty()) 0 else -1
+        val first get() = if (resumes && (opens || lent) && list.isNotEmpty()) 0 else -1
     }
 }
 

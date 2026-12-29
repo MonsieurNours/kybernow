@@ -3812,6 +3812,10 @@ impl Worker {
             self.platform.on_lend_notice(&notice, &notice.text(i18n::current(), &host));
         }
         self.lend_notice = b.notice;
+        if b.title.is_some() {
+            self.title_asked = true;
+            self.title_changed(b.title);
+        }
         None
     }
 
@@ -8097,7 +8101,7 @@ mod tests {
     fn signe_de_vie_d_un_emprunt() {
         use crate::lend::{LendBeat, LendEnd, LendNotice, LendNoticeReason};
         let (mut w, recorder) = borrower();
-        let beat = |notice: Option<LendNotice>, end: Option<LendEnd>| LendBeat { token: Some("jwt-2".into()), expires: 120, until: Some(5000), notice, end, idle: None };
+        let beat = |notice: Option<LendNotice>, end: Option<LendEnd>| LendBeat { token: Some("jwt-2".into()), expires: 120, until: Some(5000), notice, end, idle: None, title: None };
         // Le jeton renouvelé, la fin prévue.
         assert_eq!(w.on_lend_beat(beat(None, None)), None);
         assert_eq!((w.borrow.as_ref().unwrap().kyber.token.as_str(), w.borrow.as_ref().unwrap().until), ("jwt-2", Some(5000)));
@@ -8107,6 +8111,12 @@ mod tests {
         assert_eq!(w.on_lend_beat(beat(Some(notice), None)), None);
         let text = notice.text(i18n::current(), "Matthieu");
         assert_eq!(*recorder.lend_notices.lock().unwrap(), [(notice, text)]);
+        // L'app choisie avant d'arriver ne s'ouvre pas : dit une fois.
+        for _ in 0..2 {
+            let lost: LendBeat = serde_json::from_str(r#"{"token":"jwt-2","expires":120,"until":5000,"title":{"state":"failed"}}"#).unwrap();
+            assert_eq!(w.on_lend_beat(lost), None);
+        }
+        assert_eq!(*recorder.titles.lock().unwrap(), [crate::titles::State::Failed]);
         // La fin : la raison de link-ui, dite avant la raison de la fin.
         let f = w.on_lend_beat(beat(None, Some(LendEnd::TakenBack))).expect("fin").expect("échec");
         assert_eq!(f.text, LendEnd::TakenBack.text(i18n::current(), "Matthieu"));

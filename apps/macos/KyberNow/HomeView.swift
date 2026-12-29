@@ -140,7 +140,11 @@ private struct HomeStage: View {
 
     private var shelf: TitleStore.Shelf? {
         if let c = featuredBorrowed { return borrowed.states[c.id]?.canBorrow == true ? titles.shelves[c.id] : nil }
-        return featured.flatMap { titles.shelves[$0.id] }
+        guard let h = featured, let shelf = titles.shelves[h.id] else { return nil }
+        guard lent != nil else { return shelf }
+        // Prêté : les titres restent, inactifs, avec leur raison ; rien d'autre à montrer sous sa page.
+        guard app.store.lends[h.id]?.isLent == true, case let .titles(all) = shelf, !all.isEmpty else { return nil }
+        return shelf
     }
     /// Les apps d'un ami se demandent une fois, à l'ouverture de sa carte.
     private var lentCard: String { featuredBorrowed.map { "\($0.id) \(borrowed.states[$0.id]?.canBorrow == true)" } ?? "" }
@@ -152,7 +156,7 @@ private struct HomeStage: View {
         switch app.homePage {
         case .password, .reinstalled: return .journey
         case .consoleEnded: return .console
-        case .home where lent != nil: return featuredBorrowed != nil && shelf != nil ? .withTitles : .lend
+        case .home where lent != nil: return shelf != nil ? .withTitles : .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
     }
@@ -300,14 +304,16 @@ private struct HomeStage: View {
                             .modifier(Column(layout: l, top: l.column.y - (hero.banner == nil || l.kind == .alone ? 0 : 12)))
                     }
                 }
-                if let host = featured, lent == nil, let shelf {
-                    TitleRow(name: host.name, shelf: shelf, list: titles.list(host.id), off: app.store.status[host.id]?.online == false,
+                if let host = featured, let shelf {
+                    TitleRow(name: host.name, shelf: shelf, list: titles.list(host.id), off: app.store.status[host.id]?.online == false, away: lent != nil,
                              planned: titles.planned.flatMap { $0.host == host.id ? $0.title : nil }, picture: imagery.cgImage(host.id), layout: l,
-                             act: .init(open: { app.open($0, on: host) }, star: { titles.toggleFavorite($0, of: host.id) }, all: { search = TitleSearch(); menu = .titles },
+                             act: .init(open: { titles.choose($0, host.id) }, star: { titles.star($0, of: host.id) }, all: { showAll(host.id) },
                                         choose: { app.openSettings(host, section: .apps) }))
+                    .onChange(of: host.id, initial: true) { _, id in titles.settles(id) }
                 }
                 if let c = featuredBorrowed, let shelf {
-                    TitleRow(name: c.title, shelf: shelf, list: titles.list(c.id), off: false, layout: l, act: .init(open: { app.borrow(c, title: $0) }, all: { search = TitleSearch(); menu = .titles }))
+                    TitleRow(name: c.title, shelf: shelf, list: titles.list(c.id), off: false, layout: l, act: .init(open: { t in unlessSettling(c.id) { app.borrow(c, title: t) } }, all: { showAll(c.id) }))
+                        .onChange(of: c.id, initial: true) { _, id in titles.settles(id) }
                 }
                 bottom(l)
                 header
@@ -403,6 +409,9 @@ private struct HomeStage: View {
         app.homePage = .home
     }
 
+    private func showAll(_ id: UUID) { titles.settles(id); search = TitleSearch(); menu = .titles }
+    private func unlessSettling(_ id: UUID, _ act: () -> Void) { if !titles.settling(id) { act() } }
+
     private var allTitles: TitleList? { (lent == nil || featuredBorrowed != nil) && app.homePage == .home && shelf != nil ? (featuredBorrowed?.id ?? featured?.id).flatMap(titles.list) : nil }
 
     private func bottom(_ l: HomeLayout) -> some View {
@@ -457,9 +466,11 @@ private struct HomeStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         KNSurface(shown: menu == .titles && allTitles != nil, from: commands.frames["titles"]) {
             if let c = featuredBorrowed, let list = allTitles {
-                AllTitles(name: c.title, list: list, search: $search, open: { menu = nil; app.borrow(c, title: $0) }, star: { _ in }) { menu = nil }
+                AllTitles(name: c.title, list: list, search: $search, open: { t in unlessSettling(c.id) { menu = nil; app.borrow(c, title: t) } }, star: { _ in }) { menu = nil }
+                    .onChange(of: search) { titles.settles(c.id) }
             } else if let host = featured, let list = allTitles {
-                AllTitles(name: host.name, list: list, search: $search, open: { menu = nil; app.open($0, on: host) }, star: { titles.toggleFavorite($0, of: host.id) }) { menu = nil }
+                AllTitles(name: host.name, list: list, search: $search, open: { t in unlessSettling(host.id) { menu = nil; app.open(t, on: host) } }, star: { titles.star($0, of: host.id) }) { menu = nil }
+                    .onChange(of: search) { titles.settles(host.id) }
             }
         }
         .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)

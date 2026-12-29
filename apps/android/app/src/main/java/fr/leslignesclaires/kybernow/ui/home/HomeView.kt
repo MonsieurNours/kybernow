@@ -94,14 +94,16 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 else -> WideHome(stage.items, stage.at, a, form, bars, block, account = state.accounts.firstOrNull()?.name.orEmpty(), more = { menu = "plus" }, start = start, end = end, banner = banner)
             }
         }
-        val said = when (val x = state.said) { is TitleSaid.Star -> t.link(if (x.on) "titles.mis" else "titles.enleve", "t" to x.name); is TitleSaid.Refused -> x.why; null -> null }
-        HomeNotice(state.woken?.let { t.link("titles.wake.done", "n" to it) } ?: said, form, bars.top, if (state.woken == null && state.said is TitleSaid.Star) Icons.etoile else Icons.ok)
+        // Au-dessus de « Tout voir » : un favori refusé se dit devant la liste.
+        val notice = @Composable { val said = when (val x = state.said) { is TitleSaid.Star -> t.link(if (x.on) "titles.mis" else "titles.enleve", "t" to x.name); is TitleSaid.Refused -> x.why; null -> null }
+        HomeNotice(state.woken?.let { t.link("titles.wake.done", "n" to it) } ?: said, form, bars.top, if (state.woken != null) Icons.ok else if (state.said is TitleSaid.Refused) Icons.non else Icons.etoile) }
         if (item != null) {
             Tinted(LocalCristal.current.copy(tint = item.tint)) { AllTitles(menu == "titres", item, shelfActions(state, actions, item, {}) { b -> password = b }, form, { menu = "" }, bars) }
             // La carte d'un ami : ses apps se demandent une fois, à l'ouverture (chaque demande porte son mot de passe).
             val friend = state.borrowed.firstOrNull { it.id == item.id && state.friends[it.id]?.status?.borrowable == true }
             LaunchedEffect(friend?.id) { friend?.let(actions.friendShown) }
         }
+        notice()
         Over(state, actions, item, form, bars, menu, { menu = it }, password, { password = it }, removing, { removing = it })
     }
 }
