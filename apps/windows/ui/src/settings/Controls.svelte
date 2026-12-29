@@ -25,9 +25,10 @@
   })
   // En session, le cœur dit ce que les jeux voient ; relu une seconde après un changement, la manette se reconnecte.
   let choice = $state.raw<PadChoice | null>(null)
+  let back = $state(0)
   $effect(() => {
     const id = room.computer.id
-    void view
+    void [view, back]
     const read = () => invoke<PadChoice | null>('pad_choice', { id }).then((c) => id === room.computer.id && (choice = c), () => {})
     void read()
     const later = setTimeout(read, 1000)
@@ -36,6 +37,9 @@
   /** 2 oui, 1 pas encore (les maquettes seulement), 0 non. */
   const uses = $derived(page.mock ? (view === 'xbox' ? [2, 2, 0, 0, 0, 0] : [2, 2, 2, 2, 2, 1]).map((u, row) => ({ row, u })) : (padRows(choice)?.map((x) => ({ row: x.row, u: x.works ? 2 : 0 })) ?? []))
 </script>
+
+<!-- Revenue devant : une manette a pu être branchée entre-temps. -->
+<svelte:window onfocus={() => back++} />
 
 <Scene kind="commandes" name={room.computer.name} here={String(page.names.moi)} v={values} x={{ s: { recus: receives } }} />
 <ul class="rg-ls">

@@ -427,6 +427,7 @@ export class Desk {
     }, () => {})
   }
 
+  private plugged = ''
   private second(x: SessionStats) {
     const before = this.seen.get(x.id)?.seconds ?? []
     const entry = { stats: x as Stats, seconds: [...before, x as Stats].slice(-31) }
@@ -437,6 +438,13 @@ export class Desk {
     this.multi = x.screens > 1
     this.now = Date.now()
     this.weak = !!x.slow
+    // Une manette arrive ou part : la liste tout de suite, ce que les jeux en voient quand l'ordinateur l'a dit.
+    const pads = x.pads?.join()
+    if (pads !== undefined && pads !== this.plugged) {
+      this.plugged = pads
+      this.reread()
+      setTimeout(this.reread, 1000)
+    }
   }
 
   /** « Le réseau ralentit » : l'app l'a vu (`notice::Slow`), `text` porte le débit voulu et celui d'à présent. */

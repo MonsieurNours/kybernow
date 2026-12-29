@@ -209,9 +209,9 @@ const essais = {
       } })()`)
     assert.deepEqual(vu.repris, ['auto', 'dualsense', 'xbox', 'dualsense'])
     assert.deepEqual(vu.garde, { pad_view: 'dualsense', gamepad: 'fidele' })
-    assert.deepEqual(vu.oui, ['Joueur 1 · Vue par les jeux : DualSense', [['Gyroscope', true, ''], ['Vibrations', true, '']]])
-    assert.deepEqual(vu.xbox, ['Joueur 1 · Vue par les jeux : Xbox', [['Gyroscope', false, 'pas en Xbox'], ['Vibrations', true, '']]])
-    assert.deepEqual(vu.sans, ['Joueur 1 · Vue par les jeux : DualShock 4', [['Gyroscope', false, 'pas sur cet ordinateur'], ['Vibrations', true, '']]])
+    assert.deepEqual(vu.oui, ['Joueur 1 · Vue par les jeux : DualSense', [['Gyroscope', true, ''], ['Lumière', true, ''], ['Vibrations', true, '']]])
+    assert.deepEqual(vu.xbox, ['Joueur 1 · Vue par les jeux : Xbox', [['Gyroscope', false, 'pas en Xbox'], ['Lumière', false, 'pas en Xbox'], ['Vibrations', true, '']]])
+    assert.deepEqual(vu.sans, ['Joueur 1 · Vue par les jeux : DualShock 4', [['Gyroscope', false, 'pas sur cet ordinateur'], ['Lumière', false, 'pas sur cet ordinateur'], ['Vibrations', true, '']]])
     // Une Station d'avant ne dit rien : le choix, et aucune promesse.
     assert.deepEqual([vu.muette, vu.attend], [['Joueur 1 · Vue par les jeux : Auto', []], ['Joueur 1 · Vue par les jeux : Auto', []]])
     assert.deepEqual(vu.reglages, [[{ row: 0, works: true }, { row: 1, works: true }, { row: 2, works: false }], null, null])
