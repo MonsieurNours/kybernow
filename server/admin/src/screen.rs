@@ -417,6 +417,11 @@ impl Screens {
         Some(before)
     }
 
+    /// Ce nom chez Kyber ne sert plus : sa session d'écran l'a quitté.
+    fn is_cut(&self, user: &str) -> bool {
+        self.cuts.lock().unwrap().contains_key(user)
+    }
+
     /// Le vérificateur des jetons d'écran, refait quand le rattachement change.
     fn verifier(&self, s: &AppState) -> Option<Arc<ScreenVerifier>> {
         let account = s.settings.lock().unwrap().account.clone();
@@ -522,7 +527,9 @@ fn occupant(s: &AppState, me: &str, seat: Option<&str>) -> Option<Occupant> {
     if let Some(loan) = s.lend.loan() {
         return Some(Occupant { id: id(&format!("prêt {}", loan.id)), name: loan.who.name.clone(), since: loan.since, lent: true, until: loan.until });
     }
-    if let Some(live) = s.activity.live() {
+    // Un bureau d'écran déjà coupé, que la Station finit de rendre, n'est plus à personne : la même personne
+    // qui rouvre aussitôt ne se voit pas répondre qu'elle s'en sert.
+    if let Some(live) = s.activity.live().filter(|l| !s.screens.is_cut(&l.user)) {
         if live.user == me {
             return None;
         }

@@ -448,6 +448,9 @@
         "station": "{name} ne propose pas PyroWave.",
         "off": "PyroWave est coupé sur {name} : Admin, Dépannage, « Réglages avancés ».",
         "card": "La carte graphique de {name} ne convient pas à PyroWave.",
+        "tool": "{name} n'a pas pu vérifier sa carte graphique pour PyroWave. Réinstallez ou mettez à jour sa Station.",
+        "probing": "Vérification de PyroWave dans ce navigateur…",
+        "file": "Le décodeur PyroWave ne s'est pas chargé. Rechargez la page.",
         "browser": "Ce navigateur ne sait pas décoder PyroWave.",
         "webgpu": "PyroWave a besoin de WebGPU : ce navigateur ne l'a pas, ou l'a coupé. Essayez Chrome ou Edge à jour.",
         "adapter": "Ce navigateur n'a pas accès à la carte graphique, dont PyroWave a besoin. Vérifiez que l'accélération matérielle est allumée.",
@@ -935,6 +938,7 @@
     }
   },
   "imageSound": {
+    "pyrowaveTool": "La Station n'a pas pu vérifier la carte graphique : réinstallez-la ou mettez-la à jour. HEVC et H.264 marchent normalement.",
     "micro": {
       "missing": "Le micro virtuel n'est pas là : réinstallez ou mettez à jour la Station.",
       "unsupported": "Cette Station ne reçoit pas le micro : mettez-la à jour.",
