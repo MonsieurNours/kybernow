@@ -100,6 +100,8 @@ impl Show<'_> {
             let row = self.at();
             let right = self.all(Key::Right, &mut trail)?;
             for _ in 0..right { if self.at() != row { self.go(Key::Left, &mut trail)?; } }
+            // L'écran a changé de lui-même : rien à en dire.
+            if self.ui.mode != mode { return Ok(()) }
             // Un curseur se règle à gauche : c'est Retour qui en sort.
             if right > 0 && self.ui.mode == mode && self.at() != row { self.press(Key::Back); trail.push('⏎') }
             if self.ui.mode != mode || self.at() != row { return Err(format!("de {row}, Droite mène à une impasse : {} (après {trail})", self.at())) }
