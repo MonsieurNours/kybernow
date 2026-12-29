@@ -1,5 +1,6 @@
 <!-- « Partager » : trois onglets, partager, prêter, enregistrer. Rien n'est partagé avant « Créer un code ». -->
 <script lang="ts">
+  import Qr from '../lib/Qr.svelte'
   import { untrack } from 'svelte'
   import { tx } from '../lib/texts.svelte'
   import Btn from './Btn.svelte'
@@ -28,7 +29,7 @@
 {#snippet code(value: string, help: string)}
   <div class="ks-code">
     <div class="ks-qr" role="img" aria-label={s('share.qrCodeForTheShare')}>
-      {#if facts.qr}{@const q = facts.qr}<svg viewBox="-2 -2 {q.n + 4} {q.n + 4}"><path fill="#fff" d="M-2-2h{q.n + 4}v{q.n + 4}h-{q.n + 4}z" /><path fill="#05070A" d={q.d} /></svg>{/if}
+      {#if facts.qr}<Qr size={facts.qr.n} path={facts.qr.d} />{/if}
     </div>
     <div>
       <span class="ks-chiffres" aria-label="{s('share.code')} {value}">{value}</span>
