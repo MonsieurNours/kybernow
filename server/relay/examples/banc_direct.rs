@@ -8,7 +8,7 @@
 //! - `app <dossier> <adresse:port> <secondes>` : le vrai tunnel ; écrit une ligne
 //!   JSON : le chemin, la latence avant et après, le plus long arrêt, les images perdues ;
 //! - `pont <dossier> <adresse:port> <secondes> [direct=<après tant de secondes>]
-//!   [debit=<kbit/s>]` : le vrai tunnel aussi, dont l'écoute locale (écrite dans
+//!   [debit=<kbit/s>] [essais=<recherches, au plus>]` : le vrai tunnel aussi, dont l'écoute locale (écrite dans
 //!   `<dossier>/kyber`) sert à une autre app : celle de `tools/retard-reseau/reel`,
 //!   avec le vrai transport de Kyber. Dit à chaque seconde par où passe l'image.
 //!
@@ -179,22 +179,32 @@ async fn open(dir: &Path, addr: SocketAddr) -> Tunnel {
 }
 
 /// Le tunnel seul, pour le vrai transport de Kyber dans une autre app.
-async fn bridge(dir: PathBuf, addr: SocketAddr, seconds: u64, after: Option<u64>, kbps: u32) {
+async fn bridge(dir: PathBuf, addr: SocketAddr, seconds: u64, after: Option<u64>, kbps: u32, most: u32) {
     let tunnel = open(&dir, addr).await;
     let local = tunnel.listen_kyber().await.expect("écoute locale");
     std::fs::write(dir.join("kyber"), local.addr().to_string()).unwrap();
+    let ended: Arc<Mutex<Vec<String>>> = Arc::default();
     let (mut path, mut said, mut tries) = (String::new(), Vec::new(), 0);
     for second in 0..seconds {
         let begun = Instant::now();
         let direct = tunnel.direct_way() == Some(Way::Direct);
         path.push(if direct { 'D' } else { 'r' });
-        if !direct && tries < 6 && after.is_some_and(|a| second >= a) {
+        if !direct && tries < most && after.is_some_and(|a| second >= a) {
             tries += 1;
             said.push(format!("{second} s : {}", connect(&tunnel, kbps).await.err().unwrap_or_else(|| "direct".into())));
+            // Combien de temps l'image y reste, au plus près.
+            if let Some(mut way) = tunnel.direct_subscribe() {
+                let since = Instant::now();
+                let ended = ended.clone();
+                tokio::spawn(async move {
+                    let _ = way.wait_for(|w| *w != Way::Direct).await;
+                    ended.lock().unwrap().push(format!("{second} s : quitté après {} ms", since.elapsed().as_millis()));
+                });
+            }
         }
         sleep(Duration::from_secs(1).saturating_sub(begun.elapsed())).await;
     }
-    println!("{}", serde_json::json!({ "chemin": path, "essais": said }));
+    println!("{}", serde_json::json!({ "chemin": path, "essais": said, "quitte": *ended.lock().unwrap() }));
     tunnel.direct_leave().await;
 }
 
@@ -279,7 +289,7 @@ async fn main() {
     match role.as_str() {
         "relais" => relay(dir, addr).await,
         "station" => station(dir, addr, n.unwrap_or(20), word("kyber").map(|k| k.parse().expect(usage))).await,
-        "pont" => bridge(dir, addr, u64::from(n.unwrap_or(45)), word("direct").map(|d| d.parse().expect(usage)), word("debit").map_or(20_000, |d| d.parse().expect(usage))).await,
+        "pont" => bridge(dir, addr, u64::from(n.unwrap_or(45)), word("direct").map(|d| d.parse().expect(usage)), word("debit").map_or(20_000, |d| d.parse().expect(usage)), word("essais").map_or(6, |d| d.parse().expect(usage))).await,
         "app" => app(dir, addr, u64::from(n.unwrap_or(5))).await,
         _ => panic!("{usage}"),
     }

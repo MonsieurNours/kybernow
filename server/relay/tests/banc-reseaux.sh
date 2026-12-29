@@ -10,7 +10,7 @@
 # Les cas « k- » font passer le vrai transport de Kyber (tools/retard-reseau/reel) :
 # l'un après l'autre, et chacun deux fois, par le relais seul puis avec le direct
 # demandé à la dixième seconde. Ce qui arrive au direct n'arrive qu'à lui.
-#   DUREE=40 MBIT=20 DIRECT=10   secondes mesurées, débit de l'image, seconde où
+#   DUREE=40 MBIT=20 DIRECT=10 ESSAIS=6   secondes mesurées, débit de l'image, seconde où
 #   le direct est demandé (la mesure commence vers la sixième)
 #
 # Trajets : 12 ms par bout vers le relais (48 ms d'aller-retour par lui), 7 ms
@@ -26,7 +26,7 @@ all="ordinaires double telephone telephones ipv6 udp_bloque pertes gigue coupure
 # Le vrai transport de Kyber dans le tunnel : $1 le cas, $4 « relais » ou « direct ».
 image() {
     local cas="$1" p="$2" d="$3" mode="$4" secs=$((${DUREE:-40} + 14)) mbit="${MBIT:-20}" ask="" app
-    [ "$mode" = direct ] && ask="direct=${DIRECT:-10} debit=$((mbit * 1000))"
+    [ "$mode" = direct ] && ask="direct=${DIRECT:-10} debit=$((mbit * 1000)) essais=${ESSAIS:-6}"
     # shellcheck disable=SC2086
     ip netns exec "${p}a" "$bin" pont "$d" 9.9.9.9:443 $secs $ask >"$d/pont.json" 2>"$d/pont.log" &
     local pont=$!
@@ -38,7 +38,11 @@ image() {
     case "$cas" in
         k-perte-0,05) sleep 20; entre "numgen random mod 10000 < 5" ;;
         k-perte-0,5) sleep 20; entre "numgen random mod 1000 < 5" ;;
-        k-bride) entre "limit rate over $((mbit * 1000 / 8 * 3 / 4)) kbytes/second burst 60 kbytes" ;;
+        k-bride) # les trois quarts du débit de l'image, et presque pas de réserve (celle de nft vaut une seconde)
+            for x in "a 82.1.1.1" "h 90.2.2.2"; do
+                ip netns exec "${p}net" tc qdisc add dev "${x% *}" clsact
+                ip netns exec "${p}net" tc filter add dev "${x% *}" egress protocol ip u32 match ip src "${x#* }/32" police rate $((mbit * 750))kbit burst 60k drop flowid :1
+            done ;;
         k-coupure) sleep 25; entre "" ;;
         k-pause) # le Wi-Fi de l'app se tait 200 ms, dix fois, sur tous les chemins
             sleep 20; for _ in $(seq 10); do
@@ -51,7 +55,7 @@ image() {
     wait $app
     echo "$cas  $(cat "$d/image.txt" 2>/dev/null | grep . || echo "$mode échec : $(tail -2 "$d/image.log" "$d/pont.log" | tr '\n' ' ')")"
     wait $pont
-    [ "$mode" = direct ] && echo "             $(tail -1 "$d/pont.json")"
+    [ "$mode" = direct ] && { [ -n "${BAVARD:-}" ] && sed "s/^/             /" "$d/pont.json" || echo "             $(tail -1 "$d/pont.json")"; }
 }
 
 # Un cas dans ses propres espaces de noms : $1 le nom, $2 un préfixe court.
