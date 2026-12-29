@@ -225,16 +225,11 @@ extension SessionController {
     ]
 
     var controlsFacts: ControlsFacts {
-        let s = host.settings, visitor = isVisitor, french = LanguageChoice.effective == "fr"
-        let later = s.gamepad == .xbox360 ? !startedXbox : startedXbox
-        let pads = GCController.controllers().filter { $0.extendedGamepad != nil }.enumerated().map { i, pad in
-            let sony = pad.productCategory.contains("Dual")
-            let seen = sony && s.gamepad == .faithful ? GamepadChoice.faithful.label : t("gamepadView.xbox")
-            return ControlsFacts.Pad(
-                id: "\(i)", name: pad.vendorName ?? t("common.controller"),
-                detail: "\(t("common.player", ["n": "\(i + 1)"])) · \(t("gamepadView.seenByGames"))\(french ? "\u{202F}: " : ": ")\(seen)",
-                seen: sony && !visitor ? .init(options: [.init(id: GamepadChoice.xbox360.rawValue, title: t("gamepadView.xbox")), .init(id: GamepadChoice.faithful.rawValue, title: GamepadChoice.faithful.label)],
-                                               selection: s.gamepad.rawValue, help: s.gamepad.hint + (later ? " " + r("prochaine") + "." : "")) : nil)
+        let s = host.settings, visitor = isVisitor
+        let here = GCController.controllers().filter { $0.extendedGamepad != nil }
+        let told = padReading?.paired(here.map { $0.extendedGamepad is GCDualSenseGamepad ? .dualsense : $0.extendedGamepad is GCDualShockGamepad ? .dualshock : .other })
+        let pads = here.enumerated().map { i, pad in
+            ControlsFacts.Pad(id: "\(i)", player: t("common.player", ["n": "\(i + 1)"]), name: pad.vendorName ?? t("common.controller"), told: told?[i], view: s.padView, chooses: !visitor)
         }
         return ControlsFacts(
             keys: (host.isMac ? Self.macKeys : Self.pcKeys).map { .init(id: $0.id, name: t("keys.\($0.id)"), does: t("keys.\($0.does)")) },
@@ -258,7 +253,7 @@ extension SessionController {
         case let .immersive(i): edit { $0.immersive = ImmersiveChoice.allCases[i] }
         case let .menu(i): edit { $0.menu = i == 1 ? .button : .bar }
         case let .clipboard(on): edit { $0.clipboard = on }
-        case let .padSeen(_, v): if let c = GamepadChoice(rawValue: v) { edit { $0.gamepad = c } }
+        case let .padSeen(_, v): if let v = PadView(rawValue: v), v != host.settings.padView.shown { edit(live: false) { $0.padView = v } }
         case .shortcuts: closePanel(); toggleShortcuts()
         }
     }

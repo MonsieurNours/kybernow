@@ -188,6 +188,8 @@ jobs:
           apps/macos/tests/surimpression/run.sh --usage
       - name: Essai d'apps/macos/tests/ecran-bloque
         run: apps/macos/tests/ecran-bloque/run.sh
+      - name: Essai d'apps/macos/tests/manette
+        run: apps/macos/tests/manette/run.sh
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
       # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.
