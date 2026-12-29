@@ -1843,7 +1843,7 @@
   height: 50px;
 }
 
-.kn .w-champ.court {
+.kn .w-champ.court input {
   max-width: 230px;
 }
 
@@ -1872,8 +1872,7 @@
 
 .kn .w-champ.court .kn-error,
 .kn .w-champ.court .w-aide {
-  width: 464px;
-  max-width: calc(100cqw - 48px);
+  max-width: 464px;
 }
 
 .kn .w-champ .w-aide {
@@ -2967,7 +2966,17 @@ body {
   text-decoration: none;
 }
 /* Un nom d'ordinateur trop long ne pousse pas les espaces. */
+.kn .w-barre .a-marq {
+  min-width: 0;
+}
+.kn .w-barre .a-marq > .logo {
+  flex: none;
+}
+.kn .w-barre nav {
+  flex: 1 0 auto;
+}
 .kn .a-marq > .kn-second {
+  min-width: 0;
   max-width: 15em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2995,19 +3004,61 @@ body {
   margin: 0 auto;
   padding: 44px 48px 48px;
 }
-.kn .a-int > .a-etat {
-  left: 48px;
+/* L'accueil : aux places des maquettes, et ce qui est plus long que dans les maquettes pousse la suite. */
+.kn .a-int.p-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 516px;
+  grid-template-rows: minmax(262px, auto) auto 1fr;
+  gap: 0 28px;
+  padding: 0 48px 14px;
 }
-.kn .a-int > .a-zone {
-  right: 48px;
+.kn .p-home > :is(.a-etat, .a-zone, .a-trois, .a-jour) {
+  position: static;
+  width: auto;
+  min-width: 0;
 }
-.kn .a-int > .a-trois {
-  left: 48px;
-  right: 48px;
+.kn .p-home > .a-etat {
+  align-self: start;
+  max-width: 640px;
+  padding: 26px 0 16px;
 }
-.kn .a-int .a-jour {
-  left: 48px;
-  right: 48px;
+.kn .p-home > .a-zone {
+  align-self: start;
+  padding: 32px 0 16px;
+}
+.kn .p-home > .a-trois {
+  grid-column: 1 / -1;
+  align-self: start;
+}
+.kn .p-home > .a-jour {
+  grid-column: 1 / -1;
+  align-self: end;
+  margin-top: 20px;
+}
+/* Qui demande l'accès : une carte par demande, l'une sous l'autre. */
+.kn .a-dem small .a-de {
+  display: block;
+}
+.kn .a-de {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.kn .a-dem + .a-dem {
+  margin-top: 12px;
+}
+.kn .a-nb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.kn .w-dems {
+  display: grid;
+  gap: 14px;
+}
+.kn .w-dems > .a-nb {
+  margin: 0;
 }
 .kn .a-app {
   text-decoration: none;
@@ -3106,20 +3157,57 @@ body {
 }
 
 /* Les pages au dessin d'avant, en attendant le nouveau. */
+.kn .a-avant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 32px;
+  max-width: 1344px;
+  margin: 26px auto 0;
+  padding: 0 48px;
+}
+.kn .a-avant nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+.kn .a-avant nav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--kn-muted);
+  font-weight: 550;
+}
+.kn .a-avant nav [aria-current] {
+  color: var(--kn-text);
+  text-decoration: none;
+}
+.kn .a-avant p {
+  max-width: 44em;
+}
+.kn .a-avant small {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  color: var(--kn-muted);
+}
 .kn .a-avis:not(:empty) + .legacy {
   margin-top: 28px;
 }
 
 /* Fenêtre moyenne : les colonnes se suivent. */
 @media (max-width: 1180px) {
-  .kn .a-int > :is(.a-etat, .a-zone, .a-trois, .a-jour) {
-    position: static;
-    width: auto;
-  }
   .kn .a-int.p-home {
-    display: grid;
+    grid-template: none;
     gap: 28px;
     padding: 32px 32px 40px;
+  }
+  .kn .p-home > :is(.a-etat, .a-zone) {
+    padding: 0;
+  }
+  .kn .p-home > .a-jour {
+    margin: 0;
   }
   .kn .a-trois {
     grid-template-columns: 1fr 1fr;
@@ -3146,6 +3234,15 @@ body {
   }
   .kn .w-deux {
     grid-template-columns: 1fr;
+  }
+}
+/* L'entrée : plus la place du formulaire et du bloc côte à côte. */
+@media (max-width: 860px) {
+  .kn .w-porte {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kn .w-porte .w-vis {
+    display: none;
   }
 }
 /* La barre ne tient plus sur une ligne : les espaces passent dessous. */
@@ -3202,7 +3299,7 @@ body {
   .kn .a-int.p-home {
     padding: 24px 20px 50px;
   }
-  .kn .a-avis {
+  .kn :is(.a-avis, .a-avant) {
     padding: 0 20px;
   }
   .kn .a-avis > .w-band {
@@ -3281,5 +3378,28 @@ body {
 @media (max-height: 480px) {
   .kn .a-barre {
     position: relative;
+  }
+}
+/* Contrastes élevés : le navigateur efface les ombres et les aplats, et donne sa couleur à ce qui était transparent. */
+@media (forced-colors: active) {
+  .kn :is(.w-coche i, .w-carte, .w-carte > i:not(.w-ini)) {
+    border: 1px solid;
+  }
+  .kn .w-coche input:not(:checked) + i .kn-pic {
+    visibility: hidden;
+  }
+  .kn .w-carte:has(:checked):not(:has(:focus-visible)) {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+  .kn .w-carte:has(:checked) > i:not(.w-ini) {
+    border: 6px solid Highlight;
+  }
+  .kn .a-barre nav [aria-current] {
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
+  .kn .w-puces [aria-pressed='true'] {
+    outline: 2px solid Highlight;
   }
 }

@@ -15,12 +15,17 @@ Admin is the Station's settings page, in the browser. Its screens follow the moc
 | KyberNow account | Access, “Accounts and lending” | `#/acces/compte` |
 | Users | Access, “Accounts and lending” | `#/acces/utilisateurs` |
 | System: Admin password | Security | `#/securite/mot-de-passe` |
-| Lending, Picture and sound, Recordings, “Away from home”, System | still in their old design, opened from the new bar | `#/acces/pret`, `#/reseau`, `#/securite`, `#/depannage`, `#/ancien/…` |
+| Lending, “Away from home”, System | still in their old design, opened from the new bar | `#/acces/pret`, `#/reseau`, `#/securite`, `#/depannage` |
+| Picture and sound, Recordings, sharing a screen, preview, cutting another client | still in their old design, from Troubleshooting | `#/depannage/image`, `#/depannage/videos`, `#/partage` |
+| Language (left column); “Accept KyberNow accounts” | at the top of Troubleshooting; at the top of Security | `#/depannage`, `#/securite` |
+| Today's events | Home, and all events | `#/evenements` |
 
-The old addresses (`#/appareils`, `#/compte`, `#/utilisateurs`…) open the page that replaced them.
+Every old address, tabs included (`#/appareils`, `#/image-son/son`, `#/settings`…), opens the page that replaced it (`routes.ts`).
 
 ## What the page guarantees
 
+- **“Accept” targets the device shown**: one card per request, with its code, system, address and time left. A request keeps its place as long as it lives; a click just as another one takes its place doesn't count. A new code is a new request, to be accepted again. The rights step only opens once the code has been compared.
+- **A frozen Station shows**: a read waits 15 s at most (the status, 5 s), a write 90 s, then “The Station isn't answering”.
 - **A question is asked in place**, under its command, never in a browser window (`Confirm.svelte`).
 - **An older or newer Station**: a part missing from Admin's answer is not shown. No route has changed; `POST /api/login` adds `left` (tries left) and `seconds` (wait) to its refusal.
 - **No right changes**: the Station decides and checks, the page shows its answer.
@@ -28,6 +33,6 @@ The old addresses (`#/appareils`, `#/compte`, `#/utilisateurs`…) open the page
 
 ## The code
 
-`server/web/src/admin`: one page per file, `nav.svelte.ts` (addresses), `data.svelte.ts` (what comes from Admin, read again while the page is visible), `look.ts` (how a device or a moment is written), `admin.css` (the mock-ups' pages). Shared components: `apps/cristal`. Texts: `apps/core/src/i18n/ecrans/admin.*.json`, and `cristal` in `server/web/src/lib/i18n` for what the mock-ups do not show.
+`server/web/src/admin`: one page per file, `routes.ts` (addresses), `nav.svelte.ts` (the page follows the address), `data.svelte.ts` (what comes from Admin, read again while the page is visible), `look.ts` (how a device or a moment is written), `admin.css` (the mock-ups' pages). Shared components: `apps/cristal`. Texts: `apps/core/src/i18n/ecrans/admin.*.json`, and `cristal` in `server/web/src/lib/i18n` for what the mock-ups do not show.
 
-Comparing with the mock-ups: `cd tests/maquettes && node banc.mjs essaie admin`. The showcase (`vitrine.ts`, `vitrine-scenes.ts`) gives the real pages fake answers; it is never shipped.
+What the pages guarantee, played in Chrome: `node server/web/tests/comportement.mjs`. Comparing with the mock-ups: `cd tests/maquettes && node banc.mjs essaie admin`. The showcase (`vitrine.ts`, `vitrine-scenes.ts`) gives the real pages fake answers; it is never shipped.

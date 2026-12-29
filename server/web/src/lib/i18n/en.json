@@ -29,9 +29,7 @@
     },
     "access": {
       "startOf": "When a session from {name} starts",
-      "more": "Accounts and lending",
-      "noSubject": "this access isn’t in the list yet",
-      "addedNotTrusted": "{name} can connect, but isn’t a trusted device: {why}"
+      "more": "Accounts and lending"
     },
     "add": {
       "waiting": "Waiting for your device",
@@ -57,6 +55,14 @@
       "silent": "The Station isn’t answering. Trying again.",
       "pending": "The Station will restart at the end of the current session to {reason}.",
       "restartNow": "Restart now"
+    },
+    "requests": {
+      "one": "{n} device is asking for access",
+      "other": "{n} devices are asking for access"
+    },
+    "before": {
+      "pages": "Station settings and pages",
+      "share": "Screen and sharing"
     }
   },
   "common": {

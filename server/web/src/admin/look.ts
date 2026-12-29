@@ -3,6 +3,7 @@ import type { IconName } from '$cristal'
 import type { AccountAccess, AccountRight, AccountView, Device, LendFriend, LendSlot, PairRequest } from '../lib/api'
 import { ago, capital, hhmm, sinceText } from '../lib/format'
 import { i18n, list, locale, t } from '../lib/i18n/index.svelte'
+import { a } from './text'
 
 export function kindIcon(kind: string | null | undefined): IconName {
   return ({ mac: 'laptop', tv: 'tv', phone: 'phone', tablet: 'tablet', browser: 'navigateur' } as Record<string, IconName>)[kind ?? ''] ?? 'laptop'
@@ -92,3 +93,11 @@ export function accessLine(e: AccountAccess): string {
 
 /** « 20 s », puis « 3 min ». */
 export const short = (seconds: number) => (seconds < 60 ? t('cristal.seconds', { n: Math.max(1, Math.round(seconds)) }) : sinceText(seconds))
+
+/** Le titre d'un jour : « Aujourd'hui », « Hier », « Samedi », « 12 décembre ». */
+export function dayTitle(seconds: number): string {
+  const d = daysAgo(seconds)
+  if (d <= 0) return a('eventList.today')
+  if (d === 1) return a('eventList.yesterday')
+  return capital(d < 7 ? weekday(seconds) : new Date(seconds * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))
+}

@@ -3,22 +3,26 @@
   les avis qui valent partout, et la page de l'adresse. Les pages : nav.svelte.ts.
 -->
 <script lang="ts">
-  import { onMount, untrack, type Component } from 'svelte'
+  import { onMount, tick, untrack, type Component } from 'svelte'
   import { Notice, theme } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { api, setUnauthorizedHandler } from '../lib/api'
-  import { i18n, list, setPlatform, t } from '../lib/i18n/index.svelte'
+  import { i18n, list, setPlatform, t, tn } from '../lib/i18n/index.svelte'
   import { poll } from '../lib/poll'
   import { accessReason, app, errorText, kyber, loadKyber, notify, refreshStatus } from '../lib/store.svelte'
   import Access from './Access.svelte'
   import Account from './Account.svelte'
   import AddDevice from './AddDevice.svelte'
   import Band from './Band.svelte'
+  import Before from './Before.svelte'
   import Bar from './Bar.svelte'
   import Entry from './Entry.svelte'
+  import Events from './Events.svelte'
   import Home from './Home.svelte'
   import { session as now } from './live.svelte'
   import { follow, go, href, nav, spaceOf } from './nav.svelte'
+  import { pageOf, type Page } from './routes'
+  import { waiting } from './pairing.svelte'
   import { a, loadTexts } from './text'
   import Users from './Users.svelte'
 
@@ -28,9 +32,10 @@
 
   const status = $derived(app.status)
   const computer = $derived(status?.hostname ?? session?.hostname ?? t('app.host.thisComputer'))
-  const requests = $derived(status?.pair_requests ?? [])
+  const requests = $derived(waiting(status?.pair_requests))
   const lendRequests = $derived(status?.lend?.requests ?? [])
   const parts = $derived(nav.path.split('/'))
+  const page = $derived<Page>(pageOf(nav.path) ?? 'home')
 
   /** Admin injoignable à l'ouverture (Station qui redémarre, réseau coupé) : dit, puis nouvel essai de plus en plus espacé (WEB-06). */
   let unreachable = $state(false)
@@ -108,31 +113,52 @@
       restarting = false
     }
   }
+  // Entré : la page prend le focus. La session finie, c'est le champ de l'entrée (Entry.svelte).
+  let inside: boolean | undefined
+  $effect(() => {
+    const now = session?.authenticated
+    if (now && inside === false)
+      tick().then(() => {
+        const title = main?.querySelector<HTMLElement>('h1')
+        if (title) title.tabIndex = -1
+        title?.focus({ preventScroll: true })
+      })
+    if (session) inside = now
+  })
   async function leave() {
     await api.logout().catch(() => {})
     await loadSession()
   }
 
   // Les pages d'avant la 0.90, le temps qu'elles passent au nouveau dessin : lues seulement si on les ouvre.
-  const OLD: Record<string, () => Promise<{ default: Component }>> = {
-    'image-son': () => import('../pages/ImageSound.svelte'),
-    enregistrements: () => import('../pages/Recordings.svelte'),
-    pret: () => import('../pages/Lend.svelte'),
-    systeme: () => import('../pages/System.svelte'),
-    appareils: () => import('../pages/Devices.svelte'),
-    ensemble: () => import('../pages/Overview.svelte'),
+  const OLD: Partial<Record<Page, () => Promise<{ default: Component }>>> = {
+    image: () => import('../pages/ImageSound.svelte'),
+    videos: () => import('../pages/Recordings.svelte'),
+    lend: () => import('../pages/Lend.svelte'),
+    network: () => import('../pages/Devices.svelte'),
+    share: () => import('../pages/Overview.svelte'),
+    security: () => import('../pages/System.svelte'),
+    help: () => import('../pages/System.svelte'),
+    station: () => import('../pages/System.svelte'),
+    log: () => import('../pages/System.svelte'),
+    advanced: () => import('../pages/System.svelte'),
   }
-  const old = $derived.by(() => {
-    const p = nav.path
-    if (p.startsWith('ancien/')) return OLD[p.split('/')[1]]
-    if (p === 'reseau') return OLD.appareils
-    if (p === 'securite' || p.startsWith('depannage')) return OLD.systeme
-    if (p === 'acces/pret') return OLD.pret
-    return undefined
-  })
+  const old = $derived(OLD[page])
+  /** L'endroit de ces pages que l'adresse demande : elles tiennent plusieurs sujets. */
+  const SECTIONS: Partial<Record<Page, string>> = { network: 'hors-de-chez-vous', station: 'serveur', log: 'journaux', advanced: 'avance' }
+  const section = $derived(old ? nav.section || (SECTIONS[page] ?? '') : '')
   $effect(() => {
     if (old) import('./old.css')
   })
+  /** La page d'avant est là : montre l'endroit demandé. */
+  function reveal(_: HTMLElement, id: string) {
+    const update = (id: string) => {
+      app.section = id
+      tick().then(() => id && document.getElementById(id)?.scrollIntoView({ block: 'start' }))
+    }
+    update(id)
+    return { update }
+  }
 </script>
 
 <div class="kn adm" data-theme={theme.now} data-tint="spectre">
@@ -140,7 +166,7 @@
     <div class="a-attente"><BlockThumb off={unreachable} />{#if unreachable}<p role="status">{t('common.unreachable')}</p>{/if}</div>
   {:else if !session.authenticated}
     <Entry view={session.configured ? 'connexion' : 'premiere'} {computer} codeFile={session.setup_code_file} account={session.kybernow_login ?? false} ondone={loadSession} />
-  {:else if nav.path === 'securite/mot-de-passe'}
+  {:else if page === 'password'}
     <Entry view="changer" {computer} ondone={() => go('securite')} />
   {:else}
     <Bar current={spaceOf(nav.path)} {computer} onleave={leave} />
@@ -153,10 +179,10 @@
         {:else if status?.restart_pending}
           <Band text={a('advanced.oneSettingHasChangedIt')} action={restarting ? t('app.restarting') : a('advanced.restartTheStation')} busy={restarting} onpick={() => restart(t('app.restartDone'))} />
         {/if}
-        {#if requests.length && nav.path !== '' && !nav.path.startsWith('acces/ajouter')}
-          <Band text={a('banner.isAskingForAccessWith', { appareil: requests[0].name, code: `${requests[0].code.slice(0, 3)} ${requests[0].code.slice(3)}` })} action={a('banner.viewTheRequest')} href={href('acces/ajouter/code')} />
+        {#if requests.length && page !== 'home' && page !== 'add'}
+          <Band text={requests.length > 1 ? tn('cristal.requests', requests.length) : a('banner.isAskingForAccessWith', { appareil: requests[0].name, code: `${requests[0].code.slice(0, 3)} ${requests[0].code.slice(3)}` })} action={a('banner.viewTheRequest')} href={href('acces/ajouter/code')} />
         {/if}
-        {#if lendRequests.length && nav.path !== 'acces/pret'}
+        {#if lendRequests.length && page !== 'lend'}
           <Band text={t(lendRequests[0].slot ? 'lend.requests.slot' : 'lend.requests.asks', { name: lendRequests[0].name })} action={a('banner.viewTheRequest')} href={href('acces/pret')} />
         {/if}
         {#if (status?.rights_review || status?.rights_notice) && nav.path !== 'acces'}
@@ -165,14 +191,17 @@
         {#if status?.update_available}<Band text={a('banner.kybernowStationIsAvailableInstalling', { version: status.update_available })} action={a('banner.update')} href={href('depannage')} />{/if}
       </div>
       {#if old}
-        <div class="legacy">{#await old() then m}<m.default />{/await}</div>
-      {:else if nav.path.startsWith('acces/ajouter')}
+        <Before {page} />
+        <div class="legacy">{#await old() then m}<div use:reveal={section}><m.default /></div>{/await}</div>
+      {:else if page === 'events'}
+        <Events />
+      {:else if page === 'add'}
         <AddDevice step={parts[2] ?? ''} />
-      {:else if nav.path === 'acces/compte'}
+      {:else if page === 'account'}
         <Account />
-      {:else if nav.path.startsWith('acces/utilisateurs')}
+      {:else if page === 'users'}
         <Users step={parts[2] ?? ''} />
-      {:else if parts[0] === 'acces'}
+      {:else if page === 'access'}
         <Access />
       {:else}
         <Home />

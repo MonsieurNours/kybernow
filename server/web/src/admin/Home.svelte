@@ -1,6 +1,7 @@
 <!-- L'état de l'ordinateur d'abord : tout va bien ou non, qui demande, qui est là ; puis les accès, le chemin, ce qui s'est passé. -->
 <script lang="ts">
   import { tick } from 'svelte'
+  import Confirm from './Confirm.svelte'
   import { Button, CodeTiles, Dot, Icon } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { isLent, lentLine } from '../lib/lend'
@@ -15,7 +16,7 @@
   import OpenWeb from './OpenWeb.svelte'
   import Path from './Path.svelte'
   import { a } from './text'
-  import { accept, refuse } from './pairing.svelte'
+  import { accept, refuse, requestLine, steady, waiting } from './pairing.svelte'
   import { trusted } from './rights'
 
   watch(['devices', 'rights', 'account', 'access', 'friends', 'events', 'relay', 'update'])
@@ -24,7 +25,7 @@
   const computer = $derived(status?.hostname ?? t('app.host.thisComputer'))
   const live = $derived(status?.activity?.live ?? null)
   const web = $derived(live?.kind === 'browser')
-  const request = $derived<PairRequest | null>(status?.pair_requests?.[0] ?? null)
+  const requests = $derived(waiting(status?.pair_requests))
 
   // Ce qui demande une réponse passe avant le reste : la Station, son horloge, le relais, une mise à jour.
   const relay = $derived(data.relay)
@@ -44,15 +45,14 @@
   })
 
   let zone: HTMLElement
-  let answered = $state(false)
-  /** Accepter ou refuser : la carte s'en va, « En ce moment » prend sa place, le focus y reste. */
-  async function answer(run: (r: PairRequest) => Promise<boolean>) {
-    if (!request) return
-    answered = true
-    const r = request
+  let answered = $state('')
+  /** Accepter ou refuser celle-là : sa carte s'en va, ce qui suit prend sa place, le focus y reste. */
+  async function answer(r: PairRequest, run: (r: PairRequest) => Promise<boolean>) {
+    if (!steady()) return
+    answered = r.id
     const height = zone.offsetHeight
     const done = await run(r)
-    answered = false
+    answered = ''
     if (!done) return
     zone.style.minHeight = `${height}px`
     await tick()
@@ -60,6 +60,9 @@
     zone.style.minHeight = ''
   }
 
+  /** La session dont on demande la fin : une autre venue entre-temps ne prend pas la réponse. */
+  let ending = $state<string | null>(null)
+  let endButton: HTMLButtonElement | null = $state(null)
   const who = $derived(people(data.account, data.access, data.friends))
   const devices = $derived(data.devices ?? [])
   const passwordOk = $derived(!relay?.locked_until || relay.locked_until * 1000 < Date.now())
@@ -76,21 +79,22 @@
       <p>{health.text}</p>
       {#if health.ok}<p class="kn-second"><Dot />{health.ok}</p>{:else if health.action}<Button size="small" icon={health.path === 'reseau' ? 'network' : undefined} href={href(health.path!)}>{health.action}</Button>{/if}
       <div class="a-web">
-        <OpenWeb {computer} primary={!request && !live && !lent && !!health.ok} />
+        <OpenWeb {computer} primary={!requests.length && !live && !lent && !!health.ok} />
         <small>{web ? a('features.web.ouvert') : live ? a('features.web.pris', { n: live.name }) : a('features.web.libre')}</small>
       </div>
     </div>
   </section>
 
   <div class="a-zone" tabindex="-1" bind:this={zone}>
-    {#if request}
-      <section class="a-dem kn-slab" aria-labelledby="t-dem">
-        <h2 id="t-dem">{a('request.title', { appareil: request.name })}</h2>
-        <div><small>{a('request.code')}</small><CodeTiles code="{request.code.slice(0, 3)} {request.code.slice(3)}" /></div>
+    {#if requests.length > 1}<p class="a-nb"><Dot state="waiting" />{tn('cristal.requests', requests.length)}</p>{/if}
+    {#each requests as r (r.id)}
+      <section class="a-dem kn-slab" aria-labelledby="t-{r.id}">
+        <h2 id="t-{r.id}">{a('request.title', { appareil: r.name })}</h2>
+        <div><small>{a('request.code')}<span class="a-de">{requestLine(r, session.now)}</span></small><CodeTiles code="{r.code.slice(0, 3)} {r.code.slice(3)}" /></div>
         <p class="kn-second">{a('request.help')}</p>
         <div class="act">
-          <Button kind="primary" disabled={answered} onclick={() => answer((r) => accept(r))}>{a('request.accept')}</Button>
-          <Button disabled={answered} onclick={() => answer(refuse)}>{a('request.refuse')}</Button>
+          <Button kind="primary" disabled={answered === r.id} onclick={() => answer(r, (x) => accept(x))}>{a('request.accept')}</Button>
+          <Button disabled={answered === r.id} onclick={() => answer(r, refuse)}>{a('request.refuse')}</Button>
         </div>
       </section>
     {:else}
@@ -98,7 +102,8 @@
         <h2>{a('home.session.title')}</h2>
         {#if live}
           <p><Dot /><b>{web ? a('features.web.ici') : a('home.session.active', { appareil: live.name, duree: sinceText(session.now - live.started_at) })}</b>{#if guests}<span class="kn-second">{tn('share.guests', guests)}</span>{/if}</p>
-          <Button size="small" disabled={session.ending || live.end_requested} onclick={endSession}>{live.end_requested ? t('overview.endRequested') : a('home.session.end')}</Button>
+          <Button size="small" bind:el={endButton} disabled={session.ending || live.end_requested} aria-expanded={ending === live.device_id} onclick={() => (ending = live.device_id)}>{live.end_requested ? t('overview.endRequested') : a('home.session.end')}</Button>
+          <Confirm open={ending === live.device_id} text={t('overview.confirmEnd', { who: live.name })} yes={a('home.session.end')} onyes={() => ((ending = null), endSession())} oncancel={() => (ending = null)} back={() => endButton} />
         {:else if lent}
           <p><Dot /><b>{lentLine(lent)}</b></p>
           <Button size="small" disabled={session.ending || lent.state === 'ending'} onclick={() => takeBack(!!lent.notice)}>{t(lent.notice ? 'lend.host.takeBackNow' : 'lend.host.takeBack')}</Button>
@@ -109,7 +114,7 @@
           <p class="kn-second">{a('home.session.none')}</p>
         {/if}
       </section>
-    {/if}
+    {/each}
   </div>
 
   <div class="a-trois">

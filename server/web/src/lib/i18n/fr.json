@@ -29,9 +29,7 @@
     },
     "access": {
       "startOf": "Au début des sessions de {name}",
-      "more": "Comptes et prêt",
-      "noSubject": "cet accès n’est pas encore dans la liste",
-      "addedNotTrusted": "{name} peut se connecter, mais n’est pas un appareil de confiance : {why}"
+      "more": "Comptes et prêt"
     },
     "add": {
       "waiting": "En attente de votre appareil",
@@ -57,6 +55,14 @@
       "silent": "La Station ne répond pas. Nouvel essai en cours.",
       "pending": "La Station redémarrera à la fin de la session en cours pour {reason}.",
       "restartNow": "Redémarrer maintenant"
+    },
+    "requests": {
+      "one": "{n} appareil demande l’accès",
+      "other": "{n} appareils demandent l’accès"
+    },
+    "before": {
+      "pages": "Réglages et pages de la Station",
+      "share": "Écran et partage"
     }
   },
   "common": {

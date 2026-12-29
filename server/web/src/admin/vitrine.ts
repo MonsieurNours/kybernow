@@ -29,8 +29,14 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
   const scene = (scenes(all[lang], lang) as Record<string, Scene>)[base]
   if (!scene) document.documentElement.dataset.vitrine = 'inconnue'
   const table: Json = { ...answers(all[lang], lang), ...scene?.api?.(answers(all[lang], lang)) }
-  window.fetch = async (input) => {
+  // Les essais (tests/comportement.mjs) changent les réponses en route et lisent ce qui est parti.
+  const sent: unknown[] = []
+  Object.assign(window, { vitrine: { table, sent } })
+  window.fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.href)
+    if (init?.method && init.method !== 'GET') sent.push([init.method, url.pathname, init.body ? JSON.parse(String(init.body)) : null])
+    // Une Station figée : elle ne répond jamais.
+    if (table[url.pathname] === 'muette') return new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(new DOMException('', 'AbortError'))))
     const answer = typeof table[url.pathname] === 'function' ? table[url.pathname](table) : table[url.pathname]
     const { __status, ...body } = Array.isArray(answer) ? { __status: 0 } : (answer ?? { __status: 404, error: 'vitrine' })
     return new Response(JSON.stringify(Array.isArray(answer) ? answer : body), { status: __status || 200, headers: { 'content-type': 'application/json' } })
