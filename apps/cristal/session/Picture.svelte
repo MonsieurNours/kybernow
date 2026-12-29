@@ -23,7 +23,8 @@
     { value: 'max', icon: 'max' },
     { value: 'auto', icon: 'auto' },
   ]
-  const profiles = $derived(PROFILES.map((p) => ({ value: p.value, label: tx('session', `profile.${p.value}`) })))
+  const shown = $derived(PROFILES.filter((p) => !facts.profiles || facts.profiles.includes(p.value)))
+  const profiles = $derived(shown.map((p) => ({ value: p.value, label: tx('session', `profile.${p.value}`) })))
   const at = $derived(PROFILES.findIndex((p) => p.value === facts.profile))
   const from = $derived(at < 0 ? '' : tx('session', `profile.${PROFILES[at].value}`))
   const phrase = (i: number) => tx('settings', `profils.phrases.${i}`)
@@ -46,7 +47,7 @@
     onpick={(value) => ask({ do: 'profile', value })}
     markClass={(o) => (facts.changed && o.value === facts.profile ? 'base' : '')}
   >
-    {#snippet item(o, i)}<Ic name={PROFILES[i].icon} /><span><b>{o.label}</b><small>{phrase(i)}</small></span>{/snippet}
+    {#snippet item(o, i)}<Ic name={shown[i].icon} /><span><b>{o.label}</b><small>{phrase(PROFILES.indexOf(shown[i]))}</small></span>{/snippet}
   </Seg>
   <Fold open={facts.changed > 0}>
     <p class="ks-perso">
@@ -77,7 +78,7 @@
       <output class="ks-m">{tx('session', 'common.mbitS', { n: mbps })}</output>
     </div>
   </div>
-  <Switch title={set('adaptatif')} flip={facts.adaptive} onflip={(on) => ask({ do: 'adaptive', on })} />
+  {#if facts.adaptive}<Switch title={set('adaptatif')} flip={facts.adaptive} onflip={(on) => ask({ do: 'adaptive', on })} />{/if}
   {#if facts.upscale}
     <Switch title={set('agrandir')} flip={facts.upscale} onflip={(on) => ask({ do: 'upscale', on })} />
     <Fold open={facts.upscale.on}><Sharpness value={facts.upscale.sharpness} onpick={(value) => ask({ do: 'sharpness', value })} /></Fold>
@@ -86,19 +87,25 @@
   <Row title={set('codec')} help={facts.format.help} class="haut2 {facts.format.warn ? 'averti' : ''}">
     <Seg label={set('codec')} options={facts.format.options} value={facts.format.value} onpick={(value) => ask({ do: 'format', value })} {refuse} />
   </Row>
-  <Row title={set('couleurs')} help={facts.colours.help} class="haut2">
-    <Seg label={set('couleurs')} options={facts.colours.options} value={facts.colours.value} onpick={(value) => ask({ do: 'colours', value })} {refuse} />
-  </Row>
-  <Row title={set('def')} help={facts.size.help}>
-    <Seg label={set('def')} options={facts.size.options} value={facts.size.value} onpick={(value) => ask({ do: 'size', value })} {refuse} />
-    {#if facts.custom}
-      {@const custom = facts.custom}
-      <Fold open><Seg label={set('def')} options={custom.options} value={custom.value} onpick={(value) => ask({ do: 'custom', value })} /></Fold>
-    {/if}
-  </Row>
-  <Row title={set('hz')}>
-    <Seg label={set('hz')} options={facts.pace.options} value={facts.pace.value} onpick={(value) => ask({ do: 'pace', value })} {refuse} />
-  </Row>
+  {#if facts.colours}
+    <Row title={set('couleurs')} help={facts.colours.help} class="haut2">
+      <Seg label={set('couleurs')} options={facts.colours.options} value={facts.colours.value} onpick={(value) => ask({ do: 'colours', value })} {refuse} />
+    </Row>
+  {/if}
+  {#if facts.size}
+    <Row title={set('def')} help={facts.size.help}>
+      <Seg label={set('def')} options={facts.size.options} value={facts.size.value} onpick={(value) => ask({ do: 'size', value })} {refuse} />
+      {#if facts.custom}
+        {@const custom = facts.custom}
+        <Fold open><Seg label={set('def')} options={custom.options} value={custom.value} onpick={(value) => ask({ do: 'custom', value })} /></Fold>
+      {/if}
+    </Row>
+  {/if}
+  {#if facts.pace}
+    <Row title={set('hz')}>
+      <Seg label={set('hz')} options={facts.pace.options} value={facts.pace.value} onpick={(value) => ask({ do: 'pace', value })} {refuse} />
+    </Row>
+  {/if}
   {#if facts.displays}
     <Row title={set('vus')}><Seg label={set('vus')} options={facts.displays.options} value={facts.displays.value} onpick={(value) => ask({ do: 'displays', value })} /></Row>
   {/if}

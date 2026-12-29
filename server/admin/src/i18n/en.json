@@ -410,6 +410,7 @@
     "endTooLong": "This session lasted 8 hours: use your key again.",
     "endRevoked": "You no longer have access to this computer.",
     "endWatchOnly": "You can now only watch this computer.",
+    "endSignedOut": "Your session on the relay has ended: sign in again, then reopen the computer.",
     "endRelayLost": "The relay isn't answering any more.",
     "endHere": "Access was cut on this computer.",
     "endReplaced": "Another device took over.",
@@ -418,6 +419,7 @@
   "remoteKey": {
     "notSaved": "The disk didn't keep this change: try again.",
     "notConfirmed": "This key is waiting to be confirmed in Admin, on site.",
+    "noName": "No name",
     "unknownAccount": "This computer doesn't know this person.",
     "wrongPassword": "Wrong Admin password.",
     "userAdmin": "Admin · {station} · {name}",

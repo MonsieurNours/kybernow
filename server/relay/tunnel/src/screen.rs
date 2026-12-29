@@ -51,9 +51,19 @@ pub struct ScreenClaims {
     pub nonce: String,
     pub iat: u64,
     pub exp: u64,
+    /// Quand finit chacun de ces droits, à l'heure du relais, pour ceux qui ont une échéance : la Station
+    /// coupe à l'heure, sans attendre la demande suivante.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ends: Vec<(Right, u64)>,
 }
 
 impl ScreenClaims {
+    /// Les échéances de ces droits.
+    pub fn with_ends(mut self, ends: impl IntoIterator<Item = (Right, u64)>) -> ScreenClaims {
+        self.ends = ends.into_iter().filter(|(r, _)| self.rights.has(*r)).collect();
+        self
+    }
+
     /// Un jeton neuf délivré à `now`. Seuls les droits d'écran sont gardés.
     #[allow(clippy::too_many_arguments)]
     pub fn issue(relay: &str, station: &str, account: &str, browser: &str, aim: Aim, rights: &Rights, name: Names, nonce: &str, now: u64) -> ScreenClaims {
@@ -69,6 +79,7 @@ impl ScreenClaims {
             nonce: nonce.into(),
             iat: now,
             exp: now + LIFETIME_SECS,
+            ends: Vec::new(),
         }
     }
 }
@@ -240,6 +251,15 @@ mod tests {
             v.verify(&token, Aim::Continue, "s1", NOW + 30 * i).unwrap();
             assert_eq!(v.verify(&token, Aim::Continue, "s1", NOW + 30 * i), Err(AccessError::Replayed));
         }
+    }
+
+    #[test]
+    fn les_echeances_sont_celles_de_ses_droits() {
+        let s = signer();
+        let c = claims(Aim::Open, "n").with_ends([(Right::Session, NOW + 60), (Right::Admin, NOW + 5)]);
+        assert_eq!(c.ends, vec![(Right::Session, NOW + 60)]);
+        assert_eq!(verifier(&s).verify(&sign(&s, &c), Aim::Open, "n", NOW).unwrap().ends, c.ends);
+        assert!(!serde_json::to_string(&claims(Aim::Open, "n")).unwrap().contains("ends"), "rien sans échéance");
     }
 
     #[test]

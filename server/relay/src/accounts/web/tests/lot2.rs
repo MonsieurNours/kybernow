@@ -18,11 +18,13 @@ use crate::accounts::stations::{Attest, StationLink};
 #[derive(Default)]
 pub(super) struct FakeLink {
     pub(super) online: Mutex<HashSet<String>>,
-    sent: Mutex<Vec<(String, Msg)>>,
+    pub(super) sent: Mutex<Vec<(String, Msg)>>,
     /// Les adresses d'Admin et « Admin à distance » de chaque Station.
     pub(super) admin: Mutex<std::collections::HashMap<String, (Vec<String>, bool)>>,
     /// L'origine de bout en bout des Stations qui tiennent leur certificat (`<id>.station.share.test`).
     pub(super) tls: Mutex<std::collections::HashMap<String, String>>,
+    /// Ce que chaque Station dit de son écran dans un navigateur.
+    pub(super) screen: Mutex<std::collections::HashMap<String, kybernow_tunnel::msg::ScreenStatus>>,
 }
 
 impl StationLink for FakeLink {
@@ -54,6 +56,13 @@ impl StationLink for FakeLink {
             return None;
         }
         self.tls.lock().unwrap().get(station).cloned()
+    }
+
+    fn screen(&self, station: &str) -> Option<kybernow_tunnel::msg::ScreenStatus> {
+        if !self.online(station) {
+            return None;
+        }
+        self.screen.lock().unwrap().get(station).cloned()
     }
 }
 
