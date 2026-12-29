@@ -111,6 +111,33 @@ pub struct TargetInputs {
 /// (docs/profil-auto.md : « moins la correction d'erreurs (30 %) »).
 pub const REPAIR_BUDGET: f64 = 0.3;
 
+/// La part au plus que la réparation peut prendre au débit : ce que la Station
+/// envoie pour une image ordinaire sur le pire réseau (la moitié de l'image).
+const REPAIR_MOST: f64 = 0.5;
+/// La part retenue redescend de ceci par seconde, une fois la perte passée.
+const REPAIR_EASE: f64 = 0.05;
+
+/// La part de réparation à compter dans le débit demandé.
+///
+/// Celle que la Station a **envoyée**, rapportée au poids de l'image, ne dit
+/// rien quand l'image ne pèse presque rien : une image de menu tient en 300
+/// octets, son unique datagramme de réparation en fait 1 200, soit 390 % pour
+/// 0,6 Mbit/s. Celle qu'elle **vise** pour une image ordinaire ne dépend que
+/// des pertes : on retient la plus petite des deux.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RepairShare(Option<f64>);
+
+impl RepairShare {
+    /// Une seconde de plus. Monte tout de suite, redescend petit à petit : les
+    /// pertes viennent par à-coups, le débit ne fait pas l'aller-retour avec.
+    pub fn second(&mut self, sent: f64, aimed: Option<f64>) -> f64 {
+        let now = sent.min(aimed.unwrap_or(REPAIR_MOST)).clamp(0.0, REPAIR_MOST);
+        let share = self.0.map_or(now, |last| now.max(last - REPAIR_EASE));
+        self.0 = Some(share);
+        share
+    }
+}
+
 impl TargetBitrate {
     /// Le débit visé et la raison qui le fixe : la dernière étape qui l'a
     /// baissé l'emporte (plafond de l'app, puis repli, puis débit
@@ -748,6 +775,37 @@ mod tests {
         // Un débit automatique déjà plus bas l'emporte.
         let t = TargetBitrate::compute(TargetInputs { adaptive: Some(m(40)), repair_pm: Some(500), ..base });
         assert_eq!(t.bitrate, m(40));
+    }
+
+    /// Une image de menu : 390 % de réparation sur un câble parfait (mesuré
+    /// avec le calcul de la Station), rien à retirer au débit.
+    #[test]
+    fn une_image_presque_vide_ne_coupe_pas_le_debit() {
+        let mut r = RepairShare::default();
+        for (sent, aimed) in [(0.04, 0.06), (3.93, 0.06), (0.07, 0.06), (7.8, 0.06), (0.0, 0.06)] {
+            assert!(r.second(sent, Some(aimed)) <= 0.06, "{sent}");
+        }
+        // Avant les premiers rapports, la Station revient à 30 %, deux
+        // datagrammes au moins : 780 % pour la même image.
+        assert!(RepairShare::default().second(7.8, Some(0.3)) <= REPAIR_BUDGET);
+        // Sans la part visée, jamais plus que la moitié.
+        assert_eq!(RepairShare::default().second(3.93, None), REPAIR_MOST);
+    }
+
+    /// De vraies pertes : la réparation prend sa part tout de suite, puis la
+    /// rend petit à petit.
+    #[test]
+    fn de_vraies_pertes_baissent_encore_le_debit() {
+        let mut r = RepairShare::default();
+        r.second(0.04, Some(0.06));
+        let s = r.second(0.5, Some(0.5));
+        assert_eq!(s, 0.5);
+        let shares: Vec<f64> = (0..10).map(|_| r.second(0.04, Some(0.06))).collect();
+        assert!((shares[0] - 0.45).abs() < 1e-9 && shares.windows(2).all(|w| w[1] <= w[0]), "{shares:?}");
+        assert!(shares[4] <= REPAIR_BUDGET && shares[9] <= 0.06, "{shares:?}");
+        // Une perte de plus pendant le retour : il repart de là.
+        r.second(0.4, Some(0.4));
+        assert_eq!(r.second(0.4, Some(0.4)), 0.4);
     }
 
     #[test]
