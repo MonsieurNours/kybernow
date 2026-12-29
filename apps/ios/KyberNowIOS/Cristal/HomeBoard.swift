@@ -55,9 +55,17 @@ struct HomeBoard {
     var current: Item? { items.indices.contains(index) ? items[index] : nil }
     var empty: Bool { items.isEmpty }
     var host: Host? { if case let .computer(h)? = current { h } else { nil } }
-    /// À quelqu'un d'autre en ce moment.
-    var lentOut: Bool { host.map { app.store.lends[$0.id]?.isLent == true } ?? false }
-    var shelf: TitleStore.Shelf? { HomeRules.showsTitles(available: Available.titles, lent: lentOut) ? host.flatMap { app.titles.shelves[$0.id] } : nil }
+    /// Un ordinateur prêté, le sien ou celui d'un ami : sa page prend la place de l'accueil ordinaire.
+    var lent: LendFacts? {
+        switch current {
+        case let .borrowed(c): return .friend(c, app: app)
+        case let .computer(h):
+            if let v = app.store.lends[h.id], let f = LendFacts.host(v, h, app: app) { return f }
+            return app.lendBack == h.id ? .back(h, app: app) : nil
+        default: return nil
+        }
+    }
+    var shelf: TitleStore.Shelf? { HomeRules.showsTitles(available: Available.titles, lent: lent != nil) ? host.flatMap { app.titles.shelves[$0.id] } : nil }
     var off: Bool { host.map { app.store.status[$0.id]?.online == false } ?? false }
     /// Hors de chez soi : la connexion passera par le relais.
     var away: Bool { host.map { app.store.status[$0.id]?.away == true } ?? false }
@@ -136,7 +144,7 @@ struct HomeBoard {
         case let .console(c):
             let s = app.playstation.status(c)
             return HomeTile(id: c.id.uuidString, kind: .console, name: c.name, state: s.text, dot: s.online == true ? .on : s.online == nil ? .waiting : .off,
-                            tint: .rubis, alive: s.online != false, menu: menu(item), choose: choose)
+                            tint: .rubis, alive: s.online != false, picture: app.store.imagery.thumbnail(c.id), menu: menu(item), choose: choose)
         case let .nearby(n):
             return HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting) { app.add(link: n.candidate) }
         case let .nearbyConsole(f):
@@ -155,6 +163,12 @@ struct HomeBoard {
             var out: [HomeAction] = []
             if !app.store.watchOnly(h) { out.append(HomeAction(id: "connect", title: Ecran.link("home.connect"), enabled: on) { app.connect(h) }) }
             if app.store.canWatch(h) || app.store.watchOnly(h) { out.append(HomeAction(id: "watch", title: Share.watchWord(.action), enabled: on) { app.watch(h) }) }
+            // À la télé, on prête depuis la session.
+            #if !os(tvOS)
+            if app.store.lendAvailability(of: h.id).isAvailable {
+                out.append(HomeAction(id: "lend", title: lend("lendTheComputer"), enabled: free && app.store.status[h.id]?.online == true) { app.choose(h.id); app.lending = h })
+            }
+            #endif
             out.append(HomeAction(id: "settings", title: LinkText.settingsTitle(h.name)) { app.openSettings(h) })
             // Un ordinateur d'un compte quitte l'accueil avec le compte.
             if h.account == nil { out.append(HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .computer(h) }) }
@@ -164,48 +178,38 @@ struct HomeBoard {
             return [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.canBorrow && free) { app.borrow(c) },
                     HomeAction(id: "remove", title: LendText.removeComputer) { app.removing = .borrowed(c) }]
         case let .console(c):
-            return [HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openConsoleSettings(c) },
-                    HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .console(c) }]
+            let settings = HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openSettings(c) }, remove = HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .console(c) }
+            #if os(tvOS)
+            return [settings, remove]
+            #else
+            return [settings, HomeAction(id: "accounts", title: gm("common.accountsAndConsoles")) { app.consoles.openAccounts() }, remove]
+            #endif
         case .nearby, .nearbyConsole: return []
         }
     }
 }
 
+#if !os(tvOS)
 extension HomeHero {
     /// Une console PlayStation : son état, son jeu en cours, un seul geste pour jouer.
     @MainActor init(console c: PlayStationConsole, app: AppModel, dark: Bool) {
-        let store = app.playstation, status = store.status(c), paired = store.paired.contains(c.id)
-        self.init(id: c.id, name: c.name, system: c.model, state: status.text,
-                  dot: status.online == true ? .on : status.online == nil ? .waiting : .off,
-                  detail: store.live(c)?.runningApp.map(Detail.line) ?? .none,
-                  scene: BlockScene(id: c.id, stele: true, tint: .rubis, alive: status.online != false, dark: dark))
-        func main(_ title: String, icon: KN.Icon? = nil, enabled: Bool = true, _ run: @escaping () -> Void) -> HomeAction {
-            HomeAction(id: "main", title: title, icon: icon, kind: .primary, enabled: enabled, run: run)
-        }
-        let first: HomeAction = if !paired { main(PSText.pair) { store.pairing = PairTarget(console: c, live: store.live(c)) } }
-        else if store.waking.contains(c.id) { main(PSText.waking, enabled: false) {} }
-        else if store.reaching.contains(c.id) { main(PSText.connecting, enabled: false) {} }
-        else {
-            switch status {
-            case .on: main(PSText.play) { store.play(c, app: app) }
-            case .away: main(PSText.play) { store.playAway(c, app: app) }
-            case .standby: main(PSText.wakeAndPlay, icon: .power) { store.wakeAndPlay(c, app: app) }
-            case .offline: main(Ecran.link("home.retry"), icon: .update) { Task { await store.searchOnce() } }
-            case .searching: main(PSText.play, enabled: false) {}
-            }
-        }
-        actions = [first, HomeAction(id: "settings", title: String(localized: "Réglages")) { app.openConsoleSettings(c) }]
+        let store = app.playstation, f = ConsoleFacts(c, store: store, app: app, hdrScreen: PlayStationSession.screenIsHDR), alive = store.status(c).online != false
+        self.init(id: c.id, name: f.name, system: f.model, state: f.state, dot: f.dot, detail: f.text.map(Detail.line) ?? .none,
+                  scene: BlockScene(id: c.id, stele: true, tint: .rubis, alive: alive, dark: dark, picture: app.store.imagery.cgImage(c.id)))
+        actions = [f.main]
+        if let settings = f.settings { actions.append(HomeAction(id: "settings", title: gm("common.consoleSettings"), run: settings)) }
         // Associée avec plusieurs comptes : celui de la partie.
-        let accounts = paired ? store.pairedAccounts(c) : []
-        if accounts.count > 1 {
-            players = accounts.map { a in Player(id: a.id, name: store.name(a), chosen: a.id == store.chosenAccount(c)?.id) { store.choose(a, for: c) } }
+        if f.accounts.count > 1 {
+            players = f.accounts.map { a in Player(id: a.id, name: a.title, chosen: a.id == f.account) { f.choose(a.id) } }
         }
     }
 }
+#endif
 
 extension AppModel {
     func choose(_ id: UUID) {
         selected = id
         homePage = .home
+        lendBack = nil
     }
 }

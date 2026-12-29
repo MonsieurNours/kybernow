@@ -223,6 +223,8 @@ pub struct FlowRequest {
     pub ip: IpAddr,
     /// Vers une console (`to: "console"`) ; `None` : Kyber.
     pub console: Option<ConsoleTarget>,
+    /// Vers Kyber : le porteur que l'app désigne ; `None` : à la Station de choisir.
+    pub holder: Option<String>,
     shared: Arc<AgentShared>,
     live: Weak<Live>,
     answered: bool,
@@ -756,7 +758,7 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
         };
         let Ok(Some(msg)) = msg else { break End::Lost };
         match msg {
-            Msg::FlowOpen { flow, client, key, ip, to, host_id, port } => {
+            Msg::FlowOpen { flow, client, key, ip, to, host_id, port, holder } => {
                 let Ok(console) = ConsoleTarget::from_fields(to, &host_id, port) else {
                     let _ = ctl_tx.send(Msg::FlowRefuse { flow, reason: "bad_request".into() });
                     continue;
@@ -766,6 +768,7 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
                     client,
                     key,
                     ip,
+                    holder: holder.filter(|_| console.is_none()),
                     console,
                     shared: shared.clone(),
                     live: Arc::downgrade(&live),

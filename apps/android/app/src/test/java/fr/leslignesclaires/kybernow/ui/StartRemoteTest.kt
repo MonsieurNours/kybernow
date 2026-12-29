@@ -182,6 +182,20 @@ class StartRemoteTest {
         assertEquals("left_stick_up", b.getJSONArray(0).getString(1))
     }
 
+    /** Les flèches de la télécommande mènent aux boutons, elles ne s'affectent pas. */
+    @Test
+    fun une_fleche_de_la_telecommande_ne_se_donne_pas() {
+        var c by mutableStateOf(PsConsole("h", "h", "PS5 du salon", "PS5", "", "", settings = "{}", layout = "{}"))
+        page { ConsoleSettingsContent(c, PsStatus.ON, emptyList(), { f -> c = f(c) }, {}, {}, {}, null, start = "console.commandes") }
+        press(Key.DirectionCenter)
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        rule.waitForIdle()
+        assertEquals("{}", c.layout)
+        assertEquals("Annuler", at())
+        press(Key.DirectionCenter)
+        assertTrue(at(), at() != "Annuler")
+    }
+
     /** Une question qui retire : OK deux fois de suite ne retire rien. */
     @Test
     fun retirer_et_se_deconnecter_visent_annuler() {

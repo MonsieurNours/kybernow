@@ -2301,6 +2301,8 @@ struct Worker {
     /// Par le relais : le tunnel (tenu toute la session), le dernier chemin
     /// dit à la plateforme et quand le regarder de nouveau.
     relay_tunnel: Option<crate::relay::RelayTunnel>,
+    /// Le point d'écoute de Kyber de cette session dans ce tunnel, tenu tant qu'elle dure.
+    relay_kyber: Option<Arc<kybernow_tunnel::LocalListener>>,
     last_route: Option<crate::relay::RouteInfo>,
     route_check_at: Option<Instant>,
     /// L'image que l'invité reçoit, d'après la Station.
@@ -2595,6 +2597,7 @@ impl Worker {
             share_reconnecting: false,
             kyber_renewed_at: None,
             relay_tunnel: None,
+            relay_kyber: None,
             last_route: None,
             route_check_at: None,
             share_image: None,
@@ -3498,7 +3501,7 @@ impl Worker {
         let prepared = self.prepared.clone().expect("prepare");
 
         self.status(Status::Connecting);
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080))?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080), prepared.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3591,6 +3594,7 @@ impl Worker {
             screens: None,
             hdr: Vec::new(),
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
@@ -3605,7 +3609,7 @@ impl Worker {
         }
 
         self.status(Status::Connecting);
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, j.kyber.port)?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, j.kyber.port, j.kyber.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3654,6 +3658,7 @@ impl Worker {
             screens: None,
             hdr: vec![d.hdr],
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
@@ -3662,7 +3667,7 @@ impl Worker {
         self.apply_borrowed_hdr(d.hdr);
 
         self.status(Status::Connecting);
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, b.kyber.port)?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, b.kyber.port, b.kyber.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3862,8 +3867,8 @@ impl Worker {
     /// Où kyclient joint Kyber : par le relais, le point d'écoute du tunnel
     /// sur la boucle locale (TCP et UDP, même numéro) ; sinon l'adresse
     /// préférée de la Station (`kyber_host` de `prepare`), ou celle d'Admin,
-    /// avec le port donné par Admin.
-    fn kyber_endpoint(&self, console: &Console, preferred: Option<&str>, port: u16) -> Result<(String, u16), Failure> {
+    /// avec le port donné par Admin. `holder` : par le relais, à qui sont ces flux.
+    fn kyber_endpoint(&mut self, console: &Console, preferred: Option<&str>, port: u16, holder: Option<String>) -> Result<(String, u16), Failure> {
         match &self.relay_tunnel {
             None => match preferred {
                 Some(host) if host != console.host() => {
@@ -3873,8 +3878,10 @@ impl Worker {
                 _ => Ok((console.host().to_string(), port)),
             },
             Some(t) => {
-                let a = t.kyber_addr(port).map_err(|e| self.relay_failure(e))?;
-                Ok(("127.0.0.1".to_string(), a.port()))
+                let l = t.kyber(port, holder).map_err(|e| self.relay_failure(e))?;
+                let port = l.port();
+                self.relay_kyber = Some(l);
+                Ok(("127.0.0.1".to_string(), port))
             }
         }
     }
@@ -6813,6 +6820,7 @@ mod tests {
             screens,
             hdr: Vec::new(),
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::OnRequest,
             sizes: Vec::new(),
@@ -8885,10 +8893,10 @@ mod tests {
         assert_eq!(*recorder.routes.lock().unwrap(), [crate::relay::RouteInfo::direct()]);
         assert!(w.route_check_at.is_none() && w.relay_tunnel.is_none());
         // Kyber sur l'ordinateur, à son port.
-        assert_eq!(w.kyber_endpoint(&direct, None, 24812).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, None, 24812, None).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
         // L'adresse préférée de la Station (Ethernet d'un Mac aussi en Wi-Fi) pour l'image.
-        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.7"), 24812).map_err(|f| f.text), Ok(("192.0.2.7".to_string(), 24812)));
-        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.1"), 24812).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.7"), 24812, None).map_err(|f| f.text), Ok(("192.0.2.7".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.1"), 24812, None).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
     }
 
     #[test]

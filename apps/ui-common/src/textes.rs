@@ -34,11 +34,27 @@ pub fn missing() -> Vec<String> {
     MISSING.with_borrow_mut(std::mem::take)
 }
 
+/// Les textes que l'app dit et que les maquettes n'ont pas : les catalogues se génèrent depuis elles (`brand/v3/tools/textes.mjs`).
+const HERE: &[(&str, &str, &str)] = &[
+    ("settings.value.reveil.0", "Autorisé", "Allowed"),
+    ("settings.value.reveil.1", "Non autorisé", "Not allowed"),
+    ("settings.scene.jours", "Aujourd’hui", "Today"),
+    ("settings.guests.away", "Hors de chez vous, vous acceptez chaque invité avant qu’il entre.", "Away from home, you accept each guest before they come in."),
+    ("settings.stationUpdate.away", "Vous pourrez redémarrer ou mettre à jour la Station une fois sur le même réseau.", "You can restart or update the Station once you’re on the same network."),
+    ("games.hdr.page.0", "Tournage du 14 janvier", "Shoot on 14 January"),
+    ("games.hdr.page.1", "Rendez-vous à 8 h au studio. Le camion de lumière arrive une demi-heure plus tôt, prévoir quelqu’un pour ouvrir le portail.", "Meet at 8:00 at the studio. The lighting van arrives half an hour earlier, someone should be there to open the gate."),
+];
+
 fn find(key: &str) -> Option<&'static Value> {
     let f = files();
     let (file, path) = key.split_once('.')?;
     let v = &(if english() { &f.en } else { &f.fr }).iter().find(|(n, _)| *n == file)?.1;
     path.split('.').try_fold(v, |v, k| v.get(k))
+}
+
+/// Un texte du catalogue, sinon un des nôtres.
+fn text(key: &str) -> Option<&'static str> {
+    find(key).and_then(Value::as_str).or_else(|| HERE.iter().find(|h| h.0 == key).map(|h| if english() { h.2 } else { h.1 }))
 }
 
 fn lost(key: &str) -> &'static str {
@@ -69,12 +85,12 @@ pub mod maquette {
 pub fn tx(key: &str) -> &'static str {
     #[cfg(feature = "vitrine")]
     if key.starts_with("session.") && let Some(t) = find(key).and_then(Value::as_str) { return maquette::colons(t) }
-    find(key).and_then(Value::as_str).unwrap_or_else(|| lost(key))
+    text(key).unwrap_or_else(|| lost(key))
 }
 
 /// Un texte peut manquer : une aide facultative, par exemple.
 pub fn maybe(key: &str) -> Option<&'static str> {
-    find(key).and_then(Value::as_str)
+    text(key)
 }
 
 /// Un texte et ses variables : `txv("link.titles.sur", &[("n", nom)])`.
@@ -101,7 +117,10 @@ pub fn fill(t: &str, vars: &[(&str, &str)]) -> String {
 
 /// Les textes d'une liste, dans l'ordre (`{"0": …, "1": …}`).
 pub fn list(key: &str) -> Vec<&'static str> {
-    let Some(Value::Object(m)) = find(key) else { return vec![lost(key)] };
+    let Some(Value::Object(m)) = find(key) else {
+        let l: Vec<&str> = (0..).map_while(|i| text(&format!("{key}.{i}"))).collect();
+        return if l.is_empty() { vec![lost(key)] } else { l };
+    };
     let mut v: Vec<(usize, &str)> = m.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_str()?))).collect();
     v.sort_unstable();
     v.into_iter().map(|(_, v)| v).collect()
@@ -124,6 +143,9 @@ mod tests {
         assert_eq!(list("link.titles.useAsDisplay.cotes"), ["À gauche", "À droite"]);
         crate::i18n::force_english(true);
         assert_eq!(tx("link.home.connect"), "Connect");
+        // Les nôtres ne doublent pas le catalogue.
+        assert_eq!((tx("settings.value.reveil.1"), list("settings.value.reveil").len()), ("Not allowed", 2));
+        assert!(HERE.iter().all(|h| find(h.0).is_none()));
         assert!(missing().is_empty());
         assert_eq!(tx("link.rien"), "‹link.rien›");
         assert_eq!(missing(), ["link.rien"]);

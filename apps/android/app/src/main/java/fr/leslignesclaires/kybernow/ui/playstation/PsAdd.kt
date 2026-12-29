@@ -266,7 +266,7 @@ private fun Consoles(block: HomeBlock?, ps: PlayStations, setStep: (PsStep) -> U
         var gone by remember { mutableStateOf("") }
         removing?.let { a -> val n = ps.store.consolesOf(a.id).size; val who = accountName(a); gone = if (n == 0) stringResource(R.string.ps_remove_account_none, who) else if (n == 1) stringResource(R.string.ps_remove_account_one, who) else stringResource(R.string.ps_remove_account_many, who, n) }
         Dialog(removing != null, gone, { removing = null }, form, lead = stringResource(R.string.ps_remove_account_body), bottom = low, acts = listOf(
-            JourneyAct(t.games("accounts.remove"), Kind.Outline) { removing?.let { ps.store.removeAccount(it.id) }; removing = null }, JourneyAct(t.games("common.cancel"), safe = true) { removing = null },
+            JourneyAct(t.games("accounts.remove"), Kind.Outline) { removing?.let { ps.store.removeAccount(it.id) }; removing = null }, JourneyAct(t.games("common.cancel"), first = true) { removing = null },
         ))
     }
 }
