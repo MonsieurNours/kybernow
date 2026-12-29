@@ -514,7 +514,7 @@
     "offered": "Proposé",
     "notOffered": "Pas proposé",
     "aPictureFormatWithAlmost": "Un format d’image presque sans délai, qui demande cinq à dix fois plus de débit que HEVC. L’app le prend seule quand votre appareil est relié par câble.",
-    "thisComputersGraphicsCardDoesnt": "La carte graphique de cet ordinateur ne le permet pas : il lui faut Vulkan 1.3. HEVC et H.264 marchent normalement.",
+    "thisComputersGraphicsCardDoesnt": "La carte graphique de cet ordinateur, ou son pilote, ne le permet pas : il lui faut Vulkan 1.3. HEVC et H.264 marchent normalement.",
     "virtualMicrophone": "Micro virtuel",
     "vbCableInstalled": "VB-CABLE installé",
     "notInstalled": "Pas installé",

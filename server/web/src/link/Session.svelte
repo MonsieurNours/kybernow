@@ -150,7 +150,7 @@
   setLive(s)
   $effect(() => {
     const now = shown && !s.guest?.switching ? 'live' : s.phase === 'ended' ? 'ended' : 'connecting'
-    untrack(() => (now === 'live' ? dive() : now === 'ended' ? leave() : connecting()))
+    untrack(() => (now === 'live' ? dive() : now === 'ended' ? leave(s.failed) : connecting()))
   })
 
   /** La barre dit elle-même quand elle s'ouvre, se ferme ou change de panneau. */

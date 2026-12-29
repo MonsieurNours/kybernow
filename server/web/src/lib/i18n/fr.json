@@ -158,6 +158,10 @@
     "error": "Erreur {status}",
     "unreachable": "La Station ne répond pas. Nouvel essai dans un instant…",
     "language": "Langue",
+    "sounds": "Sons de l'interface",
+    "soundsHelp": "Vous pouvez les couper à tout moment.",
+    "general": "Général",
+    "soundsAdmin": "Deux coups quand quelqu'un demande l'accès, si personne n'est en session. Pour ce navigateur.",
     "langAuto": "Auto",
     "langFr": "Français",
     "langEn": "English"
@@ -397,7 +401,7 @@
       "pyrowaveNo": {
         "station": "{name} ne propose pas PyroWave.",
         "off": "PyroWave est coupé sur {name} : Admin, Dépannage, « Réglages avancés ».",
-        "card": "La carte graphique de {name} ne convient pas à PyroWave.",
+        "card": "La carte graphique de {name}, ou son pilote Vulkan, ne convient pas à PyroWave.",
         "tool": "{name} n'a pas pu vérifier sa carte graphique pour PyroWave. Réinstallez ou mettez à jour sa Station.",
         "probing": "Vérification de PyroWave dans ce navigateur…",
         "file": "Le décodeur PyroWave ne s'est pas chargé. Rechargez la page.",

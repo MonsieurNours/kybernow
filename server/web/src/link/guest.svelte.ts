@@ -67,7 +67,7 @@ export class GuestSession {
     // Station injoignable, ou passagèrement sans clé (503) : le signe suivant le dira.
     if (r.status !== 200 || !r.data) return
     const beat = r.data as GuestBeat
-    if (beat.end === 'idle') return s.fail(SessionIdle.endText('guest', r.data.idle))
+    if (beat.end === 'idle') return s.fail(SessionIdle.endText('guest', r.data.idle), '', false)
     if (beat.end) return this.endedByHost(beat.end)
     s.recording.applyBeat(beat.recording)
     if (beat.role && beat.role !== this.role) this.changeRole(beat.role)
@@ -101,7 +101,7 @@ export class GuestSession {
 
   /** La Station dit pourquoi l'invité est sorti : l'hôte a arrêté le partage ou l'a retiré. */
   private endedByHost(end: 'stopped' | 'removed') {
-    this.s.fail(t(end === 'removed' ? 'share.guest.removed' : 'share.guest.stopped', { host: this.start.join.host }))
+    this.s.fail(t(end === 'removed' ? 'share.guest.removed' : 'share.guest.stopped', { host: this.start.join.host }), '', false)
   }
 
   /** Un signe de vie tout de suite, sans attendre le Worker : le jeton renouvelé et l'image. */

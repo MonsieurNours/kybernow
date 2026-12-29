@@ -390,6 +390,11 @@ fn with_indicator(tray: &TrayIcon, change: impl FnOnce(&mut libappindicator::App
 // ---------------------------------------------------------------------------
 // Notifications (org.freedesktop.Notifications, par notify-send)
 
+/// Le son d'une demande, posé par le paquet (`<dossier>/sounds`, à côté de `bin`).
+fn knock_file() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.parent()?.join("sounds/knock.wav")).filter(|p| p.is_file())
+}
+
 /// Le numéro que le bureau a donné à chaque avis montré, pour le retirer.
 type Shown = Arc<Mutex<HashMap<String, String>>>;
 
@@ -413,6 +418,11 @@ impl Toasts {
         let text = |k: &str| notice[k].as_str().unwrap_or_default().to_owned();
         let mut command = Command::new("notify-send");
         command.args(["--app-name", TITLE, "--icon", "fr.leslignesclaires.kybernow.station", "--print-id", "--action=default="]);
+        // « Toc toc » pour une demande, sinon rien (docs/sons.md) ; le bureau respecte « Ne pas déranger ».
+        match knock_file().filter(|_| notice["knock"] == true) {
+            Some(sound) => command.arg(format!("--hint=string:sound-file:{}", sound.display())),
+            None => command.arg("--hint=boolean:suppress-sound:true"),
+        };
         for (i, b) in buttons.iter().enumerate() {
             command.arg(format!("--action={i}={}", b["text"].as_str().unwrap_or_default()));
         }

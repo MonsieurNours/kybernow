@@ -18,6 +18,7 @@ if [ "${1:-}" = "--resources" ]; then
     cp "$ROOT/brand/v3/fonts/web/Archivo-wdth-wght.woff2" "$OUT/panel/archivo.woff2"
     cp "$ROOT/brand/v3/fonts/web/MartianMono-wdth-wght.woff2" "$OUT/panel/martian.woff2"
     cp "$ROOT"/brand/v3/produits/icones-systeme/mac/modeles/station-*.png "$OUT/icons/"
+    cp "$ROOT/brand/v3/produits/sons/knock.wav" "$OUT/"
     exit 0
 fi
 

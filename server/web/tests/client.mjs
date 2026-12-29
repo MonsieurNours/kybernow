@@ -379,6 +379,39 @@ const essais = {
     for (const y of [300, 1]) await p.d('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y, pointerType: 'pen' })
     await jusqua(() => document.querySelector('.ks-barre'), 'barre au survol du stylet')
   },
+  'sons : Passage à l’ouverture, Retour à la fin, Accroc pour une panne ; coupés, rien ne part': async () => {
+    // Reconnus à leur durée (docs/sons.md) : le navigateur les a vraiment décodés.
+    const joues = () => js(() => window.joues)
+    const ecoute = () => js(() => { window.joues = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { joues.push({ 1040: 'pass', 920: 'back', 380: 'knock', 660: 'key', 300: 'clap', 520: 'snag' }[Math.round(this.buffer.duration * 1000)] ?? this.buffer.duration); return start.apply(this, a) } })
+    const entre_ = async () => {
+      await clique('Se connecter')
+      await jusqua(() => document.querySelector('.kn.room.gone'), 'session', 30_000)
+      await pause(700)
+    }
+    await ouvre()
+    await texte('Se connecter')
+    await ecoute()
+    await entre_()
+    assert.deepEqual(await joues(), ['pass'])
+    await accord('d', 'KeyD')
+    await texte('Se connecter')
+    assert.deepEqual(await joues(), ['pass', 'back'])
+    await entre_()
+    await js(() => __stub.cb('stopped', { reason: 'essai' }))
+    await texte('Session terminée')
+    assert.deepEqual(await joues(), ['pass', 'back', 'pass', 'snag'])
+    // Coupés dans les réglages, puis gardés d'une visite à l'autre.
+    await clique('Revenir à l’accueil')
+    await clique('Réglages')
+    await clique('Tous les réglages')
+    await jusqua(() => document.querySelector('[aria-label="Sons de l\u2019interface"],[aria-label="Sons de l\'interface"]'), 'réglage')
+    await js(() => document.querySelector('[aria-label="Sons de l\u2019interface"],[aria-label="Sons de l\'interface"]').click())
+    await p.va(url)
+    await texte('Se connecter')
+    await ecoute()
+    await entre_()
+    assert.deepEqual(await joues(), [])
+  },
   'mouvement réduit : l’image vient en 220 ms, sans ouverture': async () => {
     const vus = await entre({}, [{ name: 'prefers-reduced-motion', value: 'reduce' }])
     assert.ok(!vus.some((v) => v.perce), 'le bloc s’ouvre')

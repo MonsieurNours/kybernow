@@ -42,6 +42,7 @@ Les commandes sont celles de toutes les pages ([apps/cristal](../apps/cristal/RE
 - **Nouveau au clavier** : `B` ouvre la barre, `/` la liste des raccourcis (après Ctrl + Alt + Maj). Ouverte au clavier, la barre prend le focus : Tab, flèches et Échap restent à la page.
 - **La manette conduit la barre** : L1 + R1 + Start + Select, tenues 250 ms, l'ouvrent et la ferment ; croix ou stick gauche pour aller, A choisir, B remonter. Pendant ce temps, et jusqu'à ce que ses touches soient relâchées, le jeu voit une manette au repos.
 - **Une question au centre prend le clavier, la souris et la manette** : rien ne part à l'ordinateur tant qu'elle attend. « La connexion est coupée » propose « Réessayer » (un invité ou un ami, lui, revient par son code).
+- **Les sons de l'interface** ([sons.md](sons.md)) : Passage, Retour, Toc toc, Clé, Clap et Accroc, allumés d'office, muets avant le premier clic. « Sons de l'interface » est dans « Tous les réglages », sous « Général », et vaut pour ce navigateur, Admin compris.
 - **Le stylet est une souris** : ni pression ni inclinaison dans le navigateur (voir [stylet.md](stylet.md)).
 - **Aucun travail en plus pendant l'image** : barre fermée, rien n'est redessiné ; les mesures ne montent à l'écran que si la barre est ouverte ou les chiffres épinglés.
 
