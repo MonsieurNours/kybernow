@@ -453,4 +453,19 @@ class LendTest {
         org.junit.Assert.assertEquals(LendDuration.OPEN, of("""{"proposed_duration":null}"""))
         org.junit.Assert.assertEquals(LendDuration.TWO_HOURS, of("""{"proposed_duration":10800}"""))
     }
+
+    /** Le lien d'un prêt se vérifie comme les autres. */
+    @org.junit.Test
+    fun un_lien_de_pret_se_verifie_comme_les_autres() {
+        val (a, b) = "sha256:aa" to "sha256:bb"
+        fun check(said: String?, seen: String?, known: String? = null, sure: Boolean = false, relay: Boolean = false) = fr.leslignesclaires.kybernow.core.friendCheck(said, seen, known, sure, relay)
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(a, a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(null, a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, check(a, b))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, check(b, null, known = a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure(a), check(null, null, known = a))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure(a), check(a, null, sure = true))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Silent, check(a, null))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(a, null, relay = true))
+    }
 }

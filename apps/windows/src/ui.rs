@@ -5064,6 +5064,7 @@ pub fn run(args: Vec<String>) {
             share::copy_text,
             lend::lend_friends,
             lend::lend_invite,
+            lend::lend_look,
             lend::lend_add,
             lend::lend_remove,
             lend::lend_borrow,

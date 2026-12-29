@@ -989,6 +989,10 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
     if (invitationFlag === 'illisible') throw t('mock.lend_link')
     return { login: 'lea', host: invitationFlag === 'ancien' ? null : 'Matthieu', relay: true }
   },
+  lend_look: async () => {
+    await sleep(300)
+    return { kind: 'compare', fingerprint: 'sha256:3e910a7cb25f48d13e910a7cb25f48d1', computer: 'PC-SALON' }
+  },
   lend_add: async (a) => {
     await sleep(700)
     if (a.password === 'faux') throw t('mock.lend_bad_credentials')

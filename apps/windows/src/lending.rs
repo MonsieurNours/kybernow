@@ -166,6 +166,39 @@ pub fn other_computer(friends: &[Friend], f: &Friend) -> Option<String> {
         .map(|o| o.owner_name().to_string())
 }
 
+/// L'empreinte déjà gardée pour cet ordinateur et ce compte.
+pub fn known_fingerprint(friends: &[Friend], f: &Friend) -> Option<String> {
+    friends.iter().find(|o| same_friend(o, f)).and_then(|o| o.fingerprint.clone())
+}
+
+/// Ce qu'un lien d'invitation demande avant de s'ajouter. Il remplit seulement : son empreinte se compare comme les
+/// autres, sauf celle d'un ordinateur déjà connu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkCheck {
+    /// Déjà connu, avec cette empreinte.
+    Known(String),
+    /// À comparer à l'œil.
+    Compare(String),
+    /// Une autre que celle du lien.
+    Wrong,
+    /// Rien ne répond.
+    Silent,
+}
+
+/// `seen` : l'empreinte vue d'ici. Hors de portée, un lien qui passe par le relais (`relay`) : à comparer, celle que le
+/// relais exigera.
+pub fn check_link(known: Option<&str>, said: Option<&str>, seen: Option<&str>, relay: bool) -> LinkCheck {
+    if let Some(k) = known {
+        return LinkCheck::Known(k.into());
+    }
+    match (said, seen) {
+        (Some(a), Some(b)) if !a.eq_ignore_ascii_case(b) => LinkCheck::Wrong,
+        (_, Some(b)) => LinkCheck::Compare(b.into()),
+        (Some(a), None) if relay => LinkCheck::Compare(a.into()),
+        _ => LinkCheck::Silent,
+    }
+}
+
 /// Ajoute ou remplace (même Station, même compte : même adresse, même port, même
 /// identifiant) ; rend l'identifiant gardé. Le prénom et le nom déjà appris restent
 /// tant que le nouvel ajout ne les dit pas.
@@ -926,5 +959,15 @@ mod tests {
         }
         assert_eq!((parse_steam("host"), parse_steam("friend"), parse_steam("?")), (LendSteam::Host, LendSteam::Friend, LendSteam::Friend));
         assert_eq!(steam_code(LendSteam::Host), "host");
+    }
+
+    #[test]
+    fn a_lend_link_is_checked_like_any_other() {
+        assert_eq!(check_link(None, Some("sha256:aa"), Some("SHA256:AA"), false), LinkCheck::Compare("SHA256:AA".into()));
+        assert_eq!(check_link(None, None, Some("sha256:aa"), false), LinkCheck::Compare("sha256:aa".into()));
+        assert_eq!(check_link(None, Some("sha256:aa"), Some("sha256:bb"), true), LinkCheck::Wrong);
+        assert_eq!(check_link(None, Some("sha256:aa"), None, false), LinkCheck::Silent);
+        assert_eq!(check_link(None, Some("sha256:aa"), None, true), LinkCheck::Compare("sha256:aa".into()));
+        assert_eq!(check_link(Some("sha256:aa"), Some("sha256:aa"), None, false), LinkCheck::Known("sha256:aa".into()));
     }
 }

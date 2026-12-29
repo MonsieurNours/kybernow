@@ -132,9 +132,9 @@
     const c = await run(() => invoke<Candidate>('parse_link', { link: link.trim() }))
     if (c === null) return
     if (!c) return void (error = f('scan.thisLinkIsntCompleteCopy'))
-    candidate = c
-    // Le lien vient d'Admin, empreinte comprise : rien à comparer, le code suffit.
-    void askCode()
+    // Collé ou ouvert, un lien remplit seulement l'adresse : l'empreinte se compare ensuite, celle vue d'ici.
+    host = `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`
+    go('address')
   }
   async function paste() {
     link = (await navigator.clipboard.readText().catch(() => '')).trim() || link
@@ -169,7 +169,7 @@
     } else done(id)
   }
   async function withFriend() {
-    const id = await run(() => invoke<string>('lend_add', { link: null, candidate, login: user, password, remember }))
+    const id = await run(() => invoke<string>('lend_add', { link: null, candidate, compared: null, login: user, password, remember }))
     if (id) onfriend(id)
   }
 

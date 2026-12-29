@@ -300,6 +300,28 @@ enum class LendAvailable {
  * Station, l'identifiant de l'ami, le prénom de l'hôte ([name] : « {hôte} vous prête son ordinateur. » dès l'ouverture ;
  * nul pour un lien d'avant) et, hors de chez soi, la route par le relais ([route], `{server, station, admin_fp}`).
  */
+/** Que faire de l'empreinte d'un ordinateur d'ami avant d'envoyer son mot de passe. */
+sealed class FriendCheck {
+    /** Déjà connue, comparée, annoncée par le réseau ou lue sur un QR code. */
+    data class Sure(val fingerprint: String) : FriendCheck()
+    data class Compare(val fingerprint: String) : FriendCheck()
+    /** Une autre que celle connue, ou que celle du lien. */
+    data object Changed : FriendCheck()
+    data object Silent : FriendCheck()
+}
+
+/**
+ * [said] : ce que dit le lien ; [seen] : ce que la Station présente ; [known] : celle déjà gardée pour cet ordinateur ;
+ * [relay] : hors de portée, le relais exigera celle du lien, à comparer aussi.
+ */
+fun friendCheck(said: String?, seen: String?, known: String?, sure: Boolean, relay: Boolean): FriendCheck {
+    val link = said?.takeIf { it.isNotBlank() }
+    known?.takeIf { it.isNotBlank() }?.let { return if (link == null || Core.sameFingerprint(it, link)) FriendCheck.Sure(it) else FriendCheck.Changed }
+    if (sure && link != null) return FriendCheck.Sure(link)
+    if (link != null && !seen.isNullOrBlank() && !Core.sameFingerprint(link, seen)) return FriendCheck.Changed
+    return (seen?.takeIf { it.isNotBlank() } ?: link.takeIf { relay })?.let { FriendCheck.Compare(it) } ?: FriendCheck.Silent
+}
+
 data class LendInvite(val target: ShareTarget, val login: String, val relay: String? = null, val sid: String? = null, val route: String? = null, val name: String? = null) {
     companion object {
         fun parse(o: JSONObject): LendInvite? {

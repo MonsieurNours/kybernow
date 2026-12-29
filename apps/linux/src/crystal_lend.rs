@@ -686,7 +686,10 @@ mod tests {
             t.run(500.0);
             assert_eq!(view(&t), Some(View::Password));
             write(&mut t, "mdp", "secret");
-            assert!(matches!(&t.choose("[data-a=mdpok]")[..], [Action::FriendAdd { address, editing: None, .. }] if address == "192.0.2.40"));
+            assert_eq!(t.choose("[data-a=mdpok]"), vec![Action::FriendProbe { address: "192.0.2.40".into(), port: 9443 }], "le lien se vérifie comme les autres");
+            t.app.friend_probed("192.0.2.40".into(), 9443, Some("AA:40".into()));
+            t.run(900.0);
+            assert!(matches!(&t.choose("[data-v=a8]")[..], [Action::FriendAdd { address, editing: None, .. }] if address == "192.0.2.40"));
             // Une invitation : son mot de passe, puis retour au code.
             t.app.friend.busy = false;
             t.app.activate(Target::JoinCard);
