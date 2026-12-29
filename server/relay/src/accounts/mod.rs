@@ -404,6 +404,8 @@ pub enum SsoRefusal {
     Code(i64),
     /// …ou depuis le compte ouvert avec sa passkey.
     Passkey,
+    /// Son mot de passe a été refait par e-mail : sa passkey d'avant doit d'abord servir une fois.
+    Awaited,
     Failed(anyhow::Error),
 }
 
@@ -536,6 +538,11 @@ impl Accounts {
                 // n'ôte pas la protection du compte. Dans les domaines d'un fournisseur obligatoire (`only`),
                 // il fait foi comme avec `strict` : c'est la seule entrée de ces comptes.
                 if !provider.cfg.strict && !provider.forbids_password(&email) {
+                    // D'abord : ce qu'il reste au compte, ou ce qui s'y est ajouté depuis, ne remplace pas la
+                    // passkey attendue.
+                    if db.passkey_awaited(a.id).map_err(SsoRefusal::Failed)? {
+                        return Err(SsoRefusal::Awaited);
+                    }
                     if db.has_codes(a.id).map_err(SsoRefusal::Failed)? {
                         return Err(SsoRefusal::Code(a.id));
                     }
