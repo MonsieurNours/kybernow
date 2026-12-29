@@ -148,6 +148,7 @@ impl Window {
             self.surface = blank(screen);
             self.screen = screen;
             self.drawn = false;
+            self.rough.clear();
             self.html.clear();
         }
     }
