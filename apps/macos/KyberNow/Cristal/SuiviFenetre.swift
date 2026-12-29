@@ -40,6 +40,13 @@ final class WindowFollower {
     deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
 }
 
+/// L'heure et l'attente des avis.
+@MainActor
+final class FollowClock {
+    var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    var rest: () async -> Void = { try? await Task.sleep(for: .milliseconds(500)) }
+}
+
 /// Ce que le cœur propose ou demande, tant que la fenêtre garde cette taille.
 struct FollowShown: Equatable {
     enum Kind { case offer, question }
@@ -114,16 +121,16 @@ extension SessionController {
         updateCompositing()
         guard let shown, shown.notice else { return }
         Self.announce((shown.kind == .question ? Ecran.session("taille.matchTheDisplayToThis") + " " : "") + shown.text)
-        followHide = Task { [weak self] in
+        followHide = Task { [weak self, followClock] in
             // Seulement le temps où on le voit : une demande d'invité passe devant,
             // et la manette ou un panneau ouvert laissent le temps de choisir.
             var left = shown.kind == .question ? FollowShown.questionTime : FollowShown.offerTime
             // Le temps vraiment passé : un Mac chargé dort plus d'une demi-seconde.
-            var last = ProcessInfo.processInfo.systemUptime
+            var last = followClock.now()
             while left > 0 {
-                try? await Task.sleep(for: .milliseconds(500))
+                await followClock.rest()
                 guard !Task.isCancelled, let self else { return }
-                let now = ProcessInfo.processInfo.systemUptime
+                let now = followClock.now()
                 if followSeen { left -= now - last }
                 last = now
             }

@@ -161,7 +161,9 @@ final class SessionController: NSObject, ObservableObject {
     var followRoom: (width: Int, height: Int, scale: Int)?
     @Published var followShown: FollowShown?
     var followRect: CGRect = .zero
-    let followGate = ListGate()
+    /// L'heure des avis de « Comme la fenêtre » ; simulée dans les essais.
+    let followClock = FollowClock()
+    private(set) lazy var followGate = ListGate { [followClock] in followClock.now() }
     var followHide: Task<Void, Never>?
     /// La session s'est fermée faute d'activité : la raison, et « Revenir ».
     private(set) var idleEnded: IdleEnd?
