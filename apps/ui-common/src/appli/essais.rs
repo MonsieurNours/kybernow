@@ -255,3 +255,29 @@ fn l_ouverture_part_du_bloc_eteint_et_n_arrete_personne() {
     b.wait(20.0);
     assert!(b.there("[data-id=connect]") || b.ui.mode == Mode::Connecting);
 }
+
+/// À la télé, un champ se remplit à la croix ; Retour ferme le clavier sans rien changer.
+#[test]
+fn un_champ_se_tape_a_la_croix() {
+    use crate::vues::parcours::{Form, View};
+    let mut b = Try::new(Place::Tv);
+    b.ui.show_step(View::A5, Form::default(), false);
+    b.wait(900.0);
+    b.key(Key::Enter);
+    b.wait(300.0);
+    assert!(b.there(".sf.kb"), "OK sur le champ ouvre le clavier");
+    b.send(Event::Choose("[data-id=\"k-1\"]".into()));
+    b.send(Event::Choose("[data-id=k_eff]".into()));
+    b.send(Event::Text("192.168.1.24".into()));
+    b.send(Event::Choose("[data-id=k_ok]".into()));
+    b.wait(300.0);
+    assert!(!b.there(".sf.kb"));
+    assert_eq!(b.ui.step_form().unwrap().address, "192.168.1.24");
+    assert!(b.orders().iter().any(|o| matches!(o, Order::Typed("adr"))));
+    b.key(Key::Enter);
+    b.wait(100.0);
+    b.send(Event::Text("9".into()));
+    b.key(Key::Escape);
+    b.wait(300.0);
+    assert_eq!(b.ui.step_form().unwrap().address, "192.168.1.24");
+}

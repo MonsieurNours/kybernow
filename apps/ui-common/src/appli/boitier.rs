@@ -289,15 +289,12 @@ if let Some((h, t)) = &c.ghost {
 
     fn case_type(&mut self, ch: char) {
         let Some(k) = self.case.as_mut().and_then(|c| c.keyboard.as_mut()) else { return };
-        if k.digits && !ch.is_ascii_digit() || k.max > 0 && k.text.chars().count() >= k.max { return }
-        k.text.push(ch);
-        k.wrong = false;
+        k.put(ch);
         self.sound("notch");
     }
     fn case_erase(&mut self) {
         let Some(k) = self.case.as_mut().and_then(|c| c.keyboard.as_mut()) else { return };
-        k.text.pop();
-        k.wrong = false;
+        k.erase();
         self.sound("notch");
     }
     fn case_typed(&mut self) {
@@ -383,18 +380,7 @@ if let Some((h, t)) = &c.ghost {
         self.case_land(n, win);
         let Some(c) = &mut self.case else { return };
         if let Some(k) = &mut c.keyboard {
-            match id.as_str() {
-                "k_eff" => self.case_erase(),
-                "k_esp" => self.case_type(' '),
-                "k_maj" => k.upper = !k.upper,
-                "k_num" => k.symbols = !k.symbols,
-                "k_voir" => k.hidden = !k.hidden,
-                "k_ok" => self.case_typed(),
-                id => if let Some(ch) = id.strip_prefix("k-").and_then(|s| s.chars().next()) {
-                    let up = std::mem::take(&mut k.upper);
-                    for ch in if up { ch.to_uppercase().collect::<Vec<_>>() } else { vec![ch] } { self.case_type(ch) }
-                },
-            }
+            if k.press(&id) == super::clavier::Press::Done { self.case_typed() } else { self.sound("notch") }
             return;
         }
         if let Some(k) = c.sure {
