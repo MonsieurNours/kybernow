@@ -514,8 +514,8 @@ fn machine(c: &Value, d: &Value, list: usize) -> Machine {
         profile: Some(list.min(1)),
         thumb: Some(img(&format!("v-{}", s("image")))),
         picture: Some(img(&s("image"))),
-        waker: None,
         titles: Titles::Ready(titles),
+        ..Machine::default()
     }
 }
 

@@ -1,0 +1,762 @@
+//! Les écrans de la 0.90 dans l'app : l'accueil, la connexion et ses étapes, les échecs et la fin (docs/link-ui.md). Ils
+//! sont communs à Linux et à LG (`kybernow_ui::appli`) ; ici, seulement le passage entre eux et l'app : ce qu'elle sait
+//! devient [`World`], ce que l'écran demande devient les mêmes actions qu'avant. Rien de l'appareil : la fenêtre, les
+//! événements et le bloc sont dans `device::crystal`.
+
+use std::collections::HashMap;
+use std::time::Instant;
+
+use kybernow_rules::steps::Stage;
+use kybernow_ui::appli::{Entry, Machine, Mode, Order, Titles, Ui, World};
+use kybernow_ui::cristal::set_picture;
+use kybernow_ui::textes::{tx, txv};
+use kybernow_ui::vues::accueil::{Banner, Command, State, Title};
+use kybernow_ui::vues::parcours::{Form, View};
+use kybernow_ui::vues::{Place, Tint};
+
+use crate::app::{Action, App, HostError, Layout, LendState, Online, Phase, Screen, Section, SessionId, SessionUi, Target};
+use crate::i18n::tr;
+use crate::model::{Borrowed, Host, Profile, PsConsole};
+use crate::station_offer::HomeBanner;
+
+/// L'image de l'ordinateur, telle que les écrans la nomment.
+fn picture_name(id: &str) -> String {
+    format!("vue:{id}")
+}
+
+pub struct Crystal {
+    pub ui: Ui,
+    /// La session que cette fenêtre montre ou montrait.
+    session: Option<SessionId>,
+    /// Ce que l'échec affiché dit, pour ne le remplacer que s'il change.
+    told: Option<String>,
+    /// La connexion est demandée ; la session n'existe pas encore.
+    asked: bool,
+    toast: Option<Instant>,
+    /// Les images déjà données, par ordinateur : où elles étaient en mémoire.
+    given: HashMap<String, usize>,
+    world: String,
+}
+
+/// Le nouvel écran a-t-il de quoi montrer ce que l'app montre ? Le reste garde son dessin en attendant sa refonte.
+pub fn owns(app: &App, session: Option<&SessionUi>) -> bool {
+    match session {
+        Some(s) => s.console.is_none() && (matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages) && s.opened_at.is_none() || matches!(s.phase, Phase::Ended { error: Some(_) })),
+        None => app.screen == Screen::Home,
+    }
+}
+
+/// Une fenêtre de l'ancien dessin est ouverte par-dessus l'accueil : elle prend les gestes.
+pub fn covered(app: &App) -> bool {
+    app.confirm.is_some() || app.station_notice.is_some() || app.welcome.away.is_some() || app.autotest.is_some()
+}
+
+fn place(layout: Layout) -> Place {
+    match layout {
+        Layout::Desktop => Place::Desk,
+        Layout::Handheld => Place::Deck,
+        Layout::Tv => Place::Tv,
+    }
+}
+
+fn command(act: &'static str, label: impl Into<String>, main: bool) -> Command {
+    Command { act, label: label.into(), icon: "", main, off: false }
+}
+
+/// Deux ordinateurs voisins ne se ressemblent pas : la teinte vient de leur empreinte.
+fn tint(fingerprint: Option<&str>, id: &str) -> Tint {
+    let n = fingerprint.unwrap_or(id).bytes().fold(0u32, |a, b| a.wrapping_mul(31).wrapping_add(b as u32));
+    if n % 2 == 0 { Tint::Spectre } else { Tint::Glacier }
+}
+
+fn profile_index(p: Profile) -> Option<usize> {
+    [Profile::Jeu, Profile::Bureau, Profile::Max, Profile::Auto].iter().position(|x| *x == p)
+}
+
+fn titles(app: &App, h: &Host) -> Titles {
+    use crate::titles::Shown;
+    match app.shelves.get(&h.id).copied().unwrap_or_default() {
+        Shown::Hidden => Titles::Hidden,
+        Shown::Reading => Titles::Reading,
+        Shown::Empty => Titles::Empty,
+        Shown::Ready => Titles::Ready(
+            app.titles
+                .get(&h.id)
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .map(|(rank, t)| Entry {
+                    title: Title { id: t.id.clone(), name: t.name.clone(), source: t.source_name.clone(), app: !t.game, favourite: t.favourite, cover: t.image.clone(), initials: t.initials.clone(), tone: t.tone, when: t.when.clone() },
+                    source: t.source.clone(),
+                    big: None,
+                    opened: t.opened,
+                    rank,
+                })
+                .collect(),
+        ),
+    }
+}
+
+fn station_banner(app: &App, h: &Host) -> Option<Banner> {
+    let t = |k: &str, v: &[(&str, &str)]| txv(&format!("link.start.update.{k}"), v);
+    let later = command("plustard", tx("link.home.update.later"), false);
+    let b = |kind: &'static str, title: String, text: String, acts: Vec<Command>| Some(Banner { kind, title, text, acts });
+    match app.home_banner(&h.id) {
+        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("aboutAMinute", &[]), vec![command("majstation", tx("link.home.update.action"), true), later]),
+        Some(HomeBanner::Setup(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("itInstallsOnTheComputer", &[]), vec![later]),
+        Some(HomeBanner::Away(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("itCantBeInstalledWhile", &[]), vec![later]),
+        Some(HomeBanner::Busy) => b("cours", t("updatingTheStation", &[]), t("willBeBackInAbout", &[("n", &h.name)]), Vec::new()),
+        Some(HomeBanner::Failed(m)) => b("echec", t("theUpdateDidntGoThrough", &[]), m, vec![command("majstation", tx("link.home.retry"), true)]),
+        None if app.paired_banner(&h.id) => b("compte", tx("link.start.accountHint.findItAwayFromHomeAnd").into(), String::new(), vec![command("comptebandeau", app.connect_label(), true), command("comptetard", tx("link.start.common.later"), false)]),
+        None => None,
+    }
+}
+
+fn host(app: &App, h: &Host) -> Machine {
+    let live = app.live.get(&h.id);
+    let online = live.map(|l| l.online).unwrap_or_default();
+    let error = live.and_then(|l| l.error);
+    let lent = live.and_then(|l| l.lend_view.as_ref()).filter(|v| v.lent());
+    let session = app.session_of_host(&h.id);
+    let state = match (lent, online) {
+        (Some(v), _) => {
+            let line = v.lent_line().unwrap_or_default();
+            State::Lent(v.taking_back(crate::model::now_secs()).map_or(line.clone(), |t| format!("{line} · {t}")))
+        }
+        (None, Online::Online) => State::Online,
+        (None, Online::Away) => State::Away,
+        (None, Online::Offline) => State::Offline,
+        (None, Online::Unknown) => State::Searching,
+    };
+    let computer = || command("reglages", tx("link.home.computer"), false);
+    let mut commands = Vec::new();
+    if let Some(v) = lent {
+        if v.taking_back(crate::model::now_secs()).is_some() {
+            commands = vec![command("reprendretout", tr("Reprendre tout de suite", "Take back now"), true), computer()];
+        }
+    } else if session.is_some() {
+        commands = vec![command("afficher", tx("link.home.showSession"), true), computer()];
+    } else if online == Online::Offline && !h.can_wake() {
+        commands = vec![Command { icon: "update", ..command("sonder", tx("link.home.retry"), true) }, computer()];
+    } else if online != Online::Offline && app.host_watch_only(&h.id) {
+        commands = vec![Command { off: app.watch_waiting(&h.id), ..command("regarder", crate::app::watch_word(), true) }, computer()];
+    } else if online != Online::Offline && app.watch_in_menu(&h.id) {
+        commands = vec![command("connecter", tx("link.home.connect"), true), Command { off: app.watch_waiting(&h.id), ..command("regarder", crate::app::watch_word(), false) }, computer()];
+    }
+    let keeps_profiles = commands.iter().any(|c| c.act == "connecter" || c.act == "afficher");
+    let picture = app.images.contains_key(&h.id).then(|| picture_name(&h.id));
+    let os = [h.os.as_deref(), app.origin(&h.id)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+    Machine {
+        id: h.id.clone(),
+        name: h.name.clone(),
+        os,
+        display: crate::ui::home::display_line(app, h),
+        tint: tint(h.fingerprint.as_deref(), &h.id),
+        state,
+        profile: (!h.settings.custom()).then(|| profile_index(h.settings.profile)).flatten(),
+        thumb: picture.clone(),
+        picture,
+        titles: titles(app, h),
+        commands,
+        keeps_profiles,
+        problem: error.filter(|_| lent.is_none()).map(|e| e.text().to_string()),
+        banner: station_banner(app, h),
+        ..Machine::default()
+    }
+}
+
+fn borrowed(app: &App, b: &Borrowed) -> Machine {
+    let live = app.lend_live.get(&b.id);
+    let state = live.and_then(|l| l.state);
+    let busy = app.borrow.busy && app.borrow.id == b.id;
+    let label = |s: LendState| s.label().to_string();
+    let mut commands = vec![Command { off: busy || !state.is_none_or(LendState::borrowable), ..command("emprunter", crate::ui::home::borrow_label(app, b), true) }];
+    commands.push(if busy && app.borrow.waiting { command("annuleremprunt", tr("Annuler", "Cancel"), false) } else { command("retirer", tr("Retirer cet ordinateur", "Remove this computer"), false) });
+    let display = if busy {
+        if app.borrow.waiting { crate::app::waiting_for(&b.host) } else { format!("{}…", tr("Préparation de l'ordinateur", "Preparing the computer")) }
+    } else {
+        live.and_then(|l| l.slot).map(|s| s.text()).unwrap_or_default()
+    };
+    Machine {
+        id: b.id.clone(),
+        name: b.title(),
+        os: b.computer.clone(),
+        display,
+        tint: tint(b.fingerprint.as_deref(), &b.id),
+        state: match state {
+            Some(LendState::Offline) => State::Offline,
+            Some(s) if s.borrowable() => State::Known(label(s)),
+            Some(s) => State::Trouble(label(s)),
+            None => State::Searching,
+        },
+        commands,
+        problem: app.borrow.message.clone().filter(|_| app.borrow.id == b.id && !busy),
+        ..Machine::default()
+    }
+}
+
+fn console(app: &App, c: &PsConsole) -> Machine {
+    use crate::ps::PsState;
+    let live = app.ps_live(&c.host_id);
+    let (_, label, _) = app.ps_main_action(c);
+    let mut commands = vec![Command { off: live.waking.is_some(), ..command("jouer", label, true) }];
+    let (account, many) = app.ps_account_of(c);
+    if many {
+        commands.push(command("comptesuivant", account, false));
+    }
+    commands.push(command("consolereglages", tr("Réglages", "Settings"), false));
+    let game = live.running_app.as_ref().filter(|g| !g.is_empty());
+    Machine {
+        id: format!("{}{}", crate::ps::SELECTED, c.host_id),
+        name: c.name.clone(),
+        os: c.model.clone(),
+        display: game.cloned().unwrap_or_default(),
+        tint: tint(None, &c.host_id),
+        state: if live.waking.is_some() { State::Waking(None) } else if live.state == PsState::Offline { State::Offline } else { State::Known(live.state.label().to_string()) },
+        commands,
+        problem: app.ps.message.as_ref().filter(|(id, _)| id.eq_ignore_ascii_case(&c.host_id)).map(|(_, m)| m.clone()),
+        console: true,
+        ..Machine::default()
+    }
+}
+
+/// Ce que l'app sait, pour les nouveaux écrans.
+pub fn world(app: &App) -> World {
+    let mut machines: Vec<Machine> = app.store.hosts.iter().map(|h| host(app, h)).collect();
+    machines.extend(app.store.borrowed.iter().map(|b| borrowed(app, b)));
+    machines.extend(app.store.ps_consoles.iter().map(|c| console(app, c)));
+    // Ce qui répond sur le réseau et n'est pas encore à soi : sa tuile ouvre l'ajout.
+    let near = |id: String, name: &str, console: bool| Machine { id, name: name.into(), state: State::Known(tr("Sur le réseau", "On your network").into()), door: true, console, ..Machine::default() };
+    if !machines.is_empty() {
+        machines.extend(app.new_found().iter().enumerate().map(|(i, f)| near(format!("trouve:{i}"), &f.name, false)));
+        machines.extend(app.new_ps_found().iter().enumerate().map(|(i, f)| near(format!("console:{i}"), &f.name, true)));
+    }
+    let mut settings = Vec::new();
+    if app.selected().is_some() {
+        settings.extend([("computer", "profile", Section::Profile), ("computer", "picture", Section::Picture), ("computer", "sound", Section::Sound), ("computer", "controls", Section::Controls), ("computer", "network", Section::Network), ("computer", "station", Section::Station)].map(|(p, k, s)| (p, k, s.label())));
+    }
+    settings.extend(app.app_sections().iter().map(|s| ("settings", s.key(), s.label())));
+    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), recent: app.store.app.recent.clone(), settings }
+}
+
+/// Ce qui change l'accueil, en une ligne : sans changement, rien n'est refait.
+fn mark(w: &World) -> String {
+    format!("{w:?}")
+}
+
+fn stage(p: &Phase) -> Option<Stage> {
+    Some(match p {
+        Phase::Preparing => Stage::Preparing,
+        Phase::Connecting => Stage::Connecting,
+        Phase::FirstImages => Stage::FirstImages,
+        Phase::StationRestarting => Stage::Restarting,
+        _ => return None,
+    })
+}
+
+impl Crystal {
+    /// `size` : l'écran, en points.
+    pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
+        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, given: HashMap::new(), world: String::new() };
+        c.give_pictures(app);
+        let w = world(app);
+        c.world = mark(&w);
+        let at = app.store.selected.as_deref().and_then(|id| w.machines.iter().position(|m| m.id == id)).unwrap_or(0);
+        c.ui = Ui::starting_at(place(app.layout), size, w, at);
+        c.ui.reduced = app.reduce_motion;
+        c.ui.at(now);
+        c
+    }
+
+    fn give_pictures(&mut self, app: &App) {
+        for (id, p) in &app.images {
+            let at = p.data().as_ptr() as usize;
+            if self.given.insert(id.clone(), at) != Some(at) {
+                set_picture(&picture_name(id), Some(p.clone()));
+            }
+        }
+        self.given.retain(|id, _| {
+            let kept = app.images.contains_key(id);
+            if !kept {
+                set_picture(&picture_name(id), None);
+            }
+            kept
+        });
+    }
+
+    /// Met l'écran d'accord avec l'app. `session` : celle de cette fenêtre.
+    pub fn sync(&mut self, app: &App, session: Option<&SessionUi>, now: f64) {
+        self.ui.at(now);
+        self.ui.reduced = app.reduce_motion;
+        self.give_pictures(app);
+        let w = world(app);
+        let m = mark(&w);
+        if m != self.world {
+            self.world = m;
+            self.ui.set_world(w);
+        }
+        if let Some((text, at)) = &app.toast && self.toast != Some(*at) {
+            self.toast = Some(*at);
+            if at.elapsed().as_secs() < 4 {
+                self.ui.say("", text.clone());
+            }
+        }
+        // Le réveil demandé d'ici : l'app dit quand il a répondu, ou qu'elle n'attend plus.
+        if let Some(id) = self.ui.waking().map(str::to_string) {
+            let awake = app.live.get(&id).is_some_and(|l| matches!(l.online, Online::Online | Online::Away));
+            if awake || !app.is_waking(&id) {
+                self.ui.answered(awake);
+            }
+        }
+        match session {
+            Some(s) => self.follow(app, s),
+            None => self.home(app),
+        }
+        self.asked = false;
+    }
+
+    fn follow(&mut self, app: &App, s: &SessionUi) {
+        if let Phase::Ended { error: Some(e) } = &s.phase {
+            if self.told.as_ref() != Some(e) || self.session != Some(s.id) {
+                self.told = Some(e.clone());
+                self.session = Some(s.id);
+                let (v, f) = failure(app, s, e);
+                self.ui.failed(v, f);
+            }
+            return;
+        }
+        self.told = None;
+        if let Some(st) = stage(&s.phase).filter(|_| s.opened_at.is_none()) {
+            if self.ui.mode != Mode::Connecting || self.session.is_some_and(|id| id != s.id) {
+                self.ui.connecting_as(&s.host, &s.name);
+            }
+            self.session = Some(s.id);
+            self.ui.stage(st);
+        } else if matches!(s.phase, Phase::Streaming) {
+            self.session = Some(s.id);
+            self.ui.first_image();
+        }
+    }
+
+    fn home(&mut self, app: &App) {
+        self.told = None;
+        if self.session.take().is_some() {
+            // La fin voulue d'une session : le bloc se referme. Une annulation ou un échec : l'accueil, tout de suite.
+            if matches!(self.ui.mode, Mode::Session) { self.ui.session_over() } else { self.ui.go_home() }
+        } else if self.ui.mode == Mode::Connecting && !self.asked {
+            self.ui.go_home();
+        }
+        if let Some(id) = app.store.selected.as_deref() {
+            if self.ui.mode == Mode::Home { self.ui.select(id) }
+        }
+        // Aucun ordinateur : la page qui aide à en trouver un.
+        let empty = self.ui.world.machines.is_empty();
+        if empty && !matches!(self.ui.mode, Mode::Journey | Mode::Connecting | Mode::Session) || empty && matches!(self.ui.step(), Some(View::V0 | View::V1)) {
+            let near = app.new_found();
+            let v = if near.is_empty() { View::V0 } else { View::V1 };
+            if self.ui.step() != Some(v) {
+                self.ui.show_step(v, Form { name: near.first().map_or(String::new(), |f| f.name.clone()), account_relay: app.last_relay().unwrap_or("share.kybernow.app").to_string(), ..Form::default() }, false);
+            }
+        } else if !empty && self.ui.mode == Mode::Journey {
+            self.ui.leave_steps();
+        }
+    }
+
+    /// L'écran n'a plus rien à dessiner : la session a la place.
+    pub fn gone(&self) -> bool {
+        self.ui.mode == Mode::Session && matches!(self.ui.block.phase(), kybernow_rules::block::Phase::Gone)
+    }
+
+    /// Ce que l'écran a demandé, dans les mots de l'app.
+    pub fn orders(&mut self, app: &mut App, session: Option<SessionId>) -> Vec<Action> {
+        let mut acts = Vec::new();
+        for o in std::mem::take(&mut self.ui.orders) {
+            self.asked |= matches!(o, Order::Connect { .. });
+            acts.extend(obey(app, session, o));
+        }
+        acts
+    }
+}
+
+/// L'échec, et la page qui le dit.
+fn failure(app: &App, s: &SessionUi, error: &str) -> (View, Form) {
+    let mut chars = error.chars();
+    let said = chars.next().map_or(String::new(), |c| c.to_uppercase().chain(chars).collect());
+    let mut f = Form { name: s.name.clone(), others: app.sessions.len() > 1, ..Form::default() };
+    let t = |k: &str| tx(&format!("link.start.{k}")).to_string();
+    let tell = |mut f: Form, title: String, lead: String, acts: Vec<Command>, journal: bool| {
+        f.told = Some(kybernow_ui::vues::parcours::Told { title: title.trim_end_matches('.').to_string(), lead, acts, journal });
+        (View::E1, f)
+    };
+    let home = || command("accueil", if app.sessions.len() > 1 { t("common.close") } else { t("common.backToHome") }, false);
+    // Un emprunt : la fin dite par le prêt, ou « Vous pouvez revenir pendant 15 min. ».
+    if let Some(b) = &s.borrow {
+        if b.ended_by_lend {
+            return tell(f, said, String::new(), vec![Command { main: true, ..home() }], false);
+        }
+        let lead = format!("{said} {}", tr("Vous pouvez revenir pendant 15 min.", "You can come back for 15 min."));
+        return tell(f, t("sessionStopped.theSessionStopped"), lead, vec![command("revenir", tr("Revenir", "Come back"), true), home()], true);
+    }
+    // Un partage : la phrase de l'hôte, ou celle de la demande.
+    if s.guest.is_some() {
+        return tell(f, said, String::new(), vec![command("joindre", tx("link.start.join.joinWithACode"), true), home()], false);
+    }
+    if s.opened_at.is_some() {
+        return tell(f, t("sessionStopped.theSessionStopped"), said, vec![command("relier", tx("link.start.sessionStopped.resume"), true), home()], true);
+    }
+    let live = app.live.get(&s.host);
+    f.name = s.name.clone();
+    match (live.and_then(|l| l.error), live.map(|l| l.online)) {
+        (Some(HostError::PasswordRefused), _) => return (View::X4, f),
+        (Some(HostError::Reinstalled), _) => return tell(f, txv("link.start.reinstalled.thisDeviceNoLongerRecognises", &[("n", &s.name)]), t("reinstalled.thatsNormalIfYouReinstalled"), vec![command("redemande", tx("link.start.passwordChanged.askForAccessWithA"), true), home()], false),
+        (None, Some(Online::Offline)) => return (if app.store.host(&s.host).is_some_and(Host::can_wake) { View::X2 } else { View::X1 }, f),
+        _ => {}
+    }
+    if s.restarted {
+        return (View::X3, f);
+    }
+    tell(f, tr("La connexion a échoué", "The connection failed").into(), said, vec![command("relier", tx("link.home.retry"), true), home()], true)
+}
+
+fn select(app: &mut App, id: &str) {
+    if app.store.selected.as_deref() != Some(id) {
+        app.store.selected = Some(id.to_string());
+    }
+}
+
+fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
+    match o {
+        Order::Connect { machine, title } => {
+            select(app, &machine);
+            app.title_wanted = title.and_then(|t| app.titles.get(&machine)?.iter().find(|r| r.id == t).cloned()).map(|t| (machine, t));
+            app.activate(Target::Connect)
+        }
+        Order::Cancel => session.map(|id| vec![Action::CancelConnect(id)]).unwrap_or_default(),
+        Order::Wake { machine } => {
+            select(app, &machine);
+            app.activate(Target::Wake)
+        }
+        Order::StopWaking => {
+            app.waking = None;
+            Vec::new()
+        }
+        Order::Profile { machine, profile } => {
+            select(app, &machine);
+            app.activate(Target::Chip([Profile::Jeu, Profile::Bureau, Profile::Max, Profile::Auto][profile.min(3)]))
+        }
+        Order::Favourite { machine, title, on } => vec![Action::Favourite { host: machine, title, on }],
+        Order::TakeBack { machine } => {
+            select(app, &machine);
+            app.activate(Target::TakeBack)
+        }
+        Order::Shown { machine } => {
+            select(app, &machine);
+            vec![Action::Save]
+        }
+        Order::Command { machine, act } => ask(app, &machine, &act),
+        Order::Page { name, value } => page(app, name, &value),
+        Order::SignOut => app.activate(Target::AccountMenuSignOut(0)),
+        Order::Step { act, value } => step(app, session, &act, &value),
+        Order::Recent(l) => {
+            app.store.app.recent = l;
+            vec![Action::Save]
+        }
+        // Fonctions qui ne se montrent pas encore (`vues::dispo`), et bruits que l'app Linux ne fait pas.
+        Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Typed(_) | Order::Sound(_) => Vec::new(),
+    }
+}
+
+/// Une commande propre à un état de l'ordinateur.
+fn ask(app: &mut App, machine: &str, act: &str) -> Vec<Action> {
+    let index = |p: &str| machine.strip_prefix(p).and_then(|i| i.parse().ok());
+    if act == "ouvrir" {
+        return if let Some(i) = index("trouve:") { app.activate(Target::Found(i)) } else if let Some(i) = index("console:") { app.activate(Target::PsFound(i)) } else { Vec::new() };
+    }
+    select(app, machine);
+    match act {
+        "afficher" => app.session_of_host(machine).map(|s| vec![Action::ShowSession(s.id)]).unwrap_or_default(),
+        "sonder" => app.activate(Target::Retry),
+        "regarder" => app.activate(Target::Watch),
+        "reprendretout" => app.activate(Target::TakeBackNow),
+        "majstation" => app.activate(Target::OfferUpdate),
+        "plustard" => app.activate(Target::OfferLater),
+        "comptebandeau" => app.activate(Target::PairedSignIn),
+        "comptetard" => app.activate(Target::PairedLater),
+        "emprunter" => app.activate(Target::Borrow),
+        "annuleremprunt" => app.activate(Target::BorrowCancel),
+        "retirer" => app.activate(Target::BorrowRemove),
+        "jouer" => {
+            let Some(c) = app.selected_console().cloned() else { return Vec::new() };
+            let (t, ..) = app.ps_main_action(&c);
+            app.activate(t)
+        }
+        "comptesuivant" => app.ps_next_account(),
+        "consolereglages" => app.activate(Target::PsSettings),
+        "probleme" => app.activate(Target::HostSettings),
+        _ => Vec::new(),
+    }
+}
+
+/// Une page d'une autre partie de l'app.
+fn page(app: &mut App, name: &str, value: &str) -> Vec<Action> {
+    let host = value.split('|').next().unwrap_or("").to_string();
+    if name.starts_with("ordinateur") && !host.is_empty() {
+        select(app, &host);
+    }
+    match name {
+        "reglages" => app.activate(Target::AppSettings),
+        "ordinateur" => app.activate(if app.selected_console().is_some() { Target::PsSettings } else { Target::HostSettings }),
+        "ordinateur.veille" => {
+            app.open_host_section(Section::Network, Screen::Home);
+            Vec::new()
+        }
+        "ordinateur.apps" => {
+            app.open_host_section(Section::Titles, Screen::Home);
+            Vec::new()
+        }
+        "ordinateur.reglage" => {
+            if let Some(s) = value.split('|').nth(1).and_then(Section::parse) {
+                app.open_host_section(s, Screen::Home);
+            }
+            Vec::new()
+        }
+        "reglages.comptes" => {
+            app.open_app_section(Section::Accounts);
+            Vec::new()
+        }
+        "reglages.reglage" => {
+            if let Some(s) = value.split('|').next().and_then(Section::parse) {
+                app.open_app_section(s);
+            }
+            Vec::new()
+        }
+        "ajouter" => app.activate(Target::AddCard),
+        "rejoindre" => app.activate(Target::JoinCard),
+        "compte" => if app.has_accounts() { app.account_add() } else { app.activate(Target::AccountSignIn) },
+        _ => Vec::new(),
+    }
+}
+
+/// Une commande d'une page d'échec, de fin, ou d'accueil vide.
+fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> Vec<Action> {
+    let host = session.and_then(|id| app.session_by(id)).map(|s| s.host.clone());
+    let close = |app: &mut App| {
+        if let Some(id) = session {
+            app.close_session(id);
+            if app.sessions.is_empty() {
+                app.go(Screen::Home);
+            }
+        }
+    };
+    match act {
+        "accueil" => {
+            close(app);
+            Vec::new()
+        }
+        "relier" => {
+            close(app);
+            let Some(h) = host.and_then(|id| app.store.host(&id)) else { return Vec::new() };
+            vec![Action::Connect { host: h.id.clone(), profile: h.settings.profile }]
+        }
+        "reveil" => {
+            close(app);
+            if let Some(h) = &host {
+                select(app, h);
+            }
+            app.activate(Target::Wake)
+        }
+        "revenir" => app.activate(Target::ComeBack),
+        "journal" => app.send_log(),
+        "redemande" => {
+            close(app);
+            app.activate(Target::AddCard)
+        }
+        "compte" => app.activate(Target::AccountSignIn),
+        "creer" => app.activate(Target::CardSignUp),
+        "ajout" => app.activate(Target::AddCard),
+        "joindre" => {
+            close(app);
+            app.activate(Target::JoinCard)
+        }
+        "choisir" => app.activate(Target::Found(0)),
+        _ => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Store;
+    use kybernow_ui::appli::{Event, Key};
+    use kybernow_ui::cristal::{Screen as Surface, Window};
+
+    struct Test {
+        app: App,
+        c: Crystal,
+        win: Window,
+        now: f64,
+    }
+
+    impl Test {
+        fn new(layout: Layout) -> Test {
+            kybernow_ui::i18n::force_english(false);
+            let mut app = App::new(Store::default(), layout);
+            app.store.hosts.push(crate::app::tests::host());
+            app.screen = Screen::Home;
+            app.live.insert("a".into(), crate::app::HostLive { online: Online::Online, ..Default::default() });
+            let size = if layout == Layout::Desktop { (1280.0, 800.0) } else { (1920.0, 1080.0) };
+            let win = Window::new(kybernow_ui::vues::SHEET, Surface { w: size.0, h: size.1, k: 1.0, reduced: false });
+            let c = Crystal::new(&app, size, 0.0);
+            let mut t = Test { app, c, win, now: 0.0 };
+            t.run(100.0);
+            t
+        }
+        /// Fait passer du temps, comme la boucle de l'app.
+        fn run(&mut self, ms: f64) -> Vec<Action> {
+            let (end, mut acts) = (self.now + ms, Vec::new());
+            while self.now < end {
+                self.now += 16.0;
+                let s = self.app.session().cloned();
+                self.c.sync(&self.app, s.as_ref(), self.now);
+                self.c.ui.update(&mut self.win, self.now);
+                self.c.ui.block.tick(self.now);
+                acts.extend(self.c.orders(&mut self.app, s.map(|s| s.id)));
+            }
+            acts
+        }
+        fn choose(&mut self, q: &str) -> Vec<Action> {
+            self.c.ui.event(Event::Choose(q.into()), &mut self.win, self.now);
+            self.run(32.0)
+        }
+        fn has(&self, q: &str) -> bool {
+            self.win.find(q) != kybernow_ui::cristal::NONE
+        }
+        fn text(&self) -> String {
+            self.win.text()
+        }
+        fn open(&mut self) -> SessionId {
+            let id = self.app.new_session_id();
+            self.app.open_session(SessionUi::new(id, "a", "PC du salon", Profile::Jeu, false, false, 1));
+            self.app.go(Screen::Session);
+            id
+        }
+    }
+
+    #[test]
+    fn se_connecter_du_bouton_a_l_image_puis_la_fin() {
+        let mut t = Test::new(Layout::Desktop);
+        assert!(t.text().contains("Se connecter"), "{}", t.text());
+        let acts = t.choose("[data-a=connecter]");
+        assert!(matches!(&acts[..], [Action::Connect { host, .. }] if host == "a"), "{acts:?}");
+        let id = t.open();
+        t.run(300.0);
+        assert_eq!(t.c.ui.mode, Mode::Connecting);
+        assert!(owns(&t.app, t.app.session()));
+        t.app.session_by_mut(id).unwrap().phase = Phase::Streaming;
+        t.app.session_by_mut(id).unwrap().opened_at = Some(Instant::now());
+        t.run(2500.0);
+        // La vidéo prend l'écran quand la couche appareil le dit ; ici, seulement l'état.
+        assert_eq!(t.c.ui.mode, Mode::Session);
+        t.app.close_session(id);
+        t.app.go(Screen::Home);
+        t.run(100.0);
+        assert_eq!(t.c.ui.mode, Mode::Ended);
+    }
+
+    #[test]
+    fn annuler_ramene_l_accueil_sans_page_de_fin() {
+        let mut t = Test::new(Layout::Desktop);
+        t.choose("[data-a=connecter]");
+        let id = t.open();
+        t.run(200.0);
+        let acts = t.choose("[data-a=annuler]");
+        assert!(matches!(&acts[..], [Action::CancelConnect(i)] if *i == id), "{acts:?}");
+        t.app.close_session(id);
+        t.app.go(Screen::Home);
+        t.run(100.0);
+        assert_eq!(t.c.ui.mode, Mode::Home);
+    }
+
+    #[test]
+    fn une_connexion_refusee_tout_de_suite_rend_l_accueil() {
+        let mut t = Test::new(Layout::Desktop);
+        t.choose("[data-a=connecter]");
+        t.run(100.0);
+        assert_eq!(t.c.ui.mode, Mode::Home, "l'app n'a ouvert aucune session");
+    }
+
+    #[test]
+    fn un_echec_dit_pourquoi_et_propose_la_suite() {
+        let mut t = Test::new(Layout::Desktop);
+        let id = t.open();
+        t.run(200.0);
+        t.app.session_by_mut(id).unwrap().phase = Phase::Ended { error: Some("le décodeur ne répond pas.".into()) };
+        t.run(200.0);
+        assert!(t.text().contains("La connexion a échoué") && t.text().contains("Le décodeur ne répond pas."), "{}", t.text());
+        let acts = t.choose("[data-a=relier]");
+        assert!(matches!(&acts[..], [Action::Connect { .. }]), "{acts:?}");
+        assert!(t.app.sessions.is_empty(), "l'ancienne session est fermée");
+        // Éteint, et l'on sait le réveiller : la page change.
+        t.app.live.get_mut("a").unwrap().online = Online::Offline;
+        t.app.store.hosts[0].mac = Some("AA:BB:CC:DD:EE:FF".into());
+        let id = t.open();
+        t.app.session_by_mut(id).unwrap().phase = Phase::Ended { error: Some("rien".into()) };
+        t.run(200.0);
+        assert!(t.has("[data-a=reveil]"), "{}", t.text());
+        t.choose("[data-a=accueil]");
+        t.run(50.0);
+        assert_eq!((t.c.ui.mode, t.app.screen), (Mode::Home, Screen::Home));
+    }
+
+    #[test]
+    fn chaque_etat_a_ses_commandes() {
+        let mut t = Test::new(Layout::Desktop);
+        t.app.live.get_mut("a").unwrap().online = Online::Offline;
+        t.app.store.hosts[0].mac = None;
+        t.app.store.hosts[0].wake.clear();
+        t.run(50.0);
+        // « Hors de chez vous ? » ne passe qu'une fois par jour.
+        t.app.store.app.welcome.take_away_hint(false, "a", crate::model::now_secs());
+        let acts = t.choose("[data-a=sonder]");
+        assert!(matches!(&acts[..], [Action::Poll]), "pas réveillable : on regarde de nouveau, {acts:?}");
+        t.app.store.hosts[0].mac = Some("AA:BB:CC:DD:EE:FF".into());
+        t.run(50.0);
+        let acts = t.choose("[data-a=reveiller]");
+        assert!(acts.iter().any(|a| matches!(a, Action::Wake(h) if h == "a")), "{acts:?}");
+        t.app.live.get_mut("a").unwrap().online = Online::Online;
+        t.run(100.0);
+        assert!(t.has("[data-a=connecter]"), "réveillé : {}", t.text());
+        t.app.live.get_mut("a").unwrap().error = Some(HostError::PasswordRefused);
+        t.run(50.0);
+        t.choose("[data-a=probleme]");
+        assert_eq!(t.app.screen, Screen::Settings);
+    }
+
+    #[test]
+    fn a_la_manette_tout_s_atteint() {
+        let mut t = Test::new(Layout::Tv);
+        assert!(t.has("[data-id=connect].vu"), "le bouton principal a le foyer");
+        t.c.ui.event(Event::Key { key: Key::Enter, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+        assert!(matches!(&t.run(32.0)[..], [Action::Connect { .. }]));
+        t.run(100.0);
+        t.c.ui.event(Event::Key { key: Key::Right, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+        t.run(32.0);
+        t.c.ui.event(Event::Key { key: Key::Enter, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+        t.run(32.0);
+        assert_eq!(t.app.screen, Screen::Settings, "« Ordinateur »");
+    }
+
+    #[test]
+    fn sans_ordinateur_une_page_aide_a_en_trouver_un() {
+        let mut t = Test::new(Layout::Desktop);
+        t.app.store.hosts.clear();
+        t.run(100.0);
+        assert_eq!(t.c.ui.step(), Some(View::V0));
+        t.choose("[data-a=ajout]");
+        assert_eq!(t.app.screen, Screen::Add);
+        t.app.go(Screen::Home);
+        t.app.store.hosts.push(crate::app::tests::host());
+        t.run(100.0);
+        assert_eq!(t.c.ui.mode, Mode::Home);
+    }
+}

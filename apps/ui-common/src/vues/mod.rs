@@ -88,6 +88,10 @@ pub fn logo(product: &str) -> Html {
 pub fn bt(text: &str, act: &str, class: &str, icon: &str) -> Html {
     btv(text, act, "", class, icon)
 }
+pub fn bt_off(text: &str, act: &str, class: &str, icon: &str, off: bool) -> Html {
+    if !off { return bt(text, act, class, icon) }
+    html!("<button class=\"bt {}\" data-a=\"{}\" disabled=\"\">{}<span>{}</span></button>", class, act, (!icon.is_empty()).then(|| picto(icon)), text)
+}
 pub fn btv(text: &str, act: &str, value: &str, class: &str, icon: &str) -> Html {
     html!("<button class=\"bt {}\" data-a=\"{}\" data-v=\"{}\">{}<span>{}</span></button>", class, act, value, (!icon.is_empty()).then(|| picto(icon)), text)
 }

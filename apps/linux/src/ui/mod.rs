@@ -8,7 +8,7 @@ mod account;
 mod autotest;
 pub mod brand;
 pub mod canvas;
-mod home;
+pub mod home;
 pub mod icons;
 mod join;
 mod journal;

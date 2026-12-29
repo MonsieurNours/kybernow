@@ -14,7 +14,8 @@ pub use recherche::{Found, Pal};
 use crate::cristal::{Frame, Html, Id, NONE, Window};
 use crate::html;
 use crate::textes::{tx, txv};
-use crate::vues::accueil::{self as vue, All, Computer, Home, Layer, Menu, Role, Shelf, State, Title};
+use crate::vues::accueil::{self as vue, All, Banner, Command, Computer, Home, Layer, Menu, Role, Shelf, State, Title};
+use crate::vues::parcours::{Form, View};
 use crate::vues::{self, Place, Stage, Tint};
 use kybernow_rules::block::Block;
 use kybernow_rules::steps::{Route, Stage as Step, Steps};
@@ -72,6 +73,17 @@ pub struct Machine {
     /// L'ordinateur qui peut l'allumer, s'il y en a un.
     pub waker: Option<String>,
     pub titles: Titles,
+    /// À la place de ce que l'état propose d'habitude.
+    pub commands: Vec<Command>,
+    /// Avec ces commandes, les profils restent.
+    pub keeps_profiles: bool,
+    /// Pas encore à soi : sa tuile n'ouvre pas l'accueil de l'ordinateur mais une page (`ouvrir`).
+    pub door: bool,
+    /// Ce qui ne va pas, et que l'on peut régler : la phrase s'ouvre.
+    pub problem: Option<String>,
+    pub banner: Option<Banner>,
+    /// Une console : sa stèle au lieu du bloc.
+    pub console: bool,
 }
 
 impl Machine {
@@ -169,6 +181,10 @@ pub enum Order {
     Profile { machine: String, profile: usize },
     Favourite { machine: String, title: String, on: bool },
     TakeBack { machine: String },
+    /// Un autre ordinateur est montré.
+    Shown { machine: String },
+    /// Une commande de [`Machine::commands`] ou de son bandeau, ou `probleme`.
+    Command { machine: String, act: String },
     GiveBack { machine: String },
     /// Devenir l'écran d'un ordinateur ; ne plus l'être.
     BecomeDisplay { machine: String, right: bool },
@@ -271,6 +287,8 @@ pub struct Ui {
     planned: Option<String>,
     /// Le titre que l'on ouvre.
     title: Option<String>,
+    /// Le nom de ce que l'on joint, quand ce n'est pas l'ordinateur montré.
+    called: Option<String>,
     steps: Steps,
     step: usize,
     slow: bool,
@@ -325,6 +343,10 @@ fn cover_of(win: &Window, n: Id) -> Option<[f32; 4]> {
     win.all(".jq", n).first().and_then(|j| win.rect(*j))
 }
 
+fn m_titles(m: &Machine) -> bool {
+    matches!(m.titles, Titles::Hidden)
+}
+
 impl Ui {
     pub fn new(place: Place, size: (f32, f32), world: World) -> Ui {
         let lists = world.lists.len().max(1);
@@ -341,6 +363,7 @@ impl Ui {
             wake: Wake::None,
             planned: None,
             title: None,
+            called: None,
             steps: Steps::new(Route::Computer, false),
             step: 0,
             slow: false,
@@ -396,6 +419,73 @@ impl Ui {
         let home = bloc::home(place, size, u.wide());
         u.block.set_place(if u.desk() { home } else { bloc::near(home, true, false) });
         u
+    }
+
+    /// Ce que l'app sait a changé. L'ordinateur montré le reste, même si la liste bouge.
+    pub fn set_world(&mut self, world: World) {
+        let before = self.machine().clone();
+        self.world = world;
+        self.at = self.world.machines.iter().position(|m| m.id == before.id).unwrap_or(0);
+        let lists = self.world.lists.len().max(1);
+        if self.last.len() != lists { self.last = vec![self.at; lists] }
+        for l in 0..lists {
+            // Le dernier ordinateur choisi d'une liste a pu partir, ou changer de place.
+            if self.world.machines.get(self.last[l]).is_none_or(|m| m.list != l) { self.last[l] = self.world.machines.iter().position(|m| m.list == l).unwrap_or(0) }
+        }
+        let m = self.machine();
+        let other = m.id != before.id;
+        if other { (self.wake, self.planned, self.entered) = (Wake::None, None, Some(self.now)) }
+        let m = self.machine();
+        if self.mode == Mode::Home && (other || m.tint != before.tint || m.state.dark() != before.state.dark() || m.picture != before.picture || m.console != before.console) { self.settle() }
+        if self.mode == Mode::Home && m_titles(&before) != self.wide() { self.block.move_to(bloc::home(self.place, self.size, self.wide()), 480.0) }
+    }
+
+    /// Montre cet ordinateur sans geste : choisi ailleurs, ou au retour d'une session.
+    pub fn select(&mut self, id: &str) {
+        if self.machine().id != id && let Some(i) = self.world.machines.iter().position(|m| m.id == id) { self.at = i; self.settle() }
+    }
+
+    /// Le réveil est demandé, et l'app attend encore la réponse.
+    pub fn waking(&self) -> Option<&str> {
+        (self.wake == Wake::Asked).then(|| self.machine().id.as_str())
+    }
+
+    /// Une connexion lancée ailleurs que sur cet écran : un lien, un raccourci, « Réessayer ».
+    pub fn connecting(&mut self, id: &str, title: Option<String>) {
+        self.select(id);
+        if let Some(b) = self.machine().picture.clone() { self.backdrop = Some(b) }
+        self.journey = None;
+        self.title = title;
+        self.start_steps();
+    }
+
+    /// La même, vers un ordinateur que l'accueil ne connaît pas toujours : un partage, un prêt.
+    pub fn connecting_as(&mut self, id: &str, name: &str) {
+        self.connecting(id, None);
+        self.called = (self.machine().id != id).then(|| name.to_string());
+    }
+
+    /// La connexion n'aura pas lieu, ou un échec a été lu : l'accueil revient.
+    pub fn go_home(&mut self) {
+        if self.mode == Mode::Home { return }
+        if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
+        self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
+        (self.journey, self.title, self.screen_of, self.called) = (None, None, None, None);
+        self.mode = Mode::Home;
+        self.settle();
+        self.block.set_behind(1.0, 480.0);
+        self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
+        self.want = Some(self.main().into());
+    }
+
+    /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
+    pub fn failed(&mut self, view: View, form: Form) {
+        self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
+        (self.title, self.called) = (None, None);
+        if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
+        self.block.close(None);
+        self.sound("snag");
+        self.show_step(view, form, false);
     }
 
     /// L'heure des prochains comptes rendus.
@@ -535,17 +625,24 @@ impl Ui {
     fn settle(&mut self) {
         let m = self.machine();
         let (tint, off, picture) = (m.tint, m.state.dark(), m.picture.clone());
-        self.block.set_look(Default::default(), bloc::tint(tint));
+        let shape = if m.console { kybernow_rules::block::Shape::Stele } else { Default::default() };
+        self.block.set_look(shape, bloc::tint(tint));
         self.block.set_alive(!off && self.wake == Wake::None);
         self.backdrop = picture;
     }
 
     fn show(&mut self, i: usize, from: Option<[f32; 4]>) {
         let Some(m) = self.world.machines.get(i) else { return };
+        if m.door {
+            self.orders.push(Order::Command { machine: m.id.clone(), act: "ouvrir".into() });
+            return;
+        }
         if let (Some(r), Some(p), false) = (from, m.picture.clone(), self.reduced) {
             self.grown = Some((r, p, self.now));
         }
+        let id = m.id.clone();
         if let Some(l) = self.last.get_mut(m.list) { *l = i }
+        self.orders.push(Order::Shown { machine: id });
         self.at = i;
         (self.wake, self.planned, self.title) = (Wake::None, None, None);
         self.mode = Mode::Home;
@@ -776,6 +873,8 @@ impl Ui {
             "tout" => self.open_all(),
             "palette" => self.search(),
             "palva" => { self.pal.on = value.parse().unwrap_or(0); self.taken = cover_of(win, on); self.found() }
+            // Sans compte, ce bouton en connecte un.
+            "menu" if self.world.account.is_none() => self.orders.push(Order::Page { name: "compte", value: String::new() }),
             "menu" => self.toggle(Kind::Account, "a=menu"),
             "plus" => self.toggle(Kind::Add, "a=plus"),
             "sfFerme" => if let Some(k) = self.top() { self.close(k) },
@@ -807,6 +906,10 @@ impl Ui {
             "arretereveil" => self.stop_waking(),
             "reprendre" => self.orders.push(Order::TakeBack { machine: self.machine().id.clone() }),
             "rendre" => { self.orders.push(Order::GiveBack { machine: self.machine().id.clone() }); self.want = Some(self.main().into()) }
+            // Ce que l'app a ajouté à cet ordinateur.
+            _ if name == "probleme" || self.machine().commands.iter().chain(self.machine().banner.iter().flat_map(|b| &b.acts)).any(|c| c.act == name) => {
+                self.orders.push(Order::Command { machine: self.machine().id.clone(), act: name.into() });
+            }
             "deconnecter" => { self.close(Kind::Account); self.orders.push(Order::SignOut) }
             _ => {
                 let page = match name {
@@ -856,6 +959,10 @@ impl Ui {
         if self.top().is_none() && self.mode == Mode::Home { self.focus = id.into() }
         match id {
             "p0" | "p1" | "p2" | "p3" => self.act("profil", &id[1..], win, on),
+            "connect" if self.machine().commands.iter().any(|c| c.main) => {
+                let c = self.machine().commands.iter().find(|c| c.main).map(|c| (c.act, c.off));
+                if let Some((a, false)) = c { self.act(a, "", win, on) }
+            }
             "connect" => if matches!(self.machine().state, State::Lent(_)) { self.act("reprendre", "", win, on) } else if self.off() { self.wake_up(None) } else { self.connect(None) },
             "stop" if self.mode == Mode::Display => self.orders.push(Order::StopDisplay),
             "stop" => self.stop_waking(),
@@ -1255,7 +1362,10 @@ impl Ui {
             legend,
             low: self.low,
             fresh: self.entered.is_some(),
-            banner: None,
+            commands: if self.wake == Wake::None { m.commands.clone() } else { Vec::new() },
+            keeps_profiles: m.keeps_profiles,
+            problem: m.problem.clone().filter(|_| self.wake == Wake::None),
+            banner: m.banner.clone(),
         }
     }
 
@@ -1297,7 +1407,7 @@ impl Ui {
             }
             Mode::Connecting => {
                 let title = self.title.as_ref().and_then(|t| self.machine().entries().iter().find(|e| e.title.id == *t)).map(|e| e.title.name.clone());
-                let n = self.screen_of.as_ref().and_then(|s| self.world.machines.iter().find(|m| m.id == s.0)).map_or_else(name, |m| m.name.clone());
+                let n = self.screen_of.as_ref().and_then(|s| self.world.machines.iter().find(|m| m.id == s.0)).map(|m| m.name.clone()).or_else(|| self.called.clone()).unwrap_or_else(name);
                 vue::connecting(&n, title.as_deref(), &vue::Steps { at: self.step, slow: self.slow, restarting: self.restarting, light: None }, &vue::computer_steps(), self.place, wide)
             }
             Mode::Ended => vue::ended(wide),

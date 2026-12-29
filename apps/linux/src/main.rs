@@ -7,6 +7,7 @@ mod accounts;
 mod app;
 mod autotest;
 mod country;
+mod crystal;
 #[cfg(feature = "device")]
 mod device;
 mod displays;

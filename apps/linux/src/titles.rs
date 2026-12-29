@@ -11,6 +11,28 @@ pub struct TitleRow {
     pub name: String,
     /// « Steam · Hier, 1 h 20 ».
     pub detail: String,
+    /// D'où il vient : la clé (`steam`, `app`…) et le mot ; quand il a été ouvert, en mots.
+    pub source: String,
+    pub source_name: String,
+    pub when: String,
+    pub opened: bool,
+    /// Un jeu, sinon une app.
+    pub game: bool,
+    pub favourite: bool,
+    /// Le fichier de sa jaquette ou de son icône ; sans lui, ses initiales sur une des huit teintes.
+    pub image: Option<String>,
+    pub initials: String,
+    pub tone: u8,
+}
+
+/// Ce que la rangée de l'accueil a à montrer pour un ordinateur (`titles::Shelf` du cœur).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shown {
+    #[default]
+    Hidden,
+    Reading,
+    Empty,
+    Ready,
 }
 
 /// Les rubriques d'un ordinateur qui montre des titres : les siennes, puis eux.
@@ -62,7 +84,7 @@ mod tests {
         let mut app = App::new(crate::model::Store::default(), crate::app::Layout::Desktop);
         app.store.hosts.push(crate::app::tests::host());
         app.live.insert("a".into(), HostLive { online: Online::Online, ..Default::default() });
-        app.titles.insert("a".into(), vec![TitleRow { id: "steam-101".into(), name: "Valrouge".into(), detail: "Steam · Hier".into() }, TitleRow { id: "app-1".into(), name: "Navigateur".into(), detail: "Apps".into() }]);
+        app.titles.insert("a".into(), vec![TitleRow { id: "steam-101".into(), name: "Valrouge".into(), detail: "Steam · Hier".into(), ..Default::default() }, TitleRow { id: "app-1".into(), name: "Navigateur".into(), detail: "Apps".into(), ..Default::default() }]);
         app
     }
 

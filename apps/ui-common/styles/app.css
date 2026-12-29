@@ -14,3 +14,10 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 /* une jaquette absente : ses initiales */
 .jq-i{position:absolute;inset:0;display:grid;place-items:center;font:640 30cqw/1 var(--f);font-stretch:112%;letter-spacing:-.02em;color:#fff}
 .jq-i.t0{background:#5B3FD6}.jq-i.t1{background:#1D7FA8}.jq-i.t2{background:#1F8A66}.jq-i.t3{background:#A8541F}.jq-i.t4{background:#A83A6B}.jq-i.t5{background:#5E6C7A}.jq-i.t6{background:#7A4FC2}.jq-i.t7{background:#2F6E9E}
+/* ce que les maquettes ne montrent pas : un problème à régler sous le nom, le bandeau sur l'accueil lui-même */
+.l-pb{display:block;padding:0;background:none;color:var(--al,#F5B95B);font-size:16px;font-weight:550;line-height:1.45;text-align:left}.l-pb:hover{color:var(--g)}
+.t-it.pb{display:block;margin:0 0 6px -18px;padding:6px 18px;font-size:29px;font-weight:550;color:var(--al,#F5B95B);background:none;box-shadow:none}
+.l-ui .q-ban{width:734px;min-height:52px;margin-top:12px}.l-ui .l-prof:has(+.q-ban){margin-top:12px}.l-ui .l-col:has(.q-ban) .l-act{margin-top:16px}
+.l-ui:not(.sans-ti) .l-col:has(.q-ban){top:92px}.l-ui.sans-ti .q-ban{width:640px;margin-top:22px}
+.t-ui .q-ban{width:max-content;max-width:none;min-height:84px;gap:22px;margin:14px 0 0;padding:8px 12px 8px 28px;border-radius:18px}.t-ui .q-ban>.pic{font-size:30px}.t-ui .q-ban b{font-size:27px}.t-ui .q-ban small{font-size:23px}.t-ui .q-ban>div{padding-right:20px}.t-ui .q-ban :is(b,small){white-space:nowrap}
+.t-ui .q-ban .t-it.ac:not(.nu):not(.vu){box-shadow:inset 0 0 0 2px var(--l2);color:var(--g)}

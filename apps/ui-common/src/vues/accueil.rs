@@ -24,6 +24,8 @@ pub enum State {
     Lent(String),
     /// Ce qui ne va pas, en une phrase.
     Trouble(String),
+    /// Il répond, et son état se dit autrement : « Disponible », « Sur le réseau ».
+    Known(String),
 }
 
 impl State {
@@ -47,9 +49,31 @@ impl State {
             State::Away => tx("link.home.states.away").into(),
             State::Waking(_) => tx("link.titles.wake.etat").into(),
             State::Silent(_) => tx("link.titles.wake.rien").into(),
-            State::Lent(t) | State::Trouble(t) => t.clone(),
+            State::Lent(t) | State::Trouble(t) | State::Known(t) => t.clone(),
         }
     }
+}
+
+/// Une commande que les maquettes ne montrent pas dans cet état : « Afficher la session », « Demander à Sam »…
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Command {
+    /// Ce que l'app reçoit ([`crate::appli::Order::Command`]), ou une commande de l'accueil (`connecter`, `reglages`).
+    pub act: &'static str,
+    pub label: String,
+    pub icon: &'static str,
+    pub main: bool,
+    /// Elle ne répond pas pour l'instant.
+    pub off: bool,
+}
+
+/// Un mot sous les profils : mise à jour de la Station, compte.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Banner {
+    /// `dispo`, `cours`, `fait`, `echec`, `compte`.
+    pub kind: &'static str,
+    pub title: String,
+    pub text: String,
+    pub acts: Vec<Command>,
 }
 
 /// À qui est l'ordinateur montré.
@@ -130,8 +154,13 @@ pub struct Home {
     pub low: bool,
     /// L'accueil vient d'arriver : l'ordinateur entre ligne après ligne.
     pub fresh: bool,
-    /// Sous l'en-tête (mises à jour, compte).
-    pub banner: Option<Html>,
+    /// À la place des deux boutons, et des profils.
+    pub commands: Vec<Command>,
+    /// Avec ces commandes, les profils restent.
+    pub keeps_profiles: bool,
+    /// Ce qui ne va pas et que l'on peut régler, sous le nom.
+    pub problem: Option<String>,
+    pub banner: Option<Banner>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -194,6 +223,18 @@ fn profile_text(i: Option<usize>) -> &'static str {
 
 fn heading(h: &Home) -> &'static str {
     tx(if h.only_apps { "link.titles.apps" } else { "link.titles.mixte" })
+}
+
+/// Un bandeau, au bureau ou à la télé.
+fn banner(b: &Banner, tv: bool, focus: &str) -> Html {
+    let icon = match b.kind { "dispo" => html!("<i class=\"q-fl\"></i>"), "cours" => picto("update"), "fait" => picto("ok"), "echec" => picto("non"), _ => picto("accounts") };
+    let acts: Vec<Html> = b.acts.iter().map(|c| if tv { item_text(c.act, &c.label, if c.main { "ac" } else { "ac nu" }, focus) } else { bt(&c.label, c.act, if c.main { "pt" } else { "nu pt" }, "") }).collect();
+    html!("<section class=\"q-ban {}\" role=\"status\">{}<div><b>{}</b>{}</div>{}</section>", b.kind, icon, b.title, when(!b.text.is_empty(), || html!("<small>{}</small>", b.text)), acts)
+}
+
+fn problem(h: &Home, tv: bool) -> Option<Html> {
+    let p = h.problem.as_ref()?;
+    Some(if tv { item_text("probleme", p, "pb", &h.focus) } else { html!("<button class=\"l-pb\" data-a=\"probleme\">{}</button>", p) })
 }
 
 // MARK: Bureau
@@ -280,8 +321,11 @@ pub fn desk(h: &Home) -> Html {
         Role::Host if silent => bt(tx("link.titles.wake.regler"), "veille", "gr", ""),
         Role::Host => bt(tx("link.home.computer"), "reglages", "gr", ""),
     };
+    let (main, second) = if h.commands.is_empty() { (main, second) } else {
+        (html!("{}", h.commands.iter().map(|c| super::bt_off(&c.label, c.act, if c.main { "pr gr" } else { "gr" }, c.icon, c.off)).collect::<Vec<_>>()), Html::default())
+    };
     let names: Vec<&str> = (0..4).map(|i| profile_name(Some(i))).collect();
-    let profile = when(said.is_none(), || {
+    let profile = when(said.is_none() && (h.commands.is_empty() || h.keeps_profiles), || {
         html!("<div class=\"l-prof\">{}<p class=\"d2\">{}</p></div>", choix(tx("link.home.profileLabel"), &names, h.profile, "profil", "haut"), profile_text(h.profile))
     });
     let shown = h.others.iter().take(2).map(|(i, x)| {
@@ -297,11 +341,11 @@ pub fn desk(h: &Home) -> Html {
         if h.role == Role::Host { c.state.text() } else { c.display.clone() },
         c.os,
         c.name,
-        match said { Some(s) => s, None if h.role == Role::Host => html!("<p class=\"d2\">{}</p>", c.display), None => html!("<p class=\"d2\">{}</p>", h.legend) },
+        match said { Some(s) => s, None if h.problem.is_some() => html!("{}", problem(h, false)), None if h.role == Role::Host => html!("<p class=\"d2\">{}</p>", c.display), None => html!("<p class=\"d2\">{}</p>", h.legend) },
         main,
         second,
         profile,
-        h.banner,
+        h.banner.as_ref().map(|b| banner(b, false, "")),
         desk_titles(h),
         when(h.lists.len() > 1 && has(Fonction::Listes), || choix(&core_text("computer_lists.label", &[]), &lists, Some(h.list), "liste", "")),
         shown,
@@ -395,6 +439,10 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         Role::Guest => item_text("rendre", tx("link.titles.quitter"), "", f),
         Role::Host => item_text("computer", tx(if silent { "link.titles.wake.regler" } else { "link.tv.home.computer" }), "", f),
     };
+    let (main, second) = if h.commands.is_empty() { (main, second) } else {
+        // Le bouton principal porte toujours le même nom : c'est là que le foyer revient.
+        (html!("{}", h.commands.iter().map(|c| item(if c.main { "connect" } else { c.act }, html!("{}{}", when(!c.icon.is_empty(), || picto(c.icon)), c.label), if c.main { "pr" } else { "" }, f)).collect::<Vec<_>>()), Html::default())
+    };
     let profiles: Vec<Html> = (0..4).map(|i| item_text(&format!("p{i}"), profile_name(Some(i)), if h.profile == Some(i) { "pf actif" } else { "pf" }, f)).collect();
     let others: Vec<Html> = h.others.iter().map(|(i, x)| item(&format!("pc{i}"), html!("{}<b>{}</b><span>{}{}</span>", thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state)), "pc", f)).collect();
     let console = h.console.as_ref().map(|(name, state, pic)| item("ps5", html!("<span class=\"vg\">{}</span><b>{}</b><span>{}{}</span>", pic.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), name, voyant("veille"), state), "pc", f));
@@ -408,11 +456,11 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         if h.role == Role::Host { c.state.text() } else { c.display.clone() },
         c.os,
         c.name,
-        said.clone(),
+        said.clone().or_else(|| problem(h, true)),
         main,
         second,
-        when(said.is_none(), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
-        h.banner,
+        when(said.is_none() && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
+        h.banner.as_ref().map(|b| banner(b, true, f)),
         tv_titles(h),
         tx("link.tv.home.others"),
         others,

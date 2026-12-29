@@ -62,6 +62,8 @@ pub enum View {
     D3,
     D4,
     G1,
+    /// Un échec que l'app raconte ([`Form::told`]).
+    E1,
 }
 
 impl View {
@@ -104,6 +106,9 @@ pub struct Form {
     /// « 1:58 »
     pub left: String,
     pub owner: String,
+    pub told: Option<Told>,
+    /// D'autres sessions continuent : fermer ne ramène pas à l'accueil.
+    pub others: bool,
     /// L'appareil qui a pris la main.
     pub other: String,
     /// La phrase du cœur, à la place de celle de la maquette.
@@ -142,6 +147,15 @@ pub enum Size {
     Big,
     Small,
     None,
+}
+
+/// Une fin ou un échec dits par l'app elle-même ([`View::E1`]).
+#[derive(Clone, Debug, Default)]
+pub struct Told {
+    pub title: String,
+    pub lead: String,
+    pub acts: Vec<super::accueil::Command>,
+    pub journal: bool,
 }
 
 /// Une vue, prête à montrer.
@@ -277,7 +291,7 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
     let tv = k.tv;
     let n = f.name.as_str();
     let mut p = Page { view: v, back: None, who: None, title: String::new(), lead: String::new(), body: None, acts: Vec::new(), after: None, foot: None, class: "", qr: 0, welcome: None, scene: DARK };
-    let home = || k.b(tx("link.start.common.backToHome"), "accueil", PLAIN);
+    let home = || k.b(tx(if f.others { "link.start.common.close" } else { "link.start.common.backToHome" }), "accueil", PLAIN);
     let to = |value| Opt { value, ..PLAIN };
     let main_to = |value| Opt { value, ..MAIN };
     let password = |label: &str| {
@@ -419,6 +433,13 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             }];
             if v != View::X5 { p.acts.push(home()) }
             if matches!(v, View::X1 | View::X3) { p.foot = Some((tx("link.start.common.sendTheLog").into(), Some("journal"))) }
+        }
+        View::E1 => {
+            let t = f.told.clone().unwrap_or_default();
+            (p.scene, p.who) = (HAZE, Some((n.into(), true)));
+            (p.title, p.lead) = (t.title, t.lead);
+            p.acts = t.acts.iter().map(|c| k.b(&c.label, c.act, Opt { main: c.main, off: c.off, icon: c.icon, ..PLAIN })).collect();
+            p.foot = t.journal.then(|| (tx("link.start.common.sendTheLog").into(), Some("journal")));
         }
         View::J1 => {
             (p.back, p.scene.size, p.class) = (Some("accueil"), if tv { Size::None } else { Size::Small }, "q-join");

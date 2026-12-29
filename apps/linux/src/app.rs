@@ -1530,6 +1530,8 @@ pub struct SessionUi {
     pub shortcuts: bool,
     pub shortcuts_reminded: bool,
     pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
+    /// La Station a redémarré pendant cette connexion : si l'image n'arrive toujours pas, l'échec le dit.
+    pub restarted: bool,
 }
 
 impl SessionUi {
@@ -1661,6 +1663,7 @@ impl SessionUi {
             shortcuts: false,
             shortcuts_reminded: false,
             reminder: None,
+            restarted: false,
         }
     }
 
@@ -1976,6 +1979,27 @@ pub enum Section {
 }
 
 impl Section {
+    /// Son nom dans la recherche de l'accueil (`kybernow_ui::appli::World::settings`).
+    const KEYS: [(Section, &'static str); 11] = [
+        (Section::Profile, "profile"),
+        (Section::Picture, "picture"),
+        (Section::Sound, "sound"),
+        (Section::Controls, "controls"),
+        (Section::Network, "network"),
+        (Section::Station, "station"),
+        (Section::Titles, "titles"),
+        (Section::App, "app"),
+        (Section::Accounts, "accounts"),
+        (Section::Shortcuts, "shortcuts"),
+        (Section::Gamepads, "gamepads"),
+    ];
+    pub fn key(self) -> &'static str {
+        Section::KEYS.iter().find(|k| k.0 == self).map_or("", |k| k.1)
+    }
+    pub fn parse(key: &str) -> Option<Section> {
+        Section::KEYS.iter().find(|k| k.1 == key).map(|k| k.0)
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Section::Profile => tr("Profil", "Profile"),
@@ -2634,6 +2658,8 @@ pub enum Action {
     /// Le panneau du journal fermé (« Terminé ») : le dépôt pas encore ouvert est retiré.
     JournalClose,
     OpenUrl(String),
+    /// L'étoile d'un titre (`titles::Store::set_favourite`, hors du fil de l'interface).
+    Favourite { host: String, title: String, on: bool },
     Minimize,
     Maximize,
     Quit,
@@ -2792,6 +2818,8 @@ pub struct App {
     pub shortcuts_settings: bool,
     /// Les titres de chaque ordinateur (docs/titres.md).
     pub titles: HashMap<String, Vec<crate::titles::TitleRow>>,
+    /// Leur rangée à l'accueil : cachée, en lecture, vide ou prête.
+    pub shelves: HashMap<String, crate::titles::Shown>,
     /// Ce que cette liste ne montre pas (trop de titres), par ordinateur.
     pub title_notes: HashMap<String, String>,
     /// Le titre à ouvrir avec la prochaine session de cet ordinateur.
@@ -3067,6 +3095,7 @@ impl App {
             journal_id: 0,
             shortcuts_settings: false,
             titles: HashMap::new(),
+            shelves: HashMap::new(),
             title_notes: HashMap::new(),
             title_wanted: None,
             shortcuts_scroll: 0.0,
@@ -3243,15 +3272,27 @@ impl App {
     }
 
     /// Ouvre une rubrique des réglages de l'ordinateur choisi.
-    #[cfg(any(test, not(feature = "device")))]
     pub fn open_host_section(&mut self, section: Section, from: Screen) {
         self.open_settings(false, from);
-        if let Some(i) = HOST_SECTIONS.iter().position(|s| *s == section) {
+        if let Some(i) = self.sections().iter().position(|s| *s == section) {
             self.section = i;
             self.focus = Target::Section(i);
             if self.layout == Layout::Desktop {
                 self.focus = self.first_setting().map(Target::Setting).unwrap_or(Target::Back);
             }
+        }
+    }
+
+    /// Les rubriques des réglages de l'app.
+    pub fn app_sections(&self) -> &'static [Section] {
+        &APP_SECTIONS
+    }
+
+    /// Ouvre une rubrique des réglages de l'app.
+    pub fn open_app_section(&mut self, section: Section) {
+        self.open_settings(true, Screen::Home);
+        if let Some(i) = APP_SECTIONS.iter().position(|s| *s == section) {
+            self.section = i;
         }
     }
 

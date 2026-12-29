@@ -315,6 +315,11 @@ impl Window {
         self.ring = ring;
     }
 
+    /// Tout le texte de l'écran, une espace entre deux morceaux : pour les essais.
+    pub fn text(&self) -> String {
+        self.dom.nodes.iter().filter(|n| n.is_text()).map(|n| n.text.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+    }
+
     /// Le premier élément qui répond à ce sélecteur.
     pub fn find(&self, q: &str) -> Id {
         self.find_in(q, 0)
