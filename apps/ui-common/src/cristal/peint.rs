@@ -2309,7 +2309,13 @@ fn differ(a: &[Op], b: &[Op], clip: &Frame, out: &mut Vec<Frame>) {
     let head = p.iter().zip(&q).take_while(|(x, y)| same(x, y)).count();
     let tail = p[head..].iter().rev().zip(q[head..].iter().rev()).take_while(|(x, y)| same(x, y)).count();
     let (a, b) = (&p[head..p.len() - tail], &q[head..q.len() - tail]);
-    if a.len() == b.len() {
+    // Un geste parti et un autre venu font le même compte, décalé : ce qui est entre les deux n'a pas changé.
+    let shifted = || {
+        let key = |o: &&Op| (o.sig, o.frame.x0, o.frame.y0);
+        let (p, q): (HashSet<_>, HashSet<_>) = (a.iter().map(key).collect(), b.iter().map(key).collect());
+        a.iter().zip(b).any(|(x, y)| !same(x, y) && q.contains(&key(x))) && a.iter().map(key).filter(|k| q.contains(k)).eq(b.iter().map(key).filter(|k| p.contains(k)))
+    };
+    if a.len() == b.len() && !shifted() {
         a.iter().zip(b).filter(|(x, y)| !same(x, y)).for_each(|(x, y)| pair(x, y, clip, out));
         return;
     }

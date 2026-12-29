@@ -272,6 +272,13 @@ impl Info {
     pub fn gamepads_available(&self) -> bool {
         self.gamepads.as_ref().is_none_or(|g| g.available)
     }
+
+    /// L'ordinateur montre aux jeux une vraie DualSense (« Manette vue par les
+    /// jeux : Auto », docs/dualsense.md).
+    pub fn creates_dualsense(&self) -> bool {
+        let said = self.gamepads.as_ref().and_then(|g| g.dualsense);
+        crate::input::pad_view::station_has_dualsense(said, &self.os)
+    }
 }
 
 /// Ce que [`Console::encoder_check`] demande à la Station : un écran, son
@@ -313,6 +320,10 @@ pub struct GamepadsInfo {
     /// Pourquoi elles manquent (« entitlement » : droit d'Apple pas accordé).
     #[serde(default)]
     pub reason: Option<String>,
+    /// La Station crée une vraie DualSense ; absent : une Station d'avant,
+    /// voir [`Info::creates_dualsense`].
+    #[serde(default)]
+    pub dualsense: Option<bool>,
 }
 
 fn gamepads_yes() -> bool {
@@ -928,6 +939,8 @@ pub struct Console {
     seen: Arc<Mutex<Option<String>>>,
     /// Par le relais ([`Self::with_relay`]) : Admin par le tunnel.
     relay: Option<RelayLink>,
+    /// Pour les appels que cet appareil signe ([`crate::signed`]).
+    pub(crate) challenge: Mutex<crate::signed::Challenge>,
 }
 
 /// La console par le relais : le tunnel, ouvert au premier appel, et la
@@ -1117,6 +1130,7 @@ impl Console {
             agent,
             seen,
             relay: None,
+            challenge: Mutex::default(),
         }
     }
 
@@ -1256,7 +1270,7 @@ impl Console {
 
     /// Un refus d'Admin : pour un compte KyberNow, un jeton refusé
     /// (`401 token_expired` ou `bad_token`) fait demander un jeton neuf.
-    fn refused(&self, status: u16, body: Option<serde_json::Value>) -> ConsoleError {
+    pub(crate) fn refused(&self, status: u16, body: Option<serde_json::Value>) -> ConsoleError {
         if status == 401
             && let Auth::Account(access) = &self.authorization
             && matches!(body.as_ref().and_then(|v| v.get("code")).and_then(|c| c.as_str()), Some("token_expired" | "bad_token"))
@@ -2050,6 +2064,9 @@ pub(crate) mod tests {
         let mac = info(r#"{"os": "macOS 26.1", "gamepads": {"available": false, "reason": "entitlement"}}"#);
         assert!(!mac.gamepads_available());
         assert_eq!(mac.gamepads.unwrap().reason.as_deref(), Some("entitlement"));
+        assert!(!info(r#"{"os": "Windows 11 Pro"}"#).creates_dualsense(), "Station Windows d'avant");
+        assert!(info(r#"{"os": "Windows 11 Pro", "gamepads": {"available": true, "dualsense": true}}"#).creates_dualsense());
+        assert!(info(r#"{"os": "macOS 26.1", "gamepads": {"available": true}}"#).creates_dualsense());
     }
 
     #[test]

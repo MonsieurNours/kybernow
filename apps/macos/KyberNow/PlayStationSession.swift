@@ -25,11 +25,28 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     @Published private(set) var phase: Phase = .connecting
-    /// Étape de la connexion montrée dans la capsule : 0 « Connexion »,
-    /// 1 « Premières images » (comme pour un ordinateur, docs/link-ui.md).
-    @Published private(set) var connectStep = 0
-    /// Le passage : l'accueil photographié, ouvert en deux à la première image.
-    private let scene = PassageScene(frame: .zero)
+    /// La stèle, à la place de l'accueil : son trait suit les étapes, puis elle s'ouvre sur l'image.
+    private let scene = DiveScene(frame: .zero)
+    /// Les étapes de la connexion ; en veille, le réveil d'abord.
+    private(set) lazy var steps = CrystalSteps(asleep == nil ? .console : .consoleAsleep, block: scene.block, reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+    /// Réveille la console et attend qu'elle réponde ; rend l'adresse à joindre, nil : pas de réponse.
+    private let asleep: (() async -> String?)?
+    /// L'attente du réveil : finie avec la fenêtre.
+    private let waking = ConsoleWake()
+    /// Le thème de l'accueil, repris par la connexion ; une dernière image derrière la stèle.
+    private(set) var stageDark = true
+    private(set) var stageHasPicture = false
+    /// Le compte de la partie, dit dans la barre.
+    let account: String?
+    /// Le panneau ouvert sous la barre.
+    @Published var panel: SessionBarPart?
+    /// La conduite de la barre à la manette.
+    let deck = KNDeck()
+    /// Les mesures gardées à l'écran, et le débit des trente dernières secondes.
+    @Published var pinned = false { didSet { updateChrome() } }
+    @Published private(set) var rates: [Double?] = Array(repeating: nil, count: 31)
+    /// Recommencer cette partie (« Réessayer »).
+    var again: () -> Void = {}
     /// L'image est apparue (le passage s'est ouvert).
     private(set) var revealed = false
     /// Délai entre le début du flux et l'apparition, comme pour un ordinateur :
@@ -39,7 +56,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var cantDisplay = false
 
     let console: PlayStationConsole
-    private let address: String
+    private var address: String
     /// Hors de chez soi : la console jointe par une Station et le relais, tenue
     /// le temps de la partie (signe de vie à Admin, tunnel ouvert).
     private var remote: PlayStation.Remote?
@@ -60,26 +77,18 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var showReleaseHint = false
     /// La console a ouvert son clavier : les touches y écrivent (bandeau en bas).
     @Published private(set) var consoleKeyboard = false
-    private var hints: NSHostingView<PlayStationHints>?
     private var play: PlayStationPlay?
     private var window: NSWindow?
-    private var overlay: NSHostingView<PlayStationOverlay>?
     private var end: PlayStationPlay.End?
     private var finished = false
     /// Mise en veille demandée ici : sa fin ne se dit pas.
-    private var resting = false
+    private(set) var resting = false
 
     // MARK: Barre de la partie
-
-    /// Ce que la manette parcourt dans la barre, dans l'ordre.
-    enum BarItem: Equatable { case stats, sound, fullScreen, mouse, settings, shortcuts, rest, disconnect }
 
     @Published private(set) var barVisible = false
     /// La manette pilote la barre (ouverte par la combinaison, ou touchée barre ouverte).
     @Published private(set) var padMode = false
-    @Published private(set) var padFocus = 0
-    /// Panneau des mesures, en bas à droite.
-    @Published private(set) var statsPanel = false
     /// La liste des raccourcis (rubrique « Partie PlayStation »), centrée sur
     /// l'image ; la console ne reçoit rien tant qu'elle est ouverte.
     @Published private(set) var shortcuts: ShortcutSheet?
@@ -103,10 +112,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     }
     /// Images par seconde demandées à la console (réglages).
     let requestedFps: Int
-    /// Rectangle de la barre et bouton de fermeture du panneau, dans la vue
-    /// de la partie (origine en haut à gauche), mesurés par SwiftUI.
+    /// Rectangle de la barre dans la vue de la partie (origine en haut à gauche), mesuré par SwiftUI.
     var barRect: CGRect = .zero
-    var statsCloseRect: CGRect = .zero
     private var chrome: PlayStationChromeView?
     private var openBar: Task<Void, Never>?
     private var watchBar: Task<Void, Never>?
@@ -124,20 +131,10 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// Largeur de la barre avant sa première mesure.
     private static let barEstimatedWidth: CGFloat = 900
 
-    var barItems: [BarItem] {
-        // L'ordre de la barre, de gauche à droite.
-        var items: [BarItem] = [.stats, .sound]
-        if !padConnected { items.append(.mouse) }
-        return items + [.settings, .shortcuts, .fullScreen, .rest, .disconnect]
-    }
+    /// Bande du haut où la barre prend les clics.
+    var barHeight: CGFloat { barRect.isEmpty ? 60 : barRect.maxY }
 
-    /// Bande du haut où la barre prend les clics (plus haute avec le bandeau manette).
-    var barHeight: CGFloat {
-        guard !barRect.isEmpty else { return padMode ? 150 : 96 }
-        return barRect.maxY + (padMode ? 84 : 30)
-    }
-
-    init(console: PlayStationConsole, address: String, remote: PlayStation.Remote? = nil, registered: String, settings: String, layout: String, fullScreen: Bool,
+    init(console: PlayStationConsole, address: String, remote: PlayStation.Remote? = nil, registered: String, settings: String, layout: String, fullScreen: Bool, account: String? = nil, asleep: (() async -> String?)? = nil,
          onFullScreen: @escaping (Bool) -> Void, onEnd: @escaping (PlayStationSession, PlayStationPlay.End?) -> Void) {
         self.console = console
         self.address = address
@@ -145,7 +142,14 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         self.registered = registered
         self.settings = settings
         self.layout = layout
+        #if DEBUG
+        // Une démonstration reste dans sa fenêtre.
+        self.fullScreen = fullScreen && RealNetwork.allowed  // Démonstration : le verrou est dans l'appel.
+        #else
         self.fullScreen = fullScreen
+        #endif
+        self.account = account
+        self.asleep = asleep
         self.onFullScreen = onFullScreen
         self.onEnd = onEnd
         requestedFps = (try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8)))?.fps ?? 60
@@ -164,8 +168,6 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         var w = area.width * 2 / 3, h = w * 9 / 16
         if h > area.height * 0.85 { h = area.height * 0.85; w = h * 16 / 9 }
         let content = NSRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
-        // L'accueil photographié avant que la fenêtre de la partie le recouvre.
-        let home = AppModel.shared.homeWindow?.contentView.flatMap { SessionController.photograph($0) }
         let window = NSWindow(contentRect: content, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = console.name
         window.appearance = NSAppearance(named: .darkAqua)
@@ -184,38 +186,48 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         scene.frame = container.bounds
         scene.autoresizingMask = [.width, .height]
         container.addSubview(scene)
-        scene.prepare(home: home)
+        let picture = AppModel.shared.store.imagery.cgImage(console.id)
+        stageDark = AppModel.shared.appearance == .dark || (AppModel.shared.appearance == .system && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
+        stageHasPicture = picture != nil
+        scene.stage = { [weak self] in self?.videoArea }
+        scene.onGone = { [weak self] in if self?.phase == .streaming { self?.scene.isHidden = true } }
+        scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
         input.frame = container.bounds
         input.autoresizingMask = [.width, .height]
         input.onCapture = { [weak self] captured in self?.captureChanged(captured) }
         container.addSubview(input)
-        let hints = NSHostingView(rootView: PlayStationHints(session: self))
-        hints.frame = container.bounds
-        hints.autoresizingMask = [.width, .height]
-        container.addSubview(hints)
-        self.hints = hints
-        let chrome = PlayStationChromeView(rootView: PlayStationChrome(session: self))
+        let chrome = PlayStationChromeView(rootView: PlayStationChrome(session: self, store: AppModel.shared.playstation))
         chrome.session = self
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
-        chrome.isHidden = true
         container.addSubview(chrome)
         self.chrome = chrome
         input.onPointerMoved = { [weak self] spot in self?.pointerMoved(spot) }
         input.onShortcut = { [weak self] key in self?.shortcut(key) ?? false }
-        let overlay = NSHostingView(rootView: PlayStationOverlay(session: self))
-        overlay.frame = container.bounds
-        overlay.autoresizingMask = [.width, .height]
-        container.addSubview(overlay)
-        self.overlay = overlay
         window.contentView = container
         window.delegate = self
         self.window = window
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(input)
         if fullScreen { window.toggleFullScreen(nil) }
-        scene.ignite()
+        steps.onStep = { [weak self] m in if self?.revealed == false { SessionController.announce(ConnectionSteps.spoken(m, first: nil)) } }
+        observe()
+        guard let asleep else { return begin() }
+        steps.at(.preparing)
+        waking.start(asleep) { [weak self] found in
+            guard let self, !finished else { return }
+            guard let found else { return stateChanged(.ended(.unreachable)) }
+            address = found
+            begin()
+        }
+    }
 
+    /// La console répond : la partie commence.
+    private func begin() {
+        steps.at(.connecting)
+        #if DEBUG
+        if !RealNetwork.allowed { return demoPlay() }  // Démonstration : le verrou est dans l'appel.
+        #endif
         let play = PlayStationPlay(view: streamView)
         input.play = play
         play.onState = { [weak self] in self?.stateChanged($0) }
@@ -224,12 +236,44 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
         input.onConsoleKeyboardDone = { [weak self] in self?.consoleKeyboard = false }
         play.setUpscale((try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8)))?.upscaleSettings)
-        observe()
         self.play = play
         if !play.start(address: address, registered: registered, settings: settings,
                        hevcDecoder: DecoderCapabilities.current.hevc, layout: layout) {
             stateChanged(.ended(.notPaired))
         }
+    }
+
+    #if DEBUG
+    /// Démonstration : une partie sans console. `-demoGame echec` : elle ne répond pas.
+    private func demoPlay() {
+        let fails = UserDefaults.standard.string(forKey: "demoGame") == "echec"
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if fails { self?.stateChanged(.ended(.unreachable)); return }
+            self?.stateChanged(.streaming(width: 1920, height: 1080, hdr: true))
+            while let self, !self.finished {
+                let s = PlayStationPlay.Stats(width: 1920, height: 1080, hevc: true, hdr: true, targetKbps: 15000, fps: 59.4, mbps: Double.random(in: 11...13), lost: 0, recovered: 0)
+                stats = s
+                rates = Array(rates.dropFirst()) + [s.mbps]
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+    #endif
+
+    /// Où l'image de la console se montre dans la fenêtre : entière, centrée.
+    private var videoArea: CGRect? {
+        let area = scene.bounds
+        guard area.width > 0, picture.width > 0 else { return nil }
+        let k = min(area.width / picture.width, area.height / picture.height), w = picture.width * k, h = picture.height * k
+        return CGRect(x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h)
+    }
+    private var picture = CGSize(width: 1920, height: 1080)
+
+    /// L'image a duré : elle sera derrière la stèle, à l'accueil.
+    private func keepPicture() {
+        guard revealed, AppModel.shared.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
+        AppModel.shared.store.imagery.saveLast(last, for: .console(console.id))
     }
 
     /// Disposition changée dans les réglages : tout de suite dans la partie.
@@ -293,15 +337,15 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
 
     func toggleStatsPanel() {
         guard phase == .streaming else { return }
-        withAnimation(Theme.easeOut) { statsPanel.toggle() }
-        if !statsPanel { statsCloseRect = .zero }
-        updateChrome()
+        if panel == .state { return setBar(false) }
+        setBar(true)
+        panel = .state
     }
 
     /// « Réglages de {nom} » : l'accueil passe devant, aux réglages de la console.
-    func openConsoleSettings() {
+    func openConsoleSettings(_ section: ConsoleSection? = nil) {
         setBar(false)
-        AppModel.shared.openSettings(console)
+        AppModel.shared.openSettings(console, section: section)
         AppModel.shared.showWindow()
     }
 
@@ -427,7 +471,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard let self, !Task.isCancelled, self.barVisible else { return }
-                if self.padMode { awaySince = nil; continue }
+                if self.padMode || self.panel != nil { awaySince = nil; continue }
                 if let spot = self.input.pointerSpot, self.keepsBarOpen(spot) {
                     awaySince = nil
                 } else if let since = awaySince {
@@ -446,19 +490,20 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         openBar = nil
         if visible {
             guard phase == .streaming, !barVisible else { return }
+            deck.clear()
             if mouseCaptured { input.releaseAll() }
             input.suspended = true
             play?.setCaptured(true)
-            padFocus = 0
             padMode = pad
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barVisible = true }
+            barVisible = true
             watchPointer()
         } else {
             guard barVisible else { return }
             watchBar?.cancel()
             watchBar = nil
-            withAnimation(.easeOut(duration: 0.2)) { padMode = false }
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barVisible = false }
+            padMode = false
+            panel = nil
+            barVisible = false
             input.suspended = false
             play?.setCaptured(false)
             window?.makeFirstResponder(input)
@@ -470,7 +515,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// à montrer (l'image va ainsi directement à l'écran) ; le trait de repère
     /// s'allume là où le geste qui ouvre la barre est possible.
     private func updateChrome() {
-        let needed = barVisible || statsPanel || shortcuts != nil || shortcutsReminder != nil
+        let needed = phase != .streaming || !revealed || barVisible || pinned || notice != nil || shortcuts != nil
         hideChrome?.cancel()
         hideChrome = nil
         if needed {
@@ -479,7 +524,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             // Le temps que la barre s'en aille.
             hideChrome = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(400))
-                guard let self, !Task.isCancelled, !self.barVisible, !self.statsPanel, self.shortcuts == nil, self.shortcutsReminder == nil else { return }
+                guard let self, !Task.isCancelled, !self.barVisible, !self.pinned, self.shortcuts == nil, self.notice == nil, self.phase == .streaming else { return }
                 self.chrome?.isHidden = true
             }
         }
@@ -509,33 +554,27 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         guard barVisible else { return }
         // Barre ouverte au pointeur, la manette la prend.
         if !padMode, key != .back {
-            padFocus = 0
-            withAnimation(.easeOut(duration: 0.2)) { padMode = true }
+            deck.clear()
+            padMode = true
             updateChrome()
             return
         }
-        let items = barItems
         switch key {
-        case .left: padFocus = (padFocus + items.count - 1) % items.count
-        case .right: padFocus = (padFocus + 1) % items.count
-        case .back: setBar(false)
-        case .accept: activate(items[min(padFocus, items.count - 1)])
-        case .up, .down: break
+        case .left: deck.move(-1, 0)
+        case .right: deck.move(1, 0)
+        case .up: deck.move(0, -1)
+        case .down: deck.move(0, 1)
+        case .accept: deck.press()
+        case .back: if panel != nil { panel = nil } else { setBar(false) }
         }
     }
 
-    func activate(_ item: BarItem) {
-        switch item {
-        case .stats: toggleStatsPanel()
-        case .sound: toggleMute()
-        case .fullScreen: toggleFullScreen()
-        case .mouse: toggleMouse()
-        case .settings: openConsoleSettings()
-        case .shortcuts: toggleShortcuts()
-        case .rest: goToRest()
-        case .disconnect: close()
-        }
+    #if DEBUG
+    func trialPad(_ key: String) {
+        let keys: [String: PadKey] = ["gauche": .left, "droite": .right, "haut": .up, "bas": .down, "croix": .accept, "rond": .back]
+        if let k = keys[key] { padNavigate(k) }
     }
+    #endif
 
     // MARK: - Mesures
 
@@ -550,6 +589,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             self.lostTotal += s.lost
             self.repairedTotal += s.recovered
             self.stats = s
+            self.rates = Array(self.rates.dropFirst()) + [s.mbps]
+            if s.width > 0 { self.picture = CGSize(width: s.width, height: s.height) }
         }
     }
 
@@ -573,11 +614,11 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
                     // Ce que voit le cœur (SDL), qui décide du clavier ; SDL la
                     // voit un peu après GameController : relu aussi 1 s plus tard.
                     self.padConnected = Self.padsSeen
-                    self.padFocus = min(self.padFocus, self.barItems.count - 1)
+                    self.updateChrome()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                         guard let self else { return }
                         self.padConnected = Self.padsSeen
-                        self.padFocus = min(self.padFocus, self.barItems.count - 1)
+                        self.updateChrome()
                     }
                 }
             })
@@ -590,8 +631,9 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             // Aussi pour une partie reprise après une coupure : les étapes
             // reviennent par-dessus la dernière image.
             phase = .connecting
-            connectStep = 0
+            if !revealed { steps.at(.connecting) }
         case let .streaming(w, h, hdr):
+            if w > 0 { picture = CGSize(width: w, height: h) }
             KyberLog.app.notice("PlayStation : image \(w)x\(h) \(hdr ? "HDR" : "SDR", privacy: .public)")
             // Le lecteur du cœur tourne maintenant : ses manettes font foi.
             padConnected = Self.padsSeen
@@ -599,13 +641,13 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
                 // Partie reprise après une coupure : l'image revient seule.
                 phase = .streaming
             } else {
-                connectStep = 1
+                steps.at(.firstImages)
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
                     guard let self, !self.revealed, !self.finished, self.phase == .connecting else { return }
                     self.revealed = true
                     self.phase = .streaming
-                    self.scene.open()
-                    self.overlay?.isHidden = !self.cantDisplay
+                    self.steps.picture()
+                    self.scene.open { [weak self] in self?.play?.snapshot() }
                     self.updateChrome()
                     self.showShortcutsReminder()
                 }
@@ -620,19 +662,20 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             input.endConsoleKeyboard()
             consoleKeyboard = false
             setBar(false)
-            statsPanel = false
+            pinned = false
+            keepPicture()
             closeShortcuts()
             hideShortcutsReminder()
             statsTask?.cancel()
             statsTask = nil
             // Fin voulue ici (fenêtre fermée) ou mise en veille : la fenêtre se ferme.
             let text = resting ? nil : PSText.end(e)
-            if !revealed { scene.dim() }
+            steps.stop()
             phase = .ended(text)
+            if text != nil { scene.isHidden = false; scene.trouble() }
             stopPlay()
             if text == nil { close() }
         }
-        overlay?.isHidden = phase == .streaming && !cantDisplay
         updateChrome()
     }
 
@@ -659,6 +702,9 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     func close() {
         guard !finished else { return }
         finished = true
+        waking.stop()
+        keepPicture()
+        steps.stop()
         openBar?.cancel()
         watchBar?.cancel()
         statsTask?.cancel()
@@ -735,105 +781,5 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     nonisolated func windowShouldClose(_ sender: NSWindow) -> Bool {
         MainActor.assumeIsolated { close() }
         return false
-    }
-}
-
-/// Aides du clavier et de la souris, en bas de l'image pendant la partie :
-/// l'invitation à cliquer tant que la souris n'est pas capturée, puis
-/// « ⌃⌥⌘M » un instant après la capture. Ne prend pas les clics.
-struct PlayStationHints: View {
-    @ObservedObject var session: PlayStationSession
-
-    var body: some View {
-        VStack {
-            Spacer()
-            if session.phase == .streaming, let text = text {
-                Text(text)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(.black.opacity(0.6), in: Capsule())
-                    .padding(.bottom, 24)
-                    .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(false)
-        .animation(.easeInOut(duration: 0.2), value: text)
-    }
-
-    private var text: String? {
-        // Le clavier de la console l'emporte : il dit ce que font les touches.
-        if session.consoleKeyboard { return PSText.consoleKeyboard }
-        // L'avis des raccourcis, à l'arrivée de l'image : l'aide attend sa fin.
-        if session.shortcutsReminder != nil || session.shortcuts != nil { return nil }
-        if session.showReleaseHint { return PSText.releaseMouse }
-        // Une manette branchée l'emporte sur le clavier et la souris.
-        return session.mouseCaptured || session.padConnected ? nil : PSText.clickToPlay
-    }
-}
-
-/// Ce qui se dit par-dessus l'image : la connexion, le contenu protégé, la fin.
-struct PlayStationOverlay: View {
-    @ObservedObject var session: PlayStationSession
-
-    var body: some View {
-        ZStack {
-            switch session.phase {
-            case .connecting:
-                // La capsule du passage d'un ordinateur, mêmes pièces, mêmes étapes
-                // (docs/link-ui.md, « Connexion ») ; le passage est dessous.
-                PassageParts.capsule {
-                    HStack(spacing: 18) {
-                        Mark(size: 34, level: .lit)
-                        VStack(alignment: .leading, spacing: 7) {
-                            PassageParts.step(0, String(localized: "Connexion"), current: session.connectStep)
-                            PassageParts.step(1, String(localized: "Premières images"), current: session.connectStep)
-                        }
-                        PassageParts.divider
-                        Button("Annuler") { session.close() }
-                            .buttonStyle(GhostButton(height: 34))
-                            .keyboardShortcut(.cancelAction)
-                    }
-                    .fixedSize()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, 92)
-                .transition(.opacity.combined(with: .offset(y: 14)))
-            case .streaming:
-                if session.cantDisplay {
-                    Text(PSText.cantDisplay)
-                        .font(Theme.sans(16)).foregroundStyle(Theme.text)
-                        .padding(.horizontal, 20).padding(.vertical, 14)
-                        .glass(12, tint: 0.6)
-                }
-            case let .ended(text):
-                // L'échec comme pour un ordinateur : la capsule, le néon éteint,
-                // la raison, « Fermer ».
-                PassageParts.capsule {
-                    HStack(spacing: 18) {
-                        Mark(size: 34, level: .off)
-                        if let text {
-                            // Avant l'image : « La connexion a échoué » et la raison ;
-                            // en cours de partie : la raison seule.
-                            if session.revealed {
-                                PassageParts.lines(title: text, sub: "")
-                            } else {
-                                PassageParts.lines(title: String(localized: "La connexion a échoué"), sub: text, warn: true)
-                            }
-                        }
-                        Button(String(localized: "Fermer")) { session.close() }
-                            .buttonStyle(PrimaryButton(height: 40))
-                            .keyboardShortcut(.defaultAction)
-                    }
-                    .fixedSize()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, 92)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .preferredColorScheme(.dark)
     }
 }

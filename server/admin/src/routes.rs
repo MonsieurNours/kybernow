@@ -224,6 +224,7 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/share/wait", Open, Class::Guest),
     r(Method::POST, "/api/share/watch", Open, Class::Device),
     r(Method::POST, "/api/share/watch/display", Open, Class::Guest),
+    r(Method::POST, "/api/device/challenge", Connect, Class::Settings),
     r(Method::GET, "/api/titles", Connect, Class::Settings),
     r(Method::GET, "/api/titles/image/{name}", Connect, Class::Settings),
     r(Method::POST, "/api/titles/{id}/open", Connect, Class::Settings),
