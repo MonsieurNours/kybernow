@@ -93,13 +93,15 @@ func cost() {
                 var line = "\(c.from.0)×\(c.from.1) → \(c.to.0)×\(c.to.1), \(chain), \(Int(hz)) i/s :"
                 for (name, r) in [("étirée", nil), ("agrandie", rule(0.4))] {
                     var times: [Double] = [], next = CACurrentMediaTime()
-                    for _ in 0..<Int(hz * 3) {
+                    // Une rafale courte, puis du repos : rien ne tourne en continu.
+                    for _ in 0..<Int(hz * 1.5) {
                         next += 1 / hz
                         let wait = next - CACurrentMediaTime()
                         if wait > 0 { usleep(UInt32(wait * 1e6)) }
                         times.append(draw(image, into: t, r))
                     }
-                    let o = times.dropFirst(30).sorted()
+                    let o = times.dropFirst(20).sorted()
+                    sleep(2)
                     line += String(format: "  %@ %.2f ms (p95 %.2f)", name, o[o.count / 2], o[o.count * 95 / 100])
                 }
                 print(line)
@@ -211,13 +213,13 @@ func checks() {
     func send(_ i: Int) { let now = mach_absolute_time(); renderer.submit(DecodedFrame(buffer: images[i % 2], pts: UInt64(i), received: now, decoded: now)) }
     wait(0.5)
     renderer.onPresentStats = { s in DispatchQueue.main.async { if s.presented > 30 { lags[renderer.upscaledLast]!.append(s.p50Ms); p95[renderer.upscaledLast]!.append(s.p95Ms) } } }
-    for second in 0..<24 {
+    for second in 0..<12 {
         renderer.setUpscale(second % 2 == 0 ? nil : sharp)
         wait(0.1)
         for i in 0..<60 { send(i); wait(1.0 / 60) }
         renderer.reportPresentationNow()
+        wait(1)
     }
-    wait(0.1)
     func mean(_ a: [Double]) -> Double { a.reduce(0, +) / Double(max(1, a.count)) }
     let size = surface.convertToBacking(surface.bounds).size
     print(String(format: "Fenêtre de %.0f × %.0f, image de 640 × 360 : de l'envoi à l'écran, étirée %.1f ms (p95 %.1f), agrandie %.1f ms (p95 %.1f)",

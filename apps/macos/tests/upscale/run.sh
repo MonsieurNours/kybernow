@@ -6,6 +6,8 @@
 #   run.sh nettete [scène]       lettres et jeux, étirés ou agrandis, face à la même image dessinée à la taille de l'écran
 #   run.sh cout                  ce que chaque image coûte à la puce graphique, au rythme d'une session (rien d'autre en même temps)
 #   run.sh fenetre               une fenêtre à l'écran pendant une demi-minute : retard jusqu'à l'écran, image immobile et fenêtre qui bouge
+# Les mesures dessinent par rafales d'une seconde ou deux, avec du repos entre
+# elles ; une seule à la fois sur le Mac, jamais pendant une compilation.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KIT="$HERE/../../KyberKit"
