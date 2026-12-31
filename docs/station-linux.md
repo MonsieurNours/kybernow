@@ -217,6 +217,7 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 | `0014-kynput-molette-linux` | Molette en haute définition et en crans classiques, comme le noyau : sans elle, rien ne défile avec libinput 1.30 et après (Fedora 45) ; pavé tactile sans à-coups |
 | `0015-kynput-ordre-des-entrees` | Clavier, souris et stylet dans une seule file ; sous Wayland, touches et clics par le même appareil : un clic ne passe plus devant sa position ni devant Ctrl |
 | `0016-kynput-dualsense-linux` | DualSense entière : capteurs, pavé tactile, batterie ; gâchettes adaptatives et lumière renvoyées ([dualsense.md](dualsense.md)) |
+| `0017-kynput-curseur-xwayland` | État du curseur lu dès la connexion, aucun changement perdu sous Xwayland : le client capture la souris quand on rejoint un jeu déjà lancé |
 
 ## Compiler
 

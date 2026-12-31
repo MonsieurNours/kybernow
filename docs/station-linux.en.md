@@ -217,6 +217,7 @@ Kept in `server/linux/kyber-patches`, applied after the common patches by `serve
 | `0014-kynput-molette-linux` | Wheel in high resolution and in classic notches, like the kernel: without it, nothing scrolls with libinput 1.30 and later (Fedora 45); smooth touchpad |
 | `0015-kynput-ordre-des-entrees` | Keyboard, mouse and pen in a single queue; on Wayland, keys and clicks through the same device: a click no longer overtakes its position or Ctrl |
 | `0016-kynput-dualsense-linux` | The whole DualSense: sensors, touchpad, battery; adaptive triggers and light sent back ([dualsense.en.md](dualsense.en.md)) |
+| `0017-kynput-curseur-xwayland` | Cursor state read as soon as a client connects, no change lost under Xwayland: the client captures the mouse when joining a game that is already running |
 
 ## Building
 
