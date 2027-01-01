@@ -67,9 +67,11 @@ struct TVVitrineSettings: View {
                 k.settings.apply(.auto); parts = ["image", "profil"]; place.told = tvs("chosenByTheTestJust")
             } else {
                 test = .init(title: tvs("testRunning"), text: rg("test.etapes.1"), note: "2 / 5")
-                at(2, "image", "profil", "o3")
+                at(2, "image", "profil", "o0")
                 return .init(page: .computer(k, test), place: place)
             }
+        case "commandes": k.settings.mouse = .desktop
+        case "invites", "pret": k.share = RgJSON(["share": ["open": true, "guests": [["id": "a", "name": "Sam", "role": "player"]]]])
         default: break
         }
         guard let section = RgSection(rawValue: parts[0]) else { return nil }

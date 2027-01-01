@@ -79,6 +79,6 @@ final class PadsTests: XCTestCase {
         press(.right)
         at(app, "Revenir au réglage automatique", "l'automatique")
         press(.select)
-        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Raccourcis"].waitForExistence(timeout: 4), "les réglages de l'app reviennent")
     }
 }

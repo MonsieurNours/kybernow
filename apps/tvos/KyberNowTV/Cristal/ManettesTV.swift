@@ -34,14 +34,15 @@ struct TVPadsPage: View {
     var trying = false
     /// Essayées, dans cet essai.
     var seen: Set<String> = []
-    /// Le stick gauche, lâché, n'est pas au centre : de combien, en pour cent.
-    var off: Int?
     var hdr: (() -> Void)?
     var shake = 0
     let pick: (UInt32) -> Void
     let start: () -> Void
     let buzz: () -> Void
-    let close: () -> Void
+    /// Faux : Retour n'a pas fermé la page.
+    let close: () -> Bool
+    /// La page part : elle ne réclame plus le focus, qui retourne d'où l'on venait.
+    @State private var gone = false
     @FocusState private var focus: String?
     @State private var tv = TVFocus()
     @Environment(\.kn) private var kn
@@ -59,9 +60,9 @@ struct TVPadsPage: View {
         .ignoresSafeArea()
         .environment(\.tvFocus, tv)
         .defaultFocus($focus, first)
-        .tvKeepsFocus($focus, first)
+        .tvKeepsFocus($focus, gone ? nil : first)
         .onChange(of: trying) { _, on in tv.settles(); focus = on ? "essai-zone" : "essai" }
-        .onExitCommand(perform: close)
+        .onExitCommand { gone = close() }
         .onAppear {
             #if DEBUG
             if TVVitrine.on { tv.shown = trying ? "" : pads.first.map { "pad-\($0.id)" } ?? "" }
@@ -85,8 +86,9 @@ struct TVPadsPage: View {
                 if let w = pads.first(where: { $0.player == 0 }) { waiting(w) }
             }
             .frame(width: 640, alignment: .leading)
-            .padding(.leading, 90).padding(.top, 84)
+            // Chaque zone à sa taille : avec ses marges, celle de droite couvrirait celle de gauche.
             .focusSection()
+            .padding(.leading, 90).padding(.top, 84)
 
             VStack(spacing: 0) {
                 TVPadAlive(motion: motion, pad: pad)
@@ -94,7 +96,7 @@ struct TVPadsPage: View {
                     .modifier(TVShake(animatableData: CGFloat(shake)))
                     .animation(reduce ? nil : .linear(duration: 0.7), value: shake)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                KNText(off.map { g("controllers.releasedTheLeftStickIsnt", ["x": "\($0)"]) } ?? g(tilts ? "controllers.tiltTheControllerTheDrawing" : "controllers.pressTheButtonLightsUp"),
+                KNText(g(tilts ? "controllers.tiltTheControllerTheDrawing" : "controllers.pressTheButtonLightsUp"),
                        .body(28, leading: 1.45), color: kn.textSecond, wrap: .balance, align: .center)
                     .frame(maxWidth: 900).frame(minHeight: 82, alignment: .top)
                     .padding(.top, 10).padding(.bottom, 14)
@@ -109,9 +111,9 @@ struct TVPadsPage: View {
                 }
             }
             .frame(width: 1030, height: 920)
-            .padding(.leading, 800).padding(.top, 84)
             .focusSection()
             .defaultFocus($focus, "essai", priority: .userInitiated)
+            .padding(.leading, 800).padding(.top, 84)
         }
     }
 
@@ -348,7 +350,9 @@ private struct TVShake: GeometryEffect {
 struct GamepadsView: View {
     var inSession = false
     var onClose: (() -> Void)?
-    @EnvironmentObject private var bridge: GamepadBridge
+    /// Pas observé : il publie l'état des touches trente fois par seconde, et seul le dessin en a besoin.
+    private let bridge = GamepadBridge.shared
+    @State private var plugged = GamepadBridge.shared.pads
     @EnvironmentObject private var app: AppModel
     @State private var chosen: UInt32?
     @State private var trying = false
@@ -357,9 +361,6 @@ struct GamepadsView: View {
     @State private var motion = TVPadsMotion()
     @State private var tilts: Set<UInt32> = []
     @State private var shake = 0
-    /// Depuis quand le stick gauche est lâché de travers, et de combien.
-    @State private var drift: (since: Date, at: CGPoint)?
-    @State private var off: Int?
     @State private var left: Date?
 
     private var pads: [TVPadFacts] {
@@ -370,7 +371,7 @@ struct GamepadsView: View {
         }
         #endif
         let guide = Preferences.shared.guideButton == .game
-        return bridge.pads.map { p in
+        return plugged.map { p in
             TVPadFacts(id: p.id, name: p.name, xbox: p.kind != .playstation, battery: p.battery.map { Int(($0 * 100).rounded()) }, rumbles: p.rumbles, player: p.player,
                        buttons: guide ? p.buttons : p.buttons.subtracting(["guide"]))
         }
@@ -379,12 +380,13 @@ struct GamepadsView: View {
 
     var body: some View {
         let all = pads
-        TVPadsPage(pads: all, motion: motion, tilts: pad.map { tilts.contains($0.id) } ?? false, chosen: pad?.id, trying: trying, seen: seen, off: off,
+        TVPadsPage(pads: all, motion: motion, tilts: pad.map { tilts.contains($0.id) } ?? false, chosen: pad?.id, trying: trying, seen: seen,
                    hdr: inSession || onClose != nil || !app.screenHDR ? nil : { app.showCalibration(from: .gamepads) }, shake: shake,
-                   pick: { chosen = $0; off = nil; drift = nil }, start: start, buzz: buzz, close: back)
+                   pick: { chosen = $0 }, start: start, buzz: buzz, close: back)
             .knTheme(.spectre, alwaysDark: true)
             .onAppear { bridge.monitoring = true }
             .onDisappear { bridge.monitoring = false }
+            .onReceive(bridge.$pads) { plugged = $0 }
             .onReceive(bridge.$live) { now in
                 motion.live = now.mapValues(TVPadLive.init)
                 let t = Set(now.filter { $0.value.tilt != nil }.keys)
@@ -397,7 +399,7 @@ struct GamepadsView: View {
     }
 
     private func start() {
-        (seen, held, off) = ([], nil, nil)
+        (seen, held) = ([], nil)
         (motion.trails, motion.leaving) = ([[], []], 0)
         chosen = pad?.id
         trying = true
@@ -412,31 +414,26 @@ struct GamepadsView: View {
     }
 
     /// Retour. À l'essai, Rond arrive aussi par là : seule la télécommande en sort d'un appui.
-    private func back() {
+    private func back() -> Bool {
         if trying {
-            if bridge.live.values.contains(where: { $0.pressed.contains("b") }) { return }
-            return finish()
+            if bridge.live.values.contains(where: { $0.pressed.contains("b") }) { return false }
+            finish()
+            return false
         }
         // La touche tenue pour finir l'essai ne ferme pas la page en plus.
-        if let left, Date().timeIntervalSince(left) < 0.6 { return }
+        if let left, Date().timeIntervalSince(left) < 0.6 { return false }
         if let onClose { onClose() } else { app.screen = app.gamepadsReturn }
+        return true
     }
 
     private func follow(_ l: TVPadLive) {
-        if trying {
-            var now = l.held
-            if l.l2 > 0.9 { now.insert("l2") }
-            if l.r2 > 0.9 { now.insert("r2") }
-            if !now.isSubset(of: seen) { seen.formUnion(now) }
-            for (i, p) in [l.left, l.right].enumerated() { motion.trails[i] = Array((motion.trails[i] + [p]).suffix(46)) }
-            if l.held.contains("b") { if held == nil { held = Date() } } else if held != nil { (held, motion.leaving) = (nil, 0) }
-            return
-        }
-        // Lâché, le stick devrait être au centre : immobile une seconde et demie, à côté, il le dit.
-        let far = hypot(l.left.x, l.left.y)
-        if let d = drift, hypot(d.at.x - l.left.x, d.at.y - l.left.y) < 0.03 {
-            if Date().timeIntervalSince(d.since) > 1.5 { let n = far > 0.08 && far < 0.45 ? Int((far * 100).rounded()) : nil; if off != n { off = n } }
-        } else { drift = (Date(), l.left); if far <= 0.08, off != nil { off = nil } }
+        guard trying else { return }
+        var now = l.held
+        if l.l2 > 0.9 { now.insert("l2") }
+        if l.r2 > 0.9 { now.insert("r2") }
+        if !now.isSubset(of: seen) { seen.formUnion(now) }
+        for (i, p) in [l.left, l.right].enumerated() { motion.trails[i] = Array((motion.trails[i] + [p]).suffix(46)) }
+        if l.held.contains("b") { if held == nil { held = Date() } } else if held != nil { (held, motion.leaving) = (nil, 0) }
     }
 
     private func leave() async {

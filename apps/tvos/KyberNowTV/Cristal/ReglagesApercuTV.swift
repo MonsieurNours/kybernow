@@ -91,8 +91,8 @@ struct TVScheme: View {
                 var cut = Path(); cut.move(to: CGPoint(x: 793, y: 0)); cut.addLine(to: CGPoint(x: 225, y: h))
                 var lit = c
                 lit.addFilter(.shadow(color: kn.sheath, radius: 5))
-                lit.stroke(cut, with: .color(kn.beam), lineWidth: 3)
-                draw(RgPen(c: c, kn: kn, u: 1, phase: reduce || still ? 0 : CGFloat(time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4 * 20)))
+                lit.stroke(cut, with: .color(kn.beam), lineWidth: 2)
+                draw(RgPen(c: c, kn: kn, u: 1, phase: reduce || still ? 12 : CGFloat(time.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4 * 20)))
             }
         }
         .overlay(alignment: .topLeading) { name(left).padding(.leading, 30).padding(.top, 26) }
@@ -171,9 +171,9 @@ extension ComputerDesk {
         let d = last?.chain ?? []
         return TVScheme(left: name, right: here) { p in
             var a: CGFloat = 56
-            let k = min(100.8, 887 / max(1, d.reduce(0, +)))
+            let k = min(100.8, 898 / max(1, d.reduce(0, +)))
             for (i, m) in d.enumerated() {
-                let w = m * k, y = CGFloat(112 + i * 64), words = rg("scene.etapes.\(i)") + "  " + LinkFormat.decimal(m) + " ms"
+                let w = m * k, y = CGFloat(112 + i * 64), words = rg("scene.etapes.\(i)") + " " + LinkFormat.decimal(m) + " ms"
                 p.fill(p.rect(a, y, w, 30), i == 3 ? p.kn.beam : i > 3 ? p.kn.accent : p.kn.plaster)
                 p.say(i < 3 ? a + w + 16 : a - 16, y + 24, words, .strong, i < 3 ? .leading : .trailing)
                 a += w

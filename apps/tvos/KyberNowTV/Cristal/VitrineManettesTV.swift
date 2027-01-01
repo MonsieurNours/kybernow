@@ -16,18 +16,17 @@ enum TVVitrinePads {
         let usb = Ecran.games("controllers.usb")
         var pads = [TVPadFacts(id: 1, name: fr ? "DualSense de Camille" : "Camille’s DualSense", link: usb, battery: 82, player: 1),
                     TVPadFacts(id: 2, name: fr ? "Manette Xbox" : "Xbox controller", xbox: true, battery: 47, player: 2, buttons: TVPadFacts.common)]
-        var live: [UInt32: TVPadLive] = [1: .init(tilt: .zero), 2: .init()]
+        let live: [UInt32: TVPadLive] = [1: .init(tilt: .zero), 2: .init()]
         switch id {
         case "liste", "xbox", "essai": break
         case "quatre":
             pads += [TVPadFacts(id: 3, name: fr ? "DualSense de Léo" : "Léo’s DualSense", battery: 100, player: 3),
                      TVPadFacts(id: 4, name: fr ? "Manette 8BitDo" : "8BitDo controller", xbox: true, battery: 64, rumbles: false, player: 4),
                      TVPadFacts(id: 5, name: Ecran.games("controllers.switchProController"), xbox: true, player: 0)]
-        case "usee": live[1]?.left = CGPoint(x: 0.13, y: 0.05)
         case "aucune": pads = []
         default: return nil
         }
-        return AnyView(TVPadsPage(pads: pads, motion: TVPadsMotion(live), tilts: id != "xbox", chosen: id == "xbox" ? 2 : 1, trying: id == "essai", off: id == "usee" ? 14 : nil, hdr: {}, pick: { _ in }, start: {}, buzz: {}, close: {})
+        return AnyView(TVPadsPage(pads: pads, motion: TVPadsMotion(live), tilts: id != "xbox", chosen: id == "xbox" ? 2 : 1, trying: id == "essai", hdr: {}, pick: { _ in }, start: {}, buzz: {}, close: { false })
             .knTheme(.spectre, alwaysDark: true))
     }
 
