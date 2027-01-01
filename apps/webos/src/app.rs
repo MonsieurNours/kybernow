@@ -1355,6 +1355,8 @@ pub struct AddState {
     pub asked: Vec<(String, String)>,
     /// L'adresse et le nom du seul ordinateur à qui le code est destiné.
     pub only: Option<String>,
+    /// Ajouté par son adresse : l'adresse, le port et l'empreinte vérifiés, pour lui demander un nouveau code.
+    pub verified: Option<(String, u16, String)>,
     pub name: String,
     /// La demande n'a pas abouti : refusée, expirée, sans réponse. `message` dit pourquoi.
     pub declined: bool,
@@ -1920,7 +1922,7 @@ impl App {
             tv: TvInfo::default(),
             net: NetInfo::default(),
             pads: Vec::new(),
-            add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), only: None, name: String::new(), declined: false, expired: false, differs: false, address: String::new(), message: None, busy: false },
+            add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), only: None, verified: None, name: String::new(), declined: false, expired: false, differs: false, address: String::new(), message: None, busy: false },
             section: 0,
             settings_global: false,
             settings_page: "",
@@ -2998,7 +3000,9 @@ impl App {
                 let AddStep::Verify { address, port, fingerprint } = self.add.step.clone() else { return Vec::new() };
                 self.add.step = AddStep::Code;
                 self.add.code = crate::model::pair_code();
-                self.add.message = Some(format!("{} {address}", tr("Code présenté à", "Code shown to")));
+                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (address.clone(), false, false, None);
+                (self.add.only, self.add.verified) = (None, Some((address.clone(), port, fingerprint.clone())));
+                self.add.asked.clear();
                 self.go(Screen::Add);
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
@@ -4174,12 +4178,20 @@ impl App {
         }
     }
 
+    /// Les ordinateurs trouvés à qui le code est encore à présenter : celui que l'on a choisi, et lui seul. Ajouté par son
+    /// adresse, ou personne de choisi : aucun.
+    pub fn to_ask(&self) -> Vec<&Found> {
+        let Some(only) = &self.add.only else { return Vec::new() };
+        self.new_found().into_iter().filter(|f| f.address == *only && !self.add.asked.iter().any(|(_, a)| *a == f.address)).collect()
+    }
+
     pub fn start_add(&mut self) {
         self.add = AddState {
             step: AddStep::Code,
             code: crate::model::pair_code(),
             asked: Vec::new(),
             only: None,
+            verified: None,
             name: String::new(),
             declined: false,
             expired: false,

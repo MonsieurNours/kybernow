@@ -1152,11 +1152,11 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             app.found = list;
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
-            // Ajout par code en cours : le code va aussi aux Stations apparues depuis.
+            // Ajout par code en cours : l'ordinateur choisi vient de reparaître.
             if app.screen == Screen::Add
                 && app.add.step == AddStep::Code
                 && !app.add.code.is_empty()
-                && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address))
+                && !app.to_ask().is_empty()
             {
                 actions.push(Action::StartPairing);
             }
@@ -1689,11 +1689,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             }
         }
         Action::StartPairing => {
-            // Le code va aux Stations trouvées à qui il n'a pas encore été présenté.
+            // Le code ne va qu'à l'ordinateur choisi, une fois.
             let targets: Vec<jobs::Target> = app
-                .new_found()
+                .to_ask()
                 .iter()
-                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address) && app.add.only.as_ref().is_none_or(|a| *a == f.address))
                 .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
                 .collect();
             if targets.is_empty() {

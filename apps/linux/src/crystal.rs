@@ -746,6 +746,9 @@ fn settings(ui: &mut Ui, app: &mut App, o: &Order) -> Option<Vec<Action>> {
 
 fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
     match o {
+        // Link OS n'a rien derrière l'app : elle y reste.
+        Order::Leave if app.is_os() => Vec::new(),
+        Order::Leave => app.back(),
         // Une session ne s'ouvre que vers un ordinateur à soi, jamais vers celui qui était choisi avant.
         Order::Connect { machine, .. } | Order::Wake { machine } if app.store.host(&machine).is_none() => Vec::new(),
         Order::Connect { machine, title } => {

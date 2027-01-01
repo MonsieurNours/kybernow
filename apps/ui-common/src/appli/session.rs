@@ -621,7 +621,7 @@ impl Board {
         // « Vous êtes toujours là ? » répond tout de suite.
         self.fresh = if matches!(m, Modal::Lost(_) | Modal::Elsewhere | Modal::ConsoleStopped) { self.now + GATE } else { f64::NEG_INFINITY };
         self.view.modal = Some((m, Move { since: self.now, closing: false }));
-        self.want = Some((".ks-modal .ks-bt.pr\n.ks-modal .ks-x".into(), true));
+        self.want = Some((".ks-modal .ks-bt.pr\n.ks-modal .ks-x\n.ks-modal .ks-bt".into(), true));
     }
     fn shortcuts(&mut self, from: Option<String>) {
         self.hush();
