@@ -99,17 +99,15 @@ private sealed class Step {
     /**
      * Un compte d'ami (prêt de l'ordinateur, docs/pret.md) : la Station d'un ami, son identifiant (donné par le lien
      * d'invitation), le relais du lien ; [name] : le nom annoncé sur le réseau, à défaut l'adresse ; [invitedBy] : le prénom
-     * de l'hôte donné par le lien. [sure] : l'empreinte est comparée, annoncée par le réseau ou lue sur un QR code ; sinon elle
-     * se compare avant que le mot de passe parte.
+     * de l'hôte donné par le lien. [sure] : l'empreinte est comparée ; sinon elle se compare avant que le mot de passe
+     * parte, annonce du réseau, lien et QR code compris.
      */
     data class Friend(
         val target: ShareTarget, val name: String, val login: String = "", val relay: String? = null, val sid: String? = null, val route: String? = null, val invitedBy: String? = null,
-        val sure: Boolean = !target.fingerprint.isNullOrBlank(),
+        val sure: Boolean = false,
     ) : Step() {
         companion object {
-            /** [scanned] : lu sur un QR code, dans l'app. Un lien ouvert ou collé se vérifie, même s'il donne une empreinte. */
-            fun of(invite: LendInvite, scanned: Boolean = false) =
-                Friend(invite.target, invite.target.host, invite.login, invite.relay, invite.sid, invite.route, invite.name, sure = scanned && !invite.target.fingerprint.isNullOrBlank())
+            fun of(invite: LendInvite) = Friend(invite.target, invite.target.host, invite.login, invite.relay, invite.sid, invite.route, invite.name)
         }
     }
     /** Le compte d'ami accepté : « {hôte} vous prête son ordinateur. » et « Ajouter ». */
@@ -248,7 +246,7 @@ fun AddHostScreen(
             LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
             // Le QR code d'un partage mène à « Rejoindre avec un code » ; celui d'une invitation, au compte d'ami.
             ScanPage(
-                block, if (granted) ({ m -> QrScanner(m) { text -> PairingLink.parse(text)?.let { to(Step.Account(it, known = true)) } ?: Share.parseLink(text)?.let(onShareLink) ?: Lend.parseInvite(text)?.let { to(Step.Friend.of(it, scanned = true)) } } }) else null,
+                block, if (granted) ({ m -> QrScanner(m) { text -> PairingLink.parse(text)?.let { to(Step.Account(it, known = true)) } ?: Share.parseLink(text)?.let(onShareLink) ?: Lend.parseInvite(text)?.let { to(Step.Friend.of(it)) } } }) else null,
                 t.link("start.scan.scanTheQrCode"), t.link("start.scan.onTheComputerOpenAdmin"), JourneyAct(t.link("start.add.enterAnAddress")) { to(Step.Address()) }, back,
             )
         }
@@ -258,7 +256,7 @@ fun AddHostScreen(
             Lend.parseInvite(text)?.let { return@AddressPage to(Step.Friend.of(it)) }
             val typed = PairingLink.parse(text)?.typed ?: text
             busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
-        is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.invite != null) st.invite.copy(target = st.invite.target.copy(fingerprint = st.seen), sure = true) else if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back)
+        is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.invite != null) st.invite.copy(target = st.invite.target.copy(fingerprint = st.seen), sure = true) else if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name, sure = true) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back, away = st.friend, who = st.invite?.invitedBy)
         Step.Wrong -> WrongPage(block, list, back)
         is Step.Account -> { // Sans empreinte (un lien abîmé ou recopié à la main) : la comparer d'abord. Aucun mot de passe ne part vers un inconnu.
             val unknown = st.target.fingerprint.isNullOrBlank()

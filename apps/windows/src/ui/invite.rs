@@ -19,7 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use tauri::{AppHandle, Manager};
 
-use kybernow_core::invite::{self, InviteCode, Invited};
+use kybernow_core::invite::{self, InviteCheck, InviteCode, Invited};
 
 use super::*;
 use crate::inviting::{self, InviteAdded, InviteRefusal};
@@ -54,6 +54,31 @@ pub fn keep_ticket(state: &UiState, code: InviteCode) -> (u64, String) {
     (id, computer)
 }
 
+/// Avant le mot de passe : l'empreinte d'Admin, à comparer à l'œil (`compare`), déjà connue de ce PC (`known`), ou une
+/// autre que celle attendue (`wrong`).
+#[derive(serde::Serialize)]
+pub struct InviteLook {
+    kind: &'static str,
+    fingerprint: Option<String>,
+}
+
+#[tauri::command(async)]
+pub fn invite_look(app: AppHandle, ticket: u64) -> Result<InviteLook, String> {
+    let state = app.state::<UiState>();
+    let code = state.invite.ticket.locked().as_ref().filter(|t| t.id == ticket).map(|t| t.code.clone()).ok_or_else(|| t("errors.no_session", &[]))?;
+    let (prints, at) = state.with_store(|s| {
+        let at = s.computers.iter().find(|c| c.host.eq_ignore_ascii_case(&code.target.host) && c.port == code.target.port).and_then(|c| c.fingerprint.clone());
+        (s.computers.iter().filter_map(|c| c.fingerprint.clone()).collect::<Vec<_>>(), at)
+    });
+    let (kind, fingerprint) = match code.check(&prints, at.as_deref()) {
+        InviteCheck::Known(f) => ("known", Some(f)),
+        InviteCheck::Compare(f) => ("compare", Some(f)),
+        InviteCheck::Wrong => ("wrong", None),
+        InviteCheck::Silent => return Err(kybernow_core::console::ConsoleError::Network(String::new()).text(i18n::lang())),
+    };
+    Ok(InviteLook { kind, fingerprint })
+}
+
 /// « Ajouter l'ordinateur » : le mot de passe de l'invitation part à la Station
 /// par le chemin de « Rejoindre » (le réseau, ou le relais de bout en bout,
 /// Admin épinglé) ; bloque 15 s au plus (`invite::redeem`), sur un fil de
@@ -64,10 +89,10 @@ pub fn keep_ticket(state: &UiState, code: InviteCode) -> (u64, String) {
 /// dans {n} min. », l'accès hors de chez vous coupé, ou le texte de l'erreur du
 /// cœur.
 #[tauri::command(async)]
-pub fn invite_redeem(app: AppHandle, ticket: u64, password: String) -> Result<InviteAdded, InviteRefusal> {
+pub fn invite_redeem(app: AppHandle, ticket: u64, compared: String, password: String) -> Result<InviteAdded, InviteRefusal> {
     let state = app.state::<UiState>();
     let code = match state.invite.ticket.locked().as_ref() {
-        Some(tk) if tk.id == ticket => tk.code.clone(),
+        Some(tk) if tk.id == ticket => InviteCode { compared: Some(compared), ..tk.code.clone() },
         _ => return Err(InviteRefusal::other(t("errors.no_session", &[]))),
     };
     let invited = invite::redeem(&code, &password, &system::device_info()).map_err(|e| {
