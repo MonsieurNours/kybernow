@@ -517,6 +517,7 @@
   {"apps": ["appletv"], "ecrans": "console.telerecevoir", "rect": [1585, 110, 335, 740], "raison": "l'accueil derrière la fenêtre : il se compare dans console.tele"},
   {"apps": ["appletv"], "ecrans": "console.tele", "rect": [745, 505, 210, 112], "raison": "« Jouer » grandit de 4 % quand il a le foyer, comme « Se connecter » dans tv.accueil"},
   {"apps": ["appletv"], "ecrans": "console.telerecevoir", "rect": [505, 655, 300, 180], "raison": "le temps qui reste avance, et « Fermer » a l'aplat clair du foyer de la télé au lieu de l'anneau d'une page web"},
+  {"apps": ["appletv"], "ecrans": "tvset.*", "sel": "header.h-th>svg.sym", "raison": "symbole de la marque (brand/v3) : ses facettes se touchent ; celui de la maquette laisse un joint clair entre elles"},
   {"apps": ["appletv"], "ecrans": "compte.tele.d3", "rect": [0, 0, 1192, 1080], "raison": "le bloc de la maquette montre l'image d'un ordinateur, et sa lueur en prend la couleur ; sans ordinateur, l'app n'en a aucune. Les textes se comparent dans compte.tele.d4"},
   {"apps": ["appletv"], "ecrans": "compte.tele.k1", "sel": ".q-et li, .q-et+p", "langue": "fr", "raison": "espaces fines avant « : » et dans les guillemets (docs/i18n.md) au lieu d'espaces pleines : la suite de la ligne se décale de quelques points"},
   {"apps": ["appletv"], "ecrans": "pret.ami.tele.*", "rect": [105, 105, 385, 380], "raison": "le bloc, de face, ou tourné vers « Se connecter » derrière une fenêtre : il se compare dans tv.accueil et tv.ami, à sa vraie taille ; ici, l'image de l'app est réduite aux deux tiers"},
