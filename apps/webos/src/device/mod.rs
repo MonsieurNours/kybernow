@@ -12,6 +12,7 @@ mod computer;
 mod crystal;
 mod dl;
 mod jobs;
+mod near;
 mod log_send;
 mod link;
 mod log_file;
@@ -56,6 +57,8 @@ use crate::ui::{self, canvas::Canvas, Assets};
 
 /// Ce qui revient à la boucle principale (fils de fond, rappels du cœur).
 pub enum Event {
+    /// Un appareil proche, ou la réponse à un appel.
+    Near(kybernow_ui::near_core::Heard),
     Polled { id: String, polled: Polled },
     /// Les titres d'un ordinateur ont changé (docs/titres.md).
     Titles { id: String },
@@ -314,6 +317,7 @@ pub fn run(args: &[String]) {
     let (tx, rx) = channel::<Event>();
     net_name(app.net.kind, tx.clone());
     jobs::discover(tx.clone());
+    near::start(tx.clone());
     // Relais privé : la clé de ce téléviseur, avant tout appel au relais (docs/relais-prive-et-sso.md, 3).
     accounts::set_device_key(&mut app);
     // Comptes KyberNow : l'accueil d'après la liste gardée, puis les listes à jour du relais.
@@ -402,6 +406,7 @@ pub fn run(args: &[String]) {
         let animating = animating && !front.on && !commands;
         let mut ev = sdl::SDL_Event::default();
         let mut actions: Vec<Action> = std::mem::take(&mut asked);
+        actions.extend(near::turn(&mut app, |a| device_info(&a.store, &a.tv)));
         if unsafe { sdl::SDL_WaitEventTimeout(&mut ev, timeout) } != 0 {
             loop {
                 // Une partie sur une console : ses entrées d'abord (manettes au lecteur du cœur, clavier et Magic Remote
@@ -424,6 +429,7 @@ pub fn run(args: &[String]) {
         }
         if let Some(l) = live.as_ref() {
             dirty |= sync_pads(&mut app, &l.handle.session);
+            l.handle.session.set_extra_display(app.session.as_ref().filter(|_| !l.guest).and_then(|s| app.near.extras.get(&s.host)).map_or(0, |x| x.display));
         }
         // Menu ouvert, ou manette en souris : la manette est posée pour le jeu, doigts levés.
         let playing_pads = app.pads_play();
@@ -791,6 +797,53 @@ fn nav(app: &mut App, front: &mut crystal::Front, n: Nav) -> Vec<Action> {
     if front.on { front.nav(app, n) } else { app.nav(n) }
 }
 
+/// Les gestes pendant que ce téléviseur est un écran d'un ordinateur. Vrai : c'est fait.
+fn near_input(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, input: Option<&Arc<InputPipeline>>, live: Option<&Live>, front: &mut crystal::Front, actions: &mut Vec<Action>) -> bool {
+    match ev.kind() {
+        sdl::SDL_MOUSEMOTION => {
+            let (x, y, _, _) = ev.motion();
+            front.event(ev, app, actions);
+            // Sur « Arrêter », le pointeur n'est plus à l'ordinateur.
+            if !front.takes(x, y) && !front.grabbed() && let (Some(p), Some(l)) = (input, live) {
+                let (w, h) = l.handle.shared.host_size();
+                let at = |v: i32, ui: usize, host: u32| (v.clamp(0, ui as i32 - 1) as f64 / (ui - 1) as f64 * (host.max(1) - 1) as f64).round() as i16;
+                p.mouse_on(0, at(x, UI_W as usize, w as u32), at(y, UI_H as usize, h as u32));
+            }
+            true
+        }
+        sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP => {
+            let (_, x, y) = ev.button();
+            let ours = front.grabbed() || ev.kind() == sdl::SDL_MOUSEBUTTONDOWN && front.takes(x, y);
+            if ours { front.event(ev, app, actions); }
+            ours
+        }
+        sdl::SDL_KEYDOWN | sdl::SDL_KEYUP => {
+            let (sc, repeat) = ev.key();
+            let n = match sc {
+                sdl::SC_UP => Nav::Up,
+                sdl::SC_DOWN => Nav::Down,
+                sdl::SC_LEFT => Nav::Left,
+                sdl::SC_RIGHT => Nav::Right,
+                sdl::SC_RETURN | sdl::SC_KP_ENTER => Nav::Ok,
+                sdl::SC_ESCAPE | sdl::SC_WEBOS_BACK | sdl::SC_AC_BACK | sdl::SC_WEBOS_EXIT | sdl::SC_WEBOS_RED => Nav::Back,
+                _ => return false,
+            };
+            if ev.kind() == sdl::SDL_KEYDOWN && !repeat {
+                front.key_down(sc);
+                actions.extend(front.nav(app, n));
+            }
+            true
+        }
+        sdl::SDL_CONTROLLERBUTTONDOWN | sdl::SDL_CONTROLLERBUTTONUP | sdl::SDL_CONTROLLERAXISMOTION => {
+            let (instance, which, _) = ev.pad();
+            if ev.kind() == sdl::SDL_CONTROLLERBUTTONDOWN && let Some(slot) = pads.slot_of(instance) && let Some(n) = pads.nav(slot, true, which, true) { actions.extend(front.nav(app, n)) }
+            true
+        }
+        sdl::SDL_CONTROLLERTOUCHPADDOWN | sdl::SDL_CONTROLLERTOUCHPADMOTION | sdl::SDL_CONTROLLERTOUCHPADUP | sdl::SDL_CONTROLLERSENSORUPDATE => true,
+        _ => false,
+    }
+}
+
 /// « Manette vue par les jeux » : le choix de la session, donné au cœur quand il change, et ce qu'il dit de chaque manette.
 /// Rend vrai si l'interface a changé.
 fn sync_pads(app: &mut App, session: &kybernow_core::session::Session) -> bool {
@@ -847,12 +900,21 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             return;
         }
     }
+    // Un écran en plus : le pointeur va à l'ordinateur, et montre « Arrêter » en passant ; les flèches, Retour et la manette
+    // sont à l'app.
+    if in_game && app.session.as_ref().is_some_and(|s| s.near.is_some()) && near_input(ev, app, pads, input.as_ref(), live.as_deref(), front, actions) {
+        (*dirty, *present) = (true, true);
+        return;
+    }
     match ev.kind() {
         sdl::SDL_QUIT => *quit = true,
         // L'app passe en arrière-plan (autre app, veille du téléviseur) : touches relâchées, image figée et débit
         // demandé à l'ordinateur ramené à 2 Mbit/s (`set_background`, docs/link-ui.md, « Image qui n'est plus
         // regardée ») jusqu'au retour au premier plan.
         sdl::SDL_APP_WILLENTERBACKGROUND => {
+            near::leave();
+            // Un écran en plus que personne ne voit n'en est plus un.
+            if app.session.as_ref().is_some_and(|s| s.near.is_some()) { actions.push(Action::Disconnect) }
             pads.set_front(false);
             if let Some(p) = &input {
                 p.release_all();
@@ -864,6 +926,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         // Retour au premier plan (sortie de veille du téléviseur, retour depuis une autre app) : traité par la boucle
         // (`resume_foreground`, WEBOS-14).
         sdl::SDL_APP_DIDENTERFOREGROUND => {
+            near::back();
             pads.set_front(true);
             FOREGROUND.store(true, Ordering::Release);
             *dirty = true;
@@ -1169,6 +1232,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
         Event::StationAway { id, found } => offer::looked(app, &id, found),
         Event::Reread { id, lent } => app.lend_reread(&id, lent),
+        Event::Near(h) => actions.extend(near::heard(app, h)),
         Event::Titles { id } => titles::show(app, &id),
         Event::Title(text) => app.toast(text),
         Event::Preview { id, jpeg, image } => {
@@ -1606,7 +1670,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             let hdr = session::HdrAsk::of(app, Some(&h));
             // Le titre choisi (docs/titres.md), pris ici : il ne s'ouvrira pas une autre fois.
             let title = app.take_title(&host);
-            let handle = session::start(title, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, hdr, tx.clone());
+            let handle = session::start(title, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, None, hdr, tx.clone());
             let mut ui = SessionUi::new(&h.id, &h.name, profile, h.settings.game_mode_hint);
             ui.hdr = app.hdr_ui(&h);
             // « Manette vue par les jeux » : le choix retenu ; `sync_pads` le redonne à chaque changement.
@@ -1840,6 +1904,16 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         }
         Action::BorrowCancel => jobs::borrow_cancel(),
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
+        Action::Near(a) => near::ask(a),
+        Action::NearLook(on) => near::look(on),
+        Action::OpenDisplay { computer, right, opened } => {
+            app.near.opened();
+            match kybernow_ui::near_core::opened(&opened) {
+                Some(o) if live.is_none() && app.session.is_none() => open_display(app, live, tx, &computer, right, o),
+                // Une session vient de s'ouvrir ici : l'écran se retire tout de suite.
+                o => if let Some(o) = o { near::ask(kybernow_ui::near::Ask::Call { computer, call: serde_json::json!({ "call": "stop", "ask": o.near }), then: kybernow_ui::near::Then::Nothing }) },
+            }
+        }
         Action::Reread(id) => {
             let away = app.live.get(&id).is_some_and(|l| l.online == Online::Away);
             if let Some(h) = app.store.host(&id).cloned() { jobs::reread(h, away, tx.clone()) }
@@ -1957,7 +2031,7 @@ fn connect_guest(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, fou
     let codec = app.codec_for(&h);
     let device = device_info(&app.store, &app.tv);
     let caps = session::guest_capabilities(app.tv.av1);
-    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, Some((&found, caps)), None, session::HdrAsk::guest(app), tx.clone());
+    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, Some((&found, caps)), None, None, session::HdrAsk::guest(app), tx.clone());
     let role = session::role_of(found.joined.role);
     let mut ui = match &found.joined.watch {
         // Regarder : les écrans de l'ordinateur (libellés du cœur), « Écran » si `menu()`, l'écran regardé.
@@ -1988,6 +2062,23 @@ fn connect_guest(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, fou
 /// décodeur suit : la dalle, 60 Hz au plus).
 fn borrow_screen(app: &App) -> (u32, u32, u32) {
     (app.tv.panel.0, app.tv.panel.1, app.tv.refresh.min(60))
+}
+
+/// Ce téléviseur devient un écran de cet ordinateur (docs/ecran-en-plus.md) : l'image et le pointeur de la Magic Remote, sans
+/// son, sans manette et sans rien garder.
+fn open_display(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, computer: &str, right: bool, o: kybernow_core::near::Opened) {
+    let Some(h) = app.store.host(computer).cloned() else { return };
+    let profile = crate::model::Profile::Jeu;
+    let mode = (o.display.width, o.display.height, o.display.refresh);
+    let (codec, device, hdr) = (app.codec_for(&h), device_info(&app.store, &app.tv), session::HdrAsk::guest(app));
+    let handle = session::start(None, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, Some(o), hdr, tx.clone());
+    let mut ui = SessionUi::new(&h.id, &h.name, profile, false);
+    (ui.near, ui.remote_mouse) = (Some(right), true);
+    app.session = Some(ui);
+    app.screen = Screen::Session;
+    app.focus = crate::app::Target::CancelConnect;
+    *live = Some(Live { handle, guest: true, pointer: None, pointer_hidden: true, started: Instant::now(), latencies: Vec::new(), mbps: Vec::new(), mode, remote: None, game_fullscreen: false, path: crate::app::PathKind::Direct, relay_error: None, hdr: false });
+    log::info!("écran en plus : {} ({} × {} à {} Hz, {codec})", h.name, mode.0, mode.1, mode.2);
 }
 
 /// Ouvre la session d'emprunt d'un prêt accordé (prêt de l'ordinateur) : l'écran virtuel que la Station a fait à la
@@ -2028,7 +2119,7 @@ fn connect_borrower(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, 
     let codec = app.codec_for(&h);
     let device = device_info(&app.store, &app.tv);
     let hdr = session::HdrAsk { want: app.borrowed_hdr_on(&key), screen: app.tv.hdr, decoder: app.tv.hdr_decoder, luminance: app.store.app.hdr_luminance };
-    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, Some(&loan), hdr, tx.clone());
+    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, Some(&loan), None, hdr, tx.clone());
     let b = crate::app::BorrowSessionUi::new(loan.borrowed.host_name(), &loan.borrowed.computer, loan.borrowed.until, source);
     let mut ui = SessionUi::borrower(&key, b);
     ui.hdr = app.borrowed_hdr_ui(&key);

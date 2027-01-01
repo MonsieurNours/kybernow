@@ -34,6 +34,9 @@ pub mod from_core;
 pub mod i18n;
 pub mod images;
 pub mod lend;
+pub mod near;
+#[cfg(feature = "core")]
+pub mod near_core;
 pub mod pad_view;
 pub mod pairing;
 pub mod share;

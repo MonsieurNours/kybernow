@@ -25,6 +25,7 @@ mod i18n;
 mod journal;
 mod micro;
 mod model;
+mod near;
 mod pen;
 mod shortcuts;
 // Les captures (`--preview`) et leurs essais : pas dans l'app livrée (LINAPP-39).

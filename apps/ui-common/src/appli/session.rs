@@ -1452,5 +1452,5 @@ pub fn reply(text: &str, act: &'static str, main: bool) -> Reply {
 
 /// Un appareil de la personne.
 pub fn device(id: &str, name: &str, kind: &'static str) -> Apparatus {
-    Apparatus { id: id.into(), name: name.into(), kind }
+    Apparatus { id: id.into(), name: name.into(), kind, busy: false }
 }

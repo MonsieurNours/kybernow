@@ -141,6 +141,8 @@ pub struct HostLive {
     /// `GET /api/stream/info`, multi-écrans) ; `None` : pas encore su, ou une
     /// Station antérieure, qui n'en crée qu'un.
     pub max_screens: Option<usize>,
+    /// Il prend cet appareil comme écran (docs/ecran-en-plus.md), et un autre pendant une session.
+    pub near: kybernow_ui::near::Able,
     /// KyberNow Share : ce que « Partager » peut faire avec cet ordinateur
     /// (`Info::share`) ; `None` : pas encore su.
     pub share: Option<ShareAvail>,
@@ -1580,6 +1582,8 @@ pub struct SessionUi {
     pub lend_copied: Option<(Instant, bool)>,
     /// Prêt de l'ordinateur, session d'emprunt : l'ordinateur d'un ami (« Prêté par {hôte} »).
     pub borrow: Option<BorrowSessionUi>,
+    /// Cet appareil est un écran de l'ordinateur (docs/ecran-en-plus.md) : à sa droite.
+    pub near: Option<bool>,
     /// Une partie sur une console PlayStation (`crate::ps`) : la même session, avec ce qui a du sens pour une console.
     pub console: Option<crate::ps::PsSessionUi>,
     /// « Manettes indisponibles sur cet ordinateur. » a été dit dans cette session (une fois par session).
@@ -1821,6 +1825,7 @@ impl SessionUi {
             lend_steam: LendSteam::Friend,
             lend_copied: None,
             borrow: None,
+            near: None,
             console: None,
             pads_unavailable_said: false,
             hdr: None,
@@ -1876,7 +1881,7 @@ impl SessionUi {
     /// Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, ou emprunt) : ni profil, ni réglages,
     /// ni « Partager », ni « Prêter l'ordinateur… ».
     pub fn visitor(&self) -> bool {
-        self.guest.is_some() || self.borrow.is_some() || self.console.is_some()
+        self.guest.is_some() || self.borrow.is_some() || self.near.is_some() || self.console.is_some()
     }
 
     /// Un panneau du prêt est montré par-dessus l'image.
@@ -2805,6 +2810,12 @@ pub enum Action {
     LoanCheck { session: SessionId, borrowed: String },
     /// Relire le prêt d'un ordinateur à soi, avant d'y ouvrir un titre.
     Reread(String),
+    /// Les appareils proches : un appel au cœur, hors du fil de l'interface.
+    Near(kybernow_ui::near::Ask),
+    /// Cet appareil devient un écran de cet ordinateur : ce que le cœur a rendu, pour ouvrir sa session.
+    OpenDisplay { computer: String, right: bool, opened: serde_json::Value },
+    /// La liste des appareils prêts se regarde, ou non.
+    NearLook(bool),
     /// Invitations : le mot de passe pour le code d'invitation gardé par le pilote (`invite::redeem`), suivi sous ce
     /// numéro d'essai.
     RedeemInvite { attempt: u32, compared: String, password: String },
@@ -3078,6 +3089,11 @@ pub struct App {
     pub title_wanted: Option<(String, crate::titles::TitleRow)>,
     /// L'ordinateur relu avant d'ouvrir le titre qui attendait son réveil, et s'il répond.
     pub reread: Option<(String, bool)>,
+    /// Les appareils proches ; et l'écran qui se retire, quand il l'a dit.
+    pub near: kybernow_ui::near::Center,
+    pub near_leaves: Option<Instant>,
+    /// Les réglages de l'app sont ouverts : les accords ont été relus.
+    pub near_reads: bool,
     pub shortcuts_scroll: f32,
     pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     /// Un clavier a servi (au salon, sur le Deck, sur KyberNow Link OS) : la liste montre aussi ses raccourcis.
@@ -3322,6 +3338,7 @@ impl App {
         let cuts_changed: Arc<Mutex<Option<Vec<String>>>> = Arc::default();
         let to = cuts_changed.clone();
         Self {
+            near: kybernow_ui::near::Center::with_given(&store.app.near),
             cuts: Arc::new(Cuts::new(store.app.upscale_cuts.iter().cloned(), move |c| *to.lock().unwrap_or_else(|e| e.into_inner()) = Some(c))),
             cuts_changed,
             store,
@@ -3400,6 +3417,8 @@ impl App {
             title_notes: HashMap::new(),
             title_wanted: None,
             reread: None,
+            near_leaves: None,
+            near_reads: false,
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),
             keyboard_used: false,

@@ -54,6 +54,7 @@ pub struct Crystal {
     pub live: crate::crystal_session::Flow,
     settings: crate::crystal_settings::Seen,
     pads: crate::crystal_pads::Seen,
+    near: kybernow_ui::appli::NearSeen,
 }
 
 /// Le nouvel écran a-t-il de quoi montrer ce que l'app montre ? Le reste garde son dessin en attendant sa refonte.
@@ -245,6 +246,7 @@ fn host(app: &App, h: &Host) -> Machine {
     let picture = app.images.contains_key(&h.id).then(|| picture_name(&h.id));
     let os = [h.os.as_deref(), app.origin(&h.id)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
     Machine {
+        takes_display: app.near_free() && lent.is_none() && app.near.follows(&h.id),
         id: h.id.clone(),
         name: h.name.clone(),
         os,
@@ -392,7 +394,7 @@ pub fn stage(s: &SessionUi) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, sounds: Vec::new(), woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default(), live: Default::default(), settings: Default::default(), pads: Default::default() };
+        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, sounds: Vec::new(), woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default(), live: Default::default(), settings: Default::default(), pads: Default::default(), near: Default::default() };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
@@ -488,9 +490,11 @@ impl Crystal {
                 crate::crystal_ps::left(&mut self.ui, app, self.asked);
                 self.home(app);
                 crate::crystal_ps::sync(&mut self.ui, app, &mut self.ps);
+                self.ui.follow_near(&app.near, &mut self.near, app.near_free());
             }
         }
-        if let Some(s) = session { crate::crystal_session::sync(&mut self.ui, app, s, &mut self.live) }
+        if session.is_some_and(|s| s.near.is_some()) && let Some(t) = app.near_leaving_text() { self.ui.display_leaves(t) }
+        if let Some(s) = session.filter(|s| s.near.is_none()) { crate::crystal_session::sync(&mut self.ui, app, s, &mut self.live) }
         if session.is_none() && !boxed { crate::crystal_pads::sync(&mut self.ui, app, &mut self.pads) }
         self.asked = false;
     }
@@ -516,7 +520,9 @@ impl Crystal {
         }
         self.told = None;
         if let Some(st) = stage(s) {
-            if self.ui.mode != Mode::Connecting || self.session.is_some_and(|id| id != s.id) {
+            if let Some(right) = s.near {
+                if self.ui.display_of().is_none() { self.ui.start_display(s.host.clone(), right) }
+            } else if self.ui.mode != Mode::Connecting || self.session.is_some_and(|id| id != s.id) {
                 self.ui.connecting_as(&s.host, &s.name);
             }
             self.session = Some(s.id);
@@ -566,7 +572,7 @@ impl Crystal {
         self.told = None;
         if self.session.take().is_some() {
             self.leave();
-        } else if self.ui.mode == Mode::Connecting && !self.asked && app.opening.is_none() {
+        } else if self.ui.mode == Mode::Connecting && !self.asked && app.opening.is_none() && app.near.opening.is_none() && !self.ui.orders.iter().any(|o| matches!(o, Order::BecomeDisplay { .. } | Order::Answer(_))) {
             self.ui.go_home();
         }
         if let Some(id) = app.store.selected.as_deref() {
@@ -644,7 +650,7 @@ impl Crystal {
                 self.ui.orders.push(o);
                 continue;
             }
-            self.asked |= matches!(o, Order::Connect { .. } | Order::Console(ConsoleAsk::Play { .. }));
+            self.asked |= matches!(o, Order::Connect { .. } | Order::BecomeDisplay { .. } | Order::Answer(_) | Order::Console(ConsoleAsk::Play { .. }));
             // L'app garde peut-être autre chose que ce que l'écran vient de changer : il le relit.
             if let Some(a) = crate::crystal_session::obey(&mut self.ui, app, session, &o, &mut self.live) {
                 acts.extend(a);
@@ -714,6 +720,8 @@ fn failure(app: &App, s: &SessionUi, error: &str) -> (View, Form) {
     if s.elsewhere {
         return tell(f, txv("session.openElsewhere.theSessionOnHasEnded", &[("n", &s.name)]), said, vec![command("relier", tx("session.openElsewhere.takeBackControl"), true), home()], false);
     }
+    // Un écran en plus : la raison, et rien à relancer d'ici.
+    if s.near.is_some() { return tell(f, said, String::new(), vec![Command { main: true, ..home() }], false) }
     // Un partage : la phrase de l'hôte, ou celle de la demande.
     if s.guest.is_some() {
         return tell(f, said, String::new(), vec![command("joindre", tx("link.start.join.joinWithACode"), true), home()], false);
@@ -777,8 +785,17 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
         }
         Order::Cancel => {
             app.opening = None;
-            session.map(|id| vec![Action::CancelConnect(id)]).unwrap_or_default()
+            let l = app.near.drop_opening();
+            let mut acts = app.near_do(l);
+            acts.extend(session.map(Action::CancelConnect));
+            acts
         }
+        Order::BecomeDisplay { machine, right } => {
+            let l = app.near.offer(&machine, right);
+            app.near_do(l)
+        }
+        Order::StopDisplay => session.map(|id| vec![Action::Disconnect(id)]).unwrap_or_default(),
+        Order::Answer(a) => app.near_answer(a),
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Wake)
@@ -818,7 +835,7 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
         // Fonctions qui ne se montrent pas encore (`vues::dispo`), et bruits que l'app Linux ne fait pas.
         // Les consoles et le prêt ont déjà eu leurs ordres (`crystal_ps`, `crystal_lend`).
         Order::Console(_) | Order::Lend(_) => Vec::new(),
-        Order::TakeBack { .. } | Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Typed(_) | Order::Session(_) | Order::Sound(_) => Vec::new(),
+        Order::TakeBack { .. } | Order::GiveBack { .. } | Order::Typed(_) | Order::Session(_) | Order::Sound(_) => Vec::new(),
         // Les réglages et les manettes ont déjà eu leurs ordres (`settings`).
         Order::Settings(_) | Order::Pads(_) | Order::Keys { .. } => Vec::new(),
     }
