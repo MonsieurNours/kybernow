@@ -319,7 +319,7 @@ struct ConnectionSettings: Codable, Hashable {
     #endif
     /// Sa netteté, de 0 à 100.
     var sharpness = UpscaleSettings.defaultSharpness
-    var upscaleSettings: UpscaleSettings? { upscales ? UpscaleSettings(sharpness: Float(sharpness) / 100) : nil }
+    var upscaleSettings: UpscaleSettings? { upscales ? UpscaleSettings(sharpness: Float(sharpness) / 100, profile: (profile ?? profileBase)?.rawValue ?? "") : nil }
     /// Le résultat du test du profil Auto pour cet ordinateur (`AutoResult` du
     /// cœur en JSON), gardé à « Appliquer » ; nil : jamais testé.
     var autoResult: String?

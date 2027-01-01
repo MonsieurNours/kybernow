@@ -172,6 +172,28 @@ func checks() {
     let black = seen(image, 3840, 2400, rule(0.4))
     check((0..<3840 * 120 * 4).allSatisfy { $0 % 4 == 3 || black.pixels[$0] == 0 }, "bandes noires gardées")
 
+    print("Une coupure se retient d'une session à l'autre")
+    let suite = "fr.leslignesclaires.kybernow.essai-agrandir"
+    UpscaleRule.memory = UserDefaults(suiteName: suite)!
+    defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+    UpscaleRule.memory.removePersistentDomain(forName: suite)
+    func session(_ profile: String) -> UpscaleRule {
+        let r = UpscaleRule()
+        r.set(UpscaleSettings(sharpness: 0.4, profile: profile))
+        return r
+    }
+    func drawn(_ r: UpscaleRule) -> Bool { if case .sharp = r.picture(screen: 0, source: (1920, 1080), shown: (3840, 2160)) { true } else { false } }
+    let lent = session("max")
+    check(drawn(lent), "allumé au départ")
+    for _ in 0..<270 { lent.drawn(ms: 14); usleep(16_000) }
+    check(!drawn(session("max")), "session suivante, même profil : coupé d'emblée")
+    check(drawn(session("bureau")), "un autre profil garde sa chance")
+    session("max").retry()
+    check(drawn(session("max")), "rallumé par la personne : oublié")
+    UpscaleRule.onBattery = true
+    check(!UpscaleRule.on(choice: nil, profile: "bureau", base: nil) && UpscaleRule.on(choice: true, profile: "bureau", base: nil), "sur batterie : éteint, sauf choix")
+    UpscaleRule.onBattery = false
+
     print("Image gardée d'un tracé à l'autre")
     let up = Upscaler(device: device)!, other = buffer(page)
     let sdr = VideoRenderer.color(image, fullRange: false, deep: false)

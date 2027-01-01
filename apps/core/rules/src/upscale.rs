@@ -15,9 +15,10 @@ const DENSE: u32 = 2000;
 
 /// Allumé pour cet ordinateur ? `choice` : ce que la personne a choisi
 /// elle-même. Sinon, selon le profil (`jeu`, `bureau`, `max`, `auto`) : allumé,
-/// sauf en Jeu, où le délai passe avant la netteté, et quand on ne le connaît pas.
-pub fn on(choice: Option<bool>, profile: Option<&str>) -> bool {
-    choice.unwrap_or_else(|| matches!(profile, Some("bureau" | "max" | "auto")))
+/// sauf en Jeu, où le délai passe avant la netteté, et quand on ne le connaît
+/// pas. Sur batterie (`battery`), éteint : le délai et l'autonomie d'abord.
+pub fn on(choice: Option<bool>, profile: Option<&str>, battery: bool) -> bool {
+    choice.unwrap_or_else(|| !battery && matches!(profile, Some("bureau" | "max" | "auto")))
 }
 
 /// De combien une image de `from` pixels grandit dans `to` ; ses proportions

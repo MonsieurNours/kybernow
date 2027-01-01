@@ -51,6 +51,7 @@ tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un no
 # L'agrandissement suit l'ordinateur, d'où qu'on change le réglage ; il dit qu'il s'est coupé.
 tient KyberNowIOS/SessionController.swift "        followUpscale(engine)" "l'agrandissement n'est plus branché à la session"
 tient KyberNowIOS/SessionController.swift 'upscaleWatch = $host.map(\.settings)' "l'agrandissement changé dans les réglages n'atteint plus l'image en cours"
+tient KyberNowIOS/SessionController.swift "UIDevice.batteryStateDidChangeNotification" "débranché ou rebranché, l'agrandissement ne suit plus"
 tient KyberNowIOS/SessionController.swift "show(notice: UpscaleRule.cutNotice" "l'agrandissement se coupe sans le dire"
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
 grep -q "over(reason: engine?.endingError)" "$APP/../tvos/KyberNowTV/SessionModel.swift" || { echo "ÉCHEC : la raison d'une fin n'est plus lue"; exit 1; }

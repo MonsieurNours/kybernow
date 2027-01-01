@@ -605,6 +605,10 @@ pub struct Prefs {
     /// raccourcis à la première image ; absent : allumé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts_reminder: Option<bool>,
+    /// Les profils où ce PC n'a pas suivi l'agrandissement (docs/agrandissement.md) :
+    /// il y reste coupé, jusqu'à ce que la personne le rallume.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upscale_cuts: Vec<String>,
     /// « Sons de l'interface » (docs/sons.md), pour ce PC ; absent : allumés.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interface_sounds: Option<bool>,
@@ -1735,7 +1739,7 @@ fn displays_info(app: AppHandle, id: String, settings: Settings) -> Result<Displ
     let size = |width, height| kybernow_core::follow::Size { width, height };
     let state = kybernow_core::upscale::plan(size(mode.width, mode.height), size(own.width, own.height));
     let upscale_why = if matches!(state, kybernow_core::upscale::State::Active { .. }) { None } else { state.text(i18n::lang(), false) };
-    let upscale = kybernow_core::enlarge::chosen(c.settings.upscale, &c.settings.profile);
+    let upscale = kybernow_core::enlarge::chosen(c.settings.upscale, &c.settings.profile, pc::on_battery());
     Ok(DisplaysInfo { enabled: choice.setting_enabled(), shown: choice.shown_setting().as_str(), count, virtual_display: choice.virtual_display, hdr, hdr_on, plan: planned, upscale, upscale_why })
 }
 
@@ -2641,6 +2645,8 @@ impl HostEvents for UiEvents {
             sent.mode.width = s.width;
             sent.mode.height = s.height;
         }
+        // Débranché ou rebranché : la valeur d'office de l'agrandissement change. Rien ne se fait sans changement.
+        follow_upscale(&self.app.state::<UiState>(), &self.id);
         let slow = self.watch_network(s);
         let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, pads: kybernow_core::gamepads::pads().iter().map(|p| p.id).collect(), stats: s });
         *self.stats.locked() = Some(s.clone());
@@ -2979,6 +2985,10 @@ impl HostEvents for UiEvents {
     /// Un avis bref du cœur (HDR refusé) : dans la capsule de la session.
     fn notice(&self, text: &str) {
         share::notice(&self.app, &self.id, &self.connexion.name, text);
+    }
+
+    fn upscale_cuts(&self, profiles: Vec<String>) {
+        update_prefs(&self.app.state::<UiState>(), |p| p.upscale_cuts = profiles);
     }
 
     // Micro (docs/micro.md) : ui/micro.rs.
@@ -4246,7 +4256,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             pad_view: s.pad_view(),
             // Une session de plus garde sa taille.
             follow_window: s.window && first,
-            upscale: Some((s.upscale, s.profile.clone(), s.sharpness)),
+            upscale: Some(crate::host::UpscaleStart { choice: s.upscale, profile: s.profile.clone(), sharpness: s.sharpness, cuts: state.prefs.locked().upscale_cuts.clone() }),
         },
         events.clone(),
     ) {

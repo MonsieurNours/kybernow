@@ -407,6 +407,8 @@ export type ThisPc = {
   hdr: boolean
   /** PyroWave : la sonde du lancement l'a décodé (docs/pyrowave-client-windows.md). */
   pyrowave?: boolean
+  /** La carte sait agrandir l'image (docs/agrandissement.md) ; absent : oui. */
+  upscale?: boolean
   width: number
   height: number
   refresh: number

@@ -262,6 +262,8 @@ pub trait HostEvents: Send + Sync {
     /// Session d'hôte : la vue du prêt de l'ordinateur (signe de vie), quand
     /// elle change ; `None` : rien à dire.
     fn lend(&self, _lend: Option<&kybernow_core::lend::LendView>) {}
+    /// Les profils où ce PC n'a pas suivi l'agrandissement ont changé : à garder.
+    fn upscale_cuts(&self, _profiles: Vec<String>) {}
     /// Un avis bref du cœur, dans la langue de l'app (« L'ordinateur n'a pas
     /// pu passer en HDR : image en SDR. », une fois par session).
     fn notice(&self, _text: &str) {}
@@ -299,6 +301,15 @@ pub trait HostEvents: Send + Sync {
     /// Ctrl+Alt+Maj+P sur une fenêtre de la session : « Stylet » bascule entre
     /// « Pression » et « Souris » (docs/link-ui.md, « Stylet »).
     fn toggle_pen(&self) {}
+}
+
+/// L'agrandissement au départ d'une session : le choix de la personne, le
+/// profil, la netteté, et les profils où ce PC n'a pas suivi (`Prefs::upscale_cuts`).
+pub struct UpscaleStart {
+    pub choice: Option<bool>,
+    pub profile: String,
+    pub sharpness: u8,
+    pub cuts: Vec<String>,
 }
 
 pub struct HostOptions {
@@ -342,9 +353,9 @@ pub struct HostOptions {
     pub pad_view: PadView,
     /// « Comme la fenêtre » : l'ordinateur prend la taille de la fenêtre ; ensuite [`SessionHost::follow_window`].
     pub follow_window: bool,
-    /// Agrandissement au départ : le choix, le profil, la netteté ; ensuite
-    /// [`SessionHost::set_upscale`]. `None` (invité, ami, ligne de commande) : éteint.
-    pub upscale: Option<(Option<bool>, String, u8)>,
+    /// Agrandissement au départ ; ensuite [`SessionHost::set_upscale`]. `None`
+    /// (invité, ami, ligne de commande) : éteint.
+    pub upscale: Option<UpscaleStart>,
 }
 
 pub struct SessionHost {
@@ -662,7 +673,7 @@ impl SessionHost {
     /// Agrandissement : les réglages de l'ordinateur, tout de suite sur l'image en place.
     pub fn set_upscale(&self, choice: Option<bool>, profile: &str, sharpness: u8) {
         if let Some(a) = self.app() {
-            a.link.enlarge.set(choice, profile, sharpness);
+            a.link.enlarge.set(choice, profile, sharpness, crate::pc::on_battery());
         }
     }
 
@@ -1145,8 +1156,10 @@ fn run(
         Err(e) => return fail(&events, format!("Direct3D 11 : {e}")),
     };
     let link = Arc::new(Link::default());
-    if let Some((choice, profile, sharpness)) = &opts.upscale {
-        link.enlarge.set(*choice, profile, *sharpness);
+    if let Some(u) = &opts.upscale {
+        let keep = events.clone();
+        link.enlarge.remember(u.cuts.clone(), move |cuts| keep.upscale_cuts(cuts));
+        link.enlarge.set(u.choice, &u.profile, u.sharpness, crate::pc::on_battery());
         let events = events.clone();
         link.enlarge.on_cut(move || events.notice(&kybernow_core::upscale::State::cut_notice(crate::i18n::lang())));
     }
