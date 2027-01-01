@@ -772,6 +772,8 @@ pub struct Loan {
     /// Son image n'a pas démarré dans son navigateur : la raison qu'il a donnée
     /// (`error` du signe de vie), jusqu'à ce qu'elle parte (`started`).
     pub image_error: Option<String>,
+    /// L'app choisie avant d'arriver ([`Who::title`]) n'a pas pu être ouverte.
+    pub title_failed: bool,
 }
 
 impl Loan {
@@ -799,6 +801,7 @@ impl Loan {
             console_restarts: 0,
             request: None,
             image_error: None,
+            title_failed: false,
         }
     }
 
@@ -1004,6 +1007,7 @@ impl Lending {
             console_restarts: 0,
             request,
             image_error: None,
+            title_failed: false,
         };
         s.loan = Some(loan.clone());
         if let Some((r, _)) = &loan.request {
@@ -1121,14 +1125,20 @@ impl Lending {
         }
     }
 
-    /// Le mode console est en place : le prêt commence.
-    /// L'app choisie d'avance vient d'être ouverte : une seule fois par prêt.
-    pub fn chosen_opened(&self, app: &str) {
-        if let Some(l) = self.state.lock().unwrap().loan.as_mut().filter(|l| l.who.title.as_deref() == Some(app)) {
-            l.who.title = None;
+    /// L'app choisie d'avance, à ouvrir maintenant : une seule fois par prêt.
+    pub fn take_chosen(&self, app: &str) -> bool {
+        let mut s = self.state.lock().unwrap();
+        s.loan.as_mut().filter(|l| l.who.title.as_deref() == Some(app)).and_then(|l| l.who.title.take()).is_some()
+    }
+
+    /// Elle ne s'est pas ouverte : l'ami le lit à son signe de vie.
+    pub fn chosen_failed(&self) {
+        if let Some(l) = self.state.lock().unwrap().loan.as_mut() {
+            l.title_failed = true;
         }
     }
 
+    /// Le mode console est en place : le prêt commence.
     pub fn console_ready(&self, id: Option<&str>) -> Option<Loan> {
         let mut s = self.state.lock().unwrap();
         let loan = s.loan.as_mut().filter(|l| id.is_none_or(|i| l.id == i))?;

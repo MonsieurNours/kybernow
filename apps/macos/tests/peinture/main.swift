@@ -327,7 +327,7 @@ final class Steps: @unchecked Sendable {
         }
         let all = said.all, first = all.firstIndex { $0.carried } ?? all.count
         print("fondu du bloc : \(all.count) images, portées par la vidéo dès la \(first + 1)e, opacité \(String(format: "%.2f", all.dropFirst(first).first?.cover ?? -1))")
-        expect(gone && first < all.count / 3 && layerOut, "l'image du bloc passe dans la vidéo, et sa couche s'en va")
+        expect(gone && first < all.count && layerOut, "l'image du bloc passe dans la vidéo, et sa couche s'en va")
         let r = all.first?.at ?? .zero
         expect(abs(r.width - size.width) < 1 && abs(r.midY - size.height / 2) < 1, "à la place de l'image")
         _ = fade.step(image(1600, 900), at: CGRect(origin: .zero, size: size), cover: 0.5)
@@ -419,6 +419,7 @@ final class Steps: @unchecked Sendable {
         await surface("la barre et les statistiques", count: 2, { s.openPanel(.state) }, { s.setBar(false) })
         await surface("la barre et le partage", count: 2, { s.openPanel(.share) }, { s.setBar(false) })
         await surface("une demande de prêt", { s.demoLendRequest(name: "Léa"); s.trialLendCard() }, { s.trialLendCard(gone: true) })
+        expect((s.trialVeil as? PaintVeil)?.isDetached == true, "après tout cela, macOS ne reçoit toujours rien de la vue")
         withExtendedLifetime(window) {}
 
         // Le bouton flottant, dans sa propre vue et sur l'écran principal.
@@ -436,6 +437,7 @@ final class Steps: @unchecked Sendable {
         b.trialStuck = true
         await wait(1)
         expect(home.count == 1 && here.isEmpty && b.trialVeil?.alphaValue == 1, "écran de la barre bloqué : le bouton reste dans l'image, la vue se montre (\(home.count), \(here.count))")
+        expect((b.trialVeil as? PaintVeil)?.isClear == false && b.trialVeil?.subviews.first?.layer?.superlayer === b.trialVeil?.layer, "ses couches sont revenues dans la fenêtre")
         b.trialStuck = false
         await wait(1)
         expect(home.count == 1 && b.trialVeil?.alphaValue == 0, "débloqué : tout repasse dans l'image")

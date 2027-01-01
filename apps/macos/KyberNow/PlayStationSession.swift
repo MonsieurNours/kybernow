@@ -791,6 +791,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         // Arrêtée (`stuck`), l'image ne porterait plus rien : la vue se montre.
         let paints = phase == .streaming && revealed && hasPlay && !stuck
         chromeVeil?.isClear = paints
+        chromeVeil?.settle()
         if !paints { painter.clear() } else if !chrome.isHidden || painter.showing { painter.poke() }
     }
 
