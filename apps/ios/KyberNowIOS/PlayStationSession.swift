@@ -83,6 +83,8 @@ final class PlayStationSession: ObservableObject {
     @Published private(set) var shortcutsReminder: ShortcutReminder?
     /// L'agrandissement vient de se couper tout seul.
     @Published private(set) var upscaleCut = false
+    /// Les réglages de la console, pour l'agrandissement.
+    private var enlarge = PSSettings()
     private var shortcutsReminderGeneration = 0
     @Published private(set) var stats: PlayStationPlay.Stats?
     private(set) var lostTotal = 0
@@ -165,7 +167,8 @@ final class PlayStationSession: ObservableObject {
         play.onMenu = { [weak self] in self?.padCombo() }
         play.onNavigate = { [weak self] in self?.padNavigate($0) }
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
-        play.setUpscale((try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8)))?.upscaleSettings)
+        enlarge = (try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8))) ?? PSSettings()
+        play.setUpscale(enlarge.upscaleSettings)
         play.onUpscaleCut = { [weak self] in self?.upscaleWasCut() }
         self.play = play
         GamepadBridge.shared.attachConsole()
@@ -197,7 +200,14 @@ final class PlayStationSession: ObservableObject {
     /// La personne le rallume, sans que le réglage ait changé.
     func upscaleAgain(_ u: UpscaleSettings?) { play?.setUpscale(u, again: true) }
 
-    func setUpscale(_ u: UpscaleSettings?) { play?.setUpscale(u) }
+    func setUpscale(_ s: PSSettings) {
+        enlarge = s
+        play?.setUpscale(s.upscaleSettings)
+    }
+
+    /// Débranché ou rebranché pendant la partie, ou coupure retenue : la valeur
+    /// d'office change, jamais le choix de la personne. Le même réglage ne fait rien.
+    private func followPower() { play?.setUpscale(enlarge.upscaleSettings) }
 
     func setIntensities(rumble: Int, triggers: Int) { play?.setIntensities(rumble: rumble, triggers: triggers) }
 
@@ -440,6 +450,7 @@ final class PlayStationSession: ObservableObject {
         statsTask = PlayStationPart.statsLoop(play: { [weak self] in self?.play }, remote: { [weak self] in self?.remote }) { [weak self] second in
             guard let self else { return }
             if let route = second.route, route != self.path { self.path = route }
+            self.followPower()
             if self.barOpen { self.upscale = second.upscale }
             guard let s = second.stats else { return }
             self.lostTotal += s.lost

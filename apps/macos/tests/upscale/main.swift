@@ -199,8 +199,11 @@ func checks() {
     UpscaleRule.onBattery = { true }
     check(!UpscaleRule.on(choice: nil, profile: "bureau", base: nil) && UpscaleRule.on(choice: true, profile: "bureau", base: nil), "sur batterie : éteint, sauf choix")
     check(UpscaleRule.held(choice: nil, profile: "bureau", base: nil).map { !$0.cut && !$0.help.isEmpty } == true && UpscaleRule.held(choice: nil, profile: "jeu", base: nil) == nil, "sur batterie : les réglages disent pourquoi")
+    check(!drawn(session("console")) && drawn(session("console", choice: true)) && UpscaleRule.held(choice: nil, profile: "console", base: nil)?.cut == false, "une console suit la même règle")
+    UpscaleRule.onBattery = { false }
     let tired = session("console")
-    check(drawn(tired), "une console ne regarde pas la batterie")
+    check(drawn(tired), "console branchée : allumé d'office")
+    UpscaleRule.onBattery = { true }
     slow(tired)
     check(!drawn(tired) && !UpscaleRule.isCut("console"), "coupé sur batterie : pas retenu")
     UpscaleRule.onBattery = { false }

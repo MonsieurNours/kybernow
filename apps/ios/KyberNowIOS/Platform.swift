@@ -15,8 +15,16 @@ import UIKit
     /// Lu aussi par le fil de l'image.
     nonisolated(unsafe) private static var unplugged = false
 
-    static func read() {
+    /// Une fois, à l'ouverture de l'app : ordinateurs, consoles et réglages suivent.
+    static func watch() {
         UIDevice.current.isBatteryMonitoringEnabled = true
+        read()
+        NotificationCenter.default.addObserver(forName: UIDevice.batteryStateDidChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { read() }
+        }
+    }
+
+    static func read() {
         unplugged = UIDevice.current.batteryState == .unplugged
         UpscaleRule.onBattery = { unplugged }
     }
