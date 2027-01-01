@@ -58,7 +58,7 @@ struct TVSessionBoard: View {
             if session.figuresPinned, session.phase == .streaming, !(session.menuOpen && session.panel == .state) { TVPinned(session: session, meter: session.meter) }
             if case .reconnecting = session.phase { dropped }
             if session.sheet == .shortcuts, let sheet = Shortcuts.sheet(session.shortcutsContext) { shortcuts(sheet) }
-            if let idle = session.idle { TVIdle(session: session, idle: idle).id(idle.notice.id) }
+            if session.phase == .streaming, let idle = session.idle { TVIdle(session: session, idle: idle).id(idle.notice.id) }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .coordinateSpace(.named(SessionBoardSpace.name))
@@ -121,6 +121,8 @@ private struct TVSessionMenu: View {
     @State private var follow: Task<Void, Never>?
     /// La commande du panneau où le focus doit entrer : le choix pris, sinon la première.
     @State private var wanted: String?
+    /// La question du départ vient d'arriver : le second appui d'un double appui n'y répond pas.
+    @State private var gate = ListGate()
     @FocusState private var focus: String?
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -162,6 +164,7 @@ private struct TVSessionMenu: View {
         }
         .onChange(of: session.panel) { old, p in
             spy.forget()
+            gate.show(p == .end ? ["départ"] : [])
             guard let p else { return }
             if let old { back = p.tvRank < old.tvRank }
             (shown, home, closed) = (p, TVBarPart(panel: p), nil)
@@ -208,6 +211,13 @@ private struct TVSessionMenu: View {
         entering = true
         wanted = name ?? session.panel.flatMap(first)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { (entering, wanted) = (false, nil) }
+    }
+
+    /// Un panneau qui ne fait que dire (l'image d'un emprunt sans HDR) se lit depuis la barre : rien à y choisir.
+    private func enters(_ part: SessionBarPart) -> Bool {
+        guard part == .picture, session.isVisitor else { return true }
+        let f = session.visitorPictureFacts
+        return f.quality != nil || f.displays != nil || f.hdr != nil
     }
 
     /// Le choix en place de ce panneau ; nil : tvOS prend le plus proche.
@@ -264,7 +274,7 @@ private struct TVSessionMenu: View {
         case .computer, .state, .picture, .sound, .controls, .share:
             guard usable(p), let part = p.panel else { return }
             if session.panel != part { session.openPanel(part) }
-            enter()
+            if enters(part) { enter() }
         }
     }
 
@@ -303,7 +313,7 @@ private struct TVSessionMenu: View {
             TimelineView(.periodic(from: .now, by: session.recordingActive ? 1 : 20)) { _ in
                 SharingPanel(facts: session.sharingFacts, maxHeight: high, close: close) { session.change($0) }
             }
-        case .end: if let f = session.leaveFacts { LeavePanel(facts: f, close: close) { leave in if leave || session.isBorrower { session.answerLeave(leave) } else { leavePanel() } } }
+        case .end: if let f = session.leaveFacts { LeavePanel(facts: f, close: close) { leave in gate.run { if leave || session.isBorrower { session.answerLeave(leave) } else { leavePanel() } } } }
         default: EmptyView()
         }
     }
@@ -394,6 +404,9 @@ private struct TVSessionNotices: View {
                 .id(n.id)
             }
         }
+        // Toute la largeur, et rien de plus haut : « haut » y mène de n'importe quelle commande de la barre.
+        .frame(width: 1920)
+        .focusSection()
         .padding(.top, 44)
         .frame(width: 1920, height: 1080, alignment: .top)
         .disabled(now?.actions.isEmpty != false || !session.menuOpen)

@@ -39,7 +39,7 @@ struct SessionView: View {
         .fullScreenCover(isPresented: Binding(get: { session.sheet != nil && session.sheet != .shortcuts }, set: { if !$0 { closeSheet() } })) {
             switch session.sheet {
             case .pads: GamepadsView(inSession: true, onClose: closeSheet).environmentObject(pads)
-            case .settings: SettingsView(hostID: session.host.id, onClose: closeSheet).environmentObject(session.store).background { Theme.background.ignoresSafeArea() }
+            case .settings: SettingsView(hostID: session.host.id, onClose: closeSheet, live: session).environmentObject(session.store).background { Theme.background.ignoresSafeArea() }
             case .typing: TVTyping(name: session.host.name, send: { session.type($0); session.closeMenu() }, close: closeSheet).knTheme(session.host.crystal, overPicture: true, alwaysDark: true)
             // Les raccourcis se posent sur l'image (SessionBoardTV.swift).
             case .shortcuts, nil: EmptyView()

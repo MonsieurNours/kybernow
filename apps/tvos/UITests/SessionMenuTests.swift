@@ -254,6 +254,64 @@ final class SessionMenuTests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground)
     }
 
+    /// Une demande arrive, barre ouverte : « haut » depuis « Reprendre » mène à sa réponse, et l'on en revient.
+    func testNoticeIsReachable() {
+        let app = launch(["-screen", "menu", "-demoAsk", "YES"])
+        XCTAssertTrue(app.buttons["Accepter"].waitForExistence(timeout: 6))
+        sleep(1)
+        press(.up)
+        XCTAssertTrue(["Accepter", "Refuser"].contains(check(app, "avis")), "« haut » mène à l'avis (\(focused(app).label))")
+        press(.right)
+        XCTAssertEqual(check(app, "avis"), "Accepter")
+        press(.left)
+        XCTAssertEqual(check(app, "avis"), "Refuser")
+        press(.down)
+        XCTAssertTrue(focused(app).frame.maxY > bar, "« bas » revient à la barre (\(focused(app).label))")
+        for _ in 0 ..< 4 where !["Accepter", "Refuser"].contains(focused(app).label) { press(.up) }
+        press(.select)
+        XCTAssertTrue(app.buttons["Accepter"].waitForNonExistence(timeout: 4), "la réponse ferme l'avis")
+        sleep(1)
+        check(app, "après la réponse")
+    }
+
+    /// Coupée avant la première image : les étapes restent, et l'on peut partir.
+    func testCutBeforeThePictureCanBeLeft() {
+        let app = launch(["-screen", "connecting", "-demoCut", "YES"], opened: false)
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 8))
+        sleep(4)
+        XCTAssertEqual(check(app, "coupée avant l'image"), "Annuler")
+        press(.menu)
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 6), "Retour rend l'accueil")
+    }
+
+    /// Un double appui sur « Rendre l'ordinateur » ouvre la question, et s'arrête là.
+    func testDoublePressDoesNotGiveBack() {
+        let app = launch(["-screen", "borrow-menu"])
+        go("Rendre l’ordinateur", in: app)
+        remote.press(.select)
+        remote.press(.select)
+        sleep(2)
+        XCTAssertTrue(inPanel(app), "la question attend sa réponse (\(focused(app).label))")
+        XCTAssertTrue(app.buttons["Reprendre"].exists, "la session continue")
+    }
+
+    /// Tous les réglages, en session : ni « Retirer », ni mire du HDR ; le test d'Auto attend la fin.
+    func testSettingsDuringTheSession() {
+        let app = launch(["-screen", "menu", "-hdrScreen", "YES"])
+        go("Image", in: app)
+        press(.select)
+        usleep(700_000)
+        for _ in 0 ..< 24 where focused(app).label != "Tous les réglages" { press(.down); if !inPanel(app) { break } }
+        XCTAssertEqual(focused(app).label, "Tous les réglages")
+        press(.select)
+        sleep(2)
+        XCTAssertFalse(app.buttons["Reprendre"].isHittable, "la page couvre la session")
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Retirer' OR label BEGINSWITH 'Régler le HDR'")).firstMatch.exists)
+        press(.menu, 3)
+        sleep(1)
+        XCTAssertEqual(app.state, .runningForeground)
+    }
+
     func testDroppedConnection() {
         let app = launch(["-screen", "menu", "-demoCut", "YES"], opened: false)
         XCTAssertTrue(app.buttons["Réessayer"].waitForExistence(timeout: 14))
