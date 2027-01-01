@@ -117,6 +117,7 @@ private fun icon(c: Capsule): String? = when (c) {
     is Capsule.MicNotice, Capsule.MicNoAccess -> Icons.micro
     is Capsule.CameraNotice -> Signs.camera
     is Capsule.PenNotice -> Icons.stylet
+    is Capsule.TitleNotice -> if (c.problem) Icons.aide else Icons.apps
     else -> null
 }
 

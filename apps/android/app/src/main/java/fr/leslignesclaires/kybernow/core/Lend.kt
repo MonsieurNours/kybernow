@@ -350,9 +350,10 @@ data class LendCode(val code: String, val target: ShareTarget, val route: String
 /**
  * Ce qu'il faut pour emprunter, et pour revenir avec la même demande pendant 15 min (« Revenir ») : la Station, sa route
  * par le relais et la demande (`{code}` ou `{login, password}`, l'appareil, son écran). Elle porte le code ou le mot de
- * passe : seulement en mémoire, jamais dans un journal.
+ * passe : seulement en mémoire, jamais dans un journal. [title] : le nom de l'app choisie d'avance, pour dire qu'elle ne
+ * s'ouvre pas.
  */
-class BorrowAsk(val target: ShareTarget, val route: String?, val request: JSONObject) {
+class BorrowAsk(val target: ShareTarget, val route: String?, val request: JSONObject, val title: String? = null) {
     override fun toString() = "BorrowAsk(${target.host}:${target.port})"
 }
 
