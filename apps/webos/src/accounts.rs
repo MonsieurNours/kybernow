@@ -368,12 +368,13 @@ impl App {
         }
     }
 
-    /// La connexion a abouti ou non. Réussie, le compte est gardé (même après « Retour » : sa session d'appareil
-    /// existe déjà), « Connecté à {compte}. », ses ordinateurs arrivent.
+    /// La connexion a abouti ou non. Réussie, le compte est gardé, « Connecté à {compte}. », ses ordinateurs arrivent.
     pub fn account_signed_in(&mut self, attempt: u32, r: Result<KnAccount, SignInFail>) -> Vec<Action> {
         let shown = self.screen == Screen::Account || self.welcome_code_shown();
         let current = shown && self.accounts.flow.attempt == attempt && self.accounts.flow.step == AccountStep::Code;
         match r {
+            // Annulé entre-temps : l'accès ouvert chez le relais se referme, et rien n'est gardé.
+            Ok(a) if self.accounts.flow.attempt != attempt => vec![Action::AccountSignOut(a)],
             Ok(a) => {
                 let label = a.label();
                 self.toast(signed_in_notice(&label));

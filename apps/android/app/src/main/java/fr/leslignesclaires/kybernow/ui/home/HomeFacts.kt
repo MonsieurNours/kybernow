@@ -159,7 +159,7 @@ private fun friend(c: BorrowedComputer, state: HomeState, a: HomeActions, t: Tex
         primary = when {
             step is BorrowStep.Waiting -> StageAct(t.link("connection.cancel"), plain = true) { a.cancelBorrow(c) }
             step != null -> StageAct(stringResource(R.string.lend_preparing), enabled = false) {}
-            else -> StageAct(if (busy) stringResource(R.string.lend_ask, host) else stringResource(R.string.lend_borrow), enabled = possible) { if (known) a.borrow(c, null) else ask(c) }
+            else -> StageAct(if (busy) stringResource(R.string.lend_ask, host) else stringResource(R.string.lend_borrow), enabled = possible) { if (known || !c.proven) a.borrow(c, null) else ask(c) }
         },
         second = StageAct(stringResource(R.string.station_remove)) { remove(c) },
     )

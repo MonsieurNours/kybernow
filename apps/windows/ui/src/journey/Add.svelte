@@ -175,7 +175,7 @@
     } else done(id)
   }
   async function withFriend() {
-    const id = await run(() => invoke<string>('lend_add', { link: null, candidate, login: user, password, remember }))
+    const id = await run(() => invoke<string>('lend_add', { link: null, candidate, compared: null, login: user, password, remember }))
     if (id) onfriend(id)
   }
 

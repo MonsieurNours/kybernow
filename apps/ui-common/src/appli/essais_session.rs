@@ -488,7 +488,7 @@ fn aucun_texte_ne_manque_ni_ne_garde_d_accolade() {
             for role in [Who::Host, Who::Guest(Right::Both), Who::Friend] {
                 let mut t = Try::new(place, Session { role, friend: "Sam".into(), left: "1 h".into(), ..s.clone() });
                 crate::i18n::force_english(english);
-                t.board().arrival();
+                t.board().arrival(None);
                 t.wait(100.0);
                 let mut said = t.win.text();
                 for p in Pan::ALL {
