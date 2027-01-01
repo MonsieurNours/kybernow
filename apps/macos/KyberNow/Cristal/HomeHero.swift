@@ -276,3 +276,12 @@ extension AppModel {
         homePage = problem == .passwordRefused ? .password(host.id) : .reinstalled(host.id)
     }
 }
+
+extension BorrowedState {
+    /// « Emprunter » répond, dans le menu d'une carte comme sur la page : libre ou occupé, mais aussi quand
+    /// il ouvre d'abord une fenêtre, l'empreinte jamais comparée ou le mot de passe refusé.
+    func answersBorrow(_ c: BorrowedComputer) -> Bool {
+        if case .refused = self { return true }
+        return canBorrow || self == .checking && c.invite.fingerprint == nil
+    }
+}

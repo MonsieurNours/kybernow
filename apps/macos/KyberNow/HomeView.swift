@@ -366,7 +366,7 @@ private struct HomeStage: View {
             let s = borrowed.states[c.id] ?? .checking
             return HomeTile(id: c.id.uuidString, kind: .borrowed, name: c.title, state: s.label ?? LinkText.status(nil),
                             dot: s.availability == .free || s.comesBack ? .on : s == .checking ? .waiting : .off, alive: s != .offline,
-                            menu: [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.canBorrow && !app.sessions.isFull) { app.borrow(c) },
+                            menu: [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.answersBorrow(c) && !app.sessions.isFull) { app.borrow(c) },
                                    HomeAction(id: "remove", title: LendText.removeComputer) { app.removeBorrowed(c) }]) { select(c.id) }
         }
         out += playstation.consoles.filter { $0.id != current }.map { c in
