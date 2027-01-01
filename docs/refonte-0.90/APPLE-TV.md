@@ -131,11 +131,11 @@ Le clavier de tvOS fermé, le focus revient au champ où l'on écrivait. Sous un
 | Partie arrêtée : la raison et « Fermer » | l'image se fend : « Fermer » ou « Réessayer » |
 | Contenu protégé : une capsule | la phrase, seule au milieu |
 
-Pendant une partie, les réglages ne montrent pas ce qui la quitterait : associer, envoyer, retirer.
+Pendant une partie, les réglages ne montrent pas ce qui la quitterait : associer, envoyer, retirer. Un lien ouvert d'ailleurs n'y change rien. Une console qui ne reconnaît plus l'appareil propose « Associer » au lieu de « Réessayer », et celle qui ne se réveille pas en une minute le dit à l'accueil.
 
 ## Le départ
 
-L'image fixe est celle du système (`LaunchBlock`). L'app la reprend au même endroit : 640 ms jusqu'à l'accueil, 560 ms sans ordinateur, rien avec « Réduire les animations ». Demandée depuis une carte du Top Shelf, la connexion garde le bloc au centre, ses étapes dessous ; « Annuler » reste à l'écran, en haut à gauche, pour que le focus se voie. Pas d'écran de démarrage lent : les ordinateurs se lisent avant la première image.
+L'image fixe est celle du système (`LaunchBlock`). L'app la reprend au même endroit : 640 ms jusqu'à l'accueil, 560 ms sans ordinateur, rien avec « Réduire les animations ». Demandée depuis une carte du Top Shelf, la connexion garde le bloc au centre, ses étapes dessous ; « Annuler » reste à l'écran, en haut à gauche, pour que le focus se voie. Un ordinateur prêté ne se connecte pas : l'accueil s'ouvre sur lui et dit à qui. Pas d'écran de démarrage lent : les ordinateurs se lisent avant la première image.
 
 **Textes agrandis.** Une page grandit tout ensemble. Le bloc rétrécit pour laisser sa place au texte, et une page trop haute rend juste ce qu'il faut pour tenir. « Rejoindre avec un code » et la page du compte de la bienvenue, déjà pleines, gardent leur taille.
 

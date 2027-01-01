@@ -73,7 +73,6 @@
 		464D8FDC9CBA2831C8BDC0CD /* SettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 002F697C003105F5302BF417 /* SettingsTests.swift */; };
 		474BD4FF08A7124D6A4CD434 /* KeymapTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D19025864917F11AC048351 /* KeymapTV.swift */; };
 		474DCB31E9768D096511B104 /* ReglagesPagesTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7F63F8B36186814F3069FB /* ReglagesPagesTV.swift */; };
-		49222371EEE67F2DE41F4B4A /* Backdrops.swift in Sources */ = {isa = PBXBuildFile; fileRef = F939135052A5C51A4CDFEDB0 /* Backdrops.swift */; };
 		4C65B4613937E182DE3F3A30 /* SessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 983B244BF90136B69899B6F4 /* SessionModel.swift */; };
 		4CFA6EA4719448F1366269CB /* Stage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE8C54D10775CA7EC76198EF /* Stage.swift */; };
 		51B42E73AD0356BAF5E868E7 /* PlayStation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7661C2DA5C99369FA0A151D /* PlayStation.swift */; };
@@ -560,7 +559,6 @@
 		F865FB8FA599BCF82A41A111 /* session.fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = session.fr.json; sourceTree = "<group>"; };
 		F8D8647A0CD58A525206F1E9 /* settings.fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = settings.fr.json; sourceTree = "<group>"; };
 		F8E9759CD09ADFE1C53B50AA /* ReglagesApercuTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesApercuTV.swift; sourceTree = "<group>"; };
-		F939135052A5C51A4CDFEDB0 /* Backdrops.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backdrops.swift; sourceTree = "<group>"; };
 		FA905C71F4C599A3A6174245 /* Item.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Item.swift; sourceTree = "<group>"; };
 		FB66094D89334526220C941F /* CrystalBlockStill.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalBlockStill.swift; sourceTree = "<group>"; };
 		FB7F63F8B36186814F3069FB /* ReglagesPagesTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesPagesTV.swift; sourceTree = "<group>"; };
@@ -1024,7 +1022,6 @@
 				C0D146770227BC5B30BB9D1D /* AppPreferences.swift */,
 				A2FAFDEE9E251B51A36ED17B /* Assets.xcassets */,
 				3C9C1F505713433A4013ECFF /* AudioRoute.swift */,
-				F939135052A5C51A4CDFEDB0 /* Backdrops.swift */,
 				717AA2D038A1CC613B959D31 /* CloudSync.swift */,
 				515B637C7B9A1E894F12EC56 /* exemple-tele.webp */,
 				F71B8C9C53EE0461D699D48E /* HostImagery.swift */,
@@ -1293,7 +1290,6 @@
 				82607DECF1E114C72BDC59E5 /* AudioRoute.swift in Sources */,
 				B155FDF44F97218547919B63 /* AutoProfile.swift in Sources */,
 				D999E2ACF3EB82232B9B631A /* Available.swift in Sources */,
-				49222371EEE67F2DE41F4B4A /* Backdrops.swift in Sources */,
 				A14412B633B0B36E3880168A /* BienvenueTV.swift in Sources */,
 				992390AA803A76822B34FCFE /* Block.swift in Sources */,
 				CFB0C7DE1375AF284BA1F202 /* BlockProgram.swift in Sources */,

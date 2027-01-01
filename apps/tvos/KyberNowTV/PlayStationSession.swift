@@ -133,11 +133,14 @@ final class PlayStationSession: ObservableObject {
         let pads = GamepadBridge.shared
         pads.attachConsole()
         pads.onMenuRequest = { [weak self] in self?.toggleMenu() }
+        // Les mêmes réglages qu'en session d'ordinateur.
+        pads.menuFromRemote = Preferences.shared.menuBack
         matchDisplay(true)
 
         let play = PlayStationPlay(view: streamView)
         play.onState = { [weak self] in self?.stateChanged($0) }
-        play.onMenu = { [weak self] in self?.toggleMenu() }
+        // La combinaison est suivie par le cœur ; coupée dans les réglages, elle n'ouvre rien.
+        play.onMenu = { [weak self] in if Preferences.shared.menuCombo { self?.toggleMenu() } }
         // Menu ouvert, la manette pilote KyberNow par le focus de tvOS : les
         // touches de navigation du cœur ne servent pas ici.
         play.onNavigate = { _ in }
@@ -261,7 +264,6 @@ final class PlayStationSession: ObservableObject {
         case let .ended(e):
             guard !finished else { return }
             end = e
-            cantDisplay = false
             closeMenu()
             statsTask?.cancel()
             statsTask = nil
@@ -271,6 +273,8 @@ final class PlayStationSession: ObservableObject {
             if text == nil { return close() }
             phase = .ended(text)
             stopPlay()
+            // Après `stopPlay` : d'un contenu protégé, rien n'est gardé.
+            cantDisplay = false
             // Home et les touches reviennent à l'app : le pont restait en mode console jusqu'à « Fermer ».
             GamepadBridge.shared.detachConsole()
             if !revealed { stage?.trouble() }
@@ -279,7 +283,8 @@ final class PlayStationSession: ObservableObject {
 
     /// La dernière image d'une partie : elle sera derrière la stèle, à l'accueil.
     private func keepPicture() {
-        guard let app = AppModel.current, app.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
+        // Un contenu protégé n'est que du noir : la dernière image d'avant reste.
+        guard !cantDisplay, let app = AppModel.current, app.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
         app.store.imagery.saveLast(last, for: .console(console.id))
     }
 
@@ -289,6 +294,19 @@ final class PlayStationSession: ObservableObject {
         guard area.width > 0, w0 > 0, h0 > 0 else { return area }
         let k = min(area.width / w0, area.height / h0)
         return CGRect(x: (area.width - w0 * k) / 2, y: (area.height - h0 * k) / 2, width: w0 * k, height: h0 * k)
+    }
+
+    /// La console ne reconnaît plus cet appareil : réessayer n'y changerait rien, on l'associe.
+    var unpaired: Bool { end == .notPaired }
+    func retry() { unpaired ? pairAgain() : again() }
+    private func pairAgain() {
+        let old = console
+        close()
+        DispatchQueue.main.async {
+            guard let store = AppModel.current?.playstation else { return }
+            let c = store.console(old.id) ?? old
+            store.pairing = PairTarget(console: c, live: store.live(c))
+        }
     }
 
     /// La même console, par le chemin du moment : le relais hors de chez soi, un réveil si elle dort.
@@ -393,7 +411,7 @@ final class PlayStationSession: ObservableObject {
             steps.stop()
             phase = .ended(PSText.end(.unreachable))
             stage?.trouble()
-        case "consoleStopped", "consoleMenu", "consolePlay":
+        case "consoleStopped", "consoleUnpaired", "consoleMenu", "consolePlay":
             streamView.startTestPattern()
             revealed = true
             phase = .streaming
@@ -405,7 +423,10 @@ final class PlayStationSession: ObservableObject {
             stage?.enter(video: CGRect(x: 0, y: 0, width: 1920, height: 1080)) { nil }
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
                 guard let self else { return }
-                if step == "consoleMenu" { self.openMenu() } else if step == "consolePlay" { self.showShortcutsReminder() } else { self.phase = .ended(PSText.end(.inUse)) }
+                if step == "consoleMenu" { self.openMenu() } else if step == "consolePlay" { self.showShortcutsReminder() } else {
+                    self.end = step == "consoleUnpaired" ? .notPaired : .inUse
+                    self.phase = .ended(PSText.end(self.end ?? .inUse))
+                }
             }
         default: break
         }
@@ -425,7 +446,7 @@ final class PlayStationSession: ObservableObject {
         SleepGuard.hold(self, false)
         statsTask?.cancel()
         steps.stop()
-        let entered = revealed && phase == .streaming, last = entered ? play?.snapshot() : nil, area = videoArea
+        let entered = revealed && phase == .streaming, last = entered && !cantDisplay ? play?.snapshot() : nil, area = videoArea
         (menuOpen, panel, sheet, boardLingers) = (false, nil, nil, false)
         if entered { phase = .ended(nil) }
         stopPlay()

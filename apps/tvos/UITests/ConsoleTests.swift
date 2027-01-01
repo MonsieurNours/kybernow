@@ -117,6 +117,75 @@ final class ConsoleTests: XCTestCase {
         sleep(3)
         check(app, "accueil après la fin")
         XCTAssertNotEqual(focused(app), "Fermer")
+        app = launch("consoleStopped")
+        XCTAssertTrue(text(app, "La partie s’est arrêtée", 12) || text(app, "La partie s'est arrêtée", 1))
+        sleep(1)
+        press(.menu)
+        sleep(3)
+        XCTAssertFalse(app.buttons["Réessayer"].exists, "Retour vaut « Fermer »")
+        XCTAssertEqual(app.state, .runningForeground)
+        check(app, "accueil après Retour")
+    }
+
+    /// La console ne reconnaît plus l'appareil : « Associer » mène à l'association.
+    func testUnpairedConsoleCanBePaired() {
+        let app = launch("consoleUnpaired")
+        XCTAssertTrue(text(app, "La console ne reconnaît plus", 12))
+        sleep(1)
+        XCTAssertEqual(focused(app), "Associer")
+        XCTAssertFalse(app.buttons["Réessayer"].exists)
+        press(.select)
+        sleep(3)
+        XCTAssertFalse(text(app, "La console ne reconnaît plus", 1))
+        XCTAssertFalse(app.buttons["Jouer"].exists, "la page de l'association, pas l'accueil")
+        check(app, "association")
+    }
+
+    /// Un lien d'ailleurs pendant une partie : elle continue, et rien ne s'ouvre dessous.
+    func testLinksWaitDuringAGame() {
+        for (link, page) in [("join", "Rejoindre"), ("borrow", "vous prête"), ("show", "Se connecter")] {
+            let app = launch("consoleMenu", ["-demoLink", link, "-demoLinkAfter", "7"])
+            opened(app)
+            sleep(7)
+            XCTAssertEqual(focused(app), "Reprendre", "la partie continue : \(link)")
+            XCTAssertTrue(reach("Se déconnecter", .right, app), focused(app))
+            press(.select)
+            sleep(3)
+            XCTAssertTrue(text(app, "Jouer"), "l'accueil est sur la console : \(link)")
+            if link != "show" { XCTAssertFalse(text(app, page, 1), "une page s'est ouverte dessous : \(link)") }
+        }
+    }
+
+    /// Une carte du Top Shelf vers un ordinateur prêté : l'accueil sur lui. À froid, le prêt se lit après l'échec.
+    func testShelfOnALentComputer() {
+        for more in [["-demoLent", "YES"], ["-demoLateLoan", "YES"]] {
+            let app = launch(nil, ["-demoLink", "connect"] + more)
+            XCTAssertTrue(app.buttons["Reprendre l’ordinateur"].waitForExistence(timeout: 12), "\(more)")
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Léa'")).firstMatch.exists)
+            sleep(1)
+            XCTAssertFalse(app.buttons["Annuler"].exists)
+            check(app, "\(more)")
+        }
+    }
+
+    /// Un ordinateur du compte, demandé du Top Shelf : les étapes et « Annuler » n'attendent pas ses réglages.
+    func testShelfDoesNotWaitForSettings() {
+        let app = launch(nil, ["-demoLink", "connect", "-demoSlowSync", "YES"])
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 3))
+        press(.menu)
+        XCTAssertTrue(text(app, "Se connecter"))
+        sleep(4)
+        XCTAssertFalse(app.buttons["Annuler"].exists)
+    }
+
+    /// Une console en veille qui ne se réveille pas le dit (en démonstration, aucun réveil ne part).
+    func testConsoleThatStaysAsleepSaysSo() {
+        let app = launch(nil, ["-demoPlayStation", "YES", "-demoConsoleFirst", "YES", "-demoStandby", "YES"])
+        XCTAssertTrue(text(app, "Réveiller et jouer", 10))
+        sleep(1)
+        press(.select)
+        XCTAssertTrue(text(app, "La console ne répond pas"))
+        check(app, "accueil")
     }
 
     /// Les réglages : chaque rubrique se parcourt, un choix se prend, et retirer pose une question.

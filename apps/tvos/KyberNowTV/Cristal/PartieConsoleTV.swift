@@ -155,16 +155,18 @@ private struct TVConsoleBoard: View {
     private func stopped(_ text: String) -> some View {
         ZStack {
             SessionCut()
-            KNSurface(shown: true, space: SessionBoardSpace.name, radius: 0) { TVConsoleStopped.dialog(text, close: { gate.run { session.close() } }, again: { gate.run { session.again() } }) }
+            KNSurface(shown: true, space: SessionBoardSpace.name, radius: 0) { TVConsoleStopped.dialog(text, pairs: session.unpaired, close: { gate.run { session.close() } }, again: { gate.run { session.retry() } }) }
         }
         .frame(width: 1920, height: 1080)
+        // Retour vaut « Fermer ».
+        .onExitCommand { gate.run { session.close() } }
         .onAppear { gate.show(["arrêtée"]) }
     }
 }
 
 enum TVConsoleStopped {
-    @MainActor static func dialog(_ text: String, close: @escaping () -> Void, again: @escaping () -> Void) -> SessionDialog {
-        SessionDialog(title: t("playstation.theGameStopped"), text: text, actions: [NoticeAction("close", gm("common.close"), run: close), NoticeAction("again", t("playstation.tryAgain"), primary: true, run: again)])
+    @MainActor static func dialog(_ text: String, pairs: Bool = false, close: @escaping () -> Void, again: @escaping () -> Void) -> SessionDialog {
+        SessionDialog(title: t("playstation.theGameStopped"), text: text, actions: [NoticeAction("close", gm("common.close"), run: close), NoticeAction("again", pairs ? PSText.pair : t("playstation.tryAgain"), primary: true, run: again)])
     }
 }
 
@@ -218,7 +220,7 @@ extension PlayStationSession {
             guard let text, !revealed else { return .none }
             let home = SessionProblem.backHome(true) { [weak self] in self?.close() }
             return .problem(SessionProblem(name: console.name, title: t("playstation.theGameStopped"), lead: text,
-                                           actions: [HomeAction(id: "again", title: t("playstation.tryAgain"), kind: .primary) { [weak self] in self?.again() }, home]))
+                                           actions: [HomeAction(id: "again", title: unpaired ? PSText.pair : t("playstation.tryAgain"), kind: .primary) { [weak self] in self?.retry() }, home]))
         }
     }
 
