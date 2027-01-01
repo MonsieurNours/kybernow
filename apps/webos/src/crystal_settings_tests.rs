@@ -500,14 +500,17 @@ fn la_connexion_directe() {
         assert_eq!(c.direct_allowed, usable, "{said:?}, {open}");
         assert_eq!(c.direct_for_all, granted, "ce que l'allumer d'ici change pour les autres appareils");
         assert!(!t.app.store.hosts[0].settings.direct, "éteinte au départ");
+        // Ce que la télé en dit, la ligne choisie : ce qu'elle demande, pourquoi elle est grisée, ou pour qui elle vaut.
+        t.app.open_settings(false, Screen::Home);
+        t.app.settings_page = "connexion";
+        t.run(900.0);
+        let page = t.text();
+        let adm = txv("settings.path.adm", &[("n", "PC du salon")]);
+        assert_eq!((page.contains(&adm), page.contains(tx("settings.path.tous"))), (shown && !usable, granted), "{page}");
         if !usable { continue }
         let acts = set(&mut t.app, "a", "directe", &Value::Number(1));
         assert!(matches!(&acts[..2], [Action::Save, Action::Direct(h, true)] if h == "a") && t.app.store.hosts[0].settings.direct);
         assert_eq!(acts.iter().any(|a| matches!(a, Action::Computer { .. })), granted);
         assert_eq!(computer(&t.app, &t.app.store.hosts[0]).direct_for_all, granted, "la phrase reste après le geste");
-        t.app.open_settings(false, Screen::Home);
-        t.app.settings_page = "connexion";
-        t.run(900.0);
-        assert_eq!(t.text().contains(tx("settings.path.tous")), granted, "{}", t.text());
     }
 }

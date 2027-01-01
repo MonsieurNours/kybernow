@@ -433,6 +433,7 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
     let l = Lines([S::Profile, S::Picture, S::Sound, S::Controls, S::Network].into_iter().flat_map(|s| app.rows(s)).collect());
     let me = Scope::Device;
     let direct = station_page::direct_allowed(rights, d);
+    let usable = direct == Some(true) || station_page::direct_grant(rights, d);
     let mut sections = vec![
         part("image", "image", me, image_rows(app, h, &l, &p, console)),
         part("son", "sound", me, vec![l.line(Setting::Audio, "voies"), l.plain(Setting::Mic, "micro"), l.line(Setting::Camera, "camera")]),
@@ -449,7 +450,7 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         part("connexion", "route", me, vec![
             (!console).then(|| Row::new("chemin")),
             // Absente face à une Station d'avant ; grisée, avec la raison, si Admin ne l'autorise pas.
-            direct.map(|ok| Row::switch("directe", h.settings.direct && ok)),
+            direct.map(|ok| Row::switch("directe", h.settings.direct && ok).off(!usable)),
             (!console && h.relay.is_some()).then(|| Row::new("invrelais")),
             l.plain(Setting::Reconnect, "reconnexion"),
 // Au bureau, une session mesurée a sa règle ; ailleurs, ou sans mesure, elle se lit.
@@ -485,7 +486,7 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         picture: p,
         path: if app.station_via_relay(&h.id) { Path::Relay } else { Path::Local },
         relay: h.relay.as_ref().map_or(String::new(), |r| crate::model::relay_label(&r.server)),
-        direct_allowed: direct == Some(true) || station_page::direct_grant(rights, d),
+        direct_allowed: usable,
         direct_for_all: station_page::direct_for_all(rights, d),
         last: h.last.as_ref().filter(|x| x.median > 0.0).map(|x| Last { when: format!("{}, {}", kybernow_ui::time::relative_day(x.at), lasted(x.seconds)), median: x.median as f32, p95: x.p95.max(x.median) as f32, steps: [0.0; 6] }),
         pad_driver: live.and_then(|l| l.station.as_ref()).and_then(|s| s.dualsense),
