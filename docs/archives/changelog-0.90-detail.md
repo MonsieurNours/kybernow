@@ -4,6 +4,7 @@
 
 Les nouveautés écrites au fil des fusions depuis la 0.13.5. Les notes publiées, plus courtes, sont dans [CHANGELOG.md](../../CHANGELOG.md), section 0.90.0.
 
+- **Linux et téléviseurs LG : rien ne s'ouvre plus tout seul.** Une réponse qui arrive quand vous êtes déjà ailleurs ne change plus d'écran : l'ordinateur ou la console est gardé, et un avis vous le dit. Un jeu demandé sur un ordinateur endormi ne se lance plus si le réveil prend plus de deux minutes.
 - **Windows : l'ordinateur peut prendre la taille de votre fenêtre.** Dans Image, choisissez « Comme la fenêtre » : la session s'ouvre alors en fenêtre. Étirez-la, l'écran de l'ordinateur suit, le texte reste net. Quand le changement prend quelques secondes ou qu'un jeu est ouvert, l'app demande d'abord. Mettez aussi la Station à jour.
 - **Windows : quelques sons, discrets.** L'image qui s'ouvre, une demande qui arrive, un ordinateur qui se réveille, une connexion qui échoue. Pendant une session, presque rien, et plus rien dès que votre micro est allumé. Ils se coupent dans Général.
 - **Windows : tous les avis d'une session s'affichent.** Après le premier, « Le réseau ralentit » ou une demande d'invité pouvaient ne plus se montrer.

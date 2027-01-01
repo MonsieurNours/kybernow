@@ -61,6 +61,8 @@ struct RootView: View {
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case let .invite(invite):
                 FriendAccountView(invite: invite)
+                    // Un autre lien : un autre formulaire, rien ne reste du précédent.
+                    .id(invite.id)
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case let .borrowPassword(id):
                 if let computer = app.borrowed.computer(id) {

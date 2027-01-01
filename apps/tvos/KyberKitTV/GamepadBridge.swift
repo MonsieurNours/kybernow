@@ -80,6 +80,11 @@ public final class GamepadBridge: ObservableObject {
         public var rightStick = CGPoint.zero
         public var leftTrigger: Float = 0
         public var rightTrigger: Float = 0
+        /// La manette a donné la position de ses sticks : avant, zéro ne veut
+        /// rien dire (`PadSticks.tick`).
+        public var heard = false
+        /// Les sticks tels que la manette les donne, pour la page « Manettes ».
+        public var raw: PadSticks.Raw { .init(left: leftStick, right: rightStick) }
         /// Penchée à droite, puis vers soi : de -1 à 1 ; nil : pas de capteur.
         public var tilt: CGPoint?
         public init() {}
@@ -224,6 +229,9 @@ public final class GamepadBridge: ObservableObject {
         /// Ses capteurs tournent pour l'écran des manettes.
         var tilting = false
         var isScreen: Bool { controller == nil }
+        private let since = ContinuousClock.now
+        /// Un stick n'est pas à zéro, ou la manette a eu le temps de le dire.
+        var heard: Bool { live.leftStick != .zero || live.rightStick != .zero || since.duration(to: .now) >= .milliseconds(500) }
         init(controller: GCController?, id: UInt32, player: Int) {
             self.controller = controller
             self.id = id
@@ -314,7 +322,12 @@ public final class GamepadBridge: ObservableObject {
         config.monitoring = on
         // Les touches ne sont suivies qu'à l'écran de test : on repart de
         // celles réellement tenues.
-        if on { for slot in slots.values { slot.live.pressed = Self.heldNames(slot) } }
+        if on {
+            for slot in slots.values {
+                slot.live.pressed = Self.heldNames(slot)
+                readSticks(slot)
+            }
+        }
         // Penchée, la manette fait pencher son dessin : ses capteurs ne tournent que le temps de l'écran.
         if !on { for slot in slots.values where slot.tilting { slot.tilting = false; slot.live.tilt = nil; setSensors(slot, on: false) } }
         if on, liveTimer == nil {
@@ -336,8 +349,21 @@ public final class GamepadBridge: ObservableObject {
         return Set(buttons(pad).filter { $0.0?.isPressed == true }.map(\.1.name))
     }
 
+    /// GameController ne signale que les changements : un stick immobile et
+    /// décalé garderait le zéro du départ.
+    private func readSticks(_ slot: Slot) {
+        guard let pad = slot.controller?.extendedGamepad else { return }
+        slot.live.leftStick = CGPoint(x: CGFloat(pad.leftThumbstick.xAxis.value), y: CGFloat(pad.leftThumbstick.yAxis.value))
+        slot.live.rightStick = CGPoint(x: CGFloat(pad.rightThumbstick.xAxis.value), y: CGFloat(pad.rightThumbstick.yAxis.value))
+    }
+
     private func publishLive() {
         guard config.monitoring else { return }
+        for slot in slots.values where !slot.live.heard && slot.heard {
+            readSticks(slot)
+            slot.live.heard = true
+            liveDirty = true
+        }
         for slot in slots.values {
             guard let m = slot.controller?.motion else { continue }
             if m.sensorsRequireManualActivation, !m.sensorsActive {
@@ -704,6 +730,9 @@ public final class GamepadBridge: ObservableObject {
         let slot = Slot(controller: c, id: nextID, player: 0)
         nextID += 1
         slots[key] = slot
+        // Sa zone, avant son premier axe ; aucun numéro de série ici : par modèle.
+        let ids = Self.usbIDs(c)
+        PadSticks.plug(slot.id, vendor: ids?.vendor, product: ids?.product, name: ids == nil ? c.vendorName ?? "" : Self.name(c))
         makeMotors(for: slot, key: key) { Motors(controller: c, label: Self.name(c)) }
         setUpPad(slot)
         if player > 0 {
@@ -784,6 +813,7 @@ public final class GamepadBridge: ObservableObject {
         // Manette en souris coupée en plein glisser : le clic ne reste pas enfoncé.
         if config.padMouse, !combo.pressed(slot.id).isEmpty, let input { releaseMouse(input) }
         combo.forget(slot.id)
+        PadSticks.unplug(slot.id)
         freed(slot)
         publishPads()
     }
@@ -1392,9 +1422,17 @@ public final class GamepadBridge: ObservableObject {
     /// Un stick hors de sa zone morte (mêmes seuils que `mouseTick`).
     private var sticksMoving: Bool {
         slots.values.contains { slot in
-            let l = slot.live.leftStick, r = slot.live.rightStick
-            return hypot(l.x, l.y) > 0.12 || abs(r.x) > 0.15 || abs(r.y) > 0.15
+            let (l, near) = mouseStick(slot, .left), (r, notch) = mouseStick(slot, .right)
+            return hypot(l.x, l.y) > near || abs(r.x) > notch || abs(r.y) > notch
         }
+    }
+
+    /// Un stick pour la souris à la manette, et le seuil où il compte : la zone
+    /// de la manette s'il en a une, sinon celle de la souris, jamais les deux.
+    private func mouseStick(_ slot: Slot, _ side: PadSticks.Side) -> (CGPoint, Double) {
+        let at = side == .left ? slot.live.leftStick : slot.live.rightStick
+        guard PadSticks.zone(slot.id, side) == 0 else { return (PadSticks.corrected(slot.id, side, at), 0) }
+        return (at, side == .left ? 0.12 : 0.15)
     }
 
     private func stopMouseTimer() {
@@ -1412,21 +1450,21 @@ public final class GamepadBridge: ObservableObject {
         let dt = 1.0 / 120
         var dx = 0.0, dy = 0.0, wx = 0.0, wy = 0.0
         for slot in slots.values {
-            let left = slot.live.leftStick
+            let (left, near) = mouseStick(slot, .left)
             let m = Double(hypot(left.x, left.y))
-            if m > 0.12 {
-                let n = min(1, (m - 0.12) / 0.88)
+            if m > near {
+                let n = min(1, (m - near) / (1 - near))
                 let precision = 1 - 0.7 * Double(slot.live.leftTrigger)
                 let boost = 1 + 1.5 * Double(slot.live.rightTrigger)
                 let speed = Self.fullSpeed(hostSize) * Self.curve(n) * config.padMouseSpeed * precision * boost
                 dx += Double(left.x) / m * speed * dt
                 dy -= Double(left.y) / m * speed * dt
             }
-            let right = slot.live.rightStick
+            let (right, notch) = mouseStick(slot, .right)
             // Jusqu'à 14 crans de molette par seconde ; stick vers le haut =
             // défilement vers le haut (kynput : dy positif = vers le bas).
-            if abs(right.y) > 0.15 { wy -= Double(right.y) * 14 * dt }
-            if abs(right.x) > 0.15 { wx += Double(right.x) * 14 * dt }
+            if abs(right.y) > notch { wy -= Double(right.y) * 14 * dt }
+            if abs(right.x) > notch { wx += Double(right.x) * 14 * dt }
         }
         if dx != 0 || dy != 0 { move(dx: dx, dy: dy, input: input) }
         wheelRest.x += wx

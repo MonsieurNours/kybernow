@@ -210,14 +210,24 @@ struct FriendAccountForm: View {
     @State private var login = ""
     @State private var password = ""
     @State private var remember = true
-    /// La page quittée, la réponse qui arrive ne compte plus.
-    @State private var turn = AskTurn()
     @State private var working = false
     @State private var error: String?
+    /// L'empreinte vue d'ici, à comparer avec Admin avant que le mot de passe parte.
+    @State private var compare: String?
+    @State private var asked = AskTurn()
+    /// Comparée, connue, ou annoncée par le réseau.
+    @State private var proven: String?
+    /// Trouvé sur ce réseau : son annonce donne l'empreinte. Un lien, lui, se vérifie.
+    var announced = false
 
     private var valid: Bool { (computer != nil || !login.trimmed.isEmpty) && !password.isEmpty && !working }
 
     var body: some View {
+        Group { if compare != nil { comparing } else { form } }
+            .onDisappear { asked.leave() }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 26) {
             Text(title).font(Theme.display(48, 640)).tracking(-48 * 0.03).lineLimit(2)
             if let address = invite?.host ?? computer?.invite.host {
@@ -260,7 +270,6 @@ struct FriendAccountForm: View {
                     .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
             }
         }
-        .onDisappear { turn.leave() }
         .onAppear {
             if let invite { login = invite.login }
             if let computer { remember = computer.rememberPassword }
@@ -284,26 +293,68 @@ struct FriendAccountForm: View {
         }
     }
 
+    /// « Ajouter » ou « Emprunter » : l'empreinte d'abord. Vrai : rien n'est encore parti.
+    private func proves(_ i: LendInvite) -> Bool {
+        if proven != nil || announced && i.fingerprint != nil || computer?.invite.fingerprint != nil { return false }
+        working = true
+        error = nil
+        Task {
+            let mine = asked.ask(), p = await app.borrowed.proof(of: i)
+            working = false
+            guard asked.current(mine) else { return }
+            switch p {
+            case .sure: proven = app.borrowed.existing(for: i)?.invite.fingerprint ?? ""; submit()
+            case let .compare(print): compare = print
+            case .changed: error = Ecran.link("start.wrongComputer.thisIsntTheComputerYou")
+            case .silent: error = Ecran.link("start.address.nothingAnswersAtThisAddress")
+            }
+        }
+        return true
+    }
+
+    private var comparing: some View {
+        VStack(alignment: .leading, spacing: 26) {
+            Text(Ecran.link("start.checkComputer.isThisReally", ["n": invite?.name ?? computer?.hostName ?? invite?.host ?? ""])).font(Theme.display(48, 640)).tracking(-48 * 0.03).lineLimit(2)
+            Text(Ecran.link("start.checkComputer.lookAtAdminOnThe")).font(Theme.sans(23)).foregroundStyle(Theme.text2)
+            Text(verbatim: Fingerprint.short(compare ?? "")).font(Theme.mono(34))
+            HStack(spacing: 20) {
+                Button(Ecran.link("start.checkComputer.theyMatch")) {
+                    proven = compare
+                    if let computer, let compare { app.borrowed.compared(computer, compare) }
+                    compare = nil
+                    submit()
+                }
+                .buttonStyle(PrimaryButton(height: 72, fontSize: 25))
+                Button(Ecran.link("start.checkComputer.theyreDifferent")) { password = ""; compare = nil; error = Ecran.link("start.wrongComputer.thisIsntTheComputerYou") }
+                    .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
+            }
+        }
+    }
+
     private func submit() {
         guard valid else { return }
+        if let i = computer?.invite ?? invite?.with(login: login.trimmed), proves(i) { return }
         if let computer {
             app.borrowed.updatePassword(password, remember: remember, for: computer)
             app.screen = .home
-            app.borrow(computer)
+            app.borrow(app.borrowed.computer(computer.id) ?? computer)
             return
         }
         guard let invite else { return }
         working = true
         error = nil
-        let target = invite.with(login: login.trimmed), password = password, remember = remember
-        let mine = turn.ask(), had = Set(app.borrowed.computers.map(\.id))
+        let typed = invite.with(login: login.trimmed), password = password, remember = remember
+        let target = proven.flatMap { $0.isEmpty ? nil : typed.with(fingerprint: $0) } ?? typed
         Task {
             defer { working = false }
             do {
+                let known = app.borrowed.existing(for: target) != nil, mine = asked.ask()
                 let added = try await app.borrowed.add(invite: target, password: password, remember: remember)
-                // Page quittée pendant la vérification : l'ordinateur de l'ami ne s'ajoute pas tout seul.
-                // Celui qu'on avait déjà reste.
-                guard turn.current(mine) else { if !had.contains(added.id) { app.borrowed.remove(added) }; return }
+                // Parti pendant la vérification : rien ne s'ajoute, rien ne s'ouvre.
+                guard asked.current(mine) else {
+                    if !known { app.borrowed.remove(added) }
+                    return
+                }
                 app.selected = added.id
                 app.screen = .home
             } catch {

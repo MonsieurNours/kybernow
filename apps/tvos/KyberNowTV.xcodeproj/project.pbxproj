@@ -187,6 +187,7 @@
 		B96BE33574AF78B3735C1016 /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 35E2162DA9EA9189EFA5F4A1 /* libiconv.tbd */; };
 		BA2E2F4A7D80F8CB7FA3E17A /* pyrowave_decoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8620FA11AE8DFDA78C261DBA /* pyrowave_decoder.mm */; };
 		BC4ECC7D0BFB0206E7EDC270 /* AccountCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250EA933B889CC56DE287CE4 /* AccountCore.swift */; };
+		BC640205ADB744E84C7D975B /* PadSticks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3401EE4837600601F484FEC3 /* PadSticks.swift */; };
 		BD304F2039AAB6DFC1C8C245 /* ParcoursRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = A94CC66AFA110D69CC8AA09C /* ParcoursRegles.swift */; };
 		BE4756034652684CDF84ABFE /* Question.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF5FC3A04EAD679705109332 /* Question.swift */; };
 		BE9064A258ACB0BA716F629C /* Inactif.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34F1A74A9F53BCD9324D68E9 /* Inactif.swift */; };
@@ -347,6 +348,7 @@
 		30DC05B920CA4539A4470E75 /* CrystalBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalBlock.swift; sourceTree = "<group>"; };
 		32E104E5D079ACB3BE386AE7 /* TitlesCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitlesCore.swift; sourceTree = "<group>"; };
 		33CD1BD29DC0FE276610E4B1 /* AutoProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoProfile.swift; sourceTree = "<group>"; };
+		3401EE4837600601F484FEC3 /* PadSticks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadSticks.swift; sourceTree = "<group>"; };
 		34F1A74A9F53BCD9324D68E9 /* Inactif.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Inactif.swift; sourceTree = "<group>"; };
 		3545217235A0986F4EC8F7D3 /* VideoRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoRenderer.swift; sourceTree = "<group>"; };
 		35E2162DA9EA9189EFA5F4A1 /* libiconv.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libiconv.tbd; path = usr/lib/libiconv.tbd; sourceTree = SDKROOT; };
@@ -854,6 +856,7 @@
 				2FD599A97DE35104E2E00B30 /* MicUI.swift */,
 				659E830200461B70C0BE6C89 /* Motion.swift */,
 				841C299500E959874A6D2FAE /* Overlays.swift */,
+				3401EE4837600601F484FEC3 /* PadSticks.swift */,
 				919B515E219980860679A380 /* PlayStationCore.swift */,
 				4A49865F43B57DAC9ADDEA2F /* PlayStationPart.swift */,
 				6095E916254A254C29B6C0B2 /* PyroWaveConfig.swift */,
@@ -1414,6 +1417,7 @@
 				EED3E920F231B71EDC66827C /* MicUI.swift in Sources */,
 				CB38A8D03002E45E77403280 /* Motion.swift in Sources */,
 				21B2AEFD65F27DBA39832BA8 /* Overlays.swift in Sources */,
+				BC640205ADB744E84C7D975B /* PadSticks.swift in Sources */,
 				71C1D5CBEFA16D6BEF8B5E33 /* PadTraits.swift in Sources */,
 				3CE9B57C5767BD6DFC105230 /* PlayStationCore.swift in Sources */,
 				E1F9855C1A43A620CB6CE31A /* PlayStationPart.swift in Sources */,
