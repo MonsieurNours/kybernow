@@ -8,6 +8,7 @@ use kybernow_rules::limits::{Device, manual_mbps};
 use kybernow_rules::upscale::Held;
 use kybernow_ui::appli::session::{Board, Command, PM, PT};
 use kybernow_ui::appli::{LoanAsk, Order, Ui};
+use kybernow_ui::definitions;
 use kybernow_ui::lend::LendRequestUi;
 use kybernow_ui::textes::tx;
 use kybernow_ui::vues::manette::Pad as Kind;
@@ -105,6 +106,19 @@ fn refused(app: &App, h: &Host) -> Vec<(Codec, String)> {
     .collect()
 }
 
+/// Les définitions « sur mesure » de cet écran (après « Comme cet écran »), et celle qui est choisie.
+fn picks(app: &App, h: &Host) -> (Vec<definitions::Size>, usize) {
+    definitions::four(&SIZES.map(|z| z.1), app.machine.display, (h.settings.resolution_width, h.settings.resolution))
+}
+
+/// Les mêmes, en pixels ; aucune choisie : le rang d'après la dernière.
+fn sizes(app: &App, h: &Host) -> (Vec<(u32, u32)>, usize) {
+    let (l, at) = picks(app, h);
+    let l: Vec<_> = l[1..].iter().map(|s| definitions::pixels(app.machine.display, *s)).collect();
+    let at = if at == 0 { l.len() } else { at - 1 };
+    (l, at)
+}
+
 /// « 2560 × 1440 »
 fn size_of(mode: &str) -> Option<(u32, u32)> {
     let mut n = mode.split('×').map(|p| p.chars().filter(char::is_ascii_digit).collect::<String>().parse::<u32>());
@@ -143,6 +157,7 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         None => Some(tr("Cet écran n'est pas en HDR.", "This display isn't in HDR.").to_string()),
         Some(HdrUi { reason, .. }) => reason.map(|r| r.text().to_string()),
     };
+    let (sizes, sizes_at) = sizes(app, h);
     Image {
         profile: crate::crystal::profile_index(s.profile).unwrap_or(0),
         changed: set.changes(),
@@ -168,7 +183,8 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         sharpness: u32::from(set.sharpness),
         definition: match set.resolution { _ if s.follows => 3, 0 => 0, 2160 if !flow.custom => 1, _ => 2 },
         fit: s.follow.as_ref().filter(|f| f.kind != Fit::Failed).map(|f| (f.buttons.last().cloned().unwrap_or_default(), f.text.clone())),
-        custom: SIZES.iter().position(|z| z.1 == set.resolution).unwrap_or(SIZES.len()),
+        custom: sizes_at,
+        sizes,
         // Une autre fréquence, choisie dans les réglages : aucune des trois n'est cochée.
         rate: match set.fps { 0 => 0, 60 => 1, 30 => 2, _ => 3 },
         displays: at(&DISPLAYS, &set.displays),
@@ -729,6 +745,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         C::Sharpness(v) => if set!(|h| h.sharpness = v.min(100) as u8) { vec![Action::Save] } else { Vec::new() },
         C::Definition(_) | C::CustomSize(_) | C::Rate(_) => {
             let screen = app.machine.display.1;
+            let picks = app.store.host(&host).map(|h| picks(app, h).0).unwrap_or_default();
             let window = app.session_by(id).is_some_and(|s| s.can_follow);
             let done = set!(|h| match c {
                 C::Definition(3) if window => { h.follow(); flow.custom = false }
@@ -737,9 +754,13 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
                 C::Definition(1) => { h.set_size(0, if screen > 2160 { 2160 } else { 0 }); flow.custom = false }
                 C::Definition(_) => {
                     flow.custom = true;
-                    if !SIZES.iter().any(|z| z.1 == h.resolution) { h.set_size(0, 1080) }
+                    if h.resolution == 0 { h.set_size(0, 1080) }
                 }
-                C::CustomSize(n) => { h.set_size(0, SIZES[n.min(SIZES.len() - 1)].1); flow.custom = true }
+                C::CustomSize(n) => {
+                    let (w, x) = picks[(n + 1).min(picks.len() - 1)];
+                    h.set_size(w, x);
+                    flow.custom = true;
+                }
                 C::Rate(n) => h.fps = [0, 60, 30][n.min(2)],
                 _ => {}
             });
@@ -1132,6 +1153,16 @@ mod tests {
         assert_eq!((settings(&t).resolution, board(&t).session.image.definition), (1080, 2));
         send(&mut t, Command::CustomSize(0));
         assert_eq!((settings(&t).resolution, board(&t).session.image.definition, board(&t).session.image.custom), (2160, 2, 0));
+        // Un écran 16:10 : les tailles sont celles qui partent, sa moitié exacte s'y trouve, et une définition tapée se montre.
+        t.app.machine.display = (3840, 2400);
+        send(&mut t, Command::CustomSize(2));
+        let h = t.app.store.hosts[0].clone();
+        assert_eq!((t.app.session_mode(&h).0, t.app.session_mode(&h).1), (1920, 1200));
+        assert_eq!((board(&t).session.image.sizes.clone(), board(&t).session.image.custom), (vec![(3456, 2160), (2304, 1440), (1920, 1200), (1728, 1080)], 2));
+        t.app.store.hosts[0].settings.set_size(1600, 900);
+        send(&mut t, Command::Definition(2));
+        let i = &board(&t).session.image;
+        assert_eq!((i.sizes[i.custom], settings(&t).resolution_width), ((1600, 900), 1600), "choisir « Sur mesure » ne l'efface pas");
         send(&mut t, Command::Definition(0));
         send(&mut t, Command::Rate(1));
         assert_eq!((settings(&t).resolution, settings(&t).fps, board(&t).session.image.rate), (0, 60, 1));

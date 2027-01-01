@@ -497,7 +497,9 @@ pub fn display_mode(window: *mut SDL_Window) -> ((u32, u32), u32, String) {
         let mut m = SDL_DisplayMode::default();
         let ok = SDL_GetCurrentDisplayMode(i, &mut m) == 0 && m.w > 0;
         let name = cstr(SDL_GetDisplayName(i));
-        if ok { ((m.w as u32, m.h as u32), m.refresh_rate.max(30) as u32, name) } else { ((1920, 1080), 60, name) }
+        let mut at = SDL_Rect::default();
+        SDL_GetDisplayBounds(i, &mut at);
+        if ok { (super::screens::real_pixels((at.x, at.y), (m.w as u32, m.h as u32)), m.refresh_rate.max(30) as u32, name) } else { ((1920, 1080), 60, name) }
     }
 }
 

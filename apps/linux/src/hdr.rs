@@ -211,6 +211,10 @@ pub struct WlOutput {
     pub x: i32,
     pub y: i32,
     pub desc: WlDescription,
+    /// Les pixels de la sortie, dans le sens où elle est tournée ; 0 : inconnus.
+    pub pixels: (u32, u32),
+    /// L'échelle entière du bureau (150 % : 2).
+    pub scale: u32,
 }
 
 /// Ce que dit la sonde de Wayland, avant SDL : la gestion des couleurs sait
@@ -341,8 +345,8 @@ mod tests {
 
     #[test]
     fn wayland_seulement_pour_le_hdr() {
-        let hdr = WlOutput { x: 0, y: 0, desc: WlDescription { tf: WL_TF_PQ, target_max: 1000, ..WlDescription::default() } };
-        let sdr = WlOutput { x: 2560, y: 0, desc: WlDescription { tf: 9, ..WlDescription::default() } };
+        let hdr = WlOutput { x: 0, y: 0, desc: WlDescription { tf: WL_TF_PQ, target_max: 1000, ..WlDescription::default() }, ..WlOutput::default() };
+        let sdr = WlOutput { x: 2560, y: 0, desc: WlDescription { tf: 9, ..WlDescription::default() }, ..WlOutput::default() };
         let probe = WlProbe { supported: true, outputs: vec![sdr, hdr] };
         assert!(want_wayland(&probe, None, false, false, false));
         assert!(!want_wayland(&probe, Some("x11"), false, false, false), "choix à la main");

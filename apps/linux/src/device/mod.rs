@@ -63,6 +63,7 @@ use kybernow_core::profile::{Capabilities, StreamSettings};
 use kybernow_core::session::Status;
 use kybernow_core::share::{self, JoinRequest, JoinTarget, ShareTarget};
 
+use crate::echelle::Axis;
 use crate::app::{Action, AddStep, App, Found, HostLive, Layout, Nav, Online, OsAction, Phase, Rect, Screen, SessionId, SessionUi, Stats, Target};
 use crate::displays::{self, Display};
 use crate::i18n::{self, tr};
@@ -274,9 +275,11 @@ struct HitAreas {
     /// l'app, pas au déplacement de la fenêtre.
     holes: Vec<(i32, i32, i32, i32)>,
     size: (i32, i32),
+    /// La largeur du bord qui redimensionne.
+    edge: i32,
 }
 
-static HIT: Mutex<HitAreas> = Mutex::new(HitAreas { enabled: false, drag: (0, 0, 0, 0), holes: Vec::new(), size: (0, 0) });
+static HIT: Mutex<HitAreas> = Mutex::new(HitAreas { enabled: false, drag: (0, 0, 0, 0), holes: Vec::new(), size: (0, 0), edge: 6 });
 
 /// Rappel de SDL (zones de la fenêtre sans cadre) : une panique n'en sort pas (`ffi_guard!` du cœur), la zone est
 /// alors normale.
@@ -288,7 +291,7 @@ extern "C" fn hit_test(_win: *mut sdl::SDL_Window, p: *const sdl::SDL_Point, _da
         }
         let (x, y) = unsafe { ((*p).x, (*p).y) };
         let (w, hh) = h.size;
-        let b = 6;
+        let b = h.edge;
         let (l, r, t, bo) = (x < b, x >= w - b, y < b, y >= hh - b);
         match (l, r, t, bo) {
             (true, _, true, _) => return sdl::HITTEST_RESIZE_TOPLEFT,
@@ -411,16 +414,26 @@ impl Win {
         unsafe {
             let (mut w, mut h) = (0, 0);
             sdl::SDL_GetWindowSize(self.window, &mut w, &mut h);
+            let was = self.density();
             self.win_size = (w.max(1), h.max(1));
             let (mut pw, mut ph) = (0, 0);
             sdl::SDL_GetRendererOutputSize(self.renderer, &mut pw, &mut ph);
             self.out_size = (pw.max(1), ph.max(1));
+            // Une autre échelle : l'écran a changé, même si SDL n'en dit rien.
+            if (self.density() - was).abs() > 0.02 {
+                RESCAN.store(true, Ordering::Relaxed);
+            }
         }
     }
 
     /// Pixels réels par coordonnée de la fenêtre (écrans HiDPI).
     fn density(&self) -> f32 {
         self.out_size.0 as f32 / self.win_size.0 as f32
+    }
+
+    /// Pixels réels par point de l'interface : l'échelle du bureau. Sous X11, la fenêtre est déjà en pixels.
+    fn points(&self) -> f32 {
+        self.density() * screens::x11_scale()
     }
 
     /// La zone de l'image, en pixels, telle que le rendu la donne maintenant.
@@ -438,12 +451,12 @@ impl Win {
     /// « Comme la fenêtre » : la place à prévoir sur l'ordinateur, celle du plus grand écran branché.
     fn room(&self, devices: &screens::Detected) -> Room {
         let screen = devices.grouped.iter().map(|d| (d.pixel_w, d.pixel_h)).max_by_key(|d| d.0 as u64 * d.1 as u64).unwrap_or((0, 0));
-        Room::of(screen, self.density(), self.image())
+        Room::of(screen, self.points(), self.image())
     }
 
     /// L'échelle de l'interface dans cette fenêtre : pixels par point.
     fn k(&self, layout: Layout) -> f32 {
-        ui_scale(layout, self.out_size, self.density())
+        ui_scale(layout, self.out_size, self.points())
     }
 
     /// La fenêtre a le clavier (focus d'entrée de SDL).
@@ -925,6 +938,9 @@ pub fn run(args: &[String]) {
     unsafe {
         std::env::set_var("SDL_VIDEO_X11_WMCLASS", crate::APP_ID);
         std::env::set_var("SDL_VIDEO_WAYLAND_WMCLASS", crate::APP_ID);
+        // `sdl2-compat` (Flatpak) cache l'échelle du bureau tant qu'on ne lui dit pas que l'app la suit. Il ne le lit que
+        // dans l'environnement : `SDL_SetHint` n'y change rien.
+        std::env::set_var("SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY", "0");
     }
     sdl::hint("SDL_APP_NAME", "KyberNow Link");
     sdl::hint("SDL_VIDEO_X11_WMCLASS", crate::APP_ID);
@@ -961,6 +977,19 @@ pub fn run(args: &[String]) {
             p.outputs.iter().map(|o| format!("({}, {}) {}", o.x, o.y, hdr_wl::describe(&o.desc))).collect::<Vec<_>>().join(" ; ")
         );
     }
+    if let Some(p) = &probe {
+        log::info!("échelle du bureau : {}", p.outputs.iter().map(|o| format!("({}, {}) {} × {}, {} arrondie", o.x, o.y, o.pixels.0, o.pixels.1, o.scale)).collect::<Vec<_>>().join(" ; "));
+    }
+    // L'échelle ne compte que pour une fenêtre de bureau ; hors de gamescope, l'interface ne dépend pas de la taille de l'écran.
+    let store = Store::load();
+    let ui_arg = args.iter().position(|a| a == "--ui").and_then(|i| args.get(i + 1)).map(String::as_str);
+    let desktop = system::layout(&store.app.interface, ui_arg, (0, 0)) == Layout::Desktop;
+    let follows = crate::echelle::follows(desktop, system::gamescope(), os::is_os(), system::pi().is_some());
+    screens::follow_desktop_scale(follows);
+    if !hdr_wayland && probe.as_ref().is_some_and(|p| crate::echelle::want_wayland(p, video_env.as_deref(), follows)) {
+        log::info!("échelle du bureau : SDL sur Wayland");
+        sdl::hint("SDL_VIDEODRIVER", "wayland,x11");
+    }
     if hdr_wayland {
         log::info!("HDR : SDL sur Wayland, fenêtre transparente");
         sdl::hint("SDL_VIDEODRIVER", "wayland");
@@ -983,9 +1012,7 @@ pub fn run(args: &[String]) {
         unsafe { sdl::SDL_GL_SetAttribute(sdl::SDL_GL_ALPHA_SIZE, 8) };
     }
 
-    let store = Store::load();
     jobs::remember_wake(&store.hosts);
-    let ui_arg = args.iter().position(|a| a == "--ui").and_then(|i| args.get(i + 1)).map(String::as_str);
     let display = unsafe {
         let mut m = sdl::SDL_DisplayMode::default();
         if sdl::SDL_GetCurrentDisplayMode(0, &mut m) == 0 { (m.w.max(1) as u32, m.h.max(1) as u32) } else { (1280, 800) }
@@ -999,12 +1026,17 @@ pub fn run(args: &[String]) {
     };
     log::info!("interface : {layout:?} (écran {} × {}, gamescope {})", display.0, display.1, system::gamescope());
 
-    // La fenêtre.
+    // La fenêtre, à l'échelle du bureau : en points sous Wayland, en pixels sous X11.
+    screens::read_x11_scale(None);
+    let points = screens::x11_scale();
+    if points > 1.0 {
+        log::info!("échelle du bureau : {points} sous X11");
+    }
     let title = CString::new(APP_TITLE).unwrap();
     let (ww, wh, flags) = match (layout, os) {
         (Layout::Desktop, false) => {
-            let w = 1280.min((display.0 as f32 * 0.9) as i32);
-            let h = 800.min((display.1 as f32 * 0.9) as i32);
+            let w = ((1280.0 * points) as i32).min((display.0 as f32 * 0.9) as i32);
+            let h = ((800.0 * points) as i32).min((display.1 as f32 * 0.9) as i32);
             (w, h, sdl::SDL_WINDOW_SHOWN | sdl::SDL_WINDOW_RESIZABLE | sdl::SDL_WINDOW_BORDERLESS | sdl::SDL_WINDOW_ALLOW_HIGHDPI)
         }
         _ => (display.0 as i32, display.1 as i32, sdl::SDL_WINDOW_SHOWN | sdl::SDL_WINDOW_FULLSCREEN_DESKTOP | sdl::SDL_WINDOW_ALLOW_HIGHDPI),
@@ -1024,7 +1056,7 @@ pub fn run(args: &[String]) {
         if sdl::SDL_GetRendererInfo(renderer, &mut info) == 0 && !info.name.is_null() {
             log::info!("rendu : {}", std::ffi::CStr::from_ptr(info.name).to_string_lossy());
         }
-        sdl::SDL_SetWindowMinimumSize(window, 1024, 640);
+        sdl::SDL_SetWindowMinimumSize(window, ((1024.0 * points) as i32).min(ww), ((640.0 * points) as i32).min(wh));
         sdl::SDL_SetWindowHitTest(window, Some(hit_test), std::ptr::null_mut());
     }
     // HDR : la sous-surface de la fenêtre de l'app ; sans elle, pas de voie du HDR (aucune trace dans l'interface).
@@ -1353,6 +1385,11 @@ pub fn run(args: &[String]) {
 
         // Les écrans de l'appareil ont peut-être changé (événement de SDL) : relus tout de suite.
         let rescan_now = RESCAN.swap(false, Ordering::Relaxed);
+        if rescan_now {
+            // En session aussi, et dans toutes les interfaces : les pixels, l'échelle et le HDR de chaque sortie.
+            hdr_wl::reprobe();
+            dirty |= screens::read_x11_scale(Some(wins.list[0].window));
+        }
         for l in lives.iter_mut() {
             if rescan_now {
                 l.rescan_at = Instant::now() - Duration::from_secs(10);
@@ -1897,7 +1934,7 @@ fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
         let live = s.is_some() && w.front.as_ref().is_some_and(|f| f.in_session());
         if live && w.front.as_ref().is_some_and(|f| f.due(*dirty)) {
             w.sizes();
-            let (out, density) = (w.out_size, w.density());
+            let (out, density) = (w.out_size, w.points());
             if let Some(f) = &mut w.front { acts.extend(f.follow(app, session, out, density)) }
         }
         let shows = if live { w.front.as_ref().is_some_and(|f| f.posed()) && (session != app.active_id() || app.screen == Screen::Session) } else { shows };
@@ -1911,7 +1948,7 @@ fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
             continue;
         }
         w.sizes();
-        let (out, density) = (w.out_size, w.density());
+        let (out, density) = (w.out_size, w.points());
         let f = w.front.get_or_insert_with(|| Box::new(crystal::Front::new(app, out, density)));
         if !f.on {
             f.on = true;
@@ -1957,6 +1994,7 @@ fn update_hit_areas(app: &App, win: &Win) {
     let cv = &win.cv;
     let mut h = HIT.lock().unwrap();
     h.size = win.win_size;
+    h.edge = (6.0 * screens::x11_scale()) as i32;
     h.enabled = app.layout == Layout::Desktop && !app.fullscreen && !app.maximized_or_session();
     h.holes.clear();
     // Un écran de la 0.90 : sa barre du haut, moins ses commandes.
@@ -2442,11 +2480,13 @@ fn log_devices(d: &screens::Detected) {
 fn refresh_devices(app: &mut App, devices: &mut screens::Detected, wins: &mut Wins) -> bool {
     // HDR : les sorties de Wayland relues, pour les écrans d'une session à plusieurs écrans (la fenêtre de l'app suit
     // le sien par sa sous-surface).
-    if app.multi_screens() {
+    if app.multi_screens() && hdr_wl::active() {
         hdr_wl::reprobe();
     }
     let d = screens::detect();
-    let mut changed = false;
+    // L'interface a pu changer dans les réglages (bureau, salon).
+    screens::follow_desktop_scale(crate::echelle::follows(app.layout == Layout::Desktop, system::gamescope(), app.is_os(), app.machine.pi.is_some()));
+    let mut changed = screens::read_x11_scale(Some(wins.list[0].window));
     if !displays::same_layout(&d.grouped, &devices.grouped) {
         log::info!("écrans de l'appareil : {} écran(s)", d.grouped.len());
         log_devices(&d);
@@ -2517,15 +2557,22 @@ fn restore_main(app: &mut App, wins: &mut Wins) {
     app.fullscreen = p.fullscreen;
 }
 
+/// Les deux axes de l'image dans cette fenêtre, pour l'écran de l'ordinateur qu'elle montre.
+fn image_axes(win: &Win, l: &Live) -> Option<(Axis, Axis)> {
+    let dst = win.video_rect?;
+    let (hw, hh) = l.handle.shared.host_size_of(win.screen);
+    let axis = |at, len, window, host| Axis { at, len, window, density: win.density(), host };
+    Some((axis(dst.x, dst.w, win.win_size.0, hw), axis(dst.y, dst.h, win.win_size.1, hh)))
+}
+
 /// Position de la souris (fenêtre `win`) sur l'écran de l'ordinateur de son écran, en pixels de cet écran.
 fn host_point(win: &Win, l: &Live, x: i32, y: i32) -> Option<(i16, i16)> {
-    let dst = win.video_rect?;
-    let d = win.density();
-    let (px, py) = (x as f32 * d, y as f32 * d);
-    let (hw, hh) = l.handle.shared.host_size_of(win.screen);
-    let hx = ((px - dst.x as f32) / dst.w.max(1) as f32 * hw as f32).clamp(0.0, hw as f32 - 1.0);
-    let hy = ((py - dst.y as f32) / dst.h.max(1) as f32 * hh as f32).clamp(0.0, hh as f32 - 1.0);
-    Some((hx as i16, hy as i16))
+    image_axes(win, l).map(|(h, v)| (h.mouse(x), v.mouse(y)))
+}
+
+/// La même, pour le stylet, au plus fin.
+fn pen_point(win: &Win, l: &Live, x: f32, y: f32) -> Option<(i16, i16)> {
+    image_axes(win, l).map(|(h, v)| (h.pen(x), v.pen(y)))
 }
 
 /// Le stylet est parti en stylet (docs/link-ui.md, « Stylet ») : la souris que SDL en tire (X11), ou que l'app
@@ -2595,11 +2642,10 @@ fn handle_pen(app: &App, lives: &Lives, wins: &Wins) {
             && let Some(l) = lives.get(id)
             && let Some(p) = l.handle.shared.current_input()
         {
-            let (x, y) = (ev.x.round() as i32, ev.y.round() as i32);
             // Sur le bouton flottant ou la réponse d'un avis, le stylet clique dans l'app.
-            let on_bar = win.front.as_ref().is_some_and(|f| f.takes(x as f32 * win.density(), y as f32 * win.density()));
+            let on_bar = win.front.as_ref().is_some_and(|f| f.takes(ev.x * win.density(), ev.y * win.density()));
             let input = if on_bar { kybernow_core::input::PenInput::default() } else { ev.input() };
-            if let Some((hx, hy)) = host_point(win, l, x, y) {
+            if let Some((hx, hy)) = pen_point(win, l, ev.x, ev.y) {
                 sent = pen::send(&p, win.screen, hx, hy, &input) && !on_bar;
             }
         }

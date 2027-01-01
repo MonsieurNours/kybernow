@@ -107,7 +107,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
         "haut2",
     ));
     let defs: Vec<(String, String)> = [(0, tx("settings.value.def.0")), (3, tx("settings.value.def.3")), (1, tx("settings.value.def.1")), (2, tx("settings.value.def.2"))].into_iter().filter(|(k, _)| if tv { k % 2 == 0 } else { *k != 3 || i.follows && has(Fonction::CommeLaFenetre) }).map(|(k, t)| (k.to_string(), t.to_string())).collect();
-    let sizes: Vec<String> = SIZES.iter().map(|z| size_text(z.0, z.1)).collect();
+    let sizes: Vec<String> = if i.sizes.is_empty() { &SIZES[..] } else { &i.sizes }.iter().map(|z| size_text(z.0, z.1)).collect();
     let sizes: Vec<&str> = sizes.iter().map(String::as_str).collect();
     let def = li(tx("settings.setting.def.label"), "", Some(html!("{}{}", seg("def", tx("session.common.resolution"), &defs, &i.definition.to_string(), &[], tv), when(i.definition == 2, || fold("sur", segn("sur", tx("session.common.resolution"), &sizes, i.custom, tv))))), "");
     let fit = i.fit.as_ref().map(|(name, why)| li(name, why, Some(btn(tx("session.taille.match"), "adapter", "", "", "panneau")), "haut2"));

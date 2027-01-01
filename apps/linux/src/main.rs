@@ -19,6 +19,7 @@ mod crystal_steps;
 #[cfg(feature = "device")]
 mod device;
 mod displays;
+mod echelle;
 mod hdr;
 mod i18n;
 mod journal;

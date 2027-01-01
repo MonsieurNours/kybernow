@@ -23,6 +23,7 @@ use kybernow_rules::format::{format_code, recording_clock};
 use kybernow_rules::limits::{clamp_manual_mbps, manual_mbps, Device, MAX_GUESTS};
 use kybernow_rules::upscale::Cuts;
 
+use kybernow_ui::definitions;
 use crate::i18n::{english, tr};
 use crate::journal::{JournalDone, JournalStep};
 use crate::model::{Host, Profile, Store};
@@ -582,6 +583,9 @@ impl Default for Machine {
         }
     }
 }
+
+/// Les définitions proposées, en hauteur ; 0 : comme cet écran.
+pub const HEIGHTS: [u32; 6] = [0, 2160, 1440, 1080, 800, 720];
 
 impl Machine {
     pub fn on_battery(&self) -> bool {
@@ -7251,10 +7255,10 @@ impl App {
             Section::Picture => {
                 let (_, dh) = m.display;
                 let pi = m.pi.as_ref();
-                let res = [0u32, 2160, 1440, 1080, 800, 720];
-                let res_labels: Vec<String> = res.iter().map(|r| if *r == 0 { format!("{} · {}", tr("Comme cet écran", "Match this display"), Machine::height_label(dh)) } else { Machine::height_label(*r) }).collect();
+                let (res, res_at) = definitions::choices(&HEIGHTS, m.display, (st.resolution_width, st.resolution));
+                let res_labels: Vec<String> = res.iter().map(|r| if r.1 == 0 { format!("{} · {}", tr("Comme cet écran", "Match this display"), Machine::height_label(dh)) } else { definitions::label(*r) }).collect();
                 // Au-delà de ce que la sortie affiche (Pi 3 : 1080p), grisé.
-                let res_off: Vec<bool> = res.iter().map(|r| *r > m.max_height()).collect();
+                let res_off: Vec<bool> = res.iter().map(|r| r.1 > m.max_height()).collect();
                 let height = if st.resolution == 0 { dh } else { st.resolution };
                 let fps = [0u32, 30, 60, 90, 120, 144];
                 let fps_labels: Vec<String> = fps.iter().map(|f| if *f == 0 { format!("{} · {} Hz", tr("Comme cet écran", "Match this display"), m.refresh) } else { format!("{f} Hz") }).collect();
@@ -7291,7 +7295,7 @@ impl App {
                 let br_labels: Vec<String> = rates.iter().map(|b| if *b == 0 { "Auto".into() } else { format!("{b} Mbit/s") }).collect();
                 let (res_hint, fps_hint, codec_hint) = picture_hints(m);
                 let (codec_hint, codec_warn) = self.pyrowave_codec_hint(h, codec_hint, pw_shown);
-                let res_row = choice(Setting::Resolution, tr("Définition", "Resolution"), res_hint, res_labels, res.iter().position(|v| *v == st.resolution).unwrap_or(0), res_off);
+                let res_row = choice(Setting::Resolution, tr("Définition", "Resolution"), res_hint, res_labels, res_at, res_off);
                 let mut fps_row = choice(Setting::Fps, tr("Fréquence", "Refresh rate"), fps_hint, fps_labels, fps.iter().position(|v| *v == st.fps).unwrap_or(0), fps_off);
                 if let RowKind::Choice { tags, .. } = &mut fps_row.kind {
                     *tags = fps_tags;
@@ -7884,6 +7888,7 @@ impl App {
             _ => {}
         }
         let enabled = self.screens_plan.enabled;
+        let display = self.machine.display;
         // « HDR » inactif (sa raison) : rien à changer ; allumé, le texte net est inactif.
         let hdr = self.selected().and_then(|h| self.hdr_ui(h));
         if (s == Setting::Hdr && !hdr.is_some_and(|u| u.available())) || (s == Setting::Yuv444 && hdr.is_some_and(|u| u.lit())) {
@@ -7893,7 +7898,11 @@ impl App {
         let st = &mut h.settings;
         let pick = |opts: &[&str], i: usize| opts[i.min(opts.len() - 1)].to_string();
         match s {
-            Setting::Resolution => st.set_size(0, [0u32, 2160, 1440, 1080, 800, 720][i.min(5)]),
+            Setting::Resolution => {
+                let (l, _) = definitions::choices(&HEIGHTS, display, (st.resolution_width, st.resolution));
+                let (w, h) = l[i.min(l.len() - 1)];
+                st.set_size(w, h);
+            }
             // Inactif (définition sur mesure, sans écran virtuel) : rien à changer.
             // Ne rend pas le profil « Personnalisé » : `custom()` ne le regarde pas.
             Setting::Displays if enabled => st.displays = pick(&["auto", "this", "all"], i),

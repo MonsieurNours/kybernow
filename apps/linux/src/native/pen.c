@@ -348,6 +348,21 @@ int kn_x_init_threads(void) {
     return done;
 }
 
+// Les ressources de X11 (« Xft.dpi: 192 »…), coupées à la taille de `out` ; 0 sans serveur X ou sans ressource.
+int kn_x_resources(char *out, int len) {
+    void *x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
+    if (!x11 || len < 1) return 0;
+    Display *(*open)(const char *) = (Display * (*)(const char *))dlsym(x11, "XOpenDisplay");
+    int (*shut)(Display *) = (int (*)(Display *))dlsym(x11, "XCloseDisplay");
+    char *(*resources)(Display *) = (char *(*)(Display *))dlsym(x11, "XResourceManagerString");
+    Display *d = open && shut && resources ? open(NULL) : NULL;
+    if (!d) return 0;
+    const char *r = resources(d);
+    int n = r ? snprintf(out, (size_t)len, "%s", r) : 0;
+    shut(d);
+    return n > 0;
+}
+
 static int x_load(void) {
     static int loaded = -1;
     if (loaded >= 0) return loaded;
