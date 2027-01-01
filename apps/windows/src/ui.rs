@@ -2309,6 +2309,7 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     }
     let ctrl_command = settings.ctrl_command;
     let immersive = settings.immersive.clone();
+    let direct = settings.direct;
     let menu = settings.menu.clone();
     let adaptive = settings.adaptive;
     let hdr = settings.hdr_on();
@@ -2337,6 +2338,11 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     // « Ctrl agit comme ⌘ » changé pendant sa session : tout de suite.
     let on = kybernow_core::input::keymap::control_as_command(ctrl_command, &computer_os(&state, &id));
     state.with_session(&id, |r| r.host.set_control_as_command(on));
+    // « Connexion directe » : tout de suite, sans arrêter l'image ; les parties jointes par cet ordinateur aussi.
+    if direct != before.direct {
+        kybernow_core::playstation::remote::direct_changed(&id, direct);
+        state.with_session(&id, |r| r.host.set_direct(direct));
+    }
     // « Mode immersif » : tout de suite aussi.
     state.with_session(&id, |r| r.host.set_immersive(&immersive));
     // « Menu de session » (barre en haut ou bouton flottant) : tout de suite aussi.
@@ -2480,6 +2486,8 @@ struct UiEvents {
     auto_check: Option<autotest::Check>,
     /// Le bandeau « Autre réseau que celui du test » déjà montré.
     auto_told: std::sync::atomic::AtomicBool,
+    /// Où en est la connexion directe ; `None` : rien à en montrer (sur le réseau, un invité, une Station d'avant).
+    direct: Mutex<Option<kybernow_core::direct::DirectState>>,
     /// Enregistrement de la session : le dernier état dit par le cœur (ou par
     /// la réponse d'Admin à la barre), avec le nom de l'ordinateur pour un
     /// invité ; `None` : la Station n'enregistre pas (ni bouton ni pastille).
@@ -2499,6 +2507,13 @@ struct UiEvents {
 struct RouteEvent {
     id: String,
     route: relais::RouteView,
+}
+
+/// `session-direct` : la connexion directe d'une session a changé, ou son avis bref est à montrer.
+#[derive(Clone, Serialize)]
+struct DirectEvent {
+    id: String,
+    notice: Option<String>,
 }
 
 /// `bar-shown` : la page de la barre s'ouvre pour la session `id` (une seule page : elle sert la session de la
@@ -3112,6 +3127,15 @@ impl HostEvents for UiEvents {
     /// la raison de sa fin (`Summary::error`), montrée telle quelle.
     fn share_end(&self, end: &ShareEnd, text: &str) {
         log::info!("{} : fin du partage ({}) : {text}", self.connexion.name, end.kind());
+    }
+
+    /// Les statistiques ouvertes relisent leur interrupteur et sa phrase (`bar_info`).
+    fn direct(&self, state: kybernow_core::direct::DirectState) {
+        *self.direct.locked() = Some(state);
+        let _ = self.app.emit_to("bar", "session-direct", DirectEvent { id: self.id.clone(), notice: None });
+    }
+    fn direct_notice(&self, text: &str) {
+        let _ = self.app.emit_to("bar", "session-direct", DirectEvent { id: self.id.clone(), notice: Some(text.into()) });
     }
 
     /// Par où passe la session (docs/relais.md) : au départ, puis à chaque
@@ -4179,7 +4203,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         capabilities: None,
         account: access,
         title: title.clone(),
-        direct: false,
+        direct: s.direct,
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),
@@ -4264,6 +4288,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         cut_told: std::sync::atomic::AtomicBool::new(false),
         auto_check,
         auto_told: std::sync::atomic::AtomicBool::new(false),
+        direct: Mutex::default(),
         recording: Mutex::new(None),
         follow: Mutex::default(),
         title: Mutex::new(title),

@@ -266,6 +266,8 @@ final class SessionController: NSObject, ObservableObject {
     /// relais hors de chez soi (puce « Par le relais » dans la barre, ligne
     /// « Chemin » des statistiques). Donné par le cœur, au départ puis quand il change.
     @Published private(set) var path = RouteInfo.direct
+    /// La connexion directe hors de chez soi ; nil sur le réseau, ou avec une Station d'avant.
+    @Published private(set) var directPath: DirectPath?
 
     // MARK: Prêt de l'ordinateur
 
@@ -853,6 +855,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         guard live else { return }
         engine?.setSettings(engineSettings)
+        engine?.setDirect(host.settings.direct)
     }
 
     /// L'agrandissement : ce que dit le cœur, et s'il s'est coupé tout seul ;
@@ -2766,6 +2769,8 @@ final class SessionController: NSObject, ObservableObject {
         engine.onIdleEnd = { [weak self] in self?.idleEnded = $0 }
         watchPresence()
         engine.onRoute = { [weak self] in self?.routeChanged($0) }
+        engine.onDirect = { [weak self] in self?.directPath = $0 }
+        engine.onDirectNotice = { [weak self] in self?.showHint(.notice($0, self?.path.transport == .directAway ? .vite : .globe), after: 0, for: 4) }
         engine.onTitle = { [weak self] in self?.titleChanged($0) }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
         engine.onHDR = { [weak self] screens in
@@ -2817,6 +2822,7 @@ final class SessionController: NSObject, ObservableObject {
         params.computerName = host.name
         params.title = isBorrower ? nil : wantedTitle?.id
         params.autoReconnect = settings.autoReconnect
+        params.direct = settings.direct
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
         params.padView = startPadView.rawValue
         // Pour toute la session : jamais basculée sur une couche affichée. Un changement vaut à la suivante.

@@ -85,6 +85,8 @@ export type Settings = {
   battery: 'alleger' | 'garder'
   keep_last_image: boolean
   auto_reconnect: boolean
+  /** « Connexion directe hors de chez vous » (docs/connexion-directe.md), sur ce PC ; absent : éteinte. */
+  direct?: boolean
   /** Le choix « HDR » (docs/hdr.md), hors du profil ; `null` ou absent : jamais changé, allumé. */
   hdr?: boolean | null
   /** « Micro » pour cet ordinateur (docs/micro.md) : coupé par défaut, le dernier choix ensuite. */
@@ -148,9 +150,14 @@ export type Info = {
   lend?: { available: boolean; enabled: boolean }
   /** Le relais de la Station (Station 0.8.0 et suivantes, relais réglé) : gardé pour chaque ordinateur (`Computer.relay`). */
   relay?: RelayInfo | null
+  /** Connexion directe hors de chez soi (docs/connexion-directe.md) ; absent : Station d'avant. */
+  direct?: { allowed: boolean; reason?: string | null } | null
   /** PyroWave proposé par la Station (docs/pyrowave.md) ; absent : Station d'avant PyroWave. */
   pyrowave?: boolean | { available: boolean; reason?: string | null } | null
 }
+
+/** Ce qu'Admin permet de la connexion directe ; `relay`, `lent` : pas maintenant, sans qu'Admin l'ait refusée. */
+export const directAllowed = (info: Info | null | undefined) => !!info?.direct && (info.direct.allowed || ['relay', 'lent'].includes(info.direct.reason ?? ''))
 
 /** La Station propose PyroWave (`info.pyrowave`, booléen ou `{ available }`). */
 export const pyrowaveOffered = (info: Info | null | undefined) =>

@@ -377,8 +377,11 @@ fn build(app: &App, s: &SessionUi, size: (f32, f32), flow: &mut Flow) -> Session
         left: short.or(left).unwrap_or_default(),
         host,
         link: if matches!(s.phase, Phase::Reconnecting { .. }) { Link::Lost } else if lowered { Link::Weak } else { Link::Ok },
-        relay,
+        // En direct, le relais n'est plus le chemin ; la session reste hors de chez soi.
+        relay: relay && s.path() != crate::app::PathKind::DirectAway,
         away: relay || app.live.get(&s.host).is_some_and(|l| l.online == Online::Away),
+        direct: h.is_some_and(|h| h.settings.direct),
+        direct_said: s.direct.clone().filter(|_| !s.visitor()),
         console: console(app, s),
         floating: app.floating_button(s),
         button: button(h.map_or(s.own.button, |h| h.settings.menu_button), size),
@@ -807,6 +810,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             vec![Action::Save]
         }
         C::Clipboard(on) => if set!(|h| h.clipboard = on) { vec![Action::Clipboard(id, on), Action::Save] } else { Vec::new() },
+        C::Direct(on) => if set!(|h| h.direct = on) { vec![Action::Direct(host, on), Action::Save] } else { Vec::new() },
         C::CtrlCommand(on) => if set!(|h| h.ctrl_command = Some(on)) { vec![Action::ControlAsCommand(host, on), Action::Save] } else { Vec::new() },
         // Le choix vaut pour l'ordinateur : toutes ses manettes, gardé sauf pour un invité ou un ami.
         C::PadSeen { seen, .. } => {
@@ -1303,6 +1307,7 @@ mod tests {
         send(&mut t, Command::Immersive(1));
         assert_eq!((settings(&t).immersive.as_str(), board(&t).session.controls.immersive), ("always", 1));
         assert!(matches!(&send(&mut t, Command::Clipboard(false))[..], [Action::Clipboard(_, false), Action::Save]) && !settings(&t).clipboard);
+        assert!(matches!(&send(&mut t, Command::Direct(true))[..], [Action::Direct(h, true), Action::Save] if h == "a") && settings(&t).direct);
         assert!(matches!(&send(&mut t, Command::CtrlCommand(false))[..], [Action::ControlAsCommand(h, false), Action::Save] if h == "a"));
         send(&mut t, Command::Rumble(false));
         assert!(s(&mut t, id).no_rumble);

@@ -301,8 +301,11 @@ fn build(app: &App, s: &SessionUi, flow: &mut Flow) -> Session {
         left: short.or(left).unwrap_or_default(),
         host,
         link: if matches!(s.phase, Phase::Reconnecting { .. }) { Link::Lost } else if lowered { Link::Weak } else { Link::Ok },
-        relay: s.via_relay(),
+        // En direct, le relais n'est plus le chemin ; la session reste hors de chez soi.
+        relay: s.via_relay() && s.path() != crate::app::PathKind::DirectAway,
         away: s.via_relay(),
+        direct: app.store.host(&s.host).is_some_and(|h| h.settings.direct),
+        direct_said: s.direct.clone().filter(|_| !s.visitor()),
         pad: !app.pads.is_empty() && app.store.host(&s.host).is_none_or(|h| h.settings.combo),
         image: image(app, s, flow),
         sound: sound(app, s),
@@ -597,6 +600,7 @@ fn command(ui: &mut Ui, app: &mut App, c: Command, flow: &mut Flow) -> Vec<Actio
         }
 
         // Son
+        C::Direct(on) => if set!(|h| h.direct = on) { vec![Action::Direct(host, on), Action::Save] } else { Vec::new() },
         C::Channels(n) => {
             let done = set!(|h| h.audio = AUDIO[n.min(4)].into());
             // Les voies se demandent au début d'une session.

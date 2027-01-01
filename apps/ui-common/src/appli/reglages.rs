@@ -761,7 +761,7 @@ mod tests {
             sections: vec![
                 part("image", Scope::Device, vec![Row::choice("codec", 0), Row::slider("debit", 60, 500), Row::switch("adaptatif", true), Row::choice("couleurs", 0).refuse(2, "Cet écran n'est pas HDR."), Row::choice("transport", 0), Row::choice("def", 0), Row::choice("hz", 0)]),
                 part("son", Scope::Device, vec![Row::choice("voies", 0), Row::switch("micro", false)]),
-                part("connexion", Scope::Device, vec![Row::switch("directe", false), Row::switch("reconnexion", true)]),
+                part("connexion", Scope::Device, vec![Row::switch("directe", false), Row::switch("agrandir", false), Row::switch("reconnexion", true)]),
                 part("veille", Scope::Computer, vec![Row::action("reveil"), Row::choice("reveilpar", 0).values(vec!["Auto".into(), "PC du salon".into()]), Row::switch("eveille", true)]),
                 part("apps", Scope::Computer, vec![Row::choice("ouvrir", 0), Row::switch("fermer", true)]),
             ],
@@ -922,7 +922,8 @@ mod tests {
     #[test]
     fn ce_qui_n_existe_pas_encore_ne_se_montre_pas() {
         let t = Try::open(Device::Desk, "connexion");
-        assert_eq!(t.win.find("[data-l=directe]"), NONE);
+        assert_eq!(t.win.find("[data-l=agrandir]"), NONE);
+        assert_ne!(t.win.find("[data-l=directe]"), NONE);
         assert_ne!(t.win.find("[data-l=reconnexion]"), NONE);
     }
 

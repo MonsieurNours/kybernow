@@ -136,6 +136,9 @@ pub struct HostSettings {
     /// Sans effet : pas de presse-papiers sur webOS (la session le coupe).
     pub clipboard: bool,
     pub reconnect: bool,
+    /// « Connexion directe hors de chez vous » (docs/connexion-directe.md), sur ce téléviseur : éteinte au départ, jamais
+    /// synchronisée.
+    pub direct: bool,
     /// Transport de l'image : `""` celui du profil, `fast` ou `reliable`.
     pub transport: String,
     /// Copie de `transport == "reliable"` : le seul champ que lisent les
@@ -176,6 +179,7 @@ impl Default for HostSettings {
             ctrl_command: None,
             clipboard: true,
             reconnect: true,
+            direct: false,
             transport: String::new(),
             reliable: false,
             game_mode_hint: true,

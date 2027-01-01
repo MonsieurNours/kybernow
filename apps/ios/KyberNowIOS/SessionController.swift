@@ -1126,6 +1126,7 @@ final class SessionController: SessionModel {
             setPenMode(new.pen)
         }
         if new.padView != old.padView { padViewChanged() }
+        if new.direct != old.direct { engine?.setDirect(new.direct) }
         if new.microphone != old.microphone {
             host.settings.microphone = old.microphone
             setMicrophone(new.microphone)

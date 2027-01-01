@@ -16,10 +16,11 @@ private func r(_ key: String, _ values: [String: String] = [:]) -> String { Ecra
 extension SessionController {
     func edit(live: Bool = true, _ change: (inout ConnectionSettings) -> Void) {
         guard !isVisitor else { return }
-        let codec = host.settings.codec, pads = host.settings.padView
+        let codec = host.settings.codec, pads = host.settings.padView, direct = host.settings.direct
         commit { change(&$0.settings) }
         if host.settings.padView != pads { padViewChanged() }
         if host.settings.codec != codec { codecOverride = nil }
+        if host.settings.direct != direct { engine?.setDirect(host.settings.direct) }
         guard live else { return }
         engine?.setSettings(engineSettings)
     }
@@ -421,12 +422,23 @@ extension SessionController {
             latency: s?.latencyMs, frame: frame, steps: steps.map { .init(place: $0.0, name: t("step.\($0.1)"), ms: $0.2, help: $0.3) },
             curves: [.init(name: t("statistics.latency"), values: pad + statsHistory.map(\.latencyMs), guide: frame, guideName: t("statistics.n1Frame")) { t("common.ms", ["n": FiguresPanel.number($0)]) },
                      .init(name: t("statistics.bitrate"), values: pad + statsHistory.map { $0.mbps }, guide: goal, guideName: t("statistics.targetBitrate")) { t("common.mbitS", ["n": Self.rate($0)]) }],
-            rows: rows, pinned: figuresPinned)
+            rows: rows, pinned: figuresPinned, direct: directToggle)
+    }
+
+    /// « Connexion directe », hors de chez soi, pour qui tient la session.
+    private var directToggle: PictureFacts.Toggle? {
+        guard Available.directPath, !isVisitor, path.viaRelay, let d = directPath else { return nil }
+        return .init(on: host.settings.direct && d.state != .notAllowed, help: d.text.replacingOccurrences(of: "{n}", with: host.name), enabled: d.state != .notAllowed)
     }
 
     private var way: String { path.viaRelay ? path.label : t("common.direct") }
 
-    func change(_ a: FigureAction) { if case let .pin(on) = a { figuresPinned = on } }
+    func change(_ a: FigureAction) {
+        switch a {
+        case let .pin(on): figuresPinned = on
+        case let .direct(on): edit { $0.direct = on }
+        }
+    }
 
     /// Ce que l'étiquette épinglée montre.
     var pinnedItems: [String] {
@@ -531,7 +543,7 @@ extension SessionController {
             place = BorrowClock.label(until: loan?.until, notice: lendNotice, host: lendHost, now: now)
             picture = codec
         } else {
-            place = t(path.viaRelay ? "common.viaTheRelay" : "common.directConnection")
+            place = path.transport == .directAway || !path.viaRelay ? t("common.directConnection") : t("common.viaTheRelay")
             picture = "\(host.settings.profileLabel) · \(codec)"
         }
         let channels = switch audioStats?.channels { case 6?: t("channels.51"); case 8?: t("channels.71"); case 2?: t("channels.stereo"); default: t("channels.\(["auto", "stereo", "51", "71", "onTheComputer"][AudioChoice.allCases.firstIndex(of: host.settings.audio) ?? 0])") }

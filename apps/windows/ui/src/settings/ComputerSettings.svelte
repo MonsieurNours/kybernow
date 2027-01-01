@@ -177,7 +177,7 @@
     {#if at === 'image'}<Image {room} ontest={(el) => (testing = el)} />
     {:else if at === 'son'}<Sound {room} />
     {:else if at === 'commandes'}<Controls {room} />
-    {:else if at === 'connexion'}<Connection {room} />
+    {:else if at === 'connexion'}<Connection {room} {station} />
     {:else if at === 'ecrans'}<Displays {room} {station} />
     {:else if at === 'veille'}<Sleep {room} {station} {others} {silent} onwake={(c) => onwake(c.id)} onadmin={admin}>{#snippet closed()}{@render locked('hors')}{/snippet}</Sleep>
     {:else if at === 'apps'}<Apps {room} {station} onlend={() => shell.open('pret')} />

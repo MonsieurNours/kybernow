@@ -23,7 +23,7 @@ export class Room {
   /** Un réglage vient d'être enregistré. */
   saved = $state(0)
   /** Choix dessinés dont la fonction n'existe pas encore (`available`) : ils ne quittent pas cette page. */
-  drawn = $state({ rate: 'match', direct: false })
+  drawn = $state({ rate: 'match' })
   private epoch = $state(0)
   private saving: Promise<unknown> = Promise.resolve()
   private pending = 0

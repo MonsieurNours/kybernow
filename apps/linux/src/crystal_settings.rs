@@ -443,6 +443,8 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
     let away = !matches!(live.map(|l| l.online), Some(Online::Online | Online::Away));
     let l = Lines([S::Profile, S::Picture, S::Sound, S::Controls, S::Network].into_iter().flat_map(|s| app.rows(s)).collect());
     let me = Scope::Device;
+    let direct = station_page::direct_allowed(rights, d);
+    let usable = direct == Some(true) || station_page::direct_grant(rights, d);
     let mut sections = vec![
         part("image", "image", me, image_rows(app, h, &l, &p, console)),
         part("son", "sound", me, vec![l.line(Setting::Audio, "voies"), l.plain(Setting::Mic, "micro"), l.line(Setting::Camera, "camera")]),
@@ -458,6 +460,8 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         ]),
         part("connexion", "route", me, vec![
             (!console).then(|| Row::new("chemin")),
+            // Absente face à une Station d'avant ; grisée, avec la raison, si Admin ne l'autorise pas.
+            direct.map(|ok| Row::switch("directe", h.settings.direct && ok).off(!usable)),
             (!console && h.relay.is_some()).then(|| Row::new("invrelais")),
             l.plain(Setting::Reconnect, "reconnexion"),
 // Au bureau, une session mesurée a sa règle ; ailleurs, ou sans mesure, elle se lit.
@@ -493,7 +497,8 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         picture: p,
         path: if app.station_via_relay(&h.id) { Path::Relay } else { Path::Local },
         relay: h.relay.as_ref().map_or(String::new(), |r| crate::model::relay_label(&r.server)),
-        direct_allowed: false,
+        direct_allowed: usable,
+        direct_for_all: station_page::direct_for_all(rights, d),
         last: h.last.as_ref().filter(|x| x.median > 0.0).map(|x| Last { when: format!("{}, {}", kybernow_ui::time::relative_day(x.at), lasted(x.seconds)), median: x.median as f32, p95: x.p95.max(x.median) as f32, steps: [0.0; 6] }),
         pad_driver: live.and_then(|l| l.station.as_ref()).and_then(|s| s.dualsense),
         pad_driver_installs: h.os.as_deref().is_some_and(|o| o.starts_with("Windows")),
@@ -670,6 +675,15 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         "cmd" => flip(app, S::Controls, Setting::CtrlCommand, on),
         "combo" => flip(app, S::Controls, Setting::Combo, on),
         "presse" => flip(app, S::Controls, Setting::Clipboard, on),
+        "directe" => {
+            let Some(h) = app.store.host_mut(id) else { return Vec::new() };
+            h.settings.direct = on;
+            let (rights, d) = (app.live.get(id).and_then(|l| l.rights.as_ref()), app.desks.entry(id.to_string()).or_default());
+            let mut acts = vec![Action::Save, Action::Direct(id.to_string(), on)];
+            // Un appareil de confiance l'autorise aussi dans Admin, du même geste.
+            if on && station_page::direct_grant(rights, d) { acts.extend(computer_ask(id, station_page::allow_direct(d))) }
+            acts
+        }
         "reconnexion" => flip(app, S::Network, Setting::Reconnect, on),
         _ => KEYS.iter().find(|k| k.1 == key).map(|k| app.choose(k.0, i)).unwrap_or_default(),
     }

@@ -135,6 +135,8 @@ pub enum Event {
     ShareEnd(String, String),
     /// Par où passe la session : au départ, puis quand le chemin change (tuile « Par le relais », ligne « Chemin »).
     Route(crate::app::RouteUi),
+    /// Où en est la connexion directe hors de chez soi.
+    Direct(kybernow_core::direct::DirectState),
     /// Par le relais : la session finit parce que l'ordinateur n'est pas joignable hors de chez soi (accès coupé dans
     /// Admin, éteint ou en veille, relais muet), juste avant `Status::Ended`. Le texte se choisit par cette erreur.
     RelayError(kybernow_core::relay::RelayError),
@@ -1498,6 +1500,12 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 s.route = Some(route);
             }
         }
+        Event::Direct(state) => {
+            if let Some(s) = app.session.as_mut() {
+                let said = state.text(kybernow_core::i18n::current(), &s.name);
+                s.direct = Some((said, state != kybernow_core::direct::DirectState::NotAllowed));
+            }
+        }
         // La session finit faute de joindre l'ordinateur par le relais : gardé pour le texte de la fin, qui suit.
         Event::RelayError(e) => {
             log::info!("relais : {}", e.kind());
@@ -1699,6 +1707,15 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
                 for slot in pads.slots() {
                     p.gamepad_axes_rest(slot as u32);
                 }
+            }
+        }
+        Action::Direct(host, on) => {
+            kybernow_core::playstation::remote::direct_changed(&host, on);
+            if let Some(l) = live.as_ref()
+                && !l.guest
+                && app.session.as_ref().is_some_and(|s| s.host == host && !s.visitor())
+            {
+                l.handle.session.set_direct(on);
             }
         }
         // « Ctrl agit comme ⌘ » changé dans les réglages : la session de cet ordinateur le prend tout de suite.

@@ -237,6 +237,8 @@ pub enum SessionEvent {
     ShareEnd(String, String),
     /// Par où passe la session : au départ, puis quand le chemin change (puce « Par le relais », ligne « Chemin »).
     Route(crate::app::RouteUi),
+    /// Où en est la connexion directe hors de chez soi.
+    Direct(kybernow_core::direct::DirectState),
     /// La caméra de l'appareil : l'ordinateur la propose pour cette image, ou plus.
     CameraOffer(bool),
     /// La webcam s'est arrêtée en route (débranchée, prise par une autre app, pas d'encodeur) ; son nom.
@@ -3803,6 +3805,12 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 s.route = Some(route);
             }
         }
+        SessionEvent::Direct(state) => {
+            if let Some(s) = app.session_by_mut(id) {
+                let said = state.text(kybernow_core::i18n::current(), &s.name);
+                s.direct = Some((said, state != kybernow_core::direct::DirectState::NotAllowed));
+            }
+        }
         // Prêt de l'ordinateur : la vue du prêt de l'hôte ; le préavis et la fin d'un emprunt.
         SessionEvent::Lend(view) => app.lend_changed(id, view),
         SessionEvent::LendNotice { text, at } => app.lend_notice(id, text, at),
@@ -4282,6 +4290,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         // « Ctrl agit comme ⌘ » changé dans les réglages : les sessions de cet ordinateur le prennent tout de suite
         // (un invité n'en a pas : l'app ne connaît pas le système de l'ordinateur).
+        Action::Direct(host, on) => {
+            kybernow_core::playstation::remote::direct_changed(&host, on);
+            for l in lives.iter().filter(|l| l.host == host && !l.guest) {
+                l.handle.session.set_direct(on);
+            }
+        }
         Action::ControlAsCommand(host, on) => {
             let os = app.store.host(&host).and_then(|h| h.os.clone()).unwrap_or_default();
             let on = kybernow_core::input::keymap::control_as_command(Some(on), &os);

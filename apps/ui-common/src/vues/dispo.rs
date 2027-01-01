@@ -66,7 +66,7 @@ pub fn has(f: Fonction) -> bool {
     }
     match f {
         Fonction::Titres => true,
-        Fonction::ConnexionDirecte => false,
+        Fonction::ConnexionDirecte => true,
         Fonction::ManetteVue => true,
         Fonction::EcranEnPlus => false,
         Fonction::Continuer => false,

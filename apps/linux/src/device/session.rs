@@ -603,6 +603,14 @@ impl Platform for LinuxPlatform {
         self.0.send(SessionEvent::Route(route_of(route)));
     }
 
+    /// La connexion directe hors de chez soi, à chaque changement, et l'avis du changement de chemin (texte du cœur).
+    fn on_direct(&self, state: kybernow_core::direct::DirectState) {
+        self.0.send(SessionEvent::Direct(state));
+    }
+    fn on_direct_notice(&self, text: &str) {
+        self.0.send(SessionEvent::Title(text.to_string()));
+    }
+
     /// Par le relais, la session finit parce que l'ordinateur n'est pas joignable hors de chez soi : l'erreur typée
     /// (accès coupé dans Admin, éteint ou en veille, relais muet), juste avant `Status::Ended`. C'est elle qui choisit
     /// le texte de la fin (`relay_failure_text`), jamais le texte d'Admin.
@@ -1025,7 +1033,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             capabilities: m.pyrowave.then_some(host_caps),
             account: Some(access),
             title: None,
-            direct: false,
+            direct: host.settings.direct,
         },
         (None, None, None) => SessionParams {
             console_host: host.address.clone(),
@@ -1053,7 +1061,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             capabilities: m.pyrowave.then_some(host_caps),
             account: None,
             title: None,
-            direct: false,
+            direct: host.settings.direct,
         },
     };
     params.title = title.map(|t| t.id);

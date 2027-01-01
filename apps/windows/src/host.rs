@@ -296,6 +296,11 @@ pub trait HostEvents: Send + Sync {
     fn microphone_denied(&self) {}
     /// Ctrl+Alt+Maj+V sur une fenêtre de la session : « Micro » allumé ou coupé.
     fn toggle_microphone(&self) {}
+    /// Connexion directe hors de chez soi (docs/connexion-directe.md) : son état, à chaque changement ;
+    /// jamais sur le réseau de l'ordinateur, ni face à une Station d'avant.
+    fn direct(&self, _state: kybernow_core::direct::DirectState) {}
+    /// L'avis du changement de chemin, texte du cœur, une fois par session chacun.
+    fn direct_notice(&self, _text: &str) {}
     /// Ctrl+Alt+Maj+P sur une fenêtre de la session : « Stylet » bascule entre
     /// « Pression » et « Souris » (docs/link-ui.md, « Stylet »).
     fn toggle_pen(&self) {}
@@ -635,6 +640,19 @@ impl SessionHost {
         match self.app().and_then(|a| a.current_session()) {
             Some(s) => {
                 s.give_back();
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// « Connexion directe » allumée ou éteinte en session (statistiques, réglages) :
+    /// l'image ne s'arrête pas, `HostEvents::direct` dit la suite. Faux quand la
+    /// session n'est pas encore là.
+    pub fn set_direct(&self, on: bool) -> bool {
+        match self.app().and_then(|a| a.current_session()) {
+            Some(s) => {
+                s.set_direct(on);
                 true
             }
             None => false,
@@ -1102,6 +1120,12 @@ impl Platform for WinPlatform {
     }
     fn on_route(&self, route: &RouteInfo) {
         self.events.route(route);
+    }
+    fn on_direct(&self, state: kybernow_core::direct::DirectState) {
+        self.events.direct(state);
+    }
+    fn on_direct_notice(&self, text: &str) {
+        self.events.direct_notice(text);
     }
     // Caméra de ce PC (docs/webcam.md) : demandée à l'ordinateur s'il y a une webcam.
     fn sends_camera(&self) -> bool {

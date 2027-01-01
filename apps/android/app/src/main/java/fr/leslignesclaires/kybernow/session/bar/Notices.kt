@@ -116,7 +116,7 @@ private fun icon(c: Capsule): String? = when (c) {
     is Capsule.GamepadConnected, Capsule.PadsUnavailable -> Icons.pad
     is Capsule.ShareRequest, is Capsule.LendRequest, is Capsule.ShareRights, is Capsule.LendNotice, is Capsule.LendHostNotice -> Icons.guests
     is Capsule.RecordingNotice -> Icons.recordings
-    Capsule.ByRelay -> Signs.globe
+    Capsule.ByRelay, is Capsule.PathNotice -> Signs.globe
     is Capsule.Back -> Icons.ok
     is Capsule.MicNotice, Capsule.MicNoAccess -> Icons.micro
     is Capsule.CameraNotice -> Signs.camera

@@ -1129,6 +1129,7 @@
     "relaisT": "You’re away from home: the picture goes through {relais}.",
     "relaisA": "Away from home, it goes through the relay.",
     "adm": "Admin doesn’t allow it for {n}.",
+    "tous": "The other devices you added can use it too. To turn it off for all of them: Admin, Network.",
     "toujours": "Always through the relay",
     "noeud": "Relay"
   },

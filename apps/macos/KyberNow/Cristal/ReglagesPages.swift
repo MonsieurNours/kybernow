@@ -393,8 +393,12 @@ private struct RgConnection: View {
         path.stack = true
         var all = [path]
         if desk.shows("directe") {
-            var d = desk.toggle("directe", desk.direct) { _ in }
-            if !desk.directAllowed { d.control = AnyView(RgState(rg("no"))); d.off = true; d.below = AnyView(RgWarn(desk.t("path.adm"))) }
+            var d = desk.toggle("directe", desk.direct && desk.directAllowed) { on in
+                if on, !desk.directAllowed { desk.put("away", ["direct": true], "away.direct", true) }
+                desk.edit { $0.direct = on }
+            }
+            if !desk.directAllowed, !desk.directGrant { d.control = AnyView(RgState(rg("no"))); d.off = true; d.below = AnyView(RgWarn(desk.t("path.adm"))) }
+            else if desk.directForAll { d.below = AnyView(RgWarn(desk.t("path.tous"))) }
             all.append(d)
         }
         var guests = desk.row("invrelais", RgState(rg("path.toujours"), color: kn.textSecond, icon: .cadenas))

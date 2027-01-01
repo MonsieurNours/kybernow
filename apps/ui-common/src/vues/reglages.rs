@@ -400,6 +400,8 @@ pub struct ComputerSettings {
     pub relay: String,
     /// Admin permet la connexion directe hors de chez soi.
     pub direct_allowed: bool,
+    /// L'allumer d'ici l'autorise pour tous les appareils ajoutés.
+    pub direct_for_all: bool,
     pub last: Option<Last>,
     /// Le pilote de manette est là : les jeux peuvent voir une DualSense. `None` : l'ordinateur ne l'a pas dit.
     pub pad_driver: Option<bool>,

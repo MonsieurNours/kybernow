@@ -341,12 +341,23 @@ extension SessionController {
             latency: s?.latencyMs, frame: frame, steps: steps.map { .init(place: $0.0, name: t("step.\($0.1)"), ms: $0.2, help: $0.3) },
             curves: [.init(name: t("statistics.latency"), values: pad + statsHistory.map(\.latencyMs), guide: frame, guideName: t("statistics.n1Frame")) { t("common.ms", ["n": FiguresPanel.number($0)]) },
                      .init(name: t("statistics.bitrate"), values: pad + statsHistory.map { $0.mbps }, guide: goal, guideName: t("statistics.targetBitrate")) { t("common.mbitS", ["n": Self.rate($0)]) }],
-            rows: rows, pinned: figuresPinned)
+            rows: rows, pinned: figuresPinned, direct: directToggle)
+    }
+
+    /// « Connexion directe », hors de chez soi, pour qui tient la session.
+    private var directToggle: PictureFacts.Toggle? {
+        guard Available.directPath, !isVisitor, path.viaRelay, let d = directPath else { return nil }
+        return .init(on: host.settings.direct && d.state != .notAllowed, help: d.text.replacingOccurrences(of: "{n}", with: host.name), enabled: d.state != .notAllowed)
     }
 
     private var route: String { path.viaRelay ? path.label : t("common.direct") }
 
-    func change(_ a: FigureAction) { if case let .pin(on) = a { figuresPinned = on } }
+    func change(_ a: FigureAction) {
+        switch a {
+        case let .pin(on): figuresPinned = on
+        case let .direct(on): edit { $0.direct = on }
+        }
+    }
 
     /// Ce que l'étiquette épinglée montre.
     var pinnedItems: [String] {

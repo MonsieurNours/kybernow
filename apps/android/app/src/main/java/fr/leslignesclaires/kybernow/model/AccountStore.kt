@@ -15,6 +15,7 @@ import fr.leslignesclaires.kybernow.core.AccountReply
 import fr.leslignesclaires.kybernow.core.Accounts
 import fr.leslignesclaires.kybernow.core.ConsoleClient
 import fr.leslignesclaires.kybernow.core.Core
+import fr.leslignesclaires.kybernow.core.PsNative
 import fr.leslignesclaires.kybernow.core.Relays
 import fr.leslignesclaires.kybernow.core.Share
 import fr.leslignesclaires.kybernow.core.ShareQuality
@@ -234,7 +235,11 @@ class AccountManager(private val app: KyberNowApp) {
     val settings = SettingsSync(app, app.hosts, { app.decoders }, ::account, scope, signedOut = ::signedOut)
 
     init {
-        app.hosts.onSettingsChanged = settings::changed
+        app.hosts.onSettingsChanged = { before, after ->
+            // Les consoles jointes par cet ordinateur suivent sa « Connexion directe » pendant la partie.
+            if (before.settings.direct != after.settings.direct) runCatching { PsNative.directChanged(after.id, after.settings.direct) }
+            settings.changed(before, after)
+        }
     }
 
     /**

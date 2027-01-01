@@ -1154,6 +1154,9 @@ pub struct SessionUi {
     /// Le chemin de la session (`Platform::on_route`, au départ puis quand il change) ; `None` tant que le cœur
     /// n'a rien dit : direct.
     pub route: Option<RouteUi>,
+    /// La connexion directe hors de chez soi (`Platform::on_direct`) : la phrase du cœur, et si l'interrupteur sert ;
+    /// `None` : sur le réseau, ou avec une Station d'avant.
+    pub direct: Option<(String, bool)>,
     /// Prêt de l'ordinateur, session d'hôte : la vue du prêt (`Platform::on_lend`, réponses d'Admin), le panneau
     /// « Prêter l'ordinateur… » montré, une demande à Admin en cours, ce qu'Admin a refusé, la durée (indice dans
     /// `LEND_DURATIONS`) et le compte Steam choisis.
@@ -1238,6 +1241,7 @@ impl SessionUi {
             share_closed: None,
             guest: None,
             route: None,
+            direct: None,
             lend: None,
             lend_panel: false,
             lend_busy: false,
@@ -1750,6 +1754,8 @@ pub enum Action {
     Recording(bool),
     Rumble { pad: usize, low: u16, high: u16, triggers: bool },
     Shortcut(Vec<u16>),
+    /// « Connexion directe » changée pour cet ordinateur : sa session la prend tout de suite, sans arrêter l'image.
+    Direct(String, bool),
     /// « Ctrl agit comme ⌘ » changé pour l'ordinateur de la session : elle le prend tout de suite.
     ControlAsCommand(bool),
     SetProfile(Profile),

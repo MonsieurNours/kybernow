@@ -12,7 +12,7 @@ export const available = $state({
   /** Continuer sur un autre appareil (fonction 7). */
   handoff: false,
   /** Connexion directe hors de chez soi (fonction 4). */
-  directPath: false,
+  directPath: true,
   /** L'écran suit la fenêtre (fonction 8). */
   followsWindow: true,
   /** Agrandissement net (fonction 10). */

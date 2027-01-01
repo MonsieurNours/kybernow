@@ -160,7 +160,15 @@ extension ComputerDesk {
             return pick(id, words(id, 2, tv: true) + old, own.guide) { own.set(id, $0) }
         case "ordre": return pick(id, words(id, 2, tv: true), own.order) { own.set(id, $0) }
         // Connexion
-        case "directe": return shows(id) ? flip(id, direct, off: !directAllowed) { _ in } : nil
+        case "directe":
+            // Absente face à une Station d'avant ; éteinte, avec la raison, si Admin ne l'autorise pas. Un appareil de
+            // confiance l'autorise du même geste, pour tous les appareils ajoutés : la ligne le dit.
+            guard shows(id) else { return nil }
+            let usable = directAllowed || directGrant
+            return flip(id, direct && directAllowed, off: !usable, help: !usable ? t("path.adm") : directForAll ? tvHelp(id) + " " + t("path.tous") : nil) { on in
+                if on, !directAllowed { put("away", ["direct": true], "away.direct", true) }
+                edit { $0.direct = on }
+            }
         case "reconnexion": return flip(id, s.autoReconnect) { on in edit { $0.autoReconnect = on } }
         // Écrans et son
         case "virtuel": return station(id, "screen.trigger", ["apps", "all", "off"])

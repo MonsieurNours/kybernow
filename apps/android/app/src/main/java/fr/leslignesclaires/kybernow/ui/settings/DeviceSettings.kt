@@ -253,9 +253,15 @@ private fun connection(t: Texts, state: HostSettingsState, actions: HostSettings
     val list = buildList {
         val last = state.host.last
         add(Setting("derniere", t.settings("lastSession.0"), if (last == null) stringResource(R.string.last_none) else "", if (last == null) Control.Fact("—") else Control.Own(lastShort(last)) { LastSessionView(last, state.now) }))
-        if (Available.directPath) {
-            add(Setting("chemin", t.settings("setting.chemin.label"), t.settings("setting.chemin.help", "n" to state.host.name, "lemoi" to thisDevice(true)), Control.Fact(t.session("common.direct"))))
-            add(Setting("directe", t.settings("setting.directe.label"), t.settings("setting.directe.help"), Control.Switch(false) {}))
+        // Absente face à une Station d'avant ; grisée, avec la raison, si Admin ne l'autorise pas.
+        val allowed = state.directAllowed ?: true.takeIf { Available.everything }
+        if (Available.directPath && allowed != null) {
+            val open = allowed || state.allowDirect != null
+            add(Setting("chemin", t.settings("setting.chemin.label"), t.settings("setting.chemin.help", "n" to state.host.name, "lemoi" to thisDevice(true)), Control.Fact(t.session(if (state.status.away) "common.viaTheRelay" else "common.direct"))))
+            add(Setting("directe", t.settings("setting.directe.label"), if (open) t.settings("setting.directe.help") else t.settings("path.adm", "n" to state.host.name), Control.Switch(set.direct && allowed) { on ->
+                if (on && !allowed) state.allowDirect?.invoke()
+                actions.update { it.copy(direct = on) }
+            }, said = if (state.directForAll) t.settings("path.tous") else "", warn = state.directForAll, enabled = open))
             add(Setting("invrelais", t.settings("setting.invrelais.label"), t.settings("setting.invrelais.help"), Control.Fact(t.session("common.viaTheRelay"))))
         }
         add(Setting("reconnexion", t.settings("setting.reconnexion.label"), t.settings("setting.reconnexion.help"), Control.Switch(set.reconnect) { on -> actions.update { it.copy(reconnect = on) } }))

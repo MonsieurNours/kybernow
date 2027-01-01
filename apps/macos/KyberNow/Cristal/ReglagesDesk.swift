@@ -154,8 +154,14 @@ struct ComputerDesk {
     var wakeText: String?
     /// Un autre ordinateur endormi, à réveiller depuis celui-ci.
     var sleeper: Helper?
-    /// Connexion directe hors de chez soi (pas encore écrite).
+    /// Connexion directe hors de chez soi (docs/connexion-directe.md).
     var direct = false
+    /// Une Station d'avant : pas de réglage qui n'agirait pas.
+    var directKnown = Available.everything
+    /// Admin ne l'autorise pas encore, mais cet appareil de confiance peut le faire d'ici, d'un même geste.
+    var directGrant = false
+    /// L'allumer d'ici l'autorise, ou vient de l'autoriser, pour tous les appareils ajoutés.
+    var directForAll = false
     var directAllowed = true
     var relayName = "share.kybernow.app"
     var padDriver = true
@@ -285,7 +291,7 @@ struct ComputerDesk {
         switch id {
         case "clavauto": return device != .mac
         case "agrandir", "nettete": return Available.sharpUpscale
-        case "directe": return Available.directPath
+        case "directe": return Available.directPath && directKnown
         case "titres", "catalogue", "titresinv", "titrespret": return titles != nil
         case "cmd": return !isMac
         case "gamma": return Available.everything ? isWindows : json.has("screen.hdr_desktop_gamma")
