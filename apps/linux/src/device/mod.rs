@@ -135,6 +135,7 @@ pub enum Event {
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
     /// qu'elle annonce (`None` : Station d'avant la 0.11.3, ou pas de réponse).
     StationChecked { id: String, station: Option<crate::app::StationLive> },
+    StationAway { id: String, found: kybernow_core::station_offer::Away },
     /// Profil Auto : l'avancement du test (les étapes, traduites par le cœur), puis son résultat (les choix et le
     /// JSON d'`AutoResult` à garder, ou le texte de l'échec), sous le numéro du test.
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
@@ -3316,6 +3317,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::ShareHost { session, result } => app.share_reply(session, result),
         Event::StationReply { host, kind, result } => app.station_reply(&host, kind, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
+        Event::StationAway { id, found } => offer::looked(app, &id, found),
         Event::AutoProgress { attempt, steps } => app.autotest_progress(attempt, steps),
         Event::AutoDone { attempt, result } => {
             // Le plafond de l'encodeur à garder si l'on applique ce résultat, d'après celui gardé maintenant
@@ -4425,7 +4427,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::Station { host, kind, force } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 log::info!("station : {} demandé{}", if kind == crate::app::StationKind::Update { "mise à jour" } else { "redémarrage" }, if force { " (session coupée)" } else { "" });
-                jobs::station(h, kind, force, app.store.device_id.clone(), tx.clone());
+                jobs::station(h, kind, force, app.live.get(&host).is_some_and(|l| l.online == Online::Away), app.store.device_id.clone(), tx.clone());
             }
         }
         Action::Wake(id) => {

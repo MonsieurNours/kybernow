@@ -642,3 +642,17 @@ fn reprendre_la_main_attend_une_demi_seconde() {
         assert_eq!(t.asked(), [Command::TakeOver], "{place:?}");
     }
 }
+
+/// Un invité et un ami ne voient pas les réglages de l'hôte : voies du son, immersif, menu de session, presse-papiers.
+#[test]
+fn les_reglages_de_l_hote_ne_sont_qu_a_lui() {
+    for (role, host) in [(Who::Host, true), (Who::Guest(Default::default()), false), (Who::Friend, false)] {
+        let mut t = Try::new(Place::Desk, Session { role, ..session() });
+        t.board().panel(Pan::Controls, true, None);
+        t.wait(600.0);
+        for k in ["immersiveMode", "sessionMenu", "sharedClipboard"] { assert_eq!(t.win.text().contains(tx(&format!("session.common.{k}"))), host, "{k} : {}", t.win.text()) }
+        t.board().panel(Pan::Sound, true, None);
+        t.wait(600.0);
+        assert_eq!(t.win.text().contains(tx("session.channels.stereo")), host);
+    }
+}

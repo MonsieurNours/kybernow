@@ -185,7 +185,7 @@ fn station_banner(app: &App, h: &Host) -> Option<Banner> {
     let later = command("plustard", tx("link.home.update.later"), false);
     let b = |kind: &'static str, title: String, text: String, acts: Vec<Command>| Some(Banner { kind, title, text, acts });
     match app.home_banner(&h.id) {
-        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("aboutAMinute", &[]), vec![command("majstation", tx("link.home.update.action"), true), later]),
+        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), if app.live.get(&h.id).is_some_and(|l| l.online == Online::Away) { tr("Il sera injoignable quelques minutes, le temps de l'installer.", "It will be unreachable for a few minutes while it installs.").into() } else { t("aboutAMinute", &[]) }, vec![command("majstation", tx("link.home.update.action"), true), later]),
         Some(HomeBanner::Setup(v)) => b("inst", t("kybernowStationIsAvailable", &[("v", &v)]), t("itInstallsOnTheComputer", &[]), vec![later]),
         Some(HomeBanner::Away(v)) => b("loin", t("kybernowStationIsAvailable", &[("v", &v)]), t("itCantBeInstalledWhile", &[]), vec![later]),
         Some(HomeBanner::Busy) => b("cours", t("updatingTheStation", &[]), t("willBeBackInAbout", &[("n", &h.name)]), Vec::new()),

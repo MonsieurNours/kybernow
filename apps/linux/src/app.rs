@@ -154,6 +154,8 @@ pub struct HostLive {
     /// Mise à jour des Stations : le bandeau, la puce et l'avis, calculés par la couche appareil avec le cœur
     /// (`station_offer`) à chaque tour de boucle.
     pub offer: crate::station_offer::StationOffer,
+    /// Hors de chez soi, la Station laisse cet appareil la mettre à jour (`station_offer::look_away`).
+    pub far_update: bool,
 }
 
 // MARK: - HDR (docs/hdr.md ; textes : docs/link-ui.md, « HDR »)
@@ -6029,6 +6031,21 @@ impl App {
         online && !busy && !self.station_via_relay(id) && self.station(id).is_some_and(|s| s.supported && !s.installing && !s.restarting)
     }
 
+    /// Mettre à jour la Station se peut : de même, et hors de chez soi quand elle laisse cet appareil le faire.
+    pub fn update_ready(&self, id: &str) -> bool {
+        let far = self.live.get(id).is_some_and(|l| l.online == Online::Away && l.far_update) && self.station_op.as_ref().is_none_or(|o| !o.busy());
+        self.station_ready(id) || far && self.station(id).is_some_and(|s| s.supported && !s.installing && !s.restarting)
+    }
+
+    /// Une mise à jour lancée de loin : la Station vient d'être relue par le relais. En place, elle le dit ; sinon on attend.
+    pub fn station_seen_from_afar(&mut self, id: &str) {
+        let Some(version) = self.station(id).filter(|s| !s.installing && !s.restarting).map(|s| s.version.clone()) else { return };
+        let Some(op) = self.station_op.as_mut().filter(|o| o.host == id && o.kind == StationKind::Update) else { return };
+        if let StationStep::Waiting { target: Some(t), .. } = &op.step && *t == version {
+            op.step = StationStep::Done(format!("KyberNow Station {version} {}", tr("est en place.", "is installed.")));
+        }
+    }
+
     pub(crate) fn start_station(&mut self, host: String, kind: StationKind, force: bool) -> Vec<Action> {
         self.station_op = Some(StationOp { host: host.clone(), kind, step: StationStep::Asking });
         vec![Action::Station { host, kind, force }]
@@ -7719,7 +7736,7 @@ impl App {
             }
             Setting::StationUpdate => {
                 let installable = self.station(&id).and_then(|s| s.installable_version()).is_some();
-                if installable && self.station_ready(&id) {
+                if installable && self.update_ready(&id) {
                     self.station_origin = crate::station_offer::Origin::Settings;
                     return self.start_station(id, StationKind::Update, false);
                 }

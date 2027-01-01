@@ -795,3 +795,29 @@ fn les_voisins_gardent_leur_place() {
     t.app.set_found(vec![near(1, "Ada"), near(3, "Zoe"), near(2, "Bea")]);
     assert_eq!(t.app.found.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Bea", "Zoe", "Ada"]);
 }
+
+/// Hors de chez soi, la mise à jour se lance d'ici si la Station le permet, et se suit jusqu'au bout ; sinon, la raison.
+#[test]
+fn la_station_se_met_a_jour_de_loin_quand_elle_le_permet() {
+    use crate::station_offer::OfferBanner;
+    let mut t = Test::new(Layout::Tv);
+    let id = t.app.store.hosts[0].id.clone();
+    t.app.store.selected = Some(id.clone());
+    let new = |version: &str| StationLive { version: version.into(), supported: true, available: true, update_version: Some("0.91.0".into()), installable: true, ..Default::default() };
+    let l = t.app.live.entry(id.clone()).or_default();
+    (l.online, l.station, l.offer.banner) = (Online::Away, Some(new("0.90.0")), OfferBanner::Away("0.91.0".into()));
+    t.run(300.0);
+    assert!(t.app.banner_update().is_empty() && t.text().contains("une fois rentré"), "{}", t.text());
+    let l = t.app.live.get_mut(&id).unwrap();
+    (l.far_update, l.offer.banner) = (true, OfferBanner::Update("0.91.0".into()));
+    t.run(300.0);
+    assert!(t.text().contains("injoignable quelques minutes"), "{}", t.text());
+    assert!(!t.app.station_ready(&id), "redémarrer reste impossible de loin");
+    assert_eq!(t.app.banner_update(), vec![Action::Station { host: id.clone(), kind: crate::app::StationKind::Update, force: false }]);
+    t.app.station_reply(&id, crate::app::StationKind::Update, Ok(Some("0.91.0".into())));
+    t.app.station_seen_from_afar(&id);
+    assert_eq!(t.app.station_waiting(), Some(id.as_str()), "encore l'ancienne version");
+    t.app.live.get_mut(&id).unwrap().station = Some(new("0.91.0"));
+    t.app.station_seen_from_afar(&id);
+    assert!(matches!(t.app.station_op.as_ref().map(|o| &o.step), Some(crate::app::StationStep::Done(m)) if m.contains("0.91.0")));
+}

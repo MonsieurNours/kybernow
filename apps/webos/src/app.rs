@@ -166,6 +166,8 @@ pub struct HostLive {
     /// Mise à jour des Stations : le bandeau, la puce et l'avis, calculés par la couche appareil avec le cœur
     /// (`station_offer`) à chaque tour de boucle.
     pub offer: crate::station_offer::StationOffer,
+    /// Hors de chez soi, la Station laisse cet appareil la mettre à jour (`station_offer::look_away`).
+    pub far_update: bool,
 }
 
 /// Le HDR que la Station annonce (`GET /api/stream/info` : `hdr: { available, reason }`), miroir de celui du cœur
@@ -4553,7 +4555,7 @@ impl App {
 
     /// Demande un redémarrage ou une mise à jour de la Station.
     pub(crate) fn station_ask(&mut self, host: &str, op: StationOp, force: bool) -> Vec<Action> {
-        if self.station.as_ref().is_some_and(|s| s.host == host && s.phase != StationPhase::Idle) || self.station_via_relay(host) {
+        if self.station.as_ref().is_some_and(|s| s.host == host && s.phase != StationPhase::Idle) || self.station_via_relay(host) && !(op == StationOp::Update && self.live.get(host).is_some_and(|l| l.far_update)) {
             return Vec::new();
         }
         self.station = Some(StationUi { host: host.into(), phase: StationPhase::Asking(op), message: None, done: false });
