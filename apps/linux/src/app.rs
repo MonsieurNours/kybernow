@@ -10673,9 +10673,7 @@ pub(crate) mod tests {
         (app.friend, app.add.step) = (asked, AddStep::Friend);
         app.friend_probed("192.168.1.42".into(), 24811, None);
         assert!(matches!(&app.add.step, AddStep::FriendVerify { fingerprint, .. } if fingerprint == "sha256:aa") && !app.add.differs);
-        app.go(Screen::Home);
-        app.friend.busy = false;
-        app.go(Screen::Add);
+        (app.friend.busy, app.add.step) = (false, AddStep::Friend);
         app.back();
         assert_eq!(app.screen, Screen::Home);
         // Pendant une session : le lien attend.
