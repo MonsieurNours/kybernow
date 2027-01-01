@@ -116,6 +116,7 @@
     font-weight: 550;
   }
   .as-display :global(.kn-bt) {
+    --kn-line-strong: color-mix(in srgb, var(--kn-muted) 50%, var(--kn-surface));
     flex: none;
   }
 </style>

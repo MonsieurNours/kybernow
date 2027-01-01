@@ -67,12 +67,13 @@
     gap: 14px;
     height: 76px;
     margin-bottom: 16px;
-    font-size: 62px;
   }
   .pass :global(.thumb) {
     font-size: 72px;
   }
   .pass :global(.kn-pic) {
+    width: 62px;
+    height: 62px;
     stroke-width: 1.1;
   }
   .pass i {
