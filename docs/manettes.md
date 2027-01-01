@@ -2,7 +2,7 @@
 
 [English](manettes.en.md) · Français
 
-Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android : télé, téléphone et tablette ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
+Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android (télé, téléphone et tablette) et pour le Mac ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
 
 ## Ce que la personne vit
 
@@ -123,6 +123,8 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 4. Menus de l'app et manette en souris : `stick(id, …)` donne la valeur corrigée. À vérifier dans chaque app qui calcule la souris elle-même : Android (`PadMouse`), Linux et LG (`mouse_input`, qui lit aujourd'hui la valeur de la manette).
 5. La page : `Gamepads::page_open(id)`, puis `page_tick(position brute)` à chaque image, même quand rien ne bouge, mais jamais avant la première position reçue de cette manette : un zéro supposé se mesurerait comme un stick sain. Une position par manette : une autre qui bouge n'efface pas la sienne. Le cœur propose, mesure, pose la zone et l'agrandit ; `Shown` dit quoi montrer (`packed()` pour les ponts), et `changed` quand garder `json()`. `page_adjust` dit quel stick se règle ; `page_measure`, `page_cancel`, `set_zone` pour les boutons et la barre, `page_close` en partant.
 6. Le réglage reste sur l'appareil : ni compte, ni transfert vers un autre.
+
+Mac : `KyberKit/PadSticks.swift` et `Cristal/ReglagesManettes.swift`, par le pont Apple ([coeur-apple.md](coeur-apple.md)). Hors session, le lecteur du cœur tourne tant que la page est ouverte, et relit la position des sticks : SDL ne dit pas celle d'un stick décalé auquel personne n'a touché.
 
 Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Une manette dont le numéro change d'une liaison à l'autre se mesure de nouveau ; elle ne prend jamais la zone d'une autre.
 
