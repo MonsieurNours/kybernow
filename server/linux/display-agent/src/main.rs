@@ -46,6 +46,7 @@
 // à la disposition enregistrée de l'utilisateur.
 
 
+mod curtain;
 mod gnome;
 mod kde;
 mod text_field;
@@ -558,6 +559,17 @@ fn screens_file() -> PathBuf {
     home.join(".local/share/kybernow/station/kyber-screens.toml")
 }
 
+struct Owed {
+    slot: usize,
+    width: u32,
+    height: u32,
+    refresh: u32,
+    hidpi: bool,
+    place: (i32, i32),
+    /// Ce que l'app montre en attendant.
+    curtain: curtain::Curtain,
+}
+
 struct Agent {
     recorder: Box<dyn Recorder>,
     desk: Arc<dyn Desk>,
@@ -570,6 +582,9 @@ struct Agent {
     layout: Option<Layout>,
     /// L'écran de rang [`EXTRA_SLOT`] est un écran en plus, pas celui d'une session.
     extra: bool,
+    /// Les écrans d'une session que GNOME a fermés en se verrouillant : refaits
+    /// au déverrouillage, sous le même numéro.
+    owed: Vec<Owed>,
     /// Des écrans de l'ordinateur n'ont pas pu être capturés : à reprendre.
     missing: bool,
     tried: Instant,
@@ -588,6 +603,7 @@ impl Agent {
             file: screens_file(),
             layout: None,
             extra: false,
+            owed: Vec::new(),
             missing: false,
             tried: Instant::now(),
         })
@@ -741,7 +757,7 @@ impl Agent {
 
     /// Une session a ses écrans virtuels ; l'écran en plus n'en est pas un.
     fn in_session(&self) -> bool {
-        self.virtuals.iter().enumerate().any(|(slot, v)| v.is_some() && !(self.extra && slot == EXTRA_SLOT))
+        !self.owed.is_empty() || self.virtuals.iter().enumerate().any(|(slot, v)| v.is_some() && !(self.extra && slot == EXTRA_SLOT))
     }
 
     fn add_virtual(&mut self, slot: usize, width: u32, height: u32, refresh: u32, hidpi: bool) -> Result<Value> {
@@ -768,6 +784,7 @@ impl Agent {
     }
 
     fn remove_virtual(&mut self, slot: usize) {
+        self.owed.retain(|o| o.slot != slot);
         if let Some(v) = self.virtuals.get_mut(slot).and_then(Option::take) {
             self.recorder.stop(&v.cast);
             let mut sh = self.shared.lock().unwrap();
@@ -778,7 +795,7 @@ impl Agent {
 
     fn remove(&mut self, slot: usize) {
         self.remove_virtual(slot);
-        if self.virtuals.iter().all(Option::is_none) {
+        if self.virtuals.iter().all(Option::is_none) && self.owed.is_empty() {
             let _ = self.restore();
         } else {
             self.write_sources();
@@ -854,7 +871,9 @@ impl Agent {
                 let id = id.as_u64().unwrap_or(0) as u32;
                 let slot = id.wrapping_sub(VIRTUAL_ID_BASE) as usize;
                 let Some(v) = self.virtuals.get(slot).and_then(Option::as_ref) else {
-                    return json!({ "width": 0, "height": 0, "refresh": 0 });
+                    // Verrouillé : il revient avec le même mode, Admin n'a rien à réparer.
+                    let o = self.owed.iter().find(|o| o.slot == slot);
+                    return o.map_or(json!({ "width": 0, "height": 0, "refresh": 0 }), |o| json!({ "width": o.width, "height": o.height, "refresh": o.refresh }));
                 };
                 // Pas encore sur le bureau (pas de flux) : le mode demandé.
                 let shown = sh.connectors[slot].as_ref().and_then(|c| mons.iter().find(|m| same_output(&m.connector, c) && m.enabled));
@@ -868,7 +887,7 @@ impl Agent {
         let others = mons.iter().filter(|m| m.enabled && !m.virt).count();
         // Disposition en attente : les écrans de l'ordinateur s'éteindront
         // avec elle, Admin n'a rien à réparer.
-        let others = if sh.pending.is_some() { 0 } else { others };
+        let others = if sh.pending.is_some() || !self.owed.is_empty() { 0 } else { others };
         Ok(json!({ "modes": modes, "displays": displays, "others": others }))
     }
 
@@ -1004,7 +1023,7 @@ impl Agent {
         self.physicals.retain(|p| !lost.contains(&p.cast.key));
         let mut gone = before - self.physicals.len();
         // Ordinateur verrouillé : GNOME ferme aussi les écrans virtuels. L'écran
-        // en plus s'en va, comme s'il avait été arrêté.
+        // en plus s'en va, comme s'il avait été arrêté ; ceux d'une session reviendront.
         let extra_lost = self.extra && self.virtuals[EXTRA_SLOT].as_ref().is_some_and(|v| lost.contains(&v.cast.key));
         if self.kind != Kind::Gnome {
             for v in self.virtuals.iter_mut() {
@@ -1015,6 +1034,13 @@ impl Agent {
             }
         } else if extra_lost {
             gone += 1;
+        } else {
+            for slot in 0..self.virtuals.len() {
+                if self.virtuals[slot].as_ref().is_some_and(|v| lost.contains(&v.cast.key)) {
+                    self.owe(slot);
+                    gone += 1;
+                }
+            }
         }
         log(&format!("{gone} capture(s) fermée(s) par le compositeur"));
         if extra_lost {
@@ -1025,13 +1051,52 @@ impl Agent {
         }
     }
 
+    fn owe(&mut self, slot: usize) {
+        let Some(v) = self.virtuals[slot].take() else { return };
+        {
+            let mut sh = self.shared.lock().unwrap();
+            (sh.connectors[slot], sh.places[slot]) = (None, None);
+        }
+        match curtain::Curtain::new(self.file.with_file_name(format!("verrou-{slot}"))) {
+            Ok(curtain) => self.owed.push(Owed { slot, width: v.width, height: v.height, refresh: v.refresh, hidpi: v.hidpi, place: v.place, curtain }),
+            Err(e) => log(&format!("image d'attente : {e}")),
+        }
+    }
+
     /// Ordinateur verrouillé : GNOME refuse toute capture jusqu'au
     /// déverrouillage. Redemandée chaque seconde.
     fn take_up_again(&mut self) {
-        if self.missing && !self.in_session() && self.tried.elapsed() >= TAKE_UP_EVERY {
-            self.tried = Instant::now();
-            let _ = self.ensure_sources();
+        if (self.owed.is_empty() && !self.missing) || self.tried.elapsed() < TAKE_UP_EVERY {
+            return;
         }
+        self.tried = Instant::now();
+        if self.owed.is_empty() {
+            if !self.in_session() {
+                let _ = self.ensure_sources();
+            }
+            return;
+        }
+        let (mut back, mut waiting) = (Vec::new(), Vec::new());
+        for o in std::mem::take(&mut self.owed) {
+            match self.recorder.virtual_output(o.slot, o.width, o.height, o.hidpi) {
+                Ok((cast, connector)) => {
+                    self.shared.lock().unwrap().connectors[o.slot] = connector;
+                    self.virtuals[o.slot] = Some(Virtual { cast, width: o.width, height: o.height, refresh: o.refresh, hidpi: o.hidpi, place: o.place });
+                    back.push(o);
+                }
+                Err(_) => waiting.push(o),
+            }
+        }
+        self.owed = waiting;
+        if back.is_empty() {
+            return;
+        }
+        log(&format!("{} écran(s) de la session revenu(s)", back.len()));
+        let layout = self.layout.clone();
+        self.shared.lock().unwrap().set_pending(layout);
+        // La vraie source d'abord : l'app la reprend dès que l'image d'attente s'arrête.
+        self.write_sources();
+        drop(back);
     }
 
     fn stop_physicals(&mut self) {
@@ -1062,13 +1127,13 @@ impl Agent {
     fn write_sources(&self) {
         let framerate = std::env::var("KYBERNOW_SCREEN_FRAMERATE").unwrap_or_else(|_| "0/1".into());
         let mut out = String::from("# Écrans de KyberNow Station (kybernow-display) : ne pas modifier.\n");
-        let mut entry = |id: u32, name: &str, cast: &Cast, w: u32, h: u32, place: (i32, i32)| {
-            // Sway, Hyprland : la sortie, capturée par Kyber (correctif 0013) ;
-            // sinon le flux PipeWire du compositeur.
-            let source = match &cast.key {
-                CastKey::Wlr { name, .. } => format!("wayland:{name}"),
-                _ => format!("pipewiresrc target-object={} do-timestamp=true keepalive-time=1000 resend-last=true", cast.serial),
-            };
+        // Sway, Hyprland : la sortie, capturée par Kyber (correctif 0013) ;
+        // sinon le flux PipeWire du compositeur.
+        let source = |cast: &Cast| match &cast.key {
+            CastKey::Wlr { name, .. } => format!("wayland:{name}"),
+            _ => format!("pipewiresrc target-object={} do-timestamp=true keepalive-time=1000 resend-last=true", cast.serial),
+        };
+        let mut entry = |id: u32, name: &str, source: &str, framerate: &str, w: u32, h: u32, place: (i32, i32)| {
             out.push_str(&format!(
                 "\n[[video_sources]]\nid = {id}\nname = \"{name}\"\nsource = \"{source}\"\nwidth = {w}\nheight = {h}\nframerate = \"{framerate}\"\nformat = \"BGRx\"\nx = {}\ny = {}\n",
                 place.0, place.1
@@ -1076,14 +1141,17 @@ impl Agent {
         };
         if !self.in_session() {
             for p in &self.physicals {
-                entry(p.id, &p.name, &p.cast, p.width, p.height, p.place);
+                entry(p.id, &p.name, &source(&p.cast), &framerate, p.width, p.height, p.place);
             }
         }
+        let named = |slot: usize| if slot == 0 { "KyberNow".to_string() } else { format!("KyberNow {}", slot + 1) };
         for (slot, v) in self.virtuals.iter().enumerate() {
             if let Some(v) = v {
-                let name = if slot == 0 { "KyberNow".to_string() } else { format!("KyberNow {}", slot + 1) };
-                entry(VIRTUAL_ID_BASE + slot as u32, &name, &v.cast, v.width, v.height, v.place);
+                entry(VIRTUAL_ID_BASE + slot as u32, &named(slot), &source(&v.cast), &framerate, v.width, v.height, v.place);
             }
+        }
+        for o in &self.owed {
+            entry(VIRTUAL_ID_BASE + o.slot as u32, &named(o.slot), &o.curtain.source(), curtain::FRAMERATE, o.width, o.height, o.place);
         }
         let tmp = self.file.with_extension("toml.tmp");
         if let Some(dir) = self.file.parent() {
