@@ -153,7 +153,6 @@ impl Ui {
             id => if let Some(i) = id.strip_prefix('j').and_then(|i| i.parse().ok()) { p.board.on = i }
         }
     }
-    /// Retour : une étape en arrière, puis la page d'avant.
     /// Le réglage du HDR est quitté : les manettes, ou les réglages dont il vient.
     fn lights_off(&mut self) {
         let Some(p) = self.pads.as_mut() else { return };
@@ -161,6 +160,7 @@ impl Ui {
         p.board.sheet = Sheet::List;
         self.pads_back();
     }
+    /// Retour : une étape en arrière, puis la page d'avant.
     fn pads_back(&mut self) {
         let Some(p) = &self.pads else { return };
         match p.board.sheet {

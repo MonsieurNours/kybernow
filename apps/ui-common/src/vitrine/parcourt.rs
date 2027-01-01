@@ -111,8 +111,14 @@ impl Show<'_> {
             for _ in 0..right { if self.at() != row { self.go(Key::Left, &mut trail)?; } }
             // L'écran a changé de lui-même : rien à en dire.
             if self.ui.mode != mode { return Ok(()) }
-            // La rangée n'est plus là : une page s'est ouverte, ou un curseur se règle à gauche. C'est Retour qui en sort.
-            if right > 0 && self.ui.mode == mode && !self.still_there(&row) { self.press(Key::Back); self.advance(700.0); trail.push('⏎') }
+            // La rangée n'est plus là : des pages se sont ouvertes, ou un curseur se règle à gauche. C'est Retour qui en sort,
+            // une page à la fois.
+            for _ in 0..3 {
+                if self.ui.mode != mode || self.still_there(&row) { break }
+                self.press(Key::Back);
+                self.advance(700.0);
+                trail.push('⏎');
+            }
             if self.ui.mode != mode || !self.still_there(&row) { return Err(format!("de {row}, Droite mène à une impasse : {} (après {trail})", self.at())) }
             if !self.go(Key::Down, &mut trail)? { break }
         }
