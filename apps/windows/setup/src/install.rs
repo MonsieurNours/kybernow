@@ -146,8 +146,8 @@ pub fn run_install(setup: &Path, desktop: bool, login: Option<bool>, wait_app: D
 fn place_files(setup: &Path, arch: payload::Arch, dir: &Path, progress: &dyn Fn(f32, &str)) -> Result<u64> {
     let parent = dir.parent().context("dossier d'installation")?;
     std::fs::create_dir_all(parent)?;
-    let new = parent.join("KyberNow.new");
-    let old = parent.join("KyberNow.old");
+    let new = parent.join(format!("{}.new", sys::PRODUCT));
+    let old = parent.join(format!("{}.old", sys::PRODUCT));
     remove_dir(&new)?;
     let count = payload::extract(setup, arch, &new, |p, name| progress(p, name))?;
     payload::copy_stub(setup, &new.join(sys::UNINSTALLER)).context("copie du désinstalleur")?;
