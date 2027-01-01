@@ -221,7 +221,8 @@ struct FriendAccountForm: View {
     private var valid: Bool { (computer != nil || !login.trimmed.isEmpty) && !password.isEmpty && !working }
 
     var body: some View {
-        Group { if compare != nil { comparing } else { form } }
+        // Une seule page : passer de la comparaison au formulaire n'est pas la quitter.
+        ZStack(alignment: .topLeading) { if compare != nil { comparing } else { form } }
             .onDisappear { asked.leave() }
     }
 

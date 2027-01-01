@@ -31,6 +31,7 @@ struct IdleCount: View {
     @Environment(\.kn) private var kn
     @Environment(\.knSecond) private var second
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionSizes) private var sizes
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: second)) { t in
@@ -38,7 +39,7 @@ struct IdleCount: View {
                 let left = max(0, ends.timeIntervalSince(t.date)), late = left <= IdleRules.late
                 VStack(alignment: .leading, spacing: 13.5 * u) {
                     KNText(LinkFormat.countdown(left.rounded(.up)), .custom(51, leading: 1, tracking: -0.06, mono: true), color: late ? kn.warn : kn.text, maxLines: 1)
-                    GeometryReader { g in ZStack(alignment: .leading) { SessionInk.medium; (late ? kn.warn : kn.beam).frame(width: g.size.width * min(1, left / IdleRules.warning)) } }.frame(height: 3 * u)
+                    GeometryReader { g in ZStack(alignment: .leading) { SessionInk.medium; (late ? kn.warn : kn.beam).frame(width: g.size.width * min(1, left / IdleRules.warning)) } }.frame(height: sizes.tele ? 3 : 3 * u)
                 }
                 .padding(.top, 17.85 * u)
             } else if let recording {

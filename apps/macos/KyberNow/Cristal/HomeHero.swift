@@ -250,7 +250,7 @@ extension HomeHero {
             detail = .line(slot)
         }
         let remove = HomeAction(id: "remove", title: LendText.removeComputer) {
-            #if os(iOS)
+            #if os(iOS) || os(tvOS)
             app.removing = .borrowed(c)
             #else
             app.removeBorrowed(c)

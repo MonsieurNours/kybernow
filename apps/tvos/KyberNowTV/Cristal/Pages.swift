@@ -240,6 +240,7 @@ struct TVProblem: View {
     let problem: SessionProblem
     let layout: TVLayout
     let stage: StageDirector
+    @State private var gate = ListGate()
     @FocusState private var focus: String?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -259,7 +260,9 @@ struct TVProblem: View {
             TVActions(actions: problem.actions, focus: $focus)
         }
         .id(problem.title)
-        .onExitCommand { problem.actions.first { $0.id == "home" }?.run() }
+        // Parti du jeu au moment de la coupure, Retour ne ferme pas ce qu'on n'a pas lu.
+        .onExitCommand { gate.run { problem.actions.first { $0.id == "home" }?.run() } }
+        .onAppear { gate.show([problem.title]) }
         .accessibilityAddTraits(.isModal)
     }
 }

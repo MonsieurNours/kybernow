@@ -375,7 +375,7 @@ mod tests {
     #[test]
     fn sur_le_reseau_l_adresse_qui_a_repondu() {
         let code = InviteCode { code: "123456".into(), target: ShareTarget { host: "10.0.0.5".into(), port: 47990, fingerprint: None }, route: None, computer: "PC".into(), compared: None };
-        let mut a = answer();
+        let a = answer();
         let i = invited(&code, a, "sha256:vu".into());
         assert_eq!((i.address.as_str(), i.via_relay), ("10.0.0.5", false));
         assert_eq!(i.fingerprint.as_deref(), Some("sha256:vu"));

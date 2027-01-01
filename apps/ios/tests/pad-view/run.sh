@@ -20,5 +20,7 @@ tient ios/KyberNowIOS/SessionController.swift "if new.padView != old.padView { p
 tient ios/KyberNowIOS/Cristal/SessionTouchDesk.swift "engine?.setPadView(host.settings.padView.rawValue)" "le cœur n'apprend pas le changement"
 tient macos/KyberNow/Model.swift "padView = .kept(" "l'ancien réglage n'est plus repris"
 tient macos/KyberNow/Model.swift "if gamepad != former { gamepad = former }" "l'ancienne clé n'est plus écrite"
+tient tvos/KyberNowTV/SessionController.swift "if saved.settings.padView != old.padView { padViewChanged() }" "Apple TV : changé dans les réglages, le choix attend la prochaine session"
+tient tvos/KyberNowTV/Cristal/SessionDeskTV.swift "edit(live: false) { \$0.padView = view }" "Apple TV : le panneau Commandes ne change plus le choix"
 if sed -n '/^extension ControlsFacts.Pad/,/^}/p' "$APPS/macos/KyberNow/Cristal/SessionPanels.swift" | grep "let what" | grep -q "view.shown"; then echo "ÉCHEC : le choix est donné pour ce que les jeux voient"; exit 1; fi
 if grep -rn "startedXbox" "$APPS/ios/KyberNowIOS" "$APPS/macos/KyberNow"; then echo "ÉCHEC : le choix attend encore la prochaine connexion"; exit 1; fi

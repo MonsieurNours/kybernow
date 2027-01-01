@@ -284,6 +284,8 @@ private struct NetworkPane: View {
         resolving = found.id
         Task {
             let c = await Discovery.resolve(found)
+            // Quittée entre-temps : une adresse trouvée après n'ouvre plus rien.
+            guard resolving == found.id else { return }
             resolving = nil
             candidate = c
         }
@@ -298,6 +300,8 @@ private struct LoginForm: View {
     @EnvironmentObject private var app: AppModel
     @State private var username = ""
     @State private var password = ""
+    /// La page quittée, la réponse qui arrive ne compte plus.
+    @State private var turn = AskTurn()
     @State private var checking = false
     @State private var error: String?
     @State private var seen: String?
@@ -306,7 +310,8 @@ private struct LoginForm: View {
     @State private var compared: String?
 
     var body: some View {
-        if let compare {
+        // Une seule page : passer de la comparaison au formulaire n'est pas la quitter.
+        ZStack(alignment: .topLeading) { if let compare {
             TVCompare(name: candidate.name, fingerprint: compare, words: Ecran.link("start.checkComputer.lookAtAdminOnThe")) {
                 compared = compare
                 self.compare = nil
@@ -315,7 +320,8 @@ private struct LoginForm: View {
                 (password, self.compare) = ("", nil)
                 error = Ecran.link("start.wrongComputer.thisIsntTheComputerYou")
             }
-        } else { form }
+        } else { form } }
+        .onDisappear { turn.leave() }
     }
 
     private var form: some View {
@@ -370,6 +376,7 @@ private struct LoginForm: View {
     private func add() {
         checking = true
         error = nil
+        let mine = turn.ask()
         Task {
             defer { checking = false }
             // L'empreinte annoncée (Bonjour, lien) doit être celle vue.
@@ -386,11 +393,19 @@ private struct LoginForm: View {
             let console = ConsoleClient(host: candidate.address, port: candidate.port, username: username, password: password, fingerprint: compared)
             do {
                 let info = try await console.info()
-                var host = Host(name: info.hostname ?? candidate.name, address: candidate.address, consolePort: candidate.port, username: username)
-                host.consoleFingerprint = compared
-                app.store.add(host, password: password)
-                app.selected = host.id
-                app.welcome.paired(host)
+                // Page quittée pendant la vérification : rien ne s'ajoute.
+                guard turn.current(mine) else { return }
+                if let known = app.store.same(compared) {
+                    // Déjà là : il prend cette adresse et ce compte, et garde ses réglages.
+                    _ = app.store.renew(known, address: candidate.address, port: candidate.port, username: username, password: password, byCode: false)
+                    app.selected = known.id
+                } else {
+                    var host = Host(name: info.hostname ?? candidate.name, address: candidate.address, consolePort: candidate.port, username: username)
+                    host.consoleFingerprint = compared
+                    app.store.add(host, password: password)
+                    app.selected = host.id
+                    app.welcome.paired(host)
+                }
                 app.screen = .home
             } catch ConsoleError.http(401, _) {
                 error = String(localized: "Identifiant ou mot de passe refusé.")
@@ -410,7 +425,6 @@ private struct CodePane: View {
     @EnvironmentObject private var discovery: Discovery
     @StateObject private var pair = PairOne()
     @State private var now = Date()
-    @State private var resolving: String?
     /// QR code d'Admin de l'ordinateur choisi.
     @State private var adminQR: CGImage?
     /// La liste change toute seule : un appui parti trop tôt viserait un autre ordinateur.
@@ -431,6 +445,8 @@ private struct CodePane: View {
             if let c = app.adding { app.adding = nil; ask(c) }
         }
         .onDisappear { pair.back() }
+        // Retour pendant la recherche de l'adresse l'arrête, et laisse sur la liste.
+        .onExitCommand { if pair.resolving != nil { pair.back() } else { app.screen = .home } }
         .onChange(of: found.map(\.id), initial: true) { _, ids in gate.show(ids) }
         .tvKeepsFocus($focus, first, takes: true)
     }
@@ -472,7 +488,7 @@ private struct CodePane: View {
                             .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
                         VStack(alignment: .leading, spacing: 8) {
                             Text(f.name).font(Theme.display(34, 640)).tracking(-0.7).lineLimit(1)
-                            Text(resolving == f.id ? "Recherche de son adresse…" : "Annoncé par KyberNow Station")
+                            Text(pair.resolving == f.id ? "Recherche de son adresse…" : "Annoncé par KyberNow Station")
                                 .font(Theme.mono(17)).foregroundStyle(Theme.muted)
                         }
                         Spacer()
@@ -492,18 +508,20 @@ private struct CodePane: View {
         #if DEBUG
         if app.store.demo { return ask(Candidate(name: f.name, address: "192.0.2.40", port: 9443, expected: nil)) }
         #endif
-        resolving = f.id
-        Task {
+        pair.choose(f.id) {
             let c = await Discovery.resolve(f)
-            guard resolving == f.id else { return }
-            resolving = nil
-            if let c { ask(c) }
+            if let c { show(c) }
+            return c
         }
     }
 
     private func ask(_ c: Candidate) {
-        adminQR = CoreAddress.adminURL(host: c.address, port: Int(c.port)).flatMap { Share.qrImage(for: $0.absoluteString) }
+        show(c)
         pair.ask(c)
+    }
+
+    private func show(_ c: Candidate) {
+        adminQR = CoreAddress.adminURL(host: c.address, port: Int(c.port)).flatMap { Share.qrImage(for: $0.absoluteString) }
     }
 
     // MARK: Demander
@@ -600,15 +618,16 @@ private struct CodePane: View {
             app.selected = known.id
         } else {
             let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
+            // Accepté, il est ajouté ; mais la page quittée entre-temps, l'écran ne bouge plus.
             var host = Host(name: info?.hostname ?? c.name, address: c.address, consolePort: c.port, username: username)
             host.consoleFingerprint = fingerprint
             // Compte créé par Admin pour cette Apple TV, à l'accord.
             host.pairedByCode = true
             app.store.add(host, password: password)
-            app.selected = host.id
+            if app.screen == .addHost { app.selected = host.id }
             app.welcome.paired(host)
         }
-        app.screen = .home
+        if app.screen == .addHost { app.screen = .home }
     }
 
     private var deviceName: String { UIDevice.current.name }
@@ -676,6 +695,8 @@ private struct FriendPane: View {
         resolving = found.id
         Task {
             let c = await Discovery.resolve(found)
+            // Quittée entre-temps : une adresse trouvée après n'ouvre plus rien.
+            guard resolving == found.id else { return }
             resolving = nil
             if let c { invite = LendInvite(host: c.address, port: c.port, fingerprint: c.expected, login: "") }
         }
@@ -690,6 +711,8 @@ private struct AddressPane: View {
     @State private var port = ""
     @State private var candidate: Candidate?
     /// Une console cherchée à l'adresse (1,5 s), avant la Station.
+    /// La page quittée, la réponse qui arrive ne compte plus.
+    @State private var turn = AskTurn()
     @State private var looking = false
     /// Une adresse seule (sans port d'Admin) où rien n'a répondu.
     @State private var nothing = false
@@ -739,6 +762,7 @@ private struct AddressPane: View {
                 }
             }
         }
+        .onDisappear { turn.leave() }
     }
 
     /// Une console et une Station cherchées à cette adresse : une console qui
@@ -753,10 +777,12 @@ private struct AddressPane: View {
             return
         }
         looking = true
+        let mine = turn.ask()
         Task {
             // La découverte en direct répond aussi pour les consoles du réseau local : seule celle de cette adresse compte.
             let list = await Task.detached(priority: .userInitiated) { PlayStation.search(direct: [a], wait: 1500) }.value
             looking = false
+            guard turn.current(mine) else { return }
             if let console = list.first(where: { $0.address == a }) {
                 app.playstation.remember(address: a, found: console)
                 app.screen = .consolePair(AppModel.PairRequest(hostID: console.hostID, fromAdd: true))
