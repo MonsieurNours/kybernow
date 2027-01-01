@@ -417,6 +417,17 @@ final class Steps: @unchecked Sendable {
         await surface("les chiffres gardés", { s.figuresPinned = true }, { s.figuresPinned = false })
         await surface("les raccourcis", { s.toggleShortcuts() }, { s.toggleShortcuts() })
         await surface("la barre et les statistiques", count: 2, { s.openPanel(.state) }, { s.setBar(false) })
+        // Détachés de la fenêtre, les textes changent sans le dire : les chiffres doivent suivre quand même.
+        s.openPanel(.state)
+        await wait(1.6)
+        for v in [37.2, 8.4, 91.6] {
+            s.trialMeasures(v)
+            await wait(1.1)
+            let off = here.map { look($0).off }
+            expect(here.count == 2 && off.allSatisfy { $0 <= 40 }, "latence \(v) ms : la barre et les statistiques sont à jour (\(off) écarts)")
+        }
+        s.setBar(false)
+        await wait(2)
         await surface("la barre et le partage", count: 2, { s.openPanel(.share) }, { s.setBar(false) })
         await surface("une demande de prêt", { s.demoLendRequest(name: "Léa"); s.trialLendCard() }, { s.trialLendCard(gone: true) })
         expect((s.trialVeil as? PaintVeil)?.isDetached == true, "après tout cela, macOS ne reçoit toujours rien de la vue")
@@ -442,6 +453,193 @@ final class Steps: @unchecked Sendable {
         await wait(1)
         expect(home.count == 1 && b.trialVeil?.alphaValue == 0, "débloqué : tout repasse dans l'image")
         withExtendedLifetime(second) {}
+    }
+
+    /// De la connexion à la fin : le vrai bloc, les vraies vues, et l'image que l'écran recevrait.
+    static func stage(_ app: AppModel, picture: CGImage) async {
+        let size = CGSize(width: 1512, height: 850), k: CGFloat = 2
+        let lock = NSLock()
+        nonisolated(unsafe) var shots: [MTLTexture] = [], frames = 0
+        func open(_ look: CGImage?) -> (SessionController, ChromeHostingView, DiveScene, NSWindow) {
+            let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
+            s.share.demo = true; s.lend.demo = true
+            let box = NSView(frame: CGRect(origin: .zero, size: size)), w = NSWindow(contentRect: box.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            w.contentView = box
+            // Une vraie fenêtre, mais hors de tous les écrans : SwiftUI dessine comme dans l'app.
+            let right = NSScreen.screens.map(\.frame.maxX).max() ?? 0, top = NSScreen.screens.map(\.frame.maxY).max() ?? 0
+            w.setFrameOrigin(NSPoint(x: right + 4000, y: top + 4000))
+            let away = { !NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
+            if away() { w.orderFrontRegardless(); if !away() { w.orderOut(nil); expect(false, "la fenêtre d'essai est venue sur un écran") } }
+            let (chrome, scene) = s.trialStage(in: box, picture: look, scale: k)
+            scene.top.shot = { w, h in
+                lock.lock(); defer { lock.unlock() }
+                frames += 1
+                if shots.first?.width != w || shots.first?.height != h { shots = [] }
+                if shots.count < 4 {
+                    let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: false)
+                    d.usage = .renderTarget; d.storageMode = .shared
+                    if let t = VideoRenderer.sharedDevice?.makeTexture(descriptor: d) { shots.append(t) }
+                } else { shots.append(shots.removeFirst()) }
+                return shots.last
+            }
+            scene.block.attach { NSScreen.main?.displayLink(target: $0, selector: $1) }
+            return (s, chrome, scene, w)
+        }
+        func wait(_ w: NSWindow, _ seconds: Double) async {
+            let end = CACurrentMediaTime() + seconds
+            while CACurrentMediaTime() < end { w.contentView?.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(10)) }
+        }
+        func pixels() -> [UInt8] {
+            lock.lock(); defer { lock.unlock() }
+            // L'avant-dernière : la dernière peut être encore en cours de dessin. Au repos, c'est la même.
+            guard let shot = shots.dropLast().last ?? shots.last else { return [] }
+            var b = [UInt8](repeating: 0, count: shot.width * shot.height * 4)
+            shot.getBytes(&b, bytesPerRow: shot.width * 4, from: MTLRegionMake2D(0, 0, shot.width, shot.height), mipmapLevel: 0)
+            return b
+        }
+        func save(_ name: String) {
+            var b = pixels()
+            guard let dir, !b.isEmpty else { return }
+            let w = Int(size.width * k), h = Int(size.height * k)
+            if let i = b.withUnsafeMutableBytes({ CGContext(data: $0.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.makeImage() }) {
+                try? NSBitmapImageRep(cgImage: i).representation(using: .jpeg, properties: [.compressionFactor: 0.9])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("scene-\(name).jpg"))
+            }
+        }
+        /// Octets qui diffèrent entre la peinture montrée et la vue, et la part du texte qui dépasse du cadre.
+        func stray(_ s: SessionController, _ host: NSView) -> Int {
+            guard let b = s.painter?.trialPieces.max(by: { $0.texture.width * $0.texture.height < $1.texture.width * $1.texture.height }) else { return -1 }
+            let w = Int(size.width * k), h = Int(size.height * k), x0 = Int((b.frame.minX * k).rounded()), y0 = Int((b.frame.minY * k).rounded())
+            let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+            c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: k, y: -k)
+            host.layer?.render(in: c)
+            let bw = b.texture.width, bh = b.texture.height
+            var got = [UInt8](repeating: 0, count: bw * bh * 4), off = 0
+            b.texture.getBytes(&got, bytesPerRow: bw * 4, from: MTLRegionMake2D(0, 0, bw, bh), mipmapLevel: 0)
+            let want = c.data!.assumingMemoryBound(to: UInt8.self)
+            for y in 88..<h { for x in 0..<w {
+                let o = (y * w + x) * 4, inside = x >= x0 && y >= y0 && x < x0 + bw && y < y0 + bh, i = inside ? ((y - y0) * bw + x - x0) * 4 : 0
+                for n in 0..<4 where abs(Int(want[o + n]) - (inside ? Int(got[i + n]) : 0)) > 12 { off += 1 }
+            } }
+            return off
+        }
+        /// macOS ne reçoit rien de la vue.
+        func clear(_ s: SessionController) -> Bool { (s.trialVeil as? PaintVeil)?.isDetached == true }
+
+        var (s, chrome, scene, w) = open(picture)
+        expect(clear(s) && s.pageShown == 1 && s.painter?.showing == true, "avant même la première image du bloc, les étapes sont peintes et macOS ne reçoit rien de la vue (page \(s.pageShown))")
+        // Le tout premier bloc lit ses textures : long sans optimisation.
+        let limit = CACurrentMediaTime() + 60
+        while frames == 0, CACurrentMediaTime() < limit { await wait(w, 0.1) }
+        await wait(w, 1.2)
+        expect(scene.carries && frames > 20, "le bloc porte les textes (\(frames) images)")
+        save("1-connexion")
+        let before = pixels()
+        await wait(w, 0.25)
+        expect(pixels() != before, "la lumière de l'étape avance")
+        s.trialStep(.firstImages)
+        await wait(w, 0.9)
+        save("2-premieres-images")
+        let steps = stray(s, chrome)
+        expect(steps >= 0 && steps < 1500, "les étapes tracées sont entières et à jour, à la lumière près (\(steps) octets)")
+        // Le fil principal, étapes en marche.
+        var turns: [Double] = []
+        s.painter?.measure = { turns.append($0) }
+        await wait(w, 2)
+        s.painter?.measure = nil
+        turns.sort()
+        print(String(format: "étapes en marche : %.0f relevés par seconde, médiane %.2f ms, 95 %% sous %.2f, au plus %.2f", Double(turns.count) / 2, turns[turns.count / 2], turns[turns.count * 95 / 100], turns.last ?? 0))
+        var probe = LayerScan(), scans: [Double] = [], full: [Double] = []
+        for i in 0..<60 { let t = SurfacePainter.busy(); _ = probe.changes(of: chrome.layer!, all: i % 2 == 0); if i % 2 == 0 { full.append(SurfacePainter.busy() - t) } else { scans.append(SurfacePainter.busy() - t) } }
+        print(String(format: "un relevé : %.2f ms, %.2f avec l'empreinte de tous les textes", scans.sorted()[15] * 1000, full.sorted()[15] * 1000))
+        // Une image du bloc, avec et sans textes, sur la puce graphique.
+        let times = NSLock()
+        nonisolated(unsafe) var ms: [Double] = []
+        scene.block.onRender = { t in times.lock(); ms.append(t); times.unlock() }
+        await wait(w, 0.8)
+        let with = times.withLock { let m = ms.sorted(); ms = []; return m.isEmpty ? 0 : m[m.count / 2] }
+        scene.block.setTop(nil)
+        await wait(w, 0.8)
+        let alone = times.withLock { let m = ms.sorted(); return m.isEmpty ? 0 : m[m.count / 2] }
+        scene.block.onRender = nil
+        print(String(format: "une image du bloc : %.2f ms de puce graphique avec les textes, %.2f sans", with, alone))
+        scene.trace(false, scale: k); scene.trace(true, scale: k); s.updateCompositing()
+        await wait(w, 0.3)
+
+        // La plongée : le texte s'efface, puis l'image seule.
+        s.trialReveal()
+        var seen: [(Double, Int)] = []
+        let began = CACurrentMediaTime()
+        while CACurrentMediaTime() - began < 0.6 {
+            await wait(w, 0.03)
+            seen.append((CACurrentMediaTime() - began, s.painter?.showing == true ? 1 : 0))
+            if seen.count == 3 { save("3-plongee-90ms") }
+            if seen.count == 10 { save("4-plongee-300ms") }
+        }
+        let gone = seen.first { $0.1 == 0 }?.0 ?? 9
+        expect(gone > 0.15 && gone < 0.35, String(format: "le texte a fini de s'effacer %.0f ms après la première image", gone * 1000))
+        expect(clear(s), "pendant la plongée, macOS ne reçoit toujours rien de la vue")
+        await wait(w, 2.5)
+        expect(scene.isHidden && clear(s), "on est entré : le bloc est parti, et toujours rien de la vue")
+        // L'image coupée, portée par la vidéo.
+        s.trialCut()
+        await wait(w, 1)
+        expect(s.pageShown == StagePageKey.cut && s.painter?.showing == true && clear(s), "l'image coupée : tracée, elle aussi (page \(s.pageShown))")
+        // L'échec, puis la fin.
+        s.trialFail("la Station ne répond pas")
+        await wait(w, 1.6)
+        expect(s.pageShown == 2 && scene.carries && clear(s), "un échec : dans l'image du bloc (page \(s.pageShown))")
+        save("5-echec")
+        let failed = stray(s, chrome)
+        expect(failed >= 0 && failed < 60, "et c'est la page entière (\(failed) octets)")
+        let quiet = frames
+        await wait(w, 1)
+        expect(frames - quiet < 4, "l'échec lu, plus rien ne se redessine (\(frames - quiet) images en une seconde)")
+        withExtendedLifetime((s, w)) {}
+
+        (s, chrome, scene, w) = open(picture)
+        s.trialReveal()
+        await wait(w, 2.5)
+        s.end()
+        await wait(w, 0.95)
+        expect(s.pageShown == 3 && scene.carries && clear(s), "la fin : « Session terminée » dans l'image du bloc (page \(s.pageShown))")
+        save("6-fin")
+        withExtendedLifetime((s, w)) {}
+        // La fin d'un emprunt, plein cadre sur la dernière image floue, contre la même page dessinée par SwiftUI, filtres compris.
+        (s, chrome, scene, w) = open(picture)
+        let bye = LendFarewell(title: "Nadia a repris l'ordinateur.", text: "Vos jeux sont fermés.", actions: [HomeAction(id: "a", title: "Fermer", kind: .primary) {}])
+        s.trialPage(.farewell(bye, picture))
+        let turned = CACurrentMediaTime()
+        while s.painter?.trialPieces.contains(where: { $0.frame.width > size.width * 0.9 }) != true, CACurrentMediaTime() - turned < 5 { await wait(w, 0.02) }
+        let delay = (CACurrentMediaTime() - turned) * 1000
+        expect(delay < 400, String(format: "une page plein cadre paraît en %.0f ms", delay))
+        await wait(w, 0.6)
+        save("8-emprunt")
+        let drawn = pixels()
+        func plain(_ name: String, _ v: some View) -> [UInt8] {
+            let r = ImageRenderer(content: v.environment(\.kn, KNPalette(dark: true, tint: s.host.crystal)).environment(\.colorScheme, .dark).frame(width: size.width, height: size.height))
+            r.scale = k
+            let pw = Int(size.width * k), ph = Int(size.height * k)
+            var b = [UInt8](repeating: 0, count: pw * ph * 4)
+            guard let i = r.cgImage else { return b }
+            b.withUnsafeMutableBytes { p in CGContext(data: p.baseAddress, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: pw * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.draw(i, in: CGRect(x: 0, y: 0, width: pw, height: ph)) }
+            if let dir { try? NSBitmapImageRep(cgImage: i).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("swiftui-\(name).png")) }
+            return b
+        }
+        func gap(_ a: [UInt8], _ b: [UInt8]) -> (mean: Double, far: Int) {
+            guard a.count == b.count, !a.isEmpty else { return (255, a.count) }
+            var sum = 0, far = 0
+            for i in stride(from: 0, to: a.count, by: 7) where i % 4 != 3 { let e = abs(Int(a[i]) - Int(b[i])); sum += e; if e > 24 { far += 1 } }
+            return (Double(sum) / Double(a.count / 7 * 3 / 4), far)
+        }
+        let told = gap(drawn, plain("emprunt", StageContent(page: .farewell(bye, picture), kind: .alone, tint: .spectre, overPicture: true)))
+        expect(told.mean < 1.5 && told.far < 4000, String(format: "la fin d'un emprunt : comme SwiftUI la dessine (écart moyen %.2f niveaux, %d loin)", told.mean, told.far))
+        withExtendedLifetime((s, w)) {}
+        // Aucune image gardée : le bloc seul.
+        (s, chrome, scene, w) = open(nil)
+        await wait(w, 1)
+        expect(s.pageShown == 1 && clear(s), "sans dernière image : les étapes aussi")
+        save("7-sans-image")
+        withExtendedLifetime((s, chrome, w)) {}
     }
 
     /// La souris et le clavier partent du fil principal : combien attendent-ils, statistiques ouvertes ?
@@ -481,7 +679,13 @@ final class Steps: @unchecked Sendable {
     }
 
     static func run() async {
-        let app = AppModel.shared
+        let app = AppModel.shared, env = ProcessInfo.processInfo.environment
+        let c = context(CGRect(x: 0, y: 0, width: 1600, height: 900))
+        for i in 0..<9 { c.setFillColor(CGColor(srgbRed: 0.1 + 0.08 * Double(i), green: 0.3, blue: 0.6 - 0.05 * Double(i), alpha: 1)); c.fill(CGRect(x: i * 240, y: 0, width: 240, height: 1200)) }
+        // `KYBERNOW_STAGE_IMAGE` : une dernière image, pour les captures ; `KYBERNOW_STAGE=1` : ce seul essai.
+        let given = env["KYBERNOW_STAGE_IMAGE"].flatMap { CGImageSourceCreateWithURL(URL(fileURLWithPath: $0) as CFURL, nil) }.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+        await Paint.stage(app, picture: given ?? c.makeImage()!)
+        if env["KYBERNOW_STAGE"] != nil { print(failures == 0 ? "Étapes : tout est juste." : "\(failures) ÉCHEC(S)"); exit(failures == 0 ? 0 : 1) }
         await Paint.whole(app)
         await Paint.delay(app)
         let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
@@ -566,6 +770,8 @@ setbuf(stdout, nil)
 MainActor.assumeIsolated {
     NSApplication.shared.setActivationPolicy(.prohibited)
     Theme.registerFonts()
+    // Hors des écrans, aucune cadence ne décide : tracé demandé.
+    UserDefaults.standard.register(defaults: ["surfacesPeintes": true])
     Task { @MainActor in await Paint.run() }
     NSApplication.shared.run()
 }

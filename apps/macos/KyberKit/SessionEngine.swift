@@ -547,7 +547,6 @@ public final class SessionEngine: @unchecked Sendable {
     /// Vue encore derrière le bloc de cristal : son rendu attend (`setCovered`).
     private weak var coveredView: StreamView?
     #if os(macOS)
-    private var overlays: [(surface: StreamView, pieces: [OverlayPiece])] = []
     private var fading: (fade: OverlayFade, view: StreamView)?
     #endif
     private var input: InputPipeline?
@@ -1579,15 +1578,6 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     #if os(macOS)
-    /// La barre, les panneaux et les avis de la session, tracés dans l'image de leur
-    /// vue (docs/surimpressions-mac.md) ; les autres écrans n'en ont pas.
-    public func setOverlays(_ all: [(surface: StreamView, pieces: [OverlayPiece])]) {
-        lock.lock()
-        overlays = all
-        let renderers = videos.map { ($0.value.renderer, overlays(for: streamScreens[$0.key])) }
-        lock.unlock()
-        for (renderer, pieces) in renderers { renderer.setOverlays(pieces) }
-    }
     /// L'image du bloc qui s'efface sur la vidéo de cette vue, au départ ; nil : fini.
     public func setFade(_ fade: OverlayFade?, on view: StreamView) {
         lock.lock()
@@ -1596,8 +1586,6 @@ public final class SessionEngine: @unchecked Sendable {
         lock.unlock()
         for (renderer, fade) in renderers { renderer.setFade(fade) }
     }
-    /// Sous `lock`.
-    private func overlays(for screen: Int?) -> [OverlayPiece] { overlays.filter { shows(screen, $0.surface) }.flatMap(\.pieces) }
     public static var overlaysWork: Bool { VideoRenderer.overlaysWork }
     #endif
 
@@ -1949,8 +1937,6 @@ public final class SessionEngine: @unchecked Sendable {
         if let upscale { pipeline.renderer.setUpscale(upscale, screen: screen) }
         if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
         #if os(macOS)
-        let mine = overlays(for: screen)
-        if !mine.isEmpty { pipeline.renderer.setOverlays(mine) }
         if let fading, shows(screen, fading.view) { pipeline.renderer.setFade(fading.fade) }
         #endif
         if primary {
