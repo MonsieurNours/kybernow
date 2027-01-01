@@ -23,22 +23,11 @@ final class AppModel: ObservableObject {
         case console(UUID)
         /// « Réglages de {nom} » d'une console.
         case consoleSettings(UUID)
-        /// Consoles : l'association d'une console (de l'accueil, de l'ajout), ou
-        /// l'ajout d'un compte sans console.
-        case consolePair(PairRequest)
         /// Comptes KyberNow (docs/comptes.md) : les comptes de cette Apple TV
         /// (Réglages de l'app › Comptes).
         case accounts
         /// L'accueil du premier lancement, en trois écrans (Welcome.swift, WelcomeViews.swift).
         case welcome
-    }
-
-    /// Ce qu'ouvre l'écran de l'association.
-    struct PairRequest: Equatable {
-        /// La console à associer ; nil : « Ajouter un compte ».
-        var hostID: String?
-        /// Ouverte depuis l'ajout : « Retour » y ramène (sinon l'accueil).
-        var fromAdd = false
     }
 
     /// L'app en cours (le magasin des consoles, partagé avec le Mac, ouvre
@@ -129,6 +118,8 @@ final class AppModel: ObservableObject {
     /// Écran où revient l'écran du code (accueil ou comptes).
     /// Les premiers pas : ajouter, rejoindre, un compte (Cristal/ParcoursTV.swift) ; et l'écran où ils ramènent.
     let journey = JourneyModel()
+    /// Associer une console, ses comptes, envoyer et recevoir.
+    lazy var consoles = ConsoleSheets(app: self)
     /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
     @Published var borrowPassword: BorrowedComputer?
     var journeyReturn: Screen = .home
@@ -199,10 +190,13 @@ final class AppModel: ObservableObject {
         // Un parcours se déroule à la place de l'accueil ; fermé, l'écran d'où il venait revient.
         journey.app = self
         journey.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
+        consoles.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         journey.$page.map { $0 == nil }.removeDuplicates().dropFirst().receive(on: DispatchQueue.main).sink { [weak self] gone in
             guard let self, gone, journey.page == nil else { return }
             let back = journeyReturn
             journeyReturn = .home
+            // Un ordinateur est là, ou une session commence : la bienvenue a fini son travail.
+            if welcome.showing, session != nil || !store.hosts.isEmpty || !borrowed.computers.isEmpty { return welcome.finish() }
             if back != .home, screen == .home, session == nil { screen = back }
         }.store(in: &bag)
         welcome.$showing
@@ -236,7 +230,7 @@ final class AppModel: ObservableObject {
         playstation.startSearching { [weak self] in
             guard let self else { return false }
             switch self.screen {
-            case .home, .consolePair: return true
+            case .home: return true
             default: return false
             }
         }
@@ -247,7 +241,8 @@ final class AppModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] target in
                 self?.playstation.pairing = nil
-                self?.screen = .consolePair(PairRequest(hostID: target.found?.hostID))
+                self?.consoles.start(target)
+                self?.screen = .home
             }
             .store(in: &bag)
 
@@ -370,8 +365,10 @@ final class AppModel: ObservableObject {
         case "app": screen = .appSettings
         // Consoles (avec `-demoPlayStation YES`) : `-screen consoleSettings|consolePair|consoleAccount|consoleMenu|consoleConnecting|consoleFirstFrames|consoleFailed`.
         case "consoleSettings": if let c = playstation.consoles.first { screen = .consoleSettings(c.id) }
-        case "consolePair": screen = .consolePair(PairRequest(hostID: playstation.consoles.first?.hostID))
-        case "consoleAccount": screen = .consolePair(PairRequest(hostID: "DEMO-LEA"))
+        case "consolePair":
+            if let c = playstation.consoles.first { consoles.start(PairTarget(console: c, live: playstation.live(c))) }
+            if let a = playstation.accounts.first { consoles.take(a) }
+        case "consoleAccount": consoles.start(.newAccount)
         case "consoleConnecting", "consoleFirstFrames", "consoleFailed":
             if let c = playstation.consoles.first {
                 let s = PlayStationSession(console: c, address: c.address, registered: "{}", settings: PlayStation.defaultSettings, layout: "{}", fullScreen: true,
@@ -534,7 +531,7 @@ final class AppModel: ObservableObject {
 
     /// Une fenêtre ou une question est ouverte devant l'accueil.
     var homeCovered: Bool {
-        journey.page != nil || friendSheet != nil || allTitles != nil || autoTest.panel != nil || accountMenu || removing != nil || signingOut != nil || welcome.away != nil || store.stationConfirm != nil || store.stationNotice != nil
+        journey.page != nil || TVConsolePages.shows(consoles) || friendSheet != nil || allTitles != nil || autoTest.panel != nil || accountMenu || removing != nil || signingOut != nil || welcome.away != nil || store.stationConfirm != nil || store.stationNotice != nil
     }
 
     /// « Jouer », « Réveiller et jouer », ou « Jouer » hors de chez soi.

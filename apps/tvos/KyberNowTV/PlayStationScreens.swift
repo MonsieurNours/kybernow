@@ -438,12 +438,15 @@ struct ConsoleSettingsView: View {
             Text(PSText.pairedWith(accounts)).font(Theme.sans(22)).foregroundStyle(Theme.text2).padding(.horizontal, 24).padding(.bottom, 8)
         }
         if !playstation.unpairedAccounts(hostID: c.hostID).isEmpty || accounts.isEmpty {
-            Button { app.screen = .consolePair(AppModel.PairRequest(hostID: c.hostID)) } label: {
+            Button { app.screen = .home; app.consoles.start(PairTarget(console: c, live: playstation.live(c))) } label: {
                 rowLabel(accounts.isEmpty ? PSText.pair : PSText.pairAnother, "")
             }
             .buttonStyle(GlassButton(radius: 18, scale: 1.03, fill: Color.white.opacity(0.04)))
             .focused($focus, equals: .row("pair"))
         }
+        Button { app.screen = .home; app.consoles.openAccounts(.send) } label: { rowLabel(gm("accounts.sendToADevice"), "") }
+            .buttonStyle(GlassButton(radius: 18, scale: 1.03, fill: Color.white.opacity(0.04)))
+            .focused($focus, equals: .row("send"))
         Button { confirmRemove = true } label: {
             rowLabel(PSTVText.removeConsole, "", color: Theme.dangerText)
         }

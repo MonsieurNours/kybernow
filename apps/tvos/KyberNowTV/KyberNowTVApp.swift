@@ -43,7 +43,7 @@ struct RootView: View {
 
     private var onConsole: Bool { if case .console = app.screen { true } else { false } }
     /// L'accueil ou la session : rien par-dessus eux.
-    private var staged: Bool { switch app.screen { case .home, .session, .accounts: true; default: false } }
+    private var staged: Bool { switch app.screen { case .home, .session, .accounts, .welcome: true; default: false } }
 
     var body: some View {
         ZStack {
@@ -52,7 +52,7 @@ struct RootView: View {
             if !onConsole { TVStageView(app: app) }
             Group {
             switch app.screen {
-            case .home, .session, .accounts: EmptyView()
+            case .home, .session, .accounts, .welcome: EmptyView()
             case let .settings(id):
                 TVComputerSettings(hostID: id, auto: app.autoTest)
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
@@ -73,12 +73,6 @@ struct RootView: View {
             case let .consoleSettings(id):
                 ConsoleSettingsView(consoleID: id)
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
-            case let .consolePair(request):
-                ConsolePairView(request: request)
-                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
-            case .welcome:
-                WelcomeTVView(welcome: app.welcome)
-                    .transition(.opacity)
             }
             }
             .background { if !staged { Theme.background.ignoresSafeArea() } }

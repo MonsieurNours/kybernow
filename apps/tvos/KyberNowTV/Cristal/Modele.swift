@@ -82,13 +82,15 @@ extension AppModel {
     func watch(_ host: Host) { watch(host.id) }
     /// `link` : l'ordinateur choisi, le seul à recevoir le code.
     func add(link: Candidate? = nil) {
-        leaveFor(.home)
+        leaveFor(welcome.showing ? .welcome : .home)
         if let link { journey.choose(link) } else { journey.add() }
     }
 
     /// Une session s'ouvre d'ailleurs (Top Shelf, lien) : rien ne reste ouvert devant ou dessous.
     func closeWindows() {
         if journey.page != nil { journey.close() }
+        consoles.closePair()
+        consoles.closeAccounts()
         allTitles = nil
         accountMenu = false
         (removing, signingOut) = (nil, nil)
@@ -100,7 +102,7 @@ extension AppModel {
         homePage = .home
     }
     func join(link: ShareJoinLink? = nil) {
-        leaveFor(.home)
+        leaveFor(welcome.showing ? .welcome : .home)
         journey.join(link)
     }
     /// Un parcours s'ouvre ; fini, on revient à cet écran.
@@ -242,8 +244,8 @@ extension HomeHero {
         let store = app.playstation, status = store.status(c), paired = store.paired.contains(c.id)
         self.init(id: c.id, name: c.name, system: c.model, state: status.text,
                   dot: status.online == true ? .on : status.online == nil ? .waiting : .off,
-                  detail: store.live(c)?.runningApp.map(Detail.line) ?? .none,
-                  scene: BlockScene(id: c.id, stele: true, tint: .rubis, alive: status.online != false, dark: dark))
+                  detail: store.live(c)?.runningApp.map { Detail.line(gm("common.isOpenOnTheConsole", ["j": $0])) } ?? .none,
+                  scene: BlockScene(id: c.id, stele: true, tint: .rubis, alive: status.online != false, dark: dark, picture: app.store.imagery.cgImage(c.id)))
         func main(_ title: String, icon: KN.Icon? = nil, enabled: Bool = true, _ run: @escaping () -> Void) -> HomeAction {
             HomeAction(id: "main", title: title, icon: icon, kind: .primary, enabled: enabled, run: run)
         }
@@ -259,12 +261,14 @@ extension HomeHero {
             case .searching: main(PSText.play, enabled: false) {}
             }
         }
-        actions = [first, HomeAction(id: "settings", title: String(localized: "Réglages")) { app.openSettings(c) }]
-        // Associée avec plusieurs comptes : celui de la partie.
+        actions = [first]
+        // Associée avec plusieurs comptes : celui de la partie ; un appui passe au suivant.
         let accounts = paired ? store.pairedAccounts(c) : []
-        if accounts.count > 1 {
-            players = accounts.map { a in Player(id: a.id, name: store.name(a), chosen: a.id == store.chosenAccount(c)?.id) { store.choose(a, for: c) } }
+        if accounts.count > 1, let now = store.chosenAccount(c) ?? accounts.first {
+            let next = accounts[((accounts.firstIndex { $0.id == now.id } ?? 0) + 1) % accounts.count]
+            actions.append(HomeAction(id: "psn", title: store.name(now), icon: .accounts) { store.choose(next, for: c) })
         }
+        actions.append(HomeAction(id: "settings", title: gm("common.consoleSettings")) { app.openSettings(c) })
     }
 }
 

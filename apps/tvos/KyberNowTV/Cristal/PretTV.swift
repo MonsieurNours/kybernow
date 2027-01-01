@@ -159,12 +159,15 @@ struct TVFarewell: View {
 /// La fenêtre ouverte devant l'accueil ou un parcours.
 enum TVFriendSheet: Identifiable {
     case link(LendInvite), account, invitation(InviteAddModel), password(BorrowedComputer)
+    /// Les comptes et les consoles d'un autre appareil (ConsolesTV.swift).
+    case receive
     var id: String {
         switch self {
         case let .link(i): "lien \(i.id)"
         case .account: "compte"
         case let .invitation(m): "invitation \(ObjectIdentifier(m).hashValue)"
         case let .password(c): "motdepasse \(c.id)"
+        case .receive: "recevoir"
         }
     }
 }
@@ -172,11 +175,13 @@ enum TVFriendSheet: Identifiable {
 extension AppModel {
     var friendSheet: TVFriendSheet? {
         if let c = borrowPassword { return .password(c) }
+        if consoles.accounts == .receive { return .receive }
         if let i = journey.lent { return .link(i) }
         if let m = journey.invite { return .invitation(m) }
         return journey.lentAccount ? .account : nil
     }
     func closeFriendSheet() {
+        if consoles.accounts == .receive { consoles.closeAccounts() }
         borrowPassword = nil
         journey.lent = nil
         journey.lentAccount = false
@@ -199,19 +204,24 @@ struct TVFriendSheets: View {
         case .account: AccountSheet(app: app, found: found)
         case let .invitation(m): InvitationSheet(app: app, invite: m)
         case let .password(c): PasswordSheet(app: app, computer: c)
+        case .receive: TVReceiveSheet(model: app.consoles)
         }
     }
 }
 
 /// Une fenêtre : l'accueil s'assombrit, le focus reste dedans, Retour annule.
-private struct TVDialog<Content: View>: View {
+struct TVDialog<Content: View>: View {
+    enum Look { case normal, wide }
     let first: String
+    var look = Look.normal
     /// Ce que la fenêtre demande, quand cela change tout seul.
     var target = ""
     let cancel: () -> Void
     @ViewBuilder let content: (FocusState<String?>.Binding) -> Content
     @FocusState private var focus: String?
     @State private var tv = TVFocus()
+    /// Le dernier champ : le clavier fermé, tvOS rend le focus d'une fenêtre à son élément d'office, donc à lui.
+    @State private var held: String?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -220,17 +230,18 @@ private struct TVDialog<Content: View>: View {
         ZStack {
             KN.color(0x05070A, 0.62)
             VStack(alignment: .leading, spacing: 0) { content($focus) }
-                .frame(width: 798 * u, alignment: .leading)
-                .padding(EdgeInsets(top: 48 * u, leading: 51 * u, bottom: 49 * u, trailing: 51 * u))
+                .frame(width: (look == .wide ? 880 : 798) * u, alignment: .leading)
+                .padding(look == .wide ? EdgeInsets(top: 76 * u, leading: 180 * u, bottom: 70 * u, trailing: 180 * u) : EdgeInsets(top: 48 * u, leading: 51 * u, bottom: 48 * u, trailing: 51 * u))
                 .background { r.fill(kn.surface).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }.shadow(color: .black.opacity(0.5), radius: 40 * u, y: 24 * u) }
         }
         .frame(width: 1920, height: 1080)
         .environment(\.knTextShadowOff, true)
         .environment(\.tvFocus, tv)
-        .defaultFocus($focus, first)
+        .defaultFocus($focus, held ?? first)
+        .onChange(of: focus) { _, now in if let now { held = now } }
         .tvKeepsFocus($focus, first)
         .onExitCommand(perform: cancel)
-        .onChange(of: first + target) { _, _ in tv.settles() }
+        .onChange(of: first + target) { _, _ in held = nil; tv.settles() }
         .onAppear {
             tv.settles()
             #if DEBUG
@@ -281,13 +292,12 @@ private struct TVDialogField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            KNText(label, .custom(26.25, weight: 600), maxLines: 1).frame(height: 44.5 * u, alignment: .topLeading).accessibilityHidden(true)
+            KNText(label, .custom(26.25, weight: 600), maxLines: 1).frame(height: 47 * u, alignment: .topLeading).accessibilityHidden(true)
             HStack(spacing: 0) {
                 TVField(prompt: prompt, text: $text, id: id, focus: focus, width: width - (secret ? Self.eye : 0), height: 69, size: 26.25, mono: mono, secure: secret && !shown, bad: bad, side: 21, shell: width, submit: submit)
                     .accessibilityLabel(Text(verbatim: label))
                 if secret { TVItem(title: start(shown ? "common.hide" : "common.show"), id: id + "-voir", focus: focus, look: .bar) { shown.toggle() }.frame(width: Self.eye * u) }
             }
-            .focusSection()
         }
     }
 }

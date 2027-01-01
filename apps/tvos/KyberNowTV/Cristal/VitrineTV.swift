@@ -62,6 +62,7 @@ enum TVVitrine {
         (app.vitrineSession, app.vitrineSettings, app.vitrineCover) = (nil, nil, nil)
         app.vitrineHeader = ["join", "ecran"]
         app.homePage = .home
+        if app.welcome.showing { app.welcome.finish() }
         (app.screen, app.accountsManaging) = (.home, nil)
         app.closeFriendSheet()
         app.borrowed.computers.forEach(app.borrowed.remove)
@@ -130,6 +131,24 @@ enum TVVitrine {
                 return wait
             }
             return VitrinePret.home(mac, app, d) ? 1200 : nil
+        }
+        if ["bienvenue.tele.b1", "bienvenue.tele.b2", "bienvenue.tele.b3"].contains(id) {
+            app.accounts.setDemo(name: "", email: "")
+            app.welcome.show(page: id.hasSuffix("b1") ? .intro : id.hasSuffix("b3") ? .computer : .account)
+            return 1200
+        }
+        if id == "console.tele" || id == "console.telerecevoir" {
+            let ids = app.playstation.demoPose(names: [(french ? "PS5 du salon" : "Living room PS5", "PS5"), (french ? "PS4 de la chambre" : "Bedroom PS4", "PS4")], accounts: ["Camille_K", "Leo-du-salon"],
+                                               game: french ? "Nuit boréale" : "Northern Night", paired: [true, true], standby: false, gone: false, away: nil)
+            if let p = d.image("jeu2.webp") { app.store.imagery.demoSet(p, for: Host.console(ids[0]), source: .lastSession, thumbnail: d.image("v-jeu2.webp")) }
+            app.vitrineTile = nil
+            app.selected = ids[0]
+            if id.hasSuffix("recevoir") {
+                app.consoles.handoff.demoPose(code: "482913")
+                app.consoles.until = Date().addingTimeInterval(299.9)
+                app.consoles.accounts = .receive
+            }
+            return 1200
         }
         if id == "compte.tele.g1" {
             app.accounts.setDemo(name: "Camille", email: french ? "camille@exemple.org" : "camille@example.org")

@@ -345,11 +345,7 @@ final class JourneyModel: ObservableObject {
             guard let console, let app else { return error = words("address.nothingAnswersAtThisAddress") }
             app.playstation.remember(address: host, found: console)
             close()
-            #if os(tvOS)
-            app.screen = .consolePair(AppModel.PairRequest(hostID: console.hostID, fromAdd: true))
-            #else
             app.playstation.pairing = app.playstation.console(hostID: console.hostID).map { PairTarget(console: $0, live: console) } ?? PairTarget(found: console)
-            #endif
         }
     }
 
@@ -409,6 +405,17 @@ final class JourneyModel: ObservableObject {
         // L'ordinateur a dit oui à cet appareil, qui attendait.
         if byCode { UISounds.shared.play(.key) }
     }
+
+    #if os(tvOS)
+    /// Ajouté sans rien demander : ses accès sont venus d'iCloud.
+    func addedElsewhere(_ id: UUID) {
+        guard let app, let host = app.store.host(id) else { return }
+        app.selectedID = id
+        app.paired(host)
+        (added, name) = (id, host.name)
+        go(.added)
+    }
+    #endif
 
     /// « Se connecter », juste après l'ajout.
     func connectAdded() {

@@ -106,6 +106,7 @@ struct TVOption: View {
     let text: String
     var waiting = false
     var height: CGFloat = 112
+    var trailing = KN.Icon.suite
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -123,7 +124,7 @@ struct TVOption: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                KNIcon(.suite, side: KNIcon.side(for: 22) * u, color: soft)
+                KNIcon(trailing, side: KNIcon.side(for: 22) * u, color: soft)
             }
             .padding(.leading, 28 * u).padding(.trailing, 32 * u)
             .frame(minHeight: height * u)
@@ -282,6 +283,8 @@ struct TVActions: View {
             ForEach(actions) { TVActionItem(item: $0, focus: focus) }
         }
         .padding(.top, top * u)
+        // Sur toute la largeur : on y descend aussi d'un champ à droite.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
     }
 }

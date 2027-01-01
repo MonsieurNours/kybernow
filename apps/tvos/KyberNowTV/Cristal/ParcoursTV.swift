@@ -143,11 +143,23 @@ struct TVJourneyView: View {
         let near = newcomers
         return VStack(alignment: .leading, spacing: 0) {
             TVHeadline(t("add.addAComputer"))
+            if !synced.isEmpty { fromMac }
             if near.isEmpty { TVWaiting(t("add.searchingThisNetwork")).padding(.top, 34 * u) } else { around(near) }
             KNText(t("add.notInTheList"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1).padding(.top, 30 * u).padding(.bottom, 14 * u)
             others
         }
         .onChange(of: near.map(\.id), initial: true) { _, ids in gate.show(["liste"] + ids) }
+    }
+
+    /// Ceux du Mac, par iCloud, quand ils n'arrivent pas tout seuls : leurs accès les suivent, rien à taper.
+    private var synced: [CloudHost] { app.store.demo ? [] : app.cloud.hosts.filter { app.store.host($0.id) == nil && app.store.same($0.consoleFingerprint) == nil } }
+    private var fromMac: some View {
+        VStack(spacing: 14 * u) {
+            ForEach(synced.prefix(2)) { c in
+                TVOption(id: "mac-\(c.id)", focus: $focus, icon: .devices, title: c.name, text: String(localized: "Depuis votre Mac"), height: 102) { gate.run { if app.addFromCloud(c) { model.addedElsewhere(c.id) } } }
+            }
+        }
+        .padding(.top, 34 * u).focusSection()
     }
 
     /// Ceux qu'on voit sur ce réseau.
@@ -168,7 +180,7 @@ struct TVJourneyView: View {
             if !Available.everything {
                 // Pas dans les maquettes de la télé, et déjà dans l'app : le compte d'un ami, une console.
                 TVOption(id: "ami", focus: $focus, icon: .lend, title: LendText.withFriendAccount, text: t("add.someoneIsSharingOrLending"), height: 102) { model.borrow(nil) }
-                TVOption(id: "console", focus: $focus, icon: .pad, title: t("add.addAPlaystationConsole"), text: "PS5, PS4", height: 102) { model.close(); app.screen = .consolePair(.init(fromAdd: true)) }
+                TVOption(id: "console", focus: $focus, icon: .pad, title: t("add.addAPlaystationConsole"), text: "PS5, PS4", height: 102) { model.close(); app.consoles.openAccounts() }
             }
         }
         .focusSection()
@@ -216,6 +228,9 @@ struct TVCodeTiles: View {
     var label: String?
     let code: String
     var size: CGFloat = 64
+    var gap: CGFloat = 9
+    /// Le bord des cases ; nil : celui du thème.
+    var edge: Color?
     /// Là où l'on écrit : la case suivante, et si le code n'est pas bon.
     var typed: (next: Int, bad: Bool)?
     @Environment(\.kn) private var kn
@@ -223,13 +238,13 @@ struct TVCodeTiles: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18 * u) {
             if let label { KNText(label, .body(26), color: kn.muted, maxLines: 1) }
-            HStack(spacing: 9 * u) {
+            HStack(spacing: gap * u) {
                 ForEach(Array(code.enumerated()), id: \.offset) { i, c in
                     if c == " " { Color.clear.frame(width: size * 0.3 * u, height: 1) } else {
                         let r = RoundedRectangle(cornerRadius: 6 * u, style: .circular), here = typed.map { $0.next == i } ?? false
                         KNText(c == "·" ? "" : String(c), .custom(size, weight: 500, leading: 1, mono: true), maxLines: 1)
                             .frame(width: 1.42 * size * u, height: 1.86 * size * u)
-                            .background { r.fill(typed == nil ? kn.relief : kn.band).overlay { r.strokeBorder(typed?.bad == true ? kn.bad : here ? kn.accent : kn.lineStrong, lineWidth: typed?.bad == true ? 1.5 : here ? 2 : 1) } }
+                            .background { r.fill(typed == nil ? kn.relief : kn.band).overlay { r.strokeBorder(typed?.bad == true ? kn.bad : here ? kn.accent : edge ?? kn.lineStrong, lineWidth: typed?.bad == true ? 1.5 : here ? 2 : 1) } }
                     }
                 }
             }
@@ -315,10 +330,12 @@ struct TVQRCard: View {
     let link: String?
     var side: CGFloat = 520
     let label: String
+    /// Posé sur l'écran, avec son ombre ; faux : dans une carte.
+    var lifted = true
     @State private var image: CGImage?
     @Environment(\.knUnit) private var u
     var body: some View {
-        RoundedRectangle(cornerRadius: 22 * u, style: .circular).fill(.white).shadow(color: .black.opacity(0.5), radius: 25 * u, y: 24 * u)
+        RoundedRectangle(cornerRadius: 22 * u, style: .circular).fill(.white).shadow(color: .black.opacity(lifted ? 0.5 : 0), radius: 25 * u, y: 24 * u)
             .overlay {
                 if let image { Image(decorative: SessionQR.bare(image), scale: 1).interpolation(.none).resizable().padding(side * 0.06 * u) }
                 else { ProgressView() }
@@ -412,31 +429,7 @@ private struct TVJoin: View {
         .onChange(of: share.code) { old, new in if new.count > old.count, digits.count == 6 { focus = "ok" } }
     }
 
-    private var pad: some View {
-        let keys = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "<"]]
-        return VStack(spacing: 12 * u) {
-            ForEach(keys, id: \.self) { row in
-                HStack(spacing: 12 * u) {
-                    ForEach(row, id: \.self) { k in
-                        if k.isEmpty { Color.clear.frame(width: 165.3 * u, height: 82 * u) } else { key(k) }
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: t("join.sixDigitCode")))
-    }
-
-    private func key(_ k: String) -> some View {
-        TVPress(id: "c\(k)", focus: $focus, action: { type(k) }) { on in
-            let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular), ink = on ? KN.color(0x05070A) : kn.text
-            Group {
-                if k == "<" { KNIcon(.retour, side: KNIcon.side(for: 30) * u, color: ink) } else { KNText(k, .custom(34, weight: 600, leading: 1.08), color: ink, maxLines: 1) }
-            }
-            .frame(width: 165.3 * u, height: 82 * u)
-            .background { if on { r.fill(KN.color(0xE3EDF0)) } else { r.strokeBorder(kn.lineStrong, lineWidth: 2 * u) } }
-        }
-        .accessibilityLabel(Text(verbatim: k == "<" ? t("common.delete") : k))
-    }
+    private var pad: some View { TVDigitKeys(focus: $focus, type: type) }
 
     private func type(_ k: String) {
         guard !share.busy else { return }
