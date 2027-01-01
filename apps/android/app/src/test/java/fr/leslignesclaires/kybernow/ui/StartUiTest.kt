@@ -21,6 +21,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import fr.leslignesclaires.kybernow.core.AccessRequest
@@ -409,6 +411,43 @@ class StartUiTest {
         live.value = PadLive(1, emptySet(), PadAxes(0, 0, 0, 0, 32767, 0, 0, -1))
         rule.waitForIdle()
         rule.onNodeWithText("4 touches essayées sur 17").assertExists()
+    }
+
+    /** Au téléphone : la proposition prend la page, Retour la rend à la liste, la mesure et la barre suivent. */
+    @Test fun gamepads_aStickIsFixed() {
+        val asked = mutableListOf<String>()
+        var bits = 1
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(object : fr.leslignesclaires.kybernow.ui.gamepads.StickDesk {
+            override fun open(slot: Int) {}
+            override fun close() {}
+            override fun tick(a: PadAxes) = fr.leslignesclaires.kybernow.model.StickShown(bits)
+            override fun measure(right: Boolean) { asked += "mesure" }
+            override fun adjust(right: Boolean?) {}
+            override fun cancel() { asked += "annule" }
+            override fun set(slot: Int, right: Boolean, zone: Int) { asked += "$zone"; bits = zone shl 16 }
+            override fun corrected(slot: Int, a: PadAxes) = a
+            override fun onePad(slot: Int) = false
+        })
+        fun tick() { flow.tick(PadAxes.REST); rule.waitForIdle() }
+        show { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}, sticks = flow) }
+        tick()
+        rule.onNodeWithText("Le stick gauche bouge tout seul.", substring = true).assertExists()
+        tap("Manettes")
+        rule.onNodeWithText("Régler les sticks").assertExists()
+        // Il revient au centre, puis se pose de nouveau de travers : la proposition revient.
+        bits = 0; tick(); bits = 1; tick()
+        rule.onNodeWithText("Corriger ce stick").performScrollTo().performClick()
+        rule.onNodeWithText("Lâchez les sticks", substring = true).assertExists()
+        assertEquals(listOf("mesure"), asked)
+        bits = 2 shl 2 or 0x80 or (18 shl 16); tick(); bits = 18 shl 16; tick()
+        rule.onNodeWithText("Le stick gauche est corrigé", substring = true).assertExists()
+        rule.onNodeWithText("Vaut pour toutes vos Manette de Léa sur ce téléphone.", substring = true).assertExists()
+        said("Taille du cercle").performScrollTo().performTouchInput { click(centerRight) }
+        rule.waitForIdle()
+        assertEquals("40", asked.last())
+        rule.onNodeWithText("Remettre comme avant").performScrollTo().performClick()
+        assertEquals("0", asked.last())
+        rule.onNodeWithText("Essayer toutes les touches").assertExists()
     }
 
     @Test fun gamepads_none() {

@@ -167,13 +167,16 @@ fun GamepadsContent(pads: List<Gamepad>, last: () -> PadLive?, test: (Int, Int) 
     val mine = { pad?.let { of(it.deviceId) } }
     // Choisie en arrivant : une autre qui bouge ne prend pas sa place, surtout pas au milieu d'une mesure.
     LaunchedEffect(pad?.deviceId) { if (pad != null) chosen = pad.deviceId }
-    BackHandler { if (tries) tries = false else if (sticks.step != StickStep.LIST) sticks.leave() else onBack() }
-    if (pad != null && form == Form.Tv) Following(sticks, pad.slot, mine)
+    // À la main, un stick qui bouge tout seul prend la page ; Retour la rend à la liste.
+    val alone = form != Form.Tv && sticks.step == StickStep.LIST && sticks.shown.drifts != null && !sticks.later
+    BackHandler { if (tries) tries = false else if (sticks.step != StickStep.LIST) sticks.leave() else if (alone) sticks.later = true else onBack() }
+    if (pad != null) Following(sticks, pad.slot, mine)
     LaunchedEffect(pad == null) { if (pad == null) tries = false }
     Box(Modifier.fillMaxSize().drawBehind { drawRect(p.background) }.then(if (form == Form.Tv) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
         when {
             pad == null -> Nothing(form, onBack)
             tries -> Trying(pad, form, mine) { tries = false }
+            form != Form.Tv && (alone || sticks.step != StickStep.LIST) -> StickHand(sticks, pad, { if (alone) sticks.later = true else sticks.leave() }) { tries = true }
             sticks.step == StickStep.MEASURE -> MeasuringTv(sticks)
             sticks.step == StickStep.ADJUST -> AdjustingTv(sticks, pad.name)
             else -> Pads(pads, pad, form, mine, test, onBack, { chosen = it.deviceId }, sticks) { tries = true }
@@ -250,6 +253,7 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
                 Box(Modifier.heightIn(min = 48.dp).padding(top = 10.dp)) { status(Modifier) }
                 FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     KButton(g("tryEveryButton"), tryIt, kind = Kind.Primary)
+                    if (pad.slot >= 0) KButton(t.games("stickFix.adjustTheSticks"), sticks::adjust)
                     if (pad.motors > 0) KButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(stringResource(if (pad.rumbles) R.string.gamepads_no_access else R.string.gamepads_no_rumble), KnStyle.body(15f), color = p.muted)
                 }
             }

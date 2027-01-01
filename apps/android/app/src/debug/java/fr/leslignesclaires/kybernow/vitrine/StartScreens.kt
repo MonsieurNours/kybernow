@@ -140,11 +140,13 @@ internal fun startScreens() = with(VitrineScreens) {
     }
 
     // Les manettes, à la télé
-    fun pads(id: String, list: List<Gamepad>, chosen: Int = 1, trying: Boolean = false, sticks: (StickFlow.() -> Unit)? = null) = add("manettes.$id") { s, _ ->
+    // À la télé ou au téléphone : la même page, les mêmes états.
+    fun pads(id: String, list: List<Gamepad>, chosen: Int = 1, trying: Boolean = false, hand: Boolean = false, sticks: (StickFlow.() -> Unit)? = null) = add(if (hand) "tvset.tel.manettes" + id else "manettes.$id") { s, _ ->
         val flow = remember { StickFlow(null).apply { sticks?.invoke(this) } }
         // Les noms des maquettes, dans leur langue.
         val named = list.map { it.copy(name = it.name.split('|')[if (s.lang == "fr") 0 else 1]) }
-        TvUnits(s.width) { CristalTheme(appearance = s.appearance, alwaysDark = true) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(named, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } } }
+        if (hand) CristalTheme(appearance = s.appearance) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(named, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } }
+        else TvUnits(s.width) { CristalTheme(appearance = s.appearance, alwaysDark = true) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(named, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } } }
     }
     fun pad(i: Int, name: String, sony: Boolean, link: PadLink, battery: Int, slot: Int) = Gamepad(i, "$i", name, if (sony) 0x054C else 0x045E, 0, 2, battery, slot, false, link = link)
     val two = listOf(pad(1, "DualSense de Camille|Camille’s DualSense", true, PadLink.USB, 82, 0), pad(2, "Manette Xbox|Xbox controller", false, PadLink.WIRELESS, 47, 1))
@@ -163,4 +165,11 @@ internal fun startScreens() = with(VitrineScreens) {
     pads("grandi", two) { rest(0.14f, -0.075f, calm = true); bits = 22 shl 16; grew = true; step = StickStep.ADJUST }
     pads("sain", two) { rest(0.01f, 0.01f); choice = true; step = StickStep.ADJUST }
     pads("usee", two) { rest(0.47f, -0.16f); worn = true; step = StickStep.ADJUST }
+    pads("", two, hand = true)
+    pads(".derive", two, hand = true) { rest(0.14f, -0.075f); bits = 1 }
+    pads(".mesure", two, hand = true) { rest(0.14f, -0.075f); bits = 1 shl 2 or (124 shl 8); step = StickStep.MEASURE }
+    pads(".tenu", two, hand = true) { rest(0.3f, 0.22f); bits = 1 shl 2; held = true; step = StickStep.MEASURE }
+    pads(".corrige", two, hand = true) { rest(0.14f, -0.075f, calm = true); bits = 18 shl 16; step = StickStep.ADJUST }
+    pads(".sain", two, hand = true) { rest(0.01f, 0.01f); choice = true; step = StickStep.ADJUST }
+    pads(".usee", two, hand = true) { rest(0.47f, -0.16f); worn = true; step = StickStep.ADJUST }
 }
