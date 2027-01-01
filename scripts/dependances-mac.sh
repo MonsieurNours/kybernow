@@ -3,7 +3,9 @@
 # il a été construit (Homebrew, /usr/local, un dossier personnel) :
 #   - une dépendance : sur un autre Mac, le fichier manquerait ;
 #   - une identité ou un dossier de recherche : le chemin, avec le nom du compte,
-#     partirait dans l'app publiée.
+#     partirait dans l'app publiée ;
+#   - le dossier personnel de ce poste, n'importe où dans un fichier (messages d'erreur du
+#     code compilé) : scripts/chemins-neutres.py le masque avant la signature.
 #     scripts/dependances-mac.sh <app ou dossier> …
 # Un otool pour tous les fichiers, un autre pour leurs dossiers de recherche.
 set -euo pipefail
@@ -29,6 +31,9 @@ PATHS="$(xargs -0 otool -l < "$LIST" 2>/dev/null | awk '
     /cmd LC_RPATH/ { wait = 1; next }
     wait && /^ +path / { wait = 0; r = $0; sub(/^ +path /, "", r); sub(/ \(offset.*$/, "", r); if (r ~ /^\/(opt|usr\/local|Users|private|Volumes|tmp)\//) print "  " base " cherche ses bibliothèques dans " r }' | sort -u)"
 FOUND="$(printf '%s\n%s\n' "$FOUND" "$PATHS" | sed '/^$/d')"
+# N'importe quel fichier, programme ou non (le module web aussi). `grep -rl` : un seul programme.
+NAMED="$(LC_ALL=C /usr/bin/grep -rlF "$HOME/" "$@" 2>/dev/null | sed 's|.*/||; s|^|  |; s|$| nomme le dossier personnel de ce poste|' | sort -u || true)"
+FOUND="$(printf '%s\n%s\n' "$FOUND" "$NAMED" | sed '/^$/d')"
 if [ -n "$FOUND" ]; then
     echo "error: chemin du poste de construction dans ce qui sera publié :" >&2
     echo "$FOUND" >&2

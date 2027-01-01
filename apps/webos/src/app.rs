@@ -3176,14 +3176,20 @@ impl App {
         self.screen == Screen::Home && self.store.selected.as_deref() == Some(host) && self.session.is_none()
     }
 
+    /// Le code attend la réponse d'un autre ordinateur que celui qui vient d'accepter : une demande d'avant a abouti trop tard.
+    pub fn asks_another(&self, host: &Host) -> bool {
+        let asked = self.add.verified.as_ref().map(|v| &v.0).or(self.add.only.as_ref());
+        self.add.step == AddStep::Code && !self.add.declined && asked.is_some_and(|a| *a != host.address)
+    }
+
     /// Admin a accepté le code. Encore sur la page qui l'attend : l'ordinateur est ajouté, et la page le dit. Partis ailleurs
     /// entre-temps : il est gardé, un mot le dit, et rien ne change d'écran.
     pub fn pair_accepted(&mut self, host: Host) {
-        let name = host.name.clone();
+        let (name, other) = (host.name.clone(), self.asks_another(&host));
         let id = self.store.put_known(host);
         // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
         self.after_pairing(&id);
-        if self.screen == Screen::Add && self.session.is_none() && matches!(self.add.step, AddStep::Code | AddStep::Verify { .. }) {
+        if !other && self.screen == Screen::Add && self.session.is_none() && matches!(self.add.step, AddStep::Code | AddStep::Verify { .. }) {
             self.store.selected = Some(id.clone());
             self.add.step = AddStep::Added(id);
             self.go(Screen::Add);
@@ -4932,6 +4938,14 @@ mod tests {
         (app.screen, app.add.step) = (Screen::Add, AddStep::Code);
         app.pair_accepted(new("neuf"));
         assert!(app.screen == Screen::Add && matches!(app.add.step, AddStep::Added(_)) && app.store.selected.is_some());
+        // Un autre a été demandé depuis : sa demande continue, et la page ne dit pas que le premier est celui-là.
+        let mut two = App::new(Store::default());
+        (two.screen, two.add.step, two.add.only) = (Screen::Add, AddStep::Code, Some("192.0.2.61".into()));
+        assert!(two.asks_another(&new("neuf")));
+        two.pair_accepted(new("neuf"));
+        assert!(two.add.step == AddStep::Code && two.store.hosts.len() == 1 && two.store.selected.is_none());
+        two.add.only = Some("192.0.2.60".into());
+        assert!(!two.asks_another(&new("neuf")));
         // « Regarder » : seulement si l'accueil montre encore cet ordinateur.
         let id = app.store.selected.clone().unwrap();
         for (screen, opens) in [(Screen::Home, true), (Screen::Settings, false)] {

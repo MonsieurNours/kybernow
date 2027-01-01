@@ -448,6 +448,8 @@ pub struct Ui {
     planned_at: f64,
     /// Les titres montrés, dans l'ordre, et depuis quand : un appui parti avant n'en ouvre aucun.
     titles_seen: (Vec<String>, f64),
+    /// De même pour ce que montre « Tout voir » : l'origine et la recherche changent ce qui est sous le doigt.
+    all_seen: (Vec<String>, f64),
     /// Le titre que l'on ouvre.
     title: Option<String>,
     /// Le nom de ce que l'on joint, quand ce n'est pas l'ordinateur montré.
@@ -569,6 +571,7 @@ impl Ui {
             planned: None,
             planned_at: 0.0,
             titles_seen: (Vec::new(), f64::NEG_INFINITY),
+            all_seen: (Vec::new(), f64::NEG_INFINITY),
             title: None,
             called: None,
             steps: Steps::new(Route::Computer, false),
@@ -1158,10 +1161,12 @@ impl Ui {
             if self.is_open(Kind::All) { self.close(Kind::All) }
         }
         if l != self.titles_seen.0 { self.titles_seen = (l, self.now) }
+        let all: Vec<String> = if self.is_open(Kind::All) { self.wanted().iter().map(|e| e.title.id.clone()).collect() } else { Vec::new() };
+        if all != self.all_seen.0 { self.all_seen = (all, self.now) }
     }
     /// Trop tôt pour avoir visé un titre : la liste, ou la fenêtre « Tout voir », vient d'arriver ou de changer.
     fn titles_fresh(&self) -> bool {
-        let all = self.layers.iter().find(|l| l.kind == Kind::All && l.closing.is_none()).map_or(f64::NEG_INFINITY, |l| l.since);
+        let all = self.layers.iter().find(|l| l.kind == Kind::All && l.closing.is_none()).map_or(f64::NEG_INFINITY, |l| l.since.max(self.all_seen.1));
         self.now < self.titles_seen.1.max(all) + parcours::GUARD
     }
 
@@ -1354,7 +1359,7 @@ impl Ui {
             "connecter" => self.connect(None),
             "annuler" => self.cancel(),
             "accueil" => { self.mode = Mode::Home; self.entered = Some(self.now); self.settle() }
-            "titre" if self.titles_fresh() => {}
+            "titre" | "favori" if self.titles_fresh() => {}
             "titre" => { self.taken = cover_of(win, on); self.connect(Some(value.into())) }
             "favori" => self.favourite(value),
             "tout" => self.open_all(),
@@ -1587,7 +1592,7 @@ impl Ui {
                 let n = win.hovered();
                 let a = win.act(n);
                 let id = a.and_then(|(a, v)| if a == "titre" { Some(v) } else { v.strip_prefix("ti-").map(String::from) });
-                if let Some(t) = id { self.favourite(&t) }
+                if let Some(t) = id.filter(|_| !self.titles_fresh()) { self.favourite(&t) }
             }
             Event::Wheel { x, y, dx, dy } => {
                 (self.pressed, self.held) = (None, None);

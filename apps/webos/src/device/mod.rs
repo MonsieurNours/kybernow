@@ -358,7 +358,10 @@ pub fn run(args: &[String]) {
         let mut said = front.sounds();
         if std::mem::take(&mut app.clap) { said.push("clap") }
         // Rien ne dit qu'un téléviseur accepte deux sorties : dès la connexion, la sienne est à la session.
-        interface.around(Around { on: app.store.app.sounds, session: app.session.is_some(), microphone: false, taken: app.session.is_some() });
+        // À la fin, elle revient quand la session l'a vraiment rendue.
+        let phase = app.session.as_ref().map(|s| &s.phase);
+        let taken = media::sounding() || phase.is_some_and(|p| !matches!(p, Phase::Ending | Phase::Ended { .. }));
+        interface.around(Around { on: app.store.app.sounds, session: matches!(phase, Some(Phase::Streaming | Phase::Reconnecting { .. })), microphone: false, taken });
         said.into_iter().for_each(|s| interface.say(s));
         // Animations : l'arrivée en session, les capsules, les vibrations d'essai. La session d'un ordinateur a ses commandes de
         // la 0.90 : elles disent elles-mêmes quand il leur faut une autre image, et rien ne se relit tant que rien ne change.
@@ -1186,8 +1189,11 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
         }
         Event::PairAccepted(host) => {
-            for c in pairing.drain(..) {
-                c.store(true, Ordering::Relaxed);
+            // Un autre ordinateur a été demandé depuis : sa demande continue.
+            if !app.asks_another(&host) {
+                for c in pairing.drain(..) {
+                    c.store(true, Ordering::Relaxed);
+                }
             }
             app.pair_accepted(host);
         }

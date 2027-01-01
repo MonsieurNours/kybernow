@@ -746,6 +746,17 @@ fn une_reponse_tardive_ne_change_pas_d_ecran() {
     let h = crate::model::Host { id: "neuf".into(), address: "192.0.2.60".into(), fingerprint: Some("CC:03".into()), ..crate::app::tests::host() };
     t.app.pair_accepted(h);
     assert!(t.app.screen == Screen::Settings && t.app.store.hosts.len() == n + 1 && t.app.store.selected.as_deref() != Some("neuf"));
+    // A accepté trop tard, alors que l'on attend B : gardé, et la page attend toujours B. Au premier réglage d'un boîtier aussi.
+    for setup in [false, true] {
+        let mut t = Test::new(Layout::Tv);
+        t.app.setup.active = setup;
+        (t.app.screen, t.app.add.step, t.app.add.only) = (Screen::Add, crate::app::AddStep::Code, Some("192.0.2.61".into()));
+        let h = crate::model::Host { id: "neuf".into(), address: "192.0.2.60".into(), fingerprint: Some("CC:03".into()), ..crate::app::tests::host() };
+        let (n, selected) = (t.app.store.hosts.len(), t.app.store.selected.clone());
+        assert!(t.app.asks_another(&h));
+        t.app.pair_accepted(h);
+        assert!(t.app.add.step == crate::app::AddStep::Code && t.app.store.hosts.len() == n + 1 && t.app.store.selected == selected, "réglage : {setup}");
+    }
     // « Regarder », puis une autre page : la réponse n'ouvre pas de session.
     t.app.watch_pending = Some("a".into());
     assert!(!t.app.watch_answered("a") && t.app.watch_pending.is_none());
