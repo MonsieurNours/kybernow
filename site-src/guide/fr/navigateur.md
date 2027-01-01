@@ -36,7 +36,7 @@ Vous pouvez ouvrir votre ordinateur dans un navigateur, où que vous soyez, avec
 1. **Chez vous, une fois** : dans Admin, ouvrez « Sécurité », les clés d'« Admin à distance », puis « Ajouter une clé ». Lisez le QR code avec votre téléphone, puis confirmez la clé dans Admin, avec le même code des deux côtés. « Accès hors de chez vous » doit être allumé, et l'ordinateur relié à votre compte.
 2. **Ailleurs** : connectez-vous à votre compte sur share.kybernow.app. Dans « Vos ordinateurs », choisissez « Ouvrir dans le navigateur », puis donnez votre clé.
 
-Si quelqu'un se sert de l'ordinateur, la page donne son nom et demande avant de le couper. Rien n'est gardé dans le navigateur, et la clé est redemandée après 30 minutes sans rien toucher. Sur un ordinateur partagé, déconnectez-vous aussi de votre compte en partant.
+Si quelqu'un se sert de l'ordinateur, la page donne son nom et demande avant de le couper. La page ne garde rien : vos choix valent jusqu'à la fermeture de l'onglet. La clé est redemandée après 30 minutes sans rien toucher. Sur un ordinateur partagé, déconnectez-vous aussi de votre compte en partant.
 
 Une personne à qui vous avez donné accès peut avoir sa propre clé. La Station doit être à jour ; votre relais aussi, si vous avez le vôtre.
 
@@ -49,7 +49,7 @@ Si le navigateur n'arrive pas à démarrer l'image en HEVC, la page repasse d'el
 
 ## La définition dans le navigateur
 
-Par défaut, l'ordinateur crée un écran à la taille du vôtre, en 4K au plus. Dans les réglages, « Définition » propose aussi 75 % ou 50 % de votre écran, ou une taille sur mesure : le texte paraît plus grand, et l'image demande moins de débit. Le choix est gardé dans ce navigateur.
+Par défaut, l'ordinateur crée un écran à la taille du vôtre, en 4K au plus. Dans les réglages, « Définition » propose aussi 75 % ou 50 % de votre écran, ou une taille sur mesure : le texte paraît plus grand, et l'image demande moins de débit. Ouvert par l'adresse d'Admin, le navigateur retient ce choix ; depuis votre compte, il vaut jusqu'à la fermeture de l'onglet.
 
 ## PyroWave dans le navigateur
 

@@ -20,13 +20,13 @@ KyberNow change de visage. Votre ordinateur sur tous vos appareils, avec un seul
 - **Les sessions oubliées se ferment d'elles-mêmes**, si vous le voulez.
 
 **Corrections marquantes**
-- Le son est là dès le début, sans retard.
+- Le son ne manque plus au début d'une session, et ne prend plus de retard au départ.
 - L'image ne devient plus floue après un menu ou un chargement.
 - Shield TV : image et son bien plus proches de vos commandes.
-- Station Linux : la molette répond, les clics tombent où vous visez, et KDE dépasse 60 images par seconde.
-- Navigateur : l'image arrive entière dans Edge, et vous choisissez la définition.
+- Station Linux : la molette répond et les clics tombent où vous visez.
+- Navigateur : vous choisissez la définition.
 
-Le gyroscope, le pavé tactile et les gâchettes d'une DualSense passent aussi dans les jeux, mais nous n'avons pas pu l'essayer avec une vraie manette : dites-nous ce que vous voyez.
+Le gyroscope et le pavé tactile d'une DualSense passent aussi dans les jeux, et ses gâchettes adaptatives avec une Station Mac ou Linux. Nous n'avons pas pu l'essayer avec une vraie manette : dites-nous ce que vous voyez.
 
 Merci à apierrr, Papy-Serra et e4glenight, pour leurs retours et leurs corrections.
 
@@ -53,13 +53,13 @@ KyberNow has a new look. Your computer on all your devices, with one design ever
 - **Forgotten sessions close by themselves**, if you want them to.
 
 **Notable fixes**
-- Sound is there from the start, without delay.
+- Sound is no longer missing at the start of a session, and no longer falls behind from the start.
 - The picture no longer turns blurry after a menu or a loading screen.
 - Shield TV: picture and sound much closer to your commands.
-- Linux Station: the mouse wheel responds, clicks land where you aim, and KDE goes beyond 60 frames a second.
-- Browser: the whole picture arrives in Edge, and you choose the resolution.
+- Linux Station: the mouse wheel responds and clicks land where you aim.
+- Browser: you choose the resolution.
 
-A DualSense's gyroscope, touchpad and triggers also reach the games, but we couldn't try it with a real controller: tell us what you see.
+A DualSense's gyroscope and touchpad also reach the games, and its adaptive triggers with a Mac or Linux Station. We couldn't try it with a real controller: tell us what you see.
 
 Thanks to apierrr, Papy-Serra and e4glenight for their reports and fixes.
 

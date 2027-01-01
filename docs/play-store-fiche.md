@@ -208,6 +208,5 @@ Une nouvelle interface, en clair ou en sombre, du téléphone à la télé.
 • Le clavier s'ouvre tout seul sur un champ de texte.
 • Réglages rangés par lieu, avec une recherche.
 • Vos jeux et vos apps dès l'accueil : un toucher les lance.
-• Manettes Bluetooth plus réactives quand le jeu les fait vibrer.
 • Shield TV : image et son bien plus proches de vos commandes.
 ```

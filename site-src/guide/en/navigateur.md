@@ -35,10 +35,10 @@ On a phone or tablet, tap a text field on the computer: a “Keyboard” button 
 
 You can open your computer in a browser, wherever you are, with your [KyberNow account](/guide/compte-kybernow/) and a key (passkey) added beforehand.
 
-1. **At home, once**: in Admin, open “Security”, the keys for remote Admin, then “Add a key”. Scan the QR code with your phone, then confirm the key in Admin, with the same code on both sides. Access away from home must be on, and the computer linked to your account.
+1. **At home, once**: in Admin, open “Security”, the keys for remote Admin, then “Add a key”. Scan the QR code with your phone, then confirm the key in Admin, with the same code on both sides. “Access away from home” must be on, and the computer linked to your account.
 2. **Elsewhere**: sign in to your account on share.kybernow.app. In “Your computers”, choose “Open in the browser”, then give your key.
 
-If someone is using the computer, the page gives their name and asks before cutting them off. Nothing is kept in the browser, and the key is asked for again after 30 minutes without touching anything. On a shared computer, sign out of your account too when you leave.
+If someone is using the computer, the page gives their name and asks before cutting them off. The page keeps nothing: your choices last until you close the tab. The key is asked for again after 30 minutes without touching anything. On a shared computer, sign out of your account too when you leave.
 
 Someone you gave access to can have their own key. The Station must be up to date; so must your relay, if you run your own.
 
@@ -51,7 +51,7 @@ If the browser cannot start the picture in HEVC, the page switches back to H.264
 
 ## The resolution in the browser
 
-By default, the computer creates a display the size of yours, 4K at most. In the settings, “Resolution” also offers 75% or 50% of your screen, or a custom size: text looks larger, and the picture needs less bandwidth. The choice is kept in this browser.
+By default, the computer creates a display the size of yours, 4K at most. In the settings, “Resolution” also offers 75% or 50% of your screen, or a custom size: text looks larger, and the picture needs less bandwidth. Opened from Admin's address, the browser remembers this choice; from your account, it lasts until you close the tab.
 
 ## PyroWave in the browser
 

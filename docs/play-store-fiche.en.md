@@ -208,6 +208,5 @@ A new interface, light or dark, from phone to TV.
 • The keyboard opens by itself on a text field.
 • Settings sorted by place, with a search.
 • Your games and apps on the home screen: one tap starts them.
-• Bluetooth controllers respond better when the game makes them vibrate.
 • Shield TV: picture and sound much closer to your commands.
 ```
