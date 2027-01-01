@@ -109,6 +109,7 @@ pub fn world(app: &App) -> Consoles {
         devices: app.ps.add.devices.iter().map(|d| Device { id: d.addr.clone(), name: d.name.clone(), tv: matches!(d.platform.as_str(), "tvos" | "webos" | "androidtv" | "tv") }).collect(),
         browser: app.layout == Layout::Desktop,
         address: true,
+        send: false,
     }
 }
 

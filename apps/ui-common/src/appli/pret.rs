@@ -116,6 +116,37 @@ impl Ui {
     pub fn loan_view(&self) -> Option<View> {
         self.loan.as_ref().filter(|_| self.mode == Mode::Lend).map(|p| p.view)
     }
+    /// Montre la page du prêt, ou la met à jour : ce que l'on tape et ce que l'on a choisi restent. `told` : le refus déjà dit.
+    pub fn follow_loan(&mut self, v: View, mut l: Loan, told: &mut Option<String>) {
+        let refused = matches!(v, View::Password | View::Add | View::Invitation).then(|| l.told.take()).flatten().filter(|_| !l.busy);
+        if self.loan_view() != Some(v) {
+            *told = None;
+            self.show_loan(v, l);
+        } else if let Some(o) = self.loan_mut() {
+            // Une seconde comptée d'un côté ou de l'autre ne fait pas sauter le décompte.
+            if v == View::Request && o.request == l.request || o.ends.zip(l.ends).is_some_and(|(a, b)| (b - a).abs() < 2000.0) { l.ends = o.ends }
+            if v == View::Add && o.near.is_empty() && o.address.is_empty() { o.address = l.address.clone() }
+            *o = Loan {
+                login: std::mem::take(&mut o.login),
+                password: std::mem::take(&mut o.password),
+                address: std::mem::take(&mut o.address),
+                reveal: o.reveal,
+                remember: o.remember,
+                duration: if o.duration == o.proposed { l.proposed } else { o.duration },
+                steam: o.steam,
+                wrong: o.wrong,
+                told: if l.told.is_some() { l.told.take() } else { o.told.take() },
+                ready: o.ready,
+                ..l
+            };
+            if o.busy { *told = None }
+        }
+        if refused.is_some() && refused != *told {
+            *told = refused.clone();
+            self.loan_wrong(refused);
+        }
+    }
+
     /// Ce qui a été tapé est refusé. `said` : la phrase du cœur, à la place de celle de la vue.
     pub fn loan_wrong(&mut self, said: Option<String>) {
         let Some(l) = self.loan_mut() else { return };
