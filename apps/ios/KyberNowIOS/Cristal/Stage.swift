@@ -28,7 +28,9 @@ final class StageDirector: ObservableObject {
     /// Une page d'échec est à l'écran.
     private var failed = false
     /// Le lancement : l'image fixe du système s'anime ; nil : c'est fait.
-    @Published private var launch: CrystalBlock.Place?
+    private var launch: CrystalBlock.Place?
+    /// L'accueil arrive : 640 ms en tout, apparition comprise.
+    @Published private var arriving = false
     private var launched = false
 
     init() {
@@ -77,6 +79,8 @@ final class StageDirector: ObservableObject {
         launched = true
         guard !still, !calm, !inside else { return }
         launch = place
+        arriving = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.64) { [weak self] in self?.arriving = false }
         homeShown = false
         var off = scene
         (off.alive, off.beam, off.opening) = (false, 0, 0)
@@ -97,21 +101,22 @@ final class StageDirector: ObservableObject {
     }
 
     /// L'animation de départ se joue encore : rien ne se choisit dessous.
-    var launching: Bool { !still && !inside && launched && !homeShown && page == nil && left == nil && !failed && launch != nil }
+    var launching: Bool { arriving && !inside && page == nil && left == nil && !failed }
 
     /// Un appui pendant le départ : l'accueil est là tout de suite. L'appui n'agit sur rien d'autre.
     func skip() {
-        guard launch != nil else { return }
-        launch = nil
-        driver.show(scene, at: page ?? home, animated: false)
-        homeShown = true
+        guard launching else { return }
+        (arriving, launch) = (false, nil)
+        driver.show(scene, at: home, animated: false)
+        var now = Transaction(); now.disablesAnimations = true
+        withTransaction(now) { homeShown = true }
     }
 
     // MARK: Entrer, sortir
 
     func sessionBegins() {
         gate.begins()
-        (left, failed) = (nil, false)
+        (left, failed, arriving) = (nil, false, false)
         if launch != nil {
             launch = nil
             driver.show(scene, at: page ?? home, animated: false, glide: true)
@@ -341,7 +346,7 @@ struct TouchPages: View {
             home(board)
                 .opacity(stage.homeShown && !app.journeying ? 1 : 0)
                 .allowsHitTesting(stage.homeShown && !settling && !app.journeying)
-                .environment(\.knDefaultKeys, stage.homeShown && !settling && !app.windowOpen)
+                .environment(\.knDefaultKeys, stage.homeShown && !stage.launching && !settling && !app.windowOpen)
                 .onChange(of: board.current?.id) { _, id in
                     guard let id, id != app.selected else { return }
                     app.selected = id
@@ -403,7 +408,7 @@ struct TouchPages: View {
                 else if layout.form == .lying { HomeLying(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
                 else { HomeTablet(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
             }
-            .background { HomeKeys(app: app, board: board) }
+            .background { HomeKeys(app: app, board: board, stage: stage) }
         }
     }
 
@@ -452,6 +457,7 @@ struct TouchPages: View {
 private struct HomeKeys: View {
     let app: AppModel
     let board: HomeBoard
+    @ObservedObject var stage: StageDirector
     var body: some View {
         ZStack {
             Button("Réglages") { if let h = board.host { app.openSettings(h) } else { app.openSettings() } }.keyboardShortcut(",", modifiers: .command)
@@ -462,7 +468,7 @@ private struct HomeKeys: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-        .disabled(app.inSession || app.windowOpen || !app.stage.homeShown)
+        .disabled(app.inSession || app.windowOpen || !stage.homeShown || stage.launching)
     }
 
     private func move(_ step: Int) {

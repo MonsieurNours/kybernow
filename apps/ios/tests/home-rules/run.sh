@@ -38,5 +38,6 @@ tient AppModel.swift "store.same(c.consoleFingerprint) == nil" "iCloud ajoute de
 tient AppModel.swift "if let known = store.same(c.consoleFingerprint)" "l'ordinateur d'iCloud déjà là est ajouté de nouveau"
 tient Cristal/Pages.swift "app.homePage == .password(host.id), app.journey.page == nil" "un mot de passe accepté ferme un parcours"
 tient Cristal/Pages.swift "layout: layout, keys: false)" "Entrée choisit « Je l'ai réinstallé »"
-tient Cristal/Stage.swift "!app.stage.homeShown" "⌘N agit pendant le départ"
+tient Cristal/Stage.swift "!stage.homeShown || stage.launching" "⌘N agit pendant le départ"
+tient Cristal/Stage.swift "if stage.launching { Color.clear.contentShape(Rectangle()).onTapGesture { stage.skip() }" "un appui pendant le départ touche l'accueil"
 echo "home-rules : tout est bon"

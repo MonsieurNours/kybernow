@@ -156,6 +156,8 @@ struct SessionDrawer: View {
     private var bar: SessionBarFacts { facts.bar }
     /// Le texte est agrandi : une commande par ligne, deux lignes pour un nom. Aucun mot n'est coupé.
     private var large: Bool { u > 1.25 }
+    /// 320 points de large : des marges plus courtes, et l'endroit sur deux lignes.
+    @State private var narrow = false
 
     var body: some View {
         if large, let room { PanelScroll(maxHeight: room) { stack } } else { stack }
@@ -169,6 +171,7 @@ struct SessionDrawer: View {
             if fills, !large { Spacer(minLength: 0) }
             leave.knPiece()
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < 350 } action: { narrow = $0 }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: t("common.sessionBar")))
     }
@@ -197,7 +200,7 @@ struct SessionDrawer: View {
                 if bar.stele { CrystalBlockImage(shape: .stele, tint: .rubis, side: 32 * u) } else { KNMark(product: .link, side: 26.25 * u) }
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(bar.name, .custom(15, weight: 600, leading: 1.22), maxLines: large ? 3 : 1)
-                    KNText(bar.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: large ? 2 : 1)
+                    KNText(bar.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: large || narrow ? 2 : 1)
                 }
             }
             .padding(.horizontal, 9 * u)
@@ -298,7 +301,7 @@ struct SessionDrawer: View {
                     }
                 }
             }
-            .padding(.horizontal, 12 * u)
+            .padding(.horizontal, (narrow ? 5 : 12) * u)
             .frame(maxWidth: .infinity, minHeight: form == .card ? 60 : 58, alignment: .leading)
             .background(s.pressed ? SessionInk.medium : .clear, in: RoundedRectangle(cornerRadius: 9))
         }
