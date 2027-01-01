@@ -21,10 +21,10 @@ IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
 # exigés par la notarisation. Développement : signature locale, plus rapide.
 if [ "${ENABLE_HARDENED_RUNTIME:-NO}" = YES ]; then
     SIGN_FLAGS=(--options runtime --timestamp)
-    MODE="$IDENTITY runtime @rpath"
+    MODE="$IDENTITY runtime @rpath, app comprise"
 else
     SIGN_FLAGS=(--timestamp=none)
-    MODE="$IDENTITY @rpath"
+    MODE="$IDENTITY @rpath, app comprise"
 fi
 
 # Modules de VLC jamais embarqués : diffusion RTP, flux adaptatif (HLS, DASH) et TLS. Link ne s'en
@@ -56,7 +56,14 @@ if [ -n "$CHANGED" ]; then
     # Un seul otool dit lesquelles changer.
     (cd "$STAGE" && echo "$CHANGED" | tr '\n' '\0' | xargs -0 otool -D 2>/dev/null | awk '/:$/ { f = substr($0, 1, length($0) - 1); next } /^\// { print f }' | sort -u | while read -r f; do
         [ -f "$f" ] && [ ! -L "$f" ] || continue
-        install_name_tool -id "@rpath/$(basename "$f")" "$f" 2>/dev/null
+        # Il prévient toujours que la signature ne vaut plus : elle est refaite ensuite. Toute autre ligne se lit.
+        if ! said="$(install_name_tool -id "@rpath/$(basename "$f")" "$f" 2>&1)"; then
+            echo "error: identité de $f pas changée : $said" >&2
+            # Le prochain passage reprend tout.
+            rm -f "$STAMP"
+            exit 1
+        fi
+        echo "$said" | grep -v "invalidate the code signature" >&2 || true
     done)
     (cd "$STAGE" && echo "$CHANGED" | while read -r f; do
         [ -f "$f" ] && [ ! -L "$f" ] || continue
@@ -64,6 +71,8 @@ if [ -n "$CHANGED" ]; then
         codesign --force --sign "$IDENTITY" "${SIGN_FLAGS[@]}" "$f"
         # Une seconde après la source : le prochain rsync --update la garde.
         touch -t "$(date -r $((ref + 1)) +%Y%m%d%H%M.%S)" "$f"
+        # Même taille et même heure que celle déjà dans l'app : l'étape 2 ne la verrait pas changer.
+        rm -f "$DST/$f"
     done)
     echo "$MODE" > "$STAMP"
 fi

@@ -130,11 +130,10 @@ fn regler_le_hdr_a_l_oeil() {
     let kept = t.app.store.app.hdr_luminance.unwrap();
     assert_eq!(kept.max, mires::values(Step::Peak)[first[0] + 1]);
     assert!(!t.c.ui.sees_through());
-    // Revenir à l'automatique, puis à la page.
+    // Revenir à l'automatique ramène aux réglages, sur la même ligne.
     assert!(t.choose("[data-id=autohdr]").contains(&Action::Save) && t.app.store.app.hdr_luminance.is_none());
-    t.run(300.0);
-    back(&mut t);
-    t.run(400.0);
+    t.run(700.0);
+    assert!(t.has("[data-id=hdrcal].vu"));
     assert!(t.app.screen == Screen::Settings && t.c.ui.mode == Mode::Settings && !t.c.ui.on_pads());
     // Quitté en route : plus de mire, rien de gardé.
     t.c.ui.choose_tv("hdrcal");

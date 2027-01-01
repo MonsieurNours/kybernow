@@ -2,6 +2,7 @@
 
 package fr.leslignesclaires.kybernow.ui.gamepads
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
@@ -159,7 +160,7 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
     val tv = form == Form.Tv
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
-    if (tv) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    if (tv) ArrivalFocus(first)
     val drift = rememberDrift(live)
     // « Faire vibrer » : un moteur, l'autre, puis les deux, et la page dit lequel.
     val motors = listOf(stringResource(R.string.gamepads_left_low), stringResource(R.string.gamepads_right_high), stringResource(R.string.gamepads_both))
