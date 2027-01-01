@@ -597,6 +597,7 @@ final class SessionController: SessionModel {
         engine.onKeyboard = { [weak self] in self?.autoKeyboard($0) }
         engine.onIdle = { [weak self] in self?.idleChanged($0) }
         engine.onIdleEnd = { [weak self] in self?.idleEnded = $0 }
+        followUpscale(engine)
         streamView.tapGoesThroughKeyboard = { [weak self, weak engine] in
             self?.keyboardAuto == true && engine?.keyboardTapGoesThrough == true
         }
@@ -636,6 +637,40 @@ final class SessionController: SessionModel {
         } else {
             launch(engine, params)
         }
+    }
+
+    // MARK: - Agrandissement (docs/agrandissement.md)
+
+    private var upscaleWatch: AnyCancellable?
+
+    /// Le réglage suit l'ordinateur, d'où qu'on le change : panneau Image,
+    /// Réglages ouverts par-dessus la session, profil. L'image ne repart pas.
+    private func followUpscale(_ engine: SessionEngine) {
+        engine.setUpscale(host.settings.upscaleSettings)
+        engine.onUpscaleCut = { [weak self] in self?.show(notice: UpscaleRule.cutNotice, for: 6, icon: "monitor") }
+        upscaleWatch = $host.map(\.settings).removeDuplicates { ($0.upscale, $0.upscaleSettings) == ($1.upscale, $1.upscaleSettings) }.dropFirst()
+            .sink { [weak self, weak engine] new in
+                // `host` a encore son ancienne valeur ici.
+                guard let self else { return }
+                engine?.setUpscale(new.upscaleSettings, again: SessionRules.upscaleAgain(was: self.host.settings.upscale, now: new.upscale))
+            }
+    }
+
+    /// Ce que dit le cœur, et s'il s'est coupé tout seul ; nil : cet appareil ne sait pas le faire.
+    var upscaleState: (help: String, cut: Bool)? {
+        // Stage Manager, écran partagé : l'image tient dans une fenêtre.
+        let windowed = !external && (streamView.window.map { $0.bounds.size != $0.screen.bounds.size } ?? false)
+        guard let engine, let help = engine.upscaleHelp(window: windowed) else { return nil }
+        if case .tooSlow = engine.upscaleReport?.state { return (help, true) }
+        return (help, false)
+    }
+
+    /// L'interrupteur du panneau. Coupé tout seul, le réglage n'a pas changé : on
+    /// lui redonne sa chance ici.
+    func setUpscale(_ on: Bool) {
+        let same = host.settings.upscale == on
+        edit(live: false) { $0.upscale = on }
+        if on, same { engine?.setUpscale(host.settings.upscaleSettings, again: true) }
     }
 
     private func launch(_ engine: SessionEngine, _ params: SessionEngine.Params) {

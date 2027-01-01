@@ -275,7 +275,7 @@ struct ComputerDesk {
         if device != .mac, ["menu", "immersif", "cmd", "vus"].contains(id) || device == .phone && id == "stylet" { return false }
         switch id {
         case "clavauto": return device != .mac
-        case "agrandir", "nettete": return Available.sharpUpscale && (device == .mac || Available.everything)
+        case "agrandir", "nettete": return Available.sharpUpscale
         case "directe": return Available.directPath
         case "titres", "catalogue", "titresinv", "titrespret": return titles != nil
         case "cmd": return !isMac
