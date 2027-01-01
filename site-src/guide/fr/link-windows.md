@@ -51,6 +51,7 @@ Choisissez ensuite un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter�
 - Les raccourcis de l'app sont Ctrl+Alt+Maj suivi d'une lettre : D pour se déconnecter, F pour passer du plein écran à la fenêtre, M pour passer de la souris du bureau à la souris des jeux, B pour ouvrir ou fermer la barre.
 - Dans « Commandes », « Touches » envoie « Ctrl + Alt + Suppr », « ⊞ seule », « Alt + Tab » et « Impr. écran ».
 - À la manette, tenez L1 + R1 + Start + Select : la croix va d'une commande à l'autre, A choisit, B remonte d'un niveau. Le jeu ne reçoit rien tant que la barre est ouverte.
+- De petits sons accompagnent l'ouverture d'une session, une demande d'accès ou un échec. Ils se taisent quand votre micro est allumé. Pour les couper : Réglages de l'app, Général, « Sons de l'interface ».
 - Si l'ordinateur ferme les sessions inactives, « Vous êtes toujours là ? » s'affiche deux minutes avant la fin. N'importe quel geste suffit pour rester.
 
 <!-- capture : session.bureau.pan.commandes | Le panneau « Commandes », avec les touches à envoyer. -->

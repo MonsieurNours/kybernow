@@ -111,7 +111,7 @@ impl Search {
                     continue;
                 }
                 let direct = me.direct.lock().unwrap().clone();
-                let found = discovery::search(Duration::from_millis(1500), &direct).unwrap_or_default();
+                let found = if kybernow_ui::pairing::hidden_network() { Ok(Vec::new()) } else { discovery::search(Duration::from_millis(1500), &direct) }.unwrap_or_default();
                 last = Instant::now();
                 if tx.send(Event::Ps(PsEvent::Found(found.iter().map(found_of).collect()))).is_err() {
                     return;
@@ -347,28 +347,8 @@ pub fn handle(e: PsEvent, app: &mut App, actions: &mut Vec<Action>, search: &Sea
             }
         }
         PsEvent::AtAddress { address, found } => {
-            app.add.busy = false;
-            match found {
-                Some(f) => {
-                    app.add.message = None;
-                    // L'adresse est retenue : la console y est cherchée en direct ensuite.
-                    app.store.playstation.put_console(&f.host_id, &f.name, &f.model, &f.target, Some(&address));
-                    app.store.save();
-                    search.set_direct(&app.store.playstation);
-                    if !app.ps.found.iter().any(|x| x.host_id == f.host_id) {
-                        app.ps.found.push(f.clone());
-                    }
-                    let paired = app.store.playstation.console(&f.host_id).is_some_and(|c| !c.pairings.is_empty());
-                    if paired && app.ps_candidates(&f.host_id).is_empty() {
-                        app.store.selected = Some(format!("ps:{}", f.host_id));
-                        app.go(Screen::Home);
-                    } else {
-                        let p = PsPairing { host_id: f.host_id, name: f.name, model: f.model, address, target: f.target, account: None };
-                        actions.extend(app.ps_start_pairing(p));
-                    }
-                }
-                None => app.add.message = Some(PairError::Unreachable.text().into()),
-            }
+            actions.extend(app.ps_at_address(address, found));
+            search.set_direct(&app.store.playstation);
         }
         PsEvent::Paired { pairing, result } => match result {
             Ok(r) => {
@@ -731,7 +711,7 @@ fn reach(stations: &[Host], host_id: &str, remote: &Arc<Mutex<Option<Remote>>>, 
 
 /// Les événements de SDL pendant une partie sur une console. Rend vrai s'il est traité ici (sinon, le chemin commun :
 /// la barre ou le clavier de la console ouverts se pilotent comme les menus de l'app).
-pub fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, playing: &mut Playing, actions: &mut Vec<Action>, dirty: &mut bool) -> bool {
+pub fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, playing: &mut Playing, front: &mut super::crystal::Front, actions: &mut Vec<Action>, dirty: &mut bool) -> bool {
     let Some(s) = app.session.as_ref().filter(|s| s.ps.is_some()) else { return false };
     let in_game = app.screen == Screen::Session && !s.menu && s.ps.as_ref().is_some_and(|p| p.keyboard.is_none()) && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
     match ev.kind() {
@@ -800,8 +780,11 @@ pub fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, pla
                     gamepads::button(id, b, false);
                 }
             }
+            if front.on && is_button && !down && which == 0 {
+                actions.extend(front.released(app));
+            }
             if let Some(n) = pads.nav(is_button, which, down, value) {
-                actions.extend(app.nav(n));
+                actions.extend(super::nav(app, front, n));
                 *dirty = true;
             }
             true

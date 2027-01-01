@@ -48,6 +48,10 @@ Found on the network or added with the link, the computer is already checked. Ad
 2. If you are not in front of the computer, choose “I’m not at the computer” and enter the username and password chosen when the Station was installed. The Mac keeps them in its Keychain.
 3. On the home screen, choose a profile (Game, Desktop, Max or Auto), then “Connect”. The session opens.
 
+## Your games and apps
+
+Under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. The Station must be up to date.
+
 ## During the session
 
 - Move the pointer to the top edge of the picture: the session bar opens, with the computer, the status, “Picture”, “Sound”, “Controls”, “Share”, the microphone, the camera, full screen and “Disconnect”. Each group opens a panel. In “Controls”, “Session menu” lets you swap the top bar for a floating button.

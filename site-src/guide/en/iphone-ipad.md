@@ -49,6 +49,7 @@ Then choose a profile (Game, Desktop, Max or Auto), and “Connect”. Under the
 - Touch works as a touchpad or as direct touch, as you choose in the computer's settings, in the Controls section.
 - The keyboard opens by itself when you tap a text field on the computer, and closes when you leave it. You can turn this off in Controls, “Open the keyboard automatically”. Above it, sticky keys give you Ctrl, Alt and ⊞.
 - “On-screen controller” shows an Xbox controller under your thumbs, with the “Full” or “Simple” layout. The computer sees it as an Xbox 360 controller.
+- Short sounds go with a session opening, an access request or a failure. They stay silent during the session and in silent mode. To turn them off: App settings, General, “Interface sounds”.
 
 <!-- capture: session.telephone.ouvert | The session menu on a phone, pulled in from the right edge. -->
 

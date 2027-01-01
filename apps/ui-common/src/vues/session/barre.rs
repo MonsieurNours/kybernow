@@ -11,8 +11,9 @@ struct Group {
     lively: bool,
 }
 
-pub(super) fn channels(s: &Session, tv: bool) -> &'static str {
-    match s.sound.channels { 0 => if tv || s.sound.surround { tx("session.channels.51") } else { tx("session.channels.stereo") }, 1 => tx("session.channels.stereo"), 2 => tx("session.channels.51"), 3 => tx("session.channels.71"), _ => tx("session.channels.onTheComputer") }
+pub(super) fn channels(s: &Session, tv: bool) -> &str {
+    if let Some(n) = s.sound.names.get(s.sound.channels).filter(|_| s.sound.channels > 0) { return n }
+    match s.sound.channels { 0 => if tv && s.sound.names.is_empty() || s.sound.surround { tx("session.channels.51") } else { tx("session.channels.stereo") }, 1 => tx("session.channels.stereo"), 2 => tx("session.channels.51"), 3 => tx("session.channels.71"), _ => tx("session.channels.onTheComputer") }
 }
 pub(super) fn profile(i: usize) -> &'static str {
     tx(["session.profile.game", "session.profile.desktop", "session.profile.max", "session.profile.auto"][i.min(3)])

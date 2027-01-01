@@ -33,7 +33,7 @@ services:
     environment:
       # La révision de ce fichier : le relais dit dans son journal quand elle est plus ancienne
       # que lui (des réglages de .env ne lui arrivent pas) ; README.md, « Mettre à jour ».
-      KN_RELAY_COMPOSE: "4"
+      KN_RELAY_COMPOSE: "5"
       KN_RELAY_DOMAIN: ${RELAY_DOMAIN:?RELAY_DOMAIN manque dans .env}
       KN_RELAY_LISTEN: ${RELAY_LISTEN:-0.0.0.0:8443}
       # Port public annoncé dans les liens et les adresses des Stations
@@ -75,11 +75,13 @@ services:
       - ./data:/data
     secrets:
       - smtp_password
+    # Le journal : 30 Mo au plus, le plus ancien s'efface d'abord, et tout repart à neuf quand le
+    # conteneur est refait (une mise à jour). Ni adresse IP ni e-mail, sauf RUST_LOG=debug.
     logging:
       driver: json-file
       options:
-        max-size: "20m"
-        max-file: "5"
+        max-size: "10m"
+        max-file: "3"
 
   lego:
     image: goacme/lego:v5.8.2
