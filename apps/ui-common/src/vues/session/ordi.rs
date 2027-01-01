@@ -3,7 +3,7 @@
 use super::barre::guests;
 use super::panneaux::received;
 use super::*;
-use crate::vues::dispo::{Fonction, has, showing};
+use crate::vues::dispo::{Fonction, has, shows_all};
 use crate::vues::{petit, repere, when};
 
 /// Les écrans de l'ordinateur : celui que l'on voit, un autre d'un geste.
@@ -180,7 +180,7 @@ pub(super) fn stats(s: &Session, v: &View) -> Html {
             _ if !s.away || !has(Fonction::ConnexionDirecte) => None,
             Some((said, true)) => Some(lsw("directe", s.direct, title, said, None)),
             Some((why, false)) => Some(lsw("directe", false, title, "", Some(why))),
-            None => showing().then(|| lsw("directe", s.direct, title, tx(if s.direct && !s.direct_works { "session.path.thisNetworkDoesntAllowIt" } else { "session.path.oftenFasterThanTheRelay" }), None)),
+            None => shows_all().then(|| lsw("directe", s.direct, title, tx(if s.direct && !s.direct_works { "session.path.thisNetworkDoesntAllowIt" } else { "session.path.oftenFasterThanTheRelay" }), None)),
         }
     };
     let aim = if s.link == Link::Weak {
