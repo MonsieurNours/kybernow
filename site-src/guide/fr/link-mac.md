@@ -46,6 +46,10 @@ Trouvé sur le réseau ou ajouté par le lien, l'ordinateur est déjà vérifié
 2. Si vous n'êtes pas devant l'ordinateur, choisissez « Je ne suis pas devant l'ordinateur » et entrez l'identifiant et le mot de passe choisis à l'installation de la Station. Le Mac les garde dans son Trousseau.
 3. Sur l'accueil, choisissez un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter ». La session s'ouvre.
 
+## Vos jeux et vos apps
+
+Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour.
+
 ## Pendant la session
 
 - Amenez le pointeur contre le bord haut de l'image : la barre de session s'ouvre, avec l'ordinateur, l'état, « Image », « Son », « Commandes », « Partager », le micro, la caméra, le plein écran et « Se déconnecter ». Chaque groupe ouvre un panneau. Dans « Commandes », « Menu de session » remplace au choix la barre du haut par un bouton flottant.

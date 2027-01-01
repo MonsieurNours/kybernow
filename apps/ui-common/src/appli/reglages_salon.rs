@@ -189,7 +189,7 @@ impl Ui {
     /// Retour : de la page à sa rubrique, puis dehors.
     fn salon_back(&mut self, win: &mut Window) {
         let Some(p) = &self.salon else { return };
-        if p.room.focus.starts_with("r-") { self.sound("back"); return self.close_settings() }
+        if p.room.focus.starts_with("r-") { return self.close_settings() }
         let n = win.find(&format!("[data-id=\"r-{}\"]", p.room.section));
         self.salon_go(n, win);
     }

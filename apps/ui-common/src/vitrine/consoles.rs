@@ -38,6 +38,7 @@ pub fn consoles() -> Consoles {
         devices: vec![d("tele", pick("Télé du salon", "Living room TV"), true), d("port", pick("Portable", "Laptop"), false)],
         browser: false,
         address: false,
+        send: false,
     }
 }
 

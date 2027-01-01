@@ -47,6 +47,7 @@
   import { look } from './journey/look.svelte'
   import type { Start } from './journey/Add.svelte'
   import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
+  import { sounds, type Sound } from './lib/sounds'
   import type { PsFound, PsState, StationNotice as StationNoticeData } from './lib/api'
   import type { WelcomeView } from './lib/api'
   import { guestComputer, invoke, sameComputer, isConsoleId, listen, psStatusText, stationBannerFor, values, watchRight } from './lib/api'
@@ -187,6 +188,33 @@
   let answered = $state<string[]>([])
   const askKey = (c: Computer) => `${c.id} ${c.lend_ask!.id ?? ''} ${c.lend_ask!.ends}`
   const asking = $derived(passage ? null : (computers.find((c) => c.lend_ask && !sessions.includes(c.id) && !answered.includes(askKey(c))) ?? null))
+  // ── Les sons (docs/sons.md) ──────────────────────────────────────────────
+  /** Seulement ici : dès qu'une autre session est ouverte, la page se tait. */
+  sounds.free = (mine) => sessions.every((s) => s === mine)
+  function heard(sound: Sound, mine = passage?.id) {
+    void sounds.play(sound, mine)
+  }
+  /** Passage, une fois par connexion. Sans dernière image, le bloc ne s'ouvre pas : il part quand la vidéo arrive. Micro
+   *  gardé allumé pour cet ordinateur : rien, il l'entendrait. */
+  let passed: typeof passage = null
+  function passes() {
+    if (!passage || passed === passage) return
+    passed = passage
+    if (!computers.find((c) => c.id === passage?.id)?.settings.microphone) heard('pass')
+  }
+  const askedNow = $derived(asking && askKey(asking))
+  $effect(() => {
+    if (askedNow) untrack(() => heard('knock'))
+  })
+  /** Ceux qu'on réveille : leur réponse, ou leur silence une fois l'attente passée. « Ne plus attendre » ne dit rien. */
+  let woken = new Set<string>()
+  $effect(() => {
+    const now = [...computers.map((c) => ({ id: c.id, waking: !!c.waking, on: !!c.online, silent: !!c.wake_note })), ...ps.consoles.map((c) => ({ id: c.id, waking: !!c.waking, on: !['standby', 'offline'].includes(c.status), silent: false }))]
+    untrack(() => {
+      for (const c of now) if (woken.has(c.id) && !c.waking && (c.on || c.silent)) heard(c.on ? 'lamp' : 'snag')
+    })
+    woken = new Set(now.filter((c) => c.waking).map((c) => c.id))
+  })
   /** Une page à la place de l'accueil. */
   const onPage = $derived(!!(adding || joining || accountPage || (welcomeOpen && !passage) || (lendSheet && lendSheet.kind !== 'invite' && lendSheet.kind !== 'password')))
   /** Ce qui était ouvert se ferme : une demande vient d'ailleurs. */
@@ -244,6 +272,7 @@
         failed = null
         ended = null
         fresh = false
+        sounds.ready()
         dive.connect(p.console ? (p.console.wakes ? 'asleep' : 'console') : 'computer')
       } else if (!p && dive.scene === 'connecting') dive.cancel()
     })
@@ -260,7 +289,7 @@
 
   // Une page en remplace une autre : le focus va à sa commande principale, s'il n'est pas déjà ailleurs.
   $effect(() => {
-    void [dive.scene, failed, ended]
+    void [dive.scene, failed, ended, onPage]
     tick().then(() => {
       if (document.activeElement === document.body && !settingsId && !consoleSettingsId) page?.querySelector<HTMLElement>(':is(.acts, .connecting) button:not([disabled])')?.focus({ preventScroll: true })
     })
@@ -391,6 +420,7 @@
    */
   async function finish(id: string, shown: boolean, next: { failed?: Failed; text?: string; again?: boolean; quiet?: boolean }) {
     const mine = passage
+    sounds.ready()
     const image = computers.find((c) => c.id === id)?.preview ?? null
     const land = await dive.leave(next.quiet || next.failed ? 'home' : shown ? 'end' : 'home', image, shown)
     await invoke('session_dismiss', { id }).catch(() => {})
@@ -406,6 +436,9 @@
     passage = null
     fresh = !shown
     land()
+    // Une session coupée par une panne ne rentre pas en silence : l'accroc prend la place du retour.
+    if (next.failed && !next.failed.idle) heard('snag', id)
+    else if (shown) heard('back', id)
   }
 
   // Une session se cache derrière l'accueil rappelé par l'icône : il se montre tel quel.
@@ -470,6 +503,10 @@
     if (!planned) return
     const timer = setTimeout(() => (planned = null), PLANNED_FOR)
     return () => clearTimeout(timer)
+  })
+  // Partie ailleurs entre-temps (réglages, ajout, feuille) : rien ne s'ouvre par-dessus.
+  $effect(() => {
+    if (planned && (away || onPage || lendSheet || inviting)) planned = null
   })
   let land = () => {}
   function openTitle(id: string, title: Title, art: Element | null) {
@@ -597,6 +634,7 @@
         passage.many = screens > 1
       }),
       listen<null>('home-front', recalled),
+      listen<null>('hush', () => sounds.cut()),
       // La première image est prête, sa fenêtre encore voilée : on entre dans la dernière image.
       listen<string>('session-picture', (id) => {
         if (passage && passage.id === id) dive.picture()
@@ -622,7 +660,8 @@
         else if (summary.idle) finish(id, shown, { failed: { id, name, reason: '', shown, phase, said: true, idle: summary.idle } })
         // Prêté : l'accueil le dit, à la place de « Session finie ».
         else if (lend || lent) finish(id, shown, { quiet: true })
-        else if (!summary.error) finish(id, shown, { again: !guest })
+        // Ni panne ni « Se déconnecter » d'ici : la page dit pourquoi.
+        else if (!summary.error) finish(id, shown, { again: !guest, text: summary.requested || guest || isConsoleId(id) ? undefined : tx('session', 'openElsewhere.anotherDeviceTookOverOr') })
         else finish(id, shown, { failed: { id, name, reason: summary.error, shown, phase, cause: summary.cause, host: passage.guest?.host, said: guest || isConsoleId(id) } })
       }),
     ]
@@ -650,6 +689,7 @@
         invoke<AppInfo>('app_info').then((i) => {
           update = i.update
           battery = i.battery ?? battery
+          sounds.on = i.interface_sounds
           applyLang(i.lang)
         }, logged('app_info')),
       ])
@@ -882,13 +922,15 @@
   /** « Revenir » (carte de fin) : la même demande, pendant 15 min. */
   async function comeBack() {
     const host = lendSheet?.kind === 'end' ? lendSheet.end.host : ''
-    lendSheet = null
     error = null
+    // « Préparation » tant que la Station n'a pas répondu : aucune autre connexion ne part entre-temps.
+    lendSheet = { kind: 'preparing', host }
     try {
       const r = await invoke<BorrowOutcome>('lend_come_back')
       if (r.kind === 'ready') loanReady(r)
       else lendSheet = { kind: 'waiting', wait: r.wait, host: r.host || host }
     } catch (e) {
+      lendSheet = null
       error = String(e)
     }
   }
@@ -1106,6 +1148,7 @@
     } catch (e) {
       if (passage?.id === id && !passage.opening) {
         failed = { id, name: passageFor?.name ?? '', reason: String(e), shown: false, phase: passage.phase }
+        heard('snag', id)
         passage = null
         void invoke('poll_now', { id }).catch(() => {})
       } else error = t('app.connect_failed', { error: String(e) })
@@ -1304,7 +1347,10 @@
       picture={behind}
       follow={page}
       onready={(v) => ((dive.view = v), launch.ready(v), (ready = true))}
-      onphase={(p) => dive.phase(p)}
+      onphase={(p) => {
+        dive.phase(p)
+        if ((p === 'opening' || p === 'waiting') && dive.scene === 'connecting') passes()
+      }}
     />
   {/if}
   <Caption glass={pictured} />
@@ -1396,7 +1442,7 @@
     {:else if problem}
       <Journey page={problem} />
     {:else if dive.scene === 'end' && ended}
-      <End titles={rowShown} text={ended.text} again={ended.again ? () => reconnect(ended!.id) : undefined} home={goHome} />
+      <End titles={rowShown} game={isConsoleId(ended.id)} text={ended.text} again={ended.again ? () => reconnect(ended!.id) : undefined} home={goHome} />
     {:else}
       <HomeScreen
         {computers}
