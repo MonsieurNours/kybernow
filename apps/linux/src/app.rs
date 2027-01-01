@@ -5019,6 +5019,8 @@ impl App {
                 }
             }
             Target::VerifyOk => {
+                // Une autre empreinte que celle attendue : rien ne la confirme.
+                if self.add.differs { return Vec::new() }
                 if let AddStep::FriendVerify { fingerprint, .. } = self.add.step.clone() {
                     self.add.step = AddStep::Friend;
                     self.go(Screen::Add);
@@ -6571,9 +6573,11 @@ impl App {
                 return Vec::new();
             }
         };
+        // Un lien remplit seulement : son empreinte se compare comme les autres, sauf celle d'un ordinateur déjà connu.
+        let sure = f.invite.is_none() || f.editing.is_some() || self.store.borrowed_like(&target.address, target.port, f.login.trim(), fp.as_deref()).is_some_and(|b| b.fingerprint.is_some());
         let (address, port) = (target.address.clone(), target.port);
         (self.friend.to, self.friend.busy, self.friend.message) = (Some(target), true, None);
-        match fp {
+        match fp.filter(|_| sure) {
             Some(fp) => self.friend_send(fp),
             None => vec![Action::FriendProbe { address, port }],
         }
@@ -6590,10 +6594,15 @@ impl App {
     /// L'empreinte que présente la Station (`None` : elle ne répond pas) : à comparer à l'œil. Rien n'est encore parti.
     pub fn friend_probed(&mut self, address: String, port: u16, fingerprint: Option<String>) {
         if !self.friend_waited() || !self.friend.to.as_ref().is_some_and(|t| t.address == address && t.port == port) { return }
-        let Some(fingerprint) = fingerprint else { return self.friend_failed(nothing_answers()) };
+        // Hors de portée, un lien qui passe par le relais : l'empreinte à comparer est celle que le relais exigera.
+        let link = self.friend.invite.as_ref().filter(|_| self.friend.editing.is_none());
+        let away = link.filter(|i| i.relay.is_some() && i.sid.is_some()).and_then(|i| i.fingerprint.clone());
+        let differs = link.and_then(|i| i.fingerprint.as_deref()).zip(fingerprint.as_deref()).is_some_and(|(said, seen)| !fingerprint::same_opt(Some(said), Some(seen)));
+        let Some(fingerprint) = fingerprint.or(away) else { return self.friend_failed(nothing_answers()) };
         self.friend.busy = false;
+        if differs { self.friend.password.clear() }
         self.add.step = AddStep::FriendVerify { address, port, fingerprint };
-        (self.add.message, self.add.differs) = (None, false);
+        (self.add.message, self.add.differs) = (None, differs);
         self.go(Screen::Add);
     }
 
@@ -10660,8 +10669,23 @@ pub(crate) mod tests {
             app.nav(Nav::Char(c));
         }
         let acts = app.activate(Target::FriendGo);
+        // L'empreinte du lien ne suffit pas : celle vue d'ici se compare avant que le mot de passe parte.
+        assert_eq!(acts, vec![Action::FriendProbe { address: "192.168.1.42".into(), port: 24811 }]);
+        let asked = app.friend.clone();
+        app.friend_probed("192.168.1.42".into(), 24811, Some("sha256:aa".into()));
+        assert!(matches!(&app.add.step, AddStep::FriendVerify { .. }) && !app.add.differs);
+        let acts = app.activate(Target::VerifyOk);
         assert!(matches!(&acts[..], [Action::FriendAdd { address, relay: Some(_), sid: Some(_), login, editing: None, .. }] if address == "192.168.1.42" && login == "lea"), "{acts:?}");
-        app.friend.busy = false;
+        // Une autre que celle du lien : rien ne part, et le mot de passe s'oublie.
+        (app.friend, app.add.step) = (asked.clone(), AddStep::Friend);
+        app.friend_probed("192.168.1.42".into(), 24811, Some("sha256:bb".into()));
+        assert!(app.add.differs && app.friend.password.is_empty());
+        assert_eq!(app.activate(Target::VerifyOk), Vec::new());
+        // Hors de chez soi : celle que le relais exigera, à comparer aussi.
+        (app.friend, app.add.step) = (asked, AddStep::Friend);
+        app.friend_probed("192.168.1.42".into(), 24811, None);
+        assert!(matches!(&app.add.step, AddStep::FriendVerify { fingerprint, .. } if fingerprint == "sha256:aa") && !app.add.differs);
+        (app.friend.busy, app.add.step) = (false, AddStep::Friend);
         app.back();
         assert_eq!(app.screen, Screen::Home);
         // Pendant une session : le lien attend.
