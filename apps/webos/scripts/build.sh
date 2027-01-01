@@ -256,6 +256,8 @@ fi
 flags=()
 [ "$PROFILE" = release ] && flags+=(--release)
 [ "$STORE$ESSAI" = 11 ] && { echo "--store ou --essai, pas les deux" >&2; exit 2; }
+# Seule --essai change d'identifiant : rien ne se prend dans l'environnement.
+unset KYBERNOW_APP_ID
 [ "$ESSAI" = 1 ] && export KYBERNOW_APP_ID=fr.leslignesclaires.kybernow.essai
 # La version du store dans son propre dossier : jamais confondue avec celle du mode développeur par package.sh.
 if [ "$STORE" = 1 ]; then

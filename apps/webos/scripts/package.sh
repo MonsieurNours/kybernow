@@ -53,6 +53,10 @@ APP_ID=fr.leslignesclaires.kybernow
 [ -x "$WEBOS_TOOLCHAIN/bin/arm-webos-linux-gnueabi-strip" ] || { echo "Chaîne webOS absente de $WEBOS_TOOLCHAIN : lancez scripts/build.sh" >&2; exit 1; }
 [ -f "$SDL_PREFIX/lib/libSDL2-2.0.so.0" ] || { echo "SDL2 de webOS absente de $SDL_PREFIX : lancez scripts/build.sh" >&2; exit 1; }
 
+# Le programme et le paquet vont ensemble : les deux constructions partagent leur dossier.
+if grep -aq fr.leslignesclaires.kybernow.essai "$BIN"; then DEDANS=1; else DEDANS=0; fi
+[ "$DEDANS" = "$ESSAI" ] || { echo "$BIN n'est pas le programme attendu : relancez scripts/build.sh$([ "$ESSAI" = 1 ] && echo " --essai")" >&2; exit 1; }
+
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/kybernow-ipk.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/bin" "$STAGE/lib" "$STAGE/licenses"
