@@ -59,5 +59,9 @@ pub const APP_ID: &str = match option_env!("KYBERNOW_APP_ID") {
     Some(id) => id,
     None => "fr.leslignesclaires.kybernow",
 };
-/// Le dossier de ses réglages : l'app d'essai a le sien et ne lit pas celui de la vraie.
-pub const FOLDER: &str = if option_env!("KYBERNOW_APP_ID").is_some() { "kybernow-essai" } else { "kybernow" };
+/// Où ses réglages se gardent : sous `HOME`, en mode développeur, sinon ici. L'app d'essai a les siens et ne lit pas ceux de la
+/// vraie.
+pub const FOLDERS: [&str; 3] = match option_env!("KYBERNOW_APP_ID") {
+    Some(_) => ["kybernow-essai", "/media/developer/temp/kybernow-essai", "/tmp/kybernow-essai"],
+    None => ["conf", "/media/developer/temp/kybernow", "/tmp/kybernow"],
+};
