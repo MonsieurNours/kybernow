@@ -10,7 +10,6 @@
 		00722BFAA10040A920BCD6D1 /* MetalSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5D35E1D1F39460ADA6CF27 /* MetalSurface.swift */; };
 		009D902343AEA9CBC7B52ADD /* TopShelfStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6D77E82DEC090B1E6892D2A /* TopShelfStore.swift */; };
 		00A1BD2C9C445702697ABF3A /* ConsolePads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72614D3FA9C09B285A83EC63 /* ConsolePads.swift */; };
-		014E40E3407E967CDBCBB8E4 /* KNNear.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0B33E49B097F7E5884FF56C /* KNNear.swift */; };
 		02486C1D72AE2D6AF1FCDCB0 /* LendCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CEED8A4C56BC77F0552A37A /* LendCore.swift */; };
 		02646086A5CA49D6860CA49F /* AudioPlayerCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97688B68F968EDC6090177A0 /* AudioPlayerCore.swift */; };
 		04A35027F26693487E8DA01B /* AutoTestBench.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1D3AB7D624C345D7CB5ED10 /* AutoTestBench.swift */; };
@@ -502,7 +501,6 @@
 		CBD66193E10005BA6B747A96 /* KNDeck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNDeck.swift; sourceTree = "<group>"; };
 		CE7638C77075DD13B7D29C88 /* games.en.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = games.en.json; sourceTree = "<group>"; };
 		CFE23EB834000E014A48388A /* petite-allumee-jour.webp */ = {isa = PBXFileReference; path = "petite-allumee-jour.webp"; sourceTree = "<group>"; };
-		D0B33E49B097F7E5884FF56C /* KNNear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNNear.swift; sourceTree = "<group>"; };
 		D19CC41E754DD4C2F46DE418 /* Share.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Share.swift; sourceTree = "<group>"; };
 		D2CB1819AEAB327E349B2FDD /* Archivo-wdth-wght.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Archivo-wdth-wght.ttf"; sourceTree = "<group>"; };
 		D2F9A7C7ACE0D94BD9CE59BC /* pyrowave_bitstream.cpp */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.cpp; path = pyrowave_bitstream.cpp; sourceTree = "<group>"; };
@@ -639,7 +637,6 @@
 				009D7D79DC0AD07C1971A948 /* KNControls.swift */,
 				CBD66193E10005BA6B747A96 /* KNDeck.swift */,
 				FE00E7F65497D795868E6522 /* KNMotion.swift */,
-				D0B33E49B097F7E5884FF56C /* KNNear.swift */,
 				B2D5ED315240F6A8851AADDB /* KNPalette.swift */,
 				2609035D1FC4C38F86D99400 /* KNPicture.swift */,
 				546A6A9300908A3A40ED47C9 /* KNShapes.swift */,
@@ -1294,7 +1291,6 @@
 				5A0034E0939586125ACB4C0C /* KNControls.swift in Sources */,
 				D1D55E5878B0D93C8E2330AB /* KNDeck.swift in Sources */,
 				D0D34FC1D89728F103B770C7 /* KNMotion.swift in Sources */,
-				014E40E3407E967CDBCBB8E4 /* KNNear.swift in Sources */,
 				21995062A9F76AE98B65DE3A /* KNPalette.swift in Sources */,
 				C12539270CB1F3439B79E33A /* KNPicture.swift in Sources */,
 				686EAF7740761912967D97B5 /* KNShapes.swift in Sources */,
