@@ -373,9 +373,8 @@ extension AppModel {
         case let .disconnect(id):
             guard let session = sessions.session(for: id) else { return }
             switch ClockLeave.of(live: session.isLive, borrower: session.isBorrower) {
-            // Un emprunt se rend : fermer la session seule garderait l'ordinateur prêté.
-            case .giveBack: session.giveBackNow()
-            case .end: session.end()
+            // Un emprunt se rend, ou se quitte : la session le demande. Un enregistrement ou un partage aussi.
+            case .giveBack, .end: session.askToLeave(front: true)
             case .dismiss: session.dismissFailure()
             }
         case let .request(id, borrows):

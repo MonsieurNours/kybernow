@@ -73,7 +73,7 @@ struct LendRequest: Equatable { let id: String; var name = "Sam", steam = LendSt
 struct LendCodeView: Equatable { let code: String, link: String, web: String; var relay: ShareState.Relay? }
 enum LendHostState { case free, preparing, lent, ending }
 struct LendView: Equatable {
-    var enabled = true, state = LendHostState.free, borrower: LendBorrower?, notice: LendNotice?, requests: [LendRequest] = [], code: LendCodeView?
+    var enabled = true, state = LendHostState.free, borrower: LendBorrower?, notice: LendNotice?, requests: [LendRequest] = [], code: LendCodeView?, proposed: Int?
     var isLent: Bool { borrower != nil && state != .free }
 }
 

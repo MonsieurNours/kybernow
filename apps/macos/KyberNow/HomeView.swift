@@ -119,8 +119,10 @@ private struct HomeStage: View {
     private var pairedReveal: String { "\(welcome.pairedPending?.uuidString ?? "")|\(featured?.id.uuidString ?? "")|\(featured.map { app.store.stationBanner($0) != nil } ?? false)" }
 
     /// La page et ce qui s'y trouve sur le réseau : un changement déplace ce qu'on vise.
+    /// La rangée telle qu'elle est rangée : elle se réordonne sous le pointeur.
+    private var shownTitles: [String] { (featuredBorrowed?.id ?? featured?.id).flatMap(titles.list)?.titles.prefix(10).map { "titre " + $0.id } ?? [] }
     private var aimed: [String] {
-        [welcome.showing ? "welcome\(welcome.page.rawValue)" : journey.page.map { "\($0)" } ?? "home"] + tiles.map(\.id)
+        [welcome.showing ? "welcome\(welcome.page.rawValue)" : journey.page.map { "\($0)" } ?? "\(app.homePage)"] + tiles.map(\.id) + shownTitles
             + (lent.map { [$0.title] + $0.actions.map(\.title) } ?? []) + found.newcomers(app.store).map(\.id) + playstation.newcomers.map(\.hostID) + found.known(app.store).map(\.id.uuidString)
     }
 
@@ -152,7 +154,7 @@ private struct HomeStage: View {
         switch app.homePage {
         case .password, .reinstalled: return .journey
         case .consoleEnded: return .console
-        case .home where lent != nil: return featuredBorrowed != nil && shelf != nil ? .withTitles : .lend
+        case .home where lent != nil: return shelf != nil && (featuredBorrowed != nil || lent?.clock == nil) ? .withTitles : .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
     }
@@ -182,6 +184,7 @@ private struct HomeStage: View {
             }
             .environment(\.knUnit, u)
             .environment(\.listGate, gate)
+            .environment(\.knGate) { gate.run($0) }
             .onChange(of: aimed, initial: true) { _, ids in gate.show(ids) }
             .knTheme(tint)
             .coordinateSpace(.named(KNStage.space))
@@ -300,14 +303,15 @@ private struct HomeStage: View {
                             .modifier(Column(layout: l, top: l.column.y - (hero.banner == nil || l.kind == .alone ? 0 : 12)))
                     }
                 }
-                if let host = featured, lent == nil, let shelf {
-                    TitleRow(name: host.name, shelf: shelf, list: titles.list(host.id), off: app.store.status[host.id]?.online == false,
+                // Prêté : ses titres restent là, à voir seulement, sauf pendant un préavis, qui prend la place. Rendu : ils s'ouvrent.
+                if let host = featured, featuredBorrowed == nil, featuredConsole == nil, lent?.clock == nil, let shelf {
+                    TitleRow(name: host.name, shelf: shelf, list: titles.list(host.id)?.onlySeen(app.store.lends[host.id]?.isLent == true), off: app.store.status[host.id]?.online == false,
                              planned: titles.planned.flatMap { $0.host == host.id ? $0.title : nil }, picture: imagery.cgImage(host.id), layout: l,
-                             act: .init(open: { app.open($0, on: host) }, star: { titles.toggleFavorite($0, of: host.id) }, all: { search = TitleSearch(); menu = .titles },
+                             act: .init(open: { t in gate.run { app.open(t, on: host) } }, star: { titles.toggleFavorite($0, of: host.id) }, all: { search = TitleSearch(); menu = .titles },
                                         choose: { app.openSettings(host, section: .apps) }))
                 }
                 if let c = featuredBorrowed, let shelf {
-                    TitleRow(name: c.title, shelf: shelf, list: titles.list(c.id), off: false, layout: l, act: .init(open: { app.borrow(c, title: $0) }, all: { search = TitleSearch(); menu = .titles }))
+                    TitleRow(name: c.title, shelf: shelf, list: titles.list(c.id), off: false, layout: l, act: .init(open: { t in gate.run { app.borrow(c, title: t) } }, all: { search = TitleSearch(); menu = .titles }))
                 }
                 bottom(l)
                 header
@@ -403,7 +407,7 @@ private struct HomeStage: View {
         app.homePage = .home
     }
 
-    private var allTitles: TitleList? { (lent == nil || featuredBorrowed != nil) && app.homePage == .home && shelf != nil ? (featuredBorrowed?.id ?? featured?.id).flatMap(titles.list) : nil }
+    private var allTitles: TitleList? { (lent == nil || featuredBorrowed != nil || app.lendBack == featured?.id) && app.homePage == .home && shelf != nil ? (featuredBorrowed?.id ?? featured?.id).flatMap(titles.list) : nil }
 
     private func bottom(_ l: HomeLayout) -> some View {
         let u = l.unit

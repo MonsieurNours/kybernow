@@ -165,6 +165,9 @@ final class SessionController: NSObject, ObservableObject {
     let followClock = FollowClock()
     /// Une demande d'invité qui arrive en jeu : ses boutons attendent une demi-seconde.
     let noticeGate = ListGate()
+    /// Les demandes du panneau « Partager », la même demi-seconde.
+    let sharingGate = ListGate()
+    var askingNow: [String] { share.requests.map(\.id) + lend.requests.map(\.id) }
     private(set) lazy var followGate = ListGate { [followClock] in followClock.now() }
     var followHide: Task<Void, Never>?
     @Published var followSize: String?
@@ -1160,8 +1163,27 @@ final class SessionController: NSObject, ObservableObject {
     /// Bouton rouge, ⌘W : la session se termine (un échec affiché se ferme).
     private func closeRequested() {
         guard phase != .ended else { return }
+        // La question d'abord, s'il y en a une ; redemandé pendant qu'elle est là, la fenêtre se ferme.
+        if panel != .end, asksBeforeLeaving { leavesByWindow = true; return openPanel(.end) }
         closedByWindow = true
         if isLive { end() } else { dismissFailure() }
+    }
+    private var leavesByWindow = false
+    private var asksBeforeLeaving: Bool { phase == .streaming && leaveFacts != nil }
+
+    /// Partir, d'où que ce soit (barre, ⌃⌥⌘D, horloge) : ce que cela arrête est dit avant, une seule fois.
+    func askToLeave(front: Bool = false) {
+        guard isLive else { return dismissFailure() }
+        guard asksBeforeLeaving else { return end() }
+        leavesByWindow = false
+        if front { bringToFront() }
+        if panel != .end { openPanel(.end) }
+    }
+
+    /// « Se déconnecter », une fois la question lue.
+    func leaveConfirmed() {
+        if leavesByWindow { closedByWindow = true }
+        end()
     }
 
     /// Où l'image se dessine vraiment : tout le contenu, barre de titre comprise.
@@ -3024,7 +3046,7 @@ final class SessionController: NSObject, ObservableObject {
         // La dernière image : gardée pour l'accueil, et figée sous le passage qui se referme.
         let last = engine?.snapshot(maxWidth: 1600) ?? lastSeen
         // Un invité ne laisse rien sur cet appareil : ni dernière image, ni statistiques.
-        if let last, !isVisitor { store.imagery.saveLast(last, for: host) }
+        if let last { keepLast(last) }
         recordSession()
         // Les moitiés se referment, puis la fenêtre se ferme tout de suite ; la
         // console vérifie la remise en état en arrière-plan (onReport).
@@ -3282,11 +3304,17 @@ final class SessionController: NSObject, ObservableObject {
         }
     }
 
+    /// Ni pour un invité, ni pour un ordinateur retiré pendant sa session.
+    private func keepLast(_ image: CGImage) {
+        guard !isVisitor, store.host(host.id) != nil else { return }
+        store.imagery.saveLast(image, for: host)
+    }
+
     /// Un autre appareil a pris la main, ou Admin y a mis fin : l'image reste, assombrie,
     /// et la personne choisit (« Reprendre la main », « Revenir à l'accueil »).
     private func showTakenOver() {
         let last = engine?.snapshot(maxWidth: 1600) ?? lastSeen
-        if let last { store.imagery.saveLast(last, for: host) }
+        if let last { keepLast(last) }
         recordSession()
         clearScreenOffer()
         clearShortcuts()
@@ -3316,7 +3344,7 @@ final class SessionController: NSObject, ObservableObject {
     private func keepLastPicture() {
         guard revealedAt != nil, !isVisitor else { return }
         // Coupée, la session n'a plus que l'image prise à la coupure.
-        if let last = droppedAt == nil ? engine?.snapshot(maxWidth: 1600) ?? lastSeen : lastSeen ?? engine?.snapshot(maxWidth: 1600) { store.imagery.saveLast(last, for: host) }
+        if let last = droppedAt == nil ? engine?.snapshot(maxWidth: 1600) ?? lastSeen : lastSeen ?? engine?.snapshot(maxWidth: 1600) { keepLast(last) }
     }
 
     /// « Manettes indisponibles sur cet ordinateur. » (docs/link-ui.md) : une
@@ -3402,8 +3430,16 @@ final class SessionController: NSObject, ObservableObject {
         guard let reminder = Shortcuts.reminder(shortcutsContext) else { return }
         shortcutsReminderGeneration += 1
         let generation = shortcutsReminderGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+        showReminder(reminder, generation, after: 1.2)
+    }
+
+    /// Un seul avis à la fois : derrière un autre (le jeu qui s'ouvre), le rappel attend son tour, et les suivants attendent le sien.
+    private func showReminder(_ reminder: ShortcutReminder, _ generation: Int, after delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.shortcutsReminderGeneration == generation, self.phase == .streaming, self.shortcuts == nil else { return }
+            let wait = self.hintEnds.timeIntervalSinceNow
+            if wait > 0 { return self.showReminder(reminder, generation, after: wait + 0.5) }
+            self.hintEnds = Date().addingTimeInterval(5)
             withAnimation(.easeOut(duration: 0.35)) { self.shortcutsReminder = reminder }
             DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
                 guard let self, self.shortcutsReminderGeneration == generation else { return }

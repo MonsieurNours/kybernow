@@ -34,6 +34,10 @@ final class AppModel: ObservableObject {
     @Published var route: Route = .home
     /// Ordinateur mis en avant sur l'accueil (le plus récent par défaut).
     @Published var selectedID: UUID?
+    /// Où l'on est, pour savoir si l'on en est parti.
+    private var place: String { "\(route) \(homePage) \(selectedID?.uuidString ?? "") \(journey.page.map { "\($0)" } ?? "")" }
+    private var openCount: Int { sessions.all.count + playstation.sessions.count }
+    private let connectTurn = AskTurn()
     /// Rubrique ouverte dans les réglages d'un ordinateur.
     @Published var section: RgSection = .image
     /// Rubrique ouverte dans les réglages d'une console.
@@ -135,6 +139,12 @@ final class AppModel: ObservableObject {
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
         playstation.attach(hosts: store)
         playstation.woke = { _ in UISounds.shared.play(.lamp) }
+        // Une console réveillée ou jointe de loin n'ouvre sa partie que si l'on est resté là, sans rien ouvrir
+        // d'autre. `mayOpen` reste vide : sur Mac, une partie choisie s'ouvre à côté d'une session.
+        playstation.staying = { [weak self] in
+            let from = self?.place, open = self?.openCount
+            return { self?.place == from && self?.openCount == open }
+        }
         playstation.forgetPicture = { [store] in store.imagery.forget(.console($0)) }
         // L'écran du test du profil Auto : celui de la fenêtre de l'accueil, comme « Comme cet écran ».
         autoTest.screen = { [weak self] host in
@@ -204,6 +214,8 @@ final class AppModel: ObservableObject {
 
     /// « Rejoindre avec un code », avec le lien `kybernow://join?…` s'il y en a un.
     func join(link: ShareJoinLink? = nil) {
+        // Comme « Ajouter » : aucune recherche sur le réseau avant la fin du tout premier lancement.
+        if link == nil, firstRun.page != nil { return showWindow() }
         enter()
         journey.join(link)
     }
@@ -382,10 +394,13 @@ final class AppModel: ObservableObject {
             watch(host)
             return
         }
-        // Ordinateur du compte : ses réglages synchronisés relus juste avant (1,5 s au plus).
+        // Ordinateur du compte : ses réglages synchronisés relus juste avant (1,5 s au plus). Un autre choisi
+        // entre-temps : celui-ci ne s'ouvre plus.
+        let turn = connectTurn.ask()
         if let accounts = store.accounts, accounts.syncsBeforeSession(host), sessions.session(for: host.id) == nil {
             Task {
                 await accounts.beforeSession(host)
+                guard connectTurn.current(turn) else { return }
                 openSession(store.host(host.id) ?? host, title: title)
             }
             return
@@ -849,7 +864,7 @@ struct KyberNowApp: App {
                 Button(target?.isWatching == true ? Share.watchWord(.stop) : target?.isGuest == true ? ShareText.leave : String(localized: "Se déconnecter")) {
                     if let ps = app.playstation.keySession { return ps.close() }
                     guard let s = app.sessions.commandTarget else { return }
-                    if s.isLive { s.end() } else { s.dismissFailure() }
+                    s.askToLeave()
                 }
                 .keyboardShortcut("d", modifiers: [.control, .option, .command])
                 .disabled(target == nil)
