@@ -437,12 +437,11 @@ fn is_lend_public(path: &str) -> bool {
     ) || path.strip_prefix("/api/lend/requests/").is_some_and(|id| !id.is_empty() && !id.contains('/'))
 }
 
-/// `/api/pair/request`, `/api/pair/request/{id}` et `/api/pair/invite`, seulement.
+/// `/api/pair/start`, `/api/pair/request`, les mêmes avec un identifiant, et `/api/pair/invite`, seulement.
 fn is_pair_request(path: &str) -> bool {
     // L'appareil invité vérifie lui-même : code et mot de passe de l'invitation.
-    path == "/api/pair/request"
-        || path == "/api/pair/invite"
-        || path.strip_prefix("/api/pair/request/").is_some_and(|id| !id.is_empty() && !id.contains('/'))
+    matches!(path, "/api/pair/start" | "/api/pair/request" | "/api/pair/invite")
+        || path.strip_prefix("/api/pair/start/").or_else(|| path.strip_prefix("/api/pair/request/")).is_some_and(|id| !id.is_empty() && !id.contains('/'))
 }
 
 #[cfg(test)]
@@ -453,6 +452,10 @@ mod tests {
     fn appairage_sans_compte() {
         assert!(is_pair_request("/api/pair/request"));
         assert!(is_pair_request("/api/pair/request/0a1b2c"));
+        assert!(is_pair_request("/api/pair/start"));
+        assert!(is_pair_request("/api/pair/start/0a1b2c"));
+        assert!(!is_pair_request("/api/pair/start/"));
+        assert!(!is_pair_request("/api/pair/start/0a1b2c/accept"));
         assert!(!is_pair_request("/api/pair/request/"));
         assert!(!is_pair_request("/api/pair/request/0a1b2c/accept"));
         assert!(!is_pair_request("/api/pair/accept/0a1b2c"));

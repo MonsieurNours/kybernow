@@ -32,6 +32,7 @@ use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use kybernow_core::console::{self, Console, Info, PairStatus, StationError, StationInfo};
+use kybernow_core::pairing::PairBegin;
 use kybernow_core::relay::RouteInfo;
 use kybernow_core::profile::{Codec, Profile};
 use kybernow_core::screens::{self, DisplaysSetting};
@@ -1950,19 +1951,37 @@ fn add_computer(app: AppHandle, candidate: Candidate, user: String, password: St
     add(&app, &candidate, user.trim(), &password, false)
 }
 
-/// Code à six chiffres envoyé à la console, à y accepter.
+/// Ce que répond l'ordinateur à une demande d'ajout.
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+enum PairStart {
+    /// Le code à comparer.
+    Ready { code: String },
+    /// Une Station d'avant la 0.90 : son empreinte se compare d'abord, puis l'on demande de nouveau.
+    Old { candidate: Candidate },
+}
+
+/// Demande l'accès à cet ordinateur. `compared` : la personne a comparé l'empreinte de `candidate`.
 #[tauri::command(async)]
-fn pair_start(state: tauri::State<'_, UiState>, candidate: Candidate) -> Result<String, String> {
-    let mut b = [0u8; 4];
-    let _ = getrandom::getrandom(&mut b);
-    let code = format!("{:06}", u32::from_le_bytes(b) % 1_000_000);
+fn pair_start(state: tauri::State<'_, UiState>, mut candidate: Candidate, compared: bool) -> Result<PairStart, String> {
     let console = Console::new(&candidate.host, candidate.port, "", "", candidate.fingerprint.clone());
-    let id = console.pair_request(&code, &system::device_info()).map_err(|e| match e {
+    let begun = console.pair_ask(&system::device_info(), compared).map_err(|e| match e {
         console::ConsoleError::Http { status: 429, .. } => t("errors.too_many_requests", &[]),
         e => e.to_string(),
     })?;
-    *state.pairing.locked() = Some(Pairing { candidate, id });
-    Ok(code)
+    Ok(match begun {
+        PairBegin::Ready(asked) => {
+            // Toute la suite avec l'ordinateur dont vient le code, et lui seul.
+            candidate.fingerprint = Some(asked.fingerprint);
+            *state.pairing.locked() = Some(Pairing { candidate, id: asked.id });
+            PairStart::Ready { code: asked.code }
+        }
+        PairBegin::Old { fingerprint } => {
+            candidate.fingerprint_short = console::short_fingerprint(&fingerprint);
+            candidate.fingerprint = Some(fingerprint);
+            PairStart::Old { candidate }
+        }
+    })
 }
 
 /// `pending`, `refused`, `expired`, ou l'identifiant de l'ordinateur ajouté.

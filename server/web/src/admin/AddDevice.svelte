@@ -13,6 +13,7 @@
   import FormField from './FormField.svelte'
   import { session } from './live.svelte'
   import { go, href } from './nav.svelte'
+  import OldApps from './OldApps.svelte'
   import { accept, refuse, requestLine, steady, waiting } from './pairing.svelte'
   import Prints from './Prints.svelte'
   import Qr from './Qr.svelte'
@@ -129,6 +130,7 @@
             <h2 id="t-{r.id}">{a('addDevice.isAskingForAccess', { appareil: r.name })}</h2>
             <p class="kn-second a-de">{requestLine(r, session.now)}</p>
             <CodeTiles code="{r.code.slice(0, 3)} {r.code.slice(3)}" />
+            <p class="kn-second">{a('request.help')}</p>
             <div class="act"><Button kind="primary" disabled={busy} onclick={() => match(r)}>{a('addDevice.theCodesMatch')}</Button><Button disabled={busy} onclick={() => notMine(r)}>{a('addDevice.thisIsntMyDevice')}</Button></div>
           </section>
         {:else}
@@ -137,6 +139,7 @@
             <p class="kn-second">{t('cristal.add.waitingText')}</p>
           </section>
         {/each}
+        <OldApps />
       </div>
     </div>
     <p class="w-autre"><b>{a('addDevice.doesntItShowUp')}</b><Button kind="bare" size="small" icon="code" href={href('acces/ajouter/lien')}>{a('addDevice.useAQrCodeOr')}</Button></p>

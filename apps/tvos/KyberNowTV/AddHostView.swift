@@ -436,7 +436,9 @@ private struct CodePane: View {
 
     var body: some View {
         Group {
-            if pair.step == .choosing { list } else { request }
+            if case let .compare(print) = pair.step {
+                TVCompare(name: name, fingerprint: print, words: Ecran.link("start.checkComputer.lookAtAdminOnThe")) { pair.same() } different: { pair.different() }
+            } else if pair.step == .choosing { list } else { request }
         }
         .onReceive(tick) { now = $0 }
         .onAppear {
@@ -461,7 +463,7 @@ private struct CodePane: View {
     /// Dans la liste, le focus est à la personne ; pendant une demande, au geste qui reste.
     private var first: Target? {
         switch pair.step {
-        case .choosing: nil
+        case .choosing, .compare: nil
         case .waiting, .wrong: .cancel
         case .declined, .expired, .refused: .again
         }
@@ -533,7 +535,7 @@ private struct CodePane: View {
             VStack(alignment: .leading, spacing: 26) {
                 paneTitle(name, String(localized: "Acceptez ce code sur l'ordinateur"))
                 // Toujours entier : la chasse fixe de Martian Mono est large.
-                Text(verbatim: "\(pair.code.prefix(3)) \(pair.code.suffix(3))")
+                Text(verbatim: pair.code.isEmpty ? "••• •••" : "\(pair.code.prefix(3)) \(pair.code.suffix(3))")
                     .font(Theme.mono(112, .medium))
                     .tracking(112 * 0.04)
                     .lineLimit(1)
@@ -600,7 +602,7 @@ private struct CodePane: View {
     /// Chaque refus a sa vraie raison.
     private var trouble: String? {
         switch pair.step {
-        case .choosing, .waiting: nil
+        case .choosing, .waiting, .compare: nil
         case .declined: String(localized: "\(name) a refusé l'accès.")
         case .expired: PairText.expired + ". " + PairText.expiredHelp(name)
         case .wrong: String(localized: "\(name) ne présente pas le certificat annoncé : ce n'est peut-être pas votre ordinateur. Rien n'a été gardé.")

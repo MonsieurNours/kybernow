@@ -1048,13 +1048,6 @@ pub fn new_id() -> String {
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
 }
 
-/// Un code à six chiffres pour l'ajout par code (accepté dans Admin).
-pub fn pair_code() -> String {
-    let mut b = [0u8; 4];
-    let _ = getrandom::getrandom(&mut b);
-    format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
-}
-
 pub fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }

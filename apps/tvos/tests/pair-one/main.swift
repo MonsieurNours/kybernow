@@ -8,18 +8,20 @@ final class Fake {
     nonisolated(unsafe) static var at: [String: Fake] = [:]
     /// À qui une demande est partie, dans l'ordre.
     nonisolated(unsafe) static var asked: [String] = []
-    var print = "AA", request: Error?, status: [ConsoleClient.PairState] = [.pending], polls = 0
+    var print = "AA", old = false, request: Error?, status: [ConsoleClient.PairState] = [.pending], polls = 0
 }
 struct ConsoleClient {
     enum PairState: Equatable { case pending, refused, expired, accepted(username: String, password: String) }
-    let host: String
-    init(host: String, port: UInt16, username: String, password: String, fingerprint: String?) { self.host = host }
+    enum PairAsk: Equatable { case ready(id: String, code: String, fingerprint: String), old(fingerprint: String) }
+    let host: String, pinned: String?
+    init(host: String, port: UInt16, username: String, password: String, fingerprint: String?) { (self.host, pinned) = (host, fingerprint) }
     var fingerprint: String? { Fake.at[host]?.print }
-    func pairRequest(code: String) async throws -> String {
+    func pairAsk(compared: Bool) async throws -> PairAsk {
         Fake.asked.append(host)
         guard let f = Fake.at[host] else { throw ConsoleError.network("") }
         if let e = f.request { throw e }
-        return host
+        if f.old, !(compared && pinned == f.print) { return .old(fingerprint: f.print) }
+        return .ready(id: host, code: "482913", fingerprint: f.print)
     }
     func pairStatus(_ id: String) async throws -> PairState {
         guard let f = Fake.at[host] else { throw ConsoleError.network("") }
@@ -79,6 +81,16 @@ Task { @MainActor in
     Fake.at["192.0.2.1"]!.status = [.accepted(username: "u", password: "w")]
     p.ask(pc(1, "BB")); await settle()
     check(got.isEmpty && p.step == .wrong, "une autre empreinte que celle annoncée : rien n'est gardé")
+    // Une Station d'avant la 0.90 : ses quatre groupes se comparent, puis son code.
+    p = fresh(); Fake.at["192.0.2.1"]!.old = true; p.ask(pc(1)); await settle()
+    check(p.step == .compare("AA") && p.code.isEmpty, "d'avant la 0.90 : on compare, aucun code")
+    p.same(); await settle()
+    check(p.step == .waiting && p.code == "482913", "identiques : son code")
+    p.again(); await settle()
+    check(p.step == .waiting && p.code == "482913", "un nouveau code ne fait pas comparer deux fois")
+    p.ask(pc(1)); await settle()
+    p.different()
+    check(p.step == .wrong && p.code.isEmpty, "différents : on s'arrête")
     // Retour pendant l'accord : la réponse tardive n'ajoute rien.
     p = fresh(); p.pace = .milliseconds(40); p.accepted = { c, _, _, _ in got = [c.address] }
     Fake.at["192.0.2.1"]!.status = [.accepted(username: "u", password: "w")]

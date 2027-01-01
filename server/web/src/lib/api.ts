@@ -171,6 +171,12 @@ export interface PendingAccess {
   grant: boolean
 }
 
+/** Une app d'avant la 0.90 a demandé l'accès par code : elle est à mettre à jour. */
+export interface OldApp {
+  id: string
+  name: string
+}
+
 /** Un appareil sans compte demande l'accès avec le code qu'il affiche. */
 export interface PairRequest {
   id: string
@@ -233,6 +239,7 @@ export interface Status {
   activity: { live: LiveSession | null; last: LastSession | null }
   update_available: string | null
   pair_requests: PairRequest[]
+  pair_old_apps?: OldApp[]
   /** Appareils ajoutés avant les rôles, à décider (page Accès). */
   rights_review?: number
   rights_notice?: 'damaged' | 'unread' | null

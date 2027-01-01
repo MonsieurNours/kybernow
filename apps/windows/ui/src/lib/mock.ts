@@ -1380,7 +1380,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
   },
   pair_start: async () => {
     await sleep(300)
-    return '482913'
+    return { state: 'ready', code: '482913' }
   },
   pair_poll: () => 'pending',
   pair_cancel: () => null,

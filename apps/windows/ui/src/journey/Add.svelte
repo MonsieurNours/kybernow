@@ -63,7 +63,14 @@
     working = false
     if (view === 'code' && to !== 'code') stopCode()
     error = null
+    old = false
     view = to
+  }
+  /** Comparés : le code d'une Station d'avant la 0.90, ou l'identifiant. */
+  function match() {
+    if (!old) return go('credentials')
+    compared = true
+    void askCode()
   }
   /** `null` : elle ne concerne plus cette page. */
   async function run<T>(work: () => Promise<T>): Promise<T | undefined | null> {
@@ -93,15 +100,24 @@
     invoke('pair_cancel').catch(() => {})
   }
   onDestroy(stopCode)
+  /** Les quatre groupes de `candidate` ont été comparés ; `old` : ils le sont pour une Station d'avant la 0.90, avant son code. */
+  let compared = false
+  let old = $state(false)
   async function askCode() {
     go('code')
     const n = ++turn
     code = null
     try {
-      const c = await invoke<string>('pair_start', { candidate })
+      const c = await invoke<{ state: 'ready'; code: string } | { state: 'old'; candidate: Candidate }>('pair_start', { candidate, compared })
       // Partie ailleurs entre-temps : ce code ne sert plus.
       if (n !== turn) return void invoke('pair_cancel').catch(() => {})
-      code = c
+      if (c.state === 'old') {
+        candidate = c.candidate
+        go('check')
+        old = true
+        return
+      }
+      code = c.code
       while (n === turn) {
         await new Promise((r) => setTimeout(r, EVERY))
         if (n !== turn) return
@@ -122,6 +138,7 @@
   if (first.kind === 'found') void askCode()
   function choose(x: Found) {
     candidate = of(x)
+    compared = false
     void askCode()
   }
   function done(id: string) {
@@ -185,6 +202,7 @@
   if (known && first.kind === 'reinstalled') void invoke<Candidate>('probe_address', { host: known.host, port: known.port }).then((c) => (now = c), () => {})
   function again() {
     if (now) candidate = { ...now, name: known?.name ?? now.name }
+    compared = false
     void askCode()
   }
 
@@ -243,7 +261,7 @@
       {/snippet}
     </Stage>
   {:else if view === 'check'}
-    <Stage look={dark('journey', 0.35)} title={f('checkComputer.isThisReally', { n: name })} lead={f('checkComputer.lookAtAdminOnThe')} onback={list} foot={f('checkComputer.adminCallsThemTheFingerprint')} actions={[{ label: f('checkComputer.theyMatch'), main: true, run: () => go('credentials') }, { label: f('checkComputer.theyreDifferent'), run: () => go('wrong') }]}>
+    <Stage look={dark('journey', 0.35)} title={f('checkComputer.isThisReally', { n: name })} lead={f('checkComputer.lookAtAdminOnThe')} onback={list} foot={f('checkComputer.adminCallsThemTheFingerprint')} actions={[{ label: f('checkComputer.theyMatch'), main: true, run: match }, { label: f('checkComputer.theyreDifferent'), run: () => go('wrong') }]}>
       {#snippet body()}
         <div class="compare">
           <div><small>{f('checkComputer.onThisDevice')}</small><Groups fingerprint={candidate?.fingerprint_short ?? candidate?.fingerprint ?? null} /><p class="hint">{t('add.compare_admin')}</p></div>

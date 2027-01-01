@@ -148,7 +148,10 @@ pub enum Event {
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
     Account(accounts::AccountEvent),
     Probed { address: String, port: u16, fingerprint: Result<String, String> },
-    PairAsked { name: String },
+    /// La demande est faite : le code à montrer. `cancel` : elle peut avoir été abandonnée entre-temps.
+    PairAsked { address: String, code: String, cancel: Arc<AtomicBool> },
+    /// Une Station d'avant la 0.90 : son empreinte se compare d'abord.
+    PairCompare { address: String, port: u16, fingerprint: String, cancel: Arc<AtomicBool> },
     PairAccepted(crate::model::Host),
     PairFailed(crate::app::PairEnd),
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
@@ -3186,13 +3189,16 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.set_found(list);
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
-            if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
+            if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
                 actions.push(Action::StartPairing);
             }
         }
         Event::Probed { address, port, fingerprint } => app.probed(address, port, fingerprint),
-        Event::PairAsked { name } => {
-            app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
+        Event::PairAsked { address, code, cancel } => {
+            if !cancel.load(Ordering::Relaxed) { app.pair_asked(&address, code) }
+        }
+        Event::PairCompare { address, port, fingerprint, cancel } => {
+            if !cancel.load(Ordering::Relaxed) { app.pair_compare(address, port, fingerprint) }
         }
         Event::PairAccepted(host) => {
             // Un autre ordinateur a été demandé depuis : sa demande continue.
@@ -4241,29 +4247,27 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             }
         }
         Action::StartPairing => {
-            let targets: Vec<jobs::Target> = app
+            let target = app
                 .new_found()
                 .iter()
-                .filter(|f| app.add.only.as_ref() == Some(&f.address) && !app.add.asked.iter().any(|(_, a)| *a == f.address))
-                .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
-                .collect();
-            if targets.is_empty() {
-                if !app.add.asked.is_empty() {
-                    return;
+                .find(|f| app.add.only.as_ref() == Some(&f.address) && !app.add.asked.iter().any(|(_, a)| *a == f.address))
+                .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() });
+            let Some(target) = target else {
+                if app.add.asked.is_empty() {
+                    app.add.message = Some(tr("Aucune Station trouvée pour l'instant : le code sera présenté dès qu'elle apparaît, ou ajoutez-la par adresse.", "No Station found yet: the code is shown as soon as one appears, or add it by address.").into());
                 }
-                app.add.message = Some(tr("Aucune Station trouvée pour l'instant : le code sera présenté dès qu'elle apparaît, ou ajoutez-la par adresse.", "No Station found yet: the code is shown as soon as one appears, or add it by address.").into());
                 return;
-            }
-            app.add.asked.extend(targets.iter().map(|t| (t.name.clone(), t.address.clone())));
+            };
+            app.add.asked.push((target.name.clone(), target.address.clone()));
             let cancel = Arc::new(AtomicBool::new(false));
-            jobs::pair(targets, app.add.code.clone(), device_info(app), cancel.clone(), tx.clone());
+            jobs::pair(target, false, device_info(app), cancel.clone(), tx.clone());
             pairing.push(cancel);
         }
         Action::PairAddress { address, port, fingerprint } => {
             let cancel = Arc::new(AtomicBool::new(false));
-            app.add.asked.push((address.clone(), address.clone()));
-            let t = jobs::Target { name: address.clone(), address, port, fingerprint: Some(fingerprint) };
-            jobs::pair(vec![t], app.add.code.clone(), device_info(app), cancel.clone(), tx.clone());
+            app.add.asked.push((app.add.name.clone(), address.clone()));
+            let t = jobs::Target { name: app.add.name.clone(), address, port, fingerprint: Some(fingerprint) };
+            jobs::pair(t, true, device_info(app), cancel.clone(), tx.clone());
             pairing.push(cancel);
         }
         Action::PasteLink => if let Some(t) = sdl::clipboard() { (app.add.link, app.add.message) = (t.trim().to_string(), None) },

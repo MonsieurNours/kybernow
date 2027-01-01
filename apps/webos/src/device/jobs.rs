@@ -12,6 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use kybernow_core::console::{Console, ConsoleError, DeviceInfo, Info, Mode, PairStatus, StationError, StationInfo};
+use kybernow_core::pairing::PairBegin;
 use kybernow_core::discovery;
 use kybernow_core::invite;
 use kybernow_core::lend;
@@ -298,81 +299,64 @@ fn pair_end(e: ConsoleError) -> PairEnd {
     }
 }
 
-/// Présente le code aux Stations et attend qu'Admin l'accepte (ou le
-/// refuse) ; s'arrête quand `cancel` passe à vrai.
-pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<AtomicBool>, tx: Sender<Event>) {
+/// Demande l'accès à cette Station et attend la réponse ; s'arrête quand `cancel` passe à vrai. `compared` : la personne
+/// a comparé son empreinte (`target.fingerprint`) ; sinon, une Station d'avant la 0.90 la fait comparer d'abord.
+pub fn pair(t: Target, compared: bool, device: DeviceInfo, cancel: Arc<AtomicBool>, tx: Sender<Event>) {
     std::thread::spawn(move || {
-        let mut pending = Vec::new();
-        let mut end = PairEnd::Silent;
-        for t in targets {
-            let c = Console::new(&t.address, t.port, "", "", t.fingerprint.clone());
-            match c.pair_request(&code, &device) {
-                Ok(id) => {
-                    let _ = tx.send(Event::PairAsked { name: t.name.clone() });
-                    pending.push((t, id));
-                }
-                Err(e) => {
-                    log::warn!("code : {} refuse la demande ({e})", t.address);
-                    end = pair_end(e);
-                }
-            }
-        }
-        if pending.is_empty() {
+        let failed = |end: PairEnd| {
             if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(end)); }
-            return;
-        }
-        while !pending.is_empty() && !cancel.load(Ordering::Relaxed) {
+        };
+        let asked = match Console::new(&t.address, t.port, "", "", t.fingerprint.clone()).pair_ask(&device, compared) {
+            Ok(PairBegin::Ready(asked)) => asked,
+            Ok(PairBegin::Old { fingerprint }) => {
+                let _ = tx.send(Event::PairCompare { address: t.address, port: t.port, fingerprint, cancel: cancel.clone() });
+                return;
+            }
+            Err(e) => {
+                log::warn!("code : {} refuse la demande ({e})", t.address);
+                return failed(pair_end(e));
+            }
+        };
+        let _ = tx.send(Event::PairAsked { address: t.address.clone(), code: asked.code, cancel: cancel.clone() });
+        // Toute la suite avec l'ordinateur dont vient le code, et lui seul.
+        let fp = Some(asked.fingerprint);
+        while !cancel.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_secs(2));
-            let mut i = 0;
-            while i < pending.len() {
-                let (t, id) = &pending[i];
-                let c = Console::new(&t.address, t.port, "", "", t.fingerprint.clone());
-                match c.pair_status(id) {
-                    Ok(PairStatus::Accepted { username, password }) => {
-                        let fp = t.fingerprint.clone().or_else(|| c.fingerprint_seen());
-                        let mut host = Host {
-                            id: new_id(),
-                            name: t.name.clone(),
-                            address: t.address.clone(),
-                            port: t.port,
-                            fingerprint: fp.clone(),
-                            user: username,
-                            password,
-                            os: None,
-                            gpu: None,
-                            av1: false,
-                            mac: None,
-                            wake: Vec::new(),
-                            relay: None,
-                            settings: HostSettings::default(),
-                            last: None,
-                        };
-                        let c = Console::new(&host.address, host.port, &host.user, &host.password, fp);
-                        if let Ok(info) = c.info() {
-                            if !info.hostname.is_empty() {
-                                host.name = info.hostname.clone();
-                            }
-                            host.os = (!info.os.is_empty()).then(|| info.os.clone());
-                            host.gpu = info.gpu.clone();
-                            host.av1 = info.av1;
-                            host.wake = wake_targets(&info);
+            match Console::new(&t.address, t.port, "", "", fp.clone()).pair_status(&asked.id) {
+                Ok(PairStatus::Accepted { username, password }) => {
+                    let mut host = Host {
+                        id: new_id(),
+                        name: t.name.clone(),
+                        address: t.address.clone(),
+                        port: t.port,
+                        fingerprint: fp.clone(),
+                        user: username,
+                        password,
+                        os: None,
+                        gpu: None,
+                        av1: false,
+                        mac: None,
+                        wake: Vec::new(),
+                        relay: None,
+                        settings: HostSettings::default(),
+                        last: None,
+                    };
+                    let c = Console::new(&host.address, host.port, &host.user, &host.password, fp);
+                    if let Ok(info) = c.info() {
+                        if !info.hostname.is_empty() {
+                            host.name = info.hostname.clone();
                         }
-                        let _ = tx.send(Event::PairAccepted(host));
-                        return;
+                        host.os = (!info.os.is_empty()).then(|| info.os.clone());
+                        host.gpu = info.gpu.clone();
+                        host.av1 = info.av1;
+                        host.wake = wake_targets(&info);
                     }
-                    Ok(PairStatus::Refused) => {
-                        pending.remove(i);
-                        if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(PairEnd::Refused)); }
-                        continue;
-                    }
-                    Ok(PairStatus::Expired) => {
-                        pending.remove(i);
-                        if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(PairEnd::Expired)); }
-                        continue;
-                    }
-                    _ => {}
+                    let _ = tx.send(Event::PairAccepted(host));
+                    return;
                 }
-                i += 1;
+                Ok(PairStatus::Refused) => return failed(PairEnd::Refused),
+                Ok(PairStatus::Expired) => return failed(PairEnd::Expired),
+                _ => {}
             }
         }
     });

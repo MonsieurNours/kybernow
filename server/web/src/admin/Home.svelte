@@ -17,6 +17,7 @@
   import Path from './Path.svelte'
   import Screen from './Screen.svelte'
   import { a } from './text'
+  import OldApps from './OldApps.svelte'
   import { accept, refuse, requestLine, steady, waiting } from './pairing.svelte'
   import { trusted } from './rights'
 
@@ -87,6 +88,7 @@
   </section>
 
   <div class="a-zone" tabindex="-1" bind:this={zone}>
+    <OldApps />
     {#if requests.length > 1}<p class="a-nb"><Dot state="waiting" />{tn('cristal.requests', requests.length)}</p>{/if}
     {#each requests as r (r.id)}
       <section class="a-dem kn-slab" aria-labelledby="t-{r.id}">

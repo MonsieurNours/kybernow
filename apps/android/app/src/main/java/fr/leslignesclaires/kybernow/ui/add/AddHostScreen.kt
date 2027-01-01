@@ -26,6 +26,7 @@ import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.LendInvite
 import fr.leslignesclaires.kybernow.core.LendStatus
+import fr.leslignesclaires.kybernow.core.PairAsk
 import fr.leslignesclaires.kybernow.core.PairState
 import fr.leslignesclaires.kybernow.core.Reply
 import fr.leslignesclaires.kybernow.core.Share
@@ -57,7 +58,6 @@ import fr.leslignesclaires.kybernow.ui.start.ScanPage
 import fr.leslignesclaires.kybernow.ui.start.Seen
 import fr.leslignesclaires.kybernow.ui.start.WrongPage
 import fr.leslignesclaires.kybernow.model.UiSound
-import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -81,15 +81,15 @@ object PairingLink {
 /** Où en est l'ajout. */
 private sealed class Step {
     data object Choose : Step()
-    /** Le code présenté à l'ordinateur choisi, à lui seul. [known] : son empreinte vient d'Admin (lien, QR code), rien à comparer. */
+    /** Le code à comparer avec l'ordinateur choisi. [known] : son empreinte est comparée, ou vient de l'écran d'Admin (QR code). */
     data class Code(val target: Target, val known: Boolean = false) : Step()
     /** La demande n'a pas abouti. */
     data class Declined(val target: Target, val title: String, val why: String, val known: Boolean = false) : Step()
     data object Scan : Step()
     /** [friend] : l'ordinateur d'un ami, qui n'est pas dans la liste ; [typed] : l'adresse d'un lien, à confirmer. */
     data class Address(val friend: Boolean = false, val typed: String = "") : Step()
-    /** Premier contact par adresse, ou sans être devant : l'empreinte vue, à confirmer. */
-    data class Verify(val target: Target, val seen: String, val friend: Boolean = false, val invite: Friend? = null) : Step()
+    /** Premier contact par adresse, ou sans être devant : l'empreinte vue, à confirmer. [code] : avant le code d'une Station d'avant la 0.90. */
+    data class Verify(val target: Target, val seen: String, val friend: Boolean = false, val invite: Friend? = null, val code: Boolean = false) : Step()
     data object Wrong : Step()
     data class Account(val target: Target, val known: Boolean = false) : Step()
     data class Added(val host: Host) : Step()
@@ -195,15 +195,18 @@ fun AddHostScreen(
             AddWays(if (hasCamera) ({ to(Step.Scan) }) else null, { to(Step.Address()) }, account, join, { to(Step.FriendList) }, { psStep = PsStep.Tab; to(Step.PlayStation) }), onBack,
         )
         is Step.Code -> {
-            var attempt by remember(st) { mutableIntStateOf(0) }
-            val code = remember(st, attempt) { String.format(java.util.Locale.ROOT, "%06d", Random.nextInt(0, 1_000_000)) }
+            // Six cases vides le temps de le calculer avec l'ordinateur.
+            var code by remember(st) { mutableStateOf("      ") }
             val declined = t.link("start.compareCode.theRequestWasDeclinedOn", "n" to st.target.name) to t.link("start.compareCode.ifThatWasAMistake")
             val expired = t.link("start.joinNoAnswer.nobodyAnswered") to stringResource(R.string.add_code_expired)
             val old = stringResource(R.string.add_code_update_station)
-            LaunchedEffect(code) {
-                val asked = ConsoleClient(st.target.address, st.target.port, pinned = st.target.fingerprint).use { it.pairRequest(code, app.device) }
-                val id = when (asked) {
-                    is Reply.Ok -> asked.value
+            LaunchedEffect(st) {
+                val asked = ConsoleClient(st.target.address, st.target.port, pinned = st.target.fingerprint).use { it.pairAsk(app.device, st.known) }
+                val (id, print) = when (asked) {
+                    is Reply.Ok -> when (val a = asked.value) {
+                        is PairAsk.Ready -> { code = a.code; a.id to a.fingerprint }
+                        is PairAsk.Old -> { from(st) { to(Step.Verify(st.target, a.fingerprint, code = true)) }; return@LaunchedEffect }
+                    }
                     is Reply.Failed -> {
                         android.util.Log.w("KyberNow", "code : demande refusée (${asked.code} ${asked.message})")
                         to(Step.Declined(st.target, st.target.name, if (asked.unknownCall) old else if (asked.certificateChanged) changed else asked.message.ifBlank { unreachable }, st.known))
@@ -212,11 +215,10 @@ fun AddHostScreen(
                 }
                 while (true) {
                     delay(2000)
-                    val r = ConsoleClient(st.target.address, st.target.port, pinned = st.target.fingerprint).use { c -> c.pairStatus(id) to c.fingerprintSeen }
-                    val now = (r.first as? Reply.Ok)?.value ?: continue
+                    val r = ConsoleClient(st.target.address, st.target.port, pinned = print).use { c -> c.pairStatus(id) }
+                    val now = (r as? Reply.Ok)?.value ?: continue
                     when (now.state) {
                         PairState.ACCEPTED -> {
-                            val print = st.target.fingerprint ?: r.second
                             val h = known(hosts, print)?.copy(address = st.target.address, port = st.target.port, user = now.username ?: "", paired = true)
                                 ?: Host(name = st.target.name, address = st.target.address, port = st.target.port, fingerprint = print, user = now.username ?: "", paired = true)
                             app.hosts.put(h, now.password ?: "")
@@ -251,7 +253,7 @@ fun AddHostScreen(
             )
         }
         is Step.Address -> AddressPage(block, st.typed, busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
-        is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.invite != null) st.invite.copy(target = st.invite.target.copy(fingerprint = st.seen), sure = true) else if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name, sure = true) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back, away = st.friend, who = st.invite?.invitedBy)
+        is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.invite != null) st.invite.copy(target = st.invite.target.copy(fingerprint = st.seen), sure = true) else if (st.code) Step.Code(st.target.copy(fingerprint = st.seen), known = true) else if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name, sure = true) else Step.Account(st.target.copy(fingerprint = st.seen), known = true)) }, { to(Step.Wrong) }, back, away = st.friend, who = st.invite?.invitedBy)
         Step.Wrong -> WrongPage(block, list, back)
         is Step.Account -> { // Sans empreinte (un lien abîmé ou recopié à la main) : la comparer d'abord. Aucun mot de passe ne part vers un inconnu.
             val unknown = st.target.fingerprint.isNullOrBlank()

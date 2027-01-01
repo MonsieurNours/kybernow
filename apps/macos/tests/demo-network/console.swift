@@ -32,7 +32,7 @@ func demo(_ on: Bool) { UserDefaults.standard.setVolatileDomain(["demo": on ? "Y
 func knock(_ d: Door, relay: RelayRoute? = nil) async -> Int {
     let c = ConsoleClient(host: "127.0.0.1", port: d.port, username: "essai", password: "essai", fingerprint: nil, relay: relay)
     _ = await c.probeFingerprint()
-    _ = try? await c.pairRequest(code: "123456")
+    _ = try? await c.pairAsk(compared: false)
     _ = try? await c.info()
     return d.count()
 }

@@ -159,6 +159,8 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/apps/refresh", Admin, Class::Never),
     r(Method::GET, "/api/apps/icon/{name}", Admin, Class::Never),
     r(Method::GET, "/api/apps/browse", Admin, Class::Never),
+    r(Method::POST, "/api/pair/start", Open, Class::Never),
+    r(Method::POST, "/api/pair/start/{id}", Open, Class::Never),
     r(Method::POST, "/api/pair/request", Open, Class::Never),
     r(Method::GET, "/api/pair/request/{id}", Open, Class::Never),
     r(Method::POST, "/api/pair/accept/{id}", Admin, Class::Never),

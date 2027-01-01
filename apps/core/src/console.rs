@@ -974,6 +974,8 @@ pub struct Console {
     authorization: Auth,
     agent: ureq::Agent,
     seen: Arc<Mutex<Option<String>>>,
+    /// [`Self::pinned`].
+    expected: Option<String>,
     /// Par le relais ([`Self::with_relay`]) : Admin par le tunnel.
     relay: Option<RelayLink>,
     /// Pour les appels que cet appareil signe ([`crate::signed`]).
@@ -1144,6 +1146,7 @@ impl Console {
     fn build(host: &str, port: u16, authorization: Auth, pinned: Option<String>) -> Self {
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let seen = Arc::new(Mutex::new(None));
+        let expected = pinned.clone();
         let verifier = PinVerifier {
             pinned,
             first: Mutex::new(None),
@@ -1166,6 +1169,7 @@ impl Console {
             authorization,
             agent,
             seen,
+            expected,
             relay: None,
             challenge: Mutex::default(),
         }
@@ -1252,6 +1256,11 @@ impl Console {
     /// navigateur demande de l'accepter la première fois.
     pub fn admin_url(&self) -> String {
         format!("{}/", self.base)
+    }
+
+    /// L'empreinte exigée dès la première connexion, s'il y en a une.
+    pub(crate) fn pinned(&self) -> Option<&str> {
+        self.expected.as_deref()
     }
 
     pub fn fingerprint_seen(&self) -> Option<String> {
@@ -1604,19 +1613,7 @@ impl Console {
         }
     }
 
-    /// Demande d'accès sans compte avec un code à six chiffres, à accepter
-    /// dans la console ; rend l'identifiant de la demande.
-    pub fn pair_request(&self, code: &str, device: &DeviceInfo) -> Result<String> {
-        let r = self
-            .request("POST", "api/pair/request", Duration::from_secs(6))
-            .send_json(serde_json::json!({ "code": code, "device": device }));
-        let v: serde_json::Value = self.read(r)?;
-        v.get("id")
-            .and_then(|i| i.as_str())
-            .map(str::to_owned)
-            .ok_or_else(|| ConsoleError::Invalid(tr(i18n::current(), "console.no_request_id", &[])))
-    }
-
+    /// Où en est une demande d'ajout par code (`pairing.rs`).
     pub fn pair_status(&self, id: &str) -> Result<PairStatus> {
         let r = self
             .request("GET", &format!("api/pair/request/{id}"), Duration::from_secs(6))

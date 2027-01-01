@@ -23,6 +23,12 @@ pub(crate) fn notices(f: &Facts) -> Vec<Value> {
             "buttons": [{ "text": f.s("request.checkInAdmin", &[]), "cmd": { "cmd": "openAdmin", "page": "appareils" } }],
         }));
     }
+    for o in f.old_apps() {
+        out.push(json!({
+            "id": id("old", &o["id"]), "open": open("home"),
+            "title": crate::pages::old_app(f, o), "text": f.s("station.oldAppText", &[]), "buttons": [],
+        }));
+    }
     for r in f.borrowing() {
         // Accepter ouvre la session à quelqu'un : pas depuis un écran verrouillé.
         out.push(json!({

@@ -48,7 +48,9 @@
   },
   "pairing": {
     "codeDigits": "the code must be 6 digits",
-    "deviceIdentity": "the device must give its identifier and name"
+    "deviceIdentity": "the device must give its identifier and name",
+    "nonce": "the value sent by the device can't be read",
+    "oldApp": "This device has an old version of KyberNow Link. Update it, then try again."
   },
   "config": {
     "unknownSetting": "unknown setting: {id}",

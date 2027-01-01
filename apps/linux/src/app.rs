@@ -3527,6 +3527,23 @@ impl App {
         self.new_found().iter().position(|f| f.key() == key)
     }
 
+    /// La demande est faite : son code se montre, si sa page l'attend encore.
+    pub fn pair_asked(&mut self, address: &str, code: String) {
+        if self.awaits(address) { self.add.code = code }
+    }
+
+    /// Une Station d'avant la 0.90 : son empreinte se compare avant qu'un code parte (`VerifyOk` demande de nouveau).
+    pub fn pair_compare(&mut self, address: String, port: u16, fingerprint: String) {
+        if !self.awaits(&address) { return }
+        (self.add.step, self.add.differs, self.add.message) = (AddStep::Verify { address, port, fingerprint }, false, None);
+        self.go(Screen::Add);
+    }
+
+    fn awaits(&self, address: &str) -> bool {
+        let asked = self.add.verified.as_ref().map(|v| &v.0).or(self.add.only.as_ref());
+        self.add.step == AddStep::Code && !self.add.declined && asked.is_some_and(|a| a == address)
+    }
+
     /// La demande d'ajout s'arrête : refusée ou expirée, sa page le dit ; sinon la liste revient, avec la raison.
     pub fn pair_failed(&mut self, end: PairEnd) {
         if self.add.step != AddStep::Code { return }
@@ -5072,10 +5089,12 @@ impl App {
                 }
                 let AddStep::Verify { address, port, fingerprint } = self.add.step.clone() else { return Vec::new() };
                 self.add.step = AddStep::Code;
-                self.add.code = crate::model::pair_code();
+                self.add.code.clear();
+                let name = self.found.iter().find(|f| f.address == address).map_or_else(|| address.clone(), |f| f.name.clone());
                 self.add.started = Instant::now();
-                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (address.clone(), false, false, None);
+                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (name, false, false, None);
                 (self.add.only, self.add.verified) = (None, Some((address.clone(), port, fingerprint.clone())));
+                self.add.asked.clear();
                 self.go(Screen::Add);
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
@@ -6147,7 +6166,7 @@ impl App {
     pub fn start_add(&mut self) {
         self.add = AddState { claimed: None,
             step: AddStep::Code,
-            code: crate::model::pair_code(),
+            code: String::new(),
             asked: Vec::new(),
             only: None,
             verified: None,

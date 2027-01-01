@@ -753,8 +753,40 @@ async fn un_invite_ne_remplace_pas_un_autre_appareil() {
 // --- Qui devient de confiance ------------------------------------------------------------------
 
 async fn ask(s: &AppState, id: &str) -> String {
-    let body = json!({ "code": "123456", "device": { "id": id, "name": id } }).to_string();
-    call(s, Path::Lan, &Method::POST, "/api/pair/request", &HeaderMap::new(), &body).await.1["id"].as_str().unwrap().to_string()
+    let begun = s.pairing.start(DeviceInfo { id: id.into(), name: id.into(), kind: None, os: None, app: None }, [192, 168, 1, 20].into()).unwrap();
+    s.pairing.finish(&begun.id, &"07".repeat(32), PRINT).unwrap();
+    begun.id
+}
+
+const PRINT: &str = "sha256:0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f";
+
+/// Par les routes : les deux appels, le même code des deux côtés ; l'ancienne demande est refusée et signalée.
+#[tokio::test]
+async fn ajouter_par_code() {
+    use kybernow_tunnel::pairing as k;
+    let st = station();
+    let s = AppState::for_tests(st.dir.clone(), Box::new(crate::service::Simulated::default())).with_tls_fingerprint(PRINT);
+    let post = async |path: &str, body: Value| call(&s, Path::Lan, &Method::POST, path, &HeaderMap::new(), &body.to_string()).await;
+    let device = json!({ "id": "tele", "name": "Télé du salon", "kind": "tv" });
+
+    let (status, begun) = post("/api/pair/start", json!({ "device": device })).await;
+    assert_eq!(status, StatusCode::OK, "{begun}");
+    let (id, app) = (begun["id"].as_str().unwrap(), k::nonce());
+    let (status, answer) = post(&format!("/api/pair/start/{id}"), json!({ "nonce": k::to_hex(&app) })).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let station = k::from_hex(answer["nonce"].as_str().unwrap()).unwrap();
+    assert!(k::opens(begun["commit"].as_str().unwrap(), &station));
+    assert_eq!(k::code(PRINT, &app, &station, "tele", "Télé du salon").unwrap(), s.pairing.pending()[0].code);
+    assert!(answer.get("code").is_none() && begun.get("code").is_none());
+    assert_eq!(post(&format!("/api/pair/start/{id}"), json!({ "nonce": k::to_hex(&app) })).await.0, StatusCode::GONE);
+
+    let shown = s.pairing.pending()[0].code.clone();
+    let (status, old) = post("/api/pair/request", json!({ "code": shown, "device": { "id": "ancienne", "name": "Ancienne" } })).await;
+    assert_eq!((status, old.get("id")), (StatusCode::UPGRADE_REQUIRED, None));
+    assert_eq!(s.pairing.pending().len(), 1);
+    let state = call(&s, Path::Lan, &Method::GET, "/api/status", &admin_cookie(&s), "").await.1;
+    assert_eq!(state["pair_old_apps"][0]["name"], "Ancienne");
+    assert_eq!(state["pair_old_apps"][0].as_object().unwrap().len(), 2, "ni identifiant d'appareil, ni adresse");
 }
 
 fn role_of_device(s: &AppState, id: &str) -> Role {

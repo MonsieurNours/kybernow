@@ -226,6 +226,10 @@ fn guests(f: &Facts) -> String {
     if parts.is_empty() { f.s("station.nobodyInShare", &[]) } else { parts.join(" · ") }
 }
 
+pub(crate) fn old_app(f: &Facts, o: &Value) -> String {
+    f.s("station.oldApp", &[("n", o["name"].as_str().unwrap_or_default())])
+}
+
 fn requests(f: &Facts) -> Vec<Value> {
     let mut out = vec![];
     for r in f.pairing() {
@@ -296,6 +300,7 @@ fn blocks(f: &Facts) -> Vec<Value> {
         return out;
     }
     out.extend(requests(f));
+    out.extend(f.old_apps().map(|o| json!({ "id": o["id"], "title": old_app(f, o), "text": f.s("station.oldAppText", &[]), "buttons": [] })));
     let alert = f.alert();
     if let Some(alert) = alert {
         out.push(alert_block(f, alert));

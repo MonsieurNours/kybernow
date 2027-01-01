@@ -29,6 +29,19 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 - A device added with an invitation can't become trusted: add it with a code, and it no longer depends on the invitation.
 - A device added again (reinstalled) starts over as an added device.
 
+### Adding with a code
+
+Without an account, on the local network only (never through the relay). Admin and the core share the computation: `server/relay/tunnel/src/pairing.rs`.
+
+| Route | |
+|---|---|
+| `POST /api/pair/start` `{"device"}` | `{"id", "commit"}`: `commit` is the SHA-256 of `kn-pair/2 commit` and the Station's value (32 bytes). Nothing is shown yet |
+| `POST /api/pair/start/{id}` `{"nonce"}` | the app's value (32 bytes, hexadecimal) for the Station's: `{"nonce", "expires_in"}`. Once only, within 30 seconds. Admin shows the request |
+| `GET /api/pair/request/{id}` | `pending`, `refused`, `expired`, or `accepted` with the access, delivered once |
+| `POST /api/pair/request` | apps from before 0.90: `426`, and `pair_old_apps` in Admin's status (`OLD_APPS_BY_CODE`) |
+
+The code: the first 8 bytes, modulo 1,000,000, of the SHA-256 of `kn-pair/2 code` then the certificate's fingerprint (`sha256:aa:bb…`), the app's value, the Station's, the device's identifier and name, each preceded by its length on 8 bytes. Limits: 10 requests a minute and 2 waiting per address; 20 exchanges per 5 minutes for the whole Station (`429`).
+
 ### With a KyberNow account
 
 **All three** are needed: the Administer right in the token (the relay, [comptes.en.md](comptes.en.md)), Admin's decision about this device (the Station), and **this device's key**.
