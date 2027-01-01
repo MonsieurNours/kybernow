@@ -87,7 +87,7 @@ struct TVHome: View {
                         if let f = lent { TVLendColumn(facts: f, focus: $focus, home: true) }
                         else { TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, console: onConsole, focus: $focus) }
                     }
-                        .padding(.leading, (lent != nil ? 840 : onConsole ? 760 : withTitles ? 706 : 830) * u)
+                        .padding(.leading, lent != nil ? TVLayout.lendColumn(u) : (onConsole ? 760 : withTitles ? 706 : 830) * u)
                         .frame(width: 1920 - 84 * u, alignment: .leading)
                         // Sur toute la largeur : haut, depuis les titres ou les ordinateurs, y mène avant le bandeau du haut.
                         .focusSection()
@@ -422,7 +422,7 @@ private struct TVHero: View {
             ComputerName(hero.name, size: console ? 92 : 84, width: console ? 1066 : wide ? 994 : 1118, leading: console ? 1.06 : 1, tracking: -0.032)
                 .padding(.top, (console ? 16.5 : 14) * u)
             detail
-            HStack(spacing: 18 * u) {
+            Flow(spacing: 18 * u, line: 18 * u) {
                 ForEach(Array(actions.enumerated()), id: \.element.id) { i, a in
                     if i == 0 { TVActionItem(item: a, focus: focus) } else { TVActionItem(item: a, focus: focus).modifier(TVGoesUp()) }
                 }

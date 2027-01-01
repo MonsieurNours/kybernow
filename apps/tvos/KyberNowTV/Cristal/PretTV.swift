@@ -69,7 +69,9 @@ struct TVLendPage: View {
 
     var body: some View {
         TVLendColumn(facts: facts, focus: $focus)
-            .padding(.leading, 840 * u).padding(.top, 253.5 * u)
+            .tvFits(1080 - 253.5 - 60)
+            .frame(width: 1838 - TVLayout.lendColumn(u), alignment: .leading)
+            .padding(.leading, TVLayout.lendColumn(u)).padding(.top, 253.5)
             .frame(width: 1920, height: 1080, alignment: .topLeading)
             .environment(\.tvFocus, tv)
             .defaultFocus($focus, first)
@@ -89,6 +91,7 @@ struct TVLendPage: View {
                 if TVVitrine.on { tv.shown = first }
                 #endif
             }
+            .onChange(of: layout) { _, l in stage.pagePlace(l.block(.lend), owner: owner) }
             .onDisappear { stage.pagePlace(nil, owner: owner) }
     }
 }

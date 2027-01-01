@@ -41,7 +41,7 @@ struct TVWelcome: View {
                 Group {
                     switch page {
                     case .intro: intro
-                    case .account: TVWelcomeAccount(welcome: welcome, accounts: app.accounts, demo: app.store.demo, focus: $focus)
+                    case .account: TVWelcomeAccount(welcome: welcome, accounts: app.accounts, demo: app.store.demo, focus: $focus).environment(\.knUnit, 1)
                     case .computer: computer
                     }
                 }
@@ -53,7 +53,7 @@ struct TVWelcome: View {
                 HStack(spacing: 14 * u) {
                     ForEach(1 ... 3, id: \.self) { i in RoundedRectangle(cornerRadius: 3.5 * u).fill(i <= page.rawValue ? kn.text : kn.text.opacity(0.3)).frame(width: 80 * u, height: 7 * u) }
                 }
-                .padding(.top, 1025 * u).frame(width: 1920)
+                .padding(.top, 1025).frame(width: 1920)
                 .accessibilityElement().accessibilityLabel(Text(verbatim: t("welcome.screenOf3", ["n": "\(page.rawValue)"])))
             }
             .frame(width: 1920, height: 1080, alignment: .topLeading)
@@ -69,6 +69,7 @@ struct TVWelcome: View {
                 #endif
             }
             .onChange(of: page) { _, _ in place() }
+            .onChange(of: layout) { _, _ in place() }
             .onDisappear { stage.pagePlace(nil, owner: owner) }
         }
     }
@@ -77,8 +78,9 @@ struct TVWelcome: View {
 
     private func column<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 0, content: content)
-            .frame(width: 960 * u, height: 1080 - 120 * u, alignment: .leading)
-            .padding(.leading, 850 * u).padding(.top, 60 * u)
+            .tvFits(960 - 2 * 60 * (u - 1) / 0.28)
+            .frame(width: 960 * u, height: 960, alignment: .leading)
+            .padding(.leading, TVLayout.column(u)).padding(.top, 60)
     }
 
     private var intro: some View {

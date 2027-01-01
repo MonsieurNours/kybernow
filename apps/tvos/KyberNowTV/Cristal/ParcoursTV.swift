@@ -25,7 +25,7 @@ struct TVJourneyView: View {
         Group {
             switch page {
             case .join:
-                if let share = model.share { TVJoin(model: model, share: share, layout: layout, stage: stage) }
+                if let share = model.share { TVJoin(model: model, share: share, layout: layout, stage: stage).environment(\.knUnit, 1) }
             case .signingIn:
                 if let code = model.tvCode { TVAccountCode(model: model, code: code, layout: layout, stage: stage) }
             case .relay: TVRelay(model: model, relay: model.relay, layout: layout, stage: stage)
@@ -478,8 +478,9 @@ private struct TVAccountCode: View {
     }
 
     private var waiting: some View {
-        ZStack(alignment: .topLeading) {
-            TVQRCard(link: shown?.urlComplete, label: t("tvAccount.qrCodeToSignIn")).padding(.leading, 180 * u).padding(.top, 280 * u)
+        let x = TVLayout.column(u)
+        return ZStack(alignment: .topLeading) {
+            TVQRCard(link: shown?.urlComplete, label: t("tvAccount.qrCodeToSignIn")).tvBesideText(x)
             VStack(alignment: .leading, spacing: 0) {
                 ComputerName(t("tvAccount.connectAKybernowAccount"), size: 62, width: 700, leading: 1.04, tracking: -0.03, lines: 2)
                 VStack(alignment: .leading, spacing: 26 * u) {
@@ -500,7 +501,7 @@ private struct TVAccountCode: View {
                 .padding(.top, 46 * u).focusSection()
                 KNText(t("tvAccount.noAccountYetCreateIt"), .body(26), color: kn.muted, maxLines: 1).padding(.top, 26 * u)
             }
-            .frame(width: 960 * u, height: 1080 - 120 * u, alignment: .leading).padding(.leading, 850 * u).padding(.top, 60 * u)
+            .tvFits(960).frame(width: 1810 - x, height: 960, alignment: .leading).padding(.leading, x).padding(.top, 60)
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .environment(\.tvFocus, tv)

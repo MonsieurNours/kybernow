@@ -371,23 +371,13 @@ final class AppModel: ObservableObject {
             if let c = playstation.consoles.first { consoles.start(PairTarget(console: c, live: playstation.live(c))) }
             if let a = playstation.accounts.first { consoles.take(a) }
         case "consoleAccount": consoles.start(.newAccount)
-        case "consoleConnecting", "consoleFirstFrames", "consoleFailed":
+        case "consoleConnecting", "consoleFirstFrames", "consoleFailed", "consoleStopped", "consoleMenu", "consolePlay":
             if let c = playstation.consoles.first {
                 let s = PlayStationSession(console: c, address: c.address, registered: "{}", settings: PlayStation.defaultSettings, layout: "{}", fullScreen: true,
                                            onFullScreen: { _ in }) { _, _ in }
-                consoleSession = s
-                screen = .console(c.id)
-                s.demoConnecting(UserDefaults.standard.string(forKey: "screen") ?? "")
+                presentConsole(s)
+                s.demo(UserDefaults.standard.string(forKey: "screen") ?? "")
             }
-        case "consoleMenu":
-            if let c = playstation.consoles.first {
-                let s = PlayStationSession(console: c, address: c.address, registered: "{}", settings: PlayStation.defaultSettings, layout: "{}", fullScreen: true,
-                                           onFullScreen: { _ in }) { _, _ in }
-                consoleSession = s
-                screen = .console(c.id)
-                s.demoMenu()
-            }
-        // `-screen hdrCalibration -calibrationStep 0…3` (avec `-hdrScreen YES`) : le réglage du HDR, à cette étape.
         case "hdrCalibration": screen = .hdrCalibration
         case "gamepads": screen = .gamepads
         case "settings": if let id = selected { screen = .settings(id) }
@@ -522,10 +512,8 @@ final class AppModel: ObservableObject {
     /// La partie s'est fermée : retour à l'accueil, sur la console.
     func consoleEnded(_ s: PlayStationSession) {
         guard consoleSession === s else { return }
-        withAnimation(Theme.join) {
-            consoleSession = nil
-            screen = .home
-        }
+        consoleSession = nil
+        screen = .home
     }
 
     /// Où en est la personne, le temps d'une réponse (HomeRules.swift).

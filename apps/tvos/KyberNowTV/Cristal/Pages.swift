@@ -28,12 +28,13 @@ struct TVColumn<Content: View>: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        let x: CGFloat = small ? 740 : 850
+        let x = TVLayout.column(u, small: small)
         ZStack(alignment: .topLeading) {
-            if let card { TVQRCard(link: card.link, label: card.label).padding(.leading, 180 * u).padding(.top, 280 * u) }
+            if let card { TVQRCard(link: card.link, label: card.label).tvBesideText(x) }
             VStack(alignment: .leading, spacing: 0, content: content)
-                .frame(width: 1920 - (x + 110) * u, height: 1080 - 120 * u, alignment: .leading)
-                .padding(.leading, x * u).padding(.top, 60 * u)
+                .tvFits(960)
+                .frame(width: 1810 - x, height: 960, alignment: .leading)
+                .padding(.leading, x).padding(.top, 60)
             if back != nil {
                 HStack(spacing: 12 * u) {
                     TVKey(sign: .icon(.retour))
@@ -61,7 +62,16 @@ struct TVColumn<Content: View>: View {
         #if DEBUG
         .onChange(of: first) { _, id in if TVVitrine.on { tv.shown = TVVitrineState.focus ?? id } }
         #endif
+        .onChange(of: layout) { _, l in stage.pagePlace(card != nil ? l.away : l.block(small ? .small : .journey), owner: owner) }
         .onDisappear { stage.pagePlace(nil, owner: owner) }
+    }
+}
+
+extension TVQRCard {
+    /// À la place du bloc, à gauche du texte : plus petit quand le texte grandit.
+    func tvBesideText(_ x: CGFloat) -> some View {
+        let k = min(1, (x - 150) / 520), side = 520 * k
+        return environment(\.knUnit, k).padding(.leading, min(180, x - 50 - side)).padding(.top, 280 + (520 - side) / 2)
     }
 }
 
@@ -153,6 +163,8 @@ struct TVStagePage: View {
     let titles: Bool
     /// Au bout d'un ajout : au milieu du parcours.
     var journey = false
+    /// À côté d'une stèle.
+    var console = false
     let layout: TVLayout
     let stage: StageDirector
 
@@ -161,7 +173,8 @@ struct TVStagePage: View {
             switch page {
             case let .steps(steps):
                 if journey { TVJourneySteps(steps: steps, layout: layout, stage: stage).transition(.opacity) }
-                else { TVSteps(steps: steps, titles: titles).transition(.opacity) }
+                else if stage.fromShelf { TVStartSteps(steps: steps).environment(\.knUnit, 1).transition(.opacity) }
+                else { TVSteps(steps: steps, titles: titles, console: console).transition(.opacity) }
             case let .problem(p): TVProblem(problem: p, layout: layout, stage: stage).transition(.opacity)
             case let .lend(f): TVLendPage(facts: f, layout: layout, stage: stage).transition(.opacity)
             case let .farewell(f, picture): TVFarewell(facts: f, picture: picture, layout: layout, stage: stage).transition(.opacity)
@@ -177,6 +190,7 @@ struct TVStagePage: View {
 private struct TVSteps: View {
     let steps: ConnectionSteps
     let titles: Bool
+    var console = false
     @FocusState private var focus: String?
     @State private var tv = TVFocus()
     @Environment(\.kn) private var kn
@@ -184,7 +198,8 @@ private struct TVSteps: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ComputerName(steps.title, size: 84, width: titles ? 1118 : 994, leading: 1, tracking: -0.032).padding(.top, 14 * u)
+            let lead: CGFloat = console ? 760 : titles ? 706 : 830
+            ComputerName(steps.title, size: 84, width: min(titles ? 1118 : 994, 1824 / u - lead), leading: 1, tracking: -0.032).padding(.top, 14 * u)
             if let d = steps.detail { KNText(d, .body(30), color: kn.textSecond, maxLines: 1).padding(.top, 14 * u) }
             TVStepList(steps: steps).padding(.top, 34 * u).padding(.bottom, 26 * u)
             TVPress(id: "annuler", focus: $focus, action: steps.cancel) { on in
@@ -199,7 +214,7 @@ private struct TVSteps: View {
             .accessibilityLabel(Text(verbatim: Ecran.link("connection.cancel")))
             .padding(.leading, -14 * u)
         }
-        .padding(.leading, (titles ? 706 : 830) * u).padding(.top, (titles ? 190 : 300) * u)
+        .padding(.leading, (console ? 760 : titles ? 706 : 830) * u).padding(.top, (titles ? 190 : 300) * u)
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .environment(\.tvFocus, tv)
         .defaultFocus($focus, "annuler")
@@ -215,12 +230,51 @@ private struct TVSteps: View {
     }
 }
 
+/// La connexion demandée depuis le Top Shelf, l'app fermée : le bloc reste où le système l'a montré, les étapes dessous.
+private struct TVStartSteps: View {
+    let steps: ConnectionSteps
+    @FocusState private var focus: String?
+    @State private var tv = TVFocus()
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                KNText(steps.title, .custom(47.5, weight: 660, width: 112, leading: 1.15, tracking: -0.02), maxLines: 1).frame(maxWidth: 1500)
+                TVStepList(steps: steps, text: 29.45, row: 2, width: 11.9).padding(.top, 20 * u)
+            }
+            .frame(width: 1920).padding(.top, 839 * u)
+            TVPress(id: "annuler", focus: $focus, action: steps.cancel) { on in
+                HStack(spacing: 12 * u) {
+                    TVKey(sign: .icon(.retour))
+                    KNText(Ecran.link("connection.cancel"), .body(26), color: kn.textSecond, maxLines: 1).fixedSize()
+                }
+                .padding(.leading, 14 * u).padding(.trailing, 24 * u)
+                .frame(height: 68 * u)
+                .knFocusRing(on, radius: 12 * u)
+            }
+            .accessibilityLabel(Text(verbatim: Ecran.link("connection.cancel")))
+            .padding(.leading, 76 * u).padding(.top, 44 * u)
+        }
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .environment(\.tvFocus, tv)
+        .defaultFocus($focus, "annuler")
+        .tvKeepsFocus($focus, "annuler")
+        .onExitCommand(perform: steps.cancel)
+        .onAppear { tv.settles() }
+    }
+}
+
 private struct TVStepList: View {
     let steps: ConnectionSteps
+    var text: CGFloat = 30
+    var row: CGFloat = 2.85
+    var width: CGFloat = 25
     var body: some View {
         switch steps.source {
-        case let .live(s): CrystalStepsReader(s) { StepList(moment: $0, steps: steps, text: 30, row: 2.85, width: 25) }
-        case let .still(m): StepList(moment: m, steps: steps, text: 30, row: 2.85, width: 25)
+        case let .live(s): CrystalStepsReader(s) { StepList(moment: $0, steps: steps, text: text, row: row, width: width) }
+        case let .still(m): StepList(moment: m, steps: steps, text: text, row: row, width: width)
         }
     }
 }
