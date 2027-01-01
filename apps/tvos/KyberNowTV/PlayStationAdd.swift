@@ -409,7 +409,7 @@ struct ConsolePairView: View {
     }
 
     private func leave() {
-        app.screen = request.fromAdd ? .addHost : .home
+        if request.fromAdd { app.add() } else { app.screen = .home }
     }
 
     // « Avec quel compte ? »

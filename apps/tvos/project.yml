@@ -120,6 +120,8 @@ targets:
       # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
       # Apple, bloc de cristal, jetons et images de brand/v3, textes communs.
       - path: ../apple/Cristal
+        # « Écran en plus » : pas sur l'Apple TV.
+        excludes: [KNNear.swift]
       - path: ../apple/Block
       - path: ../../brand/v3/produits/swift/KyberNowTokens.swift
       - path: ../../brand/v3/produits/swift/BlockProgram.swift
@@ -146,6 +148,8 @@ targets:
       - path: ../macos/KyberNow/Cristal/HomeLayout.swift
       - path: ../macos/KyberNow/Cristal/HomePages.swift
       - path: ../macos/KyberNow/Cristal/HomeParts.swift
+      - path: ../macos/KyberNow/Cristal/Parcours.swift
+      - path: ../macos/KyberNow/Cristal/ParcoursModel.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
       - path: ../macos/KyberNow/Cristal/Pret.swift
       - path: ../macos/KyberNow/Cristal/PretRegles.swift

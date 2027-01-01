@@ -13,9 +13,6 @@ import TVServices
 final class AppModel: ObservableObject {
     enum Screen: Equatable {
         case home
-        case addHost
-        /// KyberNow Share : « Rejoindre avec un code » (le lien qui l'ouvre, s'il y en a un).
-        case join(ShareJoinLink?)
         /// Prêter l'ordinateur : le lien d'invitation d'un ami (`kybernow-tv://borrow?…`).
         case invite(LendInvite)
         /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
@@ -36,11 +33,6 @@ final class AppModel: ObservableObject {
         /// Comptes KyberNow (docs/comptes.md) : les comptes de cette Apple TV
         /// (Réglages de l'app › Comptes).
         case accounts
-        /// « Se connecter à un compte KyberNow » : le code et son QR code, sur ce
-        /// relais (vide : share.kybernow.app).
-        case accountCode(String)
-        /// « Un autre relais… » : l'adresse du relais du compte.
-        case accountRelay
         /// L'accueil du premier lancement, en trois écrans (Welcome.swift, WelcomeViews.swift).
         case welcome
     }
@@ -139,7 +131,9 @@ final class AppModel: ObservableObject {
     /// Accueil au premier lancement et incitation au compte KyberNow (Welcome.swift).
     let welcome: WelcomeStore
     /// Écran où revient l'écran du code (accueil ou comptes).
-    var accountReturn: Screen = .home
+    /// Les premiers pas : ajouter, rejoindre, un compte (Cristal/ParcoursTV.swift) ; et l'écran où ils ramènent.
+    let journey = JourneyModel()
+    var journeyReturn: Screen = .home
     /// Écran où revient « Comptes » (réglages de l'app, ou l'accueil pour
     /// « Gérer le compte » du bouton du compte).
     var accountsReturn: Screen = .appSettings
@@ -204,6 +198,15 @@ final class AppModel: ObservableObject {
         accounts.onNotice = { [weak self] in self?.show(notice: $0) }
         // L'accueil à l'écran : un écran de l'app, comme les autres ; vu, l'accueil revient.
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
+        // Un parcours se déroule à la place de l'accueil ; fermé, l'écran d'où il venait revient.
+        journey.app = self
+        journey.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
+        journey.$page.map { $0 == nil }.removeDuplicates().dropFirst().receive(on: DispatchQueue.main).sink { [weak self] gone in
+            guard let self, gone, journey.page == nil else { return }
+            let back = journeyReturn
+            journeyReturn = .home
+            if back != .home, screen == .home, session == nil { screen = back }
+        }.store(in: &bag)
         welcome.$showing
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
@@ -235,7 +238,7 @@ final class AppModel: ObservableObject {
         playstation.startSearching { [weak self] in
             guard let self else { return false }
             switch self.screen {
-            case .home, .addHost, .consolePair: return true
+            case .home, .consolePair: return true
             default: return false
             }
         }
@@ -348,8 +351,8 @@ final class AppModel: ObservableObject {
         // `-demoPairedHint YES`, `-demoAway YES` (Welcome.swift).
         welcome.applyDemo(selected: selected.flatMap(store.host) ?? store.ordered.first)
         switch UserDefaults.standard.string(forKey: "screen") {
-        case "add": screen = .addHost
-        case "join": screen = .join(nil)
+        case "add": journey.add()
+        case "join": journey.join()
         case "guest", "guest-menu":
             // `-screen guest|guest-menu -demoRole spectator|player|kbm|player_kbm` : la session d'un invité, sans Station.
             let role: ShareRole = switch UserDefaults.standard.string(forKey: "demoRole") { case "player": .player; case "kbm": .kbm; case "player_kbm": .playerKbm; default: .spectator }
@@ -446,8 +449,8 @@ final class AppModel: ObservableObject {
     /// « Se connecter à un compte KyberNow » : l'écran du code (relais vide :
     /// share.kybernow.app) ; il revient d'où il a été ouvert.
     func showAccountCode(relay: String = "", from: Screen) {
-        accountReturn = from
-        screen = .accountCode(relay)
+        leaveFor(from)
+        journey.signIn(relay)
     }
 
     /// Le bouton principal sans compte (accueil, bouton du compte, carte et
@@ -528,7 +531,7 @@ final class AppModel: ObservableObject {
 
     /// Une fenêtre ou une question est ouverte devant l'accueil.
     var homeCovered: Bool {
-        allTitles != nil || autoTest.panel != nil || accountMenu || removing != nil || signingOut != nil || welcome.away != nil || store.stationConfirm != nil || store.stationNotice != nil
+        journey.page != nil || allTitles != nil || autoTest.panel != nil || accountMenu || removing != nil || signingOut != nil || welcome.away != nil || store.stationConfirm != nil || store.stationNotice != nil
     }
 
     /// « Jouer », « Réveiller et jouer », ou « Jouer » hors de chez soi.
@@ -687,7 +690,7 @@ final class AppModel: ObservableObject {
     func open(_ url: URL) {
         if url.scheme == "kybernow-tv", url.host == "join" {
             let text = url.absoluteString.replacingOccurrences(of: "kybernow-tv://", with: "kybernow://")
-            if session == nil, let link = Share.parseLink(text) { screen = .join(link) }
+            if session == nil, let link = Share.parseLink(text) { join(link: link) }
             return
         }
         // `kybernow-tv://borrow?…` : l'invitation d'un ami qui prête son ordinateur (le lien `kybernow://borrow`).

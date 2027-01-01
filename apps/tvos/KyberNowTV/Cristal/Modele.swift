@@ -31,10 +31,11 @@ extension SessionController {
 
 enum WakeSettings { case veille }
 
-@MainActor
-struct TVJourney {
-    let app: AppModel
-    func signIn() { app.showMainAccountCode(from: .home) }
+/// L'Apple TV n'a pas de sons d'interface : ceux que les parcours communs demandent ne s'entendent pas.
+enum UISound { case key, snag }
+@MainActor struct UISounds {
+    static let shared = UISounds()
+    func play(_ s: UISound) {}
 }
 
 /// Les sessions vues de l'accueil : une seule à la fois.
@@ -72,18 +73,20 @@ extension AppModel {
     var inSession: Bool { session != nil || consoleSession != nil }
     var selectedID: UUID? { get { selected } set { selected = newValue } }
     var sessions: TVSessions { TVSessions(app: self) }
-    var journey: TVJourney { TVJourney(app: self) }
+    /// Un parcours est ouvert à la place de l'accueil.
+    var journeying: Bool { session == nil && journey.page != nil }
 
     func connect(_ host: Host) { connect(host.id) }
     func watch(_ host: Host) { watch(host.id) }
     /// `link` : l'ordinateur choisi, le seul à recevoir le code.
     func add(link: Candidate? = nil) {
-        adding = link
-        screen = .addHost
+        leaveFor(.home)
+        if let link { journey.choose(link) } else { journey.add() }
     }
 
     /// Une session s'ouvre d'ailleurs (Top Shelf, lien) : rien ne reste ouvert devant ou dessous.
     func closeWindows() {
+        if journey.page != nil { journey.close() }
         allTitles = nil
         accountMenu = false
         (removing, signingOut) = (nil, nil)
@@ -94,7 +97,16 @@ extension AppModel {
         }
         homePage = .home
     }
-    func join() { screen = .join(nil) }
+    func join(link: ShareJoinLink? = nil) {
+        leaveFor(.home)
+        journey.join(link)
+    }
+    /// Un parcours s'ouvre ; fini, on revient à cet écran.
+    func leaveFor(_ back: Screen) {
+        closeWindows()
+        journeyReturn = back
+        screen = .home
+    }
     func openSettings(_ host: Host) { showSettings(host.id) }
     /// « Veille et réveil » : dans « Réseau », tant que les réglages d'avant sont là.
     func openSettings(_ host: Host, section: WakeSettings) { showSettings(host.id, section: .network) }

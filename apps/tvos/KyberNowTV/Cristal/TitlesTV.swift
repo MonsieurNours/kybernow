@@ -411,6 +411,7 @@ struct TVField: View {
     var size: CGFloat = 31
     /// Son fond ; posé sur l'image, il la laisse passer un peu.
     var ground: Color?
+    var mono = false
     var secure = false
     var bad = false
     var submit: () -> Void = {}
@@ -430,7 +431,7 @@ struct TVField: View {
                 .opacity(0.011)
             HStack(spacing: 0) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: size) * u, color: kn.muted).frame(width: 48 * u, alignment: .leading).padding(.leading, 24 * u) }
-                KNText(text.isEmpty ? prompt : secure ? String(repeating: "•", count: text.count) : text, .body(size), color: text.isEmpty ? kn.muted : kn.text, maxLines: 1)
+                KNText(text.isEmpty ? prompt : secure ? String(repeating: "•", count: text.count) : text, .custom(size, mono: mono), color: text.isEmpty ? kn.muted : kn.text, maxLines: 1)
                     .padding(.leading, icon == nil ? 30 * u : 0)
             }
             .allowsHitTesting(false)

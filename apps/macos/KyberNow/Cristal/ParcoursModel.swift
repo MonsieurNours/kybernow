@@ -57,6 +57,10 @@ final class JourneyModel: ObservableObject {
 
     // Compte
     let relay = AccountRelayModel()
+    #if os(tvOS)
+    /// Le compte se connecte du téléphone, par un code.
+    @Published private(set) var tvCode: AccountCodeModel?
+    #endif
     /// Le relais où l'on se connecte.
     @Published private(set) var signingInTo = Accounts.defaultRelay
 
@@ -115,10 +119,7 @@ final class JourneyModel: ObservableObject {
     /// Un parcours en remplace un autre (lien ouvert d'ailleurs, retour à
     /// l'accueil) : rien de l'ancien ne reste, ni demande, ni nom, ni identifiant.
     private func clear() {
-        if page == .signingIn {
-            app?.accounts.onSignIn = nil
-            app?.accounts.cancelSignIn()
-        }
+        if page == .signingIn { stopSignIn() }
         share?.cancel(); share?.stop()
         invite?.cancel()
         (share, invite, lent, joinEnds, follower) = (nil, nil, nil, nil, nil)
@@ -330,7 +331,11 @@ final class JourneyModel: ObservableObject {
             guard let console, let app else { return error = words("address.nothingAnswersAtThisAddress") }
             app.playstation.remember(address: host, found: console)
             close()
+            #if os(tvOS)
+            app.screen = .consolePair(AppModel.PairRequest(hostID: console.hostID, fromAdd: true))
+            #else
             app.playstation.pairing = app.playstation.console(hostID: console.hostID).map { PairTarget(console: $0, live: console) } ?? PairTarget(found: console)
+            #endif
         }
     }
 
@@ -457,7 +462,12 @@ final class JourneyModel: ObservableObject {
 
     /// L'ordinateur qu'un ami prête : son lien, ou son compte d'ami.
     func borrow(_ i: LendInvite?) {
+        #if os(tvOS)
+        // À la télé, sa page (LendViews.swift).
+        if let i { close(); app?.screen = .invite(i) } else { lentAccount = true }
+        #else
         if let i { lent = i } else { lentAccount = true }
+        #endif
     }
 
     /// Un lien de prêt ouvert d'ailleurs : l'ajout en cours s'arrête.
@@ -486,21 +496,39 @@ final class JourneyModel: ObservableObject {
         let to = relay ?? app.accounts.signInRelay
         signingInTo = to.isEmpty ? Accounts.defaultRelay : to
         go(.signingIn)
+        #if os(tvOS)
+        let m = AccountCodeModel(accounts: app.accounts, relay: to)
+        m.onDone = { [weak self, weak m] in if let self, page == .signingIn, tvCode === m { go(.connected) } }
+        tvCode = m
+        #else
         app.accounts.onSignIn = { [weak self] done in
             guard let self, page == .signingIn else { return }
             if done { go(.connected) } else { go(beforeAccount, back: true) }
         }
         app.accounts.signIn(relay: to)
+        #endif
+    }
+
+    private func stopSignIn() {
+        #if os(tvOS)
+        tvCode = nil
+        #else
+        app?.accounts.onSignIn = nil
+        app?.accounts.cancelSignIn()
+        #endif
     }
 
     func cancelSignIn() {
+        #if os(tvOS)
+        stopSignIn()
+        #else
         app?.accounts.cancelSignIn()
+        #endif
         if page == .signingIn { go(beforeAccount, back: true) }
     }
 
     func anotherRelay() {
-        app?.accounts.onSignIn = nil
-        app?.accounts.cancelSignIn()
+        stopSignIn()
         go(.relay)
     }
 

@@ -271,12 +271,13 @@ struct TVProblem: View {
 struct TVActions: View {
     let actions: [HomeAction]
     let focus: FocusState<String?>.Binding
+    var top: CGFloat = 44
     @Environment(\.knUnit) private var u
     var body: some View {
         HStack(spacing: 18 * u) {
             ForEach(actions) { TVActionItem(item: $0, focus: focus) }
         }
-        .padding(.top, 44 * u)
+        .padding(.top, top * u)
         .focusSection()
     }
 }

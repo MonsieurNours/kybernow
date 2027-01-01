@@ -26,6 +26,8 @@ struct TVLayout: Equatable {
         }
         return .init(x: x * unit, y: y * unit, side: side * unit)
     }
+    /// Le bloc laisse sa place (le QR code du compte) : hors de l'écran.
+    var away: CrystalBlock.Place { .init(x: -700, y: 548, side: 480) }
 }
 
 extension DynamicTypeSize {
@@ -242,13 +244,14 @@ struct TVStageView: View {
 
     @ViewBuilder private func home(_ board: HomeBoard, _ layout: TVLayout) -> some View {
         Group {
-            switch app.homePage {
+            if let p = app.journey.page { TVJourneyView(model: app.journey, page: p, app: app, found: found, layout: layout, stage: stage).knTheme(.spectre, alwaysDark: true) }
+            else { switch app.homePage {
             case let .password(id) where store.host(id) != nil: TVPassword(host: store.host(id)!, app: app, layout: layout, stage: stage)
             case let .reinstalled(id) where store.host(id) != nil: TVReinstalled(host: store.host(id)!, app: app, layout: layout, stage: stage)
             default:
                 if board.empty { TVEmpty(app: app, accounts: app.accounts, found: found.newcomers(store).first, layout: layout, stage: stage) }
                 else { TVHome(board: board, app: app, titles: app.titles, accounts: app.accounts, welcome: app.welcome, auto: app.autoTest, layout: layout, stage: stage) }
-            }
+            } }
         }
         .opacity(stage.homeShown ? 1 : 0)
     }
@@ -264,6 +267,12 @@ struct TVStageView: View {
             return BlockScene(id: h.id, tint: h.crystal, faded: problem != nil, dark: true, picture: v.picture ?? imagery.cgImage(h.id), glow: problem?.life)
         }
         #endif
+        // Les premiers pas : éteint et sans image tant que l'ordinateur est inconnu ; ajouté, il prend la sienne.
+        if let p = app.journey.page {
+            var s = BlockScene(id: nil, tint: .spectre, alive: false, dark: true, beam: p.beam)
+            if p == .added || p == .connected { (s.alive, s.picture, s.beam) = (true, (app.journey.added ?? store.ordered.first?.id).flatMap { imagery.cgImage($0) }, 0) }
+            return s
+        }
         guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: true, beam: found.newcomers(store).isEmpty ? 0 : 0.5) }
         switch app.homePage {
         case .password, .reinstalled: (s.alive, s.faded) = (true, true)

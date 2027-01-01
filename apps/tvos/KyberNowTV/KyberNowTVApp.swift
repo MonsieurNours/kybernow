@@ -53,12 +53,6 @@ struct RootView: View {
             Group {
             switch app.screen {
             case .home, .session: EmptyView()
-            case .addHost:
-                AddHostView()
-                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
-            case let .join(link):
-                JoinView(link: link)
-                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case let .invite(invite):
                 FriendAccountView(invite: invite)
                     // Un autre lien : un autre formulaire, rien ne reste du précédent.
@@ -94,14 +88,6 @@ struct RootView: View {
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case .accounts:
                 AccountsView()
-                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
-            case let .accountCode(relay):
-                // Un autre relais : un autre écran (son propre modèle, son propre code).
-                AccountCodeView(accounts: app.accounts, relay: relay)
-                    .id(relay)
-                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
-            case .accountRelay:
-                AccountRelayView()
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case .welcome:
                 WelcomeTVView(welcome: app.welcome)
