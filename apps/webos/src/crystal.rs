@@ -455,7 +455,8 @@ impl Crystal {
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
         // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
-        if let Phase::Ending = s.phase {
+        // Finie d'ailleurs, de même : la page attend de savoir si l'ordinateur est prêté.
+        if s.phase == Phase::Ending || s.lend_wait.is_some_and(|t| Instant::now() < t) {
             if std::mem::take(&mut self.session) { self.leave() }
             return;
         }

@@ -898,11 +898,10 @@ impl Ui {
         static NONE: std::sync::OnceLock<Machine> = std::sync::OnceLock::new();
         self.world.machines.get(self.at).unwrap_or_else(|| NONE.get_or_init(Machine::default))
     }
-    /// Où est maintenant l'ordinateur que la page montrait à cette place ; parti : nulle part.
-    fn drawn_at(&self, i: usize) -> Option<usize> {
-        let Some((_, l)) = &self.drawn else { return Some(i) };
-        let id = l.get(i)?;
-        self.world.machines.iter().position(|m| m.id == *id)
+    /// Où est cet ordinateur ; parti : nulle part. Une tuile le désigne par son identifiant, jamais par son rang : un autre qui
+    /// s'insère ne prend ni sa place sous le foyer, ni l'appui.
+    pub(super) fn place_of(&self, id: &str) -> Option<usize> {
+        self.world.machines.iter().position(|m| m.id == id)
     }
     fn off(&self) -> bool {
         self.machine().off(self.wake)
@@ -1387,7 +1386,7 @@ impl Ui {
                 self.sound("notch");
             }
             "pc" => {
-                let Some(i) = value.parse().ok().and_then(|i| self.drawn_at(i)) else { return };
+                let Some(i) = self.place_of(value) else { return };
                 let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
                 self.sound("notch");
                 self.show(i, r);
@@ -1450,9 +1449,10 @@ impl Ui {
             "sfFerme" => ("ferme", ""),
             _ => (name, value),
         };
-        // Une question arrive : un appui déjà parti n'y répond pas oui.
+        // Une question, ou l'avis d'une mise à jour, arrive : un appui déjà parti n'y répond pas oui.
         let since = self.layers.iter().find(|l| l.kind == Kind::Notice && l.closing.is_none()).map_or(f64::NEG_INFINITY, |l| l.since);
-        if act == "oui" && matches!(self.last_notice, Some(Notice::Question { .. })) && self.now < since + parcours::GUARD { return }
+        let asks = act == "oui" && matches!(self.last_notice, Some(Notice::Question { .. })) || matches!(act, "majforce" | "majtout" | "majun");
+        if asks && self.now < since + parcours::GUARD { return }
         self.orders.push(Order::Notice { act: act.into(), value: value.into() });
     }
 
@@ -1480,8 +1480,8 @@ impl Ui {
         }
         if let Some(c) = id.strip_prefix("eo-") { self.display.0 = c.into(); self.sound("notch"); self.focus_layer(id); return }
         if let Some(c) = id.strip_prefix("ep-") { self.display.1 = c == "1"; self.sound("notch"); self.focus_layer(id); return }
-        if let Some(i) = id.strip_prefix("pc").and_then(|i| i.parse().ok()) {
-            let Some(i) = self.drawn_at(i) else { return };
+        if let Some(i) = id.strip_prefix("pc:") {
+            let Some(i) = self.place_of(i) else { return };
             let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
             self.sound("notch");
             self.show(i, r);

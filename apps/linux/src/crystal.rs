@@ -490,7 +490,8 @@ impl Crystal {
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
         // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
-        if let Phase::Ending = s.phase {
+        // Finie d'ailleurs, de même : la page attend de savoir si l'ordinateur est prêté.
+        if s.phase == Phase::Ending || s.lend_wait.is_some_and(|t| Instant::now() < t) {
             if self.session.take_if(|id| *id == s.id).is_some() { self.leave() }
             return;
         }
@@ -554,7 +555,7 @@ impl Crystal {
         self.told = None;
         if self.session.take().is_some() {
             self.leave();
-        } else if self.ui.mode == Mode::Connecting && !self.asked {
+        } else if self.ui.mode == Mode::Connecting && !self.asked && app.opening.is_none() {
             self.ui.go_home();
         }
         if let Some(id) = app.store.selected.as_deref() {
@@ -763,7 +764,10 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
             app.title_wanted = title.and_then(|t| app.titles.get(&machine)?.iter().find(|r| r.id == t).cloned()).map(|t| (machine, t));
             app.activate(Target::Connect)
         }
-        Order::Cancel => session.map(|id| vec![Action::CancelConnect(id)]).unwrap_or_default(),
+        Order::Cancel => {
+            app.opening = None;
+            session.map(|id| vec![Action::CancelConnect(id)]).unwrap_or_default()
+        }
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Wake)

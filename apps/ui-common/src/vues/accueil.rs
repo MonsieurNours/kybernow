@@ -358,7 +358,7 @@ pub fn desk(h: &Home) -> Html {
         html!("<div class=\"l-prof\">{}<p class=\"d2\">{}</p></div>", choix(tx("link.home.profileLabel"), &names, h.profile, "profil", "haut"), profile_text(h.profile))
     });
     let shown = h.others.iter().take(2).map(|(i, x)| {
-        html!("<button data-a=\"pc\" data-v=\"{}\">{}<span><b>{}</b><small>{}{}</small></span></button>", i, thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state))
+        html!("<button data-a=\"pc\" data-v=\"{}\">{}<span><b>{}</b><small>{}{}</small></span></button>", x.id, thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state))
     }).collect::<Vec<_>>();
     let lists: Vec<&str> = h.lists.iter().map(String::as_str).collect();
     html!(
@@ -478,10 +478,10 @@ pub fn tv(h: &Home, hints: Html) -> Html {
     };
     let (main, second) = if h.commands.is_empty() { (main, second) } else {
         // Le bouton principal porte toujours le même nom : c'est là que le foyer revient.
-        (html!("{}", h.commands.iter().map(|c| item(if c.main { "connect" } else { c.act }, html!("{}{}", when(!c.icon.is_empty(), || picto(c.icon)), c.label), if c.main { "pr" } else { "" }, f)).collect::<Vec<_>>()), Html::default())
+        (html!("{}", h.commands.iter().map(|c| item(if c.main { "connect" } else { c.act }, html!("{}{}", when(!c.icon.is_empty(), || picto(c.icon)), c.label), match (c.main, c.off) { (_, true) => "eteint", (true, _) => "pr", _ => "" }, f)).collect::<Vec<_>>()), Html::default())
     };
     let profiles: Vec<Html> = (0..4).map(|i| item_text(&format!("p{i}"), profile_name(Some(i)), if h.profile == Some(i) { "pf actif" } else { "pf" }, f)).collect();
-    let others: Vec<Html> = h.others.iter().map(|(i, x)| item(&format!("pc{i}"), html!("{}<b>{}</b><span>{}{}</span>", thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state)), "pc", f)).collect();
+    let others: Vec<Html> = h.others.iter().map(|(_, x)| item(&format!("pc:{}", x.id), html!("{}<b>{}</b><span>{}{}</span>", thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state)), "pc", f)).collect();
     let slid = when(h.aside > 0.0 || h.dragged, || Html(format!(" style=\"translate:-{}px 0px{}\"", h.aside, if h.dragged { "" } else { ";transition:translate .32s var(--sortie)" })));
     let console = h.console.as_ref().map(|(name, state, pic)| item("ps5", html!("<span class=\"vg\">{}</span><b>{}</b><span>{}{}</span>", pic.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), name, voyant("veille"), state), "pc", f));
     html!(

@@ -565,7 +565,7 @@ mod tests {
     fn une_console_choisie_a_l_accueil_montre_sa_page() {
         let mut t = paired();
         assert_eq!(t.c.ui.mode, Mode::Home);
-        t.choose("[data-id=pc1]");
+        t.choose("[data-id=\"pc:ps:AA\"]");
         t.run(900.0);
         assert_eq!((t.app.store.selected.as_deref(), t.c.ui.mode), (Some("ps:AA"), Mode::Console), "{}", t.text());
         assert!(t.text().contains("PS5 du salon") && t.text().contains("Allumée"));
@@ -685,7 +685,7 @@ mod tests {
         let mut t = Test::new();
         t.app.ps_found(vec![found("BB", PsState::Standby)]);
         t.run(50.0);
-        t.choose("[data-id=pc1]");
+        t.choose("[data-id=\"pc:ps:BB\"]");
         t.run(700.0);
         assert!(t.c.ui.console_sheet() == Some(Sheet::SignIn) && shown(&t.app), "{}", t.text());
         t.choose("[data-a=alamain]");
@@ -820,7 +820,7 @@ mod tests {
         let mut t = Test::new();
         t.app.ps_found(vec![found("BB", PsState::On)]);
         t.run(50.0);
-        t.choose("[data-id=pc1]");
+        t.choose("[data-id=\"pc:ps:BB\"]");
         t.run(700.0);
         t.choose("[data-a=recevoir]");
         t.run(500.0);

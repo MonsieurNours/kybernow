@@ -97,7 +97,8 @@ impl Ui {
                 View::A1 | View::V1 | View::B3 => !matches!(name, "retour" | "accueil" | "va"),
                 View::A6 => (name, value) == ("va", "a8"),
                 // Une session finie ou ratée : reprendre la main, ou recommencer, se choisit après l'avoir lu.
-                _ => matches!(name, "relier" | "redemande" | "joindre"),
+                // Refusé ou expiré : un nouveau code se demande de même.
+                _ => matches!(name, "relier" | "redemande" | "joindre" | "nouveaucode") || (name, value) == ("va", "a2"),
             };
             picks && self.now - j.since < GUARD
         })
