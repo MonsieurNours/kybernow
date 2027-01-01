@@ -34,7 +34,8 @@ impl DirectInfo {
     pub fn allowed(&self) -> Allowed {
         match self.reason.as_deref() {
             _ if self.allowed => Allowed::Yes,
-            Some("relay" | "lent" | "guest") => Allowed::NotHere,
+            Some("relay") => Allowed::NoRelay,
+            Some("lent" | "guest") => Allowed::NotHere,
             _ => Allowed::Off,
         }
     }
@@ -152,8 +153,10 @@ pub enum Allowed {
     Yes,
     /// Admin ne l'autorise pas.
     Off,
-    /// Pas maintenant, ou pas par ce relais : Admin n'y est pour rien.
+    /// Pas maintenant (un prêt) : Admin n'y est pour rien.
     NotHere,
+    /// Le relais ne peut pas mettre en contact : il manque, ou ne sait pas le faire.
+    NoRelay,
 }
 
 /// La connexion directe d'un tunnel, tant qu'on le tient.
@@ -203,6 +206,11 @@ impl Pilot {
     /// chaque signe de vie. Pas permis : l'app ne cherche pas, et ne donne ses
     /// adresses à personne.
     pub fn allow(&self, allowed: Allowed) {
+        // Déjà en direct, la session n'a plus besoin du relais pour cela : le
+        // quitter maintenant la ramènerait à un relais absent.
+        if allowed == Allowed::NoRelay && self.state() == DirectState::On {
+            return;
+        }
         self.wanted.send_if_modified(|w| std::mem::replace(&mut w.allowed, allowed) != allowed);
     }
 }
@@ -223,7 +231,7 @@ async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<Want>, say: watch::S
         if !now.on || now.allowed != Allowed::Yes {
             tell(match now.allowed {
                 _ if !now.on => DirectState::Off,
-                Allowed::NotHere => DirectState::Impossible,
+                Allowed::NotHere | Allowed::NoRelay => DirectState::Impossible,
                 _ => DirectState::NotAllowed,
             });
             if want.changed().await.is_err() {
@@ -523,6 +531,31 @@ mod tests {
         reaches(&p, DirectState::Impossible).await;
         p.set(false);
         reaches(&p, DirectState::Off).await;
+    }
+
+    /// Le relais manque quinze signes de vie de suite : la session reste en direct.
+    /// Ce qu'Admin retire, lui, vaut au premier.
+    #[tokio::test]
+    async fn sans_relais_la_session_reste_en_direct() {
+        let said = |reason: Option<&str>| DirectInfo { allowed: reason.is_none(), reason: reason.map(Into::into) }.allowed();
+        for (cut, state) in [("off", DirectState::NotAllowed), ("lent", DirectState::Impossible), ("guest", DirectState::Impossible)] {
+            let road = Fake::new(&[Ok(())]);
+            let p = Pilot::start(road.clone(), true, said(None), FAST);
+            reaches(&p, DirectState::On).await;
+            for _ in 0..15 {
+                p.allow(said(Some("relay")));
+                pause(5).await;
+                assert_eq!((p.state(), road.tries()), (DirectState::On, 1));
+            }
+            p.allow(said(Some(cut)));
+            reaches(&p, state).await;
+        }
+        // Pas encore en direct : rien ne se cherche.
+        let road = Fake::new(&[Ok(())]);
+        let p = Pilot::start(road.clone(), true, said(Some("relay")), FAST);
+        reaches(&p, DirectState::Impossible).await;
+        pause(60).await;
+        assert_eq!(road.tries(), 0);
     }
 
     /// Bon à la mesure, quitté dès les premières secondes : on n'insiste pas.

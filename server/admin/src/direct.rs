@@ -36,19 +36,29 @@ fn allowed_here(s: &AppState) -> bool {
 /// donner ses adresses, et ne les donne pas si ce n'est pas permis. `guest` pour
 /// qui ne fait que regarder ; `lent` pendant un prêt ; `relay` : le relais ne nous dit pas notre adresse (d'avant, ou
 /// joint en TCP).
-pub fn info(s: &AppState, watcher: bool) -> Value {
-    let reason = if watcher {
-        Some("guest")
-    } else if !allowed_here(s) {
-        Some("off")
-    } else if crate::rights::not_lent(s).is_err() {
-        Some("lent")
-    } else if !s.relay.agent().is_some_and(|a| a.direct_ready()) {
-        Some("relay")
-    } else {
-        None
-    };
+///
+/// `client` : par qui vient la demande, chez le relais. S'il passe déjà en
+/// direct, un relais qui manque ne lui retire rien : sa session continue sans lui.
+pub fn info(s: &AppState, watcher: bool, client: Option<&str>) -> Value {
+    let agent = s.relay.agent();
+    let reason = why_not(
+        watcher,
+        allowed_here(s),
+        crate::rights::not_lent(s).is_err(),
+        agent.as_ref().is_some_and(|a| a.direct_ready() || client.is_some_and(|c| a.direct_clients().iter().any(|d| d == c))),
+    );
     json!({ "allowed": reason.is_none(), "reason": reason })
+}
+
+/// `reachable` : le relais peut mettre en contact, ou ce client passe déjà en direct.
+fn why_not(watcher: bool, allowed: bool, lent: bool, reachable: bool) -> Option<&'static str> {
+    match (watcher, allowed, lent, reachable) {
+        (true, ..) => Some("guest"),
+        (_, false, ..) => Some("off"),
+        (_, _, true, _) => Some("lent"),
+        (.., false) => Some("relay"),
+        _ => None,
+    }
 }
 
 /// Ce que signe la clé de l'appareil ([`crate::device_key`]) pour demander le direct.
@@ -280,6 +290,19 @@ mod tests {
         assert!(!r.may_go_direct("c1", None, Some("legacy")) && !r.may_go_direct("c2", None, Some("added")));
         r.revoke_consoles_of(|h| h == "added");
         assert!(!r.may_go_direct("c1", None, Some("added")));
+    }
+
+    /// Un client en direct garde son chemin quand le relais manque ; l'accord retiré,
+    /// un prêt ou un simple spectateur le coupent toujours.
+    #[test]
+    fn ce_qui_retire_le_direct() {
+        assert_eq!(why_not(false, true, false, true), None);
+        assert_eq!(why_not(false, true, false, false), Some("relay"));
+        for reachable in [true, false] {
+            assert_eq!(why_not(false, false, false, reachable), Some("off"));
+            assert_eq!(why_not(false, true, true, reachable), Some("lent"));
+            assert_eq!(why_not(true, true, false, reachable), Some("guest"));
+        }
     }
 
     /// Seuls la session d'un appareil et une console prennent le direct, et le

@@ -698,6 +698,31 @@ async fn le_relais_redemarre() {
     .await;
 }
 
+/// Quinze secondes sans relais : l'image et les signes de vie passent par le
+/// direct, et la Station sait que ce client y est (Admin ne lui répond pas `relay`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn quinze_secondes_sans_relais() {
+    steady("quinze_secondes_sans_relais", || async {
+        let mut s = goes_direct("avant la coupure", Setup::default()).await;
+        let from = s.mark();
+        s.door.close(0u32.into(), b"arret");
+        for second in 1..=15 {
+            sleep(ms(1000)).await;
+            let beat = timeout(Duration::from_secs(1), s.tunnel.open_stream(kybernow_tunnel::Service::AdminTls)).await;
+            assert!(matches!(beat, Ok(Ok(_))), "signe de vie {second}");
+            assert!(!s.station.agent.direct_ready() || second < 3, "la Station n'a plus de relais");
+            assert_eq!(s.station.agent.direct_clients(), [s.tunnel.client_id()], "{second} s");
+            assert_eq!(s.tunnel.direct_way(), Some(Way::Direct), "{second} s");
+        }
+        assert_eq!(s.since(from).0, 0, "aucune image perdue");
+        s.door = open_door(&s.relay, &s.relay_host);
+        assert!(s.tunnel.wait_station(Duration::from_secs(20)).await, "le relais est retrouvé");
+        sleep(ms(500)).await;
+        assert_eq!((s.since(from).0, s.tunnel.direct_way()), (0, Some(Way::Direct)));
+    })
+    .await;
+}
+
 /// Wi-Fi vers 4G : le relais suit, puis un nouveau canal s'ouvre.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn changement_de_reseau() {
