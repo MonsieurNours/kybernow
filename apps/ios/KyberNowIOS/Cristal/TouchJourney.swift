@@ -286,6 +286,7 @@ private struct TouchComputerList: View {
                 JourneyFoot(text: Ecran.settings("lend.withAFriendAccount"), layout: layout) { gate.run { model.borrow(nil) } }.padding(.top, phone ? 0 : -10 * u)
             }
         }
+        .onChange(of: news.map(\.id).map { "\($0)" } + consoles.map { "\($0.hostID)" } + known.map { "\($0.id)" }) { _, ids in gate?.show(ids) }
         .task { try? await Task.sleep(for: .seconds(6)); late = true }
     }
 
@@ -575,6 +576,7 @@ struct TouchWelcome: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, (phone ? 18 : lying ? 12 : 24) * u)
+                .onChange(of: found.newcomers(app.store).map { "\($0.id)" }) { _, ids in gate?.show(ids) }
             } actions: { EmptyView() } foot: { EmptyView() }
         }
     }
