@@ -291,6 +291,7 @@
     <string name="lend_request_wants" formatted="true">%1$s veut emprunter l\'ordinateur.</string>
     <string name="lend_accept_closes">Votre session va se fermer.</string>
     <string name="lend_slot_start" formatted="true">Créneau de %1$s : l\'ordinateur lui est prêté dans 2 min.</string>
+    <string name="lend_accepted_late" formatted="true">%1$s vous prête son ordinateur. Il vous attend à l\'accueil pendant 15 min.</string>
     <string name="lend_lent_to" formatted="true">Prêté à %1$s</string>
     <string name="lend_take_back">Reprendre l\'ordinateur</string>
     <string name="lend_taking_back" formatted="true">Reprise dans %1$s</string>

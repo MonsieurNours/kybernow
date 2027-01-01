@@ -22,13 +22,14 @@ data class HomeTitle(
     /** `steam`, `epic`, `gog`, `ubisoft`, `app` ; et son nom à l'écran. */
     val source: String,
     val sourceText: String,
-    /** Son image sur l'appareil ; nulle : la jaquette dessinée ([initials], [tint]). */
+    /** Son image sur l'appareil ; nulle : la jaquette dessinée ([initials], [from], [to]). */
     val image: File?,
     /** L'image elle-même en base64 : titres d'un partage ou d'un prêt. */
     val data: String?,
     val initials: String,
-    /** Une teinte parmi huit, la même dans toutes les apps. */
-    val tint: Int,
+    /** Son dégradé, le même dans toutes les apps : le cœur en a la liste. */
+    val from: Int,
+    val to: Int,
     val favourite: Boolean,
     /** Montré à l'accueil (réglages). */
     val shown: Boolean,
@@ -36,6 +37,8 @@ data class HomeTitle(
     val opened: String,
 ) {
     companion object {
+        private fun JSONObject?.color(k: String, or: Long) = runCatching { android.graphics.Color.parseColor(this!!.getString(k)) }.getOrDefault(or.toInt())
+
         fun list(a: JSONArray?): List<HomeTitle> = (0 until (a?.length() ?: 0)).mapNotNull { i ->
             val o = a!!.optJSONObject(i) ?: return@mapNotNull null
             val name = o.text("name") ?: return@mapNotNull null
@@ -49,7 +52,7 @@ data class HomeTitle(
                 image = o.text("path")?.let(::File),
                 data = o.text("data"),
                 initials = drawn?.text("initials") ?: name.take(1),
-                tint = drawn?.optInt("tint") ?: 0,
+                from = drawn.color("from", 0xFF4A3FA8), to = drawn.color("to", 0xFF231C5E),
                 favourite = o.optBoolean("favourite"),
                 shown = o.optBoolean("shown", true),
                 opened = o.text("when").orEmpty(),

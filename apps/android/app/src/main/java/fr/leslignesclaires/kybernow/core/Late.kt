@@ -25,9 +25,9 @@ object Late {
         return { place() == at }
     }
 
-    /** [go], seulement si la personne est encore où elle était en demandant ; sinon rien ne s'ouvre par-dessus ce qu'elle fait. */
-    fun <A, B> onlyHere(place: () -> Any?, go: (A, B) -> Unit): (A, B) -> Unit {
+    /** [go], seulement si la personne est encore où elle était en demandant ; sinon [elsewhere], et rien ne s'ouvre par-dessus ce qu'elle fait. */
+    fun <A, B> onlyHere(place: () -> Any?, go: (A, B) -> Unit, elsewhere: (A, B) -> Unit): (A, B) -> Unit {
         val here = here(place)
-        return { a, b -> if (here()) go(a, b) }
+        return { a, b -> if (here()) go(a, b) else elsewhere(a, b) }
     }
 }

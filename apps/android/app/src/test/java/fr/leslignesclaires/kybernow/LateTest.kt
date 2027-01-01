@@ -51,9 +51,11 @@ class LateTest {
     fun un_emprunt_accepte_tard_n_ouvre_rien_ailleurs() {
         var place = "accueil" to "a"
         val opened = mutableListOf<String>()
-        val answer = Late.onlyHere({ place }) { loan: String, ask: String -> opened += "$loan $ask" }
+        val said = mutableListOf<String>()
+        val answer = Late.onlyHere<String, String>({ place }, { loan, ask -> opened += "$loan $ask" }, { loan, _ -> said += loan })
         for (elsewhere in listOf("réglages" to "a", "accueil" to "b")) { place = elsewhere; answer("prêt", "demande") }
         assertEquals(emptyList<String>(), opened)
+        assertEquals("elle le sait", listOf("prêt", "prêt"), said)
         place = "accueil" to "a"
         answer("prêt", "demande")
         assertEquals(listOf("prêt demande"), opened)

@@ -291,6 +291,7 @@
     <string name="lend_request_wants" formatted="true">%1$s wants to borrow the computer.</string>
     <string name="lend_accept_closes">Your session will close.</string>
     <string name="lend_slot_start" formatted="true">%1$s\'s time slot: the computer is lent to them in 2 min.</string>
+    <string name="lend_accepted_late" formatted="true">%1$s is lending you their computer. It\'s waiting for you on the home screen for 15 min.</string>
     <string name="lend_lent_to" formatted="true">Lent to %1$s</string>
     <string name="lend_take_back">Take back the computer</string>
     <string name="lend_taking_back" formatted="true">Taking back in %1$s</string>

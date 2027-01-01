@@ -97,6 +97,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     /** La barre (ou le menu) a la manette : seuls les relâchements partent à la console. */
     private var captured = false
     private val padDowns = mutableSetOf<Int>()
+    private val uiKeys = UiKeys()
     private val lastAxes = HashMap<Int, PadAxes>()
     /** Places branchées dans le lecteur du cœur : place → manette (descripteur). */
     private val plugged = HashMap<Int, String>()
@@ -639,10 +640,12 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         val code = event.keyCode
+        uiKeys.pressed(event)
         if (code in SessionActivity.SYSTEM_KEYS) return super.dispatchKeyEvent(event)
         // Avant l'image, après elle, sur une page d'échec : tout va à la page.
         if (!stage.done) {
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
+            if (!uiKeys.takes(event)) return true
             return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
         }
         // Le clavier de la console est ouvert : les touches écrivent dans son champ (Échap annule).
@@ -663,7 +666,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                 // La barre ou le menu : la manette pilote l'app ; Croix (A) valide, Rond (B) ou Retour ferme. Les relâchements
                 // partent quand même à la console (rien n'y reste tenu).
                 padKey(event)
-                if (down) padDowns += code else if (!padDowns.remove(code)) return true
+                if (down) { if (event.repeatCount > 0 && code !in padDowns) return true; padDowns += code } else if (!padDowns.remove(code)) return true
                 if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK) { if (!down) closeTop(); return true }
                 return when (code) {
                     KeyEvent.KEYCODE_BUTTON_A -> super.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER))
@@ -693,7 +696,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                 return true
             }
         }
-        if (ui.menuOpen || ui.barOpen || ui.shortcutsOpen) return super.dispatchKeyEvent(event)
+        if (ui.menuOpen || ui.barOpen || ui.shortcutsOpen) return !uiKeys.takes(event) || super.dispatchKeyEvent(event)
         if (isKeyboard(event)) {
             // Ctrl + Alt + Maj + M : rendre la souris (ou ouvrir la barre) ; + D : se déconnecter.
             if (down && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {

@@ -76,7 +76,7 @@ fun covered(): () -> Boolean {
     return remember(all, mine, hold) { { hold() || all != null && all.top !== mine } }
 }
 
-private val LocalHold = compositionLocalOf<() -> Boolean> { { false } }
+internal val LocalHold = compositionLocalOf<() -> Boolean> { { false } }
 
 /** Une page, une question ou une liste qui vient d'arriver, ou de changer ([what]) : aucun appui n'est pris pendant une demi-seconde. Un OK déjà parti ne répond pas à ce qu'on n'a pas lu. */
 @Composable
