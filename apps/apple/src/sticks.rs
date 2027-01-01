@@ -159,7 +159,7 @@ pub extern "C" fn kn_stick_page_tick(lx: i16, ly: i16, rx: i16, ry: i16) -> u32 
 #[repr(C)]
 #[derive(Default)]
 pub struct KnPadState {
-    /// Une touche par bit, dans l'ordre de `PadButton::ALL`.
+    /// Une touche par bit, dans l'ordre de `PadButton::ALL` ; puis le clic du pavé tactile.
     pub buttons: u32,
     /// Sticks et gâchettes tels que la manette les donne : gauche X, Y, droite
     /// X, Y, L2, R2.
@@ -215,7 +215,7 @@ pub unsafe extern "C" fn kn_gamepad_state(pad: u32, out: *mut KnPadState) -> boo
         *out = KnPadState {
             lean: accel.map_or([0.0; 2], lean),
             leans: accel.is_some(),
-            buttons: PadButton::ALL.iter().enumerate().filter(|(_, b)| pressed.contains(b)).fold(0, |m, (i, _)| m | 1 << i), axes: g.raw_axes(pad), heard };
+            buttons: PadButton::ALL.iter().enumerate().filter(|(_, b)| pressed.contains(b)).fold(u32::from(g.touch(pad).clicked) << PadButton::ALL.len(), |m, (i, _)| m | 1 << i), axes: g.raw_axes(pad), heard };
         true
     })
 }

@@ -30,7 +30,6 @@ struct AppSettings: View {
     @State private var microphone = MicrophonePrefs.device
     @State private var echo = MicrophonePrefs.voiceProcessing
     @State private var calibrating = false
-    @State private var pads = 0
     @State private var journal = false
     @State private var sheet: ShortcutSheet?
     @Environment(\.openURL) private var openURL
@@ -39,7 +38,7 @@ struct AppSettings: View {
 
     var body: some View {
         let desk = desk
-        SettingsFrame(groups: [.init(id: 0, items: RgAppSection.allCases.filter { $0 != .majapp && $0 != .manettes }.map { .init(id: $0.rawValue, title: title($0, desk), icon: $0 == .appareil ? (tablet ? .tablet : .phone) : $0.icon) })],
+        SettingsFrame(groups: [.init(id: 0, items: RgAppSection.allCases.filter { $0 != .majapp }.map { .init(id: $0.rawValue, title: title($0, desk), icon: $0 == .appareil ? (tablet ? .tablet : .phone) : $0.icon) })],
                       home: rg("app.titre"), section: $section, first: RgAppSection.comptes.rawValue, admin: nil, query: $query, hits: desk.search(query),
                       aim: { h in aim = h.id; section = (RgAppSection.allCases.first { $0.lines.contains(h.id) } ?? .comptes).rawValue },
                       close: { app.settingsPage = nil }, size: size, insets: insets) {
@@ -65,8 +64,6 @@ struct AppSettings: View {
             route = .current
             microphones = MicrophoneDevices.list()
         }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in pads += 1 }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in pads += 1 }
     }
 
     private func title(_ s: RgAppSection, _ d: AppDesk) -> String { s == .appareil ? d.here : d.t("section.\(s.rawValue).title") }
@@ -99,7 +96,6 @@ struct AppSettings: View {
         d.microphones = [MicText.systemDefault] + microphones.map(\.name)
         d.microphone = microphone.flatMap { id in microphones.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
         d.echo = echo
-        d.pad = GCController.controllers().first { $0.extendedGamepad != nil }.map { $0.vendorName ?? Ecran.session("common.controller") }
         d.reminder = prefs.shortcutsReminder
         // Les raccourcis de cet appareil sont dans leur liste : la page y mène.
         d.psn = playstation.accounts.map { a in .init(id: a.id.uuidString, name: a.name ?? String(localized: "Compte PlayStation"), detail: "", paired: true) }
