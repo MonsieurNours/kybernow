@@ -116,7 +116,7 @@ Une liste à gauche, l'aperçu et l'explication à droite. OK ou droite avance, 
 | Fin d'un prêt à côté du bloc | sur la dernière image, avec le temps qui reste pour revenir |
 | *Nouveau* | « Réessayer » et « Retirer » sur l'ordinateur d'un ami, même quand il ne se prête pas |
 
-Le clavier de tvOS fermé, le focus revient au champ où l'on écrivait. Sous une fenêtre, la page ne réclame plus le focus.
+Le clavier de tvOS fermé, le focus revient au champ où l'on écrivait. Sous une fenêtre, la page ne réclame plus le focus. La liste d'ajout défile avec lui. Retour remonte toujours d'un niveau, même quand la page ne le montre pas. Ce qui arrive tout seul (une empreinte, un ordinateur, le dernier chiffre d'un code) ne prend aucun appui pendant une demi-seconde.
 
 **Pas sur l'Apple TV.** Les sons de l'interface n'y sont pas encore. L'agrandissement attend une mesure : le téléviseur agrandit déjà l'image.
 
