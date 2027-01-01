@@ -118,12 +118,13 @@ struct TVAutoTest: View {
                 HStack(alignment: .top, spacing: 20) {
                     KNText(c.title, .body(26), color: kn.textSecond, maxLines: 2).frame(width: 270, alignment: .leading)
                     VStack(alignment: .leading, spacing: 0) {
-                        KNText(c.value, .custom(32, weight: 620), maxLines: 1)
-                        KNText(c.reason, .body(25), color: kn.muted, maxLines: 2)
+                        KNText(c.value, .custom(32, weight: 620, leading: 1.45), maxLines: 1)
+                        KNText(c.reason, .body(25, leading: 1.624), color: kn.muted, maxLines: 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.vertical, choices.count > 4 ? 12 : 22)
+                .padding(.top, 2)
                 .overlay(alignment: .top) { kn.line.frame(height: 2) }
                 .accessibilityElement(children: .combine)
             }

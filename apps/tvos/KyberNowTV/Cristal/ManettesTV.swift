@@ -27,16 +27,15 @@ struct TVPadFacts: Identifiable, Equatable {
 /// Les manettes branchées, ou le mode d'emploi s'il n'y en a pas ; l'essai d'une manette prend toute la page.
 struct TVPadsPage: View {
     let pads: [TVPadFacts]
-    let live: [UInt32: TVPadLive]
+    let motion: TVPadsMotion
+    /// Elle a un capteur : penchée, le dessin la suit.
+    var tilts = false
     var chosen: UInt32?
     var trying = false
     /// Essayées, dans cet essai.
     var seen: Set<String> = []
     /// Le stick gauche, lâché, n'est pas au centre : de combien, en pour cent.
     var off: Int?
-    var trails: [[CGPoint]] = [[], []]
-    /// De 0 à 1 : Rond tenu.
-    var leaving = 0.0
     var hdr: (() -> Void)?
     var shake = 0
     let pick: (UInt32) -> Void
@@ -65,7 +64,7 @@ struct TVPadsPage: View {
         .onExitCommand(perform: close)
         .onAppear {
             #if DEBUG
-            if TVVitrine.on { tv.shown = trying ? "" : first }
+            if TVVitrine.on { tv.shown = trying ? "" : pads.first.map { "pad-\($0.id)" } ?? "" }
             #endif
         }
         .accessibilityAddTraits(.isModal)
@@ -90,13 +89,12 @@ struct TVPadsPage: View {
             .focusSection()
 
             VStack(spacing: 0) {
-                TVPadDrawing(live: live[pad.id] ?? .init(), xbox: pad.xbox)
+                TVPadAlive(motion: motion, pad: pad)
                     .frame(width: 940)
-                    .modifier(TVTilt(tilt: reduce ? nil : live[pad.id]?.tilt))
                     .modifier(TVShake(animatableData: CGFloat(shake)))
                     .animation(reduce ? nil : .linear(duration: 0.7), value: shake)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                KNText(off.map { g("controllers.releasedTheLeftStickIsnt", ["x": "\($0)"]) } ?? g(live[pad.id]?.tilt != nil ? "controllers.tiltTheControllerTheDrawing" : "controllers.pressTheButtonLightsUp"),
+                KNText(off.map { g("controllers.releasedTheLeftStickIsnt", ["x": "\($0)"]) } ?? g(tilts ? "controllers.tiltTheControllerTheDrawing" : "controllers.pressTheButtonLightsUp"),
                        .body(28, leading: 1.45), color: kn.textSecond, wrap: .balance, align: .center)
                     .frame(maxWidth: 900).frame(minHeight: 82, alignment: .top)
                     .padding(.top, 10).padding(.bottom, 14)
@@ -113,6 +111,7 @@ struct TVPadsPage: View {
             .frame(width: 1030, height: 920)
             .padding(.leading, 800).padding(.top, 84)
             .focusSection()
+            .defaultFocus($focus, "essai", priority: .userInitiated)
         }
     }
 
@@ -167,7 +166,7 @@ struct TVPadsPage: View {
             KNIcon(.pad, side: 33, color: kn.warn)
             KNText("**" + g("controllers.isWaitingForASlot", ["n": p.name]) + "** " + g("controllers.fourPlayersAtMostIt"), .body(25, leading: 1.35), color: kn.textSecond, strong: kn.text)
         }
-        .padding(.top, 25)
+        .padding(.top, 22)
         .accessibilityElement(children: .combine)
     }
 
@@ -200,11 +199,10 @@ struct TVPadsPage: View {
     // MARK: L'essai
 
     private func test(_ pad: TVPadFacts) -> some View {
-        let l = live[pad.id] ?? .init(), n = seen.intersection(pad.buttons).count
+        let n = seen.intersection(pad.buttons).count
         return ZStack(alignment: .topLeading) {
-            TVPadDrawing(live: l, xbox: pad.xbox, seen: seen, trails: trails)
+            TVPadAlive(motion: motion, pad: pad, seen: seen, trails: true)
                 .frame(width: 1080)
-                .modifier(TVTilt(tilt: reduce ? nil : l.tilt))
                 .padding(.leading, 420).padding(.top, 201.5)
             HStack(alignment: .firstTextBaseline, spacing: 34) {
                 KNText(pad.name, .title(50, tracking: -0.03), maxLines: 1).fixedSize()
@@ -213,10 +211,7 @@ struct TVPadsPage: View {
             .frame(width: 1740, alignment: .leading)
             .padding(.leading, 90).padding(.top, 64)
 
-            figures(g("controllers.leftStick"), l.left, .leading).padding(.leading, 90).padding(.top, 610)
-            figures(g("controllers.rightStick"), l.right, .trailing).padding(.leading, 1580).padding(.top, 610)
-            trigger(pad.xbox ? "LT" : "L2", l.l2, .leading).padding(.leading, 90).padding(.top, 721)
-            trigger(pad.xbox ? "RT" : "R2", l.r2, .trailing).padding(.leading, 1580).padding(.top, 721)
+            TVPadFigures(motion: motion, pad: pad)
 
             HStack {
                 KNText(n == pad.buttons.count ? g("controllers.everythingWorks") : g("controllers.ofButtonsTried", ["x": "\(n)", "y": "\(pad.buttons.count)"]), .custom(34, weight: 620), maxLines: 1)
@@ -225,11 +220,11 @@ struct TVPadsPage: View {
                 HStack(spacing: 18) {
                     ZStack {
                         Circle().stroke(kn.lineStrong, lineWidth: 4.9)
-                        Circle().trim(from: 0, to: leaving).stroke(kn.accent, lineWidth: 6.1).rotationEffect(.degrees(-90))
+                        TVLeaving(motion: motion)
                     }
                     .padding(4.9).frame(width: 54, height: 54)
                     let words = g("controllers.holdToFinish", ["b": "§"]).components(separatedBy: "§")
-                    HStack(spacing: 11) {
+                    HStack(spacing: 10) {
                         KNText((words.first ?? "").trimmingCharacters(in: .whitespaces), .body(28), color: kn.textSecond, maxLines: 1)
                         Circle().fill(kn.relief).overlay { Circle().strokeBorder(kn.lineStrong, lineWidth: 2) }
                             .overlay {
@@ -248,6 +243,41 @@ struct TVPadsPage: View {
             .padding(.leading, 90).padding(.top, 954)
             // La manette ne choisit rien pendant l'essai : un seul élément, muet, garde le focus.
             TVPress(id: "essai-zone", focus: $focus, action: {}) { _ in Color.clear.frame(width: 1, height: 1) }.accessibilityHidden(true)
+        }
+    }
+}
+
+/// Le dessin, qui vit.
+private struct TVPadAlive: View {
+    let motion: TVPadsMotion
+    let pad: TVPadFacts
+    var seen: Set<String> = []
+    var trails = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        let l = motion.live[pad.id] ?? .init()
+        TVPadDrawing(live: l, xbox: pad.xbox, seen: seen, trails: trails ? motion.trails : [[], []]).modifier(TVTilt(tilt: reduce ? nil : l.tilt))
+    }
+}
+
+private struct TVLeaving: View {
+    let motion: TVPadsMotion
+    @Environment(\.kn) private var kn
+    var body: some View { Circle().trim(from: 0, to: motion.leaving).stroke(kn.accent, lineWidth: 6.1).rotationEffect(.degrees(-90)) }
+}
+
+/// Les sticks et les gâchettes, en chiffres.
+private struct TVPadFigures: View {
+    let motion: TVPadsMotion
+    let pad: TVPadFacts
+    @Environment(\.kn) private var kn
+    var body: some View {
+        let l = motion.live[pad.id] ?? .init()
+        ZStack(alignment: .topLeading) {
+            figures(g("controllers.leftStick"), l.left, .leading).padding(.leading, 90).padding(.top, 610)
+            figures(g("controllers.rightStick"), l.right, .trailing).padding(.leading, 1580).padding(.top, 610)
+            trigger(pad.xbox ? "LT" : "L2", l.l2, .leading).padding(.leading, 90).padding(.top, 721)
+            trigger(pad.xbox ? "RT" : "R2", l.r2, .trailing).padding(.leading, 1580).padding(.top, 721)
         }
     }
 
@@ -323,9 +353,9 @@ struct GamepadsView: View {
     @State private var chosen: UInt32?
     @State private var trying = false
     @State private var seen: Set<String> = []
-    @State private var trails: [[CGPoint]] = [[], []]
     @State private var held: Date?
-    @State private var leaving = 0.0
+    @State private var motion = TVPadsMotion()
+    @State private var tilts: Set<UInt32> = []
     @State private var shake = 0
     /// Depuis quand le stick gauche est lâché de travers, et de combien.
     @State private var drift: (since: Date, at: CGPoint)?
@@ -335,8 +365,8 @@ struct GamepadsView: View {
     private var pads: [TVPadFacts] {
         #if DEBUG
         // Démonstration, sans manette : les deux des maquettes ; `-demoPads 0` : aucune.
-        if app.store.demo, bridge.pads.isEmpty, UserDefaults.standard.string(forKey: "demoPads") != "0" {
-            return [TVPadFacts(id: 9001, name: "DualSense", battery: 82, player: 1), TVPadFacts(id: 9002, name: "Xbox", xbox: true, battery: 47, player: 2, buttons: TVPadFacts.common)]
+        if app.store.demo {
+            return UserDefaults.standard.string(forKey: "demoPads") == "0" ? [] : [TVPadFacts(id: 9001, name: "DualSense", battery: 82, player: 1), TVPadFacts(id: 9002, name: "Xbox", xbox: true, battery: 47, player: 2, buttons: TVPadFacts.common)]
         }
         #endif
         let guide = Preferences.shared.guideButton == .game
@@ -349,25 +379,31 @@ struct GamepadsView: View {
 
     var body: some View {
         let all = pads
-        TVPadsPage(pads: all, live: bridge.live.mapValues(TVPadLive.init), chosen: pad?.id, trying: trying, seen: seen, off: off, trails: trails, leaving: leaving,
+        TVPadsPage(pads: all, motion: motion, tilts: pad.map { tilts.contains($0.id) } ?? false, chosen: pad?.id, trying: trying, seen: seen, off: off,
                    hdr: inSession || onClose != nil || !app.screenHDR ? nil : { app.showCalibration(from: .gamepads) }, shake: shake,
                    pick: { chosen = $0; off = nil; drift = nil }, start: start, buzz: buzz, close: back)
             .knTheme(.spectre, alwaysDark: true)
             .onAppear { bridge.monitoring = true }
             .onDisappear { bridge.monitoring = false }
-            .onChange(of: bridge.live) { _, now in if let id = pad?.id, let l = now[id] { follow(TVPadLive(l)) } }
+            .onReceive(bridge.$live) { now in
+                motion.live = now.mapValues(TVPadLive.init)
+                let t = Set(now.filter { $0.value.tilt != nil }.keys)
+                if t != tilts { tilts = t }
+                if let id = pad?.id, let l = motion.live[id] { follow(l) }
+            }
             // Sa manette s'est éteinte : l'essai n'a plus rien à montrer.
             .onChange(of: pad?.id) { old, now in if trying, old != now { finish() } }
             .task(id: held) { await leave() }
     }
 
     private func start() {
-        (seen, trails, leaving, held, off) = ([], [[], []], 0, nil, nil)
+        (seen, held, off) = ([], nil, nil)
+        (motion.trails, motion.leaving) = ([[], []], 0)
         chosen = pad?.id
         trying = true
     }
     private func finish() {
-        (trying, held, leaving, left) = (false, nil, 0, Date())
+        (trying, held, left, motion.leaving) = (false, nil, Date(), 0)
     }
     private func buzz() {
         guard let pad else { return }
@@ -392,8 +428,8 @@ struct GamepadsView: View {
             if l.l2 > 0.9 { now.insert("l2") }
             if l.r2 > 0.9 { now.insert("r2") }
             if !now.isSubset(of: seen) { seen.formUnion(now) }
-            for (i, p) in [l.left, l.right].enumerated() { trails[i] = Array((trails[i] + [p]).suffix(46)) }
-            if l.held.contains("b") { if held == nil { held = Date() } } else if held != nil { (held, leaving) = (nil, 0) }
+            for (i, p) in [l.left, l.right].enumerated() { motion.trails[i] = Array((motion.trails[i] + [p]).suffix(46)) }
+            if l.held.contains("b") { if held == nil { held = Date() } } else if held != nil { (held, motion.leaving) = (nil, 0) }
             return
         }
         // Lâché, le stick devrait être au centre : immobile une seconde et demie, à côté, il le dit.
@@ -406,8 +442,8 @@ struct GamepadsView: View {
     private func leave() async {
         guard let held else { return }
         while !Task.isCancelled {
-            leaving = min(1, Date().timeIntervalSince(held))
-            if leaving >= 1 { return finish() }
+            motion.leaving = min(1, Date().timeIntervalSince(held))
+            if motion.leaving >= 1 { return finish() }
             try? await Task.sleep(for: .milliseconds(33))
         }
     }

@@ -27,7 +27,7 @@ enum TVVitrinePads {
         case "aucune": pads = []
         default: return nil
         }
-        return AnyView(TVPadsPage(pads: pads, live: live, chosen: id == "xbox" ? 2 : 1, trying: id == "essai", off: id == "usee" ? 14 : nil, hdr: {}, pick: { _ in }, start: {}, buzz: {}, close: {})
+        return AnyView(TVPadsPage(pads: pads, motion: TVPadsMotion(live), tilts: id != "xbox", chosen: id == "xbox" ? 2 : 1, trying: id == "essai", off: id == "usee" ? 14 : nil, hdr: {}, pick: { _ in }, start: {}, buzz: {}, close: {})
             .knTheme(.spectre, alwaysDark: true))
     }
 

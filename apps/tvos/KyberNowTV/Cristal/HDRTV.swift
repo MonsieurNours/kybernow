@@ -115,7 +115,9 @@ struct TVCalibration<Pattern: View>: View {
                 TVItem(title: g(step == .desktopWhite ? "done" : "next"), id: "suivant", focus: $focus, look: .primary, action: next)
                 TVItem(title: step == .peak ? Ecran.link("connection.cancel") : g("back"), id: "recule", focus: $focus, action: back)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .focusSection()
+            .defaultFocus($focus, "suivant", priority: .userInitiated)
         }
         .padding(EdgeInsets(top: 38, leading: 56, bottom: 36, trailing: 56))
         .background { KNCutShape(radius: 24, chamfer: 34).fill(KN.color(0x0B0F15, 0.97)) }
@@ -197,6 +199,6 @@ struct TVCalibration<Pattern: View>: View {
 
 /// Le symbole de KyberNow, celui de la mire.
 struct TVSign: Shape {
-    static let path = KN.path("M7 0H42Q45 0 43 2L2 43Q0 45 0 42V7Q0 0 7 0ZM48 6V41Q48 48 41 48H6Q3 48 5 46L46 5Q48 3 48 6Z")
+    static let path: Path = { var p = KN.path(KN.Mark.topLeft); p.addPath(KN.path(KN.Mark.bottomRight)); return p }()
     func path(in r: CGRect) -> Path { Self.path.applying(CGAffineTransform(translationX: r.minX, y: r.minY).scaledBy(x: r.width / 48, y: r.height / 48)) }
 }

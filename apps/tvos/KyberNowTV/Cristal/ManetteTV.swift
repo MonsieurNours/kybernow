@@ -23,6 +23,16 @@ extension TVPadLive {
     }
 }
 
+/// Ce qui bouge trente fois par seconde, à part : seuls le dessin et les chiffres le lisent, la page ne se refait pas.
+@MainActor @Observable final class TVPadsMotion {
+    var live: [UInt32: TVPadLive] = [:]
+    /// La fin du chemin de chaque stick, de -1 à 1.
+    var trails: [[CGPoint]] = [[], []]
+    /// De 0 à 1 : Rond tenu.
+    var leaving = 0.0
+    init(_ live: [UInt32: TVPadLive] = [:]) { self.live = live }
+}
+
 struct TVPadDrawing: View {
     var live = TVPadLive()
     let xbox: Bool
@@ -61,8 +71,8 @@ struct TVPadDrawing: View {
             c.stroke(p, with: .color(seen.contains(id) ? kn.ok : kn.muted), style: StrokeStyle(lineWidth: seen.contains(id) ? 4 : 2.5, lineJoin: .round))
             word(xbox ? (id == "l2" ? "LT" : "RT") : id.uppercased(), x, 68, 23, v > 0.02 ? .white : kn.textSecond)
         }
-        key(PadShape.l1, "leftShoulder", kn.relief, 2.5)
-        key(PadShape.r1, "rightShoulder", kn.relief, 2.5)
+        key(PadShape.l1, "leftShoulder", kn.surface, 2.5)
+        key(PadShape.r1, "rightShoulder", kn.surface, 2.5)
         c.fill(PadShape.body, with: .color(kn.surface))
         c.stroke(PadShape.body, with: .color(kn.muted), style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
 
