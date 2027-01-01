@@ -96,8 +96,21 @@ decoder is never rebuilt for a repair, and a dropped picture is never shown.
 | Linux, Raspberry Pi | VA-API or V4L2 through FFmpeg (`apps/linux/src/device/video.rs`) |
 | LG TVs | NDL (`apps/webos/src/device/media.rs`) |
 
-The web client is not concerned: it keeps the keyframe (a lost picture shows
-there as a WebCodecs error).
+The web client repairs with a keyframe. A browser may decode a picture whose
+reference is missing without reporting anything. So the web engine learns it
+twice (0112): from its transport, which tells where it gave up on a picture
+(every format, every Station, even one that does not number its pictures,
+like the Linux one), and from the pictures' numbers (HEVC, H.264). It then
+asks for a keyframe, and again every second until it arrives. For losses that
+follow one another, it waits 300 ms, then 600 ms, then a second between two
+requests, so as not to load a line that is already tight; a guest, at least
+2 s, as in the apps. A decoder stopped by an error never waits: it gives up
+after 3 s. Without an error, it goes on decoding meanwhile: the picture is damaged for
+a moment, never frozen.
+
+Limit: on a still screen, a loss only shows with the next picture. With the
+Linux Station (libavconv engine), the keyframe also waits for the picture
+after that: up to two seconds under GNOME, which gives one per second.
 
 A Station without the patch answers 404 to `/recover`: the app then asks for
 a keyframe, as before, and no longer asks that Station for `/recover`. Its

@@ -892,3 +892,29 @@ fn un_etat_en_route_ne_rouvre_pas_une_session_quittee() {
     s.quit = true;
     assert!(s.deaf_to(false, false) && !s.deaf_to(true, false) && !s.deaf_to(false, true));
 }
+
+/// Un écran 16:10 : la moitié exacte en un geste au bureau, et une ligne de la liste sur console portable et à la télé.
+#[test]
+fn la_moitie_d_un_ecran_16_10() {
+    let mut t = on(Layout::Desktop, "image");
+    t.app.machine.display = (3840, 2400);
+    t.run(100.0);
+    pick(&mut t, "def", 2);
+    assert!(t.text().contains("50\u{a0}% de cet écran") || t.text().contains("50 % de cet écran"), "{}", t.text());
+    assert!(click(&mut t, "[data-a=sur][data-v=\"1920x1200\"]").contains(&Action::Save));
+    let h = t.app.store.hosts[0].clone();
+    assert_eq!((t.app.session_mode(&h).0, t.app.session_mode(&h).1), (1920, 1200));
+    for l in [Layout::Handheld, Layout::Tv] {
+        let mut t = page(l);
+        t.app.machine.display = (3840, 2400);
+        // Choisie au bureau, avec sa largeur ; puis une hauteur que la liste n'a pas.
+        for (size, word) in [((1920, 1200), "1200p"), ((0, 1000), "1000p"), ((1600, 900), "1600 × 900")] {
+            t.app.store.hosts[0].settings.set_size(size.0, size.1);
+            let s = computer(&t.app, &t.app.store.hosts[0].clone());
+            let r = s.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == "def").unwrap();
+            assert_eq!(r.words()[r.at()], word, "{l:?}");
+            let i = s.preview.image(&s, "def", r.at());
+            assert_eq!(i.width, if size.0 == 0 { 1600 } else { size.0 as _ }, "{l:?} : la taille dite est celle qui part");
+        }
+    }
+}

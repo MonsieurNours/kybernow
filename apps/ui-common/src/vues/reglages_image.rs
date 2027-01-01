@@ -185,7 +185,7 @@ impl View<'_> {
                 let p = self.picture();
                 let typed = |k: &'static str, v: u32| match &self.on.typing { Some((t, s)) if *t == k => s.clone(), _ => v.to_string() };
                 let field = |k: &'static str, name: &str, v: u32| html!("<label class=\"champ\"><span>{}</span><input class=\"mono\" data-a=\"champ\" data-v=\"{}\" data-ch=\"{}\" data-valeur=\"{}\"></label>", tx(name), k, k, typed(k, v));
-                let quick: Vec<Html> = [("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K", 3840, 2160)].iter().map(|(n, w, h)| btv(n, "sur", &format!("{w}x{h}"), "pt", "")).collect();
+                let quick: Vec<Html> = [("1080p", 1920, 1080), ("1440p", 2560, 1440), ("4K", 3840, 2160)].iter().map(|(n, w, h)| btv(n, "sur", &format!("{w}x{h}"), "pt", "")).chain([75, 50].map(|n| { let (n, (w, h)) = crate::definitions::share((p.screen.0 as u32, p.screen.1 as u32), n); btv(&n, "sur", &format!("{w}x{h}"), "pt", "") })).collect();
                 Some(html!("<div data-pli=\"sur\"><div class=\"rg-sur\">{}{}{}<p>{}</p></div></div>", field("largeur", "settings.customResolution.width", p.custom.0), field("hauteur", "settings.customResolution.height", p.custom.1), quick, tx("settings.customResolution.aide")))
             }
             3 => {

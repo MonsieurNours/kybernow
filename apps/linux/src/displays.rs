@@ -16,7 +16,7 @@ pub struct Display {
     pub y: i32,
     pub w: i32,
     pub h: i32,
-    /// Définition native, en pixels (`SDL_GetCurrentDisplayMode`).
+    /// Définition native, en pixels (`SDL_GetCurrentDisplayMode` ; sous Wayland, la sortie elle-même).
     pub pixel_w: u32,
     pub pixel_h: u32,
     /// Fréquence, en Hz.

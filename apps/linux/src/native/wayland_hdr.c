@@ -47,6 +47,7 @@ typedef struct kn_wl_desc {
 typedef struct kn_wl_output_info {
     int32_t x, y;
     kn_wl_desc desc;
+    int32_t w, h, scale; // pixels réels, tournés comme la sortie ; échelle entière du bureau
 } kn_wl_output_info;
 
 // Les métadonnées du flux, pour la description de l'image (cd/m² ; 0 : absentes).
@@ -131,7 +132,7 @@ static const struct wp_image_description_v1_listener desc_listener = { desc_fail
 
 typedef struct kn_probe_output {
     struct wl_output *output;
-    int32_t x, y;
+    int32_t x, y, w, h, scale, turned;
 } kn_probe_output;
 
 typedef struct kn_probe {
@@ -142,16 +143,28 @@ typedef struct kn_probe {
     int n_outputs;
 } kn_probe;
 
-static void out_geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t pw, int32_t ph, int32_t sub, const char *make, const char *model, int32_t tr) {
-    (void)pw; (void)ph; (void)sub; (void)make; (void)model; (void)tr;
-    kn_probe *p = d;
+static kn_probe_output *probe_output(kn_probe *p, struct wl_output *o) {
     for (int i = 0; i < p->n_outputs; i++) {
-        if (p->outputs[i].output == o) { p->outputs[i].x = x; p->outputs[i].y = y; }
+        if (p->outputs[i].output == o) return &p->outputs[i];
     }
+    return NULL;
 }
-static void out_mode(void *d, struct wl_output *o, uint32_t f, int32_t w, int32_t h, int32_t r) { (void)d; (void)o; (void)f; (void)w; (void)h; (void)r; }
+static void out_geometry(void *d, struct wl_output *o, int32_t x, int32_t y, int32_t pw, int32_t ph, int32_t sub, const char *make, const char *model, int32_t tr) {
+    (void)pw; (void)ph; (void)sub; (void)make; (void)model;
+    kn_probe_output *q = probe_output(d, o);
+    // Les transformations impaires tournent d'un quart de tour.
+    if (q) { q->x = x; q->y = y; q->turned = tr & 1; }
+}
+static void out_mode(void *d, struct wl_output *o, uint32_t f, int32_t w, int32_t h, int32_t r) {
+    (void)r;
+    kn_probe_output *q = probe_output(d, o);
+    if (q && (f & WL_OUTPUT_MODE_CURRENT)) { q->w = w; q->h = h; }
+}
 static void out_done(void *d, struct wl_output *o) { (void)d; (void)o; }
-static void out_scale(void *d, struct wl_output *o, int32_t s) { (void)d; (void)o; (void)s; }
+static void out_scale(void *d, struct wl_output *o, int32_t s) {
+    kn_probe_output *q = probe_output(d, o);
+    if (q) q->scale = s;
+}
 static void out_name(void *d, struct wl_output *o, const char *n) { (void)d; (void)o; (void)n; }
 static void out_description(void *d, struct wl_output *o, const char *n) { (void)d; (void)o; (void)n; }
 static const struct wl_output_listener out_listener = { out_geometry, out_mode, out_done, out_scale, out_name, out_description };
@@ -189,6 +202,9 @@ int kn_wl_probe(int *supported, kn_wl_output_info *outs, int max) {
         memset(o, 0, sizeof *o);
         o->x = p.outputs[i].x;
         o->y = p.outputs[i].y;
+        o->w = p.outputs[i].turned ? p.outputs[i].h : p.outputs[i].w;
+        o->h = p.outputs[i].turned ? p.outputs[i].w : p.outputs[i].h;
+        o->scale = p.outputs[i].scale > 0 ? p.outputs[i].scale : 1;
         if (!p.cm) continue;
         kn_desc_wait w;
         memset(&w, 0, sizeof w);

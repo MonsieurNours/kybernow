@@ -38,6 +38,9 @@ struct KnWlOutputInfo {
     x: i32,
     y: i32,
     desc: KnWlDesc,
+    w: i32,
+    h: i32,
+    scale: i32,
 }
 
 #[repr(C)]
@@ -87,11 +90,17 @@ pub fn set_active(on: bool) {
     ACTIVE.store(on, Ordering::Relaxed);
 }
 
-/// Les sorties relues (hors session, avec les écrans de l'appareil).
+/// Les sorties relues (hors session, avec les écrans de l'appareil) : le HDR, les pixels et l'échelle de chacune.
 pub fn reprobe() {
-    if active() {
-        *PROBE.lock().unwrap() = probe();
+    let mut p = PROBE.lock().unwrap();
+    if p.is_some() {
+        *p = probe();
     }
+}
+
+/// Ce que la dernière sonde dit des sorties ; `None` sans Wayland.
+pub fn with_probe<T>(f: impl FnOnce(Option<&WlProbe>) -> T) -> T {
+    f(PROBE.lock().unwrap().as_ref())
 }
 
 pub fn set_probe(p: Option<WlProbe>) {
@@ -121,7 +130,7 @@ pub fn probe() -> Option<WlProbe> {
     if n < 0 {
         return None;
     }
-    let outputs = outs[..n as usize].iter().map(|o| WlOutput { x: o.x, y: o.y, desc: o.desc.into() }).collect();
+    let outputs = outs[..n as usize].iter().map(|o| WlOutput { x: o.x, y: o.y, desc: o.desc.into(), pixels: (o.w.max(0) as u32, o.h.max(0) as u32), scale: o.scale.max(1) as u32 }).collect();
     Some(WlProbe { supported: supported != 0, outputs })
 }
 
