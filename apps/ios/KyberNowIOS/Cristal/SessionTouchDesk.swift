@@ -467,7 +467,7 @@ extension SessionController {
             if sharingTab == .share, let g = share.requests.first(where: { $0.id == id }) { Task { await share.answer(g, accept: yes) } }
             if sharingTab == .lend, let q = lend.requests.first(where: { $0.id == id }) {
                 #if os(tvOS)
-                answerLend(q, yes)
+                answerLoan(q, yes)
                 #else
                 Task { await lend.answer(q, accept: yes) }
                 #endif
