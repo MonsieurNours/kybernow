@@ -24,6 +24,12 @@ trap 'rm -rf "$WORK"' EXIT
 ENTITLEMENTS="$WORK/KyberNow.entitlements"
 codesign -d --entitlements "$ENTITLEMENTS" --xml "$APP" 2>/dev/null
 
+# Plus de chemin de ce poste, puis KyberKit signé de nouveau. Les symboles restent ici, jamais publiés.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+VERSION="$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Contents/Info.plist")"
+"$HERE/neutre-app.sh" "$APP" "$HERE/../build/symboles/$VERSION"
+codesign "${FLAGS[@]}" "$APP/Contents/Frameworks/KyberKit.framework"
+
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
 codesign "${FLAGS[@]}" "$SPARKLE/XPCServices/Installer.xpc"
 codesign "${FLAGS[@]}" --preserve-metadata=entitlements "$SPARKLE/XPCServices/Downloader.xpc"
@@ -32,4 +38,5 @@ codesign "${FLAGS[@]}" "$SPARKLE/Updater.app"
 codesign "${FLAGS[@]}" "$APP/Contents/Frameworks/Sparkle.framework"
 codesign "${FLAGS[@]}" --entitlements "$ENTITLEMENTS" "$APP"
 codesign -v --deep --strict "$APP"
+"$HERE/../../../scripts/dependances-mac.sh" "$APP"
 echo "Signée : $IDENTITY"
