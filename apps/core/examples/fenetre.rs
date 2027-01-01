@@ -182,6 +182,7 @@ fn main() {
             settings: StreamSettings { codec, yuv444: false, ..StreamSettings::for_profile(Profile::Bureau, caps) },
             auto_reconnect: true,
             gamepad_xbox360: true,
+            pad_view: None,
             clipboard: false,
             recovery: Recovery { restart_station: false, ..Default::default() },
             role: SessionRole::Host,

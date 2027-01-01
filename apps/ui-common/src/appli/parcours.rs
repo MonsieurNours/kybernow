@@ -90,7 +90,8 @@ impl Ui {
             let picks = match j.view {
                 View::A1 | View::V1 | View::B3 => !matches!(name, "retour" | "accueil" | "va"),
                 View::A6 => (name, value) == ("va", "a8"),
-                _ => false,
+                // Une session finie ou ratée : reprendre la main, ou recommencer, se choisit après l'avoir lu.
+                _ => matches!(name, "relier" | "redemande" | "joindre"),
             };
             picks && self.now - j.since < GUARD
         })

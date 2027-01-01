@@ -300,6 +300,10 @@ class ShareUiTest {
     fun reconnectingCapsule_aGuestLeavesTheShare_aHostDisconnects() {
         val guest = ui(guest = true) { state.capsule.value = Capsule.Reconnecting(1, 5) }
         show(FormFactor.PHONE) { SessionOverlay(guest) }
+        // L'image vient de se couper : un appui déjà parti ne quitte pas.
+        rule.onNodeWithText("Quitter le partage").performClick()
+        assertEquals(0, actions.quits)
+        afterHold()
         rule.onNodeWithText("Quitter le partage").performClick()
         assertEquals(1, actions.quits)
     }

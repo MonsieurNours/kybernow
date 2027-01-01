@@ -1,5 +1,9 @@
 package fr.leslignesclaires.kybernow.ui.start
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +38,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.TvButton
 import fr.leslignesclaires.kybernow.ui.cristal.TvLook
 import fr.leslignesclaires.kybernow.ui.cristal.ground
-import fr.leslignesclaires.kybernow.ui.cristal.firstFocus
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import fr.leslignesclaires.kybernow.ui.home.HomeBlock
 import fr.leslignesclaires.kybernow.ui.settings.rememberQr
@@ -77,11 +81,14 @@ fun WelcomePages(block: HomeBlock?, ui: WelcomeUi, a: WelcomeActions) {
             }
             else -> {
                 fun g(k: String) = t.link("start.welcomeScreen3.$k")
+                // Une fois, à l'ouverture : un ordinateur qui apparaît ensuite ne prend pas le focus, un OK lui enverrait le code.
+                val first = remember { FocusRequester() }
+                if (tv) ArrivalFocus(first)
                 Steady(ui.announced.map { it.serviceName }) { Journey(x.form, g("addYourComputer"), lead = g("kybernowStationGoesOnThe"), alone = phone || x.form == Form.PhoneLand, top = top, bottom = low, start = x.start, end = x.end, width = x.width) {
                     if (ui.announced.isEmpty()) Waits(t.link("start.emptyHome.searchingThisNetwork"), Modifier.padding(bottom = if (tv) 14.dp else 8.dp))
-                    else { Small(g("onThisNetwork")); Ways(Modifier.padding(bottom = if (tv) 14.dp else 8.dp)) { ui.announced.forEachIndexed { i, c -> Way(Icons.laptop, c.name, c.address, { a.addAnnounced(c) }, if (tv && i == 0) firstFocus() else Modifier, act = t.link("start.add.add")) } } }
+                    else { Small(g("onThisNetwork")); Ways(Modifier.padding(bottom = if (tv) 14.dp else 8.dp)) { ui.announced.forEachIndexed { i, c -> key(c.serviceName) { Way(Icons.laptop, c.name, c.address, { a.addAnnounced(c) }, if (i == 0) Modifier.focusRequester(first) else Modifier, act = t.link("start.add.add")) } } } }
                     Ways {
-                        Way(Icons.code, g("didAFriendGiveYou"), g("enterItToOpenTheir"), a.join, if (tv && ui.announced.isEmpty()) firstFocus() else Modifier)
+                        Way(Icons.code, g("didAFriendGiveYou"), g("enterItToOpenTheir"), a.join, if (ui.announced.isEmpty()) Modifier.focusRequester(first) else Modifier)
                         Way(Icons.telecharger, g("stationNotInstalledYet"), ui.stationLabel, a.download, out = true)
                     }
                 } }

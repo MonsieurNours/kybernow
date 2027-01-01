@@ -325,6 +325,7 @@ mod tests {
             relay: None,
             settings: crate::model::HostSettings::default(),
             last: None,
+            tint: String::new(),
         };
         let s = SessionUi::new(1, "a", "Atelier", crate::model::Profile::Jeu, false, false, 1);
         for (os, start) in [(Some("Windows 11 Pro 24H2"), "Votre ami joue dans votre session Windows. Il ne voit"), (Some("macOS 26.1"), "Votre ami joue dans votre session du Mac. Il ne voit"), (Some("Ubuntu 24.04"), "Votre ami joue dans votre session. Il ne voit"), (None, "Votre ami joue dans votre session. Il ne voit")] {

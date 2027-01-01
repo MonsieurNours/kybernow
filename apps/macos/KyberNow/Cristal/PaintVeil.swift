@@ -21,9 +21,41 @@ final class PaintVeil: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     /// Dessinée dans l'image : la vue ne montre rien, et garde clics, clavier et VoiceOver.
-    var isClear: Bool {
-        get { alphaValue == 0 }
-        set { if newValue != isClear { alphaValue = newValue ? 0 : 1 } }
+    ///
+    /// À l'opacité 0, ses couches resteraient dans ce que macOS compose au-dessus de la vidéo, et une vue
+    /// SwiftUI qui change là, en plein écran sur un écran à cadence variable, est ce qui a bloqué le pilote
+    /// d'écran (docs/surimpressions-mac.md). Elles sont donc détachées : macOS ne les reçoit plus.
+    var isClear = false {
+        didSet {
+            guard isClear != oldValue else { return }
+            alphaValue = isClear ? 0 : 1
+            settle()
+        }
+    }
+
+    /// macOS ne reçoit plus rien de cette vue.
+    var isDetached: Bool { isClear && inside.layer?.superlayer == nil }
+
+    /// AppKit peut rattacher les couches (vue ajoutée, fenêtre changée) : redit à chaque passage.
+    func settle() {
+        guard let layer, let shown = inside.layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if isClear { shown.removeFromSuperlayer() } else if shown.superlayer !== layer { layer.addSublayer(shown) }
+        CATransaction.commit()
+    }
+
+    override func layout() {
+        super.layout()
+        settle()
+    }
+    override func updateLayer() {
+        super.updateLayer()
+        settle()
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        settle()
     }
 
     /// Jamais la cible elle-même : ce qui n'est pas à la vue va dessous.

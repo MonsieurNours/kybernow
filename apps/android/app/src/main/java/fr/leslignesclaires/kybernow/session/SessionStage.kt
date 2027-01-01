@@ -68,7 +68,8 @@ object Handovers {
 
     /** Ce que l'accueil doit faire en plus : le mot de passe à redonner, l'empreinte à comparer, l'ordinateur à réveiller, un code à taper, recommencer, ou le journal à envoyer (à la télé, son QR code). */
     enum class Then { NOTHING, ACCOUNT, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL }
-    class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING)
+    /** [title] : le titre choisi, quand l'image n'est jamais venue : « Réessayer » le veut encore. */
+    class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING, val title: String? = null)
 
     fun leave(h: Handover?) { toSession = h }
     fun take() = toSession.also { toSession = null }
