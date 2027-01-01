@@ -326,6 +326,8 @@ pub enum StationRefusal {
     /// Station 0.4.9 ou plus ancienne.
     Unsupported,
     RequiresSetup,
+    /// Coupé, la demande de mise à jour partie (`StationError::may_have_started`).
+    Cut,
     /// Le message d'Admin ou du cœur : rien à installer, déjà en cours, injoignable…
     Other(String),
 }
@@ -1264,6 +1266,12 @@ impl SessionUi {
         let mut s = Self::new(key, &crate::model::borrowed_title(&b.host), Profile::Jeu, false);
         s.borrow = Some(b);
         s
+    }
+
+    /// Un état reçu ne change rien à l'écran. Après « Annuler » ou « Se déconnecter », seule la fin compte : des premières images
+    /// déjà en route ne rouvrent pas la session. Finie d'ailleurs, l'image reste jusqu'à la raison.
+    pub fn deaf_to(&self, ending: bool, ended: bool) -> bool {
+        !ended && if self.quit { !ending } else { ending && self.streamed && self.ps.is_none() && !self.visitor() }
     }
 
     /// Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, emprunt) : ni profil, ni réglages, ni
@@ -4580,6 +4588,8 @@ impl App {
         let Some(ui) = self.station.as_mut().filter(|s| s.host == host) else { return };
         ui.phase = StationPhase::Idle;
         match r {
+            // Coupé en chemin : la Station a pu s'y mettre, la version annoncée s'attend.
+            Err(StationRefusal::Cut) => ui.phase = StationPhase::Waiting { op, since: Instant::now(), down: false, target: setup_version },
             Ok(target) => ui.phase = StationPhase::Waiting { op, since: Instant::now(), down: false, target: target.filter(|v| !v.is_empty()) },
             Err(StationRefusal::InSession(device)) => {
                 let device = device.unwrap_or_else(|| tr("Un appareil", "A device").into());

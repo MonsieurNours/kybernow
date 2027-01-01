@@ -43,7 +43,7 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | « La connexion a échoué », raison du cœur, Revenir à l'accueil | Une page par cause : ne répond pas, en veille (Réveiller), image absente, accès retiré, Station réinstallée ; sinon la phrase du cœur. Réessayer, Envoyer le journal | fait |
 | Fin d'un emprunt, « Vous pouvez revenir pendant 15 min. » | La même page, avec Revenir | fait |
 | Fin d'un partage | La phrase de l'hôte, Rejoindre avec un code | fait |
-| Session terminée par soi | Au bureau, « Se reconnecter » ou l'accueil ; à la manette, l'accueil | fait |
+| Session terminée par soi | Droit à l'accueil, partout | fait |
 | Partie PlayStation : réveil, connexion, fin | | ancien, étape 4 |
 
 ## Prêt et consoles

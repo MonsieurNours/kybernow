@@ -501,6 +501,15 @@ fn la_station_se_met_a_jour_de_loin_quand_elle_le_permet() {
     t.app.live.get_mut(&id).unwrap().station = new("0.91.0");
     t.app.station_seen_from_afar(&id);
     assert!(t.app.station_waiting().is_none() && t.app.station.as_ref().is_some_and(|s| s.done));
+    // Coupé pendant la demande : la version annoncée s'attend, sans échec ; un refus pendant le suivi l'arrête.
+    use crate::app::{StationPhase, StationRefusal};
+    t.app.live.get_mut(&id).unwrap().station = new("0.90.0");
+    t.app.station_answer(&id, StationOp::Update, Err(StationRefusal::Cut));
+    assert!(matches!(&t.app.station.as_ref().unwrap().phase, StationPhase::Waiting { target: Some(v), .. } if v == "0.91.0"));
+    t.app.station_refused_from_afar("un-autre");
+    assert_eq!(t.app.station_waiting(), Some(id.as_str()));
+    t.app.station_refused_from_afar(&id);
+    assert!(t.app.station_waiting().is_none() && t.app.station.as_ref().is_some_and(|s| s.message.is_some() && !s.done));
     // Redémarrer reste impossible de loin.
     t.app.station = None;
     assert!(t.app.station_ask(&id, StationOp::Restart, false).is_empty());

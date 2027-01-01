@@ -224,6 +224,7 @@ pub fn station(host: Host, op: StationOp, force: bool, away: bool, device_id: St
                 StationError::TooSoon { .. } => StationRefusal::TooSoon,
                 StationError::Unsupported => StationRefusal::Unsupported,
                 StationError::RequiresSetup { .. } => StationRefusal::RequiresSetup,
+                e if op == StationOp::Update && e.may_have_started() => StationRefusal::Cut,
                 e => StationRefusal::Other(e.to_string()),
             }
         });

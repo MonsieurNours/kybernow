@@ -251,6 +251,7 @@ pub fn station(host: Host, kind: StationKind, force: bool, away: bool, device_id
                     StationError::TooSoon { .. } => StationRefusal::TooSoon,
                     StationError::RequiresSetup { .. } => StationRefusal::RequiresSetup,
                     StationError::Unsupported => StationRefusal::Unsupported,
+                    e if kind == StationKind::Update && e.may_have_started() => StationRefusal::Cut,
                     other => StationRefusal::Other(other.to_string()),
                 }
             });

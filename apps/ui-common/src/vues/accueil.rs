@@ -2,7 +2,7 @@
 //! par-dessus : menus, « Tout voir », la recherche, une demande reçue.
 
 use super::dispo::{Fonction, has};
-use super::{window_bar, Place, Tint, bt, btv, choix, named, petit, picto, repere, voyant, when};
+use super::{window_bar, Place, Tint, bt, choix, named, petit, picto, repere, voyant, when};
 use crate::cristal::Html;
 use crate::html;
 use crate::i18n::core_text;
@@ -830,11 +830,6 @@ pub fn connecting(name: &str, title: Option<&str>, s: &Steps, names: &[(&str, &s
     } else {
         html!("<div class=\"t-ui {}\"><div class=\"t-col etapes\"><h1>{}</h1>{}{}<button class=\"t-ann\" data-a=\"annuler\"><kbd>{}</kbd>{}</button></div></div>", wide, head, sub, steps(s, names), picto("retour"), tx("link.connection.cancel"))
     }
-}
-
-/// La session est finie (au bureau ; la télé revient d'elle-même à l'accueil).
-pub fn ended(wide: bool) -> Html {
-    html!("<div class=\"l-ui {}\" data-mode=\"fin\">{}<div class=\"l-col fin neuf\"><h1>{}</h1><p class=\"d2\">{}</p><div class=\"l-act\">{}{}</div></div></div>", if wide { "sans-ti" } else { "" }, window_bar(), tx("link.end.title"), tx("link.end.text"), btv(tx("link.end.again"), "connecter", "", "pr gr", ""), bt(tx("link.end.home"), "accueil", "gr", ""))
 }
 
 #[cfg(test)]

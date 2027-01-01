@@ -398,6 +398,8 @@ pub enum StationRefusal {
     RequiresSetup,
     /// Station 0.4.9 ou plus ancienne.
     Unsupported,
+    /// Coupé, la demande de mise à jour partie (`StationError::may_have_started`).
+    Cut,
     /// Le reste, avec le message d'Admin ou du cœur.
     Other(String),
 }
@@ -1834,6 +1836,12 @@ impl SessionUi {
         let mut s = Self::new(id, key, &crate::model::borrowed_title(&b.host), Profile::Jeu, false, false, 1);
         s.borrow = Some(b);
         s
+    }
+
+    /// Un état reçu ne change rien à l'écran. Après « Annuler » ou « Se déconnecter », seule la fin compte : des premières images
+    /// déjà en route ne rouvrent pas la session. Finie d'ailleurs, l'image reste jusqu'à la raison.
+    pub fn deaf_to(&self, ending: bool, ended: bool) -> bool {
+        !ended && if self.quit { !ending } else { ending && self.opened_at.is_some() && !self.visitor() }
     }
 
     /// Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, ou emprunt) : ni profil, ni réglages,
@@ -6046,6 +6054,13 @@ impl App {
         }
     }
 
+    /// La Station refuse la lecture d'une mise à jour lancée de loin : le suivi s'arrête, sans redemander.
+    pub fn station_refused_from_afar(&mut self, id: &str) {
+        if self.station_waiting() == Some(id) && let Some(op) = self.station_op.as_mut() {
+            op.step = StationStep::Failed(kybernow_ui::station_offer::follow_refused());
+        }
+    }
+
     pub(crate) fn start_station(&mut self, host: String, kind: StationKind, force: bool) -> Vec<Action> {
         self.station_op = Some(StationOp { host: host.clone(), kind, step: StationStep::Asking });
         vec![Action::Station { host, kind, force }]
@@ -6057,6 +6072,8 @@ impl App {
         if self.station_op.as_ref().is_none_or(|o| o.host != host || o.kind != kind) {
             return;
         }
+        // Coupé en chemin : la Station a pu s'y mettre, la version annoncée s'attend.
+        let r = if r == Err(StationRefusal::Cut) { Ok(None) } else { r };
         // Lancée par l'avis : un refus reste sur sa ligne.
         if self.notice_refused(host, &r) {
             return;
@@ -6078,6 +6095,7 @@ impl App {
                 StationStep::Failed(requires_setup_text(&v))
             }
             Err(StationRefusal::Unsupported) => StationStep::Failed(too_old_text().into()),
+            Err(StationRefusal::Cut) => return,
             Err(StationRefusal::Other(m)) => StationStep::Failed(m),
         };
         if let Some(o) = self.station_op.as_mut() {

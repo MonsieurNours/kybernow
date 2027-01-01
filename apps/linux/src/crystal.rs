@@ -205,7 +205,8 @@ fn host(app: &App, h: &Host) -> Machine {
     let online = live.map(|l| l.online).unwrap_or_default();
     let error = live.and_then(|l| l.error);
     let lent = live.and_then(|l| l.lend_view.as_ref()).filter(|v| v.lent());
-    let session = app.session_of_host(&h.id);
+    // Celle qui se ferme ne se montre plus : « Se connecter » attend qu'elle ait fini.
+    let session = app.session_of_host(&h.id).filter(|s| s.phase != Phase::Ending);
     let updating = app.home_banner(&h.id) == Some(HomeBanner::Busy);
     let state = match (lent, online) {
         (Some(v), _) => {
@@ -1056,9 +1057,9 @@ pub(crate) mod tests {
         // La fin se voit dès la demande, et ne se rejoue pas quand la session finit ; se reconnecter attend jusque-là.
         t.app.session_by_mut(id).unwrap().phase = Phase::Ending;
         t.run(100.0);
-        assert!(t.c.ui.mode == Mode::Ended && owns(&t.app, t.app.session()));
+        assert!(t.c.ui.mode == Mode::Home && owns(&t.app, t.app.session()));
         // Un appui parti dans la session n'y revient pas.
-        assert!(t.choose("[data-a=connecter]").is_empty() && t.c.ui.mode == Mode::Ended);
+        assert!(t.choose("[data-a=connecter]").is_empty() && t.c.ui.mode == Mode::Home);
         t.run(500.0);
         assert!(t.choose("[data-a=connecter]").is_empty());
         t.run(100.0);

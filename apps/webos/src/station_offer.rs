@@ -48,6 +48,13 @@ impl App {
         }
     }
 
+    /// La Station refuse la lecture d'une mise à jour lancée de loin : le suivi s'arrête, sans redemander.
+    pub fn station_refused_from_afar(&mut self, id: &str) {
+        if self.station_waiting() == Some(id) && let Some(ui) = self.station.as_mut() {
+            (ui.phase, ui.message, ui.done) = (StationPhase::Idle, Some(kybernow_ui::station_offer::follow_refused()), false);
+        }
+    }
+
     /// La version annoncée par la Station de cet ordinateur.
     fn announced(&self, id: &str) -> Option<String> {
         match self.live.get(id).map(|l| &l.station) {

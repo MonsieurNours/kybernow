@@ -15,6 +15,7 @@ use super::{jobs, Event};
 use crate::app::{Action, App, Online, StationLive};
 use crate::model::StationMemory;
 use crate::station_offer::{OfferBanner, StationOffer};
+use kybernow_ui::station_offer::FarLooks;
 
 /// La version de l'app.
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -22,11 +23,12 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Les ordinateurs dont la vérification est en cours (une à la fois par ordinateur).
 static CHECKING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+/// Les dernières lectures par le relais.
+static LOOKS: Mutex<FarLooks> = Mutex::new(FarLooks::new());
+
 pub struct Offers {
     /// L'avis attendu depuis ce lancement (l'app vient d'être mise à jour) ; `None` : rien à montrer, ou déjà fait.
     notice: Option<Instant>,
-    /// Une mise à jour lancée de loin : sa dernière lecture.
-    followed: Option<Instant>,
 }
 
 impl Offers {
@@ -44,7 +46,7 @@ impl Offers {
         if updated {
             log::info!("mise à jour des Stations : l'app est passée de {last} à {APP_VERSION}, avis à proposer");
         }
-        Self { notice: updated.then(Instant::now), followed: None }
+        Self { notice: updated.then(Instant::now) }
     }
 
     /// Un tour de boucle : rend les actions (mises à jour de l'avis) et si l'interface a changé.
@@ -80,16 +82,15 @@ impl Offers {
             }
         }
         // Hors de chez soi : l'annonce de la Station, une fois par jour, par le relais. Une mise à jour lancée d'ici se suit de
-        // même, toutes les 15 s.
+        // même, toutes les 15 s. Coupée, une lecture attend 30 s (`FarLooks`).
         if !in_session {
             for id in &ids {
                 if app.live.get(id).is_none_or(|l| l.online != Online::Away) { continue }
                 let mut m = memory(app, id);
                 let follows = app.station_waiting() == Some(id.as_str());
-                if follows && self.followed.is_none_or(|t| t.elapsed() >= Duration::from_secs(15)) {
-                    (m.away_at, m.away_not_before) = (0, 0);
-                    self.followed = Some(Instant::now());
-                } else if follows || !station_offer::away_due(&m, APP_VERSION, now) { continue }
+                if !LOOKS.lock().unwrap().now(id, station_offer::away_due(&m, APP_VERSION, now), follows, Instant::now()) { continue }
+                // Un refus d'avant ne compte plus, la Station vient d'accepter ; un refus d'après arrête le suivi (`looked`).
+                if follows { (m.away_at, m.away_not_before) = (0, 0) }
                 if start_check(id) && let Some(h) = app.store.host(id) { jobs::station_away(h.clone(), m, APP_VERSION, tx.clone()) }
             }
         }
@@ -146,8 +147,14 @@ pub fn checked(app: &mut App, id: &str, station: Option<StationLive>) {
 /// L'annonce lue hors de chez soi : gardée, avec ce que la Station laisse faire d'ici.
 pub fn looked(app: &mut App, id: &str, found: station_offer::Away) {
     CHECKING.lock().unwrap().retain(|i| i != id);
-    app.store.station_offers.insert(id.to_string(), to_store(&found.memory));
-    app.store.save();
+    LOOKS.lock().unwrap().answered(id, found.missed, Instant::now());
+    // Une coupure n'apprend rien : rien à garder.
+    if found.missed { return }
+    if memory(app, id) != found.memory {
+        app.store.station_offers.insert(id.to_string(), to_store(&found.memory));
+        app.store.save();
+    }
+    if found.memory.away_not_before > crate::model::now_secs() { app.station_refused_from_afar(id) }
     let Some(s) = found.station.map(|s| jobs::station_live_of(&s)) else { return };
     // Rentré entre-temps : ce que dit le réseau vaut mieux.
     let Some(l) = app.live.get_mut(id).filter(|l| l.online == Online::Away) else { return };

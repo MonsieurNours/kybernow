@@ -3438,6 +3438,7 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             let Some(si) = app.sessions.iter().position(|s| s.id == id) else { return };
             let is_active = app.active == Some(id);
             let s = &mut app.sessions[si];
+            if s.deaf_to(matches!(st, Status::Ending), matches!(st, Status::Ended { .. })) { return }
             let was_streaming = matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
@@ -3455,8 +3456,6 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
-                // Finie d'ailleurs : l'image reste jusqu'à la raison.
-                Status::Ending if !s.quit && s.opened_at.is_some() && !s.visitor() => s.phase.clone(),
                 Status::Ending => {
                     s.ending_since.get_or_insert_with(Instant::now);
                     Phase::Ending

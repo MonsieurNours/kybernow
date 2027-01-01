@@ -483,7 +483,7 @@ pub fn run(args: &[String]) {
                         p.stop();
                     }
                     if let Some(s) = app.session.as_mut() {
-                        s.menu = false;
+                        (s.menu, s.quit) = (false, true);
                         s.phase = Phase::Ending;
                     }
                 }
@@ -1206,6 +1206,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
+            if s.deaf_to(matches!(st, Status::Ending), matches!(st, Status::Ended { .. })) { return }
             let mut console_shown = false;
             s.restarted |= matches!(st, Status::StationRestarting);
             s.phase = match st {

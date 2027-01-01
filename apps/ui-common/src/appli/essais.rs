@@ -93,7 +93,7 @@ fn la_plongee_d_un_bout_a_l_autre() {
     assert!(t.win.surface.pix.data().iter().all(|v| *v == 0));
     t.ui.session_over();
     t.wait(1200.0);
-    assert!(t.there(".fin") && t.focus() == "connecter");
+    assert!(t.ui.mode == Mode::Home && t.there("[data-a=connecter]") && t.focus() == "connecter", "droit à l'accueil");
 }
 
 #[test]
