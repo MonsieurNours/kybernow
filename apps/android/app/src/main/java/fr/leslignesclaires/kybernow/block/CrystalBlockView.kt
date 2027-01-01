@@ -26,7 +26,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Centre et côté du bloc (hauteur, pour une stèle), en dp dans la vue. */
-data class BlockPlace(val x: Double, val y: Double, val side: Double)
+data class BlockPlace(val x: Double, val y: Double, val side: Double) {
+    companion object {
+        /** À cheval sur un bord de l'écran, celui qui touche l'ordinateur : l'image d'un écran en plus entre par là. */
+        fun edge(right: Boolean, width: Double, height: Double): BlockPlace { fun at(what: Int) = NativeBlock.edge(right, width, height, what); return BlockPlace(at(0), at(1), at(2)) }
+        val edgeMove: Double get() = NativeBlock.edge(false, 0.0, 0.0, 3)
+    }
+}
 
 /**
  * Le bloc de cristal et la plongée (docs/plongee.md), à poser plein cadre derrière l'accueil, et devant la vidéo

@@ -717,6 +717,8 @@ interface SessionListener {
     fun onIdle(json: String?) {}
     /** La session se ferme faute d'activité, juste avant [onShareEnd] ou [onLendEnd] et la fin ([IdleEnd]). */
     fun onIdleEnd(json: String) {}
+    /** Écran en plus : l'ordinateur y a mis fin (`session`, `stopped`…), juste avant le dernier état. L'image se referme, sans échec. */
+    fun onNearEnd(end: String) {}
     /**
      * Par le relais, la session finit faute de joindre l'ordinateur, juste avant la fin : `code` 32 accès coupé dans
      * Admin, 31 éteint ou en veille, 30 relais muet ; `text` : la raison de la fin (link-ui). Choisir l'état de

@@ -32,6 +32,7 @@ L'app passe à l'interface de la 0.90 ([maquettes](../../docs/refonte-0.90/)), �
 - **Rien à l'écran, rien de composé** : tant que la session n'a rien à montrer, `SessionUi.overlaid` est faux, l'interface n'est pas composée et sa vue est retirée ; les mesures de chaque seconde ne font travailler personne (`QuietSessionTest`). La poignée est une vue d'Android toute simple (`HandleView`), hors de Compose.
 - **À la télé**, le panneau suit le focus de la barre. Haut entre dans le panneau, bas et Retour rendent le focus à son groupe, gauche et droite n'en sortent pas.
 - **Un texte trop long** pour sa place rapetisse un peu, puis passe à la ligne (`KText`, `fit`) ; « Se déconnecter » reste toujours à l'écran.
+- **Appareils proches et écran en plus** ([ecran-en-plus.md](../../docs/ecran-en-plus.md)) : tant que l'app est devant, session comprise, `model/NearDesk.kt` se présente aux ordinateurs qui savent le faire, par le cœur (`jni/src/near.rs`). `model/NearCenter.kt` tient les demandes, les accords et ce qui s'ouvre, sans rien savoir de ce qui est demandé : « Continuer sur… » s'en servira tel quel ; `NearWhat.offered` dit ce que l'app sait recevoir, et rien d'autre ne s'annonce. Le téléphone, la tablette ou la télé devient un écran dans sa propre activité, `session/DisplayActivity.kt` : ni son, ni manettes, ni barre, jamais de déplacement relatif. « Arrêter » se montre au début, puis d'un geste : souris, doigt qui descend du bord haut, Retour, télécommande. Le bloc entre par le bord qui touche l'ordinateur (`SessionStage`, `edge`). En session, « Ajouter un écran » est dans le panneau de l'ordinateur (`session/bar/AddDisplay.kt`) et ne se montre que si la Station dit le faire à ce moment-là. « Appareils acceptés » est dans les réglages de l'app, page de l'appareil. Hors de chez soi, la commande vient une fois l'ordinateur interrogé par le relais, une fois par lancement. Essais : `NearTest`, `NearUiTest`.
 - **Pas encore là** : `ui/cristal/Available.kt` dit, à un seul endroit, quelles fonctions dessinées existent déjà. Les autres ne se voient que dans la vitrine.
 - **Orientation** : au téléphone, la session tourne avec la main, même debout ; elle était tenue couchée avant.
 
@@ -68,7 +69,7 @@ Où sont passés les éléments de l'ancienne barre et de l'ancien menu de la t�
 
 Un réglage que la session ne peut pas changer (son, définition, images par seconde, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur.
 
-Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : couper le son ici, agrandissement et netteté, texte net au choix, écran en plus, « Continuer sur… », les autres ordinateurs, « Alléger l'image », « Réessayer » pendant une coupure, raccourcis B et O.
+Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : couper le son ici, agrandissement et netteté, texte net au choix, « Continuer sur… », les autres ordinateurs, « Alléger l'image », « Réessayer » pendant une coupure, raccourcis B et O.
 
 Où sont passés les anciens réglages (`ui/settings/`, une seule description pour le téléphone, la tablette, la télé et la recherche : `Setting.kt`) :
 

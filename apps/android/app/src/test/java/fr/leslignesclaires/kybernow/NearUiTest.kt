@@ -1,0 +1,200 @@
+package fr.leslignesclaires.kybernow
+
+import android.app.Application
+import android.view.KeyEvent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyPress
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
+import fr.leslignesclaires.kybernow.core.FormFactor
+import fr.leslignesclaires.kybernow.core.Near
+import fr.leslignesclaires.kybernow.core.NearCall
+import fr.leslignesclaires.kybernow.core.NearListener
+import fr.leslignesclaires.kybernow.core.NearPlace
+import fr.leslignesclaires.kybernow.core.NearRequest
+import fr.leslignesclaires.kybernow.core.NearWhat
+import fr.leslignesclaires.kybernow.model.NearCenter
+import fr.leslignesclaires.kybernow.model.NearComputer
+import fr.leslignesclaires.kybernow.model.NearWaiting
+import fr.leslignesclaires.kybernow.session.AsDisplay
+import fr.leslignesclaires.kybernow.session.DisplayBoard
+import fr.leslignesclaires.kybernow.session.bar.AddDisplay
+import fr.leslignesclaires.kybernow.session.bar.AddedDisplay
+import fr.leslignesclaires.kybernow.session.bar.LocalEm
+import fr.leslignesclaires.kybernow.session.bar.SessionNear
+import fr.leslignesclaires.kybernow.ui.AppFrame
+import fr.leslignesclaires.kybernow.ui.KnTheme
+import fr.leslignesclaires.kybernow.ui.KnTokens
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.near.NearHost
+import fr.leslignesclaires.kybernow.ui.near.NearPages
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** L'écran en plus à l'écran : la demande, se proposer, « Arrêter », « Ajouter un écran » ; captures dans `build/proches/`. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "fr-w390dp-h844dp-port-xhdpi")
+class NearUiTest {
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+    private val real = Near.call
+    /** Les vrais mots du cœur, lus dans son catalogue. */
+    private val words = JSONObject(File("../../core/src/i18n/fr.json").readText()).getJSONObject("near")
+    private val fake: NearCall = { _, name, f -> Result.success(when (name) { "word" -> words.optString(f["key"] as String); "end" -> words.optString(f["end"] as String).replace("{device}", f["device"] as String); else -> null }) }
+
+    @Before fun words() { Near.call = fake }
+    @After fun back() { Near.call = real }
+
+    private val hosts = listOf(NearHost("a", "Atelier", KnTokens.Tint.Spectre), NearHost("s", "PC du salon", KnTokens.Tint.Glacier))
+    private fun request() = NearRequest(
+        "q", NearWhat.SCREEN, NearPlace.RIGHT, null, false, "a", "Atelier", android.os.SystemClock.elapsedRealtime() + 42_000,
+        words.getString("ask_screen").replace("{computer}", "Atelier"), words.getString("ask_screen_right"), words.getString("ask_here"),
+    )
+    private fun show(form: FormFactor, content: @Composable () -> Unit) = rule.setContent {
+        KnTheme(form) { AppFrame(form, if (form == FormFactor.TABLET) Appearance.LIGHT else Appearance.DARK) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { content() } } }
+    }
+    private fun shot(name: String) { rule.waitForIdle(); rule.onRoot().captureRoboImage("build/proches/$name.png") }
+
+    private fun asking(form: FormFactor, name: String): MutableList<NearCenter.Answer> {
+        val said = mutableListOf<NearCenter.Answer>()
+        show(form) { NearPages(request(), false, hosts, "a", NearPlace.RIGHT, { said += it }, { _, _ -> }, {}) }
+        rule.mainClock.advanceTimeBy(1500)
+        shot(name)
+        return said
+    }
+
+    @Test fun demande_au_telephone() {
+        val said = asking(FormFactor.PHONE, "demande-tel")
+        rule.onNodeWithText("Atelier veut utiliser cet écran").assertExists()
+        rule.onNodeWithText("Toujours accepter").performClick()
+        assertEquals(listOf(NearCenter.Answer.ALWAYS), said)
+    }
+
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-mdpi") fun demande_a_la_tablette() {
+        val said = asking(FormFactor.TABLET, "demande-tablette")
+        rule.onNodeWithText("Ne plus demander").performClick()
+        assertEquals(listOf(NearCenter.Answer.NEVER), said)
+    }
+
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun demande_a_la_tele() {
+        val said = asking(FormFactor.TV, "demande-tele")
+        rule.onNodeWithText("Accepter une fois").assertExists()
+        assertTrue(said.isEmpty())
+    }
+
+    private fun offering(form: FormFactor, name: String, list: List<NearHost> = hosts): MutableList<Pair<String, NearPlace>> {
+        val went = mutableListOf<Pair<String, NearPlace>>()
+        show(form) { NearPages(null, true, list, "a", NearPlace.RIGHT, {}, { id, p -> went += id to p }, {}) }
+        rule.mainClock.advanceTimeBy(1500)
+        shot(name)
+        return went
+    }
+
+    @Test fun se_proposer_au_telephone() {
+        val went = offering(FormFactor.PHONE, "proposer-tel")
+        rule.onNodeWithContentDescription("PC du salon").performClick()
+        rule.onNodeWithText("À gauche").performClick()
+        rule.onNodeWithText("Ajouter cet écran").performClick()
+        assertEquals(listOf("s" to NearPlace.LEFT), went)
+    }
+
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-mdpi") fun se_proposer_a_la_tablette() { offering(FormFactor.TABLET, "proposer-tablette") }
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun se_proposer_a_la_tele() { offering(FormFactor.TV, "proposer-tele") }
+    /** Grands textes : tout reste lisible, la feuille défile. */
+    @Test @Config(fontScale = 1.6f) fun se_proposer_en_grands_textes() {
+        offering(FormFactor.PHONE, "proposer-grands-textes")
+        rule.onNodeWithText("Ajouter cet écran").assertExists()
+    }
+
+    private fun display(form: FormFactor, name: String, board: DisplayBoard = DisplayBoard()): () -> Int {
+        var stopped = 0
+        rule.setContent { KnTheme(form) { AppFrame(form, Appearance.DARK, alwaysDark = true) { Box(Modifier.fillMaxSize().background(Color(0xFF35506B))) { AsDisplay(board, "Atelier", NearPlace.RIGHT, form == FormFactor.TV, {}) { stopped++ } } } } }
+        rule.mainClock.advanceTimeBy(400)
+        shot(name)
+        return { stopped }
+    }
+
+    @Test @Config(qualifiers = "fr-w844dp-h390dp-land-xhdpi") fun arreter_au_telephone() {
+        val stopped = display(FormFactor.PHONE, "ecran-tel")
+        rule.onNodeWithText("Écran de droite d’Atelier").assertExists()
+        rule.onNodeWithText("Arrêter").performClick()
+        assertEquals(1, stopped())
+    }
+
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun arreter_a_la_telecommande() {
+        val stopped = display(FormFactor.TV, "ecran-tele")
+        rule.onNodeWithText("Arrêter").performKeyPress(androidx.compose.ui.input.key.KeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        rule.onNodeWithText("Arrêter").performKeyPress(androidx.compose.ui.input.key.KeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertEquals(1, stopped())
+    }
+
+    @Test @Config(qualifiers = "fr-w844dp-h390dp-land-xhdpi") fun une_session_commence_puis_la_liaison_se_perd() {
+        val board = DisplayBoard().apply { leaving = true }
+        display(FormFactor.PHONE, "ecran-se-retire", board)
+        rule.onNodeWithText(words.getString("leaving")).assertExists()
+        rule.onAllNodesWithText("Arrêter").fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
+        rule.runOnUiThread { board.leaving = false; board.lost = true }
+        rule.mainClock.advanceTimeBy(1500)
+        shot("ecran-perdu")
+        rule.onNodeWithText("Arrêter").assertExists()
+    }
+
+    @Test @Config(qualifiers = "fr-w420dp-h800dp-port-xhdpi") fun ajouter_un_ecran_en_session() {
+        var said: NearListener? = null
+        val calls = mutableListOf<Pair<String, Map<String, Any?>>>()
+        val waiting = object : NearWaiting {
+            override fun start(computers: List<NearComputer>, hello: String, listener: NearListener): Long { said = listener; return 1 }
+            override fun present(watch: Long, hello: String) {}
+            override fun look(watch: Long, on: Boolean) {}
+            override fun computers(watch: Long, computers: List<NearComputer>) {}
+            override fun free(watch: Long) {}
+        }
+        val center = NearCenter(CoroutineScope(Dispatchers.Unconfined), { "" }, {}, { 0 }, { h, n, f -> calls += n to f; fake(h, n, f) }, waiting, Dispatchers.Unconfined)
+        center.start(listOf(NearComputer("a", "Atelier", "fp", null)), "{}")
+        val near = SessionNear(center, "a").apply { adding = true }
+        rule.setContent { KnTheme(FormFactor.PHONE) { AppFrame(FormFactor.PHONE, Appearance.DARK, true) { CompositionLocalProvider(LocalEm provides 16f) { Box(Modifier.background(Color(0xFF1B252E)).padding(20.dp).width(360.dp)) { if (near.adding) AddDisplay(near, "Atelier") else AddedDisplay(near) } } } } }
+        rule.onNodeWithText(words.getString("nobody")).assertExists()
+        shot("ajouter-personne")
+        rule.runOnUiThread { said!!.onNear("a", """{"devices":[{"id":"t","name":"Tablette","kind":"tablet","can":["screen"]},{"id":"v","name":"Télé","code":"KQ7M-4XPA","kind":"tv","can":["screen"],"busy":true}]}""") }
+        shot("ajouter")
+        rule.onNodeWithText("À gauche").performClick()
+        rule.onNodeWithContentDescription("Tablette").performClick()
+        assertEquals(mapOf("to" to "t", "what" to "screen", "place" to "left", "window" to null), calls.last { it.first == "ask" }.second)
+        rule.runOnUiThread { said!!.onNear("a", """{"asked":[{"id":"q","what":"screen","to":"t","to_name":"Tablette","place":"left","state":"waiting"}]}""") }
+        shot("ajouter-attente")
+        rule.onNodeWithText("Demande envoyée à Tablette").assertExists()
+        rule.runOnUiThread { said!!.onNear("a", """{"asked":[{"id":"q","what":"screen","to":"t","to_name":"Tablette","place":"left","state":"ended","end":"refused"}]}""") }
+        rule.onNodeWithText("La demande a été refusée sur Tablette.").assertExists()
+        rule.runOnUiThread { near.adding = false; said!!.onNear("a", """{"asked":[{"id":"q","what":"screen","to":"t","to_name":"Tablette","place":"left","state":"open"}]}""") }
+        rule.onNodeWithText("Retirer").performClick()
+        assertEquals("q", calls.last { it.first == "stop" }.second["ask"])
+    }
+}

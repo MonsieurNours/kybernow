@@ -2,6 +2,7 @@ package fr.leslignesclaires.kybernow.session
 
 import android.os.SystemClock
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import fr.leslignesclaires.kybernow.model.HostStore
@@ -57,6 +58,10 @@ import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.HostInfo
 import fr.leslignesclaires.kybernow.core.Native
+import fr.leslignesclaires.kybernow.core.Near
+import fr.leslignesclaires.kybernow.core.NearNative
+import fr.leslignesclaires.kybernow.core.NearWhat
+import fr.leslignesclaires.kybernow.model.NearCenter
 import fr.leslignesclaires.kybernow.core.Relays
 import fr.leslignesclaires.kybernow.core.Reply
 import fr.leslignesclaires.kybernow.core.Share
@@ -331,6 +336,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             borrower = loan != null, lender = loan?.host ?: "", lendUntil = loan?.until, mac = mac, lendWarningText = Core.lendWarning(host.os), watch = watchUi,
         ).apply {
             lendWarning = !app.lendWarned
+            if (hostSession) near = fr.leslignesclaires.kybernow.session.bar.SessionNear(app.near.center, host.id)
             profile = host.settings.profile
             // PyroWave choisi à la main hors câble : le bandeau du début et la puce de la barre (docs/link-ui.md).
             pyroChosen = hostSession && host.settings.codec == "pyrowave"
@@ -752,6 +758,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 if (!tv) launch { grip.follow(ui) }
+                ui.near?.let { near -> launch { followNear(near) } }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
                 launch { state.mic.collect { app.sounds.microphone(state, it.lit) } }
                 // Avant que la sortie ne s'ouvre, ce qui est demandé.
@@ -912,6 +919,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (tv || !hostSession || ui.padPlugged || n >= 3) return shortcuts.remind()
         p.edit().putInt(key, n + 1).apply()
         main.postDelayed({ if (state.capsule.value == null && state.ended.value == null && !ui.barOpen) state.show(Capsule.WhereMenu, 5000) }, if (relay) 6200L else 0L)
+    }
+
+    /** Les appareils proches : la demande d'un autre appareil en avis, et le pointeur qui passe sur l'écran ajouté. */
+    private suspend fun followNear(near: fr.leslignesclaires.kybernow.session.bar.SessionNear) = coroutineScope {
+        launch { near.center.request.collect { ui.nearAsks = near.request(it) != null } }
+        launch { near.center.events.collect { if (it is NearCenter.Event.Problem) near.problem = it.text } }
+        launch { near.center.extras.map { it[host.id]?.display ?: 0 }.distinctUntilChanged().collect { if (handle != 0L) NearNative.sessionExtra(handle, it) } }
     }
 
     /** L'image garde son format, centrée (bandes d'encre). */
@@ -1753,6 +1767,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             ui.shareAvailability = a
             ui.shareUnavailable = Share.availabilityText(a)
             ui.lendAvailable = info.lend
+            ui.near?.canAdd = Near.can(info, NearWhat.SCREEN, during = true)
             hdrInfo = info
             updateHdrState()
             // Le prêt possible : sa vue (les demandes, le code), que le signe de vie tient ensuite à jour.

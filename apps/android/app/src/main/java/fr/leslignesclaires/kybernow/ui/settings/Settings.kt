@@ -349,6 +349,8 @@ data class AppSettingsState(
     val syncSettings: Boolean = true,
     /** Son titre et son aide, du cœur ; nuls : ceux de l'app. */
     val syncTexts: Pair<String, String>? = null,
+    /** « Appareils acceptés » : ceux dont les demandes passent sans question (docs/ecran-en-plus.md). */
+    val accepted: List<fr.leslignesclaires.kybernow.core.NearConsent> = emptyList(),
     /**
      * Micro (docs/link-ui.md, « Micro ») : les micros de l'appareil (`clé` → nom), nul sans micro (téléviseur) ; le
      * choisi ([micDevice], nul : celui du système ; débranché, celui du système s'affiche, le choix reste) ; « Réduire
@@ -401,6 +403,8 @@ class AppSettingsActions(
     val setSyncSettings: (Boolean) -> Unit = {},
     /** « Revoir l'accueil » : les trois écrans du premier lancement (docs/link-ui.md, « Accueil et compte KyberNow »). */
     val replayWelcome: () -> Unit = {},
+    /** « Retirer » un appareil accepté : il redemandera. */
+    val dropAccepted: (fr.leslignesclaires.kybernow.core.NearConsent) -> Unit = {},
     /** Le micro choisi (nul : celui du système). */
     val setMic: (String?) -> Unit = {},
     val setVoiceProcessing: (Boolean) -> Unit = {},
@@ -468,6 +472,8 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
         JournalQrScreen(stored.firstOrNull()?.relay ?: Core.values().defaultRelay) { journalQr = false }
         return
     }
+    val accepted by app.near.center.accepted.collectAsState()
+    LaunchedEffect(Unit) { app.near.center.loadAgreements() }
     // « Gérer le compte » au téléviseur : le QR code de la page du compte (docs/link-ui.md, « Comptes KyberNow »).
     AppSettingsContent(
         AppSettingsState(
@@ -475,7 +481,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             syncSettings = syncSettings, syncTexts = syncTexts, mics = mics, micDevice = micDevice, voiceProcessing = voice,
             journalPreparing = journalPreparing, deviceCode = deviceCode,
             shortcuts = shortcutTexts, shortcutsReminder = shortcutsReminder, shortcutSheet = shortcutSheet, shortcutKeys = shortcutKeys,
-            appearance = appearance, pyrowave = PyroWave.decodes, sounds = sounds,
+            appearance = appearance, pyrowave = PyroWave.decodes, sounds = sounds, accepted = accepted,
         ),
         AppSettingsActions(
             setLanguage = { v -> app.setLanguage(v); language = v },
@@ -492,6 +498,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             addAccount = onAddAccount,
             otherRelay = onOtherRelay,
             replayWelcome = onReplayWelcome,
+            dropAccepted = app.near.center::revoke,
             setMic = { k -> MicPrefs.setDevice(context, k); micDevice = k },
             setVoiceProcessing = { on -> MicPrefs.setVoiceProcessing(context, on); voice = on },
             sendJournal = {

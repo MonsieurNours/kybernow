@@ -424,6 +424,9 @@ internal fun ComputerPanel(ui: SessionUi) {
     val current by ui.state.display.collectAsState()
     val watched by ui.state.watchDisplay.collectAsState()
     val watch = ui.watch
+    val near = ui.near
+    if (near?.adding == true) return AddDisplay(near, ui.computerName)
+    val asked = near?.center?.asked?.collectAsState()?.value.orEmpty()
     val list = if (watch != null) watch.screens.map { Triple(it.first, it.second.substringBefore(" — "), it.second.substringAfter(" — ", "")) } else displays.mapIndexed { i, d -> Triple(d.id, t.session("displays.display", "n" to "${i + 1}"), if (d.width > 0) "${d.width} × ${d.height}" else "") }
     val on = if (watch != null) watched else current?.id
     Column {
@@ -439,7 +442,7 @@ internal fun ComputerPanel(ui: SessionUi) {
                         }
                     }
                 }
-                if (Available.extraDisplay && watch == null) Command({}, Modifier.weight(0.9f), 6.dp) {
+                if (if (near != null) near.canAdd && near.added(asked)?.stage != fr.leslignesclaires.kybernow.core.NearAsk.Stage.OPEN else Available.everything && watch == null) Command({ near?.adding = true }, Modifier.weight(0.9f), 6.dp) {
                     Column(Modifier.drawBehind { drawRoundRect(Color(0x73E3EDF0), Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), size.height - 1.dp.toPx()), CornerRadius(6.dp.toPx()), Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))) }.heightIn(min = (if (tv) 4.416f else 4.8f).em).padding(horizontal = 0.4f.em), Arrangement.Center, Alignment.CenterHorizontally) {
                         Sign(Icons.plus, 1.1f)
                         KText(t.session("displays.addADisplay"), KnStyle.body(e * (if (tv) 0.92f else 0.94f), if (tv) 560 else 400, 1.2f), color = ink(Glass.soft), align = 0, wrap = Wrap.Balance, shaded = false)
@@ -447,6 +450,7 @@ internal fun ComputerPanel(ui: SessionUi) {
                 }
             }
         }
+        if (near != null) AddedDisplay(near)
         if (Available.handoff && watch == null) Line(t.session("continueOn.continueOn"), t.session("continueOn.yourSessionOrJustOne"), under = !LocalTv.current) { Act(t.session("continueOn.choose"), {}, if (LocalTv.current) Modifier else Modifier.fillMaxWidth()) }
         if (Available.otherComputers && watch == null) {
             Heading(t.session("displays.yourOtherComputers"), Modifier.padding(top = 1f.em, bottom = (if (tv) 0.37f else 0.3f).em))

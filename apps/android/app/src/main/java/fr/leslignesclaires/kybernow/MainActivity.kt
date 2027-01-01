@@ -80,6 +80,11 @@ import fr.leslignesclaires.kybernow.ui.home.StartupCover
 import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
 import fr.leslignesclaires.kybernow.ui.home.startupReveal
 import fr.leslignesclaires.kybernow.ui.home.tint
+import fr.leslignesclaires.kybernow.ui.home.TitleSaid
+import fr.leslignesclaires.kybernow.ui.near.NearHost
+import fr.leslignesclaires.kybernow.ui.near.NearPages
+import fr.leslignesclaires.kybernow.core.NearOpened
+import fr.leslignesclaires.kybernow.model.NearCenter
 import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsScreen
 import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsScreen
@@ -189,6 +194,8 @@ class MainActivity : AppCompatActivity() {
     private var startup by mutableStateOf<Startup?>(null)
     /** L'ordinateur à ouvrir dès le lancement (rangée d'Android TV) : quand le bloc est posé. */
     private var toOpen: Host? = null
+    /** « Utiliser cet appareil comme écran » est ouvert. */
+    private var offering by mutableStateOf(false)
     /** Le bloc de l'accueil : la session le reprend au même endroit, et le rend au retour. */
     private var homeBlock: HomeBlock? = null
     private var route by mutableStateOf<Route>(Route.Home)
@@ -226,6 +233,18 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 model.notices.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
+            }
+        }
+        // Les appareils proches : l'écran est fait, ou pourquoi il ne l'est pas.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.near.center.events.collect { e ->
+                    when (e) {
+                        is NearCenter.Event.Open -> asDisplay(e.opened)
+                        is NearCenter.Event.Problem -> if (route == Route.Home) model.say(TitleSaid.Refused(e.text)) else Toast.makeText(this@MainActivity, e.text, Toast.LENGTH_LONG).show()
+                        else -> {}
+                    }
+                }
             }
         }
         setContent {
@@ -290,6 +309,7 @@ class MainActivity : AppCompatActivity() {
                             stopWaking = { h -> model.stopWaking(h.id) },
                             password = { h -> route = Route.Password(h.id) },
                             reinstalled = { h -> route = Route.Reinstalled(h.id) },
+                            display = { offering = true },
                             join = { route = Route.Join() },
                             signIn = { signIn(app.accounts.signInRelay(), Route.Home) },
                             // Sans compte : « Créer un compte », la carte du compte, le bandeau après un appairage.
@@ -398,6 +418,15 @@ class MainActivity : AppCompatActivity() {
                             notNow = { val then = awayHint?.second; awayHint = null; then?.invoke() },
                             create = { awayHint = null; createAccount(Route.Home) },
                             signIn = { awayHint = null; signIn(app.accounts.signInRelay(), Route.Home) },
+                        )
+                        val able by app.near.able.collectAsState()
+                        val mine by app.hosts.hosts.collectAsState()
+                        val request by app.near.center.request.collectAsState()
+                        NearPages(
+                            request, offering && able.isNotEmpty(), mine.filter { it.id in able }.map { NearHost(it.id, it.name, it.tint()) }, app.hosts.selectedId, app.near.place,
+                            answer = app.near.center::answer,
+                            go = { id, place -> offering = false; app.near.place = place; model.select(id); route = Route.Home; app.near.center.offer(id, place) },
+                            cancel = { offering = false },
                         )
                         // Après une mise à jour de l'app : l'avis des Stations à mettre à jour aussi (docs/link-ui.md, « Mise à jour des Stations »).
                         val notice by model.notice.collectAsState()
@@ -540,6 +569,18 @@ class MainActivity : AppCompatActivity() {
         route = Route.Home
     }
 
+    /** L'écran de cet appareil est fait : l'image vient du côté où il est posé. */
+    private fun asDisplay(opened: NearOpened) {
+        val app = KyberNowApp.instance
+        offering = false
+        // L'app partie, une session ouverte entre-temps, ou l'ordinateur retiré : il reprend son écran tout de suite.
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || app.sessions.value > 0 || app.hosts.get(opened.computerId) == null) return app.near.center.end(opened.computerId, opened.id)
+        model.select(opened.computerId)
+        route = Route.Home
+        app.handOverDisplay(opened)
+        openSession(Intent(this, fr.leslignesclaires.kybernow.session.DisplayActivity::class.java))
+    }
+
     /**
      * L'ordinateur d'un ami est emprunté (code ou compte d'ami) : la session d'emprunt s'ouvre (le prêt et sa demande
      * restent en mémoire, rien n'est enregistré).
@@ -674,6 +715,7 @@ class MainActivity : AppCompatActivity() {
         val r = Handovers.takeBack() ?: return
         homeBlock?.back(r.picture)
         val host = KyberNowApp.instance.hosts.get(r.host)
+        if (r.display && host != null) model.say(TitleSaid.DisplayEnded(host.name))
         when (r.then) {
             Handovers.Then.PASSWORD -> if (host != null) route = Route.Password(r.host)
             Handovers.Then.REINSTALLED -> if (host != null) route = Route.Reinstalled(r.host)
