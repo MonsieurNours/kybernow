@@ -504,7 +504,7 @@ private struct RgPadTab: View {
                     if !line.detail.isEmpty { KNText(line.detail, .custom(14, leading: 1.25), color: kn.muted, maxLines: wide ? 2 : 1) }
                 }
             }
-            .padding(.leading, 12 * u).padding(.trailing, 18 * u).frame(maxWidth: wide ? .infinity : nil, minHeight: 58 * u, alignment: .leading)
+            .padding(.leading, 12 * u).padding(.trailing, 18 * u).padding(.vertical, (wide ? 9 : 0) * u).frame(maxWidth: wide ? .infinity : nil, minHeight: 58 * u, alignment: .leading)
             .background { let r = RoundedRectangle(cornerRadius: 11 * u, style: .circular); r.fill(kn.surface).overlay { r.strokeBorder(on ? kn.accent : kn.line, lineWidth: on ? 2 : 1) } }
         }
         .accessibilityAddTraits(on ? .isSelected : [])
