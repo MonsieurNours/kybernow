@@ -108,7 +108,7 @@ fn refused(app: &App, h: &Host) -> Vec<(Codec, String)> {
 
 /// Les définitions « sur mesure » de cet écran (après « Comme cet écran »), et celle qui est choisie.
 fn picks(app: &App, h: &Host) -> (Vec<definitions::Size>, usize) {
-    definitions::choices(&SIZES.map(|z| z.1), app.machine.display, (h.settings.resolution_width, h.settings.resolution))
+    definitions::four(&SIZES.map(|z| z.1), app.machine.display, (h.settings.resolution_width, h.settings.resolution))
 }
 
 /// Les mêmes, en pixels ; aucune choisie : le rang d'après la dernière.
@@ -1158,7 +1158,7 @@ mod tests {
         send(&mut t, Command::CustomSize(2));
         let h = t.app.store.hosts[0].clone();
         assert_eq!((t.app.session_mode(&h).0, t.app.session_mode(&h).1), (1920, 1200));
-        assert_eq!((board(&t).session.image.sizes.clone(), board(&t).session.image.custom), (vec![(3456, 2160), (2304, 1440), (1920, 1200), (1728, 1080), (1152, 720)], 2));
+        assert_eq!((board(&t).session.image.sizes.clone(), board(&t).session.image.custom), (vec![(3456, 2160), (2304, 1440), (1920, 1200), (1728, 1080)], 2));
         t.app.store.hosts[0].settings.set_size(1600, 900);
         send(&mut t, Command::Definition(2));
         let i = &board(&t).session.image;

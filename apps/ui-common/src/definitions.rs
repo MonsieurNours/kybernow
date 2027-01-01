@@ -32,6 +32,18 @@ pub fn choices(heights: &[u32], screen: Size, chosen: Size) -> (Vec<Size>, usize
     (l, at)
 }
 
+/// Les mêmes pour le panneau d'une session, qui n'a la place que de quatre : les plus petites hauteurs toutes faites s'en
+/// vont, jamais la moitié de l'écran ni celle qui est choisie.
+pub fn four(heights: &[u32], screen: Size, chosen: Size) -> (Vec<Size>, usize) {
+    let (mut l, mut at) = choices(heights, screen, chosen);
+    while l.len() > 5 {
+        let Some(i) = (1..l.len()).rev().find(|i| *i != at && l[*i].0 == 0 && heights.contains(&l[*i].1)) else { break };
+        l.remove(i);
+        if i < at { at -= 1 }
+    }
+    (l, at)
+}
+
 /// Ce qui sera demandé, en pixels.
 pub fn pixels(screen: Size, (w, h): Size) -> Size {
     match (w, h) { (_, 0) => screen, (0, h) => (width(screen, h), h), s => s }
@@ -70,6 +82,15 @@ mod tests {
         for s in [(3840, 2160), (2560, 1440), (1280, 800), (1920, 1080)] {
             assert_eq!(choices(&H, s, (0, 1080)).0.len(), 6, "{s:?}");
         }
+    }
+
+    #[test]
+    fn quatre_au_plus_dans_le_panneau() {
+        let (h, s) = ([2160, 1440, 1080, 720], (3840, 2400));
+        let four = |c| { let (l, at) = four(&h, s, c); (l[1..].iter().map(|x| x.1).collect::<Vec<_>>(), l[at].1) };
+        assert_eq!(four((0, 0)), (vec![2160, 1440, 1200, 1080], 0));
+        assert_eq!(four((1600, 900)), (vec![2160, 1440, 1200, 900], 900));
+        assert_eq!(four((0, 720)), (vec![2160, 1440, 1200, 720], 720));
     }
 
     #[test]
