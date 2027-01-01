@@ -88,6 +88,7 @@ const essais = {
     const texte = await js(() => document.querySelector('.w-col').innerText)
     for (const mot of ['À confirmer', 'Pour Léa', 'le même code']) assert.ok(texte.includes(mot), `${mot} : ${texte}`)
     assert.ok(!texte.includes('est ajoutée'), 'pas annoncée avant d’être confirmée')
+    await pause(900)
     await clique('Confirmer', '.w-col')
     await jusqua(() => document.querySelector('.w-info')?.textContent.includes('iPhone'), 'annoncée')
     assert.equal((await envoye()).at(-1), '["POST","/api/relay/keys/k9/confirm",null]')
@@ -186,6 +187,8 @@ const essais = {
     for (const mot of ['2 appareils demandent l’accès', 'iPadOS 26', '192.168.1.42', 'encore 4 min']) assert.ok(texte.includes(mot), `${mot} : ${texte}`)
     assert.deepEqual(await heurts('.a-etat', '.a-zone', '.a-trois', '.a-jour'), [])
     await js((r) => { vitrine.table['/api/pair/accept/un'] = r }, accepte)
+    // Une demande qui vient d'arriver n'écoute pas tout de suite.
+    await pause(900)
     await clique('Accepter cet appareil', '.a-dem')
     assert.deepEqual(await envoye(), ['["POST","/api/pair/accept/un",null]'])
   },
@@ -464,6 +467,15 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
     await clique('Voir comment la régler', '.a-etat')
     await jusqua((texte) => document.querySelector('.w-log')?.textContent.includes(texte), 'explication', 6000, texte)
   },
+  'une question qui retire ou détache s’ouvre sur « Annuler »': async () => {
+    for (const [ecran, commande, scope] of [['admin2.cles.liste', 'Retirer', 'main'], ['admin2.compte.oui', 'Détacher', 'main']]) {
+      await ouvre(ecran)
+      await clique(commande, scope)
+      await jusqua(() => document.querySelector('[role=group] .act button'), 'question')
+      await pause(400)
+      assert.equal(await js(() => document.activeElement.closest('[role=group]') && document.activeElement.textContent.trim()), 'Annuler', ecran)
+    }
+  },
   '« Mettre fin à la session » demande d’abord ; annuler rend le focus': async () => {
     await ouvre('admin.accueil.session')
     await js(() => { vitrine.table['/api/session/end'] = { ok: true, method: 'app' } })
@@ -471,6 +483,8 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
     await pause(400)
     assert.deepEqual(await envoye(), [])
     assert.match(await js(() => document.querySelector('.a-sess [role=group]').textContent), /Mettre fin à la session de/)
+    // Jamais sur ce qui coupe : Entrée ne met fin à rien.
+    assert.equal(await js(() => document.activeElement.closest('[role=group]') && document.activeElement.textContent.trim()), 'Annuler')
     await clique('Annuler', '.a-sess')
     await pause(100)
     assert.equal(await js(() => document.activeElement.textContent.trim()), 'Mettre fin à la session')

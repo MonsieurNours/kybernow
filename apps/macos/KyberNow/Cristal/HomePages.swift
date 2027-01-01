@@ -187,9 +187,20 @@ struct FingerprintGroups: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
+        let all = (fingerprint.map(Fingerprint.short) ?? "•••• •••• •••• ••••").split(separator: " ").map(String.init), half = all.count / 2
+        // Trop large, sur deux rangées.
+        ViewThatFits(in: .horizontal) {
+            line(all)
+            VStack(alignment: .leading, spacing: (mini ? 3 : 7) * u) { line(Array(all.prefix(half))); line(Array(all.dropFirst(half))) }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: fingerprint.map(Fingerprint.short) ?? ""))
+    }
+
+    private func line(_ groups: [String]) -> some View {
         HStack(spacing: (mini ? 3 : 7) * u) {
-            ForEach(Array((fingerprint.map(Fingerprint.short) ?? "•••• •••• •••• ••••").split(separator: " ").enumerated()), id: \.offset) { _, group in
-                KNText(String(group), .custom(size, weight: 500, leading: 1, tracking: -0.03, mono: true), maxLines: 1)
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                KNText(group, .custom(size, weight: 500, leading: 1, tracking: -0.03, mono: true), maxLines: 1)
                     .padding(.horizontal, size * 0.5 * u).padding(.vertical, size * (mini ? 0.45 : 0.52) * u)
                     .background {
                         let r = RoundedRectangle(cornerRadius: (mini ? 5 : 8) * u, style: .circular)
@@ -198,8 +209,6 @@ struct FingerprintGroups: View {
             }
         }
         .fixedSize()
-        .accessibilityElement()
-        .accessibilityLabel(Text(verbatim: fingerprint.map(Fingerprint.short) ?? ""))
     }
 }
 

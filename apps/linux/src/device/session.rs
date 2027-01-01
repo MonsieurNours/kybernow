@@ -715,6 +715,7 @@ pub fn route_of(r: &RouteInfo) -> RouteUi {
         RouteTransport::Direct => PathKind::Direct,
         RouteTransport::Relay => PathKind::Relay,
         RouteTransport::RelayTcp => PathKind::RelayTcp,
+        RouteTransport::DirectAway => PathKind::DirectAway,
     };
     RouteUi { kind, rtt_client: r.rtt_client, rtt_station: r.rtt_station }
 }
@@ -1024,6 +1025,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             capabilities: m.pyrowave.then_some(host_caps),
             account: Some(access),
             title: None,
+            direct: false,
         },
         (None, None, None) => SessionParams {
             console_host: host.address.clone(),
@@ -1051,6 +1053,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             capabilities: m.pyrowave.then_some(host_caps),
             account: None,
             title: None,
+            direct: false,
         },
     };
     params.title = title.map(|t| t.id);
@@ -1519,7 +1522,7 @@ mod tests {
     #[test]
     fn route_of_a_session() {
         assert_eq!(route_of(&RouteInfo::direct()), RouteUi::default());
-        let r = route_of(&RouteInfo { transport: RouteTransport::RelayTcp, relay: Some("share.kybernow.app".into()), rtt_client: Some(12.5), rtt_station: Some(1.0) });
+        let r = route_of(&RouteInfo { transport: RouteTransport::RelayTcp, relay: Some("share.kybernow.app".into()), rtt_client: Some(12.5), rtt_station: Some(1.0), rtt_direct: None });
         assert_eq!((r.kind, r.total_ms()), (PathKind::RelayTcp, Some(13.5)));
         assert!(r.kind.via_relay());
         // Une session par le relais envoie son chemin à la boucle principale.

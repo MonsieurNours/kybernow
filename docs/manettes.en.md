@@ -2,7 +2,7 @@
 
 English · [Français](manettes.md)
 
-A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android TV, Linux and LG; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene, on TV. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
+A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android (TV, phone and tablet), Linux and LG; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene on TV, “Controllers” in the app settings on desktop and phone. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
 
 ## What the person goes through
 
@@ -105,7 +105,8 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 3. Give the core the controller's **raw** value, with no other zone on a stick that has ours.
 4. The app's menus and the controller as a mouse: `stick(id, …)` gives the corrected value. To be checked in every app that computes the mouse itself: Android (`PadMouse`), Linux and LG (`mouse_input`, which reads the controller's value today).
 5. The page: `Gamepads::page_open(id)`, then `page_tick(raw position)` on every frame, even when nothing moves, but never before the first position received from that controller: an assumed zero would measure as a healthy stick. One position per controller: another one moving does not erase it. The core offers, measures, sets the zone and grows it; `Shown` says what to show (`packed()` for the bridges), and `changed` when to store `json()`. `page_adjust` says which stick is being adjusted; `page_measure`, `page_cancel`, `set_zone` for the buttons and the bar, `page_close` when leaving.
-6. The setting stays on the device: neither the account, nor a transfer to another one.
+6. The app is no longer in front (another app, the notification shade, a window in the background): cancel the measuring and forget the position, then wait for a new movement. The system sends nothing any more, and a tilted stick would pass for a still, off-centre one.
+7. The setting stays on the device: neither the account, nor a transfer to another one.
 
 Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. A controller whose number changes from one connection to the other is measured again; it never takes another one's zone.
 
