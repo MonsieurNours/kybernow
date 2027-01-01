@@ -36,6 +36,7 @@ Une fois le canal négocié, **chaque datagramme** que la Station envoie sur cet
 
 - Le bit fort de l'id de voie dit « numéroté ». Les ids de voie de kyproto vont de 2 en 2 à partir de 0 ou 1 : ils n'atteignent jamais 0x8000.
 - Le numéro est **à la fin** : le routeur de l'app le retire sans recopier le datagramme (`Bytes::slice`), et les voies ne voient pas la différence (elles ignorent l'id qu'elles lisent).
+- Des numéros peuvent manquer sans que rien se soit perdu : la Station en laisse quand elle saute des images que l'app ne verrait pas manquer ([file-de-l-image.md](file-de-l-image.md)), et les retire des pertes qu'on lui rapporte.
 - Il coûte 4 octets par datagramme : la taille utile d'une voie (`max_datagram_size`) baisse de 4 quand la numérotation est en marche.
 - L'app comprend toujours un datagramme numéroté, qu'elle ait demandé le canal ou non : une Station ne numérote que pour une app qui l'a demandé.
 - L'app ne numérote pas ce qu'elle envoie.

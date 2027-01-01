@@ -4,6 +4,7 @@ English · [Français](changelog-0.90-detail.md)
 
 What was written as changes were merged since 0.13.5. The published notes, shorter, are in [CHANGELOG.en.md](../../CHANGELOG.en.md), section 0.90.0.
 
+- **A picture on time when the network weakens.** A few packets lost over Wi-Fi, a line that is a little short, a large file transfer at home: the picture and the sound could fall several seconds behind. The computer now skips the frames that are too old instead of keeping them waiting, and the sound goes first. Updating the Station is enough: your apps benefit as they are. Admin's “Frame send queue” setting no longer has a purpose and goes away.
 - **Android and Android TV: answer a borrow request without leaving your game.** “Accept” and “Decline” are in the notice, which stays two minutes instead of a few seconds. A loan that drops says “The connection dropped” and how long the computer will still wait for you.
 - **Android and Android TV: a session closed by another device says so**, with “Take back control”. The app used to return home without a word.
 - **Android and Android TV: “Resume” really restarts a PlayStation game.** After playing on your own network, the button could do nothing. If the console doesn't answer, home says so.

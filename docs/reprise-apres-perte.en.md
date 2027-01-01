@@ -47,6 +47,12 @@ the newest it sent up to there). The app's request (step 2) stays the safety
 net, for an app or a Station without the feedback channel, and a session
 with several displays.
 
+**Frames skipped on the computer** ([file-de-l-image.en.md](file-de-l-image.en.md),
+patch 0101): when the network does not keep up, the Station skips the late
+frames and asks for the repair itself, from the last frame that left. The
+frames that depend on them do not leave: the first one the app then receives is
+the one that repairs.
+
 Several requests before the next picture (several apps on a shared
 picture): the oldest one wins, it repairs everyone. The same loss reported
 twice (feedback channel, then the app): the second request, which the repair

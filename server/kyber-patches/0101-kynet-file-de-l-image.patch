@@ -1,0 +1,3471 @@
+diff --git a/kymux-types/src/av.rs b/kymux-types/src/av.rs
+--- a/kymux-types/src/av.rs
++++ b/kymux-types/src/av.rs
+@@ -22,7 +22,7 @@
+ 
+ use byteorder::{BigEndian, ByteOrder};
+ use bytes::{Bytes, BytesMut};
+-use std::io::{ErrorKind, Result};
++use std::io::{Error, ErrorKind, Result};
+ use tokio::io::{AsyncReadExt, AsyncWriteExt};
+ 
+ #[derive(Debug, Clone)]
+@@ -197,6 +197,11 @@
+     }
+ }
+ 
++/// KyberNow (0101): the largest packet read. The size announced was allocated
++/// as is, up to 4 GiB. An uncompressed 8K image in 4:4:4 is about 100 MB; no
++/// encoded one comes near this.
++const MAX_PAYLOAD: u32 = 128 << 20;
++
+ impl super::Serializable for AVPacket {
+     async fn write(&self, writer: &mut (dyn KyAsyncWrite + Unpin)) -> Result<()> {
+         match self {
+@@ -228,9 +233,19 @@
+             }
+         }
+ 
++        // KyberNow (0101): what the other side writes never stops the program.
++        if header[..8] == [0; 8] {
++            return Err(Error::new(ErrorKind::InvalidData, "hole packet of no sample"));
++        }
+         let header = AVPacketHeader::deserialize(&header);
+         let packet = match header {
+             AVPacketHeader::Media(header) => {
++                if header.size > MAX_PAYLOAD {
++                    return Err(Error::new(
++                        ErrorKind::InvalidData,
++                        format!("packet of {} bytes, {MAX_PAYLOAD} at most", header.size),
++                    ));
++                }
+                 let mut buf = BytesMut::zeroed(header.size as usize);
+ 
+                 reader.read_exact(&mut buf).await?;
+@@ -249,3 +264,32 @@
+ }
+ 
+ impl super::AutoFramedSerializable for AVPacket {}
++
++#[cfg(all(test, not(target_family = "wasm")))]
++mod tests {
++    use super::*;
++    use crate::Serializable;
++
++    async fn read(bytes: &[u8]) -> Result<Option<AVPacket>> {
++        AVPacket::read(&mut &bytes[..]).await
++    }
++
++    #[tokio::test]
++    async fn what_is_read_never_stops_the_program() {
++        let media = |size| MediaPacketHeader { is_config: false, is_key: true, pts: 7, size }.serialize();
++        let mut packet = media(3).to_vec();
++        packet.extend(b"abc");
++        assert!(matches!(read(&packet).await, Ok(Some(AVPacket::Media(p))) if &p.payload[..] == b"abc"));
++        // 4 GiB announced: refused before any is allocated.
++        for size in [MAX_PAYLOAD + 1, u32::MAX] {
++            assert_eq!(read(&media(size)).await.unwrap_err().kind(), ErrorKind::InvalidData);
++        }
++        // A hole of no sample was an assertion.
++        assert_eq!(read(&[0; 12]).await.unwrap_err().kind(), ErrorKind::InvalidData);
++        let hole = HolePacketHeader { missing_audio_samples: 480 }.serialize();
++        assert!(matches!(read(&hole).await, Ok(Some(AVPacket::Hole(_)))));
++        // Cut in the middle of a packet, and between two.
++        assert_eq!(read(&packet[..14]).await.unwrap_err().kind(), ErrorKind::UnexpectedEof);
++        assert!(matches!(read(&[]).await, Ok(None)));
++    }
++}
+diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
+--- a/kynet/src/lib.rs
++++ b/kynet/src/lib.rs
+@@ -72,7 +72,12 @@
+ 
+ mod driver;
+ pub mod error;
++// KyberNow (0101): between the picture's queue and the congestion controller.
++pub mod flow;
+ 
++/// KyberNow (0101): what quinn gives by default to the streams of a connection.
++const SEND_WINDOW: u64 = 8 * 1_250_000;
++
+ pub fn init_crypto() {
+     #[cfg(any(feature = "kynet-quinn", feature = "kynet-wtransport"))]
+     // FIXME: replace `ring` with a crate that supports post-quantum algorithms
+@@ -85,15 +90,26 @@
+ #[derive(Debug, Clone)]
+ pub struct Connection {
+     driver: KyArc<dyn ConnectionDriver>,
++    /// KyberNow (0101): only for the Station's connections, with the room its
++    /// datagram queue has when empty.
++    flow: Option<(std::sync::Arc<flow::Flow>, usize)>,
+ }
+ 
+ impl Connection {
+     pub fn new<T: ConnectionDriver + 'static>(driver: T) -> Self {
+         Self {
+             driver: KyArc::new(driver),
++            flow: None,
+         }
+     }
+ 
++    /// KyberNow (0101): a connection just accepted, whose congestion
++    /// controller tells `flow` what it sees.
++    pub fn with_flow(mut self, flow: std::sync::Arc<flow::Flow>) -> Self {
++        self.flow = Some((flow, self.driver.datagram_send_buffer_space()));
++        self
++    }
++
+     #[cfg(all(feature = "kynet-quinn", not(target_family = "wasm")))]
+     pub async fn quinn_connect(
+         addr: SocketAddr,
+@@ -143,11 +159,12 @@
+     }
+ 
+     pub async fn open_uni(&self) -> Result<SendStream, ConnectionError> {
+-        self.driver.open_uni().await
++        Ok(self.with_turn(self.driver.open_uni().await?))
+     }
+ 
+     pub async fn open_bi(&self) -> Result<(SendStream, RecvStream), ConnectionError> {
+-        self.driver.open_bi().await
++        let (send, recv) = self.driver.open_bi().await?;
++        Ok((self.with_turn(send), recv))
+     }
+ 
+     pub async fn accept_uni(&self) -> Result<RecvStream, ConnectionError> {
+@@ -155,7 +172,8 @@
+     }
+ 
+     pub async fn accept_bi(&self) -> Result<(SendStream, RecvStream), ConnectionError> {
+-        self.driver.accept_bi().await
++        let (send, recv) = self.driver.accept_bi().await?;
++        Ok((self.with_turn(send), recv))
+     }
+ 
+     pub async fn read_datagram(&self) -> Result<Bytes, ConnectionError> {
+@@ -181,6 +199,46 @@
+     pub async fn stats(&self) -> ConnectionStats {
+         self.driver.stats().await
+     }
++
++    /// KyberNow (0101): only for the Station's connections.
++    pub fn flow(&self) -> Option<&std::sync::Arc<flow::Flow>> {
++        self.flow.as_ref().map(|(flow, _)| flow)
++    }
++
++    /// KyberNow (0101): bytes of datagrams handed over and not sent yet
++    /// (0 without a [`Self::flow`]).
++    pub fn datagrams_queued(&self) -> usize {
++        self.flow
++            .as_ref()
++            .map_or(0, |(_, room)| room.saturating_sub(self.driver.datagram_send_buffer_space()))
++    }
++
++    /// KyberNow (0101): writes to a stream that carries a picture what the
++    /// path takes soon, and no more: the rest waits with its frames, where a
++    /// late one can still be skipped. 0: come back once some was
++    /// acknowledged. The other streams keep their own limit.
++    pub async fn write_soon(&self, send: &mut SendStream, data: &[u8]) -> std::io::Result<usize> {
++        let Some(flow) = self.flow() else {
++            return std::future::poll_fn(|cx| Pin::new(&mut *send).poll_write(cx, data)).await;
++        };
++        self.driver.set_send_window(flow.stream_limit());
++        // Straight to the driver: a picture gives way, it is not given way to.
++        let written = std::future::poll_fn(|cx| {
++            Poll::Ready(match Pin::new(&mut send.driver).poll_write(cx, data) {
++                Poll::Ready(written) => written,
++                Poll::Pending => Ok(0),
++            })
++        })
++        .await;
++        self.driver.set_send_window(SEND_WINDOW);
++        written
++    }
++
++    /// KyberNow (0101): the picture gives way to what is written to `send`.
++    fn with_turn(&self, mut send: SendStream) -> SendStream {
++        send.flow = self.flow().cloned();
++        send
++    }
+ }
+ 
+ #[derive(Debug, Copy, Clone)]
+@@ -192,12 +250,15 @@
+ #[derive(Debug)]
+ pub struct SendStream {
+     driver: Box<dyn SendStreamDriver>,
++    /// KyberNow (0101)
++    flow: Option<std::sync::Arc<flow::Flow>>,
+ }
+ 
+ impl SendStream {
+     pub fn new<T: SendStreamDriver + 'static>(driver: T) -> Self {
+         Self {
+             driver: Box::new(driver),
++            flow: None,
+         }
+     }
+ 
+@@ -220,7 +281,11 @@
+         cx: &mut Context<'_>,
+         buf: &[u8],
+     ) -> Poll<std::io::Result<usize>> {
+-        Pin::new(&mut self.driver).poll_write(cx, buf)
++        let written = Pin::new(&mut self.driver).poll_write(cx, buf);
++        if let (Some(flow), Poll::Ready(Ok(bytes))) = (&self.flow, &written) {
++            flow.stream_written(*bytes);
++        }
++        written
+     }
+ 
+     fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+diff --git a/kynet/src/flow.rs b/kynet/src/flow.rs
+new file mode 100644
+--- /dev/null
++++ b/kynet/src/flow.rs
+@@ -0,0 +1,309 @@
++// Project Kyber: flow.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0101): what the picture's queue (kyproto `picture_queue.rs`) and
++//! the congestion controller (`driver/congestion.rs`) tell each other about a
++//! connection of the Station. Only `CommonServer` connections have one; the
++//! viewer's side sends as before.
++
++use std::sync::{Mutex, OnceLock};
++use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
++use std::time::{Duration, Instant};
++
++/// What quinn's own queue holds at most while the network does not keep up:
++/// the sound, the inputs and the streams wait behind it, never behind the
++/// picture's.
++const BURST: Duration = Duration::from_millis(8);
++/// Smallest burst: about twenty datagrams, what quinn sends in one go.
++const MIN_BURST: u64 = 24 << 10;
++/// Largest: what quinn's queue is given (`datagram_send_buffer_size`).
++const MAX_BURST: u64 = 4 << 20;
++/// quinn's queue has not emptied for this long: whatever the window says, it
++/// then holds no more than `OVER_CARRIED` times what really goes through in
++/// `BURST`. A path held back before the network (a full socket) leaves the
++/// window open, and up to a second waited there. A healthy path empties it
++/// between two frames. Less than this, and quinn runs dry between two loads: a
++/// line almost full lost a fifth of what it carries.
++const BUSY: Duration = Duration::from_millis(30);
++const OVER_CARRIED: u64 = 4;
++/// For this long after the last time.
++const SLOW: Duration = Duration::from_secs(1);
++/// After a still image, before anything was measured.
++const MIN_CARRIED: u64 = 64 << 10;
++
++/// Whether quinn's queue takes too long to empty, seen at each look.
++#[derive(Default)]
++struct Busy {
++    since: Option<Instant>,
++    slow_until: Option<Instant>,
++}
++
++impl Busy {
++    fn look(&mut self, now: Instant, queued: usize) -> bool {
++        let lasted = self.since.map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
++        let slow = self.slow_until.is_some_and(|t| now < t);
++        // Once slow, it is given what takes four times `BURST`: half of that
++        // says that the path is no longer full.
++        if lasted > if slow { BURST * 2 } else { BUSY } {
++            self.slow_until = Some(now + SLOW);
++        }
++        self.since = if queued == 0 { None } else { self.since.or(Some(now)) };
++        self.slow_until.is_some_and(|t| now < t)
++    }
++}
++
++#[derive(Default)]
++pub struct Flow {
++    window: AtomicU64,
++    in_flight: AtomicU64,
++    srtt_us: AtomicU64,
++    /// Picture offered by the encoder, repair included (bytes per second).
++    offered: AtomicU64,
++    /// Since when quinn's queue was never seen empty.
++    busy: Mutex<Busy>,
++    /// What the path carried lately (bytes per second; 0: not measured yet).
++    carried: AtomicU64,
++    /// Bytes written to streams and not yet given their turn.
++    streams: AtomicU64,
++    /// Bytes still to leave before the picture's queue is woken (0: not
++    /// waiting).
++    wake_after: AtomicI64,
++    wake_on_ack: AtomicBool,
++    waker: OnceLock<Box<dyn Fn() + Send + Sync>>,
++}
++
++impl std::fmt::Debug for Flow {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("Flow")
++            .field("window", &self.window.load(Relaxed))
++            .field("in_flight", &self.in_flight.load(Relaxed))
++            .field("srtt_us", &self.srtt_us.load(Relaxed))
++            .field("offered", &self.offered.load(Relaxed))
++            .finish_non_exhaustive()
++    }
++}
++
++impl Flow {
++    // --- The picture's queue.
++
++    /// Called (once) from the connection's lock: it must only wake a task.
++    pub fn set_waker(&self, waker: impl Fn() + Send + Sync + 'static) {
++        let _ = self.waker.set(Box::new(waker));
++    }
++
++    pub fn set_offered(&self, bytes_per_second: u64) {
++        self.offered.store(bytes_per_second, Relaxed);
++    }
++
++    pub fn offered(&self) -> u64 {
++        self.offered.load(Relaxed)
++    }
++
++    /// Bytes quinn's queue may hold: 8 ms of what the path carries. On a
++    /// local network that is several frames, handed over at once, as before.
++    /// `queued`: what it holds now.
++    pub fn burst(&self, now: Instant, queued: usize) -> usize {
++        let busy = self.busy.lock().unwrap().look(now, queued);
++        let most = match self.carried.load(Relaxed) {
++            0 => MAX_BURST,
++            _ if !busy => MAX_BURST,
++            rate => (rate * OVER_CARRIED * BURST.as_micros() as u64 / 1_000_000).max(MIN_CARRIED),
++        };
++        self.computed().min(most) as usize
++    }
++
++    fn computed(&self) -> u64 {
++        let srtt = self.srtt_us.load(Relaxed);
++        if srtt == 0 {
++            return MAX_BURST; // no measure yet
++        }
++        let window = self.window.load(Relaxed);
++        (window.saturating_mul(BURST.as_micros() as u64) / srtt).clamp(MIN_BURST, MAX_BURST)
++    }
++
++    /// What a stream that carries a picture may have written and not
++    /// acknowledged: what the path holds, and a burst.
++    pub fn stream_limit(&self) -> u64 {
++        self.window.load(Relaxed) + self.computed() as u64
++    }
++
++    /// Whether something else than the picture should leave first: a stream
++    /// was written, or the window is full (a lost piece of a stream may be
++    /// waiting for it: quinn sends datagrams before streams).
++    pub fn give_way(&self) -> bool {
++        let full = self.in_flight.load(Relaxed) + 1500 >= self.window.load(Relaxed);
++        self.streams.swap(0, Relaxed) > 0 || full
++    }
++
++    /// Wake the queue once `bytes` more have left.
++    pub fn wake_after(&self, bytes: usize) {
++        self.wake_after.store(bytes.max(1) as i64, Relaxed);
++    }
++
++    /// Wake the queue at the next acknowledgement: the connection then sends
++    /// what its streams hold before the queue gets to it.
++    pub fn wake_on_ack(&self) {
++        self.wake_on_ack.store(true, Relaxed);
++    }
++
++    // --- The connection.
++
++    pub fn stream_written(&self, bytes: usize) {
++        self.streams.fetch_add(bytes as u64, Relaxed);
++    }
++
++    fn wake(&self) {
++        if let Some(waker) = self.waker.get() {
++            waker();
++        }
++    }
++
++    // --- The congestion controller.
++
++    pub fn set_window(&self, window: u64) {
++        self.window.store(window, Relaxed);
++    }
++
++    pub fn set_carried(&self, bytes_per_second: u64) {
++        self.carried.store(bytes_per_second, Relaxed);
++    }
++
++    pub fn sent(&self, bytes: u64) {
++        self.in_flight.fetch_add(bytes, Relaxed);
++        let left = self.wake_after.load(Relaxed);
++        if left > 0 {
++            let left = left - bytes as i64;
++            self.wake_after.store(left.max(0), Relaxed);
++            if left <= 0 {
++                self.wake();
++            }
++        }
++    }
++
++    pub fn acked(&self, in_flight: u64, srtt: Duration) {
++        self.in_flight.store(in_flight, Relaxed);
++        self.srtt_us.store(srtt.as_micros() as u64, Relaxed);
++        if self.wake_on_ack.swap(false, Relaxed) {
++            self.wake();
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::sync::Arc;
++
++    fn flow(window: u64, srtt_ms: u64) -> Flow {
++        let f = Flow::default();
++        f.set_window(window);
++        f.acked(0, Duration::from_millis(srtt_ms));
++        f
++    }
++
++    #[test]
++    fn a_burst_is_a_few_milliseconds_of_the_path() {
++        let now = Instant::now();
++        // 20 Mbit/s over 48 ms: 120 000 bytes in flight, 20 000 in 8 ms.
++        assert_eq!(flow(120_000, 48).burst(now, 0), MIN_BURST as usize);
++        assert_eq!(flow(1_200_000, 48).burst(now, 0), 200_000);
++        // A local network: whole frames at once.
++        assert!(flow(200_000, 1).burst(now, 0) >= 1_600_000);
++        assert_eq!(Flow::default().burst(now, 0), MAX_BURST as usize);
++    }
++
++    /// A full socket: the window stays open, and quinn's queue would take a
++    /// second of picture.
++    #[test]
++    fn a_queue_that_does_not_empty_holds_what_the_path_carries() {
++        let start = Instant::now();
++        let at = |ms| start + Duration::from_millis(ms);
++        let f = flow(1_200_000, 10);
++        let computed = f.burst(start, 0);
++        assert_eq!(computed, 960_000);
++        f.set_carried(6_250_000); // 50 Mbit/s: 200 000 bytes in four times 8 ms
++        for ms in [0, 10, 20, 30] {
++            assert_eq!(f.burst(at(ms), 500_000), computed, "a large keyframe leaves");
++        }
++        assert_eq!(f.burst(at(31), 500_000), 200_000);
++        assert_eq!(f.burst(at(60), 0), 200_000, "still, once empty");
++        // Each load takes 32 ms: the path is still full.
++        for turn in 0..50 {
++            f.burst(at(60 + turn * 32), 200_000);
++            assert_eq!(f.burst(at(92 + turn * 32), 0), 200_000);
++        }
++        // It empties at once: a second later, as before.
++        for turn in 0..30 {
++            f.burst(at(2000 + turn * 50), 200_000);
++            f.burst(at(2002 + turn * 50), 0);
++        }
++        assert_eq!(f.burst(at(3600), 0), computed);
++    }
++
++    /// A healthy path empties it between two frames: never limited, still or not.
++    #[test]
++    fn a_healthy_path_is_left_alone() {
++        let start = Instant::now();
++        let at = |ms| start + Duration::from_millis(ms);
++        let f = flow(1_200_000, 1);
++        for carried in [1, 20_000_000] {
++            f.set_carried(carried);
++            for frame in 0..200 {
++                f.burst(at(frame * 16), 0);
++                f.burst(at(frame * 16 + 1), 900_000);
++                assert_eq!(f.burst(at(frame * 16 + 9), 0), MAX_BURST as usize);
++            }
++        }
++    }
++
++    #[test]
++    fn woken_once_the_bytes_left() {
++        let woken = Arc::new(AtomicU64::new(0));
++        let f = flow(100_000, 10);
++        let w = woken.clone();
++        f.set_waker(move || {
++            w.fetch_add(1, Relaxed);
++        });
++        f.sent(5000);
++        assert_eq!(woken.load(Relaxed), 0, "nobody waits");
++        f.wake_after(3000);
++        f.sent(1400);
++        f.sent(1400);
++        assert_eq!(woken.load(Relaxed), 0);
++        f.sent(1400);
++        f.sent(1400);
++        assert_eq!(woken.load(Relaxed), 1);
++        f.wake_on_ack();
++        f.acked(0, Duration::from_millis(10));
++        f.acked(0, Duration::from_millis(10));
++        assert_eq!(woken.load(Relaxed), 2);
++    }
++
++    #[test]
++    fn gives_way_to_a_stream_and_when_the_window_is_full() {
++        let f = flow(100_000, 10);
++        assert!(!f.give_way());
++        f.stream_written(300);
++        assert!(f.give_way());
++        assert!(!f.give_way(), "one turn");
++        f.sent(99_000);
++        assert!(f.give_way());
++    }
++}
+diff --git a/kynet/src/driver/common.rs b/kynet/src/driver/common.rs
+--- a/kynet/src/driver/common.rs
++++ b/kynet/src/driver/common.rs
+@@ -21,6 +21,7 @@
+ use crate::Connection;
+ use crate::cert::{Certificate, PrivateKey};
+ use crate::error::ConnectionError;
++use crate::flow::Flow;
+ 
+ use std::net::{Ipv6Addr, SocketAddr};
+ use std::sync::Arc;
+@@ -29,6 +30,7 @@
+ use async_trait::async_trait;
+ use socket2::{Domain, Protocol, Socket, Type};
+ 
++use super::congestion::FlooredConfig;
+ use super::quinn::KYMUX_ALPN;
+ 
+ #[derive(Default)]
+@@ -53,8 +55,38 @@
+ /// on the same port, dispatching based on negotiated ALPN.
+ pub struct CommonServer {
+     quinn_endpoint: Arc<quinn::Endpoint>,
++    /// KyberNow (0101): each connection gets its own congestion controller.
++    server_config: quinn::ServerConfig,
++    transport: Transport,
+ }
+ 
++/// KyberNow (0101): the transport options, applied to each connection.
++#[derive(Clone, Copy)]
++struct Transport {
++    max_idle_timeout: Option<quinn::IdleTimeout>,
++    keep_alive_interval: Option<Duration>,
++    datagram_send_buffer_size: Option<usize>,
++    datagram_receive_buffer_size: Option<usize>,
++}
++
++impl Transport {
++    fn config(&self, flow: Option<Arc<Flow>>) -> Arc<quinn::TransportConfig> {
++        let mut config = quinn::TransportConfig::default();
++        config.max_idle_timeout(self.max_idle_timeout);
++        config.keep_alive_interval(self.keep_alive_interval);
++        if let Some(size) = self.datagram_send_buffer_size {
++            config.datagram_send_buffer_size(size);
++        }
++        if let Some(size) = self.datagram_receive_buffer_size {
++            config.datagram_receive_buffer_size(Some(size));
++        }
++        if let Some(flow) = flow {
++            config.congestion_controller_factory(Arc::new(FlooredConfig(flow)));
++        }
++        Arc::new(config)
++    }
++}
++
+ impl CommonServer {
+     pub fn start_on_addr(
+         addr: SocketAddr,
+@@ -82,22 +114,17 @@
+         ));
+ 
+         // Configure transport
+-        let mut transport_config = quinn::TransportConfig::default();
+-        transport_config.max_idle_timeout(
+-            options
++        let transport = Transport {
++            max_idle_timeout: options
+                 .max_idle_timeout
+                 .map(quinn::IdleTimeout::try_from)
+                 .transpose()
+                 .map_err(|_| ConnectionError("Invalid max_idle_timeout".to_string()))?,
+-        );
+-        transport_config.keep_alive_interval(options.keep_alive_interval);
+-        if let Some(size) = options.datagram_send_buffer_size {
+-            transport_config.datagram_send_buffer_size(size);
+-        }
+-        if let Some(size) = options.datagram_receive_buffer_size {
+-            transport_config.datagram_receive_buffer_size(Some(size));
+-        }
+-        server_config.transport_config(Arc::new(transport_config));
++            keep_alive_interval: options.keep_alive_interval,
++            datagram_send_buffer_size: options.datagram_send_buffer_size,
++            datagram_receive_buffer_size: options.datagram_receive_buffer_size,
++        };
++        server_config.transport_config(transport.config(None));
+ 
+         // Create UDP socket with dual-stack support when binding to IPv6.
+         // quinn::Endpoint::server() doesn't set IPV6_V6ONLY=false, which means
+@@ -136,7 +163,7 @@
+ 
+         let quinn_endpoint = quinn::Endpoint::new(
+             quinn::EndpointConfig::default(),
+-            Some(server_config),
++            Some(server_config.clone()),
+             udp_socket,
+             runtime,
+         )
+@@ -144,6 +171,8 @@
+ 
+         Ok(Self {
+             quinn_endpoint: Arc::new(quinn_endpoint),
++            server_config,
++            transport,
+         })
+     }
+ 
+@@ -157,10 +186,17 @@
+         Self::start_on_addr(addr, cert_chain, key, options)
+     }
+ 
+-    async fn do_accept(incoming: quinn::Incoming) -> Result<Connection, ConnectionError> {
++    async fn do_accept(
++        incoming: quinn::Incoming,
++        mut server_config: quinn::ServerConfig,
++        transport: Transport,
++    ) -> Result<Connection, ConnectionError> {
++        // KyberNow (0101)
++        let flow = Arc::new(Flow::default());
++        server_config.transport_config(transport.config(Some(flow.clone())));
+         #[allow(unused_mut)]
+         let mut quinn_connecting = incoming
+-            .accept()
++            .accept_with(Arc::new(server_config))
+             .map_err(|e| ConnectionError(format!("Failed to accept connection: {:?}", e)))?;
+ 
+         // If WebTransport is enabled, check ALPN to dispatch
+@@ -189,7 +225,7 @@
+                     ConnectionError(format!("WebTransport session accept failed: {:?}", e))
+                 })?;
+ 
+-                return Ok(Connection::from(wt_conn));
++                return Ok(Connection::from(wt_conn).with_flow(flow));
+             }
+         }
+ 
+@@ -197,7 +233,7 @@
+         let quinn_connection = quinn_connecting
+             .await
+             .map_err(|e| ConnectionError(format!("Connection failed: {:?}", e)))?;
+-        Ok(quinn_connection.into())
++        Ok(Connection::from(quinn_connection).with_flow(flow))
+     }
+ }
+ 
+@@ -205,7 +241,11 @@
+ impl super::Server for CommonServer {
+     async fn accept(&self) -> Option<super::AcceptFuture> {
+         let incoming = self.quinn_endpoint.accept().await?;
+-        Some(Box::pin(Self::do_accept(incoming)))
++        Some(Box::pin(Self::do_accept(
++            incoming,
++            self.server_config.clone(),
++            self.transport,
++        )))
+     }
+ 
+     fn close(&self, error_code: u32, reason: &str) {
+diff --git a/kynet/src/driver/congestion.rs b/kynet/src/driver/congestion.rs
+new file mode 100644
+--- /dev/null
++++ b/kynet/src/driver/congestion.rs
+@@ -0,0 +1,602 @@
++// Project Kyber: congestion.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0101): Cubic with a floor, for the Station's connections.
++//!
++//! Cubic takes any loss for congestion: one packet in two thousand is enough
++//! to bring its window under what the picture needs, and the picture then
++//! waits on the Station. Here the window never goes under what carries the
++//! picture being encoded for one round trip and two frames. The picture is
++//! already bounded (the bitrate asked for), so this takes nothing Cubic would
++//! have left to others on a path that carries it.
++//!
++//! The floor gives way, Cubic alone, when the path says it is really full:
++//!  - more than 5 % lost over a second, persistent congestion, or a router
++//!    that says so (ECN): 2 s;
++//!  - the round trip grows well over its rest (a queue fills somewhere on
++//!    the path): until it comes back.
++
++use crate::flow::Flow;
++
++use std::any::Any;
++use std::collections::VecDeque;
++use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use quinn_proto::RttEstimator;
++use quinn_proto::congestion::{Controller, ControllerFactory, CubicConfig};
++
++/// Two frames at 60 images per second.
++const FRAMES: Duration = Duration::from_millis(34);
++/// Room over the picture's rate.
++const ROOM: f64 = 1.25;
++/// Losses are judged over this long...
++const SPAN: Duration = Duration::from_secs(1);
++/// ...and past this share (one in 20), or on persistent congestion, the floor
++/// gives way for `AWAY`.
++const HEAVY: u64 = 20;
++const AWAY: Duration = Duration::from_secs(2);
++/// Round trip over its rest: a queue fills on the path.
++const QUEUE: Duration = Duration::from_millis(40);
++/// The round trip at rest is the shortest of the last one to two of these.
++const REST_SPAN: Duration = Duration::from_secs(10);
++const LONGEST_REST: Duration = Duration::from_millis(500);
++
++/// A queue hides on the path from this much over the rest: in this computer
++/// (the room of the socket, of the driver) or beyond (a box that keeps
++/// seconds). Nothing is lost there, so Cubic only makes it longer. The window
++/// then comes down to what the path carries in one trip at rest, until the
++/// queue is empty...
++const FULL: Duration = Duration::from_millis(80);
++/// A queue grows packet by packet; a trip that much longer than the one of the
++/// packet just before is something else: the network stopped for a moment, or
++/// the path changed (Wi-Fi to 4G, a VPN, a far relay). What leaves after the
++/// first sign tells which: still late over `SETTLED`, the path is longer, and
++/// its rest with it.
++const JUMP: Duration = Duration::from_millis(40);
++const SETTLED: Duration = Duration::from_millis(20);
++/// ...or nearly.
++const EMPTY: Duration = Duration::from_millis(25);
++/// Cubic's window would fill it again at once: it comes back from what the path
++/// carries in a trip at rest and this, a sixteenth more each trip.
++const BACK_FROM: Duration = Duration::from_millis(20);
++const STEP: u64 = 16;
++/// Ours has left and the trip is still this much over the rest: the queue is
++/// someone else's. Giving way would leave them everything: not tried again
++/// for `NOT_OURS`.
++const STILL_FULL: Duration = Duration::from_millis(45);
++const NOT_OURS: Duration = Duration::from_secs(10);
++/// Longest it is tried.
++const TRY: Duration = Duration::from_secs(5);
++/// Least the window comes down to: six datagrams.
++const LEAST: u64 = 7_360;
++/// What is acknowledged is counted by slices of this.
++const SLICE: Duration = Duration::from_millis(5);
++
++/// What was acknowledged, for the rate the path carries.
++#[derive(Clone, Default)]
++struct Carried(VecDeque<(Instant, u64)>);
++
++impl Carried {
++    /// True once per slice.
++    fn add(&mut self, now: Instant, bytes: u64) -> bool {
++        if let Some((t, b)) = self.0.back_mut()
++            && now.saturating_duration_since(*t) < SLICE
++        {
++            *b += bytes;
++            return false;
++        }
++        self.0.push_back((now, bytes));
++        while self.0.front().is_some_and(|(t, _)| now.saturating_duration_since(*t) > SPAN) {
++            self.0.pop_front();
++        }
++        true
++    }
++
++    /// Bytes per second: the best of the last quarter of a second and of the
++    /// last second, which a short stop of the network hardly lowers.
++    fn rate(&self, now: Instant) -> u64 {
++        let over = |span: Duration| {
++            let of = self.0.iter().rev().take_while(|(t, _)| now.saturating_duration_since(*t) <= span);
++            of.map(|(_, b)| b).sum::<u64>() * 1000 / span.as_millis() as u64
++        };
++        over(SPAN / 4).max(over(SPAN))
++    }
++}
++
++/// See [`JUMP`].
++#[derive(Clone, Copy)]
++struct Jump {
++    before: Duration,
++    at: Instant,
++    /// The shortest trip of what left since, and when the first came back.
++    after: Option<(Duration, Instant)>,
++}
++
++/// Emptying the queue hidden on the path.
++#[derive(Clone, Copy)]
++struct Emptying {
++    window: u64,
++    until: Instant,
++    /// Since when no more is in flight than `window`: what leaves from then on
++    /// finds nothing of ours before it.
++    ours_left: Option<Instant>,
++}
++
++#[derive(Clone, Default)]
++struct Sum {
++    last: VecDeque<(Instant, u64)>,
++    total: u64,
++}
++
++impl Sum {
++    fn add(&mut self, now: Instant, bytes: u64) {
++        self.last.push_back((now, bytes));
++        self.total += bytes;
++        while let Some(&(t, b)) = self.last.front()
++            && now.saturating_duration_since(t) > SPAN
++        {
++            self.last.pop_front();
++            self.total -= b;
++        }
++    }
++}
++
++struct Floored {
++    carried: Carried,
++    emptying: Option<Emptying>,
++    /// The window coming back, and when it last grew.
++    coming_back: Option<(u64, Instant)>,
++    not_ours: Option<Instant>,
++    /// The last packet acknowledged: when it left, its trip.
++    last: Option<(Instant, Duration)>,
++    jump: Option<Jump>,
++    /// Since when every trip is over `FULL`.
++    full_since: Option<Instant>,
++    cubic: Box<dyn Controller>,
++    flow: Arc<Flow>,
++    now: Instant,
++    away: Option<Instant>,
++    sent: Sum,
++    lost: Sum,
++    rtt: Duration,
++    rest: Duration,
++    rest_next: Duration,
++    rest_since: Instant,
++}
++
++impl Floored {
++    fn new(cubic: Box<dyn Controller>, flow: Arc<Flow>, now: Instant) -> Self {
++        Self {
++            carried: Carried::default(),
++            emptying: None,
++            coming_back: None,
++            not_ours: None,
++            last: None,
++            jump: None,
++            full_since: None,
++            cubic,
++            flow,
++            now,
++            away: None,
++            sent: Sum::default(),
++            lost: Sum::default(),
++            rtt: Duration::ZERO,
++            rest: Duration::MAX,
++            rest_next: Duration::MAX,
++            rest_since: now,
++        }
++    }
++
++    /// A packet that left at `sent` was just acknowledged; `rtt`: the
++    /// connection's round trip, smoothed.
++    fn seen(&mut self, now: Instant, sent: Instant, rtt: Duration) {
++        self.rtt = rtt;
++        let trip = now.saturating_duration_since(sent);
++        self.follow_jump(now, sent, trip);
++        // The connection's own minimum never forgets: a path that became
++        // longer for good would look full for ever.
++        if now.saturating_duration_since(self.rest_since) > REST_SPAN {
++            (self.rest, self.rest_next) = (self.rest_next.min(trip), trip);
++            self.rest_since = now;
++        }
++        self.rest = self.rest.min(trip);
++        self.rest_next = self.rest_next.min(trip);
++    }
++
++    fn follow_jump(&mut self, now: Instant, sent: Instant, trip: Duration) {
++        if let Some(jump) = &mut self.jump {
++            if sent < jump.at {
++                return;
++            }
++            let (least, since) = jump.after.get_or_insert((trip, now));
++            *least = trip.min(*least);
++            if now.saturating_duration_since(*since) < SETTLED {
++                return;
++            }
++            let longer = least.saturating_sub(jump.before);
++            if longer > JUMP {
++                self.rest = self.rest.saturating_add(longer);
++                self.rest_next = self.rest;
++                self.rest_since = now;
++            }
++            self.jump = None;
++        } else if let Some((left, before)) = self.last
++            && sent >= left
++            && trip > before + JUMP
++        {
++            self.jump = Some(Jump { before, at: now, after: None });
++        }
++        self.last = Some((sent, trip));
++    }
++
++    /// A packet that left at `sent` was just acknowledged: see [`FULL`].
++    fn empty(&mut self, now: Instant, sent: Instant) {
++        let over = now.saturating_duration_since(sent).saturating_sub(self.rest);
++        if over <= FULL {
++            self.full_since = None;
++        }
++        // Late too, what left after the first sign: not a stop that is over.
++        let full = over > FULL && sent >= *self.full_since.get_or_insert(now);
++        match self.emptying {
++            Some(e) => {
++                let first_after = e.ours_left.is_some_and(|t| sent >= t);
++                if over <= EMPTY || first_after || now >= e.until {
++                    self.emptying = None;
++                    if first_after && over > STILL_FULL {
++                        self.not_ours = Some(now + NOT_OURS);
++                    } else {
++                        self.coming_back = Some((self.carried_in(now, self.rest + BACK_FROM), now));
++                    }
++                }
++            }
++            None if full
++                && self.jump.is_none()
++                && self.rtt > self.rest.saturating_add(FULL)
++                && self.not_ours.is_none_or(|t| now >= t) =>
++            {
++                let window = self.carried_in(now, self.rest);
++                self.emptying = Some(Emptying { window, until: now + TRY, ours_left: None });
++                self.coming_back = None;
++            }
++            None => {
++                if let Some((window, at)) = &mut self.coming_back
++                    && now.saturating_duration_since(*at) >= self.rtt.max(SLICE)
++                {
++                    *window += (*window / STEP).max(2 * 1200);
++                    *at = now;
++                    if *window >= self.cubic.window() {
++                        self.coming_back = None;
++                    }
++                }
++            }
++        }
++    }
++
++    /// Bytes the path carries for this long.
++    fn carried_in(&self, now: Instant, span: Duration) -> u64 {
++        ((self.carried.rate(now) as f64 * span.as_secs_f64()) as u64).max(LEAST)
++    }
++
++    fn in_flight_is(&mut self, bytes: u64) {
++        if let Some(e) = &mut self.emptying
++            && bytes <= e.window
++        {
++            e.ours_left.get_or_insert(self.now);
++        }
++    }
++
++    fn floor(&self) -> u64 {
++        if self.away.is_some_and(|until| self.now < until) || self.rtt > self.rest.saturating_add(QUEUE) {
++            return 0;
++        }
++        let trip = self.rest.min(LONGEST_REST) + FRAMES;
++        (self.flow.offered() as f64 * ROOM * trip.as_secs_f64()) as u64
++    }
++
++    fn publish(&self) {
++        self.flow.set_window(self.window());
++    }
++}
++
++impl Controller for Floored {
++    fn on_sent(&mut self, now: Instant, bytes: u64, last_packet_number: u64) {
++        self.now = now;
++        self.sent.add(now, bytes);
++        self.cubic.on_sent(now, bytes, last_packet_number);
++        self.publish();
++        self.flow.sent(bytes);
++    }
++
++    fn on_ack(&mut self, now: Instant, sent: Instant, bytes: u64, app_limited: bool, rtt: &RttEstimator) {
++        self.now = now;
++        self.seen(now, sent, rtt.get());
++        if self.carried.add(now, bytes) {
++            self.flow.set_carried(self.carried.rate(now));
++        }
++        self.empty(now, sent);
++        self.cubic.on_ack(now, sent, bytes, app_limited, rtt);
++    }
++
++    fn on_end_acks(&mut self, now: Instant, in_flight: u64, app_limited: bool, largest: Option<u64>) {
++        self.cubic.on_end_acks(now, in_flight, app_limited, largest);
++        self.in_flight_is(in_flight);
++        self.publish();
++        self.flow.acked(in_flight, self.rtt);
++    }
++
++    fn on_congestion_event(&mut self, now: Instant, sent: Instant, persistent: bool, lost_bytes: u64) {
++        self.now = now;
++        self.lost.add(now, lost_bytes);
++        // No bytes lost: a mark of a router (ECN), which only a full queue gives.
++        if persistent || lost_bytes == 0 || (self.lost.last.len() > 2 && self.lost.total * HEAVY > self.sent.total) {
++            self.away = Some(now + AWAY);
++        }
++        self.cubic.on_congestion_event(now, sent, persistent, lost_bytes);
++        self.publish();
++    }
++
++    fn on_mtu_update(&mut self, new_mtu: u16) {
++        self.cubic.on_mtu_update(new_mtu);
++    }
++
++    fn window(&self) -> u64 {
++        match self.emptying {
++            Some(e) => e.window.min(self.cubic.window()),
++            None => {
++                let back = self.coming_back.map_or(u64::MAX, |(window, _)| window);
++                self.cubic.window().min(back).max(self.floor())
++            }
++        }
++    }
++
++    fn clone_box(&self) -> Box<dyn Controller> {
++        Box::new(Self {
++            carried: self.carried.clone(),
++            emptying: self.emptying,
++            coming_back: self.coming_back,
++            not_ours: self.not_ours,
++            last: self.last,
++            jump: self.jump,
++            full_since: self.full_since,
++            cubic: self.cubic.clone_box(),
++            flow: self.flow.clone(),
++            now: self.now,
++            away: self.away,
++            sent: self.sent.clone(),
++            lost: self.lost.clone(),
++            rtt: self.rtt,
++            rest: self.rest,
++            rest_next: self.rest_next,
++            rest_since: self.rest_since,
++        })
++    }
++
++    fn initial_window(&self) -> u64 {
++        self.cubic.initial_window()
++    }
++
++    fn into_any(self: Box<Self>) -> Box<dyn Any> {
++        self
++    }
++}
++
++/// The controller of one connection (its [`Flow`]).
++pub(crate) struct FlooredConfig(pub(crate) Arc<Flow>);
++
++impl ControllerFactory for FlooredConfig {
++    fn build(self: Arc<Self>, now: Instant, current_mtu: u16) -> Box<dyn Controller> {
++        let cubic = Arc::new(CubicConfig::default()).build(now, current_mtu);
++        self.0.set_window(cubic.window());
++        Box::new(Floored::new(cubic, self.0.clone(), now))
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    impl Floored {
++        fn came_back(&mut self, at: Instant, trip: Duration) {
++            self.seen(at + trip, at, trip);
++        }
++    }
++
++    /// 20 Mbit/s of picture over 48 ms.
++    fn floored(start: Instant) -> Floored {
++        let flow = Arc::new(Flow::default());
++        flow.set_offered(2_500_000);
++        let cubic = Arc::new(CubicConfig::default()).build(start, 1200);
++        let mut f = Floored::new(cubic, flow, start);
++        f.came_back(start, Duration::from_millis(48));
++        f
++    }
++
++    const FLOOR: u64 = 256_250; // 2.5 MB/s × 1.25 × 82 ms
++
++    #[test]
++    fn one_loss_does_not_take_the_floor_away() {
++        let start = Instant::now();
++        let mut f = floored(start);
++        assert_eq!(f.window(), FLOOR);
++        for i in 0..1000 {
++            f.on_sent(start + Duration::from_millis(i), 1200, i);
++        }
++        for i in 0..5 {
++            f.on_congestion_event(start + Duration::from_millis(1000 + i), start, false, 1200);
++        }
++        assert_eq!(f.window(), FLOOR, "5 lost of 1000");
++    }
++
++    #[test]
++    fn heavy_losses_a_mark_and_a_long_round_trip_do() {
++        let start = Instant::now();
++        let later = |ms| start + Duration::from_millis(ms);
++        for (persistent, bytes, times) in [(false, 1200, 80), (true, 1200, 1), (false, 0, 1)] {
++            let mut f = floored(start);
++            for i in 0..1000 {
++                f.on_sent(later(i), 1200, i);
++            }
++            for _ in 0..times {
++                f.on_congestion_event(later(1000), start, persistent, bytes);
++            }
++            assert!(f.window() < 20_000, "{persistent} {bytes}");
++            f.on_sent(later(2900), 1200, 1000);
++            assert!(f.window() < 20_000);
++            f.on_sent(later(3100), 1200, 1001);
++            assert_eq!(f.window(), FLOOR, "two seconds later");
++        }
++        let mut f = floored(start);
++        f.came_back(later(10), Duration::from_millis(100));
++        assert!(f.window() < 20_000, "a queue fills on the path");
++        f.came_back(later(20), Duration::from_millis(60));
++        assert_eq!(f.window(), FLOOR);
++        // A path that became longer for good is not full for ever.
++        for i in 0..25 {
++            f.came_back(later(20 + i * 1000), Duration::from_millis(150));
++        }
++        assert!(f.window() > FLOOR);
++    }
++
++    /// A path of 1.25 MB/s (10 Mbit/s) and 20 ms, with `theirs` of someone
++    /// else's queue on it, and a queue that keeps everything: how long the
++    /// trip of each packet is, for `ms`.
++    fn deep_queue(f: &mut Floored, start: Instant, theirs: Duration, ms: u64) -> Vec<Duration> {
++        let mut trips = vec![];
++        let (mut free, mut flying) = (start, VecDeque::<(Instant, Instant)>::new());
++        for tick in 0..ms {
++            let now = start + Duration::from_millis(tick);
++            while let Some(&(sent, back)) = flying.front()
++                && back <= now
++            {
++                flying.pop_front();
++                let trip = back - sent;
++                trips.push(trip);
++                f.now = now;
++                f.seen(now, sent, trip);
++                if f.carried.add(now, 1200) {
++                    f.flow.set_carried(f.carried.rate(now));
++                }
++                f.empty(now, sent);
++                f.in_flight_is(flying.len() as u64 * 1200);
++            }
++            while (flying.len() as u64 + 1) * 1200 <= f.window() {
++                free = free.max(now) + Duration::from_micros(960);
++                // The others' queue grows after a second.
++                let more = theirs.min(Duration::from_millis(tick.saturating_sub(1000)));
++                flying.push_back((now, free + more + Duration::from_millis(20)));
++            }
++        }
++        trips
++    }
++
++    #[test]
++    fn a_queue_of_ours_is_emptied_where_ever_it_is() {
++        let start = Instant::now();
++        let flow = Arc::new(Flow::default());
++        // Twice what the path carries, asked for without end.
++        flow.set_offered(2_500_000);
++        let mut f = Floored::new(Box::new(Wide(400_000)), flow, start);
++        let trips = deep_queue(&mut f, start, Duration::ZERO, 10_000);
++        let late = trips[trips.len() / 5..].iter().filter(|t| **t > Duration::from_millis(150)).count();
++        assert!(late * 20 < trips.len(), "{late} of {} over 150 ms", trips.len());
++        assert!(f.not_ours.is_none());
++        assert!(trips.len() > 8_000, "the path stays used: {} of 10 400", trips.len());
++    }
++
++    #[test]
++    fn a_queue_of_others_is_left_to_them() {
++        let start = Instant::now();
++        let flow = Arc::new(Flow::default());
++        let mut f = Floored::new(Box::new(Wide(20_000)), flow, start);
++        deep_queue(&mut f, start, Duration::from_millis(200), 3_000);
++        assert!(f.not_ours.is_some());
++        assert_eq!(f.window(), 20_000);
++        assert!(f.coming_back.is_none());
++    }
++
++    /// A window that never changes.
++    struct Wide(u64);
++    impl Controller for Wide {
++        fn on_congestion_event(&mut self, _: Instant, _: Instant, _: bool, _: u64) {}
++        fn on_mtu_update(&mut self, _: u16) {}
++        fn window(&self) -> u64 {
++            self.0
++        }
++        fn clone_box(&self) -> Box<dyn Controller> {
++            Box::new(Wide(self.0))
++        }
++        fn initial_window(&self) -> u64 {
++            self.0
++        }
++        fn into_any(self: Box<Self>) -> Box<dyn Any> {
++            self
++        }
++    }
++
++    /// A frame of ten packets every 16 ms, for `ms`; `trip`: that of a packet,
++    /// from when it leaves. Returns how long the window was brought down.
++    fn frames(f: &mut Floored, start: Instant, ms: u64, trip: impl Fn(u64) -> u64) -> u64 {
++        let mut back: Vec<(u64, u64)> = (0..ms / 16).flat_map(|i| [(i * 16, trip(i * 16)); 10]).collect();
++        back.sort_by_key(|&(left, trip)| (left + trip, left));
++        let (mut down, mut at) = (0, 0);
++        for (left, trip) in back {
++            let ms = |n| Duration::from_millis(n);
++            let now = start + ms(left + trip);
++            f.now = now;
++            let rtt = if f.rtt.is_zero() { ms(trip) } else { (f.rtt * 7 + ms(trip)) / 8 };
++            f.seen(now, start + ms(left), rtt);
++            if f.emptying.is_some() {
++                down += left + trip - at;
++            }
++            at = left + trip;
++            f.carried.add(now, 1200);
++            f.empty(now, start + ms(left));
++        }
++        down
++    }
++
++    #[test]
++    fn a_path_that_becomes_longer_is_not_a_queue() {
++        let start = Instant::now();
++        for (from, to) in [(14, 90), (14, 130), (14, 180), (30, 180)] {
++            let mut f = Floored::new(Box::new(Wide(400_000)), Arc::new(Flow::default()), start);
++            let down = frames(&mut f, start, 8_000, |t| if t < 3000 { from } else { to });
++            assert_eq!(down, 0, "{from} to {to} ms");
++            assert_eq!(f.rest, Duration::from_millis(to));
++            // And back.
++            let mut f = Floored::new(Box::new(Wide(400_000)), Arc::new(Flow::default()), start);
++            assert_eq!(frames(&mut f, start, 8_000, |t| if t < 3000 { to } else { from }), 0);
++            assert_eq!(f.rest, Duration::from_millis(from));
++        }
++    }
++
++    #[test]
++    fn a_network_that_stops_is_not_a_queue() {
++        let start = Instant::now();
++        for stop in [120, 200, 300] {
++            let mut f = Floored::new(Box::new(Wide(400_000)), Arc::new(Flow::default()), start);
++            // What leaves during the stop arrives at its end.
++            let down = frames(&mut f, start, 10_000, |t| 8 + (stop - (t % 2000).min(stop)));
++            assert_eq!(down, 0, "{stop} ms");
++            assert!(f.rest < Duration::from_millis(20), "{:?}", f.rest);
++        }
++    }
++}
+diff --git a/kynet/src/driver/mod.rs b/kynet/src/driver/mod.rs
+--- a/kynet/src/driver/mod.rs
++++ b/kynet/src/driver/mod.rs
+@@ -45,6 +45,10 @@
+ #[cfg(all(feature = "kynet-quinn", not(target_family = "wasm")))]
+ pub(crate) mod common;
+ 
++// KyberNow (0101)
++#[cfg(all(feature = "kynet-quinn", not(target_family = "wasm")))]
++mod congestion;
++
+ #[cfg_attr(target_family = "wasm", async_trait(?Send))]
+ #[cfg_attr(not(target_family = "wasm"), async_trait)]
+ pub trait ConnectionDriver: Debug + KySend + KySync {
+@@ -67,6 +71,14 @@
+     fn max_datagram_size(&self) -> Option<usize>;
+ 
+     async fn stats(&self) -> ConnectionStats;
++
++    /// KyberNow (0101): room in the queue of outgoing datagrams, in bytes.
++    fn datagram_send_buffer_space(&self) -> usize {
++        0
++    }
++
++    /// KyberNow (0101): bytes all streams may hold unacknowledged.
++    fn set_send_window(&self, _bytes: u64) {}
+ }
+ 
+ #[cfg_attr(target_family = "wasm", async_trait(?Send))]
+diff --git a/kynet/src/driver/quinn.rs b/kynet/src/driver/quinn.rs
+--- a/kynet/src/driver/quinn.rs
++++ b/kynet/src/driver/quinn.rs
+@@ -209,6 +209,14 @@
+             rtt: Some(stats.path.rtt),
+             packets_lost: Some(stats.path.lost_packets),
+         }
++    }
++
++    fn datagram_send_buffer_space(&self) -> usize {
++        self.conn.datagram_send_buffer_space()
++    }
++
++    fn set_send_window(&self, bytes: u64) {
++        self.conn.set_send_window(bytes);
+     }
+ }
+ 
+diff --git a/kynet/src/driver/wtransport.rs b/kynet/src/driver/wtransport.rs
+--- a/kynet/src/driver/wtransport.rs
++++ b/kynet/src/driver/wtransport.rs
+@@ -153,6 +153,14 @@
+             rtt: Some(stats.path.rtt),
+             packets_lost: Some(stats.path.lost_packets),
+         }
++    }
++
++    fn datagram_send_buffer_space(&self) -> usize {
++        self.conn.quic_connection().datagram_send_buffer_space()
++    }
++
++    fn set_send_window(&self, bytes: u64) {
++        self.conn.quic_connection().set_send_window(bytes);
+     }
+ }
+ 
+diff --git a/kyproto/src/lib.rs b/kyproto/src/lib.rs
+--- a/kyproto/src/lib.rs
++++ b/kyproto/src/lib.rs
+@@ -42,6 +42,8 @@
+     LostFrame, Report as FeedbackReport, StreamReport as FeedbackStreamReport,
+ };
+ 
++pub use picture_queue::PictureSkip;
++
+ pub use kynet::ConnectionStats;
+ pub use kynet::error::ConnectionError;
+ pub use kynet::init_crypto;
+@@ -51,6 +53,9 @@
+ mod control;
+ // KyberNow: feedback channel (docs/canal-de-retour.md).
+ mod feedback;
++// KyberNow (0101): the queue of the pictures sent, bounded in time.
++mod picture_queue;
++mod pictures;
+ mod protocol;
+ mod router;
+ pub mod runtime;
+@@ -693,6 +698,12 @@
+         KyChannel::connection_stats_(&self.conn).await
+     }
+ 
++    /// KyberNow (0101): the frames skipped because the network does not keep
++    /// up; the encoder of each must repair it.
++    pub fn picture_skips(&self) -> tokio::sync::broadcast::Receiver<PictureSkip> {
++        self.router.pictures().skips()
++    }
++
+     pub fn protocol_stats(&self) -> ProtocolStats {
+         self.protocol_stats.lock().clone()
+     }
+diff --git a/kyproto/src/router.rs b/kyproto/src/router.rs
+--- a/kyproto/src/router.rs
++++ b/kyproto/src/router.rs
+@@ -19,6 +19,7 @@
+ // along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ use crate::feedback::{NUMBERED, SEQ_SIZE, Transport};
++use crate::pictures::Pictures;
+ use crate::task::Task;
+ 
+ use std::collections::HashMap;
+@@ -57,6 +58,8 @@
+     clients: KyArc<KyMutex<ClientMap>>,
+     /// KyberNow: datagram numbering and feedback state of this connection.
+     transport: KyArc<Transport>,
++    /// KyberNow (0101): the queue of the pictures sent.
++    pictures: KyArc<Pictures>,
+     tasks: Vec<Task>,
+ }
+ 
+@@ -99,15 +102,25 @@
+             "recv_datagrams",
+         );
+ 
+-        let tasks = vec![accept_uni_task, accept_bi_task, recv_datagrams_task];
++        let pictures = KyArc::new(Pictures::new(conn.clone(), transport.clone()));
++        let pictures2 = pictures.clone();
++        let pictures_task =
++            Task::spawn_task(async move { pictures2.run().await }, "pictures");
++
++        let tasks = vec![accept_uni_task, accept_bi_task, recv_datagrams_task, pictures_task];
+         Self {
+             conn,
+             clients,
+             transport,
++            pictures,
+             tasks,
+         }
+     }
+ 
++    pub(crate) fn pictures(&self) -> &KyArc<Pictures> {
++        &self.pictures
++    }
++
+     pub(crate) fn transport(&self) -> &KyArc<Transport> {
+         &self.transport
+     }
+@@ -131,6 +144,7 @@
+             endpoint_id,
+             self.conn.clone(),
+             self.transport.clone(),
++            self.pictures.clone(),
+             self.clients.clone(),
+             rx_unistreams,
+             rx_bistreams,
+@@ -280,6 +294,7 @@
+     endpoint_id: u16,
+     conn: Connection,
+     transport: KyArc<Transport>,
++    pictures: KyArc<Pictures>,
+     rx_unistreams: mpsc::Receiver<RecvStream>,
+     // Unused for now; kept for symmetry with accept_bi.
+     rx_bistreams: mpsc::Receiver<(SendStream, RecvStream)>,
+@@ -348,7 +363,7 @@
+         Ok((send, recv))
+     }
+ 
+-    async fn send_datagram_(
++    pub(crate) async fn send_datagram_(
+         conn: &Connection,
+         transport: &Transport,
+         data: Bytes,
+@@ -454,6 +469,7 @@
+         endpoint_id: u16,
+         conn: Connection,
+         transport: KyArc<Transport>,
++        pictures: KyArc<Pictures>,
+         clients: KyArc<KyMutex<ClientMap>>,
+         rx_unistreams: mpsc::Receiver<RecvStream>,
+         rx_bistreams: mpsc::Receiver<(SendStream, RecvStream)>,
+@@ -463,6 +479,7 @@
+             endpoint_id,
+             conn,
+             transport,
++            pictures,
+             rx_unistreams,
+             rx_bistreams,
+             rx_datagrams,
+@@ -500,6 +517,11 @@
+         KyChannelSend::send_datagram_(&self.conn, &self.transport, data).await
+     }
+ 
++    /// KyberNow (0101): the queue of the pictures sent.
++    pub(crate) fn pictures(&self) -> &KyArc<Pictures> {
++        &self.pictures
++    }
++
+     /// KyberNow: the connection's numbering and feedback state.
+     pub(crate) fn transport(&self) -> &KyArc<Transport> {
+         &self.transport
+@@ -540,6 +562,7 @@
+             endpoint_id,
+             conn,
+             transport,
++            pictures: _,
+             rx_unistreams,
+             rx_bistreams,
+             rx_datagrams,
+diff --git a/kyproto/src/picture_queue.rs b/kyproto/src/picture_queue.rs
+new file mode 100644
+--- /dev/null
++++ b/kyproto/src/picture_queue.rs
+@@ -0,0 +1,896 @@
++// Project Kyber: picture_queue.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0101): the Station's picture queue, bounded in time.
++//!
++//! quinn keeps the datagrams it cannot send yet in one queue, first in, first
++//! out, for the picture, the sound and everything else, and sends what the
++//! streams hold (inputs, control) only after it. Several seconds of picture
++//! could wait there, with the sound and the inputs behind.
++//!
++//! The picture now waits here, before quinn, which is only given a few
++//! milliseconds at a time ([`Gate`]). Once a frame has waited [`LIMIT`], the
++//! waiting frames are late for good: they are skipped, whole, and the encoder
++//! is asked for a frame that depends on nothing skipped ([`Skip`]). The
++//! picture is then on time again at once, instead of late for as long as the
++//! network does not catch up.
++//!
++//! What is never skipped: a frame already begun, and the frame that repairs
++//! (a keyframe, or one that names an image the viewer has). While it waits,
++//! what follows it is skipped without asking for another: a device that no
++//! longer answers would otherwise have the encoder, shared with others, make
++//! keyframes without end. The repair is asked for once it leaves. While a keyframe
++//! leaves, which can take longer than `LIMIT` in 4K, the frames behind it are
++//! given their time from its end.
++//!
++//! No clock nor network here: `now` is given, and the caller sends.
++
++use std::collections::{HashMap, VecDeque};
++use std::time::Duration;
++
++use bytes::Bytes;
++
++/// Longest a frame waits before the waiting ones are skipped.
++pub(crate) const LIMIT: Duration = Duration::from_millis(100);
++/// The repair did not come: asked again every `ASK_AGAIN`, and after
++/// `GIVE_UP` the frames go out again as they are (the viewer's application
++/// then sees the loss, and asks for a keyframe itself).
++const ASK_AGAIN: Duration = Duration::from_millis(250);
++const GIVE_UP: Duration = Duration::from_secs(1);
++/// The picture's rate is measured over this long.
++const RATE_SPAN: Duration = Duration::from_millis(500);
++
++/// What a frame needs to be shown.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(crate) enum Needs {
++    /// Nothing (keyframe, PyroWave).
++    Nothing,
++    /// It repairs a loss: images up to this pts, nothing newer (0060).
++    UpTo(u64),
++    /// The frame before.
++    Previous,
++}
++
++/// The mark the Station's encoder puts on each HEVC and H.264 image (0060,
++/// `kn_recovery.h`): a SEI with this UUID, the image's number (4 bytes), then,
++/// for an image that repairs, the newest pts it may depend on (8 bytes).
++const MARK: &[u8; 16] = b"KyberNow:reprise";
++/// The mark comes before the first slice, after the parameter sets at most.
++const MARK_WITHIN: usize = 1024;
++
++impl Needs {
++    /// What the frame needs, and whether its encoder numbers its images: the
++    /// viewer then sees a gap by itself.
++    pub(crate) fn of(is_key: bool, payload: &[u8]) -> (Self, bool) {
++        let head = &payload[..payload.len().min(MARK_WITHIN)];
++        let at = head.windows(MARK.len()).position(|w| w == MARK);
++        let needs = match at {
++            _ if is_key => Self::Nothing,
++            // The SEI's size, just before: 20 for the number alone, 28 with
++            // the bound.
++            Some(at) if at > 0 && head[at - 1] == 28 => {
++                Self::bound(&payload[at + MARK.len()..]).map_or(Self::Previous, Self::UpTo)
++            }
++            _ => Self::Previous,
++        };
++        (needs, at.is_some())
++    }
++
++    /// Number (4 bytes) and bound (8), without the emulation prevention bytes.
++    fn bound(data: &[u8]) -> Option<u64> {
++        let (mut zeros, mut bytes) = (0, Vec::with_capacity(12));
++        for &b in data {
++            if zeros >= 2 && b == 3 {
++                zeros = 0;
++                continue;
++            }
++            zeros = if b == 0 { zeros + 1 } else { 0 };
++            bytes.push(b);
++            if bytes.len() == 12 {
++                return Some(u64::from_be_bytes(bytes[4..12].try_into().unwrap()));
++            }
++        }
++        None
++    }
++}
++
++/// Frames of one picture were skipped: its encoder must give a frame that
++/// depends on nothing newer than `last_pts` (`None`: a keyframe).
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub struct PictureSkip {
++    pub endpoint: u16,
++    pub last_pts: Option<u64>,
++    /// Frames skipped since the last one, this one included.
++    pub count: u32,
++}
++
++/// The answer to a new frame ([`PictureQueue::admit`]).
++#[derive(Debug, PartialEq, Eq)]
++pub(crate) struct Admission {
++    /// Whether to send it. If not, it depends on a frame skipped.
++    pub send: bool,
++    /// Its packet number: those of the frames skipped are used again, so that
++    /// the viewer does not wait for them.
++    pub seq: u32,
++    /// One of a run of frames that stand alone (PyroWave).
++    pub alone: bool,
++    pub skips: Vec<PictureSkip>,
++}
++
++#[derive(Debug, Clone, Copy)]
++pub(crate) struct FrameInfo {
++    pub endpoint: u16,
++    pub seq: u32,
++    pub pts: u64,
++    pub is_key: bool,
++    pub needs: Needs,
++}
++
++/// A datagram to send ([`PictureQueue::pop`]).
++pub(crate) struct Popped {
++    pub datagram: Bytes,
++    /// The frame it begins.
++    pub begins: Option<FrameInfo>,
++    /// A repair to ask for, now that the last one leaves.
++    pub skip: Option<PictureSkip>,
++}
++
++struct Frame {
++    info: FrameInfo,
++    since: Duration,
++    /// Not a frame (codec, parameter sets of a stream): never skipped.
++    fixed: bool,
++    datagrams: VecDeque<Bytes>,
++}
++
++#[derive(Default)]
++struct Picture {
++    /// The last frame handed over, or begun.
++    last_pts: Option<u64>,
++    /// Since when it lacks a frame, and when the repair was last asked.
++    broken: Option<(Duration, Duration)>,
++    /// Frames in a row that stand alone: PyroWave, past a few.
++    alone: u32,
++    /// Numbers of skipped frames, never sent.
++    free: Vec<u32>,
++    /// Frames skipped and not yet told.
++    skipped: u32,
++}
++
++pub(crate) struct PictureQueue {
++    limit: Duration,
++    frames: VecDeque<Frame>,
++    /// The first of `frames` was begun.
++    begun: bool,
++    pictures: HashMap<u16, Picture>,
++    /// When the last keyframe had left.
++    key_left: Duration,
++    offered: VecDeque<(Duration, usize)>,
++    skipped: u64,
++}
++
++/// A stream with this many frames in a row that stand alone is PyroWave, not
++/// a run of keyframes.
++const ALONE: u32 = 4;
++
++impl PictureQueue {
++    pub(crate) fn new(limit: Duration) -> Self {
++        Self {
++            limit,
++            frames: VecDeque::new(),
++            begun: false,
++            pictures: HashMap::new(),
++            key_left: Duration::ZERO,
++            offered: VecDeque::new(),
++            skipped: 0,
++        }
++    }
++
++    /// A frame out of the encoder, before it is cut in datagrams. `seq`: the
++    /// number it would get.
++    pub(crate) fn admit(&mut self, now: Duration, info: FrameInfo) -> Admission {
++        let mut skips = Vec::new();
++        let late = self.late(now, &info);
++        if !late.is_empty() {
++            self.skip_waiting(now, &info, &late, &mut skips);
++        }
++        let begun_pts = self.pts_ahead(info.endpoint);
++        let repair_waits = self.repair_waits(info.endpoint);
++        let picture = self.pictures.entry(info.endpoint).or_default();
++        picture.alone = if info.needs == Needs::Nothing { picture.alone.saturating_add(1) } else { 0 };
++
++        let mut send = true;
++        if let Some((since, asked)) = picture.broken {
++            let repairs = match info.needs {
++                Needs::Nothing => true,
++                Needs::UpTo(pts) => begun_pts.is_some_and(|last| pts <= last),
++                Needs::Previous => false,
++            };
++            if repairs || (!repair_waits && now.saturating_sub(since) >= GIVE_UP) {
++                picture.broken = None;
++            } else {
++                send = false;
++                picture.skipped += 1;
++                self.skipped += 1;
++                if !repair_waits && now.saturating_sub(asked) >= ASK_AGAIN {
++                    picture.broken = Some((since, now));
++                    skips.push(PictureSkip {
++                        endpoint: info.endpoint,
++                        last_pts: begun_pts,
++                        count: std::mem::take(&mut picture.skipped),
++                    });
++                }
++            }
++        }
++
++        // The numbers just before this one, if they were never sent.
++        let mut seq = info.seq;
++        while picture.free.contains(&seq.wrapping_sub(1)) {
++            seq = seq.wrapping_sub(1);
++        }
++        picture.free.clear();
++        Admission { send, seq, alone: picture.alone >= ALONE, skips }
++    }
++
++    /// The datagrams of a frame admitted.
++    pub(crate) fn push(&mut self, now: Duration, info: FrameInfo, datagrams: VecDeque<Bytes>) {
++        if !datagrams.is_empty() {
++            self.frames.push_back(Frame { info, since: now, fixed: false, datagrams });
++        }
++    }
++
++    /// What a stream carries besides frames, in its place among them.
++    pub(crate) fn push_fixed(&mut self, now: Duration, info: FrameInfo, data: Bytes) {
++        self.frames.push_back(Frame { info, since: now, fixed: true, datagrams: [data].into() });
++    }
++
++    /// The next datagram.
++    pub(crate) fn pop(&mut self, now: Duration) -> Option<Popped> {
++        let frame = self.frames.front_mut()?;
++        let (info, fixed) = (frame.info, frame.fixed);
++        let begins = !self.begun && !fixed;
++        let datagram = frame.datagrams.pop_front()?;
++        let ends = frame.datagrams.is_empty();
++        let mut skip = None;
++        if begins {
++            let picture = self.pictures.entry(info.endpoint).or_default();
++            picture.last_pts = Some(info.pts);
++            // What followed the frame that repairs was skipped while it
++            // waited: now is the time to ask.
++            if info.needs != Needs::Previous && picture.broken.is_some() {
++                picture.broken = Some((now, now));
++                skip = Some(PictureSkip {
++                    endpoint: info.endpoint,
++                    last_pts: Some(info.pts),
++                    count: std::mem::take(&mut picture.skipped),
++                });
++            }
++        }
++        self.begun = !ends;
++        if ends {
++            if info.is_key && !fixed {
++                self.key_left = now;
++            }
++            self.frames.pop_front();
++        }
++        Some(Popped { datagram, begins: begins.then_some(info), skip })
++    }
++
++    /// The frame begun and not finished.
++    pub(crate) fn begun(&self) -> Option<FrameInfo> {
++        self.frames.front().filter(|_| self.begun).map(|f| f.info)
++    }
++
++    /// The frame begun cannot be finished (its datagrams no longer fit the
++    /// path): what waits of its picture goes, and it is to be repaired.
++    pub(crate) fn abandon(&mut self, now: Duration, info: FrameInfo) -> PictureSkip {
++        if self.begun && self.frames.front().is_some_and(|f| f.info.endpoint == info.endpoint) {
++            self.begun = false;
++        }
++        self.frames.retain(|f| f.info.endpoint != info.endpoint);
++        let picture = self.pictures.entry(info.endpoint).or_default();
++        picture.broken = Some((now, now));
++        // Not that frame: one before it, which the encoder still knows.
++        picture.last_pts = Some(info.pts.saturating_sub(1));
++        PictureSkip { endpoint: info.endpoint, last_pts: picture.last_pts, count: 1 }
++    }
++
++    /// Nothing more is wanted but the end of the frame begun.
++    pub(crate) fn finish(&mut self) {
++        self.frames.truncate(usize::from(self.begun));
++    }
++
++    pub(crate) fn is_empty(&self) -> bool {
++        self.frames.is_empty()
++    }
++
++    /// Frames skipped since the start.
++    pub(crate) fn skipped(&self) -> u64 {
++        self.skipped
++    }
++
++    /// `bytes` of picture (repair included) came out of the encoder: the
++    /// rate it asks of the network, in bytes per second.
++    pub(crate) fn offer(&mut self, now: Duration, bytes: usize) -> u64 {
++        self.offered.push_back((now, bytes));
++        while self.offered.front().is_some_and(|(t, _)| now.saturating_sub(*t) > RATE_SPAN) {
++            self.offered.pop_front();
++        }
++        // The last frame opens a span that is not over: left out.
++        let first = self.offered.front().map_or(now, |(t, _)| *t);
++        let span = now.saturating_sub(first).max(RATE_SPAN / 5);
++        let sum: usize = self.offered.iter().map(|(_, b)| b).sum::<usize>() - bytes;
++        (sum as f64 / span.as_secs_f64()) as u64
++    }
++
++    fn waiting(&self) -> impl Iterator<Item = &Frame> {
++        self.frames.iter().skip(usize::from(self.begun))
++    }
++
++    /// The newest frame of a picture that will reach the viewer.
++    fn pts_ahead(&self, endpoint: u16) -> Option<u64> {
++        self.frames
++            .iter()
++            .rev()
++            .find(|f| f.info.endpoint == endpoint && !f.fixed)
++            .map(|f| f.info.pts)
++            .or_else(|| self.pictures.get(&endpoint)?.last_pts)
++    }
++
++    /// The frame that repairs this picture has not begun to leave.
++    fn repair_waits(&self, endpoint: u16) -> bool {
++        self.waiting().any(|f| {
++            f.info.endpoint == endpoint && !f.fixed && f.info.needs != Needs::Previous
++        })
++    }
++
++    /// The pictures with a frame that waited too long. Not counted: the last
++    /// frame of a picture that needs nothing skipped (it is kept).
++    fn late(&self, now: Duration, new: &FrameInfo) -> Vec<u16> {
++        let mut late = Vec::new();
++        // While a keyframe leaves, what follows it is given its time. Not the
++        // images that all stand alone: each would excuse the next.
++        let key_leaves =
++            self.begun && self.frames.front().is_some_and(|f| f.info.is_key && !f.fixed);
++        let mut alone: Vec<u16> = Vec::new();
++        if new.needs == Needs::Nothing {
++            alone.push(new.endpoint);
++        }
++        for f in self.waiting().filter(|f| !f.fixed).collect::<Vec<_>>().into_iter().rev() {
++            let endpoint = f.info.endpoint;
++            let counts = f.info.needs == Needs::Previous || alone.contains(&endpoint);
++            if f.info.needs == Needs::Nothing && !alone.contains(&endpoint) {
++                alone.push(endpoint);
++            }
++            let follows = f.info.needs == Needs::Previous;
++            let from = if follows { f.since.max(self.key_left) } else { f.since };
++            let waited = now.saturating_sub(from);
++            if counts && !(follows && key_leaves) && waited > self.limit && !late.contains(&endpoint) {
++                late.push(endpoint);
++            }
++        }
++        late
++    }
++
++    /// Skips the waiting frames of the `late` pictures, but the newest one of
++    /// each that needs nothing skipped. `new`: the frame that comes.
++    fn skip_waiting(
++        &mut self,
++        now: Duration,
++        new: &FrameInfo,
++        late: &[u16],
++        skips: &mut Vec<PictureSkip>,
++    ) {
++        let begun = usize::from(self.begun);
++        // For each picture, the frame that repairs (`new` counts) and what it
++        // needs; what waits after it, or is not needed by it, goes.
++        let mut keep: HashMap<u16, (usize, Needs)> = HashMap::new();
++        for (i, f) in self.frames.iter().enumerate().skip(begun) {
++            if f.info.needs != Needs::Previous && !f.fixed {
++                keep.insert(f.info.endpoint, (i, f.info.needs));
++            }
++        }
++        if new.needs != Needs::Previous {
++            keep.insert(new.endpoint, (usize::MAX, new.needs));
++        }
++
++        let mut cut: HashMap<u16, bool> = HashMap::new();
++        for (i, frame) in std::mem::take(&mut self.frames).into_iter().enumerate() {
++            let stays = i < begun
++                || frame.fixed
++                || !late.contains(&frame.info.endpoint)
++                || match keep.get(&frame.info.endpoint) {
++                    Some((at, _)) if i == *at => true,
++                    Some((at, Needs::UpTo(pts))) if i < *at => frame.info.pts <= *pts,
++                    _ => false,
++                };
++            if stays {
++                self.frames.push_back(frame);
++                continue;
++            }
++            // Broken if what goes comes after the frame that repairs.
++            let after = keep.get(&frame.info.endpoint).is_none_or(|(at, _)| i > *at);
++            *cut.entry(frame.info.endpoint).or_default() |= after;
++            let picture = self.pictures.entry(frame.info.endpoint).or_default();
++            picture.free.push(frame.info.seq);
++            picture.skipped += 1;
++            self.skipped += 1;
++        }
++        for (endpoint, broken) in cut {
++            if !broken {
++                continue;
++            }
++            let last_pts = self.pts_ahead(endpoint);
++            let repair_waits = self.repair_waits(endpoint);
++            let picture = self.pictures.entry(endpoint).or_default();
++            if picture.broken.is_none() {
++                picture.broken = Some((now, now));
++                if repair_waits {
++                    continue; // asked for once it leaves (`pop`)
++                }
++                skips.push(PictureSkip { endpoint, last_pts, count: std::mem::take(&mut picture.skipped) });
++            }
++        }
++    }
++}
++
++/// Skipped frames told in the Station's log, at most this often.
++const LOG_EVERY: Duration = Duration::from_secs(10);
++/// Numbers left out for the frames skipped, over a second: enough for the
++/// viewer's automatic bitrate to see a loaded network (2 % lost, 3 at least),
++/// not enough to pass for heavy losses (10 %).
++const LEFT_OUT_PERCENT: u32 = 5;
++const LEFT_OUT_MIN: u32 = 3;
++const LEFT_OUT_SPAN: Duration = Duration::from_secs(1);
++
++/// What the frames skipped tell the viewer and the log.
++#[derive(Default)]
++pub(crate) struct Told {
++    /// Datagrams numbered at each frame, over a second.
++    numbered: VecDeque<(Duration, u32)>,
++    /// Numbers left out, over a second.
++    left_out: VecDeque<(Duration, u32)>,
++    skipped: u64,
++    logged: Option<(Duration, u64)>,
++}
++
++impl Told {
++    /// A frame came. `skipped`: frames skipped since the last one, and whether
++    /// their encoder numbers its images. The numbers to leave out.
++    pub(crate) fn frame(&mut self, now: Duration, numbered: u32, skipped: u32, marked: bool) -> u32 {
++        for past in [&mut self.numbered, &mut self.left_out] {
++            while past.front().is_some_and(|(t, _)| now.saturating_sub(*t) > LEFT_OUT_SPAN) {
++                past.pop_front();
++            }
++        }
++        self.numbered.push_back((now, numbered));
++        self.skipped += u64::from(skipped);
++        if skipped == 0 || marked {
++            return 0;
++        }
++        let sent = numbered.wrapping_sub(self.numbered.front().map_or(numbered, |(_, n)| *n));
++        let most = (sent * LEFT_OUT_PERCENT / 100).max(LEFT_OUT_MIN);
++        let left = most.saturating_sub(self.left_out.iter().map(|(_, n)| n).sum());
++        if left > 0 {
++            self.left_out.push_back((now, left));
++        }
++        left
++    }
++
++    /// Frames skipped to write in the log: since the last time, since the start.
++    pub(crate) fn to_log(&mut self, now: Duration) -> Option<(u64, u64)> {
++        let (at, told) = self.logged.map_or((None, 0), |(at, told)| (Some(at), told));
++        if self.skipped == told || at.is_some_and(|at| now.saturating_sub(at) < LOG_EVERY) {
++            return None;
++        }
++        self.logged = Some((now, self.skipped));
++        Some((self.skipped - told, self.skipped))
++    }
++}
++
++/// When to hand datagrams over to quinn.
++#[derive(Default)]
++pub(crate) struct Gate {
++    /// More waits than quinn may hold.
++    behind: bool,
++    /// Something else has its turn, until the wake asked for.
++    gives_way: bool,
++}
++
++#[derive(Debug, PartialEq, Eq)]
++pub(crate) enum Room {
++    /// Hand over this many bytes.
++    Bytes(usize),
++    /// Come back once these have left.
++    AfterSent(usize),
++    /// Come back at the next acknowledgement.
++    AfterAck,
++}
++
++impl Gate {
++    /// `queued`: bytes in quinn's queue; `burst`: what it may hold; `woken`:
++    /// the wake asked for came (not a frame more); `give_way`: whether
++    /// something else than the picture is due.
++    pub(crate) fn room(
++        &mut self,
++        queued: usize,
++        burst: usize,
++        woken: bool,
++        give_way: impl FnOnce() -> bool,
++    ) -> Room {
++        if !self.behind {
++            if queued < burst {
++                return Room::Bytes(burst - queued);
++            }
++            self.behind = true;
++        }
++        if queued > 0 {
++            return Room::AfterSent(queued);
++        }
++        self.gives_way = if self.gives_way { !woken } else { give_way() };
++        if self.gives_way { Room::AfterAck } else { Room::Bytes(burst) }
++    }
++
++    /// The room given was used; `more`: frames still wait.
++    pub(crate) fn used(&mut self, more: bool) {
++        self.behind = more;
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const EP: u16 = 2;
++
++    fn ms(n: u64) -> Duration {
++        Duration::from_millis(n)
++    }
++
++    /// A picture's encoder and the driver that numbers its frames.
++    struct Source {
++        endpoint: u16,
++        seq: u32,
++        pts: u64,
++    }
++
++    impl Source {
++        fn new(endpoint: u16) -> Self {
++            Self { endpoint, seq: 0, pts: 0 }
++        }
++
++        /// A frame of 4 datagrams; whether it was sent, and the skips.
++        fn frame(&mut self, q: &mut PictureQueue, now: Duration, needs: Needs) -> (bool, Vec<PictureSkip>) {
++            self.pts += 1;
++            let mut info = FrameInfo {
++                endpoint: self.endpoint,
++                seq: self.seq,
++                pts: self.pts,
++                is_key: needs == Needs::Nothing,
++                needs,
++            };
++            let a = q.admit(now, info);
++            self.seq = a.seq;
++            info.seq = a.seq;
++            if a.send {
++                q.push(now, info, (0..4).map(|_| Bytes::from_static(b"datagram")).collect());
++                self.seq += 1;
++            }
++            (a.send, a.skips)
++        }
++    }
++
++    /// Sends `n` datagrams; the pts of the frames begun.
++    fn leave(q: &mut PictureQueue, now: Duration, n: usize) -> Vec<(u32, u64)> {
++        (0..n).filter_map(|_| q.pop(now)?.begins).map(|i| (i.seq, i.pts)).collect()
++    }
++
++    #[test]
++    fn a_network_that_keeps_up_changes_nothing() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        for i in 0..500 {
++            let needs = if i == 0 { Needs::Nothing } else { Needs::Previous };
++            assert_eq!(s.frame(&mut q, ms(16 * i), needs), (true, vec![]));
++            assert_eq!(leave(&mut q, ms(16 * i + 90), 4), [(i as u32, i + 1)]);
++        }
++        assert!(q.is_empty());
++        assert_eq!(q.skipped(), 0);
++    }
++
++    #[test]
++    fn late_frames_go_whole_and_the_one_begun_is_finished() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        s.frame(&mut q, ms(0), Needs::Nothing);
++        leave(&mut q, ms(0), 4);
++        for i in 1..=6 {
++            assert_eq!(s.frame(&mut q, ms(20 * i), Needs::Previous), (true, vec![]));
++        }
++        // Image 2 has begun; 3 to 7 wait. At 141 ms, 3 (40 ms) is late.
++        assert_eq!(leave(&mut q, ms(130), 1), [(1, 2)]);
++        let (sent, skips) = s.frame(&mut q, ms(141), Needs::Previous);
++        assert!(!sent, "it depends on what was skipped");
++        assert_eq!(skips, [PictureSkip { endpoint: EP, last_pts: Some(2), count: 5 }]);
++        // What was begun leaves whole, and nothing else.
++        assert_eq!(leave(&mut q, ms(142), 10), []);
++        assert!(q.is_empty());
++        // Until the repair comes, nothing goes.
++        assert_eq!(s.frame(&mut q, ms(158), Needs::Previous), (false, vec![]));
++        assert_eq!(s.frame(&mut q, ms(174), Needs::UpTo(3)), (false, vec![]), "on an image never sent");
++        assert_eq!(s.frame(&mut q, ms(190), Needs::UpTo(2)), (true, vec![]));
++        assert_eq!(s.frame(&mut q, ms(206), Needs::Previous), (true, vec![]));
++        // The numbers follow each other: the viewer waits for none.
++        assert_eq!(leave(&mut q, ms(206), 8), [(2, 11), (3, 12)]);
++        assert_eq!(q.skipped(), 8);
++    }
++
++    #[test]
++    fn a_mute_device_makes_no_keyframes() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        s.frame(&mut q, ms(0), Needs::Nothing);
++        leave(&mut q, ms(0), 4);
++        s.frame(&mut q, ms(0), Needs::Previous);
++        leave(&mut q, ms(0), 1); // begun, then nothing leaves for 30 s
++        let (mut keys, mut asked) = (0, 0);
++        let mut key_next = false;
++        for i in 1..=1875 {
++            // This encoder repairs with a keyframe, at the next frame.
++            let needs = if key_next { Needs::Nothing } else { Needs::Previous };
++            keys += u32::from(key_next);
++            let (_, skips) = s.frame(&mut q, ms(16 * i), needs);
++            key_next = !skips.is_empty();
++            asked += skips.len();
++        }
++        assert_eq!((asked, keys), (1, 1), "one repair, which waits to leave");
++        assert!(q.waiting().count() <= 1, "nothing piles up behind it");
++        // The device answers: the keyframe leaves, and only then is the
++        // repair of what followed it asked for.
++        leave(&mut q, ms(30_000), 3);
++        let key = q.pop(ms(30_000)).unwrap();
++        let pts = key.begins.unwrap().pts;
++        assert_eq!(key.skip.map(|s| s.last_pts), Some(Some(pts)));
++        leave(&mut q, ms(30_000), 3);
++        assert_eq!(s.frame(&mut q, ms(30_016), Needs::UpTo(pts)), (true, vec![]));
++    }
++
++    #[test]
++    fn what_a_stream_carries_besides_frames_always_leaves() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        let fixed = |q: &mut PictureQueue, now, text: &'static [u8]| {
++            let info = FrameInfo { endpoint: EP, seq: 0, pts: 0, is_key: false, needs: Needs::Nothing };
++            q.push_fixed(now, info, Bytes::from_static(text));
++        };
++        fixed(&mut q, ms(0), b"codec");
++        s.frame(&mut q, ms(0), Needs::Nothing);
++        leave(&mut q, ms(0), 5);
++        s.frame(&mut q, ms(1), Needs::Previous);
++        fixed(&mut q, ms(2), b"parameters");
++        s.frame(&mut q, ms(3), Needs::Previous);
++        let (sent, skips) = s.frame(&mut q, ms(110), Needs::Previous);
++        assert!(!sent);
++        assert_eq!(skips.iter().map(|s| (s.last_pts, s.count)).collect::<Vec<_>>(), [(Some(1), 2)]);
++        // Alone, it is neither late nor a repair.
++        assert!(!s.frame(&mut q, ms(400), Needs::Previous).1.is_empty(), "asked again");
++        let left = q.pop(ms(400)).unwrap();
++        assert_eq!((&left.datagram[..], left.begins.is_none()), (&b"parameters"[..], true));
++        assert!(q.is_empty());
++    }
++
++    #[test]
++    fn pyrowave_is_told_from_a_keyframe() {
++        let mut q = PictureQueue::new(LIMIT);
++        let mut alone = |i: u64, needs| {
++            let info = FrameInfo { endpoint: EP, seq: 0, pts: i, is_key: needs == Needs::Nothing, needs };
++            q.admit(ms(16 * i), info).alone
++        };
++        let run: Vec<bool> = (0..6).map(|i| alone(i, Needs::Nothing)).collect();
++        assert_eq!(run, [false, false, false, true, true, true]);
++        // HEVC again (« Passer en HEVC »): its keyframe, then the others.
++        assert!(alone(6, Needs::Nothing));
++        assert!(!alone(7, Needs::Previous));
++        assert!(!alone(8, Needs::Nothing));
++    }
++
++    #[test]
++    fn what_waits_behind_a_large_keyframe_has_its_time() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        s.frame(&mut q, ms(0), Needs::Nothing);
++        leave(&mut q, ms(0), 1);
++        for i in 1..=20 {
++            assert_eq!(s.frame(&mut q, ms(16 * i), Needs::Previous), (true, vec![]), "the keyframe still leaves");
++        }
++        leave(&mut q, ms(330), 3); // its end
++        assert_eq!(s.frame(&mut q, ms(420), Needs::Previous), (true, vec![]));
++        let (sent, skips) = s.frame(&mut q, ms(440), Needs::Previous);
++        assert!(!sent);
++        assert_eq!(skips.len(), 1);
++    }
++
++    #[test]
++    fn images_alone_only_lose_the_old_ones() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        for i in 0..7 {
++            s.frame(&mut q, ms(16 * i), Needs::Nothing);
++        }
++        // All wait; the first is late: only the newest stays, nothing asked.
++        assert_eq!(s.frame(&mut q, ms(112), Needs::Nothing), (true, vec![]));
++        assert_eq!(leave(&mut q, ms(112), 8), [(0, 8)]);
++        assert!(q.is_empty());
++    }
++
++    #[test]
++    fn images_alone_do_not_excuse_each_other() {
++        // PyroWave on a path that takes three datagrams of four.
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        for i in 0..600 {
++            s.frame(&mut q, ms(16 * i), Needs::Nothing);
++            leave(&mut q, ms(16 * i + 8), 3);
++            assert!(q.waiting().count() <= 8, "{} wait at {i}", q.waiting().count());
++        }
++        assert!((100..200).contains(&q.skipped()), "{}", q.skipped());
++    }
++
++    #[test]
++    fn a_screen_on_time_is_left_alone() {
++        let (mut q, mut a, mut b) = (PictureQueue::new(LIMIT), Source::new(2), Source::new(4));
++        a.frame(&mut q, ms(0), Needs::Nothing);
++        b.frame(&mut q, ms(0), Needs::Nothing);
++        leave(&mut q, ms(0), 8);
++        a.frame(&mut q, ms(0), Needs::Previous);
++        b.frame(&mut q, ms(50), Needs::Previous);
++        let (sent, skips) = a.frame(&mut q, ms(110), Needs::Previous);
++        assert!(!sent);
++        assert_eq!(skips, [PictureSkip { endpoint: 2, last_pts: Some(1), count: 1 }]);
++        assert_eq!(b.frame(&mut q, ms(110), Needs::Previous), (true, vec![]));
++        assert_eq!(leave(&mut q, ms(110), 8), [(1, 2), (2, 3)]);
++    }
++
++    #[test]
++    fn a_repair_that_does_not_come_is_asked_again_then_given_up() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        s.frame(&mut q, ms(0), Needs::Nothing);
++        leave(&mut q, ms(0), 4);
++        s.frame(&mut q, ms(0), Needs::Previous);
++        let mut asked = 0;
++        let mut first = None;
++        for i in 1..=200 {
++            let now = ms(101 + 10 * i);
++            let (sent, skips) = s.frame(&mut q, now, Needs::Previous);
++            asked += skips.len();
++            if sent {
++                first = Some(now);
++                break;
++            }
++        }
++        assert_eq!(asked, 4);
++        assert_eq!(first, Some(ms(1111)), "the application takes over");
++    }
++
++    #[test]
++    fn a_config_packet_keeps_its_number() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        s.frame(&mut q, ms(0), Needs::Nothing);
++        leave(&mut q, ms(0), 4);
++        s.frame(&mut q, ms(0), Needs::Previous); // 1
++        s.seq += 1; // 2: parameter sets, sent at once on their stream
++        s.frame(&mut q, ms(10), Needs::Previous); // 3
++        let (sent, _) = s.frame(&mut q, ms(120), Needs::Nothing);
++        assert!(sent);
++        assert_eq!(leave(&mut q, ms(120), 4), [(3, 4)], "after 2, never 1 again");
++    }
++
++    #[test]
++    fn a_smaller_path_cuts_the_frame_again() {
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        s.frame(&mut q, ms(0), Needs::Nothing);
++        leave(&mut q, ms(0), 4);
++        s.frame(&mut q, ms(0), Needs::Previous);
++        s.frame(&mut q, ms(5), Needs::Previous);
++        leave(&mut q, ms(6), 1);
++        let info = q.begun().unwrap();
++        assert_eq!(q.abandon(ms(6), info), PictureSkip { endpoint: EP, last_pts: Some(1), count: 1 });
++        assert!(q.is_empty());
++        assert!(!s.frame(&mut q, ms(16), Needs::Previous).0);
++        assert!(s.frame(&mut q, ms(32), Needs::UpTo(1)).0);
++    }
++
++    #[test]
++    fn the_mark_of_a_repair_is_read() {
++        // As apps/core/src/media.rs reads it: start code, SEI, 5, size, UUID.
++        let marked = |size: u8, rest: &[u8]| {
++            let mut v = vec![0, 0, 0, 1, 39 << 1, 1, 5, size];
++            v.extend_from_slice(MARK);
++            v.extend_from_slice(rest);
++            v.extend_from_slice(&[0x80, 0, 0, 1, 2, 1, 0xaf]);
++            v
++        };
++        assert_eq!(Needs::of(true, &[]), (Needs::Nothing, false));
++        assert_eq!(Needs::of(true, &marked(20, &[0, 0, 3, 0, 7])), (Needs::Nothing, true));
++        assert_eq!(Needs::of(false, &[0, 0, 0, 1, 2, 1]), (Needs::Previous, false));
++        // Number 7, alone, then with the bound 16 683 333 (0xFE9145).
++        assert_eq!(Needs::of(false, &marked(20, &[0, 0, 3, 0, 7])), (Needs::Previous, true));
++        let bound = [0, 0, 3, 0, 7, 0, 0, 3, 0, 0, 3, 0, 0xfe, 0x91, 0x45];
++        assert_eq!(Needs::of(false, &marked(28, &bound)), (Needs::UpTo(0xfe9145), true));
++        assert_eq!(Needs::of(false, &marked(28, &[0, 0, 3, 0])[..28]), (Needs::Previous, true), "cut short");
++    }
++
++    #[test]
++    fn the_rate_offered() {
++        let mut q = PictureQueue::new(LIMIT);
++        let mut rate = 0;
++        for i in 0..120 {
++            rate = q.offer(ms(i * 1000 / 60), 41_667);
++        }
++        assert!((2_400_000..2_600_000).contains(&rate), "{rate}"); // 20 Mbit/s
++        assert!(q.offer(ms(10_000), 41_667) < 100_000, "forgotten after a still screen");
++    }
++
++    #[test]
++    fn a_loss_for_the_frames_the_viewer_cannot_miss() {
++        let mut told = Told::default();
++        let mut numbered = 0;
++        let mut left = vec![];
++        // 1500 datagrams per second; two frames in five skipped for a second.
++        for i in 0..180u64 {
++            numbered += 25;
++            let skipped = u32::from((60..120).contains(&i) && i % 5 < 2);
++            let out = told.frame(ms(i * 1000 / 60), numbered, skipped, false);
++            assert!(skipped > 0 || out == 0);
++            numbered += out;
++            left.push(out);
++        }
++        let all: u32 = left.iter().sum();
++        assert_eq!(left[60], 75, "at once: 5 % of a second");
++        assert!((75..=160).contains(&all), "{all}");
++        // An encoder that numbers its images: the gap is seen without it.
++        assert_eq!(Told::default().frame(ms(0), 1000, 3, true), 0);
++        // Hardly anything sent (a stream): three still count.
++        assert_eq!(Told::default().frame(ms(0), 1000, 3, false), 3);
++    }
++
++    #[test]
++    fn the_log_is_told_every_ten_seconds() {
++        let mut told = Told::default();
++        assert_eq!(told.to_log(ms(0)), None);
++        told.frame(ms(0), 0, 5, true);
++        assert_eq!(told.to_log(ms(0)), Some((5, 5)));
++        told.frame(ms(5000), 0, 7, true);
++        assert_eq!(told.to_log(ms(5000)), None);
++        assert_eq!(told.to_log(ms(10_000)), Some((7, 12)));
++        assert_eq!(told.to_log(ms(30_000)), None);
++    }
++
++    #[test]
++    fn quinn_holds_a_burst_at_most_and_gives_way() {
++        let mut g = Gate::default();
++        // A healthy path: as much as fits, at once.
++        assert_eq!(g.room(0, 1000, false, || panic!()), Room::Bytes(1000));
++        g.used(false);
++        assert_eq!(g.room(400, 1000, false, || panic!()), Room::Bytes(600));
++        g.used(true);
++        // Behind: by whole bursts, once the last one left, and what else was
++        // to leave had its turn.
++        assert_eq!(g.room(300, 1000, false, || panic!()), Room::AfterSent(300));
++        assert_eq!(g.room(0, 1000, true, || true), Room::AfterAck);
++        assert_eq!(g.room(0, 1000, false, || panic!()), Room::AfterAck, "a frame more is no reason");
++        assert_eq!(g.room(0, 1000, true, || panic!("one turn")), Room::Bytes(1000));
++        g.used(true);
++        assert_eq!(g.room(0, 1000, true, || false), Room::Bytes(1000));
++    }
++}
+diff --git a/kyproto/src/pictures.rs b/kyproto/src/pictures.rs
+new file mode 100644
+--- /dev/null
++++ b/kyproto/src/pictures.rs
+@@ -0,0 +1,430 @@
++// Project Kyber: pictures.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0101): hands the pictures of a connection over to quinn, from
++//! the queue bounded in time ([`PictureQueue`]): in datagrams ([`Pictures`]),
++//! or on a stream ([`StreamPicture`], the reliable transport of the « Bureau »
++//! profile). Without a [`kynet::flow`] (the viewer's side: its camera), they go
++//! straight to quinn, as before.
++
++use crate::feedback::Transport;
++use crate::picture_queue::{
++    Admission, FrameInfo, Gate, LIMIT, Needs, PictureQueue, PictureSkip, Popped, Room, Told,
++};
++use crate::router::KyChannelSend;
++use crate::runtime::{self, Duration, Instant};
++
++use std::collections::VecDeque;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++use bytes::{Buf, Bytes};
++use kymux_util::*;
++use kynet::{Connection, SendStream};
++use kynet::error::SendDatagramError;
++use log::{info, warn};
++use tokio::sync::{Mutex, Notify, broadcast};
++
++/// A wake that never came (a loss nobody acknowledges).
++const LOOK_AGAIN: Duration = Duration::from_millis(20);
++
++struct State {
++    queue: PictureQueue,
++    gate: Gate,
++}
++
++pub(crate) struct Pictures {
++    conn: Connection,
++    transport: KyArc<Transport>,
++    start: Instant,
++    /// Held while sending: the datagrams of a frame keep their order. The
++    /// calls to quinn it covers never wait.
++    state: Mutex<State>,
++    /// What waits can go.
++    wake: KyArc<Notify>,
++    /// Something waits.
++    waits: Notify,
++    skips: broadcast::Sender<PictureSkip>,
++    told: KyMutex<Told>,
++    /// The connection acknowledged something: for the pictures on streams.
++    acks: KyArc<Notify>,
++}
++
++/// What the task of [`Pictures::run`] waits for.
++enum Next {
++    /// Nothing waits.
++    Frame,
++    /// Bytes to leave, or an acknowledgement.
++    Wake,
++}
++
++impl Pictures {
++    pub(crate) fn new(conn: Connection, transport: KyArc<Transport>) -> Self {
++        let wake = KyArc::new(Notify::new());
++        let acks = KyArc::new(Notify::new());
++        #[cfg(not(target_family = "wasm"))]
++        if let Some(flow) = conn.flow() {
++            let (wake, acks) = (wake.clone(), acks.clone());
++            flow.set_waker(move || {
++                wake.notify_one();
++                acks.notify_waiters();
++            });
++        }
++        let (skips, _) = broadcast::channel(64);
++        Self {
++            conn,
++            transport,
++            start: Instant::now(),
++            state: Mutex::new(State {
++                queue: PictureQueue::new(LIMIT),
++                gate: Gate::default(),
++            }),
++            wake,
++            waits: Notify::new(),
++            skips,
++            told: KyMutex::new(Told::default()),
++            acks,
++        }
++    }
++
++    pub(crate) fn skips(&self) -> broadcast::Receiver<PictureSkip> {
++        self.skips.subscribe()
++    }
++
++    /// Whether this connection has a queue.
++    pub(crate) fn bounded(&self) -> bool {
++        self.conn.flow().is_some()
++    }
++
++    /// Before a frame is cut in datagrams: whether to send it, and its number.
++    /// `marked`: its encoder numbers its images.
++    pub(crate) async fn admit(&self, info: FrameInfo, marked: bool) -> Admission {
++        if !self.bounded() {
++            return Admission { send: true, seq: info.seq, alone: false, skips: Vec::new() };
++        }
++        let mut state = self.state.lock().await;
++        self.admit_in(&mut state.queue, info, marked)
++    }
++
++    fn admit_in(&self, queue: &mut PictureQueue, info: FrameInfo, marked: bool) -> Admission {
++        let now = self.now();
++        let before = queue.skipped();
++        let mut admission = queue.admit(now, info);
++        for skip in admission.skips.drain(..) {
++            let _ = self.skips.send(skip);
++        }
++        let skipped = (queue.skipped() - before) as u32;
++        let mut told = self.told.lock();
++        let left = told.frame(now, self.transport.numbered(), skipped, marked);
++        if left > 0 {
++            self.transport.leave_out(left);
++        }
++        if let Some((new, all)) = told.to_log(now) {
++            info!(
++                "The network does not keep up: {new} frames skipped to stay on time ({all} since the start)"
++            );
++        }
++        admission
++    }
++
++    /// Counts what a frame asks of the network, sent or not, repair included.
++    /// `alone` ([`Admission::alone`]): PyroWave asks for nothing, hundreds of
++    /// Mbit/s held up by a floor would drown a path too small for them.
++    pub(crate) async fn offer(&self, bytes: usize, alone: bool) {
++        let bytes = if alone { 0 } else { bytes };
++        if let Some(flow) = self.conn.flow() {
++            let rate = self.state.lock().await.queue.offer(self.now(), bytes);
++            flow.set_offered(rate);
++        }
++    }
++
++    /// The datagrams of a frame admitted: what the network takes at once goes
++    /// now, on a healthy path the whole frame.
++    pub(crate) async fn send(
++        &self,
++        info: FrameInfo,
++        datagrams: VecDeque<Bytes>,
++    ) -> Result<(), SendDatagramError> {
++        if !self.bounded() {
++            self.transport.sent_frame(info.endpoint, info.seq, info.pts, info.is_key);
++            for datagram in datagrams {
++                KyChannelSend::send_datagram_(&self.conn, &self.transport, datagram).await?;
++            }
++            return Ok(());
++        }
++        let mut state = self.state.lock().await;
++        state.queue.push(self.now(), info, datagrams);
++        if let Next::Wake = self.hand_over(&mut state, false).await? {
++            // `run` takes over.
++            self.waits.notify_one();
++        }
++        Ok(())
++    }
++
++    /// Hands over what waited, as the network takes it.
++    pub(crate) async fn run(&self) {
++        if !self.bounded() {
++            return;
++        }
++        let mut waits = false;
++        loop {
++            if waits {
++                let _ = runtime::timeout(LOOK_AGAIN, self.wake.notified()).await;
++            } else {
++                self.waits.notified().await;
++                waits = true;
++                continue;
++            }
++            let next = self.hand_over(&mut *self.state.lock().await, true).await;
++            match next {
++                Ok(next) => waits = matches!(next, Next::Wake),
++                // The connection is over: its frames' senders see it too.
++                Err(err) => {
++                    info!("Picture queue ended: {err}");
++                    return;
++                }
++            }
++        }
++    }
++
++    /// `woken`: by what was waited for, not by a new frame.
++    async fn hand_over(
++        &self,
++        state: &mut State,
++        mut woken: bool,
++    ) -> Result<Next, SendDatagramError> {
++        let Some(flow) = self.conn.flow() else {
++            return Ok(Next::Frame);
++        };
++        let mut begun: Option<FrameInfo> = None;
++        loop {
++            if state.queue.is_empty() {
++                state.gate.used(false);
++                return Ok(Next::Frame);
++            }
++            let queued = self.conn.datagrams_queued();
++            let gate = state.gate.room(queued, flow.burst(Instant::now().into(), queued), woken, || flow.give_way());
++            woken = false;
++            let mut room = match gate {
++                Room::Bytes(room) => room as i64,
++                Room::AfterSent(bytes) => {
++                    flow.wake_after(bytes);
++                    // It may have left before it was asked for.
++                    if self.conn.datagrams_queued() == 0 {
++                        continue;
++                    }
++                    return Ok(Next::Wake);
++                }
++                Room::AfterAck => {
++                    flow.wake_on_ack();
++                    return Ok(Next::Wake);
++                }
++            };
++            while room > 0
++                && let Some(Popped { datagram, begins, skip }) = state.queue.pop(self.now())
++            {
++                if let Some(skip) = skip {
++                    let _ = self.skips.send(skip);
++                }
++                if let Some(info) = begins {
++                    // Only what leaves is known to the feedback channel: a
++                    // frame skipped is not repaired twice.
++                    self.transport.sent_frame(info.endpoint, info.seq, info.pts, info.is_key);
++                    begun = Some(info);
++                }
++                let size = datagram.len();
++                room -= size as i64;
++                if let Err(err) =
++                    KyChannelSend::send_datagram_(&self.conn, &self.transport, datagram).await
++                {
++                    // The path takes smaller datagrams than when the frame was
++                    // cut: quinn drops such ones from its own queue too.
++                    let fits = self.conn.max_datagram_size().is_none_or(|max| max >= size);
++                    let Some(info) = begun.or_else(|| state.queue.begun()).filter(|_| !fits) else {
++                        return Err(err);
++                    };
++                    warn!("Datagrams of {size} bytes no longer pass: frame sent again");
++                    let skip = state.queue.abandon(self.now(), info);
++                    let _ = self.skips.send(skip);
++                }
++            }
++            state.gate.used(!state.queue.is_empty());
++        }
++    }
++
++    fn now(&self) -> Duration {
++        Instant::now().saturating_duration_since(self.start)
++    }
++}
++
++/// The pictures of one stream (the reliable transport): frames written one
++/// after the other, as the path takes them. A frame begun is finished; the ones
++/// that wait can still be skipped, which the viewer reads as an encoder that
++/// skipped them.
++pub(crate) struct StreamPicture {
++    shared: KyArc<StreamShared>,
++}
++
++/// Dropped (the display's stream stops, not always the connection): the frame
++/// begun is finished, for the viewer to read the end of the stream after a
++/// whole frame, not an error in the middle of one.
++impl Drop for StreamPicture {
++    fn drop(&mut self) {
++        self.shared.closed.store(true, Ordering::Relaxed);
++        self.shared.waits.notify_one();
++        self.shared.pictures.acks.notify_waiters();
++    }
++}
++
++/// Longest it takes to finish it: a path that no longer answers is not waited for.
++const LAST_FRAME: Duration = Duration::from_secs(1);
++
++struct StreamShared {
++    pictures: KyArc<Pictures>,
++    state: Mutex<StreamState>,
++    waits: Notify,
++    closed: AtomicBool,
++}
++
++struct StreamState {
++    queue: PictureQueue,
++    send: SendStream,
++    /// What is left of the piece being written.
++    piece: Bytes,
++    failed: Option<String>,
++}
++
++/// Frames are written by pieces: what waits is known to that extent.
++const PIECE: usize = 16 << 10;
++
++impl StreamPicture {
++    pub(crate) fn start(pictures: KyArc<Pictures>, send: SendStream) -> Self {
++        let shared = KyArc::new(StreamShared {
++            pictures,
++            state: Mutex::new(StreamState {
++                queue: PictureQueue::new(LIMIT),
++                send,
++                piece: Bytes::new(),
++                failed: None,
++            }),
++            waits: Notify::new(),
++            closed: AtomicBool::new(false),
++        });
++        let task = shared.clone();
++        runtime::spawn(async move { task.run().await });
++        Self { shared }
++    }
++
++    /// Something else than a frame (codec, parameter sets), in its place.
++    pub(crate) async fn send_fixed(&self, endpoint: u16, data: Bytes) -> Result<(), String> {
++        let info = FrameInfo { endpoint, seq: 0, pts: 0, is_key: false, needs: Needs::Nothing };
++        let mut state = self.shared.state.lock().await;
++        state.queue.push_fixed(self.shared.pictures.now(), info, data);
++        self.shared.write(&mut state).await
++    }
++
++    /// `data`: the frame as the viewer reads it, asked for once it is known to
++    /// leave.
++    pub(crate) async fn send(
++        &self,
++        info: FrameInfo,
++        marked: bool,
++        size: usize,
++        data: impl FnOnce() -> Bytes,
++    ) -> Result<(), String> {
++        let pictures = &self.shared.pictures;
++        let mut state = self.shared.state.lock().await;
++        let admission = pictures.admit_in(&mut state.queue, info, marked);
++        pictures.offer(size, admission.alone).await;
++        if admission.send {
++            let mut data = data();
++            let mut pieces = VecDeque::with_capacity(data.len().div_ceil(PIECE));
++            while !data.is_empty() {
++                pieces.push_back(data.split_to(data.len().min(PIECE)));
++            }
++            state.queue.push(pictures.now(), info, pieces);
++        }
++        self.shared.write(&mut state).await
++    }
++}
++
++impl StreamShared {
++    async fn run(&self) {
++        let mut closed: Option<Instant> = None;
++        while closed.is_none() {
++            self.waits.notified().await;
++            loop {
++                if closed.is_none() && self.closed.load(Ordering::Relaxed) {
++                    closed = Some(Instant::now());
++                    self.state.lock().await.queue.finish();
++                }
++                if closed.is_some_and(|t| t.elapsed() > LAST_FRAME) {
++                    return;
++                }
++                // Made before the look, not to miss what comes meanwhile.
++                let ack = self.pictures.acks.notified();
++                let mut state = self.state.lock().await;
++                match self.write_now(&mut state).await {
++                    Ok(true) => {}
++                    Ok(false) => break,
++                    Err(err) => {
++                        state.failed = Some(err);
++                        return;
++                    }
++                }
++                drop(state);
++                let _ = runtime::timeout(LOOK_AGAIN, ack).await;
++            }
++        }
++    }
++
++    async fn write(&self, state: &mut StreamState) -> Result<(), String> {
++        if let Some(err) = &state.failed {
++            return Err(err.clone());
++        }
++        if self.write_now(state).await? {
++            self.waits.notify_one();
++        }
++        Ok(())
++    }
++
++    /// Writes what the path takes now. True if some is left.
++    async fn write_now(&self, state: &mut StreamState) -> Result<bool, String> {
++        loop {
++            if state.piece.is_empty() {
++                let Some(popped) = state.queue.pop(self.pictures.now()) else {
++                    return Ok(false);
++                };
++                if let Some(skip) = popped.skip {
++                    let _ = self.pictures.skips.send(skip);
++                }
++                state.piece = popped.datagram;
++            }
++            if let Some(flow) = self.pictures.conn.flow() {
++                flow.wake_on_ack();
++            }
++            let StreamState { send, piece, .. } = &mut *state;
++            match self.pictures.conn.write_soon(send, piece).await {
++                Ok(0) => return Ok(true),
++                Ok(written) => piece.advance(written),
++                Err(err) => return Err(err.to_string()),
++            }
++        }
++    }
++}
+diff --git a/kyproto/src/feedback/mod.rs b/kyproto/src/feedback/mod.rs
+--- a/kyproto/src/feedback/mod.rs
++++ b/kyproto/src/feedback/mod.rs
+@@ -150,6 +150,9 @@
+     // Station side.
+     numbering: AtomicBool,
+     next_seq: AtomicU32,
++    /// KyberNow (0101): numbers left out for frames skipped, that the viewer
++    /// will report as lost.
++    left_out: AtomicU32,
+     repair: KyMutex<RepairPolicy>,
+     audio_redundancy: AtomicBool,
+     source_bytes: AtomicU64,
+@@ -167,6 +170,7 @@
+         Self {
+             numbering: AtomicBool::new(false),
+             next_seq: AtomicU32::new(0),
++            left_out: AtomicU32::new(0),
+             repair: KyMutex::new(RepairPolicy::legacy()),
+             audio_redundancy: AtomicBool::new(false),
+             source_bytes: AtomicU64::new(0),
+@@ -191,6 +195,31 @@
+         self.next_seq.fetch_add(1, Ordering::Relaxed)
+     }
+ 
++    /// KyberNow (0101): datagrams numbered so far.
++    pub(crate) fn numbered(&self) -> u32 {
++        self.next_seq.load(Ordering::Relaxed)
++    }
++
++    /// KyberNow (0101): `count` numbers never sent, for frames skipped: the
++    /// viewer's automatic bitrate sees a loss, and lowers the bitrate.
++    pub(crate) fn leave_out(&self, count: u32) {
++        if self.numbering() {
++            self.left_out.fetch_add(count, Ordering::Relaxed);
++            self.next_seq.fetch_add(count, Ordering::Relaxed);
++        }
++    }
++
++    /// KyberNow (0101): what the network lost, of what the viewer reports
++    /// lost: the repair must not grow for what was never sent.
++    fn really_lost(&self, reported: u32) -> u32 {
++        let mut lost = reported;
++        let _ = self.left_out.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
++            lost = reported.saturating_sub(left);
++            Some(left.saturating_sub(reported))
++        });
++        lost
++    }
++
+     pub(crate) fn arrived(&self, raw: u32) {
+         self.arrivals.lock().arrived(raw, Instant::now());
+     }
+@@ -468,7 +497,10 @@
+                         st.last_n = Some(report.n);
+                         st.first_report.get_or_insert(now);
+                         st.last_report = Some(now);
+-                        st.window.push(now, report.expected_i, report.lost_i);
++                        // KyberNow (0101)
++                        let lost = transport.really_lost(report.lost_i);
++                        let expected = report.expected_i - (report.lost_i - lost).min(report.expected_i);
++                        st.window.push(now, expected, lost);
+                         for loss in &report.losses {
+                             if st.new_loss(loss.id) {
+                                 st.lost_frames += u64::from(loss.count);
+@@ -739,6 +771,23 @@
+     }
+ 
+     #[test]
++    fn numbers_left_out_are_not_losses_to_repair() {
++        let t = Transport::default();
++        t.leave_out(5);
++        assert_eq!((t.numbered(), t.really_lost(3)), (0, 3), "no feedback channel, no numbers");
++        t.numbering.store(true, Ordering::Relaxed);
++        for _ in 0..100 {
++            t.next_seq();
++        }
++        t.leave_out(5);
++        assert_eq!(t.next_seq(), 105, "the viewer misses 100 to 104");
++        // Reported in two times, with two real losses.
++        assert_eq!(t.really_lost(4), 0);
++        assert_eq!(t.really_lost(3), 2);
++        assert_eq!(t.really_lost(1), 1);
++    }
++
++    #[test]
+     fn losses_out_of_order_are_all_handled_once() {
+         let mut st = host_state();
+         // Lost(3) lost: the report repeats [3, 4] after Lost(4).
+diff --git a/kyproto/src/feedback/loopback.rs b/kyproto/src/feedback/loopback.rs
+--- a/kyproto/src/feedback/loopback.rs
++++ b/kyproto/src/feedback/loopback.rs
+@@ -60,10 +60,13 @@
+ }
+ 
+ fn stream() -> (SendStream, RecvStream) {
+-    let (a, b) = tokio::io::duplex(1 << 20);
++    let (a, b) = tokio::io::duplex(STREAM);
+     (SendStream::new(Writer(a)), RecvStream::new(Reader(b)))
+ }
+ 
++/// What a stream holds between the two sides.
++const STREAM: usize = 1 << 20;
++
+ /// One side of the in-memory connection. Datagrams this side sends are
+ /// dropped when `drop(n)` says so (n: their rank, from 0).
+ #[derive(Debug)]
+@@ -196,11 +199,17 @@
+     let (mut audio_out, audio_in) = (audio_out.unwrap(), audio_in.unwrap());
+     let (mut video_out, video_in) = (video_out.unwrap(), video_in.unwrap());
+ 
+-    let count = |mut r: kymux_types::ProtocolRecv<AVPacket>| {
++    // KyberNow (0101): until the last one, not until 300 ms of silence, which
++    // a busy computer takes between two frames.
++    let count = |mut r: kymux_types::ProtocolRecv<AVPacket>, last: u64| {
+         tokio::spawn(async move {
+             let mut got = Received { media: 0, holes: 0 };
+-            while let Ok(Ok(Some(p))) = tokio::time::timeout(Duration::from_millis(300), r.recv()).await {
++            while let Ok(Ok(Some(p))) = tokio::time::timeout(Duration::from_secs(5), r.recv()).await {
+                 match p {
++                    AVPacket::Media(p) if p.header.pts == last => {
++                        got.media += 1;
++                        break;
++                    }
+                     AVPacket::Media(_) => got.media += 1,
+                     AVPacket::Hole(_) => got.holes += 1,
+                     AVPacket::Codec(_) => {}
+@@ -209,8 +218,8 @@
+             got
+         })
+     };
+-    let audio_count = count(audio_in);
+-    let video_count = count(video_in);
++    let audio_count = count(audio_in, 599 * 10_000);
++    let video_count = count(video_in, 596 * 10_000);
+ 
+     // Codec and config packets go over streams: let them arrive before the
+     // datagrams that need them, as on a real network.
+@@ -235,7 +244,8 @@
+ #[tokio::test]
+ async fn the_channel_measures_the_losses_and_the_sound_survives_them() {
+     let (audio, video, host, client) = run(20, true, true).await;
+-    assert_eq!((audio.media, audio.holes), (601, 0), "each lost datagram comes back with the next");
++    // The very last one has no next to bring it back.
++    assert!(matches!((audio.media, audio.holes), (600..=601, 0)), "each lost datagram comes back with the next");
+     assert_eq!((video.media, video.holes), (151, 0), "150 frames and the config packet");
+     let host = host.unwrap();
+     let report = host.last_report.unwrap();
+@@ -292,4 +302,116 @@
+     }
+     let media_n = counter.await.unwrap();
+     assert!(media_n < 201 && media_n >= 186, "{media_n}");
++}
++
++/// KyberNow (0101): the Station's reliable transport over a stream the viewer
++/// does not read for a while, with the viewer's own reader (unchanged).
++async fn reliable() -> (Connection, Connection, kymux_types::ProtocolSend<AVPacket>, kymux_types::ProtocolRecv<AVPacket>) {
++    let (a, b) = pair(0);
++    let a = a.with_flow(std::sync::Arc::new(kynet::flow::Flow::default()));
++    let (station, viewer) = tokio::join!(Connection::accept(a), Connection::connect(b));
++    let (station, viewer) = (station.unwrap(), viewer.unwrap());
++    let (id, out) = station.register_video_endpoint(VideoProtocol::Reliable).await.unwrap();
++    let inp = viewer.connect_video_endpoint(id, VideoProtocol::Reliable).unwrap();
++    let (out, inp) = tokio::join!(out.ready(), inp.ready());
++    (station, viewer, out.unwrap(), inp.unwrap())
++}
++
++/// The pts of a frame received whole.
++fn whole(packet: AVPacket) -> Option<u64> {
++    let AVPacket::Media(packet) = packet else { return None };
++    if packet.header.is_config {
++        return None;
++    }
++    let pts = packet.header.pts;
++    assert!(packet.payload.iter().all(|&b| b == (pts % 251) as u8), "frame {pts} damaged");
++    Some(pts)
++}
++
++#[tokio::test]
++async fn a_stream_that_is_not_read_skips_whole_frames() {
++    let (station, _viewer, mut out, mut inp) = reliable().await;
++    let mut skips = station.picture_skips();
++    out.send(codec(0)).await.unwrap();
++    out.send(config()).await.unwrap();
++    // 100 KB per image, 1 MiB held by the stream: full after ten.
++    let mut last_key = 0;
++    for pts in 0..60 {
++        let key = pts == 0 || skips.try_recv().is_ok();
++        if key {
++            last_key = pts;
++        }
++        tokio::time::timeout(Duration::from_millis(500), out.send(media(pts, key, 100_000)))
++            .await
++            .expect("the encoder is never held back")
++            .unwrap();
++        tokio::time::sleep(Duration::from_millis(10)).await;
++    }
++    assert!(last_key > 0, "frames were skipped, and the repair came");
++    let mut got = vec![];
++    while let Ok(Ok(Some(packet))) = tokio::time::timeout(Duration::from_millis(300), inp.recv()).await {
++        got.extend(whole(packet));
++    }
++    assert!((12..40).contains(&got.len()), "{got:?}");
++    assert!(got.windows(2).all(|w| w[0] < w[1]), "in order: {got:?}");
++    assert!(got.contains(&last_key), "the repair is not skipped: {last_key} in {got:?}");
+ }
++
++#[tokio::test]
++async fn a_stream_that_stops_ends_after_a_whole_frame() {
++    let (_station, _viewer, mut out, mut inp) = reliable().await;
++    out.send(codec(0)).await.unwrap();
++    for pts in 0..20 {
++        out.send(media(pts, pts == 0, 150_000)).await.unwrap();
++    }
++    drop(out);
++    let mut got = vec![];
++    loop {
++        match tokio::time::timeout(Duration::from_secs(2), inp.recv()).await.expect("the end comes") {
++            Ok(Some(packet)) => got.extend(whole(packet)),
++            Ok(None) => break,
++            Err(err) => panic!("cut in the middle of a frame: {err}"),
++        }
++    }
++    assert!((6..20).contains(&got.len()), "what had begun, not the rest: {got:?}");
++}
++
++/// KyberNow (0101): groups of pictures, whatever the other side writes.
++#[tokio::test]
++async fn a_group_of_pictures_never_stops_the_program() {
++    use tokio::io::AsyncWriteExt;
++    let (a, b) = pair(0);
++    let raw = a.clone();
++    let (station, viewer) = tokio::join!(Connection::accept(a), Connection::connect(b));
++    let (station, viewer) = (station.unwrap(), viewer.unwrap());
++    let (id, out) = station.register_video_endpoint(VideoProtocol::GopStream).await.unwrap();
++    let inp = viewer.connect_video_endpoint(id, VideoProtocol::GopStream).unwrap();
++    let (out, inp) = tokio::join!(out.ready(), inp.ready());
++    let (mut out, mut inp) = (out.unwrap(), inp.unwrap());
++    let mut next = async || {
++        tokio::time::timeout(Duration::from_secs(2), inp.recv()).await.expect("a packet").unwrap().unwrap()
++    };
++
++    // A keyframe before its headers waits for the next one; so does a hole.
++    out.send(media(1, true, 50)).await.unwrap();
++    out.send(codec(0)).await.unwrap();
++    out.send(media(2, true, 50)).await.unwrap();
++    out.send(AVPacket::Hole(HolePacket { header: HolePacketHeader { missing_audio_samples: 480 } })).await.unwrap();
++    out.send(config()).await.unwrap();
++    out.send(media(3, true, 50)).await.unwrap();
++    out.send(media(4, false, 50)).await.unwrap();
++    assert!(matches!(next().await, AVPacket::Codec(_)));
++    assert!(matches!(next().await, AVPacket::Media(p) if p.header.is_config));
++    assert_eq!((whole(next().await), whole(next().await)), (Some(3), Some(4)));
++
++    // A newer group, written by hand: a hole, then a frame.
++    let mut stream = raw.open_uni().await.unwrap();
++    let mut bytes = id.to_be_bytes().to_vec();
++    bytes.extend([0, 0, 0, 9, 0, 0, 0, 1, 0, 0, 0, 1]);
++    bytes.extend([0, 0, 0, 0, 0, 0, 1, 0xe0, 0, 0, 0, 0]);
++    let AVPacket::Media(frame) = media(5, true, 20) else { unreachable!() };
++    bytes.extend(frame.header.serialize());
++    bytes.extend(&frame.payload[..]);
++    stream.write_all(&bytes).await.unwrap();
++    assert_eq!(whole(next().await), Some(5));
++}
+diff --git a/kyproto/src/protocol/mod.rs b/kyproto/src/protocol/mod.rs
+--- a/kyproto/src/protocol/mod.rs
++++ b/kyproto/src/protocol/mod.rs
+@@ -51,6 +51,14 @@
+     protocol_stats: &KyArc<KyMutex<ProtocolStats>>,
+ ) -> Result<ProtocolSend<AVPacket>, ProtocolError> {
+     let protocol = match video_protocol {
++        // KyberNow (0101)
++        VideoProtocol::Reliable if ky_channel.pictures().bounded() => ProtocolSend::new(
++            driver::av::video_reliable::VideoReliableProtocolSendDriver::start(
++                ky_channel,
++                protocol_stats,
++            )
++            .await?,
++        ),
+         VideoProtocol::Reliable => ProtocolSend::new(
+             driver::av::reliable::ReliableProtocolSendDriver::start(ky_channel, protocol_stats)
+                 .await?,
+diff --git a/kyproto/src/protocol/driver/av/mod.rs b/kyproto/src/protocol/driver/av/mod.rs
+--- a/kyproto/src/protocol/driver/av/mod.rs
++++ b/kyproto/src/protocol/driver/av/mod.rs
+@@ -22,5 +22,6 @@
+ pub(crate) mod audio_unreliable_fec;
+ pub(crate) mod reliable;
+ pub(crate) mod video_gopstream;
++pub(crate) mod video_reliable;
+ pub(crate) mod video_unreliable;
+ pub(crate) mod video_unreliable_fec;
+diff --git a/kyproto/src/protocol/driver/av/video_gopstream.rs b/kyproto/src/protocol/driver/av/video_gopstream.rs
+--- a/kyproto/src/protocol/driver/av/video_gopstream.rs
++++ b/kyproto/src/protocol/driver/av/video_gopstream.rs
+@@ -140,7 +140,16 @@
+                     self.config_gen += 1;
+                     self.config_packet = Some(packet);
+                 } else {
+-                    if packet.header.is_key {
++                    // KyberNow (0101): a keyframe before its headers cannot be
++                    // read; it waits for the next one.
++                    let headers = self.codec_packet.as_ref().zip(self.config_packet.as_ref());
++                    if packet.header.is_key && headers.is_none() {
++                        warn!("Keyframe before its headers: not sent");
++                        return Ok(());
++                    }
++                    if packet.header.is_key
++                        && let Some((codec_packet, config_packet)) = headers
++                    {
+                         // Start a new stream
+                         let mut new_stream = self
+                             .ky_channel
+@@ -162,9 +171,6 @@
+ 
+                         self.gop_id += 1;
+ 
+-                        let codec_packet = &self.codec_packet.as_ref().unwrap();
+-                        let config_packet = &self.config_packet.as_ref().unwrap();
+-
+                         buf.extend_from_slice(&codec_packet.header.serialize());
+                         buf.extend_from_slice(&config_packet.header.serialize());
+                         buf.extend_from_slice(&config_packet.payload);
+@@ -199,7 +205,8 @@
+                     }
+                 }
+             }
+-            AVPacket::Hole(_) => panic!("Unexpected input hole packet"),
++            // KyberNow (0101): only the sound has holes.
++            AVPacket::Hole(_) => {}
+         }
+         Ok(())
+     }
+@@ -373,8 +380,8 @@
+                     }
+                 }
+                 RecvMsg::NewPacket { packet, gop_id } => {
+-                    let gop = self.gop.as_ref().unwrap();
+-                    if gop_id == gop.id {
++                    // KyberNow (0101): only the packets of the current stream.
++                    if let Some(gop) = self.gop.as_ref().filter(|gop| gop.id == gop_id) {
+                         match packet {
+                             AVPacket::Codec(_) => {
+                                 if gop.codec_gen == self.last_codec_gen {
+@@ -394,7 +401,9 @@
+                                     self.last_config_gen = gop.config_gen;
+                                 }
+                             }
+-                            AVPacket::Hole(_) => panic!("Unexpected input hole packet"),
++                            // KyberNow (0101): the other side may write
++                            // anything; a picture has no hole.
++                            AVPacket::Hole(_) => continue,
+                         }
+ 
+                         return Ok(Some(packet));
+diff --git a/kyproto/src/protocol/driver/av/video_reliable.rs b/kyproto/src/protocol/driver/av/video_reliable.rs
+new file mode 100644
+--- /dev/null
++++ b/kyproto/src/protocol/driver/av/video_reliable.rs
+@@ -0,0 +1,88 @@
++// Project Kyber: video_reliable.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0101): the Station's end of the reliable transport for pictures
++//! (`reliable.rs` is the viewer's, unchanged: the same packets, in order, on one
++//! stream). What the path does not take yet waits in a queue bounded in time
++//! rather than in the stream, where nothing can be skipped any more.
++
++use crate::ProtocolStats;
++use crate::picture_queue::{FrameInfo, Needs};
++use crate::pictures::StreamPicture;
++use crate::protocol::{ProtocolError, ProtocolSendDriver};
++use crate::router::KyChannel;
++
++use async_trait::async_trait;
++use bytes::{BufMut, Bytes, BytesMut};
++use kymux_types::av::*;
++use kymux_util::*;
++
++pub(crate) struct VideoReliableProtocolSendDriver {
++    // Keeps the channel open; see KyChannelDropper.
++    ky_channel: KyChannel,
++    picture: StreamPicture,
++}
++
++impl VideoReliableProtocolSendDriver {
++    pub(crate) async fn start(
++        ky_channel: KyChannel,
++        _protocol_stats: &KyArc<KyMutex<ProtocolStats>>,
++    ) -> Result<Self, ProtocolError> {
++        let send = ky_channel.open_uni().await.map_err(ProtocolError::new)?;
++        let picture = StreamPicture::start(ky_channel.pictures().clone(), send);
++        Ok(Self { ky_channel, picture })
++    }
++}
++
++fn media(packet: &MediaPacket) -> Bytes {
++    let header = packet.header.serialize();
++    let mut data = BytesMut::with_capacity(header.len() + packet.payload.len());
++    data.put(&header[..]);
++    data.put(&packet.payload[..]);
++    data.freeze()
++}
++
++#[cfg_attr(target_family = "wasm", async_trait(?Send))]
++#[cfg_attr(not(target_family = "wasm"), async_trait)]
++impl ProtocolSendDriver for VideoReliableProtocolSendDriver {
++    type Packet = AVPacket;
++
++    async fn send(&mut self, packet: AVPacket) -> Result<(), ProtocolError> {
++        let endpoint = self.ky_channel.endpoint_id();
++        let sent = match packet {
++            AVPacket::Codec(packet) => {
++                let data = Bytes::copy_from_slice(&packet.header.serialize());
++                self.picture.send_fixed(endpoint, data).await
++            }
++            AVPacket::Media(packet) if packet.header.is_config => {
++                self.picture.send_fixed(endpoint, media(&packet)).await
++            }
++            AVPacket::Media(packet) => {
++                let is_key = packet.header.is_key;
++                let (needs, marked) = Needs::of(is_key, &packet.payload);
++                let info = FrameInfo { endpoint, seq: 0, pts: packet.header.pts, is_key, needs };
++                self.picture.send(info, marked, packet.payload.len(), || media(&packet)).await
++            }
++            // Only the sound has holes.
++            AVPacket::Hole(_) => Ok(()),
++        };
++        sent.map_err(ProtocolError)
++    }
++}
+diff --git a/kyproto/src/protocol/driver/av/video_unreliable.rs b/kyproto/src/protocol/driver/av/video_unreliable.rs
+--- a/kyproto/src/protocol/driver/av/video_unreliable.rs
++++ b/kyproto/src/protocol/driver/av/video_unreliable.rs
+@@ -243,6 +243,7 @@
+ //! intra-refresh strategy or if we send keyframes often.
+ 
+ use crate::ProtocolStats;
++use crate::picture_queue::{FrameInfo, Needs};
+ use crate::protocol::driver;
+ use crate::protocol::driver::util::seq::Sequencer;
+ use crate::protocol::{ProtocolError, ProtocolRecvDriver, ProtocolSendDriver};
+@@ -294,7 +295,8 @@
+         })
+     }
+ 
+-    async fn send_datagrams(&mut self, packet: MediaPacket) -> Result<(), ProtocolError> {
++    /// False if the frame was not sent: its number is still free.
++    async fn send_datagrams(&mut self, packet: MediaPacket) -> Result<bool, ProtocolError> {
+         let max_datagram_size = self
+             .ky_channel
+             .max_datagram_size()
+@@ -303,6 +305,25 @@
+ 
+         let header = packet.header.serialize();
+         let kypacket_size = header.len() + packet.payload.len();
++
++        // KyberNow (0101): a frame that depends on one skipped is not sent
++        // (nor cut in datagrams, nor numbered).
++        let (needs, marked) = Needs::of(packet.header.is_key, &packet.payload);
++        let mut info = FrameInfo {
++            endpoint: self.ky_channel.endpoint_id(),
++            seq: self.kypacket_seq,
++            pts: packet.header.pts,
++            is_key: packet.header.is_key,
++            needs,
++        };
++        let pictures = self.ky_channel.pictures().clone();
++        let admission = pictures.admit(info, marked).await;
++        self.kypacket_seq = admission.seq;
++        info.seq = admission.seq;
++        pictures.offer(kypacket_size, admission.alone).await;
++        if !admission.send {
++            return Ok(false);
++        }
+ 
+         // TODO avoid a payload copy
+         let mut data = BytesMut::with_capacity(kypacket_size);
+@@ -311,6 +332,7 @@
+ 
+         let mut offset = 0;
+         let mut datagram_number = 0;
++        let mut datagrams = VecDeque::new();
+         while offset < data.len() {
+             let payload_size = std::cmp::min(
+                 max_datagram_size - DATAGRAM_HEADER_SIZE,
+@@ -333,16 +355,14 @@
+ 
+             debug!("send datagram {kypacket_seq}:{datagram_number} (group={group_seq:?})");
+ 
+-            self.ky_channel
+-                .send_datagram(buf.freeze())
+-                .await
+-                .map_err(ProtocolError::new)?;
++            datagrams.push_back(buf.freeze());
+ 
+             offset += payload_size;
+             datagram_number += 1;
+         }
+ 
+-        Ok(())
++        pictures.send(info, datagrams).await.map_err(ProtocolError::new)?;
++        Ok(true)
+     }
+ }
+ 
+@@ -386,8 +406,8 @@
+                         .await
+                         .map_err(ProtocolError::new)?;
+                     self.stream.flush().await.map_err(ProtocolError::new)?;
+-                } else {
+-                    self.send_datagrams(packet).await?;
++                } else if !self.send_datagrams(packet).await? {
++                    return Ok(());
+                 }
+ 
+                 self.kypacket_seq = self.kypacket_seq.wrapping_add(1);
+diff --git a/kyproto/src/protocol/driver/av/video_unreliable_fec.rs b/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
+--- a/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
++++ b/kyproto/src/protocol/driver/av/video_unreliable_fec.rs
+@@ -265,6 +265,7 @@
+ //! intra-refresh strategy or if we send keyframes often.
+ 
+ use crate::ProtocolStats;
++use crate::picture_queue::{FrameInfo, Needs};
+ use crate::protocol::driver;
+ use crate::protocol::driver::util::seq::Sequencer;
+ use crate::protocol::{ProtocolError, ProtocolRecvDriver, ProtocolSendDriver};
+@@ -316,7 +317,8 @@
+         })
+     }
+ 
+-    async fn send_datagrams(&mut self, packet: MediaPacket) -> Result<(), ProtocolError> {
++    /// False if the frame was not sent: its number is still free.
++    async fn send_datagrams(&mut self, packet: MediaPacket) -> Result<bool, ProtocolError> {
+         let max_datagram_size = self
+             .ky_channel
+             .max_datagram_size()
+@@ -329,6 +331,25 @@
+         let header = packet.header.serialize();
+         let kypacket_size = header.len() + packet.payload.len();
+ 
++        // KyberNow (0101): a frame that depends on one skipped is not sent
++        // (nor cut in datagrams, nor numbered).
++        let (needs, marked) = Needs::of(packet.header.is_key, &packet.payload);
++        let mut info = FrameInfo {
++            endpoint: self.ky_channel.endpoint_id(),
++            seq: self.kypacket_seq,
++            pts: packet.header.pts,
++            is_key: packet.header.is_key,
++            needs,
++        };
++        let pictures = self.ky_channel.pictures().clone();
++        let admission = pictures.admit(info, marked).await;
++        self.kypacket_seq = admission.seq;
++        info.seq = admission.seq;
++        if !admission.send {
++            pictures.offer(kypacket_size, admission.alone).await;
++            return Ok(false);
++        }
++
+         // TODO avoid a payload copy
+         let mut data = BytesMut::with_capacity(kypacket_size);
+         data.put(&header[..]);
+@@ -345,15 +366,10 @@
+         let transport = self.ky_channel.transport().clone();
+         let repair_symbols = transport.repair_symbols(source_symbols);
+         transport.count_repair(kypacket_size, repair_symbols as usize * symbol_size);
+-        transport.sent_frame(
+-            self.ky_channel.endpoint_id(),
+-            self.kypacket_seq,
+-            packet.header.pts,
+-            packet.header.is_key,
+-        );
+ 
+         let oti = oti.serialize();
+ 
++        let mut datagrams = VecDeque::with_capacity(source_symbols + repair_symbols as usize);
+         for encoded_packet in encoder.get_encoded_packets(repair_symbols).into_iter() {
+             let kypacket_seq = self.kypacket_seq;
+             let group_seq = self.group_seq;
+@@ -369,13 +385,12 @@
+ 
+             debug!("send datagram {kypacket_seq:?}:{payload_id:?} (group={group_seq:?})");
+ 
+-            self.ky_channel
+-                .send_datagram(buf.freeze())
+-                .await
+-                .map_err(ProtocolError::new)?;
++            datagrams.push_back(buf.freeze());
+         }
+ 
+-        Ok(())
++        pictures.offer(datagrams.iter().map(Bytes::len).sum(), admission.alone).await;
++        pictures.send(info, datagrams).await.map_err(ProtocolError::new)?;
++        Ok(true)
+     }
+ }
+ 
+@@ -419,8 +434,8 @@
+                         .await
+                         .map_err(ProtocolError::new)?;
+                     self.stream.flush().await.map_err(ProtocolError::new)?;
+-                } else {
+-                    self.send_datagrams(packet).await?;
++                } else if !self.send_datagrams(packet).await? {
++                    return Ok(());
+                 }
+ 
+                 self.kypacket_seq = self.kypacket_seq.wrapping_add(1);
