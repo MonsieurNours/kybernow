@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.ui
 
+import fr.leslignesclaires.kybernow.ui.connection.Connecting
+import fr.leslignesclaires.kybernow.ui.connection.ConnectionScreen
+import fr.leslignesclaires.kybernow.ui.cristal.Form
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -193,8 +196,64 @@ class StartRemoteTest {
         assertEquals("Continuer", at())
         press(Key.DirectionCenter)
         assertEquals("Continuer sans compte", at())
+        fr.leslignesclaires.kybernow.afterHold()
         press(Key.DirectionCenter)
         assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
+    /** Un ordinateur apparaît pendant qu'on lit : le focus reste où il était, et OK ne lui envoie pas le code. */
+    @Test
+    fun un_ordinateur_qui_apparait_ne_prend_pas_le_focus() {
+        val seen = mutableStateOf(emptyList<Announced>())
+        val done = mutableListOf<String>()
+        page { WelcomePages(null, WelcomeUi(2, seen.value), WelcomeActions(join = { done += "code" }, addAnnounced = { done += it.name })) }
+        assertTrue(at(), at().startsWith("Un ami vous a donné un code"))
+        val salon = found[0]
+        for (list in listOf(listOf(salon), listOf(Announced("b", "Atelier", "192.168.1.31", 47990, "sha256:bb"), salon))) {
+            seen.value = list
+            rule.waitForIdle()
+            assertTrue("${list.size} : ${at()}", at().startsWith("Un ami vous a donné un code"))
+        }
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("code"), done)
+        // Sur un ordinateur : un autre qui se range devant ne le remplace pas sous le focus.
+        repeat(3) { if (!at().startsWith("PC du salon")) press(Key.DirectionUp) }
+        assertTrue(at(), at().startsWith("PC du salon"))
+        seen.value = listOf(Announced("a", "Acier", "192.168.1.32", 47990, "sha256:cc")) + seen.value
+        rule.waitForIdle()
+        assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
+    /** « Se connecter » appuyé deux fois : le second OK n'annule pas la connexion qui commence. */
+    @Test
+    fun un_double_ok_n_annule_pas_la_connexion() {
+        var stops = 0
+        var open by mutableStateOf(false)
+        page { if (open) ConnectionScreen(Connecting("PC du salon", null), Form.Tv, { stops++ }) }
+        open = true
+        rule.waitForIdle()
+        assertEquals("Annuler", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, stops)
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(1, stops)
+    }
+
+    /** Deux OK de suite : le second ne répond pas à la page qui vient d'arriver, jamais lue. */
+    @Test
+    fun un_double_ok_n_accepte_pas_l_empreinte() {
+        var step by mutableStateOf(0)
+        var same = 0
+        page { if (step == 0) WelcomePages(null, WelcomeUi(0, found), WelcomeActions(next = { step = 1 })) else CheckPage(null, "PC du salon", "7F3A 09C2 E41B 5D60", { same++ }, {}, {}) }
+        press(Key.DirectionCenter)
+        assertEquals("Ce sont les mêmes", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, same)
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(1, same)
     }
 
     @Test
@@ -215,7 +274,7 @@ class StartRemoteTest {
             KnTheme(FormFactor.TV, motion = false) { AppFrame(FormFactor.TV, Appearance.DARK) { content() } }
         }
         rule.waitForIdle()
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        fr.leslignesclaires.kybernow.afterHold()
     }
     private fun at() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { name(it) }
     private fun press(k: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }
