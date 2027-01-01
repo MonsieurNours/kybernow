@@ -561,7 +561,10 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         let needed = phase != .streaming || !revealed || barVisible || pinned || notice != nil || shortcuts != nil
         hideChrome?.cancel()
         hideChrome = nil
-        if needed {
+        if leavingPicture {
+            // La fenêtre sort du plein écran : l'image seule, sans SwiftUI par-dessus.
+            chrome?.isHidden = true
+        } else if needed {
             chrome?.isHidden = false
         } else if chrome?.isHidden == false {
             // Le temps que la barre s'en aille.
@@ -623,6 +626,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     private var fullScreenDue = false
     /// Le passage en plein écran, avant la plongée : rien n'est écrit à côté du bloc.
     private(set) var enteringPicture = false
+    private var leavingPicture = false
     /// Ancien dessin au-dessus de la vidéo : rien n'y change tout seul (docs/surimpressions-mac.md).
     var stillOnVideo: Bool { phase == .streaming && painter == nil && isFullScreen && chrome?.isHidden == false && window.map(FullScreenForPicture.waits) == true }
 
@@ -748,7 +752,13 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             if text != nil {
                 scene.isHidden = false
                 let last = play?.snapshot()
-                FullScreenForPicture.leave(revealed ? window : nil, holding: last, under: scene) { [weak self] in if let self, !self.finished { self.scene.trouble() } }
+                leavingPicture = FullScreenForPicture.leave(revealed ? window : nil, holding: last, under: scene) { [weak self] in
+                    guard let self else { return }
+                    self.leavingPicture = false
+                    guard !self.finished else { return }
+                    self.scene.trouble()
+                    self.updateChrome()
+                }
             }
             stopPlay()
             if text == nil { close() }

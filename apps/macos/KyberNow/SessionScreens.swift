@@ -124,8 +124,10 @@ enum FullScreenForPicture {
     static func waits(_ window: NSWindow) -> Bool { window.screen.map(DisplayInfo.variableRefresh) == true }
 
     /// Sort du plein écran avant ce qui suit, la dernière image tenue, immobile, à la place de la vidéo.
-    static func leave(_ window: NSWindow?, holding image: CGImage?, under scene: NSView, then: @escaping () -> Void) {
-        guard let window, waits(window), window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window), let box = scene.superview else { return then() }
+    /// Faux : rien à attendre, la suite est déjà faite.
+    @discardableResult
+    static func leave(_ window: NSWindow?, holding image: CGImage?, under scene: NSView, then: @escaping () -> Void) -> Bool {
+        guard let window, waits(window), window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window), let box = scene.superview else { then(); return false }
         let still = NSView(frame: box.bounds)
         still.wantsLayer = true
         still.layer?.backgroundColor = CGColor(gray: 0, alpha: 1)
@@ -138,6 +140,7 @@ enum FullScreenForPicture {
             // Le bloc dessine sa première image par-dessus, à la même place.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { still.removeFromSuperview() }
         }
+        return true
     }
 }
 

@@ -27,7 +27,7 @@ The computer's pointer leaves with the video's pictures. On its own, it has the 
 
 ## Full screen is only for the picture
 
-On a variable-rate display, the connection takes place in the window: while it progresses, SwiftUI text changes above the block, a Metal layer. When the first picture arrives, the text fades, the window goes full screen, then the dive starts. At the end, the window leaves full screen with the last picture held still, then the picture closes back into the block. Consoles do the same. On a fixed display, nothing changes: full screen from the click.
+On a variable-rate display, the connection takes place in the window: while it progresses, SwiftUI text changes above the block, a Metal layer. When the first picture arrives, the text fades, the window goes full screen, then the dive starts. At the end, the window leaves full screen with the last picture held still and alone (bar and panels go at once), then the picture closes back into the block. Consoles do the same. On a fixed display, nothing changes: full screen from the click.
 
 ## The former drawing, meanwhile
 

@@ -27,7 +27,7 @@ Le pointeur de l'ordinateur part avec les images de la vidéo. Seul, il ne fait 
 
 ## Le plein écran n'est que pour l'image
 
-Sur un écran à cadence variable, la connexion se fait dans la fenêtre : pendant qu'elle avance, des textes SwiftUI changent au-dessus du bloc, une couche Metal. À la première image, le texte s'efface, la fenêtre passe en plein écran, puis l'on plonge. À la fin, la fenêtre sort du plein écran, la dernière image immobile, puis l'image se referme dans le bloc. Les consoles font de même. Sur un écran fixe, rien ne change : plein écran dès le clic.
+Sur un écran à cadence variable, la connexion se fait dans la fenêtre : pendant qu'elle avance, des textes SwiftUI changent au-dessus du bloc, une couche Metal. À la première image, le texte s'efface, la fenêtre passe en plein écran, puis l'on plonge. À la fin, la fenêtre sort du plein écran, la dernière image immobile et seule (barre et panneaux partent d'un coup), puis l'image se referme dans le bloc. Les consoles font de même. Sur un écran fixe, rien ne change : plein écran dès le clic.
 
 ## L'ancien dessin, en attendant
 

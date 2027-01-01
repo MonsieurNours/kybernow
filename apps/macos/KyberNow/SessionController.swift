@@ -1173,6 +1173,20 @@ final class SessionController: NSObject, ObservableObject {
     private var fullScreenDue = false
     /// Le passage en plein écran, entre la première image et la plongée : rien n'est écrit à côté du bloc.
     private var enteringPicture = false
+    /// Le passage hors du plein écran, avant la fin : l'image seule.
+    private var leavingPicture = false
+    /// Vrai : la fenêtre sort du plein écran, `then` viendra après.
+    @discardableResult
+    private func leavePicture(_ from: NSWindow?, holding image: CGImage?, then: @escaping () -> Void) -> Bool {
+        leavingPicture = FullScreenForPicture.leave(from, holding: image, under: scene) { [weak self] in
+            let waited = self?.leavingPicture == true
+            self?.leavingPicture = false
+            then()
+            if waited { self?.updateCompositing() }
+        }
+        if leavingPicture { updateCompositing() }
+        return leavingPicture
+    }
 
     /// Bouton rouge, ⌘W : la session se termine (un échec affiché se ferme).
     private func closeRequested() {
@@ -1300,7 +1314,12 @@ final class SessionController: NSObject, ObservableObject {
         if still != stillOnVideo { stillOnVideo = still }
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned && !still || padMode || hint != nil || screenOfferShown
             || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true || followSize != nil
-        if needed {
+        if leavingPicture {
+            // La fenêtre sort du plein écran : rien de SwiftUI par-dessus, pas même la barre qui s'en va.
+            chromeHide?.cancel()
+            chromeHide = nil
+            if chrome?.isHidden == false { chrome?.isHidden = true }
+        } else if needed {
             chromeHide?.cancel()
             chromeHide = nil
             if chrome?.isHidden == true { chrome?.isHidden = false }
@@ -3085,7 +3104,7 @@ final class SessionController: NSObject, ObservableObject {
         if revealedAt != nil {
             let broken = droppedAt != nil
             // La session se retient jusque-là : la fin doit arriver même si le gestionnaire l'a lâchée.
-            FullScreenForPicture.leave(window, holding: last, under: scene) { self.closeScene(last, broken: broken) }
+            leavePicture(window, holding: last) { self.closeScene(last, broken: broken) }
         } else {
             // Annulée avant l'image : l'accueil revient tout de suite, tel qu'il était.
             DispatchQueue.main.async { [weak self] in self?.finish() }
@@ -3988,7 +4007,7 @@ final class SessionController: NSObject, ObservableObject {
         steps.stop()
         // Une fin annoncée (inactivité, prêt repris, partage arrêté) n'est pas une panne.
         let sound: UISound = revealedAt != nil && (idleEnded != nil || shareEndText != nil || lendEndText != nil) ? .back : .snag
-        FullScreenForPicture.leave(revealedAt == nil ? nil : window, holding: lastSeen, under: scene) { [weak self] in
+        let waits = leavePicture(revealedAt == nil ? nil : window, holding: lastSeen) { [weak self] in
             guard let self, self.phase != .ending, self.phase != .ended else { return }
             self.scene.trouble(sound)
             // La fin d'un emprunt a sa place à elle.
@@ -4014,7 +4033,8 @@ final class SessionController: NSObject, ObservableObject {
         if isBorrower {
             if let page = lendFinished(String(reason)) {
                 stageKind = .lend
-                if !isFullScreen { scene.resume(.lend) }
+                // En train de sortir du plein écran : le bloc la prendra une fois sorti.
+                if !waits { scene.resume(.lend) }
                 lendPage = page
                 return
             }
@@ -4101,6 +4121,16 @@ final class SessionController: NSObject, ObservableObject {
         return .farewell(LendFarewell(title: rg("lend.theConnectionDropped"), text: rg("lend.theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
                                       actions: [HomeAction(id: "back", title: rg("lend.comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
+
+    #if DEBUG
+    /// Essai : l'hôte reprend l'ordinateur pendant la session d'un ami. Rend la place du bloc.
+    func trialTakenBack() -> HomeLayout.Kind {
+        lendEnd = .takenBack
+        lendEndText = "Camille a repris l'ordinateur."
+        showProblem("fin")
+        return scene.kind
+    }
+    #endif
 
     /// « Réessayer » : la même connexion, dans une nouvelle session.
     func retry() {
