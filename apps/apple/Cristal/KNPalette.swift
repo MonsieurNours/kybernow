@@ -12,6 +12,16 @@ struct KNPalette: Equatable {
     let tint: KN.Tint
     /// Posé sur la dernière image de l'ordinateur : traits et textes discrets plus francs.
     var overPicture = false
+    /// « Augmenter le contraste », dans les réglages du système : ce qui est discret l'est moins.
+    var strong = KNPalette.increased
+
+    static var increased: Bool {
+        #if os(macOS)
+        NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        #else
+        UIAccessibility.isDarkerSystemColorsEnabled
+        #endif
+    }
 
     private func pick(_ s: KN.Shade) -> Color { s.fixed(dark: dark) }
 
@@ -22,13 +32,13 @@ struct KNPalette: Equatable {
     var relief: Color { pick(KN.Colors.relief) }
     var choiceActive: Color { pick(KN.Colors.choiceActive) }
     // Traits
-    var line: Color { overPicture ? (dark ? KN.color(0xE3EDF0, 0.16) : KN.color(0x0B1117, 0.16)) : pick(KN.Colors.line) }
-    var lineStrong: Color { overPicture ? (dark ? KN.color(0xE3EDF0, 0.30) : KN.color(0x0B1117, 0.26)) : pick(KN.Colors.lineStrong) }
+    var line: Color { strong ? lineStrong : overPicture ? (dark ? KN.color(0xE3EDF0, 0.16) : KN.color(0x0B1117, 0.16)) : pick(KN.Colors.line) }
+    var lineStrong: Color { strong ? text.opacity(0.62) : overPicture ? (dark ? KN.color(0xE3EDF0, 0.30) : KN.color(0x0B1117, 0.26)) : pick(KN.Colors.lineStrong) }
     // Textes
     var text: Color { pick(KN.Colors.text) }
-    var textSecond: Color { pick(KN.Colors.textSecond) }
-    var muted: Color { overPicture ? KN.color(dark ? 0xC2CED3 : 0x3E4B55) : pick(KN.Colors.muted) }
-    var faint: Color { pick(KN.Colors.faint) }
+    var textSecond: Color { strong ? text : pick(KN.Colors.textSecond) }
+    var muted: Color { strong ? pick(KN.Colors.textSecond) : overPicture ? KN.color(dark ? 0xC2CED3 : 0x3E4B55) : pick(KN.Colors.muted) }
+    var faint: Color { strong ? pick(KN.Colors.muted) : pick(KN.Colors.faint) }
     // États
     var ok: Color { pick(KN.Colors.ok) }
     var warn: Color { pick(KN.Colors.warn) }
@@ -136,9 +146,10 @@ struct KNThemed: ViewModifier {
     /// Session et télé : toujours sombre.
     var alwaysDark = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        content.environment(\.kn, KNPalette(dark: alwaysDark || scheme == .dark, tint: tint, overPicture: overPicture))
+        content.environment(\.kn, KNPalette(dark: alwaysDark || scheme == .dark, tint: tint, overPicture: overPicture, strong: contrast == .increased || KNPalette.increased))
     }
 }
 

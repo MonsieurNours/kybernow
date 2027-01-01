@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.model
 
+import kotlinx.coroutines.CoroutineStart
+import fr.leslignesclaires.kybernow.core.Late
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -434,16 +436,33 @@ class AccountManager(private val app: KyberNowApp) {
     fun finishSignIn(callback: String) {
         val pending = store.pendingSignIn ?: return
         store.pendingSignIn = null
-        scope.launch {
-            _signingIn.value = true
-            val r = Accounts.finishSignIn(pending, callback)
-            _signingIn.value = false
+        exchange?.cancel()
+        _signingIn.value = true
+        lateinit var mine: Job
+        mine = scope.launch(start = CoroutineStart.LAZY) {
+            val r = Late.finish({ Accounts.finishSignIn(pending, callback) }) { if (it is AccountReply.Ok) close(it.value) }
+            if (exchange === mine) _signingIn.value = false
             when (r) {
                 is AccountReply.Ok -> added(r.value)
                 is AccountReply.Refused -> if (!r.cancelled) notice(r.message)
             }
         }
+        exchange = mine
+        mine.start()
     }
+
+    /** L'échange en cours du retour de la page de connexion. */
+    private var exchange: Job? = null
+
+    /** « Annuler » pendant l'échange : tout de suite. Le relais peut ouvrir l'accès juste après : il est refermé. */
+    fun cancelSignIn() {
+        exchange?.cancel()
+        exchange = null
+        _signingIn.value = false
+    }
+
+    /** Un accès accordé à qui n'en veut plus : jamais gardé ici, et fermé chez le relais. */
+    fun close(account: StoredAccount) { scope.launch { Accounts.signOut(account) } }
 
     /** Un compte connecté (fenêtre du système ou code approuvé) : gardé, annoncé, et ses ordinateurs arrivent. */
     fun added(account: StoredAccount) {

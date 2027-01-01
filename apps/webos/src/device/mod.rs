@@ -70,6 +70,7 @@ pub enum Event {
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
     /// qu'elle annonce (`None` : Station d'avant la 0.11.3, ou pas de réponse).
     StationChecked { id: String, station: Option<crate::app::StationLive> },
+    StationAway { id: String, found: kybernow_core::station_offer::Away },
     Preview { id: String, jpeg: Vec<u8>, image: tiny_skia::Pixmap },
     Found(Vec<Found>),
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
@@ -482,7 +483,7 @@ pub fn run(args: &[String]) {
                         p.stop();
                     }
                     if let Some(s) = app.session.as_mut() {
-                        s.menu = false;
+                        (s.menu, s.quit) = (false, true);
                         s.phase = Phase::Ending;
                     }
                 }
@@ -1157,6 +1158,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         }
         Event::Station { id, op, result } => app.station_answer(&id, op, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
+        Event::StationAway { id, found } => offer::looked(app, &id, found),
         Event::Titles { id } => titles::show(app, &id),
         Event::Title(text) => app.toast(text),
         Event::Preview { id, jpeg, image } => {
@@ -1204,6 +1206,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
+            if s.deaf_to(matches!(st, Status::Ending), matches!(st, Status::Ended { .. })) { return }
             let mut console_shown = false;
             s.restarted |= matches!(st, Status::StationRestarting);
             s.phase = match st {
@@ -1870,7 +1873,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         Action::Station { host, op, force } => {
             if let Some(h) = app.store.host(&host) {
                 log::info!("station : {} demandé à {}{}", if op == StationOp::Restart { "redémarrage" } else { "mise à jour" }, h.name, if force { " (quand même)" } else { "" });
-                jobs::station(h.clone(), op, force, app.store.device_id.clone(), tx.clone());
+                jobs::station(h.clone(), op, force, app.live.get(&host).is_some_and(|l| l.online == Online::Away), app.store.device_id.clone(), tx.clone());
             }
         }
         // « Réveil de l'ordinateur… » sur l'accueil (`App::waking`), le temps que

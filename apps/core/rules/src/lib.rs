@@ -24,4 +24,5 @@ pub mod sps;
 pub mod station;
 pub mod steps;
 pub mod titles;
+pub mod upscale;
 pub mod welcome;

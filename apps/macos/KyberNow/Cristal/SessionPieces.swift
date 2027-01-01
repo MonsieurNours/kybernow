@@ -16,7 +16,7 @@ extension KNStyle {
 }
 
 extension SessionInk {
-    static let hair = KN.color(KN.Fixed.sessionLine, 0.09)
+    static var hair: Color { KN.color(KN.Fixed.sessionLine, KNPalette.increased ? 0.35 : 0.09) }
     static let chosen = KN.color(KN.Fixed.sessionLine, 0.17)
     static let well = Color.black.opacity(0.34)
     static let edge = KN.color(KN.Fixed.sessionLine, 0.28)

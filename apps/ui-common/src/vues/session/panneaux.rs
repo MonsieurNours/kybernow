@@ -138,7 +138,7 @@ pub(super) fn sound(s: &Session, v: &View) -> Html {
     let all = [tx("session.channels.auto"), tx("session.channels.stereo"), tx("session.channels.51"), tx("session.channels.71"), tx("session.channels.onTheComputer")];
     let own: Vec<&str> = so.names.iter().map(String::as_str).collect();
     let all = if own.is_empty() { &all[..] } else { &own[..] };
-    let list = &all[..if s.guest() { 2 } else { 5 }.min(all.len())];
+    let list = &all[..5.min(all.len())];
     let keep = when(s.computer.others.iter().any(|o| o.open), || lsw("garder", so.keep, tx("session.common.keepSound"), tx("session.garder.thisSessionStaysAudibleWhen"), None));
     let mic = when(s.mic_here() && !tv, || {
         let bars: Vec<Html> = (0..24).map(|_| Html("<i></i>".into())).collect();
@@ -149,7 +149,7 @@ pub(super) fn sound(s: &Session, v: &View) -> Html {
         let names: Vec<&str> = so.cameras.iter().map(String::as_str).collect();
         html!("{}{}", lsw("cam", so.camera, tx("session.common.camera"), tx("session.camera.offAtTheStartOf"), so.camera_refused.as_deref()), when(so.camera && names.len() > 1, || fold("camsrc", li(tx("session.camera.cameraToSend"), "", Some(segn("camSrc", tx("session.camera.cameraToSend"), &names, so.camera_at, tv)), "haut2"))))
     });
-    html!("{}<div class=\"ks-corps\">{}{}{}{}{}</div>", head(v, so.title.as_deref().unwrap_or(tx(if tv { "session.panel.soundAndCamera" } else { "session.panel.soundMicrophoneAndCamera" })), None, None), li(tx("session.common.sound"), "", Some(segn("voies", tx("session.common.sound"), list, so.channels, tv)), "haut2"), lsw("muet", so.muted, tx("session.common.muteHere"), tx("session.muted.soundKeepsPlayingOnThe"), None), keep, mic, camera)
+    html!("{}<div class=\"ks-corps\">{}{}{}{}{}</div>", head(v, so.title.as_deref().unwrap_or(tx(if tv { "session.panel.soundAndCamera" } else { "session.panel.soundMicrophoneAndCamera" })), None, None), when(s.host(), || li(tx("session.common.sound"), "", Some(segn("voies", tx("session.common.sound"), list, so.channels, tv)), "haut2")), lsw("muet", so.muted, tx("session.common.muteHere"), tx("session.muted.soundKeepsPlayingOnThe"), None), keep, mic, camera)
 }
 
 /// Les touches que cet appareil garde pour lui, face à un PC ou à un Mac : leur nom ici, leur texte, ce qu'elles font.
@@ -240,8 +240,8 @@ pub(super) fn controls(s: &Session, v: &View) -> Html {
             li(tx("session.common.mouse"), tx("session.souris.autoSwitchesToTheGame"), Some(segn("souris", tx("session.common.mouse"), &[tx("session.mouseChoice.auto"), tx("session.mouseChoice.desktop"), tx("session.mouseChoice.game")], c.mouse, tv)), "haut2"),
             when(!c.no_pen, || li(tx("session.common.pen"), "", Some(segn("stylet", tx("session.common.pen"), &[tx("session.statistics.pressure"), tx("session.statistics.mouse")], c.pen, tv)), "")),
             when(c.mac, || lsw("ctrlCmd", c.ctrl_command, tx("session.common.ctrlActsAs"), tx("session.ctrlCmd.copyPasteAndTheMacs"), None)),
-            li(tx("session.common.immersiveMode"), tx("session.immersif.altTabTheKeyAnd"), Some(segn("immersif", tx("session.common.immersiveMode"), &[tx("session.immersive.inFullScreen"), tx("session.immersive.always"), tx("session.immersive.never")], c.immersive, tv)), "haut2"),
-            li(tx("session.common.sessionMenu"), "", Some(html!("<div class=\"ks-mm m-groupe\" role=\"radiogroup\" aria-label=\"{}\">{}{}</div>", tx("session.common.sessionMenu"), repere(), menus)), "haut2"),
+            when(s.host(), || li(tx("session.common.immersiveMode"), tx("session.immersif.altTabTheKeyAnd"), Some(segn("immersif", tx("session.common.immersiveMode"), &[tx("session.immersive.inFullScreen"), tx("session.immersive.always"), tx("session.immersive.never")], c.immersive, tv)), "haut2")),
+            when(s.host(), || li(tx("session.common.sessionMenu"), "", Some(html!("<div class=\"ks-mm m-groupe\" role=\"radiogroup\" aria-label=\"{}\">{}{}</div>", tx("session.common.sessionMenu"), repere(), menus)), "haut2")),
             when(s.host(), || lsw("presse", c.clipboard, tx("session.common.sharedClipboard"), "", None)),
             pads(s, v),
             when(c.pad_mouse_here && !c.pads.is_empty(), || lsw("manSouris", c.pad_mouse, tx("session.tvMouse.controllerAsMouse"), tx("session.tvMouse.leftStickPointerAClick"), None))

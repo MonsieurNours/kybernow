@@ -166,6 +166,8 @@ pub struct HostLive {
     /// Mise à jour des Stations : le bandeau, la puce et l'avis, calculés par la couche appareil avec le cœur
     /// (`station_offer`) à chaque tour de boucle.
     pub offer: crate::station_offer::StationOffer,
+    /// Hors de chez soi, la Station laisse cet appareil la mettre à jour (`station_offer::look_away`).
+    pub far_update: bool,
 }
 
 /// Le HDR que la Station annonce (`GET /api/stream/info` : `hdr: { available, reason }`), miroir de celui du cœur
@@ -324,6 +326,8 @@ pub enum StationRefusal {
     /// Station 0.4.9 ou plus ancienne.
     Unsupported,
     RequiresSetup,
+    /// Coupé, la demande de mise à jour partie (`StationError::may_have_started`).
+    Cut,
     /// Le message d'Admin ou du cœur : rien à installer, déjà en cours, injoignable…
     Other(String),
 }
@@ -1262,6 +1266,12 @@ impl SessionUi {
         let mut s = Self::new(key, &crate::model::borrowed_title(&b.host), Profile::Jeu, false);
         s.borrow = Some(b);
         s
+    }
+
+    /// Un état reçu ne change rien à l'écran. Après « Annuler » ou « Se déconnecter », seule la fin compte : des premières images
+    /// déjà en route ne rouvrent pas la session. Finie d'ailleurs, l'image reste jusqu'à la raison.
+    pub fn deaf_to(&self, ending: bool, ended: bool) -> bool {
+        !ended && if self.quit { !ending } else { ending && self.streamed && self.ps.is_none() && !self.visitor() }
     }
 
     /// Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, emprunt) : ni profil, ni réglages, ni
@@ -4553,7 +4563,7 @@ impl App {
 
     /// Demande un redémarrage ou une mise à jour de la Station.
     pub(crate) fn station_ask(&mut self, host: &str, op: StationOp, force: bool) -> Vec<Action> {
-        if self.station.as_ref().is_some_and(|s| s.host == host && s.phase != StationPhase::Idle) || self.station_via_relay(host) {
+        if self.station.as_ref().is_some_and(|s| s.host == host && s.phase != StationPhase::Idle) || self.station_via_relay(host) && !(op == StationOp::Update && self.live.get(host).is_some_and(|l| l.far_update)) {
             return Vec::new();
         }
         self.station = Some(StationUi { host: host.into(), phase: StationPhase::Asking(op), message: None, done: false });
@@ -4578,6 +4588,8 @@ impl App {
         let Some(ui) = self.station.as_mut().filter(|s| s.host == host) else { return };
         ui.phase = StationPhase::Idle;
         match r {
+            // Coupé en chemin : la Station a pu s'y mettre, la version annoncée s'attend.
+            Err(StationRefusal::Cut) => ui.phase = StationPhase::Waiting { op, since: Instant::now(), down: false, target: setup_version },
             Ok(target) => ui.phase = StationPhase::Waiting { op, since: Instant::now(), down: false, target: target.filter(|v| !v.is_empty()) },
             Err(StationRefusal::InSession(device)) => {
                 let device = device.unwrap_or_else(|| tr("Un appareil", "A device").into());
