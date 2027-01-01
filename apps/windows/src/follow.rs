@@ -89,6 +89,9 @@ pub enum Outcome {
     UpdateFailed,
     /// « La Station tarde à revenir… »
     SlowBack,
+    /// Hors de chez soi, la Station refuse maintenant de répondre à cet
+    /// appareil : rien de plus à attendre.
+    Refused(Kind),
     /// Revenue sans être partie : le redémarrage n'a pas eu lieu, on ne dit rien.
     Silent,
 }
@@ -101,6 +104,8 @@ impl Outcome {
             Outcome::Updated(_) => "updated",
             Outcome::UpdateFailed => "update_failed",
             Outcome::SlowBack => "slow_back",
+            Outcome::Refused(Kind::Restart) => "restart_refused",
+            Outcome::Refused(Kind::Update) => "follow_refused",
             Outcome::Silent => "silent",
         }
     }

@@ -138,6 +138,8 @@
     "update_anyway": "Update anyway",
     "remove": "Remove",
     "slow_back": "The Station is taking a while to come back. Open Admin to find out more.",
+    "follow_refused": "The update has started, but the Station no longer answers this device. Check it once you're back.",
+    "restart_refused": "The restart has started, but the Station no longer answers this device. Check it once you're back.",
     "update_failed": "The update did not complete. Open Admin to find out more."
   },
   "station_offer": {

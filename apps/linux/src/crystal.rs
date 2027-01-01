@@ -443,7 +443,8 @@ impl Crystal {
         if !away { self.give_pictures(app) }
         let boxed = !away && crate::crystal_os::sync(&mut self.ui, app, &mut self.boxed);
         if !away {
-            let w = world(app);
+            let mut w = world(app);
+            if let Some((id, said)) = crate::crystal_lend::said(app, &self.lend) && let Some(m) = w.machines.iter_mut().find(|m| m.id == id) { m.said = Some(said) }
             let m = mark(&w);
             if m != self.world {
                 self.world = m;
@@ -456,8 +457,11 @@ impl Crystal {
                 if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("", text.clone()) }
             }
         }
+        if let Some((id, answers)) = &app.reread { self.ui.reread(id, *answers) }
         // Le réveil demandé d'ici : l'app dit quand il a répondu, ou qu'elle n'attend plus.
-        if let Some(id) = self.ui.waking().map(str::to_string) {
+        // La demande encore à l'écran n'est pas un réveil sans réponse.
+        let asks = self.ui.orders.iter().any(|o| matches!(o, Order::Wake { .. }));
+        if let Some(id) = self.ui.waking().filter(|_| !asks).map(str::to_string) {
             let awake = app.live.get(&id).is_some_and(|l| matches!(l.online, Online::Online | Online::Away));
             if awake || !app.is_waking(&id) && now - self.woke > 1500.0 {
                 self.ui.answered(awake);
@@ -776,6 +780,10 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Wake)
+        }
+        Order::Reread { machine } => {
+            app.reread = None;
+            vec![Action::Reread(machine)]
         }
         Order::StopWaking => {
             app.waking = None;

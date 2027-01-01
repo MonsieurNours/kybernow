@@ -98,6 +98,8 @@ pub struct Machine {
     pub titles: Titles,
     /// Ses titres se regardent, sans s'ouvrir : la phrase qui le dit (« {nom} vous montre ses jeux et ses apps. »).
     pub looks: Option<String>,
+    /// À la place de son nom, et de sa ligne : il revient d'un prêt (« L'ordinateur est à vous »), sa rangée dessous.
+    pub said: Option<(String, String)>,
     /// À la place de ce que l'état propose d'habitude.
     pub commands: Vec<Command>,
     /// Avec ces commandes, les profils restent.
@@ -284,6 +286,8 @@ pub enum Order {
     /// valeur, le texte tapé pour un clavier.
     Case { act: String, value: String },
     Connect { machine: String, title: Option<String> },
+    /// Réveillé, un titre l'attend : a-t-il été prêté entre-temps ? La réponse : [`Ui::reread`].
+    Reread { machine: String },
     Cancel,
     Wake { machine: String },
     StopWaking,
@@ -445,6 +449,11 @@ pub struct Ui {
     wake: Wake,
     planned: Option<String>,
     planned_at: f64,
+    /// Le titre qui attend que son ordinateur soit relu.
+    reading: Option<(String, String)>,
+    /// L'ordinateur montré est-il prêté ; rendu, depuis quand : « Reprendre » laisse sa place à « Se connecter ».
+    lent: (String, bool),
+    back_since: f64,
     suspended: bool,
     over_since: f64,
     /// Les titres montrés, dans l'ordre, et depuis quand : un appui parti avant n'en ouvre aucun.
@@ -571,6 +580,9 @@ impl Ui {
             wake: Wake::None,
             planned: None,
             planned_at: 0.0,
+            reading: None,
+            lent: (String::new(), false),
+            back_since: f64::NEG_INFINITY,
             suspended: false,
             over_since: f64::NEG_INFINITY,
             titles_seen: (Vec::new(), f64::NEG_INFINITY),
@@ -1023,6 +1035,12 @@ impl Ui {
         }
     }
 
+    /// L'ordinateur réveillé est relu. Le titre s'ouvre, sauf s'il ne répond plus, ou s'il est prêté : il n'est pas repris.
+    pub fn reread(&mut self, id: &str, answers: bool) {
+        let Some((_, t)) = self.reading.take_if(|r| r.0 == id) else { return };
+        if answers && self.mode == Mode::Home && self.machine().id == id && !self.off() { self.connect(Some(t)) }
+    }
+
     /// Un autre appareil demande quelque chose.
     pub fn asked(&mut self, a: Ask) {
         self.sound("knock");
@@ -1095,6 +1113,8 @@ impl Ui {
         // Un titre que l'on regarde seulement ne s'ouvre pas, et n'ouvre pas de session non plus. Prêté, il ne reprend pas
         // l'ordinateur à l'ami : « Reprendre » le demande, avec son bouton.
         if title.is_some() && m.locked().is_some() { return }
+        // L'appui était pour « Reprendre ».
+        if title.is_none() && self.now < self.back_since + parcours::GUARD { return }
         // Aucun ordinateur : le premier pas est d'en ajouter un.
         if m.id.is_empty() {
             self.orders.push(Order::Page { name: "ajouter", value: String::new() });
@@ -1130,6 +1150,7 @@ impl Ui {
     fn start_steps(&mut self) {
         self.close_all();
         self.toast = None;
+        self.reading = None;
         self.mode = Mode::Connecting;
         self.steps = Steps::new(self.route(), self.reduced);
         let count = self.steps.tick(self.now).count as u32;
@@ -1176,6 +1197,9 @@ impl Ui {
             }
             if self.is_open(Kind::All) { self.close(Kind::All) }
         }
+        let now = (l[0].clone(), lent);
+        if self.lent == (now.0.clone(), true) && !lent { self.back_since = self.now }
+        self.lent = now;
         if l != self.titles_seen.0 { self.titles_seen = (l, self.now) }
         let all: Vec<String> = if self.is_open(Kind::All) { self.wanted().iter().map(|e| e.title.id.clone()).collect() } else { Vec::new() };
         if all != self.all_seen.0 { self.all_seen = (all, self.now) }
@@ -2067,7 +2091,11 @@ impl Ui {
                     self.dawn = None;
                     if self.mode == Mode::Home { self.block.beam(0.0, 320.0) }
                 }
-                Later::Launch(t) => if self.mode == Mode::Home { self.connect(Some(t)) },
+                Later::Launch(t) => if self.mode == Mode::Home {
+                    let machine = self.machine().id.clone();
+                    self.reading = Some((machine.clone(), t));
+                    self.orders.push(Order::Reread { machine });
+                },
                 Later::Say(i, t) => self.say(i, t),
                 Later::Backdrop(b) => self.backdrop = Some(b),
                 Later::Look => {}
@@ -2167,6 +2195,7 @@ impl Ui {
             computer: Computer { state: m.seen(self.wake), ..m.card() },
             role: m.role,
             looks: m.locked(),
+            said: m.said.clone(),
             lent: matches!(m.state, State::Lent(_)),
             profile: m.profile,
             shelf,
@@ -2196,7 +2225,7 @@ impl Ui {
             // À la télé, la carte du compte est un bandeau.
             banner: m.banner.clone().or_else(|| {
                 let t = |k: &str| tx(&format!("link.start.{k}")).to_string();
-                (!self.desk() && self.world.card && self.world.account.is_none()).then(|| Banner {
+                (!self.desk() && m.said.is_none() && self.world.card && self.world.account.is_none()).then(|| Banner {
                     kind: "carte",
                     title: t("accountHint.findYourComputersEverywhere"),
                     text: t("accountHint.onAllYourDevicesEven"),

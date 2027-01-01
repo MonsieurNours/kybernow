@@ -2785,6 +2785,8 @@ pub enum Action {
     FriendProbe { address: String, port: u16 },
     /// Un emprunt coupé : le prêt tient-il encore ?
     LoanCheck { session: SessionId, borrowed: String },
+    /// Relire le prêt d'un ordinateur à soi, avant d'y ouvrir un titre.
+    Reread(String),
     /// Invitations : le mot de passe pour le code d'invitation gardé par le pilote (`invite::redeem`), suivi sous ce
     /// numéro d'essai.
     RedeemInvite { attempt: u32, compared: String, password: String },
@@ -3050,6 +3052,8 @@ pub struct App {
     pub title_notes: HashMap<String, String>,
     /// Le titre à ouvrir avec la prochaine session de cet ordinateur.
     pub title_wanted: Option<(String, crate::titles::TitleRow)>,
+    /// L'ordinateur relu avant d'ouvrir le titre qui attendait son réveil, et s'il répond.
+    pub reread: Option<(String, bool)>,
     pub shortcuts_scroll: f32,
     pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     /// Un clavier a servi (au salon, sur le Deck, sur KyberNow Link OS) : la liste montre aussi ses raccourcis.
@@ -3360,6 +3364,7 @@ impl App {
             shelves: HashMap::new(),
             title_notes: HashMap::new(),
             title_wanted: None,
+            reread: None,
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),
             keyboard_used: false,
@@ -6924,6 +6929,11 @@ impl App {
     }
 
     /// Celle du sondage d'Admin. Une vue manquée ne dit rien : celle d'avant reste.
+    pub fn lend_reread(&mut self, host: &str, r: Result<Option<LendHostView>, ()>) {
+        self.reread = Some((host.into(), r.is_ok()));
+        if let Ok(Some(v)) = r { self.lend_polled(host, Some(LendAvail::Available), Some(v)) }
+    }
+
     pub fn lend_polled(&mut self, host: &str, avail: Option<LendAvail>, v: Option<LendHostView>) {
         let asked = self.lend_asked;
         match v {
