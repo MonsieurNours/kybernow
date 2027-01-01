@@ -204,7 +204,7 @@ object Core {
 
     /** « Direct », « Par le relais », « Par le relais (TCP) » : la ligne « Chemin », et la puce « Par le relais ». */
     fun routeLabel(transport: RouteTransport): String = ask("chemin", null) { relayPathLabel(
-        when (transport) { RouteTransport.DIRECT -> 0; RouteTransport.RELAY -> 1; RouteTransport.RELAY_TCP -> 2 },
+        when (transport) { RouteTransport.DIRECT -> 0; RouteTransport.RELAY -> 1; RouteTransport.RELAY_TCP -> 2; RouteTransport.DIRECT_AWAY -> 3 },
     ) }.orEmpty()
 
     /** Le relais tel qu'on le montre (`rules::relay::label`) : `share.kybernow.app`, `relais.exemple.org:9443`, sans empreinte. */

@@ -56,6 +56,8 @@ class Section(
     val card: (@Composable () -> Unit)? = null,
     /** Lisible, mais figée (ordinateur prêté) : pourquoi. */
     val frozen: String = "",
+    /** Elle a sa propre page, hors des réglages : la choisir l'ouvre. */
+    val open: (() -> Unit)? = null,
 ) {
     val settings get() = groups.flatMap { it.settings }
 }

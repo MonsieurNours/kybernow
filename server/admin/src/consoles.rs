@@ -323,7 +323,7 @@ pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
     let mut answer = s.consoles.list();
     if via.is_some() {
         // Lu avant de donner ses adresses (docs/connexion-directe.md).
-        answer["direct"] = crate::direct::info(&s, false);
+        answer["direct"] = crate::direct::info(&s, false, via.as_ref().map(|v| v.client.as_str()));
     }
     Ok(Json(answer))
 }

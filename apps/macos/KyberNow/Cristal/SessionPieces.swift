@@ -124,6 +124,8 @@ struct SessionPanel<Extra: View, Content: View>: View {
                 VStack(alignment: .leading, spacing: 1.8 * u) {
                     // Une question longue tient sur deux lignes, jamais coupée.
                     KNText(title, .panel, wrap: .balance, maxLines: 2).accessibilityAddTraits(.isHeader)
+                        // En grand texte, un long titre garde la taille ordinaire : l'en-tête n'a que deux lignes.
+                        .environment(\.knUnit, title.count > 20 ? min(u, 16 / 15) : u)
                     if let under { KNText(under, .custom(12, weight: 450, width: 84, leading: 1.3), maxLines: 1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -368,10 +370,12 @@ struct PanelLabel: View {
     var dimmed = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionTouch) private var touch
     var body: some View {
         VStack(alignment: .leading, spacing: 1.35 * u) {
             // Un nom seul reste entier, même à l'étroit : la commande a pris sa place.
-            if help?.isEmpty != false { KNText(name, .rowName, color: dimmed ? SessionInk.quiet : kn.text, maxLines: 1).fixedSize() }
+            // En grand texte, au doigt, il passe à la ligne.
+            if help?.isEmpty != false, touch == nil || u < 1.3 { KNText(name, .rowName, color: dimmed ? SessionInk.quiet : kn.text, maxLines: 1).fixedSize() }
             else { KNText(name, .rowName, color: dimmed ? SessionInk.quiet : kn.text) }
             if let help, !help.isEmpty { KNText(help, .rowHelp, color: warns ? kn.warn : SessionInk.quiet) }
         }
@@ -711,12 +715,22 @@ struct PanelDial: View {
     #else
     /// Au doigt : le nom, puis le curseur prend toute la place.
     private var slim: some View {
-        HStack(spacing: 15 * u) {
-            KNText(name, .rowName, maxLines: 1).fixedSize()
-            HStack(spacing: 12 * u) {
-                if let auto { PanelPill(title: auto.title, on: auto.on, action: auto.act) }
-                PanelSlider(label: name, spoken: spoken, value: value, step: step, change: change)
-                KNText(spoken, .figure(12.6), maxLines: 1).fixedSize().frame(minWidth: 70.56 * u, alignment: .trailing)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 15 * u) {
+                KNText(name, .rowName, maxLines: 1).fixedSize()
+                HStack(spacing: 12 * u) {
+                    if let auto { PanelPill(title: auto.title, on: auto.on, action: auto.act) }
+                    slider(50)
+                    KNText(spoken, .figure(12.6), maxLines: 1).fixedSize().frame(minWidth: 70.56 * u, alignment: .trailing)
+                }
+            }
+            // En grand texte, le curseur garde sa course sur sa propre ligne.
+            VStack(alignment: .leading, spacing: 2 * u) {
+                HStack(spacing: 12 * u) { KNText(name, .rowName); Spacer(minLength: 0); KNText(spoken, .figure(12.6), maxLines: 1).fixedSize() }
+                HStack(spacing: 12 * u) {
+                    if let auto { PanelPill(title: auto.title, on: auto.on, action: auto.act) }
+                    slider(30)
+                }
             }
         }
         .padding(.vertical, tight ? 0 : 4.5 * u)
@@ -725,6 +739,10 @@ struct PanelDial: View {
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
         .knPiece()
         .accessibilityElement(children: .contain)
+    }
+
+    private func slider(_ least: CGFloat) -> some View {
+        PanelSlider(label: name, spoken: spoken, value: value, step: step, change: change).frame(minWidth: least * u, idealWidth: least * u, maxWidth: .infinity)
     }
 
     private var row: some View {
