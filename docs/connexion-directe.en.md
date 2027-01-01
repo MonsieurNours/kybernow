@@ -97,7 +97,7 @@ Measured in simulation on 29 December 2026, with Kyber's versions of quinn, pict
 3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread over 20 to 52 ms: this queue always has an end, otherwise a large picture would stay late in it for the whole session. The wait follows the measured gap between the two paths, plus half and 60 ms, limited in time (300 ms) and in memory (2 MiB).
 4. **On trial**, the first five seconds of moving picture: any loss, or a round trip that grows by 10 ms (or by a quarter of what the direct path gains, if that is more) without the relay's doing the same, and the relay takes over. If both grow, it is the device or the line they share: going back would not help.
 
-When the direct connection is allowed, the tunnel limits Kyber's packets to 1350 bytes from the start of the session. **A packet that no longer fits makes the session leave the direct path entirely**: never a picture split between the two paths.
+With a Station that knows the direct connection, the tunnel limits Kyber's packets to 1350 bytes from the start of the session, **even when it is off**: it can be turned on during the session, and Kyber only looks for its size at the start. The relay then carries up to 6% more packets for the same picture; from 20 to 300 Mbit/s, on the local loop, everything arrives and the delay does not change measurably (`banc_direct tailles`). **A packet that no longer fits makes the session leave the direct path entirely**: never a picture split between the two paths.
 
 ### To the relay
 
@@ -125,7 +125,7 @@ Doing better would mean sending the picture twice all the time, which is ruled o
 
 ### The relay stops
 
-- **It restarts**: the picture goes on over the direct path, whereas it stops today. Only the app's sign of life goes through `kn-direct/1` until it is back.
+- **It restarts**: the picture goes on over the direct path, whereas it stops today. Only the app's sign of life goes through `kn-direct/1` until it is back. The Station does not answer `relay` to an app that is already direct, and an app that read it anyway would stay direct: leaving would take it back to a missing relay. `off`, `lent` and `guest` always cut it.
 - **A device of the Station** (Kyber account): the Station alone decides, the session goes on.
 - **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most. A direct device's authorisation is shortened as soon as the relay is missing; through the relay, only after 25 seconds, so that a short outage costs nothing.
 - **A game on a console**: it ends if the relay is missing for more than 30 seconds, as today.
