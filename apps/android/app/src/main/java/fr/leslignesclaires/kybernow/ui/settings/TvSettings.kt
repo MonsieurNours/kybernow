@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
@@ -119,7 +120,7 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
         // La liste de gauche
         key(section, setting) {
             val first = remember { FocusRequester() }
-            LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+            ArrivalFocus(first)
             Faded(Modifier.offset(82.dp, 216.dp).width(648.dp).height(864.dp).focusGroup()) {
                 when {
                     s == null -> {
@@ -158,7 +159,7 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
                         TvRow(o.name, "", mark = if (c.at < 0) null else i == c.at, off = o.off != null, modifier = if (i == c.at.coerceAtLeast(0)) Modifier.focusRequester(first) else Modifier, onFocus = { if (test?.error != null && seen >= 0 && seen != i) onStopTest(); seen = i }) { if (o.off == null) { c.go(i); setting = null } }
                     }
                     c is Control.Level -> TvLevel(c, Modifier.focusRequester(first)) { setting = null }
-                    else -> { LaunchedEffect(Unit) { runCatching { inside.requestFocus() } }; TvRow(t.settings("tv.back"), "", Icons.retour, modifier = Modifier.focusRequester(first), onFocus = {}) { setting = null } }
+                    else -> { ArrivalFocus(inside); TvRow(t.settings("tv.back"), "", Icons.retour, modifier = Modifier.focusRequester(first), onFocus = {}) { setting = null } }
                 }
             }
         }
