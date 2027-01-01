@@ -65,7 +65,14 @@ struct HomeBoard {
         default: return nil
         }
     }
-    var shelf: TitleStore.Shelf? { HomeRules.showsTitles(available: Available.titles, lent: lent != nil) ? host.flatMap { app.titles.shelves[$0.id] } : nil }
+    /// Prêté, un ordinateur garde ses titres, à voir seulement ; rendu, ils s'ouvrent tout de suite.
+    var shelf: TitleStore.Shelf? {
+        #if os(tvOS)
+        // Sa page du prêt n'a pas encore de place pour eux.
+        if lent != nil { return nil }
+        #endif
+        return Available.titles ? host.flatMap { app.titles.shelves[$0.id] } : nil
+    }
     var off: Bool { host.map { app.store.status[$0.id]?.online == false } ?? false }
     /// Hors de chez soi : la connexion passera par le relais.
     var away: Bool { host.map { app.store.status[$0.id]?.away == true } ?? false }
