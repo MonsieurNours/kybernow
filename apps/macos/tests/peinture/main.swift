@@ -609,9 +609,13 @@ final class Steps: @unchecked Sendable {
         let bye = LendFarewell(title: "Nadia a repris l'ordinateur.", text: "Vos jeux sont fermés.", actions: [HomeAction(id: "a", title: "Fermer", kind: .primary) {}])
         s.trialPage(.farewell(bye, picture))
         let turned = CACurrentMediaTime()
+        var work = 0.0
+        s.painter?.measure = { work += $0 }
         while s.painter?.trialPieces.contains(where: { $0.frame.width > size.width * 0.9 }) != true, CACurrentMediaTime() - turned < 5 { await wait(w, 0.02) }
         let delay = (CACurrentMediaTime() - turned) * 1000
-        expect(delay < 400, String(format: "une page plein cadre paraît en %.0f ms", delay))
+        s.painter?.measure = nil
+        // Le travail, pas la montre : un Mac chargé étire l'attente.
+        expect(work < 250, String(format: "une page plein cadre : %.0f ms de travail, parue en %.0f ms", work, delay))
         await wait(w, 0.6)
         save("8-emprunt")
         let drawn = pixels()
