@@ -1625,7 +1625,7 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 - **« Accepter » attend** : la carte et la fenêtre d'une demande ne prennent ni clic ni Entrée pendant une demi-seconde, puis la carte reste jusqu'à la réponse de la Station. Une réponse pas partie dit sa raison.
 - **« Un autre appareil a pris la main »** ne se dit qu'après avoir demandé à la Station si l'ordinateur est prêté.
 - **Le mot de passe d'un ami** est vérifié dans la fenêtre « Emprunter à {hôte} », avant d'ouvrir une session. S'il a changé, « Emprunter » y mène ; l'ancien ne repart plus.
-- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par l'annonce du réseau ou par le QR code lu dans l'app, sinon comparée à l'œil, lien compris. Un lien ne change jamais une empreinte connue.
+- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par l'annonce du réseau ou par le QR code lu dans l'app, sinon comparée à l'œil, lien compris. Une autre que celle du lien arrête tout. Hors de portée, un lien qui passe par le relais montre à comparer celle que le relais exigera. Un lien ne change jamais une empreinte connue.
 - **« Avec un compte d'ami »** montre d'abord les ordinateurs trouvés sur ce réseau, puis l'adresse.
 - **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
 - **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.

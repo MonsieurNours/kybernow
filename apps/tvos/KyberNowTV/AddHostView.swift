@@ -638,7 +638,7 @@ private struct FriendPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             if let invite {
-                FriendAccountForm(invite: invite) { self.invite = nil }
+                FriendAccountForm(invite: invite, cancel: { self.invite = nil }, announced: true)
             } else {
                 HStack(spacing: 14) {
                     Theme.eyebrow(LendText.withFriendAccount)

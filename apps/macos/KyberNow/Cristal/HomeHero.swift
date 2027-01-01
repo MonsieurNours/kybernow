@@ -258,7 +258,7 @@ extension HomeHero {
         }
         if let session = app.sessions.all.first(where: { $0.borrowSource?.computer == c.id }) {
             actions = [HomeAction(id: "show", title: Ecran.link("home.showSession"), kind: .primary) { session.bringToFront() }, remove]
-        } else if s == .offline || s == .checking && app.borrowed.password(for: c) != nil {
+        } else if s == .offline || s == .checking && c.invite.fingerprint != nil && app.borrowed.password(for: c) != nil {
             actions = [HomeAction(id: "retry", title: Ecran.link("home.retry"), icon: .update, kind: .primary) { Task { await app.borrowed.refresh(c) } }, remove]
         } else {
             var refused = false
