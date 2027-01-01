@@ -430,7 +430,7 @@ index 0000000..1acc819
 +    }
 +}
 diff --git a/kynputservice/src/lib.rs b/kynputservice/src/lib.rs
-index d5542ff..1a2c2b7 100644
+index d5542ff..a435c1f 100644
 --- a/kynputservice/src/lib.rs
 +++ b/kynputservice/src/lib.rs
 @@ -20,6 +20,7 @@
@@ -460,10 +460,10 @@ index d5542ff..1a2c2b7 100644
          // it is given (kycontroller gives it its own).
          if service_config.rights.is_some() {
 -            state.set_displays(Some(display_ids(&host_config)));
-+            state.set_displays(Some(&host_config.display_list));
++            state.set_displays(Some(&host_config.own_displays()));
 +        }
 +        if rights.held {
-+            state.hold(host_config.display_list.clone());
++            state.hold(host_config.own_displays());
          }
          pipeline.set_hook(Box::new(state.clone()))?;
  
@@ -523,13 +523,13 @@ index d5542ff..1a2c2b7 100644
  
                  info!("Update host configuration");
 -                service.state.update_displays(display_ids(&host_config));
-+                service.state.update_displays(&host_config.display_list);
-+                service.state.move_held(&host_config.display_list);
++                service.state.update_displays(&host_config.own_displays());
++                service.state.move_held(&host_config.own_displays());
                  service.pipeline.update_host_config(host_config.convert())?;
              }
              Command::SetRights { rights } => {
 diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
-index 3d42a89..ad3b1ef 100644
+index 3d42a89..a2e8e8c 100644
 --- a/kynputservice/src/pipeline_state.rs
 +++ b/kynputservice/src/pipeline_state.rs
 @@ -22,9 +22,11 @@ use std::collections::{HashMap, HashSet};
@@ -551,8 +551,8 @@ index 3d42a89..ad3b1ef 100644
      /// another are refused, and the pointer there is not sent to it. `None`
 -    /// for the host (every display).
 -    displays: Option<HashSet<u32>>,
-+    /// for the host (every display). With their sizes: a position past the
-+    /// edge of a display would land on the next one.
++    /// for the host (every display). With their sizes:
++    /// positions are checked.
 +    displays: Option<HashMap<u32, (i32, i32)>>,
 +    /// KyberNow: a client held in its display (held.rs).
 +    held: Option<Held>,
@@ -584,7 +584,7 @@ index 3d42a89..ad3b1ef 100644
              }
 -            kynput_rs::InputType::Pen => {
 -                kynput_rs::Pen::from_packet(pkt).is_some_and(|p| displays.contains(&p.display_id))
-+            // Past the edge, a pen that touched can still be let go.
++            // A pen that touched can still be let go.
 +            kynput_rs::InputType::Pen => kynput_rs::Pen::from_packet(pkt).is_some_and(|p| {
 +                let gone = self.pen.is_some() && !p.has(kynput_rs::Pen::CONTACT) && !p.has(kynput_rs::Pen::IN_RANGE);
 +                inside(p.display_id, p.x, p.y) || (gone && displays.contains_key(&p.display_id))
@@ -832,9 +832,9 @@ index 3d42a89..ad3b1ef 100644
          assert!(passes(&host, &at(5)));
      }
  
-+    /// Past the edge of its display is the next one.
++    /// Positions are checked.
 +    #[test]
-+    fn a_guest_stays_within_the_edges_of_its_display() {
++    fn positions_are_checked() {
 +        let state = ServerPipelineState::with_pen(InputRights::ALL, true);
 +        state.set_displays(Some(&[display(1)]));
 +        let at = |x, y| MousePosition { display_id: 1, x, y }.to_packet(InputTarget::Host);
@@ -846,7 +846,7 @@ index 3d42a89..ad3b1ef 100644
 +        for (x, y) in [(100, 0), (0, 80), (-1, 5), (5, -1), (i16::MAX, 5), (5, i16::MIN)] {
 +            assert!(!passes(&state, &at(x, y)) && !passes(&state, &draw(x, y, touch)), "{x} {y}");
 +        }
-+        assert!(passes(&state, &draw(120, 5, 0)), "lifted past the edge");
++        assert!(passes(&state, &draw(120, 5, 0)), "lifted");
 +        assert!(!passes(&state, &draw(120, 5, 0)), "once");
 +        // Its display shrinks.
 +        state.update_displays(&[Display { width: 40, ..display(1) }]);
@@ -896,10 +896,30 @@ index 3d42a89..ad3b1ef 100644
 +    }
  }
 diff --git a/kynputservice-types/src/lib.rs b/kynputservice-types/src/lib.rs
-index ec31aae..b12c911 100644
+index ec31aae..06b2140 100644
 --- a/kynputservice-types/src/lib.rs
 +++ b/kynputservice-types/src/lib.rs
-@@ -54,6 +54,10 @@ pub struct InputRights {
+@@ -34,6 +34,19 @@ pub struct Display {
+ #[derive(Clone, Debug, Serialize, Deserialize)]
+ pub struct HostConfig {
+     pub display_list: Vec<Display>,
++    /// KyberNow: among them, the client's own (a share guest, one more
++    /// display). The others are there for their places only: on Linux, the
++    /// absolute pointer spans the whole desktop. Absent: every display.
++    #[serde(default)]
++    pub own: Option<Vec<u32>>,
++}
++
++impl HostConfig {
++    /// KyberNow: the displays the client may act on.
++    pub fn own_displays(&self) -> Vec<Display> {
++        let own = |d: &&Display| self.own.as_ref().is_none_or(|own| own.contains(&d.id));
++        self.display_list.iter().filter(own).cloned().collect()
++    }
+ }
+ 
+ #[derive(Clone, Debug, Serialize, Deserialize)]
+@@ -54,6 +67,10 @@ pub struct InputRights {
      /// LockWorkStation): the host's alone. Absent: refused.
      #[serde(default)]
      pub system_keys: bool,
@@ -910,7 +930,7 @@ index ec31aae..b12c911 100644
  }
  
  impl InputRights {
-@@ -63,6 +67,7 @@ impl InputRights {
+@@ -63,6 +80,7 @@ impl InputRights {
          gamepads: true,
          clipboard: true,
          system_keys: true,
@@ -918,7 +938,7 @@ index ec31aae..b12c911 100644
      };
  
      /// KyberNow: a spectator's rights.
-@@ -71,6 +76,7 @@ impl InputRights {
+@@ -71,6 +89,7 @@ impl InputRights {
          gamepads: false,
          clipboard: false,
          system_keys: false,

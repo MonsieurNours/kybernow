@@ -59,15 +59,16 @@ fn is_virtual(connector: &str) -> bool {
 
 pub struct Gnome {
     conn: Connection,
-    /// Captures des écrans de l'ordinateur en cours, et celles que Mutter a
-    /// fermées : il les ferme toutes quand la disposition ou une définition change.
-    monitors: Vec<OwnedObjectPath>,
+    /// Captures en cours, et celles que Mutter a fermées : celles des écrans
+    /// de l'ordinateur quand la disposition ou une définition change, et toutes
+    /// quand la session se verrouille.
+    casts: Vec<OwnedObjectPath>,
     closed: Arc<Mutex<Vec<String>>>,
 }
 
 impl Gnome {
     pub fn new() -> Result<Self> {
-        Ok(Self { conn: Connection::session().map_err(err("bus de la session"))?, monitors: Vec::new(), closed: Arc::default() })
+        Ok(Self { conn: Connection::session().map_err(err("bus de la session"))?, casts: Vec::new(), closed: Arc::default() })
     }
 
     /// Un fil note les captures fermées par Mutter (`Recorder::lost`).
@@ -107,6 +108,14 @@ impl Gnome {
                 Err(e)
             }
         }
+    }
+
+    fn record_kept(&mut self, connector: Option<&str>) -> Result<Cast> {
+        let cast = self.record(connector)?;
+        if let CastKey::Mutter(session) = &cast.key {
+            self.casts.push(session.clone());
+        }
+        Ok(cast)
     }
 
     /// Le flux de la session `session`, démarrée ; le numéro de son nœud PipeWire.
@@ -177,7 +186,7 @@ impl Gnome {
             .filter_map(|p| {
                 let m = monitors.iter().find(|m| m.0.0 == p.connector)?;
                 let mode = current_mode(m).or_else(|| m.1.iter().find(|md| prop_bool(&md.6, "is-preferred"))).or(m.1.first())?;
-                Some((p.x, p.y, p.scale, 0, p.primary, vec![(p.connector.clone(), mode.0.clone(), HashMap::new())]))
+                Some((p.x, p.y, p.scale, p.turn, p.primary, vec![(p.connector.clone(), mode.0.clone(), HashMap::new())]))
             })
             .collect();
         if out.is_empty() {
@@ -193,29 +202,25 @@ impl Gnome {
 impl Recorder for Gnome {
     fn virtual_output(&mut self, _slot: usize, _width: u32, _height: u32, _hidpi: bool) -> Result<(Cast, Option<String>)> {
         // Le connecteur (« Meta-N ») n'est connu qu'une fois l'écran apparu.
-        Ok((self.record(None)?, None))
+        Ok((self.record_kept(None)?, None))
     }
 
     fn monitor(&mut self, connector: &str) -> Result<Cast> {
-        let cast = self.record(Some(connector))?;
-        if let CastKey::Mutter(session) = &cast.key {
-            self.monitors.push(session.clone());
-        }
-        Ok(cast)
+        self.record_kept(Some(connector))
     }
 
-    /// Les captures d'écrans de l'ordinateur seulement ; celles que l'agent arrête n'y sont pas.
+    /// Celles que l'agent arrête lui-même n'y sont pas.
     fn lost(&mut self) -> Vec<CastKey> {
         let closed = std::mem::take(&mut *self.closed.lock().unwrap());
-        let (gone, kept) = std::mem::take(&mut self.monitors).into_iter().partition(|m| closed.iter().any(|c| c == m.as_str()));
-        self.monitors = kept;
+        let (gone, kept) = std::mem::take(&mut self.casts).into_iter().partition(|m| closed.iter().any(|c| c == m.as_str()));
+        self.casts = kept;
         let gone: Vec<OwnedObjectPath> = gone;
         gone.into_iter().map(CastKey::Mutter).collect()
     }
 
     fn stop(&mut self, cast: &Cast) {
         if let CastKey::Mutter(session) = &cast.key {
-            self.monitors.retain(|m| m != session);
+            self.casts.retain(|m| m != session);
         }
         if let CastKey::Mutter(session) = &cast.key
             && let Ok(sp) = Proxy::new(&self.conn, SC_DEST, session.clone(), SC_SESSION)
@@ -247,6 +252,7 @@ impl Desk for Gnome {
                     height: mode.map_or(0, |md| md.2 as u32),
                     refresh: mode.map_or(60, |md| md.3.round() as u32),
                     scale: l.map_or(1.0, |l| l.2),
+                    turn: l.map_or(0, |l| l.3),
                     primary: l.is_some_and(|l| l.4),
                     scales: mode.map(|md| md.5.clone()).unwrap_or_else(|| vec![1.0]),
                 }

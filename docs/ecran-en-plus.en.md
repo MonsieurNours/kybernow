@@ -21,7 +21,7 @@ The device can also start: “Use this device as a display” on its home screen
 
 **The person at the computer always knows**: the Station's icon shows “iPad is a display of this computer”, with “Remove”, as long as the display is there.
 
-**Computer locked**: no new extra display, the app says “Unlock the computer first”. If it locks meanwhile, the display stays, shows the system's lock screen and its input is cut; it comes back when unlocked.
+**Computer locked**: no new extra display, the app says “Unlock the computer first”. If it locks meanwhile, the display stays, shows the system's lock screen and its input is cut; it comes back when unlocked. Under GNOME, the system closes every capture as it locks: the extra display goes away, and the device can ask for it again once unlocked.
 
 ### The opening, frame by frame
 
@@ -112,7 +112,8 @@ It removes the relay's authorisation, closes the session in Kyber and removes th
 | `POST /api/stream/near/asks/{id}/stop` | the one asking, or the one receiving | cancel, remove, stop |
 | `POST /api/stream/near/open`, `/beat` | the receiving device | trade the token for the picture, sign of life |
 | `GET /api/stream/near/consents`, `DELETE …/{id}` | either device | see its consents (`use`, `given`, `never`, `other`), remove one |
-| `GET /api/near/consents`, `DELETE …/{id}` | Admin | see every consent, remove one |
+| `GET /api/near/consents`, `DELETE …/{id}` | Admin | see every consent, remove one; `displays`: the setting below, `null` if the computer cannot |
+| `PUT /api/near/settings` | Admin | `{"displays": false}`: “Devices as displays” turned off. Nothing offers it any more, neither the apps nor the icon; what was open closes; consents stay. On by default |
 
 The answer of `near`:
 
@@ -138,7 +139,7 @@ The person at the computer has the same gestures in the Station's icon. Whoever 
 ## Picture and input
 
 - The device gets a virtual display at its own size and refresh rate, and only that one: the Kyber token carries this display and a name of this request's own (`kn-near-…`), without clipboard or gamepads.
-- **Touch, pen and mouse do not leave this display.** A guest's role is not enough: it bounds positions, not relative moves, nor a click made where the pointer happens to be. A `kynput` patch refuses them: a button only goes through if the last position came from this device, on its display. A position past the edge of the display is refused, for the pointer and the pen; this holds for a share guest too.
+- **Touch, pen and mouse do not leave this display.** A guest's role is not enough: it bounds positions, not relative moves, nor a click made where the pointer happens to be. A `kynput` patch refuses them: a button only goes through if the last position came from this device, on its display. Positions are checked.
 - **The keyboard only goes through when the active window is on this display.** `kynput` reads the active window again twenty times a second, and releases whatever was held if that changes; system shortcuts do not go through. On a system where the active window's place cannot be known, such as Linux under Wayland: keyboard off.
 - **Locked computer**: no command from the extra display goes through. On Linux, `kynput` asks logind once a second, and closes everything if it gets no answer. GNOME and KDE say so; **Sway and Hyprland do not always**: there, what the device sends goes to the lock screen, never to a window.
 - Latency and sharpness: a picture of its own, at the device's resolution, without going through another session's.
@@ -157,6 +158,8 @@ The person at the computer has the same gestures in the Station's icon. Whoever 
 **On Windows and Linux, the extra display is for use at the computer.** During a session, “Add a display” only shows with a Mac Station. A session that starts takes the displays: the extra display gives notice, then leaves, and the windows come back.
 
 Tried under GNOME (29/12/2026, virtual machine, with no picture sent to a device): the display takes its place on the right, then on the left, the computer's own stays on, and its place comes back afterwards. GNOME closes the capture of the other displays at every change: the agent takes it up again, and it gives pictures during the extra display. During these trials (several displays added and removed per minute), GNOME Shell 46 crashed once, in its own drawing code: to be watched. To check before announcing it: the same under KDE, and a SudoVDA display next to real ones. A system that cannot do it does not announce the feature.
+
+Then tried end to end (01/01/2027, same virtual machine, a test client on the local network, encoding on the processor): display in place in 90 to 270 ms, first picture 0.3 to 0.6 s after the request, about 55 pictures per second when the content moves, none lost. A click and a move land where they should, on the left and on the right, edges included. A session that opens, an app cut off, Admin killed or stopped: the display goes away and the previous layout comes back (23 s at most for an app cut off). When a display arrives, GNOME may take up the layout of an earlier session, the computer's displays off: the agent remembers the one before and puts it back, rotation included. KWin 5.27, tried without a desktop, does tell logind that it locks.
 
 ### No window moves
 

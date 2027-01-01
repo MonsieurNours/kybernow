@@ -370,6 +370,42 @@ async fn un_ecran_suspendu_attend_la_cle_de_la_session() {
     }
 }
 
+/// Suspendu de nouveau pendant que Kyber le rend : il le reste, dans Kyber aussi.
+#[tokio::test]
+async fn un_ecran_rendu_puis_suspendu_reste_suspendu() {
+    let st = ready();
+    let s = &st.s;
+    let p = Phone::new(1, "legacy");
+    let v = as_display(s, &p, "right").await;
+    let id = v["near"].as_str().unwrap();
+    make_room(s, "legacy", None, false).await;
+    s.near.prepared(Instant::now());
+    assert_eq!(s.near.follow(&holder(s), Instant::now()), [id]);
+    make_room(s, "legacy", None, false).await;
+    give_back(s, id).await;
+    assert!(s.near.is_suspended(id) && s.near.is_open(id) && s.cuts.closes(&kyber_user(id)));
+}
+
+/// « Appareils comme écrans » coupé dans Admin : plus rien ne se montre, ce qui
+/// était ouvert se ferme, les accords restent.
+#[tokio::test]
+async fn admin_coupe_toute_la_fonction() {
+    let st = ready();
+    let s = &st.s;
+    let p = Phone::new(1, "added");
+    let v = as_display(s, &p, "right").await;
+    let Json(off) = admin_settings(State(s.clone()), Json(NearSettings { displays: false })).await.unwrap_or_else(|_| panic!("réglage"));
+    assert_eq!(off["displays"], false);
+    assert!(s.display.extra().is_none() && s.cuts.closes(&kyber_user(v["near"].as_str().unwrap())));
+    assert!(info(s).is_null() && for_icon(s).is_null(), "ni dans les apps, ni dans l'icône");
+    p.hello(s, "").await;
+    assert_eq!(p.ask(s, json!({ "what": "screen" })).await.1["code"], "unable");
+    let Json(on) = admin_settings(State(s.clone()), Json(NearSettings { displays: true })).await.unwrap_or_else(|_| panic!("réglage"));
+    assert!(on["displays"] == true && info(s)["can"] == json!(["screen"]));
+    let old: NearSettings = serde_json::from_str("{}").unwrap();
+    assert!(old.displays, "allumé sur une Station qui ne connaissait pas le réglage");
+}
+
 /// Un autre compte ne suspend rien : l'écran part. Une session qui n'a pas lieu le rend.
 #[tokio::test]
 async fn un_ecran_suspendu_revient_si_la_session_n_a_pas_lieu() {

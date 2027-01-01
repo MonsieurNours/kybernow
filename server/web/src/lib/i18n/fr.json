@@ -206,6 +206,8 @@
     },
     "near": {
       "title": "Entre vos appareils",
+      "displays": "Appareils comme écrans",
+      "displaysHelp": "Un appareil ajouté peut devenir un écran de plus de cet ordinateur. Coupé, rien ne le propose, et un écran ouvert se ferme.",
       "here": "la personne devant l’ordinateur",
       "display": "Devient un écran de l’ordinateur dès que {name} le demande.",
       "adds": "Laisse {name} ajouter un écran pendant sa session.",

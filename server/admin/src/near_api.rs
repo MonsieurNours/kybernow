@@ -9,7 +9,8 @@
 //!   donne signe de vie (`beat`) ; quoi qu'il arrive, [`supervise`] retire
 //!   l'écran de ce qui n'est plus ouvert ;
 //! - la personne devant l'ordinateur (l'icône, jeton local) : `/api/local/near…` ;
-//! - Admin voit les accords et les retire : `/api/near/consents`.
+//! - Admin voit les accords et les retire : `/api/near/consents` ; il coupe la
+//!   fonction : `/api/near/settings`.
 
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
@@ -19,7 +20,7 @@ use axum::Json;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, OriginalUri, Path, State};
 use axum::http::{HeaderMap, Method, StatusCode};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -555,13 +556,24 @@ pub async fn session_began(s: &AppState) {
 /// qui revient.
 async fn follow(s: &AppState) {
     for id in s.near.follow(&holder(s), Instant::now()) {
-        if crate::cut::resume(s, &kyber_user(&id)).await {
-            tracing::info!("écran en plus rendu à son appareil");
-        } else {
-            s.near.end(&id, End::Failed, Instant::now());
-        }
+        give_back(s, &id).await;
     }
     settle(s).await;
+}
+
+/// Un écran suspendu retrouve sa place. Suspendu de nouveau pendant que Kyber
+/// répondait, il le reste.
+async fn give_back(s: &AppState, id: &str) {
+    let name = kyber_user(id);
+    let back = crate::cut::resume(s, &name).await;
+    if s.near.is_suspended(id) {
+        s.relay.revoke_near(&name);
+        crate::cut::pause(s, &name);
+    } else if back {
+        tracing::info!("écran en plus rendu à son appareil");
+    } else {
+        s.near.end(id, End::Failed, Instant::now());
+    }
 }
 
 /// `GET /api/stream/near/consents` : les accords où est cet appareil.
@@ -580,9 +592,47 @@ fn revoked(s: &AppState, id: &str, me: Option<&str>) -> NearResult<Json<Value>> 
     if s.near.revoke(id, me, Instant::now()) { Ok(Json(json!({ "ok": true }))) } else { Err(refusal(No::Unknown)) }
 }
 
-/// `GET /api/near/consents` : tous, pour Admin.
+/// « Appareils comme écrans », dans Admin.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NearSettings {
+    /// Coupé, la fonction ne se montre nulle part.
+    #[serde(default = "yes")]
+    pub displays: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for NearSettings {
+    fn default() -> Self {
+        NearSettings { displays: true }
+    }
+}
+
+/// Ce que l'ordinateur propose, d'après ce qu'il sait faire et le réglage.
+fn offer(s: &AppState) {
+    let on = s.display.extends() && s.settings.lock().unwrap().near.displays;
+    s.near.offer(if on { vec![What::Screen] } else { Vec::new() });
+}
+
+/// `GET /api/near/consents` : tous, pour Admin ; `displays` : le réglage,
+/// `null` si cet ordinateur ne sait pas.
 pub async fn all_consents(State(s): State<AppState>) -> Json<Value> {
-    Json(json!({ "consents": s.near.consents(None) }))
+    let on = s.display.extends().then(|| s.settings.lock().unwrap().near.displays);
+    Json(json!({ "consents": s.near.consents(None), "displays": on }))
+}
+
+/// `PUT /api/near/settings` : coupé, ce qui était ouvert se ferme tout de
+/// suite ; les accords restent, pour le jour où on le rallume.
+pub async fn admin_settings(State(s): State<AppState>, Json(body): Json<NearSettings>) -> Result<Json<Value>, ApiError> {
+    s.update_settings(|set| set.near = body.clone())?;
+    offer(&s);
+    if !body.displays {
+        s.near.cut(|_| true, false, Instant::now());
+        settle(&s).await;
+    }
+    Ok(all_consents(State(s)).await)
 }
 
 /// `DELETE /api/near/consents/{id}`
@@ -638,9 +688,7 @@ pub fn cut(s: &AppState, who: &Who, why: Why) {
 /// Ce que le temps finit (demandes sans réponse, appareils partis), et ce qui
 /// se ferme avec : tout de suite quand quelque chose change, chaque seconde sinon.
 pub fn supervise(s: AppState) {
-    if s.display.extends() {
-        s.near.offer(vec![What::Screen]);
-    }
+    offer(&s);
     let after = s.clone();
     tokio::spawn(async move { close_leftovers(&after).await });
     tokio::spawn(async move {

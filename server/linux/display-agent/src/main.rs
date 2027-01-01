@@ -88,6 +88,9 @@ pub struct Mon {
     pub height: u32,
     pub refresh: u32,
     pub scale: f64,
+    /// Rotation sous GNOME (1 et 3 : à la verticale) ; 0 ailleurs, où une
+    /// disposition n'y touche pas.
+    pub turn: u32,
     pub primary: bool,
     /// Échelles que le bureau accepte pour ce mode.
     pub scales: Vec<f64>,
@@ -100,6 +103,7 @@ pub struct Place {
     pub x: i32,
     pub y: i32,
     pub scale: f64,
+    pub turn: u32,
     pub primary: bool,
 }
 
@@ -195,14 +199,22 @@ struct Physical {
     place: (i32, i32),
 }
 
+#[derive(Clone)]
+struct Beside {
+    /// À gauche des écrans de l'ordinateur, sinon à droite.
+    left: bool,
+    /// Ceux qui étaient allumés avant son arrivée, et leur place.
+    before: Vec<Mon>,
+}
+
 /// Disposition voulue pendant la session (écrans virtuels, dans l'ordre).
 #[derive(Clone)]
 struct Layout {
     screens: Vec<LayoutScreen>,
     keep_others: bool,
     /// L'écran en plus : les écrans de l'ordinateur gardent leur place, il se
-    /// pose à leur gauche (vrai) ou à leur droite.
-    beside: Option<bool>,
+    /// pose à côté.
+    beside: Option<Beside>,
     /// Attendre que chaque écran virtuel soit à sa taille (changée par
     /// `set_mode`) : le bureau remet sinon son échelle en la changeant.
     sized: bool,
@@ -373,6 +385,8 @@ const HOLD: Duration = Duration::from_secs(4);
 
 /// Le temps au plus avant de reprendre une capture que le compositeur a fermée.
 const LOST_CHECK: Duration = Duration::from_millis(500);
+/// Et avant de redemander ce que le bureau refuse.
+const TAKE_UP_EVERY: Duration = Duration::from_secs(1);
 
 /// Temps laissé au bureau pour donner sa nouvelle taille à un écran. Ensuite,
 /// la disposition s'applique à l'écran tel qu'il est.
@@ -445,12 +459,15 @@ fn apply_layout(desk: &dyn Desk, shared: &Mutex<Shared>, layout: &Layout) -> Res
     if layout.sized && !at_their_size(layout, &sh.connectors, &virtuals) {
         return Ok(false);
     }
-    let others: Vec<&Mon> = mons.iter().filter(|m| !m.virt && m.enabled).collect();
+    let others: Vec<&Mon> = match &layout.beside {
+        Some(b) if sh.places[layout.screens[0].slot].is_none() => b.before.iter().filter(|b| mons.iter().any(|m| m.connector == b.connector)).collect(),
+        _ => mons.iter().filter(|m| !m.virt && m.enabled).collect(),
+    };
     if sh.saved.is_none() {
         sh.saved = Some(
             others
                 .iter()
-                .map(|m| Place { connector: m.connector.clone(), x: m.x, y: m.y, scale: m.scale, primary: m.primary })
+                .map(|m| Place { connector: m.connector.clone(), x: m.x, y: m.y, scale: m.scale, turn: m.turn, primary: m.primary })
                 .collect(),
         );
     }
@@ -479,19 +496,26 @@ fn apply_layout(desk: &dyn Desk, shared: &Mutex<Shared>, layout: &Layout) -> Res
         let width = if physical { ls.width as i32 } else { (ls.width as f64 / scale).round() as i32 };
         placed.push((ls.slot, connector.clone(), x, y, width, *scale));
     }
-    if let Some(left) = layout.beside {
+    if let Some(Beside { left, .. }) = layout.beside {
         let units = |px: u32, scale: f64| if physical { px as i32 } else { (f64::from(px) / scale).round() as i32 };
-        let areas: Vec<Area> = others.iter().map(|m| Area { x: m.x, y: m.y, w: units(m.width, m.scale), h: units(m.height, m.scale), primary: m.primary }).collect();
+        let areas: Vec<Area> = others
+            .iter()
+            .map(|m| {
+                let (w, h) = if m.turn % 2 == 1 { (m.height, m.width) } else { (m.width, m.height) };
+                Area { x: m.x, y: m.y, w: units(w, m.scale), h: units(h, m.scale), primary: m.primary }
+            })
+            .collect();
         let (ls, connector, scale) = &chosen[0];
         let (x, y) = beside(&areas, units(ls.width, *scale), units(ls.height, *scale), left);
         let (dx, dy) = shift_to_origin(areas.iter().map(|a| (a.x, a.y)).chain([(x, y)]));
         let mut places: Vec<Place> =
-            others.iter().map(|m| Place { connector: m.connector.clone(), x: m.x + dx, y: m.y + dy, scale: m.scale, primary: m.primary }).collect();
-        places.push(Place { connector: connector.clone(), x: x + dx, y: y + dy, scale: *scale, primary: others.is_empty() });
-        sh.places[ls.slot] = Some((x + dx, y + dy));
+            others.iter().map(|m| Place { connector: m.connector.clone(), x: m.x + dx, y: m.y + dy, scale: m.scale, turn: m.turn, primary: m.primary }).collect();
+        places.push(Place { connector: connector.clone(), x: x + dx, y: y + dy, scale: *scale, turn: 0, primary: others.is_empty() });
         drop(sh);
         desk.apply(&places)?;
-        shared.lock().unwrap().dirty = true;
+        let mut sh = shared.lock().unwrap();
+        sh.places[ls.slot] = Some((x + dx, y + dy));
+        sh.dirty = true;
         log(&format!("écran en plus posé à {} de {} écran(s)", if left { "gauche" } else { "droite" }, others.len()));
         return Ok(true);
     }
@@ -505,13 +529,13 @@ fn apply_layout(desk: &dyn Desk, shared: &Mutex<Shared>, layout: &Layout) -> Res
         let (x, y) = (x + dx, y + dy);
         right = right.max(x + width);
         sh.places[slot] = Some((x, y));
-        places.push(Place { connector, x, y, scale, primary: i == 0 });
+        places.push(Place { connector, x, y, scale, turn: 0, primary: i == 0 });
     }
     // Prêt de l'ordinateur : les écrans de l'ordinateur restent, à droite.
     if layout.keep_others {
         let left = others.iter().map(|m| m.x).min().unwrap_or(0);
         for m in &others {
-            places.push(Place { connector: m.connector.clone(), x: right + m.x - left, y: m.y, scale: m.scale, primary: false });
+            places.push(Place { connector: m.connector.clone(), x: right + m.x - left, y: m.y, scale: m.scale, turn: m.turn, primary: false });
         }
     }
     // Le verrou est rendu pendant l'application (D-Bus ou kscreen-doctor,
@@ -546,6 +570,9 @@ struct Agent {
     layout: Option<Layout>,
     /// L'écran de rang [`EXTRA_SLOT`] est un écran en plus, pas celui d'une session.
     extra: bool,
+    /// Des écrans de l'ordinateur n'ont pas pu être capturés : à reprendre.
+    missing: bool,
+    tried: Instant,
 }
 
 impl Agent {
@@ -561,6 +588,8 @@ impl Agent {
             file: screens_file(),
             layout: None,
             extra: false,
+            missing: false,
+            tried: Instant::now(),
         })
     }
 
@@ -631,6 +660,9 @@ impl Agent {
     fn keep_captures(&mut self) {
         self.recorder.pump();
         self.forget_lost();
+        self.take_up_again();
+        // La place d'un écran en plus n'est connue qu'une fois la disposition appliquée.
+        self.sync_places();
     }
 
     fn handle(&mut self, req: &Value) -> Result<Value> {
@@ -686,11 +718,14 @@ impl Agent {
         if self.in_session() {
             return Err("une session a déjà pris les écrans".into());
         }
+        // À l'arrivée d'un écran, GNOME peut reprendre une disposition passée
+        // (celle d'une session, écrans de l'ordinateur éteints) : celle d'avant compte.
+        let before: Vec<Mon> = self.desk.monitors()?.into_iter().filter(|m| !m.virt && m.enabled).collect();
         let made = self.add_virtual(EXTRA_SLOT, width, height, refresh, hidpi)?;
         self.extra = true;
         let screen = LayoutScreen { slot: EXTRA_SLOT, width, height, x: 0, y: 0, hidpi };
         // GNOME ne montre l'écran qu'avec son premier flux : le fil de la disposition l'attend.
-        let layout = Layout { screens: vec![screen], keep_others: true, beside: Some(req["left"].as_bool().unwrap_or(false)), sized: false };
+        let layout = Layout { screens: vec![screen], keep_others: true, beside: Some(Beside { left: req["left"].as_bool().unwrap_or(false), before }), sized: false };
         self.layout = Some(layout.clone());
         self.shared.lock().unwrap().set_pending(Some(layout));
         self.write_sources();
@@ -918,13 +953,15 @@ impl Agent {
             }
         } else {
             self.stop_physicals();
+            let mut missed = false;
             for d in &displays {
                 let name = d["name"].as_str().unwrap_or_default().to_string();
                 // Un écran qui vient d'être rallumé (fin de session) peut ne
                 // pas être encore revenu chez le compositeur (KWin) : on
                 // réessaie un instant.
                 let mut cast = self.recorder.monitor(&name);
-                for _ in 0..6 {
+                // Déjà refusée (ordinateur verrouillé) : une fois par tour suffit.
+                for _ in 0..if self.missing { 0 } else { 6 } {
                     if cast.is_ok() {
                         break;
                     }
@@ -941,9 +978,15 @@ impl Agent {
                         height: d["height"].as_u64().unwrap_or(0) as u32,
                         place: (d["x"].as_i64().unwrap_or(0) as i32, d["y"].as_i64().unwrap_or(0) as i32),
                     }),
-                    Err(e) => log(&format!("capture de l'écran {name} : {e}")),
+                    Err(e) => {
+                        if !self.missing {
+                            log(&format!("capture de l'écran {name} : {e}"));
+                        }
+                        missed = true;
+                    }
                 }
             }
+            self.missing = missed;
         }
         self.write_sources();
         Ok(())
@@ -960,15 +1003,34 @@ impl Agent {
         let before = self.physicals.len();
         self.physicals.retain(|p| !lost.contains(&p.cast.key));
         let mut gone = before - self.physicals.len();
-        for v in self.virtuals.iter_mut() {
-            if v.as_ref().is_some_and(|v| lost.contains(&v.cast.key)) {
-                *v = None;
-                gone += 1;
+        // Ordinateur verrouillé : GNOME ferme aussi les écrans virtuels. L'écran
+        // en plus s'en va, comme s'il avait été arrêté.
+        let extra_lost = self.extra && self.virtuals[EXTRA_SLOT].as_ref().is_some_and(|v| lost.contains(&v.cast.key));
+        if self.kind != Kind::Gnome {
+            for v in self.virtuals.iter_mut() {
+                if v.as_ref().is_some_and(|v| lost.contains(&v.cast.key)) {
+                    *v = None;
+                    gone += 1;
+                }
             }
+        } else if extra_lost {
+            gone += 1;
         }
         log(&format!("{gone} capture(s) fermée(s) par le compositeur"));
+        if extra_lost {
+            return self.retract();
+        }
         if let Err(e) = self.ensure_sources() {
             log(&format!("écrans de l'ordinateur : {e}"));
+        }
+    }
+
+    /// Ordinateur verrouillé : GNOME refuse toute capture jusqu'au
+    /// déverrouillage. Redemandée chaque seconde.
+    fn take_up_again(&mut self) {
+        if self.missing && !self.in_session() && self.tried.elapsed() >= TAKE_UP_EVERY {
+            self.tried = Instant::now();
+            let _ = self.ensure_sources();
         }
     }
 
@@ -1241,7 +1303,7 @@ mod signal_tests {
 mod tests {
     use std::sync::Mutex;
 
-    use super::{Area, Desk, EXTRA_SLOT, Layout, LayoutScreen, Mon, Place, Result, Shared, apply_layout, at_their_size, beside, shift_to_origin, undone};
+    use super::{Area, Beside, Desk, EXTRA_SLOT, Layout, LayoutScreen, Mon, Place, Result, Shared, apply_layout, at_their_size, beside, shift_to_origin, undone};
 
     #[test]
     fn un_bureau_qui_defait_la_disposition_se_voit() {
@@ -1317,13 +1379,17 @@ mod tests {
         };
         let extra = Mon { virt: true, ..mon("Meta-0", 5000, 0, 2752, 2064, 1.0, false) };
         for (units, left, want) in [
-            (false, false, [("DP-1", 0, 0, true), ("HDMI-1", 1920, 0, false), ("Meta-0", 3840, 24, false)]),
+            (false, false, [("DP-1", 0, 0, true), ("HDMI-1", 1920, 0, false), ("Meta-0", 3000, 444, false)]),
             (false, true, [("DP-1", 1376, 0, true), ("HDMI-1", 3296, 0, false), ("Meta-0", 0, 24, false)]),
         ] {
-            let desk = Paper(vec![mon("DP-1", 0, 0, 3840, 2160, 2.0, true), mon("HDMI-1", 1920, 0, 1920, 1080, 1.0, false), extra.clone()], units, Mutex::default());
+            let before = vec![mon("DP-1", 0, 0, 3840, 2160, 2.0, true), Mon { turn: 1, ..mon("HDMI-1", 1920, 0, 1920, 1080, 1.0, false) }];
+            // À son arrivée, le bureau a repris la disposition d'une session : un
+            // écran éteint, et plus aucun principal parmi ceux de l'ordinateur.
+            let off = Mon { enabled: false, ..mon("DP-1", 0, 0, 0, 0, 1.0, false) };
+            let desk = Paper(vec![off, mon("HDMI-1", 2752, 0, 1920, 1080, 1.0, false), extra.clone()], units, Mutex::default());
             let shared = Mutex::new(Shared::default());
             let screen = LayoutScreen { slot: EXTRA_SLOT, width: 2752, height: 2064, x: 0, y: 0, hidpi: true };
-            let layout = Layout { screens: vec![screen], keep_others: true, beside: Some(left), sized: false };
+            let layout = Layout { screens: vec![screen], keep_others: true, beside: Some(Beside { left, before }), sized: false };
             assert_eq!(apply_layout(&desk, &shared, &layout), Ok(true));
             assert_eq!(*desk.2.lock().unwrap(), want.map(|(c, x, y, p)| (c.to_string(), x, y, p)));
             let sh = shared.lock().unwrap();

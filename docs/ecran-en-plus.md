@@ -21,7 +21,7 @@ L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur s
 
 **La personne devant l'ordinateur le sait toujours** : l'icône de la Station affiche « iPad est un écran de cet ordinateur », avec « Retirer », tant que l'écran est là.
 
-**Ordinateur verrouillé** : pas de nouvel écran en plus, l'app dit « Déverrouillez l'ordinateur d'abord ». S'il se verrouille pendant ce temps, l'écran reste, il montre l'écran verrouillé du système et ses commandes sont coupées ; elles reviennent au déverrouillage.
+**Ordinateur verrouillé** : pas de nouvel écran en plus, l'app dit « Déverrouillez l'ordinateur d'abord ». S'il se verrouille pendant ce temps, l'écran reste, il montre l'écran verrouillé du système et ses commandes sont coupées ; elles reviennent au déverrouillage. Sous GNOME, le système ferme toutes les captures en se verrouillant : l'écran en plus se retire, et l'appareil peut le redemander après le déverrouillage.
 
 ### L'ouverture, image par image
 
@@ -112,7 +112,8 @@ Elle retire l'autorisation du relais, ferme la session chez Kyber et retire l'é
 | `POST /api/stream/near/asks/{id}/stop` | celui qui demande, ou celui qui reçoit | annuler, retirer, arrêter |
 | `POST /api/stream/near/open`, `/beat` | l'appareil qui reçoit | échanger le jeton contre l'image, signe de vie |
 | `GET /api/stream/near/consents`, `DELETE …/{id}` | un des deux appareils | voir ses accords (`use`, `given`, `never`, `other`), en retirer un |
-| `GET /api/near/consents`, `DELETE …/{id}` | Admin | voir tous les accords, en retirer un |
+| `GET /api/near/consents`, `DELETE …/{id}` | Admin | voir tous les accords, en retirer un ; `displays` : le réglage ci-dessous, `null` si l'ordinateur ne sait pas |
+| `PUT /api/near/settings` | Admin | `{"displays": false}` : « Appareils comme écrans » coupé. Plus rien ne le propose, ni dans les apps ni dans l'icône ; ce qui était ouvert se ferme ; les accords restent. Allumé d'office |
 
 La réponse de `near` :
 
@@ -138,7 +139,7 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station.
 ## L'image et les commandes
 
 - L'appareil reçoit un écran virtuel à sa taille et à sa fréquence, et lui seul : le jeton de Kyber porte cet écran et un nom propre à cette demande (`kn-near-…`), sans presse-papiers ni manettes.
-- **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran. Une position au-delà du bord de l'écran est refusée, au pointeur comme au stylet ; c'est vrai aussi pour un invité d'un partage.
+- **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran. Les positions sont vérifiées.
 - **Le clavier ne passe que si la fenêtre active est sur cet écran.** `kynput` relit la fenêtre active vingt fois par seconde, et relâche ce qui était tenu si elle change ; les raccourcis du système ne passent pas. Un système où l'on ne peut pas savoir où est la fenêtre active, comme Linux sous Wayland : clavier coupé.
 - **Ordinateur verrouillé** : aucune commande de l'écran en plus ne passe. Sous Linux, `kynput` le demande à logind une fois par seconde, et ferme tout s'il n'a pas de réponse. GNOME et KDE le disent ; **Sway et Hyprland ne le disent pas toujours** : là, les gestes vont à l'écran de verrouillage, jamais à une fenêtre.
 - Latence et netteté : une image à lui, à la définition de l'appareil, sans passer par celle d'une autre session.
@@ -157,6 +158,8 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station.
 **Sous Windows et Linux, l'écran en plus sert devant l'ordinateur.** Pendant une session, « Ajouter un écran » ne se montre que face à une Station Mac. Une session qui commence prend les écrans : l'écran en plus prévient, puis se retire, et les fenêtres reviennent.
 
 Essayé sous GNOME (29/12/2026, machine virtuelle, sans image envoyée à un appareil) : l'écran se pose à droite puis à gauche, celui de l'ordinateur reste allumé, et sa place revient au retrait. GNOME ferme la capture des autres écrans à chaque changement : l'agent la reprend, et elle donne des images pendant l'écran en plus. Pendant ces essais (plusieurs ajouts et retraits par minute), GNOME Shell 46 est tombé une fois, dans son propre affichage : à surveiller. À vérifier avant de l'annoncer : la même chose sous KDE, et un écran SudoVDA à côté de vrais écrans. Un système qui n'y arrive pas n'annonce pas la fonction.
+
+Essayé ensuite de bout en bout (01/01/2027, même machine virtuelle, client d'essai sur le réseau local, encodage par le processeur) : écran en place en 90 à 270 ms, première image 0,3 à 0,6 s après la demande, environ 55 images par seconde quand le contenu bouge, aucune perdue. Un clic et un déplacement tombent à leur place, à gauche comme à droite, bords compris. Une session qui s'ouvre, une app coupée net, Admin coupé ou arrêté : l'écran se retire et la disposition d'avant revient (23 s au plus pour une app coupée). À l'arrivée d'un écran, GNOME peut reprendre la disposition d'une ancienne session, écrans de l'ordinateur éteints : l'agent retient celle d'avant et la remet, rotation comprise. KWin 5.27, essayé sans bureau, dit bien à logind qu'il se verrouille.
 
 ### Aucune fenêtre ne bouge
 

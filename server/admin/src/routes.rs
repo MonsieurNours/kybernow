@@ -220,6 +220,7 @@ pub const ROUTES: &[Route] = &[
     r(Method::DELETE, "/api/stream/near/consents/{id}", Near, Class::Settings),
     r(Method::GET, "/api/near/consents", Admin, Class::Never),
     r(Method::DELETE, "/api/near/consents/{id}", Admin, Class::Never),
+    r(Method::PUT, "/api/near/settings", Admin, Class::Never),
     r(Method::POST, "/api/local/near", Local, Class::Never),
     r(Method::POST, "/api/local/near/asks", Local, Class::Never),
     r(Method::DELETE, "/api/local/near/asks/{id}", Local, Class::Never),

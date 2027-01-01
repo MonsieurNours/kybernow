@@ -206,6 +206,8 @@
     },
     "near": {
       "title": "Between your devices",
+      "displays": "Devices as displays",
+      "displaysHelp": "An added device can become one more display of this computer. Turned off, nothing offers it, and an open display closes.",
       "here": "the person at the computer",
       "display": "Becomes a display of the computer whenever {name} asks.",
       "adds": "Lets {name} add a display during its session.",

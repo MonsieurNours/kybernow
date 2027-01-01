@@ -125,6 +125,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/rights", get(get_rights))
         .route("/api/near/consents", get(crate::near_api::all_consents))
         .route("/api/near/consents/{id}", axum::routing::delete(crate::near_api::admin_revoke))
+        .route("/api/near/settings", put(crate::near_api::admin_settings))
         .route("/api/rights/review", post(review_rights))
         .route("/api/rights/{id}", put(put_right))
         // App ouverte au début des sessions : catalogue du menu Démarrer,
