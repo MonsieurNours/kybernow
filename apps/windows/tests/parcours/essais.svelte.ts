@@ -19,11 +19,12 @@ import LendAsk from '../../ui/src/journey/LendAsk.svelte'
 import Pair from '../../ui/src/console/Pair.svelte'
 import Settings from '../../ui/src/console/Settings.svelte'
 import Shelf from '../../ui/src/console/Shelf.svelte'
+import Gamepads from '../../ui/src/settings/Gamepads.svelte'
 import LendCode from '../../ui/src/settings/LendCode.svelte'
 import HomeScreen from '../../ui/src/cristal/HomeScreen.svelte'
 import TitleRow from '../../ui/src/cristal/TitleRow.svelte'
 
-const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow } as unknown as Record<string, Component>
+const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow, Gamepads } as unknown as Record<string, Component>
 setAppearance('dark')
 await load(['link', 'settings', 'games', 'session'], 'fr')
 const target = document.getElementById('app')!

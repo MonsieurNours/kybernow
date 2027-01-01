@@ -110,6 +110,8 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 
 Mac, iPhone and iPad: `KyberKit/PadSticks.swift` and `Cristal/ReglagesManettes.swift`, through the Apple bridge ([coeur-apple.en.md](coeur-apple.en.md)). On a phone, one screen at a time (`RgPadsHand`); lying down, the dial sits beside the text. iPhone and iPad read their controllers through `GamepadBridge`: back in the app, the page waits for the stick to have moved. On the Mac, outside a session, the core's reader runs while the page is open, and reads the stick position again: SDL does not report that of an off-centre stick nobody has touched.
 
+Windows: page `Gamepads.svelte`, rule `src/sticks.rs`, thread `src/ui/sticks.rs`. When the app goes behind another one, the measurement is dropped and the position is read again on return.
+
 Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. A controller whose number changes from one connection to the other is measured again; it never takes another one's zone.
 
 ## Tests
