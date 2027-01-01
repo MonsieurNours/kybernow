@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -104,7 +103,7 @@ fun Journey(
     val p = LocalCristal.current
     val first = remember { FocusRequester() }
     val tv = form == Form.Tv
-    if (tv && focusFirst) LaunchedEffect(title) { runCatching { first.requestFocus() } }
+    if (tv && focusFirst) ArrivalFocus(first, title)
     val phone = form == Form.Phone
     val alone = alone || LocalTyping.current
     val side = tabletSide(width.value.toDouble()).dp
@@ -118,7 +117,7 @@ fun Journey(
     }
     Box(modifier.fillMaxSize().semantics { paneTitle = title }) {
         val upper = phone || form == Form.TabletPortrait
-        Column(
+        Held(title) { Column(
             // Le clavier ouvert, la page se tient au-dessus de lui, et défile s'il le faut : le champ reste visible.
             // À la télé, une longue liste défile sous la télécommande ; sinon la page se tient au milieu.
             Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).then(if (tv) Modifier.heightIn(min = 1080.dp) else Modifier).padding(pad.start, pad.top, pad.end, pad.bottom),
@@ -163,7 +162,7 @@ fun Journey(
                     Box(Modifier.heightIn(min = 44.dp), Alignment.Center) { KText(foot.first, KnStyle.body(s, 600), color = p.accent) }
                 }
             }
-        }
+        } }
         // À la télé, Retour est sur la télécommande : la page le rappelle, sans prendre le focus.
         if (back != null && tv) Row(Modifier.offset(76.dp, 44.dp).heightIn(min = 68.dp).padding(start = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { TvKey(Icons.retour, 23.8.dp); KText(t.link("start.common.back"), KnStyle.body(26f), color = p.textSecond, spoken = "") }
         if (back != null && !tv) KButton(

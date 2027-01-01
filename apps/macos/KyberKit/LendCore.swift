@@ -606,6 +606,8 @@ public struct LendView: Sendable, Equatable {
     public var notice: LendNotice?
     public var requests: [LendRequest]
     public var code: LendCodeView?
+    /// « Durée proposée » d'Admin, en secondes ; 0 : sans fin ; nil : la Station ne la dit pas.
+    public var proposed: Int?
 
     public init(enabled: Bool = true, state: LendHostState = .free, borrower: LendBorrower? = nil, notice: LendNotice? = nil,
                 requests: [LendRequest] = [], code: LendCodeView? = nil) {
@@ -646,6 +648,7 @@ public struct LendView: Sendable, Equatable {
                   borrower: borrower, notice: LendNotice(json: j["notice"]), requests: requests, code: code)
         computer = j["computer"] as? String ?? ""
         host = j["host"] as? String ?? ""
+        proposed = j["proposed_duration"].map { ($0 as? NSNumber)?.intValue ?? 0 }
     }
 }
 

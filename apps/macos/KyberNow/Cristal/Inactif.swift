@@ -15,12 +15,11 @@ struct IdleDialog: View {
     let from: SessionController
     let idle: IdleShown
     let away: Bool
-    let gate: (() -> Void) -> Void
 
     var body: some View {
         let n = idle.notice, rec = from.recordingShown
         return SessionDialog(title: away ? n.away : n.title, text: n.text, extra: AnyView(IdleCount(ends: idle.ends, recording: rec?.active == true ? { rec?.clock(at: $0) ?? "" } : nil)), keys: false,
-                      actions: from.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary) { gate(a.run) } })
+                      actions: from.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary, run: a.run) })
     }
 }
 #endif
@@ -30,10 +29,11 @@ struct IdleCount: View {
     let ends: Date?
     var recording: ((Date) -> String)?
     @Environment(\.kn) private var kn
+    @Environment(\.knSecond) private var second
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { t in
+        TimelineView(.periodic(from: .now, by: second)) { t in
             if let ends {
                 let left = max(0, ends.timeIntervalSince(t.date)), late = left <= IdleRules.late
                 VStack(alignment: .leading, spacing: 13.5 * u) {
