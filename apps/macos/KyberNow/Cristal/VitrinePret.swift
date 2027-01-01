@@ -66,6 +66,8 @@ enum VitrinePret {
             case "arrivee": lent(.preparing)
             case "lanceur": lent(.lent)
             case "preavis": lent(.ending, notice: at)
+            // Hors maquettes : le même, avec ses titres, ternis.
+            case "titres": app.titles.set(.titles(d.gameTitles("main")), for: main); lent(.lent)
             case "fin": app.lendBack = main
             case "coupure": lent(.lent, connected: false); store.lendGone[main] = Date().addingTimeInterval(-0.4)
             case "hors": store.setDemoStatus(HostStatus(online: false, info: nil), for: main)

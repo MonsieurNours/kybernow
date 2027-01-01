@@ -211,6 +211,7 @@ struct SessionCut: View {
     @Environment(\.knUnit) private var u
     @Environment(\.sessionSizes) private var sizes
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.knPainted) private var painted
     @State private var open = false
 
     var body: some View {
@@ -231,7 +232,7 @@ struct SessionCut: View {
             .frame(width: g.size.width, height: g.size.height)
             .clipped()
         }
-        .onAppear { if still { open = true } else { withAnimation(reduce ? .linear(duration: 0.12) : .timingCurve(0.2, 0.9, 0.1, 1, duration: 0.42)) { open = true } } }
+        .onAppear { if still || painted { open = true } else { withAnimation(reduce ? .linear(duration: 0.12) : .timingCurve(0.2, 0.9, 0.1, 1, duration: 0.42)) { open = true } } }
         .accessibilityHidden(true)
     }
 }

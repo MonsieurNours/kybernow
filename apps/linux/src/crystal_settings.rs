@@ -323,9 +323,11 @@ fn station(app: &App, h: &Host, d: &Desk, console: bool) -> Section {
     let said = op.and_then(|o| match &o.step { StationStep::Done(m) | StationStep::Failed(m) => Some(m.clone()), _ => None });
     let relay = app.station_via_relay(&h.id);
     let new = known.filter(|s| s.available).and_then(|s| s.update_version.clone());
+    // Hors de chez soi, la mise à jour se lance d'ici si la Station le permet.
+    let far = relay && new.is_some() && live.is_some_and(|l| l.online == Online::Away && l.far_update);
     let may = |f: fn(&crate::computer::Rights) -> bool| rights.is_none_or(f) && !relay;
     // Ce qui empêche de l'installer d'ici prend la place du bouton.
-    let why = if relay { Some(app::station_via_relay_text().to_string()) } else if known.is_some_and(|s| !s.supported) { Some(app::too_old_text().into()) } else {
+    let why = if relay && !far { Some(app::station_via_relay_text().to_string()) } else if known.is_some_and(|s| !s.supported) { Some(app::too_old_text().into()) } else {
         match (&new, known) {
             (Some(v), Some(s)) if s.requires_setup => Some(app::requires_setup_text(v)),
             _ => rights.filter(|r| !r.update).map(|r| r.text.clone()),
@@ -340,7 +342,7 @@ fn station(app: &App, h: &Host, d: &Desk, console: bool) -> Section {
     let mut restart = Row::action("relance").off(!busy && !app.station_ready(&h.id) || !may(|r| r.restart));
     // Grisé, le bouton dit pourquoi.
     if !busy {
-        let why = if relay { Some(app::station_via_relay_text().to_string()) }
+        let why = if far { Some(tr("Hors de chez vous, l’app ne peut pas redémarrer la Station.", "Away from home, the app can’t restart the Station.").to_string()) } else if relay { Some(app::station_via_relay_text().to_string()) }
             else if let Some(r) = rights.filter(|r| !r.restart) { Some(if r.text.is_empty() { tr("Cet appareil n’a pas le droit de la redémarrer.", "This device isn’t allowed to restart it.").into() } else { r.text.clone() }) }
             else if known.is_some_and(|s| s.installing) || op.is_some_and(|o| o.busy()) { Some(tx("settings.stationUpdate.cours").into()) }
             else if !app.station_ready(&h.id) { Some(format!("{}.", tx("link.errors.asleep.title"))) } else { None };

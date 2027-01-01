@@ -795,3 +795,52 @@ fn les_voisins_gardent_leur_place() {
     t.app.set_found(vec![near(1, "Ada"), near(3, "Zoe"), near(2, "Bea")]);
     assert_eq!(t.app.found.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Bea", "Zoe", "Ada"]);
 }
+
+/// Hors de chez soi, la mise à jour se lance d'ici si la Station le permet, et se suit jusqu'au bout ; sinon, la raison.
+#[test]
+fn la_station_se_met_a_jour_de_loin_quand_elle_le_permet() {
+    use crate::station_offer::OfferBanner;
+    let mut t = Test::new(Layout::Tv);
+    let id = t.app.store.hosts[0].id.clone();
+    t.app.store.selected = Some(id.clone());
+    let new = |version: &str| StationLive { version: version.into(), supported: true, available: true, update_version: Some("0.91.0".into()), installable: true, ..Default::default() };
+    let l = t.app.live.entry(id.clone()).or_default();
+    (l.online, l.station, l.offer.banner) = (Online::Away, Some(new("0.90.0")), OfferBanner::Away("0.91.0".into()));
+    t.run(300.0);
+    assert!(t.app.banner_update().is_empty() && t.text().contains("une fois rentré"), "{}", t.text());
+    let l = t.app.live.get_mut(&id).unwrap();
+    (l.far_update, l.offer.banner) = (true, OfferBanner::Update("0.91.0".into()));
+    t.run(300.0);
+    assert!(t.text().contains("injoignable quelques minutes"), "{}", t.text());
+    assert!(!t.app.station_ready(&id), "redémarrer reste impossible de loin");
+    assert_eq!(t.app.banner_update(), vec![Action::Station { host: id.clone(), kind: crate::app::StationKind::Update, force: false }]);
+    t.app.station_reply(&id, crate::app::StationKind::Update, Ok(Some("0.91.0".into())));
+    t.app.station_seen_from_afar(&id);
+    assert_eq!(t.app.station_waiting(), Some(id.as_str()), "encore l'ancienne version");
+    t.app.live.get_mut(&id).unwrap().station = Some(new("0.91.0"));
+    t.app.station_seen_from_afar(&id);
+    assert!(matches!(t.app.station_op.as_ref().map(|o| &o.step), Some(crate::app::StationStep::Done(m)) if m.contains("0.91.0")));
+    // Coupé pendant la demande : la version annoncée s'attend, sans échec ; un refus pendant le suivi l'arrête.
+    use crate::app::{StationRefusal, StationStep};
+    t.app.live.get_mut(&id).unwrap().station = Some(new("0.90.0"));
+    t.app.start_station(id.clone(), crate::app::StationKind::Update, false);
+    t.app.station_reply(&id, crate::app::StationKind::Update, Err(StationRefusal::Cut));
+    assert!(matches!(&t.app.station_op.as_ref().unwrap().step, StationStep::Waiting { target: Some(v), .. } if v == "0.91.0"));
+    t.app.station_refused_from_afar("un-autre");
+    assert_eq!(t.app.station_waiting(), Some(id.as_str()));
+    t.app.station_refused_from_afar(&id);
+    assert!(t.app.station_waiting().is_none() && matches!(t.app.station_op.as_ref().unwrap().step, StationStep::Failed(_)));
+}
+
+/// Après « Annuler », une première image déjà en route ne rouvre rien ; finie d'ailleurs, l'image reste jusqu'à la raison.
+#[test]
+fn un_etat_en_route_ne_rouvre_pas_une_session_quittee() {
+    let mut t = Test::new(Layout::Tv);
+    let id = t.open();
+    let s = t.app.session_by_mut(id).unwrap();
+    assert!(!s.deaf_to(false, false) && !s.deaf_to(true, false), "en route");
+    s.opened_at = Some(std::time::Instant::now());
+    assert!(s.deaf_to(true, false) && !s.deaf_to(false, true));
+    s.quit = true;
+    assert!(s.deaf_to(false, false) && !s.deaf_to(true, false) && !s.deaf_to(false, true));
+}

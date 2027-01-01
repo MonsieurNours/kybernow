@@ -64,7 +64,7 @@ impl App {
         if self.station_origin == Origin::Banner && self.station_op.as_ref().is_some_and(|o| o.host == id && !o.busy()) {
             self.station_op = None;
         }
-        if !self.station_ready(&id) || self.station(&id).and_then(|s| s.installable_version()).is_none() {
+        if !self.update_ready(&id) || self.station(&id).and_then(|s| s.installable_version()).is_none() {
             return Vec::new();
         }
         self.station_origin = Origin::Banner;
@@ -178,7 +178,7 @@ impl App {
                 return Vec::new();
             }
             let (host, force) = n.queue.remove(0);
-            let ready = self.station_ready(&host);
+            let ready = self.update_ready(&host);
             let Some(n) = self.station_notice.as_mut() else { return Vec::new() };
             let Some(row) = n.rows.iter_mut().find(|r| r.host == host) else { continue };
             if !ready {

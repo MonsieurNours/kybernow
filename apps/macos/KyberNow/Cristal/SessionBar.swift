@@ -57,10 +57,12 @@ extension EnvironmentValues {
 }
 
 enum SessionInk {
-    static let line = KN.color(KN.Fixed.sessionLine, 0.15)
+    /// Contraste élevé : les traits et les textes discrets ressortent.
+    private static var strong: Bool { KNPalette.increased }
+    static var line: Color { KN.color(KN.Fixed.sessionLine, strong ? 0.5 : 0.15) }
     static let soft = KN.color(KN.Fixed.sessionLine, 0.075)
     static let medium = KN.color(KN.Fixed.sessionLine, 0.14)
-    static let quiet = KN.color(0xAEBCC4)
+    static var quiet: Color { KN.color(strong ? 0xE3EDF0 : 0xAEBCC4) }
     static let end = KN.color(0xFF9A9A)
     static let live = KN.color(0xFF8C8C)
     static let recording = KN.color(0xFFB4B4)

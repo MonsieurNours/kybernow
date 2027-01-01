@@ -468,6 +468,11 @@ fn finie_par_un_autre_appareil() {
     assert_eq!(t.app.fast_poll(), ["a"], "prêté, peut-être : la Station le dira");
     t.app.polled("a", crate::app::Polled { online: true, lend_view: Some(LendHostView { state: crate::app::LendHostState::Lent, ..Default::default() }), ..Default::default() });
     assert!(t.app.session.is_none() && t.app.screen == Screen::Home, "l'accueil le dit");
+    // Le premier signe de la fin ne referme rien : la raison arrive après. Après « Annuler », seule la fin compte.
+    let mut t = playing();
+    assert!(s(&mut t).deaf_to(true, false) && !s(&mut t).deaf_to(false, true) && !s(&mut t).deaf_to(false, false));
+    s(&mut t).quit = true;
+    assert!(s(&mut t).deaf_to(false, false) && !s(&mut t).deaf_to(true, false));
     // Un ordinateur qui se prête : la page attend la réponse de la Station, et n'arrive qu'après.
     let mut t = playing();
     t.app.live.get_mut("a").unwrap().lend = Some(crate::app::LendAvail::Available);

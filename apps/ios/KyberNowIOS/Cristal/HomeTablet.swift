@@ -351,7 +351,7 @@ private struct NoTitles: View {
 }
 
 /// Une grande tuile et des jaquettes ; debout, la rangée continue sous le doigt.
-private struct TabletTitles: View {
+struct TabletTitles: View {
     let host: Host
     let shelf: TitleStore.Shelf
     @ObservedObject var titles: TitleStore
@@ -368,7 +368,7 @@ private struct TabletTitles: View {
                 KNText(Ecran.link(!all.isEmpty && all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .custom(17, weight: 620, leading: 1.06, tracking: -0.005), maxLines: 1).accessibilityAddTraits(.isHeader)
                 if let note { KNText(note, .body(15), color: kn.muted, maxLines: 2) }
                 Spacer(minLength: 0)
-                if !all.isEmpty {
+                if !all.isEmpty, !app.titlesLent(host.id) {
                 KNButton(Ecran.link("titles.tout"), kind: .bare, size: .small) { app.present(.titles(host.id)) }.fixedSize()
                     .padding(.trailing, up ? 20 * u : -12 * u)
                 }
@@ -398,17 +398,17 @@ private struct TabletTitles: View {
         }
     }
 
-    private var opens: Bool { titles.opens(host.id) }
+    private var opens: Bool { app.titlesOpen(host.id) }
     /// À côté du nom de la rangée : ce que l'on attend, ou ce que l'on peut faire.
     private var note: String? {
         switch shelf {
         case .reading: Ecran.link("titles.lecture", ["n": host.name])
-        case let .titles(all): all.isEmpty ? nil : !opens ? Ecran.link("titles.inviteT", ["personne": host.name]) : off ? Ecran.link("titles.eteint") : nil
+        case let .titles(all): all.isEmpty ? nil : app.titlesLent(host.id) ? Ecran.link("titles.prete") : !opens ? Ecran.link("titles.inviteT", ["personne": host.name]) : off ? Ecran.link("titles.eteint") : nil
         }
     }
 }
 
-private struct LyingTitles: View {
+struct LyingTitles: View {
     let host: Host
     let shelf: TitleStore.Shelf
     @ObservedObject var titles: TitleStore
@@ -416,12 +416,18 @@ private struct LyingTitles: View {
     let app: AppModel
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    private var opens: Bool { titles.opens(host.id) }
+    private var opens: Bool { app.titlesOpen(host.id) }
 
     var body: some View {
         switch shelf {
         case .reading: ReadingTiles(host: host, first: CGSize(width: 212, height: 120), next: CGSize(width: 80, height: 120), count: 5, gap: 35.6).padding(.top, 6 * u)
-        case let .titles(list): if list.isEmpty { NoTitles(host: host, low: true).padding(.top, 6 * u) } else { row }
+        case let .titles(list):
+            if list.isEmpty { NoTitles(host: host, low: true).padding(.top, 6 * u) } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if app.titlesLent(host.id) { KNText(Ecran.link("titles.prete"), .body(15), color: kn.muted).padding(.top, 4 * u) }
+                    row
+                }
+            }
         }
     }
 
@@ -436,7 +442,7 @@ private struct LyingTitles: View {
                         .modifier(OnlySeen(on: !opens))
                 }
                 // La hauteur ne laisse pas de ligne de titre : « Tout voir » finit la rangée.
-                KNButton(Ecran.link("titles.tout"), kind: .outline) { app.present(.titles(host.id)) }.fixedSize()
+                if !app.titlesLent(host.id) { KNButton(Ecran.link("titles.tout"), kind: .outline) { app.present(.titles(host.id)) }.fixedSize() }
             }
             .padding(EdgeInsets(top: 6 * u, leading: 0, bottom: 16 * u, trailing: 20 * u))
         }
