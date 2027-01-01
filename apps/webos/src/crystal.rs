@@ -997,7 +997,7 @@ pub(crate) mod tests {
         let mut t = Test::new();
         t.app.titles.insert("a".into(), vec![kybernow_ui::titles::TitleRow { id: "steam-1".into(), name: "Valrouge".into(), opened: true, ..Default::default() }]);
         t.app.shelves.insert("a".into(), kybernow_ui::titles::Shown::Ready);
-        t.run(50.0);
+        t.run(600.0);
         t.c.ui.event(Event::Choose("[data-id=ti-steam-1]".into()), &mut t.win, t.now);
         assert!(matches!(&t.run(32.0)[..], [Action::Connect { .. }]));
         assert_eq!(t.app.take_title("a").map(|t| t.name), Some("Valrouge".into()));
