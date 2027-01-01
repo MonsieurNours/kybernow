@@ -87,9 +87,11 @@ struct TVPadsPage: View {
                 }
                 if let w = pads.first(where: { $0.player == 0 }) { waiting(w) }
             }
-            .frame(width: 640, alignment: .leading)
+            // Aussi haute que l'autre : « gauche », depuis les boutons du bas, y revient.
+            .frame(width: 640, height: 920, alignment: .topLeading)
             // Chaque zone à sa taille : avec ses marges, celle de droite couvrirait celle de gauche.
             .focusSection()
+            .defaultFocus($focus, "pad-\(pad.id)", priority: .userInitiated)
             .padding(.leading, 90).padding(.top, 84)
 
             VStack(spacing: 0) {
