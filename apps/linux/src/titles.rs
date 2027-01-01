@@ -13,7 +13,7 @@ pub const SECTIONS: [Section; 8] =
 impl App {
     /// Les titres de l'ordinateur choisi ; vide : pas de rubrique (Station d'avant, titres coupés, rien de permis).
     pub fn selected_titles(&self) -> &[TitleRow] {
-        self.selected().and_then(|h| self.titles.get(&h.id)).map_or(&[], Vec::as_slice)
+        self.selected().filter(|h| self.shelves.get(&h.id) != Some(&Shown::Look)).and_then(|h| self.titles.get(&h.id)).map_or(&[], Vec::as_slice)
     }
 
     /// « 812 autres titres ne sont pas dans cette liste… », après une espace ; vide : rien.

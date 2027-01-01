@@ -963,6 +963,7 @@ Buttons “Apply” / « Appliquer » (Auto becomes this computer's profile with
 
 ### During a session
 
+- **Sound or picture that stops mid-session** (every app, watched by the core): the stream is restarted once, sound and picture together. Nothing is said if the picture is back in under a second; otherwise the brief notice “Reconnecting…” / « Reconnexion… ». If it stops again, the brief notice, once: “The sound has stopped. Reconnect to get it back.” / « Le son s'est arrêté. Reconnectez-vous pour le retrouver. », or “The picture has stopped. Reconnect to get it back.” / « L'image s'est arrêtée. Reconnectez-vous pour la retrouver. »; the rest of the session goes on. A secondary display has its own restart and says nothing. The bitrate does not drop after this restart. The log keeps the cause and how long the picture was missing.
 - **Different network from the test** (Auto, network or relay different from the test): a discreet banner at the start, 8 s or the cross, title “Different network from the test” / « Autre réseau que celui du test », “Adaptive bitrate will handle it.” / « Le débit adaptatif s'en charge. », button “Run the test again” / « Refaire le test » (opens the panel after the session, or right away on the apps that can do it during a session). Every app: the panel opens when the session ends (the test measures the free network); “Run the test again”, or Auto chosen with no test during the session, says so in a notice (capsule): “The test will run when the session ends.” / « Le test se fera à la fin de la session. » ; on Apple TV, “Run the test again” is a menu tile (Back), titled “Different network from the test”, like “Switch to HEVC” / « Passer en HEVC ».
 - **Statistics**, target bitrate: “60 Mbit/s · fixed” / « 60 Mbit/s · fixe » when adaptive bitrate is off (instead of “set by hand”); “440 Mbit/s · encoder ceiling” / « 440 Mbit/s · plafond de l'encodeur » when the computer's ceiling sets it.
 - **The computer's encoder** (every app, no on-screen text): a picture refused at the start lowers the bitrate by 50 Mbit/s and restarts, the status stays “Reconnecting…” (« Reconnexion… »); the bitrate that goes through is kept for this computer (encoder ceiling, [profil-auto.en.md](profil-auto.en.md), “The computer's encoder”) and applies to all its profiles. “Run the test again” measures it again.
@@ -1530,7 +1531,7 @@ Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts
 | Share | three tabs: share, lend, record |
 
 - **A setting changed by hand** keeps the name of the profile it started from: “Custom”, from Game, and a way back to it.
-- **A setting that cannot change during a session** (sound channels, clipboard, controller seen by games) is kept, and its row says it applies from the next connection.
+- **A setting that cannot change during a session** (sound channels, clipboard) is kept, and its row says it applies from the next connection. “Controller seen by games” changes right away: the controller reconnects to the computer for a moment.
 - **An impossible choice** stays visible, struck through, with its reason.
 - **“Create a code”**: opening the “Share” tab shares nothing; the code comes from a click.
 - **Leaving**: the question only comes when leaving stops something else, a recording or a share. A friend chooses between disconnecting and giving the computer back.
