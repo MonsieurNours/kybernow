@@ -369,7 +369,7 @@ fn build(app: &App, s: &SessionUi, size: (f32, f32), flow: &mut Flow) -> Session
         host,
         link: if matches!(s.phase, Phase::Reconnecting { .. }) { Link::Lost } else if lowered { Link::Weak } else { Link::Ok },
         // En direct, le relais n'est plus le chemin ; la session reste hors de chez soi.
-        relay: relay && s.path() != app::PathKind::DirectAway,
+        relay: relay && s.path() != crate::app::PathKind::DirectAway,
         away: relay || app.live.get(&s.host).is_some_and(|l| l.online == Online::Away),
         direct: h.is_some_and(|h| h.settings.direct),
         direct_said: s.direct.clone().filter(|_| !s.visitor()),
