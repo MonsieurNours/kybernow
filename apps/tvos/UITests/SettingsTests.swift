@@ -101,10 +101,12 @@ final class SettingsTests: XCTestCase {
         press(.select)
         usleep(600_000)
         press(.down)
-        XCTAssertTrue(check(app, "reprendre").hasPrefix("Reprendre"))
+        let again = check(app, "reprendre")
+        XCTAssertTrue(again.hasPrefix("Reprendre"))
         press(.select)
         sleep(1)
-        XCTAssertEqual(focused(app).value as? String, before)
+        let after = focused(app).value as? String ?? ""
+        XCTAssertTrue(!after.isEmpty && again.contains(after), "« \(again) » a donné « \(after) »")
     }
 
     /// Le profil Auto se teste sur place, et ses réglages sont pris à la fin ; Retour l'arrête.

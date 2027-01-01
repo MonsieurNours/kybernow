@@ -59,7 +59,7 @@ enum TVVitrine {
         (app.vitrine, app.vitrineInstant, app.vitrineBanner, app.vitrineState, app.vitrineFocus) = (nil, nil, nil, nil, nil)
         (TVVitrineState.source, TVVitrineState.query, TVVitrineState.list) = ("", "", 0)
         app.vitrineWindowFocus = nil
-        (app.vitrineSession, app.vitrineSettings) = (nil, nil)
+        (app.vitrineSession, app.vitrineSettings, app.vitrineCover) = (nil, nil, nil)
         app.vitrineHeader = ["join", "ecran"]
         app.homePage = .home
         app.hideNotice()
@@ -86,6 +86,10 @@ enum TVVitrine {
         }
         if let scene = TVVitrineSettings.scene(id, d) {
             app.vitrineSettings = (id, scene)
+            return 900
+        }
+        if let view = TVVitrinePads.scene(id, d) {
+            app.vitrineCover = (id, view)
             return 900
         }
         func cover(_ key: String) { app.vitrineFocus = "ti-\(key)" }

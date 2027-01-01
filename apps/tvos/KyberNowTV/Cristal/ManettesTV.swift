@@ -1,0 +1,414 @@
+// Les manettes, à la télé (maquettes : scène « manettes ») : qui joue, dans
+// quel ordre, et l'essai de chaque touche. À l'essai, la manette ne pilote plus
+// l'app : on en sort en gardant Rond (ou B) appuyé, ou par Retour sur la
+// télécommande.
+
+import KyberKit
+import SwiftUI
+
+private func g(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.games(key, values) }
+
+/// Une manette, telle que la page la montre.
+struct TVPadFacts: Identifiable, Equatable {
+    var id: UInt32
+    var name: String
+    var xbox = false
+    var link = Ecran.games("controllers.bluetooth")
+    var battery: Int?
+    var rumbles = true
+    /// 1 à 4 ; 0 : elle attend une place.
+    var player = 1
+    var buttons: Set<String> = TVPadFacts.playstation
+
+    static let common: Set<String> = ["a", "b", "x", "y", "leftShoulder", "rightShoulder", "l2", "r2", "leftStick", "rightStick", "dpadUp", "dpadDown", "dpadLeft", "dpadRight", "start", "back", "guide"]
+    static let playstation = common.union(["touchpad"])
+}
+
+/// Les manettes branchées, ou le mode d'emploi s'il n'y en a pas ; l'essai d'une manette prend toute la page.
+struct TVPadsPage: View {
+    let pads: [TVPadFacts]
+    let live: [UInt32: TVPadLive]
+    var chosen: UInt32?
+    var trying = false
+    /// Essayées, dans cet essai.
+    var seen: Set<String> = []
+    /// Le stick gauche, lâché, n'est pas au centre : de combien, en pour cent.
+    var off: Int?
+    var trails: [[CGPoint]] = [[], []]
+    /// De 0 à 1 : Rond tenu.
+    var leaving = 0.0
+    var hdr: (() -> Void)?
+    var shake = 0
+    let pick: (UInt32) -> Void
+    let start: () -> Void
+    let buzz: () -> Void
+    let close: () -> Void
+    @FocusState private var focus: String?
+    @State private var tv = TVFocus()
+    @Environment(\.kn) private var kn
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    private var pad: TVPadFacts? { pads.first { $0.id == chosen } ?? pads.first }
+    private var first: String { trying ? "essai-zone" : pads.isEmpty ? "vide" : "pad-\(pad?.id ?? 0)" }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            kn.background
+            if trying, let pad { test(pad) } else if let pad { list(pad) } else { empty }
+        }
+        .frame(width: 1920, height: 1080, alignment: .topLeading)
+        .ignoresSafeArea()
+        .environment(\.tvFocus, tv)
+        .defaultFocus($focus, first)
+        .tvKeepsFocus($focus, first)
+        .onChange(of: trying) { _, on in tv.settles(); focus = on ? "essai-zone" : "essai" }
+        .onExitCommand(perform: close)
+        .onAppear {
+            #if DEBUG
+            if TVVitrine.on { tv.shown = trying ? "" : first }
+            #endif
+        }
+        .accessibilityAddTraits(.isModal)
+    }
+
+    // MARK: La liste
+
+    private func list(_ pad: TVPadFacts) -> some View {
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: 0) {
+                KNText(g("controllers.controllers"), .title(64, tracking: -0.03), maxLines: 1)
+                KNText(g("controllers.eachControllerIsAPlayer"), .body(28), color: kn.muted).padding(.top, 16).padding(.bottom, 34)
+                VStack(spacing: 14) {
+                    ForEach(1 ..< 5, id: \.self) { i in
+                        if let p = pads.first(where: { $0.player == i }) { row(p, p.id == pad.id) } else { free(i) }
+                    }
+                }
+                if let w = pads.first(where: { $0.player == 0 }) { waiting(w) }
+            }
+            .frame(width: 640, alignment: .leading)
+            .padding(.leading, 90).padding(.top, 84)
+            .focusSection()
+
+            VStack(spacing: 0) {
+                TVPadDrawing(live: live[pad.id] ?? .init(), xbox: pad.xbox)
+                    .frame(width: 940)
+                    .modifier(TVTilt(tilt: reduce ? nil : live[pad.id]?.tilt))
+                    .modifier(TVShake(animatableData: CGFloat(shake)))
+                    .animation(reduce ? nil : .linear(duration: 0.7), value: shake)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                KNText(off.map { g("controllers.releasedTheLeftStickIsnt", ["x": "\($0)"]) } ?? g(live[pad.id]?.tilt != nil ? "controllers.tiltTheControllerTheDrawing" : "controllers.pressTheButtonLightsUp"),
+                       .body(28, leading: 1.45), color: kn.textSecond, wrap: .balance, align: .center)
+                    .frame(maxWidth: 900).frame(minHeight: 82, alignment: .top)
+                    .padding(.top, 10).padding(.bottom, 14)
+                HStack(spacing: 18) {
+                    TVItem(title: g("controllers.tryEveryButton"), id: "essai", focus: $focus, look: .primary, action: start)
+                    if pad.rumbles {
+                        TVItem(title: g("controllers.testRumble"), id: "vibre", focus: $focus, icon: .vibre, action: buzz)
+                    } else {
+                        KNText(g("controllers.thisControllerHasNoRumble"), .body(28), color: kn.muted, maxLines: 2).frame(maxWidth: 420, alignment: .leading)
+                    }
+                    if let hdr { TVItem(title: g("controllers.hdrCalibration"), id: "hdr", focus: $focus, icon: .ecran, look: .bar, action: hdr) }
+                }
+            }
+            .frame(width: 1030, height: 920)
+            .padding(.leading, 800).padding(.top, 84)
+            .focusSection()
+        }
+    }
+
+    private func row(_ p: TVPadFacts, _ taken: Bool) -> some View {
+        TVPress(id: "pad-\(p.id)", focus: $focus, action: { pick(p.id) }) { on in
+            let r = RoundedRectangle(cornerRadius: 16, style: .circular), ink = on ? KN.color(0x05070A) : kn.text
+            HStack(spacing: 24) {
+                seat(p.player, taken: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    KNText(p.name, .custom(30, weight: 620, leading: 1.2), color: ink, maxLines: 1)
+                    KNText(p.link, .custom(24, weight: 450), color: on ? KN.color(0x3E4B55) : kn.muted, maxLines: 1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let b = p.battery { TVBattery(level: b, lit: on) }
+            }
+            .padding(.leading, 22).padding(.trailing, 28)
+            .frame(height: 116)
+            .background { if on { r.fill(KN.color(0xE3EDF0)) } else if taken { r.fill(kn.accent.opacity(0.09)) } }
+            .overlay { if !on { r.strokeBorder(taken ? kn.accent : kn.lineStrong, lineWidth: taken ? 3 : 2) } }
+            .environment(\.knTextShadowOff, on)
+        }
+        .accessibilityLabel(Text(verbatim: [g("controllers.p", ["x": "\(p.player)"]), p.name, p.link].joined(separator: ", ")))
+        .accessibilityValue(Text(verbatim: p.battery.map { g("controllers.battery", ["x": "\($0)"]) } ?? ""))
+        .accessibilityAddTraits(taken ? .isSelected : [])
+    }
+
+    private func free(_ i: Int) -> some View {
+        HStack(spacing: 24) {
+            seat(i, taken: false)
+            VStack(alignment: .leading, spacing: 2) {
+                KNText(g("controllers.freeSlot"), .custom(30, weight: 550, leading: 1.2), color: kn.muted, maxLines: 1)
+                KNText(g("controllers.turnOnAControllerTo"), .custom(24, weight: 450), color: kn.muted, maxLines: 1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.leading, 22).padding(.trailing, 28)
+        .frame(height: 116)
+        .overlay { RoundedRectangle(cornerRadius: 16, style: .circular).strokeBorder(kn.line, lineWidth: 2) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func seat(_ i: Int, taken: Bool) -> some View {
+        KNText(g("controllers.p", ["x": "\(i)"]), .custom(25, weight: taken ? 500 : 550, leading: 1, mono: true), color: taken ? .white : kn.muted, maxLines: 1)
+            .environment(\.knTextShadowOff, true)
+            .fixedSize()
+            .frame(width: 66, height: 66)
+            .background { KNCutShape(radius: 9, chamfer: 14).fill(taken ? kn.fill : kn.surface) }
+    }
+
+    private func waiting(_ p: TVPadFacts) -> some View {
+        HStack(alignment: .top, spacing: 18) {
+            KNIcon(.pad, side: 33, color: kn.warn)
+            KNText("**" + g("controllers.isWaitingForASlot", ["n": p.name]) + "** " + g("controllers.fourPlayersAtMostIt"), .body(25, leading: 1.35), color: kn.textSecond, strong: kn.text)
+        }
+        .padding(.top, 25)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Aucune manette
+
+    private var empty: some View {
+        HStack(spacing: 70) {
+            TVPadDrawing(xbox: false).frame(width: 940).opacity(0.42)
+            VStack(alignment: .leading, spacing: 0) {
+                KNText(g("controllers.noController"), .title(72, tracking: -0.03), maxLines: 2)
+                KNText(g("controllers.turnOneOnOrPlug"), .body(32, leading: 1.45)).padding(.top, 20).padding(.bottom, 38)
+                ForEach(["dualsenseHoldCreateAndPs", "xboxHoldThePairingButton"], id: \.self) { k in
+                    VStack(alignment: .leading, spacing: 0) {
+                        kn.line.frame(height: 2)
+                        KNText(g("controllers.profiles.\(k)"), .custom(28, weight: 560, leading: 1.45)).padding(.vertical, 20)
+                    }
+                }
+                kn.line.frame(height: 2).padding(.top, 4)
+                KNText(g("controllers.profiles.whenItsLightFlashesFast"), .body(27, leading: 1.45), color: kn.muted).padding(.top, 16)
+            }
+            .frame(width: 710, alignment: .leading)
+        }
+        .padding(.leading, 90)
+        .frame(width: 1920, height: 1080, alignment: .leading)
+        // Rien à choisir : un élément invisible garde le focus, et Retour marche.
+        .overlay { TVPress(id: "vide", focus: $focus, action: {}) { _ in Color.clear.frame(width: 1, height: 1) }.accessibilityHidden(true) }
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: L'essai
+
+    private func test(_ pad: TVPadFacts) -> some View {
+        let l = live[pad.id] ?? .init(), n = seen.intersection(pad.buttons).count
+        return ZStack(alignment: .topLeading) {
+            TVPadDrawing(live: l, xbox: pad.xbox, seen: seen, trails: trails)
+                .frame(width: 1080)
+                .modifier(TVTilt(tilt: reduce ? nil : l.tilt))
+                .padding(.leading, 420).padding(.top, 201.5)
+            HStack(alignment: .firstTextBaseline, spacing: 34) {
+                KNText(pad.name, .title(50, tracking: -0.03), maxLines: 1).fixedSize()
+                KNText(g("controllers.whileTryingTheButtonsNo"), .body(28), color: kn.muted, maxLines: 2).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: 1740, alignment: .leading)
+            .padding(.leading, 90).padding(.top, 64)
+
+            figures(g("controllers.leftStick"), l.left, .leading).padding(.leading, 90).padding(.top, 610)
+            figures(g("controllers.rightStick"), l.right, .trailing).padding(.leading, 1580).padding(.top, 610)
+            trigger(pad.xbox ? "LT" : "L2", l.l2, .leading).padding(.leading, 90).padding(.top, 721)
+            trigger(pad.xbox ? "RT" : "R2", l.r2, .trailing).padding(.leading, 1580).padding(.top, 721)
+
+            HStack {
+                KNText(n == pad.buttons.count ? g("controllers.everythingWorks") : g("controllers.ofButtonsTried", ["x": "\(n)", "y": "\(pad.buttons.count)"]), .custom(34, weight: 620), maxLines: 1)
+                    .accessibilityAddTraits(.updatesFrequently)
+                Spacer(minLength: 20)
+                HStack(spacing: 18) {
+                    ZStack {
+                        Circle().stroke(kn.lineStrong, lineWidth: 4.9)
+                        Circle().trim(from: 0, to: leaving).stroke(kn.accent, lineWidth: 6.1).rotationEffect(.degrees(-90))
+                    }
+                    .padding(4.9).frame(width: 54, height: 54)
+                    let words = g("controllers.holdToFinish", ["b": "§"]).components(separatedBy: "§")
+                    HStack(spacing: 11) {
+                        KNText((words.first ?? "").trimmingCharacters(in: .whitespaces), .body(28), color: kn.textSecond, maxLines: 1)
+                        Circle().fill(kn.relief).overlay { Circle().strokeBorder(kn.lineStrong, lineWidth: 2) }
+                            .overlay {
+                                if pad.xbox { KNText("B", .custom(23, weight: 640, leading: 1), maxLines: 1).fixedSize() }
+                                else { Circle().strokeBorder(kn.text, lineWidth: 3).frame(width: 20, height: 20) }
+                            }
+                            .frame(width: 46, height: 46)
+                        KNText((words.dropFirst().first ?? "").trimmingCharacters(in: .whitespaces), .body(28), color: kn.textSecond, maxLines: 1)
+                    }
+                }
+                .fixedSize()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: g("controllers.holdToFinish", ["b": pad.xbox ? "B" : "Rond"])))
+            }
+            .frame(width: 1740, height: 70)
+            .padding(.leading, 90).padding(.top, 954)
+            // La manette ne choisit rien pendant l'essai : un seul élément, muet, garde le focus.
+            TVPress(id: "essai-zone", focus: $focus, action: {}) { _ in Color.clear.frame(width: 1, height: 1) }.accessibilityHidden(true)
+        }
+    }
+
+    private func figures(_ name: String, _ p: CGPoint, _ side: HorizontalAlignment) -> some View {
+        func n(_ v: CGFloat) -> String { String(format: "%.2f", locale: Locale(identifier: LanguageChoice.effective), abs(v) < 0.005 ? 0 : v) }
+        return VStack(alignment: side, spacing: 0) {
+            KNText(name, .custom(25, weight: 560), color: kn.textSecond, maxLines: 1)
+            KNText("x\u{a0}\(n(p.x))\u{a0}\u{a0}y\u{a0}\(n(-p.y))", .custom(25, tracking: -0.04, mono: true), maxLines: 1).fixedSize()
+        }
+        .frame(width: 250, alignment: side == .leading ? .leading : .trailing)
+    }
+
+    private func trigger(_ name: String, _ v: Double, _ side: HorizontalAlignment) -> some View {
+        VStack(alignment: side, spacing: 12) {
+            KNText(name, .custom(25, weight: 560), color: kn.textSecond, maxLines: 1)
+            ZStack(alignment: side == .leading ? .leading : .trailing) {
+                kn.line
+                kn.accent.frame(width: 250 * v)
+            }
+            .frame(width: 250, height: 9)
+            .clipShape(RoundedRectangle(cornerRadius: 4, style: .circular))
+        }
+        .frame(width: 250, alignment: side == .leading ? .leading : .trailing)
+    }
+}
+
+/// La charge : une pile, puis son pour cent.
+struct TVBattery: View {
+    let level: Int
+    var lit = false
+    @Environment(\.kn) private var kn
+    var body: some View {
+        let ink = lit ? KN.color(0x05070A) : kn.text, low = level < 50
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 5, style: .circular).strokeBorder(ink, lineWidth: 2)
+                .overlay(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 1, style: .circular)
+                        .fill(lit ? KN.color(low ? 0xA86A00 : 0x138A4E) : low ? kn.warn : kn.ok)
+                        .frame(width: 38 * CGFloat(level) / 100).padding(4)
+                }
+                .frame(width: 46, height: 23)
+            KNText("\(level)" + (LanguageChoice.effective == "fr" ? "\u{a0}%" : "%"), .custom(22, weight: 500, leading: 1, tracking: -0.03, mono: true), color: ink, maxLines: 1).fixedSize()
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Penchée, la manette fait pencher son dessin.
+private struct TVTilt: ViewModifier {
+    let tilt: CGPoint?
+    func body(content: Content) -> some View {
+        content
+            .rotation3DEffect(.degrees((tilt?.y ?? 0) * -13), axis: (1, 0, 0), perspective: 0.6)
+            .rotation3DEffect(.degrees((tilt?.x ?? 0) * 15), axis: (0, 1, 0), perspective: 0.6)
+    }
+}
+
+/// La vibration d'essai secoue le dessin.
+private struct TVShake: GeometryEffect {
+    var animatableData: CGFloat
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 7 * sin(animatableData * .pi * 16), y: 3 * sin(animatableData * .pi * 22)))
+    }
+}
+
+// MARK: - Dans l'app
+
+struct GamepadsView: View {
+    var inSession = false
+    var onClose: (() -> Void)?
+    @EnvironmentObject private var bridge: GamepadBridge
+    @EnvironmentObject private var app: AppModel
+    @State private var chosen: UInt32?
+    @State private var trying = false
+    @State private var seen: Set<String> = []
+    @State private var trails: [[CGPoint]] = [[], []]
+    @State private var held: Date?
+    @State private var leaving = 0.0
+    @State private var shake = 0
+    /// Depuis quand le stick gauche est lâché de travers, et de combien.
+    @State private var drift: (since: Date, at: CGPoint)?
+    @State private var off: Int?
+    @State private var left: Date?
+
+    private var pads: [TVPadFacts] {
+        #if DEBUG
+        // Démonstration, sans manette : les deux des maquettes ; `-demoPads 0` : aucune.
+        if app.store.demo, bridge.pads.isEmpty, UserDefaults.standard.string(forKey: "demoPads") != "0" {
+            return [TVPadFacts(id: 9001, name: "DualSense", battery: 82, player: 1), TVPadFacts(id: 9002, name: "Xbox", xbox: true, battery: 47, player: 2, buttons: TVPadFacts.common)]
+        }
+        #endif
+        let guide = Preferences.shared.guideButton == .game
+        return bridge.pads.map { p in
+            TVPadFacts(id: p.id, name: p.name, xbox: p.kind != .playstation, battery: p.battery.map { Int(($0 * 100).rounded()) }, rumbles: p.rumbles, player: p.player,
+                       buttons: guide ? p.buttons : p.buttons.subtracting(["guide"]))
+        }
+    }
+    private var pad: TVPadFacts? { let all = pads; return all.first { $0.id == chosen } ?? all.first { $0.player > 0 } ?? all.first }
+
+    var body: some View {
+        let all = pads
+        TVPadsPage(pads: all, live: bridge.live.mapValues(TVPadLive.init), chosen: pad?.id, trying: trying, seen: seen, off: off, trails: trails, leaving: leaving,
+                   hdr: inSession || onClose != nil || !app.screenHDR ? nil : { app.showCalibration(from: .gamepads) }, shake: shake,
+                   pick: { chosen = $0; off = nil; drift = nil }, start: start, buzz: buzz, close: back)
+            .knTheme(.spectre, alwaysDark: true)
+            .onAppear { bridge.monitoring = true }
+            .onDisappear { bridge.monitoring = false }
+            .onChange(of: bridge.live) { _, now in if let id = pad?.id, let l = now[id] { follow(TVPadLive(l)) } }
+            // Sa manette s'est éteinte : l'essai n'a plus rien à montrer.
+            .onChange(of: pad?.id) { old, now in if trying, old != now { finish() } }
+            .task(id: held) { await leave() }
+    }
+
+    private func start() {
+        (seen, trails, leaving, held, off) = ([], [[], []], 0, nil, nil)
+        chosen = pad?.id
+        trying = true
+    }
+    private func finish() {
+        (trying, held, leaving, left) = (false, nil, 0, Date())
+    }
+    private func buzz() {
+        guard let pad else { return }
+        bridge.testRumble(pad.id)
+        shake += 1
+    }
+
+    /// Retour. À l'essai, Rond arrive aussi par là : seule la télécommande en sort d'un appui.
+    private func back() {
+        if trying {
+            if bridge.live.values.contains(where: { $0.pressed.contains("b") }) { return }
+            return finish()
+        }
+        // La touche tenue pour finir l'essai ne ferme pas la page en plus.
+        if let left, Date().timeIntervalSince(left) < 0.6 { return }
+        if let onClose { onClose() } else { app.screen = app.gamepadsReturn }
+    }
+
+    private func follow(_ l: TVPadLive) {
+        if trying {
+            var now = l.held
+            if l.l2 > 0.9 { now.insert("l2") }
+            if l.r2 > 0.9 { now.insert("r2") }
+            if !now.isSubset(of: seen) { seen.formUnion(now) }
+            for (i, p) in [l.left, l.right].enumerated() { trails[i] = Array((trails[i] + [p]).suffix(46)) }
+            if l.held.contains("b") { if held == nil { held = Date() } } else if held != nil { (held, leaving) = (nil, 0) }
+            return
+        }
+        // Lâché, le stick devrait être au centre : immobile une seconde et demie, à côté, il le dit.
+        let far = hypot(l.left.x, l.left.y)
+        if let d = drift, hypot(d.at.x - l.left.x, d.at.y - l.left.y) < 0.03 {
+            if Date().timeIntervalSince(d.since) > 1.5 { let n = far > 0.08 && far < 0.45 ? Int((far * 100).rounded()) : nil; if off != n { off = n } }
+        } else { drift = (Date(), l.left); if far <= 0.08, off != nil { off = nil } }
+    }
+
+    private func leave() async {
+        guard let held else { return }
+        while !Task.isCancelled {
+            leaving = min(1, Date().timeIntervalSince(held))
+            if leaving >= 1 { return finish() }
+            try? await Task.sleep(for: .milliseconds(33))
+        }
+    }
+}

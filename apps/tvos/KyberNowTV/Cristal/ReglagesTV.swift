@@ -124,7 +124,7 @@ struct TVSettingsFrame<Preview: View, Extra: View>: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
-    private let page = TVFocus()
+    @State private var page = TVFocus()
 
     /// La page de mots ouverte en ce moment.
     private var card: TVClosed? { place.level == 1 ? closed(place.section) : place.level == 2 ? steps(place.setting) : nil }
@@ -167,7 +167,7 @@ struct TVSettingsFrame<Preview: View, Extra: View>: View {
 
     var body: some View {
         let aim = aim
-        page.shown = place.pinned
+        if page.shown != place.pinned { page.shown = place.pinned }
         return ZStack(alignment: .topLeading) {
             header.frame(width: 640 * u, alignment: .leading).padding(.leading, 96 * u).padding(.top, 56 * u)
             TVSettingsList(place: place, target: place.focused ?? first) { list }
@@ -267,7 +267,8 @@ struct TVSettingsFrame<Preview: View, Extra: View>: View {
         switch s.kind {
         case let .toggle(on): s.choose(on ? 0 : 1)
         case .choice, .dial: place.open(setting: s.id)
-        case .button, .opens: s.choose(0)
+        case .opens: place.open(setting: s.id)
+        case .button: s.choose(0)
         case .fact: break
         }
     }

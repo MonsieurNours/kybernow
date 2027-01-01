@@ -169,7 +169,7 @@ final class SessionMenuTests: XCTestCase {
     func testPagesGiveTheFocusBack() {
         let app = launch(["-screen", "menu"])
         go("Commandes", in: app)
-        for (button, inside) in [("Raccourcis", "Télécommande"), ("Taper du texte", "Envoyer"), ("Essayer les manettes", "Tester la vibration")] {
+        for (button, inside) in [("Raccourcis", "Télécommande"), ("Taper du texte", "Envoyer"), ("Essayer les manettes", "Faire vibrer")] {
             press(.up)
             for _ in 0 ..< 12 where focused(app).label != button { press(.up) }
             if focused(app).label != button { for _ in 0 ..< 14 where focused(app).label != button { press(.down) } }

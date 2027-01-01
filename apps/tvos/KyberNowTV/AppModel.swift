@@ -67,7 +67,7 @@ final class AppModel: ObservableObject {
             store.sessionOpen = session != nil || consoleSession != nil
         }
     }
-    /// Le panneau du test du profil Auto (AutoProfile.swift, AutoTestView.swift).
+    /// Le panneau du test du profil Auto (AutoProfile.swift, Cristal/TestAutoTV.swift).
     let autoTest: AutoTestModel
     /// La partie en cours sur une console.
     @Published private(set) var consoleSession: PlayStationSession? {
@@ -115,6 +115,7 @@ final class AppModel: ObservableObject {
     @Published var vitrineInstant: Double?
     @Published var vitrineSession: (id: String, scene: TVVitrineSession)?
     @Published var vitrineSettings: (id: String, scene: TVVitrineSettings)?
+    @Published var vitrineCover: (id: String, view: AnyView)?
     @Published var vitrineBanner: HomeBanner?
     @Published var vitrineState: String?
     @Published var vitrineFocus: String?

@@ -65,6 +65,8 @@ public final class GamepadBridge: ObservableObject {
         public var battery: Float?
         public var charging: Bool
         public var rumbles: Bool
+        /// Ce que l'essai peut lui demander d'appuyer, gâchettes comprises (`PadButton.name`, « l2 », « r2 », « touchpad »).
+        public var buttons: Set<String> = []
         /// Cinquième manette (ou plus) : l'ordinateur n'en voit que quatre.
         public var waiting: Bool { player == 0 }
         /// « J2 », ou « en attente ».
@@ -78,6 +80,8 @@ public final class GamepadBridge: ObservableObject {
         public var rightStick = CGPoint.zero
         public var leftTrigger: Float = 0
         public var rightTrigger: Float = 0
+        /// Penchée à droite, puis vers soi : de -1 à 1 ; nil : pas de capteur.
+        public var tilt: CGPoint?
         public init() {}
     }
 
@@ -217,6 +221,8 @@ public final class GamepadBridge: ObservableObject {
         var effect = GameEffect()
         /// Le clic du pavé tactile tenu est parti comme tel, pas en Select.
         var touchClick = false
+        /// Ses capteurs tournent pour l'écran des manettes.
+        var tilting = false
         var isScreen: Bool { controller == nil }
         init(controller: GCController?, id: UInt32, player: Int) {
             self.controller = controller
@@ -309,6 +315,8 @@ public final class GamepadBridge: ObservableObject {
         // Les touches ne sont suivies qu'à l'écran de test : on repart de
         // celles réellement tenues.
         if on { for slot in slots.values { slot.live.pressed = Self.heldNames(slot) } }
+        // Penchée, la manette fait pencher son dessin : ses capteurs ne tournent que le temps de l'écran.
+        if !on { for slot in slots.values where slot.tilting { slot.tilting = false; slot.live.tilt = nil; setSensors(slot, on: false) } }
         if on, liveTimer == nil {
             let timer = DispatchSource.makeTimerSource(queue: queue)
             timer.schedule(deadline: .now(), repeating: 1.0 / 30, leeway: .milliseconds(5))
@@ -329,9 +337,26 @@ public final class GamepadBridge: ObservableObject {
     }
 
     private func publishLive() {
-        guard config.monitoring, liveDirty else { return }
+        guard config.monitoring else { return }
+        for slot in slots.values {
+            guard let m = slot.controller?.motion else { continue }
+            if m.sensorsRequireManualActivation, !m.sensorsActive {
+                if !slot.tilting { slot.tilting = true; setSensors(slot, on: true) }
+                continue
+            }
+            let a = m.hasGravityAndUserAcceleration ? m.gravity : m.acceleration
+            guard a.x != 0 || a.y != 0 || a.z != 0 else { continue }
+            let tilt = CGPoint(x: (min(1, max(-1, a.x)) * 50).rounded() / 50, y: (min(1, max(-1, a.z)) * 50).rounded() / 50)
+            if slot.live.tilt != tilt { slot.live.tilt = tilt; liveDirty = true }
+        }
+        guard liveDirty else { return }
         liveDirty = false
-        let snapshot = Dictionary(uniqueKeysWithValues: slots.values.map { ($0.id, $0.live) })
+        let snapshot = Dictionary(uniqueKeysWithValues: slots.values.map { slot in
+            var live = slot.live
+            // Le clic du pavé vaut Select pour un ordinateur : ici, c'est le pavé qui s'allume.
+            if live.pressed.contains("touchpad"), slot.controller?.extendedGamepad?.buttonOptions?.isPressed != true { live.pressed.remove("back") }
+            return (slot.id, live)
+        })
         DispatchQueue.main.async { self.live = snapshot }
     }
 
@@ -777,7 +802,7 @@ public final class GamepadBridge: ObservableObject {
         let list = orderedSlots.map { s in
             Pad(id: s.id, name: name(s), kind: s.controller.map(Self.kind) ?? .xbox, player: s.player,
                 battery: s.controller?.battery.map { $0.batteryLevel }, charging: s.controller?.battery?.batteryState == .charging,
-                rumbles: s.motors != nil)
+                rumbles: s.motors != nil, buttons: s.controller?.extendedGamepad.map(Self.names) ?? [])
         }
         DispatchQueue.main.async { if self.pads != list { self.pads = list } }
     }
@@ -804,6 +829,16 @@ public final class GamepadBridge: ObservableObject {
         return buttons
     }
 
+    private static func names(_ pad: GCExtendedGamepad) -> Set<String> {
+        let touchpad = pad as? TouchpadGamepad
+        var all: Set<String> = ["l2", "r2"]
+        for (element, button) in buttons(pad) {
+            guard let element else { continue }
+            if element === touchpad?.padClick { all.insert("touchpad") } else { all.insert(button.name) }
+        }
+        return all
+    }
+
     private func setUpPad(_ slot: Slot) {
         guard let pad = slot.controller?.extendedGamepad else { return }
         let touchpad = pad as? TouchpadGamepad
@@ -817,6 +852,10 @@ public final class GamepadBridge: ObservableObject {
             if let element, element === touchpad?.padClick {
                 element.pressedChangedHandler = { [weak self, weak slot] _, _, pressed in
                     guard let self, let slot else { return }
+                    if self.config.monitoring {
+                        if pressed { slot.live.pressed.insert("touchpad") } else { slot.live.pressed.remove("touchpad") }
+                        self.liveDirty = true
+                    }
                     if self.console {
                         guard slot.active else { return }
                         ConsolePads.touchClick(slot.id, pressed: pressed)
