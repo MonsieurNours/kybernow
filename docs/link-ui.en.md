@@ -1427,7 +1427,7 @@ Rule, exchange and where the apps stand: [sessions-inactives.en.md](sessions-ina
 | End card | « Session fermée après 30 minutes sans activité. » ; « Vous avez quitté le partage après 30 minutes sans activité. » ; « L'ordinateur a été rendu à {hôte} après 30 minutes sans activité. » | “Session closed after 30 minutes without activity.”; “You left the share after 30 minutes without activity.”; “The computer went back to {host} after 30 minutes without activity.” |
 | The card's button | « Revenir » ; emprunteur : « Fermer » ; invité du client web : « Rejoindre » | “Come back”; borrower: “Close”; web client guest: “Join” |
 
-- The notice goes away on the first real action, which also goes to the computer; “Stay” has the focus on a TV.
+- The notice answers right away, without the half second other pages wait: it only comes when nobody is playing. It goes away on the first real action, which also goes to the computer; “Stay” has the focus on a TV.
 - A screen reader reads the notice once, not the countdown.
 - The end isn't an error: no red, no “Reconnect”.
 
