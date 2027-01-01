@@ -19,7 +19,7 @@ bad=0
 for place in ${PLACES:-320x568 375x667}; do for langue in ${LANGUES:-fr en}; do for taille in ${TAILLES:-large xxxLarge accessibility1 accessibility2 accessibility3 accessibility4 accessibility5}; do
     # Un dossier par lancement : jamais la réponse du précédent. La taille du texte se donne à l'app, pas au simulateur.
     D="$T/$place-$langue-$taille"; mkdir "$D"; echo '{}' > "$D/suite.json"
-    SIMCTL_CHILD_KYBERNOW_VITRINE_SUITE="$D/suite.json" SIMCTL_CHILD_KYBERNOW_VITRINE_PLACE="$place" SIMCTL_CHILD_KYBERNOW_VITRINE_TEXTE="$taille" SIMCTL_CHILD_KYBERNOW_VITRINE_BOUTONS=1 SIMCTL_CHILD_KYBERNOW_VITRINE_LANGUE="$langue" SIMCTL_CHILD_KYBERNOW_VITRINE_THEME=sombre \
+    SIMCTL_CHILD_KYBERNOW_VITRINE_SUITE="$D/suite.json" SIMCTL_CHILD_KYBERNOW_VITRINE_PLACE="$place" SIMCTL_CHILD_KYBERNOW_VITRINE_ATTENTE="${ATTENTE:-250}" SIMCTL_CHILD_KYBERNOW_VITRINE_TEXTE="$taille" SIMCTL_CHILD_KYBERNOW_VITRINE_BOUTONS=1 SIMCTL_CHILD_KYBERNOW_VITRINE_LANGUE="$langue" SIMCTL_CHILD_KYBERNOW_VITRINE_THEME=sombre \
         SIMCTL_CHILD_KYBERNOW_VITRINE_DONNEES="$ROOT/tests/maquettes/vitrine/donnees.json" SIMCTL_CHILD_KYBERNOW_VITRINE_IMAGES="$IMAGES" \
         xcrun simctl launch --terminate-running-process "$SIM" $ID -AppleLanguages "($langue)" >/dev/null
     node "$ROOT/apps/ios/tests/text-sizes/suite.mjs" "$D" "$SIM" "$place $langue $taille" "$PHOTOS" || bad=1
