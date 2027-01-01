@@ -205,7 +205,9 @@ fi
 # Quatre cas à la fois, chacun dans son sous-shell et ses espaces.
 i=0
 [ -n "${REEL:-}" ] && all="$all $kyber"
-for cas in ${*:-$all}; do
+# shellcheck disable=SC2086 # la liste d'office se découpe en mots
+[ $# -gt 0 ] || set -- $all
+for cas in "$@"; do
     i=$((i + 1))
     if [[ $cas = k-* ]]; then
         # Seul : on mesure des millisecondes.

@@ -671,12 +671,51 @@ async fn changement_de_reseau() {
     assert!(stall < Duration::from_secs(2), "{stall:?}");
 }
 
-/// Un réseau mobile qui gigote, sans rien perdre : pas de va-et-vient.
+/// Un réveil toutes les 2 ms, à part : le plus long retard de la machine.
+struct Calm(Arc<AtomicBool>, std::thread::JoinHandle<Duration>);
+
+impl Calm {
+    fn watch() -> Calm {
+        let on = Arc::new(AtomicBool::new(true));
+        let run = on.clone();
+        Calm(on, std::thread::spawn(move || {
+            let mut late = Duration::ZERO;
+            while run.load(Ordering::Relaxed) {
+                let t = Instant::now();
+                std::thread::sleep(ms(2));
+                late = late.max(t.elapsed().saturating_sub(ms(2)));
+            }
+            late
+        }))
+    }
+
+    fn latest(self) -> Duration {
+        self.0.store(false, Ordering::Relaxed);
+        self.1.join().unwrap()
+    }
+}
+
+/// Un réseau mobile qui gigote, sans rien perdre : jamais une perte comptée, à
+/// n'importe quelle vitesse ; et pas de va-et-vient. Une machine qui se fige fait
+/// revenir au relais, comme il se doit : cela seul se recommence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gigue_sans_va_et_vient() {
     let direct = Path { delay: ms(6), jitter: ms(8), ..Path::default() };
-    let s = Scene::new(Setup { direct, ..Setup::default() }).await;
-    s.connect().await.unwrap();
-    sleep(Duration::from_secs(5)).await;
-    assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+    for round in 1..=6 {
+        let s = Scene::new(Setup { direct, ..Setup::default() }).await;
+        let calm = Calm::watch();
+        let found = s.connect().await;
+        let begun = Instant::now();
+        while found.is_ok() && begun.elapsed() < Duration::from_secs(5) && s.tunnel.direct_way() == Some(Way::Direct) {
+            assert_eq!(s.tunnel.direct_losses().unwrap_or(0), 0, "ce réseau ne perd rien");
+            sleep(ms(20)).await;
+        }
+        let (way, late) = (s.tunnel.direct_way(), calm.latest());
+        if found.is_ok() && way == Some(Way::Direct) {
+            return;
+        }
+        println!("tour {round} : {found:?}, {way:?}, la machine en retard de {late:?}");
+        assert!(late > ms(8), "machine tranquille, et le direct n'a pas tenu : {found:?}, {way:?}");
+    }
+    println!("machine trop chargée pour juger du va-et-vient ; aucune perte comptée");
 }

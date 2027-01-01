@@ -1,62 +1,26 @@
 #!/usr/bin/env python3
-"""Images de l'app webOS, tirées de la charte (brand/v2) :
+"""Images de l'app webOS, copiées de la charte (brand/v3/produits) :
 
-  - webos/icon.png (80 × 80) et webos/icon-large.png (130 × 130) : icônes
-    du lanceur de webOS, dessinées comme celles de l'Apple TV et d'Android
-    (apps/tvos/scripts/app-icon.py : l'encre, la lueur Spectre, le symbole et
-    son néon) ;
-  - webos/splash.png, l'écran de lancement, vient de l'app elle-même, qui le reprend sans que rien ne bouge :
-    cargo run -p kybernow-ui --example demarrage -- apps/webos/webos/splash.png (dans apps/) ;
-  - brand/lg-store/icon-400.png (400 × 400) : l'icône du LG Content Store
-    (Seller Lounge › Images), sur l'encre unie sans lueur ni filigrane, que la
-    recette de LG refuse (« Gradation effects » interdits) ; couleur de la tuile
-    #05070A, celle d'appinfo.json (iconColor) ;
-  - assets/logo.png : le logo signé LINK (brand/v2/logo/kybernow-link-dark.svg)
-    à la hauteur de l'accueil (48 px), embarqué dans l'app.
+  - webos/icon.png (80 × 80) et webos/icon-large.png (130 × 130) : icônes du lanceur de webOS ;
+  - brand/lg-store/icon-400.png (400 × 400) : l'icône du LG Content Store (Seller Lounge › Images), sur l'encre unie,
+    sans lueur ni filigrane, que la recette de LG refuse (« Gradation effects » interdits) ;
+  - assets/logo.png : le logo de KyberNow Link, haut de 48 px, des pages qui gardent l'ancien dessin.
 
-    pip install pillow cairosvg
+webos/splash.png, l'écran de lancement, vient de l'app elle-même, qui le reprend sans que rien ne bouge :
+    cargo run -p kybernow-ui --example demarrage -- apps/webos/webos/splash.png (dans apps/)
+
     python3 apps/webos/scripts/images.py
 """
-import io
 import pathlib
+import shutil
 
-import cairosvg
-
-here = pathlib.Path(__file__).resolve().parent
-root = here.parents[2]
-tvos = root / "apps/tvos/scripts/app-icon.py"
-source = tvos.read_text(encoding="utf-8").split("# --- Catalogue")[0]
-draw = {"__file__": str(tvos)}
-exec(compile(source, str(tvos), "exec"), draw)
-back, mark, Image = draw["back"], draw["mark"], draw["Image"]
-
-out = here.parent / "webos"
-out.mkdir(exist_ok=True)
-
-
-def icon(size, path):
-    s = size * 4
-    img = Image.alpha_composite(back(s, s), mark(s, s, s * 0.50, s / 2, s / 2))
-    img.resize((size, size), Image.LANCZOS).convert("RGB").save(path)
-    print(path.relative_to(root))
-
-
-icon(80, out / "icon.png")
-icon(130, out / "icon-large.png")
-
-# L'icône du store : symbole sans néon (lueur interdite) sur l'encre unie.
-store = root / "brand/lg-store"
-store.mkdir(parents=True, exist_ok=True)
-s = 400 * 4
-ink = Image.new("RGBA", (s, s), draw["INK"] + (255,))
-img = Image.alpha_composite(ink, mark(s, s, s * 0.50, s / 2, s / 2, neon=False))
-img.resize((400, 400), Image.LANCZOS).convert("RGB").save(store / "icon-400.png")
-print((store / "icon-400.png").relative_to(root))
-
-logo = root / "brand/v2/logo/kybernow-link-dark.svg"
-png = cairosvg.svg2png(url=str(logo), output_height=48 * 2)
-img = Image.open(io.BytesIO(png)).convert("RGBA")
-img = img.resize((round(img.width * 48 / img.height), 48), Image.LANCZOS)
-assets = here.parent / "assets"
-img.save(assets / "logo.png")
-print((assets / "logo.png").relative_to(root), img.size)
+root = pathlib.Path(__file__).resolve().parents[3]
+brand = root / "brand/v3/produits"
+for source, to in {
+    "icones-app/webos/icon.png": "apps/webos/webos/icon.png",
+    "icones-app/webos/icon-large.png": "apps/webos/webos/icon-large.png",
+    "icones-app/webos/store-400.png": "brand/lg-store/icon-400.png",
+    "logos-png/link-spectre-dark-48.png": "apps/webos/assets/logo.png",
+}.items():
+    shutil.copyfile(brand / source, root / to)
+    print(to)

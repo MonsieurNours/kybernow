@@ -491,6 +491,11 @@ impl Platform for AndroidPlatform {
         self.0.notice_text(NOTICE_DECODER_FALLBACK, Some(text));
     }
 
+    /// Le son ou l'image s'est arrêté pour de bon : le même avis bref, avec le texte du cœur.
+    fn on_stream_lost(&self, text: &str) {
+        self.0.notice_text(NOTICE_DECODER_FALLBACK, Some(text));
+    }
+
     fn on_share_end(&self, end: &ShareEnd, text: &str) {
         self.0.listener.with(|env, obj| {
             let s = env.new_string(text)?;

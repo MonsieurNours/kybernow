@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session.bar
 
+import fr.leslignesclaires.kybernow.ui.cristal.Held
+import fr.leslignesclaires.kybernow.ui.cristal.take
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -116,6 +118,7 @@ private fun icon(c: Capsule): String? = when (c) {
     is Capsule.MicNotice, Capsule.MicNoAccess -> Icons.micro
     is Capsule.CameraNotice -> Signs.camera
     is Capsule.PenNotice -> Icons.stylet
+    is Capsule.TitleNotice -> if (c.problem) Icons.aide else Icons.apps
     else -> null
 }
 
@@ -139,8 +142,8 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
         if (tv) SideEffect { ui.noticeAsks = answers }
         if (asks && quiet) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
-            capsule is Capsule.ShareRequest -> NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.capsule.value = null } }) { ui.shareOpen = true })
-            capsule is Capsule.LendRequest -> NoticeCard(capsuleText(capsule), icon = Icons.lend, offers = listOf(Offer(t.session("common.show"), true) { ui.actions.lend() }))
+            capsule is Capsule.ShareRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.capsule.value = null } }) { ui.shareOpen = true }) }
+            capsule is Capsule.LendRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.lend, offers = listOf(Offer(t.session("common.show"), true) { ui.actions.lend() })) }
             capsule is Capsule.Weak -> NoticeCard(
                 capsuleText(capsule), icon = Signs.pulse, detail = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${capsule.from}", "m" to "${capsule.to}"), warn = true,
                 offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !Available.lighten) { ui.state.capsule.value = null; ui.statsOpen = true }, if (Available.lighten) Offer(t.session("weakNetwork.lightenThePicture"), true) {} else null),
@@ -211,7 +214,7 @@ internal fun Question(title: String, text: String, offers: List<Offer>, split: B
     // Tant qu'elle est là, le focus lui revient : le menu qui se ferme dessous ne l'emporte pas avec lui.
     var lost by remember { mutableIntStateOf(0) }
     val had = remember { booleanArrayOf(false) }
-    LaunchedEffect(title, lost) { if (body == null || focus) { if (lost > 0) delay(32); runCatching { first.requestFocus() } } }
+    LaunchedEffect(title, lost) { if (body == null || focus) { if (lost > 0) delay(32); take(first) { false } } }
     Box(Modifier.fillMaxSize().onFocusChanged { if (tv && had[0] && !it.hasFocus) lost++; had[0] = it.hasFocus }.focusGroup().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
         drawRect(Color(0x99050709))
         if (split) rotate(-45f) {
@@ -274,7 +277,8 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
     val again = c as? Capsule.Reconnecting
     val idle by ui.state.idle.collectAsState()
     when {
-        again != null && ui.passageDone -> Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOf(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}")
+        // On appuyait encore dans le jeu quand l'image s'est coupée : cet appui ne déconnecte pas.
+        again != null && ui.passageDone -> Held(Unit) { Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOf(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}") }
         idle?.visible == true -> idle?.let { StillThere(ui, it) }
         ui.leaveAsk -> {
             val rec = ui.state.recording.collectAsState().value?.active == true

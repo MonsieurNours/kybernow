@@ -665,6 +665,12 @@ impl Tunnel {
         self.shared().direct().map(|d| d.link.round_trips())
     }
 
+    /// Essais : les paquets comptés perdus en direct, dans les deux sens.
+    #[cfg(feature = "test-net")]
+    pub fn direct_losses(&self) -> Option<u32> {
+        self.shared().direct().map(|d| d.link.losses())
+    }
+
     /// Suit l'adresse que le relais nous voit : un changement de réseau.
     pub fn observed(&self) -> Option<watch::Receiver<Option<SocketAddr>>> {
         self.shared().current().map(|l| l.observed.subscribe())

@@ -341,6 +341,10 @@ final class SessionController: NSObject, ObservableObject {
     /// presse-papiers et le son (le registre du cœur s'en charge) ; lu dans le
     /// registre par le gestionnaire (`focusChanged`), pour l'interface.
     @Published private(set) var focusActive = true
+    /// Ancien dessin, en plein écran sur un écran à cadence variable : au-dessus de la vidéo, rien ne
+    /// change tout seul. Une vue SwiftUI qui change là a bloqué un écran (docs/surimpressions-mac.md).
+    @Published private(set) var stillOnVideo = false
+    private var heldLosses = (frames: 0, packets: 0)
     /// « Garder le son » : la session reste audible même quand elle n'est
     /// pas active ; éteint au départ, pour cette session (registre du cœur).
     @Published private(set) var keepSound = false
@@ -1255,7 +1259,9 @@ final class SessionController: NSObject, ObservableObject {
         // Les témoins (enregistrement, caméra, micro) restent toute la session :
         // ils sont tracés dans l'image (`setSignals`), pas dans cette couche.
         refreshSignals()
-        let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || screenOfferShown
+        let still = streaming && painter == nil && chromeSurface?.window.map { $0.styleMask.contains(.fullScreen) && $0.screen.map(DisplayInfo.variableRefresh) == true } == true
+        if still != stillOnVideo { stillOnVideo = still }
+        let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned && !still || padMode || hint != nil || screenOfferShown
             || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true || followSize != nil
         if needed {
             chromeHide?.cancel()
@@ -1367,6 +1373,7 @@ final class SessionController: NSObject, ObservableObject {
         let here = streaming && picture && !stuck(chromeSurface)
         #endif
         chromeVeil?.isClear = here
+        chromeVeil?.settle()
         // Le bouton reste sur l'écran principal, où que soit la barre.
         let home = streaming && picture && !stuck(mainSurface)
         floatingButton?.isPainted = home
@@ -1425,7 +1432,7 @@ final class SessionController: NSObject, ObservableObject {
                 let known = ["copied", "auto", "pyrowave", "screen", "mouse", "weak", "follow.question", "follow.offer"]
                 now.insert("avis \(known.contains(id) ? id : id.hasPrefix("ask.") ? "demande" : "rappel")")
             }
-            if figuresPinned { now.insert("mesures épinglées") }
+            if figuresPinned, !stillOnVideo { now.insert("mesures épinglées") }
             if shortcuts != nil { now.insert("raccourcis") }
             if shortcutsReminder != nil { now.insert("rappel des raccourcis") }
             if lendShown != nil { now.insert("carte du prêt") }
@@ -2488,17 +2495,22 @@ final class SessionController: NSObject, ObservableObject {
         }
         engine.onVideoStats = { [weak self] stats in
             guard let self else { return }
-            self.stats = stats
             self.followNetwork(stats)
+            self.followCodec(stats)
+            self.heldLosses.frames += stats.lostFrames
+            self.heldLosses.packets += stats.lostPackets
+            // Ancien dessin, écran à cadence variable : les mesures s'arrêtent tant que la couche se voit.
+            guard !(self.stillOnVideo && self.chrome?.isHidden == false) else { return }
+            self.stats = stats
             if let ms = stats.latencyMs {
                 self.latencyHistory.append(ms)
                 if self.latencyHistory.count > 40 { self.latencyHistory.removeFirst() }
             }
             self.statsHistory.append(stats)
             if self.statsHistory.count > 30 { self.statsHistory.removeFirst() }
-            self.sessionLosses.frames += stats.lostFrames
-            self.sessionLosses.packets += stats.lostPackets
-            self.followCodec(stats)
+            self.sessionLosses.frames += self.heldLosses.frames
+            self.sessionLosses.packets += self.heldLosses.packets
+            self.heldLosses = (0, 0)
         }
         engine.onLowered = { [weak self] mode, text in self?.resolutionLowered(mode, text) }
         engine.onPyroWaveStrained = { [weak self] in self?.pyrowaveStrainedNotice() }
@@ -2508,7 +2520,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         engine.setUpscale(host.settings.upscaleSettings)
         engine.onUpscaleCut = { [weak self] in self?.showHint(.notice(UpscaleRule.cutNotice, .ecran), after: 0, for: 6) }
-        engine.onAudioStats = { [weak self] in self?.audioStats = $0 }
+        engine.onAudioStats = { [weak self] in if let self, !(self.stillOnVideo && self.chrome?.isHidden == false) { self.audioStats = $0 } }
         engine.onGamepadCombo = { [weak self] in self?.gamepadCombo() }
         engine.onGamepadNavigate = { [weak self] in self?.gamepadNavigate($0) }
         engine.onScreens = { [weak self] in self?.screensTaken($0, $1) }

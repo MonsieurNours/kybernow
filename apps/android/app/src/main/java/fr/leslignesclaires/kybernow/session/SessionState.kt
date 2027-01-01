@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import fr.leslignesclaires.kybernow.core.Titles
 import fr.leslignesclaires.kybernow.core.IdleNotice
 import fr.leslignesclaires.kybernow.core.IdleEnd
 import fr.leslignesclaires.kybernow.R
@@ -171,6 +172,8 @@ sealed class Capsule {
     data object MicNoAccess : Capsule()
     /** Le raccourci Ctrl+Alt+Maj+P : « Stylet : souris » / « Stylet : pression », le texte du cœur tel quel. */
     data class PenNotice(val text: String) : Capsule()
+    /** Le titre choisi à l'accueil : où il en est, ou pourquoi il ne s'ouvre pas ([problem]) ; le texte du cœur tel quel. */
+    data class TitleNotice(val text: String, val problem: Boolean) : Capsule()
 }
 
 /**
@@ -309,6 +312,9 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
      * pas joignable… » (docs/link-ui.md, « Hors de chez vous »).
      */
     @Volatile var computerName: String = ""
+    /** Le titre choisi à l'accueil, ouvert avec la session. */
+    @Volatile var titleName: String? = null
+    private var titleSaid = ""
     /**
      * Par le relais, la session a fini faute de joindre l'ordinateur (`onRelayError`, juste avant la fin) : le code du
      * cœur, et son texte. La fin le dit avec le nom de l'ordinateur ([relayEndText]), choisi par le code.
@@ -683,6 +689,16 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     }
 
     // MARK: - Enregistrement de la session
+
+    /** Un avis de cinq secondes par étape, jamais gardé sur l'image ; ouvert, le titre se voit : rien à dire. */
+    override fun onTitle(json: String) {
+        val p = Titles.progress(json, titleName ?: return, computerName)
+        main.post {
+            if (p.text == titleSaid) return@post
+            titleSaid = p.text
+            if (p.text.isNotEmpty()) show(Capsule.TitleNotice(p.text, p.problem), 5000) else if (capsule.value is Capsule.TitleNotice) capsule.value = null
+        }
+    }
 
     override fun onRecording(json: String, notice: String?) {
         RecordingState.parse(json, clockMs())?.let { recording.value = it }
