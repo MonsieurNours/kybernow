@@ -274,6 +274,13 @@ final class SessionMenuTests: XCTestCase {
         check(app, "après la réponse")
     }
 
+    /// La même demande pendant le jeu, barre fermée : l'avis vient sans attendre autre chose.
+    func testNoticeComesDuringTheGame() {
+        let app = launch(["-screen", "passage", "-demoAsk", "YES"], opened: false)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Léa'")).firstMatch.waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["Reprendre"].exists, "la barre reste fermée")
+    }
+
     /// Coupée avant la première image : les étapes restent, et l'on peut partir.
     func testCutBeforeThePictureCanBeLeft() {
         let app = launch(["-screen", "connecting", "-demoCut", "YES"], opened: false)

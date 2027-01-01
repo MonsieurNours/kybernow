@@ -834,12 +834,21 @@ final class SessionController: SessionModel {
     private var signalsClock: Timer?
     private var signalsWatch: Set<AnyCancellable> = []
     private var menuKeys: [AnyCancellable] = []
+    /// L'avis montré la dernière fois que le partage ou le prêt a changé.
+    private var toldNotice: String?
 
     /// L'enregistrement, la caméra et l'état de la session : les témoins suivent.
     private func watchSignals() {
         let again: () -> Void = { [weak self] in DispatchQueue.main.async { self?.refreshSignals() } }
         $recording.sink { _ in again() }.store(in: &signalsWatch)
         $cameraState.sink { _ in again() }.store(in: &signalsWatch)
+        // Une demande arrive, ou a sa réponse : le partage et le prêt le savent, l'écran de la session doit le montrer.
+        share.objectWillChange.merge(with: lend.objectWillChange).receive(on: DispatchQueue.main).sink { [weak self] _ in
+            guard let self, toldNotice != noticeShown?.id else { return }
+            toldNotice = noticeShown?.id
+            if toldNotice == nil, phase == .streaming { linger() }
+            objectWillChange.send()
+        }.store(in: &signalsWatch)
         // Un avis qui part se retire en un geste.
         Publishers.Merge5($notice.map { $0 == nil }, $fallbackNote.map { $0 == nil }, $shortcutsReminder.map { $0 == nil }, $pyrowaveBanner.map(!), $autoNetworkBanner.map(!))
             .sink { [weak self] gone in if gone, self?.phase == .streaming { self?.linger() } }.store(in: &signalsWatch)
