@@ -276,7 +276,18 @@ final class SessionController: NSObject, ObservableObject {
     let borrowSource: BorrowSource?
     var isBorrower: Bool { borrowSource != nil }
     /// Un invité ou un ami qui emprunte : ni profil, ni réglages, ni dernière image.
-    var isVisitor: Bool { isGuest || isBorrower }
+    var isVisitor: Bool { isGuest || isBorrower || near != nil }
+    /// Ce Mac est un écran de plus de l'ordinateur (docs/ecran-en-plus.md).
+    let near: NearOpened?
+    /// Chaque geste sur l'image fait revenir « Arrêter ».
+    @Published var stirred = 0
+    var lastStir = 0.0
+    /// « Ajouter un écran » a pris la place du panneau de l'ordinateur.
+    @Published var addingDisplay = false
+    @Published var addPlace = NearPlace.right
+    @Published private(set) var withdrawing = false
+    /// Une demande est partie d'ici : son échec se dit.
+    @Published var asking = false
     /// L'emprunt avant la session : « Préparation de l'ordinateur », « En attente de {hôte}… ».
     let borrowFlow: BorrowFlow?
     /// Les vues lisent `borrowFlow.state` à travers la session : chaque
@@ -798,10 +809,26 @@ final class SessionController: NSObject, ObservableObject {
     func togglePanel(_ part: SessionBarPart) { panel == part ? closePanel() : openPanel(part) }
 
     func closePanel() {
+        if addingDisplay { setAddingDisplay(false) }
         guard panel != nil else { return }
         panel = nil
         panelRect = .zero
         window?.makeFirstResponder(streamView)
+    }
+
+    /// Une session commence sur l'ordinateur dont ce Mac est un écran : le mot se
+    /// lit, puis l'image se referme. La Station attend une seconde et demie.
+    func withdraw() {
+        guard near != nil, !withdrawing else { return }
+        withdrawing = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) { [weak self] in self?.end() }
+    }
+
+    /// L'ordinateur a un écran de plus, ou n'en a plus (Near.swift) : le pointeur
+    /// y passe par le bord de ce côté, en plein écran.
+    func extraDisplayChanged(_ extra: NearExtra?) {
+        engine?.setExtraDisplay(extra?.display)
+        streamView.extraSide = extra?.place
     }
 
     /// Un réglage changé depuis un panneau : gardé, et donné au cœur.
@@ -947,8 +974,27 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         share = ShareHostModel(console: nil) { [store, id = host.id] in ShareHostModel.availability(of: id, in: store) }
         lend = LendHostModel(console: nil) { [store, id = host.id] in store.lendAvailability(of: id) }
+    }
+
+    /// Ce Mac devient un écran de `host` : la Station vient de faire l'écran.
+    init(near opened: NearOpened, host: Host, store: HostStore, opening: Opening, onFinish: @escaping (SessionController) -> Void) {
+        var own = host
+        own.settings.mouse = .desktop
+        own.settings.display = .match
+        self.host = own
+        self.store = store
+        self.opening = opening
+        self.onFinish = onFinish
+        guest = nil
+        watchHost = nil
+        borrowSource = nil
+        borrowFlow = nil
+        near = opened
+        share = ShareHostModel(console: nil) { .available }
+        lend = LendHostModel(console: nil) { .available }
     }
 
     /// Une session d'invité : un invité d'une Station qui a accepté un code (`Share.join`).
@@ -961,6 +1007,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         shareRole = found.role
         shareQuality = found.quality
         share = ShareHostModel(console: nil) { .available }
@@ -978,6 +1025,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = computer
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         shareQuality = GuestQuality.proposed
         share = ShareHostModel(console: nil) { .available }
         lend = LendHostModel(console: nil) { .available }
@@ -994,6 +1042,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = source
         borrowFlow = BorrowFlow(source: source)
+        near = nil
         stageKind = .lend
         share = ShareHostModel(console: nil) { .available }
         lend = LendHostModel(console: nil) { .available }
@@ -1093,6 +1142,7 @@ final class SessionController: NSObject, ObservableObject {
             self.updateCompositing()
         }
         scene.prepare(BlockScene(id: host.id, tint: host.crystal, dark: stageDark, picture: picture), kind: stageKind)
+        if let near { DispatchQueue.main.async { [weak scene] in scene?.slide(to: near.place) } }
         let chrome = ChromeHostingView(rootView: SessionChrome(session: self))
         chrome.session = self
         chrome.frame = container.bounds
@@ -1166,8 +1216,26 @@ final class SessionController: NSObject, ObservableObject {
         // (`-demoFullScreen YES` : plein écran comme en vrai).
         if isFirst, settings.display != .window, !window.styleMask.contains(.fullScreen),
            !AppModel.demo || UserDefaults.standard.bool(forKey: "demoFullScreen") {
-            FullScreenLine.shared.enter(window)
+            if FullScreenForPicture.waits(window) { fullScreenDue = true } else { FullScreenLine.shared.enter(window) }
         }
+    }
+    /// Écran à cadence variable : le plein écran attend la première image (`reveal`).
+    private var fullScreenDue = false
+    /// Le passage en plein écran, entre la première image et la plongée : rien n'est écrit à côté du bloc.
+    private var enteringPicture = false
+    /// Le passage hors du plein écran, avant la fin : l'image seule.
+    private var leavingPicture = false
+    /// Vrai : la fenêtre sort du plein écran, `then` viendra après.
+    @discardableResult
+    private func leavePicture(_ from: NSWindow?, holding image: CGImage?, then: @escaping () -> Void) -> Bool {
+        leavingPicture = FullScreenForPicture.leave(from, holding: image, under: scene) { [weak self] in
+            let waited = self?.leavingPicture == true
+            self?.leavingPicture = false
+            then()
+            if waited { self?.updateCompositing() }
+        }
+        if leavingPicture { updateCompositing() }
+        return leavingPicture
     }
 
     /// Bouton rouge, ⌘W : la session se termine (un échec affiché se ferme).
@@ -1296,7 +1364,12 @@ final class SessionController: NSObject, ObservableObject {
         if still != stillOnVideo { stillOnVideo = still }
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned && !still || padMode || hint != nil || screenOfferShown
             || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true || followSize != nil
-        if needed {
+        if leavingPicture {
+            // La fenêtre sort du plein écran : rien de SwiftUI par-dessus, pas même la barre qui s'en va.
+            chromeHide?.cancel()
+            chromeHide = nil
+            if chrome?.isHidden == false { chrome?.isHidden = true }
+        } else if needed {
             chromeHide?.cancel()
             chromeHide = nil
             if chrome?.isHidden == true { chrome?.isHidden = false }
@@ -1688,11 +1761,13 @@ final class SessionController: NSObject, ObservableObject {
         let settings = host.settings
         // Face à une Station Mac, ⌘ part comme ⌘ (réglage ni montré ni appliqué).
         view.commandAsControl = host.commandAsControl
-        view.mouseMode = settings.mouse.streamMode
+        // Un écran en plus : la Station refuse les mouvements sans position (docs/ecran-en-plus.md).
+        view.mouseMode = near == nil ? settings.mouse.streamMode : .desktop
         view.pcGameFullscreen = pcGame
         view.tracksInActiveApp = multiScreen && focusActive
         view.onPointerMoved = { [weak self, weak surface] spot in
             guard let self, let surface else { return }
+            if self.near != nil { return self.stir() }
             self.pointerMoved(spot, on: surface)
         }
         view.onPenNear = { [weak self] in self?.penNear() }
@@ -2426,7 +2501,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         // Un invité n'a pas de compte : le code a suffi (un ami : le prêt).
-        let password = isVisitor ? "" : store.password(for: host)
+        let password = isVisitor && near == nil ? "" : store.password(for: host)
         guard let password else {
             fail(String(localized: "mot de passe introuvable dans le Trousseau"))
             return
@@ -2644,6 +2719,7 @@ final class SessionController: NSObject, ObservableObject {
             params.relay = host.sessionRelay
             // Un ordinateur d'un compte KyberNow : le compte et sa Station, sans compte Kyber.
             params.account = store.sessionAccount(for: host)
+            params.near = near
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
@@ -2675,6 +2751,7 @@ final class SessionController: NSObject, ObservableObject {
         KyberLog.app.notice("session : \(mode.width)×\(mode.height) à \(mode.refresh) Hz, son \(settings.audio.channels) canaux, \(settings.consoleProfile, privacy: .public)")
         do {
             try engine.start(params)
+            if !isVisitor { extraDisplayChanged(AppModel.shared.near.center.extras[host.id.uuidString]) }
             // PyroWave : le débit du lien, juste après le démarrage (définition ramenée).
             followLink()
             followWindow()
@@ -3079,20 +3156,13 @@ final class SessionController: NSObject, ObservableObject {
         inside = false
         steps.stop()
         if revealedAt != nil {
-            // Le texte de fin attend que l'image soit rentrée dans le bloc.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
-                withAnimation(.easeOut(duration: 0.24)) { self?.endReady = true }
-            }
-            scene.close(last: last, broken: droppedAt != nil) { [weak self] in self?.finish() }
+            let broken = droppedAt != nil
+            // La session se retient jusque-là : la fin doit arriver même si le gestionnaire l'a lâchée.
+            leavePicture(window, holding: last) { self.closeScene(last, broken: broken) }
         } else {
             // Annulée avant l'image : l'accueil revient tout de suite, tel qu'il était.
             DispatchQueue.main.async { [weak self] in self?.finish() }
         }
-        // Secours : une animation que le serveur d'affichage ne joue pas
-        // (fenêtre occultée, autre espace, écran en veille) ne rend jamais
-        // sa complétion ; la fin ne l'attend pas plus de 1,5 s (`finish` ne
-        // passe qu'une fois). Sans lui, l'image restait figée, sans bouton.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.finish() }
         withAnimation(.easeInOut(duration: 0.3)) { phase = .ending }
         engineStreaming = false
         clearScreenOffer()
@@ -3112,6 +3182,20 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         #endif
+    }
+
+    /// L'image se referme dans le bloc, puis la fenêtre se ferme.
+    private func closeScene(_ last: CGImage?, broken: Bool) {
+        // Le texte de fin attend que l'image soit rentrée dans le bloc.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
+            withAnimation(.easeOut(duration: 0.24)) { self?.endReady = true }
+        }
+        scene.close(last: last, broken: broken) { [weak self] in self?.finish() }
+        // Secours : une animation que le serveur d'affichage ne joue pas
+        // (fenêtre occultée, autre espace, écran en veille) ne rend jamais
+        // sa complétion ; la fin ne l'attend pas plus de 1,5 s (`finish` ne
+        // passe qu'une fois). Sans lui, l'image restait figée, sans bouton.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.finish() }
     }
 
     /// Dernière session (rubrique Statistiques) : médiane et 95e centile de
@@ -3162,6 +3246,9 @@ final class SessionController: NSObject, ObservableObject {
         guard panel != .share else { return }
         showHint(.request(request), after: 0, for: 14)
     }
+
+    /// Un mot bref des appareils proches (Cristal/SessionNear.swift).
+    func nearHint(_ text: String) { showHint(.notice(text, .laptop), after: 0, for: 4) }
 
     func showHint(_ which: Hint, after delay: TimeInterval = 1.6, for duration: TimeInterval = 3.4) {
         // Chaque rappel a son numéro : le même rappel reposé reste sa durée
@@ -3529,7 +3616,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Choix de la barre ou de ⌃⌥⌘M, gardé pour cet ordinateur.
     func setMouse(_ choice: MouseChoice) {
         // Un invité sans le clavier et la souris n'a pas de souris à régler.
-        guard hasKeyboardAndMouse else { return }
+        guard hasKeyboardAndMouse, near == nil else { return }
         commit { $0.settings.mouse = choice }
         // Tous les écrans de la session, pas seulement le principal (MAC-12).
         for view in allViews { view.mouseMode = choice.streamMode }
@@ -3875,7 +3962,23 @@ final class SessionController: NSObject, ObservableObject {
     /// première image, plusieurs secondes parfois (encodeur logiciel). D'ici là,
     /// « Premières images » reste à l'écran, avec « Annuler ».
     private func reveal() {
-        guard settled, pictureSeen, revealedAt == nil, engineStreaming, engine != nil, phase == .starting else { return }
+        guard settled, pictureSeen, revealedAt == nil, engineStreaming, engine != nil, phase == .starting, !enteringPicture else { return }
+        if fullScreenDue, let window {
+            fullScreenDue = false
+            if !window.styleMask.contains(.fullScreen) {
+                // Le texte s'efface d'abord, puis la fenêtre passe en plein écran, puis l'on plonge.
+                enteringPicture = true
+                objectWillChange.send()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    guard let self, self.phase == .starting, let window = self.window else { self?.enteringPicture = false; return }
+                    FullScreenLine.shared.enter(window) { [weak self] in
+                        self?.enteringPicture = false
+                        self?.reveal()
+                    }
+                }
+                return
+            }
+        }
         // Dès la première image, l'image seule : ni capsule, ni barre, ni chiffre.
         revealedAt = Date()
         enter()
@@ -3928,7 +4031,7 @@ final class SessionController: NSObject, ObservableObject {
             return .lend(.preparing(computer: title, cancel: stop))
         case .preparing, .connecting, .starting:
             // La connexion reprise en session (écrans ou profil changés) garde sa capsule sur l'image.
-            guard revealedAt == nil else { return .none }
+            guard revealedAt == nil, !enteringPicture else { return .none }
             return .steps(connection)
         case .ending: return revealedAt != nil && !isVisitor && endReady ? .ended : .none
         default: return .none
@@ -3960,7 +4063,13 @@ final class SessionController: NSObject, ObservableObject {
         inside = false
         steps.stop()
         // Une fin annoncée (inactivité, prêt repris, partage arrêté) n'est pas une panne.
-        scene.trouble(revealedAt != nil && (idleEnded != nil || shareEndText != nil || lendEndText != nil) ? .back : .snag)
+        let sound: UISound = revealedAt != nil && (idleEnded != nil || shareEndText != nil || lendEndText != nil) ? .back : .snag
+        let waits = leavePicture(revealedAt == nil ? nil : window, holding: lastSeen) { [weak self] in
+            guard let self, self.phase != .ending, self.phase != .ended else { return }
+            self.scene.trouble(sound)
+            // La fin d'un emprunt a sa place à elle.
+            if self.stageKind == .lend { self.scene.resume(.lend) }
+        }
         defer { updateCompositing() }
         if let idleEnded, !isBorrower {
             problem = .ended(name, sentence: idleEnded.text, lead: nil, actions: (idleEnded.comeBack.map { [HomeAction(id: "back", title: $0, kind: .primary) { [weak self] in self?.comeBackIdle() }] } ?? []) + [home])
@@ -3981,7 +4090,8 @@ final class SessionController: NSObject, ObservableObject {
         if isBorrower {
             if let page = lendFinished(String(reason)) {
                 stageKind = .lend
-                scene.resume(.lend)
+                // En train de sortir du plein écran : le bloc la prendra une fois sorti.
+                if !waits { scene.resume(.lend) }
                 lendPage = page
                 return
             }
@@ -4068,6 +4178,16 @@ final class SessionController: NSObject, ObservableObject {
         return .farewell(LendFarewell(title: rg("lend.theConnectionDropped"), text: rg("lend.theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
                                       actions: [HomeAction(id: "back", title: rg("lend.comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
+
+    #if DEBUG
+    /// Essai : l'hôte reprend l'ordinateur pendant la session d'un ami. Rend la place du bloc.
+    func trialTakenBack() -> HomeLayout.Kind {
+        lendEnd = .takenBack
+        lendEndText = "Camille a repris l'ordinateur."
+        showProblem("fin")
+        return scene.kind
+    }
+    #endif
 
     /// « Réessayer » : la même connexion, dans une nouvelle session.
     func retry() {

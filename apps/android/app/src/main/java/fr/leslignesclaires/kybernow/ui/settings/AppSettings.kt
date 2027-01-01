@@ -46,8 +46,8 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions): 
     val t = texts()
     val tv = LocalTv.current
     val me = thisDevice(true)
-    fun section(id: String, icon: String, vararg g: SettingGroup, title: String = t.settings("section.$id.title"), lead: (@Composable () -> Unit)? = null, card: (@Composable () -> Unit)? = null) =
-        Section(id, icon, title, (if (tv) t.maybe("settings", "tv.section.$id.help") else null) ?: t.settings("section.$id.help"), Side.APP, g.toList(), lead = lead, card = card)
+    fun section(id: String, icon: String, vararg g: SettingGroup, title: String = t.settings("section.$id.title"), lead: (@Composable () -> Unit)? = null, card: (@Composable () -> Unit)? = null, open: (() -> Unit)? = null) =
+        Section(id, icon, title, (if (tv) t.maybe("settings", "tv.section.$id.help") else null) ?: t.settings("section.$id.help"), Side.APP, g.toList(), lead = lead, card = card, open = open)
     fun one(vararg s: Setting?) = SettingGroup(null, listOfNotNull(*s))
     val list = ArrayList<Section>()
 
@@ -111,6 +111,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions): 
         Control.Button(if (state.journalPreparing) stringResource(R.string.journal_preparing) else t.settings(if (tv) "tv.button.journal" else "button.journal.label"), go = actions.sendJournal), enabled = !state.journalPreparing,
         card = { TvJournalInside() },
     )
+    val pads = Setting("testpad", t.settings(if (tv) "tv.setting.manettes.label" else "setting.testpad.label"), stringResource(R.string.app_settings_gamepads_help), Control.Button(t.settings(if (tv) "tv.button.manettes" else "button.testpad.label"), go = actions.gamepads))
     val mics = state.mics
     list += section("appareil", if (tv) Icons.tv else Icons.phone, one(
         if (tv) null else Setting("faits", "", "", Control.Own { Facts(facts) }, said = if (state.audio.bluetooth) stringResource(R.string.audio_bluetooth_delay) else ""),
@@ -120,9 +121,12 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions): 
             Setting("quelmicro", t.settings("setting.quelmicro.label"), t.settings("setting.quelmicro.help"), Control.Choice(all.map { Option(it.second) }, all.indexOfFirst { it.first == state.micDevice }.coerceAtLeast(0), list = all.size > 3) { actions.setMic(all[it].first) })
         },
         mics?.let { Setting("echo", t.settings("setting.echo.label"), t.settings("setting.echo.help"), Control.Switch(state.voiceProcessing, actions.setVoiceProcessing)) },
-        Setting("testpad", t.settings(if (tv) "tv.setting.manettes.label" else "setting.testpad.label"), stringResource(R.string.app_settings_gamepads_help), Control.Button(t.settings(if (tv) "tv.button.manettes" else "button.testpad.label"), go = actions.gamepads)),
+        if (tv) pads else null,
         if (tv) journal else null,
     ), title = thisDevice(), lead = if (tv) null else ({ Decodes(state.deviceName to size, formats) }), card = { TvFacts(t.settings("tv.faits.whatThisTvCanDo"), tvFacts) })
+
+    // Manettes : sa page à elle, la même qu'à la télé.
+    if (!tv) list += section("manettes", Icons.sticks, one(pads), open = actions.gamepads)
 
     // Raccourcis : ceux du clavier dans la page, toute la liste du cœur derrière « Voir la liste », et le rappel.
     state.shortcuts?.let { x ->

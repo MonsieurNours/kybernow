@@ -1100,6 +1100,8 @@ pub fn run(args: &[String]) {
     app.update = crate::app::UpdateState::Checking;
     jobs::check_update(app.store.app.beta, tx.clone());
     let mut pads = pads::Pads::default();
+    gamepads::global().zones().load(&app.store.app.stick_zones);
+    let mut sticks = kybernow_ui::sticks::Follow::default();
     // Les sessions en cours (leur interface est dans `app.sessions`) et ce que `focus::sync` a déjà appliqué à SDL.
     let mut lives = Lives::default();
     let mut focus_applied = focus::Applied::default();
@@ -1523,6 +1525,17 @@ pub fn run(args: &[String]) {
         let active = app.active_id();
         if dirty && wins.list.iter().any(|w| w.front.as_ref().is_some_and(|f| f.on)) {
             app.pads = pads.infos();
+        }
+        // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
+        {
+            let front = sticks.in_front(wins.any_focused());
+            pads.set_front(front);
+            let ui = wins.list.iter_mut().filter_map(|w| w.front.as_mut()).filter(|f| f.on).map(|f| &mut f.crystal.ui).find(|u| u.on_pads());
+            pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
+            if let Some(zones) = sticks.turn(ui, front, |s| pads.position(s)) {
+                app.store.app.stick_zones = zones;
+                app.store.save();
+            }
         }
         asked.extend(front_step(&mut app, &mut wins, &mut dirty));
         // Personne n'a l'app sous les yeux : le système prévient à sa place.
@@ -3046,7 +3059,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             // menu ni touches ouverts) ; en manette-souris, les clics partent par la chaîne de la session active.
             if in_game && app.session().is_some_and(|s| s.pad_mouse) {
                 if let Some(p) = &input {
-                    pads.mouse_input(p, is_button, which, down, value);
+                    pads.mouse_input(p, slot, is_button, which, down, value);
                     if is_button {
                         gamepads::button(slot as u32, pads::button(which), down);
                     }
@@ -3079,7 +3092,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             {
                 p.combo().button(slot as u32, b, false);
             }
-            if let Some(n) = pads.nav(is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down) {
                 app.by_pad = true;
                 actions.extend(nav(app, wins, n));
                 app.by_pad = false;
@@ -3168,7 +3181,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.image_is_last.insert(id, false);
         }
         Event::Found(list) => {
-            app.found = list;
+            app.set_found(list);
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
             if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
@@ -3479,8 +3492,10 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 && let Some(why) = app.ended_elsewhere(id)
             {
                 // Prêté, l'accueil le dira à la place.
-                actions.extend(app.lend_after(id));
-                if let Some(s) = app.session_by_mut(id) { s.phase = Phase::Ended { error: Some(why) } }
+                let ask = app.lend_after(id);
+                let wait = match &ask { Some(Action::LendAfter { expected: true, .. }) => Some(3000), Some(_) => Some(1200), None => None };
+                actions.extend(ask);
+                if let Some(s) = app.session_by_mut(id) { (s.phase, s.lend_wait) = (Phase::Ended { error: Some(why) }, wait.map(|ms| Instant::now() + Duration::from_millis(ms))) }
             }
             let Some(s) = app.session_by(id) else { return };
             let finished = matches!(s.phase, Phase::Ended { error: None });
@@ -4013,7 +4028,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         // Un ordinateur d'un compte : ses réglages synchronisés sont relus d'abord (1,5 s au plus).
         Action::Connect { host, profile } => {
-            if !accounts::before_session(app, tx, &host, profile) {
+            if accounts::before_session(app, tx, &host, profile) {
+                app.opening = Some(host);
+            } else {
+                app.opening = None;
                 connect(app, lives, wins, tx, &host, profile)
             }
         }

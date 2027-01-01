@@ -123,6 +123,8 @@ Deux valeurs, de 0 à 1 : `feu` (le trait traverse la coupe) et `ouv` (les moiti
 
 Les étapes, leurs marques et la lueur : [plongee.md](plongee.md), « Les étapes ». C'est la seule boucle de l'interface ; elle s'arrête avec l'écran de connexion.
 
+**Entrer par un bord** ([ecran-en-plus.md](ecran-en-plus.md)). Un appareil devenu un écran de plus a le bloc à cheval sur le bord qui touche l'ordinateur : le gauche s'il est posé à droite, et l'inverse. `edge_place` donne sa place : sur le bord, à mi-hauteur, côté `min(0,52 × largeur ; 0,62 × hauteur)`. Le bloc s'y rend en 360 ms, courbe `out`, pendant que le trait s'allume, puis s'ouvre et se referme là, avec les gestes de ce tableau. Mouvement réduit : à sa place tout de suite, puis le fondu.
+
 La stèle d'une console suit les mêmes étapes, avec ses propres durées : [plongee.md](plongee.md), « La stèle des consoles ».
 
 ## Démarrage

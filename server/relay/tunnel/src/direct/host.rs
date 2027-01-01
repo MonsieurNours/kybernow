@@ -236,7 +236,9 @@ mod tests {
     struct Nowhere;
     impl Ends for Nowhere {
         fn relay(&self, _: u32, _: &[u8]) {}
-        fn deliver(&self, _: u32, _: bytes::Bytes) {}
+        fn deliver(&self, _: u32, _: bytes::Bytes) -> bool {
+            true
+        }
     }
 
     #[test]

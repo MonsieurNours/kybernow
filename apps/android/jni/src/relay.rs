@@ -73,6 +73,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_relayPathLa
             0 => RouteTransport::Direct,
             1 => RouteTransport::Relay,
             2 => RouteTransport::RelayTcp,
+            3 => RouteTransport::DirectAway,
             _ => return std::ptr::null_mut(),
         };
         give(&mut env, &t.label(i18n::current()))

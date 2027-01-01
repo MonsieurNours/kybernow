@@ -81,6 +81,7 @@ pub extern "C" fn kn_relay_path_label(transport: i32) -> *mut c_char {
             0 => RouteTransport::Direct,
             1 => RouteTransport::Relay,
             2 => RouteTransport::RelayTcp,
+            3 => RouteTransport::DirectAway,
             _ => return std::ptr::null_mut(),
         };
         give(t.label(i18n::current()))

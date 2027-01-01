@@ -414,11 +414,13 @@ pub struct AppSettings {
     pub shortcuts_reminder: bool,
     /// « Sons de l'interface » (docs/sons.md), sur cet appareil ; allumés d'office.
     pub sounds: bool,
+    /// Les sticks corrigés, manette par manette (`pad_zone::Table::json`). Reste sur cet appareil.
+    pub stick_zones: String,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), last_relay: String::new(), shortcuts_reminder: true, sounds: true }
+        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), last_relay: String::new(), shortcuts_reminder: true, sounds: true, stick_zones: String::new() }
     }
 }
 
@@ -695,14 +697,14 @@ impl Store {
     pub fn dir() -> PathBuf {
         static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
         DIR.get_or_init(|| {
-            let tmp = PathBuf::from("/tmp/kybernow");
+            let tmp = PathBuf::from(crate::FOLDERS[2]);
             let mut candidates = Vec::new();
             if let Some(home) = std::env::var_os("HOME") {
-                candidates.push(PathBuf::from(home).join("conf"));
+                candidates.push(PathBuf::from(home).join(crate::FOLDERS[0]));
             }
             // Le mode développeur seulement : la version du store n'y a pas accès.
             if !cfg!(feature = "store") {
-                candidates.push(PathBuf::from("/media/developer/temp/kybernow"));
+                candidates.push(PathBuf::from(crate::FOLDERS[1]));
             }
             candidates.push(tmp.clone());
             let d = candidates.into_iter().find(|d| writable(d)).unwrap_or_else(|| tmp.clone());

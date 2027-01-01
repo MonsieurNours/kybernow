@@ -253,12 +253,14 @@ impl Ends for ClientEnds {
         }
     }
 
-    fn deliver(&self, key: u32, payload: bytes::Bytes) {
-        let Some(shared) = self.shared.upgrade() else { return };
+    fn deliver(&self, key: u32, payload: bytes::Bytes) -> bool {
+        let Some(shared) = self.shared.upgrade() else { return true };
         let socket = shared.flows.lock().unwrap().by_key.get(&(self.client.clone(), key)).filter(|s| s.direct.load(Ordering::Relaxed)).map(|s| s.socket.clone());
+        // Ce qui n'y a pas droit est jeté, sans plus : c'est la Station qui en décide.
         if let Some(s) = socket {
             let _ = s.try_send(&payload);
         }
+        true
     }
 }
 

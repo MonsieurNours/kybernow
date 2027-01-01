@@ -140,13 +140,19 @@
     }
   }
 
+  /** « Quitter » pendant qu'une place se demande : la réponse tardive n'ouvre rien, et la place est rendue. */
+  let asked = 0
   /** Une place dans un partage : regarder l'écran, ou rejoindre celui qui est ouvert. */
   async function sit(kind: 'watch' | 'join') {
+    const mine = ++asked
     screenBusy = true
     screenText = ''
     try {
       const codecs = await supportedCodecs()
-      const join = await screenApi.sit(kind, 'auto', await autoCaps())
+      const caps = await autoCaps()
+      if (mine !== asked) return
+      const join = await screenApi.sit(kind, 'auto', caps)
+      if (mine !== asked) return void leaveShare(join)
       const unreadable = unreadableFormat(join.codec, join.yuv444, codecs)
       if (unreadable) {
         void leaveShare(join)
@@ -156,12 +162,13 @@
       }
       seat = { join, codecs, quality: 'auto' }
     } catch (e) {
+      if (mine !== asked) return
       if (e instanceof ScreenOver) {
         screenEnd = e
         screenText = e.message
       } else screenText = errorText(e)
     } finally {
-      screenBusy = false
+      if (mine === asked) screenBusy = false
     }
   }
 
@@ -177,6 +184,8 @@
   }
 
   async function quitScreen() {
+    asked++
+    screenBusy = false
     await screenApi.quit().catch(() => {})
     await readScreen().catch(() => {})
     screen = null

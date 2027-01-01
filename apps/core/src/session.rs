@@ -103,6 +103,11 @@ pub enum SessionRole {
     /// le jeton renouvelé par le signe de vie du prêt, clavier, souris et
     /// manettes sans presse-papiers ; rien ne change sur l'ordinateur.
     Borrower(Box<BorrowerParams>),
+    /// Cet appareil reçoit une image à part (docs/ecran-en-plus.md) : il est
+    /// devenu un écran de l'ordinateur. L'écran est fait par
+    /// [`Console::near_open`] ; clavier, souris, toucher et stylet, sans son,
+    /// manettes ni presse-papiers. L'appareil s'authentifie avec son compte.
+    Near(Box<crate::near::Opened>),
 }
 
 /// Ce qu'une session d'emprunt tient de [`crate::lend::borrow`] (ou de
@@ -182,6 +187,10 @@ pub struct SessionParams {
     /// place de l'app « Au début de la session » ; une reprise ne le rouvre
     /// pas. Ce qu'il devient : [`Platform::on_title`].
     pub title: Option<String>,
+    /// « Connexion directe hors de chez vous » de cet ordinateur, sur cet
+    /// appareil (docs/connexion-directe.md) : éteinte au départ. Sans effet
+    /// pour un invité ou un ami, ni sur le réseau de l'ordinateur.
+    pub direct: bool,
 }
 
 /// Par où une session joint l'ordinateur (docs/relais.md). Par le relais,
@@ -245,6 +254,7 @@ impl SessionParams {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         }
     }
 
@@ -281,7 +291,37 @@ impl SessionParams {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         }
+    }
+
+    /// Les paramètres de l'appareil devenu un écran : ceux d'une session
+    /// ordinaire de cet ordinateur (`host` : adresse, compte, route, profil),
+    /// avec l'écran que la Station vient de faire. PyroWave et le HDR n'y
+    /// sont pas encore.
+    pub fn near(host: SessionParams, opened: crate::near::Opened) -> Self {
+        let d = opened.display;
+        let mut settings = host.settings.clone();
+        settings.hdr = false;
+        if settings.codec == Codec::PyroWave {
+            settings.codec = Codec::Hevc;
+        }
+        SessionParams {
+            mode: Mode { width: d.width, height: d.height, refresh: d.refresh },
+            audio_channels: 0,
+            virtual_display: false,
+            settings,
+            clipboard: false,
+            screen_hdr: false,
+            screen_luminance: None,
+            title: None,
+            role: SessionRole::Near(Box::new(opened)),
+            ..host
+        }
+    }
+
+    pub fn is_near(&self) -> bool {
+        matches!(self.role, SessionRole::Near(_))
     }
 
     pub fn is_borrower(&self) -> bool {
@@ -309,6 +349,7 @@ impl SessionParams {
             (None, Some(b)) => SessionRole::Borrower(Box::new(b)),
             (None, None) => SessionRole::Host,
         };
+        let near = wire.near;
         let mode = match (wire.mode, &role) {
             (Some(m), _) => m,
             (None, SessionRole::Guest(g)) => {
@@ -319,7 +360,8 @@ impl SessionParams {
                 let d = b.borrowed.display;
                 Mode { width: d.width, height: d.height, refresh: d.refresh }
             }
-            (None, SessionRole::Host) => return Err("mode absent".into()),
+            (None, _) if near.is_some() => near.as_ref().map(|o| Mode { width: o.display.width, height: o.display.height, refresh: o.display.refresh }).unwrap(),
+            (None, SessionRole::Host | SessionRole::Near(_)) => return Err("mode absent".into()),
         };
         let route = match (wire.route.as_deref(), wire.relay) {
             (Some("relay"), Some(r)) => Route::Relay(r),
@@ -356,8 +398,12 @@ impl SessionParams {
             capabilities: wire.capabilities,
             account: wire.account,
             title: wire.title.filter(|t| !t.is_empty()),
+            direct: wire.direct,
         };
-        Ok((params, wire.screens))
+        Ok(match near {
+            Some(opened) => (SessionParams::near(params, opened), None),
+            None => (params, wire.screens),
+        })
     }
 }
 
@@ -395,6 +441,9 @@ struct ParamsJson {
     #[serde(default = "yes")]
     virtual_display: bool,
     settings: SettingsJson,
+    /// « Connexion directe hors de chez vous » ([`SessionParams::direct`]).
+    #[serde(default)]
+    direct: bool,
     #[serde(default = "yes")]
     auto_reconnect: bool,
     #[serde(default = "yes")]
@@ -412,6 +461,9 @@ struct ParamsJson {
     /// Une session d'emprunt : `{"borrowed": <réponse de borrow>}`.
     #[serde(default)]
     borrower: Option<BorrowerParams>,
+    /// Cet appareil devient un écran : la réponse de `near_open`.
+    #[serde(default)]
+    near: Option<crate::near::Opened>,
     /// `direct`, `relay`, `auto` (absent : `auto` avec `relay`, sinon direct).
     #[serde(default)]
     route: Option<String>,
@@ -601,6 +653,9 @@ pub trait Platform: Send + Sync {
     /// premier ; un seul élément pour une session à un écran) : le rendu de
     /// ces écrans passe en PQ / BT.2020 (10 bits), les autres en SDR.
     fn on_hdr(&self, _hdr: &[bool]) {}
+    /// L'écran en plus est fini, et l'ordinateur l'a voulu (docs/ecran-en-plus.md) :
+    /// l'image se referme, sans message d'échec.
+    fn on_near_end(&self, _end: crate::near::End) {}
     /// Juste avant [`Status::Ending`] : la raison de la fin quand elle
     /// n'était pas voulue (la même que celle de [`Status::Ended`], qui suit
     /// après la fin dite à Admin), `None` sinon. Une app y voit tout de suite
@@ -666,6 +721,15 @@ pub trait Platform: Send + Sync {
     /// la barre, ligne « Chemin » des statistiques, `route` de la « Dernière
     /// session ».
     fn on_route(&self, _route: &crate::relay::RouteInfo) {}
+    /// La connexion directe hors de chez soi, à chaque changement
+    /// (docs/connexion-directe.md) : l'interrupteur des statistiques et sa
+    /// phrase ([`crate::direct::DirectState::text`]). Jamais appelé sur le
+    /// réseau, ni face à une Station d'avant.
+    fn on_direct(&self, _state: crate::direct::DirectState) {}
+    /// L'avis bref du changement de chemin, dans la langue de l'app, une fois
+    /// par session chacun : « Connexion directe : l'image arrive {n} ms plus
+    /// tôt. », « La session passe par le relais. »
+    fn on_direct_notice(&self, _text: &str) {}
     /// Par le relais : la session finit parce que l'ordinateur n'est pas
     /// joignable hors de chez soi, juste avant [`Self::on_ending`] :
     /// [`RelayError::AccessOff`](crate::relay::RelayError::AccessOff) (accès
@@ -870,6 +934,8 @@ enum Msg {
     NoImage,
     /// Réponse du signal de vie.
     Beat(HeartbeatReply),
+    /// L'interrupteur « Connexion directe ».
+    SetDirect(bool),
     /// Une action a levé « Vous êtes toujours là ? ».
     Here,
     /// Un titre choisi alors que la session est ouverte, puis la réponse.
@@ -891,6 +957,9 @@ enum Msg {
     LendGone(crate::lend::LendEnd),
     /// « Rendre l'ordinateur ».
     GiveBack,
+    /// Réponse du signe de vie d'un écran en plus ; `None` : la Station ne le
+    /// connaît plus.
+    NearBeat(Option<crate::near::NearBeat>),
     /// Autre profil pendant la session.
     Settings(StreamSettings),
     /// Plafond de débit (fenêtre occultée) ; `None` : plus de plafond.
@@ -1708,6 +1777,8 @@ pub struct Session {
     pads: Arc<crate::input::pad_view::PadSwitch>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec la session.
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    /// L'écran en plus de l'ordinateur ([`Session::set_extra_display`]).
+    extra_display: Arc<AtomicU32>,
     /// La personne est là (docs/sessions-inactives.md), partagé avec la session.
     presence: Arc<crate::input::Presence>,
 }
@@ -1750,6 +1821,7 @@ impl Session {
         let pen = worker.pen.clone();
         let pads = worker.pads.clone();
         let keyboard = worker.keyboard.clone();
+        let extra_display = worker.extra_display.clone();
         keyboard.set_enabled(worker.platform.opens_keyboard());
         let presence = worker.presence.clone();
         let here = tx.clone();
@@ -1792,6 +1864,7 @@ impl Session {
             pen,
             pads,
             keyboard,
+            extra_display,
             presence,
         })
     }
@@ -1819,6 +1892,14 @@ impl Session {
     /// ouvert le reste.
     pub fn set_auto_keyboard(&self, on: bool) {
         self.keyboard.set_enabled(on);
+    }
+
+    /// Un autre appareil est devenu un écran de l'ordinateur
+    /// (docs/ecran-en-plus.md) : son numéro chez Kyber
+    /// ([`crate::near::News::extra`]), ou 0. Le pointeur qui y passe est alors
+    /// caché ici, puis revient.
+    pub fn set_extra_display(&self, display: u32) {
+        self.extra_display.store(display, Ordering::Relaxed);
     }
 
     /// La personne a ouvert ou replié le clavier elle-même ; aussi un
@@ -2119,6 +2200,12 @@ impl Session {
         self.send(Msg::SetHdr(hdr));
     }
 
+    /// « Connexion directe » allumée ou éteinte pendant la session : tout de
+    /// suite, sans arrêter l'image (docs/connexion-directe.md).
+    pub fn set_direct(&self, on: bool) {
+        self.send(Msg::SetDirect(on));
+    }
+
     /// L'écran de l'appareil `screen` (index dans [`Screens::list`] ; 0 pour
     /// une session à un écran) gagne ou perd le HDR (fenêtre glissée sur un
     /// écran SDR, téléviseur qui coupe le HDR) : l'image de cet écran repasse
@@ -2265,6 +2352,19 @@ impl Session {
         }
     }
 }
+
+/// Ce que devient un écran en plus que Kyber vient de fermer.
+enum NearPause {
+    /// Pas suspendu : fini, ou la liaison est perdue.
+    None,
+    /// Il était suspendu, et sa place l'attend.
+    Back,
+    /// La personne a arrêté pendant l'attente.
+    Stopped,
+}
+
+/// Suspendu, l'app redemande à la Station à ce rythme.
+const NEAR_PAUSE_ASK: Duration = Duration::from_millis(400);
 
 struct Worker {
     params: SessionParams,
@@ -2424,9 +2524,17 @@ struct Worker {
     /// Par le relais : le tunnel (tenu toute la session), le dernier chemin
     /// dit à la plateforme et quand le regarder de nouveau.
     relay_tunnel: Option<crate::relay::RelayTunnel>,
+    /// La connexion directe hors de chez soi, tenue tant que la session dure.
+    direct: Option<Arc<crate::direct::Pilot>>,
+    direct_said: Option<crate::direct::DirectState>,
+    direct_notices: crate::direct::Notices,
     /// Le point d'écoute de Kyber de cette session dans ce tunnel, tenu tant qu'elle dure.
     relay_kyber: Option<Arc<kybernow_tunnel::LocalListener>>,
     last_route: Option<crate::relay::RouteInfo>,
+    /// L'image passe en direct, au dernier regard.
+    in_direct: bool,
+    /// Le chemin vient de changer : la seconde en cours est à cheval.
+    path_moved: bool,
     route_check_at: Option<Instant>,
     /// L'image que l'invité reçoit, d'après la Station.
     share_image: Option<ShareImage>,
@@ -2440,6 +2548,13 @@ struct Worker {
     last_recording: Option<crate::recording::RecordingState>,
     /// Session d'emprunt : la réponse de `borrow` (jeton de Kyber à jour).
     borrow: Option<crate::lend::Borrowed>,
+    /// Cet appareil est un écran de l'ordinateur, et pourquoi c'est fini.
+    near: Option<crate::near::Opened>,
+    near_end: Option<crate::near::End>,
+    /// L'écran en plus est suspendu : fermer Kyber ne le retire pas.
+    near_waits: bool,
+    /// Il revient : l'app reste sur « Reconnexion » jusqu'à son image.
+    quiet_start: bool,
     /// Le préavis en cours, la fin dite par le prêt (et son texte), et si
     /// l'ami rend l'ordinateur.
     lend_notice: Option<crate::lend::LendNotice>,
@@ -2487,6 +2602,8 @@ struct Worker {
     watch_display: Arc<AtomicU32>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec [`Session`].
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    /// L'écran en plus de l'ordinateur ([`Session::set_extra_display`]).
+    extra_display: Arc<AtomicU32>,
     presence: Arc<crate::input::Presence>,
     /// « Vous êtes toujours là ? » est à l'écran.
     idle_notice: bool,
@@ -2609,10 +2726,14 @@ impl Worker {
         let profile_label = Arc::new(Mutex::new((params.settings.label().to_string(), params.settings.mode_policy().to_string())));
         let guest = match &params.role {
             SessionRole::Guest(g) => Some((**g).clone()),
-            SessionRole::Host | SessionRole::Borrower(_) => None,
+            SessionRole::Host | SessionRole::Borrower(_) | SessionRole::Near(_) => None,
         };
         let borrow = match &params.role {
             SessionRole::Borrower(b) => Some(b.borrowed.clone()),
+            _ => None,
+        };
+        let near = match &params.role {
+            SessionRole::Near(o) => Some((**o).clone()),
             _ => None,
         };
         let share_role = guest.as_ref().map(|g| g.joined.role).unwrap_or_default();
@@ -2625,10 +2746,13 @@ impl Worker {
             // de Kyber), jamais le presse-papiers.
             focus.set_rights(ShareRole::PlayerKbm.rights());
         }
+        if near.is_some() {
+            focus.set_rights(ShareRole::Kbm.rights());
+        }
         // Un invité : l'écran du partage, jamais de plan ; un emprunt : l'écran
         // virtuel fait pour lui.
         let plan = match (&screens, &guest, &borrow) {
-            (Some(s), None, None) => wanted_plan(s, &params, &[]),
+            (Some(s), None, None) if near.is_none() => wanted_plan(s, &params, &[]),
             _ => Vec::new(),
         };
         // Le mode de l'écran principal, d'après le plan.
@@ -2709,7 +2833,7 @@ impl Worker {
             keyframe_held_logged: false,
             pending_screens: None,
             single_mode,
-            station_single: guest.is_some(),
+            station_single: guest.is_some() || near.is_some(),
             pending_replan: None,
             excluded: Vec::new(),
             muted: Vec::new(),
@@ -2724,8 +2848,13 @@ impl Worker {
             share_reconnecting: false,
             kyber_renewed_at: None,
             relay_tunnel: None,
+            direct: None,
+            direct_said: None,
+            direct_notices: Default::default(),
             relay_kyber: None,
             last_route: None,
+            in_direct: false,
+            path_moved: false,
             route_check_at: None,
             share_image: None,
             quality_asked: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -2733,6 +2862,10 @@ impl Worker {
             last_lend: None,
             last_recording: None,
             borrow,
+            near,
+            near_end: None,
+            near_waits: false,
+            quiet_start: false,
             lend_notice: None,
             lend_end: None,
             giving_back: false,
@@ -2757,6 +2890,7 @@ impl Worker {
             watch_display: Arc::new(AtomicU32::new(0)),
             microphone: crate::micro::Microphone::new(),
             keyboard: crate::keyboard::KeyboardLink::new(),
+            extra_display: Arc::default(),
             presence: crate::input::Presence::new(Arc::new(crate::input::MonotonicClock::new())),
             idle_notice: false,
             idle_end: None,
@@ -2782,11 +2916,19 @@ impl Worker {
     }
 
     fn run(mut self) {
-        let failure = match self.attempt() {
+        let mut failure = self.attempt();
+        while failure.is_some() {
+            match self.near_pause() {
+                NearPause::Back => failure = self.attempt(),
+                NearPause::Stopped => failure = None,
+                NearPause::None => break,
+            }
+        }
+        let failure = match failure {
             Some(f) if self.restart_wanted(&f) => self.last_resort(f),
             other => other,
         };
-        let failure = failure.map(|f| self.share_reason(f)).map(|f| self.lend_reason(f));
+        let failure = failure.map(|f| self.share_reason(f)).map(|f| self.lend_reason(f)).and_then(|f| self.near_reason(f));
         if let Some(Failure { text, relay: Some(e), .. }) = &failure {
             self.platform.on_relay_error(e, text);
         }
@@ -2926,7 +3068,7 @@ impl Worker {
             return true;
         }
         if self.refused.lock().unwrap().insert(action) {
-            info!("{} : {action:?} jamais demandé à l'ordinateur", if self.borrow.is_some() { "emprunt" } else { "invité" });
+            info!("{} : {action:?} jamais demandé à l'ordinateur", if self.borrow.is_some() { "emprunt" } else if self.near.is_some() { "écran en plus" } else { "invité" });
         }
         false
     }
@@ -2934,7 +3076,7 @@ impl Worker {
     /// Un invité du partage, ou l'ami qui emprunte : ni `prepare`, ni signe
     /// de vie d'hôte, ni changement de l'ordinateur, ni redémarrage.
     fn visitor(&self) -> bool {
-        self.guest.is_some() || self.borrow.is_some()
+        self.guest.is_some() || self.borrow.is_some() || self.near.is_some()
     }
 
     /// L'image demande une chaîne d'entrées : un hôte, ou un invité joueur
@@ -3057,6 +3199,7 @@ impl Worker {
                 // `params` et `screens`) : HDR, écrans, mode (COEUR-14). Un
                 // écran de Kyber choisi ne vaut que pour la connexion close.
                 Ok(Msg::SetHdr(hdr)) if self.guest.is_none() => self.params.settings.hdr = hdr,
+                Ok(Msg::SetDirect(on)) => self.params.direct = on,
                 Ok(Msg::ScreenHdr(screen, hdr, luminance)) => match self.screens.as_mut() {
                     Some(list) => {
                         if let Some(d) = list.list.get_mut(screen) {
@@ -3119,6 +3262,7 @@ impl Worker {
         next.pen = self.pen.clone();
         next.pads = self.pads.clone();
         next.keyboard = self.keyboard.clone();
+        next.extra_display = self.extra_display.clone();
         next.presence = self.presence.clone();
         next.idle_notice = self.idle_notice;
         *self = next;
@@ -3126,6 +3270,9 @@ impl Worker {
 
     fn status(&self, s: Status) {
         info!("session : {s:?}");
+        if self.quiet_start && matches!(s, Status::Preparing | Status::Connecting | Status::FirstImages) {
+            return;
+        }
         self.platform.on_status(&s);
     }
 
@@ -3312,7 +3459,7 @@ impl Worker {
     /// Station (lue au début d'une session d'hôte ; l'ami d'un prêt ne la lit
     /// pas : Kyber repasse en SDR ce qu'il ne peut pas faire), format, décodeur.
     fn hdr_allowed(&self) -> bool {
-        if !self.params.settings.hdr || self.guest.is_some() || self.decoder_fallback.h264 {
+        if !self.params.settings.hdr || self.guest.is_some() || self.near.is_some() || self.decoder_fallback.h264 {
             return false;
         }
         let lent = crate::console::HdrInfo { available: true, reason: None };
@@ -3446,7 +3593,7 @@ impl Worker {
     /// sur un fil d'appel), puis l'image est relancée si elle change. L'ami
     /// d'un prêt ne demande rien à la Station.
     fn hdr_changed(&mut self) {
-        if self.guest.is_some() || self.borrow.is_some() {
+        if self.visitor() {
             self.restart_if_hdr_changed();
             return;
         }
@@ -3577,6 +3724,9 @@ impl Worker {
         if self.borrow.is_some() {
             return self.open_borrow();
         }
+        if self.near.is_some() {
+            return self.open_near();
+        }
         self.status(Status::Preparing);
         let p = self.params.clone();
         // Un ordinateur d'un compte KyberNow : le jeton d'accès du relais,
@@ -3628,6 +3778,7 @@ impl Worker {
         let prepared = self.prepared.clone().expect("prepare");
 
         self.status(Status::Connecting);
+        self.start_direct(&console, prepared.direct.as_ref());
         let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080), prepared.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
@@ -3725,6 +3876,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            direct: None,
             displays_on: false,
         });
         if j.watch.is_some() {
@@ -3789,6 +3941,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            direct: None,
             displays_on: false,
         });
         self.apply_borrowed_hdr(d.hdr);
@@ -3807,6 +3960,182 @@ impl Worker {
         self.connect_kyber(config)?;
         self.spawn_lend_beat(b.beat.max(1));
         Ok(())
+    }
+
+    /// Cet appareil est devenu un écran (docs/ecran-en-plus.md) : l'écran est
+    /// déjà fait. Admin est joint comme pour une session ordinaire (compte de
+    /// l'appareil, réseau ou relais), Kyber avec le jeton de cet écran.
+    fn open_near(&mut self) -> Result<(), Failure> {
+        let o = self.near.clone().expect("écran en plus");
+        info!("écran en plus de {} : {} × {} à {} Hz", o.computer, o.display.width, o.display.height, o.display.refresh);
+        self.status(Status::Preparing);
+        let p = self.params.clone();
+        let pinned = p.console_fingerprint.clone();
+        let console = match p.account.clone().map(crate::account::StationAccess::new) {
+            Some(a) => Console::account(&p.console_host, p.console_port, a, pinned),
+            None => Console::new(&p.console_host, p.console_port, &p.user, &p.password, pinned),
+        };
+        let relay = match &p.route {
+            Route::Direct => None,
+            Route::Relay(r) => Some(r.clone()),
+            // L'écran vient d'être demandé par un de ces deux chemins : le réseau s'il répond.
+            Route::Auto(r) => r.clone().filter(|_| !console.answers_within(DIRECT_PROBE)),
+        };
+        let console = Arc::new(console.with_relay(relay));
+        self.console = Some(console.clone());
+        self.open_relay(&console)?;
+        let Some(fingerprint) = o.kyber.fingerprint.clone().filter(|f| !f.is_empty()) else {
+            return Err(t("share.no_kyber_fingerprint", &[]).into());
+        };
+        let mode = Mode { width: o.display.width, height: o.display.height, refresh: o.display.refresh.max(1) };
+        self.requested = mode;
+        self.single_mode = mode;
+        self.apply_prepared(Prepared {
+            virtual_display: false,
+            applied: Some(mode),
+            audio_channels: None,
+            kyber_port: Some(o.kyber.port),
+            kyber_host: None,
+            heartbeat_seconds: o.beat.max(1),
+            kyber_fingerprint: Some(fingerprint.clone()),
+            screens: None,
+            hdr: vec![false],
+            kyber_token: None,
+            holder: None,
+            title: None,
+            resize: ResizeAbility::None,
+            sizes: Vec::new(),
+            // Réseau local ou relais, jamais la connexion directe.
+            direct: None,
+            displays_on: false,
+        });
+        self.status(Status::Connecting);
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, o.kyber.port, o.kyber.holder.clone())?;
+        let mut config = ConnectConfig {
+            host: kyber_host,
+            port: kyber_port,
+            tls_host: None,
+            verify_mode: None,
+            credentials: AuthCredentials::Jwt { token: o.kyber.token.clone() },
+            auto_reconnection: p.auto_reconnect,
+        };
+        config.set_tls_fingerprint(&fingerprint).map_err(|e| e.to_string())?;
+        self.connect_kyber(config)?;
+        self.spawn_near_beat(o);
+        Ok(())
+    }
+
+    /// Signe de vie d'un écran en plus : jeton de Kyber, fin. La Station le
+    /// retire après 20 s sans nouvelles ; la session finit alors aussi.
+    fn spawn_near_beat(&self, o: crate::near::Opened) {
+        let console = self.console.clone().expect("console");
+        let tx = self.tx.clone();
+        let seconds = o.beat.max(1);
+        self.spawn_guest_beat(
+            "kybernow-ecran",
+            seconds,
+            move |_| {
+                Ok(match console.near_beat(&o, BEAT_WITHIN) {
+                    Ok(beat) => Ok(Some(beat)),
+                    Err(crate::near::NearError::Refused { code, .. }) if code == "unknown" => Ok(None),
+                    Err(e) => Err(e),
+                })
+                .and_then(|r: Result<_, crate::near::NearError>| r.map_err(|e| ConsoleError::Network(e.text(Lang::Fr))))
+            },
+            move |reply, since_ok| match reply {
+                Ok(beat) => {
+                    let end = beat.as_ref().is_none_or(|b| b.end.is_some());
+                    let _ = tx.send(Msg::NearBeat(beat));
+                    end
+                }
+                Err(e) if since_ok >= GUEST_BEAT_LIMIT => {
+                    warn!("écran en plus : sans réponse depuis {} s ({})", GUEST_BEAT_LIMIT.as_secs(), e.text(Lang::Fr));
+                    let _ = tx.send(Msg::Fail(t("near.lost", &[]).into()));
+                    true
+                }
+                Err(e) => {
+                    warn!("écran en plus : {} (nouvel essai)", e.text(Lang::Fr));
+                    false
+                }
+            },
+        );
+    }
+
+    /// Vrai : l'ordinateur a fini, ce n'est pas un échec.
+    fn on_near_beat(&mut self, beat: Option<crate::near::NearBeat>) -> bool {
+        let end = beat.as_ref().map_or(Some(crate::near::End::Stopped), |b| b.end);
+        if let Some(end) = end {
+            info!("écran en plus : fin {end:?}");
+            self.near_end = Some(end);
+            return true;
+        }
+        if let Some(token) = beat.and_then(|b| b.token).filter(|t| !t.is_empty()) {
+            if let Some(o) = self.near.as_mut() {
+                o.kyber.token = token.clone();
+            }
+            self.renew_kyber(token);
+        }
+        false
+    }
+
+    /// Kyber s'est fermé avant que la Station ait dit pourquoi : elle est
+    /// interrogée une fois. Finie par l'ordinateur, la session n'échoue pas.
+    fn near_reason(&mut self, f: Failure) -> Option<Failure> {
+        if self.near_end.is_none()
+            && let (Some(o), Some(console)) = (self.near.clone(), self.console.clone())
+        {
+            self.near_end = match console.near_beat(&o, Duration::from_secs(3)) {
+                Ok(b) => b.end,
+                Err(crate::near::NearError::Refused { code, .. }) if code == "unknown" => Some(crate::near::End::Stopped),
+                Err(_) => None,
+            };
+        }
+        self.near_end.is_none().then_some(f)
+    }
+
+    /// Écran en plus fermé par Kyber : seulement suspendu ? Une session s'ouvre
+    /// sur l'ordinateur, et la Station attend de savoir si c'est celle de la
+    /// même personne (docs/ecran-en-plus.md). L'écran virtuel reste : l'app
+    /// attend aussi, puis reprend, sans avoir rien rendu.
+    fn near_pause(&mut self) -> NearPause {
+        let (Some(o), Some(console)) = (self.near.clone(), self.console.clone()) else { return NearPause::None };
+        if self.near_end.is_some() || !console.near_beat(&o, Duration::from_secs(3)).is_ok_and(|b| b.wait) {
+            return NearPause::None;
+        }
+        info!("écran en plus suspendu : une session s'ouvre sur l'ordinateur");
+        self.status(Status::Reconnecting { attempt: 1, max: 1 });
+        self.near_waits = true;
+        let _ = self.release(true);
+        self.near_waits = false;
+        let mut lost = 0;
+        loop {
+            if self.stop_requested(NEAR_PAUSE_ASK) {
+                return NearPause::Stopped;
+            }
+            match console.near_beat(&o, Duration::from_secs(3)) {
+                Ok(b) if b.wait => lost = 0,
+                Ok(b) if b.end.is_some() => {
+                    self.near_end = b.end;
+                    return NearPause::None;
+                }
+                Ok(b) => {
+                    if let (SessionRole::Near(o), Some(token)) = (&mut self.params.role, b.token) {
+                        o.kyber.token = token;
+                    }
+                    info!("écran en plus : il revient");
+                    self.renew();
+                    self.quiet_start = true;
+                    return NearPause::Back;
+                }
+                Err(e) => {
+                    lost += 1;
+                    warn!("écran en plus suspendu : {}", e.text(Lang::Fr));
+                    if lost >= 3 {
+                        return NearPause::None;
+                    }
+                }
+            }
+        }
     }
 
     /// Rejoint Kyber (hôte, invité, emprunt : COEUR-37) : client créé avec
@@ -3995,6 +4324,47 @@ impl Worker {
         Ok(())
     }
 
+    /// La connexion directe hors de chez soi : cherchée pendant que la session
+    /// s'ouvre par le relais, sans rien attendre. Une Station d'avant (`None`) :
+    /// rien, pas même la limite de taille des paquets.
+    fn start_direct(&mut self, console: &Arc<Console>, info: Option<&crate::direct::DirectInfo>) {
+        let (Some(tunnel), Some(info)) = (&self.relay_tunnel, info) else { return };
+        tunnel.cap_packets();
+        if !info.allowed {
+            info!("connexion directe : pas permise ({})", info.reason.as_deref().unwrap_or("?"));
+        }
+        self.direct = Some(tunnel.direct(console.clone(), self.direct_wanted(), info.allowed()));
+        self.follow_direct();
+    }
+
+    /// PyroWave reste sur le relais : ses débits ne laissent aucune marge.
+    fn direct_wanted(&self) -> bool {
+        self.params.direct && self.effective().codec != Codec::PyroWave
+    }
+
+    /// Ce que devient la connexion directe : l'état, le chemin, l'avis.
+    fn follow_direct(&mut self) {
+        let wanted = self.direct_wanted();
+        let Some(pilot) = &self.direct else { return };
+        pilot.set(wanted);
+        let state = if self.params.direct && !wanted { crate::direct::DirectState::PyroWave } else { pilot.state() };
+        // Tout de suite, dans les deux sens : l'état du pilote ne suit qu'ensuite.
+        let direct = self.relay_tunnel.as_ref().is_some_and(|t| t.in_direct());
+        if std::mem::replace(&mut self.in_direct, direct) != direct {
+            self.announce_route();
+        }
+        if self.direct_said == Some(state) {
+            return;
+        }
+        self.direct_said = Some(state);
+        self.platform.on_direct(state);
+        let text = self.direct_notices.state(state, i18n::current());
+        self.announce_route();
+        if let Some(text) = text {
+            self.platform.on_direct_notice(&text);
+        }
+    }
+
     /// Où kyclient joint Kyber : par le relais, le point d'écoute du tunnel
     /// sur la boucle locale (TCP et UDP, même numéro) ; sinon l'adresse
     /// préférée de la Station (`kyber_host` de `prepare`), ou celle d'Admin,
@@ -4037,6 +4407,9 @@ impl Worker {
         }
         if self.last_route.as_ref().is_none_or(|r| r.transport != route.transport) {
             info!("chemin : {}", route.transport.label(Lang::Fr));
+            // Un aller-retour plus long n'est pas un réseau chargé.
+            self.adaptive.new_path();
+            self.path_moved = self.last_route.is_some();
         }
         self.last_route = Some(route.clone());
         self.platform.on_route(&route);
@@ -4598,7 +4971,7 @@ impl Worker {
     /// du lien donné par l'app, débit réglé à la main (format sans profil).
     /// `None` hors PyroWave, pour un invité ou un emprunt, ou sans plafond connu.
     fn pyrowave_ceiling(&self) -> Option<u32> {
-        if self.guest.is_some() || self.borrow.is_some() {
+        if self.visitor() {
             return None;
         }
         let s = self.effective();
@@ -4633,7 +5006,7 @@ impl Worker {
     /// (comme une adaptation, ou la session refaite à plusieurs écrans) ;
     /// `true` dans ce cas. Si seul le plafond change, l'avis le dit.
     fn refit_pyrowave(&mut self) -> bool {
-        if self.guest.is_some() || self.borrow.is_some() || self.pyrowave_ceiling().is_none() && self.lowered.is_none() {
+        if self.visitor() || self.pyrowave_ceiling().is_none() && self.lowered.is_none() {
             return false;
         }
         if !self.host_only(HostOnly::Adapt) || self.streaming.is_none() || self.adapting || !self.virtual_display() {
@@ -4653,6 +5026,17 @@ impl Worker {
             self.replan(false);
         }
         true
+    }
+
+    /// La seconde où le chemin a changé ne se juge pas : elle mêle les deux
+    /// allers-retours, et celui d'avant, gardé pour repos, ferait passer le
+    /// nouveau chemin pour un réseau chargé.
+    fn judge_second(&mut self, second: &Second) {
+        if std::mem::take(&mut self.path_moved) {
+            self.adaptive.new_path();
+        } else {
+            self.adapt_bitrate(second);
+        }
     }
 
     /// Une seconde de plus pour le débit automatique. En pause quand l'app
@@ -4865,6 +5249,10 @@ impl Worker {
                 }
                 Ok(Msg::FollowChecked(size, rebuild, game)) => self.follow_checked(size, rebuild, game),
                 Ok(Msg::Resized(mode, result)) => self.resized(mode, result),
+                Ok(Msg::SetDirect(on)) => {
+                    self.params.direct = on;
+                    self.follow_direct();
+                }
                 Ok(Msg::SetHdr(hdr)) => {
                     if self.guest.is_none() && self.params.settings.hdr != hdr {
                         info!("HDR {}", if hdr { "allumé" } else { "éteint" });
@@ -4922,6 +5310,11 @@ impl Worker {
                     }
                 }
                 Ok(Msg::LendGone(end)) => return self.lend_ended(end),
+                Ok(Msg::NearBeat(beat)) => {
+                    if self.on_near_beat(beat) {
+                        return None;
+                    }
+                }
                 Ok(Msg::GiveBack) if self.borrow.is_some() => {
                     info!("« Rendre l'ordinateur »");
                     self.giving_back = true;
@@ -4993,6 +5386,7 @@ impl Worker {
                     self.refresh_restore_offer();
                 }
             }
+            self.follow_direct();
             if self.route_check_at.is_some_and(|at| now >= at) {
                 self.route_check_at = Some(now + ROUTE_CHECK);
                 self.announce_route();
@@ -5010,10 +5404,18 @@ impl Worker {
                 second.hdr = self.streaming.is_some() && self.stream_hdr.iter().any(|h| *h);
                 second.lowered = self.lowered;
                 second.target = self.stats_target();
+                if let (Some(d), Some(t)) = (&self.direct, &second.target) {
+                    d.bitrate(t.bitrate);
+                }
                 *self.last_latency.lock().unwrap() = second.latency_ms;
                 self.platform.on_latency(second.latency_ms);
+                if self.direct.is_some()
+                    && let Some(text) = self.direct_notices.second(second.latency_ms, i18n::current())
+                {
+                    self.platform.on_direct_notice(&text);
+                }
                 self.follow_repair(&second);
-                self.adapt_bitrate(&second);
+                self.judge_second(&second);
                 self.platform.on_second(&second);
             }
         }
@@ -5291,6 +5693,9 @@ impl Worker {
     }
 
     fn on_beat(&mut self, r: HeartbeatReply) -> Option<Failure> {
+        if let (Some(pilot), Some(info)) = (&self.direct, &r.direct) {
+            pilot.allow(info.allowed());
+        }
         // Un compte KyberNow : un jeton de Kyber neuf, qui prolonge la session.
         if let Some(k) = r.kyber_token.as_ref().filter(|k| !k.token.is_empty())
             && self.params.account.is_some()
@@ -6334,7 +6739,7 @@ impl Worker {
     /// laisse que lui), attendu 6 s au plus ; à défaut le seul écran que Kyber
     /// annonce.
     fn choose_share_display(&mut self, deadline_passed: bool) {
-        let Some(id) = self.guest.as_ref().map(|g| g.joined.display.id).or_else(|| self.borrow.as_ref().map(|b| b.display.id)) else { return };
+        let Some(id) = self.guest.as_ref().map(|g| g.joined.display.id).or_else(|| self.borrow.as_ref().map(|b| b.display.id)).or_else(|| self.near.as_ref().map(|o| o.display.id)) else { return };
         match share_display(id, &self.displays) {
             Some(d) => {
                 self.wait_until = None;
@@ -6484,6 +6889,7 @@ impl Worker {
                 self.pen.attach(input);
                 self.pads.attach(input);
                 input.attach_keyboard(self.keyboard.clone());
+                input.attach_extra_display(self.extra_display.clone());
                 input.attach_presence(self.presence.clone());
             }
             self.pipeline = Some(pipeline.clone());
@@ -6649,6 +7055,9 @@ impl Worker {
         if let Some((end, text)) = &self.share_end {
             self.platform.on_share_end(end, text);
         }
+        if let Some(end) = self.near_end {
+            self.platform.on_near_end(end);
+        }
         // Session d'emprunt finie par le prêt : de même.
         if let Some((end, text)) = &self.lend_end {
             self.platform.on_lend_end(*end, text);
@@ -6724,6 +7133,16 @@ impl Worker {
                 match console.share_leave(&g.joined.guest, &g.joined.secret) {
                     Ok(()) => info!("partage quitté"),
                     Err(e) => warn!("départ du partage : {}", e.text(Lang::Fr)),
+                }
+            }
+            // Écran en plus : il se retire de l'ordinateur, sauf si c'est lui qui a fini.
+            if let Some(o) = &self.near
+                && self.near_end.is_none()
+                && !self.near_waits
+            {
+                match console.near_stop(&o.near) {
+                    Ok(()) => info!("écran en plus retiré"),
+                    Err(e) => warn!("écran en plus : départ non dit ({})", e.text(Lang::Fr)),
                 }
             }
             // Emprunt : l'ordinateur n'est rendu que par « Rendre
@@ -7030,6 +7449,7 @@ mod tests {
             title: None,
             resize: ResizeAbility::OnRequest,
             sizes: Vec::new(),
+            direct: None,
             displays_on: false,
         }
     }
@@ -7712,6 +8132,7 @@ mod tests {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         };
         let recorder = Arc::new(Recorder::default());
         let (tx, rx) = mpsc::channel();
@@ -8620,6 +9041,93 @@ mod tests {
         assert!(w.wait_until.is_none(), "écran du prêt trouvé");
     }
 
+    /// Un iPad devenu écran d'un Mac, d'après les paramètres d'un pont.
+    fn near_screen() -> (Worker, Arc<Recorder>) {
+        let json = serde_json::json!({
+            "console_host": "127.0.0.1", "console_port": closed_port(), "user": "u", "password": "p", "console_fingerprint": "sha256:ad",
+            "device": { "id": "ipad", "name": "iPad", "kind": "tablet", "os": "iPadOS", "app": "test" },
+            "audio_channels": 2, "clipboard": true, "settings": { "profile": "max", "codec": "hevc", "mbps": 80, "hdr": true }, "screen_hdr": true,
+            "near": crate::near::tests::opened(),
+        });
+        let (params, screens) = SessionParams::from_json(&json.to_string()).unwrap();
+        assert!(screens.is_none());
+        let recorder = Arc::new(Recorder::default());
+        let (tx, rx) = mpsc::channel();
+        let w = Worker::new(params, None, recorder.clone(), tx, rx, Arc::new(LatencyTracker::new()), Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), FocusState::new());
+        (w, recorder)
+    }
+
+    #[test]
+    fn un_ecran_en_plus_ne_change_jamais_l_ordinateur() {
+        let (mut w, _) = near_screen();
+        assert!(w.params.is_near() && w.visitor());
+        assert_eq!((w.params.mode, w.params.audio_channels), (Mode { width: 2752, height: 2064, refresh: 120 }, 0));
+        assert_eq!(w.params.user, "u", "avec son propre compte");
+        assert_eq!(w.focus.rights(), ShareRole::Kbm.rights());
+        assert!(w.wants_input() && !w.input_clipboard() && !w.hdr_allowed());
+        w.console = Some(Arc::new(Console::new("127.0.0.1", w.params.console_port, "u", "p", None)));
+        assert!(w.prepare().is_ok(), "jamais de `prepare`");
+        assert!(!w.restart_wanted(&Failure::no_image("pas d'image".into())), "la Station ne redémarre pas pour lui");
+        // Son écran seulement, attendu s'il n'est pas encore annoncé.
+        w.displays = vec![display(3, 0, 0, 1920, 1080), display(4, 0, 1080, 1920, 1080)];
+        w.choose_display(false);
+        assert!(w.wait_until.is_some());
+        w.displays.push(display(9, 1920, 0, 2752, 2064));
+        w.choose_display(false);
+        assert!(w.wait_until.is_none());
+    }
+
+    #[test]
+    fn la_fin_d_un_ecran_en_plus_n_est_pas_un_echec() {
+        use crate::near::{End, NearBeat};
+        let (mut w, _) = near_screen();
+        assert!(!w.on_near_beat(Some(NearBeat { token: Some("jwt-2".into()), ..Default::default() })));
+        assert_eq!(w.near.as_ref().unwrap().kyber.token, "jwt-2");
+        w.tx.send(Msg::NearBeat(Some(NearBeat { end: Some(End::Cancelled), ..Default::default() }))).unwrap();
+        assert!(w.event_loop().is_none(), "retiré depuis l'ordinateur");
+        assert_eq!(w.near_end, Some(End::Cancelled));
+        assert!(w.near_reason(Failure::kyber("fermé".into())).is_none(), "Kyber fermé dans la foulée");
+        // La Station ne le connaît plus : fini aussi. Kyber en panne, elle muette : un échec.
+        let (mut w, _) = near_screen();
+        assert!(w.on_near_beat(None));
+        let (mut w, _) = near_screen();
+        w.console = Some(Arc::new(Console::new("127.0.0.1", w.params.console_port, "u", "p", None)));
+        assert!(w.near_reason(Failure::kyber("fermé".into())).is_some());
+    }
+
+    /// Suspendu par la Station : l'app attend sans rien rendre, puis reprend
+    /// avec un nouveau jeton. Elle peut toujours arrêter.
+    #[test]
+    fn un_ecran_en_plus_suspendu_attend_puis_reprend() {
+        kybernow_tunnel::device::set_local(&[3; 32], "essai");
+        let wait = (200, "", r#"{"token":null,"wait":true,"end":null}"#);
+        let challenge = (200, "", r#"{"challenge":"un"}"#);
+        let with = |answers: Vec<(u16, &'static str, &'static str)>| {
+            let (mut w, recorder) = near_screen();
+            let (port, seen, print) = crate::console::tests::fake_admin_pinned(answers);
+            w.console = Some(Arc::new(Console::new("127.0.0.1", port, "u", "p", Some(print))));
+            (w, recorder, seen)
+        };
+        let (mut w, recorder, seen) = with(vec![challenge, wait, wait, (200, "", r#"{"token":"jwt-9","end":null}"#)]);
+        assert!(matches!(w.near_pause(), NearPause::Back));
+        assert_eq!((w.near.as_ref().unwrap().kyber.token.as_str(), w.near_end), ("jwt-9", None));
+        assert!(seen.lock().unwrap().iter().all(|(line, _)| !line.contains("/stop")), "rien n'est rendu");
+        w.status(Status::Connecting);
+        w.status(Status::Streaming);
+        let states: Vec<String> = recorder.events.lock().unwrap().iter().filter(|e| e.contains("onnecting") || *e == "Streaming").cloned().collect();
+        assert_eq!(states, ["Reconnecting { attempt: 1, max: 1 }", "Streaming"]);
+        // La Station finit : ce n'est pas un échec.
+        let (mut w, ..) = with(vec![challenge, wait, (200, "", r#"{"token":null,"end":"session"}"#)]);
+        assert!(matches!(w.near_pause(), NearPause::None));
+        assert_eq!(w.near_end, Some(crate::near::End::Session));
+        // Arrêté pendant l'attente ; et une vraie coupure n'est pas une attente.
+        let (mut w, ..) = with(vec![challenge, wait]);
+        w.tx.send(Msg::Stop).unwrap();
+        assert!(matches!(w.near_pause(), NearPause::Stopped));
+        let (mut w, ..) = with(vec![challenge, (200, "", r#"{"token":"jwt-2","end":null}"#)]);
+        assert!(matches!(w.near_pause(), NearPause::None));
+    }
+
     #[test]
     fn signe_de_vie_d_un_emprunt() {
         use crate::lend::{LendBeat, LendEnd, LendNotice, LendNoticeReason};
@@ -9143,6 +9651,34 @@ mod tests {
         assert!(rates.iter().min().unwrap() >= &52_000_000, "{}", rates.iter().min().unwrap());
         assert!(rates.windows(2).all(|p| p[0].abs_diff(p[1]) <= 8_000_000), "jamais plus de 8 Mbit/s d'un coup");
         assert_eq!(rates.last(), Some(&need), "et tout revient");
+    }
+
+    /// Du direct au relais et retour : l'aller-retour change, le débit reste.
+    #[test]
+    fn changer_de_chemin_ne_baisse_pas_le_debit() {
+        let sec = |rtt: f64| Second { rtt_ms: Some(rtt), bytes: 7_500_000, ..Second::default() };
+        // `known` : la session apprend que le chemin a changé.
+        let share = |known: bool| {
+            let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            w.streaming = Some(display(7, 0, 0, 1920, 1080));
+            for _ in 0..12 {
+                w.judge_second(&sec(14.0));
+            }
+            for far in [90.0, 14.0, 90.0] {
+                if known {
+                    w.adaptive.new_path();
+                    w.path_moved = true;
+                }
+                // La seconde à cheval garde l'aller-retour du chemin quitté.
+                w.judge_second(&sec(14.0));
+                for _ in 0..10 {
+                    w.judge_second(&sec(far));
+                }
+            }
+            w.adaptive.share()
+        };
+        assert_eq!(share(true), 1.0);
+        assert!(share(false) < 0.5, "sans le savoir : {}", share(false));
     }
 
     #[test]

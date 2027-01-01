@@ -36,6 +36,9 @@ struct Sheet<Content: View>: View {
     @State private var pulled: CGFloat = 0
     @State private var keyboard: CGFloat = 0
     @State private var needed: CGFloat = 0
+    /// Trop haute pour l'écran : ses boutons restent en bas, et leur hauteur.
+    @State private var pins = false
+    @State private var buttons: CGFloat = 0
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -70,11 +73,22 @@ struct Sheet<Content: View>: View {
         let most = layout.size.height - keyboard - max(layout.insets.top + 17 * u, 24), under = tall ? 0 : low ? (keyboard > 0 ? 16 * u : max(36 * u, layout.insets.bottom + 2 * u)) : 28 * u
         return Group {
             let inside = VStack(alignment: .leading, spacing: gap * u, content: content)
-                .padding(EdgeInsets(top: (plain ? 28 : 34) * u, leading: edge, bottom: plain && keyboard == 0 ? max(under, 42 * u) : under, trailing: edge))
-            if scrolls {
+                .padding(EdgeInsets(top: (plain ? 28 : 34) * u, leading: edge, bottom: pins && buttons > 1 ? 10 * u : plain && keyboard == 0 ? max(under, 42 * u) : under, trailing: edge))
+            if scrolls || layout.large {
+                // Ses boutons pas encore mesurés en bas : elle reste comme elle est.
+                let low = pins ? buttons : 0, over = pins && buttons < 1 || needed + low > most + 1
                 ScrollView(.vertical) { inside.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { needed = $0 } }
-                    .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
-                    .frame(height: min(needed > 0 ? needed : most, most))
+                    .environment(\.knSheetPins, pins)
+                    .scrollBounceBehavior(.basedOnSize).modifier(ScrollHint(on: over))
+                    .frame(height: max(0, min(needed > 0 ? needed : most, most - low)))
+                    .padding(.bottom, low)
+                    .overlayPreferenceValue(SheetButtonsKey.self, alignment: .bottom) { row in
+                        if pins, let row {
+                            row.padding(EdgeInsets(top: 10 * u, leading: edge, bottom: under, trailing: edge))
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttons = $0 }
+                        }
+                    }
+                    .onChange(of: over, initial: true) { _, on in pins = on }
             } else { inside }
         }
             .frame(maxWidth: low ? layout.width : 560 * u, alignment: .leading)
@@ -202,14 +216,14 @@ private struct ConfirmSheet: View {
         KNText(confirm.title, .title(phone ? 25 : 26), wrap: .balance, align: align).frame(maxWidth: .infinity, alignment: phone ? .center : .leading).accessibilityAddTraits(.isHeader).knItem()
         KNText(confirm.message, .body(), color: kn.textSecond, align: align).frame(maxWidth: .infinity, alignment: phone ? .center : .leading).padding(.top, -4 * u).knItem()
         let rows = phone ? AnyLayout(VStackLayout(spacing: 10 * u)) : AnyLayout(HStackLayout(spacing: 10 * u))
-        rows {
+        SheetButtons { rows {
             KNButton(confirm.confirmLabel, kind: .primary, size: .large, wide: phone) {
                 app.store.stationConfirm = nil
                 if let host = app.store.host(confirm.hostID) { app.store.updateStationFromBanner(host, force: true) }
             }
             KNButton(Ecran.link("start.common.cancel"), size: .large, wide: phone, action: close).keyboardShortcut(.cancelAction)
         }
-        .fixedSize(horizontal: !phone, vertical: true)
+        .fixedSize(horizontal: !phone, vertical: true) }
         .padding(.top, (phone ? 5.7 : 12) * u)
         .knItem()
     }
@@ -390,7 +404,7 @@ struct HomeMenus: View {
                     KNMenuRow(Ecran.link("home.add"), icon: .plus) { app.menu = nil; app.add() }
                     KNMenuRow(Ecran.link("home.join"), icon: .code) { app.menu = nil; app.join() }
                     KNMenuRow(Ecran.link("phone.home.scan"), icon: .scan) { app.menu = nil; app.scan() }
-                    if Available.extraDisplay { KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { app.menu = nil } }
+                    if !app.near.computers.isEmpty { KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { app.menu = nil; app.near.offering = true } }
                 }
                 .padding(6 * u)
                 .frame(width: 326 * u)
