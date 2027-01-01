@@ -11,7 +11,7 @@
 //! `session` : un hôte ordinaire. `passage` : une seconde connexion, sous le nom
 //! et le jeton d'un fichier. Puis, une commande par ligne :
 //! `souris X Y`, `clic [X Y]`, `bas`, `haut`, `relatif X Y`, `molette Y`,
-//! `texte …`, `touche HEX…`, `stylet X Y`, `attends S`, `bilan`, `stop`, `coupe` (partir sans prévenir).
+//! `taille LxH`, `texte …`, `touche HEX…`, `stylet X Y`, `attends S`, `bilan`, `stop`, `coupe` (partir sans prévenir).
 
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -290,6 +290,10 @@ fn main() {
             (Some("bilan"), _) => app.report(),
             (Some("stop"), _) => break,
             (Some("coupe"), _) => std::process::exit(9),
+            (Some("taille"), _) => {
+                let (width, height) = size(words.get(1).copied().unwrap_or_default());
+                session.set_mode(Mode { width, height, refresh: 60 });
+            }
             (Some("souris"), Some(i)) => i.mouse(number(1) as i16, number(2) as i16),
             (Some("clic"), Some(i)) => {
                 if words.len() > 2 {
