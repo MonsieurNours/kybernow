@@ -7,8 +7,20 @@ enum HomeRules {
     /// L'accueil suit ses ordinateurs ; pendant une session, rien ne se redessine sur l'image.
     static func redraws(session: Bool, console: Bool) -> Bool { !session && !console }
 
-    /// La rangée des titres : pas pour un ordinateur prêté à quelqu'un.
-    static func showsTitles(available: Bool, lent: Bool) -> Bool { available && !lent }
+    /// Un ordinateur qu'iCloud publie. Déjà là, il garde l'accès d'ici, qui marche : celui d'iCloud, peut-être ancien,
+    /// ne le remplace que si l'ordinateur refuse son mot de passe. Vrai : il est là.
+    static func fromCloud<H>(known: H?, password: String?, refused: (H) -> Bool, add: (String) -> Void, renew: (H, String) -> Void) -> Bool {
+        if let known {
+            if let password, refused(known) { renew(known, password) }
+            return true
+        }
+        guard let password else { return false }
+        add(password)
+        return true
+    }
+
+    /// Les titres se touchent : jamais ceux d'un ordinateur prêté ni d'un partage, qui se voient seulement.
+    static func touchesTitles(allowed: Bool, lent: Bool) -> Bool { allowed && !lent }
 
     /// Un titre choisi ouvre une session : jamais à la place d'une autre, ni sur un ordinateur prêté.
     static func opensTitle(session: Bool, console: Bool, allowed: Bool, lent: Bool) -> Bool { !session && !console && allowed && !lent }

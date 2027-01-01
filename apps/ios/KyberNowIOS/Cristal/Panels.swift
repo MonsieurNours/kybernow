@@ -184,8 +184,8 @@ private struct AccountSheet: View {
             .overlay(alignment: .bottom) { Rectangle().fill(kn.line).frame(height: 1) }
             .padding(.bottom, 4 * u)
             .knItem()
-            row(Ecran.link("home.accountMenu.switch"), .accounts, .switchAccount(account.key))
             row(Ecran.link("home.accountMenu.manage"), .reglages, .manageAccount(account.key))
+            row(Ecran.link("home.accountMenu.switch"), .accounts, .switchAccount(account.key))
             row(Ecran.link("home.accountMenu.signOut"), .retour, .signOutAccount(account.key))
         }
     }

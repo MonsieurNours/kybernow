@@ -89,8 +89,8 @@ struct ExternalIdleView: View {
         ZStack {
             Theme.background.ignoresSafeArea()
             VStack(spacing: 22) {
-                Mark(size: 96, level: .off)
-                Wordmark(size: 30)
+                KNMark(product: .link, side: 96).opacity(0.6)
+                KNLogo(size: 30)
                 Text("L'image de votre ordinateur s'affichera ici. L'appareil servira de pavé tactile.")
                     .font(Theme.sans(20))
                     .foregroundStyle(Theme.muted)
@@ -98,5 +98,6 @@ struct ExternalIdleView: View {
                     .frame(maxWidth: 640)
             }
         }
+        .knTheme(.spectre, alwaysDark: true)
     }
 }
