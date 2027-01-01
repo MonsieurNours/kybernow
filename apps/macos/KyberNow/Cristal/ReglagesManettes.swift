@@ -431,9 +431,9 @@ private struct RgPadsHand: View {
         let waits = shown == .measure && !shot.heard
         let stick = waits ? PadsShot.Stick(card: .measuring(done: 0, held: false)) : shot.stick(side)
         let words = waits ? (title: gm("stickFix.moveTheStickThenLet"), text: gm("stickFix.thisControllerHasntSentAnything")) : stick.words(side, heard: shot.heard, alone: true)
-        // Couché, une manette accrochée : tout tient sans défiler.
-        let flat = high < 440
-        let dial = min(236, max(120, high - 76)) * u
+        // Couché, une manette accrochée : tout tient sans défiler. En points de l'écran : un grand texte ne couche pas un petit téléphone.
+        let flat = high * u < 440
+        let dial = flat ? min(236, max(120, high - 76)) * u : min(236 * u, 260)
         let layout = flat ? AnyLayout(HStackLayout(alignment: .top, spacing: 28 * u)) : AnyLayout(VStackLayout(spacing: 30 * u))
         layout {
             RgStickDial(stick: stick, name: stick.name(side)).frame(width: dial, height: dial).padding(.top, (flat ? 0 : 26) * u)
@@ -501,7 +501,7 @@ private struct RgPadTab: View {
                     .background { RoundedRectangle(cornerRadius: 8 * u, style: .circular).fill(kn.band) }
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(line.name, .strong(), maxLines: wide ? 2 : 1)
-                    if !line.detail.isEmpty { KNText(line.detail, .custom(14, leading: 1.25), color: kn.muted, maxLines: 1) }
+                    if !line.detail.isEmpty { KNText(line.detail, .custom(14, leading: 1.25), color: kn.muted, maxLines: wide ? 2 : 1) }
                 }
             }
             .padding(.leading, 12 * u).padding(.trailing, 18 * u).frame(maxWidth: wide ? .infinity : nil, minHeight: 58 * u, alignment: .leading)
