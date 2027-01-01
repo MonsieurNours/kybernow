@@ -460,6 +460,63 @@ const essais = {
     if (process.env.PHOTO) writeFileSync(process.env.PHOTO, Buffer.from((await p.d('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
     assert.equal(await clic(), 't1')
   },
+
+  'Écran en plus : un appui déjà parti ne répond pas, et une seule réponse part': async () => {
+    await p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'left', title: 'Atelier veut utiliser cet écran', text: 'À gauche des siens.', origin: 'Demande faite sur l’ordinateur.', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onclose: () => dites.push('fermée') }); 0`)
+    assert.ok(await attends(`document.querySelector('.near-ask .acts button')`))
+    await p.js(`document.querySelector('.near-ask .acts button').click()`)
+    assert.equal(await p.js('dites.join()'), '', 'trop tôt')
+    assert.match(await texte(), /Sans réponse, la demande est refusée dans (60|59)\ss\./)
+    await pause(600)
+    await p.js(`for (const b of document.querySelectorAll('.near-ask .acts button')) b.click()`)
+    await pause(600)
+    assert.equal(await p.js('dites.join()'), 'once,fermée')
+  },
+  'Écran en plus : Échap refuse, et une demande retirée part sans réponse': async () => {
+    const pose = () => p.js(`window.dites = []; window.demande = essai.pose('NearAsk', { ask: { id: '1', computer: 'a', name: 'Atelier', screen: true, place: 'right', title: 'T', text: 'x', origin: 'y', until: Date.now() + 60000, adds: false, never: 'Ne plus demander' }, gone: false, onanswer: (x) => dites.push(x), onclose: () => dites.push('fermée') }); 0`)
+    await pose()
+    await pause(700)
+    await echap()
+    await pause(500)
+    assert.equal(await p.js('dites.join()'), 'no,fermée')
+    await pose()
+    await pause(700)
+    await p.js('demande.gone = true')
+    await pause(600)
+    assert.equal(await p.js('dites.join()'), 'fermée')
+  },
+  'Se proposer comme écran : un ordinateur éteint ne se choisit pas, le côté se retient': async () => {
+    const pose = () => p.js(`window.choix = []; essai.pose('UseAsDisplay', { computers: [{ id: 'e', name: 'Grenier', tint: 'spectre', online: false }, { id: 'a', name: 'Atelier', tint: 'spectre', online: true }, { id: 'b', name: 'Salon', tint: 'glacier', online: true }], chosen: 'e', onpick: (id, place) => choix.push(id, place), onclose: () => {} }); 0`)
+    await p.js('localStorage.removeItem("kybernow.near.place")')
+    await pose()
+    await pause(500)
+    assert.equal(await p.js(`document.querySelector('.near-offer [aria-checked=true]').dataset.id`), 'a')
+    await p.js(`document.querySelector('.near-offer [aria-checked=true]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }))`)
+    assert.equal(await p.js(`document.activeElement.dataset.id`), 'b', 'les flèches sautent l’ordinateur éteint')
+    await p.js(`document.querySelector('.near-offer .side [role=radio]').click()`)
+    await bouton('Ajouter cet écran')
+    assert.equal(await p.js('choix.join()'), 'b,left')
+    await pose()
+    await pause(500)
+    assert.equal(await p.js(`document.querySelector('.near-offer .side [role=radio]').ariaChecked`), 'true')
+  },
+  'Pendant qu’il est un écran : « Arrêter » s’efface, revient d’un geste et reste sous le pointeur': async () => {
+    await p.js(`window.places = []; window.dort = 0; window.fin = 0; window.barre = essai.pose('AsDisplay', { text: 'Écran de droite d’Atelier', stop: 'Arrêter', leaving: false, stirred: 0, onstop: () => fin++, onrect: (r) => places.push(r ? Math.round(r.top) : null), onidle: () => dort++ }); 0`)
+    await pause(600)
+    assert.equal(await p.js('places.at(-1)'), 22)
+    await pause(4600)
+    assert.deepEqual(await p.js('[places.at(-1), dort]'), [null, 1], 'plus rien au-dessus de l’image')
+    await p.js('barre.stirred++')
+    await pause(400)
+    assert.equal(await p.js('places.at(-1)'), 22)
+    await p.js(`document.querySelector('.as-display').dispatchEvent(new PointerEvent('pointerenter'))`)
+    await pause(4800)
+    assert.equal(await p.js('dort'), 1, 'le pointeur est dessus')
+    await p.js(`document.querySelector('.as-display button').click(); barre.leaving = true`)
+    await pause(200)
+    assert.equal(await p.js('fin'), 1)
+    assert.ok(!(await p.js(`!!document.querySelector('.as-display button')`)), 'l’ordinateur y met fin : plus rien à arrêter')
+  },
 }
 
 let rates = 0

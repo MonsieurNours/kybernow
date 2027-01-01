@@ -1154,6 +1154,19 @@ mod tests {
         assert_eq!(l[c + 1], "  ~Se connecter (Jeu)");
     }
 
+    #[test]
+    fn un_ecran_en_plus_n_a_que_de_quoi_l_arreter() {
+        let screen = Session { id: "near".into(), name: "Atelier".into(), latency_ms: Some(9.0), fps: Some(60), watch: Some(WatchSession { title: "Écran de droite d’Atelier".into(), stop: "Arrêter".into() }), ..Default::default() };
+        let s = State { sessions: vec![screen], active: Some("near".into()), computers: vec![atelier()], ..Default::default() };
+        let fr = lines(&s, Lang::Fr);
+        assert_eq!(fr[..6], ["~Écran de droite d’Atelier", "~9,0 ms · 60 i/s", "Afficher", "Arrêter", "Commandes de la session >", "  Plein écran"]);
+        let mut c = Vec::new();
+        cmds(&build(&s, &tr(Lang::Fr)), &mut c);
+        assert!(c.contains(&Cmd::Disconnect("near".into())));
+        assert!(!c.contains(&Cmd::Statistics("near".into())) && !c.contains(&Cmd::Shortcuts("near".into())) && !c.iter().any(|x| matches!(x, Cmd::Mouse(..))));
+        assert!(tooltip(&s, &tr(Lang::Fr)).contains("Écran de droite"));
+    }
+
     fn guest_session(role: ShareRole) -> Session {
         Session {
             id: "guest-7".into(),
