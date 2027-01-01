@@ -753,7 +753,10 @@ async fn un_invite_ne_remplace_pas_un_autre_appareil() {
 // --- Qui devient de confiance ------------------------------------------------------------------
 
 async fn ask(s: &AppState, id: &str) -> String {
-    let begun = s.pairing.start(DeviceInfo { id: id.into(), name: id.into(), kind: None, os: None, app: None }, [192, 168, 1, 20].into()).unwrap();
+    // Chaque demande d'une autre adresse : les limites ont leurs propres essais (`pairing.rs`).
+    static PEER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x0a02_0001);
+    let peer = std::net::Ipv4Addr::from(PEER.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let begun = s.pairing.start(DeviceInfo { id: id.into(), name: id.into(), kind: None, os: None, app: None }, peer.into()).unwrap();
     s.pairing.finish(&begun.id, &"07".repeat(32), PRINT).unwrap();
     begun.id
 }
