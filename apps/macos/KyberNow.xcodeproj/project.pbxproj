@@ -133,6 +133,7 @@
 		72E9A8A995ED8A7256B1D2D5 /* PadSticks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EB1ED079D634C121D0BB8E2 /* PadSticks.swift */; };
 		73369CA48A1A5A22C82DFFCD /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C0DDB25384557B8B551045E /* Model.swift */; };
 		747CFDCFC2ECE52A0AB3E7E2 /* petite-eteinte-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 9F18AD045A5685E663E9E2C6 /* petite-eteinte-nuit.webp */; };
+		751FAAAAF7F7DD5F61A856C9 /* ReglagesManettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3B69B3B8F537245FA6D257D /* ReglagesManettes.swift */; };
 		75227C866A6518982A77082E /* Lend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 63BF2BA66CBC3A62D9ADD43C /* Lend.swift */; };
 		7722544BA349FA3A8CC26F5E /* Notifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 376C853A2208FC82714BAC81 /* Notifications.swift */; };
 		7768503F26BFB95BD9CE9384 /* exemple-paysage-pro.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7C21374A7174A712A227EB36 /* exemple-paysage-pro.webp */; };
@@ -472,6 +473,7 @@
 		9F18AD045A5685E663E9E2C6 /* petite-eteinte-nuit.webp */ = {isa = PBXFileReference; path = "petite-eteinte-nuit.webp"; sourceTree = "<group>"; };
 		A1A7A02CAE528231471C900A /* PlayStationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationSession.swift; sourceTree = "<group>"; };
 		A2F3B33F34E96EEDCD933810 /* Horloge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Horloge.swift; sourceTree = "<group>"; };
+		A3B69B3B8F537245FA6D257D /* ReglagesManettes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesManettes.swift; sourceTree = "<group>"; };
 		A7359F966CE93DB7696C3A5F /* link-lentTemplate.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "link-lentTemplate.png"; sourceTree = "<group>"; };
 		A90E4E33C6E941BC6A6CE488 /* AutoTestBench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoTestBench.swift; sourceTree = "<group>"; };
 		A9C3C8E33B10A3AF4E22E16F /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -873,6 +875,7 @@
 				4386BB8A59B8DCA059DEFEF0 /* ReglagesApp.swift */,
 				2FEB4B17AFDA6E8D52E727E9 /* ReglagesDesk.swift */,
 				417A6787508756A57BAE7EE2 /* ReglagesImage.swift */,
+				A3B69B3B8F537245FA6D257D /* ReglagesManettes.swift */,
 				46EE803952645F386D6725B5 /* ReglagesPages.swift */,
 				87F1840BE911E18919E8B5BD /* ReglagesPieces.swift */,
 				5A9A8B265C73E04CAECECD18 /* ReglagesRegles.swift */,
@@ -1275,6 +1278,7 @@
 				59E02AC8412F00899953074A /* ReglagesApp.swift in Sources */,
 				8D5A5DA054209C1209D4E671 /* ReglagesDesk.swift in Sources */,
 				8C829D96C64CE069764219BB /* ReglagesImage.swift in Sources */,
+				751FAAAAF7F7DD5F61A856C9 /* ReglagesManettes.swift in Sources */,
 				A3B4D8399203BFBF04193427 /* ReglagesPages.swift in Sources */,
 				B532471D8F93F0CA0AACD197 /* ReglagesPieces.swift in Sources */,
 				110244A20184C6EA02063529 /* ReglagesRegles.swift in Sources */,
