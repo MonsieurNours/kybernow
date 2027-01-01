@@ -1,0 +1,167 @@
+diff --git a/kyavservice/src/avconv/error_watcher.rs b/kyavservice/src/avconv/error_watcher.rs
+index e59fdb4..9ef259c 100644
+--- a/kyavservice/src/avconv/error_watcher.rs
++++ b/kyavservice/src/avconv/error_watcher.rs
+@@ -57,7 +57,7 @@ where
+     // KyberNow (Linux 0105): dmabuf.rs, whether an image came out before a failure.
+     #[cfg(target_os = "linux")]
+     let (on_item, failed) = {
+-        let attempt = matches!(type_, PipelineType::Video).then(crate::dmabuf::start).flatten();
++        let attempt = matches!(type_, PipelineType::Video).then(crate::dmabuf::started).flatten();
+         let attempt = Arc::new(std::sync::Mutex::new(attempt));
+         let at_the_end = Arc::clone(&attempt);
+         let on_item = move |item: SinkPacket<'_>| {
+diff --git a/kyavservice/src/avconv/kymux.rs b/kyavservice/src/avconv/kymux.rs
+index d104ffc..191beb2 100644
+--- a/kyavservice/src/avconv/kymux.rs
++++ b/kyavservice/src/avconv/kymux.rs
+@@ -77,16 +77,26 @@ where
+         Arc::clone(&ctx),
+         sys::AVMediaType_AVMEDIA_TYPE_VIDEO,
+     )?);
+-    let (pipeline, control) = video::configure(
++    // KyberNow (Linux 0109): dmabuf.rs, counted before anything of it can fail.
++    #[cfg(target_os = "linux")]
++    crate::dmabuf::start();
++    let set_up = video::configure(
+         Arc::clone(&ctx),
+         hw_device.as_ref(),
+         video_config,
+         sink.handle(),
+         metrics,
+-    )?;
+-    info!("Pipeline configured, starting context");
+-
+-    ctx.start()?;
++    )
++    .and_then(|made| {
++        info!("Pipeline configured, starting context");
++        ctx.start()?;
++        Ok(made)
++    });
++    #[cfg(target_os = "linux")]
++    if set_up.is_err() {
++        crate::dmabuf::refused();
++    }
++    let (pipeline, control) = set_up?;
+     info!("Context started");
+ 
+     let watcher = error_watcher::spawn_with_sink(
+diff --git a/kyavservice/src/dmabuf.rs b/kyavservice/src/dmabuf.rs
+index af1a263..e934a09 100644
+--- a/kyavservice/src/dmabuf.rs
++++ b/kyavservice/src/dmabuf.rs
+@@ -1,4 +1,4 @@
+-// KyberNow (server/linux/kyber-patches/0105): the compositor's frames straight
++// KyberNow (server/linux/kyber-patches/0105 and 0109): the compositor's frames straight
+ // from the graphics card to the VA-API encoder (docs/station-linux.md).
+ //
+ // The PipeWire capture offers DMA-BUF first, then memory. The filter graph,
+@@ -10,15 +10,17 @@
+ // kycontroller runs a new kyavserver for every stream, so what happened is
+ // written in the session's runtime directory: emptied when the computer
+ // restarts, and void for another build of this program (a Station update). A
+-// failure before the first image sends the next start through memory; so do
++// failure before the first image, the pipeline's own setup included, sends the
++// next start through memory; so do
+ // two starts in a row without an image nor an error (a driver that hangs or
+ // crashes).
+ 
+ use std::path::{Path, PathBuf};
++use std::sync::Mutex;
+ use std::sync::atomic::{AtomicBool, Ordering};
+ 
+ use kyavservice_types::VideoCodec;
+-use log::warn;
++use log::{info, warn};
+ 
+ use crate::config::VideoEncoder;
+ 
+@@ -28,6 +30,9 @@ const LIMIT: u32 = 2;
+ /// This process offers DMA-BUF to its video pipeline.
+ static OFFERED: AtomicBool = AtomicBool::new(false);
+ 
++/// The stream being set up, until its watcher takes it (`started`).
++static STARTED: Mutex<Option<Attempt>> = Mutex::new(None);
++
+ /// The starts without an image so far, kept from one kyavserver to the next.
+ #[derive(Clone, Debug)]
+ pub(crate) struct Notes {
+@@ -66,7 +71,11 @@ impl Notes {
+     /// Whether DMA-BUF may be offered; not if the answer could not be kept.
+     fn allow(&self) -> bool {
+         let failures = self.failures();
+-        failures < LIMIT && self.set(failures).is_ok()
++        if failures >= LIMIT {
++            info!("DMA-BUF capture set aside, earlier streams had no image with it: this one goes through memory");
++            return false;
++        }
++        self.set(failures).is_ok()
+     }
+ 
+     /// A start that offers it, counted until its first image.
+@@ -112,9 +121,24 @@ fn suits(wanted: bool, encoder: &VideoEncoder, codec: &VideoCodec, scaled: bool)
+     wanted && !scaled && matches!(encoder, VideoEncoder::VAAPI) && *codec != VideoCodec::PyroWave
+ }
+ 
+-/// The video stream starts; `None` if it does not offer DMA-BUF.
+-pub(crate) fn start() -> Option<Attempt> {
+-    OFFERED.load(Ordering::Relaxed).then(Notes::here).flatten().map(Notes::attempt)
++/// The video stream is about to be set up: counted from here, if it offers DMA-BUF.
++pub(crate) fn start() {
++    let attempt = OFFERED.load(Ordering::Relaxed).then(Notes::here).flatten().map(Notes::attempt);
++    if let Ok(mut started) = STARTED.lock() {
++        *started = attempt;
++    }
++}
++
++/// The stream runs: what its watcher reports to; `None` if it does not offer DMA-BUF.
++pub(crate) fn started() -> Option<Attempt> {
++    STARTED.lock().ok()?.take()
++}
++
++/// The stream could not be set up.
++pub(crate) fn refused() {
++    if let Some(attempt) = started() {
++        attempt.failed();
++    }
+ }
+ 
+ /// The caps of the raw capture, for a `capsfilter`. A DMA-BUF format without a
+@@ -170,8 +194,16 @@ mod tests {
+             return println!("memory");
+         }
+         println!("dmabuf");
+-        let mut attempt = notes.attempt();
+-        match std::env::var("KN_TEST_OUTCOME").unwrap().as_str() {
++        OFFERED.store(true, Ordering::Relaxed);
++        start();
++        let outcome = std::env::var("KN_TEST_OUTCOME").unwrap();
++        match outcome.as_str() {
++            "not set up" => return refused(),
++            "crashes in setup" => std::process::abort(),
++            _ => {}
++        }
++        let mut attempt = started().unwrap();
++        match outcome.as_str() {
+             "refused" => attempt.failed(),
+             "image" => {
+                 attempt.image();
+@@ -209,6 +241,17 @@ mod tests {
+         std::fs::remove_dir_all(dir).unwrap();
+     }
+ 
++    /// Before any image could come: the setup itself fails, or brings the process down.
++    #[test]
++    fn the_setup_counts_too() {
++        let dir = empty_dir("setup");
++        assert_eq!([launch(&dir, "not set up"), launch(&dir, "image")], ["dmabuf", "memory"]);
++        std::fs::remove_dir_all(dir).unwrap();
++        let dir = empty_dir("setup-crash");
++        assert_eq!([launch(&dir, "crashes in setup"), launch(&dir, "crashes in setup"), launch(&dir, "image")], ["dmabuf", "dmabuf", "memory"]);
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
+     #[test]
+     fn a_driver_that_says_nothing_is_dropped_after_two_starts() {
+         let dir = empty_dir("hangs");

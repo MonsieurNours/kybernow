@@ -222,8 +222,9 @@ Kept in `server/linux/kyber-patches`, applied after the common patches by `serve
 | `0105-kymedia-dmabuf-vaapi-linux` | PipeWire capture and VA-API, Intel cards only: linear DMA-BUF asked for first, memory next; `hwmap` or `hwupload` depending on the first frame; line length read from the buffer; back to memory if the card refuses (below); HEVC at the fastest level (`compression_level`); a fourth buffer asked from KWin |
 | `0107-kymedia-fin-du-son-pulse` | End of the sound capture: PulseAudio's callbacks go before the stream; the video server could crash |
 | `0108-kyavservice-image-attente-linux` | “Computer locked” waiting picture: a plain background and a text, recognised by a reserved name; any other source goes through as before |
+| `0109-kyavservice-dmabuf-depart-compte` | A start with DMA-BUF counts from before the stream is set up: a very early failure sends the next one through memory; the log says so for every stream |
 
-**Back to memory** (0105). Frames that do not come through DMA-BUF do not stop the sessions: after a failure, or two starts in a row without a picture, the next streams go through memory. It is kept in `$XDG_RUNTIME_DIR/kybernow-dmabuf`, forgotten when the computer restarts and at every Station update; the log says so. To do without it altogether, in `kyber_config.toml`:
+**Back to memory** (0105). Frames that do not come through DMA-BUF do not stop the sessions: after a failure, even before anything is sent, or two starts in a row without a picture, the next streams go through memory. The session where it happens may stay lightened until it ends (lower bitrate, or 4:2:0 colours): the app lowers the stream when no picture comes, without knowing why. Reconnecting brings back the chosen quality. It is kept in `$XDG_RUNTIME_DIR/kybernow-dmabuf`, forgotten when the computer restarts and at every Station update; the log says so for every stream. To do without it altogether, in `kyber_config.toml`:
 
 ```toml
 [kyavserver]
