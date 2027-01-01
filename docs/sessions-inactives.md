@@ -90,6 +90,6 @@ Le fil d'Admin le dit : « Session de {appareil} fermée après 30 min sans acti
 
 - **App Windows** : `ui/desk.rs` (`ask_idle`), `session/desk.svelte.ts` (`idling`). La question se pose sur la session regardée, clavier et manettes laissés à l'ordinateur ; derrière une autre app, une notification et le bouton de la barre des tâches qui clignote.
 
-**Où en sont les apps** : le client web, l'app Mac et l'app Windows montrent l'avis. Les autres ont tout ce qu'il faut et le montreront avec leur nouvel écran de session ; d'ici là, elles ne disent rien et leur session n'est jamais fermée.
+**Où en sont les apps** : le client web et les apps Mac, Windows et Linux montrent l'avis. Les autres ont tout ce qu'il faut et le montreront avec leur nouvel écran de session ; d'ici là, elles ne disent rien et leur session n'est jamais fermée.
 
 Essais : horloges simulées dans `idle.rs` (Station), `idle_tests.rs` (par les vraies routes), `presence.rs` et `session.rs` (cœur), `presence.test.ts` et `idle.test.ts` (client web). À faire sur de vrais appareils : [ROADMAP.md](../ROADMAP.md).

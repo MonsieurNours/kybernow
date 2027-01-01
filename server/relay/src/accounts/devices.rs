@@ -738,6 +738,7 @@ impl Accounts {
             return error(404, "unknown_station");
         };
         let now = self.now();
+        self.watch_access(device.id, &station.id, account.id, &rights, now + access::LIFETIME_SECS as i64);
         let names = Names { account: account.name.clone(), email: Some(account.email.clone()), device: device.name.clone() };
         let claims = Claims::issue(&self.relay_name(), &station.id, &self.public_account_id(account.id), &device.public_id, rights, names, now.max(0) as u64);
         let token = self.stations.keys.signer().sign(&claims);

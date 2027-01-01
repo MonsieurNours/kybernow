@@ -65,7 +65,7 @@ Where the items of the old bar and the old TV menu went:
 | Statistics over the picture | "Keep on screen": latency, frames per second, bitrate |
 | "Reconnecting…" capsule | A question in the centre, with "Disconnect" |
 
-A setting the session cannot change (sound, resolution, frames per second, clipboard, controller seen by games) is kept, and its line says "From the next connection".
+A setting the session cannot change (sound, resolution, frames per second, clipboard) is kept, and its line says "From the next connection". "Controller seen by games" changes right away: the controller reconnects to the computer for a moment.
 
 Drawn in the showcase, not in the app yet (`Available.kt`): mute here, upscaling and sharpness, a choice for sharp text, extra display, "Continue on…", the other computers, "Lighten the picture", "Try again" while the connection is down, shortcuts B and O.
 

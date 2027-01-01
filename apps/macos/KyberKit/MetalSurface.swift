@@ -20,6 +20,8 @@ import QuartzCore
 final class MetalSurface: NSView {
     private let metal = CAMetalLayer()
     private var renderer: VideoRenderer?
+    /// Le pointeur de l'ordinateur tracé dans l'image ; il suit d'un rendu à l'autre.
+    var pointer: OverlayPiece? { didSet { if pointer != nil || oldValue != nil { renderer?.setPointer(pointer) } } }
     private var screenObservers: [NSObjectProtocol] = []
     /// L'écran de la fenêtre est HDR (dernière valeur dite au rendu).
     private(set) var screenHDR = false
@@ -48,6 +50,7 @@ final class MetalSurface: NSView {
         guard let renderer else { return }
         renderer.attach(to: metal)
         renderer.hdrDisplay = screenHDR
+        renderer.setPointer(pointer)
         updateDrawableSize()
     }
 

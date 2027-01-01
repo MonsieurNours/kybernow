@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.start
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +83,7 @@ fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways:
     val first = remember { FocusRequester() }
     val tv = x.form == Form.Tv
     // À l'ouverture seulement : un ordinateur qui apparaît ensuite ne prend pas le focus de ce qu'on allait valider.
-    if (tv) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    if (tv) ArrivalFocus(first)
     Steady(found.map { it.id to it.known }) {
     Journey(
         x.form, title.ifEmpty { a("addAComputer") }, lead = lead, small = true, alone = x.form == Form.Phone || x.form == Form.PhoneLand, back = back, foot = ways?.let { a("addAPlaystationConsole") to it.console }, focusFirst = false,
