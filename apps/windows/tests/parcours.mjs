@@ -141,6 +141,40 @@ const essais = {
     assert.match(await texte(), /Est-ce bien PC/)
     assert.deepEqual(await p.js(`appels.filter((c) => /pair_start|add_computer/.test(c))`), [])
   },
+  'Lien collé : l’adresse se remplit, l’empreinte du lien n’est pas crue': async () => {
+    await p.js(`rep.parse_link = { host: '10.0.0.9', port: 9443, name: 'PC', fingerprint: 'sha256:du-lien', fingerprint_short: 'BBBB' }; appels.length = 0; essai.pose('Add', { discovered: [], computers: [], start: { kind: 'list' }, onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)
+    await pause(700)
+    const ligne = `[...document.querySelectorAll('button b')].find((b) => /Coller un lien/.test(b.textContent))`
+    assert.ok(await attends(ligne), 'ligne « Coller un lien »')
+    await p.js(`${ligne}.closest('button').click()`)
+    await pause(300)
+    await tape('form input', 'kybernow://pair?host=10.0.0.9')
+    await pause(600)
+    await bouton('Continuer')
+    assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0.9:9443')
+    assert.deepEqual(await p.js(`appels.filter((c) => /pair|probe|add/.test(c))`), [])
+  },
+  'Rejoindre : après Retour, la réponse n’ouvre rien et l’hôte est prévenu': async () => {
+    const quitte = async (reponse) => {
+      await p.js(`window.faits = []; window.porte = plus_tard(); rep.share_join = () => porte; for (const c of ['share_return', 'share_cancel']) rep[c] = (a) => void faits.push([c, a.id ?? a.wait]); essai.pose('Join', { code: '482913', onclose() {}, onjoined: () => faits.push('ouvert'), onborrow: () => faits.push('emprunt'), oninvite: () => faits.push('invitation') }); 0`)
+      await pause(600)
+      await bouton('Rejoindre')
+      await p.js(`essai.retire(); 0`)
+      await p.js(`porte.ok(${JSON.stringify(reponse)}); 0`)
+      await pause(300)
+      return p.js('faits')
+    }
+    assert.deepEqual(await quitte({ kind: 'joined', id: 'guest-4' }), [['share_return', 'guest-4']])
+    assert.deepEqual(await quitte({ kind: 'pending', wait: 7 }), [['share_cancel', 7]])
+    assert.deepEqual(await quitte({ kind: 'lend', ticket: 1 }), [])
+  },
+  'Réglages : une page n’envoie que ce qui vient de changer': async () => {
+    const parti = await p.js(`(async () => {
+      const parti = []; rep.save_settings = (a) => void parti.push(a)
+      const r = new essai.Room({ id: 'main', settings: { profile: 'jeu', audio: 'auto', microphone: false, custom: null } }, null, 'alleger')
+      r.save({ audio: '6' }); r.save({ profile: 'bureau', codec: null }); await new Promise((ok) => setTimeout(ok, 100)); return parti })()`)
+    assert.deepEqual(parti, [{ id: 'main', change: { audio: '6' } }, { id: 'main', change: { profile: 'bureau', codec: null } }])
+  },
   'Ouverture : ni clic ni touche avant que l’accueil se voie': async () => {
     const vu = await p.js(`(async () => {
       const attend = (ms) => new Promise((r) => setTimeout(r, ms)), recus = []
@@ -195,10 +229,46 @@ const essais = {
     assert.match(vu, /Aucune console/)
     assert.doesNotMatch(vu, /\b[a-z]+\.[a-z]+[A-Z]\w+/)
   },
+  'Manette vue par les jeux : l’ancien choix repris, et seulement ce que dit l’ordinateur': async () => {
+    const vu = await p.js(`(() => {
+      const { checked, kept, padLine, padRows } = essai.pads
+      const f = (works, why) => [{ key: 'gyroscope', works, why }, { key: 'lightbar', works, why }]
+      const de = (seen, features) => ({ view: 'auto', dualsense: null, pads: [{ id: 7, seen, features }] })
+      const ligne = (c) => { const l = padLine({ id: 7, name: 'DualSense' }, 0, 'auto', c, true, ' : '); return [l.detail, (l.works ?? []).map((w) => [w.label, w.ok, w.note ?? ''])] }
+      return {
+        repris: [checked({ gamepad: 'xbox360' }), checked({ gamepad: 'fidele' }), checked({ gamepad: 'fidele', pad_view: 'xbox' }), checked({ gamepad: 'xbox360', pad_view: 'asis' })],
+        garde: kept('dualsense'),
+        oui: ligne(de('dualsense', f(true, null))), xbox: ligne(de('xbox', f(false, 'xbox'))), sans: ligne(de('dualshock4', f(false, 'computer'))), muette: ligne(de(null, f(false, null))), attend: ligne(null),
+        reglages: [padRows(de('xbox', f(false, 'xbox'))), padRows(de(null, f(false, null))), padRows(null)],
+        invite: padLine({ id: 7, name: '' }, 1, 'auto', null, false, ' : ').seen ?? null,
+      } })()`)
+    assert.deepEqual(vu.repris, ['auto', 'dualsense', 'xbox', 'dualsense'])
+    assert.deepEqual(vu.garde, { pad_view: 'dualsense', gamepad: 'fidele' })
+    assert.deepEqual(vu.oui, ['Joueur 1 · Vue par les jeux : DualSense', [['Gyroscope', true, ''], ['Lumière', true, ''], ['Vibrations', true, '']]])
+    assert.deepEqual(vu.xbox, ['Joueur 1 · Vue par les jeux : Xbox', [['Gyroscope', false, 'pas en Xbox'], ['Lumière', false, 'pas en Xbox'], ['Vibrations', true, '']]])
+    assert.deepEqual(vu.sans, ['Joueur 1 · Vue par les jeux : DualShock 4', [['Gyroscope', false, 'pas sur cet ordinateur'], ['Lumière', false, 'pas sur cet ordinateur'], ['Vibrations', true, '']]])
+    // Une Station d'avant ne dit rien : le choix, et aucune promesse.
+    assert.deepEqual([vu.muette, vu.attend], [['Joueur 1 · Vue par les jeux : Auto', []], ['Joueur 1 · Vue par les jeux : Auto', []]])
+    assert.deepEqual(vu.reglages, [[{ row: 0, works: true }, { row: 1, works: true }, { row: 2, works: false }], null, null])
+    assert.equal(vu.invite, null)
+  },
+  'Sons : rien de lu ni d’ouvert s’ils sont coupés, un seul à la fois, deux demandes en une': async () => {
+    const vu = await p.js(`(async () => {
+      const faits = []; let etat = 'suspended'
+      const noeud = () => ({ gain: { value: 1, setValueAtTime() {}, linearRampToValueAtTime() {} }, connect(x) { return x }, disconnect() {} })
+      window.AudioContext = class { constructor() { faits.push('ouvert') } get state() { return etat } get currentTime() { return 0 } resume() { etat = 'running'; return Promise.resolve() } suspend() { etat = 'suspended'; return Promise.resolve() }
+        decodeAudioData(b) { return Promise.resolve({ b: b.byteLength }) } createGain() { return noeud() } createBufferSource() { return { ...noeud(), start() { faits.push('joue') }, stop() { faits.push('coupe') } } } }
+      const s = new essai.Sounds(), attend = (ms) => new Promise((r) => setTimeout(r, ms))
+      await s.play('pass'); const muet = [...faits]
+      s.on = true; for (let i = 0; i < 60 && s.read.size < 6; i++) await attend(50)
+      await s.play('knock'); await s.play('knock'); await s.play('pass'); s.on = false; await s.play('back')
+      return { muet, lus: s.read.size, faits } })()`)
+    assert.deepEqual(vu, { muet: [], lus: 6, faits: ['ouvert', 'joue', 'coupe', 'joue', 'coupe'] })
+  },
   'Prêt rendu : l’accueil le dit, puis redevient lui-même': async () => {
-    // Vingt secondes en une demi-seconde.
+    // Une minute en une demi-seconde.
     const [juste, apres, session] = await p.js(`(async () => {
-      const vrai = window.setTimeout; window.setTimeout = (f, ms, ...a) => vrai(f, ms === 20000 ? 500 : ms, ...a)
+      const vrai = window.setTimeout; window.setTimeout = (f, ms, ...a) => vrai(f, ms === 60000 ? 500 : ms, ...a)
       const l = essai.loans, c = { id: 'c', online: true, lend: { name: 'Sam', connected: true, state: 'lent' } }, rendu = { ...c, lend: null }
       l.watch([c]); l.watch([rendu]); const juste = l.shows(rendu)
       await new Promise((r) => vrai(r, 800)); const apres = l.shows(rendu)

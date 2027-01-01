@@ -30,11 +30,15 @@ pub fn tours(only: &str) -> Vec<String> {
         for k in json(&f)["ecrans"].as_object().into_iter().flat_map(|o| o.keys()) {
             let id = format!("{file}.{k}");
             let tv = matches!(&*file, "tv" | "tvset" | "manettes" | "linkos" | "deck") || k.split('.').any(|p| p.starts_with("tele"));
-            // Un téléphone, la partie d'une console et les pages d'aide du site ne sont pas des écrans de télé.
-            if !tv || k.starts_with("telephone") || matches!(&*id, "console.telepartie" | "linkos.petite") || id.starts_with("linkos.carte") || file == "demarrage" || !id.contains(only) { continue }
+            // Un téléphone, la partie d'une console et les pages d'aide du site ne sont pas des écrans de télé ; un test ou
+            // une connexion se termine tout seul, pendant que l'on regarde.
+            if !tv || k.starts_with("telephone") || matches!(&*id, "console.telepartie" | "linkos.petite" | "tvset.image.test" | "tv.connexion.titre") || id.starts_with("linkos.carte") || file == "demarrage" || !id.contains(only) { continue }
             let deck = file == "deck";
             let t = Task { tour: true, id: id.clone(), english: false, dark: true, instant: None, size: if deck { (1280.0, 800.0) } else { (1920.0, 1080.0) }, k: 1.0, out: PathBuf::new() };
-            match play(&t, &bench, &data["fr"], &mut gl, &mut views) {
+            let began = std::time::Instant::now();
+            let played = play(&t, &bench, &data["fr"], &mut gl, &mut views);
+            if began.elapsed().as_secs() >= 20 { eprintln!("{id} : {} s", began.elapsed().as_secs()) }
+            match played {
                 Ok(()) => if EMPTY.take() { none.push(id) } else { n += 1 },
                 Err(e) if e.contains("pas encore") || e.contains("inconnu") => {}
                 Err(e) => bad.push(format!("{id} : {e}")),
@@ -61,6 +65,11 @@ impl Show<'_> {
         if n == crate::cristal::NONE { return String::new() }
         let x = &self.win.dom.nodes[n];
         format!("{}|{}|{}", x.attr("data-id").unwrap_or(""), x.attr("data-a").unwrap_or(""), x.attr("data-v").unwrap_or(""))
+    }
+    /// L'élément `x` (voir [`Show::at`]) est encore à l'écran.
+    fn still_there(&self, x: &str) -> bool {
+        let k: Vec<&str> = x.split('|').collect();
+        self.win.dom.nodes.iter().enumerate().any(|(n, e)| ["data-id", "data-a", "data-v"].iter().zip(&k).all(|(a, v)| e.attr(a).unwrap_or("") == *v) && self.win.rect(n).is_some())
     }
     /// Une touche ; vrai si le foyer a changé. Partout où il arrive, il est entier.
     fn go(&mut self, k: Key, trail: &mut String) -> Result<bool, String> {
@@ -100,9 +109,17 @@ impl Show<'_> {
             let row = self.at();
             let right = self.all(Key::Right, &mut trail)?;
             for _ in 0..right { if self.at() != row { self.go(Key::Left, &mut trail)?; } }
-            // Un curseur se règle à gauche : c'est Retour qui en sort.
-            if right > 0 && self.ui.mode == mode && self.at() != row { self.press(Key::Back); trail.push('⏎') }
-            if self.ui.mode != mode || self.at() != row { return Err(format!("de {row}, Droite mène à une impasse : {} (après {trail})", self.at())) }
+            // L'écran a changé de lui-même : rien à en dire.
+            if self.ui.mode != mode { return Ok(()) }
+            // La rangée n'est plus là : des pages se sont ouvertes, ou un curseur se règle à gauche. C'est Retour qui en sort,
+            // une page à la fois.
+            for _ in 0..3 {
+                if self.ui.mode != mode || self.still_there(&row) { break }
+                self.press(Key::Back);
+                self.advance(700.0);
+                trail.push('⏎');
+            }
+            if self.ui.mode != mode || !self.still_there(&row) { return Err(format!("de {row}, Droite mène à une impasse : {} (après {trail})", self.at())) }
             if !self.go(Key::Down, &mut trail)? { break }
         }
         self.all(Key::Up, &mut trail)?;

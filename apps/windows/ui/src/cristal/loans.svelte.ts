@@ -11,7 +11,7 @@ const L = (k: string, v = {}) => tx('settings', `lend.${k}`, v)
 /** Coupé, l'ami retrouve l'ordinateur pendant un quart d'heure (la règle de la Station). */
 const KEPT = 900
 /** « L'ordinateur est à vous » : le temps de le lire, fenêtre visible, puis l'accueil de tous les jours et ses titres. */
-const READ = 20000
+const READ = 60000
 
 type Seen = { connected: boolean }
 class Loans {
@@ -98,7 +98,7 @@ export function friendLoan(f: Friend, h: Theirs): LoanFacts {
   const s = SAID[f.state]
   // Sans mot de passe, la Station ne dit rien : l'app n'annonce pas l'ordinateur disponible.
   const base = { key: f.id, dot: s?.dot ?? ('waiting' as const), state: s ? L(s.state) : t(f.state === 'unsupported' ? 'lend.unsupported' : f.state === 'password' ? 'lend.with_friend' : 'common.searching'), title: L('sComputer', { h: f.owner }), error: h.error }
-  if (h.asking) return { ...base, text: t('lend.remove_confirm', { host: f.owner }), actions: [{ id: 'remove', label: t('station.remove'), main: true, run: h.remove }, { id: 'keep', label: L('cancel'), run: () => h.ask(false) }] }
+  if (h.asking) return { ...base, text: t('lend.remove_confirm', { host: f.owner }), actions: [{ id: 'removes', label: t('station.remove'), main: true, run: h.remove }, { id: 'keep', label: L('cancel'), run: () => h.ask(false) }] }
   return {
     ...base,
     text: s?.text ? L(s.text, { h: f.owner }) : f.state === 'password' ? t('lend.enter_password') : (slotText(f.slot) ?? undefined),

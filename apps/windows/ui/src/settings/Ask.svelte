@@ -13,7 +13,7 @@
   }
 </script>
 
-<Surface {open} onclose={() => leave(false)} role="alertdialog" place="dialog" class="rg-ask" label={t('settings.are_you_sure')} describedby="rg-ask">
+<Surface {open} onclose={() => leave(false)} role="alertdialog" place="dialog" class="rg-ask" label={t('settings.are_you_sure')} describedby="rg-ask" focus="[data-no]">
   <p id="rg-ask">{text}</p>
-  <div class="rg-bts"><Button kind="primary" onclick={() => leave(true)}>{t('settings.turn_off')}</Button><Button onclick={() => leave(false)}>{t('common.cancel')}</Button></div>
+  <div class="rg-bts"><Button kind="primary" onclick={() => leave(true)}>{t('settings.turn_off')}</Button><Button data-no onclick={() => leave(false)}>{t('common.cancel')}</Button></div>
 </Surface>

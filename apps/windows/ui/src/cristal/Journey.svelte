@@ -24,8 +24,12 @@
   import type { Snippet } from 'svelte'
   import { Button, Dot } from '$cristal'
   import { tx } from '$cristal/texts'
+  import { Settled } from '../journey/settled'
 
   let { page, children }: { page: Page; children?: Snippet } = $props()
+  // Une panne s'affiche sous un clic déjà parti : rien pendant une demi-seconde.
+  const settled = new Settled()
+  $effect.pre(() => settled.watch(page.title))
 </script>
 
 <main class="page">
@@ -40,7 +44,7 @@
   {/if}
   {#if page.actions.length}
     <div class="acts">
-      {#each page.actions as a (a.label)}<Button size={a.bare ? 'normal' : 'large'} kind={a.main ? 'primary' : a.bare ? 'bare' : 'outline'} icon={a.icon} disabled={a.disabled} onclick={a.run}>{a.label}</Button>{/each}
+      {#each page.actions as a (a.label)}<Button size={a.bare ? 'normal' : 'large'} kind={a.main ? 'primary' : a.bare ? 'bare' : 'outline'} icon={a.icon} disabled={a.disabled} onclick={settled.pick(a.run)}>{a.label}</Button>{/each}
     </div>
   {/if}
   {@render children?.()}

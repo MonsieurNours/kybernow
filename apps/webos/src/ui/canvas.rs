@@ -536,6 +536,11 @@ pub fn decode_png(bytes: &[u8]) -> Option<Pixmap> {
     Pixmap::decode_png(bytes).ok()
 }
 
+/// L'un ou l'autre, d'après ses premiers octets.
+pub fn decode_picture(b: &[u8]) -> Option<Pixmap> {
+    if b.starts_with(b"\x89PNG") { decode_png(b) } else { decode_jpeg(b) }
+}
+
 /// Encode l'image en PNG (captures de `--preview`, hors du binaire du téléviseur).
 #[cfg(not(feature = "device"))]
 pub fn encode_png(pix: &Pixmap) -> Option<Vec<u8>> {

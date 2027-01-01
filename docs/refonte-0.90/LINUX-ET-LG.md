@@ -170,4 +170,95 @@ Restent dans l'ancien dessin : la page des manettes ouverte pendant une session,
 
 ## App LG
 
-Accueil, connexion, échecs, fin, ajout, rejoindre, compte, bienvenue et jeux et apps sont ceux de Linux au salon, à la télécommande et à la Magic Remote. L'image du lanceur vient de l'app. Session, réglages, consoles et prêt gardent leur dessin en attendant.
+Accueil, connexion, échecs, fin, ajout, rejoindre, compte, bienvenue et jeux et apps sont ceux de Linux au salon, à la télécommande et à la Magic Remote. L'image du lanceur vient de l'app.
+
+### Session (`crystal_session.rs`)
+
+| Avant (`ui/session.rs`, `share.rs`, `lend.rs`, `quality.rs`) | Maintenant |
+|---|---|
+| Menu en tuiles : Retour, bouton rouge, L1 + R1 + Start + Select, ou Start, Select et B pour un invité sans manettes | La barre du bas. Les mêmes touches l'ouvrent et la ferment. Un avis qui attend une réponse a d'abord le choix ; la touche demandée de nouveau ouvre le menu |
+| Reprendre, Se déconnecter, Quitter le partage, Arrêter de regarder | « Reprendre » et la fin de la barre |
+| Profils, « prochaine session » pour Auto sans test | « Image ». Le profil choisi est aussi gardé pour l'ordinateur |
+| HDR, sa raison quand il ne se peut pas | « Image », « Couleurs ». Sans dalle HDR, la ligne n'existe pas |
+| Format, débit, débit adaptatif, définition, fréquence, seulement dans les réglages | Aussi dans « Image », tout de suite. Nouveau : « Alléger l'image », et l'avis du réseau qui ralentit |
+| Son : Auto, Stéréo, 5.1 Dolby, 5.1 PCM, Sur l'ordinateur, seulement dans les réglages | Aussi dans « Son », pour la session suivante. Nouveau : « Couper le son ici » |
+| Magic Remote en souris, manette en souris, touches d'un PC ou d'un Mac | « Commandes ». Sans le clavier et la souris, un invité ne les voit pas. Nouveau : couper les vibrations |
+| Raccourcis, rappel à l'arrivée | La liste, depuis « Commandes » ; le rappel en bas de l'image |
+| Manettes branchées, les essayer, indisponibles sur l'ordinateur | « Commandes » ; l'essai a l'ancien dessin pendant une session |
+| Statistiques, trajet d'une image, chemin, mode, pertes | « Statistiques », avec les trente dernières secondes ; « Garder à l'écran » |
+| Partager : code, QR code, demandes, droits, retirer, nouveau code, arrêter | « Partager » ; une demande a son avis, avec ses réponses |
+| Prêter : durée, compte Steam, code, demandes, créneau | « Partager », « Prêter » ; la demande et le créneau ont leur carte sur l'image |
+| Enregistrer, le temps, coupé dans Admin | « Partager », « Enregistrer » ; le temps dans la barre et sur l'image |
+| Qualité de l'image d'un invité, écran regardé | « Image » |
+| Emprunt : prêté par, temps qui reste, rendre, préavis | La barre, sa page de départ, la carte du préavis |
+| Mode jeu de la télé, « Ne plus le dire » | Un avis au premier menu ; le bouton est dans « Image » |
+| « Autre réseau que celui du test », touche verte | Un avis, avec « Refaire le test » ; la touche verte marche toujours |
+| Reconnexion (1/5) | « La connexion s'est interrompue », avec Réessayer et l'accueil |
+| Réglages | « Tous les réglages » ouvre l'ancien dessin : le décodeur a l'image |
+
+Nouveau : une session finie d'ailleurs le dit et propose « Reprendre la main » ; une session inactive prévient avant de se fermer.
+
+Tout fermé, rien n'est mis en page, ni dessiné, ni présenté : la vidéo est seule dans son plan. L'app n'est relue que si elle change.
+
+### Réglages, test Auto et manettes (`crystal_settings.rs`, `crystal_pads.rs`)
+
+| Avant (`ui/settings.rs`, `calibration.rs`, `autotest.rs`, `pads.rs`, `log_send.rs`) | Maintenant |
+|---|---|
+| Profil, « Personnalisé », refaire le test | « Image » ; « Revenir au profil » |
+| Définition, fréquence, format, HDR, débit, débit adaptatif, mode jeu, VRR indisponible | « Image » ; le transport aussi |
+| Son, sortie 5.1 du téléviseur, 7.1 indisponible | « Son » |
+| Manette vue par l'ordinateur, combinaison, Retour, Ctrl agit comme ⌘ | « Commandes » |
+| Reconnexion, réveil par le réseau et son adresse, dernière session | « Connexion ». La règle des images (120 Hz, 60 Hz) n'est plus dessinée : médiane et 95 % se lisent |
+| Version de la Station, mettre à jour, redémarrer, pourquoi pas d'ici, compte, fiche, retirer | « Mise à jour » ; « Rechercher » demande à la Station de regarder tout de suite |
+| QR code d'Admin | « Ouvrir Admin » |
+| Langue, revoir l'accueil | « Général » |
+| Ce téléviseur, réseau et son plafond, décodeur | La fiche de « Cette télé » |
+| Comptes (trois), gérer, se déconnecter, en ajouter, code de l'appareil | « Comptes » |
+| Voir les raccourcis, rappel | « Raccourcis » : la liste est dans la page |
+| Version, mise à jour, versions proposées | « À propos » ; la version du LG Content Store n'a que la sienne |
+| Envoyer le journal | « Cette télé », dans la page ; après un échec, par-dessus l'accueil |
+| Réglage du HDR, ses mires, HGIG, retour à l'automatique | « Cette télé », « Image » et la page des manettes. Les mires restent celles du décodeur, en HDR sous l'interface, un palier par cran |
+| Test Auto | Tout l'écran ; choisi dans les réglages, dans la page |
+| Tester les manettes, gros et petit moteur, gâchettes | La page des manettes. « Vibrer » fait tourner les deux moteurs, ou les gâchettes quand elle en a |
+
+Nouveau, comme sous Linux : les réglages de l'ordinateur que sa Station donne (écrans et son, veille, applications, invités, prêt, enregistrements, canal). Leur lecture et leurs demandes sont communes (`kybernow_ui::computer`, `computer_page`, `computer_core`).
+
+Ce qui ne se montre pas : micro, caméra, stylet, presse-papiers, plusieurs écrans, plusieurs ordinateurs à la fois, PyroWave, texte net, bouton flottant, taper du texte.
+
+L'ancien dessin sert encore pendant une session (réglages, manettes, réglage du HDR, journal) et pour une partie PlayStation.
+
+### Prêt (LG)
+
+Le code : `apps/webos/src/crystal_lend.rs`, d'après celui de Linux.
+
+| Avant (`ui/lend.rs`, `ui/pair.rs`, `ui/home.rs`) | Maintenant |
+|---|---|
+| Ordinateur d'un ami : état, créneau, Emprunter, Demander, Revenir, Annuler, Retirer | L'accueil ; ce qui dure (préparation, attente, refus, sans réponse) a sa page |
+| « Avec un compte d'ami » : Station, identifiant, mot de passe, retenir, pavé des lettres | Le même formulaire, clavier à l'écran ; l'adresse se tape aussi. Un ordinateur ajouté se retient toujours ; « Retenir » reste quand le mot de passe se redemande |
+| Lien d'invitation donné au lancement | « {hôte} vous prête son ordinateur », puis le mot de passe |
+| « Ajouter {ordinateur} » avec le mot de passe d'une invitation | Sa fenêtre, d'où l'on revient au code |
+| Code de prêt dans « Rejoindre avec un code » | Pareil, puis préparation ou attente |
+| Connexion et fin d'un emprunt, « Revenir » pendant 15 min | L'arrivée, « Vous avez rendu l'ordinateur », repris, coupé avec le décompte |
+| Prêter : seulement depuis le menu de la session | Aussi depuis l'accueil : durée, compte Steam, code, QR code, adresse du client web, annuler. Pas de « Copier le lien » : un téléviseur n'a pas de presse-papiers |
+| Demandes et créneaux : seulement en session | Aussi à l'accueil, avec le compte Steam et deux minutes pour répondre |
+| Prêté à…, Reprendre, tout de suite | L'accueil, puis la page de la reprise |
+
+Les règles communes y sont, avec leurs essais : l'empreinte avant le mot de passe, un lien qui ne la change jamais, un mot de passe refusé qui ne repart pas, une demande qui reste jusqu'à la réponse de la Station, un emprunt coupé qui se vérifie, le lien d'un code neuf relu toutes les 2 s.
+
+### Consoles PlayStation (LG)
+
+Le code : `apps/webos/src/crystal_ps.rs`, d'après celui de Linux.
+
+| Avant (`ui/consoles.rs`) | Maintenant |
+|---|---|
+| Console choisie : état, jeu, Jouer, Réveiller, Associer, Réessayer | Sa page, avec sa stèle |
+| Puce du compte | Un bouton qui passe au compte suivant |
+| Puces « HDR » et « Auto » ou « Personnalisé » | Réglages de la console, « Image » |
+| Comptes, renommer, retirer, consoles du réseau | « Comptes et consoles », par la page d'ajout |
+| Envoyer à un appareil | Au même endroit, quand il y a un compte (la télé des maquettes ne le montre pas) |
+| Recevoir d'un autre appareil, code expiré, nouveau code | Sa feuille, aussi depuis la page de la console. Une association sans compte reprend avec celui qui arrive |
+| Identifiant à la main, quel compte, code à 8 chiffres | Les feuilles de l'association, clavier ou pavé à l'écran |
+| Associer avec un autre compte | Réglages de la console, « Console » |
+| Par adresse | « Comptes et consoles » ou la page d'ajout |
+| Connexion, réveil, fin, raison d'un échec | Les étapes de la console, puis sa page |
+| Réglages d'une console ; barre, mesures et clavier pendant une partie | L'ancien dessin (`ui/consoles.rs`, `ui/session.rs`) |

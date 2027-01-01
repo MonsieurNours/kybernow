@@ -319,6 +319,10 @@
     return hostLoan(c, { connect: () => (loans.forget(c.id), onconnect(c.id)), settings: () => onsettings(c.id), takeBack: (at) => ontakeback(c.id, at), now, error: c.problem ? t(`home.problem_${c.problem}`) : (error ?? undefined) })
   })
 
+  /** « Se déconnecter » demande d'abord : le focus est sur « Annuler ». */
+  let keeps: HTMLElement | undefined = $state()
+  $effect(() => keeps?.querySelector('button')?.focus({ preventScroll: true }))
+
   const facts = $derived(selectedConsole || selectedFriend || loan ? null : computerFacts)
   /** Quelque chose à montrer : un ordinateur, celui d'un ami, une console. */
   const some = $derived(!!facts || !!loan || !!selectedConsole || !!selectedFriend)
@@ -328,7 +332,7 @@
     if (!selected || watching?.only || !info?.hdr.shown) return null
     const c = selected
     const on = info.hdr.available && (c.settings.hdr ?? true)
-    return { on, why: info.hdr.reason, toggle: () => invoke('save_settings', { id: c.id, settings: { ...$state.snapshot(c.settings), hdr: !on } }).catch(() => {}) }
+    return { on, why: info.hdr.reason, toggle: () => invoke('save_settings', { id: c.id, change: { hdr: !on } }).catch(() => {}) }
   })
 
   /** Hors de chez soi, une console se joint par un ordinateur : on ne le nomme que s'il n'y en a qu'un. */
@@ -477,16 +481,16 @@
     <MenuItem icon="code" label={h('join')} onpick={() => act(onjoin)} />
     {#if available.extraDisplay}<MenuItem icon="ecranplus" label={tx('link', 'titles.useAsDisplay.menu')} onpick={() => act(() => {})} />{/if}
   </Surface>
-  <Surface open={!!accountMenu && accounts.length > 0} onclose={() => (accountMenu = null)} role="menu" label={t('account.button', { name: accountName })} veil={false} from={() => accountButton} class="account-menu">
+  <Surface open={!!accountMenu && accounts.length > 0} onclose={() => (accountMenu = null)} role="menu" label={t('account.button', { name: accountName })} veil={false} focus={accountMenu?.confirm ? '.keeps button' : undefined} from={() => accountButton} class="account-menu">
     {#each accounts as a (a.key)}
       <p class="who"><b>{a.name}</b><small>{a.email}</small></p>
       {#if accountMenu?.confirm === a.key}
         <p class="confirm">{t('account.sign_out_confirm', { account: a.name })}</p>
         <MenuItem icon="retour" label={h('accountMenu.signOut')} danger disabled={signingOut === a.key} onpick={() => act(() => onsignout(a.key))} />
-        <MenuItem icon="non" label={t('common.cancel')} onpick={() => (accountMenu = { confirm: null })} />
+        <div class="keeps" role="none" bind:this={keeps}><MenuItem icon="non" label={t('common.cancel')} onpick={() => (accountMenu = { confirm: null })} /></div>
       {:else}
-        <MenuItem icon="accounts" label={h('accountMenu.switch')} disabled={signingIn || signingOut === a.key} onpick={() => act(() => onswitch(a.key))} />
         <MenuItem icon="reglages" label={h('accountMenu.manage')} onpick={() => act(() => onmanage(a.key))} />
+        <MenuItem icon="accounts" label={h('accountMenu.switch')} disabled={signingIn || signingOut === a.key} onpick={() => act(() => onswitch(a.key))} />
         <MenuItem icon="retour" label={h('accountMenu.signOut')} disabled={signingOut === a.key} onpick={() => (accountMenu = { confirm: a.key })} />
       {/if}
     {/each}

@@ -82,7 +82,7 @@ const ECRANS: Record<string, Ecran | undefined> = {
       await ouvre(g)
       g.dit('session-shown', 'main')
       await g.attend(60)
-      g.dit('session-ended', { id: 'main', summary: { error: null, median_ms: 9, p95_ms: 13, seconds: 60 } })
+      g.dit('session-ended', { id: 'main', summary: { error: null, median_ms: 9, p95_ms: 13, seconds: 60, requested: true } })
     },
   },
   'ajouter.ordi.x1': echoue('-', { online: false, wake: [] }),
