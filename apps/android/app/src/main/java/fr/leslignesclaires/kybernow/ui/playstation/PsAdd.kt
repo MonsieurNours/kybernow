@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.playstation
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.webkit.CookieManager
@@ -223,7 +224,7 @@ private fun Consoles(block: HomeBlock?, ps: PlayStations, setStep: (PsStep) -> U
         val list = found.values.sortedBy { it.name }
         Steady(list.map { it.hostId }) {
         val first = remember { FocusRequester() }
-        if (tv) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        if (tv) ArrivalFocus(first)
         Small(t.games("accounts.consolesOnThisNetwork"))
         if (list.isEmpty()) Waits(t.games("common.searching"), note = stringResource(R.string.ps_no_console_found))
         Ways {
@@ -291,7 +292,7 @@ private fun AccountRow(name: String, detail: String, rename: () -> Unit, remove:
 private fun ChooseAccount(block: HomeBlock?, ps: PlayStations, f: PsFound, setStep: (PsStep) -> Unit, back: () -> Unit) {
     val t = texts()
     val first = remember { FocusRequester() }
-    if (LocalTv.current) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    if (LocalTv.current) ArrivalFocus(first)
     Page(block, t.games("common.whichAccount"), back, lead = t.games("pairing.pair", "n" to f.name) + ". " + t.games("pairing.onlyOnceAfterThatYou"), focusFirst = false) {
         Ways {
             ps.store.unpairedAccounts(f.hostId).forEachIndexed { i, a -> Way(Icons.accounts, accountName(a), "", { setStep(PsStep.Code(f, a)) }, if (i == 0) Modifier.focusRequester(first) else Modifier) }

@@ -853,6 +853,7 @@ pub fn lend_view(v: &lend::LendView) -> LendHostView {
     LendHostView {
         enabled: v.enabled,
         proposed: Some(v.proposed_duration.0),
+        told_at: None,
         state: match v.state {
             lend::LendHostState::Free => LendHostState::Free,
             lend::LendHostState::Preparing => LendHostState::Preparing,

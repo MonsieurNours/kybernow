@@ -370,13 +370,15 @@ fn friend(v: View, l: &Loan, s: Shown) -> Html {
     let empty = || html!("<div class=\"h-col vide\"><h1>{}</h1></div>", l.mine);
     let close = |main: bool| bt(tx("games.common.close"), "fermer", if main { "pr gr" } else { " gr" }, "");
     let none = Html::default;
+    // Rien à faire ici : à la télé et sur une console portable, un bouton ramène à l'accueil, sans quoi rien n'a le foyer.
+    let home = || if place == Place::Desk { Html::default() } else { big(tx("link.start.common.backToHome"), "fermer") };
     let page = match v {
         View::Free => free(),
         View::Busy => state("busy", "veille", l.v("isUsingItYouCan"), big(&l.v("ask"), "demander")),
-        View::Elsewhere => state("lentToSomeoneElse", "veille", t("comeBackALittleLater").into(), none()),
-        View::Locked => state("locked", "veille", l.v("hasToOpenTheirWindows"), none()),
-        View::Off => state("lendingOff", "eteint", l.v("isntLendingThisComputerAt"), none()),
-        View::Offline => html!("{}{}", column(Column { dot: "eteint", state: tx("games.common.offline").into(), title: l.v("sComputer"), text: t("theComputerIsSwitchedOff").into(), ..Column::default() }), yours(l)),
+        View::Elsewhere => state("lentToSomeoneElse", "veille", t("comeBackALittleLater").into(), home()),
+        View::Locked => state("locked", "veille", l.v("hasToOpenTheirWindows"), home()),
+        View::Off => state("lendingOff", "eteint", l.v("isntLendingThisComputerAt"), home()),
+        View::Offline => html!("{}{}", column(Column { dot: "eteint", state: tx("games.common.offline").into(), title: l.v("sComputer"), text: t("theComputerIsSwitchedOff").into(), acts: home(), ..Column::default() }), yours(l)),
         View::Waiting => said("veille", l.v("waitingFor"), l.at("withoutAnAnswerTheRequest", &clock(left)), time(left as f64 / 120.0, ""), plain(tx("games.common.cancel"), "annuler")),
         View::Declined => said("eteint", l.v("declined"), t("youCanAskAnotherTime").into(), none(), close(false)),
         View::Silent => said("eteint", l.v("didntAnswer"), t("theRequestLasted2Minutes").into(), none(), html!("{}{}", big(t("askAgain"), "demander"), close(false))),
@@ -457,7 +459,7 @@ fn launcher(v: View, l: &Loan, now: f64, since: f64, pad: Option<Pad>) -> Html {
     let last = |i: usize| i == 0 && l.apps[0].big.is_some() && !l.apps[0].title.app;
     let behind = match app.and_then(|a| a.big.as_ref()).filter(|_| game) { Some(b) => html!("<img src=\"{}\"></img>", b), None => Html("<i></i>".into()) };
     let inner = if arriving {
-        let (plaster, crystal) = symbol_halves("link");
+        let (plaster, crystal) = symbol_halves("link", Tint::Spectre);
         html!(
             "<div class=\"spl\" data-k=\"spl\"><svg viewBox=\"-1 -1 50 50\"><g class=\"a\">{}</g><g class=\"b\">{}</g></svg><p role=\"status\" class=\"{}\">{}</p>{}</div>",
             plaster, crystal, if l.ready { "bon" } else { "" }, if l.ready { l.to_friend("haveAGoodGame") } else if l.host.is_empty() { t("gettingTheComputerReady").into() } else { l.v("gettingSComputerReady") },

@@ -82,7 +82,7 @@ pub fn pose(s: &mut Show, call: &str) -> Result<(), String> {
         ("app", "preavis") => TakingBack, ("app", "fin") => Yours, ("app", "coupure") => Lost, ("app", "hors") => Asleep,
         ("session", "demande") => NoticeRequest, ("session", "creneau") => NoticeSlot, ("session", "annule") => NoticeCancelled,
         // Rien à dire : la session a tout l'écran.
-        ("session", "occupe") => { show(s, NoticeCancelled, |_| {}); s.ui.leave_loan(); s.frame(false); return Ok(()) }
+        ("session", "occupe") => { show(s, NoticeCancelled, |_| {}); s.ui.leave_loan(); s.frame(false); s.replies.retain(|r| !matches!(r.1, super::Reply::Live(super::session::Event::Arrival))); return Ok(()) }
         _ => return Err(format!("moment inconnu : {m}")),
     };
     show(s, v, |l| l.notice = m == "preavis");

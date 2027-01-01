@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.start
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +72,7 @@ fun Pad(code: String, slots: Int, modifier: Modifier = Modifier, onCode: (String
     val t = texts()
     val p = LocalCristal.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    ArrivalFocus(first)
     val key = @Composable { label: String, m: Modifier, go: () -> Unit ->
         TvPressable(go, m, label = label.ifEmpty { t.link("start.common.delete") }) { f ->
             Box(Modifier.size(165.3.dp, 82.dp).ground(if (f) p.text else Color.Transparent, CutShape(12.dp), if (f) Color.Transparent else p.lineStrong, 2.dp), Alignment.Center) {

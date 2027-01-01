@@ -66,7 +66,7 @@ Où sont passés les éléments de l'ancienne barre et de l'ancien menu de la t�
 | Statistiques posées sur l'image | « Garder à l'écran » : latence, images par seconde, débit |
 | Capsule « Reconnexion… » | Une question au centre, avec « Se déconnecter » |
 
-Un réglage que la session ne peut pas changer (son, définition, images par seconde, presse-papiers, manette vue par les jeux) est gardé, et sa ligne dit « À partir de la prochaine connexion ».
+Un réglage que la session ne peut pas changer (son, définition, images par seconde, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur.
 
 Dessinés dans la vitrine, pas encore dans l'app (`Available.kt`) : couper le son ici, agrandissement et netteté, texte net au choix, écran en plus, « Continuer sur… », les autres ordinateurs, « Alléger l'image », « Réessayer » pendant une coupure, raccourcis B et O.
 

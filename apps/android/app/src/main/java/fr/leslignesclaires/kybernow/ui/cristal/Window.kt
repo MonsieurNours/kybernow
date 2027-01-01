@@ -22,6 +22,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 
 /*
  * Une fenêtre par-dessus une page (test Auto, dialogue, feuille, menu, avis), à la télécommande, à la manette et au clavier :
@@ -104,11 +105,30 @@ fun Window(shown: Boolean = true, modifier: Modifier = Modifier, content: @Compo
 }
 
 /** Demandé à chaque image tant qu'il n'est pas pris : un bouton qui vient d'arriver n'est pas encore posé. */
-private suspend fun take(to: FocusRequester?, done: () -> Boolean) {
+internal suspend fun take(to: FocusRequester?, done: () -> Boolean) {
     if (to == null) return
     repeat(20) {
         if (done() || runCatching { to.requestFocus() }.getOrDefault(false)) return
         withFrameNanos { }
+    }
+}
+
+/**
+ * Le focus d'arrivée d'une page : [to], et si celui-ci est grisé, [or]. Au lancement à froid, la page se compose avant d'être posée et
+ * avant que l'appareil ne passe à la télécommande : demandé une seule fois, le focus se perdait, et Android le donnait au premier bouton
+ * venu (« Passer »). Redemandé donc jusqu'à ce qu'il soit pris, une fois par [key] ; ensuite, il est à la personne.
+ */
+@Composable
+fun ArrivalFocus(to: FocusRequester, vararg key: Any?, or: FocusRequester? = null) {
+    val input = LocalInputModeManager.current
+    val window = LocalWindowInfo.current
+    val taken = remember(to, *key) { booleanArrayOf(false) }
+    LaunchedEffect(taken, input.inputMode, window.isWindowFocused) {
+        repeat(20) {
+            if (taken[0]) return@LaunchedEffect
+            taken[0] = runCatching { to.requestFocus() }.getOrDefault(false) || or != null && runCatching { or.requestFocus() }.getOrDefault(false)
+            if (!taken[0]) withFrameNanos { }
+        }
     }
 }
 
@@ -134,7 +154,7 @@ fun ReturnsFocus(open: Boolean) {
 fun Modifier.mainButton(field: Boolean = false): Modifier {
     val w = LocalOverWindow.current
     val own = remember { FocusRequester() }
-    if (w == null) LaunchedEffect(own) { take(own) { false } }
+    if (w == null) ArrivalFocus(own)
     else DisposableEffect(w, own) { val l = if (field) w.fields else w.mains; l += own; onDispose { l -= own } }
     return focusRequester(own)
 }

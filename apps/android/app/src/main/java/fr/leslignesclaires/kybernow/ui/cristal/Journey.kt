@@ -18,7 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -104,7 +103,7 @@ fun Journey(
     val p = LocalCristal.current
     val first = remember { FocusRequester() }
     val tv = form == Form.Tv
-    if (tv && focusFirst) LaunchedEffect(title) { runCatching { first.requestFocus() } }
+    if (tv && focusFirst) ArrivalFocus(first, title)
     val phone = form == Form.Phone
     val alone = alone || LocalTyping.current
     val side = tabletSide(width.value.toDouble()).dp
