@@ -156,8 +156,10 @@ struct SessionDrawer: View {
     private var bar: SessionBarFacts { facts.bar }
     /// Le texte est agrandi : une commande par ligne, deux lignes pour un nom. Aucun mot n'est coupé.
     private var large: Bool { u > 1.25 }
-    /// 320 points de large : des marges plus courtes, et l'endroit sur deux lignes.
+    /// 320 points de large : des marges plus courtes, chaque mot tient sur sa ligne.
     @State private var narrow = false
+    /// L'état passe sous le nom : grand texte, ou « Réseau faible » sur 320 points.
+    private var under: Bool { large || narrow && bar.link != .ok }
 
     var body: some View {
         if large, let room { PanelScroll(maxHeight: room) { stack } } else { stack }
@@ -184,10 +186,10 @@ struct SessionDrawer: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 0) {
                 computer(high)
-                if !large { state }
+                if !under { state }
                 PanelIcon(icon: .non, label: t("common.closeTheSessionBar")) { act(.close) }
             }
-            if large { state }
+            if under { state }
         }
         .padding(EdgeInsets(top: 5.25 * u, leading: 9 * u, bottom: 5.25 * u + 1, trailing: 4.5 * u))
         .background(SessionInk.soft)
@@ -200,10 +202,10 @@ struct SessionDrawer: View {
                 if bar.stele { CrystalBlockImage(shape: .stele, tint: .rubis, side: 32 * u) } else { KNMark(product: .link, side: 26.25 * u) }
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(bar.name, .custom(15, weight: 600, leading: 1.22), maxLines: large ? 3 : 1)
-                    KNText(bar.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: large || narrow ? 2 : 1)
+                    KNText(bar.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: large ? 2 : 1)
                 }
             }
-            .padding(.horizontal, 9 * u)
+            .padding(.horizontal, (narrow ? 3 : 9) * u)
             .frame(maxWidth: .infinity, minHeight: high, alignment: .leading)
             .background(s.pressed ? SessionInk.medium : .clear)
         }
@@ -219,7 +221,7 @@ struct SessionDrawer: View {
                     KNText(bar.latency, .custom(12, leading: 1.22, tracking: -0.035, mono: true), color: SessionInk.quiet, maxLines: 1).fixedSize()
                 }
             }
-            .padding(.horizontal, 9 * u)
+            .padding(.horizontal, (narrow ? 4 : 9) * u)
             .frame(minHeight: 52)
             .background(s.pressed ? SessionInk.medium : .clear, in: RoundedRectangle(cornerRadius: 8))
         }
