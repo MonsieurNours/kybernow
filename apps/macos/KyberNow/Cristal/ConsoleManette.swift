@@ -3,7 +3,8 @@
 
 import SwiftUI
 
-private enum PadShape {
+/// Les tracés communs (jeux.js, `manetteH`).
+enum PadShape {
     static let body = KN.path("M250 128C330 112 405 116 500 116C595 116 670 112 750 128C846 142 884 196 908 292C938 412 954 522 906 572C868 608 818 590 780 530C748 480 718 464 658 464L342 464C282 464 252 480 220 530C182 590 132 608 94 572C46 522 62 412 92 292C116 196 154 142 250 128Z")
     static let l2 = KN.path("M176 100C184 44 214 26 256 26C300 26 322 50 326 98Z")
     static let r2 = KN.path("M824 100C816 44 786 26 744 26C700 26 678 50 674 98Z")
@@ -13,6 +14,7 @@ private enum PadShape {
     static let arrow = KN.path("M-20 -66Q-20 -74 -12 -74L12 -74Q20 -74 20 -66L20 -34L0 -14L-20 -34Z")
 }
 
+#if !os(tvOS)
 struct ConsolePad: View {
     /// Une vraie manette : ses touches s'allument, ses sticks bougent.
     var live: PadsShot?
@@ -123,3 +125,4 @@ struct ConsolePad: View {
         }
     }
 }
+#endif
