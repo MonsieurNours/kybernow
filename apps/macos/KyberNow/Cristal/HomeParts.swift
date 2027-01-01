@@ -489,8 +489,8 @@ struct AccountMenu: View {
                 .padding(.top, i > 0 ? 6 * u : 0)
                 .padding(.bottom, 4 * u)
                 .knItem()
-                KNMenuRow(Ecran.link("home.accountMenu.switch"), icon: .accounts) { act { app.perform(.switchAccount(account.key)) } }
                 KNMenuRow(Ecran.link("home.accountMenu.manage"), icon: .reglages) { act { app.perform(.manageAccount(account.key)) } }
+                KNMenuRow(Ecran.link("home.accountMenu.switch"), icon: .accounts) { act { app.perform(.switchAccount(account.key)) } }
                 KNMenuRow(Ecran.link("home.accountMenu.signOut"), icon: .retour) { act { app.perform(.signOutAccount(account.key)) } }
             }
         }

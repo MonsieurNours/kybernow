@@ -49,11 +49,15 @@ struct JourneyView: View {
     @ObservedObject var found: FoundComputers
     @ObservedObject var accounts: AccountStore
     let layout: HomeLayout
+    @State private var gate = ListGate()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         KNPage(id: page, back: !model.forward) { p in JourneyColumn(layout: layout) { content(p) } }
+            // Entrée deux fois de suite ne traverse pas deux pages.
+            .environment(\.knGate) { gate.run($0) }
+            .onChange(of: "\(page)", initial: true) { _, p in gate.show([p]) }
         if page.back { BackButton { model.back() } }
     }
 
@@ -675,6 +679,7 @@ struct JourneyField: View {
     /// Dans une fenêtre : plus bas, sans ligne d'aide dessous.
     var plain = false
     var submit: () -> Void = {}
+    @Environment(\.knGate) private var gate
     @State private var shown = false
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
@@ -697,7 +702,7 @@ struct JourneyField: View {
                 .textInputAutocapitalization(mono || secret ? .never : .words)
                 #endif
                 .font(Font(style.scaled(u).font())).foregroundStyle(kn.text)
-                .focused($focused).focusEffectDisabled().onSubmit(submit)
+                .focused($focused).focusEffectDisabled().onSubmit { if let gate { gate(submit) } else { submit() } }
                 .background(alignment: .leading) { if text.isEmpty { KNText(prompt, style, color: kn.faint, maxLines: 1).accessibilityHidden(true) } }
                 .padding(.leading, side * u).padding(.trailing, (secret ? 104 : side) * u)
                 .frame(height: (plain ? 46 : 50) * u)
