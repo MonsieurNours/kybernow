@@ -334,6 +334,7 @@ struct SoundPanel: View {
     let close: () -> Void
     let act: (SoundAction) -> Void
     @Environment(\.sessionSizes) private var sizes
+    @Environment(\.knStill) private var still
 
     var body: some View {
         SessionPanel(title: t(sizes.tele ? "panel.soundAndCamera" : "panel.soundMicrophoneAndCamera"), maxHeight: maxHeight, close: close) {
@@ -360,7 +361,7 @@ struct SoundPanel: View {
                     PanelRow(name: t("common.microphone"), help: mic.help, dimmed: !mic.enabled) {
                         PanelSwitch(label: t("common.microphone"), on: mic.on, enabled: mic.enabled) { act(.microphone($0)) }
                     }
-                    if mic.on, let level = facts.level { MicLevel(level: level) }
+                    if mic.on, !still, let level = facts.level { MicLevel(level: level) }
                 }
                 if let pick = facts.cameraPicker, let cam = facts.camera {
                     PanelStack(name: t("common.camera"), help: cam.help) {

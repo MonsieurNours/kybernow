@@ -155,7 +155,7 @@ struct SessionDeskView: View {
                     }
                     .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: KN.Motion.swapDuration / 1000), value: part)
                 }
-                if session.figuresPinned, session.panel != .state {
+                if session.figuresPinned, !session.stillOnVideo, session.panel != .state {
                     PinnedFigures(items: session.pinnedItems).environment(\.sessionFlat, true).padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).allowsHitTesting(false)
                 }
             }
@@ -172,7 +172,7 @@ struct SessionDeskView: View {
     // MARK: La barre
 
     private func bar(column: Bool) -> some View {
-        TimelineView(.animation(minimumInterval: 1, paused: session.recordingShown?.active != true && !session.isBorrower)) { time in
+        TimelineView(.animation(minimumInterval: 1, paused: session.stillOnVideo || session.recordingShown?.active != true && !session.isBorrower)) { time in
             SessionBarView(facts: session.barFacts(at: time.date), slot: { part, label in
                 Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.disabled(!usable(part)).knHelp(help(part))
             }, open: session.panel, column: column)
@@ -227,7 +227,7 @@ struct SessionDeskView: View {
         case .sound: SoundPanel(facts: session.soundFacts, maxHeight: high, close: close) { session.change($0) }
         case .controls: ControlsPanel(facts: session.controlsFacts, narrow: narrow, maxHeight: high, close: close) { session.change($0) }
         case .share:
-            TimelineView(.periodic(from: .now, by: session.recordingShown?.active == true ? 1 : 20)) { _ in
+            TimelineView(.periodic(from: .now, by: session.stillOnVideo ? 86400 : session.recordingShown?.active == true ? 1 : 20)) { _ in
                 SharingPanel(facts: session.sharingFacts, maxHeight: high, close: close) { session.change($0) }
             }
         case .end:

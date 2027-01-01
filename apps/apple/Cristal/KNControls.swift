@@ -34,7 +34,7 @@ extension View {
 @MainActor final class KNFocusSpy {
     private var holder: UUID?
     /// Le focus est sur la dernière rangée, depuis quand.
-    var bottom: Date?
+    private(set) var bottom: Date?
     private(set) var inside = false
     /// Ce qui avait le focus a disparu sous lui : personne n'a voulu partir.
     private(set) var lost = false
@@ -47,7 +47,8 @@ extension View {
         if id == last { lost = true }
         moved(id, false)
     }
-    func moved(_ id: UUID, _ on: Bool) {
+    func moved(_ id: UUID, _ on: Bool, last row: Bool = false) {
+        if on { bottom = row ? bottom ?? Date() : nil }
         if on { (holder, last, lost) = (id, id, false) } else if holder == id { holder = nil }
         DispatchQueue.main.async { [weak self] in
             guard let self, inside != (holder != nil) || lost && holder == nil else { return }
@@ -59,6 +60,8 @@ extension View {
 
 extension EnvironmentValues {
     @Entry var knFocusSpy: KNFocusSpy? = nil
+    /// À la télé : cette commande est sur la dernière rangée de son panneau.
+    @Entry var knLast = false
     /// À la télé : cette commande prend le focus en arrivant (le choix sûr d'une question).
     @Entry var knFocusHere = false
     /// À la télé : le nom de la commande où le focus doit entrer (`knNamed`).
@@ -90,6 +93,7 @@ struct KNPressable<Label: View>: View {
     @Environment(\.isEnabled) private var able
     @Environment(\.knInert) private var inert
     @Environment(\.knFocusSpy) private var spy
+    @Environment(\.knLast) private var last
     @Environment(\.knFocusHere) private var here
     @Environment(\.knOff) private var off
     @State private var token = UUID()
@@ -111,7 +115,7 @@ struct KNPressable<Label: View>: View {
             .knFocusRing(focused && !lit, radius: radius, gap: focusGap)
             .knDeckTarget(radius: radius, gap: focusGap, press: action)
             #if os(tvOS)
-            .onChange(of: focused) { _, on in spy?.moved(token, on) }
+            .onChange(of: focused) { _, on in spy?.moved(token, on, last: last) }
             .onDisappear { spy?.gone(token) }
             .task(id: here) {
                 guard here else { return }

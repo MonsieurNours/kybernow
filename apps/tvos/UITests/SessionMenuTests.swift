@@ -118,7 +118,10 @@ final class SessionMenuTests: XCTestCase {
                     seen.append(check(app, label))
                 }
             }
+            let was = focused(app).frame
             press(.down)
+            // Bloqué sur une rangée : inutile d'insister, l'essai le dit.
+            if inPanel(app), focused(app).frame == was { press(.down); if focused(app).frame == was { break } }
         }
         // Les espaces fines des catalogues comptent comme les autres.
         func plain(_ s: String) -> String { String(s.unicodeScalars.map { $0.properties.isWhitespace ? " " : Character($0) }) }
