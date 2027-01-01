@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.cristal.*
-import fr.leslignesclaires.kybernow.ui.start.LocalHold
+import fr.leslignesclaires.kybernow.ui.cristal.LocalHold
 import java.text.Normalizer
 
 /** Ce que l'on cherche dans « Tout voir » : sans accents ni majuscules, dans l'ordre de l'accueil. */
