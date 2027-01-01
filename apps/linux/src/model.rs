@@ -853,6 +853,10 @@ pub struct StationMemory {
     /// Dernière vérification demandée à la Station : la version de l'app d'alors, et quand.
     pub checked_app_version: Option<String>,
     pub checked_at: u64,
+    /// Dernière lecture hors de chez soi, de même ; refusée, pas avant cette heure.
+    pub away_app_version: Option<String>,
+    pub away_at: u64,
+    pub away_not_before: u64,
 }
 
 impl Store {

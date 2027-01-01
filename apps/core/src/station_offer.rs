@@ -217,6 +217,9 @@ pub struct Away {
     pub can_update: bool,
     /// À garder à la place de l'ancienne.
     pub memory: Memory,
+    /// Une coupure : rien de lu, rien de refusé, `memory` inchangée. À l'app d'attendre un peu avant de redemander.
+    #[serde(skip)]
+    pub missed: bool,
 }
 
 /// Lire l'annonce d'une Station « Hors de chez vous » : une fois par jour et
@@ -249,7 +252,8 @@ pub fn look_away(console: &Console, memory: &Memory, app_version: &str, now: u64
         Err(e) => {
             log::info!("mise à jour de la Station : {} pas lu par le relais ({e})", console.host());
             // Pas joint : au prochain passage. Le reste est un refus.
-            if !e.is_cut() {
+            out.missed = e.is_cut();
+            if !out.missed {
                 out.memory.away_not_before = now + REFUSED_WAIT_SECS;
             }
             return out;
@@ -486,10 +490,11 @@ mod tests {
         // Un compte sans réseau, son jeton échu : rien n'est refusé, nouvel essai la prochaine fois.
         let (port, seen, fp) = fake_admin_pinned(vec![(200, "", CHECKED)]);
         let off = look_away(&crate::console::tests::account_console(port, &fp, vec![]), &m, "0.90.1", NOW);
-        assert_eq!((off, seen.lock().unwrap().len()), (Away::default(), 0));
+        let cut = Away { missed: true, ..Away::default() };
+        assert_eq!((&off, seen.lock().unwrap().len()), (&cut, 0));
         // Pas joint : nouvel essai la prochaine fois.
         let off = look_away(&Console::new("127.0.0.1", 1, "mac", "x", None), &m, "0.90.1", NOW);
-        assert_eq!(off, Away::default());
+        assert_eq!(off, cut);
         let v: serde_json::Value = serde_json::from_str(&look_away_json(&Console::new("127.0.0.1", 1, "mac", "x", None), "illisible", "0.90.1")).unwrap();
         assert!(v["station"].is_null() && v["memory"]["away_at"] == 0);
     }
