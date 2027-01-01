@@ -527,6 +527,7 @@ const essais = {
   },
   'depuis le relais : « Quitter » pendant qu’une place se demande n’ouvre rien': async () => {
     await relais({ droits: ['share'] })
+    await texte('Aucun partage n’est ouvert')
     etat.partage = true
     await jusqua(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Rejoindre' && !b.disabled), 'Rejoindre', 15_000)
     // La place arrive une seconde après le départ.
