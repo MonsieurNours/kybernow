@@ -59,6 +59,8 @@ pub const DEFAULT_SERVER: &str = kybernow_tunnel::DEFAULT_RELAY;
 /// Un client autorisé à joindre Kyber l'est pour ce temps, renouvelé par le
 /// signe de vie (un invité toutes les 5 s, un appareil en session aussi).
 const GRANT: Duration = Duration::from_secs(30);
+/// Relais absent depuis ce temps : plus aucune autorisation ne dépasse son jeton.
+const RELAY_AWAY: Duration = Duration::from_secs(25);
 /// Comptes refusés par le relais depuis une même adresse (un /64 en IPv6),
 /// sur `LOCK_WINDOW`, avant de bloquer cette adresse seulement.
 const LOCK_AFTER: usize = 10;
@@ -321,6 +323,8 @@ pub struct Relay {
     console_grants: Mutex<HashMap<String, (Instant, String)>>,
     /// Par client : la fin du dernier jeton KyberNow qu'il a montré ([`Relay::dated`]).
     token_ends: Mutex<HashMap<String, Instant>>,
+    /// Le relais ne répond plus depuis ce moment.
+    away_since: Mutex<Option<Instant>>,
     /// Connexions `console_tcp` en cours, par client.
     console_tcp: Mutex<HashMap<String, Vec<AbortHandle>>>,
     lockout: Mutex<Lockout>,
@@ -364,6 +368,7 @@ impl Relay {
             ranks: AtomicU64::new(0),
             console_grants: Mutex::new(HashMap::new()),
             token_ends: Mutex::default(),
+            away_since: Mutex::default(),
             console_tcp: Mutex::new(HashMap::new()),
             lockout: Mutex::new(Lockout::default()),
             session: Mutex::new(None),
@@ -647,14 +652,28 @@ impl Relay {
         ends.insert(client.to_string(), now + Duration::from_secs(left));
     }
 
-    /// Le relais ne répond plus : lui seul renouvelle les jetons, chaque
-    /// autorisation s'arrête donc avec le sien, tout de suite et sans attendre
-    /// le prochain signe de vie.
-    pub fn keep_to_tokens(&self) {
+    /// Le relais ne répond plus : lui seul renouvelle les jetons, et une
+    /// autorisation s'arrête avec le sien. Tout de suite pour un client qui
+    /// passe en direct, dont la session continue sans relais. Pour les autres,
+    /// après `RELAY_AWAY` : une courte coupure ne coûte rien, même à un ordinateur
+    /// dont l'horloge avance un peu.
+    pub fn keep_to_tokens(&self, away: Duration, direct: &[String]) {
         let ends = self.token_ends.lock().unwrap().clone();
         for (client, end) in ends {
-            self.shorten(&client, end.saturating_duration_since(Instant::now()));
+            if away >= RELAY_AWAY || direct.contains(&client) {
+                self.shorten(&client, end.saturating_duration_since(Instant::now()));
+            }
         }
+    }
+
+    /// Depuis quand le relais manque.
+    fn relay_away(&self) -> Option<Duration> {
+        let mut since = self.away_since.lock().unwrap();
+        if self.joined_agent().is_some() {
+            *since = None;
+            return None;
+        }
+        Some(since.get_or_insert_with(Instant::now).elapsed())
     }
 
     /// Ferme le canal direct de ce compte, session ou console ; il reste
@@ -1121,8 +1140,8 @@ async fn supervise_tick(s: &AppState, router: &Router) {
             start(s, router, relay);
         }
     }
-    if s.relay.joined_agent().is_none() {
-        s.relay.keep_to_tokens();
+    if let Some(away) = s.relay.relay_away() {
+        s.relay.keep_to_tokens(away, &s.relay.agent().map(|a| a.direct_clients()).unwrap_or_default());
     }
     s.relay.expire_grants();
     // Le navigateur en a besoin : « Admin à distance », ou un partage, un prêt, une invitation (le client web).

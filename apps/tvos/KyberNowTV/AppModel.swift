@@ -639,7 +639,7 @@ final class AppModel: ObservableObject {
         guard session == nil, let target = computer.target else { return }
         selected = computer.id
         // Sans empreinte comparée : elle se montre avant le mot de passe.
-        guard computer.invite.fingerprint != nil || borrowed.demo, let password = borrowed.password(for: computer) else {
+        guard computer.invite.fingerprint != nil || borrowed.demo, !borrowed.needsPassword.contains(computer.id), let password = borrowed.password(for: computer) else {
             screen = .borrowPassword(computer.id)
             return
         }

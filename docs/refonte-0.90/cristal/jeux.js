@@ -4,7 +4,7 @@
    Situations dans la barre des maquettes (situation(), link.js) ; textes dans textes-jeux.js. */
 {
 const J=(k,o={})=>(window.TEXTES_JEUX[langue()]?.[k]??`[${k}]`).replace(/\{(\w)\}/g,(m,c)=>o[c]??m),H=(k,o)=>ech(J(k,o)),fr=()=>langue()==='fr',nbr=(x,d=0)=>{const s=(+x).toLocaleString(fr()?'fr-FR':'en-US',{minimumFractionDigits:d,maximumFractionDigits:d});return s.replace(/[\u202f ]/g,'\u00a0')};
-Object.assign(P,{clavier2:'M2.500 6h19v12h-19zM6 9.500h1M9.700 9.500h1M13.300 9.500h1M17 9.500h1M6 12.500h1M17 12.500h1M9 15h6',souris2:'M12 3.500a5 5 0 0 0-5 5v7a5 5 0 0 0 10 0v-7a5 5 0 0 0-5-5zM12 7v3.500',vibre:'M8 6h8v12H8zM5 9v6M2.500 10.500v3M19 9v6M21.500 10.500v3',oeil2:'M2.500 12c5-7 14-7 19 0-5 7-14 7-19 0zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',cadenas:'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'});
+Object.assign(P,{sticks:'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM14.500 7.500a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',clavier2:'M2.500 6h19v12h-19zM6 9.500h1M9.700 9.500h1M13.300 9.500h1M17 9.500h1M6 12.500h1M17 12.500h1M9 15h6',souris2:'M12 3.500a5 5 0 0 0-5 5v7a5 5 0 0 0 10 0v-7a5 5 0 0 0-5-5zM12 7v3.500',vibre:'M8 6h8v12H8zM5 9v6M2.500 10.500v3M19 9v6M21.500 10.500v3',oeil2:'M2.500 12c5-7 14-7 19 0-5 7-14 7-19 0zM12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',cadenas:'M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3'});
 
 /* ===== La manette dessinée : la même pour l'essai et pour les touches. Une silhouette à nous, les signes du modèle. ===== */
 const CORPS='M250 128C330 112 405 116 500 116S670 112 750 128C846 142 884 196 908 292C938 412 954 522 906 572C868 608 818 590 780 530C748 480 718 464 658 464H342C282 464 252 480 220 530C182 590 132 608 94 572C46 522 62 412 92 292C116 196 154 142 250 128Z';
@@ -31,6 +31,31 @@ function manetteVit(svg,e){for(const g of svg.querySelectorAll('[data-b]')){cons
 // Le cadran d'un stick, course de -1 à 1. z : la zone qui ne compte plus (0 à .4) ; p : la vraie position ; av : il dérive ; an : l'anneau des deux secondes ; tr : son trajet
 function cadranH({z=0,p=[0,0],av=false,an=null,tr='',nom='',muet=false}={}){const[x,y]=p,r=Math.hypot(x,y),k=r<=z?0:r>=1||!z?1:(r-z)/(1-z)/r,n=v=>(v*100).toFixed(2),calme=z>0&&k===0&&r>.02,q=Math.round(((Math.atan2(y,x)/Math.PI*2)+4)%4)%4;
  return`<svg class="zm-c" viewBox="-106 -106 212 212" role="img" aria-label="${r<.02?H('z.luC',{s:nom}):H('z.lu',{s:nom,x:Math.round(r*100),d:J('z.dir.'+q)})}"><circle class="co" r="100"/><path class="cx" d="M-100 0H100M0-100V100"/>${z?`<circle class="zo" r="${n(z)}"/>`:''}${tr?`<path class="tr" d="${tr}"/>`:''}${calme?`<circle class="om" cx="${n(x)}" cy="${n(y)}" r="5"/>`:''}${av?`<circle class="ha" cx="${n(x)}" cy="${n(y)}" r="10"/>`:''}${muet?'':`<circle class="pt ${av?'av':''}" cx="${n(x*k)}" cy="${n(y*k)}" r="5"/>`}${an!=null?`<circle class="an" r="100" pathLength="100" stroke-dasharray="${(an*100).toFixed(1)} 100"/>`:''}</svg>`}
+/* ===== « Manettes » dans les réglages de l'app : au bureau un cadran par stick, au téléphone un écran à la fois (docs/manettes.md) ===== */
+{
+const REPOS={g:[.14,-.075],d:[.01,.01]},pct=v=>v+(fr()?'\u00a0%':'%');let m,n=0;
+const net=(o={})=>{n++;m={vue:'liste',st:'g',i:0,z:{g:0,d:0},derive:'',an:0,tenu:false,use:false,...o}};net();
+const nom=()=>J(m.i?'m.b':'m.a'),nomS=k=>J(k==='g'?'m.gauche':'m.droite'),ps=()=>!m.i;
+const B=(k,v,c='')=>bt(J(k),'zm',c,'',v);
+const barreH=k=>`<div class="la"><b>${H('z.taille')}</b><span>${H('z.mort')}</span></div><div class="zm-cu"><input type="range" id="zm-${k}" data-zm="${k}" min="0" max="40" value="${m.z[k]}" aria-label="${H('z.taille')}" aria-valuetext="${pct(m.z[k])}" style="--p:${m.z[k]/.4}%"><b class="mono">${pct(m.z[k])}</b></div>`;
+const portee=(tel,T)=>ech(T(tel?J('z.modele',{n:ps()?'DualSense':'Xbox',a:J('z.a.iphone')}):J('z.garde',{a:J('z.a.mac')})));
+// une carte du bureau : ce que fait ce stick, et de quoi agir dessus
+const carte=k=>{const av=m.derive===k,me=m.vue==='mesure'&&m.st===k,us=m.use&&m.st===k,z=m.z[k],p=me&&m.tenu?[.3,.22]:us?[.47,-.16]:av||z?REPOS.g:REPOS.d;
+ return`<section data-k="z${k}"><div class="ht">${cadranH({z:me?0:z/100,p,av:av&&!me||us,an:me?m.an:null,nom:nomS(k),tr:me&&m.tenu?'M-8 4C10-22 34-8 22 14S52 34 30 22':''})}<div role="status"><h3>${me?H(m.tenu?'z.tenu':'z.lache'):us?H('z.use'):av?H('z.bouge.'+k):ech(nomS(k))}</h3><p>${H(me?(m.tenu?'z.tenuT':'z.lacheT'):us?'z.useT':av?'z.bougeT.'+k:z?'z.sous.g':'z.sain')}</p></div></div>${me||us||av?'':barreH(k)}<div class="bs">${me?bt(J('annuler'),'zm','nu','','quitte'):us?B('z.refaire','mesure|'+k):av?B('z.corriger','mesure|'+k,'pr'):z?B('z.refaire','mesure|'+k)+B('z.avant','avant|'+k,'nu s'):B('z.quand','mesure|'+k)}</div></section>`};
+const listeH=()=>`<div class="zb-l" role="radiogroup" aria-label="${H('m.titre')}">${[0,1].map(i=>`<button type="button" role="radio" aria-checked="${i===m.i}" tabindex="${i===m.i?0:-1}" data-a="zm" data-v="pad|${i}"><i>${H('m.j',{x:i+1})}</i><span><b>${H(i?'m.b':'m.a')}</b><small>${H('z.etat',{l:J(i?'m.bt':'m.usb'),x:i?47:82})}</small></span></button>`).join('')}</div>`;
+const bureau=T=>`${listeH()}<div class="zb-s">${carte('g')}${carte('d')}</div><div class="zb-g">${manetteH(ps()?'ps':'xb')}<div><h3>${H('z.essai')}</h3><p>${H('z.essaiT')}</p><p>${portee(false,T)} ${H('z.vaut')}</p>${B('m.vib','vibre')}</div></div>`;
+const telephone=T=>{const k=m.st,z=m.z[k],c=(o,h)=>`<div class="zp">${cadranH({nom:nomS(k),...o})}${h}</div>`,ti=(a,b)=>`<div role="status"><h2>${H(a)}</h2><p>${H(b)}</p></div>`;
+ if(m.vue==='mesure')return c({p:m.tenu?[.3,.22]:REPOS.g,an:m.an,tr:m.tenu?'M-8 4C10-22 34-8 22 14S52 34 30 22':''},ti(m.tenu?'z.tenu':'z.lache',m.tenu?'z.tenuT':'z.lacheT')+bt(J('annuler'),'zm','nu s','','quitte'));
+ if(m.vue==='regle')return c({z:z/100,p:m.use?[.47,-.16]:z?REPOS.g:REPOS.d,av:m.use},m.use?ti('z.use','z.useT')+B('z.refaire','mesure|'+k,'pr')+B('z.fini','quitte'):(z?ti('z.fait.'+k,'z.faitT'):`<div role="status"><h2>${ech(nomS(k))}</h2><p>${H('z.sain')}</p></div>`)+(m.choix?B(k==='g'?'m.droite':'m.gauche','stick|'+(k==='g'?'d':'g'),'nu s'):'')+barreH(k)+B('z.fini','quitte','pr')+(z?B('z.avant','avant|'+k,'nu s'):B('z.quand','mesure|'+k))+`<p class="pe">${z?portee(true,T):''}</p>`);
+ if(m.derive)return c({p:REPOS.g,av:true},ti('z.bouge.'+k,'z.bougeT.'+k)+B('z.corriger','mesure|'+k,'pr')+B('m.essai','essai')+`<p class="pe">${ech(nom())}, ${H(m.i?'m.bt':'m.usb')}</p>`);
+ return`${listeH()}<div class="zp-m">${manetteH(ps()?'ps':'xb')}<p>${H('m.appuie')}</p></div><div class="zp-b">${B('m.essai','essai')}${B('z.regler','regle')}${B('m.vib','vibre')}</div>`};
+const dit=()=>document.dispatchEvent(new Event('manettes'));
+window.MANETTES={plein:()=>m.vue!=='liste'||!!m.derive,page:(tel,T)=>tel?telephone(T):bureau(T),pose(o){net(o);dit()},
+ async fait(v,peint){const[a,k]=v.split('|');if(a==='pad')net({i:+k});else if(a==='avant'){m.z[k]=0;m.vue='liste'}else if(a==='regle')Object.assign(m,{vue:'regle',choix:true});else if(a==='stick')m.st=k;else if(a==='quitte'){n++;Object.assign(m,{vue:'liste',derive:'',use:false,tenu:false,choix:false})}
+  else if(a==='mesure'){const j=++n,d=performance.now();Object.assign(m,{vue:'mesure',st:k,an:0,tenu:false,use:false,derive:''});peint();while(j===n&&m.an<1){await new Promise(requestAnimationFrame);m.an=borne((performance.now()-d)/2000);for(const a of document.querySelectorAll('.scene.on .zm-c .an'))a.setAttribute('stroke-dasharray',`${(CALME.matches?Math.floor(m.an*4)/4:m.an)*100} 100`)}if(j!==n)return;m.z[k]=18;m.vue='regle';bruit('lamp')}
+  peint()}};
+document.addEventListener('input',e=>{const k=e.target.dataset?.zm;if(k){m.z[k]=+e.target.value;dit()}});
+}
 const VIDE=()=>({b:new Set,a:[0,0,0,0],l2:0,r2:0});
 
 /* ===== La stèle : le bloc d'une console. La même matière et la même coupe qu'un ordinateur, mais debout, et d'une autre teinte. ===== */

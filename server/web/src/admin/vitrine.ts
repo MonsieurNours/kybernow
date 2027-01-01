@@ -70,6 +70,8 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
     await settle()
     await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
     if (!scene?.focus) (document.activeElement as HTMLElement | null)?.blur()
+    // La maquette montre la question avec l'anneau sur l'action ; elle s'ouvre sur « Annuler » (Confirm.svelte), un Maj + Tab y mène.
+    else document.querySelector<HTMLElement>('[role=group] .act button')?.focus({ preventScroll: true })
     if (id.endsWith('.bas') && document.documentElement.scrollHeight > innerHeight + 7) scrollTo(0, document.documentElement.scrollHeight)
     if (scene) document.documentElement.dataset.vitrine = 'prete'
   }
