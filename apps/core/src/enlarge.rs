@@ -4,7 +4,6 @@
 //! prévenir quand elle se coupe. Pour les apps Windows et Linux, dont le dessin
 //! suit chacune à sa façon ; les apps Apple passent par leur pont.
 
-use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
@@ -14,6 +13,8 @@ use crate::i18n::Lang;
 use crate::profile::Profile;
 use crate::upscale::{self, Draw, State, Upscale};
 use kybernow_rules::upscale::Held;
+
+pub use kybernow_rules::upscale::Cuts;
 
 /// Allumé pour cet ordinateur ? `profile` : le nom gardé avec ses réglages. Dans
 /// ces apps, une retouche garde le nom du profil dont elle part : il n'y a pas
@@ -33,43 +34,6 @@ pub fn held(choice: Option<bool>, profile: &str, battery: bool, slow: bool, lang
 pub struct HeldView {
     pub help: String,
     pub cut: bool,
-}
-
-/// Les profils où cet appareil n'a pas suivi, sans que la personne ait rien
-/// choisi : sans cela, les mêmes secondes lentes reviendraient à chaque session.
-/// Une seule liste pour toute l'app, sessions et réglages.
-pub struct Cuts {
-    kept: Mutex<BTreeSet<String>>,
-    save: Box<dyn Fn(Vec<String>) + Send + Sync>,
-}
-
-impl Cuts {
-    /// `save` garde la liste à chaque changement, dans l'ordre.
-    pub fn new(kept: impl IntoIterator<Item = String>, save: impl Fn(Vec<String>) + Send + Sync + 'static) -> Self {
-        Self { kept: Mutex::new(kept.into_iter().collect()), save: Box::new(save) }
-    }
-
-    pub fn has(&self, profile: &str) -> bool {
-        self.change(|k| (k.contains(profile), false))
-    }
-
-    /// La personne allume l'agrandissement, session ouverte ou non.
-    pub fn forgive(&self, profile: &str) {
-        self.change(|k| ((), k.remove(profile)));
-    }
-
-    fn add(&self, profile: &str) {
-        self.change(|k| ((), k.insert(profile.to_string())));
-    }
-
-    fn change<T>(&self, f: impl FnOnce(&mut BTreeSet<String>) -> (T, bool)) -> T {
-        let mut k = self.kept.lock().unwrap_or_else(|e| e.into_inner());
-        let (out, changed) = f(&mut k);
-        if changed {
-            (self.save)(k.iter().cloned().collect());
-        }
-        out
-    }
 }
 
 /// Ce que le panneau Image montre de l'agrandissement.
