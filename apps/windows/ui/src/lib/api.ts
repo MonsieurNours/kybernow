@@ -547,9 +547,10 @@ export function chosenBy(r: AutoResult) {
 
 /**
  * Événement `station-outcome` : fin du suivi d'un redémarrage ou d'une mise à jour de la Station,
- * lancés depuis les réglages ou le menu de l'icône. `silent` : revenue sans être partie (rien à dire).
+ * lancés depuis les réglages ou le menu de l'icône. `silent` : revenue sans être partie (rien à dire) ;
+ * `follow_refused` et `restart_refused` : hors de chez soi, la Station ne répond plus à cet appareil.
  */
-export type StationOutcome = { id: string; outcome: 'restarted' | 'updated' | 'update_failed' | 'slow_back' | 'silent'; version: string | null }
+export type StationOutcome = { id: string; outcome: 'restarted' | 'updated' | 'update_failed' | 'slow_back' | 'follow_refused' | 'restart_refused' | 'silent'; version: string | null }
 
 /** `sessions` : les ordinateurs en session, dans l'ordre d'ouverture (plusieurs ordinateurs, quatre au plus). */
 export type Snapshot = { computers: Computer[]; discovered: Found[]; this_pc: ThisPc | null; sessions: string[]; version: string }
