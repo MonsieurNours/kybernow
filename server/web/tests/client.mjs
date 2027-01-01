@@ -533,6 +533,7 @@ const essais = {
     // La place arrive une seconde après le départ.
     await js(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u?.url ?? u).includes('/api/ecran/join')) await new Promise((ok) => setTimeout(ok, 1500)); return r } })
     await clique('Rejoindre')
+    await tant(() => recus('/api/ecran/join').length === 1, 'place demandée')
     await clique('Quitter')
     await texte('Session terminée')
     await pause(2200)
