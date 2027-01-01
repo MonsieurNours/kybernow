@@ -29,7 +29,40 @@ extension View {
     }
 }
 
+/// À la télé : la commande d'une surface qui a le focus.
+/// Une commande perd le focus avant ou après que la suivante le prenne : on ne conclut qu'ensuite.
+@MainActor final class KNFocusSpy {
+    private var holder: UUID?
+    private(set) var inside = false
+    /// Ce qui avait le focus a disparu sous lui : personne n'a voulu partir.
+    private(set) var lost = false
+    private var last: UUID?
+    /// Le focus entre ou sort ; `lost` dit s'il est sorti tout seul.
+    var changed: (Bool) -> Void = { _ in }
+    /// Un autre panneau s'ouvre : ce qui part avec l'ancien n'est pas perdu.
+    func forget() { if holder == nil { (last, lost) = (nil, false) } }
+    func gone(_ id: UUID) {
+        if id == last { lost = true }
+        moved(id, false)
+    }
+    func moved(_ id: UUID, _ on: Bool) {
+        if on { (holder, last, lost) = (id, id, false) } else if holder == id { holder = nil }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, inside != (holder != nil) || lost && holder == nil else { return }
+            inside = holder != nil
+            changed(inside)
+        }
+    }
+}
+
 extension EnvironmentValues {
+    @Entry var knFocusSpy: KNFocusSpy? = nil
+    /// À la télé : cette commande prend le focus en arrivant (le choix sûr d'une question).
+    @Entry var knFocusHere = false
+    /// À la télé : le nom de la commande où le focus doit entrer (`knNamed`).
+    @Entry var knWanted: String? = nil
+    /// À la télé : hors d'usage, mais encore atteignable ; éteindre celle qui a le focus l'enverrait ailleurs.
+    @Entry var knOff = false
     /// Tout un ensemble hors d'usage, éteint d'un bloc : ses commandes gardent leurs couleurs.
     @Entry var knInert = false
     /// Les boutons d'une feuille de téléphone prennent toute la largeur.
@@ -37,7 +70,11 @@ extension EnvironmentValues {
 }
 
 /// Où en est une commande : survolée, enfoncée, utilisable.
-struct KNPress { var hover = false, pressed = false, enabled = true }
+struct KNPress {
+    var hover = false, pressed = false, enabled = true
+    /// À la télé : elle a le focus.
+    var lit = false
+}
 
 /// Une commande quelconque, sans dessin à elle : survol, appui, clavier et
 /// focus sont dits à son contenu.
@@ -50,25 +87,47 @@ struct KNPressable<Label: View>: View {
     @FocusState private var focused: Bool
     @Environment(\.isEnabled) private var able
     @Environment(\.knInert) private var inert
-    private var enabled: Bool { able || inert }
+    @Environment(\.knFocusSpy) private var spy
+    @Environment(\.knFocusHere) private var here
+    @Environment(\.knOff) private var off
+    @State private var token = UUID()
+    private var enabled: Bool { (able || inert) && !off }
+    /// À la télé, celui qui a le focus se remplit de clair ; ailleurs, un anneau l'entoure.
+    private var lit: Bool {
+        #if os(tvOS)
+        focused
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
-        Button(action: action) { EmptyView() }
-            .buttonStyle(Style(hover: hover, enabled: enabled, label: label))
+        Button { if !off { action() } } label: { EmptyView() }
+            .buttonStyle(Style(hover: hover, enabled: enabled, lit: lit, label: label))
             .focused($focused)
             .focusEffectDisabled()
-            .knFocusRing(focused, radius: radius, gap: focusGap)
+            .knFocusRing(focused && !lit, radius: radius, gap: focusGap)
             .knDeckTarget(radius: radius, gap: focusGap, press: action)
-            #if !os(tvOS)
+            #if os(tvOS)
+            .onChange(of: focused) { _, on in spy?.moved(token, on) }
+            .onDisappear { spy?.gone(token) }
+            .task(id: here) {
+                guard here else { return }
+                for _ in 0 ..< 12 where !focused {
+                    focused = true
+                    do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                }
+            }
+            #else
             .onHover { hover = $0 }
             #endif
     }
 
     private struct Style: ButtonStyle {
-        let hover, enabled: Bool
+        let hover, enabled, lit: Bool
         let label: (KNPress) -> Label
         func makeBody(configuration: Configuration) -> some View {
-            label(KNPress(hover: hover && enabled, pressed: configuration.isPressed && enabled, enabled: enabled))
+            label(KNPress(hover: hover && enabled, pressed: configuration.isPressed && enabled, enabled: enabled, lit: lit))
                 .contentShape(Rectangle())
                 .animation(.easeInOut(duration: KN.Motion.componentHover / 1000), value: hover)
         }
@@ -225,6 +284,9 @@ struct KNIconButton: View {
 
 // MARK: - Choix
 
+/// Dans une `KNShareRow`, garde sa largeur : la place libre va aux autres (`flex: none`).
+struct KNHeld: LayoutValueKey { static let defaultValue = false }
+
 /// Une rangée dont les éléments se partagent la place libre à parts égales
 /// (`flex: 1 1 auto`) ; sans largeur imposée, chacun garde la sienne.
 struct KNShareRow: Layout {
@@ -272,13 +334,13 @@ struct KNShareRow: Layout {
             return
         }
         for row in rows(s, b.width) where !row.isEmpty {
-            let more = (b.width - natural(s[row])) / CGFloat(row.count), h = row.count == s.count ? b.height : s[row].map(\.height).max() ?? 0
+            let held = row.filter { subviews[$0][KNHeld.self] }, more = (b.width - natural(s[row])) / CGFloat(max(1, row.count - held.count)), h = row.count == s.count ? b.height : s[row].map(\.height).max() ?? 0
             // Ce qu'une part trop étroite prend pour arriver à `least`, les autres le rendent.
-            let short = row.filter { s[$0].width + more < least }, owed = short.reduce(CGFloat(0)) { $0 + least - s[$1].width - more }
-            let back = short.count == row.count ? 0 : owed / CGFloat(row.count - short.count)
+            let short = row.filter { !held.contains($0) && s[$0].width + more < least }, owed = short.reduce(CGFloat(0)) { $0 + least - s[$1].width - more }
+            let back = short.count + held.count == row.count ? 0 : owed / CGFloat(row.count - short.count - held.count)
             var x = b.minX
             for i in row {
-                let w = short.contains(i) ? least : s[i].width + more - back
+                let w = held.contains(i) ? s[i].width : short.contains(i) ? least : s[i].width + more - back
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: h))
                 x += w + spacing
             }
@@ -649,5 +711,42 @@ private struct LogoWedge: Shape {
     let cut: CGFloat
     func path(in r: CGRect) -> Path {
         Path { $0.addLines([CGPoint(x: r.minX + cut, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]); $0.closeSubpath() }
+    }
+}
+
+private struct KNNamed: ViewModifier {
+    let name: String
+    @Environment(\.knWanted) private var wanted
+    @Environment(\.knFocusHere) private var here
+    func body(content: Content) -> some View { content.environment(\.knFocusHere, here || wanted == name) }
+}
+
+extension View {
+    /// Une rangée entière, à la télé : en haut comme en bas, le focus y passe même si
+    /// sa commande n'est pas juste au-dessus ou au-dessous.
+    @ViewBuilder func knRow() -> some View {
+        #if os(tvOS)
+        frame(maxWidth: .infinity, alignment: .leading).focusSection()
+        #else
+        self
+        #endif
+    }
+
+    /// Un nom par lequel la télé envoie le focus à cette commande.
+    @ViewBuilder func knNamed(_ name: String) -> some View {
+        #if os(tvOS)
+        modifier(KNNamed(name: name))
+        #else
+        self
+        #endif
+    }
+
+    /// Hors d'usage. À la télé, la commande garde le focus et ne fait rien.
+    @ViewBuilder func knDisabled(_ off: Bool) -> some View {
+        #if os(tvOS)
+        environment(\.knOff, off).accessibilityRespondsToUserInteraction(!off)
+        #else
+        disabled(off)
+        #endif
     }
 }

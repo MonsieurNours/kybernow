@@ -2,7 +2,7 @@
 
 [English](manettes.en.md) · Français
 
-Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android (télé, téléphone et tablette) et pour le Mac ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
+Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android (télé, téléphone et tablette), le Mac, Linux et LG ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
 
 ## Ce que la personne vit
 
@@ -134,6 +134,8 @@ Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Une manette dont 
 Écrits, dans le cœur : calcul, mesure, stick tenu ou usé, cercle qui grandit, zone d'un jeu, deux manettes du même modèle avec et sans numéro, rebranchement, réglage abîmé, valeur corrigée une seule fois vers l'ordinateur et vers une console, « Xbox » choisi.
 
 Écrits, sur Android : proposer, mesurer, régler et remettre à la télécommande ; mesure annulée ; réglage gardé, relu, la manette à une autre place ; manette à l'écran ignorée ; une seule zone pour la manette en souris.
+
+Linux et LG : la page et son parcours dans `apps/ui-common` (`vues/manettes.rs`, `appli/manettes.rs`), le lien avec le cœur dans `sticks.rs`, le même pour les deux. SDL tait un stick qui ne bouge pas : sa position se demande (`Pads::position`), et rien n'est mesuré avant la première. App de côté ou appareil en veille, SDL ne suit plus les sticks : la mesure s'arrête, et attend au retour que le stick ait bougé. Les menus et la manette en souris reçoivent la valeur corrigée (`Pads::corrected`), sans la zone fixe du pointeur ; le jeu reçoit la valeur brute, que le cœur corrige une fois. Le réglage est écrit une seconde après le dernier pas de la barre. Essayé à la télécommande, sans vraie manette.
 
 Restent, avec les autres pages : les menus et la souris de chaque app.
 
