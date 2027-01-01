@@ -9,7 +9,7 @@
   "tele": {"plateforme": "mac", "densite": 1},
   "android-telephone": {"plateforme": "ios", "densite": 3, "style": ".scene.on .sc-app *{backdrop-filter:none!important}", "raison": "Android ne sait pas flouter une vidéo sans la recopier, donc sans retard : la maquette est photographiée sans son flou, et tout le reste se compare"},
   "android-tablette": {"plateforme": "ios", "densite": 2, "style": ".scene.on .sc-app *{backdrop-filter:none!important}", "raison": "Android ne sait pas flouter une vidéo sans la recopier, donc sans retard : la maquette est photographiée sans son flou, et tout le reste se compare"},
-  "android-tele": {"plateforme": "mac", "densite": 1, "style": ".scene.on .sc-app *{backdrop-filter:none!important}", "raison": "Android ne sait pas flouter une vidéo sans la recopier, donc sans retard : la maquette est photographiée sans son flou, et tout le reste se compare"},
+  "android-tele": {"plateforme": "mac", "densite": 1, "style": ".scene.on .sc-app *{backdrop-filter:none!important}.g-mu [data-a=hdr]{display:none!important}", "raison": "Android ne sait pas flouter une vidéo sans la recopier, donc sans retard : la maquette est photographiée sans son flou, et tout le reste se compare. Page Manettes : l'app Android n'a pas de réglage du HDR, et sa rangée de boutons se centre sans lui"},
   "apple-tele": {"plateforme": "mac", "densite": 1, "style": ".scene.on .sc-app *{backdrop-filter:none!important}", "raison": "Sur Apple TV, un flou posé sur la vidéo serait refait à chaque image et prendrait sur le retard : la maquette est photographiée sans son flou, et tout le reste se compare"},
   "web": {"plateforme": "mac", "densite": 1},
   "page": {"plateforme": "mac", "densite": 1, "fenetre": [1440, 900]},

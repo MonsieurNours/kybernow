@@ -373,9 +373,8 @@ extension AppModel {
         case let .disconnect(id):
             guard let session = sessions.session(for: id) else { return }
             switch ClockLeave.of(live: session.isLive, borrower: session.isBorrower) {
-            // Un emprunt se rend : fermer la session seule garderait l'ordinateur prêté.
-            case .giveBack: session.giveBackNow()
-            case .end: session.end()
+            // Un emprunt se rend, ou se quitte : la session le demande. Un enregistrement ou un partage aussi.
+            case .giveBack, .end: session.askToLeave(front: true)
             case .dismiss: session.dismissFailure()
             }
         case let .request(id, borrows):
@@ -449,6 +448,7 @@ extension AppModel {
         alert.messageText = AccountText.signOutQuestion(account.displayName)
         alert.addButton(withTitle: AccountText.signOut).hasDestructiveAction = true
         alert.addButton(withTitle: StationText.cancel)
+        alert.cancelsByDefault()
         NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn, accounts.account(account.key) != nil else { return }
         accounts.signOut(account)
@@ -568,6 +568,7 @@ extension AppModel {
         alert.informativeText = confirm.message
         alert.addButton(withTitle: confirm.confirmLabel).hasDestructiveAction = true
         alert.addButton(withTitle: StationText.cancel)
+        alert.cancelsByDefault()
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn {
             if confirm.kind == .restart { store.restartStation(host, force: true) } else { store.updateStation(host, force: true) }
@@ -1056,3 +1057,26 @@ enum DemoRemote {
     }
 }
 #endif
+
+// MARK: - Une question qui retire, déconnecte ou interrompt
+
+extension NSAlert {
+    /// Entrée va à « Annuler », le second bouton, comme Échap ; l'action se choisit.
+    func cancelsByDefault() {
+        guard buttons.count > 1 else { return }
+        let cancel = buttons[1]
+        buttons[0].keyEquivalent = ""
+        cancel.keyEquivalent = "\r"
+        // Un bouton n'a qu'une touche : Échap est écouté à part, le temps de l'alerte.
+        var token: Any?
+        token = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak cancel] e in
+            guard let cancel, let window = cancel.window else {
+                if let t = token { NSEvent.removeMonitor(t); token = nil }
+                return e
+            }
+            guard e.keyCode == 53, e.window === window else { return e }
+            cancel.performClick(nil)
+            return nil
+        }
+    }
+}

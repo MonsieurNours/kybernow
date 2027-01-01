@@ -16,6 +16,8 @@ import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.core.TvCode
 import fr.leslignesclaires.kybernow.model.Announced
 import fr.leslignesclaires.kybernow.model.Gamepad
+import fr.leslignesclaires.kybernow.model.PadAxes
+import androidx.compose.runtime.remember
 import fr.leslignesclaires.kybernow.model.PadLink
 import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsContent
 import fr.leslignesclaires.kybernow.ui.playstation.PsStep
@@ -34,6 +36,8 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.TvUnits
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import fr.leslignesclaires.kybernow.ui.gamepads.GamepadsContent
+import fr.leslignesclaires.kybernow.ui.gamepads.StickFlow
+import fr.leslignesclaires.kybernow.ui.gamepads.StickStep
 import fr.leslignesclaires.kybernow.ui.start.AccessPage
 import fr.leslignesclaires.kybernow.ui.start.AddListPage
 import fr.leslignesclaires.kybernow.ui.start.AddWays
@@ -136,14 +140,27 @@ internal fun startScreens() = with(VitrineScreens) {
     }
 
     // Les manettes, à la télé
-    fun pads(id: String, list: List<Gamepad>, chosen: Int = 1, trying: Boolean = false) = add("manettes.$id") { s, _ ->
-        TvUnits(s.width) { CristalTheme(appearance = s.appearance, alwaysDark = true) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(list, { null }, { _, _ -> }, {}, trying, first = chosen) } } }
+    fun pads(id: String, list: List<Gamepad>, chosen: Int = 1, trying: Boolean = false, sticks: (StickFlow.() -> Unit)? = null) = add("manettes.$id") { s, _ ->
+        val flow = remember { StickFlow(null).apply { sticks?.invoke(this) } }
+        // Les noms des maquettes, dans leur langue.
+        val named = list.map { it.copy(name = it.name.split('|')[if (s.lang == "fr") 0 else 1]) }
+        TvUnits(s.width) { CristalTheme(appearance = s.appearance, alwaysDark = true) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(named, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } } }
     }
     fun pad(i: Int, name: String, sony: Boolean, link: PadLink, battery: Int, slot: Int) = Gamepad(i, "$i", name, if (sony) 0x054C else 0x045E, 0, 2, battery, slot, false, link = link)
-    val two = listOf(pad(1, "DualSense", true, PadLink.USB, 82, 0), pad(2, "Xbox Wireless Controller", false, PadLink.WIRELESS, 47, 1))
+    val two = listOf(pad(1, "DualSense de Camille|Camille’s DualSense", true, PadLink.USB, 82, 0), pad(2, "Manette Xbox|Xbox controller", false, PadLink.WIRELESS, 47, 1))
     pads("liste", two)
-    pads("quatre", two + listOf(pad(3, "DualSense", true, PadLink.WIRELESS, 100, 2), pad(4, "8BitDo Ultimate", false, PadLink.WIRELESS, 64, 3), pad(5, "Switch Pro", false, PadLink.WIRELESS, 80, -1)))
+    pads("quatre", two + listOf(pad(3, "DualSense de Léo|Léo’s DualSense", true, PadLink.WIRELESS, 100, 2), pad(4, "Manette 8BitDo|8BitDo controller", false, PadLink.WIRELESS, 64, 3), pad(5, "Manette Switch Pro|Switch Pro controller", false, PadLink.WIRELESS, 80, -1)))
     pads("xbox", two, chosen = 2)
     pads("essai", two, trying = true)
     pads("aucune", emptyList())
+    // Un stick qui bouge tout seul (docs/manettes.md) : au repos à 14 % à droite et 7,5 % en haut.
+    fun StickFlow.rest(x: Float, y: Float, calm: Boolean = false) { heard = true; raw = PadAxes((x * 32767).toInt(), (y * 32767).toInt(), 0, 0, 0, 0, 0, 0); sent = if (calm) PadAxes.REST else raw }
+    pads("derive", two) { rest(0.14f, -0.075f); bits = 1 }
+    pads("mesure", two) { rest(0.14f, -0.075f); bits = 1 shl 2 or (124 shl 8); step = StickStep.MEASURE }
+    pads("muet", two) { bits = 1 shl 2; step = StickStep.MEASURE }
+    pads("tenu", two) { rest(0.3f, 0.22f); bits = 1 shl 2; held = true; step = StickStep.MEASURE }
+    pads("corrige", two) { rest(0.14f, -0.075f, calm = true); bits = 18 shl 16; step = StickStep.ADJUST }
+    pads("grandi", two) { rest(0.14f, -0.075f, calm = true); bits = 22 shl 16; grew = true; step = StickStep.ADJUST }
+    pads("sain", two) { rest(0.01f, 0.01f); choice = true; step = StickStep.ADJUST }
+    pads("usee", two) { rest(0.47f, -0.16f); worn = true; step = StickStep.ADJUST }
 }

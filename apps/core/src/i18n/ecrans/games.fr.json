@@ -334,7 +334,6 @@
     "everythingWorks": "Tout marche.",
     "holdToFinish": "Gardez {b} appuyé pour finir",
     "whileTryingTheButtonsNo": "En essai, les touches ne pilotent plus l’app.",
-    "releasedTheLeftStickIsnt": "Lâché, le stick gauche n’est pas au centre ({x} %). S’il bouge tout seul en jeu, éteignez et rallumez la manette.",
     "noController": "Aucune manette",
     "turnOneOnOrPlug": "Allumez-en une, ou branchez-la. Elle apparaît ici toute seule.",
     "profiles": {
@@ -350,6 +349,57 @@
       "1": "Retour"
     },
     "hdrCalibration": "Réglage du HDR"
+  },
+  "stickFix": {
+    "adjustTheSticks": "Régler les sticks",
+    "drifting": {
+      "theLeftStickMovesOn": "Le stick gauche bouge tout seul.",
+      "theRightStickMovesOn": "Le stick droit bouge tout seul."
+    },
+    "driftingHelp": {
+      "nobodyIsTouchingItAnd": "Personne n’y touche, et il n’est pas au centre. Dans un jeu, votre personnage peut avancer sans vous.",
+      "nobodyIsTouchingItAndIt": "Personne n’y touche, et il n’est pas au centre. Dans un jeu, la vue peut tourner sans vous."
+    },
+    "fixThisStick": "Corriger ce stick",
+    "letGoOfTheSticks": "Lâchez les sticks",
+    "putTheControllerDownOne": "Posez la manette. Encore une seconde.",
+    "moveTheStickThenLet": "Bougez le stick, puis lâchez-le",
+    "thisControllerHasntSentAnything": "Cette manette n’a encore rien envoyé.",
+    "theStickMovedWhileMeasuring": "Le stick a bougé pendant la mesure",
+    "putTheControllerDownWithout": "Posez la manette, sans toucher aux sticks. La mesure reprend toute seule.",
+    "fixed": {
+      "theLeftStickIsFixed": "Le stick gauche est corrigé",
+      "theRightStickIsFixed": "Le stick droit est corrigé"
+    },
+    "whateverMovesInsideTheCircle": "Ce qui bouge dans le cercle ne compte plus. Au-delà, le stick garde toute sa course.",
+    "circleSize": "Taille du cercle",
+    "orDeadZone": "ou « zone morte »",
+    "done": "Terminé",
+    "measureAgain": "Refaire la mesure",
+    "measureAnyway": "Mesurer quand même",
+    "putItBackAsIt": "Remettre comme avant",
+    "tryItMoveTheStick": "Essayez : bougez le stick, lâchez-le. Le point doit revenir au centre.",
+    "itSettledALittleFurther": "Il s’est posé un peu plus loin : le cercle a grandi.",
+    "itComesBackToThe": "Il revient bien au centre. Rien à corriger.",
+    "thisStickIsWornOut": "Ce stick est usé",
+    "atRestItStopsToo": "Au repos, il s’arrête trop loin du centre pour qu’un réglage suffise. Il faut réparer la manette, ou en changer.",
+    "keptForThisControllerOn": "Gardé pour cette manette, sur {a}.",
+    "appliesToAllYourControllers": "Vaut pour toutes vos {n} sur {a}.",
+    "thisTv": "cette télé",
+    "thisPhone": "ce téléphone",
+    "thisTablet": "cette tablette",
+    "thisMac": "ce Mac",
+    "thisIphone": "cet iPhone",
+    "thisIpad": "cet iPad",
+    "thisComputer": "cet ordinateur",
+    "fromTheCentre": "{s}, {x} % du centre, {d}",
+    "centred": "{s}, au centre",
+    "dir": {
+      "0": "à droite",
+      "1": "en bas",
+      "2": "à gauche",
+      "3": "en haut"
+    }
   },
   "hdr": {
     "1": "Les lumières les plus vives",
