@@ -372,7 +372,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     }
 
     /** L'avis s'en va : répondu, fermé ou échu. Celui qui attendait prend sa place, s'il a encore un sens. */
-    fun close() {
+    fun dismiss() {
         capsule.value = null
         val (c, ms) = waiting ?: return
         waiting = null
@@ -388,7 +388,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         capsule.value = c
         capsuleClear?.let(main::removeCallbacks)
         if (ms > 0) {
-            val r = Runnable { if (capsule.value == c) close() }
+            val r = Runnable { if (capsule.value == c) dismiss() }
             capsuleClear = r
             main.postDelayed(r, ms)
         }
@@ -691,7 +691,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     /** La vue du prêt, d'où qu'elle vienne. La demande à l'écran a sa réponse, ou a été retirée : l'avis s'en va. */
     fun lendSeen(now: LendView?) {
         lend.value = now
-        main.post { (capsule.value as? Capsule.LendRequest)?.let { c -> if (c.id.isNotEmpty() && lend.value?.requests.orEmpty().none { it.id == c.id }) close() } }
+        main.post { (capsule.value as? Capsule.LendRequest)?.let { c -> if (c.id.isNotEmpty() && lend.value?.requests.orEmpty().none { it.id == c.id }) dismiss() } }
     }
 
     override fun onLend(json: String?) {

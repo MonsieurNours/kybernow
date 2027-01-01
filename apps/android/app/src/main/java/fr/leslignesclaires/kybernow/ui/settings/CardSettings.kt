@@ -1,6 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
-import fr.leslignesclaires.kybernow.ui.cristal.mainButton
+import fr.leslignesclaires.kybernow.ui.cristal.followsFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -142,9 +142,10 @@ private fun Remove(name: String, go: () -> Unit) {
     val t = texts()
     val p = LocalCristal.current
     var asking by remember { mutableStateOf(false) }
-    if (!asking) return KButton(t.settings("computerCard.retirer"), { asking = true }, scale = Scale.Small, icon = Icons.corbeille, ink = p.bad)
+    var back by remember { mutableStateOf(false) }
+    if (!asking) return KButton(t.settings("computerCard.retirer"), { asking = true; back = true }, Modifier.followsFocus(back), scale = Scale.Small, icon = Icons.corbeille, ink = p.bad)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         KText(t.settings("computerCard.confirme", "n" to name), KnStyle.body(16f, 600))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { KButton(t.settings("computerCard.oui"), go, scale = Scale.Small, ink = p.bad); KButton(t.settings("computerCard.non"), { asking = false }, if (LocalTv.current) Modifier.mainButton() else Modifier, scale = Scale.Small) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { KButton(t.settings("computerCard.oui"), go, scale = Scale.Small, ink = p.bad); KButton(t.settings("computerCard.non"), { asking = false }, Modifier.followsFocus(), scale = Scale.Small) }
     }
 }
