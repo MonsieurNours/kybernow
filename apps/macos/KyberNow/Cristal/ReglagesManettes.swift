@@ -441,7 +441,8 @@ private struct RgPadsHand: View {
         let words = waits ? (title: gm("stickFix.moveTheStickThenLet"), text: gm("stickFix.thisControllerHasntSentAnything")) : stick.words(side, heard: shot.heard, alone: true)
         // Couché, une manette accrochée : tout tient sans défiler. En points de l'écran : un grand texte ne couche pas un petit téléphone.
         let flat = high * u < 440
-        let dial = flat ? min(high * u < 340 ? 180 : 236, max(120, high - 76)) * u : min(236 * u, 260)
+        // Debout, le cadran prend la hauteur que le reste laisse (retour, marges, textes, barre, bouton) : le bouton principal se voit sans défiler.
+        let dial = flat ? min(high * u < 340 ? 180 : 236, max(120, high - 76)) * u : max(120, min(236 * u, 260, (high - 420) * u))
         let other: PadSticks.Side = side == .left ? .right : .left
         let layout = flat ? AnyLayout(HStackLayout(alignment: .top, spacing: 28 * u)) : AnyLayout(VStackLayout(spacing: 30 * u))
         layout {
@@ -550,7 +551,11 @@ private struct RgCircleBar: View {
     var body: some View {
         let shown = "\(zone)" + (LanguageChoice.effective == "fr" ? "\u{a0}%" : "%")
         VStack(alignment: .leading, spacing: 4 * u) {
-            HStack { KNText(gm("stickFix.circleSize"), .custom(15, weight: 620), maxLines: 1); Spacer(minLength: 8 * u); KNText(gm("stickFix.orDeadZone"), .custom(15), color: kn.muted, maxLines: 1) }
+            let (size, other) = (KNText(gm("stickFix.circleSize"), .custom(15, weight: 620), maxLines: 1), KNText(gm("stickFix.orDeadZone"), .custom(15), color: kn.muted, maxLines: 1))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) { size; Spacer(minLength: 8 * u); other }
+                VStack(alignment: .leading, spacing: 2 * u) { size; other }
+            }
             HStack(spacing: 14 * u) {
                 RgSlider(label: gm("stickFix.circleSize"), spoken: shown, value: Double(zone) / 40, step: 1.0 / 40) { v, _ in
                     let n = Int((v * 40).rounded())
