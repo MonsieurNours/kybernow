@@ -472,7 +472,7 @@ class LendTest {
 
     /** Le lien d'un prêt se vérifie comme les autres. */
     @org.junit.Test
-    fun un_lien_de_pret_se_verifie_comme_les_autres() {
+    fun un_lien_de_pret_se_verifie_comme_les_autres() = withCore {
         val (a, b) = "sha256:aa" to "sha256:bb"
         fun check(said: String?, seen: String?, known: String? = null, sure: Boolean = false, relay: Boolean = false) = fr.leslignesclaires.kybernow.core.friendCheck(said, seen, known, sure, relay)
         org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(a, a))
@@ -483,5 +483,11 @@ class LendTest {
         org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure(a), check(a, null, sure = true))
         org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Silent, check(a, null))
         org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare(a), check(a, null, relay = true))
+    }
+
+    /** Les empreintes se comparent avec le faux cœur. */
+    private fun withCore(body: () -> Unit) {
+        FakeCore.install()
+        try { body() } finally { FakeCore.reset() }
     }
 }
