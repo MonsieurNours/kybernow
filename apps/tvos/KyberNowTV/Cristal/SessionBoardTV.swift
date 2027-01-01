@@ -429,20 +429,16 @@ private struct TVPinned: View {
 private struct TVIdle: View {
     @ObservedObject var session: SessionController
     let idle: IdleShown
-    @State private var gate = ListGate()
 
     var body: some View {
         let n = idle.notice, rec = session.recordingActive ? session.recording : nil
         KNSurface(shown: true, space: SessionBoardSpace.name, radius: 0) {
             SessionDialog(title: n.title, text: n.text, extra: AnyView(IdleCount(ends: idle.ends, recording: rec?.active == true ? { rec?.clock(at: $0) ?? "" } : nil)), keys: false,
-                          actions: session.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary) { gate.run(a.run) } })
+                          actions: session.idleActions(stay: n.stay, held: idle.ends == nil))
         }
         .frame(width: 1920, height: 1080)
-        .onAppear {
-            // L'avis arrive pendant qu'on regarde : ses boutons attendent une demi-seconde.
-            gate.show(["\(n.id)"])
-            session.idleDisplayed(n.id)
-        }
+        // Il répond tout de suite, sans la demi-seconde des autres pages : il ne vient que si personne ne joue.
+        .onAppear { session.idleDisplayed(n.id) }
     }
 }
 
