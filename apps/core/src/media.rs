@@ -6,6 +6,7 @@
 //! recopie le paquet et le passe à un autre fil).
 
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::nal;
@@ -71,6 +72,84 @@ struct Sink {
     handler: Arc<dyn PacketHandler>,
     state: Mutex<SinkState>,
     loss: Arc<StreamLoss>,
+    life: Arc<StreamLife>,
+}
+
+/// La vie d'un flux (son, ou image d'un écran) chez Kyber et dans son
+/// gestionnaire, lue par la session dix fois par seconde. Son fil peut mourir
+/// en pleine session (une panique, une fin que personne n'a demandée) sans que
+/// Kyber en dise rien : l'image se fige ou le son se tait. Rien n'est écrit
+/// aux paquets ordinaires, seulement à son début, à sa fin et aux paniques.
+#[derive(Debug, Default)]
+pub struct StreamLife {
+    begun: AtomicBool,
+    closed: AtomicU8,
+    /// Paquets de suite où le gestionnaire est tombé ; un paquet qui passe
+    /// remet à zéro et compte dans `back`.
+    falls: AtomicU32,
+    back: AtomicU32,
+}
+
+/// Un paquet qui fait tomber le gestionnaire n'arrête pas le flux : le suivant
+/// passe. À partir de ce nombre de suite, il n'avance plus.
+const FALLS_IN_A_ROW: u32 = 3;
+
+/// Pourquoi un flux s'est arrêté.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamEnd {
+    /// Il n'y a plus rien à lire : la Station l'a fini, ou la lecture a échoué.
+    Closed,
+    /// Le fil de Kyber qui le lit est tombé.
+    Fell,
+    /// Son gestionnaire (l'app, ou le moteur de son) tombe à chaque paquet.
+    Panicked,
+}
+
+impl StreamLife {
+    pub fn begun(&self) -> bool {
+        self.begun.load(Ordering::Acquire)
+    }
+
+    /// Le flux n'avance plus après avoir commencé. Jamais commencé :
+    /// l'ordinateur n'en envoie pas (son coupé dans Admin), rien n'est tombé.
+    pub fn end(&self) -> Option<StreamEnd> {
+        match self.closed.load(Ordering::Acquire) {
+            _ if !self.begun() => None,
+            1 => Some(StreamEnd::Closed),
+            2 => Some(StreamEnd::Panicked),
+            3 => Some(StreamEnd::Fell),
+            _ if self.falls.load(Ordering::Acquire) >= FALLS_IN_A_ROW => Some(StreamEnd::Panicked),
+            _ => None,
+        }
+    }
+
+    /// Combien de fois il est reparti seul après une panique.
+    pub fn recoveries(&self) -> u32 {
+        self.back.load(Ordering::Acquire)
+    }
+
+    fn close(&self, by_panic: bool) {
+        let code = if by_panic {
+            3
+        } else if self.falls.load(Ordering::Acquire) >= FALLS_IN_A_ROW {
+            2
+        } else {
+            1
+        };
+        self.closed.store(code, Ordering::Release);
+    }
+
+    fn fell(&self) {
+        self.falls.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Un paquet est passé : une seule lecture quand rien n'est tombé.
+    fn passed(&self) {
+        if self.falls.load(Ordering::Relaxed) != 0 {
+            self.back.fetch_add(1, Ordering::AcqRel);
+            self.falls.store(0, Ordering::Release);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -81,7 +160,15 @@ struct SinkState {
 
 extern "C" fn trampoline(packet: *const MediaPacket, userdata: *mut c_void) {
     // Appelé par Kyber (C) : une panique de l'app ou du cœur n'en sort pas.
-    crate::ffi::guard("rappel des paquets de Kyber", (), || unsafe { trampoline_inner(packet, userdata) })
+    let fell = crate::ffi::guard("rappel des paquets de Kyber", true, || {
+        unsafe { trampoline_inner(packet, userdata) };
+        false
+    });
+    // `Closed` a rendu `userdata` : rien à y lire après lui.
+    if !packet.is_null() && !userdata.is_null() && unsafe { (*packet).kind } != MediaPacketKind::Closed {
+        let life = unsafe { &(*(userdata as *const Sink)).life };
+        if fell { life.fell() } else { life.passed() }
+    }
 }
 
 unsafe fn trampoline_inner(packet: *const MediaPacket, userdata: *mut c_void) {
@@ -93,8 +180,15 @@ unsafe fn trampoline_inner(packet: *const MediaPacket, userdata: *mut c_void) {
     let source = p.source_id;
     match p.kind {
         // Dernier appel pour ce flux : on libère la référence.
-        MediaPacketKind::Closed => unsafe { drop(Box::from_raw(sink)) },
+        MediaPacketKind::Closed => unsafe {
+            // Rendu pendant une panique : c'est le fil de Kyber qui tombe.
+            let life = &(*sink).life;
+            life.close(std::thread::panicking());
+            drop(Box::from_raw(sink))
+        },
         MediaPacketKind::Codec => unsafe {
+            let life = &(*sink).life;
+            life.begun.store(true, Ordering::Release);
             *(*sink).state.lock().unwrap() = SinkState { codec: p.codec, number: None };
             (*sink).loss.reset();
             (*sink).handler.packet_from(source, Packet::Codec { codec: p.codec })
@@ -153,20 +247,26 @@ impl Sink {
 /// Un rappel pour Kyber qui garde une référence au gestionnaire jusqu'au
 /// paquet `Closed`.
 pub fn packet_sink(handler: Arc<dyn PacketHandler>) -> PacketSink {
-    sink(handler, None)
+    sink(handler, None, None)
 }
 
 /// Le même, pour un flux d'image dont la session suit les pertes
 /// ([`StreamLoss`]) : c'est de là qu'elle demande une reprise sans image clé.
 pub fn packet_sink_tracked(handler: Arc<dyn PacketHandler>, loss: Arc<StreamLoss>) -> PacketSink {
-    sink(handler, Some(loss))
+    sink(handler, Some(loss), None)
 }
 
-fn sink(handler: Arc<dyn PacketHandler>, loss: Option<Arc<StreamLoss>>) -> PacketSink {
+/// Le même, dont la session suit aussi la vie ([`StreamLife`]).
+pub fn packet_sink_watched(handler: Arc<dyn PacketHandler>, loss: Option<Arc<StreamLoss>>, life: Arc<StreamLife>) -> PacketSink {
+    sink(handler, loss, Some(life))
+}
+
+fn sink(handler: Arc<dyn PacketHandler>, loss: Option<Arc<StreamLoss>>, life: Option<Arc<StreamLife>>) -> PacketSink {
     let boxed = Box::new(Sink {
         handler,
         state: Mutex::new(SinkState::default()),
         loss: loss.unwrap_or_default(),
+        life: life.unwrap_or_default(),
     });
     PacketSink {
         cb: trampoline,

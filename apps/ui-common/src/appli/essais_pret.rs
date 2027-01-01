@@ -415,3 +415,81 @@ fn d_une_console_a_l_autre() {
         assert_eq!(seen.len(), 6);
     }
 }
+
+// MARK: Rien n'agit dessous
+
+const ARROWS: [Key; 11] = [Key::Down, Key::Down, Key::Right, Key::Right, Key::Up, Key::Left, Key::Up, Key::Up, Key::Left, Key::Down, Key::Right];
+
+/// Une feuille des consoles garde toutes les flèches : la page de la console ne bouge pas et rien ne s'y lance ; fermée, on
+/// retrouve la même page, avec un choix à l'écran.
+#[test]
+fn une_feuille_des_consoles_garde_toutes_les_touches() {
+    use Sheet::*;
+    for place in [Place::Tv, Place::Deck, Place::Desk] {
+        for s in [Which, SignIn, Wait, ByHand, Code, Refused, Paired, List, Rename, Remove, Send, SendCode, Sent, Receive, Received] {
+            let mut t = Try::console(place);
+            t.ui.show_sheet(s, false);
+            t.ui.frame(&mut t.win, t.now);
+            t.wait(900.0);
+            t.ui.frame(&mut t.win, t.now);
+            t.orders();
+            let under = t.ui.covered();
+            assert!(under.is_some(), "{place:?} {s:?}");
+            for k in ARROWS {
+                t.key(k);
+                t.ui.frame(&mut t.win, t.now);
+                t.wait(400.0);
+                t.ui.frame(&mut t.win, t.now);
+                assert!(t.ui.covered() == under && (t.win.focused() == NONE || t.ui.holds(&t.win)), "{place:?} {s:?} {k:?} : {}", t.focus());
+                if t.win.focused() != NONE { assert_eq!(t.win.cut_short(), None, "{place:?} {s:?} {k:?}") }
+                let o = t.orders();
+                assert!(!o.iter().any(|o| matches!(o, Order::Connect { .. } | Order::Lend(_) | Order::Command { .. })) && !o.iter().any(|o| matches!(o, Order::Console(ConsoleAsk::Play { .. }))), "{place:?} {s:?} {k:?} : {o:?}");
+            }
+            for _ in 0..5 { if t.ui.console_sheet().is_some() { t.key(Key::Escape); t.wait(700.0) } }
+            assert!(t.ui.console_sheet().is_none() && t.ui.on_console() && t.ui.covered().is_none(), "{place:?} {s:?} : la feuille se ferme");
+            if place != Place::Desk { assert!(t.win.focused() != NONE, "{place:?} {s:?} : un choix reste") }
+        }
+    }
+}
+
+/// Une fenêtre du prêt, pareil : les flèches y restent, le moment ne change pas, rien ne part.
+#[test]
+fn une_fenetre_du_pret_garde_toutes_les_touches() {
+    use Moment::*;
+    for place in [Place::Tv, Place::Deck, Place::Desk] {
+        for v in [Password, Code, Link, Add, Invitation, Watch, NewCode, HasCode, Request, Slot, TakingBack, Yours, TakenBack, GivenBack, Dropped] {
+            let mut t = Try::lend(place, v, |l| { l.code = "731402".into(); l.screens = vec![(None, "1920 × 1080".into()), (None, "2560 × 1440".into())] });
+            t.ui.frame(&mut t.win, t.now);
+            t.wait(700.0);
+            t.ui.frame(&mut t.win, t.now);
+            t.orders();
+            for k in ARROWS {
+                t.key(k);
+                t.ui.frame(&mut t.win, t.now);
+                t.wait(300.0);
+                t.ui.frame(&mut t.win, t.now);
+                assert!(t.ui.loan_view() == Some(v) && t.orders().is_empty(), "{place:?} {v:?} {k:?}");
+                let n = t.win.focused();
+                let front = t.win.find(".h-dia");
+                if n == NONE { continue }
+                assert!(front == NONE || t.win.within(n, front), "{place:?} {v:?} {k:?} : le foyer est passé derrière, {}", t.focus());
+                assert_eq!(t.win.cut_short(), None, "{place:?} {v:?} {k:?}");
+            }
+        }
+    }
+}
+
+/// L'ordinateur d'un ami prêté à quelqu'un d'autre, verrouillé, coupé ou éteint : à la télécommande, OK ramène à l'accueil.
+#[test]
+fn sans_rien_a_choisir_un_bouton_ramene_a_l_accueil() {
+    for v in [Moment::Elsewhere, Moment::Locked, Moment::Off, Moment::Offline] {
+        for place in [Place::Tv, Place::Deck] {
+            let mut t = Try::lend(place, v, |_| {});
+            assert!(t.win.dom.nodes.get(t.win.focused()).is_some_and(|n| n.attr("data-a") == Some("fermer")), "{v:?}");
+            t.key(Key::Enter);
+            t.wait(600.0);
+            assert_eq!(t.ui.mode, Mode::Home, "{v:?}");
+        }
+        assert_eq!(Try::lend(Place::Desk, v, |_| {}).win.find(".h-ui [data-a=fermer]"), NONE, "à l'ordinateur, la maquette");
+    }
+}

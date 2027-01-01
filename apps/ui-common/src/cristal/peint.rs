@@ -13,7 +13,7 @@ use super::mise::{Kind, Page, Screen};
 use super::pixels::{blend_row, blur_edges, blur_fast, blur_mask, blur_pix, filter, over, stretch, tint_row};
 use super::style::{BgSize, Blend, Clip, Computed, Filter, Fit, FontSpec, Image, Ink, Layer, Len, Line, RadialSize, Rgba, Shadow, Stop, TextAlign, Transform as Move};
 use super::trait_svg;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use taffy::Overflow;
@@ -2309,27 +2309,46 @@ fn differ(a: &[Op], b: &[Op], clip: &Frame, out: &mut Vec<Frame>) {
     let head = p.iter().zip(&q).take_while(|(x, y)| same(x, y)).count();
     let tail = p[head..].iter().rev().zip(q[head..].iter().rev()).take_while(|(x, y)| same(x, y)).count();
     let (a, b) = (&p[head..p.len() - tail], &q[head..q.len() - tail]);
-    // Un geste parti et un autre venu font le même compte, décalé : ce qui est entre les deux n'a pas changé.
-    let shifted = || {
-        let key = |o: &&Op| (o.sig, o.frame.x0, o.frame.y0);
-        let (p, q): (HashSet<_>, HashSet<_>) = (a.iter().map(key).collect(), b.iter().map(key).collect());
-        a.iter().zip(b).any(|(x, y)| !same(x, y) && q.contains(&key(x))) && a.iter().map(key).filter(|k| q.contains(k)).eq(b.iter().map(key).filter(|k| p.contains(k)))
-    };
-    if a.len() == b.len() && !shifted() {
-        a.iter().zip(b).filter(|(x, y)| !same(x, y)).for_each(|(x, y)| pair(x, y, clip, out));
-        return;
+    // Une couche se reconnaît à son nom, le reste à ce qu'il dessine et où. Deux gestes pareils se comptent.
+    let name = |o: &Op| match &o.what { What::Couche(c) => (c.id.0, c.id.1, i32::MIN, 0), _ => (o.sig, 0, o.frame.x0, o.frame.y0) };
+    if a.len() == b.len() {
+        // Un geste parti et un autre venu font le même compte, décalé : ce qui est entre les deux n'a pas changé.
+        let there: HashSet<_> = b.iter().map(|o| name(o)).collect();
+        if !a.iter().zip(b).any(|(x, y)| !same(x, y) && name(x) != name(y) && there.contains(&name(x))) {
+            a.iter().zip(b).filter(|(x, y)| !same(x, y)).for_each(|(x, y)| pair(x, y, clip, out));
+            return;
+        }
     }
-    // Une couche que l'on retrouve ne se refait pas pour ce qui est venu à côté d'elle.
-    let twin = |x: &Op, l: &[&Op]| if let What::Couche(c) = &x.what { l.iter().position(|y| matches!(&y.what, What::Couche(d) if c.id == d.id)) } else { None };
-    let (mut a, mut b) = (a.to_vec(), b.to_vec());
-    let mut i = 0;
-    while i < a.len() {
-        if let Some(j) = twin(a[i], &b) { let (x, y) = (a.remove(i), b.remove(j)); if !same(x, y) { pair(x, y, clip, out) } } else { i += 1 }
+    let mut at: HashMap<_, std::collections::VecDeque<usize>> = HashMap::new();
+    b.iter().enumerate().for_each(|(j, o)| at.entry(name(o)).or_default().push_back(j));
+    let mut found: Vec<(&Op, usize)> = Vec::new();
+    let mut fresh = vec![true; b.len()];
+    for x in a {
+        match at.get_mut(&name(x)).and_then(|l| l.pop_front()) {
+            Some(j) => { fresh[j] = false; found.push((x, j)) }
+            None => parts(x, clip, out),
+        }
     }
-    let known: HashSet<(u64, i32, i32)> = b.iter().map(|o| (o.sig, o.frame.x0, o.frame.y0)).collect();
-    let old: HashSet<(u64, i32, i32)> = a.iter().map(|o| (o.sig, o.frame.x0, o.frame.y0)).collect();
-    a.iter().filter(|o| !known.contains(&(o.sig, o.frame.x0, o.frame.y0))).for_each(|o| parts(o, clip, out));
-    b.iter().filter(|o| !old.contains(&(o.sig, o.frame.x0, o.frame.y0))).for_each(|o| parts(o, clip, out));
+    b.iter().zip(fresh).filter(|(_, new)| *new).for_each(|(o, _)| parts(o, clip, out));
+    // Ce qui garde son ordre reste ; ce qui est passé devant ou derrière se redessine.
+    let kept = rising(&found.iter().map(|f| f.1).collect::<Vec<_>>());
+    for ((x, j), kept) in found.into_iter().zip(kept) {
+        if !kept { parts(x, clip, out); parts(b[j], clip, out) } else if !same(x, b[j]) { pair(x, b[j], clip, out) }
+    }
+}
+
+/// La plus longue suite croissante : vrai pour ce qui en est.
+fn rising(l: &[usize]) -> Vec<bool> {
+    let (mut ends, mut before): (Vec<usize>, Vec<Option<usize>>) = (Vec::new(), Vec::with_capacity(l.len()));
+    for (i, v) in l.iter().enumerate() {
+        let at = ends.partition_point(|e| l[*e] < *v);
+        before.push(at.checked_sub(1).map(|p| ends[p]));
+        if at == ends.len() { ends.push(i) } else { ends[at] = i }
+    }
+    let mut kept = vec![false; l.len()];
+    let mut i = ends.last().copied();
+    while let Some(k) = i { kept[k] = true; i = before[k] }
+    kept
 }
 
 /// Ce qui change d'un geste à celui qui a pris sa place.
