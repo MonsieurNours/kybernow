@@ -39,6 +39,13 @@ pub struct Cuts {
     turn: tokio::sync::Mutex<()>,
 }
 
+#[cfg(test)]
+impl Cuts {
+    pub fn closes(&self, name: &str) -> bool {
+        self.names.lock().unwrap().contains_key(name)
+    }
+}
+
 #[derive(Clone)]
 struct Cut {
     number: u64,
@@ -263,6 +270,25 @@ async fn session(s: &AppState, user: &str, why: Why) {
     if let Some(name) = named {
         order(s, &name, REFUSED, false);
     }
+}
+
+/// Ce qu'un appareil recevait sous ce nom à lui (`kn-near-…`) est fini : Kyber
+/// le ferme, et son dernier jeton ne le rouvre pas. Redit tant qu'il le faut.
+pub fn name(s: &AppState, name: &str) {
+    order(s, name, REFUSED, false);
+}
+
+/// Suspendu : fermé dans Kyber comme à sa fin, et refusé, mais son écran reste
+/// en place. [`resume`] le rouvre.
+pub fn pause(s: &AppState, name: &str) {
+    order(s, name, REFUSED, false);
+}
+
+/// Il peut revenir tout de suite. Faux : Kyber n'a pas levé son refus.
+pub async fn resume(s: &AppState, name: &str) -> bool {
+    let _turn = s.cuts.turn.lock().await;
+    s.cuts.names.lock().unwrap().remove(name);
+    rights::cut_in_kyber(s, name, 0).await
 }
 
 /// Coupe ce nom dans Kyber, et l'y refuse pendant ce temps. Un refus plus long

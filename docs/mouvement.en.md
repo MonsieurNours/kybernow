@@ -123,6 +123,8 @@ Two values, from 0 to 1: `feu` (the beam crosses the cut) and `ouv` (the halves 
 
 The steps, their marks and the glow: [plongee.en.md](plongee.en.md), “The steps”. It is the only loop in the interface; it stops with the connection screen.
 
+**Coming in through an edge** ([ecran-en-plus.en.md](ecran-en-plus.en.md)). On a device that became an extra display, the block straddles the edge that touches the computer: the left one if it is placed on the right, and the other way round. `edge_place` gives its place: on the edge, halfway up, side `min(0.52 × width; 0.62 × height)`. The block goes there in 360 ms, `out` curve, while the beam lights up, then opens and closes there with this table's gestures. Reduced motion: in place at once, then the fade.
+
 The stele of a console follows the same steps, with its own durations: [plongee.en.md](plongee.en.md), “The stele of consoles”.
 
 ## Startup
