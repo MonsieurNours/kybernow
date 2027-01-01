@@ -16,7 +16,8 @@ enum TVVitrinePads {
         let usb = Ecran.games("controllers.usb")
         var pads = [TVPadFacts(id: 1, name: fr ? "DualSense de Camille" : "Camille’s DualSense", link: usb, battery: 82, player: 1),
                     TVPadFacts(id: 2, name: fr ? "Manette Xbox" : "Xbox controller", xbox: true, battery: 47, player: 2, buttons: TVPadFacts.common)]
-        let live: [UInt32: TVPadLive] = [1: .init(tilt: .zero), 2: .init()]
+        var live: [UInt32: TVPadLive] = [1: .init(tilt: .zero), 2: .init()]
+        let sticks = TVSticks()
         switch id {
         case "liste", "xbox", "essai": break
         case "quatre":
@@ -24,10 +25,25 @@ enum TVVitrinePads {
                      TVPadFacts(id: 4, name: fr ? "Manette 8BitDo" : "8BitDo controller", xbox: true, battery: 64, rumbles: false, player: 4),
                      TVPadFacts(id: 5, name: Ecran.games("controllers.switchProController"), xbox: true, player: 0)]
         case "aucune": pads = []
+        case "derive", "mesure", "muet", "tenu", "corrige", "grandi", "sain", "usee": stick(id, sticks); live[1]?.left = sticks.raw.left
         default: return nil
         }
-        return AnyView(TVPadsPage(pads: pads, motion: TVPadsMotion(live), tilts: id != "xbox", chosen: id == "xbox" ? 2 : 1, trying: id == "essai", hdr: {}, pick: { _ in }, start: {}, buzz: {}, close: { false })
+        return AnyView(TVPadsPage(pads: pads, motion: TVPadsMotion(live), tilts: id != "xbox", chosen: id == "xbox" ? 2 : 1, trying: id == "essai", hdr: {}, sticks: sticks, pick: { _ in }, start: {}, buzz: {}, close: { false })
             .knTheme(.spectre, alwaysDark: true))
+    }
+
+    @MainActor private static func stick(_ id: String, _ s: TVSticks) {
+        func rest(_ x: Double, _ y: Double) { s.raw = .init(left: CGPoint(x: x, y: y), right: .zero); s.sent = s.raw.left }
+        rest(0.14, 0.075)
+        switch id {
+        case "derive": s.drifts = .left
+        case "mesure": (s.step, s.done) = (.measure, 0.62)
+        case "muet": rest(0, 0); (s.step, s.muted) = (.measure, true)
+        case "tenu": rest(0.3, -0.22); (s.step, s.held) = (.measure, true)
+        case "corrige", "grandi": (s.step, s.grew, s.sent) = (.adjust, id == "grandi", .zero); s.zones[.left] = id == "grandi" ? 22 : 18
+        case "sain": rest(0.01, -0.01); (s.step, s.choice) = (.adjust, true)
+        default: rest(0.47, 0.16); (s.step, s.worn) = (.adjust, true)
+        }
     }
 
     @MainActor private static func calibration(_ id: String) -> (some View)? {

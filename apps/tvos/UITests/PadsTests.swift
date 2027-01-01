@@ -81,4 +81,56 @@ final class PadsTests: XCTestCase {
         press(.select)
         XCTAssertTrue(app.buttons["Raccourcis"].waitForExistence(timeout: 4), "les réglages de l'app reviennent")
     }
+
+    /// Un stick qui bouge tout seul : montré, mesuré, corrigé, réglé, puis remis comme avant.
+    func testStickIsMeasuredAndFixed() {
+        let app = launch(["-screen", "gamepads", "-demoStick", "16"])
+        XCTAssertTrue(app.buttons["Corriger ce stick"].waitForExistence(timeout: 8))
+        sleep(1)
+        press(.right)
+        at(app, "Corriger ce stick", "à droite de la liste")
+        press(.select)
+        XCTAssertTrue(app.buttons["Refaire la mesure"].waitForExistence(timeout: 8), "deux secondes, et le cercle est posé")
+        sleep(1)
+        at(app, "Terminé", "après la mesure")
+        press(.up)
+        at(app, "Taille du cercle", "la barre, au-dessus")
+        let before = focused(app).value as? String ?? ""
+        press(.right, 2)
+        at(app, "Taille du cercle", "droite règle sans quitter la barre")
+        XCTAssertNotEqual(focused(app).value as? String, before)
+        press(.down)
+        press(.right, 2)
+        at(app, "Remettre comme avant", "le dernier bouton")
+        press(.select)
+        sleep(1)
+        XCTAssertTrue(app.buttons["Régler les sticks"].exists, "retour à la liste")
+        XCTAssertTrue(focused(app).exists, "le focus n'est pas perdu")
+        press(.menu)
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 4))
+    }
+
+    /// L'app quittée pendant une mesure, le stick penché : plus rien n'arrive, et aucun cercle ne se pose.
+    func testLeavingTheAppMeasuresNothing() {
+        let app = launch(["-screen", "gamepads", "-demoStick", "30"])
+        XCTAssertTrue(app.buttons["Corriger ce stick"].waitForExistence(timeout: 8))
+        sleep(1)
+        press(.right)
+        at(app, "Corriger ce stick", "à droite de la liste")
+        remote.press(.select)
+        remote.press(.home)
+        sleep(3)
+        app.activate()
+        sleep(4)
+        XCTAssertFalse(app.buttons["Refaire la mesure"].exists, "aucun cercle posé")
+        XCTAssertTrue(app.staticTexts["Bougez le stick, puis lâchez-le"].exists, "la page attend que la manette parle")
+        press(.menu)
+        sleep(1)
+        at(app, "Essayer toutes les touches", "Retour annule la mesure")
+        press(.left)
+        for _ in 0 ..< 4 where focused(app).label != "Régler les sticks" { press(.down) }
+        press(.select)
+        sleep(1)
+        XCTAssertTrue(app.buttons["Mesurer quand même"].exists, "rien n'est réglé")
+    }
 }

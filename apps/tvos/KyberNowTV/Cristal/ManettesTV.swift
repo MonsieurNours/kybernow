@@ -36,6 +36,8 @@ struct TVPadsPage: View {
     var seen: Set<String> = []
     var hdr: (() -> Void)?
     var shake = 0
+    /// Un stick qui bouge tout seul : le montrer, le mesurer, le corriger.
+    let sticks: TVSticks
     let pick: (UInt32) -> Void
     let start: () -> Void
     let buzz: () -> Void
@@ -45,29 +47,41 @@ struct TVPadsPage: View {
     @State private var gone = false
     /// Revenu d'un essai : c'est là que le focus attend.
     @State private var tried = false
+    @State private var back = "essai"
     @FocusState private var focus: String?
     @State private var tv = TVFocus()
     @Environment(\.kn) private var kn
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var pad: TVPadFacts? { pads.first { $0.id == chosen } ?? pads.first }
-    private var first: String { trying ? "essai-zone" : pads.isEmpty ? "vide" : tried ? "essai" : "pad-\(pad?.id ?? 0)" }
+    private var first: String { sticks.step != .list && pad != nil ? TVSticksPage.first(sticks) : trying ? "essai-zone" : pads.isEmpty ? "vide" : tried ? back : "pad-\(pad?.id ?? 0)" }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             kn.background
-            if trying, let pad { test(pad) } else if let pad { list(pad) } else { empty }
+            if sticks.step != .list, let pad { TVSticksPage(sticks: sticks, pad: pad, focus: $focus) } else if trying, let pad { test(pad) } else if let pad { list(pad) } else { empty }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
         .environment(\.tvFocus, tv)
         .defaultFocus($focus, first)
         .tvKeepsFocus($focus, gone ? nil : first)
-        .onChange(of: trying) { _, on in tv.settles(); tried = true; focus = on ? "essai-zone" : "essai" }
+        .onChange(of: trying) { _, on in tv.settles(); (tried, back) = (true, "essai"); focus = on ? "essai-zone" : "essai" }
+        // La vue change, parfois toute seule (la mesure finie) : un appui déjà parti ne choisit rien.
+        .onChange(of: sticks.step) { _, now in
+            tv.settles()
+            (tried, back) = (true, sticks.choice ? "sticks" : "essai")
+            focus = now == .list ? back : TVSticksPage.first(sticks)
+        }
+        .onChange(of: sticks.drifts) { old, now in
+            tv.settles()
+            // « Corriger ce stick » n'est plus là : le focus passe à son voisin.
+            if old != nil, now == nil, sticks.step == .list, focus == "corriger" || focus == nil { focus = "essai" }
+        }
         .onExitCommand { gone = close() }
         .onAppear {
             #if DEBUG
-            if TVVitrine.on { tv.shown = trying ? "" : pads.first.map { "pad-\($0.id)" } ?? "" }
+            if TVVitrine.on { tv.shown = sticks.step != .list ? TVSticksPage.first(sticks) : trying ? "" : pads.first.map { "pad-\($0.id)" } ?? "" }
             #endif
         }
         .accessibilityAddTraits(.isModal)
@@ -86,13 +100,19 @@ struct TVPadsPage: View {
                     }
                 }
                 if let w = pads.first(where: { $0.player == 0 }) { waiting(w) }
+                TVItem(title: Ecran.games("stickFix.adjustTheSticks"), id: "sticks", focus: $focus, look: .bar) { sticks.adjust() }.padding(.top, 18).padding(.leading, -24)
             }
             .frame(width: 640, alignment: .leading)
             // Chaque zone à sa taille : avec ses marges, celle de droite couvrirait celle de gauche.
             .focusSection()
             .padding(.leading, 90).padding(.top, 84)
 
-            VStack(spacing: 0) {
+            if let side = sticks.drifts {
+                TVStickDrift(sticks: sticks, side: side, pad: pad, motion: motion, focus: $focus, start: start, buzz: buzz)
+                    .focusSection()
+                    .defaultFocus($focus, "corriger", priority: .userInitiated)
+                    .padding(.leading, 800).padding(.top, 84)
+            } else { VStack(spacing: 0) {
                 TVPadAlive(motion: motion, pad: pad)
                     .frame(width: 940)
                     .modifier(TVShake(animatableData: CGFloat(shake)))
@@ -115,7 +135,7 @@ struct TVPadsPage: View {
             .frame(width: 1030, height: 920)
             .focusSection()
             .defaultFocus($focus, "essai", priority: .userInitiated)
-            .padding(.leading, 800).padding(.top, 84)
+            .padding(.leading, 800).padding(.top, 84) }
         }
     }
 
@@ -361,6 +381,7 @@ struct GamepadsView: View {
     @State private var seen: Set<String> = []
     @State private var held: Date?
     @State private var motion = TVPadsMotion()
+    @State private var sticks = TVSticks()
     @State private var tilts: Set<UInt32> = []
     @State private var shake = 0
     @State private var left: Date?
@@ -383,11 +404,15 @@ struct GamepadsView: View {
     var body: some View {
         let all = pads
         TVPadsPage(pads: all, motion: motion, tilts: pad.map { tilts.contains($0.id) } ?? false, chosen: pad?.id, trying: trying, seen: seen,
-                   hdr: inSession || onClose != nil || !app.screenHDR ? nil : { app.showCalibration(from: .gamepads) }, shake: shake,
+                   hdr: inSession || onClose != nil || !app.screenHDR ? nil : { app.showCalibration(from: .gamepads) }, shake: shake, sticks: sticks,
                    pick: { chosen = $0 }, start: start, buzz: buzz, close: back)
             .knTheme(.spectre, alwaysDark: true)
             .onAppear { bridge.monitoring = true }
-            .onDisappear { bridge.monitoring = false }
+            .onDisappear { bridge.monitoring = false; sticks.close() }
+            .onChange(of: pad?.id, initial: true) { _, id in sticks.proposes = !inSession && onClose == nil; sticks.open(id) }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in sticks.leaveApp() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in sticks.backToApp() }
+            .task { await listen() }
             .onReceive(bridge.$pads) { plugged = $0 }
             .onReceive(bridge.$live) { now in
                 motion.live = now.mapValues(TVPadLive.init)
@@ -415,8 +440,37 @@ struct GamepadsView: View {
         shake += 1
     }
 
+    /// À chaque image, même quand rien ne bouge : un stick immobile se mesure aussi.
+    private func listen() async {
+        #if DEBUG
+        let demo = demoStick
+        #endif
+        while !Task.isCancelled {
+            if !trying, let id = pad?.id {
+                #if DEBUG
+                if let demo { sticks.tick(demo()) } else if let l = bridge.live[id], l.heard { sticks.tick(l.raw) }
+                #else
+                if let l = bridge.live[id], l.heard { sticks.tick(l.raw) }
+                #endif
+            }
+            do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
+        }
+    }
+
+    #if DEBUG
+    /// Démonstration : `-demoStick 16`, le stick gauche au repos à 16 % du centre, sur une manette sans réglage gardé.
+    private var demoStick: (() -> PadSticks.Raw)? {
+        guard app.store.demo, let n = UserDefaults.standard.string(forKey: "demoStick").flatMap(Double.init) else { return nil }
+        for p in pads { PadSticks.demo(p.id, name: p.name) }
+        let start = Date()
+        // Arrivé d'un coup, comme ramené par son ressort, puis immobile.
+        return { PadSticks.Raw(left: Date().timeIntervalSince(start) < 0.4 ? CGPoint(x: 0.9, y: 0) : CGPoint(x: n / 100, y: 0), right: .zero) }
+    }
+    #endif
+
     /// Retour. À l'essai, Rond arrive aussi par là : seule la télécommande en sort d'un appui.
     private func back() -> Bool {
+        if sticks.step != .list { sticks.finish(); return false }
         if trying {
             if bridge.live.values.contains(where: { $0.pressed.contains("b") }) { return false }
             finish()

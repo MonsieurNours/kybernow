@@ -36,6 +36,8 @@ extension TVPadLive {
 struct TVPadDrawing: View {
     var live = TVPadLive()
     let xbox: Bool
+    /// Ce stick bouge tout seul.
+    var drifts: PadSticks.Side?
     /// Déjà essayées.
     var seen: Set<String> = []
     /// La fin du chemin de chaque stick, de -1 à 1.
@@ -109,23 +111,23 @@ struct TVPadDrawing: View {
             c.stroke(sign, with: .color(ink), lineWidth: 3.4)
         }
         let left = xbox ? CGPoint(x: 235, y: 240) : CGPoint(x: 372, y: 384)
-        stick(&c, left, live.left, "leftStick", trails[0], on)
-        stick(&c, CGPoint(x: 628, y: 384), live.right, "rightStick", trails[1], on)
+        stick(&c, left, live.left, "leftStick", trails[0], on, drifts == .left)
+        stick(&c, CGPoint(x: 628, y: 384), live.right, "rightStick", trails[1], on, drifts == .right)
     }
 
-    private func stick(_ c: inout GraphicsContext, _ o: CGPoint, _ v: CGPoint, _ id: String, _ trail: [CGPoint], _ on: (String) -> Bool) {
+    private func stick(_ c: inout GraphicsContext, _ o: CGPoint, _ v: CGPoint, _ id: String, _ trail: [CGPoint], _ on: (String) -> Bool, _ warns: Bool) {
         // Le haut d'un stick est positif pour la manette, négatif à l'écran.
         let x = v.x * 30, y = -v.y * 30, moves = hypot(x, y) > 2.4
         c.fill(circle(o.x, o.y, 62), with: .color(kn.band))
-        c.stroke(circle(o.x, o.y, 62), with: .color(seen.contains(id) ? kn.ok : kn.muted), lineWidth: seen.contains(id) ? 4 : 2)
-        if moves, trail.count > 1 {
+        c.stroke(circle(o.x, o.y, 62), with: .color(warns ? kn.warn : seen.contains(id) ? kn.ok : kn.muted), lineWidth: seen.contains(id) ? 4 : 2)
+        if moves, !warns, trail.count > 1 {
             var p = Path()
             p.addLines(trail.map { CGPoint(x: o.x + $0.x * 58, y: o.y - $0.y * 58) })
             c.stroke(p, with: .color(kn.accent.opacity(0.75)), style: StrokeStyle(lineWidth: 3, lineJoin: .round))
         }
         let top = circle(o.x + x, o.y + y, 42)
         c.fill(top, with: .color(on(id) ? kn.fill : kn.relief))
-        c.stroke(top, with: .color(on(id) ? kn.fill : moves ? kn.accent : kn.muted), lineWidth: moves ? 4 : 2.5)
+        c.stroke(top, with: .color(warns ? kn.warn : on(id) ? kn.fill : moves ? kn.accent : kn.muted), lineWidth: moves ? 4 : 2.5)
         c.stroke(circle(o.x + x, o.y + y, 27), with: .color(kn.muted), lineWidth: 1.5)
     }
 }
