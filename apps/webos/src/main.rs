@@ -54,4 +54,10 @@ fn main() {
 }
 
 /// Identifiant de l'app sur webOS (appinfo.json).
-pub const APP_ID: &str = "fr.leslignesclaires.kybernow";
+pub const APP_ID: &str = match option_env!("KYBERNOW_APP_ID") {
+    // L'app d'essai (`scripts/build.sh --essai`), à côté de la vraie.
+    Some(id) => id,
+    None => "fr.leslignesclaires.kybernow",
+};
+/// Le dossier de ses réglages : l'app d'essai a le sien et ne lit pas celui de la vraie.
+pub const FOLDER: &str = if option_env!("KYBERNOW_APP_ID").is_some() { "kybernow-essai" } else { "kybernow" };
