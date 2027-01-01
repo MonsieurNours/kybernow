@@ -54,11 +54,14 @@ public struct HostInfo: Sendable, Equatable {
     public let pyrowave: PyroWaveOffer?
     /// Ce que cet appareil peut faire sur l'ordinateur (docs/droits.md).
     public let rights: ComputerRights
+    /// Connexion directe hors de chez soi (`direct` de l'info) ; nil avec une Station d'avant.
+    public let direct: DirectOffer?
 
     public init(hostname: String? = nil, gpu: String? = nil, av1: Bool = false, virtualDisplay: Bool = true, speakers: Bool = true,
                 os: String? = nil, adminVersion: String? = nil, station: StationInfo? = nil, wake: [WakeTarget] = [], ownDevice: Bool = false, maxScreens: Int = 1,
                 share: ShareAvailability = .available, relay: RelayInfo? = nil, lend: LendInfo? = nil, hdr: HDROffer = .none, gamepadsAvailable: Bool = true,
-                pyrowave: PyroWaveOffer? = nil, rights: ComputerRights = .init()) {
+                pyrowave: PyroWaveOffer? = nil, rights: ComputerRights = .init(), direct: DirectOffer? = nil) {
+        self.direct = direct
         self.hostname = hostname
         self.gpu = gpu
         self.av1 = av1
@@ -621,7 +624,8 @@ public final class ConsoleClient: @unchecked Sendable {
             hdr: HDROffer(json: json["hdr"]),
             gamepadsAvailable: gamepads,
             pyrowave: PyroWaveOffer.parse(json["pyrowave"]),
-            rights: rights
+            rights: rights,
+            direct: DirectOffer(json: json["direct"])
         )
     }
 

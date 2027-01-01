@@ -188,15 +188,22 @@ impl Ends for Shared {
         }
     }
 
-    fn deliver(&self, key: u32, payload: Bytes) {
+    fn deliver(&self, key: u32, payload: Bytes) -> bool {
         if self.too_big(payload.len()) {
-            return;
+            return true;
         }
         let flows = self.flows.lock().unwrap();
-        // Par le direct, seulement les flux à qui la Station le permet.
-        if let Some(tx) = flows.by_key.get(&key).filter(|e| e.direct.load(Ordering::Relaxed)).and_then(|e| e.to_local.as_ref()) {
+        let Some(e) = flows.by_key.get(&key) else { return true };
+        if !e.direct.load(Ordering::Relaxed) {
+            // Pas permis, et la Station a répondu : un relais qui ne passe pas `direct` laisse
+            // les deux bouts en désaccord. Sans réponse encore (elle vient par le relais), rien
+            // à dire. Un flux déjà permis, lui, continue pendant que le relais redémarre.
+            return !matches!(*e.state.borrow(), FlowState::Ready);
+        }
+        if let Some(tx) = &e.to_local {
             let _ = tx.try_send(payload);
         }
+        true
     }
 }
 
@@ -543,7 +550,12 @@ impl Tunnel {
 
     /// Les adresses de cet appareil, à donner à la Station (`POST
     /// /api/stream/direct`, par `admin_tls`). Aucune : [`DirectError::NoAddress`].
+    /// Aucun flux n'y a droit (pas encore ouvert, ou un relais qui ne passe pas
+    /// ce que dit la Station) : [`DirectError::Refused`], et rien ne se donne.
     pub async fn direct_ask(&self) -> Result<Ask, DirectError> {
+        if !self.direct_serves() {
+            return Err(DirectError::Refused);
+        }
         let shared = self.shared();
         let live = shared.current().ok_or(DirectError::Closed)?;
         let port = live.port.clone().ok_or(DirectError::NoAddress)?;
@@ -558,6 +570,19 @@ impl Tunnel {
         let v6 = own_v6(&shared.cfg.net, &shared.v6, &shared.searches, port.v6);
         let addresses: Vec<SocketAddr> = seen.into_iter().chain(v6).filter_map(public).take(MAX_ADDRESSES).collect();
         if addresses.is_empty() { Err(DirectError::NoAddress) } else { Ok(Ask { v: VERSION, addresses }) }
+    }
+
+    /// Un flux au moins a-t-il droit au direct ? Sinon, rien n'y passerait.
+    fn direct_serves(&self) -> bool {
+        self.shared().flows.lock().unwrap().by_key.values().any(|e| e.direct.load(Ordering::Relaxed))
+    }
+
+    /// Essais : comme si le relais n'avait pas passé `direct`.
+    #[cfg(feature = "test-net")]
+    pub fn forget_direct_rights(&self) {
+        for e in self.shared().flows.lock().unwrap().by_key.values() {
+            e.direct.store(false, Ordering::Relaxed);
+        }
     }
 
     /// Cherche la Station avec son offre, prouve le direct, et n'y passe que
@@ -587,6 +612,9 @@ impl Tunnel {
             }))
         };
         let measured = side.prove(kbps).await?;
+        if !self.direct_serves() {
+            return Err(DirectError::Refused);
+        }
         // La place d'abord : dès la marque, plus rien ne part par le relais.
         *shared.direct.lock().unwrap() = Some(side.clone());
         if let Err(e) = side.engage(&measured).await {
@@ -616,6 +644,11 @@ impl Tunnel {
         if let Some(side) = side {
             side.leave(Ended::Asked).await;
         }
+    }
+
+    /// Ferme le canal tout de suite (session finie, recherche abandonnée).
+    pub fn direct_cut(&self) {
+        self.shared().end_direct();
     }
 
     /// Par où part ce que l'app envoie ; `None` : pas de canal direct.
