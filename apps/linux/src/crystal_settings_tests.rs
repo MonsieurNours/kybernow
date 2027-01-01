@@ -42,7 +42,7 @@ fn page(layout: Layout) -> Test {
     t.app.store.hosts[0].pyrowave = true;
     t.app.store.hosts[0].wake = vec![crate::model::WakeCard { mac: "00:11:22:33:44:55".into(), armed: Some(true), ..Default::default() }];
     let live = t.app.live.get_mut("a").unwrap();
-    live.rights = Some(crate::computer::Rights { kind: "open".into(), text: String::new(), restart: true, update: true });
+    live.rights = Some(crate::computer::Rights { kind: "open".into(), text: String::new(), restart: true, update: true, direct: None });
     live.station = Some(StationLive { version: "0.90.0".into(), supported: true, ..Default::default() });
     t.app.desks.entry("a".into()).or_default().take(Reply::Read { turn: 0, all: everything(), parts: parts() });
     t
@@ -267,7 +267,7 @@ fn une_rubrique_que_la_station_ne_donne_pas_n_est_pas_la() {
 #[test]
 fn les_reglages_fermes_disent_pourquoi() {
     let mut t = page(Layout::Desktop);
-    t.app.live.get_mut("a").unwrap().rights = Some(crate::computer::Rights { kind: "not_trusted".into(), text: "Pas de confiance.".into(), restart: false, update: false });
+    t.app.live.get_mut("a").unwrap().rights = Some(crate::computer::Rights { kind: "not_trusted".into(), text: "Pas de confiance.".into(), restart: false, update: false, direct: None });
     t.app.open_settings(false, Screen::Home);
     t.app.settings_page = "veille";
     let acts = t.run(900.0);
@@ -554,7 +554,7 @@ fn hors_de_chez_soi() {
     (live.online, live.rights) = (Online::Away, None);
     t.app.open_settings(false, Screen::Home);
     assert!(t.run(300.0).iter().any(|a| matches!(a, Action::Computer { ask: Ask::Read { .. }, .. })));
-    replied(&mut t.app, "a", Reply::Rights(crate::computer::Rights { kind: "not_trusted".into(), text: "Pas de confiance.".into(), restart: false, update: false }));
+    replied(&mut t.app, "a", Reply::Rights(crate::computer::Rights { kind: "not_trusted".into(), text: "Pas de confiance.".into(), restart: false, update: false, direct: None }));
     assert!(t.run(300.0).is_empty(), "fermés, ils ne se relisent pas");
     let c = computer(&t.app, &t.app.store.hosts[0]);
     assert!(!c.trusted && c.path == Path::Relay);
@@ -642,7 +642,7 @@ fn redemarrer_la_station_dit_pourquoi_non() {
         t.text()
     };
     let live = |a: &mut App, f: &dyn Fn(&mut crate::app::HostLive)| f(a.live.get_mut("a").unwrap());
-    assert!(help(&|a| live(a, &|l| l.rights = Some(crate::computer::Rights { kind: "open".into(), text: String::new(), restart: false, update: true }))).contains("n’a pas le droit de la redémarrer"));
+    assert!(help(&|a| live(a, &|l| l.rights = Some(crate::computer::Rights { kind: "open".into(), text: String::new(), restart: false, update: true, direct: None }))).contains("n’a pas le droit de la redémarrer"));
     assert!(help(&|a| live(a, &|l| l.online = Online::Away)).contains(crate::app::station_via_relay_text()));
     let t = help(&|a| live(a, &|l| l.online = Online::Offline));
     assert!(t.contains("L’ordinateur est éteint ou en veille."), "{t}");

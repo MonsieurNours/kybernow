@@ -643,6 +643,7 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
     let away = !matches!(live.map(|l| l.online), Some(Online::Online | Online::Away));
     let l = Lines([S::Profile, S::Picture, S::Sound, S::Controls, S::Network].into_iter().flat_map(|s| app.rows(s)).collect());
     let me = Scope::Device;
+    let direct = direct_allowed(app, h);
     let mut sections = vec![
         part("image", "image", me, image_rows(app, h, &l, &p, console)),
         part("son", "sound", me, vec![l.line(Setting::Audio, "voies"), l.plain(Setting::Mic, "micro"), l.line(Setting::Camera, "camera")]),
@@ -658,6 +659,8 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         ]),
         part("connexion", "route", me, vec![
             (!console).then(|| Row::new("chemin")),
+            // Absente face à une Station d'avant ; grisée, avec la raison, si Admin ne l'autorise pas.
+            direct.map(|ok| Row::switch("directe", h.settings.direct && ok)),
             (!console && h.relay.is_some()).then(|| Row::new("invrelais")),
             l.plain(Setting::Reconnect, "reconnexion"),
 // Au bureau, une session mesurée a sa règle ; ailleurs, ou sans mesure, elle se lit.
@@ -707,7 +710,7 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         picture: p,
         path: if app.station_via_relay(&h.id) { Path::Relay } else { Path::Local },
         relay: h.relay.as_ref().map_or(String::new(), |r| crate::model::relay_label(&r.server)),
-        direct_allowed: false,
+        direct_allowed: direct == Some(true) || direct_grant(app, h),
         last: h.last.as_ref().filter(|x| x.median > 0.0).map(|x| Last { when: format!("{}, {}", kybernow_ui::time::relative_day(x.at), lasted(x.seconds)), median: x.median as f32, p95: x.p95.max(x.median) as f32, steps: [0.0; 6] }),
         pad_driver: false,
         neighbour: (!away && d.has("waking")).then(|| sleeper(app, h)).flatten().map(|x| rising(app, x, Some((h.id.clone(), h.name.clone())))),
@@ -796,6 +799,16 @@ pub fn poll(ui: &Ui, app: &mut App) -> Vec<Action> {
 
 // MARK: Ce que l'écran demande
 
+/// Admin permet-il la connexion directe (docs/connexion-directe.md) ? `None` : une Station d'avant, rien à montrer.
+fn direct_allowed(app: &App, h: &Host) -> Option<bool> {
+    let said = app.live.get(&h.id)?.rights.as_ref()?.direct?;
+    Some(said || app.desks.get(&h.id).is_some_and(|d| d.on("away.direct")))
+}
+/// Cet appareil peut-il l'autoriser lui-même ?
+fn direct_grant(app: &App, h: &Host) -> bool {
+    app.live.get(&h.id).and_then(|l| l.rights.as_ref()).is_some_and(|r| r.open()) && app.desks.get(&h.id).is_some_and(|d| d.on("away.remote_access"))
+}
+
 /// Bascule un réglage de l'app, s'il n'y est pas déjà.
 pub fn flip(app: &mut App, section: app::Section, s: Setting, want: bool) -> Vec<Action> {
     let now = app.rows(section).into_iter().find(|r| r.setting == s).and_then(|r| if let RowKind::Toggle(on) = r.kind { Some(on) } else { None });
@@ -877,6 +890,16 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         "cmd" => flip(app, S::Controls, Setting::CtrlCommand, on),
         "combo" => flip(app, S::Controls, Setting::Combo, on),
         "presse" => flip(app, S::Controls, Setting::Clipboard, on),
+        "directe" => {
+            let Some(h) = app.store.host(id) else { return Vec::new() };
+            let grant = on && direct_allowed(app, h) == Some(false) && direct_grant(app, h);
+            let Some(h) = app.store.host_mut(id) else { return Vec::new() };
+            h.settings.direct = on;
+            let mut acts = vec![Action::Save, Action::Direct(id.to_string(), on)];
+            // Un appareil de confiance l'autorise aussi dans Admin, du même geste.
+            if grant { acts.extend(station(app, "away", "direct", "away.direct", json!(true))) }
+            acts
+        }
         "reconnexion" => flip(app, S::Network, Setting::Reconnect, on),
         // La Station.
         "virtuel" => station(app, "screen", "trigger", "screen.trigger", json!(TRIGGERS[i.min(2)])),

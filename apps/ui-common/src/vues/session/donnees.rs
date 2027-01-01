@@ -386,8 +386,11 @@ pub struct Session {
     /// Hors de chez soi : le chemin se choisit.
     pub away: bool,
     pub direct: bool,
-    /// Ce réseau permet la connexion directe.
+    /// Ce réseau permet la connexion directe (vitrine).
     pub direct_works: bool,
+    /// La phrase du cœur sous l'interrupteur, et s'il sert ; `None` : la session n'en dit rien (sur le réseau, une
+    /// Station d'avant), il ne se montre pas.
+    pub direct_said: Option<(String, bool)>,
     pub console: Option<Console>,
     /// Le menu de session est un bouton flottant ; sa place, de 0 à 1 dans chaque sens.
     pub floating: bool,

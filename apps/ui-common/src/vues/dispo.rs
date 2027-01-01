@@ -47,13 +47,18 @@ pub fn show_all(on: bool) {
     VITRINE.set(on);
 }
 
+/// La vitrine : ce que seule une vraie session dirait s'y invente.
+pub fn showing() -> bool {
+    VITRINE.get()
+}
+
 pub fn has(f: Fonction) -> bool {
     if VITRINE.get() {
         return true;
     }
     match f {
         Fonction::Titres => true,
-        Fonction::ConnexionDirecte => false,
+        Fonction::ConnexionDirecte => true,
         Fonction::ManetteVue => false,
         Fonction::EcranEnPlus => false,
         Fonction::Continuer => false,

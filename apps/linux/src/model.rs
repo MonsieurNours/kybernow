@@ -133,6 +133,9 @@ pub struct HostSettings {
     /// L'ordinateur a déjà proposé la caméra : « Définition de la caméra » apparaît dans ses réglages.
     pub camera_seen: bool,
     pub reconnect: bool,
+    /// « Connexion directe hors de chez vous » (docs/connexion-directe.md), sur cet appareil : éteinte au départ, jamais
+    /// synchronisée.
+    pub direct: bool,
     /// Transport fiable même en profil Jeu (Wi-Fi chargé).
     pub reliable: bool,
     /// Sur batterie : 60 i/s et débit réduit au plus.
@@ -193,6 +196,7 @@ impl Default for HostSettings {
             camera_1080: false,
             camera_seen: false,
             reconnect: true,
+            direct: false,
             reliable: false,
             battery_light: true,
             virtual_display: true,

@@ -1531,6 +1531,9 @@ pub struct SessionUi {
     /// Le chemin de la session (`Platform::on_route`, au départ puis quand il change) ; `None` tant que le cœur
     /// n'a rien dit : direct.
     pub route: Option<RouteUi>,
+    /// La connexion directe hors de chez soi (`Platform::on_direct`) : la phrase du cœur, et si l'interrupteur sert ;
+    /// `None` : rien à en montrer.
+    pub direct: Option<(String, bool)>,
     /// Prêt de l'ordinateur, session d'hôte : la vue du prêt (`Platform::on_lend`, et les réponses d'Admin : code,
     /// demandes), le panneau « Prêter l'ordinateur… » montré (à la manette ; au bureau, le menu `BarMenu::Lend`), une
     /// demande à Admin en cours, ce qu'Admin a refusé, la durée (indice dans `LEND_DURATIONS`) et le compte Steam
@@ -1768,6 +1771,7 @@ impl SessionUi {
             share_closed: None,
             guest: None,
             route: None,
+            direct: None,
             lend: None,
             lend_panel: false,
             lend_busy: false,
@@ -2766,6 +2770,8 @@ pub enum Action {
     Shortcut(SessionId, Vec<u16>),
     /// « Ctrl agit comme ⌘ » changé pour cet ordinateur : ses sessions le prennent tout de suite.
     ControlAsCommand(String, bool),
+    /// « Connexion directe » changée pour cet ordinateur : ses sessions la prennent tout de suite, sans arrêter l'image.
+    Direct(String, bool),
     SetProfile(SessionId, Profile),
     /// L'interrupteur « HDR » de la barre ou du menu de session (`Session::set_hdr`).
     SetHdr(SessionId, bool),

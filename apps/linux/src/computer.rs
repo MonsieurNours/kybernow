@@ -16,6 +16,8 @@ pub struct Rights {
     pub text: String,
     pub restart: bool,
     pub update: bool,
+    /// La connexion directe hors de chez soi : permise par Admin ou non ; `None` : une Station d'avant.
+    pub direct: Option<bool>,
 }
 
 impl Rights {

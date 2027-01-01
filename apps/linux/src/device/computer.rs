@@ -19,7 +19,7 @@ use crate::model::Host;
 /// Ce que cet appareil peut régler, d'après la réponse de la Station.
 pub fn rights(info: &Info) -> Rights {
     let a = info.settings_access();
-    Rights { kind: a.kind().into(), text: a.text(lang()), restart: info.can_restart(), update: info.can_update() }
+    Rights { kind: a.kind().into(), text: a.text(lang()), restart: info.can_restart(), update: info.can_update(), direct: info.direct.as_ref().map(|d| d.allowed() != kybernow_core::direct::Allowed::Off) }
 }
 
 /// `away` : l'ordinateur n'est joignable que par le relais.
