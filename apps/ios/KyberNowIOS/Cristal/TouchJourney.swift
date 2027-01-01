@@ -202,6 +202,8 @@ private struct TouchCompare: View {
                 mine(-14).fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: 10 * u) { admin }.accessibilityHidden(true)
             }
+            // Comme sur la maquette, l'aperçu dépasse un peu la colonne, sans l'élargir.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
     }
 

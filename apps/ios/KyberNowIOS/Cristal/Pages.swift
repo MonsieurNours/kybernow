@@ -134,6 +134,7 @@ struct ScrollHint: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollIndicators(on ? .visible : .hidden)
+            .scrollClipDisabled(!on)
             .scrollIndicatorsFlash(trigger: on)
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.containerSize.height - $0.contentOffset.y > 4 } action: { _, m in more = m }
             .mask {
@@ -141,6 +142,8 @@ struct ScrollHint: ViewModifier {
                     Color.black
                     LinearGradient(colors: [.black, .black.opacity(on && more ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 30 * u)
                 }
+                // Rien n'est coupé sur les côtés.
+                .padding(.horizontal, -40 * u)
             }
     }
 }
