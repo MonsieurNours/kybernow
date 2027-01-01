@@ -130,7 +130,7 @@
             <h2 id="t-{r.id}">{a('addDevice.isAskingForAccess', { appareil: r.name })}</h2>
             <p class="kn-second a-de">{requestLine(r, session.now)}</p>
             <CodeTiles code="{r.code.slice(0, 3)} {r.code.slice(3)}" />
-            <p class="kn-second">{a('request.help')}</p>
+            <p class="kn-second same">{a('request.help')}</p>
             <div class="act"><Button kind="primary" disabled={busy} onclick={() => match(r)}>{a('addDevice.theCodesMatch')}</Button><Button disabled={busy} onclick={() => notMine(r)}>{a('addDevice.thisIsntMyDevice')}</Button></div>
           </section>
         {:else}
@@ -224,3 +224,9 @@
     <p class="w-autre"><b>{a('addDevice.isItForSomebodyElse')}</b><Button kind="bare" size="small" icon="lend" href={href('acces/pret')}>{a('addDevice.lendTheComputerToA')}</Button><Button kind="bare" size="small" icon="teams" href={href('acces/compte')}>{a('addDevice.shareItWithAKybernow')}</Button></p>
   {/if}
 </div>
+
+<style>
+  .same {
+    margin-bottom: 14px;
+  }
+</style>

@@ -6,8 +6,18 @@
   const old = $derived(app.status?.pair_old_apps ?? [])
 </script>
 
-<div role="status">
+<div class="old" role="status">
   {#each old as o (o.id)}
     <p class="w-note"><b>{t('cristal.add.oldApp', { appareil: o.name })}</b><br />{t('cristal.add.oldAppText')}</p>
   {/each}
 </div>
+
+<style>
+  .old:has(p) {
+    display: grid;
+    gap: 14px;
+  }
+  :global(.a-zone) > .old:has(p) {
+    margin-top: 14px;
+  }
+</style>
