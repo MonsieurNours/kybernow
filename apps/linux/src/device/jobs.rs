@@ -1011,6 +1011,24 @@ pub fn friend_add(address: String, port: u16, fingerprint: String, relay: Option
         .ok();
 }
 
+/// Le prêt d'un ordinateur qui vient de se réveiller, relu avant d'y ouvrir un titre. Une Station sans prêt répond par un
+/// refus : il n'est donc pas prêté.
+pub fn reread(host: Host, away: bool, tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let c = if away { super::accounts::admin(&host, true) } else { super::accounts::console_of(&host) };
+        let lent = match c.lend_state() {
+            Ok(v) => Ok(Some(lend_view(&v))),
+            Err(ConsoleError::Invalid(_)) => Ok(None),
+            Err(ConsoleError::Http { status, .. }) if !(502..=504).contains(&status) => Ok(None),
+            Err(e) => {
+                log::info!("{} : pas relu avant d'ouvrir un titre ({e})", host.name);
+                Err(())
+            }
+        };
+        let _ = tx.send(Event::Reread { id: host.id, lent });
+    });
+}
+
 /// La vue du prêt pour l'interface (`LendView` du cœur).
 pub fn lend_view(v: &lend::LendView) -> LendHostView {
     use crate::app::{LendCodeUi, LendHostState, LendNoticeKind, LendRequestUi};

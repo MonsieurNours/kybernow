@@ -59,6 +59,8 @@ pub enum Event {
     Polled { id: String, polled: Polled },
     /// Les titres d'un ordinateur ont changé (docs/titres.md).
     Titles { id: String },
+    /// Le prêt d'un ordinateur réveillé, relu (`Err` : il ne répond pas).
+    Reread { id: String, lent: Result<Option<crate::app::LendHostView>, ()> },
     /// Où en est l'ouverture du titre choisi, dans une phrase.
     Title(String),
     /// « Réveiller l'ordinateur » : les textes de l'attente et de l'ordinateur qui ne revient pas, ou pourquoi rien
@@ -1159,6 +1161,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::Station { id, op, result } => app.station_answer(&id, op, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
         Event::StationAway { id, found } => offer::looked(app, &id, found),
+        Event::Reread { id, lent } => app.lend_reread(&id, lent),
         Event::Titles { id } => titles::show(app, &id),
         Event::Title(text) => app.toast(text),
         Event::Preview { id, jpeg, image } => {
@@ -1819,6 +1822,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         }
         Action::BorrowCancel => jobs::borrow_cancel(),
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
+        Action::Reread(id) => {
+            let away = app.live.get(&id).is_some_and(|l| l.online == Online::Away);
+            if let Some(h) = app.store.host(&id).cloned() { jobs::reread(h, away, tx.clone()) }
+        }
         Action::LoanCheck(id) => {
             if let Some(b) = app.store.borrowed(&id).cloned() && let Some(password) = app.lend_password(&b) {
                 jobs::loan_check(b, password, tx.clone());
