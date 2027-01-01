@@ -742,6 +742,7 @@ private struct AddressPane: View {
                 }
             }
         }
+        .onDisappear { turn.leave() }
     }
 
     /// Une console et une Station cherchées à cette adresse : une console qui

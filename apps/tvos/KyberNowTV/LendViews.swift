@@ -260,6 +260,7 @@ struct FriendAccountForm: View {
                     .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
             }
         }
+        .onDisappear { turn.leave() }
         .onAppear {
             if let invite { login = invite.login }
             if let computer { remember = computer.rememberPassword }

@@ -390,7 +390,7 @@ struct ConsolePairView: View {
             #endif
             start()
         }
-        .onDisappear { handoff.stop() }
+        .onDisappear { handoff.stop(); turn.leave() }
         // Des comptes arrivent d'un autre appareil pendant l'étape Compte : la suite.
         .onChange(of: playstation.accounts.count) { _, _ in
             guard step == .account, !byHand, handoff.received != nil else { return }
@@ -540,11 +540,12 @@ struct ConsolePairView: View {
         Task {
             let result = await Task.detached { PlayStation.regist(address: found.address, target: found.target, account: id, pin: pin) }.value
             busy = false
-            // Page quittée pendant l'association : l'accueil ne change pas tout seul.
-            guard turn.current(mine) else { return }
             switch result {
             case let .success(registered):
+                // La console a accepté : l'association reste, même si la page a été quittée.
                 let console = playstation.paired(found, registered: registered, account: account.id)
+                // L'accueil, lui, ne change pas tout seul.
+                guard turn.current(mine) else { return }
                 app.selected = console.id
                 app.screen = .home
             case let .failure(e):
