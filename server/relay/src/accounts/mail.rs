@@ -225,9 +225,19 @@ pub enum Message<'a> {
     AdminOpened { by: &'a str, computer: &'a str, when: &'a str, manager: bool, link: &'a str },
 }
 
-/// Le code « 123 456 », plus facile à lire.
-pub fn spaced_code(code: &str) -> String {
+/// Le code « 123 456 », plus facile à lire : pour l'objet seulement. Dans l'e-mail, un double-clic
+/// doit prendre le code entier, donc jamais d'espace (voir [`code_html`]).
+fn spaced_code(code: &str) -> String {
     if code.len() == 6 { format!("{} {}", &code[..3], &code[3..]) } else { code.to_string() }
+}
+
+/// Le code en deux groupes que seul un écart sépare : copié ou affiché sans styles, c'est « 123456 ».
+fn code_html(code: &str) -> String {
+    if code.len() == 6 {
+        format!("<span>{}</span><span style=\"padding-left:.64em;\">{}</span>", esc(&code[..3]), esc(&code[3..]))
+    } else {
+        esc(code)
+    }
 }
 
 /// « 28 décembre 2026 à 14:32 (UTC) » : le relais ne connaît pas l'heure de la personne.
@@ -300,7 +310,7 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             subject: kw("relay.mail.verif.yourKybernowCode", &[("code", &spaced_code(code))]),
             heading: k("relay.mail.verif.verifyYourAddress"),
             text: k("relay.mail.verif.enterThisCodeInThe"),
-            code: Some(spaced_code(code)),
+            code: Some(code.to_string()),
             button: Some((k("relay.mail.verif.verifyMyAddress"), to(link))),
             note: k("relay.mail.verif.youDidntCreateAnAccount"),
             reason: k("relay.mail.verif.youAreReceivingThisEmail"),
@@ -586,7 +596,7 @@ fn html_of(site: &str, lang: Lang, hello: &str, body: &Body) -> String {
     if let Some(code) = &body.code {
         inner.push_str(&format!(
             "<table {table} width=\"100%\" style=\"margin:16px 0 0;\"><tr><td class=\"kn\" align=\"center\" style=\"padding:16px 0;background:{PAPER};border-radius:8px;font:600 34px/1 {MONO};letter-spacing:.04em;\">{}</td></tr></table>\n",
-            esc(code)
+            code_html(code)
         ));
     }
     if let Some((label, main, sub)) = &body.detail {
@@ -685,8 +695,12 @@ mod tests {
         let fr = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::Verify { code: "123456", link: "https://share.test/compte/verifier?jeton=x" });
         assert_eq!(fr.subject, "Votre code KyberNow\u{202F}: 123 456");
         assert!(fr.text.starts_with("Vérifiez votre adresse\n\nBonjour Ana,"));
-        assert!(fr.text.contains("    123 456\n") && fr.text.contains("Vérifier mon adresse\nhttps://share.test/compte/verifier?jeton=x"));
-        assert!(fr.html.contains(">123 456</td>") && fr.html.contains("href=\"https://share.test/compte/verifier?jeton=x\""));
+        assert!(fr.text.contains("    123456\n") && fr.text.contains("Vérifier mon adresse\nhttps://share.test/compte/verifier?jeton=x"));
+        // Le code d'un seul tenant : sans ses balises, il reste juste.
+        let code = fr.html.split("class=\"kn\"").nth(1).and_then(|r| r.split_once('>')).and_then(|(_, r)| r.split_once("</td>")).unwrap().0;
+        let bare: String = code.split('<').map(|part| part.split_once('>').map_or(part, |(_, text)| text)).collect();
+        assert_eq!(bare, "123456", "{code}");
+        assert!(code.contains("padding-left:") && fr.html.contains("href=\"https://share.test/compte/verifier?jeton=x\""));
         let en = compose(SITE, "a@exemple.org", "", Lang::En, Message::Reset { link: "https://share.test/x" });
         assert!(en.text.contains("\n\nHello,\n\n"), "{}", en.text);
         for m in all() {
