@@ -22,7 +22,7 @@ This document is the shared contract of Admin, the Rust core, every Link app and
 ### In the Link apps
 
 1. **“Join with a code”**, as for a share: type the six digits (or open the link, scan the QR code).
-2. The Station answers that it is an invitation: the app shows **“Add {computer}”**, with the **“Password”** field.
+2. The Station answers that it is an invitation: the app shows the four groups of its fingerprint, to compare with the person inviting, then **“Add {computer}”**, with the **“Password”** field.
 3. Right password: the computer appears on the home screen, like a paired computer; the app selects it and says “{computer} has been added.”. It then opens with “Connect”, on the network or through the relay.
 4. The same computer already on the home screen (same Admin fingerprint) is not added twice: it takes the new access.
 5. An invitation opens no session: it goes through even when an app already holds four sessions ([plusieurs-ordinateurs.en.md](plusieurs-ordinateurs.en.md)); the limit only applies to “Connect”.
@@ -34,7 +34,7 @@ The web client is served by the computer itself: an invitation code there only s
 - **The code alone gives nothing**: it finds the Station (on the network, or at the relay); only the password adds the device.
 - **Password**: twelve characters from `abcdefghjkmnpqrstuvwxyz23456789` (59 bits), drawn by Admin; kept as an Argon2 hash (`invites.json`, data folder restricted to SYSTEM and Administrators). Case, spaces and dashes do not matter: typed with a remote, it works the same.
 - **Attempts**: five wrong passwords from one address (a /64 in IPv6) within 10 minutes block it for 10 minutes; fifty in total block every invitation for 10 minutes (a line in the feed). 0.8 s wait after each wrong password.
-- **Trust**: with a typed code, the relay gives Admin's fingerprint, as for a share ([relais.en.md](relais.en.md), “Trust”); a lying relay could step in and read the password. The link and QR code carry the fingerprint from the Station: prefer them when you can pass them on.
+- **Trust**: Admin's fingerprint is compared before the password is sent, whatever the path (typed code, link or QR code, network or relay): the app shows four groups, which the person inviting reads in Admin, on the invitation ([link-ui.en.md](link-ui.en.md)). If they differ, everything stops. A computer already on the device, with the same fingerprint, is not compared again.
 - **Expiry**: at the end, the invitation is deleted along with the devices it added (Kyber accounts deleted, ongoing session ended).
 
 ## Admin

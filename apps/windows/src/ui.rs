@@ -5153,6 +5153,7 @@ pub fn run(args: Vec<String>) {
             lend::lend_cancel_code,
             lend::lend_answer,
             lend::lend_take_back,
+            invite::invite_look,
             invite::invite_redeem,
             account::account_list,
             account::account_sign_in,

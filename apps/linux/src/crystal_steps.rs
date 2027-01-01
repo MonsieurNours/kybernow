@@ -2,6 +2,7 @@
 //! bienvenue. Les pages sont celles de `kybernow_ui::vues::parcours` ; l'app garde ses étapes (`AddStep`, `JoinState`,
 //! `AccountFlow`, `WelcomeUi`) et ses actions.
 
+use kybernow_ui::i18n::tr;
 use kybernow_ui::share::ShareQuality;
 use kybernow_ui::textes::tx;
 use kybernow_ui::vues::Tint;
@@ -88,10 +89,17 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
             if !a.busy { f.error = a.message.clone().unwrap_or_default() }
             View::A5
         }
-        AddStep::Verify { .. } | AddStep::FriendVerify { .. } if a.differs => View::A7,
+        AddStep::Verify { .. } | AddStep::FriendVerify { .. } | AddStep::InviteVerify { .. } if a.differs => View::A7,
+        AddStep::InviteVerify { fingerprint } => {
+            f.name = if app.invitation.computer.trim().is_empty() { tr("l’ordinateur", "the computer").to_string() } else { app.invitation.computer.clone() };
+            (f.now, f.ask) = (groups(fingerprint), Some(String::new()));
+            View::A6
+        }
         AddStep::Verify { address, fingerprint, .. } | AddStep::FriendVerify { address, fingerprint, .. } => {
             f.name = app.found.iter().find(|x| x.address == *address).map_or_else(|| address.clone(), |x| x.name.clone());
-            f.now = kybernow_rules::fingerprint::short(fingerprint).split([' ', '-', ':']).filter(|g| !g.is_empty()).map(String::from).collect();
+            f.now = groups(fingerprint);
+            // L'ordinateur d'un ami : c'est lui qui lit les groupes.
+            if let AddStep::FriendVerify { .. } = a.step { f.ask = Some(app.friend.invite.as_ref().and_then(|i| i.name.clone()).unwrap_or_default()) }
             View::A6
         }
         AddStep::Added(id) => {
@@ -101,6 +109,10 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
         _ => return None,
     };
     Some((v, f))
+}
+
+fn groups(fingerprint: &str) -> Vec<String> {
+    kybernow_rules::fingerprint::short(fingerprint).split([' ', '-', ':']).filter(|g| !g.is_empty()).map(String::from).collect()
 }
 
 fn join(app: &App, mut f: Form) -> (View, Form) {
@@ -260,6 +272,7 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
             app.add.differs = true;
             // Ce n'est pas lui : le mot de passe tapé pour lui s'oublie.
             if let AddStep::FriendVerify { .. } = app.add.step { app.friend = Default::default() }
+            app.invitation.password.clear();
             Vec::new()
         }
         (Screen::Add, "va", "a8") => t(app, Target::VerifyOk),
