@@ -42,10 +42,7 @@ In the texts, `[TO COMPLETE]` awaits information, `[TO DECIDE]` a decision, `[TO
 
 **Retention**:
 
-- relay technical logs: maximum period in days (currently "a few days", rotated by size);
-- inactive device sessions; console session cookie;
 - inactive accounts (3 years proposed, after warning);
-- people added by email who never create an account (30 days proposed);
 - an organization's log lines after a member's account is deleted;
 - support messages, rights requests, breach record.
 

@@ -553,19 +553,33 @@ func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("N
                 }
             }
         }
-        var seen: [(Int, [String])] = []
-        for (i, clear) in [false, true].enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 1.2 * Double(i)) { veil.isClear = clear; use.clicks = 0; _ = names(); click() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 1.2 * Double(i)) { seen.append((use.clicks, names())) }
+        func measure() {
+            var seen: [(Int, [String])] = []
+            for (i, clear) in [false, true].enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 1.2 * Double(i)) { veil.isClear = clear; use.clicks = 0; _ = names(); click() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 1.2 * Double(i)) { seen.append((use.clicks, names())) }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+                print("opaque : \(seen[0].0) clic reçu, éléments lus : \(seen[0].1)")
+                print("transparente : \(seen[1].0) clic reçu, éléments lus : \(seen[1].1)")
+                guard seen[0].0 == 1 else { print("à voir : même opaque, le clic n'arrive pas ici"); exit(2) }
+                let ok = seen[1].0 == 1 && seen[1].1 == seen[0].1
+                print(ok ? "ok      transparente, la vue garde ses clics et ce que lit VoiceOver" : "ÉCHEC   transparente, la vue perd quelque chose")
+                exit(ok ? 0 : 1)
+            }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
-            print("opaque : \(seen[0].0) clic reçu, éléments lus : \(seen[0].1)")
-            print("transparente : \(seen[1].0) clic reçu, éléments lus : \(seen[1].1)")
-            guard seen[0].0 == 1 else { print("à voir : même opaque, le clic n'arrive pas ici"); exit(2) }
-            let ok = seen[1].0 == 1 && seen[1].1 == seen[0].1
-            print(ok ? "ok      transparente, la vue garde ses clics et ce que lit VoiceOver" : "ÉCHEC   transparente, la vue perd quelque chose")
-            exit(ok ? 0 : 1)
+        // Une machine chargée met parfois plus d'une demi-seconde à servir la fenêtre : on ne mesure qu'après un premier clic reçu.
+        func warm(_ left: Int) {
+            use.clicks = 0
+            click()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                if use.clicks > 0 { return measure() }
+                guard left > 0 else { print("à voir : même opaque, le clic n'arrive pas ici"); exit(2) }
+                warm(left - 1)
+            }
         }
+        veil.isClear = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { warm(20) }
     }
 }
 

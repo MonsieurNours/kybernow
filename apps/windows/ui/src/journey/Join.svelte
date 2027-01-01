@@ -7,6 +7,7 @@
   import { Choice, Dot } from '$cristal'
   import { tx } from '$cristal/texts'
   import { invoke, shareQualities, type ShareJoinOutcome, type ShareJoined, type ShareQuality, type ShareWaitOutcome } from '../lib/api'
+  import { sounds } from '../lib/sounds'
   import Entry from './Entry.svelte'
   import type { Look } from './look.svelte'
   import Stage from './Stage.svelte'
@@ -52,13 +53,19 @@
     error = null
     try {
       const r = await invoke<ShareJoinOutcome>('share_join', { code: digits, name, quality, link })
-      if (r.kind === 'joined') onjoined(r, digits)
+      // Partie entre-temps : rien ne s'ouvre, et l'hôte ne garde ni invité ni demande.
+      if (gone) {
+        if (r.kind === 'joined') invoke('share_return', { id: r.id }).catch(() => {})
+        else if (r.kind === 'pending') invoke('share_cancel', { wait: r.wait }).catch(() => {})
+      } else if (r.kind === 'joined') onjoined(r, digits)
       else if (r.kind === 'lend') onborrow(r.ticket)
       else if (r.kind === 'invite') oninvite(r.ticket, r.computer)
       else await follow(r.wait)
     } catch (e) {
+      if (gone) return
       const { kind, text } = e as Refusal
       error = kind === 'no_share' ? f('join.noShareWithThisCode') : kind === 'full' ? f('join.thisShareIsFullFour') : text
+      void sounds.play('snag')
     } finally {
       searching = false
     }
@@ -76,11 +83,16 @@
     try {
       while (wait === id) {
         const r = await invoke<ShareWaitOutcome>('share_wait', { wait: id })
-        if (wait !== id) return
+        if (wait !== id) {
+          if (r.kind === 'joined') invoke('share_return', { id: r.id }).catch(() => {})
+          return
+        }
         if (r.kind === 'waiting') continue
         wait = null
-        if (r.kind === 'joined') onjoined(r, digits)
-        else view = 'form'
+        if (r.kind === 'joined') {
+          void sounds.play('key')
+          onjoined(r, digits)
+        } else view = 'form'
         return
       }
     } catch (e) {
@@ -90,6 +102,7 @@
         const { kind, text } = e as Refusal
         no = kind === 'refused' ? { title: f('joinRefused.yourRequestWasDeclined'), lead: f('joinRefused.checkWithThePersonSharing') } : kind === 'expired' ? { title: f('joinNoAnswer.nobodyAnswered'), lead: f('joinNoAnswer.thePersonSharingDidntSee') } : { title: text.replace(/\.$/, ''), lead: '' }
         view = 'declined'
+        void sounds.play('snag')
       }
     } finally {
       clearInterval(timer)
@@ -101,8 +114,11 @@
     view = 'form'
     if (id !== null) invoke('share_cancel', { wait: id }).catch(() => {})
   }
+  let gone = false
   onDestroy(() => {
+    gone = true
     if (wait !== null) invoke('share_cancel', { wait }).catch(() => {})
+    wait = null
   })
   const dark = (beam = 0, at: Look['at'] = 'journey'): Look => ({ at, life: 0, picture: null, beam })
 </script>

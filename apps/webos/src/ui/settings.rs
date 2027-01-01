@@ -164,8 +164,8 @@ fn host_section(app: &App, cv: &mut Canvas, f: &mut Frame, h: &Host) {
             widgets::row(cv, f, None, x, y, w, "7.1", tr("Le son Dolby de l'app s'arrête au 5.1", "The app's Dolby sound stops at 5.1"), Value::Unavailable(tr("indisponible", "unavailable")));
         }
         Section::Controls => {
-            let pads: Vec<String> = vec!["Xbox 360".into(), tr("Fidèle", "As is").into()];
-            y += widgets::row(cv, f, s(Setting::Gamepad), x, y, w, tr("Manette vue par l'ordinateur", "Controller seen by the computer"), tr("Xbox 360 : reconnue par tous les jeux. Fidèle : chaque manette telle qu'elle est.", "Xbox 360: recognised by every game. As is: each controller as it is."), Value::Choices(&pads, usize::from(!st.xbox360))) + GAP;
+            let pads: Vec<String> = (0..3).map(|i| kybernow_ui::textes::tx(&format!("settings.value.manette.{i}")).to_string()).collect();
+            y += widgets::row(cv, f, s(Setting::Gamepad), x, y, w, kybernow_ui::textes::tx("settings.setting.manette.label"), &kybernow_ui::textes::txv("settings.setting.manette.help", &[("n", &h.name)]), Value::Choices(&pads, kybernow_ui::pad_view::at(st.pads_seen()))) + GAP;
             y += widgets::row(cv, f, s(Setting::Combo), x, y, w, tr("L1 + R1 + Start + Select : menu", "L1 + R1 + Start + Select: menu"), tr("La combinaison ouvre le menu de session", "The combination opens the session menu"), Value::Toggle(st.combo)) + GAP;
             y += widgets::row(cv, f, s(Setting::BackMenu), x, y, w, tr("Retour de la Magic Remote : menu", "Magic Remote Back: menu"), tr("Sinon, Retour part à l'ordinateur comme Échap", "Otherwise Back goes to the computer as Esc"), Value::Toggle(st.back_opens_menu)) + GAP;
             // Face à une Station Mac seulement, allumé tant qu'on ne l'a pas éteint (docs/link-ui.md).
@@ -536,12 +536,10 @@ fn admin_panel(cv: &mut Canvas, h: &Host, x: f32, y: f32, w: f32) {
 
 /// La fenêtre de confirmation, par-dessus les réglages : retirer
 /// l'ordinateur, redémarrer ou mettre à jour malgré une session.
-pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
-    let Some(d) = &app.dialog else { return };
-    cv.rect(0.0, 0.0, W, H, Rgba(2, 3, 4, 200));
-    // « Hors de chez vous ? » : « Connecter un compte », ou « Se connecter à {relais} » (dernier relais).
+/// Ce que demande une confirmation : la question, la suite, le bouton.
+pub fn dialog_texts(app: &App, d: &Dialog) -> (String, String, String) {
     let connect = app.connect_label();
-    let (title, message, ok): (String, String, &str) = match d {
+    let (title, text, ok): (String, String, &str) = match d {
         // Un ordinateur emprunté : « Retirer l'ordinateur de {hôte} de cet appareil ? », la question seule.
         Dialog::Remove { host, .. } if app.store.borrowed(host).is_some() => (
             crate::app::remove_borrowed_question(&app.store.borrowed(host).map(|b| b.host.clone()).unwrap_or_default()),
@@ -580,8 +578,18 @@ pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
         ),
         // Accueil et compte KyberNow : « Hors de chez vous ? » (pas de navigateur : pas de « Créer un compte » ici,
         // l'écran du code le dit).
+        Dialog::Computer { text, .. } => (text.clone(), String::new(), tr("Continuer", "Continue")),
         Dialog::Away { name, .. } => (crate::welcome::away_title().into(), crate::welcome::away_text(name), &*connect),
     };
+    (title, text, ok.to_string())
+}
+
+pub fn dialog(app: &App, cv: &mut Canvas, f: &mut Frame) {
+    let Some(d) = &app.dialog else { return };
+    cv.rect(0.0, 0.0, W, H, Rgba(2, 3, 4, 200));
+    // « Hors de chez vous ? » : « Connecter un compte », ou « Se connecter à {relais} » (dernier relais).
+    let (title, message, ok) = dialog_texts(app, d);
+    let ok = ok.as_str();
     let away = matches!(d, Dialog::Away { .. });
     let more = widgets::title_height(cv, &title, 1000.0 - 120.0);
     let (w, h) = (1000.0, if away { 430.0 } else { 340.0 } + more);

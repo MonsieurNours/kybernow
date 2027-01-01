@@ -18,6 +18,7 @@ mod autotest;
 /// La caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 mod camera;
 mod chime;
+mod sounds;
 mod computer;
 mod crystal;
 mod focus;
@@ -1139,7 +1140,12 @@ pub fn run(args: &[String]) {
     // Ce que les écrans de la 0.90 ont demandé au tour d'avant.
     let mut asked: Vec<Action> = Vec::new();
 
+    let mut interface = sounds::start();
+
     while !quit {
+        let mut said: Vec<&'static str> = wins.list.iter_mut().filter_map(|w| w.front.as_mut()).flat_map(|f| f.crystal.sounds.drain(..)).collect();
+        if std::mem::take(&mut app.clap) { said.push("clap") }
+        sounds::turn(&mut interface, &app, chime.is_some(), media::sounding(), said);
         let streaming = !lives.is_empty() && app.sessions.iter().any(|s| matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }));
         // Animations : lancement, passage, capsules, ajout, écran des manettes.
         let animating = app.screen == Screen::Launch
@@ -1185,6 +1191,9 @@ pub fn run(args: &[String]) {
         }
         // Stylet : le choix « Pression / Souris » de chaque session au cœur, puis ses états à l'ordinateur de la
         // session active.
+        if sync_pads(&mut app, &lives) {
+            dirty = true;
+        }
         if sync_pen(&mut app, &lives) {
             dirty = true;
         }
@@ -2457,6 +2466,25 @@ fn pen_holds_mouse(which: u32) -> bool {
     pen::claimed() && (!pen::replays_mouse() || which == pen::PEN_WHICH)
 }
 
+/// « Manette vue par les jeux » : le choix de la session, donné au cœur quand il change, et ce qu'il dit de chaque manette.
+/// Rend vrai si l'interface a changé.
+fn sync_pads(app: &mut App, lives: &Lives) -> bool {
+    let mut changed = false;
+    for l in lives.0.iter() {
+        let Some(s) = app.session_by_mut(l.id).filter(|s| s.console.is_none()) else { continue };
+        let mut now = l.handle.session.pad_choice();
+        let view = kybernow_core::input::PadView::parse(s.pads_seen).unwrap_or_default();
+        if now.view != view {
+            l.handle.session.set_pad_view(view);
+            log::info!("manettes vues par les jeux : {}", view.key());
+            now = l.handle.session.pad_choice();
+        }
+        let report = now.ui_json();
+        if s.pads_report != report { (s.pads_report, changed) = (report, true) }
+    }
+    changed
+}
+
 /// « Stylet : Pression / Souris » (docs/link-ui.md, « Stylet ») : le choix de chaque session, tenu par l'interface
 /// (`SessionUi::pen`), donné au cœur quand il change (`Session::set_pen_mode` : en « Souris », `pen_on` rend faux et
 /// le stylet part en souris, comme face à une Station d'avant) ; et la ligne « Stylet » du menu « Souris » suivie
@@ -3052,7 +3080,9 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 p.combo().button(slot as u32, b, false);
             }
             if let Some(n) = pads.nav(is_button, which, down, value) {
+                app.by_pad = true;
                 actions.extend(nav(app, wins, n));
+                app.by_pad = false;
                 *dirty = true;
             }
         }
@@ -3145,30 +3175,23 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 actions.push(Action::StartPairing);
             }
         }
-        Event::Probed { address, port, fingerprint } => {
-            if !app.probe_waited(&address, port) { return }
-            app.add.busy = false;
-            match fingerprint {
-                Ok(fp) => {
-                    app.add.step = AddStep::Verify { address, port, fingerprint: fp };
-                    app.add.message = None;
-                    app.go(Screen::Add);
-                }
-                Err(e) => app.add.message = Some(e),
-            }
-        }
+        Event::Probed { address, port, fingerprint } => app.probed(address, port, fingerprint),
         Event::PairAsked { name } => {
             app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
         }
         Event::PairAccepted(host) => {
-            for c in pairing.drain(..) {
-                c.store(true, Ordering::Relaxed);
+            // Un autre ordinateur a été demandé depuis : sa demande continue.
+            let other = app.asks_another(&host);
+            if !other {
+                for c in pairing.drain(..) {
+                    c.store(true, Ordering::Relaxed);
+                }
             }
             // Gardé, choisi, l'accueil ; sans compte, le bandeau du compte sous ses boutons (`App::paired`).
-            app.paired(host);
+            app.pair_accepted(host);
             app.store.save();
             // Le premier réglage d'un boîtier finit avec son premier ordinateur.
-            if app.setup.active { actions.extend(app.finish_setup()) }
+            if app.setup.active && !other { actions.extend(app.finish_setup()) }
         }
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Session(id, e) => session_event(id, e, app, pads, lives, wins, actions),
@@ -4736,6 +4759,10 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     let pen_mode = app.pen_choice(borrow_key.as_deref().unwrap_or(&h.id), guest.is_some());
     handle.session.set_pen_mode(kybernow_core::input::PenMode::parse(pen_mode).unwrap_or_default());
     ui.pen = pen_mode.to_string();
+    // « Manette vue par les jeux » : le choix retenu ; `sync_pads` le redonne à chaque changement.
+    ui.pads_seen = app.pads_seen(borrow_key.as_deref().unwrap_or(&h.id), guest.is_some());
+    handle.session.set_pad_view(kybernow_core::input::PadView::parse(ui.pads_seen).unwrap_or_default());
+    if let Some(d) = app.live.get(&h.id).and_then(|l| l.station.as_ref()).and_then(|s| s.dualsense) { handle.session.set_pad_station(d) }
     ui.hdr = match (&guest, &borrow_key) {
         (Some(_), _) => None,
         (None, Some(key)) => app.borrowed_hdr_ui(key),
