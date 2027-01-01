@@ -72,6 +72,7 @@ fun AppFrame(form: FormFactor, appearance: Appearance, alwaysDark: Boolean = fal
     }
     CompositionLocalProvider(LocalReduced provides reducedMotion(), LocalCommands provides commands, LocalForm provides form) {
         val contrast = highContrast()
+        SideEffect { fr.leslignesclaires.kybernow.session.bar.Glass.contrast = contrast }
         Tinted(remember(dark, contrast) { Cristal(dark, contrast = contrast) }) {
             if (!tv) content() else BoxWithConstraints(Modifier.fillMaxSize()) { TvUnits(constraints.maxWidth, content) }
         }
