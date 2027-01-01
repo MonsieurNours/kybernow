@@ -15,6 +15,7 @@
 //! - [`lookup`] : la réponse de `GET /v1/codes/{code}` et la signature de
 //!   l'empreinte d'Admin ;
 //! - [`console`] : les ports d'une console PlayStation qui passent par le tunnel ;
+//! - [`pairing`] : le code d'ajout d'un appareil, calculé des deux côtés ;
 //! - [`wake`] : le réveil d'un ordinateur par une autre Station ;
 //! - [`direct`] : la connexion directe hors de chez soi (docs/connexion-directe.md) ;
 //! - [`webauthn`] : les passkeys (comptes du relais, clé d'Admin à distance de la Station) ;
@@ -34,6 +35,7 @@ pub mod frame;
 pub mod id;
 pub mod lookup;
 pub mod msg;
+pub mod pairing;
 pub mod quic;
 pub mod screen;
 pub mod tls;

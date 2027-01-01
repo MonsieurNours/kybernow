@@ -86,7 +86,8 @@ object Native {
     @JvmStatic external fun titles(handle: Long, callJson: String): String?
     @JvmStatic external fun consoleProbe(handle: Long): String?
     @JvmStatic external fun consolePreview(handle: Long, width: Int): ByteArray?
-    @JvmStatic external fun consolePairRequest(handle: Long, code: String, deviceJson: String): String?
+    /** Demande l'accès par code : `{"state": "ready", "id", "code", "fingerprint"}`, ou `{"state": "old", "fingerprint"}` (à comparer d'abord). */
+    @JvmStatic external fun consolePairAsk(handle: Long, deviceJson: String, compared: Boolean): String?
     @JvmStatic external fun consolePairStatus(handle: Long, id: String): String?
 
     // La Station (réglages d'un ordinateur) : redémarrer, mettre à jour, adresse d'Admin.

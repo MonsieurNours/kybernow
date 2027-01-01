@@ -386,3 +386,13 @@ fn only_requests_knock_and_never_during_a_session() {
         assert!(knocks(&i).iter().all(|(_, k)| !k), "{:?}", knocks(&i));
     }
 }
+
+/// Une app d'avant la 0.90 demande l'accès par code : dit, sans être une demande à accepter.
+#[test]
+fn une_app_d_avant_est_a_mettre_a_jour() {
+    let v = with(|i| i["state"]["pair_old_apps"] = json!([{ "id": "o1", "name": "Télé du salon" }]));
+    let said = |list: &Value| list.as_array().unwrap().iter().find(|b| b["title"] == "Télé du salon est à mettre à jour").cloned().unwrap();
+    assert!(said(&v["notices"])["text"].as_str().unwrap().contains("ancienne version"));
+    assert_eq!(said(&v["panel"]["home"]["blocks"])["buttons"], json!([]));
+    assert_eq!(v["icon"], with(|_| ())["icon"]);
+}

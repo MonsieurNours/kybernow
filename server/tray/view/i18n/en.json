@@ -8,6 +8,8 @@
   "reinstall": "Run its installer again.",
   "running": "Running",
   "copied": "Copied",
+  "oldApp": "{n} needs an update",
+  "oldAppText": "This device has an old version of KyberNow Link. Update it, then try again.",
   "list": "{rest} and {last}",
   "ago": {
     "minutes": "{n} min ago",

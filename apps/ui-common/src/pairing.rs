@@ -22,7 +22,7 @@ impl PairEnd {
         match self {
             PairEnd::Refused => tr("Code refusé dans Admin", "Code refused in Admin").into(),
             PairEnd::Expired => tr("La demande a expiré", "The request has expired").into(),
-            PairEnd::TooMany => tr("Trop de demandes en peu de temps. Réessayez dans une minute.", "Too many requests in a short time. Try again in a minute.").into(),
+            PairEnd::TooMany => tr("Trop de demandes en peu de temps. Réessayez dans quelques minutes.", "Too many requests in a short time. Try again in a few minutes.").into(),
             PairEnd::Silent => crate::textes::tx("link.start.address.nothingAnswersAtThisAddress").into(),
             PairEnd::Old => tr("Aucune Station n'a reçu le code : est-elle à jour, sur ce réseau ?", "No Station got the code: is it up to date, on this network?").into(),
             PairEnd::Said(s) => s.clone(),

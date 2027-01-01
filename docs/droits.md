@@ -29,6 +29,19 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 - Un appareil ajouté par une invitation ne peut pas le devenir : on l'ajoute avec un code, et il ne dépend plus de l'invitation.
 - Un appareil ajouté de nouveau (réinstallé) repart simple appareil ajouté.
 
+### Ajouter par code
+
+Sans compte, sur le réseau local seulement (jamais par le relais). Le calcul est commun à Admin et au cœur : `server/relay/tunnel/src/pairing.rs`.
+
+| Route | |
+|---|---|
+| `POST /api/pair/start` `{"device"}` | `{"id", "commit"}` : `commit` est le SHA-256 de `kn-pair/2 commit` et de la valeur de la Station (32 octets). Rien n'est encore montré |
+| `POST /api/pair/start/{id}` `{"nonce"}` | la valeur de l'app (32 octets, hexadécimal) contre celle de la Station : `{"nonce", "expires_in"}`. Une seule fois, dans les 30 secondes. Admin montre la demande |
+| `GET /api/pair/request/{id}` | `pending`, `refused`, `expired`, ou `accepted` avec l'accès, livré une fois |
+| `POST /api/pair/request` | apps d'avant la 0.90 : `426`, et `pair_old_apps` dans l'état d'Admin (`OLD_APPS_BY_CODE`) |
+
+Le code : les 8 premiers octets, modulo 1 000 000, du SHA-256 de `kn-pair/2 code` puis de l'empreinte du certificat (`sha256:aa:bb…`), de la valeur de l'app, de celle de la Station, de l'identifiant et du nom de l'appareil, chacun précédé de sa longueur sur 8 octets. Limites (`429`) : par adresse, 10 demandes par minute, 2 en attente et 6 échanges par 5 minutes ; pour toute la Station, 20 échanges par 5 minutes. Une adresse IPv6 compte par son /64.
+
 ### Avec un compte KyberNow
 
 Il faut **les trois** : le droit Administrer dans le jeton (le relais, [comptes.md](comptes.md)), la décision d'Admin sur cet appareil (la Station), et la **clé de cet appareil**.

@@ -137,15 +137,44 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
     check("certificat changé : ce n'est pas « rien ne répond »", PairRefusal(ConsoleError.certificateChanged) != .silent)
     do {
         let (_, j) = start()
-        let old = Fake(); old.request = ConsoleError.http(404, "")
-        Fake.at[a.address] = old
+        let none = Fake(); none.request = ConsoleError.http(404, "")
+        Fake.at[a.address] = none
         j.choose(a)
         check("sans codes : l'empreinte, puis l'identifiant", await until { j.page == .check && j.seen == "AA" })
+        j.same()
+        check("identiques : l'identifiant", j.page == .credentials)
         let (app, k) = start()
         let off = Fake(); off.statusError = ConsoleError.network("")
         Fake.at[a.address] = off
         k.choose(a)
         check("éteint pendant l'attente : c'est dit", await until { k.page == .list } && app.notices == ["start.address.nothingAnswersAtThisAddress"])
+    }
+
+    // Le code vient de l'ordinateur ; une Station d'avant la 0.90 fait d'abord comparer son empreinte.
+    do {
+        let (_, j) = start()
+        let new = Fake(); new.delay = .milliseconds(30)
+        Fake.at[a.address] = new
+        j.choose(a)
+        check("six cases vides d'ici là", j.page == .compare && !j.code.contains(where: \.isNumber) && j.code.count == 7)
+        check("puis le code calculé avec lui", await until { j.code == "482 913" })
+        let old = Fake(); old.old = true; old.status = [.pending, .expired]
+        Fake.at[a.address] = old
+        j.choose(a)
+        check("d'avant la 0.90 : on compare, aucun code", await until { j.page == .check && j.seen == "AA" } && !j.code.contains(where: \.isNumber))
+        j.same()
+        check("identiques : son code", await until { j.code == "482 913" } && j.page == .compare)
+        _ = await until { j.page == .expired }
+        j.ask()
+        check("un nouveau code ne fait pas comparer deux fois", await until { j.code == "482 913" } && j.page == .compare)
+        j.choose(a)
+        check("choisi de nouveau : on compare", await until { j.page == .check })
+        j.different()
+        check("différents : on s'arrête", j.page == .wrong)
+        let other = Fake(); other.print = "ZZ"
+        Fake.at[b.address] = other
+        j.choose(b)
+        check("une autre empreinte que celle annoncée : aucun code", await until { j.page == .wrong } && !j.code.contains(where: \.isNumber))
     }
 
     // « Annuler » la connexion au compte.

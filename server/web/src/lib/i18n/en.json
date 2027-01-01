@@ -56,7 +56,9 @@
     },
     "add": {
       "waiting": "Waiting for your device",
-      "waitingText": "Its code will appear here as soon as it asks for access."
+      "waitingText": "Its code will appear here as soon as it asks for access.",
+      "oldApp": "{appareil} needs an update",
+      "oldAppText": "This device has an old version of KyberNow Link. Update it, then try again."
     },
     "invite": {
       "name": "Give it a name."

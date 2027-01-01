@@ -33,8 +33,9 @@ final class JourneyModel: ObservableObject {
 
     // Ajouter
     @Published private(set) var name = ""
-    /// « 482 913 » : le code de cet appareil, tiré pour cette demande.
+    /// « 482 913 » : le code de cette demande, calculé avec l'ordinateur ; six cases vides d'ici là.
     @Published private(set) var code = ""
+    private static let noCode = String(repeating: "\u{2007}", count: 3) + " " + String(repeating: "\u{2007}", count: 3)
     /// L'empreinte que l'ordinateur présente.
     @Published private(set) var seen: String?
     @Published var link = "" { didSet { if link != oldValue { error = nil } } }
@@ -44,7 +45,11 @@ final class JourneyModel: ObservableObject {
     @Published private(set) var error: String? { didSet { if let error, error != oldValue { UISounds.shared.play(.snag) } } }
     @Published private(set) var busy = false
     @Published private(set) var added: UUID?
-    private(set) var candidate: Candidate?
+    private(set) var candidate: Candidate? { didSet { compared = nil } }
+    /// L'empreinte de cet ordinateur, comparée : une Station d'avant la 0.90 ne reçoit de code qu'ensuite.
+    private var compared: String?
+    /// On la compare pour cela : « Identiques » demande le code, pas l'identifiant.
+    private var comparesForCode = false
 
     // Rejoindre
     @Published private(set) var share: ShareJoinModel?
@@ -76,7 +81,7 @@ final class JourneyModel: ObservableObject {
         turn += 1
         task?.cancel()
         task = nil
-        (busy, error) = (false, nil)
+        (busy, error, comparesForCode) = (false, nil, false)
         forward = !back
         page = p
         switch p {
@@ -169,16 +174,29 @@ final class JourneyModel: ObservableObject {
     func ask() {
         guard let c = candidate else { return list() }
         go(.compare)
-        let digits = String(format: "%06d", Int.random(in: 0 ... 999_999))
-        code = "\(digits.prefix(3)) \(digits.suffix(3))"
+        code = Self.noCode
         guard mayAsk(c) else { return }
         let mine = turn
         task = Task {
-            let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
-            let id: String
-            do { id = try await console.pairRequest(code: digits) } catch {
+            let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: compared)
+            let asked: ConsoleClient.PairAsk
+            do { asked = try await console.pairAsk(compared: compared != nil) } catch {
                 if mine == turn { refused(PairRefusal(error)) }
                 return
+            }
+            guard mine == turn else { return }
+            let id: String
+            switch asked {
+            case let .old(print):
+                // Annoncé avec une autre empreinte que celle qu'il présente : on s'arrête là.
+                guard c.expected == nil || Fingerprint.same(c.expected, print) else { return go(.wrong) }
+                seen = print
+                go(.check)
+                return comparesForCode = true
+            case let .ready(asked, digits, print):
+                guard c.expected == nil || Fingerprint.same(c.expected, print) else { return go(.wrong) }
+                id = asked
+                code = "\(digits.prefix(3)) \(digits.suffix(3))"
             }
             var misses = 0
             while mine == turn, !Task.isCancelled {
@@ -198,8 +216,6 @@ final class JourneyModel: ObservableObject {
                 // Personne n'a répondu là-bas : rien ne repart sans un geste.
                 case .expired: return go(.expired)
                 case let .accepted(username, password):
-                    // Annoncé avec une autre empreinte que celle qu'il présente : on s'arrête là.
-                    guard c.expected == nil || Fingerprint.same(c.expected, console.fingerprint) else { return go(.wrong) }
                     return await finish(c, username: username, password: password, fingerprint: console.fingerprint, byCode: true)
                 }
             }
@@ -223,7 +239,7 @@ final class JourneyModel: ObservableObject {
         let text: String
         switch why {
         // Une Station qui ne connaît pas les codes : l'identifiant.
-        case .noCodes: return notThere()
+        case .noCodes: return compared == nil ? notThere() : go(.credentials)
         case .tooMany: text = PairText.tooMany
         case .silent: text = words("address.nothingAnswersAtThisAddress")
         case let .said(s): text = ShareText.sentence(s)
@@ -267,7 +283,11 @@ final class JourneyModel: ObservableObject {
         if page != .check { go(.check) }
     }
 
-    func same() { go(.credentials) }
+    func same() {
+        guard comparesForCode else { return go(.credentials) }
+        compared = seen
+        ask()
+    }
     func different() { go(.wrong) }
 
     /// Un lien collé, ou un QR code lu ici (`seen`) : d'Admin, d'un partage ou d'un prêt.
