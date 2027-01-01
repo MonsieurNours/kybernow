@@ -340,18 +340,16 @@
   let notice: NoticeFacts | null = $state.raw(null)
   let queue: NoticeFacts[] = []
   let noticeTimer = 0
-  /** Il peut arriver sous un clic déjà parti : ses boutons attendent une demi-seconde. */
-  let noticeAt = 0
   const noticePlace = () => (touch ? (notice?.low ? 'pied' : '') : notice?.low || (open && panel) ? 'pied' : open && !column ? 'sous' : column && handle && handle.top < 24 && Math.abs(handle.left - width / 2) < width * 0.42 ? 'pied' : '')
   let where = $state('')
 
   /** Un avis bref, un seul à la fois ; `after` : à la suite de celui qui se lit. */
   export function notify(n: NoticeFacts, after = false) {
     if (after && notice) return void queue.push(n)
-    noticeAt = performance.now()
     clearTimeout(noticeTimer)
     const change = () => {
       notice = n
+      noticeAt = performance.now()
       where = noticePlace()
     }
     if (notice && !note.inert) swap(note, () => flushSync(change), { items: ':scope>*' })
@@ -391,6 +389,12 @@
     const w = wanted
     untrack(() => (w ? putMiddle(w) : endMiddle()))
   })
+  /** Une fenêtre ou un avis peut arriver sous un appui déjà parti : ses boutons ne prennent rien pendant une demi-seconde
+   * (docs/link-ui.md). « Vous êtes toujours là ? », lui, répond tout de suite. */
+  const TOO_SOON = 500
+  let middleAt = -Infinity
+  let noticeAt = -Infinity
+  const press = (at: number, run: () => void) => performance.now() - at >= TOO_SOON && run()
   function putMiddle(w: Middle) {
     const same = middle && !centre.inert && middle.kind === w.kind && (w.kind === 'shortcuts' || (middle.kind === 'card' && middle.card.kind === w.card.kind))
     if (same) return void (middle = w)
@@ -402,6 +406,7 @@
     }
     turns.card++
     middle = w
+    middleAt = w.kind === 'card' && w.card.kind !== 'away' ? performance.now() : -Infinity
     flushSync()
     centre.inert = false
     front(centre.firstElementChild as HTMLElement, { from, chamfer: CARD, items: '.ks-carte>:not(.ks-corps),.ks-corps section' })
@@ -526,7 +531,11 @@
       e.preventDefault()
       return leaveLevel()
     }
-    if (middle) return trap(centre, e)
+    if (middle) {
+      // Une touche tenue depuis l'image ne finit pas par choisir.
+      if (e.repeat && e.key === 'Enter' && middleAt > 0) e.preventDefault()
+      return trap(centre, e)
+    }
     const d = ({ ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', ArrowUp: 'up' } as Record<string, Direction>)[e.key]
     if (!d || !a || !bar?.contains(a)) return
     e.preventDefault()
@@ -577,7 +586,7 @@
     {:else}
       {#if n.icon}<Ic name={n.icon} />{/if}
       <div>{#if n.title}<b>{n.title}</b>{/if}<span>{#if n.pads}<Combo text={n.text} keys={n.pads} {held} />{:else}{n.text}{/if}</span></div>
-      {#each n.buttons ?? [] as b (b.label)}<Btn label={b.label} class={b.primary ? 'pr' : ''} onclick={() => performance.now() - noticeAt >= 500 && (endNotice(), b.run())} />{/each}
+      {#each n.buttons ?? [] as b (b.label)}<Btn label={b.label} class={b.primary ? 'pr' : ''} onclick={() => press(noticeAt, () => (endNotice(), b.run()))} />{/each}
     {/if}
     </div>
   {/if}
@@ -606,7 +615,7 @@
             <i class="ks-jauge"><u style:transform="scaleX({c.left.seconds / c.left.of})"></u></i>
           {/if}
           {#if c.state}<p class="ks-essai" role="status">{c.state}</p>{/if}
-          <div class="ks-pied">{#each c.buttons as b (b.label)}<Btn label={b.label} class={b.primary ? 'pr' : ''} onclick={b.run} />{/each}</div>
+          <div class="ks-pied">{#each c.buttons as b (b.label)}<Btn label={b.label} class={b.primary ? 'pr' : ''} onclick={() => press(middleAt, b.run)} />{/each}</div>
         </div>
       {/if}
     </div>

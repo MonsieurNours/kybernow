@@ -386,6 +386,7 @@ pub fn main() -> i32 {
         capabilities: None,
         account: None,
         title: None,
+        direct: false,
     };
     let (tx, rx) = mpsc::channel();
     let _host = SessionHost::start(

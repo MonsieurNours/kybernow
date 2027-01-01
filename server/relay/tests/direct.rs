@@ -206,6 +206,18 @@ impl Scene {
         self.tunnel.direct_connect(&offer, KBPS).await
     }
 
+    /// Comme le pilote de l'app : « pas mieux » se redemande. Un à-coup de la machine pendant
+    /// la charge fait rester sur le relais, à raison ; trois fois de suite, ce n'en est plus un.
+    async fn connect_like_the_app(&self) -> Result<Measure, DirectError> {
+        for _ in 0..2 {
+            match self.connect().await {
+                Err(DirectError::NotBetter) => sleep(ms(400)).await,
+                found => return found,
+            }
+        }
+        self.connect().await
+    }
+
     /// Ce que fait Admin : l'adresse que le relais voit à l'app.
     fn offer(&self, ask: &Ask) -> Result<Offer, DirectError> {
         let seen = self.tunnel.observed().unwrap().borrow().unwrap().ip();
@@ -262,7 +274,7 @@ async fn goes_direct(name: &str, s: Setup) -> Scene {
     sleep(ms(300)).await;
     let from = scene.mark();
     let t = Instant::now();
-    let m = scene.connect().await.unwrap_or_else(|e| panic!("{name} : {e}"));
+    let m = scene.connect_like_the_app().await.unwrap_or_else(|e| panic!("{name} : {e}"));
     let took = t.elapsed();
     assert_eq!(scene.tunnel.direct_way(), Some(Way::Direct), "{name}");
     let before = scene.seen_by_relay();
@@ -484,6 +496,34 @@ essai!(
     }
 );
 
+/// Un relais qui ne passe pas le droit au direct : l'app ne donne pas ses
+/// adresses, et la session reste sur le relais.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sans_droit_annonce_rien_ne_se_cherche() {
+    let s = Scene::new(Setup::default()).await;
+    sleep(ms(300)).await;
+    s.tunnel.forget_direct_rights();
+    let from = s.mark();
+    assert_eq!(s.connect().await, Err(DirectError::Refused));
+    sleep(ms(500)).await;
+    assert_eq!((s.tunnel.direct_way(), s.since(from).0), (None, 0));
+}
+
+essai!(
+    /// Les deux bouts ne sont plus d'accord sur un flux : le relais reprend, l'image ne se fige pas.
+    un_flux_pas_permis_ramene_au_relais, s, {
+        let from = s.mark();
+        s.tunnel.forget_direct_rights();
+        assert!(s.until(|w| w != Some(Way::Direct), ms(300)).await);
+        sleep(ms(1000)).await;
+        let (lost, stall, _) = s.since(from);
+        println!("flux pas permis : arrêt {stall:?}, perdues {lost}");
+        assert!(lost <= 6 && stall < ms(300), "{lost} perdues, {stall:?}");
+        assert!(s.mark() > from + 50, "l'image continue");
+        assert!(s.station.agent.direct_clients().is_empty());
+    }
+);
+
 essai!(
     /// Écran immobile : un battement perdu se redemande, il ne condamne pas le direct.
     un_battement_perdu_n_est_pas_un_silence, s, {
@@ -666,6 +706,31 @@ async fn le_relais_redemarre() {
         s.tunnel.direct_leave().await;
         sleep(ms(500)).await;
         assert_eq!(s.since(from).0, 0);
+    })
+    .await;
+}
+
+/// Quinze secondes sans relais : l'image et les signes de vie passent par le
+/// direct, et la Station sait que ce client y est (Admin ne lui répond pas `relay`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn quinze_secondes_sans_relais() {
+    steady("quinze_secondes_sans_relais", || async {
+        let mut s = goes_direct("avant la coupure", Setup::default()).await;
+        let from = s.mark();
+        s.door.close(0u32.into(), b"arret");
+        for second in 1..=15 {
+            sleep(ms(1000)).await;
+            let beat = timeout(Duration::from_secs(1), s.tunnel.open_stream(kybernow_tunnel::Service::AdminTls)).await;
+            assert!(matches!(beat, Ok(Ok(_))), "signe de vie {second}");
+            assert!(!s.station.agent.direct_ready() || second < 3, "la Station n'a plus de relais");
+            assert_eq!(s.station.agent.direct_clients(), [s.tunnel.client_id()], "{second} s");
+            assert_eq!(s.tunnel.direct_way(), Some(Way::Direct), "{second} s");
+        }
+        assert_eq!(s.since(from).0, 0, "aucune image perdue");
+        s.door = open_door(&s.relay, &s.relay_host);
+        assert!(s.tunnel.wait_station(Duration::from_secs(20)).await, "le relais est retrouvé");
+        sleep(ms(500)).await;
+        assert_eq!((s.since(from).0, s.tunnel.direct_way()), (0, Some(Way::Direct)));
     })
     .await;
 }

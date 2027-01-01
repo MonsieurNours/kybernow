@@ -103,6 +103,7 @@ impl RouteView {
                 RouteTransport::Direct => "direct",
                 RouteTransport::Relay => "relay",
                 RouteTransport::RelayTcp => "relay_tcp",
+                RouteTransport::DirectAway => "direct_away",
             },
             label: route.transport.label(lang),
             via_relay: route.via_relay(),
@@ -176,7 +177,7 @@ mod tests {
     fn chemin_de_la_session() {
         let direct = RouteView::new(&RouteInfo::direct(), Lang::Fr);
         assert_eq!((direct.transport, direct.label.as_str(), direct.via_relay), ("direct", "Direct", false));
-        let relay = RouteInfo { transport: RouteTransport::Relay, relay: Some(DEFAULT_RELAY.into()), rtt_client: Some(12.5), rtt_station: Some(1.0) };
+        let relay = RouteInfo { transport: RouteTransport::Relay, relay: Some(DEFAULT_RELAY.into()), rtt_client: Some(12.5), rtt_station: Some(1.0), rtt_direct: None };
         let v = RouteView::new(&relay, Lang::Fr);
         assert_eq!((v.transport, v.label.as_str(), v.via_relay, v.rtt_client, v.rtt_station), ("relay", "Par le relais", true, Some(12.5), Some(1.0)));
         // Le repli TCP : la ligne « Chemin » le dit, la puce reste « Par le relais ».

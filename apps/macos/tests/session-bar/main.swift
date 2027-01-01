@@ -279,6 +279,9 @@ import SwiftUI
         await bar("regarder", watch)
         let source = BorrowSource(target: LendTarget(host: "192.0.2.1", port: 1, fingerprint: nil), credentials: .code("482915"), name: "Camille", hostHint: "Matthieu")
         let friend = SessionController(borrow: source, store: app.store, opening: .first(home: nil)) { _ in }
+        let ended = SessionController(borrow: source, store: app.store, opening: .first(home: nil)) { _ in }
+        ended.demoHeadlessBorrow(waiting: false)
+        expect(ended.trialTakenBack() == .lend, "prêt repris, sans plein écran à quitter : le bloc prend la place de la fin d'un prêt")
         friend.demoHeadlessBorrow(waiting: false)
         friend.demoPath(relay)
         friend.demoEverything(recording: false, banner: "pyrowave")
