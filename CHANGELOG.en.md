@@ -70,6 +70,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **A withdrawn access is cut faster, everywhere.** Device removed or blocked, “Access away from home” turned off, relay changed: whatever goes through the relay closes at once, even if the computer's engine doesn't answer. A session asked to end is cut after 20 seconds if the app doesn't do it. Updating the Station is enough.
 - **Android and Android TV: small sounds go with the app.** Opening a session, an access request, a failure. They stay silent during a session and while your microphone is on; turn them off in App settings, General.
 - **Linux and LG TVs: small sounds go with the app.** Opening a session, a computer waking up, a failure. Turn them off in App settings, General. On an LG TV, they stay silent for the whole session.
+- **Linux and LG TVs: nothing opens by itself any more.** An answer that arrives once you've moved on no longer changes the screen: the computer or console is kept, and a notice tells you. A game asked for on a sleeping computer no longer starts if waking up takes more than two minutes.
 - **Android 10 to 12: the language chosen in the app is kept**, everywhere and after a restart.
 
 ## 0.13.5
