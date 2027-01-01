@@ -143,6 +143,11 @@ pub trait Recorder {
     fn resize(&mut self, _cast: &Cast, _width: u32, _height: u32, _refresh: u32) -> Result<bool> {
         Ok(false)
     }
+    /// Donne sa fréquence à un écran virtuel que le compositeur crée toujours
+    /// à 60 Hz (KDE) ; rend la capture à lire, la même s'il n'y a rien à changer.
+    fn set_refresh(&mut self, cast: Cast, _connector: Option<&str>, _width: u32, _height: u32, _refresh: u32) -> Cast {
+        cast
+    }
 }
 
 /// Lecture et disposition des écrans (fil principal et fil de la disposition).
@@ -179,6 +184,14 @@ fn serial_of(node: u32) -> String {
         log(&format!("numéro de série du nœud PipeWire {node} introuvable (pw-dump) : identifiant gardé"));
         node.to_string()
     })
+}
+
+/// KWin n'a que trois tampons d'office : `resend-last` en garde un, l'encodeur
+/// un autre quand il lit l'image sur la carte (DMA-BUF), et KWin saute une image
+/// dès qu'il n'en a plus. Un quatrième lui est demandé dans ce cas seulement :
+/// c'est Kyber qui le sait (correctif 0105), cette ligne le lui dit.
+fn dmabuf_properties(kwin: bool) -> &'static str {
+    if kwin { "dmabuf_properties = \"min-buffers=4\"\n" } else { "" }
 }
 
 struct Virtual {
@@ -772,6 +785,7 @@ impl Agent {
                 return Err(e);
             }
         };
+        let cast = self.recorder.set_refresh(cast, connector.as_deref(), width, height, refresh);
         let capture = match &cast.key {
             CastKey::Wlr { name, .. } => format!("sortie {name}, capturée par Kyber"),
             _ => format!("flux PipeWire {} (série {})", cast.node, cast.serial),
@@ -1135,8 +1149,10 @@ impl Agent {
         };
         let mut entry = |id: u32, name: &str, source: &str, framerate: &str, w: u32, h: u32, place: (i32, i32)| {
             out.push_str(&format!(
-                "\n[[video_sources]]\nid = {id}\nname = \"{name}\"\nsource = \"{source}\"\nwidth = {w}\nheight = {h}\nframerate = \"{framerate}\"\nformat = \"BGRx\"\nx = {}\ny = {}\n",
-                place.0, place.1
+                "\n[[video_sources]]\nid = {id}\nname = \"{name}\"\nsource = \"{source}\"\nwidth = {w}\nheight = {h}\nframerate = \"{framerate}\"\nformat = \"BGRx\"\nx = {}\ny = {}\n{}",
+                place.0,
+                place.1,
+                dmabuf_properties(matches!(cast.key, CastKey::Kde(_)))
             ));
         };
         if !self.in_session() {
@@ -1348,6 +1364,15 @@ mod layout_tries_tests {
         let g = sh.generation;
         sh.set_pending(None);
         assert_ne!(sh.generation, g);
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    #[test]
+    fn un_tampon_de_plus_sous_kwin_et_en_dmabuf_seulement() {
+        assert_eq!(super::dmabuf_properties(false), "");
+        assert_eq!(super::dmabuf_properties(true), "dmabuf_properties = \"min-buffers=4\"\n");
     }
 }
 
