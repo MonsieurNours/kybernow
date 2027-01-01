@@ -89,7 +89,7 @@
     { value: '7.1', label: '7.1', hint: t('imageSound.channels.surround71Hint') },
   ] as const)
   const INPUTS = ['input.clipboard_allow_copy', 'input.clipboard_allow_paste', 'input.gamepad_force_xbox360', 'input.keyboard_key_repeat']
-  const FINE = ['video.pyrowave_max_mbps', 'video.gpu_priority', 'video.intra_refresh', 'network.listen_mode', 'network.datagram_send_queue']
+  const FINE = ['video.pyrowave_max_mbps', 'video.gpu_priority', 'video.intra_refresh', 'network.listen_mode']
 </script>
 
 <!-- Un réglage de Kyber, tel que son schéma le décrit. -->
