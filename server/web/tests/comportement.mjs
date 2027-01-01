@@ -186,6 +186,8 @@ const essais = {
     for (const mot of ['2 appareils demandent l’accès', 'iPadOS 26', '192.168.1.42', 'encore 4 min']) assert.ok(texte.includes(mot), `${mot} : ${texte}`)
     assert.deepEqual(await heurts('.a-etat', '.a-zone', '.a-trois', '.a-jour'), [])
     await js((r) => { vitrine.table['/api/pair/accept/un'] = r }, accepte)
+    // Une demande qui vient d'arriver n'écoute pas pendant une demi-seconde.
+    await pause(600)
     await clique('Accepter cet appareil', '.a-dem')
     assert.deepEqual(await envoye(), ['["POST","/api/pair/accept/un",null]'])
   },
