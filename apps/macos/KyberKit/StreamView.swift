@@ -118,6 +118,10 @@ public final class StreamView: NSView {
     public var isRelative: Bool { relative.active }
     /// Pixels de l'image par point de la vue.
     public var pixelsPerPoint: CGFloat { surface.pixelsPerPoint }
+    /// La barre, les panneaux et les avis, tracés dans l'image de cette vue (docs/surimpressions-mac.md).
+    public func setOverlays(_ pieces: [OverlayPiece]) { surface.overlays = pieces }
+    /// L'image de la vidéo peut porter des surfaces : elle est branchée.
+    public var carriesOverlays: Bool { surface.carries }
     /// Barre de l'app ouverte : la souris redevient absolue pour s'en servir.
     public var relativeSuspended = false { didSet { evaluateRelative() } }
     /// L'ordinateur a un écran de plus de ce côté de l'image

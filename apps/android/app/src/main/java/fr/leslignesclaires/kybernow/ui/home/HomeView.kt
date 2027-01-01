@@ -70,8 +70,8 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
             LaunchedEffect(form, maxWidth, maxHeight, bars.top) { block?.lay(form.blockPlace(JourneyBlock.Large, maxWidth.value.toDouble(), maxHeight.value.toDouble(), bars.top)) }
             Tinted(LocalCristal.current.copy(overPicture = false)) {
                 Journey(
-                    form, t.link("home.empty.title"), lead = t.link("home.empty.text"), top = bars.top, bottom = bars.bottom, start = start, end = end, width = maxWidth,
-                    acts = listOf(JourneyAct(signInLabel(), Kind.Primary, enabled = !state.signingIn, go = actions.signIn), JourneyAct(t.link("home.add"), go = actions.add), JourneyAct(t.link("home.join"), go = actions.join)),
+                    form, t.link("home.empty.title"), lead = if (state.signingIn) t.link("start.account.signingIn") else t.link("home.empty.text"), top = bars.top, bottom = bars.bottom, start = start, end = end, width = maxWidth,
+                    acts = listOf(if (state.signingIn) JourneyAct(t.link("start.common.cancel"), go = actions.cancelSignIn) else JourneyAct(signInLabel(), Kind.Primary, go = actions.signIn), JourneyAct(t.link("home.add"), go = actions.add), JourneyAct(t.link("home.join"), go = actions.join)),
                     foot = t.link("home.settings") to actions.appSettings,
                 )
             }
@@ -144,8 +144,8 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
     ActionMenu(
         menu == "compte" && account != null, t.link("home.accountMenu.manage"), "compte",
         if (account == null) emptyList() else listOf(
-            MenuEntry(t.link("home.accountMenu.switch"), Icons.accounts) { a.switchAccount(account) },
             MenuEntry(t.link("home.accountMenu.manage"), Icons.reglages) { a.manageAccount(account) },
+            MenuEntry(t.link("home.accountMenu.switch"), Icons.accounts) { a.switchAccount(account) },
             MenuEntry(t.link("home.accountMenu.signOut"), Icons.retour) { setMenu("quitter") },
         ),
         form, { setMenu("") }, account?.let { it.name to it.email.orEmpty() }, bottom = bars.bottom,

@@ -175,5 +175,9 @@ fun Modifier.mainButton(field: Boolean = false): Modifier {
     return focusRequester(own)
 }
 
+/** À la télé, le bouton qui remplace celui qu'on vient de choisir (« Supprimer » devient « Annuler ») : le focus l'y suit. */
+@Composable
+fun Modifier.followsFocus(now: Boolean = true): Modifier = if (now && LocalTv.current) mainButton() else this
+
 /** Rien ne passe à l'écran de dessous, au doigt et à la souris ; ce n'est pas une commande : la télécommande ne s'y pose pas. */
 fun Modifier.stopsTouch() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }

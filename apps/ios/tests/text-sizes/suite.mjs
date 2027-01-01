@@ -8,6 +8,7 @@ const ECRANS = (process.env.ECRANS || [
   ...tel('bienvenue.tel', 'b1 b2 b3 v0 m1 m2 m3 m4'),
   ...tel('ajouter.tel', 'a1 a2 a3 a4 a5 a5.rien a6 a7 a8 a9 f1 f2 f3 f4 j1 j2 j3 j4 j5 j6 p1 p2 x1 x2 x3 x4 x5 x6 x7'),
   ...tel('pret.ami.tel', 'ailleurs compte coupure creneau demande fin hors invitation libre muet occupe off refus motdepasse rendu verrou'),
+  ...tel('pret.hote.tel', 'lanceur lanceur.titres preavis.titres fin.titres'),
   ...tel('session.debout', 'ouvert etat.manette.xbox pan.commandes pan.image.perso pan.son pan.partage'),
 ].join(' ')).split(' ')
 // Un nom d'ordinateur ou d'app peut finir par « … », et l'indice d'un champ vide.

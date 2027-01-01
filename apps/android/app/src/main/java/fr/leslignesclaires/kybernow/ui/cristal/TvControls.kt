@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +41,7 @@ import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
  * givre et encre, ou l'aplat de la teinte pour le bouton principal. Rien d'autre ne brille.
  */
 
-/** Une commande qui prend le focus de la télécommande. [grow] : ce qu'elle grandit ; appui long : [onLong]. */
+/** Une commande qui prend le focus de la télécommande. Grisée ([enabled] faux), elle le garde si elle l'a (« Connexion… »), sans rien faire ; sinon il ne s'y pose pas. [grow] : ce qu'elle grandit ; appui long : [onLong]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float = 1f, label: String? = null, enabled: Boolean = true, onLong: (() -> Unit)? = null, selected: Boolean? = null, inert: Boolean = false, onFocus: ((Boolean) -> Unit)? = null, content: @Composable (Boolean) -> Unit) {
@@ -52,9 +53,9 @@ fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float 
     if (onFocus != null) androidx.compose.runtime.LaunchedEffect(focused) { onFocus(focused) }
     val under = covered()
     Box(
-        modifier.graphicsLayer { scaleX = s; scaleY = s }.remembered().onFocusChanged { focused = it.isFocused }
-            .combinedClickable(i, null, enabled, role = Role.Button, onLongClick = onLong?.let { { if (!under()) it() } }, onClick = { if (!under()) onClick() })
-            .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected; if (inert) disabled() },
+        modifier.graphicsLayer { scaleX = s; scaleY = s }.remembered().onFocusChanged { focused = it.isFocused }.focusProperties { if (!enabled && !focused) canFocus = false }
+            .combinedClickable(i, null, role = Role.Button, onLongClick = onLong?.let { { if (enabled && !under()) it() } }, onClick = { if (enabled && !under()) onClick() })
+            .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected; if (inert || !enabled) disabled() },
         propagateMinConstraints = true,
     ) { content(focused) }
 }
@@ -75,21 +76,21 @@ fun TvButton(title: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     TvPressable(onClick, modifier, if (look == TvLook.Primary) 1.04f else 1f, label, enabled, selected = if (look == TvLook.Choice) active else null, onFocus = onFocus) { focused ->
         val primary = look == TvLook.Primary
         val ink = when {
-            !enabled -> p.faint
+            !enabled -> if (focused) p.muted else p.faint
             focused -> if (primary) p.onFill else Color(0xFF05070A)
             look == TvLook.Action && !active -> p.textSecond
             look == TvLook.Choice && !active -> p.muted
             else -> p.text
         }
-        val fill by animateColorAsState(if (!focused) Color.Transparent else if (primary) p.fill else p.text, if (still) snap() else tween(200), label = "foyer")
-        val outline = !focused && (look == TvLook.Outline || primary || active)
+        val fill by animateColorAsState(if (!focused || !enabled) Color.Transparent else if (primary) p.fill else p.text, if (still) snap() else tween(200), label = "foyer")
+        val outline = if (focused) !enabled else look == TvLook.Outline || primary || active
         Row(
-            Modifier.ground(fill, CutShape(12.dp, if (primary && focused) 20.2.dp else 0.dp), if (outline) (if (enabled) p.lineStrong else p.line) else Color.Unspecified, 2.dp)
+            Modifier.ground(fill, CutShape(12.dp, if (primary && focused && enabled) 20.2.dp else 0.dp), if (outline) (if (focused) p.text else if (enabled) p.lineStrong else p.line) else Color.Unspecified, 2.dp)
                 .heightIn(min = height).padding(horizontal = padding),
             Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
         ) {
             if (icon != null) Picto(icon, sideFor(text), color = ink)
-            KText(title, KnStyle.body(text, look.weight), color = ink, maxLines = 1, shaded = !focused)
+            KText(title, KnStyle.body(text, look.weight), color = ink, maxLines = 1, shaded = !focused || !enabled)
         }
     }
 }

@@ -57,6 +57,7 @@ final class ShortcutsKeyMonitor {
 struct ShortcutsOverlay: View {
     let sheet: ShortcutSheet
     let close: () -> Void
+    @Environment(\.knPainted) private var painted
 
     var body: some View {
         GeometryReader { g in
@@ -68,7 +69,7 @@ struct ShortcutsOverlay: View {
         }
         .coordinateSpace(.named("kn.raccourcis"))
         .ignoresSafeArea()
-        .transition(SurfacePainter.on ? .identity : .opacity)
+        .transition(painted ? .identity : .opacity)
     }
 }
 

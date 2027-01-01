@@ -555,6 +555,9 @@ object Lend {
     /** Les secondes qui restent jusqu'à [at] (secondes Unix) à [now] ; jamais négatives. */
     fun left(at: Long, now: Long): Long = (at - now).coerceAtLeast(0)
 
+    /** Un préavis dure deux minutes : si l'horloge de cet appareil retarde sur celle de l'ordinateur, il n'en annonce pas davantage. */
+    fun noticeLeft(at: Long, now: Long): Long = left(at, now).coerceAtMost(120)
+
     /** Arrondi à la minute du dessus (« Encore 1 h 20 » ne tombe pas à « 1 h 19 » dès la première seconde). */
     fun roundUpToMinute(seconds: Long): Long = (seconds.coerceAtLeast(0) + 59) / 60 * 60
 
