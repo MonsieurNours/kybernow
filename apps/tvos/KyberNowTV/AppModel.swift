@@ -67,7 +67,7 @@ final class AppModel: ObservableObject {
             store.sessionOpen = session != nil || consoleSession != nil
         }
     }
-    /// Le panneau du test du profil Auto (AutoProfile.swift, AutoTestView.swift).
+    /// Le panneau du test du profil Auto (AutoProfile.swift, Cristal/TestAutoTV.swift).
     let autoTest: AutoTestModel
     /// La partie en cours sur une console.
     @Published private(set) var consoleSession: PlayStationSession? {
@@ -114,6 +114,8 @@ final class AppModel: ObservableObject {
     @Published var vitrine: VitrinePage?
     @Published var vitrineInstant: Double?
     @Published var vitrineSession: (id: String, scene: TVVitrineSession)?
+    @Published var vitrineSettings: (id: String, scene: TVVitrineSettings)?
+    @Published var vitrineCover: (id: String, view: AnyView)?
     @Published var vitrineBanner: HomeBanner?
     @Published var vitrineState: String?
     @Published var vitrineFocus: String?
@@ -128,6 +130,8 @@ final class AppModel: ObservableObject {
     var calibrationReturn: Screen = .appSettings
     /// Rubrique ouverte à l'arrivée dans les réglages d'un ordinateur.
     var settingsSection: ComputerSection = .picture
+    /// La ligne des réglages de l'app d'où une page s'est ouverte : on y revient.
+    var appSettingsPlace: (String, String)?
 
     let store: HostStore
     /// Les comptes KyberNow de cette Apple TV et leurs ordinateurs (Accounts.swift).

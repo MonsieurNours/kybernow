@@ -742,6 +742,53 @@ pub(super) fn current_position(name: &str) -> (i32, i32) {
     }
 }
 
+/// Pose un écran de plus à gauche ou à droite des autres, qui ne changent ni de
+/// place ni de mode (docs/ecran-en-plus.md). Rend son nom, son cadre et sa fréquence.
+pub fn add_beside(p: &Placement, left: bool) -> Result<(String, super::places::Rect, u32)> {
+    use super::places::{Rect, beside};
+    // Windows étend le bureau à l'arrivée d'un écran ; sinon on l'y pousse, sans
+    // jamais fournir de disposition : les écrans de l'ordinateur restent.
+    let deadline = Instant::now() + Duration::from_secs(8);
+    let mut next_attempt = Instant::now() + Duration::from_secs(1);
+    let name = loop {
+        let (paths, _) = active_config()?;
+        if let Some(name) = paths.iter().find(|q| is_placed(q, p)).and_then(gdi_name).filter(|n| !n.is_empty()) {
+            break name;
+        }
+        if Instant::now() > deadline {
+            bail!("Windows n'a pas activé l'écran");
+        }
+        if Instant::now() >= next_attempt {
+            unsafe { SetDisplayConfig(0, null(), 0, null(), SDC_APPLY | SDC_TOPOLOGY_EXTEND) };
+            next_attempt = Instant::now() + Duration::from_secs(1);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let others: Vec<Rect> =
+        physical_displays()?.into_iter().filter(|d| d.name != name).map(|d| Rect { x: d.x, y: d.y, w: d.width as i32, h: d.height as i32 }).collect();
+    let size = |(w, h, _): (u32, u32, u32)| (w as i32, h as i32);
+    let (x, y) = beside(&others, (p.mode.width as i32, p.mode.height as i32), left);
+    if stage(&name, &Placement { x, y, ..*p }, false) == DISP_CHANGE_SUCCESSFUL {
+        unsafe { ChangeDisplaySettingsExW(null(), null(), null_mut(), 0, null()) };
+    }
+    // Un autre mode que demandé : il reste collé, à la bonne hauteur.
+    let at = beside(&others, size(current_mode(&name)), left);
+    if current_position(&name) != at && stage_position(&name, at) == DISP_CHANGE_SUCCESSFUL {
+        unsafe { ChangeDisplaySettingsExW(null(), null(), null_mut(), 0, null()) };
+    }
+    let mode = current_mode(&name);
+    if mode.0 == 0 {
+        bail!("Windows a retiré l'écran");
+    }
+    let ((x, y), (w, h)) = (current_position(&name), size(mode));
+    Ok((name, Rect { x, y, w, h }, mode.2))
+}
+
+/// L'écran `name` (nom GDI) est-il sur le bureau ?
+pub fn is_active(name: &str) -> bool {
+    current_mode(name).0 > 0
+}
+
 /// Réapplique la disposition habituelle des écrans physiques.
 pub fn restore() -> Result<()> {
     let err = unsafe { SetDisplayConfig(0, null(), 0, null(), SDC_APPLY | SDC_USE_DATABASE_CURRENT) };

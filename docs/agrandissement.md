@@ -24,6 +24,7 @@ Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'
 
 - « Personnalisé, à partir de Jeu » reste éteint : changer le débit à la main n'allume rien. Sans profil de départ connu, éteint aussi : dans le doute, on n'ajoute rien.
 - Changer de profil en session applique la valeur d'office du nouveau profil. L'image est redessinée sur place, les lettres ne bougent pas.
+- **Sur batterie, éteint tant que la personne n'a rien choisi** : le délai et l'autonomie passent avant. Rebranché, il revient. Un choix fait par la personne ne bouge pas.
 - **Le choix de la personne passe avant**, dans tous les profils, dès qu'elle touche à l'interrupteur. Il est gardé pour cet ordinateur. Depuis le panneau de la session ou depuis Réglages, l'image en cours suit tout de suite.
 - Un invité, un ami ou un spectateur n'a pas ce réglage : il suit le profil Jeu, donc éteint.
 - Une console n'a pas de profil. Elle garde son propre réglage, allumé d'office.
@@ -43,6 +44,8 @@ Le réglage reste visible et la personne peut l'allumer. Les consoles PlayStatio
 - **Coupé tout seul** quand la puce graphique passe plus de 60 % du temps à dessiner, ou plus de 8 ms par image en médiane, trois secondes de suite. Tous les écrans de la session comptent ensemble : la puce est la même.
 - **Pour une console, la limite suit la cadence** : 40 % du temps d'une image, donc 6,7 ms à 60 images par seconde, et jamais plus de 8 ms. On y joue, et l'agrandissement y est allumé d'office. Un M4 Max, à 5,4 ms au plus en 6K, reste en dessous.
 - **Une seconde de moins de 20 images ne juge pas l'appareil si la puce est peu occupée** : devant un bureau presque immobile, elle tourne au ralenti et chaque image lui coûte plus. Occupée plus de 60 % du temps, c'est elle qui retient les images : la seconde compte.
+- **Une coupure se retient pour cet appareil et ce profil** (les consoles comptent pour un profil) : la session suivante commence coupée, sans refaire les secondes lentes ni redire l'avis. Le rallumer soi-même l'oublie.
+- **Jamais avec un rendu par le processeur** (WARP, llvmpipe) : il serait toujours trop lent.
 
 ## Comment, sur Mac, iPhone, iPad et Apple TV
 
@@ -50,13 +53,22 @@ Le réglage reste visible et la personne peut l'allumer. Les consoles PlayStatio
 
 La super-résolution de VideoToolbox a été écartée : sa version « à faible latence » refuse plus de 1280 pixels de côté, et l'autre prend 413 ms par image en 1080p.
 
+## Comment, sur Windows
+
+`apps/windows/src/upscaler.rs` et `upscale.hlsl` : FidelityFX Super Resolution 1.0 d'AMD (licence MIT, notice dans le fichier). Dans le tracé Direct3D 11 de l'image : couleurs à la taille reçue (8 bits en SDR, PQ 10 bits en HDR), agrandissement (EASU), puis la même netteté que sur Mac (RCAS). Allumé, les nuanceurs se compilent au départ de la session, hors du verrou de la carte ; allumé en cours de session, à côté, et l'image reste étirée d'ici là. Éteint, rien n'est compilé ni gardé sur la carte, et le tracé est celui d'avant. Le réglage ne se montre pas si la carte ne sait pas agrandir.
+
+- Le temps de la carte se lit quelques images plus tard, sans jamais l'attendre, et sans les surfaces de l'app posées par-dessus.
+- Une carte qui ne sait pas donner ce temps n'agrandit pas : rien n'arrêterait un PC qui ne suit pas.
+- Essai hors ligne, sans fenêtre : `kybernow --upscale-test --cost`. Dans la VM Windows 11 (ARM64, le 01/01/2027) : lettres et traits plus proches de l'original que l'image étirée aux trois tailles essayées, en place au pixel près, couleurs et bandes noires gardées. La carte virtuelle ne donne pas de temps utilisable.
+- **Pas essayé** : un vrai PC (coût, coupure), une vraie session, le HDR, plusieurs écrans.
+
 ## Comment, sur Linux
 
 `apps/linux/src/device/upscaler.rs` et `src/native/upscale_gl.c` : FidelityFX Super Resolution 1.0 d'AMD (licence MIT, notice dans le fichier), en OpenGL ou OpenGL ES, dans le contexte du rendu de SDL. SDL pose l'image à sa taille, deux passes l'agrandissent (EASU) et la rendent plus nette, à la même échelle que sur Mac (RCAS), puis SDL copie le résultat à la place de l'image étirée.
 
 - L'image agrandie est gardée tant qu'une autre n'arrive pas : un menu qui s'anime sur un bureau immobile ne refait rien.
 - Rien n'est créé avant la première image agrandie ; éteint, ou quand l'image a la taille de l'écran, le tracé est celui d'avant.
-- Une carte qui ne sait pas dire combien de temps elle dessine n'agrandit pas : rien n'arrêterait un appareil qui ne suit pas.
+- Une carte qui ne sait pas dire combien de temps elle dessine n'agrandit pas : rien n'arrêterait un appareil qui ne suit pas. Le réglage ne se montre alors pas.
 
 ## Mesuré
 
@@ -93,7 +105,7 @@ La puce graphique règle sa vitesse sur le travail demandé : MetalFX seul prend
 
 HDR : une plage claire garde sa valeur à 0,2 % près avec la couche employée.
 
-**Pas essayé** : une vraie session face à une Station, un Mac moins puissant, un iPhone, un iPad, une Apple TV, plusieurs écrans.
+**Pas essayé** : une vraie session face à une Station, un Mac moins puissant, un iPhone, un iPad, une Apple TV, plusieurs écrans. Le simulateur n'a pas MetalFX : sur iPhone et iPad, ni le coût ni la netteté ne sont mesurés.
 
 ## API
 
@@ -101,9 +113,10 @@ Rust, un `Upscale` par session (`Upscale::console()` pour une console) :
 
 | Moment | Appel |
 |---|---|
-| Au début, et à chaque changement, profil compris | `set(upscale::on(choix, profil, base), netteté)` ; `choix` vaut `None` tant que la personne n'a rien touché |
+| Au début, et à chaque changement, profil compris | `set(upscale::on(choix, profil, base, sur_batterie), netteté)` ; `choix` vaut `None` tant que la personne n'a rien touché |
 | Avant de dessiner chaque image | `picture(écran, maintenant, reçue, affichée)` : `Plain`, `Wait(secondes)` ou `Sharp(netteté)` |
 | Une image vient d'être agrandie | `drawn(maintenant, ms)`, sans la barre ni les panneaux : ne rien dire tant qu'ils sont ouverts ; vrai, une fois par session : montrer `State::cut_notice` |
+| Cet appareil n'avait pas suivi dans ce profil | `cut()` après `set` ; `is_cut()` dit quoi retenir. Windows et Linux : `kybernow_core::enlarge` s'en charge |
 | La personne le rallume elle-même | `retry()`, jamais pour un changement de profil |
 | L'aide sous le réglage | `state(écran).text(langue, fenêtre)` |
 | La puce graphique ne sait pas faire | `unavailable()` |
@@ -113,6 +126,7 @@ Après `Wait`, redessiner la dernière image au bout du délai : un bureau immob
 
 ## Pas encore là
 
-- Windows, Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
+- Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
 - Linux : pour un ordinateur seulement, et en SDR. Une image HDR a sa propre surface, que rien n'agrandit encore ; une partie sur une console est étirée. Sur un Raspberry Pi, jamais : sa puce graphique n'en a pas la force.
-- iPhone, iPad et Apple TV : le moteur est prêt pour les ordinateurs, l'app ne l'allume pas encore. Pour une console, il l'est déjà.
+- Windows : pour un ordinateur seulement. Une partie sur une console y est étirée, et le réglage ne s'y montre pas.
+- Apple TV : pour une console seulement. Pour un ordinateur, le réglage reste caché : le téléviseur agrandit déjà l'image lui-même, et il faudrait d'abord mesurer.

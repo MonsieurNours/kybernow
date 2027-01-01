@@ -48,10 +48,11 @@ const WARM_UP: u8 = 10;
 /// allumé, sauf en profil Jeu : le délai passe avant la netteté (décision de
 /// l'auteur, 29/12/2026). `base` : le profil dont part un réglage
 /// « Personnalisé », qui en garde la valeur ; inconnu, dans le doute, on
-/// n'ajoute rien. Auto n'est pas Jeu. Une console n'a pas de profil : elle a son
+/// n'ajoute rien. Auto n'est pas Jeu. Sur batterie (`battery`), éteint tant que
+/// la personne n'a rien choisi ; rebranché, il revient. Une console n'a pas de profil : elle a son
 /// propre réglage (`PlaySettings::upscale`).
-pub fn on(choice: Option<bool>, profile: Option<Profile>, base: Option<Profile>) -> bool {
-    kybernow_rules::upscale::on(choice, profile.or(base).map(Profile::key))
+pub fn on(choice: Option<bool>, profile: Option<Profile>, base: Option<Profile>, battery: bool) -> bool {
+    kybernow_rules::upscale::on(choice, profile.or(base).map(Profile::key), battery)
 }
 
 /// Comment dessiner une image.
@@ -172,6 +173,17 @@ impl Upscale {
     pub fn retry(&mut self) {
         self.slow = None;
         self.watch = Watch::new();
+    }
+
+    /// L'appareil n'a pas suivi, lors d'une session d'avant : coupé d'emblée, sans
+    /// attendre de nouvelles secondes lentes, et sans le redire.
+    pub fn cut(&mut self) {
+        self.slow.get_or_insert(0.0);
+    }
+
+    /// Il s'est coupé tout seul, dans cette session ou une autre.
+    pub fn is_cut(&self) -> bool {
+        self.slow.is_some()
     }
 
     /// La puce graphique ne sait pas agrandir, ou l'a refusé.
@@ -478,6 +490,17 @@ mod tests {
     }
 
     #[test]
+    fn coupe_lors_d_une_session_d_avant() {
+        let mut u = Upscale::new();
+        u.cut();
+        assert_eq!((u.picture(0, 0.0, HD, UHD), u.is_cut()), (Draw::Plain, true));
+        assert!(matches!(u.state(0), State::TooSlow { .. }));
+        u.retry();
+        assert!(matches!(u.picture(0, 1.0, HD, UHD), Draw::Sharp(_)) && !u.is_cut());
+        assert_eq!(play(&mut u, 1.0, 8.0, 60.0, 12.0), 1, "rallumé puis recoupé : il le dit");
+    }
+
+    #[test]
     fn la_puce_ne_sait_pas_faire() {
         let mut u = Upscale::new();
         u.unavailable();
@@ -490,16 +513,20 @@ mod tests {
     fn eteint_d_office_en_jeu_seulement() {
         use Profile::*;
         for (profile, expected) in [(Jeu, false), (Bureau, true), (Max, true), (Auto, true)] {
-            assert_eq!(on(None, Some(profile), None), expected, "{profile:?}");
+            assert_eq!(on(None, Some(profile), None, false), expected, "{profile:?}");
             // « Personnalisé, à partir de… » : comme le profil de départ.
-            assert_eq!(on(None, None, Some(profile)), expected, "personnalisé depuis {profile:?}");
+            assert_eq!(on(None, None, Some(profile), false), expected, "personnalisé depuis {profile:?}");
             // Le choix de la personne passe avant, dans tous les profils.
-            assert!(on(Some(true), Some(profile), None) && !on(Some(false), Some(profile), None));
+            assert!(on(Some(true), Some(profile), None, false) && !on(Some(false), Some(profile), None, false));
         }
         // Un profil en place l'emporte sur un ancien point de départ.
-        assert!(on(None, Some(Bureau), Some(Jeu)));
+        assert!(on(None, Some(Bureau), Some(Jeu), false));
+        // Sur batterie : éteint tant que la personne n'a rien choisi.
+        for profile in [Jeu, Bureau, Max, Auto] {
+            assert!(!on(None, Some(profile), None, true) && on(Some(true), Some(profile), None, true));
+        }
         // Personnalisé d'avant la 0.90 : on ne sait pas d'où il vient, éteint.
-        assert!(!on(None, None, None) && on(Some(true), None, None));
+        assert!(!on(None, None, None, false) && on(Some(true), None, None, false));
     }
 
     /// Profil changé en pleine session : l'image déjà là change de dessin tout
@@ -507,15 +534,15 @@ mod tests {
     #[test]
     fn profil_change_en_session() {
         let mut u = Upscale::new();
-        u.set(on(None, Some(Profile::Jeu), None), 40);
+        u.set(on(None, Some(Profile::Jeu), None, false), 40);
         assert_eq!(u.picture(0, 0.0, HD, UHD), Draw::Plain);
-        u.set(on(None, Some(Profile::Bureau), None), 40);
+        u.set(on(None, Some(Profile::Bureau), None, false), 40);
         assert_eq!(u.picture(0, 5.0, HD, UHD), Draw::Sharp(0.4));
-        u.set(on(None, Some(Profile::Jeu), None), 40);
+        u.set(on(None, Some(Profile::Jeu), None, false), 40);
         assert_eq!(u.picture(0, 6.0, HD, UHD), Draw::Plain);
         // Allumé par la personne en Jeu, gardé d'un profil à l'autre.
         for profile in [Profile::Jeu, Profile::Max, Profile::Jeu] {
-            u.set(on(Some(true), Some(profile), None), 40);
+            u.set(on(Some(true), Some(profile), None, false), 40);
             assert_eq!(u.picture(0, 7.0, HD, UHD), Draw::Sharp(0.4));
         }
     }

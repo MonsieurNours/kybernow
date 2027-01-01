@@ -15,7 +15,7 @@ use std::ffi::{CStr, c_char, c_int, c_void};
 use super::sdl;
 
 unsafe extern "C" {
-    fn kn_upscale_gl_open(es: c_int, err: *mut c_char, errlen: c_int) -> *mut c_void;
+    fn kn_upscale_gl_open(es: c_int, software: c_int, err: *mut c_char, errlen: c_int) -> *mut c_void;
     fn kn_upscale_gl_close(g: *mut c_void);
     fn kn_upscale_gl_draw(g: *mut c_void, sharpen: c_int, fw: c_int, fh: c_int, tw: c_int, th: c_int, sharpness: f32) -> c_int;
     fn kn_upscale_gl_begin(g: *mut c_void);
@@ -44,6 +44,11 @@ impl Drop for Steps {
             }
         }
     }
+}
+
+/// Ce rendu sait agrandir : OpenGL sur une vraie carte, qui donne son temps de dessin. `Err` : pourquoi non.
+pub fn capable(renderer: *mut sdl::SDL_Renderer) -> Result<(), String> {
+    Upscaler::new(renderer).map(|_| ())
 }
 
 /// Celui d'une fenêtre : son rendu a son propre contexte.
@@ -75,7 +80,7 @@ impl Upscaler {
         let mut err = [0 as c_char; 600];
         unsafe {
             if sdl::SDL_SetRenderTarget(renderer, probe) == 0 {
-                u.gl = kn_upscale_gl_open(es, err.as_mut_ptr(), err.len() as c_int);
+                u.gl = kn_upscale_gl_open(es, c_int::from(cfg!(test)), err.as_mut_ptr(), err.len() as c_int);
             }
             sdl::SDL_SetRenderTarget(renderer, std::ptr::null_mut());
             sdl::SDL_DestroyTexture(probe);
@@ -219,6 +224,7 @@ mod tests {
     #[test]
     #[ignore = "ouvre une fenêtre de SDL"]
     fn l_image_agrandie_ressemble_a_l_original() {
+        // Le rendu par le processeur est accepté ici (`cfg!(test)`) : la VM n'a pas toujours mieux.
         let (from, to) = ((960u32, 540u32), (1920u32, 1080u32));
         unsafe { assert_eq!(sdl::SDL_Init(sdl::SDL_INIT_VIDEO), 0, "{}", sdl::error()) };
         let title = CString::new("essai").unwrap();
@@ -261,7 +267,7 @@ mod tests {
         for turn in 1..=3 {
             println!("éteint, tour {turn} : {:.1} µs sans l'agrandissement, {:.1} µs avec", time(None), time(Some((&enlarge, true))));
         }
-        enlarge.set(Some(true), "jeu", 40);
+        enlarge.set(Some(true), "jeu", 40, false);
         assert!(screen.draw(r, size, Some((&enlarge, true))).is_some());
         assert!(screen.upscales(), "{:?}", enlarge.view(kybernow_core::i18n::Lang::Fr, false));
         let sharp = read(screen.sharp());

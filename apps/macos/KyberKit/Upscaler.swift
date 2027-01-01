@@ -34,9 +34,13 @@ import QuartzCore
 public struct UpscaleSettings: Equatable, Sendable {
     /// Netteté, de 0 (coupée) à 1.
     public var sharpness: Float
+    /// Le profil de l'ordinateur, ou « console » : une coupure automatique se
+    /// retient pour cet appareil et ce profil. Vide : elle ne se retient pas.
+    public var profile: String
 
-    public init(sharpness: Float) {
+    public init(sharpness: Float, profile: String = "") {
         self.sharpness = max(0, min(1, sharpness))
+        self.profile = profile
     }
 
     /// Netteté d'office, en %.
@@ -85,6 +89,22 @@ public enum Upscaling {
 public final class UpscaleRule: @unchecked Sendable {
     private let rule: OpaquePointer
 
+    /// Où se retiennent les coupures, d'une session à l'autre (`[String]`, les profils).
+    nonisolated(unsafe) static var memory = UserDefaults.standard
+    static let memoryKey = "kybernow.upscale.cut"
+    /// L'appareil est sur batterie : éteint tant que la personne n'a rien
+    /// choisi. Tenu à jour par l'app.
+    public nonisolated(unsafe) static var onBattery = false
+
+    private let lock = NSLock()
+    private var profile = ""
+    private var known = false
+
+    private static var cuts: Set<String> {
+        get { Set(memory.stringArray(forKey: memoryKey) ?? []) }
+        set { memory.set(newValue.sorted(), forKey: memoryKey) }
+    }
+
     /// L'agrandissement vient de se couper : à dire une fois (fil du GPU).
     var onCut: (() -> Void)?
 
@@ -100,17 +120,41 @@ public final class UpscaleRule: @unchecked Sendable {
     /// tant qu'elle n'a rien touché ; d'office, éteint en profil Jeu. `base` :
     /// le profil dont part « Personnalisé » ; inconnu, éteint.
     public static func on(choice: Bool?, profile: String?, base: String?) -> Bool {
-        kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base)
+        kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base, onBattery)
     }
 
     /// nil : coupé par la personne.
     public func set(_ s: UpscaleSettings?) {
         kn_upscale_set(rule, s != nil, UInt8(((s?.sharpness ?? 0) * 100).rounded()))
+        guard let p = s?.profile, !p.isEmpty else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        profile = p
+        if Self.cuts.contains(p) {
+            known = true
+            kn_upscale_cut(rule)
+        }
     }
 
     /// La personne vient de le rallumer elle-même : une coupure s'efface. Jamais
     /// pour un changement de profil.
-    public func retry() { kn_upscale_retry(rule) }
+    public func retry() {
+        lock.lock()
+        defer { lock.unlock() }
+        known = false
+        if Self.cuts.contains(profile) { Self.cuts.remove(profile) }
+        kn_upscale_retry(rule)
+    }
+
+    /// Il vient de se couper : retenu, sans quoi les mêmes secondes lentes
+    /// reviendraient à chaque session.
+    private func remember() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !known, kn_upscale_is_cut(rule) else { return }
+        known = true
+        if !profile.isEmpty { Self.cuts.insert(profile) }
+    }
 
     enum Draw: Equatable { case plain, wait(Double), sharp(Float) }
 
@@ -128,7 +172,9 @@ public final class UpscaleRule: @unchecked Sendable {
     /// ni les panneaux : ne rien dire tant qu'une surface est ouverte, ni pour
     /// une image gardée (`Upscaler.holds`).
     func drawn(ms: Double) {
-        if kn_upscale_drawn(rule, CACurrentMediaTime(), ms) {
+        let told = kn_upscale_drawn(rule, CACurrentMediaTime(), ms)
+        remember()
+        if told {
             KyberLog.video.notice("agrandissement coupé : \(String(format: "%.1f", ms), privacy: .public) ms par image, l'appareil ne suit pas")
             onCut?()
         }

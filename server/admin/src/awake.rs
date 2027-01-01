@@ -66,7 +66,7 @@ pub fn wanted(s: &AppState) -> Hold {
     if lend || s.lend.loan().is_some() {
         return Hold::Lend;
     }
-    match (s.activity.live().is_some() || s.share.guest_count() > 0, stay_awake) {
+    match (s.activity.live().is_some() || s.share.guest_count() > 0 || s.display.extra().is_some(), stay_awake) {
         (false, _) => Hold::Nothing,
         (true, true) => Hold::Session,
         (true, false) => Hold::Screen,

@@ -140,7 +140,7 @@ fn near_text(c: &Computer) -> String {
 }
 
 fn others(c: &Console, all: &Consoles, near: &[Near]) -> Html {
-    let pc: Vec<Html> = near.iter().take(2).map(|(i, x)| html!("<button data-a=\"pc\" data-v=\"{}\">{}<span><b>{}</b><small>{}{}</small></span></button>", i, thumb(x), x.name, voyant(x.state.dot()), near_text(x))).collect();
+    let pc: Vec<Html> = near.iter().take(2).map(|(_, x)| html!("<button data-a=\"pc\" data-v=\"{}\">{}<span><b>{}</b><small>{}{}</small></span></button>", x.id, thumb(x), x.name, voyant(x.state.dot()), near_text(x))).collect();
     let ps: Vec<Html> = next_consoles(c, all, pc.len()).map(|x| {
         html!("<button data-a=\"console\" data-v=\"{}\"><span class=\"vg g-vg\">{}{}</span><span><b>{}</b><small>{}{}</small></span></button>", x.id, x.thumb.as_ref().map(|t| html!("<img src=\"{}\"></img>", t)), little(true, ""), x.name, voyant(x.dot()), x.word())
     }).collect();
@@ -202,7 +202,7 @@ fn it(text: &str, act: &str, value: &str, class: &str, icon: &str) -> Html {
 /// La même page, en grand.
 pub fn tv(c: &Console, all: &Consoles, near: &[Near], searching: bool) -> Html {
     let (text, act, _) = c.main();
-    let pc: Vec<Html> = near.iter().take(2).map(|(i, x)| html!("<button class=\"t-it\" data-a=\"pc\" data-v=\"{}\">{}<span>{}</span></button>", i, petit(x.tint, !x.state.dark()), x.name)).collect();
+    let pc: Vec<Html> = near.iter().take(2).map(|(_, x)| html!("<button class=\"t-it\" data-a=\"pc\" data-v=\"{}\">{}<span>{}</span></button>", x.id, petit(x.tint, !x.state.dark()), x.name)).collect();
     let ps: Vec<Html> = next_consoles(c, all, pc.len()).map(|x| html!("<button class=\"t-it\" data-a=\"console\" data-v=\"{}\">{}<span>{}</span></button>", x.id, little(true, ""), x.name)).collect();
     html!(
         "<div class=\"g-tl\"><p class=\"t-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"t-act\">{}{}{}</div></div><div class=\"g-tb\">{}</div><section class=\"g-t3\"><h2>{}</h2><div>{}{}{}</div></section>",

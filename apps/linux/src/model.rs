@@ -238,9 +238,9 @@ impl HostSettings {
         self.changes() > 0
     }
 
-    /// L'agrandissement est allumé : le choix de la personne, sinon la valeur du profil (éteint en Jeu).
-    pub fn upscales(&self) -> bool {
-        kybernow_rules::upscale::on(self.upscale, Some(self.profile.id()))
+    /// L'agrandissement est allumé : le choix de la personne, sinon la valeur du profil (éteint en Jeu, et sur batterie).
+    pub fn upscales(&self, battery: bool) -> bool {
+        kybernow_rules::upscale::on(self.upscale, Some(self.profile.id()), battery)
     }
 
     /// Combien de réglages s'écartent du profil.
@@ -452,6 +452,10 @@ impl Host {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct AppSettings {
+    /// Les profils où cet appareil n'a pas suivi l'agrandissement (docs/agrandissement.md) : il y reste coupé, jusqu'à
+    /// ce que la personne le rallume.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upscale_cuts: Vec<String>,
     /// `auto`, `fr`, `en`.
     pub language: String,
     /// Mises à jour : aussi les bêtas (sinon les versions stables seules).

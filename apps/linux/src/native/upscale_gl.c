@@ -52,7 +52,7 @@
     X(void, VertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void *)) \
     X(void, ActiveTexture, (GLenum)) X(void, GetIntegerv, (GLenum, GLint *)) X(GLboolean, IsEnabled, (GLenum)) \
     X(void, Enable, (GLenum)) X(void, Disable, (GLenum)) X(void, Viewport, (GLint, GLint, GLsizei, GLsizei)) \
-    X(void, DrawArrays, (GLenum, GLint, GLsizei)) X(GLenum, GetError, (void))
+    X(void, DrawArrays, (GLenum, GLint, GLsizei)) X(GLenum, GetError, (void)) X(const GLubyte *, GetString, (GLenum))
 
 typedef struct {
 #define X(ret, name, args) ret (GL_APIENTRY *name) args;
@@ -229,8 +229,9 @@ void kn_upscale_gl_close(kn_upscale_gl *g) {
     free(g);
 }
 
-// Dans le contexte courant du rendu de SDL. NULL : il ne sait pas, `err` dit pourquoi.
-kn_upscale_gl *kn_upscale_gl_open(int es, char *err, int errlen) {
+// Dans le contexte courant du rendu de SDL. NULL : il ne sait pas, `err` dit pourquoi. `software` : accepter aussi un
+// rendu par le processeur (essais), toujours trop lent pour agrandir.
+kn_upscale_gl *kn_upscale_gl_open(int es, int software, char *err, int errlen) {
     kn_upscale_gl *g = calloc(1, sizeof *g);
     if (!g) return NULL;
     gl_t *gl = &g->gl;
@@ -240,6 +241,11 @@ kn_upscale_gl *kn_upscale_gl_open(int es, char *err, int errlen) {
     if (!(*(void **)&gl->name = SDL_GL_GetProcAddress("gl" #name))) { snprintf(err, errlen, "gl" #name " absente"); free(g); return NULL; }
     GL_LIST(X)
 #undef X
+    const char *card = (const char *)gl->GetString(GL_RENDERER);
+    static const char *const SLOW[] = { "llvmpipe", "softpipe", "swrast", "SwiftShader", "Software Rasterizer" };
+    for (size_t i = 0; !software && card && i < sizeof SLOW / sizeof *SLOW; i++) {
+        if (strstr(card, SLOW[i])) { snprintf(err, errlen, "rendu par le processeur (%s)", card); free(g); return NULL; }
+    }
     // Une requête de temps : l'extension d'OpenGL ES, ou celle d'OpenGL.
     const char *end = es ? "EXT" : "";
     if (!SDL_GL_ExtensionSupported(es ? "GL_EXT_disjoint_timer_query" : "GL_ARB_timer_query")) {

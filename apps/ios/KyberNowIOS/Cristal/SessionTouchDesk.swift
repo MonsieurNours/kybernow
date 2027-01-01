@@ -153,6 +153,10 @@ extension SessionController {
             facts.sizes = .init(options: Self.sizes.enumerated().map { .init(id: $0, title: LinkFormat.dims($1.0, $1.1)) },
                                 selection: Self.sizes.firstIndex { $0.0 == s.customWidth && $0.1 == s.customHeight })
         }
+        if Available.sharpUpscale, let state = upscaleState {
+            facts.upscale = .init(on: s.upscales && !state.cut, help: state.help, warns: state.cut)
+            facts.sharpness = (Double(s.sharpness) / 100, t("common.pct", ["n": "\(s.sharpness)"]))
+        }
         // Sans écran virtuel, l'ordinateur garde ses écrans : rien ne se choisit, et on dit pourquoi.
         if s.display == .physical {
             facts.definition.refuse(SettingsText.ownDefinition)
@@ -186,7 +190,8 @@ extension SessionController {
             let step = Double(max(1, ConnectionSettings.bitrateStep)), mbps = Int((lo * pow(hi / lo, v) / step).rounded() * step)
             byHand(live: done) { $0.bitrateMbps = CoreValues.clampManual(max(range.lowerBound, mbps), codec: $0.codec) }
         case let .adaptive(on): edit { $0.adaptive = on }
-        case .upscale, .sharpness: break
+        case let .upscale(on): setUpscale(on)
+        case let .sharpness(v, _): edit(live: false) { $0.sharpness = Int((v * 20).rounded()) * 5 }
         case let .format(id):
             if id == "auto" { if let p = host.settings.profileBase { select(p) }; return }
             let codec: VideoCodec = id == "h264" ? .h264 : id == "av1" ? .av1 : id == "pyrowave" ? .pyrowave : .hevc
@@ -345,6 +350,10 @@ extension SessionController {
                          action: waking ? nil : off ? (store.canWake(h) ? t("displays.wake") : nil) : t("displays.open"))
         })
         if let o = modeRestoreOffer { facts.offers.append(("restore", o)) }
+        #if os(iOS)
+        facts.canAdd = canAddDisplay && addedDisplay == nil
+        if let a = addedDisplay, a.stage == .open { facts.added = (a.name, t(a.place == .left ? "side.left" : "side.right")) }
+        #endif
         return facts
     }
 
@@ -352,7 +361,14 @@ extension SessionController {
         switch a {
         case let .display(id): showScreen(id)
         case .offer: restoreMode()
-        case .addDisplay, .elsewhere: break
+        #if os(iOS)
+        case .addDisplay: setAddingDisplay(true)
+        case .removeDisplay: removeAddedDisplay()
+        #else
+        // L'Apple TV n'ajoute pas d'écran.
+        case .addDisplay, .removeDisplay: break
+        #endif
+        case .elsewhere: break
         case let .other(id):
             guard let h = store.host(id) else { return }
             // Une session à la fois : ouvrir l'autre termine celle-ci.

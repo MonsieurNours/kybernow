@@ -726,8 +726,9 @@ struct Live {
     hz: u32,
     codec: &'static str,
     game_fullscreen: bool,
-    /// Agrandissement : les réglages que la session applique (choix, profil, netteté).
-    upscale: Option<(Option<bool>, &'static str, u8)>,
+    /// Agrandissement : la session l'a reçu ; les profils où l'appareil n'a pas suivi, à garder quand ils changent.
+    upscaling: bool,
+    cuts: Arc<Mutex<Option<Vec<String>>>>,
     /// Par où passe la session (`Platform::on_route`) : gardé pour la dernière session.
     path: crate::app::PathKind,
     /// Par le relais : pourquoi la session a fini quand l'ordinateur n'est pas joignable hors de chez soi
@@ -1048,6 +1049,8 @@ pub fn run(args: &[String]) {
     }
     set_language(&app);
     app.machine = system::machine(window);
+    // Un vrai rendu par la carte, qui dit combien de temps elle dessine ; sinon, l'agrandissement ne se propose pas.
+    app.machine.upscales = app.machine.pi.is_none() && !os && upscaler::capable(renderer).inspect_err(|e| log::info!("pas d'agrandissement : {e}")).is_ok();
     // Le micro : proposé aux ordinateurs s'il y en a au moins un (sans micro, Pi sans micro USB : rien ne s'affiche).
     app.mics = mic::devices();
     kybernow_core::micro::set_device_has_microphone(!app.mics.is_empty());
@@ -2043,28 +2046,41 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
 }
 
 /// L'agrandissement suit l'ordinateur, d'où que son réglage ou son profil change (panneau Image, réglages, autre
-/// appareil) : l'image en place est redessinée, elle ne repart pas. Rien pour un invité ou un ami, ni sur un
-/// Raspberry Pi, dont la puce graphique n'en a pas la force.
+/// appareil), et la batterie : l'image en place est redessinée, elle ne repart pas. Rien pour un invité ou un ami, ni
+/// sur un appareil qui ne sait pas agrandir.
 fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, present: &mut bool, dirty: &mut bool) {
-    let visitor = app.sessions[si].visitor() || app.machine.pi.is_some() || app.is_os();
-    let now = app.store.host(&app.sessions[si].host).filter(|_| !visitor).map(|h| (h.settings.upscale, h.settings.profile.id(), h.settings.sharpness));
     let enlarge = &l.handle.shared.enlarge;
-    let s = &mut app.sessions[si];
-    let mut redraw = false;
-    if let Some((choice, profile, sharpness)) = now.filter(|n| l.upscale != Some(*n)) {
-        enlarge.set(choice, profile, sharpness);
-        l.upscale = now;
-        redraw = true;
+    let battery = app.machine.on_battery();
+    let computer = app.store.host(&app.sessions[si].host).filter(|_| !app.sessions[si].visitor() && app.machine.upscales);
+    let before = enlarge.turn();
+    if let Some(h) = computer.map(|h| &h.settings) {
+        if !l.upscaling {
+            l.upscaling = true;
+            let kept = l.cuts.clone();
+            enlarge.remember(app.store.app.upscale_cuts.iter().cloned(), move |c| *kept.lock().unwrap_or_else(|e| e.into_inner()) = Some(c));
+        }
+        // Le même réglage redonné ne fait rien.
+        enlarge.set(h.upscale, h.profile.id(), h.sharpness, battery);
     }
-    if std::mem::take(&mut s.upscale_again) {
+    if std::mem::take(&mut app.sessions[si].upscale_again) {
         enlarge.again();
-        redraw = true;
     }
-    let cut = enlarge.view(kybernow_core::i18n::current(), false).is_some_and(|v| v.cut);
+    if let Some(cuts) = l.cuts.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        app.store.app.upscale_cuts = cuts;
+        app.store.save();
+    }
+    let view = enlarge.view(kybernow_core::i18n::current(), false);
+    // La carte n'a pas tenu parole en session : le réglage disparaît.
+    if view.is_none() && app.machine.upscales {
+        (app.machine.upscales, *dirty) = (false, true);
+    }
+    let cut = view.is_some_and(|v| v.cut) && l.upscaling;
+    let s = &mut app.sessions[si];
     if cut != s.upscale_cut {
         s.upscale_cut = cut;
         *dirty = true;
     }
+    let redraw = enlarge.turn() != before;
     for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && (redraw || w.video.settled())) {
         (w.present, *present) = (true, true);
     }
@@ -3213,7 +3229,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.image_is_last.insert(id, false);
         }
         Event::Found(list) => {
-            app.found = list;
+            app.set_found(list);
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
             if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
@@ -3524,8 +3540,10 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 && let Some(why) = app.ended_elsewhere(id)
             {
                 // Prêté, l'accueil le dira à la place.
-                actions.extend(app.lend_after(id));
-                if let Some(s) = app.session_by_mut(id) { s.phase = Phase::Ended { error: Some(why) } }
+                let ask = app.lend_after(id);
+                let wait = match &ask { Some(Action::LendAfter { expected: true, .. }) => Some(3000), Some(_) => Some(1200), None => None };
+                actions.extend(ask);
+                if let Some(s) = app.session_by_mut(id) { (s.phase, s.lend_wait) = (Phase::Ended { error: Some(why) }, wait.map(|ms| Instant::now() + Duration::from_millis(ms))) }
             }
             let Some(s) = app.session_by(id) else { return };
             let finished = matches!(s.phase, Phase::Ended { error: None });
@@ -4058,7 +4076,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         // Un ordinateur d'un compte : ses réglages synchronisés sont relus d'abord (1,5 s au plus).
         Action::Connect { host, profile } => {
-            if !accounts::before_session(app, tx, &host, profile) {
+            if accounts::before_session(app, tx, &host, profile) {
+                app.opening = Some(host);
+            } else {
+                app.opening = None;
                 connect(app, lives, wins, tx, &host, profile)
             }
         }
@@ -4831,7 +4852,8 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         hz: primary_mode.2,
         codec: codec_label,
         game_fullscreen: false,
-        upscale: None,
+        upscaling: false,
+        cuts: Arc::default(),
         path: crate::app::PathKind::Direct,
         relay_error: None,
         mouse: mouse_mode(&h.settings.mouse),

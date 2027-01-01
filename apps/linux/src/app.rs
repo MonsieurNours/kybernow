@@ -472,6 +472,8 @@ pub struct Machine {
     pub hw_av1: bool,
     /// HEVC 4:4:4 décodé par la carte (Intel récentes) ; sinon le processeur.
     pub hw_hevc444: bool,
+    /// Cet appareil sait agrandir l'image d'un ordinateur (`device::upscaler::capable`) ; jamais un Raspberry Pi.
+    pub upscales: bool,
     /// VA-API présent.
     pub vaapi: bool,
     /// PyroWave décodé par la carte graphique (Vulkan), d'après la sonde du lancement (docs/pyrowave-client-linux.md) :
@@ -556,6 +558,7 @@ impl Default for Machine {
             hw_hevc: true,
             hw_av1: false,
             hw_hevc444: false,
+            upscales: true,
             vaapi: true,
             pyrowave: false,
             display: (1280, 800),
@@ -1614,6 +1617,8 @@ pub struct SessionUi {
     pub quit: bool,
     /// Un autre appareil a pris la main, ou Admin y a mis fin.
     pub elsewhere: bool,
+    /// Finie d'ailleurs : prêté, peut-être. Sa page attend la réponse de la Station, au plus tard à cette heure.
+    pub lend_wait: Option<Instant>,
     /// Sur l'ordinateur de quelqu'un d'autre, ce qui se choisit vaut pour cette session seulement.
     pub own: Own,
     /// Les vibrations sont coupées pour cette session.
@@ -1821,6 +1826,7 @@ impl SessionUi {
             idle_end: None,
             quit: false,
             elsewhere: false,
+            lend_wait: None,
             own: Own::default(),
             no_rumble: false,
             pads_seen: kybernow_ui::pad_view::AUTO,
@@ -3047,6 +3053,8 @@ pub struct App {
     pub wake_note: Option<(String, String, String)>,
     /// Regarder : l'ordinateur dont l'entrée est demandée (`Action::Watch`), jusqu'à la réponse.
     pub watch_pending: Option<String>,
+    /// La session vers cet ordinateur attend ses réglages, relus par le compte : la page de connexion reste, et s'annule.
+    pub opening: Option<String>,
     /// Multi-écrans : ce que la session prendra pour l'ordinateur choisi
     /// (rempli par la couche appareil à chaque tour de boucle).
     pub screens_plan: ScreensPlan,
@@ -3346,6 +3354,7 @@ impl App {
             waking: None,
             wake_note: None,
             watch_pending: None,
+            opening: None,
             screens_plan: ScreensPlan::default(),
             join: JoinState::new(),
             lend_home_busy: false,
@@ -3389,6 +3398,8 @@ impl App {
             return Vec::new();
         }
         let Some(link) = self.pending_link.take() else { return Vec::new() };
+        // La connexion qui attendait les réglages du compte cède la place.
+        self.opening = None;
         match link {
             LinkUi::BadInvite => {
                 self.toast(tr("Ce lien d'invitation est illisible.", "This invitation link can't be read."));
@@ -3403,6 +3414,8 @@ impl App {
                 acts
             }
             LinkUi::Invite(mut inv) => {
+                // Une demande d'ajout en cours s'arrête : son code ne reste pas montré là-bas.
+                let stop = (self.screen == Screen::Add).then_some(Action::StopPairing);
                 match self.trusted(&inv.address, inv.port, &inv.login, inv.fingerprint.take()) {
                     Ok(fp) => inv.fingerprint = fp,
                     Err(why) => {
@@ -3415,12 +3428,13 @@ impl App {
                 self.add.step = AddStep::Friend;
                 self.add.message = None;
                 self.go(Screen::Add);
-                vec![Action::TextInput]
+                stop.into_iter().chain([Action::TextInput]).collect()
             }
             LinkUi::Join(link) => {
                 // Une recherche en cours (ou une attente de l'hôte) est abandonnée, comme au retour de l'écran.
                 let acts: Vec<Action> = if self.screen == Screen::Join && self.join.waiting { vec![if self.join.lending { Action::BorrowCancel } else { Action::JoinCancel }] } else { Vec::new() };
                 let mut acts = acts;
+                if self.screen == Screen::Add { acts.push(Action::StopPairing) }
                 acts.extend(self.start_join());
                 self.join.code = link.code.clone();
                 self.join.link = Some(link);
@@ -3491,6 +3505,13 @@ impl App {
         // Un ordinateur d'un compte annoncé sur le réseau est déjà là : même empreinte d'Admin.
         let of_account = |f: &Found| self.store.account_hosts.iter().filter_map(|a| self.store.host(&a.id)).any(|h| fingerprint::same_opt(h.fingerprint.as_deref(), f.fingerprint.as_deref()));
         self.found.iter().filter(|f| !self.store.hosts.iter().any(|h| h.address == f.address && h.port == f.port) && !of_account(f)).collect()
+    }
+
+    /// Ce que l'on voit sur le réseau. L'ordre ne change pas sous les doigts : chacun garde sa place, les nouveaux vont à la fin.
+    pub fn set_found(&mut self, mut list: Vec<Found>) {
+        list.sort_by_key(|f| (f.name.to_lowercase(), f.key()));
+        list.sort_by_key(|f| self.found.iter().position(|o| o.key() == f.key()).unwrap_or(usize::MAX));
+        self.found = list;
     }
 
     /// La place, maintenant, de l'ordinateur désigné par `key` ([`Found::key`]) ; `None` : il n'est plus là.
@@ -6792,6 +6813,7 @@ impl App {
     /// La vue du prêt, relue. `asked` : combien de demandes étaient parties avant elle.
     pub fn lend_seen(&mut self, host: &str, asked: u32, mut v: LendHostView) {
         if self.lend_home_busy || asked != self.lend_asked { return }
+        for s in self.sessions.iter_mut().filter(|s| s.host == host) { s.lend_wait = None }
         let Some(live) = self.live.get_mut(host) else { return };
         v.keep_relay_since(live.lend_view.as_ref());
         let lent = v.state != LendHostState::Free;

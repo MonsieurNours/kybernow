@@ -605,6 +605,10 @@ pub struct Prefs {
     /// raccourcis à la première image ; absent : allumé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts_reminder: Option<bool>,
+    /// Les profils où ce PC n'a pas suivi l'agrandissement (docs/agrandissement.md) :
+    /// il y reste coupé, jusqu'à ce que la personne le rallume.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upscale_cuts: Vec<String>,
     /// « Sons de l'interface » (docs/sons.md), pour ce PC ; absent : allumés.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interface_sounds: Option<bool>,
@@ -1672,6 +1676,10 @@ struct DisplaysInfo {
     /// « Écran » dit « …, en HDR », « Texte net (4:4:4) » est inactif.
     hdr_on: bool,
     plan: PlanView,
+    /// L'agrandissement est allumé (le choix, sinon la valeur du profil), et
+    /// pourquoi l'image prévue ne serait pas agrandie sur cet écran.
+    upscale: bool,
+    upscale_why: Option<String>,
 }
 
 /// Ce que la session demandera, calculé par le cœur (`plan::plan`, WINAPP-52 ;
@@ -1727,7 +1735,12 @@ fn displays_info(app: AppHandle, id: String, settings: Settings) -> Result<Displ
     let (screen_hdr, _) = screens.session_hdr(devices.as_deref());
     let hdr = hdr_chip(info.as_ref(), &stream, &pc, screen_hdr);
     let hdr_on = hdr.shown && hdr.available && c.settings.hdr_on();
-    Ok(DisplaysInfo { enabled: choice.setting_enabled(), shown: choice.shown_setting().as_str(), count, virtual_display: choice.virtual_display, hdr, hdr_on, plan: planned })
+    let own = system::screen_mode();
+    let size = |width, height| kybernow_core::follow::Size { width, height };
+    let state = kybernow_core::upscale::plan(size(mode.width, mode.height), size(own.width, own.height));
+    let upscale_why = if matches!(state, kybernow_core::upscale::State::Active { .. }) { None } else { state.text(i18n::lang(), false) };
+    let upscale = kybernow_core::enlarge::chosen(c.settings.upscale, &c.settings.profile, pc::on_battery());
+    Ok(DisplaysInfo { enabled: choice.setting_enabled(), shown: choice.shown_setting().as_str(), count, virtual_display: choice.virtual_display, hdr, hdr_on, plan: planned, upscale, upscale_why })
 }
 
 /// « Envoyer le journal » (Réglages de l'app › À propos, docs/link-ui.md) :
@@ -2298,6 +2311,8 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     if menu != before.menu {
         desk::again(&app, &id);
     }
+    // Agrandissement : tout de suite aussi, sans relancer l'image.
+    follow_upscale(&state, &id);
     // « Débit adaptatif » : tout de suite aussi (le reste de l'image ne bouge pas).
     if adaptive != before.adaptive {
         let changed = state.with_session(&id, |r| {
@@ -2311,6 +2326,23 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     }
     emit_computers(&app);
     Ok(())
+}
+
+/// L'agrandissement tel que l'ordinateur `id` est enregistré maintenant, sur sa
+/// session : réglage, netteté ou profil changés, d'où que ce soit.
+fn follow_upscale(state: &UiState, id: &str) {
+    let Some(s) = state.with_store(|s| s.get(id).map(|c| c.settings.clone())) else { return };
+    state.with_session(id, |r| {
+        if r.guest.is_none() && r.borrow.is_none() {
+            r.host.set_upscale(s.upscale, &s.profile, s.sharpness);
+        }
+    });
+}
+
+/// Coupé tout seul, l'agrandissement est rallumé dans le panneau Image.
+#[tauri::command(async)]
+fn session_upscale_again(app: AppHandle, id: String) {
+    app.state::<UiState>().with_session(&id, |r| r.host.upscale_again());
 }
 
 /// Le système de l'ordinateur (« macOS 26.1 », « Windows 11 Pro ») : celui que
@@ -2613,6 +2645,8 @@ impl HostEvents for UiEvents {
             sent.mode.width = s.width;
             sent.mode.height = s.height;
         }
+        // Débranché ou rebranché : la valeur d'office de l'agrandissement change. Rien ne se fait sans changement.
+        follow_upscale(&self.app.state::<UiState>(), &self.id);
         let slow = self.watch_network(s);
         let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, pads: kybernow_core::gamepads::pads().iter().map(|p| p.id).collect(), stats: s });
         *self.stats.locked() = Some(s.clone());
@@ -2951,6 +2985,10 @@ impl HostEvents for UiEvents {
     /// Un avis bref du cœur (HDR refusé) : dans la capsule de la session.
     fn notice(&self, text: &str) {
         share::notice(&self.app, &self.id, &self.connexion.name, text);
+    }
+
+    fn upscale_cuts(&self, profiles: Vec<String>) {
+        update_prefs(&self.app.state::<UiState>(), |p| p.upscale_cuts = profiles);
     }
 
     // Micro (docs/micro.md) : ui/micro.rs.
@@ -4218,6 +4256,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             pad_view: s.pad_view(),
             // Une session de plus garde sa taille.
             follow_window: s.window && first,
+            upscale: Some(crate::host::UpscaleStart { choice: s.upscale, profile: s.profile.clone(), sharpness: s.sharpness, cuts: state.prefs.locked().upscale_cuts.clone() }),
         },
         events.clone(),
     ) {
@@ -4430,6 +4469,8 @@ fn apply_to_session(app: &AppHandle, id: &str, c: &Computer) -> Result<(), Strin
         return Ok(());
     };
     let profile = c.settings.profile.clone();
+    // Hors du profil, mais sa valeur d'office en dépend.
+    follow_upscale(&state, id);
     let pc = state.this_pc.locked().clone().unwrap_or_else(pc::this_pc);
     let lighten = battery_choice(&state) == "alleger" && pc::on_battery();
     // Les réglages du profil seulement : la taille de l'écran ne change pas.
@@ -5072,6 +5113,7 @@ pub fn run(args: Vec<String>) {
             desk::session_stay,
             desk::bar_info,
             desk::bar_settings,
+            session_upscale_again,
             desk::session_settings,
             desk::session_lighten,
             desk::session_mute,

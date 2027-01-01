@@ -25,7 +25,7 @@ use wayland_client::protocol::{wl_output, wl_registry};
 use wayland_client::backend::ObjectId;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 
-use crate::{Cast, CastKey, Desk, Mon, Place, Recorder, Result, err, log, serial_of};
+use crate::{Cast, CastKey, Desk, Mon, Place, Recorder, Result, err, log, same_output, serial_of};
 
 #[allow(dead_code, non_camel_case_types, non_upper_case_globals, clippy::all)]
 pub mod proto {
@@ -49,6 +49,8 @@ use proto::zkde_screencast_unstable_v1::ZkdeScreencastUnstableV1;
 const POINTER_HIDDEN: u32 = 1;
 /// Nom des écrans virtuels de la Station : « KyberNow-1 », « KyberNow-2 »…
 pub const VIRTUAL_PREFIX: &str = "KyberNow-";
+/// Fréquence que KWin donne à tout écran virtuel.
+const KWIN_REFRESH: u32 = 60;
 
 enum StreamEvent {
     Created(u32),
@@ -121,6 +123,9 @@ pub struct Kde {
     queue: EventQueue<State>,
     state: State,
     streams: HashMap<u32, ZkdeScreencastStreamUnstableV1>,
+    /// Écran virtuel au-delà de 60 Hz : la capture lue, et le flux qui a créé
+    /// l'écran, à garder ouvert tant que l'écran sert.
+    creators: HashMap<u32, u32>,
     _conn: Connection,
 }
 
@@ -138,7 +143,7 @@ impl Kde {
         if state.screencast.is_none() {
             return Err("KWin ne donne pas zkde_screencast_unstable_v1 à cet agent (fichier .desktop de la Station absent ?)".into());
         }
-        Ok(Self { queue, state, streams: HashMap::new(), _conn: conn })
+        Ok(Self { queue, state, streams: HashMap::new(), creators: HashMap::new(), _conn: conn })
     }
 
     /// Attend le flux PipeWire du `stream` (5 s au plus).
@@ -183,6 +188,62 @@ impl Kde {
     }
 }
 
+/// L'écran a-t-il ce mode ? Une taille que `kscreen-doctor` ne dit pas ne compte pas.
+fn has_mode(m: &Mon, width: u32, height: u32, refresh: u32) -> bool {
+    m.refresh == refresh && (m.width == 0 || (m.width, m.height) == (width, height))
+}
+
+/// Met l'écran créé sous le nom `made` à ce mode ; rend le connecteur que KWin
+/// lui donne. `doctor` : `kscreen-doctor`.
+fn raise(doctor: &mut dyn FnMut(&[String]) -> Result<String>, made: &str, width: u32, height: u32, refresh: u32) -> Result<String> {
+    fn find(doctor: &mut dyn FnMut(&[String]) -> Result<String>, made: &str) -> Result<(Mon, String)> {
+        let text = doctor(&["-o".into()])?;
+        let mon = parse_outputs(&text).into_iter().find(|m| same_output(&m.connector, made)).ok_or_else(|| format!("écran {made} absent"))?;
+        Ok((mon, text))
+    }
+    let (mon, text) = find(doctor, made)?;
+    if has_mode(&mon, width, height, refresh) {
+        return Ok(mon.connector);
+    }
+    let output = format!("output.{}", mon.connector);
+    let mode = format!("{output}.mode.{width}x{height}@{refresh}");
+    // KWin garde les modes ajoutés d'une session à l'autre : le mode peut déjà exister.
+    let _ = doctor(std::slice::from_ref(&mode));
+    if !has_mode(&find(doctor, made)?.0, width, height, refresh) {
+        // Ceux d'avant partent d'abord, le dernier en premier (leurs numéros se
+        // suivent) : « Comme la fenêtre » en laisserait un par taille. Cet
+        // écran n'est qu'à la Station.
+        let old: Vec<String> = (0..custom_modes(&text, &mon.connector)).rev().map(|n| format!("{output}.removeCustomMode.{n}")).collect();
+        if !old.is_empty()
+            && let Err(e) = doctor(&old)
+        {
+            log(&format!("modes d'avant de l'écran {made} gardés : {e}"));
+        }
+        doctor(&[format!("{output}.addCustomMode.{width}.{height}.{}.full", refresh * 1000)])?;
+        doctor(&[mode])?;
+    }
+    let (now, _) = find(doctor, made)?;
+    if has_mode(&now, width, height, refresh) {
+        return Ok(mon.connector);
+    }
+    Err(format!("KWin reste à {}x{} à {} Hz", now.width, now.height, now.refresh))
+}
+
+/// KWin a fermé le flux `closed` d'un écran virtuel qui en a deux : la capture
+/// à déclarer perdue, et l'autre flux, à fermer aussi (sinon l'écran reste).
+fn partner(creators: &mut HashMap<u32, u32>, closed: u32) -> (u32, Option<u32>) {
+    if let Some(creator) = creators.remove(&closed) {
+        return (closed, Some(creator));
+    }
+    match creators.iter().find(|(_, creator)| **creator == closed).map(|(read, _)| *read) {
+        Some(read) => {
+            creators.remove(&read);
+            (read, Some(read))
+        }
+        None => (closed, None),
+    }
+}
+
 impl Recorder for Kde {
     fn virtual_output(&mut self, slot: usize, width: u32, height: u32, hidpi: bool) -> Result<(Cast, Option<String>)> {
         let scale = if hidpi { 2.0 } else { 1.0 };
@@ -220,11 +281,39 @@ impl Recorder for Kde {
         self.wait(stream)
     }
 
+    /// KWin crée ses écrans virtuels à 60 Hz et plafonne leur flux à la fréquence
+    /// qu'ils ont à ce moment-là : on change le mode, puis on ouvre un second flux.
+    fn set_refresh(&mut self, cast: Cast, connector: Option<&str>, width: u32, height: u32, refresh: u32) -> Cast {
+        let refresh = refresh.max(KWIN_REFRESH);
+        let (Some(made), &CastKey::Kde(creator)) = (connector, &cast.key) else { return cast };
+        let raised = raise(&mut |args| KdeDesk::doctor(args), made, width, height, refresh);
+        if refresh <= KWIN_REFRESH {
+            if let Err(e) = raised {
+                log(&format!("mode de l'écran {made} : {e}"));
+            }
+            return cast;
+        }
+        match raised.and_then(|name| self.monitor(&name)) {
+            Ok(faster) => {
+                if let CastKey::Kde(id) = faster.key {
+                    self.creators.insert(id, creator);
+                }
+                log(&format!("écran {made} passé à {refresh} Hz"));
+                faster
+            }
+            Err(e) => {
+                log(&format!("écran {made} laissé à {KWIN_REFRESH} Hz : {e}"));
+                cast
+            }
+        }
+    }
+
     fn stop(&mut self, cast: &Cast) {
-        if let CastKey::Kde(id) = cast.key
-            && let Some(stream) = self.streams.remove(&id)
-        {
-            stream.close();
+        if let CastKey::Kde(id) = cast.key {
+            let creator = self.creators.remove(&id);
+            for stream in [Some(id), creator].into_iter().flatten().filter_map(|id| self.streams.remove(&id)) {
+                stream.close();
+            }
             let _ = self.queue.roundtrip(&mut self.state);
         }
     }
@@ -234,37 +323,43 @@ impl Recorder for Kde {
     }
 
     fn lost(&mut self) -> Vec<CastKey> {
-        std::mem::take(&mut self.state.closed)
-            .into_iter()
-            .filter(|id| self.streams.remove(id).is_some())
-            .map(CastKey::Kde)
-            .collect()
+        let mut lost = Vec::new();
+        for id in std::mem::take(&mut self.state.closed) {
+            if self.streams.remove(&id).is_none() {
+                continue;
+            }
+            let (read, other) = partner(&mut self.creators, id);
+            if let Some(stream) = other.and_then(|id| self.streams.remove(&id)) {
+                stream.close();
+            }
+            lost.push(CastKey::Kde(read));
+        }
+        if !lost.is_empty() {
+            let _ = self.queue.roundtrip(&mut self.state);
+        }
+        lost
     }
 }
 
 /// Disposition par `kscreen-doctor` (Plasma 5.27 et 6).
 pub struct KdeDesk;
 
-/// Une ligne `Output:` de `kscreen-doctor -o`, sans ses couleurs.
-pub fn parse_outputs(text: &str) -> Vec<Mon> {
-    let plain: String = {
-        let mut out = String::with_capacity(text.len());
-        let mut chars = text.chars().peekable();
-        while let Some(c) = chars.next() {
-            if c == '\u{1b}' {
-                for d in chars.by_ref() {
-                    if d.is_ascii_alphabetic() {
-                        break;
-                    }
+/// Les blocs « Output: » de `kscreen-doctor -o`, sans couleurs, un par ligne :
+/// Plasma 6 écrit une propriété par ligne (indentée), Plasma 5.27 tout sur une ligne.
+fn blocks(text: &str) -> Vec<String> {
+    let mut plain = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' {
+            for d in chars.by_ref() {
+                if d.is_ascii_alphabetic() {
+                    break;
                 }
-            } else {
-                out.push(c);
             }
+        } else {
+            plain.push(c);
         }
-        out
-    };
-    // Plasma 6 écrit une propriété par ligne (indentée) sous « Output: » ;
-    // Plasma 5.27, tout sur une ligne : on recolle chaque bloc.
+    }
     let mut blocks: Vec<String> = Vec::new();
     for line in plain.lines() {
         if line.starts_with(char::is_whitespace) && !blocks.is_empty() {
@@ -276,6 +371,28 @@ pub fn parse_outputs(text: &str) -> Vec<Mon> {
         }
     }
     blocks
+}
+
+/// Modes ajoutés à l'écran `connector` : « Custom modes: 0: 1920x1200@120.00 1: … », ou « None ».
+fn custom_modes(text: &str, connector: &str) -> usize {
+    let Some(block) = blocks(text).into_iter().find(|b| {
+        let mut words = b.split_whitespace();
+        words.next() == Some("Output:") && words.nth(1) == Some(connector)
+    }) else {
+        return 0;
+    };
+    let Some((_, list)) = block.split_once("Custom modes:") else { return 0 };
+    let words: Vec<&str> = list.split_whitespace().collect();
+    words
+        .chunks(2)
+        .enumerate()
+        .take_while(|(n, pair)| matches!(pair, [number, mode] if *number == format!("{n}:") && mode.contains('x') && mode.contains('@')))
+        .count()
+}
+
+/// Les écrans de `kscreen-doctor -o`.
+pub fn parse_outputs(text: &str) -> Vec<Mon> {
+    blocks(text)
         .iter()
         .filter_map(|line| {
             let words: Vec<&str> = line.split_whitespace().collect();
@@ -315,6 +432,7 @@ pub fn parse_outputs(text: &str) -> Vec<Mon> {
                 height,
                 refresh,
                 scale,
+                turn: 0,
                 primary: enabled && priority == 1,
                 scales: vec![1.0, 1.25, 1.5, 1.75, 2.0],
             })
@@ -371,6 +489,93 @@ impl Desk for KdeDesk {
 #[cfg(test)]
 mod tests {
     use super::parse_outputs;
+
+    /// Un faux KWin, un seul écran : ses modes, le sien, et ce qu'on lui a demandé.
+    struct Kwin {
+        mode: String,
+        custom: Vec<String>,
+        asked: Vec<String>,
+    }
+
+    impl Kwin {
+        fn new(mode: &str, custom: &[&str]) -> Self {
+            Kwin { mode: mode.into(), custom: custom.iter().map(|m| (*m).to_string()).collect(), asked: Vec::new() }
+        }
+
+        fn doctor(&mut self, args: &[String]) -> crate::Result<String> {
+            for arg in args {
+                let Some(ask) = arg.strip_prefix("output.Virtual-KyberNow-1.") else {
+                    let custom: String = self.custom.iter().enumerate().map(|(n, m)| format!("\t\t{n}: {m}.00\n")).collect();
+                    let custom = if custom.is_empty() { " None\n".to_string() } else { format!("\n{custom}") };
+                    return Ok(format!("Output: 1 DP-1\n\tenabled\n\tModes:  0:2560x1440@60*!\n\tCustom modes: None\nOutput: 2 Virtual-KyberNow-1\n\tpriority 1\n\tModes:  0:{}*!\n\tCustom modes:{custom}\tGeometry: 0,0 1920x1200\n", self.mode));
+                };
+                self.asked.push(ask.to_string());
+                let words: Vec<&str> = ask.split('.').collect();
+                match words[0] {
+                    "mode" if self.custom.iter().any(|m| m == words[1]) || words[1].ends_with("@60") => self.mode = words[1].to_string(),
+                    "mode" => {}
+                    "addCustomMode" => self.custom.push(format!("{}x{}@{}", words[1], words[2], words[3].parse::<u32>().unwrap() / 1000)),
+                    "removeCustomMode" => drop(self.custom.remove(words[1].parse().unwrap())),
+                    other => panic!("{other}"),
+                }
+            }
+            Ok(String::new())
+        }
+
+        fn raise(&mut self, width: u32, height: u32, refresh: u32) -> crate::Result<String> {
+            super::raise(&mut |args| self.doctor(args), "KyberNow-1", width, height, refresh)
+        }
+    }
+
+    #[test]
+    fn mode_ajoute_au_dela_de_60_hz() {
+        let mut kwin = Kwin::new("1920x1200@60", &[]);
+        assert_eq!(kwin.raise(1920, 1200, 120).unwrap(), "Virtual-KyberNow-1");
+        assert_eq!((kwin.mode.as_str(), kwin.custom.len()), ("1920x1200@120", 1));
+        // Le même écran ensuite : rien à demander.
+        kwin.asked.clear();
+        kwin.raise(1920, 1200, 120).unwrap();
+        assert!(kwin.asked.is_empty());
+    }
+
+    /// KWin rend l'écran dans son ancien mode : la bonne fréquence ne suffit pas.
+    #[test]
+    fn la_taille_compte_autant_que_la_frequence() {
+        let mut kwin = Kwin::new("1920x1200@120", &["1920x1200@120"]);
+        kwin.raise(2560, 1440, 120).unwrap();
+        assert_eq!(kwin.mode, "2560x1440@120");
+        let mut kwin = Kwin::new("1920x1200@60", &[]);
+        kwin.raise(1280, 800, 60).unwrap();
+        assert_eq!((kwin.mode.as_str(), kwin.custom.len()), ("1280x800@60", 0), "un mode à 60 Hz existe déjà");
+    }
+
+    /// Chaque taille de « Comme la fenêtre » ajoute un mode, et KWin les garde : un seul reste.
+    #[test]
+    fn les_modes_ne_s_accumulent_pas() {
+        let mut kwin = Kwin::new("1920x1200@60", &["800x600@120", "1000x700@120"]);
+        for (width, height) in [(1400, 900), (1500, 950), (1600, 1000)] {
+            kwin.raise(width, height, 120).unwrap();
+            assert_eq!(kwin.custom, [format!("{width}x{height}@120")]);
+        }
+        assert_eq!(kwin.asked[1..3], ["removeCustomMode.1", "removeCustomMode.0"]);
+    }
+
+    #[test]
+    fn un_refus_de_kwin_se_dit() {
+        let mut stuck = |args: &[String]| if args[0] == "-o" { Kwin::new("1920x1200@60", &[]).doctor(args) } else { Ok(String::new()) };
+        let e = super::raise(&mut stuck, "KyberNow-1", 1920, 1200, 120).unwrap_err();
+        assert_eq!(e, "KWin reste à 1920x1200 à 60 Hz");
+    }
+
+    /// KWin ferme un des deux flux d'un écran : l'autre se ferme aussi, et la capture lue est perdue.
+    #[test]
+    fn les_deux_flux_partent_ensemble() {
+        let mut creators = std::collections::HashMap::from([(20, 10), (21, 11)]);
+        assert_eq!(super::partner(&mut creators, 20), (20, Some(10)), "le second : le créateur suit");
+        assert_eq!(super::partner(&mut creators, 11), (21, Some(21)), "le créateur : la capture lue suit");
+        assert!(creators.is_empty(), "oubliés");
+        assert_eq!(super::partner(&mut creators, 30), (30, None), "un écran de l'ordinateur");
+    }
 
     #[test]
     fn reads_kscreen_doctor() {

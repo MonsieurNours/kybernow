@@ -285,7 +285,7 @@ fn image_rows(app: &App, h: &Host, l: &Lines, p: &Picture, console: bool) -> Vec
         Some(colours),
         Some(Row::choice("transport", st.reliable as usize)),
         size,
-        Some(Row::switch("agrandir", st.upscales())),
+        Some(Row::switch("agrandir", st.upscales(app.machine.on_battery()))),
         Some(Row::slider("nettete", u32::from(st.sharpness), 100)),
         rate,
         screens,

@@ -387,6 +387,91 @@ fn l_etat_reste_borne() {
     assert_eq!(n.inner.lock().unwrap().devices.len(), MAX_DEVICES);
 }
 
+#[test]
+fn sans_signe_de_vie_c_est_fini() {
+    let t = Instant::now();
+    let n = home(t);
+    let own = n.ask(wish(What::Screen, Some("ipad"), None), &Holder::Nobody, t).unwrap();
+    let (a, _) = n.redeem(&ticket(&own), "ipad", &Holder::Nobody, |_| true, t).unwrap();
+    assert_eq!(n.beat(&a.id, "ipad", a.secret(), after(t, 15)), Ok(()));
+    assert_eq!(n.beat(&a.id, "ipad", "faux", after(t, 16)), Err(None));
+    assert_eq!(n.beat(&a.id, "mac", a.secret(), after(t, 16)), Err(None), "le secret ne suffit pas");
+    n.tick(after(t, 34));
+    assert!(n.is_open(&a.id));
+    n.tick(after(t, 35));
+    assert!(!n.is_open(&a.id));
+    assert_eq!(n.beat(&a.id, "ipad", a.secret(), after(t, 36)), Err(Some(End::Gone)));
+    assert_eq!(n.beat(&a.id, "ipad", a.secret(), after(t, 35) + TOLD), Err(None), "puis oubliée");
+}
+
+/// Une session commence : l'appareil est prévenu, sauf si l'écran vient d'elle.
+#[test]
+fn une_session_qui_commence_previent() {
+    let t = Instant::now();
+    let n = home(t);
+    let own = n.ask(wish(What::Screen, Some("ipad"), None), &Holder::Nobody, t).unwrap();
+    n.redeem(&ticket(&own), "ipad", &Holder::Nobody, |_| true, t).unwrap();
+    assert!(n.ask_to_leave(|p| p.user == "lea", t).is_empty());
+    assert_eq!(n.ask_to_leave(|p| p.user == "max", t), [id(&own)]);
+    let told = n.news(Some("ipad"), &[], false, t);
+    assert_eq!((&told["leaving"], &told["receiving"]), (&json!([id(&own)]), &json!([id(&own)])), "encore là, mais prévenu");
+    n.end(&id(&own), End::Session, t);
+    let v = n.screens(t);
+    assert_eq!((v[0]["end"].as_str(), &v[0]["here"], v[0]["to_name"].as_str()), (Some("session"), &json!(false), Some("Nom de ipad")));
+}
+
+/// L'écran demandé depuis une session s'en va avec elle ; celui qu'un appareil
+/// s'est donné lui-même reste.
+#[test]
+fn l_ecran_suit_la_session_qui_l_a_demande() {
+    let t = Instant::now();
+    let n = home(t);
+    let asked = n.ask(wish(What::Screen, Some("mac"), Some("ipad")), &held("mac"), t).unwrap();
+    let state = |v: &Value| n.news(Some("mac"), &[], false, t)["asked"].as_array().unwrap().iter().find(|a| a["id"] == v["id"]).map(|a| a["state"].clone());
+    n.follow(&held("mac"), t);
+    assert_eq!(state(&asked), Some(json!("waiting")));
+    n.follow(&Holder::Nobody, t);
+    assert_eq!(state(&asked), Some(json!("ended")));
+    let own = n.ask(wish(What::Screen, Some("ipad"), None), &Holder::Nobody, t).unwrap();
+    n.follow(&Holder::Nobody, t);
+    n.redeem(&ticket(&own), "ipad", &Holder::Nobody, |_| true, t).unwrap();
+    n.follow(&Holder::Nobody, t);
+    assert!(n.is_open(&id(&own)));
+}
+
+/// Pendant une session, un écran ne reste que si l'appareil qui l'a le connaît.
+#[test]
+fn un_ecran_reste_si_la_session_le_connait() {
+    let t = Instant::now();
+    let mute = Holder::Mute { name: "Un autre".into() };
+    for (holder, stays) in [(held("ipad"), true), (held("mac"), true), (held("max"), false), (mute, false)] {
+        let n = home(t);
+        let a = n.ask(wish(What::Screen, Some("mac"), Some("ipad")), &Holder::Nobody, t).unwrap();
+        n.answer(&id(&a), "ipad", Reply::Once, 1, t).unwrap();
+        n.follow(&holder, t);
+        let state = n.news(Some("mac"), &[], false, t)["asked"][0].clone();
+        assert_eq!(state["state"] == "accepted", stays, "{holder:?} : {state}");
+        assert!(stays || state["end"] == "session");
+    }
+}
+
+/// Où est l'écran en plus ne regarde que l'appareil en session.
+#[test]
+fn la_place_de_l_ecran_ne_se_dit_qu_a_la_session() {
+    let t = Instant::now();
+    let n = home(t);
+    let a = n.ask(wish(What::Screen, Some("ipad"), None), &held("mac"), t).unwrap();
+    n.answer(&id(&a), "mac", Reply::Once, 1, t).unwrap();
+    let k = ticket(&n.news(Some("ipad"), &[], false, t)["asked"][0]);
+    n.redeem(&k, "ipad", &held("mac"), |_| true, t).unwrap();
+    n.placed(&id(&a), 7, Place::Left);
+    n.seat(&held("mac"));
+    let extra = |me: &str| n.news(Some(me), &[], false, t).get("extra").cloned();
+    assert_eq!((extra("mac"), extra("ipad"), extra("max")), (Some(json!({ "display": 7, "place": "left" })), None, None));
+    n.seat(&Holder::Nobody);
+    assert_eq!(extra("mac"), None);
+}
+
 /// Un compte ne prend pas la place d'un autre, et « Ne plus demander » reste.
 #[test]
 fn chaque_compte_garde_sa_place() {

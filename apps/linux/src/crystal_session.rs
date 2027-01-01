@@ -159,7 +159,7 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         by_hand: flow.bitrate.map_or(set.mbps, |b| b.0) > 0,
         max_bitrate: manual_mbps(Device::Computer, pyrowave).1,
         adaptive: set.adaptive,
-        upscale: set.upscales() && !s.upscale_cut,
+        upscale: set.upscales(app.machine.on_battery()) && !s.upscale_cut,
         upscale_failed: s.upscale_cut,
         sharpness: u32::from(set.sharpness),
         definition: match set.resolution { _ if s.follows => 3, 0 => 0, 2160 if !flow.custom => 1, _ => 2 },
@@ -932,9 +932,45 @@ mod tests {
     use super::*;
     use crate::app::{GuestUi, IdleEndUi, Layout, LendHostView, PadInfo, ShareGuest, ShareView, WatchUi};
     use crate::crystal::tests::Test;
-    use kybernow_ui::appli::{Event, Key};
+    use kybernow_ui::appli::{Event, Key, Mode};
     use kybernow_ui::lend::{BorrowSessionUi, BorrowSource, LendCodeUi};
     use kybernow_ui::vues::session::Tab;
+
+    /// Finie d'ailleurs : rien ne change avant de savoir si l'ordinateur est prêté, et un appui parti dans le jeu ne demande rien,
+    /// ni pendant l'attente, ni quand la page ou l'accueil arrive.
+    #[test]
+    fn la_page_d_une_fin_venue_d_ailleurs_attend_la_station() {
+        for layout in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            for lent in [None, Some(false), Some(true)] {
+                let (mut t, id) = playing(layout);
+                let s = t.app.session_by_mut(id).unwrap();
+                (s.elsewhere, s.phase, s.lend_wait) = (true, Phase::Ended { error: Some("ailleurs".into()) }, Some(Instant::now() + std::time::Duration::from_millis(600)));
+                let press = |t: &mut Test| {
+                    let mut acts = Vec::new();
+                    for key in [Key::Enter, Key::Escape, Key::Enter] {
+                        t.c.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+                        t.c.ui.event(Event::KeyUp(key), &mut t.win, t.now);
+                        acts.extend(t.run(32.0));
+                    }
+                    acts
+                };
+                let mut acts = t.run(100.0);
+                acts.extend(press(&mut t));
+                assert!(!t.has("[data-a=relier]") && t.c.ui.mode == Mode::Session, "{layout:?} : ni page, ni accueil : {}", t.text());
+                match lent {
+                    None => std::thread::sleep(std::time::Duration::from_millis(650)),
+                    Some(false) => t.app.session_by_mut(id).unwrap().lend_wait = None,
+                    // Prêté : la session se ferme, et l'accueil le dit.
+                    Some(true) => { t.app.close_session(id); }
+                }
+                acts.extend(t.run(50.0));
+                acts.extend(press(&mut t));
+                assert!(acts.is_empty(), "{layout:?}, prêté {lent:?} : {acts:?}");
+                t.run(900.0);
+                assert_eq!(t.has("[data-a=relier]"), lent != Some(true), "{layout:?} : {}", t.text());
+            }
+        }
+    }
 
     /// Une session dont l'image est là, le bloc parti.
     fn playing(layout: Layout) -> (Test, SessionId) {

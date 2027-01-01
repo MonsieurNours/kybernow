@@ -432,7 +432,7 @@ impl Crystal {
         self.ui.os = app.is_os();
         kybernow_ui::vues::dispo::window_follows(app.multi_screens());
         // Une image HDR a sa propre surface, que rien n'agrandit encore.
-        kybernow_ui::vues::dispo::upscales(app.machine.pi.is_none() && !app.is_os() && session.is_none_or(|s| s.hdr.is_none_or(|h| !h.on || h.reason.is_some())));
+        kybernow_ui::vues::dispo::upscales(app.machine.upscales && session.is_none_or(|s| s.hdr.is_none_or(|h| !h.on || h.reason.is_some())));
         // La légende parle de la manette en main ; à la télécommande (CEC), celle des maquettes de la télé.
         self.ui.pad = match app.layout {
             Layout::Desktop => None,
@@ -491,8 +491,12 @@ impl Crystal {
     }
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
+        // Finie d'ailleurs : tant que l'on ne sait pas si l'ordinateur est prêté, rien ne change à l'écran, et rien ne se demande.
+        let waits = s.lend_wait.is_some_and(|t| Instant::now() < t);
+        self.ui.suspend(waits);
+        if waits { return }
         // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
-        if let Phase::Ending = s.phase {
+        if s.phase == Phase::Ending {
             if self.session.take_if(|id| *id == s.id).is_some() { self.leave() }
             return;
         }
@@ -553,10 +557,11 @@ impl Crystal {
     }
 
     fn home(&mut self, app: &App) {
+        self.ui.suspend(false);
         self.told = None;
         if self.session.take().is_some() {
             self.leave();
-        } else if self.ui.mode == Mode::Connecting && !self.asked {
+        } else if self.ui.mode == Mode::Connecting && !self.asked && app.opening.is_none() {
             self.ui.go_home();
         }
         if let Some(id) = app.store.selected.as_deref() {
@@ -765,7 +770,10 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
             app.title_wanted = title.and_then(|t| app.titles.get(&machine)?.iter().find(|r| r.id == t).cloned()).map(|t| (machine, t));
             app.activate(Target::Connect)
         }
-        Order::Cancel => session.map(|id| vec![Action::CancelConnect(id)]).unwrap_or_default(),
+        Order::Cancel => {
+            app.opening = None;
+            session.map(|id| vec![Action::CancelConnect(id)]).unwrap_or_default()
+        }
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Wake)
@@ -1051,6 +1059,9 @@ pub(crate) mod tests {
         t.app.session_by_mut(id).unwrap().phase = Phase::Ending;
         t.run(100.0);
         assert!(t.c.ui.mode == Mode::Ended && owns(&t.app, t.app.session()));
+        // Un appui parti dans la session n'y revient pas.
+        assert!(t.choose("[data-a=connecter]").is_empty() && t.c.ui.mode == Mode::Ended);
+        t.run(500.0);
         assert!(t.choose("[data-a=connecter]").is_empty());
         t.run(100.0);
         assert_eq!(t.c.ui.mode, Mode::Connecting);
@@ -1189,7 +1200,7 @@ pub(crate) mod tests {
         t.run(400.0);
         assert!(t.app.welcome.away.is_none() && !t.has(".q-dia"), "Échap vaut « Pas maintenant »");
         t.app.confirm = Some(crate::app::Confirm::Force { host: "a".into(), kind: crate::app::StationKind::Update, device: "Tablette".into() });
-        t.run(50.0);
+        t.run(600.0);
         assert!(t.text().contains("Tablette est connecté"));
         t.choose("[data-a=majforce]");
         t.run(400.0);

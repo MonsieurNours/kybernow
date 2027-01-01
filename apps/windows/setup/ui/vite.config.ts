@@ -12,7 +12,7 @@ const depot = resolve(import.meta.dirname, '../../../..')
 
 export default defineConfig({
   plugins: [svelte()],
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  define: { __APP_VERSION__: JSON.stringify(process.env.KYBERNOW_ESSAI ? `${version} essai` : version) },
   resolve: { alias: { $cristal: resolve(depot, 'apps/cristal') }, dedupe: ['svelte'] },
   server: { fs: { allow: [depot] } },
   build: { target: 'es2022' },

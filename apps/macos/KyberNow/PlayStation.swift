@@ -73,7 +73,7 @@ struct PSSettings: Codable, Equatable {
     static let defaultSharpness = 40
 
     /// Ce que le rendu reçoit (nil : filtre bilinéaire).
-    var upscaleSettings: UpscaleSettings? { upscale ? UpscaleSettings(sharpness: Float(sharpness) / 100) : nil }
+    var upscaleSettings: UpscaleSettings? { upscale ? UpscaleSettings(sharpness: Float(sharpness) / 100, profile: "console") : nil }
 
     private enum CodingKeys: String, CodingKey {
         case resolution, fps, codec, hdr, fullscreen, upscale, sharpness, rumble, triggers
