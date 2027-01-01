@@ -10,6 +10,7 @@ use std::time::Instant;
 use kybernow_rules::upscale::Held;
 use kybernow_ui::appli::{Change, Page, Ui, Value};
 use kybernow_ui::computer_page::{self as station_page, Here, catalogue, free, lasted, launches, part, sharing, videos, wakers};
+use kybernow_ui::definitions;
 use kybernow_ui::textes::{tx, txv};
 use kybernow_ui::vues::accueil::Title;
 use kybernow_ui::vues::reglages::{Choice, Codec, ComputerSettings, Found, Image, Last, Net, Path, Picture, Preview, Rising, Row, Scope, Section, Update, Wake};
@@ -30,7 +31,6 @@ pub struct Seen {
 }
 
 const PROFILES: [Profile; 4] = [Profile::Jeu, Profile::Bureau, Profile::Max, Profile::Auto];
-const HEIGHTS: [u32; 6] = [0, 2160, 1440, 1080, 800, 720];
 
 /// Un réglage de l'app et sa clé dans la page.
 pub const KEYS: [(Setting, &str); 25] = [
@@ -187,9 +187,8 @@ fn preview(eye: &Eye, console: bool) -> Preview {
             "couleurs" => (st.yuv444, st.hdr) = (i == 1, i == 2),
             "transport" => st.reliable = i == 1,
             "def" if console => {
-                let (w, h) = e.machine.display;
-                let to = if i == 0 { h } else { HEIGHTS[i.min(5)] };
-                (e.mode.0, e.mode.1) = ((to as u64 * w as u64 / h.max(1) as u64) as u32 & !1, to);
+                let (l, _) = definitions::choices(&app::HEIGHTS, e.machine.display, (st.resolution_width, st.resolution));
+                (e.mode.0, e.mode.1) = definitions::pixels(e.machine.display, l[i.min(l.len() - 1)]);
             }
             "hz" => e.mode.2 = if i == 0 { e.machine.refresh } else { RATES[i.min(5)] },
             _ => {}
@@ -637,7 +636,12 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         }
         "def" if console => app.choose(Setting::Resolution, i),
         "def" => match i {
-            0 | 1 => app.choose(Setting::Resolution, i),
+            0 => app.choose(Setting::Resolution, 0),
+            1 => {
+                let Some(h) = app.store.host_mut(id) else { return Vec::new() };
+                h.settings.set_size(0, 2160);
+                save()
+            }
             3 => {
                 let Some(h) = app.store.host_mut(id) else { return Vec::new() };
                 h.settings.follow();

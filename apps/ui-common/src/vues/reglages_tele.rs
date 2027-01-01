@@ -150,6 +150,7 @@ impl<'a> TvView<'a> {
                 ("couleurs", _) => tx(&format!("settings.couleursT.{i}")).into(),
                 ("transport", _) => tx(&format!("settings.transportT.{i}")).into(),
                 ("def", _) if i == 0 => self.say(tx("settings.setting.def.help"), &[]),
+                ("def", _) if matches!(&r.control, Control::Choice { values, .. } if !values.is_empty()) => { let n = self.set.preview.image(self.set, r.key, i); super::reglages_image::size_text(n.width, n.height) }
                 ("def", _) if i == 1 => "3840 × 2160".into(),
                 ("def", _) => format!("{} × {}. {}", p.custom.0, p.custom.1, sentences(tx("settings.customResolution.aide")).next().unwrap_or("")),
                 ("steam", _) => txv(&format!("settings.lend.steamT.{i}"), &[("a", self.friend()), ("ami", self.friend()), ("personne", self.friend())]),

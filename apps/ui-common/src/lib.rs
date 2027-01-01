@@ -23,6 +23,7 @@ pub mod comparaison;
 pub mod computer;
 pub mod computer_page;
 pub mod cristal;
+pub mod definitions;
 #[cfg(feature = "bloc")]
 pub mod ecran;
 pub mod eteint;

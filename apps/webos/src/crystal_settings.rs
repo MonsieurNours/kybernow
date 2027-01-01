@@ -149,9 +149,11 @@ fn preview(eye: &Eye, heights: Vec<u32>) -> Preview {
     })))
 }
 
-/// Les définitions de ce téléviseur ; la première est la sienne.
+/// Les définitions de ce téléviseur ; la première est la sienne. Une autre, choisie ailleurs, se montre aussi.
 fn heights(app: &App) -> Vec<u32> {
-    HEIGHTS.into_iter().filter(|h| *h <= app.tv.panel.1.max(1080)).collect()
+    let l: Vec<u32> = HEIGHTS.into_iter().filter(|h| *h <= app.tv.panel.1.max(1080)).collect();
+    let chosen = app.selected().map_or(0, |h| h.settings.resolution);
+    kybernow_ui::definitions::choices(&l, app.tv.panel, (0, chosen)).0.into_iter().map(|s| s.1).collect()
 }
 
 fn image_rows(app: &App, h: &Host, p: &Picture) -> Vec<Option<Row>> {
