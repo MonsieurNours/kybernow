@@ -721,7 +721,11 @@ fn launch_inner(app: &AppHandle, id: &str, host: String, kept: consoles::Kept, a
         };
         let console = console_via(&station, true);
         match Remote::open(&console, &host) {
-            Ok(r) => remote = Some(r),
+            Ok(r) => {
+                // « Connexion directe hors de chez vous » de cette Station : avant la partie.
+                r.set_direct(station.settings.direct);
+                remote = Some(r);
+            }
             Err(RemoteError::Console(kybernow_core::console::ConsoleError::Relay(e))) => {
                 set_flag(&app, &host, None, Some(false));
                 log::info!("PlayStation : relais : {}", e.kind());

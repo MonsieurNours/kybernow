@@ -253,6 +253,17 @@ fn remote(h: jlong) -> Option<Arc<Remote>> {
     REMOTES.get(h)
 }
 
+/// « Connexion directe hors de chez vous » de la Station qui joint la console
+/// (docs/connexion-directe.md) : juste après `remoteOpen`, avant la partie.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_remoteSetDirect(_: Env, _: JClass, h: jlong, on: jboolean) {
+    kybernow_core::ffi_guard!({
+        if let Some(r) = remote(h) {
+            r.set_direct(on != 0);
+        }
+    })
+}
+
 /// L'adresse de la console par le relais, à passer aux autres fonctions.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_remoteAddress(mut env: Env, _: JClass, h: jlong) -> jstring {
