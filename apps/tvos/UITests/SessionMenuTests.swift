@@ -274,6 +274,21 @@ final class SessionMenuTests: XCTestCase {
         check(app, "après la réponse")
     }
 
+    /// Arrivée pendant que « Partager » était ouvert, la demande devient un avis en sortant du panneau ; la réponse le ferme.
+    func testRequestFromThePanelLeavesWithItsAnswer() {
+        let app = launch(["-screen", "menu", "-demoRequests", "1"], opened: false)
+        XCTAssertTrue(app.buttons["Accepter"].waitForExistence(timeout: 14))
+        sleep(2)
+        press(.menu)
+        sleep(1)
+        XCTAssertFalse(inPanel(app), "Retour sort du panneau (\(focused(app).label))")
+        XCTAssertTrue(app.buttons["Accepter"].exists, "la demande attend encore")
+        for _ in 0 ..< 3 where !["Accepter", "Refuser"].contains(focused(app).label) { press(.up) }
+        XCTAssertTrue(["Accepter", "Refuser"].contains(check(app, "avis")), focused(app).label)
+        press(.select)
+        XCTAssertTrue(app.buttons["Accepter"].waitForNonExistence(timeout: 4), "la réponse ferme l'avis")
+    }
+
     /// La même demande pendant le jeu, barre fermée : l'avis vient sans attendre autre chose.
     func testNoticeComesDuringTheGame() {
         let app = launch(["-screen", "passage", "-demoAsk", "YES"], opened: false)
