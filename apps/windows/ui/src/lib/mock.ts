@@ -1451,7 +1451,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
       if (flags.has('ordinateurs')) return
       await sleep(1500)
       sessions = sessions.filter((s) => s !== id)
-      emit('session-ended', { id: a.id, summary: { error: null, median_ms: 9.1, p95_ms: 13, seconds: 60 } })
+      emit('session-ended', { id: a.id, summary: { error: null, median_ms: 9.1, p95_ms: 13, seconds: 60, requested: true } })
       emitSessions()
     })()
     return { screens, windowed: false } satisfies ConnectInfo
