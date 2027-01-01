@@ -340,6 +340,17 @@ impl Canvas {
     /// Le symbole KyberNow (48 × 48 en points de la charte) posé en `x, y`,
     /// à la taille `size` : moitié haute, moitié basse, et la couture.
     pub fn mark(&mut self, x: f32, y: f32, size: f32, top: Rgba, bottom: Rgba, seam: Option<Rgba>) {
+        // À ses couleurs : celui de la 0.90, avec ses facettes.
+        use super::theme::{FROST, SPECTRE};
+        if (top.0, top.1, top.2, bottom.0, bottom.1, bottom.2) == (FROST.0, FROST.1, FROST.2, SPECTRE.0, SPECTRE.1, SPECTRE.2) {
+            static SYMBOL: std::sync::OnceLock<Option<Pixmap>> = std::sync::OnceLock::new();
+            if let Some(p) = SYMBOL.get_or_init(|| decode_png(include_bytes!("../../assets/symbole.png"))) {
+                let z = size * self.k / p.width() as f32;
+                let paint = tiny_skia::PixmapPaint { opacity: top.3 as f32 / 255.0, quality: tiny_skia::FilterQuality::Bicubic, ..Default::default() };
+                self.pix.draw_pixmap(0, 0, p.as_ref(), &paint, Transform::from_row(z, 0.0, 0.0, z, x * self.k, y * self.k), None);
+                return;
+            }
+        }
         let s = size / 48.0;
         let t = Transform::from_row(s * self.k, 0.0, 0.0, s * self.k, x * self.k, y * self.k);
         for (d, c) in [(MARK_TOP, top), (MARK_BOTTOM, bottom)] {

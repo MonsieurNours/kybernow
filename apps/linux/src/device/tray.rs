@@ -145,6 +145,11 @@ pub fn unsay() {
 }
 
 pub fn notify(title: String, text: String) {
+    notify_then(title, text, || {});
+}
+
+/// La même ; `then` : le système l'a prise.
+pub fn notify_then(title: String, text: String, then: impl FnOnce() + Send + 'static) {
     std::thread::spawn(move || {
         let send = || -> zbus::Result<()> {
             let c = zbus::blocking::Connection::session()?;
@@ -154,6 +159,6 @@ pub fn notify(title: String, text: String) {
             c.call_method(Some("org.freedesktop.portal.Desktop"), "/org/freedesktop/portal/desktop", Some("org.freedesktop.portal.Notification"), "AddNotification", &("kybernow", n))?;
             Ok(())
         };
-        if let Err(e) = send() { log::info!("notification : {e}") }
+        match send() { Ok(()) => then(), Err(e) => log::info!("notification : {e}") }
     });
 }
