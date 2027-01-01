@@ -68,6 +68,8 @@ cargo run --release -- [clé=valeur…]
   rafale=0 rafalems=15               une rafale de pertes toutes les N secondes
   trou=0 troums=150                  le réseau s'arrête toutes les N secondes, sans rien perdre
   goulot=0 tampon=100                ligne (Mbit/s), file du routeur (ms)
+  envoi=0                            place d'envoi du socket (Kio) : la file de la ligne est sur
+                                     l'ordinateur, et retient la Station au lieu de jeter
   voisin=0                           1 : un envoi de fichiers sur la même ligne
   duree=60 graines=5 trace=0";
 
@@ -111,6 +113,7 @@ fn main() {
             stall_ms: get("troums", 150.0),
             line_mbit: get("goulot", 0.0),
             line_queue_ms: get("tampon", 100.0),
+            send_buffer: get("envoi", 0.0) * 1024.0,
         },
     };
     let seeds = get("graines", 5.0) as u64;

@@ -223,7 +223,7 @@ diff --git a/kynet/src/flow.rs b/kynet/src/flow.rs
 new file mode 100644
 --- /dev/null
 +++ b/kynet/src/flow.rs
-@@ -0,0 +1,212 @@
+@@ -0,0 +1,309 @@
 +// Project Kyber: flow.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -249,9 +249,9 @@ new file mode 100644
 +//! connection of the Station. Only `CommonServer` connections have one; the
 +//! viewer's side sends as before.
 +
-+use std::sync::OnceLock;
++use std::sync::{Mutex, OnceLock};
 +use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
-+use std::time::Duration;
++use std::time::{Duration, Instant};
 +
 +/// What quinn's own queue holds at most while the network does not keep up:
 +/// the sound, the inputs and the streams wait behind it, never behind the
@@ -261,6 +261,39 @@ new file mode 100644
 +const MIN_BURST: u64 = 24 << 10;
 +/// Largest: what quinn's queue is given (`datagram_send_buffer_size`).
 +const MAX_BURST: u64 = 4 << 20;
++/// quinn's queue has not emptied for this long: whatever the window says, it
++/// then holds no more than `OVER_CARRIED` times what really goes through in
++/// `BURST`. A path held back before the network (a full socket) leaves the
++/// window open, and up to a second waited there. A healthy path empties it
++/// between two frames. Less than this, and quinn runs dry between two loads: a
++/// line almost full lost a fifth of what it carries.
++const BUSY: Duration = Duration::from_millis(30);
++const OVER_CARRIED: u64 = 4;
++/// For this long after the last time.
++const SLOW: Duration = Duration::from_secs(1);
++/// After a still image, before anything was measured.
++const MIN_CARRIED: u64 = 64 << 10;
++
++/// Whether quinn's queue takes too long to empty, seen at each look.
++#[derive(Default)]
++struct Busy {
++    since: Option<Instant>,
++    slow_until: Option<Instant>,
++}
++
++impl Busy {
++    fn look(&mut self, now: Instant, queued: usize) -> bool {
++        let lasted = self.since.map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
++        let slow = self.slow_until.is_some_and(|t| now < t);
++        // Once slow, it is given what takes four times `BURST`: half of that
++        // says that the path is no longer full.
++        if lasted > if slow { BURST * 2 } else { BUSY } {
++            self.slow_until = Some(now + SLOW);
++        }
++        self.since = if queued == 0 { None } else { self.since.or(Some(now)) };
++        self.slow_until.is_some_and(|t| now < t)
++    }
++}
 +
 +#[derive(Default)]
 +pub struct Flow {
@@ -269,6 +302,10 @@ new file mode 100644
 +    srtt_us: AtomicU64,
 +    /// Picture offered by the encoder, repair included (bytes per second).
 +    offered: AtomicU64,
++    /// Since when quinn's queue was never seen empty.
++    busy: Mutex<Busy>,
++    /// What the path carried lately (bytes per second; 0: not measured yet).
++    carried: AtomicU64,
 +    /// Bytes written to streams and not yet given their turn.
 +    streams: AtomicU64,
 +    /// Bytes still to leave before the picture's queue is woken (0: not
@@ -307,19 +344,30 @@ new file mode 100644
 +
 +    /// Bytes quinn's queue may hold: 8 ms of what the path carries. On a
 +    /// local network that is several frames, handed over at once, as before.
-+    pub fn burst(&self) -> usize {
++    /// `queued`: what it holds now.
++    pub fn burst(&self, now: Instant, queued: usize) -> usize {
++        let busy = self.busy.lock().unwrap().look(now, queued);
++        let most = match self.carried.load(Relaxed) {
++            0 => MAX_BURST,
++            _ if !busy => MAX_BURST,
++            rate => (rate * OVER_CARRIED * BURST.as_micros() as u64 / 1_000_000).max(MIN_CARRIED),
++        };
++        self.computed().min(most) as usize
++    }
++
++    fn computed(&self) -> u64 {
 +        let srtt = self.srtt_us.load(Relaxed);
 +        if srtt == 0 {
-+            return MAX_BURST as usize; // no measure yet
++            return MAX_BURST; // no measure yet
 +        }
 +        let window = self.window.load(Relaxed);
-+        (window.saturating_mul(BURST.as_micros() as u64) / srtt).clamp(MIN_BURST, MAX_BURST) as usize
++        (window.saturating_mul(BURST.as_micros() as u64) / srtt).clamp(MIN_BURST, MAX_BURST)
 +    }
 +
 +    /// What a stream that carries a picture may have written and not
 +    /// acknowledged: what the path holds, and a burst.
 +    pub fn stream_limit(&self) -> u64 {
-+        self.window.load(Relaxed) + self.burst() as u64
++        self.window.load(Relaxed) + self.computed() as u64
 +    }
 +
 +    /// Whether something else than the picture should leave first: a stream
@@ -359,6 +407,10 @@ new file mode 100644
 +        self.window.store(window, Relaxed);
 +    }
 +
++    pub fn set_carried(&self, bytes_per_second: u64) {
++        self.carried.store(bytes_per_second, Relaxed);
++    }
++
 +    pub fn sent(&self, bytes: u64) {
 +        self.in_flight.fetch_add(bytes, Relaxed);
 +        let left = self.wake_after.load(Relaxed);
@@ -394,12 +446,57 @@ new file mode 100644
 +
 +    #[test]
 +    fn a_burst_is_a_few_milliseconds_of_the_path() {
++        let now = Instant::now();
 +        // 20 Mbit/s over 48 ms: 120 000 bytes in flight, 20 000 in 8 ms.
-+        assert_eq!(flow(120_000, 48).burst(), MIN_BURST as usize);
-+        assert_eq!(flow(1_200_000, 48).burst(), 200_000);
++        assert_eq!(flow(120_000, 48).burst(now, 0), MIN_BURST as usize);
++        assert_eq!(flow(1_200_000, 48).burst(now, 0), 200_000);
 +        // A local network: whole frames at once.
-+        assert!(flow(200_000, 1).burst() >= 1_600_000);
-+        assert_eq!(Flow::default().burst(), MAX_BURST as usize);
++        assert!(flow(200_000, 1).burst(now, 0) >= 1_600_000);
++        assert_eq!(Flow::default().burst(now, 0), MAX_BURST as usize);
++    }
++
++    /// A full socket: the window stays open, and quinn's queue would take a
++    /// second of picture.
++    #[test]
++    fn a_queue_that_does_not_empty_holds_what_the_path_carries() {
++        let start = Instant::now();
++        let at = |ms| start + Duration::from_millis(ms);
++        let f = flow(1_200_000, 10);
++        let computed = f.burst(start, 0);
++        assert_eq!(computed, 960_000);
++        f.set_carried(6_250_000); // 50 Mbit/s: 200 000 bytes in four times 8 ms
++        for ms in [0, 10, 20, 30] {
++            assert_eq!(f.burst(at(ms), 500_000), computed, "a large keyframe leaves");
++        }
++        assert_eq!(f.burst(at(31), 500_000), 200_000);
++        assert_eq!(f.burst(at(60), 0), 200_000, "still, once empty");
++        // Each load takes 32 ms: the path is still full.
++        for turn in 0..50 {
++            f.burst(at(60 + turn * 32), 200_000);
++            assert_eq!(f.burst(at(92 + turn * 32), 0), 200_000);
++        }
++        // It empties at once: a second later, as before.
++        for turn in 0..30 {
++            f.burst(at(2000 + turn * 50), 200_000);
++            f.burst(at(2002 + turn * 50), 0);
++        }
++        assert_eq!(f.burst(at(3600), 0), computed);
++    }
++
++    /// A healthy path empties it between two frames: never limited, still or not.
++    #[test]
++    fn a_healthy_path_is_left_alone() {
++        let start = Instant::now();
++        let at = |ms| start + Duration::from_millis(ms);
++        let f = flow(1_200_000, 1);
++        for carried in [1, 20_000_000] {
++            f.set_carried(carried);
++            for frame in 0..200 {
++                f.burst(at(frame * 16), 0);
++                f.burst(at(frame * 16 + 1), 900_000);
++                assert_eq!(f.burst(at(frame * 16 + 9), 0), MAX_BURST as usize);
++            }
++        }
 +    }
 +
 +    #[test]
@@ -597,7 +694,7 @@ diff --git a/kynet/src/driver/congestion.rs b/kynet/src/driver/congestion.rs
 new file mode 100644
 --- /dev/null
 +++ b/kynet/src/driver/congestion.rs
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,485 @@
 +// Project Kyber: congestion.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -659,6 +756,71 @@ new file mode 100644
 +const REST_SPAN: Duration = Duration::from_secs(10);
 +const LONGEST_REST: Duration = Duration::from_millis(500);
 +
++/// A queue hides on the path from this much over the rest: in this computer
++/// (the room of the socket, of the driver) or beyond (a box that keeps
++/// seconds). Nothing is lost there, so Cubic only makes it longer. The window
++/// then comes down to what the path carries in one trip at rest, until the
++/// queue is empty...
++const FULL: Duration = Duration::from_millis(80);
++/// ...or nearly.
++const EMPTY: Duration = Duration::from_millis(25);
++/// Cubic's window would fill it again at once: it comes back from what the path
++/// carries in a trip at rest and this, a sixteenth more each trip.
++const BACK_FROM: Duration = Duration::from_millis(20);
++const STEP: u64 = 16;
++/// Ours has left and the trip is still this much over the rest: the queue is
++/// someone else's. Giving way would leave them everything: not tried again
++/// for `NOT_OURS`.
++const STILL_FULL: Duration = Duration::from_millis(45);
++const NOT_OURS: Duration = Duration::from_secs(10);
++/// Longest it is tried.
++const TRY: Duration = Duration::from_secs(5);
++/// Least the window comes down to: six datagrams.
++const LEAST: u64 = 7_360;
++/// What is acknowledged is counted by slices of this.
++const SLICE: Duration = Duration::from_millis(5);
++
++/// What was acknowledged, for the rate the path carries.
++#[derive(Clone, Default)]
++struct Carried(VecDeque<(Instant, u64)>);
++
++impl Carried {
++    /// True once per slice.
++    fn add(&mut self, now: Instant, bytes: u64) -> bool {
++        if let Some((t, b)) = self.0.back_mut()
++            && now.saturating_duration_since(*t) < SLICE
++        {
++            *b += bytes;
++            return false;
++        }
++        self.0.push_back((now, bytes));
++        while self.0.front().is_some_and(|(t, _)| now.saturating_duration_since(*t) > SPAN) {
++            self.0.pop_front();
++        }
++        true
++    }
++
++    /// Bytes per second: the best of the last quarter of a second and of the
++    /// last second, which a short stop of the network hardly lowers.
++    fn rate(&self, now: Instant) -> u64 {
++        let over = |span: Duration| {
++            let of = self.0.iter().rev().take_while(|(t, _)| now.saturating_duration_since(*t) <= span);
++            of.map(|(_, b)| b).sum::<u64>() * 1000 / span.as_millis() as u64
++        };
++        over(SPAN / 4).max(over(SPAN))
++    }
++}
++
++/// Emptying the queue hidden on the path.
++#[derive(Clone, Copy)]
++struct Emptying {
++    window: u64,
++    until: Instant,
++    /// Since when no more is in flight than `window`: what leaves from then on
++    /// finds nothing of ours before it.
++    ours_left: Option<Instant>,
++}
++
 +#[derive(Clone, Default)]
 +struct Sum {
 +    last: VecDeque<(Instant, u64)>,
@@ -679,6 +841,11 @@ new file mode 100644
 +}
 +
 +struct Floored {
++    carried: Carried,
++    emptying: Option<Emptying>,
++    /// The window coming back, and when it last grew.
++    coming_back: Option<(u64, Instant)>,
++    not_ours: Option<Instant>,
 +    cubic: Box<dyn Controller>,
 +    flow: Arc<Flow>,
 +    now: Instant,
@@ -694,6 +861,10 @@ new file mode 100644
 +impl Floored {
 +    fn new(cubic: Box<dyn Controller>, flow: Arc<Flow>, now: Instant) -> Self {
 +        Self {
++            carried: Carried::default(),
++            emptying: None,
++            coming_back: None,
++            not_ours: None,
 +            cubic,
 +            flow,
 +            now,
@@ -718,6 +889,56 @@ new file mode 100644
 +        }
 +        self.rest = self.rest.min(rtt);
 +        self.rest_next = self.rest_next.min(rtt);
++    }
++
++    /// A packet that left at `sent` was just acknowledged: see [`FULL`].
++    fn empty(&mut self, now: Instant, sent: Instant) {
++        let over = now.saturating_duration_since(sent).saturating_sub(self.rest);
++        match self.emptying {
++            Some(e) => {
++                let first_after = e.ours_left.is_some_and(|t| sent >= t);
++                if over <= EMPTY || first_after || now >= e.until {
++                    self.emptying = None;
++                    if first_after && over > STILL_FULL {
++                        self.not_ours = Some(now + NOT_OURS);
++                    } else {
++                        self.coming_back = Some((self.carried_in(now, self.rest + BACK_FROM), now));
++                    }
++                }
++            }
++            None if over > FULL
++                && self.rtt > self.rest.saturating_add(FULL)
++                && self.not_ours.is_none_or(|t| now >= t) =>
++            {
++                let window = self.carried_in(now, self.rest);
++                self.emptying = Some(Emptying { window, until: now + TRY, ours_left: None });
++                self.coming_back = None;
++            }
++            None => {
++                if let Some((window, at)) = &mut self.coming_back
++                    && now.saturating_duration_since(*at) >= self.rtt.max(SLICE)
++                {
++                    *window += (*window / STEP).max(2 * 1200);
++                    *at = now;
++                    if *window >= self.cubic.window() {
++                        self.coming_back = None;
++                    }
++                }
++            }
++        }
++    }
++
++    /// Bytes the path carries for this long.
++    fn carried_in(&self, now: Instant, span: Duration) -> u64 {
++        ((self.carried.rate(now) as f64 * span.as_secs_f64()) as u64).max(LEAST)
++    }
++
++    fn in_flight_is(&mut self, bytes: u64) {
++        if let Some(e) = &mut self.emptying
++            && bytes <= e.window
++        {
++            e.ours_left.get_or_insert(self.now);
++        }
 +    }
 +
 +    fn floor(&self) -> u64 {
@@ -745,11 +966,16 @@ new file mode 100644
 +    fn on_ack(&mut self, now: Instant, sent: Instant, bytes: u64, app_limited: bool, rtt: &RttEstimator) {
 +        self.now = now;
 +        self.seen(now, rtt.get());
++        if self.carried.add(now, bytes) {
++            self.flow.set_carried(self.carried.rate(now));
++        }
++        self.empty(now, sent);
 +        self.cubic.on_ack(now, sent, bytes, app_limited, rtt);
 +    }
 +
 +    fn on_end_acks(&mut self, now: Instant, in_flight: u64, app_limited: bool, largest: Option<u64>) {
 +        self.cubic.on_end_acks(now, in_flight, app_limited, largest);
++        self.in_flight_is(in_flight);
 +        self.publish();
 +        self.flow.acked(in_flight, self.rtt);
 +    }
@@ -770,11 +996,21 @@ new file mode 100644
 +    }
 +
 +    fn window(&self) -> u64 {
-+        self.cubic.window().max(self.floor())
++        match self.emptying {
++            Some(e) => e.window.min(self.cubic.window()),
++            None => {
++                let back = self.coming_back.map_or(u64::MAX, |(window, _)| window);
++                self.cubic.window().min(back).max(self.floor())
++            }
++        }
 +    }
 +
 +    fn clone_box(&self) -> Box<dyn Controller> {
 +        Box::new(Self {
++            carried: self.carried.clone(),
++            emptying: self.emptying,
++            coming_back: self.coming_back,
++            not_ours: self.not_ours,
 +            cubic: self.cubic.clone_box(),
 +            flow: self.flow.clone(),
 +            now: self.now,
@@ -866,6 +1102,82 @@ new file mode 100644
 +            f.seen(later(20 + i * 1000), Duration::from_millis(150));
 +        }
 +        assert!(f.window() > FLOOR);
++    }
++
++    /// A path of 1.25 MB/s (10 Mbit/s) and 20 ms, with `theirs` of someone
++    /// else's queue on it, and a queue that keeps everything: how long the
++    /// trip of each packet is, for `ms`.
++    fn deep_queue(f: &mut Floored, start: Instant, theirs: Duration, ms: u64) -> Vec<Duration> {
++        let mut trips = vec![];
++        let (mut free, mut flying) = (start, VecDeque::<(Instant, Instant)>::new());
++        for tick in 0..ms {
++            let now = start + Duration::from_millis(tick);
++            while let Some(&(sent, back)) = flying.front()
++                && back <= now
++            {
++                flying.pop_front();
++                let trip = back - sent;
++                trips.push(trip);
++                f.now = now;
++                f.seen(now, trip);
++                if f.carried.add(now, 1200) {
++                    f.flow.set_carried(f.carried.rate(now));
++                }
++                f.empty(now, sent);
++                f.in_flight_is(flying.len() as u64 * 1200);
++            }
++            while (flying.len() as u64 + 1) * 1200 <= f.window() {
++                free = free.max(now) + Duration::from_micros(960);
++                // The others' queue comes after a second.
++                let more = if tick > 1000 { theirs } else { Duration::ZERO };
++                flying.push_back((now, free + more + Duration::from_millis(20)));
++            }
++        }
++        trips
++    }
++
++    #[test]
++    fn a_queue_of_ours_is_emptied_where_ever_it_is() {
++        let start = Instant::now();
++        let flow = Arc::new(Flow::default());
++        // Twice what the path carries, asked for without end.
++        flow.set_offered(2_500_000);
++        let mut f = Floored::new(Box::new(Wide(400_000)), flow, start);
++        let trips = deep_queue(&mut f, start, Duration::ZERO, 10_000);
++        let late = trips[trips.len() / 5..].iter().filter(|t| **t > Duration::from_millis(150)).count();
++        assert!(late * 20 < trips.len(), "{late} of {} over 150 ms", trips.len());
++        assert!(f.not_ours.is_none());
++        assert!(trips.len() > 8_000, "the path stays used: {} of 10 400", trips.len());
++    }
++
++    #[test]
++    fn a_queue_of_others_is_left_to_them() {
++        let start = Instant::now();
++        let flow = Arc::new(Flow::default());
++        let mut f = Floored::new(Box::new(Wide(20_000)), flow, start);
++        deep_queue(&mut f, start, Duration::from_millis(200), 3_000);
++        assert!(f.not_ours.is_some());
++        assert_eq!(f.window(), 20_000);
++        assert!(f.coming_back.is_none());
++    }
++
++    /// A window that never changes.
++    struct Wide(u64);
++    impl Controller for Wide {
++        fn on_congestion_event(&mut self, _: Instant, _: Instant, _: bool, _: u64) {}
++        fn on_mtu_update(&mut self, _: u16) {}
++        fn window(&self) -> u64 {
++            self.0
++        }
++        fn clone_box(&self) -> Box<dyn Controller> {
++            Box::new(Wide(self.0))
++        }
++        fn initial_window(&self) -> u64 {
++            self.0
++        }
++        fn into_any(self: Box<Self>) -> Box<dyn Any> {
++            self
++        }
 +    }
 +}
 diff --git a/kynet/src/driver/mod.rs b/kynet/src/driver/mod.rs
@@ -2203,7 +2515,7 @@ new file mode 100644
 +                return Ok(Next::Frame);
 +            }
 +            let queued = self.conn.datagrams_queued();
-+            let gate = state.gate.room(queued, flow.burst(), woken, || flow.give_way());
++            let gate = state.gate.room(queued, flow.burst(Instant::now().into(), queued), woken, || flow.give_way());
 +            woken = false;
 +            let mut room = match gate {
 +                Room::Bytes(room) => room as i64,

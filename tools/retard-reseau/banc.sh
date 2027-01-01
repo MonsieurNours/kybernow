@@ -42,7 +42,15 @@ net app ip route add default via 10.71.3.1
 net station tc qdisc add dev vers-r1 root tbf rate 4gbit burst 3000 limit 40mb
 
 # reseau <aller-retour ms> <pertes netem> <ligne Mbit/s, 0 : aucune>
+# La ligne : « 15 » garde 100 ms dans la box, « 15:3000 » trois secondes,
+# « 15@ » est l'ordinateur même (Wi-Fi) : la file y est la place d'envoi du
+# socket, que Linux plafonne (net.core.wmem_max) ; 8 Mio comme sous Windows :
+# sysctl net.core.wmem_max=8388608 le temps de l'essai.
 reseau() {
+    local ligne=$3 garde=100
+    case $ligne in *:*) garde=${ligne#*:}; ligne=${ligne%%:*} ;; esac
+    net station tc qdisc replace dev vers-r1 root tbf rate 4gbit burst 3000 limit 40mb
+    case $ligne in *@) net station tc qdisc replace dev vers-r1 root tbf rate "${ligne%@}mbit" burst 4000 limit 40mb; ligne=0 ;; esac
     net r1 tc qdisc del dev vers-r2 root 2>/dev/null || true
     net r2 tc qdisc del dev vers-app root 2>/dev/null || true
     net app tc qdisc del dev vers-r2 root 2>/dev/null || true
@@ -50,7 +58,7 @@ reseau() {
     # shellcheck disable=SC2086
     [ "$1 $2" = "0 " ] || net r1 tc qdisc add dev vers-r2 root netem limit 100000 delay "${moitie}ms" $2
     [ "$1" = 0 ] || net app tc qdisc add dev vers-r2 root netem limit 100000 delay "${moitie}ms"
-    [ "$3" = 0 ] || net r2 tc qdisc add dev vers-app root tbf rate "$3mbit" burst 4000 latency 100ms
+    [ "$ligne" = 0 ] || net r2 tc qdisc add dev vers-app root tbf rate "${ligne}mbit" burst 4000 latency "${garde}ms"
 }
 
 # Un envoi de fichiers, de l'ordinateur vers la maison de l'app.
@@ -105,3 +113,7 @@ cas ligne-15-fixe  48 "" 15 0 auto=0
 cas fichiers-50    48 "" 50 1
 cas cle-4k         20 "" 80 0 mbit=60 cle=8 invalide=0
 cas cle-4k-perte   20 "loss 0.05%" 80 0 mbit=60 cle=8 invalide=0
+cas file-box       48 "" 15:3000 0
+cas file-ici       48 "" 15@ 0
+cas file-ici-5     48 "" 5@ 0
+cas file-ici-50    4  "" 50@ 0 mbit=80

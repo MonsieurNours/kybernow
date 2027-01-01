@@ -33,6 +33,9 @@ pub struct Net {
     pub stall_ms: f64,
     pub line_mbit: f64,
     pub line_queue_ms: f64,
+    /// Place d'envoi du socket (octets) : la file de la ligne est alors sur
+    /// l'ordinateur même. Pleine, elle retient la Station au lieu de jeter.
+    pub send_buffer: f64,
 }
 
 /// Quelque chose qui revient au hasard, toutes les `every` secondes en moyenne.
@@ -75,6 +78,16 @@ impl Path {
         Self { net, rng, line_free: start, burst, stall }
     }
 
+    /// La place d'envoi du socket est pleine : jusqu'à quand.
+    pub fn blocked(&self, now: Instant) -> Option<Instant> {
+        if self.net.send_buffer <= 0.0 {
+            return None;
+        }
+        let holds = Duration::from_secs_f64(self.net.send_buffer * 8.0 / (self.net.line_mbit * 1e6));
+        let until = self.line_free.checked_sub(holds)?;
+        (until > now).then_some(until)
+    }
+
     /// Quand un paquet arrive ; `None` : perdu. `down` : vers l'app.
     pub fn arrival(&mut self, now: Instant, bytes: usize, down: bool) -> Option<Instant> {
         if self.burst.end(now, &mut self.rng).is_some() {
@@ -83,10 +96,11 @@ impl Path {
         let mut leaves = self.stall.end(now, &mut self.rng).unwrap_or(now);
         if down && self.net.line_mbit > 0.0 {
             leaves = self.line_free.max(leaves);
-            if leaves - now > Duration::from_secs_f64((self.net.line_queue_ms + self.net.stall_ms) / 1000.0) {
+            let waits = self.net.send_buffer > 0.0;
+            if !waits && leaves - now > Duration::from_secs_f64((self.net.line_queue_ms + self.net.stall_ms) / 1000.0) {
                 return None;
             }
-            if leaves - now > Duration::from_secs_f64(self.net.line_queue_ms / 1000.0) && self.net.stall_every_s == 0.0 {
+            if !waits && leaves - now > Duration::from_secs_f64(self.net.line_queue_ms / 1000.0) && self.net.stall_every_s == 0.0 {
                 return None;
             }
             self.line_free =

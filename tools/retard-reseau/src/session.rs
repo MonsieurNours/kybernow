@@ -188,7 +188,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
             let by_wake = woken.swap(false, Relaxed) || look_again.is_some_and(|t| t <= now);
             pushed = false;
             let (waits, skips) =
-                hand_over(&mut links[0], &mut queue, &mut gate, &flow, room_when_empty, now - start, by_wake);
+                hand_over(&mut links[0], &mut queue, &mut gate, &flow, room_when_empty, now, now - start, by_wake);
             look_again = waits.then_some(now + Duration::from_millis(20));
             for skip in skips {
                 encoder.ask(now, skip.last_pts);
@@ -196,6 +196,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
         }
 
         // Ce que les connexions envoient.
+        let mut blocked: Option<Instant> = None;
         for i in 0..links.len() {
             for down in [false, true] {
                 loop {
@@ -245,6 +246,10 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                             }
                         }
                     }
+                    if down && let Some(until) = path.blocked(now) {
+                        blocked = Some(until);
+                        break;
+                    }
                     buf.clear();
                     let Some(t) = conn.poll_transmit(now, 10, &mut buf) else { break };
                     let segment = t.segment_size.unwrap_or(t.size).max(1);
@@ -262,6 +267,9 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
 
         // La prochaine échéance.
         let mut at = agenda.peek().map_or(end, |Reverse((t, _))| *t);
+        if let Some(t) = blocked {
+            at = at.min(t);
+        }
         let mut timer: Option<(usize, bool)> = None;
         for (i, link) in links.iter_mut().enumerate() {
             for down in [false, true] {
@@ -290,6 +298,9 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
             plan_at!(now + one_way, Event2::RepairAsked(decoded));
         } else {
             now = at.max(now);
+            if blocked == Some(at) && timer.is_none() {
+                continue; // le socket a de nouveau de la place
+            }
             if let Some((i, down)) = timer {
                 links[i].side(down).unwrap().1.handle_timeout(now);
             } else {
@@ -558,6 +569,7 @@ fn hand_over(
     gate: &mut Gate,
     flow: &Flow,
     room_when_empty: usize,
+    clock: Instant,
     now: Duration,
     mut woken: bool,
 ) -> (bool, Vec<PictureSkip>) {
@@ -569,7 +581,7 @@ fn hand_over(
             return (false, skips);
         }
         let queued = room_when_empty - conn.datagrams().send_buffer_space();
-        let gate_says = gate.room(queued, flow.burst(), woken, || flow.give_way());
+        let gate_says = gate.room(queued, flow.burst(clock, queued), woken, || flow.give_way());
         woken = false;
         let mut room = match gate_says {
             Room::Bytes(room) => room as i64,
