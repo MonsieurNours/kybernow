@@ -434,7 +434,7 @@ private struct RgPadsHand: View {
         // Couché, une manette accrochée : tout tient sans défiler.
         let flat = high < 440
         let dial = min(236, max(120, high - 76)) * u
-        let layout = flat ? AnyLayout(HStackLayout(alignment: .center, spacing: 28 * u)) : AnyLayout(VStackLayout(spacing: 30 * u))
+        let layout = flat ? AnyLayout(HStackLayout(alignment: .top, spacing: 28 * u)) : AnyLayout(VStackLayout(spacing: 30 * u))
         layout {
             RgStickDial(stick: stick, name: stick.name(side)).frame(width: dial, height: dial).padding(.top, (flat ? 0 : 26) * u)
             VStack(alignment: flat ? .leading : .center, spacing: 0) {
@@ -447,7 +447,8 @@ private struct RgPadsHand: View {
                 let foot = foot(line, stick)
                 if !foot.isEmpty { KNText(foot, .custom(14.5), color: kn.muted, align: flat ? .leading : .center).padding(.top, 10 * u) }
             }
-            .frame(maxWidth: 420 * u, alignment: flat ? .leading : .center)
+            // Couché, le cadran reste en haut, à portée de regard, même si les boutons défilent.
+            .frame(maxWidth: 420 * u, minHeight: flat ? dial : nil, alignment: flat ? .leading : .center)
         }
         .frame(maxWidth: .infinity)
         .onChange(of: words.title) { _, t in AccessibilityNotification.Announcement(t).post() }
