@@ -153,6 +153,8 @@ pub enum Event {
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
     Invited { attempt: u32, result: Result<crate::model::Host, String> },
+    /// Invitations : l'empreinte d'Admin, avant le mot de passe.
+    InviteLooked { attempt: u32, seen: crate::app::InviteSeen },
     /// Ce qu'une session envoie, étiqueté par sa session : plusieurs ordinateurs à la fois, un seul
     /// canal. Un événement d'une session finie est écarté.
     Session(SessionId, SessionEvent),
@@ -3241,6 +3243,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
         Event::LoanOver(session) => app.loan_over(session),
         Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
+        Event::InviteLooked { attempt, seen } => actions.extend(app.invitation_looked(attempt, seen)),
         Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
         Event::FriendAdded(result) => match result {
             Ok(b) => {
@@ -4339,7 +4342,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             accounts::sync(app);
             app.store.save();
         }
-        Action::RedeemInvite { attempt, password } => jobs::invite_redeem(attempt, password, device_info(app), tx.clone()),
+        Action::InviteLook { attempt, hosts } => jobs::invite_look(attempt, hosts, tx.clone()),
+        Action::RedeemInvite { attempt, compared, password } => jobs::invite_redeem(attempt, compared, password, device_info(app), tx.clone()),
         Action::FriendAdd { address, port, fingerprint, relay, sid, login, password, remember, editing } => jobs::friend_add(address, port, fingerprint, relay, sid, login, password, remember, editing, tx.clone()),
         Action::Lend(id, op) => {
             let host = lives.get(id).and_then(|l| app.store.host(&l.host)).cloned();
