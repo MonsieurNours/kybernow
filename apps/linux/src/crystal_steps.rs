@@ -2,6 +2,7 @@
 //! bienvenue. Les pages sont celles de `kybernow_ui::vues::parcours` ; l'app garde ses étapes (`AddStep`, `JoinState`,
 //! `AccountFlow`, `WelcomeUi`) et ses actions.
 
+use kybernow_ui::i18n::tr;
 use kybernow_ui::share::ShareQuality;
 use kybernow_ui::textes::tx;
 use kybernow_ui::vues::Tint;

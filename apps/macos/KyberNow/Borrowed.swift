@@ -78,7 +78,7 @@ enum BorrowedState: Equatable {
 
 /// Ce qu'il reste à faire avant d'envoyer un mot de passe à la Station d'un ami.
 enum BorrowProof: Equatable {
-    /// Déjà comparée, connue, annoncée par le réseau ou lue sur un QR code.
+    /// Déjà comparée, ou connue de cet appareil.
     case sure
     /// À comparer à l'œil avec celle d'Admin.
     case compare(String)
@@ -248,11 +248,11 @@ final class BorrowedStore: ObservableObject {
     }
 
     /// Un lien de prêt accepté : l'ordinateur vient à l'accueil. Son empreinte se
-    /// comparera, puis son mot de passe sera demandé, à « Emprunter ». `scanned` : un
-    /// QR code lu dans l'app, le seul à donner une empreinte sûre.
-    func keep(_ invite: LendInvite, scanned: Bool = false) throws -> BorrowedComputer {
+    /// comparera, puis son mot de passe sera demandé, à « Emprunter ». Un QR code
+    /// s'envoie comme un lien : il se compare aussi.
+    func keep(_ invite: LendInvite) throws -> BorrowedComputer {
         var c = try trusted(invite)
-        if !scanned, existing(for: invite)?.invite.fingerprint == nil { c.invite = invite.unproven }
+        if existing(for: invite)?.invite.fingerprint == nil { c.invite = invite.unproven }
         if let i = computers.firstIndex(where: { $0.id == c.id }) { computers[i] = c } else { computers.append(c) }
         if states[c.id] == nil { states[c.id] = .checking }
         save()
