@@ -99,6 +99,12 @@ check(ends(visitor: true) == [.stopped], "un invité : jamais « un autre appare
 check(ends(idle: "Fermée faute d'activité.", reason: "autre") == [.fail("Fermée faute d'activité.")], "session oubliée")
 for s in over { check(ends(from: s, reason: "trop tard").isEmpty, "quittée ici, plus rien à dire en \(s)") }
 
+// À la télé, « − » et « + » du débit : des crans ronds, dans les bornes, et l'aller-retour revient au départ.
+let rates = 5 ... 500
+check([5, 19, 20, 72, 99, 100, 290, 300, 480].map { BitrateSteps.next(from: $0, by: 1, in: rates) } == [6, 20, 25, 75, 100, 110, 300, 350, 500], "débit : un cran de plus")
+check([5, 6, 20, 25, 72, 100, 110, 300, 350, 500].map { BitrateSteps.next(from: $0, by: -1, in: rates) } == [5, 5, 19, 20, 70, 95, 100, 290, 300, 450], "débit : un cran de moins")
+for v in stride(from: 20, through: 95, by: 5) { check(BitrateSteps.next(from: BitrateSteps.next(from: v, by: 1, in: rates), by: -1, in: rates) == v, "débit : \(v) retrouvé") }
+
 // Les réglages ouverts pendant la session : ce que l'on y change reste, quoi que la session écrive ensuite.
 struct Ordi: Equatable { var nom = "PC", teinte = "spectre", profil = "jeu", hdr = true, manette = false, derniere = 0 }
 var liste: Ordi? = Ordi(), session = Ordi()

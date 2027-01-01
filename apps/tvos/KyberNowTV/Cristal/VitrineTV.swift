@@ -59,6 +59,7 @@ enum TVVitrine {
         (app.vitrine, app.vitrineInstant, app.vitrineBanner, app.vitrineState, app.vitrineFocus) = (nil, nil, nil, nil, nil)
         (TVVitrineState.source, TVVitrineState.query, TVVitrineState.list) = ("", "", 0)
         app.vitrineWindowFocus = nil
+        app.vitrineSession = nil
         app.vitrineHeader = ["join", "ecran"]
         app.homePage = .home
         app.hideNotice()
@@ -79,6 +80,10 @@ enum TVVitrine {
     /// Met le modèle dans l'état de l'écran, et rend le temps de le poser ; nil : pas encore dans la vitrine.
     private static func pose(_ id: String, _ app: AppModel, _ d: VitrineData) -> Int? {
         func pick(_ key: String) { app.selected = d.id(key) }
+        if let scene = TVVitrineSession.scene(id, d) {
+            app.vitrineSession = (id, scene)
+            return 700
+        }
         func cover(_ key: String) { app.vitrineFocus = "ti-\(key)" }
         func session(_ page: StagePage, titles: Bool = false, beam: Double = 0) -> Int {
             app.vitrine = AppModel.VitrinePage(page: page, titles: titles, journey: !id.hasPrefix("tv."))
