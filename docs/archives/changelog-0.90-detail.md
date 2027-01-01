@@ -4,6 +4,7 @@
 
 Les nouveautés écrites au fil des fusions depuis la 0.13.5. Les notes publiées, plus courtes, sont dans [CHANGELOG.md](../../CHANGELOG.md), section 0.90.0.
 
+- **Une image à l'heure quand le réseau faiblit.** Quelques paquets perdus en Wi-Fi, une ligne un peu juste, un gros envoi de fichiers à la maison : l'image et le son pouvaient prendre plusieurs secondes de retard. L'ordinateur saute maintenant les images trop vieilles au lieu de les garder en attente, et le son passe devant. Il suffit de mettre à jour la Station : vos apps en profitent telles quelles. Le réglage « File d'envoi de l'image » d'Admin n'a plus lieu d'être et disparaît.
 - **Windows : l'ordinateur peut prendre la taille de votre fenêtre.** Dans Image, choisissez « Comme la fenêtre » : la session s'ouvre alors en fenêtre. Étirez-la, l'écran de l'ordinateur suit, le texte reste net. Quand le changement prend quelques secondes ou qu'un jeu est ouvert, l'app demande d'abord. Mettez aussi la Station à jour.
 - **Windows : quelques sons, discrets.** L'image qui s'ouvre, une demande qui arrive, un ordinateur qui se réveille, une connexion qui échoue. Pendant une session, presque rien, et plus rien dès que votre micro est allumé. Ils se coupent dans Général.
 - **Windows : tous les avis d'une session s'affichent.** Après le premier, « Le réseau ralentit » ou une demande d'invité pouvaient ne plus se montrer.
