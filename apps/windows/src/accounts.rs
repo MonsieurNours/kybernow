@@ -13,6 +13,26 @@ use kybernow_core::account::{self, Account, AccountComputer, AccountError, Paire
 use kybernow_core::i18n::Lang;
 use serde::Serialize;
 
+/// « Annuler » une connexion dont l'échange avec le relais a déjà commencé : l'échange relit son tour à la fin.
+pub struct Cancels(std::sync::atomic::AtomicU64);
+
+impl Cancels {
+    pub const fn new() -> Self {
+        Self(std::sync::atomic::AtomicU64::new(0))
+    }
+    pub fn cancel(&self) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    /// À noter quand l'échange commence.
+    pub fn turn(&self) -> u64 {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    /// « Annuler » est passé depuis ce tour.
+    pub fn since(&self, turn: u64) -> bool {
+        self.turn() != turn
+    }
+}
+
 /// L'identifiant chez l'app d'un ordinateur d'un compte qui n'est pas appairé
 /// sur ce PC : le même pour le même relais et la même Station, d'un relevé à
 /// l'autre (ses réglages, sa dernière session et son image restent), seize
@@ -232,6 +252,17 @@ pub fn sign_in_navigation(url: &str) -> SignInNavigation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn annuler_vaut_pendant_l_echange() {
+        let c = Cancels::new();
+        let first = c.turn();
+        assert!(!c.since(first));
+        c.cancel();
+        // L'échange annulé ne garde rien ; la connexion recommencée ensuite, si.
+        let second = c.turn();
+        assert!(c.since(first) && !c.since(second));
+    }
 
     #[test]
     fn fenetre_de_connexion() {

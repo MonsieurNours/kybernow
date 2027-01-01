@@ -80,6 +80,14 @@ impl Ui {
         let request = if same { self.loan.as_ref().map(|p| p.request.clone()).unwrap_or_default() } else { loan.request.clone() };
         self.loan = Some(LoanPage { view, loan, since: if same { before.unwrap().1 } else { self.now }, request });
         if same { return }
+        // Une demande arrive ; l'accès est accepté ; ce que l'on a demandé échoue.
+        let waited = before.is_some_and(|b| b.0 == View::Waiting);
+        match view {
+            View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot => self.sound("knock"),
+            View::Preparing | View::Arriving if waited => self.sound("key"),
+            View::Declined | View::Silent | View::Cancelled | View::Dropped => self.sound("snag"),
+            _ => {}
+        }
         self.close_all();
         self.journey = None;
         self.ps.playing = false;
@@ -92,7 +100,7 @@ impl Ui {
         // Le bouton « Annuler » d'une arrivée qui dure.
         if view == View::Arriving { self.later(vue::PATIENCE + 1.0, super::Later::Look) }
         if view.over_video() { return }
-        if self.block.beam_and_opening().1 > 0.0 { self.block.close(None) }
+        if self.block.beam_and_opening().1 > 0.0 { if view != View::Dropped { self.sound("back") } self.block.close(None) }
         self.backdrop = picture;
         self.block.set_look(Default::default(), bloc::tint(self.loan.as_ref().unwrap().loan.tint));
         self.block.set_behind(1.0, 0.0);
@@ -116,6 +124,37 @@ impl Ui {
     pub fn loan_view(&self) -> Option<View> {
         self.loan.as_ref().filter(|_| self.mode == Mode::Lend).map(|p| p.view)
     }
+    /// Montre la page du prêt, ou la met à jour : ce que l'on tape et ce que l'on a choisi restent. `told` : le refus déjà dit.
+    pub fn follow_loan(&mut self, v: View, mut l: Loan, told: &mut Option<String>) {
+        let refused = matches!(v, View::Password | View::Add | View::Invitation).then(|| l.told.take()).flatten().filter(|_| !l.busy);
+        if self.loan_view() != Some(v) {
+            *told = None;
+            self.show_loan(v, l);
+        } else if let Some(o) = self.loan_mut() {
+            // Une seconde comptée d'un côté ou de l'autre ne fait pas sauter le décompte.
+            if v == View::Request && o.request == l.request || o.ends.zip(l.ends).is_some_and(|(a, b)| (b - a).abs() < 2000.0) { l.ends = o.ends }
+            if v == View::Add && o.near.is_empty() && o.address.is_empty() { o.address = l.address.clone() }
+            *o = Loan {
+                login: std::mem::take(&mut o.login),
+                password: std::mem::take(&mut o.password),
+                address: std::mem::take(&mut o.address),
+                reveal: o.reveal,
+                remember: o.remember,
+                duration: if o.duration == o.proposed { l.proposed } else { o.duration },
+                steam: o.steam,
+                wrong: o.wrong,
+                told: if l.told.is_some() { l.told.take() } else { o.told.take() },
+                ready: o.ready,
+                ..l
+            };
+            if o.busy { *told = None }
+        }
+        if refused.is_some() && refused != *told {
+            *told = refused.clone();
+            self.loan_wrong(refused);
+        }
+    }
+
     /// Ce qui a été tapé est refusé. `said` : la phrase du cœur, à la place de celle de la vue.
     pub fn loan_wrong(&mut self, said: Option<String>) {
         let Some(l) = self.loan_mut() else { return };
@@ -181,7 +220,7 @@ impl Ui {
                 let a = LoanAsk::Borrow { login: l.login.trim().into(), password: l.password.clone(), remember: l.remember };
                 self.lend(a)
             }
-            "demander" => { self.sound("knock"); self.lend(LoanAsk::Ask) }
+            "demander" => self.lend(LoanAsk::Ask),
             "annuler" => self.lend(LoanAsk::StopAsking),
             "codeok" => {
                 let code = digits(&l.typed);
@@ -210,7 +249,7 @@ impl Ui {
             }
             "rendre" => { l.sure = true; p.since = self.now; self.want = Some(FIRST.into()); self.sound("notch") }
             "garder" => { l.sure = false; self.want = Some(self.tile()) }
-            "ouirendre" => { self.sound("back"); self.lend(LoanAsk::GiveBack) }
+            "ouirendre" => self.lend(LoanAsk::GiveBack),
             "journal" => self.lend(LoanAsk::Log),
             "revenir" => { l.busy = true; self.lend(LoanAsk::ComeBack) }
             // L'hôte
@@ -218,15 +257,15 @@ impl Ui {
             "creer" => { l.busy = true; let a = LoanAsk::Create { duration: l.duration, own_steam: l.steam == 1 }; self.lend(a) }
             "annulercode" => { self.lend(LoanAsk::CancelCode); self.show_moment(View::Home) }
             "copier" => { l.copied = true; self.sound("notch"); self.lend(LoanAsk::CopyLink) }
-            "accepter" => { self.sound("key"); self.lend(LoanAsk::Accept) }
-            "refuser" => { self.sound("back"); self.lend(LoanAsk::Decline) }
+            "accepter" => self.lend(LoanAsk::Accept),
+            "refuser" => self.lend(LoanAsk::Decline),
             "compris" => {
                 self.lend(if v == View::NoticeCancelled { LoanAsk::Close } else { LoanAsk::SlotSeen });
                 if v.over_video() { self.leave_loan() } else { self.show_moment(View::Home) }
             }
-            "pasfois" => { self.sound("back"); self.lend(LoanAsk::NotThisTime) }
-            "reprendre" => { self.sound("knock"); self.lend(LoanAsk::TakeBack) }
-            "toutdesuite" => { self.sound("back"); self.lend(LoanAsk::TakeBackNow) }
+            "pasfois" => self.lend(LoanAsk::NotThisTime),
+            "reprendre" => self.lend(LoanAsk::TakeBack),
+            "toutdesuite" => self.lend(LoanAsk::TakeBackNow),
             "connecter" => self.lend(LoanAsk::Connect),
             "reveiller" => self.lend(LoanAsk::Wake),
             "fermer" => {

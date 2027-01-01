@@ -2,7 +2,7 @@
 
 “Resolution › Match the window”: the KyberNow Link window changes size, and the computer's display takes that size. The session and the connection stay open. Computers only (Mac, Windows, Linux).
 
-A computer changes size **live**, or only **on request** when its display has to be rebuilt (Windows, KDE). The session always opens at the size of the window.
+A computer changes size **live**, or only **on request** when its display has to be rebuilt (Windows, KDE). The session opens in a window, where the home screen was, and the computer takes that size. With any other resolution, it opens as before.
 
 The rule lives in the core (`apps/core/src/follow.rs`), the same for every app.
 

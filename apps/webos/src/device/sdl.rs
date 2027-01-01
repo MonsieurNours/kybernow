@@ -207,11 +207,19 @@ unsafe extern "C" {
     pub fn SDL_CreateTexture(r: *mut SDL_Renderer, format: u32, access: c_int, w: c_int, h: c_int) -> *mut SDL_Texture;
     pub fn SDL_DestroyTexture(t: *mut SDL_Texture);
     pub fn SDL_UpdateTexture(t: *mut SDL_Texture, rect: *const SDL_Rect, pixels: *const c_void, pitch: c_int) -> c_int;
+    pub fn SDL_SetTextureColorMod(t: *mut SDL_Texture, r: u8, g: u8, b: u8) -> c_int;
+    pub fn SDL_SetTextureAlphaMod(t: *mut SDL_Texture, alpha: u8) -> c_int;
     pub fn SDL_SetTextureBlendMode(t: *mut SDL_Texture, mode: c_int) -> c_int;
     pub fn SDL_SetRenderDrawColor(r: *mut SDL_Renderer, red: u8, g: u8, b: u8, a: u8) -> c_int;
     pub fn SDL_SetRenderDrawBlendMode(r: *mut SDL_Renderer, mode: c_int) -> c_int;
     pub fn SDL_RenderClear(r: *mut SDL_Renderer) -> c_int;
     pub fn SDL_RenderCopy(r: *mut SDL_Renderer, t: *mut SDL_Texture, src: *const SDL_Rect, dst: *const SDL_Rect) -> c_int;
+    /// Envoie ce qui attend à la carte : le bloc se dessine juste après, dans le même contexte OpenGL.
+    pub fn SDL_RenderFlush(r: *mut SDL_Renderer) -> c_int;
+    pub fn SDL_RenderFillRect(r: *mut SDL_Renderer, rect: *const SDL_Rect) -> c_int;
+    pub fn SDL_GetRendererOutputSize(r: *mut SDL_Renderer, w: *mut c_int, h: *mut c_int) -> c_int;
+    pub fn SDL_ComposeCustomBlendMode(sc: c_int, dc: c_int, co: c_int, sa: c_int, da: c_int, ao: c_int) -> c_int;
+    pub fn SDL_GL_GetProcAddress(name: *const c_char) -> *mut c_void;
     pub fn SDL_RenderPresent(r: *mut SDL_Renderer);
     pub fn SDL_RenderSetLogicalSize(r: *mut SDL_Renderer, w: c_int, h: c_int) -> c_int;
     pub fn SDL_WaitEventTimeout(e: *mut SDL_Event, timeout: c_int) -> c_int;

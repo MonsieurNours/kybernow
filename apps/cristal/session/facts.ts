@@ -73,6 +73,8 @@ export type PictureFacts = {
   format: Pick
   colours?: Pick<number>
   size?: Pick<number>
+  /** « Adapter l'écran » : la fenêtre a changé, l'ordinateur attend l'accord. */
+  fit?: string
   custom?: Pick<number>
   pace?: Pick<number>
   displays?: Pick<number>
@@ -228,6 +230,7 @@ export type Ask =
   | { do: 'back-to-profile' | 'bitrate-auto' | 'all-settings' | 'computer-settings' }
   | { do: 'bitrate'; value: number }
   | { do: 'adaptive' | 'upscale' | 'mute' | 'keep' | 'mic' | 'camera' | 'command' | 'clipboard' | 'keyboard' | 'pad' | 'haptics' | 'auto-keyboard' | 'pin' | 'direct' | 'speak' | 'friend-hdr'; on: boolean }
+  | { do: 'fit' }
   | { do: 'sharpness' | 'colours' | 'size' | 'custom' | 'pace' | 'displays' | 'channels' | 'guest-screen' | 'display' | 'window' | 'duration' | 'steam'; value: number }
   | { do: 'format' | 'quality' | 'source' | 'key' | 'mouse' | 'touch' | 'screen-pad' | 'pen' | 'immersive' | 'offer' | 'other'; value: string }
   | { do: 'console-size' | 'console-pace' | 'console-format' | 'rumble' | 'triggers'; value: number }

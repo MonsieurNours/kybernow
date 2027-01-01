@@ -194,7 +194,7 @@ fn sim(data: &Value, tv: bool, still: bool, tint: Tint, profile: usize, name: &s
     v.sound.has_mic = !tv;
     v.sound.has_camera = true;
     if !tv { v.sound.cameras = vec![tx("session.camera.builtInCamera").into(), "Logitech C920".into()] }
-    let pads = [Pad { name: if english() { "Camille’s DualSense" } else { "DualSense de Camille" }.into(), seen: 0, xbox: false }, Pad { name: tx("linkos.controller.xboxController").into(), seen: 2, xbox: true }];
+    let pads = [Pad { name: if english() { "Camille’s DualSense" } else { "DualSense de Camille" }.into(), seen: 0, xbox: false, features: Vec::new() }, Pad { name: tx("linkos.controller.xboxController").into(), seen: 2, xbox: true, features: Vec::new() }];
     v.controls.pads = pads[..if tv { 2 } else { 1 }].to_vec();
     v.computer.displays = vec![(2560, 1440), (1920, 1080)];
     v.computer.windows = if english() { ["Shoot on 14 January", "Budget"] } else { ["Tournage du 14 janvier", "Budget"] }.map(String::from).to_vec();
@@ -399,7 +399,7 @@ fn situation(p: &mut Show, k: &str, still: bool) {
     update(p);
     p.ui.at(now);
     let Some(b) = &mut p.ui.board else { return };
-    match k { "invite" | "relais" => b.arrival(), "directe" if !still => b.arrival(), "faible" if still => { b.weak(); b.stay() } _ => {} }
+    match k { "invite" | "relais" => b.arrival(None), "directe" if !still => b.arrival(None), "faible" if still => { b.weak(); b.stay() } _ => {} }
 }
 
 /// L'heure d'une réponse est venue.
@@ -410,7 +410,7 @@ pub fn happen(p: &mut Show, e: Event) {
     let Some(s) = &mut p.sim else { return };
     match e {
         Event::Tick(at) => { s.tick(); p.replies.push((at + 1000.0, Reply::Live(Event::Tick(at + 1000.0)))) }
-        Event::Arrival => { if let Some(b) = &mut p.ui.board { b.arrival() } return }
+        Event::Arrival => { if let Some(b) = &mut p.ui.board { b.arrival(None) } return }
         Event::Menu => { if let Some(b) = &mut p.ui.board { b.open(None) } return }
         Event::Request => if !s.s.share.code.is_empty() && s.s.share.guests.is_empty() { s.s.share.request = Some(("Nadia".into(), tx("session.share.iphoneOrIpadAwayFrom").into())) },
         Event::Display => if let Some(a) = &mut s.s.computer.added { a.1 = false },
@@ -520,7 +520,7 @@ pub fn script(p: &mut Show, v: &str) -> Result<(), String> {
             match one.trim_start_matches("S.").split('(').next().unwrap_or("") {
                 "ouvrir" => b.open(None),
                 "fermer" => b.close(),
-                "arrivee" => b.arrival(),
+                "arrivee" => b.arrival(None),
                 "panneau" => if let Some(q) = Pan::of(&arg) { b.panel(q, true, None) },
                 "modal" => { b.shortcut('/'); }
                 "situation" => situation(p, &arg, true),

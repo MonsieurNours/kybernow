@@ -340,12 +340,15 @@
   let notice: NoticeFacts | null = $state.raw(null)
   let queue: NoticeFacts[] = []
   let noticeTimer = 0
+  /** Il peut arriver sous un clic déjà parti : ses boutons attendent une demi-seconde. */
+  let noticeAt = 0
   const noticePlace = () => (touch ? (notice?.low ? 'pied' : '') : notice?.low || (open && panel) ? 'pied' : open && !column ? 'sous' : column && handle && handle.top < 24 && Math.abs(handle.left - width / 2) < width * 0.42 ? 'pied' : '')
   let where = $state('')
 
   /** Un avis bref, un seul à la fois ; `after` : à la suite de celui qui se lit. */
   export function notify(n: NoticeFacts, after = false) {
     if (after && notice) return void queue.push(n)
+    noticeAt = performance.now()
     clearTimeout(noticeTimer)
     const change = () => {
       notice = n
@@ -358,10 +361,13 @@
       note.inert = false
       front(note, { chamfer: 12, items: ':scope>*' })
     }
-    noticeTimer = window.setTimeout(endNotice, n.ms ?? 4200)
+    noticeTimer = window.setTimeout(() => endNotice(), n.ms ?? 4200)
     still()
   }
-  export function endNotice() {
+  /** `only` : cet avis-là, s'il se lit encore. */
+  export function endNotice(only?: NoticeFacts) {
+    if (only) queue = queue.filter((n) => n !== only)
+    if (only && notice !== only) return
     clearTimeout(noticeTimer)
     if (!notice || note.inert) return
     const next = queue.shift()
@@ -571,7 +577,7 @@
     {:else}
       {#if n.icon}<Ic name={n.icon} />{/if}
       <div>{#if n.title}<b>{n.title}</b>{/if}<span>{#if n.pads}<Combo text={n.text} keys={n.pads} {held} />{:else}{n.text}{/if}</span></div>
-      {#each n.buttons ?? [] as b (b.label)}<Btn label={b.label} class={b.primary ? 'pr' : ''} onclick={() => (endNotice(), b.run())} />{/each}
+      {#each n.buttons ?? [] as b (b.label)}<Btn label={b.label} class={b.primary ? 'pr' : ''} onclick={() => performance.now() - noticeAt >= 500 && (endNotice(), b.run())} />{/each}
     {/if}
     </div>
   {/if}

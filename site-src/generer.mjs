@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { DEPOT, LANGUES, PAGES, SITE, SOURCE } from './lib/commun.mjs';
-import { BASE, RENVOIS, cite } from './adresses.mjs';
+import { BASE, RENVOIS, cite, garde } from './adresses.mjs';
 import { SCENES, accueil } from './pages/accueil.mjs';
 import { app, article, articles, faq, guide, introuvable, mentions, renvoi, share, technologie, telecharger } from './pages/lecture.mjs';
 
@@ -63,7 +63,7 @@ for (const [de, r] of Object.entries(RENVOIS)) page(de, renvoi(r));
 const plan = [...Object.keys(PAGES.fr).map((k) => [PAGES.fr[k], PAGES.en[k], JOUR]), ...[...A.fr].map(([s, a]) => [a.chemin, A.en.get(s).chemin, a.tete.relu])];
 const adresse = (loc, fr, en, jour) => `  <url>\n    <loc>${BASE}${loc}</loc>\n    <lastmod>${jour}</lastmod>\n${[['fr', fr], ['en', en], ['x-default', en]].map(([h, x]) => `    <xhtml:link rel="alternate" hreflang="${h}" href="${BASE}${x}"/>`).join('\n')}\n  </url>`;
 pose('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${plan.flatMap(([fr, en, j]) => [adresse(fr, fr, en, j), adresse(en, fr, en, j)]).join('\n')}\n</urlset>\n`);
-pose('llms.txt', cite(lire(SOURCE, 'llms.txt'), (c) => c.nom));
+pose('llms.txt', cite(garde(lire(SOURCE, 'llms.txt')), (c) => c.nom));
 
 /* ---- Restes : les fichiers de site/ que rien ne cite ---- */
 if (restes) {

@@ -3,7 +3,7 @@
   derniers choix restent sur ce PC. Rien ne part sur le réseau : tout ce qui se trouve ici est déjà dans l'app.
 -->
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { Icon, Surface, type IconName } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { known, tx } from '$cristal/texts'
@@ -77,6 +77,7 @@
   }
   let query = $state('')
   let at = $state(0)
+  let chosen = ''
   const groups = $derived.by((): [Group, Item[]][] => {
     const q = plain(query.trim())
     if (!q) {
@@ -124,6 +125,7 @@
   async function move(to: number, jump = false) {
     if (!flat.length) return
     at = (to + flat.length) % flat.length
+    chosen = `${flat[at].group} ${flat[at].id}`
     await tick()
     const el = box?.querySelector<HTMLElement>(`#po-${at}`)
     if (!box || !el) return
@@ -133,11 +135,16 @@
     if (top < box.scrollTop) box.scrollTop = top - 4
     else if (el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = el.offsetTop + el.offsetHeight - box.clientHeight + 6
   }
-  // Une nouvelle liste repart du haut.
+  // Une nouvelle recherche repart du haut ; des titres qui arrivent laissent le choix où il est.
+  let typed = ''
   $effect(() => {
     void groups
-    if (box) box.scrollTop = 0
-    void move(0, true)
+    untrack(() => {
+      const same = query === typed && open ? flat.findIndex((x) => `${x.group} ${x.id}` === chosen) : -1
+      typed = query
+      if (same < 0 && box) box.scrollTop = 0
+      void move(Math.max(0, same), true)
+    })
   })
   $effect(() => {
     if (!open) query = ''
