@@ -39,6 +39,7 @@ KyberNow réunit trois produits :
 | `docs/archives/` | Relevés datés, qui ne décrivent pas l'état actuel : prototype de référence et ses résultats (19 octobre 2026), audit et mesures demandées (20 octobre 2026), propositions HDR, latence Apple TV et app au démarrage (22 octobre 2026) |
 | `tools/latency/` | Mesure de latence d'une session (étapes de la chaîne) |
 | `tools/banc/` | Banc de mesure : latence de l'écran à l'écran, bride réseau, relevé et rejeu de traces, rapport qui compare deux versions, voir [docs/banc-de-mesure.md](docs/banc-de-mesure.md) |
+| `tools/retard-reseau/` | Retard de l'image sur un réseau imparfait : simulation et banc du vrai transport, voir [son README](tools/retard-reseau/README.md) |
 
 La documentation existe en français (`*.md`, la source) et en anglais (`*.en.md`, à côté de chaque fichier français) ; chaque évolution met à jour les deux dans le même commit. Elle décrit le projet tel qu'il est ; l'historique est dans `CHANGELOG.md` et dans git, le prévu dans `ROADMAP.md`. Règles d'écriture : [docs/i18n.md](docs/i18n.md#documentation).
 

@@ -38,7 +38,7 @@
   onMount(() => {
     const off = listen<StationOutcome>('station-outcome', (o) => {
       if (o.id !== room.computer.id) return
-      outcome = { restarted: t('station.restarted'), updated: t('station.updated', { version: o.version ?? '' }), update_failed: t('station.update_failed'), slow_back: t('station.slow_back'), silent: '' }[o.outcome] ?? ''
+      outcome = { restarted: t('station.restarted'), updated: t('station.updated', { version: o.version ?? '' }), update_failed: t('station.update_failed'), slow_back: t('station.slow_back'), follow_refused: t('station.follow_refused'), restart_refused: t('station.restart_refused'), silent: '' }[o.outcome] ?? ''
       void station.read()
     })
     return () => void off.then((f) => f())

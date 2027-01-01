@@ -401,6 +401,7 @@ impl Show<'_> {
                 self.replies = vec![(t + 760.0, Reply::Stage(Stage::Connecting))]
             }
             Order::Cancel | Order::StopWaking => self.replies.clear(),
+            Order::Reread { machine } => self.ui.reread(&machine, true),
             Order::Wake { .. } => self.replies = vec![(t + if self.deaf { 3400.0 } else { 2800.0 }, Reply::Awake(!self.deaf))],
             Order::StopDisplay => self.ui.session_over(),
             Order::Console(a) => consoles::obey(self, a),

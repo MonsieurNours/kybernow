@@ -146,6 +146,8 @@ pub enum Event {
     Computer { host: String, reply: crate::computer::Reply },
     /// Les titres de cet ordinateur ont changé (docs/titres.md).
     Titles { id: String },
+    /// Le prêt d'un ordinateur réveillé, relu (`Err` : il ne répond pas).
+    Reread { id: String, lent: Result<Option<crate::app::LendHostView>, ()> },
     Found(Vec<Found>),
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
     Account(accounts::AccountEvent),
@@ -3220,6 +3222,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::Computer { host, reply } => {
             actions.extend(crate::crystal_settings::replied(app, &host, reply));
         }
+        Event::Reread { id, lent } => app.lend_reread(&id, lent),
         Event::Titles { id } => {
             titles::show(app, &id);
         }
@@ -4461,6 +4464,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             if let Some(h) = app.store.host(&host).cloned() { jobs::lend_after(h, app.lend_asked, expected, tx.clone()) }
         }
         Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
+        Action::Reread(id) => {
+            let away = app.live.get(&id).is_some_and(|l| l.online == Online::Away);
+            if let Some(h) = app.store.host(&id).cloned() { jobs::reread(h, away, tx.clone()) }
+        }
         Action::LoanCheck { session, borrowed } => {
             if let Some(b) = app.store.borrowed(&borrowed).cloned() && let Some(password) = app.lend_password(&b) {
                 jobs::loan_check(session, b, password, tx.clone());

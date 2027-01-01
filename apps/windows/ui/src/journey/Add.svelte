@@ -9,7 +9,7 @@
   import { tx } from '$cristal/texts'
   import Thumb from '../cristal/Thumb.svelte'
   import { tintOf } from '../cristal/tints.svelte'
-  import { invoke, sameComputer, samePrint, values, type Candidate, type Computer, type Found, type PsFound } from '../lib/api'
+  import { invoke, sameComputer, samePrint, values, type Candidate, type Computer, type Found, type LendInvite, type PsFound } from '../lib/api'
   import { sounds } from '../lib/sounds'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
@@ -23,7 +23,7 @@
   type View = 'list' | 'code' | 'declined' | 'expired' | 'link' | 'address' | 'check' | 'wrong' | 'credentials' | 'friend' | 'added' | 'password' | 'reinstalled'
   export type Start = { kind: 'list' } | { kind: 'found'; found: Found } | { kind: 'address'; host: string } | { kind: 'password' | 'reinstalled'; computer: Computer }
 
-  let { start, discovered, computers, onclose, onadded, onfriend, onaccount, onjoin, onconsole, onconsolefound, onconnect }: {
+  let { start, discovered, computers, onclose, onadded, onfriend, onlend, onaccount, onjoin, onconsole, onconsolefound, onconnect }: {
     start: Start
     discovered: Found[]
     computers: Computer[]
@@ -31,6 +31,8 @@
     /** Ajouté : l'accueil le choisit déjà, derrière cette page. */
     onadded: (id: string) => void
     onfriend: (id: string) => void
+    /** Le lien collé est celui d'un prêt : sa page compare l'empreinte. */
+    onlend: (link: string, invite: LendInvite) => void
     onaccount: () => void
     onjoin: () => void
     onconsole: () => void
@@ -135,8 +137,14 @@
   let link = $state('')
   let host = $state(first.kind === 'address' ? first.host : '')
   async function fromLink() {
-    const c = await run(() => invoke<Candidate>('parse_link', { link: link.trim() }))
-    if (c === null) return
+    const given = link.trim()
+    const r = await run(async () => {
+      const invite = await invoke<LendInvite | null>('lend_invite', { link: given }).catch(() => null)
+      return { invite, c: invite ? null : await invoke<Candidate | null>('parse_link', { link: given }) }
+    })
+    if (r === null) return
+    if (r?.invite) return onlend(given, r.invite)
+    const c = r?.c
     if (!c) return void (error = f('scan.thisLinkIsntCompleteCopy'))
     // Comme un lien ouvert : seule l'adresse en est gardée. L'empreinte se lit chez l'ordinateur, et se compare.
     host = `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`

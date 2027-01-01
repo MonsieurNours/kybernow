@@ -2,7 +2,7 @@
 
 English · [Français](manettes.md)
 
-A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android (TV, phone and tablet), Mac, Linux, LG and Apple TV; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene on TV, “Controllers” in the app settings on desktop and phone. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
+A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android (TV, phone and tablet), the Mac, iPhone and iPad, Apple TV, Linux and LG; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene on TV, “Controllers” in the app settings on desktop and phone. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
 
 ## What the person goes through
 
@@ -108,7 +108,7 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 6. The app is no longer in front (another app, the notification shade, a window in the background): cancel the measuring and forget the position, then wait for a new movement. The system sends nothing any more, and a tilted stick would pass for a still, off-centre one.
 7. The setting stays on the device: neither the account, nor a transfer to another one.
 
-Mac: `KyberKit/PadSticks.swift` and `Cristal/ReglagesManettes.swift`, through the Apple bridge ([coeur-apple.en.md](coeur-apple.en.md)). Outside a session, the core's reader runs while the page is open, and reads the stick position again: SDL does not report that of an off-centre stick nobody has touched.
+Mac, iPhone and iPad: `KyberKit/PadSticks.swift` and `Cristal/ReglagesManettes.swift`, through the Apple bridge ([coeur-apple.en.md](coeur-apple.en.md)). On a phone, one screen at a time (`RgPadsHand`); lying down, the dial sits beside the text. iPhone and iPad read their controllers through `GamepadBridge`: back in the app, the page waits for the stick to have moved. On the Mac, outside a session, the core's reader runs while the page is open, and reads the stick position again: SDL does not report that of an off-centre stick nobody has touched.
 
 Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. A controller whose number changes from one connection to the other is measured again; it never takes another one's zone.
 
