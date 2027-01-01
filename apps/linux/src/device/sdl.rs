@@ -391,6 +391,9 @@ unsafe extern "C" {
     pub fn SDL_GameControllerGetNumTouchpads(c: *mut SDL_GameController) -> c_int;
     pub fn SDL_GameControllerHasLED(c: *mut SDL_GameController) -> c_int;
     pub fn SDL_GameControllerSetLED(c: *mut SDL_GameController, r: u8, g: u8, b: u8) -> c_int;
+    pub fn SDL_GameControllerGetSerial(c: *mut SDL_GameController) -> *const c_char;
+    pub fn SDL_GameControllerGetAxis(c: *mut SDL_GameController, axis: c_int) -> i16;
+    pub fn SDL_JoystickGetAxisInitialState(j: *mut SDL_Joystick, axis: c_int, state: *mut i16) -> c_int;
     pub fn SDL_GameControllerHasSensor(c: *mut SDL_GameController, kind: c_int) -> c_int;
     pub fn SDL_GameControllerSetSensorEnabled(c: *mut SDL_GameController, kind: c_int, enabled: c_int) -> c_int;
     pub fn SDL_GetNumAudioDevices(iscapture: c_int) -> c_int;

@@ -4,7 +4,7 @@
 use super::{Event, Key, Mode, Order, Ui};
 use crate::autotest::{Choice, Step};
 use crate::cristal::{Id, NONE, Window};
-use crate::vues::manettes::{Board, LIGHTS, Pad, Sheet, Touch};
+use crate::vues::manettes::{Board, LIGHTS, MOST, Pad, Sheet, StickAsk, Told, Touch};
 
 /// Ce que cet écran demande à l'app.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +41,8 @@ pub(super) struct PadPage {
     direct: bool,
     /// Ce qui avait le foyer à l'accueil d'une télé.
     from: String,
+    /// La page a changé d'elle-même, à cet instant : un appui déjà parti n'y choisit rien.
+    changed: Option<f64>,
 }
 
 impl Ui {
@@ -49,10 +51,11 @@ impl Ui {
         self.close_all();
         let computer = self.machine().name.clone();
         let calibrates = self.world.app.sections.iter().any(|s| s.rows.iter().any(|r| r.key == "hdrcal")) || self.world.app.sections.is_empty();
+        let adjusts = sheet == Sheet::Adjust;
         let direct = matches!(sheet, Sheet::Light(_)) && self.mode == Mode::Settings;
-        self.pads = Some(PadPage { direct, board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None, from: if self.mode == Mode::Home && !self.desk() { self.focus.clone() } else { String::new() } });
+        self.pads = Some(PadPage { direct, board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None, changed: None, from: if self.mode == Mode::Home && !self.desk() { self.focus.clone() } else { String::new() } });
         self.mode = Mode::Settings;
-        self.pads_focus(FIRST);
+        self.pads_focus(if adjusts { PRIMARY } else { FIRST });
     }
     /// La page des manettes a l'écran : elle est dessinée pour 1920 × 1080, même au bureau.
     pub fn on_pads(&self) -> bool {
@@ -74,8 +77,67 @@ impl Ui {
     pub fn pads(&mut self) -> Option<&mut Board> {
         self.pads.as_mut().map(|p| &mut p.board)
     }
+    /// On essaie un stick : il ne fait plus passer d'un bouton à l'autre, la croix et la télécommande si.
+    pub fn holds_sticks(&self) -> bool {
+        self.on_pads() && self.pads.as_ref().is_some_and(|p| matches!(p.board.sheet, Sheet::Measure | Sheet::Adjust))
+    }
+    /// La manette dont il faut suivre les sticks, tant que la page la montre.
+    pub fn follows_sticks(&self) -> Option<usize> {
+        let b = &self.pads.as_ref().filter(|_| self.on_pads())?.board;
+        (matches!(b.sheet, Sheet::List | Sheet::Measure | Sheet::Adjust) && b.pads.get(b.on).is_some_and(Option::is_some)).then_some(b.on)
+    }
+    /// Une autre manette, ou plus aucune : retour à la liste. `one_pad` : ses réglages sont à elle seule.
+    pub fn sticks_of(&mut self, one_pad: bool) {
+        let Some(p) = &mut self.pads else { return };
+        let here = p.board.stick.here;
+        p.board.stick = crate::vues::manettes::Stick { one_pad, here, ..Default::default() };
+        if matches!(p.board.sheet, Sheet::Measure | Sheet::Adjust) {
+            p.changed = Some(self.now);
+            self.pads_sheet(Sheet::List);
+        }
+    }
+    /// Ce que le cœur vient d'en dire.
+    /// `heard` : la position du stick choisi est connue.
+    pub fn sticks_told(&mut self, heard: bool, t: Told) {
+        let now = self.now;
+        let Some(p) = &mut self.pads else { return };
+        let before = p.board.stick.told.drifts;
+        let b = &mut p.board;
+        (b.stick.told, b.stick.heard) = (t, heard);
+        b.stick.grew |= t.grew == Some(b.stick.side);
+        match b.sheet {
+            Sheet::Measure => {
+                b.stick.held |= t.held;
+                if let Some(worn) = t.measured {
+                    b.stick.worn = worn;
+                    p.changed = Some(now);
+                    self.pads_sheet(Sheet::Adjust);
+                }
+            }
+            Sheet::List if before != t.drifts => p.changed = Some(now),
+            _ => {}
+        }
+    }
+    /// Revient à la liste ; la mesure en cours s'arrête.
+    fn sticks_leave(&mut self) {
+        let Some(p) = &mut self.pads else { return };
+        let s = &mut p.board.stick;
+        if p.board.sheet == Sheet::Measure { s.asks.push(StickAsk::Cancel) }
+        (s.choice, s.worn, s.held, s.grew) = (false, false, false, false);
+        self.pads_sheet(Sheet::List);
+    }
+    fn stick_zone(&mut self, f: impl FnOnce(u8) -> u8) {
+        let now = self.now;
+        let Some(p) = &mut self.pads else { return };
+        if p.changed.is_some_and(|t| now < t + super::parcours::GUARD) { return }
+        let s = &mut p.board.stick;
+        let z = f(s.zone()).min(MOST);
+        s.told.zones[s.side] = z;
+        s.grew = false;
+        s.asks.push(StickAsk::Zone(s.side, z));
+    }
     pub(super) fn pads_leaving(&self) -> bool {
-        self.pads.as_ref().is_some_and(|p| p.leaving.is_some())
+        self.pads.as_ref().is_some_and(|p| p.leaving.is_some() || matches!(p.board.sheet, Sheet::Measure | Sheet::Adjust))
     }
     fn pads_focus(&mut self, q: &str) {
         self.want = Some(q.into());
@@ -119,8 +181,9 @@ impl Ui {
         self.orders.push(Order::Pads(p));
     }
     fn pads_sheet(&mut self, s: Sheet) {
+        let first = if s == Sheet::Adjust { PRIMARY } else { FIRST };
         if let Some(p) = &mut self.pads { p.board.sheet = s }
-        self.pads_focus(FIRST);
+        self.pads_focus(first);
     }
     fn end_trial(&mut self) {
         let Some(p) = &mut self.pads else { return };
@@ -130,8 +193,29 @@ impl Ui {
     }
 
     pub(super) fn pads_act(&mut self, id: &str) {
+        let now = self.now;
         let Some(p) = &mut self.pads else { return };
+        if p.changed.is_some_and(|t| now < t + super::parcours::GUARD) { return }
+        let s = &mut p.board.stick;
         match id {
+            "mesurer" => {
+                if p.board.sheet == Sheet::List { (s.side, s.choice) = (s.told.drifts.unwrap_or(0), false) }
+                (s.worn, s.held, s.grew, s.told.done) = (false, false, false, 0.0);
+                s.asks.push(StickAsk::Measure(s.side));
+                self.pads_sheet(Sheet::Measure);
+            }
+            // Celui qui est corrigé d'abord.
+            "sticks" => {
+                (s.side, s.choice, s.worn, s.grew) = ((s.told.zones[0] == 0 && s.told.zones[1] > 0) as usize, true, false, false);
+                self.pads_sheet(Sheet::Adjust);
+            }
+            "stickg" | "stickd" => (s.side, s.worn, s.grew) = ((id == "stickd") as usize, false, false),
+            "finiz" => self.sticks_leave(),
+            "avantz" => {
+                let stays = s.choice;
+                self.stick_zone(|_| 0);
+                if stays { self.pads_focus(PRIMARY) } else { self.sticks_leave() }
+            }
             "essai" => { p.board.sheet = Sheet::Try; p.board.tried.clear(); self.ask_pads(Pads::Trial(true)) }
             "vibre" => { let i = p.board.on; self.ask_pads(Pads::Rumble(i)) }
             "hdr" => self.pads_sheet(Sheet::Light(1)),
@@ -164,6 +248,7 @@ impl Ui {
         let Some(p) = &self.pads else { return };
         match p.board.sheet {
             Sheet::Try => self.end_trial(),
+            Sheet::Measure | Sheet::Adjust => self.sticks_leave(),
             Sheet::Light(n @ 2..=4) => self.pads_sheet(Sheet::Light(n - 1)),
             Sheet::Light(_) => self.lights_off(),
             _ => {
@@ -196,12 +281,15 @@ impl Ui {
                 let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
                 let now = id(win, here);
                 if now == "lumiere" && dx != 0 { self.pads_nudge(dx); return true }
+                if now == "cercle" && dx != 0 { self.stick_zone(|z| z.saturating_add_signed(dx as i8)); return true }
+                let main = if self.pads.as_ref().is_some_and(|p| p.board.stick.told.drifts.is_some()) { "mesurer" } else { "essai" };
                 let l = win.all(".g-mu .t-it,.g-hc", 0);
                 let to = |q: &str| win.find(q);
                 let n = if here == NONE || !l.contains(&here) { l.first().copied().unwrap_or(NONE) }
                     else if now == "lumiere" && dy > 0 { to("[data-id=suivant]") }
-                    else if now.starts_with('j') && dx > 0 { to("[data-id=essai]") }
-                    else if now == "essai" && dx < 0 { to(".g-pp.actif") }
+                    else if now == "cercle" && dy > 0 { to(PRIMARY) }
+                    else if (now.starts_with('j') || now == "sticks") && dx > 0 { to(&format!("[data-id={main}]")) }
+                    else if now == main && dx < 0 && win.find(".g-pp.actif") != NONE { to(".g-pp.actif") }
                     else { win.neighbour(here, &l, dx, dy) };
                 if n != NONE { win.set_focus(n, true); self.sound("notch") }
             }
@@ -209,6 +297,10 @@ impl Ui {
             Event::Down(x, y) => {
                 win.point(Some((x, y)));
                 let n = win.hovered();
+                if id(win, n) == "cercle" && let Some(r) = win.rect(n) {
+                    let part = ((x / win.screen().k - r[0]) / r[2]).clamp(0.0, 1.0);
+                    self.stick_zone(|_| (part * MOST as f32).round() as u8);
+                }
                 if id(win, n) == "lumiere" && let Some(r) = win.rect(n) {
                     let part = ((x / win.screen().k - r[0]) / r[2]).clamp(0.0, 1.0);
                     self.pads_light(|_| (part * 100.0).round() as u32);
@@ -242,4 +334,6 @@ impl Ui {
     }
 }
 
-const FIRST: &str = ".g-hc,.g-mu .t-it.pr,.g-mu .t-it";
+/// Ce que prend le foyer quand la barre n'est pas le premier geste.
+const PRIMARY: &str = ".g-mu .t-it.pr";
+pub(super) const FIRST: &str = ".g-hc,.g-mu .t-it.pr,.g-mu .t-it";

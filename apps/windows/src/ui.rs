@@ -4099,6 +4099,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         capabilities: None,
         account: access,
         title: title.clone(),
+        direct: false,
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),
@@ -5137,6 +5138,7 @@ pub fn run(args: Vec<String>) {
             share::copy_text,
             lend::lend_friends,
             lend::lend_invite,
+            lend::lend_look,
             lend::lend_add,
             lend::lend_remove,
             lend::lend_borrow,

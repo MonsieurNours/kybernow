@@ -162,7 +162,15 @@ impl App {
     pub fn first_image(&mut self, id: SessionId) {
         let ctx = self.session_by(id).map(|s| self.shortcuts_context(Some(s)));
         let on = self.store.app.shortcuts_reminder;
+        // Les trois premières sessions d'un ordinateur à soi disent où est le menu ; ensuite, le rappel des raccourcis.
+        let own = self.session_by(id).filter(|s| !s.visitor() && s.console.is_none() && !s.shortcuts_reminded).map(|s| s.host.clone());
+        let first = own.is_some_and(|h| {
+            let n = self.store.app.arrivals.entry(h).or_default();
+            *n = n.saturating_add(1);
+            *n <= 3
+        });
         let Some(s) = self.session_by_mut(id) else { return };
+        s.first_steps |= first;
         if s.shortcuts_reminded {
             return;
         }

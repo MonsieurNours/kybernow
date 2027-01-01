@@ -187,6 +187,10 @@ pub struct SessionParams {
     /// place de l'app « Au début de la session » ; une reprise ne le rouvre
     /// pas. Ce qu'il devient : [`Platform::on_title`].
     pub title: Option<String>,
+    /// « Connexion directe hors de chez vous » de cet ordinateur, sur cet
+    /// appareil (docs/connexion-directe.md) : éteinte au départ. Sans effet
+    /// pour un invité ou un ami, ni sur le réseau de l'ordinateur.
+    pub direct: bool,
 }
 
 /// Par où une session joint l'ordinateur (docs/relais.md). Par le relais,
@@ -250,6 +254,7 @@ impl SessionParams {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         }
     }
 
@@ -286,6 +291,7 @@ impl SessionParams {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         }
     }
 
@@ -392,6 +398,7 @@ impl SessionParams {
             capabilities: wire.capabilities,
             account: wire.account,
             title: wire.title.filter(|t| !t.is_empty()),
+            direct: wire.direct,
         };
         Ok(match near {
             Some(opened) => (SessionParams::near(params, opened), None),
@@ -434,6 +441,9 @@ struct ParamsJson {
     #[serde(default = "yes")]
     virtual_display: bool,
     settings: SettingsJson,
+    /// « Connexion directe hors de chez vous » ([`SessionParams::direct`]).
+    #[serde(default)]
+    direct: bool,
     #[serde(default = "yes")]
     auto_reconnect: bool,
     #[serde(default = "yes")]
@@ -711,6 +721,15 @@ pub trait Platform: Send + Sync {
     /// la barre, ligne « Chemin » des statistiques, `route` de la « Dernière
     /// session ».
     fn on_route(&self, _route: &crate::relay::RouteInfo) {}
+    /// La connexion directe hors de chez soi, à chaque changement
+    /// (docs/connexion-directe.md) : l'interrupteur des statistiques et sa
+    /// phrase ([`crate::direct::DirectState::text`]). Jamais appelé sur le
+    /// réseau, ni face à une Station d'avant.
+    fn on_direct(&self, _state: crate::direct::DirectState) {}
+    /// L'avis bref du changement de chemin, dans la langue de l'app, une fois
+    /// par session chacun : « Connexion directe : l'image arrive {n} ms plus
+    /// tôt. », « La session passe par le relais. »
+    fn on_direct_notice(&self, _text: &str) {}
     /// Par le relais : la session finit parce que l'ordinateur n'est pas
     /// joignable hors de chez soi, juste avant [`Self::on_ending`] :
     /// [`RelayError::AccessOff`](crate::relay::RelayError::AccessOff) (accès
@@ -915,6 +934,8 @@ enum Msg {
     NoImage,
     /// Réponse du signal de vie.
     Beat(HeartbeatReply),
+    /// L'interrupteur « Connexion directe ».
+    SetDirect(bool),
     /// Une action a levé « Vous êtes toujours là ? ».
     Here,
     /// Un titre choisi alors que la session est ouverte, puis la réponse.
@@ -2179,6 +2200,12 @@ impl Session {
         self.send(Msg::SetHdr(hdr));
     }
 
+    /// « Connexion directe » allumée ou éteinte pendant la session : tout de
+    /// suite, sans arrêter l'image (docs/connexion-directe.md).
+    pub fn set_direct(&self, on: bool) {
+        self.send(Msg::SetDirect(on));
+    }
+
     /// L'écran de l'appareil `screen` (index dans [`Screens::list`] ; 0 pour
     /// une session à un écran) gagne ou perd le HDR (fenêtre glissée sur un
     /// écran SDR, téléviseur qui coupe le HDR) : l'image de cet écran repasse
@@ -2497,9 +2524,17 @@ struct Worker {
     /// Par le relais : le tunnel (tenu toute la session), le dernier chemin
     /// dit à la plateforme et quand le regarder de nouveau.
     relay_tunnel: Option<crate::relay::RelayTunnel>,
+    /// La connexion directe hors de chez soi, tenue tant que la session dure.
+    direct: Option<Arc<crate::direct::Pilot>>,
+    direct_said: Option<crate::direct::DirectState>,
+    direct_notices: crate::direct::Notices,
     /// Le point d'écoute de Kyber de cette session dans ce tunnel, tenu tant qu'elle dure.
     relay_kyber: Option<Arc<kybernow_tunnel::LocalListener>>,
     last_route: Option<crate::relay::RouteInfo>,
+    /// L'image passe en direct, au dernier regard.
+    in_direct: bool,
+    /// Le chemin vient de changer : la seconde en cours est à cheval.
+    path_moved: bool,
     route_check_at: Option<Instant>,
     /// L'image que l'invité reçoit, d'après la Station.
     share_image: Option<ShareImage>,
@@ -2813,8 +2848,13 @@ impl Worker {
             share_reconnecting: false,
             kyber_renewed_at: None,
             relay_tunnel: None,
+            direct: None,
+            direct_said: None,
+            direct_notices: Default::default(),
             relay_kyber: None,
             last_route: None,
+            in_direct: false,
+            path_moved: false,
             route_check_at: None,
             share_image: None,
             quality_asked: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -3159,6 +3199,7 @@ impl Worker {
                 // `params` et `screens`) : HDR, écrans, mode (COEUR-14). Un
                 // écran de Kyber choisi ne vaut que pour la connexion close.
                 Ok(Msg::SetHdr(hdr)) if self.guest.is_none() => self.params.settings.hdr = hdr,
+                Ok(Msg::SetDirect(on)) => self.params.direct = on,
                 Ok(Msg::ScreenHdr(screen, hdr, luminance)) => match self.screens.as_mut() {
                     Some(list) => {
                         if let Some(d) = list.list.get_mut(screen) {
@@ -3737,6 +3778,7 @@ impl Worker {
         let prepared = self.prepared.clone().expect("prepare");
 
         self.status(Status::Connecting);
+        self.start_direct(&console, prepared.direct.as_ref());
         let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080), prepared.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
@@ -3834,6 +3876,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            direct: None,
             displays_on: false,
         });
         if j.watch.is_some() {
@@ -3898,6 +3941,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            direct: None,
             displays_on: false,
         });
         self.apply_borrowed_hdr(d.hdr);
@@ -3961,6 +4005,8 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            // Réseau local ou relais, jamais la connexion directe.
+            direct: None,
             displays_on: false,
         });
         self.status(Status::Connecting);
@@ -4278,6 +4324,47 @@ impl Worker {
         Ok(())
     }
 
+    /// La connexion directe hors de chez soi : cherchée pendant que la session
+    /// s'ouvre par le relais, sans rien attendre. Une Station d'avant (`None`) :
+    /// rien, pas même la limite de taille des paquets.
+    fn start_direct(&mut self, console: &Arc<Console>, info: Option<&crate::direct::DirectInfo>) {
+        let (Some(tunnel), Some(info)) = (&self.relay_tunnel, info) else { return };
+        tunnel.cap_packets();
+        if !info.allowed {
+            info!("connexion directe : pas permise ({})", info.reason.as_deref().unwrap_or("?"));
+        }
+        self.direct = Some(tunnel.direct(console.clone(), self.direct_wanted(), info.allowed()));
+        self.follow_direct();
+    }
+
+    /// PyroWave reste sur le relais : ses débits ne laissent aucune marge.
+    fn direct_wanted(&self) -> bool {
+        self.params.direct && self.effective().codec != Codec::PyroWave
+    }
+
+    /// Ce que devient la connexion directe : l'état, le chemin, l'avis.
+    fn follow_direct(&mut self) {
+        let wanted = self.direct_wanted();
+        let Some(pilot) = &self.direct else { return };
+        pilot.set(wanted);
+        let state = if self.params.direct && !wanted { crate::direct::DirectState::PyroWave } else { pilot.state() };
+        // Tout de suite, dans les deux sens : l'état du pilote ne suit qu'ensuite.
+        let direct = self.relay_tunnel.as_ref().is_some_and(|t| t.in_direct());
+        if std::mem::replace(&mut self.in_direct, direct) != direct {
+            self.announce_route();
+        }
+        if self.direct_said == Some(state) {
+            return;
+        }
+        self.direct_said = Some(state);
+        self.platform.on_direct(state);
+        let text = self.direct_notices.state(state, i18n::current());
+        self.announce_route();
+        if let Some(text) = text {
+            self.platform.on_direct_notice(&text);
+        }
+    }
+
     /// Où kyclient joint Kyber : par le relais, le point d'écoute du tunnel
     /// sur la boucle locale (TCP et UDP, même numéro) ; sinon l'adresse
     /// préférée de la Station (`kyber_host` de `prepare`), ou celle d'Admin,
@@ -4320,6 +4407,9 @@ impl Worker {
         }
         if self.last_route.as_ref().is_none_or(|r| r.transport != route.transport) {
             info!("chemin : {}", route.transport.label(Lang::Fr));
+            // Un aller-retour plus long n'est pas un réseau chargé.
+            self.adaptive.new_path();
+            self.path_moved = self.last_route.is_some();
         }
         self.last_route = Some(route.clone());
         self.platform.on_route(&route);
@@ -4938,6 +5028,17 @@ impl Worker {
         true
     }
 
+    /// La seconde où le chemin a changé ne se juge pas : elle mêle les deux
+    /// allers-retours, et celui d'avant, gardé pour repos, ferait passer le
+    /// nouveau chemin pour un réseau chargé.
+    fn judge_second(&mut self, second: &Second) {
+        if std::mem::take(&mut self.path_moved) {
+            self.adaptive.new_path();
+        } else {
+            self.adapt_bitrate(second);
+        }
+    }
+
     /// Une seconde de plus pour le débit automatique. En pause quand l'app
     /// plafonne le débit (fenêtre cachée, arrière-plan) : ce qui passe alors
     /// ne dit rien du réseau.
@@ -5148,6 +5249,10 @@ impl Worker {
                 }
                 Ok(Msg::FollowChecked(size, rebuild, game)) => self.follow_checked(size, rebuild, game),
                 Ok(Msg::Resized(mode, result)) => self.resized(mode, result),
+                Ok(Msg::SetDirect(on)) => {
+                    self.params.direct = on;
+                    self.follow_direct();
+                }
                 Ok(Msg::SetHdr(hdr)) => {
                     if self.guest.is_none() && self.params.settings.hdr != hdr {
                         info!("HDR {}", if hdr { "allumé" } else { "éteint" });
@@ -5281,6 +5386,7 @@ impl Worker {
                     self.refresh_restore_offer();
                 }
             }
+            self.follow_direct();
             if self.route_check_at.is_some_and(|at| now >= at) {
                 self.route_check_at = Some(now + ROUTE_CHECK);
                 self.announce_route();
@@ -5298,10 +5404,18 @@ impl Worker {
                 second.hdr = self.streaming.is_some() && self.stream_hdr.iter().any(|h| *h);
                 second.lowered = self.lowered;
                 second.target = self.stats_target();
+                if let (Some(d), Some(t)) = (&self.direct, &second.target) {
+                    d.bitrate(t.bitrate);
+                }
                 *self.last_latency.lock().unwrap() = second.latency_ms;
                 self.platform.on_latency(second.latency_ms);
+                if self.direct.is_some()
+                    && let Some(text) = self.direct_notices.second(second.latency_ms, i18n::current())
+                {
+                    self.platform.on_direct_notice(&text);
+                }
                 self.follow_repair(&second);
-                self.adapt_bitrate(&second);
+                self.judge_second(&second);
                 self.platform.on_second(&second);
             }
         }
@@ -5579,6 +5693,9 @@ impl Worker {
     }
 
     fn on_beat(&mut self, r: HeartbeatReply) -> Option<Failure> {
+        if let (Some(pilot), Some(info)) = (&self.direct, &r.direct) {
+            pilot.allow(info.allowed());
+        }
         // Un compte KyberNow : un jeton de Kyber neuf, qui prolonge la session.
         if let Some(k) = r.kyber_token.as_ref().filter(|k| !k.token.is_empty())
             && self.params.account.is_some()
@@ -7332,6 +7449,7 @@ mod tests {
             title: None,
             resize: ResizeAbility::OnRequest,
             sizes: Vec::new(),
+            direct: None,
             displays_on: false,
         }
     }
@@ -8014,6 +8132,7 @@ mod tests {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         };
         let recorder = Arc::new(Recorder::default());
         let (tx, rx) = mpsc::channel();
@@ -9532,6 +9651,34 @@ mod tests {
         assert!(rates.iter().min().unwrap() >= &52_000_000, "{}", rates.iter().min().unwrap());
         assert!(rates.windows(2).all(|p| p[0].abs_diff(p[1]) <= 8_000_000), "jamais plus de 8 Mbit/s d'un coup");
         assert_eq!(rates.last(), Some(&need), "et tout revient");
+    }
+
+    /// Du direct au relais et retour : l'aller-retour change, le débit reste.
+    #[test]
+    fn changer_de_chemin_ne_baisse_pas_le_debit() {
+        let sec = |rtt: f64| Second { rtt_ms: Some(rtt), bytes: 7_500_000, ..Second::default() };
+        // `known` : la session apprend que le chemin a changé.
+        let share = |known: bool| {
+            let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            w.streaming = Some(display(7, 0, 0, 1920, 1080));
+            for _ in 0..12 {
+                w.judge_second(&sec(14.0));
+            }
+            for far in [90.0, 14.0, 90.0] {
+                if known {
+                    w.adaptive.new_path();
+                    w.path_moved = true;
+                }
+                // La seconde à cheval garde l'aller-retour du chemin quitté.
+                w.judge_second(&sec(14.0));
+                for _ in 0..10 {
+                    w.judge_second(&sec(far));
+                }
+            }
+            w.adaptive.share()
+        };
+        assert_eq!(share(true), 1.0);
+        assert!(share(false) < 0.5, "sans le savoir : {}", share(false));
     }
 
     #[test]

@@ -329,7 +329,8 @@ final class AppModel: ObservableObject {
             return
         }
         guard let target = computer.target else { return }
-        guard let password = borrowed.password(for: computer), !borrowed.needsPassword.contains(computer.id) else {
+        // Sans empreinte comparée, la fenêtre s'ouvre : elle la montre avant de demander le mot de passe.
+        guard computer.invite.fingerprint != nil || borrowed.demo, let password = borrowed.password(for: computer), !borrowed.needsPassword.contains(computer.id) else {
             borrowPassword = computer
             return
         }

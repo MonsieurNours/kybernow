@@ -438,12 +438,13 @@ impl Board {
         self.toast(Toast { title: tx("session.weakNetwork.theNetworkIsSlowingDown").into(), tone: Tone::Warning, replies: vec![reply(tx("session.weakNetwork.seeWhy"), "pourquoi", false), reply(tx("session.weakNetwork.lightenThePicture"), "alleger", true)], ..plain("stats", text) }, 14000.0);
     }
 
-    /// À l'arrivée : où est le menu, sur cet appareil, avec ce qui est branché.
-    pub fn arrival(&mut self) {
+    /// À l'arrivée : où est le menu, sur cet appareil, avec ce qui est branché ; ou `instead`, le rappel des raccourcis.
+    pub fn arrival(&mut self, instead: Option<String>) {
         if self.view.open || self.view.modal.is_some() { return }
         let s = &self.session;
         if s.guest() && s.recording.is_some() { let t = txv("session.recording.isRecordingTheSession", &[("n", &s.host)]); return self.toast(plain("oeil", t), 5000.0) }
         if s.relay && s.away { return self.say("globe", tx("session.relayNotice.awayFromHomeThePicture").into()) }
+        if let Some(t) = instead { return self.say("", t) }
         let col = self.floating();
         let combo = |k| Toast { combo: Some(k), ..plain("pad", String::new()) };
         if self.view.place == Place::Deck { self.toast(combo("linkos.docking.orTheTopOfThe"), 6000.0) }

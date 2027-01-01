@@ -30,10 +30,13 @@ struct TouchLayout: Equatable {
     let insets: EdgeInsets
     let form: Form
     let unit: CGFloat
+    /// Le texte est bien plus grand que d'ordinaire : la page garde sa place pour lui.
+    let large: Bool
 
     init(size: CGSize, insets: EdgeInsets, textScale: CGFloat = 1) {
         self.size = size
         self.insets = insets
+        large = textScale >= 1.4
         // La place, en points de texte ordinaire.
         let w = size.width / textScale, h = size.height / textScale
         func fit(_ rw: CGFloat, _ rh: CGFloat) -> CGFloat { min(w / rw, h / rh) }
@@ -44,16 +47,22 @@ struct TouchLayout: Equatable {
         } else if fit(820, 1180) >= least, w >= 640 {
             form = .tabletUp
             unit = min(1.5, fit(820, 1180)) * textScale
-        } else if w > h, h < 560 {
+        } else if w > h, h < 560, !large {
             form = .lying
-            unit = min(1.3, max(0.9, fit(844, 390))) * textScale
+            // Un texte un peu plus grand ne pousse ni le haut ni le bas hors de l'écran.
+            let usual = min(1.3, max(0.9, min(size.width / 844, size.height / 390)))
+            unit = min(min(1.3, max(0.9, fit(844, 390))) * textScale, max(usual, min(size.width / 680, size.height / 360)))
         } else {
             form = .phone
-            unit = min(1.2, max(0.82, w / 390)) * textScale
+            // Il reste toujours 220 points des maquettes de large et, couché, 300 de haut : au-delà, plus aucune phrase ne
+            // tiendrait. Couché en très grand texte, c'est cette page-ci, qui défile et garde ses boutons.
+            unit = min(min(1.2, max(0.82, w / 390)) * textScale, max(size.width / 220, 0.82), size.width > size.height ? max(1, size.height / 300) : .infinity)
         }
     }
 
     var isPhone: Bool { form == .phone }
+    /// La page du téléphone dans un écran couché (très grand texte) : les boutons se mettent côte à côte.
+    var flat: Bool { form == .phone && size.width > size.height }
     /// Le texte à gauche du bloc, ou dessous, centré.
     var centered: Bool { form == .phone || form == .tabletUp }
 
@@ -98,6 +107,15 @@ struct TouchLayout: Equatable {
         return .init(x: form == .phone ? size.width / 2 : p.x, y: p.y, side: b.side * unit)
     }
 
+    /// Un texte de hauteur `h`, sous le bloc et trop long pour l'écran : il remonte, et le bloc
+    /// rapetisse avec lui, puis s'en va. `above` : le plus haut où il peut commencer.
+    func lifted(_ p: CrystalBlock.Place, top: CGFloat, needs h: CGFloat, above: CGFloat, bottom: CGFloat) -> (top: CGFloat, place: CrystalBlock.Place) {
+        let over = top + h - bottom
+        guard over > 1, top > above else { return (top, p) }
+        let y = max(above, top - over), k = (y - above) / (top - above)
+        return (y, k < 0.35 ? away : .init(x: p.x, y: above + (p.y - above) * k, side: p.side * k))
+    }
+
     /// Le cadre d'un moment du prêt (maquettes : `.h-col`).
     var lend: CGRect {
         switch form {
@@ -139,7 +157,8 @@ struct TouchLayout: Equatable {
         let ref: CGSize = switch form { case .lying: CGSize(width: 844, height: 390); case .tablet: CGSize(width: 1180, height: 820); default: CGSize(width: 820, height: 1180) }
         let p = point(r.x, r.y)
         let right = form == .lying ? size.width - max(insets.trailing, 0) - 9 * unit : origin.x + (ref.width - r.right) * unit
-        return CGRect(x: p.x, y: p.y, width: max(0, right - p.x), height: max(0, (ref.height - r.bottom - r.y) * unit))
+        // Jamais plus bas que l'écran, quand le texte agrandi déborde des maquettes.
+        return CGRect(x: p.x, y: p.y, width: max(0, right - p.x), height: max(0, min((ref.height - r.bottom - r.y) * unit, size.height - p.y - 8)))
     }
 }
 

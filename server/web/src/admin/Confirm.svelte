@@ -1,6 +1,6 @@
 <!--
   Une question posée sur place, sous la commande qui l'ouvre, au lieu d'une fenêtre du navigateur. Le focus va
-  au premier bouton et revient à la commande ; Échap annule.
+  sur « Annuler », jamais sur ce qui retire ou coupe, et revient à la commande ; Échap annule.
 -->
 <script lang="ts">
   import { tick, type Snippet } from 'svelte'
@@ -56,6 +56,6 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class={cls} role="group" aria-label={shown} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), cancel())}>
     <p>{shown}</p>
-    <div class="act"><Button {size} bind:el={first} disabled={busy} onclick={onyes}>{label}</Button>{@render also?.()}<Button {size} kind="bare" onclick={cancel}>{a('common.cancel')}</Button></div>
+    <div class="act"><Button {size} disabled={busy} onclick={onyes}>{label}</Button>{@render also?.()}<Button {size} kind="bare" bind:el={first} onclick={cancel}>{a('common.cancel')}</Button></div>
   </div>
 </Expand>

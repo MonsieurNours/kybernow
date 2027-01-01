@@ -113,6 +113,7 @@
 		6F9B57AA87C6D3AAA36655B9 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C4F5C6D95599975901557ED5 /* Localizable.xcstrings */; };
 		6FE37D5BF61E9EC6F2E05395 /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFDC3C4579F50D443D946774 /* Language.swift */; };
 		7061F9C1230EB65C7CCF1E85 /* bienvenue.webp in Resources */ = {isa = PBXBuildFile; fileRef = 850E4C884E329DF5B64F6C79 /* bienvenue.webp */; };
+		70D673B2F710F92630EB1968 /* PadSticks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E6A66CFB6F9E61A2FC7D5B1 /* PadSticks.swift */; };
 		70EAD097B4F376E782F1CE07 /* HDRPatternView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98D90F96A6B8BC39AA37500D /* HDRPatternView.swift */; };
 		720F6C334472F0D5F71E7258 /* VitrineSettingsTouch.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3F4E4B57ACA120C066109AC /* VitrineSettingsTouch.swift */; };
 		72295CC1D8DDBEE9C1401465 /* MartianMono-wdth-wght.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 9E3B603CEA837A73C842BE69 /* MartianMono-wdth-wght.ttf */; };
@@ -428,6 +429,7 @@
 		89A07A45849F4D929296C5C9 /* Parcours.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Parcours.swift; sourceTree = "<group>"; };
 		8ACCD81A8B16FC7E417CA554 /* StreamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamView.swift; sourceTree = "<group>"; };
 		8D1BECE92F815D01B58A9487 /* VitrineTouch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VitrineTouch.swift; sourceTree = "<group>"; };
+		8E6A66CFB6F9E61A2FC7D5B1 /* PadSticks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadSticks.swift; sourceTree = "<group>"; };
 		8E93756C059BBD8051EAD39B /* KNTexts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNTexts.swift; sourceTree = "<group>"; };
 		8F6A8F0E33DCD5B6CE030AD3 /* KyberKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = KyberKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		8FDAEC71379B72B831CA9B92 /* Vitrine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Vitrine.swift; sourceTree = "<group>"; };
@@ -1003,6 +1005,7 @@
 				27362F4C1F6EFBF0CE6F3803 /* Motion.swift */,
 				5A278C662B5AB5093B204318 /* NearCore.swift */,
 				DB39A677F26BDADFCF82495A /* Overlays.swift */,
+				8E6A66CFB6F9E61A2FC7D5B1 /* PadSticks.swift */,
 				E507C6F92BBBC66E91277CD6 /* PlayStationCore.swift */,
 				526128F3E2CE7F65F1623B18 /* PlayStationPart.swift */,
 				CEA016AA888A873568747734 /* PyroWaveConfig.swift */,
@@ -1380,6 +1383,7 @@
 				C658D13F1CD015225C4EFD89 /* Motion.swift in Sources */,
 				9102FF733662F8EF763C4A45 /* NearCore.swift in Sources */,
 				2E9C66C627D8A4630374BCB6 /* Overlays.swift in Sources */,
+				70D673B2F710F92630EB1968 /* PadSticks.swift in Sources */,
 				FAC7C8BD54BE45E760417460 /* PadTraits.swift in Sources */,
 				3AF2A47B1780A6EF38E902EF /* PlayStationCore.swift in Sources */,
 				EFBB54B2A3267D21FD5F7228 /* PlayStationKeyMouse.swift in Sources */,
