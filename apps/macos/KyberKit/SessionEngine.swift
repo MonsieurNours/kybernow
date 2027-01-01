@@ -548,6 +548,7 @@ public final class SessionEngine: @unchecked Sendable {
     private weak var coveredView: StreamView?
     #if os(macOS)
     private var overlays: [(surface: StreamView, pieces: [OverlayPiece])] = []
+    private var fading: (fade: OverlayFade, view: StreamView)?
     #endif
     private var input: InputPipeline?
     private var lastDisplay: KyberDisplay?
@@ -1587,6 +1588,14 @@ public final class SessionEngine: @unchecked Sendable {
         lock.unlock()
         for (renderer, pieces) in renderers { renderer.setOverlays(pieces) }
     }
+    /// L'image du bloc qui s'efface sur la vidéo de cette vue, au départ ; nil : fini.
+    public func setFade(_ fade: OverlayFade?, on view: StreamView) {
+        lock.lock()
+        fading = fade.map { ($0, view) }
+        let renderers = videos.map { ($0.value.renderer, shows(streamScreens[$0.key], view) ? fade : nil) }
+        lock.unlock()
+        for (renderer, fade) in renderers { renderer.setFade(fade) }
+    }
     /// Sous `lock`.
     private func overlays(for screen: Int?) -> [OverlayPiece] { overlays.filter { shows(screen, $0.surface) }.flatMap(\.pieces) }
     public static var overlaysWork: Bool { VideoRenderer.overlaysWork }
@@ -1942,6 +1951,7 @@ public final class SessionEngine: @unchecked Sendable {
         #if os(macOS)
         let mine = overlays(for: screen)
         if !mine.isEmpty { pipeline.renderer.setOverlays(mine) }
+        if let fading, shows(screen, fading.view) { pipeline.renderer.setFade(fading.fade) }
         #endif
         if primary {
             pipeline.renderer.latency = self

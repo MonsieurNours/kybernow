@@ -29,7 +29,7 @@ pub mod textes;
 pub mod ui;
 #[cfg(all(test, feature = "vitrine"))]
 mod vitrine;
-mod quic;
+pub mod quic;
 mod tcp;
 pub mod web;
 
@@ -164,6 +164,18 @@ pub async fn start(cfg: Config) -> Result<Relay> {
             loop {
                 tick.tick().await;
                 hub.sweep_idle_clients();
+            }
+        }));
+    }
+    if let Some(accounts) = hub.accounts.clone() {
+        // Un droit retiré ferme la connexion directe de qui l'avait.
+        tasks.push(tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(2));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let accounts = accounts.clone();
+                let _ = tokio::task::spawn_blocking(move || accounts.check_accesses()).await;
             }
         }));
     }
