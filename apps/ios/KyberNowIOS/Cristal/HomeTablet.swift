@@ -364,7 +364,7 @@ private struct TabletTitles: View {
         VStack(alignment: .leading, spacing: (up ? 0 : 6) * u) {
             HStack(spacing: 16 * u) {
                 KNText(Ecran.link(!all.isEmpty && all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .custom(17, weight: 620, leading: 1.06, tracking: -0.005), maxLines: 1).accessibilityAddTraits(.isHeader)
-                if let note { KNText(note, .body(15), color: kn.muted, maxLines: 1) }
+                if let note { KNText(note, .body(15), color: kn.muted, maxLines: 2) }
                 Spacer(minLength: 0)
                 if !all.isEmpty {
                 KNButton(Ecran.link("titles.tout"), kind: .bare, size: .small) { app.present(.titles(host.id)) }.fixedSize()

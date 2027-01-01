@@ -82,6 +82,8 @@ struct SessionPanel<Extra: View, Content: View>: View {
                 VStack(alignment: .leading, spacing: 1.8 * u) {
                     // Une question longue tient sur deux lignes, jamais coupée.
                     KNText(title, .panel, wrap: .balance, maxLines: 2).accessibilityAddTraits(.isHeader)
+                        // En grand texte, un long titre garde la taille ordinaire : l'en-tête n'a que deux lignes.
+                        .environment(\.knUnit, title.count > 20 ? min(u, 16 / 15) : u)
                     if let under { KNText(under, .custom(12, weight: 450, width: 84, leading: 1.3), maxLines: 1) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
