@@ -245,7 +245,8 @@ struct HomeLying: View {
 
     var body: some View {
         if let hero = board.hero {
-            let shelf = board.shelf
+            // Pas de réponse : ce qu'il faut vérifier prend la place des titres, et « Réessayer » reste à l'écran.
+            let shelf = hero.isSilent ? nil : board.shelf
             let p = layout.point(shelf == nil ? 326 : 272, shelf == nil ? 62 : 52)
             ZStack(alignment: .topLeading) {
                 ScrollView(.vertical) {
@@ -271,7 +272,8 @@ struct HomeLying: View {
                     .padding(.trailing, max(layout.insets.trailing, 0) + 3 * u)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
             }
-            .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.home(titles: board.shelf != nil))) }
+            .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.home(titles: shelf != nil))) }
+            .onChange(of: shelf != nil) { _, on in stage.homePlace(layout.block(.home(titles: on)), moving: true) }
         }
     }
 
