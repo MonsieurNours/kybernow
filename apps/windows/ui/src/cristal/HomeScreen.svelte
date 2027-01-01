@@ -367,10 +367,8 @@
   })
 
   // Jeux et apps (docs/titres.md) : seulement l'ordinateur choisi, jamais une console ni l'ordinateur d'un ami.
-  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only ? selected : null)
-  // Prêté : ses titres se voient et ne s'ouvrent pas.
-  const kept = $derived(titles.of(shelfOf?.id))
-  const shelf = $derived(selected?.lend ? { ...kept, can_launch: false } : kept)
+  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only && !selected.lend ? selected : null)
+  const shelf = $derived(titles.of(shelfOf?.id))
   const rowShown = $derived(!!shelfOf && shelf.shelf !== 'hidden')
   $effect(() => {
     void i18n.lang
@@ -446,8 +444,7 @@
     onhdr={(on) => void invoke('ps_set_hdr', { id: c.id, on }).catch(() => {})}
   />
 {:else if loan}
-  <Loan facts={loan} {fresh} titles={rowShown} />
-  {@render row()}
+  <Loan facts={loan} {fresh} />
 {:else if facts}
   {#snippet under()}
     {#if hdr}<p class="hdr"><Button size="small" aria-pressed={hdr.on} disabled={!!hdr.why} title={hdr.why ?? undefined} onclick={hdr.toggle}>{hdr.on ? t('hdr.on') : t('hdr.off')}</Button></p>{/if}
@@ -465,16 +462,13 @@
     {/if}
   {/snippet}
   <Hero {facts} titles={rowShown} {fresh} band={hdr || stationBand || invite === 'paired' ? under : undefined} />
-  {@render row()}
+  {#if shelfOf && rowShown}
+    {#key shelfOf.id}<TitleRow computer={shelfOf.id} name={shelfOf.name} view={shelf} picture={shelfOf.preview} off={shelfOf.online === false} planned={planned?.id === shelfOf.id ? planned.title : null} bind:all={allButton} onopen={openTitle} onall={() => (allOpen = true)} onfavourite={favourite} onapps={() => onsettings(shelfOf.id)} />{/key}
+  {/if}
 {:else}
   <Empty {discovered} consoles={unpaired} {signInLabel} {signingIn} {error} {onsignin} {oncancelsignin} {onsignup} {onadd} {onjoin} {onpair} />
 {/if}
 
-{#snippet row()}
-  {#if shelfOf && rowShown}
-    {#key shelfOf.id}<TitleRow computer={shelfOf.id} name={shelfOf.name} view={shelf} picture={shelfOf.preview} off={shelfOf.online === false} planned={planned?.id === shelfOf.id ? planned.title : null} bind:all={allButton} onopen={openTitle} onall={() => (allOpen = true)} onfavourite={favourite} onapps={() => onsettings(shelfOf.id)} />{/key}
-  {/if}
-{/snippet}
 {#snippet invitation()}<AccountCard last={!!welcome?.card_final} disabled={signingIn} {onsignin} onclose={onclosecard} />{/snippet}
 {#if some}<Others {tiles} {lists} {list} {onlist} {plusOpen} onplus={() => (plusOpen = !plusOpen)} bind:plus={plusButton} card={invite === 'card' ? invitation : undefined} />{/if}
 
