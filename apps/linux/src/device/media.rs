@@ -50,6 +50,7 @@ pub struct AudioSink {
 impl AudioSink {
     /// `silenced` : le drapeau « Couper le son » de la session ; la sortie le lit à chaque rappel.
     pub fn new(channels: u8, silenced: Arc<AtomicBool>) -> Arc<Self> {
+        SINKS.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         let engine = Arc::new(AudioEngine::with_order(Arc::new(MonotonicClock::new()), OutputOrder::Windows));
         Arc::new(Self { engine, device: Mutex::new(0), holder: Mutex::new(None), channels: channels.max(2), silenced })
     }
@@ -150,6 +151,12 @@ impl PacketHandler for AudioSink {
     }
 }
 
+/// Les sons de session ouverts : tant qu'il en reste un, la sortie n'est pas rendue (`sounds`).
+static SINKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+pub fn sounding() -> bool {
+    SINKS.load(std::sync::atomic::Ordering::Acquire) > 0
+}
+
 impl Drop for AudioSink {
     fn drop(&mut self) {
         self.engine.stop();
@@ -158,6 +165,7 @@ impl Drop for AudioSink {
             unsafe { sdl::SDL_CloseAudioDevice(id) };
         }
         self.holder.lock().unwrap().take();
+        SINKS.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
 }
 

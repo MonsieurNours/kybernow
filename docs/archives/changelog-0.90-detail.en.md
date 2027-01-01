@@ -4,6 +4,7 @@ English · [Français](changelog-0.90-detail.md)
 
 What was written as changes were merged since 0.13.5. The published notes, shorter, are in [CHANGELOG.en.md](../../CHANGELOG.en.md), section 0.90.0.
 
+- **Linux and LG TVs: nothing opens by itself any more.** An answer that arrives once you've moved on no longer changes the screen: the computer or console is kept, and a notice tells you. A game asked for on a sleeping computer no longer starts if waking up takes more than two minutes.
 - **Windows: the computer can take the size of your window.** In Picture, choose “Match the window”: the session then opens in a window. Resize it, the computer's display follows, and text stays sharp. When the change takes a few seconds, or a game is open, the app asks first. Update the Station too.
 - **Windows: a few quiet sounds.** The picture opening, a request coming in, a computer waking up, a connection failing. During a session, almost nothing, and nothing at all once your microphone is on. Turn them off in General.
 - **Windows: every notice in a session shows up.** After the first one, “The network is slowing down” or a guest's request could stay hidden.

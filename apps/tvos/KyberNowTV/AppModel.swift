@@ -618,7 +618,8 @@ final class AppModel: ObservableObject {
     func borrow(_ computer: BorrowedComputer) {
         guard session == nil, let target = computer.target else { return }
         selected = computer.id
-        guard let password = borrowed.password(for: computer) else {
+        // Sans empreinte comparée : elle se montre avant le mot de passe.
+        guard computer.invite.fingerprint != nil || borrowed.demo, let password = borrowed.password(for: computer) else {
             screen = .borrowPassword(computer.id)
             return
         }
