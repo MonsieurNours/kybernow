@@ -74,7 +74,7 @@ extension SessionController {
         case let .arrival(s): return NoticeFacts(id: s, text: s)
         case let .request(g):
             return NoticeFacts(id: "ask." + g.id, icon: .sessionPartage, title: t("share.wantsToJoin", ["n": g.name]), text: ShareText.requestDetail(g),
-                               actions: [NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(g, false) }, NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(g, true) }])
+                               actions: [NoticeAction("no", t("common.decline")) { [weak self] in self?.noticeGate.run { self?.answer(g, false) } }, NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.noticeGate.run { self?.answer(g, true) } }])
         case let .weak(from, to):
             var actions = [NoticeAction("why", t("weakNetwork.seeWhy")) { [weak self] in self?.dismissHint(); self?.openPanel(.state) }]
             if lighterMode != nil { actions.append(NoticeAction("lighten", t("weakNetwork.lightenThePicture"), primary: true) { [weak self] in self?.lighten() }) }
@@ -114,6 +114,7 @@ struct SessionNotices: View {
                 .onAppear {
                     // Revenue après une autre : de nouveau une demi-seconde.
                     if n.id.hasPrefix("follow.") { session.followGate.show([]); session.followGate.show([n.id]) }
+                    if n.id.hasPrefix("ask.") { session.noticeGate.show([]); session.noticeGate.show([n.id]) }
                 }
             }
         }
@@ -146,15 +147,16 @@ struct SessionDialogs: View {
                 }
                 SessionCut()
                 KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: SessionDialog.chamfer) { dialog }.environment(\.knDeckLayer, 2).id(moment)
+                    .onAppear {
+                        // Elle arrive pendant qu'on joue : un appui déjà parti ne relance pas la session et ne reprend pas la main.
+                        gate.show([])
+                        gate.show(["\(moment)"])
+                    }
             } else if let (from, idle) = session.idleHere {
-                KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: SessionDialog.chamfer) { IdleDialog(from: from, idle: idle, away: from !== session) { a in gate.run(a) } }
+                KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: SessionDialog.chamfer) { IdleDialog(from: from, idle: idle, away: from !== session) }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.idleRect = $0 }
                     .id(idle.notice.id)
-                    .onAppear {
-                        // L'avis arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
-                        gate.show(["\(idle.notice.id)"])
-                        from.idleDisplayed(idle.notice.id)
-                    }
+                    .onAppear { from.idleDisplayed(idle.notice.id) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -164,14 +166,14 @@ struct SessionDialogs: View {
     @ViewBuilder private var dialog: some View {
         if moment == .dropped {
             SessionDialog(title: t("connectionLost.theConnectionDropped"), text: session.near == nil ? t("connectionLost.yourComputerKeepsRunningThe") : NearText.lost(session.host.name), status: t("connectionLost.reconnecting"), actions: [
-                NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { session.end() },
-                NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { session.connectAgain() },
+                NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { gate.run { session.end() } },
+                NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { gate.run { session.connectAgain() } },
             ].filter { $0.id != "again" || !session.isVisitor })
         } else {
             SessionDialog(title: t("openElsewhere.theSessionOnHasEnded", ["n": session.host.name]), text: session.takenOver?.known == false ? "" : session.takenOver?.reason ?? t("openElsewhere.anotherDeviceTookOverOr"), actions: [
-                NoticeAction("home", session.isAlone ? t("openElsewhere.backToHome") : t("common.close")) { session.dismissFailure() },
+                NoticeAction("home", session.isAlone ? t("openElsewhere.backToHome") : t("common.close")) { gate.run { session.dismissFailure() } },
                 // Une panne, pas un autre appareil : on réessaie, il n'y a pas de main à reprendre.
-                NoticeAction("back", t(session.takenOver?.reason == nil ? "openElsewhere.takeBackControl" : "connectionLost.tryAgain"), primary: true) { session.connectAgain() },
+                NoticeAction("back", t(session.takenOver?.reason == nil ? "openElsewhere.takeBackControl" : "connectionLost.tryAgain"), primary: true) { gate.run { session.connectAgain() } },
             ])
         }
     }

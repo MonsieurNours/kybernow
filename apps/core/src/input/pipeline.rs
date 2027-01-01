@@ -935,12 +935,6 @@ impl InputPipeline {
         let mut pads: Vec<PadId> = pads.into_iter().collect();
         pads.sort_unstable();
         for id in pads {
-            let mut held: Vec<PadButton> = self.combo.pressed(id).into_iter().collect();
-            held.sort_by_key(|b| b.to_u32());
-            for button in held {
-                self.combo.button(id, button, false);
-                self.reliably(Self::button_packet(id, button, false), "manette");
-            }
             self.gamepad_axes_rest(id);
         }
         self.rest_extras();
@@ -1770,9 +1764,18 @@ impl InputPipeline {
         }
     }
 
-    /// Les six axes d'une manette au repos, tout de suite et sûrement (l'app
-    /// prend la manette, arrière-plan, fin de session) ; ce qui attendait est oublié.
+    /// Une manette au repos : touches tenues relâchées, six axes au centre, tout
+    /// de suite et sûrement (l'app prend la manette, arrière-plan, fin de
+    /// session) ; ce qui attendait est oublié.
     pub fn gamepad_axes_rest(&self, id: PadId) {
+        // Ses touches aussi : le menu qui s'ouvre prend leur relâchement, et
+        // le jeu garderait enfoncée celle que l'on tenait.
+        let mut held: Vec<PadButton> = self.combo.pressed(id).into_iter().collect();
+        held.sort_by_key(|b| b.to_u32());
+        for button in held {
+            self.combo.button(id, button, false);
+            self.reliably(Self::button_packet(id, button, false), "manette");
+        }
         {
             let mut axes = self.axes.lock().unwrap();
             axes.pending.remove(&id);
@@ -2468,6 +2471,29 @@ mod tests {
         b.host.clear();
         b.pipeline.set_pad_view(PadView::AsIs, None);
         assert!(b.host.received().contains(&"Plug { id: 0, vendor_id: Some(1356), product_id: Some(3302) }".to_string()), "« Fidèle » ne change pas");
+    }
+
+    /// Un menu s'ouvre pendant qu'on tient une touche (Android, Linux, LG) : son
+    /// relâchement ira au menu, le jeu la reçoit donc tout de suite.
+    #[test]
+    fn une_touche_tenue_est_relachee_quand_le_menu_prend_la_manette() {
+        let b = Bench::new();
+        b.pipeline.gamepad_plug(0, Some(0x045e), Some(0x0b13));
+        b.pipeline.gamepad_plug(1, Some(0x045e), Some(0x0b13));
+        b.pipeline.gamepad_button(0, PadButton::A, true);
+        b.pipeline.gamepad_button(0, PadButton::DpadUp, true);
+        b.pipeline.gamepad_button(1, PadButton::B, true);
+        b.host.clear();
+        b.pipeline.gamepad_axes_rest(0);
+        let got = b.host.received();
+        assert_eq!(got.iter().filter(|r| r.ends_with("relâchée")).count(), 2, "les deux touches de cette manette : {got:?}");
+        assert!(got.contains(&"manette 0 A relâchée".to_string()), "{got:?}");
+        b.host.clear();
+        b.pipeline.gamepad_axes_rest(0);
+        assert!(!b.host.received().iter().any(|r| r.ends_with("relâchée")), "une seule fois");
+        // Le menu refermé, la même touche marche.
+        b.pipeline.gamepad_button(0, PadButton::A, true);
+        assert_eq!(b.host.received().last().unwrap(), "manette 0 A appuyée");
     }
 
     /// Elle montre A, B, X, Y : une Xbox, quels que soient le choix et l'ordinateur.

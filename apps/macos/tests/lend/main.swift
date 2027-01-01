@@ -77,6 +77,22 @@ import Foundation
         check("le bon est gardé, « Emprunter » repart", ok == nil && !store.needsPassword.contains(c.id) && store.password(for: c) == "neuf")
     }
 
+    // La durée proposée dans Admin, tant que personne n'a choisi.
+    do {
+        let console = ConsoleClient(), m = LendHostModel(console: console) { .available }
+        await m.load()
+        check("une Station qui ne propose rien : deux heures", m.duration == .twoHours)
+        console.view.proposed = 14400
+        await m.load()
+        check("la durée proposée par Admin", m.duration == .fourHours)
+        console.view.proposed = 0
+        await m.load()
+        check("sans fin, si Admin le propose", m.duration == .untilTakenBack)
+        m.duration = .oneHour
+        await m.load()
+        check("un choix fait ici ne bouge plus", m.duration == .oneHour)
+    }
+
     // La réponse de l'hôte.
     do {
         let console = ConsoleClient(), m = LendHostModel(console: console) { .available }

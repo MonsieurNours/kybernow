@@ -83,6 +83,9 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
         private set
 
     private val slots = PlayerSlots()
+
+    /** Les sticks qui bougent tout seuls (docs/manettes.md). */
+    val zones = StickZones(context)
     private var started = 0
     private var onScreen = false
 
@@ -127,7 +130,7 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
                     link = link(d),
                 )
             } + listOfNotNull(if (onScreen) onScreenPad(slot[ON_SCREEN] ?: -1) else null)
-            ).sortedWith(compareBy({ if (it.slot < 0) 99 else it.slot }, { it.name }))
+            ).sortedWith(compareBy({ if (it.slot < 0) 99 else it.slot }, { it.name })).also(zones::places)
     }
 
     /** USB quand un appareil USB porte la même marque et le même modèle (récepteur compris) ; Android ne dit pas le reste. */
@@ -272,6 +275,12 @@ class Gamepads(private val context: Context) : InputManager.InputDeviceListener 
             return isGamepad(d) && (KeyEvent.isGamepadButton(event.keyCode) || isDpad(event.keyCode))
         }
 
+        /**
+         * Une touche fabriquée par Android : la flèche tirée d'un stick, le Retour tiré de B, quand personne n'a pris l'original.
+         * Elle sert à naviguer dans l'app ; ce n'est pas une touche de la manette.
+         */
+        fun madeUp(e: KeyEvent) = e.flags and KeyEvent.FLAG_FALLBACK != 0
+
         fun isDpad(keyCode: Int) = keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
             keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
 
@@ -337,11 +346,11 @@ data class PadAxes(val lx: Int, val ly: Int, val rx: Int, val ry: Int, val l2: I
     companion object {
         val REST = PadAxes(0, 0, 0, 0, 0, 0, 0, 0)
 
-        private fun stick(e: MotionEvent, d: InputDevice, axis: Int): Int {
+        private fun stick(e: MotionEvent, d: InputDevice, axis: Int, raw: Boolean): Int {
             val range = d.getMotionRange(axis, e.source) ?: return 0
             val v = e.getAxisValue(axis)
-            // Zone morte de la manette elle-même (`flat`), au-delà la course entière.
-            if (abs(v) <= range.flat) return 0
+            // Zone morte de la manette elle-même (`flat`), au-delà la course entière. Jamais avec la nôtre : elles s'ajouteraient.
+            if (!raw && abs(v) <= range.flat) return 0
             return (v * 32767f).roundToInt().coerceIn(-32768, 32767)
         }
 
@@ -353,15 +362,16 @@ data class PadAxes(val lx: Int, val ly: Int, val rx: Int, val ry: Int, val l2: I
             return (v.coerceIn(0f, 1f) * 32767f).roundToInt()
         }
 
-        fun read(e: MotionEvent): PadAxes {
+        /** [raw] : les sticks lus tels quels ([StickZones.LEFT], [StickZones.RIGHT]) : ils ont leur zone, ou la page les montre. */
+        fun read(e: MotionEvent, raw: Int): PadAxes {
             val d = e.device ?: return REST
             // Stick droit : Z / RZ (la plupart), sinon RX / RY.
             val rightZ = d.getMotionRange(MotionEvent.AXIS_Z, e.source) != null && d.getMotionRange(MotionEvent.AXIS_RZ, e.source) != null
             return PadAxes(
-                lx = stick(e, d, MotionEvent.AXIS_X),
-                ly = stick(e, d, MotionEvent.AXIS_Y),
-                rx = stick(e, d, if (rightZ) MotionEvent.AXIS_Z else MotionEvent.AXIS_RX),
-                ry = stick(e, d, if (rightZ) MotionEvent.AXIS_RZ else MotionEvent.AXIS_RY),
+                lx = stick(e, d, MotionEvent.AXIS_X, raw and StickZones.LEFT != 0),
+                ly = stick(e, d, MotionEvent.AXIS_Y, raw and StickZones.LEFT != 0),
+                rx = stick(e, d, if (rightZ) MotionEvent.AXIS_Z else MotionEvent.AXIS_RX, raw and StickZones.RIGHT != 0),
+                ry = stick(e, d, if (rightZ) MotionEvent.AXIS_RZ else MotionEvent.AXIS_RY, raw and StickZones.RIGHT != 0),
                 l2 = trigger(e, d, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE),
                 r2 = trigger(e, d, MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS),
                 hatX = e.getAxisValue(MotionEvent.AXIS_HAT_X).roundToInt(),
