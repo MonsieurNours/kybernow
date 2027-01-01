@@ -11,6 +11,11 @@ Suivi du lot, étape par étape. Maquettes : scènes `tv`, `session` (télé), `
 | `Home.swift` | L'accueil : en-tête, ordinateur choisi, bandeau, autres ordinateurs |
 | `TitlesTV.swift` | La rangée des titres, « Tout voir », le champ de saisie |
 | `Pages.swift` | Étapes, échecs, mot de passe changé, Station réinstallée, sans ordinateur, avis |
+| `ParcoursTV.swift` | Ajouter, rejoindre, connecter un compte : les pages du parcours commun (`ParcoursModel.swift`) |
+| `PretTV.swift` | L'ordinateur d'un ami : ses états, l'attente, la fin d'un prêt, et les fenêtres (lien, compte, invitation, mot de passe) |
+| `ComptesTV.swift` | Les comptes, et la page de chacun |
+| `BienvenueTV.swift` | Les trois pages du premier lancement |
+| `ConsolesTV.swift` | Associer une console, ses comptes, recevoir et envoyer (`ConsoleModele.swift`) |
 | `Question.swift` | Les questions avant de retirer, se déconnecter ou interrompre |
 | `SessionBarTV.swift` | La barre de session, en bas, et l'aide sous elle |
 | `SessionBoardTV.swift` | Ce qui se pose sur l'image : barre, panneau, avis, coupure, inactivité, et le focus entre eux |
@@ -93,6 +98,26 @@ Une liste à gauche, l'aperçu et l'explication à droite. OK ou droite avance, 
 | Réglages de l'app | cinq rubriques ; le journal dit ce qu'il contient avant de partir |
 | *Nouveau* | Écrans et son, Veille et réveil, Applications, Invités, Prêt, Enregistrements, avec un appareil de confiance |
 
+## Où est passé chaque élément de l'ajout
+
+| Avant | Maintenant |
+|---|---|
+| Cinq volets : Mac, réseau, code, adresse, PlayStation | une liste : les ordinateurs vus, puis l'adresse, le compte, rejoindre, l'ami, la console |
+| « Depuis votre Mac » (iCloud) | en tête de la liste, quand ils n'arrivent pas tout seuls |
+| Ordinateur du réseau, puis son compte | le code d'abord ; « Je ne suis pas devant l'ordinateur » mène à l'empreinte, puis au mot de passe |
+| Empreinte lue sous le champ du mot de passe | une page à elle, avant que rien ne parte |
+| QR code d'Admin à côté du code | dans les réglages, fiche de l'ordinateur |
+| Écran du code et du prénom | « Rejoindre avec un code », le pavé à gauche |
+| Code du compte, « Un autre relais » | deux pages du même parcours |
+| « Comptes » des réglages | une liste ; chaque compte a sa page, avec son QR code |
+| Écran du compte d'ami, mot de passe d'un prêt | deux fenêtres sur l'accueil |
+| Onglet « PlayStation » | « Comptes et consoles » ; « Recevoir » est aussi en haut de l'accueil d'une console, « Envoyer » dans ses réglages |
+| Accueil du premier lancement | trois pages ; Retour revient d'une page au lieu de tout fermer |
+| Fin d'un prêt à côté du bloc | sur la dernière image, avec le temps qui reste pour revenir |
+| *Nouveau* | « Réessayer » et « Retirer » sur l'ordinateur d'un ami, même quand il ne se prête pas |
+
+Le clavier de tvOS fermé, le focus revient au champ où l'on écrivait. Sous une fenêtre, la page ne réclame plus le focus.
+
 **Pas sur l'Apple TV.** Les sons de l'interface n'y sont pas encore. L'agrandissement attend une mesure : le téléviseur agrandit déjà l'image.
 
 ## Étapes
@@ -103,4 +128,4 @@ Une liste à gauche, l'aperçu et l'explication à droite. OK ou droite avance, 
 4. Premiers pas, ajout, compte, rejoindre, regarder, emprunter, consoles.
 5. Démarrage, icône en couches, Top Shelf.
 
-Les écrans des étapes suivantes gardent leur dessin d'avant et s'ouvrent depuis le nouvel accueil.
+La partie sur une console et ses réglages gardent leur dessin d'avant : ils suivent, avant l'étape 5.

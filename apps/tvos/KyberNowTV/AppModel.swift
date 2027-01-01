@@ -26,7 +26,7 @@ final class AppModel: ObservableObject {
         /// Comptes KyberNow (docs/comptes.md) : les comptes de cette Apple TV
         /// (Réglages de l'app › Comptes).
         case accounts
-        /// L'accueil du premier lancement, en trois écrans (Welcome.swift, WelcomeViews.swift).
+        /// L'accueil du premier lancement, en trois écrans (Welcome.swift, Cristal/BienvenueTV.swift).
         case welcome
     }
 
