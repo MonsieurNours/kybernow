@@ -17,7 +17,7 @@ use kybernow_core::invite;
 use kybernow_core::lend;
 use kybernow_core::profile::Capabilities;
 use kybernow_core::relay::{self, RelayAddr, RelayMode, RelayRoute};
-use kybernow_core::share::{self, JoinRequest, Joining, PendingJoin, ShareAvailability, ShareTarget};
+use kybernow_core::share::{self, JoinRequest, JoinTarget, Joining, PendingJoin, ShareAvailability, ShareTarget};
 use kybernow_core::wake::WakeTarget;
 
 use super::Event;
@@ -515,17 +515,16 @@ struct JoinWait {
 /// L'attente en cours (une seule : « Rejoindre » est un écran).
 static JOIN_WAIT: std::sync::Mutex<Option<JoinWait>> = std::sync::Mutex::new(None);
 
-/// KyberNow Share, invité : le code part à tous ces ordinateurs à la fois (les Stations trouvées sur le réseau,
-/// comme pour l'appairage) **et** aux relais (le relais public, `share.kybernow.app`, que le cœur interroge
-/// toujours, et ceux des ordinateurs du téléviseur, `relays`) ; une Station du réseau qui l'accepte en 1,5 s est
-/// prise, sinon celle que donne le relais (`share::join_anywhere`, 8 s au plus). `KYBERNOW_RELAY=off` : le réseau
-/// seulement. Le format de son image est vérifié avec ce que décode ce téléviseur. Hors de chez soi l'hôte accepte
+/// KyberNow Share, invité : les relais (le relais public, `share.kybernow.app`, que le cœur interroge toujours, et
+/// ceux des ordinateurs du téléviseur, `relays`) disent à quelle Station est ce code, et il ne part qu'à elle : sur le
+/// réseau (`targets`), sinon par le relais (`share::join_anywhere`). Sans réponse d'un relais, ou avec
+/// `KYBERNOW_RELAY=off` : aux seuls ordinateurs déjà ajoutés. Le format de son image est vérifié avec ce que décode ce téléviseur. Hors de chez soi l'hôte accepte
 /// chaque invité : `Event::SharePending` dit que la demande attend, puis la réponse (l'invité entre, « L'hôte a
 /// refusé. », « L'hôte n'a pas répondu. ») revient avec le numéro de la recherche. Une recherche abandonnée n'ouvre
 /// rien et retire sa demande.
 ///
 /// Un lien de partage (`link`) : le code part à sa seule Station, puis à son relais (`share::join_link`).
-pub fn share_join(targets: Vec<ShareTarget>, relays: Vec<RelayAddr>, link: Option<share::JoinLink>, request: JoinRequest, caps: Capabilities, attempt: u32, tx: Sender<Event>) {
+pub fn share_join(targets: Vec<JoinTarget>, relays: Vec<RelayAddr>, link: Option<share::JoinLink>, request: JoinRequest, caps: Capabilities, attempt: u32, tx: Sender<Event>) {
     std::thread::Builder::new()
         .name("share-join".into())
         .spawn(move || match join(&targets, &relays, link.as_ref(), &request, caps) {
@@ -540,14 +539,11 @@ pub fn share_join(targets: Vec<ShareTarget>, relays: Vec<RelayAddr>, link: Optio
         .ok();
 }
 
-/// Le code d'un partage aux Stations du réseau et aux relais (`share::join_anywhere`, qui ajoute lui-même le relais
-/// public) ; `KYBERNOW_RELAY=off` : aux Stations du réseau seulement (`share::join_checked`), jamais à un relais.
-fn join(targets: &[ShareTarget], relays: &[RelayAddr], link: Option<&share::JoinLink>, request: &JoinRequest, caps: Capabilities) -> Result<Joining, share::ShareError> {
-    if RelayMode::current() == RelayMode::Off {
-        let only = link.map(|l| vec![l.target()]);
-        return share::join_checked(only.as_deref().unwrap_or(targets), request, caps).map(Joining::Joined);
-    }
+/// Le code d'un partage à sa Station (`share::join_anywhere`, qui ajoute lui-même le relais public), ou à celle du
+/// lien ; `KYBERNOW_RELAY=off` : jamais par un relais.
+fn join(targets: &[JoinTarget], relays: &[RelayAddr], link: Option<&share::JoinLink>, request: &JoinRequest, caps: Capabilities) -> Result<Joining, share::ShareError> {
     match link {
+        Some(l) if RelayMode::current() == RelayMode::Off => share::join_checked(&[l.target()], request, caps).map(Joining::Joined),
         Some(l) => share::join_link(l, request, Some(caps)),
         None => share::join_anywhere(targets, relays, request, Some(caps)),
     }

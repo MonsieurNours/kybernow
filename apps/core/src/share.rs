@@ -1275,6 +1275,29 @@ pub struct ShareTarget {
     pub fingerprint: Option<String>,
 }
 
+/// Une Station que l'app voit sur le réseau ou a déjà, pour [`join_anywhere`].
+/// En JSON (ponts) : les champs de [`ShareTarget`], et `known`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JoinTarget {
+    #[serde(flatten)]
+    pub station: ShareTarget,
+    /// Un ordinateur déjà ajouté à l'app, avec l'empreinte que l'app a gardée.
+    #[serde(default)]
+    pub known: bool,
+}
+
+impl JoinTarget {
+    /// Une Station annoncée sur le réseau.
+    pub fn announced(host: impl Into<String>, port: u16) -> Self {
+        Self { station: ShareTarget { host: host.into(), port, fingerprint: None }, known: false }
+    }
+
+    /// Un ordinateur de l'app, avec l'empreinte gardée.
+    pub fn known(host: impl Into<String>, port: u16, fingerprint: Option<String>) -> Self {
+        Self { station: ShareTarget { host: host.into(), port, fingerprint }, known: true }
+    }
+}
+
 /// Le lien d'un partage : `kybernow://join?host=…&port=…&fp=…&code=…`, ou
 /// celui du client web `https://<adresse>:<port>/link/?join=…` (sans
 /// empreinte : le certificat est accepté au premier contact).
@@ -1362,9 +1385,9 @@ pub struct Found {
 /// Délai d'un essai auprès d'une Station.
 const JOIN_TIMEOUT: Duration = Duration::from_secs(6);
 
-/// Envoie le code à chacune de ces Stations à la fois (celles que l'app
-/// trouve sur le réseau, comme pour l'appairage, ou celle du lien) et rend
-/// la première qui l'accepte. Sinon : [`ShareError::Full`] si la Station du
+/// Envoie le code à chacune de ces Stations à la fois (celle d'un lien, ou
+/// celles que [`join_anywhere`] a choisies) et rend la première qui
+/// l'accepte. Sinon : [`ShareError::Full`] si la Station du
 /// code est complète, [`ShareError::TooManyTries`] si une Station a limité
 /// les essais, [`ShareError::NoShare`] si aucune n'a ce code (ou si aucune
 /// ne répond, ou qu'il n'y en a pas) ; une seule Station essayée : son
@@ -1543,28 +1566,81 @@ pub fn join_relays<'a>(servers: impl IntoIterator<Item = &'a str>) -> Vec<RelayA
     out
 }
 
-/// « Rejoindre » sur le réseau et hors de chez soi : le code part aux
-/// Stations du réseau ([`join`]) **et en même temps** aux relais (`GET
-/// /v1/codes/{code}`, le relais par défaut et ceux des ordinateurs que l'app
-/// connaît, `info.relay.server`). Une Station du réseau qui l'accepte en
-/// 1,5 s est prise ; sinon la Station que donne un relais, rejointe de bout
-/// en bout par le tunnel, Admin épinglé sur l'empreinte que le relais
-/// atteste (signature vérifiée) : l'invité entre, ou, d'ordinaire, attend
-/// l'accord de l'hôte ([`Joining::Pending`]). Le format de l'image est
-/// vérifié avec `caps` (comme [`join_checked`]). Bloquant : jusqu'à ≈ 17 s
-/// (la recherche, 8 s ; puis le tunnel, 3 s et sa connexion, et `share_join`,
-/// 6 s), sans compter l'attente de l'hôte.
-pub fn join_anywhere(targets: &[ShareTarget], relays: &[RelayAddr], req: &JoinRequest, caps: Option<Capabilities>) -> Result<Joining, ShareError> {
-    let (t, r) = (targets.to_vec(), req.clone());
-    let lookups: Vec<Box<dyn FnOnce() -> Result<Option<(RelayAddr, crate::relay::CodeLookup)>, RelayError> + Send>> = unique_relays(relays)
-        .into_iter()
+/// « Rejoindre » avec un code tapé, sur le réseau et hors de chez soi. Le
+/// code ne part qu'à la Station qui l'a créé :
+///
+/// 1. les relais disent laquelle (`GET /v1/codes/{code}`, le relais public et
+///    ceux des ordinateurs de l'app, `info.relay.server`), avec l'empreinte
+///    d'Admin que la Station a signée ; un code que personne ne connaît est
+///    redemandé une fois, une seconde plus tard (la Station vient peut-être de
+///    le créer) ;
+/// 2. cette Station est jointe sur le réseau (`targets`, toutes épinglées sur
+///    cette empreinte) ; sans réponse en 1,5 s, de bout en bout par le relais :
+///    l'invité entre, ou, d'ordinaire, attend l'accord de l'hôte
+///    ([`Joining::Pending`]) ;
+/// 3. sans réponse des relais (ou `KYBERNOW_RELAY=off`) : seulement les
+///    ordinateurs déjà ajoutés ([`JoinTarget::known`]), épinglés sur
+///    l'empreinte gardée.
+///
+/// Le format de l'image est vérifié avec `caps` (comme [`join_checked`]).
+/// Bloquant : jusqu'à ≈ 20 s (la recherche, 8 s ; puis le réseau, 1,5 s, le
+/// tunnel et `share_join`), sans compter l'attente de l'hôte.
+pub fn join_anywhere(targets: &[JoinTarget], relays: &[RelayAddr], req: &JoinRequest, caps: Option<Capabilities>) -> Result<Joining, ShareError> {
+    let relays = if crate::relay::RelayMode::current() == crate::relay::RelayMode::Off { Vec::new() } else { unique_relays(relays) };
+    let joining = join_code(targets, &relays, req)?;
+    checked(joining, caps)
+}
+
+/// [`join_anywhere`] avec ces relais et aucun autre.
+pub(crate) fn join_code(targets: &[JoinTarget], relays: &[RelayAddr], req: &JoinRequest) -> Result<Joining, ShareError> {
+    let lookups = relays
+        .iter()
+        .cloned()
         .map(|relay| {
             let code = req.code.clone();
-            Box::new(move || crate::relay::lookup(&relay, &code).map(|f| f.map(|f| (relay.clone(), f)))) as Box<dyn FnOnce() -> _ + Send>
+            Box::new(move || crate::relay::lookup(&relay, &code).map(|f| f.map(|f| (relay.clone(), f)))) as Lookup
         })
         .collect();
-    let joining = join_anywhere_with(move || join(&t, &r), lookups, |route| relay_join(route, req), crate::relay::DIRECT_PROBE, late_leave)?;
-    checked(joining, caps)
+    let silent = match station_of_code(lookups, LOOKUP_AGAIN, LOOKUP_WITHIN) {
+        Ok((relay, found)) => {
+            let route = RelayRoute { server: relay.to_string(), station: found.station, admin_fp: found.admin_fp };
+            let (stations, r) = (pinned(targets, &route.admin_fp), req.clone());
+            let by_relay = |route| {
+                // La Station de ce code n'est pas chez le relais en ce moment.
+                if !found.online {
+                    return Err(ShareError::Other(ConsoleError::Relay(RelayError::StationOffline)));
+                }
+                relay_join(route, req)
+            };
+            return join_link_with(move || join(&stations, &r), Some(route), by_relay, crate::relay::DIRECT_PROBE, late_leave);
+        }
+        Err(silent) => silent,
+    };
+    match join(&kept(targets), req) {
+        Ok(found) => Ok(Joining::Joined(found)),
+        // Un ordinateur de l'app a ce code : c'est sa réponse.
+        Err(e @ (ShareError::Full | ShareError::TooManyTries { .. } | ShareError::Lend(_) | ShareError::Invite(_))) => Err(e),
+        // Sinon, pourquoi un relais n'a pas aidé.
+        Err(_) => Err(match silent {
+            Some(RelayError::TooMany { seconds }) => ShareError::TooManyTries { seconds },
+            Some(e @ RelayError::Unreachable(_)) => ShareError::Other(ConsoleError::Relay(e)),
+            _ => ShareError::NoShare,
+        }),
+    }
+}
+
+/// Toutes ces Stations, chacune épinglée sur `admin_fp` : une autre Station
+/// échoue à l'ouverture de la connexion chiffrée, avant la requête. Un
+/// ordinateur déjà ajouté dont l'empreinte gardée est différente n'est pas
+/// celle-là : rien à attendre de lui.
+fn pinned(targets: &[JoinTarget], admin_fp: &str) -> Vec<ShareTarget> {
+    let other = |t: &JoinTarget| t.known && t.station.fingerprint.as_deref().is_some_and(|f| !kybernow_rules::fingerprint::same(f, admin_fp));
+    targets.iter().filter(|t| !other(t)).map(|t| ShareTarget { fingerprint: Some(admin_fp.to_string()), ..t.station.clone() }).collect()
+}
+
+/// Les ordinateurs déjà ajoutés, dont l'app a gardé l'empreinte.
+fn kept(targets: &[JoinTarget]) -> Vec<ShareTarget> {
+    targets.iter().filter(|t| t.known && t.station.fingerprint.as_deref().is_some_and(|f| !f.trim().is_empty())).map(|t| t.station.clone()).collect()
 }
 
 /// Le lien d'un partage : la Station du réseau d'abord (`host`, `port`,
@@ -1672,95 +1748,51 @@ fn checked(joining: Joining, caps: Option<Capabilities>) -> Result<Joining, Shar
     Ok(joining)
 }
 
-type Lookup = Box<dyn FnOnce() -> Result<Option<(RelayAddr, crate::relay::CodeLookup)>, RelayError> + Send>;
+type Lookup = Box<dyn Fn() -> Result<Option<(RelayAddr, crate::relay::CodeLookup)>, RelayError> + Send>;
 
-enum Heard {
-    Local(Result<Found, ShareError>),
-    Lookup(Result<Option<(RelayAddr, crate::relay::CodeLookup)>, RelayError>),
-}
+/// Un code inconnu des relais leur est redemandé après ce temps.
+const LOOKUP_AGAIN: Duration = Duration::from_secs(1);
+/// Délai de la recherche chez tous les relais.
+const LOOKUP_WITHIN: Duration = Duration::from_secs(8);
 
-/// [`join_anywhere`] avec les appels substitués (tests).
-fn join_anywhere_with(
-    local: impl FnOnce() -> Result<Found, ShareError> + Send + 'static,
-    lookups: Vec<Lookup>,
-    relay_join: impl FnOnce(RelayRoute) -> Result<Joining, ShareError>,
-    local_first: Duration,
-    late: impl FnOnce(Found) + Send + 'static,
-) -> Result<Joining, ShareError> {
+/// La Station de ce code : la réponse du premier relais qui le connaît.
+/// Sinon `Err(None)` (un relais au moins a répondu qu'il ne le connaît pas), ou
+/// pourquoi aucun n'a répondu ; un relais qui limite les recherches le dit
+/// toujours.
+fn station_of_code(lookups: Vec<Lookup>, again: Duration, within: Duration) -> Result<(RelayAddr, crate::relay::CodeLookup), Option<RelayError>> {
     let (tx, rx) = mpsc::channel();
-    let started = std::time::Instant::now();
-    {
-        let tx = tx.clone();
-        let _ = std::thread::Builder::new().name("kybernow-partage".into()).spawn(move || {
-            if let Err(mpsc::SendError(Heard::Local(Ok(found)))) = tx.send(Heard::Local(local())) {
-                late(found);
-            }
-        });
-    }
-    let mut pending_lookups = lookups.len();
+    let until = std::time::Instant::now() + within;
+    let mut waiting = lookups.len();
     for lookup in lookups {
         let tx = tx.clone();
         let _ = std::thread::Builder::new().name("kybernow-relais-code".into()).spawn(move || {
-            let _ = tx.send(Heard::Lookup(lookup()));
+            let answer = match lookup() {
+                Ok(None) => {
+                    std::thread::sleep(again);
+                    // Le relais a déjà répondu : un échec de cette fois-ci n'y change rien.
+                    Ok(lookup().unwrap_or_default())
+                }
+                answer => answer,
+            };
+            let _ = tx.send(answer);
         });
     }
     drop(tx);
-    let overall = started + JOIN_TIMEOUT + Duration::from_secs(2);
-    let mut local_error: Option<ShareError> = None;
-    let mut local_done = false;
-    let mut remote: Option<(RelayAddr, crate::relay::CodeLookup)> = None;
-    let mut relay_error: Option<RelayError> = None;
-    loop {
-        // Une Station du réseau a répondu non, ou 1,5 s ont passé : la Station du relais.
-        if remote.is_some() && (local_done || std::time::Instant::now() >= started + local_first) {
-            break;
-        }
-        if local_done && pending_lookups == 0 {
-            break;
-        }
-        let until = if remote.is_some() { started + local_first } else { overall };
+    let (mut silent, mut unknown) = (None, false);
+    while waiting > 0 {
         match rx.recv_timeout(until.saturating_duration_since(std::time::Instant::now())) {
-            Ok(Heard::Local(Ok(found))) => return Ok(Joining::Joined(found)),
-            // Un code de prêt d'une Station du réseau : c'est sa réponse.
-            Ok(Heard::Local(Err(e @ (ShareError::Lend(_) | ShareError::Invite(_))))) => return Err(e),
-            Ok(Heard::Local(Err(e))) => {
-                local_done = true;
-                local_error = Some(e);
-            }
-            Ok(Heard::Lookup(r)) => {
-                pending_lookups -= 1;
-                match r {
-                    Ok(Some(found)) if remote.is_none() => remote = Some(found),
-                    Ok(_) => {}
-                    Err(e) => relay_error = Some(e),
-                }
-            }
-            Err(_) if remote.is_some() => break,
+            Ok(Ok(Some(found))) => return Ok(found),
+            Ok(Ok(None)) => unknown = true,
+            Ok(Err(e)) if matches!(silent, Some(RelayError::TooMany { .. })) => log::info!("partage : relais muet ({e})"),
+            Ok(Err(e)) => silent = Some(e),
             Err(_) => {
-                local_done = true;
-                pending_lookups = 0;
+                silent.get_or_insert_with(|| RelayError::Unreachable("pas de réponse à temps".into()));
+                break;
             }
         }
+        waiting -= 1;
     }
-    if let Some((relay, found)) = remote {
-        // La Station de ce code n'est pas chez le relais en ce moment.
-        if !found.online {
-            return Err(ShareError::Other(ConsoleError::Relay(RelayError::StationOffline)));
-        }
-        let route = RelayRoute { server: relay.to_string(), station: found.station, admin_fp: found.admin_fp };
-        // Une réponse du réseau qui viendrait encore n'a plus de lecteur : le
-        // fil la voit et fait repartir l'invité.
-        drop(rx);
-        return relay_join(route);
-    }
-    // Rien hors de chez soi : la réponse du réseau, sinon pourquoi le relais n'a pas aidé.
-    match (local_error, relay_error) {
-        (Some(e @ (ShareError::Full | ShareError::TooManyTries { .. })), _) => Err(e),
-        (_, Some(RelayError::TooMany { seconds })) => Err(ShareError::TooManyTries { seconds }),
-        (Some(ShareError::NoShare) | None, Some(e @ RelayError::Unreachable(_))) => Err(ShareError::Other(ConsoleError::Relay(e))),
-        (Some(e), _) => Err(e),
-        (None, _) => Err(ShareError::NoShare),
-    }
+    Err(silent.filter(|e| !unknown || matches!(e, RelayError::TooMany { .. })))
 }
 
 /// [`join_link`] avec les appels substitués (tests).
@@ -2237,72 +2269,142 @@ mod tests {
     fn lookup_of(r: Result<Option<crate::relay::CodeLookup>, RelayError>, delay: Duration) -> Lookup {
         Box::new(move || {
             std::thread::sleep(delay);
-            r.map(|f| f.map(|f| (RelayAddr::public(), f)))
+            r.clone().map(|f| f.map(|f| (RelayAddr::public(), f)))
         })
     }
 
     const FAST: Duration = Duration::from_millis(80);
+    const SOON: Duration = Duration::from_secs(5);
 
     #[test]
-    fn rejoindre_sur_le_reseau_et_hors_de_chez_soi() {
-        let never = |_: RelayRoute| -> Result<Joining, ShareError> { panic!("pas par le relais") };
-        // Sur le réseau, en moins de 1,5 s : pris, même si le relais connaît le code.
-        let j = join_anywhere_with(|| Ok(found("pc")), vec![lookup_of(Ok(Some(station_code(true))), Duration::ZERO)], never, FAST, |_| {}).unwrap();
-        assert!(matches!(j, Joining::Joined(f) if f.target.host == "pc"));
-        // Personne sur le réseau : la Station du relais, de bout en bout, en attente de l'hôte.
-        let seen = std::sync::Mutex::new(None);
-        let j = join_anywhere_with(
-            || Err(ShareError::NoShare),
-            vec![lookup_of(Ok(None), Duration::ZERO), lookup_of(Ok(Some(station_code(true))), Duration::from_millis(20))],
-            |route| {
-                *seen.lock().unwrap() = Some(route.clone());
-                Ok(pending(route))
-            },
-            FAST,
-            |_| {},
-        )
-        .unwrap();
-        assert!(matches!(j, Joining::Pending(_)));
-        assert_eq!(
-            seen.into_inner().unwrap(),
-            Some(RelayRoute { server: "share.kybernow.app".into(), station: "abcdefghijklmnopqrstuvwxyz".into(), admin_fp: "sha256:ad".into() }),
-            "Admin épinglé sur l'empreinte attestée"
-        );
-        // Le réseau lent : 1,5 s puis le relais, sans attendre la fin du réseau.
-        let started = std::time::Instant::now();
-        let slow_local = || {
-            std::thread::sleep(Duration::from_millis(600));
-            Ok(found("pc"))
-        };
-        let (left, gone) = mpsc::channel();
-        let j = join_anywhere_with(slow_local, vec![lookup_of(Ok(Some(station_code(true))), Duration::ZERO)], |r| Ok(pending(r)), FAST, move |f| {
-            let _ = left.send(f.target.host);
-        })
-        .unwrap();
-        assert!(matches!(j, Joining::Pending(_)) && started.elapsed() < Duration::from_millis(500));
-        // COEUR-15 : l'accord du réseau arrivé ensuite fait repartir l'invité.
-        assert_eq!(gone.recv_timeout(Duration::from_secs(2)).as_deref(), Ok("pc"), "pas d'invité fantôme");
-        // La Station du code n'est pas chez le relais en ce moment.
-        let e = join_anywhere_with(|| Err(ShareError::NoShare), vec![lookup_of(Ok(Some(station_code(false))), Duration::ZERO)], never, FAST, |_| {}).unwrap_err();
-        assert!(matches!(e, ShareError::Other(ConsoleError::Relay(RelayError::StationOffline))), "{e:?}");
-        // Le relais ne connaît pas le code non plus : « Aucun partage… ».
-        let e = join_anywhere_with(|| Err(ShareError::NoShare), vec![lookup_of(Ok(None), Duration::ZERO)], never, FAST, |_| {}).unwrap_err();
-        assert!(matches!(e, ShareError::NoShare));
-        // Relais muet, rien sur le réseau : c'est le relais qu'on dit.
-        let e = join_anywhere_with(|| Err(ShareError::NoShare), vec![lookup_of(Err(RelayError::Unreachable("x".into())), Duration::ZERO)], never, FAST, |_| {}).unwrap_err();
-        assert!(matches!(e, ShareError::Other(ConsoleError::Relay(RelayError::Unreachable(_)))));
-        // Le partage du réseau est complet : sa réponse, pas celle du relais.
-        let e = join_anywhere_with(|| Err(ShareError::Full), vec![lookup_of(Err(RelayError::Unreachable("x".into())), Duration::ZERO)], never, FAST, |_| {}).unwrap_err();
-        assert!(matches!(e, ShareError::Full));
-        // Trop de recherches au relais.
-        let e = join_anywhere_with(|| Err(ShareError::NoShare), vec![lookup_of(Err(RelayError::TooMany { seconds: Some(60) }), Duration::ZERO)], never, FAST, |_| {}).unwrap_err();
-        assert!(matches!(e, ShareError::TooManyTries { seconds: Some(60) }));
-        // Relais par défaut quand l'app n'en connaît aucun ; pas de doublon.
+    fn station_d_un_code_chez_les_relais() {
+        let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let again = Duration::from_millis(50);
+        // Deux relais : celui qui connaît le code, même s'il répond après.
+        let (relay, found) = station_of_code(vec![lookup_of(Ok(None), Duration::ZERO), lookup_of(Ok(Some(station_code(true))), Duration::from_millis(20))], again, SOON).unwrap();
+        assert_eq!((relay, found.admin_fp.as_str()), (RelayAddr::public(), "sha256:ad"));
+        // Réservé un instant trop tard : trouvé à la seconde demande.
+        let n = asked.clone();
+        let late: Lookup = Box::new(move || Ok((n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0).then(|| (RelayAddr::public(), station_code(true)))));
+        assert!(station_of_code(vec![late], again, SOON).is_ok());
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2);
+        // Inconnu : deux demandes, pas une de plus.
+        let n = asked.clone();
+        let never: Lookup = Box::new(move || {
+            n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Ok(None)
+        });
+        assert!(matches!(station_of_code(vec![never], again, SOON), Err(None)));
+        assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 4);
+        // Des relais muets ; un autre qui répond ne pas connaître le code ; un relais qui ne répond jamais ; aucun relais.
+        let silent = || lookup_of(Err(RelayError::Unreachable("x".into())), Duration::ZERO);
+        let limited = || lookup_of(Err(RelayError::TooMany { seconds: Some(60) }), Duration::ZERO);
+        assert!(matches!(station_of_code(vec![silent(), silent()], again, SOON), Err(Some(RelayError::Unreachable(_)))));
+        assert!(matches!(station_of_code(vec![silent(), lookup_of(Ok(None), Duration::ZERO)], again, SOON), Err(None)));
+        assert!(matches!(station_of_code(vec![limited(), silent(), lookup_of(Ok(None), Duration::ZERO)], again, SOON), Err(Some(RelayError::TooMany { .. }))));
+        assert!(matches!(station_of_code(vec![lookup_of(Ok(None), Duration::from_secs(3))], again, again), Err(Some(RelayError::Unreachable(_)))));
+        assert!(matches!(station_of_code(vec![limited()], again, SOON), Err(Some(RelayError::TooMany { seconds: Some(60) }))));
+        assert!(matches!(station_of_code(Vec::new(), again, SOON), Err(None)));
+        // Le relais public toujours, après ceux des ordinateurs connus ; pas de doublon.
         assert_eq!(unique_relays(&[]), vec![RelayAddr::public()]);
         assert_eq!(unique_relays(&[RelayAddr::public(), "share.kybernow.app:443".parse().unwrap()]), vec![RelayAddr::public()]);
-        // Le relais public toujours, après ceux des ordinateurs connus.
         let home: RelayAddr = "relais.exemple.org:9443".parse().unwrap();
         assert_eq!(unique_relays(&[home.clone()]), vec![home, RelayAddr::public()]);
+    }
+
+    /// Ce qu'un faux Admin a reçu : chaque requête, corps compris.
+    type Heard = Arc<std::sync::Mutex<Vec<String>>>;
+
+    /// Une Station d'essai (relais, tunnel et Admin en HTTPS) qui répond
+    /// `reply` à `share/join` et note ce qu'elle reçoit.
+    fn station(reply: (u16, &'static str)) -> (crate::relay::essai::Bench, Heard) {
+        let heard: Heard = Arc::default();
+        let notes = heard.clone();
+        let bench = crate::relay::essai::start(Arc::new(move |method, path| {
+            notes.lock().unwrap().push(format!("{method} {path}"));
+            if path == "/api/share/join" { (reply.0, reply.1.to_string()) } else { (200, "{}".to_string()) }
+        }));
+        (bench, heard)
+    }
+
+    fn count(heard: &Heard) -> usize {
+        heard.lock().unwrap().len()
+    }
+
+    const JOINED: (u16, &str) = (200, r#"{"guest":"g1","secret":"s","role":"spectator","kyber":{"port":8080,"token":"t","expires":120},"beat":5}"#);
+    /// Un port où rien n'écoute : un relais muet.
+    const NO_RELAY: &str = "127.0.0.1:9";
+
+    #[test]
+    fn un_code_va_a_sa_station() {
+        for reply in [JOINED, (404, r#"{"error":"no_share","lend":true}"#), (404, r#"{"error":"no_share","invite":true,"computer":"PC"}"#)] {
+            let (real, heard) = station(reply);
+            let (other, other_heard) = station(JOINED);
+            // L'autre est annoncée en premier, avec son empreinte ; la bonne aussi, sans empreinte.
+            let mut first = JoinTarget::announced("127.0.0.1", other.admin_port);
+            first.station.fingerprint = Some(other.admin_fp.clone());
+            let targets = [first, JoinTarget::announced("127.0.0.1", real.admin_port)];
+            let target = match join_code(&targets, &[real.addr()], &request()) {
+                Ok(Joining::Joined(f)) => f.target,
+                Err(ShareError::Lend(c)) => {
+                    assert_eq!(c.route, None);
+                    c.target
+                }
+                Err(ShareError::Invite(c)) => {
+                    assert_eq!(c.route, None);
+                    c.target
+                }
+                other => panic!("{other:?}"),
+            };
+            // Jointe sur le réseau, sans passer par le relais, épinglée sur l'empreinte signée.
+            assert_eq!(target, ShareTarget { host: "127.0.0.1".into(), port: real.admin_port, fingerprint: Some(real.admin_fp.clone()) });
+            assert_eq!((count(&heard), count(&other_heard)), (1, 0));
+        }
+    }
+
+    #[test]
+    fn un_code_suit_le_relais_quand_sa_station_n_est_pas_la() {
+        let (real, heard) = station((202, r#"{"pending":true,"guest":"g1","secret":"s","expires":120}"#));
+        let (other, other_heard) = station(JOINED);
+        let j = join_code(&[JoinTarget::announced("127.0.0.1", other.admin_port)], &[real.addr()], &request()).unwrap();
+        assert_eq!(j.pending().unwrap().route, real.route());
+        assert_eq!((count(&heard), count(&other_heard)), (1, 0));
+    }
+
+    #[test]
+    fn sans_relais_le_code_va_aux_ordinateurs_ajoutes() {
+        let silent: RelayAddr = NO_RELAY.parse().unwrap();
+        for relays in [vec![silent], Vec::new()] {
+            let (mine, mine_heard) = station(JOINED);
+            let (other, other_heard) = station(JOINED);
+            let announced = JoinTarget { station: ShareTarget { host: "127.0.0.1".into(), port: other.admin_port, fingerprint: Some(other.admin_fp.clone()) }, known: false };
+            // Annoncée seulement : elle ne reçoit rien, et la réponse dit pourquoi.
+            let e = join_code(std::slice::from_ref(&announced), &relays, &request()).unwrap_err();
+            assert_eq!(matches!(e, ShareError::Other(ConsoleError::Relay(RelayError::Unreachable(_)))), !relays.is_empty(), "{e:?}");
+            assert_eq!(matches!(e, ShareError::NoShare), relays.is_empty(), "{e:?}");
+            // À la même adresse qu'un ordinateur ajouté, mais pas la même Station ; ou sans empreinte gardée.
+            let taken = JoinTarget::known("127.0.0.1", other.admin_port, Some(mine.admin_fp.clone()));
+            let bare = JoinTarget::known("127.0.0.1", other.admin_port, None);
+            assert!(join_code(&[taken.clone()], &relays, &request()).is_err());
+            assert!(join_code(&[bare], &relays, &request()).is_err());
+            // Un ordinateur ajouté : il reçoit le code.
+            let own = JoinTarget::known("127.0.0.1", mine.admin_port, Some(mine.admin_fp.clone()));
+            let j = join_code(&[announced, taken, own], &relays, &request()).unwrap();
+            assert!(matches!(j, Joining::Joined(f) if f.target.port == mine.admin_port));
+            assert_eq!((count(&mine_heard), count(&other_heard)), (1, 0));
+        }
+    }
+
+    #[test]
+    fn stations_en_json() {
+        // Un pont qui ne dit rien : pas un ordinateur ajouté.
+        let t: Vec<JoinTarget> = serde_json::from_str(r#"[{"host":"a","port":1,"fingerprint":"sha256:aa"},{"host":"b","port":2,"fingerprint":"sha256:bb","known":true},{"host":"c","port":3,"fingerprint":null,"known":true}]"#).unwrap();
+        assert_eq!(t[1], JoinTarget::known("b", 2, Some("sha256:bb".into())));
+        assert_eq!(kept(&t), vec![t[1].station.clone()]);
+        // Épinglées sur la Station du code : toutes, sauf l'ordinateur ajouté qui en est une autre.
+        let hosts = |fp: &str| pinned(&t, fp).into_iter().inspect(|t| assert_eq!(t.fingerprint.as_deref(), Some(fp))).map(|t| t.host).collect::<Vec<_>>();
+        assert_eq!(hosts("sha256:ad"), ["a", "c"]);
+        assert_eq!(hosts("sha256:bb"), ["a", "b", "c"]);
     }
 
     #[test]
@@ -2390,7 +2492,7 @@ mod tests {
         let auto = ShareAuto { width: 2556, height: 1179, fps: 60, codecs: vec!["h264".into()], yuv444: false };
         let req = JoinRequest { code: "123456".into(), name: "Léa".into(), device: "iphone".into(), app: "ios".into(), auto: Some(auto.clone()), ..JoinRequest::default() };
         // Personne sur le réseau : le relais connaît le code, la demande attend l'hôte.
-        let joining = join_anywhere(&[], &[bench.addr()], &req, None).unwrap();
+        let joining = join_code(&[], &[bench.addr()], &req).unwrap();
         let pending = joining.pending().expect("en attente de l'accord de l'hôte");
         assert_eq!((pending.guest.as_str(), pending.route.station.as_str(), pending.route.admin_fp.as_str()), ("g1", bench.code.station.as_str(), bench.admin_fp.as_str()));
         // Toujours en attente, puis accepté : la session passera par le relais.

@@ -259,8 +259,8 @@ fun JoinScreen(
 private fun relays(): List<String> = KyberNowApp.instance.hosts.hosts.value.mapNotNull { it.relay?.server }.map(Relays::normalize).distinct()
 
 /**
- * Les ordinateurs trouvés sur le réseau (ceux de l'appairage) ; on les attend 2 s au plus s'il n'y en a pas encore : le code
- * part aussi aux relais, qui n'ont pas à attendre un réseau sur lequel on n'est peut-être pas.
+ * Les ordinateurs parmi lesquels chercher celui du code : ceux du réseau (on les attend 2 s au plus s'il n'y en a pas
+ * encore), et ceux de l'app avec leur empreinte gardée, les seuls à recevoir le code quand aucun relais ne répond.
  */
 private suspend fun stations(): List<ShareTarget> {
     val discovery = KyberNowApp.instance.discovery
@@ -269,5 +269,6 @@ private suspend fun stations(): List<ShareTarget> {
         delay(250)
         waited += 250
     }
-    return discovery.found.value.map { ShareTarget(it.address, it.port, it.fingerprint) }
+    return discovery.found.value.map { ShareTarget(it.address, it.port, null) } +
+        KyberNowApp.instance.hosts.hosts.value.filter { it.address.isNotBlank() && !it.fingerprint.isNullOrBlank() }.map { ShareTarget(it.address, it.port, it.fingerprint, known = true) }
 }

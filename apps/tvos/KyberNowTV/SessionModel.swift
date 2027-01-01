@@ -109,7 +109,7 @@ class SessionModel: ObservableObject {
 
     // MARK: KyberNow Share
 
-    /// La session d'un invité : ce que `Share.join` a rendu ; nil pour une
+    /// La session d'un invité : ce que `Share.joinAnywhere` a rendu ; nil pour une
     /// session d'hôte. Pour qui regarde un ordinateur du compte, posé au départ.
     @Published var guest: ShareFound?
     /// « Regarder » un ordinateur du compte : l'ordinateur regardé ; la session

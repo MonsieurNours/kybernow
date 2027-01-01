@@ -513,7 +513,7 @@ An open share shows in the bar (a « 2 invités » / “2 guests” chip, from o
 | Link | `kybernow://join…` (and the QR code) opens this screen, code and computer filled in; nothing is sent before “Join”; unreadable link: « Ce lien de partage est illisible. » | “This share link cannot be read.” |
 | Incomplete code | « Le code a six chiffres. » | “The code has six digits.” |
 | Camera | denied: « KyberNow Link n'a pas accès à la caméra. Autorisez-la dans les Réglages, ou tapez le code. »; missing: « Pas de caméra disponible sur cet appareil. Tapez le code. » | “KyberNow Link can't access the camera. Allow it in Settings, or type the code.”; “No camera available on this device. Type the code.” |
-| Searching | « Recherche du partage… » | “Looking for the share…” |
+| Searching | « Recherche du partage… »: the code only goes to the Station that made it ([relais.en.md](relais.en.md#joining-with-a-code)) | “Looking for the share…” |
 | Unknown code | « Aucun partage avec ce code sur le réseau. » | “No share with this code on your network.” |
 | Full | « Ce partage est complet (quatre invités au plus). » | “This share is full (four guests at most).” |
 | Too many tries (10 a minute) | « Trop d'essais de code : réessayez dans une minute. » | “Too many code attempts: try again in a minute.” |

@@ -10,7 +10,7 @@ use kybernow_core::console::Info;
 use kybernow_core::i18n;
 use kybernow_core::profile::Capabilities;
 use kybernow_core::screens::DeviceScreen;
-use kybernow_core::share::{self, DecoderCaps, Found, JoinRequest, ShareAvailability, ShareDisplay, ShareError, ShareImage, ShareQuality, ShareRole, ShareTarget, WatchRequest, WatchScreen};
+use kybernow_core::share::{self, DecoderCaps, Found, JoinRequest, JoinTarget, ShareAvailability, ShareDisplay, ShareError, ShareImage, ShareQuality, ShareRole, ShareTarget, WatchRequest, WatchScreen};
 
 use crate::{KN_ERROR, KN_OK, KnConsole, console_result, failure, give, give_to, optional, text};
 
@@ -247,14 +247,17 @@ pub unsafe extern "C" fn kn_share_join(
     })
 }
 
-/// « Rejoindre » sur le réseau **et hors de chez soi** (docs/relais.md) :
-/// comme `kn_share_join`, plus `relays_json` (`["relais.exemple.org:9443",
-/// …]` : ceux des ordinateurs connus, `info.relay.server` ; le relais public,
-/// `share.kybernow.app`, est toujours interrogé en plus). Une Station du réseau qui répond en 1,5 s
-/// est prise, sinon celle que donne un relais, par le tunnel. `out` :
+/// « Rejoindre » avec un code tapé, sur le réseau **et hors de chez soi**
+/// (docs/relais.md) : comme `kn_share_join`, plus `relays_json`
+/// (`["relais.exemple.org:9443", …]` : ceux des ordinateurs connus,
+/// `info.relay.server` ; le relais public, `share.kybernow.app`, est toujours
+/// interrogé en plus). Les relais disent à quelle Station est ce code, et il ne
+/// part qu'à elle : sur le réseau, sinon par le tunnel. Sans réponse d'un
+/// relais, il ne part qu'aux ordinateurs déjà ajoutés : dans `targets_json`,
+/// ceux qui ont `"known": true`, avec l'empreinte gardée. `out` :
 /// `{"joined": {target, joined}}` (comme `kn_share_join`) ou `{"pending":
 /// {route, guest, secret, expires}}` : « En attente de l'accord de l'hôte… »,
-/// à donner à `kn_share_wait` (ou `kn_share_cancel`). Bloquant (8 s au plus).
+/// à donner à `kn_share_wait` (ou `kn_share_cancel`). Bloquant (20 s au plus).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_share_join_anywhere(
     targets_json: *const c_char,
@@ -265,7 +268,7 @@ pub unsafe extern "C" fn kn_share_join_anywhere(
     error: *mut *mut c_char,
 ) -> i32 {
     kybernow_core::ffi_guard!(crate::KN_ERROR => {
-        let targets: Vec<ShareTarget> = serde_json::from_str(&text(targets_json)).unwrap_or_default();
+        let targets: Vec<JoinTarget> = serde_json::from_str(&text(targets_json)).unwrap_or_default();
         let relays: Vec<kybernow_core::relay::RelayAddr> = serde_json::from_str::<Vec<String>>(&text(relays_json))
             .unwrap_or_default()
             .iter()

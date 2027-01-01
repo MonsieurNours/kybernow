@@ -199,8 +199,8 @@ final class ShareJoinModel: ObservableObject {
         if case .failed = state { state = .idle }
     }
 
-    /// « Rejoindre » : `hosts` sont les ordinateurs de l'appareil, dont les
-    /// empreintes retenues servent à vérifier les Stations trouvées.
+    /// « Rejoindre » : `hosts` sont les ordinateurs de l'appareil, les seuls à
+    /// recevoir le code quand aucun relais ne répond.
     func join(hosts: [Host]) {
         guard canJoin, let code = normalizedCode else { return }
         let name = trimmedName
@@ -224,9 +224,9 @@ final class ShareJoinModel: ObservableObject {
             }
             #endif
             do {
-                // Un lien donne la Station (et son relais) ; un code part vers les
-                // ordinateurs du réseau et vers les relais, celui des ordinateurs
-                // de l'appareil et le relais public.
+                // Un lien donne la Station (et son relais) ; un code part à la
+                // sienne, que disent les relais : celui des ordinateurs de
+                // l'appareil et le relais public.
                 let joining: ShareJoining
                 if let link {
                     joining = try await Share.joinLink(link, code: code, name: name, quality: quality, screen: screen)
@@ -353,7 +353,7 @@ final class ShareJoinModel: ObservableObject {
         return text.isEmpty ? ShareText.noShare : ShareText.sentence(text)
     }
 
-    // MARK: Les Stations à qui envoyer le code
+    // MARK: Les Stations parmi lesquelles chercher celle du code
 
     private func targets(hosts: [Host]) async -> [ShareTarget] {
         if let link { return [link.target] }
@@ -376,11 +376,11 @@ final class ShareJoinModel: ObservableObject {
         var seen = Set<String>()
         var targets: [ShareTarget] = []
         for c in candidates where seen.insert("\(c.address):\(c.port)").inserted {
-            // L'empreinte retenue pour cet ordinateur, sinon celle de l'annonce.
-            let known = hosts.first { $0.address == c.address && $0.consolePort == c.port }?.consoleFingerprint
-            targets.append(ShareTarget(host: c.address, port: c.port, fingerprint: known ?? c.expected))
+            targets.append(ShareTarget(host: c.address, port: c.port))
         }
-        return targets
+        // Les ordinateurs de l'appareil, avec l'empreinte gardée (annoncés ou non).
+        return targets + hosts.filter { !$0.address.isEmpty && $0.consoleFingerprint != nil }
+            .map { ShareTarget(host: $0.address, port: $0.consolePort, fingerprint: $0.consoleFingerprint, known: true) }
     }
 }
 

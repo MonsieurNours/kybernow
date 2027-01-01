@@ -997,7 +997,7 @@ final class SessionController: NSObject, ObservableObject {
         lend = LendHostModel(console: nil) { .available }
     }
 
-    /// Une session d'invité : un invité d'une Station qui a accepté un code (`Share.join`).
+    /// Une session d'invité : un invité d'une Station qui a accepté un code (`Share.joinAnywhere`).
     init(guest found: ShareFound, store: HostStore, opening: Opening, onFinish: @escaping (SessionController) -> Void) {
         host = Host.visitor(guest: found)
         self.store = store

@@ -988,7 +988,8 @@ pub struct JoinBody {
 /// `POST /api/share/join` : rejoindre avec le code (sans compte ; 10 essais
 /// par minute et par adresse, comme l'appairage). Par le relais : une
 /// demande (`202 pending`) que l'hôte accepte ou refuse ; l'invité attend la
-/// réponse par `wait`. Un appareil déjà accepté reprend sa place tout de suite.
+/// réponse par `wait`. Un invité déjà accepté reprend sa place tout de suite
+/// s'il prouve que c'est lui ([`share::Proof`]).
 pub async fn join(
     State(s): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -1005,12 +1006,12 @@ pub async fn join(
         Some(Err(denied)) => return denied.response(),
         None => None,
     };
-    // Par le relais, ce qui prouve qu'un invité déjà là revient (share::Proof).
-    let proof = via.as_ref().map(|v| share::Proof {
+    // Ce qui prouve qu'un invité déjà là revient.
+    let proof = share::Proof {
         secret: Some(guest_secret(&headers)).filter(|s| !s.is_empty()),
-        cookie: share::guest_cookie(&headers, true),
-        granted: s.relay.granted_guest(&v.client),
-    });
+        cookie: share::guest_cookie(&headers, via.is_some()),
+        granted: via.as_ref().and_then(|v| s.relay.granted_guest(&v.client)),
+    };
     // Avec un code : les essais comptent aussi pour le prêt (`join` dit si
     // un code est un code de prêt, il ne double pas le débit de `borrow`),
     // et les mauvais codes de toutes les adresses sont plafonnés.
@@ -1030,7 +1031,7 @@ pub async fn join(
     }
     let result = match &account {
         Some(grant) => s.share.join_trusted(&grant.claims.name.account, &grant.device_id(), &body.app, browser, via.is_some()),
-        None => s.share.join_from(&body.code, &body.name, &body.device, &body.app, peer.ip(), browser, proof.as_ref()),
+        None => s.share.join_from(&body.code, &body.name, &body.device, &body.app, peer.ip(), browser, via.is_some(), &proof),
     };
     let joined = match result {
         Ok(joined) => joined,
@@ -2106,6 +2107,21 @@ mod tests {
         let (_, joined) = body(res).await;
         let value = cookie.trim_start_matches("kybernow_guest=").split(';').next().unwrap().to_string();
         assert!(s.share.cookie_valid(&value));
+        // La page rechargée (son cookie) reprend sa place ; le même identifiant d'appareil sans lui, non.
+        s.share.set_role(joined["guest"].as_str().unwrap(), Role::Player).unwrap();
+        let (_, other) = body(join(State(s.clone()), peer(21), None, HeaderMap::new(), join_body(code, "Max", "chrome", "web")).await).await;
+        assert_ne!(other["guest"], joined["guest"]);
+        assert_eq!(other["role"], "spectator");
+        assert!(s.share.cookie_valid(&value), "Max garde sa place");
+        let _ = s.share.leave(other["guest"].as_str().unwrap(), other["secret"].as_str().unwrap());
+        let mut reload = HeaderMap::new();
+        reload.insert(header::COOKIE, format!("kybernow_guest={value}").parse().unwrap());
+        let res = join(State(s.clone()), peer(20), None, reload, join_body(code, "Max", "chrome", "web")).await;
+        let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap().to_string();
+        let value = cookie.trim_start_matches("kybernow_guest=").split(';').next().unwrap().to_string();
+        let (_, again) = body(res).await;
+        assert_eq!((again["guest"].clone(), again["role"].as_str()), (joined["guest"].clone(), Some("player")));
+        let joined = again;
         let mut h = guest_headers(joined["secret"].as_str().unwrap());
         h.insert(header::COOKIE, format!("kybernow_guest={value}").parse().unwrap());
         let res = leave(State(s.clone()), h, None, Json(GuestBody { guest: joined["guest"].as_str().unwrap().into(), error: None, started: None, idle: None })).await;

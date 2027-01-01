@@ -1675,7 +1675,7 @@ pub enum Action {
     /// Redémarrer ou mettre à jour la Station ; `force` : même si un appareil
     /// est en session.
     Station { host: String, op: StationOp, force: bool },
-    /// KyberNow Share, invité : le code part aux ordinateurs du réseau et aux relais (`share::join_anywhere`), avec la
+    /// KyberNow Share, invité : le code part à la Station qui l'a créé (`share::join_anywhere`), avec la
     /// « Qualité de l'image » choisie (pour « Auto », la sortie du téléviseur et ce que son décodeur suit).
     JoinShare { code: String, name: String, quality: ShareQuality },
     /// KyberNow Share, invité : « Annuler » (ou Retour) pendant l'attente de l'accord de l'hôte : la demande est retirée.
