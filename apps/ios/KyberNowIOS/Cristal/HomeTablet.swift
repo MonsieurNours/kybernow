@@ -421,7 +421,13 @@ struct LyingTitles: View {
     var body: some View {
         switch shelf {
         case .reading: ReadingTiles(host: host, first: CGSize(width: 212, height: 120), next: CGSize(width: 80, height: 120), count: 5, gap: 35.6).padding(.top, 6 * u)
-        case let .titles(list): if list.isEmpty { NoTitles(host: host, low: true).padding(.top, 6 * u) } else { row }
+        case let .titles(list):
+            if list.isEmpty { NoTitles(host: host, low: true).padding(.top, 6 * u) } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    if app.titlesLent(host.id) { KNText(Ecran.link("titles.prete"), .body(15), color: kn.muted).padding(.top, 4 * u) }
+                    row
+                }
+            }
         }
     }
 
@@ -436,8 +442,7 @@ struct LyingTitles: View {
                         .modifier(OnlySeen(on: !opens))
                 }
                 // La hauteur ne laisse pas de ligne de titre : « Tout voir » finit la rangée.
-                if app.titlesLent(host.id) { KNText(Ecran.link("titles.prete"), .body(15), color: kn.muted).frame(width: 190 * u, alignment: .leading) }
-                else { KNButton(Ecran.link("titles.tout"), kind: .outline) { app.present(.titles(host.id)) }.fixedSize() }
+                if !app.titlesLent(host.id) { KNButton(Ecran.link("titles.tout"), kind: .outline) { app.present(.titles(host.id)) }.fixedSize() }
             }
             .padding(EdgeInsets(top: 6 * u, leading: 0, bottom: 16 * u, trailing: 20 * u))
         }

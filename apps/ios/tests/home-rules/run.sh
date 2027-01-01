@@ -29,6 +29,7 @@ TV="$APP/../tvos/KyberNowTV/AppModel.swift"
 grep -qF "playstation.staying = " "$TV" && grep -qF "playstation.mayOpen = { [weak self] in self?.session == nil && self?.consoleSession == nil }" "$TV" || { echo "ÉCHEC : l'Apple TV ouvre une partie par-dessus une session"; exit 1; }
 grep -qF "covered: screen != .home || homeCovered)" "$TV" && grep -qF "private var covered: Bool { app.homeCovered }" "$APP/../tvos/KyberNowTV/Cristal/Home.swift" || { echo "ÉCHEC : une question ouverte à l'accueil de l'Apple TV ne compte plus"; exit 1; }
 # Le dernier passage : un contrat par écart fermé.
+grep -qF 'maxWidth: 576 * u, alignment: center ? .center : .leading' "$APP/KyberNowIOS/Cristal/TouchLend.swift" || { echo "ÉCHEC : téléphone couché, le texte du prêt est centré dans une page calée à gauche"; exit 1; }
 tient() { grep -qF "$2" "$APP/KyberNowIOS/$1" || { echo "ÉCHEC : $3"; exit 1; }; }
 tient Cristal/TouchLend.swift "initial: true) { _, now in gate.show(now) }" "un double appui sur « Reprendre » coupe l'ami"
 for f in HomePhone HomeTablet; do tient Cristal/$f.swift 'Ecran.link("titles.prete")' "les titres d'un ordinateur prêté ne disent plus pourquoi"; done
