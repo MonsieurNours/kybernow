@@ -154,6 +154,19 @@ const essais = {
     assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0.9:9443')
     assert.deepEqual(await p.js(`appels.filter((c) => /pair|probe|add/.test(c))`), [])
   },
+  'Lien de prêt collé : sa page s’ouvre avec lui, rien d’autre ne part': async () => {
+    await p.js(`rep.lend_invite = { login: 'sam', host: 'Camille', relay: false }; appels.length = 0; essai.pose('Add', { discovered: [], computers: [], start: { kind: 'list' }, onclose() {}, onadded() {}, onfriend() {}, onlend: (l, i) => dit.push([l, i.host]), onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)
+    const ligne = `[...document.querySelectorAll('button b')].find((b) => /Coller un lien/.test(b.textContent))`
+    assert.ok(await attends(ligne), 'ligne « Coller un lien »')
+    await pause(600)
+    await p.js(`${ligne}.closest('button').click()`)
+    await pause(300)
+    await tape('form input', ' kybernow://borrow?host=10.0.0.9&port=9443&login=sam ')
+    await pause(600)
+    await bouton('Continuer')
+    assert.deepEqual(await p.js('dit'), [['kybernow://borrow?host=10.0.0.9&port=9443&login=sam', 'Camille']])
+    assert.deepEqual(await p.js(`appels.filter((c) => /pair|probe|add|parse|look/.test(c))`), [])
+  },
   'Rejoindre : après Retour, la réponse n’ouvre rien et l’hôte est prévenu': async () => {
     const quitte = async (reponse) => {
       await p.js(`window.faits = []; window.porte = plus_tard(); rep.share_join = () => porte; for (const c of ['share_return', 'share_cancel']) rep[c] = (a) => void faits.push([c, a.id ?? a.wait]); essai.pose('Join', { code: '482913', onclose() {}, onjoined: () => faits.push('ouvert'), onborrow: () => faits.push('emprunt'), oninvite: () => faits.push('invitation') }); 0`)
