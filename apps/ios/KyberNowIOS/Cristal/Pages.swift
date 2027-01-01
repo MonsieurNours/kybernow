@@ -198,6 +198,8 @@ struct JourneyLead: View {
 struct JourneyButton: View {
     let action: HomeAction
     let layout: TouchLayout
+    /// Entrée le choisit, s'il est le premier.
+    var keys = true
     @Environment(\.listGate) private var gate
     @Environment(\.knUnit) private var u
     var body: some View {
@@ -206,7 +208,7 @@ struct JourneyButton: View {
                  padding: phone ? 14 : lying ? 16 : nil, height: phone ? (action.kind == .bare ? 46 : 52) : lying ? 44 : nil, wide: phone) { gate.run(action.run) }
             .fixedSize(horizontal: !phone, vertical: true)
             .disabled(!action.enabled)
-            .modifier(DefaultKey(on: action.kind == .primary))
+            .modifier(DefaultKey(on: keys && action.kind == .primary))
     }
 }
 
@@ -436,7 +438,7 @@ struct TouchPassword: View {
         Task {
             await app.store.replacePassword(password, for: host)
             // Revenu en arrière pendant la vérification : la réponse n'ouvre plus rien.
-            guard asked.current(mine), app.homePage == .password(host.id) else { return }
+            guard asked.current(mine), app.homePage == .password(host.id), app.journey.page == nil else { return }
             checking = false
             if app.store.status[host.id]?.problem == .passwordRefused { refused = true; return }
             focused = false
@@ -487,7 +489,7 @@ struct TouchReinstalled: View {
                 guard let presented else { return }
                 app.store.trust(fingerprint: presented, for: host)
                 app.homePage = .home
-            }, layout: layout)
+            }, layout: layout, keys: false)
             JourneyButton(action: HomeAction(id: "no", title: t("dontConnect")) { app.homePage = .home }, layout: layout)
         } foot: { EmptyView() }
         .task { presented = await app.store.presentedFingerprint(of: host) }

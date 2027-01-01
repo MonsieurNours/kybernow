@@ -1021,7 +1021,8 @@ class SessionModel: ObservableObject {
     /// visiteur, qui ne laisse rien sur cet appareil), et sa dernière image.
     func recordEnd(last: CGImage?, hdr: Bool) {
         guard !isVisitor else { return }
-        if let last { store.imagery.saveLast(last, for: host) }
+        // Retiré pendant sa session : sa dernière image ne revient pas.
+        if let last, store.host(host.id) != nil { store.imagery.saveLast(last, for: host) }
         guard let revealedAt else { return }
         let m = streamMode, latency = engine?.sessionLatency, codec = engineSettings.codec, route = path.transport
         let mbps = host.settings.bitrate(width: m.width, height: m.height, refresh: m.refresh)

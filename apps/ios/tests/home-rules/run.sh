@@ -28,4 +28,14 @@ grep -qF "playstation.staying = " "$APP/KyberNowIOS/AppModel.swift" && grep -qF 
 TV="$APP/../tvos/KyberNowTV/AppModel.swift"
 grep -qF "playstation.staying = " "$TV" && grep -qF "playstation.mayOpen = { [weak self] in self?.session == nil && self?.consoleSession == nil }" "$TV" || { echo "ÉCHEC : l'Apple TV ouvre une partie par-dessus une session"; exit 1; }
 grep -qF "covered: screen != .home || homeCovered)" "$TV" && grep -qF "private var covered: Bool { app.homeCovered }" "$APP/../tvos/KyberNowTV/Cristal/Home.swift" || { echo "ÉCHEC : une question ouverte à l'accueil de l'Apple TV ne compte plus"; exit 1; }
+# Le dernier passage : un contrat par écart fermé.
+tient() { grep -qF "$2" "$APP/KyberNowIOS/$1" || { echo "ÉCHEC : $3"; exit 1; }; }
+tient Cristal/TouchLend.swift "initial: true) { _, now in gate.show(now) }" "un double appui sur « Reprendre » coupe l'ami"
+for f in HomePhone HomeTablet; do tient Cristal/$f.swift 'Ecran.link("titles.prete")' "les titres d'un ordinateur prêté ne disent plus pourquoi"; done
+tient Cristal/TouchLend.swift "app.titlesLent(id) { app.panel = nil }" "« Tout voir » reste ouvert pendant un prêt"
+tient AppModel.swift "store.same(c.consoleFingerprint) == nil" "iCloud ajoute deux fois le même ordinateur"
+tient AppModel.swift "if let known = store.same(c.consoleFingerprint)" "l'ordinateur d'iCloud déjà là est ajouté de nouveau"
+tient Cristal/Pages.swift "app.homePage == .password(host.id), app.journey.page == nil" "un mot de passe accepté ferme un parcours"
+tient Cristal/Pages.swift "layout: layout, keys: false)" "Entrée choisit « Je l'ai réinstallé »"
+tient Cristal/Stage.swift "!app.stage.homeShown" "⌘N agit pendant le départ"
 echo "home-rules : tout est bon"

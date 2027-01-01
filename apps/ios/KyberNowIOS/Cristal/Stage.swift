@@ -28,7 +28,7 @@ final class StageDirector: ObservableObject {
     /// Une page d'échec est à l'écran.
     private var failed = false
     /// Le lancement : l'image fixe du système s'anime ; nil : c'est fait.
-    private var launch: CrystalBlock.Place?
+    @Published private var launch: CrystalBlock.Place?
     private var launched = false
 
     init() {
@@ -96,6 +96,17 @@ final class StageDirector: ObservableObject {
         }
     }
 
+    /// L'animation de départ se joue encore : rien ne se choisit dessous.
+    var launching: Bool { !still && !inside && launched && !homeShown && page == nil && left == nil && !failed && launch != nil }
+
+    /// Un appui pendant le départ : l'accueil est là tout de suite. L'appui n'agit sur rien d'autre.
+    func skip() {
+        guard launch != nil else { return }
+        launch = nil
+        driver.show(scene, at: page ?? home, animated: false)
+        homeShown = true
+    }
+
     // MARK: Entrer, sortir
 
     func sessionBegins() {
@@ -156,10 +167,10 @@ final class StageDirector: ObservableObject {
     }
 
     /// Un échec : le bloc fait place au message, à demi éteint.
-    func trouble() {
+    func trouble(quiet: Bool = false) {
         gate.out()
         failed = true
-        UISounds.shared.playOwn(.snag)
+        if !quiet { UISounds.shared.playOwn(.snag) }
         driver.block.close(to: page ?? home)
     }
 
@@ -337,6 +348,12 @@ struct TouchPages: View {
                     settling = true
                     Task { try? await Task.sleep(for: .milliseconds(500)); settling = false }
                 }
+                // Le même ordinateur, mais son bouton a changé (il s'éteint, il est rendu, il est prêté) : pareil.
+                .onChange(of: Offer(board)) { old, new in
+                    guard old.id == new.id, old.titles != new.titles else { return }
+                    settling = true
+                    Task { try? await Task.sleep(for: .milliseconds(500)); settling = false }
+                }
                 .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
                 .accessibilityHidden(!stage.homeShown || app.windowOpen)
                 .knTheme(board.tint, overPicture: picture)
@@ -349,6 +366,8 @@ struct TouchPages: View {
             if !app.inSession { HomeDialogs(app: app, found: found).environment(\.touchLayout, layout).knTheme(board.tint) }
             PanelLayer(app: app, layout: layout).knTheme(board.tint)
             NoticeLayer(app: app, layout: layout).knTheme(board.tint)
+            // Le départ : un appui le passe, sans rien choisir dessous.
+            if stage.launching { Color.clear.contentShape(Rectangle()).onTapGesture { stage.skip() }.accessibilityHidden(true) }
         }
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }
         // Une partie commencée depuis la bienvenue : elle est vue.
@@ -423,6 +442,12 @@ struct TouchPages: View {
     }
 }
 
+/// Ce que l'accueil propose de toucher, et pour qui.
+@MainActor private struct Offer: Equatable {
+    let id: UUID?, titles: [String]
+    init(_ b: HomeBoard) { id = b.current?.id; titles = (b.lent?.actions ?? b.hero?.actions ?? []).map(\.title) }
+}
+
 /// Clavier de l'iPad : ⌘, les réglages, ⌘N l'ajout, les flèches d'un ordinateur à l'autre.
 private struct HomeKeys: View {
     let app: AppModel
@@ -437,7 +462,7 @@ private struct HomeKeys: View {
         .opacity(0)
         .frame(width: 0, height: 0)
         .accessibilityHidden(true)
-        .disabled(app.inSession || app.windowOpen)
+        .disabled(app.inSession || app.windowOpen || !app.stage.homeShown)
     }
 
     private func move(_ step: Int) {

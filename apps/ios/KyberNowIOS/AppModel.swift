@@ -148,6 +148,7 @@ final class AppModel: ObservableObject {
             return { self?.place == from }
         }
         playstation.mayOpen = { [weak self] in self?.session == nil && self?.playstation.sessions.isEmpty != false }
+        playstation.woke = { _ in UISounds.shared.play(.lamp) }
         playstation.forgetPicture = { [store] in store.imagery.forget(.console($0)) }
         playstation.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         // La partie s'ouvre en plein écran ; finie, l'accueil revient.
@@ -379,7 +380,8 @@ final class AppModel: ObservableObject {
     private func importCloud(_ list: [CloudHost]) {
         // Démonstration : les ordinateurs d'iCloud n'entrent pas dans le magasin de démo.
         guard prefs.icloudSync, !store.demo else { return }
-        for c in list where store.host(c.id) == nil {
+        // La même empreinte : il est déjà là, ajouté d'ici.
+        for c in list where store.host(c.id) == nil && store.same(c.consoleFingerprint) == nil {
             if let password = cloud.password(for: c.id) {
                 store.add(cloud.host(c), password: password)
             }
@@ -388,7 +390,10 @@ final class AppModel: ObservableObject {
 
     func addFromCloud(_ c: CloudHost) -> Bool {
         guard store.host(c.id) == nil, let password = cloud.password(for: c.id) else { return false }
-        store.add(cloud.host(c), password: password)
+        // Déjà là sous un autre numéro : il garde son nom et ses réglages, avec cet accès.
+        if let known = store.same(c.consoleFingerprint) {
+            _ = store.renew(known, address: c.address, port: c.consolePort, username: c.username, password: password, relay: c.relay, byCode: known.pairedByCode == true)
+        } else { store.add(cloud.host(c), password: password) }
         return true
     }
 

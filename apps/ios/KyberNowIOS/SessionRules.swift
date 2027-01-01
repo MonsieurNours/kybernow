@@ -15,6 +15,22 @@ enum SessionStep: Equatable {
     case preparing, connecting, starting, streaming, reconnecting, ending, ended, failed
 }
 
+/// « Le réseau ralentit » : le débit visé reste sous les deux tiers de celui voulu depuis
+/// trois secondes, et c'est le réseau. Dit une fois toutes les dix minutes, si rien d'autre ne se lit.
+struct WeakNetwork {
+    private var since: Date?
+    private(set) var told = Date.distantPast
+
+    mutating func tells(wanted: Double, aimed: Double, byNetwork: Bool, free: Bool, now: Date = Date()) -> Bool {
+        guard byNetwork, wanted > 0, aimed < 0.67 * wanted else { since = nil; return false }
+        let from = since ?? now
+        since = from
+        guard now.timeIntervalSince(from) >= 3, now.timeIntervalSince(told) > 600, free else { return false }
+        told = now
+        return true
+    }
+}
+
 enum SessionRules {
     /// Ce que la session change de son ordinateur, posé sur celui de la liste tel
     /// qu'il est maintenant : un nom, une couleur ou un profil changés entre-temps

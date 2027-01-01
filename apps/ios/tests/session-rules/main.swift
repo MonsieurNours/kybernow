@@ -124,6 +124,24 @@ liste = nil
 ecrit { $0.derniere = 43 }
 check(liste == nil, "un ordinateur retiré pendant la session ne revient pas")
 
+// « Le réseau ralentit » : trois secondes sous les deux tiers, une fois toutes les dix minutes.
+do {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+    var n = WeakNetwork()
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(0)), "pas à la première seconde")
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(2)), "ni avant trois secondes")
+    check(!n.tells(wanted: 100, aimed: 80, byNetwork: true, free: true, now: at(3)), "remonté entre-temps : rien")
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(4)), "le compte repart")
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: false, now: at(8)), "un autre avis se lit : il attend")
+    check(n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(9)), "puis il se dit")
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(300)), "pas deux fois en dix minutes")
+    check(n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(620)), "de nouveau ensuite")
+    var e = WeakNetwork()
+    _ = e.tells(wanted: 100, aimed: 50, byNetwork: false, free: true, now: at(0))
+    check(!e.tells(wanted: 100, aimed: 50, byNetwork: false, free: true, now: at(9)), "l'encodeur, pas le réseau : rien")
+}
+
 if failures == 0 {
     print("session-rules : tout est bon")
 } else {

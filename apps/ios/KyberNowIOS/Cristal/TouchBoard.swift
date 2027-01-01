@@ -18,6 +18,7 @@ struct TouchBoard: View {
     let insets: EdgeInsets
     @State private var back = false
     @State private var gate = ListGate()
+    @State private var noticeGate = ListGate()
     /// Le tiroir garde sa page pendant qu'il se referme.
     @State private var page: SessionBarPart?
     /// Le dernier avis montré : il reste dessiné pendant qu'il se retire.
@@ -177,7 +178,7 @@ struct TouchBoard: View {
         return ZStack {
             if let n = now ?? last {
                 KNSurface(shown: now != nil, space: Self.space, radius: 8, chamfer: 12, gone: { last = nil }) {
-                    SessionNotice(icon: n.icon, tint: n.warns ? kn.warn : nil, title: n.title, combo: n.combo, text: n.text, actions: n.actions, close: n.close,
+                    SessionNotice(icon: n.icon, tint: n.warns ? kn.warn : nil, title: n.title, combo: n.combo, text: n.text, actions: n.actions.map { a in NoticeAction(a.id, a.title, primary: a.primary) { noticeGate.run(a.run) } }, close: n.close,
                                   room: size.width - 2 * (form == .side ? insets.trailing : 0), wraps: form == .sheet)
                 }
                 .id(n.id)
@@ -189,6 +190,8 @@ struct TouchBoard: View {
         .onChange(of: now?.id, initial: true) { _, _ in
             guard let now else { return }
             last = now
+            // Il paraît pendant qu'on joue : ses boutons attendent une demi-seconde.
+            noticeGate.show([now.id])
             UIAccessibility.post(notification: .announcement, argument: [now.title, now.text].compactMap { $0 }.joined(separator: ". "))
         }
     }
@@ -291,6 +294,12 @@ extension SessionController {
         }
         // La carte du prêt passe devant : les autres avis attendent.
         if lendAsked != nil { return nil }
+        if let w = weakNotice {
+            var actions = [NoticeAction("why", t("weakNetwork.seeWhy")) { [weak self] in self?.seeWhy() }]
+            if canLighten { actions.append(NoticeAction("lighten", t("weakNetwork.lightenThePicture"), primary: true) { [weak self] in self?.lighten() }) }
+            return NoticeFacts(id: "weak", icon: .sessionStats, warns: true, title: t("weakNetwork.theNetworkIsSlowingDown"), text: t("weakNetwork.theBitrateWentFromTo", ["n": "\(w.from)", "m": "\(w.to)"]), actions: actions,
+                               close: { [weak self] in self?.dismissWeak() })
+        }
         if pyrowaveBanner {
             return NoticeFacts(id: "pyrowave", icon: .alerte, warns: true, title: pyrowaveBannerTitle, text: [PyroWaveText.bannerBody, loweredText].compactMap { $0 }.joined(separator: " "),
                                actions: isVisitor ? [] : [NoticeAction("hevc", PyroWaveText.switchToHEVC, primary: true) { [weak self] in self?.switchToHEVC() }],
@@ -321,10 +330,18 @@ extension SessionController {
 
     private var streamingOrBack: Bool { phase == .streaming }
     /// Les demandes qui attendent ; un créneau qui commence n'en est pas une.
-    private var asks: [ShareGuest] { isVisitor ? [] : share.requests }
+    private var asks: [ShareGuest] { isVisitor ? [] : share.requests.filter { !shareAnswered.contains($0.id) } }
     var lendAsked: LendRequest? { isVisitor || lendPanelOpen ? nil : lend.requests.first { !lendSeen.contains($0.id) } }
 
-    private func answer(_ g: ShareGuest, _ yes: Bool) { Task { await share.answer(g, accept: yes) } }
+    /// Répondue, la demande ne reparaît pas le temps que l'ordinateur la retire de sa liste.
+    private func answer(_ g: ShareGuest, _ yes: Bool) {
+        shareAnswered.insert(g.id)
+        Task {
+            await share.answer(g, accept: yes)
+            try? await Task.sleep(for: .seconds(4))
+            shareAnswered.remove(g.id)
+        }
+    }
     /// `yes` nil : on a compris, le créneau suit son cours.
     func answerLend(_ q: LendRequest, _ yes: Bool?) {
         lendSeen.insert(q.id)

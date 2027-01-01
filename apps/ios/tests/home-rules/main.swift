@@ -47,9 +47,10 @@ check(asked != HomePlace(page: "accueil", selected: two, covered: false), "pass�
 check(asked != HomePlace(page: "accueil", selected: one, covered: true), "les réglages, une feuille ou un parcours ouverts")
 check(asked != HomePlace(page: "mot de passe", selected: one, covered: false), "une autre page")
 
-// Un ordinateur prêté : ni rangée de titres, ni session.
-check(!HomeRules.showsTitles(available: true, lent: true), "pas de rangée")
-check(HomeRules.showsTitles(available: true, lent: false), "la rangée, sinon")
+// Un ordinateur prêté : ses titres se voient, aucun n'ouvre de session.
+check(!HomeRules.touchesTitles(allowed: true, lent: true), "prêté : à voir seulement")
+check(!HomeRules.touchesTitles(allowed: false, lent: false), "un partage : à voir seulement")
+check(HomeRules.touchesTitles(allowed: true, lent: false), "rendu : ils s'ouvrent")
 check(!HomeRules.opensTitle(session: false, console: false, allowed: true, lent: true), "un titre n'ouvre rien")
 check(!HomeRules.opensTitle(session: false, console: false, allowed: false, lent: false), "un invité voit sans ouvrir")
 check(!HomeRules.opensTitle(session: true, console: false, allowed: true, lent: false), "une session à la fois")
