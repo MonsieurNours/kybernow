@@ -97,8 +97,11 @@ refait pour une reprise, et une image écartée n'est jamais montrée.
 | Linux, Raspberry Pi | VA-API ou V4L2 par FFmpeg (`apps/linux/src/device/video.rs`) |
 | Téléviseurs LG | NDL (`apps/webos/src/device/media.rs`) |
 
-Le client web n'est pas concerné : il garde l'image clé (une image perdue
-s'y voit à l'erreur de WebCodecs).
+Le client web répare par une image clé. Un navigateur peut décoder une image
+dont la référence manque sans rien signaler : il lit donc le numéro des
+images (HEVC, H.264), et redemande une image clé dès qu'il en manque une,
+puis chaque seconde jusqu'à ce qu'elle arrive (0112). Il continue de décoder
+en attendant : l'image est abîmée un instant, jamais figée.
 
 Une Station sans le correctif répond 404 à `/recover` : l'app demande alors
 une image clé, comme avant, et ne redemande plus `/recover` à cette Station.

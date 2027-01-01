@@ -42,6 +42,8 @@
 #         une erreur
 #   0106  moteur web (kywebplayer) : taille de l'image, lue dans l'en-tête du
 #         flux, donnée au décodeur du navigateur (Edge supposait 1280 × 720)
+#   0112  moteur web (kywebplayer) : une image perdue se voit à son numéro, et
+#         une image clé est redemandée
 #   0110  x264 : le débit gagné pendant une image ne dépasse pas sa mémoire
 #         (rangées figées, débit effondré sous 60 images par seconde)
 #   0015  moteur web (kyber-web) : position absolue tant que le pointeur n'est

@@ -96,8 +96,11 @@ decoder is never rebuilt for a repair, and a dropped picture is never shown.
 | Linux, Raspberry Pi | VA-API or V4L2 through FFmpeg (`apps/linux/src/device/video.rs`) |
 | LG TVs | NDL (`apps/webos/src/device/media.rs`) |
 
-The web client is not concerned: it keeps the keyframe (a lost picture shows
-there as a WebCodecs error).
+The web client repairs with a keyframe. A browser may decode a picture whose
+reference is missing without reporting anything: so it reads the pictures'
+numbers (HEVC, H.264), and asks for a keyframe as soon as one is missing,
+then every second until it arrives (0112). It goes on decoding meanwhile: the
+picture is damaged for a moment, never frozen.
 
 A Station without the patch answers 404 to `/recover`: the app then asks for
 a keyframe, as before, and no longer asks that Station for `/recover`. Its

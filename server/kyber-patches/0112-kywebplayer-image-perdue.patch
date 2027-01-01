@@ -1,0 +1,314 @@
+diff --git a/kywebplayer/src/video/decoder.rs b/kywebplayer/src/video/decoder.rs
+--- a/kywebplayer/src/video/decoder.rs
++++ b/kywebplayer/src/video/decoder.rs
+@@ -69,6 +69,8 @@
+     keyframe_since_reset: bool,
+     /// When a keyframe was last asked for, until the next keyframe.
+     keyframe_requested_at: Option<u64>,
++    /// KyberNow (0112): the frames lost on the way.
++    gap: super::gap::Gap,
+     /// Reception dates of the frames handed to the decoder, read back by the
+     /// output callback in the same order.
+     recv_dates: Rc<RefCell<VecDeque<i64>>>,
+@@ -128,6 +130,7 @@
+             recovering_since: None,
+             keyframe_since_reset: false,
+             keyframe_requested_at: None,
++            gap: Default::default(),
+             recv_dates: cbs.recv_dates,
+             kymux_codec,
+             force_software_decoding,
+@@ -215,6 +218,7 @@
+             self.pending_config = Some(data.clone());
+         }
+         self.waiting_keyframe = true;
++        self.gap.reset();
+         let now = Instant::now().raw_us();
+         self.recovering_since.get_or_insert(now);
+         self.keyframe_since_reset = false;
+@@ -321,6 +325,7 @@
+             self.pending_config = Some(data.clone());
+             self.config = Some((decoder_config, data));
+             self.waiting_keyframe = true;
++            self.gap.reset();
+             Ok(false)
+         } else {
+             let header = &packet.header;
+@@ -342,7 +347,6 @@
+                     return Ok(false);
+                 }
+                 self.waiting_keyframe = false;
+-                self.keyframe_requested_at = None;
+                 self.keyframe_since_reset = self.recovering_since.is_some();
+             } else if self.keyframe_since_reset {
+                 // The keyframe went through the decoder without a reset.
+@@ -352,6 +356,19 @@
+                 }
+             }
+ 
++            // KyberNow (0112): a frame is missing, and the browser may decode
++            // the next ones without an error, on a wrong reference. It goes
++            // on, and a keyframe is asked for until the picture is whole.
++            let hevc = self.kymux_codec == packet::CODEC_H265;
++            let mark = (hevc || self.kymux_codec == packet::CODEC_H264)
++                .then(|| packet.data.subarray(0, super::gap::PREFIX).to_vec())
++                .and_then(|start| super::gap::mark(&start, hevc));
++            if self.gap.damaged(mark, header.is_key, header.pts) {
++                self.request_keyframe(Instant::now().raw_us());
++            } else {
++                self.keyframe_requested_at = None;
++            }
++
+             let type_ = if header.is_key {
+                 web_sys::EncodedVideoChunkType::Key
+             } else {
+diff --git a/kywebplayer/src/video/gap.rs b/kywebplayer/src/video/gap.rs
+new file mode 100644
+--- /dev/null
++++ b/kywebplayer/src/video/gap.rs
+@@ -0,0 +1,234 @@
++// KyberNow (server/kyber-patches/0112): the frames lost on the way.
++//
++// Each HEVC or H.264 frame of a KyberNow Station carries its number, in an
++// SEI before its first slice (0060, docs/reprise-apres-perte.md). A browser
++// may decode a frame whose reference is missing without any error: the
++// picture then stays damaged until the next keyframe, which may never come.
++// A jump in the numbers tells the loss, and the decoder asks for a keyframe.
++// Nothing here stops the decoding: a damaged picture is better than a frozen
++// one. No number (AV1, an older Station): nothing changes.
++
++const UUID: &[u8; 16] = b"KyberNow:reprise";
++
++/// What is read of a frame: its mark comes before the first slice.
++pub(crate) const PREFIX: u32 = 512;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct Mark {
++    number: u32,
++    /// A repair: the frame depends on nothing newer than this pts.
++    bound: Option<u64>,
++}
++
++/// The mark of an AnnexB frame, or of its first bytes.
++pub(crate) fn mark(data: &[u8], hevc: bool) -> Option<Mark> {
++    let mut at = next_start(data, 0)?;
++    loop {
++        let first = *data.get(at)?;
++        let (slice, sei, header) = if hevc {
++            let kind = (first >> 1) & 0x3f;
++            (kind < 32, kind == 39, 2)
++        } else {
++            let kind = first & 0x1f;
++            ((1..=5).contains(&kind), kind == 6, 1)
++        };
++        if slice {
++            return None;
++        }
++        let next = next_start(data, at);
++        if sei {
++            let end = next.map_or(data.len(), |n| n - 3);
++            if let Some(mark) = data.get(at + header..end).and_then(|unit| sei_mark(&unescape(unit))) {
++                return Some(mark);
++            }
++        }
++        at = next?;
++    }
++}
++
++/// The first byte after the next start code.
++fn next_start(data: &[u8], from: usize) -> Option<usize> {
++    data.get(from..)?.windows(3).position(|w| w == [0, 0, 1]).map(|i| from + i + 3)
++}
++
++/// Without the emulation prevention bytes.
++fn unescape(unit: &[u8]) -> Vec<u8> {
++    let (mut out, mut zeros) = (Vec::with_capacity(unit.len()), 0);
++    for &b in unit {
++        if zeros >= 2 && b == 3 {
++            zeros = 0;
++            continue;
++        }
++        zeros = if b == 0 { zeros + 1 } else { 0 };
++        out.push(b);
++    }
++    out
++}
++
++fn sei_mark(rbsp: &[u8]) -> Option<Mark> {
++    let mut i = 0;
++    let number = |i: &mut usize| {
++        let mut n = 0usize;
++        loop {
++            let b = *rbsp.get(*i)?;
++            *i += 1;
++            n += b as usize;
++            if b != 0xff {
++                return Some(n);
++            }
++        }
++    };
++    while i < rbsp.len() && rbsp[i] != 0x80 {
++        let kind = number(&mut i)?;
++        let size = number(&mut i)?;
++        let payload = rbsp.get(i..i.checked_add(size)?)?;
++        if kind == 5 && size >= 20 && &payload[..16] == UUID {
++            return Some(Mark {
++                number: u32::from_be_bytes(payload[16..20].try_into().ok()?),
++                bound: payload.get(20..28).and_then(|b| b.try_into().ok()).map(u64::from_be_bytes),
++            });
++        }
++        i += size;
++    }
++    None
++}
++
++/// Follows the numbers of the frames handed to the decoder.
++#[derive(Debug, Default)]
++pub(crate) struct Gap {
++    /// The last frame handed: its number and pts.
++    last: Option<(u32, u64)>,
++    /// A frame is missing since: the pts of the last one before it.
++    intact: Option<u64>,
++}
++
++impl Gap {
++    /// A new configuration or decoder: a keyframe comes first.
++    pub(crate) fn reset(&mut self) {
++        *self = Self::default();
++    }
++
++    /// A frame goes to the decoder. Whether the picture is damaged, until a
++    /// keyframe or a frame that repairs it.
++    pub(crate) fn damaged(&mut self, mark: Option<Mark>, key: bool, pts: u64) -> bool {
++        if key {
++            self.reset();
++        }
++        let Some(mark) = mark else { return self.intact.is_some() };
++        if let Some((number, before)) = self.last
++            && !key
++        {
++            if mark.number != number.wrapping_add(1) {
++                self.intact.get_or_insert(before);
++            }
++            // The Station's own repair names only frames from before the loss.
++            if let (Some(bound), Some(intact)) = (mark.bound, self.intact)
++                && bound <= intact
++            {
++                self.intact = None;
++            }
++        }
++        self.last = Some((mark.number, pts));
++        self.intact.is_some()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// A frame as the Station sends it: its SEI, then a slice.
++    fn frame(hevc: bool, number: u32, bound: Option<u64>) -> Vec<u8> {
++        let mut payload = UUID.to_vec();
++        payload.extend(number.to_be_bytes());
++        payload.extend(bound.map(|b| b.to_be_bytes().to_vec()).unwrap_or_default());
++        let mut rbsp = vec![5, payload.len() as u8];
++        rbsp.extend(payload);
++        rbsp.push(0x80);
++        let mut out = if hevc { vec![0, 0, 0, 1, 39 << 1, 1] } else { vec![0, 0, 0, 1, 6] };
++        let mut zeros = 0;
++        for b in rbsp {
++            if zeros >= 2 && b <= 3 {
++                out.push(3);
++                zeros = 0;
++            }
++            zeros = if b == 0 { zeros + 1 } else { 0 };
++            out.push(b);
++        }
++        out.extend(if hevc { vec![0, 0, 1, 1 << 1, 1, 0xaa] } else { vec![0, 0, 1, 0x41, 0xaa] });
++        out
++    }
++
++    #[test]
++    fn the_mark_is_read_in_h264_and_hevc() {
++        for hevc in [false, true] {
++            for (number, bound) in [(0, None), (1, Some(0)), (258, None), (u32::MAX, Some(1 << 40))] {
++                let f = frame(hevc, number, bound);
++                assert_eq!(mark(&f, hevc), Some(Mark { number, bound }), "{hevc} {number}");
++                // Cut anywhere: no mark rather than a wrong one, never a panic.
++                for end in 0..f.len() {
++                    let cut = mark(&f[..end], hevc);
++                    assert!(cut.is_none() || cut.unwrap().number == number, "{hevc} {number} {end}");
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn no_mark_in_the_slice_nor_in_other_messages() {
++        let mut slice_first = vec![0, 0, 1, 0x41];
++        slice_first.extend(frame(false, 7, None));
++        assert_eq!(mark(&slice_first, false), None);
++        // Another message before it is skipped.
++        let mut other = vec![0, 0, 1, 6, 1, 2, 9, 9, 0x80];
++        other.extend(frame(false, 7, None));
++        assert_eq!(mark(&other, false).map(|m| m.number), Some(7));
++        for data in [&[][..], &[0, 0, 1], &[0, 0, 1, 6], &[0, 0, 1, 6, 0xff, 0xff], &[0, 0, 1, 6, 5, 200, 1]] {
++            assert_eq!(mark(data, false), None);
++        }
++    }
++
++    fn m(number: u32, bound: Option<u64>) -> Option<Mark> {
++        Some(Mark { number, bound })
++    }
++
++    #[test]
++    fn a_hole_damages_until_a_keyframe() {
++        let mut g = Gap::default();
++        assert!(!g.damaged(m(1, None), true, 10));
++        assert!(!g.damaged(m(2, None), false, 20));
++        assert!(g.damaged(m(4, None), false, 40), "3 is missing");
++        assert!(g.damaged(m(5, None), false, 50), "and nothing repaired it");
++        assert!(!g.damaged(m(6, None), true, 60), "the keyframe does");
++        assert!(!g.damaged(m(7, None), false, 70));
++        // Lost just before a keyframe: nothing to ask for.
++        assert!(!g.damaged(m(9, None), true, 90));
++    }
++
++    #[test]
++    fn the_stations_repair_counts_only_from_before_the_loss() {
++        let mut g = Gap::default();
++        g.damaged(m(1, None), true, 10);
++        g.damaged(m(2, None), false, 20);
++        assert!(!g.damaged(m(5, Some(20)), false, 50), "the repair comes right after the hole");
++        assert!(g.damaged(m(7, None), false, 70));
++        assert!(g.damaged(m(8, Some(70)), false, 80), "it names a frame from after the loss");
++        assert!(!g.damaged(m(9, Some(50)), false, 90));
++    }
++
++    #[test]
++    fn numbers_wrap_and_frames_without_one_change_nothing() {
++        let mut g = Gap::default();
++        g.damaged(m(u32::MAX, None), true, 10);
++        assert!(!g.damaged(m(0, None), false, 20));
++        let mut g = Gap::default();
++        for pts in 0..5 {
++            assert!(!g.damaged(None, pts == 0, pts));
++        }
++        // The first number seen is a start, not a hole.
++        assert!(!g.damaged(m(40, None), false, 6));
++        g.damaged(m(42, None), false, 7);
++        g.reset();
++        assert!(!g.damaged(m(90, None), false, 8));
++    }
++}
+diff --git a/kywebplayer/src/video/mod.rs b/kywebplayer/src/video/mod.rs
+--- a/kywebplayer/src/video/mod.rs
++++ b/kywebplayer/src/video/mod.rs
+@@ -22,6 +22,7 @@
+ 
+ mod cell_buf;
+ mod decoder;
++mod gap;
+ pub(super) mod player;
+ mod regulator;
+ mod renderer;
