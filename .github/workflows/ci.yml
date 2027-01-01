@@ -56,6 +56,9 @@ jobs:
       - name: Tests d'Admin
         working-directory: server/admin
         run: cargo test --locked
+      - name: Tests de la manette USB (Station Linux)
+        working-directory: server/gamepad-usb
+        run: cargo test --locked
       - name: Tests de l'installateur
         working-directory: server/installer
         run: cargo test --locked

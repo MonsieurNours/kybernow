@@ -82,7 +82,7 @@ Tout ce qui fait entrer quelqu'un d'autre sur votre ordinateur. Nom choisi le 26
 
 - **Essais** : la liste « Reste à essayer » de la page.
 - **Windows** : une vraie DualSense demande un pilote ; voie à choisir.
-- **Vibrations HD et haut-parleur** : le chemin est écrit jusqu'à la manette, dans les apps Mac, Windows et Linux ; il manque une manette virtuelle avec sa carte son sur chaque Station.
+- **Vibrations HD et haut-parleur** : le chemin est écrit jusqu'à la manette, dans les apps Mac, Windows et Linux ; la Station Linux a la manette virtuelle avec sa carte son (jamais essayée avec le vrai module du noyau, ni avec une manette) ; il manque celles de Mac et de Windows, et le bouton dans Admin.
 - **Navigateur** : WebHID dans Chrome et Edge.
 - **Réglage « Manette vue par les jeux »** dans chaque app, à la place de « Xbox 360 » et « Fidèle ».
 

@@ -18,7 +18,7 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 | Light bar | yes | yes | yes | yes |
 | Player lights, microphone button | yes | yes | no | yes |
 | Battery | yes | yes | yes | yes |
-| HD haptics, speaker | no | no | no | depends on the driver |
+| HD haptics, speaker | with the whole controller on | no | no | depends on the driver |
 
 | Device | Gyroscope | Touchpad | Adaptive triggers | Light bar | Battery |
 |---|---|---|---|---|---|
@@ -79,7 +79,7 @@ Nothing is sent without an announcement because a 0.13.5 Station stops on an unk
 
 ## The controller's sound
 
-Written and tried without a controller or a game (`kynput/src/dualsense_sound.rs`, patch `0113`; in the apps, `apps/core/src/playstation/dualsense.rs`). **No Station can send it yet.**
+Written and tried without a controller or a game (`kynput/src/dualsense_sound.rs`, patch `0113`; in the apps, `apps/core/src/playstation/dualsense.rs`). **Only the Linux Station can send it**, once the whole controller is turned on (below).
 
 The Station takes what a game plays on its DualSense's sound card (48 kHz, four channels), 10 ms at a time:
 
@@ -97,6 +97,26 @@ The Station takes what a game plays on its DualSense's sound card (48 kHz, four 
 - **“Rumble” off** in the Linux session menu: HD haptics stop too.
 
 **Not written**: sound over Bluetooth; a controller's sound card on iPad, Android or an LG TV; a volume setting.
+
+### Linux Station, the whole controller
+
+uhid only creates the controller, not its sound card. The kernel has a virtual USB controller, `vhci_hcd`, found in Debian, Ubuntu, Fedora and Arch: a whole DualSense plugs in there, its four interfaces included, and Linux uses its own drivers.
+
+**Written, tried against a fake kernel; never with the real module, nor in a game.**
+
+**Off by default.** Loading a kernel module takes administrator rights. `sudo /usr/lib/kybernow-station/bin/kybernow-station-gamepad on` loads it, now and at each start, and opens the helper's socket; `off` undoes everything; `state` says `on`, `off` or `missing`. From a window, the same command goes through `pkexec`, which shows the system's password prompt. The button in Admin is not written.
+
+**Without it** (never turned on, module missing, helper broken, immutable system): uhid, as before, without the sound. If the helper stops during a session, the controller comes back through uhid at once.
+
+**Who does what.**
+
+1. kynput, with the user's account, connects to `/run/kybernow-station/gamepad.sock` for each PlayStation controller (Linux patch `0114`, `dualsense_usb.rs`).
+2. systemd starts the root helper, `kyber-admin gamepad serve`. It checks that the account is the Station's, makes a pair of sockets and hands one end to the kernel.
+3. The kernel speaks USB/IP on that end; the helper answers as the controller would (`server/gamepad-usb`, no dependency). When the connection closes, the controller unplugs.
+
+**Security.** Nothing listens on the network: a pair of sockets and a local socket, and the helper has no network (`PrivateNetwork`). Plugging in any USB device would give a drive or a network card to a program without rights: the helper can only present a DualSense, and only takes 64-byte reports. A message too large or a USB request out of bounds closes the connection.
+
+**Sound card.** A WirePlumber rule (`60-kybernow-gamepad.conf`) keeps the four channels together and puts this card last, so that the computer's sound never goes there by itself. It only targets the virtual controller, not a real DualSense. **To check**: that both rules apply, and what Proton sees.
 
 ## Latency
 
@@ -146,6 +166,9 @@ Study of 29/12/2026, on documents only; **no driver was installed or tried**. Wi
 ViGEmBus stays in every case, and the “Xbox” choice goes back. No driver should be promised for online games: two games refuse to start with a similar driver, and anti-cheat vendors publish no rule.
 
 ## Still to try
+
+**The controller's sound, Linux Station**: in a virtual machine first (`kybernow-station-gamepad on`), without a controller: the four-channel card appears, the default output does not move, a sound played on channels 3 and 4 reaches the app. Then with a real DualSense plugged in over USB on a Mac, a PC or a Linux computer: fine haptics and speaker in a game that uses them, cable removed in the middle of a game, one hour in a row.
+
 
 With a real DualSense. Nothing was tried that way, Steam included. Start with the Linux or Mac Station, over USB then Bluetooth; then the Windows Station, with “DualSense” chosen (gyroscope, touchpad and light, without the triggers). Steps 1 to 5 show in Steam, “Test controller”.
 

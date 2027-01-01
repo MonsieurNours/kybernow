@@ -18,7 +18,7 @@ Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto
 | Lumière | oui | oui | oui | oui |
 | Voyants, touche du micro | oui | oui | non | oui |
 | Batterie | oui | oui | oui | oui |
-| Vibrations HD, haut-parleur | non | non | non | selon le pilote |
+| Vibrations HD, haut-parleur | manette complète allumée | non | non | selon le pilote |
 
 | Appareil | Gyroscope | Pavé tactile | Gâchettes adaptatives | Lumière | Batterie |
 |---|---|---|---|---|---|
@@ -79,7 +79,7 @@ Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bou
 
 ## Son de la manette
 
-Écrit et essayé sans manette ni jeu (`kynput/src/dualsense_sound.rs`, correctif `0113` ; côté app, `apps/core/src/playstation/dualsense.rs`). **Aucune Station n'a encore de quoi l'envoyer.**
+Écrit et essayé sans manette ni jeu (`kynput/src/dualsense_sound.rs`, correctif `0113` ; côté app, `apps/core/src/playstation/dualsense.rs`). **Seule la Station Linux a de quoi l'envoyer**, une fois la manette complète allumée (plus bas).
 
 La Station reçoit ce qu'un jeu joue sur la carte son de sa DualSense (48 kHz, quatre voies), par tranches de 10 ms :
 
@@ -97,6 +97,26 @@ La Station reçoit ce qu'un jeu joue sur la carte son de sa DualSense (48 kHz, q
 - **« Vibrations » coupées** dans le menu de session de Linux : les vibrations HD se taisent aussi.
 
 **Pas écrit** : le son par Bluetooth ; une carte son de manette sur iPad, Android ou téléviseur LG ; un réglage du volume.
+
+### Station Linux, la manette entière
+
+uhid ne crée que la manette, pas sa carte son. Le noyau a un contrôleur USB virtuel, `vhci_hcd`, présent dans Debian, Ubuntu, Fedora et Arch : une DualSense entière s'y branche, ses quatre interfaces comprises, et Linux prend ses propres pilotes.
+
+**Écrit, essayé contre un faux noyau ; jamais avec le vrai module, ni dans un jeu.**
+
+**Éteinte d'office.** Charger un module du noyau demande les droits d'administrateur. `sudo /usr/lib/kybernow-station/bin/kybernow-station-gamepad on` le charge, maintenant et aux démarrages suivants, et ouvre le socket de l'aide ; `off` rend tout ; `state` dit `on`, `off` ou `missing`. Depuis une fenêtre, la même commande passe par `pkexec`, qui montre la demande de mot de passe du système. Le bouton dans Admin n'est pas écrit.
+
+**Sans elle** (jamais allumée, module absent, aide en panne, système immuable) : uhid, comme avant, sans le son. Si l'aide s'arrête en pleine session, la manette renaît aussitôt par uhid.
+
+**Qui fait quoi.**
+
+1. kynput, avec le compte de l'utilisateur, se connecte à `/run/kybernow-station/gamepad.sock` pour chaque manette PlayStation (correctif Linux `0114`, `dualsense_usb.rs`).
+2. systemd lance l'aide root, `kyber-admin gamepad serve`. Elle vérifie que le compte est celui de la Station, crée une paire de sockets et en donne un bout au noyau.
+3. Le noyau parle USB/IP sur ce bout ; l'aide répond comme la manette (`server/gamepad-usb`, sans dépendance). La connexion fermée, la manette se débranche.
+
+**Sécurité.** Rien n'écoute sur le réseau : une paire de sockets et un socket local, et l'aide n'a pas de réseau (`PrivateNetwork`). Brancher n'importe quel périphérique USB donnerait une clé ou une carte réseau à un programme sans droits : l'aide ne sait présenter qu'une DualSense, et ne reçoit que des rapports de 64 octets. Un message trop grand ou une demande USB hors bornes ferme la connexion.
+
+**Carte son.** Une règle de WirePlumber (`60-kybernow-gamepad.conf`) garde les quatre voies ensemble et met cette carte en dernier, pour que le son de l'ordinateur n'y parte jamais de lui-même. Elle ne vise que le contrôleur virtuel, pas une vraie DualSense. **À vérifier** : que les deux règles prennent, et ce que Proton voit.
 
 ## Latence
 
@@ -146,6 +166,9 @@ Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le r
 ViGEmBus reste dans tous les cas, et le choix « Xbox » ramène en arrière. Aucun pilote ne doit être promis pour les jeux en ligne : deux jeux refusent de démarrer avec un pilote voisin, et les éditeurs d'anti-triche ne publient pas de règle.
 
 ## Reste à essayer
+
+**Son de la manette, Station Linux** : dans une machine virtuelle d'abord (`kybernow-station-gamepad on`), sans manette : la carte à quatre voies apparaît, la sortie par défaut ne bouge pas, un son joué sur les voies 3 et 4 arrive à l'app. Puis avec une vraie DualSense branchée en USB sur un Mac, un PC ou un Linux : vibrations fines et haut-parleur dans un jeu qui s'en sert, câble retiré en pleine partie, une heure de suite.
+
 
 Avec une vraie DualSense. Rien n'a été essayé ainsi, Steam compris. Commencer par la Station Linux ou Mac, en USB puis en Bluetooth ; ensuite la Station Windows, avec « DualSense » choisi (gyroscope, pavé et lumière, sans les gâchettes). Les gestes 1 à 5 se voient dans Steam, « Tester la manette ».
 
