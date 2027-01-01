@@ -118,7 +118,7 @@ extension ComputerDesk {
         case "def": return tvSize
         case "agrandir":
             guard shows(id) else { return nil }
-            return flip(id, upscale.on) { on in edit { $0.upscale = on } }
+            return flip(id, upscale.on, help: upscaleHeld) { on in edit { $0.upscale = on } }
         case "nettete":
             guard shows(id) else { return nil }
             let now = upscale.sharpness

@@ -14,11 +14,35 @@ const MIN_RATIO_DENSE: f64 = 1.5;
 const DENSE: u32 = 2000;
 
 /// Allumé pour cet ordinateur ? `choice` : ce que la personne a choisi
-/// elle-même. Sinon, selon le profil (`jeu`, `bureau`, `max`, `auto`) : allumé,
-/// sauf en Jeu, où le délai passe avant la netteté, et quand on ne le connaît
-/// pas. Sur batterie (`battery`), éteint : le délai et l'autonomie d'abord.
-pub fn on(choice: Option<bool>, profile: Option<&str>, battery: bool) -> bool {
-    choice.unwrap_or_else(|| !battery && matches!(profile, Some("bureau" | "max" | "auto")))
+/// elle-même, et qui gagne toujours. Sinon la valeur d'office du profil
+/// ([`by_default`]), sauf si quelque chose la retient ([`held`]).
+pub fn on(choice: Option<bool>, profile: Option<&str>, battery: bool, slow: bool) -> bool {
+    choice.unwrap_or_else(|| by_default(profile) && held(choice, profile, battery, slow).is_none())
+}
+
+/// Selon le profil (`jeu`, `bureau`, `max`, `auto`, ou `console`) : allumé, sauf
+/// en Jeu, où le délai passe avant la netteté, et quand on ne le connaît pas.
+fn by_default(profile: Option<&str>) -> bool {
+    matches!(profile, Some("bureau" | "max" | "auto" | "console"))
+}
+
+/// Ce qui éteint l'agrandissement alors que le profil l'allume et que la
+/// personne n'a rien choisi : les réglages le disent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Held {
+    /// Cet appareil n'a pas suivi, dans ce profil.
+    Slow,
+    /// Le délai et l'autonomie d'abord.
+    Battery,
+}
+
+/// `battery` : l'appareil est sur batterie ; `slow` : une coupure est retenue
+/// pour ce profil.
+pub fn held(choice: Option<bool>, profile: Option<&str>, battery: bool, slow: bool) -> Option<Held> {
+    if choice.is_some() || !by_default(profile) {
+        return None;
+    }
+    if slow { Some(Held::Slow) } else { battery.then_some(Held::Battery) }
 }
 
 /// De combien une image de `from` pixels grandit dans `to` ; ses proportions

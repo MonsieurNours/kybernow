@@ -575,7 +575,7 @@ export type Stats = {
   /** PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », le texte du cœur. */
   lowered?: string | null
   /** L'agrandissement de l'image : son aide, et s'il s'est coupé tout seul ; absent : la carte ne sait pas le faire. */
-  upscale?: { help: string; cut: boolean }
+  upscale?: { help: string; cut: boolean; on?: boolean }
   /**
    * « Débit visé » sous « Débit » (docs/link-ui.md « Statistiques ») : le débit demandé à l'ordinateur
    * (Mbit/s, niveau du trait sur la courbe), la ligne et son libellé, textes du cœur. Absent avant l'image
@@ -681,6 +681,8 @@ export type DisplaysInfo = { enabled: boolean; shown: Settings['displays']; coun
   /** L'agrandissement est allumé (le choix, sinon la valeur du profil), et pourquoi il ne servirait pas ici. */
   upscale?: boolean
   upscale_why?: string | null
+  /** Éteint sans que la personne l'ait choisi (batterie, coupure retenue) : le texte ; `cut` : il s'est coupé tout seul. */
+  upscale_held?: { help: string; cut: boolean } | null
 }
 
 /**

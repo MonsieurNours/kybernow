@@ -177,22 +177,45 @@ func checks() {
     UpscaleRule.memory = UserDefaults(suiteName: suite)!
     defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
     UpscaleRule.memory.removePersistentDomain(forName: suite)
-    func session(_ profile: String) -> UpscaleRule {
-        let r = UpscaleRule()
-        r.set(UpscaleSettings(sharpness: 0.4, profile: profile))
+    func settings(_ profile: String, choice: Bool?) -> UpscaleSettings? {
+        UpscaleRule.on(choice: choice, profile: profile, base: nil) ? UpscaleSettings(sharpness: 0.4, profile: profile, chosen: choice == true) : nil
+    }
+    func session(_ profile: String, choice: Bool? = nil) -> UpscaleRule {
+        let r = UpscaleRule(console: profile == "console")
+        r.set(settings(profile, choice: choice))
         return r
     }
     func drawn(_ r: UpscaleRule) -> Bool { if case .sharp = r.picture(screen: 0, source: (1920, 1080), shown: (3840, 2160)) { true } else { false } }
-    let lent = session("max")
-    check(drawn(lent), "allumé au départ")
-    for _ in 0..<270 { lent.drawn(ms: 14); usleep(16_000) }
-    check(!drawn(session("max")), "session suivante, même profil : coupé d'emblée")
-    check(drawn(session("bureau")), "un autre profil garde sa chance")
-    session("max").retry()
-    check(drawn(session("max")), "rallumé par la personne : oublié")
-    UpscaleRule.onBattery = true
+    func slow(_ r: UpscaleRule) { for _ in 0..<270 { r.drawn(ms: 14); usleep(16_000) } }
+    UpscaleRule.onBattery = { false }
+    defer { UpscaleRule.onBattery = { false } }
+
+    let chosen = session("max", choice: true)
+    var told = 0
+    chosen.onCut = { told += 1 }
+    slow(chosen)
+    check(!drawn(chosen) && told == 1 && !UpscaleRule.isCut("max"), "allumé à la main : coupé dans la session, dit, pas retenu")
+    check(drawn(session("max", choice: true)) && drawn(session("max")), "la session suivante a sa chance")
+    UpscaleRule.onBattery = { true }
     check(!UpscaleRule.on(choice: nil, profile: "bureau", base: nil) && UpscaleRule.on(choice: true, profile: "bureau", base: nil), "sur batterie : éteint, sauf choix")
-    UpscaleRule.onBattery = false
+    check(UpscaleRule.held(choice: nil, profile: "bureau", base: nil).map { !$0.cut && !$0.help.isEmpty } == true && UpscaleRule.held(choice: nil, profile: "jeu", base: nil) == nil, "sur batterie : les réglages disent pourquoi")
+    let tired = session("console")
+    check(drawn(tired), "une console ne regarde pas la batterie")
+    slow(tired)
+    check(!drawn(tired) && !UpscaleRule.isCut("console"), "coupé sur batterie : pas retenu")
+    UpscaleRule.onBattery = { false }
+    for profile in ["max", "console"] {
+        slow(session(profile))
+        check(UpscaleRule.isCut(profile) && !drawn(session(profile)) && UpscaleRule.held(choice: nil, profile: profile, base: nil)?.help == UpscaleRule.cutHelp, "\(profile), rien de choisi : retenu, et les réglages le disent")
+        check(drawn(session(profile, choice: true)), "\(profile) : un choix gagne toujours")
+    }
+    check(drawn(session("bureau")), "un autre profil garde sa chance")
+    UpscaleRule.forget("max")
+    check(drawn(session("max")) && UpscaleRule.isCut("console"), "allumé hors session : oublié, pour ce profil seul")
+    let again = session("console")
+    again.set(settings("console", choice: true))
+    again.retry()
+    check(drawn(again) && !UpscaleRule.isCut("console"), "allumé pendant la partie : oublié")
 
     print("Image gardée d'un tracé à l'autre")
     let up = Upscaler(device: device)!, other = buffer(page)

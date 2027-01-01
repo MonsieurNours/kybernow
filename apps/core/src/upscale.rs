@@ -16,7 +16,7 @@ use crate::follow::Size;
 use crate::i18n::{self, Lang};
 use crate::profile::Profile;
 
-pub use kybernow_rules::upscale::{DEFAULT_SHARPNESS, MIN_RATIO};
+pub use kybernow_rules::upscale::{self as rule, DEFAULT_SHARPNESS, Held, MIN_RATIO};
 /// À partir de là, la netteté choisie s'applique entière. Plus près de la
 /// taille de l'écran, les contours sont déjà francs : elle durcirait trop.
 const FULL_RATIO: f64 = 2.0;
@@ -43,16 +43,15 @@ const MIN_IMAGES: usize = 20;
 /// Images écartées après chaque préparation.
 const WARM_UP: u8 = 10;
 
-/// L'agrandissement est-il allumé pour cet ordinateur ? `choice` : ce que la
-/// personne a choisi elle-même, `None` tant qu'elle n'a rien touché. Sinon,
-/// allumé, sauf en profil Jeu : le délai passe avant la netteté (décision de
-/// l'auteur, 29/12/2026). `base` : le profil dont part un réglage
-/// « Personnalisé », qui en garde la valeur ; inconnu, dans le doute, on
-/// n'ajoute rien. Auto n'est pas Jeu. Sur batterie (`battery`), éteint tant que
-/// la personne n'a rien choisi ; rebranché, il revient. Une console n'a pas de profil : elle a son
-/// propre réglage (`PlaySettings::upscale`).
-pub fn on(choice: Option<bool>, profile: Option<Profile>, base: Option<Profile>, battery: bool) -> bool {
-    kybernow_rules::upscale::on(choice, profile.or(base).map(Profile::key), battery)
+/// Allumé pour cet ordinateur ? `base` : le profil dont part « Personnalisé ».
+/// La règle : `kybernow_rules::upscale::on`.
+pub fn on(choice: Option<bool>, profile: Option<Profile>, base: Option<Profile>, battery: bool, slow: bool) -> bool {
+    kybernow_rules::upscale::on(choice, profile.or(base).map(Profile::key), battery, slow)
+}
+
+/// Pourquoi il est éteint sans que la personne l'ait choisi, pour les réglages.
+pub fn held_text(lang: Lang, held: Held) -> String {
+    i18n::tr(lang, match held { Held::Slow => "upscale.slow", Held::Battery => "upscale.battery" }, &[])
 }
 
 /// Comment dessiner une image.
@@ -173,12 +172,6 @@ impl Upscale {
     pub fn retry(&mut self) {
         self.slow = None;
         self.watch = Watch::new();
-    }
-
-    /// L'appareil n'a pas suivi, lors d'une session d'avant : coupé d'emblée, sans
-    /// attendre de nouvelles secondes lentes, et sans le redire.
-    pub fn cut(&mut self) {
-        self.slow.get_or_insert(0.0);
     }
 
     /// Il s'est coupé tout seul, dans cette session ou une autre.
@@ -490,17 +483,6 @@ mod tests {
     }
 
     #[test]
-    fn coupe_lors_d_une_session_d_avant() {
-        let mut u = Upscale::new();
-        u.cut();
-        assert_eq!((u.picture(0, 0.0, HD, UHD), u.is_cut()), (Draw::Plain, true));
-        assert!(matches!(u.state(0), State::TooSlow { .. }));
-        u.retry();
-        assert!(matches!(u.picture(0, 1.0, HD, UHD), Draw::Sharp(_)) && !u.is_cut());
-        assert_eq!(play(&mut u, 1.0, 8.0, 60.0, 12.0), 1, "rallumé puis recoupé : il le dit");
-    }
-
-    #[test]
     fn la_puce_ne_sait_pas_faire() {
         let mut u = Upscale::new();
         u.unavailable();
@@ -513,20 +495,23 @@ mod tests {
     fn eteint_d_office_en_jeu_seulement() {
         use Profile::*;
         for (profile, expected) in [(Jeu, false), (Bureau, true), (Max, true), (Auto, true)] {
-            assert_eq!(on(None, Some(profile), None, false), expected, "{profile:?}");
+            assert_eq!(on(None, Some(profile), None, false, false), expected, "{profile:?}");
             // « Personnalisé, à partir de… » : comme le profil de départ.
-            assert_eq!(on(None, None, Some(profile), false), expected, "personnalisé depuis {profile:?}");
+            assert_eq!(on(None, None, Some(profile), false, false), expected, "personnalisé depuis {profile:?}");
             // Le choix de la personne passe avant, dans tous les profils.
-            assert!(on(Some(true), Some(profile), None, false) && !on(Some(false), Some(profile), None, false));
+            assert!(on(Some(true), Some(profile), None, false, false) && !on(Some(false), Some(profile), None, false, false));
         }
         // Un profil en place l'emporte sur un ancien point de départ.
-        assert!(on(None, Some(Bureau), Some(Jeu), false));
+        assert!(on(None, Some(Bureau), Some(Jeu), false, false));
         // Sur batterie : éteint tant que la personne n'a rien choisi.
         for profile in [Jeu, Bureau, Max, Auto] {
-            assert!(!on(None, Some(profile), None, true) && on(Some(true), Some(profile), None, true));
+            assert!(!on(None, Some(profile), None, true, false) && on(Some(true), Some(profile), None, true, false));
         }
         // Personnalisé d'avant la 0.90 : on ne sait pas d'où il vient, éteint.
-        assert!(!on(None, None, None, false) && on(Some(true), None, None, false));
+        // Une coupure retenue ne vaut que tant que rien n'est choisi.
+        assert!(!on(None, Some(Max), None, false, true) && on(Some(true), Some(Max), None, false, true));
+        assert_eq!(held_text(Lang::Fr, Held::Battery), "Éteint sur batterie. Vous pouvez l’allumer.");
+        assert!(!on(None, None, None, false, false) && on(Some(true), None, None, false, false));
     }
 
     /// Profil changé en pleine session : l'image déjà là change de dessin tout
@@ -534,15 +519,15 @@ mod tests {
     #[test]
     fn profil_change_en_session() {
         let mut u = Upscale::new();
-        u.set(on(None, Some(Profile::Jeu), None, false), 40);
+        u.set(on(None, Some(Profile::Jeu), None, false, false), 40);
         assert_eq!(u.picture(0, 0.0, HD, UHD), Draw::Plain);
-        u.set(on(None, Some(Profile::Bureau), None, false), 40);
+        u.set(on(None, Some(Profile::Bureau), None, false, false), 40);
         assert_eq!(u.picture(0, 5.0, HD, UHD), Draw::Sharp(0.4));
-        u.set(on(None, Some(Profile::Jeu), None, false), 40);
+        u.set(on(None, Some(Profile::Jeu), None, false, false), 40);
         assert_eq!(u.picture(0, 6.0, HD, UHD), Draw::Plain);
         // Allumé par la personne en Jeu, gardé d'un profil à l'autre.
         for profile in [Profile::Jeu, Profile::Max, Profile::Jeu] {
-            u.set(on(Some(true), Some(profile), None, false), 40);
+            u.set(on(Some(true), Some(profile), None, false, false), 40);
             assert_eq!(u.picture(0, 7.0, HD, UHD), Draw::Sharp(0.4));
         }
     }

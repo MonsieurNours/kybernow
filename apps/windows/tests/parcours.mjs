@@ -298,17 +298,26 @@ const essais = {
   'Agrandissement : sans choix, la valeur du profil ; un choix part avec les réglages ; coupé tout seul, il se voit éteint': async () => {
     await p.js(`window.garde = []; rep.save_settings = (a) => void garde.push(a.change); rep.displays_info = (a) => ({ plan: {}, upscale: a.settings.upscale ?? a.settings.profile !== 'jeu' }); window.salle = new essai.Room({ id: 'pc', settings: { profile: 'jeu' } }, null, 'alleger'); salle.read(); 0`)
     await pause(100)
-    assert.deepEqual(await p.js('salle.upscale'), { on: false, sharpness: 40 })
+    assert.deepEqual(await p.js('salle.upscale'), { on: false, sharpness: 40, held: null })
     await p.js(`salle.pick('bureau'); salle.read(); 0`)
     await pause(100)
     assert.equal(await p.js('salle.upscale.on'), true)
     await p.js(`salle.save({ upscale: false }); salle.save({ sharpness: 65 }); 0`)
     await pause(100)
-    assert.deepEqual(await p.js('[salle.upscale, ...garde.slice(-2)]'), [{ on: false, sharpness: 65 }, { upscale: false }, { sharpness: 65 }])
+    assert.deepEqual(await p.js('[salle.upscale, ...garde.slice(-2)]'), [{ on: false, sharpness: 65, held: null }, { upscale: false }, { sharpness: 65 }])
     const vu = (choix, mesures) => p.js(`essai.upscaleShown(${JSON.stringify({ upscale: choix })}, { upscale: true }, ${JSON.stringify(mesures)}, 'aide') ?? null`)
     assert.deepEqual(await vu(null, null), { on: true, sharpness: 40, help: 'aide', warn: false })
     assert.deepEqual(await vu(true, { upscale: { help: 'coupé', cut: true } }), { on: false, sharpness: 40, help: 'coupé', warn: true })
     assert.equal(await vu(true, {}), null, 'la carte ne sait pas : rien à montrer')
+    // Sur batterie, ou après une coupure retenue : éteint, et le texte le dit ; un choix gagne toujours.
+    assert.deepEqual(await vu(null, { upscale: { help: 'batterie', cut: false, on: false } }), { on: false, sharpness: 40, help: 'batterie', warn: false })
+    assert.deepEqual(await vu(true, { upscale: { help: 'de à', cut: false, on: true } }), { on: true, sharpness: 40, help: 'de à', warn: false })
+    await p.js(`rep.displays_info = (a) => ({ plan: {}, upscale: a.settings.upscale ?? false, upscale_held: a.settings.upscale == null ? { help: 'coupé', cut: true } : null }); window.salle = new essai.Room({ id: 'pc', settings: { profile: 'bureau' } }, null, 'alleger'); salle.read(); 0`)
+    await pause(100)
+    assert.deepEqual(await p.js('salle.upscale'), { on: false, sharpness: 40, held: 'coupé' })
+    await p.js(`salle.save({ upscale: true }); 0`)
+    await pause(100)
+    assert.deepEqual(await p.js('[salle.upscale, garde.at(-1)]'), [{ on: true, sharpness: 40, held: null }, { upscale: true }])
   },
   'Sons : rien de lu ni d’ouvert s’ils sont coupés, un seul à la fois, deux demandes en une': async () => {
     const vu = await p.js(`(async () => {

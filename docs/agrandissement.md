@@ -24,8 +24,8 @@ Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'
 
 - « Personnalisé, à partir de Jeu » reste éteint : changer le débit à la main n'allume rien. Sans profil de départ connu, éteint aussi : dans le doute, on n'ajoute rien.
 - Changer de profil en session applique la valeur d'office du nouveau profil. L'image est redessinée sur place, les lettres ne bougent pas.
-- **Sur batterie, éteint tant que la personne n'a rien choisi** : le délai et l'autonomie passent avant. Rebranché, il revient. Un choix fait par la personne ne bouge pas.
-- **Le choix de la personne passe avant**, dans tous les profils, dès qu'elle touche à l'interrupteur. Il est gardé pour cet ordinateur. Depuis le panneau de la session ou depuis Réglages, l'image en cours suit tout de suite.
+- **Sur batterie, éteint tant que la personne n'a rien choisi** : le délai et l'autonomie passent avant. Le réglage dit « Éteint sur batterie. Vous pouvez l'allumer. » Rebranché, il revient. Les consoles ne regardent pas la batterie.
+- **Le choix de la personne gagne toujours**, dans tous les profils, sur batterie et après une coupure, dès qu'elle touche à l'interrupteur. Il est gardé pour cet ordinateur. Depuis le panneau de la session ou depuis Réglages, l'image en cours suit tout de suite.
 - Un invité, un ami ou un spectateur n'a pas ce réglage : il suit le profil Jeu, donc éteint.
 - Une console n'a pas de profil. Elle garde son propre réglage, allumé d'office.
 
@@ -44,7 +44,7 @@ Le réglage reste visible et la personne peut l'allumer. Les consoles PlayStatio
 - **Coupé tout seul** quand la puce graphique passe plus de 60 % du temps à dessiner, ou plus de 8 ms par image en médiane, trois secondes de suite. Tous les écrans de la session comptent ensemble : la puce est la même.
 - **Pour une console, la limite suit la cadence** : 40 % du temps d'une image, donc 6,7 ms à 60 images par seconde, et jamais plus de 8 ms. On y joue, et l'agrandissement y est allumé d'office. Un M4 Max, à 5,4 ms au plus en 6K, reste en dessous.
 - **Une seconde de moins de 20 images ne juge pas l'appareil si la puce est peu occupée** : devant un bureau presque immobile, elle tourne au ralenti et chaque image lui coûte plus. Occupée plus de 60 % du temps, c'est elle qui retient les images : la seconde compte.
-- **Une coupure se retient pour cet appareil et ce profil** (les consoles comptent pour un profil) : la session suivante commence coupée, sans refaire les secondes lentes ni redire l'avis. Le rallumer soi-même l'oublie.
+- **Une coupure se retient pour cet appareil et ce profil, tant que la personne n'a rien choisi** (les consoles comptent pour un profil) : la session suivante commence éteinte, sans refaire les secondes lentes ni redire l'avis, et les réglages disent « Coupé tout seul : cet appareil n'allait pas assez vite. » Allumé par la personne, chaque session a sa chance : il peut se couper, avec son avis, sans que rien ne soit retenu. Passer l'interrupteur à « allumé » efface la coupure, session ouverte ou non. Une coupure arrivée sur batterie ne se retient pas.
 - **Jamais avec un rendu par le processeur** (WARP, llvmpipe) : il serait toujours trop lent.
 
 ## Comment, sur Mac, iPhone, iPad et Apple TV
@@ -105,10 +105,11 @@ Rust, un `Upscale` par session (`Upscale::console()` pour une console) :
 
 | Moment | Appel |
 |---|---|
-| Au début, et à chaque changement, profil compris | `set(upscale::on(choix, profil, base, sur_batterie), netteté)` ; `choix` vaut `None` tant que la personne n'a rien touché |
+| Au début, et à chaque changement, profil compris | `set(upscale::on(choix, profil, base, sur_batterie, coupure_retenue), netteté)` ; `choix` vaut `None` tant que la personne n'a rien touché |
 | Avant de dessiner chaque image | `picture(écran, maintenant, reçue, affichée)` : `Plain`, `Wait(secondes)` ou `Sharp(netteté)` |
 | Une image vient d'être agrandie | `drawn(maintenant, ms)`, sans la barre ni les panneaux : ne rien dire tant qu'ils sont ouverts ; vrai, une fois par session : montrer `State::cut_notice` |
-| Cet appareil n'avait pas suivi dans ce profil | `cut()` après `set` ; `is_cut()` dit quoi retenir. Windows et Linux : `kybernow_core::enlarge` s'en charge |
+| Il vient de se couper | `is_cut()` ; à retenir si rien n'est choisi et hors batterie. Windows et Linux : `enlarge::Cuts`, une liste pour toute l'app |
+| Pourquoi il est éteint sans choix, pour les réglages | `rule::held(…)` et `held_text` ; Apple : `UpscaleRule.held` |
 | La personne le rallume elle-même | `retry()`, jamais pour un changement de profil |
 | L'aide sous le réglage | `state(écran).text(langue, fenêtre)` |
 | La puce graphique ne sait pas faire | `unavailable()` |
