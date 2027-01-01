@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Button, Choice, Icon, Surface, Toggle } from '$cristal'
+  import { Button, Choice, Field, Icon, Surface, Toggle } from '$cristal'
   import { i18n, setLangChoice, t, type LangChoice } from '../lib/i18n/index.svelte'
   import type { Info } from './backend'
   import { deviceKind, isAppleDevice, isFirefox, isStandalone, isTouch, type Mode } from './device'
@@ -186,9 +186,9 @@
           <Choice label={t('web.settings.size')} options={(['match', 'max4k', 'custom'] as Size[]).map((value) => ({ value, label: t(`web.settings.sizes.${value}`) }))} value={size} onpick={(v) => pickSize(v as Size)} />
           {#if size === 'custom'}
             <div class="custom">
-              <label class="field"><span>{t('web.settings.width')}</span><input inputmode="numeric" value={prefs.custom?.width} onchange={(e) => resize(Number(e.currentTarget.value), prefs.custom!.height)} /></label>
-              <label class="field"><span>{t('web.settings.height')}</span><input inputmode="numeric" value={prefs.custom?.height} onchange={(e) => resize(prefs.custom!.width, Number(e.currentTarget.value))} /></label>
-              {#each [75, 50] as n (n)}<Button size="small" onclick={() => resize((own.width * n) / 100, (own.height * n) / 100)}>{t('web.settings.sizeShare', { n })}</Button>{/each}
+              <Field label={t('web.settings.width')} class="kn-code-text" inputmode="numeric" value={String(prefs.custom?.width ?? '')} onchange={(e) => (e.currentTarget.value = String(resize(Number(e.currentTarget.value), prefs.custom!.height).width))} />
+              <Field label={t('web.settings.height')} class="kn-code-text" inputmode="numeric" value={String(prefs.custom?.height ?? '')} onchange={(e) => (e.currentTarget.value = String(resize(prefs.custom!.width, Number(e.currentTarget.value)).height))} />
+              <div>{#each [75, 50] as n (n)}<Button size="small" onclick={() => resize((own.width * n) / 100, (own.height * n) / 100)}>{t('web.settings.sizeShare', { n })}</Button>{/each}</div>
             </div>
           {/if}
         </div>
