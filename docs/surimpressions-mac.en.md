@@ -9,7 +9,7 @@ On 29/12/2026, a 160 Hz 4K display froze during a session. The cause is not prov
 ## How
 
 1. The SwiftUI views stay in the window, inside an envelope (`PaintVeil`) that detaches their layers: macOS no longer receives them, whereas at opacity 0 it still would. Clicks, keyboard and VoiceOver go to them.
-2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) paints the view into a texture when it changes: one request, then two identical paintings in a row, and it stops.
+2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) paints the view into a texture when it changes: one request, then a quarter of a second with nothing new, and it stops; one last look half a second later.
 3. Notices, cards, the figures kept on screen and shortcuts are found by what shows in the view: any new surface goes into the picture by itself. The floating button and consoles take the same path.
 4. `VideoRenderer` places the texture pixel for pixel, with the video frame. The 45° front, its line of light and the mockups' blur (26 points) are computed in that pass.
 5. The computer's pointer, in game mode, is placed at its last known position with each picture. At the start of a session, the block's picture fades inside the video: its layer waits above until two pictures carry it, then leaves.

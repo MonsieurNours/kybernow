@@ -9,7 +9,7 @@ Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La caus
 ## Comment
 
 1. Les vues SwiftUI restent dans la fenêtre, dans une enveloppe (`PaintVeil`) qui détache leurs couches : macOS ne les reçoit plus, alors qu'à l'opacité 0 il les recevrait encore. Clics, clavier et VoiceOver s'adressent à elles.
-2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) peint la vue dans une texture quand elle change : une demande, puis deux peintures identiques de suite, et il s'arrête.
+2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) peint la vue dans une texture quand elle change : une demande, puis un quart de seconde sans rien de neuf, et il s'arrête ; un dernier regard une demi-seconde plus tard.
 3. Avis, cartes, chiffres gardés à l'écran et raccourcis se trouvent d'après ce qui se voit dans la vue : une surface nouvelle passe d'elle-même dans l'image. Le bouton flottant et les consoles prennent le même chemin.
 4. `VideoRenderer` pose la texture au pixel près, avec l'image de la vidéo. Le front à 45°, son trait de lumière et le flou des maquettes (26 points) sont calculés dans cette passe.
 5. Le pointeur de l'ordinateur, en mode jeu, est posé à sa dernière place connue avec chaque image. Au départ d'une session, l'image du bloc s'efface dans la vidéo : sa couche attend au-dessus, le temps que deux images la portent, puis s'en va.
