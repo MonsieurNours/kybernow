@@ -26,6 +26,9 @@ impl Rng {
 #[derive(Clone, Copy)]
 pub struct Net {
     pub rtt_ms: f64,
+    /// Le chemin passe à cet aller-retour (ms) à cet instant (s ; 0 : jamais).
+    pub longer_ms: f64,
+    pub longer_at_s: f64,
     pub loss: f64,
     pub burst_every_s: f64,
     pub burst_ms: f64,
@@ -64,6 +67,7 @@ impl Spell {
 
 pub struct Path {
     net: Net,
+    start: Instant,
     rng: Rng,
     line_free: Instant,
     burst: Spell,
@@ -75,7 +79,7 @@ impl Path {
         let mut rng = Rng::new(seed);
         let burst = Spell::new(start, net.burst_every_s, net.burst_ms, &mut rng);
         let stall = Spell::new(start, net.stall_every_s, net.stall_ms, &mut rng);
-        Self { net, rng, line_free: start, burst, stall }
+        Self { net, start, rng, line_free: start, burst, stall }
     }
 
     /// La place d'envoi du socket est pleine : jusqu'à quand.
@@ -110,6 +114,8 @@ impl Path {
         if self.rng.f() < self.net.loss {
             return None;
         }
-        Some(leaves + Duration::from_secs_f64(self.net.rtt_ms / 2000.0))
+        let changed = self.net.longer_at_s > 0.0 && (now - self.start).as_secs_f64() >= self.net.longer_at_s;
+        let rtt = if changed { self.net.longer_ms } else { self.net.rtt_ms };
+        Some(leaves + Duration::from_secs_f64(rtt / 2000.0))
     }
 }

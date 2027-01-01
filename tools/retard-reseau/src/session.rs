@@ -55,6 +55,8 @@ pub struct Plan {
     pub auto: bool,
     pub neighbour: bool,
     pub seconds: f64,
+    /// L'écran ne bouge presque pas pendant ce temps (s), puis bouge autant.
+    pub calm: f64,
     pub trace: bool,
 }
 
@@ -366,6 +368,8 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                         image += 1;
                         captures.insert(id, (now, needs));
                         let useful = (max - HEADER) / 8 * 8;
+                        let calm = plan.calm > 0.0 && (now - start).as_secs_f64() % (2.0 * plan.calm) < plan.calm;
+                        let weight = if calm && frame != Frame::Key { weight * 0.05 } else { weight };
                         let bytes = (bitrate / 8.0 / plan.fps * weight) as usize;
                         let k = bytes.div_ceil(useful).max(1);
                         let info = FrameInfo { endpoint: 2, seq, pts: id, is_key, needs };

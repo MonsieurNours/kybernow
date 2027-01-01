@@ -65,6 +65,8 @@ cargo run --release -- [clé=valeur…]
   marque=1                           0 : images sans numéro (AV1)
   auto=1                             débit automatique de l'app
   rtt=48 perte=0 (en %)              aller-retour (ms), pertes isolées
+  allonge=0 quand=20                 le chemin passe à cet aller-retour (ms) à cet instant (s)
+  calme=0                            l'écran ne bouge presque pas N secondes, puis bouge autant
   rafale=0 rafalems=15               une rafale de pertes toutes les N secondes
   trou=0 troums=150                  le réseau s'arrête toutes les N secondes, sans rien perdre
   goulot=0 tampon=100                ligne (Mbit/s), file du routeur (ms)
@@ -103,9 +105,12 @@ fn main() {
         auto: get("auto", 1.0) > 0.0,
         neighbour: get("voisin", 0.0) > 0.0,
         seconds: get("duree", 60.0),
+        calm: get("calme", 0.0),
         trace: get("trace", 0.0) > 0.0,
         net: network::Net {
             rtt_ms: get("rtt", 48.0),
+            longer_ms: get("allonge", 0.0),
+            longer_at_s: get("quand", if get("allonge", 0.0) > 0.0 { 20.0 } else { 0.0 }),
             loss: get("perte", 0.0) / 100.0,
             burst_every_s: get("rafale", 0.0),
             burst_ms: get("rafalems", 15.0),

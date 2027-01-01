@@ -42,23 +42,66 @@ net app ip route add default via 10.71.3.1
 net station tc qdisc add dev vers-r1 root tbf rate 4gbit burst 3000 limit 40mb
 
 # reseau <aller-retour ms> <pertes netem> <ligne Mbit/s, 0 : aucune>
+# L'aller-retour : « 14>130 » passe de 14 à 130 ms au milieu de l'essai.
+# La ligne : « 200!300 » s'arrête 300 ms toutes les 4 s, sans rien perdre.
 # La ligne : « 15 » garde 100 ms dans la box, « 15:3000 » trois secondes,
 # « 15@ » est l'ordinateur même (Wi-Fi) : la file y est la place d'envoi du
 # socket, que Linux plafonne (net.core.wmem_max) ; 8 Mio comme sous Windows :
 # sysctl net.core.wmem_max=8388608 le temps de l'essai.
 reseau() {
-    local ligne=$3 garde=100
+    local ligne=$3 garde=100 rtt=${1%%>*} arret=0
+    case $ligne in *!*) arret=${ligne#*!}; ligne=${ligne%%!*} ;; esac
     case $ligne in *:*) garde=${ligne#*:}; ligne=${ligne%%:*} ;; esac
     net station tc qdisc replace dev vers-r1 root tbf rate 4gbit burst 3000 limit 40mb
     case $ligne in *@) net station tc qdisc replace dev vers-r1 root tbf rate "${ligne%@}mbit" burst 4000 limit 40mb; ligne=0 ;; esac
     net r1 tc qdisc del dev vers-r2 root 2>/dev/null || true
     net r2 tc qdisc del dev vers-app root 2>/dev/null || true
     net app tc qdisc del dev vers-r2 root 2>/dev/null || true
-    local moitie; moitie=$(awk "BEGIN { print $1 / 2 }")
+    local moitie; moitie=$(awk "BEGIN { print $rtt / 2 }")
     # shellcheck disable=SC2086
-    [ "$1 $2" = "0 " ] || net r1 tc qdisc add dev vers-r2 root netem limit 100000 delay "${moitie}ms" $2
-    [ "$1" = 0 ] || net app tc qdisc add dev vers-r2 root netem limit 100000 delay "${moitie}ms"
+    [ "$rtt $2" = "0 " ] || net r1 tc qdisc add dev vers-r2 root netem limit 100000 delay "${moitie}ms" $2
+    [ "$rtt" = 0 ] || net app tc qdisc add dev vers-r2 root netem limit 100000 delay "${moitie}ms"
     [ "$ligne" = 0 ] || net r2 tc qdisc add dev vers-app root tbf rate "${ligne}mbit" burst 4000 latency "${garde}ms"
+    CHANGE=$1 ARRET=$arret LIGNE=$ligne
+}
+
+# Attend sans lancer de programme.
+attends() { read -r -t "$1" _ <> <(:) || true; }
+
+# Ce que le réseau fait pendant l'essai.
+pendant() {
+    if [[ $CHANGE == *">"* ]]; then
+        local m; m=$(awk "BEGIN { print ${CHANGE#*>} / 2 }")
+        attends $((DUREE / 2))
+        net r1 tc qdisc change dev vers-r2 root netem limit 100000 delay "${m}ms"
+        net app tc qdisc change dev vers-r2 root netem limit 100000 delay "${m}ms"
+    fi
+    [ "$ARRET" != 0 ] || return 0
+    while :; do
+        attends 4
+        net r2 tc qdisc change dev vers-app root tbf rate 1kbit burst 4000 limit 40mb
+        attends "$(awk "BEGIN { print $ARRET / 1000 }")"
+        net r2 tc qdisc change dev vers-app root tbf rate "${LIGNE}mbit" burst 4000 limit 40mb
+    done
+}
+
+# Témoin : la machine entière se fige parfois (machine virtuelle). Une ligne
+# après l'essai, si cela arrive ; à rejouer alors.
+temoin() {
+    python3 -c "
+import signal, sys, time
+gels = []
+def fin(*_):
+    if gels: print(f'       témoin : {len(gels)} gels de plus de 30 ms, {max(gels):.0f} ms au pire', flush=True)
+    sys.exit()
+signal.signal(signal.SIGTERM, fin)
+avant = time.monotonic()
+while True:
+    time.sleep(0.005)
+    t = time.monotonic()
+    if t - avant > 0.035: gels.append((t - avant) * 1000)
+    avant = t" &
+    TEMOIN=$!
 }
 
 # Un envoi de fichiers, de l'ordinateur vers la maison de l'app.
@@ -83,14 +126,19 @@ cas() { # nom, aller-retour, pertes, ligne, voisin, réglages de l'app…
         [ $garde = 1 ] || return 0
     fi
     echo "-- $nom : aller-retour $rtt ms, pertes « ${pertes:-aucune} », ligne $ligne Mbit/s ; $*"
-    reseau "$rtt" "$pertes" "$ligne"
     local v prog
     for v in avant après; do
+        reseau "$rtt" "$pertes" "$ligne"
         [ $v = avant ] && prog=$AVANT || prog=$APRES
         net station "$prog" station 10.71.1.1:7000 2>/dev/null &
         [ "$fichiers" = 0 ] || voisin 2>/dev/null
         sleep 1
+        temoin
+        pendant 2>/dev/null &
+        local change=$!
         net app timeout $((DUREE + 30)) "$prog" app 10.71.1.1:7000 nom=$v duree="$DUREE" "$@" || echo "$v    échec"
+        kill "$change" "$TEMOIN" 2>/dev/null || true
+        wait "$TEMOIN" 2>/dev/null || true
         for n in station app; do ip netns pids "$NS-$n" | xargs -r kill 2>/dev/null || true; done
         wait 2>/dev/null || true
     done
@@ -117,3 +165,8 @@ cas file-box       48 "" 15:3000 0
 cas file-ici       48 "" 15@ 0
 cas file-ici-5     48 "" 5@ 0
 cas file-ici-50    4  "" 50@ 0 mbit=80
+cas allonge-90     "14>90"  "" 0 0
+cas allonge-130    "14>130" "" 0 0
+cas allonge-180    "14>180" "" 0 0
+cas pause-200      4 "" '200!200' 0 mbit=40
+cas pause-300      4 "" '200!300' 0 mbit=40
