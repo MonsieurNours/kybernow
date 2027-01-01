@@ -129,6 +129,8 @@ pub(super) fn modal(s: &Session, v: &View, (m, mv): &(Modal, Move)) -> Html {
     let leave = super::barre::leave(s);
     let home = (tx("session.openElsewhere.backToHome"), "accueil", "");
     let part = (leave, "part", "");
+    // Reprendre du début n'est qu'à l'hôte : un invité ou un ami attend, ou s'en va.
+    let mine = matches!(m, Modal::Lost(_) | Modal::Elsewhere | Modal::Continued(_));
     let (title, text, more, a, b) = match m {
         Modal::Shortcuts => return wrap(v, m, mv, shortcuts(s, v), "ks-racc"),
         Modal::Lost(next) => (tx("session.connectionLost.theConnectionDropped").to_string(), tx("session.connectionLost.yourComputerKeepsRunningThe").to_string(), Some(html!("<p class=\"ks-essai\" role=\"status\">{}</p>", if *next > 0 { n("session.connectionLost.nextTryInS", next) } else { tx("session.connectionLost.reconnecting").into() })), part, (tx("session.connectionLost.tryAgain"), "reessayer", "")),
@@ -158,7 +160,7 @@ pub(super) fn modal(s: &Session, v: &View, (m, mv): &(Modal, Move)) -> Html {
             (tx("session.stillThere.areYouStillThere").into(), text, Some(more), if rec.is_some() { (tx("session.stillThere.stopRecording"), "stopAbsent", "") } else { (leave, "part", "absent") }, (tx("session.stillThere.stay"), "reste", ""))
         }
     };
-    let body = html!("<h2>{}</h2><p>{}</p>{}<div class=\"ks-pied\">{}{}</div>", title, text, more, btn(a.0, a.1, "", "", a.2), btn(b.0, b.1, "pr", "", b.2));
+    let body = html!("<h2>{}</h2><p>{}</p>{}<div class=\"ks-pied\">{}{}</div>", title, text, more, btn(a.0, a.1, "", "", a.2), when(!mine || s.host(), || btn(b.0, b.1, "pr", "", b.2)));
     wrap(v, m, mv, body, "")
 }
 

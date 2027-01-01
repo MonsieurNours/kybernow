@@ -691,6 +691,7 @@ fn select(app: &mut App, id: &str) {
 
 fn obey(app: &mut App, o: Order) -> Vec<Action> {
     match o {
+        Order::Leave => app.back(),
         // Un boîtier n'est pas une télé ; le reste a déjà eu ses ordres (`crystal_session`, `crystal_settings`, `crystal_pads`,
         // `crystal_ps`, `crystal_lend`).
         Order::Case { .. } | Order::Console(_) | Order::Lend(_) | Order::Session(_) | Order::Settings(_) | Order::Keys { .. } | Order::Pads(_) => Vec::new(),
@@ -1000,6 +1001,55 @@ pub(crate) mod tests {
         t.c.ui.event(Event::Choose("[data-id=ti-steam-1]".into()), &mut t.win, t.now);
         assert!(matches!(&t.run(32.0)[..], [Action::Connect { .. }]));
         assert_eq!(t.app.take_title("a").map(|t| t.name), Some("Valrouge".into()));
+    }
+
+    /// Refusé ou expiré après un ajout par adresse : le nouveau code part à la même adresse, avec l'empreinte vérifiée.
+    #[test]
+    fn un_nouveau_code_pour_une_adresse() {
+        use crate::app::PairEnd;
+        for end in [PairEnd::Refused, PairEnd::Expired] {
+            let mut t = Test::new();
+            t.app.activate(Target::AddCard);
+            t.app.add.step = crate::app::AddStep::Verify { address: "192.0.2.40".into(), port: 9443, fingerprint: "AB:CD".into() };
+            let ask = Action::PairAddress { address: "192.0.2.40".into(), port: 9443, fingerprint: "AB:CD".into() };
+            assert_eq!(t.app.activate(Target::VerifyOk), vec![ask.clone()]);
+            for _ in 0..2 {
+                t.run(900.0);
+                let code = t.app.add.code.clone();
+                t.app.pair_failed(end.clone());
+                t.run(900.0);
+                assert_eq!(t.choose("[data-v=a2]"), vec![Action::StopPairing, ask.clone()], "{end:?}");
+                assert!(t.app.add.code != code && t.app.add.name == "192.0.2.40");
+            }
+            // Les voisins ne reçoivent rien, même apparus pendant l'attente ; la page dit à qui le code est montré.
+            let near = |n: u8| crate::app::Found { name: format!("Voisin {n}"), address: format!("192.0.2.{n}"), port: 9443, fingerprint: None };
+            t.app.found = vec![near(51), near(40)];
+            assert!(t.app.to_ask().is_empty());
+            t.run(300.0);
+            assert!(t.text().contains("192.0.2.40"), "{}", t.text());
+            // Un autre ordinateur, choisi ensuite dans la liste, ne garde rien de cette adresse.
+            t.app.found = vec![crate::app::Found { name: "PC".into(), address: "192.0.2.41".into(), port: 9443, fingerprint: None }];
+            t.app.activate(Target::Found(0));
+            assert_eq!(t.app.add.verified, None);
+            t.app.found.push(near(51));
+            assert_eq!(t.app.to_ask().iter().map(|f| f.address.as_str()).collect::<Vec<_>>(), ["192.0.2.41"]);
+            t.app.add.asked.push(("PC".into(), "192.0.2.41".into()));
+            assert!(t.app.to_ask().is_empty(), "une seule fois");
+        }
+    }
+
+    /// Retour remonte à « Se connecter » ; de là, il quitte l'app. « Quitter » (EXIT) suit le même chemin.
+    #[test]
+    fn retour_remonte_puis_quitte() {
+        let mut t = Test::new();
+        t.run(900.0);
+        t.key(Key::Down);
+        t.run(300.0);
+        assert!(!t.has("[data-id=connect].vu"));
+        assert!(!t.key(Key::Escape).contains(&Action::Quit));
+        t.run(300.0);
+        assert!(t.has("[data-id=connect].vu"));
+        assert_eq!(t.key(Key::Escape), vec![Action::Quit]);
     }
 
     /// Un appareil invité voit les titres que l'ordinateur lui montre ; il ne les ouvre pas.

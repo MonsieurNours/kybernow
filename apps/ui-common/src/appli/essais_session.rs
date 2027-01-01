@@ -274,6 +274,18 @@ fn une_coupure_ferme_tout_et_le_retour_se_dit() {
     assert_eq!(t.asked(), [Command::Retry]);
 }
 
+/// Reprendre du début n'est qu'à l'hôte : un invité et un ami n'ont que la sortie, et elle a le foyer.
+#[test]
+fn une_coupure_chez_un_invite_n_a_que_la_sortie() {
+    for role in [Who::Guest(Default::default()), Who::Friend] {
+        let mut t = Try::new(Place::Tv, Session { role, ..session() });
+        t.update(|s| (s.link, s.question) = (Link::Lost, Some(Modal::Lost(0))));
+        t.wait(600.0);
+        assert!(t.win.find(".ks-modal [data-a=part]") != crate::cristal::NONE && t.win.find("[data-a=reessayer]") == crate::cristal::NONE);
+        assert_eq!(t.win.focused(), t.win.find(".ks-modal [data-a=part]"));
+    }
+}
+
 #[test]
 fn un_reseau_lent_se_dit_une_fois_et_s_allege() {
     let mut t = Try::new(Place::Desk, session());
