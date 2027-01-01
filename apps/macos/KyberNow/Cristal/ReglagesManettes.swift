@@ -59,6 +59,8 @@ struct PadsActions {
     var measure: (PadSticks.Side) -> Void = { _ in }
     var cancel: () -> Void = {}
     var set: (PadSticks.Side, Int) -> Void = { _, _ in }
+    /// « Remettre comme avant ».
+    var reset: (PadSticks.Side) -> Void = { _ in }
     var rumble: () -> Void = {}
     /// nil : celui qui est corrigé d'abord.
     var adjust: (PadSticks.Side?) -> Void = { _ in }
@@ -121,12 +123,13 @@ private enum PadSource {
     static func close() { GamepadBridge.shared.monitoring = false }
     static func refresh() async {}
     static func lines() -> [PadsShot.Line] {
-        GamepadBridge.shared.pads.map { p in .init(id: p.id, name: p.name, detail: p.battery.map { gm("controllers.battery", ["x": "\(Int(($0 * 100).rounded()))"]) } ?? "", sony: p.kind == .playstation, rumbles: p.rumbles) }
+        // Celle de l'écran a déjà sa zone, et n'a pas de stick qui s'use.
+        GamepadBridge.shared.pads.filter { $0.name != ScreenPadText.name }.map { p in .init(id: p.id, name: p.name, detail: p.battery.map { gm("controllers.battery", ["x": "\(Int(($0 * 100).rounded()))"]) } ?? "", sony: p.kind == .playstation, rumbles: p.rumbles) }
     }
     private static let names = ["a": "cross", "b": "circle", "x": "square", "y": "triangle", "back": "create", "guide": "ps", "start": "options", "leftStick": "l3", "rightStick": "r3", "leftShoulder": "l1", "rightShoulder": "r1",
-                                "dpadUp": "dpad_up", "dpadDown": "dpad_down", "dpadLeft": "dpad_left", "dpadRight": "dpad_right"]
+                                "dpadUp": "dpad_up", "dpadDown": "dpad_down", "dpadLeft": "dpad_left", "dpadRight": "dpad_right", "touchpad": "touchpad"]
     static func state(_ id: UInt32) -> Now? {
-        GamepadBridge.shared.live[id].map { s in .init(held: Set(s.pressed.compactMap { names[$0] }), raw: s.raw, l2: Double(s.leftTrigger), r2: Double(s.rightTrigger), lean: nil, heard: s.heard) }
+        GamepadBridge.shared.live[id].map { s in .init(held: Set(s.pressed.compactMap { names[$0] }), raw: s.raw, l2: Double(s.leftTrigger), r2: Double(s.rightTrigger), lean: s.tilt.map { CGSize(width: $0.x * 25, height: $0.y * -13) }, heard: s.heard) }
     }
     static func rumble(_ id: UInt32) { GamepadBridge.shared.testRumble(id) }
     #endif
@@ -143,8 +146,9 @@ private final class PadsLive: ObservableObject {
     #endif
     /// Un écran à la fois (téléphone).
     private var alone = false
-    /// La position d'avant le départ : elle ne vaut plus tant que le stick n'a pas bougé.
+    /// La position d'avant le départ : elle ne vaut plus tant que le stick n'a pas bougé. Un zéro exact n'est pas un mouvement : GameController le rend quand il ne sait pas.
     private var stale: PadSticks.Raw?
+    private static let rest = PadSticks.Raw(left: .zero, right: .zero)
     private var adjusting: PadSticks.Side?
     /// Mesure demandée avant la première position : elle partira avec elle.
     private var waiting: PadSticks.Side?
@@ -186,7 +190,7 @@ private final class PadsLive: ObservableObject {
 
     private func look() {
         guard let pad = shot.chosen, let now = PadSource.state(pad) else { return }
-        if let old = stale, old != now.raw { stale = nil }
+        if let old = stale, now.raw != old, now.raw != Self.rest { stale = nil }
         var s = shot
         s.heard = now.heard && stale == nil
         s.alone = PadSticks.isOnePad(pad)
@@ -255,8 +259,13 @@ private final class PadsLive: ObservableObject {
                         PadSticks.set(pad, s, v)
                         shot.grew = false
                         if s == .left { shot.left.zone = v } else { shot.right.zone = v }
-                        // À la barre, sur le Mac : ce stick est celui que l'on règle.
-                        if !alone { (shot.side, shot.step) = (s, v == 0 ? .list : .adjust) } else if v == 0, !shot.both { leave() }
+                        // À la barre, sur le Mac : ce stick est celui que l'on règle. À zéro, la page reste sous le doigt.
+                        if !alone { (shot.side, shot.step) = (s, v == 0 ? .list : .adjust) }
+                    },
+                    reset: { [weak self] s in
+                        guard let self else { return }
+                        actions.set(s, 0)
+                        if alone, !shot.both { leave() }
                     },
                     rumble: { [weak self] in if let pad = self?.shot.chosen { PadSource.rumble(pad) } },
                     adjust: { [weak self] s in
@@ -303,7 +312,6 @@ private struct RgPadsPage: View {
     let act: PadsActions
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
         if let line = shot.line {
@@ -325,7 +333,7 @@ private struct RgPadsPage: View {
         let scope = shot.scope
         return HStack(alignment: .center, spacing: 26 * u) {
             ConsolePad(live: shot, sony: line.sony).frame(width: 330 * u)
-                .rotationEffect(.degrees(reduce ? 0 : shot.lean?.width ?? 0)).rotation3DEffect(.degrees(reduce ? 0 : shot.lean?.height ?? 0), axis: (1, 0, 0))
+                .modifier(RgLean(lean: shot.lean))
             VStack(alignment: .leading, spacing: 5 * u) {
                 KNText(gm("stickFix.tryTheController"), .custom(19, weight: 620, width: 106), maxLines: 1).accessibilityAddTraits(.isHeader)
                 RgHelp(shot.lean == nil ? gm("controllers.pressTheButtonLightsUp") : gm("stickFix.pressTheButtonLightsUp"))
@@ -409,7 +417,7 @@ private struct RgPadsHand: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(spacing: 8 * u) { ForEach(Array(shot.lines.enumerated()), id: \.element.id) { i, l in RgPadTab(number: i + 1, line: l, on: l.id == shot.chosen, wide: true) { act.choose(l.id) } } }
                     .padding(.bottom, 18 * u)
-                ConsolePad(live: shot, sony: line.sony).frame(maxWidth: 420 * u).frame(maxWidth: .infinity)
+                ConsolePad(live: shot, sony: line.sony).frame(maxWidth: 420 * u).modifier(RgLean(lean: shot.lean)).frame(maxWidth: .infinity)
                 KNText(gm("controllers.pressTheButtonLightsUp") + (line.rumbles ? "" : " " + gm("controllers.thisControllerHasNoRumble") + "."), .custom(16), color: kn.textSecond, align: .center).frame(maxWidth: .infinity).padding(.top, 8 * u).padding(.bottom, 16 * u)
                 RgControls(spacing: 8) {
                     KNButton(gm("stickFix.adjustTheSticks")) { act.adjust(nil) }
@@ -433,16 +441,23 @@ private struct RgPadsHand: View {
         let words = waits ? (title: gm("stickFix.moveTheStickThenLet"), text: gm("stickFix.thisControllerHasntSentAnything")) : stick.words(side, heard: shot.heard, alone: true)
         // Couché, une manette accrochée : tout tient sans défiler. En points de l'écran : un grand texte ne couche pas un petit téléphone.
         let flat = high * u < 440
-        let dial = flat ? min(236, max(120, high - 76)) * u : min(236 * u, 260)
+        let dial = flat ? min(high * u < 340 ? 180 : 236, max(120, high - 76)) * u : min(236 * u, 260)
+        let other: PadSticks.Side = side == .left ? .right : .left
         let layout = flat ? AnyLayout(HStackLayout(alignment: .top, spacing: 28 * u)) : AnyLayout(VStackLayout(spacing: 30 * u))
         layout {
             RgStickDial(stick: stick, name: stick.name(side)).frame(width: dial, height: dial).padding(.top, (flat ? 0 : 26) * u)
             VStack(alignment: flat ? .leading : .center, spacing: 0) {
                 VStack(alignment: flat ? .leading : .center, spacing: (flat ? 6 : 12) * u) {
-                    KNText(words.title, .title(flat ? 24 : 27, leading: 1.1), wrap: .balance, align: flat ? .leading : .center).accessibilityAddTraits(.isHeader)
+                    HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
+                        KNText(words.title, .title(flat ? 24 : 27, leading: 1.1), wrap: .balance, align: flat ? .leading : .center).accessibilityAddTraits(.isHeader)
+                        if flat, shown == .adjust, shot.both, stick.card != .worn {
+                            Spacer(minLength: 0)
+                            KNButton(stick.name(other), kind: .bare, size: .small, tint: kn.accent) { act.adjust(other) }.fixedSize()
+                        }
+                    }
                     KNText(words.text, .custom(16.5, leading: 1.42), color: kn.textSecond, align: flat ? .leading : .center)
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: flat ? .contain : .combine)
                 buttons(side, stick, flat)
                 let foot = foot(line, stick)
                 if !foot.isEmpty { KNText(foot, .custom(14.5), color: kn.muted, align: flat ? .leading : .center).padding(.top, 10 * u) }
@@ -460,8 +475,8 @@ private struct RgPadsHand: View {
         return (shot.grew ? gm("stickFix.itSettledALittleFurther") + " " : "") + shot.scope
     }
 
-    private func big(_ title: String, _ kind: KNButton.Kind = .outline, flat: Bool, _ go: @escaping () -> Void) -> some View {
-        KNButton(title, kind: kind, height: flat ? 48 : 54, wide: true, tint: kind == .bare ? kn.accent : nil, action: go).padding(.top, (kind == .primary ? (flat ? 14 : 26) : flat ? 8 : 12) * u)
+    private func big(_ title: String, _ kind: KNButton.Kind = .outline, flat: Bool, beside: Bool = false, _ go: @escaping () -> Void) -> some View {
+        KNButton(title, kind: kind, height: flat ? 48 : 54, wide: true, tint: kind == .bare ? kn.accent : nil, action: go).padding(.top, (kind == .primary || beside ? (flat ? 8 : 26) : flat ? 8 : 12) * u)
     }
 
     @ViewBuilder private func buttons(_ side: PadSticks.Side, _ stick: PadsShot.Stick, _ flat: Bool) -> some View {
@@ -476,11 +491,24 @@ private struct RgPadsHand: View {
             big(gm("stickFix.done"), flat: flat) { act.cancel() }
         case .adjust:
             let other: PadSticks.Side = side == .left ? .right : .left
-            if shot.both { big(stick.name(other), .bare, flat: flat) { act.adjust(other) } }
-            RgCircleBar(zone: stick.zone, top: (flat ? 12 : 26) * u) { n in take { act.set(side, n) } }
-            big(gm("stickFix.done"), .primary, flat: flat) { act.cancel() }
-            if stick.zone > 0 { big(gm("stickFix.putItBackAsIt"), .bare, flat: flat) { act.set(side, 0) } } else { big(gm("stickFix.measureAnyway"), flat: flat) { act.measure(side) } }
+            if shot.both, !flat { big(stick.name(other), .bare, flat: flat) { act.adjust(other) } }
+            RgCircleBar(zone: stick.zone, top: (flat ? 6 : 26) * u) { n in take { act.set(side, n) } }
+            // Couché, les deux boutons sur une ligne : rien ne passe sous le bord.
+            let pair = flat ? AnyLayout(HStackLayout(spacing: 8 * u)) : AnyLayout(VStackLayout(spacing: 0))
+            pair {
+                big(gm("stickFix.done"), .primary, flat: flat) { act.cancel() }.frame(maxWidth: flat ? 120 * u : .infinity)
+                if stick.zone > 0 { big(gm("stickFix.putItBackAsIt"), .bare, flat: flat, beside: flat) { act.reset(side) } } else { big(gm("stickFix.measureAnyway"), flat: flat, beside: flat) { act.measure(side) } }
+            }
         }
+    }
+}
+
+/// Le dessin penche avec la manette.
+private struct RgLean: ViewModifier {
+    let lean: CGSize?
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    func body(content: Content) -> some View {
+        content.rotationEffect(.degrees(reduce ? 0 : lean?.width ?? 0)).rotation3DEffect(.degrees(reduce ? 0 : lean?.height ?? 0), axis: (1, 0, 0))
     }
 }
 
@@ -581,7 +609,7 @@ private struct RgStickCard: View {
         case .drifts: KNButton(gm("stickFix.fixThisStick"), kind: .primary, size: .small) { take { act.measure(side) } }
         case .plain where stick.zone > 0:
             KNButton(again, size: .small) { take { act.measure(side) } }
-            KNButton(gm("stickFix.putItBackAsIt"), kind: .bare, size: .small, tint: kn.accent) { take { act.set(side, 0) } }
+            KNButton(gm("stickFix.putItBackAsIt"), kind: .bare, size: .small, tint: kn.accent) { take { act.reset(side) } }
         case .plain: KNButton(gm("stickFix.measureAnyway"), size: .small) { take { act.measure(side) } }.disabled(!heard)
         }
     }
