@@ -9,7 +9,7 @@
   import { tx } from '$cristal/texts'
   import Thumb from '../cristal/Thumb.svelte'
   import { tintOf } from '../cristal/tints.svelte'
-  import { invoke, sameComputer, values, type Candidate, type Computer, type Found, type PsFound } from '../lib/api'
+  import { invoke, sameComputer, samePrint, values, type Candidate, type Computer, type Found, type PsFound } from '../lib/api'
   import { sounds } from '../lib/sounds'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
@@ -114,7 +114,7 @@
       if (c.state === 'old') {
         candidate = c.candidate
         go('check')
-        old = true
+        old = seen = true
         return
       }
       code = c.code
@@ -177,6 +177,21 @@
     if (!c) return void (error = f('address.nothingAnswersAtThisAddress'))
     candidate = c
     go('check')
+    seen = true
+  }
+
+  // ── L'empreinte : lue chez l'ordinateur, jamais seulement annoncée ────────
+  let seen = $state(false)
+  async function look() {
+    const said = candidate!
+    go('check')
+    seen = false
+    const c = await run(() => invoke<Candidate>('probe_address', { host: said.host, port: said.port }))
+    if (c === null) return
+    if (!c?.fingerprint) return void (error = f('address.nothingAnswersAtThisAddress'))
+    if (!samePrint(said.fingerprint, c.fingerprint)) return go('wrong')
+    candidate = { ...c, name: said.name ?? c.name }
+    seen = true
   }
 
   // ── Identifiant et mot de passe ───────────────────────────────────────────
@@ -184,6 +199,8 @@
   let password = $state('')
   let remember = $state(true)
   async function withPassword() {
+    // Gardé sans empreinte : elle se compare avant que le mot de passe parte.
+    if (!candidate?.fingerprint) return look()
     const id = await run(() => invoke<string>('add_computer', { candidate, user, password }))
     if (!id) return
     if (view === 'password') {
@@ -237,7 +254,7 @@
       {/snippet}
     </Stage>
   {:else if view === 'code'}
-    <Stage look={dark('journey', 0.35)} title={f('compareCode.compareThisCode')} lead={f('compareCode.aRequestIsShowingOn', { n: name })} onback={list} {error} actions={[error ? { label: f('compareCode.askForANewCode'), main: true, run: () => void askCode() } : { label: f('common.cancel'), run: list }, { label: f('compareCode.imNotAtTheComputer'), bare: true, run: () => go('check') }]}>
+    <Stage look={dark('journey', 0.35)} title={f('compareCode.compareThisCode')} lead={f('compareCode.aRequestIsShowingOn', { n: name })} onback={list} {error} actions={[error ? { label: f('compareCode.askForANewCode'), main: true, run: () => void askCode() } : { label: f('common.cancel'), run: list }, { label: f('compareCode.imNotAtTheComputer'), bare: true, run: () => void look() }]}>
       {#snippet body()}
         {#if !error}
           <div class="code"><small>{f('compareCode.thisDevicesCode')}</small><CodeTiles code={code ? `${code.slice(0, 3)} ${code.slice(3)}` : '      '} /></div>
@@ -261,12 +278,13 @@
       {/snippet}
     </Stage>
   {:else if view === 'check'}
-    <Stage look={dark('journey', 0.35)} title={f('checkComputer.isThisReally', { n: name })} lead={f('checkComputer.lookAtAdminOnThe')} onback={list} foot={f('checkComputer.adminCallsThemTheFingerprint')} actions={[{ label: f('checkComputer.theyMatch'), main: true, run: match }, { label: f('checkComputer.theyreDifferent'), run: () => go('wrong') }]}>
+    <Stage look={dark('journey', 0.35)} title={f('checkComputer.isThisReally', { n: name })} lead={f('checkComputer.lookAtAdminOnThe')} onback={list} foot={f('checkComputer.adminCallsThemTheFingerprint')} {error} actions={error ? [{ label: f('common.tryAgain'), main: true, run: () => void look() }, { label: f('common.cancel'), run: list }] : [{ label: f('checkComputer.theyMatch'), main: true, disabled: !seen, run: match }, { label: f('checkComputer.theyreDifferent'), disabled: !seen, run: () => go('wrong') }]}>
       {#snippet body()}
-        <div class="compare">
+        {#if !seen && !error}<Wait text={f('address.lookingForTheComputer')} />{/if}
+        {#if seen}<div class="compare">
           <div><small>{f('checkComputer.onThisDevice')}</small><Groups fingerprint={candidate?.fingerprint_short ?? candidate?.fingerprint ?? null} /><p class="hint">{t('add.compare_admin')}</p></div>
           <div aria-hidden="true"><small>{f('checkComputer.inAdmin')}</small><!-- Jamais ce que l'ordinateur a répondu : la comparaison se fait sur son écran. --><div class="admin"><span></span><p><i></i><i></i><i></i></p><Groups small fingerprint={null} /></div></div>
-        </div>
+        </div>{/if}
       {/snippet}
     </Stage>
   {:else if view === 'wrong'}

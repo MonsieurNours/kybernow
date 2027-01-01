@@ -6,4 +6,4 @@ import { i18n } from '../lib/i18n/index.svelte'
 type Params = Record<string, string | number>
 /** Un texte des écrans d'Admin : `a('home.title')`. */
 export const a = (key: string, params?: Params) => tx('admin', key, params)
-export const loadTexts = (lang = i18n.lang) => load(['admin'], lang)
+export const loadTexts = (lang = i18n.lang) => load(['admin', 'link'], lang)
