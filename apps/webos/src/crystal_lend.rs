@@ -130,6 +130,29 @@ fn borrowing(ui: &Ui, app: &App) -> Option<(View, Loan)> {
     (is("lend.refused") || is("lend.expired")).then(|| (if is("lend.refused") { View::Declined } else { View::Silent }, of_friend(app, b)))
 }
 
+/// L'ordinateur que l'hôte reprend, ou vient de reprendre ; avec ce qu'il reste au préavis.
+fn taking(app: &App, flow: &Flow) -> Option<(View, Loan, u64)> {
+    let (id, yours) = flow.taking.as_ref()?;
+    let h = app.store.host(id)?;
+    let v = app.live.get(id).and_then(|l| l.lend_view.as_ref());
+    let who = v.and_then(|v| v.borrower.as_ref()).map(|b| b.0.clone());
+    let l = Loan { friend: who.unwrap_or_else(|| tr("Votre ami", "Your friend").into()), ..of_host(app, h) };
+    // Une vue manquée ne dit pas que le prêt a fini.
+    if *yours || v.is_some_and(|v| !v.lent()) { return Some((View::Yours, l, 0)) }
+    Some((View::TakingBack, l, v.and_then(|v| v.notice).map_or(REQUEST, |n| n.1.saturating_sub(now_secs()))))
+}
+
+/// Il a des titres à montrer : l'accueil garde sa rangée.
+fn shelf(app: &App, flow: &Flow) -> bool {
+    flow.taking.as_ref().is_some_and(|(id, _)| app.shelves.get(id) == Some(&kybernow_ui::titles::Shown::Ready) && app.titles.get(id).is_some_and(|t| !t.is_empty()))
+}
+
+/// À l'accueil, au-dessus de ses titres : « On reprend dans 1:58 », puis « L'ordinateur est à vous ».
+pub fn said(app: &App, flow: &Flow) -> Option<(String, (String, String))> {
+    let (v, l, left) = taking(app, flow).filter(|_| shelf(app, flow))?;
+    Some((flow.taking.as_ref()?.0.clone(), kybernow_ui::vues::pret::words(v, &l, left as u32)))
+}
+
 /// Ce qui attend l'hôte, ordinateur par ordinateur : une demande d'abord, puis ce qu'il a lui-même ouvert.
 fn hosting(ui: &Ui, app: &App, flow: &mut Flow) -> Option<(View, Loan)> {
     fn view<'a>(app: &'a App, id: &str) -> Option<&'a LendHostView> {
@@ -152,14 +175,9 @@ fn hosting(ui: &Ui, app: &App, flow: &mut Flow) -> Option<(View, Loan)> {
         return Some((shown, l));
     }
     flow.asked = None;
-    if let Some((id, yours)) = flow.taking.clone() && let Some(h) = app.store.host(&id) {
-        let v = view(app, &id);
-        let who = v.and_then(|v| v.borrower.as_ref()).map(|b| b.0.clone());
-        let l = Loan { friend: who.unwrap_or_else(|| tr("Votre ami", "Your friend").into()), ..of_host(app, h) };
-        // Une vue manquée ne dit pas que le prêt a fini.
-        if yours || v.is_some_and(|v| !v.lent()) { return Some((View::Yours, l)) }
-        let left = v.and_then(|v| v.notice).map_or(REQUEST, |n| n.1.saturating_sub(now));
-        return Some((View::TakingBack, Loan { ends: ends(ui, left), busy: app.lend_home_busy, ..l }));
+    // Ses titres restent sous le message, à l'accueil (`said`).
+    if let Some((v, l, left)) = taking(app, flow) {
+        return (!shelf(app, flow)).then(|| (v, if v == View::TakingBack { Loan { ends: ends(ui, left), busy: app.lend_home_busy, ..l } } else { l }));
     }
     let id = flow.code.clone()?;
     let (h, v) = (app.store.host(&id)?, view(app, &id));
@@ -292,7 +310,9 @@ fn reread(app: &mut App, flow: &mut Flow) -> Vec<Action> {
     let id = id.clone();
     let Some(v) = app.live.get(&id).and_then(|l| l.lend_view.as_ref()) else { return Vec::new() };
     if !v.lent() { *yours = true }
-    if *yours && flow.yours.get_or_insert_with(Instant::now).elapsed().as_secs() >= 60 {
+    // Un autre ordinateur est choisi : le message est lu.
+    let left = *yours && app.store.selected.as_deref().is_some_and(|s| s != id.as_str());
+    if left || *yours && flow.yours.get_or_insert_with(Instant::now).elapsed().as_secs() >= 60 {
         (flow.taking, flow.yours) = (None, None);
         return Vec::new();
     }
@@ -616,7 +636,8 @@ mod tests {
             // Une autre empreinte que celle du lien arrête tout.
             t.app.friend_probed("192.0.2.40".into(), 9443, Some("CC:66".into()));
             t.run(100.0);
-            assert!(t.app.add.step == AddStep::Friend && t.app.friend.message.is_some() && !t.app.friend.busy);
+            assert!(t.app.add.differs && t.app.friend.password.is_empty() && t.app.activate(Target::VerifyOk).is_empty());
+            (t.app.add.step, t.app.add.differs) = (AddStep::Friend, false);
             // Injoignable, sans relais : rien à comparer, rien ne part.
             t.app.friend.fill("sam", "secret");
             assert_eq!(t.app.activate(Target::FriendGo), probe);
@@ -637,7 +658,16 @@ mod tests {
             t.run(900.0);
             assert!(view(&t) == Some(View::Invitation) && shown(&t.app));
             write(&mut t, "mdp", "ab12-cd34-ef56");
-            assert!(matches!(&t.choose("[data-a=invok]")[..], [Action::RedeemInvite { password, .. }] if password == "ab12-cd34-ef56"));
+            assert!(matches!(&t.choose("[data-a=invok]")[..], [Action::InviteLook { .. }]), "l'empreinte avant le mot de passe");
+            let typed = (t.app.invitation.clone(), t.app.add.step.clone());
+            // Une autre que celle attendue : rien ne part, le mot de passe s'oublie.
+            t.app.invitation_looked(t.app.invitation.attempt, crate::app::InviteSeen::Wrong);
+            assert!(t.app.add.differs && t.app.invitation.password.is_empty() && t.app.activate(Target::VerifyOk).is_empty());
+            (t.app.invitation, t.app.add.step, t.app.add.differs) = (typed.0, typed.1, false);
+            t.app.invitation_looked(t.app.invitation.attempt, crate::app::InviteSeen::Compare("AA:40".into()));
+            t.run(900.0);
+            assert!(t.text().contains("Demandez à la personne qui vous invite"), "{}", t.text());
+            assert!(matches!(&t.choose("[data-v=a8]")[..], [Action::RedeemInvite { password, compared, .. }] if password == "ab12-cd34-ef56" && compared == "AA:40"));
             let attempt = t.app.invitation.attempt;
             t.app.invitation_failed(attempt, core_text("invite.no_invite", &[]));
             t.run(100.0);
@@ -812,6 +842,51 @@ mod tests {
             assert!(t.choose("[data-a=compris]").is_empty());
             t.run(500.0);
             assert_eq!(view(&t), None);
+        }
+    }
+
+    /// Repris avec des titres à montrer : ils restent sous le message, ternis jusqu'au retour, puis s'ouvrent tout de suite.
+    #[test]
+    fn les_titres_restent_pendant_la_reprise() {
+        {
+            let mut t = host(lent(None));
+            let rows = ["Valrouge", "Montage"].iter().enumerate().map(|(i, n)| kybernow_ui::titles::TitleRow { id: i.to_string(), name: n.to_string(), ..Default::default() }).collect();
+            t.app.titles.insert("a".into(), rows);
+            t.app.shelves.insert("a".into(), kybernow_ui::titles::Shown::Ready);
+            t.run(900.0);
+            let tile = "[data-id=ti-1]";
+            t.choose("[data-id=connect]");
+            t.app.lend_home_reply("a", Ok(LendHostView { enabled: true, ..lent(Some(120)) }));
+            t.run(600.0);
+            assert!(view(&t).is_none() && t.text().contains("Sam sauvegarde") && t.text().contains(tx("link.titles.prete")), "{}", t.text());
+            assert!(t.choose(tile).is_empty(), "prêté, rien ne s'ouvre");
+            t.app.lend_home_reply("a", Ok(LendHostView { enabled: true, ..Default::default() }));
+            t.run(50.0);
+            assert!(t.text().contains("est à vous") && t.has(tile) && !t.text().contains(tx("link.titles.prete")), "{}", t.text());
+            assert!(matches!(&t.choose(tile)[..], [Action::Connect { host, .. }] if host == "a"));
+            assert!(t.app.take_title("a").is_some_and(|t| t.name == "Montage"));
+        }
+    }
+
+    /// Réveillé avec un titre choisi : le prêt se relit d'abord ; prêté entre-temps, rien ne le reprend.
+    #[test]
+    fn un_titre_relit_le_pret_apres_le_reveil() {
+        for taken in [false, true] {
+            let mut t = host(LendHostView::default());
+            let row = kybernow_ui::titles::TitleRow { id: "1".into(), name: "Montage".into(), ..Default::default() };
+            t.app.titles.insert("a".into(), vec![row]);
+            t.app.shelves.insert("a".into(), kybernow_ui::titles::Shown::Ready);
+            t.app.store.hosts[0].mac = Some("00:11:22:33:44:55".into());
+            t.app.live.get_mut("a").unwrap().online = crate::app::Online::Offline;
+            t.run(900.0);
+            t.choose("[data-id=ti-1]");
+            t.app.live.get_mut("a").unwrap().online = crate::app::Online::Online;
+            t.app.waking = None;
+            assert!(t.run(1200.0).contains(&Action::Reread("a".into())));
+            t.app.lend_reread("a", Ok(Some(LendHostView { enabled: true, ..if taken { lent(None) } else { LendHostView::default() } })));
+            let acts = t.run(600.0);
+            assert_eq!(acts.iter().any(|a| matches!(a, Action::Connect { .. })), !taken, "{acts:?}");
+            assert!(!acts.iter().any(|a| matches!(a, Action::LendHome { .. })));
         }
     }
 

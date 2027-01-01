@@ -297,6 +297,7 @@ pub fn look_away_json(console: &Console, memory: &str, app_version: &str) -> Str
 /// d'une version d'avant cet avis (0.11.2 ou plus ancienne), c'est donc une
 /// mise à jour et pas un premier lancement.
 pub use kybernow_rules::limits::STATION_NOTICE_BEFORE as BEFORE_NOTICE;
+pub use kybernow_rules::looks::FarLooks;
 
 /// Premier lancement après une mise à jour de l'app (pas le tout premier
 /// lancement : `last_launched` vide) : l'avis peut s'afficher.

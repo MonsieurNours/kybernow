@@ -133,6 +133,8 @@ pub struct Home {
     pub role: Role,
     /// Les titres se regardent seulement, et la phrase qui le dit.
     pub looks: Option<String>,
+    /// À la place du nom, et la phrase dessous : l'ordinateur revient d'un prêt.
+    pub said: Option<(String, String)>,
     /// Prêté : la rangée reste, ternie, sans « Tout voir ».
     pub lent: bool,
     /// Jeu, Bureau, Max, Auto ; `None` : personnalisé.
@@ -324,7 +326,7 @@ fn desk_titles(h: &Home) -> Option<Html> {
 /// En ligne ou non, et son système. Sans ordinateur, il n'y a rien à en dire.
 fn state_row(h: &Home, class: &str) -> Option<Html> {
     let c = &h.computer;
-    when(!c.id.is_empty(), || html!("<p class=\"{}\">{}<b>{}</b><span class=\"d2\">{}</span></p>", class, voyant(c.state.dot()), if h.role == Role::Host { c.state.text() } else { c.display.clone() }, c.os))
+    when(!c.id.is_empty(), || html!("<p class=\"{}\">{}<b>{}</b><span class=\"d2\">{}</span></p>", class, voyant(c.state.dot()), if h.said.is_some() { c.name.clone() } else if h.role == Role::Host { c.state.text() } else { c.display.clone() }, c.os))
 }
 
 pub fn desk(h: &Home) -> Html {
@@ -362,13 +364,14 @@ pub fn desk(h: &Home) -> Html {
     }).collect::<Vec<_>>();
     let lists: Vec<&str> = h.lists.iter().map(String::as_str).collect();
     html!(
-        "<div class=\"l-ui {}\" data-mode=\"accueil\">{}<div class=\"l-col {}\">{}<h1>{}</h1>{}<div class=\"l-act\">{}{}</div>{}{}</div>{}<div class=\"l-bas\">{}<div class=\"l-autres\">{}</div>{}{}</div><div class=\"l-haut\">{}{}{}<button class=\"bt nu\" data-a=\"menu\" aria-expanded=\"{}\">{}<span>{}</span></button></div></div>",
+        "<div class=\"l-ui {} {}\" data-mode=\"accueil\">{}<div class=\"l-col {}\">{}<h1>{}</h1>{}<div class=\"l-act\">{}{}</div>{}{}</div>{}<div class=\"l-bas\">{}<div class=\"l-autres\">{}</div>{}{}</div><div class=\"l-haut\">{}{}{}<button class=\"bt nu\" data-a=\"menu\" aria-expanded=\"{}\">{}<span>{}</span></button></div></div>",
         match (&h.shelf, h.plain) { (Shelf::Hidden, _) => "sans-ti", (_, true) => "m-ordi", _ => "" },
+        if h.said.is_some() { "dit" } else { "" },
         window_bar(),
         if h.fresh { "neuf" } else { "" },
         state_row(h, "l-etat"),
-        if nobody { tx("link.start.emptyHome.findYourComputers") } else { &c.name },
-        match said { Some(s) => s, None if nobody => html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour")), None if h.problem.is_some() => html!("{}", problem(h, false)), None if h.role == Role::Host => html!("<p class=\"d2\">{}</p>", c.display), None => html!("<p class=\"d2\">{}</p>", h.legend) },
+        if nobody { tx("link.start.emptyHome.findYourComputers") } else { h.said.as_ref().map_or(&c.name, |x| &x.0) },
+        match said { Some(s) => s, None if h.said.is_some() => html!("<p class=\"d2\">{}</p>", h.said.as_ref().map_or("", |x| &x.1)), None if nobody => html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour")), None if h.problem.is_some() => html!("{}", problem(h, false)), None if h.role == Role::Host => html!("<p class=\"d2\">{}</p>", c.display), None => html!("<p class=\"d2\">{}</p>", h.legend) },
         main,
         second,
         profile,
@@ -485,15 +488,16 @@ pub fn tv(h: &Home, hints: Html) -> Html {
     let slid = when(h.aside > 0.0 || h.dragged, || Html(format!(" style=\"translate:-{}px 0px{}\"", h.aside, if h.dragged { "" } else { ";transition:translate .32s var(--sortie)" })));
     let console = h.console.as_ref().map(|(name, state, pic)| item("ps5", html!("<span class=\"vg\">{}</span><b>{}</b><span>{}{}</span>", pic.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), name, voyant("veille"), state), "pc", f));
     html!(
-        "<div class=\"t-ui {}\"><div class=\"t-page {} {}\">{}<div class=\"t-col\">{}<h1>{}</h1>{}<div class=\"t-act\">{}{}</div>{}{}</div>{}{}</div>{}</div>",
+        "<div class=\"t-ui {} {}\"><div class=\"t-page {} {}\">{}<div class=\"t-col\">{}<h1>{}</h1>{}<div class=\"t-act\">{}{}</div>{}{}</div>{}{}</div>{}</div>",
         match (&h.shelf, h.plain) { (Shelf::Hidden, _) => "sans-ti", (_, true) => "m-tv", _ => "" },
+        if h.said.is_some() { "dit" } else { "" },
         if h.low { "bas" } else { "" },
         if silent { "muet" } else { "" },
         tv_top(f, h),
         state_row(h, "t-etat"),
-        if nobody { tx("link.start.emptyHome.findYourComputers") } else { &c.name },
+        if nobody { tx("link.start.emptyHome.findYourComputers") } else { h.said.as_ref().map_or(&c.name, |x| &x.0) },
         // Au bureau, cette ligne est toujours là ; à la télé, quand elle explique un état propre (un ordinateur emprunté).
-        if nobody { Some(html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour"))) } else { said.clone().or_else(|| problem(h, true)).or_else(|| (h.role == Role::Host && !c.display.is_empty() && matches!(c.state, State::Known(_) | State::Trouble(_))).then(|| html!("<p class=\"d2\">{}</p>", c.display))) },
+        if nobody { Some(html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour"))) } else { said.clone().or_else(|| h.said.as_ref().map(|x| html!("<p class=\"d2\">{}</p>", x.1))).or_else(|| problem(h, true)).or_else(|| (h.role == Role::Host && !c.display.is_empty() && matches!(c.state, State::Known(_) | State::Trouble(_))).then(|| html!("<p class=\"d2\">{}</p>", c.display))) },
         main,
         second,
         when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),

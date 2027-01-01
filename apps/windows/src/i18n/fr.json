@@ -31,7 +31,7 @@
     "unknown_quality": "qualité d'image inconnue",
     "lend_link": "Ce lien d'invitation est illisible.",
     "lend_password": "Entrez votre mot de passe pour emprunter.",
-    "lend_reopen": "Rouvrez le lien que {host} vous a envoyé : l'empreinte de son ordinateur se compare une fois.",
+    "lend_reopen": "Rouvrez le lien que {host} vous a envoyé : l'empreinte de son ordinateur se compare une fois.",
     "lend_changed": "Ce lien ne correspond plus à l'ordinateur de {host} que vous connaissez. Retirez-le, puis ajoutez-le de nouveau."
   },
   "notify": {
@@ -170,6 +170,8 @@
     "restarted": "La Station a redémarré.",
     "updated": "KyberNow Station {version} est en place.",
     "slow_back": "La Station tarde à revenir. Ouvrez Admin pour en savoir plus.",
+    "follow_refused": "La mise à jour est lancée, mais la Station ne répond plus à cet appareil. Vérifiez-la une fois rentré.",
+    "restart_refused": "Le redémarrage est lancé, mais la Station ne répond plus à cet appareil. Vérifiez-la une fois rentré.",
     "update_failed": "La mise à jour n'a pas abouti. Ouvrez Admin pour en savoir plus."
   },
   "share": {
