@@ -225,6 +225,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Boutons de manette enfoncés depuis l'ouverture d'un menu : le relâché des autres (le combo) est ignoré. */
     private val padDowns = mutableSetOf<Int>()
+    private val uiKeys = UiKeys()
     private var quitting = false
     private val wifi by lazy { LowLatencyWifi(this) }
     private val vsync by lazy { VsyncClock(app.form == fr.leslignesclaires.kybernow.core.FormFactor.TV) { screenDisplay } }
@@ -2100,13 +2101,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         val code = event.keyCode
+        uiKeys.pressed(event)
         // Une touche n'est pas un clic de souris (voir `share`).
         if (down) mouseClick = false
         // Avant l'image, après elle, sur une page d'échec : rien ne part à l'ordinateur, tout va à la page (les étapes, « Annuler »).
-        if (!stage.done && code !in SYSTEM_KEYS) {
-            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
-            return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
-        }
+        if (!stage.done && code !in SYSTEM_KEYS) return pageKey(event, uiKeys, ::quit) { super.dispatchKeyEvent(it) }
         // Volume, alimentation : au système.
         if (down && (ui.anythingModal() || pads.captured || !ui.keyboardMouseAllowed())) stay()
         if (code in SYSTEM_KEYS) {
@@ -2124,7 +2123,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 // Menu ouvert : la manette pilote l'app ; A valide, B ou Retour ferme.
                 // Le relâché d'un bouton enfoncé avant (L1 + R1 + Start + Select) ne compte pas,
                 // et les autres boutons sont avalés : Android en ferait OK ou Menu.
-                if (down) padDowns += code else if (!padDowns.remove(code)) return true
+                // Tenu depuis le jeu, il se répète : pas un appui.
+                if (down) { if (event.repeatCount > 0 && code !in padDowns) return true; padDowns += code } else if (!padDowns.remove(code)) return true
                 // L1 + R1 + Start + Select ferme comme elle a ouvert : le cœur ne voit plus les boutons.
                 if (down && host.settings.combo && MENU_COMBO.all { it in padDowns } && !reconnecting()) {
                     padDowns.clear()
@@ -2177,7 +2177,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (down && event.repeatCount == 0 && isKeyboard(event) && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed && !reconnecting()) {
             if (code == KeyEvent.KEYCODE_S && ui.statsOpen || code == KeyEvent.KEYCODE_M && (ui.menuOpen || ui.barOpen)) { if (tv) resume() else ui.barOpen = false; return true }
         }
-        if (ui.anythingModal() || reconnecting()) return super.dispatchKeyEvent(event)
+        if (ui.anythingModal() || reconnecting()) return !uiKeys.takes(event) || super.dispatchKeyEvent(event)
         // Clavier physique : scancode Linux → scancode Windows.
         if (isKeyboard(event)) {
             if (down && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {
