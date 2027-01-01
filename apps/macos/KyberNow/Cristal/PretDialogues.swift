@@ -546,13 +546,6 @@ private struct LendNear: View {
     }
 }
 
-/// Un lien donne une autre empreinte que celle qu'on connaît : on garde la nôtre.
-enum BorrowTrust {
-    static func changed(_ host: String) -> String {
-        String(localized: "Ce lien ne vient pas de l'ordinateur que vous connaissez chez \(host). Si \(host) a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau.")
-    }
-}
-
 /// « Ajouter PC du bureau » : le mot de passe donné avec le code d'une invitation.
 private struct LendRedeem: View {
     let app: AppModel

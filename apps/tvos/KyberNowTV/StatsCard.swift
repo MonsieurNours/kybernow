@@ -6,51 +6,6 @@
 import KyberKit
 import SwiftUI
 
-struct LastSessionCard: View {
-    let summary: LastSessionSummary?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .firstTextBaseline) {
-                Theme.eyebrow(StatsText.lastSession)
-                Spacer()
-                if let summary, !summary.when.isEmpty {
-                    Text(summary.when).font(Theme.sans(20)).foregroundStyle(Theme.muted)
-                }
-            }
-            if let summary {
-                if let median = summary.median {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text(verbatim: LinkFormat.decimal(median)).font(Theme.mono(64, .medium)).foregroundStyle(Theme.text)
-                        Text(verbatim: "ms \(StatsText.median)").font(Theme.mono(22)).foregroundStyle(Theme.muted)
-                    }
-                    FrameRule(median: median, p95: summary.p95)
-                        .padding(.vertical, 6)
-                    if let p95 = summary.p95 {
-                        Text(StatsText.under(p95)).font(Theme.sans(21)).foregroundStyle(Theme.text2)
-                    }
-                }
-                if !summary.transmitted.isEmpty {
-                    Text(verbatim: summary.transmitted).font(Theme.mono(19)).foregroundStyle(Theme.muted)
-                }
-                // « Chemin : Direct » ou « Chemin : Par le relais » (rien pour une session d'avant le relais).
-                if let path = summary.pathLine {
-                    Text(verbatim: path).font(Theme.mono(19)).foregroundStyle(Theme.muted)
-                }
-                Text(StatsText.help)
-                    .font(Theme.sans(18)).foregroundStyle(Theme.faint)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
-                Text(StatsText.none).font(Theme.sans(24)).foregroundStyle(Theme.text2)
-            }
-        }
-        .padding(.horizontal, 32).padding(.vertical, 28)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.white.opacity(0.05)))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
-    }
-}
-
 /// Règle de trame : la latence lue contre la durée d'une image (160, 120,
 /// 60 Hz), de 0 à 20 ms, plus si la mesure dépasse.
 struct FrameRule: View {

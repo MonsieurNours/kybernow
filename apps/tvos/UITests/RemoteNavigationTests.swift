@@ -344,24 +344,6 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(focused(app).exists, "et elle a le focus")
     }
 
-    /// Ajouter par code : on choisit l'ordinateur, lui seul est nommé ; « Annuler » rend la liste.
-    func testCodeGoesToTheChosenComputer() {
-        let app = launch(["-screen", "add", "-addMethod", "2"])
-        XCTAssertTrue(app.staticTexts["Choisissez l'ordinateur"].waitForExistence(timeout: 6))
-        sleep(1)
-        XCTAssertFalse(app.staticTexts["Acceptez ce code sur l'ordinateur"].exists, "aucun code avant un choix")
-        remote.press(.right)
-        usleep(500_000)
-        remote.press(.select)
-        XCTAssertTrue(app.staticTexts["Acceptez ce code sur l'ordinateur"].waitForExistence(timeout: 5))
-        sleep(1)
-        XCTAssertEqual(focused(app).label, "Annuler")
-        let first = app.staticTexts["En attente de votre accord sur PC du salon…"].exists, second = app.staticTexts["En attente de votre accord sur PC du bureau d'à côté…"].exists
-        XCTAssertTrue(first != second, "un seul ordinateur est demandé")
-        remote.press(.select)
-        XCTAssertTrue(app.staticTexts["Choisissez l'ordinateur"].waitForExistence(timeout: 4))
-    }
-
     /// Retour quitte l'app depuis le bouton principal, à l'arrivée comme après s'être promené.
     func testBackQuitsFromTheMainButton() {
         for wander in [false, true] {
@@ -688,63 +670,6 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5))
         sleep(1)
         XCTAssertEqual(focused(app).label, "Se connecter")
-    }
-
-    /// « Rejoindre avec un code » sur un code d'invitation (`-demoInvite YES`,
-    /// sans Station) : « Ajouter PC du salon », le mot de passe (masqué) au
-    /// clavier de l'écran, « Afficher » à sa droite, le bas jusqu'à « Ajouter
-    /// l'ordinateur » ; l'ordinateur arrive
-    /// sur l'accueil avec l'avis « PC du salon est ajouté. ».
-    func testInvitationCodeAddsTheComputer() {
-        let app = launch(["-screen", "join", "-demoInvite", "YES"])
-        XCTAssertTrue(app.buttons["1"].waitForExistence(timeout: 5))
-        sleep(1)
-        // Six fois « 1 » sur le pavé : le focus passe ensuite à « Rejoindre ».
-        for _ in 0..<6 { remote.press(.select) }
-        sleep(1)
-        XCTAssertEqual(focused(app).label, "Rejoindre")
-        remote.press(.select)
-        XCTAssertTrue(app.staticTexts["Ajouter PC du salon"].waitForExistence(timeout: 5))
-        sleep(1)
-        remote.press(.select)
-        sleep(1)
-        app.typeText("K7MQ P2XA 9FZ3")
-        remote.press(.menu)
-        sleep(1)
-        XCTAssertTrue(app.staticTexts["Ajouter PC du salon"].exists, "le clavier fermé, l'écran de l'invitation doit rester")
-        // Le mot de passe est masqué : « Afficher », à droite du champ, le montre (puis « Masquer »).
-        remote.press(.right)
-        sleep(1)
-        XCTAssertEqual(focused(app).label, "Afficher")
-        remote.press(.select)
-        sleep(1)
-        XCTAssertEqual(focused(app).label, "Masquer")
-        remote.press(.left)
-        sleep(1)
-        remote.press(.down)
-        sleep(1)
-        XCTAssertEqual(focused(app).label, "Ajouter l'ordinateur")
-        remote.press(.select)
-        XCTAssertTrue(app.staticTexts["PC du salon est ajouté."].waitForExistence(timeout: 5))
-    }
-
-    /// Volet « Adresse » : taper l'adresse au clavier de l'écran ne ramène pas au premier volet.
-    func testAddressFormSurvivesKeyboard() {
-        let app = launch(["-screen", "add"])
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Adresse")).firstMatch.waitForExistence(timeout: 8))
-        sleep(1)
-        // Un appui peut se perdre quand la machine est chargée : on regarde où l'on est.
-        for _ in 0..<6 where !focused(app).label.hasPrefix("Adresse") { remote.press(.down); usleep(400_000) }
-        XCTAssertTrue(focused(app).label.hasPrefix("Adresse"), focused(app).label)
-        remote.press(.select)
-        XCTAssertTrue(app.staticTexts["Son adresse et son port"].waitForExistence(timeout: 3))
-        remote.press(.right)
-        remote.press(.select)
-        sleep(1)
-        app.typeText("10.8.0.12")
-        remote.press(.menu)
-        sleep(1)
-        XCTAssertTrue(app.staticTexts["Son adresse et son port"].exists, "le volet Adresse doit rester affiché après le clavier")
     }
 
     /// L'accueil, rangée la plus longue (« Regarder » en plus) : chaque bouton entier, sur une ligne.

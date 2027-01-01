@@ -229,31 +229,6 @@ struct Toggle2: View {
     }
 }
 
-/// Glyphes d'aide en bas d'écran : ils suivent la dernière manette utilisée.
-struct GlyphHints: View {
-    @ObservedObject var pads = GamepadBridge.shared
-    var choose = String(localized: "Choisir")
-    var back = String(localized: "Retour")
-
-    var body: some View {
-        HStack(spacing: 30) {
-            hint(glyph: .choose, choose)
-            hint(glyph: .back, back)
-        }
-        .font(Theme.sans(19))
-        .foregroundStyle(Theme.muted)
-    }
-
-    private enum Role { case choose, back }
-
-    private func hint(glyph: Role, _ label: String) -> some View {
-        HStack(spacing: 10) {
-            Glyph(kind: PadGlyphKind(pads.lastKind), role: glyph == .choose ? .accept : .back)
-            Text(label)
-        }
-    }
-}
-
 enum PadGlyphKind {
     case remote, xbox, playstation
 

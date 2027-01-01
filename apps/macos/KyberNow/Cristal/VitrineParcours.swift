@@ -11,6 +11,7 @@ enum VitrineParcours {
     private static var salon: String { fr ? "PC du salon" : "Living room PC" }
     private static let print = "sha256:7f3a09c2e41b5d60b21d6e0790afc3487f3a09c2e41b5d60b21d6e0790afc348"
 
+    #if !os(tvOS)
     /// Rien d'ouvert par-dessus l'accueil.
     static func rest(_ app: AppModel) {
         Available.searching = true
@@ -30,6 +31,7 @@ enum VitrineParcours {
         store.stationTasks = [:]
         store.stationBannerFollow = []
     }
+    #endif
 
     /// Faux : cet écran n'est pas ici.
     static func pose(_ id: String, _ app: AppModel, _ d: VitrineData) -> Bool {
@@ -39,6 +41,8 @@ enum VitrineParcours {
         func share(_ code: String = "", _ e: ShareJoinError? = nil) {
             #if os(macOS)
             let m = ShareJoinModel { DisplayInfo.shareScreen(nil) }
+            #elseif os(tvOS)
+            let m = ShareJoinModel { ShareScreen(pixelWidth: 3840, pixelHeight: 2160, refresh: 60) }
             #else
             let m = ShareJoinModel { DeviceDisplay.shareScreen() }
             #endif

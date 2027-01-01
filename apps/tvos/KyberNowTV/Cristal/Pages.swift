@@ -18,6 +18,10 @@ struct TVColumn<Content: View>: View {
     /// Ce que visent les boutons, quand cela peut changer tout seul.
     var target = ""
     var back: (() -> Void)?
+    /// « Retour », en haut. Faux : la page dit déjà comment en sortir ; la touche marche quand même.
+    var hint = true
+    /// Un QR code à la place du bloc : son lien, et ce qu'il ouvre.
+    var card: (link: String, label: String)?
     let focus: FocusState<String?>.Binding
     @ViewBuilder let content: () -> Content
     @State private var tv = TVFocus()
@@ -28,10 +32,11 @@ struct TVColumn<Content: View>: View {
     var body: some View {
         let x: CGFloat = small ? 740 : 850
         ZStack(alignment: .topLeading) {
+            if let card { TVQRCard(link: card.link, label: card.label).padding(.leading, 180 * u).padding(.top, 280 * u) }
             VStack(alignment: .leading, spacing: 0, content: content)
                 .frame(width: 1920 - (x + 110) * u, height: 1080 - 120 * u, alignment: .leading)
                 .padding(.leading, x * u).padding(.top, 60 * u)
-            if back != nil {
+            if back != nil, hint {
                 HStack(spacing: 12 * u) {
                     TVKey(sign: .icon(.retour))
                     KNText(Ecran.link("start.common.back"), .body(26), color: kn.textSecond, maxLines: 1)
@@ -48,17 +53,34 @@ struct TVColumn<Content: View>: View {
         .onChange(of: first + target) { _, _ in tv.settles() }
         .onExitCommand(perform: back)
         .onAppear {
-            stage.pagePlace(layout.block(small ? .small : .journey), owner: owner)
+            stage.pagePlace(card != nil ? layout.away : layout.block(small ? .small : .journey), owner: owner)
             // Un appui parti de la page d'avant ne choisit rien ici.
             tv.settles()
             #if DEBUG
-            if TVVitrine.on { tv.shown = first }
+            if TVVitrine.on { tv.shown = TVVitrineState.focus ?? first }
             #endif
         }
         #if DEBUG
-        .onChange(of: first) { _, id in if TVVitrine.on { tv.shown = id } }
+        .onChange(of: first) { _, id in if TVVitrine.on { tv.shown = TVVitrineState.focus ?? id } }
         #endif
         .onDisappear { stage.pagePlace(nil, owner: owner) }
+    }
+}
+
+/// Une liste qui peut dépasser la page : elle défile avec le focus, à sa hauteur tant qu'elle tient.
+struct TVRoll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var tall: CGFloat?
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        ScrollView(.vertical) {
+            content().padding(10 * u)
+                .background { GeometryReader { g in Color.clear.onChange(of: g.size.height, initial: true) { _, h in tall = h } } }
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: tall)
+        .padding(-10 * u)
     }
 }
 
@@ -103,13 +125,14 @@ struct TVOption: View {
     let text: String
     var waiting = false
     var height: CGFloat = 112
+    var trailing = KN.Icon.suite
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         TVPress(id: id, focus: focus, action: action) { on in
-            let ink = on ? KN.color(0x05070A) : kn.text, soft = on ? KN.color(0x3E4B55) : kn.solid.muted, r = RoundedRectangle(cornerRadius: 18 * u, style: .circular)
+            let ink = on ? KN.color(0x05070A) : kn.text, soft = on ? KN.color(0x3E4B55) : kn.overPicture ? kn.muted : kn.solid.muted, r = RoundedRectangle(cornerRadius: 18 * u, style: .circular)
             HStack(spacing: 26 * u) {
                 KNIcon(icon, side: KNIcon.side(for: 32) * u, color: on ? KN.color(0x5340E6) : kn.accent)
                 VStack(alignment: .leading, spacing: 4 * u) {
@@ -120,12 +143,12 @@ struct TVOption: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                KNIcon(.suite, side: KNIcon.side(for: 22) * u, color: soft)
+                KNIcon(trailing, side: KNIcon.side(for: 22) * u, color: soft)
             }
             .padding(.leading, 28 * u).padding(.trailing, 32 * u)
             .frame(minHeight: height * u)
             .background { on ? r.fill(KN.color(0xE3EDF0)) : r.fill(kn.surface.opacity(0.62)) }
-            .overlay { if !on { r.strokeBorder(kn.solid.line, lineWidth: 1) } }
+            .overlay { if !on { r.strokeBorder(kn.overPicture ? kn.line : kn.solid.line, lineWidth: 1) } }
             .environment(\.knTextShadowOff, true)
         }
         .accessibilityLabel(Text(verbatim: title))
@@ -159,8 +182,9 @@ struct TVStagePage: View {
                 if journey { TVJourneySteps(steps: steps, layout: layout, stage: stage).transition(.opacity) }
                 else { TVSteps(steps: steps, titles: titles).transition(.opacity) }
             case let .problem(p): TVProblem(problem: p, layout: layout, stage: stage).transition(.opacity)
-            // L'emprunt a encore ses écrans d'avant (étape 4).
-            case .none, .ended, .lend, .farewell: Color.clear.allowsHitTesting(false)
+            case let .lend(f): TVLendPage(facts: f, layout: layout, stage: stage).transition(.opacity)
+            case let .farewell(f, picture): TVFarewell(facts: f, picture: picture, layout: layout, stage: stage).transition(.opacity)
+            case .none, .ended: Color.clear.allowsHitTesting(false)
             }
         }
         .animation(.linear(duration: 0.18), value: page.id)
@@ -271,12 +295,15 @@ struct TVProblem: View {
 struct TVActions: View {
     let actions: [HomeAction]
     let focus: FocusState<String?>.Binding
+    var top: CGFloat = 44
     @Environment(\.knUnit) private var u
     var body: some View {
         HStack(spacing: 18 * u) {
             ForEach(actions) { TVActionItem(item: $0, focus: focus) }
         }
-        .padding(.top, 44 * u)
+        .padding(.top, top * u)
+        // Sur toute la largeur : on y descend aussi d'un champ à droite.
+        .frame(maxWidth: .infinity, alignment: .leading)
         .focusSection()
     }
 }
