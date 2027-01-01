@@ -69,6 +69,10 @@ Par un VPN, choisissez « Ajouter un ordinateur », puis « Entrer une adr
 
 <!-- capture : deck.accueil | L'accueil sur le Steam Deck, avec la légende des boutons. -->
 
+## Vos jeux et vos apps
+
+Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic, ou A à la manette, ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour. Au clavier, Ctrl + K cherche un ordinateur, un jeu ou un réglage.
+
 ## À la manette
 
 Sur le Deck et au salon :

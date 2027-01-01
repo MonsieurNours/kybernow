@@ -140,7 +140,7 @@
       isOpen: () => deck.isOpen(),
       current: () => deck.current(),
       notify: (n, after) => deck.notify(n, after),
-      endNotice: () => deck.endNotice(),
+      endNotice: (only) => deck.endNotice(only),
       pad: (k) => deck.pad(k),
     }
     const stop = desk.start()

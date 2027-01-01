@@ -49,6 +49,9 @@ struct RecordingEvent {
 
 /// Garde l'état de la session et le dit à la barre et au menu de l'icône.
 fn publish(app: &AppHandle, events: &UiEvents, seen: Seen) {
+    if seen.state.active {
+        super::sounds::recording_began(app, &events.id);
+    }
     let view = seen.view();
     *events.recording.locked() = Some(seen);
     let _ = app.emit_to("bar", "recording-state", RecordingEvent { id: events.id.clone(), recording: view });
@@ -127,6 +130,7 @@ pub fn recording_clock(seconds: u64) -> String {
 pub fn session_record(app: AppHandle, id: String, record: bool) -> Result<Option<serde_json::Value>, String> {
     let console = host_console(&app, &id)?;
     let device = system::device_info().id;
+    super::sounds::recording_asked(&id, record);
     match console.recording(&device, record) {
         Ok(state) => {
             log::info!("[{id}] enregistrement {}", if record { "demandé" } else { "arrêté" });
@@ -140,6 +144,7 @@ pub fn session_record(app: AppHandle, id: String, record: bool) -> Result<Option
             Ok(view)
         }
         Err(e) => {
+            super::sounds::recording_asked(&id, false);
             let text = e.text(lang());
             log::warn!("[{id}] enregistrement refusé : {e:?}");
             Err(text)

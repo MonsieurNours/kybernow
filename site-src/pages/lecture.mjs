@@ -47,7 +47,7 @@ function vueReseau(l) {
   const n = TEXTES[l].article.network;
   return (nom, legende) => `<figure><div class="w-mini" aria-hidden="true"><div class="a-ch"><span><i class="pb spectre"></i></span><i class="tr"></i><span><img src="/assets/bloc/m-deux-spectre.webp" alt="" loading="lazy"></span><i class="tr"></i><span>${picto('phone')}</span></div><div class="w-mr2">${picto('route')}<span><b>${ech(n.away)}</b><small>${ech(n.awayHelp)}</small></span><i class="w-int"></i></div><div class="w-mr2">${picto('teams')}<span><b>${ech(n.relay)}</b><small><i class="voyant"></i> ${ech(n.joined)}</small></span><span class="mono">share.kybernow.app</span></div></div><figcaption>${legende}</figcaption></figure>`;
 }
-const sommaire = (titres) => `<ol>${titres.map(([a, t]) => `<li><a href="#${a}">${t}</a></li>`).join('')}</ol>`;
+const sommaire = (titres) => `<ol>${titres.map(([a, t, plus = '']) => `<li${plus}><a href="#${a}">${t}</a></li>`).join('')}</ol>`;
 
 export function guide(l, arts) {
   const t = TEXTES[l], g = t.guide, u = PAGES[l], premiers = ['apple-tv', 'hors-de-chez-vous', 'familles-et-equipes'];

@@ -1,6 +1,6 @@
 {
- "": "Zones qu'une app ne peut pas reproduire à l'identique. Chacune dit pourquoi ; sans raison, le banc la refuse. sel : sélecteur CSS, cherché dans la maquette ; rect : [x, y, largeur, hauteur] en points logiques ; langue : fr ou en, si l'écart n'existe que dans l'une.",
- "exclusions": [
+  "": "Zones qu'une app ne peut pas reproduire à l'identique. Chacune dit pourquoi ; sans raison, le banc la refuse. sel : sélecteur CSS, cherché dans la maquette ; rect : [x, y, largeur, hauteur] en points logiques ; langue : fr ou en, si l'écart n'existe que dans l'une.",
+  "exclusions": [
   {"apps": ["salon", "lg"], "ecrans": "tv.accueil.mac,tv.demande.refus", "rect": [60, 60, 640, 550], "raison": "bloc droit alors que « Se connecter » vient de reprendre le foyer : la maquette ne rejoue pas le mouvement ; tv.accueil, qui le tourne, fait foi"},
   {"apps": ["salon", "lg"], "ecrans": "ajouter.tele.f4", "rect": [836, 748, 280, 64], "raison": "« Envoyer le journal » : la maquette de la télé n'a pas ce bouton, que l'app garde ; il est sous les autres et ne décale rien"},
   {"apps": ["salon", "lg"], "ecrans": "tv.ami,tv.invite,tv.travail", "rect": [582, 206, 12, 92], "raison": "bord droit du cristal, photographié avant la fin de son mouvement : moins d'un demi-pixel"},
@@ -489,6 +489,7 @@
   {"apps": ["windows"], "ecrans": "computer.apps*", "theme": "clair", "rect": [312, 376, 48, 88], "raison": "bord adouci d'une jaquette de 30 points, sur fond clair"},
   {"apps": ["windows"], "ecrans": "computer.image*,computer.studio.image", "langue": "en", "sel": ".vitre", "raison": "le tableau montré en exemple garde ses mots français dans la maquette anglaise"},
   {"apps": ["windows"], "ecrans": "computer.pret.encours", "langue": "en", "rect": [580, 345, 700, 40], "raison": "« 6 PM » : l'heure à la façon de la langue ; la maquette garde « 18:00 »"},
+  {"apps": ["windows"], "ecrans": "link.compte,link.sans.compte", "rect": [988, 169, 258, 92], "raison": "« Gérer le compte » passe avant « Changer de compte » : changer et se déconnecter ne sont jamais en premier, la maquette est dans l’ordre d’avant"},
   {"apps": ["windows"], "ecrans": "link.palette*", "rect": [730, 690, 420, 100], "raison": "la console, trouvée par la recherche, est aussi sur l'accueil de l'app"},
   {"apps": ["appletv"], "ecrans": "tv.*,bienvenue.tele.*", "sel": ".t-it.rep>img, .t-it.rep .jq", "raison": "l'image de la grande tuile et sa petite jaquette : les mêmes, réduites par un autre filtre que celui de Chrome, 2 niveaux de clarté d'écart en moyenne et aucun décalage ; le cadre et les textes de la tuile se comparent"},
   {"apps": ["appletv"], "ecrans": "tv.connexion*", "sel": ".cx-lu", "raison": "lueur qui passe le long de la coupe : la maquette et l'app sont photographiées à un autre instant de la boucle"},
@@ -836,6 +837,15 @@
   {"apps": ["linux"], "ecrans": "link.ecran,link.ecran.gauche", "rect": [860, 336, 284, 26], "raison": "lissage d'une ligne d'aide en anglais : 7 % d'encre de différence"},
   {"apps": ["salon", "lg"], "ecrans": "tvset.commandes.manette.choix", "rect": [90, 88, 640, 112], "raison": "titre anglais sur deux lignes équilibrées : les deux coupures possibles ont la même largeur à deux points près, Chrome prend l'autre"},
   {"apps": ["linux"], "ecrans": "link.sans.connexion", "rect": [580, 262, 40, 150], "raison": "lumière qui passe en boucle dans la marque de l'étape : jamais au même endroit sur deux photos"},
-  {"apps": ["console-portable"], "ecrans": "deck.accueil", "rect": [294, 478, 124, 12], "raison": "feuillage de l'image : la maquette réduit une page de 1728 points à 1280 pixels, son détail tombe entre deux pixels ; l'app pose le sien au pixel"}
+  {"apps": ["console-portable"], "ecrans": "deck.accueil", "rect": [294, 478, 124, 12], "raison": "feuillage de l'image : la maquette réduit une page de 1728 points à 1280 pixels, son détail tombe entre deux pixels ; l'app pose le sien au pixel"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [0, 0, 240, 108], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [690, 0, 230, 108], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [0, 108, 920, 340], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [230, 0, 460, 14], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [0, 0, 240, 72], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [690, 0, 230, 72], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [0, 62, 920, 386], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [230, 0, 460, 14], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [230, 84, 470, 26], "langue": "en", "raison": "l’avis anglais tient sur moins de lignes : dessous, c’est la vidéo, dessinée hors de la page"}
  ]
 }

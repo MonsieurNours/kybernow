@@ -7,7 +7,7 @@ import { gzipSync } from 'node:zlib';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { FICHIERS, PAGES } from '../adresses.mjs';
+import { FICHIERS, PAGES, PRET } from '../adresses.mjs';
 
 const ICI = dirname(fileURLToPath(import.meta.url)), SOURCE = dirname(ICI), DEPOT = dirname(SOURCE), SITE = join(DEPOT, 'site');
 const liste = (d) => readdirSync(join(SITE, d)).flatMap((f) => { const p = d ? `${d}/${f}` : f; return statSync(join(SITE, p)).isDirectory() ? (p === 'updates' ? [] : liste(p)) : f.endsWith('.html') ? [p] : []; });
@@ -73,11 +73,12 @@ test('textes : mêmes clés, rien d’oublié, rien d’annoncé trop tôt, le t
   const cles = (o, p = '') => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => cles(v, `${p}.${k}`)) : [p]);
   assert.deepEqual(cles(fr), cles(en));
   // Pas encore prêts : site-src/a-venir/ garde leurs textes.
-  const tot = { fr: /connexion directe|écran en plus|second écran de votre ordinateur|envoyer (un|des) fichiers?|gâchettes adaptatives (?!.*(PS5|console|PlayStation))|undefined|\[object/i, en: /direct connection|extra display from your|send (a )?files?\b|undefined|\[object/i };
+  const tard = { fr: [!PRET.connexionDirecte && /connexion directe/i, !PRET.ecranEnPlus && /écran en plus|écran de plus/i].filter(Boolean), en: [!PRET.connexionDirecte && /direct connection/i, !PRET.ecranEnPlus && /one more display|as a display/i].filter(Boolean) };
+  const tot = { fr: /second écran de votre ordinateur|envoyer (un|des) fichiers?|gâchettes adaptatives (?!.*(PS5|console|PlayStation))|undefined|\[object/i, en: /extra display from your|send (a )?files?\b|undefined|\[object/i };
   const creux = { fr: /\b(fluide|fluidité|écosystème|révolutionnaire|ultime|en toute simplicité|sans compromis|sans effort)\b/i, en: /\b(seamless(ly)?|effortless(ly)?|next-gen|revolutionary|ecosystem)\b/i };
   for (const [f, s] of pages) {
     const l = s.match(/<html lang="(\w+)"/)[1], t = vu(s);
-    for (const r of [tot[l], creux[l]]) { const m = t.match(r); assert.ok(!m, `${f} : « ${m?.[0]} », ${m && t.slice(Math.max(0, m.index - 60), m.index + 60)}`); }
+    for (const r of [tot[l], creux[l], ...tard[l]]) { const m = t.match(r); assert.ok(!m, `${f} : « ${m?.[0]} », ${m && t.slice(Math.max(0, m.index - 60), m.index + 60)}`); }
     assert.doesNotMatch(t, /Station (pour |for )?Mac[^.]{0,40}(bêta|beta)/i, f);
     assert.doesNotMatch(t, /—/, `${f} : tiret cadratin`);
     if (l === 'fr' && !/^(app|404)/.test(f)) { const m = t.match(/\p{L} [;!?](?=\s)/u); assert.ok(!m, `${f} : espace simple avant « ${m?.[0]} »`); }

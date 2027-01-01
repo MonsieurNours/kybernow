@@ -2,6 +2,7 @@
 // (docs/relais-prive-et-sso.md). Les réglages et le parcours du compte s'en servent.
 import { untrack } from 'svelte'
 import { invoke, type AccessRequest, type RelayProbe } from './api'
+import { sounds } from './sounds'
 
 export class RelayCheck {
   typed = $state('')
@@ -40,6 +41,7 @@ export class RelayCheck {
     const until = Date.now() + 600_000
     let said = await invoke<AccessRequest>('account_request_access', { relay }).catch((e) => (here() && (this.accessError = String(e)), null))
     while (here() && said) {
+      if (this.access?.status === 'pending' && said.status !== 'pending') void sounds.play(said.status === 'accepted' ? 'key' : 'snag')
       this.access = said
       if (said.status !== 'pending' || Date.now() > until) break
       await new Promise((r) => setTimeout(r, 5000))
