@@ -1078,6 +1078,8 @@ pub(crate) mod essai {
         pub relay: String,
         pub station: String,
         pub admin_fp: String,
+        /// Le port du faux Admin, pour le joindre sans le relais.
+        pub admin_port: u16,
         /// La réponse de `GET /v1/codes/123456`.
         pub code: super::CodeLookup,
         _rt: tokio::runtime::Runtime,
@@ -1311,7 +1313,7 @@ pub(crate) mod essai {
                 });
             }
         });
-        Bench { relay: format!("127.0.0.1:{port}#{relay_fp}"), station, admin_fp, code, _rt: rt }
+        Bench { relay: format!("127.0.0.1:{port}#{relay_fp}"), station, admin_fp, admin_port, code, _rt: rt }
     }
 
     impl Bench {

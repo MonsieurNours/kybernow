@@ -460,6 +460,8 @@ final class Steps: @unchecked Sendable {
         let size = CGSize(width: 1512, height: 850), k: CGFloat = 2
         let lock = NSLock()
         nonisolated(unsafe) var shots: [MTLTexture] = [], frames = 0
+        // Un seul bloc photographié à la fois : celui d'avant peut encore se dessiner.
+        var previous: DiveScene?
         func open(_ look: CGImage?) -> (SessionController, ChromeHostingView, DiveScene, NSWindow) {
             let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
             s.share.demo = true; s.lend.demo = true
@@ -471,6 +473,8 @@ final class Steps: @unchecked Sendable {
             let away = { !NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
             if away() { w.orderFrontRegardless(); if !away() { w.orderOut(nil); expect(false, "la fenêtre d'essai est venue sur un écran") } }
             let (chrome, scene) = s.trialStage(in: box, picture: look, scale: k)
+            previous?.top.shot = nil
+            previous = scene
             scene.top.shot = { w, h in
                 lock.lock(); defer { lock.unlock() }
                 frames += 1
@@ -638,6 +642,106 @@ final class Steps: @unchecked Sendable {
         let told = gap(drawn, plain("emprunt", StageContent(page: .farewell(bye, picture), kind: .alone, tint: .spectre, overPicture: true)))
         expect(told.mean < 1.5 && told.far < 4000, String(format: "la fin d'un emprunt : comme SwiftUI la dessine (écart moyen %.2f niveaux, %d loin)", told.mean, told.far))
         withExtendedLifetime((s, w)) {}
+        // Les boutons, cliqués là où ils sont tracés, la vue détachée.
+        func click(_ w: NSWindow, _ host: NSView, _ p: CGPoint) async {
+            let at = host.convert(host.isFlipped ? p : CGPoint(x: p.x, y: size.height - p.y), to: nil)
+            for kind in [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0) { w.sendEvent(e) }
+                await wait(w, 0.15)
+            }
+        }
+        /// Le bouton au trait de la page (« Annuler », « Revenir à l'accueil »), d'après sa couche.
+        func outlined(_ host: NSView) -> CGRect? {
+            var found: CGRect?
+            func visit(_ l: CALayer, _ at: CGPoint) {
+                let f = l.frame.offsetBy(dx: at.x, dy: at.y)
+                if l.borderWidth > 0, f.width > 60, f.height > 30 { found = f }
+                (l.sublayers ?? []).forEach { visit($0, CGPoint(x: f.minX - l.bounds.minX, y: f.minY - l.bounds.minY)) }
+            }
+            (host.layer?.sublayers ?? []).forEach { visit($0, .zero) }
+            return found
+        }
+        (s, chrome, scene, w) = open(picture)
+        await wait(w, 0.8)
+        if let b = outlined(chrome) {
+            let traced = clear(s) && s.painter?.trialPieces.contains { $0.frame.contains(CGPoint(x: b.midX, y: b.midY)) } == true
+            await click(w, chrome, CGPoint(x: b.midX, y: b.midY))
+            await wait(w, 0.3)
+            expect(traced && !s.isLive, "« Annuler », pendant la connexion, arrête tout (\(s.phase))")
+        } else { expect(false, "« Annuler » introuvable") }
+        withExtendedLifetime((s, w)) {}
+        (s, chrome, scene, w) = open(picture)
+        var again = 0
+        s.trialRetry = { again += 1 }
+        await wait(w, 0.4)
+        s.trialFail("la Station ne répond pas")
+        await wait(w, 1.4)
+        if let b = outlined(chrome) {
+            await click(w, chrome, CGPoint(x: b.minX - 60, y: b.midY))
+            await wait(w, 0.3)
+            expect(clear(s) && again == 1, "« Réessayer », sur un échec : un départ et un seul (\(again))")
+            await click(w, chrome, CGPoint(x: b.midX, y: b.midY))
+            await wait(w, 0.3)
+            expect(s.phase == .ended, "« Revenir à l'accueil » ferme la session (\(s.phase))")
+        } else { expect(false, "les boutons de l'échec introuvables") }
+        withExtendedLifetime((s, w)) {}
+
+        // L'écran n'affiche plus rien pendant la connexion : le bloc s'arrête et le dit, comme la vidéo.
+        (s, chrome, scene, w) = open(picture)
+        // Ses images à lui : un bloc d'avant peut encore se dessiner.
+        nonisolated(unsafe) var own = 0
+        let shot = scene.top.shot
+        scene.top.shot = { own += 1; return shot?($0, $1) }
+        await wait(w, 0.6)
+        var alerts = 0
+        let answer = scene.onStuck
+        scene.onStuck = { alerts += 1 }
+        scene.watch.trialBlind = true
+        let blind = CACurrentMediaTime()
+        while alerts == 0, CACurrentMediaTime() - blind < 8 { await wait(w, 0.05) }
+        let after = CACurrentMediaTime() - blind, stopped = own
+        await wait(w, 0.6)
+        expect(alerts == 1 && own - stopped < 3, String(format: "rien d'affiché : dit après %.1f s, et plus d'image envoyée (%d)", after, own - stopped))
+        scene.watch.trialBlind = false
+        // Ici la fenêtre n'est pas en plein écran : l'app répond de reprendre.
+        answer?()
+        await wait(w, 0.6)
+        expect(own - stopped > 10 && s.isLive, "pas en plein écran : le bloc reprend, la connexion continue (\(own - stopped) images)")
+        withExtendedLifetime((s, w)) {}
+
+        // Sortie du plein écran par cette garde : la page le dit, avec de quoi y revenir, et « Annuler » n'a pas bougé.
+        let cancel = outlined(chrome)
+        s.trialLeft()
+        await wait(w, 0.8)
+        let both = stray(s, chrome)
+        expect(both >= 0 && both < 1500 && clear(s) && outlined(chrome).map { $0.minX > (cancel?.maxX ?? 9999) && $0.minY == cancel?.minY } == true, "la page dit la sortie, « Plein écran » à côté d'« Annuler » (\(both) octets)")
+        save("9-sortie")
+
+        // Une reprise : le nouveau flux est branché, sans image encore. Ce qui est tracé doit continuer de bouger.
+        if let old = VideoRenderer(), let new = VideoRenderer() {
+            let surface = MetalSurface(frame: CGRect(x: 0, y: 0, width: 640, height: 360)), canvas = OverlayCanvas()
+            func piece() -> OverlayPiece { OverlayPiece(sheet: canvas.sheet(64, 64)!, frame: CGRect(x: 10, y: 10, width: 32, height: 32)) }
+            func frame() -> DecodedFrame { DecodedFrame(buffer: video(), pts: 0, received: mach_absolute_time(), decoded: mach_absolute_time()) }
+            func settle(_ t: Double = 0.4) async { try? await Task.sleep(for: .seconds(t)) }
+            surface.show(old)
+            old.submit(frame())
+            await settle()
+            surface.overlays = [piece()]
+            await settle()
+            let first = old.drawnAt
+            surface.show(new)
+            await settle()
+            surface.overlays = [piece()]
+            await settle()
+            expect(max(old.drawnAt, new.drawnAt) > first + 0.3, "flux repris, sans image encore : la capsule se redessine")
+            new.submit(frame())
+            await settle()
+            let there = new.drawnAt, late = old.drawnAt
+            surface.overlays = [piece()]
+            await settle()
+            expect(there > first && new.drawnAt > there && old.drawnAt == late, "sa première image arrivée, le nouveau rendu mène seul")
+            surface.show(nil)
+        }
         // Aucune image gardée : le bloc seul.
         (s, chrome, scene, w) = open(nil)
         await wait(w, 1)

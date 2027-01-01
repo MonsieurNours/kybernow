@@ -9,7 +9,7 @@
 use kybernow_core::console::Mode;
 use kybernow_core::profile::Capabilities;
 use kybernow_core::screens::DeviceScreen;
-use kybernow_core::share::{self, DecoderCaps, ShareAuto, ShareAvailability, ShareGuest, ShareImage, ShareQuality, ShareRole, ShareState, ShareTarget, ShareVia, ShareWatch, WatchScreen};
+use kybernow_core::share::{self, DecoderCaps, JoinTarget, ShareAuto, ShareAvailability, ShareGuest, ShareImage, ShareQuality, ShareRole, ShareState, ShareVia, ShareWatch, WatchScreen};
 use serde::Serialize;
 
 /// Une Station vue sur le réseau ou déjà ajoutée à l'app : son adresse, le
@@ -21,27 +21,15 @@ pub struct Known {
     pub fingerprint: Option<String>,
 }
 
-/// Les Stations à qui envoyer le code d'un partage : celles annoncées sur le
-/// réseau d'abord (comme pour l'appairage), puis celles des ordinateurs de
-/// l'app (une adresse de VPN, par exemple), sans doublon (même adresse et
-/// même port : l'empreinte qu'on connaît est gardée) et jamais ce PC (une
-/// session d'invité sur le PC qui partage montrerait son propre écran).
-pub fn targets(discovered: impl IntoIterator<Item = Known>, saved: impl IntoIterator<Item = Known>, is_this_pc: impl Fn(&str) -> bool) -> Vec<ShareTarget> {
-    let mut out: Vec<ShareTarget> = Vec::new();
-    for k in discovered.into_iter().chain(saved) {
-        if is_this_pc(&k.host) {
-            continue;
-        }
-        match out.iter_mut().find(|t| t.host.eq_ignore_ascii_case(&k.host) && t.port == k.port) {
-            Some(t) => {
-                if t.fingerprint.is_none() {
-                    t.fingerprint = k.fingerprint;
-                }
-            }
-            None => out.push(ShareTarget { host: k.host, port: k.port, fingerprint: k.fingerprint }),
-        }
-    }
-    out
+/// Les Stations parmi lesquelles le cœur cherche celle d'un code
+/// (`share::join_anywhere`) : celles annoncées sur le réseau, puis les
+/// ordinateurs de l'app avec leur empreinte gardée (une adresse de VPN, par
+/// exemple), jamais ce PC (une session d'invité sur le PC qui partage
+/// montrerait son propre écran).
+pub fn targets(discovered: impl IntoIterator<Item = Known>, saved: impl IntoIterator<Item = Known>, is_this_pc: impl Fn(&str) -> bool) -> Vec<JoinTarget> {
+    let announced = discovered.into_iter().map(|k| JoinTarget::announced(k.host, k.port));
+    let known = saved.into_iter().map(|k| JoinTarget::known(k.host, k.port, k.fingerprint));
+    announced.chain(known).filter(|t| !is_this_pc(&t.station.host)).collect()
 }
 
 /// Longueur au plus d'un prénom (en caractères).
@@ -413,32 +401,25 @@ mod tests {
     }
 
     #[test]
-    fn stations_a_essayer() {
+    fn stations_d_un_code() {
         let seen = vec![known("192.168.1.100", 9443, None), known("192.168.1.77", 31544, Some("sha256:aa"))];
         let saved = vec![
-            // La même Station : l'empreinte connue est gardée, pas de doublon.
+            // Annoncée aussi : l'app garde son empreinte à elle.
             known("192.168.1.100", 9443, Some("sha256:bb")),
             // Une adresse que le réseau n'annonce pas (VPN).
             known("100.64.0.9", 9443, Some("sha256:cc")),
             // Ce PC : jamais.
             known("127.0.0.1", 9443, None),
         ];
-        let t = targets(seen, saved, |h| h == "127.0.0.1");
         assert_eq!(
-            t,
+            targets(seen, saved, |h| h == "127.0.0.1"),
             vec![
-                ShareTarget { host: "192.168.1.100".into(), port: 9443, fingerprint: Some("sha256:bb".into()) },
-                ShareTarget { host: "192.168.1.77".into(), port: 31544, fingerprint: Some("sha256:aa".into()) },
-                ShareTarget { host: "100.64.0.9".into(), port: 9443, fingerprint: Some("sha256:cc".into()) },
+                JoinTarget::announced("192.168.1.100", 9443),
+                JoinTarget::announced("192.168.1.77", 31544),
+                JoinTarget::known("192.168.1.100", 9443, Some("sha256:bb".into())),
+                JoinTarget::known("100.64.0.9", 9443, Some("sha256:cc".into())),
             ]
         );
-        // Une empreinte annoncée par le réseau n'est pas remplacée.
-        let t = targets(vec![known("a", 1, Some("sha256:1"))], vec![known("A", 1, Some("sha256:2"))], |_| false);
-        assert_eq!(t.len(), 1);
-        assert_eq!(t[0].fingerprint.as_deref(), Some("sha256:1"));
-        // Même adresse, autre port : une autre Station.
-        assert_eq!(targets(vec![known("a", 1, None), known("a", 2, None)], vec![], |_| false).len(), 2);
-        assert!(targets(vec![], vec![], |_| false).is_empty());
     }
 
     #[test]

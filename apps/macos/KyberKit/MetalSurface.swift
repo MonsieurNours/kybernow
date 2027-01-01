@@ -20,10 +20,13 @@ import QuartzCore
 final class MetalSurface: NSView {
     private let metal = CAMetalLayer()
     private var renderer: VideoRenderer?
+    /// Le rendu du flux d'avant, tant que le nouveau n'a pas d'image : la sienne est à l'écran, et c'est elle qui
+    /// porte la capsule ou la fenêtre tracée, qui bougent encore.
+    private var former: VideoRenderer?
     /// Le pointeur de l'ordinateur tracé dans l'image ; il suit d'un rendu à l'autre.
     var pointer: OverlayPiece? { didSet { if pointer != nil || oldValue != nil { renderer?.setPointer(pointer) } } }
     /// Les surfaces de la session tracées dans l'image de cette vue ; elles aussi suivent.
-    var overlays: [OverlayPiece] = [] { didSet { if !overlays.isEmpty || !oldValue.isEmpty { renderer?.setOverlays(overlays) } } }
+    var overlays: [OverlayPiece] = [] { didSet { if !overlays.isEmpty || !oldValue.isEmpty { renderer?.setOverlays(overlays); former?.setOverlays(overlays) } } }
     /// Une image de la vidéo est là, ou va venir : elle peut porter des surfaces.
     var carries: Bool { renderer != nil }
     private var screenObservers: [NSObjectProtocol] = []
@@ -48,12 +51,30 @@ final class MetalSurface: NSView {
     /// Branche le rendu (nil : fin de session, la surface se cache).
     func show(_ renderer: VideoRenderer?) {
         // L'ancien rendu (flux précédent, encore en vie quelques instants) retrouve une couche à lui.
-        self.renderer?.attach(to: nil)
-        if self.renderer !== renderer { self.renderer?.setOverlays([]) }
+        let old = former ?? self.renderer
+        let waits = renderer != nil && renderer !== old && !overlays.isEmpty && old?.hasPicture == true
+        // Un rendu qui attendait encore sa première image n'aura jamais eu la couche.
+        if former != nil { self.renderer?.attach(to: nil); self.renderer?.setOverlays([]) }
+        former = nil
+        if !waits {
+            old?.attach(to: nil)
+            if old !== renderer { old?.setOverlays([]) }
+        }
         self.renderer = renderer
         isHidden = renderer == nil
         guard let renderer else { return }
-        renderer.attach(to: metal)
+        if waits, let old {
+            former = old
+            renderer.attach(to: metal) { [weak self, weak old, weak renderer] in
+                // Une image tracée par l'ancien pouvait encore partir : le nouveau repasse après elle.
+                old?.release { renderer?.redraw() }
+                DispatchQueue.main.async {
+                    guard let self, let old, self.former === old else { return }
+                    self.former = nil
+                    old.setOverlays([])
+                }
+            }
+        } else { renderer.attach(to: metal) }
         renderer.hdrDisplay = screenHDR
         renderer.setPointer(pointer)
         renderer.setOverlays(overlays)
@@ -167,7 +188,8 @@ final class MetalSurface: NSView {
         guard let renderer else { return }
         metal.contentsScale = pixels
         renderer.markerScale = pixels
-        renderer.setDrawableSize(CGSize(width: (bounds.width * pixels).rounded(), height: (bounds.height * pixels).rounded()))
+        for r in [renderer, former] { r?.setDrawableSize(CGSize(width: (bounds.width * pixels).rounded(), height: (bounds.height * pixels).rounded())) }
+        former?.markerScale = pixels
     }
 
     /// Relit le rapport dalle / dessin de l'écran de la fenêtre et redimensionne si besoin.
