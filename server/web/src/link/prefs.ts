@@ -1,6 +1,7 @@
 // Réglages du client web, et dernière session, gardés dans ce navigateur.
 
 import { kept } from '../lib/kept'
+import type { Size, SizeChoice } from './device'
 
 export type Profile = 'jeu' | 'bureau' | 'max'
 export type Transport = 'auto' | 'fiable' | 'rapide'
@@ -8,7 +9,7 @@ export type Codec = 'auto' | 'h264' | 'hevc' | 'pyrowave'
 export type TouchMode = 'trackpad' | 'direct'
 export type MouseMode = 'auto' | 'bureau' | 'jeu'
 
-export interface Prefs {
+export interface Prefs extends SizeChoice {
   profile: Profile
   /** L'ordinateur crée un écran à la taille de celui-ci. */
   virtualDisplay: boolean
@@ -42,9 +43,13 @@ const LAST_KEY = 'kybernow.ecran.lastSession'
 
 export const PROFILES: Profile[] = ['jeu', 'bureau', 'max']
 
+const SIZES: (Size | null)[] = [null, 'match', 'max4k', 'custom']
+
 export const defaults: Prefs = {
   profile: 'bureau',
   virtualDisplay: true,
+  size: null,
+  custom: null,
   bitrate: null,
   audio: true,
   clipboard: true,
@@ -65,6 +70,8 @@ export function loadPrefs(): Prefs {
     if (raw) {
       const p = { ...defaults, ...JSON.parse(raw) }
       if (!PROFILES.includes(p.profile)) p.profile = defaults.profile
+      if (!SIZES.includes(p.size)) p.size = null
+      if (!(p.custom?.width > 0 && p.custom?.height > 0)) p.custom = null
       return p
     }
   } catch {

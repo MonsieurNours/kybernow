@@ -52,7 +52,7 @@
   const lent = $derived(isLent(lend) ? lend : null)
   const noticeAt = $derived(takingBack(lend))
 
-  const mode = $derived(screenMode(refresh))
+  const mode = $derived(screenMode(refresh, prefs))
   // PyroWave : jamais pris par Auto ; offert si l'ordinateur le propose et que ce navigateur le décode.
   const plan = $derived(codecs ? choose(prefs, mode, codecs, undefined, offer(info)) : null)
   // Lu une fois le moteur chargé (avec les formats) : corrigé, il change le transport en tactile.

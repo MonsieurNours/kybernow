@@ -217,7 +217,7 @@ export class ScreenSession {
       const [refresh, codecs] = await Promise.all([measureRefresh(), supportedCodecs()])
       if (s.stale(gen)) return
       if (!codecs.length) return s.fail(t('cristal.fromRelay.cannotRead'))
-      s.mode = s.ownScreen = screenMode(refresh)
+      s.mode = s.ownScreen = screenMode(refresh, s.prefs)
       s.codecList = codecs
       s.engineReadsText()
       const agreed = this.agreed

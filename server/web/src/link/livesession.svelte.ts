@@ -316,7 +316,7 @@ export class LiveSession {
       // La sonde PyroWave, face à une Station qui le propose seulement (déjà faite par l'accueil, le plus souvent).
       if (info?.pyrowave?.available) await probeAtLoad()
       if (this.stale(gen)) return
-      this.ownScreen = screenMode(refresh)
+      this.ownScreen = screenMode(refresh, this.prefs)
       this.codecList = codecs
       if (info) this.stationInfo = info
       // PyroWave choisi : l'écran demandé à l'ordinateur est à la définition ramenée s'il le faut.
