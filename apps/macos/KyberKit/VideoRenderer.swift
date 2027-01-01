@@ -348,6 +348,46 @@ final class VideoRenderer {
     /// Essai hors écran : les surfaces, sans redessin.
     func trialOverlays(_ pieces: [OverlayPiece]) { renderQueue.sync { overlays = pieces } }
     #endif
+    /// Le pointeur de l'ordinateur en mode jeu : la dernière place connue part avec chaque image.
+    func setPointer(_ piece: OverlayPiece?) {
+        lock.lock()
+        let useful = pointerPiece != nil || piece != nil
+        pointerPiece = piece
+        // Mille déplacements par seconde : une seule demande en attente.
+        let tell = useful && !pointerTold
+        if tell { pointerTold = true }
+        lock.unlock()
+        guard tell else { return }
+        renderQueue.async { [self] in
+            lock.lock()
+            pointerTold = false
+            lock.unlock()
+            overlaysChanged = CACurrentMediaTime()
+            followOverlays()
+        }
+    }
+    private var pointerPiece: OverlayPiece?
+    private var pointerTold = false
+
+    /// L'image du bloc qui s'efface sur la vidéo ; nil : plus rien.
+    func setFade(_ fade: OverlayFade?) {
+        lock.lock()
+        let useful = self.fade !== fade
+        self.fade = fade
+        lock.unlock()
+        guard useful else { return }
+        renderQueue.async { [self] in
+            // Fini : une image de plus, sans lui, même si la vidéo se tait.
+            overlaysChanged = CACurrentMediaTime()
+            followOverlays()
+        }
+    }
+    private var fade: OverlayFade?
+    /// Ce que porte l'image en plus des surfaces.
+    private func extras() -> (pointer: OverlayPiece?, fade: OverlayFade?) {
+        lock.lock(); defer { lock.unlock() }
+        return (pointerPiece, fade?.active == true ? fade : nil)
+    }
     /// Tout ce qui suit : sur le fil de rendu.
     private(set) var overlays: [OverlayPiece] = []
     private var overlaysChanged = 0.0
@@ -360,15 +400,17 @@ final class VideoRenderer {
     private func followOverlays() {
         guard !overlaysFollowed else { return }
         overlaysFollowed = true
-        renderQueue.asyncAfter(deadline: .now() + 1 / overlayRate) { [weak self] in
+        // Le pointeur se suit de l'œil : deux fois plus d'images quand la vidéo se tait.
+        let rate = extras().pointer == nil ? overlayRate : overlayRate * 2
+        renderQueue.asyncAfter(deadline: .now() + 1 / rate) { [weak self] in
             guard let self else { return }
             overlaysFollowed = false
             let now = CACurrentMediaTime()
             // Un geste fini compte jusqu'à l'image qui le montre fini.
             let drawn = drawnAt
-            let moving = overlays.contains { p in p.gesture.map { !$0.over(drawn) } ?? false }
+            let moving = extras().fade != nil || overlays.contains { p in p.gesture.map { !$0.over(drawn) } ?? false }
             guard moving || drawnAt < overlaysChanged else { return }
-            if now - drawnAt > 0.9 / overlayRate { redrawInPlace() }
+            if now - drawnAt > 0.9 / rate { redrawInPlace() }
             // Fenêtre cachée : rien ne se dessine, le retour redessinera.
             if !paused { followOverlays() }
         }
@@ -421,15 +463,29 @@ final class VideoRenderer {
     private var frostSheets: (MTLTexture, MTLTexture)?
     private var frostBlur: MPSImageGaussianBlur?
 
-    private func drawOverlays(_ encoder: MTLRenderCommandEncoder, target: MTLTexture, hdr: Bool, frost: MTLTexture?) {
-        guard !overlays.isEmpty, let pipelines = Self.overlayCore else { return }
+    private func drawOverlays(_ pieces: [OverlayPiece], fade: OverlayFade?, _ encoder: MTLRenderCommandEncoder, target: MTLTexture, hdr: Bool, frost: MTLTexture?) {
+        guard let pipelines = Self.overlayCore else { return }
         let now = CACurrentMediaTime()
         lock.lock()
         let scale = Float(markerPixelsPerPoint)
         lock.unlock()
         encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(target.width), height: Double(target.height), znear: 0, zfar: 1))
         encoder.setRenderPipelineState(hdr ? pipelines.hdr : pipelines.sdr)
-        for p in overlays {
+        let white: Float = !hdr ? 1 : Self.hdrLayer == .linear ? 2 : 3
+        if let fade, let now = fade.now {
+            var u = OverlayUniforms()
+            u.target = SIMD2(Float(target.width), Float(target.height))
+            u.rect = SIMD4(0, 0, u.target.x, u.target.y)
+            u.core = SIMD4(Float(now.frame.minX), Float(now.frame.minY), Float(now.frame.maxX), Float(now.frame.maxY)) * scale
+            u.white = white
+            u.fade = Float(now.cover)
+            encoder.setVertexBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+            encoder.setFragmentTexture(now.texture, index: 0)
+            encoder.setFragmentTexture(nil, index: 1)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
+        for p in pieces {
             var u = OverlayUniforms()
             // Au pixel près : la peinture se lit telle quelle.
             let x = (Float(p.frame.minX) * scale).rounded(), y = (Float(p.frame.minY) * scale).rounded()
@@ -437,7 +493,7 @@ final class VideoRenderer {
             u.target = SIMD2(Float(target.width), Float(target.height))
             u.scale = scale
             u.frost = p.frosted && frost != nil ? 1 : 0
-            u.white = !hdr ? 1 : Self.hdrLayer == .linear ? 2 : 3
+            u.white = white
             u.core = SIMD4(p.beam.core, p.beam.thickness)
             u.glow = SIMD4(p.beam.glow, p.beam.inset)
             if let g = p.gesture {
@@ -466,7 +522,9 @@ final class VideoRenderer {
         var core = SIMD4<Float>.zero, glow = SIMD4<Float>.zero
         var target = SIMD2<Float>.zero
         var scale: Float = 1, white: Float = 1
-        var frost: Float = 0, rest = SIMD3<Float>.zero
+        /// Au-dessus de zéro : l'image du bloc, étirée à la place `core`, à cette opacité.
+        var frost: Float = 0, fade: Float = -1
+        var rest = SIMD2<Float>.zero
     }
 
     private static let overlayCore: (sdr: MTLRenderPipelineState, hdr: MTLRenderPipelineState)? = {
@@ -497,7 +555,7 @@ final class VideoRenderer {
     private static let overlayShader = """
     #include <metal_stdlib>
     using namespace metal;
-    struct U { float4 rect; float4 front; float4 core; float4 glow; float2 target; float scale; float white; float frost; };
+    struct U { float4 rect; float4 front; float4 core; float4 glow; float2 target; float scale; float white; float frost; float fade; };
     struct O { float4 position [[position]]; };
     vertex O kn_overlay_vertex(uint id [[vertex_id]], constant U &u [[buffer(0)]]) {
         float2 px = mix(u.rect.xy, u.rect.zw, float2(id & 1, id >> 1));
@@ -514,8 +572,22 @@ final class VideoRenderer {
         float o = a + below.a * (1.0 - a);
         return float4(o > 0.0 ? (c * a + below.rgb * below.a * (1.0 - a)) / o : float3(0.0), o);
     }
+    // Une couleur sRGB, dans la chaîne de l'image (HDR linéaire ou PQ).
+    float3 toned(float3 c, float white) {
+        if (white < 1.5) return c;
+        c = select(pow((c + 0.055) / 1.055, 2.4), c / 12.92, c <= 0.04045);
+        if (white < 2.5) return c;
+        float3 m = pow(c * 0.0203, 0.1593017578);
+        return pow((0.8359375 + 18.8515625 * m) / (1.0 + 18.6875 * m), 78.84375);
+    }
     fragment float4 kn_overlay_fragment(O in [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> image [[texture(0)]],
                                         texture2d<float> soft [[texture(1)]]) {
+        if (u.fade >= 0.0) {
+            constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+            float2 q = (in.position.xy - u.core.xy) / (u.core.zw - u.core.xy);
+            float3 c = all(q >= 0.0) && all(q <= 1.0) ? image.sample(smooth, q).rgb : float3(0.0);
+            return float4(toned(c, u.white), u.fade);
+        }
         float2 p = in.position.xy - u.rect.xy;
         if (any(p < 0.0) || p.x >= image.get_width() || p.y >= image.get_height()) discard_fragment();
         float4 c = image.read(uint2(p));
@@ -538,13 +610,7 @@ final class VideoRenderer {
             } else { cut = u.front.y; }
             cut *= inside;
         }
-        if (u.white > 1.5) {
-            c.rgb = select(pow((c.rgb + 0.055) / 1.055, 2.4), c.rgb / 12.92, c.rgb <= 0.04045);
-            if (u.white > 2.5) {
-                float3 m = pow(c.rgb * 0.0203, 0.1593017578);
-                c.rgb = pow((0.8359375 + 18.8515625 * m) / (1.0 + 18.6875 * m), 78.84375);
-            }
-        }
+        c.rgb = toned(c.rgb, u.white);
         if (u.frost > 0.5) {
             // À travers l'encre, l'image floue au lieu de l'image nette.
             constexpr sampler smooth(filter::linear, address::clamp_to_edge);
@@ -859,6 +925,10 @@ final class VideoRenderer {
         }
         lock.unlock()
         if go { render() } else if frame == nil { redrawInPlace() }
+        #if os(macOS)
+        // Un geste ou un fondu attendait le retour de l'image.
+        followOverlays()
+        #endif
     }
 
     /// Nouvelle image (fil du décodeur) : elle remplace celle qui attendait.
@@ -1224,10 +1294,15 @@ final class VideoRenderer {
         }
         #if os(macOS)
         // Jamais dans une photographie (`upscaling` : l'image qui part à l'écran).
-        if upscaling, !overlays.isEmpty {
-            drawOverlays(encoder, target: target, hdr: hdrTarget, frost: frost)
-            let held = overlays.map(\.sheet)
-            commands.addCompletedHandler { _ in withExtendedLifetime(held) {} }
+        if upscaling {
+            let (pointer, fade) = extras()
+            // Le pointeur sous la barre, comme avant.
+            let pieces = (pointer.map { [$0] } ?? []) + overlays
+            if !pieces.isEmpty || fade != nil {
+                drawOverlays(pieces, fade: fade, encoder, target: target, hdr: hdrTarget, frost: frost)
+                let held = pieces.map(\.sheet), fading = fade?.now == nil ? nil : fade
+                commands.addCompletedHandler { _ in withExtendedLifetime(held) {}; fading?.shown() }
+            }
         }
         #endif
         encoder.endEncoding()
@@ -1312,7 +1387,7 @@ final class VideoRenderer {
         upscaler.keep(buffer, color: color)
         #if os(macOS)
         // Une surface dans la même commande : son temps n'est pas celui de l'agrandissement.
-        let alone = overlays.isEmpty
+        let (pointer, fade) = extras(), alone = overlays.isEmpty && pointer == nil && fade == nil
         #else
         let alone = true
         #endif

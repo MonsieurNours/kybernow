@@ -25,6 +25,9 @@ struct Judge {
     /// Les lignes qui ont précédé ou accompagné le blocage du 29/12/2026. Comptées ; elles
     /// n'arrêtent l'essai que si la vidéo seule (`temoin`) ne les produit pas.
     static let signs = ["Invalid actual_host_time", "timed out fence", "failed set_cursor_surface"]
+    /// Combien il en faut pour s'arrêter. L'essai 13, sans blocage, a donné deux « timed out fence » en
+    /// quatre minutes et des dizaines de « failed set_cursor_surface » : ceux-ci se comptent seulement.
+    static let enough = ["Invalid actual_host_time": 1, "timed out fence": 5, "failed set_cursor_surface": Int.max]
     /// Celles que `temoin` a déjà montrées sur cet écran, ou toutes pendant `temoin`.
     var normal: Set<String> = []
     /// L'écran essayé, comme l'écrit le journal (« 0x5 ») ; vide : tous.
@@ -46,7 +49,7 @@ struct Judge {
             // L'horloge d'un autre écran n'est pas la nôtre ; les autres lignes ne nomment pas le leur.
             if line.contains("display: 0x"), !display.isEmpty, !line.contains("display: \(display) ") { continue }
             counts[s, default: 0] += 1
-            if !normal.contains(s) { stop("WindowServer : \(s), absent de la vidéo seule") }
+            if !normal.contains(s), counts[s]! >= Self.enough[s]! { stop("WindowServer : \(s), absent de la vidéo seule") }
         }
     }
     /// La première seconde ne compte pas : la fenêtre s'installe.
@@ -78,6 +81,12 @@ func verify() -> Never {
     expect(d.reason == nil && d.counts.isEmpty, "l'horloge d'un autre écran ne compte pas")
     d.log("Invalid actual_host_time received from display: 0x5  new time: 1")
     expect(d.reason != nil && d.counts.count == 1, "horloge de cet écran déréglée, absente de la vidéo seule : arrêt")
+    var g = Judge(start: 0)
+    for _ in 0..<200 { g.log("failed set_cursor_surface") }
+    for _ in 0..<4 { g.log("timed out fence") }
+    expect(g.reason == nil && g.counts["failed set_cursor_surface"] == 200, "ce que l'essai 13 a montré sans blocage : compté, sans arrêt")
+    g.log("timed out fence")
+    expect(g.reason != nil, "les barrières expirées s'accumulent : arrêt")
     var e = Judge(start: 0)
     e.normal = ["Invalid actual_host_time"]
     e.log("Invalid actual_host_time received from display: 0x5  new time: 1")
@@ -107,7 +116,7 @@ enum Mode: String, CaseIterable {
         case .metal: "une seconde couche Metal, en fondu"
         case .metalSynchro: "la même, synchronisation basculée"
         case .integree: "dessinée par le rendu de la vidéo, une seule couche"
-        case .transparente: "comme integree, avec la vue SwiftUI posée dessus, à l'opacité 0"
+        case .transparente: "comme integree, avec la vue SwiftUI posée dessus, dans l'enveloppe transparente de l'app"
         case .composee: "encre figée, sur une image toujours composée (un point transparent reste posé)"
         }
     }
@@ -368,9 +377,15 @@ final class Trial: NSObject {
         switch mode {
         case .temoin, .integree: return
         case .transparente:
-            host = NSHostingView(rootView: AnyView(EmptyView()))
-            host?.frame = box.bounds
-            host?.alphaValue = 0
+            // La même enveloppe que l'app : la vue reste entière, dessous.
+            let v = NSHostingView(rootView: AnyView(EmptyView()))
+            v.frame = box.bounds
+            v.isHidden = true
+            let veil = PaintVeil(v)
+            veil.isClear = true
+            box.addSubview(veil)
+            host = v
+            return
         case .unie:
             let v = NSView(frame: place)
             v.wantsLayer = true
@@ -492,7 +507,7 @@ let args = CommandLine.arguments
 func option(_ name: String) -> String? { args.firstIndex(of: name).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
 func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 ?? 0 }
 
-/// Une vue SwiftUI à l'opacité 0 garde-t-elle clics, clavier et lecteur d'écran ? Une petite fenêtre, trois secondes.
+/// Dans l'enveloppe transparente de l'app, une vue SwiftUI garde-t-elle clics, clavier et lecteur d'écran ? Une petite fenêtre, trois secondes.
 @MainActor final class Use: ObservableObject {
     @Published var clicks = 0
     @Published var slid = 0.0
@@ -509,7 +524,8 @@ func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("N
     static func run() {
         let use = Use(), host = NSHostingView(rootView: Sheet(use: use)), box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
         host.frame = box.bounds
-        box.addSubview(host)
+        let veil = PaintVeil(host)
+        box.addSubview(veil)
         let w = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         w.title = "Essai KyberNow"
         w.contentView = box
@@ -534,8 +550,8 @@ func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("N
             }
         }
         var seen: [(Int, [String])] = []
-        for (i, alpha) in [1.0, 0].enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 1.2 * Double(i)) { host.alphaValue = alpha; use.clicks = 0; _ = names(); click() }
+        for (i, clear) in [false, true].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 1.2 * Double(i)) { veil.isClear = clear; use.clicks = 0; _ = names(); click() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 1.2 * Double(i)) { seen.append((use.clicks, names())) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {

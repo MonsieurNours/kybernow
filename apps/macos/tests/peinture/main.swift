@@ -7,6 +7,14 @@ import Metal
 import QuartzCore
 import SwiftUI
 
+/// Ce que le bloc a dit, depuis son fil.
+final class Steps: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [(cover: Double, carried: Bool, at: CGRect)] = []
+    func add(_ c: Double, _ k: Bool, _ r: CGRect) { lock.lock(); list.append((c, k, r)); lock.unlock() }
+    var all: [(cover: Double, carried: Bool, at: CGRect)] { lock.lock(); defer { lock.unlock() }; return list }
+}
+
 @MainActor enum Paint {
     static let size = CGSize(width: 3008, height: 1692)
     static let scale = 3840.0 / 3008
@@ -282,6 +290,54 @@ import SwiftUI
         let still = draw("ouvertes, encre seule", pieces.map { var p = $0; p.gesture = nil; p.frosted = false; return p })
         _ = draw("ouvertes", pieces.map { var p = $0; p.gesture = nil; return p })
         _ = draw("sans surface (reprise)", [], save: false)
+        // Le pointeur de l'ordinateur et l'image du bloc : moitié haute rouge, moitié basse bleue.
+        func image(_ w: Int, _ h: Int) -> CGImage {
+            let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+            c.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: w, height: h / 2))
+            c.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)); c.fill(CGRect(x: 0, y: h / 2, width: w, height: h - h / 2))
+            return c.makeImage()!
+        }
+        /// Bleu, vert, rouge du pixel sous ce point de la vue.
+        func at(_ b: [UInt8], _ x: Double, _ y: Double) -> [Int] { let i = (Int(y * scale) * 3840 + Int(x * scale)) * 4; return b[i..<i + 3].map(Int.init) }
+        func near(_ a: [Int], _ b: [Int], _ e: Int = 3) -> Bool { zip(a, b).allSatisfy { abs($0 - $1) <= e } }
+        renderer.setPointer(OverlayPointer().piece(image(64, 64), CGRect(x: 200, y: 900, width: 32, height: 32), scale: scale))
+        let arrow = draw("pointeur", [])
+        expect(near(at(arrow, 216, 906), [0, 0, 255]) && near(at(arrow, 216, 926), [255, 0, 0]) && near(at(arrow, 240, 916), at(plain, 240, 916), 0), "le pointeur de l'ordinateur est dans l'image, à sa place et à l'endroit")
+        renderer.setPointer(nil)
+        // Le vrai bloc, sans fenêtre : son image passe dans la vidéo et s'y efface.
+        let block = CrystalBlock(place: HomeLayout(size: size, kind: .alone).block), fade = OverlayFade(), said = Steps()
+        block.attach { NSScreen.main?.displayLink(target: $0, selector: $1) }
+        block.resize(size, scale: 1)
+        block.setPicture(image(1600, 900))
+        block.setCarrier { image, at, cover in
+            let carried = fade.step(image, at: at, cover: cover)
+            said.add(cover, carried, at)
+            return carried
+        }
+        var gone = false
+        block.onPhase = { if $0 == .gone { gone = true } }
+        block.open(); block.videoReady()
+        renderer.setFade(fade)
+        var layerOut = false
+        let limit = CACurrentMediaTime() + 12
+        while !gone, CACurrentMediaTime() < limit {
+            if !said.all.isEmpty { _ = draw("fondu", [], n: 1, save: false) }
+            if said.all.contains(where: { $0.carried }) { layerOut = layerOut || (block.layer.sublayers ?? []).allSatisfy(\.isHidden) }
+            try? await Task.sleep(for: .milliseconds(12))
+        }
+        let all = said.all, first = all.firstIndex { $0.carried } ?? all.count
+        print("fondu du bloc : \(all.count) images, portées par la vidéo dès la \(first + 1)e, opacité \(String(format: "%.2f", all.dropFirst(first).first?.cover ?? -1))")
+        expect(gone && first < all.count / 3 && layerOut, "l'image du bloc passe dans la vidéo, et sa couche s'en va")
+        let r = all.first?.at ?? .zero
+        expect(abs(r.width - size.width) < 1 && abs(r.midY - size.height / 2) < 1, "à la place de l'image")
+        _ = fade.step(image(1600, 900), at: CGRect(origin: .zero, size: size), cover: 0.5)
+        let half = draw("fondu à mi-chemin", []), over = at(plain, 700, 300), under = at(plain, 700, 1400)
+        let high: [Int] = [over[0] / 2, over[1] / 2, (over[2] + 255) / 2], low: [Int] = [(under[0] + 255) / 2, under[1] / 2, under[2] / 2]
+        let upright = near(at(half, 700, 300), high) && near(at(half, 700, 1400), low)
+        expect(upright, "à mi-chemin, moitié bloc, moitié vidéo, à l'endroit")
+        fade.end()
+        expect(draw("fondu fini", [], save: false) == plain, "fini, il ne reste rien dans l'image")
+        renderer.setFade(nil)
         // Le geste, figé à trois instants.
         for ms in [80.0, 160, 260] {
             _ = draw("ouverture à \(Int(ms)) ms", pieces.map { var p = $0
@@ -376,6 +432,13 @@ import SwiftUI
         var bytes = [UInt8](repeating: 0, count: (home.first?.texture.width ?? 1) * (home.first?.texture.height ?? 1) * 4)
         home.first?.texture.getBytes(&bytes, bytesPerRow: home[0].texture.width * 4, from: MTLRegionMake2D(0, 0, home[0].texture.width, home[0].texture.height), mipmapLevel: 0)
         expect(bytes.enumerated().filter { $0.offset % 4 == 3 && $0.element > 0 }.count * 100 / max(1, bytes.count / 4) > 60, "et il se voit")
+        // L'écran de la barre bloqué, pas celui du bouton.
+        b.trialStuck = true
+        await wait(1)
+        expect(home.count == 1 && here.isEmpty && b.trialVeil?.alphaValue == 1, "écran de la barre bloqué : le bouton reste dans l'image, la vue se montre (\(home.count), \(here.count))")
+        b.trialStuck = false
+        await wait(1)
+        expect(home.count == 1 && b.trialVeil?.alphaValue == 0, "débloqué : tout repasse dans l'image")
         withExtendedLifetime(second) {}
     }
 
