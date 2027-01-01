@@ -128,7 +128,7 @@ fun Waits(text: String, modifier: Modifier = Modifier, note: String = "", dot: D
 }
 
 /** Vrai à l'arrivée d'une liste et juste après un changement : les lignes n'obéissent pas, le temps que l'œil voie où elles sont. */
-private val LocalHold = compositionLocalOf<() -> Boolean> { { false } }
+internal val LocalHold = compositionLocalOf<() -> Boolean> { { false } }
 
 /**
  * Une liste qui change toute seule (ordinateurs du réseau). Pendant une demi-seconde à son arrivée, puis après [what], aucun appui n'est pris : un
