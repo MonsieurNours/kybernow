@@ -120,6 +120,7 @@ unsafe extern "C" {
     fn SDL_GameControllerGetVendor(c: *mut GameController) -> u16;
     fn SDL_GameControllerGetProduct(c: *mut GameController) -> u16;
     fn SDL_GameControllerGetSerial(c: *mut GameController) -> *const c_char;
+    fn SDL_GameControllerGetAxis(c: *mut GameController, axis: c_int) -> i16;
     fn SDL_GameControllerRumble(c: *mut GameController, low: u16, high: u16, ms: u32) -> c_int;
     fn SDL_GameControllerHasSensor(c: *mut GameController, sensor: c_int) -> c_int;
     fn SDL_GameControllerSetSensorEnabled(c: *mut GameController, sensor: c_int, enabled: c_int) -> c_int;
@@ -159,6 +160,8 @@ static START: Mutex<()> = Mutex::new(());
 /// se ferme et le suivant qui démarre).
 static SDL_LIFE: Mutex<()> = Mutex::new(());
 static RUNNING: AtomicBool = AtomicBool::new(false);
+/// Dernier appel de [`watch`].
+static WATCHED: Mutex<Option<Instant>> = Mutex::new(None);
 /// Numéro du dernier fil démarré (sous `SDL_LIFE`) : un fil qui se ferme
 /// alors qu'un suivant a déjà démarré ne touche pas à l'état commun
 /// (vibrations, manettes connues, `RUNNING`), qui est celui du suivant
@@ -220,6 +223,37 @@ pub(super) fn release() {
     life.holders = life.holders.saturating_sub(1);
     if life.holders == 0 {
         life.idle_since = Some(Instant::now());
+    }
+}
+
+/// La page « Manettes » est ouverte : le fil tourne, même sans session.
+pub(super) fn watch() -> bool {
+    *WATCHED.lock().unwrap() = Some(Instant::now());
+    {
+        let mut life = LIFE.lock().unwrap();
+        if life.holders == 0 {
+            life.idle_since = Some(Instant::now());
+        }
+    }
+    start(false)
+}
+
+fn watched() -> bool {
+    WATCHED.lock().unwrap().is_some_and(|t| t.elapsed() < IDLE_STOP)
+}
+
+/// La position réelle des sticks : SDL ne signale pas celle de départ tant
+/// que le stick n'en a pas bougé, et un stick qui tire à côté passerait pour
+/// un stick au repos.
+fn sample(open: &[Open]) {
+    for pad in open {
+        let known = global().raw_axes(pad.slot);
+        for (i, axis) in PadAxis::ALL.iter().enumerate().take(4) {
+            let now = unsafe { SDL_GameControllerGetAxis(pad.ctrl, i as c_int) };
+            if now != known[i] {
+                global().axis(pad.slot, *axis, now);
+            }
+        }
     }
 }
 
@@ -290,6 +324,9 @@ fn run(ready: mpsc::Sender<bool>, rumbles: mpsc::Receiver<GamepadRumble>, effect
     loop {
         while unsafe { SDL_PollEvent(&mut event) } != 0 {
             handle(&event, &mut open);
+        }
+        if watched() {
+            sample(&open);
         }
         // Un état entier à chaque fois : seul le dernier de chaque manette compte.
         let mut latest: std::collections::BTreeMap<PadId, Vec<u8>> = std::collections::BTreeMap::new();
