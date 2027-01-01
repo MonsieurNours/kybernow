@@ -97,8 +97,21 @@ refait pour une reprise, et une image écartée n'est jamais montrée.
 | Linux, Raspberry Pi | VA-API ou V4L2 par FFmpeg (`apps/linux/src/device/video.rs`) |
 | Téléviseurs LG | NDL (`apps/webos/src/device/media.rs`) |
 
-Le client web n'est pas concerné : il garde l'image clé (une image perdue
-s'y voit à l'erreur de WebCodecs).
+Le client web répare par une image clé. Un navigateur peut décoder une image
+dont la référence manque sans rien signaler. Le moteur web l'apprend donc
+deux fois (0112) : par son transport, qui lui dit à quel endroit il a renoncé
+à une image (tous les formats, toutes les Stations, même celles qui ne
+numérotent pas leurs images, comme celle de Linux), et par le numéro des
+images (HEVC, H.264). Il redemande alors une image clé, puis chaque seconde
+jusqu'à ce qu'elle arrive. Pour des pertes qui se suivent, il attend 300 ms,
+puis 600 ms, puis une seconde entre deux demandes, pour ne pas charger une
+ligne déjà juste ; un invité, 2 s au moins, comme dans les apps. Il continue de
+décoder en attendant : l'image est abîmée un instant, jamais figée.
+
+Limite : sur un écran immobile, une perte ne se voit qu'à l'image suivante.
+Face à la Station Linux (moteur libavconv), l'image clé attend elle aussi
+l'image d'après : jusqu'à deux secondes sous GNOME, qui en donne une par
+seconde.
 
 Une Station sans le correctif répond 404 à `/recover` : l'app demande alors
 une image clé, comme avant, et ne redemande plus `/recover` à cette Station.
