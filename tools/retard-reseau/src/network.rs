@@ -82,6 +82,11 @@ impl Path {
         Self { net, start, rng, line_free: start, burst, stall }
     }
 
+    /// Ce que la file de la ligne fait attendre.
+    pub fn waits(&self, now: Instant) -> Duration {
+        self.line_free.saturating_duration_since(now)
+    }
+
     /// La place d'envoi du socket est pleine : jusqu'à quand.
     pub fn blocked(&self, now: Instant) -> Option<Instant> {
         if self.net.send_buffer <= 0.0 {

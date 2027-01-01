@@ -51,6 +51,7 @@ mod encoder;
 mod network;
 mod outcome;
 mod session;
+mod tcp;
 
 use outcome::Outcome;
 use session::{Mode, Plan};
@@ -72,7 +73,8 @@ cargo run --release -- [clé=valeur…]
   goulot=0 tampon=100                ligne (Mbit/s), file du routeur (ms)
   envoi=0                            place d'envoi du socket (Kio) : la file de la ligne est sur
                                      l'ordinateur, et retient la Station au lieu de jeter
-  voisin=0                           1 : un envoi de fichiers sur la même ligne
+  voisin=0                           un envoi de fichiers sur la même ligne (1 : QUIC ; 2 : TCP,
+                                     garde=0.7 : ce qu'il garde de sa fenêtre à une perte)
   duree=60 graines=5 trace=0";
 
 fn main() {
@@ -103,7 +105,8 @@ fn main() {
         all_alone: get("tout", 0.0) > 0.0,
         marked: get("marque", 1.0) > 0.0,
         auto: get("auto", 1.0) > 0.0,
-        neighbour: get("voisin", 0.0) > 0.0,
+        neighbour: get("voisin", 0.0) == 1.0,
+        tcp: if get("voisin", 0.0) == 2.0 { get("garde", 0.7) } else { 0.0 },
         seconds: get("duree", 60.0),
         calm: get("calme", 0.0),
         trace: get("trace", 0.0) > 0.0,
@@ -128,6 +131,6 @@ fn main() {
             let runs: Vec<_> = (1..=seeds).map(|seed| s.spawn(move || session::run(mode, plan, seed))).collect();
             runs.into_iter().map(|r| r.join().unwrap()).collect()
         });
-        println!("{:<6} {}", mode.name(), Outcome::mean(&runs).line(plan.neighbour));
+        println!("{:<6} {}", mode.name(), Outcome::mean(&runs).line(plan.neighbour || plan.tcp > 0.0));
     }
 }

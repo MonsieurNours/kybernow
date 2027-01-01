@@ -88,7 +88,8 @@ pendant() {
     done
 }
 
-# L'arrêt dure-t-il ce qu'on croit ? Un petit paquet toutes les 5 ms, sans Kyber.
+# L'arrêt dure-t-il ce qu'on croit ? Un paquet toutes les 5 ms (2 Mbit/s :
+# assez pour vider la réserve de la ligne), sans Kyber.
 mesure_arret() {
     net app timeout 8 python3 -c "
 import socket, time
@@ -96,7 +97,7 @@ s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('10.71.3.2', 7200)
 trous = []; avant = None; n = 0
 try:
     while True:
-        d = s.recv(64); t = time.monotonic(); n += 1
+        d = s.recv(1500); t = time.monotonic(); n += 1
         if avant and t - avant > 0.05: trous.append((t - avant) * 1000)
         avant = t
         if d == b'fin': break
@@ -108,7 +109,7 @@ print('       arrêts mesurés :', ', '.join(f'{x:.0f} ms' for x in trous) or 'a
     net station python3 -c "
 import socket, time
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-for i in range(1300): s.sendto(b'x' * 60, ('10.71.3.2', 7200)); time.sleep(0.005)
+for i in range(1300): s.sendto(b'x' * 1200, ('10.71.3.2', 7200)); time.sleep(0.005)
 s.sendto(b'fin', ('10.71.3.2', 7200))"
     wait "$lecteur" 2>/dev/null || true
     kill "$change" 2>/dev/null || true
@@ -165,7 +166,7 @@ cas() { # nom, aller-retour, pertes, ligne, voisin, réglages de l'app…
             croisé) station=$APRES app=$AVANT ;;
             inverse) station=$AVANT app=$APRES ;;
         esac
-        net station "$station" station 10.71.1.1:7000 2>/dev/null &
+        net station "$station" station 10.71.1.1:7000 2>>"${TRACE:-/dev/null}" &
         [ "$fichiers" = 0 ] || voisin 2>/dev/null
         sleep 1
         temoin

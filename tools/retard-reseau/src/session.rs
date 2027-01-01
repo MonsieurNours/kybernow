@@ -18,6 +18,7 @@ use crate::flow::Flow;
 use crate::latency::{Feedback, Second};
 use crate::network::{Net, Path, Rng};
 use crate::picture_queue::{FrameInfo, Gate, LIMIT, Needs, PictureQueue, PictureSkip, Room, Told};
+use crate::tcp::Tcp;
 use crate::repair::{LossWindow, RepairPolicy, protected_loss};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -54,6 +55,9 @@ pub struct Plan {
     pub marked: bool,
     pub auto: bool,
     pub neighbour: bool,
+    /// Un envoi de fichiers en TCP ([`Tcp`]), commencé avant la session.
+    /// Ce qu'il garde de sa fenêtre à une perte (0 : pas d'envoi).
+    pub tcp: f64,
     pub seconds: f64,
     /// L'écran ne bouge presque pas pendant ce temps (s), puis bouge autant.
     pub calm: f64,
@@ -178,6 +182,8 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
     let mut sound_at = vec![];
     let (mut skipped_before, mut keys_before) = (0, 0);
 
+    let mut tcp = (plan.tcp > 0.0).then(|| Tcp::new(start, plan.tcp));
+    let mut tcp_before = None;
     let mut now = start;
     let mut buf = Vec::with_capacity(1 << 16);
     while now < end {
@@ -194,6 +200,13 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
             look_again = waits.then_some(now + Duration::from_millis(20));
             for skip in skips {
                 encoder.ask(now, skip.last_pts);
+            }
+        }
+
+        if let Some(tcp) = &mut tcp {
+            tcp.run(now, &mut path, one_way);
+            if now > from {
+                tcp_before.get_or_insert(tcp.received);
             }
         }
 
@@ -272,6 +285,10 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
         if let Some(t) = blocked {
             at = at.min(t);
         }
+        let tcp_at = tcp.as_ref().and_then(Tcp::next);
+        if let Some(t) = tcp_at {
+            at = at.min(t.max(now));
+        }
         let mut timer: Option<(usize, bool)> = None;
         for (i, link) in links.iter_mut().enumerate() {
             for down in [false, true] {
@@ -300,7 +317,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
             plan_at!(now + one_way, Event2::RepairAsked(decoded));
         } else {
             now = at.max(now);
-            if blocked == Some(at) && timer.is_none() {
+            if (blocked == Some(at) || tcp_at.is_some_and(|t| t <= at)) && timer.is_none() {
                 continue; // le socket a de nouveau de la place
             }
             if let Some((i, down)) = timer {
@@ -560,7 +577,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
         control_p95: percentile(&mut control, 0.95),
         skipped: (queue.skipped() - skipped_before) as f64 * per_minute,
         keys: f64::from(encoder.keys.saturating_sub(keys_before)) * per_minute,
-        neighbour: bulk as f64 * 8e-6 / seconds,
+        neighbour: (bulk + tcp.map_or(0, |t| t.received - tcp_before.unwrap_or(0))) as f64 * 8e-6 / seconds,
         ..Outcome::of_pictures(&shown, seconds, plan.fps)
     }
 }
