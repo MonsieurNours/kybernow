@@ -456,7 +456,7 @@ class LendTest {
 
     /** Une invitation se compare avant que son mot de passe parte. */
     @org.junit.Test
-    fun une_invitation_se_compare_avant_le_mot_de_passe() {
+    fun une_invitation_se_compare_avant_le_mot_de_passe() = withCore {
         fun code(fp: String?, relay: String? = null) = fr.leslignesclaires.kybernow.core.InviteCode.parse(org.json.JSONObject().put("code", "123456").put("computer", "PC")
             .put("target", org.json.JSONObject().put("host", "10.0.0.5").put("port", 9443).put("fingerprint", fp ?: org.json.JSONObject.NULL))
             .apply { if (relay != null) put("route", org.json.JSONObject().put("server", "s").put("station", "a").put("admin_fp", relay)) })!!
