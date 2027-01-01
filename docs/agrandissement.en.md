@@ -56,7 +56,8 @@ VideoToolbox super-resolution was ruled out: its “low latency” version refus
 
 - The card's time is read a few pictures later, without ever waiting for it, and without the app's surfaces laid on top.
 - A card that can't give that time doesn't upscale: nothing would stop a PC that can't keep up.
-- Offline test, without a window: `kybernow --upscale-test --cost`.
+- Offline test, without a window: `kybernow --upscale-test --cost`. In the Windows 11 VM (ARM64, 01/01/2027): letters and lines closer to the original than the stretched picture at the three sizes tried, in place to the pixel, colours and black bars kept. The virtual card gives no usable time.
+- **Not tried**: a real PC (cost, automatic cut), a real session, HDR, several displays.
 
 ## Measured
 

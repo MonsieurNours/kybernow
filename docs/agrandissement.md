@@ -56,7 +56,8 @@ La super-résolution de VideoToolbox a été écartée : sa version « à faible
 
 - Le temps de la carte se lit quelques images plus tard, sans jamais l'attendre, et sans les surfaces de l'app posées par-dessus.
 - Une carte qui ne sait pas donner ce temps n'agrandit pas : rien n'arrêterait un PC qui ne suit pas.
-- Essai hors ligne, sans fenêtre : `kybernow --upscale-test --cost`.
+- Essai hors ligne, sans fenêtre : `kybernow --upscale-test --cost`. Dans la VM Windows 11 (ARM64, le 01/01/2027) : lettres et traits plus proches de l'original que l'image étirée aux trois tailles essayées, en place au pixel près, couleurs et bandes noires gardées. La carte virtuelle ne donne pas de temps utilisable.
+- **Pas essayé** : un vrai PC (coût, coupure), une vraie session, le HDR, plusieurs écrans.
 
 ## Mesuré
 
