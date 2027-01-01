@@ -131,6 +131,9 @@ final class SessionController: SessionModel {
     private(set) var stageTitles = false
     /// La Station a redémarré pendant cette connexion.
     private var restartedStation = false
+    /// On vient d'accepter de prêter l'ordinateur ; la Station dit s'il l'est.
+    private var lendAccepted = false
+    private var askingLoan = false
     /// Ce que montre le bloc pour l'ordinateur d'un autre, qui n'est pas dans la liste.
     let sceneID = UUID()
 
@@ -1522,10 +1525,39 @@ final class SessionController: SessionModel {
     override func recordingBegins() { UISounds.shared.play(.clap) }
     override func onStopped() { AppModel.shared?.show(Ecran.link("start.sessionStopped.theSessionStopped")) }
 
-    /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
-    override func closedElsewhere() {
-        fail(Ecran.session("openElsewhere.anotherDeviceTookOverOr"))
+    /// La réponse donnée ici à une demande de prêt : accepter ferme la session, parfois avant que la réponse ne revienne.
+    func answerLoan(_ q: LendRequest, _ yes: Bool) {
+        lendAccepted = yes
+        Task { if await lend.answer(q, accept: yes) != nil { lendAccepted = false } }
     }
+
+    /// La Station a fermé la session sans dire pourquoi. Un prêt qui commence ? On le lui demande, comme sur
+    /// Mac, et l'accueil dit à qui l'ordinateur est prêté ; sinon, un autre appareil a pris la main.
+    override func closedElsewhere() {
+        guard !askingLoan else { return }
+        guard !isVisitor, store.status[host.id]?.info?.lend?.available != false, let console = store.console(for: host) else { return takenOver() }
+        let expected = LendRules.expected(lend.view, accepted: lendAccepted)
+        lendAccepted = false
+        askingLoan = true
+        Task {
+            let view = await LendRules.lent(expected: expected) {
+                await withTaskGroup(of: LendView?.self) { g in
+                    g.addTask { try? await console.lendState() }
+                    g.addTask { try? await Task.sleep(for: .milliseconds(1500)); return nil }
+                    defer { g.cancelAll() }
+                    return await g.next() ?? nil
+                }
+            }
+            askingLoan = false
+            guard isLive else { return }
+            guard let view else { return takenOver() }
+            store.setLend(view, for: host.id)
+            end()
+        }
+    }
+
+    /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
+    private func takenOver() { fail(Ecran.session("openElsewhere.anotherDeviceTookOverOr")) }
 
     override func fail(_ message: String) {
         KyberLog.app.error("session : \(message, privacy: .public)")
