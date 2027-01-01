@@ -1145,7 +1145,7 @@ pub fn run(args: &[String]) {
     while !quit {
         let mut said: Vec<&'static str> = wins.list.iter_mut().filter_map(|w| w.front.as_mut()).flat_map(|f| f.crystal.sounds.drain(..)).collect();
         if std::mem::take(&mut app.clap) { said.push("clap") }
-        sounds::turn(&mut interface, &app, chime.is_some(), said);
+        sounds::turn(&mut interface, &app, chime.is_some(), media::sounding(), said);
         let streaming = !lives.is_empty() && app.sessions.iter().any(|s| matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }));
         // Animations : lancement, passage, capsules, ajout, écran des manettes.
         let animating = app.screen == Screen::Launch
@@ -3180,14 +3180,18 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
         }
         Event::PairAccepted(host) => {
-            for c in pairing.drain(..) {
-                c.store(true, Ordering::Relaxed);
+            // Un autre ordinateur a été demandé depuis : sa demande continue.
+            let other = app.asks_another(&host);
+            if !other {
+                for c in pairing.drain(..) {
+                    c.store(true, Ordering::Relaxed);
+                }
             }
             // Gardé, choisi, l'accueil ; sans compte, le bandeau du compte sous ses boutons (`App::paired`).
             app.pair_accepted(host);
             app.store.save();
             // Le premier réglage d'un boîtier finit avec son premier ordinateur.
-            if app.setup.active { actions.extend(app.finish_setup()) }
+            if app.setup.active && !other { actions.extend(app.finish_setup()) }
         }
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Session(id, e) => session_event(id, e, app, pads, lives, wins, actions),

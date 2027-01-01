@@ -953,3 +953,26 @@ fn un_titre_qui_vient_d_arriver_ne_prend_pas_l_appui() {
         assert!(opens(&mut t), "{place:?}");
     }
 }
+
+/// Une recherche sans résultat, « Effacer » appuyé deux fois : la liste revient sous le doigt, rien ne s'ouvre ni ne se garde.
+#[test]
+fn effacer_deux_fois_n_ouvre_pas_un_titre() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.ui.open_all();
+        t.wait(700.0);
+        t.ui.query = "introuvable".into();
+        t.wait(700.0);
+        assert!(t.there(".tv-rien"), "{place:?}");
+        let clear = if place == Place::Desk { ".tout [data-a=efface]" } else { ".tout [data-id=efface]" };
+        t.send(Event::Choose(clear.into()));
+        t.wait(100.0);
+        assert!(t.ui.query.is_empty() && !t.there(".tv-rien"), "{place:?}");
+        if place == Place::Tv { t.key(Key::Enter) } else { t.click(".tout .tu:first-child .ti") }
+        if place == Place::Desk { t.click(".tout .tu:first-child .fv") }
+        assert!(!t.orders().iter().any(|o| matches!(o, Order::Connect { .. } | Order::Favourite { .. })) && t.there(".tout"), "{place:?}");
+        t.wait(600.0);
+        if place == Place::Tv { t.key(Key::Enter) } else { t.click(".tout .tu:first-child .ti") }
+        assert!(t.orders().iter().any(|o| matches!(o, Order::Connect { .. })), "{place:?}");
+    }
+}
