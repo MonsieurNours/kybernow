@@ -700,8 +700,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     /** La vue du prêt, d'où qu'elle vienne. La demande à l'écran a sa réponse, ou a été retirée : l'avis s'en va. */
     fun lendSeen(now: LendView?) {
-        // Déjà là quand la session s'ouvre : sa date d'arrivée chez l'ordinateur est le seul repère.
-        val age = { r: fr.leslignesclaires.kybernow.core.LendRequest -> if (lendRead || r.since == null) 0 else (System.currentTimeMillis() - r.since * 1000).coerceIn(0, LEND_ASK_MS) }
+        // Déjà là quand la session s'ouvre : sa date d'arrivée chez l'ordinateur sert de repère, si elle est plausible.
+        val age = { r: fr.leslignesclaires.kybernow.core.LendRequest -> if (lendRead || r.since == null) 0 else (System.currentTimeMillis() - r.since * 1000).takeIf { it in 0 until LEND_ASK_MS } ?: 0 }
         now?.requests.orEmpty().let { all -> lendEnds.keys.retainAll(all.map { it.id }.toSet()); all.forEach { r -> lendEnds.putIfAbsent(r.id, clockMs() + LEND_ASK_MS - age(r)) } }
         if (now != null) lendRead = true
         lend.value = now
