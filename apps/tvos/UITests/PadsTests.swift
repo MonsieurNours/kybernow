@@ -113,6 +113,25 @@ final class PadsTests: XCTestCase {
         XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 4))
     }
 
+    /// Le stick poussé pendant le réglage : chaque bouton garde le focus qu'il a, « Stick droit » compris.
+    func testPushedStickKeepsTheFocus() {
+        let app = launch(["-screen", "gamepads", "-demoStick", "0", "-demoPush", "YES"])
+        XCTAssertTrue(app.buttons["Régler les sticks"].waitForExistence(timeout: 8))
+        sleep(1)
+        for _ in 0 ..< 4 where focused(app).label != "Régler les sticks" { press(.down) }
+        press(.select)
+        sleep(1)
+        for label in ["Stick gauche", "Taille du cercle", "Terminé"] {
+            // Une seconde sur trois, les autres boutons ne prennent pas le focus : on insiste.
+            for _ in 0 ..< 14 where focused(app).label != label { press(label == "Stick gauche" ? .up : .down) }
+            for _ in 0 ..< 8 {
+                XCTAssertTrue(focused(app).exists, "focus perdu sur « \(label) »")
+                XCTAssertEqual(focused(app).label, label, "le stick ne change pas de bouton")
+                usleep(500_000)
+            }
+        }
+    }
+
     /// L'app quittée pendant une mesure, le stick penché : plus rien n'arrive, et aucun cercle ne se pose.
     func testLeavingTheAppMeasuresNothing() {
         let app = launch(["-screen", "gamepads", "-demoStick", "30"])

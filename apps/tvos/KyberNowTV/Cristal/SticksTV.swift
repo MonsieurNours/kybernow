@@ -72,6 +72,7 @@ private func g(_ key: String, _ values: [String: String] = [:]) -> String { Ecra
         waiting = step == .measure
     }
     func backToApp() { away = false }
+    private static let rest = PadSticks.Raw(left: .zero, right: .zero)
 
     private func forget() {
         (heard, adjusting, waiting) = (false, nil, false)
@@ -84,7 +85,8 @@ private func g(_ key: String, _ values: [String: String] = [:]) -> String { Ecra
     /// À chaque image, même quand rien ne bouge ; jamais avant que la manette ait donné sa position.
     func tick(_ now: PadSticks.Raw) {
         guard let pad, !away else { return }
-        if let stale { guard now != stale else { return }; self.stale = nil }
+        // Au retour dans l'app : la même position, ou un zéro pile que le système suppose, ne prouve aucun mouvement.
+        if let stale { guard now != stale, now != Self.rest else { return }; self.stale = nil }
         if !heard { heard = true; set(\.muted, false) }
         if waiting { waiting = false; PadSticks.measure(side) }
         // Le cercle ne grandit que sous les yeux de qui le règle.
@@ -272,7 +274,7 @@ struct TVSticksPage: View {
                 if sticks.choice {
                     HStack(spacing: 4) {
                         ForEach([PadSticks.Side.left, .right], id: \.rawValue) { s in
-                            TVItem(title: Self.name(s), id: "stick\(s.rawValue)", focus: focus, look: .choice(on: s == sticks.side)) { sticks.take(s) }.disabled(sticks.pushed)
+                            TVItem(title: Self.name(s), id: "stick\(s.rawValue)", focus: focus, look: .choice(on: s == sticks.side)) { sticks.take(s) }.disabled(sticks.pushed && focus.wrappedValue != "stick\(s.rawValue)")
                         }
                     }
                     .padding(.leading, -4).padding(.bottom, 26).focusSection()

@@ -54,6 +54,10 @@ struct TVPadsPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var pad: TVPadFacts? { pads.first { $0.id == chosen } ?? pads.first }
+    /// Redemandé le temps que la nouvelle vue soit là.
+    private func stay(_ id: String) {
+        Task { for _ in 0 ..< 6 { focus = id; try? await Task.sleep(for: .milliseconds(60)) } }
+    }
     private var first: String { sticks.step != .list && pad != nil ? TVSticksPage.first(sticks) : trying ? "essai-zone" : pads.isEmpty ? "vide" : tried ? back : "pad-\(pad?.id ?? 0)" }
 
     var body: some View {
@@ -75,6 +79,10 @@ struct TVPadsPage: View {
         }
         .onChange(of: sticks.drifts) { old, now in
             tv.settles()
+            // La vue de droite a changé sous le focus : il reste sur le même bouton.
+            if now != nil, old == nil, let at = focus, ["essai", "vibre"].contains(at) { stay(at) }
+            // Le réglage du HDR n'est pas dans cette vue : son voisin.
+            if now != nil, old == nil, focus == "hdr" { stay("essai") }
             // « Corriger ce stick » n'est plus là : le focus passe à son voisin.
             if old != nil, now == nil, sticks.step == .list, focus == "corriger" || focus == nil { focus = "essai" }
         }
@@ -464,12 +472,16 @@ struct GamepadsView: View {
 
     #if DEBUG
     /// Démonstration : `-demoStick 16`, le stick gauche au repos à 16 % du centre, sur une manette sans réglage gardé.
+    /// `-demoStick 16 -demoPush YES` : poussé à fond une seconde sur trois, pour essayer le réglage.
     private var demoStick: (() -> PadSticks.Raw)? {
         guard app.store.demo, let n = UserDefaults.standard.string(forKey: "demoStick").flatMap(Double.init) else { return nil }
         for p in pads { PadSticks.demo(p.id, name: p.name) }
-        let start = Date()
+        let start = Date(), pushes = UserDefaults.standard.bool(forKey: "demoPush")
         // Arrivé d'un coup, comme ramené par son ressort, puis immobile.
-        return { PadSticks.Raw(left: Date().timeIntervalSince(start) < 0.4 ? CGPoint(x: 0.9, y: 0) : CGPoint(x: n / 100, y: 0), right: .zero) }
+        return { [sticks] in
+            if pushes, sticks.step == .adjust { return PadSticks.Raw(left: Int(Date().timeIntervalSince(start)) % 3 == 0 ? CGPoint(x: 1, y: 0) : .zero, right: .zero) }
+            return PadSticks.Raw(left: Date().timeIntervalSince(start) < 0.4 ? CGPoint(x: 0.9, y: 0) : CGPoint(x: n / 100, y: 0), right: .zero)
+        }
     }
     #endif
 
