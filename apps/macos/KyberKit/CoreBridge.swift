@@ -32,6 +32,8 @@ public enum Core {
             }
         }
         kn_set_language(LanguageChoice.effective)
+        // Les sticks corrigés, avant la première manette : la correction vaut en jeu sans rouvrir sa page.
+        PadSticks.install()
         // Mac, iPhone et iPad ont un micro (docs/micro.md) ; jamais l'Apple TV.
         #if os(macOS) || os(iOS)
         kn_set_device_has_microphone(true)

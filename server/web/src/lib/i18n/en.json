@@ -479,7 +479,10 @@
       },
       "pyrowaveLowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",
       "journal": "Download the log",
-      "journalHelp": "If the app closes or a session cuts out, this text file tells what happened. Attach it to your message: you choose who to send it to."
+      "journalHelp": "If the app closes or a session cuts out, this text file tells what happened. Attach it to your message: you choose who to send it to.",
+      "sizeHelp": "The computer creates a {width} × {height} display. Smaller, and the computer's text gets bigger.",
+      "sizeNeeds": "Used when the computer creates a display for this device.",
+      "sizeShare": "{n}% of this display"
     },
     "device": {
       "browser": "Browser",

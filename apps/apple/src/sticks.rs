@@ -164,6 +164,10 @@ pub struct KnPadState {
     /// Sticks et gâchettes tels que la manette les donne : gauche X, Y, droite
     /// X, Y, L2, R2.
     pub axes: [i16; 6],
+    /// Penchée, en degrés : sur le côté (à droite : positif), vers l'arrière.
+    pub lean: [f32; 2],
+    /// Elle mesure son inclinaison ; sinon, `lean` ne dit rien.
+    pub leans: bool,
     /// Un stick a déjà donné sa position ; avant, `axes` ne dit rien d'eux.
     pub heard: bool,
 }
@@ -190,6 +194,15 @@ pub extern "C" fn kn_gamepads_json() -> *mut c_char {
     })
 }
 
+/// Ce que la pesanteur dit de l'inclinaison (SDL : x à droite, y en haut, z
+/// vers soi), en degrés.
+fn lean([x, y, z]: [f32; 3]) -> [f32; 2] {
+    if x.hypot(y).hypot(z) < 0.5 {
+        return [0.0; 2];
+    }
+    [-x.atan2(y.hypot(z)), z.atan2(y.abs())].map(|a| if a == 0.0 { 0.0 } else { a.to_degrees() })
+}
+
 /// Faux : cette manette n'est pas là.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_gamepad_state(pad: u32, out: *mut KnPadState) -> bool {
@@ -198,7 +211,11 @@ pub unsafe extern "C" fn kn_gamepad_state(pad: u32, out: *mut KnPadState) -> boo
         let Some(out) = (unsafe { out.as_mut() }) else { return false };
         let Some(heard) = g.heard(pad) else { return false };
         let pressed = g.pressed(pad);
-        *out = KnPadState { buttons: PadButton::ALL.iter().enumerate().filter(|(_, b)| pressed.contains(b)).fold(0, |m, (i, _)| m | 1 << i), axes: g.raw_axes(pad), heard };
+        let accel = g.motion(pad).map(|m| m.accel);
+        *out = KnPadState {
+            lean: accel.map_or([0.0; 2], lean),
+            leans: accel.is_some(),
+            buttons: PadButton::ALL.iter().enumerate().filter(|(_, b)| pressed.contains(b)).fold(0, |m, (i, _)| m | 1 << i), axes: g.raw_axes(pad), heard };
         true
     })
 }
@@ -215,6 +232,16 @@ pub extern "C" fn kn_gamepad_rumble(pad: u32, large: u16, small: u16, ms: u32) {
 mod tests {
     use super::*;
     use std::ffi::{CStr, CString};
+
+    #[test]
+    fn une_manette_penchee() {
+        assert_eq!(lean([0.0, 1.0, 0.0]), [0.0, 0.0], "posée à plat");
+        assert_eq!(lean([0.0; 3]), [0.0, 0.0], "rien de mesuré");
+        let [side, back] = lean([0.0, 0.707, 0.707]);
+        assert!(side == 0.0 && (back - 45.0).abs() < 0.1, "{side} {back}");
+        // Inclinée à droite, le côté droit descend : la pesanteur s'y lit en négatif.
+        assert!((lean([-0.5, 0.866, 0.0])[0] - 30.0).abs() < 0.1);
+    }
 
     /// Un seul essai : la table des zones est celle de toute l'app.
     #[test]

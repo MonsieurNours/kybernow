@@ -298,6 +298,7 @@ cargo install cargo-c --version 0.10.15 --locked
 # Le binaire et le paquet (sur Linux x86_64 et sur un Mac Apple Silicon, la chaîne webOS est téléchargée si elle manque) :
 apps/webos/scripts/build.sh                  # → apps/webos/dist/fr.leslignesclaires.kybernow_<version>_arm.ipk
 apps/webos/scripts/build.sh --check          # cargo check seul
+apps/webos/scripts/build.sh --essai          # « KyberNow Link essai », à côté de la vraie, réglages à part
 apps/webos/scripts/build.sh --no-package     # binaire seul (--debug : sans optimisation)
 
 # Les écrans sur l'ordinateur, sans téléviseur :
