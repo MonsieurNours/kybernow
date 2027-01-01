@@ -38,7 +38,7 @@ struct AppSettings: View {
 
     var body: some View {
         let desk = desk
-        SettingsFrame(groups: [.init(id: 0, items: RgAppSection.allCases.filter { $0 != .majapp }.map { .init(id: $0.rawValue, title: title($0, desk), icon: $0 == .appareil ? (tablet ? .tablet : .phone) : $0.icon) })],
+        SettingsFrame(groups: [.init(id: 0, items: RgAppSection.allCases.filter { $0 != .majapp && $0 != .manettes }.map { .init(id: $0.rawValue, title: title($0, desk), icon: $0 == .appareil ? (tablet ? .tablet : .phone) : $0.icon) })],
                       home: rg("app.titre"), section: $section, first: RgAppSection.comptes.rawValue, admin: nil, query: $query, hits: desk.search(query),
                       aim: { h in aim = h.id; section = (RgAppSection.allCases.first { $0.lines.contains(h.id) } ?? .comptes).rawValue },
                       close: { app.settingsPage = nil }, size: size, insets: insets) {
