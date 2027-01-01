@@ -24,6 +24,7 @@ Two settings, specific to the device and kept per computer: “Upscale the pictu
 
 - “Custom, based on Game” stays off: changing the bitrate by hand turns nothing on. With no known starting profile, off too: when in doubt, nothing is added.
 - Changing profile in a session applies the new profile's starting value. The picture is redrawn in place, letters don't move.
+- **On battery, off as long as the person has chosen nothing**: the delay and the battery life come first. Plugged back in, it returns. A choice made by the person doesn't move.
 - **The person's choice comes first**, in every profile, as soon as they touch the switch. It is kept for that computer. From the session's panel or from Settings, the current picture follows right away.
 - A guest, a friend or a viewer doesn't have this setting: they follow the Game profile, so it is off.
 - A console has no profile. It keeps its own setting, on from the start.
@@ -43,6 +44,8 @@ The setting stays visible and the person can turn it on. PlayStation consoles do
 - **Turns itself off** when the graphics chip spends more than 60 % of the time drawing, or more than 8 ms per picture at the median, three seconds in a row. All the session's displays count together: the chip is the same.
 - **For a console, the limit follows the frame rate**: 40 % of a picture's time, so 6.7 ms at 60 pictures per second, and never more than 8 ms. It is for playing, and upscaling is on from the start there. An M4 Max, at 5.4 ms at most in 6K, stays below.
 - **A second of fewer than 20 pictures doesn't judge the device if the chip is hardly busy**: in front of a nearly still desktop, it slows down and each picture costs it more. Busy more than 60 % of the time, it is what holds the pictures back: the second counts.
+- **An automatic cut is remembered for this device and this profile** (consoles count as one profile): the next session starts with it off, without going through the slow seconds or the notice again. Turning it back on yourself forgets it.
+- **Never with software rendering** (WARP, llvmpipe): it would always be too slow.
 
 ## How, on Mac, iPhone, iPad and Apple TV
 
@@ -52,7 +55,7 @@ VideoToolbox super-resolution was ruled out: its “low latency” version refus
 
 ## How, on Windows
 
-`apps/windows/src/upscaler.rs` and `upscale.hlsl`: AMD's FidelityFX Super Resolution 1.0 (MIT license, notice in the file). Within the picture's Direct3D 11 drawing: colours at the received size (8 bits in SDR, 10-bit PQ in HDR), upscaling (EASU), then the same sharpness as on Mac (RCAS). Nothing is compiled or kept on the card before the first upscaled picture; turned off, the drawing is the same as before.
+`apps/windows/src/upscaler.rs` and `upscale.hlsl`: AMD's FidelityFX Super Resolution 1.0 (MIT license, notice in the file). Within the picture's Direct3D 11 drawing: colours at the received size (8 bits in SDR, 10-bit PQ in HDR), upscaling (EASU), then the same sharpness as on Mac (RCAS). Turned on, the shaders are compiled when the session starts, outside the card's lock; turned on during a session, on the side, and the picture stays stretched until then. Turned off, nothing is compiled or kept on the card, and the drawing is the same as before. The setting doesn't show if the card can't upscale.
 
 - The card's time is read a few pictures later, without ever waiting for it, and without the app's surfaces laid on top.
 - A card that can't give that time doesn't upscale: nothing would stop a PC that can't keep up.
@@ -102,9 +105,10 @@ Rust, one `Upscale` per session (`Upscale::console()` for a console):
 
 | When | Call |
 |---|---|
-| At the start, and at each change, profile included | `set(upscale::on(choice, profile, base), sharpness)`; `choice` is `None` until the person touches it |
+| At the start, and at each change, profile included | `set(upscale::on(choice, profile, base, on_battery), sharpness)`; `choice` is `None` until the person touches it |
 | Before drawing each picture | `picture(display, now, received, shown)`: `Plain`, `Wait(seconds)` or `Sharp(sharpness)` |
 | A picture has just been upscaled | `drawn(now, ms)`, without the bar or the panels: say nothing while they are open; true, once per session: show `State::cut_notice` |
+| This device couldn't keep up in this profile | `cut()` after `set`; `is_cut()` says what to remember. Windows and Linux: `kybernow_core::enlarge` takes care of it |
 | The person turns it back on themselves | `retry()`, never for a change of profile |
 | The help under the setting | `state(display).text(language, window)` |
 | The graphics chip can't do it | `unavailable()` |
