@@ -12,7 +12,7 @@ In virtual time: Kyber's real quinn-proto, the real picture queue and the real C
 cd tools/retard-reseau && cargo run --release -- perte=0.05
 ```
 
-It needs Kyber's sources with the patches applied, in `third_party/kyber-desktop` (or `KYMUX=<kymux folder>`). Without arguments: the list of settings (bitrate, keyframes, isolated or bursty losses, narrow line, file transfer next to it, network that stops, the line's queue on the computer itself with `envoi=<KiB>`). Four lines per test: `avant` (before, 8 MiB queue), `court` (3 MiB), `file` (the bounded queue alone), `après` (after: the queue and the floor).
+It needs Kyber's sources with the patches applied, in `third_party/kyber-desktop` (or `KYMUX=<kymux folder>`). Without arguments: the list of settings (bitrate, keyframes, isolated or bursty losses, narrow line, file transfer next to it, network that stops, path that becomes longer, the line's queue on the computer itself with `envoi=<KiB>`). Four lines per test: `avant` (before, 8 MiB queue), `court` (3 MiB), `file` (the bounded queue alone), `après` (after: the queue and the floor).
 
 ## The real bench (`reel/`, `banc.sh`)
 

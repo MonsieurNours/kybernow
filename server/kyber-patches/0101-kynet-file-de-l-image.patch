@@ -694,7 +694,7 @@ diff --git a/kynet/src/driver/congestion.rs b/kynet/src/driver/congestion.rs
 new file mode 100644
 --- /dev/null
 +++ b/kynet/src/driver/congestion.rs
-@@ -0,0 +1,485 @@
+@@ -0,0 +1,602 @@
 +// Project Kyber: congestion.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -762,6 +762,13 @@ new file mode 100644
 +/// then comes down to what the path carries in one trip at rest, until the
 +/// queue is empty...
 +const FULL: Duration = Duration::from_millis(80);
++/// A queue grows packet by packet; a trip that much longer than the one of the
++/// packet just before is something else: the network stopped for a moment, or
++/// the path changed (Wi-Fi to 4G, a VPN, a far relay). What leaves after the
++/// first sign tells which: still late over `SETTLED`, the path is longer, and
++/// its rest with it.
++const JUMP: Duration = Duration::from_millis(40);
++const SETTLED: Duration = Duration::from_millis(20);
 +/// ...or nearly.
 +const EMPTY: Duration = Duration::from_millis(25);
 +/// Cubic's window would fill it again at once: it comes back from what the path
@@ -811,6 +818,15 @@ new file mode 100644
 +    }
 +}
 +
++/// See [`JUMP`].
++#[derive(Clone, Copy)]
++struct Jump {
++    before: Duration,
++    at: Instant,
++    /// The shortest trip of what left since, and when the first came back.
++    after: Option<(Duration, Instant)>,
++}
++
 +/// Emptying the queue hidden on the path.
 +#[derive(Clone, Copy)]
 +struct Emptying {
@@ -846,6 +862,11 @@ new file mode 100644
 +    /// The window coming back, and when it last grew.
 +    coming_back: Option<(u64, Instant)>,
 +    not_ours: Option<Instant>,
++    /// The last packet acknowledged: when it left, its trip.
++    last: Option<(Instant, Duration)>,
++    jump: Option<Jump>,
++    /// Since when every trip is over `FULL`.
++    full_since: Option<Instant>,
 +    cubic: Box<dyn Controller>,
 +    flow: Arc<Flow>,
 +    now: Instant,
@@ -865,6 +886,9 @@ new file mode 100644
 +            emptying: None,
 +            coming_back: None,
 +            not_ours: None,
++            last: None,
++            jump: None,
++            full_since: None,
 +            cubic,
 +            flow,
 +            now,
@@ -878,22 +902,56 @@ new file mode 100644
 +        }
 +    }
 +
-+    /// The round trip just measured.
-+    fn seen(&mut self, now: Instant, rtt: Duration) {
++    /// A packet that left at `sent` was just acknowledged; `rtt`: the
++    /// connection's round trip, smoothed.
++    fn seen(&mut self, now: Instant, sent: Instant, rtt: Duration) {
 +        self.rtt = rtt;
++        let trip = now.saturating_duration_since(sent);
++        self.follow_jump(now, sent, trip);
 +        // The connection's own minimum never forgets: a path that became
 +        // longer for good would look full for ever.
 +        if now.saturating_duration_since(self.rest_since) > REST_SPAN {
-+            (self.rest, self.rest_next) = (self.rest_next.min(rtt), rtt);
++            (self.rest, self.rest_next) = (self.rest_next.min(trip), trip);
 +            self.rest_since = now;
 +        }
-+        self.rest = self.rest.min(rtt);
-+        self.rest_next = self.rest_next.min(rtt);
++        self.rest = self.rest.min(trip);
++        self.rest_next = self.rest_next.min(trip);
++    }
++
++    fn follow_jump(&mut self, now: Instant, sent: Instant, trip: Duration) {
++        if let Some(jump) = &mut self.jump {
++            if sent < jump.at {
++                return;
++            }
++            let (least, since) = jump.after.get_or_insert((trip, now));
++            *least = trip.min(*least);
++            if now.saturating_duration_since(*since) < SETTLED {
++                return;
++            }
++            let longer = least.saturating_sub(jump.before);
++            if longer > JUMP {
++                self.rest = self.rest.saturating_add(longer);
++                self.rest_next = self.rest;
++                self.rest_since = now;
++            }
++            self.jump = None;
++        } else if let Some((left, before)) = self.last
++            && sent >= left
++            && trip > before + JUMP
++        {
++            self.jump = Some(Jump { before, at: now, after: None });
++        }
++        self.last = Some((sent, trip));
 +    }
 +
 +    /// A packet that left at `sent` was just acknowledged: see [`FULL`].
 +    fn empty(&mut self, now: Instant, sent: Instant) {
 +        let over = now.saturating_duration_since(sent).saturating_sub(self.rest);
++        if over <= FULL {
++            self.full_since = None;
++        }
++        // Late too, what left after the first sign: not a stop that is over.
++        let full = over > FULL && sent >= *self.full_since.get_or_insert(now);
 +        match self.emptying {
 +            Some(e) => {
 +                let first_after = e.ours_left.is_some_and(|t| sent >= t);
@@ -906,7 +964,8 @@ new file mode 100644
 +                    }
 +                }
 +            }
-+            None if over > FULL
++            None if full
++                && self.jump.is_none()
 +                && self.rtt > self.rest.saturating_add(FULL)
 +                && self.not_ours.is_none_or(|t| now >= t) =>
 +            {
@@ -965,7 +1024,7 @@ new file mode 100644
 +
 +    fn on_ack(&mut self, now: Instant, sent: Instant, bytes: u64, app_limited: bool, rtt: &RttEstimator) {
 +        self.now = now;
-+        self.seen(now, rtt.get());
++        self.seen(now, sent, rtt.get());
 +        if self.carried.add(now, bytes) {
 +            self.flow.set_carried(self.carried.rate(now));
 +        }
@@ -1011,6 +1070,9 @@ new file mode 100644
 +            emptying: self.emptying,
 +            coming_back: self.coming_back,
 +            not_ours: self.not_ours,
++            last: self.last,
++            jump: self.jump,
++            full_since: self.full_since,
 +            cubic: self.cubic.clone_box(),
 +            flow: self.flow.clone(),
 +            now: self.now,
@@ -1048,13 +1110,19 @@ new file mode 100644
 +mod tests {
 +    use super::*;
 +
++    impl Floored {
++        fn came_back(&mut self, at: Instant, trip: Duration) {
++            self.seen(at + trip, at, trip);
++        }
++    }
++
 +    /// 20 Mbit/s of picture over 48 ms.
 +    fn floored(start: Instant) -> Floored {
 +        let flow = Arc::new(Flow::default());
 +        flow.set_offered(2_500_000);
 +        let cubic = Arc::new(CubicConfig::default()).build(start, 1200);
 +        let mut f = Floored::new(cubic, flow, start);
-+        f.seen(start, Duration::from_millis(48));
++        f.came_back(start, Duration::from_millis(48));
 +        f
 +    }
 +
@@ -1093,13 +1161,13 @@ new file mode 100644
 +            assert_eq!(f.window(), FLOOR, "two seconds later");
 +        }
 +        let mut f = floored(start);
-+        f.seen(later(10), Duration::from_millis(100));
++        f.came_back(later(10), Duration::from_millis(100));
 +        assert!(f.window() < 20_000, "a queue fills on the path");
-+        f.seen(later(20), Duration::from_millis(60));
++        f.came_back(later(20), Duration::from_millis(60));
 +        assert_eq!(f.window(), FLOOR);
 +        // A path that became longer for good is not full for ever.
 +        for i in 0..25 {
-+            f.seen(later(20 + i * 1000), Duration::from_millis(150));
++            f.came_back(later(20 + i * 1000), Duration::from_millis(150));
 +        }
 +        assert!(f.window() > FLOOR);
 +    }
@@ -1119,7 +1187,7 @@ new file mode 100644
 +                let trip = back - sent;
 +                trips.push(trip);
 +                f.now = now;
-+                f.seen(now, trip);
++                f.seen(now, sent, trip);
 +                if f.carried.add(now, 1200) {
 +                    f.flow.set_carried(f.carried.rate(now));
 +                }
@@ -1128,8 +1196,8 @@ new file mode 100644
 +            }
 +            while (flying.len() as u64 + 1) * 1200 <= f.window() {
 +                free = free.max(now) + Duration::from_micros(960);
-+                // The others' queue comes after a second.
-+                let more = if tick > 1000 { theirs } else { Duration::ZERO };
++                // The others' queue grows after a second.
++                let more = theirs.min(Duration::from_millis(tick.saturating_sub(1000)));
 +                flying.push_back((now, free + more + Duration::from_millis(20)));
 +            }
 +        }
@@ -1177,6 +1245,55 @@ new file mode 100644
 +        }
 +        fn into_any(self: Box<Self>) -> Box<dyn Any> {
 +            self
++        }
++    }
++
++    /// A frame of ten packets every 16 ms, for `ms`; `trip`: that of a packet,
++    /// from when it leaves. Returns how long the window was brought down.
++    fn frames(f: &mut Floored, start: Instant, ms: u64, trip: impl Fn(u64) -> u64) -> u64 {
++        let mut back: Vec<(u64, u64)> = (0..ms / 16).flat_map(|i| [(i * 16, trip(i * 16)); 10]).collect();
++        back.sort_by_key(|&(left, trip)| (left + trip, left));
++        let (mut down, mut at) = (0, 0);
++        for (left, trip) in back {
++            let ms = |n| Duration::from_millis(n);
++            let now = start + ms(left + trip);
++            f.now = now;
++            let rtt = if f.rtt.is_zero() { ms(trip) } else { (f.rtt * 7 + ms(trip)) / 8 };
++            f.seen(now, start + ms(left), rtt);
++            if f.emptying.is_some() {
++                down += left + trip - at;
++            }
++            at = left + trip;
++            f.carried.add(now, 1200);
++            f.empty(now, start + ms(left));
++        }
++        down
++    }
++
++    #[test]
++    fn a_path_that_becomes_longer_is_not_a_queue() {
++        let start = Instant::now();
++        for (from, to) in [(14, 90), (14, 130), (14, 180), (30, 180)] {
++            let mut f = Floored::new(Box::new(Wide(400_000)), Arc::new(Flow::default()), start);
++            let down = frames(&mut f, start, 8_000, |t| if t < 3000 { from } else { to });
++            assert_eq!(down, 0, "{from} to {to} ms");
++            assert_eq!(f.rest, Duration::from_millis(to));
++            // And back.
++            let mut f = Floored::new(Box::new(Wide(400_000)), Arc::new(Flow::default()), start);
++            assert_eq!(frames(&mut f, start, 8_000, |t| if t < 3000 { to } else { from }), 0);
++            assert_eq!(f.rest, Duration::from_millis(from));
++        }
++    }
++
++    #[test]
++    fn a_network_that_stops_is_not_a_queue() {
++        let start = Instant::now();
++        for stop in [120, 200, 300] {
++            let mut f = Floored::new(Box::new(Wide(400_000)), Arc::new(Flow::default()), start);
++            // What leaves during the stop arrives at its end.
++            let down = frames(&mut f, start, 10_000, |t| 8 + (stop - (t % 2000).min(stop)));
++            assert_eq!(down, 0, "{stop} ms");
++            assert!(f.rest < Duration::from_millis(20), "{:?}", f.rest);
 +        }
 +    }
 +}

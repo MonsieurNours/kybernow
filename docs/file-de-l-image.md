@@ -58,6 +58,7 @@ PyroWave n'a pas de plancher : des centaines de Mbit/s tenus de force noieraient
 Borner la file de la Station ne suffit pas : une autre peut se former après elle. La place d'envoi du socket (8 Mio demandés par 0007, accordés par Windows, plafonnés par Linux), le pilote Wi-Fi ou la box gardent parfois plusieurs secondes d'image. Rien ne s'y perd, donc Cubic l'allonge tant qu'il reste de la place. Réduire la place d'envoi ne règle rien : une taille n'est pas une durée (1 Mio vaut 0,56 s à 15 Mbit/s), et la file peut être ailleurs.
 
 - **La vider** (`congestion.rs`). Quand l'aller-retour dépasse son repos de 80 ms, la fenêtre descend à ce que le chemin porte en un aller-retour au repos, d'après ce qui a vraiment été reçu, jusqu'à ce que la file soit vide. Elle remonte ensuite d'un seizième par aller-retour. Si la file est encore là une fois la nôtre partie, c'est celle d'un voisin : la Station garde sa part, et n'essaie plus pendant 10 s.
+- **Ne pas la voir où elle n'est pas.** Une file grandit paquet par paquet. Un aller-retour plus long de 40 ms d'un paquet à l'autre est autre chose : le réseau s'est arrêté un instant, ou le chemin a changé (Wi-Fi vers 4G, VPN, relais lointain). La Station attend alors les paquets partis après ce saut. S'ils reviennent vite, ce n'était qu'un arrêt ; s'ils sont aussi lents, le chemin est plus long, et c'est son nouveau repos.
 - **Ne pas la déplacer dans quinn** (`flow.rs`). Un socket plein laisse la fenêtre ouverte, et quinn gardait alors jusqu'à une seconde d'image, le son derrière. Quand sa file ne s'est pas vidée depuis 30 ms, il ne reçoit plus que quatre fois ce qui passe vraiment en 8 ms. Un chemin sain la vide entre deux images, et n'est jamais limité.
 
 **Écarté : BBR.** quinn l'annonce expérimental, et il prend la place des autres usages de la maison : sur une ligne à 25 Mbit/s, il ne laissait que 2,8 Mbit/s à un envoi de fichiers voisin.
@@ -122,12 +123,12 @@ Simulation (`tools/retard-reseau`), image à 20 Mbit/s et 60 images par seconde,
 | Réseau sain | 25,6 ms | 25,6 ms | 24 ms | 24 ms | 0 | 0 | 20 → 20 Mbit/s |
 | 0,05 % de pertes | 5,8 s | **30 ms** | 5,8 s | 26 ms | 2 | 0 | 9,8 → 20 |
 | 0,5 % de pertes | 7,7 s | **29 ms** | 7,7 s | 26 ms | 41 (97 % des images perdues) | 0 | 5,2 → 20 |
-| Ligne à 15 Mbit/s | 4,4 s | **122 ms** | 4,4 s | 83 ms | 4 | 0 | 9,9 → 10,9 |
-| 50 Mbit/s et un envoi de fichiers | 5,7 s | **158 ms** | 6,4 s | 135 ms | 1 | 14 | 6,6 → 8,6 |
-| 25 Mbit/s et un envoi de fichiers | 7,8 s | **203 ms** | 7,8 s | 150 ms | 31 | 18 | 5,5 → 7,0 |
-| 4K à 60 Mbit/s, images clés huit fois plus lourdes, ligne à 80 Mbit/s, 20 ms, 0,05 % de pertes | 1,8 s | **25 ms** | 1,8 s | 22 ms | 4 | 1 | 19 → 57 |
-| La même 4K sur 50 Mbit/s, sans perte | 1,0 s | **88 ms** | 0,8 s | 79 ms | 2 | 16 | 31 → 38 |
-| PyroWave à 400 Mbit/s sur 300 | aucune image | **174 ms** | 203 ms, 42 % perdu | 81 ms | rien ne s'affiche | 0 | sans débit automatique |
+| Ligne à 15 Mbit/s | 4,4 s | **103 ms** | 4,4 s | 83 ms | 4 | 1 | 9,9 → 11 |
+| 50 Mbit/s et un envoi de fichiers | 5,7 s | **130 ms** | 6,4 s | 121 ms | 1 | 8 | 6,6 → 9,6 |
+| 25 Mbit/s et un envoi de fichiers | 7,8 s | **147 ms** | 7,8 s | 123 ms | 31 | 14 | 5,5 → 6,7 |
+| 4K à 60 Mbit/s, images clés huit fois plus lourdes, ligne à 80 Mbit/s, 20 ms, 0,05 % de pertes | 1,8 s | **25 ms** | 1,8 s | 22 ms | 4 | 2 | 19 → 56 |
+| La même 4K sur 50 Mbit/s, sans perte | 1,0 s | **80 ms** | 0,8 s | 77 ms | 2 | 16 | 31 → 38 |
+| PyroWave à 400 Mbit/s sur 300 | aucune image | **188 ms** | 203 ms, 42 % perdu | 91 ms | rien ne s'affiche | 0 | sans débit automatique |
 
 **Sur des réseaux de tous les jours**, le 01/01/2027, débit automatique. « 8 Mio » : la file de la ligne est sur l'ordinateur même, comme une Station Windows en Wi-Fi.
 
@@ -135,20 +136,31 @@ Simulation (`tools/retard-reseau`), image à 20 Mbit/s et 60 images par seconde,
 |---|---|---|---|---|---|---|
 | Fibre à 500 Mbit/s, 12 ms, image à 60 | 8,6 ms | 8,6 ms | 6 → 6 ms | 100 → 100 % | 0 → 0 | 66 → 66 |
 | La même, 0,05 % de pertes | 1,2 s | **8,6 ms** | 1,4 s → 6 ms | 91 → 100 % | 4 → 0 | 44 → 66 |
-| Wi-Fi faible : 40 Mbit/s pour 50, 0,3 % de pertes, arrêts de 120 ms, 8 Mio | 1,5 s | **104 ms** | 1,5 s → 52 ms | 100 → 97 % | 14 → 14 | 32 → 34 |
-| Le même, Station Linux (416 Kio) | 1,5 s | **94 ms** | 1,5 s → 46 ms | 100 → 97 % | 16 → 14 | 32 → 33 |
-| Wi-Fi suffisant, mêmes arrêts : 80 Mbit/s pour 40 | 55 ms | **42 ms** | 49 → 22 ms | 100 → 99,8 % | 15 → 15 | 45 → 45 |
-| 4G à 12 Mbit/s, 1,5 s de file, 0,2 % de pertes | 7,7 s | **123 ms** | 7,7 s → 110 ms | 9 → 93 % | 56 s → 2 s figées | 5 → 10 |
-| 4G à 30 Mbit/s, 1 s de file, arrêts de 200 ms | 7,7 s | **48 ms** | 7,7 s → 107 ms | 25 → 95 % | 46 s → 4 s figées | 6 → 22 |
-| 4G à 5 Mbit/s, sous le débit le plus bas | 7,8 s | **294 ms** | 7,7 s → 247 ms | 1 → 50 % | 60 s → 3 s figées | 4 → 4 |
-| Lien juste : 20 Mbit/s pour 20, box de 100 ms | 3,3 s | **74 ms** | 3,2 s → 60 ms | 95 → 100 % | 2 → 0 | 18 → 18 |
-| Le même, box de 800 ms | 2,7 s | **73 ms** | 2,6 s → 59 ms | 98 → 100 % | 1 → 0 | 18 → 18 |
-| 15 Mbit/s en AV1, grosses images clés, 8 Mio | 4,6 s | **138 ms** | 4,6 s → 87 ms | 100 → 97 % | 0 → 10 (1 s) | 11 → 13 |
-| 300 Mbit/s pour 250, grosses images clés | 19 ms | 19 ms | 16 → 15 ms | 100 → 100 % | 0 → 0 | 268 → 267 |
+| Wi-Fi faible : 40 Mbit/s pour 50, 0,3 % de pertes, arrêts de 120 ms, 8 Mio | 1,5 s | **104 ms** | 1,5 s → 50 ms | 100 → 97 % | 14 → 15 | 32 → 34 |
+| Le même, Station Linux (416 Kio) | 1,5 s | **105 ms** | 1,5 s → 46 ms | 100 → 98 % | 16 → 15 | 32 → 34 |
+| Wi-Fi suffisant, mêmes arrêts : 80 Mbit/s pour 40 | 55 ms | **44 ms** | 49 → 21 ms | 100 → 99,8 % | 15 → 15 | 45 → 45 |
+| 4G à 12 Mbit/s, 1,5 s de file, 0,2 % de pertes | 7,7 s | **124 ms** | 7,7 s → 108 ms | 9 → 93 % | 56 s → 2 s figées | 5 → 10 |
+| 4G à 30 Mbit/s, 1 s de file, arrêts de 200 ms | 7,7 s | **44 ms** | 7,7 s → 110 ms | 25 → 95 % | 46 s → 4 s figées | 6 → 22 |
+| 4G à 5 Mbit/s, sous le débit le plus bas | 7,8 s | **289 ms** | 7,7 s → 238 ms | 1 → 50 % | 60 s → 3 s figées | 4 → 4 |
+| Lien juste : 20 Mbit/s pour 20, box de 100 ms | 3,3 s | **71 ms** | 3,2 s → 60 ms | 95 → 100 % | 2 → 0 | 18 → 18 |
+| Le même, box de 800 ms | 2,7 s | **69 ms** | 2,6 s → 59 ms | 98 → 100 % | 1 → 0 | 18 → 18 |
+| 15 Mbit/s en AV1, grosses images clés, 8 Mio | 4,6 s | **121 ms** | 4,6 s → 94 ms | 100 → 98 % | 0 → 3 (0,3 s) | 11 → 13 |
+| 300 Mbit/s pour 250, grosses images clés | 19 ms | 19 ms | 16 → 15 ms | 100 → 100 % | 0 → 0 | 268 → 257 |
 
-Le prix, là où la ligne ne suffit pas : 2 à 3 % d'images sautées et des accrocs plus nombreux, mais brefs. Sans la file cachée vidée, la borne de 100 ms laissait encore 4,2 s de retard au cas de l'AV1, et 0,7 s au lien juste derrière une box de 800 ms.
+Le prix, là où la ligne ne suffit pas : 2 à 3 % d'images sautées et, parfois, des accrocs plus nombreux, mais brefs. Sans la file cachée vidée, la borne de 100 ms laissait encore 4,2 s de retard au cas de l'AV1, et 0,7 s au lien juste derrière une box de 800 ms.
 
-**La taille de la place d'envoi ne compte plus**, ligne à 15 Mbit/s : 124 ms avec 8 Mio, 127 avec 416 Kio, 142 avec 128 Kio, 127 avec une box qui garde 3 s (avec la borne seule : 4,2 s, 0,33 s, 2,1 s et 2,1 s).
+**Un chemin qui change ou qui s'arrête n'est pas pris pour une file** (sans ligne trop petite) :
+
+| Situation | Retard avant → après | Arrêts par minute | Débit reçu, Mbit/s |
+|---|---|---|---|
+| Aller-retour de 14 à 130 ms en session, image à 20 | 67 → 67 ms | 0 → 0 | 15 → 15 |
+| De 14 à 180 ms | 92 → 92 ms | 0 → 0,4 | 15 → 15 |
+| De 14 à 130 ms, ligne à 15 Mbit/s et 1,5 s de file | 2,1 s → **107 ms** | 1 → 0 | 11 → 10 |
+| De 14 à 130 ms, 0,2 % de pertes | 1,5 s → **72 ms** | 21 (44 s) → 2 | 8 → 16 |
+| Arrêts de 200 ms, image à 40 sur 200 | 45 → **35 ms** | 15 → 15 | 44 → 43 |
+| Arrêts de 300 ms | 128 → **110 ms** | 14 → 14 | 34 → 38 |
+
+**La taille de la place d'envoi ne compte plus**, ligne à 15 Mbit/s : 112 ms avec 8 Mio, 121 avec 416 Kio, 144 avec 128 Kio, 111 avec une box qui garde 3 s (avec la borne seule : 4,2 s, 0,33 s, 2,1 s et 2,1 s).
 
 **Sur un câble sain, rien ne change** (1 Gbit/s, 0,6 ms) :
 

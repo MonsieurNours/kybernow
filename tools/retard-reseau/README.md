@@ -12,7 +12,7 @@ Deux essais du même problème : le réseau ne suit plus un instant, et l'image,
 cd tools/retard-reseau && cargo run --release -- perte=0.05
 ```
 
-Il faut les sources de Kyber avec les correctifs posés, dans `third_party/kyber-desktop` (ou `KYMUX=<dossier de kymux>`). Sans argument : la liste des réglages (débit, images clés, pertes isolées ou en rafales, ligne étroite, envoi de fichiers à côté, réseau qui s'arrête, file de la ligne sur l'ordinateur même avec `envoi=<Kio>`). Quatre lignes par essai : `avant` (file de 8 Mio), `court` (3 Mio), `file` (la file bornée seule), `après` (la file et le plancher).
+Il faut les sources de Kyber avec les correctifs posés, dans `third_party/kyber-desktop` (ou `KYMUX=<dossier de kymux>`). Sans argument : la liste des réglages (débit, images clés, pertes isolées ou en rafales, ligne étroite, envoi de fichiers à côté, réseau qui s'arrête, chemin qui s'allonge, file de la ligne sur l'ordinateur même avec `envoi=<Kio>`). Quatre lignes par essai : `avant` (file de 8 Mio), `court` (3 Mio), `file` (la file bornée seule), `après` (la file et le plancher).
 
 ## Le banc réel (`reel/`, `banc.sh`)
 
