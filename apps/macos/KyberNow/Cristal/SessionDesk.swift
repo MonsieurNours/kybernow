@@ -146,6 +146,7 @@ extension SessionController {
             default: resize { $0.display = .match; $0.limit4K = false }
             }
         case .fit: answerFollow(true)
+        case .bitrateStep, .offer: break
         case let .size(i): resize { ($0.customWidth, $0.customHeight) = Self.sizes[i] }
         case let .refresh(i):
             let hz = i == 0 ? own.refresh : i == 1 ? 60 : 30
@@ -211,6 +212,7 @@ extension SessionController {
         case let .microphone(on): if on != mic.lit { toggleMicrophone() }
         case let .camera(on): if on != (cameraState != .off) { toggleCamera() }
         case let .source(id): pickCamera(id)
+        case .pickCamera, .output: break
         }
     }
 }
@@ -254,7 +256,7 @@ extension SessionController {
         case let .key(id): if let k = (Self.pcKeys + Self.macKeys).first(where: { $0.id == id }) { sendKeys(k.held, k.key) }
         case let .mouse(i): setMouse(MouseChoice.allCases[i])
         case let .pen(i): if pen.choices.indices.contains(i) { setPenMode(pen.choices[i].mode) }
-        case .controlIsCommand, .touch, .autoKeyboard, .screenPad, .haptics: break
+        case .controlIsCommand, .touch, .autoKeyboard, .screenPad, .haptics, .flip, .type, .pads: break
         case let .immersive(i): edit { $0.immersive = ImmersiveChoice.allCases[i] }
         case let .menu(i): edit { $0.menu = i == 1 ? .button : .bar }
         case let .clipboard(on): edit { $0.clipboard = on }

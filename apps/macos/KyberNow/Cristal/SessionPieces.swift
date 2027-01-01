@@ -21,6 +21,46 @@ extension SessionInk {
     static let well = Color.black.opacity(0.34)
     static let edge = KN.color(KN.Fixed.sessionLine, 0.28)
     static let refused = KN.color(0x7C8A94)
+    /// À la télé : l'élément qui a le focus, et son encre.
+    static let lit = KN.color(0xF2F5F6)
+    static let onLit = KN.color(0x05070A)
+}
+
+/// Les cotes qui ne suivent pas la taille du texte. Celles de la télé viennent
+/// des maquettes (session.css, `[data-app=tele]`), à multiplier par son échelle.
+struct SessionSizes: Equatable {
+    /// La télé : ni souris, ni « Fermer » ; le focus se voit de loin.
+    var tele = false
+    var control: CGFloat = 44
+    var row: CGFloat = 52
+    var head: CGFloat = 56
+    var key: CGFloat = 54
+    var computer: CGFloat = 64
+    var block: CGFloat = 42
+    var curve: CGFloat = 62
+    var bar: CGFloat = 10
+    /// La part de la taille du texte, en haut et en bas d'une rangée.
+    var air: CGFloat = 4.5
+    /// Une rangée haute, à la télé : au-dessus et au-dessous.
+    var stack: (top: CGFloat, bottom: CGFloat) = (3.75, 3.75)
+    /// « − » et « + ».
+    var step: CGFloat = 62
+    var pad: CGFloat = 52
+
+    static func == (a: SessionSizes, b: SessionSizes) -> Bool { a.tele == b.tele && a.control == b.control && a.row == b.row }
+
+    /// Le panneau de l'image, plus serré : tout y tient presque sans défiler.
+    var picture: SessionSizes {
+        guard tele else { return self }
+        var s = self
+        let k = control / 62
+        (s.control, s.row, s.air, s.stack) = (56 * k, 66 * k, 0, (3, 4.5))
+        return s
+    }
+
+    static func tele(_ s: CGFloat) -> SessionSizes {
+        SessionSizes(tele: true, control: 62 * s, row: 74 * s, head: 84 * s, key: 80.3 * s, computer: 96 * s, block: 70 * s, curve: 100 * s, bar: 16 * s, air: 3.75, step: 62 * s, pad: 78 * s)
+    }
 }
 
 /// Au doigt (iPhone, iPad) : un tiroir au lieu d'une barre, les commandes sur
@@ -34,6 +74,7 @@ struct SessionTouch {
 
 extension EnvironmentValues {
     @Entry var sessionTouch: SessionTouch? = nil
+    @Entry var sessionSizes = SessionSizes()
     /// Les rangées serrées du panneau de l'image, sur un téléphone couché.
     @Entry var sessionTight = false
     /// La hauteur du tiroir, quand la page ne la reçoit pas.
@@ -67,6 +108,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
     @Environment(\.sessionTouch) private var touch
     @Environment(\.sessionTight) private var tight
     @Environment(\.panelHeight) private var given
+    @Environment(\.sessionSizes) private var sizes
 
     var body: some View {
         if let touch {
@@ -114,17 +156,21 @@ struct SessionPanel<Extra: View, Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .layoutPriority(1)
                 .knPiece()
-                extra.knPiece()
-                PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed, action: close).environment(\.knDeckAside, true).knPiece()
+                // À la télé, Retour ferme : ni croix, ni commande en tête.
+                if !sizes.tele || ringed {
+                    extra.knPiece()
+                    PanelIcon(icon: .non, label: Ecran.session("common.close"), ringed: ringed && !sizes.tele, action: close).environment(\.knDeckAside, true).environment(\.knFocusHere, ringed).knPiece()
+                }
             }
-            .padding(.leading, (back == nil ? 20.25 : 6) * u)
+            .padding(.leading, (sizes.tele ? 22.5 : back == nil ? 20.25 : 6) * u)
             .padding(.trailing, 6 * u)
-            .frame(minHeight: 56)
-            PanelScroll(maxHeight: maxHeight - 56) {
-                content.padding(.horizontal, 20.25 * u).padding(.bottom, 20.25 * u)
+            .frame(minHeight: sizes.head)
+            PanelScroll(maxHeight: maxHeight - sizes.head) {
+                content.padding(.horizontal, (sizes.tele ? 22.5 : 20.25) * u).padding(.bottom, (sizes.tele ? 19.5 : 20.25) * u)
             }
         }
-        .frame(width: width, alignment: .leading)
+        // 33 em, 32 pour l'image, 63 pour un panneau à deux colonnes.
+        .frame(width: sizes.tele && !ringed ? (width > 500 ? 945 : under == nil && width > 400 ? 495 : 480) * u : width, alignment: .leading)
         .modifier(PanelGlass(density: density, chamfer: chamfer, on: !bare))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
@@ -141,8 +187,9 @@ struct PanelGlass: ViewModifier {
     var density = 0.9
     var chamfer = KN.Chamfer.session
     var on = true
+    @Environment(\.sessionSizes) private var sizes
     func body(content: Content) -> some View {
-        let shape = KNCutShape(radius: 10, chamfer: chamfer)
+        let shape = KNCutShape(radius: sizes.tele ? 14 : 10, chamfer: chamfer)
         if on {
             content
                 .background { SessionGlass(shape: shape, density: density) }
@@ -167,6 +214,7 @@ struct PanelScroll<Content: View>: View {
     @State private var top: CGFloat = 0
     /// Vitrine : la fin du contenu.
     @Environment(\.panelAtEnd) private var atEnd
+    @Environment(\.panelStill) private var still
 
     var body: some View {
         let hidden = max(0, full - maxHeight), left = hidden + top
@@ -181,11 +229,20 @@ struct PanelScroll<Content: View>: View {
                             .onChange(of: g.size.height) { _, h in full = h }
                             .onChange(of: g.frame(in: .named("panel.scroll")).minY, initial: true) { _, y in top = y }
                     })
+                    #if os(tvOS)
+                    // Vitrine : le focus remonterait la page ; la fin se montre en décalant le contenu.
+                    .offset(y: atEnd ? -hidden : 0)
+                    #endif
                 Color.clear.frame(height: 0).id("fin")
             }
             .coordinateSpace(.named("panel.scroll"))
+            #if os(tvOS)
+            // Vitrine : le focus ne fait pas défiler ce que la maquette montre d'en haut.
+            .scrollDisabled(still || atEnd)
+            #endif
             .scrollIndicators(hidden > 1 ? .automatic : .never)
             .scrollBounceBehavior(.basedOnSize)
+            .environment(\.panelScrolls, hidden > 1)
             .frame(height: full == 0 ? nil : min(full, maxHeight))
             .mask {
                 VStack(spacing: 0) {
@@ -193,13 +250,18 @@ struct PanelScroll<Content: View>: View {
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: fade)
                 }
             }
+            #if !os(tvOS)
             .onChange(of: hidden, initial: true) { _, _ in if atEnd { DispatchQueue.main.async { reader.scrollTo("fin", anchor: .bottom) } } }
+            #endif
         }
     }
 }
 
 extension EnvironmentValues {
     @Entry var panelAtEnd = false
+    @Entry var panelStill = false
+    /// Le contenu dépasse : ce qui ne se choisit pas doit pouvoir prendre le focus, à la télé.
+    @Entry var panelScrolls = false
 }
 
 /// Une icône seule, 44 points : fermer, revenir.
@@ -212,9 +274,9 @@ struct PanelIcon: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         KNPressable(action: action, radius: 8, focusGap: -3) { s in
-            KNIcon(icon, side: 20.1 * u, color: kn.textSecond)
+            KNIcon(icon, side: 20.1 * u, color: s.lit ? SessionInk.onLit : kn.textSecond)
                 .frame(width: 44, height: 44)
-                .background(s.pressed ? SessionInk.medium : s.hover ? SessionInk.soft : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .background(s.lit ? SessionInk.lit : s.pressed ? SessionInk.medium : s.hover ? SessionInk.soft : .clear, in: RoundedRectangle(cornerRadius: 8))
                 .overlay { if ringed { RoundedRectangle(cornerRadius: 7).strokeBorder(.white, lineWidth: 2).padding(1) } }
         }
         .accessibilityLabel(Text(verbatim: label))
@@ -237,6 +299,15 @@ struct PanelHair: View {
 }
 
 extension View {
+    /// Un texte à copier à la main, là où cela se peut.
+    @ViewBuilder func knSelectable() -> some View {
+        #if os(tvOS)
+        self
+        #else
+        textSelection(.enabled)
+        #endif
+    }
+
     /// L'infobulle, là où il y a une souris.
     @ViewBuilder func knHelp(_ text: String) -> some View {
         #if os(tvOS)
@@ -275,16 +346,18 @@ struct PanelRow<Control: View>: View {
     @Environment(\.kn) private var kn
     @Environment(\.sessionTight) private var tight
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionSizes) private var sizes
 
     var body: some View {
         HStack(spacing: gap * u) {
             PanelLabel(name: name, help: tight && !warns ? nil : help, warns: warns, dimmed: dimmed).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             control
         }
-        .padding(.vertical, tight ? 0 : 4.5 * u)
-        .frame(minHeight: (tight ? 44 : 52) + (ruled && !tight ? 1 : 0))
+        .padding(.vertical, tight ? 0 : sizes.air * u)
+        .frame(minHeight: (tight ? 44 : sizes.row) + (ruled && !tight ? 1 : 0))
         .padding(.top, ruled ? 1 : 0)
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
+        .knRow()
         .knPiece()
         .accessibilityElement(children: .contain)
     }
@@ -320,15 +393,18 @@ struct PanelStack<Control: View>: View {
     @ViewBuilder let control: Control
     @Environment(\.sessionTight) private var tight
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionSizes) private var sizes
+    private var air: (top: CGFloat, bottom: CGFloat)? { sizes.tele ? sizes.stack : nil }
     var body: some View {
         VStack(alignment: .leading, spacing: 5.25 * u) {
             PanelLabel(name: name, help: help, warns: warns)
             control
         }
-        .padding(.top, (low ? tight ? 0 : 4.5 : tight ? 3 : 7.5) * u).padding(.bottom, (low ? tight ? 0 : 4.5 : tight ? 6 : 7.5) * u)
+        .padding(.top, (air?.top ?? (low ? tight ? 0 : 4.5 : tight ? 3 : 7.5)) * u).padding(.bottom, (air?.bottom ?? (low ? tight ? 0 : 4.5 : tight ? 6 : 7.5)) * u)
         .padding(.top, ruled ? 1 : 0)
-        .frame(maxWidth: .infinity, minHeight: tight ? 44 : 52, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: tight ? 44 : sizes.row, alignment: .leading)
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
+        .knRow()
         .knPiece()
         .accessibilityElement(children: .contain)
     }
@@ -380,6 +456,7 @@ struct PanelChoice<ID: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.kn) private var kn
     @Environment(\.sessionTouch) private var touch
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
 
     var body: some View {
@@ -397,21 +474,25 @@ struct PanelChoice<ID: Hashable>: View {
         ForEach(options) { o in
             let on = o.id == selection
             KNPressable(action: { if o.refused == nil { pick(o.id) } }, radius: 7, focusGap: -3) { s in
-                KNText(o.title, .custom(14.1, weight: 550, leading: 1.35), color: o.refused != nil ? SessionInk.refused : on ? .white : s.hover ? kn.text : SessionInk.quiet, maxLines: 1)
-                    .overlay { if o.refused != nil { SessionInk.refused.frame(height: 1).offset(y: 1) } }
+                KNText(o.title, .custom(14.1, weight: 550, leading: 1.35), color: s.lit ? SessionInk.onLit : o.refused != nil ? SessionInk.refused : on ? .white : s.hover ? kn.text : SessionInk.quiet, maxLines: 1)
+                    .overlay { if o.refused != nil { (s.lit ? SessionInk.onLit : SessionInk.refused).frame(height: 1).offset(y: 1) } }
                     .fixedSize()
                     .padding(.horizontal, (touch == nil ? 11.562 : 5.64) * u)
-                    .frame(minWidth: wide ? nil : 44, minHeight: 44)
+                    .frame(minWidth: wide ? nil : 44, minHeight: sizes.control)
                     .frame(maxWidth: wide ? .infinity : nil)
                     .background {
-                        if on {
-                            RoundedRectangle(cornerRadius: 7).fill(SessionInk.chosen)
+                        if s.lit {
+                            RoundedRectangle(cornerRadius: 7).fill(SessionInk.lit)
+                                .overlay(alignment: .bottom) { if on { SessionInk.onLit.frame(height: 3).padding(.horizontal, 12.3 * u).padding(.bottom, 7) } }
+                        } else if on {
+                            RoundedRectangle(cornerRadius: sizes.tele ? 9 : 7).fill(SessionInk.chosen)
                                 .overlay(alignment: .bottom) { kn.accent.frame(height: 2).padding(.horizontal, 11.562 * u).padding(.bottom, 5) }
                                 .matchedGeometryEffect(id: "repère", in: marks)
                         }
                     }
             }
             .knHelp(o.refused ?? "")
+            .knNamed("\(label)/\(o.title)")
             .accessibilityLabel(Text(verbatim: o.title))
             .accessibilityHint(Text(verbatim: o.refused ?? ""))
             .accessibilityAddTraits(on ? .isSelected : [])
@@ -425,23 +506,42 @@ struct PanelSwitch: View {
     var enabled = true
     let set: (Bool) -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.accessibilityReduceMotion) private var reduce
 
+    /// La place, le fond, le rond et sa course : 48 × 44 à la souris et au doigt, 84 × 62 à la télé.
+    private var box: (size: CGSize, ground: CGRect, round: CGFloat, knob: CGRect, knobRound: CGFloat, run: CGFloat) {
+        guard sizes.tele else { return (CGSize(width: 48, height: 44), CGRect(x: 1, y: 9, width: 46, height: 26), 7, CGRect(x: 5, y: 13, width: 18, height: 18), 4, 20) }
+        let s = sizes.step / 62
+        func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(x: x * s, y: y * s, width: w * s, height: h * s) }
+        return (CGSize(width: 84 * s, height: 62 * s), r(1, 9, 82, 44), 11 * s, r(8, 16, 30, 30), 7 * s, 37 * s)
+    }
+
     var body: some View {
-        KNPressable(action: { set(!on) }, radius: 9, focusGap: -1) { _ in
+        let b = box
+        KNPressable(action: { set(!on) }, radius: 9, focusGap: -1) { s in
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 7).fill(on ? kn.fill : SessionInk.well)
-                    .overlay { if !on { RoundedRectangle(cornerRadius: 7).strokeBorder(KN.color(0x8A99A3), lineWidth: 1.5) } }
-                    .frame(width: 46, height: 26).offset(x: 1, y: 9)
-                RoundedRectangle(cornerRadius: 4).fill(on ? kn.onFill : SessionInk.quiet)
-                    .frame(width: 18, height: 18).offset(x: on ? 25 : 5, y: 13)
+                RoundedRectangle(cornerRadius: b.round).fill(on ? kn.fill : SessionInk.well)
+                    .overlay { if !on { RoundedRectangle(cornerRadius: b.round).strokeBorder(KN.color(0x8A99A3), lineWidth: 1.5) } }
+                    .frame(width: b.ground.width, height: b.ground.height).offset(x: b.ground.minX, y: b.ground.minY)
+                RoundedRectangle(cornerRadius: b.knobRound).fill(on ? kn.onFill : SessionInk.quiet)
+                    .frame(width: b.knob.width, height: b.knob.height).offset(x: b.knob.minX + (on ? b.run : 0), y: b.knob.minY)
             }
-            .frame(width: 48, height: 44, alignment: .topLeading)
+            .frame(width: b.size.width, height: b.size.height, alignment: .topLeading)
+            .overlay { if s.lit { RoundedRectangle(cornerRadius: 18).strokeBorder(SessionInk.lit, lineWidth: 4).padding(-4) } }
             .opacity(enabled ? 1 : 0.45)
             .animation(reduce ? nil : .easeOut(duration: 0.2), value: on)
         }
-        .disabled(!enabled)
+        .knDisabled(!enabled)
+        .knNamed(label)
+        #if os(tvOS)
+        // Le bouton lui-même, pour que le focus et sa lecture ne fassent qu'un.
+        .accessibilityLabel(Text(verbatim: label))
+        .accessibilityValue(Text(verbatim: on ? "1" : "0"))
+        .accessibilityAddTraits(.isToggle)
+        #else
         .accessibilityRepresentation { Toggle(isOn: Binding(get: { on }, set: set)) { Text(verbatim: label) }.disabled(!enabled) }
+        #endif
     }
 }
 
@@ -462,32 +562,34 @@ struct PanelButton: View {
     let action: () -> Void
     @Environment(\.knDeck) private var deck
     @Environment(\.kn) private var kn
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
 
     var body: some View {
         KNPressable(action: action, radius: 6, focusGap: -3) { s in
-            let ink = kind == .primary ? kn.onFill : kind == .bare ? (s.hover ? .white : kn.textSecond) : kn.text
+            let ink = s.lit ? SessionInk.onLit : kind == .primary ? kn.onFill : kind == .bare ? (s.hover ? .white : kn.textSecond) : kn.text
             HStack(spacing: (small ? 6.55 : 7.275) * u) {
                 if let icon { KNIcon(icon, side: (small ? 17.55 : 19.497) * u, color: ink, filled: icon == .rec) }
                 KNText(title, .custom(small ? 13.1 : 14.55, weight: 600, leading: 1.35), color: ink, maxLines: 1)
             }
             .fixedSize()
             .padding(.horizontal, (small ? 3.93 : 14.55 * (kind == .bare ? 0.8 : inset)) * u)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: 44)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: sizes.control)
             .background {
-                switch kind {
+                if s.lit { RoundedRectangle(cornerRadius: 6).fill(SessionInk.lit) } else { switch kind {
                 case .primary: KNCutShape(radius: 6, chamfer: 9).fill(s.pressed ? kn.fillPress : s.hover ? kn.fillHover : kn.fill)
                 case .outline:
                     RoundedRectangle(cornerRadius: 6).fill(s.hover ? SessionInk.soft : .clear)
                         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(SessionInk.edge, lineWidth: 1) }
                 case .bare: RoundedRectangle(cornerRadius: 6).fill(s.hover ? SessionInk.soft : .clear)
-                }
+                } }
             }
-            .overlay { if ringed, deck == nil { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 2).padding(1).allowsHitTesting(false) } }
+            .overlay { if ringed, deck == nil, !sizes.tele { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 2).padding(1).allowsHitTesting(false) } }
             .clipShape(KNCutShape(radius: 6, chamfer: kind == .primary ? 9 : 0))
             .opacity(enabled ? 1 : 0.45)
         }
-        .disabled(!enabled)
+        .knNamed(title)
+        .knDisabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
     }
 }
@@ -500,26 +602,28 @@ struct PanelPill: View {
     var bare = false
     var enabled = true
     let action: () -> Void
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
     var body: some View {
         KNPressable(action: action, radius: 7, focusGap: -3) { s in
-            let ink: Color = on || s.hover ? .white : SessionInk.quiet
+            let ink: Color = s.lit ? SessionInk.onLit : on || s.hover ? .white : SessionInk.quiet
             HStack(spacing: 5.52 * u) {
                 if let icon { KNIcon(icon, side: 18.49 * u, color: ink) }
                 KNText(title, .custom(13.8, weight: 560, leading: 1.35), color: ink, maxLines: 1)
             }
             .fixedSize()
             .padding(.horizontal, 11.73 * u)
-            .frame(minHeight: 44)
-            .background(on ? SessionInk.chosen : .clear, in: RoundedRectangle(cornerRadius: 7))
-            .overlay { if !bare { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1) } }
+            .frame(minHeight: sizes.control)
+            .background(s.lit ? SessionInk.lit : on ? SessionInk.chosen : .clear, in: RoundedRectangle(cornerRadius: 7))
+            .overlay { if !bare, !s.lit { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1) } }
         }
-        .disabled(!enabled)
+        .knDisabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
+#if !os(tvOS)
 /// Un curseur, de 0 à 1.
 struct PanelSlider: View {
     let label: String
@@ -569,8 +673,9 @@ struct PanelSlider: View {
         }
     }
 }
+#endif
 
-/// Un curseur nommé et sa valeur écrite.
+/// Un curseur nommé et sa valeur écrite. À la télé, « − » et « + » à la place du curseur.
 struct PanelDial: View {
     let name: String
     var help: String?
@@ -580,14 +685,34 @@ struct PanelDial: View {
     let spoken: String
     let value: Double
     var step = 0.05
+    /// À la télé : un cran de moins (−1) ou de plus (1), quand la règle n'est pas régulière.
+    var nudge: ((Int) -> Void)?
     let change: (Double, _ done: Bool) -> Void
     @Environment(\.sessionTouch) private var touch
     @Environment(\.sessionTight) private var tight
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
     var body: some View {
+        #if os(tvOS)
+        steps
+        #else
         if touch != nil { slim } else { row }
+        #endif
     }
 
+    #if os(tvOS)
+    private var steps: some View {
+        PanelRow(name: name, ruled: ruled) {
+            HStack(spacing: 12 * u) {
+                if let auto { PanelPill(title: auto.title, on: auto.on, action: auto.act) }
+                PanelStep(sign: "−", label: "\(name) −") { nudge?(-1) ?? change(max(0, value - step), true) }
+                KNText(spoken, .figure(12.6), maxLines: 1).fixedSize().frame(minWidth: 88.2 * u, alignment: .trailing)
+                PanelStep(sign: "+", label: "\(name) +") { nudge?(1) ?? change(min(1, value + step), true) }
+            }
+        }
+    }
+
+    #else
     /// Au doigt : le nom, puis le curseur prend toute la place.
     private var slim: some View {
         ViewThatFits(in: .horizontal) {
@@ -629,5 +754,24 @@ struct PanelDial: View {
                 KNText(spoken, .figure(12.6), maxLines: 1).fixedSize().frame(minWidth: 88.2 * u, alignment: .trailing)
             }
         }
+    }
+    #endif
+}
+
+/// « − » ou « + », à la télé.
+struct PanelStep: View {
+    let sign: String
+    let label: String
+    let action: () -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.sessionSizes) private var sizes
+    var body: some View {
+        KNPressable(action: action, radius: 7, focusGap: -3) { s in
+            KNText(sign, .custom(18, leading: 1.35), color: s.lit ? SessionInk.onLit : kn.text, maxLines: 1)
+                .frame(width: sizes.step, height: sizes.step)
+                .background(s.lit ? SessionInk.lit : .clear, in: RoundedRectangle(cornerRadius: 7))
+                .overlay { if !s.lit { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1) } }
+        }
+        .accessibilityLabel(Text(verbatim: label))
     }
 }

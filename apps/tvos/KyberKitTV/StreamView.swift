@@ -190,6 +190,19 @@ public final class StreamView: UIView {
         input?.type(text)
     }
 
+    /// Un raccourci du panneau « Commandes » (usages HID, page 7) : les touches
+    /// tenues, la touche, puis tout relâché.
+    public func chord(_ held: [UInt16], _ usage: UInt16) {
+        func press(_ u: UInt16, _ down: Bool) {
+            guard let input, let code = Keymap.scancode(usage: u) else { return }
+            input.key(scancode: code, pressed: down)
+        }
+        held.forEach { press($0, true) }
+        press(usage, true)
+        press(usage, false)
+        held.reversed().forEach { press($0, false) }
+    }
+
     /// Déplacements bruts seulement pour la souris Bluetooth dans un jeu en
     /// plein écran ; sinon, les positions absolues suffisent.
     private func updateRelative() {

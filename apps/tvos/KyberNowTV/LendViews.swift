@@ -210,6 +210,8 @@ struct FriendAccountForm: View {
     @State private var login = ""
     @State private var password = ""
     @State private var remember = true
+    /// La page quittée, la réponse qui arrive ne compte plus.
+    @State private var turn = AskTurn()
     @State private var working = false
     @State private var error: String?
 
@@ -258,6 +260,7 @@ struct FriendAccountForm: View {
                     .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
             }
         }
+        .onDisappear { turn.leave() }
         .onAppear {
             if let invite { login = invite.login }
             if let computer { remember = computer.rememberPassword }
@@ -293,10 +296,14 @@ struct FriendAccountForm: View {
         working = true
         error = nil
         let target = invite.with(login: login.trimmed), password = password, remember = remember
+        let mine = turn.ask(), had = Set(app.borrowed.computers.map(\.id))
         Task {
             defer { working = false }
             do {
                 let added = try await app.borrowed.add(invite: target, password: password, remember: remember)
+                // Page quittée pendant la vérification : l'ordinateur de l'ami ne s'ajoute pas tout seul.
+                // Celui qu'on avait déjà reste.
+                guard turn.current(mine) else { if !had.contains(added.id) { app.borrowed.remove(added) }; return }
                 app.selected = added.id
                 app.screen = .home
             } catch {

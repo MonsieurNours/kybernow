@@ -218,7 +218,7 @@ extension AppModel {
             // Le temps de lire « en ligne », comme dans la maquette.
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
-                guard selected == p.host, titles.planned == nil, screen == .home, UIApplication.shared.applicationState == .active else { return }
+                guard selected == p.host, titles.planned == nil, screen == .home, !homeCovered, UIApplication.shared.applicationState == .active else { return }
                 connect(p.host, title: p.title)
             }
         } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {
