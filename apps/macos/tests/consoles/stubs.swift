@@ -48,7 +48,14 @@ enum PlayStationPlay {
     enum End: Equatable { case stopped, inUse, notPaired, unreachable, remote }
     struct Stats { var width = 0, height = 0, hevc = true, hdr = false, targetKbps = 0, fps = 0.0, mbps = 0.0 }
 }
-struct UpscaleSettings: Equatable { var sharpness: Float }
+struct UpscaleSettings: Equatable { var sharpness: Float, profile = "", chosen = false }
+/// La vraie règle est dans le cœur, avec ses essais.
+enum UpscaleRule {
+    struct Held { let help: String }
+    static func forget(_ profile: String) {}
+    static func on(choice: Bool?, profile: String?, base: String?) -> Bool { choice ?? true }
+    static func held(choice: Bool?, profile: String?, base: String?) -> Held? { nil }
+}
 
 /// Le Trousseau, en mémoire.
 enum Keychain {
