@@ -70,6 +70,7 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 - **Android et Android TV : une raison claire quand l'image ne vient pas.** Si rien ne marche, l'app dit quel format essayer, et la Station n'est plus redémarrée quand c'est l'appareil qui n'affiche pas l'image. Une partie sur console finit aussi avec sa raison, au lieu d'un écran noir.
 - **Un accès retiré se coupe plus vite, partout.** Appareil retiré ou bloqué, « Accès hors de chez vous » coupé, relais changé : ce qui passe par le relais se ferme tout de suite, même si le moteur de l'ordinateur ne répond pas. Une session à qui l'on demande de finir est coupée au bout de 20 secondes si l'app ne le fait pas. Il suffit de mettre à jour la Station.
 - **Android et Android TV : de petits sons accompagnent l'app.** L'ouverture d'une session, une demande d'accès, un échec. Ils se taisent pendant la session et quand votre micro est allumé ; vous les coupez dans Réglages de l'app, Général.
+- **Linux et téléviseurs LG : de petits sons accompagnent l'app.** L'ouverture d'une session, un ordinateur qui se réveille, un échec. Vous les coupez dans Réglages de l'app, Général. Sur un téléviseur LG, ils se taisent pendant toute la session.
 - **Android 10 à 12 : la langue choisie dans l'app est gardée**, partout et après un redémarrage.
 
 ## 0.13.5
