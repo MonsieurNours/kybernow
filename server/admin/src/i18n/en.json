@@ -33,7 +33,7 @@
     "accessPending": "This device just received its access: the server must restart to take it into account. It will do so as soon as {who} ends; try again then.",
     "sessionOf": "{name}’s session",
     "currentConnection": "the current connection",
-    "pairTooMany": "too many pairing requests: try again in a minute",
+    "pairTooMany": "too many requests to add a device: try again in a few minutes",
     "requestGone": "this request has expired: the device will send a new one with another code",
     "unknownRoute": "route unknown to this version of Admin",
     "probeBusy": "A measurement is already running.",

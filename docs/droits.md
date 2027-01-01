@@ -40,7 +40,7 @@ Sans compte, sur le réseau local seulement (jamais par le relais). Le calcul es
 | `GET /api/pair/request/{id}` | `pending`, `refused`, `expired`, ou `accepted` avec l'accès, livré une fois |
 | `POST /api/pair/request` | apps d'avant la 0.90 : `426`, et `pair_old_apps` dans l'état d'Admin (`OLD_APPS_BY_CODE`) |
 
-Le code : les 8 premiers octets, modulo 1 000 000, du SHA-256 de `kn-pair/2 code` puis de l'empreinte du certificat (`sha256:aa:bb…`), de la valeur de l'app, de celle de la Station, de l'identifiant et du nom de l'appareil, chacun précédé de sa longueur sur 8 octets. Limites : 10 demandes par minute et 2 en attente par adresse ; 20 échanges par 5 minutes pour toute la Station (`429`).
+Le code : les 8 premiers octets, modulo 1 000 000, du SHA-256 de `kn-pair/2 code` puis de l'empreinte du certificat (`sha256:aa:bb…`), de la valeur de l'app, de celle de la Station, de l'identifiant et du nom de l'appareil, chacun précédé de sa longueur sur 8 octets. Limites (`429`) : par adresse, 10 demandes par minute, 2 en attente et 6 échanges par 5 minutes ; pour toute la Station, 20 échanges par 5 minutes. Une adresse IPv6 compte par son /64.
 
 ### Avec un compte KyberNow
 

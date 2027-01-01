@@ -40,7 +40,7 @@ Without an account, on the local network only (never through the relay). Admin a
 | `GET /api/pair/request/{id}` | `pending`, `refused`, `expired`, or `accepted` with the access, delivered once |
 | `POST /api/pair/request` | apps from before 0.90: `426`, and `pair_old_apps` in Admin's status (`OLD_APPS_BY_CODE`) |
 
-The code: the first 8 bytes, modulo 1,000,000, of the SHA-256 of `kn-pair/2 code` then the certificate's fingerprint (`sha256:aa:bb…`), the app's value, the Station's, the device's identifier and name, each preceded by its length on 8 bytes. Limits: 10 requests a minute and 2 waiting per address; 20 exchanges per 5 minutes for the whole Station (`429`).
+The code: the first 8 bytes, modulo 1,000,000, of the SHA-256 of `kn-pair/2 code` then the certificate's fingerprint (`sha256:aa:bb…`), the app's value, the Station's, the device's identifier and name, each preceded by its length on 8 bytes. Limits (`429`): per address, 10 requests a minute, 2 waiting and 6 exchanges per 5 minutes; for the whole Station, 20 exchanges per 5 minutes. An IPv6 address counts by its /64.
 
 ### With a KyberNow account
 

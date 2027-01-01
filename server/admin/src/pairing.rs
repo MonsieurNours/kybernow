@@ -35,7 +35,11 @@ const OLD_TTL: Duration = Duration::from_secs(5 * 60);
 const OLD_TOTAL: usize = 5;
 /// Entre les deux appels de l'appareil : rien n'est montré d'ici là.
 const BEGUN_TTL: Duration = Duration::from_secs(30);
-/// Échanges commencés, pour toute la Station, quelle que soit l'adresse.
+/// Échanges commencés en cinq minutes : par adresse, pour qu'une seule ne prenne
+/// pas toutes les places, et pour toute la Station. Plusieurs appareils peuvent
+/// n'avoir qu'une adresse (un second routeur, un VPN ; en IPv6, tout le réseau
+/// est un seul /64) : six ajouts de suite leur suffisent.
+const STARTS_PER_PEER: usize = 6;
 const STARTS: usize = 20;
 const STARTS_WINDOW: Duration = Duration::from_secs(5 * 60);
 /// Durée de vie d'une demande en attente (celle du code sur l'appareil).
@@ -140,8 +144,8 @@ struct State {
     requests: HashMap<String, Request>,
     /// Heures des dernières demandes, par adresse.
     recent: HashMap<IpAddr, Vec<Instant>>,
-    /// Heures des derniers échanges commencés, toutes adresses confondues.
-    starts: Vec<Instant>,
+    /// Les derniers échanges commencés : quand, et depuis quelle adresse.
+    starts: Vec<(Instant, IpAddr)>,
     old: Vec<OldApp>,
     /// Comptes créés pour des demandes acceptées dont l'accès n'a jamais été
     /// livré : à supprimer.
@@ -174,7 +178,7 @@ impl Pairing {
             times.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
             !times.is_empty()
         });
-        s.starts.retain(|t| now.duration_since(*t) < STARTS_WINDOW);
+        s.starts.retain(|(t, _)| now.duration_since(*t) < STARTS_WINDOW);
         s.old.retain(|o| now.duration_since(o.at) < OLD_TTL);
     }
 
@@ -216,11 +220,12 @@ impl Pairing {
         let mut s = self.state.lock().unwrap();
         Self::sweep(&mut s, now);
         Self::count(&mut s, peer, now)?;
-        if s.starts.len() >= STARTS {
+        let key = crate::relay::ip_key(peer);
+        if s.starts.len() >= STARTS || s.starts.iter().filter(|(_, from)| *from == key).count() >= STARTS_PER_PEER {
             return Err(RequestError::TooMany);
         }
         Self::room(&s, &device.id, peer)?;
-        s.starts.push(now);
+        s.starts.push((now, key));
         let nonce = kybernow_tunnel::pairing::nonce();
         let id = hex::encode(rand::random::<[u8; 16]>());
         s.requests.insert(
@@ -504,8 +509,34 @@ mod tests {
             p.start(tv(&format!("d{n}")), address(n)).unwrap();
         }
         assert_eq!(p.start(tv("de-plus"), address(200)).unwrap_err(), RequestError::TooMany);
-        p.state.lock().unwrap().starts[0] -= STARTS_WINDOW;
+        p.state.lock().unwrap().starts[0].0 -= STARTS_WINDOW;
         assert!(p.start(tv("de-plus"), address(200)).is_ok());
+    }
+
+    #[test]
+    fn six_echanges_par_adresse_les_autres_gardent_leur_place() {
+        let p = Pairing::new();
+        for _ in 0..STARTS_PER_PEER {
+            p.start(tv("a"), PEER).unwrap();
+        }
+        assert_eq!(p.start(tv("a"), PEER).unwrap_err(), RequestError::TooMany);
+        assert_eq!(p.start(tv("b"), PEER).unwrap_err(), RequestError::TooMany, "un autre nom n'y change rien");
+        assert!(p.start(tv("b"), address(1)).is_ok());
+        // Un refus ne prend pas de place, et l'adresse en retrouve une avec le temps.
+        assert_eq!(p.state.lock().unwrap().starts.len(), STARTS_PER_PEER + 1);
+        p.state.lock().unwrap().starts[0].0 -= STARTS_WINDOW;
+        p.state.lock().unwrap().recent.clear();
+        assert!(p.start(tv("a"), PEER).is_ok());
+    }
+
+    /// Une famille derrière une seule adresse : six appareils ajoutés de suite, l'un après l'autre.
+    #[test]
+    fn une_famille_derriere_une_seule_adresse() {
+        let p = Pairing::new();
+        for n in 0..STARTS_PER_PEER {
+            let (id, _) = exchange(&p, tv(&format!("d{n}")), PEER, PRINT).unwrap();
+            assert!(p.accept(&id, format!("compte-{n}"), "secret".into()));
+        }
     }
 
     #[test]

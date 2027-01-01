@@ -1282,7 +1282,7 @@ pub(crate) mod tests {
             t.app.pair_failed(PairEnd::TooMany);
             t.run(900.0);
             assert_eq!(t.c.ui.step(), Some(View::A1), "{layout:?}");
-            assert!(t.app.toast.as_ref().is_some_and(|m| m.0.contains("Réessayez dans une minute")));
+            assert!(t.app.toast.as_ref().is_some_and(|m| m.0.contains("Réessayez dans quelques minutes")));
         }
     }
 
