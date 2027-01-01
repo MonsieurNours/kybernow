@@ -69,7 +69,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.shade
 import fr.leslignesclaires.kybernow.ui.cristal.sideFor
 import fr.leslignesclaires.kybernow.ui.cristal.texts
-import fr.leslignesclaires.kybernow.ui.start.LocalHold
+import fr.leslignesclaires.kybernow.ui.cristal.LocalHold
 import fr.leslignesclaires.kybernow.ui.start.Steady
 import androidx.compose.runtime.rememberUpdatedState
 

@@ -401,9 +401,11 @@ extension SessionController {
         case .create: Task { if share.state == nil { await share.openIfNeeded() } else { await share.newCode() } }
         case .copy: copy(share.linkToCopy)
         case .copyLend: copy(lend.linkToCopy)
-        case let .answer(id, yes):
+        // Une demande arrivée sous le pointeur : son bouton attend une demi-seconde.
+        case let .answer(id, yes): sharingGate.run {
             if sharingTab == .share, let g = share.requests.first(where: { $0.id == id }) { Task { await share.answer(g, accept: yes) } }
             if sharingTab == .lend, let q = lend.requests.first(where: { $0.id == id }) { Task { await lend.answer(q, accept: yes) } }
+        }
         case let .right(id, pads, on): if let g = share.guests.first(where: { $0.id == id }) { Task { await share.setRight(pads ? .pads : .keyboardAndMouse, on: on, of: g) } }
         case let .remove(id): if let g = share.guests.first(where: { $0.id == id }) { Task { await share.kick(g) } }
         case let .speak(on): Task { await share.setGuestsSpeak(on) }
