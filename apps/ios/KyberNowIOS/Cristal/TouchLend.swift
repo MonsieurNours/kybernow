@@ -31,13 +31,16 @@ struct HomeLent: View {
     @State private var raised: CGFloat = 0
     @Environment(\.knUnit) private var u
 
+    /// La hauteur du bloc, quand le texte est remonté de `up`.
+    private func zone(_ up: CGFloat) -> CGFloat { max(84 * u, 288 * u - up) }
+
     var body: some View {
         // En très grand texte, la barre du bas a deux rangées.
         let r = layout.lend, loose = layout.isPhone && (layout.large || layout.size.height < 600), bar = loose ? max(12 * u, layout.insets.bottom) : layout.isPhone ? max(55 * u, tall) + 11 * u + max(24 * u, layout.insets.bottom - 10 * u) : layout.form == .lying ? 0 : 110 * u
         let frame = CGRect(x: r.minX, y: r.minY, width: r.width, height: max(0, min(r.maxY, layout.size.height - bar) - r.minY))
         ZStack(alignment: .topLeading) {
             if layout.isPhone {
-                PhoneSwipe(board: board, app: app, stage: stage, top: layout.origin.y + 88 * u, height: max(84 * u, 288 * u - raised))
+                PhoneSwipe(board: board, app: app, stage: stage, top: layout.origin.y + 88 * u, height: zone(raised))
                 PhoneTop(app: app, accounts: app.accounts).padding(.horizontal, 12 * u).frame(width: layout.width).frame(maxWidth: .infinity).padding(.top, layout.origin.y + 48 * u)
                 if !loose { PhoneBar(app: app).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }.padding(.horizontal, 10 * u).frame(width: layout.width).padding(.bottom, max(24 * u, layout.insets.bottom - 10 * u))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom) }
@@ -46,7 +49,12 @@ struct HomeLent: View {
                 TabletFrame(board: board, app: app, layout: layout)
             }
             TouchLendColumn(facts: facts, layout: layout, frame: frame, above: layout.isPhone ? layout.origin.y + (88 + 100) * u : layout.form == .tabletUp ? layout.point(0, 120).y : r.minY,
-                            block: { if layout.isPhone { raised = $1 } else { stage.homePlace($0) } }, footer: loose ? AnyView(PhoneBar(app: app).padding(.top, 22 * u).padding(.bottom, 12 * u)) : AnyView(EmptyView()))
+                            block: { place, up in
+                                guard layout.isPhone else { return stage.homePlace(place) }
+                                raised = up
+                                // Dès l'arrivée, sa place à lui, pas celle de l'ordinateur d'avant.
+                                stage.homePlace(PhoneZone.lent.block(in: CGRect(x: 0, y: layout.origin.y + 88 * u, width: layout.size.width, height: zone(up)), u: u))
+                            }, footer: loose ? AnyView(PhoneBar(app: app).padding(.top, 22 * u).padding(.bottom, 12 * u)) : AnyView(EmptyView()))
         }
     }
 }
