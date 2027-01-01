@@ -459,26 +459,26 @@ private struct RgPadsHand: View {
         return (shot.grew ? gm("stickFix.itSettledALittleFurther") + " " : "") + shot.scope
     }
 
+    private func big(_ title: String, _ kind: KNButton.Kind = .outline, flat: Bool, _ go: @escaping () -> Void) -> some View {
+        KNButton(title, kind: kind, height: flat ? 48 : 54, wide: true, tint: kind == .bare ? kn.accent : nil, action: go).padding(.top, (kind == .primary ? (flat ? 14 : 26) : flat ? 8 : 12) * u)
+    }
+
     @ViewBuilder private func buttons(_ side: PadSticks.Side, _ stick: PadsShot.Stick, _ flat: Bool) -> some View {
-        let first = (flat ? 14 : 26) * u, then = (flat ? 8 : 12) * u
-        func big(_ title: String, _ kind: KNButton.Kind = .outline, _ go: @escaping () -> Void) -> some View {
-            KNButton(title, kind: kind, height: flat ? 48 : 54, wide: true, tint: kind == .bare ? kn.accent : nil, action: go).padding(.top, kind == .primary ? first : then)
-        }
         switch shown {
         case .list: EmptyView()
         case .drift:
-            big(gm("stickFix.fixThisStick"), .primary) { act.measure(side) }
-            big(gm("controllers.tryEveryButton")) { act.later() }
-        case .measure: big(gm("common.cancel"), .bare) { act.cancel() }
+            big(gm("stickFix.fixThisStick"), .primary, flat: flat) { act.measure(side) }
+            big(gm("controllers.tryEveryButton"), flat: flat) { act.later() }
+        case .measure: big(gm("common.cancel"), .bare, flat: flat) { act.cancel() }
         case .adjust where stick.card == .worn:
-            big(gm("stickFix.measureAgain"), .primary) { act.measure(side) }
-            big(gm("stickFix.done")) { act.cancel() }
+            big(gm("stickFix.measureAgain"), .primary, flat: flat) { act.measure(side) }
+            big(gm("stickFix.done"), flat: flat) { act.cancel() }
         case .adjust:
             let other: PadSticks.Side = side == .left ? .right : .left
-            if shot.both { big(stick.name(other), .bare) { act.adjust(other) } }
+            if shot.both { big(stick.name(other), .bare, flat: flat) { act.adjust(other) } }
             RgCircleBar(zone: stick.zone, top: (flat ? 12 : 26) * u) { n in take { act.set(side, n) } }
-            big(gm("stickFix.done"), .primary) { act.cancel() }
-            if stick.zone > 0 { big(gm("stickFix.putItBackAsIt"), .bare) { act.set(side, 0) } } else { big(gm("stickFix.measureAnyway")) { act.measure(side) } }
+            big(gm("stickFix.done"), .primary, flat: flat) { act.cancel() }
+            if stick.zone > 0 { big(gm("stickFix.putItBackAsIt"), .bare, flat: flat) { act.set(side, 0) } } else { big(gm("stickFix.measureAnyway"), flat: flat) { act.measure(side) } }
         }
     }
 }
