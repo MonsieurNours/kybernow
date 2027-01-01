@@ -222,6 +222,7 @@ struct TVCodePad: View {
     let focus: FocusState<String?>.Binding
     /// Le dernier chiffre est là.
     let full: () -> Void
+    @Environment(\.tvFocus) private var page
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -238,7 +239,8 @@ struct TVCodePad: View {
                 guard !busy else { return }
                 if k == "<" { code = String(digits.dropLast()) } else if digits.count < length {
                     code = digits + k
-                    if digits.count == length { full() }
+                    // Le focus va au bouton : l'appui de trop sur le dernier chiffre n'envoie rien.
+                    if digits.count == length { full(); page.settles() }
                 }
             }
         }

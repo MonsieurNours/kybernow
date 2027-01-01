@@ -303,6 +303,137 @@ final class JourneyTests: XCTestCase {
         XCTAssertNotEqual(focused(app), "aucun")
     }
 
+    /// Retour remonte d'un niveau sur chaque page, celles qui n'en montrent pas le bouton comprises : il ne quitte jamais l'app.
+    func testBackNeverLeavesTheApp() {
+        for (page, title, next) in [("joinWaiting", "Votre demande", "Rejoindre avec un code"), ("joinDeclined", "Votre demande", "Rejoindre avec un code"), ("joinSilent", "Personne", "Rejoindre avec un code"),
+                                    ("connected", "", "Se connecter"), ("askAccess", "Ce relais", "Un autre relais"), ("waitingAccess", "Demande envoyée", "Un autre relais"),
+                                    ("accessRefused", "", "Un autre relais"), ("accessGranted", "Accès accordé", "Se connecter")] {
+            let app = launch(["-screen", "journey", "-demoPage", page])
+            if !title.isEmpty { XCTAssertTrue(text(app, title), page) }
+            sleep(2)
+            press(.menu)
+            sleep(1)
+            XCTAssertEqual(app.state, .runningForeground, "Retour quitte l'app : \(page)")
+            XCTAssertTrue(text(app, next), "\(page) → \(next)")
+            XCTAssertNotEqual(focused(app), "aucun", page)
+        }
+    }
+
+    /// L'empreinte arrive pendant que l'on insiste sur le bouton éteint : rien n'est validé sans l'avoir vue.
+    func testPrintIsNotAcceptedUnread() {
+        let app = launch(["-screen", "add", "-demoNear", "YES"])
+        XCTAssertTrue(text(app, "Ajouter un ordinateur"))
+        settle()
+        press(.select)
+        XCTAssertTrue(text(app, "Comparez ce code"))
+        settle()
+        XCTAssertTrue(reach("Je ne suis pas devant", .right, app, 2), focused(app))
+        // L'empreinte d'essai arrive 0,7 s après ; une demi-seconde de plus sans rien prendre.
+        let from = Date()
+        var pressed: [Double] = []
+        while Date().timeIntervalSince(from) < 1.05 { remote.press(.select); pressed.append(Date().timeIntervalSince(from)) }
+        XCTAssertTrue(pressed.contains { $0 > 0.75 }, "aucun appui après l'arrivée de l'empreinte : \(pressed)")
+        sleep(1)
+        XCTAssertTrue(text(app, "Est-ce bien PC du salon"), "\(pressed)")
+        XCTAssertFalse(text(app, "Vos accès", 1) || text(app, "Mot de passe", 1), "validée sans être comparée : \(pressed)")
+        XCTAssertEqual(focused(app), "Ce sont les mêmes")
+        press(.select)
+        XCTAssertTrue(text(app, "Mot de passe"), "comparée, elle se valide")
+    }
+
+    /// Bienvenue, page 3 : un ordinateur qui se montre tard se range en tête, le focus reste où il est.
+    func testLateComputerLeavesTheFocus() {
+        let app = launch(["-demoWelcome", "3", "-demoLate", "7"])
+        XCTAssertTrue(text(app, "Ajoutez votre ordinateur"))
+        settle()
+        let before = focused(app)
+        XCTAssertTrue(before.hasPrefix("Un ami vous a donné un code"), before)
+        XCTAssertTrue(app.buttons["PC du salon"].waitForExistence(timeout: 12))
+        sleep(1)
+        XCTAssertEqual(focused(app), before)
+        press(.select)
+        XCTAssertTrue(text(app, "Rejoindre avec un code"), "OK fait ce qui était visé")
+        XCTAssertFalse(text(app, "Comparez ce code", 1), "aucune demande n'est partie")
+    }
+
+    /// Le dernier chiffre envoie le focus sur « Rejoindre », ou « Associer » : un appui de trop n'envoie rien.
+    func testLastDigitDoesNotSend() {
+        let app = launch(["-screen", "join", "-demoInvite", "YES"])
+        XCTAssertTrue(text(app, "Rejoindre avec un code"))
+        settle()
+        for _ in 0 ..< 5 { press(.select) }
+        remote.press(.select)
+        remote.press(.select)
+        sleep(3)
+        XCTAssertEqual(focused(app), "Rejoindre")
+        XCTAssertFalse(text(app, "Ajouter PC", 1), "le code est parti tout seul")
+        press(.select)
+        XCTAssertTrue(text(app, "Ajouter PC"), "voulu, il part")
+    }
+
+    /// Cinq ordinateurs, au texte normal puis au plus grand : la liste défile, tout se rejoint sans sortir de l'écran.
+    func testLongListScrolls() {
+        for size in [[], ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]] {
+            let app = launch(["-screen", "add", "-demoNear", "YES", "-demoMany", "YES"] + size)
+            XCTAssertTrue(text(app, "Ajouter un ordinateur"))
+            settle()
+            XCTAssertEqual(focused(app), "PC du salon")
+            for label in ["PC du bureau", "Mac de l", "PC du grenier", "PC de la chambre", "Entrer une adresse", "Connecter un compte", "Rejoindre", "Avec un compte d", "Ajouter une console"] {
+                press(.down)
+                XCTAssertTrue(focused(app).hasPrefix(label), "\(label) attendu, \(focused(app))")
+                let f = app.descendants(matching: .any).element(matching: NSPredicate(format: "hasFocus == true")).frame
+                XCTAssertTrue(f.minY >= 0 && f.maxY <= 1080, "\(label) sort de l'écran : \(f)")
+            }
+            press(.select)
+            XCTAssertTrue(text(app, "Comptes et consoles"))
+        }
+    }
+
+    /// Retour pendant la comparaison rend le formulaire, rempli. « Ajouter une console » depuis la bienvenue ouvre bien sa page.
+    func testFriendFormIsKeptAndConsoleFromWelcome() {
+        var app = launch(["-screen", "add", "-demoPrint", "YES"])
+        XCTAssertTrue(text(app, "Ajouter un ordinateur"))
+        settle()
+        XCTAssertTrue(reach("Avec un compte d", .down, app, 6), focused(app))
+        press(.select)
+        XCTAssertTrue(text(app, "Adresse de l"))
+        settle()
+        type("192.0.2.24", app)
+        XCTAssertTrue(reach("Identifiant", .down, app, 2), focused(app))
+        type("sam", app)
+        XCTAssertTrue(reach("Mot de passe", .right, app, 2), focused(app))
+        type("meridien", app)
+        XCTAssertTrue(reach("Ajouter", .down, app, 2), focused(app))
+        press(.select)
+        if !text(app, "Est-ce bien 192.0.2.24") { press(.select) }
+        XCTAssertTrue(text(app, "Est-ce bien 192.0.2.24"))
+        settle()
+        press(.menu)
+        XCTAssertTrue(text(app, "Adresse de l"), "Retour rend le formulaire")
+        settle()
+        XCTAssertNotEqual(focused(app), "aucun")
+        XCTAssertTrue(reach("Ajouter", .down, app, 4), focused(app))
+        press(.select)
+        XCTAssertTrue(text(app, "Est-ce bien 192.0.2.24"), "rien n'est à retaper")
+
+        app = launch(["-demoWelcome", "3", "-demoLate", "1"])
+        XCTAssertTrue(app.buttons["PC du salon"].waitForExistence(timeout: 8))
+        settle()
+        XCTAssertTrue(reach("PC du salon", .up, app, 3), focused(app))
+        press(.select)
+        XCTAssertTrue(text(app, "Comparez ce code"))
+        settle()
+        press(.select)
+        XCTAssertTrue(text(app, "Ajouter un ordinateur"))
+        settle()
+        XCTAssertTrue(reach("Ajouter une console", .down, app, 9), focused(app))
+        press(.select)
+        XCTAssertTrue(text(app, "Comptes et consoles"))
+        sleep(2)
+        XCTAssertTrue(text(app, "Comptes et consoles", 1), "la bienvenue ne la recouvre pas")
+        XCTAssertNotEqual(focused(app), "aucun")
+    }
+
     /// Associer une console : le code au pavé, le focus va à « Associer » au huitième chiffre ; Retour ferme.
     func testConsoleCode() {
         let app = launch(["-demoPlayStation", "YES", "-screen", "consolePair"])
