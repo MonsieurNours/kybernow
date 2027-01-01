@@ -50,7 +50,8 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     var body: some View {
         let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: needed <= full.height + spare ? max(full.height, needed) : full.height))
         ZStack(alignment: .topLeading) {
-            let over = needed > r.height + 1
+            // Couché, la place est comptée : à deux points près, un bouton serait déjà entamé.
+            let over = needed > r.height + (layout.form == .lying ? -3 : 1)
             // Les boutons restent à l'écran, entiers : c'est le texte qui défile. Le clavier sorti, le champ passe avant.
             let pinned = over && buttons > 1 && r.height - buttons > (keyboard == .infinity ? 48 : 110) * u
             let side: HorizontalAlignment = !layout.isPhone && centered ? .center : .leading
