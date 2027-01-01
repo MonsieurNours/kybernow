@@ -170,6 +170,8 @@
     "restarted": "La Station a redémarré.",
     "updated": "KyberNow Station {version} est en place.",
     "slow_back": "La Station tarde à revenir. Ouvrez Admin pour en savoir plus.",
+    "follow_refused": "La mise à jour est lancée, mais la Station ne répond plus à cet appareil. Vérifiez-la une fois rentré.",
+    "restart_refused": "Le redémarrage est lancé, mais la Station ne répond plus à cet appareil. Vérifiez-la une fois rentré.",
     "update_failed": "La mise à jour n'a pas abouti. Ouvrez Admin pour en savoir plus."
   },
   "share": {

@@ -111,6 +111,9 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
     // Ce que la ligne visée montre à droite.
     var seen by remember(section, setting) { mutableIntStateOf(-1) }
     val c = x?.control
+    // Le réglage ouvert n'existe plus (la dernière vidéo supprimée) : la liste revient, et le focus avec elle.
+    var held by remember(section, setting) { mutableStateOf(false) }
+    if (x != null) held = true else if (held) LaunchedEffect(setting) { setting = null }
 
     Box(Modifier.fillMaxSize().drawBehind { drawRect(p.background) }.semantics { paneTitle = x?.label ?: s?.title ?: subject.name }) {
         TvHead(
@@ -118,7 +121,8 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
             x?.label ?: s?.title ?: subject.what ?: t.settings(if (subject.app) "tv.appSettings" else "tv.yourComputer"), if (subject.app) 78 else 104,
         ) { if (subject.app) Mark(76.dp) else MiniBlock(104.dp, tint = subject.tint, alive = subject.alive) }
         // La liste de gauche
-        key(section, setting) {
+        // Une rubrique qui se déverrouille pendant qu'on la lit remplace « Retour » par sa liste : le focus y arrive de même.
+        key(section, setting, s?.lock != null) {
             val first = remember { FocusRequester() }
             ArrivalFocus(first)
             Faded(Modifier.offset(82.dp, 216.dp).width(648.dp).height(864.dp).focusGroup()) {

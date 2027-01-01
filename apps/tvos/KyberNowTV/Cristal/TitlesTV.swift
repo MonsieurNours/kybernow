@@ -20,7 +20,9 @@ struct TVTitleRow: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
-    private var opens: Bool { titles.opens(host.id) }
+    /// Prêté à quelqu'un : les titres se voient, sans s'ouvrir.
+    private var lent: Bool { app.store.lends[host.id]?.isLent == true }
+    private var opens: Bool { titles.opens(host.id) && !lent }
 
     var body: some View {
         switch shelf {
@@ -46,10 +48,11 @@ struct TVTitleRow: View {
             .padding(.leading, 110 * u)
             HStack(spacing: 26 * u) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
-                    TVTitle(title: t, large: i == 0, resumes: titles.resumes(host.id), favorite: titles.isFavorite(t, of: host.id), off: off, focus: focus,
-                            star: opens ? { titles.toggleFavorite(t, of: host.id) } : nil) { if opens { titles.open(t, host.id) } }
+                    TVTitle(title: t, large: i == 0, resumes: opens && titles.resumes(host.id), favorite: titles.isFavorite(t, of: host.id), off: off || lent, focus: focus,
+                            // Prêté, l'étoile reste là sans rien faire : sans elle, la jaquette changerait et perdrait le focus.
+                            star: titles.opens(host.id) ? { if opens { titles.toggleFavorite(t, of: host.id) } } : nil) { if opens { titles.choose(t, host.id) } }
                 }
-                if opens {
+                if !lent {
                     TVPress(id: "tout", focus: focus, action: { app.allTitles = host.id }) { on in
                         let r = RoundedRectangle(cornerRadius: 14 * u, style: .circular)
                         VStack(spacing: 14 * u) {
@@ -68,7 +71,7 @@ struct TVTitleRow: View {
             .frame(height: 288 * u)
             .padding(.horizontal, 110 * u)
             .fixedSize(horizontal: true, vertical: false)
-            .modifier(TVRowShift(state: state, ids: shown.map { "ti-\($0.id)" } + (opens ? ["tout"] : []), layout: layout))
+            .modifier(TVRowShift(state: state, ids: shown.map { "ti-\($0.id)" } + (lent ? [] : ["tout"]), layout: layout))
             .frame(width: 1920, alignment: .leading)
             .focusSection()
             // Texte très agrandi : ce qui est au-dessus est sorti de l'écran, on y remonte quand même.
@@ -83,7 +86,8 @@ struct TVTitleRow: View {
 
     /// Ce que l'on sait de la rangée entière, quand aucun titre n'a le focus.
     private var note: String {
-        if !opens { return Ecran.link("titles.inviteT", ["personne": host.name]) }
+        if !titles.opens(host.id) { return Ecran.link("titles.inviteT", ["personne": host.name]) }
+        if lent { return Ecran.link("titles.prete") }
         guard off, !app.store.unanswered.contains(host.id) else { return "" }
         if let p = titles.planned, p.host == host.id { return Ecran.link("titles.prevu", ["t": p.title.name, "n": host.name]) }
         return Ecran.link("titles.eteint")
@@ -380,7 +384,7 @@ struct TVAllTitles: View {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(side * u), spacing: 28 * u, alignment: .topLeading), count: 8), alignment: .leading, spacing: 26 * u) {
                 ForEach(shown) { t in
                     TVTitle(title: t, favorite: titles.isFavorite(t, of: host.id), off: false, width: side, named: true, focus: $focus,
-                            star: titles.opens(host.id) ? { titles.toggleFavorite(t, of: host.id) } : nil) { titles.open(t, host.id) }
+                            star: titles.opens(host.id) ? { titles.toggleFavorite(t, of: host.id) } : nil) { titles.choose(t, host.id) }
                 }
             }
             .padding(.horizontal, 56 * u).padding(.vertical, 24 * u)

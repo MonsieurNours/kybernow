@@ -1,0 +1,411 @@
+diff --git a/kycontroller/src/config.rs b/kycontroller/src/config.rs
+--- a/kycontroller/src/config.rs
++++ b/kycontroller/src/config.rs
+@@ -39,39 +39,8 @@
+     Ipv4,
+     #[default]
+     DualStack,
+-}
+-
+-/// How each connection queues the datagrams it sends (video, and audio over an
+-/// unreliable protocol), selected by `datagram_send_queue`.
+-///
+-/// quinn drops the oldest queued datagrams once the queue is full. A deep
+-/// queue rides out large frames (keyframes, 4K) while pacing spreads them out,
+-/// but when the path is congested it can hold seconds of stale frames. A short
+-/// queue bounds that delay: under congestion the oldest frames are dropped
+-/// instead, and the client asks for a keyframe.
+-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+-#[serde(rename_all = "snake_case")]
+-pub(crate) enum DatagramSendQueue {
+-    /// 8 MiB: about a second of 4K video at 60 Mbit/s.
+-    #[default]
+-    Deep,
+-    /// 3 MiB: about three of the largest 4K frames (a keyframe with its FEC
+-    /// repair symbols is up to about 1 MiB).
+-    Short,
+-}
+-
+-impl DatagramSendQueue {
+-    pub(crate) const fn default_size(self) -> usize {
+-        match self {
+-            Self::Deep => 8 << 20,
+-            Self::Short => 3 << 20,
+-        }
+-    }
+ }
+ 
+-/// Smallest accepted `datagram_send_queue_size`: one full-size datagram must fit.
+-const MIN_DATAGRAM_SEND_QUEUE_SIZE: usize = 64 << 10;
+-
+ /// Concurrency model selected by the `multi_client` config flag.
+ ///
+ /// `Multi` (default, `multi_client = true`): many concurrent clients share
+@@ -114,9 +83,6 @@
+     security: crate::security::Config,
+     watchdog: Option<bool>,
+     multi_client: Option<bool>,
+-    datagram_send_queue: Option<DatagramSendQueue>,
+-    /// Overrides the size of the `datagram_send_queue` policy, in bytes.
+-    datagram_send_queue_size: Option<usize>,
+     webclient: Option<String>,
+     /// KyberNow: images a share guest may get beside the host's (patch
+     /// 0020), instead of what the encoder allows.
+@@ -188,16 +154,6 @@
+         }
+     }
+ 
+-    /// Outgoing datagram queue policy and its size in bytes.
+-    pub(crate) fn datagram_send_queue(&self) -> (DatagramSendQueue, usize) {
+-        let policy = self.datagram_send_queue.unwrap_or_default();
+-        let size = self
+-            .datagram_send_queue_size
+-            .map(|size| size.max(MIN_DATAGRAM_SEND_QUEUE_SIZE))
+-            .unwrap_or(policy.default_size());
+-        (policy, size)
+-    }
+-
+     pub(crate) fn webclient(&self) -> Option<&str> {
+         self.webclient.as_deref()
+     }
+diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
+--- a/kycontroller/src/kybernow.rs
++++ b/kycontroller/src/kybernow.rs
+@@ -1062,17 +1062,12 @@
+ 
+ /// `/force_idr` from a share guest (past the 150 ms rule): a keyframe on
+ /// each image it reads (spaced on the host's), and a sign of lag.
+-pub(crate) async fn guest_force_idr(ctrl: Arc<Controller>, uid: Uuid) {
++/// KyberNow (0101): `display`: only its image.
++pub(crate) async fn guest_force_idr(ctrl: Arc<Controller>, uid: Uuid, display: Option<u32>) {
+     let Ok(services) = ctrl.session_services(&uid) else {
+         return;
+     };
+-    let keys: Vec<VideoStreamKey> = services
+-        .lock()
+-        .await
+-        .guest_outputs
+-        .iter()
+-        .filter_map(|output| output.current.clone())
+-        .collect();
++    let keys = guest_keys(&services.lock().await.guest_outputs, display);
+     for key in &keys {
+         keyframe_for_guest(&ctrl, &uid, key).await;
+     }
+@@ -1110,8 +1105,108 @@
+             Err(RecvError::Closed) => return,
+         }
+     }
++}
++
++/// KyberNow (0101): a session's picture endpoint and what it carries.
++pub(crate) struct Picture {
++    pub(crate) endpoint: u16,
++    pub(crate) display_id: u32,
++    /// The stream it reads; a share guest's changes, and is found by display.
++    pub(crate) key: Option<VideoStreamKey>,
+ }
+ 
++/// KyberNow (0101): the repairs asked for by the picture's queue, spaced per
++/// endpoint. Most encoders answer with a keyframe, and the host's other
++/// devices share its image. One put off comes back: the queue asks again.
++#[derive(Default)]
++struct RepairSpacing(Vec<(u16, Instant)>);
++
++impl RepairSpacing {
++    fn allows(&mut self, endpoint: u16, now: Instant) -> bool {
++        let last = self.0.iter_mut().find(|(e, _)| *e == endpoint);
++        match last {
++            Some((_, at)) if now.saturating_duration_since(*at) < crate::FORCE_IDR_MIN_INTERVAL => false,
++            Some((_, at)) => {
++                *at = now;
++                true
++            }
++            None => {
++                self.0.push((endpoint, now));
++                true
++            }
++        }
++    }
++}
++
++/// KyberNow (0101): the frames the picture's queue skipped because the
++/// network does not keep up (kyproto `picture_queue.rs`), repaired at once, on
++/// the display concerned. `marks`: the application has the feedback channel,
++/// so it knows an image that repairs; another one gets a keyframe, as it would
++/// ask for. Ends with the connection.
++pub(crate) async fn repair_on_skip(
++    ctrl: Arc<Controller>,
++    uid: Uuid,
++    mut skips: tokio::sync::broadcast::Receiver<kymux::kyproto::PictureSkip>,
++    pictures: Vec<Picture>,
++    marks: bool,
++) {
++    use tokio::sync::broadcast::error::RecvError;
++    let mut spacing = RepairSpacing::default();
++    loop {
++        let skip = match skips.recv().await {
++            Ok(skip) => skip,
++            Err(RecvError::Lagged(_)) => continue,
++            Err(RecvError::Closed) => return,
++        };
++        let last_pts = skip.last_pts.filter(|_| marks);
++        debug!(
++            "Session {uid}: {} late frames skipped (endpoint {:X}), repaired up to {last_pts:?}",
++            skip.count, skip.endpoint
++        );
++        let Some(picture) = pictures.iter().find(|p| p.endpoint == skip.endpoint) else {
++            continue;
++        };
++        if !spacing.allows(skip.endpoint, Instant::now()) {
++            debug!("Session {uid}: repair put off, one was just asked for");
++            continue;
++        }
++        if is_guest(&ctrl, &uid) {
++            // Spaced with the other guests too.
++            let display = Some(picture.display_id);
++            match last_pts {
++                Some(pts) => guest_recover(&ctrl, &uid, pts, false, display).await,
++                None => guest_force_idr(ctrl.clone(), uid, display).await,
++            }
++            continue;
++        }
++        let Some(key) = &picture.key else {
++            continue;
++        };
++        let asked = {
++            let manager = ctrl.av_services_manager.lock().await;
++            let Some(stream) = manager.video_streams.get(key) else {
++                continue;
++            };
++            match last_pts {
++                Some(pts) => stream.avservice.video_recover(pts),
++                None => stream.avservice.video_force_idr(),
++            }
++        };
++        if let Err(err) = asked {
++            warn!("Session {uid}: repair on {key:?} failed: {err:?}");
++        }
++    }
++}
++
++/// KyberNow (0101): the images a guest reads, of one display or of all.
++fn guest_keys(outputs: &[GuestOutput], display: Option<u32>) -> Vec<VideoStreamKey> {
++    outputs
++        .iter()
++        .filter(|output| display.is_none_or(|id| output.display_id == id))
++        .filter_map(|output| output.current.clone())
++        .collect()
++}
++
+ /// KyberNow (0060): `/recover` from a share guest (and the repairs of its
+ /// feedback channel, patch 0061), on the images it gets. Most encoders
+ /// (H.264, AMF, QSV, x264, VideoToolbox) answer a repair with a keyframe:
+@@ -1122,7 +1217,14 @@
+ /// all of them, [`KeyframeSpacing`](guest_image::KeyframeSpacing): one put
+ /// off becomes a keyframe then) and a sign of lag. `single`: only for a
+ /// guest with one image (as for the host).
+-pub(crate) async fn guest_recover(ctrl: &Controller, uid: &Uuid, last_pts: u64, single: bool) {
++/// KyberNow (0101): `display`: only its image.
++pub(crate) async fn guest_recover(
++    ctrl: &Controller,
++    uid: &Uuid,
++    last_pts: u64,
++    single: bool,
++    display: Option<u32>,
++) {
+     let now = Instant::now();
+     let recent = ctrl
+         .with_session(uid, |s| {
+@@ -1142,13 +1244,7 @@
+     let Ok(services) = ctrl.session_services(uid) else {
+         return;
+     };
+-    let keys: Vec<VideoStreamKey> = services
+-        .lock()
+-        .await
+-        .guest_outputs
+-        .iter()
+-        .filter_map(|output| output.current.clone())
+-        .collect();
++    let keys = guest_keys(&services.lock().await.guest_outputs, display);
+     if single && keys.len() != 1 {
+         return;
+     }
+@@ -1950,7 +2046,32 @@
+         output_on(UHD160, current)
+     }
+ 
+-    fn output_on(screen: Mode, current: Option<VideoStreamKey>) -> GuestOutput {
++#[test]
++    fn a_guest_has_the_late_display_repaired() {
++        let key = |display_id| VideoStreamKey::Shared { display_id, generation: 0 };
++        let mut outputs = vec![output(Some(key(1))), output(Some(key(2))), output(None)];
++        for (output, id) in outputs.iter_mut().zip([1, 2, 3]) {
++            output.display_id = id;
++        }
++        assert_eq!(guest_keys(&outputs, Some(2)), [key(2)]);
++        assert_eq!(guest_keys(&outputs, Some(3)), [], "it waits for the host's image");
++        assert_eq!(guest_keys(&outputs, None), [key(1), key(2)]);
++    }
++
++    #[test]
++    fn repairs_are_spaced_per_display() {
++        let start = Instant::now();
++        let at = |ms| start + Duration::from_millis(ms);
++        let mut spacing = RepairSpacing::default();
++        assert!(spacing.allows(2, at(0)));
++        assert!(!spacing.allows(2, at(100)));
++        assert!(spacing.allows(4, at(100)), "another display");
++        assert!(spacing.allows(2, at(150)));
++        assert!(!spacing.allows(2, at(299)));
++        assert!(spacing.allows(2, at(400)), "asked again 250 ms later");
++    }
++
++        fn output_on(screen: Mode, current: Option<VideoStreamKey>) -> GuestOutput {
+         GuestOutput {
+             display_id: 7,
+             request: GuestRequest {
+diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
+--- a/kycontroller/src/main.rs
++++ b/kycontroller/src/main.rs
+@@ -750,7 +750,7 @@
+     if kybernow::is_guest(&ctrl, &uid) {
+         drop(services);
+         debug!("Keyframe requested by a share guest");
+-        kybernow::guest_force_idr(ctrl.into_inner(), uid).await;
++        kybernow::guest_force_idr(ctrl.into_inner(), uid, None).await;
+         return HttpResponse::Ok().finish();
+     }
+ 
+@@ -853,7 +853,7 @@
+     if kybernow::is_guest(ctrl, uid) {
+         drop(services);
+         debug!("Repair up to {last_pts} for a share guest");
+-        kybernow::guest_recover(ctrl, uid, last_pts, single).await;
++        kybernow::guest_recover(ctrl, uid, last_pts, single, None).await;
+         return true;
+     }
+ 
+diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
+--- a/kycontroller/src/kymux_controller/mod.rs
++++ b/kycontroller/src/kymux_controller/mod.rs
+@@ -42,7 +42,7 @@
+ pub(crate) use server::{IncomingConnectionRouter, KymuxServer};
+ use tokio::sync::SetOnce;
+ 
+-use crate::config::{DatagramSendQueue, ListenMode, SessionMode};
++use crate::config::{ListenMode, SessionMode};
+ use crate::error::{Error, Result};
+ use crate::input_backend;
+ use crate::utils::{AbortOnDrop, Task, TypeConvert};
+@@ -56,6 +56,12 @@
+ // get killed between pings.
+ const MAX_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+ 
++/// Outgoing datagram queue of each connection (quinn's). KyberNow (0101): a
++/// limit never met. The picture waits before it, in a queue bounded in time
++/// (kyproto `picture_queue.rs`), so nothing is dropped here: neither the
++/// sound nor a piece of a frame.
++const DATAGRAM_SEND_BUFFER: usize = 8 << 20;
++
+ /// Incoming datagram queue of each connection, and UDP socket buffers: room
+ /// for a whole 4K frame burst (the Windows socket defaults are small).
+ const DATAGRAM_RECEIVE_BUFFER: usize = 8 << 20;
+@@ -86,7 +92,6 @@
+     pub(crate) listen_mode: ListenMode,
+     pub(crate) listening_port: u16,
+     pub(crate) webtransport_gen_certificate: bool,
+-    pub(crate) datagram_send_queue: (DatagramSendQueue, usize),
+     pub(crate) cert_chain: Vec<rustls::pki_types::CertificateDer<'static>>,
+     pub(crate) private_key: rustls::pki_types::PrivateKeyDer<'static>,
+ }
+@@ -131,14 +136,11 @@
+             info!("Using TLS certificate from config (must be CA-signed for WebTransport)");
+             (config.cert_chain, config.private_key, None)
+         };
+-
+-        let (send_queue, send_queue_size) = config.datagram_send_queue;
+-        info!("Datagram send queue: {send_queue:?}, {send_queue_size} bytes per connection");
+ 
+         let options = kynet::common::CommonServerOptions {
+             keep_alive_interval: Some(KEEP_ALIVE_INTERVAL),
+             max_idle_timeout: Some(MAX_IDLE_TIMEOUT),
+-            datagram_send_buffer_size: Some(send_queue_size),
++            datagram_send_buffer_size: Some(DATAGRAM_SEND_BUFFER),
+             datagram_receive_buffer_size: Some(DATAGRAM_RECEIVE_BUFFER),
+             socket_buffer_size: Some(SOCKET_BUFFER),
+         };
+@@ -337,7 +339,6 @@
+         listen_mode: ctrl.config.listen_mode(),
+         listening_port,
+         webtransport_gen_certificate: ctrl.config.webtransport_gen_certificate(),
+-        datagram_send_queue: ctrl.config.datagram_send_queue(),
+         cert_chain: ctrl.tls_config.cert_chain.clone(),
+         private_key: ctrl.tls_config.private_key.clone_key(),
+     };
+@@ -980,6 +981,9 @@
+     pub(crate) feedback: Option<kyproto::FeedbackHost>,
+     /// KyberNow (0085): the upstream endpoints, and their tasks.
+     pub(crate) uplink: crate::uplink::Started,
++    /// KyberNow (0101): the frames skipped because the network does not keep
++    /// up.
++    pub(crate) skips: Option<tokio::sync::broadcast::Receiver<kyproto::PictureSkip>>,
+ }
+ 
+ fn run_clock_sync_task(endpoint: kyproto::ClockSyncServerEndpoint) -> Task {
+@@ -1304,6 +1308,10 @@
+         kyrota_error,
+         feedback,
+         uplink,
++        skips: match &transport {
++            KyTransport::KyProto(connection) => Some(connection.picture_skips()),
++            KyTransport::KyWebSocket => None,
++        },
+     })
+ }
+ 
+diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/kymux_controller/requests.rs
+--- a/kycontroller/src/kymux_controller/requests.rs
++++ b/kycontroller/src/kymux_controller/requests.rs
+@@ -162,6 +162,9 @@
+             let uplink = response.uplink.endpoints;
+             services.tasks.extend(response.uplink.tasks);
+ 
++            // KyberNow (0101): what each picture endpoint carries.
++            let mut pictures = Vec::new();
++
+             let video = response.video.map(|video| {
+                 video
+                     .into_iter()
+@@ -171,6 +174,13 @@
+                         }
+                         if let Some(m) = v.metrics_output {
+                             services.tasks.push(m);
++                        }
++                        if let Some(endpoint) = v.endpoint {
++                            pictures.push(crate::kybernow::Picture {
++                                endpoint,
++                                display_id: v.display_id,
++                                key: v.subscription.as_ref().map(|sub| sub.key().clone()),
++                            });
+                         }
+                         services.video_subscriptions.extend(v.subscription);
+                         services.guest_outputs.extend(v.guest);
+@@ -278,6 +288,16 @@
+                     lost,
+                 ));
+             }
++            // KyberNow (0101)
++            if let Some(skips) = response.skips {
++                tokio::spawn(crate::kybernow::repair_on_skip(
++                    ctrl.clone().into_inner(),
++                    session_id,
++                    skips,
++                    pictures,
++                    feedback.is_some(),
++                ));
++            }
+             // KyberNow: a role changed while the services started applies now.
+             crate::kybernow::apply_input_rights(&ctrl, &session_id).await;
+             // KyberNow: a guest's image chosen again now that its output can

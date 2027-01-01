@@ -422,7 +422,7 @@ class LendTest {
         val one = """{"enabled":true,"state":"free","requests":[{"id":"r1","name":"Léa","kind":"code","app":"ios","via":"lan","since":1}]}"""
         s.onLend(one)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(Capsule.LendRequest("Léa"), s.capsule.value)
+        assertEquals(Capsule.LendRequest("Léa", id = "r1"), s.capsule.value)
         s.capsule.value = null
         s.onLend(one)
         shadowOf(Looper.getMainLooper()).idle()
@@ -441,7 +441,7 @@ class LendTest {
         s.onLend("""{"enabled":true,"state":"free","requests":[{"id":"r1","name":"Léa","kind":"slot","app":"ios","via":"lan","since":1,"slot":true}]}""")
         shadowOf(Looper.getMainLooper()).idle()
         // « Créneau de Léa : l'ordinateur lui est prêté dans 2 min. » (rien à refuser).
-        assertEquals(Capsule.LendRequest("Léa", slot = true), s.capsule.value)
+        assertEquals(Capsule.LendRequest("Léa", slot = true, id = "r1"), s.capsule.value)
     }
 
     /** « Durée proposée » d'Admin › Prêt : celle de l'ordinateur d'emblée, jamais « sans fin » par erreur. */

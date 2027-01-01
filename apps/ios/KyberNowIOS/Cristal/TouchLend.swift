@@ -85,6 +85,8 @@ struct HomeLent: View {
                 .environment(\.listGate, gate)
                 // « Reprendre » devient « Reprendre tout de suite » au même endroit : un double appui ne coupe pas l'ami.
                 .onChange(of: [facts.title] + facts.actions.map(\.title), initial: true) { _, now in gate.show(now) }
+                // Rendu, la rangée répond de nouveau : pas au doigt déjà parti.
+                .onChange(of: board.lentOut) { if let id = board.host?.id { app.titles.settles(id) } }
                 // « Tout voir », ouvert au moment du prêt, se ferme et ne revient pas.
                 .onAppear { if case let .titles(id) = app.panel, app.titlesLent(id) { app.panel = nil } }
         }

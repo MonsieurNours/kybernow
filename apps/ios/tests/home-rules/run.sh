@@ -25,6 +25,11 @@ suit "$APP/KyberNowIOS/Cristal/Modele.swift" "for: .milliseconds(900)" 2 "place 
 suit "$MAC/PlayStation.swift" "let ready = await wake(" 4 "still?() != false"
 grep -B3 -F "play(c, app: app, remote: remote)" "$MAC/PlayStation.swift" | grep -qF "still?() != false" || { echo "ÉCHEC : une console jointe de loin ouvre la partie sans vérifier où l'on est"; exit 1; }
 grep -qF "playstation.staying = " "$APP/KyberNowIOS/AppModel.swift" && grep -qF "playstation.mayOpen = " "$APP/KyberNowIOS/AppModel.swift" || { echo "ÉCHEC : l'iPhone ne dit plus où l'on est à ses consoles"; exit 1; }
+# Un titre gardé pendant le réveil : l'ordinateur relu, puis la règle, puis seulement la session.
+for f in "$APP/KyberNowIOS/Cristal/Modele.swift" "$APP/../tvos/KyberNowTV/Cristal/Modele.swift"; do
+    suit "$f" "for: .milliseconds(900)" 4 "await store.refresh(host)"
+    suit "$f" "await store.refresh(host)" 2 "HomeRules.opensKept("
+done
 TV="$APP/../tvos/KyberNowTV/AppModel.swift"
 grep -qF "playstation.staying = " "$TV" && grep -qF "playstation.mayOpen = { [weak self] in self?.session == nil && self?.consoleSession == nil }" "$TV" || { echo "ÉCHEC : l'Apple TV ouvre une partie par-dessus une session"; exit 1; }
 grep -qF "covered: screen != .home || homeCovered)" "$TV" && grep -qF "private var covered: Bool { app.homeCovered }" "$APP/../tvos/KyberNowTV/Cristal/Home.swift" || { echo "ÉCHEC : une question ouverte à l'accueil de l'Apple TV ne compte plus"; exit 1; }

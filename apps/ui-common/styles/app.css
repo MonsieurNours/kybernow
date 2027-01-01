@@ -24,7 +24,7 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 /* Sans titres, la colonne part de plus loin : le bandeau s'arrête à la marge, son texte passe à la ligne. */
 .t-ui.sans-ti .q-ban{width:auto;max-width:994px}.t-ui.sans-ti .q-ban small{white-space:normal;line-height:1.25}.t-ui.sans-ti .q-ban>div{padding-right:0}.t-ui.sans-ti .q-ban .t-it{flex:none;padding:0 22px}.dk-w .t-ui .q-ban small{display:none}.dk-w .t-ui.sans-ti .q-ban{width:max-content}
 /* Une console portable est moins large : trois commandes (prêter en est une) y tiennent, sans titres comme avec. */
-.dk-w .t-act:has(>:nth-child(3)) .t-it{padding:0 22px;font-size:28px}.dk-w .t-ui.sans-ti .t-act:has(>:nth-child(3)){gap:12px}.dk-w .t-ui.sans-ti .t-act:has(>:nth-child(3)) .t-it{padding:0 18px;font-size:26px}.dk-w .t-ui .q-ban{max-width:926px}.dk-w .t-ui.sans-ti .q-ban{max-width:802px}
+.dk-w .t-act:has(>:nth-child(3)) .t-it{padding:0 22px;font-size:28px}.dk-w .t-ui.sans-ti .t-act:has(>:nth-child(3)){gap:12px}.dk-w .t-ui.sans-ti .t-act:has(>:nth-child(3)) .t-it{padding:0 18px;font-size:26px}.dk-w .t-ui .q-ban{max-width:926px}.dk-w .t-ui .q-ban b{white-space:normal;line-height:1.1}.dk-w .t-ui.sans-ti .q-ban{max-width:802px}
 /* un écran plus grand que les maquettes : la place en trop se partage autour du bloc et de son texte */
 .ecran{--dx:0px;--dy:0px}
 .l-ui>.l-col,.l-ui>.etapes{margin-left:var(--dx);margin-top:var(--dy)}.l-ui>.l-ti{margin:var(--dy) var(--dx) 0}
@@ -115,3 +115,5 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 /* Un bouton éteint garde le foyer : grisé et cerclé. */
 .t-it.eteint,.t-it[disabled]{color:var(--fa);background:none;box-shadow:inset 0 0 0 2px var(--l1);transform:none}
 .t-it.eteint.vu,.t-it.vu[disabled]{color:var(--fa);background:none;box-shadow:inset 0 0 0 4px var(--g);border-radius:12px;transform:none}
+/* Repris à un ami : le message à la place du nom, sur une ligne, les titres dessous. */
+.l-ui.dit h1{font-size:48px}.t-ui.dit h1{font-size:72px}.dk-w .t-ui.dit h1{font-size:58px}

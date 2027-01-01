@@ -589,7 +589,8 @@ private struct LendRedeemPage: View {
         }
         .padding(.top, 18 * u)
         .onChange(of: invite.password) { _, _ in if invite.proof == .sure { invite.passwordChanged() } }
-        .onChange(of: invite.proof == .changed) { _, wrong in
+        // Dès l'arrivée : « Ils sont différents » se dit sur la page d'avant.
+        .onChange(of: invite.proof == .changed, initial: true) { _, wrong in
             if wrong { cancel(); app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true) }
         }
     }

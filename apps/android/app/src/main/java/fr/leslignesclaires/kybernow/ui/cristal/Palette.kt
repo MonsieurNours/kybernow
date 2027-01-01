@@ -17,21 +17,22 @@ import fr.leslignesclaires.kybernow.ui.KnTokens
  * (docs/link-ui.md, « Matière »). Un écran ne lit que [LocalCristal] : ni valeur en dur, ni couleur du système.
  *
  * [overPicture] : posé sur la dernière image de l'ordinateur, les traits et les textes discrets sont plus francs.
+ * [contrast] : l'appareil demande un contraste élevé, ni texte ni trait en demi-teinte.
  */
 @Immutable
-data class Cristal(val dark: Boolean, val tint: KnTokens.Tint = KnTokens.Tint.Spectre, val overPicture: Boolean = false) {
+data class Cristal(val dark: Boolean, val tint: KnTokens.Tint = KnTokens.Tint.Spectre, val overPicture: Boolean = false, val contrast: Boolean = false) {
     private val p = KnTokens.palette(dark, tint)
     val background get() = p.background
     val band get() = p.band
     val surface get() = p.surface
     val relief get() = p.relief
     val choiceActive get() = p.choiceActive
-    val line = if (overPicture) (if (dark) FROST else INK).copy(alpha = 0.16f) else p.line
-    val lineStrong = if (overPicture) (if (dark) FROST.copy(alpha = 0.30f) else INK.copy(alpha = 0.26f)) else p.lineStrong
+    val line = if (contrast) p.text.copy(alpha = 0.6f) else if (overPicture) (if (dark) FROST else INK).copy(alpha = 0.16f) else p.line
+    val lineStrong = if (contrast) p.text.copy(alpha = 0.8f) else if (overPicture) (if (dark) FROST.copy(alpha = 0.30f) else INK.copy(alpha = 0.26f)) else p.lineStrong
     val text get() = p.text
-    val textSecond get() = p.textSecond
-    val muted = if (overPicture) (if (dark) Color(0xFFC2CED3) else Color(0xFF3E4B55)) else p.muted
-    val faint get() = p.faint
+    val textSecond get() = if (contrast) p.text else p.textSecond
+    val muted = if (contrast) p.text else if (overPicture) (if (dark) Color(0xFFC2CED3) else Color(0xFF3E4B55)) else p.muted
+    val faint get() = if (contrast) p.text else p.faint
     val ok get() = p.ok
     val warn get() = p.warn
     val bad get() = p.bad
