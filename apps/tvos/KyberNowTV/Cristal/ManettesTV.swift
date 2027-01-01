@@ -43,13 +43,15 @@ struct TVPadsPage: View {
     let close: () -> Bool
     /// La page part : elle ne réclame plus le focus, qui retourne d'où l'on venait.
     @State private var gone = false
+    /// Revenu d'un essai : c'est là que le focus attend.
+    @State private var tried = false
     @FocusState private var focus: String?
     @State private var tv = TVFocus()
     @Environment(\.kn) private var kn
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     private var pad: TVPadFacts? { pads.first { $0.id == chosen } ?? pads.first }
-    private var first: String { trying ? "essai-zone" : pads.isEmpty ? "vide" : "pad-\(pad?.id ?? 0)" }
+    private var first: String { trying ? "essai-zone" : pads.isEmpty ? "vide" : tried ? "essai" : "pad-\(pad?.id ?? 0)" }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -61,7 +63,7 @@ struct TVPadsPage: View {
         .environment(\.tvFocus, tv)
         .defaultFocus($focus, first)
         .tvKeepsFocus($focus, gone ? nil : first)
-        .onChange(of: trying) { _, on in tv.settles(); focus = on ? "essai-zone" : "essai" }
+        .onChange(of: trying) { _, on in tv.settles(); tried = true; focus = on ? "essai-zone" : "essai" }
         .onExitCommand { gone = close() }
         .onAppear {
             #if DEBUG

@@ -194,7 +194,7 @@ fn sim(data: &Value, tv: bool, still: bool, tint: Tint, profile: usize, name: &s
     v.sound.has_mic = !tv;
     v.sound.has_camera = true;
     if !tv { v.sound.cameras = vec![tx("session.camera.builtInCamera").into(), "Logitech C920".into()] }
-    let pads = [Pad { name: if english() { "Camille’s DualSense" } else { "DualSense de Camille" }.into(), seen: 0, xbox: false }, Pad { name: tx("linkos.controller.xboxController").into(), seen: 2, xbox: true }];
+    let pads = [Pad { name: if english() { "Camille’s DualSense" } else { "DualSense de Camille" }.into(), seen: 0, xbox: false, features: Vec::new() }, Pad { name: tx("linkos.controller.xboxController").into(), seen: 2, xbox: true, features: Vec::new() }];
     v.controls.pads = pads[..if tv { 2 } else { 1 }].to_vec();
     v.computer.displays = vec![(2560, 1440), (1920, 1080)];
     v.computer.windows = if english() { ["Shoot on 14 January", "Budget"] } else { ["Tournage du 14 janvier", "Budget"] }.map(String::from).to_vec();

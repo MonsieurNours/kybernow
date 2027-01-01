@@ -279,7 +279,8 @@ struct TVComputerSettings: View {
         r.append(fact("empreinte", StatsText.fingerprint, host.consoleFingerprint.map(Fingerprint.short) ?? "–", StatsText.compare))
         if let mac = SettingsText.wakeAddress(host) { r.append(fact("mac", SettingsText.wakeTitle, mac, SettingsText.wakeHelp)) }
         if let l = LastSessionSummary(host), let m = l.median { r.append(fact("derniere", rg("lastSession.titre"), LinkFormat.decimal(m) + " ms", l.when)) }
-        r.append(TVSetting(id: "retirer", name: StationText.remove, help: String(localized: "Ses accès sont effacés de cette Apple TV."), kind: .button) { _ in asked = "remove" })
+        // Pas pendant une session : il disparaîtrait sous elle.
+        if live == nil { r.append(TVSetting(id: "retirer", name: StationText.remove, help: String(localized: "Ses accès sont effacés de cette Apple TV."), kind: .button) { _ in asked = "remove" }) }
         return r
     }
 
@@ -312,9 +313,9 @@ struct TVComputerSettings: View {
         if kept, !h.settings.keepLastImage { store.imagery.forgetLast(h) }
     }
 
-    /// Pendant une session, le test attend sa fin : il mesurerait le réseau occupé par l'image.
+    /// Pendant une session, le test attend sa fin : il mesurerait le réseau occupé par l'image. La page se ferme, et l'avis le dit.
     private func test(_ host: Host) {
-        if let live { return live.runAutoTest() }
+        if let live { close(); return live.runAutoTest() }
         place.busy = true
         place.setting = "profil"
         place.level = 2
@@ -329,7 +330,7 @@ struct TVComputerSettings: View {
         case .test: test(host)
         case let .hdr(on): edit(host) { $0.hdr = on }
         case .admin: place.kept[RgSection.fiche.rawValue] = "admin"; place.open(section: RgSection.fiche.rawValue)
-        case .remove: asked = "remove"
+        case .remove: if live == nil { asked = "remove" }
         default: _ = station.act(a, host, store: store, console(host))
         }
     }

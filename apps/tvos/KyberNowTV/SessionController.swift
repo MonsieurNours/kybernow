@@ -284,8 +284,8 @@ final class SessionController: SessionModel {
         }
         let gamepads = GamepadBridge.shared
         gamepads.onMenuRequest = { [weak self] in self?.menuRequested() }
-        gamepads.menuFromRemote = prefs.menuBack
-        gamepads.menuFromCombo = prefs.menuCombo
+        // Changés en session (« Tous les réglages »), ils valent tout de suite, comme le dit l'aide de la barre.
+        menuKeys = [prefs.$menuBack.sink { gamepads.menuFromRemote = $0 }, prefs.$menuCombo.sink { gamepads.menuFromCombo = $0 }]
         gamepads.rumbleEnabled = prefs.rumble
         gamepads.padMouseSpeed = prefs.padMouseSpeed.factor
         // Manette en souris face à une Station Mac : ⌘ ⇥ et ⌘ Espace (invité, ami : d'un PC).
@@ -521,7 +521,8 @@ final class SessionController: SessionModel {
         if let problem { return .problem(problem) }
         guard revealedAt == nil else { return .none }
         switch phase {
-        case .preparing, .connecting, .starting:
+        // Coupée avant la première image, la connexion continue : ses étapes restent, et « Annuler » avec elles.
+        case .preparing, .connecting, .starting, .reconnecting:
             return .steps(ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep) { [weak self] in self?.end() })
         default: return .none
         }
@@ -670,20 +671,23 @@ final class SessionController: SessionModel {
     func closeMenu() {
         guard menuOpen else { return }
         linger()
+        let settings = sheet == .settings
         (menuOpen, panel, sheet, leavingFor) = (false, nil, nil, nil)
+        // La page des réglages fermée d'un coup (combinaison, question, coupure) : ce qu'on y a changé vaut aussi.
+        if settings { settingsReturned() }
         holdInputs()
         refreshSignals()
     }
 
     /// Retour de la télécommande quand l'app a la main (`SessionView`).
     func exitCommand() {
-        if idle != nil {
+        if idle != nil, phase == .streaming {
             stay()
         } else if menuOpen {
             closeMenu()
         } else if case .failed = phase {
             dismissFailure()
-        } else if case .reconnecting = phase {
+        } else if case .reconnecting = phase, revealedAt != nil {
             // Une question est posée (« Se déconnecter », « Réessayer ») : on y répond.
         } else if phase == .streaming {
             openMenu()
@@ -829,12 +833,22 @@ final class SessionController: SessionModel {
     private var drawnSignals = SignalFacts()
     private var signalsClock: Timer?
     private var signalsWatch: Set<AnyCancellable> = []
+    private var menuKeys: [AnyCancellable] = []
+    /// L'avis montré la dernière fois que le partage ou le prêt a changé.
+    private var toldNotice: String?
 
     /// L'enregistrement, la caméra et l'état de la session : les témoins suivent.
     private func watchSignals() {
         let again: () -> Void = { [weak self] in DispatchQueue.main.async { self?.refreshSignals() } }
         $recording.sink { _ in again() }.store(in: &signalsWatch)
         $cameraState.sink { _ in again() }.store(in: &signalsWatch)
+        // Une demande arrive, ou a sa réponse : le partage et le prêt le savent, l'écran de la session doit le montrer.
+        share.objectWillChange.merge(with: lend.objectWillChange).receive(on: DispatchQueue.main).sink { [weak self] _ in
+            guard let self, toldNotice != noticeShown?.id else { return }
+            toldNotice = noticeShown?.id
+            if toldNotice == nil, phase == .streaming { linger() }
+            objectWillChange.send()
+        }.store(in: &signalsWatch)
         // Un avis qui part se retire en un geste.
         Publishers.Merge5($notice.map { $0 == nil }, $fallbackNote.map { $0 == nil }, $shortcutsReminder.map { $0 == nil }, $pyrowaveBanner.map(!), $autoNetworkBanner.map(!))
             .sink { [weak self] gone in if gone, self?.phase == .streaming { self?.linger() } }.store(in: &signalsWatch)
@@ -879,10 +893,13 @@ final class SessionController: SessionModel {
         share.demo = true
         lend.demo = true
         streamView.startTestPattern()
+        watchSignals()
         if kind == .connecting || kind == .restarting {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.phase = .connecting
                 if kind == .restarting { self?.stationRestarting = true }
+                // `-demoCut YES` : coupée avant la première image.
+                if UserDefaults.standard.bool(forKey: "demoCut") { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self?.phase = .reconnecting(1) } }
             }
             return
         }
@@ -995,6 +1012,10 @@ final class SessionController: SessionModel {
                     self.sharingTab = .share
                     self.openPanel(.share)
                 }
+            }
+            // `-demoAsk YES` : Léa demande à rejoindre, aucun panneau ouvert.
+            if UserDefaults.standard.bool(forKey: "demoAsk") {
+                Task { await self.share.openIfNeeded(); self.share.demoAddGuest(name: "Léa", app: "ios", pending: true, viaRelay: true) }
             }
             // `-demoLend code|request` : le panneau du prêt ouvert, avec un code créé, ou une demande.
             if let kind = UserDefaults.standard.string(forKey: "demoLend"), !self.isVisitor {

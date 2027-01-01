@@ -578,7 +578,7 @@ final class RemoteNavigationTests: XCTestCase {
     }
 
     /// Test Auto, choisi depuis l'accueil : « Réglages proposés » remplace les étapes pendant qu'on appuie.
-    func testAutoTestHoldsEverything() { holdsEverything([], from: "Auto", moves: [.down, .right, .right, .right], window: "Annuler") }
+    func testAutoTestHoldsEverything() { holdsEverything([], from: "Auto", moves: [.down, .right, .right, .right], window: "Profil Auto") }
     /// « {appareil} est connecté », après « Mettre à jour » du bandeau.
     func testUpdateQuestionHoldsEverything() {
         holdsEverything(["-demoStation", "update", "-stationInSession", "YES"], from: "Mettre à jour", moves: [.down, .down], window: "Mettre à jour quand même")

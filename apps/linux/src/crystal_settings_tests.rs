@@ -5,6 +5,7 @@ use crate::app::{AddStep, NetInfo, StationLive};
 use crate::computer::Reply;
 use crate::crystal::tests::Test;
 use kybernow_ui::appli::{Event, Key, Mode};
+use serde_json::{Value as Json, json};
 
 /// Tout ce qu'une Station de la 0.90 sait dire.
 fn everything() -> Json {
@@ -146,8 +147,20 @@ fn chaque_reglage_de_cet_appareil_est_garde() {
     let shared = st(&t).clipboard;
     flip_it(&mut t, "presse");
     assert_eq!(st(&t).clipboard, !shared);
-    pick(&mut t, "xbox", 1);
-    assert_ne!(st(&t).xbox360, HostSettings::default().xbox360);
+    // « Manette vue par les jeux » : l'ancien choix se lit, le nouveau vaut aussi pour la session en cours.
+    t.app.store.hosts[0].settings.xbox360 = false;
+    assert_eq!(st(&t).pads_seen(), "asis");
+    for (i, k, former) in [(2, "xbox", true), (1, "dualsense", false), (0, "auto", true)] {
+        pick(&mut t, "manette", i);
+        assert_eq!((st(&t).pads_seen(), st(&t).xbox360), (k, former));
+    }
+    let id = t.app.new_session_id();
+    t.app.open_session(crate::app::SessionUi::new(id, "a", "PC", crate::model::Profile::Jeu, false, false, 1));
+    t.app.choose(crate::app::Setting::Xbox360, 2);
+    assert_eq!((st(&t).pads_seen(), t.app.session_by(id).unwrap().pads_seen), ("xbox", "xbox"));
+    t.app.close_session(id);
+    t.app.open_settings(false, Screen::Home);
+    t.run(900.0);
 
     let mut t = on(Layout::Desktop, "connexion");
     let again = st(&t).reconnect;
@@ -683,4 +696,25 @@ fn la_fleche_droite_ne_lance_rien() {
     let acts = press(&mut t, Key::Right);
     assert!(!acts.iter().any(|a| matches!(a, Action::Station { .. } | Action::Computer { .. })) && at(&t) == "relance", "{acts:?}");
     assert!(press(&mut t, Key::Enter).iter().any(|a| matches!(a, Action::Station { .. })));
+}
+
+/// Les sons de l'interface (docs/sons.md) : allumés d'office, coupés d'ici ; Cran seulement à la manette et à la télécommande.
+#[test]
+fn les_sons_se_coupent_et_cran_suit_la_manette() {
+    let mut t = page(Layout::Desktop);
+    assert!(t.app.store.app.sounds);
+    crate::crystal_app::set(&mut t.app, "sons", &Value::Number(0));
+    assert!(!t.app.store.app.sounds);
+    let mut t = Test::new(Layout::Tv);
+    t.run(900.0);
+    t.c.sounds.clear();
+    t.c.nav(&mut t.app, crate::app::Nav::Down, &mut t.win, t.now);
+    t.run(300.0);
+    assert!(t.c.sounds.contains(&"notch"), "{:?}", t.c.sounds);
+    let mut t = Test::new(Layout::Desktop);
+    t.run(900.0);
+    t.c.sounds.clear();
+    t.c.nav(&mut t.app, crate::app::Nav::Right, &mut t.win, t.now);
+    t.run(300.0);
+    assert!(!t.c.sounds.contains(&"notch"), "au clavier : {:?}", t.c.sounds);
 }

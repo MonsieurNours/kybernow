@@ -20,6 +20,8 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
     match app.accounts.flow.step.clone() {
         AccountStep::Code => code(app, cv, f),
         AccountStep::OtherRelay => other_relay(app, cv, f),
+        // Dessiné par les écrans de la 0.90 (`crystal_steps`).
+        AccountStep::Done(_) => {}
         AccountStep::Manage(_) => manage(app, cv, f),
     }
     let y = H - 48.0;

@@ -671,7 +671,9 @@ impl Hub {
             let _ = tx.send(Msg::TlsZone { zone });
         }
         let watcher = hello.observe.then(|| tell_observed(&conn, tx.clone())).flatten();
-        tracing::info!(station = %id, ip = %ip, transport = %conn.transport(), version = hello.version.as_deref().unwrap_or("?"), "Station connectée");
+        tracing::info!(station = %id, transport = %conn.transport(), version = hello.version.as_deref().unwrap_or("?"), "Station connectée");
+        // Le journal n'a pas d'adresse IP, sauf demandé (`RUST_LOG=debug`) : docs/juridique/confidentialite.md.
+        tracing::debug!(station = %id, ip = %ip, "adresse de la Station");
         self.notify_station(&id, true);
         // Les flux se prennent à part : une lecture de message interrompue
         // perdrait le début d'une trame.
