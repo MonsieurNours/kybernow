@@ -2,7 +2,7 @@
 
 [English](manettes.en.md) · Français
 
-Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android TV ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes », à la télé. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
+Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android : télé, téléphone et tablette ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
 
 ## Ce que la personne vit
 

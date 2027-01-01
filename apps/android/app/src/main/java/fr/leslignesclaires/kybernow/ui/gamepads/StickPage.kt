@@ -423,7 +423,7 @@ internal fun StickHand(flow: StickFlow, pad: Gamepad, back: () -> Unit, tryIt: (
             @Composable fun big(title: String, go: () -> Unit, kind: Kind = Kind.Outline) = KButton(title, go, if (kind == Kind.Primary) first else wide, kind, height = 54.dp, text = 17f, ink = if (kind == Kind.Bare) p.accent else Color.Unspecified)
             when {
                 drift != null -> { big(z("fixThisStick"), { flow.fix(drift) }, Kind.Primary); big(t.games("controllers.tryEveryButton"), tryIt) }
-                flow.step == StickStep.MEASURE -> big(t.link("connecting.cancel"), flow::leave, Kind.Bare)
+                flow.step == StickStep.MEASURE -> big(t.games("common.cancel"), flow::leave, Kind.Bare)
                 flow.worn -> { big(z("measureAgain"), flow::measure, Kind.Primary); big(z("done"), flow::leave) }
                 else -> {
                     if (flow.choice) big(t.games(if (side) "controllers.leftStick" else "controllers.rightStick"), { flow.side(!side) }, Kind.Bare)

@@ -145,7 +145,7 @@ internal fun startScreens() = with(VitrineScreens) {
         val flow = remember { StickFlow(null).apply { sticks?.invoke(this) } }
         // Les noms des maquettes, dans leur langue.
         val named = list.map { it.copy(name = it.name.split('|')[if (s.lang == "fr") 0 else 1]) }
-        if (hand) CristalTheme(appearance = s.appearance) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(named, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } }
+        if (hand) CristalTheme(appearance = s.appearance) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background).padding(top = 42.dp)) { GamepadsContent(named, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } } // la barre d'état des maquettes
         else TvUnits(s.width) { CristalTheme(appearance = s.appearance, alwaysDark = true) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(named, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } } }
     }
     fun pad(i: Int, name: String, sony: Boolean, link: PadLink, battery: Int, slot: Int) = Gamepad(i, "$i", name, if (sony) 0x054C else 0x045E, 0, 2, battery, slot, false, link = link)
