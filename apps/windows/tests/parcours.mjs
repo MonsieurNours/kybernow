@@ -154,6 +154,19 @@ const essais = {
     assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0.9:9443')
     assert.deepEqual(await p.js(`appels.filter((c) => /pair|probe|add/.test(c))`), [])
   },
+  'Lien de prêt collé : sa page s’ouvre avec lui, rien d’autre ne part': async () => {
+    await p.js(`rep.lend_invite = { login: 'sam', host: 'Camille', relay: false }; appels.length = 0; essai.pose('Add', { discovered: [], computers: [], start: { kind: 'list' }, onclose() {}, onadded() {}, onfriend() {}, onlend: (l, i) => dit.push([l, i.host]), onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)
+    const ligne = `[...document.querySelectorAll('button b')].find((b) => /Coller un lien/.test(b.textContent))`
+    assert.ok(await attends(ligne), 'ligne « Coller un lien »')
+    await pause(600)
+    await p.js(`${ligne}.closest('button').click()`)
+    await pause(300)
+    await tape('form input', ' kybernow://borrow?host=10.0.0.9&port=9443&login=sam ')
+    await pause(600)
+    await bouton('Continuer')
+    assert.deepEqual(await p.js('dit'), [['kybernow://borrow?host=10.0.0.9&port=9443&login=sam', 'Camille']])
+    assert.deepEqual(await p.js(`appels.filter((c) => /pair|probe|add|parse|look/.test(c))`), [])
+  },
   'Loin de l’ordinateur : son empreinte est lue avant d’être comparée, une autre arrête tout': async () => {
     const ouvre = async (annonce) => {
       await p.js(`window.sonde = plus_tard(); rep.pair_start = '482913'; rep.pair_poll = 'pending'; rep.probe_address = () => sonde; rep.add_computer = (a) => { window.envoye = a.candidate; return 'neuf' }; window.envoye = null; appels.length = 0; essai.pose('Add', { discovered: [], computers: [], start: { kind: 'found', found: { id: 'x', name: 'PC', host: '10.0.0.9', port: 9443, fingerprint: ${JSON.stringify(annonce)} } }, onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)

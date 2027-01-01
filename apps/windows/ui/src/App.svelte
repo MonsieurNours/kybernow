@@ -1430,6 +1430,7 @@
               onclose={() => (adding = null)}
               onadded={added}
               onfriend={(id) => ((adding = null), select(id))}
+              onlend={(link, invite) => ((adding = null), (lendSheet = { kind: 'invite', link, invite }))}
               onaccount={() => ((adding = null), void connectAccount())}
               onjoin={() => ((adding = null), void join())}
               onconsole={() => ((adding = null), (shelf = 'list'))}
