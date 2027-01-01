@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.connection
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -115,7 +115,7 @@ fun ConnectionScreen(c: Connecting, form: Form, cancel: () -> Unit, modifier: Mo
     }
     if (inPlace && form == Form.Tv) {
         val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        ArrivalFocus(first)
         return Column(modifier.fillMaxSize().padding(start = x, end = 96.dp, top = y)) {
             KText(c.name, KnStyle.title(84f, 1f, -0.032f), Modifier.padding(top = 14.dp).offset(x = (-2.5).dp), wrap = Wrap.Balance, title = true, maxLines = 2)
             if (c.detail.isNotEmpty()) KText(c.detail, KnStyle.body(30f), Modifier.padding(top = 14.dp), p.textSecond, maxLines = 1)

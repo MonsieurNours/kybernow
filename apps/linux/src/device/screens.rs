@@ -110,7 +110,8 @@ pub fn device_screens(d: &Detected, h: &Host, on_battery: bool) -> Vec<DeviceScr
 /// sait créer et son écran virtuel ; `capabilities` : ce que cette machine
 /// décode (`session::capabilities`), pour la règle « Personnalisé » du cœur. Une
 /// définition choisie à la main (Réglages › Image › Définition) est une
-/// « définition sur mesure » : la session ne prend qu'un écran.
+/// « définition sur mesure » : la session ne prend qu'un écran. « Comme la
+/// fenêtre » aussi : l'appelant le dit (`App::one_size`).
 pub fn core_screens(d: &Detected, current: usize, h: &Host, station: StationScreens, capabilities: Capabilities, on_battery: bool) -> Screens {
     Screens {
         list: device_screens(d, h, on_battery),
@@ -179,6 +180,7 @@ mod tests {
             relay: None,
             settings: HostSettings { profile, ..HostSettings::default() },
             last: None,
+            tint: String::new(),
         }
     }
 

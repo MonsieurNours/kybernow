@@ -411,6 +411,7 @@ mod tests {
             relay: Some(HostRelay { server: "share.kybernow.app".into(), id: station.into(), remote_access: true }),
             settings: HostSettings::default(),
             last: None,
+            tint: String::new(),
         }
     }
 

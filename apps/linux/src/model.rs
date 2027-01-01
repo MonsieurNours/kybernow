@@ -83,6 +83,11 @@ pub struct HostSettings {
     pub profile: Profile,
     /// 0 : comme cet écran ; sinon hauteur (2160, 1440, 1080, 800, 720).
     pub resolution: u32,
+    /// La largeur d'une définition sur mesure ; 0 : celle qui garde les proportions de l'écran.
+    pub resolution_width: u32,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md), au bureau. À part de `resolution`, qui reste alors à 0 : une version
+    /// de l'app qui ne connaît pas ce choix lit « Comme cet écran », et garde tout le reste.
+    pub follow_window: bool,
     /// Écrans pris par la session (multi-écrans, docs/multi-ecrans.md) : `auto`
     /// (tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et
     /// en Personnalisé), `this` (cet écran), `all` (tous les écrans). Gardé
@@ -168,6 +173,8 @@ impl Default for HostSettings {
         Self {
             profile: Profile::Jeu,
             resolution: 0,
+            resolution_width: 0,
+            follow_window: false,
             displays: "auto".into(),
             fps: 0,
             codec: "auto".into(),
@@ -206,11 +213,32 @@ impl HostSettings {
     /// transport fiable hors Bureau (Bureau l'est déjà). Auto : le 4:4:4 et le
     /// transport sont ceux du test ; « Débit adaptatif » n'y compte jamais.
     pub fn custom(&self) -> bool {
-        if self.profile == Profile::Auto {
-            let a = self.auto_view();
-            return self.codec != "auto" || self.mbps != 0 || a.is_some_and(|a| self.yuv444 != a.yuv444 || self.reliable != a.reliable);
-        }
-        self.codec != "auto" || self.mbps != 0 || (self.yuv444 && self.profile == Profile::Jeu) || (self.reliable && self.profile != Profile::Bureau)
+        self.changes() > 0
+    }
+
+    /// Combien de réglages s'écartent du profil.
+    pub fn changes(&self) -> usize {
+        let auto = (self.profile == Profile::Auto).then(|| self.auto_view()).flatten();
+        let text = match (self.profile, &auto) {
+            (Profile::Auto, a) => a.as_ref().is_some_and(|a| self.yuv444 != a.yuv444),
+            (p, _) => self.yuv444 && p == Profile::Jeu,
+        };
+        let transport = match (self.profile, &auto) {
+            (Profile::Auto, a) => a.as_ref().is_some_and(|a| self.reliable != a.reliable),
+            (p, _) => self.reliable && p != Profile::Bureau,
+        };
+        [self.codec != "auto", self.mbps != 0, text, transport].into_iter().filter(|x| *x).count()
+    }
+
+    /// Choisit une définition ; 0 × 0 : comme cet écran. La largeur 0 garde la forme de l'écran.
+    pub fn set_size(&mut self, width: u32, height: u32) {
+        (self.resolution_width, self.resolution, self.follow_window) = (width, height, false);
+    }
+
+    /// Choisit « Comme la fenêtre ».
+    pub fn follow(&mut self) {
+        self.set_size(0, 0);
+        self.follow_window = true;
     }
 
     /// Le résultat gardé du test, tel que l'interface le lit.
@@ -349,6 +377,9 @@ pub struct Host {
     pub relay: Option<HostRelay>,
     #[serde(default)]
     pub settings: HostSettings,
+    /// La teinte de son cristal (`spectre`, `glacier` ; vide : la première).
+    #[serde(default)]
+    pub tint: String,
     #[serde(default)]
     pub last: Option<LastSession>,
 }
@@ -1150,6 +1181,7 @@ impl Store {
                     relay,
                     settings: HostSettings::default(),
                     last: None,
+                    tint: String::new(),
                 }),
             }
             keep.push(id);
