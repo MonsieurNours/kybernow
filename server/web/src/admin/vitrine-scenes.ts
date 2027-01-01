@@ -5,6 +5,8 @@ type Scene = { path?: string; api?: (d: Json) => Json; then?: (tools: Tools) => 
 
 /** Le mercredi 30 décembre 2026, 21 h 06 : « hier », « dimanche » et « samedi » tombent comme dans les maquettes. */
 export const NOW = new Date(2026, 11, 30, 21, 6).getTime()
+/** Une demande ou une clé qui vient d'arriver n'écoute pas tout de suite (places.ts) : rien ne le montre. */
+const heard = () => new Promise((ok) => setTimeout(ok, 800))
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime() / 1000
 const now = NOW / 1000
 
@@ -257,6 +259,7 @@ export function scenes(d: Json, lang: 'fr' | 'en'): Record<string, Scene> {
         const { data } = await import('./data.svelte')
         data.relay = { ...data.relay!, screen: { keys: [held('k1', KEYS[0].name, d.gens.owner, '482 916') as never] } }
         await t.settle()
+        await heard()
         await t.click(/^(Confirmer|Confirm)/)
         await t.settle()
       },
@@ -322,7 +325,7 @@ export function scenes(d: Json, lang: 'fr' | 'en'): Record<string, Scene> {
     },
     'admin2.ajouter.choix': { path: 'acces/ajouter', api: quiet },
     'admin2.ajouter.code': { path: 'acces/ajouter/code' },
-    'admin2.ajouter.role': { path: 'acces/ajouter/code', then: (t) => t.click(T('Les codes sont identiques', 'The codes match')) },
+    'admin2.ajouter.role': { path: 'acces/ajouter/code', then: async (t) => (await heard(), t.click(T('Les codes sont identiques', 'The codes match'))) },
     'admin2.ajouter.lien': { path: 'acces/ajouter/lien', api: quiet },
     'admin2.ajouter.invite': { path: 'acces/ajouter/invite', api: quiet, then: (t) => t.type(T('Nom, pour vous y retrouver', 'Name, so you can tell them apart'), W[lang].name) },
     'admin2.ajouter.inviteOk': {
