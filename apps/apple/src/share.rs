@@ -94,6 +94,8 @@ fn share_failure(e: ShareError, out: *mut *mut c_char, error: *mut *mut c_char) 
             KN_SHARE_INVITE
         }
         ShareError::NoShare => KN_SHARE_NO_SHARE,
+        // Le même code qu'un relais muet, avec le texte de « Rejoindre ».
+        ShareError::NoInternet => kybernow_core::relay::CODE_UNREACHABLE,
         ShareError::Full => KN_SHARE_FULL,
         ShareError::TooManyTries { .. } => KN_SHARE_TOO_MANY,
         ShareError::Unreadable { .. } => KN_SHARE_UNREADABLE,

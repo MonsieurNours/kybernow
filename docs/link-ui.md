@@ -528,6 +528,7 @@ Un partage ouvert se voit dans la barre (pastille « 2 invités » / “2 guests
 | Attente, par le relais | « En attente de l'accord de l'hôte… », bouton « Annuler » (quitte la demande) ; le prénom de l'hôte et le nom de l'ordinateur ne sont connus qu'après l'accord : l'écran reste titré « Rejoindre un partage » | “Waiting for the host to accept…”, “Cancel” |
 | Refusé | « L'hôte a refusé. » | “The host declined.” |
 | Sans réponse (120 s) | « L'hôte n'a pas répondu. » | “The host did not answer.” |
+| Code tapé, aucun relais ne répond (pas d'Internet) et aucun ordinateur déjà ajouté n'a ce code | « Impossible de vérifier ce code sans Internet. Ouvrez le lien ou le QR code de la personne qui vous invite, ou utilisez le code d'un ordinateur déjà ajouté. » | “This code can't be checked without the internet. Open the link or QR code from the person inviting you, or use the code of a computer you have already added.” |
 | Relais muet | « Le relais ne répond pas. » | “The relay is not answering.” |
 | Trop de demandes (trois attendent l'hôte) | « Trop de demandes en attente : réessayez dans un instant. » | “Too many requests waiting: try again in a moment.” |
 

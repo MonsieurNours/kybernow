@@ -1112,6 +1112,10 @@ pub enum ShareError {
     TooManyTries { seconds: Option<u64> },
     /// L'appareil ne lit pas le format de l'image de l'hôte.
     Unreadable { format: String },
+    /// Aucun relais n'a répondu (pas d'Internet) : rien ne dit de quel
+    /// ordinateur est le code. Le lien, le QR code et un ordinateur déjà
+    /// ajouté marchent sans lui.
+    NoInternet,
     /// Par le relais : l'hôte a refusé (« L'hôte a refusé. » ; aussi un
     /// appareil refusé il y a moins de 10 minutes).
     Refused,
@@ -1158,6 +1162,7 @@ impl ShareError {
         match self {
             Self::NoShare => tr(lang, "share.no_share", &[]),
             Self::Full => tr(lang, "share.full", &[]),
+            Self::NoInternet => tr(lang, "share.no_internet", &[]),
             Self::TooManyTries { .. } => tr(lang, "share.too_many", &[]),
             Self::Unreadable { format } => tr(lang, "share.unreadable", &[("format", format)]),
             Self::Refused => tr(lang, "share.refused", &[]),
@@ -1175,7 +1180,7 @@ impl ShareError {
         }
     }
 
-    /// Nom stable pour les ponts : `no_share`, `full`, `too_many`,
+    /// Nom stable pour les ponts : `no_share`, `full`, `no_internet`, `too_many`,
     /// `unreadable`, `refused`, `expired`, `pending_full`, `stopped`, `lend`,
     /// `invite`, `watch_unsupported`, `lent`, `disabled`, `unavailable`,
     /// `other`.
@@ -1183,6 +1188,7 @@ impl ShareError {
         match self {
             Self::NoShare => "no_share",
             Self::Full => "full",
+            Self::NoInternet => "no_internet",
             Self::TooManyTries { .. } => "too_many",
             Self::Unreadable { .. } => "unreadable",
             Self::Refused => "refused",
@@ -1623,7 +1629,10 @@ pub(crate) fn join_code(targets: &[JoinTarget], relays: &[RelayAddr], req: &Join
         // Sinon, pourquoi un relais n'a pas aidé.
         Err(_) => Err(match silent {
             Some(RelayError::TooMany { seconds }) => ShareError::TooManyTries { seconds },
-            Some(e @ RelayError::Unreachable(_)) => ShareError::Other(ConsoleError::Relay(e)),
+            Some(RelayError::Unreachable(why)) => {
+                log::info!("partage : aucun relais ne dit de quel ordinateur est ce code ({why})");
+                ShareError::NoInternet
+            }
             _ => ShareError::NoShare,
         }),
     }
@@ -2380,7 +2389,7 @@ mod tests {
             let announced = JoinTarget { station: ShareTarget { host: "127.0.0.1".into(), port: other.admin_port, fingerprint: Some(other.admin_fp.clone()) }, known: false };
             // Annoncée seulement : elle ne reçoit rien, et la réponse dit pourquoi.
             let e = join_code(std::slice::from_ref(&announced), &relays, &request()).unwrap_err();
-            assert_eq!(matches!(e, ShareError::Other(ConsoleError::Relay(RelayError::Unreachable(_)))), !relays.is_empty(), "{e:?}");
+            assert_eq!(matches!(e, ShareError::NoInternet), !relays.is_empty(), "{e:?}");
             assert_eq!(matches!(e, ShareError::NoShare), relays.is_empty(), "{e:?}");
             // À la même adresse qu'un ordinateur ajouté, mais pas la même Station ; ou sans empreinte gardée.
             let taken = JoinTarget::known("127.0.0.1", other.admin_port, Some(mine.admin_fp.clone()));

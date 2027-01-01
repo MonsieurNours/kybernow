@@ -55,6 +55,8 @@ fn share_envelope(r: Result<Found, ShareError>) -> String {
         ShareError::Lent { .. } => 35,
         ShareError::SharingOff => 36,
         ShareError::Unavailable => 37,
+        // Le même code qu'un relais muet, avec le texte de « Rejoindre ».
+        ShareError::NoInternet => kybernow_core::relay::CODE_UNREACHABLE,
         ShareError::Other(_) => 1,
     };
     serde_json::json!({ "code": code, "error": e.to_string(), "kind": e.kind() }).to_string()

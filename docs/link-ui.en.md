@@ -528,6 +528,7 @@ An open share shows in the bar (a « 2 invités » / “2 guests” chip, from o
 | Waiting, through the relay | « En attente de l'accord de l'hôte… », button « Annuler » (withdraws the request); the host's name and the computer's name are only known after approval: the screen stays titled « Rejoindre un partage » | “Waiting for the host to accept…”, “Cancel” |
 | Declined | « L'hôte a refusé. » | “The host declined.” |
 | No answer (120 s) | « L'hôte n'a pas répondu. » | “The host did not answer.” |
+| Typed code, no relay answers (no Internet) and no computer already added has this code | « Impossible de vérifier ce code sans Internet. Ouvrez le lien ou le QR code de la personne qui vous invite, ou utilisez le code d'un ordinateur déjà ajouté. » | “This code can't be checked without the internet. Open the link or QR code from the person inviting you, or use the code of a computer you have already added.” |
 | Relay silent | « Le relais ne répond pas. » | “The relay is not answering.” |
 | Too many requests (three waiting for the host) | « Trop de demandes en attente : réessayez dans un instant. » | “Too many requests waiting: try again in a moment.” |
 
