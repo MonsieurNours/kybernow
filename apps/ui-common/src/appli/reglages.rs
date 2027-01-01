@@ -322,7 +322,6 @@ impl Ui {
         let now = self.now;
         let Some(t) = self.pages.as_mut().and_then(|p| p.on.test.as_mut()).filter(|t| !t.closing) else { return };
         (t.at, t.offer, t.turned) = (5, offer, Some(now));
-        self.sound("lamp");
         self.want = Some(".rg-test .bt.pr".into());
     }
     /// Le test s'est arrêté sans résultat : la phrase dit pourquoi, et rien n'a changé.
@@ -426,7 +425,7 @@ impl Ui {
             "ajapp" => { let l = self.mine().map_or(Vec::new(), |s| s.loan.more.clone()); self.open_menu("ajapp", l, None, on, win) }
             "pris" => self.taken_from_menu(value.parse().unwrap_or(0)),
             "conf" => p.on.confirm = (!value.is_empty()).then(|| value.to_string()),
-            "retire" | "sortir" | "efface" => { p.on.confirm = None; self.ask(name, value); if name == "efface" { self.sound("snag") } }
+            "retire" | "sortir" | "efface" => { p.on.confirm = None; self.ask(name, value); }
             "teinte" => self.put("teinte", Value::Text(value.into())),
             "relais" => {
                 p.on.relay_open = !p.on.relay_open;

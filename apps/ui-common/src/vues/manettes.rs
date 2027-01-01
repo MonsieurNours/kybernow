@@ -77,11 +77,36 @@ pub struct Board {
     pub simulated: bool,
     /// L'app sait régler le HDR de cet écran.
     pub calibrates: bool,
+    /// Les mires de cet appareil : montrées en HDR sous l'interface, qui les laisse voir.
+    pub real: Option<Real>,
+}
+
+/// Des mires toutes prêtes, une par palier.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Real {
+    /// Ce que dit chaque palier, étape par étape.
+    pub levels: [Vec<String>; 4],
+    /// Où recommencer, sur les curseurs.
+    pub start: [u32; 4],
+    /// Ce que la télé doit être pour que ce soit juste.
+    pub hint: String,
+}
+
+impl Real {
+    /// Le palier de cette étape (1 à 4) à cette place du curseur, et l'inverse.
+    pub fn level(&self, step: usize, at: u32) -> usize {
+        let n = self.levels[step - 1].len().max(1) - 1;
+        ((at.min(100) as usize * n) as f32 / 100.0).round() as usize
+    }
+    pub fn place(&self, step: usize, level: usize) -> u32 {
+        let n = self.levels[step - 1].len().max(2) - 1;
+        (level.min(n) as f32 * 100.0 / n as f32).round() as u32
+    }
 }
 
 impl Default for Board {
     fn default() -> Board {
-        Board { sheet: Sheet::List, pads: Vec::new(), on: 0, waiting: None, touch: Touch::default(), trail: Default::default(), drift: None, tried: Vec::new(), leaving: 0.0, lights: LIGHTS, computer: String::new(), simulated: false, calibrates: true }
+        Board { sheet: Sheet::List, pads: Vec::new(), on: 0, waiting: None, touch: Touch::default(), trail: Default::default(), drift: None, tried: Vec::new(), leaving: 0.0, lights: LIGHTS, computer: String::new(), simulated: false, calibrates: true, real: None }
     }
 }
 
@@ -157,6 +182,14 @@ fn go(id: &str, text: &str, class: &str, icon: &str) -> Html {
 }
 
 impl Board {
+    /// La mire est sous l'interface : rien d'autre que ses commandes ne se dessine.
+    pub fn sees_through(&self) -> bool {
+        self.real.is_some() && matches!(self.sheet, Sheet::Light(1..=4))
+    }
+    fn said(&self, step: usize) -> String {
+        let at = self.lights[step - 1];
+        self.real.as_ref().and_then(|r| r.levels[step - 1].get(r.level(step, at)).cloned()).unwrap_or_else(|| nits(step, at))
+    }
     pub fn pad(&self) -> Option<&Pad> {
         self.pads.get(self.on).and_then(Option::as_ref).or_else(|| self.pads.iter().flatten().next())
     }
@@ -218,7 +251,7 @@ impl Board {
     fn light(&self, n: usize) -> Html {
         let h = |k: &str| tx(&format!("games.hdr.{k}"));
         if n > 4 {
-            let l: Vec<Html> = (1..=4).map(|i| html!("<li><b>{}</b><span class=\"mono\">{}</span></li>", h(&i.to_string()), nits(i, self.lights[i - 1]))).collect();
+            let l: Vec<Html> = (1..=4).map(|i| html!("<li><b>{}</b><span class=\"mono\">{}</span></li>", h(&i.to_string()), self.said(i))).collect();
             return html!("<div class=\"g-hf\"><h1>{}</h1><p>{}</p><ul>{}</ul><div class=\"t-act\">{}{}{}</div></div>", h("thisScreenIsCalibrated"), h("gamesNowKnowItsReal"), l, go("fini", h("done"), "pr", ""), go("refait", h("startAgain"), "", ""), go("autohdr", h("backToAutomatic"), "ac", ""));
         }
         let v = self.lights[n - 1] as f32;
@@ -244,10 +277,11 @@ impl Board {
         };
         let (todo, why) = [("raiseItUntilTheSymbol", "aSunASparkBeyond"), ("raiseItUntilTheSymbol", "aFieldOfSnowA"), ("lowerItUntilTheSymbol", "aCellarAtNightToo"), ("pickAWhitePageThat", "yourDocumentsAndMenusGames")][n - 1];
         html!(
-            "<div class=\"g-hm h{}\">{}</div><section class=\"g-hp\"><header><h1>{}</h1><span class=\"d2\">{}</span></header><p class=\"g-hq\">{}</p><p class=\"d2\">{}</p>{}<div class=\"g-hr\"><span>{}</span><div class=\"g-hc\" role=\"slider\" tabindex=\"0\" data-id=\"lumiere\" data-a=\"lumiere\" aria-label=\"{}\" aria-valuenow=\"{}\"><i><u style=\"width:{}%\"></u></i></div><span>{}</span><span class=\"mono g-nit\">{}</span></div><div class=\"t-act\">{}{}{}</div></section>",
-            n, field, h(&n.to_string()), txv("games.hdr.of4", &[("x", &n.to_string())]), h(todo), h(why), guide, picto("retour"), h(&n.to_string()), v, v, picto("suite"), nits(n, v as u32),
+            "{}<section class=\"g-hp\"><header><h1>{}</h1><span class=\"d2\">{}</span></header><p class=\"g-hq\">{}</p><p class=\"d2\">{}</p>{}<div class=\"g-hr\"><span>{}</span><div class=\"g-hc\" role=\"slider\" tabindex=\"0\" data-id=\"lumiere\" data-a=\"lumiere\" aria-label=\"{}\" aria-valuenow=\"{}\"><i><u style=\"width:{}%\"></u></i></div><span>{}</span><span class=\"mono g-nit\">{}</span></div><div class=\"t-act\">{}{}{}</div></section>",
+            when(self.real.is_none(), || html!("<div class=\"g-hm h{}\">{}</div>", n, field)), h(&n.to_string()), txv("games.hdr.of4", &[("x", &n.to_string())]), h(todo), h(why), guide, picto("retour"), h(&n.to_string()), v, v, picto("suite"), self.said(n),
             go("suivant", h(if n == 4 { "done" } else { "next" }), "pr", ""), go("recule", if n == 1 { tx("games.common.cancel") } else { h("back") }, "", ""),
             when(self.simulated, || html!("<p class=\"g-sdr\">{}</p>", h("thisMockUpShowsWithout")))
+                .or_else(|| self.real.as_ref().map(|r| html!("<p class=\"g-sdr\">{}</p>", r.hint)))
         )
     }
 
@@ -285,6 +319,6 @@ impl Board {
                 ("auto", html!("<div class=\"g-au g-ae\"><h1>{}</h1><p>{}</p><div class=\"t-act\">{}{}</div></div>", txv("games.autoTest.theTestCouldntReach", &[("n", &self.computer)]), a("yourSettingsHaventChangedCheck"), go("encoreauto", tx("games.common.tryAgain"), "pr", ""), go("annuleauto", tx("games.common.cancel"), "", "")))
             }
         };
-        html!("<div class=\"g-mu v-{}\">{}</div>", class, body)
+        html!("<div class=\"g-mu v-{}\"{}>{}</div>", class, self.sees_through().then(|| Html(" style=\"background:none\"".into())), body)
     }
 }

@@ -14,15 +14,13 @@ export const available = $state({
   /** Connexion directe hors de chez soi (fonction 4). */
   directPath: true,
   /** L'écran suit la fenêtre (fonction 8). */
-  followsWindow: false,
+  followsWindow: true,
   /** Agrandissement net (fonction 10). */
   sharpUpscale: false,
-  /** Vraie DualSense (fonction 5). */
-  realDualSense: false,
   /** « Images par seconde » : le cœur suit la définition, sans choix à part. */
   frameRate: false,
-  /** Sons de l'interface : attendus de leur lot. */
-  sounds: false,
+  /** Sons de l'interface (docs/sons.md). */
+  sounds: true,
   /** Réglage du HDR en quatre étapes. */
   hdrSetup: false,
   /** Une page qui nomme les logiciels libres employés. */

@@ -97,7 +97,7 @@ Mesuré en simulation le 29 décembre 2026, avec les versions de quinn de Kyber,
 3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés sur 20 à 52 ms : cette file a toujours une fin, sinon une grosse image y resterait en retard pour toute la session. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 60 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
 4. **À l'essai**, les cinq premières secondes d'image qui bouge : la moindre perte, ou un aller-retour qui s'allonge de 10 ms (ou du quart de ce que le direct fait gagner, si c'est plus) sans que celui du relais en fasse autant, et le relais reprend. Si les deux s'allongent, c'est l'appareil ou la ligne qu'ils partagent : revenir n'arrangerait rien.
 
-Quand la connexion directe est permise, le tunnel limite les paquets de Kyber à 1350 octets dès l'ouverture de la session. **Un paquet qui ne tient plus fait quitter le direct en entier** : jamais une image partagée entre les deux chemins.
+Face à une Station qui connaît la connexion directe, le tunnel limite les paquets de Kyber à 1350 octets dès l'ouverture de la session, **même quand elle est éteinte** : elle peut s'allumer en cours de session, et Kyber ne cherche sa taille qu'au début. Le relais porte alors jusqu'à 6 % de paquets en plus pour la même image ; de 20 à 300 Mbit/s, sur la boucle locale, tout arrive et le retard ne change pas de façon mesurable (`banc_direct tailles`). **Un paquet qui ne tient plus fait quitter le direct en entier** : jamais une image partagée entre les deux chemins.
 
 ### Vers le relais
 
@@ -125,7 +125,7 @@ Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est ex
 
 ### Le relais s'arrête
 
-- **Il redémarre** : l'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Seul le signe de vie de l'app passe par `kn-direct/1` jusqu'à son retour.
+- **Il redémarre** : l'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Seul le signe de vie de l'app passe par `kn-direct/1` jusqu'à son retour. À une app déjà en direct, la Station ne répond pas `relay`, et l'app qui le lirait quand même reste en direct : le quitter la ramènerait à un relais absent. `off`, `lent` et `guest` coupent toujours.
 - **Un appareil de la Station** (compte Kyber) : elle seule en décide, la session continue.
 - **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus. L'autorisation d'un appareil en direct est raccourcie dès que le relais manque ; par le relais, après 25 secondes seulement, pour qu'une courte coupure ne coûte rien.
 - **Une partie sur une console** : elle finit si le relais manque plus de 30 secondes, comme aujourd'hui.

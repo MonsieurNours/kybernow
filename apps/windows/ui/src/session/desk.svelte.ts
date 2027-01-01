@@ -8,6 +8,7 @@ import { lang, load, tx } from '$cristal/texts'
 import type { Asks, BarFacts, CardFacts, ConsoleControls, ControlsFacts, NoticeFacts, Panel, PictureFacts, SessionFacts, ShareFacts, ShareTab, ShortcutFacts, SoundFacts, StatsFacts } from '$cristal/session'
 import { available } from '../cristal/available.svelte'
 import { answerBy, noticeBy } from '../lib/arrivals'
+import { kept as keeps, padLine, type PadChoice, type PadView } from '../lib/pads'
 import { tintOf } from '../cristal/tints.svelte'
 import type {
   BarComputer,
@@ -48,6 +49,7 @@ import type {
 import { invoke, leftText, lendDurations, listen, roleKbm, roleOf, rolePads, rolePlays, shareQualities, sinceText, values } from '../lib/api'
 import { setLang, t } from '../lib/i18n/index.svelte'
 import { relayPhase } from '../lib/relay.svelte'
+import { followNotice, type Follow } from './follow'
 import { asked, takenBack } from './loan'
 import type { Sign } from './signs'
 
@@ -57,6 +59,7 @@ const r = (k: string, p?: Record<string, string | number>) => tx('settings', k, 
 /** Ce que l'app sait de l'ordinateur de la session, relu à l'ouverture d'un panneau et après chaque changement. */
 export type BarInfo = {
   settings: Settings
+  follow?: Follow | null
   /** Le mode de l'écran de ce PC, sans plafond. */
   screen: { width: number; height: number; refresh: number }
   pc: ThisPc | null
@@ -73,7 +76,9 @@ export type BarInfo = {
   /** Écrans de ce PC. */
   monitors: number
   /** Les manettes branchées à ce PC. */
-  pads: { name: string; sony: boolean }[]
+  pads: { id: number; name: string }[]
+  pad_choice: PadChoice | null
+  pad_view: PadView
   pads_ok: boolean
   muted: boolean
   /** La phrase sous « Connexion directe » ; absente : pas d'interrupteur (sur le réseau, Station d'avant). */
@@ -163,7 +168,7 @@ export type Deck = {
   isOpen: () => boolean
   current: () => Panel | null
   notify: (n: NoticeFacts, after?: boolean) => void
-  endNotice: () => void
+  endNotice: (only?: NoticeFacts) => void
   pad: (k: PsBarNav['key']) => void
 }
 
@@ -178,6 +183,9 @@ export class Desk {
   /** Le nom dans l'app, sans « Invité sur ». */
   name = $derived.by(() => this.computers.find((c) => c.id === this.id)?.name || this.console?.name || this.title)
   info = $state.raw<BarInfo | null>(null)
+  /** « Comme la fenêtre » : la proposition ou la question en cours. */
+  private fit = $state.raw<Follow | null>(null)
+  private fitNotice: NoticeFacts | null = null
   stats = $state.raw<Stats | null>(null)
   seconds = $state.raw<Stats[]>([])
   profile = $state<Kept>('jeu')
@@ -218,7 +226,12 @@ export class Desk {
   error = $state<string | null>(null)
   copied = $state<'ok' | 'fail' | null>(null)
   refusal = $state<string | null>(null)
-  duration = $state(1)
+  /** La durée choisie ici ; sinon celle que propose l'ordinateur. */
+  private hours = $state<number | null>(null)
+  get duration() {
+    const at = this.lend && 'duration' in this.lend ? lendDurations.indexOf(this.lend.duration ?? null) : -1
+    return this.hours ?? (at < 0 ? 1 : at)
+  }
   steam = $state(0)
   now = $state(Date.now())
   recordedAt = $state(0)
@@ -381,7 +394,9 @@ export class Desk {
     this.refusal = this.error = this.copied = null
     if (other) {
       this.info = null
+      this.fit = this.fitNotice = null
       this.camera = null
+      this.hours = null
       this.tab = 'share'
       this.weak = false
     }
@@ -416,9 +431,15 @@ export class Desk {
   private reread = () => {
     const id = this.id
     if (!this.host) return
-    invoke<BarInfo | null>('bar_info', { id }).then((i) => id === this.id && (this.info = i), () => {})
+    invoke<BarInfo | null>('bar_info', { id }).then((i) => {
+      if (id !== this.id) return
+      this.info = i
+      // La page s'ouvre après l'avis : la commande est là.
+      if (i?.follow && !this.fit) this.fit = i.follow
+    }, () => {})
   }
 
+  private plugged = ''
   private second(x: SessionStats) {
     const before = this.seen.get(x.id)?.seconds ?? []
     const entry = { stats: x as Stats, seconds: [...before, x as Stats].slice(-31) }
@@ -429,12 +450,19 @@ export class Desk {
     this.multi = x.screens > 1
     this.now = Date.now()
     this.weak = !!x.slow
+    // Une manette arrive ou part : la liste tout de suite, ce que les jeux en voient quand l'ordinateur l'a dit.
+    const pads = x.pads?.join()
+    if (pads !== undefined && pads !== this.plugged) {
+      this.plugged = pads
+      this.reread()
+      setTimeout(this.reread, 1000)
+    }
   }
 
   /** « Le réseau ralentit » : l'app l'a vu (`notice::Slow`), `text` porte le débit voulu et celui d'à présent. */
   private slows(text: string) {
     const [n, m] = text.split(' ')
-    this.deck.notify({
+    this.tell({
       title: s('weakNetwork.theNetworkIsSlowingDown'),
       text: s('weakNetwork.theBitrateWentFromTo', { n, m }),
       icon: 'stats',
@@ -450,7 +478,7 @@ export class Desk {
     try {
       await invoke('session_lighten', { id: this.id })
       this.restarts()
-      this.deck.notify({ text: s('weakNetwork.pictureAt19201080And'), icon: 'ok' })
+      this.tell({ text: s('weakNetwork.pictureAt19201080And'), icon: 'ok' })
     } catch (e) {
       this.fail(e)
     }
@@ -570,11 +598,11 @@ export class Desk {
 
   // ── Les avis ──────────────────────────────────────────────────────────────
   private told(text: string, kind: string, icon: string | null, live = false) {
-    if (kind === 'camera_settings') return this.deck.notify({ text, icon: 'camno', tone: 'averti', ms: 9000, buttons: [{ label: t('camera.open_settings'), run: () => void invoke('open_camera_settings') }] })
+    if (kind === 'camera_settings') return this.tell({ text, icon: 'camno', tone: 'averti', ms: 9000, buttons: [{ label: t('camera.open_settings'), run: () => void invoke('open_camera_settings') }] })
     if (kind.startsWith('pyrowave_'))
-      return this.deck.notify({ title: t(`pyrowave.banner_${kind.slice(9)}`), text, icon: 'image', tone: 'averti', ms: 9000, buttons: [{ label: t('pyrowave.switch_hevc'), run: () => void invoke('session_hevc', { id: this.id }).then(() => this.restarts(), this.fail) }] })
+      return this.tell({ title: t(`pyrowave.banner_${kind.slice(9)}`), text, icon: 'image', tone: 'averti', ms: 9000, buttons: [{ label: t('pyrowave.switch_hevc'), run: () => void invoke('session_hevc', { id: this.id }).then(() => this.restarts(), this.fail) }] })
     if (kind === 'auto_network')
-      return this.deck.notify({
+      return this.tell({
         text,
         icon: 'auto',
         ms: 9000,
@@ -583,25 +611,41 @@ export class Desk {
             label: t('autotest.again'),
             run: () => {
               void invoke('autotest_later', { id: this.id })
-              this.deck.notify({ text: s('common.theTestWillRunWhen'), icon: 'auto' })
+              this.tell({ text: s('common.theTestWillRunWhen'), icon: 'auto' })
             },
           },
         ],
       })
-    if (kind === 'arrival') return this.deck.notify({ text: s(this.handle ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'), ms: 5000 })
+    if (kind === 'arrival') return this.tell({ text: s(this.handle ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'), ms: 5000 })
     if (kind === 'slow') return this.slows(text)
-    if (kind === 'relay') return this.deck.notify({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
-    if (kind === 'direct') return this.deck.notify({ text, icon: this.route?.transport === 'direct_away' ? 'vite' : 'globe' }, live)
-    if (kind === 'back') return this.deck.notify({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
+    if (kind === 'follow') return this.follows(JSON.parse(text) as Follow)
+    if (kind === 'relay') return this.tell({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
+    if (kind === 'direct') return this.tell({ text, icon: this.route?.transport === 'direct_away' ? 'vite' : 'globe' }, live)
+    if (kind === 'back') return this.tell({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
     if (kind === 'reminder' || kind === 'reminder_pad') {
       // Une manette branchée : ses quatre touches, dessinées ; sinon le raccourci de la liste.
       const pads = kind === 'reminder_pad' ? ['L1', 'R1', 'Start', 'Select'] : undefined
-      return this.deck.notify({ text: pads ? s(this.handle ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts') : text, icon: pads ? 'pad' : 'clavier', pads, ms: 5000, low: !pads })
+      return this.tell({ text: pads ? s(this.handle ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts') : text, icon: pads ? 'pad' : 'clavier', pads, ms: 5000, low: !pads })
     }
-    if (kind === 'loan_end' && this.borrow?.notice) return this.deck.notify(takenBack(this.borrow.host, noticeBy(`${this.id} loan ${this.borrow.notice.at}`, this.borrow.notice.at) * 1000))
+    if (kind === 'loan_end' && this.borrow?.notice) return this.tell(takenBack(this.borrow.host, noticeBy(`${this.id} loan ${this.borrow.notice.at}`, this.borrow.notice.at) * 1000))
     if (kind === 'share' || kind === 'lend') return this.asked(kind, text, live)
     const icons: Record<string, string> = { gamepad: 'pad', mic: 'micro', camera: 'cam', record: 'rond', eye: 'oeil', keyboard: 'clavier', help: 'aide' }
-    this.deck.notify({ text, icon: icon ? (icons[icon] ?? icon) : undefined }, live)
+    this.tell({ text, icon: icon ? (icons[icon] ?? icon) : undefined }, live)
+  }
+
+  /** L'écran suit la fenêtre (docs/ecran-fenetre.md) : textes et boutons du cœur. Refermer l'avis n'est pas répondre. */
+  private follows(f: Follow) {
+    this.fit = f.kind === 'offer' || f.kind === 'question' ? f : null
+    // Seulement le sien : une demande d'invité a pu prendre la place.
+    if (f.kind === 'cleared') return void (this.fitNotice && this.deck.endNotice(this.fitNotice))
+    this.fitNotice = followNotice(f, (yes) => this.fits(yes))
+    // À la suite de l'avis qui se lit : une demande d'invité garde sa place.
+    this.tell(this.fitNotice, true)
+  }
+  private fits(yes: boolean) {
+    this.fit = null
+    if (this.fitNotice) this.deck.endNotice(this.fitNotice)
+    void invoke('follow_answer', { id: this.id, yes })
   }
 
   /** Une demande à rejoindre ou à emprunter se règle dans l'avis même. */
@@ -634,7 +678,11 @@ export class Desk {
     const ends = start ? noticeBy(which, start) : answerBy(which)
     this.deck.notify(asked({ name: q.name, app: this.from({ app: q.app, away: false }), away: q.away, slot, ends: ends * 1000 }, answer, (n) => this.deck.notify(n)))
   }
-  private fail = (e: unknown) => this.deck.notify({ text: String(e), icon: 'aide', tone: 'averti' })
+  /** Un avis. Tant qu'une demande attend sa réponse, il passe après elle. */
+  private tell(n: NoticeFacts, after = false) {
+    this.deck.notify(n, after || !!(this.share?.requests.length || this.lend?.requests.length))
+  }
+  private fail = (e: unknown) => this.tell({ text: String(e), icon: 'aide', tone: 'averti' })
 
   // ── Les faits ─────────────────────────────────────────────────────────────
   private from(g: { app: string; away: boolean }) {
@@ -769,7 +817,7 @@ export class Desk {
     const tone = i.plan.hdr_on ? 2 : (c.yuv444 ?? base.yuv444) && !deep ? 1 : 0
     const own = i.screen
     const same = !!c.custom && c.custom.width === own.width && c.custom.height === own.height
-    const shape = c.custom && !same ? 2 : c.max_4k && !c.custom ? 1 : 0
+    const shape = c.window ? 3 : c.custom && !same ? 2 : c.max_4k && !c.custom ? 1 : 0
     const at = SIZES.findIndex(([w, h]) => w === c.custom?.width && h === c.custom?.height)
     const changed = +!!c.codec + +(c.yuv444 !== null) + +(c.mbps !== null) + +(c.reliable !== null)
     const fixed = c.virtual_display === false
@@ -788,8 +836,9 @@ export class Desk {
         help: r(`couleursT.${tone}`),
       },
       size: { options: (available.followsWindow ? [0, 3, 1, 2] : [0, 1, 2]).map((v) => ({ value: v, label: r(`value.def.${v}`) })), value: fixed ? null : shape },
+      fit: this.fit?.command,
       custom: shape === 2 ? { options: SIZES.map(([w, h], value) => ({ value, label: size(w, h) })), value: at < 0 ? null : at } : undefined,
-      pace: { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.hz.${v}`) })), value: fixed ? null : !c.custom || c.custom.refresh === own.refresh ? 0 : c.custom.refresh === 60 ? 1 : c.custom.refresh === 30 ? 2 : null },
+      pace: { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.hz.${v}`) })), value: fixed ? null : c.window || !c.custom || c.custom.refresh === own.refresh ? 0 : c.custom.refresh === 60 ? 1 : c.custom.refresh === 30 ? 2 : null },
       displays: i.monitors > 1 && i.plan.enabled ? { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.vus.${v}`) })), value: ['auto', 'this', 'all'].indexOf(c.displays) } : undefined,
     }
   }
@@ -812,7 +861,6 @@ export class Desk {
     const i = this.info
     const own = this.host && i
     const c = i?.settings
-    const later = own && c!.gamepad !== i.started.gamepad ? ` ${r('prochaine')}.` : ''
     const colon = lang() === 'fr' ? ' : ' : ': '
     return {
       keys: kbm ? (i?.mac ? MAC_KEYS : PC_KEYS).map(([id, k, does]) => ({ id, name: s(`keys.${k}`), does: s(`keys.${does}`) })) : [],
@@ -823,18 +871,7 @@ export class Desk {
       menu: own ? (c!.menu ?? 'bar') : undefined,
       clipboard: own ? { on: c!.clipboard, help: c!.clipboard !== i.started.clipboard ? r('prochaine') : undefined } : undefined,
       padsNote: own && !i.pads_ok && i.pads.length ? s('controllers.controllersUnavailableOnThisComputer') : undefined,
-      pads: (i?.pads ?? []).map((p, n) => {
-        const real = p.sony && c!.gamepad === 'fidele'
-        return {
-          id: String(n),
-          name: p.name || s('common.controller'),
-          detail: `${s('common.player', { n: n + 1 })} · ${s('gamepadView.seenByGames')}${colon}${s(real ? 'gamepadView.dualsense' : 'gamepadView.xbox')}`,
-          seen:
-            own && p.sony
-              ? { options: [{ value: 'xbox360', label: s('gamepadView.xbox') }, { value: 'fidele', label: s('gamepadView.dualsense') }], value: c!.gamepad, help: s(c!.gamepad === 'fidele' ? 'gamepadViewHelp.gamesShowTheDualsenseButtons' : 'gamepadViewHelp.forGamesThatOnlyKnow') + later }
-              : undefined,
-        }
-      }),
+      pads: (i?.pads ?? []).map((p, n) => padLine(p, n, i!.pad_view, i!.pad_choice, !!own, colon)),
     }
   }
 
@@ -985,7 +1022,7 @@ export class Desk {
     const c = v.settings
     f.consolePicture = {
       received: x ? [size(x.width, x.height), s('common.fps', { n: Math.round(x.fps) }), x.hevc ? 'H.265' : 'H.264', x.hdr ? 'HDR' : ''].filter(Boolean) : [],
-      upscale: { on: c.upscale, sharpness: c.sharpness, help: x ? s('upscaling.sharpensThePictureWhenIt') : undefined },
+      upscale: available.sharpUpscale ? { on: c.upscale, sharpness: c.sharpness, help: x ? s('upscaling.sharpensThePictureWhenIt') : undefined } : undefined,
       size: { options: ['Auto', '1080p', '720p', '540p'].map((label, value) => ({ value, label })), value: ['auto', 'p1080', 'p720', 'p540'].indexOf(c.resolution) },
       pace: { options: [60, 30].map((n, value) => ({ value, label: String(n) })), value: c.fps === 30 ? 1 : 0 },
       format: v.model === 'PS4' ? undefined : { options: ['Auto', 'H.264', 'H.265'].map((label, value) => ({ value, label })), value: ['auto', 'h264', 'h265'].indexOf(c.codec) },
@@ -1038,7 +1075,7 @@ export class Desk {
     this.info = { ...i, settings: { ...i.settings, ...change } }
     if (restarts) this.restarts()
     try {
-      const now = await invoke<BarInfo>('session_settings', { id, settings: this.info.settings })
+      const now = await invoke<BarInfo>('session_settings', { id, change })
       if (id === this.id) this.info = now
     } catch (e) {
       if (id === this.id) this.info = i
@@ -1049,7 +1086,7 @@ export class Desk {
   private async pickProfile(p: Kept) {
     try {
       const done = await invoke<Chosen>('session_profile', { id: this.id, profile: p })
-      if (done === 'later') this.deck.notify({ text: s('common.theTestWillRunWhen'), icon: 'auto' })
+      if (done === 'later') this.tell({ text: s('common.theTestWillRunWhen'), icon: 'auto' })
       else this.restarts()
       this.reread()
     } catch (e) {
@@ -1058,8 +1095,9 @@ export class Desk {
   }
   private shape(value: number) {
     const own = this.info!.screen
-    if (value === 2) return this.set({ custom: { width: 1920, height: 1080, refresh: Math.min(60, own.refresh) } })
-    return this.set({ custom: null, max_4k: value === 1 })
+    if (value === 3) return this.set({ window: true, custom: null, max_4k: false })
+    if (value === 2) return this.set({ window: false, custom: { width: 1920, height: 1080, refresh: Math.min(60, own.refresh) } })
+    return this.set({ window: false, custom: null, max_4k: value === 1 })
   }
   private pace(value: number) {
     const i = this.info!
@@ -1068,7 +1106,7 @@ export class Desk {
     const now = i.settings.custom ?? (i.settings.max_4k && own.width > 3840 ? { width: 3840, height: 2160 } : { width: own.width, height: own.height })
     const custom = { width: now.width, height: now.height, refresh }
     // La taille et la cadence de cet écran : plus rien n'est sur mesure.
-    return this.set({ custom: value === 0 && custom.width === own.width && custom.height === own.height ? null : custom })
+    return this.set({ window: false, custom: value === 0 && custom.width === own.width && custom.height === own.height ? null : custom })
   }
 
   /** Une action du partage ou du prêt : Admin répond avec l'état à jour. */
@@ -1130,7 +1168,7 @@ export class Desk {
         if (c.watch) await invoke('share_connect', { id: (await invoke<{ id: string }>('share_watch', { id })).id })
         else await invoke('connect', { id })
         this.deck.closeBar()
-        this.deck.notify({ text: s('displays.opensInAnotherWindow', { n: c.name }), icon: 'ordi' })
+        this.tell({ text: s('displays.opensInAnotherWindow', { n: c.name }), icon: 'ordi' })
       } else {
         await invoke(c.pick === 'wake' ? 'wake' : 'poll_now', { id })
         this.computers = await invoke<BarComputer[]>('bar_computers')
@@ -1182,8 +1220,10 @@ export class Desk {
         return void this.shape(a.value)
       case 'custom': {
         const [width, height] = SIZES[a.value]
-        return void this.set({ custom: { width, height, refresh: this.info!.settings.custom?.refresh ?? 60 } })
+        return void this.set({ window: false, custom: { width, height, refresh: this.info!.settings.custom?.refresh ?? 60 } })
       }
+      case 'fit':
+        return this.fits(true)
       case 'pace':
         return void this.pace(a.value)
       case 'displays':
@@ -1221,7 +1261,7 @@ export class Desk {
         return void invoke<Camera>('session_camera_pick', { id, camera: a.value }).then((c) => (this.camera = c), this.fail)
       case 'key':
         void this.command(`keys:${a.value}`)
-        return this.deck.notify({ text: s('common.sent', { n: s(`keys.${[...PC_KEYS, ...MAC_KEYS].find((k) => k[0] === a.value)![1]}`) }), icon: 'clavier', ms: 1800 })
+        return this.tell({ text: s('common.sent', { n: s(`keys.${[...PC_KEYS, ...MAC_KEYS].find((k) => k[0] === a.value)![1]}`) }), icon: 'clavier', ms: 1800 })
       case 'mouse': {
         const before = this.mouse
         this.mouse = a.value
@@ -1241,7 +1281,8 @@ export class Desk {
       case 'direct':
         return void this.set({ direct: a.on }, false)
       case 'pad-seen':
-        return void this.set({ gamepad: a.value as Settings['gamepad'] }, false)
+        // La manette se reconnecte un instant : l'ordinateur dit ensuite ce qu'il montre aux jeux.
+        return void this.set(keeps(a.value as PadView), false).then(() => setTimeout(this.reread, 1000))
       case 'pin':
         this.pinned = a.on
         return
@@ -1268,9 +1309,9 @@ export class Desk {
       case 'speak':
         return void this.shareAct('share_speak', { on: a.on })
       case 'stop-sharing':
-        return void this.shareAct('share_close').then(() => this.share?.open === false && this.deck.notify({ text: s('share.sharingStopped'), icon: 'partage' }))
+        return void this.shareAct('share_close').then(() => this.share?.open === false && this.tell({ text: s('share.sharingStopped'), icon: 'partage' }))
       case 'duration':
-        this.duration = a.value
+        this.hours = a.value
         return
       case 'steam':
         this.steam = a.value
@@ -1286,7 +1327,7 @@ export class Desk {
           (v, mine) => {
             if (!mine) return
             this.setRecording(v)
-            if (on && v?.active) this.deck.notify({ text: s('recording.recordingStartedOnTheComputer'), icon: 'rond', tone: 'rouge' })
+            if (on && v?.active) this.tell({ text: s('recording.recordingStartedOnTheComputer'), icon: 'rond', tone: 'rouge' })
           },
         )
       }
@@ -1309,7 +1350,7 @@ export class Desk {
         return void this.command('mouse')
       case 'rest':
         this.deck.closeBar()
-        this.deck.notify({ text: s('playstation.theConsoleIsGoingInto'), icon: 'lune' })
+        this.tell({ text: s('playstation.theConsoleIsGoingInto'), icon: 'lune' })
         return void this.command('rest')
       case 'console-keys':
         this.deck.closeBar()

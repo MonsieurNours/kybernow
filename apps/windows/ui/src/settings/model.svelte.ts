@@ -23,7 +23,7 @@ export class Room {
   /** Un réglage vient d'être enregistré. */
   saved = $state(0)
   /** Choix dessinés dont la fonction n'existe pas encore (`available`) : ils ne quittent pas cette page. */
-  drawn = $state({ window: false, rate: 'match', upscale: true, sharpness: 40, pad: 'auto' })
+  drawn = $state({ rate: 'match', upscale: true, sharpness: 40 })
   private epoch = $state(0)
   private saving: Promise<unknown> = Promise.resolve()
   private pending = 0
@@ -86,13 +86,14 @@ export class Room {
   save(patch: Partial<Settings>) {
     this.s = { ...this.s, ...patch }
     const settings = $state.snapshot(this.s)
+    const change = $state.snapshot(patch)
     this.saved++
-    // À la suite : le dernier état gagne. Refusé (ordinateur retiré entre-temps) : noté, la suite part quand même.
+    // À la suite, et seulement ce qui change : la barre ou le compte ont pu changer le reste. Refusé (ordinateur retiré entre-temps) : noté, la suite part quand même.
     if (!this.pending) this.before = this.kept
     this.pending++
     this.kept = settings as Settings
     this.saving = this.saving
-      .then(() => invoke('save_settings', { id: this.computer.id, settings }))
+      .then(() => invoke('save_settings', { id: this.computer.id, change }))
       .catch((e) => console.error('save_settings :', e))
       .finally(() => (this.pending--, (this.savedAt = Date.now())))
   }

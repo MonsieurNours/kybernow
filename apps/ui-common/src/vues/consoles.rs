@@ -123,6 +123,8 @@ pub struct Consoles {
     pub browser: bool,
     /// Une console peut aussi se chercher à son adresse (par un VPN).
     pub address: bool,
+    /// « Envoyer à un appareil » se propose aussi à la télé.
+    pub send: bool,
 }
 
 /// La stèle d'une console, en petit.
@@ -450,7 +452,7 @@ pub fn sheet(v: Sheet, c: Option<&Console>, all: &Consoles, e: &Entry, place: Pl
                 tx("games.accounts.consolesOnThisNetwork"), consoles,
                 when(all.list.is_empty(), || html!("<p class=\"d2\">{}</p>", tr("Aucune console pour l'instant. Laissez-la allumée ou en veille, sur le même réseau.", "No console yet. Keep it on or in rest mode, on the same network."))),
                 when(all.address, || bt(tx("link.start.add.enterAnAddress"), "adresse", "pt", "plus")),
-                tx("games.accounts.yourOtherDevices"), tx("games.accounts.accountsAndPairedConsolesTravel"), when(desk, || bt(tx("games.accounts.sendToADevice"), "envoyer", "", "envoi")), bt(tx("games.accounts.receiveFromAnotherDevice"), "recevoir", "", "telecharger")
+                tx("games.accounts.yourOtherDevices"), tx("games.accounts.accountsAndPairedConsolesTravel"), when(desk || all.send, || bt(tx("games.accounts.sendToADevice"), "envoyer", "", "envoi")), bt(tx("games.accounts.receiveFromAnotherDevice"), "recevoir", "", "telecharger")
             )
         }
         Sheet::Rename => one(html!("<h2>{}</h2>{}<div class=\"sf-bts\">{}{}</div>", tx("games.accounts.rename"), field("nom", tx("games.pairing.name"), &e.name, "", "", None), main_bt(tx("games.common.continue"), "renommeok", e.name.trim().is_empty()), back("liste"))),

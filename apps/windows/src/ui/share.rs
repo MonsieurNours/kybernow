@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};
+use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA, ShowWindow};
 
 use kybernow_core::console::{Console, ConsoleError, Mode};
 use kybernow_core::profile::{Profile, StreamSettings};
@@ -510,6 +510,16 @@ pub fn cancel_wait(state: &UiState, only: Option<u64>) {
     }
 }
 
+/// Un partage rejoint après que la personne a quitté « Rejoindre » : rendu tout de suite, sa session ne s'ouvre pas.
+#[tauri::command(async)]
+pub fn share_return(app: AppHandle, id: String) {
+    let given = app.state::<UiState>().pending_guest.locked().take_if(|p| p.id == id);
+    if let Some(p) = given {
+        log::info!("partage : rendu, la page était fermée");
+        share::leave(&p.found);
+    }
+}
+
 /// La session d'invité d'un partage rejoint (`share_join`) : la première
 /// s'ouvre comme celle d'un ordinateur (passage de l'accueil, plein écran) ;
 /// pendant une autre session, elle s'ouvre dans une fenêtre avec sa propre
@@ -636,6 +646,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
         auto_check: None,
         auto_told: AtomicBool::new(false),
         direct: Mutex::default(),
+        follow: Mutex::default(),
         title: Mutex::new(None),
         title_text: Mutex::new(None),
         recording: Mutex::new(None),
@@ -668,6 +679,8 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
             microphone: false,
             // « Pression » au départ, choix gardé le temps de la session.
             pen: Default::default(),
+            pad_view: Default::default(),
+            follow_window: false,
             // L'avis des raccourcis à la première image, comme pour l'hôte.
             layout,
         },
@@ -898,6 +911,13 @@ pub fn show_without_focus(bar: &tauri::WebviewWindow) {
     }
 }
 
+/// L'inverse de [`show_without_focus`], que Tauri n'a pas vu passer.
+pub fn hide(bar: &tauri::WebviewWindow) {
+    if let Ok(h) = bar.hwnd() {
+        let _ = unsafe { ShowWindow(HWND(h.0 as *mut _), SW_HIDE) };
+    }
+}
+
 /// Un avis bref pour l'invité de la session `id` (« Vous pouvez jouer. ») :
 /// dans la barre de sa fenêtre quand l'app est devant (sans prendre le clavier
 /// à la session, la barre repart d'elle-même), sinon dans une notification de
@@ -943,6 +963,10 @@ fn notice_with(app: &AppHandle, id: &str, title: &str, text: &str, panel: Option
         let bar_here = bar_shown && state.bar_session.locked().as_deref() == Some(id.as_str());
         let bar_elsewhere = bar_shown && !bar_here;
         if shell::app_in_front() && !bar_elsewhere {
+            // Hors de l'app, la notification a son propre son, que « Ne pas déranger » fait taire : un seul des deux.
+            if matches!(panel, Some("share" | "lend")) {
+                sounds::knock(&a);
+            }
             if let Some(panel) = panel.filter(|_| bar_here) {
                 let _ = a.emit_to("bar", "share-request", ShareRequestEvent { id, text, panel });
                 return;

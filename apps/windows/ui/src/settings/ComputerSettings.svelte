@@ -124,6 +124,8 @@
     return !station.rights?.kind || station.rights.kind === 'open' ? '' : station.rights.kind === 'lent' ? 'pret' : 'manque'
   })
   const lock = $derived(why(at))
+  /** Prêté, on peut encore le reprendre et voir ses vidéos ; les réglages de ces deux pages se lisent seulement. */
+  const useful = $derived(lock === 'pret' && (at === 'pret' || at === 'videos'))
   const groups: Group[] = $derived([
     { title: page.here.moi, computer: false, rubrics: list(MINE) },
     { title: computer.name, computer: true, rubrics: list(THEIRS).filter((r) => there(r.id)).map((r) => ({ ...r, locked: !!why(r.id) })) },
@@ -171,7 +173,7 @@
   {#if lock}{@render locked(lock)}{/if}
   {#if station.error}<p class="rg-av bloc-av" role="alert">{station.error}</p>{/if}
   {#if station.all?.restart_pending && !lock && at !== 'maj'}<p class="rg-av bloc-av">{t('settings.restart_pending')}</p>{/if}
-  <div class="rg-corps" class:is-off={!!lock} inert={!!lock}>
+  <div class="rg-corps" class:is-off={!!lock && !useful} inert={!!lock && !useful}>
     {#if at === 'image'}<Image {room} ontest={(el) => (testing = el)} />
     {:else if at === 'son'}<Sound {room} />
     {:else if at === 'commandes'}<Controls {room} />
@@ -180,8 +182,8 @@
     {:else if at === 'veille'}<Sleep {room} {station} {others} {silent} onwake={(c) => onwake(c.id)} onadmin={admin}>{#snippet closed()}{@render locked('hors')}{/snippet}</Sleep>
     {:else if at === 'apps'}<Apps {room} {station} onlend={() => shell.open('pret')} />
     {:else if at === 'invites'}<Guests {room} {station} {inSession} />
-    {:else if at === 'pret'}<Lend {room} {station} onadmin={admin} />
-    {:else if at === 'videos'}<Recordings {room} {station} />
+    {:else if at === 'pret'}<Lend {room} {station} readonly={!!lock} onadmin={admin} />
+    {:else if at === 'videos'}<Recordings {room} {station} readonly={!!lock} />
     {:else if at === 'maj'}<StationUpdate {room} {station} {version} />
     {:else}<Card {room} {access} {accountName} {onremoved} onfix={() => onfix(computer)} onsaved={() => more++} />{/if}
   </div>

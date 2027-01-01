@@ -47,8 +47,8 @@ pub fn show_all(on: bool) {
     VITRINE.set(on);
 }
 
-/// La vitrine : ce que seule une vraie session dirait s'y invente.
-pub fn showing() -> bool {
+/// La vitrine : les listes des maquettes, sans ordinateur pour les dire.
+pub fn shows_all() -> bool {
     VITRINE.get()
 }
 
@@ -59,7 +59,7 @@ pub fn has(f: Fonction) -> bool {
     match f {
         Fonction::Titres => true,
         Fonction::ConnexionDirecte => true,
-        Fonction::ManetteVue => false,
+        Fonction::ManetteVue => true,
         Fonction::EcranEnPlus => false,
         Fonction::Continuer => false,
         Fonction::CommeLaFenetre => WINDOW.get(),

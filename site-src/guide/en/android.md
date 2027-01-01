@@ -65,6 +65,10 @@ Choose a profile (Game, Desktop, Max or Auto), then “Connect”.
 
 <!-- capture: ajouter.tel.a2 | The code to compare with the one in Admin. -->
 
+## Your games and apps
+
+Under the chosen computer: the one you have just left, your favourites, then the last ones opened. One tap, or <kbd>OK</kbd> on the TV, opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. The Station must be up to date.
+
 ## During the session
 
 - On phones and tablets, a handle on the right edge opens the session menu, and its other half the keyboard or the on-screen controller, with the “Full” or “Simple” layout. The keyboard also opens by itself when you tap a text field on the computer. An Android stylus reaches the computer as a real stylus.
@@ -73,6 +77,7 @@ Choose a profile (Game, Desktop, Max or Auto), then “Connect”.
 <!-- capture: session.tele.ouvert | The session bar, at the bottom of the TV. -->
 
 The details are in [Keyboard, mouse and shortcuts](/guide/clavier-et-raccourcis/).
+- Short sounds go with a session opening, an access request or a failure. They stay silent during the session and while your microphone is on. To turn them off: App settings, General, “Interface sounds”.
 
 ## Recommended settings
 

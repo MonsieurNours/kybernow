@@ -36,6 +36,18 @@ Worth knowing:
 
 “Displays shown” is dimmed with a custom resolution, a session in a window, or when the virtual display is turned off. Changed during a session, this setting applies to the next one; a profile chosen in the bar applies to the current session.
 
+<!-- si ecranEnPlus -->
+## An iPad, an iPhone or a Mac as one more display
+
+Put the device next to the computer and drag a window onto it. The computer's own displays stay on.
+
+1. On the device, choose “Use this device as a display”, then the computer, and “On the left” or “On the right”. In front of the computer, you can also choose “Add a display” in the Station's icon.
+2. The device accepts the first time.
+3. The device's touch, stylus, mouse and keyboard act on that display.
+
+When you stop, your windows return to the computer's own displays. On Windows and Linux, the display can't be added during a session.
+<!-- fin -->
+
 ## Several computers at once
 
 Keep an eye on the office computer during a game on the living-room one, or work on two machines from the same Mac.

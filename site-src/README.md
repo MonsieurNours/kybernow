@@ -24,6 +24,7 @@ python3 -m http.server 5200 --directory site
 | Les mentions légales | `pages/mentions.fr.html`, `pages/mentions.en.html` |
 | Le résumé pour les assistants IA | `llms.txt` |
 | Une fonction qui sort | `a-venir/textes.md` : ses textes attendent là |
+| Une fonction qui glisse | `PRET`, dans `adresses.mjs` : `false` retire ses passages « <!-- si … --> » du guide et de `llms.txt` |
 
 Les pages suivent les maquettes de `docs/refonte-0.90/cristal` (`site.js`, `portail.js`), au pixel près. Ce qu'elles ne montrent pas porte `data-en-plus` : langue en pied de page, questions supplémentaires. Ton : [docs/ton-du-site.md](../docs/ton-du-site.md).
 

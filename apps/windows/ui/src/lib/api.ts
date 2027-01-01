@@ -55,6 +55,8 @@ export type Settings = {
   /** « Débit adaptatif » (carte « Débit ») : hors du profil ; absent des fichiers d'avant : allumé. */
   adaptive?: boolean
   max_4k: boolean
+  /** « Comme la fenêtre » (docs/ecran-fenetre.md). */
+  window?: boolean
   /** Écran virtuel sur mesure ; sinon comme cet écran. */
   custom: { width: number; height: number; refresh: number } | null
   /** Écrans de ce PC pris par la session : Auto (tous en Bureau et Max, un seul en Jeu et en Personnalisé), Cet écran, Tous les écrans. */
@@ -62,6 +64,8 @@ export type Settings = {
   vsync: boolean
   mouse: 'auto' | 'bureau' | 'jeu'
   gamepad: 'xbox360' | 'fidele'
+  /** « Manette vue par les jeux » ; absent : repris de `gamepad` (lib/pads.ts). */
+  pad_view?: 'auto' | 'dualsense' | 'xbox' | 'asis'
   clipboard: boolean
   /** « Définition de la caméra » (docs/webcam.md) : 1080p, sinon 720p. */
   camera_1080?: boolean
@@ -438,6 +442,8 @@ export type AppInfo = {
   sync_settings_help: string
   /** « Rappel à chaque session » (rubrique « Raccourcis », allumé par défaut). */
   shortcuts_reminder: boolean
+  /** « Sons de l'interface », pour ce PC. */
+  interface_sounds: boolean
 }
 
 /**
@@ -564,7 +570,7 @@ export type Phase = { id: string; phase: 'preparing' | 'connecting' | 'first_ima
 export type StationRestarting = { id: string }
 
 /** `cause` : `remote_off`, l'accès hors de chez vous est coupé dans Admin. */
-export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; cause?: string | null; idle?: { who: string; text: string; come_back: string | null } | null }
+export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; /** La fin a été demandée ici. */ requested?: boolean; cause?: string | null; idle?: { who: string; text: string; come_back: string | null } | null }
 
 export type Stats = {
   /** PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », le texte du cœur. */
@@ -614,7 +620,7 @@ export type Stats = {
 
 /** Événement `stats` de la barre : les mesures de la session `id` (une seule barre, elle garde celles de la session qu'elle sert). */
 /** `slow` : le débit reste loin de celui voulu depuis trois secondes, à cause du réseau. */
-export type SessionStats = Stats & { id: string; slow?: boolean }
+export type SessionStats = Stats & { id: string; slow?: boolean; pads?: number[] }
 
 /**
  * Un ordinateur du menu « Ordinateurs » de la barre (`bar_computers`, événement `bar-computers`) :
@@ -1025,6 +1031,8 @@ export type LendPanel = {
   notice: LendNotice | null
   requests: LendRequest[]
   code: LendCode | null
+  /** La durée que propose l'ordinateur, en secondes ; `null` : jusqu'à ce qu'on reprenne. */
+  duration?: number | null
 }
 
 /** Événements `lend-state` (le panneau de la session d'hôte `id`) et `lend-borrow` (la barre de la session d'emprunt `id`). */

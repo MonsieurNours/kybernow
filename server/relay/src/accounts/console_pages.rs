@@ -2442,7 +2442,11 @@ pub fn link_dead(v: &View<'_>, here: &str, by: Option<&str>, expired: bool) -> S
 
 /// Une ligne du journal en mots.
 pub fn log_text(lang: Lang, l: &LogLine) -> String {
-    let d = |k: &str| l.detail.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let d = |k: &str| {
+        let text = l.detail.get(k).and_then(|v| v.as_str()).unwrap_or("");
+        // L'adresse de qui n'a pas de compte ne reste que 30 jours (`Store::sweep_invites`).
+        if text.is_empty() && matches!(k, "email" | "to") { t(lang, "(adresse effacée)", "(address erased)") } else { text.to_string() }
+    };
     let who = if l.actor_name.is_empty() { t(lang, "Quelqu’un", "Someone") } else { l.actor_name.clone() };
     let role = |k: &str| Role::parse(&d(k)).map(|r| role_name(lang, r)).unwrap_or_default();
     let rights = || rights_words(lang, &super::super::people::parse_rights(&d("rights")));

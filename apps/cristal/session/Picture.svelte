@@ -99,6 +99,7 @@
         {@const custom = facts.custom}
         <Fold open><Seg label={set('def')} options={custom.options} value={custom.value} onpick={(value) => ask({ do: 'custom', value })} /></Fold>
       {/if}
+      {#if facts.fit}<Btn icon="image" label={facts.fit} onclick={() => ask({ do: 'fit' })} />{/if}
     </Row>
   {/if}
   {#if facts.pace}

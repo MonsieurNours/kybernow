@@ -47,6 +47,7 @@ Choisissez ensuite un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter »
 - Le toucher sert de pavé tactile ou de toucher direct, au choix dans les réglages de l'ordinateur, rubrique Commandes.
 - Le clavier s'ouvre tout seul quand vous touchez un champ de texte de l'ordinateur, et se referme quand vous le quittez. Vous pouvez le couper dans Commandes, « Ouvrir le clavier tout seul ». Au-dessus, des touches collantes donnent Ctrl, Alt et ⊞.
 - « Manette à l'écran » affiche une manette Xbox sous vos pouces, en disposition « Complète » ou « Simple ». L'ordinateur la voit comme une manette Xbox 360.
+- De petits sons accompagnent l'ouverture d'une session, une demande d'accès ou un échec. Ils se taisent pendant la session et en mode silencieux. Pour les couper : Réglages de l'app, Général, « Sons de l'interface ».
 
 <!-- capture : session.telephone.ouvert | Le menu de session sur un téléphone, tiré depuis le bord droit. -->
 
