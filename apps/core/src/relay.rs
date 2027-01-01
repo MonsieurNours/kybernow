@@ -18,17 +18,21 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::future::Future;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::console::ConsoleError;
+use crate::console::{Answer, ConsoleError};
+use crate::direct::{Miss, Pilot, Road};
 use crate::i18n::{self, Lang, tr};
 
 pub use kybernow_tunnel::lookup::CodeLookup;
 pub use kybernow_tunnel::{DEFAULT_RELAY, RelayAddr, Transport, TunnelError};
 
+use kybernow_tunnel::direct::{DirectError, Offer};
+use kybernow_tunnel::direct::link::Way as DirectWay;
 use kybernow_tunnel::{ClientConfig, ConsoleTarget, LocalListener, Tunnel as KyTunnel};
 
 /// Un tunnel sans usage depuis ce délai est fermé.
@@ -322,25 +326,40 @@ pub enum RouteTransport {
     /// Par le relais, repli TCP (l'UDP ne passe pas) : bon pour regarder,
     /// moins pour jouer.
     RelayTcp,
+    /// Hors de chez soi, d'un appareil à l'autre (docs/connexion-directe.md).
+    DirectAway,
 }
 
 impl RouteTransport {
-    /// Pour les ponts : 0 direct, 1 relais, 2 relais en TCP.
+    /// Pour les ponts : 0 sur le réseau, 1 relais, 2 relais en TCP, 3 en
+    /// direct hors de chez soi.
     pub fn code(self) -> i32 {
         match self {
             Self::Direct => 0,
             Self::Relay => 1,
             Self::RelayTcp => 2,
+            Self::DirectAway => 3,
+        }
+    }
+
+    /// D'après [`Self::code`] ; un code inconnu : le réseau.
+    pub fn from_code(code: i32) -> Self {
+        match code {
+            1 => Self::Relay,
+            2 => Self::RelayTcp,
+            3 => Self::DirectAway,
+            _ => Self::Direct,
         }
     }
 
     /// La ligne « Chemin » des statistiques : « Direct », « Par le relais »,
-    /// « Par le relais (TCP) ».
+    /// « Par le relais (TCP) », « Connexion directe ».
     pub fn label(self, lang: Lang) -> String {
         match self {
             Self::Direct => tr(lang, "relay.path_direct", &[]),
             Self::Relay => tr(lang, "relay.path_relay", &[]),
             Self::RelayTcp => tr(lang, "relay.path_relay_tcp", &[]),
+            Self::DirectAway => tr(lang, "relay.path_direct_away", &[]),
         }
     }
 }
@@ -360,6 +379,10 @@ pub struct RouteInfo {
     /// Aller-retour relais ↔ Station, en millisecondes.
     #[serde(default)]
     pub rtt_station: Option<f64>,
+    /// En direct hors de chez soi : l'aller-retour appareil ↔ Station, en
+    /// millisecondes (les deux autres restent ceux du relais, prêt à reprendre).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rtt_direct: Option<f64>,
 }
 
 impl RouteInfo {
@@ -367,6 +390,9 @@ impl RouteInfo {
         Self::default()
     }
 
+    /// Hors de chez soi, par le tunnel : le relais, ou en direct à sa place.
+    /// Les règles de « chez vous » (redémarrer, PyroWave, profil Auto) ne
+    /// valent pas ; le libellé du chemin dit lequel ([`RouteTransport::label`]).
     pub fn via_relay(&self) -> bool {
         self.transport != RouteTransport::Direct
     }
@@ -374,7 +400,7 @@ impl RouteInfo {
     /// Les mesures arrondies (0,5 ms) : un changement visible seulement.
     pub(crate) fn rounded(&self) -> Self {
         let r = |v: Option<f64>| v.map(|v| (v * 2.0).round() / 2.0);
-        Self { rtt_client: r(self.rtt_client), rtt_station: r(self.rtt_station), ..self.clone() }
+        Self { rtt_client: r(self.rtt_client), rtt_station: r(self.rtt_station), rtt_direct: r(self.rtt_direct), ..self.clone() }
     }
 }
 
@@ -421,6 +447,8 @@ struct Entry {
     /// Points d'écoute vers les consoles, par (identifiant, port).
     consoles: Mutex<HashMap<(String, u16), LocalListener>>,
     route: RelayRoute,
+    /// La connexion directe, tant qu'une session la tient.
+    pilot: Mutex<Weak<Pilot>>,
 }
 
 impl Drop for Entry {
@@ -592,19 +620,111 @@ impl RelayTunnel {
         Ok(addr)
     }
 
+    pub(crate) fn in_direct(&self) -> bool {
+        self.0.tunnel.direct_way() == Some(DirectWay::Direct)
+    }
+
     /// Le chemin en ce moment : relais en QUIC ou en TCP, allers-retours.
     pub fn route_info(&self) -> RouteInfo {
         let s = self.0.tunnel.stats();
+        let direct = self.in_direct();
         RouteInfo {
-            transport: if s.transport == Some(Transport::Tcp) { RouteTransport::RelayTcp } else { RouteTransport::Relay },
+            transport: match s.transport {
+                _ if direct => RouteTransport::DirectAway,
+                Some(Transport::Tcp) => RouteTransport::RelayTcp,
+                _ => RouteTransport::Relay,
+            },
+            rtt_direct: self.0.tunnel.direct_round_trips().and_then(|(_, d)| d).filter(|_| direct).map(|d| d.as_secs_f64() * 1000.0),
             relay: Some(self.0.route.server.clone()),
             rtt_client: s.rtt_client.map(|d| d.as_secs_f64() * 1000.0),
             rtt_station: s.rtt_station.map(|d| d.as_secs_f64() * 1000.0),
         }
     }
 
+    /// La Station est là : chez le relais, ou au bout du chemin direct
+    /// pendant que le relais redémarre.
     pub fn station_online(&self) -> bool {
-        self.0.tunnel.station_online()
+        self.0.tunnel.station_online() || self.in_direct()
+    }
+
+    /// Limite les paquets de Kyber à ce qui tient sur les deux chemins : à
+    /// demander avant de joindre Kyber (docs/connexion-directe.md).
+    pub fn cap_packets(&self) {
+        self.0.tunnel.cap_packets();
+    }
+
+    /// La connexion directe de ce tunnel, à tenir tant que la session (ou la
+    /// partie) dure ; `console` : Admin par ce tunnel ; `on` : le réglage de
+    /// l'ordinateur sur cet appareil. Un seul pilote par tunnel.
+    pub fn direct(&self, console: Arc<crate::console::Console>, on: bool, allowed: crate::direct::Allowed) -> Arc<Pilot> {
+        let mut slot = self.0.pilot.lock().unwrap();
+        if let Some(p) = slot.upgrade() {
+            p.set(on);
+            p.allow(allowed);
+            return p;
+        }
+        let road = Arc::new(TunnelRoad { tunnel: self.0.tunnel.clone(), console });
+        let _in = runtime().enter();
+        let p = Arc::new(Pilot::standard(road, on, allowed));
+        *slot = Arc::downgrade(&p);
+        p
+    }
+}
+
+/// Ce que signe la clé de l'appareil pour demander le direct.
+const DIRECT_CONTEXT: &str = "kn-direct/1";
+
+/// Ce que le pilote conduit : le vrai tunnel, et Admin au bout.
+struct TunnelRoad {
+    tunnel: KyTunnel,
+    console: Arc<crate::console::Console>,
+}
+
+impl Road for TunnelRoad {
+    fn connect(&self, kbps: u32) -> std::pin::Pin<Box<dyn Future<Output = Result<(), Miss>> + Send + '_>> {
+        Box::pin(async move {
+            let ask = self.tunnel.direct_ask().await.map_err(|_| Miss::Impossible)?;
+            let console = self.console.clone();
+            let offer = tokio::task::spawn_blocking(move || {
+                let body = serde_json::to_value(&ask).map_err(|_| Miss::Impossible)?;
+                match console.signed_call(DIRECT_CONTEXT, "POST", "api/stream/direct", Some(&body), Duration::from_secs(6)) {
+                    Ok(Answer::Ok(r)) => r.into_json::<Offer>().map_err(|_| Miss::Impossible),
+                    Ok(Answer::Refused(r)) => Err(match (r.status, r.body.get("code").and_then(|c| c.as_str())) {
+                        (404 | 405, _) | (403, Some("direct_off" | "bad_proof")) => Miss::NotAllowed,
+                        (403, _) => Miss::Later,
+                        (429, _) => Miss::Busy,
+                        _ => Miss::Impossible,
+                    }),
+                    // Une Station d'avant ne donne pas de défi.
+                    Err(ConsoleError::Http { status: 404 | 405, .. }) => Err(Miss::NotAllowed),
+                    Err(_) => Err(Miss::Later),
+                }
+            })
+            .await
+            .map_err(|_| Miss::Impossible)??;
+            match self.tunnel.direct_connect(&offer, kbps).await {
+                Ok(_) => Ok(()),
+                Err(DirectError::NotBetter) => Err(Miss::NotWorth),
+                Err(DirectError::Refused | DirectError::Closed) => Err(Miss::Later),
+                Err(DirectError::NoAddress | DirectError::NoPath) => Err(Miss::Impossible),
+            }
+        })
+    }
+
+    fn leave(&self) -> std::pin::Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(self.tunnel.direct_leave())
+    }
+
+    fn cut(&self) {
+        self.tunnel.direct_cut();
+    }
+
+    fn up(&self) -> bool {
+        self.tunnel.direct_way().is_some_and(|w| w == DirectWay::Direct)
+    }
+
+    fn address(&self) -> Option<std::net::IpAddr> {
+        self.tunnel.observed().and_then(|o| *o.borrow()).map(|a| a.ip())
     }
 }
 
@@ -638,7 +758,7 @@ pub(crate) fn open_with(route: &RelayRoute, roots: Option<Arc<rustls::RootCertSt
                 let admin = tunnel.listen_admin().await.map_err(|e| TunnelError::Io(e.to_string()))?;
                 Ok::<_, TunnelError>((tunnel, admin))
             })?;
-            let entry = Arc::new(Entry { tunnel, admin, kyber: Mutex::new(HashMap::new()), consoles: Mutex::new(HashMap::new()), route: route.clone() });
+            let entry = Arc::new(Entry { tunnel, admin, kyber: Mutex::new(HashMap::new()), consoles: Mutex::new(HashMap::new()), route: route.clone(), pilot: Mutex::new(Weak::new()) });
             // Un autre fil a pu ouvrir le même tunnel pendant ce temps : le
             // sien est gardé, celui-ci fermé (un seul tunnel par Station et
             // par relais, COEUR-25).
@@ -880,7 +1000,7 @@ mod tests {
 
     #[test]
     fn chemins() {
-        let i = RouteInfo { transport: RouteTransport::RelayTcp, relay: Some(DEFAULT_RELAY.into()), rtt_client: Some(12.26), rtt_station: None };
+        let i = RouteInfo { transport: RouteTransport::RelayTcp, relay: Some(DEFAULT_RELAY.into()), rtt_client: Some(12.26), rtt_station: None, rtt_direct: None };
         assert_eq!(
             serde_json::to_value(&i).unwrap(),
             serde_json::json!({ "transport": "relay_tcp", "relay": "share.kybernow.app", "rtt_client": 12.26, "rtt_station": null })

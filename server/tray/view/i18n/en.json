@@ -16,6 +16,28 @@
     "days": "{n} days ago",
     "weeks": "{n} weeks ago"
   },
+  "display": {
+    "title": "Add a display",
+    "intro": "Another device becomes a display of this computer. Drag your windows onto it.",
+    "nobody": "Open KyberNow Link on the device to add, then touch “Use this device as a display”.",
+    "left": "Left",
+    "right": "Right",
+    "waiting": "Request sent. Accept it on that device: it only asks the first time.",
+    "opening": "Getting the display ready…",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "busy": "Already busy",
+    "shownLeft": "Left display",
+    "shownRight": "Right display",
+    "refused": "The request was declined.",
+    "expired": "Nobody answered in time.",
+    "gone": "KyberNow Link is no longer open on that device.",
+    "failed": "The display could not be added.",
+    "isDisplay": "{n} is a display of this computer",
+    "leftText": "To the left of yours.",
+    "rightText": "To the right of yours.",
+    "notice": "It was added from that device. Your windows stay where they are."
+  },
   "busy": {
     "starting": "Starting the Station…",
     "stopping": "Stopping the Station…",

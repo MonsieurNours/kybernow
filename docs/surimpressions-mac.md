@@ -9,7 +9,7 @@ Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La caus
 ## Comment
 
 1. Les vues SwiftUI restent dans la fenêtre, dans une enveloppe (`PaintVeil`) qui détache leurs couches : macOS ne les reçoit plus, alors qu'à l'opacité 0 il les recevrait encore. Clics, clavier et VoiceOver s'adressent à elles.
-2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) peint la vue dans une texture quand elle change : une demande, puis deux peintures identiques de suite, et il s'arrête.
+2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) peint la vue dans une texture quand elle change : une demande, puis un quart de seconde sans rien de neuf, et il s'arrête ; un dernier regard une demi-seconde plus tard.
 3. Avis, cartes, chiffres gardés à l'écran et raccourcis se trouvent d'après ce qui se voit dans la vue : une surface nouvelle passe d'elle-même dans l'image. Le bouton flottant et les consoles prennent le même chemin.
 4. `VideoRenderer` pose la texture au pixel près, avec l'image de la vidéo. Le front à 45°, son trait de lumière et le flou des maquettes (26 points) sont calculés dans cette passe.
 5. Le pointeur de l'ordinateur, en mode jeu, est posé à sa dernière place connue avec chaque image. Au départ d'une session, l'image du bloc s'efface dans la vidéo : sa couche attend au-dessus, le temps que deux images la portent, puis s'en va.
@@ -25,9 +25,13 @@ La synchronisation reste allumée en plein écran sur un écran à cadence varia
 
 Le pointeur de l'ordinateur part avec les images de la vidéo. Seul, il ne fait redessiner l'image que si la vidéo se tait depuis une fois et demie son rythme : sinon l'écran variable recevrait des images serrées, puis espacées.
 
+## Le plein écran n'est que pour l'image
+
+Sur un écran à cadence variable, la connexion se fait dans la fenêtre : pendant qu'elle avance, des textes SwiftUI changent au-dessus du bloc, une couche Metal. À la première image, le texte s'efface, la fenêtre passe en plein écran, puis l'on plonge. À la fin, la fenêtre sort du plein écran, la dernière image immobile et seule (barre et panneaux partent d'un coup), puis l'image se referme dans le bloc. Les consoles font de même. Sur un écran fixe, rien ne change : plein écran dès le clic.
+
 ## L'ancien dessin, en attendant
 
-En plein écran sur un écran à cadence variable, avec l'ancien dessin, rien ne change tout seul au-dessus de la vidéo : les mesures s'arrêtent à l'ouverture de la barre et repartent une fois tout fermé, les chiffres gardés à l'écran se taisent, comptes à rebours, durée d'enregistrement et niveau du micro se figent. Ce qui suit un clic change encore, et une surface s'ouvre et se ferme en fondu. Ailleurs, rien ne change.
+En plein écran sur un écran à cadence variable, avec l'ancien dessin, presque rien ne change tout seul au-dessus de la vidéo. Restent les avis brefs et le rappel des raccourcis, qui paraissent et s'en vont. Les mesures s'arrêtent à l'ouverture de la barre et repartent une fois tout fermé, les chiffres gardés à l'écran se taisent, comptes à rebours, durée d'enregistrement et niveau du micro se figent. Ce qui suit un clic change encore, et une surface s'ouvre et se ferme en fondu. Ailleurs, rien ne change.
 
 ## Mesures (M4 Max, hors écran, 3840 × 2160)
 
@@ -49,7 +53,7 @@ Temps de processeur, code optimisé, Mac pas tout à fait au repos. Entre deux t
 - La connexion, l'image coupée et la fin : aucune vidéo ne bouge, la vue SwiftUI se montre comme avant.
 - L'arrivée des éléments d'un panneau, l'un après l'autre, pendant l'ouverture.
 - Les infobulles sont des fenêtres de macOS, qui feraient composer l'image : retirées quand ce tracé est allumé, leur texte reste au lecteur d'écran. À tracer dans l'image.
-- Pendant la connexion et à la fin, le bloc est une couche Metal et les textes sont en SwiftUI au-dessus. Sur un écran variable en plein écran, c'est la même situation, plus brève. À décider : un bloc en images fixes dans ce cas.
+- Dans une fenêtre, ou si l'on passe soi-même en plein écran pendant la connexion, les étapes SwiftUI restent au-dessus du bloc.
 - Sur écran : tout cela reste à voir. Clics, lecteur d’écran et conduite sans souris sont vérifiés, dans une fenêtre hors des écrans.
 
 Essais : `apps/macos/tests/peintre` (le peintre seul, à chaque PR), `apps/macos/tests/peinture` (la vraie interface, hors écran, app construite d'abord), `apps/macos/tests/surimpression` (sur écran, avec l'accord de son utilisateur ; `suite.sh` joue `temoin` à 60 puis 160 images par seconde, `integree` et `transparente`, les deux derniers 20 s (`--immediat` : image non synchronisée, arrêt au premier signe), avec l'enveloppe de l'app).

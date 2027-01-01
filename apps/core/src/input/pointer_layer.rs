@@ -310,6 +310,22 @@ impl PointerLayer {
         self.changed(&state, change);
     }
 
+    /// Le pointeur de l'ordinateur est passé sur un écran que la session ne
+    /// montre pas (docs/ecran-en-plus.md) : ici, il n'y est plus. Sa dernière
+    /// place reste connue.
+    pub fn left_screen(&self) {
+        let state = {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.state.remote_hidden {
+                return;
+            }
+            inner.state.remote_hidden = true;
+            inner.state.remote_visible_since = None;
+            inner.state.clone()
+        };
+        self.changed(&state, Change { visibility: true, ..Change::default() });
+    }
+
     /// L'appareil déplace le pointeur (pixels de l'écran de l'ordinateur) et
     /// envoie sa position (Apple TV : télécommande, manette, souris Bluetooth
     /// en mode bureau). Il part du dernier pointeur connu, ou du centre.

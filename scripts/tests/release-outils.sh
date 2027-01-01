@@ -425,6 +425,19 @@ python3 -I "$ROOT/scripts/release-verifie.py" fichiers "$T/dist" 1.2.3 gros.bin 
 MSG="fichier de bonne taille accepté" vrai test "$R" = 0
 python3 -I "$ROOT/scripts/release-verifie.py" fichiers "$T/dist" 1.2.3 petit.bin absent.bin > /dev/null && R=0 || R=$?
 MSG="fichier tronqué et fichier absent refusés (2 problèmes)" vrai test "$R" = 2
+# Le paquet webOS : l'app publiée, jamais celle d'essai (apps/webos/scripts/build.sh --essai).
+ipk() { # identifiant, nom, ce que dit le programme
+    mkdir -p "$T/ipk/bin" && { printf '%s' "$3"; head -c 9000000 /dev/urandom; } > "$T/ipk/bin/kybernow-webos"
+    printf '{"id": "%s", "title": "%s", "version": "1.2.3", "main": "bin/kybernow-webos"}' "$1" "$2" > "$T/ipk/appinfo.json"
+    python3 "$ROOT/apps/webos/scripts/ipk.py" "$T/ipk" 1.2.3 "$T/dist/KyberNow-Link-webOS.ipk" > /dev/null
+    python3 -I "$ROOT/scripts/release-verifie.py" fichiers "$T/dist" 1.2.3 KyberNow-Link-webOS.ipk > "$T/msg"
+}
+W=fr.leslignesclaires.kybernow
+MSG="paquet webOS de l'app accepté" vrai ipk $W "KyberNow Link" $W
+MSG="paquet webOS d'essai refusé" faux ipk $W.essai "KyberNow Link essai" $W.essai
+MSG="et nommé" vrai grep -q "KyberNow Link essai" "$T/msg"
+MSG="programme d'essai sous le nom de l'app : refusé" faux ipk $W "KyberNow Link" $W.essai
+rm "$T/dist/KyberNow-Link-webOS.ipk"
 (cd "$T/dist" && shasum -a 256 gros.bin > SHA256SUMS)
 python3 - "$T/dist" << 'EOF'
 import json, os, sys, hashlib

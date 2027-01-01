@@ -43,6 +43,7 @@ pub mod journal;
 pub mod lend;
 pub mod micro;
 pub mod motion;
+pub mod near;
 pub mod playstation;
 pub mod recording;
 pub mod titles;
@@ -681,6 +682,10 @@ impl Owner {
     pub(crate) fn new(userdata: *mut c_void, release: Option<unsafe extern "C" fn(userdata: *mut c_void)>) -> Arc<Self> {
         Arc::new(Self { userdata, release })
     }
+
+    pub(crate) fn userdata(&self) -> *mut c_void {
+        self.userdata
+    }
 }
 
 impl Drop for Owner {
@@ -1161,6 +1166,15 @@ pub struct KnPlatform {
     /// `on_lend_end` et `KN_STATUS_ENDING` : `{who, minutes, text, come_back}`,
     /// `come_back` le bouton « Revenir », ou nul (ordinateur rendu).
     pub on_idle_end: Option<unsafe extern "C" fn(userdata: *mut c_void, end_json: *const c_char)>,
+    /// La connexion directe hors de chez soi, à chaque changement
+    /// (docs/connexion-directe.md) : `state`, le code de `DirectState` (0
+    /// éteinte, 1 pas autorisée, 2 recherche, 3 en direct, 4 impossible ici,
+    /// 5 pas mieux que le relais, 6 tombée, 7 PyroWave, toujours au relais) ; `text` : la phrase sous
+    /// l'interrupteur. Jamais appelé sur le réseau, ni face à une Station d'avant.
+    pub on_direct: Option<unsafe extern "C" fn(userdata: *mut c_void, state: i32, text: *const c_char)>,
+    /// L'avis bref du changement de chemin (« Connexion directe : l'image
+    /// arrive {n} ms plus tôt. »), une fois par session chacun.
+    pub on_direct_notice: Option<unsafe extern "C" fn(userdata: *mut c_void, text: *const c_char)>,
 }
 
 struct ApplePlatform {
@@ -1230,6 +1244,18 @@ impl Platform for ApplePlatform {
     fn on_route(&self, route: &kybernow_core::relay::RouteInfo) {
         let Some(f) = self.cb.on_route else { return };
         let c = CString::new(serde_json::to_string(route).unwrap_or_default()).unwrap_or_default();
+        unsafe { f(self.cb.userdata, c.as_ptr()) };
+    }
+
+    fn on_direct(&self, state: kybernow_core::direct::DirectState) {
+        let Some(f) = self.cb.on_direct else { return };
+        let c = CString::new(state.text(kybernow_core::i18n::current(), &"{n}")).unwrap_or_default();
+        unsafe { f(self.cb.userdata, state.code(), c.as_ptr()) };
+    }
+
+    fn on_direct_notice(&self, text: &str) {
+        let Some(f) = self.cb.on_direct_notice else { return };
+        let c = CString::new(text.replace('\0', " ")).unwrap_or_default();
         unsafe { f(self.cb.userdata, c.as_ptr()) };
     }
 
@@ -1866,6 +1892,15 @@ pub unsafe extern "C" fn kn_session_set_screens(s: *const KnSession, screens_jso
 pub unsafe extern "C" fn kn_session_set_hdr(s: *const KnSession, hdr: bool) {
     kybernow_core::ffi_guard!({
         with(s, |s| s.set_hdr(hdr));
+    })
+}
+
+/// « Connexion directe » allumée ou éteinte pendant la session : tout de suite,
+/// sans arrêter l'image (docs/connexion-directe.md) ; `on_direct` suit.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_set_direct(s: *const KnSession, on: bool) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.set_direct(on));
     })
 }
 

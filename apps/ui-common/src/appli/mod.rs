@@ -446,6 +446,8 @@ pub struct Ui {
     wake: Wake,
     planned: Option<String>,
     planned_at: f64,
+    suspended: bool,
+    over_since: f64,
     /// Les titres montrés, dans l'ordre, et depuis quand : un appui parti avant n'en ouvre aucun.
     titles_seen: (Vec<String>, f64),
     /// De même pour ce que montre « Tout voir » : l'origine et la recherche changent ce qui est sous le doigt.
@@ -570,6 +572,8 @@ impl Ui {
             wake: Wake::None,
             planned: None,
             planned_at: 0.0,
+            suspended: false,
+            over_since: f64::NEG_INFINITY,
             titles_seen: (Vec::new(), f64::NEG_INFINITY),
             all_seen: (Vec::new(), f64::NEG_INFINITY),
             title: None,
@@ -898,11 +902,10 @@ impl Ui {
         static NONE: std::sync::OnceLock<Machine> = std::sync::OnceLock::new();
         self.world.machines.get(self.at).unwrap_or_else(|| NONE.get_or_init(Machine::default))
     }
-    /// Où est maintenant l'ordinateur que la page montrait à cette place ; parti : nulle part.
-    fn drawn_at(&self, i: usize) -> Option<usize> {
-        let Some((_, l)) = &self.drawn else { return Some(i) };
-        let id = l.get(i)?;
-        self.world.machines.iter().position(|m| m.id == *id)
+    /// Où est cet ordinateur ; parti : nulle part. Une tuile le désigne par son identifiant, jamais par son rang : un autre qui
+    /// s'insère ne prend ni sa place sous le foyer, ni l'appui.
+    pub(super) fn place_of(&self, id: &str) -> Option<usize> {
+        self.world.machines.iter().position(|m| m.id == id)
     }
     fn off(&self) -> bool {
         self.machine().off(self.wake)
@@ -961,8 +964,21 @@ impl Ui {
         self.sound("pass");
     }
 
+    /// La session a fini d'ailleurs et l'on ne sait pas encore pourquoi : l'écran reste comme il est et ne prend rien. Un appui
+    /// parti dans le jeu reprendrait l'ordinateur à celui qui vient de l'avoir.
+    pub fn suspend(&mut self, on: bool) {
+        self.suspended = on;
+    }
+    /// Cet appui est parti avant que l'écran ne change : pendant l'attente, puis une demi-seconde après la fin d'une session.
+    fn stray(&self, e: &Event) -> bool {
+        let press = matches!(e, Event::Down(..) | Event::Second(..) | Event::Choose(_) | Event::Text(_));
+        if self.suspended { return press || matches!(e, Event::Key { .. }) }
+        self.now < self.over_since + parcours::GUARD && (press || matches!(e, Event::Key { key: Key::Enter | Key::Space | Key::Escape | Key::Back, .. }))
+    }
+
     /// La session est finie, ou s'est coupée.
     pub fn session_over(&mut self) {
+        self.over_since = self.now;
         if self.ps.playing { return self.console_over(false) }
         self.board = None;
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
@@ -1387,7 +1403,7 @@ impl Ui {
                 self.sound("notch");
             }
             "pc" => {
-                let Some(i) = value.parse().ok().and_then(|i| self.drawn_at(i)) else { return };
+                let Some(i) = self.place_of(value) else { return };
                 let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
                 self.sound("notch");
                 self.show(i, r);
@@ -1399,6 +1415,8 @@ impl Ui {
             "reprendre" => self.orders.push(Order::TakeBack { machine: self.machine().id.clone() }),
             "rendre" => { self.orders.push(Order::GiveBack { machine: self.machine().id.clone() }); self.want = Some(self.main().into()) }
             // Ce que l'app a ajouté à cet ordinateur.
+            // Éteint, un bouton ne demande rien, qu'il soit le principal ou non.
+            _ if self.machine().commands.iter().any(|c| c.act == name && c.off) => {}
             _ if name == "probleme" || self.machine().commands.iter().chain(self.machine().banner.iter().flat_map(|b| &b.acts)).any(|c| c.act == name) => {
                 self.orders.push(Order::Command { machine: self.machine().id.clone(), act: name.into() });
             }
@@ -1450,9 +1468,10 @@ impl Ui {
             "sfFerme" => ("ferme", ""),
             _ => (name, value),
         };
-        // Une question arrive : un appui déjà parti n'y répond pas oui.
+        // Une question, ou l'avis d'une mise à jour, arrive : un appui déjà parti n'y répond pas oui.
         let since = self.layers.iter().find(|l| l.kind == Kind::Notice && l.closing.is_none()).map_or(f64::NEG_INFINITY, |l| l.since);
-        if act == "oui" && matches!(self.last_notice, Some(Notice::Question { .. })) && self.now < since + parcours::GUARD { return }
+        let asks = act == "oui" && matches!(self.last_notice, Some(Notice::Question { .. })) || matches!(act, "majforce" | "majtout" | "majun");
+        if asks && self.now < since + parcours::GUARD { return }
         self.orders.push(Order::Notice { act: act.into(), value: value.into() });
     }
 
@@ -1480,8 +1499,8 @@ impl Ui {
         }
         if let Some(c) = id.strip_prefix("eo-") { self.display.0 = c.into(); self.sound("notch"); self.focus_layer(id); return }
         if let Some(c) = id.strip_prefix("ep-") { self.display.1 = c == "1"; self.sound("notch"); self.focus_layer(id); return }
-        if let Some(i) = id.strip_prefix("pc").and_then(|i| i.parse().ok()) {
-            let Some(i) = self.drawn_at(i) else { return };
+        if let Some(i) = id.strip_prefix("pc:") {
+            let Some(i) = self.place_of(i) else { return };
             let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
             self.sound("notch");
             self.show(i, r);
@@ -1517,6 +1536,7 @@ impl Ui {
         self.now = now;
         if matches!(e, Event::Down(..) | Event::Finger(..)) { self.remote = false }
         let e = match e { Event::Finger(t, x, y) => match self.finger(t, x, y, win) { Some(e) => e, None => return }, e => e };
+        if self.stray(&e) { return }
         if self.case.is_some() && self.top() != Some(Kind::Notice) {
             self.case_event(e, win);
             return;

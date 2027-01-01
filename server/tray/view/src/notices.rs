@@ -61,6 +61,15 @@ pub(crate) fn notices(f: &Facts) -> Vec<Value> {
                 "text": f.s("station.slotStartText", &[]),
             }));
         }
+        // Un appareil s'est proposé lui-même : qui est devant l'ordinateur doit le savoir.
+        if let Some(on) = crate::pages::extra_displays(f).find(|a| a["state"] == "open" && a["here"] == false) {
+            out.push(json!({
+                "id": id("display", &on["id"]), "open": open("display"),
+                "title": crate::pages::is_display(f, on),
+                "text": f.s("station.display.notice", &[]),
+                "buttons": [{ "text": f.s("station.display.remove", &[]), "cmd": { "cmd": "displayStop", "id": on["id"] } }],
+            }));
+        }
         // La dernière vidéo, tant qu'elle est toute fraîche.
         let last = &f.state["recording"]["last"];
         if let Some(at) = last["ended_at"].as_i64().filter(|at| f.now - at < 300) {

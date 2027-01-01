@@ -69,8 +69,9 @@ final class MetalSurface: NSView {
         screenObservers.forEach(NotificationCenter.default.removeObserver)
         screenObservers = []
         if let window {
-            for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
-                screenObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in self?.updateFollowed() })
+            // Dès le début du passage, et jusqu'à sa fin en sortant.
+            for name in [NSWindow.willEnterFullScreenNotification, NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+                screenObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in self?.updateFollowed(entering: name == NSWindow.willEnterFullScreenNotification) })
             }
             screenObservers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main) { [weak self] _ in
                 self?.updateScreenHDR()
@@ -90,9 +91,9 @@ final class MetalSurface: NSView {
 
     /// L'écran suit-il nos images ? En plein écran seulement, sur un écran à cadence variable (les deux
     /// conditions d'Apple). Dit au rendu, et au journal.
-    private func updateFollowed() {
+    private func updateFollowed(entering: Bool = false) {
         guard let renderer else { return }
-        let screen = window?.screen, full = window?.styleMask.contains(.fullScreen) == true
+        let screen = window?.screen, full = entering || window?.styleMask.contains(.fullScreen) == true
         let variable = screen.map { $0.maximumRefreshInterval - $0.minimumRefreshInterval > 0.0005 } ?? false
         renderer.followed = full && variable
         let now = "synchronisation \(renderer.syncs ? "allumée" : "éteinte")\(renderer.syncs && !renderer.vsync ? ", malgré le réglage" : ""), écran \(variable ? "variable" : "fixe"), \(full ? "plein écran" : "fenêtre")"

@@ -80,7 +80,7 @@ struct TouchJourney: View {
                 }
             }, actions: [go(t("address.continue"), enabled: !model.address.isEmpty && !model.busy) { model.openAddress() }])
         case .check:
-            sheet(p, t("checkComputer.isThisReally", ["n": model.name]), t("checkComputer.lookAtAdminOnThe"), room: phone ? .small : .full, body: { TouchCompare(seen: model.seen, phone: phone) },
+            sheet(p, t("checkComputer.isThisReally", ["n": model.name]), t("checkComputer.lookAtAdminOnThe"), room: phone ? .small : .full, body: { TouchCompare(seen: model.seen, phone: phone, lying: layout.form == .lying) },
                   actions: [go(t("checkComputer.theyMatch"), enabled: model.seen != nil) { model.same() }, go(t("checkComputer.theyreDifferent"), primary: false) { model.different() }],
                   foot: { JourneyFoot(text: t("checkComputer.adminCallsThemTheFingerprint"), layout: layout) })
         case .wrong:
@@ -180,31 +180,54 @@ struct JourneyFoot: View {
 private struct TouchCompare: View {
     let seen: String?
     let phone: Bool
+    let lying: Bool
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        let sides = phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18 * u)) : AnyLayout(HStackLayout(alignment: .top, spacing: 28 * u))
-        sides {
-            VStack(alignment: .leading, spacing: 10 * u) {
-                KNText(t("checkComputer.onThisDevice"), .body(15), color: kn.muted)
-                FingerprintGroups(fingerprint: seen, size: phone ? 20 : 26)
-                KNText(PairText.compare, .body(15), color: kn.muted).padding(.bottom, -14 * u)
-            }
-            let there = phone ? AnyLayout(HStackLayout(alignment: .center, spacing: 14 * u)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10 * u))
-            there {
-                KNText(t("checkComputer.inAdmin"), .body(15), color: kn.muted).fixedSize()
-                VStack(alignment: .leading, spacing: 10 * u) {
-                    kn.line.frame(height: 1).padding(.horizontal, -10 * u).padding(.top, 15 * u)
-                    HStack(spacing: 7 * u) { ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 2.5 * u).fill(i == 1 ? kn.accent : kn.lineStrong).frame(width: 34 * u, height: 5 * u) } }
-                    // Jamais l'empreinte reçue : les deux côtés seraient toujours identiques.
-                    FingerprintGroups(fingerprint: nil, size: 13, mini: true)
+        if lying {
+            // Pas la place des deux : l'aperçu d'Admin s'en va.
+            mine(0)
+        } else if phone {
+            VStack(alignment: .leading, spacing: 18 * u) {
+                mine(-14)
+                // En très grand texte, l'un sous l'autre.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 14 * u) { admin }
+                    VStack(alignment: .leading, spacing: 10 * u) { admin }
                 }
-                .padding(.horizontal, 10 * u).padding(.bottom, 10 * u)
-                .frame(maxWidth: phone ? .infinity : 226 * u, alignment: .leading)
-                .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(kn.band).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
+                .accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
+        } else {
+            HStack(alignment: .top, spacing: 28 * u) {
+                mine(-14).fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 10 * u) { admin }.accessibilityHidden(true)
+            }
+            // Comme sur la maquette, l'aperçu dépasse un peu la colonne, sans l'élargir.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    /// `under` : ce que sa dernière ligne prend à la suite.
+    private func mine(_ under: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10 * u) {
+            KNText(t("checkComputer.onThisDevice"), .body(15), color: kn.muted)
+            FingerprintGroups(fingerprint: seen, size: phone ? 20 : 24)
+            KNText(PairText.compare, .body(15), color: kn.muted).padding(.bottom, under * u)
+        }
+    }
+
+    /// Le même endroit dans Admin, en petit.
+    @ViewBuilder private var admin: some View {
+        KNText(t("checkComputer.inAdmin"), .body(15), color: kn.muted).fixedSize()
+        VStack(alignment: .leading, spacing: 10 * u) {
+            kn.line.frame(height: 1).padding(.horizontal, -10 * u).padding(.top, 15 * u)
+            HStack(spacing: 7 * u) { ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 2.5 * u).fill(i == 1 ? kn.accent : kn.lineStrong).frame(width: 34 * u, height: 5 * u) } }
+            // Jamais l'empreinte reçue : les deux côtés seraient toujours identiques.
+            FingerprintGroups(fingerprint: nil, size: 13, mini: true).fixedSize(horizontal: !phone, vertical: false)
+        }
+        .padding(.horizontal, 10 * u).padding(.bottom, 10 * u)
+        .frame(width: phone ? nil : 226 * u, alignment: .leading).frame(maxWidth: phone ? .infinity : nil, alignment: .leading)
+        .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(kn.band).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
     }
 }
 
@@ -328,7 +351,7 @@ private struct TouchScan: View {
         Journey(layout: layout, stage: stage, room: .alone, centered: !layout.isPhone, back: { model.back() }) {
             JourneyTitle(t("scan.scanTheQrCode"), layout)
             JourneyLead(text: t("scan.onTheComputerOpenAdmin"), layout: layout, color: kn.textSecond)
-            TouchFinder(camera: camera, wrong: model.error, size: layout.isPhone ? CGSize(width: 346, height: 372) : layout.form == .lying ? CGSize(width: 300, height: 190) : CGSize(width: 340, height: 340))
+            TouchFinder(camera: camera, wrong: model.error, size: layout.isPhone ? CGSize(width: 346, height: layout.large ? 0.34 * layout.size.height / u : 372) : layout.form == .lying ? CGSize(width: 300, height: 190) : CGSize(width: 340, height: 340))
                 .padding(.top, (layout.isPhone ? 18 : layout.form == .lying ? 10 : 24) * u)
         } actions: {
             JourneyButton(action: HomeAction(id: "address", title: t("add.enterAnAddress"), kind: .plain) { model.enterAddress() }, layout: layout)
@@ -367,7 +390,7 @@ private struct TouchFinder: View {
                 KNText(wrong ?? t("scan.placeTheQrCodeIn"), .body(15), color: KN.color(0xE3EDF0), align: .center).padding(.horizontal, 16 * u).padding(.bottom, 20 * u).frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
-        .frame(width: size.width * u, height: size.height * u)
+        .frame(maxWidth: size.width * u).frame(height: size.height * u)
         .clipShape(RoundedRectangle(cornerRadius: 22 * u, style: .circular))
         .frame(maxWidth: .infinity)
         .environment(\.colorScheme, .dark)
@@ -417,7 +440,7 @@ private struct TouchJoin: View {
             VStack(alignment: .leading, spacing: 20 * u) {
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(t("join.sixDigitCode"), .custom(14.5, weight: 600)).padding(.bottom, 8 * u).accessibilityHidden(true)
-                    CodeEntry(code: $share.code, wrong: said != nil, size: phone ? 29 : 32) { model.sendJoin() }.disabled(share.busy)
+                    CodeEntry(code: $share.code, wrong: said != nil, size: phone ? min(29, (layout.journey(small: true).width / u - 40) / 8.82) : 32) { model.sendJoin() }.disabled(share.busy)
                     HStack(spacing: 8 * u) {
                         if share.looking { KNDot(state: .waiting, text: 15 * u); KNText(t("join.lookingForTheShare"), .body(15)) } else if let said { KNText(said, .custom(15, weight: 550), color: kn.bad) }
                     }
@@ -522,15 +545,17 @@ struct TouchWelcome: View {
     private var lying: Bool { layout.form == .lying }
 
     var body: some View {
-        let page = welcome.page
+        let page = welcome.page, skip = t(page == .computer ? "common.later" : "welcome.skip")
         ZStack(alignment: .topLeading) {
             KNPage(id: page, back: false) { p in content(p) }
-            KNLogo(size: phone ? 20 : lying ? 19 : 25)
+            // Le nom rapetisse avant de toucher « Passer ».
+            ViewThatFits(in: .horizontal) { KNLogo(size: phone ? 20 : lying ? 19 : 25); KNLogo(size: 16); KNLogo(size: 12) }
+                .frame(maxWidth: phone ? layout.width - (44 + 26) * u - KNText.width(skip, .custom(15, weight: 550)) * u : nil, alignment: .leading)
                 .padding(.leading, phone ? (layout.size.width - layout.width) / 2 + 22 * u : layout.point(lying ? 52 : 40, 0).x)
                 .padding(.top, layout.point(0, phone ? 60 : lying ? 24 : layout.form == .tabletUp ? 66 : 36).y)
-            KNButton(t(page == .computer ? "common.later" : "welcome.skip"), kind: .bare) { welcome.finish() }.keyboardShortcut(.cancelAction).fixedSize()
+            KNButton(skip, kind: .bare) { welcome.finish() }.keyboardShortcut(.cancelAction).fixedSize()
                 .padding(.trailing, phone ? (layout.size.width - layout.width) / 2 + 8 * u : max(layout.insets.trailing, 0) + 12 * u)
-                .padding(.top, layout.point(0, phone ? 48 : lying ? 10 : layout.form == .tabletUp ? 56 : 24).y)
+                .padding(.top, max(0, layout.point(0, phone ? 48 : lying ? 10 : layout.form == .tabletUp ? 56 : 24).y))
                 .frame(maxWidth: .infinity, alignment: .trailing)
             HStack(spacing: 8 * u) { ForEach(1...3, id: \.self) { i in RoundedRectangle(cornerRadius: 2 * u).fill(i <= page.rawValue ? kn.text : kn.lineStrong).frame(width: (phone ? 30 : lying ? 24 : 44) * u, height: 4 * u) } }
                 .padding(.bottom, phone ? 24 * u : max((lying ? 12 : 26) * u, layout.insets.bottom))
@@ -568,10 +593,12 @@ struct TouchWelcome: View {
                     let news = found.newcomers(app.store)
                     if news.isEmpty { JourneyWait(t("add.searchingThisNetwork")).padding(.bottom, -8 * u) }
                     ForEach(news) { n in FoundRow(name: n.name, detail: t("welcomeScreen3.onThisNetwork"), low: phone) { gate.run { app.add(link: n.candidate) } } }
-                    let rows = lying ? AnyLayout(HStackLayout(spacing: 8 * u)) : AnyLayout(VStackLayout(spacing: 8 * u))
+                    // Couché et étroit, l'un sous l'autre : côte à côte, un mot par ligne.
+                    let beside = lying && layout.size.width > 700 * u
+                    let rows = beside ? AnyLayout(HStackLayout(spacing: 8 * u)) : AnyLayout(VStackLayout(spacing: 8 * u))
                     rows {
-                        OptionRow(icon: .code, paired: lying, title: t("welcomeScreen3.didAFriendGiveYou"), text: t("welcomeScreen3.enterItToOpenTheir"), low: phone) { gate.run { app.join() } }
-                        OptionRow(icon: .telecharger, paired: lying, title: t("welcomeScreen3.stationNotInstalledYet"), text: t("welcomeScreen3.wwwKybernowAppEnDownload"), low: phone, trailing: .biais) { gate.run { welcome.openStationDownload() } }
+                        OptionRow(icon: .code, paired: beside, title: t("welcomeScreen3.didAFriendGiveYou"), text: t("welcomeScreen3.enterItToOpenTheir"), low: phone) { gate.run { app.join() } }
+                        OptionRow(icon: .telecharger, paired: beside, title: t("welcomeScreen3.stationNotInstalledYet"), text: t("welcomeScreen3.wwwKybernowAppEnDownload"), low: phone, trailing: .biais) { gate.run { welcome.openStationDownload() } }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
