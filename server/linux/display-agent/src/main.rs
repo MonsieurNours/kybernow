@@ -171,6 +171,14 @@ fn serial_of(node: u32) -> String {
     })
 }
 
+/// La source PipeWire de Kyber. KWin n'a que trois tampons d'office :
+/// `resend-last` en garde un, l'encodeur un autre, et KWin saute une image dès
+/// qu'il n'en a plus. Un quatrième lui est donc demandé, à lui seul.
+fn pipewire_source(serial: &str, kwin: bool) -> String {
+    let more = if kwin { " min-buffers=4" } else { "" };
+    format!("pipewiresrc target-object={serial} do-timestamp=true keepalive-time=1000 resend-last=true{more}")
+}
+
 struct Virtual {
     cast: Cast,
     width: u32,
@@ -900,7 +908,7 @@ impl Agent {
             // sinon le flux PipeWire du compositeur.
             let source = match &cast.key {
                 CastKey::Wlr { name, .. } => format!("wayland:{name}"),
-                _ => format!("pipewiresrc target-object={} do-timestamp=true keepalive-time=1000 resend-last=true", cast.serial),
+                key => pipewire_source(&cast.serial, matches!(key, CastKey::Kde(_))),
             };
             out.push_str(&format!(
                 "\n[[video_sources]]\nid = {id}\nname = \"{name}\"\nsource = \"{source}\"\nwidth = {w}\nheight = {h}\nframerate = \"{framerate}\"\nformat = \"BGRx\"\nx = {}\ny = {}\n",
@@ -1101,6 +1109,16 @@ mod layout_tries_tests {
         let g = sh.generation;
         sh.set_pending(None);
         assert_ne!(sh.generation, g);
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    #[test]
+    fn un_tampon_de_plus_sous_kwin_seulement() {
+        let (gnome, kde) = (super::pipewire_source("42", false), super::pipewire_source("42", true));
+        assert_eq!(gnome, "pipewiresrc target-object=42 do-timestamp=true keepalive-time=1000 resend-last=true");
+        assert_eq!(kde, format!("{gnome} min-buffers=4"));
     }
 }
 

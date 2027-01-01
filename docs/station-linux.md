@@ -16,7 +16,7 @@ Un ordinateur sous Linux devient une Station comme un PC Windows ou un Mac : mê
 | Distributions | Ubuntu 24.04, Debian 13, Fedora 42 et plus récentes. Systèmes immuables (Bazzite, SteamOS) dans un second temps |
 | Paquets | Un `.deb` et un `.rpm` tirés du même assemblage, avec la règle udev et les mises à jour signées. Pas de Flatpak (uinput, services et capture sans bac à sable n'y passent pas) |
 | Architectures | x86_64 et arm64 |
-| Cartes et encodeurs | NVENC (NVIDIA), VA-API (AMD, Intel), x264 en secours, choisis selon la carte à l'installation ; images sans copie vers l'encodeur (DMA-BUF) ; PyroWave en Vulkan |
+| Cartes et encodeurs | NVENC (NVIDIA), VA-API (AMD, Intel), x264 en secours, choisis selon la carte à l'installation ; en VA-API sous GNOME et KDE, images sans passer par la mémoire quand le bureau et la carte s'y prêtent (DMA-BUF linéaire, correctif Linux 0105), par la mémoire sinon ; PyroWave en Vulkan |
 | Entrées | uinput (X11 et Wayland), pas libei ; manettes Xbox par uinput, DualSense par uhid |
 | Verrouillage | Comme sur Mac : l'écran verrouillé de la session est diffusé ; après un redémarrage, il faut que la session s'ouvre toute seule (ouverture automatique) |
 | Services | Kyber, Admin et l'icône en services systemd de l'utilisateur, dans sa session graphique ; un service root à part pour appliquer les mises à jour |
@@ -217,6 +217,7 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 | `0014-kynput-molette-linux` | Molette en haute définition et en crans classiques, comme le noyau : sans elle, rien ne défile avec libinput 1.30 et après (Fedora 45) ; pavé tactile sans à-coups |
 | `0015-kynput-ordre-des-entrees` | Clavier, souris et stylet dans une seule file ; sous Wayland, touches et clics par le même appareil : un clic ne passe plus devant sa position ni devant Ctrl |
 | `0016-kynput-dualsense-linux` | DualSense entière : capteurs, pavé tactile, batterie ; gâchettes adaptatives et lumière renvoyées ([dualsense.md](dualsense.md)) |
+| `0105-kymedia-dmabuf-vaapi-linux` | Capture PipeWire et VA-API : DMA-BUF linéaire demandé d'abord, mémoire ensuite ; `hwmap` ou `hwupload` selon la première image ; longueur de ligne lue dans le tampon ; retour à la mémoire si la carte refuse, avant toute image ; HEVC au niveau le plus rapide sur Intel (`compression_level`). `[kyavserver] dmabuf = false` le coupe. L'agent demande un quatrième tampon à KWin |
 
 ## Compiler
 
