@@ -18,6 +18,8 @@ final class NearDesk: ObservableObject {
     private let store: HostStore
     /// L'écran de cet appareil, en pixels ; nul : il ne peut pas en devenir un.
     var screen: () -> SessionEngine.Mode? = { nil }
+    /// Un appui déjà parti ne répond pas à une demande qui arrive (docs/link-ui.md).
+    private let gate = ListGate()
     /// Aucune session : l'appareil peut recevoir.
     var free: () -> Bool = { true }
     var watchers: Set<AnyCancellable> = []
@@ -40,6 +42,7 @@ final class NearDesk: ObservableObject {
     /// se relit toutes les quelques secondes, seuls les vrais changements comptent.
     func begin(_ changes: [AnyPublisher<Void, Never>]) {
         center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        center.$request.sink { [gate] r in gate.show([r?.id ?? ""]) }.store(in: &watchers)
         // Une demande frappe, comme celles d'un partage ou d'un prêt (docs/sons.md).
         center.$request.compactMap { $0?.id }.removeDuplicates().sink { UISounds.shared.play(.knock, id: "near." + $0) }.store(in: &watchers)
         Publishers.MergeMany(changes + [store.objectWillChange.map { _ in () }.eraseToAnyPublisher()])
@@ -48,6 +51,9 @@ final class NearDesk: ObservableObject {
             .store(in: &watchers)
         refresh()
     }
+
+    /// La réponse de la personne à la demande montrée.
+    func answer(_ a: NearCenter.Answer) { gate.run { center.answer(a) } }
 
     func leave(_ on: Bool) {
         away = on

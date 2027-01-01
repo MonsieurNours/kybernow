@@ -205,15 +205,13 @@ struct TouchBoard: View {
         let n = idle.notice, rec = session.recordingActive ? session.recording : nil
         return KNSurface(shown: true, space: Self.space, radius: 10, chamfer: SessionDialog.chamfer) {
             SessionDialog(title: n.title, text: n.text, extra: AnyView(IdleCount(ends: idle.ends, recording: rec?.active == true ? { rec?.clock(at: $0) ?? "" } : nil)), keys: false,
-                          actions: session.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary) { gate.run(a.run) } })
+                          actions: session.idleActions(stay: n.stay, held: idle.ends == nil).map { a in NoticeAction(a.id, a.title, primary: a.primary, run: a.run) })
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.idleRect = $0 }
         .id(n.id)
         .padding(12)
         .frame(width: size.width, height: size.height)
         .onAppear {
-            // L'avis arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
-            gate.show(["\(n.id)"])
             session.idleDisplayed(n.id)
         }
     }
@@ -225,13 +223,16 @@ struct TouchBoard: View {
             SessionCut()
             KNSurface(shown: true, space: Self.space, radius: 10, chamfer: SessionDialog.chamfer) {
                 SessionDialog(title: t("connectionLost.theConnectionDropped"), text: session.near == nil ? t("connectionLost.yourComputerKeepsRunningThe") : NearText.lost(session.host.name), status: t("connectionLost.reconnecting"), actions: [
-                    NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { session.end() },
-                    NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { session.connectAgain() },
+                    NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { gate.run { session.end() } },
+                    NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { gate.run { session.connectAgain() } },
                 ].filter { $0.id != "again" || !session.isVisitor })
             }
             .environment(\.knDeckLayer, 2)
             .padding(12)
         }
+        // Elle tombe pendant qu'on joue : ses boutons attendent une demi-seconde, à chaque coupure.
+        .onAppear { gate.show(["dropped"]) }
+        .onDisappear { gate.show([]) }
         .frame(width: size.width, height: size.height)
     }
 
@@ -334,7 +335,7 @@ extension SessionController {
     /// `yes` nil : on a compris, le créneau suit son cours.
     func answerLend(_ q: LendRequest, _ yes: Bool?) {
         lendSeen.insert(q.id)
-        if let yes { Task { await lend.answer(q, accept: yes) } }
+        if let yes { answerLoan(q, yes) }
     }
 
     /// À l'arrivée : où est le menu, les trois premières fois ; avec un clavier

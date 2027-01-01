@@ -44,8 +44,8 @@ struct NearSheets: View {
         // Pendant une session, la demande s'y montre en avis.
         let now = app.inSession ? nil : near.center.request
         ZStack {
-            Sheet(shown: now != nil, layout: layout, gap: 0, card: true, close: { near.center.answer(.no) }) {
-                if let r = now ?? last { KNNearRequest(request: r, stacked: layout.isPhone) { near.center.answer($0) } }
+            Sheet(shown: now != nil, layout: layout, gap: 0, card: true, close: { near.answer(.no) }) {
+                if let r = now ?? last { KNNearRequest(request: r, stacked: layout.isPhone) { near.answer($0) } }
             }
             Sheet(shown: near.offering, layout: layout, gap: 0, card: true, close: { near.offering = false }) {
                 KNUseAsDisplay(computers: near.computers.map { .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal) },

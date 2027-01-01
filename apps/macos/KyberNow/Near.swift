@@ -58,8 +58,8 @@ struct NearDialogs: View {
     var body: some View {
         // Pendant une session, la demande s'y montre en avis (SessionNear.swift).
         let now = app.sessions.isEmpty ? near.center.request : nil
-        KNDialog(shown: now != nil, cancel: { near.center.answer(.no) }) {
-            if let r = now ?? last { KNNearRequest(request: r) { near.center.answer($0) } }
+        KNDialog(shown: now != nil, cancel: { near.answer(.no) }) {
+            if let r = now ?? last { KNNearRequest(request: r) { near.answer($0) } }
         }
         .onChange(of: now, initial: true) { _, r in if let r { last = r } }
         KNDialog(shown: near.offering, cancel: { near.offering = false }) {

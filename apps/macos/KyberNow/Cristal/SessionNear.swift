@@ -139,7 +139,7 @@ extension SessionController {
     /// Un autre appareil demande quelque chose à l'ordinateur de cette session.
     var nearNotice: NoticeFacts? {
         guard !isVisitor, let r = desk?.center.request, r.computerID == computerID else { return nil }
-        return NearNotice.asks(r) { [weak self] yes in self?.desk?.center.answer(yes ? .once : .no) }
+        return NearNotice.asks(r) { [weak self] yes in self?.desk?.answer(yes ? .once : .no) }
     }
 
     /// L'écran en plus de cette session, ou la demande en cours.
