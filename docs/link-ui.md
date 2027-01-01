@@ -1427,7 +1427,7 @@ Règle, échange et état des apps : [sessions-inactives.md](sessions-inactives.
 | Carte de fin | « Session fermée après 30 minutes sans activité. » ; « Vous avez quitté le partage après 30 minutes sans activité. » ; « L'ordinateur a été rendu à {hôte} après 30 minutes sans activité. » | “Session closed after 30 minutes without activity.”; “You left the share after 30 minutes without activity.”; “The computer went back to {host} after 30 minutes without activity.” |
 | Bouton de la carte | « Revenir » ; emprunteur : « Fermer » ; invité du client web : « Rejoindre » | “Come back”; borrower: “Close”; web client guest: “Join” |
 
-- L'avis s'enlève à la première vraie action, qui va aussi à l'ordinateur ; « Rester » a le focus sur une télé.
+- L'avis répond tout de suite, sans la demi-seconde des autres pages : il ne vient que si personne ne joue. Il s'enlève à la première vraie action, qui va aussi à l'ordinateur ; « Rester » a le focus sur une télé.
 - Un lecteur d'écran lit l'avis une fois, pas le décompte.
 - La fin n'est pas une erreur : pas de rouge, pas de « Se reconnecter ».
 

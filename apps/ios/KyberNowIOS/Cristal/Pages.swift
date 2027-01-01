@@ -146,11 +146,12 @@ struct JourneyLead: View {
 struct JourneyButton: View {
     let action: HomeAction
     let layout: TouchLayout
+    @Environment(\.listGate) private var gate
     @Environment(\.knUnit) private var u
     var body: some View {
         let phone = layout.isPhone, lying = layout.form == .lying
         KNButton(action.title, icon: action.icon, kind: action.kind == .primary ? .primary : action.kind == .bare ? .bare : .outline, size: lying || action.kind == .bare ? .regular : .large,
-                 padding: phone ? 14 : lying ? 16 : nil, height: phone ? (action.kind == .bare ? 46 : 52) : lying ? 44 : nil, wide: phone, action: action.run)
+                 padding: phone ? 14 : lying ? 16 : nil, height: phone ? (action.kind == .bare ? 46 : 52) : lying ? 44 : nil, wide: phone) { gate.run(action.run) }
             .fixedSize(horizontal: !phone, vertical: true)
             .disabled(!action.enabled)
             .modifier(DefaultKey(on: action.kind == .primary))
@@ -252,6 +253,7 @@ struct TouchProblem: View {
     let stage: StageDirector
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @State private var gate = ListGate()
 
     var body: some View {
         Journey(layout: layout, stage: stage) {
@@ -270,6 +272,9 @@ struct TouchProblem: View {
         } foot: {
             if problem.journal { JournalLink(size: layout.isPhone ? 14.5 : 15.5).padding(.top, (layout.isPhone ? 10 : 18) * u).frame(maxWidth: layout.isPhone ? .infinity : nil) }
         }
+        // Elle arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
+        .environment(\.listGate, gate)
+        .onChange(of: problem.title, initial: true) { _, t in gate.show([t]) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }
