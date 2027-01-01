@@ -3092,7 +3092,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             {
                 p.combo().button(slot as u32, b, false);
             }
-            if let Some(n) = pads.nav(slot, is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down) {
                 app.by_pad = true;
                 actions.extend(nav(app, wins, n));
                 app.by_pad = false;
