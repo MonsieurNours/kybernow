@@ -393,7 +393,6 @@ impl Board {
         if old.link == Link::Lost && s.link != Link::Lost {
             if let Some(t) = self.lost.take().filter(|_| matches!(old.question, Some(Modal::Lost(_)))) {
                 let n = s.outage.unwrap_or(((self.now - t) / 1000.0).round().max(1.0) as u32);
-                self.sound("pass");
                 self.say("ok", txv("session.connectionLost.youreBackAfterAS", &[("n", &n.to_string())]));
             }
         } else if s.link == Link::Weak && old.link == Link::Ok {
@@ -621,7 +620,7 @@ impl Board {
         // « Vous êtes toujours là ? » répond tout de suite.
         self.fresh = if matches!(m, Modal::Lost(_) | Modal::Elsewhere | Modal::ConsoleStopped) { self.now + GATE } else { f64::NEG_INFINITY };
         self.view.modal = Some((m, Move { since: self.now, closing: false }));
-        self.want = Some((".ks-modal .ks-bt.pr\n.ks-modal .ks-x".into(), true));
+        self.want = Some((".ks-modal .ks-bt.pr\n.ks-modal .ks-x\n.ks-modal .ks-bt".into(), true));
     }
     fn shortcuts(&mut self, from: Option<String>) {
         self.hush();
@@ -842,9 +841,9 @@ impl Board {
             "texte" => { self.close(); self.send(Command::TypeText) }
             "raccourcis" => self.shortcuts(from),
             // Partager
-            "codePartage" => { self.sound("lamp"); self.send(Command::ShareCode) }
+            "codePartage" => self.send(Command::ShareCode),
             "lien" => { self.send(if self.view.tab == Tab::Lend { Command::CopyLend } else { Command::CopyShare }); self.toast(plain("ok", tx("session.share.linkCopied").into()), 2000.0) }
-            "accepte" | "refuse" => { self.hush(); if name == "accepte" { self.sound("key") } self.send(Command::Admit(name == "accepte")) }
+            "accepte" | "refuse" => { self.hush(); self.send(Command::Admit(name == "accepte")) }
             "droit" => if let Some((g, k)) = value.split_once(':') && let Ok(guest) = g.parse::<usize>() && let Some(g) = self.session.share.guests.get(guest) {
                 let (pad, keyboard) = if k == "m" { (!g.pad, g.keyboard) } else { (g.pad, !g.keyboard) };
                 self.sound("notch");
@@ -852,20 +851,20 @@ impl Board {
             },
             "retire" => self.send(Command::Remove(index)),
             "arrete" => { self.send(Command::StopShare); self.say("partage", tx("session.share.sharingStopped").into()) }
-            "codePret" => { self.sound("lamp"); self.send(Command::LendCode { duration: self.view.duration, own_steam: self.view.steam == 1 }) }
+            "codePret" => { self.send(Command::LendCode { duration: self.view.duration, own_steam: self.view.steam == 1 }) }
             "annulePret" => self.send(Command::CancelLend),
             "enreg" if self.session.share.record_refused.is_some() => { let w = self.session.share.record_refused.clone().unwrap_or_default(); self.say("aide", w) }
             "enreg" => if self.session.image.codec.records() { self.send(Command::Record(true)); self.toast(Toast { tone: Tone::Recording, ..plain("rond", tx("session.recording.recordingStartedOnTheComputer").into()) }, TOAST) } else { self.unrecordable() },
             "stopEnreg" => { self.send(Command::Record(false)); self.say("ok", tx("session.recording.recordingSavedFindItIn").into()) }
             // Ordinateur
-            "demandeEcran" => { self.sound("knock"); self.turn(false); self.send(Command::AddDisplay(value.into())); self.want = Some((PAGE.into(), true)) }
+            "demandeEcran" => { self.turn(false); self.send(Command::AddDisplay(value.into())); self.want = Some((PAGE.into(), true)) }
             "annuleEcran" => { self.turn(true); self.send(Command::CancelDisplay); self.want = Some((PAGE.into(), true)) }
             "retireEcran" => {
                 let n = self.session.computer.added.as_ref().map(|a| a.0.name.clone()).unwrap_or_default();
                 self.send(Command::RemoveDisplay);
                 self.say("ordi", txv("session.displays.isNoLongerADisplay", &[("n", &n)]));
             }
-            "envoie" => { self.sound("knock"); self.turn(false); self.send(Command::Continue { device: value.into(), window: self.view.one_window.then_some(self.view.window) }); self.want = Some((PAGE.into(), true)) }
+            "envoie" => { self.turn(false); self.send(Command::Continue { device: value.into(), window: self.view.one_window.then_some(self.view.window) }); self.want = Some((PAGE.into(), true)) }
             "annuleEnvoi" => { self.turn(true); self.send(Command::CancelContinue); self.want = Some((PAGE.into(), true)) }
             "reprendFen" => {
                 let w = self.session.computer.elsewhere.as_ref().map(|e| e.0.clone()).unwrap_or_default();
@@ -886,14 +885,15 @@ impl Board {
                 let s = &self.session;
                 if s.friend() || s.recording.is_some() && s.host() || !s.share.guests.is_empty() { self.panel(Pan::Leave, true, None) } else { self.act("part", "", None) }
             }
-            "part" => { self.close(); self.unask(); self.sound("back"); self.send(Command::Leave { give_back: value == "rend" }) }
+            // Une question qui vient d'arriver : l'appui était pour le jeu.
+            "part" | "reessayer" | "main" | "accueil" if self.view.modal.is_some() && self.now < self.fresh => {}
+            "part" => { self.close(); self.unask(); self.send(Command::Leave { give_back: value == "rend" }) }
             // Questions et avis
             "alleger" => { self.hush(); self.send(Command::Lighten); self.later(1300.0, Later::Say("ok", tx("session.weakNetwork.pictureAt19201080And").into())) }
             "pourquoi" => { self.hush(); self.panel(Pan::Stats, true, None) }
             "voir" => { self.hush(); self.panel(Pan::Image, true, None) }
             "garderTaille" | "adapter" if value.is_empty() && self.now < self.gate => {}
             "garderTaille" | "adapter" => { self.hush(); self.send(Command::MatchWindow(name == "adapter")) }
-            "reessayer" | "main" | "accueil" if self.view.modal.is_some() && self.now < self.fresh => {}
             "reessayer" => self.send(Command::Retry),
             "main" => { self.unask(); self.send(Command::TakeOver); self.toast(plain("relance", tx("session.connectionLost.reconnecting").into()), 900.0) }
             "accueil" => { self.unask(); self.send(Command::Home) }

@@ -185,6 +185,7 @@ fn sound(app: &App, s: &SessionUi) -> Sound {
         camera_refused: None,
         cameras: s.cameras.iter().map(|c| c.1.clone()).collect(),
         camera_at: s.camera_current.as_ref().and_then(|c| s.cameras.iter().position(|x| x.0 == *c)).unwrap_or(0),
+        ..Sound::default()
     }
 }
 
@@ -196,7 +197,7 @@ fn controls(app: &App, s: &SessionUi) -> Controls {
         no_pen: !s.pen_shown,
         immersive: at(&IMMERSIVE, app.immersive_of(s.id)),
         clipboard: app.clipboard_shared(s),
-        pads: app.pads.iter().map(|p| Pad { name: p.name.clone(), seen: 0, xbox: Kind::of(&p.name, 0) == Kind::Xbox }).collect(),
+        pads: app.pads.iter().map(|p| Pad { name: p.name.clone(), seen: kybernow_ui::pad_view::at(s.pads_seen), xbox: Kind::of(&p.name, 0) == Kind::Xbox && kybernow_ui::pad_view::as_xbox(&s.pads_report, p.slot as u32).unwrap_or(s.pads_seen != "dualsense"), features: kybernow_ui::pad_view::features(&s.pads_report, p.slot as u32) }).collect(),
         pads_refused: app.live.get(&s.host).is_some_and(|l| l.pads_unavailable),
         rumble: !s.no_rumble,
         // Aucune télécommande n'arrive à cette app autrement qu'en flèches.
@@ -206,6 +207,7 @@ fn controls(app: &App, s: &SessionUi) -> Controls {
         pad_mouse_here: true,
         mac: app.session_mac(s),
         ctrl_command: h.is_none_or(|h| h.settings.ctrl_command.unwrap_or(true)),
+        ..Controls::default()
     }
 }
 
@@ -786,6 +788,13 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         }
         C::Clipboard(on) => if set!(|h| h.clipboard = on) { vec![Action::Clipboard(id, on), Action::Save] } else { Vec::new() },
         C::CtrlCommand(on) => if set!(|h| h.ctrl_command = Some(on)) { vec![Action::ControlAsCommand(host, on), Action::Save] } else { Vec::new() },
+        // Le choix vaut pour l'ordinateur : toutes ses manettes, gardé sauf pour un invité ou un ami.
+        C::PadSeen { seen, .. } => {
+            let k = kybernow_ui::pad_view::of(seen);
+            set!(|h| h.see_pads(k));
+            session!(|s| s.pads_seen = k);
+            vec![Action::Save]
+        }
         C::Rumble(on) => {
             session!(|s| s.no_rumble = !on);
             Vec::new()
@@ -877,7 +886,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             vec![Action::Save, Action::Ps(crate::ps::PsAction::Changed { host_id })]
         }
         // Leur moteur n'est pas encore là : rien ne les propose (`vues::dispo`).
-        C::Upscale(_) | C::Sharpness(_) | C::PadSeen { .. } | C::RemoteMouse(_) | C::AddDisplay(_) | C::CancelDisplay | C::RemoveDisplay | C::DisplayLeft(_) | C::Continue { .. } | C::CancelContinue | C::BringBack | C::Direct(_) => Vec::new(),
+        C::Upscale(_) | C::Sharpness(_) | C::RemoteMouse(_) | C::AddDisplay(_) | C::CancelDisplay | C::RemoveDisplay | C::DisplayLeft(_) | C::Continue { .. } | C::CancelContinue | C::BringBack | C::Direct(_) => Vec::new(),
     }
 }
 
@@ -1310,6 +1319,9 @@ mod tests {
         t.app.recording_reply(id, Ok(Some(crate::app::tests::recording_sample(true, true, false, 5))));
         t.run(50.0);
         assert_eq!(board(&t).session.recording, Some(5));
+        assert!(std::mem::take(&mut t.app.clap), "il a vraiment commencé");
+        t.app.recording_reply(id, Ok(Some(crate::app::tests::recording_sample(true, true, false, 6))));
+        assert!(!t.app.clap, "une seule fois");
         assert!(matches!(&send(&mut t, Command::Record(false))[..], [Action::Recording(_, false)]));
     }
 
@@ -1334,12 +1346,10 @@ mod tests {
         // Les appareils à une session n'en ouvrent pas d'autre.
         let (mut t, _) = playing(Layout::Tv);
         assert!(board(&t).session.computer.others.is_empty());
-        // Une manette de la liste mène à la page qui l'essaie, et l'on en revient.
+        // La page qui essaie une manette, et l'on en revient.
         t.app.pads.push(PadInfo { name: "Manette".into(), ..Default::default() });
         t.run(50.0);
-        t.c.ui.board.as_mut().unwrap().panel(Pan::Controls, true, None);
-        t.run(400.0);
-        t.choose("[data-a=manettes]");
+        send(&mut t, Command::OpenPads);
         assert!(t.app.screen == Screen::Gamepads && t.app.back_to == Screen::Session);
     }
 
@@ -1659,5 +1669,22 @@ mod tests {
         assert_eq!((c.image.codec, c.image.size, c.image.fps, c.image.now, c.image.aim, c.image.bitrate, c.link), (Codec::Hevc, (2560, 1440), 120, 61, 50, 90, Link::Weak));
         assert_eq!((c.stats.lost_frames, c.stats.lost_packets, c.stats.steps[0], c.controls.pads.len(), c.controls.pads_refused), (3, 40, 1.0, 1, true));
         assert!(t.text().contains("Le réseau ralentit"), "{}", t.text());
+    }
+
+    /// « Manette vue par les jeux » : le choix du panneau vaut tout de suite et se garde ; ce qui marche vient du cœur, et rien
+    /// ne se promet quand l'ordinateur ne dit rien.
+    #[test]
+    fn la_manette_que_voient_les_jeux() {
+        let (mut t, id) = playing(Layout::Desktop);
+        t.app.pads = vec![crate::app::PadInfo { slot: 0, name: "DualSense".into(), rumble: true, trigger_rumble: true, buttons: 0, axes: [0; 6], battery: None, motors: (0.0, 0.0) }];
+        let pad = |t: &mut Test| { t.run(64.0); board(t).session.controls.pads[0].clone() };
+        assert!(pad(&mut t).features.is_empty(), "l'ordinateur n'a rien dit");
+        s(&mut t, id).pads_report = serde_json::json!({ "pads": [{ "id": 0, "seen": "dualsense", "features": [{ "key": "touchpad", "works": true, "why": null }, { "key": "adaptiveTriggers", "works": false, "why": "computer" }] }] });
+        let p = pad(&mut t);
+        assert_eq!((p.seen, p.features.iter().map(|f| f.1).collect::<Vec<_>>()), (0, vec![true, false, true]));
+        for (seen, k) in [(2, "xbox"), (1, "dualsense"), (0, "auto")] {
+            assert!(send(&mut t, Command::PadSeen { pad: 0, seen }).contains(&Action::Save));
+            assert_eq!((s(&mut t, id).pads_seen, settings(&t).pads_seen(), pad(&mut t).seen), (k, k, seen));
+        }
     }
 }

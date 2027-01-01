@@ -61,8 +61,11 @@ Installez KyberNow Station, gratuite, sur votre PC Windows 10 ou 11, ou sur votr
 Une image à la taille de votre écran
 L'ordinateur crée un écran à la définition et à la fréquence de votre appareil : jusqu'à 120 Hz sur un téléphone ou une tablette qui les affiche, jusqu'à la 4K sur la télé. Sur un écran HDR, vos jeux et votre bureau arrivent en HDR. Le son suit votre appareil, jusqu'au 5.1 et au 7.1 sur un ampli. Si le Wi-Fi décroche, l'app se reconnecte toute seule.
 
+Vos jeux et vos apps dès l'accueil
+Sous chaque ordinateur, retrouvez le jeu que vous venez de quitter, vos favoris et les derniers ouverts. Un toucher ouvre la session et le lance. Si l'ordinateur est en veille, l'app le réveille d'abord.
+
 Sur le téléphone et la tablette
-Le doigt sert de pavé tactile, ou de pointeur si vous préférez toucher l'écran directement. Une manette à l'écran se pose sur l'image quand vous n'avez pas la vôtre. Avec un clavier et une souris, la tablette se pilote comme un ordinateur, et un stylet arrive sur l'ordinateur avec la pression. Le texte copié passe d'un appareil à l'autre. Vous pouvez aussi envoyer le micro et la caméra de votre appareil à l'ordinateur, pour un appel en visio.
+Le doigt sert de pavé tactile, ou de pointeur si vous préférez toucher l'écran directement. Touchez un champ de texte de l'ordinateur et le clavier s'ouvre tout seul. Une manette à l'écran se pose sur l'image quand vous n'avez pas la vôtre. Avec un clavier et une souris, la tablette se pilote comme un ordinateur, et un stylet arrive sur l'ordinateur avec la pression. Le texte copié passe d'un appareil à l'autre. Vous pouvez aussi envoyer le micro et la caméra de votre appareil à l'ordinateur, pour un appel en visio.
 
 Sur la télé
 L'app se parcourt entièrement à la télécommande ou à la manette. Branchez jusqu'à quatre manettes : chacune est un joueur sur l'ordinateur. La manette peut aussi servir de souris, avec un pointeur bien visible depuis le canapé.
@@ -85,7 +88,7 @@ KyberNow est gratuit et libre, sans compte obligatoire, sans abonnement et sans 
 PlayStation, PS5 et PS4 sont des marques de Sony Interactive Entertainment Inc. KyberNow n'est ni affilié à Sony, ni approuvé par Sony.
 ```
 
-[3441]
+[3756]
 
 Ce qui change par rapport à la fiche Apple, d'après [apps/android/README.md](../apps/android/README.md) :
 
@@ -192,3 +195,18 @@ Première version de KyberNow Link sur Google Play. Retrouvez votre ordinateur s
 ```
 
 [162] (500 au plus)
+
+
+## Nouveautés de la 0.90
+
+500 caractères au plus par langue.
+
+```text
+Une nouvelle interface, en clair ou en sombre, du téléphone à la télé.
+• La connexion montre ses étapes et dit quoi vérifier si besoin.
+• Au toucher, une petite poignée à la place de la barre.
+• Le clavier s'ouvre tout seul sur un champ de texte.
+• Réglages rangés par lieu, avec une recherche.
+• Vos jeux et vos apps dès l'accueil : un toucher les lance.
+• Shield TV : image et son bien plus proches de vos commandes.
+```

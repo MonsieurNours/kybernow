@@ -298,6 +298,8 @@ pub enum Order {
     /// Devenir l'écran d'un ordinateur ; ne plus l'être.
     BecomeDisplay { machine: String, right: bool },
     StopDisplay,
+    /// Retour à l'accueil d'une télé ou d'une console portable, plus rien à remonter : quitter l'app.
+    Leave,
     /// Répondre à une demande.
     Answer { accept: bool, always: bool },
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
@@ -494,6 +496,8 @@ pub struct Ui {
     /// La réponse choisie au clavier doit se voir.
     show_choice: bool,
     keyboard: bool,
+    /// La dernière touche vient d'une manette ou d'une télécommande ; l'app le dit.
+    pub remote: bool,
     /// Télé : l'élément choisi, celui de la rangée des titres, le glissement de la rangée, la page descendue.
     focus: String,
     layer_focus: String,
@@ -597,6 +601,7 @@ impl Ui {
             want: None,
             show_choice: false,
             keyboard: true,
+            remote: place != Place::Desk,
             focus: "connect".into(),
             layer_focus: String::new(),
             last_ask: None,
@@ -669,7 +674,6 @@ impl Ui {
                 if !open {
                     self.open(Kind::Notice, "");
                     self.want = Some(format!("{}.q-dia .pr:not([disabled])\n.q-dia button", if careful { ".q-dia [data-id=ferme]\n.q-dia [data-a=ferme]\n" } else { "" }));
-                    self.sound("knock");
                 }
             }
             (None, true) => self.close(Kind::Notice),
@@ -896,8 +900,9 @@ impl Ui {
     fn desk(&self) -> bool {
         self.place == Place::Desk
     }
+    /// Cran ne se joue qu'à la manette et à la télécommande : ni au doigt, ni à la souris, ni au clavier.
     fn sound(&mut self, s: &'static str) {
-        self.orders.push(Order::Sound(s));
+        if s != "notch" || self.remote { self.orders.push(Order::Sound(s)) }
     }
     fn later(&mut self, ms: f64, l: Later) {
         self.timers.retain(|t| t.1 != l);
@@ -939,6 +944,7 @@ impl Ui {
         }
         self.block.open();
         self.block.video_ready();
+        self.sound("pass");
     }
 
     /// La session est finie, ou s'est coupée.
@@ -1466,6 +1472,7 @@ impl Ui {
 
     pub fn event(&mut self, e: Event, win: &mut Window, now: f64) {
         self.now = now;
+        if matches!(e, Event::Down(..) | Event::Finger(..)) { self.remote = false }
         let e = match e { Event::Finger(t, x, y) => match self.finger(t, x, y, win) { Some(e) => e, None => return }, e => e };
         if self.case.is_some() && self.top() != Some(Kind::Notice) {
             self.case_event(e, win);
@@ -1867,6 +1874,11 @@ impl Ui {
                 Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }),
                 Some(k) => self.close(k),
                 None if self.low || self.focus.starts_with("ti-") || self.focus == "tout" => { self.go("connect", win); }
+                // Ailleurs sur l'accueil, Retour remonte d'abord au bouton principal ; de là, il quitte.
+                None if self.mode == Mode::Home && !self.desk() => {
+                    let n = win.find(self.main());
+                    if n == NONE || win.focused() == n || ["connect", "stop"].contains(&self.focus.as_str()) { self.orders.push(Order::Leave) } else { self.land(n, win) }
+                }
                 None => {}
             },
         }
@@ -2045,7 +2057,8 @@ impl Ui {
     /// Ce que la session demande passe avec le reste.
     fn gather(&mut self) {
         let Some(b) = &mut self.board else { return };
-        self.orders.extend(b.sounds.drain(..).map(Order::Sound));
+        let remote = self.remote;
+        self.orders.extend(b.sounds.drain(..).filter(|s| *s != "notch" || remote).map(Order::Sound));
         self.orders.extend(b.out.drain(..).map(Order::Session));
     }
 
