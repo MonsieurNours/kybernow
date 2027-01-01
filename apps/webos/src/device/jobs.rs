@@ -21,7 +21,7 @@ use kybernow_core::share::{self, JoinRequest, Joining, PendingJoin, ShareAvailab
 use kybernow_core::wake::WakeTarget;
 
 use super::Event;
-use crate::app::{BorrowSource, Found, LendAvail, LendHostView, LendLive, LendOp, LendSlotUi, LendState, LendSteam, Polled, Problem, ShareAvail, ShareOp, ShareView, StationKnown, StationLive, StationOp, StationRefusal};
+use crate::app::{PairEnd, BorrowSource, Found, LendAvail, LendHostView, LendLive, LendOp, LendSlotUi, LendState, LendSteam, Polled, Problem, ShareAvail, ShareOp, ShareView, StationKnown, StationLive, StationOp, StationRefusal};
 use crate::model::{new_id, Borrowed, Host, HostRelay, HostSettings};
 
 /// Sonde un ordinateur : en ligne ou non, son système, sa Station, et son
@@ -74,18 +74,26 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                     problem: None,
                     wake: wake_targets(&info),
                     own_device: Some(info.account.own_device),
+                    rights: Some(super::computer::rights(&info)),
                     share: Some(share_avail(&info)),
                     lend: Some(lend_avail),
                     lend_view,
                     hdr: Some(super::session::station_hdr(&info)),
                     pads_unavailable: !info.gamepads_available(),
+                    dualsense: info.gamepads.as_ref().and_then(|g| g.dualsense),
                 };
                 let _ = tx.send(Event::Polled { id: host.id.clone(), polled });
+                if super::titles::sync(&c, &host.id, &info) {
+                    let _ = tx.send(Event::Titles { id: host.id.clone() });
+                }
                 if want_preview
                     && let Ok(bytes) = c.preview(960)
                     && !bytes.is_empty()
                 {
-                    let _ = tx.send(Event::Preview { id: host.id.clone(), jpeg: bytes });
+                    // Décodé ici : le fil de l'interface n'a plus qu'à le montrer.
+                    if let Some(image) = crate::ui::canvas::decode_jpeg(&bytes) {
+                        let _ = tx.send(Event::Preview { id: host.id.clone(), jpeg: bytes, image });
+                    }
                 }
             }
             Err(e) => {
@@ -220,6 +228,10 @@ pub fn station(host: Host, op: StationOp, force: bool, device_id: String, tx: Se
 
 /// Découverte des Stations sur le réseau (annonce Bonjour d'Admin).
 pub fn discover(tx: Sender<Event>) {
+    if kybernow_ui::pairing::hidden_network() {
+        log::info!("découverte : coupée (KYBERNOW_NO_DISCOVERY)");
+        return;
+    }
     std::thread::spawn(move || {
         let daemon = match mdns_sd::ServiceDaemon::new() {
             Ok(d) => d,
@@ -276,11 +288,22 @@ pub struct Target {
     pub fingerprint: Option<String>,
 }
 
+/// Ce qu'a dit l'ordinateur en refusant la demande elle-même.
+fn pair_end(e: ConsoleError) -> PairEnd {
+    match e {
+        ConsoleError::Http { status: 404, .. } => PairEnd::Old,
+        ConsoleError::Http { status: 429, .. } => PairEnd::TooMany,
+        ConsoleError::Http { .. } | ConsoleError::CertificateChanged { .. } => PairEnd::Said(e.to_string()),
+        _ => PairEnd::Silent,
+    }
+}
+
 /// Présente le code aux Stations et attend qu'Admin l'accepte (ou le
 /// refuse) ; s'arrête quand `cancel` passe à vrai.
 pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<AtomicBool>, tx: Sender<Event>) {
     std::thread::spawn(move || {
         let mut pending = Vec::new();
+        let mut end = PairEnd::Silent;
         for t in targets {
             let c = Console::new(&t.address, t.port, "", "", t.fingerprint.clone());
             match c.pair_request(&code, &device) {
@@ -288,11 +311,14 @@ pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<
                     let _ = tx.send(Event::PairAsked { name: t.name.clone() });
                     pending.push((t, id));
                 }
-                Err(e) => log::warn!("code : {} refuse la demande ({e})", t.address),
+                Err(e) => {
+                    log::warn!("code : {} refuse la demande ({e})", t.address);
+                    end = pair_end(e);
+                }
             }
         }
         if pending.is_empty() {
-            let _ = tx.send(Event::PairFailed(crate::i18n::tr("Aucune Station n'a reçu le code : est-elle à jour, sur ce réseau ?", "No Station got the code: is it up to date, on this network?").into()));
+            if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(end)); }
             return;
         }
         while !pending.is_empty() && !cancel.load(Ordering::Relaxed) {
@@ -336,12 +362,12 @@ pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<
                     }
                     Ok(PairStatus::Refused) => {
                         pending.remove(i);
-                        let _ = tx.send(Event::PairFailed(crate::i18n::tr("Code refusé dans Admin", "Code refused in Admin").into()));
+                        if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(PairEnd::Refused)); }
                         continue;
                     }
                     Ok(PairStatus::Expired) => {
                         pending.remove(i);
-                        let _ = tx.send(Event::PairFailed(crate::i18n::tr("Code expiré : recommencez", "Code expired: try again").into()));
+                        if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(PairEnd::Expired)); }
                         continue;
                     }
                     _ => {}
@@ -356,6 +382,25 @@ pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<
 /// l'ordinateur), gardé pendant que l'écran « Ajouter {ordinateur} » demande le mot de passe (un seul à la fois).
 static INVITE: std::sync::Mutex<Option<invite::InviteCode>> = std::sync::Mutex::new(None);
 
+/// Invitations : l'empreinte d'Admin à comparer, sondée sur le réseau ou exigée par le relais (`InviteCode::check`).
+pub fn invite_look(attempt: u32, hosts: Vec<(String, u16, String)>, tx: Sender<Event>) {
+    use crate::app::InviteSeen;
+    let code = INVITE.lock().unwrap().clone();
+    std::thread::spawn(move || {
+        let seen = code.map_or(InviteSeen::Silent, |c| {
+            let prints: Vec<String> = hosts.iter().map(|h| h.2.clone()).collect();
+            let at = hosts.iter().find(|h| h.0.eq_ignore_ascii_case(&c.target.host) && h.1 == c.target.port).map(|h| h.2.as_str());
+            match c.check(&prints, at) {
+                invite::InviteCheck::Known(f) => InviteSeen::Known(f),
+                invite::InviteCheck::Compare(f) => InviteSeen::Compare(f),
+                invite::InviteCheck::Wrong => InviteSeen::Wrong,
+                invite::InviteCheck::Silent => InviteSeen::Silent,
+            }
+        });
+        let _ = tx.send(Event::InviteLooked { attempt, seen });
+    });
+}
+
 /// Invitations : garde le code trouvé, pour `invite_redeem`.
 pub fn invite_keep(code: invite::InviteCode) {
     *INVITE.lock().unwrap() = Some(code);
@@ -366,8 +411,8 @@ pub fn invite_keep(code: invite::InviteCode) {
 /// (adresse et port d'Admin, empreinte épinglée, compte propre à ce téléviseur, relais pour l'ouvrir hors de chez soi) ;
 /// sur le réseau, Admin dit aussi son système et de quoi le réveiller, comme après un appairage. Un refus : le texte du
 /// cœur (`InviteError::text`), avec le nom de l'ordinateur.
-pub fn invite_redeem(attempt: u32, password: String, device: DeviceInfo, tx: Sender<Event>) {
-    let Some(code) = INVITE.lock().unwrap().clone() else {
+pub fn invite_redeem(attempt: u32, compared: String, password: String, device: DeviceInfo, tx: Sender<Event>) {
+    let Some(code) = INVITE.lock().unwrap().clone().map(|c| invite::InviteCode { compared: Some(compared), ..c }) else {
         let _ = tx.send(Event::Invited { attempt, result: Err(invite::InviteError::NoInvite.text(kybernow_core::i18n::current(), "")) });
         return;
     };
@@ -792,6 +837,36 @@ pub fn borrowed_route(relay: Option<&str>, sid: Option<&str>, fingerprint: Optio
     route.relay_addr().ok().map(|_| route)
 }
 
+/// La console de l'ordinateur d'un ami refuse ce mot de passe.
+fn refused(e: &lend::LendError) -> bool {
+    matches!(e, lend::LendError::BadCredentials)
+}
+
+/// Un emprunt coupé : le prêt tient-il encore ? Une réponse manquée ne dit rien.
+pub fn loan_check(b: Borrowed, password: String, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("lend-still".into())
+        .spawn(move || {
+            let target = ShareTarget { host: b.address.clone(), port: b.port, fingerprint: b.fingerprint.clone() };
+            let route = borrowed_route(b.relay.as_deref(), b.sid.as_deref(), b.fingerprint.as_deref());
+            let _ = match lend::status(&target, route.as_ref(), &b.login, &password) {
+                Ok(s) if !s.mine => tx.send(Event::LoanOver(b.id.clone())),
+                Err(e) if refused(&e) => tx.send(Event::LendStatus { id: b.id.clone(), live: LendLive::default(), refused: Some(password) }),
+                _ => Ok(()),
+            };
+        })
+        .ok();
+}
+
+/// L'empreinte de la Station d'un ami, sans rien lui envoyer.
+pub fn friend_probe(address: String, port: u16, tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let c = Console::new(&address, port, "", "", None);
+        let _ = c.probe();
+        let _ = tx.send(Event::FriendProbed { fingerprint: c.fingerprint_seen(), address, port });
+    });
+}
+
 /// Sonde l'ordinateur d'un ami (la carte « Ordinateur de {hôte} ») : son état et son créneau ; « Hors ligne » quand sa
 /// Station ne répond pas. Un compte refusé (mot de passe changé) : l'état reste inconnu, « Emprunter » dira pourquoi.
 pub fn lend_poll(b: Borrowed, password: String, tx: Sender<Event>) {
@@ -800,15 +875,17 @@ pub fn lend_poll(b: Borrowed, password: String, tx: Sender<Event>) {
         .spawn(move || {
             let target = ShareTarget { host: b.address.clone(), port: b.port, fingerprint: b.fingerprint.clone() };
             let route = borrowed_route(b.relay.as_deref(), b.sid.as_deref(), b.fingerprint.as_deref());
+            let mut no = false;
             let live = match lend::status(&target, route.as_ref(), &b.login, &password) {
                 Ok(s) => lend_live(&s),
                 Err(lend::LendError::Other(ConsoleError::Network(_))) => LendLive { state: Some(LendState::Offline), slot: None },
                 Err(e) => {
                     log::info!("prêt : état de {} inconnu ({})", b.computer, e.kind());
+                    no = refused(&e);
                     LendLive::default()
                 }
             };
-            let _ = tx.send(Event::LendStatus { id: b.id.clone(), live });
+            let _ = tx.send(Event::LendStatus { id: b.id.clone(), live, refused: no.then_some(password) });
         })
         .ok();
 }
@@ -817,11 +894,12 @@ pub fn lend_poll(b: Borrowed, password: String, tx: Sender<Event>) {
 /// de l'hôte, le nom de l'ordinateur et son état ; l'ordinateur emprunté est alors prêt à garder. Un lien d'invitation
 /// donne aussi le relais de la Station (`relay`, `sid`), gardé avec l'ordinateur.
 #[allow(clippy::too_many_arguments)]
-pub fn friend_add(address: String, port: u16, fingerprint: Option<String>, relay: Option<String>, sid: Option<String>, login: String, password: String, remember: bool, editing: Option<String>, tx: Sender<Event>) {
+pub fn friend_add(address: String, port: u16, fingerprint: String, relay: Option<String>, sid: Option<String>, login: String, password: String, remember: bool, editing: Option<String>, tx: Sender<Event>) {
     std::thread::Builder::new()
         .name("lend-friend".into())
         .spawn(move || {
             let lang = kybernow_core::i18n::current();
+            let fingerprint = Some(fingerprint);
             let target = ShareTarget { host: address.clone(), port, fingerprint: fingerprint.clone() };
             let route = borrowed_route(relay.as_deref(), sid.as_deref(), fingerprint.as_deref());
             let result = lend::status(&target, route.as_ref(), &login, &password).map_err(|e| e.text(lang, "")).map(|s| {
@@ -929,6 +1007,21 @@ pub fn lend_home(host: Host, op: LendOp, tx: Sender<Event>) {
         .spawn(move || {
             let result = lend_run(&host, &op);
             let _ = tx.send(Event::LendHome { host: host.id.clone(), result });
+        })
+        .ok();
+}
+
+/// La vue du prêt, relue hors session. `asked` : `App::lend_asked` à cet instant ; `expected` : la session de l'hôte vient de
+/// finir, un prêt s'annonçait (`kybernow_ui::lend::lent_after`).
+pub fn lend_look(host: Host, asked: u32, expected: bool, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("lend-look".into())
+        .spawn(move || {
+            let c = super::accounts::console_of(&host);
+            let view = kybernow_ui::lend::lent_after(expected, std::time::Duration::from_millis(400), || c.lend_state().ok().map(|v| lend_view(&v)));
+            if let Some(view) = view {
+                let _ = tx.send(Event::LendSeen { host: host.id.clone(), asked, view });
+            }
         })
         .ok();
 }

@@ -1187,6 +1187,9 @@ pub fn run(args: &[String]) {
         }
         // Stylet : le choix « Pression / Souris » de chaque session au cœur, puis ses états à l'ordinateur de la
         // session active.
+        if sync_pads(&mut app, &lives) {
+            dirty = true;
+        }
         if sync_pen(&mut app, &lives) {
             dirty = true;
         }
@@ -2457,6 +2460,25 @@ fn host_point(win: &Win, l: &Live, x: i32, y: i32) -> Option<(i16, i16)> {
 /// rejoue (Wayland, `which` à [`pen::PEN_WHICH`]), ne va pas aussi à l'ordinateur.
 fn pen_holds_mouse(which: u32) -> bool {
     pen::claimed() && (!pen::replays_mouse() || which == pen::PEN_WHICH)
+}
+
+/// « Manette vue par les jeux » : le choix de la session, donné au cœur quand il change, et ce qu'il dit de chaque manette.
+/// Rend vrai si l'interface a changé.
+fn sync_pads(app: &mut App, lives: &Lives) -> bool {
+    let mut changed = false;
+    for l in lives.0.iter() {
+        let Some(s) = app.session_by_mut(l.id).filter(|s| s.console.is_none()) else { continue };
+        let mut now = l.handle.session.pad_choice();
+        let view = kybernow_core::input::PadView::parse(s.pads_seen).unwrap_or_default();
+        if now.view != view {
+            l.handle.session.set_pad_view(view);
+            log::info!("manettes vues par les jeux : {}", view.key());
+            now = l.handle.session.pad_choice();
+        }
+        let report = now.ui_json();
+        if s.pads_report != report { (s.pads_report, changed) = (report, true) }
+    }
+    changed
 }
 
 /// « Stylet : Pression / Souris » (docs/link-ui.md, « Stylet ») : le choix de chaque session, tenu par l'interface
@@ -4740,6 +4762,10 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     let pen_mode = app.pen_choice(borrow_key.as_deref().unwrap_or(&h.id), guest.is_some());
     handle.session.set_pen_mode(kybernow_core::input::PenMode::parse(pen_mode).unwrap_or_default());
     ui.pen = pen_mode.to_string();
+    // « Manette vue par les jeux » : le choix retenu ; `sync_pads` le redonne à chaque changement.
+    ui.pads_seen = app.pads_seen(borrow_key.as_deref().unwrap_or(&h.id), guest.is_some());
+    handle.session.set_pad_view(kybernow_core::input::PadView::parse(ui.pads_seen).unwrap_or_default());
+    if let Some(d) = app.live.get(&h.id).and_then(|l| l.station.as_ref()).and_then(|s| s.dualsense) { handle.session.set_pad_station(d) }
     ui.hdr = match (&guest, &borrow_key) {
         (Some(_), _) => None,
         (None, Some(key)) => app.borrowed_hdr_ui(key),

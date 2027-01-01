@@ -175,7 +175,7 @@ fn session(app: &App) -> SessionUi {
         phase: Phase::Streaming,
         streamed: true,
         menu: true,
-        stats: Some(Stats { latency_ms: Some(18.9), fps: 120.0, mbps: 80.0, lost: 0, mode: "2560 × 1440".into(), codec: "HEVC".into(), hdr: true, path: [Some(0.9), Some(3.2), Some(0.3), Some(1.6), Some(0.6), Some(12.3)] }),
+        stats: Some(Stats { latency_ms: Some(18.9), fps: 120.0, mbps: 80.0, lost: 0, mode: "2560 × 1440".into(), codec: "HEVC".into(), hdr: true, path: [Some(0.9), Some(3.2), Some(0.3), Some(1.6), Some(0.6), Some(12.3)], ..Default::default() }),
         started: Instant::now() - Duration::from_millis(400),
         hdr: app.selected().and_then(|h| app.hdr_ui(h)),
         ..SessionUi::new("a", "Atelier", Profile::Jeu, app.selected().is_some_and(|h| h.settings.game_mode_hint))
@@ -1554,7 +1554,7 @@ fn full_share() -> ShareView {
 
 /// Les mesures les plus longues.
 fn long_stats() -> Stats {
-    Stats { latency_ms: Some(118.9), fps: 120.0, mbps: 1000.0, lost: 12_345, mode: "3840 × 2160".into(), codec: "H.264".into(), hdr: true, path: [Some(10.9), Some(13.2), Some(10.3), Some(101.6), Some(10.6), Some(12.3)] }
+    Stats { latency_ms: Some(118.9), fps: 120.0, mbps: 1000.0, lost: 12_345, mode: "3840 × 2160".into(), codec: "H.264".into(), hdr: true, path: [Some(10.9), Some(13.2), Some(10.3), Some(101.6), Some(10.6), Some(12.3)], ..Default::default() }
 }
 
 /// Tout à la fois : les menus et les panneaux les plus chargés, pour chaque rôle (hôte, invité, spectateur, ami qui
@@ -2823,7 +2823,8 @@ mod tests {
         let mut app = tv();
         app.session = Some(SessionUi::guest("share:g1", "Atelier", ShareRole::PlayerKbm));
         app.screen = Screen::Session;
-        app.session.as_mut().unwrap().phase = Phase::Streaming;
+        let s = app.session.as_mut().unwrap();
+        (s.phase, s.streamed) = (Phase::Streaming, true);
         assert!(app.in_game() && app.pads_play());
         app.session.as_mut().unwrap().pad_mouse = true;
         assert!(app.in_game() && !app.pads_play(), "elle pilote le pointeur");
@@ -3383,7 +3384,12 @@ mod tests {
         app.focus = Target::InvitationPassword;
         let acts = app.nav(Nav::Ok);
         let first = app.invitation.attempt;
-        assert_eq!(acts, vec![Action::RedeemInvite { attempt: first, password: "k7mq-p2x".into() }]);
+        assert!(matches!(&acts[..], [Action::InviteLook { attempt, .. }] if *attempt == first), "l'empreinte d'abord");
+        assert!(app.invitation_looked(first, crate::app::InviteSeen::Compare("sha256:aa".into())).is_empty());
+        assert!(matches!(&app.add.step, AddStep::InviteVerify { .. }) && app.focus == Target::VerifyOk);
+        let acts = app.activate(Target::VerifyOk);
+        let first = app.invitation.attempt;
+        assert_eq!(acts, vec![Action::RedeemInvite { attempt: first, compared: "sha256:aa".into(), password: "k7mq-p2x".into() }]);
         app.invitation_failed(first, "Mot de passe refusé.".into());
         assert_eq!((app.invitation.busy, app.invitation.message.as_deref()), (false, Some("Mot de passe refusé.")));
         // Retour pendant l'appel : « Rejoindre avec un code », le code toujours là ; la réponse n'y change rien.
@@ -3535,6 +3541,11 @@ mod tests {
             app.nav(Nav::Char(c));
         }
         let acts = app.activate(Target::FriendGo);
+        assert_eq!(acts, vec![Action::FriendProbe { address: "192.168.1.42".into(), port: 24811 }], "le lien ne fait pas foi");
+        // Hors de portée : l'empreinte du lien se compare, le relais l'exigera.
+        app.friend_probed("192.168.1.42".into(), 24811, None);
+        assert_eq!(app.add.step, AddStep::FriendVerify { address: "192.168.1.42".into(), port: 24811, fingerprint: "sha256:aa".into() });
+        let acts = app.activate(Target::VerifyOk);
         assert!(matches!(&acts[..], [Action::FriendAdd { address, relay: Some(_), sid: Some(_), login, editing: None, .. }] if address == "192.168.1.42" && login == "lea"), "{acts:?}");
         app.friend.busy = false;
         app.nav(Nav::Back);
