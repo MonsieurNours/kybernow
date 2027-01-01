@@ -111,6 +111,9 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
     // Ce que la ligne visée montre à droite.
     var seen by remember(section, setting) { mutableIntStateOf(-1) }
     val c = x?.control
+    // Le réglage ouvert n'existe plus (la dernière vidéo supprimée) : la liste revient, et le focus avec elle.
+    var held by remember(section, setting) { mutableStateOf(false) }
+    if (x != null) held = true else if (held) LaunchedEffect(setting) { setting = null }
 
     Box(Modifier.fillMaxSize().drawBehind { drawRect(p.background) }.semantics { paneTitle = x?.label ?: s?.title ?: subject.name }) {
         TvHead(

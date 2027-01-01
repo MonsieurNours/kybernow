@@ -355,7 +355,7 @@ private fun Videos(list: List<Video>, model: ComputerModel) {
                     KText(if (asking == v.name) t.settings("videos.confirme") else if (here != null) "${(here.second * 100).toInt()} %" else listOfNotNull(v.seconds.takeIf { it > 0 }?.let { lasted(it) }, size(t, v.bytes)).joinToString(" · "), KnStyle.body(14.5f), color = p.muted)
                 }
                 if (asking == v.name) {
-                    KButton(t.settings("videos.supprimer"), { asking = null; model.delete(v) }, scale = Scale.Small, ink = p.bad)
+                    KButton(t.settings("videos.supprimer"), { back = (list.getOrNull(i + 1) ?: list.getOrNull(i - 1))?.name.orEmpty(); asking = null; model.delete(v) }, scale = Scale.Small, ink = p.bad)
                     KButton(t.settings("videos.annuler"), { back = v.name; asking = null }, Modifier.followsFocus(), scale = Scale.Small)
                 } else {
                     if (here != null) IconButton(Icons.non, t.settings("computerCard.non"), { model.cancelDownload() })

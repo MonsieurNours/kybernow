@@ -225,6 +225,65 @@ class CrossCheckTest {
         rule.onNode(androidx.compose.ui.test.hasText("Accepter")).performClickNow()
         assertEquals(listOf("Léa true"), answers)
     }
+
+    private fun slot(since: Long = 1) = asks("Léa").replace("\"since\":1", "\"since\":$since,\"slot\":true")
+    private fun seen(s: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(s, substring = true)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Un créneau compte à rebours depuis son arrivée, se ferme d'un « Compris », et part de lui-même à la fin. */
+    @Test
+    fun un_creneau_compte_et_se_ferme() {
+        val answers = mutableListOf<String>()
+        val ui = session(answers = answers)
+        ui.menuOpen = false
+        var clock = 1_000_000L
+        ui.state.clockMs = { clock }
+        tv { SessionOverlay(ui) }
+        // La vue d'abord, vide : ce qui suit arrive pendant la session, quoi que dise l'horloge de l'ordinateur.
+        ui.state.onLend(asks()); ui.state.onLend(slot())
+        main()
+        assertEquals(120_000, ui.state.lendLeft("Léa"))
+        rule.onNode(androidx.compose.ui.test.hasText("Pas cette fois")).assertExists()
+        clock += 62_000
+        assertEquals(58_000, ui.state.lendLeft("Léa"))
+        // Une coupure passe, puis l'avis revient : avec le temps qui reste, pas deux minutes de plus.
+        ui.state.show(Capsule.Reconnecting(1, 5), 0); main()
+        ui.state.show(Capsule.Back(4)); main(4100)
+        assertTrue(ui.state.capsule.value is Capsule.LendRequest)
+        assertTrue("le compte est à l'écran", seen("0:58") || rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("2 min", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        fr.leslignesclaires.kybernow.afterHold()
+        rule.onNode(androidx.compose.ui.test.hasText("Compris")).performClickNow()
+        assertEquals("compris : rien n'est répondu, l'avis s'en va", null, ui.state.capsule.value)
+        assertEquals(emptyList<String>(), answers)
+        ui.state.onLend(slot()); main()
+        assertEquals("il ne revient pas", null, ui.state.capsule.value)
+    }
+
+    @Test
+    fun un_creneau_se_refuse_et_finit_a_l_heure() {
+        val answers = mutableListOf<String>()
+        val ui = session(answers = answers)
+        ui.menuOpen = false
+        tv { SessionOverlay(ui) }
+        ui.state.onLend(asks()); ui.state.onLend(slot())
+        main()
+        fr.leslignesclaires.kybernow.afterHold()
+        rule.onNode(androidx.compose.ui.test.hasText("Pas cette fois")).performClickNow()
+        assertEquals(listOf("Léa false"), answers)
+        main(121_000)
+        assertEquals("la fin du compte le retire", null, ui.state.capsule.value)
+    }
+
+    /** La demande attend derrière une coupure ; l'avis qui suit finit de lui-même ou par le cœur : elle revient. */
+    @Test
+    fun une_demande_survit_a_une_adaptation() {
+        val s = session().state
+        s.onLend(asks("Léa")); main()
+        s.show(Capsule.Reconnecting(1, 5), 0); main()
+        s.show(Capsule.Adapting(1920, 1080), 0); main()
+        s.onNotice(4, 0, 0, false, 0, 0, false, null); main()
+        assertEquals("Léa", (s.capsule.value as? Capsule.LendRequest)?.id)
+    }
+
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.performClickNow() { rule.runOnUiThread { fetchSemanticsNode().let { n -> generateSequence(n) { it.parent }.firstNotNullOf { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.action!!.invoke() } }; rule.waitForIdle() }
 
     // La fin d'une session

@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session.bar
 
+import fr.leslignesclaires.kybernow.core.Lend
+import androidx.compose.runtime.produceState
 import fr.leslignesclaires.kybernow.ui.cristal.Held
 import fr.leslignesclaires.kybernow.ui.cristal.take
 import androidx.compose.runtime.mutableIntStateOf
@@ -82,7 +84,7 @@ internal class Offer(val title: String, val primary: Boolean = false, val first:
 /** Un avis : un seul à la fois, en haut de l'image ; en bas quand un menu est ouvert. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: String? = null, detail: String = "", warn: Boolean = false, offers: List<Offer> = emptyList()) {
+internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: String? = null, detail: String = "", warn: Boolean = false, spoken: String? = null, offers: List<Offer> = emptyList()) {
     val e = LocalEm.current
     val tv = LocalTv.current
     val p = LocalCristal.current
@@ -90,7 +92,7 @@ internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: Strin
         val narrow = maxWidth < 600.dp
         val words = @Composable { m: Modifier ->
             Column(m) {
-                KText(text, KnStyle.body(e, if (detail.isEmpty()) 400 else 620, 1.3f), color = Glass.text, shaded = false)
+                KText(text, KnStyle.body(e, if (detail.isEmpty()) 400 else 620, 1.3f), color = Glass.text, spoken = spoken, shaded = false)
                 if (detail.isNotEmpty()) KText(detail, KnStyle.body(e * 0.95f, leading = 1.3f), color = Glass.soft, shaded = false)
             }
         }
@@ -156,20 +158,32 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
     }
 }
 
-/** Un ami demande l'ordinateur : la réponse se donne ici, et l'avis reste jusqu'à ce que l'ordinateur l'ait prise. */
+/** Un ami demande l'ordinateur, ou son créneau commence : la réponse se donne ici, et l'avis reste jusqu'à ce que l'ordinateur l'ait prise. */
 @Composable
 private fun LendAsk(ui: SessionUi, c: Capsule.LendRequest) {
     val t = texts()
     val r = ui.state.lend.collectAsState().value?.requests?.firstOrNull { it.id == c.id }
     var answered by remember(c) { mutableStateOf(false) }
     val say = { ok: Boolean -> if (r != null) { answered = true; ui.actions.lendAnswer(r, ok) } }
+    val trouble = ui.lendError?.takeIf { answered }
     NoticeCard(
-        capsuleText(c), icon = Icons.lend, warn = answered && ui.lendError != null,
-        detail = ui.lendError?.takeIf { answered } ?: if (c.slot) "" else stringResource(R.string.lend_accept_closes),
-        // Un créneau convenu n'est pas une demande : il se voit dans le panneau.
-        offers = if (r == null || c.slot) listOf(Offer(t.session("common.show"), true) { ui.actions.lend() })
-        else listOf(Offer(t.session("common.decline"), enabled = !ui.lendBusy) { say(false) }, Offer(t.session("common.accept"), true, enabled = !ui.lendBusy) { say(true) }),
+        // Un créneau convenu n'est pas une demande : l'ordinateur sera prêté à la fin du compte. Lu une fois, pas chaque seconde.
+        if (c.slot) lendSlotText(ui, c.id) else capsuleText(c), icon = Icons.lend, warn = trouble != null, spoken = if (c.slot) stringResource(R.string.lend_slot_start, c.name) else null,
+        detail = trouble ?: if (c.slot) t.settings("lend.sTimeSlot", "a" to c.name) + ". " + t.settings("lend.yourSessionWillCloseNot") else stringResource(R.string.lend_accept_closes),
+        offers = when {
+            r == null -> emptyList()
+            c.slot -> listOf(Offer(t.settings("lend.notThisTime"), enabled = !ui.lendBusy) { say(false) }, Offer(t.settings("lend.gotIt"), true, enabled = !ui.lendBusy) { ui.state.dismiss() })
+            else -> listOf(Offer(t.session("common.decline"), enabled = !ui.lendBusy) { say(false) }, Offer(t.session("common.accept"), true, enabled = !ui.lendBusy) { say(true) })
+        },
     )
+}
+
+/** « L'ordinateur lui est prêté dans 1:58. », qui avance chaque seconde. */
+@Composable
+internal fun lendSlotText(ui: SessionUi, id: String): String {
+    fun left() = (ui.state.lendLeft(id) + 999) / 1000
+    val now by produceState(left(), id) { while (true) { delay(1000); value = left() } }
+    return texts().settings("lend.theComputerIsLentTo", "t" to Lend.countdown(now))
 }
 
 private fun answers(t: Texts, answer: ((Boolean) -> Unit)?, see: () -> Unit) =

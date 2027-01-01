@@ -365,7 +365,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         val now = capsule.value
         when {
             !asks(now) -> {}
-            c is Capsule.Reconnecting -> waiting = now!! to if (now is Capsule.LendRequest) LEND_ASK_MS else SHARE_ASK_MS
+            c is Capsule.Reconnecting -> waiting = now!! to if (now is Capsule.LendRequest) lendLeft(now.id) else SHARE_ASK_MS
             else -> { if (!asks(waiting?.first)) waiting = c to ms; return@post }
         }
         put(c, ms)
@@ -376,12 +376,13 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         capsule.value = null
         val (c, ms) = waiting ?: return
         waiting = null
-        val stands = when (c) {
+        val left = if (c is Capsule.LendRequest) lendLeft(c.id) else ms
+        val stands = left > 0 && when (c) {
             is Capsule.LendRequest -> lend.value?.requests.orEmpty().any { it.id == c.id }
             is Capsule.ShareRequest -> share.value?.requests.orEmpty().any { it.name == c.name }
             else -> true
         }
-        if (stands) put(c, ms)
+        if (stands) put(c, left)
     }
 
     private fun put(c: Capsule, ms: Long) {
@@ -526,7 +527,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
             1 -> show(Capsule.ModeChanged(width, height, back))
             2 -> show(Capsule.Fallback(level, mbps), 6000)
             3 -> show(Capsule.Adapting(width, height))
-            4 -> main.post { if (capsule.value is Capsule.Adapting) capsule.value = null }
+            4 -> main.post { if (capsule.value is Capsule.Adapting) dismiss() }
             5 -> show(Capsule.AdaptFailed(error ?: ""), 6000)
             6 -> restoreOffer.value = if (hasMode) width to height else null
             SessionListener.NOTICE_HDR_REFUSED -> show(Capsule.HdrRefused(error ?: ""), 6000)
@@ -534,7 +535,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
             SessionListener.NOTICE_RESOLUTION_LOWERED -> {
                 lowered.value = if (hasMode) error else null
                 if (hasMode) show(Capsule.ResolutionLowered(error ?: ""), 8000)
-                else main.post { if (capsule.value is Capsule.ResolutionLowered) capsule.value = null }
+                else main.post { if (capsule.value is Capsule.ResolutionLowered) dismiss() }
             }
             // PyroWave : « Le réseau sature », avec « Passer en HEVC » (docs/debit-automatique.md).
             SessionListener.NOTICE_PYROWAVE_STRAINED -> strained.value = true
@@ -688,8 +689,21 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         if (!notice.isNullOrBlank()) show(Capsule.MicNotice(notice))
     }
 
+    /** La vue du prêt a déjà été lue dans cette session : ce qui s'y ajoute vient d'arriver. */
+    private var lendRead = false
+
+    /** Jusqu'à quand une demande ou un créneau tient (horloge de l'appareil, [clockMs]) : deux minutes depuis son arrivée ici. */
+    private val lendEnds = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** Ce qu'il reste à une demande, en millisecondes : l'heure de l'ordinateur, qui peut avancer ou retarder, n'y entre pas. */
+    fun lendLeft(id: String) = ((lendEnds[id] ?: 0) - clockMs()).coerceAtLeast(0)
+
     /** La vue du prêt, d'où qu'elle vienne. La demande à l'écran a sa réponse, ou a été retirée : l'avis s'en va. */
     fun lendSeen(now: LendView?) {
+        // Déjà là quand la session s'ouvre : sa date d'arrivée chez l'ordinateur est le seul repère.
+        val age = { r: fr.leslignesclaires.kybernow.core.LendRequest -> if (lendRead || r.since == null) 0 else (System.currentTimeMillis() - r.since * 1000).coerceIn(0, LEND_ASK_MS) }
+        now?.requests.orEmpty().let { all -> lendEnds.keys.retainAll(all.map { it.id }.toSet()); all.forEach { r -> lendEnds.putIfAbsent(r.id, clockMs() + LEND_ASK_MS - age(r)) } }
+        if (now != null) lendRead = true
         lend.value = now
         main.post { (capsule.value as? Capsule.LendRequest)?.let { c -> if (c.id.isNotEmpty() && lend.value?.requests.orEmpty().none { it.id == c.id }) dismiss() } }
     }
@@ -701,7 +715,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         // Une nouvelle demande : son prénom dans une capsule (« Léa veut emprunter l'ordinateur. ») ; la choisir ouvre le panneau.
         val known = before?.requests.orEmpty().map { it.id }
         now?.requests?.filter { it.id !in known && !it.slot }?.forEach { onRequest?.invoke(it.id) }
-        now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.LendRequest(it.name, it.slot, it.id), LEND_ASK_MS); return }
+        now?.requests?.firstOrNull { it.id !in known }?.let { r -> lendLeft(r.id).takeIf { it > 0 }?.let { show(Capsule.LendRequest(r.name, r.slot, r.id), it) }; return }
         // Le créneau d'un ami commence : l'avis du cœur, une fois.
         val notice = now?.notice
         if (notice != null && notice.reason == LendNoticeReason.SLOT_START && notice != before?.notice) {
@@ -717,7 +731,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         main.post {
             if (p.text == titleSaid) return@post
             titleSaid = p.text
-            if (p.text.isNotEmpty()) show(Capsule.TitleNotice(p.text, p.problem), 5000) else if (capsule.value is Capsule.TitleNotice) capsule.value = null
+            if (p.text.isNotEmpty()) show(Capsule.TitleNotice(p.text, p.problem), 5000) else if (capsule.value is Capsule.TitleNotice) dismiss()
         }
     }
 

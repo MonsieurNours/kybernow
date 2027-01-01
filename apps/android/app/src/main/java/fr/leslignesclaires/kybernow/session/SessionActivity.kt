@@ -1122,11 +1122,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val v = state.lend.value
         val expected = lendAccepted || v != null && (v.lent || v.code != null || v.notice != null || v.requests.isNotEmpty())
         lifecycleScope.launch {
-            if (ui.lendUsable) for (i in 0 until if (expected) 8 else 1) {
-                if (i > 0) delay(400)
-                // Un appel au réseau ne se coupe pas : on cesse de l'attendre.
+            val end = SystemClock.elapsedRealtime() + 3000
+            while (ui.lendUsable) {
+                // Un appel au réseau ne se coupe pas : on cesse de l'attendre. Trois secondes en tout, même devant un ordinateur muet.
                 val asked = async { console().use { it.lendState() } }
-                if ((withTimeoutOrNull(1500) { asked.await() } as? Reply.Ok)?.value?.lent == true) return@launch leave()
+                if ((withTimeoutOrNull((end - SystemClock.elapsedRealtime()).coerceIn(1, 1500)) { asked.await() } as? Reply.Ok)?.value?.lent == true) return@launch leave()
+                if (!expected || SystemClock.elapsedRealtime() + 400 >= end) break
+                delay(400)
             }
             problems.elsewhere = true
             failed(e)
@@ -1892,14 +1894,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     }
 
     /** Un appel au prêt : les boutons attendent sa fin, un refus d'Admin s'affiche, la vue rendue remplace l'ancienne. */
-    private fun lendCall(call: suspend (ConsoleClient) -> Reply<LendView?>) {
+    private fun lendCall(refused: () -> Unit = {}, call: suspend (ConsoleClient) -> Reply<LendView?>) {
         if (!hostSession || ui.lendBusy) return
         ui.lendBusy = true
         ui.lendError = null
         lifecycleScope.launch {
             when (val reply = console().use { call(it) }) {
                 is Reply.Ok -> state.lendSeen(reply.value)
-                is Reply.Failed -> ui.lendError = reply.message.ifBlank { getString(R.string.add_unreachable) }
+                is Reply.Failed -> { refused(); ui.lendError = reply.message.ifBlank { getString(R.string.add_unreachable) } }
             }
             ui.lendBusy = false
         }
@@ -1918,7 +1920,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** « Accepter » avec le compte Steam proposé par la demande, ou « Refuser ». Accepter ferme la session. */
     override fun lendAnswer(request: LendRequest, accept: Boolean) {
         if (!ui.lendBusy) lendAccepted = accept
-        lendCall { it.lendAnswer(request.id, accept, request.steam) }
+        // Pas prise : la session qui finirait ensuite ne finirait pas pour ce prêt.
+        lendCall({ lendAccepted = false }) { it.lendAnswer(request.id, accept, request.steam) }
     }
 
     /** « Copier le lien » du code de prêt : l'adresse du client web (`web`), sinon le lien des apps. */
