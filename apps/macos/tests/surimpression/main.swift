@@ -302,7 +302,8 @@ final class Trial: NSObject {
         film = try Film()
         // Pendant `temoin`, tout se compte et rien n'arrête, sauf un écran bloqué ou muet.
         let known = Set((option("--normal") ?? "").split(separator: ",").map(String.init))
-        film.with { $0.normal = mode == .temoin ? Set(Judge.signs) : known; $0.display = "0x" + String(id(screen), radix: 16) }
+        // « Immédiat » est ce que l'on cherche à prendre sur le fait : lui s'arrête au premier signe.
+        film.with { $0.normal = mode == .temoin && !immediate ? Set(Judge.signs) : known; $0.display = "0x" + String(id(screen), radix: 16) }
         film.scan = 1000 / Double(max(1, screen.maximumFramesPerSecond))
     }
 
@@ -369,6 +370,7 @@ final class Trial: NSObject {
         m.pixelFormat = .bgra8Unorm
         m.framebufferOnly = true
         m.isOpaque = opaque
+        m.displaySyncEnabled = !immediate
         m.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         // Toujours 3840 × 2160, étirée au cadre comme dans l'app.
         m.drawableSize = opaque ? CGSize(width: 3840, height: 2160) : CGSize(width: 1920, height: 1080)
@@ -567,6 +569,9 @@ func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("N
     }
 }
 
+/// L'image part sans attendre l'écran, comme « Affichage des images : Immédiat ».
+let immediate = args.contains("--immediat")
+
 /// Un numéro, ou « variable » : le premier écran à cadence variable qui n'est pas celui du Mac.
 @MainActor func named(_ s: String) -> UInt32? {
     s == "variable" ? NSScreen.screens.first { $0.maximumRefreshInterval - $0.minimumRefreshInterval > 0.0005 && CGDisplayIsBuiltin(id($0)) == 0 }.map(id) : UInt32(s)
@@ -595,7 +600,7 @@ MainActor.assumeIsolated {
     }
     guard let mode = option("--mode").flatMap(Mode.init(rawValue:)), let wanted = option("--ecran").flatMap(named),
           let screen = NSScreen.screens.first(where: { id($0) == wanted }) else {
-        print("surimpression --mode <mode> --ecran <numéro> --accord [--secondes 8] [--images 60] [--rythme 1]")
+        print("surimpression --mode <mode> --ecran <numéro> --accord [--secondes 8] [--images 60] [--rythme 1] [--immediat]")
         for m in Mode.allCases { print("  \(m.rawValue) : \(m.says)") }
         exit(2)
     }
@@ -609,7 +614,7 @@ MainActor.assumeIsolated {
         exit(2)
     }
     let seconds = min(30, max(2, option("--secondes").flatMap(Double.init) ?? 8))
-    print("écran \(wanted) : \(Int(screen.frame.width)) × \(Int(screen.frame.height)) points, \(cadence(screen)) ; \(mode.rawValue), \(Int(seconds)) s au plus")
+    print("écran \(wanted) : \(Int(screen.frame.width)) × \(Int(screen.frame.height)) points, \(cadence(screen)) ; \(mode.rawValue)\(immediate ? ", image immédiate" : ""), \(Int(seconds)) s au plus")
     NSApplication.shared.setActivationPolicy(.accessory)
     do {
         let trial = try Trial(mode, screen, seconds: seconds, rate: min(240, max(10, option("--images").flatMap(Double.init) ?? 60)),
