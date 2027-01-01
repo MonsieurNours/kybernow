@@ -11,11 +11,13 @@ use std::time::{Duration, Instant};
 use kybernow_core::gamepads;
 use kybernow_core::input::pad_extras::{HeldEffects, effect_color};
 use kybernow_core::input::pad_view::is_dualsense;
+use kybernow_core::input::pad_zone::{PadIdentity, PadZones};
 use kybernow_core::input::{InputPipeline, PadAxis, PadButton};
 use kybernow_core::kynput_rs::MouseButtonType;
 
 use super::sdl;
 use super::session::Shared;
+use kybernow_ui::sticks::Stand;
 use crate::app::{Nav, PadInfo};
 
 struct Pad {
@@ -29,6 +31,9 @@ struct Pad {
     product: u16,
     buttons: u32,
     axes: [i16; 6],
+    /// L'app a été mise de côté depuis le branchement ; les axes qui ont bougé depuis son retour.
+    stale: bool,
+    moved: [bool; 6],
     motors: (f32, f32),
     motors_until: Instant,
 }
@@ -38,6 +43,11 @@ pub struct Pads {
     pads: Vec<Pad>,
     /// Direction tenue au stick (menus) et prochaine répétition.
     held: Option<(Nav, Instant)>,
+    sticks_held: bool,
+    /// L'app est de côté.
+    behind: bool,
+    /// Un stick corrigé n'a plus la zone du pointeur : gauche, droit.
+    exact: (bool, bool),
     mouse: bool,
     stick: (i16, i16),
     wheel: i16,
@@ -102,6 +112,8 @@ impl Pads {
                 product: sdl::SDL_GameControllerGetProduct(ctrl),
                 buttons: 0,
                 axes: [0; 6],
+                stale: self.behind,
+                moved: [false; 6],
                 motors: (0.0, 0.0),
                 motors_until: Instant::now(),
             };
@@ -112,6 +124,11 @@ impl Pads {
                 }
             }
             log::info!("manettes : J{} {name} ({:04x}:{:04x}), vibrations {}", slot + 1, pad.vendor, pad.product, if pad.rumble { "oui" } else { "non" });
+            let serial = {
+                let p = sdl::SDL_GameControllerGetSerial(ctrl);
+                (!p.is_null()).then(|| std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned())
+            };
+            gamepads::global().zones().identify(slot as u32, &PadIdentity::new(Some(pad.vendor), Some(pad.product), serial.as_deref()));
             self.pads.push(pad);
             self.pads.sort_by_key(|p| p.slot);
             Some(slot)
@@ -121,10 +138,49 @@ impl Pads {
     pub fn remove(&mut self, instance: i32) -> Option<usize> {
         let i = self.pads.iter().position(|p| p.instance == instance)?;
         let p = self.pads.remove(i);
+        gamepads::global().zones().forget(p.slot as u32);
         self.game.forget(p.slot as u32);
         unsafe { sdl::SDL_GameControllerClose(p.ctrl) };
         log::info!("manettes : J{} débranchée", p.slot + 1);
         Some(p.slot)
+    }
+
+    /// La manette telle que SDL la voit. Il tait un stick qui ne bouge pas : sa position se demande. De côté, il ne la suit
+    /// plus : il faut alors que chaque axe ait bougé depuis le retour pour savoir où il est.
+    pub fn position(&self, slot: usize) -> Option<Stand> {
+        let p = self.pads.iter().find(|p| p.slot == slot)?;
+        unsafe {
+            let mut first = 0i16;
+            let begun = !p.stale && sdl::SDL_JoystickGetAxisInitialState(sdl::SDL_GameControllerGetJoystick(p.ctrl), 0, &mut first) != 0;
+            let known = |i: usize| begun || p.moved[i] && p.moved[i + 1];
+            Some(Stand { who: p.instance, axes: std::array::from_fn(|i| sdl::SDL_GameControllerGetAxis(p.ctrl, i as _)), known: [known(0), known(2)] })
+        }
+    }
+
+    /// L'app est devant, ou de côté : là, ce que l'on sait des sticks ne vaut plus.
+    pub fn set_front(&mut self, front: bool) {
+        self.behind = !front;
+        if !front { self.forget_positions() }
+    }
+    pub fn in_front(&self) -> bool {
+        !self.behind
+    }
+    /// L'app était de côté, ou le téléviseur en veille : les positions d'avant sont à relire.
+    pub fn forget_positions(&mut self) {
+        for p in &mut self.pads { (p.stale, p.moved) = (true, [false; 6]) }
+    }
+
+    /// Les axes de cette manette, ses sticks corrigés : pour les menus et la souris. Le jeu reçoit la valeur brute, que le
+    /// cœur corrige une fois.
+    fn corrected(&self, slot: usize) -> ([i16; 6], PadZones) {
+        let zones = gamepads::global().zones().zones(slot as u32).unwrap_or_default();
+        (zones.all(&self.pads.iter().find(|p| p.slot == slot).map_or([0; 6], |p| p.axes)), zones)
+    }
+
+    /// Un stick s'essaie dans la page « Manettes » : il ne pilote plus les menus, la croix si.
+    pub fn hold_sticks(&mut self, on: bool) {
+        self.sticks_held = on;
+        if on { self.held = None }
     }
 
     pub fn slot_of(&self, instance: i32) -> Option<usize> {
@@ -187,6 +243,7 @@ impl Pads {
             }
         } else if (which as usize) < 6 {
             p.axes[which as usize] = value;
+            p.moved[which as usize] = true;
         }
     }
 
@@ -221,7 +278,7 @@ impl Pads {
     }
 
     /// La manette pilote l'app (menus, écrans) : une touche de navigation.
-    pub fn nav(&mut self, is_button: bool, which: u8, down: bool, value: i16) -> Option<Nav> {
+    pub fn nav(&mut self, slot: usize, is_button: bool, which: u8, down: bool) -> Option<Nav> {
         if is_button {
             if !down {
                 return None;
@@ -243,9 +300,10 @@ impl Pads {
             };
         }
         // Stick gauche : une direction tenue, répétée.
-        if which > 1 {
+        if which > 1 || self.sticks_held {
             return None;
         }
+        let value = self.corrected(slot).0[which as usize];
         let dir = match (which, value) {
             (0, v) if v > 20000 => Some(Nav::Right),
             (0, v) if v < -20000 => Some(Nav::Left),
@@ -337,7 +395,7 @@ impl Pads {
     /// du milieu, comme sur l'Apple TV et Android (docs/link-ui.md,
     /// « Manette en souris », aligné le 02/12/2026 : B était le clic droit, X
     /// celui du milieu). Les boutons de SDL : 0 A, 1 B, 2 X.
-    pub fn mouse_input(&mut self, p: &Arc<InputPipeline>, is_button: bool, which: u8, down: bool, value: i16) {
+    pub fn mouse_input(&mut self, p: &Arc<InputPipeline>, slot: usize, is_button: bool, which: u8, down: bool, value: i16) {
         if is_button {
             let b = match which {
                 0 => MouseButtonType::Left,
@@ -348,10 +406,11 @@ impl Pads {
             p.mouse_button(b, down);
             return;
         }
+        let (axes, zones) = self.corrected(slot);
+        self.exact = (zones.left > 0, zones.right > 0);
         match which {
-            0 => self.stick.0 = value,
-            1 => self.stick.1 = value,
-            3 => self.wheel = value,
+            0 | 1 => self.stick = (axes[0], axes[1]),
+            2 | 3 => self.wheel = axes[3],
             4 => self.boost.0 = value,
             5 => self.boost.1 = value,
             _ => {}
@@ -366,11 +425,11 @@ impl Pads {
         if dt <= 0.0 {
             return false;
         }
-        let dead = |v: i16| {
-            let f = v as f32 / 32767.0;
-            if f.abs() < 0.15 { 0.0 } else { f.signum() * ((f.abs() - 0.15) / 0.85).powi(2) }
+        let dead = |v: i16, exact: bool| {
+            let (f, zone) = (v as f32 / 32767.0, if exact { 0.0 } else { 0.15 });
+            if f.abs() < zone { 0.0 } else { f.signum() * ((f.abs() - zone) / (1.0 - zone)).powi(2) }
         };
-        let (vx, vy) = (dead(self.stick.0), dead(self.stick.1));
+        let (vx, vy) = (dead(self.stick.0, self.exact.0), dead(self.stick.1, self.exact.0));
         let mut moved = false;
         if vx != 0.0 || vy != 0.0 {
             let (hw, _) = shared.host_size();
@@ -380,7 +439,7 @@ impl Pads {
             shared.pointer.move_by((vx * speed * dt) as f64, (vy * speed * dt) as f64);
             moved = true;
         }
-        let w = dead(self.wheel);
+        let w = dead(self.wheel, self.exact.1);
         if w != 0.0 {
             self.wheel_acc += w * dt * 12.0;
             if self.wheel_acc.abs() >= 1.0 {

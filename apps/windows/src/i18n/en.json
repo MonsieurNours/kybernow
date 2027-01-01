@@ -31,6 +31,7 @@
     "unknown_quality": "unknown picture quality",
     "lend_link": "This invitation link can't be read.",
     "lend_password": "Enter your password to borrow.",
+    "lend_reopen": "Open the link {host} sent you again: their computer's fingerprint is compared once.",
     "lend_changed": "This link no longer matches {host}'s computer as you know it. Remove it, then add it again."
   },
   "notify": {

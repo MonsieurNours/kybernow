@@ -374,7 +374,7 @@ fn told(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
     }
     if flow.arrives.is_some_and(|t| t <= now) {
         flow.arrives = None;
-        if let Some(b) = ui.board.as_mut().filter(|b| b.view.toast.is_none()) { b.arrival() }
+        if let Some(b) = ui.board.as_mut().filter(|b| b.view.toast.is_none()) { b.arrival(None) }
     }
     let Some(b) = &mut ui.board else { return };
     if s.auto_banner.is_some() && s.auto_banner != flow.network {

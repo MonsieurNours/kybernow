@@ -386,6 +386,12 @@ data class BorrowedComputer(
     val relay: String? = null,
     val sid: String? = null,
 ) {
+    /** Son empreinte est comparée, ou déjà connue : sans elle, aucun mot de passe ne part. */
+    val proven: Boolean get() = !fingerprint.isNullOrBlank()
+
+    /** Le même, à comparer d'abord, comme par son lien : l'identifiant et le prénom de l'hôte restent. */
+    fun toCompare() = fr.leslignesclaires.kybernow.core.LendInvite(fr.leslignesclaires.kybernow.core.ShareTarget(address, port, null), login, relay, sid, null, host.takeIf { it.isNotBlank() })
+
     /** La route par le relais (`{server, station, admin_fp}`), seulement avec l'empreinte d'Admin : jamais de premier contact. */
     val route: String? get() {
         val server = relay ?: return null

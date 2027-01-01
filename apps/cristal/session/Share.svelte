@@ -24,6 +24,15 @@
     untrack(() => next !== tab && turn(page, () => (tab = next), TABS.indexOf(next) > TABS.indexOf(tab) ? 1 : -1))
   })
   const asked = $derived(facts.requests)
+  /** Une demande qui arrive, ou qui change de place, ne prend pas un appui déjà parti (docs/link-ui.md). */
+  let moved = -Infinity
+  let order: string | null = null
+  $effect.pre(() => {
+    const ids = asked.map((q) => q.id).join()
+    if (ids && ids !== order) moved = performance.now()
+    order = ids
+  })
+  const answer = (id: string, yes: boolean) => performance.now() - moved >= 500 && ask({ do: 'answer', id, yes })
 </script>
 
 {#snippet code(value: string, help: string)}
@@ -54,8 +63,8 @@
     <Fold open>
       <div class="ks-dem">
         <div><b>{q.title}</b><small>{q.locked ?? q.detail}</small></div>
-        <Btn label={s('common.decline')} disabled={facts.busy} onclick={() => ask({ do: 'answer', id: q.id, yes: false })} />
-        <Btn class="pr" label={s('common.accept')} disabled={facts.busy || !!q.locked} onclick={() => ask({ do: 'answer', id: q.id, yes: true })} />
+        <Btn label={s('common.decline')} disabled={facts.busy} onclick={() => answer(q.id, false)} />
+        <Btn class="pr" label={s('common.accept')} disabled={facts.busy || !!q.locked} onclick={() => answer(q.id, true)} />
       </div>
     </Fold>
   {/each}

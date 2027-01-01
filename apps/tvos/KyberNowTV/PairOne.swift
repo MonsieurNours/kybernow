@@ -17,6 +17,8 @@ final class PairOne: ObservableObject {
     @Published private(set) var step = Step.choosing
     @Published private(set) var code = ""
     @Published private(set) var expires = Date.distantPast
+    /// L'ordinateur choisi dont on cherche l'adresse.
+    @Published private(set) var resolving: String?
     private(set) var chosen: Candidate?
 
     /// Faux en démonstration : l'écran, sans rien demander à personne.
@@ -28,6 +30,20 @@ final class PairOne: ObservableObject {
     private var task: Task<Void, Never>?
     /// Une réponse arrivée après un autre choix ne change plus rien.
     private var turn = 0
+
+    /// Choisi dans la liste : son adresse d'abord, puis la demande. Retour pendant la recherche l'arrête :
+    /// une adresse trouvée après ne demande plus rien à personne.
+    func choose(_ id: String, resolve: @escaping () async -> Candidate?) {
+        stop()
+        resolving = id
+        let mine = turn
+        task = Task {
+            let c = await resolve()
+            guard mine == turn else { return }
+            resolving = nil
+            if let c { ask(c) }
+        }
+    }
 
     func ask(_ c: Candidate) {
         stop()
@@ -52,7 +68,7 @@ final class PairOne: ObservableObject {
     private func stop() {
         turn += 1
         task?.cancel()
-        task = nil
+        (task, resolving) = (nil, nil)
     }
 
     private func follow(_ c: Candidate, _ digits: String, _ mine: Int) async {

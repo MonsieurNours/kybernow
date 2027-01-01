@@ -1505,7 +1505,7 @@ The details are in `docs/refonte-0.90` (in French): [SESSION.md](refonte-0.90/SE
 
 Done on iPhone and iPad on 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD.md), in French: where each item went).
 
-- **Four screen shapes**: phone, phone in landscape, tablet in landscape, tablet in portrait. A narrow window, or very large text, takes the phone's.
+- **Four screen shapes**: phone, phone in landscape, tablet in landscape, tablet in portrait. A narrow window, or very large text, takes the phone's. On a small phone or with very large text, the text moves up and the block shrinks, then leaves; only then does the page scroll. A word that is too wide shrinks and is never split; a button wraps onto another line and stays whole.
 - **On a phone, the block is dragged** from one computer to the next; at either end it resists. Its neighbours peek in on each side and can be tapped too. Computers found on the network come after your own.
 - **Away from home**, the state stays “Online” and the line gives the path: “Away from home. The connection will go through the relay.”
 - **When space runs out**, the block shrinks first; the page scrolls only after that. Two buttons that no longer fit side by side stack.

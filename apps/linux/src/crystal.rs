@@ -71,7 +71,7 @@ fn notice(app: &App) -> Option<Notice> {
         let (title, text, yes, _) = crate::ui::settings::confirm_texts(app, c);
         return Some(match c {
             crate::app::Confirm::Force { kind: crate::app::StationKind::Update, .. } => Notice::Busy { title },
-            _ => Notice::Question { title, text, careful: matches!(c, crate::app::Confirm::Remove { .. } | crate::app::Confirm::SignOut { .. } | crate::app::Confirm::RemovePsAccount { .. }), acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
+            _ => Notice::Question { title, text, careful: matches!(c, crate::app::Confirm::Force { .. } | crate::app::Confirm::Remove { .. } | crate::app::Confirm::SignOut { .. } | crate::app::Confirm::RemovePsAccount { .. }), acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
         });
     }
     if let Some(n) = journal(app) { return Some(n) }

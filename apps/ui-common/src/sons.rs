@@ -117,11 +117,16 @@ type Opens = Box<dyn FnOnce() -> Box<dyn FnMut(Arc<Mutex<Mixer>>) -> Option<Outp
 
 enum Say { Play(&'static str, f32), Hush, Close }
 
+/// Plus tard que cela, un son retenu ne dirait plus rien.
+const LATE: f64 = 3000.0;
+
 pub struct Sounds {
     to: Sender<Say>,
     rules: Rules,
     around: Around,
     start: Instant,
+    /// Retour ou Accroc, dit pendant que la session rend encore la sortie : il sonne dès qu'elle est libre.
+    held: Option<(&'static str, f64)>,
 }
 impl Sounds {
     /// `open` ouvre une sortie de l'app, stéréo en virgule flottante à [`RATE`], qui appelle [`Mixer::fill`].
@@ -129,16 +134,21 @@ impl Sounds {
         let (to, from) = channel();
         let make: Opens = Box::new(move || Box::new(open));
         std::thread::Builder::new().name("sons".into()).spawn(move || play(from, make())).ok();
-        Sounds { to, rules: Rules::default(), around: Around::default(), start: Instant::now() }
+        Sounds { to, rules: Rules::default(), around: Around::default(), start: Instant::now(), held: None }
     }
     /// Où en est l'app, à chaque tour. Micro allumé, sons coupés ou sortie à rendre : ce qui sonne s'arrête.
     pub fn around(&mut self, a: Around) {
         let old = std::mem::replace(&mut self.around, a);
         if a.taken && !old.taken { self.to.send(Say::Close).ok(); }
         else if a.microphone && !old.microphone || !a.on && old.on { self.to.send(Say::Hush).ok(); }
+        if a.taken { return }
+        let now = self.start.elapsed().as_secs_f64() * 1000.0;
+        if let Some((name, _)) = self.held.take().filter(|h| now - h.1 < LATE) { self.say(name) }
     }
     pub fn say(&mut self, name: &'static str) {
         let now = self.start.elapsed().as_secs_f64() * 1000.0;
+        // Ceux de la fin d'une session ; Accroc reste muet sur l'image.
+        if self.around.taken && (name == "back" || name == "snag" && !self.around.session) { self.held = Some((name, now)); return }
         if let Some(v) = self.rules.volume(name, self.around, now) { self.to.send(Say::Play(name, v)).ok(); }
     }
 }
@@ -228,5 +238,15 @@ mod tests {
         assert_eq!(hears.recv_timeout(Duration::from_secs(5)), Ok("fermée"));
         s.say("lamp");
         assert!(hears.recv_timeout(Duration::from_millis(200)).is_err(), "la session a la sortie");
+        // La fin : Retour attend que la session ait rendu la sortie ; Accroc dit sur l'image se perd.
+        s.around(Around { taken: true, session: true, ..HOME });
+        s.say("snag");
+        s.around(HOME);
+        assert!(hears.recv_timeout(Duration::from_millis(200)).is_err());
+        s.around(Around { taken: true, session: true, ..HOME });
+        s.say("back");
+        assert!(hears.recv_timeout(Duration::from_millis(200)).is_err());
+        s.around(HOME);
+        assert_eq!(hears.recv_timeout(Duration::from_secs(5)), Ok("ouverte"));
     }
 }

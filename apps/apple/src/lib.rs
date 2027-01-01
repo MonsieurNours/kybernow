@@ -51,6 +51,7 @@ pub mod relay;
 pub mod rules;
 pub mod share;
 pub mod shortcuts;
+pub mod sticks;
 pub mod welcome;
 
 // Le bloc et la plongée : en-tête à part, apps/block/include/kybernow_block.h.
