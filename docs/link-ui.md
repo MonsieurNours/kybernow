@@ -1653,7 +1653,7 @@ Faits sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `s
 
 - **Une rubrique verrouillée** garde ses lignes, éteintes, et dit pourquoi avec le texte du cœur. « Mise à jour » reste ouverte à qui peut redémarrer ou mettre à jour ; « Veille et réveil » reste ouverte quand l'ordinateur dort, pour le réveiller.
 - **Les droits se relisent** à l'ouverture, à chaque rubrique et au retour dans l'app : la confiance donnée dans Admin ouvre la page sans la quitter. Une lecture ratée se refait seule.
-- **Ordinateur prêté** : les réglages se lisent et ne se changent pas. « Reprendre l'ordinateur » et les vidéos restent utilisables. À l'accueil du Mac, ses jeux et ses apps restent affichés, à voir seulement ; un préavis prend leur place.
+- **Ordinateur prêté** : les réglages se lisent et ne se changent pas. « Reprendre l'ordinateur » et les vidéos restent utilisables. À l'accueil du Mac, ses jeux et ses apps restent affichés, à voir seulement.
 - **Mise à jour de loin** : le bouton est là si la Station le permet par ce chemin (`access.update`), avec « Il sera injoignable quelques minutes ». Sinon, la raison est écrite ; jamais un bouton sans effet. Une version qui demande l'installateur le dit.
 - **Vidéo reçue** : l'app n'ouvre qu'un vrai `.mp4`, nom et contenu.
 - **Un changement** se voit tout de suite. Refusé par la Station, il revient, lui seul, et la raison s'affiche telle quelle. Une Station qui demande un accord le dit avec sa phrase.

@@ -701,7 +701,13 @@ final class SessionController: NSObject, ObservableObject {
     // MARK: Le panneau de la barre
 
     /// La commande dont le panneau est ouvert ; nil : la barre seule.
-    @Published private(set) var panel: SessionBarPart? { didSet { if panel != oldValue { barMenuOpen = panel != nil; noteOverlays() } } }
+    @Published private(set) var panel: SessionBarPart? { didSet {
+        guard panel != oldValue else { return }
+        barMenuOpen = panel != nil
+        // La question fermée sans partir, de quelque façon que ce soit : le prochain départ ne vient plus du bouton rouge.
+        if oldValue == .end { leavesByWindow = false }
+        noteOverlays()
+    } }
     /// Où il se tient : ses clics sont à l'app, un clic ailleurs le referme.
     var panelRect: CGRect = .zero
     /// Le cadre de la commande qui l'ouvre : le front en part.
@@ -1178,7 +1184,13 @@ final class SessionController: NSObject, ObservableObject {
         leavesByWindow = false
         if front { bringToFront() }
         if panel != .end { openPanel(.end) }
+        // Ouvert sans souris, il se lit et se choisit au clavier ; la barre ouverte rend la souris du jeu.
+        enterKeyMode()
     }
+    #if DEBUG
+    /// Essai : le bouton rouge de la fenêtre.
+    func trialRedButton() { closeRequested() }
+    #endif
 
     /// « Se déconnecter », une fois la question lue.
     func leaveConfirmed() {

@@ -1653,7 +1653,7 @@ Done on Mac on 28/12/2026; the other apps follow with their own lot. Texts: `set
 
 - **A locked section** keeps its lines, dimmed, and says why with the core's text. “Updates” stays open to whoever can restart or update; “Sleep and wake” stays open while the computer sleeps, to wake it.
 - **Rights are read again** on opening, at each section and when coming back to the app: trust given in Admin opens the page without leaving it. A failed read is tried again by itself.
-- **Computer lent**: settings can be read, not changed. “Take the computer back” and videos stay usable. On the Mac home screen, its games and apps stay on show, to look at only; a notice takes their place.
+- **Computer lent**: settings can be read, not changed. “Take the computer back” and videos stay usable. On the Mac home screen, its games and apps stay on show, to look at only.
 - **Updating from afar**: the button is there if the Station allows it this way (`access.update`), with “It will be unreachable for a few minutes”. Otherwise the reason is written; never a button that does nothing. A version that needs the installer says so.
 - **Received video**: the app only opens a real `.mp4`, both name and content.
 - **A change** shows at once. Refused by the Station, it alone goes back, and the reason is shown as is. A Station that needs an agreement asks for it in its own words.

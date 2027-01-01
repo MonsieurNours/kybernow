@@ -154,7 +154,7 @@ private struct HomeStage: View {
         switch app.homePage {
         case .password, .reinstalled: return .journey
         case .consoleEnded: return .console
-        case .home where lent != nil: return shelf != nil && (featuredBorrowed != nil || lent?.clock == nil) ? .withTitles : .lend
+        case .home where lent != nil: return shelf != nil ? .withTitles : .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
     }
@@ -303,8 +303,8 @@ private struct HomeStage: View {
                             .modifier(Column(layout: l, top: l.column.y - (hero.banner == nil || l.kind == .alone ? 0 : 12)))
                     }
                 }
-                // Prêté : ses titres restent là, à voir seulement, sauf pendant un préavis, qui prend la place. Rendu : ils s'ouvrent.
-                if let host = featured, featuredBorrowed == nil, featuredConsole == nil, lent?.clock == nil, let shelf {
+                // Prêté : ses titres restent là, à voir seulement. Rendu : ils s'ouvrent.
+                if let host = featured, featuredBorrowed == nil, featuredConsole == nil, let shelf {
                     TitleRow(name: host.name, shelf: shelf, list: titles.list(host.id)?.onlySeen(app.store.lends[host.id]?.isLent == true), off: app.store.status[host.id]?.online == false,
                              planned: titles.planned.flatMap { $0.host == host.id ? $0.title : nil }, picture: imagery.cgImage(host.id), layout: l,
                              act: .init(open: { t in gate.run { app.open(t, on: host) } }, star: { titles.toggleFavorite($0, of: host.id) }, all: { search = TitleSearch(); menu = .titles },
@@ -407,7 +407,11 @@ private struct HomeStage: View {
         app.homePage = .home
     }
 
-    private var allTitles: TitleList? { (lent == nil || featuredBorrowed != nil || app.lendBack == featured?.id) && app.homePage == .home && shelf != nil ? (featuredBorrowed?.id ?? featured?.id).flatMap(titles.list) : nil }
+    /// « Tout voir » ; prêté, l'ordinateur montre les siens sans les ouvrir.
+    private var allTitles: TitleList? {
+        guard app.homePage == .home, shelf != nil, let id = featuredBorrowed?.id ?? featured?.id else { return nil }
+        return titles.list(id)?.onlySeen(featuredBorrowed == nil && app.store.lends[id]?.isLent == true)
+    }
 
     private func bottom(_ l: HomeLayout) -> some View {
         let u = l.unit
