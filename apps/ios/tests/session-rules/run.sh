@@ -37,6 +37,8 @@ if grep -rn "lend\.answer(" "$APP/KyberNowIOS" --include='*.swift' | grep -v "if
 tient KyberNowIOS/Cristal/Modele.swift "welcome.showIfNeeded()" "la bienvenue ne s'affiche plus au premier lancement"
 tient KyberNowIOS/Cristal/Stage.swift ".environment(\\.listGate, gate)" "la demi-seconde des listes ne protège plus rien"
 tient KyberNowIOS/Cristal/Pages.swift "wide: phone) { gate.run(action.run) }" "les boutons d'une page qui arrive répondent tout de suite"
+tient KyberNowIOS/Cristal/TouchBoard.swift 'primary: a.primary) { gate.run(a.run) }' "« Vous êtes toujours là ? » : un appui de jeu déjà parti ferme la session"
+tient KyberNowIOS/Cristal/TouchBoard.swift 'gate.show(["\(n.id)"])' "« Vous êtes toujours là ? » n'attend plus sa demi-seconde"
 tient KyberNowIOS/Cristal/TouchBoard.swift '{ gate.run { session.end() } }' "« La connexion est coupée » répond tout de suite"
 tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un nom ou une couleur changés ne reviennent plus dans la session"
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
