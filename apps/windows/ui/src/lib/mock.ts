@@ -1140,6 +1140,10 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
     return lendView()
   },
   // « Ajouter l'ordinateur » (invitation) : 1,5 s d'appel ; le ticket reste après un refus.
+  invite_look: async () => {
+    await sleep(300)
+    return { kind: 'compare', fingerprint: 'sha256:3e910a7cb25f48d13e910a7cb25f48d1' }
+  },
   invite_redeem: async (a) => {
     if (!inviteTicket || inviteTicket.id !== a.ticket) throw { kind: 'other', message: t('mock.no_session') } satisfies InviteRefusal
     await sleep(1500)

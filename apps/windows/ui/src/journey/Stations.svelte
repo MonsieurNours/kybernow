@@ -26,7 +26,7 @@
     const stop = listen<StationOutcome>('station-outcome', (o) => {
       if (!notice.stations.some((s) => s.id === o.id)) return
       if (o.outcome === 'updated') rows[o.id] = { state: 'done' }
-      else if (o.outcome === 'update_failed' || o.outcome === 'slow_back') rows[o.id] = { state: 'failed', text: t(`station.${o.outcome}`) }
+      else if (o.outcome === 'update_failed' || o.outcome === 'slow_back' || o.outcome === 'follow_refused') rows[o.id] = { state: 'failed', text: t(`station.${o.outcome}`) }
     })
     return () => void stop.then((x) => x())
   })

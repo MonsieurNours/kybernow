@@ -55,6 +55,9 @@ private struct SettingsList<Head: View, Page: View>: View {
     let head: () -> Head
     let page: (String) -> Page
     @State private var place: CGFloat = 0
+    @StateObject private var inner = RgInner()
+    /// Hauteur du bouton gardé en bas.
+    @State private var foot: CGFloat = 0
     @FocusState private var searching: Bool
     @AccessibilityFocusState private var spoken: Bool
     @Environment(\.kn) private var kn
@@ -64,6 +67,7 @@ private struct SettingsList<Head: View, Page: View>: View {
 
     /// Le texte grandit avec le réglage du système ; les marges restent.
     private var u: CGFloat { min(1.6, max(1, type.knScale)) }
+    private static var start: String { "début" }
     /// Une page se lit sur la largeur d'un grand téléphone, même sur iPad.
     private var width: CGFloat { min(size.width - insets.leading - insets.trailing, 640) }
 
@@ -82,19 +86,22 @@ private struct SettingsList<Head: View, Page: View>: View {
         .environment(\.rgPhone, true)
         .environment(\.rgPageHeight, (size.height - top) / u)
         .environment(\.rgMeasures, scrolled != nil)
-        .accessibilityAction(.escape) { section == nil ? close() : (section = nil) }
+        .environmentObject(inner)
+        .accessibilityAction(.escape) { goBack() }
         // Le geste du système : du bord gauche, revenir d'une page.
         .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { g in
             guard g.startLocation.x < 28, g.translation.width > 70, abs(g.translation.height) < 80 else { return }
-            section == nil ? close() : (section = nil)
+            goBack()
         })
         .onChange(of: section) { _, _ in spoken = true }
     }
 
+    private func goBack() { if let b = inner.back { b() } else if section == nil { close() } else { section = nil } }
+
     @ViewBuilder private func sheet(_ id: String, high: CGFloat) -> some View {
         let content = VStack(alignment: .leading, spacing: 0) {
             if id.isEmpty { menu } else {
-                back(home) { section = nil }
+                back(inner.back == nil ? home : rg("section.\(id).title")) { goBack() }
                 page(id)
             }
         }
@@ -102,11 +109,23 @@ private struct SettingsList<Head: View, Page: View>: View {
         .frame(width: width, alignment: .topLeading)
         .frame(maxWidth: .infinity)
         if let scrolled { RgStillPage(to: scrolled, high: high) { content } } else {
+            // Un écran de plus, en grand texte : son bouton principal reste en bas, entier ; le texte défile.
+            let pins = inner.back != nil && u > 1
             ScrollViewReader { proxy in
-                ScrollView { content }
+                ScrollView { content.id(Self.start) }
+                    .environment(\.knSheetPins, pins)
+                    .padding(.bottom, pins ? foot : 0)
+                    .overlayPreferenceValue(SheetButtonsKey.self, alignment: .bottom) { row in
+                        if pins, let row {
+                            row.padding(EdgeInsets(top: 0, leading: 20, bottom: max(12, insets.bottom), trailing: 20)).frame(width: width)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
+                        }
+                    }
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
                     .coordinateSpace(.named(RgSticky.space))
+                    // Un écran de plus dans la rubrique se lit depuis son début.
+                    .onChange(of: inner.back == nil) { _, _ in proxy.scrollTo(Self.start, anchor: .top) }
                     .onAppear {
                         guard !id.isEmpty, let aimed else { return }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { withAnimation(reduce ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(aimed, anchor: UnitPoint(x: 0, y: 0.35)) } }

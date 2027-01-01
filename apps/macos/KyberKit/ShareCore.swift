@@ -1013,14 +1013,29 @@ public struct InviteCodeFound: Sendable, Equatable {
     public let computer: String
     /// Trouvé par le relais (et non sur le réseau).
     public let viaRelay: Bool
+    /// L'adresse d'Admin sur le réseau ; sans objet par le relais.
+    public let host: String
+    public let port: UInt16
+    /// L'empreinte annoncée : celle que le relais exigera, sinon celle du lien ou du réseau. Elle ne prouve rien.
+    public let claimed: String?
     /// `{code, target, route, computer}`, tel que le cœur l'a rendu.
     let json: String
+
+    /// L'empreinte comparée à l'œil, ou déjà connue : sans elle, le cœur n'envoie pas le mot de passe.
+    public func compared(_ fingerprint: String) -> InviteCodeFound {
+        guard var j = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return self }
+        j["compared"] = fingerprint
+        return (try? JSONSerialization.data(withJSONObject: j)).flatMap { InviteCodeFound(json: String(data: $0, encoding: .utf8)) } ?? self
+    }
 
     init?(json text: String?) {
         guard let text, let data = text.data(using: .utf8),
               let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let code = j["code"] as? String, j["target"] is [String: Any] else { return nil }
+              let code = j["code"] as? String, let target = j["target"] as? [String: Any] else { return nil }
         self.code = code
+        host = target["host"] as? String ?? ""
+        port = (target["port"] as? NSNumber)?.uint16Value ?? 0
+        claimed = (j["route"] as? [String: Any])?["admin_fp"] as? String ?? target["fingerprint"] as? String
         computer = (j["computer"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         viaRelay = j["route"] is [String: Any]
         json = text
@@ -1032,6 +1047,7 @@ public struct InviteCodeFound: Sendable, Equatable {
         code = "482915"
         computer = demoComputer
         viaRelay = false
+        (host, port, claimed) = ("", 0, nil)
         json = "{}"
     }
 

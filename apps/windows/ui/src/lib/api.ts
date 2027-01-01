@@ -547,9 +547,10 @@ export function chosenBy(r: AutoResult) {
 
 /**
  * Événement `station-outcome` : fin du suivi d'un redémarrage ou d'une mise à jour de la Station,
- * lancés depuis les réglages ou le menu de l'icône. `silent` : revenue sans être partie (rien à dire).
+ * lancés depuis les réglages ou le menu de l'icône. `silent` : revenue sans être partie (rien à dire) ;
+ * `follow_refused` et `restart_refused` : hors de chez soi, la Station ne répond plus à cet appareil.
  */
-export type StationOutcome = { id: string; outcome: 'restarted' | 'updated' | 'update_failed' | 'slow_back' | 'silent'; version: string | null }
+export type StationOutcome = { id: string; outcome: 'restarted' | 'updated' | 'update_failed' | 'slow_back' | 'follow_refused' | 'restart_refused' | 'silent'; version: string | null }
 
 /** `sessions` : les ordinateurs en session, dans l'ordre d'ouverture (plusieurs ordinateurs, quatre au plus). */
 export type Snapshot = { computers: Computer[]; discovered: Found[]; this_pc: ThisPc | null; sessions: string[]; version: string }
@@ -1219,6 +1220,8 @@ export type PsKept = { account: PsAccount; existed: boolean }
 
 const bare = (f?: string | null) => (f ?? '').toLowerCase().replace(/^sha256|[^0-9a-f]/g, '')
 /** Le même ordinateur, déjà là : même adresse, ou même empreinte à une autre adresse. */
+/** Annoncée, elle doit être celle que l'ordinateur montre. */
+export const samePrint = (said: string | null | undefined, seen: string | null | undefined) => !bare(said) || bare(said) === bare(seen)
 export const sameComputer = (c: { host: string; port: number; fingerprint?: string | null }, x: { host: string; port: number; fingerprint: string | null }) => (c.host === x.host && c.port === x.port) || (!!bare(x.fingerprint) && bare(c.fingerprint) === bare(x.fingerprint))
 
 /** Une session de console (`ps-<HOSTID>`) plutôt que d'ordinateur. */

@@ -11,6 +11,8 @@ struct TouchVitrineSettings {
     var section: String?
     var test: AutoTestFacts?
     var picture: CGImage?
+    /// « Manettes », dans les réglages de l'app.
+    var pads: PadsShot?
 
     /// Où la maquette est défilée (`defile` de ses relevés) ; ailleurs, en haut.
     private static let places: [String: CGFloat] = [
@@ -20,6 +22,12 @@ struct TouchVitrineSettings {
         "image.limite": 1232, "image.net": 787, "image.pyrowave": 569, "image.relais": 1227, "image.relais.2": 1209, "image.standard": 991, "image.sur": 1476, "invites.accepte.bas": 78,
         "pret.2": 500, "pret.bas": 563, "veille.bas": 158,
     ]
+
+    @MainActor static func manettes(_ full: String, _ d: VitrineData) -> TouchVitrineSettings? {
+        guard var p = VitrineReglages.pose("image", d, phone: true) else { return nil }
+        p.scroll = .by(0)
+        return .init(pose: p, section: RgAppSection.manettes.rawValue, pads: .vitrine(String(full.dropFirst("tvset.tel.manettes.".count)), alone: false))
+    }
 
     @MainActor static func scene(_ full: String, _ d: VitrineData) -> TouchVitrineSettings? {
         var id = String(full.dropFirst("phoneset.".count))
@@ -52,14 +60,25 @@ struct TouchVitrineSettingsView: View {
             RgNavGroup(id: i, title: t, computer: i == 1, items: l.map { .init(id: $0.rawValue, title: k.t("section.\($0.rawValue).title"), icon: $0.icon, locked: k.lock($0) != nil) })
         }
         ZStack {
-            SettingsFrame(groups: groups, notes: [0: rg("vautMoi"), 1: rg("vautPc")], home: k.name, section: .constant(s.section), first: "image", admin: {}, query: .constant(s.pose.query),
+            if let pads = s.pads { padsPage(pads) } else { SettingsFrame(groups: groups, notes: [0: rg("vautMoi"), 1: rg("vautPc")], home: k.name, section: .constant(s.section), first: "image", admin: {}, query: .constant(s.pose.query),
                           hits: k.search(s.pose.query), aim: { _ in }, close: {}, size: size, insets: insets, scrolled: s.pose.scroll) {
                 SettingsComputerHead(desk: k) {}
-            } page: { _ in RgComputerPage(desk: k, section: s.pose.section) }
+            } page: { _ in RgComputerPage(desk: k, section: s.pose.section) } }
             if let t = s.test { AutoTestView(facts: t, here: rg("thisPhoneInline"), picture: s.picture) { _ in } }
         }
         .environment(\.rgStill, true)
-        .knTheme(k.tint)
+        .knTheme(s.pads == nil ? k.tint : .spectre)
+    }
+
+    private func padsPage(_ pads: PadsShot) -> some View {
+        var desk = AppDesk(), start = RgAppPage.Start()
+        desk.platform = .ios
+        start.pads = pads
+        let (d, at) = (desk, start)
+        // Pour l'essai des boutons, la page défile comme dans l'app ; pour une photo, elle est posée.
+        return SettingsFrame(groups: [], home: rg("app.titre"), section: .constant(s.section), first: RgAppSection.manettes.rawValue, admin: nil, query: .constant(""), hits: [], aim: { _ in }, close: {}, size: size, insets: insets, scrolled: KNTouchSpots.shared.on ? nil : s.pose.scroll) {
+            EmptyView()
+        } page: { _ in RgAppPage(desk: d, section: .manettes, start: at) }
     }
 }
 #endif

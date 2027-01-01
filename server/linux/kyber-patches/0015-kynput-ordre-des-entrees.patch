@@ -781,7 +781,7 @@ index fdcc660..20fb241 100644
              Box::new(|router| Ok(Arc::new(HostCursorHandler::new(router, host_config)?))),
          ];
  
-@@ -118,3 +106,51 @@ impl InputPipelineConfigBuilder for PipelineConfigBuilder {
+@@ -118,3 +106,52 @@ impl InputPipelineConfigBuilder for PipelineConfigBuilder {
          })
      }
  }
@@ -806,6 +806,7 @@ index fdcc660..20fb241 100644
 +            clipboard_allow_paste: false,
 +            keyboard_key_repeat: false,
 +            mouse_inject: MouseInjectConfig { position_coalesce: false, move_coalesce: false, rate_limit: 0 },
++            held: false,
 +        };
 +        let config = PipelineConfigBuilder::host_config(host_config, &service).unwrap();
 +        let seat = [

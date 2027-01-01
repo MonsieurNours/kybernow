@@ -23,3 +23,30 @@ it('une demande qui arrive ne prend pas le clic déjà parti', () => {
   expect(ids(line.of([b]))).toBe('b')
   expect(line.steady()).toBe(false)
 })
+
+it('le délai part de l’image où la ligne se voit, même tard', () => {
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f))
+  const paint = () => frames.splice(0).forEach((f) => f(now))
+  const line = places<{ id: string }>(() => 0)
+  line.of([{ id: 'a' }])
+  // Calculée, pas encore affichée : le clic vise ce qui était là avant.
+  now += 5000
+  expect(line.steady()).toBe(false)
+  paint()
+  paint()
+  expect(line.steady()).toBe(false)
+  now += 800
+  expect(line.steady()).toBe(true)
+  // Un second déplacement avant l'image du premier : c'est le dernier qui compte.
+  line.shift()
+  paint()
+  line.shift()
+  paint()
+  now += 800
+  expect(line.steady()).toBe(false)
+  paint()
+  now += 800
+  expect(line.steady()).toBe(true)
+  vi.unstubAllGlobals()
+})
