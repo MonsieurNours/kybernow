@@ -3969,22 +3969,6 @@
         }
       }
     },
-    "Aucune manette branchée" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No controller connected"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune manette branchée"
-          }
-        }
-      }
-    },
     "Auto" : {
       "localizations" : {
         "en" : {

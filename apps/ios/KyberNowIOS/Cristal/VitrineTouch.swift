@@ -199,6 +199,12 @@ enum TouchVitrine {
             app.vitrineSession = TouchVitrineSession.scene(full, d)
             return app.vitrineSession == nil ? nil : 500
         }
+        if full.hasPrefix("tvset.tel.manettes") {
+            app.vitrineSettings = TouchVitrineSettings.manettes(full, d)
+            // L'accueil reste dessous : ses boutons ne se touchent pas, l'essai ne les compte pas.
+            app.stage.demo(home: false)
+            return app.vitrineSettings == nil ? nil : 700
+        }
         if full.hasPrefix("phoneset.") {
             app.vitrineSettings = TouchVitrineSettings.scene(full, d)
             return app.vitrineSettings == nil ? nil : 700
