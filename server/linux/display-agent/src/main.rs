@@ -133,6 +133,11 @@ pub trait Recorder {
     fn resize(&mut self, _cast: &Cast, _width: u32, _height: u32, _refresh: u32) -> Result<bool> {
         Ok(false)
     }
+    /// Donne sa fréquence à un écran virtuel que le compositeur crée toujours
+    /// à 60 Hz (KDE) ; rend la capture à lire, la même s'il n'y a rien à changer.
+    fn set_refresh(&mut self, cast: Cast, _connector: Option<&str>, _width: u32, _height: u32, _refresh: u32) -> Cast {
+        cast
+    }
 }
 
 /// Lecture et disposition des écrans (fil principal et fil de la disposition).
@@ -628,6 +633,7 @@ impl Agent {
                 return Err(e);
             }
         };
+        let cast = self.recorder.set_refresh(cast, connector.as_deref(), width, height, refresh);
         let capture = match &cast.key {
             CastKey::Wlr { name, .. } => format!("sortie {name}, capturée par Kyber"),
             _ => format!("flux PipeWire {} (série {})", cast.node, cast.serial),

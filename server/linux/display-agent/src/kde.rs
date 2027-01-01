@@ -25,7 +25,7 @@ use wayland_client::protocol::{wl_output, wl_registry};
 use wayland_client::backend::ObjectId;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 
-use crate::{Cast, CastKey, Desk, Mon, Place, Recorder, Result, err, log, serial_of};
+use crate::{Cast, CastKey, Desk, Mon, Place, Recorder, Result, err, log, same_output, serial_of};
 
 #[allow(dead_code, non_camel_case_types, non_upper_case_globals, clippy::all)]
 pub mod proto {
@@ -49,6 +49,8 @@ use proto::zkde_screencast_unstable_v1::ZkdeScreencastUnstableV1;
 const POINTER_HIDDEN: u32 = 1;
 /// Nom des écrans virtuels de la Station : « KyberNow-1 », « KyberNow-2 »…
 pub const VIRTUAL_PREFIX: &str = "KyberNow-";
+/// Fréquence que KWin donne à tout écran virtuel.
+const KWIN_REFRESH: u32 = 60;
 
 enum StreamEvent {
     Created(u32),
@@ -121,6 +123,9 @@ pub struct Kde {
     queue: EventQueue<State>,
     state: State,
     streams: HashMap<u32, ZkdeScreencastStreamUnstableV1>,
+    /// Écran virtuel au-delà de 60 Hz : la capture lue, et le flux qui a créé
+    /// l'écran, à garder ouvert tant que l'écran sert.
+    creators: HashMap<u32, u32>,
     _conn: Connection,
 }
 
@@ -138,7 +143,7 @@ impl Kde {
         if state.screencast.is_none() {
             return Err("KWin ne donne pas zkde_screencast_unstable_v1 à cet agent (fichier .desktop de la Station absent ?)".into());
         }
-        Ok(Self { queue, state, streams: HashMap::new(), _conn: conn })
+        Ok(Self { queue, state, streams: HashMap::new(), creators: HashMap::new(), _conn: conn })
     }
 
     /// Attend le flux PipeWire du `stream` (5 s au plus).
@@ -175,6 +180,29 @@ impl Kde {
                 }
                 None => std::thread::sleep(Duration::from_millis(30)),
             }
+        }
+    }
+
+    /// Met l'écran créé sous le nom `made` à `refresh` Hz ; rend le connecteur que KWin lui donne.
+    fn raise(made: &str, width: u32, height: u32, refresh: u32) -> Result<String> {
+        let find = || -> Result<Mon> {
+            KdeDesk.monitors()?.into_iter().find(|m| same_output(&m.connector, made)).ok_or_else(|| format!("écran {made} absent"))
+        };
+        let mon = find()?;
+        if mon.refresh == refresh {
+            return Ok(mon.connector);
+        }
+        let output = format!("output.{}", mon.connector);
+        let mode = format!("{output}.mode.{width}x{height}@{refresh}");
+        // KWin garde les modes ajoutés d'une session à l'autre : le mode peut déjà exister.
+        let _ = KdeDesk::doctor(std::slice::from_ref(&mode));
+        if find()?.refresh != refresh {
+            KdeDesk::doctor(&[format!("{output}.addCustomMode.{width}.{height}.{}.full", refresh * 1000)])?;
+            KdeDesk::doctor(&[mode])?;
+        }
+        match find()?.refresh {
+            hz if hz == refresh => Ok(mon.connector),
+            hz => Err(format!("KWin reste à {hz} Hz")),
         }
     }
 
@@ -220,11 +248,36 @@ impl Recorder for Kde {
         self.wait(stream)
     }
 
+    /// KWin crée ses écrans virtuels à 60 Hz et plafonne leur flux à la fréquence
+    /// qu'ils ont à ce moment-là : on change le mode, puis on ouvre un second flux.
+    fn set_refresh(&mut self, cast: Cast, connector: Option<&str>, width: u32, height: u32, refresh: u32) -> Cast {
+        let refresh = refresh.max(KWIN_REFRESH);
+        let (Some(made), &CastKey::Kde(creator)) = (connector, &cast.key) else { return cast };
+        let raised = Self::raise(made, width, height, refresh);
+        if refresh <= KWIN_REFRESH {
+            return cast;
+        }
+        match raised.and_then(|name| self.monitor(&name)) {
+            Ok(faster) => {
+                if let CastKey::Kde(id) = faster.key {
+                    self.creators.insert(id, creator);
+                }
+                log(&format!("écran {made} passé à {refresh} Hz"));
+                faster
+            }
+            Err(e) => {
+                log(&format!("écran {made} laissé à {KWIN_REFRESH} Hz : {e}"));
+                cast
+            }
+        }
+    }
+
     fn stop(&mut self, cast: &Cast) {
-        if let CastKey::Kde(id) = cast.key
-            && let Some(stream) = self.streams.remove(&id)
-        {
-            stream.close();
+        if let CastKey::Kde(id) = cast.key {
+            let creator = self.creators.remove(&id);
+            for stream in [Some(id), creator].into_iter().flatten().filter_map(|id| self.streams.remove(&id)) {
+                stream.close();
+            }
             let _ = self.queue.roundtrip(&mut self.state);
         }
     }
