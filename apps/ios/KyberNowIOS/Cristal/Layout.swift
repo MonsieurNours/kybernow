@@ -157,7 +157,8 @@ struct TouchLayout: Equatable {
         let ref: CGSize = switch form { case .lying: CGSize(width: 844, height: 390); case .tablet: CGSize(width: 1180, height: 820); default: CGSize(width: 820, height: 1180) }
         let p = point(r.x, r.y)
         let right = form == .lying ? size.width - max(insets.trailing, 0) - 9 * unit : origin.x + (ref.width - r.right) * unit
-        return CGRect(x: p.x, y: p.y, width: max(0, right - p.x), height: max(0, (ref.height - r.bottom - r.y) * unit))
+        // Jamais plus bas que l'écran, quand le texte agrandi déborde des maquettes.
+        return CGRect(x: p.x, y: p.y, width: max(0, right - p.x), height: max(0, min((ref.height - r.bottom - r.y) * unit, size.height - p.y - 8)))
     }
 }
 
