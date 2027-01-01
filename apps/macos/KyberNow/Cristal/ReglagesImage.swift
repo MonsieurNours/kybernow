@@ -114,7 +114,7 @@ struct RgImagePage: View {
         rows += [
             hz,
             // En session, la synchronisation ne change pas sur l'image affichée.
-            row("sync", later: desk.inSession, stack: true, RgChoice(label: rg("setting.sync.label"), titles: (0..<2).map { rg("value.sync.\($0)") }, selection: s.vsync ? 0 : 1, wide: true) { i in desk.edit { $0.vsync = i == 0 } }),
+            row("sync", help: SettingsText.syncHelp, later: desk.inSession, stack: true, RgChoice(label: rg("setting.sync.label"), titles: (0..<2).map { rg("value.sync.\($0)") }, selection: s.vsync ? 0 : 1, wide: true) { i in desk.edit { $0.vsync = i == 0 } }),
             row("vus", stack: true, RgChoice(label: rg("setting.vus.label"), titles: (0..<3).map { rg("value.vus.\($0)") }, selection: ScreensChoice.allCases.firstIndex(of: s.screens), wide: true) { i in desk.edit { $0.screens = ScreensChoice.allCases[i] } }),
             row("garder", toggle("garder", s.keepLastImage) { on in desk.edit { $0.keepLastImage = on } }),
         ]
