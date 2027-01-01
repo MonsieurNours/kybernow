@@ -40,6 +40,7 @@ diff --git a/kycontroller/src/controller.rs b/kycontroller/src/controller.rs
          self.update_tray_status();
      }
 diff --git a/kycontroller/src/kymux_controller/linger.rs b/kycontroller/src/kymux_controller/linger.rs
+new file mode 100644
 --- /dev/null
 +++ b/kycontroller/src/kymux_controller/linger.rs
 @@ -0,0 +1,394 @@
