@@ -1501,7 +1501,7 @@ Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md),
 
 Fait sur iPhone et iPad le 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD.md) : où est passé chaque élément).
 
-- **Quatre formes d'écran** : téléphone, téléphone couché, tablette couchée, tablette debout. Une fenêtre étroite, ou un texte très agrandi, prend celle du téléphone.
+- **Quatre formes d'écran** : téléphone, téléphone couché, tablette couchée, tablette debout. Une fenêtre étroite, ou un texte très agrandi, prend celle du téléphone. Sur un petit téléphone ou en très grand texte, le texte remonte et le bloc rapetisse, puis s'en va ; la page ne défile qu'ensuite. Un mot trop large rapetisse, il n'est jamais coupé ; un bouton passe à la ligne et reste entier.
 - **Au téléphone, le bloc se glisse** d'un ordinateur à l'autre ; au bout de la suite, il résiste. Ses voisins dépassent de chaque côté et se touchent aussi. Les ordinateurs trouvés sur le réseau viennent après les siens.
 - **Hors de chez soi**, l'état reste « En ligne » et la phrase dit le chemin : « Hors de chez vous. La connexion passera par le relais. »
 - **Quand la place manque**, le bloc rapetisse le premier ; la page ne défile qu'ensuite. Deux boutons qui ne tiennent plus côte à côte passent l'un sous l'autre.

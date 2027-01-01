@@ -23,8 +23,27 @@ struct DialogActions<Content: View>: View {
     @Environment(\.rgPhone) private var phone
     @Environment(\.knUnit) private var u
     var body: some View {
-        if phone { VStack(spacing: 10 * u, content: content).environment(\.knWide, true) } else { HStack(spacing: 10 * u, content: content).fixedSize() }
+        if phone { SheetButtons { VStack(spacing: 10 * u, content: content).environment(\.knWide, true) } } else { HStack(spacing: 10 * u, content: content).fixedSize() }
     }
+}
+
+/// Les boutons d'une feuille de téléphone. Trop haute pour l'écran, la feuille les prend et les garde en bas, entiers ; son texte défile.
+struct SheetButtons<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.knSheetPins) private var pins
+    var body: some View {
+        if pins { Color.clear.frame(height: 0).preference(key: SheetButtonsKey.self, value: AnyView(content())) } else { content() }
+    }
+}
+
+struct SheetButtonsKey: PreferenceKey {
+    static var defaultValue: AnyView? { nil }
+    static func reduce(value: inout AnyView?, nextValue: () -> AnyView?) { value = nextValue() ?? value }
+}
+
+extension EnvironmentValues {
+    /// La feuille ne tient pas à l'écran : elle pose elle-même ses boutons.
+    @Entry var knSheetPins = false
 }
 
 struct DialogTitle: View {
@@ -618,6 +637,7 @@ struct LendCheck: View {
     @Binding var on: Bool
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.rgPhone) private var phone
     var body: some View {
         KNPressable(action: { on.toggle() }, radius: 6 * u) { s in
             HStack(spacing: 15 * u) {
@@ -629,7 +649,7 @@ struct LendCheck: View {
             }
             .padding(.leading, 4 * u).frame(minHeight: 44 * u)
         }
-        .fixedSize()
+        .fixedSize(horizontal: !phone, vertical: true)
         .accessibilityLabel(Text(verbatim: title)).accessibilityValue(Text(verbatim: rg(on ? "yes" : "no"))).accessibilityAddTraits(.isToggle)
     }
 }

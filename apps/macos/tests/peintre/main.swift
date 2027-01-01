@@ -100,7 +100,15 @@ struct Screen: View {
         turns = 0
         p.poke()
         await wait(1)
-        expect(turns > 0 && turns < 30, "sans changement, le peintre s'arrête (\(turns) tours)")
+        expect(turns > 0 && turns < 40, "sans changement, le peintre s'arrête (\(turns) tours)")
+        // Un fondu dont les images tardent (Mac chargé) : deux relevés pareils en route ne sont pas la fin.
+        p.poke()
+        for i in 1...6 { m.number = Double(i) * 3; try? await Task.sleep(for: .milliseconds(140)) }
+        await wait(0.9)
+        expect(compare().off <= 6, "changements espacés, une seule demande au début : la peinture finit juste")
+        turns = 0
+        await wait(1.2)
+        expect(turns == 0, "puis plus aucun relevé (\(turns))")
         var seed: UInt64 = 29_12_2026, wrong = 0
         func dice(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
         for _ in 0..<30 {

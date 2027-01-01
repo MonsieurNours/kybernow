@@ -69,6 +69,15 @@ enum BorrowedState: Equatable {
         return s.state == .free || s.state == .busy || (s.state == .lent && s.mine)
     }
 
+    /// « Emprunter » répond, dans le menu d'une carte comme sur la page : libre ou occupé, mais aussi quand
+    /// il ouvre d'abord une fenêtre, l'empreinte jamais comparée ou le mot de passe refusé. `changed` : sa
+    /// Station n'est plus celle que l'on connaît, il ne reste qu'à le retirer.
+    func answersBorrow(_ c: BorrowedComputer, changed: Bool) -> Bool {
+        if changed { return false }
+        if case .refused = self { return true }
+        return canBorrow || self == .checking && c.invite.fingerprint == nil
+    }
+
     /// Le prêt en cours est le sien : « Revenir ».
     var comesBack: Bool {
         guard case let .status(s) = self else { return false }
