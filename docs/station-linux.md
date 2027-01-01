@@ -217,6 +217,7 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 | `0014-kynput-molette-linux` | Molette en haute définition et en crans classiques, comme le noyau : sans elle, rien ne défile avec libinput 1.30 et après (Fedora 45) ; pavé tactile sans à-coups |
 | `0015-kynput-ordre-des-entrees` | Clavier, souris et stylet dans une seule file ; sous Wayland, touches et clics par le même appareil : un clic ne passe plus devant sa position ni devant Ctrl |
 | `0016-kynput-dualsense-linux` | DualSense entière : capteurs, pavé tactile, batterie ; gâchettes adaptatives et lumière renvoyées ([dualsense.md](dualsense.md)) |
+| `0017-kynput-curseur-xwayland` | État du curseur lu dès la connexion, aucun changement perdu sous Xwayland : le client capture la souris quand on rejoint un jeu déjà lancé |
 | `0105-kymedia-dmabuf-vaapi-linux` | Capture PipeWire et VA-API : DMA-BUF linéaire demandé d'abord, mémoire ensuite ; `hwmap` ou `hwupload` selon la première image ; longueur de ligne lue dans le tampon ; retour à la mémoire si la carte refuse, avant toute image ; HEVC au niveau le plus rapide sur Intel (`compression_level`). `[kyavserver] dmabuf = false` le coupe. L'agent demande un quatrième tampon à KWin |
 
 ## Compiler

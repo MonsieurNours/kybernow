@@ -217,6 +217,7 @@ Kept in `server/linux/kyber-patches`, applied after the common patches by `serve
 | `0014-kynput-molette-linux` | Wheel in high resolution and in classic notches, like the kernel: without it, nothing scrolls with libinput 1.30 and later (Fedora 45); smooth touchpad |
 | `0015-kynput-ordre-des-entrees` | Keyboard, mouse and pen in a single queue; on Wayland, keys and clicks through the same device: a click no longer overtakes its position or Ctrl |
 | `0016-kynput-dualsense-linux` | The whole DualSense: sensors, touchpad, battery; adaptive triggers and light sent back ([dualsense.en.md](dualsense.en.md)) |
+| `0017-kynput-curseur-xwayland` | Cursor state read as soon as a client connects, no change lost under Xwayland: the client captures the mouse when joining a game that is already running |
 | `0105-kymedia-dmabuf-vaapi-linux` | PipeWire capture and VA-API: linear DMA-BUF asked for first, memory next; `hwmap` or `hwupload` depending on the first frame; line length read from the buffer; back to memory if the card refuses, before any frame; HEVC at the fastest level on Intel (`compression_level`). `[kyavserver] dmabuf = false` turns it off. The agent asks KWin for a fourth buffer |
 
 ## Building
