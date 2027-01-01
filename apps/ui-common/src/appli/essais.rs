@@ -118,7 +118,54 @@ fn un_titre_attend_le_reveil() {
     t.wait(500.0);
     assert!(t.orders().is_empty());
     t.wait(600.0);
+    assert_eq!(t.orders(), [Order::Reread { machine: "deux".into() }]);
+    t.ui.reread("un", true);
+    assert!(t.orders().is_empty(), "la réponse d'un autre");
+    t.ui.reread("deux", true);
     assert_eq!(t.orders(), [Order::Connect { machine: "deux".into(), title: Some("b".into()) }]);
+}
+
+/// Prêté pendant qu'il se réveillait, ou déjà reparti : le titre ne s'ouvre pas, et rien ne le reprend.
+#[test]
+fn un_titre_ne_reprend_pas_un_ordinateur_prete_entre_temps() {
+    for (lent, answers) in [(true, true), (false, false)] {
+        for place in [Place::Desk, Place::Tv] {
+            let mut t = Try::new(place);
+            t.send(Event::Choose(if place == Place::Desk { ".l-autres [data-a=pc]" } else { "[data-id=\"pc:deux\"]" }.into()));
+            t.wait(600.0);
+            t.send(Event::Choose(if place == Place::Desk { ".l-tr [data-v=b]" } else { "[data-id=ti-b]" }.into()));
+            t.ui.answered(true);
+            t.wait(1100.0);
+            assert!(t.orders().contains(&Order::Reread { machine: "deux".into() }), "{place:?}");
+            if lent { let i = t.ui.world.machines.iter().position(|m| m.id == "deux").unwrap(); t.ui.world.machines[i].state = State::Lent("Prêté à Léo".into()) }
+            t.ui.reread("deux", answers);
+            t.wait(600.0);
+            assert!(t.orders().is_empty() && t.ui.mode == Mode::Home, "{place:?}");
+        }
+    }
+}
+
+/// Rendu : sa rangée répond tout de suite, sous le message ; le second appui de « Reprendre » ne se connecte pas.
+#[test]
+fn rendu_les_titres_repondent_tout_de_suite() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.ui.world.machines[0].state = State::Lent("Prêté à Léo".into());
+        t.wait(700.0);
+        t.orders();
+        let m = &mut t.ui.world.machines[0];
+        (m.state, m.said) = (State::Online, Some(("L'ordinateur est à vous".into(), "Votre session est restée ouverte.".into())));
+        t.wait(50.0);
+        let text = t.win.text();
+        assert!(text.contains("L'ordinateur est à vous") && text.contains("restée ouverte") && !text.contains(tx("link.titles.prete")), "{place:?} : {text}");
+        t.send(Event::Choose(if place == Place::Desk { "[data-a=connecter]" } else { "[data-id=connect]" }.into()));
+        assert!(t.orders().is_empty(), "{place:?}");
+        // Au clavier, à la manette, à la télécommande : le titre se rejoint, puis s'ouvre.
+        if place == Place::Tv { for _ in 0..3 { if !t.focus().starts_with("ti-") { t.key(Key::Down) } } } else { for _ in 0..40 { let n = t.win.focused(); if n != NONE && t.win.dom.nodes[n].attr("data-v") == Some("b") { break } t.key(Key::Tab) } }
+        for _ in 0..3 { if place == Place::Tv && t.focus() != "ti-b" { t.key(Key::Right) } }
+        t.key(Key::Enter);
+        assert!(matches!(&t.orders()[..], [Order::Connect { title: Some(x), .. }] if x == "b"), "{place:?}");
+    }
 }
 
 #[test]
