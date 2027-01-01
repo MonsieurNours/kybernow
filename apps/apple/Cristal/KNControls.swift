@@ -82,6 +82,10 @@ struct KNPressable<Label: View>: View {
     let action: () -> Void
     var radius: CGFloat = KN.Radius.control
     var focusGap: CGFloat = KN.Size.focusGap
+    /// Son nom, pour l'essai qui vérifie que chaque bouton se touche.
+    var name = ""
+    /// L'action principale d'une page : elle se voit sans défiler.
+    var main = false
     @ViewBuilder let label: (KNPress) -> Label
     @State private var hover = false
     @FocusState private var focused: Bool
@@ -121,6 +125,9 @@ struct KNPressable<Label: View>: View {
             #else
             .onHover { hover = $0 }
             #endif
+            #if DEBUG && os(iOS)
+            .modifier(KNTouchSpot(name: name, main: main))
+            #endif
     }
 
     private struct Style: ButtonStyle {
@@ -139,6 +146,51 @@ struct KNPressable<Label: View>: View {
 /// Un contour seul, de cette couleur, même posé sur l'image.
 private struct KNOutlineKey: EnvironmentKey { static let defaultValue: Color? = nil }
 extension EnvironmentValues { var knOutline: Color? { get { self[KNOutlineKey.self] } set { self[KNOutlineKey.self] = newValue } } }
+
+/// Au téléphone : le texte d'un bouton de toute la largeur passe à la ligne plutôt que d'être coupé.
+private struct KNButtonWrapsKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var knButtonWraps: Bool { get { self[KNButtonWrapsKey.self] } set { self[KNButtonWrapsKey.self] = newValue } } }
+
+#if DEBUG && os(iOS)
+/// Vitrine : où sont les boutons, pour l'essai qui vérifie que chacun est entier et se touche.
+@MainActor final class KNTouchSpots {
+    static let shared = KNTouchSpots()
+    /// Seulement pendant l'essai.
+    var on = false
+    struct Spot: Equatable {
+        let name: String, main: Bool, words: Bool, frame: CGRect
+        /// Ce que montre la page qui défile et le contient ; nil : il ne défile pas.
+        let seen: CGRect?
+        /// Dans une rangée qui glisse de côté.
+        let slides: Bool
+    }
+    var spots: [UUID: Spot] = [:]
+}
+struct KNTouchSpot: ViewModifier {
+    let name: String
+    let main: Bool
+    /// Un texte, pas un bouton : il doit seulement tenir en largeur.
+    var words = false
+    @State private var id = UUID()
+    @Environment(\.knDefaultKeys) private var front
+    func body(content: Content) -> some View {
+        if KNTouchSpots.shared.on {
+            content.background {
+                GeometryReader { g in
+                    let f = g.frame(in: .global)
+                    let spot = KNTouchSpots.Spot(name: name, main: main, words: words, frame: f, seen: g.bounds(of: .scrollView(axis: .vertical)).map { $0.offsetBy(dx: f.minX, dy: f.minY) },
+                                                 slides: g.bounds(of: .scrollView(axis: .horizontal)) != nil)
+                    Color.clear
+                        .onChange(of: spot, initial: true) { _, s in put(front ? s : nil) }
+                        .onChange(of: front) { _, on in put(on ? spot : nil) }
+                }
+            }
+            .onDisappear { put(nil) }
+        } else { content }
+    }
+    private func put(_ s: KNTouchSpots.Spot?) { KNTouchSpots.shared.spots[id] = s }
+}
+#endif
 
 /// Une page qui vient de paraître : un appui déjà parti n'y fait rien (docs/link-ui.md). Elle reçoit
 /// l'action et décide ; vide, le bouton agit tout de suite.
@@ -180,6 +232,7 @@ struct KNButton: View {
     @Environment(\.knUnit) private var u
     @Environment(\.knOutline) private var outline
     @Environment(\.knWide) private var fills
+    @Environment(\.knButtonWraps) private var wraps
 
     init(_ title: String, icon: KN.Icon? = nil, trailing: KN.Icon? = nil, kind: Kind = .outline, size: Size = .regular,
          key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, height: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, tint: Color? = nil, action: @escaping () -> Void) {
@@ -204,16 +257,17 @@ struct KNButton: View {
     @Environment(\.knGate) private var gate
 
     var body: some View {
-        KNPressable(action: { if let gate { gate(action) } else { action() } }) { s in
+        let flows = wraps && (wide || fills)
+        KNPressable(action: { if let gate { gate(action) } else { action() } }, name: title, main: kind == .primary) { s in
             HStack(spacing: text * 0.55 * u) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: text) * iconScale * u, color: ink(s)) }
-                KNText(title, .custom(text, weight: kind == .bare ? 550 : 600), color: ink(s), maxLines: 1)
+                KNText(title, .custom(text, weight: kind == .bare ? 550 : 600), color: ink(s), wrap: .balance, maxLines: flows ? nil : 1, align: flows ? .center : .leading)
                     // Un aplat suffit à son texte.
                     .environment(\.knTextShadowOff, kind == .primary)
                 if let key { KNKey(key).padding(.leading, 2 * u) }
                 if let trailing { KNIcon(trailing, side: KNIcon.side(for: text * (size == .small ? 0.9 : 1)) * u, color: ink(s)) }
             }
-            .padding(.horizontal, side * u)
+            .padding(.horizontal, side * u).padding(.vertical, flows ? 6 * u : 0)
             .frame(maxWidth: wide || fills ? .infinity : nil, minHeight: tall * u)
             .background { ground(s) }
         }
@@ -273,7 +327,7 @@ struct KNIconButton: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        KNPressable(action: action, radius: KN.Radius.group * u) { s in
+        KNPressable(action: action, radius: KN.Radius.group * u, name: label) { s in
             KNIcon(icon, side: picto * u, color: s.hover ? kn.text : kn.textSecond)
                 .frame(width: side * u, height: side * u)
                 .background { RoundedRectangle(cornerRadius: KN.Radius.group * u, style: .circular).fill(s.hover || s.pressed ? kn.text.opacity(s.pressed ? KN.Mix.press : KN.Mix.hover) : .clear) }
@@ -297,12 +351,18 @@ struct KNShareRow: Layout {
     var shrinks = false
     /// Au doigt, aucune part sous cette largeur.
     var least: CGFloat = 0
+    /// Entre deux lignes.
+    var line: CGFloat = 0
 
     private func narrow(_ s: [CGSize], _ width: CGFloat) -> [CGFloat]? {
         let all = s.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, s.count - 1))
         guard shrinks, width.isFinite, all > width + 0.5 else { return nil }
         let k = (width - all) / max(1, s.map(\.width).reduce(0, +))
-        return s.map { $0.width * (1 + k) }
+        let fair = s.map { $0.width * (1 + k) }, short = fair.filter { $0 < least }
+        guard !short.isEmpty, short.count < fair.count else { return fair }
+        // Ce qu'une part trop étroite prend pour arriver à `least`, les autres le rendent, chacune selon sa largeur.
+        let owed = short.reduce(CGFloat(0)) { $0 + least - $1 }, wide = fair.filter { $0 >= least }.reduce(0, +)
+        return fair.map { $0 < least ? least : $0 * (1 - owed / wide) }
     }
 
     private func rows(_ s: [CGSize], _ width: CGFloat) -> [Range<Int>] {
@@ -323,7 +383,7 @@ struct KNShareRow: Layout {
         }
         let least = all.map { natural(s[$0]) }.max() ?? 0
         let w = proposal.width.map { $0.isFinite ? max(least, $0) : least } ?? least
-        return CGSize(width: w, height: all.map { s[$0].map(\.height).max() ?? 0 }.reduce(0, +))
+        return CGSize(width: w, height: all.map { s[$0].map(\.height).max() ?? 0 }.reduce(0, +) + line * CGFloat(all.count - 1))
     }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let s = subviews.map { $0.sizeThatFits(.unspecified) }
@@ -344,7 +404,7 @@ struct KNShareRow: Layout {
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: h))
                 x += w + spacing
             }
-            y += h
+            y += h + line
         }
     }
 }
@@ -368,12 +428,14 @@ struct KNChoice<ID: Hashable>: View {
     let choose: (ID) -> Void
     @Namespace private var space
     @FocusState private var focused: ID?
+    /// Au téléphone, trop large, il passe sur deux rangées.
+    @Environment(\.knButtonWraps) private var flows
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        KNShareRow(shrinks: narrow) {
+        KNShareRow(wraps: flows && !narrow, shrinks: narrow, least: flows ? 40 : 0) {
             ForEach(options) { o in
                 Item(title: o.title, on: o.id == selection, padding: padding, struck: strikes && !o.enabled, narrow: narrow) { choose(o.id) }
                     .background {
@@ -418,7 +480,7 @@ struct KNChoice<ID: Hashable>: View {
         @Environment(\.kn) private var kn
         @Environment(\.knUnit) private var u
         var body: some View {
-            KNPressable(action: action, radius: KN.Radius.control * u) { s in
+            KNPressable(action: action, radius: KN.Radius.control * u, name: title) { s in
                 KNText(title, narrow ? .custom(14.5, weight: 550, leading: 1.15) : KNStyle(KN.Text.choice), color: !s.enabled ? kn.faint : on || s.hover ? kn.text : kn.muted, maxLines: narrow ? nil : 1, align: narrow ? .center : .leading)
                     .overlay { if struck { kn.faint.frame(height: 1).offset(y: u) } }
                     .padding(.horizontal, padding * u)
@@ -523,6 +585,7 @@ struct KNMenuRow: View {
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.knButtonWraps) private var wraps
 
     init(_ title: String, icon: KN.Icon?, detail: String? = nil, height: CGFloat = 46, action: @escaping () -> Void) {
         self.title = title
@@ -536,7 +599,7 @@ struct KNMenuRow: View {
         KNPressable(action: action, radius: KN.Radius.field * u, focusGap: -2 - KN.Size.focusWidth) { s in
             HStack(spacing: 13 * u) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.muted) }
-                KNText(title, .body(16, weight: 550), color: s.enabled ? kn.text : kn.faint, maxLines: 1)
+                KNText(title, .body(16, weight: 550), color: s.enabled ? kn.text : kn.faint, maxLines: wraps ? nil : 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let detail { KNText(detail, .body(14.5), color: kn.muted, maxLines: 1) }
             }

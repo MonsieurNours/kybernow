@@ -84,6 +84,10 @@
       "title": "This Mac",
       "help": "What it can do, and what you have plugged into it."
     },
+    "manettes": {
+      "title": "Controllers",
+      "help": "Try them, and fix a stick that moves on its own."
+    },
     "raccourcis": {
       "title": "Shortcuts",
       "help": "These keys stay with the app, even when the whole keyboard goes to the computer."

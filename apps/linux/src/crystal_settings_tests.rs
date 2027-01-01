@@ -761,3 +761,37 @@ fn une_reponse_tardive_ne_change_pas_d_ecran() {
     t.app.watch_pending = Some("a".into());
     assert!(!t.app.watch_answered("a") && t.app.watch_pending.is_none());
 }
+
+/// L'ordinateur d'un compte relit d'abord ses réglages : la page de connexion reste, et « Annuler » l'arrête.
+#[test]
+fn une_connexion_qui_attend_ses_reglages_reste_et_s_annule() {
+    let mut t = Test::new(Layout::Tv);
+    // La boucle de l'app note l'attente avant le dessin suivant.
+    t.app.opening = Some("a".into());
+    assert!(t.choose("[data-id=connect]").iter().any(|a| matches!(a, Action::Connect { .. })));
+    t.run(1200.0);
+    assert!(t.c.ui.mode == Mode::Connecting, "{}", t.text());
+    t.choose(".t-ann");
+    t.run(300.0);
+    assert!(t.app.opening.is_none() && t.c.ui.mode == Mode::Home, "{}", t.text());
+}
+
+/// Un lien ouvert pendant « Comparez ce code » : la demande là-bas s'arrête.
+#[test]
+fn un_lien_arrete_la_demande_d_ajout() {
+    let mut t = Test::new(Layout::Desktop);
+    (t.app.screen, t.app.add.step) = (Screen::Add, crate::app::AddStep::Code);
+    t.app.opening = Some("a".into());
+    let acts = t.app.open_link(crate::app::LinkUi::Join(Default::default()));
+    assert!(acts.contains(&Action::StopPairing) && t.app.opening.is_none(), "{acts:?}");
+}
+
+/// L'ordre des voisins ne bouge pas : les nouveaux vont à la fin.
+#[test]
+fn les_voisins_gardent_leur_place() {
+    let mut t = Test::new(Layout::Tv);
+    let near = |n: u8, name: &str| crate::app::Found { name: name.into(), address: format!("192.0.2.{n}"), port: 9443, fingerprint: Some(format!("{n:02}")) };
+    t.app.set_found(vec![near(3, "Zoe"), near(2, "Bea")]);
+    t.app.set_found(vec![near(1, "Ada"), near(3, "Zoe"), near(2, "Bea")]);
+    assert_eq!(t.app.found.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["Bea", "Zoe", "Ada"]);
+}

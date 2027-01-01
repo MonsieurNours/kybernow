@@ -115,7 +115,7 @@ fun SettingsView(subject: Subject, sections: List<Section>, onBack: () -> Unit, 
     var at by rememberSaveable { mutableStateOf(start) }
     var before by remember { mutableStateOf<String?>(null) }
     var asked by rememberSaveable { mutableStateOf(query) }
-    val go = { id: String? -> before = at; at = id }
+    val go = { id: String? -> sections.firstOrNull { it.id == id }?.open?.invoke() ?: run { before = at; at = id } }
     CompositionLocalProvider(LocalTablet provides wide, LocalPageWidth provides if (wide) (maxWidth.value - 372).coerceAtMost(922f) else maxWidth.value - 40) {
         if (wide) {
             val now = all.firstOrNull { it.id == at } ?: all.first()

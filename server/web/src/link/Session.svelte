@@ -242,7 +242,7 @@
 
   let sheet = $state<'' | 'settings' | 'know'>('')
   /** Ce qui demande une nouvelle image s'il change : elle repart à la fermeture des réglages. */
-  const picture = () => JSON.stringify([prefs.codec, prefs.bitrate, prefs.transport, prefs.virtualDisplay, prefs.audio])
+  const picture = () => JSON.stringify([prefs.codec, prefs.bitrate, prefs.transport, prefs.virtualDisplay, prefs.size, prefs.custom, prefs.audio])
   let before = ''
   function openSettings() {
     before = picture()

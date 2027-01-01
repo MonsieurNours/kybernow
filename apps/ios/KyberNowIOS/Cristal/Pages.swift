@@ -28,33 +28,56 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let foot: () -> Foot
     @State private var needed: CGFloat = 0
+    @State private var buttons: CGFloat = 0
+    /// Le bloc a rapetissé. Le texte, plus large, tiendrait peut-être de nouveau : on ne revient pas, la page hésiterait.
+    @State private var shrunk = false
     @State private var id = UUID()
     /// Le haut du clavier de l'écran, s'il est sorti.
     @State private var keyboard: CGFloat = .infinity
     @Environment(\.knUnit) private var u
 
     private func frame(small: Bool) -> CGRect {
-        var r = room == .alone ? layout.alone(centered) : layout.journey(small: small || room == .small)
+        var r = away ? layout.alone(centered) : layout.journey(small: small || room == .small)
         if let top { let y = layout.point(0, top).y; r.size.height += r.minY - y; r.origin.y = y }
         r.size.height -= low * u
         r.size.height = min(r.height, max(0, keyboard - 10 * u - r.minY))
         return r
     }
     /// Au téléphone, une page un peu trop longue descend vers le trait d'accueil avant que le bloc rapetisse.
-    private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? 20 * u : 0 }
-    private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + spare + 1 }
+    private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? max(0, min(20 * u, max(layout.insets.bottom, 16 * u) + low * u - (low > 0 ? 28 : 8) * u)) : 0 }
+    /// En très grand texte, une page longue prend aussi la place du bloc.
+    private var away: Bool { room == .alone || layout.isPhone && layout.large && needed > layout.journey(small: true).height }
+    private var small: Bool { room == .small || room == .full && (shrunk || tooLong) }
+    private var tooLong: Bool { needed > frame(small: false).height + spare + 1 }
 
     var body: some View {
-        let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: max(full.height, min(needed, full.height + spare))))
+        let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: needed <= full.height + spare ? max(full.height, needed) : full.height))
         ZStack(alignment: .topLeading) {
-            ScrollView(.vertical) {
-                Group { if layout.isPhone { phone(r) } else { wide(r) } }
+            // Couché, la place est comptée : à deux points près, un bouton serait déjà entamé.
+            let over = needed > r.height + (layout.form == .lying ? -3 : 1)
+            // Les boutons restent à l'écran, entiers : c'est le texte qui défile. Le clavier sorti, le champ passe avant.
+            let pinned = over && buttons > 1 && r.height - buttons > (keyboard == .infinity ? 48 : 110) * u
+            let side: HorizontalAlignment = !layout.isPhone && centered ? .center : .leading
+            VStack(alignment: side, spacing: 10 * u) {
+                ScrollView(.vertical) {
+                    VStack(alignment: side, spacing: 0) {
+                        VStack(alignment: side, spacing: 0, content: content)
+                        if !pinned {
+                            if layout.isPhone { Spacer(minLength: 14 * u) }
+                            row
+                        }
+                        foot()
+                    }
+                    .frame(minHeight: pinned ? 0 : r.height, alignment: layout.isPhone || layout.form == .tabletUp ? .topLeading : .leading)
                     .frame(width: r.width, alignment: .leading)
+                }
+                .knPlainEdges()
+                .scrollBounceBehavior(.basedOnSize)
+                .modifier(ScrollHint(on: over))
+                if pinned { row }
             }
-            .scrollIndicators(.hidden)
-            .knPlainEdges()
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(width: r.width, height: r.height)
+            .background(alignment: .topLeading) { measure.frame(width: r.width, alignment: .leading) }
+            .frame(width: r.width, height: r.height, alignment: .topLeading)
             .offset(x: r.minX, y: r.minY)
             if let back {
                 KNButton(Ecran.link("start.common.back"), icon: .retour, kind: .bare, padding: 12, iconScale: 0.9, action: back)
@@ -65,51 +88,80 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(room == .alone ? k.layout.away : k.layout.block(k.small ? .small : .journey), owner: id) }
+        .onChange(of: PlaceKey(layout: layout, small: small, away: away), initial: true) { _, k in stage.pagePlace(k.away ? k.layout.away : k.layout.block(k.small ? .small : .journey), owner: id) }
         .onDisappear { stage.pagePlace(nil, owner: id) }
+        .onChange(of: layout) { shrunk = false }
+        .onChange(of: tooLong) { _, on in if on, keyboard == .infinity { shrunk = true } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
             withAnimation(.easeOut(duration: 0.25)) { keyboard = f.minY >= layout.size.height || f.height < 80 ? .infinity : f.minY }
         }
     }
 
-    private func phone(_ r: CGRect) -> some View {
+    @ViewBuilder private var row: some View {
+        if layout.flat { KNShareRow(spacing: 8 * u, wraps: true, line: 8 * u) { actions() } } else if layout.isPhone { VStack(spacing: 8 * u, content: actions) } else {
+            // Trop larges côte à côte, l'un sous l'autre.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: (layout.form == .lying ? 8 : 10) * u, content: actions)
+                VStack(alignment: centered ? .center : .leading, spacing: 8 * u, content: actions)
+            }
+            .padding(.top, (layout.form == .lying ? 14 : 28) * u)
+        }
+    }
+
+    /// La page entière, cachée : la hauteur dont elle a besoin, et celle de ses boutons.
+    private var measure: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 0, content: content)
-            Spacer(minLength: 14 * u)
-            VStack(spacing: 8 * u, content: actions)
+            if layout.isPhone { Color.clear.frame(height: 14 * u) }
+            row.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttons = $0 }
             foot()
         }
-        .modifier(Needed(height: $needed, viewport: r.height))
-    }
-
-    private func wide(_ r: CGRect) -> some View {
-        VStack(alignment: centered ? .center : .leading, spacing: 0) {
-            content()
-            HStack(spacing: (layout.form == .lying ? 8 : 10) * u, content: actions).padding(.top, (layout.form == .lying ? 14 : 28) * u)
-            foot()
-        }
-        .modifier(Needed(height: $needed, viewport: r.height, alignment: layout.form == .tabletUp ? .topLeading : .leading))
+        .fixedSize(horizontal: false, vertical: true)
+        .hidden()
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { needed = $0 }
+        .environment(\.knDefaultKeys, false)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }
 
-private struct PlaceKey: Equatable { let layout: TouchLayout, small: Bool }
-
-/// La hauteur dont le contenu a besoin, mesurée sans l'étirer à celle de la page.
-private struct Needed: ViewModifier {
-    @Binding var height: CGFloat
-    let viewport: CGFloat
-    var alignment: Alignment = .topLeading
+/// Une page qui défile le montre : son bas s'estompe tant qu'il reste à lire, et la barre de défilement passe à l'arrivée.
+struct ScrollHint: ViewModifier {
+    let on: Bool
+    @State private var more = false
+    @Environment(\.knUnit) private var u
     func body(content: Content) -> some View {
         content
-            .background {
-                content.fixedSize(horizontal: false, vertical: true).hidden()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                    .accessibilityHidden(true)
+            .scrollIndicators(on ? .visible : .hidden)
+            .scrollClipDisabled(!on)
+            .scrollIndicatorsFlash(trigger: on)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.containerSize.height - $0.contentOffset.y > 4 } action: { _, m in more = m }
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(on && more ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 30 * u)
+                }
+                // Rien n'est coupé sur les côtés.
+                .padding(.horizontal, -40 * u)
             }
-            .frame(minHeight: viewport, alignment: alignment)
     }
 }
+
+/// La plus grande hauteur vue ; un autre écran ou un autre texte la remesure.
+struct Tallest: ViewModifier {
+    @Binding var height: CGFloat
+    let layout: TouchLayout
+    var words = ""
+    private struct Seen: Equatable { let height: CGFloat, layout: TouchLayout, words: String }
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: Seen.self) { Seen(height: $0.size.height, layout: layout, words: words) } action: { old, new in
+            height = old.layout == new.layout && old.words == new.words ? max(height, new.height) : new.height
+        }
+    }
+}
+
+private struct PlaceKey: Equatable { let layout: TouchLayout, small: Bool, away: Bool }
 
 /// Le grand titre d'un parcours, à la taille de l'écran.
 struct JourneyTitle: View {
@@ -121,7 +173,7 @@ struct JourneyTitle: View {
     var body: some View {
         let (usual, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
         let size = large ?? usual
-        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 3 : 0), leading: leading, tracking: -0.028, lines: 3)
+        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 3 : 0), leading: leading, tracking: -0.028, lines: 9)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
 }
@@ -204,6 +256,10 @@ struct TouchSteps: View {
     let stage: StageDirector
     /// L'accueil d'où l'on part avait sa rangée de titres : le bloc est plus haut.
     var titles = false
+    /// La plus grande hauteur vue : une précision qui paraît ne fait pas redescendre la page ensuite.
+    @State private var said: CGFloat = 0
+    @State private var button: CGFloat = 0
+    @State private var id = UUID()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -225,24 +281,44 @@ struct TouchSteps: View {
     }
 
     private func page(top: CGFloat, size: CGFloat, text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
+        let from = layout.point(0, top).y, above = layout.insets.top + 12 * u, bottom = layout.size.height - max(layout.insets.bottom, 16 * u)
+        let at = layout.lifted(stage.home, top: from, needs: said + button, above: above, bottom: bottom), room = max(0, bottom - at.top)
+        // Un écran court : la page remonte, le bloc rapetisse ; puis les étapes défilent. « Annuler » reste toujours là, entier.
+        return VStack(spacing: 0) {
+            if said + button > room + 1 {
+                ScrollView(.vertical) { words(size: size, text: text, row: row, width: width) }.knPlainEdges().modifier(ScrollHint(on: true))
+                cancel.padding(.top, 8 * u)
+            } else {
+                words(size: size, text: text, row: row, width: width)
+                cancel
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: said + button > room + 1 ? room : nil)
+        .padding(.top, at.top)
+        .onChange(of: at.top, initial: true) { _, y in if y < from { stage.pagePlace(at.place, owner: id) } else { stage.pagePlace(nil, owner: id) } }
+        .onDisappear { stage.pagePlace(nil, owner: id) }
+    }
+
+    private func words(size: CGFloat, text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
         VStack(spacing: 0) {
             CenteredName(name: steps.title, size: size, leading: 1.45, tracking: -0.018)
             if let d = steps.detail { KNText(d, .body(), color: kn.muted, maxLines: 1, align: .center).padding(.top, 4 * u) }
             list(text: text, row: row, width: width).padding(.top, 20 * u).padding(.bottom, 12 * u)
-            cancel
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, layout.point(0, top).y)
+        .modifier(Tallest(height: $said, layout: layout))
     }
 
     private var cancel: some View {
         KNButton(Ecran.link("connection.cancel"), action: steps.cancel).fixedSize().keyboardShortcut(.cancelAction)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { button = $0 }
     }
 
     @ViewBuilder private func list(text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
+        let least = layout.isPhone ? min(width, (layout.width / u - 48) / text) : width, narrow = least < width
         switch steps.source {
-        case let .live(s): CrystalStepsReader(s) { StepList(moment: $0, steps: steps, text: text, row: row, width: width) }
-        case let .still(m): StepList(moment: m, steps: steps, text: text, row: row, width: width)
+        case let .live(s): CrystalStepsReader(s) { StepList(moment: $0, steps: steps, text: text, row: row, width: least, grows: narrow) }
+        case let .still(m): StepList(moment: m, steps: steps, text: text, row: row, width: least, grows: narrow)
         }
     }
 }
@@ -390,12 +466,12 @@ struct TouchReinstalled: View {
             VStack(alignment: .leading, spacing: 0) {
                 KNPressable(action: { compare.toggle() }) { _ in
                     HStack(spacing: 10 * u) {
-                        KNText(t("compareBeforeAndNow"), .body(16, weight: 600), maxLines: 1)
+                        KNText(t("compareBeforeAndNow"), .body(16, weight: 600))
                         KNIcon(.bas, side: KNIcon.side(for: 13) * u).rotationEffect(.degrees(compare ? 180 : 0)).animation(.easeInOut(duration: 0.2), value: compare)
                     }
                     .frame(minHeight: 44 * u)
                 }
-                .fixedSize()
+                .fixedSize(horizontal: !layout.large, vertical: true)
                 .accessibilityLabel(Text(verbatim: t("compareBeforeAndNow")))
                 KNExpand(open: compare) {
                     VStack(alignment: .leading, spacing: 10 * u) {

@@ -84,6 +84,10 @@
       "title": "Ce Mac",
       "help": "Ce qu’il sait faire, et ce que vous y avez branché."
     },
+    "manettes": {
+      "title": "Manettes",
+      "help": "Essayez-les, et corrigez un stick qui bouge tout seul."
+    },
     "raccourcis": {
       "title": "Raccourcis",
       "help": "Ces touches restent à l’app, même quand tout le clavier va à l’ordinateur."

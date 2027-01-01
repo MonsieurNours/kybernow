@@ -1,7 +1,7 @@
 // node server/web/tests/client.mjs [mot] : ce que le client web garantit, joué dans Chrome sur la page livrée
 // (`npm run build --prefix server/web` d'abord), avec un faux Admin et le moteur factice de scripts/fake-kyber.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { extname, join } from 'node:path'
 import { ouvreChrome } from '../../../tests/maquettes/moteur/chrome.mjs'
@@ -57,7 +57,7 @@ const serveur = http.createServer((q, r) => {
     const f = ROUTES[`${q.method} ${p}`]
     return void q.on('end', () => {
       const corps = recu ? JSON.parse(recu) : {}
-      if (p.startsWith('/api/ecran/')) etat.recus.push([p, corps])
+      if (p.startsWith('/api/ecran/') || p === '/api/stream/prepare') etat.recus.push([p, corps])
       const { __status = f ? 200 : 404, ...body } = f ? f(corps) : { error: p }
       r.writeHead(__status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     })
@@ -91,10 +91,10 @@ const TEMOIN = `localStorage.setItem('kybernow.lang','fr');window.blobs=new Map(
 const c=URL.createObjectURL,r=URL.revokeObjectURL;URL.createObjectURL=(b)=>{const u=c.call(URL,b);if(b.type.startsWith('image/'))blobs.set(u,true);return u};URL.revokeObjectURL=(u)=>{blobs.set(u,false);r.call(URL,u)};
 // Une manette d'essai : presse(4, 5) tient ces touches.
 window.manette=null;Navigator.prototype.getGamepads=()=>[manette,null,null,null];window.presse=(...b)=>{manette={index:0,id:'Manette d’essai',connected:true,mapping:'standard',timestamp:1,axes:[0,0,0,0],buttons:Array.from({length:17},(_,i)=>({pressed:b.includes(i),touched:false,value:+b.includes(i)}))}}`
-async function ouvre({ w = 1280, h = 800, doigt = false, adresse = url, temoin = TEMOIN, ...plus } = {}) {
+async function ouvre({ w = 1280, h = 800, ratio = 1, doigt = false, adresse = url, temoin = TEMOIN, ...plus } = {}) {
   etat = { ...neuf(), ...plus }
   p = await chrome.page()
-  await p.d('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: doigt })
+  await p.d('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: ratio, mobile: doigt })
   if (doigt) await p.d('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
   await p.d('Page.addScriptToEvaluateOnNewDocument', { source: temoin })
   await media(doigt ? ['pointer', 'any-pointer'].map((name) => ({ name, value: 'coarse' })).concat({ name: 'hover', value: 'none' }) : [])
@@ -310,8 +310,8 @@ const essais = {
     await jusqua(() => window.__stub?.log.some((x) => x.kind === 'start-streaming'), 'moteur')
     await js(() => __stub.cb('reconnecting', { attempt: 1, maxAttempts: 5 }))
     await texte('La connexion est coupée')
-    // La question se pose en glissant.
-    await pause(400)
+    // La question se pose en glissant, et ne prend rien pendant une demi-seconde.
+    await pause(700)
     await clique('Réessayer')
     await tant(() => recus('/api/ecran/prepare').length === 2, 'écran préparé de nouveau')
     await image()
@@ -333,6 +333,53 @@ const essais = {
     for (const t of ['Réglages', 'Ce que ce navigateur sait faire']) assert.ok(await js((t) => document.body.innerText.includes(t), t), t)
     await clique('Réglages')
     await texte('Télécharger le journal')
+  },
+  'définition : celle de l’écran, puis la moitié, gardée après rechargement et reçue par l’ordinateur': async () => {
+    const mesure = (b) => [b.width, b.height]
+    // Un iPad à l'horizontale : 2360 × 1640 pixels réels.
+    const ipad = { w: 1180, h: 820, ratio: 2, doigt: true }
+    await session(ipad)
+    await tant(() => recus('/api/stream/prepare').length === 1, 'écran demandé')
+    assert.deepEqual(mesure(recus('/api/stream/prepare')[0]), [2360, 1640])
+    await ouvre(ipad)
+    await texte('Se connecter')
+    await clique('Réglages')
+    await clique('Tous les réglages')
+    await clique('Sur mesure')
+    await clique('50 % de cet écran')
+    await texte('1180 × 820')
+    assert.ok(await js(() => document.documentElement.scrollWidth <= innerWidth), 'la page déborde')
+    await js(() => document.querySelector('.kn .custom').scrollIntoView({ block: 'center' }))
+    const places = await js(() => [...document.querySelectorAll('.kn .custom :is(input, button)')].map((x) => { const r = x.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom] }))
+    places.forEach((a, i) => places.slice(i + 1).forEach((b) => assert.ok(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], 'deux commandes se couvrent')))
+    if (process.env.KN_VUES) writeFileSync(join(process.env.KN_VUES, 'definition-ipad.png'), Buffer.from((await p.d('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+    await p.va(url)
+    await texte('Se connecter')
+    await touche_('button.primary')
+    await tant(() => recus('/api/stream/prepare').length === 1, 'écran demandé, rechargé')
+    assert.deepEqual(mesure(recus('/api/stream/prepare')[0]), [1180, 820])
+  },
+  'définition changée en session : l’image repart à la nouvelle taille': async () => {
+    await session()
+    await tant(() => recus('/api/stream/prepare').length === 1, 'écran demandé')
+    const avant = recus('/api/stream/prepare')[0]
+    await accord('b', 'KeyB')
+    await jusqua(() => document.querySelector('.ks-barre'), 'barre')
+    await pause(400)
+    await clique('Image')
+    await pause(500)
+    await clique('Tous les réglages')
+    const dans = (t) => jusqua((t) => { const b = [...document.querySelectorAll('.sheets :is(button, [role=radio])')].find((x) => x.textContent.trim().startsWith(t)); return b && (b.click(), true) }, t, 8000, t)
+    await dans('Tous les réglages')
+    await dans('Sur mesure')
+    await dans('50 % de cet écran')
+    await pause(200)
+    assert.equal(recus('/api/stream/prepare').length, 1, 'rien ne repart avant la fermeture')
+    await js(() => document.querySelector('.sheets .shut').click())
+    await tant(() => recus('/api/stream/prepare').length === 2, 'nouvelle image demandée')
+    const apres = recus('/api/stream/prepare')[1]
+    const moitie = (n, min) => Math.max(min, Math.round(n / 2)) & ~1
+    assert.deepEqual([apres.width, apres.height], [moitie(avant.width, 640), moitie(avant.height, 480)])
   },
   'déconnecté : la dernière image du bureau s’en va': async () => {
     await ouvre()
@@ -507,6 +554,40 @@ const essais = {
     for (let i = 0; i < 100 && etat.log.filter((x) => x === 'POST /api/stream/prepare').length === relances; i++) await pause(100)
     assert.equal(etat.log.filter((x) => x === 'POST /api/stream/prepare').length, relances + 1)
   },
+  'connexion coupée : l’appui déjà parti ne choisit rien': async () => {
+    await session()
+    const avant = etat.log.filter((x) => x === 'POST /api/stream/prepare').length
+    // Dans la même page, sans aller-retour : l'appui tombe à coup sûr dans la première demi-seconde.
+    const tot = await js(async () => {
+      __stub.cb('reconnecting', { attempt: 1, maxAttempts: 5 })
+      const debut = performance.now()
+      while (!document.querySelector('.ks-carte .ks-bt.pr')) await new Promise((r) => requestAnimationFrame(r))
+      document.querySelector('.ks-carte .ks-bt.pr').click()
+      return performance.now() - debut
+    })
+    await pause(700)
+    assert.ok(await js(() => !!document.querySelector('.ks-carte')), `fermée par un appui à ${tot} ms`)
+    assert.equal(etat.log.filter((x) => x === 'POST /api/stream/prepare').length, avant)
+    await clique('Réessayer')
+    for (let i = 0; i < 100 && etat.log.filter((x) => x === 'POST /api/stream/prepare').length === avant; i++) await pause(100)
+    assert.equal(etat.log.filter((x) => x === 'POST /api/stream/prepare').length, avant + 1)
+  },
+  'depuis le relais : « Quitter » pendant qu’une place se demande n’ouvre rien': async () => {
+    await relais({ droits: ['share'] })
+    await texte('Aucun partage n’est ouvert')
+    etat.partage = true
+    await jusqua(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Rejoindre' && !b.disabled), 'Rejoindre', 15_000)
+    // La place arrive une seconde après le départ.
+    await js(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u?.url ?? u).includes('/api/ecran/join')) await new Promise((ok) => setTimeout(ok, 1500)); return r } })
+    await clique('Rejoindre')
+    await tant(() => recus('/api/ecran/join').length === 1, 'place demandée')
+    await clique('Quitter')
+    await texte('Session terminée')
+    await pause(2200)
+    await texte('Session terminée')
+    assert.equal(await js(() => !!document.querySelector('.kn.room.gone')), false)
+    await tant(() => etat.log.includes('POST /api/share/leave'), 'place rendue')
+  },
   'manette : elle ouvre, parcourt et ferme la barre ; le jeu la voit au repos': async () => {
     await session()
     const jeu = () => js(() => navigator.getGamepads()[0].buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0))
@@ -592,7 +673,9 @@ try {
   for (const [nom, f] of Object.entries(essais)) {
     if (seul && !nom.includes(seul)) continue
     try {
-      await f()
+      // Une page figée ne répond plus à rien : l'essai tombe, au lieu de tenir la file.
+      let fin
+      await Promise.race([f(), new Promise((_, non) => (fin = setTimeout(() => non(new Error('page figée')), 120_000)))]).finally(() => clearTimeout(fin))
       console.log(`ok   ${nom}`)
     } catch (e) {
       rate++
