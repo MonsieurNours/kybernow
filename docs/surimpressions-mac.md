@@ -23,6 +23,12 @@ Chaque image part dès qu'elle est prête (`present`, sans heure ni durée minim
 
 La synchronisation reste allumée en plein écran sur un écran à cadence variable, même si le réglage l'éteint : l'écran attend l'image, elle n'attend donc rien. Seule une image arrivée moins d'un balayage après la précédente (6,25 ms à 160 Hz) patiente jusqu'à sa fin. Éteinte, elle envoie des images hors du pas de l'écran, ce que macOS note « Invalid actual_host_time ». Le journal dit l'état appliqué. Dans une fenêtre et sur un écran fixe, le réglage vaut tel quel.
 
+Le pointeur de l'ordinateur part avec les images de la vidéo. Seul, il ne fait redessiner l'image que si la vidéo se tait depuis une fois et demie son rythme : sinon l'écran variable recevrait des images serrées, puis espacées.
+
+## L'ancien dessin, en attendant
+
+En plein écran sur un écran à cadence variable, avec l'ancien dessin, rien ne change tout seul au-dessus de la vidéo : les mesures s'arrêtent à l'ouverture de la barre et repartent une fois tout fermé, les chiffres gardés à l'écran se taisent, comptes à rebours, durée d'enregistrement et niveau du micro se figent. Ce qui suit un clic change encore, et une surface s'ouvre et se ferme en fondu. Ailleurs, rien ne change.
+
 ## Mesures (M4 Max, hors écran, 3840 × 2160)
 
 | | Coût |

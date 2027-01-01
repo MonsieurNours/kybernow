@@ -51,6 +51,8 @@ final class MetalSurface: NSView {
         renderer.attach(to: metal)
         renderer.hdrDisplay = screenHDR
         renderer.setPointer(pointer)
+        // Redit à chaque départ.
+        syncSaid = ""
         updateFollowed()
         updateDrawableSize()
     }

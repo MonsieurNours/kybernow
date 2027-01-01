@@ -23,6 +23,12 @@ Each picture leaves as soon as it is ready (`present`, with no time and no minim
 
 Sync stays on in full screen on a variable-rate display, even if the setting turns it off: the display waits for the picture, so the picture waits for nothing. Only a picture that arrives less than one refresh after the previous one (6.25 ms at 160 Hz) waits for its end. Turned off, it sends pictures out of step with the display, which macOS logs as "Invalid actual_host_time". The log says which state applies. In a window and on a fixed display, the setting applies as is.
 
+The computer's pointer leaves with the video's pictures. On its own, it has the picture redrawn only if the video has been silent for one and a half times its pace: otherwise a variable display would receive pictures close together, then far apart.
+
+## The former drawing, meanwhile
+
+In full screen on a variable-rate display, with the former drawing, nothing changes by itself above the video: figures stop when the bar opens and resume once everything is closed, figures kept on screen go silent, countdowns, recording time and microphone level freeze. What follows a click still changes, and a surface fades in and out. Elsewhere, nothing changes.
+
 ## Measurements (M4 Max, off screen, 3840 × 2160)
 
 | | Cost |

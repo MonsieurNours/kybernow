@@ -356,6 +356,7 @@ final class VideoRenderer {
             guard !overlays.isEmpty || !pieces.isEmpty else { return }
             overlays = pieces
             overlaysChanged = CACurrentMediaTime()
+            surfacesChanged = overlaysChanged
             followOverlays()
         }
     }
@@ -395,6 +396,7 @@ final class VideoRenderer {
         renderQueue.async { [self] in
             // Fini : une image de plus, sans lui, même si la vidéo se tait.
             overlaysChanged = CACurrentMediaTime()
+            surfacesChanged = overlaysChanged
             followOverlays()
         }
     }
@@ -413,6 +415,18 @@ final class VideoRenderer {
     /// Images de plus par seconde, au plus, quand la vidéo n'en donne pas.
     var overlayRate = 60.0
 
+    /// Redessiner l'image sans attendre la vidéo ? Un geste ou une surface qui change : dès un
+    /// soixantième de seconde. Le pointeur seul : quand la vidéo se tait depuis nettement plus longtemps que
+    /// son rythme. Entre deux de ses images, il partirait avec la suivante, et l'écran variable
+    /// recevrait des images serrées puis espacées.
+    static func redraws(silence: Double, rate: Double, video step: Double, gesture: Bool) -> Bool {
+        silence > (gesture ? 0.9 / rate : max(0.9 / rate, 1.5 * min(step, 0.05)))
+    }
+    /// L'écart habituel entre deux images de la vidéo, en secondes.
+    private var videoStep = 0.0
+    private var videoAt = 0.0
+    private var surfacesChanged = 0.0
+
     private func followOverlays() {
         guard !overlaysFollowed else { return }
         overlaysFollowed = true
@@ -426,7 +440,7 @@ final class VideoRenderer {
             let drawn = drawnAt
             let moving = extras().fade != nil || overlays.contains { p in p.gesture.map { !$0.over(drawn) } ?? false }
             guard moving || drawnAt < overlaysChanged else { return }
-            if now - drawnAt > 0.9 / rate { redrawInPlace() }
+            if Self.redraws(silence: now - drawnAt, rate: rate, video: videoStep, gesture: moving || drawnAt < surfacesChanged) { redrawInPlace() }
             // Fenêtre cachée : rien ne se dessine, le retour redessinera.
             if !paused { followOverlays() }
         }
@@ -1097,6 +1111,9 @@ final class VideoRenderer {
         present.rendered += 1
         #if os(macOS)
         drawnAt = committed
+        // Une image très en retard n'est pas un rythme : un bureau immobile, une pause.
+        if committed - videoAt < 0.1 { videoStep += (committed - videoAt - videoStep) * (videoStep == 0 ? 1 : 0.1) }
+        videoAt = committed
         #endif
         lock.lock()
         shown = (buffer, layout)
