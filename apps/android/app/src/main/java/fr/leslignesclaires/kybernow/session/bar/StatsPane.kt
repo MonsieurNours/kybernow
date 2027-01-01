@@ -93,7 +93,7 @@ private fun DirectPath(ui: SessionUi) {
     val (state, text) = ui.state.direct.collectAsState().value ?: return
     if (!fr.leslignesclaires.kybernow.ui.cristal.Available.directPath || ui.guest || ui.borrower || route?.viaRelay != true) return
     // 1 : Admin ne l'autorise pas.
-    Switch(texts().settings("setting.directe.label"), ui.settings.direct && state != 1, text.replace("{n}", ui.hostName), enabled = state != 1) { on -> ui.actions.change { it.copy(direct = on) } }
+    Switch(texts().settings("setting.directe.label"), ui.settings?.direct == true && state != 1, text.replace("{n}", ui.hostName), enabled = state != 1) { on -> ui.actions.change { it.copy(direct = on) } }
 }
 
 /** Le plâtre pour l'ordinateur, le trait blanc pour le réseau, la teinte pour cet appareil ; un pointillé à la durée d'une image. */
