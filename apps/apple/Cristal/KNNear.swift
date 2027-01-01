@@ -279,7 +279,9 @@ struct KNAsDisplay: View {
         }
         .environment(\.colorScheme, .dark)
         .knTheme(.spectre, alwaysDark: true)
+        #if !os(tvOS)
         .onHover { hovered = $0; if !$0 { wait() } }
+        #endif
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0; rect(shown ? $0 : .zero) }
         .onChange(of: shown) { _, on in rect(on ? frame : .zero) }
         .padding(.top, top).padding(.horizontal, 12)
