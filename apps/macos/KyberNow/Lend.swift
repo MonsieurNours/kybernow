@@ -277,7 +277,17 @@ final class LendHostModel: ObservableObject {
     /// « Préparation du lien hors de chez vous… » : « Copier le lien » et le QR code attendent.
     var waitingForRelayLink: Bool { relay == .connecting }
     private let relayWait = RelayLinkWait()
-    @Published var duration: LendDuration = .twoHours
+    @Published var duration: LendDuration = .twoHours { didSet { if !proposing { chosen = true } } }
+    /// La personne a choisi : la proposition d'Admin ne change plus rien.
+    private var chosen = false
+    private var proposing = false
+    private func propose() {
+        guard !chosen, let s = view?.proposed else { return }
+        // Une durée que l'app n'offre pas : deux heures.
+        proposing = true
+        duration = LendDuration(rawValue: s) ?? .twoHours
+        proposing = false
+    }
     @Published var steam: LendSteam = .friend
     @Published private(set) var busy = false
     @Published private(set) var error: String?
@@ -321,6 +331,7 @@ final class LendHostModel: ObservableObject {
         if demo { return }
         #endif
         await run { try await $0.lendState() }
+        propose()
     }
 
     func createCode() async {
