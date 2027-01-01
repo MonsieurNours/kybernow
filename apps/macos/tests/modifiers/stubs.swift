@@ -7,9 +7,9 @@ import os
 enum KyberLog { static let app = Logger(subsystem: "essai", category: "essai") }
 public enum MouseMode: Sendable { case auto, desktop, game }
 /// Le pointeur tracé dans l'image : rien à dessiner ici.
-struct OverlayPiece {}
+public struct OverlayPiece {}
 final class OverlayPointer { func piece(_ shape: CGImage, _ frame: CGRect, scale: CGFloat) -> OverlayPiece? { nil } }
-final class MetalSurface: NSView { var pointer: OverlayPiece?; var pixelsPerPoint: CGFloat = 1 }
+final class MetalSurface: NSView { var pointer: OverlayPiece?; var pixelsPerPoint: CGFloat = 1; var overlays: [OverlayPiece] = []; var carries: Bool { false } }
 
 struct MouseModeRules {
     let needsHiddenPointer: Bool

@@ -122,6 +122,8 @@ Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../
 
 **APK d'essai à côté de l'app** : `./gradlew :app:assembleEssai` (autre identifiant, autre nom, ses propres liens `kybernow-essai://`, sans x86_64 ni mise à jour automatique, signé par la clé de débogage ; le retour du navigateur après la connexion à un compte va donc à l'app installée).
 
+**Vérification croisée** (01/01/2027, `CrossCheckTest`) : demande d'emprunt réglée dans l'avis (`SessionState.show`, `dismiss`), session finie d'ailleurs et prêt coupé (`endedElsewhere`, `watchLoan`), « Garder la dernière image » (`LastPicture`, consoles comprises), contraste élevé d'Android (`AppFrame`), focus d'un bouton occupé (`TvPressable`). Essais JVM seulement : ni appareil, ni vraie Station, ni vraie console. Le préavis d'un prêt est plafonné à deux minutes, mais reste compté sur l'heure donnée par la Station : deux horloges décalées de quelques secondes le décalent d'autant.
+
 **État des essais** (29/12/2026) : essais JVM, banc, et émulateurs Android 17, Android 10 et Android TV 14 ; connexion, session, menus et coupures face à une Station Linux dans une VM. **Jamais essayé sur un appareil.** Les premiers pas n'ont été vus que dans la vitrine et les essais : ajout, partage, comptes et console restent à essayer face à une vraie Station, un vrai relais et une vraie console.
 
 ## Ce que fait l'app

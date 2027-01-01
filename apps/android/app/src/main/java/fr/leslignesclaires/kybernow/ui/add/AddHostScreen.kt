@@ -252,7 +252,12 @@ fun AddHostScreen(
                 t.link("start.scan.scanTheQrCode"), t.link("start.scan.onTheComputerOpenAdmin"), JourneyAct(t.link("start.add.enterAnAddress")) { to(Step.Address()) }, back,
             )
         }
-        is Step.Address -> AddressPage(block, st.typed, busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
+        is Step.Address -> AddressPage(block, st.typed, busy, error, { text ->
+            // Un lien collé à la place d'une adresse : le même chemin que s'il avait été ouvert, sans rien croire de ce qu'il dit.
+            Share.parseLink(text)?.let { return@AddressPage onShareLink(it) }
+            Lend.parseInvite(text)?.let { return@AddressPage to(Step.Friend.of(it)) }
+            val typed = PairingLink.parse(text)?.typed ?: text
+            busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
         is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.invite != null) st.invite.copy(target = st.invite.target.copy(fingerprint = st.seen), sure = true) else if (st.code) Step.Code(st.target.copy(fingerprint = st.seen), known = true) else if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name, sure = true) else Step.Account(st.target.copy(fingerprint = st.seen), known = true)) }, { to(Step.Wrong) }, back, away = st.friend, who = st.invite?.invitedBy)
         Step.Wrong -> WrongPage(block, list, back)
         is Step.Account -> { // Sans empreinte (un lien abîmé ou recopié à la main) : la comparer d'abord. Aucun mot de passe ne part vers un inconnu.

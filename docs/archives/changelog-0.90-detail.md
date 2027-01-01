@@ -4,6 +4,12 @@
 
 Les nouveautés écrites au fil des fusions depuis la 0.13.5. Les notes publiées, plus courtes, sont dans [CHANGELOG.md](../../CHANGELOG.md), section 0.90.0.
 
+- **Android et Android TV : répondez à un emprunt sans quitter votre jeu.** « Accepter » et « Refuser » sont dans l'avis, qui reste deux minutes au lieu de quelques secondes. Un emprunt qui se coupe dit « La connexion s'est coupée » et combien de temps l'ordinateur vous attend encore.
+- **Android et Android TV : une session fermée par un autre appareil le dit**, avec « Reprendre la main ». L'app revenait à l'accueil sans un mot.
+- **Android et Android TV : « Reprendre » relance vraiment une partie PlayStation.** Après une partie sur votre réseau, le bouton pouvait ne rien faire. Si la console ne répond pas, l'accueil le dit.
+- **Android et Android TV : gardez ou non la dernière image** d'un ordinateur ou d'une console, dans Image. Coupé, celle qui était gardée s'efface.
+- **Android TV : Retour ramène à « Se connecter » avant de quitter l'app.** Un bouton occupé garde sa place, et les questions qui coupent ou retirent quelque chose s'ouvrent sur la réponse sans risque.
+- **Android et Android TV : un lien ouvert ne contacte plus personne avant « Continuer ».** Et « Annuler » arrête tout de suite la connexion à un compte.
 - **Linux et téléviseurs LG : rien ne s'ouvre plus tout seul.** Une réponse qui arrive quand vous êtes déjà ailleurs ne change plus d'écran : l'ordinateur ou la console est gardé, et un avis vous le dit. Un jeu demandé sur un ordinateur endormi ne se lance plus si le réveil prend plus de deux minutes.
 - **Windows : l'ordinateur peut prendre la taille de votre fenêtre.** Dans Image, choisissez « Comme la fenêtre » : la session s'ouvre alors en fenêtre. Étirez-la, l'écran de l'ordinateur suit, le texte reste net. Quand le changement prend quelques secondes ou qu'un jeu est ouvert, l'app demande d'abord. Mettez aussi la Station à jour.
 - **Windows : quelques sons, discrets.** L'image qui s'ouvre, une demande qui arrive, un ordinateur qui se réveille, une connexion qui échoue. Pendant une session, presque rien, et plus rien dès que votre micro est allumé. Ils se coupent dans Général.
@@ -12,6 +18,9 @@ Les nouveautés écrites au fil des fusions depuis la 0.13.5. Les notes publiée
 - **Windows : une erreur d'image passagère n'allège plus l'image.** L'app oubliait de dire au moteur que l'image était arrivée. Et quelques relances espacées ne mettent plus fin à une longue session.
 - **Linux et téléviseurs LG : de petits sons accompagnent l'app.** L'ouverture d'une session, un ordinateur qui se réveille, un échec. Vous les coupez dans Réglages de l'app, Général. Sur un téléviseur LG, ils se taisent pendant toute la session.
 - **Linux et téléviseurs LG : un appui va toujours à l'ordinateur que vous visez.** Un ordinateur qui apparaît se range à la fin et ne prend plus la place d'un autre. Un avis, une fin de session ou une mise à jour qui arrive ne prend rien pendant une demi-seconde.
+- **Linux et téléviseurs LG : la Station se met à jour de loin.** Si votre ordinateur le permet, « Mettre à jour » marche aussi hors de chez vous, et l'app vous dit quand c'est en place. Sinon, elle dit pourquoi.
+- **Linux : quitter une session ramène droit à l'accueil**, comme sur les autres appareils.
+- **Linux et téléviseurs LG : « Annuler » juste avant l'image annule vraiment.** La session ne se rouvre plus.
 - **Apple TV : un nouvel accueil, avec vos jeux et vos apps.** Sous l'ordinateur choisi, le jeu que vous reprenez, vos favoris et les derniers ouverts : OK ouvre la session et le lance, OK maintenu le met en favori. Si l'ordinateur dort, l'app le réveille d'abord. La connexion montre ses étapes, et l'écran s'ouvre dès que l'image est là. Un échec dit quoi vérifier et quoi faire. L'app a aussi sa nouvelle icône et sa nouvelle image en haut de l'écran d'accueil.
 - **Ajouter par code : l'app et la Station se mettent à jour ensemble.** Le code s'affiche maintenant des deux côtés sans circuler entre eux : vous vérifiez qu'il est le même, comme avant. Une app plus ancienne n'est plus ajoutée par code à une Station 0.90 : Admin vous dit de la mettre à jour. Vos appareils déjà ajoutés ne changent pas.
 - **Apple TV : un code, pour l'ordinateur que vous choisissez.** Pour ajouter un ordinateur par code, vous le choisissez d'abord : lui seul reçoit la demande. Refusée ou expirée, elle dit pourquoi, et n'en renvoie une autre que si vous le demandez.

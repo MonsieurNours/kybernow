@@ -494,6 +494,14 @@ impl StationError {
         }
     }
 
+    /// Coupé une fois la demande partie (jusqu'à cinq minutes pour une mise à
+    /// jour) : Admin a pu la recevoir et s'y mettre. L'app suit alors la
+    /// version annoncée au lieu de dire un échec. Le tunnel, le jeton ou la
+    /// connexion jamais ouverts : rien n'est parti.
+    pub fn may_have_started(&self) -> bool {
+        matches!(self, Self::Other(ConsoleError::Network(e)) if ![ureq::ErrorKind::ConnectionFailed, ureq::ErrorKind::Dns].iter().any(|k| e.contains(&k.to_string())))
+    }
+
     /// Nom stable du refus, pour les ponts des apps : `in_session`,
     /// `too_soon`, `nothing_to_install`, `requires_setup`, `busy`,
     /// `not_trusted`, `unsupported`, `other`.
@@ -2296,6 +2304,16 @@ pub(crate) mod tests {
         // Champs absents : valeurs par défaut.
         let partial: Info = serde_json::from_str(r#"{"station":{"version":"0.5.0"}}"#).unwrap();
         assert_eq!(partial.station.unwrap().update, StationUpdate::default());
+    }
+
+    /// Coupée en route, une mise à jour a pu commencer ; jamais partie, ou refusée, non.
+    #[test]
+    fn mise_a_jour_coupee_en_route() {
+        let off = Console::new("127.0.0.1", 1, "mac", "x", None).station_update(None, false).unwrap_err();
+        assert!(!off.may_have_started(), "{off:?}");
+        let cut = |e| StationError::Other(e).may_have_started();
+        assert!(cut(ConsoleError::Network(format!("https://127.0.0.1/: {}: timed out reading response", ureq::ErrorKind::Io))));
+        assert!(!cut(ConsoleError::Relay(crate::relay::RelayError::StationOffline)) && !cut(ConsoleError::Http { status: 502, message: "non".into() }));
     }
 
     #[test]

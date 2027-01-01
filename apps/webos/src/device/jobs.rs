@@ -183,6 +183,14 @@ pub fn station_live_of(st: &StationInfo) -> StationLive {
     }
 }
 
+/// L'annonce de la Station hors de chez soi, par le relais (`station_offer::look_away`).
+pub fn station_away(host: Host, memory: kybernow_core::station_offer::Memory, app_version: &'static str, tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let found = kybernow_core::station_offer::look_away(&super::accounts::admin(&host, true), &memory, app_version, crate::model::now_secs());
+        let _ = tx.send(Event::StationAway { id: host.id.clone(), found });
+    });
+}
+
 /// Mise à jour des Stations : demande à la Station de vérifier ses mises à jour tout de suite
 /// (`POST /api/stream/station/check`, `Console::station_check`) ; ce qu'elle annonce ensuite revient en
 /// `Event::StationChecked` (`None` : une Station d'avant la 0.11.3, ou pas de réponse : on se fie à son annonce).
@@ -203,9 +211,9 @@ pub fn station_check(host: Host, tx: Sender<Event>) {
 /// Redémarre ou met à jour la Station (rubrique Station des réglages) ; la
 /// réponse revient par `Event::Station`. Une mise à jour attend qu'Admin ait
 /// téléchargé et vérifié le paquet (quelques minutes au plus).
-pub fn station(host: Host, op: StationOp, force: bool, device_id: String, tx: Sender<Event>) {
+pub fn station(host: Host, op: StationOp, force: bool, away: bool, device_id: String, tx: Sender<Event>) {
     std::thread::spawn(move || {
-        let c = super::accounts::console_of(&host);
+        let c = if away { super::accounts::admin(&host, true) } else { super::accounts::console_of(&host) };
         let r = match op {
             StationOp::Restart => c.station_restart(Some(&device_id), force).map(|_| None),
             StationOp::Update => c.station_update(Some(&device_id), force).map(Some),
@@ -217,6 +225,7 @@ pub fn station(host: Host, op: StationOp, force: bool, device_id: String, tx: Se
                 StationError::TooSoon { .. } => StationRefusal::TooSoon,
                 StationError::Unsupported => StationRefusal::Unsupported,
                 StationError::RequiresSetup { .. } => StationRefusal::RequiresSetup,
+                e if op == StationOp::Update && e.may_have_started() => StationRefusal::Cut,
                 e => StationRefusal::Other(e.to_string()),
             }
         });
