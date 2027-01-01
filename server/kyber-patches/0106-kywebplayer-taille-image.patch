@@ -54,7 +54,7 @@ index f06f0fc..f6f6fcb 100644
  pub enum VideoCodec {
 diff --git b/kywebplayer/src/video/size.rs b/kywebplayer/src/video/size.rs
 new file mode 100644
-index 0000000..9343e85
+index 0000000..dbdcf6e
 --- /dev/null
 +++ b/kywebplayer/src/video/size.rs
 @@ -0,0 +1,282 @@
@@ -180,7 +180,7 @@ index 0000000..9343e85
 +                    let (mut last, mut next) = (8i32, 8i32);
 +                    for _ in 0..if i < 6 { 16 } else { 64 } {
 +                        if next != 0 {
-+                            next = (last + b.se()?).rem_euclid(256);
++                            next = last.wrapping_add(b.se()?).rem_euclid(256);
 +                        }
 +                        last = if next == 0 { last } else { next };
 +                    }
