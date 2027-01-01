@@ -216,7 +216,8 @@ impl Window {
             let vu = super::dom::name("vu");
             for (i, n) in self.dom.nodes.iter_mut().enumerate().filter(|(_, n)| n.attr("data-tenu").is_none()) {
                 n.classes.retain(|c| *c != vu);
-                if i == live.focus && n.attr("disabled").is_none() { n.classes.push(vu) }
+                // Éteint, il garde le foyer : grisé et cerclé.
+                if i == live.focus { n.classes.push(vu) }
             }
         }
         self.roll(now);

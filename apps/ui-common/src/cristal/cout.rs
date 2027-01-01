@@ -319,7 +319,7 @@ pub fn play(mut t: Try) -> Try {
         t.key("grille : vers le bas", Key::Down, 24);
         t.key("grille : encore plus bas", Key::Down, 24);
         t.key("« Tout voir » se ferme", Key::Escape, 24);
-        t.choose("un autre ordinateur", "[data-id=pc1]", 50);
+        t.choose("un autre ordinateur", ".t-it.pc", 50);
         t.choose("la connexion", "[data-id=connect]", 60);
         t.key("elle s'annule", Key::Escape, 50);
     }

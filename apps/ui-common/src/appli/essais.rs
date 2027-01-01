@@ -124,7 +124,7 @@ fn un_titre_attend_le_reveil() {
 #[test]
 fn un_reveil_sans_reponse_dit_quoi_verifier() {
     let mut t = Try::new(Place::Tv);
-    t.send(Event::Choose("[data-id=pc1]".into()));
+    t.send(Event::Choose("[data-id=\"pc:deux\"]".into()));
     t.send(Event::Choose("[data-id=connect]".into()));
     assert_eq!(t.focus(), "stop");
     t.ui.answered(false);
@@ -606,7 +606,7 @@ fn la_rangee_de_l_accueil_suit_le_doigt() {
         assert!(t.orders().is_empty(), "rien n'est choisi");
         swipe(&mut t, (900.0, 900.0), (900.0, 700.0));
         t.ui.frame(&mut t.win, t.now);
-        assert!(t.win.rect(t.win.find("[data-id=pc1]")).unwrap()[1] < 800.0, "{place:?} : les autres ordinateurs");
+        assert!(t.win.rect(t.win.find("[data-id=\"pc:deux\"]")).unwrap()[1] < 800.0, "{place:?} : les autres ordinateurs");
         let r = end(&mut t);
         t.send(Event::Finger(Touch::Down, r[0] + 20.0, r[1] + 20.0));
         t.send(Event::Finger(Touch::Up, r[0] + 20.0, r[1] + 20.0));
@@ -835,7 +835,7 @@ fn l_accueil_se_parcourt_aller_et_retour() {
 #[test]
 fn une_surface_garde_toutes_les_touches() {
     for (place, os) in [(Place::Tv, false), (Place::Tv, true), (Place::Deck, false)] {
-        for from in ["connect", "tout", "p2", "pc1"] {
+        for from in ["connect", "tout", "p2", "pc:deux"] {
             for what in ["demande", "avis", "tout"] {
                 if what == "tout" && from != "tout" { continue }
                 let mut t = Try::new(place);
@@ -975,4 +975,60 @@ fn effacer_deux_fois_n_ouvre_pas_un_titre() {
         if place == Place::Tv { t.key(Key::Enter) } else { t.click(".tout .tu:first-child .ti") }
         assert!(t.orders().iter().any(|o| matches!(o, Order::Connect { .. })), "{place:?}");
     }
+}
+
+/// Un ordinateur trouvé s'ajoute pendant que le foyer est sur une tuile : elle le garde, et OK la prend, elle.
+#[test]
+fn un_ordinateur_qui_arrive_ne_prend_pas_la_place_d_un_autre() {
+    let mut t = Try::new(Place::Tv);
+    let add = |t: &mut Try, id: &str, at: usize| {
+        let mut w = world();
+        w.machines.push(Machine { id: "trois".into(), name: "Console".into(), ..Machine::default() });
+        if !id.is_empty() { w.machines.insert(at, Machine { id: id.into(), name: "Voisin".into(), ..Machine::default() }) }
+        t.ui.set_world(w);
+        t.wait(200.0);
+    };
+    add(&mut t, "", 0);
+    t.ui.go("pc:trois", &mut t.win);
+    t.wait(200.0);
+    add(&mut t, "voisin", 1);
+    let on = |t: &Try| t.win.dom.nodes[t.win.find(".t-it.vu")].attr("data-id").unwrap_or("").to_string();
+    assert_eq!((t.focus(), on(&t)), ("pc:trois".into(), "pc:trois".into()));
+    t.orders();
+    t.key(Key::Enter);
+    assert_eq!(t.orders(), [Order::Shown { machine: "trois".into() }]);
+}
+
+/// « Mettre à jour quand même », « Tout mettre à jour » : pas dans la demi-seconde de l'avis.
+#[test]
+fn un_avis_de_mise_a_jour_attend_une_demi_seconde() {
+    let mut t = Try::new(Place::Tv);
+    t.ui.open(Kind::Notice, "");
+    for act in ["majforce", "majtout", "majun"] { t.ui.notice_act(act, "") }
+    assert!(!t.orders().iter().any(|o| matches!(o, Order::Notice { .. })));
+    t.now += 600.0;
+    t.ui.now = t.now;
+    t.ui.notice_act("majtout", "");
+    assert!(t.orders().iter().any(|o| matches!(o, Order::Notice { .. })));
+}
+
+/// Un bouton éteint garde le foyer, grisé et cerclé ; OK n'y fait rien.
+#[test]
+fn un_bouton_eteint_garde_le_foyer() {
+    let mut t = Try::new(Place::Tv);
+    let command = |off| vec![Command { act: "emprunter", label: "Emprunter".into(), main: true, off, ..Command::default() }];
+    t.ui.world.machines[0].commands = command(false);
+    t.wait(300.0);
+    t.ui.go("connect", &mut t.win);
+    t.ui.world.machines[0].commands = command(true);
+    t.wait(300.0);
+    assert!(t.there("[data-id=connect].eteint.vu"));
+    t.orders();
+    t.key(Key::Enter);
+    assert!(t.orders().is_empty());
+    // Un bouton secondaire non plus.
+    t.ui.world.machines[0].commands.push(Command { act: "preter", label: "Prêter".into(), off: true, ..Command::default() });
+    t.wait(300.0);
+    t.send(Event::Choose("[data-id=preter]".into()));
+    assert!(t.orders().is_empty());
 }
