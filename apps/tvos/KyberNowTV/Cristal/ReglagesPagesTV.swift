@@ -62,7 +62,7 @@ struct TVComputerPage: View {
     var body: some View {
         TVSettingsFrame(place: place, title: title, alive: desk.alive, groups: groups, settings: { rows(RgSection(rawValue: $0) ?? .image) }, closed: closed, foot: { $0 == "apps" || $0 == "pret" ? (tvs("setThisUpOnA"), tvs("titlesFriendsAndTimeSlots")) : nil },
                         words: words, close: close) { preview($0) } extra: { aim in
-            if test == nil, aim.level > 0, aim.section == "image", !["agrandir", "nettete", "garder", "caler", "ecranvirtuel"].contains(aim.setting) { TVEffects(desk: tried(aim)) }
+            if test == nil, aim.section == "image", !["agrandir", "nettete", "garder", "caler", "ecranvirtuel"].contains(aim.setting) { TVEffects(desk: tried(aim)) }
         }
         .knTheme(desk.tint, alwaysDark: true)
     }

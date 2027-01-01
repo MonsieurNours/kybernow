@@ -38,9 +38,11 @@ struct TVGlass: View {
                     .contrast(vivid ? 1.1 : 1).saturation(vivid ? 1.22 : 1).brightness(vivid ? 0.03 : 0)
                     .mask { TVHalf(cut: cut) }
             }
-            Path { $0.move(to: CGPoint(x: cut + 20, y: -20)); $0.addLine(to: CGPoint(x: cut - s.height - 20, y: s.height + 20)) }
-                .stroke(kn.tint == .glacier ? KN.color(0xF1FBFF) : KN.color(0xF4F1FF), lineWidth: max(1.5, beam))
-                .shadow(color: kn.sheath, radius: 3.5).shadow(color: kn.fill, radius: 9)
+            let line = Path { $0.move(to: CGPoint(x: cut + 20, y: -20)); $0.addLine(to: CGPoint(x: cut - s.height - 20, y: s.height + 20)) }, wide = max(1.5, beam)
+            // Deux lueurs, chacune sous le trait : en chaîne, la seconde éclairerait la première.
+            line.stroke(kn.fill, lineWidth: wide).blur(radius: 9)
+            line.stroke(kn.sheath, lineWidth: wide).blur(radius: 3.5)
+            line.stroke(kn.tint == .glacier ? KN.color(0xF1FBFF) : KN.color(0xF4F1FF), lineWidth: wide)
         }
         .overlay(alignment: .topLeading) { tag(k.up ? rg("upscaling.avant") : desk.name).padding(22) }
         .overlay(alignment: .bottomTrailing) { tag(k.up ? rg(k.sharp == nil ? "upscaling.avant" : "upscaling.apres") : rg("comparison.ici")).padding(22) }

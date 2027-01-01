@@ -181,14 +181,14 @@ struct TVSettingsFrame<Preview: View, Extra: View>: View {
                 TVSettingsLegend(words: words(aim)) { extra(aim) }.frame(width: 1010, alignment: .leading).padding(.top, 28)
             }
             .padding(.leading, 800).padding(.top, 72)
-            TVLegend(entries: help, size: 26).frame(height: 40 * u).frame(maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 800).padding(.bottom, 36)
+            TVLegend(entries: help, size: 26, bare: true).frame(height: 40 * u).frame(maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 800).padding(.bottom, 36)
             if let told = place.told { TVSettingsTold(text: told).frame(maxHeight: .infinity, alignment: .bottomLeading).padding(.leading, 96).padding(.bottom, 36) }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .animation(reduce ? nil : .easeOut(duration: 0.2), value: place.told)
         .environment(\.tvFocus, page)
         .tvKeepsFocus($focus, first, takes: true)
-        .onAppear { page.changed = { id, on in if on { place.focused = id; place.kept[place.key] = id } } }
+        .onAppear { page.changed = { id, on in if on, place.pinned == nil { place.focused = id; place.kept[place.key] = id } } }
         .onChange(of: place.key) { _, _ in place.focused = nil }
         .onExitCommand(perform: up)
     }
@@ -210,7 +210,7 @@ struct TVSettingsFrame<Preview: View, Extra: View>: View {
             .id(name)
             .transition(reduce ? .opacity : .opacity.combined(with: .offset(x: place.back ? -18 : 18)))
         }
-        .frame(minHeight: 104 * u)
+        .frame(minHeight: alive == nil ? nil : 104 * u)
         .animation(reduce ? nil : KN.Motion.swapCurve.animation(KN.Motion.swapDuration), value: name)
     }
 
@@ -385,8 +385,9 @@ private struct TVScope: View {
         Canvas { c, s in
             c.scaleBy(x: s.width / 50, y: s.height / 50)
             c.translateBy(x: 1, y: 1)
-            c.fill(KN.path(KN.Mark.topLeft), with: .color(computer ? kn.accent : kn.lineStrong))
-            c.fill(KN.path(KN.Mark.bottomRight), with: .color(computer ? kn.lineStrong : kn.accent))
+            let (left, right) = (KN.path(KN.Mark.topLeft), KN.path(KN.Mark.bottomRight))
+            if computer { c.fill(left, with: .color(kn.plaster)); c.stroke(right, with: .color(kn.faint), lineWidth: 2.5) }
+            else { c.stroke(left, with: .color(kn.faint), lineWidth: 2.5); c.fill(right, with: .color(kn.accent)) }
         }
         .accessibilityHidden(true)
     }
@@ -584,8 +585,8 @@ struct TVEffects: View {
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
     private func rank(_ n: Int, _ bad: Bool) -> some View {
-        HStack(spacing: -14) { ForEach(1 ..< 6, id: \.self) { i in RgSlant(cut: 20).fill(i <= n ? (bad ? kn.warn : kn.accent) : kn.line).frame(width: 58, height: 20) } }
-            .padding(.trailing, -14).accessibilityLabel(Text(verbatim: rg("effets.rang", ["a": "\(n)"])))
+        HStack(spacing: -11) { ForEach(1 ..< 6, id: \.self) { i in RgSlant(cut: 20).fill(i <= n ? (bad ? kn.warn : kn.accent) : kn.line).frame(width: 58, height: 20) } }
+            .padding(.trailing, -11).accessibilityLabel(Text(verbatim: rg("effets.rang", ["a": "\(n)"])))
     }
 }
 

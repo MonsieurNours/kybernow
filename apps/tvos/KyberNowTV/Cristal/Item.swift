@@ -258,11 +258,13 @@ struct TVItem: View {
 struct TVKey: View {
     enum Sign { case ok, hold, icon(KN.Icon), upDown }
     let sign: Sign
+    /// Sans fond : un trait sur la page.
+    var bare = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
         let r = RoundedRectangle(cornerRadius: 9 * u, style: .circular)
-        r.fill(kn.relief)
+        r.fill(bare ? .clear : kn.relief)
             .overlay { r.strokeBorder(kn.lineStrong, lineWidth: 2 * u) }
             .overlay {
                 switch sign {
@@ -297,6 +299,7 @@ struct TVLegend: View {
     }
     let entries: [Entry]
     var size: CGFloat = 24
+    var bare = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -310,7 +313,7 @@ struct TVLegend: View {
         HStack(spacing: 36 * u) {
             ForEach(entries) { e in
                 HStack(spacing: 12 * u) {
-                    HStack(spacing: 6 * u) { ForEach(Array(e.signs.enumerated()), id: \.offset) { TVKey(sign: $0.element) } }
+                    HStack(spacing: 6 * u) { ForEach(Array(e.signs.enumerated()), id: \.offset) { TVKey(sign: $0.element, bare: bare) } }
                     KNText(e.text, .body(size), color: kn.muted, maxLines: 1).fixedSize()
                 }
                 .accessibilityElement(children: .combine)
