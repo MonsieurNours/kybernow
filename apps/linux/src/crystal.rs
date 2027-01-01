@@ -753,6 +753,9 @@ fn settings(ui: &mut Ui, app: &mut App, o: &Order) -> Option<Vec<Action>> {
 
 fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
     match o {
+        // Link OS n'a rien derrière l'app : elle y reste.
+        Order::Leave if app.is_os() => Vec::new(),
+        Order::Leave => app.back(),
         // Une session ne s'ouvre que vers un ordinateur à soi, jamais vers celui qui était choisi avant.
         Order::Connect { machine, .. } | Order::Wake { machine } if app.store.host(&machine).is_none() => Vec::new(),
         Order::Connect { machine, title } => {
@@ -890,6 +893,8 @@ fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> V
         }
     };
     match act {
+        // L'accueil sans ordinateur est une page du parcours : Retour n'a rien à y remonter.
+        "retour" if session.is_none() && app.screen == Screen::Home => obey(app, session, Order::Leave),
         "accueil" => {
             close(app);
             Vec::new()
@@ -1150,6 +1155,22 @@ pub(crate) mod tests {
         t.app.store.hosts.push(crate::app::tests::host());
         t.run(100.0);
         assert_eq!(t.c.ui.mode, Mode::Home);
+    }
+
+    /// Sans ordinateur, Retour quitte à la télé et sur console portable ; au bureau, il ne fait rien.
+    #[test]
+    fn sans_ordinateur_retour_quitte() {
+        for layout in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            let mut t = Test::new(layout);
+            t.app.store.hosts.clear();
+            for near in [false, true] {
+                if near { t.app.found = vec![crate::app::Found { name: "PC".into(), address: "192.0.2.41".into(), port: 9443, fingerprint: None }] }
+                t.run(700.0);
+                assert_eq!(t.c.ui.step(), Some(if near { View::V1 } else { View::V0 }));
+                t.c.ui.event(Event::Key { key: Key::Escape, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+                assert_eq!(t.run(32.0), if layout == Layout::Desktop { Vec::new() } else { vec![Action::Quit] });
+            }
+        }
     }
 
     #[test]

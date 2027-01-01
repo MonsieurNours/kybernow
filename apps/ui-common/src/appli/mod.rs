@@ -112,6 +112,10 @@ pub struct Machine {
 }
 
 impl Machine {
+    /// Ses titres se regardent sans s'ouvrir, et pourquoi : montrés à un invité, ou l'ordinateur est prêté.
+    pub(super) fn locked(&self) -> Option<String> {
+        self.looks.clone().or_else(|| matches!(self.state, State::Lent(_)).then(|| tx("link.titles.prete").to_string()))
+    }
     fn off(&self, w: Wake) -> bool {
         self.state.dark() || w != Wake::None
     }
@@ -300,6 +304,8 @@ pub enum Order {
     /// Devenir l'écran d'un ordinateur ; ne plus l'être.
     BecomeDisplay { machine: String, right: bool },
     StopDisplay,
+    /// Retour à l'accueil d'une télé ou d'une console portable, plus rien à remonter : quitter l'app.
+    Leave,
     /// Répondre à une demande.
     Answer { accept: bool, always: bool },
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
@@ -440,6 +446,8 @@ pub struct Ui {
     wake: Wake,
     planned: Option<String>,
     planned_at: f64,
+    /// Les titres montrés, dans l'ordre, et depuis quand : un appui parti avant n'en ouvre aucun.
+    titles_seen: (Vec<String>, f64),
     /// Le titre que l'on ouvre.
     title: Option<String>,
     /// Le nom de ce que l'on joint, quand ce n'est pas l'ordinateur montré.
@@ -560,6 +568,7 @@ impl Ui {
             wake: Wake::None,
             planned: None,
             planned_at: 0.0,
+            titles_seen: (Vec::new(), f64::NEG_INFINITY),
             title: None,
             called: None,
             steps: Steps::new(Route::Computer, false),
@@ -1064,10 +1073,9 @@ impl Ui {
 
     fn connect(&mut self, title: Option<String>) {
         let m = self.machine();
-        // Un titre que l'on regarde seulement ne s'ouvre pas, et n'ouvre pas de session non plus.
-        if title.is_some() && m.looks.is_some() { return }
-        // Prêté : un titre ne le reprend pas à l'ami. « Reprendre » le demande, avec son bouton.
-        if title.is_some() && matches!(m.state, State::Lent(_)) { return }
+        // Un titre que l'on regarde seulement ne s'ouvre pas, et n'ouvre pas de session non plus. Prêté, il ne reprend pas
+        // l'ordinateur à l'ami : « Reprendre » le demande, avec son bouton.
+        if title.is_some() && m.locked().is_some() { return }
         // Aucun ordinateur : le premier pas est d'en ajouter un.
         if m.id.is_empty() {
             self.orders.push(Order::Page { name: "ajouter", value: String::new() });
@@ -1136,6 +1144,27 @@ impl Ui {
         if self.desk() { self.want = Some(self.main().into()) } else { self.focus = "stop".into() }
     }
 
+    /// La liste des titres arrive ou change d'ordre ; l'ordinateur est prêté pendant qu'on la parcourt.
+    fn watch_titles(&mut self) {
+        let m = self.machine();
+        let l: Vec<String> = std::iter::once(m.id.clone()).chain(m.entries().iter().map(|e| e.title.id.clone())).collect();
+        let lent = matches!(m.state, State::Lent(_));
+        if lent {
+            // « Tout voir » s'en va, et ne revient pas tout seul. Le choix passe au dernier titre.
+            if self.focus == "tout" {
+                let last = m.entries().iter().take(8).last().map_or("connect".to_string(), |e| format!("ti-{}", e.title.id));
+                self.focus = last;
+            }
+            if self.is_open(Kind::All) { self.close(Kind::All) }
+        }
+        if l != self.titles_seen.0 { self.titles_seen = (l, self.now) }
+    }
+    /// Trop tôt pour avoir visé un titre : la liste, ou la fenêtre « Tout voir », vient d'arriver ou de changer.
+    fn titles_fresh(&self) -> bool {
+        let all = self.layers.iter().find(|l| l.kind == Kind::All && l.closing.is_none()).map_or(f64::NEG_INFINITY, |l| l.since);
+        self.now < self.titles_seen.1.max(all) + parcours::GUARD
+    }
+
     fn stop_waking(&mut self) {
         (self.wake, self.planned) = (Wake::None, None);
         self.orders.push(Order::StopWaking);
@@ -1144,7 +1173,7 @@ impl Ui {
     }
 
     fn favourite(&mut self, id: &str) {
-        if self.machine().role != Role::Host || self.machine().looks.is_some() {
+        if self.machine().role != Role::Host || self.machine().locked().is_some() {
             return;
         }
         let machine = self.machine().id.clone();
@@ -1218,6 +1247,7 @@ impl Ui {
     }
 
     pub fn open_all(&mut self) {
+        if matches!(self.machine().state, State::Lent(_)) { return }
         (self.query, self.source) = (String::new(), "tout".into());
         self.open(Kind::All, if self.desk() { "a=tout" } else { "id=tout" });
         self.want = Some(if self.desk() { ".tout input" } else { ".tout .tv-g .t-it" }.into());
@@ -1324,6 +1354,7 @@ impl Ui {
             "connecter" => self.connect(None),
             "annuler" => self.cancel(),
             "accueil" => { self.mode = Mode::Home; self.entered = Some(self.now); self.settle() }
+            "titre" if self.titles_fresh() => {}
             "titre" => { self.taken = cover_of(win, on); self.connect(Some(value.into())) }
             "favori" => self.favourite(value),
             "tout" => self.open_all(),
@@ -1432,6 +1463,7 @@ impl Ui {
         }
         if let Some(t) = id.strip_prefix("ti-") {
             if self.top().is_none() { self.focus = id.into(); self.in_row = Some(id.into()) }
+            if self.titles_fresh() { return }
             self.taken = cover_of(win, on);
             self.connect(Some(t.into()));
             return;
@@ -1838,7 +1870,7 @@ impl Ui {
                 if repeat || here == NONE { return }
                 let id = win.dom.nodes[here].attr("data-id").unwrap_or("").to_string();
                 // Un titre maintenu devient un favori : on attend de savoir.
-                if id.starts_with("ti-") && self.machine().role == Role::Host && self.machine().looks.is_none() { self.held = Some((id, self.now)) } else { self.fire(here, win) }
+                if id.starts_with("ti-") && self.machine().role == Role::Host && self.machine().locked().is_none() { self.held = Some((id, self.now)) } else { self.fire(here, win) }
             }
             Key::Left | Key::Right | Key::Up | Key::Down if matches!(self.mode, Mode::Home | Mode::Journey) => {
                 let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
@@ -1882,6 +1914,11 @@ impl Ui {
                 Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }),
                 Some(k) => self.close(k),
                 None if self.low || self.focus.starts_with("ti-") || self.focus == "tout" => { self.go("connect", win); }
+                // Ailleurs sur l'accueil, Retour remonte d'abord au bouton principal ; de là, il quitte.
+                None if self.mode == Mode::Home && !self.desk() => {
+                    let n = win.find(self.main());
+                    if n == NONE || win.focused() == n || ["connect", "stop"].contains(&self.focus.as_str()) { self.orders.push(Order::Leave) } else { self.land(n, win) }
+                }
                 None => {}
             },
         }
@@ -2087,7 +2124,7 @@ impl Ui {
         let m = self.machine();
         let f = &self.focus;
         let ready = m.entries();
-        let opened = m.looks.is_none() && ready.first().is_some_and(|e| e.opened);
+        let opened = m.locked().is_none() && ready.first().is_some_and(|e| e.opened);
         let shelf = match &m.titles {
             Titles::Hidden => Shelf::Hidden,
             Titles::Reading => Shelf::Reading,
@@ -2104,7 +2141,8 @@ impl Ui {
         Home {
             computer: Computer { state: m.seen(self.wake), ..m.card() },
             role: m.role,
-            looks: m.looks.clone().or_else(|| if let State::Lent(t) = &m.state { Some(t.clone()) } else { None }),
+            looks: m.locked(),
+            lent: matches!(m.state, State::Lent(_)),
             profile: m.profile,
             shelf,
             only_apps: m.only_apps(),
@@ -2149,7 +2187,7 @@ impl Ui {
         for k in kybernow_rules::titles::present(m.entries().iter().map(|e| e.source.as_str())) {
             sources.push((k.into(), tx(&format!("link.titles.sources.{k}")).into()));
         }
-        All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().take(self.poured).map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
+        All { looks: m.locked().is_some(), computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().take(self.poured).map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
     }
 
     /// La page change : l'ancienne s'efface pendant que la neuve entre.
@@ -2289,6 +2327,7 @@ impl Ui {
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
         self.watch_list();
+        self.watch_titles();
         self.watch_loan();
         let all = if self.is_open(Kind::All) { format!("{}|{}|{}", self.machine().id, self.source, self.query) } else { String::new() };
         if self.pour != all { (self.pour, self.poured) = (all, PIECE) } else if self.pouring() { self.poured += PIECE }

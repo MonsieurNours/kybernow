@@ -111,6 +111,7 @@ fn annuler_ramene_a_l_accueil() {
 fn un_titre_attend_le_reveil() {
     let mut t = Try::new(Place::Desk);
     t.click(".l-autres [data-a=pc]");
+    t.wait(600.0);
     t.click(".l-tr [data-v=b]");
     assert_eq!(t.orders(), [Order::Shown { machine: "deux".into() }, Order::Wake { machine: "deux".into() }]);
     t.ui.answered(true);
@@ -487,8 +488,8 @@ fn le_doigt_defile_touche_et_tient() {
     t.wait(700.0);
     t.send(Event::Finger(Touch::Up, x, y));
     assert!(matches!(&t.orders()[..], [Order::Favourite { title, on: true, .. }] if title == "t9"));
-    // Le favori est passé devant ; un autre, encore à l'écran.
-    t.wait(300.0);
+    // Le favori est passé devant ; un autre, encore à l'écran, une fois la liste posée.
+    t.wait(600.0);
     t.ui.frame(&mut t.win, t.now);
     let r = t.win.rect(t.win.find(".tout [data-v=t12]")).unwrap();
     let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
@@ -677,8 +678,8 @@ fn des_titres_a_regarder_seulement() {
         t.wait(600.0);
         let s = t.win.text();
         assert!(s.contains(say) && s.contains(tx("link.titles.mixte")), "{place:?} : {s}");
-        for no in ["link.titles.eteint", "link.titles.reprendre", "link.titles.tout"] { assert!(!s.contains(tx(no)), "{place:?}, allumé {on}, « {} » : {s}", tx(no)) }
-        assert!(!t.there("[data-a=titre]") && !t.there("[data-a=tout]") && !t.there("[data-id=tout]") && !t.there(".fv-t,.fv-m"), "{place:?}");
+        for no in ["link.titles.eteint", "link.titles.reprendre"] { assert!(!s.contains(tx(no)), "{place:?}, allumé {on}, « {} » : {s}", tx(no)) }
+        assert!(!t.there("[data-a=titre]") && !t.there(".fv-t,.fv-m"), "{place:?}");
         t.orders();
         if place != Place::Desk {
             t.send(Event::Choose("[data-id=ti-c]".into()));
@@ -872,5 +873,83 @@ fn une_surface_garde_toutes_les_touches() {
                 assert_eq!((t.ui.covered(), t.focus().as_str()), (None, from), "{place:?} {what} : le foyer revient");
             }
         }
+    }
+}
+
+/// Prêté : la rangée reste, ternie, avec sa raison ; « Tout voir » se ferme, et rien ne s'ouvre ni ne se garde.
+#[test]
+fn prete_les_titres_restent_sans_s_ouvrir() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.wait(600.0);
+        if place == Place::Tv { t.ui.focus = "tout".into() }
+        t.ui.open_all();
+        t.wait(600.0);
+        assert!(t.there(".tout"));
+        t.ui.world.machines[0].state = State::Lent("Prêté à Léo".into());
+        t.wait(700.0);
+        assert!(!t.there(".tout") && !t.there("[data-a=tout]") && !t.there("[data-id=tout]"), "{place:?}");
+        assert!(if place == Place::Desk { t.win.text().contains("Titre b") } else { t.there("[data-id=ti-b]") } && t.there(if place == Place::Desk { ".l-ti.off" } else { ".t-ti.off" }), "{place:?}");
+        if place == Place::Tv {
+            assert_eq!(t.ui.focus, "ti-d", "le choix passe au dernier titre");
+            t.ui.focus = "connect".into();
+            t.wait(100.0);
+        }
+        assert!(t.win.text().contains(tx("link.titles.prete")), "{place:?} : {}", t.win.text());
+        if place == Place::Desk {
+            t.send(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false });
+            t.send(Event::Text("titre c".into()));
+            t.wait(200.0);
+            assert!(!t.win.all(".pal [role=option]", 0).iter().any(|n| t.win.dom.text_of(*n).contains("PC du salon")), "la recherche ne les propose pas");
+            t.key(Key::Escape);
+            t.wait(300.0);
+        }
+        t.ui.connect(Some("b".into()));
+        t.ui.favourite("b");
+        t.ui.open_all();
+        t.wait(200.0);
+        assert!(t.orders().is_empty() && !t.there(".tout"), "{place:?}");
+        t.ui.world.machines[0].state = State::Online;
+        t.wait(700.0);
+        assert!(!t.there(".tout"), "il ne revient pas tout seul");
+    }
+}
+
+/// Un invité parcourt « Tout voir » : ni étoile, ni ouverture, et la fenêtre reste.
+#[test]
+fn un_invite_parcourt_tout_sans_rien_ouvrir() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        t.ui.world.machines[0].looks = Some("Camille vous montre ses jeux.".into());
+        t.wait(700.0);
+        t.orders();
+        t.send(Event::Choose(if place == Place::Desk { "[data-a=tout]" } else { "[data-id=tout]" }.into()));
+        t.wait(700.0);
+        assert!(t.there(".tout") && !t.there(".tout [data-a=favori]"), "{place:?}");
+        t.send(Event::Choose(if place == Place::Desk { ".tout [data-a=titre]" } else { ".tout [data-id=ti-b]" }.into()));
+        t.wait(300.0);
+        assert!(t.there(".tout") && t.orders().is_empty(), "{place:?}");
+    }
+}
+
+/// Une liste qui arrive ou change d'ordre, « Tout voir » qui s'ouvre : rien n'est pris pendant une demi-seconde.
+#[test]
+fn un_titre_qui_vient_d_arriver_ne_prend_pas_l_appui() {
+    let opens = |t: &mut Try| t.orders().iter().any(|o| matches!(o, Order::Connect { .. }));
+    for place in [Place::Desk, Place::Tv] {
+        let q = if place == Place::Desk { "[data-a=titre][data-v=c]" } else { "[data-id=ti-c]" };
+        let mut t = Try::new(place);
+        t.wait(600.0);
+        if let Titles::Ready(l) = &mut t.ui.world.machines[0].titles { l.swap(1, 2) }
+        t.wait(200.0);
+        t.send(Event::Choose(q.into()));
+        assert!(!opens(&mut t), "{place:?} : l'ordre vient de changer");
+        t.ui.open_all();
+        t.wait(200.0);
+        t.send(Event::Choose(format!(".tout {q}")));
+        assert!(!opens(&mut t) && t.there(".tout"), "{place:?} : la fenêtre vient de s'ouvrir");
+        t.wait(600.0);
+        t.send(Event::Choose(format!(".tout {q}")));
+        assert!(opens(&mut t), "{place:?}");
     }
 }

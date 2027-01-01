@@ -621,7 +621,7 @@ impl Board {
         // « Vous êtes toujours là ? » répond tout de suite.
         self.fresh = if matches!(m, Modal::Lost(_) | Modal::Elsewhere | Modal::ConsoleStopped) { self.now + GATE } else { f64::NEG_INFINITY };
         self.view.modal = Some((m, Move { since: self.now, closing: false }));
-        self.want = Some((".ks-modal .ks-bt.pr\n.ks-modal .ks-x".into(), true));
+        self.want = Some((".ks-modal .ks-bt.pr\n.ks-modal .ks-x\n.ks-modal .ks-bt".into(), true));
     }
     fn shortcuts(&mut self, from: Option<String>) {
         self.hush();
@@ -886,6 +886,8 @@ impl Board {
                 let s = &self.session;
                 if s.friend() || s.recording.is_some() && s.host() || !s.share.guests.is_empty() { self.panel(Pan::Leave, true, None) } else { self.act("part", "", None) }
             }
+            // Une question qui vient d'arriver : l'appui était pour le jeu.
+            "part" | "reessayer" | "main" | "accueil" if self.view.modal.is_some() && self.now < self.fresh => {}
             "part" => { self.close(); self.unask(); self.send(Command::Leave { give_back: value == "rend" }) }
             // Questions et avis
             "alleger" => { self.hush(); self.send(Command::Lighten); self.later(1300.0, Later::Say("ok", tx("session.weakNetwork.pictureAt19201080And").into())) }
@@ -893,7 +895,6 @@ impl Board {
             "voir" => { self.hush(); self.panel(Pan::Image, true, None) }
             "garderTaille" | "adapter" if value.is_empty() && self.now < self.gate => {}
             "garderTaille" | "adapter" => { self.hush(); self.send(Command::MatchWindow(name == "adapter")) }
-            "reessayer" | "main" | "accueil" if self.view.modal.is_some() && self.now < self.fresh => {}
             "reessayer" => self.send(Command::Retry),
             "main" => { self.unask(); self.send(Command::TakeOver); self.toast(plain("relance", tx("session.connectionLost.reconnecting").into()), 900.0) }
             "accueil" => { self.unask(); self.send(Command::Home) }
