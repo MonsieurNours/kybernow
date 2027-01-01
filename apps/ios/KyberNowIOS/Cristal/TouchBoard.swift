@@ -328,7 +328,7 @@ extension SessionController {
     /// `yes` nil : on a compris, le créneau suit son cours.
     func answerLend(_ q: LendRequest, _ yes: Bool?) {
         lendSeen.insert(q.id)
-        if let yes { Task { await lend.answer(q, accept: yes) } }
+        if let yes { answerLoan(q, yes) }
     }
 
     /// À l'arrivée : où est le menu, les trois premières fois ; avec un clavier
