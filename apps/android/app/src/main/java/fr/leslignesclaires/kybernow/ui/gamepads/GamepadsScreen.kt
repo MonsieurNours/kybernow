@@ -2,6 +2,7 @@
 
 package fr.leslignesclaires.kybernow.ui.gamepads
 
+import fr.leslignesclaires.kybernow.ui.cristal.Held
 import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -117,6 +118,8 @@ object PadMonitor {
     /** La page s'ouvre : ce qu'elle savait d'une visite d'avant ne vaut plus. */
     fun start() { _all.value = emptyMap(); active = true }
     fun stop() { active = false }
+    /** L'app n'est plus devant : ni position, ni touche tenue ne valent plus. */
+    fun forget() { _all.value = emptyMap(); _live.value = null }
 
     fun key(e: KeyEvent) {
         // Une flèche qu'Android tire du stick, un Retour qu'il tire de B : la page montrerait une touche que personne ne tient.
@@ -173,13 +176,16 @@ fun GamepadsContent(pads: List<Gamepad>, last: () -> PadLive?, test: (Int, Int) 
     if (pad != null) Following(sticks, pad.slot, mine)
     LaunchedEffect(pad == null) { if (pad == null) tries = false }
     Box(Modifier.fillMaxSize().drawBehind { drawRect(p.background) }.then(if (form == Form.Tv) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
-        when {
-            pad == null -> Nothing(form, onBack)
-            tries -> Trying(pad, form, mine) { tries = false }
-            form != Form.Tv && (alone || sticks.step != StickStep.LIST) -> StickHand(sticks, pad, { if (alone) sticks.later = true else sticks.leave() }) { tries = true }
-            sticks.step == StickStep.MEASURE -> MeasuringTv(sticks)
-            sticks.step == StickStep.ADJUST -> AdjustingTv(sticks, pad.name)
-            else -> Pads(pads, pad, form, mine, test, onBack, { chosen = it.deviceId }, sticks) { tries = true }
+        // La proposition et la fin d'une mesure changent la page toutes seules, sous le doigt ou pendant un OK.
+        Held(alone to sticks.step) {
+            when {
+                pad == null -> Nothing(form, onBack)
+                tries -> Trying(pad, form, mine) { tries = false }
+                form != Form.Tv && (alone || sticks.step != StickStep.LIST) -> StickHand(sticks, pad, { if (alone) sticks.later = true else sticks.leave() }) { tries = true }
+                sticks.step == StickStep.MEASURE -> MeasuringTv(sticks)
+                sticks.step == StickStep.ADJUST -> AdjustingTv(sticks, pad.name)
+                else -> Pads(pads, pad, form, mine, test, onBack, { chosen = it.deviceId }, sticks) { tries = true }
+            }
         }
     }
 }

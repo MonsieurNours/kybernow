@@ -42,6 +42,16 @@ Le relais ajoute un détour, de 5 à 20 ms en France selon la distance. Le prof
 
 Sur un forfait mobile, une heure à 20 Mbit/s consomme environ 9 Go.
 
+<!-- si connexionDirecte -->
+## La connexion directe
+
+Hors de chez vous, l'image peut aller de l'ordinateur à votre appareil sans passer par le relais. Elle met alors moins de temps à arriver. Vous n'avez aucun port à ouvrir sur votre box.
+
+Elle est éteinte au départ. Depuis un appareil de confiance, allumez « Connexion directe hors de chez vous » dans les réglages de l'ordinateur, « Connexion ». En échange, cet appareil et l'ordinateur voient l'adresse IP l'un de l'autre.
+
+La session s'ouvre toujours par le relais, puis prend le chemin direct s'il est plus rapide. Si le réseau ne le permet pas, elle reste sur le relais, sans rien vous demander. Vos invités, les amis à qui vous prêtez l'ordinateur, le navigateur et PyroWave passent toujours par le relais.
+<!-- fin -->
+
 ## Ce que voit le relais
 
 L’image, le son et vos frappes le traversent chiffrés, et il ne peut pas les lire. Il voit les adresses IP, l’heure et la quantité de données.

@@ -11,7 +11,7 @@
   import Scene from './Scene.svelte'
   import type { StationSettings, Video } from './station.svelte'
 
-  let { room, station }: { room: Room; station: StationSettings } = $props()
+  let { room, station, readonly = false }: { room: Room; station: StationSettings; readonly?: boolean } = $props()
   const T = page.text
   const DAYS = [7, 30, 90, 0]
   const r = $derived(station.all?.recordings ?? null)
@@ -60,7 +60,7 @@
 {#if r}
   <Scene kind="videos" name={room.computer.name} here={String(page.names.moi)} v={{ gardervid: Math.max(0, DAYS.indexOf(r.keep_days)), enreg: r.allowed ? 1 : 0 }} x={{ s: { jours: today }, t: { v: { gardervid: [0, 1, 2, 3].map((i) => T(`value.gardervid.${i}`)) } } }} />
   {#if room.codec === 'pyrowave' || room.codec === 'av1'}<p class="rg-av bloc-av">{T('videos.format')}</p>{/if}
-  <ul class="rg-ls">
+  <ul class="rg-ls" class:is-off={readonly} inert={readonly}>
     <Row id="enreg" on={r.allowed} onchange={(allowed) => station.put('recordings', { allowed })} />
     <Row id="gardervid"><Choice label={T('setting.gardervid.label')} options={DAYS.map((value, i) => ({ value, label: T(`value.gardervid.${i}`) }))} value={r.keep_days} onpick={(keep_days) => station.put('recordings', { keep_days })} /></Row>
     <Row id="dossier" help={!r.custom_folder && station.videos?.free != null ? T('setting.dossier.help', { place: size(station.videos.free) }) : [r.folder, station.videos?.free != null && t('settings.free_space', { size: size(station.videos.free) })].filter(Boolean).join(' · ')}>
@@ -95,7 +95,7 @@
           {:else if !v.in_progress}
             {#if there.includes(v.name)}<button type="button" class="o-ic" aria-label="{T('videos.lire')}, {v.name}" title={T('videos.lire')} onclick={() => read(v)}><Icon name="lire" /></button>
             {:else}<button type="button" class="o-ic" disabled={!!going} aria-label="{T('videos.telecharger')}, {v.name}" title={T('videos.telecharger')} onclick={() => download(v)}><Icon name="telecharger" /></button>{/if}
-            <button type="button" class="o-ic" aria-label="{T('videos.supprimer')}, {v.name}" title={T('videos.supprimer')} onclick={() => (removing = v.name)}><Icon name="corbeille" /></button>
+            <button type="button" class="o-ic" disabled={readonly} aria-label="{T('videos.supprimer')}, {v.name}" title={T('videos.supprimer')} onclick={() => (removing = v.name)}><Icon name="corbeille" /></button>
           {/if}
         {/if}
       </li>

@@ -531,6 +531,8 @@ pub struct LendPanel {
     pub notice: Option<NoticeView>,
     pub requests: Vec<RequestView>,
     pub code: Option<CodeView>,
+    /// La durée que propose l'ordinateur, en secondes ; `None` : jusqu'à ce qu'on reprenne.
+    pub duration: Option<u64>,
 }
 
 impl LendPanel {
@@ -552,8 +554,9 @@ impl LendPanel {
                 notice: v.notice.as_ref().map(|n| NoticeView::new(n, if n.reason == LendNoticeReason::SlotStart { slot_text(n) } else { String::new() })),
                 requests: v.requests.iter().map(RequestView::from).collect(),
                 code: v.code.as_ref().filter(|c| !c.code.is_empty()).map(CodeView::from),
+                duration: v.proposed_duration.0,
             },
-            None => LendPanel { availability, state: "free", borrower: None, notice: None, requests: Vec::new(), code: None },
+            None => LendPanel { availability, state: "free", borrower: None, notice: None, requests: Vec::new(), code: None, duration: kybernow_core::lend::ProposedDuration::default().0 },
         }
     }
 }

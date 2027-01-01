@@ -1150,8 +1150,10 @@ impl Store {
         self.conn.execute("DELETE FROM trusted_browsers WHERE expires_at <= ?1", [now])?;
         self.conn.execute("UPDATE audit SET ip = NULL WHERE ip IS NOT NULL AND at <= ?1", [now - AUDIT_IP_SECS])?;
         self.conn.execute("DELETE FROM audit WHERE at <= ?1", [now - AUDIT_SECS])?;
-        // Lot 4 : les invitations échues n'attendent plus ; lot 5 : le journal des organisations.
+        // Lot 4 : les droits échus ; les invitations restées 30 jours sans réponse, et leur adresse ; lot 5 : le
+        // journal des organisations.
         self.conn.execute("DELETE FROM grants WHERE expires_at IS NOT NULL AND expires_at <= ?1", [now - AUDIT_IP_SECS])?;
+        self.sweep_invites(now)?;
         self.sweep_orgs(now)?;
         // Migration 7 : les liens d'accès fermés depuis un moment, les droits échus des groupes d'ordinateurs.
         self.sweep_links(now)?;

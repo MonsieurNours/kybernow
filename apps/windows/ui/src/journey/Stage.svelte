@@ -14,6 +14,7 @@
   import { tx } from '$cristal/texts'
   import { cascade } from '../../../../../brand/v3/produits/web/mouvement.js'
   import { DARK, show, type Look } from './look.svelte'
+  import { Settled } from './settled'
 
   let { look = DARK, name, dot = 'off', title, lead, wide = 'normal', step, onskip, skip, onback, actions = [], foot, onfoot, error = null, onsubmit, body, after }: {
     look?: Look
@@ -48,6 +49,9 @@
     void tick().then(() => root.querySelector<HTMLElement>('input:not([readonly]):not([disabled]), .strong, .kn-bt.primary:not([disabled]), .acts button:not([disabled])')?.focus({ preventScroll: true }))
   })
   const shown = $derived(actions.filter((a) => !!a))
+  // La page arrive sous un clic ou une touche déjà partis : ses réponses attendent une demi-seconde, pas « Retour ».
+  const settled = new Settled()
+  $effect.pre(() => settled.watch(title))
   function key(e: KeyboardEvent) {
     if (e.key === 'Escape' && !e.defaultPrevented && onback) {
       e.preventDefault()
@@ -66,7 +70,7 @@
 {/if}
 {#if onback}<div class="back"><Button kind="bare" icon="retour" onclick={onback}>{tx('link', 'start.common.back')}</Button></div>{/if}
 
-<svelte:element this={onsubmit ? 'form' : 'main'} class="page {wide}" aria-labelledby={id} bind:this={root} onsubmit={(e: SubmitEvent) => (e.preventDefault(), onsubmit?.())}>
+<svelte:element this={onsubmit ? 'form' : 'main'} class="page {wide}" aria-labelledby={id} bind:this={root} onsubmit={(e: SubmitEvent) => (e.preventDefault(), settled.pick(() => onsubmit?.())())}>
   {#if name}<p class="who"><Dot state={dot} /><b>{name}</b></p>{/if}
   <h1 {id}>{title}</h1>
   {#if lead}<p class="lead">{lead}</p>{/if}
@@ -74,11 +78,11 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if shown.length}
     <div class="acts">
-      {#each shown as a (a.label)}<Button size={a.bare ? 'normal' : 'large'} kind={a.main ? 'primary' : a.bare ? 'bare' : 'outline'} icon={a.icon} disabled={a.disabled} type={a.submit ? 'submit' : 'button'} onclick={a.run}>{a.label}</Button>{/each}
+      {#each shown as a (a.label)}<Button size={a.bare ? 'normal' : 'large'} kind={a.main ? 'primary' : a.bare ? 'bare' : 'outline'} icon={a.icon} disabled={a.disabled} type={a.submit ? 'submit' : 'button'} onclick={a.run && settled.pick(a.run)}>{a.label}</Button>{/each}
     </div>
   {/if}
   {@render after?.()}
-  {#if foot && onfoot}<button type="button" class="foot link" onclick={onfoot}><span>{foot}</span></button>{:else if foot}<p class="foot">{foot}</p>{/if}
+  {#if foot && onfoot}<button type="button" class="foot link" onclick={settled.pick(onfoot)}><span>{foot}</span></button>{:else if foot}<p class="foot">{foot}</p>{/if}
 </svelte:element>
 
 <style>

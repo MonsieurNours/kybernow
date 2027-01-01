@@ -362,11 +362,11 @@
     },
     "fixThisStick": "Fix this stick",
     "letGoOfTheSticks": "Let go of the sticks",
-    "putTheControllerDownOne": "Put the controller down. One more second.",
+    "putTheControllerDownOne": "Don’t touch them. One more second.",
     "moveTheStickThenLet": "Move the stick, then let go",
     "thisControllerHasntSentAnything": "This controller hasn’t sent anything yet.",
     "theStickMovedWhileMeasuring": "The stick moved while measuring",
-    "putTheControllerDownWithout": "Put the controller down without touching the sticks. Measuring starts again by itself.",
+    "putTheControllerDownWithout": "Let go of the sticks. Measuring starts again by itself.",
     "fixed": {
       "theLeftStickIsFixed": "The left stick is fixed",
       "theRightStickIsFixed": "The right stick is fixed"

@@ -109,7 +109,9 @@ In “Picture”, “Colours” offers “Standard”, “Sharp text” or “HD
 
 “Resolution” is “Match this screen”, “4K at most” or “Custom”.
 
-On the Mac, there is also “Match the window”: the computer's display follows the window when you resize it, and the session stays open. When the computer has to rebuild its display (Windows, KDE), the app offers it instead of doing it by itself.
+On a Mac, a Windows PC or a Linux desktop, there is also “Match the window”: the computer's display follows the window when you resize it, and the session stays open. When the computer has to rebuild its display (Windows, KDE), the app offers it instead of doing it by itself.
+
+On the Mac, a picture smaller than your screen can be upscaled sharply instead of being stretched. Turn on “Upscale the picture to the screen size” in the computer's settings, “Picture”, then set the “Sharpness”. If the Mac can't keep up, upscaling turns itself off and the app says so.
 
 ## HDR
 

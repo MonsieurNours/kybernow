@@ -4,6 +4,9 @@
 
 import KyberKit
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 private func gm(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.games(key, values) }
 
@@ -77,6 +80,13 @@ private final class PadsLive: ObservableObject {
         defer { PadSticks.closePage() }
         var next = ContinuousClock.now
         while !Task.isCancelled {
+            // L'app n'est plus devant : rien ne se mesure, et ce que la page savait
+            // de ce stick ne vaut plus. Au retour, elle relit sa position.
+            guard NSApp.isActive else {
+                if let pad = shot.chosen, shot.heard || side != nil { PadSticks.cancel(); choose(pad) }
+                try? await Task.sleep(for: .milliseconds(200))
+                continue
+            }
             if ContinuousClock.now >= next {
                 next = .now + .seconds(1)
                 await PadReader.keepReading()
@@ -209,8 +219,12 @@ private struct RgStickCard: View {
     let stick: PadsShot.Stick
     let heard: Bool
     let act: PadsActions
+    /// La carte vient de changer toute seule : l'appui parti avant ne compte pas.
+    @State private var turned = ContinuousClock.now - .seconds(1)
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+
+    private func take(_ go: () -> Void) { if ContinuousClock.now - turned >= .milliseconds(500) { go() } }
 
     private var left: Bool { side == .left }
     private var name: String { gm(left ? "controllers.leftStick" : "controllers.rightStick") }
@@ -246,7 +260,7 @@ private struct RgStickCard: View {
         .background { let r = RoundedRectangle(cornerRadius: 14 * u, style: .circular); r.fill(kn.surface).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
         .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: name))
         // Ce qui change sans qu'on ait rien touché se dit.
-        .onChange(of: words.title) { _, t in AccessibilityNotification.Announcement(t).post() }
+        .onChange(of: words.title) { _, t in turned = .now; AccessibilityNotification.Announcement(t).post() }
     }
 
     private var bar: some View {
@@ -256,7 +270,7 @@ private struct RgStickCard: View {
             HStack(spacing: 14 * u) {
                 RgSlider(label: gm("stickFix.circleSize"), spoken: shown, value: Double(stick.zone) / 40, step: 1.0 / 40) { v, _ in
                     let n = Int((v * 40).rounded())
-                    if n != stick.zone { act.set(side, n) }
+                    if n != stick.zone { take { act.set(side, n) } }
                 }
                 KNText(shown, .custom(15, weight: 500, mono: true), maxLines: 1).frame(minWidth: 48 * u, alignment: .trailing)
             }
@@ -267,13 +281,13 @@ private struct RgStickCard: View {
     @ViewBuilder private var buttons: some View {
         let again = gm("stickFix.measureAgain")
         switch stick.card {
-        case .measuring: KNButton(gm("common.cancel"), kind: .bare, size: .small) { act.cancel() }
-        case .worn: KNButton(again, size: .small) { act.measure(side) }
-        case .drifts: KNButton(gm("stickFix.fixThisStick"), kind: .primary, size: .small) { act.measure(side) }
+        case .measuring: KNButton(gm("common.cancel"), kind: .bare, size: .small) { take { act.cancel() } }
+        case .worn: KNButton(again, size: .small) { take { act.measure(side) } }
+        case .drifts: KNButton(gm("stickFix.fixThisStick"), kind: .primary, size: .small) { take { act.measure(side) } }
         case .plain where stick.zone > 0:
-            KNButton(again, size: .small) { act.measure(side) }
-            KNButton(gm("stickFix.putItBackAsIt"), kind: .bare, size: .small, tint: kn.accent) { act.set(side, 0) }
-        case .plain: KNButton(gm("stickFix.measureAnyway"), size: .small) { act.measure(side) }.disabled(!heard)
+            KNButton(again, size: .small) { take { act.measure(side) } }
+            KNButton(gm("stickFix.putItBackAsIt"), kind: .bare, size: .small, tint: kn.accent) { take { act.set(side, 0) } }
+        case .plain: KNButton(gm("stickFix.measureAnyway"), size: .small) { take { act.measure(side) } }.disabled(!heard)
         }
     }
 }
