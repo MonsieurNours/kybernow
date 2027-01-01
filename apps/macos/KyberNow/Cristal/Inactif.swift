@@ -29,10 +29,11 @@ struct IdleCount: View {
     let ends: Date?
     var recording: ((Date) -> String)?
     @Environment(\.kn) private var kn
+    @Environment(\.knSecond) private var second
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { t in
+        TimelineView(.periodic(from: .now, by: second)) { t in
             if let ends {
                 let left = max(0, ends.timeIntervalSince(t.date)), late = left <= IdleRules.late
                 VStack(alignment: .leading, spacing: 13.5 * u) {

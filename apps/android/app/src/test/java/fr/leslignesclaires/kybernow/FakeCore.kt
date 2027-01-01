@@ -192,3 +192,6 @@ open class FakeCore : Core.Source {
         }
     }
 }
+
+/** Passé la demi-seconde où une page, une demande ou une liste qui arrive ne prend aucun appui (`Held`) : l'horloge de l'essai n'avance pas seule. */
+fun afterHold() = android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
