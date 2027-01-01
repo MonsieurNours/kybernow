@@ -12,6 +12,7 @@
 
 pub use kybernow_ui::pairing::PairEnd;
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tiny_skia::Pixmap;
@@ -20,6 +21,7 @@ use kybernow_rules::address::{ADMIN_PORT, admin_url, host_for_url, parse_address
 use kybernow_rules::fingerprint;
 use kybernow_rules::format::{format_code, recording_clock};
 use kybernow_rules::limits::{clamp_manual_mbps, manual_mbps, Device, MAX_GUESTS};
+use kybernow_rules::upscale::Cuts;
 
 use crate::i18n::{english, tr};
 use crate::journal::{JournalDone, JournalStep};
@@ -476,6 +478,8 @@ pub struct Machine {
     pub hw_av1: bool,
     /// HEVC 4:4:4 décodé par la carte (Intel récentes) ; sinon le processeur.
     pub hw_hevc444: bool,
+    /// Cet appareil sait agrandir l'image d'un ordinateur (`device::upscaler::capable`) ; jamais un Raspberry Pi.
+    pub upscales: bool,
     /// VA-API présent.
     pub vaapi: bool,
     /// PyroWave décodé par la carte graphique (Vulkan), d'après la sonde du lancement (docs/pyrowave-client-linux.md) :
@@ -560,6 +564,7 @@ impl Default for Machine {
             hw_hevc: true,
             hw_av1: false,
             hw_hevc444: false,
+            upscales: true,
             vaapi: true,
             pyrowave: false,
             display: (1280, 800),
@@ -1408,7 +1413,7 @@ pub struct JoinState {
     /// Prêt de l'ordinateur : l'emprunt attend l'accord de l'hôte, dont c'est le prénom (« En attente de {hôte}… »,
     /// avec `waiting`).
     pub wait_host: Option<String>,
-    /// Le refus du cœur (« Aucun partage avec ce code sur le réseau. »…).
+    /// Le refus du cœur (« Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. »…).
     pub message: Option<String>,
     /// Ouvert par un lien de partage : le code part à sa seule Station (et à son relais), tant que le code tapé est le
     /// sien.
@@ -1475,6 +1480,9 @@ pub struct SessionUi {
     pub phase: Phase,
     /// Menu de session (manette, tuiles).
     pub menu: bool,
+    /// L'agrandissement s'est coupé tout seul ; la personne vient de le rallumer (`device::follow_upscale`).
+    pub upscale_cut: bool,
+    pub upscale_again: bool,
     pub keys: bool,
     pub stats: Option<Stats>,
     pub show_stats: bool,
@@ -1550,6 +1558,9 @@ pub struct SessionUi {
     /// Le chemin de la session (`Platform::on_route`, au départ puis quand il change) ; `None` tant que le cœur
     /// n'a rien dit : direct.
     pub route: Option<RouteUi>,
+    /// La connexion directe hors de chez soi (`Platform::on_direct`) : la phrase du cœur, et si l'interrupteur sert ;
+    /// `None` : rien à en montrer.
+    pub direct: Option<(String, bool)>,
     /// Prêt de l'ordinateur, session d'hôte : la vue du prêt (`Platform::on_lend`, et les réponses d'Admin : code,
     /// demandes), le panneau « Prêter l'ordinateur… » montré (à la manette ; au bureau, le menu `BarMenu::Lend`), une
     /// demande à Admin en cours, ce qu'Admin a refusé, la durée (indice dans `LEND_DURATIONS`) et le compte Steam
@@ -1756,6 +1767,8 @@ impl SessionUi {
             profile,
             phase: Phase::Preparing,
             menu: false,
+            upscale_cut: false,
+            upscale_again: false,
             keys: false,
             stats: None,
             show_stats: false,
@@ -1794,6 +1807,7 @@ impl SessionUi {
             share_closed: None,
             guest: None,
             route: None,
+            direct: None,
             lend: None,
             lend_panel: false,
             lend_busy: false,
@@ -2753,7 +2767,7 @@ pub enum Action {
     /// Redémarrer ou mettre à jour la Station de cet ordinateur ; `force` :
     /// même si un appareil est en session.
     Station { host: String, kind: StationKind, force: bool },
-    /// KyberNow Share, invité : le code part aux ordinateurs du réseau et aux relais (`share::join_anywhere`), avec la
+    /// KyberNow Share, invité : le code part à la Station qui l'a créé (`share::join_anywhere`), avec la
     /// « Qualité de l'image » choisie (pour « Auto », l'écran de la fenêtre et ce que le décodeur suit).
     JoinShare { code: String, name: String, quality: ShareQuality },
     /// KyberNow Share, invité : « Annuler » (ou retour) pendant l'attente de l'accord de l'hôte : la demande est retirée.
@@ -2811,6 +2825,8 @@ pub enum Action {
     Shortcut(SessionId, Vec<u16>),
     /// « Ctrl agit comme ⌘ » changé pour cet ordinateur : ses sessions le prennent tout de suite.
     ControlAsCommand(String, bool),
+    /// « Connexion directe » changée pour cet ordinateur : ses sessions la prennent tout de suite, sans arrêter l'image.
+    Direct(String, bool),
     SetProfile(SessionId, Profile),
     /// L'interrupteur « HDR » de la barre ou du menu de session (`Session::set_hdr`).
     SetHdr(SessionId, bool),
@@ -2944,6 +2960,10 @@ impl Default for SettingsView {
 
 pub struct App {
     pub store: Store,
+    /// Les profils où cet appareil n'a pas suivi l'agrandissement, pour les sessions et les réglages ; gardés dans
+    /// `AppSettings::upscale_cuts` par [`App::keep_cuts`].
+    pub cuts: Arc<Cuts>,
+    cuts_changed: Arc<Mutex<Option<Vec<String>>>>,
     pub layout: Layout,
     pub screen: Screen,
     pub focus: Target,
@@ -3287,8 +3307,19 @@ impl App {
         h.settings.virtual_display && self.virtual_display_available(h)
     }
 
+    /// Les coupures ont changé : à enregistrer.
+    pub fn keep_cuts(&mut self) -> bool {
+        let Some(cuts) = self.cuts_changed.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
+        self.store.app.upscale_cuts = cuts;
+        true
+    }
+
     pub fn new(store: Store, layout: Layout) -> Self {
+        let cuts_changed: Arc<Mutex<Option<Vec<String>>>> = Arc::default();
+        let to = cuts_changed.clone();
         Self {
+            cuts: Arc::new(Cuts::new(store.app.upscale_cuts.iter().cloned(), move |c| *to.lock().unwrap_or_else(|e| e.into_inner()) = Some(c))),
+            cuts_changed,
             store,
             layout,
             screen: if layout.console() { Screen::Launch } else { Screen::Home },
@@ -3540,6 +3571,23 @@ impl App {
     /// La place, maintenant, de l'ordinateur désigné par `key` ([`Found::key`]) ; `None` : il n'est plus là.
     pub fn found_at(&self, key: &str) -> Option<usize> {
         self.new_found().iter().position(|f| f.key() == key)
+    }
+
+    /// La demande est faite : son code se montre, si sa page l'attend encore.
+    pub fn pair_asked(&mut self, address: &str, code: String) {
+        if self.awaits(address) { self.add.code = code }
+    }
+
+    /// Une Station d'avant la 0.90 : son empreinte se compare avant qu'un code parte (`VerifyOk` demande de nouveau).
+    pub fn pair_compare(&mut self, address: String, port: u16, fingerprint: String) {
+        if !self.awaits(&address) { return }
+        (self.add.step, self.add.differs, self.add.message) = (AddStep::Verify { address, port, fingerprint }, false, None);
+        self.go(Screen::Add);
+    }
+
+    fn awaits(&self, address: &str) -> bool {
+        let asked = self.add.verified.as_ref().map(|v| &v.0).or(self.add.only.as_ref());
+        self.add.step == AddStep::Code && !self.add.declined && asked.is_some_and(|a| a == address)
     }
 
     /// La demande d'ajout s'arrête : refusée ou expirée, sa page le dit ; sinon la liste revient, avec la raison.
@@ -5087,10 +5135,12 @@ impl App {
                 }
                 let AddStep::Verify { address, port, fingerprint } = self.add.step.clone() else { return Vec::new() };
                 self.add.step = AddStep::Code;
-                self.add.code = crate::model::pair_code();
+                self.add.code.clear();
+                let name = self.found.iter().find(|f| f.address == address).map_or_else(|| address.clone(), |f| f.name.clone());
                 self.add.started = Instant::now();
-                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (address.clone(), false, false, None);
+                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (name, false, false, None);
                 (self.add.only, self.add.verified) = (None, Some((address.clone(), port, fingerprint.clone())));
+                self.add.asked.clear();
                 self.go(Screen::Add);
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
@@ -6187,7 +6237,7 @@ impl App {
     pub fn start_add(&mut self) {
         self.add = AddState { claimed: None,
             step: AddStep::Code,
-            code: crate::model::pair_code(),
+            code: String::new(),
             asked: Vec::new(),
             only: None,
             verified: None,
@@ -9683,8 +9733,8 @@ pub(crate) mod tests {
         let attempt = app.join.attempt;
         app.join_failed(attempt + 1, "autre".into());
         assert!(app.join.busy && app.join.message.is_none());
-        app.join_failed(attempt, "Aucun partage avec ce code sur le réseau.".into());
-        assert!(!app.join.busy && app.join.message.as_deref() == Some("Aucun partage avec ce code sur le réseau."));
+        app.join_failed(attempt, "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.".into());
+        assert!(!app.join.busy && app.join.message.as_deref() == Some("Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite."));
         // Taper efface le message ; B abandonne : l'accueil, et la recherche en vol n'ouvre plus rien.
         app.nav(Nav::Erase);
         app.join.busy = true;

@@ -241,6 +241,8 @@ struct ConnectionSettings: Codable, Hashable {
     var bitrateMbps = 60
     var transport: Transport = .fast
     var autoReconnect = true
+    /// Connexion directe hors de chez soi : éteinte au départ, elle montre l'adresse IP.
+    var direct = false
     var commandAsControl = true
     /// Mode immersif : En plein écran, Toujours, Jamais.
     var immersive: ImmersiveChoice = .fullScreen
@@ -309,17 +311,24 @@ struct ConnectionSettings: Codable, Hashable {
     /// « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) : ce
     /// que la personne a choisi ; nil tant qu'elle n'a rien touché, la valeur
     /// d'office suit alors le profil (`upscales`, éteint en Jeu).
-    var upscale: Bool?
+    var upscale: Bool? {
+        // D'où qu'on l'allume, session ouverte ou non : une coupure retenue s'efface.
+        didSet { if upscale == true, oldValue != true { UpscaleRule.forget(upscaleProfile) } }
+    }
+    private var upscaleProfile: String { (profile ?? profileBase)?.rawValue ?? "" }
     #if os(macOS)
     /// Éteint d'office dans tous les profils, le temps de l'essai de l'auteur
     /// (docs/agrandissement.md, « Sur Mac, pour l'instant »).
     var upscales: Bool { upscale ?? false }
+    /// Pourquoi il est éteint sans choix de la personne (batterie, coupure retenue) : jamais ici, il l'est d'office.
+    var upscaleHeld: (help: String, cut: Bool)? { nil }
     #else
     var upscales: Bool { UpscaleRule.on(choice: upscale, profile: profile?.rawValue, base: profileBase?.rawValue) }
+    var upscaleHeld: (help: String, cut: Bool)? { UpscaleRule.held(choice: upscale, profile: profile?.rawValue, base: profileBase?.rawValue) }
     #endif
     /// Sa netteté, de 0 à 100.
     var sharpness = UpscaleSettings.defaultSharpness
-    var upscaleSettings: UpscaleSettings? { upscales ? UpscaleSettings(sharpness: Float(sharpness) / 100) : nil }
+    var upscaleSettings: UpscaleSettings? { upscales ? UpscaleSettings(sharpness: Float(sharpness) / 100, profile: upscaleProfile, chosen: upscale == true) : nil }
     /// Le résultat du test du profil Auto pour cet ordinateur (`AutoResult` du
     /// cœur en JSON), gardé à « Appliquer » ; nil : jamais testé.
     var autoResult: String?
@@ -486,7 +495,7 @@ extension ConnectionSettings {
     // sa valeur par défaut au lieu de faire perdre les ordinateurs enregistrés.
     private enum Keys: String, CodingKey {
         case profile, display, customWidth, customHeight, customRefresh, codec, yuv444, bitrateMbps, transport
-        case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad, padView
+        case autoReconnect, direct, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad, padView
         case screenPad, screenPadLayout, screenPadSize, screenPadOpacity, screenPadHaptics, hdr
         case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase, upscale, sharpness
     }
@@ -505,6 +514,7 @@ extension ConnectionSettings {
         bitrateMbps = (try? c.decodeIfPresent(Int.self, forKey: .bitrateMbps)) ?? bitrateMbps
         transport = (try? c.decodeIfPresent(Transport.self, forKey: .transport)) ?? transport
         autoReconnect = (try? c.decodeIfPresent(Bool.self, forKey: .autoReconnect)) ?? autoReconnect
+        direct = (try? c.decodeIfPresent(Bool.self, forKey: .direct)) ?? direct
         commandAsControl = (try? c.decodeIfPresent(Bool.self, forKey: .commandAsControl)) ?? commandAsControl
         immersive = (try? c.decodeIfPresent(ImmersiveChoice.self, forKey: .immersive)) ?? immersive
         menu = (try? c.decodeIfPresent(SessionMenuChoice.self, forKey: .menu)) ?? menu
@@ -989,6 +999,7 @@ final class HostStore: ObservableObject {
         // Réglages synchronisés d'un ordinateur du compte (Accounts.swift) : les clés changées partent au relais.
         // « Garder la dernière image » coupé, d'où que ce soit : elle part tout de suite.
         if old.settings.keepLastImage, !host.settings.keepLastImage { imagery.forgetLast(host) }
+        if old.settings.direct != host.settings.direct { PlayStation.directChanged(of: host.id, host.settings.direct) }
         if old.settings != host.settings { accounts?.settingsChanged(from: old, to: host) }
     }
 

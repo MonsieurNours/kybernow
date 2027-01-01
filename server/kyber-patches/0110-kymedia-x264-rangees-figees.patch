@@ -1,0 +1,36 @@
+diff --git a/subprojects/packagefiles/x264/patches/0002-ratecontrol-gain-borne-a-la-reserve.patch b/subprojects/packagefiles/x264/patches/0002-ratecontrol-gain-borne-a-la-reserve.patch
+new file mode 100644
+--- /dev/null
++++ b/subprojects/packagefiles/x264/patches/0002-ratecontrol-gain-borne-a-la-reserve.patch
+@@ -0,0 +1,18 @@
++From: KyberNow
++Subject: [PATCH] ratecontrol: a long gap never fills the VBV beyond its size
++
++---
++diff --git a/encoder/ratecontrol.c b/encoder/ratecontrol.c
++--- a/encoder/ratecontrol.c
+++++ b/encoder/ratecontrol.c
++@@ -1458,6 +1458,10 @@
++         memset( h->fdec->f_row_qscale, 0, h->mb.i_mb_height * sizeof(float) );
++         rc->row_pred = rc->row_preds[h->sh.i_type];
++         rc->buffer_rate = h->fenc->i_cpb_duration * rc->vbv_max_rate * h->sps->vui.i_num_units_in_tick / h->sps->vui.i_time_scale;
+++        /* KyberNow: the buffer never holds more than its size. After a gap longer
+++         * than it (VFR), the rows left no room at all: the last ones of each
+++         * slice kept an old picture, and the bitrate fell far under its target. */
+++        rc->buffer_rate = X264_MIN( rc->buffer_rate, rc->buffer_size );
++         update_vbv_plan( h, overhead );
++ 
++         const x264_level_t *l = x264_levels;
+diff --git a/subprojects/x264.wrap b/subprojects/x264.wrap
+--- a/subprojects/x264.wrap
++++ b/subprojects/x264.wrap
+@@ -24,7 +24,8 @@ url = https://gitlab.freedesktop.org/gstreamer/meson-ports/x264.git
+ revision = ecc833a37945073a779b42b1a9f20c4454a62fbb
+ depth = 1
+ diff_files =
+-  x264/patches/0001-Add-zero-delay-VFR-mode-when-there-is-no-lookahead.patch
++  x264/patches/0001-Add-zero-delay-VFR-mode-when-there-is-no-lookahead.patch,
++  x264/patches/0002-ratecontrol-gain-borne-a-la-reserve.patch
+ 
+ [provide]
+ x264 = libx264_dep

@@ -6,7 +6,7 @@
   "pending_full": "Too many requests waiting: try again in a moment.",
   "access_off": "Atelier cannot be reached away from home (access turned off in Admin).",
   "station_offline": "Atelier cannot be reached: the computer is off or asleep.",
-  "no_share": "No share with this code on your network.",
+  "no_share": "No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.",
   "share_full": "This share is full (four guests at most).",
   "share_unsupported": "Sharing needs KyberNow Station 0.8.0 or later.",
   "share_disabled": "Sharing is turned off on this computer (Admin › Link devices).",

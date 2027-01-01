@@ -47,7 +47,7 @@ use kybernow_core::input::{GamepadRumble, InputPipeline, PadId};
 use kybernow_core::kynput_rs::MouseButtonType;
 use kybernow_core::lend;
 use kybernow_core::session::Status;
-use kybernow_core::share::{self, JoinRequest, ShareTarget};
+use kybernow_core::share::{self, JoinRequest, JoinTarget, ShareTarget};
 
 use crate::app::{Action, AddStep, App, Found, Nav, Online, Phase, Polled, Screen, SessionUi, ShareRole, StationOp, StationRefusal, Stats};
 use crate::i18n::{self, tr};
@@ -82,7 +82,10 @@ pub enum Event {
     LogSent { attempt: u32, result: Result<crate::log_send::LogDeposit, crate::log_send::LogFail> },
     LogState { attempt: u32, remote: crate::log_send::LogRemote },
     Probed { address: String, port: u16, fingerprint: Result<String, String> },
-    PairAsked { name: String },
+    /// La demande est faite : le code à montrer. `cancel` : elle peut avoir été abandonnée entre-temps.
+    PairAsked { address: String, code: String, cancel: Arc<AtomicBool> },
+    /// Une Station d'avant la 0.90 : son empreinte se compare d'abord.
+    PairCompare { address: String, port: u16, fingerprint: String, cancel: Arc<AtomicBool> },
     PairAccepted(crate::model::Host),
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
@@ -135,6 +138,8 @@ pub enum Event {
     ShareEnd(String, String),
     /// Par où passe la session : au départ, puis quand le chemin change (tuile « Par le relais », ligne « Chemin »).
     Route(crate::app::RouteUi),
+    /// Où en est la connexion directe hors de chez soi.
+    Direct(kybernow_core::direct::DirectState),
     /// Par le relais : la session finit parce que l'ordinateur n'est pas joignable hors de chez soi (accès coupé dans
     /// Admin, éteint ou en veille, relais muet), juste avant `Status::Ended`. Le texte se choisit par cette erreur.
     RelayError(kybernow_core::relay::RelayError),
@@ -1196,8 +1201,11 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             }
         }
         Event::Probed { address, port, fingerprint } => app.probed(address, port, fingerprint),
-        Event::PairAsked { name, .. } => {
-            app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
+        Event::PairAsked { address, code, cancel } => {
+            if !cancel.load(Ordering::Relaxed) { app.pair_asked(&address, code) }
+        }
+        Event::PairCompare { address, port, fingerprint, cancel } => {
+            if !cancel.load(Ordering::Relaxed) { app.pair_compare(address, port, fingerprint) }
         }
         Event::PairAccepted(host) => {
             // Un autre ordinateur a été demandé depuis : sa demande continue.
@@ -1498,6 +1506,12 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 s.route = Some(route);
             }
         }
+        Event::Direct(state) => {
+            if let Some(s) = app.session.as_mut() {
+                let said = state.text(kybernow_core::i18n::current(), &s.name);
+                s.direct = Some((said, state != kybernow_core::direct::DirectState::NotAllowed));
+            }
+        }
         // La session finit faute de joindre l'ordinateur par le relais : gardé pour le texte de la fin, qui suit.
         Event::RelayError(e) => {
             log::info!("relais : {}", e.kind());
@@ -1701,6 +1715,15 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
                 }
             }
         }
+        Action::Direct(host, on) => {
+            kybernow_core::playstation::remote::direct_changed(&host, on);
+            if let Some(l) = live.as_ref()
+                && !l.guest
+                && app.session.as_ref().is_some_and(|s| s.host == host && !s.visitor())
+            {
+                l.handle.session.set_direct(on);
+            }
+        }
         // « Ctrl agit comme ⌘ » changé dans les réglages : la session de cet ordinateur le prend tout de suite.
         Action::ControlAsCommand(on) => {
             if let Some(l) = live.as_ref()
@@ -1723,28 +1746,23 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         }
         Action::StartPairing => {
             // Le code ne va qu'à l'ordinateur choisi, une fois.
-            let targets: Vec<jobs::Target> = app
-                .to_ask()
-                .iter()
-                .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
-                .collect();
-            if targets.is_empty() {
-                if !app.add.asked.is_empty() {
-                    return;
+            let target = app.to_ask().first().map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() });
+            let Some(target) = target else {
+                if app.add.asked.is_empty() {
+                    app.add.message = Some(tr("Aucune Station trouvée pour l'instant : le code sera présenté dès qu'elle apparaît, ou ajoutez-la par adresse.", "No Station found yet: the code is shown as soon as one appears, or add it by address.").into());
                 }
-                app.add.message = Some(tr("Aucune Station trouvée pour l'instant : le code sera présenté dès qu'elle apparaît, ou ajoutez-la par adresse.", "No Station found yet: the code is shown as soon as one appears, or add it by address.").into());
                 return;
-            }
-            app.add.asked.extend(targets.iter().map(|t| (t.name.clone(), t.address.clone())));
+            };
+            app.add.asked.push((target.name.clone(), target.address.clone()));
             let cancel = Arc::new(AtomicBool::new(false));
-            jobs::pair(targets, app.add.code.clone(), device_info(&app.store, &app.tv), cancel.clone(), tx.clone());
+            jobs::pair(target, false, device_info(&app.store, &app.tv), cancel.clone(), tx.clone());
             pairing.push(cancel);
         }
         Action::PairAddress { address, port, fingerprint } => {
             let cancel = Arc::new(AtomicBool::new(false));
-            app.add.asked.push((address.clone(), address.clone()));
-            let t = jobs::Target { name: address.clone(), address, port, fingerprint: Some(fingerprint) };
-            jobs::pair(vec![t], app.add.code.clone(), device_info(&app.store, &app.tv), cancel.clone(), tx.clone());
+            app.add.asked.push((app.add.name.clone(), address.clone()));
+            let t = jobs::Target { name: app.add.name.clone(), address, port, fingerprint: Some(fingerprint) };
+            jobs::pair(t, true, device_info(&app.store, &app.tv), cancel.clone(), tx.clone());
             pairing.push(cancel);
         }
         Action::StopPairing => {
@@ -1753,17 +1771,14 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             }
         }
         Action::Probe { address, port } => jobs::probe(address, port, tx.clone()),
-        // KyberNow Share, invité : le code part aux Stations trouvées sur le réseau (celles de l'ajout), avec
-        // l'empreinte qu'on leur connaît ; ce téléviseur se nomme comme pour Admin.
+        // KyberNow Share, invité : le code part à la Station qui l'a créé, cherchée parmi celles du réseau
+        // (celles de l'ajout) ; ce téléviseur se nomme comme pour Admin.
         Action::JoinCancel => jobs::share_cancel(),
         Action::JoinShare { code, name, quality } => {
-            let mut targets: Vec<ShareTarget> = app.found.iter().map(|f| ShareTarget { host: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() }).collect();
-            // Un ordinateur du téléviseur, en ligne, que le réseau n'annonce pas : il peut partager aussi.
-            for h in &app.store.hosts {
-                if app.live.get(&h.id).is_some_and(|l| l.online == Online::Online) && !targets.iter().any(|t| t.host == h.address && t.port == h.port) {
-                    targets.push(ShareTarget { host: h.address.clone(), port: h.port, fingerprint: h.fingerprint.clone() });
-                }
-            }
+            // Les Stations annoncées, et les ordinateurs du téléviseur en ligne, avec l'empreinte gardée : ils peuvent partager sans être annoncés
+            // (Tailscale, WireGuard), et reçoivent le code quand aucun relais ne répond.
+            let online = app.store.hosts.iter().filter(|h| app.live.get(&h.id).is_some_and(|l| l.online == Online::Online));
+            let targets: Vec<JoinTarget> = app.found.iter().map(|f| JoinTarget::announced(f.address.clone(), f.port)).chain(online.map(|h| JoinTarget::known(h.address.clone(), h.port, h.fingerprint.clone()))).collect();
             // « Auto » : la sortie du téléviseur et ce que son décodeur suit ; la Station en tire l'image de l'invité (jamais
             // au-dessus de celle de l'hôte). Envoyé quel que soit le choix : le cœur le garde pour un passage à « Auto »
             // en cours de session (sans lui, « Auto » donnerait l'image de l'hôte).

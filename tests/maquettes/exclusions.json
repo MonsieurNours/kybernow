@@ -482,6 +482,8 @@
   {"apps": ["windows"], "ecrans": "settings.appareil*", "sel": "[data-l=testpad] p, .rg-dec dl, .rg-pad", "raison": "manette vraiment branchée ou non, sortie son ajoutée, touches nommées pour les deux familles de manettes"},
   {"apps": ["windows"], "ecrans": "settings.appareil", "rect": [322, 700, 924, 92], "raison": "« Sur batterie » vaut aussi pour ce PC : une ligne de plus"},
   {"apps": ["windows"], "ecrans": "settings.appareil.manette", "rect": [322, 690, 924, 110], "raison": "« Sur batterie » vaut aussi pour ce PC : une ligne de plus"},
+  {"apps": ["windows"], "ecrans": "settings.manettes*", "sel": ".zb-g h3 + p", "raison": "« Penchez-la : le dessin la suit » : SDL ne donne pas l'inclinaison de toutes les manettes, la page dit d'appuyer"},
+  {"apps": ["windows"], "ecrans": "settings.manettes.derive,settings.manettes.corrige,settings.manettes.tenu,settings.manettes.usee", "rect": [420, 680, 50, 52], "raison": "le stick dessiné suit le vrai, qui n'est pas au centre ; la maquette le laisse au repos"},
   {"apps": ["windows"], "ecrans": "computer.connexion*", "theme": "clair", "sel": ".rg-scene", "raison": "défaut des maquettes : en clair, une règle plus forte remet en gris les barres du réseau et de l'appareil ; l'app garde leurs couleurs"},
   {"apps": ["windows"], "ecrans": "computer.apps*", "theme": "clair", "rect": [784, 384, 48, 48], "raison": "bord adouci d'une jaquette de 30 points, sur fond clair"},
   {"apps": ["windows"], "ecrans": "computer.apps*", "theme": "clair", "rect": [784, 760, 48, 40], "raison": "bord adouci d'une jaquette de 30 points, sur fond clair"},

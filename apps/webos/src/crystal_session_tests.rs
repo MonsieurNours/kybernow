@@ -512,3 +512,17 @@ fn ce_que_dit_la_barre_vient_de_l_app() {
     assert_eq!((c.stats.lost_frames, c.stats.lost_packets, c.stats.keyframes, c.stats.latency.clone(), c.controls.pads.len(), c.controls.pads_refused), (3, 40, 1, vec![8.0, 8.4], 1, true));
     assert!(t.text().contains("Le réseau ralentit"), "{}", t.text());
 }
+
+/// Hors de chez soi, « Connexion directe » se garde et vaut tout de suite ; un invité n'en voit rien.
+#[test]
+fn la_connexion_directe_en_session() {
+    let mut t = playing();
+    s(&mut t).route = Some(crate::app::RouteUi { kind: crate::app::PathKind::DirectAway, ..Default::default() });
+    s(&mut t).direct = Some(("En direct.".into(), true));
+    menu(&mut t);
+    assert!(board(&t).session.away && !board(&t).session.relay && board(&t).session.direct_said.is_some());
+    assert!(matches!(&send(&mut t, Command::Direct(true))[..], [Action::Direct(h, true), Action::Save] if h == "a") && settings(&t).direct);
+    s(&mut t).guest = Some(guest(ShareRole::Player));
+    assert!(send(&mut t, Command::Direct(false)).is_empty() && settings(&t).direct);
+    assert!(board(&t).session.direct_said.is_none());
+}

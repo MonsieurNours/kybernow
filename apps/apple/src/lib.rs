@@ -347,12 +347,15 @@ pub unsafe extern "C" fn kn_console_preview(
 }
 
 /// Demande d'accès par code à six chiffres ; `device_json` : l'appareil
-/// (`id`, `name`, `kind`, `os`, `app`). Rend l'identifiant de la demande.
+/// (`id`, `name`, `kind`, `os`, `app`) ; `compared` : la personne a comparé
+/// l'empreinte attendue par cette console. Rend, en JSON, `state` : `ready`
+/// (`id`, `code` à montrer, `fingerprint` à épingler ensuite), ou `old`, une
+/// Station d'avant la 0.90 (`fingerprint` à comparer, puis demander de nouveau).
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_console_pair_request(
+pub unsafe extern "C" fn kn_console_pair_ask(
     c: *const KnConsole,
-    code: *const c_char,
     device_json: *const c_char,
+    compared: bool,
     out: *mut *mut c_char,
     error: *mut *mut c_char,
 ) -> i32 {
@@ -365,9 +368,9 @@ pub unsafe extern "C" fn kn_console_pair_request(
                 return KN_ERROR;
             }
         };
-        match c.0.pair_request(&text(code), &device) {
-            Ok(id) => {
-                give_to(out, id);
+        match c.0.pair_ask(&device, compared) {
+            Ok(begun) => {
+                give_to(out, serde_json::to_string(&begun).unwrap_or_default());
                 KN_OK
             }
             Err(e) => failure(e, error),
@@ -1637,9 +1640,9 @@ pub struct KnSession {
 /// quand le choix est allumé et possible (`kn_hdr_state`), impose alors
 /// 4:2:0 et HEVC ou AV1, et dit les écrans en HDR par `on_hdr`.
 /// KyberNow Share, session d'invité : `guest` (`{"joined": <la réponse de
-/// kn_share_join>, "capabilities": {hevc, hevc444, av1}}`), `console_host`,
+/// kn_share_join_anywhere>, "capabilities": {hevc, hevc444, av1}}`), `console_host`,
 /// `console_port` et `console_fingerprint` de la Station trouvée (`target`
-/// de kn_share_join) ; `user`, `password` et `mode` sont alors facultatifs.
+/// de kn_share_join_anywhere) ; `user`, `password` et `mode` sont alors facultatifs.
 /// La plateforme reçoit `on_share_role` et `on_share_end` ; une session
 /// d'hôte reçoit `on_guests`. Par le relais (docs/relais.md) : `route`
 /// (`direct`, `relay` : toujours par le relais, `auto` : d'abord en direct,

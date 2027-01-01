@@ -107,12 +107,16 @@ public enum PlayStation {
         /// (`ready`, `standby`) ; nil si elle ne la voit plus.
         public var state: String? { Core.take(kn_ps_remote_state(handle)) }
 
-        /// « Connexion directe hors de chez vous » de cette Station : avant la partie.
-        public func setDirect(_ on: Bool) { kn_ps_remote_set_direct(handle, on) }
+        /// « Connexion directe hors de chez vous » de cet ordinateur : avant la partie, puis
+        /// `PlayStation.directChanged` le suit.
+        public func followDirect(of computer: UUID, _ on: Bool) { kn_ps_remote_follow_direct(handle, computer.uuidString, on) }
 
         /// Le chemin : puce « Par le relais », ligne « Chemin » des statistiques.
         public var route: RouteInfo { RouteInfo(json: Core.take(kn_ps_remote_route(handle))) ?? .direct }
     }
+
+    /// « Connexion directe hors de chez vous » a changé pour cet ordinateur : ses parties la suivent tout de suite.
+    public static func directChanged(of computer: UUID, _ on: Bool) { kn_ps_direct_changed(computer.uuidString, on) }
 
     /// Page de connexion au compte Sony.
     public static var loginURL: URL? {
@@ -251,6 +255,7 @@ public final class PlayStationPlay: @unchecked Sendable {
     /// Agrandissement net de l'image (une règle pour la partie).
     private let upscale = UpscaleRule(console: true)
     private var upscaleAsked: UpscaleSettings?
+    private var upscaleStarted = false
     /// L'agrandissement s'est coupé tout seul (fil principal), une fois par
     /// partie : montrer `UpscaleRule.cutNotice`.
     public var onUpscaleCut: (() -> Void)?
@@ -467,13 +472,17 @@ public final class PlayStationPlay: @unchecked Sendable {
     }
 
     /// Agrandissement de l'image (nil : filtre bilinéaire), tout de suite. Une
-    /// console n'a pas de profil : seule la personne le rallume.
-    public func setUpscale(_ u: UpscaleSettings?) {
+    /// console n'a pas de profil : seule la personne le rallume. `again` : elle
+    /// vient de le faire sans que le réglage change (il s'était coupé tout seul).
+    public func setUpscale(_ u: UpscaleSettings?, again: Bool = false) {
         lock.lock()
+        // Le réglage du départ n'est pas un geste.
+        let first = !upscaleStarted
+        upscaleStarted = true
         // Un autre réglage de la console a changé : ne rien redessiner.
-        guard u != upscaleAsked else { return lock.unlock() }
+        guard u != upscaleAsked || again else { return lock.unlock() }
         upscale.set(u)
-        if upscaleAsked == nil { upscale.retry() }
+        if again || !first && u?.chosen == true && upscaleAsked?.chosen != true { upscale.retry() }
         upscaleAsked = u
         let renderers = videos.values.map(\.renderer)
         lock.unlock()

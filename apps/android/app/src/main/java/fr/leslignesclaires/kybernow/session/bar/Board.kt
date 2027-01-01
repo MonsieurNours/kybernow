@@ -119,7 +119,7 @@ private fun under(ui: SessionUi): String {
         ui.borrower -> lendTimeText(ui)
         ui.guest -> t.session("role." + when (role) { ShareRole.SPECTATOR -> "spectator"; ShareRole.PLAYER -> "player"; ShareRole.KBM -> "keyboardAndMouse"; ShareRole.PLAYER_KBM -> "playerKeyboardAndMouse" }) + (if (route?.viaRelay == true) " · " + t.session("common.viaTheRelay") else "")
         route == null -> ""
-        route?.viaRelay == true -> t.session("common.viaTheRelay")
+        route?.viaRelay == true && route?.transport != fr.leslignesclaires.kybernow.core.RouteTransport.DIRECT_AWAY -> t.session("common.viaTheRelay")
         else -> t.session("common.directConnection")
     }
 }

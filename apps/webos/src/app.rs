@@ -1083,7 +1083,7 @@ pub struct JoinState {
     pub returning: bool,
     /// Prêt de l'ordinateur : l'emprunt attend l'accord de l'hôte, dont c'est le prénom (« En attente de {hôte}… »).
     pub wait_host: Option<String>,
-    /// Le refus du cœur (« Aucun partage avec ce code sur le réseau. »…).
+    /// Le refus du cœur (« Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. »…).
     pub message: Option<String>,
     /// Ouvert par un lien de partage : le code part à sa seule Station (et à son relais), tant que le code tapé est le
     /// sien.
@@ -1154,6 +1154,9 @@ pub struct SessionUi {
     /// Le chemin de la session (`Platform::on_route`, au départ puis quand il change) ; `None` tant que le cœur
     /// n'a rien dit : direct.
     pub route: Option<RouteUi>,
+    /// La connexion directe hors de chez soi (`Platform::on_direct`) : la phrase du cœur, et si l'interrupteur sert ;
+    /// `None` : sur le réseau, ou avec une Station d'avant.
+    pub direct: Option<(String, bool)>,
     /// Prêt de l'ordinateur, session d'hôte : la vue du prêt (`Platform::on_lend`, réponses d'Admin), le panneau
     /// « Prêter l'ordinateur… » montré, une demande à Admin en cours, ce qu'Admin a refusé, la durée (indice dans
     /// `LEND_DURATIONS`) et le compte Steam choisis.
@@ -1238,6 +1241,7 @@ impl SessionUi {
             share_closed: None,
             guest: None,
             route: None,
+            direct: None,
             lend: None,
             lend_panel: false,
             lend_busy: false,
@@ -1698,7 +1702,7 @@ pub enum Action {
     /// Redémarrer ou mettre à jour la Station ; `force` : même si un appareil
     /// est en session.
     Station { host: String, op: StationOp, force: bool },
-    /// KyberNow Share, invité : le code part aux ordinateurs du réseau et aux relais (`share::join_anywhere`), avec la
+    /// KyberNow Share, invité : le code part à la Station qui l'a créé (`share::join_anywhere`), avec la
     /// « Qualité de l'image » choisie (pour « Auto », la sortie du téléviseur et ce que son décodeur suit).
     JoinShare { code: String, name: String, quality: ShareQuality },
     /// KyberNow Share, invité : « Annuler » (ou Retour) pendant l'attente de l'accord de l'hôte : la demande est retirée.
@@ -1750,6 +1754,8 @@ pub enum Action {
     Recording(bool),
     Rumble { pad: usize, low: u16, high: u16, triggers: bool },
     Shortcut(Vec<u16>),
+    /// « Connexion directe » changée pour cet ordinateur : sa session la prend tout de suite, sans arrêter l'image.
+    Direct(String, bool),
     /// « Ctrl agit comme ⌘ » changé pour l'ordinateur de la session : elle le prend tout de suite.
     ControlAsCommand(bool),
     SetProfile(Profile),
@@ -2104,6 +2110,23 @@ impl App {
     /// La place, maintenant, de l'ordinateur désigné par `key` ([`Found::key`]) ; `None` : il n'est plus là.
     pub fn found_at(&self, key: &str) -> Option<usize> {
         self.new_found().iter().position(|f| f.key() == key)
+    }
+
+    /// La demande est faite : son code se montre, si sa page l'attend encore.
+    pub fn pair_asked(&mut self, address: &str, code: String) {
+        if self.awaits(address) { self.add.code = code }
+    }
+
+    /// Une Station d'avant la 0.90 : son empreinte se compare avant qu'un code parte (`VerifyOk` demande de nouveau).
+    pub fn pair_compare(&mut self, address: String, port: u16, fingerprint: String) {
+        if !self.awaits(&address) { return }
+        (self.add.step, self.add.differs, self.add.message) = (AddStep::Verify { address, port, fingerprint }, false, None);
+        self.go(Screen::Add);
+    }
+
+    fn awaits(&self, address: &str) -> bool {
+        let asked = self.add.verified.as_ref().map(|v| &v.0).or(self.add.only.as_ref());
+        self.add.step == AddStep::Code && !self.add.declined && asked.is_some_and(|a| a == address)
     }
 
     /// La demande d'ajout s'arrête : refusée ou expirée, sa page le dit ; sinon la liste revient, avec la raison.
@@ -3058,8 +3081,9 @@ impl App {
                 }
                 let AddStep::Verify { address, port, fingerprint } = self.add.step.clone() else { return Vec::new() };
                 self.add.step = AddStep::Code;
-                self.add.code = crate::model::pair_code();
-                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (address.clone(), false, false, None);
+                self.add.code.clear();
+                let name = self.found.iter().find(|f| f.address == address).map_or_else(|| address.clone(), |f| f.name.clone());
+                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (name, false, false, None);
                 (self.add.only, self.add.verified) = (None, Some((address.clone(), port, fingerprint.clone())));
                 self.add.asked.clear();
                 self.go(Screen::Add);
@@ -4307,7 +4331,7 @@ impl App {
     pub fn start_add(&mut self) {
         self.add = AddState {
             step: AddStep::Code,
-            code: crate::model::pair_code(),
+            code: String::new(),
             asked: Vec::new(),
             only: None,
             verified: None,

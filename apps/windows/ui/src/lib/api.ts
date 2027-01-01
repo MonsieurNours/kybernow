@@ -85,6 +85,8 @@ export type Settings = {
   battery: 'alleger' | 'garder'
   keep_last_image: boolean
   auto_reconnect: boolean
+  /** « Connexion directe hors de chez vous » (docs/connexion-directe.md), sur ce PC ; absent : éteinte. */
+  direct?: boolean
   /** Le choix « HDR » (docs/hdr.md), hors du profil ; `null` ou absent : jamais changé, allumé. */
   hdr?: boolean | null
   /** « Micro » pour cet ordinateur (docs/micro.md) : coupé par défaut, le dernier choix ensuite. */
@@ -148,9 +150,14 @@ export type Info = {
   lend?: { available: boolean; enabled: boolean }
   /** Le relais de la Station (Station 0.8.0 et suivantes, relais réglé) : gardé pour chaque ordinateur (`Computer.relay`). */
   relay?: RelayInfo | null
+  /** Connexion directe hors de chez soi (docs/connexion-directe.md) ; absent : Station d'avant. */
+  direct?: { allowed: boolean; reason?: string | null } | null
   /** PyroWave proposé par la Station (docs/pyrowave.md) ; absent : Station d'avant PyroWave. */
   pyrowave?: boolean | { available: boolean; reason?: string | null } | null
 }
+
+/** Ce qu'Admin permet de la connexion directe ; `relay`, `lent` : pas maintenant, sans qu'Admin l'ait refusée. */
+export const directAllowed = (info: Info | null | undefined) => !!info?.direct && (info.direct.allowed || ['relay', 'lent'].includes(info.direct.reason ?? ''))
 
 /** La Station propose PyroWave (`info.pyrowave`, booléen ou `{ available }`). */
 export const pyrowaveOffered = (info: Info | null | undefined) =>
@@ -407,6 +414,8 @@ export type ThisPc = {
   hdr: boolean
   /** PyroWave : la sonde du lancement l'a décodé (docs/pyrowave-client-windows.md). */
   pyrowave?: boolean
+  /** La carte sait agrandir l'image (docs/agrandissement.md) ; absent : oui. */
+  upscale?: boolean
   width: number
   height: number
   refresh: number
@@ -574,7 +583,7 @@ export type Stats = {
   /** PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », le texte du cœur. */
   lowered?: string | null
   /** L'agrandissement de l'image : son aide, et s'il s'est coupé tout seul ; absent : la carte ne sait pas le faire. */
-  upscale?: { help: string; cut: boolean }
+  upscale?: { help: string; cut: boolean; on?: boolean }
   /**
    * « Débit visé » sous « Débit » (docs/link-ui.md « Statistiques ») : le débit demandé à l'ordinateur
    * (Mbit/s, niveau du trait sur la courbe), la ligne et son libellé, textes du cœur. Absent avant l'image
@@ -680,6 +689,8 @@ export type DisplaysInfo = { enabled: boolean; shown: Settings['displays']; coun
   /** L'agrandissement est allumé (le choix, sinon la valeur du profil), et pourquoi il ne servirait pas ici. */
   upscale?: boolean
   upscale_why?: string | null
+  /** Éteint sans que la personne l'ait choisi (batterie, coupure retenue) : le texte ; `cut` : il s'est coupé tout seul. */
+  upscale_held?: { help: string; cut: boolean } | null
 }
 
 /**
@@ -1352,3 +1363,23 @@ export const codeToUsage: Record<string, number> = (() => {
   })
   return m
 })()
+
+/** Événement `sticks` : les manettes de ce PC, page « Manettes » ouverte (docs/manettes.md). Positions de -1 à 1, zones en pour cent. */
+export type SticksView = {
+  /** Change quand une mesure en cours a été oubliée. */
+  round: number
+  /** `link` (« USB ») : les maquettes seulement, Windows ne le dit pas. */
+  pads: { id: number; name: string; sony: boolean; battery: number | null; link?: string }[]
+  pad: number | null
+  ready: boolean
+  sticks: [number, number, number, number]
+  triggers: [number, number]
+  down: string[]
+  one: boolean
+  drifts: 'left' | 'right' | null
+  grew: 'left' | 'right' | null
+  measure: 'going' | 'zone' | 'worn' | null
+  done: number
+  held: boolean
+  zones: [number, number]
+}

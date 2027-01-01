@@ -17,7 +17,7 @@ object Available {
     /** Continuer sur un autre appareil (fonction 7). */
     val handoff get() = everything
     /** Connexion directe hors de chez soi (fonction 4). */
-    val directPath get() = everything
+    val directPath get() = true
     /** Fin des sessions inactives (fonction 12). */
     val idleEnd get() = everything
     /** Agrandissement net (fonction 10). */

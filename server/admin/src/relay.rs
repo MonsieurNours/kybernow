@@ -987,6 +987,8 @@ impl Relay {
         let mut out = self.brief(s, &settings);
         let locked_until = self.locked_for().map(|wait| now_secs() + wait.as_secs().max(1));
         out["id"] = json!(self.id());
+        // « Connexion directe » (docs/connexion-directe.md) : absente, Admin ne montre pas le réglage.
+        out["direct"] = json!(settings.direct);
         out["transport"] = json!(self.agent().and_then(|a| a.transport()).map(|t| t.as_str()));
         out["locked_until"] = json!(locked_until);
         out["sessions"] = json!(self.sessions(s));
@@ -2120,7 +2122,7 @@ mod tests {
             assert_eq!(class_of(m, p), Class::Device, "{m} {p}");
         }
         for (m, p) in [
-            (&post, "/api/login"), (&post, "/api/setup"), (&post, "/api/password"), (&get, "/api/web/ticket"), (&post, "/api/pair/request"),
+            (&post, "/api/login"), (&post, "/api/setup"), (&post, "/api/password"), (&get, "/api/web/ticket"), (&post, "/api/pair/request"), (&post, "/api/pair/start"), (&post, "/api/pair/start/ab"),
             (&get, "/api/pairing"), (&get, "/api/local/state"), (&post, "/api/local/share/guest/x/accept"), (&get, "/api/config"),
             (&get, "/api/users"), (&get, "/api/logs"), (&post, "/api/service/stop"), (&get, "/api/display"), (&get, "/api/audio"),
             (&post, "/api/update/install"), (&get, "/api/devices"), (&get, "/api/apps"), (&get, "/api/events"), (&get, "/api/relay"),

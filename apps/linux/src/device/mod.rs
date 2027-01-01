@@ -41,6 +41,7 @@ mod system;
 mod titles;
 mod theme;
 mod tray;
+mod upscaler;
 mod video;
 
 use std::collections::HashMap;
@@ -60,7 +61,7 @@ use kybernow_core::latency;
 use kybernow_core::lend;
 use kybernow_core::profile::{Capabilities, StreamSettings};
 use kybernow_core::session::Status;
-use kybernow_core::share::{self, JoinRequest, ShareTarget};
+use kybernow_core::share::{self, JoinRequest, JoinTarget, ShareTarget};
 
 use crate::app::{Action, AddStep, App, Found, HostLive, Layout, Nav, Online, OsAction, Phase, Rect, Screen, SessionId, SessionUi, Stats, Target};
 use crate::displays::{self, Display};
@@ -151,7 +152,10 @@ pub enum Event {
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
     Account(accounts::AccountEvent),
     Probed { address: String, port: u16, fingerprint: Result<String, String> },
-    PairAsked { name: String },
+    /// La demande est faite : le code à montrer. `cancel` : elle peut avoir été abandonnée entre-temps.
+    PairAsked { address: String, code: String, cancel: Arc<AtomicBool> },
+    /// Une Station d'avant la 0.90 : son empreinte se compare d'abord.
+    PairCompare { address: String, port: u16, fingerprint: String, cancel: Arc<AtomicBool> },
     PairAccepted(crate::model::Host),
     PairFailed(crate::app::PairEnd),
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
@@ -236,6 +240,8 @@ pub enum SessionEvent {
     ShareEnd(String, String),
     /// Par où passe la session : au départ, puis quand le chemin change (puce « Par le relais », ligne « Chemin »).
     Route(crate::app::RouteUi),
+    /// Où en est la connexion directe hors de chez soi.
+    Direct(kybernow_core::direct::DirectState),
     /// La caméra de l'appareil : l'ordinateur la propose pour cette image, ou plus.
     CameraOffer(bool),
     /// La webcam s'est arrêtée en route (débranchée, prise par une autre app, pas d'encodeur) ; son nom.
@@ -730,6 +736,8 @@ struct Live {
     hz: u32,
     codec: &'static str,
     game_fullscreen: bool,
+    /// Agrandissement : la session l'a reçu.
+    upscaling: bool,
     /// Par où passe la session (`Platform::on_route`) : gardé pour la dernière session.
     path: crate::app::PathKind,
     /// Par le relais : pourquoi la session a fini quand l'ordinateur n'est pas joignable hors de chez soi
@@ -1050,6 +1058,8 @@ pub fn run(args: &[String]) {
     }
     set_language(&app);
     app.machine = system::machine(window);
+    // Un vrai rendu par la carte, qui dit combien de temps elle dessine ; sinon, l'agrandissement ne se propose pas.
+    app.machine.upscales = app.machine.pi.is_none() && !os && upscaler::capable(renderer).inspect_err(|e| log::info!("pas d'agrandissement : {e}")).is_ok();
     // Le micro : proposé aux ordinateurs s'il y en a au moins un (sans micro, Pi sans micro USB : rien ne s'affiche).
     app.mics = mic::devices();
     kybernow_core::micro::set_device_has_microphone(!app.mics.is_empty());
@@ -1994,7 +2004,7 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
                 sdl::SDL_RenderFillRect(win.renderer, &r);
                 Some(r)
             }
-            (true, None) => win.video.draw(win.renderer, win.out_size),
+            (true, None) => win.video.draw(win.renderer, win.out_size, live.map(|l| (&l.handle.shared.enlarge, !win.extra))),
             // Hors de l'image (connexion, fin) : la sous-surface se retire.
             (false, hdr) => {
                 if hdr.is_some() {
@@ -2044,11 +2054,51 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
     }
 }
 
+/// L'agrandissement suit l'ordinateur, d'où que son réglage ou son profil change (panneau Image, réglages, autre
+/// appareil), et la batterie : l'image en place est redessinée, elle ne repart pas. Rien pour un invité ou un ami, ni
+/// sur un appareil qui ne sait pas agrandir.
+fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, present: &mut bool, dirty: &mut bool) {
+    let enlarge = &l.handle.shared.enlarge;
+    let battery = app.machine.on_battery();
+    let computer = app.store.host(&app.sessions[si].host).filter(|_| !app.sessions[si].visitor() && app.machine.upscales);
+    let before = enlarge.turn();
+    if let Some(h) = computer.map(|h| &h.settings) {
+        if !l.upscaling {
+            l.upscaling = true;
+            enlarge.remember(app.cuts.clone());
+        }
+        // Le même réglage redonné ne fait rien.
+        enlarge.set(h.upscale, h.profile.id(), h.sharpness, battery);
+    }
+    if std::mem::take(&mut app.sessions[si].upscale_again) {
+        enlarge.again();
+    }
+    if app.keep_cuts() {
+        app.store.save();
+    }
+    let view = enlarge.view(kybernow_core::i18n::current(), false);
+    // La carte n'a pas tenu parole en session : le réglage disparaît.
+    if view.is_none() && app.machine.upscales {
+        (app.machine.upscales, *dirty) = (false, true);
+    }
+    let cut = view.is_some_and(|v| v.cut) && l.upscaling;
+    let s = &mut app.sessions[si];
+    if cut != s.upscale_cut {
+        s.upscale_cut = cut;
+        *dirty = true;
+    }
+    let redraw = enlarge.turn() != before;
+    for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && (redraw || w.video.settled())) {
+        (w.present, *present) = (true, true);
+    }
+}
+
 /// Ce qui se règle à chaque tour pendant une session : pour la session active, souris des jeux ou du
 /// bureau, barre du bureau, curseur du système ; pour toutes, les écrans de l'appareil.
 fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, present: &mut bool) {
     let layout = app.layout;
     let Some(si) = app.sessions.iter().position(|s| s.id == l.id) else { return };
+    follow_upscale(app, si, l, wins, present, dirty);
     // La caméra de l'appareil : les réponses de l'ordinateur (voyant, refus, image clé) et la ligne des statistiques.
     if l.camera.is_some() {
         use kybernow_core::camera::{CameraEvent, event_notice, stats_line};
@@ -3190,13 +3240,16 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.set_found(list);
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
-            if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
+            if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
                 actions.push(Action::StartPairing);
             }
         }
         Event::Probed { address, port, fingerprint } => app.probed(address, port, fingerprint),
-        Event::PairAsked { name } => {
-            app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
+        Event::PairAsked { address, code, cancel } => {
+            if !cancel.load(Ordering::Relaxed) { app.pair_asked(&address, code) }
+        }
+        Event::PairCompare { address, port, fingerprint, cancel } => {
+            if !cancel.load(Ordering::Relaxed) { app.pair_compare(address, port, fingerprint) }
         }
         Event::PairAccepted(host) => {
             // Un autre ordinateur a été demandé depuis : sa demande continue.
@@ -3758,6 +3811,12 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 s.route = Some(route);
             }
         }
+        SessionEvent::Direct(state) => {
+            if let Some(s) = app.session_by_mut(id) {
+                let said = state.text(kybernow_core::i18n::current(), &s.name);
+                s.direct = Some((said, state != kybernow_core::direct::DirectState::NotAllowed));
+            }
+        }
         // Prêt de l'ordinateur : la vue du prêt de l'hôte ; le préavis et la fin d'un emprunt.
         SessionEvent::Lend(view) => app.lend_changed(id, view),
         SessionEvent::LendNotice { text, at } => app.lend_notice(id, text, at),
@@ -4237,6 +4296,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         // « Ctrl agit comme ⌘ » changé dans les réglages : les sessions de cet ordinateur le prennent tout de suite
         // (un invité n'en a pas : l'app ne connaît pas le système de l'ordinateur).
+        Action::Direct(host, on) => {
+            kybernow_core::playstation::remote::direct_changed(&host, on);
+            for l in lives.iter().filter(|l| l.host == host && !l.guest) {
+                l.handle.session.set_direct(on);
+            }
+        }
         Action::ControlAsCommand(host, on) => {
             let os = app.store.host(&host).and_then(|h| h.os.clone()).unwrap_or_default();
             let on = kybernow_core::input::keymap::control_as_command(Some(on), &os);
@@ -4245,29 +4310,27 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             }
         }
         Action::StartPairing => {
-            let targets: Vec<jobs::Target> = app
+            let target = app
                 .new_found()
                 .iter()
-                .filter(|f| app.add.only.as_ref() == Some(&f.address) && !app.add.asked.iter().any(|(_, a)| *a == f.address))
-                .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
-                .collect();
-            if targets.is_empty() {
-                if !app.add.asked.is_empty() {
-                    return;
+                .find(|f| app.add.only.as_ref() == Some(&f.address) && !app.add.asked.iter().any(|(_, a)| *a == f.address))
+                .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() });
+            let Some(target) = target else {
+                if app.add.asked.is_empty() {
+                    app.add.message = Some(tr("Aucune Station trouvée pour l'instant : le code sera présenté dès qu'elle apparaît, ou ajoutez-la par adresse.", "No Station found yet: the code is shown as soon as one appears, or add it by address.").into());
                 }
-                app.add.message = Some(tr("Aucune Station trouvée pour l'instant : le code sera présenté dès qu'elle apparaît, ou ajoutez-la par adresse.", "No Station found yet: the code is shown as soon as one appears, or add it by address.").into());
                 return;
-            }
-            app.add.asked.extend(targets.iter().map(|t| (t.name.clone(), t.address.clone())));
+            };
+            app.add.asked.push((target.name.clone(), target.address.clone()));
             let cancel = Arc::new(AtomicBool::new(false));
-            jobs::pair(targets, app.add.code.clone(), device_info(app), cancel.clone(), tx.clone());
+            jobs::pair(target, false, device_info(app), cancel.clone(), tx.clone());
             pairing.push(cancel);
         }
         Action::PairAddress { address, port, fingerprint } => {
             let cancel = Arc::new(AtomicBool::new(false));
-            app.add.asked.push((address.clone(), address.clone()));
-            let t = jobs::Target { name: address.clone(), address, port, fingerprint: Some(fingerprint) };
-            jobs::pair(vec![t], app.add.code.clone(), device_info(app), cancel.clone(), tx.clone());
+            app.add.asked.push((app.add.name.clone(), address.clone()));
+            let t = jobs::Target { name: app.add.name.clone(), address, port, fingerprint: Some(fingerprint) };
+            jobs::pair(t, true, device_info(app), cancel.clone(), tx.clone());
             pairing.push(cancel);
         }
         Action::PasteLink => if let Some(t) = sdl::clipboard() { (app.add.link, app.add.message) = (t.trim().to_string(), None) },
@@ -4282,17 +4345,14 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             }
         }
         Action::Probe { address, port } => jobs::probe(address, port, tx.clone()),
-        // KyberNow Share, invité : le code part aux Stations trouvées sur le réseau (celles de l'appairage), avec
-        // l'empreinte qu'on leur connaît ; l'appareil se nomme comme pour Admin.
+        // KyberNow Share, invité : le code part à la Station qui l'a créé, cherchée parmi celles du réseau
+        // (celles de l'appairage) ; l'appareil se nomme comme pour Admin.
         Action::JoinCancel => jobs::share_cancel(),
         Action::JoinShare { code, name, quality } => {
-            let mut targets: Vec<ShareTarget> = app.found.iter().map(|f| ShareTarget { host: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() }).collect();
-            // Un ordinateur de l'appareil, en ligne, que le réseau n'annonce pas (Tailscale, WireGuard) : il peut partager aussi.
-            for h in &app.store.hosts {
-                if app.live.get(&h.id).is_some_and(|l| l.online == Online::Online) && !targets.iter().any(|t| t.host == h.address && t.port == h.port) {
-                    targets.push(ShareTarget { host: h.address.clone(), port: h.port, fingerprint: h.fingerprint.clone() });
-                }
-            }
+            // Les Stations annoncées, et les ordinateurs de l'appareil en ligne, avec l'empreinte gardée : ils peuvent partager sans être annoncés
+            // (Tailscale, WireGuard), et reçoivent le code quand aucun relais ne répond.
+            let online = app.store.hosts.iter().filter(|h| app.live.get(&h.id).is_some_and(|l| l.online == Online::Online));
+            let targets: Vec<JoinTarget> = app.found.iter().map(|f| JoinTarget::announced(f.address.clone(), f.port)).chain(online.map(|h| JoinTarget::known(h.address.clone(), h.port, h.fingerprint.clone()))).collect();
             // « Auto » : l'écran de la fenêtre et ce que le décodeur suit ; la Station en tire l'image de l'invité (jamais
             // au-dessus de celle de l'hôte). Envoyé quel que soit le choix : le cœur le garde pour un passage à « Auto »
             // en cours de session (sans lui, « Auto » donnerait l'image de l'hôte).
@@ -4816,6 +4876,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         hz: primary_mode.2,
         codec: codec_label,
         game_fullscreen: false,
+        upscaling: false,
         path: crate::app::PathKind::Direct,
         relay_error: None,
         mouse: mouse_mode(&h.settings.mouse),

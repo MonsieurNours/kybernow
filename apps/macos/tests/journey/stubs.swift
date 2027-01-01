@@ -10,6 +10,8 @@ final class Fake {
     static var asked: [String] = []
     var print: String? = "AA"
     var request: Error?
+    /// Une Station d'avant la 0.90.
+    var old = false
     var status: [ConsoleClient.PairState] = [.pending]
     var statusError: Error?
     var delay = Duration.zero
@@ -18,18 +20,21 @@ final class Fake {
 struct ConsoleClient {
     enum PairState: Equatable { case pending, refused, expired, accepted(username: String, password: String) }
     struct Info { let hostname: String }
-    let host: String
-    init(host: String, port: UInt16, username: String, password: String, fingerprint: String?) { self.host = host }
+    enum PairAsk: Equatable { case ready(id: String, code: String, fingerprint: String), old(fingerprint: String) }
+    let host: String, pinned: String?
+    init(host: String, port: UInt16, username: String, password: String, fingerprint: String?) { (self.host, pinned) = (host, fingerprint) }
     private var fake: Fake? { Fake.at[host] }
     var fingerprint: String? { fake?.print }
     func probeFingerprint() async -> String? { try? await Task.sleep(for: fake?.delay ?? .zero); return fake?.print }
     func info() async throws -> Info { Info(hostname: "PC-" + host) }
-    func pairRequest(code: String) async throws -> String {
+    func pairAsk(compared: Bool) async throws -> PairAsk {
         Fake.asked.append(host)
         guard let fake else { throw ConsoleError.network("") }
         try? await Task.sleep(for: fake.delay)
         if let e = fake.request { throw e }
-        return host
+        let print = fake.print ?? ""
+        if fake.old, !(compared && pinned == print) { return .old(fingerprint: print) }
+        return .ready(id: host, code: "482913", fingerprint: print)
     }
     func pairStatus(_ id: String) async throws -> PairState {
         guard let fake else { throw ConsoleError.network("") }

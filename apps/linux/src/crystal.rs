@@ -321,7 +321,7 @@ fn console(app: &App, c: &PsConsole) -> Machine {
 /// Les réglages que la recherche sait ouvrir, avec leur rubrique.
 fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
     const COMPUTER: [(&str, &str); 10] = [
-        ("image", "codec debit couleurs transport adaptatif def hz sync vus garder"),
+        ("image", "codec debit couleurs transport adaptatif def agrandir nettete hz sync vus garder"),
         ("son", "voies micro camera"),
         ("commandes", "souris stylet immersif menu presse"),
         ("connexion", "reconnexion"),
@@ -432,6 +432,8 @@ impl Crystal {
         self.ui.set_dark(!app.light());
         self.ui.os = app.is_os();
         kybernow_ui::vues::dispo::window_follows(app.multi_screens());
+        // Une image HDR a sa propre surface, que rien n'agrandit encore.
+        kybernow_ui::vues::dispo::upscales(app.machine.upscales && session.is_none_or(|s| s.hdr.is_none_or(|h| !h.on || h.reason.is_some())));
         // La légende parle de la manette en main ; à la télécommande (CEC), celle des maquettes de la télé.
         self.ui.pad = match app.layout {
             Layout::Desktop => None,
@@ -1282,7 +1284,7 @@ pub(crate) mod tests {
             t.app.pair_failed(PairEnd::TooMany);
             t.run(900.0);
             assert_eq!(t.c.ui.step(), Some(View::A1), "{layout:?}");
-            assert!(t.app.toast.as_ref().is_some_and(|m| m.0.contains("Réessayez dans une minute")));
+            assert!(t.app.toast.as_ref().is_some_and(|m| m.0.contains("Réessayez dans quelques minutes")));
         }
     }
 
@@ -1334,9 +1336,8 @@ pub(crate) mod tests {
         t.app.pair_failed(crate::app::PairEnd::Refused);
         t.run(900.0);
         assert_eq!(t.c.ui.step(), Some(View::A3));
-        let code = t.app.add.code.clone();
         t.choose("[data-v=a2]");
-        assert!(t.app.add.code != code && t.app.add.only.as_deref() == Some("192.168.1.31"));
+        assert!(t.app.add.code.is_empty() && t.app.add.only.as_deref() == Some("192.168.1.31"));
         // Accepté : la page le dit, et mène droit à la connexion.
         t.app.paired(serde_json::from_value(serde_json::json!({ "id": "b", "name": "PC du salon 2", "address": "192.168.1.31", "port": 9443, "user": "u", "settings": {} })).unwrap());
         t.run(900.0);
@@ -1444,6 +1445,29 @@ pub(crate) mod tests {
         }
     }
 
+    /// Une Station d'avant la 0.90 : ses quatre groupes se comparent, et rien ne part avant « C'est bien lui ».
+    #[test]
+    fn une_station_d_avant_se_compare_d_abord() {
+        let mut t = Test::new(Layout::Tv);
+        t.app.found = vec![crate::app::Found { name: "PC du salon 2".into(), address: "192.0.2.31".into(), port: 9443, fingerprint: None }];
+        t.app.activate(Target::AddCard);
+        t.run(900.0);
+        t.app.activate(Target::Found(0));
+        t.run(900.0);
+        assert_eq!((t.c.ui.step(), t.app.add.code.as_str()), (Some(View::A2), ""));
+        // Ce que dit un autre ordinateur ne compte pas.
+        t.app.pair_asked("192.0.2.30", "111111".into());
+        t.app.pair_compare("192.0.2.30".into(), 9443, "sha256:00".into());
+        assert!(t.app.add.code.is_empty() && t.app.add.step == crate::app::AddStep::Code);
+        let print = format!("sha256:{}", ["ab"; 32].join(":"));
+        t.app.pair_compare("192.0.2.31".into(), 9443, print.clone());
+        t.run(900.0);
+        assert_eq!(t.c.ui.step(), Some(View::A6));
+        assert!(t.text().contains("ABAB") && t.text().contains("PC du salon 2"), "{}", t.text());
+        assert_eq!(t.app.activate(Target::VerifyOk), vec![Action::PairAddress { address: "192.0.2.31".into(), port: 9443, fingerprint: print }]);
+        assert_eq!((t.app.add.name.as_str(), t.app.add.code.as_str()), ("PC du salon 2", ""));
+    }
+
     /// Refusé ou expiré après un ajout par adresse : le nouveau code part à la même adresse, avec l'empreinte vérifiée.
     #[test]
     fn un_nouveau_code_pour_une_adresse() {
@@ -1456,11 +1480,14 @@ pub(crate) mod tests {
             assert_eq!(t.app.activate(Target::VerifyOk), vec![ask.clone()]);
             for _ in 0..2 {
                 t.run(900.0);
-                let code = t.app.add.code.clone();
+                assert_eq!(t.app.add.code, "", "le code se calcule à chaque demande");
+                t.app.pair_asked("192.0.2.40", "482913".into());
+                t.run(900.0);
+                assert!(t.text().contains("4 8 2 9 1 3") || t.text().replace([' ', '\n'], "").contains("482913"), "{}", t.text());
                 t.app.pair_failed(end.clone());
                 t.run(900.0);
                 assert_eq!(t.choose("[data-v=a2]"), vec![Action::StopPairing, ask.clone()], "{end:?}");
-                assert!(t.app.add.code != code && t.app.add.name == "192.0.2.40");
+                assert!(t.app.add.code.is_empty() && t.app.add.name == "192.0.2.40");
             }
             // Un autre ordinateur, choisi ensuite dans la liste, ne garde rien de cette adresse.
             t.app.found = vec![crate::app::Found { name: "PC".into(), address: "192.0.2.41".into(), port: 9443, fingerprint: None }];

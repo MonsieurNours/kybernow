@@ -220,7 +220,7 @@ class RelayTest {
         assertEquals(JoinReply.Refused("refused", "L'hôte a refusé."), refused(24, "L'hôte a refusé.", "refused"))
         assertEquals(JoinReply.Refused("expired", "L'hôte n'a pas répondu."), refused(25, "L'hôte n'a pas répondu.", "expired"))
         assertEquals(JoinReply.Refused("pending_full", "Trop de demandes en attente : réessayez dans un instant."), refused(26, "Trop de demandes en attente : réessayez dans un instant.", "pending_full"))
-        assertEquals(JoinReply.Refused("no_share", "Aucun partage avec ce code sur le réseau."), refused(20, "Aucun partage avec ce code sur le réseau.", "no_share"))
+        assertEquals(JoinReply.Refused("no_share", "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite."), refused(20, "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.", "no_share"))
         // Le relais ne répond pas (30) ou l'ordinateur n'est pas chez lui (31) : arrivent comme une erreur de console, sans `kind`.
         assertEquals(JoinReply.Refused("relay", "Le relais ne répond pas."), refused(30, "Le relais ne répond pas."))
         assertEquals("relay", refused(31, "L'ordinateur n'est pas joignable : il est éteint ou en veille.").kind)

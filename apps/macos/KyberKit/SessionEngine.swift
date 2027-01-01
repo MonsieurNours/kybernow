@@ -291,7 +291,7 @@ public final class SessionEngine: @unchecked Sendable {
         /// l'app seulement ; pour un prêt, il part avec la demande.
         public var title: String?
 
-        /// Session d'invité : la Station trouvée par `Share.join`, ce que
+        /// Session d'invité : la Station trouvée par `Share.joinAnywhere`, ce que
         /// l'appareil décode (le format de l'image est celui de l'hôte) et les
         /// réglages de repli (transport ; format si l'image de l'hôte n'a pas
         /// démarré). Pas de profil : un invité ne change rien chez l'hôte.
@@ -623,7 +623,7 @@ public final class SessionEngine: @unchecked Sendable {
             // Un ami qui emprunte : la réponse de `Lend.borrow`, telle quelle (l'écran virtuel est déjà là).
             json["borrower"] = ["borrowed": loan.borrowed]
         } else if let guest = p.guest {
-            // Un invité n'a ni compte ni mode : la réponse de `Share.join`, telle quelle.
+            // Un invité n'a ni compte ni mode : la réponse de `Share.joinAnywhere`, telle quelle.
             let caps = guest.capabilities
             json["guest"] = ["joined": guest.found.joined, "capabilities": Self.capabilitiesJSON(caps)]
         } else {

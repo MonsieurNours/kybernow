@@ -1129,6 +1129,7 @@
     "relaisT": "Vous n’êtes pas chez vous : l’image passe par {relais}.",
     "relaisA": "Hors de chez vous, elle passe par le relais.",
     "adm": "Admin ne l’autorise pas pour {n}.",
+    "tous": "Les autres appareils ajoutés pourront aussi s’en servir. Pour le retirer à tous : Admin, Réseau.",
     "toujours": "Toujours par le relais",
     "noeud": "Relais"
   },

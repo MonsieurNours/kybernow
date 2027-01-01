@@ -30,6 +30,9 @@ object PsNative {
     @JvmStatic external fun stationConsoles(console: Long): String
     /** `{"code": 0, "handle": …}` ou `{"code": 30 | 31 | 32 | −401 | −404 | 40 | 1, "error": …}`. */
     @JvmStatic external fun remoteOpen(console: Long, hostId: String): String
+    /** « Connexion directe hors de chez vous » de l'ordinateur : juste après [remoteOpen], puis [directChanged] pendant la partie. */
+    @JvmStatic external fun remoteFollowDirect(remote: Long, computer: String, on: Boolean)
+    @JvmStatic external fun directChanged(computer: String, on: Boolean)
     @JvmStatic external fun remoteAddress(remote: Long): String?
     @JvmStatic external fun remoteRoute(remote: Long): String?
     @JvmStatic external fun remoteFree(remote: Long)

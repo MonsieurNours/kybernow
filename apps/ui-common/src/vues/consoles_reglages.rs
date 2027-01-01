@@ -158,7 +158,7 @@ fn picture(c: &Console) -> Html {
         line(t("bitrate"), t(if p.bitrate > 0 { "setByHand" } else { "followsTheResolution" }), html!("<div class=\"g-deb\"><button class=\"bt pt\" aria-pressed=\"{}\" data-a=\"debitauto\">{}</button>{}</div>", p.bitrate == 0, t("auto"), slider("debit", t("bitrate"), p.mbit() as f32, range_of("debit"), &mb(p.mbit())))),
         line(t("videoFormat"), t(if c.ps4 { "thePs4OnlySendsH" } else { ["h265IfThisDevice", "noHdr", "sharperThanH264At"][p.format.min(2)] }), if c.ps4 { Html("<b class=\"mono\">H.264</b>".into()) } else { choix(t("videoFormat"), &["Auto", "H.264", "H.265"], Some(p.format), "format", "") }),
         line(t("openTheGameInFull"), "", switch(t("openTheGameInFull"), p.full, "plein")),
-        when(has(Fonction::Agrandissement), || html!(
+        when(has(Fonction::AgrandissementConsole), || html!(
             "<h3>{}</h3>{}{}",
             t("appliesRightAway"),
             line(t("upscaleThePictureToThe"), &txv("games.settings.from19201080ToThis", &[("x", &p.screen)]), switch(t("upscaleThePictureToThe"), p.upscale, "agr")),

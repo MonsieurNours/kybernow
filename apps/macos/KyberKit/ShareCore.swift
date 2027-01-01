@@ -335,16 +335,20 @@ public struct ShareTarget: Sendable, Equatable {
     public var host: String
     public var port: UInt16
     public var fingerprint: String?
+    /// Un ordinateur déjà ajouté à l'app, avec l'empreinte gardée (`joinAnywhere`).
+    public var known: Bool
 
-    public init(host: String, port: UInt16, fingerprint: String? = nil) {
+    public init(host: String, port: UInt16, fingerprint: String? = nil, known: Bool = false) {
         self.host = host
         self.port = port
         self.fingerprint = fingerprint
+        self.known = known
     }
 
     var json: [String: Any] {
         var j: [String: Any] = ["host": host, "port": Int(port)]
         if let fingerprint { j["fingerprint"] = fingerprint }
+        if known { j["known"] = true }
         return j
     }
 }
@@ -486,7 +490,7 @@ public struct ShareWatch: Sendable, Equatable {
 
 /// Un refus de « Rejoindre », avec le texte du cœur à montrer tel quel.
 public enum ShareJoinError: LocalizedError, Sendable, Equatable {
-    /// Aucun partage avec ce code sur le réseau.
+    /// Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.
     case noShare(String)
     /// Quatre invités au plus.
     case full(String)
@@ -612,50 +616,6 @@ public enum Share {
 
     // MARK: Rejoindre
 
-    /// Envoie le code à ces Stations à la fois et rend la première qui
-    /// l'accepte, avec la « Qualité de l'image » demandée ; pour « Auto », ce
-    /// que l'appareil sait afficher (`screen`) et décoder, la Station tranchant.
-    /// Un format de l'hôte que l'appareil ne lit pas n'empêche pas d'entrer
-    /// (il reçoit une image à part dans un format qu'il lit). Bloquant jusqu'à
-    /// 6 s : hors du fil principal.
-    public static func join(targets: [ShareTarget], code: String, name: String,
-                            quality: ShareQuality = .auto, screen: ShareScreen? = nil,
-                            capabilities: DecoderCapabilities = .current) async throws -> ShareFound {
-        guard RealNetwork.allowed else { throw ShareJoinError.other(RealNetwork.refusal) }
-        let targetsJSON = json(targets.map(\.json))
-        var fields: [String: Any] = ["code": code, "name": name, "device": ConsoleClient.thisDeviceID, "app": app, "quality": quality.wire]
-        // `auto` part quel que soit le choix : la Station l'ignore hors « Auto », et le cœur le garde pour un passage
-        // à « Auto » en cours de session (sans lui, « Auto » donnerait l'image de l'hôte).
-        if let screen, let auto = autoQuality(screen: screen, capabilities: capabilities) { fields["auto"] = auto }
-        let request = json(fields)
-        let caps = json(["hevc": capabilities.hevc, "hevc444": capabilities.hevc444, "av1": capabilities.av1])
-        return try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                var out: UnsafeMutablePointer<CChar>?
-                var error: UnsafeMutablePointer<CChar>?
-                let status = kn_share_join(targetsJSON, request, caps, &out, &error)
-                let message = Core.take(error) ?? ""
-                let result = Core.take(out)
-                switch status {
-                case KN_OK:
-                    if let result, var found = ShareFound(json: result) {
-                        found.quality = quality
-                        continuation.resume(returning: found)
-                    } else {
-                        continuation.resume(throwing: ShareJoinError.other(String(localized: "réponse inattendue de la Station", bundle: .kyberKit)))
-                    }
-                case KN_SHARE_NO_SHARE: continuation.resume(throwing: ShareJoinError.noShare(message))
-                case KN_SHARE_FULL: continuation.resume(throwing: ShareJoinError.full(message))
-                case KN_SHARE_TOO_MANY: continuation.resume(throwing: ShareJoinError.tooManyTries(message))
-                case KN_SHARE_UNREADABLE: continuation.resume(throwing: ShareJoinError.unreadable(message))
-                case KN_CERTIFICATE_CHANGED: continuation.resume(throwing: ShareJoinError.certificateChanged)
-                case KN_SHARE_LEND, KN_SHARE_INVITE: continuation.resume(throwing: joinError(status, message, out: result))
-                default: continuation.resume(throwing: ShareJoinError.other(message))
-                }
-            }
-        }
-    }
-
     /// « Auto » : ce que l'appareil sait afficher (la définition et la fréquence
     /// de son écran, en paysage) et décoder (les formats, le 4:4:4) ; le cœur
     /// en tire `auto` de `join`, que la Station borne à l'image de l'hôte. Le
@@ -672,12 +632,14 @@ public enum Share {
 
     // MARK: Rejoindre, hors de chez soi (docs/relais.md)
 
-    /// « Rejoindre » sur le réseau et hors de chez soi : le code part aux Stations
-    /// du réseau (`targets`) et, en même temps, aux relais (`relays` : celui des
-    /// ordinateurs que l'appareil connaît, et le relais public). Une Station du
-    /// réseau qui l'accepte en 1,5 s est prise ; sinon la Station que donne un
-    /// relais, de bout en bout par le tunnel : l'invité entre, ou attend l'accord
-    /// de l'hôte (`.pending`). Bloquant jusqu'à 8 s : hors du fil principal.
+    /// « Rejoindre » avec un code tapé, sur le réseau et hors de chez soi : les
+    /// relais (`relays` : celui des ordinateurs que l'appareil connaît, et le
+    /// relais public) disent à quelle Station est ce code, et il ne part qu'à
+    /// elle, sur le réseau (parmi `targets`) ou par le tunnel : l'invité entre, ou
+    /// attend l'accord de l'hôte (`.pending`). Sans réponse d'un relais, il ne
+    /// part qu'aux ordinateurs déjà ajoutés (`ShareTarget.known`). Un format de
+    /// l'hôte que l'appareil ne lit pas n'empêche pas d'entrer (il reçoit une image
+    /// à part dans un format qu'il lit). Bloquant jusqu'à 20 s : hors du fil principal.
     public static func joinAnywhere(targets: [ShareTarget], relays: [String], code: String, name: String,
                                     quality: ShareQuality = .auto, screen: ShareScreen? = nil,
                                     capabilities: DecoderCapabilities = .current) async throws -> ShareJoining {
@@ -722,7 +684,8 @@ public enum Share {
                              capabilities: DecoderCapabilities = .current) async throws -> ShareFound {
         var fields: [String: Any] = ["app": app, "quality": quality.wire]
         if let display { fields["display"] = Int(display) }
-        // `auto` part quel que soit le choix (voir `join`).
+        // `auto` part quel que soit le choix : la Station l'ignore hors « Auto », et le cœur le garde pour un passage
+        // à « Auto » en cours de session (sans lui, « Auto » donnerait l'image de l'hôte).
         if let screen, let auto = autoQuality(screen: screen, capabilities: capabilities) { fields["auto"] = auto }
         let request = json(fields), caps = capabilitiesJSON(capabilities)
         let accessJSON = access.json, lanJSON = lan.map { json($0.json) }, routeJSON = route?.json
@@ -784,7 +747,7 @@ public enum Share {
 
     private static func joinRequest(code: String, name: String, quality: ShareQuality, screen: ShareScreen?, capabilities: DecoderCapabilities) -> String {
         var fields: [String: Any] = ["code": code, "name": name, "device": ConsoleClient.thisDeviceID, "app": app, "quality": quality.wire]
-        // `auto` part quel que soit le choix (voir `join`).
+        // `auto` part quel que soit le choix (voir `joinRequest`).
         if let screen, let auto = autoQuality(screen: screen, capabilities: capabilities) { fields["auto"] = auto }
         return json(fields)
     }

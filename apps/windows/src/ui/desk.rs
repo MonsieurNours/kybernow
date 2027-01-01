@@ -466,6 +466,7 @@ pub fn bar_tell(app: AppHandle, id: String, kind: String, text: String) {
     let kind = match kind.as_str() {
         "relay" => "relay",
         "back" => "back",
+        "direct" => "direct",
         _ => return,
     };
     tell(&app, &id, kind, text);
@@ -714,6 +715,8 @@ pub struct BarInfo {
     pad_view: &'static str,
     pads_ok: bool,
     muted: bool,
+    /// La phrase du cœur sous « Connexion directe » ; absente : pas d'interrupteur.
+    direct: Option<String>,
     /// « Comme la fenêtre » : la proposition ou la question qui attend.
     follow: Option<serde_json::Value>,
 }
@@ -749,6 +752,8 @@ pub fn bar_info(app: AppHandle, id: String) -> Result<Option<BarInfo>, String> {
     let Some(settings) = state.with_store(|s| s.get(&id).map(|c| c.settings.clone())).filter(|_| host) else { return Ok(None) };
     let info = state.live.locked().get(&id).and_then(|l| l.info.clone());
     let started = state.with_session(&id, |r| r.started.clone()).unwrap_or_default();
+    let name = state.with_store(|s| s.get(&id).map(|c| c.name.clone())).unwrap_or_default();
+    let direct = state.with_session(&id, |r| *r.events.direct.locked()).flatten().map(|d| d.text(i18n::lang(), &name));
     let virtual_display = info.as_ref().is_none_or(|i| i.virtual_display.available) && settings.virtual_display;
     let pc = state.this_pc.locked().clone();
     Ok(Some(BarInfo {
@@ -766,6 +771,7 @@ pub fn bar_info(app: AppHandle, id: String) -> Result<Option<BarInfo>, String> {
         pad_view: settings.pad_view().shown().key(),
         pads_ok: info.as_ref().is_none_or(|i| i.gamepads_available()),
         muted,
+        direct,
         follow: state.with_session(&id, |r| r.events.follow.locked().clone()).flatten(),
         pc,
         settings,

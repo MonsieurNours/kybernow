@@ -110,6 +110,15 @@ struct Planes {
     views: Vec<ID3D11ShaderResourceView>,
 }
 
+/// Un rendu par le processeur (WARP, « Microsoft Basic Render Driver ») : bien
+/// trop lent pour agrandir une image.
+pub fn is_software(device: &ID3D11Device) -> bool {
+    unsafe {
+        let Ok(adapter) = device.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()).and_then(|a| a.cast::<IDXGIAdapter1>()) else { return false };
+        adapter.GetDesc1().is_ok_and(|d| d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || (d.VendorId, d.DeviceId) == (0x1414, 0x8c))
+    }
+}
+
 /// Nom de la carte graphique de l'appareil Direct3D.
 pub fn adapter_name(device: &ID3D11Device) -> String {
     unsafe {
@@ -1029,14 +1038,13 @@ impl Renderer {
                 return false;
             }
         };
-        if self.upscaler.is_none() {
-            match Upscaler::new(&self.device) {
-                Ok(u) => self.upscaler = Some(u),
-                Err(e) => {
-                    enlarge.unavailable(&e.to_string());
-                    return false;
-                }
-            }
+        // Allumé en cours de session : les nuanceurs se compilent à côté, l'image reste étirée d'ici là.
+        if self.upscaler.is_none() && !crate::upscaler::compiled() {
+            self.settles = Some(std::time::Instant::now() + std::time::Duration::from_millis(30));
+            return false;
+        }
+        if !self.prepare_upscaler(enlarge) {
+            return false;
         }
         let (Some(up), Some(planes)) = (&mut self.upscaler, self.planes.as_ref()) else { return false };
         for ms in up.timer.answers(&self.ctx) {
@@ -1107,7 +1115,18 @@ impl Renderer {
     pub fn follow(&mut self, overlay: Arc<Slot>, link: Arc<Link>) {
         self.overlay = overlay;
         self.overlay_turn = u64::MAX;
+        // Au départ du fil de l'image, avant la première et hors du verrou de la carte : rien à préparer ensuite.
+        if link.enlarge.is_on() {
+            self.prepare_upscaler(&link.enlarge);
+        }
         self.link = Some(link);
+    }
+
+    fn prepare_upscaler(&mut self, enlarge: &Enlarge) -> bool {
+        if self.upscaler.is_none() {
+            self.upscaler = Upscaler::new(&self.device).inspect_err(|e| enlarge.unavailable(&e.message())).ok();
+        }
+        self.upscaler.is_some()
     }
 
     /// Les surfaces de l'app, posées sur l'image déjà tracée : le verre, puis les témoins. Sans surface, rien

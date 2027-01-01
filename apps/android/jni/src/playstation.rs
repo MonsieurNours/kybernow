@@ -253,6 +253,28 @@ fn remote(h: jlong) -> Option<Arc<Remote>> {
     REMOTES.get(h)
 }
 
+/// « Connexion directe hors de chez vous » de l'ordinateur qui joint la console
+/// (docs/connexion-directe.md) : juste après `remoteOpen`. `directChanged`, avec
+/// le même `computer`, vaut ensuite pendant la partie.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_remoteFollowDirect(mut env: Env, _: JClass, h: jlong, computer: JString, on: jboolean) {
+    kybernow_core::ffi_guard!({
+        let computer = string(&mut env, &computer);
+        if let Some(r) = remote(h) {
+            r.follow_direct(&computer, on != 0);
+        }
+    })
+}
+
+/// Ce réglage vient de changer pour cet ordinateur : ses parties le suivent tout de suite.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_directChanged(mut env: Env, _: JClass, computer: JString, on: jboolean) {
+    kybernow_core::ffi_guard!({
+        let computer = string(&mut env, &computer);
+        kybernow_core::playstation::remote::direct_changed(&computer, on != 0);
+    })
+}
+
 /// L'adresse de la console par le relais, à passer aux autres fonctions.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_PsNative_remoteAddress(mut env: Env, _: JClass, h: jlong) -> jstring {

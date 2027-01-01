@@ -127,6 +127,8 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 
 Mac, iPhone et iPad : `KyberKit/PadSticks.swift` et `Cristal/ReglagesManettes.swift`, par le pont Apple ([coeur-apple.md](coeur-apple.md)). Au téléphone, un écran à la fois (`RgPadsHand`) ; couché, le cadran passe à côté du texte. iPhone et iPad lisent leurs manettes par `GamepadBridge` : au retour dans l'app, la page attend que le stick ait bougé. Sur Mac, hors session, le lecteur du cœur tourne tant que la page est ouverte, et relit la position des sticks : SDL ne dit pas celle d'un stick décalé auquel personne n'a touché.
 
+Windows : page `Gamepads.svelte`, règle `src/sticks.rs`, fil `src/ui/sticks.rs`. L'app passée derrière, la mesure est oubliée et la position relue au retour.
+
 Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Une manette dont le numéro change d'une liaison à l'autre se mesure de nouveau ; elle ne prend jamais la zone d'une autre.
 
 ## Essais

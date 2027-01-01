@@ -117,7 +117,7 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
     widgets::segments(cv, f, x0, y, qh, 15.0 * u, &items);
     y += qh + if tight { 20.0 } else { 26.0 } * u;
 
-    // « Rejoindre », et à sa droite ce que la recherche a dit : le texte (jusqu'à deux lignes, celui du cœur ou d'Admin)
+    // « Rejoindre », et à sa droite ce que la recherche a dit : le texte (jusqu'à trois lignes, celui du cœur ou d'Admin)
     // reste dans la fenêtre la plus basse, sans passer sous le bouton.
     let bw = widgets::primary_state(cv, f, Target::JoinGo, x0, y, 56.0 * u, tr("Rejoindre", "Join"), false, j.ready() && !j.busy);
     let (mx, mid) = (x0 + bw + 24.0 * u, y + 28.0 * u);
@@ -150,7 +150,7 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
     } else if let Some(m) = &j.message {
         let style = Text::new(Font::Regular, 15.0 * u, WARN);
         let width = (x0 + left_w + 100.0 * u - mx).max(160.0 * u);
-        let lines = cv.line_count(style, m, width).clamp(1, 2) as f32;
+        let lines = cv.line_count(style, m, width).clamp(1, 3) as f32;
         cv.paragraph(mx, mid + 5.0 * u - 11.0 * u * (lines - 1.0), style, m, width, 22.0 * u);
     }
 

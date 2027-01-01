@@ -90,7 +90,7 @@ extension PlayStationSession {
         case .streaming: return .none
         case .connecting:
             // Reprise après une coupure : l'image reste, la barre le dit.
-            return revealed || enteringPicture ? .none : .steps(ConnectionSteps(title: console.name, source: .live(steps)) { [weak self] in self?.close() })
+            return revealed || enteringPicture ? .none : .steps(ConnectionSteps(title: console.name, source: .live(steps), left: !leftFullScreen ? nil : .init(text: LinkText.leftFullScreen) { [weak self] in self?.toggleFullScreen() }) { [weak self] in self?.close() })
         case let .ended(text):
             guard let text else { return .none }
             let home = SessionProblem.backHome(true) { [weak self] in self?.close() }
@@ -238,8 +238,14 @@ struct ConsolePicture: View {
         SessionPanel(title: t("group.picture"), maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 PartTitle(gm("settings.appliesRightAway"), .vite)
-                PanelRow(name: t("common.upscaleThePictureToThe"), ruled: false) { PanelSwitch(label: t("common.upscaleThePictureToThe"), on: s.upscale) { v in update { $0.upscale = v } } }
-                if s.upscale {
+                let stopped = session.upscaleStopped, shown = s.upscales && !stopped
+                PanelRow(name: t("common.upscaleThePictureToThe"), help: s.upscaleHeld ?? (s.upscales && stopped ? UpscaleRule.cutHelp : nil), warns: s.upscaleHeld != nil || s.upscales && stopped, ruled: false) {
+                    PanelSwitch(label: t("common.upscaleThePictureToThe"), on: shown) { v in
+                        update { $0.upscale = v }
+                        if v, stopped { session.upscaleAgain(s.upscaleSettings) }
+                    }
+                }
+                if shown {
                     PanelStack(name: t("common.sharpness") + " · " + PSText.percent(s.sharpness), ruled: false) {
                         PanelSlider(label: t("common.sharpness"), spoken: PSText.percent(s.sharpness), value: Double(s.sharpness) / 100) { v, done in if done { update { $0.sharpness = Int((v * 20).rounded()) * 5 } } }
                     }

@@ -17,6 +17,7 @@
   import Path from './Path.svelte'
   import Screen from './Screen.svelte'
   import { a } from './text'
+  import OldApps from './OldApps.svelte'
   import { accept, refuse, requestLine, steady, waiting } from './pairing.svelte'
   import { trusted } from './rights'
 
@@ -116,6 +117,7 @@
         {/if}
       </section>
     {/each}
+    <OldApps />
   </div>
 
   <div class="a-trois">

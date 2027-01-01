@@ -129,7 +129,12 @@ impl<'a> TvView<'a> {
     fn told(&self, r: &Row) -> String {
         if r.key == "profil" { return tx(&format!("settings.profils.phrases.{}", self.set.picture.profile)).into() }
         let x = r.help.clone().or_else(|| maybe(&format!("settings.tv.setting.{}.help", r.key)).map(String::from)).unwrap_or_else(|| r.told());
-        self.say(&x, &[("a", "")])
+        let x = self.say(&x, &[("a", "")]);
+        match r.key {
+            "directe" if !self.set.direct_allowed => self.say(tx("settings.path.adm"), &[]),
+            "directe" if self.set.direct_for_all => format!("{x} {}", tx("settings.path.tous")),
+            _ => x,
+        }
     }
 
     /// Les choix d'un réglage.

@@ -136,6 +136,9 @@ pub struct HostSettings {
     /// Sans effet : pas de presse-papiers sur webOS (la session le coupe).
     pub clipboard: bool,
     pub reconnect: bool,
+    /// « Connexion directe hors de chez vous » (docs/connexion-directe.md), sur ce téléviseur : éteinte au départ, jamais
+    /// synchronisée.
+    pub direct: bool,
     /// Transport de l'image : `""` celui du profil, `fast` ou `reliable`.
     pub transport: String,
     /// Copie de `transport == "reliable"` : le seul champ que lisent les
@@ -176,6 +179,7 @@ impl Default for HostSettings {
             ctrl_command: None,
             clipboard: true,
             reconnect: true,
+            direct: false,
             transport: String::new(),
             reliable: false,
             game_mode_hint: true,
@@ -1050,13 +1054,6 @@ pub fn new_id() -> String {
     b[8] = (b[8] & 0x3F) | 0x80;
     let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
-}
-
-/// Un code à six chiffres pour l'ajout par code (accepté dans Admin).
-pub fn pair_code() -> String {
-    let mut b = [0u8; 4];
-    let _ = getrandom::getrandom(&mut b);
-    format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
 }
 
 pub fn now_secs() -> u64 {

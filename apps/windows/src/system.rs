@@ -351,6 +351,12 @@ pub fn set_home_window(hwnd: isize) {
     HOME_WINDOW.store(hwnd, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// L'accueil est la fenêtre active, et il se voit : pas une session, ni une autre app.
+pub fn home_in_front() -> bool {
+    let home = HWND(HOME_WINDOW.load(std::sync::atomic::Ordering::Relaxed) as *mut _);
+    seen(home) && unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } == home
+}
+
 /// L'accueil se montre sans prendre le premier plan : il revient où il était, derrière la fenêtre de la session.
 pub fn show_behind(hwnd: isize) {
     use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};

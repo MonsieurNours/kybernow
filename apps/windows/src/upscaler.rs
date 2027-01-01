@@ -6,10 +6,12 @@
 //! la fenêtre. Quand agrandir, avec quelle netteté : la règle du cœur
 //! (`kybernow_core::enlarge`).
 //!
-//! Créé au premier agrandissement : une session qui n'agrandit pas ne compile
-//! rien et ne garde aucune texture.
+//! Créé au départ du fil de l'image quand l'agrandissement est allumé, hors du
+//! verrou de la carte ; allumé en session, ses nuanceurs se compilent à côté. Une
+//! session qui n'agrandit pas ne compile rien et ne garde aucune texture.
 
 use std::ffi::c_void;
+use std::sync::OnceLock;
 
 use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::Dxgi::Common::*;
@@ -52,12 +54,48 @@ pub struct Upscaler {
     pub timer: Timer,
 }
 
+/// Les deux nuanceurs, compilés une fois pour toute l'app : ils ne dépendent pas de la carte.
+static CODE: OnceLock<Result<[Vec<u8>; 2], String>> = OnceLock::new();
+
+fn code() -> Result<&'static [Vec<u8>; 2], windows::core::Error> {
+    CODE.get_or_init(|| {
+        let of = |entry| compile_from(SHADER, entry, s!("ps_4_0")).map(|b| blob(&b).to_vec()).map_err(|e| e.to_string());
+        Ok([of(s!("ps_easu"))?, of(s!("ps_rcas"))?])
+    })
+    .as_ref()
+    .map_err(|e| refused(e))
+}
+
+/// Les nuanceurs sont prêts ; sinon, ils se compilent sur un autre fil.
+pub fn compiled() -> bool {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    if CODE.get().is_none() {
+        ONCE.call_once(|| {
+            let _ = std::thread::Builder::new().name("kybernow-nuanceurs".into()).spawn(|| code().is_ok());
+        });
+    }
+    CODE.get().is_some()
+}
+
+fn refused(why: &str) -> windows::core::Error {
+    windows::core::Error::new(windows::Win32::Foundation::E_FAIL, why)
+}
+
+/// Cette carte sait agrandir : une vraie puce graphique, qui dit combien de temps elle dessine.
+pub fn capable(device: &ID3D11Device) -> windows::core::Result<()> {
+    if crate::render::is_software(device) {
+        return Err(refused("rendu par le processeur"));
+    }
+    Timer::new(device).map(|_| ())
+}
+
 impl Upscaler {
     pub fn new(device: &ID3D11Device) -> windows::core::Result<Self> {
-        let shader = |entry| unsafe {
-            let code = compile_from(SHADER, entry, s!("ps_4_0"))?;
+        capable(device)?;
+        let [easu, rcas] = code()?;
+        let shader = |code: &[u8]| unsafe {
             let mut ps = None;
-            device.CreatePixelShader(blob(&code), None, Some(&mut ps))?;
+            device.CreatePixelShader(code, None, Some(&mut ps))?;
             Ok::<_, windows::core::Error>(ps.unwrap())
         };
         let desc = D3D11_BUFFER_DESC {
@@ -68,7 +106,7 @@ impl Upscaler {
         };
         let mut constants = None;
         unsafe { device.CreateBuffer(&desc, None, Some(&mut constants))? };
-        Ok(Self { device: device.clone(), easu: shader(s!("ps_easu"))?, rcas: shader(s!("ps_rcas"))?, constants: constants.unwrap(), steps: None, timer: Timer::new(device)? })
+        Ok(Self { device: device.clone(), easu: shader(easu)?, rcas: shader(rcas)?, constants: constants.unwrap(), steps: None, timer: Timer::new(device)? })
     }
 
     /// Où tracer l'image à sa taille, avant `finish`. Les textures ne se

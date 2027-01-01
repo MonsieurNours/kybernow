@@ -160,6 +160,38 @@ public final class OverlayTop: @unchecked Sendable {
     #endif
 }
 
+/// Le bloc de cristal affiche-t-il vraiment ses images ? La garde de la vidéo (`StuckWatch`), pour la connexion,
+/// un échec et la fin : deux secondes sans rien de montré, et l'app le sait.
+public final class PresentWatch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var watch = DrawWatch()
+    /// Sur le fil du bloc.
+    public var onStuck: (() -> Void)?
+    public init() {}
+
+    /// Une image va partir ; nil : l'écran n'a pas rendu de surface.
+    public func drew(_ drawable: (any MTLDrawable)?) {
+        lock.lock()
+        let alert = watch.drew(at: CACurrentMediaTime())
+        lock.unlock()
+        drawable?.addPresentedHandler { [weak self] d in
+            guard let self, d.presentedTime > 0 else { return }
+            #if DEBUG
+            if trialBlind { return }
+            #endif
+            lock.lock(); watch.seen(); lock.unlock()
+        }
+        guard alert.tell else { return }
+        if alert.log { KyberLog.video.error("bloc : rien de montré en 2 s") }
+        onStuck?()
+    }
+    public func rearm() { lock.lock(); watch.rearm(); lock.unlock() }
+    #if DEBUG
+    /// Essai : l'écran ne montre plus rien.
+    public var trialBlind = false
+    #endif
+}
+
 /// Le pointeur de l'ordinateur, en mode jeu : peint quand il change de forme, posé où il est.
 final class OverlayPointer {
     private let canvas = OverlayCanvas()

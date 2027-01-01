@@ -73,6 +73,7 @@ impl View<'_> {
         html!("{}{}{}", when(self.set.last.is_some(), || self.scene("connexion")), self.last_session(), self.rows(s, "", |r| match r.key {
             "chemin" => Some(wide(self.route())),
             "directe" if blocked => Some(More { off: true, after: Some(html!("<p class=\"rg-av\">{}</p>", self.say(tx("settings.path.adm")))), ..control(html!("<span class=\"o-etat\">{}</span>", tx("settings.no"))) }),
+            "directe" if self.set.direct_for_all => Some(More { after: Some(html!("<p class=\"rg-av\">{}</p>", self.say(tx("settings.path.tous")))), ..More::default() }),
             "invrelais" => Some(control(html!("<span class=\"o-etat rg-fixe\">{}{}</span>", picto("cadenas"), tx("settings.path.toujours")))),
             _ => None,
         }))

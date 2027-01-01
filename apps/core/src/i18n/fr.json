@@ -81,7 +81,8 @@
   "share": {
     "unsupported": "Le partage demande KyberNow Station 0.8.0 ou plus récente.",
     "disabled": "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).",
-    "no_share": "Aucun partage avec ce code sur le réseau.",
+    "no_share": "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.",
+    "no_internet": "Impossible de vérifier ce code sans Internet. Ouvrez le lien ou le QR code de la personne qui vous invite, ou utilisez le code d'un ordinateur déjà ajouté.",
     "full": "Ce partage est complet (quatre invités au plus).",
     "too_many": "Trop d'essais de code : réessayez dans une minute.",
     "unreadable": "Cet appareil ne lit pas l'image de cet ordinateur ({format}).",
@@ -191,6 +192,7 @@
     "fits": "L’image a déjà la taille de {place}.",
     "near": "L’image a presque la taille de {place} : l’agrandir n’y gagnerait rien.",
     "active": "De {from} aux {to} de {place}.",
+    "battery": "Éteint sur batterie. Vous pouvez l’allumer.",
     "slow": "Coupé tout seul : cet appareil n’allait pas assez vite.",
     "cut": "L’agrandissement s’est coupé : cet appareil n’allait pas assez vite."
   },

@@ -373,6 +373,14 @@ impl Platform for WebOsPlatform {
         self.0.send(Event::Route(route_of(route)));
     }
 
+    /// La connexion directe hors de chez soi, à chaque changement, et l'avis du changement de chemin (texte du cœur).
+    fn on_direct(&self, state: kybernow_core::direct::DirectState) {
+        self.0.send(Event::Direct(state));
+    }
+    fn on_direct_notice(&self, text: &str) {
+        self.0.send(Event::Title(text.to_string()));
+    }
+
     /// Par le relais, la session finit parce que l'ordinateur n'est pas joignable hors de chez soi : l'erreur typée
     /// (accès coupé dans Admin, éteint ou en veille, relais muet), juste avant `Status::Ended`. C'est elle qui choisit
     /// le texte de la fin (`relay_failure_text`), jamais le texte d'Admin.
@@ -755,7 +763,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
             capabilities: None,
             account: Some(access),
             title: None,
-            direct: false,
+            direct: host.settings.direct,
         },
         (None, None, None) => SessionParams {
             console_host: host.address.clone(),
@@ -781,7 +789,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
             capabilities: None,
             account: None,
             title: None,
-            direct: false,
+            direct: host.settings.direct,
         },
     };
     let params = SessionParams { title: title.map(|t| t.id), ..hdr_params(params, hdr) };

@@ -134,6 +134,7 @@
     "sharpensThePictureWhenIt": "Affine l’image quand elle est plus petite que cet écran.",
     "fromToThisScreens": "De {n} aux {m} de cet écran.",
     "thePictureAlreadyMatchesThis": "L’image a déjà la taille de cet écran.",
+    "offOnBatteryYouCanTurn": "Éteint sur batterie. Vous pouvez l’allumer.",
     "turnedItselfOffThisDevice": "Coupé tout seul : cet appareil n’allait pas assez vite.",
     "upscalingTurnedItselfOffThis": "L’agrandissement s’est coupé : cet appareil n’allait pas assez vite."
   },

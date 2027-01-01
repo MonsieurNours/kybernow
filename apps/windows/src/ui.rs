@@ -32,6 +32,7 @@ use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 use kybernow_core::console::{self, Console, Info, PairStatus, StationError, StationInfo};
+use kybernow_core::pairing::PairBegin;
 use kybernow_core::relay::RouteInfo;
 use kybernow_core::profile::{Codec, Profile};
 use kybernow_core::screens::{self, DisplaysSetting};
@@ -106,6 +107,7 @@ mod desk;
 // Les sons joués pendant une session (docs/sons.md).
 #[path = "ui/sounds.rs"]
 mod sounds;
+mod sticks;
 
 #[derive(Debug, Clone, Default)]
 struct Live {
@@ -448,6 +450,8 @@ pub struct UiState {
     /// Demande du lancement (lien, barre des tâches…), lue par l'interface.
     action: Mutex<Option<Action>>,
     prefs: Mutex<Prefs>,
+    /// Voir [`cuts`].
+    cuts: OnceLock<Arc<kybernow_core::enlarge::Cuts>>,
     update: Mutex<Option<Available>>,
     /// Réveils en cours (demande envoyée à cet instant), suivis toutes les 2 s.
     waking: Mutex<HashMap<String, Instant>>,
@@ -607,6 +611,10 @@ pub struct Prefs {
     /// raccourcis à la première image ; absent : allumé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts_reminder: Option<bool>,
+    /// Les profils où ce PC n'a pas suivi l'agrandissement (docs/agrandissement.md) :
+    /// il y reste coupé, jusqu'à ce que la personne le rallume.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upscale_cuts: Vec<String>,
     /// « Sons de l'interface » (docs/sons.md), pour ce PC ; absent : allumés.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interface_sounds: Option<bool>,
@@ -1685,6 +1693,8 @@ struct DisplaysInfo {
     /// pourquoi l'image prévue ne serait pas agrandie sur cet écran.
     upscale: bool,
     upscale_why: Option<String>,
+    /// Éteint sans que la personne l'ait choisi (batterie, coupure retenue) : le texte.
+    upscale_held: Option<kybernow_core::enlarge::HeldView>,
 }
 
 /// Ce que la session demandera, calculé par le cœur (`plan::plan`, WINAPP-52 ;
@@ -1744,8 +1754,10 @@ fn displays_info(app: AppHandle, id: String, settings: Settings) -> Result<Displ
     let size = |width, height| kybernow_core::follow::Size { width, height };
     let state = kybernow_core::upscale::plan(size(mode.width, mode.height), size(own.width, own.height));
     let upscale_why = if matches!(state, kybernow_core::upscale::State::Active { .. }) { None } else { state.text(i18n::lang(), false) };
-    let upscale = kybernow_core::enlarge::chosen(c.settings.upscale, &c.settings.profile);
-    Ok(DisplaysInfo { enabled: choice.setting_enabled(), shown: choice.shown_setting().as_str(), count, virtual_display: choice.virtual_display, hdr, hdr_on, plan: planned, upscale, upscale_why })
+    let (battery, slow) = (pc::on_battery(), cuts(&app).has(&c.settings.profile));
+    let upscale = kybernow_core::enlarge::chosen(c.settings.upscale, &c.settings.profile, battery, slow);
+    let upscale_held = kybernow_core::enlarge::held(c.settings.upscale, &c.settings.profile, battery, slow, i18n::lang());
+    Ok(DisplaysInfo { enabled: choice.setting_enabled(), shown: choice.shown_setting().as_str(), count, virtual_display: choice.virtual_display, hdr, hdr_on, plan: planned, upscale, upscale_why, upscale_held })
 }
 
 /// « Envoyer le journal » (Réglages de l'app › À propos, docs/link-ui.md) :
@@ -1963,19 +1975,37 @@ fn add_computer(app: AppHandle, candidate: Candidate, user: String, password: St
     add(&app, &candidate, user.trim(), &password, false)
 }
 
-/// Code à six chiffres envoyé à la console, à y accepter.
+/// Ce que répond l'ordinateur à une demande d'ajout.
+#[derive(Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+enum PairStart {
+    /// Le code à comparer.
+    Ready { code: String },
+    /// Une Station d'avant la 0.90 : son empreinte se compare d'abord, puis l'on demande de nouveau.
+    Old { candidate: Candidate },
+}
+
+/// Demande l'accès à cet ordinateur. `compared` : la personne a comparé l'empreinte de `candidate`.
 #[tauri::command(async)]
-fn pair_start(state: tauri::State<'_, UiState>, candidate: Candidate) -> Result<String, String> {
-    let mut b = [0u8; 4];
-    let _ = getrandom::getrandom(&mut b);
-    let code = format!("{:06}", u32::from_le_bytes(b) % 1_000_000);
+fn pair_start(state: tauri::State<'_, UiState>, mut candidate: Candidate, compared: bool) -> Result<PairStart, String> {
     let console = Console::new(&candidate.host, candidate.port, "", "", candidate.fingerprint.clone());
-    let id = console.pair_request(&code, &system::device_info()).map_err(|e| match e {
+    let begun = console.pair_ask(&system::device_info(), compared).map_err(|e| match e {
         console::ConsoleError::Http { status: 429, .. } => t("errors.too_many_requests", &[]),
         e => e.to_string(),
     })?;
-    *state.pairing.locked() = Some(Pairing { candidate, id });
-    Ok(code)
+    Ok(match begun {
+        PairBegin::Ready(asked) => {
+            // Toute la suite avec l'ordinateur dont vient le code, et lui seul.
+            candidate.fingerprint = Some(asked.fingerprint);
+            *state.pairing.locked() = Some(Pairing { candidate, id: asked.id });
+            PairStart::Ready { code: asked.code }
+        }
+        PairBegin::Old { fingerprint } => {
+            candidate.fingerprint_short = console::short_fingerprint(&fingerprint);
+            candidate.fingerprint = Some(fingerprint);
+            PairStart::Old { candidate }
+        }
+    })
 }
 
 /// `pending`, `refused`, `expired`, ou l'identifiant de l'ordinateur ajouté.
@@ -2280,6 +2310,7 @@ fn wake_with(app: &AppHandle, id: String, ask: impl FnOnce(&[kybernow_core::wake
 #[tauri::command(async)]
 fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
     let state = app.state::<UiState>();
+    let enlarged = change.get("upscale") == Some(&serde_json::Value::Bool(true));
     // Lus et gardés sous le même verrou : deux pages qui changent chacune un réglage ne se défont pas.
     let (before, settings) = state.with_store(|s| {
         let c = s.get_mut(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
@@ -2297,6 +2328,7 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     }
     let ctrl_command = settings.ctrl_command;
     let immersive = settings.immersive.clone();
+    let direct = settings.direct;
     let menu = settings.menu.clone();
     let adaptive = settings.adaptive;
     let hdr = settings.hdr_on();
@@ -2325,12 +2357,21 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     // « Ctrl agit comme ⌘ » changé pendant sa session : tout de suite.
     let on = kybernow_core::input::keymap::control_as_command(ctrl_command, &computer_os(&state, &id));
     state.with_session(&id, |r| r.host.set_control_as_command(on));
+    // « Connexion directe » : tout de suite, sans arrêter l'image ; les parties jointes par cet ordinateur aussi.
+    if direct != before.direct {
+        kybernow_core::playstation::remote::direct_changed(&id, direct);
+        state.with_session(&id, |r| r.host.set_direct(direct));
+    }
     // « Mode immersif » : tout de suite aussi.
     state.with_session(&id, |r| r.host.set_immersive(&immersive));
     // « Menu de session » (barre en haut ou bouton flottant) : tout de suite aussi.
     state.with_session(&id, |r| r.host.set_menu(&menu));
     if menu != before.menu {
         desk::again(&app, &id);
+    }
+    // Allumé par la personne, session ouverte ou non : une coupure retenue s'efface.
+    if enlarged {
+        cuts(&app).forgive(&settings.profile);
     }
     // Agrandissement : tout de suite aussi, sans relancer l'image.
     follow_upscale(&state, &id);
@@ -2347,6 +2388,15 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     }
     emit_computers(&app);
     Ok(())
+}
+
+/// Les profils où ce PC n'a pas suivi l'agrandissement : une seule liste pour
+/// les sessions et les réglages, gardée dans `Prefs::upscale_cuts`.
+fn cuts(app: &AppHandle) -> Arc<kybernow_core::enlarge::Cuts> {
+    let state = app.state::<UiState>();
+    let kept = state.prefs.locked().upscale_cuts.clone();
+    let to = app.clone();
+    state.cuts.get_or_init(|| Arc::new(kybernow_core::enlarge::Cuts::new(kept, move |c| update_prefs(&to.state::<UiState>(), |p| p.upscale_cuts = c)))).clone()
 }
 
 /// L'agrandissement tel que l'ordinateur `id` est enregistré maintenant, sur sa
@@ -2455,6 +2505,8 @@ struct UiEvents {
     auto_check: Option<autotest::Check>,
     /// Le bandeau « Autre réseau que celui du test » déjà montré.
     auto_told: std::sync::atomic::AtomicBool,
+    /// Où en est la connexion directe ; `None` : rien à en montrer (sur le réseau, un invité, une Station d'avant).
+    direct: Mutex<Option<kybernow_core::direct::DirectState>>,
     /// Enregistrement de la session : le dernier état dit par le cœur (ou par
     /// la réponse d'Admin à la barre), avec le nom de l'ordinateur pour un
     /// invité ; `None` : la Station n'enregistre pas (ni bouton ni pastille).
@@ -2474,6 +2526,13 @@ struct UiEvents {
 struct RouteEvent {
     id: String,
     route: relais::RouteView,
+}
+
+/// `session-direct` : la connexion directe d'une session a changé, ou son avis bref est à montrer.
+#[derive(Clone, Serialize)]
+struct DirectEvent {
+    id: String,
+    notice: Option<String>,
 }
 
 /// `bar-shown` : la page de la barre s'ouvre pour la session `id` (une seule page : elle sert la session de la
@@ -2666,6 +2725,8 @@ impl HostEvents for UiEvents {
             sent.mode.width = s.width;
             sent.mode.height = s.height;
         }
+        // Débranché ou rebranché : la valeur d'office de l'agrandissement change. Rien ne se fait sans changement.
+        follow_upscale(&self.app.state::<UiState>(), &self.id);
         let slow = self.watch_network(s);
         let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, pads: kybernow_core::gamepads::pads().iter().map(|p| p.id).collect(), stats: s });
         *self.stats.locked() = Some(s.clone());
@@ -3085,6 +3146,15 @@ impl HostEvents for UiEvents {
     /// la raison de sa fin (`Summary::error`), montrée telle quelle.
     fn share_end(&self, end: &ShareEnd, text: &str) {
         log::info!("{} : fin du partage ({}) : {text}", self.connexion.name, end.kind());
+    }
+
+    /// Les statistiques ouvertes relisent leur interrupteur et sa phrase (`bar_info`).
+    fn direct(&self, state: kybernow_core::direct::DirectState) {
+        *self.direct.locked() = Some(state);
+        let _ = self.app.emit_to("bar", "session-direct", DirectEvent { id: self.id.clone(), notice: None });
+    }
+    fn direct_notice(&self, text: &str) {
+        let _ = self.app.emit_to("bar", "session-direct", DirectEvent { id: self.id.clone(), notice: Some(text.into()) });
     }
 
     /// Par où passe la session (docs/relais.md) : au départ, puis à chaque
@@ -4152,7 +4222,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         capabilities: None,
         account: access,
         title: title.clone(),
-        direct: false,
+        direct: s.direct,
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),
@@ -4237,6 +4307,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         cut_told: std::sync::atomic::AtomicBool::new(false),
         auto_check,
         auto_told: std::sync::atomic::AtomicBool::new(false),
+        direct: Mutex::default(),
         recording: Mutex::new(None),
         follow: Mutex::default(),
         title: Mutex::new(title),
@@ -4271,7 +4342,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             pad_view: s.pad_view(),
             // Une session de plus garde sa taille.
             follow_window: s.window && first,
-            upscale: Some((s.upscale, s.profile.clone(), s.sharpness)),
+            upscale: Some(crate::host::UpscaleStart { choice: s.upscale, profile: s.profile.clone(), sharpness: s.sharpness, cuts: cuts(&app) }),
         },
         events.clone(),
     ) {
@@ -5115,6 +5186,14 @@ pub fn run(args: Vec<String>) {
             shortcuts::shortcuts_list_key,
             shortcuts::set_shortcuts_reminder,
             sounds::set_interface_sounds,
+            sticks::sticks_open,
+            sticks::sticks_close,
+            sticks::sticks_pick,
+            sticks::sticks_measure,
+            sticks::sticks_cancel,
+            sticks::sticks_adjust,
+            sticks::sticks_set,
+            sticks::sticks_shake,
             desk::bar_ready,
             desk::bar_shape,
             desk::bar_signs,
@@ -5274,6 +5353,7 @@ pub fn run(args: Vec<String>) {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
+            sticks::load();
             // Langue connue de l'interface dès son premier affichage (ensuite : l'événement `lang`).
             let lang_script = format!("window.__KN_LANG = '{}';", i18n::lang().code());
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))

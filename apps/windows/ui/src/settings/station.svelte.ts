@@ -11,6 +11,8 @@ export type Video = { name: string; size: number; modified: number | null; durat
 export type TitleSetting = { id: string; name: string; kind: string; source: string; image: string | null; favourite: boolean; shown: boolean }
 export type Guest = { id: string; name: string; role: string; pending?: boolean; since?: number; app?: string; via?: string }
 export type Settings = {
+  /** « Accès hors de chez vous » et « Connexion directe » d'Admin ; absents sans relais réglé. */
+  away?: { remote_access: boolean; direct?: boolean } | null
   restart_pending?: boolean
   screen?: { trigger: 'apps' | 'all' | 'off'; on_mode_change: 'follow' | 'restore'; hdr: 'auto' | 'never'; hdr_desktop_gamma: '2.2' | 'srgb' | null }
   sound?: { trigger: 'apps' | 'all' | 'off'; channels: string; quality: 'standard' | 'hd' | 'studio' }

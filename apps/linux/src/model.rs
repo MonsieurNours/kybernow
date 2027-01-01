@@ -137,6 +137,9 @@ pub struct HostSettings {
     /// L'ordinateur a déjà proposé la caméra : « Définition de la caméra » apparaît dans ses réglages.
     pub camera_seen: bool,
     pub reconnect: bool,
+    /// « Connexion directe hors de chez vous » (docs/connexion-directe.md), sur cet appareil : éteinte au départ, jamais
+    /// synchronisée.
+    pub direct: bool,
     /// Transport fiable même en profil Jeu (Wi-Fi chargé).
     pub reliable: bool,
     /// Sur batterie : 60 i/s et débit réduit au plus.
@@ -154,6 +157,13 @@ pub struct HostSettings {
     /// profil comme pour un débit choisi ; envoyé dans les réglages du flux (`adaptive`). Ne rend jamais le profil
     /// « Personnalisé ».
     pub adaptive: bool,
+    /// « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) : ce que la personne a choisi ; `None`
+    /// tant qu'elle n'y a pas touché, la valeur suit alors le profil ([`HostSettings::upscales`]). Hors du profil,
+    /// propre à cet appareil : jamais synchronisé.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upscale: Option<bool>,
+    /// Sa netteté, de 0 à 100.
+    pub sharpness: u8,
     /// Le résultat du test du profil Auto pour cet ordinateur (`AutoResult` du cœur, en JSON), gardé à
     /// « Appliquer » ; `None` : jamais appliqué (choisir Auto ouvre le test).
     pub auto: Option<serde_json::Value>,
@@ -198,12 +208,15 @@ impl Default for HostSettings {
             camera_1080: false,
             camera_seen: false,
             reconnect: true,
+            direct: false,
             reliable: false,
             battery_light: true,
             virtual_display: true,
             yuv444: false,
             hdr: true,
             adaptive: true,
+            upscale: None,
+            sharpness: kybernow_rules::upscale::DEFAULT_SHARPNESS,
             auto: None,
             encoder_max: None,
             mic: false,
@@ -227,6 +240,17 @@ impl HostSettings {
     /// transport sont ceux du test ; « Débit adaptatif » n'y compte jamais.
     pub fn custom(&self) -> bool {
         self.changes() > 0
+    }
+
+    /// L'agrandissement est allumé : le choix de la personne, qui gagne toujours, sinon la valeur du profil, batterie
+    /// et coupure retenue (`slow`) comprises.
+    pub fn upscales(&self, battery: bool, slow: bool) -> bool {
+        kybernow_rules::upscale::on(self.upscale, Some(self.profile.id()), battery, slow)
+    }
+
+    /// Pourquoi il est éteint sans que la personne l'ait choisi.
+    pub fn upscale_held(&self, battery: bool, slow: bool) -> Option<kybernow_rules::upscale::Held> {
+        kybernow_rules::upscale::held(self.upscale, Some(self.profile.id()), battery, slow)
     }
 
     /// Combien de réglages s'écartent du profil.
@@ -438,6 +462,10 @@ impl Host {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct AppSettings {
+    /// Les profils où cet appareil n'a pas suivi l'agrandissement (docs/agrandissement.md) : il y reste coupé, jusqu'à
+    /// ce que la personne le rallume.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upscale_cuts: Vec<String>,
     /// `auto`, `fr`, `en`.
     pub language: String,
     /// Mises à jour : aussi les bêtas (sinon les versions stables seules).
@@ -515,7 +543,7 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, stick_zones: String::new(), arrivals: Default::default(), appearance: "auto".into(), closed_once: false, recent: Vec::new() }
+        Self { upscale_cuts: Vec::new(), language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, stick_zones: String::new(), arrivals: Default::default(), appearance: "auto".into(), closed_once: false, recent: Vec::new() }
     }
 }
 
@@ -1317,13 +1345,6 @@ pub fn new_id() -> String {
     b[8] = (b[8] & 0x3F) | 0x80;
     let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
     format!("{}-{}-{}-{}-{}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
-}
-
-/// Un code à six chiffres pour l'ajout par code (accepté dans Admin).
-pub fn pair_code() -> String {
-    let mut b = [0u8; 4];
-    let _ = getrandom::getrandom(&mut b);
-    format!("{:06}", u32::from_le_bytes(b) % 1_000_000)
 }
 
 pub fn now_secs() -> u64 {

@@ -250,7 +250,7 @@ struct TVCodeTiles: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: [label, code.map(String.init).joined(separator: " ")].compactMap { $0 }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [label, code.filter { !$0.isWhitespace && $0 != "·" }.map(String.init).joined(separator: " ")].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")))
     }
 }
 

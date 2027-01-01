@@ -74,13 +74,34 @@ impl From<State> for KnUpscaleState {
 /// L'agrandissement est-il allumé pour cet ordinateur ? `choice` : 1 allumé ou 0
 /// éteint par la personne, -1 tant qu'elle n'a rien choisi. `profile` et
 /// `base` (« Personnalisé », le profil de départ) : `jeu`, `bureau`, `max`,
-/// `auto`, ou nul.
+/// `auto`, ou nul ; `console` pour une console. `battery` : l'appareil est sur
+/// batterie. `slow` : une coupure est retenue pour ce profil.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_upscale_on(choice: i32, profile: *const c_char, base: *const c_char) -> bool {
-    kybernow_core::ffi_guard!(true => {
-        let of = |p: *const c_char| kybernow_core::profile::Profile::parse(&crate::text(p));
-        kybernow_core::upscale::on((choice >= 0).then_some(choice > 0), of(profile), of(base))
+pub unsafe extern "C" fn kn_upscale_on(choice: i32, profile: *const c_char, base: *const c_char, battery: bool, slow: bool) -> bool {
+    kybernow_core::ffi_guard!(true => { kybernow_core::upscale::rule::on(chosen(choice), key(profile, base), battery, slow) })
+}
+
+/// Pourquoi il est éteint sans que la personne l'ait choisi (batterie, coupure
+/// retenue), pour les réglages ; nul : rien ne le retient. Mêmes valeurs que
+/// `kn_upscale_on`. À libérer par `kn_string_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_upscale_held(choice: i32, profile: *const c_char, base: *const c_char, battery: bool, slow: bool) -> *mut c_char {
+    kybernow_core::ffi_guard!(null => {
+        kybernow_core::upscale::rule::held(chosen(choice), key(profile, base), battery, slow).map_or(std::ptr::null_mut(), |h| give(kybernow_core::upscale::held_text(i18n::current(), h)))
     })
+}
+
+fn chosen(choice: i32) -> Option<bool> {
+    (choice >= 0).then_some(choice > 0)
+}
+
+fn key(profile: *const c_char, base: *const c_char) -> Option<&'static str> {
+    use kybernow_core::profile::Profile;
+    let profile = crate::text(profile);
+    if profile == "console" {
+        return Some("console");
+    }
+    Profile::parse(&profile).or_else(|| Profile::parse(&crate::text(base))).map(Profile::key)
 }
 
 /// Netteté d'office, en %.
@@ -145,6 +166,12 @@ pub unsafe extern "C" fn kn_upscale_retry(u: *const KnUpscale) {
             u.lock().retry();
         }
     })
+}
+
+/// Il s'est coupé tout seul dans cette session.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_upscale_is_cut(u: *const KnUpscale) -> bool {
+    kybernow_core::ffi_guard!(false => { unsafe { u.as_ref() }.is_some_and(|u| u.lock().is_cut()) })
 }
 
 /// La puce graphique ne sait pas agrandir, ou l'a refusé.
@@ -249,6 +276,7 @@ mod tests {
             let t = kn_upscale_text(u, 0, true);
             assert!(!t.is_null());
             crate::kn_string_free(t);
+            assert!(!kn_upscale_is_cut(u));
             kn_upscale_unavailable(u);
             assert!(kn_upscale_text(u, 0, true).is_null());
             kn_upscale_free(u);
@@ -257,8 +285,16 @@ mod tests {
             crate::kn_string_free(t);
             assert!(kn_upscale_plan(1920, 1080, 3840, 2160).is_null());
             let (jeu, bureau, nul) = (c"jeu".as_ptr(), c"bureau".as_ptr(), std::ptr::null());
-            assert!(!kn_upscale_on(-1, jeu, nul) && !kn_upscale_on(-1, nul, jeu) && kn_upscale_on(-1, bureau, jeu) && !kn_upscale_on(-1, nul, nul));
-            assert!(kn_upscale_on(1, jeu, nul) && !kn_upscale_on(0, bureau, nul));
+            assert!(!kn_upscale_on(-1, jeu, nul, false, false) && !kn_upscale_on(-1, nul, jeu, false, false) && kn_upscale_on(-1, bureau, jeu, false, false) && !kn_upscale_on(-1, nul, nul, false, false));
+            assert!(kn_upscale_on(1, jeu, nul, false, false) && !kn_upscale_on(0, bureau, nul, false, false));
+            assert!(!kn_upscale_on(-1, bureau, nul, true, false) && kn_upscale_on(1, bureau, nul, true, false));
+            let console = c"console".as_ptr();
+            assert!(kn_upscale_on(-1, console, nul, false, false) && !kn_upscale_on(-1, console, nul, false, true) && kn_upscale_on(1, console, nul, false, true));
+            for (choice, battery, slow, said) in [(-1, true, false, true), (-1, false, true, true), (-1, false, false, false), (1, true, true, false)] {
+                let t = kn_upscale_held(choice, bureau, nul, battery, slow);
+                assert_eq!(!t.is_null(), said);
+                crate::kn_string_free(t);
+            }
             // Un pointeur nul ne fait rien.
             assert_eq!(kn_upscale_picture(std::ptr::null(), 0, 0.0, 1, 1, 2, 2).how, KN_UPSCALE_DRAW_PLAIN);
             kn_upscale_free(std::ptr::null_mut());

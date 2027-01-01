@@ -245,7 +245,7 @@ fn transmitted(l: &crate::model::LastSession) -> String {
     p.join(" · ")
 }
 
-fn connection_rows(h: &Host) -> Vec<Option<Row>> {
+fn connection_rows(h: &Host, direct: Option<bool>, usable: bool) -> Vec<Option<Row>> {
     let ms = |v: f64| format!("{}\u{a0}ms", decimal(v, (v < 100.0) as usize));
     let last = h.last.as_ref();
     let wake = match h.wake_mac() {
@@ -253,6 +253,8 @@ fn connection_rows(h: &Host) -> Vec<Option<Row>> {
         None => Row::fixed("mac", "—").named(tr("Réveil par le réseau", "Wake on LAN"), tr("Pas encore d'adresse : connectez-vous une fois à cet ordinateur.", "No address yet: connect to this computer once.")),
     };
     vec![
+        // Absente face à une Station d'avant ; grisée, avec la raison, si Admin ne l'autorise pas.
+        direct.map(|ok| Row::switch("directe", h.settings.direct && ok).off(!usable)),
         Some(Row::switch("reconnexion", h.settings.reconnect)),
         Some(match last {
             Some(x) => {
@@ -382,11 +384,13 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
     let rights = live.and_then(|l| l.rights.as_ref());
     let away = !matches!(live.map(|l| l.online), Some(Online::Online | Online::Away));
     let me = Scope::Device;
+    let direct = station_page::direct_allowed(rights, d);
+    let usable = direct == Some(true) || station_page::direct_grant(rights, d);
     let mut sections = vec![
         part("image", "image", me, image_rows(app, h, &p)),
         Section { name: Some(tr("Son", "Sound").into()), help: Some(tr("Ce que vous entendez ici.", "What you hear here.").into()), ..part("son", "sound", me, sound_rows(app, h)) },
         part("commandes", "pad", me, controls_rows(h)),
-        part("connexion", "route", me, connection_rows(h)),
+        part("connexion", "route", me, connection_rows(h, direct, usable)),
     ];
     let device = app.device_name();
     let record = tr("Tout le monde dans la session voit qu'elle est enregistrée.", "Everyone in the session sees that it's being recorded.");
@@ -415,6 +419,8 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         pad_driver_installs: h.os.as_deref().is_some_and(|o| o.starts_with("Windows")),
         picture: p,
         path: if app.station_via_relay(&h.id) { Path::Relay } else { Path::Local },
+        direct_allowed: usable,
+        direct_for_all: station_page::direct_for_all(rights, d),
         relay: h.relay.as_ref().map_or(String::new(), |r| crate::model::relay_label(&r.server)),
         last: h.last.as_ref().filter(|x| x.median > 0.0).map(|x| Last { when: format!("{}, {}", kybernow_ui::time::relative_day(x.at), lasted(x.seconds)), median: x.median as f32, p95: x.p95.max(x.median) as f32, steps: [0.0; 6] }),
         asleep: away.then(|| rising(app, h, Some(by))),
@@ -669,6 +675,15 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         if p == Profile::Auto && app.store.host(id).is_none_or(|h| h.settings.auto_brief().is_none()) { return app.open_auto_test(id) }
         pick_profile(app, id, p);
         return vec![Action::Save];
+    }
+    if key == "directe" {
+        let Some(h) = app.store.host_mut(id) else { return Vec::new() };
+        h.settings.direct = on;
+        let (rights, d) = (app.live.get(id).and_then(|l| l.rights.as_ref()), app.desks.entry(id.to_string()).or_default());
+        let mut acts = vec![Action::Save, Action::Direct(id.to_string(), on)];
+        // Un appareil de confiance l'autorise aussi dans Admin, du même geste.
+        if on && station_page::direct_grant(rights, d) { acts.extend(ask(id, station_page::allow_direct(d))) }
+        return acts;
     }
     let Some(h) = app.store.host_mut(id) else { return Vec::new() };
     let mac = h.os.as_deref().is_some_and(app::station_is_mac);

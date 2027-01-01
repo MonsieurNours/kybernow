@@ -247,6 +247,7 @@ class PlayStations(private val context: Context, val store: PsStore, private val
                     return null
                 }
             }
+            PsNative.remoteFollowDirect(handle, station.id, station.settings.direct)
             val address = PsNative.remoteAddress(handle) ?: run { PsNative.remoteFree(handle); return null }
             val remote = PsRemote(handle, address, station)
             try {

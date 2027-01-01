@@ -182,6 +182,9 @@ struct ConnectionSteps {
     var first: String?
     /// On attend une personne : jamais « Plus long que d'habitude ».
     var patient = false
+    /// Mac : l'écran n'affichait plus rien, la fenêtre est sortie du plein écran. `back` : y revenir.
+    struct LeftFullScreen { let text: String; var back: (() -> Void)? }
+    var left: LeftFullScreen?
     let cancel: () -> Void
 
     func label(_ row: CrystalSteps.Row, restarting: Bool) -> String {
@@ -215,7 +218,7 @@ struct StepsColumn: View {
             KNText(steps.title, .custom(30, weight: 640, width: 125, tracking: -0.02), wrap: .balance, maxLines: 2).accessibilityAddTraits(.isHeader)
             if let d = steps.detail { KNText(d, .body(), color: kn.muted, maxLines: 1).padding(.top, 4 * u) }
             list.padding(.top, 20 * u).padding(.bottom, 16 * u)
-            KNButton(Ecran.link("connection.cancel"), action: steps.cancel).fixedSize().keyboardShortcut(.cancelAction)
+            buttons(.regular)
         }
         .modifier(Column(layout: layout, top: layout.steps))
     }
@@ -224,7 +227,18 @@ struct StepsColumn: View {
         JourneyColumn(layout: layout) {
             ComputerName(steps.title, size: 44, width: 650, leading: 1.04, tracking: -0.028)
             list.padding(.top, 20 * u).padding(.bottom, 12 * u)
-            KNButton(Ecran.link("connection.cancel"), size: .large, action: steps.cancel).fixedSize().keyboardShortcut(.cancelAction)
+            buttons(.large)
+        }
+    }
+
+    /// « Annuler » garde sa place ; le reste vient à côté et dessous.
+    private func buttons(_ size: KNButton.Size) -> some View {
+        VStack(alignment: .leading, spacing: 12 * u) {
+            HStack(spacing: 10 * u) {
+                KNButton(Ecran.link("connection.cancel"), size: size, action: steps.cancel).fixedSize().keyboardShortcut(.cancelAction)
+                if let back = steps.left?.back { KNButton(Ecran.session("common.fullScreen"), size: size, action: back).fixedSize() }
+            }
+            if let text = steps.left?.text { KNText(text, .body(15), color: kn.overPicture ? kn.text : kn.textSecond).frame(maxWidth: 440 * u, alignment: .leading) }
         }
     }
 

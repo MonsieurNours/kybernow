@@ -116,7 +116,7 @@ final class SessionController: SessionModel {
         padMouse = host.settings.profile == .bureau
     }
 
-    /// Une session d'invité : une Station qui a accepté un code (`Share.join`).
+    /// Une session d'invité : une Station qui a accepté un code (`Share.joinAnywhere`).
     /// Le pavé et la manette ne font souris que si l'hôte donne la souris :
     /// ensuite, « Pavé en souris ».
     init(guest found: ShareFound, store: HostStore, onFinish: @escaping (SessionController) -> Void) {

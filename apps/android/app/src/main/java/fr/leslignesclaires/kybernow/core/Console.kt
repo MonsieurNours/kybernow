@@ -30,6 +30,14 @@ data class HostInfo(
     /** Ce que « Prêter l'ordinateur… » peut faire (`lend` : Station 0.9.0 et suivantes, prêt activé dans Admin). */
     val lend: LendAvailable get() = LendAvailable.of(raw)
 
+    /**
+     * La connexion directe hors de chez soi (`direct`, docs/connexion-directe.md) : nul face à une Station d'avant, faux
+     * quand Admin ne l'autorise pas. Un prêt en cours ou un relais qui ne sait pas la faire n'est pas un refus d'Admin.
+     */
+    val directAllowed: Boolean? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        runCatching { JSONObject(raw).optJSONObject("direct") }.getOrNull()?.let { it.optBoolean("allowed") || it.optString("reason") in listOf("relay", "lent") }
+    }
+
     /** Ce que cet appareil peut faire sur l'ordinateur, par le chemin qui a donné cette réponse ; lu une fois. */
     val rights: ComputerRights by lazy(LazyThreadSafetyMode.PUBLICATION) { ComputerRights.of(this) }
 
@@ -232,6 +240,18 @@ sealed class Reply<out T> {
 
 enum class PairState { PENDING, ACCEPTED, REFUSED, EXPIRED }
 
+/** Une demande d'ajout par code. */
+sealed class PairAsk {
+    /** Le code à montrer ; la suite se fait épinglée sur [fingerprint]. */
+    data class Ready(val id: String, val code: String, val fingerprint: String) : PairAsk()
+    /** Une Station d'avant la 0.90 : cette empreinte se compare d'abord, puis l'on demande de nouveau. */
+    data class Old(val fingerprint: String) : PairAsk()
+
+    companion object {
+        fun of(o: JSONObject) = if (o.optString("state") == "ready") Ready(o.getString("id"), o.getString("code"), o.getString("fingerprint")) else Old(o.getString("fingerprint"))
+    }
+}
+
 data class PairStatus(val state: PairState, val username: String? = null, val password: String? = null)
 
 /**
@@ -291,8 +311,9 @@ class ConsoleClient private constructor(private var handle: Long) : ComputerLink
     /** Aperçu JPEG de l'écran de l'ordinateur ; vide si Admin ne peut pas capturer. */
     suspend fun preview(width: Int): ByteArray? = withContext(Dispatchers.IO) { Native.consolePreview(handle, width) }
 
-    suspend fun pairRequest(code: String, device: DeviceIdentity): Reply<String> = withContext(Dispatchers.IO) {
-        parse(Native.consolePairRequest(handle, code, device.json())) { it as String }
+    /** Demande l'accès par code. [compared] : la personne a comparé l'empreinte attendue, ou elle vient de l'écran de l'ordinateur. */
+    suspend fun pairAsk(device: DeviceIdentity, compared: Boolean): Reply<PairAsk> = withContext(Dispatchers.IO) {
+        parse(Native.consolePairAsk(handle, device.json(), compared)) { PairAsk.of(it as JSONObject) }
     }
 
     suspend fun pairStatus(id: String): Reply<PairStatus> = withContext(Dispatchers.IO) {
