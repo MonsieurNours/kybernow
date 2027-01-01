@@ -468,6 +468,19 @@ fn finie_par_un_autre_appareil() {
     assert_eq!(t.app.fast_poll(), ["a"], "prêté, peut-être : la Station le dira");
     t.app.polled("a", crate::app::Polled { online: true, lend_view: Some(LendHostView { state: crate::app::LendHostState::Lent, ..Default::default() }), ..Default::default() });
     assert!(t.app.session.is_none() && t.app.screen == Screen::Home, "l'accueil le dit");
+    // Un ordinateur qui se prête : la page attend la réponse de la Station, et n'arrive qu'après.
+    let mut t = playing();
+    t.app.live.get_mut("a").unwrap().lend = Some(crate::app::LendAvail::Available);
+    let why = t.app.ended_elsewhere().unwrap();
+    s(&mut t).phase = Phase::Ended { error: Some(why) };
+    t.run(900.0);
+    assert!(!t.has("[data-a=relier]"), "{}", t.text());
+    t.app.polled("a", crate::app::Polled { online: true, ..Default::default() });
+    assert!(s(&mut t).lend_wait.is_some(), "ce sondage était parti avant la fin");
+    s(&mut t).elsewhere = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    t.app.polled("a", crate::app::Polled { online: true, ..Default::default() });
+    t.run(900.0);
+    assert!(t.has("[data-a=relier]"), "{}", t.text());
     // Reprendre la main refait la même connexion.
     let mut t = playing();
     let why = t.app.ended_elsewhere().unwrap();
