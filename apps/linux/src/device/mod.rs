@@ -60,7 +60,7 @@ use kybernow_core::latency;
 use kybernow_core::lend;
 use kybernow_core::profile::{Capabilities, StreamSettings};
 use kybernow_core::session::Status;
-use kybernow_core::share::{self, JoinRequest, ShareTarget};
+use kybernow_core::share::{self, JoinRequest, JoinTarget, ShareTarget};
 
 use crate::app::{Action, AddStep, App, Found, HostLive, Layout, Nav, Online, OsAction, Phase, Rect, Screen, SessionId, SessionUi, Stats, Target};
 use crate::displays::{self, Display};
@@ -4282,17 +4282,14 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             }
         }
         Action::Probe { address, port } => jobs::probe(address, port, tx.clone()),
-        // KyberNow Share, invité : le code part aux Stations trouvées sur le réseau (celles de l'appairage), avec
-        // l'empreinte qu'on leur connaît ; l'appareil se nomme comme pour Admin.
+        // KyberNow Share, invité : le code part à la Station qui l'a créé, cherchée parmi celles du réseau
+        // (celles de l'appairage) ; l'appareil se nomme comme pour Admin.
         Action::JoinCancel => jobs::share_cancel(),
         Action::JoinShare { code, name, quality } => {
-            let mut targets: Vec<ShareTarget> = app.found.iter().map(|f| ShareTarget { host: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() }).collect();
-            // Un ordinateur de l'appareil, en ligne, que le réseau n'annonce pas (Tailscale, WireGuard) : il peut partager aussi.
-            for h in &app.store.hosts {
-                if app.live.get(&h.id).is_some_and(|l| l.online == Online::Online) && !targets.iter().any(|t| t.host == h.address && t.port == h.port) {
-                    targets.push(ShareTarget { host: h.address.clone(), port: h.port, fingerprint: h.fingerprint.clone() });
-                }
-            }
+            // Les Stations annoncées, et les ordinateurs de l'appareil en ligne, avec l'empreinte gardée : ils peuvent partager sans être annoncés
+            // (Tailscale, WireGuard), et reçoivent le code quand aucun relais ne répond.
+            let online = app.store.hosts.iter().filter(|h| app.live.get(&h.id).is_some_and(|l| l.online == Online::Online));
+            let targets: Vec<JoinTarget> = app.found.iter().map(|f| JoinTarget::announced(f.address.clone(), f.port)).chain(online.map(|h| JoinTarget::known(h.address.clone(), h.port, h.fingerprint.clone()))).collect();
             // « Auto » : l'écran de la fenêtre et ce que le décodeur suit ; la Station en tire l'image de l'invité (jamais
             // au-dessus de celle de l'hôte). Envoyé quel que soit le choix : le cœur le garde pour un passage à « Auto »
             // en cours de session (sans lui, « Auto » donnerait l'image de l'hôte).

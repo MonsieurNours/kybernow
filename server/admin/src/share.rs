@@ -797,19 +797,20 @@ impl Share {
         Ok(())
     }
 
-    /// Un invité rejoint avec le code, sur le réseau. Le même appareil déjà
-    /// là reprend sa place (même identifiant, même rôle, nouveau secret).
+    /// Un invité rejoint avec le code, sur le réseau, sans rien prouver d'une
+    /// place qu'il aurait déjà ([`Self::join_from`]).
+    #[cfg(test)]
     pub fn join(&self, code: &str, name: &str, device: &str, app: &str, peer: IpAddr, browser: bool) -> Result<Joined, JoinError> {
-        self.join_from(code, name, device, app, peer, browser, None)
+        self.join_from(code, name, device, app, peer, browser, false, &Proof::default())
     }
 
-    /// Un invité rejoint avec le code, sur le réseau (`relay` : `None`) ou par
-    /// le relais. Par le relais, c'est une demande (`Joined::guest.pending`)
-    /// que l'hôte accepte ou refuse ; un invité déjà là reprend sa place sans
-    /// attendre s'il le prouve ([`Proof`]), sinon c'est une nouvelle demande.
+    /// Un invité rejoint avec le code, sur le réseau ou par le relais
+    /// (`relay`). Un invité déjà là qui le prouve ([`Proof`]) reprend sa place
+    /// (même identifiant, même rôle, nouveau secret). Sinon il arrive comme un
+    /// autre : en spectateur sur le réseau ; par le relais, c'est une demande
+    /// (`Joined::guest.pending`) que l'hôte accepte ou refuse.
     #[allow(clippy::too_many_arguments)]
-    pub fn join_from(&self, code: &str, name: &str, device: &str, app: &str, peer: IpAddr, browser: bool, proof: Option<&Proof>) -> Result<Joined, JoinError> {
-        let relay = proof.is_some();
+    pub fn join_from(&self, code: &str, name: &str, device: &str, app: &str, peer: IpAddr, browser: bool, relay: bool, proof: &Proof) -> Result<Joined, JoinError> {
         let now = Instant::now();
         let mut s = self.state.lock().unwrap();
         Self::count_try(&mut s, peer, now)?;
@@ -831,12 +832,10 @@ impl Share {
         };
         let secret = random_hex(32);
         let cookie = browser.then(|| random_hex(32));
-        // Sur le réseau, le même appareil reprend sa place ; par le relais,
-        // seulement s'il prouve être cet invité (sans quoi n'importe qui
-        // connaissant l'identifiant d'un appareil entrerait à sa place, sans
-        // l'accord de l'hôte).
+        // Il reprend sa place s'il prouve être cet invité ; l'identifiant de
+        // l'appareil seul n'en dit rien.
         let existing = (!device.is_empty())
-            .then(|| open.guests.iter_mut().find(|g| g.device == device && proof.is_none_or(|p| p.proves(g))))
+            .then(|| open.guests.iter_mut().find(|g| g.device == device && proof.proves(g)))
             .flatten();
         let (guest, new) = match existing {
             Some(g) => {
@@ -1202,6 +1201,10 @@ mod tests {
         assert!(share.hosted_by("mac") && !share.hosted_by("tv") && !share.local_open());
     }
 
+    fn secret_of(g: &Guest) -> Proof {
+        Proof { secret: Some(g.secret().to_string()), ..Proof::default() }
+    }
+
     #[test]
     fn rejoindre_avec_le_code() {
         let share = Share::new();
@@ -1217,14 +1220,22 @@ mod tests {
         assert_eq!((lea.guest.name.as_str(), lea.guest.role, lea.guest.app.as_str()), ("Léa", Role::Spectator, "ios"));
         assert_eq!(lea.snapshot.display.id, 7);
         assert!(lea.guest.cookie().is_none());
-        // Le même appareil revient : même place, même rôle, nouveau secret.
+        // Il revient avec le secret de sa place : même place, même rôle, nouveau secret.
         share.set_role(&lea.guest.id, Role::Player).unwrap();
-        let back = share.join(&code, "Léa", "ipad", "ios", peer(1), false).unwrap();
+        let back = share.join_from(&code, "Léa", "ipad", "ios", peer(1), false, false, &secret_of(&lea.guest)).unwrap();
         assert!(!back.new);
         assert_eq!((back.guest.id.as_str(), back.guest.role), (lea.guest.id.as_str(), Role::Player));
         assert_ne!(back.guest.secret(), lea.guest.secret());
         assert!(share.beat(&lea.guest.id, lea.guest.secret()).is_none(), "l'ancien secret ne vaut plus");
         assert_eq!(share.guest_count(), 1);
+        // Le même identifiant d'appareil sans rien qui le prouve : un spectateur de plus, et Léa garde sa place.
+        for proof in [Proof::default(), secret_of(&lea.guest), Proof { secret: Some("faux".into()), cookie: Some(String::new()), granted: None }] {
+            let same = share.join_from(&code, "Léa", "ipad", "ios", peer(3), false, false, &proof).unwrap();
+            assert!(same.new && same.guest.id != lea.guest.id);
+            assert_eq!(same.guest.role, Role::Spectator);
+            assert!(matches!(share.beat(&back.guest.id, back.guest.secret()), Some(Beat::Live { guest, .. }) if guest.role == Role::Player));
+            share.leave(&same.guest.id, same.guest.secret());
+        }
         // Une app inconnue devient « other ».
         assert_eq!(share.join(&code, "Max", "tv", "amiga", peer(2), false).unwrap().guest.app, "other");
     }
@@ -1233,12 +1244,13 @@ mod tests {
     fn quatre_invites_au_plus() {
         let share = Share::new();
         let code = share.open(Origin::Local, display(1)).unwrap().0.code;
-        for i in 0..4 {
+        let first = share.join(&code, "Invité", "app-0", "mac", peer(0), false).unwrap().guest;
+        for i in 1..4 {
             share.join(&code, "Invité", &format!("app-{i}"), "mac", peer(i), false).unwrap();
         }
         assert_eq!(share.join(&code, "Cinquième", "app-5", "mac", peer(9), false).unwrap_err(), JoinError::Full);
-        // Un appareil déjà là revient toujours.
-        assert!(share.join(&code, "Invité", "app-0", "mac", peer(0), false).is_ok());
+        // Un invité déjà là revient toujours.
+        assert!(share.join_from(&code, "Invité", "app-0", "mac", peer(0), false, false, &secret_of(&first)).is_ok());
     }
 
     #[test]
@@ -1423,7 +1435,7 @@ mod tests {
     fn une_demande_sans_reponse_expire() {
         let share = Share::new();
         let (snap, _) = share.open(Origin::Local, display(1)).unwrap();
-        let asked = share.join_from(&snap.code, "Léa", "ipad", "ios", peer(1), false, Some(&Proof::default())).unwrap();
+        let asked = share.join_from(&snap.code, "Léa", "ipad", "ios", peer(1), false, true, &Proof::default()).unwrap();
         assert!(asked.guest.pending);
         assert!(matches!(share.wait(&asked.guest.id, asked.guest.secret()), Wait::Pending));
         // Un signe de vie manqué ne fait pas sortir une demande ; 120 s, si.
@@ -1434,10 +1446,10 @@ mod tests {
         assert!(matches!(share.wait(&asked.guest.id, asked.guest.secret()), Wait::Expired));
         assert!(matches!(share.wait(&asked.guest.id, "faux"), Wait::Unknown));
         // Annuler sa demande.
-        let again = share.join_from(&snap.code, "Léa", "ipad", "ios", peer(1), false, Some(&Proof::default())).unwrap();
+        let again = share.join_from(&snap.code, "Léa", "ipad", "ios", peer(1), false, true, &Proof::default()).unwrap();
         assert!(matches!(share.leave(&again.guest.id, again.guest.secret()), Leave::Cancelled(_)));
         // Le partage arrêté pendant une demande.
-        let third = share.join_from(&snap.code, "Max", "tv", "tvos", peer(2), false, Some(&Proof::default())).unwrap();
+        let third = share.join_from(&snap.code, "Max", "tv", "tvos", peer(2), false, true, &Proof::default()).unwrap();
         share.close();
         assert!(matches!(share.wait(&third.guest.id, third.guest.secret()), Wait::NoShare));
     }

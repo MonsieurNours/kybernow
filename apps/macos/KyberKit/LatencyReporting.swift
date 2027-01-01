@@ -119,3 +119,25 @@ struct StuckWatch: Sendable {
     /// Ce n'était pas une panne, ou la personne réessaie.
     mutating func rearm() { (seconds, told) = (0, 0) }
 }
+
+/// La même surveillance pour qui ne compte pas ses secondes (le bloc de cristal) : chaque image demandée, et
+/// chaque image que l'écran a montrée.
+struct DrawWatch: Sendable {
+    private var watch = StuckWatch()
+    private var start = 0.0, last = 0.0, drawn = 0, shown = 0
+
+    /// Une image part à l'instant `now` ; vrai si rien ne s'affiche depuis deux secondes. Elle-même ne compte que
+    /// dans la seconde suivante : l'écran n'a pas encore pu la montrer.
+    mutating func drew(at now: Double) -> (tell: Bool, log: Bool) {
+        // Un long silence (l'écran dormait, le bloc était immobile) ne prouve rien : on repart de zéro. Un écran
+        // bloqué, lui, est encore sollicité chaque seconde.
+        if now - last >= 2 { rearm() }
+        defer { (drawn, last) = (drawn + 1, now) }
+        guard drawn > 0 else { start = now; return (false, false) }
+        guard now - start >= 1 else { return (false, false) }
+        defer { (start, drawn, shown) = (now, 0, 0) }
+        return watch.second(rendered: drawn, shown: shown)
+    }
+    mutating func seen() { shown += 1 }
+    mutating func rearm() { watch.rearm(); (drawn, shown) = (0, 0) }
+}

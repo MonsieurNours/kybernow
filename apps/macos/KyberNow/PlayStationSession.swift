@@ -203,6 +203,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             if self?.phase == .streaming { self?.scene.isHidden = true }
         }
         scene.onFall = { [weak self] in self?.followPainter() }
+        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(self?.window) { self?.leftFullScreen = true } }
         scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
         input.frame = container.bounds
         input.autoresizingMask = [.width, .height]
@@ -296,6 +297,9 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         }
     }
     #endif
+
+    /// Comme pour un ordinateur : sortie du plein écran pendant la connexion, l'écran n'affichait plus rien.
+    @Published private(set) var leftFullScreen = false
 
     /// Où l'image de la console se montre dans la fenêtre : entière, centrée.
     private var videoArea: CGRect? {
@@ -700,6 +704,14 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
                 }
             })
         }
+        // L'écran ou sa cadence change : le tracé dans l'image en dépend.
+        for (name, object) in [(NSApplication.didChangeScreenParametersNotification, nil), (NSWindow.didChangeScreenNotification, window)] as [(Notification.Name, Any?)] {
+            observers.append(center.addObserver(forName: name, object: object, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.followPainter() }
+                // Relu une fois l'écran posé : macOS peut annoncer un instant une cadence fixe.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.followPainter() }
+            })
+        }
         for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -900,6 +912,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         MainActor.assumeIsolated {
             isFullScreen = true
             onFullScreen(true)
+            if leftFullScreen { leftFullScreen = false }
             // Repassée en plein écran : on réessaie.
             if stuck { stuck = false; play?.setStuck(false, rearm: true) }
         }

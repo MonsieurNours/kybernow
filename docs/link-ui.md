@@ -513,8 +513,8 @@ Un partage ouvert se voit dans la barre (pastille « 2 invités » / “2 guests
 | Lien | `kybernow://join…` (et le QR code) ouvre cet écran, code et ordinateur remplis ; rien ne part avant « Rejoindre » ; lien illisible : « Ce lien de partage est illisible. » | “This share link cannot be read.” |
 | Code incomplet | « Le code a six chiffres. » | “The code has six digits.” |
 | Caméra | refusée : « KyberNow Link n'a pas accès à la caméra. Autorisez-la dans les Réglages, ou tapez le code. » ; absente : « Pas de caméra disponible sur cet appareil. Tapez le code. » | “KyberNow Link can't access the camera. Allow it in Settings, or type the code.”; “No camera available on this device. Type the code.” |
-| Recherche | « Recherche du partage… » | “Looking for the share…” |
-| Code inconnu | « Aucun partage avec ce code sur le réseau. » | “No share with this code on your network.” |
+| Recherche | « Recherche du partage… » : le code ne part qu'à la Station qui l'a créé ([relais.md](relais.md#rejoindre-avec-un-code)) | “Looking for the share…” |
+| Code inconnu | « Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. » | “No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.” |
 | Complet | « Ce partage est complet (quatre invités au plus). » | “This share is full (four guests at most).” |
 | Trop d'essais (10 par minute) | « Trop d'essais de code : réessayez dans une minute. » | “Too many code attempts: try again in a minute.” |
 | Format illisible (seulement si l'appareil ne lit aucun format possible ; sinon il reçoit une image qu'il lit) | « Cet appareil ne lit pas l'image de cet ordinateur ({format}). » | “This device cannot play this computer's picture ({format}).” |
@@ -528,6 +528,7 @@ Un partage ouvert se voit dans la barre (pastille « 2 invités » / “2 guests
 | Attente, par le relais | « En attente de l'accord de l'hôte… », bouton « Annuler » (quitte la demande) ; le prénom de l'hôte et le nom de l'ordinateur ne sont connus qu'après l'accord : l'écran reste titré « Rejoindre un partage » | “Waiting for the host to accept…”, “Cancel” |
 | Refusé | « L'hôte a refusé. » | “The host declined.” |
 | Sans réponse (120 s) | « L'hôte n'a pas répondu. » | “The host did not answer.” |
+| Code tapé, aucun relais ne répond (pas d'Internet) et aucun ordinateur déjà ajouté n'a ce code | « Impossible de vérifier ce code sans Internet. Ouvrez le lien ou le QR code de la personne qui vous invite, ou utilisez le code d'un ordinateur déjà ajouté. » | “This code can't be checked without the internet. Open the link or QR code from the person inviting you, or use the code of a computer you have already added.” |
 | Relais muet | « Le relais ne répond pas. » | “The relay is not answering.” |
 | Trop de demandes (trois attendent l'hôte) | « Trop de demandes en attente : réessayez dans un instant. » | “Too many requests waiting: try again in a moment.” |
 

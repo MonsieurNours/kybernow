@@ -179,7 +179,7 @@ final class SessionController: SessionModel {
         super.init(.computer, host: host, store: store, streamView: Self.makeView())
     }
 
-    /// Une session d'invité : une Station qui a accepté un code (`Share.join`).
+    /// Une session d'invité : une Station qui a accepté un code (`Share.joinAnywhere`).
     /// Pas d'écran virtuel, la souris du bureau, rien de partagé.
     init(guest found: ShareFound, store: HostStore, onFinish: @escaping (SessionController) -> Void) {
         self.onFinish = onFinish
