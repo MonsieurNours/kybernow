@@ -23,7 +23,7 @@ export class Room {
   /** Un réglage vient d'être enregistré. */
   saved = $state(0)
   /** Choix dessinés dont la fonction n'existe pas encore (`available`) : ils ne quittent pas cette page. */
-  drawn = $state({ rate: 'match', upscale: true, sharpness: 40 })
+  drawn = $state({ rate: 'match' })
   private epoch = $state(0)
   private saving: Promise<unknown> = Promise.resolve()
   private pending = 0
@@ -98,6 +98,10 @@ export class Room {
       .finally(() => (this.pending--, (this.savedAt = Date.now())))
   }
 
+  /** Agrandissement (docs/agrandissement.md) : le choix de la personne, sinon la valeur du profil, donnée par le cœur. */
+  get upscale() {
+    return { on: this.s.upscale ?? this.info?.upscale ?? false, sharpness: this.s.sharpness ?? 40 }
+  }
   get auto() {
     return this.computer.auto ?? null
   }

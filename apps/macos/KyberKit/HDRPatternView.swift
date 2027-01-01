@@ -218,29 +218,35 @@ final class HDRPatternSurface: PlatformPatternView {
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         guard let yBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 0), let cBase = CVPixelBufferGetBaseAddressOfPlane(buffer, 1) else { return nil }
         let yStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0), cStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
-        let cx = Double(w) / 2, cy = Double(h) / 2, m = Double(min(w, h))
+        // Au-dessus du panneau de la télé, qui tient le bas de l'écran (maquettes : manettes.h1 à h4).
+        let cx = Double(w) / 2, m = Double(min(w, h)), cy = m * 279 / 1080
 
-        func symbol(_ x: Double, _ y: Double, _ side: Double) -> Bool {
-            let r = ((x - cx) * (x - cx) + (y - cy) * (y - cy)).squareRoot() / side
-            return abs(r - 0.32) <= 0.05 || r <= 0.1
+        /// Le symbole de KyberNow, dans un carré de 210 points : deux moitiés, et la coupe entre elles.
+        func symbol(_ x: Double, _ y: Double) -> Bool {
+            let side = m * 210 / 1080, u = (x - cx) / side * 48 + 24, v = (y - cy) / side * 48 + 24
+            guard u >= 0, u <= 48, v >= 0, v <= 48 else { return false }
+            if u + v <= 45 { return u >= 7 || v >= 7 || (u - 7) * (u - 7) + (v - 7) * (v - 7) <= 49 }
+            guard u + v >= 51 else { return false }
+            return u <= 41 || v <= 41 || (u - 41) * (u - 41) + (v - 41) * (v - 41) <= 49
         }
         func nits(_ x: Double, _ y: Double) -> Double {
             switch step {
             case 0, 1:
-                let half = step == 0 ? m * 0.16 : 1e6
+                let half = step == 0 ? m * 235 / 1080 : 1e6
                 guard abs(x - cx) <= half, abs(y - cy) <= half else { return 0 }
-                return symbol(x, y, m * 0.24) ? value : 10000
+                return symbol(x, y) ? value : 10000
             case 2:
-                return symbol(x, y, m * 0.4) ? value : 0
+                return symbol(x, y) ? value : 0
             default:
-                let ax = cx - m * 0.62, ay = cy - m * 0.36, bx = cx + m * 0.62, by = cy + m * 0.36
+                // Une page de 1 000 sur 450 points, sur un bureau sombre.
+                let k = m * 625 / 1080, ax = cx - k * 0.8, ay = cy - k * 0.36, bx = cx + k * 0.8, by = cy + k * 0.36
                 guard x >= ax, x <= bx, y >= ay, y <= by else { return value * 0.12 }
-                if y <= ay + m * 0.07 { return value * 0.88 }
-                let qx = (x - ax) / m, qy = (y - ay) / m
+                if y <= ay + k * 0.07 { return value * 0.88 }
+                let qx = (x - ax) / k, qy = (y - ay) / k
                 let row = (qy - 0.11).truncatingRemainder(dividingBy: 0.055)
                 let seed = sin(((qy - 0.11) / 0.055).rounded(.down) * 12.9898) * 43758.5453
                 let length = 0.55 + 0.45 * (seed - seed.rounded(.down))
-                let text = qy >= 0.11 && qy <= 0.62 && row <= 0.022 && qx >= 0.05 && qx <= 0.05 + 1.1 * length
+                let text = qy >= 0.11 && qy <= 0.62 && row <= 0.022 && qx >= 0.05 && qx <= 0.05 + 1.4 * length
                 return text ? value * 0.08 : value
             }
         }

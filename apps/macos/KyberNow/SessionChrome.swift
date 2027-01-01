@@ -25,6 +25,8 @@ final class ChromeHostingView: NSHostingView<SessionChrome> {
         let notices = [(session.hint?.takesClick == true, session.hintRect), (session.lendShown != nil, session.lendAskedRect), (session.idleHere != nil, session.idleRect), (session.followShown?.notice == true, session.followRect), (session.screenOfferShown, session.screenOfferRect), (session.pyrowaveBanner, session.pyrowaveBannerRect)]
         if notices.contains(where: { $0.0 && $0.1.contains(spot) }) { return super.hitTest(point) }
         if session.panel != nil, session.panelRect.contains(CGPoint(x: local.x, y: fromTop)) { return super.hitTest(point) }
+        // Un écran de plus : « Arrêter » prend ses clics, le reste va à l'ordinateur.
+        if session.near != nil { return session.barRect.contains(spot) ? super.hitTest(point) : nil }
         guard session.barVisible else { return nil }
         // Barre ouverte par le bouton flottant : son rectangle seul.
         if let rect = session.barHitRect {
@@ -53,7 +55,12 @@ struct SessionChrome: View {
                 SessionSignals(facts: session.signals).padding(14).frame(maxWidth: .infinity, alignment: .leading)
             }
             // La barre de la 0.90 : montée pendant sa fermeture, absente ensuite.
-            SessionDeskView(session: session, share: session.share, lend: session.lend, sessions: AppModel.shared.sessions)
+            // Un écran de plus n'a pas de barre : un mot, et « Arrêter ».
+            if let near = session.near {
+                if streaming { KNAsDisplay(name: session.host.name, place: near.place, stirred: session.stirred, leaving: session.withdrawing, rect: { session.barRect = $0 }) { session.end() } }
+            } else {
+                SessionDeskView(session: session, share: session.share, lend: session.lend, sessions: AppModel.shared.sessions)
+            }
             SessionDialogs(session: session)
             // La connexion, l'échec et la fin, à côté du bloc de cristal (0.90).
             ConnectionStage(session: session)

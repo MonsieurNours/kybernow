@@ -223,6 +223,7 @@ struct SessionDeskView: View {
     @ViewBuilder private func panel(_ part: SessionBarPart, _ narrow: Bool, _ high: CGFloat) -> some View {
         let close = { session.closePanel() }
         switch part {
+        case .computer where session.addingDisplay: AddDisplayPanel(facts: session.addDisplayFacts, maxHeight: high, close: { session.setAddingDisplay(false); close() }) { session.change($0) }
         case .computer: ComputerPanel(facts: session.computerFacts, maxHeight: high, close: close) { session.change($0) }
         case .state: FiguresPanel(facts: session.figureFacts, narrow: narrow, maxHeight: high, close: close) { session.change($0) }
         case .picture:

@@ -80,6 +80,9 @@ fn lookup(lang: Lang, key: &str) -> Option<&'static str> {
 /// français, puis la clé elle-même.
 pub fn tr(lang: Lang, key: &str, params: &[(&str, &dyn Display)]) -> String {
     let mut text = lookup(lang, key).or_else(|| lookup(Lang::Fr, key)).unwrap_or(key).to_string();
+    if crate::space::TRIAL {
+        text = text.replace("KyberNow Link", "KyberNow Link essai");
+    }
     for (name, value) in params {
         text = text.replace(&format!("{{{name}}}"), &value.to_string());
     }

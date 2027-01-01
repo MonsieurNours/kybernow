@@ -24,6 +24,16 @@ struct Names {
 const FR: Names = Names { pc: "PC du bureau", phone: "iPhone de Camille", tablet: "iPad de Nadia", screen: "Écran" };
 const EN: Names = Names { pc: "Study PC", phone: "Camille’s iPhone", tablet: "Nadia’s iPad", screen: "Display" };
 
+/// Écran, système, page du panneau, état de la demande.
+const NEAR: &[(&str, &str, &str, &str)] = &[
+    ("near.accueil", "win", "home", "open"),
+    ("near.appareils", "win", "display", "ready"),
+    ("near.vide", "win", "display", "empty"),
+    ("near.attente", "mac", "display", "waiting"),
+    ("near.refus", "mac", "display", "refused"),
+    ("near.la", "mac", "display", "open"),
+];
+
 fn guest(g: &Value, i: usize) -> Value {
     let on = |k: &str| g[k] == 1 || g[k] == true;
     let role = match (on("p"), on("k")) {
@@ -159,6 +169,24 @@ fn main() {
             (lang.to_owned(), json!({ "view": shown, "page": page(&o), "copied": copied, "texts": texts, "input": asked }))
         });
         out.insert(id.clone(), Value::Object(both.into_iter().collect()));
+    }
+    // L'écran en plus (docs/ecran-en-plus.md), que les maquettes n'ont pas : le panneau, dans chaque état.
+    for (id, sys, page, state) in NEAR {
+        let both = ["fr", "en"].map(|lang| {
+            let tablet = if lang == "fr" { FR.tablet } else { EN.tablet };
+            let phone = if lang == "fr" { FR.phone } else { EN.phone };
+            let mut asked = input(&json!({ "sys": sys, "prod": "station", "etat": "repos" }), lang);
+            let ask = json!([{ "id": "d1", "what": "screen", "to": "1", "to_name": tablet, "state": if *state == "refused" { "ended" } else { state }, "end": "refused", "place": "right", "here": false }]);
+            let device = |id: &str, name: &str, busy: bool| json!({ "id": id, "name": name, "can": ["screen"], "busy": busy });
+            asked["state"]["near"] = json!({
+                "can": ["screen"],
+                "devices": if *state == "empty" { json!([]) } else { json!([device("1", tablet, false), device("2", phone, true)]) },
+                "asked": if matches!(*state, "ready" | "empty") { json!([]) } else { ask },
+            });
+            let texts = panel_texts(if lang == "en" { Lang::En } else { Lang::Fr });
+            (lang.to_owned(), json!({ "view": view(&asked), "page": page, "copied": false, "texts": texts, "input": asked }))
+        });
+        out.insert((*id).to_owned(), Value::Object(both.into_iter().collect()));
     }
     println!("{}", Value::Object(out));
 }

@@ -595,8 +595,6 @@ impl Relay {
     }
 
     /// Un appareil qui n'est pas en session joint Kyber sous ce nom.
-    /// Servira à l'écran en plus et à la session qui passe.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn grant_near(&self, via: &Via, kyber_name: &str, user: &str) -> Option<String> {
         self.grant(&via.client, Holder::Near(kyber_name.to_string()), user, true)
     }
@@ -782,7 +780,6 @@ impl Relay {
     }
 
     /// Un écran en plus, ou une session qui passe, finit : son nom chez Kyber.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn revoke_near(&self, kyber_name: &str) {
         self.revoke_where(|g| g.holder == Holder::Near(kyber_name.to_string()));
     }

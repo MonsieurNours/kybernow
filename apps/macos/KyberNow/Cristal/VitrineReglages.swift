@@ -83,7 +83,9 @@ enum VitrineReglages {
         let key = id.hasPrefix("mac.") ? "studio" : id.hasPrefix("studio.") || id.hasPrefix("image.av1") ? "montage" : id.hasPrefix("eteint.") || id.hasPrefix("grenier.") ? "attic" : "main"
         var k = base(key, d), section = RgSection.image, scroll = RgScroll.by(0), query = ""
         k.settings.hdr = key != "montage"
+        #if !os(tvOS)
         if phone { asPhone(&k) }
+        #endif
         let now = { (k: ComputerDesk) in k.picture.mbps }
         switch id {
         case "image", "mac.image", "studio.image", "grenier.image": break
@@ -193,6 +195,7 @@ enum VitrineReglages {
         return Pose(desk: k, section: section, scroll: scroll, query: query)
     }
 
+    #if !os(tvOS)
     private static func asPhone(_ k: inout ComputerDesk) {
         (k.device, k.here, k.hereInline) = (.phone, rg("thisPhone"), rg("thisPhoneInline"))
         k.screen = .init(width: 2622, height: 1206, hz: 120)
@@ -200,6 +203,7 @@ enum VitrineReglages {
         k.chosenDevice = "phone"
         k.first = [k.toggle("clavauto", true) { _ in }]
     }
+    #endif
 
     private static let places: [String: CGFloat] = [
         "commandes.manette": 279, "image.30": 1299, "image.agrandir": 778, "image.cable": 98, "image.fenetre": 679, "image.fiable": 414, "image.relais": 160,
@@ -218,6 +222,7 @@ enum VitrineReglages {
     }
     #endif
 
+    #if !os(tvOS)
     /// Le test du profil Auto, à une étape ou à sa proposition.
     static func testFacts(_ id: String, _ d: VitrineData, phone: Bool = false) -> AutoTestFacts {
         let cable = id.contains("cable") || id == "grenier.test", old = id == "grenier.test", key = old ? "attic" : "main"
@@ -243,6 +248,7 @@ enum VitrineReglages {
         }
         return f
     }
+    #endif
 
     #if os(macOS)
     private struct ShowComputer: View {
@@ -274,7 +280,6 @@ enum VitrineReglages {
         k.decoders = [.init(id: "HEVC", on: true, detail: rg("app.decodeL.0.1")), .init(id: "H.264", on: true, detail: rg("app.decodeOui")), .init(id: "AV1", on: true, detail: rg("app.decodeL.2.1")), .init(id: "PyroWave", on: true, detail: rg("app.decodeL.3.1"))]
         k.hdr = rg("app.auto")
         k.microphones = (0..<3).map { rg("value.quelmicro.\($0)") }
-        k.pad = fr ? "DualSense, branchée" : "DualSense, connected"
         k.keysLead = rg("app.avecT")
         k.keys = (0..<10).map { (rg("app.touches.\($0).0"), rg("app.touches.\($0).1")) }
         k.psn = [.init(id: "a", name: "Camille_K", detail: fr ? "2 consoles" : "2 consoles", paired: true), .init(id: "b", name: "Leo-du-salon", detail: "1 console", paired: true)]
@@ -293,11 +298,34 @@ enum VitrineReglages {
         case "comptes.relais.faux": start.relay = .init(text: fr ? "pas une adresse" : "pas une adresse", line: rg("app.relaisF"), bad: true)
         case "comptes.relais.bon": start.relay = .init(text: "relais.exemple.org", line: rg("app.relaisV"), ready: true)
         case "comptes.sortir": start.signOut = "camille"
-        case "appareil.manette": section = .appareil; start.pad = true
+        case "manettes", "manettes.derive", "manettes.mesure", "manettes.tenu", "manettes.corrige", "manettes.usee":
+            section = .manettes
+            let state = { (l: String, x: Int) in Ecran.games("stickFix.battery", ["l": Ecran.games("controllers.\(l)"), "x": "\(x)"]) }, off = CGPoint(x: 0.14, y: -0.075)
+            var s = PadsShot(lines: [.init(id: 0, name: "DualSense", detail: state("usb", 82), sony: true), .init(id: 1, name: "Xbox", detail: state("bluetooth", 47), sony: false)], chosen: 0, lean: .zero)
+            (s.left.at, s.right.at) = (CGPoint(x: 0.01, y: 0.01), CGPoint(x: 0.01, y: 0.01))
+            switch id {
+            case "manettes.derive": s.left = .init(at: off, card: .drifts)
+            case "manettes.mesure": s.left = .init(at: s.left.at, card: .measuring(done: 0.62, held: false))
+            case "manettes.tenu": s.left = .init(at: CGPoint(x: 0.3, y: 0.22), card: .measuring(done: 0, held: true))
+            case "manettes.corrige": s.left = .init(at: off, zone: 18)
+            case "manettes.usee": s.left = .init(at: CGPoint(x: 0.47, y: -0.16), card: .worn)
+            default: break
+            }
+            start.pads = s
         case "recherche": query = "langue"
         default: return nil
         }
         return VitrineScene(view: AnyView(ShowApp(desk: k, section: section, start: start, query: query)), wait: 600)
+    }
+
+    /// « Appareils acceptés », dans les réglages de l'app (docs/ecran-en-plus.md).
+    static func accepted(_ list: [AppDesk.Accepted]) -> VitrineScene {
+        var k = AppDesk()
+        k.accepted = list
+        k.chip = "Apple M4 Pro"
+        k.screen = "2560 × 1440 · 120 Hz · HDR"
+        k.microphones = (0..<3).map { rg("value.quelmicro.\($0)") }
+        return VitrineScene(view: AnyView(ShowApp(desk: k, section: .appareil, start: .init(), query: "")), wait: 600)
     }
 
     private struct ShowApp: View {

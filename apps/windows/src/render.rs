@@ -39,7 +39,11 @@ use crate::decoder::ff::*;
 use crate::decoder::{frame_hdr, is_hw_frame};
 use crate::gpu::{ContextLock, Gpu};
 use crate::hdr::{self, FrameHdr, Output, ScreenHdr};
+use kybernow_core::enlarge::Enlarge;
 use crate::overlay::{Glass, Layer, Slot};
+use crate::upscaler::Upscaler;
+use crate::video::Link;
+use kybernow_core::upscale::Draw;
 
 const SHADER: &str = include_str!("render.hlsl");
 
@@ -163,13 +167,17 @@ pub fn create_device() -> windows::core::Result<(ID3D11Device, ID3D11DeviceConte
     Err(last.unwrap())
 }
 
-fn compile(entry: PCSTR, target: PCSTR) -> windows::core::Result<ID3DBlob> {
+pub(crate) fn compile(entry: PCSTR, target: PCSTR) -> windows::core::Result<ID3DBlob> {
+    compile_from(SHADER, entry, target)
+}
+
+pub(crate) fn compile_from(source: &str, entry: PCSTR, target: PCSTR) -> windows::core::Result<ID3DBlob> {
     let mut code = None;
     let mut errors = None;
     let r = unsafe {
         D3DCompile(
-            SHADER.as_ptr() as *const c_void,
-            SHADER.len(),
+            source.as_ptr() as *const c_void,
+            source.len(),
             s!("kybernow"),
             None,
             None,
@@ -263,7 +271,7 @@ fn hint_pipeline(device: &ID3D11Device) -> windows::core::Result<(ID3D11PixelSha
     }
 }
 
-fn blob(b: &ID3DBlob) -> &[u8] {
+pub(crate) fn blob(b: &ID3DBlob) -> &[u8] {
     unsafe { std::slice::from_raw_parts(b.GetBufferPointer() as *const u8, b.GetBufferSize()) }
 }
 
@@ -309,6 +317,15 @@ pub struct Renderer {
     overlay_failed: bool,
     layers: Vec<LayerGpu>,
     blurred: Option<Blurred>,
+    /// Agrandissement (docs/agrandissement.md) : la règle de la session, cet
+    /// écran pour elle, et l'état du dernier tracé. L'agrandisseur se crée à la
+    /// première image agrandie.
+    link: Option<Arc<Link>>,
+    screen_id: u32,
+    enlarge_turn: u64,
+    upscaler: Option<Upscaler>,
+    /// La taille vient de changer : l'image étirée est à redessiner alors.
+    settles: Option<std::time::Instant>,
     sampler: ID3D11SamplerState,
     cbuf: ID3D11Buffer,
     planes: Option<Planes>,
@@ -376,6 +393,14 @@ fn device_lost(device: &ID3D11Device, hr: windows::core::HRESULT) -> Option<Stri
         return Some(format!("{hr:?}, raison {reason:?}"));
     }
     unsafe { device.GetDeviceRemovedReason() }.err().map(|e| format!("{hr:?}, raison {:?}", e.code()))
+}
+
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        if let Some(l) = &self.link {
+            l.enlarge.forget(self.screen_id);
+        }
+    }
 }
 
 impl Renderer {
@@ -478,6 +503,11 @@ impl Renderer {
                 overlay_failed: false,
                 layers: Vec::new(),
                 blurred: None,
+                link: None,
+                screen_id: kybernow_core::enlarge::new_screen(),
+                enlarge_turn: 0,
+                upscaler: None,
+                settles: None,
                 sampler: sampler.unwrap(),
                 cbuf: cbuf.unwrap(),
                 planes: None,
@@ -900,9 +930,12 @@ impl Renderer {
     }
 
     /// Le trait du bord haut a changé alors qu'aucune image ne vient (écran
-    /// fixe) : l'image en place est redessinée, avec ou sans le trait.
+    /// fixe) : l'image en place est redessinée, avec ou sans le trait. Aussi
+    /// quand l'agrandissement change, ou que la fenêtre ne bouge plus.
     pub fn repaint(&mut self, hint: u32) {
-        if hint != self.hint || self.overlay.turn() != self.overlay_turn {
+        let settled = self.settles.is_some_and(|t| std::time::Instant::now() >= t);
+        let enlarged = self.link.as_ref().is_some_and(|l| l.enlarge.turn() != self.enlarge_turn);
+        if hint != self.hint || self.overlay.turn() != self.overlay_turn || settled || enlarged {
             self.redraw(hint);
         }
     }
@@ -956,10 +989,13 @@ impl Renderer {
             let Some(rtv) = self.rtv.clone() else { return false };
             self.ctx.UpdateSubresource(&self.cbuf, 0, None, &self.params as *const _ as *const c_void, 0, 0);
             self.ctx.ClearRenderTargetView(&rtv, &[0.0, 0.0, 0.0, 1.0]);
-            self.ctx.OMSetRenderTargets(Some(&[Some(rtv.clone())]), None);
-            self.ctx.RSSetViewports(Some(&[viewport]));
-            self.bind_image(planes);
-            self.ctx.Draw(3, 0);
+            if !self.draw_enlarged(&rtv, viewport) {
+                let Some(planes) = self.planes.as_ref() else { return false };
+                self.ctx.OMSetRenderTargets(Some(&[Some(rtv.clone())]), None);
+                self.ctx.RSSetViewports(Some(&[viewport]));
+                self.bind_image(planes);
+                self.ctx.Draw(3, 0);
+            }
             self.draw_overlay(&rtv, viewport);
             if let (true, Some((hint_ps, hint_blend))) = (hint > 0, &self.hint_gpu) {
                 self.draw_hint(hint_ps, hint_blend, hint, sw);
@@ -969,23 +1005,77 @@ impl Renderer {
         true
     }
 
+    /// L'image agrandie aux pixels de la fenêtre, si la règle le veut ; faux :
+    /// à étirer, comme sans agrandissement. Sous le verrou du contexte.
+    fn draw_enlarged(&mut self, rtv: &ID3D11RenderTargetView, at: D3D11_VIEWPORT) -> bool {
+        let Some(link) = self.link.clone() else { return false };
+        let enlarge: &Enlarge = &link.enlarge;
+        self.enlarge_turn = enlarge.turn();
+        self.settles = None;
+        let Some(planes) = self.planes.as_ref() else { return false };
+        let (from, to) = ((planes.width, planes.height), (at.Width as u32, at.Height as u32));
+        let sharpness = match enlarge.picture(self.screen_id, self.snapshots, from, to) {
+            Draw::Sharp(s) => s,
+            draw => {
+                match draw {
+                    // Un peu plus tard que la règle : elle est alors sûre d'elle.
+                    Draw::Wait(s) => self.settles = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(s + 0.002)),
+                    _ => {
+                        if let Some(u) = &mut self.upscaler {
+                            u.rest();
+                        }
+                    }
+                }
+                return false;
+            }
+        };
+        if self.upscaler.is_none() {
+            match Upscaler::new(&self.device) {
+                Ok(u) => self.upscaler = Some(u),
+                Err(e) => {
+                    enlarge.unavailable(&e.to_string());
+                    return false;
+                }
+            }
+        }
+        let (Some(up), Some(planes)) = (&mut self.upscaler, self.planes.as_ref()) else { return false };
+        for ms in up.timer.answers(&self.ctx) {
+            enlarge.drawn(ms);
+        }
+        if up.timer.is_silent() {
+            enlarge.unavailable("la carte ne dit pas combien de temps elle dessine");
+            return false;
+        }
+        let format = if self.hdr_chain { DXGI_FORMAT_R10G10B10A2_UNORM } else { DXGI_FORMAT_B8G8R8A8_UNORM };
+        let target = match up.begin(from, to, format) {
+            Ok(t) => t,
+            Err(e) => {
+                enlarge.unavailable(&e.to_string());
+                return false;
+            }
+        };
+        up.timer.start(&self.ctx);
+        unsafe {
+            self.ctx.OMSetRenderTargets(Some(&[Some(target)]), None);
+            self.ctx.RSSetViewports(Some(&[viewport_at(0.0, 0.0, from.0 as f32, from.1 as f32)]));
+        }
+        bind_image(&self.ctx, &self.vs, &self.ps, &self.sampler, &self.cbuf, planes);
+        unsafe { self.ctx.Draw(3, 0) };
+        up.finish(&self.ctx, rtv, (at.TopLeftX, at.TopLeftY), sharpness);
+        up.timer.stop(&self.ctx);
+        // L'état que laisse l'image, pour ce qui se pose dessus.
+        unsafe {
+            self.ctx.PSSetShader(&self.ps, None);
+            self.ctx.PSSetConstantBuffers(0, Some(&[Some(self.cbuf.clone())]));
+        }
+        true
+    }
+
     /// Relie le tracé de l'image de cet écran : topologie, shaders, textures
     /// (tableau fixe, sans allocation), échantillonneur, constantes, sans
     /// mélange. Sous le verrou du contexte.
     unsafe fn bind_image(&self, planes: &Planes) {
-        unsafe {
-            self.ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-            self.ctx.VSSetShader(&self.vs, None);
-            self.ctx.PSSetShader(&self.ps, None);
-            let mut views: [Option<ID3D11ShaderResourceView>; 3] = [None, None, None];
-            for (slot, v) in views.iter_mut().zip(planes.views.iter()) {
-                *slot = Some(v.clone());
-            }
-            self.ctx.PSSetShaderResources(0, Some(&views[..planes.views.len().min(3)]));
-            self.ctx.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
-            self.ctx.PSSetConstantBuffers(0, Some(&[Some(self.cbuf.clone())]));
-            self.ctx.OMSetBlendState(None, None, 0xFFFF_FFFF);
-        }
+        bind_image(&self.ctx, &self.vs, &self.ps, &self.sampler, &self.cbuf, planes);
     }
 
     /// Présente l'image tracée par `encode` (hors du verrou du contexte).
@@ -1014,9 +1104,10 @@ impl Renderer {
     }
 
     /// Suit ce que l'app trace dans cette image.
-    pub fn follow(&mut self, overlay: Arc<Slot>) {
+    pub fn follow(&mut self, overlay: Arc<Slot>, link: Arc<Link>) {
         self.overlay = overlay;
         self.overlay_turn = u64::MAX;
+        self.link = Some(link);
     }
 
     /// Les surfaces de l'app, posées sur l'image déjà tracée : le verre, puis les témoins. Sans surface, rien
@@ -1239,7 +1330,23 @@ impl Renderer {
     }
 }
 
-fn viewport_at(x: f32, y: f32, width: f32, height: f32) -> D3D11_VIEWPORT {
+fn bind_image(ctx: &ID3D11DeviceContext, vs: &ID3D11VertexShader, ps: &ID3D11PixelShader, sampler: &ID3D11SamplerState, cbuf: &ID3D11Buffer, planes: &Planes) {
+    unsafe {
+        ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        ctx.VSSetShader(vs, None);
+        ctx.PSSetShader(ps, None);
+        let mut views: [Option<ID3D11ShaderResourceView>; 3] = [None, None, None];
+        for (slot, v) in views.iter_mut().zip(planes.views.iter()) {
+            *slot = Some(v.clone());
+        }
+        ctx.PSSetShaderResources(0, Some(&views[..planes.views.len().min(3)]));
+        ctx.PSSetSamplers(0, Some(&[Some(sampler.clone())]));
+        ctx.PSSetConstantBuffers(0, Some(&[Some(cbuf.clone())]));
+        ctx.OMSetBlendState(None, None, 0xFFFF_FFFF);
+    }
+}
+
+pub(crate) fn viewport_at(x: f32, y: f32, width: f32, height: f32) -> D3D11_VIEWPORT {
     D3D11_VIEWPORT { TopLeftX: x, TopLeftY: y, Width: width, Height: height, MinDepth: 0.0, MaxDepth: 1.0 }
 }
 

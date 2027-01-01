@@ -298,6 +298,7 @@ cargo install cargo-c --version 0.10.15 --locked
 # The binary and the package (on Linux x86_64 and on an Apple Silicon Mac, the webOS toolchain is downloaded when missing):
 apps/webos/scripts/build.sh                  # → apps/webos/dist/fr.leslignesclaires.kybernow_<version>_arm.ipk
 apps/webos/scripts/build.sh --check          # cargo check only
+apps/webos/scripts/build.sh --essai          # “KyberNow Link essai” (trial), next to the real app, separate settings
 apps/webos/scripts/build.sh --no-package     # binary only (--debug: no optimisation)
 
 # The screens on the computer, without a TV:

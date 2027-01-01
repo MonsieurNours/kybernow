@@ -35,6 +35,7 @@ mod agent_backend;
 mod agent_pipe;
 #[cfg(windows)]
 pub mod cursor;
+pub mod extra;
 pub mod hdr;
 pub mod icc;
 #[cfg(target_os = "macos")]
@@ -46,6 +47,10 @@ pub fn mac_agent_path() -> Option<std::path::PathBuf> {
 }
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(windows)]
+pub mod beside;
+#[cfg_attr(not(windows), allow(dead_code))]
+pub mod places;
 #[cfg(windows)]
 pub mod pointer;
 #[cfg(windows)]
@@ -1087,6 +1092,17 @@ trait Backend: Send + Sync {
     fn known_sizes(&self, _built: Mode) -> Vec<(u32, u32)> {
         Vec::new()
     }
+    /// L'écran en plus (docs/ecran-en-plus.md) : ce que ce système permet.
+    fn extends(&self) -> extra::Extends {
+        extra::Extends::No
+    }
+    /// Un écran de plus à côté des autres, qui ne changent pas.
+    fn extend(&self, _: &extra::Ask) -> Result<extra::Extra> {
+        bail!("pas d'écran en plus sur ce système")
+    }
+    fn retract(&self) -> Result<()> {
+        Ok(())
+    }
     /// Les écrans actifs de l'ordinateur (partage depuis le PC).
     fn displays(&self) -> Result<Vec<PhysicalDisplay>>;
     /// Passe chaque écran virtuel au HDR voulu et attend que Windows le
@@ -1105,6 +1121,8 @@ pub struct Manager {
     backend: Box<dyn Backend>,
     data_dir: PathBuf,
     session: Mutex<Option<Session>>,
+    /// L'écran en plus (`extra.rs`), à part de la session.
+    extra: Mutex<Option<extra::Extra>>,
     /// Sérialise les opérations longues (création, isolement, restauration).
     ops: Mutex<()>,
     /// Début, puis fin du dernier changement de taille.
@@ -1181,6 +1199,7 @@ impl Manager {
             backend,
             data_dir,
             session: Mutex::new(None),
+            extra: Mutex::new(None),
             ops: Mutex::new(()),
             last_resize: Mutex::new(None),
             last_error: Mutex::new(None),
@@ -2037,6 +2056,9 @@ impl Manager {
         // (Une taille de pointeur restée d'une session interrompue est rendue
         // au repos, par `retry_pointer`, sans retarder celle-ci.)
         self.stop_locked("remplacée par une nouvelle session");
+        if self.backend.extends() == extra::Extends::Alone {
+            self.retract_locked("une session prend les écrans");
+        }
         self.backend.reserve(follow.filter(|_| layout.len() == 1));
 
         // Identifiants fixes : Windows retrouve la disposition de session
@@ -2754,7 +2776,7 @@ impl Manager {
                 let settings = self.settings.lock().unwrap().clone();
                 // Partage depuis le PC : l'image est celle d'un écran de
                 // l'utilisateur, qui continue de s'en servir.
-                if settings.trigger == Trigger::All && encoding && !self.sharing.load(Ordering::SeqCst) {
+                if settings.trigger == Trigger::All && encoding && self.extra().is_none() && !self.sharing.load(Ordering::SeqCst) {
                     // Une opération en cours (l'écran d'une app en train d'être
                     // créé) a la priorité : on ne lui passe pas devant.
                     let Ok(_op) = self.ops.try_lock() else { continue };
@@ -2772,6 +2794,7 @@ impl Manager {
     /// sans attendre le prochain démarrage.
     pub fn shutdown(&self) {
         self.stop("arrêt de la console");
+        self.retract("arrêt de la console");
     }
 }
 
@@ -2938,6 +2961,12 @@ struct SimScreen {
     user_assoc: Vec<String>,
     user_fails: bool,
     user_restore_fails: bool,
+    /// L'écran en plus : celui en place, combien de fois retiré, refus, et
+    /// un système qui n'en veut pas pendant une session.
+    added: Option<extra::Ask>,
+    retracted: u32,
+    extend_fails: bool,
+    extend_alone: bool,
     /// L'écran suit la fenêtre de l'app.
     follow: Option<Follow>,
     /// Station Mac agitée : les écrans s'éteignent après l'ouverture, un par
@@ -2992,6 +3021,22 @@ fn sim_gdi_name(slot: u32) -> String {
 impl Backend for Simulated {
     fn simulated(&self) -> bool {
         true
+    }
+    fn extends(&self) -> extra::Extends {
+        if self.screen.lock().unwrap().extend_alone { extra::Extends::Alone } else { extra::Extends::Always }
+    }
+    fn extend(&self, ask: &extra::Ask) -> Result<extra::Extra> {
+        let mut screen = self.screen.lock().unwrap();
+        if screen.extend_fails {
+            bail!("écran en plus refusé (simulation)");
+        }
+        screen.added = Some(ask.clone());
+        Ok(extra::Extra { gdi_name: "\\\\.\\DISPLAY20".into(), mode: ask.mode })
+    }
+    fn retract(&self) -> Result<()> {
+        let mut screen = self.screen.lock().unwrap();
+        screen.retracted += u32::from(screen.added.take().is_some());
+        Ok(())
     }
     fn driver(&self) -> Result<Value> {
         Ok(json!({ "version": "simulation", "watchdog_seconds": 3 }))
@@ -3312,6 +3357,7 @@ mod windows {
         watch: watch::Watch,
         /// Captures WGC en cours (voir `WgcRun`).
         wgc: Mutex<Option<WgcRun>>,
+        extra: Mutex<Option<beside::Run>>,
     }
 
     /// Captures WGC d'une session : le repère lu par txproto, et le fichier
@@ -3404,7 +3450,8 @@ mod windows {
 
     impl WinBackend {
         pub fn new(data_dir: PathBuf) -> Self {
-            Self { watch: watch::Watch::new(&data_dir), data_dir, device: Mutex::new(None), wgc: Mutex::new(None) }
+            let _ = beside::forget(&data_dir);
+            Self { watch: watch::Watch::new(&data_dir), data_dir, device: Mutex::new(None), wgc: Mutex::new(None), extra: Mutex::new(None) }
         }
 
         fn with_device<T>(&self, f: impl FnOnce(&sudovda::Device) -> Result<T>) -> Result<T> {
@@ -3635,6 +3682,21 @@ mod windows {
         fn observe(&self) -> Option<Observed> {
             self.watch.observe(&self.data_dir)
         }
+        /// Pas pendant une session : les écrans créés après le premier ont deux
+        /// défauts connus (docs/multi-ecrans.md).
+        fn extends(&self) -> extra::Extends {
+            extra::Extends::Alone
+        }
+        fn extend(&self, ask: &extra::Ask) -> Result<extra::Extra> {
+            self.retract()?;
+            let (run, made) = beside::Run::start(&self.data_dir, ask)?;
+            *self.extra.lock().unwrap() = Some(run);
+            Ok(made)
+        }
+        fn retract(&self) -> Result<()> {
+            let run = self.extra.lock().unwrap().take();
+            run.map_or(Ok(()), beside::Run::leave)
+        }
         fn known_sizes(&self, built: Mode) -> Vec<(u32, u32)> {
             super::sudovda_sizes(built)
         }
@@ -3754,6 +3816,41 @@ mod tests {
     fn rested(m: &Manager) -> &Manager {
         *m.last_resize.lock().unwrap() = None;
         m
+    }
+
+    fn ask(left: bool) -> extra::Ask {
+        extra::Ask::new(Mode { width: 2752, height: 2064, refresh: 120 }, left, "iPad", "ipad")
+    }
+
+    #[test]
+    fn l_ecran_en_plus_vit_a_part_de_la_session() {
+        let (m, sim, _) = simulated(VdSettings::default());
+        assert!(m.can_extend() && m.extra().is_none());
+        let extra = m.extend(&ask(true)).unwrap();
+        assert_eq!((m.extra(), extra.mode.refresh), (Some(extra.clone()), 120));
+        // Une session commence puis finit : il reste.
+        m.start(Origin::App, Mode { width: 1920, height: 1080, refresh: 60 }, None, Some("mac".into()), None, None).unwrap();
+        m.stop("fin");
+        assert_eq!(sim.screen.lock().unwrap().added.as_ref().map(|a| a.left), Some(true));
+        // Un autre le remplace, puis plus rien.
+        m.extend(&ask(false)).unwrap();
+        m.retract("fin");
+        m.retract("encore");
+        assert_eq!((m.extra(), sim.screen.lock().unwrap().retracted), (None, 2));
+    }
+
+    #[test]
+    fn la_ou_la_session_prend_les_ecrans_l_ecran_en_plus_s_en_va() {
+        let (m, sim, _) = simulated(VdSettings::default());
+        sim.screen.lock().unwrap().extend_alone = true;
+        m.extend(&ask(false)).unwrap();
+        m.start(Origin::App, Mode { width: 1920, height: 1080, refresh: 60 }, None, Some("mac".into()), None, None).unwrap();
+        assert!(m.extra().is_none() && !m.can_extend() && m.extends());
+        assert!(m.extend(&ask(false)).is_err());
+        m.stop("fin");
+        assert!(m.can_extend());
+        sim.screen.lock().unwrap().extend_fails = true;
+        assert!(m.extend(&ask(false)).is_err() && m.extra().is_none());
     }
 
     #[test]

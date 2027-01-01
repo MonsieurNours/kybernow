@@ -9,7 +9,6 @@ import Combine
 import ServiceManagement
 #endif
 import AVFoundation
-import GameController
 import KyberKit
 import SwiftUI
 
@@ -606,7 +605,6 @@ struct AppSettings: View {
     @State private var microphones: [MicDevice] = []
     @State private var microphone = MicrophonePrefs.device
     @State private var echo = MicrophonePrefs.voiceProcessing
-    @State private var pads = 0
     @State private var calibrated = 0
     @State private var journal = false
     @State private var sheet: ShortcutSheet?
@@ -628,10 +626,8 @@ struct AppSettings: View {
         .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
         .overlay { if let sheet { ShortcutsOverlay(sheet: sheet, close: closeShortcuts) } }
         .overlay(alignment: .bottom) { if let t = app.toast { KNNotice(text: t, warning: app.toastWarning).padding(.bottom, 28).transition(.opacity) } }
-        .onAppear { login.refresh(); microphones = MicrophoneDevices.list() }
+        .onAppear { login.refresh(); microphones = MicrophoneDevices.list(); app.near.center.loadAgreements() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login.refresh(); microphones = MicrophoneDevices.list() }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in pads += 1 }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in pads += 1 }
         .onReceive(NotificationCenter.default.publisher(for: HDRCalibrationWindow.changed)) { _ in calibrated += 1 }
     }
 
@@ -659,12 +655,12 @@ struct AppSettings: View {
         d.microphones = [MicText.systemDefault] + microphones.map(\.name)
         d.microphone = microphone.flatMap { id in microphones.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
         d.echo = echo
-        d.pad = GCController.controllers().first { $0.extendedGamepad != nil }.map { $0.vendorName ?? Ecran.session("common.controller") }
         d.reminder = reminder
         d.keysLead = rg("app.avecT")
         d.keys = (0..<10).map { (rg("app.touches.\($0).0"), rg("app.touches.\($0).1")) }.map { $0.0 == "O" ? ("O", Ecran.session("shortcuts.displaysAndOtherComputers")) : $0 } + [("B", Ecran.session("common.openTheSessionBar"))]
         d.psn = playstation.accounts.map { a in .init(id: a.id.uuidString, name: a.name ?? String(localized: "Compte PlayStation"), detail: "", paired: true) }
         d.consoles = playstation.consoles.map { c in .init(id: c.id.uuidString, name: c.name, detail: c.model, paired: playstation.paired.contains(c.id)) }
+        d.accepted = app.near.center.lines
         d.version = info?["CFBundleShortVersionString"] as? String ?? "–"
         let v = ProcessInfo.processInfo.operatingSystemVersion
         d.system = "macOS \(v.majorVersion)" + (v.minorVersion > 0 ? ".\(v.minorVersion)" : "")
@@ -728,6 +724,7 @@ struct AppSettings: View {
         case let .pair(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { playstation.pairing = PairTarget(console: c, live: playstation.live(c)) }
         case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.openSettings(c) }
         case .send: app.addConsole()
+        case let .dropAccepted(id): app.near.center.drop(id)
         case .loginSettings: SMAppService.openSystemSettingsLoginItems()
         }
     }

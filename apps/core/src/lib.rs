@@ -17,6 +17,7 @@ pub mod console;
 pub mod decoder;
 pub mod direct;
 pub mod discovery;
+pub mod enlarge;
 pub mod ffi;
 pub mod focus;
 pub mod follow;

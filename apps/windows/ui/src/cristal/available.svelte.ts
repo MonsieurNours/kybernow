@@ -16,7 +16,7 @@ export const available = $state({
   /** L'écran suit la fenêtre (fonction 8). */
   followsWindow: true,
   /** Agrandissement net (fonction 10). */
-  sharpUpscale: false,
+  sharpUpscale: true,
   /** « Images par seconde » : le cœur suit la définition, sans choix à part. */
   frameRate: false,
   /** Sons de l'interface (docs/sons.md). */

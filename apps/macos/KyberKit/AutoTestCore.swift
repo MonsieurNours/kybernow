@@ -97,6 +97,10 @@ public struct AutoTestChoice: Sendable, Equatable, Identifiable {
     public let value: String
     public let reason: String
     public var id: String { key }
+
+    public init(key: String, title: String, value: String, reason: String) {
+        (self.key, self.title, self.value, self.reason) = (key, title, value, reason)
+    }
 }
 
 /// Le résultat du test (`AutoResult` du cœur), gardé en JSON par l'app pour

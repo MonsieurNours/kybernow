@@ -701,14 +701,14 @@ impl Store {
     pub fn dir() -> PathBuf {
         static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
         DIR.get_or_init(|| {
-            let tmp = PathBuf::from("/tmp/kybernow");
+            let tmp = PathBuf::from(crate::FOLDERS[2]);
             let mut candidates = Vec::new();
             if let Some(home) = std::env::var_os("HOME") {
-                candidates.push(PathBuf::from(home).join("conf"));
+                candidates.push(PathBuf::from(home).join(crate::FOLDERS[0]));
             }
             // Le mode développeur seulement : la version du store n'y a pas accès.
             if !cfg!(feature = "store") {
-                candidates.push(PathBuf::from("/media/developer/temp/kybernow"));
+                candidates.push(PathBuf::from(crate::FOLDERS[1]));
             }
             candidates.push(tmp.clone());
             let d = candidates.into_iter().find(|d| writable(d)).unwrap_or_else(|| tmp.clone());

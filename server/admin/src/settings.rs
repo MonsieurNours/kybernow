@@ -46,6 +46,9 @@ pub struct Settings {
     /// « Sessions inactives » (docs/sessions-inactives.md).
     #[serde(default)]
     pub idle: crate::idle::IdleSettings,
+    /// « Appareils comme écrans » (docs/ecran-en-plus.md).
+    #[serde(default)]
+    pub near: crate::near_api::NearSettings,
     /// Réveil entre ordinateurs (docs/reveil.md).
     #[serde(default)]
     pub wake: crate::wake_others::WakeSettings,

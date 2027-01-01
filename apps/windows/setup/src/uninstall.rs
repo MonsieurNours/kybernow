@@ -27,17 +27,20 @@ pub fn run_uninstall(erase_data: bool) {
     }
     // Restes d'une mise à jour interrompue, à côté du dossier de l'app.
     if let Some(parent) = dir.parent() {
-        for leftover in ["KyberNow.new", "KyberNow.old"] {
-            let _ = std::fs::remove_dir_all(parent.join(leftover));
+        for leftover in ["new", "old"] {
+            let _ = std::fs::remove_dir_all(parent.join(format!("{}.{leftover}", sys::PRODUCT)));
         }
     }
     sys::reg_delete(sys::UNINSTALL_KEY);
-    sys::reg_delete(r"Software\Classes\kybernow");
-    sys::reg_delete(r"Software\Classes\AppUserModelId\LesLignesClaires.KyberNow");
+    // Les liens restent à l'app installée : l'app d'essai ne les prend pas.
+    if !crate::space::TRIAL {
+        sys::reg_delete(r"Software\Classes\kybernow");
+    }
+    sys::reg_delete(sys::AUMID_KEY);
     // « Ouvrir à l'ouverture de session » (apps/windows/src/login.rs) : celle
     // de KyberNow Station s'appelle `KyberNow` et reste.
-    sys::reg_delete_value(r"Software\Microsoft\Windows\CurrentVersion\Run", "KyberNow Link");
-    sys::reg_delete_value(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", "KyberNow Link");
+    sys::reg_delete_value(r"Software\Microsoft\Windows\CurrentVersion\Run", sys::DISPLAY_NAME);
+    sys::reg_delete_value(r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", sys::DISPLAY_NAME);
     if erase_data {
         // Le journal de la désinstallation est dans l'un de ces dossiers.
         sys::close_log();
