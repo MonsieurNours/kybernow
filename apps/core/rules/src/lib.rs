@@ -15,6 +15,7 @@ pub mod format;
 pub mod hdr;
 pub mod keyboard;
 pub mod limits;
+pub mod looks;
 pub mod links;
 pub mod motion;
 pub mod nal;

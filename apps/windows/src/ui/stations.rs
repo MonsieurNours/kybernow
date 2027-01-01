@@ -14,7 +14,8 @@
 use crate::sync::Locked;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use kybernow_core::station_offer::{self, Banner, Context, NOTICE_WAIT_SECS};
+use kybernow_core::console::StationInfo;
+use kybernow_core::station_offer::{self, Away, Banner, Context, Memory, NOTICE_WAIT_SECS};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -140,31 +141,58 @@ pub fn check(app: &AppHandle, c: &Computer) -> bool {
 }
 
 /// « Hors de chez vous » : la version de la Station, et si cet appareil peut l'installer d'ici, lues par le relais une
-/// fois par jour (`station_offer::look_away`), jamais en session.
+/// fois par jour (`station_offer::look_away`), jamais en session. Coupée, une lecture attend 30 s (`FarLooks`).
 pub fn look_away(app: &AppHandle, c: &Computer) {
     let state = app.state::<UiState>();
-    if !state.session_ids().is_empty() || !station_offer::away_due(&c.station_offer, APP_VERSION, now()) || !state.checking.locked().insert(c.id.clone()) {
+    let due = station_offer::away_due(&c.station_offer, APP_VERSION, now());
+    if !state.session_ids().is_empty() || !state.far_looks.locked().now(&c.id, due, false, Instant::now()) || !state.checking.locked().insert(c.id.clone()) {
         return;
     }
     let (app, c) = (app.clone(), c.clone());
     std::thread::spawn(move || {
-        let state = app.state::<UiState>();
-        let found = station_offer::look_away(&super::console_via(&c, true), &c.station_offer, APP_VERSION, now());
-        state.with_store(|s| {
-            if let Some(m) = s.get_mut(&c.id) {
-                m.station_offer = found.memory;
-                s.save();
-            }
-        });
-        if let Some(station) = found.station {
-            if let Some(l) = state.live.locked().get_mut(&c.id).filter(|l| l.away) {
-                let restart = l.far.as_ref().is_some_and(|f| f.restart);
-                l.far = Some(super::Far { station: Some(station), restart, update: found.can_update });
-            }
+        if look(&app, &c, &c.station_offer).station.is_some() {
             emit_computers(&app);
         }
-        state.checking.locked().remove(&c.id);
+        app.state::<UiState>().checking.locked().remove(&c.id);
     });
+}
+
+/// La Station qui redémarre ou s'installe, suivie par le relais (sur le fil du suivi) : ce qu'elle dit maintenant, ou
+/// `Err` quand elle refuse de répondre à cet appareil. `Ok(None)` : pas le moment, ou une coupure.
+pub fn follow_away(app: &AppHandle, c: &Computer) -> Result<Option<StationInfo>, ()> {
+    let state = app.state::<UiState>();
+    if !state.far_looks.locked().now(&c.id, false, true, Instant::now()) || !state.checking.locked().insert(c.id.clone()) {
+        return Ok(None);
+    }
+    // Un refus d'avant ne compte plus : la Station vient d'accepter.
+    let found = look(app, c, &Memory { away_at: 0, away_not_before: 0, ..c.station_offer.clone() });
+    state.checking.locked().remove(&c.id);
+    if !found.missed && found.memory.away_not_before > now() { Err(()) } else { Ok(found.station) }
+}
+
+/// Une lecture par le relais, et ce qu'on en garde. Une coupure n'apprend rien.
+fn look(app: &AppHandle, c: &Computer, memory: &Memory) -> Away {
+    let state = app.state::<UiState>();
+    let found = station_offer::look_away(&super::console_via(c, true), memory, APP_VERSION, now());
+    state.far_looks.locked().answered(&c.id, found.missed, Instant::now());
+    if found.missed {
+        return found;
+    }
+    state.with_store(|s| {
+        if let Some(m) = s.get_mut(&c.id) {
+            // « Plus tard » a pu être choisi pendant la lecture.
+            let (version, at) = (m.station_offer.snoozed_version.take(), m.station_offer.snoozed_at);
+            m.station_offer = Memory { snoozed_version: version, snoozed_at: at, ..found.memory.clone() };
+            s.save();
+        }
+    });
+    if let Some(station) = &found.station
+        && let Some(l) = state.live.locked().get_mut(&c.id).filter(|l| l.away)
+    {
+        let restart = l.far.as_ref().is_some_and(|f| f.restart);
+        l.far = Some(super::Far { station: Some(station.clone()), restart, update: found.can_update });
+    }
+    found
 }
 
 /// Une Station de l'avis après une mise à jour de l'app.
