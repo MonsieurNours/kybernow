@@ -32,8 +32,9 @@ extension View {
 /// À la télé : la commande d'une surface qui a le focus.
 /// Une commande perd le focus avant ou après que la suivante le prenne : on ne conclut qu'ensuite.
 @MainActor final class KNFocusSpy {
-    /// Ce qui a le focus.
-    private(set) var holder: UUID?
+    private var holder: UUID?
+    /// Le focus est sur la dernière rangée, depuis quand.
+    var bottom: Date?
     private(set) var inside = false
     /// Ce qui avait le focus a disparu sous lui : personne n'a voulu partir.
     private(set) var lost = false

@@ -284,8 +284,13 @@ private struct TVSessionMenu: View {
             .focusSection()
             .environment(\.knFocusSpy, spy)
             .environment(\.knWanted, wanted)
-            .environment(\.panelBelow) { if let home, inside { focus = home.focusID } }
             .onExitCommand(perform: leavePanel)
+            // L'appui qui vient d'amener sur la dernière rangée n'en fait pas sortir.
+            .onMoveCommand { way in
+                guard way == .down, let at = spy.bottom, Date().timeIntervalSince(at) > 0.25 else { return }
+                // Demandé pendant l'appui, tvOS l'oublie : juste après, si l'appui n'a mené nulle part.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { if inside, spy.bottom == at, let home { focus = home.focusID } }
+            }
             .disabled(session.panel == nil || session.sheet != nil)
         }
     }
