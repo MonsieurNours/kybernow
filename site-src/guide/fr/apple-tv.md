@@ -42,6 +42,10 @@ Choisissez ensuite un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter�
 
 <!-- capture : tv.accueil | L'accueil sur la télé, avec « Se connecter » déjà choisi. -->
 
+## Vos jeux et vos apps
+
+Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. <kbd>OK</kbd> ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. <kbd>OK</kbd> maintenu met un titre en favori. La Station doit être à jour.
+
 ## Sur l'accueil de l'Apple TV
 
 Placez KyberNow dans la rangée du haut de l'accueil de l'Apple TV. La rangée « Reprendre sur un ordinateur » montre alors chaque ordinateur avec sa dernière image : un clic ouvre directement la session.

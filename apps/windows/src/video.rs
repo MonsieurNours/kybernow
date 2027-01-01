@@ -791,7 +791,11 @@ fn shown(shared: &Shared, hwnd: isize, arrivals: &VecDeque<(u64, i64)>, pts: u64
     if shared.is_primary() {
         let at = now_micros();
         let received = arrivals.iter().rev().find(|(p, _)| *p == pts).map_or(decoded, |(_, r)| *r);
-        if let Some(l) = shared.link.latency.get() {
+        // À la session, pas seulement aux mesures : elle sait alors qu'une image est là (relances sans image, avis
+        // d'inactivité, « Comme la fenêtre »).
+        if let Some(s) = shared.link.session.get().and_then(Weak::upgrade) {
+            s.frame_displayed(pts, received, decoded, at);
+        } else if let Some(l) = shared.link.latency.get() {
             l.frame_displayed(pts, received, decoded, at);
         }
         shared.link.push_local((decoded - received) as f64 / 1000.0, (at - decoded) as f64 / 1000.0);

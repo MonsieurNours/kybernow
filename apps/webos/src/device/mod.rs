@@ -27,10 +27,12 @@ mod ndl;
 mod pads;
 mod playstation;
 pub mod sdl;
+mod sounds;
 mod session;
 mod system;
 mod titles;
 
+use kybernow_ui::sons::Around;
 use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
@@ -350,7 +352,17 @@ pub fn run(args: &[String]) {
     let mut last_slow_draw = Instant::now();
     let mut last_offers = Instant::now() - Duration::from_secs(60);
 
+    let mut interface = sounds::start();
+
     while !quit {
+        let mut said = front.sounds();
+        if std::mem::take(&mut app.clap) { said.push("clap") }
+        // Rien ne dit qu'un téléviseur accepte deux sorties : dès la connexion, la sienne est à la session.
+        // À la fin, elle revient quand la session l'a vraiment rendue.
+        let phase = app.session.as_ref().map(|s| &s.phase);
+        let taken = media::sounding() || phase.is_some_and(|p| !matches!(p, Phase::Ending | Phase::Ended { .. }));
+        interface.around(Around { on: app.store.app.sounds, session: matches!(phase, Some(Phase::Streaming | Phase::Reconnecting { .. })), microphone: false, taken });
+        said.into_iter().for_each(|s| interface.say(s));
         // Animations : l'arrivée en session, les capsules, les vibrations d'essai. La session d'un ordinateur a ses commandes de
         // la 0.90 : elles disent elles-mêmes quand il leur faut une autre image, et rien ne se relit tant que rien ne change.
         let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());
@@ -1154,11 +1166,11 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             app.found = list;
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
-            // Ajout par code en cours : le code va aussi aux Stations apparues depuis.
+            // Ajout par code en cours : l'ordinateur choisi vient de reparaître.
             if app.screen == Screen::Add
                 && app.add.step == AddStep::Code
                 && !app.add.code.is_empty()
-                && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address))
+                && !app.to_ask().is_empty()
             {
                 actions.push(Action::StartPairing);
             }
@@ -1168,16 +1180,13 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
         }
         Event::PairAccepted(host) => {
-            for c in pairing.drain(..) {
-                c.store(true, Ordering::Relaxed);
+            // Un autre ordinateur a été demandé depuis : sa demande continue.
+            if !app.asks_another(&host) {
+                for c in pairing.drain(..) {
+                    c.store(true, Ordering::Relaxed);
+                }
             }
-            let id = app.store.put_known(host);
-            // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
-            app.after_pairing(&id);
-            app.store.selected = Some(id.clone());
-            app.store.save();
-            app.add.step = crate::app::AddStep::Added(id);
-            app.go(Screen::Add);
+            app.pair_accepted(host);
         }
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Status(st) => {
@@ -1692,11 +1701,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             }
         }
         Action::StartPairing => {
-            // Le code va aux Stations trouvées à qui il n'a pas encore été présenté.
+            // Le code ne va qu'à l'ordinateur choisi, une fois.
             let targets: Vec<jobs::Target> = app
-                .new_found()
+                .to_ask()
                 .iter()
-                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address) && app.add.only.as_ref().is_none_or(|a| *a == f.address))
                 .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
                 .collect();
             if targets.is_empty() {

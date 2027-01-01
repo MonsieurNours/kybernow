@@ -444,9 +444,10 @@ fn told(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
         flow.reminder = Some(*w);
         flow.arrives = Some(now + 1000.0);
     }
-    if flow.arrives.is_some_and(|t| t <= now) {
+    if flow.arrives.is_some_and(|t| t <= now) && ui.board.as_ref().is_some_and(|b| b.view.toast.is_none()) {
+        // Un autre avis se lit : celui-ci attend son tour. Jamais les deux.
         flow.arrives = None;
-        if let Some(b) = ui.board.as_mut().filter(|b| b.view.toast.is_none()) { b.arrival() }
+        if let Some(b) = ui.board.as_mut() { b.arrival(s.reminder.as_ref().filter(|_| !s.first_steps).map(|r| r.0.text.clone())) }
     }
     let Some(b) = &mut ui.board else { return };
     let reply = |text: &str, value: &str| Reply { text: text.into(), act: "app", value: value.into(), main: true };
@@ -1319,6 +1320,9 @@ mod tests {
         t.app.recording_reply(id, Ok(Some(crate::app::tests::recording_sample(true, true, false, 5))));
         t.run(50.0);
         assert_eq!(board(&t).session.recording, Some(5));
+        assert!(std::mem::take(&mut t.app.clap), "il a vraiment commencé");
+        t.app.recording_reply(id, Ok(Some(crate::app::tests::recording_sample(true, true, false, 6))));
+        assert!(!t.app.clap, "une seule fois");
         assert!(matches!(&send(&mut t, Command::Record(false))[..], [Action::Recording(_, false)]));
     }
 

@@ -8,6 +8,7 @@
   import { BlockThumb } from '$cristal/thumb'
   import { tx } from '$cristal/texts'
   import { invoke, type Friend, type LendSheetKind, type LendWaitOutcome, type LoanReady } from '../lib/api'
+  import { sounds } from '../lib/sounds'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
   import Compare from './Compare.svelte'
@@ -91,14 +92,17 @@
         if (wait !== id) return
         if (r.kind === 'waiting') continue
         wait = null
-        if (r.kind === 'ready') onready(r)
-        else onclose()
+        if (r.kind === 'ready') {
+          void sounds.play('key')
+          onready(r)
+        } else onclose()
         return
       }
     } catch (x) {
       if (wait === id) {
         wait = null
         error = String(x)
+        void sounds.play('snag')
       }
     } finally {
       clearInterval(timer)

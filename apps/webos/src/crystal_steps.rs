@@ -247,10 +247,11 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
         }
         // Un nouveau code, pour le même ordinateur.
         (Screen::Add, "va", "a2") => {
-            let (only, name) = (app.add.only.clone(), app.add.name.clone());
+            let (only, verified, name) = (app.add.only.clone(), app.add.verified.clone(), app.add.name.clone());
             app.start_add();
-            (app.add.only, app.add.name) = (only, name);
-            vec![Action::StopPairing, Action::StartPairing]
+            (app.add.only, app.add.verified, app.add.name) = (only, verified.clone(), name);
+            // Ajouté par son adresse : à elle seule, avec l'empreinte déjà comparée.
+            vec![Action::StopPairing, verified.map_or(Action::StartPairing, |(address, port, fingerprint)| Action::PairAddress { address, port, fingerprint })]
         }
         (Screen::Add, "va", "a7") => {
             app.add.differs = true;

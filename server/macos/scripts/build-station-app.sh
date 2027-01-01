@@ -236,6 +236,9 @@ localized "$APP" "KyberNow Station" "KyberNow Station" \
     "\"NSMicrophoneUsageDescription\" = \"KyberNow Station lit le son de la session sur la sortie KyberNow pour l'envoyer à vos appareils. Aucun vrai micro n'est écouté.\";
 " "\"NSMicrophoneUsageDescription\" = \"KyberNow Station reads the session's sound on the KyberNow output to send it to your devices. No real microphone is listened to.\";
 "
+# Le nom du compte de ce poste, dans les messages du code compilé. Ni les aides, ni l'extension de la
+# caméra : déjà signées avec leur profil, elles sont vérifiées telles quelles, plus bas.
+"$ROOT/scripts/chemins-neutres.py" "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 # Signature de l'intérieur vers l'extérieur : bibliothèques, sortie son,
 # exécutables, puis le paquet. Le droit audio-input (lire une entrée son) pour
 # ceux qui en lisent une seulement (STMAC-04) : kyavserver (le son de la
@@ -252,6 +255,7 @@ done
 [ -n "$CAMERA_EXT" ] && sign -i "$BUNDLE_ID.kybernow-camera" "$APP/Contents/MacOS/kybernow-camera"
 sign --entitlements "$APP_ENTITLEMENTS" "$APP"
 codesign --verify --deep --strict "$APP"
+"$ROOT/scripts/dependances-mac.sh" "$APP"
 if [ "$NOTARIZE" = 1 ]; then
     step "Notarisation de l'app (Apple, quelques minutes)"
     ditto -c -k --keepParent "$APP" "$WORK/notarisation-app.zip"
@@ -272,6 +276,7 @@ window_app() {
     rm -rf "$path"
     mkdir -p "$path/Contents/MacOS" "$path/Contents/Resources"
     cp "$UI" "$path/Contents/MacOS/kybernow-ui"
+    "$ROOT/scripts/chemins-neutres.py" "$path/Contents/MacOS"
     cp "$ICNS" "$path/Contents/Resources/AppIcon.icns"
     info_plist kybernow-ui "$id" "$en" "    <key>LSHasLocalizedDisplayName</key><true/>
 $extra" > "$path/Contents/Info.plist"

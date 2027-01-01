@@ -36,6 +36,8 @@ pub struct Crystal {
     /// La connexion est demandée ; la session n'existe pas encore.
     asked: bool,
     toast: Option<Instant>,
+    /// Les sons à jouer (docs/sons.md) : la boucle de l'app les prend.
+    pub sounds: Vec<&'static str>,
     /// Le réveil vient d'être demandé : l'app met un instant à le savoir.
     woke: f64,
     /// Les images déjà données, par ordinateur : où elles étaient en mémoire.
@@ -366,7 +368,7 @@ pub fn stage(s: &SessionUi) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(Place::Tv, size, World::default()), session: false, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, ps: Default::default(), lend: Default::default(), read: 0.0, live: Default::default(), settings: Default::default(), pads: Default::default() };
+        let mut c = Crystal { ui: Ui::new(Place::Tv, size, World::default()), session: false, told: None, asked: false, toast: None, sounds: Vec::new(), woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, ps: Default::default(), lend: Default::default(), read: 0.0, live: Default::default(), settings: Default::default(), pads: Default::default() };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
@@ -569,6 +571,7 @@ impl Crystal {
                 return Vec::new();
             }
         };
+        self.ui.remote = true;
         self.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, win, now);
         Vec::new()
     }
@@ -582,6 +585,10 @@ impl Crystal {
     pub fn orders(&mut self, app: &mut App) -> Vec<Action> {
         let mut acts = Vec::new();
         for o in std::mem::take(&mut self.ui.orders) {
+            if let Order::Sound(s) = o {
+                self.sounds.push(s);
+                continue;
+            }
             // Se reconnecter pendant que la session d'avant finit : la demande part dès qu'elle est finie.
             if matches!(o, Order::Connect { .. }) && app.session.as_ref().is_some_and(|s| matches!(s.phase, Phase::Ending)) {
                 self.asked = true;
@@ -684,6 +691,7 @@ fn select(app: &mut App, id: &str) {
 
 fn obey(app: &mut App, o: Order) -> Vec<Action> {
     match o {
+        Order::Leave => app.back(),
         // Un boîtier n'est pas une télé ; le reste a déjà eu ses ordres (`crystal_session`, `crystal_settings`, `crystal_pads`,
         // `crystal_ps`, `crystal_lend`).
         Order::Case { .. } | Order::Console(_) | Order::Lend(_) | Order::Session(_) | Order::Settings(_) | Order::Keys { .. } | Order::Pads(_) => Vec::new(),
@@ -806,6 +814,8 @@ fn step(app: &mut App, act: &str) -> Vec<Action> {
     let host = app.session.as_ref().map(|s| s.host.clone());
     let close = |app: &mut App| if app.session.is_some() { app.session_back() } else { Vec::new() };
     match act {
+        // L'accueil sans ordinateur est une page du parcours : Retour n'a rien à y remonter.
+        "retour" if app.session.is_none() && app.screen == Screen::Home => obey(app, Order::Leave),
         "accueil" => close(app),
         "relier" => {
             let mut acts = close(app);
@@ -984,15 +994,77 @@ pub(crate) mod tests {
         assert_eq!(t.app.screen, Screen::Add);
     }
 
+    /// Sans ordinateur, Retour et « Quitter » quittent aussi.
+    #[test]
+    fn sans_ordinateur_retour_quitte() {
+        let mut t = Test::new();
+        t.app.store.hosts.clear();
+        for near in [false, true] {
+            if near { t.app.found = vec![crate::app::Found { name: "PC".into(), address: "192.0.2.41".into(), port: 9443, fingerprint: None }] }
+            t.run(700.0);
+            assert_eq!(t.c.ui.step(), Some(if near { View::V1 } else { View::V0 }));
+            assert_eq!(t.key(Key::Escape), vec![Action::Quit]);
+        }
+    }
+
     #[test]
     fn un_titre_s_ouvre_avec_la_session() {
         let mut t = Test::new();
         t.app.titles.insert("a".into(), vec![kybernow_ui::titles::TitleRow { id: "steam-1".into(), name: "Valrouge".into(), opened: true, ..Default::default() }]);
         t.app.shelves.insert("a".into(), kybernow_ui::titles::Shown::Ready);
-        t.run(50.0);
+        t.run(600.0);
         t.c.ui.event(Event::Choose("[data-id=ti-steam-1]".into()), &mut t.win, t.now);
         assert!(matches!(&t.run(32.0)[..], [Action::Connect { .. }]));
         assert_eq!(t.app.take_title("a").map(|t| t.name), Some("Valrouge".into()));
+    }
+
+    /// Refusé ou expiré après un ajout par adresse : le nouveau code part à la même adresse, avec l'empreinte vérifiée.
+    #[test]
+    fn un_nouveau_code_pour_une_adresse() {
+        use crate::app::PairEnd;
+        for end in [PairEnd::Refused, PairEnd::Expired] {
+            let mut t = Test::new();
+            t.app.activate(Target::AddCard);
+            t.app.add.step = crate::app::AddStep::Verify { address: "192.0.2.40".into(), port: 9443, fingerprint: "AB:CD".into() };
+            let ask = Action::PairAddress { address: "192.0.2.40".into(), port: 9443, fingerprint: "AB:CD".into() };
+            assert_eq!(t.app.activate(Target::VerifyOk), vec![ask.clone()]);
+            for _ in 0..2 {
+                t.run(900.0);
+                let code = t.app.add.code.clone();
+                t.app.pair_failed(end.clone());
+                t.run(900.0);
+                assert_eq!(t.choose("[data-v=a2]"), vec![Action::StopPairing, ask.clone()], "{end:?}");
+                assert!(t.app.add.code != code && t.app.add.name == "192.0.2.40");
+            }
+            // Les voisins ne reçoivent rien, même apparus pendant l'attente ; la page dit à qui le code est montré.
+            let near = |n: u8| crate::app::Found { name: format!("Voisin {n}"), address: format!("192.0.2.{n}"), port: 9443, fingerprint: None };
+            t.app.found = vec![near(51), near(40)];
+            assert!(t.app.to_ask().is_empty());
+            t.run(300.0);
+            assert!(t.text().contains("192.0.2.40"), "{}", t.text());
+            // Un autre ordinateur, choisi ensuite dans la liste, ne garde rien de cette adresse.
+            t.app.found = vec![crate::app::Found { name: "PC".into(), address: "192.0.2.41".into(), port: 9443, fingerprint: None }];
+            t.app.activate(Target::Found(0));
+            assert_eq!(t.app.add.verified, None);
+            t.app.found.push(near(51));
+            assert_eq!(t.app.to_ask().iter().map(|f| f.address.as_str()).collect::<Vec<_>>(), ["192.0.2.41"]);
+            t.app.add.asked.push(("PC".into(), "192.0.2.41".into()));
+            assert!(t.app.to_ask().is_empty(), "une seule fois");
+        }
+    }
+
+    /// Retour remonte à « Se connecter » ; de là, il quitte l'app. « Quitter » (EXIT) suit le même chemin.
+    #[test]
+    fn retour_remonte_puis_quitte() {
+        let mut t = Test::new();
+        t.run(900.0);
+        t.key(Key::Down);
+        t.run(300.0);
+        assert!(!t.has("[data-id=connect].vu"));
+        assert!(!t.key(Key::Escape).contains(&Action::Quit));
+        t.run(300.0);
+        assert!(t.has("[data-id=connect].vu"));
+        assert_eq!(t.key(Key::Escape), vec![Action::Quit]);
     }
 
     /// Un appareil invité voit les titres que l'ordinateur lui montre ; il ne les ouvre pas.

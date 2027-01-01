@@ -133,6 +133,8 @@ pub struct Home {
     pub role: Role,
     /// Les titres se regardent seulement, et la phrase qui le dit.
     pub looks: Option<String>,
+    /// Prêté : la rangée reste, ternie, sans « Tout voir ».
+    pub lent: bool,
     /// Jeu, Bureau, Max, Auto ; `None` : personnalisé.
     pub profile: Option<usize>,
     pub shelf: Shelf,
@@ -306,10 +308,10 @@ fn desk_titles(h: &Home) -> Option<Html> {
             }).collect();
             html!(
                 "<section class=\"l-ti {}\"><div class=\"l-tt\"><h2>{}</h2><p class=\"d2\">{}</p>{}</div><div class=\"l-tr {}\">{}{}</div></section>",
-                if off { "off" } else { "" },
+                if off || h.lent { "off" } else { "" },
                 name,
                 say,
-                when(h.role == Role::Host && h.looks.is_none(), || html!("<button class=\"bt nu pt\" data-a=\"tout\"><span>{}</span>{}</button>", tx("link.titles.tout"), when(!h.plain, || picto("suite")))),
+                when(h.role == Role::Host && !h.lent, || html!("<button class=\"bt nu pt\" data-a=\"tout\"><span>{}</span>{}</button>", tx("link.titles.tout"), when(!h.plain, || picto("suite")))),
                 if resume.is_some() { "" } else { "sans-rep" },
                 first,
                 rest
@@ -419,14 +421,14 @@ fn tv_titles(h: &Home) -> Option<Html> {
             let rest: Vec<Html> = titles.iter().take(8).map(|t| tile(&Title { favourite: t.favourite && h.looks.is_none(), ..t.clone() }, "tt", None, f)).collect();
             html!(
                 "<section class=\"t-ti {}\"><h2>{}<span class=\"t-leg\" role=\"status\">{}</span></h2><div class=\"t-tr\"><div class=\"t-gl\" style=\"translate:-{}px 0px{}\">{}{}{}</div></div></section>",
-                if off { "off" } else { "" },
+                if off || h.lent { "off" } else { "" },
                 heading(h),
                 say,
                 h.shift,
                 if h.dragged { ";transition:none" } else { "" },
                 first,
                 rest,
-                when(h.role == Role::Host && !h.plain && h.looks.is_none(), || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
+                when(h.role == Role::Host && !h.plain && !h.lent, || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
             )
         }
     })
@@ -574,6 +576,8 @@ pub fn add_menu() -> Layer {
 /// « Tout voir » : la recherche, les origines, la grille.
 #[derive(Clone, Debug, Default)]
 pub struct All {
+    /// Les titres se regardent seulement : pas d'étoile.
+    pub looks: bool,
     pub computer: String,
     pub only_apps: bool,
     pub query: String,
@@ -597,7 +601,7 @@ pub fn all_desk(a: &All) -> Layer {
     let grid = if a.titles.is_empty() {
         html!("<div class=\"tv-rien\"><b>{}</b>{}</div>", txv("link.titles.aucun", &[("q", a.query.trim())]), bt(tx("link.titles.effacer"), "efface", "", ""))
     } else {
-        let l: Vec<Html> = a.titles.iter().map(|t| html!("<div class=\"tu\"><button class=\"ti\" data-a=\"titre\" data-v=\"{}\">{}<span class=\"ti-l\"><b>{}</b><small>{}</small></span></button>{}</div>", t.id, cover(t), t.name, t.source, star(t))).collect();
+        let l: Vec<Html> = a.titles.iter().map(|t| html!("<div class=\"tu\"><button class=\"ti\" data-a=\"titre\" data-v=\"{}\">{}<span class=\"ti-l\"><b>{}</b><small>{}</small></span></button>{}</div>", t.id, cover(t), t.name, t.source, when(!a.looks, || star(t)))).collect();
         html!("{}", l)
     };
     Layer {

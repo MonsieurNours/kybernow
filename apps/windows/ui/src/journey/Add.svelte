@@ -10,6 +10,7 @@
   import Thumb from '../cristal/Thumb.svelte'
   import { tintOf } from '../cristal/tints.svelte'
   import { invoke, sameComputer, values, type Candidate, type Computer, type Found, type PsFound } from '../lib/api'
+  import { sounds } from '../lib/sounds'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
   import Groups from './Groups.svelte'
@@ -75,6 +76,7 @@
     } catch (e) {
       if (mine !== visit) return null
       error = String(e)
+      void sounds.play('snag')
     } finally {
       if (mine === visit) working = false
     }
@@ -105,12 +107,16 @@
         if (n !== turn) return
         const r = await invoke<string>('pair_poll')
         if (n !== turn) return
+        if (r === 'pending') continue
+        void sounds.play(r === 'refused' || r === 'expired' ? 'snag' : 'key')
         if (r === 'refused') return go('declined')
         if (r === 'expired') return go('expired')
-        if (r !== 'pending') return done(r)
+        return done(r)
       }
     } catch (e) {
-      if (n === turn) error = String(e)
+      if (n !== turn) return
+      error = String(e)
+      void sounds.play('snag')
     }
   }
   if (first.kind === 'found') void askCode()
@@ -132,9 +138,9 @@
     const c = await run(() => invoke<Candidate>('parse_link', { link: link.trim() }))
     if (c === null) return
     if (!c) return void (error = f('scan.thisLinkIsntCompleteCopy'))
-    candidate = c
-    // Le lien vient d'Admin, empreinte comprise : rien à comparer, le code suffit.
-    void askCode()
+    // Comme un lien ouvert : seule l'adresse en est gardée. L'empreinte se lit chez l'ordinateur, et se compare.
+    host = `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`
+    go('address')
   }
   async function paste() {
     link = (await navigator.clipboard.readText().catch(() => '')).trim() || link

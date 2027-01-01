@@ -1368,6 +1368,8 @@ pub struct AddState {
     pub asked: Vec<(String, String)>,
     /// L'adresse et le nom du seul ordinateur à qui le code est destiné.
     pub only: Option<String>,
+    /// Ajouté par son adresse : l'adresse, le port et l'empreinte vérifiés, pour lui demander un nouveau code.
+    pub verified: Option<(String, u16, String)>,
     pub name: String,
     /// La demande n'a pas abouti : refusée, expirée, sans réponse. `message` dit pourquoi.
     pub declined: bool,
@@ -1848,6 +1850,8 @@ pub struct App {
     pub shortcuts_scroll: f32,
     pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     pub toast: Option<(String, Instant)>,
+    /// L'enregistrement demandé ici a vraiment commencé : « Clap », une fois.
+    pub clap: bool,
     pub version: &'static str,
     pub update: UpdateState,
     /// L'écran d'où l'on vient (Réglages et Manettes ouverts depuis la session).
@@ -1936,7 +1940,7 @@ impl App {
             tv: TvInfo::default(),
             net: NetInfo::default(),
             pads: Vec::new(),
-            add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), only: None, name: String::new(), declined: false, expired: false, differs: false, address: String::new(), message: None, busy: false },
+            add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), only: None, verified: None, name: String::new(), declined: false, expired: false, differs: false, address: String::new(), message: None, busy: false },
             section: 0,
             settings_global: false,
             settings_page: "",
@@ -1955,6 +1959,7 @@ impl App {
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),
             toast: None,
+            clap: false,
             version: env!("CARGO_PKG_VERSION"),
             update: UpdateState::Unknown,
             back_to: Screen::Home,
@@ -3022,7 +3027,9 @@ impl App {
                 let AddStep::Verify { address, port, fingerprint } = self.add.step.clone() else { return Vec::new() };
                 self.add.step = AddStep::Code;
                 self.add.code = crate::model::pair_code();
-                self.add.message = Some(format!("{} {address}", tr("Code présenté à", "Code shown to")));
+                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (address.clone(), false, false, None);
+                (self.add.only, self.add.verified) = (None, Some((address.clone(), port, fingerprint.clone())));
+                self.add.asked.clear();
                 self.go(Screen::Add);
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
@@ -3189,13 +3196,37 @@ impl App {
             return false;
         }
         self.watch_pending = None;
-        true
+        // Ailleurs entre-temps, ou une session ouverte : rien ne s'ouvre tout seul.
+        self.screen == Screen::Home && self.store.selected.as_deref() == Some(host) && self.session.is_none()
+    }
+
+    /// Le code attend la réponse d'un autre ordinateur que celui qui vient d'accepter : une demande d'avant a abouti trop tard.
+    pub fn asks_another(&self, host: &Host) -> bool {
+        let asked = self.add.verified.as_ref().map(|v| &v.0).or(self.add.only.as_ref());
+        self.add.step == AddStep::Code && !self.add.declined && asked.is_some_and(|a| *a != host.address)
+    }
+
+    /// Admin a accepté le code. Encore sur la page qui l'attend : l'ordinateur est ajouté, et la page le dit. Partis ailleurs
+    /// entre-temps : il est gardé, un mot le dit, et rien ne change d'écran.
+    pub fn pair_accepted(&mut self, host: Host) {
+        let (name, other) = (host.name.clone(), self.asks_another(&host));
+        let id = self.store.put_known(host);
+        // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
+        self.after_pairing(&id);
+        if !other && self.screen == Screen::Add && self.session.is_none() && matches!(self.add.step, AddStep::Code | AddStep::Verify { .. }) {
+            self.store.selected = Some(id.clone());
+            self.add.step = AddStep::Added(id);
+            self.go(Screen::Add);
+        } else {
+            self.toast(format!("{name} {}", tr("est ajouté", "added")));
+        }
+        self.store.save();
     }
 
     /// Un refus (`ShareError::text` du cœur : prêté, partage coupé, Station trop ancienne, texte d'Admin) : en avis
     /// bref, l'accueil reste tel quel.
     pub fn watch_failed(&mut self, host: &str, message: String) {
-        if self.watch_answered(host) {
+        if std::mem::take(&mut self.watch_pending).as_deref() == Some(host) {
             self.toast(message);
         }
     }
@@ -4197,12 +4228,14 @@ impl App {
     /// en avis bref (« PyroWave et AV1 ne s'enregistrent pas : passez en HEVC ou H.264. »…).
     pub fn recording_reply(&mut self, r: Result<Option<RecordingUi>, String>) {
         let Some(s) = self.session.as_mut() else { return };
-        s.recording_busy = false;
+        let running = |s: &SessionUi| s.recording.as_ref().is_some_and(|r| r.active);
+        let asked = std::mem::take(&mut s.recording_busy) && !running(s);
         match r {
             Ok(Some(state)) => s.recording = Some(state),
             Ok(None) => {}
             Err(text) => s.notice = Some((text, Instant::now())),
         }
+        if asked && running(s) { self.clap = true }
     }
 
     /// Le menu ouvert pendant un enregistrement : la seconde de son temps (la tuile se redessine quand elle change).
@@ -4227,12 +4260,20 @@ impl App {
         }
     }
 
+    /// Les ordinateurs trouvés à qui le code est encore à présenter : celui que l'on a choisi, et lui seul. Ajouté par son
+    /// adresse, ou personne de choisi : aucun.
+    pub fn to_ask(&self) -> Vec<&Found> {
+        let Some(only) = &self.add.only else { return Vec::new() };
+        self.new_found().into_iter().filter(|f| f.address == *only && !self.add.asked.iter().any(|(_, a)| *a == f.address)).collect()
+    }
+
     pub fn start_add(&mut self) {
         self.add = AddState {
             step: AddStep::Code,
             code: crate::model::pair_code(),
             asked: Vec::new(),
             only: None,
+            verified: None,
             name: String::new(),
             declined: false,
             expired: false,
@@ -4935,6 +4976,45 @@ mod tests {
         app.add.busy = true;
         app.probed("192.168.1.2".into(), 24811, Ok("sha256:aa".into()));
         assert!(matches!(app.add.step, AddStep::Verify { .. }));
+    }
+
+    /// Une réponse arrivée après « Retour » garde ce qui est acquis et ne change pas d'écran.
+    #[test]
+    fn late_answers_keep_the_screen() {
+        let new = |id: &str| Host { id: id.into(), name: "Salon".into(), address: "192.0.2.60".into(), fingerprint: Some("CC:03".into()), ..demo_host() };
+        let mut app = App::new(Store::default());
+        app.screen = Screen::Settings;
+        app.pair_accepted(new("neuf"));
+        assert!(app.screen == Screen::Settings && app.store.hosts.len() == 1 && app.store.selected.as_deref() != Some("neuf"));
+        // Encore sur la page : elle le dit.
+        let mut app = App::new(Store::default());
+        (app.screen, app.add.step) = (Screen::Add, AddStep::Code);
+        app.pair_accepted(new("neuf"));
+        assert!(app.screen == Screen::Add && matches!(app.add.step, AddStep::Added(_)) && app.store.selected.is_some());
+        // Un autre a été demandé depuis : sa demande continue, et la page ne dit pas que le premier est celui-là.
+        let mut two = App::new(Store::default());
+        (two.screen, two.add.step, two.add.only) = (Screen::Add, AddStep::Code, Some("192.0.2.61".into()));
+        assert!(two.asks_another(&new("neuf")));
+        two.pair_accepted(new("neuf"));
+        assert!(two.add.step == AddStep::Code && two.store.hosts.len() == 1 && two.store.selected.is_none());
+        two.add.only = Some("192.0.2.60".into());
+        assert!(!two.asks_another(&new("neuf")));
+        // « Regarder » : seulement si l'accueil montre encore cet ordinateur.
+        let id = app.store.selected.clone().unwrap();
+        for (screen, opens) in [(Screen::Home, true), (Screen::Settings, false)] {
+            (app.screen, app.watch_pending) = (screen, Some(id.clone()));
+            assert_eq!(app.watch_answered(&id), opens);
+            assert!(app.watch_pending.is_none());
+        }
+        // Une console associée après « Retour » : gardée, sans revenir à l'accueil.
+        app.screen = Screen::Settings;
+        let p = crate::ps::PsPairing { host_id: "BB".into(), name: "PS5".into(), model: "PS5".into(), address: "192.0.2.61".into(), target: "ps5".into(), account: Some("x".into()) };
+        app.ps_paired(&p, serde_json::json!({}));
+        assert!(app.screen == Screen::Settings && app.store.playstation.console("BB").is_some() && app.store.selected.as_deref() == Some(id.as_str()));
+        // Un compte approuvé après « Retour » : rien n'est gardé, l'accès se referme.
+        let late = app.accounts.flow.attempt.wrapping_sub(1);
+        let acts = app.account_signed_in(late, Ok(Default::default()));
+        assert!(matches!(acts[..], [Action::AccountSignOut(_)]) && app.store.accounts.is_empty());
     }
 
     /// WEBOS-12 : OK sur un focus absent de l'écran dessiné le ramène sur le premier élément, sans rien activer.

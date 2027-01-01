@@ -34,6 +34,18 @@ Ce qu'il faut savoir :
 
 « Écrans affichés » est grisé avec une définition sur mesure, une session dans une fenêtre, ou quand l'écran virtuel est coupé. Changé pendant une session, ce réglage vaut pour la suivante ; un profil choisi dans la barre s'applique à la session en cours.
 
+<!-- si ecranEnPlus -->
+## Un iPad, un iPhone ou un Mac comme écran de plus
+
+Posez l'appareil à côté de l'ordinateur et faites-y glisser une fenêtre. Les écrans de l'ordinateur restent allumés.
+
+1. Sur l'appareil, choisissez « Utiliser cet appareil comme écran », puis l'ordinateur, et « À gauche » ou « À droite ». Devant l'ordinateur, vous pouvez aussi choisir « Ajouter un écran » dans l'icône de la Station.
+2. L'appareil accepte la première fois.
+3. Le toucher, le stylet, la souris et le clavier de l'appareil agissent sur cet écran.
+
+Quand vous arrêtez, vos fenêtres reviennent sur les écrans de l'ordinateur. Sous Windows et Linux, l'écran ne s'ajoute pas pendant une session.
+<!-- fin -->
+
 ## Plusieurs ordinateurs à la fois
 
 Gardez un œil sur l'ordinateur du bureau pendant une partie sur celui du salon, ou travaillez sur deux machines depuis le même Mac.

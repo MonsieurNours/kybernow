@@ -37,6 +37,7 @@ pub mod pad_view;
 pub mod pairing;
 pub mod share;
 pub mod shortcuts;
+pub mod sons;
 pub mod station_offer;
 pub mod textes;
 pub mod titles;

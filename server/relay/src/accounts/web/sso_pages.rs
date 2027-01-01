@@ -167,7 +167,9 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         return refused(cx, Some(&name), &text);
     }
     if let Some(e) = cx.req.query("error") {
-        tracing::info!(fournisseur = %name, "SSO : refus du fournisseur ({e})");
+        // Un code d'erreur (`access_denied`), jamais un texte libre : l'adresse de la page vient du navigateur.
+        let code = if e.len() <= 64 && e.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') { e } else { "autre" };
+        tracing::info!(fournisseur = %name, "SSO : refus du fournisseur ({code})");
         let text = cx.tr("Connexion annulée chez le fournisseur.", "Sign-in cancelled at the provider.");
         return refused(cx, Some(&name), &text);
     }

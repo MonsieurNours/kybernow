@@ -24,6 +24,7 @@ python3 -m http.server 5200 --directory site
 | The legal notice | `pages/mentions.fr.html`, `pages/mentions.en.html` |
 | The summary for AI assistants | `llms.txt` |
 | A feature that ships | `a-venir/textes.md`: its texts are waiting there |
+| A feature that slips | `PRET`, in `adresses.mjs`: `false` removes its “<!-- si … -->” passages from the guide and `llms.txt` |
 
 The pages follow the mock-ups in `docs/refonte-0.90/cristal` (`site.js`, `portail.js`) to the pixel. Whatever they don't show carries `data-en-plus`: the language link in the footer, extra questions. Tone: [docs/ton-du-site.en.md](../docs/ton-du-site.en.md).
 

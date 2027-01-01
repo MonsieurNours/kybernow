@@ -71,6 +71,10 @@ Over a VPN, choose “Add a computer”, then “Enter an address”: the comput
 
 <!-- capture: deck.accueil | The home screen on the Steam Deck, with the button legend. -->
 
+## Your games and apps
+
+Under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click, or A on a controller, opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. The Station must be up to date. On a keyboard, Ctrl + K looks for a computer, a game or a setting.
+
 ## With a controller
 
 On the Deck and in the living room:
