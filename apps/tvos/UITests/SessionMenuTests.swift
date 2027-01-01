@@ -277,7 +277,7 @@ final class SessionMenuTests: XCTestCase {
     /// La même demande pendant le jeu, barre fermée : l'avis vient sans attendre autre chose.
     func testNoticeComesDuringTheGame() {
         let app = launch(["-screen", "passage", "-demoAsk", "YES"], opened: false)
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Léa'")).firstMatch.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.buttons["Accepter"].waitForExistence(timeout: 12))
         XCTAssertFalse(app.buttons["Reprendre"].exists, "la barre reste fermée")
     }
 

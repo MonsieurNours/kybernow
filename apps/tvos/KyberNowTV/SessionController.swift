@@ -893,6 +893,7 @@ final class SessionController: SessionModel {
         share.demo = true
         lend.demo = true
         streamView.startTestPattern()
+        watchSignals()
         if kind == .connecting || kind == .restarting {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.phase = .connecting
