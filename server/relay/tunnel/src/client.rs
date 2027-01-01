@@ -193,11 +193,12 @@ impl Ends for Shared {
             return true;
         }
         let flows = self.flows.lock().unwrap();
-        // Un flux déjà lâché, ou qui s'ouvre (la réponse de la Station vient par le relais) : rien à dire.
-        let Some(e) = flows.by_key.get(&key).filter(|e| matches!(*e.state.borrow(), FlowState::Ready)) else { return true };
-        // Un relais qui ne passe pas `direct` laisse les deux bouts en désaccord.
+        let Some(e) = flows.by_key.get(&key) else { return true };
         if !e.direct.load(Ordering::Relaxed) {
-            return false;
+            // Pas permis, et la Station a répondu : un relais qui ne passe pas `direct` laisse
+            // les deux bouts en désaccord. Sans réponse encore (elle vient par le relais), rien
+            // à dire. Un flux déjà permis, lui, continue pendant que le relais redémarre.
+            return !matches!(*e.state.borrow(), FlowState::Ready);
         }
         if let Some(tx) = &e.to_local {
             let _ = tx.try_send(payload);
