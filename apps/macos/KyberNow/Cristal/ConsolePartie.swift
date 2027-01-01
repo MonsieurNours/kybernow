@@ -51,6 +51,7 @@ struct PlayStationChrome: View {
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
         .environment(\.knPainted, session.phase == .streaming && session.painter != nil)
         .environment(\.knCalm, session.phase == .streaming && session.hasPlay)
+        .environment(\.knStill, session.stillOnVideo)
         .environment(\.knDeck, session.padMode ? session.deck : nil)
         .animation(.easeOut(duration: 0.2), value: session.shortcuts != nil)
         .animation(.easeOut(duration: 0.2), value: session.notice)
@@ -87,7 +88,7 @@ extension PlayStationSession {
         case .streaming: return .none
         case .connecting:
             // Reprise après une coupure : l'image reste, la barre le dit.
-            return revealed ? .none : .steps(ConnectionSteps(title: console.name, source: .live(steps)) { [weak self] in self?.close() })
+            return revealed || enteringPicture ? .none : .steps(ConnectionSteps(title: console.name, source: .live(steps)) { [weak self] in self?.close() })
         case let .ended(text):
             guard let text else { return .none }
             let home = SessionProblem.backHome(true) { [weak self] in self?.close() }

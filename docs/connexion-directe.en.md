@@ -2,7 +2,7 @@
 
 English · [Français](connexion-directe.md)
 
-**Plan of 29 December 2026, revised after two reviews (security, network).** A first draft of the code exists; it will be reworked from this plan. Nothing shows and no app uses it.
+**Written** (29 December 2026): the relay, the Station and the tunnel (`server/relay/tunnel/src/direct`), the core (`apps/core/src/direct.rs`) and Admin. The apps have their bridges; their switch comes next, Link for Mac first. **Tested** in simulated Linux networks, with Kyber's real transport ([Measured on 29 December 2026](#measured-on-29-december-2026)). **Not yet tested** with a real Station, real routers or a mobile network: until it is, the setting stays off by default.
 
 Away from the computer's network, the picture goes through the relay ([relais.en.md](relais.en.md)). The direct connection sends it from one device to the other when their networks allow it. The relay stays there, ready to take over.
 
@@ -97,7 +97,7 @@ Measured in simulation on 29 December 2026, with Kyber's versions of quinn, pict
 3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread over 20 to 52 ms: this queue always has an end, otherwise a large picture would stay late in it for the whole session. The wait follows the measured gap between the two paths, plus half and 60 ms, limited in time (300 ms) and in memory (2 MiB).
 4. **On trial**, the first five seconds of moving picture: any loss, or a round trip that grows by 10 ms (or by a quarter of what the direct path gains, if that is more) without the relay's doing the same, and the relay takes over. If both grow, it is the device or the line they share: going back would not help.
 
-When the direct connection is allowed, the tunnel limits Kyber's packets to 1350 bytes from the start of the session. **A packet that no longer fits makes the session leave the direct path entirely**: never a picture split between the two paths.
+With a Station that knows the direct connection, the tunnel limits Kyber's packets to 1350 bytes from the start of the session, **even when it is off**: it can be turned on during the session, and Kyber only looks for its size at the start. The relay then carries up to 6% more packets for the same picture; from 20 to 300 Mbit/s, on the local loop, everything arrives and the delay does not change measurably (`banc_direct tailles`). **A packet that no longer fits makes the session leave the direct path entirely**: never a picture split between the two paths.
 
 ### To the relay
 
@@ -110,7 +110,7 @@ Its connection stays open for the whole session.
 
 After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network.
 
-To go back to direct, everything must be proven again. After three failures in ten minutes, the session stays on the relay.
+To go back to direct, everything must be proven again. Left during its first seconds, it is not tried again for 2 minutes, then 10: a path that is too narrow would still be. After three failures in ten minutes, the session stays on the relay.
 
 **What a failure costs**, from the last picture received. Simulated network, relay at 24 ms one way, picture at 12 Mbit/s, three tries: a 150 to 151 ms stall, 7 pictures lost, then Kyber repairs. The last three pictures used to be sent again; in the VM, with Kyber's real transport, it changed nothing visible:
 
@@ -125,9 +125,9 @@ Doing better would mean sending the picture twice all the time, which is ruled o
 
 ### The relay stops
 
-- **It restarts**: the picture goes on over the direct path, whereas it stops today. Only the app's sign of life goes through `kn-direct/1` until it is back.
+- **It restarts**: the picture goes on over the direct path, whereas it stops today. Only the app's sign of life goes through `kn-direct/1` until it is back. The Station does not answer `relay` to an app that is already direct, and an app that read it anyway would stay direct: leaving would take it back to a missing relay. `off`, `lent` and `guest` always cut it.
 - **A device of the Station** (Kyber account): the Station alone decides, the session goes on.
-- **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most. The authorisation is shortened as soon as the relay is missing.
+- **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most. A direct device's authorisation is shortened as soon as the relay is missing; through the relay, only after 25 seconds, so that a short outage costs nothing.
 - **A game on a console**: it ends if the relay is missing for more than 30 seconds, as today.
 - A removed flow does not survive for all that: it falls with its authorisation.
 
@@ -169,7 +169,7 @@ A relay hosted by someone can do it as soon as it is updated, on the same UDP po
 
 - **Encryption**: the picture stays encrypted by Kyber end to end, as today. `kn-direct/1` adds TLS 1.3, with fixed roles and ALPN, and no session resumption.
 - **Who may use it**: a request that came over `admin_tls`, from the client whose session (or console game) is in progress, with its account, and never a guest, a friend borrowing the computer or a browser. This is checked on request and at each sign of life.
-- **Only these take it**: the flows of a device's session, and those of consoles. A guest, playing or watching, someone borrowing the computer, a browser, an extra display and a transfer between devices keep their usual path, even next to a direct session. The Station says so flow by flow, and drops whatever would arrive otherwise.
+- **Only these take it**: the flows of a device's session, and those of consoles. A guest, playing or watching, someone borrowing the computer, a browser, an extra display and a transfer between devices keep their usual path, even next to a direct session. The Station says so flow by flow, and drops whatever would arrive otherwise. If a relay does not pass on what it says, the app does not search; and a flow that is not allowed, received over the direct path, takes it back to the relay: the picture does not freeze.
 - **A channel belongs to an authorisation**, and falls with it: it closes as soon as neither a device's session nor a console is left. A single function cuts everything an access kept open: device removed or blocked, right lost, account deleted, invitation expired, session ended, start of a loan, “Access away from home” turned off, relay changed, Station detached. In under a second.
 - **A loan that starts** closes every direct channel, and none opens during the loan. A game on a console does not belong to the computer being lent: it goes on through the relay, without stopping.
 - **An invitation**: its expiry closes the channel right on time. A device it added reaches no console, by any path.

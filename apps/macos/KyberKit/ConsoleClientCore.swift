@@ -59,13 +59,17 @@ public struct HostInfo: Sendable, Equatable {
     public let near: [NearWhat]
     /// Ce qui marche aussi pendant une session ouverte sur cet ordinateur.
     public let nearDuring: [NearWhat]
+    /// Connexion directe hors de chez soi (`direct` de l'info) ; nil avec une Station d'avant.
+    public let direct: DirectOffer?
 
     public init(hostname: String? = nil, gpu: String? = nil, av1: Bool = false, virtualDisplay: Bool = true, speakers: Bool = true,
                 os: String? = nil, adminVersion: String? = nil, station: StationInfo? = nil, wake: [WakeTarget] = [], ownDevice: Bool = false, maxScreens: Int = 1,
                 share: ShareAvailability = .available, relay: RelayInfo? = nil, lend: LendInfo? = nil, hdr: HDROffer = .none, gamepadsAvailable: Bool = true,
-                pyrowave: PyroWaveOffer? = nil, rights: ComputerRights = .init(), near: [NearWhat] = [], nearDuring: [NearWhat] = []) {
+                pyrowave: PyroWaveOffer? = nil, rights: ComputerRights = .init(), near: [NearWhat] = [], nearDuring: [NearWhat] = [],
+                direct: DirectOffer? = nil) {
         self.near = near
         self.nearDuring = nearDuring
+        self.direct = direct
         self.hostname = hostname
         self.gpu = gpu
         self.av1 = av1
@@ -630,7 +634,8 @@ public final class ConsoleClient: @unchecked Sendable {
             pyrowave: PyroWaveOffer.parse(json["pyrowave"]),
             rights: rights,
             near: ((json["near"] as? [String: Any])?["can"] as? [String] ?? []).compactMap(NearWhat.init),
-            nearDuring: ((json["near"] as? [String: Any])?["during"] as? [String] ?? []).compactMap(NearWhat.init)
+            nearDuring: ((json["near"] as? [String: Any])?["during"] as? [String] ?? []).compactMap(NearWhat.init),
+            direct: DirectOffer(json: json["direct"])
         )
     }
 

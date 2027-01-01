@@ -72,6 +72,12 @@ pub struct Remote {
     seen: Arc<Mutex<Option<StationConsole>>>,
     alive: Arc<AtomicBool>,
     beat: Arc<Beat>,
+    /// La connexion directe hors de chez soi, si l'app la demande.
+    direct: Arc<Mutex<Option<Arc<crate::direct::Pilot>>>>,
+    /// Admin la permet, au dernier signe de vie.
+    allowed: Arc<Mutex<crate::direct::Allowed>>,
+    /// Admin par le tunnel, pour elle.
+    admin: Option<Arc<Console>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -83,7 +89,7 @@ impl Remote {
         let host_id = host_id.trim().to_ascii_uppercase();
         let tunnel = console.relay_tunnel().ok_or(RemoteError::NotRelayed)??;
         let beat_console = console.relay_twin().ok_or(RemoteError::NotRelayed)?;
-        let list = console.consoles_beat()?;
+        let (list, allowed) = console.consoles_beat()?;
         let seen = list.into_iter().find(|c| c.host_id.eq_ignore_ascii_case(&host_id)).ok_or(RemoteError::NotSeen)?;
         let ports = Ports {
             ps5: tunnel.console_addr(&host_id, PORT_PS5)?.port(),
@@ -95,15 +101,44 @@ impl Remote {
         log::info!("PlayStation : console « {} » par la Station {} ({:?})", seen.name, tunnel.route().station, seen.state);
         let seen = Arc::new(Mutex::new(Some(seen)));
         let alive = Arc::new(AtomicBool::new(true));
+        let (direct, allowed) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(allowed)));
         let beat = Arc::new(Beat { stop: Mutex::new(false), wake: Condvar::new() });
         let thread = {
             let (seen, alive, beat, host_id) = (seen.clone(), alive.clone(), beat.clone(), host_id.clone());
+            let (direct, allowed) = (direct.clone(), allowed.clone());
             std::thread::Builder::new()
                 .name("ps-relais".into())
-                .spawn(move || beat_loop(beat_console, &host_id, &seen, &alive, &beat))
+                .spawn(move || beat_loop(beat_console, &host_id, &seen, &alive, &beat, |may| {
+                    *allowed.lock().unwrap() = may;
+                    let pilot: Option<Arc<crate::direct::Pilot>> = direct.lock().unwrap().clone();
+                    if let Some(p) = pilot {
+                        p.allow(may);
+                    }
+                }))
                 .ok()
         };
-        Ok(Remote { tunnel, endpoint, host_id, seen, alive, beat, thread })
+        Ok(Remote { tunnel, endpoint, host_id, seen, alive, beat, direct, allowed, admin: console.relay_twin().map(Arc::new), thread })
+    }
+
+    /// « Connexion directe hors de chez vous » de la Station qui joint la
+    /// console (docs/connexion-directe.md) : à dire juste après [`Self::open`],
+    /// avant la partie, puis à chaque changement. Le chemin se lit dans
+    /// [`Self::route_info`] ; la partie ne s'arrête pas.
+    pub fn set_direct(&self, on: bool) {
+        let mut slot = self.direct.lock().unwrap();
+        match (&*slot, &self.admin) {
+            (Some(pilot), _) => pilot.set(on),
+            (None, Some(admin)) if on => {
+                self.tunnel.cap_packets();
+                *slot = Some(self.tunnel.direct(admin.clone(), true, *self.allowed.lock().unwrap()));
+            }
+            _ => {}
+        }
+    }
+
+    /// Où en est la connexion directe de cette partie.
+    pub fn direct(&self) -> crate::direct::DirectState {
+        self.direct.lock().unwrap().as_ref().map(|p| p.state()).unwrap_or_default()
     }
 
     /// Où joindre la console : la boucle locale et les ports du tunnel.
@@ -146,7 +181,7 @@ impl Drop for Remote {
     }
 }
 
-fn beat_loop(console: Console, host_id: &str, seen: &Mutex<Option<StationConsole>>, alive: &AtomicBool, beat: &Beat) {
+fn beat_loop(console: Console, host_id: &str, seen: &Mutex<Option<StationConsole>>, alive: &AtomicBool, beat: &Beat, permitted: impl Fn(crate::direct::Allowed)) {
     loop {
         {
             let stop = beat.stop.lock().unwrap();
@@ -156,8 +191,9 @@ fn beat_loop(console: Console, host_id: &str, seen: &Mutex<Option<StationConsole
             }
         }
         match console.consoles_beat() {
-            Ok(list) => {
+            Ok((list, may)) => {
                 alive.store(true, Ordering::Relaxed);
+                permitted(may);
                 *seen.lock().unwrap() = list.into_iter().find(|c| c.host_id.eq_ignore_ascii_case(host_id));
             }
             Err(e) => {
