@@ -45,8 +45,7 @@ struct TVJourneyView: View {
         case .list: newcomers.first.map { "pc-\($0.id)" } ?? "adresse"
         case .compare, .joinWaiting, .waitingAccess: "annuler"
         case .address: model.address.isEmpty ? "adresse" : "ok"
-        // Une empreinte inconnue : on compare d'abord, rien n'est accepté d'office.
-        case .check: "differents"
+        case .check: "memes"
         case .credentials: model.username.isEmpty ? "identifiant" : "mdp"
         default: "ok"
         }
@@ -60,8 +59,8 @@ struct TVJourneyView: View {
         case .compare:
             TVHeadline(t("compareCode.compareThisCode"))
             TVLead(t("compareCode.aRequestIsShowingOn", ["n": model.name]), color: kn.textSecond)
-            TVCodeTiles(label: t("compareCode.thisDevicesCode"), code: model.code).padding(.top, 44 * u)
-            TVWaiting(t("compareCode.waitingForYouToAccept", ["n": model.name]), t("compareCode.youOnlyDoThisOnce")).padding(.top, 44 * u)
+            TVCodeTiles(label: t("compareCode.thisDevicesCode"), code: model.code).padding(.top, 34 * u)
+            TVWaiting(t("compareCode.waitingForYouToAccept", ["n": model.name]), t("compareCode.youOnlyDoThisOnce")).padding(.top, 34 * u)
             actions([.init(id: "annuler", title: t("common.cancel")) { model.back() }, .init(id: "loin", title: t("compareCode.imNotAtTheComputer"), kind: .bare) { model.notThere() }], top: 48)
         case .declined, .expired:
             TVHeadline(page == .declined ? t("compareCode.theRequestWasDeclinedOn", ["n": model.name]) : PairText.expired)
@@ -70,7 +69,7 @@ struct TVJourneyView: View {
         case .address:
             TVHeadline(t("address.enterTheComputersAddress"))
             TVLead(t("address.itsShownInAdminOn"), color: kn.textSecond)
-            TVEntry(label: t("address.address"), text: $model.address, id: "adresse", focus: $focus, width: 860, mono: true, error: model.error, submit: model.openAddress).padding(.top, 44 * u)
+            TVEntry(label: t("address.address"), text: $model.address, id: "adresse", focus: $focus, width: 860, mono: true, error: model.error, submit: model.openAddress).padding(.top, 34 * u)
             if model.busy { TVWaiting(t("address.lookingForTheComputer")).padding(.top, 4 * u) }
             actions([.init(id: "ok", title: t("address.continue"), kind: .primary, enabled: !model.address.isEmpty && !model.busy) { model.openAddress() }], top: model.busy ? 44 : 34)
         case .check: check
@@ -85,12 +84,12 @@ struct TVJourneyView: View {
                 TVEntry(label: t("credentials.username"), text: $model.username, id: "identifiant", focus: $focus, width: 465)
                 TVEntry(label: t("credentials.password"), text: $model.password, id: "mdp", focus: $focus, width: 465, secure: true, error: model.error, help: t("credentials.thisDeviceKeepsItIn"), submit: model.signInToComputer)
             }
-            .padding(.top, 44 * u).focusSection()
+            .padding(.top, 34 * u).focusSection()
             actions([.init(id: "ok", title: t("credentials.addTheComputer"), kind: .primary, enabled: !model.username.isEmpty && !model.password.isEmpty && !model.busy) { model.signInToComputer() }])
         case .added:
             TVHeadline(t("added.hasBeenAdded", ["n": model.name]))
             TVLead(t("added.hereIsItsLatestPicture"))
-            actions([.init(id: "ok", title: t("common.connect"), kind: .primary) { model.connectAdded() }, .init(id: "accueil", title: t("common.backToHome")) { model.close() }], top: 48)
+            actions([.init(id: "ok", title: t("common.connect"), kind: .primary) { model.connectAdded() }, .init(id: "accueil", title: t("common.backToHome")) { model.close() }])
             if app.accounts.accounts.isEmpty {
                 VStack(spacing: 0) {
                     Rectangle().fill(kn.line).frame(height: 1)
@@ -104,7 +103,7 @@ struct TVJourneyView: View {
             TimelineView(.periodic(from: .now, by: 1)) { time in
                 TVWaiting(t("deviceAccess.waitingForTheirApproval"), model.joinEnds.map { t("joinWaiting.withNoAnswerTheRequest", ["s": LinkFormat.countdown(max(0, $0.timeIntervalSince(time.date)).rounded(.up))]) })
             }
-            .padding(.top, 44 * u)
+            .padding(.top, 34 * u)
             actions([.init(id: "annuler", title: t("common.cancel")) { model.back() }], top: 48)
         case .joinDeclined, .joinSilent:
             TVHeadline(t(page == .joinDeclined ? "joinRefused.yourRequestWasDeclined" : "joinNoAnswer.nobodyAnswered"))
@@ -119,9 +118,9 @@ struct TVJourneyView: View {
             let waits = page == .waitingAccess
             TVHeadline(t(waits ? "deviceAccess.requestSent" : "deviceAccess.accessWasRefused"))
             TVLead(waits ? t("deviceAccess.giveThisCodeToThe") : t("deviceAccess.thePersonWhoManagesDidnt", ["r": model.relayName]), color: kn.textSecond)
-            TVCodeTiles(label: t("deviceAccess.thisDevicesCode"), code: JourneyWords.device(model.relay.access?.code)).padding(.top, 44 * u)
+            TVCodeTiles(label: t("deviceAccess.thisDevicesCode"), code: JourneyWords.device(model.relay.access?.code)).padding(.top, 34 * u)
             if waits {
-                TVWaiting(t("deviceAccess.waitingForTheirApproval")).padding(.top, 44 * u)
+                TVWaiting(t("deviceAccess.waitingForTheirApproval")).padding(.top, 34 * u)
                 actions([.init(id: "annuler", title: t("common.cancel")) { model.back() }], top: 48)
             } else {
                 actions([.init(id: "ok", title: t("relay.requestAccess"), kind: .primary) { model.requestAccess() }, .init(id: "relais", title: t("relay.anotherRelay")) { model.back() }])
@@ -144,37 +143,42 @@ struct TVJourneyView: View {
         let near = newcomers
         return VStack(alignment: .leading, spacing: 0) {
             TVHeadline(t("add.addAComputer"))
-            if near.isEmpty { TVWaiting(t("add.searchingThisNetwork")).padding(.top, 34 * u) } else {
-                VStack(spacing: 14 * u) {
-                    ForEach(near.prefix(3)) { item in
-                        TVOption(id: "pc-\(item.id)", focus: $focus, icon: .ecran, title: item.name, text: t("add.onThisNetwork"), waiting: item.candidate == nil, height: 102) {
-                            gate.run { if let c = item.candidate { model.choose(c) } }
-                        }
-                    }
-                }
-                .padding(.top, 34 * u).focusSection()
-            }
-            KNText(t("add.notInTheList"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1).padding(.top, 34 * u).padding(.bottom, 14 * u)
-            VStack(spacing: 14 * u) {
-                TVOption(id: "adresse", focus: $focus, icon: .network, title: t("add.enterAnAddress"), text: t("add.throughAVpnOrAnother"), height: 102) { model.enterAddress() }
-                TVOption(id: "compte", focus: $focus, icon: .accounts, title: t("add.connectAnAccount"), text: t("add.yourComputersArriveByThemselves"), height: 102) { model.signIn() }
-                TVOption(id: "rejoindre", focus: $focus, icon: .code, title: t("add.joinWithACode"), text: t("add.someoneIsSharingOrLending"), height: 102) { model.join() }
-                if !Available.everything {
-                    // Pas dans les maquettes de la télé, et déjà dans l'app : le compte d'un ami, une console.
-                    TVOption(id: "ami", focus: $focus, icon: .lend, title: LendText.withFriendAccount, text: LendText.friendAccountHelp, height: 102) { model.borrow(nil) }
-                    TVOption(id: "console", focus: $focus, icon: .pad, title: t("add.addAPlaystationConsole"), text: PSText.addHelp, height: 102) { model.close(); app.screen = .consolePair(.init(fromAdd: true)) }
-                }
-            }
-            .focusSection()
+            if near.isEmpty { TVWaiting(t("add.searchingThisNetwork")).padding(.top, 34 * u) } else { around(near) }
+            KNText(t("add.notInTheList"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1).padding(.top, 30 * u).padding(.bottom, 14 * u)
+            others
         }
         .onChange(of: near.map(\.id), initial: true) { _, ids in gate.show(["liste"] + ids) }
+    }
+
+    /// Ceux qu'on voit sur ce réseau.
+    private func around(_ near: [FoundComputers.Item]) -> some View {
+        VStack(spacing: 14 * u) {
+            ForEach(near.prefix(3)) { item in
+                TVOption(id: "pc-\(item.id)", focus: $focus, icon: .ecran, title: item.name, text: t("add.onThisNetwork"), height: 102) { gate.run { model.choose(item.candidate) } }
+            }
+        }
+        .padding(.top, 34 * u).focusSection()
+    }
+
+    private var others: some View {
+        VStack(spacing: 14 * u) {
+            TVOption(id: "adresse", focus: $focus, icon: .network, title: t("add.enterAnAddress"), text: t("add.throughAVpnOrAnother"), height: 102) { model.enterAddress() }
+            TVOption(id: "compte", focus: $focus, icon: .accounts, title: t("add.connectAnAccount"), text: t("add.yourComputersArriveByThemselves"), height: 102) { model.signIn() }
+            TVOption(id: "rejoindre", focus: $focus, icon: .code, title: t("add.joinWithACode"), text: t("add.someoneIsSharingOrLending"), height: 102) { model.join() }
+            if !Available.everything {
+                // Pas dans les maquettes de la télé, et déjà dans l'app : le compte d'un ami, une console.
+                TVOption(id: "ami", focus: $focus, icon: .lend, title: LendText.withFriendAccount, text: t("add.someoneIsSharingOrLending"), height: 102) { model.borrow(nil) }
+                TVOption(id: "console", focus: $focus, icon: .pad, title: t("add.addAPlaystationConsole"), text: "PS5, PS4", height: 102) { model.close(); app.screen = .consolePair(.init(fromAdd: true)) }
+            }
+        }
+        .focusSection()
     }
 
     private var check: some View {
         VStack(alignment: .leading, spacing: 0) {
             TVHeadline(t("checkComputer.isThisReally", ["n": model.name]))
             TVLead(t("checkComputer.lookAtAdminOnThe"), color: kn.textSecond)
-            TVPrints(print: model.seen).padding(.top, 44 * u)
+            TVPrints(print: model.seen).padding(.top, 34 * u)
             actions([.init(id: "memes", title: t("checkComputer.theyMatch"), kind: .primary, enabled: model.seen != nil) { model.same() }, .init(id: "differents", title: t("checkComputer.theyreDifferent")) { model.different() }])
             KNText(t("checkComputer.adminCallsThemTheFingerprint"), .body(26), color: kn.muted, maxLines: 1).padding(.top, 25 * u)
         }
@@ -217,7 +221,7 @@ struct TVCodeTiles: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        VStack(alignment: .leading, spacing: 14 * u) {
+        VStack(alignment: .leading, spacing: 18 * u) {
             if let label { KNText(label, .body(26), color: kn.muted, maxLines: 1) }
             HStack(spacing: 9 * u) {
                 ForEach(Array(code.enumerated()), id: \.offset) { i, c in
@@ -251,7 +255,7 @@ struct TVEntry: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            KNText(label, .body(26, weight: 600), maxLines: 1).padding(.bottom, 9 * u)
+            KNText(label, .body(26, weight: 600), maxLines: 1).padding(.bottom, 11 * u)
             TVField(prompt: "", text: $text, id: id, focus: focus, width: width, size: mono ? 28 : 31, mono: mono, secure: secure, bad: error != nil, submit: submit).accessibilityLabel(Text(verbatim: label))
             KNText(error ?? help ?? " ", .custom(25, weight: error == nil ? 400 : 550), color: error == nil ? kn.muted : kn.bad).frame(maxWidth: width * u, minHeight: 35 * u, alignment: .topLeading).padding(.top, 12 * u)
         }
@@ -264,14 +268,28 @@ struct TVPrints: View {
     let print: String?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    private func groups(_ print: String?, size: CGFloat, gap: CGFloat, pad: CGFloat, tall: CGFloat, radius: CGFloat, mini: Bool) -> some View {
+        let all = (print.map(Fingerprint.short) ?? "•••• •••• •••• ••••").split(separator: " ").map(String.init)
+        return HStack(spacing: gap * u) {
+            ForEach(Array(all.enumerated()), id: \.offset) { _, g in
+                let r = RoundedRectangle(cornerRadius: radius * u, style: .circular)
+                KNText(g, .custom(size, weight: 500, leading: 1, tracking: -0.03, mono: true), maxLines: 1).fixedSize()
+                    .padding(.horizontal, pad * u).padding(.vertical, tall * u)
+                    .background { r.fill(kn.relief).overlay { r.strokeBorder(mini ? kn.accent : kn.lineStrong, lineWidth: 1) } }
+            }
+        }
+        .accessibilityElement().accessibilityLabel(Text(verbatim: print.map(Fingerprint.short) ?? ""))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14 * u) {
             KNText(t("checkComputer.onThisDevice"), .body(26), color: kn.muted, maxLines: 1)
-            FingerprintGroups(fingerprint: print, size: 48).environment(\.knUnit, 2 * u).scaleEffect(1)
+            groups(print, size: 48, gap: 14, pad: 24, tall: 25, radius: 16, mini: false)
             KNText(t("checkComputer.inAdmin"), .body(26), color: kn.muted, maxLines: 1).padding(.top, 14 * u)
             VStack(alignment: .leading, spacing: 10 * u) {
                 HStack(spacing: 7 * u) { ForEach(0 ..< 3, id: \.self) { i in RoundedRectangle(cornerRadius: 3 * u).fill(i == 1 ? kn.accent : kn.lineStrong).frame(width: 60 * u, height: 8 * u) } }
-                FingerprintGroups(fingerprint: print, size: 24, mini: true)
+                // Jamais l'empreinte reçue : les deux côtés seraient toujours identiques.
+                groups(nil, size: 24, gap: 7, pad: 12, tall: 11, radius: 10, mini: true)
             }
             .padding(EdgeInsets(top: 36 * u, leading: 18 * u, bottom: 18 * u, trailing: 18 * u))
             .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(kn.band).overlay { r.strokeBorder(kn.line, lineWidth: 1) }.overlay(alignment: .top) { kn.line.frame(height: 1).padding(.top, 25 * u) } }
@@ -288,13 +306,12 @@ struct TVQRCard: View {
     @State private var image: CGImage?
     @Environment(\.knUnit) private var u
     var body: some View {
-        RoundedRectangle(cornerRadius: 22 * u, style: .circular).fill(.white)
+        RoundedRectangle(cornerRadius: 22 * u, style: .circular).fill(.white).shadow(color: .black.opacity(0.5), radius: 25 * u, y: 24 * u)
             .overlay {
                 if let image { Image(decorative: SessionQR.bare(image), scale: 1).interpolation(.none).resizable().padding(side * 0.06 * u) }
                 else { ProgressView() }
             }
             .frame(width: side * u, height: side * u)
-            .shadow(color: .black.opacity(0.5), radius: 25 * u, y: 24 * u)
             .onChange(of: link, initial: true) { _, l in image = l.flatMap { Share.qrImage(for: $0) } }
             .accessibilityElement().accessibilityLabel(Text(verbatim: label)).accessibilityAddTraits(.isImage)
     }
@@ -314,7 +331,13 @@ private struct TVJoin: View {
     @Environment(\.knUnit) private var u
 
     private var digits: String { String(share.code.filter(\.isNumber).prefix(6)) }
-    private var failed: String? { if case let .failed(why) = share.state { why } else { nil } }
+    private var failed: String? {
+        switch share.failure {
+        case .noShare?: t("join.noShareWithThisCode")
+        case .full?: t("join.thisShareIsFullFour")
+        default: if case let .failed(why) = share.state { why } else { nil }
+        }
+    }
     private var shown: String {
         let d = Array(digits) + Array(repeating: Character("·"), count: max(0, 6 - digits.count))
         return String(d.prefix(3)) + " " + String(d.suffix(3))
@@ -343,8 +366,8 @@ private struct TVJoin: View {
                         TVEntry(label: t("join.yourName"), text: $share.name, id: "prenom", focus: $focus, width: 850, help: t("join.thePersonSharingWillSee"))
                         KNText(t("join.pictureQuality"), .body(26, weight: 600), maxLines: 1).padding(.top, 34 * u).padding(.bottom, 9 * u)
                         HStack(spacing: 4 * u) {
-                            ForEach(Array(GuestQuality.offered.enumerated()), id: \.offset) { i, q in
-                                TVItem(title: t("join.qualities.\(i)"), id: "q\(i)", focus: $focus, look: .choice(on: share.quality == q)) { share.quality = q }
+                            ForEach(Array(ShareQuality.allCases.enumerated()), id: \.offset) { i, q in
+                                TVItem(title: Ecran.known("link", "start.join.qualities.\(i)") ?? q.label, id: "q\(i)", focus: $focus, look: .choice(on: share.quality == q)) { share.quality = q }
                             }
                         }
                         .padding(.leading, -14 * u).focusSection()
@@ -352,7 +375,7 @@ private struct TVJoin: View {
                     }
                     .focusSection()
                 }
-                .padding(.top, 44 * u)
+                .padding(.top, 34 * u)
             }
             .padding(.leading, 110 * u).padding(.top, 140 * u)
             HStack(spacing: 12 * u) {
@@ -367,7 +390,7 @@ private struct TVJoin: View {
         .tvKeepsFocus($focus, "c1", once: true)
         .onExitCommand { model.back() }
         .onAppear {
-            stage.pagePlace(layout.block(.journey), owner: owner)
+            stage.pagePlace(layout.away, owner: owner)
             tv.settles()
             #if DEBUG
             if TVVitrine.on { tv.shown = failed != nil ? "ok" : "c1" }
@@ -442,7 +465,8 @@ private struct TVAccountCode: View {
         }
         .task(id: code.attempt) {
             #if DEBUG
-            if TVVitrine.on || model.app?.store.demo == true { return }
+            if TVVitrine.on { return }
+            if model.app?.store.demo == true { code.demo(); return }
             #endif
             await code.run()
         }
@@ -450,7 +474,7 @@ private struct TVAccountCode: View {
 
     private var waiting: some View {
         ZStack(alignment: .topLeading) {
-            TVQRCard(link: shown?.url, label: t("tvAccount.qrCodeToSignIn")).padding(.leading, 180 * u).padding(.top, 280 * u)
+            TVQRCard(link: shown?.urlComplete, label: t("tvAccount.qrCodeToSignIn")).padding(.leading, 180 * u).padding(.top, 280 * u)
             VStack(alignment: .leading, spacing: 0) {
                 ComputerName(t("tvAccount.connectAKybernowAccount"), size: 62, width: 700, leading: 1.04, tracking: -0.03, lines: 2)
                 VStack(alignment: .leading, spacing: 26 * u) {
@@ -501,6 +525,10 @@ private struct TVConnected: View {
     let app: AppModel
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @ViewBuilder private func picture(_ h: Host, _ off: Bool) -> some View {
+        if let image = app.store.imagery.cgImage(h.id) { Color.clear.overlay { Image(decorative: image, scale: 1).resizable().interpolation(.high).scaledToFill() }.grayscale(off ? 1 : 0).brightness(off ? -0.2 : 0).clipped() } else { kn.surface }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             TVHeadline(t("tvAccount.sAccountIsConnected", ["personne": app.accounts.accounts.last?.displayName ?? ""]))
@@ -508,14 +536,14 @@ private struct TVConnected: View {
             HStack(alignment: .top, spacing: 34 * u) {
                 ForEach(app.store.ordered.prefix(3)) { h in
                     let off = app.store.status[h.id]?.online == false
-                    VStack(alignment: .leading, spacing: 10 * u) {
-                        KNPicture(app.store.imagery.cgImage(h.id), dim: off).frame(width: 250 * u, height: 140 * u).clipShape(RoundedRectangle(cornerRadius: 10 * u, style: .circular))
+                    VStack(alignment: .leading, spacing: 21 * u) {
+                        picture(h, off).frame(width: 250 * u, height: 140 * u).clipShape(RoundedRectangle(cornerRadius: 10 * u, style: .circular))
                             .overlay(alignment: .bottomTrailing) { KNMiniBlock(side: 54 * u, alive: !off).environment(\.kn, KNPalette(dark: true, tint: h.crystal)).offset(x: 9 * u, y: 9 * u) }
                         KNText(h.name, .body(27, weight: 600), maxLines: 1).frame(maxWidth: 250 * u, alignment: .leading)
                     }
                 }
             }
-            .padding(.top, 40 * u)
+            .padding(.top, 34 * u)
             .accessibilityElement(children: .combine)
         }
     }
@@ -533,22 +561,23 @@ private struct TVRelay: View {
     @Environment(\.knUnit) private var u
 
     private var refused: String? { if case let .refused(why) = relay.check { why } else { nil } }
-    private var asks: Bool { if case let .reached(p) = relay.check { p.accounts && p.approval && !p.approved } else { false } }
+    /// Il choisit ses appareils : on demande l'accès d'abord.
+    private var asks: Bool { if case let .reached(p) = relay.check { !p.accounts && p.approval } else { false } }
 
     var body: some View {
-        TVColumn(layout: layout, stage: stage, first: relay.canContinue ? "ok" : "adresse", back: { model.back() }, focus: $focus) {
+        TVColumn(layout: layout, stage: stage, first: asks || relay.canContinue ? "ok" : "adresse", back: { model.back() }, focus: $focus) {
             TVHeadline(t("relay.anotherRelay"))
             TVLead(t("relay.forAnAccountOpenedAt", ["relais": Accounts.defaultRelay]), color: kn.textSecond)
-            TVEntry(label: t("relay.relayAddress"), text: $relay.text, id: "adresse", focus: $focus, width: 860, mono: true, error: refused).padding(.top, 44 * u)
+            TVEntry(label: t("relay.relayAddress"), text: $relay.text, id: "adresse", focus: $focus, width: 860, mono: true, error: refused).padding(.top, 34 * u)
             if case .checking = relay.check { TVWaiting(t("relay.checking")).padding(.top, 8 * u) }
             else if case let .reached(p) = relay.check {
                 VStack(alignment: .leading, spacing: 8 * u) {
-                    HStack(spacing: 18 * u) { KNDot(state: p.accounts ? .on : .warning, text: 28 * u); KNText(t(p.accounts ? "relay.relayReachedAccountsOn" : "relay.relayReachedNoAccounts"), .body(28, weight: 600), maxLines: 1) }
-                    if !p.accounts { KNText(t("relay.thisRelayHasNoKybernow"), .custom(28, leading: 1.28), color: kn.textSecond).frame(maxWidth: 800 * u, alignment: .leading) }
+                    HStack(spacing: 18 * u) { KNDot(state: p.accounts ? .on : .warning, text: 28 * u); KNText(t(p.accounts ? "relay.relayReachedAccountsOn" : asks ? "deviceAccess.thisRelayChoosesItsDevices" : "relay.relayReachedNoAccounts"), .body(28, weight: 600), maxLines: 2) }
+                    if !p.accounts, !asks { KNText(t("relay.thisRelayHasNoKybernow"), .custom(28, leading: 1.28), color: kn.textSecond).frame(maxWidth: 800 * u, alignment: .leading) }
                 }
                 .padding(.top, 8 * u)
             }
-            TVActions(actions: [.init(id: "ok", title: asks ? t("relay.requestAccess") : t("relay.continue"), kind: .primary, enabled: relay.canContinue) { asks ? model.askAccess() : model.signInToRelay() },
+            TVActions(actions: [.init(id: "ok", title: asks ? t("relay.requestAccess") : t("relay.continue"), kind: .primary, enabled: asks || relay.canContinue) { asks ? model.askAccess() : model.signInToRelay() },
                                 .init(id: "habituel", title: t("relay.backTo", ["relais": Accounts.defaultRelay]), kind: .bare) { model.usualRelay() }], focus: $focus)
         }
     }

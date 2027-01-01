@@ -458,7 +458,7 @@ struct TVActionItem: View {
     let item: HomeAction
     let focus: FocusState<String?>.Binding
     var body: some View {
-        let look: TVItem.Look = item.kind == .primary ? .primary : .plain
+        let look: TVItem.Look = switch item.kind { case .primary: .primary; case .plain: .plain; case .bare: .bar }
         TVItem(title: item.title, id: item.id, focus: focus, icon: item.icon, look: look, enabled: item.enabled, action: item.run)
     }
 }

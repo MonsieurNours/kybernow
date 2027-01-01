@@ -57,11 +57,12 @@ enum TVVitrine {
         app.store.stationConfirm = nil
         app.allTitles = nil
         (app.vitrine, app.vitrineInstant, app.vitrineBanner, app.vitrineState, app.vitrineFocus) = (nil, nil, nil, nil, nil)
-        (TVVitrineState.source, TVVitrineState.query, TVVitrineState.list) = ("", "", 0)
+        (TVVitrineState.source, TVVitrineState.query, TVVitrineState.list, TVVitrineState.focus) = ("", "", 0, nil)
         app.vitrineWindowFocus = nil
         (app.vitrineSession, app.vitrineSettings, app.vitrineCover) = (nil, nil, nil)
         app.vitrineHeader = ["join", "ecran"]
         app.homePage = .home
+        app.journey.close()
         app.hideNotice()
         if open { try? await Task.sleep(for: .milliseconds(700)) }
         app.stage.driver.block.pose(beam: 0, opening: 0)
@@ -109,6 +110,15 @@ enum TVVitrine {
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
         if id.hasPrefix("bienvenue.") {
             app.vitrineHeader = ["compte"]
+        }
+        if ["ajouter.tele.a5.cherche", "ajouter.tele.a5.rien", "compte.tele.r1.muet", "compte.tele.r1.verif"].contains(id) { TVVitrineState.focus = "" }
+        // Les parcours communs : mêmes états, mêmes valeurs que sur Mac.
+        if id.hasPrefix("ajouter.tele.") || id.hasPrefix("compte.tele."), journeys.contains(where: { id.hasPrefix($0) }),
+           VitrineParcours.pose(id.replacingOccurrences(of: ".tele.", with: ".ordi."), app, d) { return 900 }
+        if id.hasPrefix("compte.tele.k"), id != "compte.tele.k3" {
+            app.journey.signIn("")
+            app.journey.tvCode?.demo(denied: id == "compte.tele.k2")
+            return 900
         }
         switch id {
         case "tv.accueil", "tv.accueil.connexion", "bienvenue.tele.h": break
@@ -206,6 +216,8 @@ enum TVVitrine {
         return 600
     }
 
+    private static let journeys = ["ajouter.tele.a", "ajouter.tele.j", "compte.tele.k3", "compte.tele.r", "compte.tele.d"]
+
     private static func banner(_ icon: HomeBanner.Icon, _ title: String, _ v: [String: String], _ text: String?, _ w: [String: String] = [:], go: String? = nil) -> HomeBanner {
         HomeBanner(icon: icon, title: Ecran.link("start.update.\(title)", v), text: text.map { Ecran.link("start.update.\($0)", w) },
                    primary: go.map { .init(id: "go", title: Ecran.link($0)) {} },
@@ -232,6 +244,8 @@ enum TVVitrineState {
     nonisolated(unsafe) static var source = ""
     nonisolated(unsafe) static var query = ""
     nonisolated(unsafe) static var list: CGFloat = 0
+    /// Le bouton montré avec le focus ; vide : aucun, la maquette l'a ailleurs.
+    nonisolated(unsafe) static var focus: String?
 }
 
 extension AppModel {

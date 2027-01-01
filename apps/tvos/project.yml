@@ -172,6 +172,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/ReglagesTitres.swift
       - path: ../macos/KyberNow/Cristal/ReglagesVrai.swift
       - path: ../macos/KyberNow/Cristal/VitrineReglages.swift
+      - path: ../macos/KyberNow/Cristal/VitrineParcours.swift
       - path: ../macos/KyberNow/Cristal/TitleRow.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
       - path: ../ios/KyberNowIOS/Cristal/HomeBoard.swift

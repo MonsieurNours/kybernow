@@ -211,6 +211,9 @@ final class JourneyModel: ObservableObject {
     private static var screen: ShareScreen {
         #if os(macOS)
         DisplayInfo.shareScreen(NSApp.keyWindow?.screen)
+        #elseif os(tvOS)
+        let tv = TVDisplay.native
+        return ShareScreen(pixelWidth: tv.width, pixelHeight: tv.height, refresh: tv.refresh)
         #else
         DeviceDisplay.shareScreen()
         #endif
@@ -491,7 +494,10 @@ final class JourneyModel: ObservableObject {
 
     /// « Connecter un compte » : la page du relais s'ouvre par-dessus. `relay` vide : le dernier, sinon celui de KyberNow.
     func signIn(_ relay: String? = nil) {
-        guard let app, !app.accounts.signInBusy else { return }
+        guard let app else { return }
+        #if !os(tvOS)
+        guard !app.accounts.signInBusy else { return }
+        #endif
         if page != .signingIn, page != .relay { beforeAccount = page }
         let to = relay ?? app.accounts.signInRelay
         signingInTo = to.isEmpty ? Accounts.defaultRelay : to

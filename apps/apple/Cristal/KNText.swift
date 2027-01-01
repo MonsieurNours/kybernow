@@ -491,7 +491,12 @@ private struct KNTextSizing: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let w = proposal.width.map { $0.isFinite ? max(0, $0) : 1e6 } ?? 1e6
         if let s = cache.made[w] { return s }
-        let s = KNTextLayout(string, style: style, width: w, wrap: wrap, maxLines: maxLines).size
+        var s = KNTextLayout(string, style: style, width: w, wrap: wrap, maxLines: maxLines).size
+        #if os(tvOS)
+        // Un point de la télé peut valoir un pixel : arrondie en dessous, la largeur ferait passer un mot à une
+        // ligne de trop, hors de la hauteur mesurée.
+        if wrap != .none { s.width = min(w, s.width.rounded(.up)) }
+        #endif
         cache.made[w] = s
         return s
     }

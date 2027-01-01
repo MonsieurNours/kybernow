@@ -244,7 +244,7 @@ struct TVStageView: View {
 
     @ViewBuilder private func home(_ board: HomeBoard, _ layout: TVLayout) -> some View {
         Group {
-            if let p = app.journey.page { TVJourneyView(model: app.journey, page: p, app: app, found: found, layout: layout, stage: stage).knTheme(.spectre, alwaysDark: true) }
+            if let p = app.journey.page { TVJourneyView(model: app.journey, page: p, app: app, found: found, layout: layout, stage: stage).knTheme(.spectre, overPicture: p == .added || p == .connected, alwaysDark: true) }
             else { switch app.homePage {
             case let .password(id) where store.host(id) != nil: TVPassword(host: store.host(id)!, app: app, layout: layout, stage: stage)
             case let .reinstalled(id) where store.host(id) != nil: TVReinstalled(host: store.host(id)!, app: app, layout: layout, stage: stage)

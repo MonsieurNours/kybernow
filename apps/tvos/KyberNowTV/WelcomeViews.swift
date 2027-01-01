@@ -149,7 +149,7 @@ struct WelcomeTVView: View {
                 ForEach(app.newOnNetwork.prefix(2)) { found in
                     Button {
                         welcome.finish()
-                        app.screen = .addHost
+                        app.add()
                     } label: {
                         card(icon: "wifi-high", label: WelcomeText.onNetwork, title: found.name, action: WelcomeText.add, accent: true)
                     }
@@ -157,7 +157,7 @@ struct WelcomeTVView: View {
                 }
                 Button {
                     welcome.finish()
-                    app.screen = .join(nil)
+                    app.join()
                 } label: {
                     card(icon: "share-network", label: WelcomeText.codeLabel, title: nil, text: WelcomeText.codeText, action: ShareText.join)
                 }

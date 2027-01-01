@@ -52,11 +52,11 @@ struct TVColumn<Content: View>: View {
             // Un appui parti de la page d'avant ne choisit rien ici.
             tv.settles()
             #if DEBUG
-            if TVVitrine.on { tv.shown = first }
+            if TVVitrine.on { tv.shown = TVVitrineState.focus ?? first }
             #endif
         }
         #if DEBUG
-        .onChange(of: first) { _, id in if TVVitrine.on { tv.shown = id } }
+        .onChange(of: first) { _, id in if TVVitrine.on { tv.shown = TVVitrineState.focus ?? id } }
         #endif
         .onDisappear { stage.pagePlace(nil, owner: owner) }
     }

@@ -73,6 +73,8 @@ extension AppModel {
     var inSession: Bool { session != nil || consoleSession != nil }
     var selectedID: UUID? { get { selected } set { selected = newValue } }
     var sessions: TVSessions { TVSessions(app: self) }
+    /// Un ordinateur vient d'être ajouté : l'accueil proposera un compte.
+    func paired(_ host: Host) { welcome.paired(host) }
     /// Un parcours est ouvert à la place de l'accueil.
     var journeying: Bool { session == nil && journey.page != nil }
 

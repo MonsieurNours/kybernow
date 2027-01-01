@@ -432,7 +432,7 @@ struct TVField: View {
             HStack(spacing: 0) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: size) * u, color: kn.muted).frame(width: 48 * u, alignment: .leading).padding(.leading, 24 * u) }
                 KNText(text.isEmpty ? prompt : secure ? String(repeating: "•", count: text.count) : text, .custom(size, mono: mono), color: text.isEmpty ? kn.muted : kn.text, maxLines: 1)
-                    .padding(.leading, icon == nil ? 30 * u : 0)
+                    .padding(.leading, icon == nil ? (mono ? 26 : 30) * u : 0)
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
