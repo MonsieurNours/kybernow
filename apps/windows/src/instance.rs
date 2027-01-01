@@ -48,7 +48,7 @@ pub fn wait_for_setup() {
     use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
     let started = Instant::now();
     while started.elapsed() < Duration::from_secs(120) {
-        match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\KyberNow.Setup")) } {
+        match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, crate::space::apart!(w!("Local\\KyberNow.Setup"), w!("Local\\KyberNow.Essai.Setup"))) } {
             Ok(h) => unsafe {
                 let _ = windows::Win32::Foundation::CloseHandle(h);
             },

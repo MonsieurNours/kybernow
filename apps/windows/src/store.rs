@@ -40,6 +40,14 @@ pub struct Settings {
     /// allumé par défaut (absent des fichiers d'avant), hors du profil (le
     /// couper ne rend pas « Personnalisé »).
     pub adaptive: bool,
+    /// « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) :
+    /// ce que la personne a choisi ; `None` tant qu'elle n'y a pas touché, la
+    /// valeur suit alors le profil (`kybernow_core::enlarge::chosen`, éteint en Jeu). Propre à
+    /// ce PC, hors du profil.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upscale: Option<bool>,
+    /// Sa netteté, de 0 à 100.
+    pub sharpness: u8,
     pub max_4k: bool,
     /// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'écran de l'ordinateur prend la taille de la fenêtre.
     pub window: bool,
@@ -134,6 +142,8 @@ impl Default for Settings {
             mbps: None,
             reliable: None,
             adaptive: true,
+            upscale: None,
+            sharpness: kybernow_core::upscale::DEFAULT_SHARPNESS,
             max_4k: false,
             window: false,
             custom: None,

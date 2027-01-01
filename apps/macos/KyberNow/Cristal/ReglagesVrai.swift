@@ -9,7 +9,6 @@ import Combine
 import ServiceManagement
 #endif
 import AVFoundation
-import GameController
 import KyberKit
 import SwiftUI
 
@@ -599,7 +598,6 @@ struct AppSettings: View {
     @State private var microphones: [MicDevice] = []
     @State private var microphone = MicrophonePrefs.device
     @State private var echo = MicrophonePrefs.voiceProcessing
-    @State private var pads = 0
     @State private var calibrated = 0
     @State private var journal = false
     @State private var sheet: ShortcutSheet?
@@ -623,8 +621,6 @@ struct AppSettings: View {
         .overlay(alignment: .bottom) { if let t = app.toast { KNNotice(text: t, warning: app.toastWarning).padding(.bottom, 28).transition(.opacity) } }
         .onAppear { login.refresh(); microphones = MicrophoneDevices.list(); app.near.center.loadAgreements() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login.refresh(); microphones = MicrophoneDevices.list() }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in pads += 1 }
-        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in pads += 1 }
         .onReceive(NotificationCenter.default.publisher(for: HDRCalibrationWindow.changed)) { _ in calibrated += 1 }
     }
 
@@ -652,7 +648,6 @@ struct AppSettings: View {
         d.microphones = [MicText.systemDefault] + microphones.map(\.name)
         d.microphone = microphone.flatMap { id in microphones.firstIndex { $0.id == id } }.map { $0 + 1 } ?? 0
         d.echo = echo
-        d.pad = GCController.controllers().first { $0.extendedGamepad != nil }.map { $0.vendorName ?? Ecran.session("common.controller") }
         d.reminder = reminder
         d.keysLead = rg("app.avecT")
         d.keys = (0..<10).map { (rg("app.touches.\($0).0"), rg("app.touches.\($0).1")) }.map { $0.0 == "O" ? ("O", Ecran.session("shortcuts.displaysAndOtherComputers")) : $0 } + [("B", Ecran.session("common.openTheSessionBar"))]

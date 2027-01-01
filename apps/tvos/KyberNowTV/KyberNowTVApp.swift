@@ -70,10 +70,10 @@ struct RootView: View {
                         .transition(.opacity.combined(with: .scale(scale: 1.02)))
                 }
             case let .settings(id):
-                SettingsView(hostID: id)
+                TVComputerSettings(hostID: id, auto: app.autoTest)
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case .appSettings:
-                AppSettingsView()
+                TVAppSettings()
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case .gamepads:
                 GamepadsView()
