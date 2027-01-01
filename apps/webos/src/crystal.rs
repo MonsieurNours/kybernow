@@ -1038,10 +1038,10 @@ pub(crate) mod tests {
         t.run(900.0);
         t.key(Key::Down);
         t.run(300.0);
-        assert_ne!(t.c.ui.focus, "connect");
+        assert!(!t.has("[data-id=connect].vu"));
         assert!(!t.key(Key::Escape).contains(&Action::Quit));
         t.run(300.0);
-        assert_eq!(t.c.ui.focus, "connect");
+        assert!(t.has("[data-id=connect].vu"));
         assert_eq!(t.key(Key::Escape), vec![Action::Quit]);
     }
 
