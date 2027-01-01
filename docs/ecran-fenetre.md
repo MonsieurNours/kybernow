@@ -2,7 +2,7 @@
 
 « Définition › Comme la fenêtre » : la fenêtre de KyberNow Link change de taille, l'écran de l'ordinateur prend cette taille. La session et la connexion restent ouvertes. Ordinateurs seulement (Mac, Windows, Linux).
 
-Un ordinateur change de taille **en direct**, ou seulement **sur demande** quand il faut refaire son écran (Windows, KDE). La session s'ouvre toujours à la taille de la fenêtre.
+Un ordinateur change de taille **en direct**, ou seulement **sur demande** quand il faut refaire son écran (Windows, KDE). La session s'ouvre en fenêtre, à la place de l'accueil, et l'ordinateur prend cette taille. Avec une autre définition, elle s'ouvre comme avant.
 
 La règle est dans le cœur (`apps/core/src/follow.rs`), la même pour toutes les apps.
 

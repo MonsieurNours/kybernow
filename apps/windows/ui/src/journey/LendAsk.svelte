@@ -67,7 +67,7 @@
   {#if error}<p class="kn-error" role="alert">{error}</p>{/if}
   <div class="acts">
     {#if a.slot}
-      <Button kind="primary" size="large" onclick={leave}>{L('gotIt')}</Button>
+      <Button kind="primary" size="large" onclick={() => performance.now() - since >= 500 && leave()}>{L('gotIt')}</Button>
       {#if a.id}<Button size="large" disabled={working} onclick={() => answer(false)}>{L('notThisTime')}</Button>{/if}
     {:else}
       <Button kind="primary" size="large" disabled={working} onclick={() => answer(true)}>{L('accept')}</Button>

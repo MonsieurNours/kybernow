@@ -109,7 +109,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
   }
   const model = (o = computer()): Computer => {
     const on = o.enLigne || awake.includes(o.id)
-    settings[o.id] ??= { profile: o.liste === 'studio' ? 'bureau' : 'jeu', codec: null, yuv444: null, mbps: null, reliable: null, max_4k: false, custom: null, displays: 'auto', vsync: true, mouse: 'auto', gamepad: 'fidele', clipboard: true, audio: 'auto', virtual_display: true, battery: 'alleger', keep_last_image: true, auto_reconnect: true, microphone: false, pen: 'pressure' }
+    settings[o.id] ??= { profile: o.liste === 'studio' ? 'bureau' : 'jeu', codec: null, yuv444: null, mbps: null, reliable: null, max_4k: false, custom: null, displays: 'auto', vsync: true, mouse: 'auto', gamepad: 'xbox360', pad_view: 'auto', clipboard: true, audio: 'auto', virtual_display: true, battery: 'alleger', keep_last_image: true, auto_reconnect: true, microphone: false, pen: 'pressure' }
     return {
       id: o.id, name: o.nom, camera_offered: true, host: '', port: 0, user: '', fingerprint: '', fingerprint_short: '7F:3A 91:C4 2D:08 E6:5B', address: HAS[o.id].address, relay_label: '', os: o.systeme, gpu: HAS[o.id].gpu, settings: settings[o.id], auto,
       last: { at: Date.now() / 1000 - 86400, seconds: 2520, median_ms: 8.9, p95_ms: 14.2, stages: [0.6, 2.1, 0.3, 2.4, 1.3, 2.2] } as never,
@@ -215,7 +215,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
     computer_wired: () => link === 'cable',
     mic_settings: () => ({ devices: [{ id: 'a', name: 'MacBook Pro' }, { id: 'b', name: 'Shure MV7' }], device: null, voice: true }),
     displays_info: (a) => info(a.settings),
-    save_settings: (a) => void (settings[a.id] = a.settings),
+    save_settings: (a) => void (settings[a.id] = { ...settings[a.id], ...a.change }),
     computer_rights: () => ({ kind: trusted ? 'open' : 'not_trusted', text: '', restart: trusted, update: trusted, startup_off: '' }),
     computer_call: (a) => station(a.method, a.path, a.body),
     share_open: () => void (shared = { open: true, code: fr ? '305718' : '305718', link: '-', web: '-' }),

@@ -115,6 +115,9 @@ Installez KyberNow Station, gratuite, sur votre PC Windows 10 ou 11, ou sur votr
 Une image à la taille de votre téléviseur
 L'ordinateur crée un écran à la définition et à la fréquence de votre téléviseur : jusqu'à la 4K à 120 Hz, en HDR sur les modèles qui l'affichent. Le son suit votre installation, jusqu'au 5.1 Dolby vers un ampli.
 
+Vos jeux et vos apps dès l'accueil
+Sous chaque ordinateur, retrouvez le jeu que vous venez de quitter, vos favoris et les derniers ouverts. OK ouvre la session et le lance.
+
 À la télécommande et à la manette
 L'app se parcourt entièrement à la télécommande. La Magic Remote sert de souris. Branchez jusqu'à quatre manettes Bluetooth : chacune est un joueur sur l'ordinateur, avec ses vibrations. Un clavier et une souris se branchent aussi.
 
