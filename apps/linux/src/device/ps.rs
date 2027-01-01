@@ -149,7 +149,7 @@ struct Game {
     play: Option<Arc<Play>>,
     /// Par une Station : le signe de vie tient tant que la partie dure.
     remote: Option<Box<Remote>>,
-    haptics: Option<Haptics>,
+    haptics: Option<PadSound>,
     last_stats: Instant,
     /// La barre ou le menu ouverts : la console reçoit une manette au repos.
     captured: bool,
@@ -558,7 +558,7 @@ impl Runtime {
         }));
         // Vibrations HD : la carte son d'une DualSense branchée en USB.
         if pads.dualsense_usb() {
-            g.haptics = Haptics::open();
+            g.haptics = Some(PadSound::retain());
         }
         g.shared = Some(shared);
         g.play = Some(play);
@@ -1192,7 +1192,47 @@ pub fn key_names() -> HashMap<u16, String> {
 
 // MARK: - Vibrations HD
 
-/// La carte son d'une DualSense branchée en USB, ouverte avec quatre voies : les vibrations HD y vont (voies 3 et 4).
+/// La carte son d'une DualSense branchée en USB, tenue par une partie ou par une session d'ordinateur
+/// (docs/dualsense.md, « Son de la manette ») ; une seule pour toutes : le cœur n'a qu'un anneau.
+pub struct PadSound(());
+
+/// Ceux qui la tiennent, et la carte son quand elle est là.
+static PAD_SOUND: std::sync::Mutex<(usize, Option<Haptics>)> = std::sync::Mutex::new((0, None));
+
+impl PadSound {
+    pub fn retain() -> PadSound {
+        let mut s = PAD_SOUND.lock().unwrap();
+        s.0 += 1;
+        if s.1.is_none() {
+            s.1 = Haptics::open();
+        }
+        PadSound(())
+    }
+
+    /// Une carte son branchée, ou débranchée (celle qui était ouverte sous ce numéro).
+    pub fn changed(gone: Option<u32>) {
+        let mut s = PAD_SOUND.lock().unwrap();
+        match gone {
+            Some(device) => {
+                s.1.take_if(|h| h.device == device);
+            }
+            None if s.0 > 0 && s.1.is_none() => s.1 = Haptics::open(),
+            None => {}
+        }
+    }
+}
+
+impl Drop for PadSound {
+    fn drop(&mut self) {
+        let mut s = PAD_SOUND.lock().unwrap();
+        s.0 -= 1;
+        if s.0 == 0 {
+            s.1 = None;
+        }
+    }
+}
+
+/// La carte son ouverte, avec quatre voies : haut-parleur (1 et 2), vibrations HD (3 et 4).
 struct Haptics {
     device: u32,
 }
@@ -1205,7 +1245,7 @@ impl Haptics {
             (!p.is_null()).then(|| CStr::from_ptr(p).to_string_lossy().into_owned())
         }).find(|n| n.contains("DualSense"));
         let Some(name) = name else {
-            log::info!("PlayStation : pas de carte son de DualSense : vibrations simples");
+            log::info!("DualSense : pas de carte son de DualSense : vibrations simples");
             return None;
         };
         let want = sdl::SDL_AudioSpec { freq: 48_000, format: sdl::AUDIO_F32SYS, channels: 4, silence: 0, samples: 256, padding: 0, size: 0, callback: Some(fill_haptics), userdata: std::ptr::null_mut() };
@@ -1218,18 +1258,18 @@ impl Haptics {
             unsafe { sdl::SDL_OpenAudioDevice(cname.as_ptr(), 0, &want, &mut have, 4) }
         };
         if dev == 0 {
-            log::warn!("PlayStation : carte son de la DualSense « {name} » impossible ({})", sdl::error());
+            log::warn!("DualSense : carte son de la DualSense « {name} » impossible ({})", sdl::error());
             return None;
         }
         if have.channels < 4 {
             unsafe { sdl::SDL_CloseAudioDevice(dev) };
-            log::warn!("PlayStation : la carte son de la DualSense n'a que {} voies (profil « Surround 4.0 » à choisir) : vibrations simples", have.channels);
+            log::warn!("DualSense : la carte son de la DualSense n'a que {} voies (profil « Surround 4.0 » à choisir) : vibrations simples", have.channels);
             return None;
         }
         CHANNELS.store(have.channels as usize, Ordering::Relaxed);
         dualsense::hd_haptics().set_output(true);
         unsafe { sdl::SDL_PauseAudioDevice(dev, 0) };
-        log::info!("PlayStation : vibrations HD par « {name} » ({} voies, {} Hz)", have.channels, have.freq);
+        log::info!("DualSense : vibrations HD par « {name} » ({} voies, {} Hz)", have.channels, have.freq);
         Some(Haptics { device: dev })
     }
 }

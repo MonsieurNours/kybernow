@@ -61,7 +61,7 @@ use super::packet::{HOST, KynputSink, OwnedPacket, PacketSink};
 use super::packet_queue::{Hooks, PacketQueue};
 use super::gamepad_gate::{GamepadGate, GateHook};
 use super::pad_combo::{PadAxis, PadButton, PadCombo, PadId, PadKey};
-use super::pad_extras::{self, EFFECT_SIZE, PadExtras, PadModel, PadReport};
+use super::pad_extras::{self, EFFECT_SIZE, PadExtras, PadModel, PadReport, feature};
 use super::pad_view::{PadIds, PadView, XBOX};
 use super::pad_zone;
 use super::pointer_layer::{PointerLayer, RemoteCursor, Shape};
@@ -115,6 +115,11 @@ pub trait InputPlatform: Send + Sync {
     /// servent plus : une app qui les allume elle-même épargne sa batterie.
     /// Sur le fil qui appelle `poll`.
     fn pad_motion_wanted(&self, _pad: PadId, _wanted: bool) {}
+    /// L'ordinateur a le son des manettes (`true`, jusqu'à `false`) : une app
+    /// qui sait ouvrir la carte son d'une DualSense branchée en USB l'ouvre
+    /// (`playstation::dualsense::hd_haptics`). Appelé une fois à chaque
+    /// changement, sur le fil qui appelle `poll` ou qui arrête la chaîne.
+    fn pad_sound(&self, _wanted: bool) {}
 }
 
 pub struct Options {
@@ -303,6 +308,8 @@ pub struct InputPipeline {
     /// Une DualSense au-delà de ses touches ([`super::pad_extras`]). Jamais
     /// pris par les touches ni les axes.
     extras: Mutex<PadExtras>,
+    /// L'app a été priée d'ouvrir la carte son de la manette.
+    sound_wanted: Mutex<bool>,
     /// Effets joués et manettes rendues, l'un après l'autre : un effet qui
     /// arrive pendant qu'on rend la manette ne passe pas après. Sous le verrou
     /// du routeur de kynput : ne rien envoyer en le tenant.
@@ -437,6 +444,7 @@ impl InputPipeline {
                 presence: OnceLock::new(),
                 rumbling: Mutex::new(HashSet::new()),
                 extras: Mutex::new(PadExtras::default()),
+                sound_wanted: Mutex::new(false),
                 playing: Mutex::new(()),
                 extras_received: Mutex::new(VecDeque::new()),
                 plugged: Mutex::new(Plugged::default()),
@@ -1016,6 +1024,7 @@ impl InputPipeline {
         self.stopped.store(true, Ordering::Relaxed);
         // Des gâchettes laissées dures le resteraient après la session.
         self.give_back_effects();
+        self.want_sound(false);
         self.release_sdl();
         self.wake();
     }
@@ -1573,6 +1582,7 @@ impl InputPipeline {
                     self.send_extras(caps, true);
                 }
                 self.reconnect_pads(changed);
+                self.want_sound(features & (feature::HD_HAPTICS | feature::SPEAKER) != 0);
             }
             GamepadExtra::Model { id, model, features } => {
                 let (due, motion) = {
@@ -1589,6 +1599,33 @@ impl InputPipeline {
         }
     }
 
+    fn want_sound(&self, wanted: bool) {
+        let mut now = self.sound_wanted.lock().unwrap();
+        // Arrêtée entre-temps : la carte son resterait ouverte.
+        let wanted = wanted && !self.is_stopped();
+        if std::mem::replace(&mut *now, wanted) != wanted {
+            self.platform.pad_sound(wanted);
+        }
+    }
+
+    /// Le son d'un jeu pour une manette : joué si elle a de quoi, et si la
+    /// session est devant.
+    fn play_sound(&self, extra: GamepadExtra) {
+        let hd = crate::playstation::dualsense::hd_haptics();
+        let plays = |id, feature| self.pads_ok() && !self.is_stopped() && self.extras.lock().unwrap().sounds(id, feature);
+        match extra {
+            GamepadExtra::Haptics { id, pcm, .. } if plays(id, feature::HD_HAPTICS) => hd.play_haptics(&pcm),
+            GamepadExtra::Speaker { id, start, data, .. } if plays(id, feature::SPEAKER) => {
+                let _playing = self.playing.lock().unwrap();
+                if self.extras.lock().unwrap().speaker_on(id) {
+                    self.play_effect(id, &pad_extras::speaker_effect(true));
+                }
+                hd.play_speaker(start, &data);
+            }
+            _ => {}
+        }
+    }
+
     /// Reçu de l'ordinateur, sur le fil réseau de kynput, sous le verrou de
     /// son routeur : les effets sont joués tout de suite comme les
     /// vibrations, le reste attend le fil des entrées.
@@ -1599,6 +1636,9 @@ impl InputPipeline {
                 self.play_effect(id, &pad_extras::safe_effect(&report));
             }
             return;
+        }
+        if matches!(extra, GamepadExtra::Haptics { .. } | GamepadExtra::Speaker { .. }) {
+            return self.play_sound(extra);
         }
         // Les effets de cette manette suivent sa réponse de près : ils seront
         // là avant que le fil des entrées ne la traite.
@@ -1624,15 +1664,25 @@ impl InputPipeline {
     /// Gâchettes et lumières qu'un jeu tenait : rendues à la manette.
     fn give_back_effects(&self) {
         let _playing = self.playing.lock().unwrap();
+        self.give_back_speakers(None);
         let pads = self.extras.lock().unwrap().take_effects();
         for id in pads {
             self.play_effect(id, &pad_extras::reset_effect(id));
         }
     }
 
+    /// Sous `playing`.
+    fn give_back_speakers(&self, only: Option<PadId>) {
+        let speakers = self.extras.lock().unwrap().take_speakers(only);
+        for id in speakers {
+            self.play_effect(id, &pad_extras::speaker_effect(false));
+        }
+    }
+
     /// L'ordinateur va perdre cette manette : rendue si un jeu la tenait.
     fn give_back_effect(&self, id: PadId) {
         let _playing = self.playing.lock().unwrap();
+        self.give_back_speakers(Some(id));
         if self.extras.lock().unwrap().leaves(id) {
             self.play_effect(id, &pad_extras::reset_effect(id));
         }
@@ -2212,13 +2262,16 @@ mod tests {
 
     /// Une plateforme qui garde les effets reçus et les capteurs demandés.
     #[derive(Default)]
-    struct Effects(Mutex<Vec<(PadId, [u8; EFFECT_SIZE])>>, Mutex<Vec<(PadId, bool)>>);
+    struct Effects(Mutex<Vec<(PadId, [u8; EFFECT_SIZE])>>, Mutex<Vec<(PadId, bool)>>, Mutex<Vec<bool>>);
     impl InputPlatform for Effects {
         fn pad_effect(&self, pad: PadId, report: &[u8; EFFECT_SIZE]) {
             self.0.lock().unwrap().push((pad, *report));
         }
         fn pad_motion_wanted(&self, pad: PadId, wanted: bool) {
             self.1.lock().unwrap().push((pad, wanted));
+        }
+        fn pad_sound(&self, wanted: bool) {
+            self.2.lock().unwrap().push(wanted);
         }
     }
 
@@ -2251,6 +2304,52 @@ mod tests {
         b.pipeline.gamepad_finger(0, 0, Some((0.5, 0.5)));
         b.pipeline.gamepad_touch_click(0, true);
         b.pipeline.gamepad_battery(0, 40, false);
+    }
+
+    #[test]
+    fn son_de_la_manette() {
+        const SOUND: u32 = ALL_FEATURES | feature::HD_HAPTICS | feature::SPEAKER;
+        let hd = crate::playstation::dualsense::hd_haptics();
+        let speaker = || GamepadExtra::Speaker { id: 0, seq: 0, start: Default::default(), data: vec![0; 240] };
+        let (b, e) = effects_bench();
+        complete_pad(&b);
+        // Une Station sans carte son : rien à ouvrir, rien de joué.
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        b.pipeline.extra_received(speaker());
+        assert!(e.0.lock().unwrap().is_empty() && e.2.lock().unwrap().is_empty());
+
+        station(&b, PadModel::DualSense, SOUND);
+        assert_eq!(*e.2.lock().unwrap(), [true], "l'app ouvre la carte son de la manette");
+        b.pipeline.extra_received(speaker());
+        assert!(e.0.lock().unwrap().is_empty(), "la manette n'a pas de quoi le jouer");
+        // L'app l'a ouverte : la manette se présente de nouveau.
+        b.host.clear();
+        b.pipeline.gamepad_features(0, SOUND);
+        assert_eq!(b.host.received(), [format!("Caps {{ id: 0, features: {SOUND} }}")]);
+        station(&b, PadModel::DualSense, SOUND);
+        b.pipeline.extra_received(speaker());
+        b.pipeline.extra_received(speaker());
+        assert_eq!(std::mem::take(&mut *e.0.lock().unwrap()), [(0, pad_extras::speaker_effect(true))], "allumé une fois");
+        for seq in 0..3 {
+            b.pipeline.extra_received(GamepadExtra::Haptics { id: 0, seq, pcm: [0, 0x40, 0, 0x40].repeat(30) });
+        }
+        let mut out = vec![0.0; 4 * 480];
+        hd.fill(&mut out, 480, 4, 2);
+        hd.fill(&mut out, 480, 4, 2);
+        assert_eq!(out[4 * 479 + 2..], [0.5, 0.5]);
+
+        // La session passe derrière : haut-parleur rendu, plus rien ne joue.
+        b.pipeline.set_active(false);
+        assert_eq!(std::mem::take(&mut *e.0.lock().unwrap()), [(0, pad_extras::speaker_effect(false))]);
+        b.pipeline.extra_received(speaker());
+        assert!(e.0.lock().unwrap().is_empty());
+        b.pipeline.set_active(true);
+        b.pipeline.stop();
+        assert_eq!(*e.2.lock().unwrap(), [true, false], "et la carte son se ferme");
+        // Une annonce en retard ne la rouvre pas.
+        b.pipeline.extra_received(GamepadExtra::Host { model: PadModel::DualSense, features: SOUND });
+        b.pipeline.poll();
+        assert_eq!(e.2.lock().unwrap().len(), 2);
     }
 
     #[test]

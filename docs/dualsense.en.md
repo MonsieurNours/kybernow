@@ -36,9 +36,7 @@ A DualShock 4 gives its gyroscope, touchpad and light the same way. An Xbox cont
 
 **Sound.** A DualSense plugged in by cable is also a sound card: speaker (channels 1 and 2), HD haptics (channels 3 and 4), microphone, headphone jack. Neither uhid nor CoreHID creates a sound card.
 
-- **HD haptics: worth it**, with a Windows Station whose driver presents the whole controller. The protocol has room for them (`Haptics`) in the format of PlayStation games: 16-bit, stereo, 3 kHz, 96 kbit/s, to be played by the same ring ([playstation.en.md](playstation.en.md)). Nothing sends them yet.
-- **Speaker: later.** Few games use it, and it would need one more codec.
-- **Microphone and headphone jack: no.** KyberNow already carries the device's microphone and sound.
+The way to the controller is written, for every Station (“The controller's sound”, below). It waits for a virtual controller with a sound card. Microphone and headphone jack do not go through: KyberNow already carries the device's microphone and sound.
 
 **Browser.** The web's controller interface gives neither sensors, touchpad nor triggers. WebHID would, in Chrome and Edge on a computer, after a permission given to each site; not in Safari, Firefox, nor on phones. Not written.
 
@@ -66,7 +64,9 @@ One more kynput input type, `GamepadExtra` (12), next to buttons, axes and rumbl
 3. The app only sends what both have: `Motion` (gyroscope in 1/16 degree per second, accelerometer in 1/8192 g, time of the measure), `Touch` (two fingers, click, microphone), `Slide` (fingers already down that slide: this message, which travels apart and may come late or early, neither puts one down nor lifts one, and only counts for the same contact, numbered by the app), `Battery`.
 4. The Station sends back `Effect`: a DualSense's output report, cut down to triggers and lights. Volumes, microphone and power never go through, and the app removes them on its side too. Of the triggers, only real effects go through (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 to 0x23, 0x25 to 0x27); any other frees the trigger, on both sides (`safe_trigger`). Modes 0xFC to 0xFE set the trigger's motor and could leave a real controller out of order.
 
-Each message carries a whole state: the next one makes up for a lost one.
+5. To a controller that can play them, the Station also sends `Haptics` and `Speaker` (“The controller's sound”).
+
+Each message carries a whole state: the next one makes up for a lost one. Sound has no state: a lost 10 ms is missing, nothing more.
 
 | | 0.13.5 Station | 0.90 Station |
 |---|---|---|
@@ -76,6 +76,27 @@ Each message carries a whole state: the next one makes up for a lost one.
 Nothing is sent without an announcement because a 0.13.5 Station stops on an unknown controller button. The same holds the other way: effects only come after `Caps`, which a 0.13.5 app does not send. Linux gives the controller a colour as soon as it is created, before any game; it is kept and leaves with the answer to `Caps`.
 
 **Rights.** A guest without the controllers neither sends nor receives any of this. Menu open: fingers lifted, rotation stopped. Session behind another one, right withdrawn, device gone: the same, and triggers and light given back to the controller. They are also given back before “Controller seen by games” changes in the middle of a game, when the link starts again, at the end of the session and when quitting the app: the game that held them will not loosen them any more. An effect still on its way to the former controller is ignored. A motion does not count as presence ([sessions-inactives.en.md](sessions-inactives.en.md)): a controller lying on a table always measures something. A finger or a click does.
+
+## The controller's sound
+
+Written and tried without a controller or a game (`kynput/src/dualsense_sound.rs`, patch `0113`; in the apps, `apps/core/src/playstation/dualsense.rs`). **No Station can send it yet.**
+
+The Station takes what a game plays on its DualSense's sound card (48 kHz, four channels), 10 ms at a time:
+
+| | What leaves | Rate |
+|---|---|---|
+| HD haptics (channels 3 and 4) | `Haptics`: 16-bit, stereo, 3 kHz, like a PlayStation | 96 kbit/s |
+| Speaker (channel 2) | `Speaker`: 48 kHz, 4 bits per sample (IMA ADPCM); each message reads on its own | 192 kbit/s |
+
+- **Silence**: nothing leaves. The speaker only gets sound when the game sends it there: on a real controller too, it is mute otherwise.
+- **Network**: these messages travel with the motions, on a stream of their own (`0113-kynet`): the pointer and plain rumble do not wait for them.
+- **A controller without a sound card** (Bluetooth, phone, another brand, and any 0.13.5 app): the Station draws a plain rumble from the HD haptics. A game that only speaks to the sound card is thus felt everywhere. If the game asks for a plain rumble itself, that one alone leaves.
+- **In the app**: Mac, Windows and Linux open the sound card of the DualSense plugged in over USB when the computer announces it has sound for it, and close it at the end of the session. It is the output PlayStation games already use. The app then tells the computer what the controller can play, and corrects itself if the cable is removed. 20 ms ahead, 60 at most.
+- **Two DualSense on one device**: nothing says which one is the sound card. Neither plays, rather than the wrong one; both rumble plainly.
+- **Speaker**: the app turns it on at the first sound (`speaker_effect`), at the volume Linux gives it, and gives it back at the end. The game does not set its volume.
+- **“Rumble” off** in the Linux session menu: HD haptics stop too.
+
+**Not written**: sound over Bluetooth; a controller's sound card on iPad, Android or an LG TV; a volume setting.
 
 ## Latency
 

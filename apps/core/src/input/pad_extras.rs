@@ -102,6 +102,8 @@ struct Pad {
     answered: bool,
     /// Un jeu tient ses gâchettes ou ses lumières.
     effect: bool,
+    /// Son haut-parleur est allumé ([`speaker_effect`]).
+    speaker: bool,
 }
 
 impl Pad {
@@ -173,7 +175,7 @@ impl PadExtras {
         let pad = self.pads.get_mut(&id)?;
         // Une autre manette chez l'ordinateur : tout est à redire. Celle de
         // l'appareil est la même : tenue par un jeu, elle est toujours à rendre.
-        let known = Pad { has: pad.has, battery: pad.battery, touch: pad.touch, contacts: pad.contacts, last_contact: pad.last_contact, effect: pad.effect, ..Pad::default() };
+        let known = Pad { has: pad.has, battery: pad.battery, touch: pad.touch, contacts: pad.contacts, last_contact: pad.last_contact, effect: pad.effect, speaker: pad.speaker, ..Pad::default() };
         *pad = known;
         let features = pad.has & host.1;
         (pad.has != 0).then_some(GamepadExtra::Caps { id, features })
@@ -356,6 +358,24 @@ impl PadExtras {
         takes
     }
 
+    /// Le son d'un jeu pour cette manette ([`feature::HD_HAPTICS`] ou
+    /// [`feature::SPEAKER`]) : `true` si elle le joue.
+    pub fn sounds(&self, id: PadId, feature: u32) -> bool {
+        self.pads.get(&id).is_some_and(|p| p.answered && p.sends(feature))
+    }
+
+    /// Son haut-parleur va servir : `true` s'il faut d'abord l'allumer.
+    pub fn speaker_on(&mut self, id: PadId) -> bool {
+        self.pads.get_mut(&id).is_some_and(|p| !std::mem::replace(&mut p.speaker, true))
+    }
+
+    /// Les haut-parleurs allumés par un jeu, à rendre à eux-mêmes ; d'une
+    /// seule manette ou de toutes.
+    pub fn take_speakers(&mut self, only: Option<PadId>) -> Vec<PadId> {
+        let one = |id: &PadId| only.is_none_or(|o| o == *id);
+        self.pads.iter_mut().filter_map(|(id, p)| (one(id) && std::mem::take(&mut p.speaker)).then_some(*id)).collect()
+    }
+
     /// L'ordinateur va perdre cette manette (elle y change de forme, ou la
     /// liaison repart) : ses effets ne comptent plus. `true` : un jeu la
     /// tenait, elle est à rendre à elle-même ([`reset_effect`]).
@@ -392,6 +412,23 @@ pub fn reset_effect(id: PadId) -> [u8; EFFECT_SIZE] {
     r[21] = 0x05;
     r[43] = LEDS[player] | 0x20;
     r[44..47].copy_from_slice(&COLORS[player]);
+    r
+}
+
+/// Rapport d'effets qui envoie le son au haut-parleur de la manette, au volume
+/// que lui donne Linux, ou qui lui rend son chemin d'origine : sans lui, une
+/// DualSense garde son haut-parleur muet. Jamais demandé par l'ordinateur : ce
+/// n'est pas à un jeu de régler le volume de la manette ([`safe_effect`]).
+pub fn speaker_effect(on: bool) -> [u8; EFFECT_SIZE] {
+    let mut r = [0u8; EFFECT_SIZE];
+    r[0] = 0x80;
+    if on {
+        r[0] |= 0x20;
+        r[1] = 0x80;
+        r[5] = 0x64;
+        r[7] = 0x30;
+        r[37] = 0x02;
+    }
     r
 }
 

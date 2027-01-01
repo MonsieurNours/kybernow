@@ -1,0 +1,41 @@
+diff --git a/kyproto/src/protocol/driver/input/reliable.rs b/kyproto/src/protocol/driver/input/reliable.rs
+index c10f3db..dee6837 100644
+--- a/kyproto/src/protocol/driver/input/reliable.rs
++++ b/kyproto/src/protocol/driver/input/reliable.rs
+@@ -34,15 +34,21 @@ use tokio::io::AsyncReadExt;
+ // after it waits for its retransmission. 250 motions per second there would
+ // make a button wait for a motion. Only a host that announced the
+ // `GamepadExtra` input type gets motions, so an older peer never sees this
+-// second stream; without any motion it is never opened.
++// second stream; without any motion it is never opened. Towards the client,
++// the same goes for the sound of its gamepad (0113: HD haptics, speaker): a
++// hundred packets per second, which the pointer and the rumble must not wait
++// for.
+ 
+-/// kynput's `InputType::GamepadExtra` and, in it, a `Motion` and a `Slide`.
++/// kynput's `InputType::GamepadExtra` and, in it, a `Motion`, a `Slide`,
++/// `Haptics` and `Speaker`.
+ const GAMEPAD_EXTRA: u8 = 12;
+ const MOTION: u8 = 3;
+ const SLIDE: u8 = 8;
++const HAPTICS: u8 = 7;
++const SPEAKER: u8 = 9;
+ 
+ fn travels_apart(packet: &InputPacket) -> bool {
+-    packet.type_ == GAMEPAD_EXTRA && matches!(packet.payload.first(), Some(&(MOTION | SLIDE)))
++    packet.type_ == GAMEPAD_EXTRA && matches!(packet.payload.first(), Some(&(MOTION | SLIDE | HAPTICS | SPEAKER)))
+ }
+ 
+ pub(crate) struct ReliableProtocolSendDriver {
+@@ -202,8 +208,10 @@ mod tests {
+     fn only_motions_travel_apart() {
+         assert!(travels_apart(&packet(12, &[3, 0, 0, 0, 1])));
+         assert!(travels_apart(&packet(12, &[8, 0, 0, 0, 1])));
++        assert!(travels_apart(&packet(12, &[7, 0, 0, 0, 1])));
++        assert!(travels_apart(&packet(12, &[9, 0, 0, 0, 1])));
+         // What a gamepad has, a finger put down, a button, a key.
+-        for p in [packet(12, &[1, 0]), packet(12, &[4, 0]), packet(12, &[]), packet(7, &[3, 0]), packet(0, &[3])] {
++        for p in [packet(12, &[1, 0]), packet(12, &[4, 0]), packet(12, &[6, 0]), packet(12, &[]), packet(7, &[3, 0]), packet(0, &[3])] {
+             assert!(!travels_apart(&p));
+         }
+     }

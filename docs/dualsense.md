@@ -36,9 +36,7 @@ Une DualShock 4 donne son gyroscope, son pavé et sa lumière de la même façon
 
 **Son.** Une DualSense branchée par câble est aussi une carte son : haut-parleur (voies 1 et 2), vibrations HD (voies 3 et 4), micro, prise casque. Ni uhid ni CoreHID ne créent de carte son.
 
-- **Vibrations HD : cela vaut la peine**, avec une Station Windows dont le pilote présente toute la manette. Le protocole les prévoit (`Haptics`) dans le format des parties PlayStation : 16 bits, stéréo, 3 kHz, 96 kbit/s, à jouer par le même anneau ([playstation.md](playstation.md)). Rien ne les envoie encore.
-- **Haut-parleur : plus tard.** Peu de jeux s'en servent, et il faudrait un codec de plus.
-- **Micro et prise casque : non.** KyberNow transporte déjà le micro et le son de l'appareil.
+Le chemin jusqu'à la manette est écrit, pour toutes les Stations (« Son de la manette », plus bas). Il attend une manette virtuelle qui ait une carte son. Micro et prise casque ne passent pas : KyberNow transporte déjà le micro et le son de l'appareil.
 
 **Navigateur.** L'interface des manettes du web ne donne ni capteurs, ni pavé, ni gâchettes. WebHID le permettrait dans Chrome et Edge sur ordinateur, après un accord à donner à chaque site ; pas dans Safari, Firefox, ni sur téléphone. Pas écrit.
 
@@ -66,7 +64,9 @@ Un type d'entrée de kynput en plus, `GamepadExtra` (12), en plus des boutons, a
 3. L'app n'envoie que ce que les deux ont : `Motion` (gyroscope en 1/16 de degré par seconde, accéléromètre en 1/8192 de g, heure de la mesure), `Touch` (deux doigts, clic, micro), `Slide` (des doigts déjà posés qui glissent : ce message, qui voyage à part et peut arriver en retard ou en avance, n'en pose ni n'en lève aucun, et ne vaut que pour le même contact, numéroté par l'app), `Battery`.
 4. La Station renvoie `Effect` : le rapport de sortie d'une DualSense, réduit aux gâchettes et aux lumières. Volumes, micro et mise en veille ne passent jamais, et l'app les retire de son côté aussi. Des gâchettes, seuls passent les vrais effets (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 à 0x23, 0x25 à 0x27) ; tout autre libère la gâchette, des deux côtés (`safe_trigger`). Les modes 0xFC à 0xFE règlent le moteur de la gâchette et pourraient dérégler une vraie manette.
 
-Chaque message porte un état entier : le suivant rattrape un perdu.
+5. À une manette qui sait les jouer, la Station envoie aussi `Haptics` et `Speaker` (« Son de la manette »).
+
+Chaque message porte un état entier : le suivant rattrape un perdu. Le son n'a pas d'état : 10 ms perdues manquent, rien de plus.
 
 | | Station 0.13.5 | Station 0.90 |
 |---|---|---|
@@ -76,6 +76,27 @@ Chaque message porte un état entier : le suivant rattrape un perdu.
 Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bouton de manette inconnu. Dans l'autre sens aussi : les effets n'arrivent qu'après `Caps`, qu'une app 0.13.5 n'envoie pas. Linux donne une couleur à la manette dès sa création, avant tout jeu ; elle est gardée et part avec la réponse à `Caps`.
 
 **Droits.** Un invité sans les manettes n'envoie ni ne reçoit rien de tout cela. Menu ouvert : doigts levés, rotation arrêtée. Session derrière une autre, droit retiré, appareil parti : pareil, et gâchettes et lumière rendues à la manette. Rendues aussi avant de changer « Manette vue par les jeux » en pleine partie, quand la liaison repart, à la fin de la session et en quittant l'app : le jeu qui les tenait ne les desserrera plus. Un effet encore en route vers la manette d'avant est ignoré. Un mouvement ne compte pas comme une présence ([sessions-inactives.md](sessions-inactives.md)) : une manette posée sur une table mesure toujours quelque chose. Un doigt ou un clic, si.
+
+## Son de la manette
+
+Écrit et essayé sans manette ni jeu (`kynput/src/dualsense_sound.rs`, correctif `0113` ; côté app, `apps/core/src/playstation/dualsense.rs`). **Aucune Station n'a encore de quoi l'envoyer.**
+
+La Station reçoit ce qu'un jeu joue sur la carte son de sa DualSense (48 kHz, quatre voies), par tranches de 10 ms :
+
+| | Ce qui part | Débit |
+|---|---|---|
+| Vibrations HD (voies 3 et 4) | `Haptics` : 16 bits, stéréo, 3 kHz, comme une PlayStation | 96 kbit/s |
+| Haut-parleur (voie 2) | `Speaker` : 48 kHz, 4 bits par échantillon (ADPCM IMA) ; chaque message se lit seul | 192 kbit/s |
+
+- **Silence** : rien ne part. Le haut-parleur ne part que si le jeu y envoie son son : sur une vraie manette aussi, il est muet sinon.
+- **Réseau** : ces messages voyagent avec les mouvements, sur un flux à part (`0113-kynet`) : le pointeur et les vibrations simples ne les attendent pas.
+- **Une manette sans carte son** (Bluetooth, téléphone, autre marque, et toute app 0.13.5) : la Station tire des vibrations HD une vibration simple. Un jeu qui ne parle qu'à la carte son se sent donc partout. Si le jeu demande lui-même une vibration simple, elle seule part.
+- **Dans l'app** : Mac, Windows et Linux ouvrent la carte son de la DualSense branchée en USB quand l'ordinateur annonce qu'il a du son pour elle, et la ferment à la fin de la session. C'est la sortie qui sert déjà aux parties PlayStation. L'app dit alors à l'ordinateur ce que la manette sait jouer, et se reprend si le câble est retiré. 20 ms d'avance, 60 au plus.
+- **Deux DualSense sur le même appareil** : rien ne dit laquelle est la carte son. Aucune ne joue, plutôt que la mauvaise ; les deux vibrent simplement.
+- **Haut-parleur** : l'app l'allume au premier son (`speaker_effect`), au volume que lui donne Linux, et le rend à la fin. Le jeu ne règle pas son volume.
+- **« Vibrations » coupées** dans le menu de session de Linux : les vibrations HD se taisent aussi.
+
+**Pas écrit** : le son par Bluetooth ; une carte son de manette sur iPad, Android ou téléviseur LG ; un réglage du volume.
 
 ## Latence
 

@@ -807,6 +807,10 @@ impl InputPlatform for InputCallbacks {
         self.0.send(SessionEvent::PadEffect(pad, *report));
     }
 
+    fn pad_sound(&self, wanted: bool) {
+        self.0.send(SessionEvent::PadSound(wanted));
+    }
+
     fn combo_formed(&self, _pad: PadId) {
         self.0.send(SessionEvent::Combo);
     }
