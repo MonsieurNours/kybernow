@@ -232,7 +232,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         self.window = window
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(input)
-        if fullScreen { FullScreenLine.shared.enter(window) }
+        // Écran à cadence variable : la première image d'abord, comme pour un ordinateur.
+        if fullScreen { if FullScreenForPicture.waits(window) { fullScreenDue = true } else { FullScreenLine.shared.enter(window) } }
         steps.onStep = { [weak self] m in if self?.revealed == false { SessionController.announce(ConnectionSteps.spoken(m, first: nil)) } }
         observe()
         guard let asleep else { return begin() }
@@ -560,7 +561,10 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         let needed = phase != .streaming || !revealed || barVisible || pinned || notice != nil || shortcuts != nil
         hideChrome?.cancel()
         hideChrome = nil
-        if needed {
+        if leavingPicture {
+            // La fenêtre sort du plein écran : l'image seule, sans SwiftUI par-dessus.
+            chrome?.isHidden = true
+        } else if needed {
             chrome?.isHidden = false
         } else if chrome?.isHidden == false {
             // Le temps que la barre s'en aille.
@@ -618,6 +622,41 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     }
     #endif
 
+    /// Écran à cadence variable : le plein écran attend la première image.
+    private var fullScreenDue = false
+    /// Le passage en plein écran, avant la plongée : rien n'est écrit à côté du bloc.
+    private(set) var enteringPicture = false
+    private var leavingPicture = false
+    /// Ancien dessin au-dessus de la vidéo : rien n'y change tout seul (docs/surimpressions-mac.md).
+    var stillOnVideo: Bool { phase == .streaming && painter == nil && isFullScreen && chrome?.isHidden == false && window.map(FullScreenForPicture.waits) == true }
+
+    /// La première image est là : on y entre.
+    private func reveal() {
+        guard !revealed, !finished, phase == .connecting, !enteringPicture else { return }
+        if fullScreenDue, let window {
+            fullScreenDue = false
+            if !window.styleMask.contains(.fullScreen) {
+                enteringPicture = true
+                objectWillChange.send()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    guard let self, !self.finished, let window = self.window else { self?.enteringPicture = false; return }
+                    FullScreenLine.shared.enter(window) { [weak self] in
+                        self?.enteringPicture = false
+                        self?.reveal()
+                    }
+                }
+                return
+            }
+        }
+        revealed = true
+        phase = .streaming
+        steps.picture()
+        KyberLog.app.notice("départ (console) : \(SurfacePainter.says(self.painter != nil), privacy: .public) (\(OverlayLog.place(self.window), privacy: .public))")
+        scene.open { [weak self] in self?.play?.snapshot() }
+        updateChrome()
+        showShortcutsReminder()
+    }
+
     // MARK: - Mesures
 
     /// Une fois par seconde pendant la partie : les mesures, et les pertes
@@ -630,6 +669,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             guard let s = second.stats else { return }
             self.lostTotal += s.lost
             self.repairedTotal += s.recovered
+            // Ancien dessin, écran à cadence variable : les mesures s'arrêtent tant que la barre se voit.
+            guard !self.stillOnVideo else { return }
             self.stats = s
             self.rates = Array(self.rates.dropFirst()) + [s.mbps]
             if s.width > 0 { self.picture = CGSize(width: s.width, height: s.height) }
@@ -685,14 +726,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             } else {
                 steps.at(.firstImages)
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
-                    guard let self, !self.revealed, !self.finished, self.phase == .connecting else { return }
-                    self.revealed = true
-                    self.phase = .streaming
-                    self.steps.picture()
-                    KyberLog.app.notice("départ (console) : \(SurfacePainter.says(self.painter != nil), privacy: .public) (\(OverlayLog.place(self.window), privacy: .public))")
-                    self.scene.open { [weak self] in self?.play?.snapshot() }
-                    self.updateChrome()
-                    self.showShortcutsReminder()
+                    self?.reveal()
                 }
             }
             startStats()
@@ -715,7 +749,17 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             let text = resting ? nil : PSText.end(e)
             steps.stop()
             phase = .ended(text)
-            if text != nil { scene.isHidden = false; scene.trouble() }
+            if text != nil {
+                scene.isHidden = false
+                let last = play?.snapshot()
+                leavingPicture = FullScreenForPicture.leave(revealed ? window : nil, holding: last, under: scene) { [weak self] in
+                    guard let self else { return }
+                    self.leavingPicture = false
+                    guard !self.finished else { return }
+                    self.scene.trouble()
+                    self.updateChrome()
+                }
+            }
             stopPlay()
             if text == nil { close() }
         }
