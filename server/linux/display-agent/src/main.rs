@@ -176,12 +176,12 @@ fn serial_of(node: u32) -> String {
     })
 }
 
-/// La source PipeWire de Kyber. KWin n'a que trois tampons d'office :
-/// `resend-last` en garde un, l'encodeur un autre, et KWin saute une image dès
-/// qu'il n'en a plus. Un quatrième lui est donc demandé, à lui seul.
-fn pipewire_source(serial: &str, kwin: bool) -> String {
-    let more = if kwin { " min-buffers=4" } else { "" };
-    format!("pipewiresrc target-object={serial} do-timestamp=true keepalive-time=1000 resend-last=true{more}")
+/// KWin n'a que trois tampons d'office : `resend-last` en garde un, l'encodeur
+/// un autre quand il lit l'image sur la carte (DMA-BUF), et KWin saute une image
+/// dès qu'il n'en a plus. Un quatrième lui est demandé dans ce cas seulement :
+/// c'est Kyber qui le sait (correctif 0105), cette ligne le lui dit.
+fn dmabuf_properties(kwin: bool) -> &'static str {
+    if kwin { "dmabuf_properties = \"min-buffers=4\"\n" } else { "" }
 }
 
 struct Virtual {
@@ -914,11 +914,13 @@ impl Agent {
             // sinon le flux PipeWire du compositeur.
             let source = match &cast.key {
                 CastKey::Wlr { name, .. } => format!("wayland:{name}"),
-                key => pipewire_source(&cast.serial, matches!(key, CastKey::Kde(_))),
+                _ => format!("pipewiresrc target-object={} do-timestamp=true keepalive-time=1000 resend-last=true", cast.serial),
             };
             out.push_str(&format!(
-                "\n[[video_sources]]\nid = {id}\nname = \"{name}\"\nsource = \"{source}\"\nwidth = {w}\nheight = {h}\nframerate = \"{framerate}\"\nformat = \"BGRx\"\nx = {}\ny = {}\n",
-                place.0, place.1
+                "\n[[video_sources]]\nid = {id}\nname = \"{name}\"\nsource = \"{source}\"\nwidth = {w}\nheight = {h}\nframerate = \"{framerate}\"\nformat = \"BGRx\"\nx = {}\ny = {}\n{}",
+                place.0,
+                place.1,
+                dmabuf_properties(matches!(cast.key, CastKey::Kde(_)))
             ));
         };
         if self.virtuals.iter().any(Option::is_some) {
@@ -1121,10 +1123,9 @@ mod layout_tries_tests {
 #[cfg(test)]
 mod source_tests {
     #[test]
-    fn un_tampon_de_plus_sous_kwin_seulement() {
-        let (gnome, kde) = (super::pipewire_source("42", false), super::pipewire_source("42", true));
-        assert_eq!(gnome, "pipewiresrc target-object=42 do-timestamp=true keepalive-time=1000 resend-last=true");
-        assert_eq!(kde, format!("{gnome} min-buffers=4"));
+    fn un_tampon_de_plus_sous_kwin_et_en_dmabuf_seulement() {
+        assert_eq!(super::dmabuf_properties(false), "");
+        assert_eq!(super::dmabuf_properties(true), "dmabuf_properties = \"min-buffers=4\"\n");
     }
 }
 

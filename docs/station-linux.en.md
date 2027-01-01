@@ -16,7 +16,7 @@ A computer running Linux becomes a Station like a Windows PC or a Mac: same feat
 | Distributions | Ubuntu 24.04, Debian 13, Fedora 42 and later. Immutable systems (Bazzite, SteamOS) later |
 | Packages | A `.deb` and a `.rpm` from the same assembly, with the udev rule and signed updates. No Flatpak (uinput, services and unsandboxed capture do not fit there) |
 | Architectures | x86_64 and arm64 |
-| Cards and encoders | NVENC (NVIDIA), VA-API (AMD, Intel), x264 as a fallback, picked from the card at installation; with VA-API on GNOME and KDE, frames that skip main memory when the desktop and the card allow it (linear DMA-BUF, Linux patch 0105), through memory otherwise; PyroWave in Vulkan |
+| Cards and encoders | NVENC (NVIDIA), VA-API (AMD, Intel), x264 as a fallback, picked from the card at installation; with VA-API on an Intel card, on GNOME and KDE, frames that skip main memory when the desktop allows it (linear DMA-BUF, Linux patch 0105); through memory otherwise, and on other cards; PyroWave in Vulkan |
 | Input | uinput (X11 and Wayland), not libei; Xbox controllers through uinput, DualSense through uhid |
 | Locking | As on Mac: the session's lock screen is streamed; after a restart, the session must open on its own (automatic login) |
 | Services | Kyber, Admin and the tray icon as systemd user services, in the user's graphical session; a separate root service to apply updates |
@@ -219,8 +219,15 @@ Kept in `server/linux/kyber-patches`, applied after the common patches by `serve
 | `0015-kynput-ordre-des-entrees` | Keyboard, mouse and pen in a single queue; on Wayland, keys and clicks through the same device: a click no longer overtakes its position or Ctrl |
 | `0016-kynput-dualsense-linux` | The whole DualSense: sensors, touchpad, battery; adaptive triggers and light sent back ([dualsense.en.md](dualsense.en.md)) |
 | `0017-kynput-curseur-xwayland` | Cursor state read as soon as a client connects, no change lost under Xwayland: the client captures the mouse when joining a game that is already running |
-| `0105-kymedia-dmabuf-vaapi-linux` | PipeWire capture and VA-API: linear DMA-BUF asked for first, memory next; `hwmap` or `hwupload` depending on the first frame; line length read from the buffer; back to memory if the card refuses, before any frame; HEVC at the fastest level on Intel (`compression_level`). `[kyavserver] dmabuf = false` turns it off. The agent asks KWin for a fourth buffer |
+| `0105-kymedia-dmabuf-vaapi-linux` | PipeWire capture and VA-API, Intel cards only: linear DMA-BUF asked for first, memory next; `hwmap` or `hwupload` depending on the first frame; line length read from the buffer; back to memory if the card refuses (below); HEVC at the fastest level (`compression_level`); a fourth buffer asked from KWin |
 | `0107-kymedia-fin-du-son-pulse` | End of the sound capture: PulseAudio's callbacks go before the stream; the video server could crash |
+
+**Back to memory** (0105). Frames that do not come through DMA-BUF do not stop the sessions: after a failure, or two starts in a row without a picture, the next streams go through memory. It is kept in `$XDG_RUNTIME_DIR/kybernow-dmabuf`, forgotten when the computer restarts and at every Station update; the log says so. To do without it altogether, in `kyber_config.toml`:
+
+```toml
+[kyavserver]
+dmabuf = false
+```
 
 ## Building
 

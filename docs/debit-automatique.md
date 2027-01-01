@@ -70,11 +70,11 @@ Les correctifs `server/kyber-patches/0030-*` (Stations Windows, Mac et Linux) et
 | NVENC (Windows, Linux) | débit constant (`rc cbr`), mémoire d'une image |
 | AMF (Windows) | débit constant, mémoire d'une image imposée (`enforce_hrd`), sans remplissage, mode faible latence ; débit de crête et mémoire changés en direct avec le débit |
 | Quick Sync (Windows) | débit constant (choisi par FFmpeg quand la crête vaut le débit), mémoire d'une image |
-| VA-API (Linux) | débit constant, mémoire d'une image (de quatre en H.264, ci-dessous), prise telle quelle à chaque changement de débit |
+| VA-API (Linux) | débit constant, mémoire d'une image (de quatre en H.264 sur Intel, ci-dessous), prise telle quelle à chaque changement de débit |
 | VideoToolbox (Mac) | fenêtre `DataRateLimits` d'une image au lieu d'une seconde, changée en direct avec le débit ; quand VideoToolbox saute une image pour la tenir, elle est élargie une minute et des images sont laissées de côté avant l'encodage (Mac 0096) |
 | x264 (secours) | mémoire d'une image |
 
-**Quatre images pour H.264 en VA-API** (correctif 0104). Avec une seule, l'encodeur H.264 d'Intel ne remonte pas en qualité après un mouvement, même sur un écran immobile. Mesures d'un utilisateur sur un Intel UHD 630, à 20 Mbit/s, une seconde après l'arrêt : 28,8 dB avec une image, 44,2 avec trois, 53,3 avec quatre. HEVC n'est presque pas touché et garde une image, comme les autres encodeurs.
+**Quatre images pour H.264 en VA-API, sur Intel** (correctif 0104). Avec une seule, l'encodeur H.264 d'Intel ne remonte pas en qualité après un mouvement, même sur un écran immobile. Mesures d'un utilisateur sur un Intel UHD 630, à 20 Mbit/s, une seconde après l'arrêt : 28,8 dB avec une image, 44,2 avec trois, 53,3 avec quatre. HEVC n'est presque pas touché et garde une image, comme les autres encodeurs et les autres cartes, AMD comprises : personne ne les a mesurées.
 
 L'effet sur le retard, calculé et pas mesuré : une image peut prendre jusqu'à quatre fois sa part, surtout après un grand changement à l'écran. À 20 Mbit/s et 60 images par seconde, elle met au plus 13 ms à partir sur une liaison à 100 Mbit/s, au lieu de 3. Sur une liaison tout juste au débit, 67 ms au lieu de 17, le temps de quelques images. Écran calme, rien ne change.
 

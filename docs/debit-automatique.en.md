@@ -70,11 +70,11 @@ The patches `server/kyber-patches/0030-*` (Windows, Mac and Linux Stations) and 
 | NVENC (Windows, Linux) | constant bitrate (`rc cbr`), one-frame buffer |
 | AMF (Windows) | constant bitrate, one-frame buffer enforced (`enforce_hrd`), no filler data, low-latency mode; peak rate and buffer changed live with the bitrate |
 | Quick Sync (Windows) | constant bitrate (chosen by FFmpeg when the peak equals the bitrate), one-frame buffer |
-| VA-API (Linux) | constant bitrate, one-frame buffer (four with H.264, below), taken as is at every bitrate change |
+| VA-API (Linux) | constant bitrate, one-frame buffer (four with H.264 on Intel, below), taken as is at every bitrate change |
 | VideoToolbox (Mac) | `DataRateLimits` window of one frame instead of one second, changed live with the bitrate; when VideoToolbox drops a picture to hold it, it is widened for a minute and pictures are left out before encoding (Mac 0096) |
 | x264 (fallback) | one-frame buffer |
 
-**Four frames for H.264 through VA-API** (patch 0104). With one, Intel's H.264 encoder never brings the quality back after a movement, even on a still screen. Measured by a user on an Intel UHD 630, at 20 Mbit/s, one second after the movement stops: 28.8 dB with one frame, 44.2 with three, 53.3 with four. HEVC is hardly affected and keeps one frame, like the other encoders.
+**Four frames for H.264 through VA-API, on Intel** (patch 0104). With one, Intel's H.264 encoder never brings the quality back after a movement, even on a still screen. Measured by a user on an Intel UHD 630, at 20 Mbit/s, one second after the movement stops: 28.8 dB with one frame, 44.2 with three, 53.3 with four. HEVC is hardly affected and keeps one frame, like the other encoders and the other cards, AMD included: nobody measured them.
 
 The effect on the delay, computed and not measured: a frame can take up to four times its share, mostly after a large change on screen. At 20 Mbit/s and 60 frames per second, it takes 13 ms at most to leave on a 100 Mbit/s link, instead of 3. On a link just at the bitrate, 67 ms instead of 17, for a few frames. On a calm screen nothing changes.
 

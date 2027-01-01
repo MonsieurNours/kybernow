@@ -52,6 +52,22 @@ static const char *encoder_name(const char *encoder, const char *codec)
     return name;
 }
 
+/* La carte que VA-API ouvre est une Intel (rate_control.rs, intel_vaapi). */
+static int intel_vaapi(void)
+{
+    for (int n = 128; n < 136; n++) {
+        char path[64];
+        unsigned vendor = 0;
+        snprintf(path, sizeof path, "/sys/class/drm/renderD%d/device/vendor", n);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        int read = fscanf(f, "%x", &vendor);
+        fclose(f);
+        return read == 1 && vendor == 0x8086;
+    }
+    return 0;
+}
+
 /* Les options de Kyber pour cet encodeur (configure_* de kyavservice). */
 static void kyber_options(AVDictionary **o, const char *encoder, const char *codec, int yuv444, int hdr)
 {
@@ -88,10 +104,10 @@ static void kyber_options(AVDictionary **o, const char *encoder, const char *cod
     if (hdr && hevc && strcmp(encoder, "videotoolbox") && strcmp(encoder, "vaapi"))
         av_dict_set(o, "profile", "main10", 0);
     /* KyberNow (0030) : contrôle du débit (kyavservice, rate_control.rs) :
-     * mémoire d'une image, de quatre pour H.264 en VA-API (0104) (FFmpeg 0030-avcodec-kybernow-vbv ; option
+     * mémoire d'une image, de quatre pour H.264 en VA-API sur Intel (0104) (FFmpeg 0030-avcodec-kybernow-vbv ; option
      * ignorée par un FFmpeg sans ce correctif), débit constant, image clé
      * toutes les 600 images, AMF en faible retard. */
-    av_dict_set(o, "kn_vbv_frames", h264 && !strcmp(encoder, "vaapi") ? "4" : "1", 0);
+    av_dict_set(o, "kn_vbv_frames", h264 && !strcmp(encoder, "vaapi") && intel_vaapi() ? "4" : "1", 0);
     if (!strcmp(encoder, "nvenc") || !strcmp(encoder, "amf"))
         av_dict_set(o, "rc", "cbr", 0);
     if (!strcmp(encoder, "amf") || !strcmp(encoder, "vaapi") || !strcmp(encoder, "videotoolbox"))

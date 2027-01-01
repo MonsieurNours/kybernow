@@ -16,7 +16,7 @@ Un ordinateur sous Linux devient une Station comme un PC Windows ou un Mac : mê
 | Distributions | Ubuntu 24.04, Debian 13, Fedora 42 et plus récentes. Systèmes immuables (Bazzite, SteamOS) dans un second temps |
 | Paquets | Un `.deb` et un `.rpm` tirés du même assemblage, avec la règle udev et les mises à jour signées. Pas de Flatpak (uinput, services et capture sans bac à sable n'y passent pas) |
 | Architectures | x86_64 et arm64 |
-| Cartes et encodeurs | NVENC (NVIDIA), VA-API (AMD, Intel), x264 en secours, choisis selon la carte à l'installation ; en VA-API sous GNOME et KDE, images sans passer par la mémoire quand le bureau et la carte s'y prêtent (DMA-BUF linéaire, correctif Linux 0105), par la mémoire sinon ; PyroWave en Vulkan |
+| Cartes et encodeurs | NVENC (NVIDIA), VA-API (AMD, Intel), x264 en secours, choisis selon la carte à l'installation ; en VA-API sur une carte Intel, sous GNOME et KDE, images sans passer par la mémoire quand le bureau s'y prête (DMA-BUF linéaire, correctif Linux 0105) ; par la mémoire sinon, et sur les autres cartes ; PyroWave en Vulkan |
 | Entrées | uinput (X11 et Wayland), pas libei ; manettes Xbox par uinput, DualSense par uhid |
 | Verrouillage | Comme sur Mac : l'écran verrouillé de la session est diffusé ; après un redémarrage, il faut que la session s'ouvre toute seule (ouverture automatique) |
 | Services | Kyber, Admin et l'icône en services systemd de l'utilisateur, dans sa session graphique ; un service root à part pour appliquer les mises à jour |
@@ -219,8 +219,15 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 | `0015-kynput-ordre-des-entrees` | Clavier, souris et stylet dans une seule file ; sous Wayland, touches et clics par le même appareil : un clic ne passe plus devant sa position ni devant Ctrl |
 | `0016-kynput-dualsense-linux` | DualSense entière : capteurs, pavé tactile, batterie ; gâchettes adaptatives et lumière renvoyées ([dualsense.md](dualsense.md)) |
 | `0017-kynput-curseur-xwayland` | État du curseur lu dès la connexion, aucun changement perdu sous Xwayland : le client capture la souris quand on rejoint un jeu déjà lancé |
-| `0105-kymedia-dmabuf-vaapi-linux` | Capture PipeWire et VA-API : DMA-BUF linéaire demandé d'abord, mémoire ensuite ; `hwmap` ou `hwupload` selon la première image ; longueur de ligne lue dans le tampon ; retour à la mémoire si la carte refuse, avant toute image ; HEVC au niveau le plus rapide sur Intel (`compression_level`). `[kyavserver] dmabuf = false` le coupe. L'agent demande un quatrième tampon à KWin |
+| `0105-kymedia-dmabuf-vaapi-linux` | Capture PipeWire et VA-API, carte Intel seulement : DMA-BUF linéaire demandé d'abord, mémoire ensuite ; `hwmap` ou `hwupload` selon la première image ; longueur de ligne lue dans le tampon ; retour à la mémoire si la carte refuse (ci-dessous) ; HEVC au niveau le plus rapide (`compression_level`) ; un quatrième tampon demandé à KWin |
 | `0107-kymedia-fin-du-son-pulse` | Fin de la capture du son : les rappels de PulseAudio partent avant le flux ; le serveur vidéo pouvait planter |
+
+**Revenir à la mémoire** (0105). Une image qui ne vient pas en DMA-BUF n'arrête pas les sessions : après un échec, ou deux départs de suite sans image, les flux suivants passent par la mémoire. C'est noté dans `$XDG_RUNTIME_DIR/kybernow-dmabuf`, oublié au redémarrage de l'ordinateur et à chaque mise à jour de la Station ; le journal le dit. Pour s'en passer tout à fait, dans `kyber_config.toml` :
+
+```toml
+[kyavserver]
+dmabuf = false
+```
 
 ## Compiler
 
