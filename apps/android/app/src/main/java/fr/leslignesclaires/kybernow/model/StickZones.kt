@@ -13,7 +13,8 @@ class StickZones(context: Context, private val core: Source = NativeSource) {
     interface Source {
         fun load(json: String)
         fun json(): String?
-        fun plug(pad: Int, vendor: Int, product: Int, descriptor: String)
+        /** [serial] vide : la manette n'a pas de numéro, sa zone vaut pour son modèle. */
+        fun plug(pad: Int, vendor: Int, product: Int, serial: String)
         fun unplug(pad: Int)
         fun of(pad: Int): Int
         fun correct(pad: Int, a: PadAxes): Long
@@ -21,6 +22,7 @@ class StickZones(context: Context, private val core: Source = NativeSource) {
         fun open(pad: Int)
         fun close()
         fun measure(right: Boolean)
+        fun adjust(right: Boolean?)
         fun cancel()
         fun tick(a: PadAxes): Int
     }
@@ -28,7 +30,7 @@ class StickZones(context: Context, private val core: Source = NativeSource) {
     object NativeSource : Source {
         override fun load(json: String) = Native.zonesLoad(json)
         override fun json() = Native.zonesJson()
-        override fun plug(pad: Int, vendor: Int, product: Int, descriptor: String) = Native.zonesPlug(pad, vendor, product, descriptor)
+        override fun plug(pad: Int, vendor: Int, product: Int, serial: String) = Native.zonesPlug(pad, vendor, product, serial)
         override fun unplug(pad: Int) = Native.zonesUnplug(pad)
         override fun of(pad: Int) = Native.zonesOf(pad)
         override fun correct(pad: Int, a: PadAxes) = Native.zonesCorrect(pad, a.lx, a.ly, a.rx, a.ry)
@@ -36,6 +38,7 @@ class StickZones(context: Context, private val core: Source = NativeSource) {
         override fun open(pad: Int) = Native.stickPageOpen(pad)
         override fun close() = Native.stickPageClose()
         override fun measure(right: Boolean) = Native.stickPageMeasure(right)
+        override fun adjust(right: Boolean?) = Native.stickPageAdjust(when (right) { null -> 0; false -> 1; true -> 2 })
         override fun cancel() = Native.stickPageCancel()
         override fun tick(a: PadAxes) = Native.stickPageTick(a.lx, a.ly, a.rx, a.ry)
     }
@@ -43,6 +46,11 @@ class StickZones(context: Context, private val core: Source = NativeSource) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private var loaded = false
     private val here = HashMap<Int, String>()
+    /** Les places dont la manette a donné son numéro. */
+    private val alone = HashSet<Int>()
+
+    /** Le réglage vaut pour cette manette seule ; sinon pour toutes celles de son modèle, et la page le dit. */
+    fun onePad(slot: Int) = slot in alone
 
     /** Par place : [LEFT], [RIGHT]. Lu par le fil des commandes. */
     @Volatile private var own = IntArray(PLACES)
@@ -54,8 +62,13 @@ class StickZones(context: Context, private val core: Source = NativeSource) {
         val new = now.values.filter { here[it.slot] != it.descriptor }
         if (gone.isEmpty() && new.isEmpty()) return
         if (!loaded) { loaded = true; prefs.getString(KEY, null)?.let(core::load) }
-        for (slot in gone) { here.remove(slot); core.unplug(slot) }
-        for (p in new) { here[p.slot] = p.descriptor; core.plug(p.slot, p.vendorId, p.productId, p.descriptor) }
+        for (slot in gone) { here.remove(slot); alone -= slot; core.unplug(slot) }
+        for (p in new) {
+            here[p.slot] = p.descriptor
+            val serial = PadNumber.of(p.descriptor, p.vendorId, p.productId, p.name)
+            if (serial.one) alone += p.slot
+            core.plug(p.slot, p.vendorId, p.productId, serial.text)
+        }
         refresh()
     }
 
@@ -85,6 +98,7 @@ class StickZones(context: Context, private val core: Source = NativeSource) {
     fun open(slot: Int) = core.open(slot)
     fun close() = core.close()
     fun measure(right: Boolean) = core.measure(right)
+    fun adjust(right: Boolean?) = core.adjust(right)
     fun cancel() = core.cancel()
 
     fun tick(a: PadAxes): StickShown = StickShown(core.tick(a)).also { if (it.changed) keep() }
@@ -104,6 +118,31 @@ class StickZones(context: Context, private val core: Source = NativeSource) {
         /** Au-delà, le stick est usé (`pad_zone::MOST`). */
         const val MOST = 40
     }
+}
+
+/**
+ * Le numéro d'une manette, d'après son `descriptor`. Android le calcule toujours (`EventHub::generateDescriptor`, le même
+ * d'Android 10 à 16) : SHA-1 de `:marque:modèle:`, du numéro s'il y en a un, et d'un rang parmi les jumelles branchées
+ * (`nonce:0001`…). Sans numéro, une autre manette du même modèle a donc le même : elle prendrait la correction de la première.
+ */
+internal object PadNumber {
+    class Serial(val text: String, val one: Boolean)
+
+    /** Plus que de manettes branchées à la fois, nœuds compris. */
+    private const val RANKS = 32
+
+    fun of(descriptor: String, vendor: Int, product: Int, name: String): Serial {
+        val v = vendor and 0xFFFF
+        val p = product and 0xFFFF
+        // Ni marque ni modèle : Android y ajoute le nom, qui tient alors lieu de modèle.
+        val unknown = v == 0 && p == 0
+        val end = if (unknown && name.isNotEmpty()) "name:$name" else ""
+        fun plain(rank: Int) = sha1(":%04x:%04x:".format(java.util.Locale.ROOT, v, p) + (if (rank == 0) "" else "nonce:%04x".format(java.util.Locale.ROOT, rank)) + end)
+        if ((0 until RANKS).none { plain(it) == descriptor }) return Serial(descriptor, true)
+        return Serial(if (unknown) plain(0) else "", false)
+    }
+
+    internal fun sha1(s: String) = java.security.MessageDigest.getInstance("SHA-1").digest(s.toByteArray()).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 }
 
 /** Ce que montre la page à cet instant (`pad_zone::Shown::packed`). */

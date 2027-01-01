@@ -2105,11 +2105,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Une touche n'est pas un clic de souris (voir `share`).
         if (down) mouseClick = false
         // Avant l'image, après elle, sur une page d'échec : rien ne part à l'ordinateur, tout va à la page (les étapes, « Annuler »).
-        if (!stage.done && code !in SYSTEM_KEYS) {
-            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
-            if (!uiKeys.takes(event)) return true
-            return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
-        }
+        if (!stage.done && code !in SYSTEM_KEYS) return pageKey(event, uiKeys, ::quit) { super.dispatchKeyEvent(it) }
         // Volume, alimentation : au système.
         if (down && (ui.anythingModal() || pads.captured || !ui.keyboardMouseAllowed())) stay()
         if (code in SYSTEM_KEYS) {

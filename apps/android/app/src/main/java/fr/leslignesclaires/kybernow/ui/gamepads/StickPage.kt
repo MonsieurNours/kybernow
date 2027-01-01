@@ -87,9 +87,12 @@ interface StickDesk {
     fun close()
     fun tick(a: PadAxes): StickShown
     fun measure(right: Boolean)
+    fun adjust(right: Boolean?)
     fun cancel()
     fun set(slot: Int, right: Boolean, zone: Int)
     fun corrected(slot: Int, a: PadAxes): PadAxes
+    /** Le réglage vaut pour cette manette seule, ou pour son modèle. */
+    fun onePad(slot: Int): Boolean
 }
 
 class CoreDesk(private val z: StickZones) : StickDesk {
@@ -97,9 +100,11 @@ class CoreDesk(private val z: StickZones) : StickDesk {
     override fun close() = z.close()
     override fun tick(a: PadAxes) = z.tick(a)
     override fun measure(right: Boolean) = z.measure(right)
+    override fun adjust(right: Boolean?) = z.adjust(right)
     override fun cancel() = z.cancel()
     override fun set(slot: Int, right: Boolean, zone: Int) = z.set(slot, right, zone)
     override fun corrected(slot: Int, a: PadAxes) = z.corrected(slot, a)
+    override fun onePad(slot: Int) = z.onePad(slot)
 }
 
 /** L'état de la page. [desk] nul : elle ne montre que ce qu'on lui a mis (vitrine, écrans sans cœur). */
@@ -121,6 +126,10 @@ class StickFlow(private val desk: StickDesk?) {
 
     /** La manette a donné une position ; avant, on ne sait rien de ses sticks. */
     var heard by mutableStateOf(false)
+    /** Gardé pour cette manette ; sinon pour toutes celles de son modèle. */
+    var onePad by mutableStateOf(true)
+    /** Le stick dit au cœur comme étant en réglage. */
+    private var adjusting: Boolean? = null
     /** Mesure demandée avant sa première position : elle partira avec elle. */
     private var waiting = false
     /** « Remettre comme avant » s'en va avec la zone : le focus est à redonner. */
@@ -135,7 +144,9 @@ class StickFlow(private val desk: StickDesk?) {
         bits = 0
         heard = false
         leave()
+        adjusting = null
         desk.open(at)
+        onePad = desk.onePad(at)
     }
 
     fun close() { slot = -1; desk?.close() }
@@ -144,6 +155,9 @@ class StickFlow(private val desk: StickDesk?) {
         if (desk == null) return
         heard = true
         if (waiting) { waiting = false; desk.measure(right) }
+        // Le cercle ne grandit que sous les yeux de qui le règle.
+        val now = right.takeIf { step == StickStep.ADJUST && !worn }
+        if (now != adjusting) { adjusting = now; desk.adjust(now) }
         val s = desk.tick(a)
         raw = a
         sent = desk.corrected(slot, a)
@@ -276,7 +290,7 @@ internal fun MeasuringTv(flow: StickFlow) {
 
 /** À la télé, tout l'écran : le stick corrigé, sain, ou usé. */
 @Composable
-internal fun AdjustingTv(flow: StickFlow) {
+internal fun AdjustingTv(flow: StickFlow, name: String) {
     val t = texts()
     fun z(k: String, vararg v: Pair<String, String>) = t.games("stickFix.$k", *v)
     val p = LocalCristal.current
@@ -313,7 +327,7 @@ internal fun AdjustingTv(flow: StickFlow) {
                     if (zone > 0) TvButton(z("putItBackAsIt"), flow::reset)
                 }
             }
-            if (!flow.worn && zone > 0) KText(z(if (flow.grew) "itSettledALittleFurther" else "tryItMoveTheStick") + "\n" + z("keptForThisControllerOn", "a" to z("thisTv")), KnStyle.body(25f, leading = 1.42f), Modifier.padding(top = 44.dp).semantics { liveRegion = LiveRegionMode.Polite }, p.muted)
+            if (!flow.worn && zone > 0) KText(z(if (flow.grew) "itSettledALittleFurther" else "tryItMoveTheStick") + "\n" + (if (flow.onePad) z("keptForThisControllerOn", "a" to z("thisTv")) else z("appliesToAllYourControllers", "n" to name, "a" to z("thisTv"))), KnStyle.body(25f, leading = 1.42f), Modifier.padding(top = 44.dp).semantics { liveRegion = LiveRegionMode.Polite }, p.muted)
         }
     }
 }

@@ -175,7 +175,7 @@ fun GamepadsContent(pads: List<Gamepad>, last: () -> PadLive?, test: (Int, Int) 
             pad == null -> Nothing(form, onBack)
             tries -> Trying(pad, form, mine) { tries = false }
             sticks.step == StickStep.MEASURE -> MeasuringTv(sticks)
-            sticks.step == StickStep.ADJUST -> AdjustingTv(sticks)
+            sticks.step == StickStep.ADJUST -> AdjustingTv(sticks, pad.name)
             else -> Pads(pads, pad, form, mine, test, onBack, { chosen = it.deviceId }, sticks) { tries = true }
         }
     }

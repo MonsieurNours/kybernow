@@ -29,7 +29,7 @@ The page never offers anything by itself during a session. The words “dead zon
 | settles more than 40% from the centre | it is worn out: no zone is set |
 | settles elsewhere | zone = the point furthest from the centre, plus 3%, rounded up |
 
-A worn stick does not always settle in the same place. As long as the page is open, a stick released outside its circle for one second therefore widens the zone, and the page says so. “Released”: it got there in one go, as if brought back by its spring. Moved there slowly, or settled more than 15 points outside the circle, it is being held: nothing grows.
+A worn stick does not always settle in the same place. As long as the adjusting page is open on it, a stick released outside its circle for one second therefore widens the zone, and the page says so. From the list, nothing grows. “Released”: it got there in one go, as if brought back by its spring. Moved there slowly, or settled more than 15 points outside the circle, it is being held: nothing grows.
 
 Pushed more than 80% from the centre, a stick is being held, never “worn out”: no spring leaves it there.
 
@@ -80,7 +80,7 @@ Per controller, on this device: make, model, and number when the system gives it
 | Device | Number | Two controllers of the same model |
 |---|---|---|
 | Mac, Windows, Linux, LG (SDL) | when the driver reads it (DualSense, DualShock 4, Switch Pro) | each its own |
-| Android | the system's identifier (`descriptor`), to be checked with two controllers of the same model | each its own, otherwise the same |
+| Android | the `descriptor`, when it comes from a number; otherwise it only holds the make, the model and a rank, and the app sets it aside (`PadNumber`) | each its own with a number; otherwise the same, and the page says so |
 | iPhone, iPad, Apple TV | none: GameController does not give it | the same for all, and the page says so |
 
 The zone follows the controller when it is plugged in again, over USB as over Bluetooth if the number is the same, and whatever the “Auto, DualSense, Xbox” choice, which only changes what games see.
@@ -104,10 +104,10 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 2. Each time a controller is plugged in, before its first axis: `identify(id, PadIdentity::new(make, model, number))`; when unplugged, `forget(id)`. Mac and Windows: already done by the core's reader.
 3. Give the core the controller's **raw** value, with no other zone on a stick that has ours.
 4. The app's menus and the controller as a mouse: `stick(id, …)` gives the corrected value. To be checked in every app that computes the mouse itself: Android (`PadMouse`), Linux and LG (`mouse_input`, which reads the controller's value today).
-5. The page: `Gamepads::page_open(id)`, then `page_tick(raw position)` on every frame, even when nothing moves, but never before the first position received from that controller: an assumed zero would measure as a healthy stick. One position per controller: another one moving does not erase it. The core offers, measures, sets the zone and grows it; `Shown` says what to show (`packed()` for the bridges), and `changed` when to store `json()`. `page_measure`, `page_cancel`, `set_zone` for the buttons and the bar, `page_close` when leaving.
+5. The page: `Gamepads::page_open(id)`, then `page_tick(raw position)` on every frame, even when nothing moves, but never before the first position received from that controller: an assumed zero would measure as a healthy stick. One position per controller: another one moving does not erase it. The core offers, measures, sets the zone and grows it; `Shown` says what to show (`packed()` for the bridges), and `changed` when to store `json()`. `page_adjust` says which stick is being adjusted; `page_measure`, `page_cancel`, `set_zone` for the buttons and the bar, `page_close` when leaving.
 6. The setting stays on the device: neither the account, nor a transfer to another one.
 
-Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. The number is the `descriptor`; a controller that does not give its own may change it from one connection to the other, and is then measured again.
+Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. A controller whose number changes from one connection to the other is measured again; it never takes another one's zone.
 
 ## Tests
 

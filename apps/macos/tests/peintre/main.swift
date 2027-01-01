@@ -135,6 +135,9 @@ struct Screen: View {
         expect(shown.isEmpty && home.isEmpty && !p.showing, "tout est parti")
         print(String(format: "plus long tour : %.1f ms de fil principal", longest))
         print(failures == 0 ? "Peintre : tout est juste." : "Peintre : \(failures) échec(s).")
+        expect(veil.isDetached, "macOS ne reçoit rien de la vue, du début à la fin")
+        veil.isClear = false
+        expect(host.layer?.superlayer === veil.layer, "rendue, elle revient dans la fenêtre")
         withExtendedLifetime(window) {}
         exit(failures == 0 ? 0 : 1)
     }

@@ -8,6 +8,7 @@ import fr.leslignesclaires.kybernow.core.Pad
 import fr.leslignesclaires.kybernow.model.Gamepad
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.PadAxes
+import fr.leslignesclaires.kybernow.model.PadNumber
 import fr.leslignesclaires.kybernow.model.StickShown
 import fr.leslignesclaires.kybernow.model.StickZones
 import fr.leslignesclaires.kybernow.session.PadMouse
@@ -32,7 +33,7 @@ internal class FakeZones(private val said: MutableList<String> = mutableListOf()
     var next = 0
     override fun load(json: String) { said += "load $json"; json.split(',').filter { '=' in it }.forEach { kept[it.substringBefore('=')] = it.substringAfter('=').toInt() } }
     override fun json() = kept.entries.joinToString(",") { "${it.key}=${it.value}" }
-    override fun plug(pad: Int, vendor: Int, product: Int, descriptor: String) { said += "plug $pad $descriptor"; here[pad] = descriptor }
+    override fun plug(pad: Int, vendor: Int, product: Int, serial: String) { said += "plug $pad $serial"; here[pad] = serial.ifEmpty { "$vendor:$product" } }
     override fun unplug(pad: Int) { said += "unplug $pad"; here -= pad }
     override fun of(pad: Int) = kept[here[pad]] ?: 0
     override fun correct(pad: Int, a: PadAxes): Long {
@@ -44,6 +45,7 @@ internal class FakeZones(private val said: MutableList<String> = mutableListOf()
     override fun open(pad: Int) { said += "open $pad" }
     override fun close() { said += "close" }
     override fun measure(right: Boolean) { said += "measure ${if (right) "right" else "left"}" }
+    override fun adjust(right: Boolean?) { said += "adjust $right" }
     override fun cancel() { said += "cancel" }
     override fun tick(a: PadAxes) = next
 }
@@ -96,6 +98,49 @@ class StickZonesTest {
         val n = core.calls.size
         after.places(listOf(pad(0, "b")))
         assertEquals("rien de neuf : rien à dire", n, core.calls.size)
+    }
+
+    /** Ce qu'Android calcule pour une manette (EventHub, Android 10 à 16). */
+    private fun android(number: String, rank: Int = 0, vendor: String = "045e", product: String = "0b13", end: String = "") =
+        PadNumber.sha1(":$vendor:$product:" + (if (number.isEmpty()) "" else "uniqueId:$number") + (if (rank == 0) "" else "nonce:%04x".format(rank)) + end)
+    private fun xbox(slot: Int, descriptor: String) = Gamepad(slot + 10, descriptor, "Xbox Wireless Controller", 0x045E, 0x0B13, 2, null, slot, false)
+
+    /** Deux manettes du même modèle. Avec un numéro, chacune sa zone ; sans, la même pour les deux, et la page le dit. */
+    @Test fun memeModeleAvecEtSansNumero() {
+        assertEquals("la forme d'Android", "0beec7b5ea3f0fdbc95d0dd47f3c5bc275da8a33", PadNumber.sha1("foo"))
+        val zones = StickZones(context, FakeZones())
+        val (a, b) = android("aa:bb:cc:00:00:01") to android("aa:bb:cc:00:00:02")
+        zones.places(listOf(xbox(0, a), xbox(1, b)))
+        zones.set(0, right = false, zone = 18)
+        assertEquals(StickZones.LEFT to 0, zones.own(0) to zones.own(1))
+        assertTrue(zones.onePad(0) && zones.onePad(1))
+        zones.places(listOf(xbox(0, b)))
+        assertEquals("B seule, à la place de A : sans la zone de A", 0, zones.own(0))
+
+        // Sans numéro : A corrigée, puis B seule. Android leur donne le même descriptor.
+        val plain = StickZones(context, FakeZones())
+        plain.places(listOf(xbox(0, android(""))))
+        assertFalse("la page ne dit pas « cette manette »", plain.onePad(0))
+        plain.set(0, right = false, zone = 18)
+        plain.places(listOf(xbox(0, android("")), xbox(1, android("", rank = 1))))
+        assertEquals("sa jumelle, d'un autre rang : même réglage", StickZones.LEFT to StickZones.LEFT, plain.own(0) to plain.own(1))
+        assertFalse(plain.onePad(1))
+        plain.places(emptyList())
+        assertFalse("partie", plain.onePad(0))
+    }
+
+    @Test fun leNumeroDUneManette() {
+        fun of(d: String, v: Int = 0x045E, p: Int = 0x0B13, name: String = "Xbox") = PadNumber.of(d, v, p, name).let { it.text to it.one }
+        for (rank in listOf(0, 1, 2, 10, 31)) assertEquals("rang $rank", "" to false, of(android("", rank)))
+        assertEquals(android("01:02") to true, of(android("01:02")))
+        // Depuis Android 14, un rang peut suivre un vrai numéro : au pire à corriger de nouveau, jamais la zone d'une autre.
+        assertEquals(android("01:02", 1) to true, of(android("01:02", 1)))
+        assertEquals("le descriptor d'un autre modèle n'est pas reconnu", true, of(android("", product = "0b12")).second)
+        // Ni marque ni modèle : le nom distingue les modèles.
+        fun unknown(name: String, rank: Int = 0) = of(android("", rank, "0000", "0000", "name:$name"), 0, 0, name)
+        assertEquals(false, unknown("Manette A").second)
+        assertEquals(unknown("Manette A"), unknown("Manette A", 1))
+        assertTrue(unknown("Manette A").first != unknown("Manette B").first)
     }
 
     @Test fun uneZoneMesureeEstGardee() {

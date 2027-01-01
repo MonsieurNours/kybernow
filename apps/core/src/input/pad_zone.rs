@@ -472,6 +472,9 @@ pub struct Page {
     /// Proposé : le stick sert aussi à aller jusqu'au bouton, la proposition
     /// reste donc tant qu'il ne s'est pas reposé au centre.
     offered: Option<Part>,
+    /// Le stick que l'on règle : lui seul voit son cercle grandir. Depuis la
+    /// liste, rien ne change sans qu'on l'ait demandé.
+    adjusting: Option<Part>,
 }
 
 impl Page {
@@ -480,6 +483,11 @@ impl Page {
     /// « Corriger ce stick », « Refaire la mesure ».
     pub fn measure(&mut self, part: Part, now: Duration) {
         self.measure = Some((part, Measure::new(now)));
+    }
+
+    /// La page de réglage est ouverte sur ce stick ; `None` : sur la liste.
+    pub fn adjust(&mut self, part: Option<Part>) {
+        self.adjusting = part;
     }
 
     /// « Annuler », Retour.
@@ -511,7 +519,9 @@ impl Page {
                 if zone == 0 && self.offered.is_none() && w.drifts(now) {
                     self.offered = Some(part);
                 }
-                if let Some(z) = w.grown(zone, now) {
+                if self.adjusting == Some(part)
+                    && let Some(z) = w.grown(zone, now)
+                {
                     shown.zones = shown.zones.with(part, z);
                     shown.grew = Some(part);
                 }
@@ -781,7 +791,14 @@ mod tests {
         assert_eq!((end.measure, end.zones.left, zones.left), (Some(Measured::Zone(19)), 19, 19));
         assert_eq!(seen.iter().filter(|s| s.changed).count(), 1, "gardée une fois");
         assert!(seen.last().unwrap().measure.is_none() && seen.last().unwrap().drifts.is_none());
-        // Poussé, lâché, posé plus loin.
+        // Poussé, lâché, posé plus loin : sur la liste, le cercle ne bouge pas.
+        run(&mut page, &mut zones, raw(0.9, 0.0), 100);
+        let (seen, _) = run(&mut page, &mut zones, raw(-0.21, 0.0), 1_300);
+        assert!(seen.iter().all(|s| s.grew.is_none() && !s.changed));
+        page.adjust(Some(Part::Right));
+        run(&mut page, &mut zones, raw(-0.21, 0.0), 200);
+        assert_eq!(zones.left, 19, "c'est l'autre stick que l'on règle");
+        page.adjust(Some(Part::Left));
         run(&mut page, &mut zones, raw(0.9, 0.0), 100);
         let (seen, _) = run(&mut page, &mut zones, raw(-0.21, 0.0), 1_300);
         assert_eq!((seen.iter().filter(|s| s.grew == Some(Part::Left)).count(), zones.left), (1, 24));

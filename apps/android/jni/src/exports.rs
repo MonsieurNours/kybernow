@@ -1322,7 +1322,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesJson(m
     })
 }
 
-/// `serial` : le `descriptor` d'Android.
+/// `serial` : le `descriptor` d'Android, vide s'il ne vient d'aucun numéro.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesPlug(mut env: Env, _: JClass, pad: jint, vendor: jint, product: jint, serial: JString) {
     kybernow_core::ffi_guard!({
@@ -1383,6 +1383,18 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageCl
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageMeasure(_: Env, _: JClass, right: jboolean) {
     kybernow_core::ffi_guard!({
         gamepads::global().page_measure(part(right));
+    })
+}
+
+/// `side` : 0 la liste, 1 le stick gauche, 2 le droit.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageAdjust(_: Env, _: JClass, side: jint) {
+    kybernow_core::ffi_guard!({
+        gamepads::global().page_adjust(match side {
+            1 => Some(Part::Left),
+            2 => Some(Part::Right),
+            _ => None,
+        });
     })
 }
 

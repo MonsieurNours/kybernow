@@ -165,6 +165,10 @@ class StartRemoteTest {
         override fun close() { asked += "ferme" }
         override fun tick(a: fr.leslignesclaires.kybernow.model.PadAxes) = fr.leslignesclaires.kybernow.model.StickShown(bits)
         override fun measure(right: Boolean) { asked += if (right) "mesure à droite" else "mesure à gauche" }
+        override fun adjust(right: Boolean?) { adjusted = right }
+        var adjusted: Boolean? = null
+        var one = true
+        override fun onePad(slot: Int) = one
         override fun cancel() { asked += "annule" }
         override fun set(slot: Int, right: Boolean, zone: Int) { asked += "$zone %"; bits = bits and 0xFF00FFFF.toInt() or (zone shl 16) }
         override fun corrected(slot: Int, a: fr.leslignesclaires.kybernow.model.PadAxes) = a
@@ -195,6 +199,8 @@ class StartRemoteTest {
         flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); rule.waitForIdle()
         rule.onNodeWithText("Le stick gauche est corrigé").assertExists()
         assertEquals("Terminé", at())
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        assertEquals("le cercle peut grandir sous les yeux de la personne", false, desk.adjusted)
         press(Key.DirectionUp)
         assertEquals("Taille du cercle", at())
         press(Key.DirectionRight); press(Key.DirectionRight); press(Key.DirectionLeft)
@@ -205,6 +211,20 @@ class StartRemoteTest {
         ok()
         assertEquals("0 %", desk.asked.last())
         rule.onNodeWithText("Essayer toutes les touches").assertExists()
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        assertEquals("plus depuis la liste", null, desk.adjusted)
+    }
+
+    /** Gardé pour cette manette, ou pour toutes celles de son modèle : la page dit lequel. */
+    @Test
+    fun la_page_dit_pour_quelles_manettes() {
+        val desk = Desk(bits = 18 shl 16).apply { one = false }
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); flow.adjust(); rule.waitForIdle()
+        rule.onNodeWithText("Vaut pour toutes vos Manette de Léa sur cette télé.", substring = true).assertExists()
+        rule.runOnUiThread { flow.onePad = true }; rule.waitForIdle()
+        rule.onNodeWithText("Gardé pour cette manette, sur cette télé.", substring = true).assertExists()
     }
 
     /** « Régler les sticks », sans rien qui dérive : passer de l'un à l'autre, mesurer quand même ; Retour annule la mesure. */

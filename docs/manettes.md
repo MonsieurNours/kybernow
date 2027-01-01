@@ -29,7 +29,7 @@ La page ne propose rien d'elle-même pendant une session. Le mot « zone morte �
 | se pose à plus de 40 % du centre | il est usé : aucune zone n'est posée |
 | se pose ailleurs | zone = le point le plus loin du centre, plus 3 %, arrondi au-dessus |
 
-Un stick usé ne se repose pas toujours au même endroit. Tant que la page est ouverte, un stick lâché hors de son cercle depuis une seconde agrandit donc la zone, et la page le dit. « Lâché » : il est arrivé là d'un coup, comme ramené par son ressort. Amené doucement, ou posé à plus de 15 points du cercle, il est tenu : rien ne grandit.
+Un stick usé ne se repose pas toujours au même endroit. Tant que la page de réglage est ouverte sur lui, un stick lâché hors de son cercle depuis une seconde agrandit donc la zone, et la page le dit. Depuis la liste, rien ne grandit. « Lâché » : il est arrivé là d'un coup, comme ramené par son ressort. Amené doucement, ou posé à plus de 15 points du cercle, il est tenu : rien ne grandit.
 
 Poussé à plus de 80 % du centre, un stick est tenu, jamais « usé » : aucun ressort ne le laisse là.
 
@@ -80,7 +80,7 @@ Par manette, sur cet appareil : marque, modèle, et numéro quand le système le
 | Appareil | Numéro | Deux manettes du même modèle |
 |---|---|---|
 | Mac, Windows, Linux, LG (SDL) | quand le pilote le lit (DualSense, DualShock 4, Switch Pro) | chacune la sienne |
-| Android | identifiant du système (`descriptor`), à vérifier sur deux manettes du même modèle | chacune la sienne, sinon la même |
+| Android | le `descriptor`, quand il vient d'un numéro ; sinon il ne contient que la marque, le modèle et un rang, et l'app l'écarte (`PadNumber`) | chacune la sienne avec un numéro ; sinon la même, et la page le dit |
 | iPhone, iPad, Apple TV | aucun : GameController ne le donne pas | la même pour toutes, et la page le dit |
 
 La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le numéro est le même, et quel que soit le choix « Auto, DualSense, Xbox », qui ne change que ce que voient les jeux.
@@ -121,10 +121,10 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 2. À chaque branchement, avant le premier axe : `identify(id, PadIdentity::new(marque, modèle, numéro))` ; au débranchement, `forget(id)`. Mac et Windows : déjà fait par le lecteur du cœur.
 3. Donner au cœur la valeur **brute** de la manette, sans autre zone sur un stick qui a la nôtre.
 4. Menus de l'app et manette en souris : `stick(id, …)` donne la valeur corrigée. À vérifier dans chaque app qui calcule la souris elle-même : Android (`PadMouse`), Linux et LG (`mouse_input`, qui lit aujourd'hui la valeur de la manette).
-5. La page : `Gamepads::page_open(id)`, puis `page_tick(position brute)` à chaque image, même quand rien ne bouge, mais jamais avant la première position reçue de cette manette : un zéro supposé se mesurerait comme un stick sain. Une position par manette : une autre qui bouge n'efface pas la sienne. Le cœur propose, mesure, pose la zone et l'agrandit ; `Shown` dit quoi montrer (`packed()` pour les ponts), et `changed` quand garder `json()`. `page_measure`, `page_cancel`, `set_zone` pour les boutons et la barre, `page_close` en partant.
+5. La page : `Gamepads::page_open(id)`, puis `page_tick(position brute)` à chaque image, même quand rien ne bouge, mais jamais avant la première position reçue de cette manette : un zéro supposé se mesurerait comme un stick sain. Une position par manette : une autre qui bouge n'efface pas la sienne. Le cœur propose, mesure, pose la zone et l'agrandit ; `Shown` dit quoi montrer (`packed()` pour les ponts), et `changed` quand garder `json()`. `page_adjust` dit quel stick se règle ; `page_measure`, `page_cancel`, `set_zone` pour les boutons et la barre, `page_close` en partant.
 6. Le réglage reste sur l'appareil : ni compte, ni transfert vers un autre.
 
-Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Le numéro est le `descriptor` ; une manette qui ne donne pas le sien peut en changer d'une liaison à l'autre, et se mesure alors de nouveau.
+Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Une manette dont le numéro change d'une liaison à l'autre se mesure de nouveau ; elle ne prend jamais la zone d'une autre.
 
 ## Essais
 

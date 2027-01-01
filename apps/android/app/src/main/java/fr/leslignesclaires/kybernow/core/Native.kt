@@ -540,7 +540,7 @@ object Native {
     // Un stick qui bouge tout seul (docs/manettes.md, `model/StickZones.kt`) : pour toute l'app, session ou non.
     @JvmStatic external fun zonesLoad(json: String)
     @JvmStatic external fun zonesJson(): String?
-    @JvmStatic external fun zonesPlug(pad: Int, vendor: Int, product: Int, descriptor: String)
+    @JvmStatic external fun zonesPlug(pad: Int, vendor: Int, product: Int, serial: String)
     @JvmStatic external fun zonesUnplug(pad: Int)
     /** En pour cent : gauche, et droite × 256. */
     @JvmStatic external fun zonesOf(pad: Int): Int
@@ -550,6 +550,8 @@ object Native {
     @JvmStatic external fun stickPageOpen(pad: Int)
     @JvmStatic external fun stickPageClose()
     @JvmStatic external fun stickPageMeasure(right: Boolean)
+    /** Le stick que l'on règle : 0 la liste, 1 le gauche, 2 le droit. */
+    @JvmStatic external fun stickPageAdjust(side: Int)
     @JvmStatic external fun stickPageCancel()
     /** Une image de la page, avec la position brute : [fr.leslignesclaires.kybernow.model.StickShown]. */
     @JvmStatic external fun stickPageTick(lx: Int, ly: Int, rx: Int, ry: Int): Int

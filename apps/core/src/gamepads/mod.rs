@@ -266,6 +266,13 @@ impl Gamepads {
         }
     }
 
+    /// La page de réglage est ouverte sur ce stick, ou sur la liste (`None`).
+    pub fn page_adjust(&self, part: Option<pad_zone::Part>) {
+        if let Some((_, page, _)) = &mut *self.page.lock().unwrap() {
+            page.adjust(part);
+        }
+    }
+
     /// « Annuler », Retour.
     pub fn page_cancel(&self) {
         if let Some((_, page, _)) = &mut *self.page.lock().unwrap() {

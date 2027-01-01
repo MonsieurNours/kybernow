@@ -648,11 +648,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         uiKeys.pressed(event)
         if (code in SessionActivity.SYSTEM_KEYS) return super.dispatchKeyEvent(event)
         // Avant l'image, après elle, sur une page d'échec : tout va à la page.
-        if (!stage.done) {
-            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
-            if (!uiKeys.takes(event)) return true
-            return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
-        }
+        if (!stage.done) return pageKey(event, uiKeys, ::quit) { super.dispatchKeyEvent(it) }
         // Le clavier de la console est ouvert : les touches écrivent dans son champ (Échap annule).
         if (cui.keyboard != null && !Gamepads.isGamepadEvent(event)) {
             if (code == KeyEvent.KEYCODE_ESCAPE) {
