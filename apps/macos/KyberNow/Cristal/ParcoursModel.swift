@@ -50,9 +50,7 @@ final class JourneyModel: ObservableObject {
     @Published private(set) var share: ShareJoinModel?
     @Published private(set) var invite: InviteAddModel?
     /// Un lien de prêt à accepter, et « Avec un compte d'ami » : des fenêtres posées sur la page (PretDialogues.swift).
-    @Published var lent: LendInvite? { didSet { if lent == nil { lentScanned = false } } }
-    /// Lu sur un QR code dans l'app : son empreinte est sûre.
-    private(set) var lentScanned = false
+    @Published var lent: LendInvite?
     @Published var lentAccount = false
     /// La demande s'arrête à cette heure.
     @Published private(set) var joinEnds: Date?
@@ -254,15 +252,19 @@ final class JourneyModel: ObservableObject {
         }
     }
 
-    /// L'empreinte vue : connue d'avance, on passe ; différente, on arrête ; inconnue, on compare.
-    private func verified(_ c: Candidate, _ print: String?) {
+    /// L'empreinte vue : différente de celle annoncée, on arrête ; sinon on la compare une fois. Seul le QR code
+    /// d'Admin, lu devant l'ordinateur (`there`), s'en passe.
+    private func verified(_ c: Candidate, _ print: String?, there: Bool = false) {
         guard let print else {
             app?.show(words("address.nothingAnswersAtThisAddress"), warning: true)
             return list()
         }
         seen = print
-        guard let expected = c.expected else { if page != .check { go(.check) }; return }
-        go(Fingerprint.same(expected, print) ? .credentials : .wrong)
+        if let expected = c.expected {
+            guard Fingerprint.same(expected, print) else { return go(.wrong) }
+            if there { return go(.credentials) }
+        }
+        if page != .check { go(.check) }
     }
 
     func same() { go(.credentials) }
@@ -274,7 +276,7 @@ final class JourneyModel: ObservableObject {
         switch LinkKind.parse(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
         case let .computer(c)?: seen ? look(at: c) : open(c)
         case let .join(l)?: join(l)
-        case let .borrow(i)?: borrow(i, scanned: seen)
+        case let .borrow(i)?: borrow(i)
         case .badInvite?: error = LendText.badInvite
         case nil: error = words("scan.thisLinkIsntCompleteCopy")
         }
@@ -299,7 +301,7 @@ final class JourneyModel: ObservableObject {
             let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
             guard mine == turn else { return }
             busy = false
-            if print == nil { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print) }
+            if print == nil { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print, there: true) }
         }
     }
 
@@ -450,17 +452,18 @@ final class JourneyModel: ObservableObject {
             go(.added)
         }
         invite = m
+        if let store = app?.store { m.look(in: store) }
     }
 
     /// L'ordinateur qu'un ami prête : son lien, ou son compte d'ami.
-    func borrow(_ i: LendInvite?, scanned: Bool = false) {
-        if let i { (lentScanned, lent) = (scanned, i) } else { lentAccount = true }
+    func borrow(_ i: LendInvite?) {
+        if let i { lent = i } else { lentAccount = true }
     }
 
     /// Un lien de prêt ouvert d'ailleurs : l'ajout en cours s'arrête.
     func open(_ i: LendInvite) {
         close()
-        (lentScanned, lent) = (false, i)
+        lent = i
     }
 
     /// « Annuler » une invitation : on reste où l'on était.

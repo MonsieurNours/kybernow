@@ -232,6 +232,10 @@ ad.go|Continuer|Continue
 
 ae.t|Est-ce bien {n} ?|Is this really {n}?
 ae.x|Regardez Admin sur l'ordinateur, page Accès. Ces quatre groupes doivent y être, dans le même ordre.|Look at Admin on the computer, on the Access page. These four groups should be there, in the same order.
+ae.y|Demandez à {n} de vous lire ces quatre groupes, affichés dans Admin. Ils doivent être dans le même ordre.|Ask {n} to read you these four groups, shown in Admin. They should be in the same order.
+ae.z|Demandez à la personne qui vous invite de vous lire ces quatre groupes, affichés dans Admin. Ils doivent être dans le même ordre.|Ask the person who invited you to read you these four groups, shown in Admin. They should be in the same order.
+ae.w|{n} vous demandera ces quatre groupes : lisez-les dans cet ordre, de vive voix.|{n} will ask you for these four groups: read them out in this order.
+ae.v|On vous demandera ces quatre groupes : lisez-les dans cet ordre, de vive voix.|You'll be asked for these four groups: read them out in this order.
 ae.ici|Sur cet appareil|On this device
 ae.la|Dans Admin|In Admin
 ae.oui|Ce sont les mêmes|They match

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -21,6 +22,9 @@ import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.BorrowReply
+import fr.leslignesclaires.kybernow.core.ConsoleClient
+import fr.leslignesclaires.kybernow.core.Core
+import fr.leslignesclaires.kybernow.core.FriendCheck
 import fr.leslignesclaires.kybernow.core.Invite
 import fr.leslignesclaires.kybernow.core.InviteCode
 import fr.leslignesclaires.kybernow.core.InviteReply
@@ -43,7 +47,9 @@ import fr.leslignesclaires.kybernow.ui.cristal.JourneyAct
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import fr.leslignesclaires.kybernow.ui.home.HomeBlock
 import fr.leslignesclaires.kybernow.ui.lend.Borrowing
+import fr.leslignesclaires.kybernow.ui.start.CheckPage
 import fr.leslignesclaires.kybernow.ui.start.InvitePage
+import fr.leslignesclaires.kybernow.ui.start.WrongPage
 import fr.leslignesclaires.kybernow.ui.start.JoinOverPage
 import fr.leslignesclaires.kybernow.ui.start.JoinPage
 import fr.leslignesclaires.kybernow.ui.start.JoinWait
@@ -117,17 +123,30 @@ fun JoinScreen(
     LaunchedEffect(error) { if (error != null) app.sounds.play(UiSound.SNAG) }
     LaunchedEffect(inviteError) { if (inviteError != null) app.sounds.play(UiSound.SNAG) }
     BackHandler(enabled = invite != null) { leaveInvite() }
+    // L'empreinte d'Admin se compare avant que le mot de passe soit demandé.
+    var print by remember(invite) { mutableStateOf<FriendCheck?>(null) }
+    var looks by remember(invite) { mutableIntStateOf(0) }
+    LaunchedEffect(invite, looks) {
+        val code = invite ?: return@LaunchedEffect
+        val seen = if (code.route == null) ConsoleClient(code.target.host, code.target.port).use { c -> c.probe(); c.fingerprintSeen } else null
+        if (invite === code) print = code.check(seen, app.hosts.hosts.value).also { inviteError = if (it == FriendCheck.Silent) unreachable else null }
+    }
     invite?.let { code ->
+        (print as? FriendCheck.Compare)?.let { p ->
+            return CheckPage(block, code.computer, Core.shortFingerprint(p.fingerprint), { print = FriendCheck.Sure(p.fingerprint) }, { print = FriendCheck.Changed }, leaveInvite, away = true)
+        }
+        if (print == FriendCheck.Changed) return WrongPage(block, leaveInvite, leaveInvite)
+        val sure = (print as? FriendCheck.Sure)?.fingerprint
         InvitePage(
-            block, code.computer, adding, inviteError, leaveInvite,
+            block, code.computer, adding || print == null, inviteError, leaveInvite,
             add = { password ->
-                if (!adding) {
+                if (sure == null) { inviteError = null; print = null; looks++ } else if (!adding) {
                     adding = true
                     inviteError = null
                     work = scope.launch {
                         // Annulée pendant l'envoi : l'invitation a pu servir. L'ordinateur est gardé, sans rien ouvrir.
                         val keep = { r: InviteReply.Added -> r.invited.host(app.hosts.hosts.value, code.computer).also { app.hosts.put(it, r.invited.password) } }
-                        val reply = Late.finish({ Invite.redeem(code, password, app.device) }) { r -> if (r is InviteReply.Added) keep(r) }
+                        val reply = Late.finish({ Invite.redeem(code.compared(sure), password, app.device) }) { r -> if (r is InviteReply.Added) keep(r) }
                         adding = false
                         when (reply) {
                             is InviteReply.Added -> {

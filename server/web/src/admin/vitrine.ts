@@ -42,6 +42,9 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
     return new Response(JSON.stringify(Array.isArray(answer) ? answer : body), { status: __status || 200, headers: { 'content-type': 'application/json' } })
   }
   window.open = () => null
+  // Les maquettes n'ont pas encore les quatre groupes à lire à l'ami (Prints.svelte) : la photo les cache, un essai vérifie
+  // qu'ils sont là (tests/comportement.mjs). À retirer quand les maquettes les montreront.
+  document.head.insertAdjacentHTML('beforeend', '<style id="sans-groupes">.prints { display: none !important }</style>')
   location.hash = `/${scene?.path ?? ''}`
   const settle = () => new Promise<void>((r) => setTimeout(r, 40))
   const tools: Tools = {

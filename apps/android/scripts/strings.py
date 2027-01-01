@@ -416,6 +416,7 @@ S = [
 ("lend_password_needed", "Entrez votre mot de passe pour emprunter.", "Enter your password to borrow."),
 ("lend_end_left", "Vous avez rendu l'ordinateur.", "You gave back the computer."),
 ("lend_end_stopped", "Le prêt s'est arrêté.", "The loan has stopped."),
+("lend_end_over", "Le prêt est terminé.", "The loan is over."),
 
 # Consoles PlayStation (docs/link-ui.md, « Consoles PlayStation » ; contrat : docs/playstation.md). « PS5 » et « PS4 » en
 # toutes lettres, aucun logo de Sony.
@@ -473,6 +474,7 @@ S = [
 ("ps_input_button4", "Bouton 4", "Button 4"),
 ("ps_input_button5", "Bouton 5", "Button 5"),
 ("ps_input_space", "Espace", "Space"),
+("ps_keep_picture_help", "Elle sert de fond à cette console sur l'accueil, et reste sur cet appareil.", "It is this console's background on the home screen, and stays on this device."),
 # Caméra de l'appareil (docs/link-ui.md, « Caméra de l'appareil »)
 ("camera_indicator", "● Caméra", "● Camera"),
 ("camera_front", "Caméra avant", "Front camera"),

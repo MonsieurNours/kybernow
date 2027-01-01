@@ -115,6 +115,8 @@ class HomeActions(
     val switchAccount: (AccountSummary) -> Unit = {},
     /** « Gérer le compte » : la page du compte dans le navigateur ; au téléviseur, son QR code. */
     val manageAccount: (AccountSummary) -> Unit = {},
+    /** « Annuler », pendant que la connexion à un compte finit. */
+    val cancelSignIn: () -> Unit = {},
     /** « Se déconnecter », une fois confirmé. */
     val signOut: (AccountSummary) -> Unit = {},
     /** La page d'Admin de l'ordinateur, dans le navigateur. */
@@ -202,6 +204,8 @@ data class HomeState(
     val planned: TitleStore.Planned? = null,
     /** Un avis bref : un favori mis, retiré ou refusé. */
     val said: TitleSaid? = null,
+    /** Les ordinateurs qu'un ami vient de rendre : « L'ordinateur est à vous », une minute. */
+    val yours: Set<String> = emptySet(),
 )
 
 @Composable
@@ -211,6 +215,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
     val hosts by model.hosts.collectAsState()
     val titles by model.titles.shelves.collectAsState()
     val planned by model.titles.planned.collectAsState()
+    val yours by model.yours.collectAsState()
     var said by remember { mutableStateOf<TitleSaid?>(null) }
     LaunchedEffect(model) { model.titleSaid.collectLatest { said = it; delay(3600); said = null } }
     val selectedId by model.selected.collectAsState()
@@ -285,7 +290,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
         HomeState(
             hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, wakeNotes, connecting, refusals,
             borrowed, friends, borrowing, borrowErrors, known, lend, lendErrors, psState, hdr, origins, signingIn, watch, watchWord,
-            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken, titles, planned, said,
+            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken, titles, planned, said, yours,
         ),
         actions, block,
     )

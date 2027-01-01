@@ -7,7 +7,7 @@
   import { tx } from '$cristal/texts'
   import { cascade } from '../../../../../brand/v3/produits/web/mouvement.js'
   import TitleArt from './TitleArt.svelte'
-  import { count, plain, type Title, type TitlesView } from './titles.svelte'
+  import { count, order, plain, steady, type Title, type TitlesView } from './titles.svelte'
 
   let {
     open,
@@ -43,6 +43,7 @@
     const words = plain(query).split(/\s+/).filter(Boolean)
     return view.titles.filter((t) => (!source || t.source === source) && words.every((w) => plain(`${t.name} ${t.source_text}`).includes(w)))
   })
+  const held = steady(() => `${open}\n${order(found)}`)
   const total = $derived(found.length === 1 ? h('countOne') : h('count', { x: count(found.length) }))
   const sources = $derived([{ value: '', label: h('sources.tout') }, ...view.sources.map((s) => ({ value: s.key, label: s.text }))])
 
@@ -92,11 +93,11 @@
     <div class="grid" role="list" bind:this={grid} onkeydown={key}>
       {#each found as t (t.id)}
         <div class="item" class:icon={!t.game} role="listitem">
-          <button type="button" class="open" aria-disabled={!view.can_launch} onclick={(e) => view.can_launch && onopen(t, e.currentTarget.querySelector('.art'))}>
+          <button type="button" class="open" aria-disabled={!view.can_launch} onclick={(e) => view.can_launch && !held() && onopen(t, e.currentTarget.querySelector('.art'))}>
             <TitleArt {computer} title={t} />
             <span class="label"><b>{t.name}</b><small>{t.source_text}</small></span>
           </button>
-          {#if view.can_launch}<button type="button" class="fav" aria-pressed={t.favourite} aria-label={h(t.favourite ? 'retirer' : 'mettre', { t: t.name })} onclick={() => onfavourite(t)}><Icon name="etoile" /></button>{/if}
+          {#if view.can_launch}<button type="button" class="fav" aria-pressed={t.favourite} aria-label={h(t.favourite ? 'retirer' : 'mettre', { t: t.name })} onclick={() => !held() && onfavourite(t)}><Icon name="etoile" /></button>{/if}
         </div>
       {:else}
         <div class="none"><b>{h('aucun', { q: query.trim() })}</b><Button onclick={() => ((query = ''), (source = ''))}>{h('effacer')}</Button></div>

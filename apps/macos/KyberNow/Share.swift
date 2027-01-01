@@ -727,7 +727,9 @@ final class InviteAddModel: ObservableObject {
         case failed(String)
     }
 
-    let found: InviteCodeFound
+    private(set) var found: InviteCodeFound
+    /// L'empreinte d'Admin : comparée avant que le mot de passe soit demandé. nil : on la cherche.
+    @Published private(set) var proof: BorrowProof?
     /// Le mot de passe de l'invitation, tapé comme on veut (majuscules,
     /// espaces et tirets ne comptent pas).
     @Published var password = ""
@@ -747,7 +749,7 @@ final class InviteAddModel: ObservableObject {
     var adding: Bool { state == .adding }
     var trimmedPassword: String { password.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// « Ajouter l'ordinateur » : inactif tant que le champ est vide.
-    var canAdd: Bool { !trimmedPassword.isEmpty && !adding }
+    var canAdd: Bool { proof == .sure && !trimmedPassword.isEmpty && !adding }
     var failure: String? {
         if case let .failed(text) = state { return text }
         return nil
@@ -757,6 +759,41 @@ final class InviteAddModel: ObservableObject {
     func passwordChanged() {
         if case .failed = state { state = .idle }
     }
+
+    /// L'empreinte d'Admin, vue d'ici ; par le relais, celle qu'il exigera.
+    func look(in store: HostStore) {
+        #if DEBUG
+        if found.isDemo { return proof = .sure }
+        #endif
+        (proof, state) = (nil, .idle)
+        attempt += 1
+        let mine = attempt, found = found, hosts = store.hosts
+        Task { [weak self] in
+            let seen = found.viaRelay ? nil : await BorrowedStore.probe(found.host, found.port)
+            guard let self, mine == self.attempt else { return }
+            let p = Self.proof(found, seen: seen, known: hosts.map { ($0.address, $0.consolePort, $0.consoleFingerprint) })
+            if p == .sure, let print = seen ?? found.claimed { self.found = found.compared(print) }
+            proof = p
+            if p == .silent { state = .failed(Ecran.link("start.address.nothingAnswersAtThisAddress")) }
+        }
+    }
+
+    nonisolated static func proof(_ found: InviteCodeFound, seen: String?, known: [(address: String, port: UInt16, print: String?)]) -> BorrowProof {
+        if let seen, let said = found.claimed, !Fingerprint.same(said, seen) { return .changed }
+        guard let print = seen ?? (found.viaRelay ? found.claimed : nil) else { return .silent }
+        if known.contains(where: { Fingerprint.same($0.print, print) }) { return .sure }
+        if !found.viaRelay, known.contains(where: { $0.address == found.host && $0.port == found.port && $0.print != nil }) { return .changed }
+        return .compare(print)
+    }
+
+    /// « Elles sont identiques ».
+    func same() {
+        guard case let .compare(print)? = proof else { return }
+        found = found.compared(print)
+        proof = .sure
+    }
+
+    func different() { proof = .changed }
 
     /// « Ajouter l'ordinateur » : l'appel part hors du fil principal (15 s au
     /// plus). Un ordinateur ajouté est gardé même si l'écran s'est fermé

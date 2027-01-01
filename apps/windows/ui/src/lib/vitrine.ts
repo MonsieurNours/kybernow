@@ -118,7 +118,7 @@ function rangee(o: Garni, titres: Record<string, Titre>, favoris: Set<string>) {
     resume: premier,
     note: null,
     sources: sources.map((key) => ({ key, text: tx('link', `titles.sources.${key}`) })),
-    titles: ordre.map((k) => ({ id: k, name: titres[k].nom, game: !titres[k].app, source: titres[k].origine, source_text: titres[k].origineNom, image: `/_vitrine/${titres[k].jaquette}`, favourite: favoris.has(k), when: o.quand[k], drawn: { initials: '', tint: 0 } })),
+    titles: ordre.map((k) => ({ id: k, name: titres[k].nom, game: !titres[k].app, source: titres[k].origine, source_text: titres[k].origineNom, image: `/_vitrine/${titres[k].jaquette}`, favourite: favoris.has(k), when: o.quand[k], drawn: { initials: '', tint: 0, from: '#4A3FA8', to: '#231C5E' } })),
   }
 }
 

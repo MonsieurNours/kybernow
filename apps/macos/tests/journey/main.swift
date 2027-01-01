@@ -94,6 +94,20 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
         LinkKind.next = nil
     }
 
+    // Trouvé sur le réseau, ajouté par mot de passe : l'empreinte annoncée se compare aussi, une fois.
+    do {
+        let (_, j) = start()
+        let pc = Fake(); pc.print = "BB"
+        Fake.at = [b.address: pc]
+        j.choose(b); j.notThere()
+        check("annoncé sur le réseau : on compare avant l'identifiant", await until { j.page == .check && j.seen == "BB" })
+        j.same()
+        check("identiques : l'identifiant", j.page == .credentials)
+        pc.print = "ZZ"
+        j.choose(b); j.notThere()
+        check("une autre que celle annoncée : on s'arrête", await until { j.page == .wrong })
+    }
+
     // Une demande expirée ne repart pas seule.
     do {
         let (_, j) = start()

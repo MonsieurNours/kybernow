@@ -71,11 +71,35 @@ fun AppFrame(form: FormFactor, appearance: Appearance, alwaysDark: Boolean = fal
         WindowInsetsControllerCompat(w, w.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
     }
     CompositionLocalProvider(LocalReduced provides reducedMotion(), LocalCommands provides commands, LocalForm provides form) {
-        Tinted(remember(dark) { Cristal(dark) }) {
+        val contrast = highContrast()
+        SideEffect { fr.leslignesclaires.kybernow.session.bar.Glass.contrast = contrast }
+        Tinted(remember(dark, contrast) { Cristal(dark, contrast = contrast) }) {
             if (!tv) content() else BoxWithConstraints(Modifier.fillMaxSize()) { TvUnits(constraints.maxWidth, content) }
         }
     }
 }
+
+/** Le contraste élevé d'Android : le curseur « Contraste » (14 et suivants) à fond, ou « Texte à contraste élevé ». */
+@Composable
+private fun highContrast(): Boolean {
+    val context = LocalContext.current
+    fun read() = runCatching { Settings.Secure.getInt(context.contentResolver, HIGH_CONTRAST_TEXT, 0) == 1 }.getOrDefault(false) ||
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && (context.getSystemService(UiModeManager::class.java)?.contrast ?: 0f) > 0.75f
+    var high by remember { mutableStateOf(read()) }
+    DisposableEffect(context) {
+        val o = object : ContentObserver(Handler(Looper.getMainLooper())) { override fun onChange(self: Boolean) { high = read() } }
+        runCatching { context.contentResolver.registerContentObserver(Settings.Secure.getUriFor(HIGH_CONTRAST_TEXT), false, o) }
+        val modes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) context.getSystemService(UiModeManager::class.java) else null
+        val l = if (modes != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) UiModeManager.ContrastChangeListener { high = read() }.also { modes.addContrastChangeListener(context.mainExecutor, it) } else null
+        onDispose {
+            context.contentResolver.unregisterContentObserver(o)
+            if (l != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) modes?.removeContrastChangeListener(l)
+        }
+    }
+    return high
+}
+
+private const val HIGH_CONTRAST_TEXT = "high_text_contrast_enabled"
 
 /** « Supprimer les animations » d'Android, qui met cette durée à zéro. */
 @Composable

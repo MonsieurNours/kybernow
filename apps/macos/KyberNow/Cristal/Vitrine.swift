@@ -375,8 +375,10 @@ final class VitrineData {
         app.demoLive = nil
         app.demoSearch = TitleSearch()
         #endif
+        #if !os(tvOS)
         app.near.offering = false
         app.near.center.show()
+        #endif
         let lists = tree["listes"] as? [String: String] ?? [:]
         app.demoLists = [:]
         app.demoHomeList = lists["maison"]

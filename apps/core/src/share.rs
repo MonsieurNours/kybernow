@@ -1725,7 +1725,7 @@ fn lend_code(e: ShareError, code: &str, target: ShareTarget, route: Option<Relay
         }
         ShareError::Invite(found) => {
             log::info!("partage : ce code est un code d'invitation ({})", if route.is_some() { "par le relais" } else { "sur le réseau" });
-            ShareError::Invite(Box::new(crate::invite::InviteCode { code: code.to_string(), target, route, computer: found.computer }))
+            ShareError::Invite(Box::new(crate::invite::InviteCode { code: code.to_string(), target, route, computer: found.computer, compared: None }))
         }
         other => other,
     }

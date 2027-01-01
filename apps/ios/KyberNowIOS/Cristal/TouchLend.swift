@@ -29,14 +29,34 @@ struct HomeLent: View {
     @State private var tall: CGFloat = 0
     /// De combien le texte est remonté.
     @State private var raised: CGFloat = 0
+    @State private var gate = ListGate()
     @Environment(\.knUnit) private var u
+
+    /// La colonne quand les titres ont leur rangée dessous (maquettes : l'accueil avec ses titres).
+    private var beside: CGRect {
+        let up = layout.form == .tabletUp, p = layout.point(up ? 60 : 424, up ? 462 : 92)
+        return CGRect(x: p.x, y: p.y, width: (up ? 700 : 720) * u, height: (up ? 290 : 368) * u)
+    }
+
+    /// Ce qui défile sous le texte : les titres, au téléphone, puis la barre du bas quand la place est comptée.
+    private func under(_ shelf: TitleStore.Shelf?, bar: Bool) -> AnyView {
+        AnyView(VStack(alignment: .leading, spacing: 0) {
+            if let host = board.host, let shelf {
+                if layout.isPhone { PhoneTitles(host: host, shelf: shelf, titles: app.titles, off: board.off || app.titlesLent(host.id), app: app).padding(.horizontal, -20 * u).padding(.top, 18 * u) }
+                else if layout.form == .lying { LyingTitles(host: host, shelf: shelf, titles: app.titles, off: board.off || app.titlesLent(host.id), app: app).padding(.top, 10 * u) }
+            }
+            if bar { PhoneBar(app: app).padding(.top, 22 * u).padding(.bottom, 12 * u) }
+        })
+    }
 
     /// La hauteur du bloc, quand le texte est remonté de `up`.
     private func zone(_ up: CGFloat) -> CGFloat { max(84 * u, 288 * u - up) }
 
     var body: some View {
         // En très grand texte, la barre du bas a deux rangées.
-        let r = layout.lend, loose = layout.isPhone && (layout.large || layout.size.height < 600), bar = loose ? max(12 * u, layout.insets.bottom) : layout.isPhone ? max(55 * u, tall) + 11 * u + max(24 * u, layout.insets.bottom - 10 * u) : layout.form == .lying ? 0 : 110 * u
+        let shelf = board.shelf, tablet = layout.form == .tablet || layout.form == .tabletUp
+        // Avec ses titres, sur tablette : la colonne de l'accueil, au-dessus de leur rangée.
+        let r = tablet && shelf != nil ? beside : layout.lend, loose = layout.isPhone && (layout.large || layout.size.height < 600), bar = loose ? max(12 * u, layout.insets.bottom) : layout.isPhone ? max(55 * u, tall) + 11 * u + max(24 * u, layout.insets.bottom - 10 * u) : layout.form == .lying ? 0 : 110 * u
         let frame = CGRect(x: r.minX, y: r.minY, width: r.width, height: max(0, min(r.maxY, layout.size.height - bar) - r.minY))
         ZStack(alignment: .topLeading) {
             if layout.isPhone {
@@ -47,6 +67,13 @@ struct HomeLent: View {
             } else {
                 if layout.form == .lying { LyingSwipe(board: board, app: app, place: layout.block(.lend)) }
                 TabletFrame(board: board, app: app, layout: layout)
+                if tablet, let host = board.host, let shelf {
+                    let up = layout.form == .tabletUp
+                    TabletTitles(host: host, shelf: shelf, titles: app.titles, off: board.off || app.titlesLent(host.id), app: app, up: up)
+                        .padding(.leading, layout.point(up ? 44 : 36, 0).x)
+                        .padding(.trailing, up ? 0 : layout.size.width - layout.point(1144, 0).x)
+                        .padding(.top, layout.point(0, up ? 760 : 468).y)
+                }
             }
             TouchLendColumn(facts: facts, layout: layout, frame: frame, above: layout.isPhone ? layout.origin.y + (88 + 100) * u : layout.form == .tabletUp ? layout.point(0, 120).y : r.minY, bottom: layout.isPhone ? layout.size.height - bar : frame.maxY,
                             block: { place, up in
@@ -54,7 +81,14 @@ struct HomeLent: View {
                                 raised = up
                                 // Dès l'arrivée, sa place à lui, pas celle de l'ordinateur d'avant.
                                 stage.homePlace(PhoneZone.lent.block(in: CGRect(x: 0, y: layout.origin.y + 88 * u, width: layout.size.width, height: zone(up)), u: u))
-                            }, footer: loose ? AnyView(PhoneBar(app: app).padding(.top, 22 * u).padding(.bottom, 12 * u)) : AnyView(EmptyView()))
+                            }, place: tablet && shelf != nil ? .home(titles: true) : .lend, footer: under(shelf, bar: loose))
+                .environment(\.listGate, gate)
+                // « Reprendre » devient « Reprendre tout de suite » au même endroit : un double appui ne coupe pas l'ami.
+                .onChange(of: [facts.title] + facts.actions.map(\.title), initial: true) { _, now in gate.show(now) }
+                // Rendu, la rangée répond de nouveau : pas au doigt déjà parti.
+                .onChange(of: board.lentOut) { if let id = board.host?.id { app.titles.settles(id) } }
+                // « Tout voir », ouvert au moment du prêt, se ferme et ne revient pas.
+                .onAppear { if case let .titles(id) = app.panel, app.titlesLent(id) { app.panel = nil } }
         }
     }
 }
@@ -70,6 +104,8 @@ struct TouchLendColumn: View {
     let bottom: CGFloat
     /// La place du bloc, qui suit le texte.
     let block: (_ place: CrystalBlock.Place, _ raised: CGFloat) -> Void
+    /// La place du bloc quand tout tient.
+    var place = TouchLayout.Page.lend
     /// Ce qui suit le texte et défile avec lui : la barre du bas, quand la place est comptée.
     var footer = AnyView(EmptyView())
     @State private var said: CGFloat = 0
@@ -82,7 +118,7 @@ struct TouchLendColumn: View {
 
     var body: some View {
         let needed = said + buttons + low
-        let at = center ? layout.lifted(layout.block(.lend), top: frame.minY, needs: needed, above: above, bottom: bottom) : (top: frame.minY, place: layout.block(.lend))
+        let at = center ? layout.lifted(layout.block(place), top: frame.minY, needs: needed, above: above, bottom: bottom) : (top: frame.minY, place: layout.block(place))
         let r = CGRect(x: frame.minX, y: at.top, width: frame.width, height: max(0, bottom - at.top))
         // Trop long : le texte défile, les boutons restent à l'écran, entiers.
         let over = needed > r.height + 1, side: Alignment = center ? .top : .topLeading
@@ -153,7 +189,7 @@ struct TouchLendColumn: View {
             .accessibilityElement(children: .combine)
             KNText(words(facts.title, c, now), .title(size, leading: 1.02, tracking: -0.03), wrap: .balance, align: align)
                 .padding(.top, 12 * u).padding(.bottom, 14 * u).accessibilityAddTraits(.isHeader)
-            if let t = facts.text { KNText(words(t, c, now), .body(phone ? 16.5 : 18), color: kn.textSecond, wrap: center ? .balance : .plain, align: align).frame(maxWidth: 576 * u) }
+            if let t = facts.text { KNText(words(t, c, now), .body(phone ? 16.5 : 18), color: kn.textSecond, wrap: center ? .balance : .plain, align: align).frame(maxWidth: 576 * u, alignment: center ? .center : .leading) }
             if let c, facts.bar { LendBar(part: c.part(now), warns: c.warns).frame(maxWidth: (phone ? 260 : 440) * u).frame(height: 12 * u).padding(.top, (phone ? 18 : 22) * u) }
             if facts.working { LendWorking().frame(maxWidth: (phone ? 220 : 300) * u).frame(height: 8 * u).padding(.top, (facts.text == nil ? 14 : 28) * u) }
             if let t = facts.small { KNText(t, .body(), color: kn.muted, align: align).padding(.top, 12 * u) }
