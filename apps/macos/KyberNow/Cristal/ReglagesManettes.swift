@@ -73,12 +73,23 @@ struct RgPads: View {
     @Environment(\.rgPhone) private var phone
 
     var body: some View {
-        if let still { page(still, .init()) } else { page(live.shot, live.actions).task { await live.run(alone: phone) } }
+        if let still { page(still, .init()) } else { page(live.shot, live.actions).modifier(InWindow { live.window = $0 }).task { await live.run(alone: phone) } }
     }
 
     @ViewBuilder private func page(_ s: PadsShot, _ act: PadsActions) -> some View {
         if phone { RgPadsHand(shot: s, act: act) } else { RgPadsPage(shot: s, act: act) }
     }
+}
+
+/// La fenêtre de la page, sur Mac ; rien ailleurs.
+private struct InWindow: ViewModifier {
+    #if os(macOS)
+    let found: (NSWindow) -> Void
+    func body(content: Content) -> some View { content.background(WindowReader(found: found)) }
+    #else
+    let found: (Void?) -> Void
+    func body(content: Content) -> some View { content }
+    #endif
 }
 
 /// D'où viennent les manettes : sur Mac, le lecteur du cœur ; sur iPhone et iPad, `GamepadBridge`.
@@ -88,7 +99,8 @@ private enum PadSource {
 
     #if os(macOS)
     static let here = "stickFix.thisMac"
-    static var front: Bool { NSApp.isActive }
+    /// La page se voit et reçoit le clavier : app de côté, fenêtre fermée, cachée ou derrière une session, elle ne lit plus rien.
+    static func front(_ window: NSWindow?) -> Bool { NSApp.isActive && window.map { $0.isVisible && $0.isKeyWindow && $0.occlusionState.contains(.visible) } == true }
     /// Au retour, le lecteur relit la vraie position ; GameController, lui, attend que le stick bouge.
     static let reads = true
     static func open() {}
@@ -102,7 +114,8 @@ private enum PadSource {
     #else
     static let here = DeviceDisplay.isPad ? "stickFix.thisIpad" : "stickFix.thisIphone"
     /// Le centre de contrôle et le volet des notifications la prennent aussi.
-    static var front: Bool { UIApplication.shared.applicationState == .active }
+    /// Une session par-dessus les réglages aussi : le cercle ne grandit pas pendant qu'on joue.
+    static func front(_: Void?) -> Bool { UIApplication.shared.applicationState == .active && AppModel.shared.session == nil && AppModel.shared.playstation.sessions.isEmpty }
     static let reads = false
     static func open() { GamepadBridge.shared.monitoring = true }
     static func close() { GamepadBridge.shared.monitoring = false }
@@ -123,6 +136,11 @@ private enum PadSource {
 private final class PadsLive: ObservableObject {
     @Published private(set) var shot = PadsShot(heard: false)
     private var worn: PadSticks.Side?
+    #if os(macOS)
+    weak var window: NSWindow?
+    #else
+    var window: Void?
+    #endif
     /// Un écran à la fois (téléphone).
     private var alone = false
     /// La position d'avant le départ : elle ne vaut plus tant que le stick n'a pas bougé.
@@ -139,9 +157,9 @@ private final class PadsLive: ObservableObject {
         defer { PadSticks.closePage(); PadSource.close() }
         var next = ContinuousClock.now
         while !Task.isCancelled {
-            // L'app n'est plus devant : rien ne se mesure, et ce que la page savait
+            // La page n'est plus devant : rien ne se mesure, et ce que la page savait
             // de ce stick ne vaut plus.
-            guard PadSource.front else {
+            guard PadSource.front(window) else {
                 if let pad = shot.chosen, shot.heard || shot.step == .measure { away(pad) }
                 try? await Task.sleep(for: .milliseconds(200))
                 continue
@@ -158,7 +176,11 @@ private final class PadsLive: ObservableObject {
 
     private func list() {
         let lines = PadSource.lines()
+        // Une autre manette a pris la place en moins d'une seconde : rien de l'ancienne ne vaut pour elle.
+        let swapped = lines.first { $0.id == shot.chosen }.map { $0.name != shot.line?.name } ?? false
         if lines != shot.lines { shot.lines = lines }
+        if swapped, let pad = shot.chosen { PadSticks.cancel(); choose(pad) }
+        if swapped, let pad = shot.chosen { PadSticks.cancel(); choose(pad) }
         if shot.line == nil, let first = lines.first { choose(first.id) }
         if lines.isEmpty, shot.chosen != nil { PadSticks.cancel(); shot = PadsShot(heard: false) }
     }
