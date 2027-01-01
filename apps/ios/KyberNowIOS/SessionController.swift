@@ -415,12 +415,6 @@ final class SessionController: SessionModel {
         if !menuComesFirst { super.showShortcutsReminder(after: delay) }
     }
 
-    /// « Revenir » : le même emprunt. Si le code ne sert plus, c'est que le prêt a fini.
-    override func comeBack() {
-        borrowSource?.returning = loan != nil
-        super.comeBack()
-    }
-
     /// La Station dit si le prêt de cet ami tient encore ; fini, « Revenir » s'en va.
     /// Venu par un code, elle n'en dit rien : le quart d'heure décide.
     private func watchLoan() {

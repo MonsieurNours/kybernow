@@ -302,8 +302,8 @@ private struct AllTitles: View {
             VStack(spacing: 0) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(width * u), spacing: gap * u, alignment: .bottom), count: columns), alignment: .leading, spacing: 18 * u) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                    GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id), only: !app.titlesOpen(host.id)) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
-                        .modifier(OnlySeen(on: !app.titlesOpen(host.id)))
+                    GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id), only: !titles.opens(host.id)) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                        .modifier(OnlySeen(on: !titles.opens(host.id)))
                         .knListItem(i, since: since)
                 }
             }

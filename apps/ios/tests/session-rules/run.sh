@@ -49,7 +49,7 @@ tient KyberNowIOS/Cristal/Pages.swift "wide: phone) { gate.run(action.run) }" "l
 tient KyberNowIOS/Cristal/TouchBoard.swift '{ gate.run { session.end() } }' "« La connexion est coupée » répond tout de suite"
 tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un nom ou une couleur changés ne reviennent plus dans la session"
 # Le dernier passage : un contrat par écart fermé.
-tient KyberNowIOS/SessionController.swift "borrowSource?.returning = loan != nil" "« Revenir » ne dit plus que le prêt a fini"
+tient ../tvos/KyberNowTV/SessionModel.swift "borrowSource.returning = loan != nil" "« Revenir » ne dit plus que le prêt a fini"
 tient KyberNowIOS/SessionController.swift "loanWatch.start(ask: " "« Revenir » reste après la fin du prêt"
 tient KyberNowIOS/SessionController.swift "if !menuComesFirst { super.showShortcutsReminder" "deux avis se disputent l'arrivée"
 tient KyberNowIOS/SessionController.swift "menuComesFirst = !isVisitor && ArrivalNotice.due" "un invité perd le rappel des raccourcis"

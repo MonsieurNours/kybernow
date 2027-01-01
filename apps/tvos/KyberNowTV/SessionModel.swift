@@ -827,7 +827,9 @@ class SessionModel: ObservableObject {
 
     /// « Revenir » (carte de fin) : le même emprunt, dans une nouvelle session.
     func comeBack() {
-        guard let borrowSource else { return }
+        guard var borrowSource else { return }
+        // Si le code ne sert plus, c'est que le prêt a fini.
+        borrowSource.returning = loan != nil
         let reopen = onComeBack
         finish()
         reopen?(borrowSource)
