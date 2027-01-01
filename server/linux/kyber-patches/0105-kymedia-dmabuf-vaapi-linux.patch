@@ -1,0 +1,587 @@
+diff --git a/kyavservice/src/avconv/error_watcher.rs b/kyavservice/src/avconv/error_watcher.rs
+index 02038be..ec81fa5 100644
+--- a/kyavservice/src/avconv/error_watcher.rs
++++ b/kyavservice/src/avconv/error_watcher.rs
+@@ -35,7 +35,7 @@ pub(crate) fn spawn(
+     sender: EventSender<IpcApi>,
+     type_: PipelineType,
+ ) -> ErrorWatcher {
+-    ctx.watch_errors(outcome_handler(sender, type_))
++    ctx.watch_errors(outcome_handler(sender, type_, || {}))
+ }
+ 
+ /// Same, for a pipeline that terminates in a retrieving data sink: the watcher
+@@ -43,24 +43,49 @@ pub(crate) fn spawn(
+ pub(crate) fn spawn_with_sink<F>(
+     ctx: Arc<AvconvContext>,
+     sink: Arc<DataSink>,
+-    on_item: F,
++    #[cfg_attr(not(target_os = "linux"), allow(unused_mut))] mut on_item: F,
+     sender: EventSender<IpcApi>,
+     type_: PipelineType,
+ ) -> ErrorWatcher
+ where
+     F: FnMut(SinkPacket<'_>) -> Result<(), i32> + Send + 'static,
+ {
+-    ctx.watch_packet_sink(sink, on_item, outcome_handler(sender, type_))
++    // KyberNow (Linux 0105): dmabuf.rs, whether an image came out before a failure.
++    #[cfg(target_os = "linux")]
++    let (on_item, failed) = {
++        let attempt = matches!(type_, PipelineType::Video).then(crate::dmabuf::start).flatten();
++        let attempt = Arc::new(std::sync::Mutex::new(attempt));
++        let at_the_end = Arc::clone(&attempt);
++        let on_item = move |item: SinkPacket<'_>| {
++            if let Ok(mut attempt) = attempt.lock()
++                && let Some(attempt) = attempt.as_mut()
++            {
++                attempt.image();
++            }
++            on_item(item)
++        };
++        let failed = move || {
++            if let Ok(Some(attempt)) = at_the_end.lock().as_deref() {
++                attempt.failed();
++            }
++        };
++        (on_item, failed)
++    };
++    #[cfg(not(target_os = "linux"))]
++    let failed = || {};
++    ctx.watch_packet_sink(sink, on_item, outcome_handler(sender, type_, failed))
+ }
+ 
+ fn outcome_handler(
+     sender: EventSender<IpcApi>,
+     type_: PipelineType,
++    failed: impl Fn() + Send + 'static,
+ ) -> impl FnMut(WaitOutcome) + Send + 'static {
+     move |outcome| match outcome {
+         WaitOutcome::Eof => info!("{type_:?} pipeline ended cleanly"),
+         WaitOutcome::Error(ret) => {
+             warn!("{type_:?} pipeline reported runtime failure: avconv_wait returned {ret}");
++            failed();
+             sender.send(Event::PipelineEvent(PipelineEvent {
+                 type_,
+                 stage: PipelineStage::Encoder,
+diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
+index 06b2c7e..945259b 100644
+--- a/kyavservice/src/avconv/mod.rs
++++ b/kyavservice/src/avconv/mod.rs
+@@ -218,7 +218,10 @@ fn video_config(
+             let source_mode = source.mode;
+             let source_size = Some(source.source_size());
+             let output_size = Some(source.output_size());
+-            let pipeline = Some(source.pipeline()?);
++            // KyberNow (Linux 0105): dmabuf.rs.
++            let scaled = scale.is_some() || source.output_size() != source.source_size();
++            let dmabuf = crate::dmabuf::offer(config.dmabuf(), &config.encoder(), &codec, scaled);
++            let pipeline = Some(source.pipeline(dmabuf)?);
+             (source_mode, source_size, output_size, pipeline, None)
+         }
+         None => (crate::config::VideoSourceMode::Raw, None, None, None, None),
+diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
+index 9883146..006a16d 100644
+--- a/kyavservice/src/avconv/video.rs
++++ b/kyavservice/src/avconv/video.rs
+@@ -762,6 +762,9 @@ fn configure_vaapi(config: &VideoConfig) -> Vec<(&'static str, String)> {
+         crate::rate_control::Encoder::Vaapi,
+         &config.codec,
+     ));
++    // KyberNow (Linux 0105): dmabuf.rs.
++    #[cfg(target_os = "linux")]
++    options.extend(crate::dmabuf::speed(crate::rate_control::intel_vaapi(), &config.codec));
+     options
+ }
+ 
+diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
+index abe084c..0515793 100644
+--- a/kyavservice/src/config.rs
++++ b/kyavservice/src/config.rs
+@@ -187,6 +187,10 @@ pub(crate) struct GstreamerVideoSource {
+     #[serde(default = "default_interlace_mode", alias = "interlace-mode")]
+     #[cfg_attr(not(feature = "libavconv"), expect(dead_code))]
+     interlace_mode: String,
++    /// KyberNow (Linux 0105): more properties for the source when DMA-BUF is
++    /// offered (`min-buffers=4` under KWin).
++    #[cfg_attr(not(feature = "libavconv"), expect(dead_code))]
++    dmabuf_properties: Option<String>,
+     output_width: Option<i32>,
+     output_height: Option<i32>,
+     pub(crate) codec: Option<VideoCodec>,
+@@ -225,17 +229,25 @@ impl GstreamerVideoSource {
+     }
+ 
+     #[cfg(feature = "libavconv")]
+-    pub(crate) fn pipeline(&self) -> Result<String> {
++    pub(crate) fn pipeline(&self, dmabuf: bool) -> Result<String> {
+         let pipeline = match self.mode {
+-            VideoSourceMode::Raw => format!(
+-                "{} ! video/x-raw,width={},height={},framerate={},format={},interlace-mode={}",
+-                self.source,
+-                self.width,
+-                self.height,
+-                self.framerate,
+-                self.format,
+-                self.interlace_mode
+-            ),
++            VideoSourceMode::Raw => {
++                let memory = format!(
++                    "video/x-raw,width={},height={},framerate={},format={},interlace-mode={}",
++                    self.width, self.height, self.framerate, self.format, self.interlace_mode
++                );
++                // KyberNow (Linux 0105): DMA-BUF first, memory otherwise.
++                let card = dmabuf
++                    .then(|| crate::dmabuf::caps(&self.format, self.width, self.height, &self.framerate))
++                    .flatten();
++                match card {
++                    Some(card) => {
++                        let more = self.dmabuf_properties.as_deref().map(|p| format!(" {p}")).unwrap_or_default();
++                        format!("{}{more} ! capsfilter caps=\"{card};{memory}\"", self.source)
++                    }
++                    None => format!("{} ! {memory}", self.source),
++                }
++            }
+             VideoSourceMode::Encoded => match self.codec {
+                 Some(VideoCodec::H264) => format!(
+                     "{} ! video/x-h264,width={},height={},framerate={} ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au",
+@@ -356,6 +368,10 @@ pub struct Config {
+     cursor_move_rate: Option<u32>,
+     gpu_priority: Option<String>,
+     pyrowave: Option<bool>,
++    /// KyberNow (Linux 0105): offer DMA-BUF to the PipeWire capture with VA-API
++    /// (true by default).
++    #[cfg(target_os = "linux")]
++    dmabuf: Option<bool>,
+     #[cfg(feature = "watermark")]
+     pub(crate) watermark: Option<WatermarkConfig>,
+     #[cfg(target_os = "linux")]
+@@ -441,6 +457,13 @@ impl Config {
+         self.pyrowave.unwrap_or(true)
+     }
+ 
++    /// KyberNow (Linux 0105): dmabuf.rs.
++    #[cfg(target_os = "linux")]
++    #[cfg_attr(not(feature = "libavconv"), allow(dead_code))]
++    pub(crate) fn dmabuf(&self) -> bool {
++        self.dmabuf.unwrap_or(true)
++    }
++
+     pub(crate) fn minimum_bitrate(&self) -> u32 {
+         self.minimum_bitrate.unwrap_or(5_000_000)
+     }
+@@ -839,7 +862,7 @@ mode = "encoded"
+         let source = config.gstreamer_video_source(0).unwrap().unwrap();
+ 
+         assert_eq!(
+-            source.pipeline().unwrap(),
++            source.pipeline(false).unwrap(),
+             "v4l2src device=/dev/video0 ! video/x-h264,width=1920,height=1080,framerate=60/1 ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au"
+         );
+     }
+@@ -870,7 +893,7 @@ mode = "encoded"
+         let source = config.gstreamer_video_source(0).unwrap().unwrap();
+ 
+         assert_eq!(
+-            source.pipeline().unwrap(),
++            source.pipeline(false).unwrap(),
+             "v4l2src device=/dev/video0 ! video/x-h265,width=1920,height=1080,framerate=60/1 ! h265parse config-interval=-1 ! video/x-h265,stream-format=byte-stream,alignment=au"
+         );
+     }
+@@ -1019,14 +1042,33 @@ mode = "encoded"
+             framerate: "60/1".to_string(),
+             format: "NV12".to_string(),
+             interlace_mode: "progressive".to_string(),
++            dmabuf_properties: None,
+             output_width: Some(1280),
+             output_height: Some(720),
+             codec: None,
+             mode: VideoSourceMode::Raw,
++            id: None,
++            x: 0,
++            y: 0,
+         };
+ 
++        // NV12: no DMA-BUF even when asked.
++        assert_eq!(source.pipeline(true).unwrap(), source.pipeline(false).unwrap());
++        let screen = GstreamerVideoSource {
++            format: "BGRx".to_string(),
++            source: "pipewiresrc".to_string(),
++            framerate: "0/1".to_string(),
++            dmabuf_properties: Some("min-buffers=4".to_string()),
++            ..source.clone()
++        };
++        // Through memory, the source is what it always was.
++        assert!(screen.pipeline(false).unwrap().starts_with("pipewiresrc ! video/x-raw,"));
++        assert_eq!(
++            screen.pipeline(true).unwrap(),
++            "pipewiresrc min-buffers=4 ! capsfilter caps=\"video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format=XR24,width=1920,height=1080,framerate=0/1;video/x-raw,width=1920,height=1080,framerate=0/1,format=BGRx,interlace-mode=progressive\""
++        );
+         assert_eq!(
+-            source.pipeline().unwrap(),
++            source.pipeline(false).unwrap(),
+             "v4l2src device=/dev/video0 ! video/x-raw,width=1920,height=1080,framerate=60/1,format=NV12,interlace-mode=progressive"
+         );
+         assert_eq!(source.source_size(), (1920, 1080));
+diff --git a/kyavservice/src/dmabuf.rs b/kyavservice/src/dmabuf.rs
+new file mode 100644
+index 0000000..af1a263
+--- /dev/null
++++ b/kyavservice/src/dmabuf.rs
+@@ -0,0 +1,252 @@
++// KyberNow (server/linux/kyber-patches/0105): the compositor's frames straight
++// from the graphics card to the VA-API encoder (docs/station-linux.md).
++//
++// The PipeWire capture offers DMA-BUF first, then memory. The filter graph,
++// built on the first frame, maps the one (`hwmap`) and uploads the other
++// (`hwupload`) (libavconv/filter.c). Linear buffers only: libavgrab takes no
++// tiled one. Intel cards only: no other was tried.
++//
++// A card that refuses them must not leave the session without an image.
++// kycontroller runs a new kyavserver for every stream, so what happened is
++// written in the session's runtime directory: emptied when the computer
++// restarts, and void for another build of this program (a Station update). A
++// failure before the first image sends the next start through memory; so do
++// two starts in a row without an image nor an error (a driver that hangs or
++// crashes).
++
++use std::path::{Path, PathBuf};
++use std::sync::atomic::{AtomicBool, Ordering};
++
++use kyavservice_types::VideoCodec;
++use log::warn;
++
++use crate::config::VideoEncoder;
++
++/// Starts without an image after which memory is used.
++const LIMIT: u32 = 2;
++
++/// This process offers DMA-BUF to its video pipeline.
++static OFFERED: AtomicBool = AtomicBool::new(false);
++
++/// The starts without an image so far, kept from one kyavserver to the next.
++#[derive(Clone, Debug)]
++pub(crate) struct Notes {
++    file: PathBuf,
++    /// This build of the program.
++    build: String,
++}
++
++impl Notes {
++    /// Nowhere to write them: `None`, and no DMA-BUF.
++    fn here() -> Option<Self> {
++        let dir = std::env::var_os("XDG_RUNTIME_DIR").filter(|d| !d.is_empty())?;
++        let program = std::fs::metadata(std::env::current_exe().ok()?).ok()?;
++        let date = program.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
++        Some(Self::new(Path::new(&dir), format!("{}-{}", program.len(), date.as_nanos())))
++    }
++
++    fn new(dir: &Path, build: String) -> Self {
++        Self { file: dir.join("kybernow-dmabuf"), build }
++    }
++
++    fn failures(&self) -> u32 {
++        let text = std::fs::read_to_string(&self.file).unwrap_or_default();
++        match text.split_once('\n') {
++            Some((build, count)) if build == self.build => count.trim().parse().unwrap_or(LIMIT),
++            _ => 0,
++        }
++    }
++
++    fn set(&self, failures: u32) -> std::io::Result<()> {
++        let new = self.file.with_extension("new");
++        std::fs::write(&new, format!("{}\n{failures}\n", self.build))?;
++        std::fs::rename(new, &self.file)
++    }
++
++    /// Whether DMA-BUF may be offered; not if the answer could not be kept.
++    fn allow(&self) -> bool {
++        let failures = self.failures();
++        failures < LIMIT && self.set(failures).is_ok()
++    }
++
++    /// A start that offers it, counted until its first image.
++    fn attempt(self) -> Attempt {
++        let _ = self.set(self.failures() + 1);
++        Attempt { notes: self, seen: false }
++    }
++}
++
++/// A video stream that offered DMA-BUF.
++pub(crate) struct Attempt {
++    notes: Notes,
++    seen: bool,
++}
++
++impl Attempt {
++    pub(crate) fn image(&mut self) {
++        if !self.seen {
++            self.seen = true;
++            let _ = self.notes.set(0);
++        }
++    }
++
++    pub(crate) fn failed(&self) {
++        if !self.seen {
++            let _ = self.notes.set(LIMIT);
++            warn!("No image with DMA-BUF capture: the next streams go through memory");
++        }
++    }
++}
++
++/// `wanted`: `[kyavserver] dmabuf`; `scaled`: an output size of its own, a
++/// scaling done in memory.
++pub(crate) fn offer(wanted: bool, encoder: &VideoEncoder, codec: &VideoCodec, scaled: bool) -> bool {
++    let offer = suits(wanted, encoder, codec, scaled)
++        && crate::rate_control::intel_vaapi()
++        && Notes::here().is_some_and(|notes| notes.allow());
++    OFFERED.store(offer, Ordering::Relaxed);
++    offer
++}
++
++fn suits(wanted: bool, encoder: &VideoEncoder, codec: &VideoCodec, scaled: bool) -> bool {
++    wanted && !scaled && matches!(encoder, VideoEncoder::VAAPI) && *codec != VideoCodec::PyroWave
++}
++
++/// The video stream starts; `None` if it does not offer DMA-BUF.
++pub(crate) fn start() -> Option<Attempt> {
++    OFFERED.load(Ordering::Relaxed).then(Notes::here).flatten().map(Notes::attempt)
++}
++
++/// The caps of the raw capture, for a `capsfilter`. A DMA-BUF format without a
++/// modifier is a linear one.
++pub(crate) fn caps(format: &str, width: i32, height: i32, framerate: &str) -> Option<String> {
++    let drm = match format {
++        "BGRx" => "XR24",
++        _ => return None,
++    };
++    Some(format!(
++        "video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format={drm},width={width},height={height},framerate={framerate}"
++    ))
++}
++
++/// HEVC on Intel shares the render unit with the game: 21 ms per frame under
++/// load, 4 ms at the fastest level, for 0.1 dB (ticket 163, UHD 630).
++/// FFmpeg lowers it to what the card has.
++pub(crate) fn speed(intel: bool, codec: &VideoCodec) -> Option<(&'static str, String)> {
++    (intel && *codec == VideoCodec::HEVC).then(|| ("compression_level", "7".to_string()))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    use std::process::Command;
++
++    fn empty_dir(name: &str) -> PathBuf {
++        let dir = std::env::temp_dir().join(format!("kn-dmabuf-{name}-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&dir);
++        std::fs::create_dir_all(&dir).unwrap();
++        dir
++    }
++
++    #[test]
++    fn only_vaapi_at_its_own_size() {
++        assert!(suits(true, &VideoEncoder::VAAPI, &VideoCodec::H264, false));
++        assert!(suits(true, &VideoEncoder::VAAPI, &VideoCodec::HEVC, false));
++        assert!(!suits(false, &VideoEncoder::VAAPI, &VideoCodec::HEVC, false));
++        assert!(!suits(true, &VideoEncoder::VAAPI, &VideoCodec::HEVC, true));
++        assert!(!suits(true, &VideoEncoder::VAAPI, &VideoCodec::PyroWave, false));
++        for other in [VideoEncoder::NVENC, VideoEncoder::QSV, VideoEncoder::X264] {
++            assert!(!suits(true, &other, &VideoCodec::H264, false), "{other:?}");
++        }
++    }
++
++    /// What one kyavserver does, in a process of its own (`launch`).
++    #[test]
++    #[ignore = "run by the tests below"]
++    fn one_kyavserver() {
++        let notes = Notes::here().unwrap();
++        if !notes.allow() {
++            return println!("memory");
++        }
++        println!("dmabuf");
++        let mut attempt = notes.attempt();
++        match std::env::var("KN_TEST_OUTCOME").unwrap().as_str() {
++            "refused" => attempt.failed(),
++            "image" => {
++                attempt.image();
++                attempt.failed();
++            }
++            "hangs" => std::process::abort(),
++            other => panic!("{other}"),
++        }
++    }
++
++    /// A new process, as kycontroller runs one for every stream.
++    fn launch(dir: &Path, outcome: &str) -> &'static str {
++        let out = Command::new(std::env::current_exe().unwrap())
++            .args(["--exact", "dmabuf::tests::one_kyavserver", "--ignored", "--nocapture"])
++            .env("XDG_RUNTIME_DIR", dir)
++            .env("KN_TEST_OUTCOME", outcome)
++            .output()
++            .unwrap();
++        let text = String::from_utf8_lossy(&out.stdout);
++        match (text.contains("dmabuf\n"), text.contains("memory\n")) {
++            (true, false) => "dmabuf",
++            (false, true) => "memory",
++            _ => panic!("{text}"),
++        }
++    }
++
++    #[test]
++    fn a_refusal_is_kept_for_the_next_process() {
++        let dir = empty_dir("refused");
++        assert_eq!(launch(&dir, "refused"), "dmabuf");
++        assert_eq!(launch(&dir, "image"), "memory", "the very next stream has an image");
++        assert_eq!(launch(&dir, "image"), "memory");
++        // The computer restarts: the directory is empty again.
++        assert_eq!(launch(&empty_dir("refused"), "image"), "dmabuf");
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
++    #[test]
++    fn a_driver_that_says_nothing_is_dropped_after_two_starts() {
++        let dir = empty_dir("hangs");
++        assert_eq!([launch(&dir, "hangs"), launch(&dir, "hangs"), launch(&dir, "image")], ["dmabuf", "dmabuf", "memory"]);
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
++    /// An image was seen: a later failure has another cause.
++    #[test]
++    fn a_card_that_gave_an_image_keeps_dmabuf() {
++        let dir = empty_dir("image");
++        assert_eq!([launch(&dir, "hangs"), launch(&dir, "image"), launch(&dir, "hangs"), launch(&dir, "image")], ["dmabuf"; 4]);
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
++    #[test]
++    fn a_station_update_tries_again() {
++        let dir = empty_dir("update");
++        let (old, new) = (Notes::new(&dir, "1-1".into()), Notes::new(&dir, "1-2".into()));
++        old.clone().attempt().failed();
++        assert!(!old.allow() && new.allow());
++        std::fs::remove_dir_all(&dir).unwrap();
++        assert!(!new.allow(), "nowhere to keep the answer: memory");
++    }
++
++    #[test]
++    fn linear_bgrx_only() {
++        assert_eq!(
++            caps("BGRx", 1920, 1200, "0/1").unwrap(),
++            "video/x-raw(memory:DMABuf),format=DMA_DRM,drm-format=XR24,width=1920,height=1200,framerate=0/1"
++        );
++        assert_eq!(caps("NV12", 1920, 1080, "60/1"), None);
++    }
++
++    #[test]
++    fn fastest_level_for_hevc_on_intel_only() {
++        assert_eq!(speed(true, &VideoCodec::HEVC), Some(("compression_level", "7".to_string())));
++        assert_eq!(speed(true, &VideoCodec::H264), None);
++        assert_eq!(speed(false, &VideoCodec::HEVC), None);
++    }
++}
+diff --git a/kyavservice/src/lib.rs b/kyavservice/src/lib.rs
+index bf97188..1d28323 100644
+--- a/kyavservice/src/lib.rs
++++ b/kyavservice/src/lib.rs
+@@ -25,6 +25,8 @@
+ #[cfg(feature = "libavconv")]
+ mod avconv;
+ mod config;
++#[cfg(all(target_os = "linux", feature = "libavconv"))]
++mod dmabuf;
+ mod error;
+ mod hdr;
+ mod kybernow;
+diff --git a/subprojects/libavconv/libavconv/filter.c b/subprojects/libavconv/libavconv/filter.c
+index 9c7e1bb..7020cf3 100644
+--- a/subprojects/libavconv/libavconv/filter.c
++++ b/subprojects/libavconv/libavconv/filter.c
+@@ -1067,6 +1067,29 @@ static int graph_is_meta(AVFilterGraph *graph)
+ static int fg_input_frame(FilterGraphPriv *fgp, FilterGraphThread *fgt,
+                           FGInPriv *inp, AVFrame *frame);
+ 
++/* KyberNow (Linux 0105) : un graphe qui commence par « hwupload » envoie des
++ * images de la mémoire à la carte ; ce filtre refuse celles qui y sont déjà
++ * (DMA-BUF). Le graphe se construit sur la première image, et de nouveau quand
++ * son format change : « hwmap » prend alors sa place. Rend la description à
++ * libérer, ou NULL pour garder celle du graphe. */
++static int kn_map_dmabuf(AVConvFilterGraph *fg, const char *desc, char **mapped)
++{
++    static const char upload[] = "hwupload";
++    const size_t len = sizeof(upload) - 1;
++
++    *mapped = NULL;
++    if (fg->nb_inputs != 1 || strncmp(desc, upload, len) ||
++        (desc[len] && desc[len] != ',') ||
++        inp_from_in(fg->inputs[0])->stream_params->frame->format != AV_PIX_FMT_DRM_PRIME)
++        return 0;
++
++    *mapped = av_asprintf("hwmap%s", desc + len);
++    if (!*mapped)
++        return AVERROR(ENOMEM);
++    av_log(fgp_from_fg(fg), AV_LOG_INFO, "DMA-BUF capture: %s\n", *mapped);
++    return 0;
++}
++
+ static int configure_filtergraph(AVConvFilterGraph *fg, FilterGraphThread *fgt)
+ {
+     FilterGraphPriv *fgp = fgp_from_fg(fg);
+@@ -1074,6 +1097,7 @@ static int configure_filtergraph(AVConvFilterGraph *fg, FilterGraphThread *fgt)
+     int ret = AVERROR_BUG, i;
+     int have_input_eof = 0;
+     const char *graph_desc = fgp->graph_desc;
++    char *mapped = NULL;
+ 
+     cleanup_filtergraph(fg, fgt);
+     fgt->graph = avfilter_graph_alloc();
+@@ -1110,7 +1134,11 @@ static int configure_filtergraph(AVConvFilterGraph *fg, FilterGraphThread *fgt)
+         fgt->graph->aresample_swr_opts = tmp;
+     }
+ 
+-    ret = graph_parse(fgp, fgt->graph, graph_desc, &inputs, &outputs);
++    ret = kn_map_dmabuf(fg, graph_desc, &mapped);
++    if (ret < 0)
++        goto fail;
++    ret = graph_parse(fgp, fgt->graph, mapped ? mapped : graph_desc, &inputs, &outputs);
++    av_freep(&mapped);
+     if (ret < 0)
+         goto fail;
+ 
+diff --git a/subprojects/libavconv/libavgrab/gstreamer.c b/subprojects/libavconv/libavgrab/gstreamer.c
+index b772898..a9d4536 100644
+--- a/subprojects/libavconv/libavgrab/gstreamer.c
++++ b/subprojects/libavconv/libavgrab/gstreamer.c
+@@ -369,6 +369,11 @@ static int gstreamer_frame_wrap_dmabuf(GrabCapture *c, AVFrame *frame,
+     enum AVPixelFormat sw_format;
+     AVDRMFrameDescriptor *desc;
+     unsigned nb_planes;
++    /* KyberNow (Linux 0105) : la longueur de ligne et la place de chaque plan
++     * viennent du tampon quand il les dit. Celles des caps sont calculées
++     * d'après la largeur : l'image penchait dès que la carte aligne ses
++     * lignes autrement. */
++    const GstVideoMeta *meta = gst_buffer_get_video_meta(buffer);
+     int swap_chroma;
+     int ret = 0;
+ 
+@@ -393,6 +398,9 @@ static int gstreamer_frame_wrap_dmabuf(GrabCapture *c, AVFrame *frame,
+         return AVERROR_EXTERNAL;
+     }
+ 
++    if (meta && meta->n_planes != nb_planes)
++        meta = NULL;
++
+     frame->format  = AV_PIX_FMT_DRM_PRIME;
+     frame->width   = drm_info.vinfo.width;
+     frame->height  = drm_info.vinfo.height;
+@@ -457,8 +465,8 @@ static int gstreamer_frame_wrap_dmabuf(GrabCapture *c, AVFrame *frame,
+     gst_buffer_ref(buffer);
+ 
+     for (unsigned i = 0; i < nb_planes; i++) {
+-        size_t offset_logical = drm_info.vinfo.offset[i];
+-        size_t stride = drm_info.vinfo.stride[i];
++        size_t offset_logical = meta ? meta->offset[i] : drm_info.vinfo.offset[i];
++        size_t stride = meta ? meta->stride[i] : drm_info.vinfo.stride[i];
+         GstMemory *mem;
+         unsigned mem_idx, nb_mem;
+         size_t skip;

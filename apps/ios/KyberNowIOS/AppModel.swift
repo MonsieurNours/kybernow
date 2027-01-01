@@ -394,12 +394,10 @@ final class AppModel: ObservableObject {
     }
 
     func addFromCloud(_ c: CloudHost) -> Bool {
-        guard store.host(c.id) == nil, let password = cloud.password(for: c.id) else { return false }
-        // Déjà là sous un autre numéro : il garde son nom et ses réglages, avec cet accès.
-        if let known = store.same(c.consoleFingerprint) {
-            _ = store.renew(known, address: c.address, port: c.consolePort, username: c.username, password: password, relay: c.relay, byCode: known.pairedByCode == true)
-        } else { store.add(cloud.host(c), password: password) }
-        return true
+        HomeRules.fromCloud(known: store.host(c.id) ?? store.same(c.consoleFingerprint), password: cloud.password(for: c.id),
+                            refused: { store.status[$0.id]?.problem == .passwordRefused },
+                            add: { store.add(cloud.host(c), password: $0) },
+                            renew: { _ = store.renew($0, address: c.address, port: c.consolePort, username: c.username, password: $1, relay: c.relay, byCode: $0.pairedByCode == true) })
     }
 
     // MARK: - Session

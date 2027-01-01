@@ -57,6 +57,11 @@ tient KyberNowIOS/SessionController.swift "stage?.trouble(quiet: idleEnded != ni
 tient KyberNowIOS/Cristal/TouchBoard.swift "noticeGate.run(a.run)" "« Accepter » répond à un appui parti avant lui"
 tient KyberNowIOS/Cristal/TouchBoard.swift "!shareAnswered.contains(" "une demande répondue reparaît"
 tient ../tvos/KyberNowTV/SessionModel.swift "if let last, store.host(host.id) != nil" "la dernière image d'un ordinateur retiré revient"
+# L'agrandissement suit l'ordinateur, d'où qu'on change le réglage ; il dit qu'il s'est coupé.
+tient KyberNowIOS/SessionController.swift "        followUpscale(engine)" "l'agrandissement n'est plus branché à la session"
+tient KyberNowIOS/SessionController.swift 'upscaleWatch = $host.map(\.settings)' "l'agrandissement changé dans les réglages n'atteint plus l'image en cours"
+tient KyberNowIOS/SessionController.swift "show(notice: UpscaleRule.cutNotice" "l'agrandissement se coupe sans le dire"
+tient KyberNowIOS/Cristal/TouchBoard.swift "guard let now else { noticeGate.show([]); return }" "le même avis, revenu, répond tout de suite"
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
 grep -q "over(reason: engine?.endingError)" "$APP/../tvos/KyberNowTV/SessionModel.swift" || { echo "ÉCHEC : la raison d'une fin n'est plus lue"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT

@@ -437,9 +437,9 @@ struct TouchPassword: View {
         let asked = asked, mine = asked.ask()
         Task {
             await app.store.replacePassword(password, for: host)
+            checking = false // Toujours : au retour, « Se connecter » répond.
             // Revenu en arrière pendant la vérification : la réponse n'ouvre plus rien.
             guard asked.current(mine), app.homePage == .password(host.id), app.journey.page == nil else { return }
-            checking = false
             if app.store.status[host.id]?.problem == .passwordRefused { refused = true; return }
             focused = false
             app.homePage = .home

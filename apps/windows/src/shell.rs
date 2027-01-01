@@ -40,7 +40,7 @@ pub const DISPLAY_NAME: &str = crate::space::apart!("KyberNow Link", "KyberNow L
 const SHORTCUT: &str = crate::space::apart!("KyberNow Link.lnk", "KyberNow Link essai.lnk");
 /// Nom des raccourcis posés par les versions 0.3.1 et avant : retiré quand les
 /// nouveaux sont posés.
-const OLD_SHORTCUT: &str = "KyberNow.lnk";
+const OLD_SHORTCUT: &str = crate::space::apart!("KyberNow.lnk", "KyberNow essai.lnk");
 
 /// L'icône de l'app pour les fenêtres qu'elle crée elle-même (sessions, parties) : la grande et la petite.
 pub fn window_icons(instance: windows::Win32::Foundation::HINSTANCE) -> (HICON, HICON) {

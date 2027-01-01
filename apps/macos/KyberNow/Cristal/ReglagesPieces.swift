@@ -5,7 +5,6 @@
 import KyberKit
 import SwiftUI
 
-func rg(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.settings(key, values) }
 
 /// Une ligne de réglage : ce que c'est, ce que cela change, et de quoi le changer.
 struct RgRow: Identifiable {

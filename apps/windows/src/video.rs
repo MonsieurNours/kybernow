@@ -108,6 +108,8 @@ pub struct Link {
     /// Console PlayStation (`ps_session.rs`) : pas de session de Kyber, la
     /// partie du cœur demande elle-même ses images clés.
     pub console: OnceLock<ConsoleLink>,
+    /// Agrandissement (docs/agrandissement.md), pour tous les écrans de la session.
+    pub enlarge: kybernow_core::enlarge::Enlarge,
 }
 
 /// Ce que le fil de l'image dit à une partie sur console : le décodeur a
@@ -476,7 +478,7 @@ fn run(
     handler: Arc<VideoHandler>,
     rx: Receiver<VideoMsg>,
 ) {
-    renderer.follow(shared.overlay.clone());
+    renderer.follow(shared.overlay.clone(), shared.link.clone());
     // Rien n'est présenté avant la première image (la fenêtre reste cachée
     // jusque-là) : une présentation sans attendre l'objet d'attente de la
     // chaîne fausserait son compte (première image retardée, ou une image de
@@ -548,7 +550,7 @@ fn run(
             let Some((g, r)) = fresh else { return };
             gpu = g;
             renderer = r;
-            renderer.follow(shared.overlay.clone());
+            renderer.follow(shared.overlay.clone(), shared.link.clone());
             log::info!("image : rendu recréé sur la nouvelle carte");
             d.hw_allowed = opts.hardware;
             unsupported_logged = false;

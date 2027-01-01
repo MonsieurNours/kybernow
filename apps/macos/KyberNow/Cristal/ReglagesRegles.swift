@@ -132,3 +132,6 @@ enum ReceivedVideo {
         return content((try? f.read(upToCount: 12)) ?? Data())
     }
 }
+
+/// Au-delà de la fin, rien plutôt qu'un arrêt.
+extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }

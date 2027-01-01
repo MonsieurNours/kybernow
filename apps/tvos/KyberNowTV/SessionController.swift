@@ -285,9 +285,8 @@ final class SessionController: SessionModel {
         let gamepads = GamepadBridge.shared
         gamepads.onMenuRequest = { [weak self] in self?.menuRequested() }
         // Changés en session (« Tous les réglages »), ils valent tout de suite, comme le dit l'aide de la barre.
-        menuKeys = [prefs.$menuBack.sink { gamepads.menuFromRemote = $0 }, prefs.$menuCombo.sink { gamepads.menuFromCombo = $0 }]
-        gamepads.rumbleEnabled = prefs.rumble
-        gamepads.padMouseSpeed = prefs.padMouseSpeed.factor
+        menuKeys = [prefs.$menuBack.sink { gamepads.menuFromRemote = $0 }, prefs.$menuCombo.sink { gamepads.menuFromCombo = $0 },
+                    prefs.$rumble.sink { gamepads.rumbleEnabled = $0 }, prefs.$padMouseSpeed.sink { gamepads.padMouseSpeed = $0.factor }]
         // Manette en souris face à une Station Mac : ⌘ ⇥ et ⌘ Espace (invité, ami : d'un PC).
         gamepads.macKeys = !isVisitor && host.isMac
         padsWatch = gamepads.$pads.receive(on: RunLoop.main).sink { [weak self] pads in
@@ -737,7 +736,10 @@ final class SessionController: SessionModel {
     }
 
     func settingsReturned() {
-        guard !isVisitor, isLive, let saved = store.host(host.id), saved.settings != host.settings else { return }
+        guard !isVisitor, isLive, let saved = store.host(host.id), saved.settings != host.settings else { settingsWait = false; return }
+        // Coupée, la session ne sait rien relancer : un départ refusé la finirait. Le réglage attend l'image.
+        settingsWait = phase != .streaming
+        guard !settingsWait else { return }
         let old = host.settings
         host = saved
         if saved.settings.codec != old.codec { codecOverride = nil }
@@ -834,8 +836,10 @@ final class SessionController: SessionModel {
     private var signalsClock: Timer?
     private var signalsWatch: Set<AnyCancellable> = []
     private var menuKeys: [AnyCancellable] = []
-    /// L'avis montré la dernière fois que le partage ou le prêt a changé.
-    private var toldNotice: String?
+    /// Les demandes en attente, la dernière fois que le partage ou le prêt a changé.
+    private var asked: [String] = []
+    /// Un réglage changé, la connexion coupée : il attend l'image.
+    private var settingsWait = false
 
     /// L'enregistrement, la caméra et l'état de la session : les témoins suivent.
     private func watchSignals() {
@@ -844,9 +848,12 @@ final class SessionController: SessionModel {
         $cameraState.sink { _ in again() }.store(in: &signalsWatch)
         // Une demande arrive, ou a sa réponse : le partage et le prêt le savent, l'écran de la session doit le montrer.
         share.objectWillChange.merge(with: lend.objectWillChange).receive(on: DispatchQueue.main).sink { [weak self] _ in
-            guard let self, toldNotice != noticeShown?.id else { return }
-            toldNotice = noticeShown?.id
-            if toldNotice == nil, phase == .streaming { linger() }
+            guard let self else { return }
+            // Les demandes elles-mêmes, pas l'avis : arrivée panneau ouvert, une demande n'en avait pas encore.
+            let now = share.requests.map(\.id) + lend.requests.map(\.id), before = asked
+            guard now != before else { return }
+            asked = now
+            if phase == .streaming, before.contains(where: { !now.contains($0) }) { linger() }
             objectWillChange.send()
         }.store(in: &signalsWatch)
         // Un avis qui part se retire en un geste.
@@ -855,6 +862,7 @@ final class SessionController: SessionModel {
         $phase.sink { [weak self] p in
             // Coupée, la question prend la place du menu.
             if case .reconnecting = p { DispatchQueue.main.async { self?.closeMenu() } }
+            if p == .streaming { DispatchQueue.main.async { if self?.settingsWait == true { self?.settingsReturned() } } }
             again()
         }.store(in: &signalsWatch)
     }

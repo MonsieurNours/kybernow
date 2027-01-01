@@ -35,8 +35,10 @@ tient Cristal/TouchLend.swift "initial: true) { _, now in gate.show(now) }" "un 
 for f in HomePhone HomeTablet; do tient Cristal/$f.swift 'Ecran.link("titles.prete")' "les titres d'un ordinateur prêté ne disent plus pourquoi"; done
 tient Cristal/TouchLend.swift "app.titlesLent(id) { app.panel = nil }" "« Tout voir » reste ouvert pendant un prêt"
 tient AppModel.swift "store.same(c.consoleFingerprint) == nil" "iCloud ajoute deux fois le même ordinateur"
-tient AppModel.swift "if let known = store.same(c.consoleFingerprint)" "l'ordinateur d'iCloud déjà là est ajouté de nouveau"
+tient AppModel.swift "HomeRules.fromCloud(known: store.host(c.id) ?? store.same(c.consoleFingerprint)" "l'ordinateur d'iCloud déjà là est ajouté de nouveau"
+tient AppModel.swift "refused: { store.status[\$0.id]?.problem == .passwordRefused }" "iCloud remplace un accès qui marche"
 tient Cristal/Pages.swift "app.homePage == .password(host.id), app.journey.page == nil" "un mot de passe accepté ferme un parcours"
+suit "$APP/KyberNowIOS/Cristal/Pages.swift" "await app.store.replacePassword" 1 "checking = false"
 tient Cristal/Pages.swift "layout: layout, keys: false)" "Entrée choisit « Je l'ai réinstallé »"
 tient Cristal/Stage.swift "!stage.homeShown || stage.launching" "⌘N agit pendant le départ"
 tient Cristal/Stage.swift "if stage.launching { Color.clear.contentShape(Rectangle()).onTapGesture { stage.skip() }" "un appui pendant le départ touche l'accueil"

@@ -154,7 +154,14 @@ private struct TVSessionMenu: View {
                 do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
             }
         }
-        .onAppear { spy.changed = moved }
+        .onAppear {
+            spy.changed = moved
+            // La barre s'ouvre avec un panneau déjà demandé : on y entre, comme s'il s'ouvrait ensuite.
+            guard let p = session.panel else { return }
+            (shown, home) = (p, TVBarPart(panel: p))
+            if p == .end { gate.show(["départ"]) }
+            enter()
+        }
         .onDisappear { follow?.cancel() }
         .onChange(of: focus) { _, id in followed(TVBarPart(focusID: id)) }
         // Une page refermée : le focus revient sur la commande qui l'a ouverte.

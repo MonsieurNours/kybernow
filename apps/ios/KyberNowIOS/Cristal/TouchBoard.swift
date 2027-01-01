@@ -193,7 +193,7 @@ struct TouchBoard: View {
         .frame(width: size.width, height: size.height, alignment: .top)
         .allowsHitTesting(!(now?.actions.isEmpty ?? true) || now?.close != nil)
         .onChange(of: now?.id, initial: true) { _, _ in
-            guard let now else { return }
+            guard let now else { noticeGate.show([]); return }
             last = now
             // Il paraît pendant qu'on joue : ses boutons attendent une demi-seconde.
             noticeGate.show([now.id])

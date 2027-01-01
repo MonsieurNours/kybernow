@@ -2,7 +2,7 @@
 
 English · [Français](manettes.md)
 
-A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android (TV, phone and tablet), Linux and LG; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene on TV, “Controllers” in the app settings on desktop and phone. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
+A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android (TV, phone and tablet), Mac, Linux, LG and Apple TV; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene on TV, “Controllers” in the app settings on desktop and phone. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
 
 ## What the person goes through
 
@@ -108,6 +108,8 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 6. The app is no longer in front (another app, the notification shade, a window in the background): cancel the measuring and forget the position, then wait for a new movement. The system sends nothing any more, and a tilted stick would pass for a still, off-centre one.
 7. The setting stays on the device: neither the account, nor a transfer to another one.
 
+Mac: `KyberKit/PadSticks.swift` and `Cristal/ReglagesManettes.swift`, through the Apple bridge ([coeur-apple.en.md](coeur-apple.en.md)). Outside a session, the core's reader runs while the page is open, and reads the stick position again: SDL does not report that of an off-centre stick nobody has touched.
+
 Android: `model/StickZones.kt` and `ui/gamepads/StickPage.kt`. A controller whose number changes from one connection to the other is measured again; it never takes another one's zone.
 
 ## Tests
@@ -117,6 +119,8 @@ Written, in the core: computation, measuring, held or worn stick, growing circle
 Written, on Android: offering, measuring, adjusting and putting back with the remote; cancelled measuring; setting stored, read again, controller in another slot; on-screen controller ignored; a single zone for the controller as a mouse.
 
 Linux and LG: the page and its path are in `apps/ui-common` (`vues/manettes.rs`, `appli/manettes.rs`), and the link with the core in `sticks.rs`, the same for both. SDL says nothing about a stick that doesn't move: its position has to be asked for (`Pads::position`), and nothing is measured before the first one. With the app set aside or the device asleep, SDL no longer follows the sticks: measuring stops, and waits for the stick to move once you're back. Menus and the controller used as a mouse get the corrected value (`Pads::corrected`), without the pointer's fixed zone; the game gets the raw value, which the core corrects once. The setting is written one second after the slider's last step. Tried with a remote, without a real controller.
+
+Apple TV: `Cristal/SticksTV.swift`. tvOS moves the focus with the stick by itself; while adjusting, the other buttons don't take it as long as the stick is pushed. A very quick flick may still change button: to be checked with a real controller.
 
 Still to come, with the other pages: the menus and the mouse of each app.
 

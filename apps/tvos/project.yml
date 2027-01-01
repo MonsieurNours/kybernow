@@ -90,6 +90,7 @@ targets:
       - path: ../macos/KyberNow/Model.swift
       # Le choix « Manette vue par les jeux », gardé avec les réglages de l'ordinateur.
       - path: ../macos/KyberNow/Cristal/ManetteRegles.swift
+      - path: ../macos/KyberNow/Cristal/ConsoleManette.swift
       # Jeux et apps d'un ordinateur (docs/titres.md).
       - path: ../macos/KyberNow/Cristal/Titles.swift
       - path: ../macos/KyberNow/Discovery.swift
@@ -119,6 +120,8 @@ targets:
       # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
       # Apple, bloc de cristal, jetons et images de brand/v3, textes communs.
       - path: ../apple/Cristal
+        # « Écran en plus » : pas sur l'Apple TV.
+        excludes: [KNNear.swift]
       - path: ../apple/Block
       - path: ../../brand/v3/produits/swift/KyberNowTokens.swift
       - path: ../../brand/v3/produits/swift/BlockProgram.swift
@@ -160,6 +163,13 @@ targets:
       - path: ../macos/KyberNow/Cristal/SessionSharing.swift
       - path: ../macos/KyberNow/Cristal/SessionStates.swift
       - path: ../macos/KyberNow/Cristal/VitrineSession.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesDesk.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesImage.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesRegles.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesSchemas.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesTitres.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesVrai.swift
+      - path: ../macos/KyberNow/Cristal/VitrineReglages.swift
       - path: ../macos/KyberNow/Cristal/TitleRow.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
       - path: ../ios/KyberNowIOS/Cristal/HomeBoard.swift

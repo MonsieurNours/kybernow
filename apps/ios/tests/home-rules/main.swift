@@ -56,6 +56,22 @@ check(!HomeRules.opensTitle(session: false, console: false, allowed: false, lent
 check(!HomeRules.opensTitle(session: true, console: false, allowed: true, lent: false), "une session à la fois")
 check(HomeRules.opensTitle(session: false, console: false, allowed: true, lent: false), "sinon, il s'ouvre")
 
+// Le même ordinateur, publié par iCloud avec un autre mot de passe.
+do {
+    var access = ["salon": "celui d'ici"], refuses = Set<String>()
+    func arrives(_ name: String, _ password: String?) -> Bool {
+        HomeRules.fromCloud(known: access[name] == nil ? nil : name, password: password, refused: { refuses.contains($0) },
+                            add: { access[name] = $0 }, renew: { access[$0] = $1 })
+    }
+    check(arrives("salon", "un ancien") && access == ["salon": "celui d'ici"], "l'accès qui marche reste")
+    check(arrives("salon", nil) && access == ["salon": "celui d'ici"], "même sans mot de passe dans iCloud")
+    refuses = ["salon"]
+    check(arrives("salon", nil) && access["salon"] == "celui d'ici", "refusé, mais rien de mieux dans iCloud")
+    check(arrives("salon", "le nouveau") && access == ["salon": "le nouveau"], "refusé : celui d'iCloud le remplace, sans deuxième ordinateur")
+    check(arrives("bureau", "le sien") && access["bureau"] == "le sien", "inconnu : il arrive")
+    check(!arrives("atelier", nil) && access["atelier"] == nil, "inconnu et sans mot de passe : il n'arrive pas")
+}
+
 // Un ordinateur trouvé sur le réseau disparaît : la place ne revient pas au premier.
 check(HomeRules.index(["a", "b", "c"], selected: "b", last: 0) == 1, "celui qui est choisi")
 check(HomeRules.index(["a", "b"], selected: "c", last: 2) == 1, "le dernier disparaît : son voisin")
