@@ -1701,6 +1701,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             }
         }
         Action::Direct(host, on) => {
+            kybernow_core::playstation::remote::direct_changed(&host, on);
             if let Some(l) = live.as_ref()
                 && !l.guest
                 && app.session.as_ref().is_some_and(|s| s.host == host && !s.visitor())

@@ -693,8 +693,8 @@ fn reach(stations: &[Host], host_id: &str, remote: &Arc<Mutex<Option<Remote>>>, 
         let Some(c) = admin(h, true) else { continue };
         match Remote::open(&c, host_id) {
             Ok(r) => {
-                // « Connexion directe hors de chez vous » de cette Station : avant la partie.
-                r.set_direct(h.settings.direct);
+                // « Connexion directe hors de chez vous » de cet ordinateur, puis ses changements (`Action::Direct`).
+                r.follow_direct(&h.id, h.settings.direct);
                 let at = r.endpoint();
                 let standby = r.seen().is_some_and(|s| s.state == "standby");
                 send(tx, PsEvent::Route(super::session::route_of(&r.route_info())));

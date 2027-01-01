@@ -417,6 +417,7 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         picture: p,
         path: if app.station_via_relay(&h.id) { Path::Relay } else { Path::Local },
         direct_allowed: direct == Some(true) || station_page::direct_grant(rights, d),
+        direct_for_all: station_page::direct_for_all(rights, d),
         relay: h.relay.as_ref().map_or(String::new(), |r| crate::model::relay_label(&r.server)),
         last: h.last.as_ref().filter(|x| x.median > 0.0).map(|x| Last { when: format!("{}, {}", kybernow_ui::time::relative_day(x.at), lasted(x.seconds)), median: x.median as f32, p95: x.p95.max(x.median) as f32, steps: [0.0; 6] }),
         asleep: away.then(|| rising(app, h, Some(by))),

@@ -261,7 +261,7 @@ private fun connection(t: Texts, state: HostSettingsState, actions: HostSettings
             add(Setting("directe", t.settings("setting.directe.label"), if (open) t.settings("setting.directe.help") else t.settings("path.adm", "n" to state.host.name), Control.Switch(set.direct && allowed) { on ->
                 if (on && !allowed) state.allowDirect?.invoke()
                 actions.update { it.copy(direct = on) }
-            }, enabled = open))
+            }, said = if (state.directForAll) t.settings("path.tous") else "", warn = state.directForAll, enabled = open))
             add(Setting("invrelais", t.settings("setting.invrelais.label"), t.settings("setting.invrelais.help"), Control.Fact(t.session("common.viaTheRelay"))))
         }
         add(Setting("reconnexion", t.settings("setting.reconnexion.label"), t.settings("setting.reconnexion.help"), Control.Switch(set.reconnect) { on -> actions.update { it.copy(reconnect = on) } }))

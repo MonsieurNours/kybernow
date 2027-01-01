@@ -498,10 +498,16 @@ fn la_connexion_directe() {
         let c = computer(&t.app, &t.app.store.hosts[0]);
         assert_eq!(c.sections.iter().flat_map(|s| &s.rows).any(|r| r.key == "directe"), shown, "{said:?}");
         assert_eq!(c.direct_allowed, usable, "{said:?}, {open}");
+        assert_eq!(c.direct_for_all, granted, "ce que l'allumer d'ici change pour les autres appareils");
         assert!(!t.app.store.hosts[0].settings.direct, "éteinte au départ");
         if !usable { continue }
         let acts = set(&mut t.app, "a", "directe", &Value::Number(1));
         assert!(matches!(&acts[..2], [Action::Save, Action::Direct(h, true)] if h == "a") && t.app.store.hosts[0].settings.direct);
         assert_eq!(acts.iter().any(|a| matches!(a, Action::Computer { .. })), granted);
+        assert_eq!(computer(&t.app, &t.app.store.hosts[0]).direct_for_all, granted, "la phrase reste après le geste");
+        t.app.open_settings(false, Screen::Home);
+        t.app.settings_page = "connexion";
+        t.run(900.0);
+        assert_eq!(t.text().contains(tx("settings.path.tous")), granted, "{}", t.text());
     }
 }

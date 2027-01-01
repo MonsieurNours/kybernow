@@ -252,6 +252,10 @@ pub fn direct_allowed(rights: Option<&crate::computer::Rights>, d: &Desk) -> Opt
 pub fn direct_grant(rights: Option<&crate::computer::Rights>, d: &Desk) -> bool {
     direct_allowed(rights, d) == Some(false) && rights.is_some_and(|r| r.open()) && d.on("away.remote_access")
 }
+/// Allumer l'interrupteur l'autorise, ou vient de l'autoriser, pour tous les appareils ajoutés : la page le dit.
+pub fn direct_for_all(rights: Option<&crate::computer::Rights>, d: &Desk) -> bool {
+    rights.is_some_and(|r| r.direct == Some(false) && r.open()) && d.on("away.remote_access")
+}
 /// L'autorise dans Admin.
 pub fn allow_direct(d: &mut Desk) -> Ask {
     d.put("away", json!({ "direct": true }), "away.direct", json!(true))

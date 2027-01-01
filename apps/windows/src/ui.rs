@@ -2292,8 +2292,9 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     // « Ctrl agit comme ⌘ » changé pendant sa session : tout de suite.
     let on = kybernow_core::input::keymap::control_as_command(ctrl_command, &computer_os(&state, &id));
     state.with_session(&id, |r| r.host.set_control_as_command(on));
-    // « Connexion directe » : tout de suite, sans arrêter l'image.
+    // « Connexion directe » : tout de suite, sans arrêter l'image ; les parties jointes par cet ordinateur aussi.
     if direct != before.direct {
+        kybernow_core::playstation::remote::direct_changed(&id, direct);
         state.with_session(&id, |r| r.host.set_direct(direct));
     }
     // « Mode immersif » : tout de suite aussi.

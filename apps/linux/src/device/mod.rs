@@ -4234,6 +4234,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         // « Ctrl agit comme ⌘ » changé dans les réglages : les sessions de cet ordinateur le prennent tout de suite
         // (un invité n'en a pas : l'app ne connaît pas le système de l'ordinateur).
         Action::Direct(host, on) => {
+            kybernow_core::playstation::remote::direct_changed(&host, on);
             for l in lives.iter().filter(|l| l.host == host && !l.guest) {
                 l.handle.session.set_direct(on);
             }

@@ -11,8 +11,9 @@
 //! adresse sur le réseau. Tant que le `Remote` vit, le signe de vie repart
 //! toutes les 10 s et le tunnel reste ouvert.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, Weak};
 use std::time::Duration;
 
 use super::discovery::{PORT_PS4, PORT_PS5};
@@ -64,6 +65,60 @@ struct Beat {
     wake: Condvar,
 }
 
+/// La connexion directe hors de chez soi d'une partie, si l'app la demande.
+struct Direct {
+    tunnel: RelayTunnel,
+    pilot: Mutex<Option<Arc<crate::direct::Pilot>>>,
+    /// Admin la permet, au dernier signe de vie.
+    allowed: Mutex<crate::direct::Allowed>,
+    /// Admin par le tunnel, pour elle.
+    admin: Option<Arc<Console>>,
+}
+
+impl Direct {
+    fn set(&self, on: bool) {
+        let mut slot = self.pilot.lock().unwrap();
+        match (&*slot, &self.admin) {
+            (Some(pilot), _) => pilot.set(on),
+            (None, Some(admin)) if on => {
+                self.tunnel.cap_packets();
+                *slot = Some(self.tunnel.direct(admin.clone(), true, *self.allowed.lock().unwrap()));
+            }
+            _ => {}
+        }
+    }
+
+    fn allow(&self, may: crate::direct::Allowed) {
+        *self.allowed.lock().unwrap() = may;
+        let pilot = self.pilot.lock().unwrap().clone();
+        if let Some(p) = pilot {
+            p.allow(may);
+        }
+    }
+}
+
+/// Les parties ouvertes, par l'ordinateur qui les joint, et son dernier
+/// réglage dit par [`direct_changed`].
+#[derive(Default)]
+struct Following {
+    open: Vec<(String, Weak<Direct>)>,
+    said: HashMap<String, bool>,
+}
+static FOLLOWING: LazyLock<Mutex<Following>> = LazyLock::new(Mutex::default);
+
+/// « Connexion directe hors de chez vous » vient de changer pour cet
+/// ordinateur : ses parties la suivent tout de suite, sans s'arrêter.
+/// `computer` : le nom que l'app lui donne, celui de [`Remote::follow_direct`].
+pub fn direct_changed(computer: &str, on: bool) {
+    let mut f = FOLLOWING.lock().unwrap();
+    f.said.insert(computer.to_string(), on);
+    f.open.retain(|(_, d)| d.strong_count() > 0);
+    // Sous le verrou : deux changements qui se suivent s'appliquent dans l'ordre.
+    for d in f.open.iter().filter(|(c, _)| c == computer).filter_map(|(_, d)| d.upgrade()) {
+        d.set(on);
+    }
+}
+
 /// Une console jointe par une Station ; le lâcher arrête le signe de vie.
 pub struct Remote {
     tunnel: RelayTunnel,
@@ -72,12 +127,7 @@ pub struct Remote {
     seen: Arc<Mutex<Option<StationConsole>>>,
     alive: Arc<AtomicBool>,
     beat: Arc<Beat>,
-    /// La connexion directe hors de chez soi, si l'app la demande.
-    direct: Arc<Mutex<Option<Arc<crate::direct::Pilot>>>>,
-    /// Admin la permet, au dernier signe de vie.
-    allowed: Arc<Mutex<crate::direct::Allowed>>,
-    /// Admin par le tunnel, pour elle.
-    admin: Option<Arc<Console>>,
+    direct: Arc<Direct>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -101,44 +151,37 @@ impl Remote {
         log::info!("PlayStation : console « {} » par la Station {} ({:?})", seen.name, tunnel.route().station, seen.state);
         let seen = Arc::new(Mutex::new(Some(seen)));
         let alive = Arc::new(AtomicBool::new(true));
-        let (direct, allowed) = (Arc::new(Mutex::new(None)), Arc::new(Mutex::new(allowed)));
+        let direct = Arc::new(Direct { tunnel: tunnel.clone(), pilot: Mutex::default(), allowed: Mutex::new(allowed), admin: console.relay_twin().map(Arc::new) });
         let beat = Arc::new(Beat { stop: Mutex::new(false), wake: Condvar::new() });
         let thread = {
             let (seen, alive, beat, host_id) = (seen.clone(), alive.clone(), beat.clone(), host_id.clone());
-            let (direct, allowed) = (direct.clone(), allowed.clone());
+            let direct = direct.clone();
             std::thread::Builder::new()
                 .name("ps-relais".into())
-                .spawn(move || beat_loop(beat_console, &host_id, &seen, &alive, &beat, |may| {
-                    *allowed.lock().unwrap() = may;
-                    let pilot: Option<Arc<crate::direct::Pilot>> = direct.lock().unwrap().clone();
-                    if let Some(p) = pilot {
-                        p.allow(may);
-                    }
-                }))
+                .spawn(move || beat_loop(beat_console, &host_id, &seen, &alive, &beat, |may| direct.allow(may)))
                 .ok()
         };
-        Ok(Remote { tunnel, endpoint, host_id, seen, alive, beat, direct, allowed, admin: console.relay_twin().map(Arc::new), thread })
+        Ok(Remote { tunnel, endpoint, host_id, seen, alive, beat, direct, thread })
     }
 
-    /// « Connexion directe hors de chez vous » de la Station qui joint la
+    /// « Connexion directe hors de chez vous » de l'ordinateur qui joint la
     /// console (docs/connexion-directe.md) : à dire juste après [`Self::open`],
-    /// avant la partie, puis à chaque changement. Le chemin se lit dans
-    /// [`Self::route_info`] ; la partie ne s'arrête pas.
-    pub fn set_direct(&self, on: bool) {
-        let mut slot = self.direct.lock().unwrap();
-        match (&*slot, &self.admin) {
-            (Some(pilot), _) => pilot.set(on),
-            (None, Some(admin)) if on => {
-                self.tunnel.cap_packets();
-                *slot = Some(self.tunnel.direct(admin.clone(), true, *self.allowed.lock().unwrap()));
-            }
-            _ => {}
-        }
+    /// avant la partie. `computer` : le nom que l'app lui donne ;
+    /// [`direct_changed`] avec le même nom vaut ensuite tout de suite. Le chemin
+    /// se lit dans [`Self::route_info`] ; la partie ne s'arrête pas.
+    ///
+    /// `on` a pu être lu avant une ouverture de plusieurs secondes : coupé
+    /// entre-temps, il reste coupé.
+    pub fn follow_direct(&self, computer: &str, on: bool) {
+        let mut f = FOLLOWING.lock().unwrap();
+        f.open.retain(|(_, d)| d.strong_count() > 0);
+        f.open.push((computer.to_string(), Arc::downgrade(&self.direct)));
+        self.direct.set(on && f.said.get(computer) != Some(&false));
     }
 
     /// Où en est la connexion directe de cette partie.
     pub fn direct(&self) -> crate::direct::DirectState {
-        self.direct.lock().unwrap().as_ref().map(|p| p.state()).unwrap_or_default()
+        self.direct.pilot.lock().unwrap().as_ref().map(|p| p.state()).unwrap_or_default()
     }
 
     /// Où joindre la console : la boucle locale et les ports du tunnel.
@@ -335,7 +378,36 @@ mod tests {
         ps4.connect(SocketAddr::V4(at.search(Model::Ps4))).unwrap();
         ps4.send(&discovery::search_packet(Model::Ps4)).unwrap();
         assert!(ps4.recv(&mut buf).is_err());
+
+        // « Connexion directe » suit le réglage de son ordinateur, et de lui seul, pendant la partie.
+        use crate::direct::DirectState::Off;
+        let becomes = |r: &Remote, off: bool| {
+            let end = std::time::Instant::now() + Duration::from_secs(5);
+            while (r.direct() == Off) != off {
+                assert!(std::time::Instant::now() < end, "{:?}", r.direct());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        remote.follow_direct("atelier", false);
+        super::direct_changed("salon", true);
+        assert_eq!(remote.direct(), Off, "un autre ordinateur");
+        super::direct_changed("atelier", true);
+        becomes(&remote, false);
+        super::direct_changed("atelier", false);
+        becomes(&remote, true);
+        super::direct_changed("atelier", true);
+        becomes(&remote, false);
+        super::direct_changed("atelier", false);
+        becomes(&remote, true);
         drop(remote);
+
+        // Coupé pendant que la console s'ouvrait : le réglage lu avant ne le rallume pas.
+        let remote = Remote::open(&admin, CONSOLE).expect("console par la Station");
+        remote.follow_direct("atelier", true);
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(remote.direct(), Off);
+        super::direct_changed("atelier", true);
+        becomes(&remote, false);
     }
 
     /// Avec une vraie console (pas lancé d'office : `cargo test -p

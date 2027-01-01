@@ -107,12 +107,16 @@ public enum PlayStation {
         /// (`ready`, `standby`) ; nil si elle ne la voit plus.
         public var state: String? { Core.take(kn_ps_remote_state(handle)) }
 
-        /// « Connexion directe hors de chez vous » de cette Station : avant la partie.
-        public func setDirect(_ on: Bool) { kn_ps_remote_set_direct(handle, on) }
+        /// « Connexion directe hors de chez vous » de cet ordinateur : avant la partie, puis
+        /// `PlayStation.directChanged` le suit.
+        public func followDirect(of computer: UUID, _ on: Bool) { kn_ps_remote_follow_direct(handle, computer.uuidString, on) }
 
         /// Le chemin : puce « Par le relais », ligne « Chemin » des statistiques.
         public var route: RouteInfo { RouteInfo(json: Core.take(kn_ps_remote_route(handle))) ?? .direct }
     }
+
+    /// « Connexion directe hors de chez vous » a changé pour cet ordinateur : ses parties la suivent tout de suite.
+    public static func directChanged(of computer: UUID, _ on: Bool) { kn_ps_direct_changed(computer.uuidString, on) }
 
     /// Page de connexion au compte Sony.
     public static var loginURL: URL? {

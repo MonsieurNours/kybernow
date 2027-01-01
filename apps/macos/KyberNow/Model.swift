@@ -992,6 +992,7 @@ final class HostStore: ObservableObject {
         // Réglages synchronisés d'un ordinateur du compte (Accounts.swift) : les clés changées partent au relais.
         // « Garder la dernière image » coupé, d'où que ce soit : elle part tout de suite.
         if old.settings.keepLastImage, !host.settings.keepLastImage { imagery.forgetLast(host) }
+        if old.settings.direct != host.settings.direct { PlayStation.directChanged(of: host.id, host.settings.direct) }
         if old.settings != host.settings { accounts?.settingsChanged(from: old, to: host) }
     }
 

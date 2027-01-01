@@ -269,8 +269,9 @@ extension StationDesk {
         // Connexion directe : absente face à une Station d'avant, grisée si Admin ne l'autorise pas.
         d.direct = host.settings.direct
         d.directKnown = info?.direct != nil
-        d.directAllowed = info?.direct?.allowed ?? true
-        d.directGrant = d.trusted && !d.directAllowed && all.bool("away.remote_access") == true
+        d.directForAll = d.trusted && info?.direct?.allowed == false && all.bool("away.remote_access") == true
+        d.directAllowed = info?.direct?.allowed ?? true || all.bool("away.direct") == true
+        d.directGrant = d.directForAll && !d.directAllowed
         d.accessWords = rg(d.trusted ? "computerCard.acces" : "computerCard.accesNon")
         d.canRestart = rights?.restart ?? store.mayRestart(host)
         d.canUpdate = rights?.update ?? store.mayUpdate(host)

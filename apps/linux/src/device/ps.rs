@@ -506,12 +506,12 @@ impl Runtime {
         let cancel = Arc::new(AtomicBool::new(false));
         self.game = Some(Game { id, host_id: c.host_id.clone(), account: pairing.account.clone(), cancel: cancel.clone(), shared: None, play: None, remote: None, haptics: None, last_stats: Instant::now(), captured: false });
         // Les Stations qui voient la console, joignables par le relais (hors de chez soi).
-        let stations: Vec<(String, bool, Admin)> = app
+        let stations: Vec<((String, bool), String, Admin)> = app
             .store
             .hosts
             .iter()
             .filter(|h| c.stations.iter().any(|s| s == &h.id) || self.seen_by.get(&h.id).is_some_and(|l| l.iter().any(|x| x.eq_ignore_ascii_case(&c.host_id))))
-            .filter_map(|h| relay_route(h).map(|_| (h.name.clone(), h.settings.direct, super::accounts::admin(h, true))))
+            .filter_map(|h| relay_route(h).map(|_| ((h.id.clone(), h.settings.direct), h.name.clone(), super::accounts::admin(h, true))))
             .collect();
         let addresses: Vec<Ipv4Addr> = live.address.iter().chain(c.addresses.iter()).filter_map(|a| a.parse().ok()).collect();
         let (tx, host_id) = (self.tx.clone(), c.host_id.clone());
@@ -1083,7 +1083,7 @@ impl Runtime {
 
 /// Le départ d'une partie, sur son fil : la console sur le réseau (réveillée si elle est en veille), sinon par
 /// une Station et le relais.
-fn prepare(id: SessionId, host_id: &str, registered: &Registered, addresses: Vec<Ipv4Addr>, stations: Vec<(String, bool, Admin)>, cancel: Arc<AtomicBool>, tx: Sender<Event>) {
+fn prepare(id: SessionId, host_id: &str, registered: &Registered, addresses: Vec<Ipv4Addr>, stations: Vec<((String, bool), String, Admin)>, cancel: Arc<AtomicBool>, tx: Sender<Event>) {
     let model = if matches!(registered.target, TargetName::Ps5V1) { Model::Ps5 } else { Model::Ps4 };
     let find = |targets: &[Endpoint], broadcast: bool| -> Option<Console> {
         discovery::search_at(Duration::from_millis(1200), broadcast, targets).ok().and_then(|l| l.into_iter().find(|c| c.host_id.eq_ignore_ascii_case(host_id)))
@@ -1125,14 +1125,14 @@ fn prepare(id: SessionId, host_id: &str, registered: &Registered, addresses: Vec
     }
     // Hors de chez soi : la première Station qui la voit, par le relais.
     let mut refusal: Option<String> = None;
-    for (name, direct, admin) in stations {
+    for ((computer, direct), name, admin) in stations {
         if cancel.load(Ordering::SeqCst) {
             return;
         }
         match Remote::open(&admin, host_id) {
             Ok(remote) => {
-                // « Connexion directe hors de chez vous » de cette Station : avant la partie.
-                remote.set_direct(direct);
+                // « Connexion directe hors de chez vous » de cet ordinateur, puis ses changements (`Action::Direct`).
+                remote.follow_direct(&computer, direct);
                 let at = remote.endpoint();
                 let state = match remote.seen().map(|s| s.state) {
                     Some(s) if s == "standby" => State::Standby,

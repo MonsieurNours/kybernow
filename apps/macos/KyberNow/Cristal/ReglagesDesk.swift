@@ -151,6 +151,8 @@ struct ComputerDesk {
     var directKnown = Available.everything
     /// Admin ne l'autorise pas encore, mais cet appareil de confiance peut le faire d'ici, d'un même geste.
     var directGrant = false
+    /// L'allumer d'ici l'autorise, ou vient de l'autoriser, pour tous les appareils ajoutés.
+    var directForAll = false
     var directAllowed = true
     var relayName = "share.kybernow.app"
     var padDriver = true

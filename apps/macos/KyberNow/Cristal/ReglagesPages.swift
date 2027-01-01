@@ -398,6 +398,7 @@ private struct RgConnection: View {
                 desk.edit { $0.direct = on }
             }
             if !desk.directAllowed, !desk.directGrant { d.control = AnyView(RgState(rg("no"))); d.off = true; d.below = AnyView(RgWarn(desk.t("path.adm"))) }
+            else if desk.directForAll { d.below = AnyView(RgWarn(desk.t("path.tous"))) }
             all.append(d)
         }
         var guests = desk.row("invrelais", RgState(rg("path.toujours"), color: kn.textSecond, icon: .cadenas))

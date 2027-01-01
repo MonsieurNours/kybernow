@@ -47,6 +47,8 @@
   // Pas autorisée dans Admin : grisée, sauf pour un appareil de confiance, qui l'autorise du même geste.
   const allowed = $derived(directAllowed(room.computer.info) || station?.all?.away?.direct === true)
   const grants = $derived(!allowed && station?.rights?.kind === 'open' && station.all?.away?.remote_access === true)
+  // L'allumer d'ici l'autorise, ou vient de l'autoriser, pour tous les appareils ajoutés.
+  const forAll = $derived(!directAllowed(room.computer.info) && station?.rights?.kind === 'open' && station.all?.away?.remote_access === true)
   const away = (direct: boolean) => {
     if (direct && !allowed) void station?.put('away', { direct: true })
     room.save({ direct })
@@ -86,7 +88,9 @@
     </div>
   </Row>
   {#if available.directPath && room.computer.info?.direct}
-    <Row id="directe" on={!!room.s.direct && allowed} off={!allowed && !grants} help={allowed || grants ? undefined : T('path.adm', { n: room.computer.name })} onchange={away} />
+    <Row id="directe" on={!!room.s.direct && allowed} off={!allowed && !grants} help={allowed || grants ? undefined : T('path.adm', { n: room.computer.name })} onchange={away}>
+      {#snippet more()}{#if forAll}<p class="rg-av">{T('path.tous')}</p>{/if}{/snippet}
+    </Row>
   {/if}
   <Row id="invrelais"><span class="o-etat rg-fixe"><Icon name="cadenas" />{T('path.toujours')}</span></Row>
   <Row id="reconnexion" on={room.s.auto_reconnect} onchange={(auto_reconnect) => room.save({ auto_reconnect })} />

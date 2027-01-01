@@ -722,8 +722,8 @@ fn launch_inner(app: &AppHandle, id: &str, host: String, kept: consoles::Kept, a
         let console = console_via(&station, true);
         match Remote::open(&console, &host) {
             Ok(r) => {
-                // « Connexion directe hors de chez vous » de cette Station : avant la partie.
-                r.set_direct(station.settings.direct);
+                // « Connexion directe hors de chez vous » de cet ordinateur, puis ses changements (ui.rs).
+                r.follow_direct(&station.id, station.settings.direct);
                 remote = Some(r);
             }
             Err(RemoteError::Console(kybernow_core::console::ConsoleError::Relay(e))) => {
