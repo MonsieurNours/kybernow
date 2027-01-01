@@ -2941,6 +2941,7 @@ dependencies = [
  "kybernow-core",
  "kybernow-rules",
  "libc",
+ "log",
  "png 0.17.16",
  "serde_json",
  "taffy",

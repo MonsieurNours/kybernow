@@ -169,6 +169,8 @@ pub struct Loan {
     pub told: Option<String>,
     /// Le code montré : son lien se prépare encore, il ne se copie pas.
     pub preparing: bool,
+    /// Cet appareil n'a pas de presse-papiers : le lien ne se copie pas.
+    pub no_copy: bool,
     /// Ajouter avec un compte d'ami : les ordinateurs trouvés sur ce réseau (nom, adresse).
     pub near: Vec<(String, String)>,
 }
@@ -177,6 +179,17 @@ fn t(k: &str) -> &'static str {
     tx(&format!("settings.lend.{k}"))
 }
 impl Loan {
+    /// Le code à donner ; `qr` dessine son lien, une fois prêt.
+    pub fn give_code(&mut self, c: &crate::lend::LendCodeUi, copied: bool, qr: impl FnOnce(&str) -> Option<(String, u32)>) {
+        self.code = c.code.clone();
+        self.preparing = c.relay_preparing();
+        self.qr = if self.preparing { None } else { qr(&c.link) };
+        let colon = if crate::i18n::english() { "" } else { "\u{a0}" };
+        let lasts = format!("{}{colon}: {}.", tx("system.lend.duration"), crate::lend::lend_duration_label(c.duration));
+        let steam = crate::lend::steam_line(&self.friend, c.steam);
+        self.told = Some([Some(lasts.as_str()), Some(steam.as_str()), c.relay_wait_text(), c.relay_down_text()].into_iter().flatten().collect::<Vec<_>>().join(" "));
+        self.copied = copied;
+    }
     fn v(&self, k: &str) -> String {
         txv(&format!("settings.lend.{k}"), &[("h", &self.host), ("a", &self.friend), ("n", &self.computer)])
     }
@@ -326,7 +339,7 @@ fn host(v: View, l: &Loan, now: f64, since: f64, place: Place) -> Html {
         View::HasCode => Some(dialog(html!(
             "<h2>{}</h2><div class=\"h-code\"><div>{}<p class=\"d2\">{}</p><div class=\"h-bts\">{}{}</div></div>{}</div>{}{}<p class=\"d2\">{}</p>",
             l.v("lend"), tiles(&l.code), t("forOneSessionValidFor"),
-            super::bt_off(tx(if l.copied { "system.share.linkCopied" } else { "system.share.copyLink" }), "copier", "pt", if l.copied { "ok" } else { "" }, l.preparing),
+            when(!l.no_copy, || super::bt_off(tx(if l.copied { "system.share.linkCopied" } else { "system.share.copyLink" }), "copier", "pt", if l.copied { "ok" } else { "" }, l.preparing)),
             super::bt_off(t("cancelTheCode"), "annulercode", "nu pt", "", l.busy),
             l.qr.as_ref().map(|(p, n)| qr(p, *n)), l.told.as_ref().map(|t| html!("<p class=\"{}\" role=\"status\">{}</p>", if l.wrong { "p-err" } else { "d2" }, t)), allowed(l), t("yourFriendEntersThisCode")
         ), "lar", since)),
