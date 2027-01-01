@@ -10,11 +10,15 @@ use std::time::{Duration, Instant};
 /// La barre bouge par petits pas : le réglage ne s'écrit qu'une fois posé.
 const SETTLED: Duration = Duration::from_secs(1);
 
+/// L'app a été mise de côté, ou l'appareil en veille : les deux secondes n'ont pas été vues.
+const AWAY: Duration = Duration::from_millis(400);
+
 #[derive(Default)]
 pub struct Follow {
     open: Option<usize>,
     adjusting: Option<usize>,
     changed: Option<Instant>,
+    last: Option<Instant>,
 }
 
 const SIDES: [Part; 2] = [Part::Left, Part::Right];
@@ -33,7 +37,7 @@ impl Follow {
         let mut ui = ui;
         let slot = ui.as_ref().and_then(|u| u.follows_sticks());
         if slot != self.open {
-            (self.open, self.adjusting) = (slot, None);
+            (self.open, self.adjusting, self.last) = (slot, None, None);
             match slot {
                 Some(s) => g.page_open(s as u32),
                 None => g.page_close(),
@@ -57,6 +61,9 @@ impl Follow {
                 StickAsk::Zone(s, z) => { g.set_zone(id, SIDES[s], z); self.changed = Some(Instant::now()) }
             }
         }
+        // Une mesure interrompue repart : une seule position au retour ne dit rien du repos.
+        let away = self.last.replace(Instant::now()).is_some_and(|t| t.elapsed() > AWAY);
+        if away && b.sheet == Sheet::Measure { g.page_measure(SIDES[b.stick.side]) }
         // Le cercle ne grandit que sous les yeux de qui le règle.
         let now = (b.sheet == Sheet::Adjust && !b.stick.worn).then_some(b.stick.side);
         if now != self.adjusting { self.adjusting = now; g.page_adjust(now.map(|s| SIDES[s])) }
