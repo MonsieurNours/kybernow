@@ -53,6 +53,13 @@ The floor gives way, and Cubic is alone again, when the path is really full:
 
 PyroWave has no floor: hundreds of Mbit/s held by force would drown a line that is too small. It is made for the cable, where Cubic is enough.
 
+### The queue hidden on the path
+
+Bounding the Station's queue is not enough: another one can form after it. The socket's send buffer (8 MiB asked for by 0007, granted by Windows, capped by Linux), the Wi-Fi driver or the router sometimes keep several seconds of picture. Nothing is lost there, so Cubic makes it longer as long as there is room. Reducing the send buffer solves nothing: a size is not a duration (1 MiB is 0.56 s at 15 Mbit/s), and the queue can be elsewhere.
+
+- **Emptying it** (`congestion.rs`). When the round trip is 80 ms over its rest, the window comes down to what the path carries in one round trip at rest, from what was really received, until the queue is empty. It then grows back by a sixteenth per round trip. If the queue is still there once ours has left, it is a neighbour's: the Station keeps its share, and does not try again for 10 s.
+- **Not moving it into quinn** (`flow.rs`). A full socket leaves the window open, and quinn then kept up to a second of picture, with the sound behind. When its queue has not emptied for 30 ms, it is only given four times what really goes through in 8 ms. A healthy path empties it between two frames, and is never limited.
+
 **Ruled out: BBR.** quinn calls it experimental, and it takes the place of the home's other uses: on a 25 Mbit/s line, it left only 2.8 Mbit/s to a file transfer next to it.
 
 ## Setting
@@ -115,12 +122,33 @@ Simulation (`tools/retard-reseau`), picture at 20 Mbit/s and 60 images per secon
 | Healthy network | 25.6 ms | 25.6 ms | 24 ms | 24 ms | 0 | 0 | 20 → 20 Mbit/s |
 | 0.05% lost | 5.8 s | **30 ms** | 5.8 s | 26 ms | 2 | 0 | 9.8 → 20 |
 | 0.5% lost | 7.7 s | **29 ms** | 7.7 s | 26 ms | 41 (97% of the frames lost) | 0 | 5.2 → 20 |
-| 15 Mbit/s line | 4.4 s | **140 ms** | 4.4 s | 108 ms | 4 | 2 | 9.9 → 10.9 |
-| 50 Mbit/s and a file transfer | 5.7 s | **180 ms** | 6.4 s | 135 ms | 1 | 14 | 6.6 → 9.3 |
-| 25 Mbit/s and a file transfer | 7.8 s | **207 ms** | 7.8 s | 158 ms | 31 | 20 | 5.5 → 6.9 |
-| 4K at 60 Mbit/s, keyframes eight times heavier, 80 Mbit/s line, 20 ms, 0.05% lost | 1.8 s | **25 ms** | 1.8 s | 21 ms | 4 | 0 | 19 → 57 |
-| The same 4K over 50 Mbit/s, no loss | 1.0 s | **138 ms** | 0.8 s | 84 ms | 2 | 16 | 31 → 38 |
-| PyroWave at 400 Mbit/s over 300 | no picture | **196 ms** | 203 ms, 42% lost | 99 ms | nothing shows | 1 | no automatic bitrate |
+| 15 Mbit/s line | 4.4 s | **122 ms** | 4.4 s | 83 ms | 4 | 0 | 9.9 → 10.9 |
+| 50 Mbit/s and a file transfer | 5.7 s | **158 ms** | 6.4 s | 135 ms | 1 | 14 | 6.6 → 8.6 |
+| 25 Mbit/s and a file transfer | 7.8 s | **203 ms** | 7.8 s | 150 ms | 31 | 18 | 5.5 → 7.0 |
+| 4K at 60 Mbit/s, keyframes eight times heavier, 80 Mbit/s line, 20 ms, 0.05% lost | 1.8 s | **25 ms** | 1.8 s | 22 ms | 4 | 1 | 19 → 57 |
+| The same 4K over 50 Mbit/s, no loss | 1.0 s | **88 ms** | 0.8 s | 79 ms | 2 | 16 | 31 → 38 |
+| PyroWave at 400 Mbit/s over 300 | no picture | **174 ms** | 203 ms, 42% lost | 81 ms | nothing shows | 0 | no automatic bitrate |
+
+**On everyday networks**, 2027-01-01, automatic bitrate. "8 MiB": the line's queue is on the computer itself, like a Windows Station over Wi-Fi.
+
+| Network | Delay before | Delay after | Sound before → after | Frames shown | Stops per minute | Bitrate received, Mbit/s |
+|---|---|---|---|---|---|---|
+| 500 Mbit/s fibre, 12 ms, picture at 60 | 8.6 ms | 8.6 ms | 6 → 6 ms | 100 → 100% | 0 → 0 | 66 → 66 |
+| The same, 0.05% lost | 1.2 s | **8.6 ms** | 1.4 s → 6 ms | 91 → 100% | 4 → 0 | 44 → 66 |
+| Weak Wi-Fi: 40 Mbit/s for 50, 0.3% lost, 120 ms stops, 8 MiB | 1.5 s | **104 ms** | 1.5 s → 52 ms | 100 → 97% | 14 → 14 | 32 → 34 |
+| The same, Linux Station (416 KiB) | 1.5 s | **94 ms** | 1.5 s → 46 ms | 100 → 97% | 16 → 14 | 32 → 33 |
+| Wi-Fi that is enough, same stops: 80 Mbit/s for 40 | 55 ms | **42 ms** | 49 → 22 ms | 100 → 99.8% | 15 → 15 | 45 → 45 |
+| 4G at 12 Mbit/s, 1.5 s of queue, 0.2% lost | 7.7 s | **123 ms** | 7.7 s → 110 ms | 9 → 93% | 56 s → 2 s frozen | 5 → 10 |
+| 4G at 30 Mbit/s, 1 s of queue, 200 ms stops | 7.7 s | **48 ms** | 7.7 s → 107 ms | 25 → 95% | 46 s → 4 s frozen | 6 → 22 |
+| 4G at 5 Mbit/s, under the lowest bitrate | 7.8 s | **294 ms** | 7.7 s → 247 ms | 1 → 50% | 60 s → 3 s frozen | 4 → 4 |
+| Tight line: 20 Mbit/s for 20, 100 ms router | 3.3 s | **74 ms** | 3.2 s → 60 ms | 95 → 100% | 2 → 0 | 18 → 18 |
+| The same, 800 ms router | 2.7 s | **73 ms** | 2.6 s → 59 ms | 98 → 100% | 1 → 0 | 18 → 18 |
+| 15 Mbit/s in AV1, large keyframes, 8 MiB | 4.6 s | **138 ms** | 4.6 s → 87 ms | 100 → 97% | 0 → 10 (1 s) | 11 → 13 |
+| 300 Mbit/s for 250, large keyframes | 19 ms | 19 ms | 16 → 15 ms | 100 → 100% | 0 → 0 | 268 → 267 |
+
+The price, where the line is not enough: 2 to 3% of frames skipped and more hitches, but brief ones. Without emptying the hidden queue, the 100 ms bound still left 4.2 s of delay in the AV1 case, and 0.7 s on the tight line behind an 800 ms router.
+
+**The size of the send buffer no longer matters**, 15 Mbit/s line: 124 ms with 8 MiB, 127 with 416 KiB, 142 with 128 KiB, 127 with a router that keeps 3 s (with the bound alone: 4.2 s, 0.33 s, 2.1 s and 2.1 s).
 
 **On a healthy cable, nothing changes** (1 Gbit/s, 0.6 ms):
 
@@ -137,7 +165,8 @@ On a line that is too small, the price of the delay removed is a brief, more fre
 - Losses of 0.5% in bursts of ten packets: the delay goes away (4.9 s to 33 ms), not the stops, as many as before (18 per minute against 16). A burst takes more of a frame than the error correction repairs.
 - **Still screen under GNOME**: the repair of a frame waits for the next one, which GNOME only gives again once per second. On Windows and on the Mac, the encoder takes the last image again within 50 ms (0060).
 - **x264 on a screen that stops**: it can leave a few bands of the image before, for lack of bitrate when everything changes. Seen twice in eight with the old controller, four times in twelve with the new one, including with the Desktop profile where nothing is lost: it comes from the encoder.
-- A line shared with a large file transfer remains difficult: the round trip grows by the whole queue of the router, which the Station cannot empty.
+- A line shared with a large file transfer remains difficult: the round trip grows by the whole queue of the router, which the Station cannot empty for the neighbour.
+- The hidden queue is only measured in simulation for now; the bench has its cases (`file-box`, `file-ici`), not yet run on the real transport.
 - A bitrate set by hand well above the line, with “Adaptive bitrate” off: the picture stays on time, but stutters.
 - The web client's WebSocket fallback (TCP) has no datagrams: it keeps its own queue.
 

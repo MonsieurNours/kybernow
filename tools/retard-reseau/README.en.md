@@ -12,7 +12,7 @@ In virtual time: Kyber's real quinn-proto, the real picture queue and the real C
 cd tools/retard-reseau && cargo run --release -- perte=0.05
 ```
 
-It needs Kyber's sources with the patches applied, in `third_party/kyber-desktop` (or `KYMUX=<kymux folder>`). Without arguments: the list of settings (bitrate, keyframes, isolated or bursty losses, narrow line, file transfer next to it, network that stops). Four lines per test: `avant` (before, 8 MiB queue), `court` (3 MiB), `file` (the bounded queue alone), `après` (after: the queue and the floor).
+It needs Kyber's sources with the patches applied, in `third_party/kyber-desktop` (or `KYMUX=<kymux folder>`). Without arguments: the list of settings (bitrate, keyframes, isolated or bursty losses, narrow line, file transfer next to it, network that stops, the line's queue on the computer itself with `envoi=<KiB>`). Four lines per test: `avant` (before, 8 MiB queue), `court` (3 MiB), `file` (the bounded queue alone), `après` (after: the queue and the floor).
 
 ## The real bench (`reel/`, `banc.sh`)
 
@@ -21,6 +21,8 @@ Kyber's real transport (kyproto, kynet, quinn) between two processes, one for th
 ```bash
 sudo ./banc.sh <program before> <program after> [cases…]
 ```
+
+The `file-ici…` cases put the line's queue on the computer itself, in the socket's send buffer. Linux caps it: for Windows' 8 MiB, `sysctl net.core.wmem_max=8388608` for the test, then put the former value back.
 
 The program before is built with `--features avant`, on a kymux without patch 0101.
 

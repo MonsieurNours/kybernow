@@ -53,6 +53,13 @@ Le plancher s'efface, et Cubic reprend seul la main, quand le chemin est vraimen
 
 PyroWave n'a pas de plancher : des centaines de Mbit/s tenus de force noieraient une ligne trop petite. Il est fait pour le câble, où Cubic suffit.
 
+### La file cachée sur le chemin
+
+Borner la file de la Station ne suffit pas : une autre peut se former après elle. La place d'envoi du socket (8 Mio demandés par 0007, accordés par Windows, plafonnés par Linux), le pilote Wi-Fi ou la box gardent parfois plusieurs secondes d'image. Rien ne s'y perd, donc Cubic l'allonge tant qu'il reste de la place. Réduire la place d'envoi ne règle rien : une taille n'est pas une durée (1 Mio vaut 0,56 s à 15 Mbit/s), et la file peut être ailleurs.
+
+- **La vider** (`congestion.rs`). Quand l'aller-retour dépasse son repos de 80 ms, la fenêtre descend à ce que le chemin porte en un aller-retour au repos, d'après ce qui a vraiment été reçu, jusqu'à ce que la file soit vide. Elle remonte ensuite d'un seizième par aller-retour. Si la file est encore là une fois la nôtre partie, c'est celle d'un voisin : la Station garde sa part, et n'essaie plus pendant 10 s.
+- **Ne pas la déplacer dans quinn** (`flow.rs`). Un socket plein laisse la fenêtre ouverte, et quinn gardait alors jusqu'à une seconde d'image, le son derrière. Quand sa file ne s'est pas vidée depuis 30 ms, il ne reçoit plus que quatre fois ce qui passe vraiment en 8 ms. Un chemin sain la vide entre deux images, et n'est jamais limité.
+
 **Écarté : BBR.** quinn l'annonce expérimental, et il prend la place des autres usages de la maison : sur une ligne à 25 Mbit/s, il ne laissait que 2,8 Mbit/s à un envoi de fichiers voisin.
 
 ## Réglage
@@ -115,12 +122,33 @@ Simulation (`tools/retard-reseau`), image à 20 Mbit/s et 60 images par seconde,
 | Réseau sain | 25,6 ms | 25,6 ms | 24 ms | 24 ms | 0 | 0 | 20 → 20 Mbit/s |
 | 0,05 % de pertes | 5,8 s | **30 ms** | 5,8 s | 26 ms | 2 | 0 | 9,8 → 20 |
 | 0,5 % de pertes | 7,7 s | **29 ms** | 7,7 s | 26 ms | 41 (97 % des images perdues) | 0 | 5,2 → 20 |
-| Ligne à 15 Mbit/s | 4,4 s | **140 ms** | 4,4 s | 108 ms | 4 | 2 | 9,9 → 10,9 |
-| 50 Mbit/s et un envoi de fichiers | 5,7 s | **180 ms** | 6,4 s | 135 ms | 1 | 14 | 6,6 → 9,3 |
-| 25 Mbit/s et un envoi de fichiers | 7,8 s | **207 ms** | 7,8 s | 158 ms | 31 | 20 | 5,5 → 6,9 |
-| 4K à 60 Mbit/s, images clés huit fois plus lourdes, ligne à 80 Mbit/s, 20 ms, 0,05 % de pertes | 1,8 s | **25 ms** | 1,8 s | 21 ms | 4 | 0 | 19 → 57 |
-| La même 4K sur 50 Mbit/s, sans perte | 1,0 s | **138 ms** | 0,8 s | 84 ms | 2 | 16 | 31 → 38 |
-| PyroWave à 400 Mbit/s sur 300 | aucune image | **196 ms** | 203 ms, 42 % perdu | 99 ms | rien ne s'affiche | 1 | sans débit automatique |
+| Ligne à 15 Mbit/s | 4,4 s | **122 ms** | 4,4 s | 83 ms | 4 | 0 | 9,9 → 10,9 |
+| 50 Mbit/s et un envoi de fichiers | 5,7 s | **158 ms** | 6,4 s | 135 ms | 1 | 14 | 6,6 → 8,6 |
+| 25 Mbit/s et un envoi de fichiers | 7,8 s | **203 ms** | 7,8 s | 150 ms | 31 | 18 | 5,5 → 7,0 |
+| 4K à 60 Mbit/s, images clés huit fois plus lourdes, ligne à 80 Mbit/s, 20 ms, 0,05 % de pertes | 1,8 s | **25 ms** | 1,8 s | 22 ms | 4 | 1 | 19 → 57 |
+| La même 4K sur 50 Mbit/s, sans perte | 1,0 s | **88 ms** | 0,8 s | 79 ms | 2 | 16 | 31 → 38 |
+| PyroWave à 400 Mbit/s sur 300 | aucune image | **174 ms** | 203 ms, 42 % perdu | 81 ms | rien ne s'affiche | 0 | sans débit automatique |
+
+**Sur des réseaux de tous les jours**, le 01/01/2027, débit automatique. « 8 Mio » : la file de la ligne est sur l'ordinateur même, comme une Station Windows en Wi-Fi.
+
+| Réseau | Retard avant | Retard après | Son avant → après | Images montrées | Arrêts par minute | Débit reçu, Mbit/s |
+|---|---|---|---|---|---|---|
+| Fibre à 500 Mbit/s, 12 ms, image à 60 | 8,6 ms | 8,6 ms | 6 → 6 ms | 100 → 100 % | 0 → 0 | 66 → 66 |
+| La même, 0,05 % de pertes | 1,2 s | **8,6 ms** | 1,4 s → 6 ms | 91 → 100 % | 4 → 0 | 44 → 66 |
+| Wi-Fi faible : 40 Mbit/s pour 50, 0,3 % de pertes, arrêts de 120 ms, 8 Mio | 1,5 s | **104 ms** | 1,5 s → 52 ms | 100 → 97 % | 14 → 14 | 32 → 34 |
+| Le même, Station Linux (416 Kio) | 1,5 s | **94 ms** | 1,5 s → 46 ms | 100 → 97 % | 16 → 14 | 32 → 33 |
+| Wi-Fi suffisant, mêmes arrêts : 80 Mbit/s pour 40 | 55 ms | **42 ms** | 49 → 22 ms | 100 → 99,8 % | 15 → 15 | 45 → 45 |
+| 4G à 12 Mbit/s, 1,5 s de file, 0,2 % de pertes | 7,7 s | **123 ms** | 7,7 s → 110 ms | 9 → 93 % | 56 s → 2 s figées | 5 → 10 |
+| 4G à 30 Mbit/s, 1 s de file, arrêts de 200 ms | 7,7 s | **48 ms** | 7,7 s → 107 ms | 25 → 95 % | 46 s → 4 s figées | 6 → 22 |
+| 4G à 5 Mbit/s, sous le débit le plus bas | 7,8 s | **294 ms** | 7,7 s → 247 ms | 1 → 50 % | 60 s → 3 s figées | 4 → 4 |
+| Lien juste : 20 Mbit/s pour 20, box de 100 ms | 3,3 s | **74 ms** | 3,2 s → 60 ms | 95 → 100 % | 2 → 0 | 18 → 18 |
+| Le même, box de 800 ms | 2,7 s | **73 ms** | 2,6 s → 59 ms | 98 → 100 % | 1 → 0 | 18 → 18 |
+| 15 Mbit/s en AV1, grosses images clés, 8 Mio | 4,6 s | **138 ms** | 4,6 s → 87 ms | 100 → 97 % | 0 → 10 (1 s) | 11 → 13 |
+| 300 Mbit/s pour 250, grosses images clés | 19 ms | 19 ms | 16 → 15 ms | 100 → 100 % | 0 → 0 | 268 → 267 |
+
+Le prix, là où la ligne ne suffit pas : 2 à 3 % d'images sautées et des accrocs plus nombreux, mais brefs. Sans la file cachée vidée, la borne de 100 ms laissait encore 4,2 s de retard au cas de l'AV1, et 0,7 s au lien juste derrière une box de 800 ms.
+
+**La taille de la place d'envoi ne compte plus**, ligne à 15 Mbit/s : 124 ms avec 8 Mio, 127 avec 416 Kio, 142 avec 128 Kio, 127 avec une box qui garde 3 s (avec la borne seule : 4,2 s, 0,33 s, 2,1 s et 2,1 s).
 
 **Sur un câble sain, rien ne change** (1 Gbit/s, 0,6 ms) :
 
@@ -137,7 +165,8 @@ Sur une ligne trop petite, le prix du retard supprimé est un accroc bref et plu
 - Des pertes de 0,5 % en rafales de dix paquets : le retard disparaît (4,9 s à 33 ms), pas les arrêts, aussi nombreux qu'avant (18 par minute contre 16). Une rafale emporte plus d'une image que la correction d'erreurs n'en répare.
 - **Écran immobile sous GNOME** : la réparation d'une image attend la suivante, que GNOME ne redonne qu'une fois par seconde. Sous Windows et sur Mac, l'encodeur reprend la dernière image en 50 ms (0060).
 - **x264 sur un écran qui s'arrête** : il peut laisser quelques bandes de l'image d'avant, faute de débit au moment du grand changement. Vu deux fois sur huit avec l'ancien contrôleur, quatre sur douze avec le nouveau, y compris en Bureau où rien ne se perd : cela vient de l'encodeur.
-- Une ligne partagée avec un gros envoi de fichiers reste difficile : l'aller-retour s'allonge de toute la file de la box, que la Station ne peut pas vider.
+- Une ligne partagée avec un gros envoi de fichiers reste difficile : l'aller-retour s'allonge de toute la file de la box, que la Station ne peut pas vider à la place du voisin.
+- La file cachée n'est mesurée qu'en simulation pour l'instant ; le banc a ses cas (`file-box`, `file-ici`), pas encore joués sur le vrai transport.
 - Un débit réglé à la main bien au-dessus de la ligne, « Débit adaptatif » coupé : l'image reste à l'heure, mais saccade.
 - Le repli du client web en WebSocket (TCP) n'a pas de datagrammes : il garde sa propre file.
 
