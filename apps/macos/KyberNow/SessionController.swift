@@ -1499,12 +1499,13 @@ final class SessionController: NSObject, ObservableObject {
         let windows = surfaces.isEmpty ? [window] : surfaces.map(\.window)
         // Une fenêtre en train de partir n'a plus d'écran : on garde le dernier avis.
         let screens = windows.compactMap { $0?.screen }
-        guard !screens.isEmpty || SurfacePainter.asked != nil else { return }
-        let now = SurfacePainter.traces(variable: screens.contains(where: DisplayInfo.variableRefresh))
-        var scale = streamView.pixelsPerPoint
+        var variable = screens.contains(where: DisplayInfo.variableRefresh), scale = streamView.pixelsPerPoint, known = !screens.isEmpty
         #if DEBUG
         scale = trialPixels ?? scale
+        if let trialVariable { (variable, known) = (trialVariable, true) }
         #endif
+        guard known || SurfacePainter.asked != nil else { return }
+        let now = SurfacePainter.traces(variable: variable)
         scene.trace(now, scale: scale)
         if now != tracing { tracing = now }
     }
@@ -1594,6 +1595,7 @@ final class SessionController: NSObject, ObservableObject {
         return (chrome, scene)
     }
     private var trialPixels: CGFloat?
+    private var trialVariable: Bool?
     private var retried: (() -> Void)?
     func trialStep(_ s: CrystalSteps.Stage) { steps.at(s) }
     /// La première image, l'image coupée, l'échec.
@@ -1602,6 +1604,8 @@ final class SessionController: NSObject, ObservableObject {
     /// « Réessayer » d'un essai : jamais une vraie session.
     var trialRetry: (() -> Void)? { get { retried } set { retried = newValue } }
     func trialLeft() { leftFullScreen = true }
+    /// L'écran annoncé par macOS, et l'avis qu'il a changé.
+    func trialScreen(variable: Bool, tell: Bool) { trialVariable = variable; if tell { screensChanged() } }
     func trialCut() { phase = .reconnecting(1) }
     func trialFail(_ text: String) { showProblem(text); phase = .failed(text) }
     /// L'ancien affichage, pour comparer.

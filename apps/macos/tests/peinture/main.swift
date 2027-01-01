@@ -717,6 +717,27 @@ final class Steps: @unchecked Sendable {
         expect(both >= 0 && both < 1500 && clear(s) && outlined(chrome).map { $0.minX > (cancel?.maxX ?? 9999) && $0.minY == cancel?.minY } == true, "la page dit la sortie, « Plein écran » à côté d'« Annuler » (\(both) octets)")
         save("9-sortie")
 
+        // L'écran change pendant la connexion, sans réglage caché : sa cadence décide, tout de suite ; et macOS, qui a
+        // pu annoncer un instant une cadence fixe, est relu une fois l'écran posé, sans rien redire.
+        let defaults = UserDefaults.standard, registered = defaults.volatileDomain(forName: UserDefaults.registrationDomain)
+        defaults.setVolatileDomain(registered.filter { $0.key != "surfacesPeintes" }, forName: UserDefaults.registrationDomain)
+        (s, chrome, scene, w) = open(picture)
+        s.trialScreen(variable: true, tell: true)
+        await wait(w, 0.1)
+        let atOnce = s.tracing
+        await wait(w, 1.2)
+        s.trialScreen(variable: false, tell: true)
+        await wait(w, 0.1)
+        let fixed = !s.tracing && !clear(s)
+        s.trialScreen(variable: true, tell: false)
+        await wait(w, 0.3)
+        let still = !s.tracing
+        await wait(w, 1.2)
+        expect(SurfacePainter.asked == nil && atOnce && fixed, "écran changé pendant la connexion : le tracé suit aussitôt, dans les deux sens (\(atOnce), \(fixed))")
+        expect(still && s.tracing && clear(s), "cadence fixe annoncée un instant : relue 0,8 s après, le tracé revient (\(still), \(s.tracing))")
+        defaults.setVolatileDomain(registered, forName: UserDefaults.registrationDomain)
+        withExtendedLifetime((s, w)) {}
+
         // Une reprise : le nouveau flux est branché, sans image encore. Ce qui est tracé doit continuer de bouger.
         if let old = VideoRenderer(), let new = VideoRenderer() {
             let surface = MetalSurface(frame: CGRect(x: 0, y: 0, width: 640, height: 360)), canvas = OverlayCanvas()
