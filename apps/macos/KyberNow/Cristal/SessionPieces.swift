@@ -255,7 +255,21 @@ struct PanelScroll<Content: View>: View {
     }
 }
 
+/// La dernière rangée d'un panneau, à la télé : bas ramène à sa commande, même quand elle n'est pas juste dessous.
+struct PanelLast: ViewModifier {
+    @Environment(\.panelBelow) private var below
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content.onMoveCommand { way in if way == .down { below() } }
+        #else
+        content
+        #endif
+    }
+}
+
 extension EnvironmentValues {
+    /// Sous le panneau : sa commande, dans la barre de la télé.
+    @Entry var panelBelow: () -> Void = {}
     @Entry var panelAtEnd = false
     @Entry var panelStill = false
     /// Le contenu dépasse : ce qui ne se choisit pas doit pouvoir prendre le focus, à la télé.

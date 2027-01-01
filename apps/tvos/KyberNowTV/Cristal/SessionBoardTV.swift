@@ -135,6 +135,8 @@ private struct TVSessionMenu: View {
             .frame(width: 1920, height: 1080 - 26 - TVPanelPlace.floor(unit), alignment: .bottom)
             // Les deux zones du focus ne se recouvrent pas : le panneau au-dessus, la barre dessous.
             .focusSection()
+            // Tout en bas du panneau, même de biais, on revient sur sa commande.
+            .defaultFocus($focus, (inside ? home : nil)?.focusID ?? TVBarPart.resume.focusID, priority: .userInitiated)
             .padding(.top, TVPanelPlace.floor(unit))
             // La barre compte en points de la télé, les panneaux à la taille de texte de 15.
             .environment(\.knUnit, unit)
@@ -227,15 +229,6 @@ private struct TVSessionMenu: View {
         }
     }
 
-    /// Bas, sur la dernière rangée : rien dessous, même en biais, retient le focus ; il descend à sa commande.
-    private func fallsOut() {
-        let from = spy.holder
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            guard inside, from != nil, spy.holder == from, session.panel != nil, let home else { return }
-            focus = home.focusID
-        }
-    }
-
     /// Retour, dans le panneau : il se ferme, sa commande reprend le focus.
     private func leavePanel() {
         closed = home
@@ -291,8 +284,8 @@ private struct TVSessionMenu: View {
             .focusSection()
             .environment(\.knFocusSpy, spy)
             .environment(\.knWanted, wanted)
+            .environment(\.panelBelow) { if let home, inside { focus = home.focusID } }
             .onExitCommand(perform: leavePanel)
-            .onMoveCommand { way in if way == .down { fallsOut() } }
             .disabled(session.panel == nil || session.sheet != nil)
         }
     }

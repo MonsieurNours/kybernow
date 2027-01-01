@@ -121,8 +121,8 @@ final class SessionMenuTests: XCTestCase {
             press(.down)
         }
         // Les espaces fines des catalogues comptent comme les autres.
-        let read = seen.map { $0.replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{A0}", with: " ") }
-        for e in expects { XCTAssertTrue(read.contains { $0.hasPrefix(e) }, "« \(e) » jamais atteint dans « \(label) » : \(seen)") }
+        func plain(_ s: String) -> String { String(s.unicodeScalars.map { $0.properties.isWhitespace ? " " : Character($0) }) }
+        for e in expects { XCTAssertTrue(seen.contains { plain($0).hasPrefix(plain(e)) }, "« \(e) » jamais atteint dans « \(label) » : \(seen)") }
         XCTAssertTrue(focused(app).label.hasPrefix(label), "la sortie du panneau mène à sa commande (\(focused(app).label))")
     }
 
