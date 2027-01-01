@@ -123,6 +123,8 @@ pub struct Image {
     pub sharpness: u32,
     /// Coupé tout seul : l'appareil ne suivait pas.
     pub upscale_failed: bool,
+    /// Éteint parce que l'appareil est sur batterie ; la personne n'a rien choisi.
+    pub upscale_battery: bool,
     /// L'image reçue : taille, images par seconde. L'écran d'ici.
     pub size: (u32, u32),
     pub fps: u32,
@@ -170,6 +172,7 @@ impl Default for Image {
             upscale: true,
             sharpness: 40,
             upscale_failed: false,
+            upscale_battery: false,
             size: (1920, 1080),
             fps: 60,
             screen: (1920, 1080),

@@ -7,6 +7,7 @@
 
 use std::time::Instant;
 
+use kybernow_rules::upscale::Held;
 use kybernow_ui::appli::{Change, Page, Ui, Value};
 use kybernow_ui::computer_page::{self as station_page, Here, catalogue, free, lasted, launches, part, sharing, videos, wakers};
 use kybernow_ui::textes::{tx, txv};
@@ -285,6 +286,14 @@ fn image_rows(app: &App, h: &Host, l: &Lines, p: &Picture, console: bool) -> Vec
         Some(colours),
         Some(Row::choice("transport", st.reliable as usize)),
         size,
+        Some({
+            let (battery, slow) = (app.machine.on_battery(), app.cuts.has(st.profile.id()));
+            Row::switch("agrandir", st.upscales(battery, slow)).said(st.upscale_held(battery, slow).map(|w| tx(match w {
+                Held::Slow => "session.upscaling.turnedItselfOffThisDevice",
+                Held::Battery => "session.upscaling.offOnBatteryYouCanTurn",
+            })))
+        }),
+        Some(Row::slider("nettete", u32::from(st.sharpness), 100)),
         rate,
         screens,
         l.line(Setting::Display, "sync"),
@@ -644,6 +653,17 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         }
         "mac" => if let Value::Text(t) = v { mac(app, id, t) } else { Vec::new() },
         "adaptatif" => flip(app, S::Picture, Setting::Adaptive, on),
+        "agrandir" | "nettete" => {
+            let Some(h) = app.store.host_mut(id) else { return Vec::new() };
+            if key == "agrandir" { h.settings.upscale = Some(on) } else { h.settings.sharpness = i.min(100) as u8 }
+            // Allumé par la personne, session ouverte ou non : une coupure retenue s'efface.
+            if key == "agrandir" && on {
+                let profile = h.settings.profile.id();
+                app.cuts.forgive(profile);
+                app.keep_cuts();
+            }
+            save()
+        }
         "garder" => flip(app, S::Picture, Setting::KeepImage, on),
         "ecranvirtuel" => flip(app, S::Picture, Setting::VirtualDisplay, on),
         "micro" => flip(app, S::Sound, Setting::Mic, on),

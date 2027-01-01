@@ -41,6 +41,7 @@ mod system;
 mod titles;
 mod theme;
 mod tray;
+mod upscaler;
 mod video;
 
 use std::collections::HashMap;
@@ -730,6 +731,8 @@ struct Live {
     hz: u32,
     codec: &'static str,
     game_fullscreen: bool,
+    /// Agrandissement : la session l'a reçu.
+    upscaling: bool,
     /// Par où passe la session (`Platform::on_route`) : gardé pour la dernière session.
     path: crate::app::PathKind,
     /// Par le relais : pourquoi la session a fini quand l'ordinateur n'est pas joignable hors de chez soi
@@ -1050,6 +1053,8 @@ pub fn run(args: &[String]) {
     }
     set_language(&app);
     app.machine = system::machine(window);
+    // Un vrai rendu par la carte, qui dit combien de temps elle dessine ; sinon, l'agrandissement ne se propose pas.
+    app.machine.upscales = app.machine.pi.is_none() && !os && upscaler::capable(renderer).inspect_err(|e| log::info!("pas d'agrandissement : {e}")).is_ok();
     // Le micro : proposé aux ordinateurs s'il y en a au moins un (sans micro, Pi sans micro USB : rien ne s'affiche).
     app.mics = mic::devices();
     kybernow_core::micro::set_device_has_microphone(!app.mics.is_empty());
@@ -1994,7 +1999,7 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
                 sdl::SDL_RenderFillRect(win.renderer, &r);
                 Some(r)
             }
-            (true, None) => win.video.draw(win.renderer, win.out_size),
+            (true, None) => win.video.draw(win.renderer, win.out_size, live.map(|l| (&l.handle.shared.enlarge, !win.extra))),
             // Hors de l'image (connexion, fin) : la sous-surface se retire.
             (false, hdr) => {
                 if hdr.is_some() {
@@ -2044,11 +2049,51 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
     }
 }
 
+/// L'agrandissement suit l'ordinateur, d'où que son réglage ou son profil change (panneau Image, réglages, autre
+/// appareil), et la batterie : l'image en place est redessinée, elle ne repart pas. Rien pour un invité ou un ami, ni
+/// sur un appareil qui ne sait pas agrandir.
+fn follow_upscale(app: &mut App, si: usize, l: &mut Live, wins: &mut Wins, present: &mut bool, dirty: &mut bool) {
+    let enlarge = &l.handle.shared.enlarge;
+    let battery = app.machine.on_battery();
+    let computer = app.store.host(&app.sessions[si].host).filter(|_| !app.sessions[si].visitor() && app.machine.upscales);
+    let before = enlarge.turn();
+    if let Some(h) = computer.map(|h| &h.settings) {
+        if !l.upscaling {
+            l.upscaling = true;
+            enlarge.remember(app.cuts.clone());
+        }
+        // Le même réglage redonné ne fait rien.
+        enlarge.set(h.upscale, h.profile.id(), h.sharpness, battery);
+    }
+    if std::mem::take(&mut app.sessions[si].upscale_again) {
+        enlarge.again();
+    }
+    if app.keep_cuts() {
+        app.store.save();
+    }
+    let view = enlarge.view(kybernow_core::i18n::current(), false);
+    // La carte n'a pas tenu parole en session : le réglage disparaît.
+    if view.is_none() && app.machine.upscales {
+        (app.machine.upscales, *dirty) = (false, true);
+    }
+    let cut = view.is_some_and(|v| v.cut) && l.upscaling;
+    let s = &mut app.sessions[si];
+    if cut != s.upscale_cut {
+        s.upscale_cut = cut;
+        *dirty = true;
+    }
+    let redraw = enlarge.turn() != before;
+    for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && (redraw || w.video.settled())) {
+        (w.present, *present) = (true, true);
+    }
+}
+
 /// Ce qui se règle à chaque tour pendant une session : pour la session active, souris des jeux ou du
 /// bureau, barre du bureau, curseur du système ; pour toutes, les écrans de l'appareil.
 fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, present: &mut bool) {
     let layout = app.layout;
     let Some(si) = app.sessions.iter().position(|s| s.id == l.id) else { return };
+    follow_upscale(app, si, l, wins, present, dirty);
     // La caméra de l'appareil : les réponses de l'ordinateur (voyant, refus, image clé) et la ligne des statistiques.
     if l.camera.is_some() {
         use kybernow_core::camera::{CameraEvent, event_notice, stats_line};
@@ -4813,6 +4858,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         hz: primary_mode.2,
         codec: codec_label,
         game_fullscreen: false,
+        upscaling: false,
         path: crate::app::PathKind::Direct,
         relay_error: None,
         mouse: mouse_mode(&h.settings.mouse),

@@ -12,6 +12,7 @@
 
 pub use kybernow_ui::pairing::PairEnd;
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tiny_skia::Pixmap;
@@ -20,6 +21,7 @@ use kybernow_rules::address::{ADMIN_PORT, admin_url, host_for_url, parse_address
 use kybernow_rules::fingerprint;
 use kybernow_rules::format::{format_code, recording_clock};
 use kybernow_rules::limits::{clamp_manual_mbps, manual_mbps, Device, MAX_GUESTS};
+use kybernow_rules::upscale::Cuts;
 
 use crate::i18n::{english, tr};
 use crate::journal::{JournalDone, JournalStep};
@@ -476,6 +478,8 @@ pub struct Machine {
     pub hw_av1: bool,
     /// HEVC 4:4:4 décodé par la carte (Intel récentes) ; sinon le processeur.
     pub hw_hevc444: bool,
+    /// Cet appareil sait agrandir l'image d'un ordinateur (`device::upscaler::capable`) ; jamais un Raspberry Pi.
+    pub upscales: bool,
     /// VA-API présent.
     pub vaapi: bool,
     /// PyroWave décodé par la carte graphique (Vulkan), d'après la sonde du lancement (docs/pyrowave-client-linux.md) :
@@ -560,6 +564,7 @@ impl Default for Machine {
             hw_hevc: true,
             hw_av1: false,
             hw_hevc444: false,
+            upscales: true,
             vaapi: true,
             pyrowave: false,
             display: (1280, 800),
@@ -1475,6 +1480,9 @@ pub struct SessionUi {
     pub phase: Phase,
     /// Menu de session (manette, tuiles).
     pub menu: bool,
+    /// L'agrandissement s'est coupé tout seul ; la personne vient de le rallumer (`device::follow_upscale`).
+    pub upscale_cut: bool,
+    pub upscale_again: bool,
     pub keys: bool,
     pub stats: Option<Stats>,
     pub show_stats: bool,
@@ -1756,6 +1764,8 @@ impl SessionUi {
             profile,
             phase: Phase::Preparing,
             menu: false,
+            upscale_cut: false,
+            upscale_again: false,
             keys: false,
             stats: None,
             show_stats: false,
@@ -2944,6 +2954,10 @@ impl Default for SettingsView {
 
 pub struct App {
     pub store: Store,
+    /// Les profils où cet appareil n'a pas suivi l'agrandissement, pour les sessions et les réglages ; gardés dans
+    /// `AppSettings::upscale_cuts` par [`App::keep_cuts`].
+    pub cuts: Arc<Cuts>,
+    cuts_changed: Arc<Mutex<Option<Vec<String>>>>,
     pub layout: Layout,
     pub screen: Screen,
     pub focus: Target,
@@ -3287,8 +3301,19 @@ impl App {
         h.settings.virtual_display && self.virtual_display_available(h)
     }
 
+    /// Les coupures ont changé : à enregistrer.
+    pub fn keep_cuts(&mut self) -> bool {
+        let Some(cuts) = self.cuts_changed.lock().unwrap_or_else(|e| e.into_inner()).take() else { return false };
+        self.store.app.upscale_cuts = cuts;
+        true
+    }
+
     pub fn new(store: Store, layout: Layout) -> Self {
+        let cuts_changed: Arc<Mutex<Option<Vec<String>>>> = Arc::default();
+        let to = cuts_changed.clone();
         Self {
+            cuts: Arc::new(Cuts::new(store.app.upscale_cuts.iter().cloned(), move |c| *to.lock().unwrap_or_else(|e| e.into_inner()) = Some(c))),
+            cuts_changed,
             store,
             layout,
             screen: if layout.console() { Screen::Launch } else { Screen::Home },

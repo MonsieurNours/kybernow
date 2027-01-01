@@ -62,6 +62,14 @@ La super-résolution de VideoToolbox a été écartée : sa version « à faible
 - Essai hors ligne, sans fenêtre : `kybernow --upscale-test --cost`. Dans la VM Windows 11 (ARM64, le 01/01/2027) : lettres et traits plus proches de l'original que l'image étirée aux trois tailles essayées, en place au pixel près, couleurs et bandes noires gardées. La carte virtuelle ne donne pas de temps utilisable.
 - **Pas essayé** : un vrai PC (coût, coupure), une vraie session, le HDR, plusieurs écrans.
 
+## Comment, sur Linux
+
+`apps/linux/src/device/upscaler.rs` et `src/native/upscale_gl.c` : FidelityFX Super Resolution 1.0 d'AMD (licence MIT, notice dans le fichier), en OpenGL ou OpenGL ES, dans le contexte du rendu de SDL. SDL pose l'image à sa taille, deux passes l'agrandissent (EASU) et la rendent plus nette, à la même échelle que sur Mac (RCAS), puis SDL copie le résultat à la place de l'image étirée.
+
+- L'image agrandie est gardée tant qu'une autre n'arrive pas : un menu qui s'anime sur un bureau immobile ne refait rien.
+- Rien n'est créé avant la première image agrandie ; éteint, ou quand l'image a la taille de l'écran, le tracé est celui d'avant.
+- Une carte qui ne sait pas dire combien de temps elle dessine n'agrandit pas : rien n'arrêterait un appareil qui ne suit pas. Le réglage ne se montre alors pas.
+
 ## Mesuré
 
 Mac M4 Max, le 29/12/2026, par `apps/macos/tests/upscale/run.sh nettete` et `cout`. La référence est la même image, dessinée directement à la taille de l'écran.
@@ -119,6 +127,7 @@ Après `Wait`, redessiner la dernière image au bout du délai : un bureau immob
 
 ## Pas encore là
 
-- Linux, Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
+- Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
+- Linux : pour un ordinateur seulement, et en SDR. Une image HDR a sa propre surface, que rien n'agrandit encore ; une partie sur une console est étirée. Sur un Raspberry Pi, jamais : sa puce graphique n'en a pas la force.
 - Windows : pour un ordinateur seulement. Une partie sur une console y est étirée, et le réglage ne s'y montre pas.
 - Apple TV : pour une console seulement. Pour un ordinateur, le réglage reste caché : le téléviseur agrandit déjà l'image lui-même, et il faudrait d'abord mesurer.

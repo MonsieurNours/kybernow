@@ -109,6 +109,11 @@ impl Row {
     pub fn icon(self, icon: &'static str) -> Row {
         Row { icon, ..self }
     }
+    /// Une aide à la place de celle du catalogue, quand il y en a une.
+    pub fn said(mut self, help: Option<&str>) -> Row {
+        self.help = help.map(Into::into).or(self.help);
+        self
+    }
     pub fn off(self, off: bool) -> Row {
         Row { off, ..self }
     }

@@ -201,7 +201,7 @@ impl View<'_> {
     fn upscale(&self) -> Html {
         let (p, on) = (self.picture(), self.at("agrandir") == 1);
         let (i, s) = (p.now, p.screen);
-        let small = !i.window && ((i.width * i.height) as f32) < (s.0 * s.1) as f32 * 0.97;
+        let small = !i.window && kybernow_rules::upscale::worth((i.width as u32, i.height as u32), (s.0 as u32, s.1 as u32));
         let said = if small { txv(if on { "settings.upscaling.etat" } else { "settings.upscaling.coupe" }, &[("a", &size_text(i.width, i.height)), ("b", &size_text(s.0, s.1))]) } else { tx(if i.window { "settings.upscaling.fen" } else { "settings.upscaling.rien" }).into() };
         let before = tx("settings.upscaling.avant").to_string();
         let after = if on { tx("settings.upscaling.apres").to_string() } else { before.clone() };

@@ -103,6 +103,18 @@ fn chaque_reglage_de_cet_appareil_est_garde() {
     assert!(st(&t).reliable);
     saved(&flip_it(&mut t, "adaptatif"));
     assert!(!st(&t).adaptive);
+    // L'agrandissement : la valeur du profil tant que l'on n'y touche pas, puis le choix.
+    assert!(st(&t).upscale.is_none() && st(&t).upscales(false, false) != (st(&t).profile == Profile::Jeu));
+    assert!(!st(&t).upscales(true, false), "sur batterie, éteint tant que l'on n'y touche pas");
+    // Une coupure retenue s'efface dès qu'on l'allume, sans session ; un choix allumé n'en tient pas compte.
+    let profile = st(&t).profile.id();
+    t.app.cuts.add(profile);
+    assert!(t.app.keep_cuts() && t.app.store.app.upscale_cuts == [profile] && !st(&t).upscales(false, true));
+    saved(&set(&mut t.app, "a", "agrandir", &Value::Number(1)));
+    assert!(st(&t).upscales(true, true) && !t.app.cuts.has(profile) && t.app.store.app.upscale_cuts.is_empty());
+    saved(&set(&mut t.app, "a", "agrandir", &Value::Number(0)));
+    saved(&set(&mut t.app, "a", "nettete", &Value::Number(70)));
+    assert_eq!((st(&t).upscale, st(&t).upscales(false, false), st(&t).sharpness), (Some(false), false, 70));
     saved(&pick(&mut t, "hz", 2));
     assert_eq!(st(&t).fps, 60);
     saved(&pick(&mut t, "sync", 1));

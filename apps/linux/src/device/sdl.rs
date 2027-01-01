@@ -36,6 +36,7 @@ pub const SDL_PIXELFORMAT_ARGB8888: u32 = 0x16362004;
 pub const SDL_PIXELFORMAT_NV12: u32 = 0x3231564E;
 pub const SDL_PIXELFORMAT_IYUV: u32 = 0x56555949;
 pub const SDL_TEXTUREACCESS_STREAMING: c_int = 1;
+pub const SDL_TEXTUREACCESS_TARGET: c_int = 2;
 pub const SDL_BLENDMODE_NONE: c_int = 0;
 pub const SDL_BLENDMODE_BLEND: c_int = 1;
 pub const AUDIO_F32SYS: u16 = 0x8120;
@@ -345,6 +346,10 @@ unsafe extern "C" {
     pub fn SDL_RenderCopy(r: *mut SDL_Renderer, t: *mut SDL_Texture, src: *const SDL_Rect, dst: *const SDL_Rect) -> c_int;
     pub fn SDL_RenderPresent(r: *mut SDL_Renderer);
     pub fn SDL_RenderFlush(r: *mut SDL_Renderer) -> c_int;
+    pub fn SDL_SetRenderTarget(r: *mut SDL_Renderer, t: *mut SDL_Texture) -> c_int;
+    pub fn SDL_RenderReadPixels(r: *mut SDL_Renderer, rect: *const SDL_Rect, format: u32, pixels: *mut c_void, pitch: c_int) -> c_int;
+    pub fn SDL_GL_BindTexture(t: *mut SDL_Texture, w: *mut f32, h: *mut f32) -> c_int;
+    pub fn SDL_GL_UnbindTexture(t: *mut SDL_Texture) -> c_int;
     pub fn SDL_GL_GetProcAddress(name: *const c_char) -> *const c_void;
     pub fn SDL_SetTextureColorMod(t: *mut SDL_Texture, r: u8, g: u8, b: u8) -> c_int;
     pub fn SDL_SetTextureAlphaMod(t: *mut SDL_Texture, alpha: u8) -> c_int;
