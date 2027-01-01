@@ -169,13 +169,13 @@ private struct TVJournalSheet: View {
                     KNText(tvs("endDates.minLeft", ["m": "\(minutes)"]), .custom(27, leading: 1.35, tracking: -0.04, mono: true), color: kn.muted, maxLines: 1)
                 }
             }
-        case .opened: TVSheet(align: .center) { KNIcon(.phone, side: 230 * KN.Size.iconScale, color: kn.textSecond, width: 1).overlay { KNIcon(.ok, side: 84 * KN.Size.iconScale, color: kn.ok, width: 2.4).offset(y: -7) } }
+        case .opened: TVSheet(align: .center) { KNIcon(.phone, side: 230 * KN.Size.iconScale, color: kn.textSecond, weight: 1).overlay { KNIcon(.ok, side: 84 * KN.Size.iconScale, color: kn.ok, weight: 2.4).offset(y: -7) } }
         case .expired: end(.horloge)
         case .unreachable: end(.nuage)
         case .oldRelay, .tooMany: end(.info)
         }
     }
-    private func end(_ i: KN.Icon) -> some View { TVSheet(align: .center) { KNIcon(i, side: 230 * KN.Size.iconScale, color: kn.warn, width: 1) } }
+    private func end(_ i: KN.Icon) -> some View { TVSheet(align: .center) { KNIcon(i, side: 230 * KN.Size.iconScale, color: kn.warn, weight: 1) } }
     private func list(_ title: String, _ items: [String], _ icon: KN.Icon, _ ink: Color) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             TVSheetTitle(title, size: 32).frame(minHeight: 67.84, alignment: .bottomLeading).padding(.bottom, 14)

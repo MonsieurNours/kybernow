@@ -154,7 +154,10 @@ extension ComputerDesk {
         case "manette": return pick(id, words(id, 3), padIndex, help: padsRefused) { i in if PadView.choices[i] != settings.padView.shown { edit { $0.padView = PadView.choices[i] } } }
         case "vibrations": return flip(id, own.rumble) { own.set(id, $0 ? 1 : 0) }
         case "padsouris": return pick(id, words(id, 3, tv: true), own.padSpeed) { own.set(id, $0) }
-        case "guide": return pick(id, words(id, 2, tv: true), own.guide) { own.set(id, $0) }
+        case "guide":
+            // « Système » n'est plus proposé ; qui l'avait choisi le garde.
+            let old = own.guide == 2 ? [TVSetting.Option(name: String(localized: "Système"))] : []
+            return pick(id, words(id, 2, tv: true) + old, own.guide) { own.set(id, $0) }
         case "ordre": return pick(id, words(id, 2, tv: true), own.order) { own.set(id, $0) }
         // Connexion
         case "directe": return shows(id) ? flip(id, direct, off: !directAllowed) { _ in } : nil
@@ -224,7 +227,9 @@ extension ComputerDesk {
         let s = settings, off = s.display == .physical, own = tvHelp("def")
         if Available.everything {
             let now = s.display == .custom ? 2 : s.limit4K ? 1 : 0
-            return pick("def", (0 ..< 3).map { .init(name: rg("value.def.\($0)"), help: $0 == 0 ? own : $0 == 1 ? LinkFormat.dims(3840, 2160) : LinkFormat.dims(2560, 1440) + ". " + TVWords.first(rg("customResolution.help"))) }, now) { i in
+            let custom = LinkFormat.dims(2560, 1440) + ". " + TVWords.first(rg("customResolution.help"))
+            let helps: [String] = [own, LinkFormat.dims(3840, 2160), custom]
+            return pick("def", helps.enumerated().map { i, h in TVSetting.Option(name: rg("value.def.\(i)"), help: h) }, now) { i in
                 edit { ($0.display, $0.limit4K) = (i == 2 ? .custom : .match, i == 1); if i == 2 { ($0.customWidth, $0.customHeight) = (2560, 1440) } }
             }
         }

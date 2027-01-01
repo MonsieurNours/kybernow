@@ -11,7 +11,7 @@ func tvs(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.sett
 
 /// Un réglage, tel que la télé le montre.
 struct TVSetting: Identifiable {
-    struct Option { var name: String, help = "", extra: String?, refused = false }
+    struct Option { var name: String, help = "", extra: String? = nil, refused = false }
     enum Kind {
         /// Une rubrique, une page : s'ouvre.
         case opens

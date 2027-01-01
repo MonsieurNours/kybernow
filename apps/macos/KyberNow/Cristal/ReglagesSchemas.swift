@@ -461,7 +461,7 @@ extension ComputerDesk {
         }
     }
 
-    private var today: String {
+    var today: String {
         let f = DateFormatter()
         f.locale = Locale(identifier: LanguageChoice.effective)
         (f.dateStyle, f.timeStyle, f.doesRelativeDateFormatting) = (.medium, .none, true)

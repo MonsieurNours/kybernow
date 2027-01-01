@@ -18,7 +18,6 @@ struct TVVitrineSettings: View {
             }
         }
         .environment(\.rgStill, true)
-        .environment(\.accessibilityReduceMotion, true)
     }
 
     private static var fr: Bool { LanguageChoice.effective == "fr" }
@@ -99,7 +98,7 @@ struct TVVitrineSettings: View {
             return (of[s] ?? []).map { id in
                 let name = Ecran.known("settings", "tv.setting.\(id).label") ?? rg("setting.\(id).label", ["version": "0.90"])
                 let help = TVWords.spoken(Ecran.known("settings", "tv.setting.\(id).help") ?? rg("setting.\(id).help", ["lemoi": tvs("thisTv2")]))
-                func pick(_ o: [String], _ now: Int) -> TVSetting { TVSetting(id: id, name: name, help: help, value: o[now], kind: .choice(o.map { .init(name: $0, help: help) }, now)) }
+                func pick(_ o: [String], _ now: Int) -> TVSetting { TVSetting(id: id, name: name, help: help, value: o[now], kind: .choice(o.map { .init(name: $0, help: help, extra: nil) }, now)) }
                 switch id {
                 case "icloud", "sons", "rappel": return TVSetting(id: id, name: name, help: help, value: rg("yes"), kind: .toggle(true))
                 case "langue": return pick(["Français", "English"], fr ? 0 : 1)

@@ -341,3 +341,6 @@ enum RgWords {
 extension ConnectionSettings {
     var pyroRate: Bool { codec == .pyrowave }
 }
+
+/// Où la vitrine photographie une page : à tant de points, ou une ligne à 90 points du haut.
+enum RgScroll: Equatable { case by(CGFloat), row(String) }

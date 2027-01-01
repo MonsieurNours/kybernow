@@ -29,7 +29,7 @@ import SwiftUI
 @MainActor extension TVOwn {
     init(_ p: Preferences) {
         self.init(matches: p.matchFrameRate, spatial: p.spatialAudio, late: p.latencyAlert, backMenu: p.menuBack, combo: p.menuCombo, rumble: p.rumble,
-                  padSpeed: Preferences.PadMouseSpeed.allCases.firstIndex(of: p.padMouseSpeed) ?? 1, guide: p.guideButton == .game ? 0 : 1, order: p.padOrderFixed ? 1 : 0) { id, v in
+                  padSpeed: Preferences.PadMouseSpeed.allCases.firstIndex(of: p.padMouseSpeed) ?? 1, guide: p.guideButton == .game ? 0 : p.guideButton == .longPress ? 1 : 2, order: p.padOrderFixed ? 1 : 0) { id, v in
             switch id {
             case "caler": p.matchFrameRate = v == 1
             case "spatial": p.spatialAudio = v == 1
@@ -38,7 +38,7 @@ import SwiftUI
             case "menucombo": p.menuCombo = v == 1
             case "vibrations": p.rumble = v == 1
             case "padsouris": p.padMouseSpeed = Preferences.PadMouseSpeed.allCases[v]
-            case "guide": p.guideButton = v == 0 ? .game : .hold
+            case "guide": p.guideButton = v == 0 ? .game : v == 1 ? .longPress : .system
             case "ordre": p.padOrderFixed = v == 1
             default: break
             }
