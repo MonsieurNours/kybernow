@@ -912,7 +912,6 @@ private struct RgLendPage: View {
     }
 }
 
-extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }
 
 /// La semaine des habitués : à quelles heures l'ordinateur leur est prêté.
 private struct RgFriends: View {

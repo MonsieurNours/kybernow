@@ -12,6 +12,10 @@ struct HomePhone: View {
     @ObservedObject var titles: TitleStore
     let layout: TouchLayout
     let stage: StageDirector
+    /// La hauteur de la page et de ses boutons ; ils quittent la page quand elle doit défiler.
+    @State private var tall: CGFloat = 0
+    @State private var buttons: CGFloat = 0
+    @State private var pinned = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -19,8 +23,12 @@ struct HomePhone: View {
         if let hero = board.hero.map(board.phone) {
             let zone = PhoneZone(hero: hero, shelf: board.shelf, loin: loin(hero), banner: hero.banner != nil || invite != nil)
             GeometryReader { geo in
+                let low = max(24 * u, layout.insets.bottom - 10 * u), foot = buttons + 2 * u + low
+                // La page ne tient pas : elle défile avec le profil, et ses boutons restent à l'écran, entiers.
+                let over = buttons > 1 && tall + (pinned ? foot : 0) > geo.size.height + 1
+                VStack(spacing: 11 * u) {
                 ScrollView(.vertical) {
-                    PhoneStack(viewport: geo.size.height, u: u, zone: zone, top: layout.origin.y + 48 * u, bottom: max(24 * u, layout.insets.bottom - 10 * u)) {
+                    PhoneStack(viewport: geo.size.height, u: u, zone: zone, top: layout.origin.y + 48 * u, bottom: low, pinned: pinned ? buttons : nil) {
                         PhoneTop(app: app, accounts: app.accounts).layoutValue(key: PhonePart.self, value: .top)
                         SwipeZone(board: board, app: app, zone: zone, stage: stage).layoutValue(key: PhonePart.self, value: .zone)
                         if board.items.count > 1 { Dots(count: board.items.count, index: board.index).layoutValue(key: PhonePart.self, value: .dots) }
@@ -29,17 +37,27 @@ struct HomePhone: View {
                         if let host = board.host, let shelf = board.shelf, !hero.isSilent {
                             PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).layoutValue(key: PhonePart.self, value: .titles)
                         }
-                        PhoneActions(hero: hero).layoutValue(key: PhonePart.self, value: .actions)
+                        if !pinned { actions(hero).layoutValue(key: PhonePart.self, value: .actions) } else if hero.profile != nil || hero.players.count > 1 {
+                            PhoneActions(hero: hero, buttons: false).layoutValue(key: PhonePart.self, value: .actions)
+                        }
                         PhoneBar(app: app).layoutValue(key: PhonePart.self, value: .bar)
                     }
                     .frame(width: layout.width)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
                     .frame(maxWidth: .infinity)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .scrollIndicators(.hidden)
                 .knPlainEdges()
+                .modifier(ScrollHint(on: pinned))
+                if pinned { actions(hero).frame(width: layout.width - 40 * u).padding(.bottom, max(12 * u, layout.insets.bottom)) }
+                }
+                .onChange(of: over) { _, on in pinned = on }
             }
         }
+    }
+
+    private func actions(_ hero: HomeHero) -> some View {
+        PhoneActions(hero: hero, choices: !pinned).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttons = $0 }
     }
 
     /// Sous l'état : le chemin de la connexion, ou ce que dit l'ordinateur éteint.
@@ -131,6 +149,8 @@ private struct PhoneStack: Layout {
     let zone: PhoneZone
     let top: CGFloat
     let bottom: CGFloat
+    /// La hauteur des boutons, posés sous la page qui défile ; nil : ils sont dedans.
+    let pinned: CGFloat?
 
     private struct Plan { var frames: [Int: CGRect] = [:]; var height: CGFloat = 0 }
 
@@ -140,7 +160,8 @@ private struct PhoneStack: Layout {
         func height(_ p: PhonePart, _ w: CGFloat) -> CGFloat { at[p].map { s[$0].sizeThatFits(ProposedViewSize(width: w, height: nil)).height } ?? 0 }
         let side = 20 * u, inner = width - 2 * side
         let text = height(.text, inner), banner = height(.banner, inner), titles = height(.titles, width)
-        let actions = height(.actions, inner), bar = height(.bar, width - 20 * u)
+        let choices = height(.actions, inner), part = pinned == nil || at[.actions] == nil ? 0 : choices + 11 * u
+        let actions = pinned.map { $0 + (part > 0 ? choices + 10 * u : 0) } ?? choices, bar = height(.bar, width - 20 * u)
 
         /// La page pour une zone de cette hauteur : le bas de ce qui suit le bloc.
         func body(_ z: CGFloat) -> (text: CGFloat, banner: CGFloat, titles: CGFloat, end: CGFloat) {
@@ -157,7 +178,7 @@ private struct PhoneStack: Layout {
         var z = zone.height * u
         let over = body(z).end + gap + foot - viewport
         if over > 0 { z = max(z - over, min(z, 118 * u)) }
-        let y = body(z), total = max(viewport, y.end + gap + foot)
+        let y = body(z), total = pinned == nil ? max(viewport, y.end + gap + foot) : y.end + gap + part + bar + 8 * u, end = pinned == nil ? bottom : 8 * u
 
         var p = Plan(height: total)
         func put(_ part: PhonePart, _ r: CGRect) { if let i = at[part] { p.frames[i] = r } }
@@ -167,8 +188,8 @@ private struct PhoneStack: Layout {
         put(.text, CGRect(x: side, y: y.text, width: inner, height: text))
         put(.banner, CGRect(x: side, y: y.banner, width: inner, height: banner))
         put(.titles, CGRect(x: 0, y: y.titles, width: width, height: titles))
-        put(.bar, CGRect(x: 10 * u, y: total - bottom - bar, width: width - 20 * u, height: bar))
-        put(.actions, CGRect(x: side, y: total - bottom - bar - 11 * u - actions, width: inner, height: actions))
+        put(.bar, CGRect(x: 10 * u, y: total - end - bar, width: width - 20 * u, height: bar))
+        put(.actions, CGRect(x: side, y: total - end - bar - 11 * u - choices, width: inner, height: choices))
         return p
     }
 
@@ -194,7 +215,7 @@ struct RoundButton: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        KNPressable(action: action, radius: 22 * u) { s in
+        KNPressable(action: action, radius: 22 * u, name: label) { s in
             KNIcon(icon, side: KNIcon.side(for: 17) * u, color: kn.textSecond)
                 .frame(width: 44 * u, height: 44 * u)
                 .background { Circle().fill(s.hover || s.pressed ? kn.relief : .clear) }
@@ -232,13 +253,13 @@ struct PhoneBar: View {
                 item(.plus, Ecran.link("tel.add"), Ecran.link("home.add")) { app.add() }
                 item(.code, Ecran.link("tel.join"), Ecran.link("home.join")) { app.join() }
                 item(.scan, Ecran.link("tel.scan"), Ecran.link("phone.home.scan")) { app.scan() }
-                if Available.extraDisplay { item(.ecranplus, Ecran.link("titles.useAsDisplay.court"), Ecran.link("titles.useAsDisplay.menu")) {} }
+                if !app.near.computers.isEmpty { item(.ecranplus, Ecran.link("titles.useAsDisplay.court"), Ecran.link("titles.useAsDisplay.menu")) { app.near.offering = true } }
             }
         }
     }
 
     private func item(_ icon: KN.Icon, _ short: String, _ full: String, _ run: @escaping () -> Void) -> some View {
-        KNPressable(action: run, radius: 9 * u) { s in
+        KNPressable(action: run, radius: 9 * u, name: full) { s in
             VStack(spacing: 3 * u) {
                 KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.textSecond)
                 KNText(short, .body(14, weight: 550), color: kn.textSecond, maxLines: 1)
@@ -324,7 +345,7 @@ private struct SwipeZone: View {
         let i = board.index + step
         if board.items.indices.contains(i) {
             let t = board.tileLook(board.items[i])
-            KNPressable(action: { go(step) }) { _ in
+            KNPressable(action: { go(step) }, name: "(voisin)") { _ in
                 CrystalBlockImage(shape: t.stele ? .stele : .block, tint: t.tint.block, alive: t.alive, side: 92 * u).opacity(0.62)
                     .frame(width: 92 * u)
             }
@@ -406,6 +427,7 @@ struct PhoneText: View {
         ViewThatFits(in: .horizontal) {
             line(system: true)
             line(system: false)
+            KNText(hero.state, .body(16, weight: 600), wrap: .balance, align: .center)
         }
         .accessibilityElement(children: .combine)
     }
@@ -543,21 +565,24 @@ private struct AccountBanner: View {
 
 struct PhoneActions: View {
     let hero: HomeHero
+    /// Le profil et les boutons se séparent quand la page défile.
+    var choices = true
+    var buttons = true
     @Environment(\.knUnit) private var u
 
     var body: some View {
         VStack(spacing: 10 * u) {
-            if let p = hero.profile { ProfileChooser(profile: p) }
-            if hero.players.count > 1 {
+            if choices, let p = hero.profile { ProfileChooser(profile: p) }
+            if choices, hero.players.count > 1 {
                 KNChoice(label: PSText.legacyAccount, options: hero.players.map { .init(id: $0.id, title: $0.name) }, selection: hero.players.first(where: \.chosen)?.id) { id in
                     hero.players.first { $0.id == id }?.choose()
                 }
             }
             // Côte à côte tant que chacun tient sur sa ligne.
-            ViewThatFits(in: .horizontal) {
+            if buttons { ViewThatFits(in: .horizontal) {
                 KNShareRow(spacing: 8 * u) { ForEach(hero.actions) { button($0) } }
                 VStack(spacing: 8 * u) { ForEach(hero.actions) { button($0) } }
-            }
+            } }
         }
     }
 
@@ -595,21 +620,29 @@ struct PhoneTitles: View {
             let all = titles.ordered(host.id)
             if all.isEmpty { empty } else {
                 VStack(spacing: 0) {
-                    head(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), enabled: true)
+                    head(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), enabled: !lent)
+                    if lent {
+                        KNText(Ecran.link("titles.prete"), .body(15), color: kn.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(EdgeInsets(top: 0, leading: 20 * u, bottom: 8 * u, trailing: 20 * u))
+                    }
                     row(Array(all.prefix(8)))
                 }
             }
         }
     }
 
+    private var lent: Bool { app.titlesLent(host.id) }
+
     private func headRow(_ name: String, all: Bool) -> some View {
         HStack(spacing: 0) {
-            KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: all ? 1 : 2).accessibilityAddTraits(.isHeader)
+            KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: all ? 1 : 2).fixedSize(horizontal: all, vertical: false).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8 * u)
             HStack(spacing: 4 * u) {
-                if all { KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1) }
+                if all { KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1).fixedSize() }
                 KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted)
             }
+            .opacity(lent ? 0 : 1)
         }
     }
 
@@ -624,11 +657,12 @@ struct PhoneTitles: View {
             .frame(height: 44 * u)
         }
         .disabled(!enabled)
-        .accessibilityLabel(Text(verbatim: "\(name), \(Ecran.link("titles.tout"))"))
+        .accessibilityLabel(Text(verbatim: lent ? name : "\(name), \(Ecran.link("titles.tout"))"))
+        .accessibilityRemoveTraits(lent ? .isButton : [])
     }
 
     private func row(_ all: [GameTitle]) -> some View {
-        let opens = titles.opens(host.id)
+        let opens = app.titlesOpen(host.id)
         return ScrollView(.horizontal) {
             HStack(spacing: 10 * u) {
                 ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && opens && titles.resumes(host.id), favorite: opens && titles.isFavorite(t, of: host.id), off: off) {

@@ -6,5 +6,5 @@ import SwiftUI
 enum TVNoShortcut { case defaultAction, cancelAction }
 
 extension View {
-    func keyboardShortcut(_: TVNoShortcut) -> some View { self }
+    func keyboardShortcut(_: TVNoShortcut?) -> some View { self }
 }

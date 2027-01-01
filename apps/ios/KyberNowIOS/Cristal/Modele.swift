@@ -65,7 +65,7 @@ extension AppModel {
     /// Une fenêtre est devant l'accueil : le clavier est à elle, rien n'agit derrière.
     var windowOpen: Bool {
         journeying || panel != nil || menu != nil || settingsPage != nil || removing != nil || signingOut != nil || mobileDataAsk != nil || calibrating
-            || lending != nil || borrowPassword != nil || journey.lent != nil || consoles.pair != nil || consoles.accounts != nil
+            || lending != nil || borrowPassword != nil || journey.lent != nil || journey.lentAccount || journey.invite != nil || consoles.pair != nil || consoles.accounts != nil
             || welcome.away != nil || store.stationConfirm?.home == true || store.stationNotice != nil
     }
 
@@ -181,6 +181,12 @@ extension AppModel {
         }
         titles.start(store.hosts.map(\.id), directory: TitleStore.directory)
     }
+
+    /// Prêté : ses titres restent, ternis, avec leur raison, sans « Tout voir ».
+    func titlesLent(_ id: UUID) -> Bool { store.lends[id]?.isLent == true }
+
+    /// Les titres de cet ordinateur se touchent ; sinon, ils se voient.
+    func titlesOpen(_ id: UUID) -> Bool { HomeRules.touchesTitles(allowed: titles.opens(id), lent: titlesLent(id)) }
 
     /// Un titre choisi : la session s'ouvre et il se lance. Ordinateur éteint :
     /// réveillé d'abord, le titre gardé jusqu'à sa réponse.

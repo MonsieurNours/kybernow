@@ -171,6 +171,13 @@ final class SurfacePainter {
     /// Les dessins animés se repeignent deux fois par demande, et une dernière avant de s'arrêter.
     private var live = 0
     private var closing = false
+    /// Le dernier changement vu. Un Mac chargé espace les images d'un fondu : deux relevés pareils ne
+    /// prouvent pas qu'il est fini, un quart de seconde de calme oui.
+    private var stirred = 0.0
+    private static let calm = 0.25
+    /// Un dernier regard, une demi-seconde après l'arrêt, s'il n'a pas déjà eu lieu.
+    private var lastLook = 0
+    private var looked = false
     private var events: Any?
     /// Ce qui est demandé en ce moment, et où va le résultat.
     var wanted: () -> [Wanted] = { [] }
@@ -218,6 +225,12 @@ final class SurfacePainter {
         same = 0
         live = 2
         closing = false
+        lastLook += 1
+        looked = false
+        start()
+    }
+
+    private func start() {
         guard clock == nil else { return }
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { _ = self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
@@ -228,6 +241,18 @@ final class SurfacePainter {
                 MainActor.assumeIsolated { if let self, self.concerns(e) { self.poke() } }
                 return e
             }
+        }
+    }
+
+    private func lookAgain() {
+        let mine = lastLook
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.lastLook == mine, self.clock == nil, self.showing else { return }
+            self.looked = true
+            // Rien de neuf : deux relevés et c'est fini, sans se redemander. Sinon, on suit jusqu'au calme.
+            self.same = 1
+            self.closing = true
+            self.start()
         }
     }
 
@@ -323,15 +348,17 @@ final class SurfacePainter {
         // Une surface qui part ne se repeint plus : seule la fin de son geste reste à attendre.
         let leaving = surfaces.values.contains { !$0.shown }
         same = moved || busy || fresh ? 0 : same + 1
-        if !leaving, same >= 2, !busy, !closing, !surfaces.isEmpty {
+        if same == 0 { (stirred, closing, looked) = (CACurrentMediaTime(), false, false) }
+        let calm = same >= 2 && CACurrentMediaTime() - stirred > Self.calm
+        if !leaving, calm, !busy, !closing, !surfaces.isEmpty {
             // Un dernier regard aux dessins animés : leur image a pu arriver après coup.
             closing = true
             live = 1
             same = 1
-        } else if !leaving, same >= 2 || now > until, !busy {
+        } else if !leaving, !busy, closing || surfaces.isEmpty && (calm || now > until) {
             clock?.invalidate()
             clock = nil
-            if surfaces.isEmpty { clear() }
+            if surfaces.isEmpty { clear() } else if !looked { lookAgain() }
         }
         return changed
     }

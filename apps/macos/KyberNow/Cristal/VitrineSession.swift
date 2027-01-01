@@ -339,7 +339,7 @@ enum VitrineSessions {
         ComputerFacts(name: d.name("main"), displays: [.init(id: 1, name: t("displays.display", ["n": "1"]), size: "2560 × 1440"), .init(id: 2, name: t("displays.display", ["n": "2"]), size: "1920 × 1080")], shown: 1,
                       others: [.init(id: UUID(), name: d.name("studio"), state: t("displays.online"), tint: .spectre, alive: true, action: t("displays.open")),
                                .init(id: UUID(), name: d.name("montage"), state: t("displays.online"), tint: .glacier, alive: true, action: t("displays.open")),
-                               .init(id: UUID(), name: d.name("attic"), state: t("displays.offline"), tint: .spectre, alive: false, action: t("displays.wake"))])
+                               .init(id: UUID(), name: d.name("attic"), state: t("displays.offline"), tint: .spectre, alive: false, action: t("displays.wake"))], canAdd: true)
     }
 
     /// Les mesures des maquettes : le même hasard (`al`), tiré dans le même ordre.
@@ -353,8 +353,8 @@ enum VitrineSessions {
 
     /// `again` : les maquettes retirent leurs mesures quand l'état change.
     /// `rate`, `network` : les débits et le réseau des maquettes au doigt.
-    static func figures(_ net: Net = .usual, again: Bool = false, target: String? = nil, rate top: Double = 55, network: Double = 1.2, size: String = "2560 × 1440") -> FigureFacts {
-        let usual = [0.9, 2.4, 0.5, network, 1.5, 2.3]
+    static func figures(_ net: Net = .usual, again: Bool = false, target: String? = nil, rate top: Double = 55, network: Double = 1.2, size: String = "2560 × 1440", display: Double = 2.3, hz: Double = 120) -> FigureFacts {
+        let usual = [0.9, 2.4, 0.5, network, 1.5, display]
         let base = net == .weak ? [0.9, 2.4, 0.5, 21, 1.5, 2.3] : net == .relay ? [0.9, 2.4, 0.5, 9.5, 1.5, 2.3] : net == .pyrowave ? [0.9, 0.8, 0.5, 1.2, 0.9, 2.3] : usual
         let goal: Double = net == .weak ? 24 : net == .pyrowave ? 732 : top
         var dice = Dice()
@@ -371,13 +371,13 @@ enum VitrineSessions {
         let n = { (v: Double) in FiguresPanel.number(v) }
         let places: [FigureFacts.Place] = [.computer, .computer, .computer, .network, .here, .here]
         let trip = net == .weak ? "38\(Ecran.comma)0" : net == .relay ? "17\(Ecran.comma)2" : "2\(Ecran.comma)1", weak = net == .weak
-        return FigureFacts(latency: latency[30], frame: 1000 / 120,
+        return FigureFacts(latency: latency[30], frame: 1000 / hz,
                            steps: ["capture", "encoding", "sending", "network", "decoding", "display"].enumerated().map { .init(place: places[$0], name: t("step.\($1)"), ms: now[$0]) },
-                           curves: [.init(name: t("statistics.latency"), values: latency, guide: 1000 / 120, guideName: t("statistics.n1Frame")) { t("common.ms", ["n": n($0)]) },
+                           curves: [.init(name: t("statistics.latency"), values: latency, guide: 1000 / hz, guideName: t("statistics.n1Frame")) { t("common.ms", ["n": n($0)]) },
                                     .init(name: t("statistics.bitrate"), values: rate, guide: goal, guideName: t("statistics.targetBitrate")) { t("common.mbitS", ["n": "\(Int($0.rounded()))"]) }],
                            rows: [(t("statistics.targetBitrate"), target ?? t("statistics.mbitSAuto", ["n": "\(Int(top))"])), (t("statistics.connection"), t(net == .relay ? "common.viaTheRelay" : "common.direct")),
                                   (t("statistics.network"), t("statistics.roundTripMs", ["n": trip])),
-                                  (t("group.picture"), [size, t("common.fps", ["n": "120"]), net == .pyrowave ? "PyroWave" : "HEVC", "HDR"].joined(separator: " · ")),
+                                  (t("group.picture"), [size, t("common.fps", ["n": "\(Int(hz))"]), net == .pyrowave ? "PyroWave" : "HEVC", "HDR"].joined(separator: " · ")),
                                   (t("group.sound"), french ? "tampon 20 ms · sortie 12 ms" : "buffer 20 ms · output 12 ms"),
                                   (t("statistics.lostFrames"), weak ? "14" : "0"), (t("statistics.lostPackets"), weak ? "312" : "0"), (t("statistics.keyframes"), weak ? "3" : "0")], pinned: false)
     }

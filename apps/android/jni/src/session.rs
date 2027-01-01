@@ -365,8 +365,27 @@ impl Platform for AndroidPlatform {
         });
     }
 
+    /// La connexion directe hors de chez soi (docs/connexion-directe.md) :
+    /// `SessionListener.onDirect(state, text)` (`state` : code de `DirectState` ;
+    /// `text` : la phrase sous l'interrupteur, `{n}` pour le nom de l'ordinateur).
+    fn on_direct(&self, state: kybernow_core::direct::DirectState) {
+        let text = state.text(kybernow_core::i18n::current(), "{n}");
+        self.0.listener.with(|env, obj| {
+            let s = env.new_string(&text)?;
+            env.call_method(obj, "onDirect", "(ILjava/lang/String;)V", &[JValue::Int(state.code()), JValue::Object(&s)]).map(|_| ())
+        });
+    }
+
+    /// L'avis bref du changement de chemin : `SessionListener.onDirectNotice(text)`.
+    fn on_direct_notice(&self, text: &str) {
+        self.0.listener.with(|env, obj| {
+            let s = env.new_string(text)?;
+            env.call_method(obj, "onDirectNotice", "(Ljava/lang/String;)V", &[JValue::Object(&s)]).map(|_| ())
+        });
+    }
+
     /// Par où passe la session : `SessionListener.onRoute(json)` (`transport`
-    /// `direct`, `relay`, `relay_tcp`, `relay`, `rtt_client`, `rtt_station` en ms).
+    /// `direct`, `relay`, `relay_tcp`, `direct_away`, `relay`, `rtt_client`, `rtt_station` en ms).
     fn on_route(&self, route: &kybernow_core::relay::RouteInfo) {
         let json = serde_json::to_string(route).unwrap_or_default();
         self.0.listener.with(|env, obj| {

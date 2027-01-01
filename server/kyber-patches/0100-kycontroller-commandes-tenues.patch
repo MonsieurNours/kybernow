@@ -1,0 +1,277 @@
+diff --git a/kycontroller/src/auth/jwt.rs b/kycontroller/src/auth/jwt.rs
+index 374e477..79e56a9 100644
+--- a/kycontroller/src/auth/jwt.rs
++++ b/kycontroller/src/auth/jwt.rs
+@@ -152,6 +152,11 @@ struct Claims {
+     /// borrowing the computer, a share guest the host lets speak). Absent: no.
+     #[serde(default)]
+     kn_mic: bool,
++
++    /// KyberNow: the device is one more display of the computer: its pointer
++    /// and its keyboard stay in it (kynputservice). Absent: no.
++    #[serde(default)]
++    kn_held: bool,
+ }
+ 
+ pub struct Jwt {
+@@ -217,6 +222,7 @@ impl Backend for Jwt {
+                 qrev: jwt.claims.kn_qrev.unwrap_or(0),
+                 hdr: jwt.claims.kn_hdr,
+                 mic: jwt.claims.kn_mic,
++                held: jwt.claims.kn_held,
+             }),
+             (Some(_), None) => {
+                 return Err(Error::MissingField {
+@@ -359,6 +365,7 @@ mod tests {
+                 qrev: 0,
+                 hdr: false,
+                 mic: false,
++                held: false,
+             })
+         );
+         assert!(!session.admin);
+diff --git a/kycontroller/src/auth/mod.rs b/kycontroller/src/auth/mod.rs
+index f11029a..66e5ffa 100644
+--- a/kycontroller/src/auth/mod.rs
++++ b/kycontroller/src/auth/mod.rs
+@@ -190,6 +190,9 @@ pub struct GuestShare {
+     pub hdr: bool,
+     /// KyberNow (micro): it may send its microphone (`kn_mic`).
+     pub mic: bool,
++    /// KyberNow: its device is one more display of the computer: what it
++    /// sends stays in that display (`kn_held`).
++    pub held: bool,
+ }
+ 
+ /// Configuration for authentication backends loaded from TOML.
+diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
+index 336b0e5..77480e7 100644
+--- a/kycontroller/src/kybernow.rs
++++ b/kycontroller/src/kybernow.rs
+@@ -182,12 +182,16 @@ pub(crate) fn role_rights(role: ShareRole) -> InputRights {
+         gamepads: matches!(role, ShareRole::Player | ShareRole::PlayerKbm),
+         clipboard: false,
+         system_keys: false,
++        held: false,
+     }
+ }
+ 
+ /// `None` for the host (everything).
+ pub(crate) fn input_rights(share: Option<&GuestShare>) -> Option<InputRights> {
+-    share.map(|share| role_rights(share.role))
++    share.map(|share| InputRights {
++        held: share.held,
++        ..role_rights(share.role)
++    })
+ }
+ 
+ /// Whether a session sees this display: a guest only sees its own.
+@@ -207,6 +211,16 @@ pub(crate) fn input_displays(
+     list
+ }
+ 
++/// What a session's input server is told. On Linux the absolute pointer spans
++/// the whole desktop: a guest's server needs the places of every display, and
++/// still refuses positions on any but its own (`own`).
++pub(crate) fn input_config(share: Option<&GuestShare>, list: Vec<kynputservice_types::Display>) -> kynputservice_types::HostConfig {
++    match share {
++        Some(share) if cfg!(target_os = "linux") => kynputservice_types::HostConfig { display_list: list, own: Some(vec![share.display]) },
++        _ => kynputservice_types::HostConfig { display_list: input_displays(share, list), own: None },
++    }
++}
++
+ /// The display imposed on a guest session; `None` for the host (or a
+ /// session that is gone).
+ pub(crate) fn guest_display(ctrl: &Controller, uid: &Uuid) -> Option<u32> {
+@@ -215,6 +229,16 @@ pub(crate) fn guest_display(ctrl: &Controller, uid: &Uuid) -> Option<u32> {
+         .flatten()
+ }
+ 
++/// Whether a session may have the computer's sound: a device that is one more
++/// display (`kn_held`) never does, whatever its app asks.
++pub(crate) fn hears(ctrl: &Controller, uid: &Uuid) -> bool {
++    ctrl.with_session(uid, |s| Ok(sound(s.share.as_ref()))).unwrap_or(false)
++}
++
++fn sound(share: Option<&GuestShare>) -> bool {
++    share.is_none_or(|share| !share.held)
++}
++
+ pub(crate) fn is_guest(ctrl: &Controller, uid: &Uuid) -> bool {
+     guest_display(ctrl, uid).is_some()
+ }
+@@ -1714,6 +1738,7 @@ mod tests {
+             qrev: 0,
+             hdr: false,
+             mic: false,
++            held: false,
+         })
+     }
+ 
+@@ -1743,6 +1768,7 @@ mod tests {
+                 gamepads: true,
+                 clipboard: false,
+                 system_keys: false,
++                held: false,
+             }
+         );
+         assert_eq!(
+@@ -1752,6 +1778,7 @@ mod tests {
+                 gamepads: false,
+                 clipboard: false,
+                 system_keys: false,
++                held: false,
+             }
+         );
+         assert_eq!(
+@@ -1761,6 +1788,7 @@ mod tests {
+                 gamepads: true,
+                 clipboard: false,
+                 system_keys: false,
++                held: false,
+             }
+         );
+         assert_eq!(input_rights(None), None);
+@@ -1774,6 +1802,25 @@ mod tests {
+         assert!(shows(None, 8));
+     }
+ 
++    #[test]
++    fn a_guest_input_server_knows_what_it_may_act_on() {
++        let display = |id| kynputservice_types::Display { id, height: 1, width: 1, x: 0, y: 0 };
++        let ids = |l: Vec<kynputservice_types::Display>| l.iter().map(|d| d.id).collect::<Vec<_>>();
++        let share = guest(ShareRole::Kbm, 0);
++        let config = input_config(share.as_ref(), vec![display(1), display(7)]);
++        assert_eq!(ids(config.own_displays()), [7]);
++        assert_eq!(ids(config.display_list), if cfg!(target_os = "linux") { vec![1, 7] } else { vec![7] });
++        assert_eq!(ids(input_config(None, vec![display(1), display(7)]).own_displays()), [1, 7]);
++    }
++
++    #[test]
++    fn one_more_display_has_no_sound() {
++        let mut share = guest(ShareRole::Kbm, 0);
++        assert!(sound(None) && sound(share.as_ref()));
++        share.as_mut().unwrap().held = true;
++        assert!(!sound(share.as_ref()));
++    }
++
+     #[test]
+     fn only_a_newer_revision_changes_the_role() {
+         let mut s = session("kn-guest-1", guest(ShareRole::Player, 3));
+diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
+index f10bcab..e885288 100644
+--- a/kycontroller/src/kymux_controller/mod.rs
++++ b/kycontroller/src/kymux_controller/mod.rs
+@@ -1134,17 +1134,17 @@ async fn start_session(
+     let display_list = ctrl.displays.lock().unwrap().convert();
+     // KyberNow: a share guest's input rights, from its role, and only its
+     // display.
+-    let (rights, display_list) = ctrl.with_session(&session_id, |s| {
++    let (rights, host_config) = ctrl.with_session(&session_id, |s| {
+         Ok((
+             crate::kybernow::input_rights(s.share.as_ref()),
+-            crate::kybernow::input_displays(s.share.as_ref(), display_list),
++            crate::kybernow::input_config(s.share.as_ref(), display_list),
+         ))
+     })?;
+     let mut input = start_input(
+         ctrl,
+         &request,
+         transport,
+-        kynputservice_types::HostConfig { display_list },
++        host_config,
+         rights,
+     )
+     .await?;
+diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/kymux_controller/requests.rs
+index 65d32b2..37ae383 100644
+--- a/kycontroller/src/kymux_controller/requests.rs
++++ b/kycontroller/src/kymux_controller/requests.rs
+@@ -96,7 +96,7 @@ pub(crate) async fn start_session(
+     let uplink = crate::uplink::requested(&request);
+     // KyberNow (0093): `text_field`, for an app without a keyboard.
+     let text_field = crate::text_field::requested(&request);
+-    let request: StartRequest = match serde_json::from_value(request.into_inner()) {
++    let mut request: StartRequest = match serde_json::from_value(request.into_inner()) {
+         Ok(request) => request,
+         Err(err) => {
+             warn!("Invalid start request: {err}");
+@@ -138,6 +138,12 @@ pub(crate) async fn start_session(
+         return HttpResponse::Forbidden().finish();
+     }
+ 
++    // KyberNow: one more display (`kn_held`) never has the computer's sound.
++    if request.audio.is_some() && !crate::kybernow::hears(&ctrl, &session_id) {
++        warn!("Sound refused to a device that is one more display");
++        request.audio = None;
++    }
++
+     // KyberNow: the displays a host starts, for its guests (patch 0020).
+     let host_displays: Vec<u32> = if crate::kybernow::is_guest(&ctrl, &session_id) {
+         Vec::new()
+diff --git a/kycontroller/src/rtp/mod.rs b/kycontroller/src/rtp/mod.rs
+index ddc068b..6ea06e2 100644
+--- a/kycontroller/src/rtp/mod.rs
++++ b/kycontroller/src/rtp/mod.rs
+@@ -93,6 +93,7 @@ pub async fn start(
+     if let Some(inputs_request) = request.inputs {
+         let host_config = kynputservice_types::HostConfig {
+             display_list: displays,
++            own: None,
+         };
+ 
+         let service_config = kynputservice_types::ServiceConfig {
+diff --git a/kycontroller/src/statemachine.rs b/kycontroller/src/statemachine.rs
+index 575928b..6f10053 100644
+--- a/kycontroller/src/statemachine.rs
++++ b/kycontroller/src/statemachine.rs
+@@ -163,6 +163,7 @@ impl StateMachine {
+                     // Update inputservice(s)
+                     let host_config = kynputservice_types::HostConfig {
+                         display_list: displays.convert(),
++                        own: None,
+                     };
+ 
+                     match session_id {
+@@ -177,12 +178,10 @@ impl StateMachine {
+                                 .map(|session| {
+                                     let services = session.services.clone();
+                                     // KyberNow: a share guest knows only its display.
+-                                    let host_config = kynputservice_types::HostConfig {
+-                                        display_list: crate::kybernow::input_displays(
+-                                            session.share.as_ref(),
+-                                            host_config.display_list.clone(),
+-                                        ),
+-                                    };
++                                    let host_config = crate::kybernow::input_config(
++                                        session.share.as_ref(),
++                                        host_config.display_list.clone(),
++                                    );
+ 
+                                     async move {
+                                         let mut services = services.lock().await;
+@@ -203,16 +202,14 @@ impl StateMachine {
+                         // Session-specific event: update only that session's inputservice
+                         Some(sid) => {
+                             // KyberNow: a share guest knows only its display.
+-                            let host_config = kynputservice_types::HostConfig {
+-                                display_list: ctrl
+-                                    .with_session(&sid, |s| {
+-                                        Ok(crate::kybernow::input_displays(
+-                                            s.share.as_ref(),
+-                                            host_config.display_list.clone(),
+-                                        ))
+-                                    })
+-                                    .unwrap_or(host_config.display_list),
+-                            };
++                            let host_config = ctrl
++                                .with_session(&sid, |s| {
++                                    Ok(crate::kybernow::input_config(
++                                        s.share.as_ref(),
++                                        host_config.display_list.clone(),
++                                    ))
++                                })
++                                .unwrap_or(host_config);
+                             if let Ok(services) = ctrl.session_services(&sid) {
+                                 let mut services = services.lock().await;
+                                 if let Some(input) = &mut services.input

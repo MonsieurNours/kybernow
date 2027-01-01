@@ -2,7 +2,7 @@
 //! par-dessus : menus, « Tout voir », la recherche, une demande reçue.
 
 use super::dispo::{Fonction, has};
-use super::{window_bar, Place, Tint, bt, btv, choix, named, petit, picto, repere, voyant, when};
+use super::{window_bar, Place, Tint, bt, choix, named, petit, picto, repere, voyant, when};
 use crate::cristal::Html;
 use crate::html;
 use crate::i18n::core_text;
@@ -133,6 +133,8 @@ pub struct Home {
     pub role: Role,
     /// Les titres se regardent seulement, et la phrase qui le dit.
     pub looks: Option<String>,
+    /// Prêté : la rangée reste, ternie, sans « Tout voir ».
+    pub lent: bool,
     /// Jeu, Bureau, Max, Auto ; `None` : personnalisé.
     pub profile: Option<usize>,
     pub shelf: Shelf,
@@ -306,10 +308,10 @@ fn desk_titles(h: &Home) -> Option<Html> {
             }).collect();
             html!(
                 "<section class=\"l-ti {}\"><div class=\"l-tt\"><h2>{}</h2><p class=\"d2\">{}</p>{}</div><div class=\"l-tr {}\">{}{}</div></section>",
-                if off { "off" } else { "" },
+                if off || h.lent { "off" } else { "" },
                 name,
                 say,
-                when(h.role == Role::Host && h.looks.is_none(), || html!("<button class=\"bt nu pt\" data-a=\"tout\"><span>{}</span>{}</button>", tx("link.titles.tout"), when(!h.plain, || picto("suite")))),
+                when(h.role == Role::Host && !h.lent, || html!("<button class=\"bt nu pt\" data-a=\"tout\"><span>{}</span>{}</button>", tx("link.titles.tout"), when(!h.plain, || picto("suite")))),
                 if resume.is_some() { "" } else { "sans-rep" },
                 first,
                 rest
@@ -355,8 +357,8 @@ pub fn desk(h: &Home) -> Html {
     let profile = when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || {
         html!("<div class=\"l-prof\">{}<p class=\"d2\">{}</p></div>", choix(tx("link.home.profileLabel"), &names, h.profile, "profil", "haut"), profile_text(h.profile))
     });
-    let shown = h.others.iter().take(2).map(|(i, x)| {
-        html!("<button data-a=\"pc\" data-v=\"{}\">{}<span><b>{}</b><small>{}{}</small></span></button>", i, thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state))
+    let shown = h.others.iter().take(2).map(|(_, x)| {
+        html!("<button data-a=\"pc\" data-v=\"{}\">{}<span><b>{}</b><small>{}{}</small></span></button>", x.id, thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state))
     }).collect::<Vec<_>>();
     let lists: Vec<&str> = h.lists.iter().map(String::as_str).collect();
     html!(
@@ -419,14 +421,14 @@ fn tv_titles(h: &Home) -> Option<Html> {
             let rest: Vec<Html> = titles.iter().take(8).map(|t| tile(&Title { favourite: t.favourite && h.looks.is_none(), ..t.clone() }, "tt", None, f)).collect();
             html!(
                 "<section class=\"t-ti {}\"><h2>{}<span class=\"t-leg\" role=\"status\">{}</span></h2><div class=\"t-tr\"><div class=\"t-gl\" style=\"translate:-{}px 0px{}\">{}{}{}</div></div></section>",
-                if off { "off" } else { "" },
+                if off || h.lent { "off" } else { "" },
                 heading(h),
                 say,
                 h.shift,
                 if h.dragged { ";transition:none" } else { "" },
                 first,
                 rest,
-                when(h.role == Role::Host && !h.plain && h.looks.is_none(), || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
+                when(h.role == Role::Host && !h.plain && !h.lent, || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
             )
         }
     })
@@ -476,10 +478,10 @@ pub fn tv(h: &Home, hints: Html) -> Html {
     };
     let (main, second) = if h.commands.is_empty() { (main, second) } else {
         // Le bouton principal porte toujours le même nom : c'est là que le foyer revient.
-        (html!("{}", h.commands.iter().map(|c| item(if c.main { "connect" } else { c.act }, html!("{}{}", when(!c.icon.is_empty(), || picto(c.icon)), c.label), if c.main { "pr" } else { "" }, f)).collect::<Vec<_>>()), Html::default())
+        (html!("{}", h.commands.iter().map(|c| item(if c.main { "connect" } else { c.act }, html!("{}{}", when(!c.icon.is_empty(), || picto(c.icon)), c.label), match (c.main, c.off) { (_, true) => "eteint", (true, _) => "pr", _ => "" }, f)).collect::<Vec<_>>()), Html::default())
     };
     let profiles: Vec<Html> = (0..4).map(|i| item_text(&format!("p{i}"), profile_name(Some(i)), if h.profile == Some(i) { "pf actif" } else { "pf" }, f)).collect();
-    let others: Vec<Html> = h.others.iter().map(|(i, x)| item(&format!("pc{i}"), html!("{}<b>{}</b><span>{}{}</span>", thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state)), "pc", f)).collect();
+    let others: Vec<Html> = h.others.iter().map(|(_, x)| item(&format!("pc:{}", x.id), html!("{}<b>{}</b><span>{}{}</span>", thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state)), "pc", f)).collect();
     let slid = when(h.aside > 0.0 || h.dragged, || Html(format!(" style=\"translate:-{}px 0px{}\"", h.aside, if h.dragged { "" } else { ";transition:translate .32s var(--sortie)" })));
     let console = h.console.as_ref().map(|(name, state, pic)| item("ps5", html!("<span class=\"vg\">{}</span><b>{}</b><span>{}{}</span>", pic.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), name, voyant("veille"), state), "pc", f));
     html!(
@@ -574,6 +576,8 @@ pub fn add_menu() -> Layer {
 /// « Tout voir » : la recherche, les origines, la grille.
 #[derive(Clone, Debug, Default)]
 pub struct All {
+    /// Les titres se regardent seulement : pas d'étoile.
+    pub looks: bool,
     pub computer: String,
     pub only_apps: bool,
     pub query: String,
@@ -597,7 +601,7 @@ pub fn all_desk(a: &All) -> Layer {
     let grid = if a.titles.is_empty() {
         html!("<div class=\"tv-rien\"><b>{}</b>{}</div>", txv("link.titles.aucun", &[("q", a.query.trim())]), bt(tx("link.titles.effacer"), "efface", "", ""))
     } else {
-        let l: Vec<Html> = a.titles.iter().map(|t| html!("<div class=\"tu\"><button class=\"ti\" data-a=\"titre\" data-v=\"{}\">{}<span class=\"ti-l\"><b>{}</b><small>{}</small></span></button>{}</div>", t.id, cover(t), t.name, t.source, star(t))).collect();
+        let l: Vec<Html> = a.titles.iter().map(|t| html!("<div class=\"tu\"><button class=\"ti\" data-a=\"titre\" data-v=\"{}\">{}<span class=\"ti-l\"><b>{}</b><small>{}</small></span></button>{}</div>", t.id, cover(t), t.name, t.source, when(!a.looks, || star(t)))).collect();
         html!("{}", l)
     };
     Layer {
@@ -826,11 +830,6 @@ pub fn connecting(name: &str, title: Option<&str>, s: &Steps, names: &[(&str, &s
     } else {
         html!("<div class=\"t-ui {}\"><div class=\"t-col etapes\"><h1>{}</h1>{}{}<button class=\"t-ann\" data-a=\"annuler\"><kbd>{}</kbd>{}</button></div></div>", wide, head, sub, steps(s, names), picto("retour"), tx("link.connection.cancel"))
     }
-}
-
-/// La session est finie (au bureau ; la télé revient d'elle-même à l'accueil).
-pub fn ended(wide: bool) -> Html {
-    html!("<div class=\"l-ui {}\" data-mode=\"fin\">{}<div class=\"l-col fin neuf\"><h1>{}</h1><p class=\"d2\">{}</p><div class=\"l-act\">{}{}</div></div></div>", if wide { "sans-ti" } else { "" }, window_bar(), tx("link.end.title"), tx("link.end.text"), btv(tx("link.end.again"), "connecter", "", "pr gr", ""), bt(tx("link.end.home"), "accueil", "gr", ""))
 }
 
 #[cfg(test)]

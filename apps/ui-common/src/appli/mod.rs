@@ -112,6 +112,10 @@ pub struct Machine {
 }
 
 impl Machine {
+    /// Ses titres se regardent sans s'ouvrir, et pourquoi : montrés à un invité, ou l'ordinateur est prêté.
+    pub(super) fn locked(&self) -> Option<String> {
+        self.looks.clone().or_else(|| matches!(self.state, State::Lent(_)).then(|| tx("link.titles.prete").to_string()))
+    }
     fn off(&self, w: Wake) -> bool {
         self.state.dark() || w != Wake::None
     }
@@ -196,7 +200,6 @@ pub enum Mode {
     Home,
     Connecting,
     Session,
-    Ended,
     /// Cet appareil est un écran de l'ordinateur.
     Display,
     /// Un parcours : ajout, échec, fin d'un partage, compte.
@@ -247,6 +250,8 @@ pub enum Event {
 }
 
 /// Assez de titres pour remplir l'écran, et pas plus d'une image à la fois.
+/// Un titre demandé sur un ordinateur éteint s'ouvre au réveil, pas plus tard que cela.
+const PLANNED: f64 = 120_000.0;
 const PIECE: usize = 60;
 
 /// Un glissement en cours sur l'accueil d'une télé ou d'une console.
@@ -439,6 +444,13 @@ pub struct Ui {
     last: Vec<usize>,
     wake: Wake,
     planned: Option<String>,
+    planned_at: f64,
+    suspended: bool,
+    over_since: f64,
+    /// Les titres montrés, dans l'ordre, et depuis quand : un appui parti avant n'en ouvre aucun.
+    titles_seen: (Vec<String>, f64),
+    /// De même pour ce que montre « Tout voir » : l'origine et la recherche changent ce qui est sous le doigt.
+    all_seen: (Vec<String>, f64),
     /// Le titre que l'on ouvre.
     title: Option<String>,
     /// Le nom de ce que l'on joint, quand ce n'est pas l'ordinateur montré.
@@ -558,6 +570,11 @@ impl Ui {
             last: vec![0; lists],
             wake: Wake::None,
             planned: None,
+            planned_at: 0.0,
+            suspended: false,
+            over_since: f64::NEG_INFINITY,
+            titles_seen: (Vec::new(), f64::NEG_INFINITY),
+            all_seen: (Vec::new(), f64::NEG_INFINITY),
             title: None,
             called: None,
             steps: Steps::new(Route::Computer, false),
@@ -669,7 +686,7 @@ impl Ui {
         self.world.legible();
         match (&self.world.notice, self.is_open(Kind::Notice)) {
             (Some(n), open) => {
-                let careful = matches!(n, Notice::Question { careful: true, .. });
+                let careful = matches!(n, Notice::Question { careful: true, .. } | Notice::Busy { .. });
                 self.last_notice = Some(n.clone());
                 if !open {
                     self.open(Kind::Notice, "");
@@ -804,13 +821,14 @@ impl Ui {
     }
 
     /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
-    pub fn failed(&mut self, view: View, form: Form) {
+    /// `broke` : une panne, qui joue Accroc ; une fin sans panne (inactivité, un autre appareil) joue Retour.
+    pub fn failed(&mut self, view: View, form: Form, broke: bool) {
         self.board = None;
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
         (self.title, self.called, self.loan, self.ps.playing) = (None, None, None, false);
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.block.close(None);
-        self.sound("snag");
+        self.sound(if broke { "snag" } else { "back" });
         self.show_step(view, form, false);
     }
 
@@ -884,11 +902,10 @@ impl Ui {
         static NONE: std::sync::OnceLock<Machine> = std::sync::OnceLock::new();
         self.world.machines.get(self.at).unwrap_or_else(|| NONE.get_or_init(Machine::default))
     }
-    /// Où est maintenant l'ordinateur que la page montrait à cette place ; parti : nulle part.
-    fn drawn_at(&self, i: usize) -> Option<usize> {
-        let Some((_, l)) = &self.drawn else { return Some(i) };
-        let id = l.get(i)?;
-        self.world.machines.iter().position(|m| m.id == *id)
+    /// Où est cet ordinateur ; parti : nulle part. Une tuile le désigne par son identifiant, jamais par son rang : un autre qui
+    /// s'insère ne prend ni sa place sous le foyer, ni l'appui.
+    pub(super) fn place_of(&self, id: &str) -> Option<usize> {
+        self.world.machines.iter().position(|m| m.id == id)
     }
     fn off(&self) -> bool {
         self.machine().off(self.wake)
@@ -947,8 +964,21 @@ impl Ui {
         self.sound("pass");
     }
 
+    /// La session a fini d'ailleurs et l'on ne sait pas encore pourquoi : l'écran reste comme il est et ne prend rien. Un appui
+    /// parti dans le jeu reprendrait l'ordinateur à celui qui vient de l'avoir.
+    pub fn suspend(&mut self, on: bool) {
+        self.suspended = on;
+    }
+    /// Cet appui est parti avant que l'écran ne change : pendant l'attente, puis une demi-seconde après la fin d'une session.
+    fn stray(&self, e: &Event) -> bool {
+        let press = matches!(e, Event::Down(..) | Event::Second(..) | Event::Choose(_) | Event::Text(_));
+        if self.suspended { return press || matches!(e, Event::Key { .. }) }
+        self.now < self.over_since + parcours::GUARD && (press || matches!(e, Event::Key { key: Key::Enter | Key::Space | Key::Escape | Key::Back, .. }))
+    }
+
     /// La session est finie, ou s'est coupée.
     pub fn session_over(&mut self) {
+        self.over_since = self.now;
         if self.ps.playing { return self.console_over(false) }
         self.board = None;
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
@@ -962,8 +992,8 @@ impl Ui {
             self.landing = Some(txv("link.titles.useAsDisplay.fin", &[("n", &n)]));
             return;
         }
-        // Au bureau, une page dit que c'est fini ; la télé revient à l'accueil.
-        self.mode = if self.desk() { Mode::Ended } else { Mode::Home };
+        // Une fin voulue revient droit à l'accueil, partout (docs/link-ui.md).
+        self.mode = Mode::Home;
         (self.focus, self.low, self.shift) = ("connect".into(), false, 0.0);
         self.settle();
         self.want = Some(self.main().into());
@@ -987,7 +1017,8 @@ impl Ui {
         self.sound("lamp");
         self.settle();
         self.say("ok", txv("link.titles.wake.done", &[("n", &self.machine().name.clone())]));
-        if let Some(t) = self.planned.take() {
+        // Demandé depuis plus de deux minutes, il ne part plus tout seul.
+        if let Some(t) = self.planned.take().filter(|_| self.now - self.planned_at < PLANNED) {
             self.later(900.0, Later::Launch(t));
         }
     }
@@ -1061,8 +1092,9 @@ impl Ui {
 
     fn connect(&mut self, title: Option<String>) {
         let m = self.machine();
-        // Un titre que l'on regarde seulement ne s'ouvre pas, et n'ouvre pas de session non plus.
-        if title.is_some() && m.looks.is_some() { return }
+        // Un titre que l'on regarde seulement ne s'ouvre pas, et n'ouvre pas de session non plus. Prêté, il ne reprend pas
+        // l'ordinateur à l'ami : « Reprendre » le demande, avec son bouton.
+        if title.is_some() && m.locked().is_some() { return }
         // Aucun ordinateur : le premier pas est d'en ajouter un.
         if m.id.is_empty() {
             self.orders.push(Order::Page { name: "ajouter", value: String::new() });
@@ -1125,10 +1157,33 @@ impl Ui {
     }
 
     fn wake_up(&mut self, title: Option<String>) {
-        (self.wake, self.planned) = (Wake::Asked, title);
+        (self.wake, self.planned, self.planned_at) = (Wake::Asked, title, self.now);
         let id = self.machine().id.clone();
         self.orders.push(Order::Wake { machine: id });
         if self.desk() { self.want = Some(self.main().into()) } else { self.focus = "stop".into() }
+    }
+
+    /// La liste des titres arrive ou change d'ordre ; l'ordinateur est prêté pendant qu'on la parcourt.
+    fn watch_titles(&mut self) {
+        let m = self.machine();
+        let l: Vec<String> = std::iter::once(m.id.clone()).chain(m.entries().iter().map(|e| e.title.id.clone())).collect();
+        let lent = matches!(m.state, State::Lent(_));
+        if lent {
+            // « Tout voir » s'en va, et ne revient pas tout seul. Le choix passe au dernier titre.
+            if self.focus == "tout" {
+                let last = m.entries().iter().take(8).last().map_or("connect".to_string(), |e| format!("ti-{}", e.title.id));
+                self.focus = last;
+            }
+            if self.is_open(Kind::All) { self.close(Kind::All) }
+        }
+        if l != self.titles_seen.0 { self.titles_seen = (l, self.now) }
+        let all: Vec<String> = if self.is_open(Kind::All) { self.wanted().iter().map(|e| e.title.id.clone()).collect() } else { Vec::new() };
+        if all != self.all_seen.0 { self.all_seen = (all, self.now) }
+    }
+    /// Trop tôt pour avoir visé un titre : la liste, ou la fenêtre « Tout voir », vient d'arriver ou de changer.
+    fn titles_fresh(&self) -> bool {
+        let all = self.layers.iter().find(|l| l.kind == Kind::All && l.closing.is_none()).map_or(f64::NEG_INFINITY, |l| l.since.max(self.all_seen.1));
+        self.now < self.titles_seen.1.max(all) + parcours::GUARD
     }
 
     fn stop_waking(&mut self) {
@@ -1139,7 +1194,7 @@ impl Ui {
     }
 
     fn favourite(&mut self, id: &str) {
-        if self.machine().role != Role::Host || self.machine().looks.is_some() {
+        if self.machine().role != Role::Host || self.machine().locked().is_some() {
             return;
         }
         let machine = self.machine().id.clone();
@@ -1174,7 +1229,8 @@ impl Ui {
             self.close(kind);
         } else {
             self.open(kind, from);
-            self.want = Some(".sf.menu button".into());
+            // « Changer de compte » déconnecte aussitôt : le foyer va à « Gérer le compte ».
+            self.want = Some(if kind == Kind::Account { ".sf.menu [data-a=gerercompte]\n.sf.menu button" } else { ".sf.menu button" }.into());
         }
     }
     fn close(&mut self, kind: Kind) {
@@ -1212,6 +1268,7 @@ impl Ui {
     }
 
     pub fn open_all(&mut self) {
+        if matches!(self.machine().state, State::Lent(_)) { return }
         (self.query, self.source) = (String::new(), "tout".into());
         self.open(Kind::All, if self.desk() { "a=tout" } else { "id=tout" });
         self.want = Some(if self.desk() { ".tout input" } else { ".tout .tv-g .t-it" }.into());
@@ -1318,6 +1375,7 @@ impl Ui {
             "connecter" => self.connect(None),
             "annuler" => self.cancel(),
             "accueil" => { self.mode = Mode::Home; self.entered = Some(self.now); self.settle() }
+            "titre" | "favori" if self.titles_fresh() => {}
             "titre" => { self.taken = cover_of(win, on); self.connect(Some(value.into())) }
             "favori" => self.favourite(value),
             "tout" => self.open_all(),
@@ -1345,7 +1403,7 @@ impl Ui {
                 self.sound("notch");
             }
             "pc" => {
-                let Some(i) = value.parse().ok().and_then(|i| self.drawn_at(i)) else { return };
+                let Some(i) = self.place_of(value) else { return };
                 let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
                 self.sound("notch");
                 self.show(i, r);
@@ -1357,6 +1415,8 @@ impl Ui {
             "reprendre" => self.orders.push(Order::TakeBack { machine: self.machine().id.clone() }),
             "rendre" => { self.orders.push(Order::GiveBack { machine: self.machine().id.clone() }); self.want = Some(self.main().into()) }
             // Ce que l'app a ajouté à cet ordinateur.
+            // Éteint, un bouton ne demande rien, qu'il soit le principal ou non.
+            _ if self.machine().commands.iter().any(|c| c.act == name && c.off) => {}
             _ if name == "probleme" || self.machine().commands.iter().chain(self.machine().banner.iter().flat_map(|b| &b.acts)).any(|c| c.act == name) => {
                 self.orders.push(Order::Command { machine: self.machine().id.clone(), act: name.into() });
             }
@@ -1408,9 +1468,10 @@ impl Ui {
             "sfFerme" => ("ferme", ""),
             _ => (name, value),
         };
-        // Une question arrive : un appui déjà parti n'y répond pas oui.
+        // Une question, ou l'avis d'une mise à jour, arrive : un appui déjà parti n'y répond pas oui.
         let since = self.layers.iter().find(|l| l.kind == Kind::Notice && l.closing.is_none()).map_or(f64::NEG_INFINITY, |l| l.since);
-        if act == "oui" && matches!(self.last_notice, Some(Notice::Question { .. })) && self.now < since + parcours::GUARD { return }
+        let asks = act == "oui" && matches!(self.last_notice, Some(Notice::Question { .. })) || matches!(act, "majforce" | "majtout" | "majun");
+        if asks && self.now < since + parcours::GUARD { return }
         self.orders.push(Order::Notice { act: act.into(), value: value.into() });
     }
 
@@ -1426,6 +1487,7 @@ impl Ui {
         }
         if let Some(t) = id.strip_prefix("ti-") {
             if self.top().is_none() { self.focus = id.into(); self.in_row = Some(id.into()) }
+            if self.titles_fresh() { return }
             self.taken = cover_of(win, on);
             self.connect(Some(t.into()));
             return;
@@ -1437,8 +1499,8 @@ impl Ui {
         }
         if let Some(c) = id.strip_prefix("eo-") { self.display.0 = c.into(); self.sound("notch"); self.focus_layer(id); return }
         if let Some(c) = id.strip_prefix("ep-") { self.display.1 = c == "1"; self.sound("notch"); self.focus_layer(id); return }
-        if let Some(i) = id.strip_prefix("pc").and_then(|i| i.parse().ok()) {
-            let Some(i) = self.drawn_at(i) else { return };
+        if let Some(i) = id.strip_prefix("pc:") {
+            let Some(i) = self.place_of(i) else { return };
             let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
             self.sound("notch");
             self.show(i, r);
@@ -1474,6 +1536,7 @@ impl Ui {
         self.now = now;
         if matches!(e, Event::Down(..) | Event::Finger(..)) { self.remote = false }
         let e = match e { Event::Finger(t, x, y) => match self.finger(t, x, y, win) { Some(e) => e, None => return }, e => e };
+        if self.stray(&e) { return }
         if self.case.is_some() && self.top() != Some(Kind::Notice) {
             self.case_event(e, win);
             return;
@@ -1500,6 +1563,8 @@ impl Ui {
             self.block.beam(0.0, 200.0);
             self.block.set_behind(1.0, 200.0);
             self.update(win, now);
+            // Ce geste passe l'ouverture ; il ne choisit rien.
+            return;
         }
         match e {
             Event::Finger(..) => {}
@@ -1547,7 +1612,7 @@ impl Ui {
                 let n = win.hovered();
                 let a = win.act(n);
                 let id = a.and_then(|(a, v)| if a == "titre" { Some(v) } else { v.strip_prefix("ti-").map(String::from) });
-                if let Some(t) = id { self.favourite(&t) }
+                if let Some(t) = id.filter(|_| !self.titles_fresh()) { self.favourite(&t) }
             }
             Event::Wheel { x, y, dx, dy } => {
                 (self.pressed, self.held) = (None, None);
@@ -1717,7 +1782,7 @@ impl Ui {
             return;
         }
         if ctrl {
-            if k == Key::Char('k') && matches!(self.mode, Mode::Home | Mode::Ended) { self.search() }
+            if k == Key::Char('k') && self.mode == Mode::Home { self.search() }
             return;
         }
         if k == Key::Escape {
@@ -1830,7 +1895,7 @@ impl Ui {
                 if repeat || here == NONE { return }
                 let id = win.dom.nodes[here].attr("data-id").unwrap_or("").to_string();
                 // Un titre maintenu devient un favori : on attend de savoir.
-                if id.starts_with("ti-") && self.machine().role == Role::Host && self.machine().looks.is_none() { self.held = Some((id, self.now)) } else { self.fire(here, win) }
+                if id.starts_with("ti-") && self.machine().role == Role::Host && self.machine().locked().is_none() { self.held = Some((id, self.now)) } else { self.fire(here, win) }
             }
             Key::Left | Key::Right | Key::Up | Key::Down if matches!(self.mode, Mode::Home | Mode::Journey) => {
                 let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
@@ -2084,7 +2149,7 @@ impl Ui {
         let m = self.machine();
         let f = &self.focus;
         let ready = m.entries();
-        let opened = m.looks.is_none() && ready.first().is_some_and(|e| e.opened);
+        let opened = m.locked().is_none() && ready.first().is_some_and(|e| e.opened);
         let shelf = match &m.titles {
             Titles::Hidden => Shelf::Hidden,
             Titles::Reading => Shelf::Reading,
@@ -2101,7 +2166,8 @@ impl Ui {
         Home {
             computer: Computer { state: m.seen(self.wake), ..m.card() },
             role: m.role,
-            looks: m.looks.clone(),
+            looks: m.locked(),
+            lent: matches!(m.state, State::Lent(_)),
             profile: m.profile,
             shelf,
             only_apps: m.only_apps(),
@@ -2146,7 +2212,7 @@ impl Ui {
         for k in kybernow_rules::titles::present(m.entries().iter().map(|e| e.source.as_str())) {
             sources.push((k.into(), tx(&format!("link.titles.sources.{k}")).into()));
         }
-        All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().take(self.poured).map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
+        All { looks: m.locked().is_some(), computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().take(self.poured).map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
     }
 
     /// La page change : l'ancienne s'efface pendant que la neuve entre.
@@ -2194,9 +2260,8 @@ impl Ui {
                 let n = self.screen_of.as_ref().and_then(|s| self.world.machines.iter().find(|m| m.id == s.0)).map(|m| m.name.clone()).or_else(|| self.called.clone()).unwrap_or_else(name);
                 vue::connecting(&n, title.as_deref(), &vue::Steps { at: self.step, slow: self.slow, restarting: self.restarting, light: None }, &vue::computer_steps(), self.place, wide)
             }
-            Mode::Ended => vue::ended(wide),
             Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
-            Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(),
+            Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(self.reduced),
             Mode::Settings if self.salon.is_some() => self.salon_html(),
             Mode::Settings => if self.tele.is_some() { self.tele_html() } else { self.pages_html() },
             Mode::Session => html!("<div class=\"{}\" data-mode=\"session\"></div>", if self.desk() { "l-ui" } else { "t-ui" }),
@@ -2286,6 +2351,7 @@ impl Ui {
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
         self.watch_list();
+        self.watch_titles();
         self.watch_loan();
         let all = if self.is_open(Kind::All) { format!("{}|{}|{}", self.machine().id, self.source, self.query) } else { String::new() };
         if self.pour != all { (self.pour, self.poured) = (all, PIECE) } else if self.pouring() { self.poured += PIECE }
@@ -2333,6 +2399,10 @@ impl Ui {
             // À la télé, une page garde toujours un choix : la télécommande n'aurait plus rien à presser.
             if !self.desk() && self.mode == Mode::Journey && self.case.is_none() && self.top().is_none() && win.focused() == NONE && let Some(n) = parcours::FIRST.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
                 self.land(n, win);
+            }
+            // De même sur la page des manettes : un bouton peut partir pendant qu'on le montre.
+            if self.on_pads() && self.top().is_none() && win.focused() == NONE && let Some(n) = win.all(manettes::FIRST, 0).into_iter().next() {
+                win.set_focus(n, true);
             }
             if std::mem::take(&mut self.show_choice) {
                 let n = win.find(".pal [aria-selected=true]");

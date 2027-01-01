@@ -14,7 +14,7 @@ Les apps prennent les fichiers dans [`brand/v3/produits/sons`](../brand/v3/produ
 |---|---|---|
 | Passage | Le bloc commence à s'ouvrir (phase « ouverture » du [moteur](plongee.md)), pas au clic | Toutes les apps Link, client web |
 | Retour | Le bloc commence à se refermer (phase « fermeture ») ; une session coupée par une panne joue Accroc à la place | Toutes les apps Link, client web |
-| Toc toc | Une demande arrive : nouvel appareil, invité, emprunt. Une fois par demande, trois secondes d'écart au moins | L'appareil de l'hôte ; l'icône de la Station si personne n'est en session |
+| Toc toc | Une demande arrive : nouvel appareil, invité, emprunt, écran en plus. Une fois par demande, trois secondes d'écart au moins | L'appareil de l'hôte ; l'icône de la Station si personne n'est en session |
 | Clé | L'accès est accepté | L'appareil qui attendait |
 | Cran | Le choix change, à la manette ou à la télécommande | Android TV, LG, Linux, Steam Deck, Raspberry Pi ; Windows et Mac à la manette |
 | Lampe | L'ordinateur que l'on réveille répond | L'app qui l'a réveillé |
@@ -62,7 +62,7 @@ La vibration suit son propre réglage : elle reste quand les sons sont coupés.
 | Windows | Web Audio dans la page d'accueil ; `PlaySoundW` en mémoire pour Toc toc et Clap en session | L'accueil est une page, la session une autre fenêtre |
 | Linux, Steam Deck, Raspberry Pi | Une sortie SDL à part : `device/sounds.rs`, règles et essai dans `apps/ui-common/src/sons.rs` | Écrit, pas encore écouté. Tampon de 512 images, 11 ms. Ouverte au premier son, fermée après 5 s de silence. Sans serveur de son (ALSA seul), la sortie ne se partage pas : rien en session |
 | Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Écrit : `model/UiSounds.kt`, règles et essai à part (`SoundRules.kt`, `SoundRulesTest`) ; pas encore écouté sur un appareil. Suit la sonnerie coupée. Sur la télé, couper les sons de déplacement du système dans nos vues, sinon Cran s'entend deux fois. Pendant une session en 5.1, 7.1 ou Dolby à la télé, ni Toc toc ni Clap, tant que l'auteur ne l'a pas écouté sur sa Shield ; en stéréo, ils se jouent |
-| LG | Une sortie SDL, rendue dès la connexion : `apps/webos/src/device/sounds.rs`, mêmes règles que Linux | Écrit, pas encore écouté. Ni Toc toc ni Clap en session, tant que l'on n'a pas vérifié sur un téléviseur qu'il accepte deux sorties |
+| LG | Une sortie SDL, rendue dès la connexion : `apps/webos/src/device/sounds.rs`, mêmes règles que Linux | Écrit, pas encore écouté. Ni Toc toc, ni Clap, ni Passage : tout se tait dès la connexion, tant que l'on n'a pas vérifié sur un téléviseur qu'il accepte deux sorties |
 | Navigateur | Web Audio, `latencyHint: 'interactive'`, réveillé au premier clic | Avant ce clic, le navigateur retient le son : se taire |
 | Admin, dans un navigateur | Comme le navigateur | Seulement Toc toc, et aucune session ouverte. Ouvert sur l'ordinateur même, il se tait : l'icône s'en charge |
 | Icône de la Station | Le son de la notification : `UNNotificationSound` sur Mac, `PlaySoundW` et notification muette sous Windows, `sound-file` sous Linux | Seulement Toc toc, et aucune session ouverte. Ses autres avis sont muets. Sous Windows, « Ne pas déranger » n'est reconnu que pour une présentation, un plein écran ou la première heure |

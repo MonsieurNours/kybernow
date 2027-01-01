@@ -20,13 +20,20 @@ struct VisitorPictureFacts {
 enum VisitorPictureAction { case quality(Int), hdr(Bool), display(UInt32) }
 
 struct VisitorPicturePanel: View {
+    /// À la télé, celle du panneau de l'image.
+    #if os(tvOS)
+    private static let width: CGFloat = 400
+    #else
+    private static let width: CGFloat = 420
+    #endif
     let facts: VisitorPictureFacts
     var maxHeight: CGFloat = 722
     let close: () -> Void
     let act: (VisitorPictureAction) -> Void
+    @Environment(\.knUnit) private var u
 
     var body: some View {
-        SessionPanel(title: t("panel.pictureAndQuality"), maxHeight: maxHeight, close: close) {
+        SessionPanel(title: t("panel.pictureAndQuality"), width: Self.width, maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 if let q = facts.quality {
                     PanelStack(name: t("common.pictureQuality"), help: q.help, ruled: false) { QualityChoice(pick: q) { act(.quality($0)) } }
@@ -37,7 +44,7 @@ struct VisitorPicturePanel: View {
                 if let h = facts.hdr {
                     PanelRow(name: t("common.hdr"), help: h.help, dimmed: !h.enabled, ruled: false) { PanelSwitch(label: t("common.hdr"), on: h.on, enabled: h.enabled) { act(.hdr($0)) } }
                 }
-                ReceivedBox(items: facts.received).padding(.top, 15)
+                ReceivedBox(items: facts.received).padding(.top, 15 * u)
             }
         }
     }
@@ -48,6 +55,8 @@ private struct QualityChoice: View {
     let pick: PictureFacts.Pick<Int>
     let go: (Int) -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    @Environment(\.sessionSizes) private var sizes
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) { ForEach(pick.options.prefix(2)) { cell($0) } }
@@ -61,10 +70,13 @@ private struct QualityChoice: View {
     private func cell(_ o: PanelChoice<Int>.Option) -> some View {
         let on = o.id == pick.selection
         return KNPressable(action: { go(o.id) }, radius: 7, focusGap: -3) { s in
-            KNText(o.title, .custom(14.1, weight: 550, leading: 1.35), color: on ? .white : s.hover ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background { if on { RoundedRectangle(cornerRadius: 7).fill(SessionInk.chosen).overlay(alignment: .bottom) { kn.accent.frame(height: 2).padding(.horizontal, 11.562).padding(.bottom, 5) } } }
+            KNText(o.title, .custom(14.1, weight: 550, leading: 1.35), color: s.lit ? SessionInk.onLit : on ? .white : s.hover ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
+                .frame(maxWidth: .infinity, minHeight: sizes.tele ? sizes.row * 62 / 74 : 44)
+                .background { if s.lit {
+                    RoundedRectangle(cornerRadius: 7).fill(SessionInk.lit).overlay(alignment: .bottom) { if on { SessionInk.onLit.frame(height: 3).padding(.horizontal, 12.3 * u).padding(.bottom, 7) } }
+                } else if on { RoundedRectangle(cornerRadius: 7).fill(SessionInk.chosen).overlay(alignment: .bottom) { kn.accent.frame(height: 2).padding(.horizontal, 11.562 * (sizes.tele ? u : 1)).padding(.bottom, 5) } } }
         }
+        .knNamed("qualité/\(o.id)")
         .accessibilityLabel(Text(verbatim: o.title))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -93,7 +105,7 @@ struct LeavePanel: View {
             VStack(alignment: .leading, spacing: 15 * u) {
                 VStack(alignment: .leading, spacing: 9 * u) { ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) } }
                 HStack(spacing: 7.5 * u) {
-                    PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }
+                    PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }.environment(\.knFocusHere, true)
                     PanelButton(title: facts.leave, kind: .primary) { act(true) }
                 }
                 // À la manette, on arrive sur la croix : ces deux boutons agissent tout de suite.
@@ -211,6 +223,7 @@ struct SessionDeskView: View {
     @ViewBuilder private func panel(_ part: SessionBarPart, _ narrow: Bool, _ high: CGFloat) -> some View {
         let close = { session.closePanel() }
         switch part {
+        case .computer where session.addingDisplay: AddDisplayPanel(facts: session.addDisplayFacts, maxHeight: high, close: { session.setAddingDisplay(false); close() }) { session.change($0) }
         case .computer: ComputerPanel(facts: session.computerFacts, maxHeight: high, close: close) { session.change($0) }
         case .state: FiguresPanel(facts: session.figureFacts, narrow: narrow, maxHeight: high, close: close) { session.change($0) }
         case .picture:

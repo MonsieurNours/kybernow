@@ -13,9 +13,13 @@ struct NoticeFacts {
     var icon: KN.Icon?
     var warns = false
     var title: String?
+    /// Avant la combinaison dessinée : « Retour ou ».
+    var lead: String?
     var combo: String?
     let text: String
     var actions: [NoticeAction] = []
+    /// Deux réponses à une question : à l'étroit, elles restent côte à côte.
+    var paired = false
     var close: (() -> Void)?
 }
 
@@ -42,6 +46,8 @@ extension SessionController {
         if let copied, copied == t("share.linkCopied") { return NoticeFacts(id: "copied", icon: .ok, text: copied) }
         // Quelqu'un attend une réponse : avant la question de la fenêtre, elle-même avant les rappels.
         if case .request? = hint, let hint { return facts(hint) }
+        // Une minute pour répondre : elle passe devant les avis.
+        if let nearNotice { return nearNotice }
         if let ask = followNotice(.question) { return ask }
         if let hint { return facts(hint) }
         if let offer = followNotice(.offer) { return offer }
@@ -161,8 +167,8 @@ struct SessionDialogs: View {
 
     @ViewBuilder private var dialog: some View {
         if moment == .dropped {
-            SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"), status: t("connectionLost.reconnecting"), actions: [
-                NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { gate.run { session.end() } },
+            SessionDialog(title: t("connectionLost.theConnectionDropped"), text: session.near == nil ? t("connectionLost.yourComputerKeepsRunningThe") : NearText.lost(session.host.name), status: t("connectionLost.reconnecting"), actions: [
+                NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { gate.run { session.end() } },
                 NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { gate.run { session.connectAgain() } },
             ].filter { $0.id != "again" || !session.isVisitor })
         } else {

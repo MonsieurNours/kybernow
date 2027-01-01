@@ -62,6 +62,7 @@ pub fn sync(ui: &mut Ui, app: &App, seen: &mut Seen) {
     }
     if let Some(b) = ui.pads() {
         b.pads = pads(app);
+        b.stick.here = "thisComputer";
         let who = b.pads.iter().enumerate().filter(|p| p.1.is_some()).map(|p| p.0).collect::<Vec<_>>();
         if !who.contains(&b.on) { b.on = who.first().copied().unwrap_or(0) }
         let on = b.on;

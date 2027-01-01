@@ -31,6 +31,12 @@ for s: SessionStep in [.preparing, .connecting, .starting, .ending, .ended, .fai
 check(SessionRules.gameOwnsRemote(.streaming), "télécommande au jeu pendant l'image")
 check(!SessionRules.gameOwnsRemote(.reconnecting), "Retour à l'app pendant la reconnexion")
 
+// Agrandissement : seule la personne, en le rallumant, efface une coupure automatique.
+check(SessionRules.upscaleAgain(was: false, now: true) && SessionRules.upscaleAgain(was: nil, now: true), "rallumé par la personne")
+for (was, now) in [(Bool?.none, Bool?.none), (true, true), (true, false), (nil, false), (true, nil)] {
+    check(!SessionRules.upscaleAgain(was: was, now: now), "de \(String(describing: was)) à \(String(describing: now)) : une coupure tient")
+}
+
 // Une fenêtre devant l'image garde le clavier, la souris et la manette.
 check(!SessionRules.keepsInputs(drawer: false, shortcuts: false, settings: false, external: false), "l'image seule : tout va au jeu")
 check(SessionRules.keepsInputs(drawer: true, shortcuts: false, settings: false, external: false), "le tiroir garde tout")
@@ -99,6 +105,12 @@ check(ends(visitor: true) == [.stopped], "un invité : jamais « un autre appare
 check(ends(idle: "Fermée faute d'activité.", reason: "autre") == [.fail("Fermée faute d'activité.")], "session oubliée")
 for s in over { check(ends(from: s, reason: "trop tard").isEmpty, "quittée ici, plus rien à dire en \(s)") }
 
+// À la télé, « − » et « + » du débit : des crans ronds, dans les bornes, et l'aller-retour revient au départ.
+let rates = 5 ... 500
+check([5, 19, 20, 72, 99, 100, 290, 300, 480].map { BitrateSteps.next(from: $0, by: 1, in: rates) } == [6, 20, 25, 75, 100, 110, 300, 350, 500], "débit : un cran de plus")
+check([5, 6, 20, 25, 72, 100, 110, 300, 350, 500].map { BitrateSteps.next(from: $0, by: -1, in: rates) } == [5, 5, 19, 20, 70, 95, 100, 290, 300, 450], "débit : un cran de moins")
+for v in stride(from: 20, through: 95, by: 5) { check(BitrateSteps.next(from: BitrateSteps.next(from: v, by: 1, in: rates), by: -1, in: rates) == v, "débit : \(v) retrouvé") }
+
 // Les réglages ouverts pendant la session : ce que l'on y change reste, quoi que la session écrive ensuite.
 struct Ordi: Equatable { var nom = "PC", teinte = "spectre", profil = "jeu", hdr = true, manette = false, derniere = 0 }
 var liste: Ordi? = Ordi(), session = Ordi()
@@ -117,6 +129,24 @@ check(liste == Ordi(nom: "PC du salon", teinte: "glacier", profil: "bureau", hdr
 liste = nil
 ecrit { $0.derniere = 43 }
 check(liste == nil, "un ordinateur retiré pendant la session ne revient pas")
+
+// « Le réseau ralentit » : trois secondes sous les deux tiers, une fois toutes les dix minutes.
+do {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+    var n = WeakNetwork()
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(0)), "pas à la première seconde")
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(2)), "ni avant trois secondes")
+    check(!n.tells(wanted: 100, aimed: 80, byNetwork: true, free: true, now: at(3)), "remonté entre-temps : rien")
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(4)), "le compte repart")
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: false, now: at(8)), "un autre avis se lit : il attend")
+    check(n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(9)), "puis il se dit")
+    check(!n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(300)), "pas deux fois en dix minutes")
+    check(n.tells(wanted: 100, aimed: 50, byNetwork: true, free: true, now: at(620)), "de nouveau ensuite")
+    var e = WeakNetwork()
+    _ = e.tells(wanted: 100, aimed: 50, byNetwork: false, free: true, now: at(0))
+    check(!e.tells(wanted: 100, aimed: 50, byNetwork: false, free: true, now: at(9)), "l'encodeur, pas le réseau : rien")
+}
 
 if failures == 0 {
     print("session-rules : tout est bon")

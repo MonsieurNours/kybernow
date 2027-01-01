@@ -15,6 +15,22 @@ enum SessionStep: Equatable {
     case preparing, connecting, starting, streaming, reconnecting, ending, ended, failed
 }
 
+/// « Le réseau ralentit » : le débit visé reste sous les deux tiers de celui voulu depuis
+/// trois secondes, et c'est le réseau. Dit une fois toutes les dix minutes, si rien d'autre ne se lit.
+struct WeakNetwork {
+    private var since: Date?
+    private(set) var told = Date.distantPast
+
+    mutating func tells(wanted: Double, aimed: Double, byNetwork: Bool, free: Bool, now: Date = Date()) -> Bool {
+        guard byNetwork, wanted > 0, aimed < 0.67 * wanted else { since = nil; return false }
+        let from = since ?? now
+        since = from
+        guard now.timeIntervalSince(from) >= 3, now.timeIntervalSince(told) > 600, free else { return false }
+        told = now
+        return true
+    }
+}
+
 enum SessionRules {
     /// Ce que la session change de son ordinateur, posé sur celui de la liste tel
     /// qu'il est maintenant : un nom, une couleur ou un profil changés entre-temps
@@ -57,6 +73,11 @@ enum SessionRules {
         shortcuts || settings || drawer && !external
     }
 
+    /// Agrandissement (docs/agrandissement.md) : la personne vient de le rallumer
+    /// elle-même, une coupure automatique s'efface. Un changement de profil
+    /// n'y touche pas : `nil`, rien choisi.
+    static func upscaleAgain(was: Bool?, now: Bool?) -> Bool { now == true && was != true }
+
     /// Partir pose une question quand cela arrête autre chose : un prêt à rendre,
     /// un enregistrement, des invités. Un invité part sans rien arrêter.
     static func asksBeforeLeaving(borrower: Bool, guest: Bool, recording: Bool, guests: Int) -> Bool {
@@ -78,6 +99,17 @@ enum SessionRules {
     /// pendant l'image ; pendant la reconnexion, Retour revient à l'app.
     static func gameOwnsRemote(_ stage: SessionStep) -> Bool {
         stage == .streaming
+    }
+}
+
+/// Les crans du débit : ronds, et de plus en plus larges.
+enum BitrateSteps {
+    static func next(from now: Int, by n: Int, in range: ClosedRange<Int>) -> Int {
+        // En descendant, le cran est celui d'en dessous : 100 donne 95, pas 90.
+        let at = n < 0 ? now - 1 : now
+        let step = at < 20 ? 1 : at < 100 ? 5 : at < 300 ? 10 : 50
+        let next = n < 0 ? (now - 1) / step * step : now / step * step + step
+        return min(max(next, range.lowerBound), range.upperBound)
     }
 }
 

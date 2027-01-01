@@ -135,6 +135,7 @@ pub enum Event {
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
     /// qu'elle annonce (`None` : Station d'avant la 0.11.3, ou pas de réponse).
     StationChecked { id: String, station: Option<crate::app::StationLive> },
+    StationAway { id: String, found: kybernow_core::station_offer::Away },
     /// Profil Auto : l'avancement du test (les étapes, traduites par le cœur), puis son résultat (les choix et le
     /// JSON d'`AutoResult` à garder, ou le texte de l'échec), sous le numéro du test.
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
@@ -1100,6 +1101,8 @@ pub fn run(args: &[String]) {
     app.update = crate::app::UpdateState::Checking;
     jobs::check_update(app.store.app.beta, tx.clone());
     let mut pads = pads::Pads::default();
+    gamepads::global().zones().load(&app.store.app.stick_zones);
+    let mut sticks = kybernow_ui::sticks::Follow::default();
     // Les sessions en cours (leur interface est dans `app.sessions`) et ce que `focus::sync` a déjà appliqué à SDL.
     let mut lives = Lives::default();
     let mut focus_applied = focus::Applied::default();
@@ -1145,7 +1148,7 @@ pub fn run(args: &[String]) {
     while !quit {
         let mut said: Vec<&'static str> = wins.list.iter_mut().filter_map(|w| w.front.as_mut()).flat_map(|f| f.crystal.sounds.drain(..)).collect();
         if std::mem::take(&mut app.clap) { said.push("clap") }
-        sounds::turn(&mut interface, &app, chime.is_some(), said);
+        sounds::turn(&mut interface, &app, chime.is_some(), media::sounding(), said);
         let streaming = !lives.is_empty() && app.sessions.iter().any(|s| matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }));
         // Animations : lancement, passage, capsules, ajout, écran des manettes.
         let animating = app.screen == Screen::Launch
@@ -1523,6 +1526,17 @@ pub fn run(args: &[String]) {
         let active = app.active_id();
         if dirty && wins.list.iter().any(|w| w.front.as_ref().is_some_and(|f| f.on)) {
             app.pads = pads.infos();
+        }
+        // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
+        {
+            let front = sticks.in_front(wins.any_focused());
+            pads.set_front(front);
+            let ui = wins.list.iter_mut().filter_map(|w| w.front.as_mut()).filter(|f| f.on).map(|f| &mut f.crystal.ui).find(|u| u.on_pads());
+            pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
+            if let Some(zones) = sticks.turn(ui, front, |s| pads.position(s)) {
+                app.store.app.stick_zones = zones;
+                app.store.save();
+            }
         }
         asked.extend(front_step(&mut app, &mut wins, &mut dirty));
         // Personne n'a l'app sous les yeux : le système prévient à sa place.
@@ -3046,7 +3060,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             // menu ni touches ouverts) ; en manette-souris, les clics partent par la chaîne de la session active.
             if in_game && app.session().is_some_and(|s| s.pad_mouse) {
                 if let Some(p) = &input {
-                    pads.mouse_input(p, is_button, which, down, value);
+                    pads.mouse_input(p, slot, is_button, which, down, value);
                     if is_button {
                         gamepads::button(slot as u32, pads::button(which), down);
                     }
@@ -3079,7 +3093,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             {
                 p.combo().button(slot as u32, b, false);
             }
-            if let Some(n) = pads.nav(is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down) {
                 app.by_pad = true;
                 actions.extend(nav(app, wins, n));
                 app.by_pad = false;
@@ -3168,37 +3182,30 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.image_is_last.insert(id, false);
         }
         Event::Found(list) => {
-            app.found = list;
+            app.set_found(list);
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
             if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
                 actions.push(Action::StartPairing);
             }
         }
-        Event::Probed { address, port, fingerprint } => {
-            if !app.probe_waited(&address, port) { return }
-            app.add.busy = false;
-            match fingerprint {
-                Ok(fp) => {
-                    app.add.step = AddStep::Verify { address, port, fingerprint: fp };
-                    app.add.message = None;
-                    app.go(Screen::Add);
-                }
-                Err(e) => app.add.message = Some(e),
-            }
-        }
+        Event::Probed { address, port, fingerprint } => app.probed(address, port, fingerprint),
         Event::PairAsked { name } => {
             app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
         }
         Event::PairAccepted(host) => {
-            for c in pairing.drain(..) {
-                c.store(true, Ordering::Relaxed);
+            // Un autre ordinateur a été demandé depuis : sa demande continue.
+            let other = app.asks_another(&host);
+            if !other {
+                for c in pairing.drain(..) {
+                    c.store(true, Ordering::Relaxed);
+                }
             }
             // Gardé, choisi, l'accueil ; sans compte, le bandeau du compte sous ses boutons (`App::paired`).
-            app.paired(host);
+            app.pair_accepted(host);
             app.store.save();
             // Le premier réglage d'un boîtier finit avec son premier ordinateur.
-            if app.setup.active { actions.extend(app.finish_setup()) }
+            if app.setup.active && !other { actions.extend(app.finish_setup()) }
         }
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Session(id, e) => session_event(id, e, app, pads, lives, wins, actions),
@@ -3310,6 +3317,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::ShareHost { session, result } => app.share_reply(session, result),
         Event::StationReply { host, kind, result } => app.station_reply(&host, kind, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
+        Event::StationAway { id, found } => offer::looked(app, &id, found),
         Event::AutoProgress { attempt, steps } => app.autotest_progress(attempt, steps),
         Event::AutoDone { attempt, result } => {
             // Le plafond de l'encodeur à garder si l'on applique ce résultat, d'après celui gardé maintenant
@@ -3430,6 +3438,7 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             let Some(si) = app.sessions.iter().position(|s| s.id == id) else { return };
             let is_active = app.active == Some(id);
             let s = &mut app.sessions[si];
+            if s.deaf_to(matches!(st, Status::Ending), matches!(st, Status::Ended { .. })) { return }
             let was_streaming = matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
@@ -3447,8 +3456,6 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
-                // Finie d'ailleurs : l'image reste jusqu'à la raison.
-                Status::Ending if !s.quit && s.opened_at.is_some() && !s.visitor() => s.phase.clone(),
                 Status::Ending => {
                     s.ending_since.get_or_insert_with(Instant::now);
                     Phase::Ending
@@ -3486,8 +3493,10 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 && let Some(why) = app.ended_elsewhere(id)
             {
                 // Prêté, l'accueil le dira à la place.
-                actions.extend(app.lend_after(id));
-                if let Some(s) = app.session_by_mut(id) { s.phase = Phase::Ended { error: Some(why) } }
+                let ask = app.lend_after(id);
+                let wait = match &ask { Some(Action::LendAfter { expected: true, .. }) => Some(3000), Some(_) => Some(1200), None => None };
+                actions.extend(ask);
+                if let Some(s) = app.session_by_mut(id) { (s.phase, s.lend_wait) = (Phase::Ended { error: Some(why) }, wait.map(|ms| Instant::now() + Duration::from_millis(ms))) }
             }
             let Some(s) = app.session_by(id) else { return };
             let finished = matches!(s.phase, Phase::Ended { error: None });
@@ -4020,7 +4029,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         // Un ordinateur d'un compte : ses réglages synchronisés sont relus d'abord (1,5 s au plus).
         Action::Connect { host, profile } => {
-            if !accounts::before_session(app, tx, &host, profile) {
+            if accounts::before_session(app, tx, &host, profile) {
+                app.opening = Some(host);
+            } else {
+                app.opening = None;
                 connect(app, lives, wins, tx, &host, profile)
             }
         }
@@ -4414,7 +4426,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::Station { host, kind, force } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 log::info!("station : {} demandé{}", if kind == crate::app::StationKind::Update { "mise à jour" } else { "redémarrage" }, if force { " (session coupée)" } else { "" });
-                jobs::station(h, kind, force, app.store.device_id.clone(), tx.clone());
+                jobs::station(h, kind, force, app.live.get(&host).is_some_and(|l| l.online == Online::Away), app.store.device_id.clone(), tx.clone());
             }
         }
         Action::Wake(id) => {

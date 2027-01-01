@@ -107,6 +107,8 @@ final class AppModel: ObservableObject {
     let playstation: PlayStationStore
     /// Le panneau du test du profil Auto (AutoProfile.swift, AutoTestView.swift).
     let autoTest: AutoTestModel
+    /// Les appareils proches : devenir un écran, en ajouter un (Cristal/NearTouch.swift).
+    let near: NearDesk
     /// Accueil au premier lancement et incitation au compte KyberNow (Welcome.swift).
     let welcome: WelcomeStore
     /// Comptes et associations PlayStation par iCloud, dans les deux sens.
@@ -131,6 +133,7 @@ final class AppModel: ObservableObject {
         welcome = WelcomeStore(accounts: accounts, demo: demo)
         borrowed = BorrowedStore(demo: demo)
         playstation = PlayStationStore(demo: demo)
+        near = NearDesk(store: store, defaults: .standard)
         playstation.woke = { _ in UISounds.shared.play(.lamp) }
         // L'écran du test du profil Auto : celui de l'appareil (« Comme cet écran »).
         autoTest = AutoTestModel(store: store)
@@ -148,6 +151,7 @@ final class AppModel: ObservableObject {
             return { self?.place == from }
         }
         playstation.mayOpen = { [weak self] in self?.session == nil && self?.playstation.sessions.isEmpty != false }
+        playstation.woke = { _ in UISounds.shared.play(.lamp) }
         playstation.forgetPicture = { [store] in store.imagery.forget(.console($0)) }
         playstation.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         // La partie s'ouvre en plein écran ; finie, l'accueil revient.
@@ -188,8 +192,10 @@ final class AppModel: ObservableObject {
         #if DEBUG
         // La vitrine ne parle ni n'écoute le réseau : aucun vrai ordinateur sur une photographie.
         if !TouchVitrine.on { listen() }
+        if !demo { near.attach(self) } else { near.demo = true }
         #else
         listen()
+        near.attach(self)
         #endif
         selected = store.ordered.first?.id
         // iCloud : les ordinateurs du Mac arrivent tout seuls si la synchro est
@@ -379,7 +385,8 @@ final class AppModel: ObservableObject {
     private func importCloud(_ list: [CloudHost]) {
         // Démonstration : les ordinateurs d'iCloud n'entrent pas dans le magasin de démo.
         guard prefs.icloudSync, !store.demo else { return }
-        for c in list where store.host(c.id) == nil {
+        // La même empreinte : il est déjà là, ajouté d'ici.
+        for c in list where store.host(c.id) == nil && store.same(c.consoleFingerprint) == nil {
             if let password = cloud.password(for: c.id) {
                 store.add(cloud.host(c), password: password)
             }
@@ -387,9 +394,10 @@ final class AppModel: ObservableObject {
     }
 
     func addFromCloud(_ c: CloudHost) -> Bool {
-        guard store.host(c.id) == nil, let password = cloud.password(for: c.id) else { return false }
-        store.add(cloud.host(c), password: password)
-        return true
+        HomeRules.fromCloud(known: store.host(c.id) ?? store.same(c.consoleFingerprint), password: cloud.password(for: c.id),
+                            refused: { store.status[$0.id]?.problem == .passwordRefused },
+                            add: { store.add(cloud.host(c), password: $0) },
+                            renew: { _ = store.renew($0, address: c.address, port: c.consolePort, username: c.username, password: $1, relay: c.relay, byCode: $0.pairedByCode == true) })
     }
 
     // MARK: - Session
@@ -437,6 +445,13 @@ final class AppModel: ObservableObject {
         session = controller
         controller.start()
     }
+
+    /// Une session d'un autre fichier de l'app (Cristal/NearTouch.swift).
+    func begin(_ controller: SessionController) {
+        session = controller
+        controller.start()
+    }
+    func endSession() { session = nil }
 
     /// « Regarder » un ordinateur du compte (droit `view`) : une session
     /// d'invité spectateur, étapes titrées « Regarder {nom} ». Une session à
@@ -507,7 +522,8 @@ final class AppModel: ObservableObject {
     /// d'emprunt, avec le compte d'ami ; sans mot de passe retenu, il est demandé.
     func borrow(_ computer: BorrowedComputer) {
         guard session == nil, let target = computer.target else { return }
-        guard let password = borrowed.password(for: computer) else {
+        // Sans empreinte comparée : elle se montre avant le mot de passe.
+        guard computer.invite.fingerprint != nil || borrowed.demo, !borrowed.needsPassword.contains(computer.id), let password = borrowed.password(for: computer) else {
             borrowPassword = computer
             return
         }

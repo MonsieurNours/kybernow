@@ -362,11 +362,11 @@
     },
     "fixThisStick": "Corriger ce stick",
     "letGoOfTheSticks": "Lâchez les sticks",
-    "putTheControllerDownOne": "Posez la manette. Encore une seconde.",
+    "putTheControllerDownOne": "N’y touchez plus. Encore une seconde.",
     "moveTheStickThenLet": "Bougez le stick, puis lâchez-le",
     "thisControllerHasntSentAnything": "Cette manette n’a encore rien envoyé.",
     "theStickMovedWhileMeasuring": "Le stick a bougé pendant la mesure",
-    "putTheControllerDownWithout": "Posez la manette, sans toucher aux sticks. La mesure reprend toute seule.",
+    "putTheControllerDownWithout": "Lâchez les sticks. La mesure reprend toute seule.",
     "fixed": {
       "theLeftStickIsFixed": "Le stick gauche est corrigé",
       "theRightStickIsFixed": "Le stick droit est corrigé"

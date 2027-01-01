@@ -70,6 +70,7 @@ pub enum Event {
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
     /// qu'elle annonce (`None` : Station d'avant la 0.11.3, ou pas de réponse).
     StationChecked { id: String, station: Option<crate::app::StationLive> },
+    StationAway { id: String, found: kybernow_core::station_offer::Away },
     Preview { id: String, jpeg: Vec<u8>, image: tiny_skia::Pixmap },
     Found(Vec<Found>),
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
@@ -320,6 +321,8 @@ pub fn run(args: &[String]) {
         jobs::check_update(app.store.app.beta, tx.clone());
     }
     let mut pads = pads::Pads::default();
+    gamepads::global().zones().load(&app.store.app.stick_zones);
+    let mut sticks = kybernow_ui::sticks::Follow::default();
     // Consoles PlayStation : la recherche (en pause pendant une partie) et la partie en cours.
     let search = playstation::Search::start(tx.clone());
     search.set_direct(&app.store.playstation);
@@ -356,7 +359,10 @@ pub fn run(args: &[String]) {
         let mut said = front.sounds();
         if std::mem::take(&mut app.clap) { said.push("clap") }
         // Rien ne dit qu'un téléviseur accepte deux sorties : dès la connexion, la sienne est à la session.
-        interface.around(Around { on: app.store.app.sounds, session: app.session.is_some(), microphone: false, taken: app.session.is_some() });
+        // À la fin, elle revient quand la session l'a vraiment rendue.
+        let phase = app.session.as_ref().map(|s| &s.phase);
+        let taken = media::sounding() || phase.is_some_and(|p| !matches!(p, Phase::Ending | Phase::Ended { .. }));
+        interface.around(Around { on: app.store.app.sounds, session: matches!(phase, Some(Phase::Streaming | Phase::Reconnecting { .. })), microphone: false, taken });
         said.into_iter().for_each(|s| interface.say(s));
         // Animations : l'arrivée en session, les capsules, les vibrations d'essai. La session d'un ordinateur a ses commandes de
         // la 0.90 : elles disent elles-mêmes quand il leur faut une autre image, et rien ne se relit tant que rien ne change.
@@ -477,7 +483,7 @@ pub fn run(args: &[String]) {
                         p.stop();
                     }
                     if let Some(s) = app.session.as_mut() {
-                        s.menu = false;
+                        (s.menu, s.quit) = (false, true);
                         s.phase = Phase::Ending;
                     }
                 }
@@ -637,6 +643,17 @@ pub fn run(args: &[String]) {
             if let Some(s) = app.session.as_mut() { s.streamed = true }
             app.first_image();
             dirty = true;
+        }
+        // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
+        {
+            let ahead = sticks.in_front(pads.in_front());
+            if !ahead { pads.forget_positions() }
+            let ui = Some(&mut front.crystal.ui).filter(|u| u.on_pads());
+            pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
+            if let Some(zones) = sticks.turn(ui, ahead, |s| pads.position(s)) {
+                app.store.app.stick_zones = zones;
+                app.store.save();
+            }
         }
         let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());
         let mut shown = front.shows(&app);
@@ -827,6 +844,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         // demandé à l'ordinateur ramené à 2 Mbit/s (`set_background`, docs/link-ui.md, « Image qui n'est plus
         // regardée ») jusqu'au retour au premier plan.
         sdl::SDL_APP_WILLENTERBACKGROUND => {
+            pads.set_front(false);
             if let Some(p) = &input {
                 p.release_all();
             }
@@ -837,6 +855,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         // Retour au premier plan (sortie de veille du téléviseur, retour depuis une autre app) : traité par la boucle
         // (`resume_foreground`, WEBOS-14).
         sdl::SDL_APP_DIDENTERFOREGROUND => {
+            pads.set_front(true);
             FOREGROUND.store(true, Ordering::Release);
             *dirty = true;
         }
@@ -1064,7 +1083,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             }
             if in_game && s.is_some_and(|s| s.pad_mouse) {
                 if let Some(p) = &input {
-                    pads.mouse_input(p, is_button, which, down, value);
+                    pads.mouse_input(p, slot, is_button, which, down, value);
                 }
                 // Le combo reste reconnu par le cœur : les boutons vont aussi au jeu.
                 if is_button && let Some(p) = &input {
@@ -1109,7 +1128,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             if front.on && is_button && !down && which == 0 {
                 actions.extend(front.released(app));
             }
-            if let Some(n) = pads.nav(is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down) {
                 actions.extend(nav(app, front, n));
                 *dirty = true;
             }
@@ -1139,6 +1158,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         }
         Event::Station { id, op, result } => app.station_answer(&id, op, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
+        Event::StationAway { id, found } => offer::looked(app, &id, found),
         Event::Titles { id } => titles::show(app, &id),
         Event::Title(text) => app.toast(text),
         Event::Preview { id, jpeg, image } => {
@@ -1158,7 +1178,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             }
         }
         Event::Found(list) => {
-            app.found = list;
+            app.set_found(list);
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
             // Ajout par code en cours : l'ordinateur choisi vient de reparaître.
@@ -1175,20 +1195,18 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
         }
         Event::PairAccepted(host) => {
-            for c in pairing.drain(..) {
-                c.store(true, Ordering::Relaxed);
+            // Un autre ordinateur a été demandé depuis : sa demande continue.
+            if !app.asks_another(&host) {
+                for c in pairing.drain(..) {
+                    c.store(true, Ordering::Relaxed);
+                }
             }
-            let id = app.store.put_known(host);
-            // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
-            app.after_pairing(&id);
-            app.store.selected = Some(id.clone());
-            app.store.save();
-            app.add.step = crate::app::AddStep::Added(id);
-            app.go(Screen::Add);
+            app.pair_accepted(host);
         }
         Event::PairFailed(end) => app.pair_failed(end),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
+            if s.deaf_to(matches!(st, Status::Ending), matches!(st, Status::Ended { .. })) { return }
             let mut console_shown = false;
             s.restarted |= matches!(st, Status::StationRestarting);
             s.phase = match st {
@@ -1855,7 +1873,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         Action::Station { host, op, force } => {
             if let Some(h) = app.store.host(&host) {
                 log::info!("station : {} demandé à {}{}", if op == StationOp::Restart { "redémarrage" } else { "mise à jour" }, h.name, if force { " (quand même)" } else { "" });
-                jobs::station(h.clone(), op, force, app.store.device_id.clone(), tx.clone());
+                jobs::station(h.clone(), op, force, app.live.get(&host).is_some_and(|l| l.online == Online::Away), app.store.device_id.clone(), tx.clone());
             }
         }
         // « Réveil de l'ordinateur… » sur l'accueil (`App::waking`), le temps que

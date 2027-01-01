@@ -5,7 +5,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { Button, Choice, CodeTiles, Dot, Icon, Toggle, type DotState } from '$cristal'
-  import { adminLend, api, type Launch, type LendDuration, type LendSettings, type LendSteam, type LendView } from '../lib/api'
+  import { adminLend, api, type Launch, type LendDuration, type LendRequest, type LendSettings, type LendSteam, type LendView } from '../lib/api'
   import { ago, copyText, sinceText } from '../lib/format'
   import { t } from '../lib/i18n/index.svelte'
   import { askingRequests, countdown, dayName, durationName, hourText, LEND_DURATIONS, lendAppName, lentLine, nextSlot, proposedDuration, slotStarting, steamName, takingBack, weekday } from '../lib/lend'
@@ -15,6 +15,7 @@
   import { data, watch } from './data.svelte'
   import FormField from './FormField.svelte'
   import { href } from './nav.svelte'
+  import { places } from './places'
   import Qr from './Qr.svelte'
   import { relayed } from './relayed.svelte'
   import Row from './Row.svelte'
@@ -37,7 +38,8 @@
   })
 
   const notice = $derived(takingBack(view))
-  const requests = $derived(askingRequests(view))
+  const queue = places<LendRequest>((r) => r.since)
+  const requests = $derived(queue.of(askingRequests(view)))
   const slotName = $derived(slotStarting(view))
   const relay = relayed(() => view?.code)
   const slot = $derived(nextSlot(data.friends ?? [], new Date(now * 1000)))
@@ -116,7 +118,7 @@
               <p class="kn-second">{r.via === 'relay' ? t('lend.requests.away', { app: lendAppName(r.app) }) : lendAppName(r.app)} · {ago(r.since)}</p>
               {#if app.status?.activity.live}<p>{t('lend.admin.state.request.inUse')}</p>{/if}
               <Choice label={t('lend.steam.label')} options={STEAM} value={choice(r.id, r.steam)} onpick={(v) => (answers[r.id] = v as LendSteam)} />
-              <div class="act"><Button kind="primary" disabled={busy} onclick={() => act(() => adminLend.answer(r.id, true, choice(r.id, r.steam)))}>{t('lend.requests.accept')}</Button><Button disabled={busy} onclick={() => act(() => adminLend.answer(r.id, false, choice(r.id, r.steam)))}>{t('lend.requests.refuse')}</Button></div>
+              <div class="act"><Button kind="primary" disabled={busy} onclick={() => queue.steady() && act(() => adminLend.answer(r.id, true, choice(r.id, r.steam)))}>{t('lend.requests.accept')}</Button><Button disabled={busy} onclick={() => queue.steady() && act(() => adminLend.answer(r.id, false, choice(r.id, r.steam)))}>{t('lend.requests.refuse')}</Button></div>
             </div>
           {/each}
         {:else if slotName !== null}

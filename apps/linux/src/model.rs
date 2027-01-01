@@ -501,6 +501,10 @@ pub struct AppSettings {
     pub shortcuts_reminder: bool,
     /// « Sons de l'interface » (docs/sons.md), sur cet appareil ; allumés d'office.
     pub sounds: bool,
+    /// Les sticks corrigés, manette par manette (`pad_zone::Table::json`). Reste sur cet appareil.
+    pub stick_zones: String,
+    /// Combien de sessions chaque ordinateur a ouvertes d'ici : les trois premières disent où est le menu.
+    pub arrivals: std::collections::HashMap<String, u8>,
     /// « Apparence » : `auto` (celle du bureau), `light`, `dark`.
     pub appearance: String,
     /// La fenêtre s'est déjà fermée une fois en laissant l'app près de l'horloge : on ne le redit pas.
@@ -511,7 +515,7 @@ pub struct AppSettings {
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, appearance: "auto".into(), closed_once: false, recent: Vec::new() }
+        Self { language: "auto".into(), beta: false, interface: "auto".into(), legacy_keep_last_image: None, os_setup_done: false, os_cec: true, os_auto_update: true, os_hdmi: "auto".into(), os_country: String::new(), os_timezone: String::new(), share_name: String::new(), share_quality: String::new(), lend_warned: false, sync_settings: true, last_relay: String::new(), last_launched: String::new(), welcome: Default::default(), mic_device: String::new(), mic_echo: true, shortcuts_reminder: true, sounds: true, stick_zones: String::new(), arrivals: Default::default(), appearance: "auto".into(), closed_once: false, recent: Vec::new() }
     }
 }
 
@@ -849,6 +853,10 @@ pub struct StationMemory {
     /// Dernière vérification demandée à la Station : la version de l'app d'alors, et quand.
     pub checked_app_version: Option<String>,
     pub checked_at: u64,
+    /// Dernière lecture hors de chez soi, de même ; refusée, pas avant cette heure.
+    pub away_app_version: Option<String>,
+    pub away_at: u64,
+    pub away_not_before: u64,
 }
 
 impl Store {
@@ -1273,6 +1281,13 @@ impl Store {
             }
             None => false,
         }
+    }
+
+    /// Efface la dernière image gardée ; `all` : le fond d'écran aussi, l'ordinateur est retiré.
+    pub fn drop_images(id: &str, all: bool) {
+        let p = Self::image_path(id);
+        let _ = std::fs::remove_file(p.with_extension("png"));
+        if all { let _ = std::fs::remove_file(p); }
     }
 
     /// Dossier des dernières images de session (une par ordinateur).

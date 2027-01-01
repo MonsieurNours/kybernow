@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -428,7 +429,7 @@ class StartUiTest {
             override fun corrected(slot: Int, a: PadAxes) = a
             override fun onePad(slot: Int) = false
         })
-        fun tick() { flow.tick(PadAxes.REST); rule.waitForIdle() }
+        fun tick() { flow.tick(PadAxes.REST); rule.waitForIdle(); later() }
         show { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}, sticks = flow) }
         tick()
         rule.onNodeWithText("Le stick gauche bouge tout seul.", substring = true).assertExists()
@@ -438,6 +439,7 @@ class StartUiTest {
         bits = 0; tick(); bits = 1; tick()
         rule.onNodeWithText("Corriger ce stick").performScrollTo().performClick()
         rule.onNodeWithText("Lâchez les sticks", substring = true).assertExists()
+        rule.onNodeWithText("Posez", substring = true).assertDoesNotExist()
         assertEquals(listOf("mesure"), asked)
         bits = 2 shl 2 or 0x80 or (18 shl 16); tick(); bits = 18 shl 16; tick()
         rule.onNodeWithText("Le stick gauche est corrigé", substring = true).assertExists()
@@ -448,6 +450,108 @@ class StartUiTest {
         rule.onNodeWithText("Remettre comme avant").performScrollTo().performClick()
         assertEquals("0", asked.last())
         rule.onNodeWithText("Essayer toutes les touches").assertExists()
+    }
+
+    /** Un cœur qui mesure : deux secondes sans bouger, et la position devient la zone. */
+    private class Measures : fr.leslignesclaires.kybernow.ui.gamepads.StickDesk {
+        var bits = 0
+        var left = 0
+        val zones = mutableListOf<Int>()
+        override fun open(slot: Int) { left = 0 }
+        override fun close() {}
+        override fun tick(a: PadAxes): fr.leslignesclaires.kybernow.model.StickShown {
+            if (left > 0 && --left == 0) { zones += a.lx * 100 / 32767; return fr.leslignesclaires.kybernow.model.StickShown(2 shl 2 or (zones.last() shl 16)) }
+            return fr.leslignesclaires.kybernow.model.StickShown(if (left > 0) 1 shl 2 else bits)
+        }
+        override fun measure(right: Boolean) { left = 100 }
+        override fun adjust(right: Boolean?) {}
+        override fun cancel() { left = 0 }
+        override fun set(slot: Int, right: Boolean, zone: Int) { zones += zone }
+        override fun corrected(slot: Int, a: PadAxes) = a
+        override fun onePad(slot: Int) = true
+    }
+
+    /** L'app quittée pendant une mesure, stick penché : rien ne se pose, et la suite attend un nouveau mouvement. */
+    private fun quits(leave: (androidx.lifecycle.LifecycleRegistry, androidx.compose.runtime.MutableState<Boolean>) -> Unit) {
+        val desk = Measures()
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        val monitor = fr.leslignesclaires.kybernow.ui.gamepads.PadMonitor
+        monitor.start()
+        lateinit var life: androidx.lifecycle.LifecycleRegistry
+        val front = mutableStateOf(true)
+        val owner = object : androidx.lifecycle.LifecycleOwner { override val lifecycle get() = life }
+        rule.runOnUiThread { life = androidx.lifecycle.LifecycleRegistry(owner); life.currentState = androidx.lifecycle.Lifecycle.State.RESUMED }
+        val window = object : androidx.compose.ui.platform.WindowInfo { override val isWindowFocused get() = front.value }
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.lifecycle.compose.LocalLifecycleOwner provides owner, androidx.compose.ui.platform.LocalWindowInfo provides window) {
+                KnTheme(FormFactor.PHONE, motion = false) { AppFrame(FormFactor.PHONE, Appearance.DARK) {
+                    GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}, sticks = flow, of = { monitor.all.value[it] })
+                } }
+            }
+        }
+        val leaning = PadAxes(9_830, 0, 0, 0, 0, 0, 0, 0)
+        rule.mainClock.advanceTimeBy(200)
+        rule.runOnUiThread { monitor.moved(1, leaning); flow.fix(false) }
+        rule.mainClock.advanceTimeBy(500)
+        org.junit.Assert.assertTrue("la mesure est partie", desk.left in 1..99)
+        rule.runOnUiThread { leave(life, front) }
+        rule.mainClock.advanceTimeBy(3_000)
+        assertEquals("aucune zone posée", emptyList<Int>(), desk.zones)
+        assertEquals(fr.leslignesclaires.kybernow.ui.gamepads.StickStep.LIST, flow.step)
+        assertEquals("sa position ne vaut plus", false, flow.heard)
+        // De retour : rien avant un nouveau mouvement.
+        rule.runOnUiThread { front.value = true; life.currentState = androidx.lifecycle.Lifecycle.State.RESUMED; flow.fix(false) }
+        rule.mainClock.advanceTimeBy(3_000)
+        assertEquals("rien n'est encore venu de la manette", emptyList<Int>(), desk.zones)
+        rule.runOnUiThread { monitor.moved(1, PadAxes(3_277, 0, 0, 0, 0, 0, 0, 0)) }
+        rule.mainClock.advanceTimeBy(3_000)
+        assertEquals("la mesure reprend avec lui", listOf(10), desk.zones)
+        monitor.stop()
+    }
+    @Test fun gamepads_leavingTheAppStopsMeasuring() = quits { life, _ -> life.currentState = androidx.lifecycle.Lifecycle.State.CREATED }
+    @Test fun gamepads_theNotificationShadeStopsMeasuring() = quits { _, front -> front.value = false }
+
+    /** La page change sous le doigt (fin de la mesure) : ni la barre ni les boutons ne prennent l'appui parti avant. */
+    @Test fun gamepads_aPageThatJustChangedTakesNoTouch() {
+        val desk = Measures()
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        show { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}, sticks = flow) }
+        desk.bits = 18 shl 16
+        rule.runOnUiThread { flow.tick(PadAxes.REST); flow.adjust() }
+        rule.waitForIdle()
+        said("Taille du cercle").performScrollTo().performTouchInput { click(centerRight) }
+        rule.onNodeWithText("Terminé").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<Int>(), desk.zones)
+        assertEquals(fr.leslignesclaires.kybernow.ui.gamepads.StickStep.ADJUST, flow.step)
+        later()
+        said("Taille du cercle").performScrollTo().performTouchInput { click(centerRight) }
+        rule.waitForIdle()
+        assertEquals(listOf(40), desk.zones)
+    }
+
+    /** Couché, une manette accrochée : le cadran et de quoi agir, ensemble, sans faire défiler. */
+    @Config(qualifiers = "fr-w780dp-h345dp-land-xxhdpi")
+    @Test fun gamepads_lyingDown() {
+        val desk = Measures()
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        show { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}, sticks = flow) }
+        fun seen(vararg texts: String) {
+            val dial = rule.onNode(hasContentDescription("Stick gauche", substring = true)).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            for (x in texts) {
+                val at = rule.onNodeWithText(x, substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                org.junit.Assert.assertTrue("« $x » à côté du cadran", at.left >= dial.right)
+            }
+        }
+        desk.bits = 1
+        flow.tick(PadAxes(4_587, 0, 0, 0, 0, 0, 0, 0)); rule.waitForIdle(); later()
+        seen("Le stick gauche bouge tout seul.", "Corriger ce stick")
+        rule.onNodeWithText("Corriger ce stick").performClick(); rule.waitForIdle()
+        seen("Lâchez les sticks", "Annuler")
+        desk.bits = 18 shl 16
+        flow.leave(); flow.tick(PadAxes(4_587, 0, 0, 0, 0, 0, 0, 0)); flow.adjust(); rule.waitForIdle()
+        seen("Le stick gauche est corrigé", "Terminé")
     }
 
     @Test fun gamepads_none() {

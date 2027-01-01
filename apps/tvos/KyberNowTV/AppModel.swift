@@ -67,7 +67,7 @@ final class AppModel: ObservableObject {
             store.sessionOpen = session != nil || consoleSession != nil
         }
     }
-    /// Le panneau du test du profil Auto (AutoProfile.swift, AutoTestView.swift).
+    /// Le panneau du test du profil Auto (AutoProfile.swift, Cristal/TestAutoTV.swift).
     let autoTest: AutoTestModel
     /// La partie en cours sur une console.
     @Published private(set) var consoleSession: PlayStationSession? {
@@ -113,6 +113,9 @@ final class AppModel: ObservableObject {
     var demoMenu: String?
     @Published var vitrine: VitrinePage?
     @Published var vitrineInstant: Double?
+    @Published var vitrineSession: (id: String, scene: TVVitrineSession)?
+    @Published var vitrineSettings: (id: String, scene: TVVitrineSettings)?
+    @Published var vitrineCover: (id: String, view: AnyView)?
     @Published var vitrineBanner: HomeBanner?
     @Published var vitrineState: String?
     @Published var vitrineFocus: String?
@@ -127,6 +130,8 @@ final class AppModel: ObservableObject {
     var calibrationReturn: Screen = .appSettings
     /// Rubrique ouverte à l'arrivée dans les réglages d'un ordinateur.
     var settingsSection: ComputerSection = .picture
+    /// La ligne des réglages de l'app d'où une page s'est ouverte : on y revient.
+    var appSettingsPlace: (String, String)?
 
     let store: HostStore
     /// Les comptes KyberNow de cette Apple TV et leurs ordinateurs (Accounts.swift).
@@ -485,7 +490,8 @@ final class AppModel: ObservableObject {
 
     private func importCloud(_ list: [CloudHost]) {
         guard prefs.icloudSync, !store.demo else { return }
-        for c in list where store.host(c.id) == nil {
+        // Le même ordinateur, ajouté ici par un code : son empreinte le dit, il n'arrive pas deux fois.
+        for c in list where store.host(c.id) == nil && store.same(c.consoleFingerprint) == nil {
             if let password = cloud.password(for: c.id) {
                 store.add(cloud.host(c), password: password)
             }
@@ -493,7 +499,7 @@ final class AppModel: ObservableObject {
     }
 
     func addFromCloud(_ c: CloudHost) -> Bool {
-        guard store.host(c.id) == nil, let password = cloud.password(for: c.id) else { return false }
+        guard store.host(c.id) == nil, store.same(c.consoleFingerprint) == nil, let password = cloud.password(for: c.id) else { return false }
         store.add(cloud.host(c), password: password)
         return true
     }
@@ -538,6 +544,15 @@ final class AppModel: ObservableObject {
 
     // MARK: - Session
 
+    /// `-demoSlowSync YES` : la relecture des réglages prend trois secondes (essai à la télécommande).
+    private var slowSync: Bool {
+        #if DEBUG
+        store.demo && UserDefaults.standard.bool(forKey: "demoSlowSync")
+        #else
+        false
+        #endif
+    }
+
     /// `title` : le jeu ou l'app à ouvrir au début de la session.
     func connect(_ id: UUID, title: GameTitle? = nil, synced: Bool = false) {
         guard session == nil, consoleSession == nil, let host = store.host(id) else { return }
@@ -547,9 +562,14 @@ final class AppModel: ObservableObject {
             return
         }
         // Ordinateur du compte : ses réglages synchronisés relus juste avant (1,5 s au plus).
-        if !synced, let accounts = store.accounts, accounts.syncsBeforeSession(host) {
+        if !synced, let accounts = store.accounts, accounts.syncsBeforeSession(host) || slowSync {
+            selected = id
             Task {
+                let from = place
                 await accounts.beforeSession(host)
+                if slowSync { try? await Task.sleep(for: .seconds(3)) }
+                // Partie ailleurs pendant ce temps : la session ne s'ouvre pas toute seule.
+                guard place == from else { return }
                 connect(id, title: title, synced: true)
             }
             return
@@ -618,7 +638,8 @@ final class AppModel: ObservableObject {
     func borrow(_ computer: BorrowedComputer) {
         guard session == nil, let target = computer.target else { return }
         selected = computer.id
-        guard let password = borrowed.password(for: computer) else {
+        // Sans empreinte comparée : elle se montre avant le mot de passe.
+        guard computer.invite.fingerprint != nil || borrowed.demo, !borrowed.needsPassword.contains(computer.id), let password = borrowed.password(for: computer) else {
             screen = .borrowPassword(computer.id)
             return
         }

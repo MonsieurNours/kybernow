@@ -16,7 +16,7 @@ File names: `pass` (Crossing), `back` (Return), `knock` (Knock knock), `key` (Ke
 |---|---|---|
 | Crossing | The block starts to open (the [engine](plongee.en.md)'s “opening” phase), not on the click | All Link apps, web client |
 | Return | The block starts to close (“closing” phase); a session cut off by a failure plays Snag instead | All Link apps, web client |
-| Knock knock | A request arrives: new device, guest, borrowing. Once per request, at least three seconds apart | The host's device; the Station icon if nobody is in a session |
+| Knock knock | A request arrives: new device, guest, borrowing, extra display. Once per request, at least three seconds apart | The host's device; the Station icon if nobody is in a session |
 | Key | Access is granted | The device that was waiting |
 | Notch | The selection moves, with a controller or a remote | Android TV, LG, Linux, Steam Deck, Raspberry Pi; Windows and Mac with a controller |
 | Lamp | The computer being woken answers | The app that woke it |
@@ -64,7 +64,7 @@ Vibration follows its own setting: it stays when sounds are off.
 | Windows | Web Audio in the home page; in-memory `PlaySoundW` for Knock knock and Clapperboard during a session | The home screen is a page, the session another window |
 | Linux, Steam Deck, Raspberry Pi | A separate SDL output: `device/sounds.rs`, with rules and test in `apps/ui-common/src/sons.rs` | Written, not yet heard. 512-frame buffer, 11 ms. Opened on the first sound, closed after 5 s of silence. Without a sound server (ALSA alone), the output can't be shared: nothing during a session |
 | Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Written: `model/UiSounds.kt`, with rules and test apart (`SoundRules.kt`, `SoundRulesTest`); not yet heard on a device. Follows the muted ringer. On TV, turn off the system's navigation sounds in our views, or Notch is heard twice. On TV, during a 5.1, 7.1 or Dolby session, neither Knock knock nor Clapperboard until the author has listened on their Shield; in stereo, they play |
-| LG | An SDL output, released as soon as it connects: `apps/webos/src/device/sounds.rs`, same rules as Linux | Written, not yet heard. Neither Knock knock nor Clapperboard during a session until a TV is known to accept two outputs |
+| LG | An SDL output, released as soon as it connects: `apps/webos/src/device/sounds.rs`, same rules as Linux | Written, not yet heard. No Knock knock, Clapperboard or Crossing: everything is silent from the moment it connects, until a TV is known to accept two outputs |
 | Browser | Web Audio, `latencyHint: 'interactive'`, resumed on the first click | Before that click the browser holds sound back: stay silent |
 | Admin, in a browser | Like the browser | Only Knock knock, and only with no session open. Open on the computer itself, it stays silent: the icon does it |
 | Station icon | The notification's sound: `UNNotificationSound` on Mac, `PlaySoundW` and a silent notification on Windows, `sound-file` on Linux | Only Knock knock, and only with no session open. Its other notices are silent. On Windows, “Do not disturb” is only recognised for a presentation, a full screen or the first hour |

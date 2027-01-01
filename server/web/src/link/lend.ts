@@ -5,6 +5,8 @@
 
 import { LendRefusal, type BorrowAnswer, type BorrowRequest, type LendBeat } from './backend'
 import { measureRefresh, screenMode, type Mode } from './device'
+import { loadPrefs } from './prefs'
+import { h264Mode } from './size'
 import { autoCaps } from './share'
 import { t } from '../lib/i18n/index.svelte'
 import { kept } from '../lib/kept'
@@ -146,8 +148,9 @@ export function isActive(req: { code: string } | { login: string }): boolean {
 export async function borrowCaps(): Promise<{ screen: Mode; codecs: string[] }> {
   const [refresh, caps] = await Promise.all([measureRefresh(), autoCaps().catch(() => null)])
   const found = caps?.codecs ?? []
+  const screen = screenMode(refresh, loadPrefs())
   const codecs = found.includes('hevc') ? ['hevc', ...found.filter((c) => c !== 'hevc')] : found.length ? found : ['h264']
-  return { screen: screenMode(refresh), codecs }
+  return { screen: codecs.includes('hevc') ? screen : h264Mode(screen), codecs }
 }
 
 /** Le refus de la Station, dans les mots de link-ui (« Identifiant ou mot de passe refusé. »). */
