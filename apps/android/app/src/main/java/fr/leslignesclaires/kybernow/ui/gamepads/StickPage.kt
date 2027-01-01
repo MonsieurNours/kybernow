@@ -61,6 +61,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.KText
 import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
+import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.TvButton
 import fr.leslignesclaires.kybernow.ui.cristal.TvLook
 import fr.leslignesclaires.kybernow.ui.cristal.TvPressable
@@ -253,6 +254,7 @@ private const val WANDER = "M-8 4C10-22 34-8 22 14S52 34 30 22"
 internal fun Dial(flow: StickFlow, modifier: Modifier, right: Boolean = flow.right, zone: Int = flow.shown.zone(right), warn: Boolean = false, wander: Boolean = false, ring: (() -> Float)? = null) {
     val t = texts()
     val p = LocalCristal.current
+    val tv = LocalTv.current
     val path = remember { PathParser().parsePathString(WANDER).toPath() }
     fun at(a: PadAxes) = if (right) Offset(a.rx / 32767f, a.ry / 32767f) else Offset(a.lx / 32767f, a.ly / 32767f)
     Spacer(modifier.aspectRatio(1f).semantics { contentDescription = said(t, at(flow.raw), right) }.drawBehind {
@@ -260,7 +262,7 @@ internal fun Dial(flow: StickFlow, modifier: Modifier, right: Boolean = flow.rig
         translate(center.x, center.y) { scale(size.width / 212f, size.width / 212f, Offset.Zero) {
             val raw = at(flow.raw) * 100f
             val sent = at(flow.sent) * 100f
-            drawCircle(if (p.dark) p.surface else p.band, 100f, Offset.Zero)
+            drawCircle(if (tv) p.surface else p.band, 100f, Offset.Zero)
             drawCircle(p.lineStrong, 100f, Offset.Zero, style = Stroke(1.4f))
             drawLine(p.lineStrong, Offset(-100f, 0f), Offset(100f, 0f), 0.8f)
             drawLine(p.lineStrong, Offset(0f, -100f), Offset(0f, 100f), 0.8f)
@@ -430,7 +432,7 @@ internal fun StickHand(flow: StickFlow, pad: Gamepad, back: () -> Unit, tryIt: (
                     }
                     CircleTouch(flow, zone)
                     big(z("done"), flow::leave, Kind.Primary)
-                    if (zone > 0) { big(z("measureAgain"), flow::measure); big(z("putItBackAsIt"), flow::reset, Kind.Bare) } else big(z("measureAnyway"), flow::measure)
+                    if (zone > 0) big(z("putItBackAsIt"), flow::reset, Kind.Bare) else big(z("measureAnyway"), flow::measure)
                 }
             }
             val here = z(if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600) "thisTablet" else "thisPhone")
@@ -480,7 +482,7 @@ private fun CircleTouch(flow: StickFlow, zone: Int) {
                     drawRoundRect(p.line, Offset(0f, y), Size(size.width, h), CornerRadius(h / 2))
                     drawRoundRect(p.fill, Offset(0f, y), Size(x, h), CornerRadius(h / 2))
                     drawCircle(p.accent, w / 2 + 2.dp.toPx(), Offset(x, center.y))
-                    drawCircle(if (p.dark) Color.White else p.surface, w / 2, Offset(x, center.y))
+                    drawCircle(p.surface, w / 2, Offset(x, center.y))
                 },
         )
         KText(said, KnStyle.mono(14f, 500), Modifier.width(44.dp), align = 1, spoken = "")
