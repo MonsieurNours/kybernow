@@ -460,6 +460,8 @@ final class Steps: @unchecked Sendable {
         let size = CGSize(width: 1512, height: 850), k: CGFloat = 2
         let lock = NSLock()
         nonisolated(unsafe) var shots: [MTLTexture] = [], frames = 0
+        // Un seul bloc photographié à la fois : celui d'avant peut encore se dessiner.
+        var previous: DiveScene?
         func open(_ look: CGImage?) -> (SessionController, ChromeHostingView, DiveScene, NSWindow) {
             let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
             s.share.demo = true; s.lend.demo = true
@@ -471,6 +473,8 @@ final class Steps: @unchecked Sendable {
             let away = { !NSScreen.screens.contains { $0.frame.intersects(w.frame) } }
             if away() { w.orderFrontRegardless(); if !away() { w.orderOut(nil); expect(false, "la fenêtre d'essai est venue sur un écran") } }
             let (chrome, scene) = s.trialStage(in: box, picture: look, scale: k)
+            previous?.top.shot = nil
+            previous = scene
             scene.top.shot = { w, h in
                 lock.lock(); defer { lock.unlock() }
                 frames += 1
@@ -704,6 +708,14 @@ final class Steps: @unchecked Sendable {
         await wait(w, 0.6)
         expect(own - stopped > 10 && s.isLive, "pas en plein écran : le bloc reprend, la connexion continue (\(own - stopped) images)")
         withExtendedLifetime((s, w)) {}
+
+        // Sortie du plein écran par cette garde : la page le dit, avec de quoi y revenir, et « Annuler » n'a pas bougé.
+        let cancel = outlined(chrome)
+        s.trialLeft()
+        await wait(w, 0.8)
+        let both = stray(s, chrome)
+        expect(both >= 0 && both < 1500 && clear(s) && outlined(chrome).map { $0.minX > (cancel?.maxX ?? 9999) && $0.minY == cancel?.minY } == true, "la page dit la sortie, « Plein écran » à côté d'« Annuler » (\(both) octets)")
+        save("9-sortie")
 
         // Une reprise : le nouveau flux est branché, sans image encore. Ce qui est tracé doit continuer de bouger.
         if let old = VideoRenderer(), let new = VideoRenderer() {

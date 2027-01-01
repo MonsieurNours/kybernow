@@ -730,6 +730,8 @@ final class SessionController: NSObject, ObservableObject {
     var panelCommand: CGRect?
     /// La barre et les panneaux, tracés dans l'image au lieu d'une couche par-dessus.
     private(set) var painter: SurfacePainter?
+    /// L'écran n'affichait plus rien pendant la connexion : la fenêtre est sortie du plein écran, et la page le dit.
+    @Published private(set) var leftFullScreen = false
     /// Cette session trace dans l'image, de la connexion à la fin : d'office si l'un de ses écrans est à cadence variable.
     @Published private(set) var tracing = false
     /// La page que la vue dessine en ce moment (`StagePageKey`).
@@ -1154,7 +1156,7 @@ final class SessionController: NSObject, ObservableObject {
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
         scene.onFall = { [weak self] in self?.updateCompositing() }
-        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(self?.window) }
+        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(self?.window) { self?.leftFullScreen = true } }
         mount(chrome, in: container, painted: SurfacePainter.possible)
         // Le bouton flottant, au-dessus de tout, caché tant qu'il n'a pas lieu d'être.
         let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
@@ -1584,7 +1586,7 @@ final class SessionController: NSObject, ObservableObject {
         phase = .connecting
         mount(chrome, in: container, painted: true)
         painter?.scale = { scale }
-        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(container.window) }
+        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(container.window) {} }
         compositing = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateCompositing() }
         steps.at(.connecting)
         updateCompositing()
@@ -1599,6 +1601,7 @@ final class SessionController: NSObject, ObservableObject {
     func trialPage(_ page: StagePage) { lendPage = page; phase = .failed("") }
     /// « Réessayer » d'un essai : jamais une vraie session.
     var trialRetry: (() -> Void)? { get { retried } set { retried = newValue } }
+    func trialLeft() { leftFullScreen = true }
     func trialCut() { phase = .reconnecting(1) }
     func trialFail(_ text: String) { showProblem(text); phase = .failed(text) }
     /// L'ancien affichage, pour comparer.
@@ -1665,6 +1668,7 @@ final class SessionController: NSObject, ObservableObject {
     /// est redessinée à sa taille et une image clé est demandée (une image
     /// présentée pendant l'animation a pu être écartée par l'écran).
     private func fullScreenEntered(_ surface: ScreenSurface) {
+        if surface === mainSurface, leftFullScreen { leftFullScreen = false }
         if let index = stuckSurfaces.removeValue(forKey: ObjectIdentifier(surface)) {
             KyberLog.app.notice("écran \(index) : de nouveau en plein écran, l'image reprend")
             surface.backdrop.message = nil
@@ -3097,6 +3101,8 @@ final class SessionController: NSObject, ObservableObject {
             try? await Task.sleep(for: .milliseconds(800))
             guard let self, !Task.isCancelled else { return }
             self.screenCheck = nil
+            // macOS peut avoir annoncé un instant une cadence fixe.
+            self.updateCompositing()
             // Le cœur reçoit les écrans à jour : il refait la session si le
             // nombre ou la disposition change (multi-écrans).
             if self.isLive, !self.isVisitor, let request = self.refreshDeviceScreens() {
@@ -4129,7 +4135,8 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private var connection: ConnectionSteps {
-        ConnectionSteps(title: wantedTitle?.name ?? (isVisitor ? title : host.name), detail: wantedTitle.map { _ in Ecran.link("titles.sur", ["n": host.name]) }, source: .live(steps), first: firstStep, patient: waitsForHost) { [weak self] in self?.end() }
+        ConnectionSteps(title: wantedTitle?.name ?? (isVisitor ? title : host.name), detail: wantedTitle.map { _ in Ecran.link("titles.sur", ["n": host.name]) }, source: .live(steps), first: firstStep, patient: waitsForHost,
+                        left: !leftFullScreen ? nil : .init(text: LinkText.leftFullScreen, back: canToggleFullScreen ? { [weak self] in self?.toggleFullScreen() } : nil)) { [weak self] in self?.end() }
     }
 
     /// La première étape, dite autrement : l'ordinateur d'un ami, plusieurs écrans.

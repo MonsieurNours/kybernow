@@ -4241,6 +4241,22 @@
         }
       }
     },
+    "Cet écran n'affichait plus rien. La connexion continue dans cette fenêtre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This display had stopped showing anything. The connection continues in this window."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet écran n'affichait plus rien. La connexion continue dans cette fenêtre."
+          }
+        }
+      }
+    },
     "Cet ordinateur" : {
       "localizations" : {
         "en" : {

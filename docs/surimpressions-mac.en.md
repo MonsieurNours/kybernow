@@ -32,7 +32,7 @@ The computer's pointer leaves with the video's pictures. On its own, it has the 
 
 With the text in the picture, the window goes full screen from the click, as on a fixed display, and the dive is the mockups' own. At the end, the picture closes back into the block in full screen, then the window leaves it. Consoles do the same.
 
-If the display shows nothing for two seconds while the block is sending it pictures (connection, failure, end), the block stops, the window leaves full screen, then the block resumes in the window. The connection itself goes on. Never when the display is asleep, the Mac is locked or the window is hidden: these are the video's rules.
+If the display shows nothing for two seconds while the block is sending it pictures (connection, failure, end), the block stops, the window leaves full screen, then the block resumes in the window. The connection itself goes on. The page says so in one sentence, with a button to go back to full screen. Never when the display is asleep, the Mac is locked or the window is hidden: these are the video's rules.
 
 ## The fallback: the former drawing
 

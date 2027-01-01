@@ -32,7 +32,7 @@ Le pointeur de l'ordinateur part avec les images de la vidéo. Seul, il ne fait 
 
 Les textes étant dans l'image, la fenêtre passe en plein écran dès le clic, comme sur un écran fixe, et la plongée est celle des maquettes. À la fin, l'image se referme dans le bloc en plein écran, puis la fenêtre en sort. Les consoles font de même.
 
-Si l'écran n'affiche plus rien pendant deux secondes alors que le bloc lui envoie des images (connexion, échec, fin), le bloc s'arrête, la fenêtre sort du plein écran, puis il reprend dans la fenêtre. La connexion, elle, continue. Jamais quand l'écran dort, que le Mac est verrouillé ou que la fenêtre est cachée : ce sont les règles de la vidéo.
+Si l'écran n'affiche plus rien pendant deux secondes alors que le bloc lui envoie des images (connexion, échec, fin), le bloc s'arrête, la fenêtre sort du plein écran, puis il reprend dans la fenêtre. La connexion, elle, continue. La page le dit en une phrase, avec un bouton pour revenir en plein écran. Jamais quand l'écran dort, que le Mac est verrouillé ou que la fenêtre est cachée : ce sont les règles de la vidéo.
 
 ## Le repli : l'ancien dessin
 
