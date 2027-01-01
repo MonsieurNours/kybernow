@@ -5,6 +5,7 @@
 Les nouveautés écrites au fil des fusions depuis la 0.13.5. Les notes publiées, plus courtes, sont dans [CHANGELOG.md](../../CHANGELOG.md), section 0.90.0.
 
 - **Une image à l'heure quand le réseau faiblit.** Quelques paquets perdus en Wi-Fi, une ligne un peu juste, un gros envoi de fichiers à la maison : l'image et le son pouvaient prendre plusieurs secondes de retard. L'ordinateur saute maintenant les images trop vieilles au lieu de les garder en attente, et le son passe devant. Il suffit de mettre à jour la Station : vos apps en profitent telles quelles. Le réglage « File d'envoi de l'image » d'Admin n'a plus lieu d'être et disparaît.
+- **Stations sans carte graphique utilisable : une image plus nette, sans morceaux figés.** Quand l'écran s'arrêtait puis changeait, des bandes de l'ancienne image pouvaient rester. Et sous 60 images par seconde, l'ordinateur n'utilisait qu'une petite partie du débit choisi.
 - **Android et Android TV : répondez à un emprunt sans quitter votre jeu.** « Accepter » et « Refuser » sont dans l'avis, qui reste deux minutes au lieu de quelques secondes. Un emprunt qui se coupe dit « La connexion s'est coupée » et combien de temps l'ordinateur vous attend encore.
 - **Android et Android TV : une session fermée par un autre appareil le dit**, avec « Reprendre la main ». L'app revenait à l'accueil sans un mot.
 - **Android et Android TV : « Reprendre » relance vraiment une partie PlayStation.** Après une partie sur votre réseau, le bouton pouvait ne rien faire. Si la console ne répond pas, l'accueil le dit.

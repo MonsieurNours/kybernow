@@ -80,6 +80,7 @@ rm -f "$OUT/.kybernow-patches"
 # changent (kyber_wrap_refresh, comme Windows et le Mac).
 kyber_wrap_refresh "$KYMEDIA" ffmpeg builddir-linux || exit 1
 kyber_wrap_refresh "$KYMEDIA" lua builddir-linux || exit 1
+kyber_wrap_refresh "$KYMEDIA" x264 builddir-linux || exit 1    # 0110
 
 # Les scripts de Kyber nomment le dossier des bibliothèques de x86_64 en dur ;
 # sur arm64, meson installe dans lib/aarch64-linux-gnu.
@@ -117,6 +118,7 @@ echo "==> Compilation de kymedia (txproto, libavconv, FFmpeg, kyavserver)"
     && chmod +x build-linux-kybernow.sh && ./build-linux-kybernow.sh -o "$OUT")
 kyber_wrap_mark "$KYMEDIA" ffmpeg
 kyber_wrap_mark "$KYMEDIA" lua
+kyber_wrap_mark "$KYMEDIA" x264
 
 echo "==> Compilation de kynput (kynputserver, libkynput)"
 (cd "$KYNPUT" && sed "s|x86_64-linux-gnu|$TRIPLET|g" build-linux.sh > build-linux-kybernow.sh \

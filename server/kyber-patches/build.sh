@@ -42,6 +42,8 @@
 #         une erreur
 #   0106  moteur web (kywebplayer) : taille de l'image, lue dans l'en-tête du
 #         flux, donnée au décodeur du navigateur (Edge supposait 1280 × 720)
+#   0110  x264 : le débit gagné pendant une image ne dépasse pas sa mémoire
+#         (rangées figées, débit effondré sous 60 images par seconde)
 #   0015  moteur web (kyber-web) : position absolue tant que le pointeur n'est
 #         pas capturé
 #   0016  débit par écran (kycontroller) : le débit d'une session à plusieurs
@@ -281,6 +283,7 @@ kyber_wrap_refresh "$KYMEDIA" ffmpeg builddir-win32 || exit 1
 # libopus de même (0031 : -O2 et instructions AVX non alignées) : sans nouvelle
 # extraction, meson gardait l'ancien meson.build de son wrap.
 kyber_wrap_refresh "$KYMEDIA" opus builddir-win32 || exit 1
+kyber_wrap_refresh "$KYMEDIA" x264 builddir-win32 || exit 1    # 0110
 
 echo "==> Compilation (dépendances, txproto, kyavserver)"
 # Depuis Kyber 0.30, libplacebo (client de kymedia, compilé aussi par -w)
@@ -291,6 +294,7 @@ export PYTHONPATH="$THIRD_PARTY/python-build${PYTHONPATH:+:$PYTHONPATH}"
 ./build-win32.sh -w -o "$ROOTFS"
 kyber_wrap_mark "$KYMEDIA" ffmpeg
 kyber_wrap_mark "$KYMEDIA" opus
+kyber_wrap_mark "$KYMEDIA" x264
 
 echo "==> Essai PyroWave (pyrowave-capture-test.exe, pas livré)"
 # Capture DXGI → images D3D11 → encodeur libpyrowave → décodage de contrôle :

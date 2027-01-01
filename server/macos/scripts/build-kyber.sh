@@ -109,6 +109,7 @@ echo "==> PyroWave Metal"
 # moment-là (0025 et le correctif Mac 0016 y ajoutent les encodeurs PyroWave) :
 # extrait de nouveau quand ils changent (kyber_wrap_refresh, comme Windows et Linux).
 kyber_wrap_refresh "$KYMEDIA" ffmpeg builddir-macos || exit 1
+kyber_wrap_refresh "$KYMEDIA" x264 builddir-macos || exit 1    # 0110
 
 echo "==> Compilation (txproto, kyavserver, kynput, kycontroller)"
 # Depuis Kyber 0.30, la cible « server » ne compile plus que kycontroller
@@ -119,6 +120,7 @@ echo "==> Compilation (txproto, kyavserver, kynput, kycontroller)"
 cd "$KYBER_DIR"
 ./build-macos.sh -a arm64 -o "$OUT" server
 kyber_wrap_mark "$KYMEDIA" ffmpeg
+kyber_wrap_mark "$KYMEDIA" x264
 
 for f in bin/kycontroller bin/kyavserver bin/kynputserver bin/kybernow-pyrowave-check; do
     [ -x "$OUT/$f" ] || { echo "$OUT/$f introuvable" >&2; exit 1; }
