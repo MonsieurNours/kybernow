@@ -64,6 +64,10 @@ In a session, the Back button, or L1 + R1 + Start + Select held together, opens 
 
 <!-- capture: ajouter.tele.a2 | The code to accept in Admin. -->
 
+## Your games and apps
+
+Under the chosen computer: the one you have just left, your favourites, then the last ones opened. <kbd>OK</kbd> opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. The Station must be up to date.
+
 ## Developer mode does not last for ever
 
 The time left shows in the Developer Mode app. When it reaches zero, the TV leaves developer mode and the apps installed this way disappear. The Extend Session button resets it to the maximum: remember to press it from time to time. webOS Dev Manager can extend it too.
