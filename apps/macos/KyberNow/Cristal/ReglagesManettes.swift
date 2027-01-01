@@ -114,8 +114,8 @@ private enum PadSource {
     #else
     static let here = DeviceDisplay.isPad ? "stickFix.thisIpad" : "stickFix.thisIphone"
     /// Le centre de contrôle et le volet des notifications la prennent aussi.
-    /// Une session par-dessus les réglages aussi : le cercle ne grandit pas pendant qu'on joue.
-    static func front(_: Void?) -> Bool { UIApplication.shared.applicationState == .active && AppModel.shared.session == nil && AppModel.shared.playstation.sessions.isEmpty }
+    /// Les réglages recouvrent la session et s'en vont avec elle : la page n'est jamais dessous.
+    static func front(_: Void?) -> Bool { UIApplication.shared.applicationState == .active }
     static let reads = false
     static func open() { GamepadBridge.shared.monitoring = true }
     static func close() { GamepadBridge.shared.monitoring = false }
@@ -179,7 +179,6 @@ private final class PadsLive: ObservableObject {
         // Une autre manette a pris la place en moins d'une seconde : rien de l'ancienne ne vaut pour elle.
         let swapped = lines.first { $0.id == shot.chosen }.map { $0.name != shot.line?.name } ?? false
         if lines != shot.lines { shot.lines = lines }
-        if swapped, let pad = shot.chosen { PadSticks.cancel(); choose(pad) }
         if swapped, let pad = shot.chosen { PadSticks.cancel(); choose(pad) }
         if shot.line == nil, let first = lines.first { choose(first.id) }
         if lines.isEmpty, shot.chosen != nil { PadSticks.cancel(); shot = PadsShot(heard: false) }
