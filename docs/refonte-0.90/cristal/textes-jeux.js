@@ -331,11 +331,11 @@ z.bougeT.g|Personne n'y touche, et il n'est pas au centre. Dans un jeu, votre pe
 z.bougeT.d|Personne n'y touche, et il n'est pas au centre. Dans un jeu, la vue peut tourner sans vous.|Nobody is touching it, and it isn't centred. In a game, the view may turn without you.
 z.corriger|Corriger ce stick|Fix this stick
 z.lache|Lâchez les sticks|Let go of the sticks
-z.lacheT|Posez la manette. Encore une seconde.|Put the controller down. One more second.
+z.lacheT|N'y touchez plus. Encore une seconde.|Don't touch them. One more second.
 z.muet|Bougez le stick, puis lâchez-le|Move the stick, then let go
 z.muetT|Cette manette n'a encore rien envoyé.|This controller hasn't sent anything yet.
 z.tenu|Le stick a bougé pendant la mesure|The stick moved while measuring
-z.tenuT|Posez la manette, sans toucher aux sticks. La mesure reprend toute seule.|Put the controller down without touching the sticks. Measuring starts again by itself.
+z.tenuT|Lâchez les sticks. La mesure reprend toute seule.|Let go of the sticks. Measuring starts again by itself.
 z.fait.g|Le stick gauche est corrigé|The left stick is fixed
 z.fait.d|Le stick droit est corrigé|The right stick is fixed
 z.faitT|Ce qui bouge dans le cercle ne compte plus. Au-delà, le stick garde toute sa course.|Whatever moves inside the circle no longer counts. Beyond it, the stick keeps its full range.

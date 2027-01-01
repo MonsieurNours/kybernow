@@ -129,6 +129,7 @@ pub fn settings(app: &App) -> AppSettings {
     let interface = mine(Setting::Interface, "interface");
     let language = mine(Setting::Language, "langue");
     let look = (!console).then(|| Row::choice("apparence", APPEARANCES.iter().position(|a| *a == app.store.app.appearance).unwrap_or(0)).values([tr("Auto", "Auto"), tx("settings.value.apparence.0"), tx("settings.value.apparence.1")].map(String::from).to_vec()));
+    let sounds = Row::switch("sons", app.store.app.sounds);
     let mic = mine(Setting::MicDevice, "quelmicro").map(|r| Row { help: Some(tx("settings.setting.quelmicro.help").into()), name: Some(tx("settings.setting.quelmicro.label").into()), ..r });
     let echo = mine(Setting::MicEcho, "echo");
     let channel = mine(Setting::UpdateChannel, "canalapp").map(|r| Row { help: Some(tx("settings.setting.canalapp.help").into()), ..r });
@@ -149,7 +150,7 @@ pub fn settings(app: &App) -> AppSettings {
     let mut sections = if console {
         vec![
             app_part("comptes", "accounts", accounts.into_iter().map(Some).collect()),
-            app_part("general", "reglages", vec![language, interface, Some(again)]),
+            app_part("general", "reglages", vec![language, interface, Some(sounds), Some(again)]),
             app_part("appareil", "tv", vec![pads, battery, mic, echo, Some(journal)]),
             app_part("raccourcis", "pad", vec![Some(reminder)]),
             app_part("apropos", "info", vec![Some(version), channel]),
@@ -157,7 +158,7 @@ pub fn settings(app: &App) -> AppSettings {
     } else {
         vec![
             app_part("comptes", "accounts", accounts.into_iter().map(Some).collect()),
-            app_part("general", "reglages", vec![language, look, interface, Some(again)]),
+            app_part("general", "reglages", vec![language, look, interface, Some(sounds), Some(again)]),
             app_part("appareil", "laptop", [mic, echo, battery, pads].into_iter().chain(facts.iter().enumerate().map(|(i, (a, b))| Some(Row::fixed(key("fait", i), b.clone()).named(a.clone(), "")))).collect()),
             app_part("raccourcis", "clavier", std::iter::once(Some(reminder)).chain(other).collect()),
             app_part("playstation", "pad", vec![Some(Row::new("psn")), Some(Row::new("consoles"))]),
@@ -227,6 +228,10 @@ pub fn set(app: &mut App, k: &str, v: &Value) -> Vec<Action> {
         "interface" => app.choose(Setting::Interface, i),
         "apparence" => {
             app.store.app.appearance = APPEARANCES[i.min(2)].into();
+            vec![Action::Save]
+        }
+        "sons" => {
+            app.store.app.sounds = i == 1;
             vec![Action::Save]
         }
         "quelmicro" => app.choose(Setting::MicDevice, i),

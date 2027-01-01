@@ -445,6 +445,25 @@ pub fn frame_origin(client_at: (i32, i32), client: (i32, i32)) -> (i32, i32) {
     (client_at.0 + left, client_at.1 + top)
 }
 
+/// La fenêtre de session qui occupe à l'écran ce rectangle (pixels du bureau), ramené à la partie utile de son écran :
+/// sa zone cliente, en nombres pairs, et le coin haut gauche de son cadre. Rien si la place manque.
+pub fn session_in(at: (i32, i32), size: (i32, i32)) -> Option<((i32, i32), (i32, i32))> {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let center = POINT { x: at.0 + size.0 / 2, y: at.1 + size.1 / 2 };
+    if !unsafe { GetMonitorInfoW(MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST), &mut info) }.as_bool() {
+        return None;
+    }
+    let work = info.rcWork;
+    let (x, y) = (at.0.max(work.left), at.1.max(work.top));
+    let (right, bottom) = ((at.0 + size.0).min(work.right), (at.1 + size.1).min(work.bottom));
+    // La barre de titre prend le haut ; les bords du cadre, invisibles, débordent sur les côtés.
+    let (left, top, _, _) = session_frame((right - x, bottom - y), (center.x, center.y));
+    let client = ((right - x) & !1, (bottom - y + top) & !1);
+    (client.0 >= 640 && client.1 >= 480).then_some((client, (x + left, y)))
+}
+
 /// L'heure et les minutes de `at` (secondes Unix), à l'heure de ce PC.
 pub fn local_time(at: u64) -> (u16, u16) {
     use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};

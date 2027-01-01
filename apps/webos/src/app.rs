@@ -1834,6 +1834,8 @@ pub struct App {
     pub shortcuts_scroll: f32,
     pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     pub toast: Option<(String, Instant)>,
+    /// L'enregistrement demandé ici a vraiment commencé : « Clap », une fois.
+    pub clap: bool,
     pub version: &'static str,
     pub update: UpdateState,
     /// L'écran d'où l'on vient (Réglages et Manettes ouverts depuis la session).
@@ -1941,6 +1943,7 @@ impl App {
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),
             toast: None,
+            clap: false,
             version: env!("CARGO_PKG_VERSION"),
             update: UpdateState::Unknown,
             back_to: Screen::Home,
@@ -4148,12 +4151,14 @@ impl App {
     /// en avis bref (« PyroWave et AV1 ne s'enregistrent pas : passez en HEVC ou H.264. »…).
     pub fn recording_reply(&mut self, r: Result<Option<RecordingUi>, String>) {
         let Some(s) = self.session.as_mut() else { return };
-        s.recording_busy = false;
+        let running = |s: &SessionUi| s.recording.as_ref().is_some_and(|r| r.active);
+        let asked = std::mem::take(&mut s.recording_busy) && !running(s);
         match r {
             Ok(Some(state)) => s.recording = Some(state),
             Ok(None) => {}
             Err(text) => s.notice = Some((text, Instant::now())),
         }
+        if asked && running(s) { self.clap = true }
     }
 
     /// Le menu ouvert pendant un enregistrement : la seconde de son temps (la tuile se redessine quand elle change).

@@ -412,11 +412,13 @@ pub struct AppSettings {
     /// « Rappel à chaque session » (Réglages de l'app › Raccourcis, docs/link-ui.md) : l'avis bref en bas de la première
     /// image dit comment ouvrir les raccourcis ; allumé par défaut (absent d'un fichier d'avant : allumé).
     pub shortcuts_reminder: bool,
+    /// « Sons de l'interface » (docs/sons.md), sur cet appareil ; allumés d'office.
+    pub sounds: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), last_relay: String::new(), shortcuts_reminder: true }
+        Self { language: "auto".into(), beta: false, share_name: String::new(), share_quality: String::new(), lend_warned: false, hdr_luminance: None, last_launched: String::new(), last_relay: String::new(), shortcuts_reminder: true, sounds: true }
     }
 }
 

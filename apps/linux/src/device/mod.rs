@@ -18,6 +18,7 @@ mod autotest;
 /// La caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 mod camera;
 mod chime;
+mod sounds;
 mod computer;
 mod crystal;
 mod focus;
@@ -1139,7 +1140,12 @@ pub fn run(args: &[String]) {
     // Ce que les écrans de la 0.90 ont demandé au tour d'avant.
     let mut asked: Vec<Action> = Vec::new();
 
+    let mut interface = sounds::start();
+
     while !quit {
+        let mut said: Vec<&'static str> = wins.list.iter_mut().filter_map(|w| w.front.as_mut()).flat_map(|f| f.crystal.sounds.drain(..)).collect();
+        if std::mem::take(&mut app.clap) { said.push("clap") }
+        sounds::turn(&mut interface, &app, chime.is_some(), said);
         let streaming = !lives.is_empty() && app.sessions.iter().any(|s| matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }));
         // Animations : lancement, passage, capsules, ajout, écran des manettes.
         let animating = app.screen == Screen::Launch
@@ -3074,7 +3080,9 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 p.combo().button(slot as u32, b, false);
             }
             if let Some(n) = pads.nav(is_button, which, down, value) {
+                app.by_pad = true;
                 actions.extend(nav(app, wins, n));
+                app.by_pad = false;
                 *dirty = true;
             }
         }

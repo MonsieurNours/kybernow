@@ -109,7 +109,7 @@ impl Ui {
         let Some(p) = &mut self.pads else { return };
         let done = offer.is_some() && !matches!(&p.board.sheet, Sheet::Auto { offer: Some(_), .. });
         p.board.sheet = Sheet::Auto { steps, offer };
-        if done { self.sound("lamp"); self.pads_focus(".g-ar .t-it") }
+        if done { self.pads_focus(".g-ar .t-it") }
     }
     pub fn auto_failed(&mut self) {
         if let Some(p) = &mut self.pads { p.board.sheet = Sheet::Failed; self.pads_focus(FIRST) }
@@ -125,7 +125,6 @@ impl Ui {
     fn end_trial(&mut self) {
         let Some(p) = &mut self.pads else { return };
         (p.board.sheet, p.board.leaving, p.leaving) = (Sheet::List, 0.0, None);
-        self.sound("back");
         self.ask_pads(Pads::Trial(false));
         self.pads_focus("[data-id=essai]");
     }
@@ -134,7 +133,7 @@ impl Ui {
         let Some(p) = &mut self.pads else { return };
         match id {
             "essai" => { p.board.sheet = Sheet::Try; p.board.tried.clear(); self.ask_pads(Pads::Trial(true)) }
-            "vibre" => { let i = p.board.on; self.sound("knock"); self.ask_pads(Pads::Rumble(i)) }
+            "vibre" => { let i = p.board.on; self.ask_pads(Pads::Rumble(i)) }
             "hdr" => self.pads_sheet(Sheet::Light(1)),
             "suivant" => {
                 let Sheet::Light(n) = p.board.sheet else { return };
@@ -149,7 +148,7 @@ impl Ui {
             "fini" => self.lights_off(),
             "encoreauto" => self.ask_pads(Pads::Test),
             "annuleauto" => { self.ask_pads(Pads::CancelTest); self.pads_back() }
-            "applique" => { self.sound("key"); self.ask_pads(Pads::ApplyTest); self.pads_back() }
+            "applique" => { self.ask_pads(Pads::ApplyTest); self.pads_back() }
             id => if let Some(i) = id.strip_prefix('j').and_then(|i| i.parse().ok()) { p.board.on = i }
         }
     }
