@@ -59,7 +59,7 @@ struct RgPads: View {
     var body: some View {
         if let still { RgPadsPage(shot: still, act: .init()) } else {
             #if os(macOS)
-            RgPadsPage(shot: live.shot, act: live.actions).task { await live.run() }
+            RgPadsPage(shot: live.shot, act: live.actions).background(WindowReader { live.window = $0 }).task { await live.run() }
             #endif
         }
     }
@@ -71,6 +71,10 @@ private final class PadsLive: ObservableObject {
     @Published private(set) var shot = PadsShot(heard: false)
     private var side: PadSticks.Side?
     private var worn: PadSticks.Side?
+    weak var window: NSWindow?
+
+    /// La page se voit et reçoit le clavier : app de côté, fenêtre fermée, cachée ou derrière une session, elle ne lit plus rien.
+    private var front: Bool { NSApp.isActive && window.map { $0.isVisible && $0.isKeyWindow && $0.occlusionState.contains(.visible) } == true }
 
     /// À chaque image, et la liste une fois par seconde.
     func run() async {
@@ -78,9 +82,9 @@ private final class PadsLive: ObservableObject {
         defer { PadSticks.closePage() }
         var next = ContinuousClock.now
         while !Task.isCancelled {
-            // L'app n'est plus devant : rien ne se mesure, et ce que la page savait
+            // La page n'est plus devant : rien ne se mesure, et ce que la page savait
             // de ce stick ne vaut plus. Au retour, elle relit sa position.
-            guard NSApp.isActive else {
+            guard front else {
                 if let pad = shot.chosen, shot.heard || side != nil { PadSticks.cancel(); choose(pad) }
                 try? await Task.sleep(for: .milliseconds(200))
                 continue
@@ -99,7 +103,10 @@ private final class PadsLive: ObservableObject {
         let lines = PadReader.pads().map { p in
             PadsShot.Line(id: p.id, name: p.name.isEmpty ? gm("controllers.yourController") : p.name, detail: p.battery.map { gm("controllers.battery", ["x": "\($0)"]) } ?? "", sony: p.isSony)
         }
+        // Une autre manette a pris la place en moins d'une seconde : rien de l'ancienne ne vaut pour elle.
+        let swapped = lines.first { $0.id == shot.chosen }.map { $0.name != shot.line?.name } ?? false
         if lines != shot.lines { shot.lines = lines }
+        if swapped, let pad = shot.chosen { PadSticks.cancel(); choose(pad) }
         if shot.line == nil, let first = lines.first { choose(first.id) }
         if lines.isEmpty { shot.chosen = nil }
     }
