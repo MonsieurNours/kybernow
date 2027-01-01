@@ -1,0 +1,24 @@
+diff --git a/subprojects/libavconv/libavgrab/pulse.c b/subprojects/libavconv/libavgrab/pulse.c
+index 449ac1752..d0fd51dc7 100644
+--- a/subprojects/libavconv/libavgrab/pulse.c
++++ b/subprojects/libavconv/libavgrab/pulse.c
+@@ -454,8 +454,18 @@ static int pulse_capture_thread(GrabCapture *c)
+     ret = priv_c->err == AVERROR_EOF ? 0 : priv_c->err;
+ 
+ finish:
+-    if (priv_c->st)
++    /* KyberNow (Linux 0107) : PulseAudio répond à la déconnexion plus tard, par
++     * le rappel d'état, quand « c » est peut-être déjà libéré : le serveur
++     * vidéo plantait à la fin du son. Les rappels partent d'abord, sous le
++     * verrou de la boucle, puis le flux ; PulseAudio garde le sien jusqu'à sa
++     * réponse. */
++    if (priv_c->st) {
++        pa_stream_set_read_callback (priv_c->st, NULL, NULL);
++        pa_stream_set_state_callback(priv_c->st, NULL, NULL);
+         pa_stream_disconnect(priv_c->st);
++        pa_stream_unref(priv_c->st);
++        priv_c->st = NULL;
++    }
+ 
+     pa_threaded_mainloop_unlock(priv->mainloop);
+ 
