@@ -123,6 +123,8 @@ pub struct Image {
     pub sharpness: u32,
     /// Coupé tout seul : l'appareil ne suivait pas.
     pub upscale_failed: bool,
+    /// Éteint parce que l'appareil est sur batterie ; la personne n'a rien choisi.
+    pub upscale_battery: bool,
     /// L'image reçue : taille, images par seconde. L'écran d'ici.
     pub size: (u32, u32),
     pub fps: u32,
@@ -170,6 +172,7 @@ impl Default for Image {
             upscale: true,
             sharpness: 40,
             upscale_failed: false,
+            upscale_battery: false,
             size: (1920, 1080),
             fps: 60,
             screen: (1920, 1080),
@@ -402,8 +405,11 @@ pub struct Session {
     /// Hors de chez soi : le chemin se choisit.
     pub away: bool,
     pub direct: bool,
-    /// Ce réseau permet la connexion directe.
+    /// Ce réseau permet la connexion directe (vitrine).
     pub direct_works: bool,
+    /// La phrase du cœur sous l'interrupteur, et s'il sert ; `None` : la session n'en dit rien (sur le réseau, une
+    /// Station d'avant), il ne se montre pas.
+    pub direct_said: Option<(String, bool)>,
     pub console: Option<Console>,
     /// Le menu de session est un bouton flottant ; sa place, de 0 à 1 dans chaque sens.
     pub floating: bool,

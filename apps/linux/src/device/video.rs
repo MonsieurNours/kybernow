@@ -41,6 +41,9 @@ use kybernow_core::pyrowave::Config;
 
 use super::sdl;
 use super::session::Shared;
+use super::upscaler::Upscaler;
+use kybernow_core::enlarge::Enlarge;
+use kybernow_core::upscale::Draw;
 use crate::video_rules::{self, Admit, Backlog, Yuv};
 
 #[repr(C)]
@@ -721,7 +724,7 @@ impl Decoder {
     }
 }
 
-fn empty_frame(format: Format) -> Frame {
+pub(super) fn empty_frame(format: Format) -> Frame {
     Frame {
         width: 0,
         height: 0,
@@ -898,11 +901,17 @@ pub struct Screen {
     /// le repose donc pour elle avant de créer, d'envoyer et de dessiner.
     yuv: Option<Yuv>,
     pub last: Option<(u32, u32)>,
+    /// Agrandissement (docs/agrandissement.md) : l'image en place (son numéro), l'écran pour la règle, l'agrandisseur
+    /// de cette fenêtre, créé à la première image agrandie, et quand redessiner après un changement de taille.
+    number: u64,
+    screen: u32,
+    upscaler: Option<Upscaler>,
+    settles: Option<Instant>,
 }
 
 impl Default for Screen {
     fn default() -> Self {
-        Self { texture: std::ptr::null_mut(), size: (0, 0), format: None, yuv: None, last: None }
+        Self { texture: std::ptr::null_mut(), size: (0, 0), format: None, yuv: None, last: None, number: 0, screen: kybernow_core::enlarge::new_screen(), upscaler: None, settles: None }
     }
 }
 
@@ -953,22 +962,79 @@ impl Screen {
                 Format::P010 | Format::I010 => unreachable!(),
             };
             self.last = Some((f.width, f.height));
+            self.number += 1;
             ok == 0
         }
     }
 
-    /// Dessine l'image, proportions gardées, dans la sortie `(w, h)` ; rend le cadre.
-    pub fn draw(&self, r: *mut sdl::SDL_Renderer, out: (i32, i32)) -> Option<sdl::SDL_Rect> {
+    /// Dessine l'image, proportions gardées, dans la sortie `(w, h)` ; rend le cadre. `enlarge` : l'agrandissement de
+    /// la session, et si c'est son écran principal ; éteint, l'image est étirée par SDL.
+    pub fn draw(&mut self, r: *mut sdl::SDL_Renderer, out: (i32, i32), enlarge: Option<(&Enlarge, bool)>) -> Option<sdl::SDL_Rect> {
         if self.texture.is_null() {
             return None;
         }
         let dst = fit(self.size, out);
+        if let Some(t) = enlarge.and_then(|(e, main)| self.enlarged(r, dst, e, main)) {
+            unsafe { sdl::SDL_RenderCopy(r, t, std::ptr::null(), &dst) };
+            return Some(dst);
+        }
         set_yuv(self.yuv);
         unsafe { sdl::SDL_RenderCopy(r, self.texture, std::ptr::null(), &dst) };
         Some(dst)
     }
 
+    /// L'image agrandie aux pixels du cadre, si la règle le veut ; `None` : à étirer.
+    fn enlarged(&mut self, r: *mut sdl::SDL_Renderer, dst: sdl::SDL_Rect, enlarge: &Enlarge, main: bool) -> Option<*mut sdl::SDL_Texture> {
+        self.settles = None;
+        let to = (dst.w.max(0) as u32, dst.h.max(0) as u32);
+        let sharpness = match enlarge.picture(self.screen, main, self.size, to) {
+            Draw::Sharp(s) => s,
+            Draw::Wait(s) => {
+                self.settles = Some(Instant::now() + Duration::from_secs_f64(s + 0.002));
+                return None;
+            }
+            Draw::Plain => {
+                if let Some(u) = &mut self.upscaler {
+                    u.rest();
+                }
+                return None;
+            }
+        };
+        if self.upscaler.is_none() {
+            self.upscaler = Upscaler::new(r).inspect_err(|e| enlarge.unavailable(e)).ok();
+        }
+        let up = self.upscaler.as_mut()?;
+        let (texture, yuv) = (self.texture, self.yuv);
+        let paint = || {
+            set_yuv(yuv);
+            unsafe { sdl::SDL_RenderCopy(r, texture, std::ptr::null(), std::ptr::null()) };
+        };
+        up.draw(self.number, self.size, to, sharpness, paint, |ms| enlarge.drawn(ms)).inspect_err(|e| enlarge.unavailable(e)).ok()
+    }
+
+    #[cfg(test)]
+    pub fn texture(&self) -> *mut sdl::SDL_Texture {
+        self.texture
+    }
+
+    /// L'image agrandie du dernier tracé.
+    #[cfg(test)]
+    pub fn sharp(&self) -> *mut sdl::SDL_Texture {
+        self.upscaler.as_ref().and_then(Upscaler::shown).unwrap_or(std::ptr::null_mut())
+    }
+
+    #[cfg(test)]
+    pub fn upscales(&self) -> bool {
+        !self.sharp().is_null()
+    }
+
+    /// La taille ne bouge plus : l'image étirée est à redessiner, nette.
+    pub fn settled(&self) -> bool {
+        self.settles.is_some_and(|t| Instant::now() >= t)
+    }
+
     pub fn reset(&mut self) {
+        self.upscaler = None;
         if !self.texture.is_null() {
             unsafe { sdl::SDL_DestroyTexture(self.texture) };
         }

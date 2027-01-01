@@ -16,7 +16,7 @@ use jni::sys::{jboolean, jint, jlong, jstring};
 use kybernow_core::console::Info;
 use kybernow_core::i18n;
 use kybernow_core::profile::Capabilities;
-use kybernow_core::share::{self, Found, JoinRequest, ShareAvailability, ShareError, ShareRole, ShareTarget};
+use kybernow_core::share::{self, Found, JoinRequest, JoinTarget, ShareAvailability, ShareError, ShareRole, ShareTarget};
 
 use kybernow_core::screens::DeviceScreen;
 use kybernow_core::share::{DecoderCaps, ShareDisplay, ShareImage, ShareQuality, WatchRequest, WatchScreen};
@@ -55,6 +55,8 @@ fn share_envelope(r: Result<Found, ShareError>) -> String {
         ShareError::Lent { .. } => 35,
         ShareError::SharingOff => 36,
         ShareError::Unavailable => 37,
+        // Le même code qu'un relais muet, avec le texte de « Rejoindre ».
+        ShareError::NoInternet => kybernow_core::relay::CODE_UNREACHABLE,
         ShareError::Other(_) => 1,
     };
     serde_json::json!({ "code": code, "error": e.to_string(), "kind": e.kind() }).to_string()
@@ -71,9 +73,10 @@ fn joining_envelope(r: Result<share::Joining, ShareError>) -> String {
     }
 }
 
-/// « Rejoindre » sur le réseau et hors de chez soi (comme
+/// « Rejoindre » avec un code tapé, sur le réseau et hors de chez soi (comme
 /// `kn_share_join_anywhere`) : `relays` `["relais.exemple.org:9443", …]` (le
-/// relais public est toujours interrogé en plus).
+/// relais public est toujours interrogé en plus) ; `targets` : `"known": true`
+/// pour un ordinateur déjà ajouté.
 /// `value` : `{"joined": {target, joined}}` ou `{"pending": {…}}` ; refus en
 /// plus : 24 refusé, 25 sans réponse, 26 trop de demandes ; 30, 31 relais ;
 /// 29 code de prêt, 33 code d'invitation (`value` : `{code, target, route,
@@ -89,7 +92,7 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_shareJoinAn
 ) -> jstring {
     kybernow_core::ffi_guard!(null => {
         let (targets, relays, request, caps) = (string(&mut env, &targets), string(&mut env, &relays), string(&mut env, &request), optional(&mut env, &capabilities));
-        let targets: Vec<ShareTarget> = serde_json::from_str(&targets).unwrap_or_default();
+        let targets: Vec<JoinTarget> = serde_json::from_str(&targets).unwrap_or_default();
         let relays: Vec<kybernow_core::relay::RelayAddr> = serde_json::from_str::<Vec<String>>(&relays).unwrap_or_default().iter().filter_map(|r| r.parse().ok()).collect();
         let caps = caps.and_then(|c| serde_json::from_str::<Capabilities>(&c).ok());
         let s = match serde_json::from_str::<JoinRequest>(&request) {

@@ -15,6 +15,12 @@ pub const ALPN_TCP: &[u8] = b"kn-tcp/1";
 
 /// MTU de départ (charge UDP), de quoi passer un paquet de 1200 octets.
 pub const INITIAL_MTU: u16 = 1280;
+/// En direct, la charge UDP ne se cherche pas : un paquet de l'image
+/// ([`crate::direct::PACKET_CAP`]) et ce qui l'entoure, ou ce chemin ne sert à rien.
+/// La recherche de quinn prend des paquets qui se doublent, ou quelques pertes vues
+/// d'un coup, pour un chemin où les gros ne passent plus, et refuse alors tous ceux
+/// de l'image. S'ils cessent vraiment de passer, [`crate::direct::link`] le voit.
+pub const DIRECT_MTU: u16 = 1408;
 /// Plafond de la recherche de MTU.
 pub const MTU_UPPER_BOUND: u16 = 1472;
 /// Coupure sans nouvelles.
@@ -84,6 +90,9 @@ pub fn transport(kind: Kind, keep_alive: Duration) -> TransportConfig {
             // sert qu'à un canal ouvert et pas encore utilisé.
             t.max_idle_timeout(Some(IdleTimeout::try_from(Duration::from_secs(12)).expect("12 s tient dans un VarInt")));
             t.congestion_controller_factory(Arc::new(PermissiveFactory));
+            t.initial_mtu(DIRECT_MTU);
+            t.min_mtu(DIRECT_MTU);
+            t.mtu_discovery_config(None);
             t.max_concurrent_bidi_streams(VarInt::from_u32(16));
             t.max_concurrent_uni_streams(VarInt::from_u32(256));
             t.datagram_receive_buffer_size(Some(DATAGRAM_RECEIVE_BUFFER));

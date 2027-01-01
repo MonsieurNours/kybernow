@@ -80,6 +80,7 @@ fn main() {
         .file("src/native/decoder.c")
         .file("src/native/display.c")
         .file("src/native/hdr_gl.c")
+        .file("src/native/upscale_gl.c")
         .file("src/native/wayland_hdr.c")
         .file("src/native/wayland/color-management-v1.c")
         .file("src/native/wayland/viewporter.c")

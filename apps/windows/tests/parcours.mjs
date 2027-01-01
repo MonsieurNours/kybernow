@@ -231,6 +231,53 @@ const essais = {
       r.save({ audio: '6' }); r.save({ profile: 'bureau', codec: null }); await new Promise((ok) => setTimeout(ok, 100)); return parti })()`)
     assert.deepEqual(parti, [{ id: 'main', change: { audio: '6' } }, { id: 'main', change: { profile: 'bureau', codec: null } }])
   },
+  'Manettes : corriger un stick, et rien de gardé quand l’app passe derrière': async () => {
+    await p.js(`window.partis = []; __TAURI__.event.listen = async (n, f) => ((window.dis = (v) => f({ payload: v })), () => {});
+      for (const c of ['sticks_measure', 'sticks_cancel', 'sticks_set', 'sticks_pick']) rep[c] = (a) => void partis.push([c, ...Object.values(a ?? {})]);
+      window.vue = (plus) => dis({ round: 1, pads: [{ id: 3, name: 'DualSense', sony: true, battery: null }, { id: 5, name: 'Xbox', sony: false, battery: null }], pad: 3, ready: true, sticks: [0.14, 0, 0, 0], triggers: [0, 0], down: [], one: false, drifts: null, grew: null, measure: null, done: 0, held: false, zones: [0, 0], ...plus });
+      essai.pose('Gamepads', {}); 0`)
+    await pause(400)
+    await p.js(`vue({}); 0`)
+    await pause(700)
+    assert.match(await texte(), /Vaut pour toutes vos manettes «\s?DualSense\s?» sur/)
+    // La proposition arrive sous un clic déjà parti.
+    const corriger = `[...document.querySelectorAll('[data-side=left] button')].find((b) => /Corriger ce stick/.test(b.textContent))`
+    await p.js(`vue({ drifts: 'left' }); 0`)
+    assert.ok(await attends(corriger), 'la proposition')
+    await p.js(`${corriger}.click()`)
+    assert.deepEqual(await p.js('partis'), [])
+    await pause(600)
+    await p.js(`${corriger}.focus(); ${corriger}.click()`)
+    await p.js(`vue({ measure: 'going', done: 0.3 }); 0`)
+    await pause(100)
+    assert.match(await texte(), /Lâchez les sticks/)
+    assert.equal(await p.js('document.activeElement.textContent.trim()'), 'Annuler')
+    // L'app passe derrière : la mesure est oubliée, sans zone.
+    await p.js(`vue({ round: 2 }); 0`)
+    await pause(100)
+    assert.doesNotMatch(await texte(), /Lâchez les sticks/)
+    assert.deepEqual(await p.js('partis'), [['sticks_measure', 'left']])
+    // Corrigé : la barre ne répond pas tout de suite, puis règle.
+    await p.js(`vue({ round: 2, drifts: 'left' }); 0`)
+    await pause(600)
+    await p.js(`${corriger}.click(); vue({ round: 2, measure: 'zone', done: 1, zones: [18, 0] }); vue({ round: 2, zones: [18, 0] }); 0`)
+    assert.ok(await attends(`document.querySelector('[data-side=left] input')?.value === '18'`), 'la barre')
+    const glisse = (v) => p.js(`(() => { const i = document.querySelector('[data-side=left] input'); i.value = '${v}'; i.dispatchEvent(new Event('change', { bubbles: true })); return i.value })()`)
+    assert.equal(await glisse(30), '18')
+    await pause(600)
+    await glisse(22)
+    assert.deepEqual(await p.js('partis.slice(2)'), [['sticks_set', 3, 'left', 22, true]])
+    // Ramenée à zéro sur un stick qui dérive : la barre reste sous le doigt, et la fin du geste part.
+    await p.js(`partis.length = 0; document.querySelector('[data-side=left] input').focus(); (() => { const i = document.querySelector('[data-side=left] input'); i.value = '0'; i.dispatchEvent(new Event('input', { bubbles: true })) })(); vue({ round: 2, drifts: 'left' }); 0`)
+    await pause(100)
+    assert.ok(await p.js(`!!document.querySelector('[data-side=left] input')`), 'la barre a disparu sous le doigt')
+    await glisse(0)
+    assert.deepEqual(await p.js('partis'), [['sticks_set', 3, 'left', 0, false], ['sticks_set', 3, 'left', 0, true]])
+    // Ailleurs, la proposition reprend sa place.
+    await p.js(`document.activeElement.blur(); 0`)
+    await pause(100)
+    assert.equal(await p.js(`!!document.querySelector('[data-side=left] input')`), false)
+  },
   'Ouverture : ni clic ni touche avant que l’accueil se voie': async () => {
     const vu = await p.js(`(async () => {
       const attend = (ms) => new Promise((r) => setTimeout(r, ms)), recus = []
@@ -311,17 +358,26 @@ const essais = {
   'Agrandissement : sans choix, la valeur du profil ; un choix part avec les réglages ; coupé tout seul, il se voit éteint': async () => {
     await p.js(`window.garde = []; rep.save_settings = (a) => void garde.push(a.change); rep.displays_info = (a) => ({ plan: {}, upscale: a.settings.upscale ?? a.settings.profile !== 'jeu' }); window.salle = new essai.Room({ id: 'pc', settings: { profile: 'jeu' } }, null, 'alleger'); salle.read(); 0`)
     await pause(100)
-    assert.deepEqual(await p.js('salle.upscale'), { on: false, sharpness: 40 })
+    assert.deepEqual(await p.js('salle.upscale'), { on: false, sharpness: 40, held: null })
     await p.js(`salle.pick('bureau'); salle.read(); 0`)
     await pause(100)
     assert.equal(await p.js('salle.upscale.on'), true)
     await p.js(`salle.save({ upscale: false }); salle.save({ sharpness: 65 }); 0`)
     await pause(100)
-    assert.deepEqual(await p.js('[salle.upscale, ...garde.slice(-2)]'), [{ on: false, sharpness: 65 }, { upscale: false }, { sharpness: 65 }])
+    assert.deepEqual(await p.js('[salle.upscale, ...garde.slice(-2)]'), [{ on: false, sharpness: 65, held: null }, { upscale: false }, { sharpness: 65 }])
     const vu = (choix, mesures) => p.js(`essai.upscaleShown(${JSON.stringify({ upscale: choix })}, { upscale: true }, ${JSON.stringify(mesures)}, 'aide') ?? null`)
     assert.deepEqual(await vu(null, null), { on: true, sharpness: 40, help: 'aide', warn: false })
     assert.deepEqual(await vu(true, { upscale: { help: 'coupé', cut: true } }), { on: false, sharpness: 40, help: 'coupé', warn: true })
     assert.equal(await vu(true, {}), null, 'la carte ne sait pas : rien à montrer')
+    // Sur batterie, ou après une coupure retenue : éteint, et le texte le dit ; un choix gagne toujours.
+    assert.deepEqual(await vu(null, { upscale: { help: 'batterie', cut: false, on: false } }), { on: false, sharpness: 40, help: 'batterie', warn: false })
+    assert.deepEqual(await vu(true, { upscale: { help: 'de à', cut: false, on: true } }), { on: true, sharpness: 40, help: 'de à', warn: false })
+    await p.js(`rep.displays_info = (a) => ({ plan: {}, upscale: a.settings.upscale ?? false, upscale_held: a.settings.upscale == null ? { help: 'coupé', cut: true } : null }); window.salle = new essai.Room({ id: 'pc', settings: { profile: 'bureau' } }, null, 'alleger'); salle.read(); 0`)
+    await pause(100)
+    assert.deepEqual(await p.js('salle.upscale'), { on: false, sharpness: 40, held: 'coupé' })
+    await p.js(`salle.save({ upscale: true }); 0`)
+    await pause(100)
+    assert.deepEqual(await p.js('[salle.upscale, garde.at(-1)]'), [{ on: true, sharpness: 40, held: null }, { upscale: true }])
   },
   'Sons : rien de lu ni d’ouvert s’ils sont coupés, un seul à la fois, deux demandes en une': async () => {
     const vu = await p.js(`(async () => {

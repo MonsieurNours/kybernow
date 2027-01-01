@@ -1,4 +1,4 @@
-<!-- « Ce PC » : ce que sa carte graphique décode, son micro, une manette à essayer, la batterie. -->
+<!-- « Ce PC » : ce que sa carte graphique décode, son micro, la batterie. -->
 <script lang="ts">
   import { onMount } from 'svelte'
   import { Button, Choice, Dot } from '$cristal'
@@ -6,7 +6,6 @@
   import { invoke, type Battery, type MicSettings, type ThisPc } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
   import Dropdown from './Dropdown.svelte'
-  import Fold from './Fold.svelte'
   import { page } from './page.svelte'
   import Row from './Row.svelte'
 
@@ -38,24 +37,6 @@
       : [],
   )
   const sound = $derived(thisPc?.audio_channels === 8 ? '7.1' : thisPc?.audio_channels === 6 ? '5.1' : T('value.voies.1'))
-
-  // ── Essayer une manette : ce que Windows en dit, touche par touche ────────
-  const KEYS = ['✕ A', '○ B', '□ X', '△ Y', 'L1', 'R1', 'L2', 'R2']
-  let trying = $state(false)
-  let pad = $state<{ name: string; down: boolean[] } | null>(null)
-  $effect(() => {
-    if (!trying) return
-    let frame = 0
-    const read = () => {
-      const g = [...navigator.getGamepads()].find((x) => x?.connected)
-      const down = g ? KEYS.map((_, i) => g.buttons[i]?.pressed ?? false) : []
-      if (!g) pad = null
-      else if (pad?.name !== g.id || pad.down.some((d, i) => d !== down[i])) pad = { name: g.id.replace(/\s*\(.*\)\s*$/, ''), down }
-      frame = requestAnimationFrame(read)
-    }
-    read()
-    return () => cancelAnimationFrame(frame)
-  })
 </script>
 
 {#if thisPc}
@@ -81,9 +62,5 @@
     <Row id="quelmicro" large={mics.length < 4}>{#if mics.length < 4}<Choice label={T('setting.quelmicro.label')} options={mics.map((m, value) => ({ value, label: m.name }))} value={at} onpick={pickMic} />{:else}<Dropdown class="rg-sel" label={T('setting.quelmicro.label')} options={mics.map((m) => m.name)} value={at} onpick={pickMic}>{mics[at]?.name}</Dropdown>{/if}</Row>
     <Row id="echo" on={mic.voice} onchange={voice} />
   {/if}
-  <Row id="testpad" help={T('setting.testpad.help', { manette: pad?.name ?? t('settings.no_gamepad') })}>
-    <Button size="small" aria-expanded={trying} onclick={() => (trying = !trying)}>{T('button.testpad.label')}</Button>
-    {#snippet more()}<Fold open={trying}><div class="rg-pad" role="group" aria-label={T('setting.testpad.label')}>{#each KEYS as k, i (k)}<span class:la={pad?.down[i]}>{k}</span>{/each}</div></Fold>{/snippet}
-  </Row>
   <Row id="batterie"><Choice label={T('setting.batterie.label')} options={(['alleger', 'garder'] as const).map((value, i) => ({ value, label: T(`value.batterie.${i}`) }))} value={battery} onpick={(b) => (onbattery(b), onsaved())} /></Row>
 </ul>

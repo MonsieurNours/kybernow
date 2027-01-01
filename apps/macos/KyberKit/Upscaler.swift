@@ -28,15 +28,26 @@ import Metal
 import MetalFX
 #endif
 import QuartzCore
+#if os(macOS)
+import IOKit.ps
+#endif
 @_implementationOnly import CKyberNow
 
 /// Réglages de l'agrandissement (ceux de l'ordinateur ou de la console).
 public struct UpscaleSettings: Equatable, Sendable {
     /// Netteté, de 0 (coupée) à 1.
     public var sharpness: Float
+    /// Le profil de l'ordinateur, ou « console » : une coupure automatique se
+    /// retient pour cet appareil et ce profil. Vide : elle ne se retient pas.
+    public var profile: String
+    /// La personne l'a allumé elle-même : une coupure ne se retient pas, chaque
+    /// session a sa chance.
+    public var chosen: Bool
 
-    public init(sharpness: Float) {
+    public init(sharpness: Float, profile: String = "", chosen: Bool = false) {
         self.sharpness = max(0, min(1, sharpness))
+        self.profile = profile
+        self.chosen = chosen
     }
 
     /// Netteté d'office, en %.
@@ -85,6 +96,44 @@ public enum Upscaling {
 public final class UpscaleRule: @unchecked Sendable {
     private let rule: OpaquePointer
 
+    /// Où se retiennent les coupures, d'une session à l'autre (`[String]`, les profils).
+    nonisolated(unsafe) static var memory = UserDefaults.standard
+    static let memoryKey = "kybernow.upscale.cut"
+    /// L'appareil est sur batterie : éteint tant que la personne n'a rien choisi.
+    /// Sur iPhone et iPad, donné par l'app. Tous les fils.
+    public nonisolated(unsafe) static var onBattery: () -> Bool = {
+        #if os(macOS)
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return false }
+        return IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() as String? == kIOPSBatteryPowerValue
+        #else
+        return false
+        #endif
+    }
+
+    private let lock = NSLock()
+    private var profile = ""
+    /// Cette session peut retenir sa coupure : rien n'a été choisi.
+    private var keeps = false
+
+    /// Sous `cutsLock` : une session et les réglages changent la même liste.
+    private static let cutsLock = NSLock()
+
+    private static func cuts<T>(_ body: (inout Set<String>) -> T) -> T {
+        cutsLock.lock()
+        defer { cutsLock.unlock() }
+        let before = Set(memory.stringArray(forKey: memoryKey) ?? [])
+        var now = before
+        let out = body(&now)
+        if now != before { memory.set(now.sorted(), forKey: memoryKey) }
+        return out
+    }
+
+    /// Cet appareil n'a pas suivi dans ce profil, sans que rien ait été choisi.
+    public static func isCut(_ profile: String) -> Bool { cuts { $0.contains(profile) } }
+
+    /// La personne allume l'agrandissement, session ouverte ou non.
+    public static func forget(_ profile: String) { cuts { _ = $0.remove(profile) } }
+
     /// L'agrandissement vient de se couper : à dire une fois (fil du GPU).
     var onCut: (() -> Void)?
 
@@ -96,21 +145,58 @@ public final class UpscaleRule: @unchecked Sendable {
 
     deinit { kn_upscale_free(rule) }
 
-    /// Allumé pour cet ordinateur ? `choice` : ce que la personne a choisi, nil
-    /// tant qu'elle n'a rien touché ; d'office, éteint en profil Jeu. `base` :
-    /// le profil dont part « Personnalisé » ; inconnu, éteint.
+    /// Allumé pour cet ordinateur ? `choice` : ce que la personne a choisi, et qui
+    /// gagne toujours ; nil tant qu'elle n'a rien touché. D'office, éteint en
+    /// profil Jeu, sur batterie, et là où cet appareil n'a pas suivi. `base` : le
+    /// profil dont part « Personnalisé » ; inconnu, éteint. Une console
+    /// (« console ») ne regarde pas la batterie.
     public static func on(choice: Bool?, profile: String?, base: String?) -> Bool {
-        kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base)
+        kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base, profile != "console" && onBattery(), isCut(profile ?? base ?? ""))
     }
 
-    /// nil : coupé par la personne.
+    /// Pourquoi il est éteint sans que la personne l'ait choisi, pour les
+    /// réglages ; `cut` : il s'est coupé tout seul. nil : rien ne le retient.
+    public static func held(choice: Bool?, profile: String?, base: String?) -> (help: String, cut: Bool)? {
+        guard choice == nil else { return nil }
+        let cut = isCut(profile ?? base ?? "")
+        guard let t = kn_upscale_held(-1, profile, base, profile != "console" && onBattery(), cut) else { return nil }
+        defer { kn_string_free(t) }
+        return (String(cString: t), cut)
+    }
+
+    /// « Coupé tout seul : … », l'aide d'un réglage coupé pendant cette session.
+    public static var cutHelp: String {
+        guard let t = kn_upscale_held(-1, "console", nil, false, true) else { return "" }
+        defer { kn_string_free(t) }
+        return String(cString: t)
+    }
+
+    /// nil : éteint.
     public func set(_ s: UpscaleSettings?) {
+        lock.lock()
+        defer { lock.unlock() }
         kn_upscale_set(rule, s != nil, UInt8(((s?.sharpness ?? 0) * 100).rounded()))
+        (profile, keeps) = (s?.profile ?? profile, s.map { !$0.chosen } ?? false)
     }
 
     /// La personne vient de le rallumer elle-même : une coupure s'efface. Jamais
     /// pour un changement de profil.
-    public func retry() { kn_upscale_retry(rule) }
+    public func retry() {
+        lock.lock()
+        defer { lock.unlock() }
+        Self.forget(profile)
+        kn_upscale_retry(rule)
+    }
+
+    /// Il s'est coupé pendant ce dessin : retenu si rien n'a été choisi, sans quoi
+    /// les mêmes secondes lentes reviendraient à chaque session. Sur batterie, la
+    /// puce ralentit : rien à retenir.
+    private func remember() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard keeps, !profile.isEmpty, !Self.onBattery() else { return }
+        Self.cuts { _ = $0.insert(profile) }
+    }
 
     enum Draw: Equatable { case plain, wait(Double), sharp(Float) }
 
@@ -128,7 +214,9 @@ public final class UpscaleRule: @unchecked Sendable {
     /// ni les panneaux : ne rien dire tant qu'une surface est ouverte, ni pour
     /// une image gardée (`Upscaler.holds`).
     func drawn(ms: Double) {
-        if kn_upscale_drawn(rule, CACurrentMediaTime(), ms) {
+        let before = kn_upscale_is_cut(rule), told = kn_upscale_drawn(rule, CACurrentMediaTime(), ms)
+        if !before, kn_upscale_is_cut(rule) { remember() }
+        if told {
             KyberLog.video.notice("agrandissement coupé : \(String(format: "%.1f", ms), privacy: .public) ms par image, l'appareil ne suit pas")
             onCut?()
         }

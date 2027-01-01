@@ -121,6 +121,7 @@ final class AppModel: ObservableObject {
     private let path = NWPathMonitor()
 
     init() {
+        DevicePower.read()
         #if DEBUG && targetEnvironment(simulator)
         let demo = UserDefaults.standard.bool(forKey: "demo") || TouchVitrine.on
         #else

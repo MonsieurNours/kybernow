@@ -405,6 +405,8 @@ extension ComputerDesk {
     /// « Personnalisé », mais le format est celui du profil.
     var sameCodec: Bool { settings.profile == nil && settings.profileBase.flatMap { settings(for: $0) }.map { $0.codec == settings.codec } ?? false }
     /// Ce qui agrandit l'image reçue.
+    /// Éteint sans choix de la personne : pourquoi.
+    var upscaleHeld: String? { demoUpscale == nil ? settings.upscaleHeld?.help : nil }
     var upscale: (on: Bool, sharpness: Int) { demoUpscale ?? (settings.upscales, settings.sharpness) }
 }
 
@@ -595,7 +597,7 @@ private struct RgUpscale: View {
         VStack(alignment: .leading, spacing: 8 * u) {
             RgSplit(left: rg("upscaling.avant"), right: rg(desk.upscale.on ? "upscaling.apres" : "upscaling.avant"), size: frame, beam: 2, label: rg("upscaling.aria"),
                     a: RgExample.shared.enlarged(sharp: nil, frame), b: RgExample.shared.enlarged(sharp: desk.upscale.on ? desk.upscale.sharpness : nil, frame))
-            KNText(c.window ? rg("upscaling.fen") : pointless.map { c.width < desk.screen.width ? $0 : rg("upscaling.rien") } ?? rg(desk.upscale.on ? "upscaling.etat" : "upscaling.coupe", words), .custom(14.5, leading: 1.38), color: kn.textSecond)
+            KNText(desk.upscaleHeld ?? (c.window ? rg("upscaling.fen") : pointless.map { c.width < desk.screen.width ? $0 : rg("upscaling.rien") } ?? rg(desk.upscale.on ? "upscaling.etat" : "upscaling.coupe", words)), .custom(14.5, leading: 1.38), color: kn.textSecond)
         }
         .padding(.top, 8 * u)
     }

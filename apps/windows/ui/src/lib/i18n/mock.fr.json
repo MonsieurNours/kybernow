@@ -6,7 +6,7 @@
   "pending_full": "Trop de demandes en attente : réessayez dans un instant.",
   "access_off": "Atelier n'est pas joignable hors de chez vous (accès coupé dans Admin).",
   "station_offline": "Atelier n'est pas joignable : l'ordinateur est éteint ou en veille.",
-  "no_share": "Aucun partage avec ce code sur le réseau.",
+  "no_share": "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.",
   "share_full": "Ce partage est complet (quatre invités au plus).",
   "share_unsupported": "Le partage demande KyberNow Station 0.8.0 ou plus récente.",
   "share_disabled": "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).",

@@ -317,9 +317,12 @@ enum class ShareAvailability(val code: Int) {
     }
 }
 
-/** Une Station à qui envoyer le code : l'adresse et le port d'Admin, et son empreinte si on la connaît. */
-data class ShareTarget(val host: String, val port: Int, val fingerprint: String?) {
-    fun json(): JSONObject = JSONObject().put("host", host).put("port", port).put("fingerprint", fingerprint ?: JSONObject.NULL)
+/**
+ * Une Station à qui envoyer le code : l'adresse et le port d'Admin, et son empreinte si on la connaît. [known] : un
+ * ordinateur déjà ajouté à l'app, avec l'empreinte gardée.
+ */
+data class ShareTarget(val host: String, val port: Int, val fingerprint: String?, val known: Boolean = false) {
+    fun json(): JSONObject = JSONObject().put("host", host).put("port", port).put("fingerprint", fingerprint ?: JSONObject.NULL).also { if (known) it.put("known", true) }
 
     companion object {
         fun parse(o: JSONObject) = ShareTarget(o.optString("host"), o.optInt("port"), if (o.isNull("fingerprint")) null else o.optString("fingerprint").takeIf { it.isNotEmpty() })
@@ -511,7 +514,8 @@ object Share {
     fun imageLabel(imageJson: String): String? = Native.shareImageLabel(imageJson)
 
     /**
-     * Envoie [code] à ces Stations à la fois et rend la première qui l'accepte (6 s au plus), avec la
+     * Envoie [code] à la Station qui l'a créé, que disent les relais, jointe parmi [targets] ou par le relais (20 s au
+     * plus) ; sans réponse d'un relais, aux seuls ordinateurs déjà ajoutés ([ShareTarget.known]). Avec la
      * « Qualité de l'image » [quality] (et, pour « Auto », [auto] : [autoQuality]). Si l'appelant renonce
      * pendant l'attente, l'invité repart tout de suite au lieu d'attendre la fin de son signe de vie.
      */

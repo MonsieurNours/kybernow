@@ -625,6 +625,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("auto_reconnect", host.settings.reconnect)
             .put("gamepad_xbox360", host.settings.xbox360).put("pad_view", host.settings.padView)
             .put("clipboard", host.settings.clipboard && !tv)
+            .put("direct", host.settings.direct)
             .put("combo", host.settings.combo)
                 .put("warns_idle", true)
             // Face à une Station Mac : « Ctrl agit comme ⌘ » (allumé tant qu'on ne l'a pas éteint ; la règle est au cœur).
@@ -1418,6 +1419,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (now.codec != was.codec) { runCatching { Native.decoderForget() }; hevcInstead = false; ui.pyroChosen = now.codec == "pyrowave" }
         haptics.level = now.padHaptics
         if (now.autoKeyboard != was.autoKeyboard) Native.sessionSetAutoKeyboard(handle, now.autoKeyboard)
+        // L'image ne s'arrête pas ; `onDirect` dit la suite.
+        if (now.direct != was.direct) Native.sessionSetDirect(handle, now.direct)
         // La manette se reconnecte un instant.
         if (now.padView != was.padView) Native.setPadView(handle, now.padView)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.

@@ -122,6 +122,8 @@ pub struct Shared {
     screens: Mutex<ScreensState>,
     layers: Mutex<HashMap<usize, Arc<PointerLayer>>>,
     primary: AtomicUsize,
+    /// Agrandissement (docs/agrandissement.md), pour tous les écrans de la session.
+    pub enlarge: kybernow_core::enlarge::Enlarge,
     /// Décodeur matériel par format : H.264, HEVC, AV1 (VA-API, ou V4L2 sur le Pi).
     hw: [bool; 3],
     /// Lequel : 1 VA-API, 2 V4L2 (Raspberry Pi).
@@ -169,6 +171,7 @@ impl Shared {
             control_as_command: AtomicBool::new(false),
             codec: Mutex::new(String::new()),
             wanted: AtomicU32::new(0),
+            enlarge: Default::default(),
             pyrowave_failed: AtomicBool::new(false),
             latests: Mutex::new(HashMap::new()),
             screens: Mutex::new(ScreensState::default()),
@@ -600,6 +603,14 @@ impl Platform for LinuxPlatform {
         self.0.send(SessionEvent::Route(route_of(route)));
     }
 
+    /// La connexion directe hors de chez soi, à chaque changement, et l'avis du changement de chemin (texte du cœur).
+    fn on_direct(&self, state: kybernow_core::direct::DirectState) {
+        self.0.send(SessionEvent::Direct(state));
+    }
+    fn on_direct_notice(&self, text: &str) {
+        self.0.send(SessionEvent::Title(text.to_string()));
+    }
+
     /// Par le relais, la session finit parce que l'ordinateur n'est pas joignable hors de chez soi : l'erreur typée
     /// (accès coupé dans Admin, éteint ou en veille, relais muet), juste avant `Status::Ended`. C'est elle qui choisit
     /// le texte de la fin (`relay_failure_text`), jamais le texte d'Admin.
@@ -941,6 +952,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
         control_as_command: AtomicBool::new(control_as_command),
         codec: Mutex::new(String::new()),
         wanted: AtomicU32::new(wanted),
+        enlarge: Default::default(),
         pyrowave_failed: AtomicBool::new(false),
         latests: Mutex::new(HashMap::new()),
         screens: Mutex::new(ScreensState::default()),
@@ -1021,7 +1033,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             capabilities: m.pyrowave.then_some(host_caps),
             account: Some(access),
             title: None,
-            direct: false,
+            direct: host.settings.direct,
         },
         (None, None, None) => SessionParams {
             console_host: host.address.clone(),
@@ -1049,7 +1061,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             capabilities: m.pyrowave.then_some(host_caps),
             account: None,
             title: None,
-            direct: false,
+            direct: host.settings.direct,
         },
     };
     params.title = title.map(|t| t.id);
@@ -1111,6 +1123,7 @@ mod tests {
             control_as_command: AtomicBool::new(false),
             codec: Mutex::new(String::new()),
             wanted: AtomicU32::new(0),
+            enlarge: Default::default(),
             pyrowave_failed: AtomicBool::new(false),
             latests: Mutex::new(HashMap::new()),
             screens: Mutex::new(ScreensState::default()),

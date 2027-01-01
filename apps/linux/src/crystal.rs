@@ -321,7 +321,7 @@ fn console(app: &App, c: &PsConsole) -> Machine {
 /// Les réglages que la recherche sait ouvrir, avec leur rubrique.
 fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
     const COMPUTER: [(&str, &str); 10] = [
-        ("image", "codec debit couleurs transport adaptatif def hz sync vus garder"),
+        ("image", "codec debit couleurs transport adaptatif def agrandir nettete hz sync vus garder"),
         ("son", "voies micro camera"),
         ("commandes", "souris stylet immersif menu presse"),
         ("connexion", "reconnexion"),
@@ -432,6 +432,8 @@ impl Crystal {
         self.ui.set_dark(!app.light());
         self.ui.os = app.is_os();
         kybernow_ui::vues::dispo::window_follows(app.multi_screens());
+        // Une image HDR a sa propre surface, que rien n'agrandit encore.
+        kybernow_ui::vues::dispo::upscales(app.machine.upscales && session.is_none_or(|s| s.hdr.is_none_or(|h| !h.on || h.reason.is_some())));
         // La légende parle de la manette en main ; à la télécommande (CEC), celle des maquettes de la télé.
         self.ui.pad = match app.layout {
             Layout::Desktop => None,

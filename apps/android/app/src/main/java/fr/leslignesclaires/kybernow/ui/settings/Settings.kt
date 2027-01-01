@@ -187,6 +187,12 @@ data class HostSettingsState(
     val picture: androidx.compose.ui.graphics.ImageBitmap? = null,
     /** Le test du profil Auto en cours : à la télé, il se suit dans la page, à droite. */
     val test: fr.leslignesclaires.kybernow.ui.AutoTestState? = null,
+    /** Connexion directe : nul face à une Station d'avant (rien à montrer), faux si Admin ne l'autorise pas. */
+    val directAllowed: Boolean? = null,
+    /** Un appareil de confiance peut l'autoriser dans Admin, du même geste. */
+    val allowDirect: (() -> Unit)? = null,
+    /** L'allumer d'ici l'autorise, ou vient de l'autoriser, pour tous les appareils ajoutés. */
+    val directForAll: Boolean = false,
 )
 
 /** Ce que les réglages d'un ordinateur demandent à l'app. */
@@ -282,9 +288,13 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
         own = ComputerModel(model.viewModelScope, { model.viewModelScope.launch { model.look(hostId); own.load() } }, { app.sessions.value > 0 }) { model.console(hostId) }
         own
     }
+    val away = computer.all?.optJSONObject("away")
     KeepRead(hostId, st, computer, app.sessions, { model.status.value[hostId] }) { model.look(hostId) }
     HostSettingsContent(
-        HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId }),
+        HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId },
+            directAllowed = st.known?.directAllowed?.let { it || away?.optBoolean("direct") == true },
+            allowDirect = if (rights?.open == true && away?.optBoolean("remote_access") == true) ({ computer.put("away", org.json.JSONObject().put("direct", true)) }) else null,
+            directForAll = st.known?.directAllowed == false && rights?.open == true && away?.optBoolean("remote_access") == true),
         actions, start, computer, rights,
     )
 }

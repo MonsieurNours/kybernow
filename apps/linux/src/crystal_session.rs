@@ -5,6 +5,7 @@
 use std::time::{Duration, Instant};
 
 use kybernow_rules::limits::{Device, manual_mbps};
+use kybernow_rules::upscale::Held;
 use kybernow_ui::appli::session::{Board, Command, PM, PT};
 use kybernow_ui::appli::{LoanAsk, Order, Ui};
 use kybernow_ui::lend::LendRequestUi;
@@ -125,7 +126,7 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         size,
         fps: st.fps.round() as u32,
         screen,
-        smaller: size.0 < screen.0 && size.1 < screen.1,
+        smaller: kybernow_rules::upscale::worth(size, screen),
         // L'écran qui suit la fenêtre change sans rien annoncer : la dernière image reste telle quelle.
         restarting: if s.follows || matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) { Restart::No } else { Restart::Now },
         follows: s.can_follow,
@@ -134,6 +135,8 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
     };
     let Some(h) = h.filter(|_| !s.visitor()) else { return i };
     let set = &h.settings;
+    let (battery, slow) = (app.machine.on_battery(), app.cuts.has(set.profile.id()));
+    let held = set.upscale_held(battery, slow);
     let pyrowave = set.codec == "pyrowave" || received == Codec::PyroWave;
     let chosen = if s.pw_hevc { Some(Codec::Hevc) } else { Codec::of(&set.codec) };
     let hdr_off = match s.hdr {
@@ -159,6 +162,10 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         by_hand: flow.bitrate.map_or(set.mbps, |b| b.0) > 0,
         max_bitrate: manual_mbps(Device::Computer, pyrowave).1,
         adaptive: set.adaptive,
+        upscale: set.upscales(battery, slow) && !s.upscale_cut,
+        upscale_failed: s.upscale_cut || held == Some(Held::Slow),
+        upscale_battery: held == Some(Held::Battery),
+        sharpness: u32::from(set.sharpness),
         definition: match set.resolution { _ if s.follows => 3, 0 => 0, 2160 if !flow.custom => 1, _ => 2 },
         fit: s.follow.as_ref().filter(|f| f.kind != Fit::Failed).map(|f| (f.buttons.last().cloned().unwrap_or_default(), f.text.clone())),
         custom: SIZES.iter().position(|z| z.1 == set.resolution).unwrap_or(SIZES.len()),
@@ -370,8 +377,11 @@ fn build(app: &App, s: &SessionUi, size: (f32, f32), flow: &mut Flow) -> Session
         left: short.or(left).unwrap_or_default(),
         host,
         link: if matches!(s.phase, Phase::Reconnecting { .. }) { Link::Lost } else if lowered { Link::Weak } else { Link::Ok },
-        relay,
+        // En direct, le relais n'est plus le chemin ; la session reste hors de chez soi.
+        relay: relay && s.path() != crate::app::PathKind::DirectAway,
         away: relay || app.live.get(&s.host).is_some_and(|l| l.online == Online::Away),
+        direct: h.is_some_and(|h| h.settings.direct),
+        direct_said: s.direct.clone().filter(|_| !s.visitor()),
         console: console(app, s),
         floating: app.floating_button(s),
         button: button(h.map_or(s.own.button, |h| h.settings.menu_button), size),
@@ -705,6 +715,18 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             Vec::new()
         }
         C::Adaptive(v) => if set!(|h| h.adaptive = v) { relaunch(app, id) } else { Vec::new() },
+        // L'image en place change de dessin, elle ne repart pas (`device::follow_upscale`).
+        C::Upscale(v) => {
+            if !set!(|h| h.upscale = Some(v)) { return Vec::new() }
+            session!(|s| (s.upscale_again, s.upscale_cut) = (v, false));
+            if v {
+                let profile = app.store.host(&host).map(|h| h.settings.profile.id()).unwrap_or_default();
+                app.cuts.forgive(profile);
+                app.keep_cuts();
+            }
+            vec![Action::Save]
+        }
+        C::Sharpness(v) => if set!(|h| h.sharpness = v.min(100) as u8) { vec![Action::Save] } else { Vec::new() },
         C::Definition(_) | C::CustomSize(_) | C::Rate(_) => {
             let screen = app.machine.display.1;
             let window = app.session_by(id).is_some_and(|s| s.can_follow);
@@ -788,6 +810,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             vec![Action::Save]
         }
         C::Clipboard(on) => if set!(|h| h.clipboard = on) { vec![Action::Clipboard(id, on), Action::Save] } else { Vec::new() },
+        C::Direct(on) => if set!(|h| h.direct = on) { vec![Action::Direct(host, on), Action::Save] } else { Vec::new() },
         C::CtrlCommand(on) => if set!(|h| h.ctrl_command = Some(on)) { vec![Action::ControlAsCommand(host, on), Action::Save] } else { Vec::new() },
         // Le choix vaut pour l'ordinateur : toutes ses manettes, gardé sauf pour un invité ou un ami.
         C::PadSeen { seen, .. } => {
@@ -887,7 +910,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             vec![Action::Save, Action::Ps(crate::ps::PsAction::Changed { host_id })]
         }
         // Leur moteur n'est pas encore là : rien ne les propose (`vues::dispo`).
-        C::Upscale(_) | C::Sharpness(_) | C::RemoteMouse(_) | C::AddDisplay(_) | C::CancelDisplay | C::RemoveDisplay | C::DisplayLeft(_) | C::Continue { .. } | C::CancelContinue | C::BringBack | C::Direct(_) => Vec::new(),
+        C::RemoteMouse(_) | C::AddDisplay(_) | C::CancelDisplay | C::RemoveDisplay | C::DisplayLeft(_) | C::Continue { .. } | C::CancelContinue | C::BringBack | C::Direct(_) => Vec::new(),
     }
 }
 
@@ -1059,6 +1082,32 @@ mod tests {
         assert_eq!((settings(&t).codec.as_str(), board(&t).session.image.changed), ("h264", 1));
         send(&mut t, Command::Format(None));
         assert_eq!(settings(&t).codec, "auto");
+        // L'agrandissement : la valeur du profil (Max : allumé), puis le choix, gardé ; l'image ne repart pas.
+        kybernow_ui::vues::dispo::upscales(true);
+        let image = |t: &Test| { let i = &board(t).session.image; (i.upscale, i.sharpness, i.upscale_failed) };
+        assert_eq!((settings(&t).upscale, image(&t)), (None, (true, 40, false)));
+        assert!(matches!(&send(&mut t, Command::Sharpness(65))[..], [Action::Save]));
+        s(&mut t, id).upscale_cut = true;
+        t.run(50.0);
+        assert_eq!((settings(&t).upscale, image(&t)), (None, (false, 65, true)), "coupé tout seul, le choix reste");
+        assert!(matches!(&send(&mut t, Command::Upscale(true))[..], [Action::Save]));
+        assert_eq!((settings(&t).upscale, image(&t)), (Some(true), (true, 65, false)));
+        assert!(std::mem::take(&mut s(&mut t, id).upscale_again), "rallumé par la personne : une coupure s'efface");
+        send(&mut t, Command::Upscale(false));
+        assert_eq!((settings(&t).upscale, image(&t).0), (Some(false), false));
+        // Rien de choisi : sur batterie ou après une coupure retenue, éteint, et le panneau dit pourquoi.
+        let why = |t: &Test| { let i = &board(t).session.image; (i.upscale, i.upscale_failed, i.upscale_battery) };
+        t.app.store.host_mut("a").unwrap().settings.upscale = None;
+        t.app.machine.battery = Some((50, false));
+        t.run(50.0);
+        assert_eq!(why(&t), (false, false, true));
+        t.app.machine.battery = None;
+        t.app.cuts.add("max");
+        t.run(50.0);
+        assert_eq!(why(&t), (false, true, false));
+        send(&mut t, Command::Upscale(true));
+        assert!(why(&t) == (true, false, false) && !t.app.cuts.has("max") && t.app.store.app.upscale_cuts.is_empty());
+        kybernow_ui::vues::dispo::upscales(false);
         // Le curseur du débit ne demande qu'une fois arrêté.
         assert!(send(&mut t, Command::Bitrate(80)).is_empty() && send(&mut t, Command::Bitrate(120)).is_empty());
         assert_eq!((settings(&t).mbps, board(&t).session.image.bitrate), (0, 120));
@@ -1258,6 +1307,7 @@ mod tests {
         send(&mut t, Command::Immersive(1));
         assert_eq!((settings(&t).immersive.as_str(), board(&t).session.controls.immersive), ("always", 1));
         assert!(matches!(&send(&mut t, Command::Clipboard(false))[..], [Action::Clipboard(_, false), Action::Save]) && !settings(&t).clipboard);
+        assert!(matches!(&send(&mut t, Command::Direct(true))[..], [Action::Direct(h, true), Action::Save] if h == "a") && settings(&t).direct);
         assert!(matches!(&send(&mut t, Command::CtrlCommand(false))[..], [Action::ControlAsCommand(h, false), Action::Save] if h == "a"));
         send(&mut t, Command::Rumble(false));
         assert!(s(&mut t, id).no_rumble);

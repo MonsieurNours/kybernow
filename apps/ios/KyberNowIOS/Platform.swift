@@ -7,6 +7,21 @@ import KyberKit
 import SwiftUI
 import UIKit
 
+// MARK: - Batterie
+
+/// Sur batterie, l'agrandissement est éteint tant que la personne n'a rien choisi
+/// (docs/agrandissement.md).
+@MainActor enum DevicePower {
+    /// Lu aussi par le fil de l'image.
+    nonisolated(unsafe) private static var unplugged = false
+
+    static func read() {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        unplugged = UIDevice.current.batteryState == .unplugged
+        UpscaleRule.onBattery = { unplugged }
+    }
+}
+
 // MARK: - Écran
 
 enum DeviceDisplay {

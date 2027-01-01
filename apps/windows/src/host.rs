@@ -296,9 +296,23 @@ pub trait HostEvents: Send + Sync {
     fn microphone_denied(&self) {}
     /// Ctrl+Alt+Maj+V sur une fenêtre de la session : « Micro » allumé ou coupé.
     fn toggle_microphone(&self) {}
+    /// Connexion directe hors de chez soi (docs/connexion-directe.md) : son état, à chaque changement ;
+    /// jamais sur le réseau de l'ordinateur, ni face à une Station d'avant.
+    fn direct(&self, _state: kybernow_core::direct::DirectState) {}
+    /// L'avis du changement de chemin, texte du cœur, une fois par session chacun.
+    fn direct_notice(&self, _text: &str) {}
     /// Ctrl+Alt+Maj+P sur une fenêtre de la session : « Stylet » bascule entre
     /// « Pression » et « Souris » (docs/link-ui.md, « Stylet »).
     fn toggle_pen(&self) {}
+}
+
+/// L'agrandissement au départ d'une session : le choix de la personne, le
+/// profil, la netteté, et les profils où ce PC n'a pas suivi (`ui::cuts`).
+pub struct UpscaleStart {
+    pub choice: Option<bool>,
+    pub profile: String,
+    pub sharpness: u8,
+    pub cuts: Arc<kybernow_core::enlarge::Cuts>,
 }
 
 pub struct HostOptions {
@@ -342,9 +356,9 @@ pub struct HostOptions {
     pub pad_view: PadView,
     /// « Comme la fenêtre » : l'ordinateur prend la taille de la fenêtre ; ensuite [`SessionHost::follow_window`].
     pub follow_window: bool,
-    /// Agrandissement au départ : le choix, le profil, la netteté ; ensuite
-    /// [`SessionHost::set_upscale`]. `None` (invité, ami, ligne de commande) : éteint.
-    pub upscale: Option<(Option<bool>, String, u8)>,
+    /// Agrandissement au départ ; ensuite [`SessionHost::set_upscale`]. `None`
+    /// (invité, ami, ligne de commande) : éteint.
+    pub upscale: Option<UpscaleStart>,
 }
 
 pub struct SessionHost {
@@ -632,6 +646,19 @@ impl SessionHost {
         }
     }
 
+    /// « Connexion directe » allumée ou éteinte en session (statistiques, réglages) :
+    /// l'image ne s'arrête pas, `HostEvents::direct` dit la suite. Faux quand la
+    /// session n'est pas encore là.
+    pub fn set_direct(&self, on: bool) -> bool {
+        match self.app().and_then(|a| a.current_session()) {
+            Some(s) => {
+                s.set_direct(on);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// « Micro » allumé ou coupé en session (barre, Ctrl+Alt+Maj+V, réglages) :
     /// rien ne se relance, le cœur dit le nouvel état (`HostEvents::microphone`).
     /// Faux quand la session n'est pas encore là.
@@ -662,7 +689,7 @@ impl SessionHost {
     /// Agrandissement : les réglages de l'ordinateur, tout de suite sur l'image en place.
     pub fn set_upscale(&self, choice: Option<bool>, profile: &str, sharpness: u8) {
         if let Some(a) = self.app() {
-            a.link.enlarge.set(choice, profile, sharpness);
+            a.link.enlarge.set(choice, profile, sharpness, crate::pc::on_battery());
         }
     }
 
@@ -1094,6 +1121,12 @@ impl Platform for WinPlatform {
     fn on_route(&self, route: &RouteInfo) {
         self.events.route(route);
     }
+    fn on_direct(&self, state: kybernow_core::direct::DirectState) {
+        self.events.direct(state);
+    }
+    fn on_direct_notice(&self, text: &str) {
+        self.events.direct_notice(text);
+    }
     // Caméra de ce PC (docs/webcam.md) : demandée à l'ordinateur s'il y a une webcam.
     fn sends_camera(&self) -> bool {
         crate::camera::available()
@@ -1145,8 +1178,9 @@ fn run(
         Err(e) => return fail(&events, format!("Direct3D 11 : {e}")),
     };
     let link = Arc::new(Link::default());
-    if let Some((choice, profile, sharpness)) = &opts.upscale {
-        link.enlarge.set(*choice, profile, *sharpness);
+    if let Some(u) = &opts.upscale {
+        link.enlarge.remember(u.cuts.clone());
+        link.enlarge.set(u.choice, &u.profile, u.sharpness, crate::pc::on_battery());
         let events = events.clone();
         link.enlarge.on_cut(move || events.notice(&kybernow_core::upscale::State::cut_notice(crate::i18n::lang())));
     }

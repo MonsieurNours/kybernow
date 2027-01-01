@@ -293,7 +293,7 @@ j.qs|Auto;Comme l'hôte;4K;1080p;720p|Auto;Same as host;4K;1080p;720p
 j.go|Rejoindre|Join
 j.scan|Scanner plutôt un QR code|Scan a QR code instead
 j.cherche|Recherche du partage…|Looking for the share…
-j.inconnu|Aucun partage avec ce code. Demandez-en un nouveau à la personne qui partage.|No share with this code. Ask the person sharing for a new one.
+j.inconnu|Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.|No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.
 j.plein|Ce partage est complet : quatre invités au plus.|This share is full: four guests at most.
 ja.t|Votre demande est partie|Your request has been sent
 ja.x|La personne qui partage doit l'accepter. Votre nom s'affiche chez elle : {p}.|The person sharing has to accept it. They can see your name: {p}.

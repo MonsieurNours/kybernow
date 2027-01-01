@@ -244,6 +244,23 @@ pub fn lasted(s: u64) -> String {
     if m >= 60 { format!("{} h {:02}", m / 60, m % 60) } else if m == 0 { format!("{s} s") } else { format!("{m} min") }
 }
 
+/// Admin permet-il la connexion directe (docs/connexion-directe.md) ? `None` : une Station d'avant, rien à montrer.
+pub fn direct_allowed(rights: Option<&crate::computer::Rights>, d: &Desk) -> Option<bool> {
+    Some(rights?.direct? || d.on("away.direct"))
+}
+/// Refusée, mais cet appareil peut l'autoriser lui-même.
+pub fn direct_grant(rights: Option<&crate::computer::Rights>, d: &Desk) -> bool {
+    direct_allowed(rights, d) == Some(false) && rights.is_some_and(|r| r.open()) && d.on("away.remote_access")
+}
+/// Allumer l'interrupteur l'autorise, ou vient de l'autoriser, pour tous les appareils ajoutés : la page le dit.
+pub fn direct_for_all(rights: Option<&crate::computer::Rights>, d: &Desk) -> bool {
+    rights.is_some_and(|r| r.direct == Some(false) && r.open()) && d.on("away.remote_access")
+}
+/// L'autorise dans Admin.
+pub fn allow_direct(d: &mut Desk) -> Ask {
+    d.put("away", json!({ "direct": true }), "away.direct", json!(true))
+}
+
 /// Pourquoi ses réglages sont fermés : le titre, la phrase. `None` : ils sont ouverts, ou c'est le droit de cet appareil qui
 /// manque, et la page le dit. `lent` : la phrase d'un prêt en cours.
 pub fn closed(rights: Option<&crate::computer::Rights>, d: &Desk, name: &str, lent: Option<String>) -> Option<(String, String)> {

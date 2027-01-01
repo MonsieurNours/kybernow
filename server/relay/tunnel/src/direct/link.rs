@@ -305,9 +305,30 @@ impl Losses {
         self.top = Some(seq);
     }
 
+    /// L'autre bout dit être rendu à ce numéro : ce qui manque jusque-là se voit
+    /// même si plus rien n'arrive derrière (les gros paquets ne passent plus). Le
+    /// message les suivait : trois reçus depuis suffisent, avec le même temps.
+    fn sent(&mut self, seq: u32, now: Instant) {
+        self.clock = self.clock(now);
+        self.last = Some(now);
+        self.received += 1;
+        let top = self.top.unwrap_or(0);
+        let ahead = seq.wrapping_sub(top);
+        if ahead == 0 || ahead > u32::MAX / 2 {
+            return;
+        }
+        let kept = (ahead as usize).min(511).min(HOLES - self.missing.len().min(HOLES)) as u32;
+        let seen = (self.clock, self.received.wrapping_sub(REORDER_PACKETS - 3));
+        for n in (ahead - kept + 1)..=ahead {
+            self.missing.insert(top.wrapping_add(n), seen);
+        }
+        self.lost = self.lost.wrapping_add(ahead - kept);
+        self.top = Some(seq);
+    }
+
     fn count(&mut self, now: Instant) -> u32 {
         let (before, clock, received) = (self.missing.len(), self.clock(now), self.received);
-        self.missing.retain(|_, (at, n)| clock - *at < REORDER || received - *n < REORDER_PACKETS);
+        self.missing.retain(|_, (at, n)| clock - *at < REORDER || received.wrapping_sub(*n) < REORDER_PACKETS);
         self.lost = self.lost.wrapping_add((before - self.missing.len()) as u32);
         self.lost
     }
@@ -743,17 +764,25 @@ impl Link {
                 }
             }
             BEAT => {
-                let Some(n) = number(p, 1) else { return };
-                let lost = self.st.lock().unwrap().rx.count(Instant::now());
-                let mut back = [0u8; 9];
+                let (Some(n), Some(sent)) = (number(p, 1), number(p, 5)) else { return };
+                let mut st = self.st.lock().unwrap();
+                if path == DIRECT {
+                    st.rx.sent(sent, Instant::now());
+                }
+                let mut back = [0u8; 13];
                 back[0] = BEAT_BACK;
                 back[1..5].copy_from_slice(&n.to_be_bytes());
-                back[5..].copy_from_slice(&lost.to_be_bytes());
+                back[5..9].copy_from_slice(&st.rx.count(Instant::now()).to_be_bytes());
+                back[9..].copy_from_slice(&st.seq.to_be_bytes());
+                drop(st);
                 self.say(path, &back);
             }
             BEAT_BACK => {
-                let (Some(n), Some(lost)) = (number(p, 1), number(p, 5)) else { return };
+                let (Some(n), Some(lost), Some(sent)) = (number(p, 1), number(p, 5), number(p, 9)) else { return };
                 let mut st = self.st.lock().unwrap();
+                if path == DIRECT {
+                    st.rx.sent(sent, Instant::now());
+                }
                 st.peer_lost = st.peer_lost.max(lost);
                 let Some(b) = st.beats.iter_mut().find(|b| b.n == n) else { return };
                 b.back[path] = true;
@@ -925,7 +954,7 @@ impl Link {
 
     /// Un battement par chemin, et ce que disent les précédents.
     fn beat(self: &Arc<Self>) {
-        let n = {
+        let (n, sent) = {
             let mut st = self.st.lock().unwrap();
             if st.way != Way::Direct {
                 return;
@@ -940,11 +969,12 @@ impl Link {
             if st.beats.len() > 128 {
                 st.beats.pop_front();
             }
-            n
+            (n, st.seq)
         };
-        let mut p = [0u8; 5];
+        let mut p = [0u8; 9];
         p[0] = BEAT;
-        p[1..].copy_from_slice(&n.to_be_bytes());
+        p[1..5].copy_from_slice(&n.to_be_bytes());
+        p[5..].copy_from_slice(&sent.to_be_bytes());
         self.say(RELAY, &p);
         self.say(DIRECT, &p);
     }
@@ -1195,6 +1225,34 @@ mod tests {
             }
             assert!(l.missing.is_empty());
         }
+    }
+
+    /// Les gros paquets ne passent plus, les battements oui : cela se voit en un
+    /// dixième de seconde. Un paquet simplement en retard, lui, ne compte pas.
+    #[test]
+    fn les_battements_disent_ce_qui_manque() {
+        let (mut l, t) = (Losses::default(), Instant::now());
+        for n in 1..=40u32 {
+            l.got(n, t + ms(n.into()));
+        }
+        l.sent(42, t + ms(45));
+        l.got(42, t + ms(50));
+        l.got(41, t + ms(55));
+        l.sent(42, t + ms(75));
+        assert_eq!(l.count(t + ms(400)), 0, "rien ne manque");
+        for n in 1..=3u32 {
+            l.sent(42 + 20 * n, t + ms(75) + ms(30) * n);
+        }
+        assert_eq!(l.count(t + ms(165)), 0, "ils peuvent encore arriver");
+        l.sent(122, t + ms(195));
+        assert!(l.count(t + ms(195)) >= 20);
+        // Dès le premier paquet aussi ; un battement doublé ne dit rien de plus.
+        let mut l = Losses::default();
+        for n in 0..5u32 {
+            l.sent(9, t + ms(30) * n);
+            l.sent(3, t + ms(30) * n);
+        }
+        assert_eq!(l.count(t + ms(200)), 9);
     }
 
     /// L'appareil se fige : ce qui manque est arrivé, mais pas encore lu.

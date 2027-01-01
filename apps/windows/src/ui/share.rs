@@ -2,8 +2,8 @@
 //! docs/link-ui.md « Partage »), dans l'app :
 //!
 //! - **Invité** : « Rejoindre avec un code » (écran du code et du prénom,
-//!   menu de l'icône, lien `kybernow://join`). `share_join` envoie le code aux
-//!   Stations du réseau **et en même temps** au relais (`share::join_anywhere`, ou
+//!   menu de l'icône, lien `kybernow://join`). `share_join` envoie le code à
+//!   la Station qui l'a créé, que dit le relais (`share::join_anywhere`, ou
 //!   `share::join_link` pour un lien : le réseau d'abord, puis le relais
 //!   que le lien désigne) ; hors de chez soi, l'hôte accepte chaque invité :
 //!   « En attente de l'accord de l'hôte… » (`share_wait`, un appel tenu 25 s que
@@ -39,7 +39,7 @@ use kybernow_core::console::{Console, ConsoleError, Mode};
 use kybernow_core::profile::{Profile, StreamSettings};
 use kybernow_core::screens::DisplaysSetting;
 use kybernow_core::session::SessionParams;
-use kybernow_core::share::{self, Found, JoinRequest, Joining, PendingJoin, ShareAvailability, ShareGuest, ShareOpened, ShareQuality, ShareRole, ShareState, ShareTarget, WatchRequest};
+use kybernow_core::share::{self, Found, JoinRequest, JoinTarget, Joining, PendingJoin, ShareAvailability, ShareGuest, ShareOpened, ShareQuality, ShareRole, ShareState, WatchRequest};
 
 use super::*;
 use crate::relais;
@@ -124,9 +124,9 @@ pub(super) fn this_pc_of(state: &UiState) -> ThisPc {
     }
 }
 
-/// Les Stations à qui envoyer le code : celles annoncées sur le réseau, puis
-/// celles des ordinateurs de l'app, sans ce PC (`sharing::targets`).
-fn join_targets(state: &UiState) -> Vec<ShareTarget> {
+/// Les Stations parmi lesquelles chercher celle du code : celles annoncées sur
+/// le réseau, puis les ordinateurs de l'app, sans ce PC (`sharing::targets`).
+fn join_targets(state: &UiState) -> Vec<JoinTarget> {
     let discovered: Vec<Known> = state
         .discovery
         .get()
@@ -191,11 +191,11 @@ impl From<String> for Refusal {
     }
 }
 
-/// « Rejoindre » : le code part aux Stations du réseau **et en même temps** au
-/// relais public (`share.kybernow.app`, sans port : le 443) et à ceux des
-/// ordinateurs de l'app (`share::join_anywhere`) ;
+/// « Rejoindre » : le relais public (`share.kybernow.app`, sans port : le 443)
+/// et ceux des ordinateurs de l'app disent à quelle Station est le code, et il
+/// ne part qu'à elle (`share::join_anywhere`) ;
 /// avec un lien, la Station du lien sur le réseau d'abord, puis le relais qu'il
-/// désigne (`share::join_link`). `KYBERNOW_RELAY=off` : le réseau seulement. La
+/// désigne (`share::join_link`). `KYBERNOW_RELAY=off` : jamais par un relais. La
 /// « Qualité de l'image » choisie (`auto`, `host`, `2160p60`, `1080p60`,
 /// `720p30` ; « Auto » ajoute l'écran de ce PC et ce que sa carte décode) part
 /// avec le code.
@@ -208,7 +208,7 @@ impl From<String> for Refusal {
 /// l'ordinateur avec le ticket, `invite_redeem`, même avec quatre sessions
 /// ouvertes), ou le texte du refus (« Quatre ordinateurs au plus… » pour un
 /// partage ou un prêt quand quatre sessions sont ouvertes ; sinon celui du cœur :
-/// « Aucun partage avec ce code sur le réseau. », « Ce partage est complet… »,
+/// « Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite. », « Ce partage est complet… »,
 /// « Trop d'essais… », « Le relais ne répond pas. », « Trop de demandes en
 /// attente… »). Le format de l'image de l'hôte n'en est plus un : un format que
 /// ce PC ne lit pas lui vaut une image à part. Bloque 8 s au plus, sans compter
@@ -239,22 +239,14 @@ pub fn share_join(app: AppHandle, code: String, name: String, quality: String, l
     let request = JoinRequest { code, name: name.clone(), device: device.id.clone(), app: "windows".into(), quality, auto, ..JoinRequest::default() };
     log::info!(
         "partage : code envoyé{}, image {}{}",
-        if relais::off() { " au réseau seulement (KYBERNOW_RELAY=off)" } else { " au réseau et au relais" },
+        if relais::off() { " sans relais (KYBERNOW_RELAY=off)" } else { "" },
         quality.as_str(),
         request.auto.as_ref().map(|a| format!(" ({}×{} à {} Hz)", a.width, a.height, a.fps)).unwrap_or_default()
     );
-    let joining = if relais::off() {
-        // Le réseau seulement : la Station du lien, ou celles que l'app connaît.
-        let targets = match &link {
-            Some(l) => vec![l.target()],
-            None => join_targets(&state),
-        };
-        share::join_checked(&targets, &request, caps).map(Joining::Joined)
-    } else {
-        match &link {
-            Some(l) => share::join_link(l, &request, Some(caps)),
-            None => share::join_anywhere(&join_targets(&state), &join_relays(&state), &request, Some(caps)),
-        }
+    let joining = match &link {
+        Some(l) if relais::off() => share::join_checked(&[l.target()], &request, caps).map(Joining::Joined),
+        Some(l) => share::join_link(l, &request, Some(caps)),
+        None => share::join_anywhere(&join_targets(&state), &join_relays(&state), &request, Some(caps)),
     };
     // Un code de prêt (prêt de l'ordinateur) : la Station et le chemin sont gardés,
     // l'interface emprunte ensuite (`lend_borrow`, passage « Préparation de
@@ -645,6 +637,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
         idle_told: std::sync::atomic::AtomicU64::new(0),
         auto_check: None,
         auto_told: AtomicBool::new(false),
+        direct: Mutex::default(),
         follow: Mutex::default(),
         title: Mutex::new(None),
         title_text: Mutex::new(None),

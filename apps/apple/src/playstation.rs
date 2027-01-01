@@ -168,15 +168,24 @@ pub unsafe extern "C" fn kn_ps_remote_state(r: *const KnPsRemote) -> *mut c_char
     })
 }
 
-/// « Connexion directe hors de chez vous » de la Station qui joint la console
-/// (docs/connexion-directe.md) : juste après `kn_ps_remote_open`, puis à
-/// chaque changement ; le chemin se lit dans `kn_ps_remote_route`.
+/// « Connexion directe hors de chez vous » de l'ordinateur qui joint la console
+/// (docs/connexion-directe.md) : juste après `kn_ps_remote_open`. `computer` : le
+/// nom que l'app lui donne ; `kn_ps_direct_changed` avec le même nom vaut ensuite
+/// pendant la partie.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn kn_ps_remote_set_direct(r: *const KnPsRemote, on: bool) {
+pub unsafe extern "C" fn kn_ps_remote_follow_direct(r: *const KnPsRemote, computer: *const c_char, on: bool) {
     kybernow_core::ffi_guard!({
         if let Some(r) = unsafe { r.as_ref() } {
-            r.remote.set_direct(on);
+            r.remote.follow_direct(&text(computer), on);
         }
+    })
+}
+
+/// Ce réglage vient de changer pour cet ordinateur : ses parties le suivent tout de suite.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_ps_direct_changed(computer: *const c_char, on: bool) {
+    kybernow_core::ffi_guard!({
+        kybernow_core::playstation::remote::direct_changed(&text(computer), on);
     })
 }
 

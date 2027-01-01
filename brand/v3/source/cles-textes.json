@@ -1691,6 +1691,7 @@
   "che.relaisT": "settings:path.relaisT",
   "che.relaisA": "settings:path.relaisA",
   "che.adm": "settings:path.adm",
+  "che.tous": "settings:path.tous",
   "che.toujours": "settings:path.toujours",
   "che.noeud": "settings:path.noeud",
   "man.titre": "settings:gamepadView.titre",

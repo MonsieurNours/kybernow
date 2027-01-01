@@ -18,8 +18,10 @@ pub enum Fonction {
     Continuer,
     /// 8 : l'écran suit la fenêtre.
     CommeLaFenetre,
-    /// 10 : l'image reçue, agrandie avec netteté.
+    /// 10 : l'image reçue d'un ordinateur, agrandie avec netteté.
     Agrandissement,
+    /// La même chose pour une partie sur une console.
+    AgrandissementConsole,
     /// 12 : la fin des sessions inactives.
     Inactivite,
     /// Ajouter un ordinateur sans être devant : son identifiant et son mot de passe Admin.
@@ -35,11 +37,17 @@ pub enum Fonction {
 thread_local! {
     static VITRINE: Cell<bool> = const { Cell::new(false) };
     static WINDOW: Cell<bool> = const { Cell::new(false) };
+    static UPSCALES: Cell<bool> = const { Cell::new(false) };
 }
 
 /// L'app a une fenêtre que l'on redimensionne, et sait la faire suivre : un bureau, jamais une télé ni une console portable.
 pub fn window_follows(on: bool) {
     WINDOW.set(on);
+}
+
+/// L'app sait agrandir l'image d'un ordinateur, ici et maintenant : ni sur un téléviseur LG, ni sur un Raspberry Pi.
+pub fn upscales(on: bool) {
+    UPSCALES.set(on);
 }
 
 /// La vitrine montre tout, telle que dessinée.
@@ -58,12 +66,13 @@ pub fn has(f: Fonction) -> bool {
     }
     match f {
         Fonction::Titres => true,
-        Fonction::ConnexionDirecte => false,
+        Fonction::ConnexionDirecte => true,
         Fonction::ManetteVue => true,
         Fonction::EcranEnPlus => false,
         Fonction::Continuer => false,
         Fonction::CommeLaFenetre => WINDOW.get(),
-        Fonction::Agrandissement => false,
+        Fonction::Agrandissement => UPSCALES.get(),
+        Fonction::AgrandissementConsole => false,
         Fonction::Inactivite => false,
         Fonction::SansEtreDevant => false,
         Fonction::Lanceur => false,

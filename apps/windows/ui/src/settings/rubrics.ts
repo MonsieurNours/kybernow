@@ -22,7 +22,8 @@ export const THEIRS: Place[] = [
 export const APP: Place[] = [
   { id: 'comptes', icon: 'accounts', rows: [] },
   { id: 'general', icon: 'reglages', rows: ['langue', 'apparence', 'sons', 'ouverture', 'accueil'] },
-  { id: 'appareil', icon: 'laptop', rows: ['hdrcal', 'quelmicro', 'echo', 'testpad', 'batterie'] },
+  { id: 'appareil', icon: 'laptop', rows: ['hdrcal', 'quelmicro', 'echo', 'batterie'] },
+  { id: 'manettes', icon: 'sticks', rows: [] },
   { id: 'raccourcis', icon: 'clavier', rows: ['rappel'] },
   { id: 'playstation', icon: 'pad', rows: ['psn', 'consoles'] },
   { id: 'majapp', icon: 'update', rows: ['versionapp', 'canalapp'] },

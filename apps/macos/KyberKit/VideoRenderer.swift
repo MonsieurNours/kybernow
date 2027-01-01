@@ -411,7 +411,7 @@ final class VideoRenderer {
     private var overlaysChanged = 0.0
     private var overlaysFollowed = false
     /// La dernière image envoyée, vidéo ou redessin.
-    private var drawnAt = 0.0
+    private(set) var drawnAt = 0.0
     /// Images de plus par seconde, au plus, quand la vidéo n'en donne pas.
     var overlayRate = 60.0
 
@@ -855,10 +855,36 @@ final class VideoRenderer {
         // principal ne s'y bloque plus (MAC-27). La couche change à l'image suivante.
         let next = layer ?? CAMetalLayer()
         renderQueue.async { [self] in
+            #if os(macOS)
+            landing = nil
+            #endif
             self.layer = next
             configure(next)
         }
     }
+
+    #if os(macOS)
+    /// La même chose, mais à la première image : d'ici là, la couche reste à l'ancien rendu. `land` : juste avant.
+    func attach(to next: CAMetalLayer, atFirstImage land: @escaping () -> Void) {
+        renderQueue.async { [self] in
+            landing = { [self] in
+                land()
+                let size = layer.drawableSize
+                layer = next
+                configure(next)
+                if size.width >= 1, next.drawableSize != size { Self.settle { next.drawableSize = size } }
+            }
+        }
+    }
+    /// Il ne tient plus la couche ; `then` une fois que plus rien de lui n'y partira.
+    func release(then: @escaping () -> Void) {
+        attach(to: nil)
+        renderQueue.async(execute: then)
+    }
+    private var landing: (() -> Void)?
+    /// Une image à lui est à l'écran.
+    var hasPicture: Bool { lock.lock(); defer { lock.unlock() }; return shown != nil }
+    #endif
 
     private func configure(_ layer: CAMetalLayer) {
         Self.settle {
@@ -1067,6 +1093,9 @@ final class VideoRenderer {
         lock.lock()
         let peek = pending
         lock.unlock()
+        #if os(macOS)
+        if peek != nil, let land = landing { landing = nil; land() }
+        #endif
         if let peek, let layout = Self.layout(CVPixelBufferGetPixelFormatType(peek.buffer)) {
             let color = conversion(peek.buffer, layout: layout)
             select(route(color).0, edr: colorCache?.edr)

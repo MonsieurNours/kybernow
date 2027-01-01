@@ -81,7 +81,8 @@
   "share": {
     "unsupported": "Sharing needs KyberNow Station 0.8.0 or later.",
     "disabled": "Sharing is turned off on this computer (Admin › Link devices).",
-    "no_share": "No share with this code on your network.",
+    "no_share": "No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.",
+    "no_internet": "This code can't be checked without the internet. Open the link or QR code from the person inviting you, or use the code of a computer you have already added.",
     "full": "This share is full (four guests at most).",
     "too_many": "Too many code attempts: try again in a minute.",
     "unreadable": "This device cannot play this computer's picture ({format}).",
@@ -191,6 +192,7 @@
     "fits": "The picture already matches {place}.",
     "near": "The picture nearly matches {place}: upscaling it would gain nothing.",
     "active": "From {from} to {place}’s {to}.",
+    "battery": "Off on battery. You can turn it on.",
     "slow": "Turned itself off: this device was too slow.",
     "cut": "Upscaling turned itself off: this device was too slow."
   },

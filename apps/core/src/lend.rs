@@ -1307,7 +1307,7 @@ mod tests {
 #[cfg(test)]
 mod essais_par_le_relais {
     use super::*;
-    use crate::share::{JoinRequest, ShareError, join_anywhere};
+    use crate::share::{JoinRequest, ShareError, join_code};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -1337,7 +1337,7 @@ mod essais_par_le_relais {
         }));
         let req = JoinRequest { code: "123456".into(), name: "Léa".into(), device: "mac".into(), app: "mac".into(), ..JoinRequest::default() };
         // Personne sur le réseau ; le relais connaît le code ; la Station dit « prêt ».
-        let e = join_anywhere(&[], &[bench.addr()], &req, None).unwrap_err();
+        let e = join_code(&[], &[bench.addr()], &req).unwrap_err();
         let ShareError::Lend(code) = e else { panic!("un code de prêt attendu : {e:?}") };
         let route = bench.route();
         assert_eq!((code.code.as_str(), code.route.as_ref()), ("123456", Some(&route)));

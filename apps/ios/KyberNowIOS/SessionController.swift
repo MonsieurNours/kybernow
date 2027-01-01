@@ -179,7 +179,7 @@ final class SessionController: SessionModel {
         super.init(.computer, host: host, store: store, streamView: Self.makeView())
     }
 
-    /// Une session d'invité : une Station qui a accepté un code (`Share.join`).
+    /// Une session d'invité : une Station qui a accepté un code (`Share.joinAnywhere`).
     /// Pas d'écran virtuel, la souris du bureau, rien de partagé.
     init(guest found: ShareFound, store: HostStore, onFinish: @escaping (SessionController) -> Void) {
         self.onFinish = onFinish
@@ -732,10 +732,12 @@ final class SessionController: SessionModel {
     // MARK: - Agrandissement (docs/agrandissement.md)
 
     private var upscaleWatch: AnyCancellable?
+    private var upscalePower: AnyCancellable?
 
     /// Le réglage suit l'ordinateur, d'où qu'on le change : panneau Image,
     /// Réglages ouverts par-dessus la session, profil. L'image ne repart pas.
     private func followUpscale(_ engine: SessionEngine) {
+        DevicePower.read()
         engine.setUpscale(host.settings.upscaleSettings)
         engine.onUpscaleCut = { [weak self] in self?.show(notice: UpscaleRule.cutNotice, for: 6, icon: "monitor") }
         upscaleWatch = $host.map(\.settings).removeDuplicates { ($0.upscale, $0.upscaleSettings) == ($1.upscale, $1.upscaleSettings) }.dropFirst()
@@ -743,6 +745,14 @@ final class SessionController: SessionModel {
                 // `host` a encore son ancienne valeur ici.
                 guard let self else { return }
                 engine?.setUpscale(new.upscaleSettings, again: SessionRules.upscaleAgain(was: self.host.settings.upscale, now: new.upscale))
+            }
+        // Débranché ou rebranché : la valeur d'office change, jamais le choix de la personne.
+        upscalePower = NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification).receive(on: DispatchQueue.main)
+            .sink { [weak self, weak engine] _ in
+                DevicePower.read()
+                guard let self else { return }
+                engine?.setUpscale(self.host.settings.upscaleSettings)
+                self.objectWillChange.send()
             }
     }
 
@@ -1116,6 +1126,7 @@ final class SessionController: SessionModel {
             setPenMode(new.pen)
         }
         if new.padView != old.padView { padViewChanged() }
+        if new.direct != old.direct { engine?.setDirect(new.direct) }
         if new.microphone != old.microphone {
             host.settings.microphone = old.microphone
             setMicrophone(new.microphone)

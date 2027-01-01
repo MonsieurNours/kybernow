@@ -266,6 +266,8 @@ final class SessionController: NSObject, ObservableObject {
     /// relais hors de chez soi (puce « Par le relais » dans la barre, ligne
     /// « Chemin » des statistiques). Donné par le cœur, au départ puis quand il change.
     @Published private(set) var path = RouteInfo.direct
+    /// La connexion directe hors de chez soi ; nil sur le réseau, ou avec une Station d'avant.
+    @Published private(set) var directPath: DirectPath?
 
     // MARK: Prêt de l'ordinateur
 
@@ -730,6 +732,8 @@ final class SessionController: NSObject, ObservableObject {
     var panelCommand: CGRect?
     /// La barre et les panneaux, tracés dans l'image au lieu d'une couche par-dessus.
     private(set) var painter: SurfacePainter?
+    /// L'écran n'affichait plus rien pendant la connexion : la fenêtre est sortie du plein écran, et la page le dit.
+    @Published private(set) var leftFullScreen = false
     /// Cette session trace dans l'image, de la connexion à la fin : d'office si l'un de ses écrans est à cadence variable.
     @Published private(set) var tracing = false
     /// La page que la vue dessine en ce moment (`StagePageKey`).
@@ -851,6 +855,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         guard live else { return }
         engine?.setSettings(engineSettings)
+        engine?.setDirect(host.settings.direct)
     }
 
     /// L'agrandissement : ce que dit le cœur, et s'il s'est coupé tout seul ;
@@ -1004,7 +1009,7 @@ final class SessionController: NSObject, ObservableObject {
         lend = LendHostModel(console: nil) { .available }
     }
 
-    /// Une session d'invité : un invité d'une Station qui a accepté un code (`Share.join`).
+    /// Une session d'invité : un invité d'une Station qui a accepté un code (`Share.joinAnywhere`).
     init(guest found: ShareFound, store: HostStore, opening: Opening, onFinish: @escaping (SessionController) -> Void) {
         host = Host.visitor(guest: found)
         self.store = store
@@ -1154,6 +1159,7 @@ final class SessionController: NSObject, ObservableObject {
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
         scene.onFall = { [weak self] in self?.updateCompositing() }
+        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(self?.window) { self?.leftFullScreen = true } }
         mount(chrome, in: container, painted: SurfacePainter.possible)
         // Le bouton flottant, au-dessus de tout, caché tant qu'il n'a pas lieu d'être.
         let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
@@ -1496,12 +1502,13 @@ final class SessionController: NSObject, ObservableObject {
         let windows = surfaces.isEmpty ? [window] : surfaces.map(\.window)
         // Une fenêtre en train de partir n'a plus d'écran : on garde le dernier avis.
         let screens = windows.compactMap { $0?.screen }
-        guard !screens.isEmpty || SurfacePainter.asked != nil else { return }
-        let now = SurfacePainter.traces(variable: screens.contains(where: DisplayInfo.variableRefresh))
-        var scale = streamView.pixelsPerPoint
+        var variable = screens.contains(where: DisplayInfo.variableRefresh), scale = streamView.pixelsPerPoint, known = !screens.isEmpty
         #if DEBUG
         scale = trialPixels ?? scale
+        if let trialVariable { (variable, known) = (trialVariable, true) }
         #endif
+        guard known || SurfacePainter.asked != nil else { return }
+        let now = SurfacePainter.traces(variable: variable)
         scene.trace(now, scale: scale)
         if now != tracing { tracing = now }
     }
@@ -1583,6 +1590,7 @@ final class SessionController: NSObject, ObservableObject {
         phase = .connecting
         mount(chrome, in: container, painted: true)
         painter?.scale = { scale }
+        scene.onStuck = { [weak self] in self?.scene.leaveStuckScreen(container.window) {} }
         compositing = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateCompositing() }
         steps.at(.connecting)
         updateCompositing()
@@ -1590,10 +1598,17 @@ final class SessionController: NSObject, ObservableObject {
         return (chrome, scene)
     }
     private var trialPixels: CGFloat?
+    private var trialVariable: Bool?
+    private var retried: (() -> Void)?
     func trialStep(_ s: CrystalSteps.Stage) { steps.at(s) }
     /// La première image, l'image coupée, l'échec.
     func trialReveal() { revealedAt = Date(); enter() }
     func trialPage(_ page: StagePage) { lendPage = page; phase = .failed("") }
+    /// « Réessayer » d'un essai : jamais une vraie session.
+    var trialRetry: (() -> Void)? { get { retried } set { retried = newValue } }
+    func trialLeft() { leftFullScreen = true }
+    /// L'écran annoncé par macOS, et l'avis qu'il a changé.
+    func trialScreen(variable: Bool, tell: Bool) { trialVariable = variable; if tell { screensChanged() } }
     func trialCut() { phase = .reconnecting(1) }
     func trialFail(_ text: String) { showProblem(text); phase = .failed(text) }
     /// L'ancien affichage, pour comparer.
@@ -1660,6 +1675,7 @@ final class SessionController: NSObject, ObservableObject {
     /// est redessinée à sa taille et une image clé est demandée (une image
     /// présentée pendant l'animation a pu être écartée par l'écran).
     private func fullScreenEntered(_ surface: ScreenSurface) {
+        if surface === mainSurface, leftFullScreen { leftFullScreen = false }
         if let index = stuckSurfaces.removeValue(forKey: ObjectIdentifier(surface)) {
             KyberLog.app.notice("écran \(index) : de nouveau en plein écran, l'image reprend")
             surface.backdrop.message = nil
@@ -2757,6 +2773,8 @@ final class SessionController: NSObject, ObservableObject {
         engine.onIdleEnd = { [weak self] in self?.idleEnded = $0 }
         watchPresence()
         engine.onRoute = { [weak self] in self?.routeChanged($0) }
+        engine.onDirect = { [weak self] in self?.directPath = $0 }
+        engine.onDirectNotice = { [weak self] in self?.showHint(.notice($0, self?.path.transport == .directAway ? .vite : .globe), after: 0, for: 4) }
         engine.onTitle = { [weak self] in self?.titleChanged($0) }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
         engine.onHDR = { [weak self] screens in
@@ -2808,6 +2826,7 @@ final class SessionController: NSObject, ObservableObject {
         params.computerName = host.name
         params.title = isBorrower ? nil : wantedTitle?.id
         params.autoReconnect = settings.autoReconnect
+        params.direct = settings.direct
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
         params.padView = startPadView.rawValue
         // Pour toute la session : jamais basculée sur une couche affichée. Un changement vaut à la suivante.
@@ -3085,11 +3104,15 @@ final class SessionController: NSObject, ObservableObject {
     private func screensChanged() {
         // HDR : tout de suite (fenêtre glissée sur un autre écran, écran branché).
         if isLive { updateDeviceHDR() }
+        // Le tracé aussi : il dépend de la cadence de l'écran, et la connexion peut durer sans rien annoncer.
+        updateCompositing()
         screenCheck?.cancel()
         screenCheck = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(800))
             guard let self, !Task.isCancelled else { return }
             self.screenCheck = nil
+            // macOS peut avoir annoncé un instant une cadence fixe.
+            self.updateCompositing()
             // Le cœur reçoit les écrans à jour : il refait la session si le
             // nombre ou la disposition change (multi-écrans).
             if self.isLive, !self.isVisitor, let request = self.refreshDeviceScreens() {
@@ -4122,7 +4145,8 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private var connection: ConnectionSteps {
-        ConnectionSteps(title: wantedTitle?.name ?? (isVisitor ? title : host.name), detail: wantedTitle.map { _ in Ecran.link("titles.sur", ["n": host.name]) }, source: .live(steps), first: firstStep, patient: waitsForHost) { [weak self] in self?.end() }
+        ConnectionSteps(title: wantedTitle?.name ?? (isVisitor ? title : host.name), detail: wantedTitle.map { _ in Ecran.link("titles.sur", ["n": host.name]) }, source: .live(steps), first: firstStep, patient: waitsForHost,
+                        left: !leftFullScreen ? nil : .init(text: LinkText.leftFullScreen, back: canToggleFullScreen ? { [weak self] in self?.toggleFullScreen() } : nil)) { [weak self] in self?.end() }
     }
 
     /// La première étape, dite autrement : l'ordinateur d'un ami, plusieurs écrans.
@@ -4274,6 +4298,9 @@ final class SessionController: NSObject, ObservableObject {
 
     /// « Réessayer » : la même connexion, dans une nouvelle session.
     func retry() {
+        #if DEBUG
+        if let trialRetry { return trialRetry() }
+        #endif
         // Un titre jamais arrivé jusqu'à l'image est encore voulu.
         let again = host, title = revealedAt == nil ? wantedTitle : nil
         finish()

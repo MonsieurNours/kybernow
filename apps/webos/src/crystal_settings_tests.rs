@@ -38,7 +38,7 @@ fn page() -> Test {
     (t.app.tv.model, t.app.tv.webos) = ("OLED55".into(), "24".into());
     t.app.store.hosts[0].av1 = true;
     let live = t.app.live.get_mut("a").unwrap();
-    live.rights = Some(Rights { kind: "open".into(), text: String::new(), restart: true, update: true });
+    live.rights = Some(Rights { kind: "open".into(), text: String::new(), restart: true, update: true, direct: None });
     live.station = StationKnown::Info(StationLive { version: "0.90.0".into(), ..Default::default() });
     let device = t.app.device_name();
     t.app.desks.entry("a".into()).or_default().take(Reply::Read { turn: 0, all: everything(), parts: parts(&device) });
@@ -243,7 +243,7 @@ fn les_actions_de_la_station() {
 #[test]
 fn les_reglages_fermes_disent_pourquoi() {
     let mut t = page();
-    let no = || Rights { kind: "not_trusted".into(), text: "Pas de confiance.".into(), restart: false, update: false };
+    let no = || Rights { kind: "not_trusted".into(), text: "Pas de confiance.".into(), restart: false, update: false, direct: None };
     t.app.live.get_mut("a").unwrap().rights = Some(no());
     t.app.open_settings(false, Screen::Home);
     t.app.settings_page = "veille";
@@ -479,6 +479,39 @@ fn voir_les_pages() {
     for (p, n) in [(Pan::Image, "image"), (Pan::Sound, "son"), (Pan::Controls, "commandes"), (Pan::Share, "partager"), (Pan::Stats, "stats")] {
         t.c.ui.board.as_mut().unwrap().panel(p, true, None);
         shot(&mut t, &format!("session-{n}"));
+    }
+}
+
+/// « Connexion directe » : absente face à une Station d'avant ; permise, elle s'allume pour la session aussi ; refusée,
+/// un téléviseur de confiance l'autorise du même geste, sinon elle reste grisée.
+#[test]
+fn la_connexion_directe() {
+    for (said, open, shown, usable, granted) in [(None, true, false, false, false), (Some(true), false, true, true, false), (Some(false), true, true, true, true), (Some(false), false, true, false, false)] {
+        let mut t = page();
+        let r = t.app.live.get_mut("a").unwrap().rights.as_mut().unwrap();
+        r.direct = said;
+        if !open { r.kind = "not_trusted".into() }
+        let mut all = everything();
+        all["away"] = json!({ "remote_access": true, "direct": false });
+        let device = t.app.device_name();
+        t.app.desks.get_mut("a").unwrap().take(Reply::Read { turn: 0, all, parts: parts(&device) });
+        let c = computer(&t.app, &t.app.store.hosts[0]);
+        assert_eq!(c.sections.iter().flat_map(|s| &s.rows).any(|r| r.key == "directe"), shown, "{said:?}");
+        assert_eq!(c.direct_allowed, usable, "{said:?}, {open}");
+        assert_eq!(c.direct_for_all, granted, "ce que l'allumer d'ici change pour les autres appareils");
+        assert!(!t.app.store.hosts[0].settings.direct, "éteinte au départ");
+        // Ce que la télé en dit, la ligne choisie : ce qu'elle demande, pourquoi elle est grisée, ou pour qui elle vaut.
+        t.app.open_settings(false, Screen::Home);
+        t.app.settings_page = "connexion";
+        t.run(900.0);
+        let page = t.text();
+        let adm = txv("settings.path.adm", &[("n", "PC du salon")]);
+        assert_eq!((page.contains(&adm), page.contains(tx("settings.path.tous"))), (shown && !usable, granted), "{page}");
+        if !usable { continue }
+        let acts = set(&mut t.app, "a", "directe", &Value::Number(1));
+        assert!(matches!(&acts[..2], [Action::Save, Action::Direct(h, true)] if h == "a") && t.app.store.hosts[0].settings.direct);
+        assert_eq!(acts.iter().any(|a| matches!(a, Action::Computer { .. })), granted);
+        assert_eq!(computer(&t.app, &t.app.store.hosts[0]).direct_for_all, granted, "la phrase reste après le geste");
     }
 }
 

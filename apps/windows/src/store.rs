@@ -92,6 +92,9 @@ pub struct Settings {
     pub keep_last_image: bool,
     /// Reconnexion automatique quand le réseau décroche pendant la session.
     pub auto_reconnect: bool,
+    /// « Connexion directe hors de chez vous » de cet ordinateur, sur ce PC
+    /// (docs/connexion-directe.md) : éteinte au départ, jamais synchronisée.
+    pub direct: bool,
     /// Le choix « HDR » pour cet ordinateur (docs/hdr.md) ; `None` : jamais
     /// changé, allumé (le HDR est automatique sur un écran HDR).
     pub hdr: Option<bool>,
@@ -162,6 +165,7 @@ impl Default for Settings {
             battery: "alleger".into(),
             keep_last_image: true,
             auto_reconnect: true,
+            direct: false,
             hdr: None,
             microphone: false,
             pen: "pressure".into(),
