@@ -78,6 +78,7 @@ Une liste à gauche, l'aperçu et l'explication à droite. OK ou droite avance, 
 | Image : définition, fréquence, écran virtuel, débit, format, 4:4:4, HDR | Image ; 4:4:4 et HDR sont dans Couleurs ; les tailles se choisissent par leur nom |
 | Réglage du HDR | réglages de l'app, Cette télé, et la page des manettes ; la mire est au-dessus du panneau, et une page dit à la fin ce qui est réglé |
 | Test des manettes | réglages de l'app, Cette télé ; l'essai a sa page, où la manette ne pilote plus l'app : Rond ou B tenu une seconde pour finir, ou Retour sur la télécommande |
+| *Nouveau* | un stick qui bouge tout seul se voit, se mesure en deux secondes et se corrige |
 | Bouton Guide, « Système » | plus proposé ; qui l'avait choisi le garde |
 | Test du profil Auto, depuis l'accueil | une page : les cinq étapes à gauche, les réglages proposés à droite |
 | Garder la dernière image, caler le téléviseur | Image |
