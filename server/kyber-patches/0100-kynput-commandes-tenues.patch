@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..1acc819
 --- /dev/null
 +++ b/kynputservice/src/held.rs
-@@ -0,0 +1,425 @@
+@@ -0,0 +1,474 @@
 +// KyberNow: a client held in its display ("extra display"). Its device is one
 +// more display of the computer, next to the person's own: what it sends must
 +// stay there. The pointer, the pen and the wheel only act where it last
@@ -287,9 +287,17 @@ index 0000000..1acc819
 +        fn GetForegroundWindow() -> *mut c_void;
 +        fn MonitorFromWindow(window: *mut c_void, flags: u32) -> *mut c_void;
 +        fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
++        fn FindWindowExW(parent: *mut c_void, after: *mut c_void, class: *const u16, title: *const u16) -> *mut c_void;
++        fn IsWindowVisible(window: *mut c_void) -> i32;
 +        fn OpenInputDesktop(flags: u32, inherit: i32, access: u32) -> *mut c_void;
-+        fn SwitchDesktop(desktop: *mut c_void) -> i32;
++        fn GetUserObjectInformationW(object: *mut c_void, index: i32, out: *mut u16, size: u32, needed: *mut u32) -> i32;
 +        fn CloseDesktop(desktop: *mut c_void) -> i32;
++    }
++
++    #[link(name = "wtsapi32")]
++    unsafe extern "system" {
++        fn WTSQuerySessionInformationW(server: *mut c_void, session: u32, class: i32, out: *mut *mut i32, size: *mut u32) -> i32;
++        fn WTSFreeMemory(memory: *mut i32);
 +    }
 +
 +    pub fn front_on(displays: &[Display]) -> bool {
@@ -303,17 +311,58 @@ index 0000000..1acc819
 +        known && displays.iter().any(|d| (d.x, d.y, d.width, d.height) == (m.left, m.top, m.right - m.left, m.bottom - m.top))
 +    }
 +
++    /// Each state is read: Kyber runs as SYSTEM, a refusal would mean
++    /// nothing.
 +    pub fn locked() -> bool {
-+        const DESKTOP_SWITCHDESKTOP: u32 = 0x0100;
++        !(session_open() && on_the_desktop()) || asks_for_an_administrator()
++    }
++
++    /// The lock screen's first page is an app on the ordinary desktop: only
++    /// the session knows.
++    fn session_open() -> bool {
++        const CURRENT_SESSION: u32 = u32::MAX;
++        const SESSION_INFO_EX: i32 = 25;
++        const UNLOCKED: i32 = 1;
++        let (mut info, mut size) = (std::ptr::null_mut::<i32>(), 0u32);
 +        unsafe {
-+            let desktop = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
++            if WTSQuerySessionInformationW(std::ptr::null_mut(), CURRENT_SESSION, SESSION_INFO_EX, &mut info, &mut size) == 0 || info.is_null() {
++                return false;
++            }
++            // WTSINFOEXW: Level, a gap, then SessionId, SessionState, SessionFlags.
++            let open = size as usize >= 5 * size_of::<i32>() && *info == 1 && *info.add(4) == UNLOCKED;
++            WTSFreeMemory(info);
++            open
++        }
++    }
++
++    /// Passwords and, by default, administrator requests have their own.
++    fn on_the_desktop() -> bool {
++        const DESKTOP_READOBJECTS: u32 = 1;
++        const UOI_NAME: i32 = 2;
++        let (mut name, mut size) = ([0u16; 64], 0u32);
++        unsafe {
++            let desktop = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
 +            if desktop.is_null() {
++                return false;
++            }
++            let read = GetUserObjectInformationW(desktop, UOI_NAME, name.as_mut_ptr(), size_of_val(&name) as u32, &mut size) != 0;
++            CloseDesktop(desktop);
++            read && name.iter().copied().take_while(|c| *c != 0).eq("Default".encode_utf16())
++        }
++    }
++
++    /// Set to stay on the ordinary desktop: its window, wherever it is.
++    fn asks_for_an_administrator() -> bool {
++        let class: Vec<u16> = "Credential Dialog Xaml Host".encode_utf16().chain([0]).collect();
++        let mut window = std::ptr::null_mut();
++        loop {
++            window = unsafe { FindWindowExW(std::ptr::null_mut(), window, class.as_ptr(), std::ptr::null()) };
++            if window.is_null() {
++                return false;
++            }
++            if unsafe { IsWindowVisible(window) } != 0 {
 +                return true;
 +            }
-+            // Fails on the lock screen, for whoever may open it.
-+            let open = SwitchDesktop(desktop) != 0;
-+            CloseDesktop(desktop);
-+            !open
 +        }
 +    }
 +}
