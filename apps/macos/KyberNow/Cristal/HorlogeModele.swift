@@ -176,8 +176,8 @@ enum ClockDesk {
     private static func more(_ app: AppModel) -> ClockFacts {
         let accounts = app.accounts.accounts, several = accounts.count > 1
         var groups = accounts.map { a in
-            [ClockRow(id: "switch" + a.key, icon: .accounts, title: t("switchAccount"), small: several ? a.displayName : nil, action: .switchAccount(a.key)),
-             ClockRow(id: "manage" + a.key, icon: .navigateur, title: t("manageAccount"), trailing: .biais, action: .manageAccount(a.key)),
+            [ClockRow(id: "manage" + a.key, icon: .navigateur, title: t("manageAccount"), small: several ? a.displayName : nil, trailing: .biais, action: .manageAccount(a.key)),
+             ClockRow(id: "switch" + a.key, icon: .accounts, title: t("switchAccount"), action: .switchAccount(a.key)),
              ClockRow(id: "out" + a.key, icon: .sso, title: t("signOut"), action: .signOutAccount(a.key))]
         }
         if accounts.isEmpty { groups.append([ClockRow(id: "in", icon: .accounts, title: app.accounts.signInTitle, action: .signIn)]) }

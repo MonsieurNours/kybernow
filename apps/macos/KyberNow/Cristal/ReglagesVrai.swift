@@ -111,6 +111,7 @@ final class StationDesk: ObservableObject {
         let a = NSAlert()
         a.messageText = words
         a.addButton(withTitle: String(localized: "Continuer")); a.addButton(withTitle: String(localized: "Annuler"))
+        a.cancelsByDefault()
         return a.runModal() == .alertFirstButtonReturn
     }
     #else
