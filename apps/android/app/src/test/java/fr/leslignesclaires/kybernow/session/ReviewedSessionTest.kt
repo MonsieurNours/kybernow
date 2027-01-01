@@ -167,6 +167,30 @@ class ReviewedSessionTest {
         assertEquals("sans le tri, le bouton tenu déconnectait", 2, quits)
     }
 
+    /** B, Retour ou Échap tenu quand la session s'arrête : la page d'échec reste. Relâché puis appuyé, il la ferme. */
+    @Test
+    fun `une touche tenue ne ferme pas la page d'échec`() {
+        for (code in listOf(KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE)) {
+            val keys = UiKeys()
+            var closed = 0
+            fun key(action: Int, repeat: Int = 0) = KeyEvent(0, 0, action, code, repeat).let { keys.pressed(it); pageKey(it, keys, { closed++ }) { error("pas pour la page") } }
+            // Le premier appui est parti au jeu.
+            keys.pressed(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0))
+            (1..20).forEach { assertTrue(key(KeyEvent.ACTION_DOWN, it)) }
+            assertTrue(key(KeyEvent.ACTION_UP))
+            assertEquals("$code tenu", 0, closed)
+            key(KeyEvent.ACTION_DOWN); key(KeyEvent.ACTION_DOWN, 1)
+            assertEquals("pas avant d'être relâché", 0, closed)
+            key(KeyEvent.ACTION_UP)
+            assertEquals("$code voulu", 1, closed)
+        }
+        // Le reste va à la page ; A y vaut OK.
+        val seen = mutableListOf<Int>()
+        val keys = UiKeys()
+        for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) pageKey(KeyEvent(0, 0, a, KeyEvent.KEYCODE_BUTTON_A, 0), keys, { error("pas fermée") }) { seen += it.keyCode; true }
+        assertEquals(listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_CENTER), seen)
+    }
+
     /** La connexion revient, le menu encore ouvert : la télécommande y agit de nouveau, sans rien fermer d'abord. */
     @Test
     fun `à la télé, la fin d'une coupure rend le focus au menu`() {
