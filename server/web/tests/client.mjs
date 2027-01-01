@@ -639,7 +639,9 @@ try {
   for (const [nom, f] of Object.entries(essais)) {
     if (seul && !nom.includes(seul)) continue
     try {
-      await f()
+      // Une page figée ne répond plus à rien : l'essai tombe, au lieu de tenir la file.
+      let fin
+      await Promise.race([f(), new Promise((_, non) => (fin = setTimeout(() => non(new Error('page figée')), 120_000)))]).finally(() => clearTimeout(fin))
       console.log(`ok   ${nom}`)
     } catch (e) {
       rate++

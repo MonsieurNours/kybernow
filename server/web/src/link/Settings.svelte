@@ -3,7 +3,7 @@
   (écran virtuel, débit, transport, micro, statistiques, Station) sous « Tous les réglages ». Gardés dans ce navigateur.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { Button, Choice, Field, Icon, Surface, Toggle } from '$cristal'
   import { i18n, setLangChoice, t, type LangChoice } from '../lib/i18n/index.svelte'
   import type { Info } from './backend'
@@ -62,7 +62,8 @@
   let words = $state(false)
   $effect(() => {
     const lang = i18n.lang
-    if (open) load(['settings'], lang).then(() => (words = true))
+    // Hors de l'effet : charger touche aux textes qu'il lirait, et il repartirait sans fin.
+    if (open) untrack(() => void load(['settings'], lang).then(() => (words = true)))
   })
 
   /** « Définition » : ce que l'écran créé par l'ordinateur mesure. Gardée sur cet appareil. */
