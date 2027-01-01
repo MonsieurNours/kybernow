@@ -12,6 +12,10 @@
 //!   `<dossier>/kyber`) sert à une autre app : celle de `tools/retard-reseau/reel`,
 //!   avec le vrai transport de Kyber. Dit à chaque seconde par où passe l'image.
 //!
+//! - `tailles <dossier> <adresse:port>` : tout dans ce programme, sur la boucle locale : ce
+//!   que le relais porte avec des paquets de 1350 octets (la limite qui tient sur les deux
+//!   chemins) et avec les plus grands qu'il laisse passer.
+//!
 //! L'offre passe par un flux `kyber_tcp` : ici, pas d'Admin.
 
 use std::collections::BTreeMap;
@@ -279,6 +283,64 @@ async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
     tunnel.direct_leave().await;
 }
 
+/// Envoie ce qu'on lui demande (`<octets> <Mbit/s> <secondes>`), en images, 60 fois par seconde.
+async fn source() -> SocketAddr {
+    let s = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
+    let addr = s.local_addr().unwrap();
+    tokio::spawn(async move {
+        let mut buf = [0u8; 2048];
+        loop {
+            let (n, to) = s.recv_from(&mut buf).await.unwrap();
+            let ask: Vec<usize> = String::from_utf8_lossy(&buf[..n]).split(' ').map(|x| x.parse().unwrap()).collect();
+            let s = s.clone();
+            tokio::spawn(async move {
+                let mut tick = tokio::time::interval(Duration::from_micros(16_667));
+                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                for _ in 0..ask[2] * 60 {
+                    tick.tick().await;
+                    let (at, mut left) = (micros(), ask[1] * 1_000_000 / 8 / 60);
+                    while left > 0 {
+                        let mut p = vec![0u8; ask[0].min(left.max(16))];
+                        p[..8].copy_from_slice(&at.to_be_bytes());
+                        left = left.saturating_sub(p.len());
+                        let _ = s.send_to(&p, to).await;
+                    }
+                }
+            });
+        }
+    });
+    addr
+}
+
+async fn sizes(dir: PathBuf, addr: SocketAddr) {
+    const SECONDS: u64 = 4;
+    tokio::spawn(relay(dir.clone(), addr));
+    sleep(Duration::from_millis(500)).await;
+    tokio::spawn(station(dir.clone(), addr, 0, Some(source().await)));
+    sleep(Duration::from_millis(1500)).await;
+    let id = std::fs::read_to_string(dir.join("station")).unwrap();
+    // Sans la limite : c'est elle que l'on mesure.
+    let tunnel = Tunnel::open(ClientConfig { net: Arc::new(BenchNet), ..ClientConfig::new(relay_addr(&dir, addr), id) }).await.expect("tunnel");
+    assert!(tunnel.wait_station(Duration::from_secs(8)).await, "Station absente");
+    // QUIC cherche sa plus grande taille.
+    sleep(Duration::from_secs(3)).await;
+    for mbit in [20, 60, 150, 300] {
+        for size in [1350, 1400, 1430, 1350, 1430] {
+            let mut flow = tunnel.open_flow(tunnel.new_key()).await.expect("flux");
+            flow.send(format!("{size} {mbit} {SECONDS}").as_bytes());
+            let (mut bytes, mut packets, mut late) = (0u64, 0u64, Vec::new());
+            let end = Instant::now() + Duration::from_secs(SECONDS) + Duration::from_millis(700);
+            while let Ok(Some(p)) = timeout(end.saturating_duration_since(Instant::now()), flow.recv()).await {
+                (bytes, packets) = (bytes + p.len() as u64, packets + 1);
+                late.push(micros().saturating_sub(u64::from_be_bytes(p[..8].try_into().unwrap())));
+            }
+            late.sort_unstable();
+            let at = |q: usize| late.get(late.len() * q / 100).map_or(0.0, |u| *u as f64 / 1000.0);
+            println!("{mbit:>4} Mbit/s, paquets de {size} : reçu {:>6.1} Mbit/s ({:>5.1} %), {packets} paquets, retard {:.1} ms, p95 {:.1}", bytes as f64 * 8.0 / 1e6 / SECONDS as f64, bytes as f64 * 800.0 / 1e6 / (mbit as u64 * SECONDS) as f64, at(50), at(95));
+        }
+    }
+}
+
 /// Un réveil toutes les 5 ms, par un fil à part et par une tâche : ce qui tarde de
 /// plus de 50 ms va dans `gel-<rôle>`. Les deux : la machine s'est figée ; la
 /// tâche seule : le programme.
@@ -319,7 +381,7 @@ fn stalls(dir: &Path, role: &str) {
 async fn main() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let a: Vec<String> = std::env::args().skip(1).collect();
-    let usage = "banc_direct relais|station|app|pont <dossier> <adresse:port> [Mbit/s ou secondes] [clé=valeur…]";
+    let usage = "banc_direct relais|station|app|pont|tailles <dossier> <adresse:port> [Mbit/s ou secondes] [clé=valeur…]";
     let word = |key: &str| a.iter().find_map(|x| x.strip_prefix(&format!("{key}=")).map(str::to_owned));
     let (role, dir, addr) = (a.first().expect(usage).clone(), PathBuf::from(a.get(1).expect(usage)), a.get(2).expect(usage).parse().expect(usage));
     let n = a.get(3).and_then(|n| n.parse().ok());
@@ -328,6 +390,7 @@ async fn main() {
         "relais" => relay(dir, addr).await,
         "station" => station(dir, addr, n.unwrap_or(20), word("kyber").map(|k| k.parse().expect(usage))).await,
         "pont" => bridge(dir, addr, u64::from(n.unwrap_or(45)), word("direct").map(|d| d.parse().expect(usage)), word("debit").map_or(20_000, |d| d.parse().expect(usage)), word("essais").map_or(6, |d| d.parse().expect(usage))).await,
+        "tailles" => sizes(dir, addr).await,
         "app" => app(dir, addr, u64::from(n.unwrap_or(5))).await,
         _ => panic!("{usage}"),
     }
