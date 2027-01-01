@@ -2,7 +2,7 @@
 
 [English](manettes.en.md) · Français
 
-Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android TV ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes », à la télé. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
+Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android : télé, téléphone et tablette ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
 
 ## Ce que la personne vit
 
@@ -104,7 +104,7 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 | Tenu | « Le stick a bougé pendant la mesure » ; « Posez la manette, sans toucher aux sticks. La mesure reprend toute seule. » | “The stick moved while measuring” ; “Put the controller down without touching the sticks. Measuring starts again by itself.” |
 | Usé | « Ce stick est usé » ; « Au repos, il s'arrête trop loin du centre pour qu'un réglage suffise. Il faut réparer la manette, ou en changer. » | “This stick is worn out” ; “At rest, it stops too far from the centre for a setting to be enough. The controller needs repairing, or replacing.” |
 | Portée, avec numéro | « Gardé pour cette manette, sur {cette télé, ce Mac, cet iPhone…}. » | “Kept for this controller, on {this TV, this Mac, this iPhone…}.” |
-| Portée, sans numéro | « Vaut pour toutes vos {DualSense} sur {cet iPhone}. » | “Applies to all your {DualSense} controllers on {this iPhone}.” |
+| Portée, sans numéro | « Vaut pour toutes vos manettes « {DualSense} » sur {cet iPhone}. » | “Applies to all your “{DualSense}” controllers on {this iPhone}.” |
 
 « Remettre comme avant » agit tout de suite, sans demander : la mesure se refait en deux secondes.
 

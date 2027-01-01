@@ -384,7 +384,14 @@
     "thisStickIsWornOut": "Ce stick est usé",
     "atRestItStopsToo": "Au repos, il s’arrête trop loin du centre pour qu’un réglage suffise. Il faut réparer la manette, ou en changer.",
     "keptForThisControllerOn": "Gardé pour cette manette, sur {a}.",
-    "appliesToAllYourControllers": "Vaut pour toutes vos {n} sur {a}.",
+    "appliesToAllYourControllers": "Vaut pour toutes vos manettes « {n} » sur {a}.",
+    "sous": {
+      "fixedWhateverMovesInsideThe": "Corrigé. Ce qui bouge dans le cercle ne compte plus ; au-delà, il garde toute sa course."
+    },
+    "tryTheController": "Essayer la manette",
+    "pressTheButtonLightsUp": "Appuyez : la touche s’allume. Penchez-la : le dessin la suit.",
+    "fixesApplyInGamesOn": "Les corrections valent dans les jeux, sur vos consoles et avec la manette en souris.",
+    "battery": "{l}, batterie {x} %",
     "thisTv": "cette télé",
     "thisPhone": "ce téléphone",
     "thisTablet": "cette tablette",

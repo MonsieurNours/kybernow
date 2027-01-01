@@ -2,7 +2,7 @@
 
 English · [Français](manettes.md)
 
-A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android TV; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene, on TV. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
+A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). The page is written for Android: TV, phone and tablet; the other apps follow. In an app without it, nothing changes.** Drawing approved by the author, in the mock-ups: “Manettes” scene on TV, “Controllers” in the app settings on desktop and phone. See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
 
 ## What the person goes through
 

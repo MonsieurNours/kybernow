@@ -384,7 +384,14 @@
     "thisStickIsWornOut": "This stick is worn out",
     "atRestItStopsToo": "At rest, it stops too far from the centre for a setting to be enough. The controller needs repairing, or replacing.",
     "keptForThisControllerOn": "Kept for this controller, on {a}.",
-    "appliesToAllYourControllers": "Applies to all your {n} controllers on {a}.",
+    "appliesToAllYourControllers": "Applies to all your “{n}” controllers on {a}.",
+    "sous": {
+      "fixedWhateverMovesInsideThe": "Fixed. Whatever moves inside the circle no longer counts; beyond it, it keeps its full range."
+    },
+    "tryTheController": "Try the controller",
+    "pressTheButtonLightsUp": "Press: the button lights up. Tilt it: the drawing follows.",
+    "fixesApplyInGamesOn": "Fixes apply in games, on your consoles and when the controller is used as a mouse.",
+    "battery": "{l}, battery {x}%",
     "thisTv": "this TV",
     "thisPhone": "this phone",
     "thisTablet": "this tablet",
