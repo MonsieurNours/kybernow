@@ -68,6 +68,7 @@ pub(crate) fn host(id: &str, name: &str, addr: &str) -> Host {
         relay: None,
         settings: HostSettings::default(),
         last: None,
+        tint: String::new(),
     }
 }
 
@@ -155,6 +156,8 @@ fn session(app: &App) -> SessionUi {
         // Pertes des 30 dernières secondes : une image et quelques paquets, une image clé ; la session.
         losses: vec![(0, 0, 0), (0, 3, 0), (1, 6, 1), (0, 0, 0)],
         session_lost: (4, 21),
+        aim: None,
+        session_keys: 2,
         rtt_ms: Some(2.1),
         measured: Some(98.0),
         history: vec![7.0, 7.4, 6.9, 8.1, 7.2, 7.6, 6.8, 9.0, 7.1, 7.3, 7.0, 7.5],
@@ -2279,20 +2282,6 @@ fn full_shots(en: bool, layout: Layout, cv: &mut Canvas, video: &Pixmap, dir: &P
     app.activate(Target::Retry);
     shot(&mut app, cv, None, dir, &name("87e-tout-dernier-relais-hors-de-chez-vous"));
 
-    // Réglages de l'app › Raccourcis, puis « Voir les raccourcis » : toute la liste de l'app, par-dessus les réglages.
-    let mut app = demo(en, layout);
-    app.open_settings(true, Screen::Home);
-    app.section = crate::app::APP_SECTIONS.iter().position(|s| *s == Section::Shortcuts).unwrap();
-    app.focus = if desktop { Target::Setting(Setting::ShortcutsSee) } else { Target::Section(app.section) };
-    shot(&mut app, cv, None, dir, &name("88-tout-reglages-raccourcis"));
-    app.activate(Target::Setting(Setting::ShortcutsSee));
-    shot(&mut app, cv, None, dir, &name("88b-tout-raccourcis-reglages"));
-    for _ in 0..60 {
-        app.nav(crate::app::Nav::Down);
-        app.hits = ui::draw(&app, cv);
-    }
-    shot(&mut app, cv, None, dir, &name("88c-tout-raccourcis-reglages-fin"));
-
     // À la manette, les réglages de l'image les plus longs : la dernière ligne s'atteint et se voit entière.
     if !desktop {
         let mut app = demo(en, layout);
@@ -3495,34 +3484,19 @@ mod tests {
     }
 
     /// « Envoyer le journal » (docs/link-ui.md, « Réglages de l'app › À propos ») : par QR code au salon et sur le Deck,
-    /// par e-mail au bureau, « Télécharger le journal » sans app d'e-mail. `KN_SHOTS=dossier` écrit les captures.
+    /// par e-mail au bureau, « Télécharger le journal » sans app d'e-mail. Ce qui s'affiche : `crystal_settings`.
     #[test]
     fn send_the_log() {
         use crate::app::Action;
         use crate::journal::{JournalDone, JournalStep};
-        let dir = std::env::var_os("KN_SHOTS").map(std::path::PathBuf::from);
         for en in [false, true] {
             crate::i18n::force_english(en);
-            for (layout, w, h, name) in [(Layout::Tv, 1920, 1080, "salon"), (Layout::Handheld, 1280, 800, "deck")] {
+            for layout in [Layout::Tv, Layout::Handheld] {
                 let mut app = demo(en, layout);
                 app.go(Screen::Settings);
                 assert!(app.journal_by_qr());
                 assert_eq!(app.send_log(), vec![Action::SendLog]);
                 assert_eq!(app.journal, Some(JournalStep::Preparing));
-                let mut cv = Canvas::new();
-                cv.resize(w, h, 1.0);
-                let url = "https://share.kybernow.app/journal/AAAAAAAAAAAAAAAAAAAAAA#k=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_string();
-                for (i, step) in [JournalStep::Preparing, JournalStep::Uploading, JournalStep::Qr { url }, JournalStep::Opened, JournalStep::Expired, JournalStep::RelayDown, JournalStep::OldRelay, JournalStep::TooMany].into_iter().enumerate() {
-                    app.journal = Some(step.clone());
-                    let hits = ui::draw(&app, &mut cv);
-                    let b = hits.iter().find(|(t, _)| *t == Target::JournalButton).unwrap_or_else(|| panic!("{name} {step:?} : bouton")).1;
-                    assert!(b.y + b.h <= h as f32 && b.x >= 0.0, "{name} {step:?} : {b:?}");
-                    assert_eq!(hits.len(), 1, "{name} {step:?} : seul le bouton se choisit");
-                    if let Some(d) = &dir {
-                        let _ = std::fs::create_dir_all(d);
-                        shot(&mut app, &mut cv, None, d, &format!("journal-{name}-{i}-{}", if en { "en" } else { "fr" }));
-                    }
-                }
                 // « Nouveau QR code » relance ; « Terminé » ferme (le dépôt est retiré par le pilote).
                 app.journal = Some(JournalStep::Expired);
                 assert_eq!(app.activate(Target::JournalButton), vec![Action::SendLog]);
@@ -3548,33 +3522,6 @@ mod tests {
             let failed = JournalStep::SaveFailed { path: path.clone(), reason: crate::i18n::tr("il n'y a plus de place sur le disque", "the disk is full").into() };
             assert!(app.journal_done(id, JournalDone::Download(path.clone())).is_empty());
             assert_eq!(app.journal, Some(download.clone()));
-            // Chaque étape a ses boutons, dans l'écran : « Terminé » à côté tant qu'un fichier attend, aucun pendant
-            // l'enregistrement.
-            let mut cv = Canvas::new();
-            for (w, h) in [(1280, 800), (560, 480)] {
-                cv.resize(w, h, 1.0);
-                for (i, (step, buttons)) in [
-                    (JournalStep::Preparing, vec![Target::JournalButton]),
-                    (download.clone(), vec![Target::JournalButton, Target::JournalDone]),
-                    (JournalStep::Saving { path: path.clone() }, vec![]),
-                    (JournalStep::Saved { path: saved.clone() }, vec![Target::JournalButton]),
-                    (failed.clone(), vec![Target::JournalButton, Target::JournalDone]),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    app.journal = Some(step.clone());
-                    let hits = ui::draw(&app, &mut cv);
-                    assert_eq!(hits.iter().map(|(t, _)| *t).collect::<Vec<_>>(), buttons, "{step:?}");
-                    for (t, b) in &hits {
-                        assert!(b.x >= 0.0 && b.y >= 0.0 && b.x + b.w <= w as f32 && b.y + b.h <= h as f32, "{step:?} {t:?} {b:?}");
-                    }
-                    if let Some(d) = &dir {
-                        let _ = std::fs::create_dir_all(d);
-                        shot(&mut app, &mut cv, None, d, &format!("journal-bureau-{w}-{i}-{}", if en { "en" } else { "fr" }));
-                    }
-                }
-            }
             // Au clavier : d'un bouton à l'autre ; « Terminé » renonce, le fichier temporaire est effacé.
             app.journal = Some(download.clone());
             app.focus = Target::JournalButton;
