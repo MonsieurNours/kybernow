@@ -301,8 +301,10 @@
     if (column && Math.abs(t1 - t) > 1) moved.top = [`${t}px`, `${t1}px`]
     if (Object.keys(moved).length) pan.animate(moved, { duration: 260, easing: 'cubic-bezier(.2,.9,.1,1)' })
   }
-  /** La première commande d'un panneau ; dans un choix, celle qui est cochée. */
+  /** La première commande d'un panneau ; dans un choix, celle qui est cochée ; « Fermer » quand toutes ses réponses mettent fin à quelque chose. */
   function first(x: HTMLElement) {
+    const close = x.querySelector('[data-ends]') && x.querySelector<HTMLElement>('.ks-x')
+    if (close) return close.focus({ preventScroll: true })
     const el = x.querySelector<HTMLElement>('.ks-corps [aria-checked=true],.ks-corps button:not([disabled]),.ks-corps input')
     ;(el?.closest('[role=radiogroup]')?.querySelector<HTMLElement>('[aria-checked=true]') ?? el)?.focus({ preventScroll: true })
   }

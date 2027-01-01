@@ -1098,6 +1098,11 @@ export class Desk {
     const now = i.settings.custom ?? (i.settings.max_4k && own.width > 3840 ? { width: 3840, height: 2160 } : { width: own.width, height: own.height })
     const custom = { width: now.width, height: now.height, refresh }
     // La taille et la cadence de cet écran : plus rien n'est sur mesure.
+    if (i.settings.window) {
+      if (value === 0) return
+      // La fenêtre ne garde pas une cadence à elle : la définition redevient celle de cet écran, et l'avis le dit.
+      this.tell({ text: `${r('setting.def.label')}${lang() === 'fr' ? ' : ' : ': '}${r('value.def.0')}`, icon: 'image' })
+    }
     return this.set({ window: false, custom: value === 0 && custom.width === own.width && custom.height === own.height ? null : custom })
   }
 
