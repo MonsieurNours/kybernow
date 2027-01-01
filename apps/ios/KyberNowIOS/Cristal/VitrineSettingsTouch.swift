@@ -75,7 +75,8 @@ struct TouchVitrineSettingsView: View {
         desk.platform = .ios
         start.pads = pads
         let (d, at) = (desk, start)
-        return SettingsFrame(groups: [], home: rg("app.titre"), section: .constant(s.section), first: RgAppSection.manettes.rawValue, admin: nil, query: .constant(""), hits: [], aim: { _ in }, close: {}, size: size, insets: insets, scrolled: s.pose.scroll) {
+        // Pour l'essai des boutons, la page défile comme dans l'app ; pour une photo, elle est posée.
+        return SettingsFrame(groups: [], home: rg("app.titre"), section: .constant(s.section), first: RgAppSection.manettes.rawValue, admin: nil, query: .constant(""), hits: [], aim: { _ in }, close: {}, size: size, insets: insets, scrolled: KNTouchSpots.shared.on ? nil : s.pose.scroll) {
             EmptyView()
         } page: { _ in RgAppPage(desk: d, section: .manettes, start: at) }
     }
