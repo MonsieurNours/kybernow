@@ -160,7 +160,7 @@ pub unsafe extern "C" fn kn_upscale_cut(u: *const KnUpscale) {
 /// Il s'est coupé tout seul, dans cette session ou une autre.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_upscale_is_cut(u: *const KnUpscale) -> bool {
-    kybernow_core::ffi_guard!(false => unsafe { u.as_ref() }.is_some_and(|u| u.lock().is_cut()))
+    kybernow_core::ffi_guard!(false => { unsafe { u.as_ref() }.is_some_and(|u| u.lock().is_cut()) })
 }
 
 /// La puce graphique ne sait pas agrandir, ou l'a refusé.
