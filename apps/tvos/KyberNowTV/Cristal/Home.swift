@@ -105,6 +105,9 @@ struct TVHome: View {
                 state.back = near
                 Task { await giveBack(false) }
             }
+            // « Reprendre l'ordinateur » devient « Reprendre tout de suite » au même endroit : un second appui
+            // déjà parti n'enlève pas ses deux minutes à la personne.
+            .onChange(of: hero.actions.first?.title) { _, _ in tv.settles() }
             .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
             .onChange(of: board.current?.id) { _, id in
                 // Celui que l'on regardait a disparu : le suivant ne prend pas un appui déjà parti.
@@ -399,10 +402,6 @@ private struct TVHero: View {
 
     /// « Regarder » à côté de « Se connecter », quand le compte a les deux droits.
     private var actions: [HomeAction] {
-        if case let .borrowed(c)? = board.current {
-            // Retirer se confirme.
-            return hero.actions.map { a in a.id == "remove" ? HomeAction(id: a.id, title: a.title) { app.removing = .borrowed(c) } : a }
-        }
         guard let h = board.host, !board.off, hero.actions.first?.id == "connect", app.store.canWatch(h), !app.store.watchOnly(h) else { return hero.actions }
         return hero.actions + [HomeAction(id: "watch", title: Share.watchWord(.action), icon: .oeil) { app.watch(h) }]
     }

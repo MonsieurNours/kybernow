@@ -724,6 +724,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     /** L'état de la carte « Ordinateur de {hôte} » (sans mot de passe connu : rien à demander). */
     private suspend fun checkFriend(b: BorrowedComputer) {
+        // Jamais comparé : « Emprunter » commence par là, et rien ne part d'ici là.
+        if (!b.proven) return
         val password = friendPassword(b.id) ?: return
         val target = ShareTarget(b.address, b.port, b.fingerprint)
         val st = when (val r = Lend.status(target, b.route, b.login, password)) {
@@ -746,7 +748,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      */
     fun borrow(id: String, password: String?, title: String? = null, open: (Loan, BorrowAsk) -> Unit) {
         val b = borrowed.value.firstOrNull { it.id == id } ?: return
-        if (id in _borrowing.value) return
+        if (id in _borrowing.value || !b.proven) return
         val pw = password?.takeIf { it.isNotEmpty() } ?: friendPassword(id) ?: return
         // Un mot de passe retapé (l'ancien refusé) remplace celui qui était retenu ; sinon, il reste en mémoire seulement.
         if (password != null) {

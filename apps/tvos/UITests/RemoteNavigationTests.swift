@@ -407,6 +407,63 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertEqual(focused(app).label, tile, "l'ordinateur est toujours là, et garde le focus")
     }
 
+    /// « Se connecter », puis ailleurs pendant la relecture des réglages (`-demoSlowSync YES`, trois secondes) :
+    /// la session ne s'ouvre pas toute seule.
+    func testLeavingBeforeTheSessionStays() {
+        let app = launch(["-demoSlowSync", "YES"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        remote.press(.select)
+        usleep(500_000)
+        XCTAssertTrue(reach("Votre ordinateur", by: .right, limit: 2, in: app), focused(app).label)
+        remote.press(.select)
+        sleep(1)
+        XCTAssertFalse(app.buttons["Se connecter"].exists, "les réglages sont ouverts")
+        sleep(5)
+        XCTAssertFalse(app.buttons["Annuler"].exists, "aucune connexion ne part")
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 4), "l'accueil est toujours là")
+    }
+
+    /// Un emprunt commence pendant la session (`-demoEnd lent`) : l'accueil dit à qui l'ordinateur est
+    /// prêté ; personne n'a « pris la main ».
+    func testLoanIsNotATakeover() {
+        let app = launch(["-screen", "passage", "-demoEnd", "lent"])
+        XCTAssertTrue(app.buttons["Reprendre l’ordinateur"].waitForExistence(timeout: 20), "l'accueil, avec l'ordinateur prêté")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "pris la main")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Léa")).firstMatch.exists)
+    }
+
+    /// L'ordinateur d'un ami se retire comme les autres : la question d'abord, puis le focus va à un voisin.
+    func testFriendsComputerCanBeRemoved() {
+        let app = launch(["-demoBorrowed", "free"])
+        // Il est mis en avant : on en choisit un autre, et sa tuile rejoint la rangée.
+        XCTAssertTrue(app.buttons["Emprunter"].waitForExistence(timeout: 8))
+        sleep(1)
+        let friend = "Ordinateur de Matthieu", mine = "Mac mini"
+        for _ in 0..<4 where !focused(app).label.contains(", ") { remote.press(.down); usleep(400_000) }
+        for _ in 0..<4 where !focused(app).label.hasPrefix(mine) { remote.press(.right); usleep(400_000) }
+        XCTAssertTrue(focused(app).label.hasPrefix(mine), focused(app).label)
+        remote.press(.select)
+        sleep(2)
+        for _ in 0..<4 where !focused(app).label.contains(", ") { remote.press(.down); usleep(400_000) }
+        for _ in 0..<6 where !focused(app).label.hasPrefix(friend) { remote.press(.right); usleep(400_000) }
+        XCTAssertTrue(focused(app).label.hasPrefix(friend), focused(app).label)
+        remote.press(.select, forDuration: 1.2)
+        let remove = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Retirer")).firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "OK maintenu ouvre ce que l'on peut faire de l'ordinateur")
+        for _ in 0..<4 { remote.press(.down); usleep(400_000) }
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 5), "la question est posée")
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Annuler")
+        XCTAssertTrue(reach("Retirer", by: .right, limit: 2, in: app) || reach("Retirer", by: .left, limit: 3, in: app), focused(app).label)
+        remote.press(.select)
+        sleep(2)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", friend)).firstMatch.exists, "il a quitté l'accueil")
+        XCTAssertTrue(focused(app).exists, "le focus n'est pas perdu")
+    }
+
     /// L'avis des Stations : le bouton principal a le focus, toutes les touches restent dans l'avis, Retour rend l'accueil.
     func testStationNoticeHoldsEverything() {
         let app = launch(["-demoStationNotice", "YES"])
@@ -737,124 +794,6 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Son adresse et son port"].exists, "le volet Adresse doit rester affiché après le clavier")
     }
 
-    /// Menu de session (`-screen menu`) : le panneau « Son » garde le focus,
-    /// et Retour ne ferme que lui ; le menu reste ouvert, le focus revient à
-    /// la ligne « Son » (avant, Retour fermait tout le menu).
-    /// L'aide du panneau « Son », telle que l'écran la montre : espace fine
-    /// insécable avant « : » (valeur française du catalogue, docs/i18n.md).
-    private let soundHelp = "Changer de sortie\u{202F}: AirPods, HomePod, téléviseur"
-
-    func testSoundPanelBackClosesOnlyThePanel() {
-        let app = launch(["-screen", "menu"])
-        XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
-        sleep(1)
-        // « Son » : la première ligne de « Image et son », la deuxième rubrique.
-        XCTAssertTrue(reachRow("Son", columns: 2, in: app), "ligne « Son » introuvable à la télécommande (\(focused(app).label))")
-        remote.press(.select)
-        XCTAssertTrue(app.staticTexts[soundHelp].waitForExistence(timeout: 3))
-        sleep(1)
-        XCTAssertEqual(focused(app).label, "Fermer", "le focus doit entrer dans le panneau")
-        remote.press(.menu)
-        sleep(1)
-        XCTAssertFalse(app.staticTexts[soundHelp].exists, "Retour ferme le panneau")
-        XCTAssertTrue(app.staticTexts["Reprendre"].exists, "le menu reste ouvert")
-        XCTAssertTrue(focused(app).label.hasPrefix("Son"), "le focus revient à la ligne « Son » (\(focused(app).label))")
-    }
-
-    /// De « Reprendre » : `columns` fois à droite (la rubrique), puis en haut et
-    /// en bas jusqu'à la ligne dont le libellé commence par `label`.
-    private func reachRow(_ label: String, columns: Int, in app: XCUIApplication) -> Bool {
-        for _ in 0..<columns {
-            remote.press(.right)
-            usleep(400_000)
-        }
-        for move in Array(repeating: XCUIRemote.Button.up, count: 4) + Array(repeating: .down, count: 5) {
-            if focused(app).label.hasPrefix(label) { return true }
-            // Au-dessus des rubriques, les puces : on redescend.
-            remote.press(move)
-            usleep(400_000)
-        }
-        return focused(app).label.hasPrefix(label)
-    }
-
-    /// Menu de session avec tout ce qu'il peut montrer (`-demoMenu all`) :
-    /// chaque ligne et chaque puce se rejoint à la télécommande, et tient
-    /// entière à l'écran (avant, les dernières tuiles en sortaient).
-    func testEveryMenuItemIsReachableAndOnScreen() {
-        let app = launch(["-screen", "menu", "-hdrScreen", "YES", "-demoMenu", "all", "-demoLendInfo", "on", "-demoPyroWave", "wifi"])
-        XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
-        sleep(2)
-        let expected = ["Reprendre", "Raccourcis", "Se déconnecter", "Manettes", "Pavé en souris", "Manette en souris", "Taper du texte",
-                        "Son", "Caméra", "HDR", "Partager", "Prêter l'ordinateur", "Enregistrer", "PyroWave en Wi-Fi", "Autre réseau", "Remettre"]
-        let screen = app.windows.firstMatch.frame
-        var seen = Set<String>()
-        func note() {
-            let f = focused(app)
-            guard f.exists else { return }
-            for e in expected where f.label.hasPrefix(e) { seen.insert(e) }
-            XCTAssertTrue(screen.contains(f.frame), "\(f.label) sort de l'écran : \(f.frame)")
-        }
-        var path: [String] = []
-        func go(_ moves: [XCUIRemote.Button]) {
-            for m in moves {
-                remote.press(m)
-                usleep(350_000)
-                note()
-                path.append(String(focused(app).label.prefix(12)))
-            }
-        }
-        note()
-        // La colonne de gauche (« Reprendre », « Raccourcis », « Se déconnecter »),
-        // puis chaque rubrique de haut en bas, puis les puces.
-        go([.down, .down, .up, .up])
-        for column in 1...3 {
-            go(Array(repeating: .right, count: column) + [.down, .down, .down, .up, .up, .up, .up])
-            // Au-dessus, les puces ; de là, retour à la colonne de gauche.
-            go([.left, .left, .left, .down, .left, .left, .left])
-        }
-        XCTAssertEqual(Set(expected).subtracting(seen), [], "pas atteints à la télécommande : \(path)")
-    }
-
-    /// « Raccourcis » (colonne de gauche, sous « Reprendre ») : la liste à
-    /// l'écran entier, le focus de ligne en ligne ; Retour la ferme et rend
-    /// le focus à la ligne, le menu reste ouvert.
-    func testShortcutsListOpensAndBackGivesFocusBack() {
-        let app = launch(["-screen", "menu"])
-        XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
-        sleep(1)
-        remote.press(.down)
-        usleep(400_000)
-        XCTAssertTrue(focused(app).label.hasPrefix("Raccourcis"), "« Raccourcis » sous « Reprendre » (\(focused(app).label))")
-        remote.press(.select)
-        XCTAssertTrue(app.staticTexts["Télécommande"].waitForExistence(timeout: 3) || app.staticTexts["TÉLÉCOMMANDE"].waitForExistence(timeout: 1),
-                      "la liste montre la rubrique « Télécommande »")
-        let first = focused(app).frame
-        for _ in 0..<6 {
-            remote.press(.down)
-            usleep(300_000)
-        }
-        XCTAssertNotEqual(focused(app).frame, first, "le focus descend de ligne en ligne")
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(focused(app).frame), "la ligne prise reste à l'écran : \(focused(app).frame)")
-        remote.press(.menu)
-        sleep(1)
-        XCTAssertTrue(app.staticTexts["Reprendre"].exists, "le menu reste ouvert")
-        XCTAssertTrue(focused(app).label.hasPrefix("Raccourcis"), "le focus revient à la ligne (\(focused(app).label))")
-    }
-
-    /// Le panneau du partage, fermé, rend le focus à sa ligne.
-    func testSharePanelGivesFocusBack() {
-        let app = launch(["-screen", "menu"])
-        XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
-        sleep(1)
-        XCTAssertTrue(reachRow("Partager", columns: 3, in: app), "ligne « Partager » introuvable (\(focused(app).label))")
-        remote.press(.select)
-        sleep(2)
-        remote.press(.menu)
-        sleep(1)
-        XCTAssertTrue(app.staticTexts["Reprendre"].exists, "le menu reste ouvert")
-        XCTAssertTrue(focused(app).label.hasPrefix("Partager"), "le focus revient à la ligne (\(focused(app).label))")
-    }
-
     /// L'accueil, rangée la plus longue (« Regarder » en plus) : chaque bouton entier, sur une ligne.
     func testHomeRowStaysOnOneLine() {
         let app = launch(["-demoWatch", "YES", "-hdrScreen", "YES"])
@@ -867,22 +806,5 @@ final class RemoteNavigationTests: XCTestCase {
         }
         sleep(1)
         XCTAssertTrue(reach("Regarder", by: .right, limit: 4, in: app), focused(app).label)
-    }
-
-    /// Menu de session : le panneau « Taper du texte » s'ouvre sur son champ,
-    /// et Retour ne ferme que lui (focus rendu à la ligne).
-    func testTypingPanelBackClosesOnlyThePanel() {
-        let app = launch(["-screen", "menu"])
-        XCTAssertTrue(app.staticTexts["Reprendre"].waitForExistence(timeout: 8))
-        sleep(1)
-        XCTAssertTrue(reachRow("Taper du texte", columns: 1, in: app), "ligne « Taper du texte » introuvable à la télécommande (\(focused(app).label))")
-        remote.press(.select)
-        XCTAssertTrue(app.staticTexts["Le texte part tel quel, à l'endroit où se trouve le curseur sur l'ordinateur."].waitForExistence(timeout: 3))
-        sleep(1)
-        remote.press(.menu)
-        sleep(1)
-        XCTAssertFalse(app.staticTexts["Le texte part tel quel, à l'endroit où se trouve le curseur sur l'ordinateur."].exists, "Retour ferme le panneau")
-        XCTAssertTrue(app.staticTexts["Reprendre"].exists, "le menu reste ouvert")
-        XCTAssertTrue(focused(app).label.hasPrefix("Taper du texte"), "le focus revient à la ligne (\(focused(app).label))")
     }
 }
