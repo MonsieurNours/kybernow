@@ -12,6 +12,10 @@ import SwiftUI
 
 struct SettingsView: View {
     let hostID: UUID
+    /// Ouverts par-dessus une session : la refermer y revient.
+    var onClose: (() -> Void)?
+    /// Ouverte pendant une session de cet ordinateur : ni « Retirer », ni mire du HDR, et le test d'Auto attend sa fin.
+    var live: SessionController?
     @EnvironmentObject private var app: AppModel
     @EnvironmentObject private var store: HostStore
     @ObservedObject private var prefs = Preferences.shared
@@ -25,7 +29,17 @@ struct SettingsView: View {
     enum Target: Hashable { case back, section(ComputerSection), profile(Int), row(String) }
 
     private var host: Host? { store.host(hostID) }
+    private func close() { if let onClose { onClose() } else { app.screen = .home } }
     private var hostName: String { host?.name ?? "" }
+    private func choose(_ p: Profile, _ host: Host) {
+        if live != nil, p == .auto, host.settings.auto == nil { test(host) } else { app.autoTest.choose(p, for: host, origin: .settings) }
+    }
+    /// En session, le test mesurerait le réseau occupé par l'image : la page se ferme, et l'avis dit qu'il viendra après.
+    private func test(_ host: Host) {
+        guard let live else { return app.autoTest.open(host, origin: .settings) }
+        close()
+        live.runAutoTest()
+    }
     private var status: HostStatus? { store.status[hostID] }
     private var info: HostInfo? { status?.info }
 
@@ -64,7 +78,7 @@ struct SettingsView: View {
             // Retour depuis le panneau : la rubrique choisie ; depuis la liste : l'accueil.
             switch focus {
             case .row?, .profile?: focus = .section(section)
-            default: app.screen = .home
+            default: close()
             }
         }
         .onAppear {
@@ -76,7 +90,7 @@ struct SettingsView: View {
 
     private func content(_ host: Host) -> some View {
         ZStack(alignment: .topLeading) {
-            Button { app.screen = .home } label: {
+            Button { close() } label: {
                 HStack(spacing: 10) {
                     Icon("arrow-left", size: 26, bold: true)
                     Text("Retour").font(Theme.sans(22, .medium))
@@ -92,7 +106,7 @@ struct SettingsView: View {
                 Text("Profil").font(Theme.sans(20)).foregroundStyle(Theme.muted)
                 HStack(spacing: 6) {
                     ForEach(Array((Profile.allCases.map(Optional.some) + [nil]).enumerated()), id: \.offset) { i, p in
-                        Button(Profile.label(p)) { if let p { app.autoTest.choose(p, for: host, origin: .settings) } }
+                        Button(Profile.label(p)) { if let p { choose(p, host) } }
                             .buttonStyle(ChoiceButton(selected: host.settings.profile == p, height: 54))
                             .focused($focus, equals: .profile(i))
                             .disabled(p == nil && host.settings.profile != nil)
@@ -308,7 +322,7 @@ struct SettingsView: View {
             HStack(spacing: 24) {
                 Text(AutoText.chosenBy(r)).font(Theme.sans(20)).foregroundStyle(Theme.muted)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Button(AutoText.again) { if let h = host { app.autoTest.open(h, origin: .settings) } }
+                Button(AutoText.again) { if let h = host { test(h) } }
                     .buttonStyle(ChoiceButton(selected: false, height: 64, light: true))
                     .focused($focus, equals: .row("autoAgain"))
             }
@@ -349,7 +363,7 @@ struct SettingsView: View {
             }
             .disabled(!hdr.available)
             // Sous « HDR » : le réglage du téléviseur (valeurs de l'appareil, pas de l'ordinateur).
-            Button {
+            if live == nil { Button {
                 // Au retour : la rubrique Image.
                 app.settingsSection = .picture
                 app.showCalibration(from: .settings(hostID))
@@ -362,7 +376,7 @@ struct SettingsView: View {
                 .frame(height: 56)
             }
             .buttonStyle(GlassButton(radius: 16, scale: 1.03, fill: Color.white.opacity(0.02)))
-            .focused($focus, equals: .row("hdrCalibration"))
+            .focused($focus, equals: .row("hdrCalibration")) }
         }
         toggle("keep", String(localized: "Garder la dernière image"), String(localized: "Le fond de l'accueil, sur cette Apple TV seulement"), s.keepLastImage) {
             edit { st in st.keepLastImage.toggle() }
@@ -563,8 +577,9 @@ struct SettingsView: View {
             if prefs.menuCombo, !prefs.menuBack { return }
             prefs.menuCombo.toggle()
         }
-        seg("gamepad", String(localized: "Manette vue par l'ordinateur"), s.gamepad.hint, GamepadChoice.allCases.map { ($0.rawValue, $0.label) }, s.gamepad.rawValue) { v in
-            edit { st in st.gamepad = GamepadChoice(rawValue: v) ?? .xbox360 }
+        seg("gamepad", Ecran.settings("setting.manette.label"), Ecran.session("gamepadViewHelp." + (s.padView.shown == .auto ? "theDualsenseForGamesThat" : s.padView.shown == .dualsense ? "gamesShowTheDualsenseButtons" : "forGamesThatOnlyKnow")), PadView.choices.map { ($0.rawValue, Ecran.session("gamepadView.\($0.rawValue)")) }, s.padView.shown.rawValue) { v in
+            // Reprendre le choix déjà montré ne change rien à l'ancien « Fidèle ».
+            if let view = PadView(rawValue: v), view != s.padView.shown { edit { st in st.padView = view } }
         }
         toggle("rumble", String(localized: "Vibrations"), String(localized: "Renvoyées par le jeu, sur chaque manette"), prefs.rumble) {
             prefs.rumble.toggle()
@@ -737,10 +752,10 @@ struct SettingsView: View {
             }
             .padding(.top, 10)
         }
-        value("remove", StationText.remove, String(localized: "Ses accès sont effacés de cette Apple TV."), "", danger: true) {
+        if live == nil { value("remove", StationText.remove, String(localized: "Ses accès sont effacés de cette Apple TV."), "", danger: true) {
             confirmRemove = true
         }
-        .padding(.top, 12)
+        .padding(.top, 12) }
     }
 
     /// Ce que fait la Station en ce moment, ou ce qu'elle vient de faire.

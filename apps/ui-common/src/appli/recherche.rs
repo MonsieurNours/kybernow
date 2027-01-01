@@ -39,7 +39,7 @@ impl Ui {
         if let Some((name, state, _)) = &self.world.console {
             l.push(Found { id: "ps".into(), group: "ordis", hit: Hit { icon: HitIcon::Picto("pad"), name: name.clone(), detail: state.clone(), verb: tx("link.titles.search.jouer").into() }, words: "playstation console".into() });
         }
-        for m in mine.iter().filter(|m| m.looks.is_none()) {
+        for m in mine.iter().filter(|m| m.locked().is_none()) {
             for e in m.entries() {
                 let detail = if e.title.app { m.name.clone() } else { format!("{} · {}", m.name, e.title.source) };
                 l.push(Found { id: format!("ti:{}:{}", part(&m.id), part(&e.title.id)), group: "titres", hit: Hit { icon: HitIcon::Cover(e.title.clone()), name: e.title.name.clone(), detail, verb: tx(if m.state.dark() { "link.titles.reveiller" } else { "link.titles.search.lancer" }).into() }, words: e.title.source.clone() });
