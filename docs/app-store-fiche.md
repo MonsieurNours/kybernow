@@ -131,7 +131,7 @@ KyberNow Link a une nouvelle interface, en clair ou en sombre.
 • La connexion montre ses étapes. Si quelque chose ne va pas, l'app dit quoi vérifier.
 • iPhone et iPad : en session, une petite poignée remplace la barre, et l'iPhone peut rester debout. Le clavier s'ouvre tout seul quand vous touchez un champ de texte.
 • iPhone et iPad : les réglages sont rangés par lieu, avec une recherche.
-• Apple TV : un nouvel accueil et une nouvelle icône.
+• Apple TV : un nouvel accueil, une nouvelle barre de session, des réglages lisibles de loin et une nouvelle icône.
 • Le son ne manque plus au début d'une session, et ne prend plus de retard au départ.
 
 Mettez aussi à jour KyberNow Station sur votre ordinateur pour voir vos jeux à l'accueil.

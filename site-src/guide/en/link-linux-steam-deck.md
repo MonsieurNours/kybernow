@@ -90,6 +90,7 @@ On a PC, with the keyboard: Ctrl+Alt+Shift+D disconnects, Ctrl+Alt+Shift+F goes 
 - **On the Deck**: the defaults, that is the Game profile, the “Match this screen” resolution (1280 × 800 on the Deck, at its refresh rate) and “Frame display” on Auto. Unplugged, the Deck limits the frame rate and the bitrate to last longer (“Lighten”).
 - **On a variable refresh rate display** (FreeSync, VRR): leave “Frame display” on Auto. Each frame shows as soon as it is decoded, and the display follows the stream's pace. The Steam Deck's own screen does not support it.
 - **For really sharp text on the desktop**: in the computer's settings, under Picture › Colours, choose “Sharp text”. It only works in HEVC and needs more bitrate; the processor decodes if the graphics card cannot.
+- **On a scaled desktop** (150%, 200%): the app follows the desktop's scale, and the computer's picture keeps every pixel of your screen. If the computer's text looks too small, choose “Custom” in “Resolution”, then 75% or 50% of your screen.
 - **The network**: 5 GHz or 6 GHz Wi-Fi close to the router, or an Ethernet cable on the dock.
 
 ## Update the app

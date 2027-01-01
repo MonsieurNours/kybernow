@@ -109,7 +109,15 @@ Dans « Image », « Couleurs » propose « Standard », « Texte 
 
 Sur un Mac, un PC Windows ou un bureau Linux, « Comme la fenêtre » s'y ajoute : l'écran de l'ordinateur suit la fenêtre quand vous la redimensionnez, et la session reste ouverte. Quand l'ordinateur doit refaire son écran (Windows, KDE), l'app vous le propose au lieu de le faire d'office.
 
-Sur le Mac, une image plus petite que votre écran peut être agrandie avec netteté au lieu d'être étirée. Allumez « Agrandir l'image à la taille de l'écran » dans les réglages de l'ordinateur, « Image », puis dosez la « Netteté ». Si le Mac ne suit pas, l'agrandissement se coupe seul et l'app le dit.
+Sous Linux au bureau, « Sur mesure » propose aussi 75 % et 50 % de votre écran : 1920 × 1200 sur un écran de 3840 × 2400, par exemple.
+
+Sur Mac, iPhone, iPad, Windows et Linux, une image plus petite que votre écran peut être agrandie avec netteté au lieu d'être étirée. « Agrandir l'image à la taille de l'écran » et « Netteté » sont dans les réglages de l'ordinateur, « Image ».
+
+- Sur Mac, c'est éteint au départ.
+- Ailleurs, c'est allumé, sauf en profil Jeu et sur batterie. Votre choix passe toujours avant.
+- Sous Linux, pas encore en HDR, ni sur un Raspberry Pi.
+
+Si l'appareil ne suit pas, l'agrandissement se coupe seul et l'app le dit.
 
 ## Le HDR
 
