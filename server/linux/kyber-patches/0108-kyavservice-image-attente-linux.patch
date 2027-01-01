@@ -1,37 +1,43 @@
 diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
 --- a/kyavservice/src/config.rs
 +++ b/kyavservice/src/config.rs
-@@ -172,6 +172,29 @@
+@@ -172,6 +172,35 @@
      "progressive".to_string()
  }
  
-+/// KyberNow (Linux 0108): what the Linux Station shows while GNOME is locked and refuses
-+/// every capture: `kybernow-locked:<fr|en>:<named pipe>`. A plain background
-+/// with a text, nothing from the desktop. The pipe gives the background, and
-+/// ends the stream once unlocked. Any other source stays as it is written.
++/// KyberNow (Linux 0108): what the Linux Station shows while GNOME is locked
++/// and refuses every capture: `kybernow-locked:<fr|en|none>:<named pipe>`. A
++/// plain background with a text, nothing from the desktop (`none`: this system
++/// cannot draw text). The pipe gives the background, and ends the stream once
++/// unlocked. Any other source stays as it is written.
 +#[cfg(all(target_os = "linux", feature = "libavconv"))]
 +fn locked_picture(source: &str, width: i32, height: i32) -> Option<String> {
 +    let (lang, pipe) = source.strip_prefix("kybernow-locked:")?.split_once(':')?;
 +    let text = match lang {
-+        "fr" => "Ordinateur verrouillé\nDéverrouillez-le sur place, ou tapez son mot de passe puis Entrée : l'image revient.",
-+        _ => "Computer locked\nUnlock it there, or type its password then Enter: the picture comes back.",
++        "fr" => "Ordinateur verrouillé\n\nDéverrouillez-le sur place,\nou tapez son mot de passe puis Entrée.",
++        "en" => "Computer locked\n\nUnlock it there,\nor type its password then Enter.",
++        _ => "",
 +    };
 +    if !pipe.starts_with('/') || pipe.contains(['"', '\\', '!']) {
 +        return None;
 +    }
++    let text = match text {
++        "" => String::new(),
++        text => format!(
++            "textoverlay text=\"{text}\" font-desc=\"Sans 16\" valignment=center halignment=center line-alignment=center ! "
++        ),
++    };
 +    Some(format!(
-+        "filesrc location=\"{pipe}\" blocksize=256 do-timestamp=true \
-+         ! video/x-raw,format=GRAY8,width=16,height=16,framerate=4/1 \
++        "filesrc location=\"{pipe}\" blocksize=256 ! rawvideoparse format=gray8 width=16 height=16 framerate=4/1 \
 +         ! videoscale add-borders=false ! video/x-raw,width={width},height={height},pixel-aspect-ratio=1/1 \
-+         ! textoverlay text=\"{text}\" font-desc=\"Sans 16\" valignment=center halignment=center line-alignment=center \
-+         ! videoconvert"
++         ! {text}videoconvert"
 +    ))
 +}
 +
  #[cfg(target_os = "linux")]
  #[derive(Clone, Debug, Deserialize)]
  pub(crate) struct GstreamerVideoSource {
-@@ -232,6 +255,10 @@
+@@ -236,6 +265,10 @@
                      "video/x-raw,width={},height={},framerate={},format={},interlace-mode={}",
                      self.width, self.height, self.framerate, self.format, self.interlace_mode
                  );
@@ -42,13 +48,15 @@ diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
                  // KyberNow (Linux 0105): DMA-BUF first, memory otherwise.
                  let card = dmabuf
                      .then(|| crate::dmabuf::caps(&self.format, self.width, self.height, &self.framerate))
-@@ -921,6 +948,22 @@
+@@ -928,6 +961,24 @@
  
      #[cfg(all(target_os = "linux", feature = "libavconv"))]
      #[test]
 +    fn only_the_locked_picture_is_built_here() {
 +        let made = locked_picture("kybernow-locked:fr:/run/kn/verrou-0", 2752, 2064).unwrap();
 +        assert!(made.contains("location=\"/run/kn/verrou-0\"") && made.contains("width=2752,height=2064"));
++        assert!(made.contains("textoverlay"));
++        assert!(!locked_picture("kybernow-locked:none:/run/kn/verrou-0", 2752, 2064).unwrap().contains("textoverlay"));
 +        for other in [
 +            "pipewiresrc target-object=12 do-timestamp=true",
 +            "wayland:HEADLESS-1",

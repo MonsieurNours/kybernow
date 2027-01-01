@@ -240,7 +240,7 @@ RPM_REQUIRES="pipewire, pipewire-utils, wireplumber, pipewire-pulseaudio, pulsea
 # (essai du 26/11 : tout GNOME et GDM arrivaient sur une Fedora KDE). Le .rpm
 # les pose sous condition ; Debian n'a pas de condition, le .deb les suggère
 # (Plasma a déjà kscreen-doctor, Ubuntu déjà l'extension).
-DEB_RECOMMENDS="mesa-vulkan-drivers, zenity | kdialog, libnotify-bin, libglib2.0-bin, iw, x11-utils, librsvg2-bin"
+DEB_RECOMMENDS="mesa-vulkan-drivers, gstreamer1.0-x, zenity | kdialog, libnotify-bin, libglib2.0-bin, iw, x11-utils, librsvg2-bin"
 DEB_SUGGESTS="libkf6screen-bin | libkf5screen-bin, gnome-shell-extension-appindicator, v4l2loopback-dkms"
 RPM_RECOMMENDS="mesa-vulkan-drivers, (libkscreen if plasma-workspace), (gnome-shell-extension-appindicator if gnome-shell), (zenity or kdialog), libnotify, iw, xprop, librsvg2-tools"
 

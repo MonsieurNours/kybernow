@@ -51,7 +51,7 @@ impl Curtain {
 
     /// Kyber en fait le fond et le texte, à la taille de l'écran.
     pub fn source(&self) -> String {
-        format!("kybernow-locked:{}:{}", if french() { "fr" } else { "en" }, self.path.display())
+        format!("kybernow-locked:{}:{}", language(), self.path.display())
     }
 }
 
@@ -62,9 +62,21 @@ impl Drop for Curtain {
     }
 }
 
-fn french() -> bool {
+/// La langue du texte, ou `none` : sans le module `pango` de GStreamer
+/// (`gstreamer1.0-x` sous Ubuntu et Debian), le fond reste nu.
+fn language() -> &'static str {
     let set = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
-    set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG")).is_some_and(|l| l.starts_with("fr"))
+    match set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG")) {
+        _ if !draws_text() => "none",
+        Some(l) if l.starts_with("fr") => "fr",
+        _ => "en",
+    }
+}
+
+fn draws_text() -> bool {
+    let here = |dir: PathBuf| dir.join("gstreamer-1.0/libgstpango.so").exists();
+    let inside = std::fs::read_dir("/usr/lib").into_iter().flatten().flatten().map(|e| e.path());
+    inside.chain(["/usr/lib".into(), "/usr/lib64".into()]).any(here)
 }
 
 #[cfg(test)]
