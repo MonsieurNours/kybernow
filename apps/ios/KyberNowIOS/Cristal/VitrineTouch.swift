@@ -312,8 +312,8 @@ enum TouchVitrine {
             }
             guard VitrinePret.home("pret.ami.ordi." + what, app, d) else { return nil }
             app.launched = true
-        case _ where id.hasPrefix("pret.hote.tel."):
-            guard VitrinePret.home(id.replacingOccurrences(of: ".tel.", with: ".app."), app, d) else { return nil }
+        case _ where id.hasPrefix("pret.hote.tel.") || id.hasPrefix("pret.hote.tab."):
+            guard VitrinePret.home("pret.hote.app." + id.dropFirst("pret.hote.tel.".count), app, d) else { return nil }
             app.launched = true
         default:
             // Les parcours : les mêmes valeurs que sur le Mac.

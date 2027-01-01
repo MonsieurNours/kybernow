@@ -63,6 +63,8 @@ struct Log { enum Privacy { case `public` }; struct Text: ExpressibleByStringInt
     init(stringLiteral: String) {}; init(stringInterpolation: StringInterpolation) {} }
     func notice(_ t: Text) {}; func error(_ t: Text) {} }
 enum KyberLog { static let app = Log() }
+/// Les jaquettes et les listes : ce que les parties ont demandé.
+enum Titles { nonisolated(unsafe) static var asked: [Bool] = []; static func pause(_ on: Bool) { asked.append(on) } }
 enum RealNetwork { static let allowed = true }
 enum AppSpace { static let demoSuite = "essai.consoles" }
 enum LanguageChoice { static let effective = "fr" }

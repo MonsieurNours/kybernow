@@ -32,6 +32,64 @@ pub struct InviteCode {
     /// Station qui ne le dit pas.
     #[serde(default)]
     pub computer: String,
+    /// L'empreinte d'Admin comparée à l'œil (ou déjà connue de cet appareil).
+    /// Sans elle, [`redeem`] n'envoie rien : ni le lien, ni le QR code, ni le
+    /// relais ne la prouvent.
+    #[serde(default)]
+    pub compared: Option<String>,
+}
+
+/// Que faire de l'empreinte d'Admin avant de demander le mot de passe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InviteCheck {
+    /// Celle d'un ordinateur déjà sur cet appareil.
+    Known(String),
+    /// À comparer à l'œil avec Admin.
+    Compare(String),
+    /// Une autre que celle annoncée, ou que celle déjà connue à cette adresse.
+    Wrong,
+    /// Rien ne répond.
+    Silent,
+}
+
+impl InviteCode {
+    /// L'empreinte annoncée : celle que le relais exige, sinon celle du lien ou
+    /// du réseau.
+    pub fn claimed(&self) -> Option<&str> {
+        self.route.as_ref().map(|r| r.admin_fp.as_str()).or(self.target.fingerprint.as_deref()).filter(|f| !f.is_empty())
+    }
+
+    /// Ce que l'app montre avant le mot de passe. `known` : les empreintes des
+    /// ordinateurs de cet appareil ; `at_address` : celle de l'ordinateur gardé
+    /// à cette adresse. Sur le réseau, Admin est sondé (bloquant, quelques
+    /// secondes) ; par le relais, l'empreinte est celle qu'il exigera.
+    pub fn check(&self, known: &[String], at_address: Option<&str>) -> InviteCheck {
+        let seen = if self.route.is_some() {
+            None
+        } else {
+            let console = Console::guest(&self.target.host, self.target.port, None);
+            let _ = console.probe();
+            console.fingerprint_seen()
+        };
+        self.checked(seen.as_deref(), known, at_address)
+    }
+
+    fn checked(&self, seen: Option<&str>, known: &[String], at_address: Option<&str>) -> InviteCheck {
+        let same = kybernow_rules::fingerprint::same;
+        if let (Some(said), Some(seen)) = (self.claimed(), seen) {
+            if !same(said, seen) {
+                return InviteCheck::Wrong;
+            }
+        }
+        let Some(print) = seen.or(self.claimed().filter(|_| self.route.is_some())) else { return InviteCheck::Silent };
+        if known.iter().any(|k| same(k, print)) {
+            return InviteCheck::Known(print.into());
+        }
+        if self.route.is_none() && at_address.is_some_and(|k| !same(k, print)) {
+            return InviteCheck::Wrong;
+        }
+        InviteCheck::Compare(print.into())
+    }
 }
 
 /// L'ordinateur ajouté : à garder comme un ordinateur appairé.
@@ -171,8 +229,6 @@ struct Answer {
     #[serde(default)]
     port: u16,
     #[serde(default)]
-    fingerprint: Option<String>,
-    #[serde(default)]
     relay: Option<RelayInfo>,
     #[serde(default)]
     invite: Option<AnswerInvite>,
@@ -203,20 +259,29 @@ impl Console {
 /// le même chemin que « Rejoindre » (le réseau, ou le relais de bout en
 /// bout, Admin épinglé). Bloquant (15 s au plus). Un ordinateur déjà ajouté
 /// sur cet appareil : la demande porte aussi son accès actuel, que la Station
-/// remplace alors sans prendre une place de plus.
+/// remplace alors sans prendre une place de plus. Rien ne part sans
+/// [`InviteCode::compared`], ni vers une autre empreinte.
 pub fn redeem(code: &InviteCode, password: &str, device: &DeviceInfo) -> Result<Invited, InviteError> {
+    let compared = compared(code)?;
     let console = match &code.route {
         Some(route) => crate::share::relay_console(route).proving_access(Some(&route.admin_fp)),
-        None => Console::guest(&code.target.host, code.target.port, code.target.fingerprint.clone()).proving_access(code.target.fingerprint.as_deref()),
+        None => Console::guest(&code.target.host, code.target.port, Some(compared.clone())).proving_access(Some(&compared)),
     };
     log::info!("invitation : mot de passe envoyé{}", if code.route.is_some() { " par le relais" } else { "" });
     let v = console.pair_invite(&code.code, password, device)?;
     let answer: Answer = serde_json::from_value(v).map_err(|e| InviteError::Other(ConsoleError::Invalid(e.to_string())))?;
-    let seen = code.target.fingerprint.clone().or_else(|| console.fingerprint_seen());
-    Ok(invited(code, answer, seen))
+    Ok(invited(code, answer, compared))
 }
 
-fn invited(code: &InviteCode, a: Answer, seen: Option<String>) -> Invited {
+/// L'empreinte vers laquelle le mot de passe peut partir.
+fn compared(code: &InviteCode) -> Result<String, InviteError> {
+    match code.compared.clone().filter(|f| !f.is_empty()) {
+        Some(p) if code.claimed().is_none_or(|c| kybernow_rules::fingerprint::same(c, &p)) => Ok(p),
+        p => Err(InviteError::Other(ConsoleError::CertificateChanged { seen: p.or(code.claimed().map(Into::into)).unwrap_or_default() })),
+    }
+}
+
+fn invited(code: &InviteCode, a: Answer, compared: String) -> Invited {
     let via_relay = code.route.is_some();
     // Sur le réseau, l'adresse où Admin a répondu vaut mieux que celle qu'il croit avoir.
     let (address, port) = if via_relay || code.target.host.is_empty() {
@@ -230,7 +295,7 @@ fn invited(code: &InviteCode, a: Answer, seen: Option<String>) -> Invited {
         hostname,
         address,
         port,
-        fingerprint: a.fingerprint.filter(|f| !f.is_empty()).or(seen),
+        fingerprint: Some(compared),
         username: a.username,
         password: a.password,
         relay: a.relay,
@@ -280,6 +345,7 @@ mod tests {
             target: ShareTarget { host: "127.0.0.1".into(), port, fingerprint: Some(fp.into()) },
             route: None,
             computer: String::new(),
+            compared: Some(fp.into()),
         };
         let device = DeviceInfo { id: "ipad".into(), name: "iPad".into(), kind: "tablet".into(), os: String::new(), app: String::new() };
         redeem(&code(port, &fp), "mot", &device).unwrap();
@@ -299,8 +365,8 @@ mod tests {
     #[test]
     fn par_le_relais_l_adresse_vient_de_la_station() {
         let route = RelayRoute { server: "share.kybernow.app".into(), station: "abcd".into(), admin_fp: "sha256:aa".into() };
-        let code = InviteCode { code: "123456".into(), target: crate::share::relay_target(&route), route: Some(route), computer: String::new() };
-        let i = invited(&code, answer(), None);
+        let code = InviteCode { code: "123456".into(), target: crate::share::relay_target(&route), route: Some(route), ..InviteCode::default() };
+        let i = invited(&code, answer(), "sha256:aa".into());
         assert_eq!((i.address.as_str(), i.port, i.via_relay), ("192.168.1.20", 47990, true));
         assert_eq!(i.relay.unwrap().id, "abcd");
         assert_eq!((i.invite_name.as_str(), i.hostname.as_str()), ("App Review", "PC du salon"));
@@ -308,11 +374,35 @@ mod tests {
 
     #[test]
     fn sur_le_reseau_l_adresse_qui_a_repondu() {
-        let code = InviteCode { code: "123456".into(), target: ShareTarget { host: "10.0.0.5".into(), port: 47990, fingerprint: None }, route: None, computer: "PC".into() };
-        let mut a = answer();
-        a.fingerprint = None;
-        let i = invited(&code, a, Some("sha256:vu".into()));
+        let code = InviteCode { code: "123456".into(), target: ShareTarget { host: "10.0.0.5".into(), port: 47990, fingerprint: None }, route: None, computer: "PC".into(), compared: None };
+        let a = answer();
+        let i = invited(&code, a, "sha256:vu".into());
         assert_eq!((i.address.as_str(), i.via_relay), ("10.0.0.5", false));
         assert_eq!(i.fingerprint.as_deref(), Some("sha256:vu"));
+    }
+
+    /// Ni un lien, ni un QR code, ni le relais ne prouvent l'empreinte : elle se compare, ou rien ne part.
+    #[test]
+    fn l_empreinte_se_compare_avant_le_mot_de_passe() {
+        let (port, seen, fp) = crate::console::tests::fake_admin_pinned(vec![(200, "", "{}")]);
+        let code = InviteCode { code: "123456".into(), target: ShareTarget { host: "127.0.0.1".into(), port, fingerprint: Some(fp.clone()) }, ..Default::default() };
+        let device = DeviceInfo { id: "ipad".into(), name: "iPad".into(), kind: "tablet".into(), os: String::new(), app: String::new() };
+        let refused = |c: &InviteCode| matches!(redeem(c, "mot", &device), Err(InviteError::Other(ConsoleError::CertificateChanged { .. })));
+        assert!(refused(&code));
+        assert!(refused(&InviteCode { compared: Some("sha256:bb".into()), ..code.clone() }));
+        assert!(seen.lock().unwrap().is_empty());
+
+        let check = |said: Option<&str>, seen: Option<&str>, known: &[String], at: Option<&str>| {
+            InviteCode { target: ShareTarget { fingerprint: said.map(Into::into), ..code.target.clone() }, ..code.clone() }.checked(seen, known, at)
+        };
+        assert_eq!(check(Some("sha256:aa"), Some("sha256:AA"), &[], None), InviteCheck::Compare("sha256:AA".into()));
+        assert_eq!(check(None, Some("sha256:aa"), &[], None), InviteCheck::Compare("sha256:aa".into()));
+        assert_eq!(check(Some("sha256:aa"), Some("sha256:bb"), &[], None), InviteCheck::Wrong);
+        assert_eq!(check(None, Some("sha256:bb"), &[], Some("sha256:aa")), InviteCheck::Wrong);
+        assert_eq!(check(Some("sha256:aa"), Some("sha256:aa"), &["sha256:aa".into()], None), InviteCheck::Known("sha256:aa".into()));
+        assert_eq!(check(Some("sha256:aa"), None, &[], None), InviteCheck::Silent);
+        // Par le relais : celle qu'il exigera, à comparer aussi.
+        let route = RelayRoute { server: "share.kybernow.app".into(), station: "abcd".into(), admin_fp: "sha256:aa".into() };
+        assert_eq!(InviteCode { route: Some(route), ..Default::default() }.checked(None, &[], None), InviteCheck::Compare("sha256:aa".into()));
     }
 }

@@ -197,14 +197,15 @@ fun AddressPage(block: HomeBlock?, start: String, looks: Boolean, error: String?
 /** « Est-ce bien {nom} ? » : l'empreinte vue d'ici, à comparer à celle d'Admin. Rien n'est cru avant la réponse. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun CheckPage(block: HomeBlock?, name: String, fingerprint: String, same: () -> Unit, different: () -> Unit, back: () -> Unit) = StartPage(block, Mood(beam = 0.35, size = if (LocalConfiguration.current.let { it.screenWidthDp < 600 && it.screenHeightDp >= 520 }) JourneyBlock.Small else JourneyBlock.Large)) { x ->
+/** [away] : l'ordinateur est chez quelqu'un d'autre ([who], si on sait son prénom), qui lit les groupes dans son Admin. */
+fun CheckPage(block: HomeBlock?, name: String, fingerprint: String, same: () -> Unit, different: () -> Unit, back: () -> Unit, away: Boolean = false, who: String? = null) = StartPage(block, Mood(beam = 0.35, size = if (LocalConfiguration.current.let { it.screenWidthDp < 600 && it.screenHeightDp >= 520 }) JourneyBlock.Small else JourneyBlock.Large)) { x ->
     val t = texts()
     val p = LocalCristal.current
     fun s(k: String, vararg v: Pair<String, String>) = t.link("start.checkComputer.$k", *v)
     val tv = x.form == Form.Tv
     val label = @Composable { w: String, m: Modifier -> KText(w, KnStyle.body(if (tv) 26f else 15f), m, p.muted) }
     Journey(
-        x.form, s("isThisReally", "n" to name), lead = s("lookAtAdminOnThe"), small = x.form == Form.Phone, back = back, top = x.top, bottom = x.bottom, start = x.start, end = x.end, width = x.width, tight = x.form != Form.Phone,
+        x.form, s("isThisReally", "n" to name), lead = if (!away) s("lookAtAdminOnThe") else if (who.isNullOrBlank()) s("askThePersonWhoInvited") else s("askToReadYouThese", "n" to who), small = x.form == Form.Phone, back = back, top = x.top, bottom = x.bottom, start = x.start, end = x.end, width = x.width, tight = x.form != Form.Phone,
         acts = listOf(JourneyAct(s("theyMatch"), Kind.Primary, go = same), JourneyAct(s("theyreDifferent"), go = different)),
         footer = { KText(s("adminCallsThemTheFingerprint"), KnStyle.body(if (tv) 25f else if (x.form == Form.Phone) 14.5f else 15f), Modifier.padding(top = if (x.form == Form.Phone) 12.dp else 18.dp).fillMaxWidth(), p.muted, align = if (x.form == Form.Phone) 0 else -1) },
     ) {

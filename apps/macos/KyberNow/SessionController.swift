@@ -2806,7 +2806,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
-        params.title = wantedTitle?.id
+        params.title = isBorrower ? nil : wantedTitle?.id
         params.autoReconnect = settings.autoReconnect
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
         params.padView = startPadView.rawValue
