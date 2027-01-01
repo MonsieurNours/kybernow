@@ -12,6 +12,7 @@
 //! - Admin voit les accords et les retire : `/api/near/consents`.
 
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use axum::Json;
@@ -204,6 +205,7 @@ async fn wait(s: &AppState, who: Option<(&str, u64)>, tag: Option<&str>, list: b
         let changed = s.near.changed();
         tokio::pin!(changed);
         changed.as_mut().enable();
+        s.near.seat(&holder(s));
         let news = s.near.news(who.map(|w| w.0), &offered(s), list, Instant::now());
         // Une attente plus récente du même appareil a pris la place, ou il n'a plus accès.
         let replaced = who.is_some_and(|(id, turn)| !s.near.current(id, turn));
@@ -257,7 +259,8 @@ pub async fn ask(State(s): State<AppState>, method: Method, OriginalUri(uri): Or
 async fn locked() -> bool {
     use crate::lend_sys::{SessionState, session_state};
     // Les essais ne dépendent pas de l'écran de la machine.
-    !cfg!(test) && tokio::task::spawn_blocking(session_state).await.is_ok_and(|st| st == SessionState::Locked)
+    // Une réponse qu'on n'a pas, ou une autre personne devant l'écran : verrouillé.
+    !cfg!(test) && !tokio::task::spawn_blocking(session_state).await.is_ok_and(|st| st == SessionState::Open)
 }
 
 #[derive(Deserialize, Default)]
@@ -363,9 +366,14 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     let req = Request { method, uri, headers, via, body };
     let c = req.caller(&s)?;
     let given: OpenBody = req.read()?;
-    // Un prêt a pu commencer depuis l'accord : il se relit dans le même geste que les droits.
-    let now_allowed = |p: &Party| s.lend.borrower().is_none() && still(&s, p);
-    let (ask, who) = s.near.redeem(&given.ticket, &c.id, &holder(&s), now_allowed, Instant::now()).map_err(refusal)?;
+    // Un prêt a pu commencer depuis l'accord, ou une session se préparer : cela
+    // se relit dans le même geste que les droits. Un écran ouvert juste avant
+    // qu'elle se prépare est de ceux que `make_room` retire.
+    let preparing = || s.preparing.load(Ordering::SeqCst) > 0;
+    let now_allowed = |p: &Party| !preparing() && s.lend.borrower().is_none() && still(&s, p);
+    let (ask, who) = s.near.redeem(&given.ticket, &c.id, &holder(&s), now_allowed, Instant::now()).map_err(|no| {
+        if preparing() { Refusal::new(StatusCode::CONFLICT, "busy", Msg::new("near.failed")) } else { refusal(no) }
+    })?;
     let opened = match ask.what {
         What::Screen => open_screen(&s, &ask, &who).await,
         // Pas encore proposés ([`crate::near::Near::offer`]).
@@ -453,12 +461,20 @@ pub async fn beat(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         Err(Some(why)) => return Ok(Json(json!({ "end": why }))),
         Err(None) => return Err(refusal(No::Unknown)),
     }
+    // Suspendu : son écran reste, sans autorisation ni jeton. L'app attend.
+    if s.near.is_suspended(&b.near) {
+        return Ok(Json(json!({ "token": null, "expires": TOKEN_LIFETIME, "end": null, "wait": true })));
+    }
     let display = s.near.serving.lock().unwrap().iter().find(|x| x.0.id == b.near).map(|x| x.1);
     if let Some(axum::Extension(via)) = &req.via {
         s.relay.grant_near(via, &kyber_user(&b.near), &c.proved.user);
     }
     let token = display.and_then(|d| kyber_token(&s, &b.near, d));
-    // Finie pendant ce temps : ni autorisation ni jeton n'en restent.
+    // Finie ou suspendue pendant ce temps : ni autorisation ni jeton n'en restent.
+    if s.near.is_suspended(&b.near) {
+        s.relay.revoke_near(&kyber_user(&b.near));
+        return Ok(Json(json!({ "token": null, "expires": TOKEN_LIFETIME, "end": null, "wait": true })));
+    }
     if !s.near.is_open(&b.near) {
         close(&s, &b.near);
         return Err(refusal(No::Unknown));
@@ -493,11 +509,23 @@ async fn settle(s: &AppState) {
 }
 
 /// Une session commence. Sous Windows et Linux, elle prend les écrans
-/// virtuels ; sur Mac, l'écran en plus reste s'il vient d'elle. Sinon, son
-/// appareil l'annonce et se referme ; sans réponse, il est retiré quand même.
-pub async fn make_room(s: &AppState, user: &str, takes_screens: bool) {
+/// virtuels ; sur Mac, l'écran en plus reste s'il vient de cet appareil-là.
+/// Sinon, son appareil l'annonce et se referme ; sans réponse, il est retiré
+/// quand même. `device` : celui qui ouvre la session, par sa clé ([`party_id`]) ;
+/// un même compte ne suffit pas. Sans clé prouvée, un écran de ce compte est
+/// suspendu : l'app a [`crate::near::PROOF_WAIT`] pour la prouver
+/// ([`session_began`]).
+pub async fn make_room(s: &AppState, user: &str, device: Option<&str>, takes_screens: bool) {
     let alone = takes_screens && s.display.extends_alone();
-    let leaving = s.near.ask_to_leave(|p| !alone && p.user == user, Instant::now());
+    if !alone && device.is_none() {
+        for id in s.near.suspend(user, Instant::now()) {
+            tracing::info!("écran en plus suspendu : une session s'ouvre sous son compte");
+            let name = kyber_user(&id);
+            s.relay.revoke_near(&name);
+            crate::cut::pause(s, &name);
+        }
+    }
+    let leaving = s.near.ask_to_leave(|p| !alone && device == Some(p.id.as_str()), Instant::now());
     if leaving.is_empty() {
         return;
     }
@@ -512,6 +540,26 @@ pub async fn make_room(s: &AppState, user: &str, takes_screens: bool) {
     }
     for id in &leaving {
         s.near.end(id, End::Session, Instant::now());
+    }
+    settle(s).await;
+}
+
+/// La session a commencé : ce qui a pu s'ouvrir pendant qu'elle se préparait
+/// est relu face à elle.
+pub async fn session_began(s: &AppState) {
+    s.near.prepared(Instant::now());
+    follow(s).await;
+}
+
+/// Les écrans en plus face à la session en cours, puis ce qui se ferme et ce
+/// qui revient.
+async fn follow(s: &AppState) {
+    for id in s.near.follow(&holder(s), Instant::now()) {
+        if crate::cut::resume(s, &kyber_user(&id)).await {
+            tracing::info!("écran en plus rendu à son appareil");
+        } else {
+            s.near.end(&id, End::Failed, Instant::now());
+        }
     }
     settle(s).await;
 }
@@ -599,8 +647,11 @@ pub fn supervise(s: AppState) {
         loop {
             let _ = tokio::time::timeout(Duration::from_secs(1), s.near.changed()).await;
             s.near.tick(Instant::now());
-            s.near.follow(&holder(&s), Instant::now());
-            settle(&s).await;
+            // Une session qui n'a pas pu s'ouvrir ne tient personne suspendu.
+            if s.preparing.load(Ordering::SeqCst) == 0 {
+                s.near.prepared(Instant::now());
+            }
+            follow(&s).await;
         }
     });
 }

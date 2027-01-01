@@ -88,7 +88,7 @@ A device that came by an invitation, a guest of a share and a friend borrowing t
 
 ### The token
 
-Consent gives a random token, valid for 30 s and once only. It is tied to both devices (their keys), the computer, the request, the use, the side and, for a session being sent, the session running at that moment. It does not replace the device's account: both are needed. The Station reads the rights again at the exchange, then at each sign of life. No password travels.
+Consent gives a random token, valid for 30 s and once only. It is tied to both devices (their keys), the computer, the request, the use, the side and, for a session being sent, the session running at that moment. It does not replace the device's account: both are needed. The Station reads the rights again at the exchange, then at each sign of life. For a KyberNow account these are **the last known rights**, those of the last token the device showed: 2 minutes old at most for the receiving device, which shows one at each sign of life (5 with an older relay). For the other devices of the request, those of their last call, with no time limit while the display lasts. Blocking or removing on the computer, however, cuts at once. No password travels.
 
 ### Everything stops in the same place
 
@@ -129,6 +129,7 @@ The answer of `near`:
 
 - `what`: `screen` (become a display), `session` (receive the session), `bring` (hand the session to the one asking), `live` (watch it from the home screen), `window` (one window).
 - `end`: `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`, `session` (a session started).
+- Sign of life (`/beat`): `token`, `expires`, `end`; `wait`: suspended, ask again.
 - Refusals: `{"error", "code"}`, with `not_there`, `unable`, `busy`, `too_soon`, `never`, `cannot_answer`, `unknown`, `no_session`, `lent`, `locked` (the computer is locked), `at_a_distance`; and the key's own, `challenge` and `bad_proof` ([droits.en.md](droits.en.md)).
 - An unknown word, either way, is left aside.
 
@@ -137,11 +138,11 @@ The person at the computer has the same gestures in the Station's icon. Whoever 
 ## Picture and input
 
 - The device gets a virtual display at its own size and refresh rate, and only that one: the Kyber token carries this display and a name of this request's own (`kn-near-…`), without clipboard or gamepads.
-- **Touch, pen and mouse do not leave this display.** A guest's role is not enough: it bounds positions, not relative moves, nor a click made where the pointer happens to be. A `kynput` patch refuses them: a button only goes through if the last position came from this device, on its display.
+- **Touch, pen and mouse do not leave this display.** A guest's role is not enough: it bounds positions, not relative moves, nor a click made where the pointer happens to be. A `kynput` patch refuses them: a button only goes through if the last position came from this device, on its display. A position past the edge of the display is refused, for the pointer and the pen; this holds for a share guest too.
 - **The keyboard only goes through when the active window is on this display.** `kynput` reads the active window again twenty times a second, and releases whatever was held if that changes; system shortcuts do not go through. On a system where the active window's place cannot be known, such as Linux under Wayland: keyboard off.
-- **Locked computer**: no command from the extra display goes through.
+- **Locked computer**: no command from the extra display goes through. On Linux, `kynput` asks logind once a second, and closes everything if it gets no answer. GNOME and KDE say so; **Sway and Hyprland do not always**: there, what the device sends goes to the lock screen, never to a window.
 - Latency and sharpness: a picture of its own, at the device's resolution, without going through another session's.
-- Sound stays where it is.
+- Sound stays where it is: Kyber refuses it to an extra display, whatever the app asks.
 - One extra display at a time to begin with, four virtual displays in all with the session's.
 
 ## What each system allows
@@ -185,7 +186,7 @@ When a display arrives or leaves, the system sometimes shifts windows that were 
 | With | What happens |
 |---|---|
 | Session of the device that asked for it | Mac Station: it goes on; in full screen, pushing the pointer against the edge moves it across |
-| A session starts on another device | the extra display is removed first: the newcomer has not accepted it. The device says so, “A session is starting: this display is leaving.”, then closes; with no reply within 1.5 s, the Station removes it anyway |
+| A session starts on another device | the extra display is removed first: the newcomer has not accepted it. “Another device” is judged by the key, not the account. When a session opens under the same account with no proven key, the virtual display stays in place, **suspended** (no picture, no input, refused by Kyber and the relay), and the session's app has 5 s to prove its key. The key of one of the request's devices gives it back, and the app resumes by itself; another key, or silence, removes it. The device says so, “A session is starting: this display is leaving.”, then closes; with no reply within 1.5 s, the Station removes it anyway |
 | End of that session | the extra display stops with it if it was asked from it |
 | Session with several displays | possible while a virtual display is free |
 | Share | guests keep the shared display, never the extra one |

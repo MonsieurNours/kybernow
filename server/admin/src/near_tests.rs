@@ -428,15 +428,48 @@ fn l_ecran_suit_la_session_qui_l_a_demande() {
     let n = home(t);
     let asked = n.ask(wish(What::Screen, Some("mac"), Some("ipad")), &held("mac"), t).unwrap();
     let state = |v: &Value| n.news(Some("mac"), &[], false, t)["asked"].as_array().unwrap().iter().find(|a| a["id"] == v["id"]).map(|a| a["state"].clone());
-    for still in [held("mac"), Holder::Mute { name: "Mac".into() }] {
-        n.follow(&still, t);
-        assert_eq!(state(&asked), Some(json!("waiting")), "{still:?}");
-    }
+    n.follow(&held("mac"), t);
+    assert_eq!(state(&asked), Some(json!("waiting")));
     n.follow(&Holder::Nobody, t);
     assert_eq!(state(&asked), Some(json!("ended")));
     let own = n.ask(wish(What::Screen, Some("ipad"), None), &Holder::Nobody, t).unwrap();
     n.follow(&Holder::Nobody, t);
     n.redeem(&ticket(&own), "ipad", &Holder::Nobody, |_| true, t).unwrap();
+    n.follow(&Holder::Nobody, t);
+    assert!(n.is_open(&id(&own)));
+}
+
+/// Pendant une session, un écran ne reste que si l'appareil qui l'a le connaît.
+#[test]
+fn un_ecran_reste_si_la_session_le_connait() {
+    let t = Instant::now();
+    let mute = Holder::Mute { name: "Un autre".into() };
+    for (holder, stays) in [(held("ipad"), true), (held("mac"), true), (held("max"), false), (mute, false)] {
+        let n = home(t);
+        let a = n.ask(wish(What::Screen, Some("mac"), Some("ipad")), &Holder::Nobody, t).unwrap();
+        n.answer(&id(&a), "ipad", Reply::Once, 1, t).unwrap();
+        n.follow(&holder, t);
+        let state = n.news(Some("mac"), &[], false, t)["asked"][0].clone();
+        assert_eq!(state["state"] == "accepted", stays, "{holder:?} : {state}");
+        assert!(stays || state["end"] == "session");
+    }
+}
+
+/// Où est l'écran en plus ne regarde que l'appareil en session.
+#[test]
+fn la_place_de_l_ecran_ne_se_dit_qu_a_la_session() {
+    let t = Instant::now();
+    let n = home(t);
+    let a = n.ask(wish(What::Screen, Some("ipad"), None), &held("mac"), t).unwrap();
+    n.answer(&id(&a), "mac", Reply::Once, 1, t).unwrap();
+    let k = ticket(&n.news(Some("ipad"), &[], false, t)["asked"][0]);
+    n.redeem(&k, "ipad", &held("mac"), |_| true, t).unwrap();
+    n.placed(&id(&a), 7, Place::Left);
+    n.seat(&held("mac"));
+    let extra = |me: &str| n.news(Some(me), &[], false, t).get("extra").cloned();
+    assert_eq!((extra("mac"), extra("ipad"), extra("max")), (Some(json!({ "display": 7, "place": "left" })), None, None));
+    n.seat(&Holder::Nobody);
+    assert_eq!(extra("mac"), None);
 }
 
 /// Un compte ne prend pas la place d'un autre, et « Ne plus demander » reste.

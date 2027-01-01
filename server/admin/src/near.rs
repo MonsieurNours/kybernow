@@ -31,6 +31,11 @@ pub const ASK_LIFE: Duration = Duration::from_secs(60);
 pub const TICKET_LIFE: Duration = Duration::from_secs(30);
 /// Sans signe de vie de qui reçoit pendant ce temps, c'est fini.
 pub const BEAT_GRACE: Duration = Duration::from_secs(20);
+/// Une session a commencé sans clé prouvée, sous le compte d'un écran en plus :
+/// il l'attend ce temps-là, suspendu.
+pub const PROOF_WAIT: Duration = Duration::from_secs(5);
+/// Et celle qui se prépare, ce temps au plus.
+const PREPARE_WAIT: Duration = Duration::from_secs(90);
 /// Après un refus, puis deux, puis trois : le temps avant de redemander.
 const REFUSED_REST: [Duration; 3] = [Duration::from_secs(15), Duration::from_secs(60), Duration::from_secs(300)];
 /// Après une demande retirée, ou restée sans réponse : pareil, plus court d'abord.
@@ -328,6 +333,9 @@ pub struct Ask {
     secret: String,
     /// Une session commence : l'appareil est prié de se refermer.
     leaving: bool,
+    /// Ni image ni commandes : la session qui s'ouvre est peut-être celle d'un
+    /// des siens. Jusqu'à quand attendre, et si elle a commencé.
+    suspended: Option<(Instant, bool)>,
 }
 
 impl Ask {
@@ -438,6 +446,8 @@ struct Inner {
     refusals: HashMap<(String, String), Rest>,
     /// L'écran en plus en place : sa demande, son numéro chez Kyber, son côté.
     extra: Option<(String, u32, Place)>,
+    /// L'appareil en session ([`Near::seat`]).
+    in_session: Option<String>,
 }
 
 #[derive(Default)]
@@ -682,7 +692,9 @@ impl Near {
             if !leaving.is_empty() {
                 v["leaving"] = json!(leaving);
             }
-            if let Some((id, display, place)) = &i.extra
+            // Où pousser le pointeur : cela ne regarde que l'appareil en session.
+            if i.in_session.as_deref() == Some(who)
+                && let Some((id, display, place)) = &i.extra
                 && i.asks.iter().any(|a| a.id == *id && a.state == State::Open)
             {
                 v["extra"] = json!({ "display": display, "place": place });
@@ -806,6 +818,7 @@ impl Near {
                 ticket,
                 secret: String::new(),
                 leaving: false,
+                suspended: None,
             };
             let v = a.view(asker);
             i.asks.push(a);
@@ -932,7 +945,7 @@ impl Near {
     /// connaît restent. Rend leurs demandes.
     pub fn ask_to_leave(&self, keeps: impl Fn(&Party) -> bool, now: Instant) -> Vec<String> {
         let ids = self.with(now, |i| {
-            let goes = |a: &&mut Ask| a.live() && a.what == What::Screen && !a.parties.iter().any(&keeps);
+            let goes = |a: &&mut Ask| a.live() && a.what == What::Screen && a.suspended.is_none() && !a.parties.iter().any(&keeps);
             i.asks.iter_mut().filter(goes).map(|a| { a.leaving = true; a.id.clone() }).collect::<Vec<_>>()
         });
         if !ids.is_empty() {
@@ -941,20 +954,80 @@ impl Near {
         ids
     }
 
-    /// Un écran demandé depuis une session s'arrête avec elle. Une app qui n'a
-    /// pas encore reprouvé sa clé (`Mute`) n'est pas une fin.
-    pub fn follow(&self, holder: &Holder, now: Instant) {
-        let over = |id: &str| match holder {
-            Holder::Nobody => true,
-            Holder::Known { id: now, .. } => now != id,
-            Holder::Mute { .. } => false,
-        };
-        let gone: Vec<String> = self.with(now, |i| {
-            let from_session = |a: &&Ask| a.live() && a.what == What::Screen && a.holder.as_deref().is_some_and(|h| a.from.as_ref().is_some_and(|f| f.id == h) && a.receiver.id != h && over(h));
-            i.asks.iter().filter(from_session).map(|a| a.id.clone()).collect()
+    /// Un écran en plus ne reste pendant une session que si l'appareil qui l'a
+    /// est l'un de ceux de la demande : il l'a faite, ou l'a acceptée. Session
+    /// commencée sans lui : l'écran se retire. Demandé depuis une session, il
+    /// s'arrête avec elle. Suspendu, il attend que l'app prouve sa clé.
+    ///
+    /// Rend ceux qui reprennent leur place : à rouvrir ([`crate::cut::resume`]).
+    pub fn follow(&self, holder: &Holder, now: Instant) -> Vec<String> {
+        self.seat(holder);
+        let (gone, back) = self.with(now, |i| {
+            let (mut gone, mut back) = (Vec::new(), Vec::new());
+            for a in i.asks.iter_mut().filter(|a| a.live() && a.what == What::Screen) {
+                let theirs = |id: &str| a.parties.iter().any(|p| p.id == id);
+                match (holder, a.suspended) {
+                    // Elle se prépare encore : rien n'est décidé.
+                    (_, Some((until, false))) if now < until => {}
+                    (Holder::Mute { .. }, Some((until, true))) if now < until => {}
+                    (Holder::Known { id, .. }, Some((_, true))) if theirs(id) => back.push(a.id.clone()),
+                    // Elle n'a pas commencé, ou s'est déjà finie.
+                    (Holder::Nobody, Some((until, true))) if now < until => back.push(a.id.clone()),
+                    (_, Some(_)) => gone.push((a.id.clone(), End::Session)),
+                    (Holder::Nobody, None) => {
+                        let asked_from = a.from.as_ref().map(|f| f.id.as_str());
+                        if a.holder.is_some() && a.holder.as_deref() == asked_from && a.holder.as_deref() != Some(a.receiver.id.as_str()) {
+                            gone.push((a.id.clone(), End::Stopped));
+                        }
+                    }
+                    (Holder::Known { id, .. }, None) if theirs(id) => {}
+                    (Holder::Known { .. } | Holder::Mute { .. }, None) => gone.push((a.id.clone(), End::Session)),
+                }
+                if back.last() == Some(&a.id) {
+                    a.suspended = None;
+                }
+            }
+            (gone, back)
         });
-        for id in gone {
-            self.end(&id, End::Stopped, now);
+        for (id, why) in gone {
+            self.end(&id, why, now);
+        }
+        back
+    }
+
+    /// Une session s'ouvre sans clé prouvée : les écrans en plus ouverts sous
+    /// ce compte sont suspendus, le temps de savoir si c'est quelqu'un des leurs.
+    pub fn suspend(&self, user: &str, now: Instant) -> Vec<String> {
+        self.with(now, |i| {
+            let same = |a: &&mut Ask| a.state == State::Open && a.what == What::Screen && a.parties.iter().any(|p| p.user == user);
+            i.asks.iter_mut().filter(same).map(|a| { a.suspended = Some((now + PREPARE_WAIT, false)); a.id.clone() }).collect()
+        })
+    }
+
+    /// Plus rien ne se prépare : la session a commencé, ou n'aura pas lieu.
+    pub fn prepared(&self, now: Instant) {
+        self.with(now, |i| {
+            for s in i.asks.iter_mut().filter_map(|a| a.suspended.as_mut()).filter(|s| !s.1) {
+                *s = (now + PROOF_WAIT, true);
+            }
+        });
+    }
+
+    #[cfg(test)]
+    pub fn wait_is_over(&self) {
+        self.inner.lock().unwrap().asks.iter_mut().filter_map(|a| a.suspended.as_mut()).for_each(|s| s.0 = Instant::now());
+    }
+
+    pub fn is_suspended(&self, id: &str) -> bool {
+        self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.live() && a.suspended.is_some())
+    }
+
+    /// L'appareil en session : lui seul apprend où est l'écran en plus.
+    pub fn seat(&self, holder: &Holder) {
+        let id = holder.id().map(str::to_string);
+        let changed = std::mem::replace(&mut self.inner.lock().unwrap().in_session, id.clone()) != id;
+        if changed {
+            self.changed.notify_waiters();
         }
     }
 

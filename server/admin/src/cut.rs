@@ -273,6 +273,19 @@ pub fn name(s: &AppState, name: &str) {
     order(s, name, REFUSED, false);
 }
 
+/// Suspendu : fermé dans Kyber comme à sa fin, et refusé, mais son écran reste
+/// en place. [`resume`] le rouvre.
+pub fn pause(s: &AppState, name: &str) {
+    order(s, name, REFUSED, false);
+}
+
+/// Il peut revenir tout de suite. Faux : Kyber n'a pas levé son refus.
+pub async fn resume(s: &AppState, name: &str) -> bool {
+    let _turn = s.cuts.turn.lock().await;
+    s.cuts.names.lock().unwrap().remove(name);
+    rights::cut_in_kyber(s, name, 0).await
+}
+
 /// Coupe ce nom dans Kyber, et l'y refuse pendant ce temps. Un refus plus long
 /// déjà donné n'est jamais raccourci, et un retrait ne se lève pas avec le prêt.
 fn order(s: &AppState, name: &str, refuse: Duration, loan: bool) {

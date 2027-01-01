@@ -273,8 +273,6 @@ async fn un_ipad_devient_un_ecran_puis_s_arrete() {
     assert!(b["token"].is_string() && b["end"].is_null(), "{b}");
     settle(s).await;
     assert!(s.display.extra().is_some());
-    let news = s.near.news(Some("autre"), &[], false, Instant::now());
-    assert_eq!(news["extra"], json!({ "display": v["display"]["id"], "place": "left" }), "un appareil en session sait où pousser le pointeur");
     p.call(s, Method::POST, &format!("{ASKS}/{}/stop", v["near"].as_str().unwrap()), "{}").await;
     settle(s).await;
     assert!(s.display.extra().is_none(), "l'écran s'en va avec lui");
@@ -318,6 +316,97 @@ async fn tout_ce_qui_finit_un_ecran_en_plus() {
     }
 }
 
+/// Un écran ouvert pendant qu'une session se prépare n'y survit pas.
+#[tokio::test]
+async fn une_session_qui_se_prepare_n_a_pas_d_ecran_inconnu() {
+    let st = ready();
+    let s = &st.s;
+    let p = Phone::new(1, "added");
+    // Ouvert entre l'annonce de la session et son début : relu à son début.
+    make_room(s, "trusted", None, true).await;
+    let v = as_display(s, &p, "right").await;
+    session_of(s, "trusted");
+    session_began(s).await;
+    assert!(s.display.extra().is_none());
+    assert_eq!(beat_of(s, &p, &v).await["end"], "session");
+    s.activity.end("trusted", None, None);
+    // Et refusé tant qu'elle se prépare.
+    p.hello(s, "").await;
+    let (_, own) = p.ask(s, json!({ "what": "screen" })).await;
+    s.preparing.fetch_add(1, Ordering::SeqCst);
+    let (code, v) = p.call(s, Method::POST, "/api/stream/near/open", &json!({ "ticket": own["ticket"] }).to_string()).await;
+    s.preparing.fetch_sub(1, Ordering::SeqCst);
+    assert_eq!((code, v["code"].as_str()), (StatusCode::CONFLICT, Some("busy")), "{v}");
+    assert!(s.display.extra().is_none());
+}
+
+/// Une session s'ouvre sous le même compte, sans clé prouvée : l'écran reste en
+/// place, suspendu, et revient à la clé qui le connaît. Une autre, ou le silence : il part.
+#[tokio::test]
+async fn un_ecran_suspendu_attend_la_cle_de_la_session() {
+    for (seed, stays) in [(Some(1), true), (Some(2), false), (None, false)] {
+        let st = ready();
+        let s = &st.s;
+        let p = Phone::new(1, "legacy");
+        let v = as_display(s, &p, "right").await;
+        let name = kyber_user(v["near"].as_str().unwrap());
+        make_room(s, "legacy", None, false).await;
+        assert!(s.display.extra().is_some() && s.cuts.closes(&name), "en place, fermé dans Kyber");
+        let b = beat_of(s, &p, &v).await;
+        assert!(b["wait"] == true && b["token"].is_null() && b["end"].is_null(), "ni jeton ni fin : {b}");
+        let secret = session_of(s, "legacy");
+        session_began(s).await;
+        assert_eq!(beat_of(s, &p, &v).await["wait"], true, "la clé manque encore");
+        if let Some(seed) = seed {
+            Phone::new(seed, "legacy").hello(s, &format!(r#","session":"{secret}""#)).await;
+        } else {
+            s.near.wait_is_over();
+        }
+        assert_eq!(s.near.follow(&holder(s), Instant::now()).len(), usize::from(stays), "{seed:?}");
+        settle(s).await;
+        assert_eq!(s.display.extra().is_some(), stays, "{seed:?}");
+        let b = beat_of(s, &p, &v).await;
+        assert!(if stays { b["wait"].is_null() && b["token"].is_string() } else { b["end"] == "session" }, "{seed:?} : {b}");
+    }
+}
+
+/// Un autre compte ne suspend rien : l'écran part. Une session qui n'a pas lieu le rend.
+#[tokio::test]
+async fn un_ecran_suspendu_revient_si_la_session_n_a_pas_lieu() {
+    let st = ready();
+    let s = &st.s;
+    let p = Phone::new(1, "legacy");
+    let v = as_display(s, &p, "right").await;
+    make_room(s, "legacy", None, false).await;
+    assert!(s.near.follow(&holder(s), Instant::now()).is_empty(), "elle se prépare encore");
+    s.near.prepared(Instant::now());
+    assert_eq!(s.near.follow(&holder(s), Instant::now()), [v["near"].as_str().unwrap()]);
+    make_room(s, "trusted", None, false).await;
+    assert!(s.display.extra().is_none());
+}
+
+/// Le jeton ne sert qu'à son appareil ; celui qui a accepté perd l'accès, l'écran part.
+#[tokio::test]
+async fn l_ecran_part_avec_celui_qui_l_a_accepte() {
+    let st = ready();
+    let s = &st.s;
+    let (tab, mac) = (Phone::new(1, "added"), Phone::new(2, "trusted"));
+    let secret = session_of(s, "trusted");
+    mac.hello(s, &format!(r#","session":"{secret}""#)).await;
+    tab.hello(s, "").await;
+    let (_, asked) = tab.ask(s, json!({ "what": "screen" })).await;
+    mac.call(s, Method::POST, &format!("{ASKS}/{}/accept", asked["id"].as_str().unwrap()), "{}").await;
+    let given = json!({ "ticket": tab.hello(s, "").await["asked"][0]["ticket"] }).to_string();
+    assert!(!Phone::new(7, "added").call(s, Method::POST, "/api/stream/near/open", &given).await.0.is_success());
+    let (code, v) = tab.call(s, Method::POST, "/api/stream/near/open", &given).await;
+    assert_eq!(code, StatusCode::OK, "{v}");
+    session_began(s).await;
+    assert!(s.display.extra().is_some(), "la session l'a accepté");
+    cut::access(s, &Who::Account("trusted".into()), Why::Removed).await;
+    settle(s).await;
+    assert!(s.display.extra().is_none() && s.cuts.closes(&kyber_user(v["near"].as_str().unwrap())));
+}
+
 /// L'échange relit le prêt en cours, et le droit de chaque appareil concerné.
 #[tokio::test]
 async fn l_echange_relit_le_pret_et_les_droits() {
@@ -344,10 +433,10 @@ async fn une_session_fait_partir_l_ecran() {
     let s = &st.s;
     let p = Phone::new(1, "added");
     let v = as_display(s, &p, "right").await;
-    make_room(s, "added", true).await;
+    make_room(s, "added", Some(&p.id()), true).await;
     assert!(s.display.extra().is_some(), "sa propre session, sur Mac : il reste");
     let started = Instant::now();
-    make_room(s, "trusted", true).await;
+    make_room(s, "trusted", None, true).await;
     assert!(started.elapsed() >= Duration::from_secs(1) && started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
     assert!(s.display.extra().is_none());
     assert_eq!(beat_of(s, &p, &v).await["end"], "session");

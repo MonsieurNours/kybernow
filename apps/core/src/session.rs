@@ -2211,6 +2211,19 @@ impl Session {
     }
 }
 
+/// Ce que devient un écran en plus que Kyber vient de fermer.
+enum NearPause {
+    /// Pas suspendu : fini, ou la liaison est perdue.
+    None,
+    /// Il était suspendu, et sa place l'attend.
+    Back,
+    /// La personne a arrêté pendant l'attente.
+    Stopped,
+}
+
+/// Suspendu, l'app redemande à la Station à ce rythme.
+const NEAR_PAUSE_ASK: Duration = Duration::from_millis(400);
+
 struct Worker {
     params: SessionParams,
     platform: Arc<dyn Platform>,
@@ -2386,6 +2399,10 @@ struct Worker {
     /// Cet appareil est un écran de l'ordinateur, et pourquoi c'est fini.
     near: Option<crate::near::Opened>,
     near_end: Option<crate::near::End>,
+    /// L'écran en plus est suspendu : fermer Kyber ne le retire pas.
+    near_waits: bool,
+    /// Il revient : l'app reste sur « Reconnexion » jusqu'à son image.
+    quiet_start: bool,
     /// Le préavis en cours, la fin dite par le prêt (et son texte), et si
     /// l'ami rend l'ordinateur.
     lend_notice: Option<crate::lend::LendNotice>,
@@ -2686,6 +2703,8 @@ impl Worker {
             borrow,
             near,
             near_end: None,
+            near_waits: false,
+            quiet_start: false,
             lend_notice: None,
             lend_end: None,
             giving_back: false,
@@ -2736,7 +2755,15 @@ impl Worker {
     }
 
     fn run(mut self) {
-        let failure = match self.attempt() {
+        let mut failure = self.attempt();
+        while failure.is_some() {
+            match self.near_pause() {
+                NearPause::Back => failure = self.attempt(),
+                NearPause::Stopped => failure = None,
+                NearPause::None => break,
+            }
+        }
+        let failure = match failure {
             Some(f) if self.restart_wanted(&f) => self.last_resort(f),
             other => other,
         };
@@ -3081,6 +3108,9 @@ impl Worker {
 
     fn status(&self, s: Status) {
         info!("session : {s:?}");
+        if self.quiet_start && matches!(s, Status::Preparing | Status::Connecting | Status::FirstImages) {
+            return;
+        }
         self.platform.on_status(&s);
     }
 
@@ -3894,6 +3924,51 @@ impl Worker {
             };
         }
         self.near_end.is_none().then_some(f)
+    }
+
+    /// Écran en plus fermé par Kyber : seulement suspendu ? Une session s'ouvre
+    /// sur l'ordinateur, et la Station attend de savoir si c'est celle de la
+    /// même personne (docs/ecran-en-plus.md). L'écran virtuel reste : l'app
+    /// attend aussi, puis reprend, sans avoir rien rendu.
+    fn near_pause(&mut self) -> NearPause {
+        let (Some(o), Some(console)) = (self.near.clone(), self.console.clone()) else { return NearPause::None };
+        if self.near_end.is_some() || !console.near_beat(&o, Duration::from_secs(3)).is_ok_and(|b| b.wait) {
+            return NearPause::None;
+        }
+        info!("écran en plus suspendu : une session s'ouvre sur l'ordinateur");
+        self.status(Status::Reconnecting { attempt: 1, max: 1 });
+        self.near_waits = true;
+        let _ = self.release(true);
+        self.near_waits = false;
+        let mut lost = 0;
+        loop {
+            if self.stop_requested(NEAR_PAUSE_ASK) {
+                return NearPause::Stopped;
+            }
+            match console.near_beat(&o, Duration::from_secs(3)) {
+                Ok(b) if b.wait => lost = 0,
+                Ok(b) if b.end.is_some() => {
+                    self.near_end = b.end;
+                    return NearPause::None;
+                }
+                Ok(b) => {
+                    if let (SessionRole::Near(o), Some(token)) = (&mut self.params.role, b.token) {
+                        o.kyber.token = token;
+                    }
+                    info!("écran en plus : il revient");
+                    self.renew();
+                    self.quiet_start = true;
+                    return NearPause::Back;
+                }
+                Err(e) => {
+                    lost += 1;
+                    warn!("écran en plus suspendu : {}", e.text(Lang::Fr));
+                    if lost >= 3 {
+                        return NearPause::None;
+                    }
+                }
+            }
+        }
     }
 
     /// Rejoint Kyber (hôte, invité, emprunt : COEUR-37) : client créé avec
@@ -6746,6 +6821,7 @@ impl Worker {
             // Écran en plus : il se retire de l'ordinateur, sauf si c'est lui qui a fini.
             if let Some(o) = &self.near
                 && self.near_end.is_none()
+                && !self.near_waits
             {
                 match console.near_stop(&o.near) {
                     Ok(()) => info!("écran en plus retiré"),
@@ -8359,9 +8435,9 @@ mod tests {
     fn la_fin_d_un_ecran_en_plus_n_est_pas_un_echec() {
         use crate::near::{End, NearBeat};
         let (mut w, _) = near_screen();
-        assert!(!w.on_near_beat(Some(NearBeat { token: Some("jwt-2".into()), end: None })));
+        assert!(!w.on_near_beat(Some(NearBeat { token: Some("jwt-2".into()), ..Default::default() })));
         assert_eq!(w.near.as_ref().unwrap().kyber.token, "jwt-2");
-        w.tx.send(Msg::NearBeat(Some(NearBeat { token: None, end: Some(End::Cancelled) }))).unwrap();
+        w.tx.send(Msg::NearBeat(Some(NearBeat { end: Some(End::Cancelled), ..Default::default() }))).unwrap();
         assert!(w.event_loop().is_none(), "retiré depuis l'ordinateur");
         assert_eq!(w.near_end, Some(End::Cancelled));
         assert!(w.near_reason(Failure::kyber("fermé".into())).is_none(), "Kyber fermé dans la foulée");
@@ -8371,6 +8447,39 @@ mod tests {
         let (mut w, _) = near_screen();
         w.console = Some(Arc::new(Console::new("127.0.0.1", w.params.console_port, "u", "p", None)));
         assert!(w.near_reason(Failure::kyber("fermé".into())).is_some());
+    }
+
+    /// Suspendu par la Station : l'app attend sans rien rendre, puis reprend
+    /// avec un nouveau jeton. Elle peut toujours arrêter.
+    #[test]
+    fn un_ecran_en_plus_suspendu_attend_puis_reprend() {
+        kybernow_tunnel::device::set_local(&[3; 32], "essai");
+        let wait = (200, "", r#"{"token":null,"wait":true,"end":null}"#);
+        let challenge = (200, "", r#"{"challenge":"un"}"#);
+        let with = |answers: Vec<(u16, &'static str, &'static str)>| {
+            let (mut w, recorder) = near_screen();
+            let (port, seen, print) = crate::console::tests::fake_admin_pinned(answers);
+            w.console = Some(Arc::new(Console::new("127.0.0.1", port, "u", "p", Some(print))));
+            (w, recorder, seen)
+        };
+        let (mut w, recorder, seen) = with(vec![challenge, wait, wait, (200, "", r#"{"token":"jwt-9","end":null}"#)]);
+        assert!(matches!(w.near_pause(), NearPause::Back));
+        assert_eq!((w.near.as_ref().unwrap().kyber.token.as_str(), w.near_end), ("jwt-9", None));
+        assert!(seen.lock().unwrap().iter().all(|(line, _)| !line.contains("/stop")), "rien n'est rendu");
+        w.status(Status::Connecting);
+        w.status(Status::Streaming);
+        let states: Vec<String> = recorder.events.lock().unwrap().iter().filter(|e| e.contains("onnecting") || *e == "Streaming").cloned().collect();
+        assert_eq!(states, ["Reconnecting { attempt: 1, max: 1 }", "Streaming"]);
+        // La Station finit : ce n'est pas un échec.
+        let (mut w, ..) = with(vec![challenge, wait, (200, "", r#"{"token":null,"end":"session"}"#)]);
+        assert!(matches!(w.near_pause(), NearPause::None));
+        assert_eq!(w.near_end, Some(crate::near::End::Session));
+        // Arrêté pendant l'attente ; et une vraie coupure n'est pas une attente.
+        let (mut w, ..) = with(vec![challenge, wait]);
+        w.tx.send(Msg::Stop).unwrap();
+        assert!(matches!(w.near_pause(), NearPause::Stopped));
+        let (mut w, ..) = with(vec![challenge, (200, "", r#"{"token":"jwt-2","end":null}"#)]);
+        assert!(matches!(w.near_pause(), NearPause::None));
     }
 
     #[test]

@@ -393,6 +393,10 @@ pub struct NearBeat {
     pub token: Option<String>,
     #[serde(default)]
     pub end: Option<End>,
+    /// Suspendu : une session s'ouvre sur l'ordinateur, peut-être celle de la
+    /// même personne. Ni image ni commandes ; l'écran reste, on attend.
+    #[serde(default)]
+    pub wait: bool,
 }
 
 /// Une demande qui n'est pas partie.

@@ -1,40 +1,9 @@
-diff --git a/kynputservice-types/src/lib.rs b/kynputservice-types/src/lib.rs
-index ec31aae..b12c911 100644
---- a/kynputservice-types/src/lib.rs
-+++ b/kynputservice-types/src/lib.rs
-@@ -54,6 +54,10 @@ pub struct InputRights {
-     /// LockWorkStation): the host's alone. Absent: refused.
-     #[serde(default)]
-     pub system_keys: bool,
-+    /// KyberNow: the client is one more display of the computer: what it
-+    /// sends stays there (kynputservice, held.rs). Absent: not held.
-+    #[serde(default)]
-+    pub held: bool,
- }
- 
- impl InputRights {
-@@ -63,6 +67,7 @@ impl InputRights {
-         gamepads: true,
-         clipboard: true,
-         system_keys: true,
-+        held: false,
-     };
- 
-     /// KyberNow: a spectator's rights.
-@@ -71,6 +76,7 @@ impl InputRights {
-         gamepads: false,
-         clipboard: false,
-         system_keys: false,
-+        held: false,
-     };
- }
- 
 diff --git a/kynputservice/src/held.rs b/kynputservice/src/held.rs
 new file mode 100644
-index 0000000..75db09b
+index 0000000..1acc819
 --- /dev/null
 +++ b/kynputservice/src/held.rs
-@@ -0,0 +1,382 @@
+@@ -0,0 +1,425 @@
 +// KyberNow: a client held in its display ("extra display"). Its device is one
 +// more display of the computer, next to the person's own: what it sends must
 +// stay there. The pointer, the pen and the wheel only act where it last
@@ -352,14 +321,48 @@ index 0000000..75db09b
 +/// Wayland tells no program which window is in use: no keyboard.
 +#[cfg(not(any(target_os = "macos", windows)))]
 +mod system {
++    use std::os::unix::fs::MetadataExt;
++    use std::process::{Command, Stdio};
++    use std::sync::Mutex;
++    use std::time::{Duration, Instant};
++
 +    use kynputservice_types::Display;
 +
 +    pub fn front_on(_displays: &[Display]) -> bool {
 +        false
 +    }
 +
++    /// Asked to logind once a second: a program is started for it.
++    const ASK_EVERY: Duration = Duration::from_secs(1);
++    static LAST: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
++
++    fn logind(args: &[&str]) -> Option<String> {
++        let out = Command::new("loginctl").args(args).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
++        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
++    }
++
++    /// Open: the person's session is the one shown, and says it is not
++    /// locked. No answer, or another one: locked.
++    pub(super) fn open(text: &str) -> bool {
++        let says = |line: &str| text.lines().any(|l| l.trim() == line);
++        says("Active=yes") && says("LockedHint=no")
++    }
++
 +    pub fn locked() -> bool {
-+        false
++        let Ok(mut last) = LAST.lock() else { return true };
++        if let Some((at, locked)) = *last
++            && at.elapsed() < ASK_EVERY
++        {
++            return locked;
++        }
++        let session = || {
++            let uid = std::fs::metadata("/proc/self").ok()?.uid().to_string();
++            let id = logind(&["show-user", &uid, "-p", "Display", "--value"]).filter(|id| !id.is_empty())?;
++            logind(&["show-session", &id, "-p", "Active", "-p", "LockedHint"])
++        };
++        let locked = !session().is_some_and(|text| open(&text));
++        *last = Some((Instant::now(), locked));
++        locked
 +    }
 +}
 +
@@ -407,6 +410,15 @@ index 0000000..75db09b
 +    }
 +
 +    #[test]
++    #[cfg(not(any(target_os = "macos", windows)))]
++    fn only_a_session_shown_and_unlocked_is_open() {
++        assert!(system::open("Active=yes\nLockedHint=no"));
++        for text in ["Active=yes\nLockedHint=yes", "Active=no\nLockedHint=no", "Active=yes", ""] {
++            assert!(!system::open(text), "{text}");
++        }
++    }
++
++    #[test]
 +    fn shortcuts_that_leave_the_display() {
 +        let with = |down: u16| move |keys: &[u16]| keys.contains(&down);
 +        assert!(!leaves(0x002e, with(0x001d)), "Ctrl + C stays");
@@ -418,7 +430,7 @@ index 0000000..75db09b
 +    }
 +}
 diff --git a/kynputservice/src/lib.rs b/kynputservice/src/lib.rs
-index d5542ff..fda7116 100644
+index d5542ff..1a2c2b7 100644
 --- a/kynputservice/src/lib.rs
 +++ b/kynputservice/src/lib.rs
 @@ -20,6 +20,7 @@
@@ -429,25 +441,33 @@ index d5542ff..fda7116 100644
  mod pipeline_state;
  mod utils;
  
-@@ -55,6 +56,8 @@ struct Service {
+@@ -55,11 +56,8 @@ struct Service {
      host_network: NetworkStream,
      /// KyberNow: the hook's state, to change the client's rights.
      state: ServerPipelineState,
+-}
+-
+-/// KyberNow: the displays of a host configuration.
+-fn display_ids(host_config: &HostConfig) -> std::collections::HashSet<u32> {
+-    host_config.display_list.iter().map(|d| d.id).collect()
 +    /// KyberNow: reads the window in use, for a client held in its display.
 +    watch: Option<held::Watch>,
  }
  
- /// KyberNow: the displays of a host configuration.
-@@ -101,12 +104,16 @@ impl Service {
+ impl Service {
+@@ -99,7 +97,10 @@ impl Service {
+         // KyberNow: a share guest's pointer positions only on the displays
+         // it is given (kycontroller gives it its own).
          if service_config.rights.is_some() {
-             state.set_displays(Some(display_ids(&host_config)));
-         }
+-            state.set_displays(Some(display_ids(&host_config)));
++            state.set_displays(Some(&host_config.display_list));
++        }
 +        if rights.held {
 +            state.hold(host_config.display_list.clone());
-+        }
+         }
          pipeline.set_hook(Box::new(state.clone()))?;
  
-         Ok(Self {
+@@ -107,6 +108,7 @@ impl Service {
              host_network,
              pipeline,
              state,
@@ -455,7 +475,7 @@ index d5542ff..fda7116 100644
          })
      }
  
-@@ -120,9 +127,12 @@ impl Service {
+@@ -120,9 +122,12 @@ impl Service {
          }
      }
  
@@ -469,7 +489,7 @@ index d5542ff..fda7116 100644
  
          // Run
          self.host_network.run()?;
-@@ -130,7 +140,9 @@ impl Service {
+@@ -130,7 +135,9 @@ impl Service {
          Ok(())
      }
  
@@ -480,7 +500,7 @@ index d5542ff..fda7116 100644
          self.pipeline.flush_keys()?;
          self.pipeline.stop()?;
  
-@@ -153,7 +165,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+@@ -153,7 +160,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
  
                  let msg_sink = Box::new(NetworkSink::new());
                  let host_network = kynput_rs::tcp::new_server(msg_sink);
@@ -489,7 +509,7 @@ index d5542ff..fda7116 100644
  
                  let clipboard = tcp_service.pipeline.produces_type(InputType::Clipboard);
                  response.send(Ok(Response::Connected { clipboard }))?;
-@@ -170,7 +182,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+@@ -170,7 +177,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
  
                  let msg_sink = Box::new(NetworkSink::new());
                  let host_network = kynput_rs::kymux::new_stream(InputTarget::Host, msg_sink, &uri);
@@ -498,16 +518,18 @@ index d5542ff..fda7116 100644
                      Service::new(host_config, service_config, host_network, &config)?;
  
                  let clipboard = kymux_service.pipeline.produces_type(InputType::Clipboard);
-@@ -189,6 +201,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+@@ -188,7 +195,8 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+                 };
  
                  info!("Update host configuration");
-                 service.state.update_displays(display_ids(&host_config));
+-                service.state.update_displays(display_ids(&host_config));
++                service.state.update_displays(&host_config.display_list);
 +                service.state.move_held(&host_config.display_list);
                  service.pipeline.update_host_config(host_config.convert())?;
              }
              Command::SetRights { rights } => {
 diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
-index 84dd663..fd5dd58 100644
+index 3d42a89..ad3b1ef 100644
 --- a/kynputservice/src/pipeline_state.rs
 +++ b/kynputservice/src/pipeline_state.rs
 @@ -22,9 +22,11 @@ use std::collections::{HashMap, HashSet};
@@ -523,16 +545,21 @@ index 84dd663..fd5dd58 100644
  /// KyberNow: most gamepads remembered per client (Windows plugs four at most).
  /// A refused client could otherwise grow this table without end, and have
  /// all of it plugged at once when given the gamepads.
-@@ -62,6 +64,8 @@ pub struct State {
+@@ -68,8 +70,11 @@ pub struct State {
+     injected: Vec<(kynput_rs::Packet, std::time::Instant)>,
+     /// KyberNow: a share guest's displays (its own): pointer positions on
      /// another are refused, and the pointer there is not sent to it. `None`
-     /// for the host (every display).
-     displays: Option<HashSet<u32>>,
+-    /// for the host (every display).
+-    displays: Option<HashSet<u32>>,
++    /// for the host (every display). With their sizes: a position past the
++    /// edge of a display would land on the next one.
++    displays: Option<HashMap<u32, (i32, i32)>>,
 +    /// KyberNow: a client held in its display (held.rs).
 +    held: Option<Held>,
      /// KyberNow: the client's pen while it is near the surface, to lift it
      /// and let it go when the keys are flushed or the mouse taken back.
      pen: Option<kynput_rs::Pen>,
-@@ -107,6 +111,7 @@ impl State {
+@@ -115,6 +120,7 @@ impl State {
              plugs: HashMap::new(),
              injected: Vec::new(),
              displays: None,
@@ -540,10 +567,32 @@ index 84dd663..fd5dd58 100644
              pen: None,
              pen_available: kynput_rs::host_pen_available(),
              // The tests' machine may or may not have a virtual DualSense.
-@@ -134,6 +139,62 @@ impl State {
-         }
-     }
- 
+@@ -129,19 +135,80 @@ impl State {
+         let Some(displays) = &self.displays else {
+             return true;
+         };
++        let inside = |id: u32, x: i16, y: i16| {
++            displays.get(&id).is_some_and(|(w, h)| (0..*w).contains(&i32::from(x)) && (0..*h).contains(&i32::from(y)))
++        };
+         match pkt.get_type() {
+             kynput_rs::InputType::MousePosition => kynput_rs::MousePosition::from_packet(pkt.clone())
+-                .is_some_and(|p| displays.contains(&p.display_id)),
++                .is_some_and(|p| inside(p.display_id, p.x, p.y)),
+             kynput_rs::InputType::Cursor => {
+-                kynput_rs::Cursor::from_packet(pkt).is_none_or(|c| displays.contains(&c.display_id))
++                kynput_rs::Cursor::from_packet(pkt).is_none_or(|c| displays.contains_key(&c.display_id))
+             }
+-            kynput_rs::InputType::Pen => {
+-                kynput_rs::Pen::from_packet(pkt).is_some_and(|p| displays.contains(&p.display_id))
++            // Past the edge, a pen that touched can still be let go.
++            kynput_rs::InputType::Pen => kynput_rs::Pen::from_packet(pkt).is_some_and(|p| {
++                let gone = self.pen.is_some() && !p.has(kynput_rs::Pen::CONTACT) && !p.has(kynput_rs::Pen::IN_RANGE);
++                inside(p.display_id, p.x, p.y) || (gone && displays.contains_key(&p.display_id))
++            }),
++            _ => true,
++        }
++    }
++
 +    /// KyberNow: whether a client held in its display may send this. What it
 +    /// already holds down can always be let go.
 +    fn stays(&mut self, pkt: &kynput_rs::Packet) -> bool {
@@ -561,7 +610,7 @@ index 84dd663..fd5dd58 100644
 +                    held.pointer_elsewhere(now);
 +                }
 +                true
-+            }
+             }
 +            // A relative move has no display: it would walk out of this one.
 +            InputType::MouseMove => false,
 +            InputType::MousePosition => held.points(now),
@@ -580,10 +629,10 @@ index 84dd663..fd5dd58 100644
 +                    keys.contains(&k.scancode)
 +                }
 +            }),
-+            _ => true,
-+        }
-+    }
-+
+             _ => true,
+         }
+     }
+ 
 +    /// KyberNow: what the system says of the window in use. Returns the
 +    /// releases to inject: the keys when it is no longer on this display,
 +    /// everything when the computer is locked.
@@ -603,7 +652,7 @@ index 84dd663..fd5dd58 100644
      /// KyberNow: a Plug the computer refuses: more than `MAX_PLUGS`
      /// gamepads at once (each is a virtual device, uhid or CoreHID).
      fn too_many_gamepads(&self, pkt: &kynput_rs::Packet) -> bool {
-@@ -377,6 +438,11 @@ impl State {
+@@ -388,6 +455,11 @@ impl State {
              if pkt.get_type() == kynput_rs::InputType::GamepadControl {
                  self.remember_plug(pkt);
              }
@@ -615,7 +664,7 @@ index 84dd663..fd5dd58 100644
              if pkt.get_type() == kynput_rs::InputType::GamepadExtra && !self.on_gamepad_extra(pkt) {
                  return kynput_rs::RouterHookPacketResult {
                      process_event: false,
-@@ -497,17 +563,8 @@ impl State {
+@@ -508,17 +580,8 @@ impl State {
  
      /// Releases of the pressed keys and mouse buttons, which are forgotten.
      fn release_keys_and_buttons(&mut self) -> Vec<kynput_rs::Packet> {
@@ -634,7 +683,7 @@ index 84dd663..fd5dd58 100644
  
          // Flush mouse buttons
          for button in self.get_mouse_button_presses() {
-@@ -532,6 +589,19 @@ impl State {
+@@ -543,6 +606,19 @@ impl State {
          generated_events
      }
  
@@ -654,10 +703,42 @@ index 84dd663..fd5dd58 100644
      /// Every button released and every axis at rest, for these gamepads.
      fn release_gamepads(ids: &[kynput_rs::GamepadId]) -> Vec<kynput_rs::Packet> {
          let mut generated_events = vec![];
-@@ -613,6 +683,35 @@ impl ServerPipelineState {
+@@ -593,6 +669,11 @@ impl State {
+     }
+ }
+ 
++/// KyberNow: a guest's displays and their sizes, in pixels.
++fn sizes(displays: &[Display]) -> HashMap<u32, (i32, i32)> {
++    displays.iter().map(|d| (d.id, (d.width, d.height))).collect()
++}
++
+ /// The state is shared (KyberNow): the input service changes its rights
+ /// while the pipeline holds the hook.
+ #[derive(Clone)]
+@@ -608,22 +689,51 @@ impl ServerPipelineState {
+     }
+ 
+     /// KyberNow: the displays of a share guest (`None`: every display).
+-    pub fn set_displays(&self, displays: Option<HashSet<u32>>) {
++    pub fn set_displays(&self, displays: Option<&[Display]>) {
+         if let Ok(mut state) = self.state.lock() {
+-            state.displays = displays;
++            state.displays = displays.map(sizes);
          }
      }
  
+     /// KyberNow: new displays from the host configuration, for a share
+     /// guest only (the host keeps every display).
+-    pub fn update_displays(&self, displays: HashSet<u32>) {
++    pub fn update_displays(&self, displays: &[Display]) {
+         if let Ok(mut state) = self.state.lock()
+             && state.displays.is_some()
+         {
+-            state.displays = Some(displays);
++            state.displays = Some(sizes(displays));
++        }
++    }
++
 +    /// KyberNow: a client held in its display (held.rs).
 +    pub fn hold(&self, displays: Vec<Display>) {
 +        if let Ok(mut state) = self.state.lock() {
@@ -679,9 +760,9 @@ index 84dd663..fd5dd58 100644
 +            && let Some(held) = state.held.as_mut()
 +        {
 +            held.displays = displays.to_vec();
-+        }
-+    }
-+
+         }
+     }
+ 
 +    /// KyberNow: the releases to inject, outside the state lock.
 +    pub fn see(&self, front: Front) -> Vec<kynput_rs::Packet> {
 +        self.state.lock().map(|mut state| state.see(front)).unwrap_or_default()
@@ -690,7 +771,30 @@ index 84dd663..fd5dd58 100644
      /// KyberNow: with pens injected or not, whatever this build does.
      #[cfg(test)]
      fn with_pen(rights: InputRights, pen_available: bool) -> Self {
-@@ -1027,6 +1126,7 @@ mod tests {
+@@ -942,6 +1052,10 @@ mod tests {
+ 
+     // KyberNow: pens.
+ 
++    fn display(id: u32) -> Display {
++        Display { id, x: 0, y: 0, width: 100, height: 80 }
++    }
++
+     fn pen(flags: u8) -> Packet {
+         kynput_rs::Pen {
+             display_id: 1,
+@@ -1015,9 +1129,9 @@ mod tests {
+     #[test]
+     fn a_guest_draws_only_on_its_display() {
+         let state = ServerPipelineState::with_pen(InputRights::ALL, true);
+-        state.set_displays(Some(HashSet::from([2])));
++        state.set_displays(Some(&[display(2)]));
+         assert!(!state.on_packet(&pen(kynput_rs::Pen::IN_RANGE)).process_event);
+-        state.set_displays(Some(HashSet::from([1])));
++        state.set_displays(Some(&[display(1)]));
+         assert!(state.on_packet(&pen(kynput_rs::Pen::IN_RANGE)).process_event);
+     }
+ 
+@@ -1038,6 +1152,7 @@ mod tests {
          gamepads: true,
          clipboard: false,
          system_keys: false,
@@ -698,7 +802,7 @@ index 84dd663..fd5dd58 100644
      };
  
      const KEYBOARD: InputRights = InputRights {
-@@ -1034,6 +1134,7 @@ mod tests {
+@@ -1045,6 +1160,7 @@ mod tests {
          gamepads: false,
          clipboard: false,
          system_keys: false,
@@ -706,7 +810,55 @@ index 84dd663..fd5dd58 100644
      };
  
      fn key(scancode: u16, pressed: bool) -> Packet {
-@@ -1331,4 +1432,36 @@ mod tests {
+@@ -1295,7 +1411,7 @@ mod tests {
+     #[test]
+     fn a_guest_points_only_at_its_display() {
+         let state = ServerPipelineState::new(InputRights::ALL);
+-        state.set_displays(Some(HashSet::from([2])));
++        state.set_displays(Some(&[display(2)]));
+         let at = |display_id| {
+             MousePosition {
+                 display_id,
+@@ -1325,13 +1441,36 @@ mod tests {
+         assert!(!passes(&state, &cursor(1)), "the host's pointer elsewhere");
+ 
+         // Displays changed: only a guest's follow.
+-        state.update_displays(HashSet::from([1]));
++        state.update_displays(&[display(1)]);
+         assert!(passes(&state, &at(1)));
+         let host = ServerPipelineState::new(InputRights::ALL);
+-        host.update_displays(HashSet::from([1]));
++        host.update_displays(&[display(1)]);
+         assert!(passes(&host, &at(5)));
+     }
+ 
++    /// Past the edge of its display is the next one.
++    #[test]
++    fn a_guest_stays_within_the_edges_of_its_display() {
++        let state = ServerPipelineState::with_pen(InputRights::ALL, true);
++        state.set_displays(Some(&[display(1)]));
++        let at = |x, y| MousePosition { display_id: 1, x, y }.to_packet(InputTarget::Host);
++        let draw = |x, y, flags| kynput_rs::Pen { display_id: 1, x, y, flags, ..Default::default() }.to_packet(InputTarget::Host);
++        let touch = kynput_rs::Pen::IN_RANGE | kynput_rs::Pen::CONTACT;
++        for (x, y) in [(0, 0), (99, 79), (50, 0)] {
++            assert!(passes(&state, &at(x, y)) && passes(&state, &draw(x, y, touch)), "{x} {y}");
++        }
++        for (x, y) in [(100, 0), (0, 80), (-1, 5), (5, -1), (i16::MAX, 5), (5, i16::MIN)] {
++            assert!(!passes(&state, &at(x, y)) && !passes(&state, &draw(x, y, touch)), "{x} {y}");
++        }
++        assert!(passes(&state, &draw(120, 5, 0)), "lifted past the edge");
++        assert!(!passes(&state, &draw(120, 5, 0)), "once");
++        // Its display shrinks.
++        state.update_displays(&[Display { width: 40, ..display(1) }]);
++        assert!(passes(&state, &at(39, 5)) && !passes(&state, &at(40, 5)));
++        let host = ServerPipelineState::new(InputRights::ALL);
++        assert!(passes(&host, &at(500, 5)), "the host's own app knows its displays");
++    }
++
+     #[test]
+     fn plugged_gamepads_are_capped() {
+         let state = ServerPipelineState::new(InputRights::ALL);
+@@ -1372,4 +1511,36 @@ mod tests {
          passes(&state, &plug(50));
          assert!(state.set_rights(PLAYER).contains(&plug(50)));
      }
@@ -716,7 +868,7 @@ index 84dd663..fd5dd58 100644
 +    fn a_held_client_stays_in_its_display() {
 +        let rights = InputRights { held: true, system_keys: false, ..InputRights::ALL };
 +        let state = ServerPipelineState::new(rights);
-+        state.set_displays(Some(HashSet::from([2])));
++        state.set_displays(Some(&[display(2)]));
 +        state.hold(vec![Display { id: 2, x: 0, y: 0, width: 100, height: 100 }]);
 +        let at = |display_id| MousePosition { display_id, x: 3, y: 4 }.to_packet(InputTarget::Host);
 +        let key = |pressed| KeyboardKey { scancode: 0x1e, pressed }.to_packet(InputTarget::Host);
@@ -743,3 +895,34 @@ index 84dd663..fd5dd58 100644
 +        assert!(!passes(&state, &at(2)) && !passes(&state, &button(true)) && !passes(&state, &key(true)));
 +    }
  }
+diff --git a/kynputservice-types/src/lib.rs b/kynputservice-types/src/lib.rs
+index ec31aae..b12c911 100644
+--- a/kynputservice-types/src/lib.rs
++++ b/kynputservice-types/src/lib.rs
+@@ -54,6 +54,10 @@ pub struct InputRights {
+     /// LockWorkStation): the host's alone. Absent: refused.
+     #[serde(default)]
+     pub system_keys: bool,
++    /// KyberNow: the client is one more display of the computer: what it
++    /// sends stays there (kynputservice, held.rs). Absent: not held.
++    #[serde(default)]
++    pub held: bool,
+ }
+ 
+ impl InputRights {
+@@ -63,6 +67,7 @@ impl InputRights {
+         gamepads: true,
+         clipboard: true,
+         system_keys: true,
++        held: false,
+     };
+ 
+     /// KyberNow: a spectator's rights.
+@@ -71,6 +76,7 @@ impl InputRights {
+         gamepads: false,
+         clipboard: false,
+         system_keys: false,
++        held: false,
+     };
+ }
+ 

@@ -1786,7 +1786,9 @@ async fn prepare_for(
     };
 
     // Un écran en plus que cette session n'a pas voulu, ou dont elle prend la place.
-    crate::near_api::make_room(&s, &user, virtual_display).await;
+    let mine = s.activity.live().filter(|l| activity::Activity::is_live(l, &user, Some(&device_id))).and_then(|l| l.key);
+    let mine = mine.or_else(|| key.clone()).map(|key| crate::near::party_id(&user, &key));
+    crate::near_api::make_room(&s, &user, mine.as_deref(), virtual_display).await;
 
     // Compte accepté pendant la session d'un autre : Kyber ne le connaît pas encore.
     if s.pending_access.waits_for(&user) {
@@ -1863,6 +1865,7 @@ async fn prepare_for(
         not_lent()?;
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
         s.activity.owned_by(&device_id, entry, key);
+        crate::near_api::session_began(&s).await;
         let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
         let mut answer = json!({
@@ -1946,6 +1949,7 @@ async fn prepare_for(
     }
     s.activity.begin_screens(body.device.clone(), &user, Some(mode_info), taken, body.profile.clone());
     s.activity.owned_by(&device_id, entry, key);
+    crate::near_api::session_began(&s).await;
     // Son partage suit son écran principal (recréé, il a pu changer de nom).
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend

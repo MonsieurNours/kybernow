@@ -45,7 +45,7 @@ index f11029a..66e5ffa 100644
  
  /// Configuration for authentication backends loaded from TOML.
 diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
-index 336b0e5..7bdfeed 100644
+index 336b0e5..3b24f54 100644
 --- a/kycontroller/src/kybernow.rs
 +++ b/kycontroller/src/kybernow.rs
 @@ -182,12 +182,16 @@ pub(crate) fn role_rights(role: ShareRole) -> InputRights {
@@ -66,7 +66,24 @@ index 336b0e5..7bdfeed 100644
  }
  
  /// Whether a session sees this display: a guest only sees its own.
-@@ -1714,6 +1718,7 @@ mod tests {
+@@ -215,6 +219,16 @@ pub(crate) fn guest_display(ctrl: &Controller, uid: &Uuid) -> Option<u32> {
+         .flatten()
+ }
+ 
++/// Whether a session may have the computer's sound: a device that is one more
++/// display (`kn_held`) never does, whatever its app asks.
++pub(crate) fn hears(ctrl: &Controller, uid: &Uuid) -> bool {
++    ctrl.with_session(uid, |s| Ok(sound(s.share.as_ref()))).unwrap_or(false)
++}
++
++fn sound(share: Option<&GuestShare>) -> bool {
++    share.is_none_or(|share| !share.held)
++}
++
+ pub(crate) fn is_guest(ctrl: &Controller, uid: &Uuid) -> bool {
+     guest_display(ctrl, uid).is_some()
+ }
+@@ -1714,6 +1728,7 @@ mod tests {
              qrev: 0,
              hdr: false,
              mic: false,
@@ -74,7 +91,7 @@ index 336b0e5..7bdfeed 100644
          })
      }
  
-@@ -1743,6 +1748,7 @@ mod tests {
+@@ -1743,6 +1758,7 @@ mod tests {
                  gamepads: true,
                  clipboard: false,
                  system_keys: false,
@@ -82,7 +99,7 @@ index 336b0e5..7bdfeed 100644
              }
          );
          assert_eq!(
-@@ -1752,6 +1758,7 @@ mod tests {
+@@ -1752,6 +1768,7 @@ mod tests {
                  gamepads: false,
                  clipboard: false,
                  system_keys: false,
@@ -90,7 +107,7 @@ index 336b0e5..7bdfeed 100644
              }
          );
          assert_eq!(
-@@ -1761,6 +1768,7 @@ mod tests {
+@@ -1761,6 +1778,7 @@ mod tests {
                  gamepads: true,
                  clipboard: false,
                  system_keys: false,
@@ -98,3 +115,44 @@ index 336b0e5..7bdfeed 100644
              }
          );
          assert_eq!(input_rights(None), None);
+@@ -1774,6 +1792,14 @@ mod tests {
+         assert!(shows(None, 8));
+     }
+ 
++    #[test]
++    fn one_more_display_has_no_sound() {
++        let mut share = guest(ShareRole::Kbm, 0);
++        assert!(sound(None) && sound(share.as_ref()));
++        share.as_mut().unwrap().held = true;
++        assert!(!sound(share.as_ref()));
++    }
++
+     #[test]
+     fn only_a_newer_revision_changes_the_role() {
+         let mut s = session("kn-guest-1", guest(ShareRole::Player, 3));
+diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/kymux_controller/requests.rs
+index 65d32b2..37ae383 100644
+--- a/kycontroller/src/kymux_controller/requests.rs
++++ b/kycontroller/src/kymux_controller/requests.rs
+@@ -96,7 +96,7 @@ pub(crate) async fn start_session(
+     let uplink = crate::uplink::requested(&request);
+     // KyberNow (0093): `text_field`, for an app without a keyboard.
+     let text_field = crate::text_field::requested(&request);
+-    let request: StartRequest = match serde_json::from_value(request.into_inner()) {
++    let mut request: StartRequest = match serde_json::from_value(request.into_inner()) {
+         Ok(request) => request,
+         Err(err) => {
+             warn!("Invalid start request: {err}");
+@@ -138,6 +138,12 @@ pub(crate) async fn start_session(
+         return HttpResponse::Forbidden().finish();
+     }
+ 
++    // KyberNow: one more display (`kn_held`) never has the computer's sound.
++    if request.audio.is_some() && !crate::kybernow::hears(&ctrl, &session_id) {
++        warn!("Sound refused to a device that is one more display");
++        request.audio = None;
++    }
++
+     // KyberNow: the displays a host starts, for its guests (patch 0020).
+     let host_displays: Vec<u32> = if crate::kybernow::is_guest(&ctrl, &session_id) {
+         Vec::new()

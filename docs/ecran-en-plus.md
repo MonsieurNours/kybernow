@@ -88,7 +88,7 @@ Un appareil venu par une invitation, un invité d'un partage et un ami à qui l'
 
 ### Le jeton
 
-L'accord donne un jeton tiré au hasard, valable 30 s et une seule fois. Il est lié aux deux appareils (leurs clés), à l'ordinateur, à la demande, à l'usage, à la place et, pour un envoi, à la session en cours à ce moment-là. Il ne remplace pas le compte de l'appareil : il faut les deux. La Station relit les droits à l'échange, puis à chaque signe de vie. Aucun mot de passe ne circule.
+L'accord donne un jeton tiré au hasard, valable 30 s et une seule fois. Il est lié aux deux appareils (leurs clés), à l'ordinateur, à la demande, à l'usage, à la place et, pour un envoi, à la session en cours à ce moment-là. Il ne remplace pas le compte de l'appareil : il faut les deux. La Station relit les droits à l'échange, puis à chaque signe de vie. Pour un compte KyberNow, ce sont **les derniers droits connus**, ceux du dernier jeton que l'appareil a présenté : 2 minutes au plus pour celui qui reçoit, qui en présente un à chaque signe de vie (5 avec un relais ancien). Pour les autres appareils de la demande, ceux de leur dernier appel, sans limite de temps tant que l'écran dure. Un blocage ou un retrait fait sur l'ordinateur, lui, coupe tout de suite. Aucun mot de passe ne circule.
 
 ### Tout s'arrête au même endroit
 
@@ -129,6 +129,7 @@ La réponse de `near` :
 
 - `what` : `screen` (devenir un écran), `session` (recevoir la session), `bring` (rendre la session à celui qui demande), `live` (la regarder depuis l'accueil), `window` (une fenêtre).
 - `end` : `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`, `session` (une session a commencé).
+- Signe de vie (`/beat`) : `token`, `expires`, `end` ; `wait` : suspendu, à redemander.
 - Refus : `{"error", "code"}`, avec `not_there`, `unable`, `busy`, `too_soon`, `never`, `cannot_answer`, `unknown`, `no_session`, `lent`, `locked` (l'ordinateur est verrouillé), `at_a_distance` ; et ceux de la clé, `challenge` et `bad_proof` ([droits.md](droits.md)).
 - Un mot inconnu, dans un sens ou dans l'autre, est laissé de côté.
 
@@ -137,11 +138,11 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station.
 ## L'image et les commandes
 
 - L'appareil reçoit un écran virtuel à sa taille et à sa fréquence, et lui seul : le jeton de Kyber porte cet écran et un nom propre à cette demande (`kn-near-…`), sans presse-papiers ni manettes.
-- **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran.
+- **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran. Une position au-delà du bord de l'écran est refusée, au pointeur comme au stylet ; c'est vrai aussi pour un invité d'un partage.
 - **Le clavier ne passe que si la fenêtre active est sur cet écran.** `kynput` relit la fenêtre active vingt fois par seconde, et relâche ce qui était tenu si elle change ; les raccourcis du système ne passent pas. Un système où l'on ne peut pas savoir où est la fenêtre active, comme Linux sous Wayland : clavier coupé.
-- **Ordinateur verrouillé** : aucune commande de l'écran en plus ne passe.
+- **Ordinateur verrouillé** : aucune commande de l'écran en plus ne passe. Sous Linux, `kynput` le demande à logind une fois par seconde, et ferme tout s'il n'a pas de réponse. GNOME et KDE le disent ; **Sway et Hyprland ne le disent pas toujours** : là, les gestes vont à l'écran de verrouillage, jamais à une fenêtre.
 - Latence et netteté : une image à lui, à la définition de l'appareil, sans passer par celle d'une autre session.
-- Le son reste où il est.
+- Le son reste où il est : Kyber le refuse à un écran en plus, quoi que demande l'app.
 - Un seul écran en plus à la fois pour commencer, quatre écrans virtuels en tout avec ceux de la session.
 
 ## Ce que permet chaque système
@@ -185,7 +186,7 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 | Avec | Ce qui se passe |
 |---|---|
 | Session de l'appareil qui l'a demandé | Station Mac : elle continue ; en plein écran, pousser le pointeur contre le bord le fait passer |
-| Une session commence sur un autre appareil | l'écran en plus se retire d'abord : celui qui arrive ne l'a pas accepté. L'appareil l'annonce, « Une session commence : cet écran se retire. », puis se referme ; sans réponse en 1,5 s, la Station le retire quand même |
+| Une session commence sur un autre appareil | l'écran en plus se retire d'abord : celui qui arrive ne l'a pas accepté. « Un autre appareil » se juge à la clé, pas au compte. Une session ouverte sous le même compte, sans clé prouvée : l'écran virtuel reste en place, **suspendu** (ni image, ni commandes, Kyber et le relais le refusent), et l'app de la session a 5 s pour prouver sa clé. La clé d'un des appareils de la demande le rend, et l'app reprend seule ; une autre, ou le silence, le retire. L'appareil l'annonce, « Une session commence : cet écran se retire. », puis se referme ; sans réponse en 1,5 s, la Station le retire quand même |
 | Fin de cette session | l'écran en plus s'arrête avec elle s'il a été demandé depuis elle |
 | Session à plusieurs écrans | possible tant qu'il reste un écran virtuel libre |
 | Partage | les invités gardent l'écran partagé, jamais l'écran en plus |
