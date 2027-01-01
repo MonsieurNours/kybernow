@@ -40,6 +40,12 @@ pub fn command(message: &Value) -> Value {
         },
         "shareRemove" => id().map_or(Value::Null, |id| admin("DELETE", format!("/api/local/share/guest/{id}"), Value::Null, "share")),
         "shareAnswer" => id().map_or(Value::Null, |id| admin("POST", format!("/api/local/share/guest/{id}/{}", if yes { "accept" } else { "refuse" }), json!({}), "share")),
+        // « Ajouter un écran » (docs/ecran-en-plus.md) : l'appareil, son côté ; puis le retirer.
+        "displayAsk" => match (message["id"].as_str().filter(|i| !i.is_empty() && i.len() <= 128), message["place"].as_str()) {
+            (Some(id), Some(place @ ("left" | "right"))) => admin("POST", "/api/local/near/asks".into(), json!({ "to": id, "what": "screen", "place": place }), ""),
+            _ => Value::Null,
+        },
+        "displayStop" => id().map_or(Value::Null, |id| admin("DELETE", format!("/api/local/near/asks/{id}"), Value::Null, "")),
         "lendCode" => match &message["duration"] {
             Value::Null => admin("POST", "/api/local/lend/code".into(), json!({ "duration": null, "steam": steam }), "lend"),
             d if matches!(d.as_u64(), Some(3600 | 7200 | 14400)) => admin("POST", "/api/local/lend/code".into(), json!({ "duration": d, "steam": steam }), "lend"),

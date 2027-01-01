@@ -61,6 +61,7 @@ enum Vitrine {
                     if single { exit(3) }
                     continue
                 }
+                if let film = env["KYBERNOW_VITRINE_FILM"] { await shoot(into: film) }
                 if let out = s.sortie {
                     save(to: out)
                     VitrineHorloge.words(s.ecran, app, to: out)
@@ -106,6 +107,8 @@ enum Vitrine {
         try? await Task.sleep(for: .milliseconds(120))
         w.makeFirstResponder(nil)
         try? await Task.sleep(for: .milliseconds(Double(env["KYBERNOW_VITRINE_ATTENTE"] ?? "") ?? Double(scene.wait)))
+        // Cachée, la fenêtre n'a pas d'horloge d'écran : le bloc manque sur la photographie.
+        if !w.occlusionState.contains(.visible) { fputs("vitrine : fenêtre cachée, le bloc manquera sur « \(s.ecran) »\n", stderr) }
         return true
     }
 
@@ -116,6 +119,20 @@ enum Vitrine {
         let double = NSScreen.screens.first { $0.backingScaleFactor == 2 }
         return named ?? double ?? NSScreen.screens[0]
     }()
+
+    /// Un film : la même fenêtre, avancée de `VitrineTime.step` ms entre deux photographies.
+    private static func shoot(into folder: String) async {
+        let time = VitrineTime.shared
+        guard time.end > 0 else { return }
+        var n = 0
+        for ms in stride(from: 0, through: time.end, by: 1000 / 30) {
+            time.now = ms
+            // Deux images d'écran : le bloc a dessiné l'instant demandé.
+            try? await Task.sleep(for: .milliseconds(40))
+            save(to: folder + String(format: "/%04d.png", n))
+            n += 1
+        }
+    }
 
     // MARK: La photographie
 
@@ -238,6 +255,7 @@ enum VitrineScenes {
         case "bienvenue.ordi.v0":
             app.store.setDemo([])
             app.accounts.setDemo(name: "", email: "")
+        case _ where id.hasPrefix("near."): return VitrineNear.scene(id, app, d)
         case "link.fin": app.homePage = .ended(SessionEnd(host: d.id("main"), name: d.name("main"), restored: true))
         default: return nil
         }
@@ -354,8 +372,11 @@ final class VitrineData {
     func fill(_ app: AppModel) {
         app.demoMenu = nil
         #if os(macOS)
+        app.demoLive = nil
         app.demoSearch = TitleSearch()
         #endif
+        app.near.offering = false
+        app.near.center.show()
         let lists = tree["listes"] as? [String: String] ?? [:]
         app.demoLists = [:]
         app.demoHomeList = lists["maison"]

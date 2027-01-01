@@ -315,6 +315,7 @@ pub fn parse_outputs(text: &str) -> Vec<Mon> {
                 height,
                 refresh,
                 scale,
+                turn: 0,
                 primary: enabled && priority == 1,
                 scales: vec![1.0, 1.25, 1.5, 1.75, 2.0],
             })

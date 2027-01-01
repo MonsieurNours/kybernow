@@ -35,6 +35,8 @@ struct SessionNotice: View {
     var room: CGFloat = 1280
     /// Une fenêtre étroite : toute la largeur, le premier bouton à droite du texte, l'autre dessous.
     var wraps = false
+    /// À l'étroit, les boutons se suivent sous le texte : deux réponses à une même question.
+    var paired = false
     @Environment(\.knUnit) private var u
     @Environment(\.sessionTouch) private var touch
     @Environment(\.sessionSizes) private var sizes
@@ -46,7 +48,7 @@ struct SessionNotice: View {
     var body: some View {
         Group {
             if wraps {
-                card { VStack(alignment: .leading, spacing: 9 * u) { line { buttons(actions.prefix(1)) }; if actions.count > 1 { Flow(spacing: 9 * u, line: 9 * u) { buttons(actions.dropFirst()) } } } }.frame(width: room - 28)
+                card { VStack(alignment: .leading, spacing: 9 * u) { line { buttons(actions.prefix(beside)) }; if actions.count > beside { Flow(spacing: 9 * u, line: 9 * u) { buttons(actions.dropFirst(beside)) } } } }.frame(width: room - 28)
             } else {
                 NoticeWidth(most: min(690 * u, room - 28, max(room / 2, touch == nil ? 460 : actions.count > 1 ? 690 : 480))) { card { line { buttons(actions[...]) } } }
             }
@@ -54,6 +56,9 @@ struct SessionNotice: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: spoken))
     }
+
+    /// Les boutons à droite du texte ; les autres passent dessous.
+    private var beside: Int { paired ? 0 : 1 }
 
     private func buttons(_ some: ArraySlice<NoticeAction>) -> some View {
         ForEach(Array(some)) { a in PanelButton(title: a.title, kind: a.primary ? .primary : .outline, action: a.run) }

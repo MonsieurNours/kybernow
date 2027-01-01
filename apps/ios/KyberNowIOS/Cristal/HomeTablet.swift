@@ -156,7 +156,7 @@ struct TabletColumn: View {
         VStack(alignment: up ? .center : .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
                 KNDot(state: hero.dot, text: 16 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-                KNText(hero.state, .body(16, weight: 600), maxLines: 1)
+                KNText(hero.state, .body(16, weight: 600), maxLines: small ? nil : 1)
                 if let system = hero.system { KNText(system, .body(), color: kn.muted, maxLines: 1).padding(.leading, 4 * u) }
             }
             .accessibilityElement(children: .combine)
@@ -245,7 +245,8 @@ struct HomeLying: View {
 
     var body: some View {
         if let hero = board.hero {
-            let shelf = board.shelf
+            // Pas de réponse : ce qu'il faut vérifier prend la place des titres, et « Réessayer » reste à l'écran.
+            let shelf = hero.isSilent ? nil : board.shelf
             let p = layout.point(shelf == nil ? 326 : 272, shelf == nil ? 62 : 52)
             ZStack(alignment: .topLeading) {
                 ScrollView(.vertical) {
@@ -271,7 +272,8 @@ struct HomeLying: View {
                     .padding(.trailing, max(layout.insets.trailing, 0) + 3 * u)
                     .frame(maxWidth: .infinity, alignment: .topTrailing)
             }
-            .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.home(titles: board.shelf != nil))) }
+            .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.home(titles: shelf != nil))) }
+            .onChange(of: shelf != nil) { _, on in stage.homePlace(layout.block(.home(titles: on)), moving: true) }
         }
     }
 
@@ -364,7 +366,7 @@ private struct TabletTitles: View {
         VStack(alignment: .leading, spacing: (up ? 0 : 6) * u) {
             HStack(spacing: 16 * u) {
                 KNText(Ecran.link(!all.isEmpty && all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .custom(17, weight: 620, leading: 1.06, tracking: -0.005), maxLines: 1).accessibilityAddTraits(.isHeader)
-                if let note { KNText(note, .body(15), color: kn.muted, maxLines: 1) }
+                if let note { KNText(note, .body(15), color: kn.muted, maxLines: 2) }
                 Spacer(minLength: 0)
                 if !all.isEmpty {
                 KNButton(Ecran.link("titles.tout"), kind: .bare, size: .small) { app.present(.titles(host.id)) }.fixedSize()
