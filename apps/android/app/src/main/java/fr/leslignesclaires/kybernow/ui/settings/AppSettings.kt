@@ -42,7 +42,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.texts
 
 /** Les réglages de l'app : ce qui vaut pour tous les ordinateurs, sur cet appareil. */
 @Composable
-internal fun appSections(state: AppSettingsState, actions: AppSettingsActions): List<Section> {
+internal fun appSections(state: AppSettingsState, actions: AppSettingsActions, signOut: (fr.leslignesclaires.kybernow.core.AccountSummary) -> Unit = actions.signOut): List<Section> {
     val t = texts()
     val tv = LocalTv.current
     val me = thisDevice(true)
@@ -60,7 +60,7 @@ internal fun appSections(state: AppSettingsState, actions: AppSettingsActions): 
             val acts = listOf(
                 Option(t.settings("app.gerer"), a.console), Option(t.settings("app.sortir"), stringResource(R.string.account_sign_out_confirm, a.displayName)),
             )
-            add(Setting("compte.${a.key}", a.displayName, listOf(a.email, a.relayLabel).filter { it.isNotBlank() }.joinToString(" · "), Control.Choice(acts, -1) { if (it == 0) actions.manageAccount(a) else actions.signOut(a) }))
+            add(Setting("compte.${a.key}", a.displayName, listOf(a.email, a.relayLabel).filter { it.isNotBlank() }.joinToString(" · "), Control.Choice(acts, -1) { if (it == 0) actions.manageAccount(a) else signOut(a) }))
         }
         if (state.signingIn) add(Setting("connexion", stringResource(R.string.account_signing_in), "", Control.Fact(""), enabled = false))
         else {
@@ -184,7 +184,7 @@ private fun Accounts(state: AppSettingsState, actions: AppSettingsActions) {
             }
         }
         if (state.accounts.isNotEmpty()) Spacer(Modifier.height(14.dp))
-        if (state.signingIn) KText(stringResource(R.string.account_signing_in), KnStyle.body(15.5f), color = p.textSecond)
+        if (state.signingIn) row { KText(stringResource(R.string.account_signing_in), KnStyle.body(15.5f), color = p.textSecond); KButton(t.settings("app.annuler"), actions.cancelSignIn, kind = Kind.Bare) }
         else row {
             if (state.accounts.isEmpty()) KButton(signInLabel(), actions.signIn, kind = Kind.Primary) else KButton(t.settings("app.ajouter"), actions.addAccount, icon = Icons.plus)
             KButton(t.settings("app.relais"), actions.otherRelay, kind = Kind.Bare)

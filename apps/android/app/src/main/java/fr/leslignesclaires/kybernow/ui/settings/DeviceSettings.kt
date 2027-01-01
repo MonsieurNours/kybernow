@@ -157,7 +157,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
         ))
         // Android ne sait montrer que l'image la plus récente : rien à choisir, la ligne le dit.
         add(Setting("sync", t.settings("setting.sync.label"), stringResource(R.string.settings_frame_display_help), Control.Fact(stringResource(R.string.settings_frame_immediate))))
-        if (Available.keepPicture) add(Setting("garder", t.settings("setting.garder.label"), t.settings("setting.garder.help"), Control.Switch(true) {}))
+        add(Setting("garder", t.settings("setting.garder.label"), t.settings("setting.garder.help"), Control.Switch(set.keepPicture) { on -> actions.update { it.copy(keepPicture = on) } }))
         // La sortie HDMI change de mode à la télé seulement ; un téléphone prend déjà la fréquence de la session.
         if (tv) add(Setting("caler", t.settings("tv.setting.caler.label"), t.settings("tv.setting.caler.help"), Control.Switch(set.matchDisplay) { on -> actions.update { it.copy(matchDisplay = on) } }))
         if (tv || state.screen.minimalPostProcessing) add(Setting(

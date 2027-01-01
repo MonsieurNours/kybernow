@@ -160,6 +160,21 @@ class PlayStations(private val context: Context, val store: PsStore, private val
         }
     }
 
+    /**
+     * Son état, demandé avant de jouer. Après une partie, sa dernière réponse est périmée et la recherche n'a pas encore
+     * repris : elle passait pour éteinte, et « Reprendre » ne faisait rien.
+     */
+    suspend fun look(c: PsConsole): PsStatus {
+        _reachErrors.value = _reachErrors.value - c.id
+        if (live(c.hostId) != null || _searched.value && awayStation(c) != null) return status(c)
+        _reaching.value = _reaching.value + c.id
+        try { searchOnce() } finally { _reaching.value = _reaching.value - c.id }
+        return status(c)
+    }
+
+    /** Elle n'a pas répondu : l'accueil le dit sous son nom. */
+    fun notAnswering(c: PsConsole) { _reachErrors.value = _reachErrors.value + (c.id to ReachError.NotAnswering) }
+
     /** Hors de chez soi : une Station qui voit la console et qu'on joint par le relais. */
     fun awayStation(c: PsConsole): Host? {
         if (Relays.off) return null

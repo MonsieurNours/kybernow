@@ -320,6 +320,7 @@
     <string name="lend_password_needed">Entrez votre mot de passe pour emprunter.</string>
     <string name="lend_end_left">Vous avez rendu l\'ordinateur.</string>
     <string name="lend_end_stopped">Le prêt s\'est arrêté.</string>
+    <string name="lend_end_over">Le prêt est terminé.</string>
     <string name="ps_on">Allumée</string>
     <string name="ps_standby">En veille</string>
     <string name="ps_play">Jouer</string>

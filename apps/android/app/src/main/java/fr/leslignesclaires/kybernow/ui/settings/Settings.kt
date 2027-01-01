@@ -309,7 +309,7 @@ fun HostSettingsContent(state: HostSettingsState, actions: HostSettingsActions, 
             val form = Form.of(size.screenWidthDp.dp, size.screenHeightDp.dp, LocalTv.current)
             // L'ordinateur demande confirmation, ou a refusé : ses mots, tels quels.
             val asked = computer?.asked
-            Dialog(asked != null, h.name, { computer?.asked = null }, form, lead = asked?.text.orEmpty(), acts = listOf(JourneyAct(t.settings("app.continuer"), Kind.Primary) { asked?.go?.invoke() }, JourneyAct(t.settings("app.annuler")) { computer?.asked = null }))
+            Dialog(asked != null, h.name, { computer?.asked = null }, form, lead = asked?.text.orEmpty(), acts = listOf(JourneyAct(t.settings("app.continuer"), Kind.Primary) { asked?.go?.invoke() }, JourneyAct(t.settings("app.annuler"), first = true) { computer?.asked = null }))
             val error = computer?.error
             Dialog(asked == null && error != null, h.name, { computer?.error = null }, form, lead = error.orEmpty(), acts = listOf(JourneyAct(stringResource(R.string.session_close), Kind.Primary) { computer?.error = null }))
         }
@@ -378,6 +378,8 @@ class AppSettingsActions(
     val manageAccount: (fr.leslignesclaires.kybernow.core.AccountSummary) -> Unit = {},
     /** « Se déconnecter », confirmé. */
     val signOut: (fr.leslignesclaires.kybernow.core.AccountSummary) -> Unit = {},
+    /** « Annuler », pendant que le retour de la page s'échange contre le compte. */
+    val cancelSignIn: () -> Unit = {},
     /** « Connecter un compte » (aucun compte) : le relais public. */
     val signIn: () -> Unit = {},
     /** « Ajouter un compte » : le relais d'abord. */
@@ -472,6 +474,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             // Au téléviseur, il n'y a pas toujours de navigateur : le QR code de la page du compte.
             manageAccount = { a -> if (tv) onManage(a) else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(a.console))) } },
             signOut = { a -> app.accounts.signOut(a.key) },
+            cancelSignIn = app.accounts::cancelSignIn,
             signIn = onSignIn,
             addAccount = onAddAccount,
             otherRelay = onOtherRelay,
@@ -507,10 +510,16 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
 @Composable
 fun AppSettingsContent(state: AppSettingsState, actions: AppSettingsActions, start: String? = null, aim: Pair<String, String>? = null, choosing: Boolean = false, list: Boolean = false) {
     val t = texts()
-    val sections = appSections(state, actions)
+    // À la télé, « Se déconnecter » est une ligne : elle demande d'abord, comme ailleurs.
+    var leaving by remember { mutableStateOf<fr.leslignesclaires.kybernow.core.AccountSummary?>(null) }
+    val sections = appSections(state, actions) { leaving = it }
     val subject = Subject(t.settings("app.titre"), t.settings("vautApp"), Dot.On, KnTokens.Tint.Spectre, true, null, app = true)
     Box(Modifier.fillMaxSize()) {
         if (LocalTv.current) TvSettings(subject, sections, actions.back, start = start?.let { it to "" } ?: aim, choosing = choosing, list = list) else SettingsView(subject, sections, actions.back, start)
+        Dialog(
+            leaving != null, t.settings("app.sortir"), { leaving = null }, Form.Tv, lead = stringResource(R.string.account_sign_out_confirm, leaving?.displayName.orEmpty()),
+            acts = listOf(JourneyAct(stringResource(R.string.account_sign_out), Kind.Primary) { leaving?.let(actions.signOut); leaving = null }, JourneyAct(t.settings("app.annuler"), first = true) { leaving = null }),
+        )
         state.shortcutSheet?.let { ShortcutsSheet(it, actions.closeShortcuts) }
     }
 }

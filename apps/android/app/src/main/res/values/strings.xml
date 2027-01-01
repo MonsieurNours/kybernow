@@ -320,6 +320,7 @@
     <string name="lend_password_needed">Enter your password to borrow.</string>
     <string name="lend_end_left">You gave back the computer.</string>
     <string name="lend_end_stopped">The loan has stopped.</string>
+    <string name="lend_end_over">The loan is over.</string>
     <string name="ps_on">On</string>
     <string name="ps_standby">In rest mode</string>
     <string name="ps_play">Play</string>

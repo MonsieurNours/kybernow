@@ -140,7 +140,7 @@ sealed class Capsule {
      * Hôte : un ami veut emprunter l'ordinateur (« Léa veut emprunter l'ordinateur. »), à accepter ou à refuser dans le
      * panneau du prêt ; [slot] : la demande vient de son créneau (« Créneau de Léa : l'ordinateur lui est prêté dans 2 min. »).
      */
-    data class LendRequest(val name: String, val slot: Boolean = false) : Capsule()
+    data class LendRequest(val name: String, val slot: Boolean = false, val id: String = "") : Capsule()
     /** Hôte : un avis du prêt écrit par le cœur (« Créneau de Léa : l'ordinateur lui est prêté dans 2 min. »). */
     data class LendHostNotice(val text: String) : Capsule()
     /** « Manettes indisponibles sur cet ordinateur. » (icône de manette), une fois par session : voir [PadsNotice]. */
@@ -357,11 +357,38 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     /** Depuis quand l'image est coupée ; 0 : elle ne l'est pas. */
     private var cutAt = 0L
 
+    /** L'avis suivant : une demande à laquelle on n'a pas répondu garde sa place, et reprend la sienne après une coupure. */
+    private var waiting: Pair<Capsule, Long>? = null
+    private fun asks(c: Capsule?) = c is Capsule.LendRequest || c is Capsule.ShareRequest
+
     fun show(c: Capsule, ms: Long = 4000) = main.post {
+        val now = capsule.value
+        when {
+            !asks(now) -> {}
+            c is Capsule.Reconnecting -> waiting = now!! to if (now is Capsule.LendRequest) LEND_ASK_MS else SHARE_ASK_MS
+            else -> { if (!asks(waiting?.first)) waiting = c to ms; return@post }
+        }
+        put(c, ms)
+    }
+
+    /** L'avis s'en va : répondu, fermé ou échu. Celui qui attendait prend sa place, s'il a encore un sens. */
+    fun close() {
+        capsule.value = null
+        val (c, ms) = waiting ?: return
+        waiting = null
+        val stands = when (c) {
+            is Capsule.LendRequest -> lend.value?.requests.orEmpty().any { it.id == c.id }
+            is Capsule.ShareRequest -> share.value?.requests.orEmpty().any { it.name == c.name }
+            else -> true
+        }
+        if (stands) put(c, ms)
+    }
+
+    private fun put(c: Capsule, ms: Long) {
         capsule.value = c
         capsuleClear?.let(main::removeCallbacks)
         if (ms > 0) {
-            val r = Runnable { if (capsule.value == c) capsule.value = null }
+            val r = Runnable { if (capsule.value == c) close() }
             capsuleClear = r
             main.postDelayed(r, ms)
         }
@@ -589,7 +616,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         // Une nouvelle demande venue par le relais : son prénom dans une capsule (« Léa demande à rejoindre »), le temps de
         // rouvrir la barre et d'y répondre ; le panneau et la pastille « 1 demande » la montrent ensuite.
         now?.requests?.filter { it.id !in known }?.forEach { onRequest?.invoke(it.id) }
-        now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.ShareRequest(it.name), 6000) }
+        now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.ShareRequest(it.name), SHARE_ASK_MS) }
     }
 
     override fun onRoute(json: String) {
@@ -661,14 +688,20 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         if (!notice.isNullOrBlank()) show(Capsule.MicNotice(notice))
     }
 
+    /** La vue du prêt, d'où qu'elle vienne. La demande à l'écran a sa réponse, ou a été retirée : l'avis s'en va. */
+    fun lendSeen(now: LendView?) {
+        lend.value = now
+        main.post { (capsule.value as? Capsule.LendRequest)?.let { c -> if (c.id.isNotEmpty() && lend.value?.requests.orEmpty().none { it.id == c.id }) close() } }
+    }
+
     override fun onLend(json: String?) {
         val now = LendView.parse(json, codeFormat)
         val before = lend.value
-        lend.value = now
+        lendSeen(now)
         // Une nouvelle demande : son prénom dans une capsule (« Léa veut emprunter l'ordinateur. ») ; la choisir ouvre le panneau.
         val known = before?.requests.orEmpty().map { it.id }
         now?.requests?.filter { it.id !in known && !it.slot }?.forEach { onRequest?.invoke(it.id) }
-        now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.LendRequest(it.name, it.slot), 8000); return }
+        now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.LendRequest(it.name, it.slot, it.id), LEND_ASK_MS); return }
         // Le créneau d'un ami commence : l'avis du cœur, une fois.
         val notice = now?.notice
         if (notice != null && notice.reason == LendNoticeReason.SLOT_START && notice != before?.notice) {
@@ -749,3 +782,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         return ok
     }
 }
+
+/** Une demande d'emprunt attend deux minutes, comme chez l'ami ; un invité, lui, entre aussi par le panneau. */
+private const val LEND_ASK_MS = 120_000L
+private const val SHARE_ASK_MS = 6_000L

@@ -118,7 +118,8 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
             x?.label ?: s?.title ?: subject.what ?: t.settings(if (subject.app) "tv.appSettings" else "tv.yourComputer"), if (subject.app) 78 else 104,
         ) { if (subject.app) Mark(76.dp) else MiniBlock(104.dp, tint = subject.tint, alive = subject.alive) }
         // La liste de gauche
-        key(section, setting) {
+        // Une rubrique qui se déverrouille pendant qu'on la lit remplace « Retour » par sa liste : le focus y arrive de même.
+        key(section, setting, s?.lock != null) {
             val first = remember { FocusRequester() }
             ArrivalFocus(first)
             Faded(Modifier.offset(82.dp, 216.dp).width(648.dp).height(864.dp).focusGroup()) {

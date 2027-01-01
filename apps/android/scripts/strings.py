@@ -416,6 +416,7 @@ S = [
 ("lend_password_needed", "Entrez votre mot de passe pour emprunter.", "Enter your password to borrow."),
 ("lend_end_left", "Vous avez rendu l'ordinateur.", "You gave back the computer."),
 ("lend_end_stopped", "Le prêt s'est arrêté.", "The loan has stopped."),
+("lend_end_over", "Le prêt est terminé.", "The loan is over."),
 
 # Consoles PlayStation (docs/link-ui.md, « Consoles PlayStation » ; contrat : docs/playstation.md). « PS5 » et « PS4 » en
 # toutes lettres, aucun logo de Sony.

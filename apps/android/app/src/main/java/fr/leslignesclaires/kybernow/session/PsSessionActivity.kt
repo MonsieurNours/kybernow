@@ -433,19 +433,21 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         }
         ui.leaving = true
         val h = handle
-        // La partie s'arrête sur un autre fil (elle attend la fin de son fil) ; l'image se referme pendant ce temps.
-        Thread({ PsNative.stop(h) }, "kybernow-fin").start()
         handle = 0L
-        leave()
+        // La partie s'arrête sur un autre fil (elle attend la fin de son fil) ; l'image se referme pendant ce temps.
+        fun stop() = Thread({ PsNative.stop(h) }, "kybernow-fin").start()
+        if (state.firstImageAt.get() == 0L) { stop(); return leave() }
+        val keep = app.ps.store.console(console.id)?.keepPicture == true
+        LastPicture.take(surfaceView, if (keep) app.hosts.imageFile(console.id) else null) { b -> stop(); leave(picture = b.takeIf { keep }) }
     }
 
     /** Le retour à l'accueil : l'image se referme dans la stèle. */
-    private fun leave(then: Handovers.Then = Handovers.Then.NOTHING) {
+    private fun leave(then: Handovers.Then = Handovers.Then.NOTHING, picture: android.graphics.Bitmap? = null) {
         if (isFinishing || left) return
         left = true
         overlay.visibility = View.GONE
-        Handovers.back(Handovers.Return(console.id, null, then))
-        stage.leave(null) { finishSession() }
+        Handovers.back(Handovers.Return(console.id, picture, then))
+        stage.leave(picture) { finishSession() }
     }
     private var left = false
 

@@ -76,7 +76,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** Un geste proposé par un avis. */
-internal class Offer(val title: String, val primary: Boolean = false, val go: () -> Unit)
+/** [first] : il a le focus d'office, même si un autre bouton est le plus visible ; [enabled] : faux, il attend une réponse. */
+internal class Offer(val title: String, val primary: Boolean = false, val first: Boolean = false, val enabled: Boolean = true, val go: () -> Unit)
 
 /** Un avis : un seul à la fois, en haut de l'image ; en bas quand un menu est ouvert. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -93,7 +94,7 @@ internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: Strin
                 if (detail.isNotEmpty()) KText(detail, KnStyle.body(e * 0.95f, leading = 1.3f), color = Glass.soft, shaded = false)
             }
         }
-        val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, small = !tv) } }
+        val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, enabled = it.enabled, small = !tv) } }
         Row(
             Modifier.widthIn(max = if (tv) 960.dp else 46f.em).ground(Glass.pane, CutShape(if (tv) 12.dp else 8.dp, 12.dp)).heightIn(min = if (tv) 84.dp else 48.dp)
                 .padding(start = 1.05f.em, end = 1.4f.em, top = 0.5f.em, bottom = 0.5f.em).semantics { liveRegion = LiveRegionMode.Polite },
@@ -142,17 +143,33 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
         if (tv) SideEffect { ui.noticeAsks = answers }
         if (asks && quiet) return@BoxWithConstraints
         Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
-            capsule is Capsule.ShareRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.capsule.value = null } }) { ui.shareOpen = true }) }
-            capsule is Capsule.LendRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.lend, offers = listOf(Offer(t.session("common.show"), true) { ui.actions.lend() })) }
+            capsule is Capsule.ShareRequest -> Held(capsule) { NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.close() } }) { ui.shareOpen = true }) }
+            capsule is Capsule.LendRequest -> Held(capsule) { LendAsk(ui, capsule) }
             capsule is Capsule.Weak -> NoticeCard(
                 capsuleText(capsule), icon = Signs.pulse, detail = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${capsule.from}", "m" to "${capsule.to}"), warn = true,
-                offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !Available.lighten) { ui.state.capsule.value = null; ui.statsOpen = true }, if (Available.lighten) Offer(t.session("weakNetwork.lightenThePicture"), true) {} else null),
+                offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !Available.lighten) { ui.state.close(); ui.statsOpen = true }, if (Available.lighten) Offer(t.session("weakNetwork.lightenThePicture"), true) {} else null),
             )
             capsule != null -> NoticeCard(capsuleText(capsule), icon = icon(capsule))
             pyro != null -> Pyro(ui, pyro)
             network != null -> NoticeCard(network.title, icon = Icons.network, detail = network.text, warn = true, offers = listOf(Offer(network.action, true) { network.go() }, Offer(t.session("common.close")) { network.close() }))
         } }
     }
+}
+
+/** Un ami demande l'ordinateur : la réponse se donne ici, et l'avis reste jusqu'à ce que l'ordinateur l'ait prise. */
+@Composable
+private fun LendAsk(ui: SessionUi, c: Capsule.LendRequest) {
+    val t = texts()
+    val r = ui.state.lend.collectAsState().value?.requests?.firstOrNull { it.id == c.id }
+    var answered by remember(c) { mutableStateOf(false) }
+    val say = { ok: Boolean -> if (r != null) { answered = true; ui.actions.lendAnswer(r, ok) } }
+    NoticeCard(
+        capsuleText(c), icon = Icons.lend, warn = answered && ui.lendError != null,
+        detail = ui.lendError?.takeIf { answered } ?: if (c.slot) "" else stringResource(R.string.lend_accept_closes),
+        // Un créneau convenu n'est pas une demande : il se voit dans le panneau.
+        offers = if (r == null || c.slot) listOf(Offer(t.session("common.show"), true) { ui.actions.lend() })
+        else listOf(Offer(t.session("common.decline"), enabled = !ui.lendBusy) { say(false) }, Offer(t.session("common.accept"), true, enabled = !ui.lendBusy) { say(true) }),
+    )
 }
 
 private fun answers(t: Texts, answer: ((Boolean) -> Unit)?, see: () -> Unit) =
@@ -232,7 +249,7 @@ internal fun Question(title: String, text: String, offers: List<Offer>, split: B
             if (note.isNotEmpty()) KText(note, KnStyle.body(e, 560, 1.35f), Modifier.padding(top = 0.6f.em), Glass.text, shaded = false)
             if (body != null) Box(Modifier.padding(top = 1f.em)) { body() }
             FlowRow(Modifier.padding(top = 1.3f.em).fillMaxWidth(), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.5f.em)) {
-                val main = offers.indexOfFirst { it.primary }.coerceAtLeast(0)
+                val main = offers.indexOfFirst { it.first }.takeIf { it >= 0 } ?: offers.indexOfFirst { it.primary }.coerceAtLeast(0)
                 offers.forEachIndexed { i, o -> Act(o.title, o.go, if (i == main) Modifier.focusRequester(first) else Modifier, primary = o.primary) }
             }
         }
@@ -286,12 +303,13 @@ fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
             val who = if (guests.size == 1) t.session("count.n1Guest") else t.session("count.guests", "n" to "${guests.size}")
             Question(
                 t.session("leave.disconnectFrom", "n" to ui.computerName), listOfNotNull(if (rec) t.session("leave.recordingStopsAndTheFile") else null, if (guests.isNotEmpty()) t.session("leave.sharingStops", "n" to who) else null).joinToString(" "),
-                listOf(Offer(t.session("leave.stay")) { ui.leaveAsk = false }, Offer(t.session("common.disconnect"), true) { ui.leaveAsk = false; ui.actions.quit() }),
+                // Un OK de trop ne coupe ni l'enregistrement, ni le partage.
+                listOf(Offer(t.session("leave.stay"), first = true) { ui.leaveAsk = false }, Offer(t.session("common.disconnect"), true) { ui.leaveAsk = false; ui.actions.quit() }),
             )
         }
         ui.giveBackConfirm && ui.borrower -> Question(
             t.session("leave.giveTheComputerBackTo", "n" to ui.lender), t.session("leave.disconnectingClosesTheSessionYou") + " " + t.session("leave.givingItBackEndsThe"),
-            listOf(Offer(t.session("leave.stay")) { ui.giveBackConfirm = false }, Offer(t.session("common.disconnect")) { ui.giveBackConfirm = false; ui.actions.quit() }, Offer(t.session("leave.giveBackTheComputer"), true) { ui.actions.giveBack() }),
+            listOf(Offer(t.session("leave.stay"), first = true) { ui.giveBackConfirm = false }, Offer(t.session("common.disconnect")) { ui.giveBackConfirm = false; ui.actions.quit() }, Offer(t.session("leave.giveBackTheComputer"), true) { ui.actions.giveBack() }),
         )
         ui.typing -> {
             var text by remember { mutableStateOf("") }
