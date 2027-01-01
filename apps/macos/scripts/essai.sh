@@ -71,4 +71,13 @@ codesign --force --options runtime --timestamp=none --entitlements "$RIGHTS" -s 
 codesign --verify --deep --strict "$APP"
 [ -z "$(find "$APP" -iname '*vitrine*')" ] || { echo "La vitrine est dans l'app." >&2; exit 1; }
 ditto -c -k --keepParent "$APP" "$PLACE/$NAME.zip"
+# L'essai d'écran, à double cliquer, à côté de l'app (docs/surimpressions-mac.md).
+if [ "${KYBERNOW_ESSAI_SURFACES:-0}" = 1 ]; then
+    mkdir -p "$PLACE/outils"
+    swiftc -O -suppress-warnings -swift-version 5 -target arm64-apple-macos14.0 -o "$PLACE/outils/surimpression" \
+        "$MAC/tests/surimpression/main.swift" "$MAC/KyberNow/Cristal/PaintVeil.swift"
+    codesign --force -s - "$PLACE/outils/surimpression" 2> /dev/null
+    "$PLACE/outils/surimpression" --verifie > /dev/null
+    cp "$MAC/scripts/essai-ecran/"*.command "$PLACE/"
+fi
 echo "$APP (essai $NUMBER)"

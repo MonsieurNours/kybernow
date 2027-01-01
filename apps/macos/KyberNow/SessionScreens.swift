@@ -61,8 +61,9 @@ final class FullScreenLine {
     private var observers: [NSObjectProtocol] = []
 
     /// `before` : juste avant son tour (la fenêtre d'un écran de plus ne paraît qu'à ce moment-là).
-    func enter(_ window: NSWindow, before: (() -> Void)? = nil) {
-        waiting.append(Turn(window: window, enters: true, before: before, done: nil))
+    /// `done` : une fois entrée, ou 3 s après le début de son tour.
+    func enter(_ window: NSWindow, before: (() -> Void)? = nil, done: (() -> Void)? = nil) {
+        waiting.append(Turn(window: window, enters: true, before: before, done: done))
         next()
     }
 
@@ -111,6 +112,31 @@ final class FullScreenLine {
             current = nil
             turn.done?()
             next()
+        }
+    }
+}
+
+/// Sur un écran à cadence variable, le plein écran n'est que pour la vidéo et la plongée. Pendant la
+/// connexion et à la fin, des textes SwiftUI changent au-dessus du bloc, une couche Metal : la situation du
+/// 29/12/2026 (docs/surimpressions-mac.md). Dans une fenêtre, l'écran garde sa cadence fixe.
+@MainActor
+enum FullScreenForPicture {
+    static func waits(_ window: NSWindow) -> Bool { window.screen.map(DisplayInfo.variableRefresh) == true }
+
+    /// Sort du plein écran avant ce qui suit, la dernière image tenue, immobile, à la place de la vidéo.
+    static func leave(_ window: NSWindow?, holding image: CGImage?, under scene: NSView, then: @escaping () -> Void) {
+        guard let window, waits(window), window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window), let box = scene.superview else { return then() }
+        let still = NSView(frame: box.bounds)
+        still.wantsLayer = true
+        still.layer?.backgroundColor = CGColor(gray: 0, alpha: 1)
+        still.layer?.contents = image
+        still.layer?.contentsGravity = .resizeAspect
+        still.autoresizingMask = [.width, .height]
+        box.addSubview(still, positioned: .below, relativeTo: scene)
+        FullScreenLine.shared.leave(window) {
+            then()
+            // Le bloc dessine sa première image par-dessus, à la même place.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { still.removeFromSuperview() }
         }
     }
 }
