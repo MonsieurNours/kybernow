@@ -320,6 +320,8 @@ pub fn run(args: &[String]) {
         jobs::check_update(app.store.app.beta, tx.clone());
     }
     let mut pads = pads::Pads::default();
+    gamepads::global().zones().load(&app.store.app.stick_zones);
+    let mut sticks = kybernow_ui::sticks::Follow::default();
     // Consoles PlayStation : la recherche (en pause pendant une partie) et la partie en cours.
     let search = playstation::Search::start(tx.clone());
     search.set_direct(&app.store.playstation);
@@ -637,6 +639,15 @@ pub fn run(args: &[String]) {
             if let Some(s) = app.session.as_mut() { s.streamed = true }
             app.first_image();
             dirty = true;
+        }
+        // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
+        {
+            let ui = Some(&mut front.crystal.ui).filter(|u| u.on_pads());
+            pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
+            if let Some(zones) = sticks.turn(ui, |s| pads.position(s)) {
+                app.store.app.stick_zones = zones;
+                app.store.save();
+            }
         }
         let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());
         let mut shown = front.shows(&app);
@@ -1064,7 +1075,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             }
             if in_game && s.is_some_and(|s| s.pad_mouse) {
                 if let Some(p) = &input {
-                    pads.mouse_input(p, is_button, which, down, value);
+                    pads.mouse_input(p, slot, is_button, which, down, value);
                 }
                 // Le combo reste reconnu par le cœur : les boutons vont aussi au jeu.
                 if is_button && let Some(p) = &input {
@@ -1109,7 +1120,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             if front.on && is_button && !down && which == 0 {
                 actions.extend(front.released(app));
             }
-            if let Some(n) = pads.nav(is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down, value) {
                 actions.extend(nav(app, front, n));
                 *dirty = true;
             }

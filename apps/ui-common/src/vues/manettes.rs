@@ -46,12 +46,101 @@ pub const LIGHTS: [u32; 4] = [18, 20, 84, 48];
 pub enum Sheet {
     List,
     Try,
+    /// « Lâchez les sticks » : deux secondes.
+    Measure,
+    /// Un stick corrigé, sain ou usé : la taille de son cercle.
+    Adjust,
     /// 1 à 4 : ce que l'on règle ; 5 : fini.
     Light(usize),
     /// Le test du profil Auto : ses étapes, puis ce qu'il propose.
     Auto { steps: Vec<Step>, offer: Option<Vec<Choice>> },
     /// Il n'a pas pu joindre l'ordinateur.
     Failed,
+}
+
+/// Ce que le cœur dit des deux sticks à cet instant (`pad_zone::Shown`) ; 0 : le gauche, 1 : le droit.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Told {
+    /// Celui-ci bouge tout seul.
+    pub drifts: Option<usize>,
+    /// La mesure, de 0 à 1.
+    pub done: f32,
+    /// On tenait le stick, elle a recommencé.
+    pub held: bool,
+    /// Elle est finie ; vrai : le stick est usé.
+    pub measured: Option<bool>,
+    /// Son cercle vient de grandir.
+    pub grew: Option<usize>,
+    /// Les cercles, en pour cent de la course.
+    pub zones: [u8; 2],
+    /// Où sont les sticks, et ce que les jeux reçoivent.
+    pub raw: [f32; 4],
+    pub sent: [f32; 4],
+}
+
+/// Ce que la page demande au cœur pour un stick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StickAsk {
+    Measure(usize),
+    Cancel,
+    Zone(usize, u8),
+}
+
+/// Corriger un stick qui bouge tout seul (docs/manettes.md). Ce qui se décide est au cœur ; ici, le chemin et le dessin.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stick {
+    pub told: Told,
+    /// La manette a donné une position ; avant, on ne sait rien de ses sticks.
+    pub heard: bool,
+    pub side: usize,
+    /// Venu par « Régler les sticks » : on passe d'un stick à l'autre.
+    pub choice: bool,
+    pub worn: bool,
+    pub held: bool,
+    pub grew: bool,
+    /// Gardé pour cette manette seule ; sinon, pour toutes celles de son modèle.
+    pub one_pad: bool,
+    /// L'appareil qui garde le réglage : `thisTv`, `thisComputer`.
+    pub here: &'static str,
+    pub asks: Vec<StickAsk>,
+}
+
+impl Default for Stick {
+    fn default() -> Stick {
+        Stick { told: Told::default(), heard: false, side: 0, choice: false, worn: false, held: false, grew: false, one_pad: true, here: "thisTv", asks: Vec::new() }
+    }
+}
+
+/// La plus grande zone (`pad_zone::MOST`).
+pub const MOST: u8 = 40;
+const WANDER: &str = "M-8 4C10-22 34-8 22 14S52 34 30 22";
+
+impl Stick {
+    pub fn zone(&self) -> u8 {
+        self.told.zones[self.side]
+    }
+    fn name(side: usize) -> &'static str {
+        tx(if side == 1 { "games.controllers.rightStick" } else { "games.controllers.leftStick" })
+    }
+    /// Le cadran : le point plein est ce que reçoivent les jeux, le pointillé la vraie position, le cercle ce qui ne compte plus.
+    fn dial(&self, side: usize, zone: u8, warn: bool, ring: Option<f32>, wander: bool) -> Html {
+        let (x, y) = (self.told.raw[side * 2], self.told.raw[side * 2 + 1]);
+        let far = x.hypot(y);
+        let sent = if zone > 0 && !warn { (self.told.sent[side * 2], self.told.sent[side * 2 + 1]) } else { (x, y) };
+        let n = |v: f32| format!("{:.2}", v * 100.0);
+        let name = Self::name(side);
+        let said = if far < 0.02 { txv("games.stickFix.centred", &[("s", name)]) } else {
+            let d = ((y.atan2(x) / std::f32::consts::PI * 2.0).round() as i32 + 4) % 4;
+            txv("games.stickFix.fromTheCentre", &[("s", name), ("x", &((far * 100.0).round() as i32).to_string()), ("d", tx(&format!("games.stickFix.dir.{d}")))])
+        };
+        html!("<svg class=\"zm-c\" viewBox=\"-106 -106 212 212\" role=\"img\" aria-label=\"{}\"><circle class=\"co\" r=\"100\"></circle><path class=\"cx\" d=\"M-100 0H100M0-100V100\"></path>{}{}{}{}{}{}</svg>", said,
+            when(zone > 0, || html!("<circle class=\"zo\" r=\"{}\"></circle>", zone)),
+            when(wander, || html!("<path class=\"tr\" d=\"{}\"></path>", WANDER)),
+            when(zone > 0 && sent == (0.0, 0.0) && far > 0.02, || html!("<circle class=\"om\" cx=\"{}\" cy=\"{}\" r=\"5\"></circle>", n(x), n(y))),
+            when(warn, || html!("<circle class=\"ha\" cx=\"{}\" cy=\"{}\" r=\"10\"></circle>", n(x), n(y))),
+            when(self.heard, || html!("<circle class=\"pt {}\" cx=\"{}\" cy=\"{}\" r=\"5\"></circle>", if warn { "av" } else { "" }, n(sent.0), n(sent.1))),
+            ring.map(|r| html!("<circle class=\"an\" r=\"100\" pathLength=\"100\" stroke-dasharray=\"{} 100\"></circle>", format!("{:.1}", r * 100.0))))
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -65,8 +154,7 @@ pub struct Board {
     pub touch: Touch,
     /// Où le stick est passé, en points du dessin : gauche, droite.
     pub trail: [Vec<(f32, f32)>; 2],
-    /// Lâché, le stick gauche reste à tant de pour cent du centre.
-    pub drift: Option<u32>,
+    pub stick: Stick,
     pub tried: Vec<&'static str>,
     /// Le bouton Retour tenu pour finir l'essai, de 0 à 1.
     pub leaving: f32,
@@ -106,7 +194,7 @@ impl Real {
 
 impl Default for Board {
     fn default() -> Board {
-        Board { sheet: Sheet::List, pads: Vec::new(), on: 0, waiting: None, touch: Touch::default(), trail: Default::default(), drift: None, tried: Vec::new(), leaving: 0.0, lights: LIGHTS, computer: String::new(), simulated: false, calibrates: true, real: None }
+        Board { sheet: Sheet::List, pads: Vec::new(), on: 0, waiting: None, touch: Touch::default(), trail: Default::default(), stick: Stick::default(), tried: Vec::new(), leaving: 0.0, lights: LIGHTS, computer: String::new(), simulated: false, calibrates: true, real: None }
     }
 }
 
@@ -215,15 +303,70 @@ impl Board {
                 None => html!("<div class=\"g-pp vide\"><b class=\"g-j\">{}</b><span><b>{}</b><small>{}</small></span></div>", n, c("freeSlot"), c("turnOnAControllerTo")),
             })
         }).collect();
-        let told = match self.drift { Some(d) => txv("games.controllers.releasedTheLeftStickIsnt", &[("x", &d.to_string())]), None => c(if now.model == Model::Ps { "tiltTheControllerTheDrawing" } else { "pressTheButtonLightsUp" }).into() };
+        let told = c(if now.model == Model::Ps { "tiltTheControllerTheDrawing" } else { "pressTheButtonLightsUp" });
+        let right = match self.stick.told.drifts {
+            Some(side) => self.drifting(side, now),
+            None => html!(
+                "<div class=\"g-md\"><div class=\"g-sc\">{}</div><p class=\"g-mt\" role=\"status\">{}</p><div class=\"t-act\">{}{}{}</div></div>",
+                self.draw(&[]), told, go("essai", c("tryEveryButton"), "pr", ""),
+                if now.rumble { go("vibre", c("testRumble"), "", "vibre") } else { html!("<p class=\"d2\">{}</p>", c("thisControllerHasNoRumble")) },
+                when(self.calibrates, || go("hdr", c("hdrCalibration"), "ac", "ecran"))
+            ),
+        };
         html!(
-            "<div class=\"g-ml\"><h1>{}</h1><p class=\"d2\">{}</p><div class=\"g-pl\" role=\"list\">{}</div>{}</div><div class=\"g-md\"><div class=\"g-sc\">{}</div><p class=\"g-mt\" role=\"status\">{}</p><div class=\"t-act\">{}{}{}</div></div>",
+            "<div class=\"g-ml\"><h1>{}</h1><p class=\"d2\">{}</p><div class=\"g-pl\" role=\"list\">{}</div>{}{}</div>{}",
             c("controllers"), c("eachControllerIsAPlayer"), places,
             self.waiting.as_ref().map(|n| html!("<p class=\"g-at\">{}<span><b>{}</b> {}</span></p>", picto("pad"), txv("games.controllers.isWaitingForASlot", &[("n", n)]), c("fourPlayersAtMostIt"))),
-            self.draw(&[]), told, go("essai", c("tryEveryButton"), "pr", ""),
-            if now.rumble { go("vibre", c("testRumble"), "", "vibre") } else { html!("<p class=\"d2\">{}</p>", c("thisControllerHasNoRumble")) },
-            when(self.calibrates, || go("hdr", c("hdrCalibration"), "ac", "ecran"))
+            go("sticks", tx("games.stickFix.adjustTheSticks"), "ac", ""), right
         )
+    }
+
+    /// À côté de la liste : le stick qui bouge tout seul, et de quoi le corriger.
+    fn drifting(&self, side: usize, now: &Pad) -> Html {
+        let z = |k: &str| tx(&format!("games.stickFix.{k}"));
+        // La manette se dessine comme elle est, pas comme les jeux la voient.
+        let as_is = Touch { sticks: self.stick.told.raw, ..self.touch.clone() };
+        html!(
+            "<div class=\"zt-d\"><div class=\"zt-v\"><div class=\"g-sc derive {}\">{}</div>{}</div><h2>{}</h2><p role=\"status\">{}</p><div class=\"t-act\">{}{}{}</div></div>",
+            if side == 1 { "d" } else { "g" }, drawing(now.model, &as_is, &Default::default(), &[]), self.stick.dial(side, 0, true, None, false),
+            z(if side == 1 { "drifting.theRightStickMovesOn" } else { "drifting.theLeftStickMovesOn" }),
+            z(if side == 1 { "driftingHelp.nobodyIsTouchingItAndIt" } else { "driftingHelp.nobodyIsTouchingItAnd" }),
+            go("mesurer", z("fixThisStick"), "pr", ""), go("essai", tx("games.controllers.tryEveryButton"), "", ""), when(now.rumble, || go("vibre", tx("games.controllers.testRumble"), "", ""))
+        )
+    }
+
+    fn measure(&self, still: bool) -> Html {
+        let s = &self.stick;
+        let z = |k: &str| tx(&format!("games.stickFix.{k}"));
+        let (title, text) = if !s.heard { ("moveTheStickThenLet", "thisControllerHasntSentAnything") } else if s.held { ("theStickMovedWhileMeasuring", "putTheControllerDownWithout") } else { ("letGoOfTheSticks", "putTheControllerDownOne") };
+        let done = if still { (s.told.done * 4.0).floor() / 4.0 } else { s.told.done };
+        html!("<div class=\"zt-m\">{}<h1>{}</h1><p role=\"status\">{}</p></div>", s.dial(s.side, 0, false, Some(done), s.held), z(title), z(text))
+    }
+
+    fn adjust(&self) -> Html {
+        let s = &self.stick;
+        let z = |k: &str| tx(&format!("games.stickFix.{k}"));
+        let (zone, worn) = (s.zone(), s.worn);
+        let title = if worn { z("thisStickIsWornOut") } else if zone == 0 { Stick::name(s.side) } else { z(if s.side == 1 { "fixed.theRightStickIsFixed" } else { "fixed.theLeftStickIsFixed" }) };
+        let text = z(if worn { "atRestItStopsToo" } else if zone > 0 { "whateverMovesInsideTheCircle" } else if s.heard { "itComesBackToThe" } else { "thisControllerHasntSentAnything" });
+        let sticks = when(s.choice, || {
+            let one = |id: &str, side: usize| html!("<button role=\"radio\" aria-checked=\"{}\" class=\"t-it pf {}\" data-id=\"{}\" data-a=\"ok\" data-v=\"{}\"><span>{}</span></button>", side == s.side, if side == s.side { "actif" } else { "" }, id, id, Stick::name(side));
+            html!("<div class=\"t-prof\" role=\"radiogroup\" aria-label=\"{}\">{}{}</div>", z("adjustTheSticks"), one("stickg", 0), one("stickd", 1))
+        });
+        let said = super::reglages::percent(zone as u32);
+        let size = when(!worn, || html!(
+            "<div class=\"la\"><b>{}</b><small>{}</small></div><div class=\"zm-cu\"><div class=\"g-hc\" role=\"slider\" tabindex=\"0\" data-id=\"cercle\" data-a=\"cercle\" aria-label=\"{}\" aria-valuemin=\"0\" aria-valuemax=\"{}\" aria-valuenow=\"{}\" aria-valuetext=\"{}\"><i><u style=\"width:{}%\"></u></i></div><b class=\"mono\">{}</b></div>",
+            z("circleSize"), z("orDeadZone"), z("circleSize"), MOST, zone, said, zone as f32 * 100.0 / MOST as f32, said
+        ));
+        let acts = if worn { html!("{}{}", go("mesurer", z("measureAgain"), "pr", ""), go("finiz", z("done"), "", "")) } else {
+            html!("{}{}{}", go("finiz", z("done"), "pr", ""), go("mesurer", z(if zone > 0 { "measureAgain" } else { "measureAnyway" }), "", ""), when(zone > 0, || go("avantz", z("putItBackAsIt"), "", "")))
+        };
+        let kept = when(!worn && zone > 0, || {
+            let here = z(s.here);
+            let whose = if s.one_pad { txv("games.stickFix.keptForThisControllerOn", &[("a", here)]) } else { txv("games.stickFix.appliesToAllYourControllers", &[("n", self.pad().map_or("", |p| &p.name)), ("a", here)]) };
+            html!("<p class=\"pe\">{}<br>{}</p>", z(if s.grew { "itSettledALittleFurther" } else { "tryItMoveTheStick" }), whose)
+        });
+        html!("<div class=\"zt-r\">{}<div>{}<h1>{}</h1><p role=\"status\">{}</p>{}<div class=\"t-act\">{}</div>{}</div></div>", s.dial(s.side, zone, worn, None, false), sticks, title, text, size, acts, kept)
     }
 
     fn trial(&self) -> Html {
@@ -307,11 +450,14 @@ impl Board {
         )
     }
 
-    pub fn html(&self) -> Html {
+    /// `still` : mouvement réduit.
+    pub fn html(&self, still: bool) -> Html {
         let (class, body) = match &self.sheet {
             Sheet::List if self.pad().is_none() => ("vide", self.list()),
             Sheet::List => ("liste", self.list()),
             Sheet::Try => ("essai", self.trial()),
+            Sheet::Measure => ("mesure", self.measure(still)),
+            Sheet::Adjust => ("regle", self.adjust()),
             Sheet::Light(n) => ("hdr", self.light(*n)),
             Sheet::Auto { steps, offer } => ("auto", self.auto(steps, offer)),
             Sheet::Failed => {

@@ -1100,6 +1100,8 @@ pub fn run(args: &[String]) {
     app.update = crate::app::UpdateState::Checking;
     jobs::check_update(app.store.app.beta, tx.clone());
     let mut pads = pads::Pads::default();
+    gamepads::global().zones().load(&app.store.app.stick_zones);
+    let mut sticks = kybernow_ui::sticks::Follow::default();
     // Les sessions en cours (leur interface est dans `app.sessions`) et ce que `focus::sync` a déjà appliqué à SDL.
     let mut lives = Lives::default();
     let mut focus_applied = focus::Applied::default();
@@ -1523,6 +1525,15 @@ pub fn run(args: &[String]) {
         let active = app.active_id();
         if dirty && wins.list.iter().any(|w| w.front.as_ref().is_some_and(|f| f.on)) {
             app.pads = pads.infos();
+        }
+        // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
+        {
+            let ui = wins.list.iter_mut().filter_map(|w| w.front.as_mut()).filter(|f| f.on).map(|f| &mut f.crystal.ui).find(|u| u.on_pads());
+            pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
+            if let Some(zones) = sticks.turn(ui, |s| pads.position(s)) {
+                app.store.app.stick_zones = zones;
+                app.store.save();
+            }
         }
         asked.extend(front_step(&mut app, &mut wins, &mut dirty));
         // Personne n'a l'app sous les yeux : le système prévient à sa place.
@@ -3046,7 +3057,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             // menu ni touches ouverts) ; en manette-souris, les clics partent par la chaîne de la session active.
             if in_game && app.session().is_some_and(|s| s.pad_mouse) {
                 if let Some(p) = &input {
-                    pads.mouse_input(p, is_button, which, down, value);
+                    pads.mouse_input(p, slot, is_button, which, down, value);
                     if is_button {
                         gamepads::button(slot as u32, pads::button(which), down);
                     }
@@ -3079,7 +3090,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             {
                 p.combo().button(slot as u32, b, false);
             }
-            if let Some(n) = pads.nav(is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down, value) {
                 app.by_pad = true;
                 actions.extend(nav(app, wins, n));
                 app.by_pad = false;

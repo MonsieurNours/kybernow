@@ -783,7 +783,7 @@ pub fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, pla
             if front.on && is_button && !down && which == 0 {
                 actions.extend(front.released(app));
             }
-            if let Some(n) = pads.nav(is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down, value) {
                 actions.extend(super::nav(app, front, n));
                 *dirty = true;
             }

@@ -2199,7 +2199,7 @@ impl Ui {
             }
             Mode::Ended => vue::ended(wide),
             Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
-            Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(),
+            Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(self.reduced),
             Mode::Settings if self.salon.is_some() => self.salon_html(),
             Mode::Settings => if self.tele.is_some() { self.tele_html() } else { self.pages_html() },
             Mode::Session => html!("<div class=\"{}\" data-mode=\"session\"></div>", if self.desk() { "l-ui" } else { "t-ui" }),
@@ -2336,6 +2336,10 @@ impl Ui {
             // À la télé, une page garde toujours un choix : la télécommande n'aurait plus rien à presser.
             if !self.desk() && self.mode == Mode::Journey && self.case.is_none() && self.top().is_none() && win.focused() == NONE && let Some(n) = parcours::FIRST.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
                 self.land(n, win);
+            }
+            // De même sur la page des manettes : un bouton peut partir pendant qu'on le montre.
+            if self.on_pads() && self.top().is_none() && win.focused() == NONE && let Some(n) = win.all(manettes::FIRST, 0).into_iter().next() {
+                win.set_focus(n, true);
             }
             if std::mem::take(&mut self.show_choice) {
                 let n = win.find(".pal [aria-selected=true]");
