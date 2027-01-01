@@ -11,7 +11,7 @@
 //! `session` : un hôte ordinaire. `passage` : une seconde connexion, sous le nom
 //! et le jeton d'un fichier. Puis, une commande par ligne :
 //! `souris X Y`, `clic [X Y]`, `bas`, `haut`, `relatif X Y`, `molette Y`,
-//! `texte …`, `attends S`, `bilan`, `stop`, `coupe` (partir sans prévenir).
+//! `texte …`, `touche HEX…`, `stylet X Y`, `attends S`, `bilan`, `stop`, `coupe` (partir sans prévenir).
 
 use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use kybernow_core::console::{Console, DeviceInfo, Mode};
-use kybernow_core::input::{Clock, InputPipeline, InputPlatform, MonotonicClock, Options, PointerLayer};
+use kybernow_core::input::{Clock, InputPipeline, InputPlatform, MonotonicClock, Options, PenInput, PointerLayer};
 use kybernow_core::latency::now_micros;
 use kybernow_core::media::{Packet, PacketHandler};
 use kybernow_core::near::{DeviceInfoEq, Hello, Opened, Place, Size, What};
@@ -204,7 +204,22 @@ fn become_display(app: &App, console: &Console, place: Place, (width, height): (
     opened
 }
 
+/// Le journal du cœur et de Kyber, avec `KN_LOG=info` (ou `debug`).
+struct Journal;
+impl log::Log for Journal {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        println!("          [{} {}] {}", r.level(), r.target(), r.args());
+    }
+    fn flush(&self) {}
+}
+
 fn main() {
+    if let Some(level) = std::env::var("KN_LOG").ok().and_then(|l| l.parse().ok()) {
+        let _ = log::set_logger(&Journal).map(|()| log::set_max_level(level));
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [host, port, print, what, how, dims, folder] = args.as_slice() else { panic!("sept arguments attendus") };
     let port: u16 = port.parse().expect("port");
@@ -289,6 +304,21 @@ fn main() {
                 i.set_relative(false);
             }
             (Some("molette"), Some(i)) => i.wheel(0.0, number(1) as f32),
+            // Touches par leur code : `touche 38` seule, `touche 38 f` tenue puis l'autre.
+            (Some("touche"), Some(i)) => {
+                let keys: Vec<u16> = words[1..].iter().filter_map(|w| u16::from_str_radix(w, 16).ok()).collect();
+                keys.iter().for_each(|k| i.key(*k, true));
+                std::thread::sleep(Duration::from_millis(80));
+                keys.iter().rev().for_each(|k| i.key(*k, false));
+            }
+            (Some("stylet"), Some(i)) => {
+                let pen = |in_range, contact| PenInput { in_range, contact, pressure: if contact { 0.5 } else { 0.0 }, tilt: None, rotation: None, eraser: false, barrel: false };
+                let sent = [pen(true, false), pen(true, true), pen(true, false), pen(false, false)].map(|p| {
+                    std::thread::sleep(Duration::from_millis(40));
+                    i.pen_on(None, number(1) as i16, number(2) as i16, &p)
+                });
+                app.say(format!("stylet parti : {sent:?}"));
+            }
             (Some("texte"), Some(i)) => i.type_text(line.trim_start_matches("texte").trim()),
             (Some(_), None) => app.say("pas encore de commandes"),
             _ => {}
