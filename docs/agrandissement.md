@@ -50,6 +50,15 @@ Le réglage reste visible et la personne peut l'allumer. Les consoles PlayStatio
 
 La super-résolution de VideoToolbox a été écartée : sa version « à faible latence » refuse plus de 1280 pixels de côté, et l'autre prend 413 ms par image en 1080p.
 
+## Comment, sur Windows
+
+`apps/windows/src/upscaler.rs` et `upscale.hlsl` : FidelityFX Super Resolution 1.0 d'AMD (licence MIT, notice dans le fichier). Dans le tracé Direct3D 11 de l'image : couleurs à la taille reçue (8 bits en SDR, PQ 10 bits en HDR), agrandissement (EASU), puis la même netteté que sur Mac (RCAS). Rien n'est compilé ni gardé sur la carte avant la première image agrandie ; éteint, le tracé est celui d'avant.
+
+- Le temps de la carte se lit quelques images plus tard, sans jamais l'attendre, et sans les surfaces de l'app posées par-dessus.
+- Une carte qui ne sait pas donner ce temps n'agrandit pas : rien n'arrêterait un PC qui ne suit pas.
+- Essai hors ligne, sans fenêtre : `kybernow --upscale-test --cost`. Dans la VM Windows 11 (ARM64, le 01/01/2027) : lettres et traits plus proches de l'original que l'image étirée aux trois tailles essayées, en place au pixel près, couleurs et bandes noires gardées. La carte virtuelle ne donne pas de temps utilisable.
+- **Pas essayé** : un vrai PC (coût, coupure), une vraie session, le HDR, plusieurs écrans.
+
 ## Mesuré
 
 Mac M4 Max, le 29/12/2026, par `apps/macos/tests/upscale/run.sh nettete` et `cout`. La référence est la même image, dessinée directement à la taille de l'écran.
@@ -105,5 +114,6 @@ Après `Wait`, redessiner la dernière image au bout du délai : un bureau immob
 
 ## Pas encore là
 
-- Windows, Linux, Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
+- Linux, Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
+- Windows : pour un ordinateur seulement. Une partie sur une console y est étirée, et le réglage ne s'y montre pas.
 - Apple TV : pour une console seulement. Pour un ordinateur, le réglage reste caché : le téléviseur agrandit déjà l'image lui-même, et il faudrait d'abord mesurer.

@@ -50,6 +50,15 @@ The setting stays visible and the person can turn it on. PlayStation consoles do
 
 VideoToolbox super-resolution was ruled out: its “low latency” version refuses more than 1280 pixels per side, and the other takes 413 ms per picture at 1080p.
 
+## How, on Windows
+
+`apps/windows/src/upscaler.rs` and `upscale.hlsl`: AMD's FidelityFX Super Resolution 1.0 (MIT license, notice in the file). Within the picture's Direct3D 11 drawing: colours at the received size (8 bits in SDR, 10-bit PQ in HDR), upscaling (EASU), then the same sharpness as on Mac (RCAS). Nothing is compiled or kept on the card before the first upscaled picture; turned off, the drawing is the same as before.
+
+- The card's time is read a few pictures later, without ever waiting for it, and without the app's surfaces laid on top.
+- A card that can't give that time doesn't upscale: nothing would stop a PC that can't keep up.
+- Offline test, without a window: `kybernow --upscale-test --cost`. In the Windows 11 VM (ARM64, 01/01/2027): letters and lines closer to the original than the stretched picture at the three sizes tried, in place to the pixel, colours and black bars kept. The virtual card gives no usable time.
+- **Not tried**: a real PC (cost, automatic cut), a real session, HDR, several displays.
+
 ## Measured
 
 M4 Max Mac, on 29/12/2026, with `apps/macos/tests/upscale/run.sh nettete` and `cout`. The reference is the same picture, drawn directly at the screen's size.
@@ -105,5 +114,6 @@ After `Wait`, draw the last picture again once the delay is over: a still deskto
 
 ## Not there yet
 
-- Windows, Linux, Android, LG TVs and the web client have no upscaler: they stretch the picture, and the setting doesn't show there.
+- Linux, Android, LG TVs and the web client have no upscaler: they stretch the picture, and the setting doesn't show there.
+- Windows: for a computer only. A game on a console is stretched there, and the setting doesn't show.
 - Apple TV: for a console only. For a computer, the setting stays hidden: the TV already upscales the picture itself, and it would have to be measured first.
