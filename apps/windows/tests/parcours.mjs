@@ -182,7 +182,7 @@ const essais = {
     await pause(400)
     await p.js(`vue({}); 0`)
     await pause(700)
-    assert.match(await texte(), /Vaut pour toutes vos manettes « DualSense » sur/)
+    assert.match(await texte(), /Vaut pour toutes vos manettes «\s?DualSense\s?» sur/)
     // La proposition arrive sous un clic déjà parti.
     const corriger = `[...document.querySelectorAll('[data-side=left] button')].find((b) => /Corriger ce stick/.test(b.textContent))`
     await p.js(`vue({ drifts: 'left' }); 0`)

@@ -24,18 +24,18 @@
 <svg viewBox="0 0 1000 620" role="img" aria-label={sony ? 'DualSense' : 'Xbox'}>
   {#each TRIGGERS as t, i (i)}
     <path class="part" d={t.d} /><clipPath id="g-{id}-{i}"><path d={t.d} /></clipPath>
-    <rect class="level" x={t.x - 110} y={102 - 82 * Math.max(0, triggers[i])} width="220" height="82" clip-path="url(#g-{id}-{i})" /><text x={t.x} y="68">{t.name[sony ? 0 : 1]}</text>
+    <rect class="level" x={t.x - 110} y={102 - 82 * Math.max(0, triggers[i])} width="220" height="82" clip-path="url(#g-{id}-{i})" /><text class="t" class:full={triggers[i] > 0.02} x={t.x} y="68">{t.name[sony ? 0 : 1]}</text>
   {/each}
   <path class="part deep" class:on={on('l1')} d="M156 142C190 108 270 98 346 104L342 124C272 118 204 124 164 156Z" />
   <path class="part deep" class:on={on('r1')} d="M844 142C810 108 730 98 654 104L658 124C728 118 796 124 836 156Z" />
   <path class="part" d={BODY} />
-  {#if sony}<path class="part deep" d="M398 142H602L590 268Q588 282 574 282H426Q412 282 410 268Z" />{/if}
-  <rect class="part deep" class:on={on('back')} x={sony ? 348 : 424} y={sony ? 150 : 232} width={sony ? 20 : 34} height={sony ? 46 : 34} rx={sony ? 10 : 17} />
-  <rect class="part deep" class:on={on('start')} x={sony ? 632 : 542} y={sony ? 150 : 232} width={sony ? 20 : 34} height={sony ? 46 : 34} rx={sony ? 10 : 17} />
-  <circle class="part deep" class:on={on('guide')} cx="500" cy={sony ? 384 : 184} r={sony ? 21 : 28} />
-  {#each CROSS as [k, turn] (k)}<path class="part deep" class:on={on(k)} transform="translate({dpad[0]} {dpad[1]}) rotate({turn})" d="M-20-66Q-20-74-12-74H12Q20-74 20-66V-34L0-14L-20-34Z" />{/each}
+  {#if sony}<path class="part deep thin" d="M398 142H602L590 268Q588 282 574 282H426Q412 282 410 268Z" />{:else}<rect class="part deep thin" x="474" y="292" width="52" height="24" rx="12" />{/if}
+  <rect class="part deep thin" class:on={on('back')} x={sony ? 348 : 424} y={sony ? 150 : 232} width={sony ? 20 : 34} height={sony ? 46 : 34} rx={sony ? 10 : 17} />
+  <rect class="part deep thin" class:on={on('start')} x={sony ? 632 : 542} y={sony ? 150 : 232} width={sony ? 20 : 34} height={sony ? 46 : 34} rx={sony ? 10 : 17} />
+  <circle class="part deep thin" class:on={on('guide')} cx="500" cy={sony ? 384 : 184} r={sony ? 21 : 28} />
+  {#each CROSS as [k, turn] (k)}<path class="part deep thin" class:on={on(k)} transform="translate({dpad[0]} {dpad[1]}) rotate({turn})" d="M-20-66Q-20-74-12-74H12Q20-74 20-66V-34L0-14L-20-34Z" />{/each}
   {#each FACES as f (f.key)}
-    <g class:lit={on(f.key)}><circle class="part deep" class:on={on(f.key)} cx={f.x} cy={f.y} r="32" />{#if sony}<path class="sign" d={f.d} />{:else}<text x={f.x} y={f.y + 10}>{f.letter}</text>{/if}</g>
+    <g class:lit={on(f.key)}><circle class="part deep thin" class:on={on(f.key)} cx={f.x} cy={f.y} r="32" />{#if sony}<path class="sign" d={f.d} />{:else}<text x={f.x} y={f.y + 10}>{f.letter}</text>{/if}</g>
   {/each}
   {#each [{ k: 'ls', at: left, x: sticks[0], y: sticks[1] }, { k: 'rs', at: [628, 384], x: sticks[2], y: sticks[3] }] as s (s.k)}
     <circle class="well" cx={s.at[0]} cy={s.at[1]} r="62" />
@@ -62,9 +62,16 @@
   .deep {
     fill: var(--kn-relief);
   }
+  .thin {
+    stroke-width: 2;
+  }
   .sign,
   .inner {
     fill: none;
+  }
+  .sign {
+    stroke: var(--kn-text-second);
+    stroke-width: 3.4;
   }
   .inner {
     stroke-width: 1.5;
@@ -85,6 +92,12 @@
   text {
     text-anchor: middle;
     fill: var(--kn-text-second);
+  }
+  .t {
+    font-size: 23px;
+  }
+  .full {
+    fill: var(--kn-on-fill);
   }
   .lit .sign {
     stroke: var(--kn-on-fill);

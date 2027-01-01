@@ -25,7 +25,8 @@
   let box: HTMLElement | undefined = $state()
   let last: Side = 'left'
 
-  $effect(() => void load(['games'], lang()).then(() => (ready = true)))
+  // Le chargement change ce que `lang` et les textes lisent : suivi, il se relancerait sans fin.
+  onMount(() => void load(['games'], lang()).then(() => (ready = true)))
   onMount(() => {
     let round = 0
     const off = listen<SticksView>('sticks', (v) => {
@@ -130,7 +131,7 @@
             {#if me}<Button kind="bare" onclick={cancel}>{tx('games', 'common.cancel')}</Button>
             {:else if off}<Button kind="primary" onclick={settled.pick(() => measure(s))}>{f('fixThisStick')}</Button>
             {:else}
-              <Button disabled={!view.ready || !!measuring} onclick={settled.pick(() => measure(s))}>{f(used || zone ? 'measureAgain' : 'measureAnyway')}</Button>
+              <Button disabled={!view.ready} onclick={settled.pick(() => measure(s))}>{f(used || zone ? 'measureAgain' : 'measureAnyway')}</Button>
               {#if zone && !used}<Button kind="bare" class="back" onclick={settled.pick(() => set(s, 0, true))}>{f('putItBackAsIt')}</Button>{/if}
             {/if}
           </div>
@@ -143,7 +144,7 @@
         <h3>{f('tryTheController')}</h3>
         <p>{c('pressTheButtonLightsUp')}</p>
         <p>{view.one ? f('keptForThisControllerOn', { a: page.here.lemoi }) : f('appliesToAllYourControllers', { n: pad.name, a: page.here.lemoi })} {f('fixesApplyInGamesOn')}</p>
-        <Button icon="vibre" onclick={() => invoke('sticks_shake', { id: pad.id })}>{c('testRumble')}</Button>
+        <Button onclick={() => invoke('sticks_shake', { id: pad.id })}>{c('testRumble')}</Button>
       </div>
     </div>
   {:else}
@@ -261,7 +262,7 @@
     height: 20px;
     margin-top: -7px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--kn-surface);
     box-shadow: 0 0 0 2px var(--kn-accent);
   }
   .acts {
@@ -280,8 +281,12 @@
     gap: 26px;
     margin-top: 20px;
   }
+  .try h3 {
+    line-height: 1.06;
+  }
   .try p {
     margin-top: 5px;
+    line-height: 1.45;
   }
   .try :global(.kn-bt) {
     margin-top: 14px;

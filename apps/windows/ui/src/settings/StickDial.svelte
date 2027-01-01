@@ -44,9 +44,6 @@
     stroke: var(--kn-line-strong);
     stroke-width: 1.4;
   }
-  :global([data-theme='dark']) .ground {
-    fill: var(--kn-surface);
-  }
   .cross {
     fill: none;
     stroke: var(--kn-line-strong);

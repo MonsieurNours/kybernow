@@ -322,7 +322,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
       if (/z:/.test(step)) return gamepads({ zones: [18, 0], sticks: off })
       press('[data-side=left] .acts button')
       if (/use:/.test(step)) return gamepads({ measure: 'worn', sticks: [0.47, -0.16, 0.01, 0.01] })
-      return /tenu:/.test(step) ? gamepads({ measure: 'going', held: true, sticks: [0.3, 0.22, 0.01, 0.01] }) : gamepads({ measure: 'going', done: 0.62, sticks: off })
+      return /tenu:/.test(step) ? gamepads({ measure: 'going', held: true, sticks: [0.3, 0.22, 0.01, 0.01] }) : gamepads({ measure: 'going', done: 0.62 })
     }
     if (step.startsWith('js:PARC')) return void (at = /liste/.test(step) ? 'montage' : ['main', 'studio', 'attic'][+/maison=(\d)/.exec(step)![1]])
     if (step.startsWith('js:const p')) {
