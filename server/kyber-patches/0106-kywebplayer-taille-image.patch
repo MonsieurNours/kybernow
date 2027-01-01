@@ -1,5 +1,5 @@
 diff --git a/kywebplayer/src/video/decoder.rs b/kywebplayer/src/video/decoder.rs
-index 9b4f658..dacd9b4 100644
+index 9b4f658..d9f283c 100644
 --- a/kywebplayer/src/video/decoder.rs
 +++ b/kywebplayer/src/video/decoder.rs
 @@ -145,7 +145,8 @@ impl VideoDecoder {
@@ -12,7 +12,7 @@ index 9b4f658..dacd9b4 100644
          let video_codec = Self::get_video_codec(self.kymux_codec)?;
  
          info!("Create VideoDecoder for codec {video_codec:?}");
-@@ -168,6 +169,16 @@ impl VideoDecoder {
+@@ -168,6 +169,18 @@ impl VideoDecoder {
          let decoder_config = web_sys::VideoDecoderConfig::new(&desc.webcodec);
          decoder_config.set_hardware_acceleration(desc.hardware_acceleration);
          decoder_config.set_optimize_for_latency(true);
@@ -21,6 +21,8 @@ index 9b4f658..dacd9b4 100644
 +            VideoCodec::H264 => super::size::h264(data),
 +            VideoCodec::HEVC => super::size::hevc(data),
 +            VideoCodec::AV1 => super::size::av1(data),
++            #[allow(unreachable_patterns)]
++            _ => None,
 +        };
 +        if let Some((width, height)) = size {
 +            decoder_config.set_coded_width(width);
@@ -29,7 +31,7 @@ index 9b4f658..dacd9b4 100644
          Some(decoder_config)
      }
  
-@@ -179,7 +190,7 @@ impl VideoDecoder {
+@@ -179,7 +192,7 @@ impl VideoDecoder {
          }
  
          if packet.header.is_config {
