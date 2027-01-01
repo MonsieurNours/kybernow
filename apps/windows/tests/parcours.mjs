@@ -154,6 +154,49 @@ const essais = {
     assert.equal(await p.js(`document.querySelector('form input').value`), '10.0.0.9:9443')
     assert.deepEqual(await p.js(`appels.filter((c) => /pair|probe|add/.test(c))`), [])
   },
+  'Loin de l’ordinateur : son empreinte est lue avant d’être comparée, une autre arrête tout': async () => {
+    const ouvre = async (annonce) => {
+      await p.js(`window.sonde = plus_tard(); rep.pair_start = '482913'; rep.pair_poll = 'pending'; rep.probe_address = () => sonde; rep.add_computer = (a) => { window.envoye = a.candidate; return 'neuf' }; window.envoye = null; appels.length = 0; essai.pose('Add', { discovered: [], computers: [], start: { kind: 'found', found: { id: 'x', name: 'PC', host: '10.0.0.9', port: 9443, fingerprint: ${JSON.stringify(annonce)} } }, onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)
+      await pause(600)
+      await bouton('Je ne suis pas devant l’ordinateur')
+    }
+    const lue = `{ host: '10.0.0.9', port: 9443, name: 'PC', fingerprint: 'sha256:AA:BB', fingerprint_short: 'AAAA BBBB CCCC DDDD' }`
+    const pret = `(${nomme('Ce sont les mêmes')})?.disabled === false`
+    for (const annonce of [null, 'sha256:aabb']) {
+      await ouvre(annonce)
+      assert.ok(await p.js(`appels.includes('probe_address')`), 'l’ordinateur n’est pas interrogé')
+      assert.equal(await p.js(`!!(${pret})`), false, 'rien à comparer, et pourtant le bouton répond')
+      await p.js(`sonde.ok(${lue}); 0`)
+      assert.ok(await attends(pret))
+      assert.match(await texte(), /AAAA/)
+      await bouton('Ce sont les mêmes')
+      await tape('input[autocomplete=username]', 'camille')
+      await tape('input[type=password]', 'secret')
+      assert.equal(await p.js('envoye'), null)
+      await bouton('Ajouter l’ordinateur')
+      assert.equal(await p.js('envoye.fingerprint'), 'sha256:AA:BB')
+    }
+    await ouvre('sha256:ccdd')
+    await p.js(`sonde.ok(${lue}); 0`)
+    await pause(300)
+    assert.match(await texte(), /N’allez pas plus loin/)
+    assert.equal(await p.js('envoye'), null)
+    // Aucune réponse : rien à comparer, on peut réessayer.
+    await ouvre(null)
+    await p.js(`rep.probe_address = ${lue}; sonde.ok(Promise.reject('-')); 0`)
+    await pause(300)
+    assert.equal(await p.js(`!!(${nomme('Ce sont les mêmes')})`), false)
+    await bouton('Réessayer')
+    assert.ok(await attends(pret), 'après « Réessayer », rien à comparer')
+    assert.equal(await p.js('envoye'), null)
+    // Gardé sans empreinte : le nouveau mot de passe attend la comparaison.
+    await p.js(`essai.pose('Add', { discovered: [], computers: [], start: { kind: 'password', computer: { id: 'x', name: 'PC', host: '10.0.0.9', port: 9443, user: 'camille', fingerprint: null, fingerprint_short: '' } }, onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)
+    await pause(600)
+    await tape('input[type=password]', 'secret')
+    await bouton('Se connecter')
+    assert.ok(await attends(pret), 'l’empreinte n’est pas montrée')
+    assert.equal(await p.js('envoye'), null)
+  },
   'Rejoindre : après Retour, la réponse n’ouvre rien et l’hôte est prévenu': async () => {
     const quitte = async (reponse) => {
       await p.js(`window.faits = []; window.porte = plus_tard(); rep.share_join = () => porte; for (const c of ['share_return', 'share_cancel']) rep[c] = (a) => void faits.push([c, a.id ?? a.wait]); essai.pose('Join', { code: '482913', onclose() {}, onjoined: () => faits.push('ouvert'), onborrow: () => faits.push('emprunt'), oninvite: () => faits.push('invitation') }); 0`)

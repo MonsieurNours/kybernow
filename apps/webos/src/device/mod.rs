@@ -85,6 +85,8 @@ pub enum Event {
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
     Invited { attempt: u32, result: Result<crate::model::Host, String> },
+    /// Invitations : l'empreinte d'Admin, avant le mot de passe.
+    InviteLooked { attempt: u32, seen: crate::app::InviteSeen },
     PairFailed(crate::app::PairEnd),
     Status(Status),
     /// Mode de l'écran de la session (pour la dernière session).
@@ -1420,6 +1422,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             }
         },
         // Invitations : l'ordinateur est ajouté (gardé, choisi sur l'accueil), ou le refus va sous le champ.
+        Event::InviteLooked { attempt, seen } => actions.extend(app.invitation_looked(attempt, seen)),
         Event::Invited { attempt, result } => match result {
             Ok(host) => actions.extend(app.invitation_added(attempt, host)),
             Err(e) => app.invitation_failed(attempt, e),
@@ -1842,7 +1845,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
                 l.handle.session.give_back();
             }
         }
-        Action::RedeemInvite { attempt, password } => jobs::invite_redeem(attempt, password, device_info(&app.store, &app.tv), tx.clone()),
+        Action::InviteLook { attempt, hosts } => jobs::invite_look(attempt, hosts, tx.clone()),
+        Action::RedeemInvite { attempt, compared, password } => jobs::invite_redeem(attempt, compared, password, device_info(&app.store, &app.tv), tx.clone()),
         Action::FriendAdd { address, port, fingerprint, relay, sid, login, password, remember, editing } => jobs::friend_add(address, port, fingerprint, relay, sid, login, password, remember, editing, tx.clone()),
         Action::Lend(op) => {
             let host = live.as_ref().and_then(|_| app.session.as_ref()).and_then(|s| app.store.host(&s.host)).cloned();

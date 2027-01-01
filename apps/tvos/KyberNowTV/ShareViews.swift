@@ -300,7 +300,9 @@ struct InviteAddView: View {
             .focused($focus, equals: .back)
             .padding(.leading, 96).padding(.top, 56)
 
-            VStack(alignment: .leading, spacing: 26) {
+            Group { if case let .compare(print)? = model.proof {
+                TVCompare(name: model.computer, fingerprint: print, words: TVCompare.ask(nil), same: model.same, different: model.different)
+            } else { VStack(alignment: .leading, spacing: 26) {
                 Text(model.title).font(Theme.display(48, 640)).tracking(-48 * 0.03).lineLimit(2)
                 Text(InviteText.help).font(Theme.sans(23)).foregroundStyle(Theme.text2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -333,15 +335,15 @@ struct InviteAddView: View {
                 }
                 status
                 HStack(spacing: 20) {
-                    Button(InviteText.add) { add() }
+                    Button(model.proof == .silent ? Ecran.session("connectionLost.tryAgain") : InviteText.add) { model.proof == .silent ? model.look(in: store) : add() }
                         .buttonStyle(PrimaryButton(height: 72, fontSize: 25))
-                        .disabled(!filled)
+                        .disabled(model.proof != .silent && !(filled && model.proof == .sure))
                         .focused($focus, equals: .add)
                     Button(StationText.cancel) { leave() }
                         .buttonStyle(ChoiceButton(selected: false, height: 72, light: true))
                         .focused($focus, equals: .cancel)
                 }
-            }
+            } } }
             .padding(.horizontal, 60).padding(.vertical, 56)
             .frame(width: 1100, alignment: .topLeading)
             .glass(30)
@@ -353,6 +355,7 @@ struct InviteAddView: View {
         .tvArrives($focus, .password)
         .onExitCommand { leave() }
         .onAppear {
+            model.look(in: store)
             // Le rappel ne retient que l'app : en capturant la vue, qui tient
             // `model` (StateObject), le modèle se retiendrait lui-même.
             model.onAdded = { [app] host in
@@ -365,7 +368,10 @@ struct InviteAddView: View {
             model.cancel()
             model.onAdded = nil
         }
-        .onChange(of: model.password) { _, _ in model.passwordChanged() }
+        .onChange(of: model.password) { _, _ in if model.proof == .sure { model.passwordChanged() } }
+        .onChange(of: model.proof == .changed) { _, wrong in
+            if wrong { app.show(notice: Ecran.link("start.wrongComputer.thisIsntTheComputerYou")); leave() }
+        }
     }
 
     @ViewBuilder private var status: some View {
