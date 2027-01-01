@@ -577,6 +577,12 @@ enum SettingsText {
         String(localized: "L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin.")
     }
 
+    /// « Écran virtuel » coupé : pourquoi la définition et la fréquence ne se règlent pas.
+    static var ownDefinition: String { String(localized: "Sans écran virtuel, l'ordinateur garde ses écrans tels quels.") }
+    /// « Affichage des images » : en plein écran sur un écran variable, « Immédiat » ne change rien.
+    static var syncHelp: String { String(localized: "Synchronisé évite les déchirures. Immédiat gagne une fraction de milliseconde, dans une fenêtre ou sur un écran à fréquence fixe. En plein écran sur un écran à fréquence variable (VRR), chaque image reste synchronisée et part dès qu'elle est prête.") }
+    static var ownRefresh: String { String(localized: "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans.") }
+
     /// Rubrique Image, sous Définition : « Écrans » (Mac, Windows, Linux).
     static var screensTitle: String { String(localized: "Écrans") }
     static var screensHelp: String {

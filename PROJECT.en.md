@@ -18,7 +18,7 @@ This document gives the decisions in force and the architecture. Planned work is
 | Foundation | Kyber (server + client SDK), pinned version (0.30.0) |
 | Use | Gaming **and** remote desktop → “Game”, “Desktop” and “Max” profiles |
 | Distribution | Public releases on GitHub (AGPL-3.0), one number for all of KyberNow; no LG Content Store. Android (phone, tablet, Android TV): Google Play in preparation since 07/12/2026, a version without updates from GitHub (`apps/android/README.en.md`, “Updates and publishing”); the GitHub APK stays. Apple TV, iPhone and iPad: App Store in preparation, with lending and PlayStation consoles (decision of 23/11/2026, [docs/app-store.en.md](docs/app-store.en.md)); until then, installed from a Mac (sideload). Mac app outside the Mac App Store (Developer ID, Sparkle) |
-| Network | LAN (Bonjour discovery). Away from home: through KyberNow's relay (“Access away from home” in Admin, off by default; see KyberNow Share and relay, below), or through a VPN (Tailscale/WireGuard, documented). No NAT traversal: the Station itself opens the connection to the relay, nothing to open on the router |
+| Network | LAN (Bonjour discovery). Away from home: through KyberNow's relay (“Access away from home” in Admin, off by default; see KyberNow Share and relay, below), or through a VPN (Tailscale/WireGuard, documented). The Station itself opens the connection to the relay, nothing to open on the router. Decision of 29 December 2026: direct connection away from home in 0.90 (NAT traversal by our tunnel, the relay making the introduction and staying ready to take over), off by default, never for guests, with no open port and no outside service; in preparation ([docs/connexion-directe.en.md](docs/connexion-directe.en.md)) |
 | Windows installer | Our own installer (Rust, WebView2 and Svelte, built from the Mac), which lays down Kyber 0.30's files itself (no call to the official installer) |
 | Password | Asked during installation: same username/password for Kyber (Basic) and kyber-admin |
 | Virtual display | **SudoVDA** driver (MIT/CC0, Apollo's), isolated behind an interface (`server/admin/src/display`) |
@@ -62,7 +62,7 @@ This document gives the decisions in force and the architecture. Planned work is
 - Gamepads: ViGEmBus driver required on the server.
 - Web client served by the controller at `/webclient/`.
 - Client SDK: Rust core, C bindings (`libclient`, `libkynput`) through cbindgen; rendering through VLC (fork). `kyber-ios` app (iOS/tvOS) **not public**.
-- No NAT traversal → LAN / VPN.
+- No NAT traversal in Kyber → LAN / VPN; away from home, KyberNow's tunnel takes care of it.
 - Sources: https://gitlab.com/kyber (docs: `kyber/kyber`, apps: `kyber/apps/*`, core: `kyber/core/*`).
 
 ## Architecture

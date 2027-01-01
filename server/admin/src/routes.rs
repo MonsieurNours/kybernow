@@ -28,6 +28,8 @@ pub enum Need {
     /// Réveiller un autre ordinateur du réseau : tout appareil ajouté, sauf par une
     /// invitation, avec le laissez-passer de cet ordinateur-là.
     Wake,
+    /// Les appareils proches : tout appareil ajouté, sauf par une invitation.
+    Near,
     /// Redémarrer, vérifier les mises à jour, mettre à jour : un appareil de confiance.
     Station,
     /// Faire l'hôte du prêt : un appareil de confiance.
@@ -53,7 +55,7 @@ const fn r(method: Method, path: &'static str, need: Need, relay: Class) -> Rout
     Route { method, path, need, relay }
 }
 
-use Need::{Admin, Connect, Consoles, Installer, Lend, Local, Open, Screen, Settings, Station, Wake};
+use Need::{Admin, Connect, Consoles, Installer, Lend, Local, Near, Open, Screen, Settings, Station, Wake};
 
 #[rustfmt::skip]
 pub const ROUTES: &[Route] = &[
@@ -198,6 +200,8 @@ pub const ROUTES: &[Route] = &[
     r(Method::GET, "/api/stream/foreground", Connect, Class::Device),
     r(Method::GET, "/api/stream/preview", Connect, Class::Device),
     r(Method::POST, "/api/stream/end", Connect, Class::Device),
+    r(Method::POST, "/api/stream/direct", Connect, Class::Device),
+    r(Method::DELETE, "/api/stream/direct", Connect, Class::Device),
     r(Method::POST, "/api/stream/recording", Connect, Class::Device),
     r(Method::GET, "/api/recording", Admin, Class::Never),
     r(Method::POST, "/api/recording", Admin, Class::Never),
@@ -207,6 +211,16 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/stream/station/restart", Station, Class::StationAdmin),
     r(Method::POST, "/api/stream/station/update", Station, Class::StationAdmin),
     r(Method::POST, "/api/stream/station/check", Station, Class::StationAdmin),
+    r(Method::POST, "/api/stream/near", Near, Class::Settings),
+    r(Method::POST, "/api/stream/near/asks", Near, Class::Settings),
+    r(Method::POST, "/api/stream/near/asks/{id}/{action}", Near, Class::Settings),
+    r(Method::GET, "/api/stream/near/consents", Near, Class::Settings),
+    r(Method::DELETE, "/api/stream/near/consents/{id}", Near, Class::Settings),
+    r(Method::GET, "/api/near/consents", Admin, Class::Never),
+    r(Method::DELETE, "/api/near/consents/{id}", Admin, Class::Never),
+    r(Method::POST, "/api/local/near", Local, Class::Never),
+    r(Method::POST, "/api/local/near/asks", Local, Class::Never),
+    r(Method::DELETE, "/api/local/near/asks/{id}", Local, Class::Never),
     r(Method::GET, "/api/consoles", Consoles, Class::Device),
     r(Method::POST, "/api/consoles/beat", Consoles, Class::Device),
     r(Method::POST, "/api/wake", Wake, Class::Settings),
@@ -258,6 +272,7 @@ pub const ROUTES: &[Route] = &[
     r(Method::PUT, "/api/computer/sound", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/awake", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/idle", Settings, Class::Settings),
+    r(Method::PUT, "/api/computer/away", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/startup", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/wake/others", Settings, Class::Settings),
     r(Method::PUT, "/api/computer/wake/by", Settings, Class::Settings),

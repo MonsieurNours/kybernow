@@ -25,6 +25,8 @@ sed -i '' 's/^@main$//' "$WORK/src/KyberNowApp.swift"
 cp "${KYBERNOW_BAR_MAIN:-$HERE/main.swift}" "$WORK/src/main.swift"
 xcrun xcstringstool compile "$MAC/KyberNow/Localizable.xcstrings" --output-directory "$APP/Resources"
 cp -R "$MAC/KyberNow/Fonts/." "$APP/Resources/"
+# Un autre essai peut demander le vrai bloc de cristal (tests/peinture) : ses images, sinon il ne se dessine pas.
+[ -z "${KYBERNOW_BAR_BLOCK:-}" ] || cp "$V3"/plongee/images/*.webp "$V3"/plongee/textures/960/*.webp "$APP/Resources/"
 cp "$ROOT"/apps/core/src/i18n/ecrans/{link,session,settings,games,system}.*.json "$APP/Resources/"
 # Les icônes (Phosphor) du catalogue de l'app, pour les images de KYBERNOW_BAR_SNAPSHOTS.
 xcrun actool "$MAC/KyberNow/Assets.xcassets" --compile "$APP/Resources" --platform macosx \
@@ -43,7 +45,8 @@ if ! xcrun swiftc ${KYBERNOW_BAR_SPEED:--Onone} -D DEBUG -swift-version 5 -targe
     -F "$PRODUCTS" -framework KyberKit -framework Sparkle -I "$VENDOR/include" -I "$VENDOR/KyberNow/include" -I "$MAC/PyroWave/module" -I "$MAC/../block/include" \
     -L "$VENDOR/Frameworks" -lkybernow -Xlinker -rpath -Xlinker "$PRODUCTS" -Xlinker -rpath -Xlinker "$VENDOR/Frameworks" \
     -o "$APP/MacOS/Essai" "$WORK"/src/*.swift > "$WORK/log" 2>&1; then
-    grep error "$WORK/log" >&2 || cat "$WORK/log" >&2
+    grep "swift:.*error:" "$WORK/log" >&2 || grep error "$WORK/log" >&2 || cat "$WORK/log" >&2
+    cp "$WORK/log" "${KYBERNOW_BAR_LOG:-/dev/null}" 2>/dev/null || true
     echo "Compilation de l'essai ratée." >&2
     exit 1
 fi

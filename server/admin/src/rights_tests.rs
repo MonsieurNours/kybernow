@@ -52,7 +52,7 @@ fn empty_station() -> Station {
     Station { s, dir }
 }
 
-fn info(id: &str, name: &str) -> DeviceInfo {
+pub(crate) fn info(id: &str, name: &str) -> DeviceInfo {
     DeviceInfo { id: id.into(), name: name.into(), kind: Some("tablet".into()), os: None, app: None }
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn basic(user: &str) -> HeaderMap {
     h
 }
 
-fn admin_cookie(s: &AppState) -> HeaderMap {
+pub(crate) fn admin_cookie(s: &AppState) -> HeaderMap {
     let mut h = HeaderMap::new();
     h.insert(header::COOKIE, format!("{}={}", crate::auth::COOKIE, s.auth.open_session()).parse().unwrap());
     h
@@ -94,13 +94,21 @@ pub(crate) enum Path {
 
 static NEXT_IP: AtomicU32 = AtomicU32::new(1);
 
-pub(crate) async fn call(s: &AppState, path: Path, method: &Method, uri: &str, headers: &HeaderMap, body: &str) -> (StatusCode, Value) {
-    // Une adresse par requête : le blocage après cinq refus a ses propres essais.
+/// Une adresse par requête : le blocage après cinq refus a ses propres essais.
+pub(crate) fn next_ip(path: Path) -> [u8; 4] {
     let n = NEXT_IP.fetch_add(1, Ordering::SeqCst).to_be_bytes();
-    let ip = match path {
+    match path {
         Path::Lan => [10, n[1], n[2], n[3]],
         _ => [82, n[1], n[2], n[3]],
-    };
+    }
+}
+
+pub(crate) async fn call(s: &AppState, path: Path, method: &Method, uri: &str, headers: &HeaderMap, body: &str) -> (StatusCode, Value) {
+    call_from(s, path, next_ip(path), method, uri, headers, body).await
+}
+
+/// `ip` : l'adresse d'où la Station voit venir l'appel.
+pub(crate) async fn call_from(s: &AppState, path: Path, ip: [u8; 4], method: &Method, uri: &str, headers: &HeaderMap, body: &str) -> (StatusCode, Value) {
     let mut req = Request::builder().method(method).uri(uri).header("x-kyber-admin", "1").header(header::CONTENT_TYPE, "application/json").body(Body::from(body.to_string())).unwrap();
     req.headers_mut().extend(headers.clone());
     req.extensions_mut().insert(ConnectInfo(SocketAddr::from((ip, 50000))));
@@ -163,7 +171,7 @@ pub(crate) fn account(s: &AppState, k: &Signer, device: &str, rights: &[Right]) 
     proven(crate::accounts::token_headers(s, k, "acc_lea", device, rights), &DeviceKey::from_seed(&seed).unwrap())
 }
 
-fn proven(mut h: HeaderMap, key: &DeviceKey) -> HeaderMap {
+pub(crate) fn proven(mut h: HeaderMap, key: &DeviceKey) -> HeaderMap {
     let proof = key.station_proof(crate::accounts::bearer(&h).unwrap());
     h.insert(STATION_HEADER, proof.parse().unwrap());
     h
@@ -223,13 +231,13 @@ fn allowed(who: Who, need: Need, path: Path) -> bool {
         Need::Connect => !matches!(who, Nobody | Borrower),
         Need::Consoles => !matches!(who, Nobody | Borrower | Invited),
         // Le laissez-passer ne passe pas par une page que sert le relais.
-        Need::Wake => !matches!(who, Nobody | Borrower | Invited) && path != Path::Page,
+        Need::Wake | Need::Near => !matches!(who, Nobody | Borrower | Invited) && path != Path::Page,
         Need::Admin | Need::Local | Need::Installer | Need::Screen => false,
         Need::Open => true,
     }
 }
 
-fn refused(status: StatusCode) -> bool {
+pub(crate) fn refused(status: StatusCode) -> bool {
     status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN
 }
 
@@ -294,6 +302,22 @@ async fn admin_et_l_ordinateur_restent_fermes_aux_appareils() {
                 let uri = crate::routes::tests::sample(route.path);
                 let (status, v) = call(&st.s, path, &route.method, &uri, &credentials(&st.s, &k, who), "{}").await;
                 assert!(refused(status), "{who:?} {path:?} {} {} : {status} {v}", route.method, route.path);
+            }
+        }
+    }
+}
+
+/// Les appareils proches demandent en plus la clé de l'appareil : un compte seul
+/// n'y passe jamais. Avec sa clé, chaque rôle et chaque voie : `near_api_tests.rs`.
+#[tokio::test]
+async fn les_appareils_proches_demandent_une_cle() {
+    let (st, k) = station_with_accounts();
+    for route in ROUTES.iter().filter(|r| r.need == Need::Near) {
+        let uri = crate::routes::tests::sample(route.path);
+        for who in WHO.into_iter().filter(|w| *w != Who::Borrower) {
+            for path in [Path::Lan, Path::Tunnel, Path::Page] {
+                let (status, v) = call(&st.s, path, &route.method, &uri, &credentials(&st.s, &k, who), "{}").await;
+                assert!(refused(status), "{who:?} {path:?} {uri} : {status} {v}");
             }
         }
     }

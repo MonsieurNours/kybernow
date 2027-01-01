@@ -83,8 +83,15 @@ extension SessionController {
         if NSScreen.screens.count > 1 || s.screens != .auto {
             facts.displays = .init(options: (0..<3).map { .init(id: $0, title: r("value.vus.\($0)")) }, selection: ScreensChoice.allCases.firstIndex(of: s.screens))
         }
-        // Sans écran virtuel, l'ordinateur garde sa définition.
-        if s.display == .physical { facts.definition.selection = nil; facts.refresh.selection = nil }
+        if Available.sharpUpscale, let state = upscaleState {
+            facts.upscale = .init(on: s.upscales && !state.cut, help: state.help, warns: state.cut)
+            facts.sharpness = (Double(s.sharpness) / 100, t("common.pct", ["n": "\(s.sharpness)"]))
+        }
+        // Sans écran virtuel, l'ordinateur garde ses écrans : rien ne se choisit, et on dit pourquoi.
+        if s.display == .physical {
+            facts.definition.refuse(SettingsText.ownDefinition)
+            facts.refresh.refuse(SettingsText.ownRefresh)
+        }
         return facts
     }
 
@@ -113,7 +120,8 @@ extension SessionController {
             let step = Double(max(1, ConnectionSettings.bitrateStep)), mbps = Int((lo * pow(hi / lo, v) / step).rounded() * step)
             byHand(live: done) { $0.bitrateMbps = CoreValues.clampManual(max(range.lowerBound, mbps), codec: $0.codec) }
         case let .adaptive(on): edit { $0.adaptive = on }
-        case .upscale, .sharpness: break
+        case let .upscale(on): editUpscale(again: on) { $0.upscale = on }
+        case let .sharpness(v, _): editUpscale { $0.sharpness = Int((v * 20).rounded()) * 5 }
         case let .format(id):
             if id == "auto" { if let p = host.settings.profileBase { select(p) }; return }
             let codec: VideoCodec = id == "h264" ? .h264 : id == "av1" ? .av1 : id == "pyrowave" ? .pyrowave : .hevc
@@ -222,16 +230,11 @@ extension SessionController {
     ]
 
     var controlsFacts: ControlsFacts {
-        let s = host.settings, visitor = isVisitor, french = LanguageChoice.effective == "fr"
-        let later = s.gamepad == .xbox360 ? !startedXbox : startedXbox
-        let pads = GCController.controllers().filter { $0.extendedGamepad != nil }.enumerated().map { i, pad in
-            let sony = pad.productCategory.contains("Dual")
-            let seen = sony && s.gamepad == .faithful ? GamepadChoice.faithful.label : t("gamepadView.xbox")
-            return ControlsFacts.Pad(
-                id: "\(i)", name: pad.vendorName ?? t("common.controller"),
-                detail: "\(t("common.player", ["n": "\(i + 1)"])) · \(t("gamepadView.seenByGames"))\(french ? "\u{202F}: " : ": ")\(seen)",
-                seen: sony && !visitor ? .init(options: [.init(id: GamepadChoice.xbox360.rawValue, title: t("gamepadView.xbox")), .init(id: GamepadChoice.faithful.rawValue, title: GamepadChoice.faithful.label)],
-                                               selection: s.gamepad.rawValue, help: s.gamepad.hint + (later ? " " + r("prochaine") + "." : "")) : nil)
+        let s = host.settings, visitor = isVisitor
+        let here = GCController.controllers().filter { $0.extendedGamepad != nil }
+        let told = padReading?.paired(here.map { $0.extendedGamepad is GCDualSenseGamepad ? .dualsense : $0.extendedGamepad is GCDualShockGamepad ? .dualshock : .other })
+        let pads = here.enumerated().map { i, pad in
+            ControlsFacts.Pad(id: "\(i)", player: t("common.player", ["n": "\(i + 1)"]), name: pad.vendorName ?? t("common.controller"), told: told?[i], view: s.padView, chooses: !visitor)
         }
         return ControlsFacts(
             keys: (host.isMac ? Self.macKeys : Self.pcKeys).map { .init(id: $0.id, name: t("keys.\($0.id)"), does: t("keys.\($0.does)")) },
@@ -255,7 +258,7 @@ extension SessionController {
         case let .immersive(i): edit { $0.immersive = ImmersiveChoice.allCases[i] }
         case let .menu(i): edit { $0.menu = i == 1 ? .button : .bar }
         case let .clipboard(on): edit { $0.clipboard = on }
-        case let .padSeen(_, v): if let c = GamepadChoice(rawValue: v) { edit { $0.gamepad = c } }
+        case let .padSeen(_, v): if let v = PadView(rawValue: v), v != host.settings.padView.shown { edit(live: false) { $0.padView = v } }
         case .shortcuts: closePanel(); toggleShortcuts()
         }
     }

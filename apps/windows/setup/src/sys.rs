@@ -85,6 +85,20 @@ pub fn desktop_shortcuts() -> Vec<PathBuf> {
 }
 
 /// Un raccourci de l'app est-il sur le Bureau (sous l'un ou l'autre nom) ?
+/// Le disque de `dir` (« C: ») et sa place libre pour cet utilisateur, en octets.
+pub fn free_space(dir: &std::path::Path) -> (String, u64) {
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let root: String = dir.to_string_lossy().chars().take(2).collect();
+    let mut free = 0u64;
+    unsafe { GetDiskFreeSpaceExW(wide(&format!("{root}\\")).as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (root, free)
+}
+
+/// « Ouvrir à l'ouverture de session » est allumé (apps/windows/src/login.rs).
+pub fn opens_at_login() -> bool {
+    reg_get(windows_sys::Win32::System::Registry::HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", DISPLAY_NAME).is_some()
+}
+
 pub fn has_desktop_shortcut() -> bool {
     desktop_shortcuts().iter().any(|p| p.exists())
 }

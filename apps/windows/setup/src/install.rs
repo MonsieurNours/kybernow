@@ -40,8 +40,9 @@ impl Run<'_> {
 }
 
 /// Installe (ou met à jour) l'app. `desktop` : raccourci sur le Bureau.
+/// `login` : « Ouvrir à l'ouverture de session » ; rien, le choix déjà fait est gardé.
 /// `wait_app` : temps laissé à l'app pour se fermer d'elle-même (mise à jour).
-pub fn run_install(setup: &Path, desktop: bool, wait_app: Duration, emit: &Emit) -> Result<()> {
+pub fn run_install(setup: &Path, desktop: bool, login: Option<bool>, wait_app: Duration, emit: &Emit) -> Result<()> {
     let run = Run { emit };
     sys::hold_setup_mutex();
     let arch = sys::native_arch();
@@ -104,6 +105,9 @@ pub fn run_install(setup: &Path, desktop: bool, wait_app: Duration, emit: &Emit)
         let mut args = vec!["--setup-shell"];
         if desktop {
             args.push("--desktop");
+        }
+        if let Some(on) = login {
+            args.push(if on { "--login" } else { "--no-login" });
         }
         match run_app(&dir, &args, Duration::from_secs(20)) {
             Ok(()) => {

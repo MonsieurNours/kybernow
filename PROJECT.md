@@ -18,7 +18,7 @@ Ce document donne les décisions en vigueur et l'architecture. Le prévu est dan
 | Fondation | Kyber (serveur + SDK client), version épinglée (0.30.0) |
 | Usage | Jeu **et** bureau à distance → profils « Jeu », « Bureau » et « Max » |
 | Distribution | Versions publiques sur GitHub (AGPL-3.0), un numéro pour tout KyberNow ; pas de LG Content Store. Android (téléphone, tablette, Android TV) : Google Play en préparation depuis le 07/12/2026, version sans mise à jour par GitHub (`apps/android/README.md`, « Mises à jour et publication »), l'APK de GitHub reste. Apple TV, iPhone et iPad : App Store en préparation, avec le prêt et les consoles PlayStation (décision du 23/11/2026, [docs/app-store.md](docs/app-store.md)) ; d'ici là, installation depuis un Mac (sideload). App Mac hors du Mac App Store (Developer ID, Sparkle) |
-| Réseau | LAN (découverte Bonjour). Hors de chez soi : par le relais de KyberNow (« Accès hors de chez vous » dans Admin, coupé au départ ; voir KyberNow Share et relais, plus bas), ou par un VPN (Tailscale/WireGuard, documenté). Pas de traversée de NAT : c'est la Station qui ouvre la connexion vers le relais, rien à ouvrir sur la box |
+| Réseau | LAN (découverte Bonjour). Hors de chez soi : par le relais de KyberNow (« Accès hors de chez vous » dans Admin, coupé au départ ; voir KyberNow Share et relais, plus bas), ou par un VPN (Tailscale/WireGuard, documenté). C'est la Station qui ouvre la connexion vers le relais, rien à ouvrir sur la box. Décision du 29/12/2026 : connexion directe hors de chez soi dans la 0.90 (traversée de NAT par notre tunnel, le relais mettant en contact et restant prêt à reprendre), éteinte d'office, jamais pour les invités, sans port ouvert ni service extérieur ; en préparation ([docs/connexion-directe.md](docs/connexion-directe.md)) |
 | Installeur Windows | Notre propre installateur (Rust, WebView2 et Svelte, compilé depuis le Mac), qui pose lui-même les fichiers de Kyber 0.30 (pas d'appel à l'installeur officiel) |
 | Mot de passe | Demandé pendant l'installation : même identifiant/mot de passe pour Kyber (Basic) et kyber-admin |
 | Écran virtuel | Pilote **SudoVDA** (MIT/CC0, celui d'Apollo), isolé derrière une interface (`server/admin/src/display`) |
@@ -62,7 +62,7 @@ Ce document donne les décisions en vigueur et l'architecture. Le prévu est dan
 - Manettes : pilote ViGEmBus requis côté serveur.
 - Client web servi par le contrôleur sur `/webclient/`.
 - SDK client : cœur Rust, bindings C (`libclient`, `libkynput`) via cbindgen ; rendu via VLC (fork). App `kyber-ios` (iOS/tvOS) **non publique**.
-- Pas de traversée de NAT → LAN / VPN.
+- Pas de traversée de NAT dans Kyber → LAN / VPN ; hors de chez soi, c'est le tunnel de KyberNow qui s'en charge.
 - Sources : https://gitlab.com/kyber (docs : `kyber/kyber`, apps : `kyber/apps/*`, cœur : `kyber/core/*`).
 
 ## Architecture

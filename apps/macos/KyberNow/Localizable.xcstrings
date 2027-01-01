@@ -193,6 +193,22 @@
         }
       }
     },
+    "Synchronisé évite les déchirures. Immédiat gagne une fraction de milliseconde, dans une fenêtre ou sur un écran à fréquence fixe. En plein écran sur un écran à fréquence variable (VRR), chaque image reste synchronisée et part dès qu'elle est prête." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synced avoids tearing. Immediate saves a fraction of a millisecond, in a window or on a fixed refresh screen. In full screen on a variable refresh (VRR) screen, every frame stays synced and leaves as soon as it is ready."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronisé évite les déchirures. Immédiat gagne une fraction de milliseconde, dans une fenêtre ou sur un écran à fréquence fixe. En plein écran sur un écran à fréquence variable (VRR), chaque image reste synchronisée et part dès qu'elle est prête."
+          }
+        }
+      }
+    },
     "Trop de demandes en peu de temps. Réessayez dans une minute." : {
       "localizations" : {
         "en" : {
@@ -12269,6 +12285,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Applications contient déjà une version plus récente, la %@. Ouvrez-la à la place de celle-ci."
+          }
+        }
+      }
+    },
+    "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a virtual display, the computer keeps its displays' refresh rate."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans."
+          }
+        }
+      }
+    },
+    "Sans écran virtuel, l'ordinateur garde ses écrans tels quels." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a virtual display, the computer keeps its own displays as they are."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans écran virtuel, l'ordinateur garde ses écrans tels quels."
+          }
+        }
+      }
+    },
+    "Lumière" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lumière"
+          }
+        }
+      }
+    },
+    "pas sur cet ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not on this computer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pas sur cet ordinateur"
           }
         }
       }

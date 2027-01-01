@@ -15,9 +15,11 @@ import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.AccountSummary
 import fr.leslignesclaires.kybernow.core.Accounts
 import fr.leslignesclaires.kybernow.core.Core
+import fr.leslignesclaires.kybernow.core.HomeTitles
 import fr.leslignesclaires.kybernow.core.LendView
 import fr.leslignesclaires.kybernow.core.RelayFailure
 import fr.leslignesclaires.kybernow.core.StationOffer
+import fr.leslignesclaires.kybernow.model.TitleStore
 import fr.leslignesclaires.kybernow.model.Announced
 import fr.leslignesclaires.kybernow.model.BorrowedComputer
 import fr.leslignesclaires.kybernow.model.Decoders
@@ -42,6 +44,12 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
+/** Un favori mis ou retiré ([name]), ou la raison d'un refus. */
+sealed interface TitleSaid {
+    data class Star(val name: String, val on: Boolean) : TitleSaid
+    data class Refused(val why: String) : TitleSaid
+}
+
 /** Ce que l'accueil demande à l'app. */
 class HomeActions(
     val select: (String) -> Unit,
@@ -56,6 +64,17 @@ class HomeActions(
     val wake: (Host) -> Unit,
     /** « Rejoindre avec un code » : KyberNow Share, comme invité (rien n'est ajouté aux ordinateurs). */
     val join: () -> Unit = {},
+    /** Un titre choisi (son identifiant) : la session s'ouvre avec lui ; éteint, l'ordinateur est réveillé d'abord. */
+    val openTitle: (Host, String) -> Unit = { _, _ -> },
+    /** « Ne plus attendre » : le titre gardé est oublié. */
+    val dropTitle: (Host) -> Unit = {},
+    val favourite: (Host, String) -> Unit = { _, _ -> },
+    /** Une app d'un ordinateur prêté : elle part avec la demande d'emprunt. */
+    val borrowTitle: (BorrowedComputer, String) -> Unit = { _, _ -> },
+    /** « Choisir des apps » : les réglages de l'ordinateur. */
+    val chooseTitles: (Host) -> Unit = {},
+    /** La carte d'un ami s'ouvre : ses apps se demandent une fois. */
+    val friendShown: (BorrowedComputer) -> Unit = {},
     /** La caméra tout de suite : un QR code d'Admin, d'un partage ou d'une invitation. */
     val scan: () -> Unit = add,
     // Prêt de l'ordinateur (docs/pret.md).
@@ -178,6 +197,11 @@ data class HomeState(
     val accounts: List<AccountSummary> = emptyList(),
     /** L'ordinateur réveillé d'ici qui vient de répondre : un avis bref. */
     val woken: String? = null,
+    /** Les jeux et les apps de chaque ordinateur (docs/titres.md), et celui qui attend que le sien réponde. */
+    val titles: Map<String, HomeTitles> = emptyMap(),
+    val planned: TitleStore.Planned? = null,
+    /** Un avis bref : un favori mis, retiré ou refusé. */
+    val said: TitleSaid? = null,
 )
 
 @Composable
@@ -185,6 +209,10 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
     val app = KyberNowApp.instance
     val context = LocalContext.current
     val hosts by model.hosts.collectAsState()
+    val titles by model.titles.shelves.collectAsState()
+    val planned by model.titles.planned.collectAsState()
+    var said by remember { mutableStateOf<TitleSaid?>(null) }
+    LaunchedEffect(model) { model.titleSaid.collectLatest { said = it; delay(3600); said = null } }
     val selectedId by model.selected.collectAsState()
     val status by model.status.collectAsState()
     val images by model.images.collectAsState()
@@ -257,7 +285,7 @@ fun HomeScreen(model: AppModel, actions: HomeActions, block: HomeBlock?) {
         HomeState(
             hosts, selectedId, status, images, announced, screen, app.decoders, pads.count { !it.onScreen }, update.offered, waking, wakeNotes, connecting, refusals,
             borrowed, friends, borrowing, borrowErrors, known, lend, lendErrors, psState, hdr, origins, signingIn, watch, watchWord,
-            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken,
+            offers, stationTasks, fromOffer, hasAccount, accountCard, accountCardFinal, pairedBanner, pairedPending, accountSummaries, woken, titles, planned, said,
         ),
         actions, block,
     )

@@ -246,6 +246,8 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
 
     /** Places annoncées à l'ordinateur : place → manette (descripteur). */
     private val plugged = HashMap<Int, String>()
+    /** Le numéro d'Android de chaque place, à la dernière annonce. */
+    private val devices = HashMap<Int, Int>()
 
     /** Entrées reliées (début, reconnexion, relance) : chaîne neuve, toutes les manettes s'annoncent. */
     fun reconnected() {
@@ -274,21 +276,31 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         }
         val added = now.values.filter { plugged[it.slot] == null }
         added.forEach {
-            Native.padPlug(h, it.slot, it.vendorId, it.productId)
+            if (it.onScreen) Native.padPlugOnScreen(h, it.slot) else Native.padPlug(h, it.slot, it.vendorId, it.productId)
             plugged[it.slot] = it.descriptor
-            val features = if (it.onScreen) 0 else PadExtras.features(it.deviceId)
-            if (features != 0) {
-                Native.padFeatures(h, it.slot, features)
-                followed += it.deviceId
-                extras?.follow(it.deviceId)
-            }
+            follow(h, it)
         }
+        // Revenue à la même place sous un autre numéro d'Android : l'ordinateur ne voit rien, ses vibrations et ses capteurs se rebranchent.
+        renumbered(devices, now.values - added.toSet()).forEach { follow(h, it) }
+        devices.clear()
+        now.values.forEach { devices[it.slot] = it.deviceId }
         return added
+    }
+
+    private fun follow(h: Long, pad: fr.leslignesclaires.kybernow.model.Gamepad) {
+        val features = if (pad.onScreen) 0 else PadExtras.features(pad.deviceId)
+        if (features == 0) return
+        Native.padFeatures(h, pad.slot, features)
+        followed += pad.deviceId
+        extras?.follow(pad.deviceId)
     }
 
     companion object {
         /** Les manettes suivies qui n'ont plus de place : parties, ou remplacées. */
         fun gone(followed: Set<Int>, now: Collection<fr.leslignesclaires.kybernow.model.Gamepad>): Set<Int> = followed - now.map { it.deviceId }.toSet()
+
+        /** Celles dont le numéro d'Android a changé depuis la dernière annonce, place par place. */
+        fun renumbered(before: Map<Int, Int>, now: Collection<fr.leslignesclaires.kybernow.model.Gamepad>) = now.filter { p -> before[p.slot]?.let { it != p.deviceId } == true }
     }
 }
 

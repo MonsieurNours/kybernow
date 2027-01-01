@@ -15,12 +15,12 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 | Gyroscope, accelerometer | yes | yes | yes | yes |
 | Touchpad (two fingers, click) | yes | yes | yes | yes |
 | Adaptive triggers | yes | yes | no | yes |
-| Light | yes | yes | yes | yes |
+| Light bar | yes | yes | yes | yes |
 | Player lights, microphone button | yes | yes | no | yes |
 | Battery | yes | yes | yes | yes |
 | HD haptics, speaker | no | no | no | depends on the driver |
 
-| Device | Gyroscope | Touchpad | Adaptive triggers | Light | Battery |
+| Device | Gyroscope | Touchpad | Adaptive triggers | Light bar | Battery |
 |---|---|---|---|---|---|
 | Mac, Windows (the core's reader, SDL) | yes | yes | yes | yes | yes |
 | Linux, Steam Deck, Raspberry Pi (SDL) | yes | yes | yes, if SDL reads the controller through `hidraw` | yes | yes |
@@ -49,6 +49,7 @@ The choice is made in the app, by announcing to the computer which controller to
 - **Auto**: a PlayStation controller stays a DualSense if the computer says it can create one; otherwise it becomes an Xbox controller, like all the others. On Windows without a driver it is therefore Xbox, which every game knows. With a 0.13.5 Station too, which says nothing, even on Mac and Linux: its DualSense has neither sensors nor triggers, and on Linux some games take cross for square.
 - **DualSense**: every controller shows as a DualSense; on Windows without a driver, as a DualShock 4, with gyroscope, touchpad and light.
 - **Xbox**: all of them as Xbox.
+- **The controller drawn on the screen** of the phone or tablet shows A, B, X, Y: games always see it as an Xbox controller, whatever the choice. The app announces it separately (`gamepad_plug_on_screen`): real controllers have the same numbers.
 
 **The former setting** (“Xbox 360” or “Faithful”) is carried over once (`PadView::from_former`). “Xbox 360”, which was the default, becomes “Auto”. “Faithful” was a choice: it stays (`asis`), shows as “DualSense”, and a PlayStation controller remains one even on Windows without a driver.
 

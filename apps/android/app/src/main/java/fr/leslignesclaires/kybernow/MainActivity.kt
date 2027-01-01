@@ -202,6 +202,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        KyberNowApp.instance.languageSeen()
         // L'app montre elle-même l'image du système : celle-ci s'en va d'un coup, sans fondu.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         // Recréée (langue changée…) : le lien qui l'avait ouverte est déjà traité, il ne se rejoue pas (AND-24).
@@ -214,6 +215,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null && app.form != FormFactor.TV) app.appearance.tellSystem()
         if (savedInstanceState == null) startup = Startup(if (toOpen != null) CrystalBlockView.Startup.Title else if (route is Route.Welcome || app.hosts.hosts.value.isEmpty()) CrystalBlockView.Startup.First else CrystalBlockView.Startup.Normal)
         // Les avis brefs des comptes (« Connecté à {compte}. », « Ce compte a été déconnecté de cet appareil… »).
+        lifecycleScope.launch { openPlanned() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 app.accounts.notices.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
@@ -247,6 +249,13 @@ class MainActivity : AppCompatActivity() {
                     // Un seul bloc, posé avec l'app et gardé d'un écran à l'autre : jamais créé près d'une session (docs/plongee.md).
                     val block = rememberHomeBlock()
                     homeBlock = block
+                    if (app.form == FormFactor.TV) {
+                        val sounds by app.sounds.on.collectAsState()
+                        val windows = fr.leslignesclaires.kybernow.ui.cristal.LocalWindows.current
+                        val view = androidx.compose.ui.platform.LocalView.current
+                        // Le son de déplacement du système doublerait le nôtre.
+                        androidx.compose.runtime.SideEffect { windows?.moved = app.sounds::moved; view.isSoundEffectsEnabled = !sounds }
+                    }
                     Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
                         HomeBlockSurface(block)
                         // L'image fixe de la fenêtre ne sert qu'au lancement : ensuite, une couleur unie (une fenêtre qu'on agrandit la montre).
@@ -263,6 +272,12 @@ class MainActivity : AppCompatActivity() {
                             setHdr = { h, on -> app.hosts.update(h.id) { it.copy(settings = it.settings.copy(hdr = on)) } },
                             connect = { h -> awayFirst(h) { connect(h) } },
                             retry = { h -> awayFirst(h) { model.retry(h.id) } },
+                            openTitle = { h, title -> if (model.chooseTitle(h.id, title)) awayFirst(h) { connect(h, title) } },
+                            dropTitle = { h -> model.dropTitle(h.id) },
+                            favourite = { h, title -> model.favouriteTitle(h.id, title) },
+                            chooseTitles = { h -> route = Route.HostSettings(h.id) },
+                            borrowTitle = { b, title -> model.borrow(b.id, null, title, Late.onlyHere(::place, ::borrowed, ::lentLater)) },
+                            friendShown = { b -> model.showLentTitles(b.id) },
                             add = { route = Route.Add() },
                             scan = { route = Route.Add(scan = true) },
                             addAnnounced = { a -> route = Route.Add(Target(a.address, a.port, a.name, a.fingerprint), ask = true) },
@@ -287,7 +302,8 @@ class MainActivity : AppCompatActivity() {
                             signOut = { a -> app.accounts.signOut(a.key) },
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
                             watch = { h -> val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } },
-                            borrow = { b, password -> model.borrow(b.id, password, ::borrowed) },
+                            // Partie ailleurs dans l'app, la personne n'y est pas ramenée : un avis le lui dit.
+                            borrow = { b, password -> model.borrow(b.id, password, open = Late.onlyHere(::place, ::borrowed, ::lentLater)) },
                             cancelBorrow = { b -> model.cancelBorrow(b.id) },
                             removeBorrowed = { b -> model.removeBorrowed(b.id) },
                             takeBack = { h, now -> model.takeBack(h.id, now) },
@@ -528,11 +544,14 @@ class MainActivity : AppCompatActivity() {
     private fun borrowed(loan: Loan, ask: BorrowAsk) {
         // L'app est partie en arrière-plan pendant la préparation : Android n'ouvrirait pas la session. Le prêt reste 15 min
         // à la Station (rien n'est rendu) : l'ami y revient avec « Emprunter » ou le même code.
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return lentLater(loan, ask)
         KyberNowApp.instance.handOverLoan(loan, ask)
         openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_BORROW, true))
         route = Route.Home
     }
+
+    /** L'ami a dit oui pendant que la personne était ailleurs : rien ne s'ouvre, mais elle le sait, son ordinateur l'attend 15 minutes. */
+    private fun lentLater(loan: Loan, ask: BorrowAsk) = Toast.makeText(this, getString(R.string.lend_accepted_late, loan.host), Toast.LENGTH_LONG).show()
 
     /**
      * Une invitation a ajouté l'ordinateur (docs/invitations.md) : il est sur l'accueil, sélectionné, avec un avis bref
@@ -612,22 +631,31 @@ class MainActivity : AppCompatActivity() {
      * réseau d'abord, le relais sinon.
      */
     /** Une réponse tardive n'ouvre une session que si la page et l'ordinateur sont encore ceux de la demande. */
-    private fun here() = Late.here { route to KyberNowApp.instance.hosts.selectedId }
+    private fun here() = Late.here(::place)
+    private fun place() = route to KyberNowApp.instance.hosts.selectedId
 
-    private fun connect(h: Host) {
+    /** [title] : un jeu ou une app de l'accueil, ouvert avec la session. */
+    private fun connect(h: Host, title: String? = null) {
         val here = here()
+        val name = title?.let { t -> model.titles.shelves.value[h.id]?.titles?.firstOrNull { it.id == t }?.name }
+        fun intent(id: String) = Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, id).apply { if (name != null) putExtra(SessionActivity.EXTRA_TITLE, title).putExtra(SessionActivity.EXTRA_TITLE_NAME, name) }
         model.connect(h.id) { open ->
             if (!here()) return@connect
             // Un ordinateur du compte : ses réglages synchronisés d'abord (un instant au plus, jamais un refus).
-            if (open.account == null) openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
+            if (open.account == null) openSession(intent(open.id))
             else lifecycleScope.launch {
                 KyberNowApp.instance.accounts.syncBeforeSession(open)
-                if (here()) openSession(Intent(this@MainActivity, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
+                if (here()) openSession(intent(open.id))
             }
         }
     }
 
     private fun wake(h: Host) = model.wake(h.id)
+
+    /** Un titre attendait son ordinateur, qui répond : la session s'ouvre avec lui si l'accueil le montre encore. */
+    private suspend fun openPlanned() = repeatOnLifecycle(Lifecycle.State.STARTED) {
+        model.titleReady.collect { p -> KyberNowApp.instance.hosts.get(p.computer)?.takeIf { route == Route.Home && it.id == KyberNowApp.instance.hosts.selectedId }?.let { connect(it, p.id) } }
+    }
 
     /** La session s'ouvre par-dessus l'accueil, sans l'animation du système : elle y reprend le bloc là où il est. */
     private fun openSession(i: Intent) {
@@ -648,7 +676,7 @@ class MainActivity : AppCompatActivity() {
             Handovers.Then.JOIN -> route = Route.Join()
             Handovers.Then.ACCOUNT -> signIn(KyberNowApp.instance.accounts.signInRelay(), Route.Home)
             Handovers.Then.JOURNAL -> route = Route.JournalCode
-            Handovers.Then.AGAIN -> if (host != null) connect(host) else KyberNowApp.instance.ps.store.console(r.host)?.let(::playConsole)
+            Handovers.Then.AGAIN -> if (host != null) connect(host, r.title) else KyberNowApp.instance.ps.store.console(r.host)?.let(::playConsole)
             Handovers.Then.NOTHING -> {}
         }
     }
@@ -688,6 +716,7 @@ class MainActivity : AppCompatActivity() {
     // L'écran de test des manettes lit tout ce qu'elles envoient.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         PadMonitor.key(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT && !fr.leslignesclaires.kybernow.model.realKeyboard(event.device)) KyberNowApp.instance.sounds.remote()
         // Pendant l'essai d'une manette, ses touches ne pilotent plus l'app (Retour, lui, reste sur l'écran ou la télécommande).
         if (PadMonitor.trying && Gamepads.isGamepadEvent(event)) return true
         return super.dispatchKeyEvent(event)

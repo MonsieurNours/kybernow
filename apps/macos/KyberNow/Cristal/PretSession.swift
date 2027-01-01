@@ -5,16 +5,33 @@
 import KyberKit
 import SwiftUI
 
+/// Quand chaque demande est arrivée sur cet appareil : le temps qui reste se
+/// compte d'ici, l'horloge de l'ordinateur peut avancer ou retarder.
+@MainActor
+enum LendArrivals {
+    private static var seen: [String: Date] = [:]
+    static func date(_ r: LendRequest) -> Date {
+        #if DEBUG
+        if !Available.searching, let s = r.since { return s }
+        #endif
+        if let s = seen[r.id] { return s }
+        seen = seen.filter { $0.value.timeIntervalSinceNow > -600 }
+        seen[r.id] = .now
+        return .now
+    }
+}
+
 /// Les mots d'une demande ou d'un créneau : qui, quoi, le temps qui reste.
 struct LendAskWords: View {
     let request: LendRequest
     var heading: CGFloat = 29
     @Environment(\.kn) private var kn
+    @Environment(\.knSecond) private var second
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        let clock = LendClock(end: (request.since ?? .now).addingTimeInterval(120), total: 120)
-        TimelineView(.periodic(from: .now, by: 1)) { t in
+        let clock = LendClock(end: LendArrivals.date(request).addingTimeInterval(120), total: 120)
+        TimelineView(.periodic(from: .now, by: second)) { t in
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10 * u) {
                     KNDot(state: .waiting, text: 16 * u)
@@ -40,12 +57,12 @@ struct LendAskActions: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        HStack(spacing: 10 * u) {
+        DialogActions {
             KNButton(lend(request.slot ? "gotIt" : "accept"), kind: .primary, size: .large) { answer(request.slot ? nil : true) }
                 .keyboardShortcut(keys && request.slot ? .defaultAction : nil)
             KNButton(lend(request.slot ? "notThisTime" : "decline"), size: .large) { answer(false) }
         }
-        .fixedSize().padding(.top, 22 * u)
+        .padding(.top, 22 * u)
     }
 }
 
@@ -75,6 +92,7 @@ struct LendAskCard: View {
 struct LendLeaving: View {
     let notice: LendNotice
     let host: String
+    @Environment(\.knSecond) private var second
     @Environment(\.kn) private var kn
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -85,7 +103,7 @@ struct LendLeaving: View {
 
     var body: some View {
         let clock = LendClock(end: notice.at, total: 120, warns: true)
-        TimelineView(.periodic(from: .now, by: 1)) { t in
+        TimelineView(.periodic(from: .now, by: second)) { t in
             let left = clock.left(t.date).rounded(.up), big = left > 111, time = LinkFormat.countdown(left)
             VStack(alignment: .leading, spacing: 10) {
                 if big {
@@ -117,6 +135,7 @@ struct LendLeaving: View {
     }
 }
 
+#if os(macOS)
 /// La place de ces avis dans la fenêtre de la session.
 struct SessionLend: View {
     @ObservedObject var session: SessionController
@@ -133,10 +152,10 @@ struct SessionLend: View {
                 LendAskCard(request: asked, busy: session.lendAnswering) { yes in gate.run { session.answerLend(asked, yes) } }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.lendAskedRect = $0 }
                     .padding(.top, session.barVisible && session.barAnchor == nil ? 72 : 24).padding(.trailing, 24)
-                    .transition(.opacity)
+                    .transition(SurfacePainter.on ? .identity : .opacity)
             }
             if session.isBorrower, session.phase == .streaming, let notice = session.lendNotice {
-                LendLeaving(notice: notice, host: session.lendHost).allowsHitTesting(false).transition(.opacity)
+                LendLeaving(notice: notice, host: session.lendHost).allowsHitTesting(false).transition(SurfacePainter.on ? .identity : .opacity)
             }
         }
         .animation(reduce ? nil : .easeOut(duration: 0.25), value: asked?.id)
@@ -144,3 +163,4 @@ struct SessionLend: View {
         .ignoresSafeArea()
     }
 }
+#endif

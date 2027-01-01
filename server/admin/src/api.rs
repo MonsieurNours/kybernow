@@ -123,6 +123,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/devices/{id}/launch", put(set_launch))
         // Ce que chaque appareil peut faire (docs/droits.md) : rôles et avis d'après la mise à jour.
         .route("/api/rights", get(get_rights))
+        .route("/api/near/consents", get(crate::near_api::all_consents))
+        .route("/api/near/consents/{id}", axum::routing::delete(crate::near_api::admin_revoke))
         .route("/api/rights/review", post(review_rights))
         .route("/api/rights/{id}", put(put_right))
         // App ouverte au début des sessions : catalogue du menu Démarrer,
@@ -182,6 +184,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/foreground", get(stream_foreground))
         .route("/api/stream/preview", get(stream_preview))
         .route("/api/stream/end", post(stream_end))
+        .route("/api/stream/direct", post(crate::direct::open).delete(crate::direct::close))
         // Enregistrement de la session (docs/enregistrement.md) : l'appareil en session.
         .route("/api/stream/recording", post(crate::recording::stream_recording))
         // Enregistrements, depuis Admin : réglages, lancer, fichiers.
@@ -197,6 +200,15 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/wake", post(crate::wake_others::ask))
         .route("/api/wake/station", post(crate::wake_others::hear))
         .route("/api/wake/computers/{id}", post(crate::wake_others::ask_from_admin))
+        // Les appareils proches (docs/ecran-en-plus.md) : se présenter, demander, répondre.
+        .route("/api/stream/near", post(crate::near_api::near))
+        .route("/api/stream/near/asks", post(crate::near_api::ask))
+        .route("/api/stream/near/asks/{id}/{action}", post(crate::near_api::act))
+        .route("/api/stream/near/consents", get(crate::near_api::consents))
+        .route("/api/stream/near/consents/{id}", axum::routing::delete(crate::near_api::revoke))
+        .route("/api/local/near", post(crate::near_api::local_near))
+        .route("/api/local/near/asks", post(crate::near_api::local_ask))
+        .route("/api/local/near/asks/{id}", axum::routing::delete(crate::near_api::local_stop))
         .route("/api/consoles", get(crate::consoles::get))
         .route("/api/consoles/beat", post(crate::consoles::beat))
         // KyberNow Share (docs/kybernow-share.md) : l'hôte (compte de
@@ -1172,8 +1184,12 @@ async fn pairing(State(s): State<AppState>) -> ApiResult<Json<Value>> {
 async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<crate::relay::Via>>) -> ApiResult<Json<Value>> {
     // Un compte KyberNow qui a seulement le droit « Regarder » lit aussi la
     // carte de l'ordinateur (et `share.watch` : cette Station sait regarder).
+    let mut watcher = false;
     let user = match crate::accounts::authorize(&s, &headers, None, Use::Reusable, false) {
-        Some(Ok(g)) if g.claims.rights.has(Right::View) && !g.claims.rights.has(Right::Session) => g.kyber_user(),
+        Some(Ok(g)) if g.claims.rights.has(Right::View) && !g.claims.rights.has(Right::Session) => {
+            watcher = true;
+            g.kyber_user()
+        }
         _ => stream_user(&s, &headers)?,
     };
     // Compte créé pour un appareil par l'appairage par code : les apps
@@ -1222,6 +1238,9 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         "wake_pass": crate::wake_others::for_info(&s, &headers, via.as_ref().map(|v| &v.0)),
         // Le relais réglé (docs/relais.md, « info ») : absent sans relais.
         "relay": s.relay.info(&s),
+        // Connexion directe hors de chez soi (docs/connexion-directe.md) :
+        // `reason` dit pourquoi elle n'est pas permise.
+        "direct": crate::direct::info(&s, watcher),
         // Prêt de l'ordinateur (docs/pret.md).
         "lend": lend_api::info(&s),
         // HDR (docs/hdr.md) : `reason` dit pourquoi il n'est pas proposé.
@@ -1235,6 +1254,8 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         // Jeux et apps à l'accueil (docs/titres.md) : `null` pour qui n'en voit
         // pas, absent d'une Station d'avant. La liste : `/api/titles`.
         "titles": crate::titles::api::info(&s, &headers, via.as_ref().map(|v| &v.0)),
+        // Écran en plus, envoi (docs/ecran-en-plus.md) : `null` si la Station ne sait pas.
+        "near": crate::near_api::info(&s),
     })))
 }
 
@@ -1761,6 +1782,16 @@ async fn prepare_for(
         }
     };
 
+    // Par le relais : le nom que l'app met sur les flux de cette session.
+    let name_flows = |s: &AppState, answer: &mut Value| {
+        if let Some((via, id, _)) = &relay_session {
+            s.relay.dated(&via.client, crate::accounts::token_left(s, &headers));
+            answer["holder"] = json!(s.relay.device_holder(via, id));
+            // Lu avant de donner ses adresses (docs/connexion-directe.md).
+            answer["direct"] = crate::direct::info(s, false);
+        }
+    };
+
     // Compte accepté pendant la session d'un autre : Kyber ne le connaît pas encore.
     if s.pending_access.waits_for(&user) {
         tracing::info!("{device_name} se connecte avec un compte que Kyber n'a pas encore lu");
@@ -1846,6 +1877,10 @@ async fn prepare_for(
             "hdr": hdr,
         });
         account_kyber_token(&s, &headers, &user, &mut answer);
+        name_flows(&s, &mut answer);
+        if gate.is_none() {
+            near_session(&s, &user, &mut answer);
+        }
         return Ok(Json(answer));
     }
     let d = s.display.clone();
@@ -1944,7 +1979,22 @@ async fn prepare_for(
         answer["screens"] = json!(screens);
     }
     account_kyber_token(&s, &headers, &user, &mut answer);
+    name_flows(&s, &mut answer);
+    if gate.is_none() {
+        near_session(&s, &user, &mut answer);
+    }
     Ok(Json(answer))
+}
+
+/// Ce que l'app montre avec sa clé pour dire que cette session est la sienne
+/// (docs/ecran-en-plus.md) ; rien si la Station n'a rien à y proposer, ou si
+/// une clé l'a déjà prouvé.
+fn near_session(s: &AppState, user: &str, answer: &mut Value) {
+    if !s.near.offered().is_empty()
+        && let Some(live) = s.activity.live().filter(|l| l.user == user && l.key.is_none())
+    {
+        answer["near_session"] = live.secret.into();
+    }
 }
 
 /// Au début d'une session : le titre choisi à l'accueil, sinon l'app de
@@ -2059,7 +2109,7 @@ const TAKEOVER_WAIT: Duration = Duration::from_secs(7);
 #[derive(Deserialize, Default)]
 struct HeartbeatBody {
     /// L'appareil a-t-il montré une image de cette session ? Absent : l'app
-    /// ne le dit pas (avant 0.90, client web).
+    /// ne le dit pas (avant 0.90, client web, ou app cachée).
     #[serde(default)]
     picture: Option<bool>,
     /// Latence médiane des dernières secondes, en millisecondes.
@@ -2124,7 +2174,13 @@ async fn stream_heartbeat(
     // Corps facultatif : les apps d'avant 0.2.1 n'en envoient pas.
     let mut said: HeartbeatBody = serde_json::from_slice(&body).unwrap_or_default();
     said.device_id = said.device_id.map(|id| rights::device_key(&s, &user, &id));
+    let client = via.as_ref().map(|v| v.client.clone());
     let mut answer = heartbeat_for(&s, &user, said, via.map(|v| v.0));
+    if let Some(client) = client {
+        s.relay.dated(&client, crate::accounts::token_left(&s, &headers));
+        // Admin l'autorise ou la coupe en cours de session : l'app le sait avant de demander.
+        answer["direct"] = crate::direct::info(&s, false);
+    }
     // Le prêt (code, demandes, prêt en cours), absent quand il n'y a rien à
     // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
     if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {
@@ -2171,8 +2227,8 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     }
     let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
-    if let (Some(device), Some(seen), true) = (device, body.picture, active) {
-        s.display.picture(device, seen);
+    if let (Some(device), true) = (device, active) {
+        s.display.picture(device, body.picture, std::time::Instant::now());
     }
     let observed = if active { s.display.observed() } else { None };
     let mut answer = json!({

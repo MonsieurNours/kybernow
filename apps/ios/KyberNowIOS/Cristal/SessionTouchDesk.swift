@@ -16,12 +16,26 @@ private func r(_ key: String, _ values: [String: String] = [:]) -> String { Ecra
 extension SessionController {
     func edit(live: Bool = true, _ change: (inout ConnectionSettings) -> Void) {
         guard !isVisitor else { return }
-        let codec = host.settings.codec
-        change(&host.settings)
-        store.update(host)
+        let codec = host.settings.codec, pads = host.settings.padView
+        commit { change(&$0.settings) }
+        if host.settings.padView != pads { padViewChanged() }
         if host.settings.codec != codec { codecOverride = nil }
         guard live else { return }
         engine?.setSettings(engineSettings)
+    }
+
+    /// « Manette vue par les jeux » : tout de suite, la manette se reconnecte un instant.
+    func padViewChanged() {
+        engine?.setPadView(host.settings.padView.rawValue)
+        if isLive, !GamepadBridge.shared.pads.isEmpty { show(notice: t("gamepadView.theControllerReconnectsForA"), for: 3) }
+        // L'ordinateur répond une fois la manette revenue.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.readPads() }
+    }
+
+    /// Ce que les jeux voient, relu à l'ouverture de « Commandes » et après un changement.
+    func readPads() {
+        let now = PadReading.read(engine?.padChoice())
+        if now != padReading { padReading = now }
     }
 
     /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.
@@ -129,8 +143,11 @@ extension SessionController {
             facts.sizes = .init(options: Self.sizes.enumerated().map { .init(id: $0, title: LinkFormat.dims($1.0, $1.1)) },
                                 selection: Self.sizes.firstIndex { $0.0 == s.customWidth && $0.1 == s.customHeight })
         }
-        // Sans écran virtuel, l'ordinateur garde sa définition.
-        if s.display == .physical { facts.definition.selection = nil; facts.refresh.selection = nil }
+        // Sans écran virtuel, l'ordinateur garde ses écrans : rien ne se choisit, et on dit pourquoi.
+        if s.display == .physical {
+            facts.definition.refuse(SettingsText.ownDefinition)
+            facts.refresh.refuse(SettingsText.ownRefresh)
+        }
         return facts
     }
 
@@ -245,16 +262,10 @@ extension SessionController {
     ]
 
     var controlsFacts: ControlsFacts {
-        let s = host.settings, visitor = isVisitor, french = LanguageChoice.effective == "fr"
-        let later = s.gamepad == .xbox360 ? !startedXbox : startedXbox
-        let pads = GCController.controllers().filter { $0.extendedGamepad != nil }.enumerated().map { i, pad in
-            let sony = pad.productCategory.contains("Dual")
-            let seen = sony && s.gamepad == .faithful ? GamepadChoice.faithful.label : t("gamepadView.xbox")
-            return ControlsFacts.Pad(
-                id: "\(i)", name: pad.vendorName ?? t("common.controller"),
-                detail: "\(t("common.player", ["n": "\(i + 1)"])) · \(t("gamepadView.seenByGames"))\(french ? "\u{202F}: " : ": ")\(seen)",
-                seen: sony && !visitor ? .init(options: [.init(id: GamepadChoice.xbox360.rawValue, title: t("gamepadView.xbox")), .init(id: GamepadChoice.faithful.rawValue, title: GamepadChoice.faithful.label)],
-                                               selection: s.gamepad.rawValue, help: s.gamepad.hint + (later ? " " + r("prochaine") + "." : "")) : nil)
+        let s = host.settings, visitor = isVisitor
+        // Les vraies manettes ; celle de l'écran se règle à part.
+        let pads = GamepadBridge.shared.pads.filter { $0.name != ScreenPadText.name }.map { p in
+            ControlsFacts.Pad(id: "\(p.id)", player: p.waiting ? p.label : t("common.player", ["n": "\(p.player)"]), name: p.name, told: padReading?.pad(p.id), view: s.padView, chooses: !visitor)
         }
         var facts = ControlsFacts(
             keys: (macKeys ? Self.macKeyList : Self.pcKeyList).map { .init(id: $0.id, name: t("keys.\($0.id)"), does: t("keys.\($0.does)")) },
@@ -290,12 +301,12 @@ extension SessionController {
         case let .touch(i): setDirectTouch(i == 1)
         case let .autoKeyboard(on): setAutoKeyboard(on)
         case let .screenPad(i): if (i == 0) != (host.settings.screenPadLayout == .full) { toggleScreenPadLayout() }
-        case let .haptics(on): host.settings.screenPadHaptics = on ? .medium : .off; store.update(host)
+        case let .haptics(on): commit { $0.settings.screenPadHaptics = on ? .medium : .off }
         case let .mouse(i): setMouse(MouseChoice.allCases[i])
         case let .pen(i): if pen.choices.indices.contains(i) { setPenMode(pen.choices[i].mode) }
         case .controlIsCommand, .immersive, .menu: break
         case let .clipboard(on): edit(live: false) { $0.clipboard = on }
-        case let .padSeen(_, v): if let c = GamepadChoice(rawValue: v) { edit(live: false) { $0.gamepad = c } }
+        case let .padSeen(_, v): if let v = PadView(rawValue: v), v != host.settings.padView.shown { edit(live: false) { $0.padView = v } }
         case .shortcuts: toggleShortcuts()
         }
     }
@@ -353,9 +364,9 @@ extension SessionController {
         rows.append((t("group.picture"), receivedParts.dropLast().joined(separator: " · ")))
         if let loweredText { rows.append((t("common.resolution"), loweredText)) }
         if let a = audioStats, a.channels > 0 {
-            rows.append((t("group.sound"), String(localized: "tampon \(Format.ms(a.bufferMs)) · sortie \(Format.ms(a.outputMs))")))
+            rows.append((t("group.sound"), String(localized: "tampon \(Moment.ms(a.bufferMs)) · sortie \(Moment.ms(a.outputMs))")))
             let lag = a.bufferMs + a.outputMs - (s?.displayMs ?? 0)
-            rows.append((String(localized: "Synchro"), String(localized: "son \(lag >= 0 ? "+" : "−")\(Format.ms(abs(lag))) après l'image") + (a.gaps > 0 ? " · " + String(localized: "\(a.gaps) trous") : "")))
+            rows.append((String(localized: "Synchro"), String(localized: "son \(lag >= 0 ? "+" : "−")\(Moment.ms(abs(lag))) après l'image") + (a.gaps > 0 ? " · " + String(localized: "\(a.gaps) trous") : "")))
         }
         if let cam = cameraStatsLine { rows.append((t("common.camera"), cam)) }
         func sum(_ f: (VideoStats) -> Int) -> String { "\(statsHistory.reduce(0) { $0 + f($1) })" }
@@ -567,6 +578,7 @@ extension SessionController {
         case .microphone: toggleMicrophone()
         case .camera: toggleCamera()
         case .stopRecording: if !isGuest { toggleRecording() }
+        case .rest: break
         // Rendre ou se déconnecter ne font pas la même chose : le panneau le dit avant.
         case .giveBack: openPanel(.end)
         case .end:

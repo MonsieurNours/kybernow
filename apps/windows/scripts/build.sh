@@ -201,7 +201,7 @@ rm -rf "$DIST"
 mkdir -p "$DIST"
 cp "$CLIENT_KYNPUT/bin/kynput.dll" "$SDL2_DLL" "$PYROWAVE_DLL" "$DIST/"
 # Icône des notifications de Windows (inscrite par l'app au lancement).
-cp "$HERE/resources/kybernow.png" "$DIST/"
+cp "$ROOT/brand/v3/produits/icones-app/png/link-256.png" "$DIST/kybernow-link.png"
 # Chargeur de WebView2 (l'interface), celui de la version de webview2-com-sys
 # du Cargo.lock.
 WV2_VERSION=$(awk '/^name = "webview2-com-sys"$/ {getline; gsub(/version = |"/, ""); print}' "$APPS/Cargo.lock")

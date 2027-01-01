@@ -24,9 +24,18 @@ enum HomeRules {
         return selected == nil ? 0 : min(max(0, last), max(0, items.count - 1))
     }
 
-    /// L'iPhone reste couché pour une partie sur console ; pour un ordinateur, la
-    /// session en décide seule (la manette à l'écran le couche). nil : ne rien changer.
-    static func locksLandscape(session: Bool, console: Bool) -> Bool? { console ? true : session ? nil : false }
+    /// À l'accueil, comme on tient l'appareil ; une session ou une partie en décide
+    /// seule (la manette à l'écran le couche). nil : ne rien changer.
+    static func locksLandscape(session: Bool, console: Bool) -> Bool? { session || console ? nil : false }
+}
+
+/// Où en est la personne, le temps d'une réponse (console réveillée, réglages
+/// relus) : ailleurs, ou devant un autre ordinateur, rien ne s'ouvre tout seul.
+struct HomePlace<Page: Equatable>: Equatable {
+    let page: Page
+    let selected: UUID?
+    /// Une feuille, les réglages, un parcours : quelque chose couvre l'accueil.
+    let covered: Bool
 }
 
 /// Dans l'image ou devant l'accueil, et à qui appartient le délai de sortie.

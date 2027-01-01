@@ -21,6 +21,7 @@ import fr.leslignesclaires.kybernow.ui.LocalForm
 import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.ui.cristal.texts
+import fr.leslignesclaires.kybernow.model.PadView
 
 /** « Ce téléphone », « Cette tablette », « Cette télé » ; [inline] : dans une phrase. */
 @Composable
@@ -220,7 +221,9 @@ private fun controls(t: Texts, state: HostSettingsState, actions: HostSettingsAc
         if (state.mac) add(Setting("cmd", stringResource(R.string.settings_ctrl_command), stringResource(R.string.settings_ctrl_command_help), Control.Switch(set.ctrlCommand ?: true) { on -> actions.update { it.copy(ctrlCommand = on) } }))
         add(Setting(
             "manette", t.settings("setting.manette.label"), t.settings("setting.manette.help", "n" to state.host.name),
-            Control.Choice(listOf(Option(t.settings("value.manette.0"), t.session("gamepadViewHelp.theDualsenseForGamesThat")), Option(t.settings("value.manette.2"), t.session("gamepadViewHelp.forGamesThatOnlyKnow"))), if (set.xbox360) 1 else 0) { i -> actions.update { it.copy(xbox360 = i == 1) } },
+            Control.Choice(
+                listOf("theDualsenseForGamesThat", "gamesShowTheDualsenseButtons", "forGamesThatOnlyKnow").mapIndexed { i, h -> Option(t.settings("value.manette.$i"), t.session("gamepadViewHelp.$h")) }, PadView.CHOICES.indexOf(PadView.shown(set.padView)),
+            ) { i -> if (PadView.CHOICES[i] != set.padView) actions.update { it.copy(padView = PadView.CHOICES[i]) } },
         ))
         if (tv) add(Setting("menuretour", t.settings("tv.setting.menuretour.label"), t.settings("tv.setting.menuretour.help"), Control.Switch(set.backOpensMenu) { on -> actions.update { it.copy(backOpensMenu = on) } }))
         add(Setting("menucombo", t.settings("tv.setting.menucombo.label"), t.settings("tv.setting.menucombo.help"), Control.Switch(set.combo) { on -> actions.update { it.copy(combo = on) } }))

@@ -795,6 +795,8 @@ Ce qui vaut pour toute l'app (langue, iCloud, mises à jour de l'app, test des m
 | Français | English | Valeurs (FR / EN) |
 |---|---|---|
 | Définition | Resolution | Comme cet écran / Match this display ; Comme la fenêtre / Match the window (Mac, Windows, Linux ; si l'écran est à refaire, le panneau Image propose « Adapter l'écran » / “Match the display” : [ecran-fenetre.md](ecran-fenetre.md)) ; Au plus 4K / 4K at most ; Sur mesure / Custom. Apple TV : pas d'« Au plus 4K » (le téléviseur ne dépasse pas la 4K), et « Sur mesure » y propose des définitions toutes faites (pas de champ de saisie à la télécommande). Linux : les hauteurs 2160p à 720p à la place d'« Au plus 4K » et « Sur mesure » (choix gardé par l'app) |
+| Agrandir l'image à la taille de l'écran | Upscale the picture to the screen size | interrupteur, propre à l'appareil ; d'office éteint en profil Jeu (et « Personnalisé », à partir de Jeu ou sans profil de départ connu), allumé dans les autres, tant que la personne n'y a pas touché ; sur Mac, éteint d'office dans tous les profils pour l'instant ; son choix passe ensuite avant le profil ; seulement si l'appareil sait le faire ; aide avant la session : `setting.agrandir.help` ; en session, l'aide vient du cœur (`State::text`), qui dit aussi quand il s'est coupé tout seul ; l'avis « L'agrandissement s'est coupé : cet appareil n'allait pas assez vite. » / “Upscaling turned itself off: this device was too slow.” ne se montre qu'une fois ([agrandissement.md](agrandissement.md)) |
+| Netteté | Sharpness | 0 à 100 % par pas de 5, 40 % d'office ; grisée quand l'agrandissement est coupé |
 | Écrans | Displays | Auto ; Cet écran / This display ; Tous les écrans / All displays ; aide : « Auto : tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et en Personnalisé. Chaque écran reçoit un écran de l'ordinateur, placé de la même façon. » / “Auto: all of this device's displays in Desktop and Max, one in Game and Custom. Each display gets a display on the computer, laid out the same way.” Inactif, sur « Cet écran », avec une définition sur mesure (aide : « Avec une définition sur mesure, la session prend un seul écran. » / “With a custom resolution, the session takes a single display.”), avec une session dans une fenêtre (même aide que la définition sur mesure, la fenêtre fixant la taille de l'écran) et sans écran virtuel (réglage coupé, ou Station sans écran virtuel utilisable : alors sans aide, la ligne grisée sur « Cet écran » se suffit et l'écran virtuel a la sienne ; avec une définition sur mesure, l'aide de la définition sur mesure reste). Apps Mac, Windows et Linux ([multi-ecrans.md](multi-ecrans.md)) |
 | Fréquence | Refresh rate | « 120 Hz » |
 | Écran virtuel | Virtual display | aide : « L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin. » / “The computer creates a display sized for this device during the session; its own displays switch off, then come back at the end.” |
@@ -806,7 +808,7 @@ Ce qui vaut pour toute l'app (langue, iCloud, mises à jour de l'app, test des m
 | Garder la dernière image | Keep the last image | |
 | Son | Sound | Auto ; Stéréo / Stereo ; 5.1 ; 7.1 ; Sur l'ordinateur / On the computer |
 | Micro | Microphone | interrupteur, le même que « Micro » de la session, retenu pour cet ordinateur ; aide : « Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio. » / “Sends this device's microphone to the computer during the session, to talk in a game, a call or a video meeting.” ; absent sans micro sur l'appareil (Apple TV, téléviseurs) |
-| Manette vue par l'ordinateur | Controller seen by the computer | Xbox 360 ; Fidèle / As is |
+| Manette vue par les jeux | Controller seen by games | Auto ; DualSense ; Xbox (avant la 0.90 : Xbox 360 ; Fidèle / As is) |
 | Souris | Mouse | Auto ; Souris du bureau / Desktop mouse ; Souris des jeux / Game mouse |
 | Mode immersif | Immersive mode | En plein écran / In full screen ; Toujours / Always ; Jamais / Never (voir « Mode immersif ») |
 | Menu de session | Session menu | Barre en haut / Top bar ; Bouton flottant / Floating button (voir « Bouton flottant ») |
@@ -961,6 +963,7 @@ Boutons « Appliquer » / “Apply” (Auto devient le profil de cet ordinateur 
 
 ### En session
 
+- **Son ou image qui s'arrête en pleine session** (toutes les apps, veille du cœur) : le flux est relancé une fois, son et image ensemble. Rien n'est dit si l'image revient en moins d'une seconde ; sinon l'avis bref « Reconnexion… » / “Reconnecting…”. S'il s'arrête encore, l'avis bref, une fois : « Le son s'est arrêté. Reconnectez-vous pour le retrouver. » / “The sound has stopped. Reconnect to get it back.”, ou « L'image s'est arrêtée. Reconnectez-vous pour la retrouver. » / “The picture has stopped. Reconnect to get it back.” ; le reste de la session continue. Un écran secondaire a sa propre relance et ne dit rien. Le débit ne baisse pas après cette relance. Le journal garde la cause et la durée sans image.
 - **Autre réseau que celui du test** (Auto, réseau ou relais différent du test) : bandeau discret au début, 8 s ou la croix, titre « Autre réseau que celui du test » / “Different network from the test”, « Le débit adaptatif s'en charge. » / “Adaptive bitrate will handle it.”, bouton « Refaire le test » / “Run the test again” (ouvre le panneau après la session, ou tout de suite sur les apps qui le peuvent en session). Toutes les apps : le panneau s'ouvre à la fin de la session (le test mesure le réseau libre) ; « Refaire le test », ou Auto choisi sans test pendant la session, le dit en avis (capsule) : « Le test se fera à la fin de la session. » / “The test will run when the session ends.” ; sur l'Apple TV, « Refaire le test » est une tuile du menu (Retour), titrée « Autre réseau que celui du test », comme « Passer en HEVC ».
 - **Statistiques**, débit visé : « 60 Mbit/s · fixe » / “60 Mbit/s · fixed” quand le débit adaptatif est coupé (à la place de « réglé à la main ») ; « 440 Mbit/s · plafond de l'encodeur » / “440 Mbit/s · encoder ceiling” quand le plafond de l'ordinateur le fixe.
 - **Encodeur de l'ordinateur** (toutes les apps, sans texte à l'écran) : une image refusée au départ fait redescendre le débit de 50 Mbit/s et relance, le statut reste « Reconnexion… » ; le débit qui passe est gardé pour cet ordinateur (plafond de l'encodeur, [profil-auto.md](profil-auto.md), « L'encodeur de l'ordinateur ») et vaut pour tous ses profils. « Refaire le test » le remesure.
@@ -1122,7 +1125,8 @@ Les apps Mac et Windows ont une icône près de l'horloge : dans la barre des me
 
 - **Dessin** : le symbole de KyberNow Link seul (état `now` de [brand/v2](../brand/v2/README.md)), d'une seule couleur : image modèle sur Mac (le système la teinte), blanche ou noire selon le thème de la barre des tâches sur Windows. Il ne ressemble pas à l'icône de KyberNow Station (la tuile en couleur et sa pastille) : sur un PC qui a les deux, deux icônes. En session, le symbole s'allume (variante distincte, lisible en petit). Infobulle : « KyberNow Link », en session « KyberNow Link · en session sur {nom} » / “KyberNow Link · in session on {name}”, sur plusieurs ordinateurs « KyberNow Link · en session sur {n} ordinateurs » / “KyberNow Link · in session on {n} computers”.
 - **Dessin sur Mac depuis la 0.90** : sept états, d'une seule couleur, lisibles sans elle (`brand/v3/produits/icones-systeme/mac`). Plusieurs à la fois, le premier de cette liste : une demande attend, enregistrement, prêté, en session, mise à jour, aucun ordinateur en ligne, au repos. L'infobulle et VoiceOver disent l'état.
-- **Clic** : sur Mac, un clic ouvre le **panneau**, un clic droit (ou Ctrl + clic) le menu. Sur Windows, clic droit ou gauche ouvre le même menu (au clic gauche, après le délai du double clic de Windows) ; un double clic ouvre la fenêtre.
+- **Clic** : sur Mac, un clic ouvre le **panneau**, un clic droit (ou Ctrl + clic) le menu.
+- **Windows, depuis la 0.90** : les signes et les états de « États de l'icône près de l'horloge », plus bas. Clic gauche, le panneau, tout de suite ; clic droit, le menu ; double clic, la fenêtre. Le panneau montre la session et ses mesures, les ordinateurs avec leur commande, les derniers jeux et apps, puis « Ouvrir KyberNow Link », « Ajouter ou rejoindre » et « Compte, réglages, quitter ». Une seule commande pleine à la fois ; aucune quand il dit autre chose d'abord (mise à jour, demande, ordinateur prêté). Le nom d'un ordinateur ouvre sa page : profil, réglages, Admin, Station. Les commandes de la session sont groupées dans « Commandes de la session » ; un invité et un ami les ont dans la barre de session et dans le menu. « Garder le son » seulement avec une autre session.
 
 ### Panneau (Mac)
 
@@ -1434,10 +1438,15 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Une rangée sous l'ordinateur choisi** : « Reprendre » (le dernier ouvert, avec sa date et sa durée), les favoris, les récents. « Tout voir » : recherche, filtre par origine quand il y en a deux ou plus.
 - **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
 - **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
-- **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
-- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
+- **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape (cinq secondes, jamais gardé sur l'image), en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
+- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ». « Tout voir » lui est ouvert, au téléphone aussi ; OK sur une jaquette ne fait rien, la fenêtre reste.
+- **Ordinateur prêté** : la rangée reste, ternie, sans rien ouvrir, avec sa raison : « Reprenez l'ordinateur pour ouvrir un titre. » / “Take the computer back to open a title.” Pas de « Tout voir » ; ouvert au moment du prêt, il se ferme et ne revient pas tout seul.
+- **Un emprunteur** dont l'app choisie ne s'ouvre pas le lit : « {titre} n'a pas pu être ouvert. »
+- **Une demi-seconde sans appui** à l'arrivée d'une liste (rangée, « Tout voir ») et après chaque changement d'ordre, de recherche ou de filtre : un double appui n'ouvre pas ce qui se pose dessous.
+- **À la télécommande**, « Tout voir » pose le focus sur la première jaquette à l'ouverture, une seule fois. Ensuite, il reste où on l'a mis, quoi que fasse la liste ; un titre qui change de place garde le sien.
+- **Un favori refusé** se dit devant « Tout voir », pas derrière.
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
-- **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
+- **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`. La liste vaut pour toutes les apps ; elle vient du cœur (`titles::TINTS`), et un essai compare ce qui en est recopié.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 
 ## Version 0.90 (Cristal)
@@ -1527,7 +1536,7 @@ Faite sur Mac et Windows le 28/12/2026 ; les autres apps suivent avec leur lot. 
 | Partager | trois onglets : partager, prêter, enregistrer |
 
 - **Un réglage changé à la main** garde le nom du profil de départ : « Personnalisé, à partir de Jeu », et « Revenir à Jeu ».
-- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers, manette vue par les jeux) est gardé, et sa ligne dit « À partir de la prochaine connexion ».
+- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur.
 - **Un choix impossible** reste visible, barré, avec sa raison.
 - **« Créer un code »** : ouvrir l'onglet « Partager » ne partage rien ; le code naît d'un clic.
 - **Partir** : la question ne vient que si partir arrête autre chose, un enregistrement ou un partage. Un ami choisit entre se déconnecter et rendre l'ordinateur.
@@ -1568,12 +1577,13 @@ Faits sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `l
 | Compte | « Connexion au compte… » pendant la page du relais ; connecté ; « Un autre relais » ; l'accès d'un relais qui choisit ses appareils |
 
 - **Un code ne part que vers l'ordinateur choisi.** Rien n'est demandé aux autres ordinateurs trouvés.
-- **L'empreinte** n'est comparée à l'œil que si ni le lien ni l'annonce ne la donnent : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout. La vignette « Dans Admin » montre où regarder, avec des groupes neutres « •••• » : jamais l'empreinte reçue, les deux côtés seraient toujours identiques.
+- **L'empreinte** se compare à l'œil : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout. La vignette « Dans Admin » montre où regarder, avec des groupes neutres « •••• » : jamais l'empreinte reçue, les deux côtés seraient toujours identiques. Deux cas s'en passent : l'annonce du réseau la donne, ou le QR code d'Admin est lu dans l'app, devant l'ordinateur.
+- **Un lien `kybernow://` ne vaut pas confiance**, même avec une empreinte : n'importe qui peut l'écrire. Ouvert ou collé, il mène à la page d'adresse, remplie ; rien ne part avant « Continuer », puis l'empreinte vue d'ici se compare. Il n'ouvre jamais la page du mot de passe. La règle ne vise que les liens : un ordinateur trouvé sur le réseau garde son chemin, et l'empreinte de son annonce est toujours vérifiée contre celle qu'il présente.
 - **On vise ce qu'on voit.** Une liste qui vient de changer, ou une page qui arrive, ne prend ni clic ni Entrée pendant une demi-seconde, et un nouvel ordinateur se met après ceux déjà trouvés. La liste grandit vers le haut pour les deux premiers : les choix du bas ne bougent pas. La demande part vers l'ordinateur écrit sur le bouton.
 - **Une demande expirée ne repart pas seule** : « La demande a expiré », puis « Demander un nouveau code ».
 - **Chaque refus a sa raison** : trop de demandes, refusée là-bas, rien ne répond, certificat changé, ou ce que dit la Station.
 - **Le même ordinateur** (même empreinte) n'est jamais ajouté deux fois : il prend le nouvel accès et garde son nom, ses réglages et ses statistiques.
-- **Un parcours ouvert d'ailleurs** (lien, partage, prêt, barre des menus, réglages) termine la bienvenue et ne garde rien de l'ajout en cours : ni code, ni nom, ni identifiant. Le lien d'un ordinateur montre son adresse pendant la recherche.
+- **Un parcours ouvert d'ailleurs** (lien, partage, prêt, barre des menus, réglages) termine la bienvenue et ne garde rien de l'ajout en cours : ni code, ni nom, ni identifiant. Le lien d'un ordinateur remplit la page d'adresse et attend « Continuer ».
 - **« Annuler » la connexion à un compte** agit tout de suite, même pendant l'échange final ; un accès ouvert entre-temps est refermé.
 - **Un ordinateur déjà ajouté** reste visible dans la liste, sans rien à faire.
 - **Le mot de passe d'un compte** se tape sur la page du relais, jamais dans l'app.
@@ -1615,7 +1625,7 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 - **« Accepter » attend** : la carte et la fenêtre d'une demande ne prennent ni clic ni Entrée pendant une demi-seconde, puis la carte reste jusqu'à la réponse de la Station. Une réponse pas partie dit sa raison.
 - **« Un autre appareil a pris la main »** ne se dit qu'après avoir demandé à la Station si l'ordinateur est prêté.
 - **Le mot de passe d'un ami** est vérifié dans la fenêtre « Emprunter à {hôte} », avant d'ouvrir une session. S'il a changé, « Emprunter » y mène ; l'ancien ne repart plus.
-- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par le lien ou par l'annonce du réseau, sinon comparée à l'œil. Un lien ne change jamais une empreinte connue.
+- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par l'annonce du réseau ou par le QR code lu dans l'app, sinon comparée à l'œil, lien compris. Un lien ne change jamais une empreinte connue.
 - **« Avec un compte d'ami »** montre d'abord les ordinateurs trouvés sur ce réseau, puis l'adresse.
 - **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
 - **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.

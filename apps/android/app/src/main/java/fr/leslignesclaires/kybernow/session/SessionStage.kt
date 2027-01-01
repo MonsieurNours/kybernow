@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import fr.leslignesclaires.kybernow.model.UiSound
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.block.BlockPlace
 import fr.leslignesclaires.kybernow.block.CrystalBlockView
@@ -67,7 +68,8 @@ object Handovers {
 
     /** Ce que l'accueil doit faire en plus : le mot de passe à redonner, l'empreinte à comparer, l'ordinateur à réveiller, un code à taper, recommencer, ou le journal à envoyer (à la télé, son QR code). */
     enum class Then { NOTHING, ACCOUNT, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL }
-    class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING)
+    /** [title] : le titre choisi, quand l'image n'est jamais venue : « Réessayer » le veut encore. */
+    class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING, val title: String? = null)
 
     fun leave(h: Handover?) { toSession = h }
     fun take() = toSession.also { toSession = null }
@@ -206,12 +208,19 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         if (page !is Page.Steps || inside) return
         inside = true
         gone = then
+        opening = true
         steps.picture()
         block.open()
         block.videoReady()
     }
 
+    private val sounds get() = KyberNowApp.soundsOrNull
+    /** Le bloc va s'ouvrir : Passage part avec lui, pas au clic. */
+    private var opening = false
+
     private fun phase(p: CrystalBlockView.Phase) {
+        if (opening && (p == CrystalBlockView.Phase.Opening || p == CrystalBlockView.Phase.Inside || p == CrystalBlockView.Phase.Handing || p == CrystalBlockView.Phase.Gone)) { opening = false; sounds?.play(UiSound.PASS) }
+        if (p == CrystalBlockView.Phase.Gone) sounds?.picture(this, true)
         when (p) {
             CrystalBlockView.Phase.Gone -> { take(); root.setBackgroundColor(Color.BLACK); steps.release(); gone?.also { gone = null }?.invoke() }
             // Le bloc est refermé : l'accueil reprend la main et éteint le trait.
@@ -227,6 +236,9 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         page = Page.Failed(problem)
         if (was is Page.Failed) return
         reveal()
+        opening = false
+        sounds?.picture(this, false)
+        sounds?.play(UiSound.SNAG)
         if (inside) {
             inside = false
             if (picture != null) block.setPicture(picture)
@@ -247,7 +259,9 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         bars()
         block.setLife(1.0, 0.0)
         val was = inside
-        if (!was) steps.stop()
+        opening = false
+        sounds?.picture(this, false)
+        if (was) sounds?.play(UiSound.BACK) else steps.stop()
         inside = false
         put()
         // L'accueil se redessine derrière, pour être là quand l'activité s'en va.
@@ -259,6 +273,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
 
     fun release() {
         root.removeOnLayoutChangeListener(follows)
+        sounds?.picture(this, false)
         block.onPhase = null
         block.onShown = null
         steps.release()

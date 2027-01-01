@@ -35,10 +35,16 @@ enum Lend {
     static func leave(_ l: LendLoan) {}
 }
 enum LendBorrowing { case ready(LendLoan), pending(LendPending) }
-struct LendTarget: Equatable { let host: String, port: UInt16, fingerprint: String? }
+struct HomeTitles: Equatable { let ids: [String] }
+struct LendTarget: Equatable {
+    let host: String, port: UInt16, fingerprint: String?
+    /// Chaque demande porte un mot de passe : la Station les compte.
+    nonisolated(unsafe) static var titlesAsked = 0
+    func titles(login: String, password: String) async throws -> HomeTitles { Self.titlesAsked += 1; return HomeTitles(ids: ["app-1"]) }
+}
 enum LendCredentials: Equatable { case code(String), account(login: String, password: String) }
 struct LendScreen: Equatable {}
-struct BorrowRequest: Equatable { let target: LendTarget, credentials: LendCredentials, name: String, screen: LendScreen }
+struct BorrowRequest: Equatable { let target: LendTarget, credentials: LendCredentials, name: String, screen: LendScreen, title: String? }
 struct LendLoan { let host: String }
 struct LendPending { let host: String }
 

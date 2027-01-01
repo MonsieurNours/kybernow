@@ -165,8 +165,8 @@ impl TargetBitrate {
             b = a;
             reason = TargetReason::Lowered;
         }
-        // Réparation au-delà de sa part : image et réparation ensemble ne
-        // dépassent pas le débit visé plus 30 %.
+        // Réparation au-delà de sa part : image et réparation ensemble restent
+        // à peu près dans le débit visé plus 30 % (docs/canal-de-retour.md).
         if let Some(r) = i.repair_pm.map(|pm| f64::from(pm) / 1000.0)
             && r > REPAIR_BUDGET
         {

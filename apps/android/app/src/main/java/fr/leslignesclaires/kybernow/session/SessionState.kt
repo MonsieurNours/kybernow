@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import fr.leslignesclaires.kybernow.core.Titles
 import fr.leslignesclaires.kybernow.core.IdleNotice
 import fr.leslignesclaires.kybernow.core.IdleEnd
 import fr.leslignesclaires.kybernow.R
@@ -169,6 +170,8 @@ sealed class Capsule {
     data object MicNoAccess : Capsule()
     /** Le raccourci Ctrl+Alt+Maj+P : « Stylet : souris » / « Stylet : pression », le texte du cœur tel quel. */
     data class PenNotice(val text: String) : Capsule()
+    /** Le titre choisi à l'accueil : où il en est, ou pourquoi il ne s'ouvre pas ([problem]) ; le texte du cœur tel quel. */
+    data class TitleNotice(val text: String, val problem: Boolean) : Capsule()
 }
 
 /**
@@ -305,6 +308,9 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
      * pas joignable… » (docs/link-ui.md, « Hors de chez vous »).
      */
     @Volatile var computerName: String = ""
+    /** Le titre choisi à l'accueil, ouvert avec la session. */
+    @Volatile var titleName: String? = null
+    private var titleSaid = ""
     /**
      * Par le relais, la session a fini faute de joindre l'ordinateur (`onRelayError`, juste avant la fin) : le code du
      * cœur, et son texte. La fin le dit avec le nom de l'ordinateur ([relayEndText]), choisi par le code.
@@ -331,6 +337,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
      * toujours pour une Station qui n'enregistre pas (ni bouton, ni pastille, ni tuile).
      */
     val recording = MutableStateFlow<RecordingState?>(null)
+    /** Quelqu'un demande à rejoindre ou à emprunter : l'identifiant de sa demande (Toc toc). */
+    @Volatile var onRequest: ((String) -> Unit)? = null
     /** L'horloge du temps de l'enregistrement (ms, monotone) ; les essais en donnent une. */
     internal var clockMs: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 
@@ -580,6 +588,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         share.value = now
         // Une nouvelle demande venue par le relais : son prénom dans une capsule (« Léa demande à rejoindre »), le temps de
         // rouvrir la barre et d'y répondre ; le panneau et la pastille « 1 demande » la montrent ensuite.
+        now?.requests?.filter { it.id !in known }?.forEach { onRequest?.invoke(it.id) }
         now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.ShareRequest(it.name), 6000) }
     }
 
@@ -658,6 +667,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         lend.value = now
         // Une nouvelle demande : son prénom dans une capsule (« Léa veut emprunter l'ordinateur. ») ; la choisir ouvre le panneau.
         val known = before?.requests.orEmpty().map { it.id }
+        now?.requests?.filter { it.id !in known && !it.slot }?.forEach { onRequest?.invoke(it.id) }
         now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.LendRequest(it.name, it.slot), 8000); return }
         // Le créneau d'un ami commence : l'avis du cœur, une fois.
         val notice = now?.notice
@@ -667,6 +677,16 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     }
 
     // MARK: - Enregistrement de la session
+
+    /** Un avis de cinq secondes par étape, jamais gardé sur l'image ; ouvert, le titre se voit : rien à dire. */
+    override fun onTitle(json: String) {
+        val p = Titles.progress(json, titleName ?: return, computerName)
+        main.post {
+            if (p.text == titleSaid) return@post
+            titleSaid = p.text
+            if (p.text.isNotEmpty()) show(Capsule.TitleNotice(p.text, p.problem), 5000) else if (capsule.value is Capsule.TitleNotice) capsule.value = null
+        }
+    }
 
     override fun onRecording(json: String, notice: String?) {
         RecordingState.parse(json, clockMs())?.let { recording.value = it }

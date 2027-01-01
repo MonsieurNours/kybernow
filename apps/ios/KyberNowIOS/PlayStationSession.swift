@@ -38,9 +38,6 @@ final class PlayStationSession: ObservableObject {
         case ended(String?)
     }
 
-    /// Ce que la barre propose, dans l'ordre (la manette la parcourt).
-    enum BarItem: Equatable { case stats, sound, screenPad, settings, shortcuts, rest, disconnect }
-
     /// La partie qui s'ouvre (`AppModel` la met en plein écran).
     static var onOpen: ((PlayStationSession) -> Void)?
 
@@ -54,9 +51,9 @@ final class PlayStationSession: ObservableObject {
             SleepGuard.hold(self, alive)
         }
     }
-    /// Étape de la carte de connexion (celle des ordinateurs) : 0 « Connexion »,
-    /// 1 « Premières images ».
-    @Published private(set) var connectStep = 0
+    /// Les étapes de la connexion, la lumière dans le bloc.
+    private(set) lazy var steps = CrystalSteps(.console, block: stage?.driver.block, reduced: UIAccessibility.isReduceMotionEnabled)
+    private var stage: StageDirector? { AppModel.shared?.stage }
     /// L'image est apparue (le passage s'est ouvert) ; une coupure ensuite
     /// remet les étapes par-dessus la dernière image.
     @Published private(set) var revealed = false
@@ -68,8 +65,15 @@ final class PlayStationSession: ObservableObject {
     @Published private(set) var barOpen = false
     /// La manette pilote la barre (ouverte par la combinaison).
     @Published private(set) var padMode = false
-    @Published private(set) var padFocus = 0
-    @Published var statsShown = false
+    let deck = KNDeck()
+    /// Le panneau ouvert dans le tiroir.
+    @Published var panel: SessionBarPart?
+    /// « Garder à l'écran » : les mesures en bas à droite.
+    @Published var pinned = false
+    /// Les débits de la demi-minute.
+    private(set) var rates: [Double?] = Array(repeating: nil, count: 31)
+    /// La dernière mesure que personne ne regardait.
+    private var unread: PlayStationPlay.Stats?
     /// La liste des raccourcis (rubrique « Partie PlayStation ») : panneau
     /// sur l'iPad, feuille sur l'iPhone ; la console ne reçoit rien tant
     /// qu'elle est ouverte.
@@ -77,10 +81,12 @@ final class PlayStationSession: ObservableObject {
     @Published private(set) var shortcutsReachable = SessionController.keyboardPlugged || SessionController.padPlugged
     /// L'avis de l'arrivée de la première image, en bas (5 s).
     @Published private(set) var shortcutsReminder: ShortcutReminder?
+    /// L'agrandissement vient de se couper tout seul.
+    @Published private(set) var upscaleCut = false
     private var shortcutsReminderGeneration = 0
     @Published private(set) var stats: PlayStationPlay.Stats?
-    @Published private(set) var lostTotal = 0
-    @Published private(set) var repairedTotal = 0
+    private(set) var lostTotal = 0
+    private(set) var repairedTotal = 0
     @Published private(set) var muted = false
     /// Manettes branchées (GameController) : clavier et souris ne comptent plus.
     @Published private(set) var padCount = GCController.controllers().count
@@ -96,6 +102,9 @@ final class PlayStationSession: ObservableObject {
     @Published private(set) var upscale: UpscaleReport?
 
     let console: PlayStationConsole
+    /// Le compte de la partie.
+    var account: String? { AppModel.shared.flatMap { a in a.playstation.chosenAccount(console).map(a.playstation.name) } }
+    var padConnected: Bool { padCount > 0 || screenPad }
     let streamView = StreamView(frame: .zero)
     /// Images par seconde demandées à la console (réglages).
     let requestedFps: Int
@@ -142,7 +151,9 @@ final class PlayStationSession: ObservableObject {
     func bringToFront() {}
 
     func open() {
+        stage?.sessionBegins()
         Self.onOpen?(self)
+        steps.at(.connecting)
         streamView.touchAsMouse = false
         streamView.onTopEdgeSwipe = { [weak self] in self?.setBar(true) }
         streamView.onTap = { [weak self] in
@@ -155,6 +166,7 @@ final class PlayStationSession: ObservableObject {
         play.onNavigate = { [weak self] in self?.padNavigate($0) }
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
         play.setUpscale((try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8)))?.upscaleSettings)
+        play.onUpscaleCut = { [weak self] in self?.upscaleWasCut() }
         self.play = play
         GamepadBridge.shared.attachConsole()
         GamepadBridge.shared.$pads
@@ -186,43 +198,46 @@ final class PlayStationSession: ObservableObject {
 
     // MARK: - Barre
 
-    var barItems: [BarItem] {
-        // « Raccourcis » seulement avec un clavier ou une manette branché.
-        [.stats, .sound, .screenPad, .settings] + (shortcutsReachable ? [.shortcuts] : []) + [.rest, .disconnect]
-    }
-
     /// Ouvre ou ferme la barre (`pad` : ouverte par la manette, qui la pilote).
     /// Ouverte, la console reçoit une manette au repos, ni clavier ni souris.
     func setBar(_ open: Bool, pad: Bool = false) {
         guard open != barOpen else { return }
         if open {
             guard phase == .streaming else { return }
-            padFocus = 0
+            deck.clear()
             padMode = pad
+            panel = nil
         } else {
             padMode = false
+            deck.clear()
         }
+        if open, let s = unread { (stats, unread) = (s, nil) }
         keyMouse.suspended = open
         streamView.consolePointerLock = !open
         play?.setCaptured(open)
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barOpen = open }
+        barOpen = open
     }
 
-    func activate(_ item: BarItem) {
-        switch item {
-        case .stats: toggleStats()
-        case .sound: toggleMute()
-        case .screenPad: toggleScreenPad()
-        case .settings: openSettings()
-        case .shortcuts: toggleShortcuts()
+    /// Le tiroir refermé pour de bon : la prochaine fois, il s'ouvre sur son début.
+    func drawerGone() { if !barOpen { panel = nil } }
+
+    func act(_ a: DrawerAction) {
+        switch a {
+        case .close: setBar(false)
+        case let .open(part): if part != .computer { panel = part }
+        case .pad: toggleScreenPad()
         case .rest: goToRest()
-        case .disconnect: close()
+        case .end: close()
+        default: break
         }
     }
 
+    /// ⌃⌥⌘S : les statistiques, dans le tiroir.
     func toggleStats() {
         guard phase == .streaming else { return }
-        withAnimation(Theme.easeOut) { statsShown.toggle() }
+        if barOpen, panel == .state { return setBar(false) }
+        setBar(true)
+        panel = .state
     }
 
     func toggleMute() {
@@ -236,6 +251,7 @@ final class PlayStationSession: ObservableObject {
         screenPad.toggle()
         UserDefaults.standard.set(screenPad, forKey: Self.screenPadKey(console))
         GamepadBridge.shared.setScreenPad(screenPad && phase == .streaming, name: ScreenPadText.name)
+        Orientation.lockLandscape(screenPad)
         setBar(false)
     }
 
@@ -243,10 +259,10 @@ final class PlayStationSession: ObservableObject {
         screenPadLayout = screenPadLayout == .full ? .simple : .full
     }
 
-    /// « Réglages de {nom} » : par-dessus la partie.
-    func openSettings() {
+    /// Les réglages de la console, par-dessus la partie.
+    func openConsoleSettings(_ section: ConsoleSection? = nil) {
         setBar(false)
-        AppModel.shared?.openConsoleSettings(console)
+        AppModel.shared?.openSettings(console, section: section)
     }
 
     func goToRest() {
@@ -272,17 +288,17 @@ final class PlayStationSession: ObservableObject {
         }
         guard barOpen else { return }
         if !padMode, key != .back {
-            padFocus = 0
+            deck.clear()
             padMode = true
             return
         }
-        let items = barItems
         switch key {
-        case .left: padFocus = (padFocus + items.count - 1) % items.count
-        case .right: padFocus = (padFocus + 1) % items.count
-        case .back: setBar(false)
-        case .accept: activate(items[min(padFocus, items.count - 1)])
-        case .up, .down: break
+        case .left: deck.move(-1, 0)
+        case .right: deck.move(1, 0)
+        case .up: deck.move(0, -1)
+        case .down: deck.move(0, 1)
+        case .accept: deck.press()
+        case .back: if panel == nil { setBar(false) } else { deck.clear(); panel = nil }
         }
     }
 
@@ -295,7 +311,6 @@ final class PlayStationSession: ObservableObject {
         let reachable = SessionController.keyboardPlugged || SessionController.padPlugged || padCount > 0
         guard reachable != shortcutsReachable else { return }
         shortcutsReachable = reachable
-        padFocus = min(padFocus, barItems.count - 1)
     }
 
     /// ⌃⌥⌘D, ⌃⌥⌘S, ⌃⌥⌘/ au clavier de l'iPad : ceux d'une session ;
@@ -352,6 +367,14 @@ final class PlayStationSession: ObservableObject {
                 guard let self, self.shortcutsReminderGeneration == generation else { return }
                 self.hideShortcutsReminder()
             }
+        }
+    }
+
+    /// L'agrandissement s'est coupé tout seul : dit six secondes, une fois.
+    private func upscaleWasCut() {
+        withAnimation(Theme.easeOut) { upscaleCut = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            withAnimation(Theme.easeOut) { self?.upscaleCut = false }
         }
     }
 
@@ -412,11 +435,13 @@ final class PlayStationSession: ObservableObject {
         statsTask = PlayStationPart.statsLoop(play: { [weak self] in self?.play }, remote: { [weak self] in self?.remote }) { [weak self] second in
             guard let self else { return }
             if let route = second.route, route != self.path { self.path = route }
-            self.upscale = second.upscale
+            if self.barOpen { self.upscale = second.upscale }
             guard let s = second.stats else { return }
             self.lostTotal += s.lost
             self.repairedTotal += s.recovered
-            self.stats = s
+            self.rates = Array(self.rates.dropFirst()) + [s.mbps]
+            // Chaque seconde, seulement si quelqu'un les lit : rien ne se redessine sur l'image.
+            if self.barOpen || self.pinned || self.stats == nil { self.stats = s } else { self.unread = s }
         }
     }
 
@@ -449,7 +474,7 @@ final class PlayStationSession: ObservableObject {
     private func stateChanged(_ s: PlayStationPlay.State) {
         switch s {
         case .connecting:
-            connectStep = 0
+            if !revealed { steps.at(.connecting) }
             phase = .connecting
         case let .streaming(w, h, hdr):
             KyberLog.app.notice("PlayStation : image \(w)x\(h) \(hdr ? "HDR" : "SDR", privacy: .public)")
@@ -458,12 +483,16 @@ final class PlayStationSession: ObservableObject {
                 // Partie reprise après une coupure : l'image revient seule.
                 withAnimation(Theme.easeOut) { phase = .streaming }
             } else {
-                connectStep = 1
+                steps.at(.firstImages)
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
                     guard let self, !self.revealed, !self.finished, self.phase == .connecting else { return }
                     self.revealed = true
-                    withAnimation(Theme.easeOut) { self.phase = .streaming }
+                    self.phase = .streaming
+                    self.steps.picture()
+                    self.stage?.enter(video: self.videoArea) { [weak self] in self?.play?.snapshot() }
                     GamepadBridge.shared.setScreenPad(self.screenPad, name: ScreenPadText.name)
+                    // On joue comme on tient l'appareil ; la manette à l'écran le couche.
+                    if self.screenPad { Orientation.lockLandscape(true) }
                     self.showShortcutsReminder()
                 }
             }
@@ -476,20 +505,29 @@ final class PlayStationSession: ObservableObject {
             cantDisplay = false
             closeKeyboard()
             setBar(false)
-            statsShown = false
             closeShortcuts()
             hideShortcutsReminder()
             statsTask?.cancel()
             statsTask = nil
             let text = resting ? nil : PSText.end(e)
+            steps.stop()
+            // Voulue : `close` referme l'image dans la stèle. Subie : la raison, face au bloc.
+            if text == nil { return close() }
             phase = .ended(text)
             stopPlay()
-            if text == nil { close() }
+            stage?.trouble()
         }
+    }
+
+    /// La dernière image d'une partie : elle sera derrière la stèle, à l'accueil.
+    private func keepPicture() {
+        guard let app = AppModel.shared, app.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
+        app.store.imagery.saveLast(last, for: .console(console.id))
     }
 
     /// Arrêt hors du fil principal (`kn_ps_stop` attend sa fin).
     private func stopPlay() {
+        keepPicture()
         GamepadBridge.shared.setScreenPad(false, name: ScreenPadText.name)
         GamepadBridge.shared.detachConsole()
         bag.removeAll()
@@ -501,6 +539,14 @@ final class PlayStationSession: ObservableObject {
         remote = nil
     }
 
+    /// Où l'image se montre, en points : entière, centrée.
+    private var videoArea: CGRect {
+        let area = streamView.window?.bounds ?? streamView.bounds, w0 = CGFloat(stats?.width ?? 1920), h0 = CGFloat(stats?.height ?? 1080)
+        guard area.width > 0, w0 > 0, h0 > 0 else { return area }
+        let k = min(area.width / w0, area.height / h0)
+        return CGRect(x: (area.width - w0 * k) / 2, y: (area.height - h0 * k) / 2, width: w0 * k, height: h0 * k)
+    }
+
     /// « Se déconnecter », « Fermer » : la partie s'arrête et l'accueil revient.
     func close() {
         guard !finished else { return }
@@ -509,9 +555,55 @@ final class PlayStationSession: ObservableObject {
         statsTask?.cancel()
         observers.forEach { NotificationCenter.default.removeObserver($0) }
         observers = []
+        Orientation.lockLandscape(false)
+        steps.stop()
+        let entered = revealed && phase == .streaming, last = entered ? play?.snapshot() : nil, area = videoArea
+        barOpen = false
+        shortcuts = nil
+        if entered { phase = .ended(nil) }
         stopPlay()
         streamView.detach()
-        onEnd(self, end)
+        if entered { stage?.leave(video: area, last: last) { [self] in onEnd(self, end) } } else {
+            stage?.cancel()
+            onEnd(self, end)
+        }
+    }
+
+    // MARK: - La page à côté de la stèle
+
+    var stagePage: StagePage {
+        switch phase {
+        case .streaming: return .none
+        case .connecting:
+            // Reprise après une coupure : l'image reste, le tiroir le dit.
+            return revealed ? .none : .steps(ConnectionSteps(title: console.name, source: .live(steps)) { [weak self] in self?.close() })
+        case let .ended(text):
+            guard let text else { return .none }
+            let home = SessionProblem.backHome(true) { [weak self] in self?.close() }
+            return .problem(SessionProblem(name: console.name, title: Ecran.session("playstation.theGameStopped"), lead: text,
+                                           actions: [HomeAction(id: "again", title: Ecran.session("playstation.tryAgain"), kind: .primary) { [weak self] in self?.again() }, home]))
+        }
+    }
+
+    /// La même console, par le chemin du moment : le relais hors de chez soi, un réveil si elle dort.
+    private func again() {
+        let console = console
+        close()
+        DispatchQueue.main.async {
+            guard let app = AppModel.shared, let c = app.playstation.console(console.id) else { return }
+            app.playstation.resume(c, app: app)
+        }
+    }
+
+    func barFacts(custom: Bool) -> SessionBarFacts {
+        func t(_ key: String, _ v: [String: String] = [:]) -> String { Ecran.session(key, v) }
+        let codec = stats.map { $0.hevc ? "H.265" : "H.264" } ?? (console.hasHDR ? "H.265" : "H.264"), lost = phase == .connecting
+        return SessionBarFacts(
+            name: console.name, place: path.viaRelay ? t("common.viaTheRelay") : [console.model, account].compactMap { $0 }.joined(separator: " · "),
+            link: lost ? .lost : .ok, state: t(lost ? "state.reconnecting" : "state.smooth"), latency: stats.map { t("common.fps", ["n": "\(Int($0.fps.rounded()))"]) } ?? "–",
+            picture: t(custom ? "profile.custom" : "profile.auto") + " · " + codec, sound: t(muted ? "common.soundOff" : "channels.stereo"), muted: muted,
+            controls: padCount > 0 ? t("playstation.dualsense") : screenPad ? ScreenPadText.name : t("playstation.keyboardAndMouse"),
+            end: t("common.disconnect"), stele: true)
     }
 }
 
@@ -522,14 +614,16 @@ extension PlayStationSession {
     /// (`frames` : l'étape « Premières images » ; `failed` : échec avant l'image ;
     /// `ended` : fin en cours de partie).
     func demo(_ what: String?) {
+        stage?.sessionBegins()
         Self.onOpen?(self)
+        steps.at(.connecting)
         streamView.touchAsMouse = false
         streamView.onTopEdgeSwipe = { [weak self] in self?.setBar(true) }
         streamView.onTap = { [weak self] in if self?.barOpen == true { self?.setBar(false) } }
         switch what {
         case "connecting": return
         case "frames":
-            connectStep = 1
+            steps.at(.firstImages)
             return
         case "failed":
             phase = .ended(PSText.end(.unreachable))
@@ -550,8 +644,8 @@ extension PlayStationSession {
         repairedTotal = 2
         switch what {
         case "bar": setBar(true)
-        case "padbar": setBar(true, pad: true); padFocus = 2
-        case "stats": statsShown = true
+        case "padbar": setBar(true, pad: true)
+        case "stats": toggleStats()
         case "keyboard":
             consoleText = "Astro"
             consoleKeyboard = true

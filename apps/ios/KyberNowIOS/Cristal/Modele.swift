@@ -16,15 +16,6 @@ extension SessionController {
     func bringToFront() {}
 }
 
-enum WakeSettings { case veille }
-
-/// Les premiers pas vus de l'accueil.
-@MainActor
-struct TouchJourney {
-    let app: AppModel
-    func signIn() { app.accounts.signInMain() }
-}
-
 /// Les sessions vues de l'accueil : une seule à la fois sur iPhone et iPad.
 @MainActor
 struct TouchSessions {
@@ -72,7 +63,9 @@ extension AppModel {
 
     /// Une fenêtre est devant l'accueil : le clavier est à elle, rien n'agit derrière.
     var windowOpen: Bool {
-        panel != nil || menu != nil || sheet != nil || removing != nil || signingOut != nil || mobileDataAsk != nil || calibrating || store.stationConfirm?.home == true || store.stationNotice != nil
+        journeying || panel != nil || menu != nil || settingsPage != nil || removing != nil || signingOut != nil || mobileDataAsk != nil || calibrating
+            || lending != nil || borrowPassword != nil || journey.lent != nil || consoles.pair != nil || consoles.accounts != nil
+            || welcome.away != nil || store.stationConfirm?.home == true || store.stationNotice != nil
     }
 
     var selectedID: UUID? {
@@ -83,26 +76,33 @@ extension AppModel {
 
     func connect(_ host: Host) { connect(host.id) }
     func watch(_ host: Host) { watch(host.id) }
-    func add(link: Candidate? = nil) { sheet = .addHost(link) }
-    /// Le code va à cet ordinateur, sans repasser par la liste.
-    func askWithCode(_ c: Candidate) { codeAsk = CodeAsk(to: c); sheet = .addHost(nil) }
-    func join(link: ShareJoinLink? = nil) { sheet = .join(link) }
-    func scan() { sheet = .scan }
-
-    /// Le mot de passe d'un ordinateur prêté, demandé.
-    var borrowPassword: BorrowedComputer? {
-        get { nil }
-        set { if let c = newValue { sheet = .borrowPassword(c.id) } }
+    enum Route { case home }
+    /// L'accueil : sur iPhone et iPad, il est toujours là, dessous.
+    var route: Route { get { .home } set {} }
+    /// Un ordinateur vient d'être ajouté.
+    func paired(_ host: Host) {
+        welcome.paired(host)
+        if welcome.pairedPending == host.id { selected = host.id }
     }
 
-    func openSettings(_ host: Host, section: ComputerSection? = nil) {
-        settingsSection = section
-        sheet = .settings(host.id)
-    }
+    /// Un parcours, ou le premier lancement, tient la place de l'accueil.
+    /// Où l'on est, pour une réponse qui tarde.
+    var place: HomePlace<HomePage> { HomePlace(page: homePage, selected: selected, covered: windowOpen) }
 
-    /// « Régler le réveil » : dans « Réseau », tant que les réglages d'avant sont là.
-    func openSettings(_ host: Host, section: WakeSettings) { openSettings(host, section: .network) }
-    var journey: TouchJourney { TouchJourney(app: self) }
+    var journeying: Bool { session == nil && (journey.page != nil || welcome.showing && launched) }
+
+    func add(link: Candidate? = nil) { panel = nil; if let link { journey.choose(link) } else { journey.add() } }
+    func join(link: ShareJoinLink? = nil) { panel = nil; journey.join(link) }
+    /// Mot de passe changé : le code va à cet ordinateur, sans repasser par la liste.
+    func askWithCode(_ c: Candidate) { add(link: c) }
+    func scan() { panel = nil; journey.scan() }
+    /// Une console, par son compte puis son code.
+    func addConsole() { panel = nil; menu = nil; consoles.openAccounts() }
+
+    func openSettings(_ host: Host) { settingsPage = .computer(host.id, nil) }
+    func openSettings() { settingsPage = .app(nil) }
+
+    func openSettings(_ host: Host, section: RgSection) { settingsPage = .computer(host.id, section) }
 
     /// Auto sans test gardé : le panneau du test (AutoProfile.swift).
     func apply(_ profile: Profile, to host: Host) { autoTest.choose(profile, for: host) }
@@ -207,9 +207,11 @@ extension AppModel {
         if store.status[p.host]?.online == true {
             titles.planned = nil
             // Le temps de lire « en ligne », comme dans la maquette.
+            let from = place
+            guard from.page == .home, !from.covered else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
-                guard selected == p.host, titles.planned == nil, UIApplication.shared.applicationState == .active else { return }
+                guard selected == p.host, place == from, titles.planned == nil, UIApplication.shared.applicationState == .active else { return }
                 connect(p.host, title: p.title)
             }
         } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {
@@ -242,6 +244,13 @@ extension UIApplication {
     }
 }
 
+extension ComputerSection {
+    /// La rubrique d'aujourd'hui pour un nom d'avant (liens, démonstrations).
+    var page: RgSection {
+        switch self { case .picture: .image; case .sound: .son; case .controls: .commandes; case .network: .connexion; case .statistics: .fiche; case .station: .maj }
+    }
+}
+
 extension HostImagery {
     /// L'image d'un ordinateur pour le bloc et les vignettes : le même objet tant qu'elle ne change pas.
     func cgImage(_ id: UUID) -> CGImage? { pictures[id]?.image.cgImage }
@@ -264,7 +273,7 @@ extension HostImagery {
 #if DEBUG
 extension HostImagery {
     /// Vitrine : une image des maquettes et sa vignette, sans rien écrire sur l'appareil.
-    func demoSet(_ image: CGImage, for host: Host, source: Source, thumbnail: CGImage?) {
+    func demoSet(_ image: CGImage, for host: Host, source: Source, thumbnail: CGImage? = nil) {
         let date = Date()
         setPicture(Picture(image: UIImage(cgImage: image), date: date, source: source), for: host.id)
         small[host.id] = (date, thumbnail ?? image)

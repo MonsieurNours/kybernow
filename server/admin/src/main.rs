@@ -16,6 +16,7 @@ mod computer_api;
 mod consoles;
 mod cut;
 mod device_key;
+mod direct;
 mod discovery;
 mod display;
 mod encoder;
@@ -51,6 +52,8 @@ mod linux_screen;
 mod mac;
 mod micro;
 mod migrate;
+mod near;
+mod near_api;
 mod pairing;
 mod preview;
 mod probe;
@@ -70,6 +73,8 @@ mod rights;
 // Le service simulé n'existe pas sous Windows (comme les essais de `relay.rs`).
 #[cfg(all(test, not(windows)))]
 mod rights_tests;
+#[cfg(all(test, not(windows)))]
+mod station_essai;
 mod routes;
 mod share;
 mod share_api;
@@ -673,6 +678,8 @@ pub struct Inner {
     pub relay: relay::Relay,
     /// Consoles PlayStation du réseau, annoncées aux appareils et jointes par le relais.
     pub consoles: consoles::Consoles,
+    /// Les appareils dont l'app est ouverte, et ce qu'on leur demande (docs/ecran-en-plus.md).
+    pub near: near::Near,
     pub wake_others: wake_others::WakeOthers,
     /// Prêt de l'ordinateur (docs/pret.md) : code, demandes, prêt en cours.
     pub lend: lend::Lending,
@@ -778,6 +785,7 @@ impl AppState {
             share: share::Share::new(),
             relay: relay::Relay::new(&data_dir),
             consoles: consoles::Consoles::default(),
+            near: near::Near::open(&data_dir),
             wake_others: wake_others::WakeOthers::load(&data_dir),
             lend: lend::Lending::new(),
             friends: lend::Friends::load(&data_dir),
@@ -1015,8 +1023,10 @@ fn kyber_secrets_at_start(kyber: &KyberConfig, mut settings: Settings, data_dir:
 }
 
 pub fn init_logging(file: Option<PathBuf>) {
+    // quinn_udp écrit l'adresse visée quand un envoi échoue : jamais dans le journal
+    // (docs/connexion-directe.md).
     let filter = tracing_subscriber::EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info,quinn_udp=off"));
     let builder = tracing_subscriber::fmt().with_env_filter(filter);
     // Journal tourné à 5 Mo, cinq fichiers gardés (voir `logs::RotatingFile`).
     match file.and_then(|p| logs::RotatingFile::open(p).ok()) {
@@ -1193,6 +1203,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         share: share::Share::new(),
         relay: relay::Relay::new(&data_dir),
         consoles: consoles::Consoles::default(),
+        near: near::Near::open(&data_dir),
         wake_others: wake_others::WakeOthers::load(&data_dir),
         lend: lend::Lending::new(),
         friends: lend::Friends::load(&data_dir),
@@ -1242,6 +1253,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     // Prêt : codes et demandes échus, préavis, fins.
     lend_api::supervise(state.clone());
     screen::supervise(state.clone());
+    near_api::supervise(state.clone());
     // Éveillé pendant une session, ou tant que le prêt est activé.
     awake::supervise(state.clone());
     #[cfg(target_os = "macos")]

@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.start
 
+import androidx.compose.runtime.key
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -82,7 +84,7 @@ fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways:
     val first = remember { FocusRequester() }
     val tv = x.form == Form.Tv
     // À l'ouverture seulement : un ordinateur qui apparaît ensuite ne prend pas le focus de ce qu'on allait valider.
-    if (tv) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    if (tv) ArrivalFocus(first)
     Steady(found.map { it.id to it.known }) {
     Journey(
         x.form, title.ifEmpty { a("addAComputer") }, lead = lead, small = true, alone = x.form == Form.Phone || x.form == Form.PhoneLand, back = back, foot = ways?.let { a("addAPlaystationConsole") to it.console }, focusFirst = false,
@@ -92,7 +94,7 @@ fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways:
             Small(a("onThisNetwork"), Modifier.padding(bottom = 2.dp))
             Ways {
                 val at = found.firstOrNull { !it.known }?.id
-                found.forEach { s -> Way(Icons.laptop, s.name, if (s.known) a("alreadyAdded") else s.where, { add(s) }, if (s.id == at) Modifier.focusRequester(first) else Modifier, act = if (s.known) "" else a("add"), enabled = !s.known) }
+                found.forEach { s -> key(s.id) { Way(Icons.laptop, s.name, if (s.known) a("alreadyAdded") else s.where, { add(s) }, if (s.id == at) Modifier.focusRequester(first) else Modifier, act = if (s.known) "" else a("add"), enabled = !s.known) } }
             }
         }
         if (ways != null || address != null) Small(a("notInTheList"))
@@ -173,12 +175,14 @@ fun ScanPage(block: HomeBlock?, camera: (@Composable (Modifier) -> Unit)?, title
     }
 }
 
-/** « Entrez l'adresse de l'ordinateur ». [looks] : on le cherche ; [error] : ce qui n'a pas répondu. */
+/** « Entrez l'adresse de l'ordinateur ». [start] : celle d'un lien, cherchée tout de suite ; [looks] : on le cherche ; [error] : ce qui n'a pas répondu. */
 @Composable
 fun AddressPage(block: HomeBlock?, start: String, looks: Boolean, error: String?, go: (String) -> Unit, back: () -> Unit) = StartPage(block, Mood()) { x ->
     val t = texts()
     fun s(k: String) = t.link("start.address.$k")
     var value by remember { mutableStateOf(start) }
+    // L'adresse d'un lien : la recherche part d'elle-même, sans rien confier ; son empreinte se compare ensuite.
+    LaunchedEffect(Unit) { if (start.isNotBlank()) go(start) }
     Journey(
         x.form, s("enterTheComputersAddress"), lead = s("itsShownInAdminOn"), back = back, top = x.top, bottom = x.bottom, start = x.start, end = x.end, width = x.width, focusFirst = false,
         acts = listOf(JourneyAct(s("continue"), Kind.Primary, enabled = value.isNotBlank() && !looks) { go(value) }),

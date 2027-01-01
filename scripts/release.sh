@@ -1077,6 +1077,8 @@ V="$(mktemp -d)"; TEMPS+=("$V")
 ditto -x -k "$OUT/$MAC_ZIP" "$V/app"
 ditto -x -k "$OUT/KyberNow-Station-Mac-update.zip" "$V/station"
 verifie() { local quoi=$1; shift; if "$@" > "$V/sortie" 2>&1; then echo "  ok   $quoi"; else echo "  NON  $quoi : $(tail -2 "$V/sortie" | tr '\n' ' ')"; VERIF=1; fi; }
+verifie "app Mac : aucun chemin de ce poste" scripts/dependances-mac.sh "$V/app/KyberNow Link.app"
+verifie "Station Mac : aucun chemin de ce poste" scripts/dependances-mac.sh "$V/station/KyberNow Station.app"
 verifie "app Mac : signature Developer ID" codesign --verify --deep --strict "$V/app/KyberNow Link.app"
 verifie "app Mac (.dmg) : signature" codesign --verify "$OUT/$MAC_DMG"
 verifie "Station Mac (mise à jour) : signature" codesign --verify --deep --strict "$V/station/KyberNow Station.app"

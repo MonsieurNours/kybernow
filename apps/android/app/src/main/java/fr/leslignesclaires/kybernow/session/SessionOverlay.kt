@@ -384,6 +384,8 @@ interface SessionActions {
     fun switchToHevc() {}
     /** « Refaire le test » du profil Auto : le panneau du test s'ouvre après la session. */
     fun retestAuto() {}
+    /** Ce que les jeux voient de chaque manette et ce qui marche, d'après le cœur ([fr.leslignesclaires.kybernow.model.PadChoice]). */
+    fun padChoice(): String? = null
     fun setMouseMode(m: Int)
     fun setDirectTouch(on: Boolean)
     fun setRemoteMouse(on: Boolean)
@@ -546,6 +548,7 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.PyroWaveFallback -> c.text
     is Capsule.DecoderFallback -> c.text
     is Capsule.PenNotice -> c.text
+    is Capsule.TitleNotice -> c.text
     Capsule.MicNoAccess -> stringResource(R.string.mic_no_access)
 }
 

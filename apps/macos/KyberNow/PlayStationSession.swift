@@ -12,6 +12,7 @@
 // reçoit une manette au repos et ni clavier ni souris.
 
 import AppKit
+import Combine
 import GameController
 import KyberKit
 import SwiftUI
@@ -98,6 +99,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// « ⌃⌥⌘/ : tous les raccourcis » (ou la combinaison de la manette), en
     /// bas de l'image, à l'arrivée de la première image.
     @Published private(set) var shortcutsReminder: ShortcutReminder?
+    /// L'agrandissement vient de se couper tout seul.
+    @Published private(set) var upscaleCut = false
     private var shortcutsKeys: ShortcutsKeyMonitor?
     private var shortcutsReminderGeneration = 0
     /// Dernières mesures (une fois par seconde) et pertes depuis le début de la partie.
@@ -194,7 +197,12 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         stageHasPicture = picture != nil
         scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
-        scene.onGone = { [weak self] in if self?.phase == .streaming { self?.scene.isHidden = true } }
+        scene.onHand = { [weak self] in if let self, let fade = self.scene.fade { self.play?.setFade(fade) } }
+        scene.onGone = { [weak self] in
+            self?.play?.setFade(nil)
+            if self?.phase == .streaming { self?.scene.isHidden = true }
+        }
+        scene.fadesInVideo = SurfacePainter.on
         scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
         input.frame = container.bounds
         input.autoresizingMask = [.width, .height]
@@ -204,8 +212,19 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         chrome.session = self
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
-        container.addSubview(chrome)
         self.chrome = chrome
+        if !SurfacePainter.on { container.addSubview(chrome) } else {
+            let veil = PaintVeil(chrome)
+            container.addSubview(veil)
+            chromeVeil = veil
+            let p = SurfacePainter(chrome, tint: .rubis)
+            p.wanted = { [weak self] in self.map { [.init(id: "barre", frame: $0.barRect, shown: $0.barVisible)] } ?? [] }
+            p.scale = { [weak self] in self?.streamView.pixelsPerPoint ?? 1 }
+            p.push = { [weak self] here, home in self?.play?.setOverlays(here + home) }
+            painter = p
+            // Chaque changement d'état : ce qui se voit a pu changer.
+            painting = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.followPainter() }
+        }
         input.onPointerMoved = { [weak self] spot in self?.pointerMoved(spot) }
         input.onShortcut = { [weak self] key in self?.shortcut(key) ?? false }
         window.contentView = container
@@ -241,6 +260,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
         input.onConsoleKeyboardDone = { [weak self] in self?.consoleKeyboard = false }
         play.setUpscale((try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8)))?.upscaleSettings)
+        play.onUpscaleCut = { [weak self] in self?.upscaleWasCut() }
         self.play = play
         if !play.start(address: address, registered: registered, settings: settings,
                        hevcDecoder: DecoderCapabilities.current.hevc, layout: layout) {
@@ -285,6 +305,12 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     func setLayout(_ json: String) {
         layout = json
         play?.setLayout(json)
+    }
+
+    /// L'agrandissement s'est coupé tout seul : dit six secondes, une fois.
+    private func upscaleWasCut() {
+        upscaleCut = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.upscaleCut = false }
     }
 
     /// Agrandissement changé dans les réglages : tout de suite dans la partie.
@@ -663,6 +689,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
                     self.revealed = true
                     self.phase = .streaming
                     self.steps.picture()
+                    KyberLog.app.notice("départ (console) : \(SurfacePainter.says(self.painter != nil), privacy: .public) (\(OverlayLog.place(self.window), privacy: .public))")
                     self.scene.open { [weak self] in self?.play?.snapshot() }
                     self.updateChrome()
                     self.showShortcutsReminder()
@@ -752,6 +779,20 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         window.orderOut(nil)
         window.close()
         onEnd(self, end)
+    }
+
+    /// La barre, les panneaux et les avis, tracés dans l'image au lieu d'une couche par-dessus.
+    private(set) var painter: SurfacePainter?
+    private var painting: AnyCancellable?
+    private var chromeVeil: PaintVeil?
+
+    private func followPainter() {
+        guard let painter, let chrome else { return }
+        // Arrêtée (`stuck`), l'image ne porterait plus rien : la vue se montre.
+        let paints = phase == .streaming && revealed && hasPlay && !stuck
+        chromeVeil?.isClear = paints
+        chromeVeil?.settle()
+        if !paints { painter.clear() } else if !chrome.isHidden || painter.showing { painter.poke() }
     }
 
     /// L'écran n'affichait plus l'image : elle est arrêtée jusqu'au prochain plein écran.

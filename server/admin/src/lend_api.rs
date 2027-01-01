@@ -270,9 +270,7 @@ fn loan_answer(s: &AppState, loan: &lend::Loan, via: Option<&Via>) -> Response {
         tracing::warn!("prêt : pas de clé pour les jetons de Kyber, ou pas d'écran virtuel");
         return friend_error(StatusCode::SERVICE_UNAVAILABLE, "off");
     };
-    if let Some(via) = via {
-        s.relay.grant_guest(via, &loan.id);
-    }
+    let holder = via.and_then(|via| s.relay.grant_guest(via, &loan.id));
     let (id, screen) = loan.display.unwrap_or((0, loan.who.screen));
     let mut answer = json!({
         "lend": loan.id,
@@ -284,6 +282,7 @@ fn loan_answer(s: &AppState, loan: &lend::Loan, via: Option<&Via>) -> Response {
             "fingerprint": crate::kyber_proxy::kyber_fingerprint(s),
             "token": token,
             "expires": lend::TOKEN_LIFETIME,
+            "holder": holder,
         },
         // `hdr` : l'écran virtuel de l'ami est en HDR (docs/hdr.md).
         "display": { "id": id, "width": screen.width, "height": screen.height, "refresh": screen.refresh, "hdr": loan.display_hdr },
@@ -1021,6 +1020,8 @@ pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
                 "notice": loan.notice,
                 "end": null,
                 "idle": idle.to_json(),
+                // L'app choisie avant d'arriver ne s'est pas ouverte, ou n'est plus permise.
+                "title": (loan.title_failed || loan.console_ready && loan.who.title.is_some() && chosen_app(&s, &loan).is_none()).then(|| json!({ "state": "failed" })),
             })
         }
     };
@@ -1489,10 +1490,14 @@ pub async fn console_get(State(s): State<AppState>, ConnectInfo(peer): ConnectIn
         "apps": console_apps(&s),
         "last": last_tile(&s, &loan).await,
         // L'app choisie avant d'arriver, si elle est encore permise.
-        "open": loan.who.title.as_ref().filter(|t| console_apps(&s).iter().any(|a| a["id"] == t.as_str())),
+        "open": chosen_app(&s, &loan),
         "steam_exe": null,
         "lang": lang,
     })))
+}
+
+fn chosen_app(s: &AppState, loan: &lend::Loan) -> Option<String> {
+    loan.who.title.clone().filter(|t| console_apps(s).iter().any(|a| a["id"] == t.as_str()))
 }
 
 /// La grande tuile « Dernière partie » de cet ami, si elle est encore permise.
@@ -1595,8 +1600,13 @@ pub async fn console_launch(State(s): State<AppState>, ConnectInfo(peer): Connec
             .find(|a| a.icon.as_deref().map(|i| i.trim_end_matches(".png")) == Some(body.id.as_str()) || crate::launch::icon_name(&a.target).trim_end_matches(".png") == body.id)
             .ok_or_else(|| LendError::new(StatusCode::NOT_FOUND, "unknown_app", Msg::new("lend.unknownApp")))?
     };
-    s.lend.chosen_opened(&body.id);
-    blocking(move || crate::launch::launch_now(&launch)).await?;
+    let chosen = s.lend.take_chosen(&body.id);
+    if let Err(e) = blocking(move || crate::launch::launch_now(&launch)).await {
+        if chosen {
+            s.lend.chosen_failed();
+        }
+        return Err(e.into());
+    }
     // La dernière partie : l'app ou le jeu lancé (pas Steam lui-même).
     if let Some(appid) = lend_last::steam_appid(&body.id) {
         remember(&s, lend_last::Played::Steam { appid });
@@ -2166,6 +2176,34 @@ mod tests {
         assert!(view["code"].is_null());
         // Hors de la boucle locale et sans session d'Admin : refusé.
         assert!(local_get(State(s.clone()), peer(5), HeaderMap::new()).await.is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// L'app choisie avant d'arriver : permise, elle attend l'agent ; plus
+    /// permise, ou pas lancée, l'ami le lit à son signe de vie.
+    #[tokio::test]
+    async fn l_app_choisie_qui_ne_s_ouvre_pas_est_dite() {
+        let (s, dir) = station();
+        s.settings.lock().unwrap().lend.steam = true;
+        let Json(v) = local_code(State(s.clone()), local(), admin(&s), Bytes::new()).await.ok().unwrap();
+        let mut ask = borrow_code(v["code"]["code"].as_str().unwrap(), "Léa", "ipad");
+        ask.0.title = Some("steam".into());
+        let (_, lent) = body(borrow(State(s.clone()), peer(50), HeaderMap::new(), None, ask).await).await;
+        let (id, secret) = (lent["lend"].as_str().expect("prêt").to_string(), lent["secret"].as_str().unwrap().to_string());
+        let said = || async {
+            let ask: LendBody = serde_json::from_value(json!({ "lend": id })).unwrap();
+            body(beat(State(s.clone()), secret_headers(&secret), None, Json(ask)).await).await.1["title"].clone()
+        };
+        assert_eq!(said().await, Value::Null, "pas encore prêt");
+        s.lend.console_ready(None).unwrap();
+        assert_eq!(said().await, Value::Null, "permise : l'agent va l'ouvrir");
+        s.settings.lock().unwrap().lend.steam = false;
+        assert_eq!(said().await["state"], "failed", "retirée de Prêt entre-temps");
+        s.settings.lock().unwrap().lend.steam = true;
+        assert!(s.lend.take_chosen("steam") && !s.lend.take_chosen("steam"));
+        assert_eq!(said().await, Value::Null, "ouverte");
+        s.lend.chosen_failed();
+        assert_eq!(said().await["state"], "failed", "pas lancée");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

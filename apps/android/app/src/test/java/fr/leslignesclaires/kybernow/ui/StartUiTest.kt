@@ -79,7 +79,7 @@ class StartUiTest {
 
     private fun show(form: FormFactor = FormFactor.PHONE, content: @Composable () -> Unit) = rule.setContent { KnTheme(form, motion = false) { AppFrame(form, Appearance.DARK) { content() } } }.also { rule.waitForIdle(); later() }
     /** Passé la demi-seconde où une liste qui arrive n'obéit pas. */
-    private fun later() = android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+    private fun later() = fr.leslignesclaires.kybernow.afterHold()
     private fun tap(text: String) = rule.onNodeWithText(text).performClick()
     /** Une commande de la télé, par son texte ou par ce qu'elle dit. */
     private fun press(text: String) = rule.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).performClick()
@@ -95,6 +95,7 @@ class StartUiTest {
         )) }
         rule.onNodeWithText("Votre ordinateur, sur tous vos appareils").assertExists()
         tap("Passer"); tap("Continuer")
+        rule.waitForIdle(); later()
         tap("Connecter un compte"); tap("Créer un compte"); tap("Continuer sans compte")
         rule.waitForIdle(); later()
         said("PC du salon").performClick()
@@ -131,6 +132,17 @@ class StartUiTest {
         later()
         said("PC du salon").performClick()
         assertEquals(listOf("adresse", "s"), done)
+    }
+
+    /** L'adresse d'un lien se cherche seule, une fois ; une page vide ne cherche rien. */
+    @Test fun add_aLinkSearchesByItself() {
+        val asked = mutableListOf<String>()
+        var start by mutableStateOf("")
+        show { androidx.compose.runtime.key(start) { fr.leslignesclaires.kybernow.ui.start.AddressPage(null, start, false, null, { asked += it }, {}) } }
+        assertEquals(emptyList<String>(), asked)
+        start = "192.168.1.20:9443"
+        rule.waitForIdle()
+        assertEquals(listOf("192.168.1.20:9443"), asked)
     }
 
     /** Un lien remplit l'adresse, rien de plus : son empreinte ne sert pas. */
@@ -288,6 +300,7 @@ class StartUiTest {
         press("Nouveau code")
         step = CodeStep.Failed("Relais joint, sans comptes.\nCe relais n'a pas de comptes KyberNow.", accessRelay = "relais.exemple.org")
         rule.onNodeWithText("Relais joint, sans comptes").assertExists()
+        rule.waitForIdle(); later()
         press("Demander l’accès")
         assertEquals(listOf("neuf", "relais.exemple.org"), done)
     }
@@ -341,8 +354,10 @@ class StartUiTest {
         said("7 K D 2 M 9 Q X").assertExists()
         rule.onNodeWithText("Demander l’accès").assertDoesNotExist()
         step = AccessStep.Denied(r)
+        rule.waitForIdle(); later()
         tap("Un autre relais")
         step = AccessStep.Accepted(r)
+        rule.waitForIdle(); later()
         tap("Connecter un compte")
         assertEquals(listOf("demande", "autre", "compte"), done)
     }

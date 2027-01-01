@@ -100,6 +100,10 @@ pub struct RelaySettings {
     /// « Accès hors de chez vous » : coupé au départ.
     #[serde(default)]
     pub remote_access: bool,
+    /// « Connexion directe » (docs/connexion-directe.md) : éteinte au départ,
+    /// l'autre appareil voit l'adresse IP de l'ordinateur.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direct: bool,
     /// « Admin à distance » (docs/comptes.md, « Admin depuis KyberNow Share ») : coupé au départ ; ne
     /// s'allume que sur le réseau.
     #[serde(default)]
@@ -185,10 +189,23 @@ enum Holder {
     Near(String),
 }
 
+/// Les flux de ce porteur peuvent-ils prendre la connexion directe
+/// (docs/connexion-directe.md) : la session d'un appareil, elle seule (et les
+/// consoles). Un invité, qui joue ou regarde, l'emprunteur d'un prêt, un écran
+/// en plus ou un envoi gardent leur chemin habituel.
+fn may_take_direct(holder: &Holder) -> bool {
+    match holder {
+        Holder::Device(_) => true,
+        Holder::Guest(_) | Holder::Near(_) => false,
+    }
+}
+
 /// Une autorisation d'un client du relais. Un client peut en tenir plusieurs,
 /// une par porteur : en retirer une ne touche pas aux autres.
 struct Grant {
     holder: Holder,
+    /// Le nom que l'app donne aux flux de ce porteur ([`Relay::holder_name`]).
+    name: Option<String>,
     /// Son rang : un flux qui s'ouvre est au dernier porteur venu.
     rank: u64,
     /// Le compte Kyber sous lequel il l'a obtenue (vide pour un invité) : un
@@ -302,6 +319,8 @@ pub struct Relay {
     /// (`/api/consoles/beat`), jusqu'à cet instant, et pour qui : le compte
     /// Kyber, ou `kn-<appareil>` d'un compte KyberNow.
     console_grants: Mutex<HashMap<String, (Instant, String)>>,
+    /// Par client : la fin du dernier jeton KyberNow qu'il a montré ([`Relay::dated`]).
+    token_ends: Mutex<HashMap<String, Instant>>,
     /// Connexions `console_tcp` en cours, par client.
     console_tcp: Mutex<HashMap<String, Vec<AbortHandle>>>,
     lockout: Mutex<Lockout>,
@@ -344,6 +363,7 @@ impl Relay {
             kyber_flows: Mutex::default(),
             ranks: AtomicU64::new(0),
             console_grants: Mutex::new(HashMap::new()),
+            token_ends: Mutex::default(),
             console_tcp: Mutex::new(HashMap::new()),
             lockout: Mutex::new(Lockout::default()),
             session: Mutex::new(None),
@@ -399,7 +419,7 @@ impl Relay {
     }
 
     /// L'agent, s'il est joint au relais.
-    fn joined_agent(&self) -> Option<Arc<Agent>> {
+    pub(crate) fn joined_agent(&self) -> Option<Arc<Agent>> {
         self.agent().filter(|a| a.state().is_joined())
     }
 
@@ -521,18 +541,37 @@ impl Relay {
 
     /// `opens` : le porteur ouvre (ou rouvre) sa session, et les flux qui
     /// suivent sont à lui ; sinon, il prolonge.
-    fn grant(&self, client: &str, holder: Holder, user: &str, opens: bool) {
+    /// Rend le nom à donner à l'app, qui l'écrit sur chacun de ses flux.
+    fn grant(&self, client: &str, holder: Holder, user: &str, opens: bool) -> Option<String> {
+        let name = self.holder_name(client, &holder);
         let mut grants = self.grants.lock().unwrap();
         let mine = grants.entry(client.to_string()).or_default();
         let old = mine.iter().position(|g| g.holder == holder).map(|i| mine.remove(i).rank);
         let rank = old.filter(|_| !opens).unwrap_or_else(|| self.ranks.fetch_add(1, Ordering::Relaxed) + 1);
-        mine.push(Grant { holder, rank, user: user.to_string(), until: Instant::now() + GRANT });
+        mine.push(Grant { holder, name: name.clone(), rank, user: user.to_string(), until: Instant::now() + GRANT });
+        name
     }
 
-    /// À qui est ce flux : au porteur qui l'avait déjà, s'il tient encore,
-    /// sinon au dernier venu. `None` : personne n'est autorisé.
-    fn owner(&self, client: &str, key: Option<u32>) -> Option<Holder> {
+    /// Le nom d'un porteur sur ce client, toujours le même (un redémarrage
+    /// d'Admin ne change rien aux flux de l'app) et qui ne dit rien au relais.
+    fn holder_name(&self, client: &str, holder: &Holder) -> Option<String> {
+        let (kind, id) = match holder {
+            Holder::Guest(id) => ("guest", id),
+            Holder::Device(id) => ("device", id),
+            Holder::Near(id) => ("near", id),
+        };
+        Some(self.identity()?.opaque_name("kn-porteur/1", &[client, kind, id]))
+    }
+
+    /// À qui est ce flux : au porteur que l'app désigne (`wanted`), et à lui
+    /// seul ; sans nom (une app ou un relais d'avant), au porteur qui l'avait
+    /// déjà, s'il tient encore, sinon au dernier venu. `None` : refusé.
+    fn owner(&self, client: &str, key: Option<u32>, wanted: Option<&str>) -> Option<Holder> {
         let now = Instant::now();
+        if let Some(wanted) = wanted {
+            let grants = self.grants.lock().unwrap();
+            return grants.get(client)?.iter().find(|g| g.until > now && g.name.as_deref() == Some(wanted)).map(|g| g.holder.clone());
+        }
         let had = key.and_then(|k| self.kyber_flows.lock().unwrap().get(&(client.to_string(), k)).cloned());
         let grants = self.grants.lock().unwrap();
         let valid = || grants.get(client).into_iter().flatten().filter(|g| g.until > now);
@@ -540,8 +579,8 @@ impl Relay {
     }
 
     /// Un invité accepté joint Kyber par ce client du relais (`wait`, `beat`, `join`).
-    pub fn grant_guest(&self, via: &Via, guest_id: &str) {
-        self.grant(&via.client, Holder::Guest(guest_id.to_string()), "", false);
+    pub fn grant_guest(&self, via: &Via, guest_id: &str) -> Option<String> {
+        self.grant(&via.client, Holder::Guest(guest_id.to_string()), "", false)
     }
 
     /// Un appareil appairé joint Kyber par ce client (`prepare`, signe de vie).
@@ -551,15 +590,104 @@ impl Relay {
     }
 
     /// Un appareil qui n'est pas en session joint Kyber sous ce nom.
-    /// Servira aux appareils proches.
-    #[allow(dead_code)]
-    pub fn grant_near(&self, via: &Via, kyber_name: &str, user: &str) {
-        self.grant(&via.client, Holder::Near(kyber_name.to_string()), user, true);
+    /// Servira à l'écran en plus et à la session qui passe.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn grant_near(&self, via: &Via, kyber_name: &str, user: &str) -> Option<String> {
+        self.grant(&via.client, Holder::Near(kyber_name.to_string()), user, true)
+    }
+
+    /// Le nom que l'app donne aux flux de la session de cet appareil.
+    pub fn device_holder(&self, via: &Via, device_id: &str) -> Option<String> {
+        self.holder_name(&via.client, &Holder::Device(device_id.to_string()))
     }
 
     pub fn authorized(&self, client: &str) -> bool {
         let now = Instant::now();
         self.grants.lock().unwrap().get(client).is_some_and(|l| l.iter().any(|g| g.until > now))
+    }
+
+    /// Ce client peut-il passer en direct (docs/connexion-directe.md) : la
+    /// session en cours de ce compte, ou une console que cet appareil joint
+    /// (`console` : son nom dans `consoles`). Jamais un invité ni l'ami d'un prêt.
+    pub fn may_go_direct(&self, client: &str, live: Option<(&str, &str)>, console: Option<&str>) -> bool {
+        let now = Instant::now();
+        let session = live.is_some_and(|(user, device)| {
+            let grants = self.grants.lock().unwrap();
+            grants.get(client).is_some_and(|l| l.iter().any(|g| g.until > now && g.user == user && g.holder == Holder::Device(device.to_string())))
+        });
+        session || console.is_some_and(|c| self.console_grants.lock().unwrap().get(client).is_some_and(|(until, h)| *until > now && h == c))
+    }
+
+    /// Reste-t-il ici de quoi garder la connexion directe : la session d'un
+    /// appareil, ou une console. Un invité, un emprunteur, un écran en plus ne
+    /// la gardent pas ouverte.
+    pub fn holds_direct(&self, client: &str) -> bool {
+        let now = Instant::now();
+        let device = self.grants.lock().unwrap().get(client).is_some_and(|l| l.iter().any(|g| g.until > now && may_take_direct(&g.holder)));
+        device || self.console_authorized(client)
+    }
+
+    /// Ce flux, s'il s'ouvrait, prendrait-il le direct ?
+    #[cfg(test)]
+    pub fn flow_may_go_direct(&self, client: &str, key: u32) -> bool {
+        let holder = self.owner(client, Some(key), None);
+        if let Some(h) = &holder {
+            self.kyber_flows.lock().unwrap().insert((client.to_string(), key), h.clone());
+        }
+        holder.as_ref().is_some_and(may_take_direct)
+    }
+
+    /// Le jeton de ce client vaut encore `left` secondes : relais absent, ses
+    /// autorisations ne vont pas plus loin ([`Relay::keep_to_tokens`]).
+    pub fn dated(&self, client: &str, left: Option<u64>) {
+        let Some(left) = left else { return };
+        let now = Instant::now();
+        let mut ends = self.token_ends.lock().unwrap();
+        ends.retain(|_, t| *t > now);
+        ends.insert(client.to_string(), now + Duration::from_secs(left));
+    }
+
+    /// Le relais ne répond plus : lui seul renouvelle les jetons, chaque
+    /// autorisation s'arrête donc avec le sien, tout de suite et sans attendre
+    /// le prochain signe de vie.
+    pub fn keep_to_tokens(&self) {
+        let ends = self.token_ends.lock().unwrap().clone();
+        for (client, end) in ends {
+            self.shorten(&client, end.saturating_duration_since(Instant::now()));
+        }
+    }
+
+    /// Ferme le canal direct de ce compte, session ou console ; il reste
+    /// autorisé par le relais.
+    pub fn close_direct_of(&self, user: impl Fn(&str) -> bool, console: impl Fn(&str) -> bool) {
+        let mut clients: Vec<String> = {
+            let grants = self.grants.lock().unwrap();
+            grants.iter().filter(|(_, l)| l.iter().any(|g| user(&g.user))).map(|(c, _)| c.clone()).collect()
+        };
+        clients.extend(self.console_grants.lock().unwrap().iter().filter(|(_, (_, h))| console(h)).map(|(c, _)| c.clone()));
+        if let Some(agent) = self.agent() {
+            for c in clients {
+                agent.direct_close(&c);
+            }
+        }
+    }
+
+    /// Ferme tous les canaux directs ; les sessions continuent par le relais.
+    pub fn close_direct(&self) {
+        if let Some(agent) = self.agent() {
+            agent.direct_close_all();
+        }
+    }
+
+    /// Relais absent : l'autorisation de ce client ne dépasse pas l'échéance de son jeton.
+    pub fn shorten(&self, client: &str, left: Duration) {
+        let end = Instant::now() + left;
+        for g in self.grants.lock().unwrap().get_mut(client).into_iter().flatten() {
+            g.until = g.until.min(end);
+        }
+        if let Some((until, _)) = self.console_grants.lock().unwrap().get_mut(client) {
+            *until = (*until).min(end);
+        }
     }
 
     /// L'invité dont ce client du relais tient l'autorisation en ce moment
@@ -602,6 +730,10 @@ impl Relay {
                 keys
             };
             if let Some(agent) = &agent {
+                // Le canal direct part avec le dernier appareil et la dernière console.
+                if !self.holds_direct(&client) {
+                    agent.direct_close(&client);
+                }
                 if last {
                     agent.close_client_flows(&client, false);
                 } else {
@@ -628,6 +760,12 @@ impl Relay {
     /// Un invité sort (parti, retiré, sans nouvelles, partage arrêté).
     pub fn revoke_guest(&self, guest_id: &str) {
         self.revoke_where(|g| g.holder == Holder::Guest(guest_id.to_string()));
+    }
+
+    /// Un écran en plus, ou une session qui passe, finit : son nom chez Kyber.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn revoke_near(&self, kyber_name: &str) {
+        self.revoke_where(|g| g.holder == Holder::Near(kyber_name.to_string()));
     }
 
     /// La session d'un appareil finit.
@@ -711,6 +849,9 @@ impl Relay {
         for client in clients {
             if let Some(agent) = &agent {
                 agent.close_client_flows(&client, true);
+                if !self.holds_direct(&client) {
+                    agent.direct_close(&client);
+                }
             }
             for task in tcp.remove(&client).unwrap_or_default() {
                 task.abort();
@@ -980,6 +1121,9 @@ async fn supervise_tick(s: &AppState, router: &Router) {
             start(s, router, relay);
         }
     }
+    if s.relay.joined_agent().is_none() {
+        s.relay.keep_to_tokens();
+    }
     s.relay.expire_grants();
     // Le navigateur en a besoin : « Admin à distance », ou un partage, un prêt, une invitation (le client web).
     // L'écran dans un navigateur : dès la première clé, même avec « Admin à distance » coupé.
@@ -1091,20 +1235,39 @@ fn start(s: &AppState, router: &Router, relay: RelayAddr) {
         }
     };
     let force_tcp = std::env::var("KYBERNOW_RELAY_TCP").is_ok_and(|v| v == "1");
+    #[cfg(not(test))]
+    let (dial, roots) = (relay.clone(), None);
+    #[cfg(test)]
+    let (dial, roots) = trial_relay(&relay);
     let (agent, incoming) = Agent::start(AgentConfig {
-        relay: relay.clone(),
+        relay: dial,
         identity,
         admin_fp,
         version: env!("CARGO_PKG_VERSION").into(),
-        roots: None,
+        roots,
         force_tcp,
         browser_tls: true,
+        net: kybernow_tunnel::direct::SystemNet::shared(),
     });
     let agent = Arc::new(agent);
     tracing::info!("relais : connexion à {relay} (Station {})", agent.id());
     tokio::spawn(log_states(s.clone(), agent.subscribe(), relay.to_string()));
     let serve = tokio::spawn(serve_incoming(s.clone(), router.clone(), incoming, acceptor));
     *s.relay.running.lock().unwrap() = Some(Running { relay, agent, serve });
+}
+
+/// Le relais local d'un essai (`station_essai.rs`) : où le joindre (`KN_ESSAI_JOINDRE`) et l'autorité de son
+/// certificat (`KN_ESSAI_AUTORITE`, PEM). Dans les essais seulement : le programme livré n'a que les autorités du web.
+#[cfg(test)]
+fn trial_relay(relay: &RelayAddr) -> (RelayAddr, Option<Arc<rustls::RootCertStore>>) {
+    use rustls::pki_types::pem::PemObject;
+    let dial = std::env::var("KN_ESSAI_JOINDRE").ok().map(|a| a.parse().expect("KN_ESSAI_JOINDRE"));
+    let roots = std::env::var("KN_ESSAI_AUTORITE").ok().map(|path| {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(rustls::pki_types::CertificateDer::from_pem_file(path).expect("KN_ESSAI_AUTORITE")).unwrap();
+        Arc::new(roots)
+    });
+    (dial.unwrap_or_else(|| relay.clone()), roots)
 }
 
 /// Les passages de l'agent d'un état à l'autre, dans le journal.
@@ -1228,6 +1391,18 @@ async fn serve_incoming(s: AppState, router: Router, mut incoming: mpsc::Receive
             Incoming::ClientGone { client } => tracing::debug!("relais : {client} n'a plus de connexion"),
             Incoming::Attached(a) => crate::accounts::on_attached(&s, *a),
             Incoming::Detached => crate::accounts::on_detached(&s),
+            Incoming::AccessCheck { account, at } => crate::accounts::access_changed(&s, account.as_deref(), at),
+            Incoming::Direct { client, stream } => {
+                let Some(acceptor) = acceptor.clone() else { continue };
+                // Aucune adresse à retenir : celle de l'app ne doit se lire nulle part.
+                let header = StreamHeader::new(StreamKind::AdminTls, client, OUTSIDE.into(), None);
+                let router = router.clone().layer(axum::Extension(crate::direct::Here));
+                tokio::spawn(async move {
+                    if let Ok(Ok(tls)) = tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await {
+                        serve_http(tls, router, header).await;
+                    }
+                });
+            }
             Incoming::ScreenCheck { account } => crate::screen::check_now(&s, account.as_deref()),
         }
     }
@@ -1273,7 +1448,7 @@ fn kyber_tcp<I>(s: &AppState, header: &StreamHeader, mut stream: I)
 where
     I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let Some(holder) = s.relay.owner(&header.client, None) else {
+    let Some(holder) = s.relay.owner(&header.client, None, header.holder.as_deref()) else {
         tracing::debug!("relais : {} n'est pas autorisé à joindre Kyber", header.client);
         return;
     };
@@ -1304,7 +1479,7 @@ where
 /// Un flux UDP vers Kyber (l'image) : accepté pour un client autorisé, de
 /// l'adresse du réseau local vers Kyber à la même adresse.
 fn kyber_flow(s: &AppState, req: FlowRequest) {
-    let Some(holder) = s.relay.owner(&req.client, Some(req.key)) else {
+    let Some(holder) = s.relay.owner(&req.client, Some(req.key), req.holder.as_deref()) else {
         tracing::debug!("relais : flux UDP refusé à {}", req.client);
         req.refuse("not_authorized");
         return;
@@ -1313,13 +1488,13 @@ fn kyber_flow(s: &AppState, req: FlowRequest) {
         req.refuse("kyber");
         return;
     };
-    let (client, key) = (req.client.clone(), req.key);
+    let (client, key, wanted) = (req.client.clone(), req.key, req.holder.clone());
     // Noté avant : retiré à l'instant, il se ferme avec son porteur.
     s.relay.kyber_flows.lock().unwrap().insert((client.clone(), key), holder.clone());
-    if let Err(e) = req.accept(SocketAddr::new(lan, 0), SocketAddr::new(lan, port)) {
+    if let Err(e) = req.accept(SocketAddr::new(lan, 0), SocketAddr::new(lan, port), may_take_direct(&holder)) {
         tracing::warn!("relais : flux UDP de {client} vers Kyber impossible : {e}");
     }
-    if s.relay.owner(&client, Some(key)) != Some(holder)
+    if s.relay.owner(&client, Some(key), wanted.as_deref()) != Some(holder)
         && let Some(agent) = s.relay.agent()
     {
         agent.close_flows(&client, &[key]);
@@ -1406,7 +1581,7 @@ fn console_flow(s: &AppState, req: FlowRequest) {
     match console_route(s, &req.client, &target, false) {
         Ok((bind, to)) => {
             let client = req.client.clone();
-            if let Err(e) = req.accept(bind, to) {
+            if let Err(e) = req.accept(bind, to, true) {
                 tracing::warn!("relais : flux UDP de {client} vers la console impossible : {e}");
             }
         }
@@ -1500,6 +1675,11 @@ pub fn class_of(method: &Method, path: &str) -> Class {
     }
     if path.starts_with("/api/stream/station/") {
         return Class::Never;
+    }
+    // Les appareils proches (docs/ecran-en-plus.md) : un jeton y passe, jamais
+    // par une page que sert le relais.
+    if path == "/api/stream/near" || path.starts_with("/api/stream/near/") {
+        return Class::Settings;
     }
     if path == "/api/share" || path.starts_with("/api/share/") || path.starts_with("/api/stream/") {
         return Class::Device;
@@ -1607,7 +1787,21 @@ async fn screen_guard(mut req: Request, next: Next, kind: Option<StreamKind>, me
 
 /// `relay_guard` : posé sur le `Router` que sert l'agent. N'ouvre que ce que
 /// docs/relais.md permet par le relais ; tout le reste : 403.
-pub async fn guard(State(s): State<AppState>, mut req: Request, next: Next) -> Response {
+pub async fn guard(State(s): State<AppState>, req: Request, next: Next) -> Response {
+    if req.extensions().get::<crate::direct::Here>().is_some() {
+        if let Err(refused) = crate::direct::gate(&s, &req) {
+            return refused;
+        }
+        let left = crate::accounts::token_left(&s, req.headers());
+        let client = req.extensions().get::<Via>().map(|v| v.client.clone()).unwrap_or_default();
+        let answer = guarded(s.clone(), req, next).await;
+        crate::direct::beaten(&s, &client, left);
+        return answer;
+    }
+    guarded(s, req, next).await
+}
+
+async fn guarded(s: AppState, mut req: Request, next: Next) -> Response {
     // « Admin à distance » : une session ouverte par le relais (jeton `via: "relay"`, passkey) ouvre tout
     // Admin à ce navigateur ; son cookie `__Host-` devient le cookie de session pour la suite.
     let kind = req.extensions().get::<Via>().map(|v| v.kind);
@@ -1761,6 +1955,9 @@ pub struct RelayBody {
     remote_access: Option<bool>,
     #[serde(default)]
     remote_admin: Option<bool>,
+    /// « Connexion directe » ([`crate::direct`]).
+    #[serde(default)]
+    direct: Option<bool>,
 }
 
 pub async fn get_relay(State(s): State<AppState>, via: Option<axum::Extension<Via>>) -> Json<Value> {
@@ -1788,6 +1985,9 @@ pub async fn put_relay(State(s): State<AppState>, via: Option<axum::Extension<Vi
         if let Some(on) = body.remote_access {
             settings.relay.remote_access = on;
         }
+        if let Some(on) = body.direct {
+            settings.relay.direct = on;
+        }
         if let Some(on) = body.remote_admin {
             // Rallumé sur place : l'accord de l'hôte lève la suspension et la marque de bout en bout
             // (elle revient d'elle-même dès que le relais refait passer le TLS).
@@ -1797,7 +1997,11 @@ pub async fn put_relay(State(s): State<AppState>, via: Option<axum::Extension<Vi
             }
             settings.relay.remote_admin = on;
         }
-        // Un autre relais : rien de ce qui valait avec l'ancien.
+        // Un autre relais : rien de ce qui valait avec l'ancien. L'accord pour la
+        // connexion directe non plus : c'est lui qui met les appareils en contact.
+        if settings.relay.server() != before.server() {
+            settings.relay.direct = false;
+        }
         if settings.relay.e2e.as_deref().is_some_and(|e| e != settings.relay.server()) {
             settings.relay.e2e = None;
             settings.relay.e2e_suspended = None;
@@ -1826,6 +2030,9 @@ pub async fn put_relay(State(s): State<AppState>, via: Option<axum::Extension<Vi
         if !after.remote_access {
             crate::cut::access(&s, &Who::Away, Why::Off).await;
         }
+    }
+    if before.direct != after.direct {
+        crate::direct::applied(&s, after.direct);
     }
     s.relay.wake();
     let mut status = s.relay.status(&s);
@@ -2007,7 +2214,7 @@ mod tests {
         let via = Via { kind: StreamKind::AdminTls, client: "c1".into() };
         let device = || Holder::Device("mac".into());
         let open = |key: u32| {
-            let h = relay.owner("c1", Some(key));
+            let h = relay.owner("c1", Some(key), None);
             if let Some(h) = &h {
                 relay.kyber_flows.lock().unwrap().insert(("c1".into(), key), h.clone());
             }
@@ -2035,6 +2242,31 @@ mod tests {
         assert_eq!(left(), [2, 3]);
         relay.revoke_guest("g1");
         assert!(left().is_empty() && !relay.authorized("c1"));
+    }
+
+    /// L'app désigne son porteur : le flux est à lui ou n'est à personne.
+    #[test]
+    fn un_flux_va_au_porteur_que_l_app_designe() {
+        let dir = std::env::temp_dir().join(format!("kn-porteur-{}", hex::encode(rand::random::<[u8; 6]>())));
+        std::fs::create_dir_all(&dir).unwrap();
+        let relay = Relay::new(&dir);
+        let via = |c: &str| Via { kind: StreamKind::AdminTls, client: c.into() };
+        relay.note_session(&via("c1"), "mac", "mac", "Mac");
+        let session = relay.device_holder(&via("c1"), "mac").expect("nom de la session");
+        let screen = relay.grant_near(&via("c1"), "kn-near-1", "mac").expect("nom de l'écran");
+        assert!(kybernow_tunnel::msg::holder_ok(&session) && session != screen);
+        let own = |key, name: &str| relay.owner("c1", key, Some(name));
+        assert_eq!(own(None, &session), Some(Holder::Device("mac".into())), "même si l'écran est venu après");
+        assert_eq!(own(Some(7), &screen), Some(Holder::Near("kn-near-1".into())));
+        // Le nom vaut sur ce client seulement, et ne change pas avec le temps.
+        relay.grant_near(&via("c2"), "kn-near-1", "mac");
+        assert_eq!(relay.owner("c2", None, Some(&screen)), None);
+        assert_eq!(Relay::new(&dir).device_holder(&via("c1"), "mac"), Some(session.clone()), "après un redémarrage");
+        // Parti ou inconnu : refusé, jamais donné à un autre porteur.
+        relay.revoke_near("kn-near-1");
+        assert_eq!((own(Some(7), &screen), own(None, "inconnu")), (None, None));
+        assert_eq!(own(None, &session), Some(Holder::Device("mac".into())));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -2288,7 +2520,7 @@ mod tests {
         s.settings.lock().unwrap().relay.remote_access = true;
         s.relay.grant_device(&Via { kind: StreamKind::AdminTls, client: "appareil".into() }, "mac-1", "mac");
         s.relay.grant_guest(&Via { kind: StreamKind::AdminTls, client: "invite".into() }, "g1");
-        let res = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: Some(false), remote_admin: None })).await;
+        let res = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: Some(false), remote_admin: None, direct: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
         assert!(!s.relay.authorized("appareil"), "l'appareil joint encore Kyber par le relais");
         assert!(s.relay.authorized("invite"));
@@ -2408,14 +2640,14 @@ mod tests {
         assert_eq!(remote_admin_for(&s, StreamKind::BrowserTls).unwrap_err().0, "remote_admin_suspended");
         assert_eq!(s.relay.status(&s)["remote_tls"]["foreign"], true);
         // Rallumé sur place : suspension et marque levées.
-        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: None, remote_admin: Some(false) })).await;
-        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: None, remote_admin: Some(true) })).await;
+        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: None, remote_admin: Some(false), direct: None })).await;
+        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: None, remote_admin: Some(true), direct: None })).await;
         let relay = s.settings.lock().unwrap().relay.clone();
         assert_eq!((relay.e2e, relay.e2e_suspended), (None, None));
         assert!(remote_admin_for(&s, StreamKind::AdminHttp).is_ok());
         // Un autre relais efface la marque.
         s.settings.lock().unwrap().relay.e2e = Some(DEFAULT_SERVER.into());
-        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: Some("relais.exemple.org".into()), remote_access: None, remote_admin: None })).await;
+        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: Some("relais.exemple.org".into()), remote_access: None, remote_admin: None, direct: None })).await;
         assert_eq!(s.settings.lock().unwrap().relay.e2e, None);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -2526,7 +2758,7 @@ mod tests {
         assert_eq!(console_route(&s, "app", &ConsoleTarget::new("C0151B2DAE08", 997), true).map(|r| r.1.port()), Ok(997));
         assert_eq!(console_route(&s, "autre", &takion, false), Err(ConsoleRefusal::NotAuthorized), "un autre client du relais");
         // « Accès hors de chez vous » coupé : l'autorisation tombe tout de suite.
-        let res = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: Some(false), remote_admin: None })).await;
+        let res = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: Some(false), remote_admin: None, direct: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
         assert!(!s.relay.console_authorized("app"));
         s.settings.lock().unwrap().relay.remote_access = true;

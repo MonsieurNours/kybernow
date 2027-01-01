@@ -2,7 +2,6 @@
 //! 1280, recherche jusqu'à 1472, coupure après 30 s ; `kn-ctl/1` en Cubic,
 //! `kn-media/1` en contrôle permissif avec une file de datagrammes bornée.
 
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,11 +28,30 @@ pub const DATAGRAM_SEND_BUFFER: usize = 1024 * 1024;
 /// File de réception des datagrammes.
 pub const DATAGRAM_RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
 
+/// Place demandée pour ce qu'un socket UDP du tunnel reçoit.
+const RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
+
+/// Fait de la place aux grosses images : à 60 Mbit/s, une image arrive d'un coup,
+/// et le système en jetait des paquets quand le programme tardait un peu. Chaque
+/// système a son plafond ; on prend ce qu'il donne, jamais moins qu'avant.
+/// L'envoi garde la place du système : plus grande, l'image y prendrait du retard
+/// sur une ligne trop étroite, au lieu de le dire.
+pub(crate) fn roomy(socket: std::net::UdpSocket) -> std::net::UdpSocket {
+    let s = socket2::SockRef::from(&socket);
+    let had = s.recv_buffer_size().unwrap_or(0);
+    let _ = std::iter::successors(Some(RECEIVE_BUFFER), |n| Some(n / 2)).take(5).take_while(|n| *n > had).find(|n| s.set_recv_buffer_size(*n).is_ok());
+    // Un plafond ne se dit pas : seule la taille relue compte.
+    log::info!("socket du tunnel : {} Kio en réception", s.recv_buffer_size().unwrap_or(0) / 1024);
+    socket
+}
+
 /// Les deux connexions QUIC d'un bout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Ctl,
     Media,
+    /// `kn-direct/1` : les paquets comme `Media`, et des flux vers Admin.
+    Direct,
 }
 
 fn base(keep_alive: Duration) -> TransportConfig {
@@ -61,6 +79,16 @@ pub fn transport(kind: Kind, keep_alive: Duration) -> TransportConfig {
             t.receive_window(VarInt::from_u32(16 * 1024 * 1024));
             t.send_window(16 * 1024 * 1024);
         }
+        Kind::Direct => {
+            // Le silence se voit en 100 ms ([`crate::direct::link`]) ; ceci ne
+            // sert qu'à un canal ouvert et pas encore utilisé.
+            t.max_idle_timeout(Some(IdleTimeout::try_from(Duration::from_secs(12)).expect("12 s tient dans un VarInt")));
+            t.congestion_controller_factory(Arc::new(PermissiveFactory));
+            t.max_concurrent_bidi_streams(VarInt::from_u32(16));
+            t.max_concurrent_uni_streams(VarInt::from_u32(256));
+            t.datagram_receive_buffer_size(Some(DATAGRAM_RECEIVE_BUFFER));
+            t.datagram_send_buffer_size(DATAGRAM_SEND_BUFFER);
+        }
         Kind::Media => {
             t.congestion_controller_factory(Arc::new(PermissiveFactory));
             t.max_concurrent_bidi_streams(VarInt::from_u32(0));
@@ -79,15 +107,6 @@ pub fn client_config(tls: rustls::ClientConfig, kind: Kind, keep_alive: Duration
     let mut cfg = quinn::ClientConfig::new(Arc::new(crypto));
     cfg.transport_config(Arc::new(transport(kind, keep_alive)));
     Ok(cfg)
-}
-
-/// Un point d'envoi QUIC pour joindre cette adresse (même famille d'adresses).
-pub fn client_endpoint(target: SocketAddr) -> std::io::Result<quinn::Endpoint> {
-    let local: SocketAddr = match target {
-        SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
-        SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
-    };
-    quinn::Endpoint::client(local)
 }
 
 #[cfg(feature = "server")]
@@ -132,5 +151,21 @@ mod server {
         let mut cfg = base.clone();
         cfg.transport = Arc::new(server_transport(mode.clone()));
         (cfg, mode)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn un_socket_a_de_la_place() {
+        let plain = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let s = socket2::SockRef::from(&plain);
+        let (r, w) = (s.recv_buffer_size().unwrap(), s.send_buffer_size().unwrap());
+        let wide = roomy(std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
+        let s = socket2::SockRef::from(&wide);
+        assert!(s.recv_buffer_size().unwrap() > r);
+        assert_eq!(s.send_buffer_size().unwrap(), w, "l'envoi comme avant");
     }
 }

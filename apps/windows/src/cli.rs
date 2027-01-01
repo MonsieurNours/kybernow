@@ -82,6 +82,8 @@ struct Args {
     clear_shell: bool,
     setup_shell: bool,
     desktop: bool,
+    /// Avec `--setup-shell` : « Ouvrir à l'ouverture de session », choisi dans l'installateur.
+    login: Option<bool>,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -110,6 +112,7 @@ fn parse_args() -> Result<Args, String> {
         clear_shell: false,
         setup_shell: false,
         desktop: false,
+        login: None,
     };
     let mut it = std::env::args().skip(1);
     let value = |name: &str, it: &mut dyn Iterator<Item = String>| {
@@ -157,6 +160,8 @@ fn parse_args() -> Result<Args, String> {
             // Installation : lien kybernow://, notifications, raccourcis.
             "--setup-shell" => a.setup_shell = true,
             "--desktop" => a.desktop = true,
+            "--login" => a.login = Some(true),
+            "--no-login" => a.login = Some(false),
             // Désinstallation : mots de passe, comptes KyberNow et liste de la barre des tâches.
             "--forget-all" => a.forget_all = true,
             "--clear-shell" => a.clear_shell = true,
@@ -244,6 +249,10 @@ pub fn main() -> i32 {
     };
 
     if args.setup_shell {
+        // Choisi dans l'installateur : gardé comme s'il l'avait été dans les réglages de l'app.
+        if let Some(on) = args.login {
+            crate::ui::keep_open_at_login(on);
+        }
         return if crate::shell::install(args.desktop) { 0 } else { 1 };
     }
 
@@ -363,6 +372,7 @@ pub fn main() -> i32 {
         settings,
         auto_reconnect: true,
         gamepad_xbox360: true,
+        pad_view: None,
         clipboard: true,
         recovery: kybernow_core::session::Recovery { restart_station: args.station_restart, ..Default::default() },
         role: kybernow_core::session::SessionRole::Host,

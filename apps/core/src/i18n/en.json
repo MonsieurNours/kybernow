@@ -43,6 +43,9 @@
     "mode_screens": "with several displays, each one keeps the resolution of yours",
     "account_no_kyber_token": "This Station doesn't give tokens to KyberNow accounts yet: update it.",
     "internal": "internal session error",
+    "reconnecting": "Reconnecting…",
+    "sound_lost": "The sound has stopped. Reconnect to get it back.",
+    "image_lost": "The picture has stopped. Reconnect to get it back.",
     "no_image": "the computer is not sending a picture (its encoder is not responding: see its log in Admin, System › Logs)",
     "unauthorized": "the computer's Kyber server does not recognise this device's account yet: in Admin, restart the Station (System), then try again",
     "tls": "the certificate of the computer's Kyber server does not match the one given by Admin",
@@ -172,6 +175,16 @@
     "recording": "The current recording may stop.",
     "guests": "Your guests will lose the picture for a few seconds.",
     "failed": "The computer couldn’t use this size. The picture stays at {width} × {height}."
+  },
+  "upscale": {
+    "off": "Sharpens the picture when it is smaller than this screen.",
+    "screen": "this screen",
+    "window": "this window",
+    "fits": "The picture already matches {place}.",
+    "near": "The picture nearly matches {place}: upscaling it would gain nothing.",
+    "active": "From {from} to {place}’s {to}.",
+    "slow": "Turned itself off: this device was too slow.",
+    "cut": "Upscaling turned itself off: this device was too slow."
   },
   "pyrowave": {
     "lowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",
@@ -565,5 +578,14 @@
       "failed": "{title} could not be opened.",
       "unknown": "{title} can’t be opened from this device."
     }
+  },
+  "near": {
+    "too_old": "Update KyberNow Station on this computer.",
+    "refused": "The request was declined on {device}.",
+    "expired": "Nobody answered in time on {device}.",
+    "gone": "KyberNow Link is no longer open on {device}.",
+    "left": "Stopped on {device}.",
+    "stopped": "The computer ended it.",
+    "failed": "{device} could not be used."
   }
 }

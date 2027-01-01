@@ -50,6 +50,10 @@ import fr.leslignesclaires.kybernow.ui.cristal.Wrap
 import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import kotlin.math.roundToInt
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import fr.leslignesclaires.kybernow.model.PadChoice
+import fr.leslignesclaires.kybernow.model.PadView
 
 /** Les panneaux de la barre de session, un par groupe. */
 enum class Panel { COMPUTER, STATS, PICTURE, SOUND, CONTROLS, SHARE }
@@ -305,7 +309,19 @@ private fun Pads(ui: SessionUi) {
     val tv = LocalTv.current
     val set = ui.settings
     var open by remember { mutableStateOf(-1) }
-    val seen = set?.let { t.session(if (it.xbox360) "gamepadView.xbox" else "gamepadView.auto") }
+    // Ce que disent le cœur et la Station, relu à l'ouverture et une seconde après un changement : la manette se reconnecte.
+    var said by remember { mutableStateOf<PadChoice?>(null) }
+    var first by remember { mutableStateOf(true) }
+    var turning by remember { mutableStateOf(false) }
+    if (set != null) LaunchedEffect(set.padView, list.map { it.slot }) {
+        turning = !first
+        first = false
+        said = PadChoice.parse(ui.actions.padChoice())
+        delay(1000)
+        said = PadChoice.parse(ui.actions.padChoice())
+        turning = false
+    }
+    fun seen(slot: Int) = said?.pads?.get(slot)?.model?.let { padModel(t, it) }
     Column(Modifier.fillMaxWidth().padding(top = 0.8f.em)) {
         Heading(t.session("common.controllers"))
         list.forEachIndexed { i, p ->
@@ -314,16 +330,33 @@ private fun Pads(ui: SessionUi) {
                     Sign(Icons.pad, 1.34f)
                     Column(Modifier.weight(1f)) {
                         KText(p.name, KnStyle.body(e, 560, 1.35f), color = ink(Glass.text), maxLines = 1, shaded = false, fit = true)
-                        KText(listOfNotNull(t.session("common.player", "n" to "${p.slot + 1}"), seen?.let { t.session("gamepadView.seenByGames") + (if (t.french) "\u00A0: " else ": ") + it }).joinToString(" · "), KnStyle.body(e * 0.88f, leading = 1.32f), color = ink(Glass.soft), maxLines = 2, shaded = false, fit = true)
+                        KText(listOfNotNull(t.session("common.player", "n" to "${p.slot + 1}"), seen(p.slot)?.let { t.session("gamepadView.seenByGames") + (if (t.french) "\u00A0: " else ": ") + it }).joinToString(" · "), KnStyle.body(e * 0.88f, leading = 1.32f), color = ink(Glass.soft), maxLines = 2, shaded = false, fit = true)
                     }
                     if (set != null) Sign(if (open == i) Icons.haut else Icons.bas, 1.1f)
                 }
             }
-            if (open == i && set != null) Line(t.session("common.controllerSeenByGames"), if ("manette" in ui.later) t.settings("prochaine") else if (set.xbox360) t.session("gamepadView.gamesSeeItAsAn") else t.session("gamepadViewHelp.theDualsenseForGamesThat"), under = true, first = true) {
-                Segments(t.session("common.controllerSeenByGames"), listOf(false to t.session("gamepadView.auto"), true to t.session("gamepadView.xbox")), set.xbox360) { v -> ui.keep("manette") { it.copy(xbox360 = v) } }
+            if (open == i && set != null) {
+                val view = PadView.shown(set.padView)
+                Line(t.session("common.controllerSeenByGames"), if (turning) t.session("gamepadView.theControllerReconnectsForA") else t.session(PAD_HELP.getValue(view)), under = true, first = true) {
+                    Segments(t.session("common.controllerSeenByGames"), PadView.CHOICES.map { it to t.session("gamepadView.$it") }, view) { v -> if (v != set.padView) ui.actions.change { it.copy(padView = v) } }
+                }
+                val works = said?.pads?.get(p.slot)?.takeIf { it.model != null }?.features.orEmpty()
+                if (works.isNotEmpty()) KText(works.map { padFeature(t, it) }.joinToString(" · "), KnStyle.body(e * 0.88f, leading = 1.4f), Modifier.padding(bottom = 0.6f.em), ink(Glass.soft), shaded = false)
             }
         }
     }
+}
+
+private val PAD_HELP = mapOf(PadView.AUTO to "gamepadViewHelp.theDualsenseForGamesThat", PadView.DUALSENSE to "gamepadViewHelp.gamesShowTheDualsenseButtons", PadView.XBOX to "gamepadView.gamesSeeItAsAn")
+
+private fun padModel(t: Texts, model: String): String? = when (model) { "xbox", "dualsense" -> t.session("gamepadView.$model"); "dualshock4" -> "DualShock 4"; else -> null }
+
+/** Une fonction de la manette, et pourquoi elle ne marche pas ainsi. */
+@Composable
+private fun padFeature(t: Texts, f: PadChoice.Feature): String {
+    val name = if (f.key == "lightbar") stringResource(R.string.pad_lightbar) else t.session("gamepadFeatures.${f.key}")
+    if (f.works) return name
+    return "$name (${if (f.why == "xbox") t.session("gamepadFeatures.notAsXbox") else stringResource(R.string.pad_not_here)})"
 }
 
 /** Un réglage qui ne change pas en session : gardé pour la prochaine connexion, et sa ligne le dit. */
