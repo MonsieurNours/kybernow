@@ -229,8 +229,8 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         }
     }
 
-    /** L'échec remplace les étapes, ou l'image qui s'est arrêtée ([picture] : la dernière connue). [problem] suit ce que l'on apprend. */
-    fun fail(picture: Bitmap? = null, problem: @Composable () -> Problem) {
+    /** L'échec remplace les étapes, ou l'image qui s'est arrêtée ([picture] : la dernière connue). [problem] suit ce que l'on apprend ; [calm] : une fin voulue par quelqu'un, pas une panne. */
+    fun fail(picture: Bitmap? = null, calm: Boolean = false, problem: @Composable () -> Problem) {
         val was = page
         if (was is Page.Empty) return
         page = Page.Failed(problem)
@@ -238,7 +238,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         reveal()
         opening = false
         sounds?.picture(this, false)
-        sounds?.play(UiSound.SNAG)
+        sounds?.play(if (calm) UiSound.BACK else UiSound.SNAG)
         if (inside) {
             inside = false
             if (picture != null) block.setPicture(picture)

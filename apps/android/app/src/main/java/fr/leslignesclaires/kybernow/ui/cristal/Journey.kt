@@ -146,8 +146,9 @@ fun Journey(
                     Modifier.padding(top = if (tight) 12.dp else when (form) { Form.PhoneLand -> 14.dp; Form.Tv -> 44.dp; else -> 28.dp }),
                     Arrangement.spacedBy(when (form) { Form.PhoneLand -> 8.dp; Form.Tv -> 18.dp; else -> 10.dp }), Arrangement.spacedBy(if (tv) 18.dp else 8.dp), itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val main = acts.indexOfFirst { it.first }.coerceAtLeast(0)
                     acts.forEachIndexed { i, a ->
-                        val m = if (i == 0) Modifier.focusRequester(first) else Modifier
+                        val m = if (i == main) Modifier.focusRequester(first) else Modifier
                         if (tv) TvButton(a.title, a.go, m, if (a.kind == Kind.Primary) TvLook.Primary else if (a.kind == Kind.Bare) TvLook.Action else TvLook.Outline, a.icon, enabled = a.enabled)
                         else if (form == Form.PhoneLand) KButton(a.title, a.go, m, a.kind, Scale.Regular, a.icon, enabled = a.enabled, padding = 16.dp)
                         else KButton(a.title, a.go, m, a.kind, if (a.kind == Kind.Bare) Scale.Regular else Scale.Large, a.icon, enabled = a.enabled)

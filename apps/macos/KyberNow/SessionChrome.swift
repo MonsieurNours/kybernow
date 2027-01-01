@@ -78,7 +78,7 @@ struct SessionChrome: View {
                     .allowsHitTesting(false)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, 16)
-                    .transition(session.painter == nil ? .move(edge: .bottom).combined(with: .opacity) : .identity)
+                    .transition(!session.tracing ? .move(edge: .bottom).combined(with: .opacity) : .identity)
             }
             // La liste des raccourcis, centrée sur l'image ; elle prend tous les clics.
             if streaming, let sheet = session.shortcuts {
@@ -89,6 +89,7 @@ struct SessionChrome: View {
         // session laisse passer les clics), la capsule en bas, les mesures
         // en bas à droite.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onPreferenceChange(StagePageKey.self) { session.pageShown = $0 }
         .onPreferenceChange(SessionBarRectKey.self) { rect in
             // Sans barre, la valeur retombe à zéro : la dernière mesure reste.
             if rect != .zero { session.barRect = rect }
@@ -99,9 +100,9 @@ struct SessionChrome: View {
         .coordinateSpace(.named("kn.session"))
         .environment(\.kn, KNPalette(dark: true, tint: session.host.crystal))
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
-        .environment(\.knCalm, streaming && (!session.engineless || session.painter != nil))
+        .environment(\.knCalm, streaming && (!session.engineless || session.tracing))
         .environment(\.knStill, session.stillOnVideo)
-        .environment(\.knPainted, streaming && session.painter != nil)
+        .environment(\.knPainted, session.tracing)
         .environment(\.knDeck, session.padMode || session.keyMode ? session.deck : nil)
         .preferredColorScheme(.dark)
     }
@@ -142,7 +143,7 @@ enum PassageParts {
                 if done {
                     KNIcon(.ok, side: 14, color: Theme.ok)
                 } else if now {
-                    ProgressView().controlSize(.mini)
+                    StepSpinner(side: 12)
                 } else {
                     Circle().strokeBorder(Theme.ghost, lineWidth: 1.2).frame(width: 8, height: 8)
                 }
@@ -156,12 +157,30 @@ enum PassageParts {
     }
 }
 
+/// L'attente d'une étape. Celle du système est une vue d'AppKit animée par macOS : tracée dans l'image, elle
+/// resterait figée.
+private struct StepSpinner: View {
+    let side: CGFloat
+    @Environment(\.knPainted) private var painted
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        if painted {
+            TimelineView(.animation(minimumInterval: 1 / 30, paused: reduce)) { t in
+                Circle().trim(from: 0, to: 0.7).stroke(Theme.muted, style: StrokeStyle(lineWidth: side / 8, lineCap: .round)).padding(side / 16)
+                    .rotationEffect(.degrees(reduce ? 0 : t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360))
+            }
+            .frame(width: side, height: side)
+        } else { ProgressView().controlSize(side > 12 ? .small : .mini) }
+    }
+}
+
 /// Ce qui se passe, en une ligne : les étapes de la connexion, l'échec, la
 /// reconnexion, la fin.
 private struct PassageCapsule: View {
     @ObservedObject var session: SessionController
     /// Les autres sessions : le bouton de l'échec (« Fermer » ou « Revenir à l'accueil »).
     @ObservedObject var sessions: SessionManager
+    @Environment(\.knPainted) private var painted
 
     private enum Mode: Equatable { case waiting, asking, reconnecting, failed, closing, hidden }
     /// L'emprunt, avant la session (« En attente de {hôte}… »).
@@ -180,10 +199,10 @@ private struct PassageCapsule: View {
         Group {
             if mode != .hidden {
                 PassageParts.capsule { content }
-                    .transition(.opacity.combined(with: .offset(y: 14)))
+                    .transition(painted ? .identity : .opacity.combined(with: .offset(y: 14)))
             }
         }
-        .animation(Theme.easeOut, value: mode)
+        .animation(painted ? nil : Theme.easeOut, value: mode)
         .animation(Theme.easeOut, value: session.closing)
     }
 
@@ -210,7 +229,7 @@ private struct PassageCapsule: View {
                 if session.stationRestarting {
                     // Dernier recours : la Station redémarre, puis les étapes reprennent.
                     HStack(spacing: 10) {
-                        ProgressView().controlSize(.small)
+                        StepSpinner(side: 16)
                         Text(StationText.restarting).font(Theme.sans(15, .semibold)).foregroundStyle(Theme.text)
                     }
                     .accessibilityElement(children: .combine)

@@ -126,7 +126,9 @@ func expect(_ ok: Bool, _ what: String) { print(ok ? "ok     " : "ÉCHEC  ", wha
         busy = false
         s.play(c, app: app)
         expect(PlayStationSession.opened.count == 1, "plus rien à l'écran : la partie s'ouvre")
+        expect(Titles.asked.last == true, "pendant la partie, ni liste ni jaquette ne se télécharge")
         PlayStationSession.opened.first?.close()
+        expect(Titles.asked.last == false, "la partie finie, elles reprennent")
     }
     // Jointe de loin, elle répond quand la personne est déjà partie ailleurs : rien ne s'ouvre tout seul.
     do {

@@ -1221,6 +1221,8 @@ export type PsKept = { account: PsAccount; existed: boolean }
 
 const bare = (f?: string | null) => (f ?? '').toLowerCase().replace(/^sha256|[^0-9a-f]/g, '')
 /** Le même ordinateur, déjà là : même adresse, ou même empreinte à une autre adresse. */
+/** Annoncée, elle doit être celle que l'ordinateur montre. */
+export const samePrint = (said: string | null | undefined, seen: string | null | undefined) => !bare(said) || bare(said) === bare(seen)
 export const sameComputer = (c: { host: string; port: number; fingerprint?: string | null }, x: { host: string; port: number; fingerprint: string | null }) => (c.host === x.host && c.port === x.port) || (!!bare(x.fingerprint) && bare(c.fingerprint) === bare(x.fingerprint))
 
 /** Une session de console (`ps-<HOSTID>`) plutôt que d'ordinateur. */

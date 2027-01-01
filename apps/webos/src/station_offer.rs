@@ -32,7 +32,27 @@ impl App {
         let busy = self.station.as_ref().is_some_and(|s| s.phase != StationPhase::Idle);
         let live = self.live.get(id);
         let installable = matches!(live.map(|l| &l.station), Some(StationKnown::Info(st)) if st.update_available && st.installable && !st.requires_setup && !st.installing && !st.restarting);
-        !busy && installable && live.is_some_and(|l| l.online == Online::Online) && !self.station_via_relay(id)
+        let far = live.is_some_and(|l| l.online == Online::Away && l.far_update);
+        !busy && installable && (far || live.is_some_and(|l| l.online == Online::Online) && !self.station_via_relay(id))
+    }
+
+    /// Une mise à jour lancée de loin : la Station vient d'être relue par le relais. En place, elle le dit ; sinon on attend.
+    pub fn station_seen_from_afar(&mut self, id: &str) {
+        let Some(StationKnown::Info(st)) = self.live.get(id).map(|l| &l.station) else { return };
+        let (version, still) = (st.version.clone(), st.installing || st.restarting);
+        let Some(ui) = self.station.as_mut().filter(|s| s.host == id && !still) else { return };
+        if matches!(&ui.phase, StationPhase::Waiting { op: StationOp::Update, target: Some(t), .. } if *t == version) {
+            let m = format!("KyberNow Station {version} {}", tr("est en place.", "is installed."));
+            (ui.phase, ui.message, ui.done) = (StationPhase::Idle, Some(m.clone()), true);
+            if self.screen != Screen::Settings && self.station_notice.is_none() { self.toast(m) }
+        }
+    }
+
+    /// La Station refuse la lecture d'une mise à jour lancée de loin : le suivi s'arrête, sans redemander.
+    pub fn station_refused_from_afar(&mut self, id: &str) {
+        if self.station_waiting() == Some(id) && let Some(ui) = self.station.as_mut() {
+            (ui.phase, ui.message, ui.done) = (StationPhase::Idle, Some(kybernow_ui::station_offer::follow_refused()), false);
+        }
     }
 
     /// La version annoncée par la Station de cet ordinateur.

@@ -38,6 +38,7 @@ struct PlayStationChrome: View {
         ZStack(alignment: .top) {
             StageContent(page: session.stagePage, kind: .console, tint: .rubis, overPicture: session.stageHasPicture, title: !session.isFullScreen)
                 .environment(\.colorScheme, session.stageDark ? .dark : .light)
+                .preference(key: StagePageKey.self, value: session.stagePage.id)
             if session.phase == .streaming {
                 ConsoleDesk(session: session, store: store)
                 notice.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16).allowsHitTesting(false)
@@ -46,10 +47,11 @@ struct PlayStationChrome: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea()
+        .onPreferenceChange(StagePageKey.self) { session.pageShown = $0 }
         .onPreferenceChange(SessionBarRectKey.self) { if $0 != .zero { session.barRect = $0 } }
         .environment(\.kn, KNPalette(dark: true, tint: .rubis))
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
-        .environment(\.knPainted, session.phase == .streaming && session.painter != nil)
+        .environment(\.knPainted, session.tracing)
         .environment(\.knCalm, session.phase == .streaming && session.hasPlay)
         .environment(\.knStill, session.stillOnVideo)
         .environment(\.knDeck, session.padMode ? session.deck : nil)
