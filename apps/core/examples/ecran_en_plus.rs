@@ -221,6 +221,7 @@ fn main() {
         device: DeviceInfo { id: format!("essai-{what}"), name: format!("Essai {what}"), kind: "linux".into(), os: "essai".into(), app: "essai".into() },
         mode: Mode { width, height, refresh: 60 },
         audio_channels: 0,
+        direct: false,
         virtual_display: true,
         settings: StreamSettings { codec: Codec::Hevc, yuv444: false, ..StreamSettings::for_profile(Profile::Bureau, caps) },
         auto_reconnect: true,
