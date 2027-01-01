@@ -322,6 +322,8 @@ pub fn run(args: &[String]) {
         jobs::check_update(app.store.app.beta, tx.clone());
     }
     let mut pads = pads::Pads::default();
+    gamepads::global().zones().load(&app.store.app.stick_zones);
+    let mut sticks = kybernow_ui::sticks::Follow::default();
     // Consoles PlayStation : la recherche (en pause pendant une partie) et la partie en cours.
     let search = playstation::Search::start(tx.clone());
     search.set_direct(&app.store.playstation);
@@ -643,6 +645,17 @@ pub fn run(args: &[String]) {
             app.first_image();
             dirty = true;
         }
+        // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
+        {
+            let ahead = sticks.in_front(pads.in_front());
+            if !ahead { pads.forget_positions() }
+            let ui = Some(&mut front.crystal.ui).filter(|u| u.on_pads());
+            pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
+            if let Some(zones) = sticks.turn(ui, ahead, |s| pads.position(s)) {
+                app.store.app.stick_zones = zones;
+                app.store.save();
+            }
+        }
         let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());
         let mut shown = front.shows(&app);
         if if commands && front.in_session() { front.due(dirty) } else { shown } {
@@ -832,6 +845,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         // demandé à l'ordinateur ramené à 2 Mbit/s (`set_background`, docs/link-ui.md, « Image qui n'est plus
         // regardée ») jusqu'au retour au premier plan.
         sdl::SDL_APP_WILLENTERBACKGROUND => {
+            pads.set_front(false);
             if let Some(p) = &input {
                 p.release_all();
             }
@@ -842,6 +856,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         // Retour au premier plan (sortie de veille du téléviseur, retour depuis une autre app) : traité par la boucle
         // (`resume_foreground`, WEBOS-14).
         sdl::SDL_APP_DIDENTERFOREGROUND => {
+            pads.set_front(true);
             FOREGROUND.store(true, Ordering::Release);
             *dirty = true;
         }
@@ -1069,7 +1084,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             }
             if in_game && s.is_some_and(|s| s.pad_mouse) {
                 if let Some(p) = &input {
-                    pads.mouse_input(p, is_button, which, down, value);
+                    pads.mouse_input(p, slot, is_button, which, down, value);
                 }
                 // Le combo reste reconnu par le cœur : les boutons vont aussi au jeu.
                 if is_button && let Some(p) = &input {
@@ -1114,7 +1129,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             if front.on && is_button && !down && which == 0 {
                 actions.extend(front.released(app));
             }
-            if let Some(n) = pads.nav(is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down) {
                 actions.extend(nav(app, front, n));
                 *dirty = true;
             }
