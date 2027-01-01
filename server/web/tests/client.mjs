@@ -57,7 +57,7 @@ const serveur = http.createServer((q, r) => {
     const f = ROUTES[`${q.method} ${p}`]
     return void q.on('end', () => {
       const corps = recu ? JSON.parse(recu) : {}
-      if (p.startsWith('/api/ecran/')) etat.recus.push([p, corps])
+      if (p.startsWith('/api/ecran/') || p === '/api/stream/prepare') etat.recus.push([p, corps])
       const { __status = f ? 200 : 404, ...body } = f ? f(corps) : { error: p }
       r.writeHead(__status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
     })
