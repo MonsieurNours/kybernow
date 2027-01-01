@@ -90,6 +90,8 @@ pub struct Sheet {
     look: Option<Look>,
     /// L'interface apparaît encore, à l'ouverture de l'app.
     fading: bool,
+    /// Le bloc est parti pour la session : sa mémoire est rendue.
+    resting: bool,
     /// Depuis quand le bloc s'ouvre sur l'image : l'interface ne se dessine plus, sa dernière image s'efface.
     diving: Option<f64>,
     cost: Cost,
@@ -111,7 +113,7 @@ struct Cost {
 impl Sheet {
     pub fn new(win: Window, small: bool) -> Sheet {
         prepare(small);
-        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, fading: false, diving: None, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
+        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, fading: false, diving: None, resting: false, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
     }
 
     /// De combien la page s'est effacée pendant la plongée : en 180 ms, comme dans la feuille de style.
@@ -197,6 +199,13 @@ impl Sheet {
 
     /// Le bloc : son image, ses textures, l'heure.
     fn advance(&mut self, ui: &mut Ui, card: &impl Card, now: f64) {
+        // En session, le bloc n'est plus là : rien de lui n'est relu ni redessiné quand un avis passe ou que la barre s'ouvre.
+        if self.frame.is_some() && ui.in_session() && ui.block.phase() == Phase::Gone {
+            if !std::mem::replace(&mut self.resting, true) { self.rest() }
+            self.frame = Some(ui.block.tick(now));
+            return;
+        }
+        self.resting = false;
         // La première image part sans attendre les programmes de la carte graphique : le bloc éteint, celui du démarrage
         // du système, reste à l'écran pendant qu'ils se préparent.
         if self.frame.is_none() {
@@ -278,17 +287,21 @@ impl Sheet {
     pub fn draw(&mut self, ui: &Ui, card: &impl Card, out: (i32, i32)) {
         let Some(f) = self.frame else { return };
         match (&mut self.slab, self.look) {
+            // Parti : ses textures sont rendues, il ne reste que les commandes de la session.
+            _ if f.phase == Phase::Gone => {}
             (Some(s), Some(look)) if f.program != Program::Still => {
                 card.flush();
-                unsafe { s.view.draw(&f, look, [0, 0, out.0, out.1]) };
+                // Pendant le test Auto, le bloc n'a que la place de sa boîte ; OpenGL compte depuis le bas.
+                let k = ui.scale as f32;
+                let area = ui.block_area().map_or([0, 0, out.0, out.1], |[x, y, w, h]| [(x * k).round() as i32, out.1 - ((y + h) * k).round() as i32, (w * k).round() as i32, (h * k).round() as i32]);
+                unsafe { s.view.draw(&f, look, area) };
             }
-            _ if f.phase != Phase::Gone => {
+            _ => {
                 let [r, g, b] = if ui.dark || ui.place != Place::Desk { [5, 7, 10] } else { [242, 245, 246] };
                 card.fill([r, g, b, (f.cover * 255.0) as u8]);
             }
-            _ => {}
         }
-        if !self.tex.is_null() && f.phase != Phase::Gone {
+        if !self.tex.is_null() && (f.phase != Phase::Gone || ui.in_session()) {
             let (opacity, down) = ui.veil();
             let opacity = opacity * (1.0 - self.gone());
             if opacity > 0.0 { card.copy(self.tex, opacity, down / ui.size.1.max(1.0)) }

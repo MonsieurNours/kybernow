@@ -1156,7 +1156,7 @@ pub(crate) mod essai {
                                                 }
                                             }
                                         });
-                                        Msg::FlowReady { req, flow }
+                                        Msg::FlowReady { req, flow, direct: false }
                                     }
                                 },
                                 None => Msg::FlowRefused { req, reason: "not_authorized".into() },

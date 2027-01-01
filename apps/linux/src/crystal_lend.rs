@@ -92,7 +92,7 @@ fn mine(app: &App) -> Loan {
 fn of_friend(app: &App, b: &Borrowed) -> Loan {
     Loan { host: b.host.clone(), computer: b.computer.clone(), login: b.login.clone(), remember: b.remember, ..mine(app) }
 }
-fn of_host(app: &App, h: &Host) -> Loan {
+pub fn of_host(app: &App, h: &Host) -> Loan {
     let proposed = app.live.get(&h.id).and_then(|l| l.lend_view.as_ref()).map_or(crate::app::LEND_DURATION_DEFAULT, LendHostView::duration);
     Loan {
         computer: h.name.clone(),
@@ -150,7 +150,7 @@ fn borrowing(ui: &Ui, app: &App) -> Option<(View, Loan)> {
     (is("lend.refused") || is("lend.expired")).then(|| (if is("lend.refused") { View::Declined } else { View::Silent }, of_friend(app, b)))
 }
 
-fn steam_line(name: &str, s: LendSteam) -> String {
+pub fn steam_line(name: &str, s: LendSteam) -> String {
     txv(&format!("settings.lend.steamT.{}", (s == LendSteam::Host) as usize), &[("a", name)])
 }
 
@@ -327,7 +327,7 @@ pub fn put(app: &mut App, flow: &mut Flow) -> Vec<Action> {
 fn still_lent(app: &mut App, flow: &mut Flow) -> Vec<Action> {
     let Some((id, since, asked)) = &mut flow.cut else { return Vec::new() };
     let id = *id;
-    let cut = app.session_by(id).filter(|s| matches!(s.phase, Phase::Ended { error: Some(_) })).and_then(|s| s.borrow.as_ref()).filter(|b| !b.ended_by_lend);
+    let cut = app.session_by(id).filter(|s| matches!(s.phase, Phase::Ended { error: Some(_) }) && s.idle_end.is_none()).and_then(|s| s.borrow.as_ref()).filter(|b| !b.ended_by_lend);
     let Some(source) = cut.map(|b| b.source.clone()) else {
         flow.cut = None;
         return Vec::new();
@@ -612,6 +612,14 @@ mod tests {
         for (s, says) in [(LendState::Lent, "Revenez un peu plus tard"), (LendState::Locked, "ouvrir sa session"), (LendState::Off, "ne prête pas"), (LendState::Offline, "éteint ou en veille")] {
             let t = friend(Layout::Desktop, s);
             assert!(t.text().contains(says) && !t.has("[data-a=emprunter]:not([disabled])"), "{s:?} : {}", t.text());
+            // À la télécommande : cela se lit, un élément a le foyer, et OK n'emprunte rien.
+            for l in [Layout::Tv, Layout::Handheld] {
+                let mut t = friend(l, s);
+                assert!((t.text().contains(says) || s == LendState::Offline && t.text().contains("Hors ligne")) && t.has("[data-id].vu"), "{l:?} {s:?} : {}", t.text());
+                t.c.ui.event(Event::Key { key: Key::Enter, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+                let acts = t.run(400.0);
+                assert!(!acts.iter().any(|a| matches!(a, Action::Borrow { .. })), "{l:?} {s:?} : {acts:?}");
+            }
         }
         let mut t = friend(Layout::Desktop, LendState::Free);
         t.app.lend_live.get_mut("lend:1").unwrap().slot = Some(LendSlotUi { now: true, start: now_secs(), end: now_secs() + 3600 });
@@ -619,7 +627,7 @@ mod tests {
         assert!(t.text().contains("Votre créneau"));
         // Retirer cet ordinateur : la question, puis il part.
         t.choose("[data-a=retirer]");
-        t.run(300.0);
+        t.run(700.0);
         t.choose("[data-a=oui]");
         t.run(500.0);
         assert!(t.app.store.borrowed.is_empty());
@@ -968,6 +976,7 @@ mod tests {
             assert_eq!(view(&t), Some(View::Password));
             // Le bon : gardé, et l'emprunt part.
             let b = Borrowed { password: "neuf".into(), ..t.app.store.borrowed[0].clone() };
+            t.app.friend.busy = true;
             let acts = t.app.friend_added(b, LendLive { state: Some(LendState::Free), slot: None }, "neuf".into());
             assert!(acts.contains(&Action::Borrow { id: "lend:1".into(), password: "neuf".into() }), "{acts:?}");
             // Refusé en empruntant : la fenêtre le dit.

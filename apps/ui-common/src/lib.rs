@@ -19,6 +19,7 @@
 
 pub mod appli;
 pub mod autotest;
+pub mod comparaison;
 pub mod cristal;
 #[cfg(feature = "bloc")]
 pub mod ecran;
@@ -28,6 +29,7 @@ pub mod from_core;
 pub mod i18n;
 pub mod images;
 pub mod lend;
+pub mod pairing;
 pub mod share;
 pub mod shortcuts;
 pub mod station_offer;

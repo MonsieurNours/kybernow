@@ -10,6 +10,7 @@
 //! la souris à ce qu'elle survole. Les choix rendent des `Action`, que le
 //! pilote (`device`) exécute.
 
+pub use kybernow_ui::pairing::PairEnd;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -128,6 +129,8 @@ pub struct HostLive {
     pub virtual_display: Option<bool>,
     /// La Station, depuis sa dernière réponse (`None` : jamais répondu).
     pub station: Option<StationLive>,
+    /// Ce que cet appareil peut régler de l'ordinateur (`None` : jamais répondu).
+    pub rights: Option<crate::computer::Rights>,
     /// Le compte de cet appareil a été créé par l'appairage par code (Admin
     /// 0.5.0 et suivantes ; `None` : Admin ne le dit pas).
     pub own_device: Option<bool>,
@@ -404,6 +407,8 @@ pub enum Confirm {
     RemovePsAccount { account: String, name: String, consoles: usize },
     /// Comptes KyberNow : « Se déconnecter de {compte} ? » (la clé du compte, son nom).
     SignOut { account: String, name: String },
+    /// Un réglage de l'ordinateur que la Station veut voir confirmé (`text`) : la même demande, refaite.
+    Computer { host: String, text: String, path: String, body: serde_json::Value },
 }
 
 /// Une Station trouvée sur le réseau (mDNS `_kybernow._tcp`), pas encore ajoutée.
@@ -420,21 +425,6 @@ impl Found {
     pub fn key(&self) -> String {
         self.fingerprint.clone().unwrap_or_else(|| format!("{}:{}", self.address, self.port))
     }
-}
-
-/// Pourquoi une demande d'ajout s'arrête.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum PairEnd {
-    Refused,
-    /// Personne n'a répondu à temps.
-    Expired,
-    TooMany,
-    /// L'ordinateur ne répond pas.
-    Silent,
-    /// Une Station trop ancienne.
-    Old,
-    /// Ce que dit la Station, ou le certificat qui a changé.
-    Said(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -720,6 +710,10 @@ pub struct Stats {
     /// La ligne « Débit visé » sous « Débit » : son libellé et son texte, déjà dits par le cœur
     /// (`TargetBitrate::label`, `text` : « 42 / 60 Mbit/s · baissé, réseau saturé »). `None` : pas de ligne.
     pub target: Option<(String, String)>,
+    /// Le même, en Mbit/s : demandé, celui du profil ou du réglage, et s'il a baissé parce que le réseau sature.
+    pub aim: Option<(u32, u32, bool)>,
+    /// Images clés demandées depuis le début de la session.
+    pub session_keys: u64,
 }
 
 impl Stats {
@@ -1590,6 +1584,79 @@ pub struct SessionUi {
     pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
     /// La Station a redémarré pendant cette connexion : si l'image n'arrive toujours pas, l'échec le dit.
     pub restarted: bool,
+    /// Les commandes de la 0.90 (`crystal_session`) tiennent cette session ; quelque chose d'ouvert prend les touches et le
+    /// pointeur ; ce que l'app leur demande (un raccourci, la combinaison de la manette).
+    pub crystal: bool,
+    pub held: bool,
+    pub asks: Vec<Ask>,
+    /// Session inactive (docs/sessions-inactives.md) : l'avis en cours, et pourquoi la session s'est fermée.
+    pub idle: Option<IdleUi>,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : cette session peut suivre sa fenêtre (la première, au bureau, sur un
+    /// ordinateur à soi) ; elle la suit ; ce que le cœur propose, demande ou annonce.
+    pub can_follow: bool,
+    pub follows: bool,
+    pub follow: Option<crate::window_follow::Shown>,
+    pub idle_end: Option<IdleEndUi>,
+    /// On l'a quittée ici : sa fin est voulue.
+    pub quit: bool,
+    /// Un autre appareil a pris la main, ou Admin y a mis fin.
+    pub elsewhere: bool,
+    /// Sur l'ordinateur de quelqu'un d'autre, ce qui se choisit vaut pour cette session seulement.
+    pub own: Own,
+    /// Les vibrations sont coupées pour cette session.
+    pub no_rumble: bool,
+}
+
+/// Ce que l'app demande aux commandes de la session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// Ouvrir ou fermer le menu.
+    Menu,
+    /// Ctrl + Alt + Maj et cette touche.
+    Key(char),
+}
+
+/// « Vous êtes toujours là ? » (`IdleNotice` du cœur), déjà écrit pour cette personne.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IdleUi {
+    pub id: u64,
+    pub title: String,
+    /// Le titre quand la session n'est pas celle que l'on regarde.
+    pub away: String,
+    pub text: String,
+    pub stay: String,
+    /// « Il reste {time} ».
+    pub left: String,
+    /// Secondes avant la fin, comptées depuis `at` ; `None` : elle attend l'enregistrement. `of` : au départ de l'avis.
+    pub ends_in: Option<u64>,
+    pub of: u64,
+    pub visible: bool,
+    pub at: Instant,
+    /// La personne est prévenue de cet envoi-ci : le cœur le sait.
+    pub warned: bool,
+}
+
+impl IdleUi {
+    /// Les secondes qui restent, maintenant.
+    pub fn secs(&self) -> Option<u64> {
+        self.ends_in.map(|s| s.saturating_sub(self.at.elapsed().as_secs()))
+    }
+}
+
+/// La fin d'une session inactive : ce qui se dit, et « Revenir » (`None` : l'ordinateur prêté est rendu).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdleEndUi {
+    pub text: String,
+    pub come_back: Option<String>,
+}
+
+/// Les choix d'un invité ou d'un ami : l'app ne garde rien de cet ordinateur.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Own {
+    pub mouse: Option<String>,
+    pub immersive: Option<String>,
+    pub menu: Option<String>,
+    pub button: Option<[f32; 2]>,
 }
 
 impl SessionUi {
@@ -1725,6 +1792,18 @@ impl SessionUi {
             shortcuts_reminded: false,
             reminder: None,
             restarted: false,
+            crystal: false,
+            held: false,
+            asks: Vec::new(),
+            idle: None,
+            can_follow: false,
+            follows: false,
+            follow: None,
+            idle_end: None,
+            quit: false,
+            elsewhere: false,
+            own: Own::default(),
+            no_rumble: false,
         }
     }
 
@@ -1813,7 +1892,7 @@ impl SessionUi {
     /// couverte. Un menu déroulant de la barre n'en est pas un : la souris garde le chemin de l'image, qui tient
     /// la barre ouverte et referme le menu au clic à côté (rien ne part alors à l'ordinateur).
     pub fn panel_open(&self) -> bool {
-        self.menu || self.keys || self.share_panel || self.lend_panel || self.watch_panel || self.shortcuts
+        self.held || self.menu || self.keys || self.share_panel || self.lend_panel || self.watch_panel || self.shortcuts
     }
 
     /// Un panneau du partage est montré par-dessus l'image.
@@ -2020,8 +2099,7 @@ pub enum Setting {
     SyncSettings,
     /// « Revoir l'accueil » (Réglages de l'app › Comptes) : l'accueil en trois écrans.
     WelcomeAgain,
-    /// Réglages de l'app › Raccourcis : « Voir les raccourcis » (la liste) et « Rappel à chaque session ».
-    ShortcutsSee,
+    /// Réglages de l'app › Raccourcis : « Rappel à chaque session ».
     ShortcutsReminder,
 }
 
@@ -2062,27 +2140,6 @@ pub enum Section {
 }
 
 impl Section {
-    /// Son nom dans la recherche de l'accueil (`kybernow_ui::appli::World::settings`).
-    const KEYS: [(Section, &'static str); 11] = [
-        (Section::Profile, "profile"),
-        (Section::Picture, "picture"),
-        (Section::Sound, "sound"),
-        (Section::Controls, "controls"),
-        (Section::Network, "network"),
-        (Section::Station, "station"),
-        (Section::Titles, "titles"),
-        (Section::App, "app"),
-        (Section::Accounts, "accounts"),
-        (Section::Shortcuts, "shortcuts"),
-        (Section::Gamepads, "gamepads"),
-    ];
-    pub fn key(self) -> &'static str {
-        Section::KEYS.iter().find(|k| k.0 == self).map_or("", |k| k.1)
-    }
-    pub fn parse(key: &str) -> Option<Section> {
-        Section::KEYS.iter().find(|k| k.1 == key).map(|k| k.0)
-    }
-
     pub fn label(self) -> &'static str {
         match self {
             Section::Profile => tr("Profil", "Profile"),
@@ -2409,7 +2466,6 @@ pub enum Target {
     /// Le panneau du test du profil Auto : « Appliquer », « Annuler », « Refaire le test », « Réessayer ».
     AutoApply,
     AutoCancel,
-    AutoAgain,
     AutoRetry,
     BarPick(Profile),
     BarKeys,
@@ -2646,6 +2702,8 @@ pub enum Action {
     PairAddress { address: String, port: u16, fingerprint: String },
     Probe { address: String, port: u16 },
     Wake(String),
+    /// Un réglage de l'ordinateur, demandé à sa Station (`computer`, hors du fil de l'interface).
+    Computer { host: String, ask: crate::computer::Ask },
     /// Sonder les ordinateurs maintenant (Réessayer).
     Poll,
     /// Redémarrer ou mettre à jour la Station de cet ordinateur ; `force` :
@@ -2741,6 +2799,17 @@ pub enum Action {
     /// dont c'est le clavier, `None` pour l'ajout d'un ordinateur.
     OpenKeyboard(Option<SessionId>),
     ReleaseAll(SessionId),
+    /// Session inactive : « Rester », ou un geste que l'ordinateur ne voit pas (`Session::stay`) ; l'avis `1` est affiché
+    /// (`Session::idle_warned`) ; une notification du système.
+    Stay(SessionId),
+    /// « Adapter l'écran », « Adapter » (vrai) ou « Garder » (`Session::follow_answer`).
+    FitWindow(SessionId, bool),
+    IdleWarned(SessionId, u64),
+    Notify { session: SessionId, idle: u64, title: String, text: String },
+    /// « Écrans affichés » changé en session : le cœur refait le plan des écrans.
+    Displays(SessionId),
+    /// « Presse-papiers partagé » changé en session.
+    Clipboard(SessionId, bool),
     Disconnect(SessionId),
     CancelConnect(SessionId),
     Language,
@@ -2837,6 +2906,8 @@ pub struct App {
     /// dernier mouvement de souris (bureau).
     pub keyboard_focus: bool,
     pub live: HashMap<String, HostLive>,
+    /// Les réglages de chaque ordinateur, tels que sa Station les donne.
+    pub desks: HashMap<String, crate::computer::Desk>,
     /// Image de chaque ordinateur (dernière session, sinon aperçu d'Admin).
     pub images: HashMap<String, Pixmap>,
     /// D'où vient l'image : dernière session (vrai) ou aperçu d'Admin.
@@ -2911,13 +2982,15 @@ pub struct App {
     /// « Envoyer le journal » : le panneau et son étape (QR code, ou e-mail/téléchargement au bureau) ;
     /// `journal_preparing` garde la ligne des réglages pendant la préparation au bureau.
     pub journal: Option<JournalStep>,
+    /// Admin de cet ordinateur, en QR code, par-dessus la page.
+    pub admin_code: Option<String>,
+    /// La rubrique demandée (par la recherche, un raccourci, l'accueil), sous sa clé dans les écrans de la 0.90 ; vide : la
+    /// première.
+    pub settings_page: &'static str,
     pub journal_preparing: bool,
     /// Le numéro de l'envoi en cours, que son fil rend avec ses réponses : celles d'un envoi fermé ne touchent plus le
     /// panneau (`journal_step`, `journal_done`).
     pub journal_id: u64,
-    /// « Raccourcis » ouverts depuis les réglages (« Voir les raccourcis ») : la liste par-dessus, centrée sur la
-    /// fenêtre ; son défilement (depuis les réglages comme en session) et ce que son dessin en a mesuré.
-    pub shortcuts_settings: bool,
     /// Les titres de chaque ordinateur (docs/titres.md).
     pub titles: HashMap<String, Vec<crate::titles::TitleRow>>,
     /// Leur rangée à l'accueil : cachée, en lecture, vide ou prête.
@@ -2980,20 +3053,22 @@ pub struct App {
     pub welcome: crate::welcome::WelcomeUi,
 }
 
-/// L'app ne cherche rien sur le réseau : ni ordinateur, ni console. Pour tout essai chez quelqu'un, dont les ordinateurs ne
-/// doivent rien recevoir. La vitrine du banc et les captures n'ont, elles, aucun code de réseau.
-pub fn hidden_network() -> bool {
-    hides_network(std::env::var("KYBERNOW_NO_DISCOVERY").ok().as_deref())
-}
-fn hides_network(v: Option<&str>) -> bool {
-    v.is_some_and(|v| !matches!(v.trim(), "" | "0"))
-}
-
 impl App {
     /// L'app prend tous les écrans de l'appareil : interface de bureau, hors
     /// KyberNow Link OS (le Steam Deck, le salon et l'OS restent sur un écran).
     pub fn multi_screens(&self) -> bool {
         self.layout == Layout::Desktop && !self.is_os()
+    }
+
+    /// « Comme la fenêtre » est choisi pour cet ordinateur, et cette interface a une fenêtre à suivre : au bureau, comme
+    /// les plusieurs écrans. Ailleurs, l'image garde la taille de l'écran.
+    pub fn follows_window(&self, h: &Host) -> bool {
+        h.settings.follow_window && self.multi_screens()
+    }
+
+    /// La définition choisie est celle d'un seul écran : une taille donnée, ou celle de la fenêtre.
+    pub fn one_size(&self, h: &Host) -> bool {
+        h.settings.resolution != 0 || self.follows_window(h)
     }
 
     /// L'app tient plusieurs ordinateurs à la fois, une fenêtre chacun : interface de bureau,
@@ -3024,13 +3099,13 @@ impl App {
     /// « Mode immersif » de l'ordinateur d'une session (`fullscreen`, `always`, `never`) ; un invité, sans
     /// réglages de l'ordinateur : `fullscreen`.
     pub fn immersive_of(&self, id: SessionId) -> &str {
-        self.session_by(id).and_then(|s| self.store.host(&s.host)).map_or("fullscreen", |h| h.settings.immersive.as_str())
+        self.session_by(id).map_or("fullscreen", |s| self.store.host(&s.host).map_or(s.own.immersive.as_deref().unwrap_or("fullscreen"), |h| h.settings.immersive.as_str()))
     }
 
     /// « Menu de session » de l'ordinateur d'une session (`bar`, `button`) ; un invité, sans réglages de
     /// l'ordinateur : `bar`.
     pub fn menu_of(&self, id: SessionId) -> &str {
-        self.session_by(id).and_then(|s| self.store.host(&s.host)).map_or(MENU[0], |h| h.settings.menu.as_str())
+        self.session_by(id).map_or(MENU[0], |s| self.store.host(&s.host).map_or(s.own.menu.as_deref().unwrap_or(MENU[0]), |h| h.settings.menu.as_str()))
     }
 
     /// Le bouton flottant remplace le geste du bord haut pour cette session : au bureau, « Bouton flottant » choisi
@@ -3165,6 +3240,7 @@ impl App {
             pointer: None,
             keyboard_focus: layout.console(),
             live: HashMap::new(),
+            desks: HashMap::new(),
             images: HashMap::new(),
             image_is_last: HashMap::new(),
             found: Vec::new(),
@@ -3223,7 +3299,8 @@ impl App {
             journal: None,
             journal_preparing: false,
             journal_id: 0,
-            shortcuts_settings: false,
+            admin_code: None,
+            settings_page: "",
             titles: HashMap::new(),
             shelves: HashMap::new(),
             title_notes: HashMap::new(),
@@ -3388,14 +3465,7 @@ impl App {
     /// La demande d'ajout s'arrête : refusée ou expirée, sa page le dit ; sinon la liste revient, avec la raison.
     pub fn pair_failed(&mut self, end: PairEnd) {
         if self.add.step != AddStep::Code { return }
-        let text = match end {
-            PairEnd::Refused => tr("Code refusé dans Admin", "Code refused in Admin").to_string(),
-            PairEnd::Expired => tr("La demande a expiré", "The request has expired").into(),
-            PairEnd::TooMany => tr("Trop de demandes en peu de temps. Réessayez dans une minute.", "Too many requests in a short time. Try again in a minute.").into(),
-            PairEnd::Silent => kybernow_ui::textes::tx("link.start.address.nothingAnswersAtThisAddress").into(),
-            PairEnd::Old => tr("Aucune Station n'a reçu le code : est-elle à jour, sur ce réseau ?", "No Station got the code: is it up to date, on this network?").into(),
-            PairEnd::Said(ref s) => s.clone(),
-        };
+        let text = end.text();
         if matches!(end, PairEnd::Refused | PairEnd::Expired) {
             (self.add.declined, self.add.expired, self.add.message) = (true, end == PairEnd::Expired, Some(text));
         } else {
@@ -3432,6 +3502,7 @@ impl App {
 
     pub fn open_settings(&mut self, global: bool, from: Screen) {
         self.settings_global = global;
+        self.settings_page = "";
         self.section = self.first_desktop_section();
         self.scroll = 0.0;
         self.back_to = from;
@@ -3446,6 +3517,7 @@ impl App {
     /// Ouvre une rubrique des réglages de l'ordinateur choisi.
     pub fn open_host_section(&mut self, section: Section, from: Screen) {
         self.open_settings(false, from);
+        self.settings_page = crate::crystal_settings::page_of(section);
         if let Some(i) = self.sections().iter().position(|s| *s == section) {
             self.section = i;
             self.focus = Target::Section(i);
@@ -3455,14 +3527,10 @@ impl App {
         }
     }
 
-    /// Les rubriques des réglages de l'app.
-    pub fn app_sections(&self) -> &'static [Section] {
-        &APP_SECTIONS
-    }
-
     /// Ouvre une rubrique des réglages de l'app.
     pub fn open_app_section(&mut self, section: Section) {
         self.open_settings(true, Screen::Home);
+        self.settings_page = crate::crystal_settings::page_of(section);
         if let Some(i) = APP_SECTIONS.iter().position(|s| *s == section) {
             self.section = i;
         }
@@ -3715,7 +3783,7 @@ impl App {
         let Some(h) = self.store.host_mut(id) else { return };
         let Some(a) = h.settings.auto_view() else { return };
         if a.height > 0 {
-            h.settings.resolution = if a.height >= display.1 { 0 } else { [2160u32, 1440, 1080, 800, 720].into_iter().find(|r| *r <= a.height).unwrap_or(720) };
+            h.settings.set_size(0, if a.height >= display.1 { 0 } else { [2160u32, 1440, 1080, 800, 720].into_iter().find(|r| *r <= a.height).unwrap_or(720) });
         }
         if a.refresh > 0 {
             h.settings.fps = if a.refresh >= refresh { 0 } else { [144u32, 120, 90, 60, 30].into_iter().find(|f| *f <= a.refresh).unwrap_or(30) };
@@ -4279,7 +4347,7 @@ impl App {
                 _ => {
                     if let AddStep::FriendVerify { .. } = self.add.step { self.friend = FriendForm::default() }
                     self.add.step = AddStep::List;
-                    (self.add.message, self.add.busy, self.add.differs) = (None, false, false);
+                    (self.add.message, self.add.busy, self.add.differs, self.friend.busy) = (None, false, false, false);
                     self.go(Screen::Add);
                     Vec::new()
                 }
@@ -4444,26 +4512,11 @@ impl App {
         }
     }
 
-    /// Ouvre le menu de session (combinaison de la manette, toucher en haut).
-    pub fn open_menu(&mut self) -> Vec<Action> {
-        if let Some(s) = Self::active_in(&mut self.sessions, self.active)
-            && !s.menu
-            && !s.share_panel
-            && !s.lend_panel
-            && !s.watch_panel
-            && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
-        {
-            let id = s.id;
-            s.menu = true;
-            s.keys = false;
-            s.shortcuts = false;
-            s.bar = false;
-            s.bar_menu = None;
-            self.screen = Screen::Session;
-            self.focus = Target::Menu(MenuItem::Resume);
-            return vec![Action::ReleaseAll(id)];
+    /// Demande quelque chose aux commandes de cette session, dès que son image est là.
+    pub fn ask(&mut self, id: SessionId, a: Ask) {
+        if let Some(s) = self.session_by_mut(id).filter(|s| s.opened_at.is_some() && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })) {
+            s.asks.push(a);
         }
-        Vec::new()
     }
 
     pub fn activate(&mut self, t: Target) -> Vec<Action> {
@@ -4662,7 +4715,7 @@ impl App {
                 self.close_autotest();
                 if running { vec![Action::AutoTestCancel] } else { Vec::new() }
             }
-            Target::AutoAgain | Target::AutoRetry => {
+            Target::AutoRetry => {
                 let Some(id) = self.autotest.as_ref().map(|p| p.host.clone()) else { return Vec::new() };
                 self.open_autotest(&id)
             }
@@ -5117,7 +5170,7 @@ impl App {
     /// Le profil choisi en session est gardé pour cet ordinateur.
     /// Auto choisi en session (barre, menu) sans test gardé pour cet ordinateur : le profil ne change pas, le panneau
     /// du test s'ouvrira après la session, l'avis « Le test se fera à la fin de la session. » le dit. Rend vrai dans ce cas.
-    fn session_auto_pending(&mut self) -> bool {
+    pub fn session_auto_pending(&mut self) -> bool {
         let Some(host) = self.session().map(|s| s.host.clone()) else { return false };
         if self.store.host(&host).is_none_or(|h| h.settings.auto_view().is_some()) {
             return false;
@@ -5202,7 +5255,7 @@ impl App {
 
     /// « Terminé », Échap : le panneau se ferme, le dépôt pas encore ouvert est retiré (le pilote) et le fichier
     /// temporaire effacé (pendant l'enregistrement, à sa fin : `journal_done`).
-    fn close_journal(&mut self) -> Vec<Action> {
+    pub(crate) fn close_journal(&mut self) -> Vec<Action> {
         let discard = self.journal.as_ref().and_then(|s| s.downloadable()).map(|p| Action::DiscardLog(p.into()));
         self.journal_closed();
         std::iter::once(Action::JournalClose).chain(discard).collect()
@@ -5259,7 +5312,7 @@ impl App {
 
     /// Le menu de la souris de la barre : le choix s'applique tout de suite et reste pour cet ordinateur, comme le
     /// réglage « Souris » de la rubrique Commandes (docs/link-ui.md, barre de session).
-    fn pick_mouse(&mut self, i: usize) -> Vec<Action> {
+    pub fn pick_mouse(&mut self, i: usize) -> Vec<Action> {
         let Some(mode) = MOUSE_MODES.get(i).map(|m| m.0) else { return Vec::new() };
         let Some(s) = self.session_mut() else { return Vec::new() };
         s.bar_menu = None;
@@ -5268,13 +5321,15 @@ impl App {
         if let Some(h) = self.store.host_mut(&host) {
             h.settings.mouse = mode.to_string();
             actions.push(Action::Save);
+        } else if let Some(s) = self.session_mut() {
+            s.own.mouse = Some(mode.to_string());
         }
         actions
     }
 
     /// La ligne « Stylet » du menu de la souris : le choix s'applique tout de suite et reste pour cet ordinateur, comme
     /// le réglage « Stylet » de la rubrique Commandes ; le menu se ferme.
-    fn pick_pen(&mut self, i: usize) -> Vec<Action> {
+    pub fn pick_pen(&mut self, i: usize) -> Vec<Action> {
         let Some(mode) = crate::pen::MODES.get(i).copied() else { return Vec::new() };
         let Some(s) = self.session_mut() else { return Vec::new() };
         s.bar_menu = None;
@@ -5284,8 +5339,8 @@ impl App {
 
     /// Le réglage de la souris de l'ordinateur d'une session (`auto`, `desktop`, `game`) ; « Auto » sans réglage
     /// (invité, emprunt).
-    pub fn mouse_setting(&self, s: &SessionUi) -> &str {
-        self.store.host(&s.host).map_or("auto", |h| h.settings.mouse.as_str())
+    pub fn mouse_setting<'a>(&'a self, s: &'a SessionUi) -> &'a str {
+        self.store.host(&s.host).map_or(s.own.mouse.as_deref().unwrap_or("auto"), |h| h.settings.mouse.as_str())
     }
 
     /// Le presse-papiers est partagé avec l'ordinateur de cette session (le réglage de l'ordinateur ; jamais pour un
@@ -5306,7 +5361,12 @@ impl App {
     /// devant. Hors ligne : il se réveille (ou se sonde à nouveau) comme sur l'accueil. Sinon
     /// une session de plus s'ouvre, dans une fenêtre, tant qu'il y a de la place.
     fn bar_computer(&mut self, i: usize) -> Vec<Action> {
-        let Some(h) = self.store.hosts.get(i) else { return Vec::new() };
+        let Some(id) = self.store.hosts.get(i).map(|h| h.id.clone()) else { return Vec::new() };
+        self.open_computer(&id)
+    }
+
+    pub fn open_computer(&mut self, id: &str) -> Vec<Action> {
+        let Some(h) = self.store.host(id) else { return Vec::new() };
         let (id, profile, can_wake) = (h.id.clone(), h.settings.profile, h.can_wake());
         // Une ligne inactive (réveil en cours, quatre sessions) laisse le menu ouvert.
         let offline = self.live.get(&id).is_some_and(|l| l.online == Online::Offline);
@@ -5396,7 +5456,7 @@ impl App {
     /// Un écran choisi (menu de la barre, ou panneau à la manette) : demandé à la Station, qui relance l'image ; la
     /// coche suit tout de suite (`Session::watch_display` la corrige si la Station refuse). Le menu ou le panneau se
     /// ferme ; l'écran déjà regardé ne demande rien.
-    fn screen_pick(&mut self, display: u32) -> Vec<Action> {
+    pub fn screen_pick(&mut self, display: u32) -> Vec<Action> {
         let Some(s) = self.session_mut() else { return Vec::new() };
         let id = s.id;
         s.bar_menu = None;
@@ -5545,7 +5605,7 @@ impl App {
     /// bouton est inactif (estompé, la raison est son infobulle) ; à la manette la tuile se choisit et ouvre le
     /// panneau réduit à la raison. Tant qu'Admin n'a pas dit ce que l'ordinateur permet, le panneau attend sa
     /// réponse (`share_known`) au lieu de laisser un bouton muet.
-    fn share_button(&mut self, menu: bool) -> Vec<Action> {
+    pub(crate) fn share_button(&mut self, menu: bool) -> Vec<Action> {
         let Some(s) = self.session() else { return Vec::new() };
         if s.guest.is_some() {
             return Vec::new();
@@ -5605,7 +5665,7 @@ impl App {
         let mut acts = Vec::new();
         for s in self.sessions.iter_mut().filter(|s| s.host == host && s.share_wait) {
             s.share_wait = false;
-            if !s.share_overlay() || avail.is_some_and(|a| a != ShareAvail::Available) {
+            if !s.share_overlay() && !s.crystal || avail.is_some_and(|a| a != ShareAvail::Available) {
                 s.share_busy = false;
             } else {
                 acts.push(Action::Share(s.id, ShareOp::Open));
@@ -5615,7 +5675,7 @@ impl App {
     }
 
     /// Une demande de l'hôte à Admin : « Nouveau code », « Retirer », « Arrêter le partage », un rôle.
-    fn share_op(&mut self, id: SessionId, op: ShareOp) -> Vec<Action> {
+    pub fn share_op(&mut self, id: SessionId, op: ShareOp) -> Vec<Action> {
         let Some(s) = self.session_by_mut(id) else { return Vec::new() };
         if s.share_busy {
             return Vec::new();
@@ -5635,7 +5695,7 @@ impl App {
 
     /// « Accepter » ou « Refuser » la demande `i` (indice dans `ShareView::guests`) : une demande à Admin, la
     /// réponse revient avec le partage tel qu'il est (`share_reply`).
-    fn share_answer(&mut self, i: usize, accept: bool) -> Vec<Action> {
+    pub fn share_answer(&mut self, i: usize, accept: bool) -> Vec<Action> {
         let Some((id, guest)) = self.session().and_then(|s| s.share.as_ref().and_then(|v| v.guests.get(i)).filter(|g| g.pending).map(|g| (s.id, g.id.clone()))) else { return Vec::new() };
         // Les quatre places sont prises : « Accepter » est inactif, seul « Refuser » répond à la demande.
         if accept && self.session().and_then(|s| s.share.as_ref()).is_some_and(ShareView::full) {
@@ -5721,7 +5781,7 @@ impl App {
     /// Un choix de « Qualité de l'image » en session (menu de la barre, ou panneau à la manette) : retenu pour la
     /// fois suivante, et demandé à la Station (l'image de l'invité seulement est relancée, jamais celle de l'hôte).
     /// Le menu ou le panneau se ferme ; choisir la qualité déjà en place ne demande rien.
-    fn quality_pick(&mut self, q: ShareQuality) -> Vec<Action> {
+    pub fn quality_pick(&mut self, q: ShareQuality) -> Vec<Action> {
         let Some(s) = self.session_mut() else { return Vec::new() };
         let id = s.id;
         let Some(g) = s.guest.as_mut() else { return Vec::new() };
@@ -5842,6 +5902,7 @@ impl App {
                 self.focus = Target::AccountTop;
                 return;
             }
+            Some(Confirm::Computer { .. }) => Setting::Info,
             Some(Confirm::SignOut { account, .. }) => Setting::AccountSignOut(self.store.accounts.iter().position(|a| a.key() == account).unwrap_or(0) as u8),
             Some(Confirm::Force { kind: StationKind::Update, .. }) if self.station_origin == crate::station_offer::Origin::Banner => {
                 self.focus = Target::Connect;
@@ -5867,9 +5928,14 @@ impl App {
             }
             Some(Confirm::RemovePsAccount { account, .. }) => self.ps_remove_account(&account),
             Some(Confirm::SignOut { account, .. }) => self.account_sign_out(&account),
+            Some(Confirm::Computer { host, path, mut body, .. }) => {
+                body["confirm"] = true.into();
+                vec![Action::Computer { host, ask: crate::computer::Ask::Call { method: "PUT", path, body: Some(body) } }]
+            }
             Some(Confirm::Remove { host, name }) => {
                 self.store.remove(&host);
                 self.live.remove(&host);
+                self.desks.remove(&host);
                 self.lend_live.remove(&host);
                 self.lend_passwords.remove(&host);
                 self.lend_refused.remove(&host);
@@ -6476,7 +6542,7 @@ impl App {
         let fp = match self.trusted(&target.address, target.port, f.login.trim(), fp) {
             Ok(fp) => fp,
             Err(why) => {
-                self.friend_failed(why);
+                (self.friend.busy, self.friend.message) = (false, Some(why));
                 return Vec::new();
             }
         };
@@ -6498,8 +6564,7 @@ impl App {
 
     /// L'empreinte que présente la Station (`None` : elle ne répond pas) : à comparer à l'œil. Rien n'est encore parti.
     pub fn friend_probed(&mut self, address: String, port: u16, fingerprint: Option<String>) {
-        let asked = self.screen == Screen::Add && self.add.step == AddStep::Friend && self.friend.busy;
-        if !asked || !self.friend.to.as_ref().is_some_and(|t| t.address == address && t.port == port) { return }
+        if !self.friend_waited() || !self.friend.to.as_ref().is_some_and(|t| t.address == address && t.port == port) { return }
         let Some(fingerprint) = fingerprint else { return self.friend_failed(nothing_answers()) };
         self.friend.busy = false;
         self.add.step = AddStep::FriendVerify { address, port, fingerprint };
@@ -6507,9 +6572,22 @@ impl App {
         self.go(Screen::Add);
     }
 
+    /// La réponse sur un compte d'ami est encore attendue : sa page n'a pas été quittée.
+    fn friend_waited(&self) -> bool {
+        self.screen == Screen::Add && self.add.step == AddStep::Friend && self.friend.busy
+    }
+
+    /// La réponse d'une adresse est encore attendue : la page n'a pas été quittée, ni l'adresse changée.
+    pub fn probe_waited(&self, address: &str, port: u16) -> bool {
+        let typed = self.add.address.trim();
+        self.screen == Screen::Add && self.add.step == AddStep::Address && self.add.busy && parse_address(typed, None).map_or(typed == address, |(a, p)| a == address && p == port)
+    }
+
     /// La Station a reconnu le compte d'ami : l'ordinateur est gardé (son mot de passe s'il est retenu, sinon le temps
     /// du lancement) et choisi sur l'accueil ; un mot de passe redemandé lance « Emprunter » aussitôt.
     pub fn friend_added(&mut self, b: crate::model::Borrowed, live: LendLive, password: String) -> Vec<Action> {
+        // Quitté entre-temps : rien ne s'ajoute, rien ne s'emprunte.
+        if !self.friend_waited() { return Vec::new() }
         self.friend.busy = false;
         let editing = self.friend.editing.is_some();
         let name = b.title();
@@ -6532,6 +6610,7 @@ impl App {
 
     /// La Station a refusé le compte d'ami (ou ne répond pas) : le texte, sous les champs.
     pub fn friend_failed(&mut self, message: String) {
+        if !self.friend_waited() { return }
         self.friend.busy = false;
         self.friend.message = Some(message);
     }
@@ -6617,10 +6696,18 @@ impl App {
 
     /// La session de l'hôte `id` finit sans erreur : ce qu'il faut demander à la Station avant d'en dire la raison.
     pub fn lend_after(&self, id: SessionId) -> Option<Action> {
-        let s = self.session_by(id).filter(|s| !s.visitor())?;
+        let s = self.session_by(id).filter(|s| !s.visitor() && s.idle_end.is_none())?;
         if self.lend_avail(s).is_some_and(|a| a != LendAvail::Available) { return None }
         let expected = s.lend_accepted || s.lend.as_ref().is_some_and(|v| v.state != LendHostState::Free || v.code.is_some() || v.notice.is_some() || !v.requests.is_empty());
         Some(Action::LendAfter { host: s.host.clone(), expected })
+    }
+
+    /// La session `id` finit sans erreur, sans qu'on l'ait quittée ici : finie d'ailleurs. Rien à dire à qui n'a pas vu
+    /// l'image, ni à un invité ou à un ami, dont la fin a sa propre phrase.
+    pub fn ended_elsewhere(&mut self, id: SessionId) -> Option<String> {
+        let s = self.session_by_mut(id).filter(|s| !s.quit && s.opened_at.is_some() && !s.visitor() && s.idle_end.is_none())?;
+        s.elsewhere = true;
+        Some(kybernow_ui::textes::tx("session.openElsewhere.anotherDeviceTookOverOr").into())
     }
 
     /// La vue du prêt, relue. `asked` : combien de demandes étaient parties avant elle.
@@ -6628,7 +6715,13 @@ impl App {
         if self.lend_home_busy || asked != self.lend_asked { return }
         let Some(live) = self.live.get_mut(host) else { return };
         v.keep_relay_since(live.lend_view.as_ref());
+        let lent = v.state != LendHostState::Free;
         live.lend_view = Some(v);
+        // Ni un autre appareil, ni Admin : l'ordinateur est prêté, et l'accueil le dit.
+        if lent && let Some(id) = self.sessions.iter().find(|s| s.elsewhere && s.host == host).map(|s| s.id) {
+            self.close_session(id);
+            if self.sessions.is_empty() { self.go(Screen::Home) }
+        }
     }
 
     /// Celle du sondage d'Admin. Une vue manquée ne dit rien : celle d'avant reste.
@@ -7233,7 +7326,7 @@ impl App {
     /// Mac : elle se suffit, l'écran virtuel a sa propre ligne).
     fn displays_row(&self, h: &Host) -> Row {
         let plan = &self.screens_plan;
-        let hint = if h.settings.resolution != 0 {
+        let hint = if self.one_size(h) {
             tr("Avec une définition sur mesure, la session prend un seul écran.", "With a custom resolution, the session takes a single display.")
         } else if plan.enabled {
             tr(
@@ -7381,7 +7474,7 @@ impl App {
     }
 
     /// Choisit la valeur `i` d'un réglage (`usize::MAX` : basculer, ou l'action).
-    fn choose(&mut self, s: Setting, i: usize) -> Vec<Action> {
+    pub(crate) fn choose(&mut self, s: Setting, i: usize) -> Vec<Action> {
         if let Some(acts) = self.ps_choose(s, i) {
             return acts;
         }
@@ -7558,7 +7651,7 @@ impl App {
         let st = &mut h.settings;
         let pick = |opts: &[&str], i: usize| opts[i.min(opts.len() - 1)].to_string();
         match s {
-            Setting::Resolution => st.resolution = [0u32, 2160, 1440, 1080, 800, 720][i.min(5)],
+            Setting::Resolution => st.set_size(0, [0u32, 2160, 1440, 1080, 800, 720][i.min(5)]),
             // Inactif (définition sur mesure, sans écran virtuel) : rien à changer.
             // Ne rend pas le profil « Personnalisé » : `custom()` ne le regarde pas.
             Setting::Displays if enabled => st.displays = pick(&["auto", "this", "all"], i),
@@ -7628,6 +7721,12 @@ impl App {
         self.mode_for(h, self.machine.display, self.machine.refresh)
     }
 
+    /// « Comme la fenêtre » : le mode pour une image de cette taille, en pixels, à la fréquence de l'écran.
+    pub fn window_mode(&self, h: &Host, image: (u32, u32)) -> (u32, u32, u32) {
+        let even = (image.0.max(640) / 2 * 2, image.1.max(480) / 2 * 2);
+        (even.0, even.1, self.mode_for(h, even, self.machine.refresh).2)
+    }
+
     /// Le mode pour une surface de `display` pixels rafraîchie à `refresh` Hz : l'écran de
     /// l'appareil (`session_mode`), ou la fenêtre d'une session de plus (plusieurs ordinateurs :
     /// l'écran de l'ordinateur prend la taille de sa fenêtre, `screens::extra_session_window`).
@@ -7636,7 +7735,7 @@ impl App {
         let (pw, ph) = display;
         let (pw, ph) = (pw.max(640), ph.max(480));
         let height = if h.settings.resolution == 0 { ph } else { h.settings.resolution };
-        let width = ((height as u64 * pw as u64 / ph as u64) as u32) & !1;
+        let width = if h.settings.resolution != 0 && h.settings.resolution_width != 0 { h.settings.resolution_width } else { ((height as u64 * pw as u64 / ph as u64) as u32) & !1 };
         let mut fps = if h.settings.fps == 0 { refresh.max(30) } else { h.settings.fps };
         if h.settings.battery_light && self.machine.on_battery() {
             fps = fps.min(60);
@@ -8173,6 +8272,7 @@ pub(crate) mod tests {
             relay: None,
             settings: Default::default(),
             last: None,
+            tint: String::new(),
         }
     }
 
@@ -9162,6 +9262,7 @@ pub(crate) mod tests {
     /// cet ordinateur), ni pour le seuil de « Garder le son » (deux sessions en cours).
     #[test]
     fn un_essai_ne_cherche_rien_sur_le_reseau() {
+        use kybernow_ui::pairing::hides_network;
         assert!(hides_network(Some("1")) && hides_network(Some("oui")));
         assert!(!hides_network(None) && !hides_network(Some("0")) && !hides_network(Some("")));
     }

@@ -35,10 +35,10 @@ Pushed more than 80% from the centre, a stick is being held, never “worn out�
 
 **Offering.** On the page only, if the stick stays still for a second and a half more than 8% from the centre. Below that, the page says “It comes back to the centre”: measuring is still possible.
 
-**Where it applies.** Once, at the entrance of the core: the computer's games, consoles, the controller as a mouse and the app's menus read the same corrected value. The dial reads the raw value.
+**Where it applies.** Once, at the entrance of the core, for the computer's games and consoles. The controller as a mouse and the menus an app computes itself must ask the core for the same corrected value. The dial reads the raw value.
 
 **Never twice.**
-- Android adds the zone the controller declares (`flat`), axis by axis. With a zone of ours on that stick, it is ignored; without one, nothing changes.
+- Android adds the zone the controller declares (`flat`), axis by axis. With a zone of ours on that stick, it is ignored; without one, nothing changes in a game. **With the page open, the app always gives the raw value, zone set or not**: otherwise an 8% drift under a 10% `flat` would measure as zero, then come back in a game once `flat` is set aside.
 - The controller drawn on the phone's screen already has its own: it is neither measured nor corrected.
 - A session moves from one device to another without the zone: it belongs to the controller, on this device.
 
@@ -101,7 +101,7 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 1. At launch: `pad_zone::global().load(stored text)`.
 2. Each time a controller is plugged in, before its first axis: `identify(id, PadIdentity::new(make, model, number))`; when unplugged, `forget(id)`. Mac and Windows: already done by the core's reader.
 3. Give the core the controller's **raw** value, with no other zone on a stick that has ours.
-4. The app's menus: `stick(id, …)` gives the corrected value.
+4. The app's menus and the controller as a mouse: `stick(id, …)` gives the corrected value. To be checked in every app that computes the mouse itself: Android (`PadMouse`), Linux and LG (`mouse_input`, which reads the controller's value today).
 5. The page: `Watch` (offer, grow), `Measure` (the two seconds), then `Gamepads::set_zones`, and store `json()`.
 
 ## Tests

@@ -93,7 +93,7 @@ fn computer_from_core(c: &AccountComputer) -> Option<KnComputer> {
     serde_json::to_value(c).ok().and_then(|v| serde_json::from_value(v).ok())
 }
 
-fn lang() -> kybernow_core::i18n::Lang {
+pub fn lang() -> kybernow_core::i18n::Lang {
     kybernow_core::i18n::current()
 }
 
