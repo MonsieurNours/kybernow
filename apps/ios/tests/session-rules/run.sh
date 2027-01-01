@@ -42,7 +42,7 @@ tient KyberNowIOS/Cristal/SettingsDesk.swift "d.inSession = app.session?.host.id
 tient KyberNowIOS/SessionController.swift "let expected = LendRules.expected(lend.view, accepted: lendAccepted)" "un prêt qui commence est annoncé comme une prise de main"
 if grep -rn "lend\.answer(" "$APP/KyberNowIOS" --include='*.swift' | grep -v "if await lend.answer(q, accept: yes) != nil { lendAccepted = false }"; then echo "ÉCHEC : une réponse à un prêt ne passe plus par answerLoan"; exit 1; fi
 # La bienvenue au premier lancement, et la demi-seconde des pages qui arrivent.
-for f in KyberNowIOS/Cristal/HomeBoard.swift ../macos/KyberNow/HomeView.swift; do tient $f "enabled: s.answersBorrow(c)" "« Emprunter » reste grisé dans le menu d'un ordinateur jamais comparé"; done
+for f in KyberNowIOS/Cristal/HomeBoard.swift ../macos/KyberNow/HomeView.swift; do tient $f "s.answersBorrow(c, changed: " "« Emprunter » reste grisé dans le menu d'un ordinateur jamais comparé"; done
 tient KyberNowIOS/Cristal/Modele.swift "welcome.showIfNeeded()" "la bienvenue ne s'affiche plus au premier lancement"
 tient KyberNowIOS/Cristal/Stage.swift ".environment(\\.listGate, gate)" "la demi-seconde des listes ne protège plus rien"
 tient KyberNowIOS/Cristal/Pages.swift "wide: phone) { gate.run(action.run) }" "les boutons d'une page qui arrive répondent tout de suite"
