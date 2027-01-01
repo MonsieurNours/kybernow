@@ -278,7 +278,7 @@ impl Pads {
     }
 
     /// La manette pilote l'app (menus, écrans) : une touche de navigation.
-    pub fn nav(&mut self, slot: usize, is_button: bool, which: u8, down: bool, value: i16) -> Option<Nav> {
+    pub fn nav(&mut self, slot: usize, is_button: bool, which: u8, down: bool) -> Option<Nav> {
         if is_button {
             if !down {
                 return None;

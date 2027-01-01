@@ -1073,6 +1073,10 @@ mod tests {
         t.key(Key::Right);
         let r = t.win.rect(t.win.find("[data-id=cercle]")).unwrap();
         let (x, y) = (r[0] + r[2] * 0.9, r[1] + r[3] / 2.0);
+        // Peint, pour que le pointeur sache ce qu'il y a dessous.
+        t.ui.frame(&mut t.win, t.now);
+        t.win.point(Some((x, y)));
+        assert_eq!(t.win.hovered(), t.win.find("[data-id=cercle]"));
         for e in [Event::Move(x, y), Event::Down(x, y), Event::Up(x, y)] { t.ui.event(e, &mut t.win, t.now) }
         assert!(asks(&mut t).is_empty());
         t.key(Key::Down);
@@ -1085,8 +1089,13 @@ mod tests {
         t.key(Key::Left);
         t.key(Key::Left);
         assert_eq!(asks(&mut t), [StickAsk::Zone(0, 19), StickAsk::Zone(0, 18), StickAsk::Zone(0, 17)]);
+        // Peint, pour que le pointeur sache ce qu'il y a dessous.
+        t.ui.frame(&mut t.win, t.now);
+        t.win.point(Some((x, y)));
+        assert_eq!(t.win.hovered(), t.win.find("[data-id=cercle]"));
         for e in [Event::Move(x, y), Event::Down(x, y), Event::Up(x, y)] { t.ui.event(e, &mut t.win, t.now) }
-        assert!(matches!(asks(&mut t)[..], [StickAsk::Zone(0, 35..=37)]));
+        let l = asks(&mut t);
+        assert!(matches!(l[..], [StickAsk::Zone(0, 35..=37)]), "{l:?}");
         t.key(Key::Down);
         assert_eq!(t.at(), "finiz");
         t.choose("[data-id=avantz]");

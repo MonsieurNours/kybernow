@@ -645,11 +645,11 @@ pub fn run(args: &[String]) {
         }
         // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
         {
-            let front = sticks.in_front(pads.in_front());
-            if !front { pads.forget_positions() }
+            let ahead = sticks.in_front(pads.in_front());
+            if !ahead { pads.forget_positions() }
             let ui = Some(&mut front.crystal.ui).filter(|u| u.on_pads());
             pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
-            if let Some(zones) = sticks.turn(ui, front, |s| pads.position(s)) {
+            if let Some(zones) = sticks.turn(ui, ahead, |s| pads.position(s)) {
                 app.store.app.stick_zones = zones;
                 app.store.save();
             }
@@ -1127,7 +1127,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             if front.on && is_button && !down && which == 0 {
                 actions.extend(front.released(app));
             }
-            if let Some(n) = pads.nav(slot, is_button, which, down, value) {
+            if let Some(n) = pads.nav(slot, is_button, which, down) {
                 actions.extend(nav(app, front, n));
                 *dirty = true;
             }
