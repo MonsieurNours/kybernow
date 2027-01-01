@@ -91,6 +91,8 @@ struct LeaveFacts {
     /// Rester, ou, pour un ami, rendre l'ordinateur.
     let first: (title: String, icon: KN.Icon?)
     let leave: String
+    /// Le premier bouton agit, lui aussi.
+    var acts = false
 }
 
 struct LeavePanel: View {
@@ -106,6 +108,8 @@ struct LeavePanel: View {
                     PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }.environment(\.knFocusHere, true)
                     PanelButton(title: facts.leave, kind: .primary) { act(true) }
                 }
+                // À la manette, on arrive sur la croix : ces deux boutons agissent tout de suite.
+                .environment(\.knDeckAside, facts.acts)
             }
         }
     }
@@ -229,6 +233,8 @@ struct SessionDeskView: View {
         case .share:
             TimelineView(.periodic(from: .now, by: session.stillOnVideo ? 86400 : session.recordingShown?.active == true ? 1 : 20)) { _ in
                 SharingPanel(facts: session.sharingFacts, maxHeight: high, close: close) { session.change($0) }
+                    .onAppear { session.sharingGate.show([]) }
+                    .onChange(of: session.askingNow, initial: true) { _, ids in session.sharingGate.show(ids) }
             }
         case .end:
             if let f = session.leaveFacts { LeavePanel(facts: f, close: close) { session.answerLeave($0) } }
@@ -315,7 +321,7 @@ extension SessionController {
     var leaveFacts: LeaveFacts? {
         if isBorrower {
             return LeaveFacts(title: t("leave.giveTheComputerBackTo", ["n": lendHost]), lines: [t("leave.disconnectingClosesTheSessionYou") + " " + t("leave.givingItBackEndsThe")],
-                              first: (t("leave.giveBackTheComputer"), .lend), leave: t("common.disconnect"))
+                              first: (t("leave.giveBackTheComputer"), .lend), leave: t("common.disconnect"), acts: true)
         }
         guard !isGuest else { return nil }
         var lines: [String] = []
@@ -326,7 +332,7 @@ extension SessionController {
     }
 
     func answerLeave(_ leave: Bool) {
-        if leave { end() } else if isBorrower { closePanel(); giveBackNow() } else { closePanel() }
+        if leave { leaveConfirmed() } else if isBorrower { closePanel(); giveBackNow() } else { closePanel() }
     }
 }
 #endif

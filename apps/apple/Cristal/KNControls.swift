@@ -140,6 +140,19 @@ struct KNPressable<Label: View>: View {
 private struct KNOutlineKey: EnvironmentKey { static let defaultValue: Color? = nil }
 extension EnvironmentValues { var knOutline: Color? { get { self[KNOutlineKey.self] } set { self[KNOutlineKey.self] = newValue } } }
 
+/// Une page qui vient de paraître : un appui déjà parti n'y fait rien (docs/link-ui.md). Elle reçoit
+/// l'action et décide ; vide, le bouton agit tout de suite.
+private struct KNGateKey: EnvironmentKey {
+    static let defaultValue: ((_ action: () -> Void) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var knGate: ((_ action: () -> Void) -> Void)? {
+        get { self[KNGateKey.self] }
+        set { self[KNGateKey.self] = newValue }
+    }
+}
+
 struct KNButton: View {
     enum Kind { case primary, outline, bare }
     enum Size { case regular, small, large }
@@ -188,9 +201,10 @@ struct KNButton: View {
     private var text: CGFloat { fontSize ?? (size == .large ? 17 : size == .small ? 14.5 : 15) }
     private var side: CGFloat { padding ?? (size == .large ? KN.Size.buttonLargePadding : kind == .bare ? (size == .small ? KN.Size.buttonSmallPadding : KN.Size.buttonBarePadding) : size == .small ? KN.Size.buttonSmallPadding : KN.Size.buttonPadding) }
     private var tall: CGFloat { height ?? (size == .large ? KN.Size.buttonLargeHeight : KN.Size.buttonHeight) }
+    @Environment(\.knGate) private var gate
 
     var body: some View {
-        KNPressable(action: action) { s in
+        KNPressable(action: { if let gate { gate(action) } else { action() } }) { s in
             HStack(spacing: text * 0.55 * u) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: text) * iconScale * u, color: ink(s)) }
                 KNText(title, .custom(text, weight: kind == .bare ? 550 : 600), color: ink(s), maxLines: 1)
