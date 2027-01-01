@@ -109,8 +109,7 @@ struct KNTextLayout {
 
     init(_ asked: NSAttributedString, style: KNStyle, width available: CGFloat?, wrap: Wrap, maxLines: Int?) {
         // Un mot plus large que la place : tout le texte rapetisse, plutôt que de le couper.
-        let k = wrap == .none ? 1 : available.map { Self.fit(asked, $0) } ?? 1
-        let string = k < 1 ? Self.scaled(asked, k) : asked
+        let (string, k) = wrap == .none ? (asked, 1) : available.map { Self.fit(asked, $0) } ?? (asked, 1)
         lineHeight = style.line * k
         // Comme Chrome : montée et descente arrondies au point, demi-interligne arrondi vers le bas.
         let f = style.font()
@@ -181,15 +180,38 @@ struct KNTextLayout {
         return nil
     }
 
-    /// De combien rapetisser pour qu'aucun mot ne soit coupé ; jamais sous la moitié.
-    private static func fit(_ s: NSAttributedString, _ width: CGFloat) -> CGFloat {
-        guard width > 1, CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(s), nil, nil, nil)) > width + 0.5 else { return 1 }
-        var k: CGFloat = 1, now = s
-        while k > 0.5, let word = broken(now, breaks(now, width: width)) {
-            k = max(0.5, k * min(0.97, 0.98 * width / line(now, word).width))
-            now = scaled(s, k)
+    /// Jusqu'où un texte rapetisse : de loin, à la télé, il reste lisible.
+    #if os(iOS)
+    private static let smallest: CGFloat = 0.5
+    #else
+    private static let smallest: CGFloat = 0.75
+    #endif
+
+    /// Le texte, rapetissé s'il le faut pour qu'aucun mot ne soit coupé, et de combien.
+    /// Une adresse se coupe d'abord après un point, une barre ou deux-points.
+    private static func fit(_ asked: NSAttributedString, _ width: CGFloat) -> (NSAttributedString, CGFloat) {
+        guard width > 1, CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(asked), nil, nil, nil)) > width + 0.5 else { return (asked, 1) }
+        var k: CGFloat = 1, whole = asked, now = asked
+        while k > smallest, let word = broken(now, breaks(now, width: width)) {
+            if let soft = softened(whole, word) { (whole, now) = (soft, scaled(soft, k)); continue }
+            // Juste à la largeur : remis en lignes pour le dessin, il garde la même taille.
+            k = max(smallest, k * min(0.995, width / line(now, word).width))
+            now = scaled(whole, k)
         }
-        return k
+        return (now, k)
+    }
+
+    /// Des coupures permises dans une adresse ; nil : ce n'en est pas une, ou elle les a déjà.
+    private static func softened(_ s: NSAttributedString, _ word: NSRange) -> NSAttributedString? {
+        let text = s.string as NSString, out = NSMutableAttributedString(attributedString: s)
+        var found = false
+        for i in stride(from: word.location + word.length - 2, through: word.location + 1, by: -1) {
+            func plain(_ i: Int) -> Bool { Unicode.Scalar(text.character(at: i)).map { CharacterSet.alphanumerics.contains($0) } ?? false }
+            guard let c = Unicode.Scalar(text.character(at: i)), ".:/".unicodeScalars.contains(c), plain(i - 1), plain(i + 1) else { continue }
+            out.insert(NSAttributedString(string: "\u{200B}", attributes: s.attributes(at: i, effectiveRange: nil)), at: i + 1)
+            found = true
+        }
+        return found ? out : nil
     }
 
     private static func scaled(_ s: NSAttributedString, _ k: CGFloat) -> NSAttributedString {
@@ -482,6 +504,12 @@ private struct KNTextSizing: Layout {
 
     /// La ligne de base, pour les alignements `firstTextBaseline`.
     func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGFloat? {
+        guard guide == .firstTextBaseline || guide == .lastTextBaseline else { return nil }
+        // Rapetissé, sa ligne de base l'est aussi.
+        if wrap != .none {
+            let l = KNTextLayout(string, style: style, width: bounds.width + 0.5, wrap: wrap, maxLines: maxLines)
+            return bounds.minY + l.baseline + (guide == .lastTextBaseline ? CGFloat(l.lines.count - 1) * l.lineHeight : 0)
+        }
         let f = style.font()
         let up = CTFontGetAscent(f).rounded(), down = CTFontGetDescent(f).rounded()
         let first = bounds.minY + ((style.line - up - down) / 2).rounded(.down) + up

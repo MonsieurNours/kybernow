@@ -80,7 +80,7 @@ struct TouchJourney: View {
                 }
             }, actions: [go(t("address.continue"), enabled: !model.address.isEmpty && !model.busy) { model.openAddress() }])
         case .check:
-            sheet(p, t("checkComputer.isThisReally", ["n": model.name]), t("checkComputer.lookAtAdminOnThe"), room: phone ? .small : .full, body: { TouchCompare(seen: model.seen, phone: phone) },
+            sheet(p, t("checkComputer.isThisReally", ["n": model.name]), t("checkComputer.lookAtAdminOnThe"), room: phone ? .small : .full, body: { TouchCompare(seen: model.seen, phone: phone, lying: layout.form == .lying) },
                   actions: [go(t("checkComputer.theyMatch"), enabled: model.seen != nil) { model.same() }, go(t("checkComputer.theyreDifferent"), primary: false) { model.different() }],
                   foot: { JourneyFoot(text: t("checkComputer.adminCallsThemTheFingerprint"), layout: layout) })
         case .wrong:
@@ -180,26 +180,37 @@ struct JourneyFoot: View {
 private struct TouchCompare: View {
     let seen: String?
     let phone: Bool
+    let lying: Bool
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        let sides = phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: 18 * u)) : AnyLayout(HStackLayout(alignment: .top, spacing: 28 * u))
-        sides {
-            VStack(alignment: .leading, spacing: 10 * u) {
-                KNText(t("checkComputer.onThisDevice"), .body(15), color: kn.muted)
-                FingerprintGroups(fingerprint: seen, size: phone ? 20 : 26)
-                KNText(PairText.compare, .body(15), color: kn.muted).padding(.bottom, -14 * u)
+        if lying {
+            // Pas la place des deux : l'aperçu d'Admin s'en va.
+            mine(0)
+        } else if phone {
+            VStack(alignment: .leading, spacing: 18 * u) {
+                mine(-14)
+                // En très grand texte, l'un sous l'autre.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: 14 * u) { admin }
+                    VStack(alignment: .leading, spacing: 10 * u) { admin }
+                }
+                .accessibilityHidden(true)
             }
-            Group {
-                if phone {
-                    // En très grand texte, l'un sous l'autre.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(alignment: .center, spacing: 14 * u) { admin }
-                        VStack(alignment: .leading, spacing: 10 * u) { admin }
-                    }
-                } else { VStack(alignment: .leading, spacing: 10 * u) { admin } }
+        } else {
+            HStack(alignment: .top, spacing: 28 * u) {
+                mine(-14).fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 10 * u) { admin }.accessibilityHidden(true)
             }
-            .accessibilityHidden(true)
+        }
+    }
+
+    /// `under` : ce que sa dernière ligne prend à la suite.
+    private func mine(_ under: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10 * u) {
+            KNText(t("checkComputer.onThisDevice"), .body(15), color: kn.muted)
+            FingerprintGroups(fingerprint: seen, size: phone ? 20 : 24)
+            KNText(PairText.compare, .body(15), color: kn.muted).padding(.bottom, under * u)
         }
     }
 
@@ -210,10 +221,10 @@ private struct TouchCompare: View {
             kn.line.frame(height: 1).padding(.horizontal, -10 * u).padding(.top, 15 * u)
             HStack(spacing: 7 * u) { ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 2.5 * u).fill(i == 1 ? kn.accent : kn.lineStrong).frame(width: 34 * u, height: 5 * u) } }
             // Jamais l'empreinte reçue : les deux côtés seraient toujours identiques.
-            FingerprintGroups(fingerprint: nil, size: 13, mini: true)
+            FingerprintGroups(fingerprint: nil, size: 13, mini: true).fixedSize(horizontal: !phone, vertical: false)
         }
         .padding(.horizontal, 10 * u).padding(.bottom, 10 * u)
-        .frame(maxWidth: phone ? .infinity : 226 * u, alignment: .leading)
+        .frame(width: phone ? nil : 226 * u, alignment: .leading).frame(maxWidth: phone ? .infinity : nil, alignment: .leading)
         .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(kn.band).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
     }
 }

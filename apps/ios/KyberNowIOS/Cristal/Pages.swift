@@ -29,6 +29,8 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     @ViewBuilder let foot: () -> Foot
     @State private var needed: CGFloat = 0
     @State private var buttons: CGFloat = 0
+    /// Le bloc a rapetissé. Le texte, plus large, tiendrait peut-être de nouveau : on ne revient pas, la page hésiterait.
+    @State private var shrunk = false
     @State private var id = UUID()
     /// Le haut du clavier de l'écran, s'il est sorti.
     @State private var keyboard: CGFloat = .infinity
@@ -45,7 +47,8 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? max(0, min(20 * u, max(layout.insets.bottom, 16 * u) + low * u - (low > 0 ? 28 : 8) * u)) : 0 }
     /// En très grand texte, une page longue prend aussi la place du bloc.
     private var away: Bool { room == .alone || layout.isPhone && layout.large && needed > layout.journey(small: true).height }
-    private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + spare + 1 }
+    private var small: Bool { room == .small || room == .full && (shrunk || tooLong) }
+    private var tooLong: Bool { needed > frame(small: false).height + spare + 1 }
 
     var body: some View {
         let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: needed <= full.height + spare ? max(full.height, needed) : full.height))
@@ -87,6 +90,8 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: PlaceKey(layout: layout, small: small, away: away), initial: true) { _, k in stage.pagePlace(k.away ? k.layout.away : k.layout.block(k.small ? .small : .journey), owner: id) }
         .onDisappear { stage.pagePlace(nil, owner: id) }
+        .onChange(of: layout) { shrunk = false }
+        .onChange(of: tooLong) { _, on in if on, keyboard == .infinity { shrunk = true } }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
             withAnimation(.easeOut(duration: 0.25)) { keyboard = f.minY >= layout.size.height || f.height < 80 ? .infinity : f.minY }
