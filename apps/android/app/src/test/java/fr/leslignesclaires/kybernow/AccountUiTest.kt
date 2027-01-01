@@ -67,6 +67,7 @@ class AccountUiTest {
         show(FormFactor.PHONE) { HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders), actions { signIn++ }) }
         rule.onNodeWithText("Ajouter un ordinateur").assertExists()
         rule.onNodeWithText("Rejoindre avec un code").assertExists()
+        afterHold()
         rule.onNodeWithText("Connecter un compte").performClick()
         assertEquals(1, signIn)
     }
@@ -144,6 +145,8 @@ class AccountUiTest {
                 HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders), actions { signIn++ })
             }
         }
+        rule.waitForIdle()
+        afterHold()
         rule.onNodeWithText("Se connecter à relais.exemple.org:9443").performClick()
         assertEquals(1, signIn)
     }

@@ -402,7 +402,23 @@ pub struct Drawn {
     pub initials: String,
     /// Une teinte parmi huit (0 à 7), toujours la même pour ce nom.
     pub tint: u8,
+    /// Son dégradé, du haut à gauche au bas à droite ([`TINTS`]).
+    pub from: &'static str,
+    pub to: &'static str,
 }
+
+/// Les huit teintes de docs/link-ui.md, « Jeux et apps à l'accueil » : le
+/// blanc y tient toujours 4,5 pour 1.
+pub const TINTS: [(&str, &str); 8] = [
+    ("#4A3FA8", "#231C5E"),
+    ("#1F6F8B", "#0D3242"),
+    ("#1E7A5A", "#0C3527"),
+    ("#8A5A1B", "#3D260A"),
+    ("#9A3B4F", "#451824"),
+    ("#7A3C94", "#351842"),
+    ("#3E5C8F", "#1A2842"),
+    ("#5F6B2A", "#292F10"),
+];
 
 pub fn drawn(name: &str) -> Drawn {
     let words: Vec<&str> = name.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
@@ -416,7 +432,9 @@ pub fn drawn(name: &str) -> Drawn {
         [a, .., z] => format!("{}{}", first(a), first(z)),
     };
     let initials = if initials.is_empty() { name.trim().chars().take(1).collect() } else { initials };
-    Drawn { initials, tint: Sha256::digest(plain(name).as_bytes())[0] % 8 }
+    let tint = Sha256::digest(plain(name).as_bytes())[0] % 8;
+    let (from, to) = TINTS[usize::from(tint)];
+    Drawn { initials, tint, from, to }
 }
 
 // --- La Station ----------------------------------------------------------------

@@ -2,6 +2,7 @@
 
 package fr.leslignesclaires.kybernow.ui.gamepads
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -94,7 +96,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** État en direct d'une manette pour l'écran de test (nourri par l'activité). */
-data class PadLive(val deviceId: Int, val buttons: Set<Int>, val axes: PadAxes)
+data class PadLive(val deviceId: Int, val buttons: Set<Int>, val axes: PadAxes, /** Ses sticks ont déjà donné leur position ; sinon [axes] ne dit rien d'eux. */ val heard: Boolean = false)
 
 object PadMonitor {
     @Volatile var active = false
@@ -103,7 +105,18 @@ object PadMonitor {
     /** Un stick se mesure ou se règle : le pousser ne fait plus passer d'un bouton à l'autre. */
     @Volatile var sticks = false
     private val _live = MutableStateFlow<PadLive?>(null)
+    /** La dernière manette qui a parlé. */
     val live = _live.asStateFlow()
+    private val _all = MutableStateFlow<Map<Int, PadLive>>(emptyMap())
+    /** Chacune, par appareil d'Android : une autre qui bouge n'efface pas la position de celle qu'on regarde. */
+    val all = _all.asStateFlow()
+
+    private fun of(deviceId: Int) = _all.value[deviceId] ?: PadLive(deviceId, emptySet(), PadAxes.REST)
+    private fun put(p: PadLive) { _all.value += p.deviceId to p; _live.value = p }
+
+    /** La page s'ouvre : ce qu'elle savait d'une visite d'avant ne vaut plus. */
+    fun start() { _all.value = emptyMap(); active = true }
+    fun stop() { active = false }
 
     fun key(e: KeyEvent) {
         // Une flèche qu'Android tire du stick, un Retour qu'il tire de B : la page montrerait une touche que personne ne tient.
@@ -112,19 +125,20 @@ object PadMonitor {
 
     internal fun press(deviceId: Int, keyCode: Int, down: Boolean) {
         val b = Gamepads.button(keyCode).takeIf { it >= 0 } ?: Gamepads.digitalTrigger(keyCode).let { if (it >= 0) 100 + it else return }
-        val cur = _live.value?.takeIf { it.deviceId == deviceId } ?: PadLive(deviceId, emptySet(), PadAxes.REST)
-        _live.value = cur.copy(buttons = if (down) cur.buttons + b else cur.buttons - b)
+        val cur = of(deviceId)
+        put(cur.copy(buttons = if (down) cur.buttons + b else cur.buttons - b))
     }
 
     /** Une flèche tirée du stick que l'on règle : à ne pas donner à la page. Celle d'une croix en chapeau, si. */
-    fun swallows(e: KeyEvent) = sticks && e.action == KeyEvent.ACTION_DOWN && Gamepads.madeUp(e) && Gamepads.isDpad(e.keyCode) && _live.value?.takeIf { it.deviceId == e.deviceId }?.axes.let { it == null || it.hatX == 0 && it.hatY == 0 }
+    fun swallows(e: KeyEvent) = sticks && e.action == KeyEvent.ACTION_DOWN && Gamepads.madeUp(e) && Gamepads.isDpad(e.keyCode) && of(e.deviceId).axes.let { it.hatX == 0 && it.hatY == 0 }
 
     fun motion(e: MotionEvent) {
         if (!active) return
-        val cur = _live.value?.takeIf { it.deviceId == e.deviceId } ?: PadLive(e.deviceId, emptySet(), PadAxes.REST)
         // La vraie position, zone posée ou non : sinon la dérive se cacherait sous la zone que la manette déclare.
-        _live.value = cur.copy(axes = PadAxes.read(e, StickZones.LEFT or StickZones.RIGHT))
+        moved(e.deviceId, PadAxes.read(e, StickZones.LEFT or StickZones.RIGHT))
     }
+
+    internal fun moved(deviceId: Int, axes: PadAxes) = put(of(deviceId).copy(axes = axes, heard = true))
 }
 
 /** « Manettes » : chaque manette est un joueur ; la choisir, l'essayer, la faire vibrer. */
@@ -133,7 +147,8 @@ fun GamepadsScreen(onBack: () -> Unit) {
     val app = KyberNowApp.instance
     val pads by app.gamepads.pads.collectAsState()
     // Les vraies manettes : la manette à l'écran n'existe qu'en session. L'état des touches n'est lu qu'au dessin.
-    GamepadsContent(pads.filterNot { it.onScreen }, { PadMonitor.live.value }, app.gamepads::test, onBack, live = PadMonitor.live.collectAsState(), sticks = remember { StickFlow(CoreDesk(app.gamepads.zones)) })
+    val all by PadMonitor.all.collectAsState()
+    GamepadsContent(pads.filterNot { it.onScreen }, { PadMonitor.live.value }, app.gamepads::test, onBack, live = PadMonitor.live.collectAsState(), sticks = remember { StickFlow(CoreDesk(app.gamepads.zones)) }, of = { all[it] })
 }
 
 private val Gamepad.signs get() = if (sony) PadSigns.PLAYSTATION else if (nintendo) PadSigns.NINTENDO else PadSigns.XBOX
@@ -143,13 +158,15 @@ private val KEYS = setOf(Pad.A, Pad.B, Pad.X, Pad.Y, Pad.L1, Pad.R1, PAD_L2, PAD
 
 /** `test(manette, moteur)` : 0 gauche, 1 droit, 2 les deux. [last] : la dernière touche reçue ; [live] : la même, pour le dessin. */
 @Composable
-fun GamepadsContent(pads: List<Gamepad>, last: () -> PadLive?, test: (Int, Int) -> Unit, onBack: () -> Unit, trying: Boolean = false, live: State<PadLive?> = remember { mutableStateOf(last()) }, first: Int? = null, sticks: StickFlow = remember { StickFlow(null) }) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun GamepadsContent(pads: List<Gamepad>, last: () -> PadLive?, test: (Int, Int) -> Unit, onBack: () -> Unit, trying: Boolean = false, live: State<PadLive?> = remember { mutableStateOf(last()) }, first: Int? = null, sticks: StickFlow = remember { StickFlow(null) }, of: (Int) -> PadLive? = { id -> live.value?.takeIf { it.deviceId == id } }) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val p = LocalCristal.current
     val form = Form.of(maxWidth, maxHeight, LocalTv.current)
     var chosen by rememberSaveable { mutableStateOf(first) }
     var tries by rememberSaveable { mutableStateOf(trying) }
     val pad = pads.firstOrNull { it.deviceId == chosen } ?: pads.firstOrNull { it.deviceId == last()?.deviceId } ?: pads.firstOrNull()
-    val mine = { live.value?.takeIf { it.deviceId == pad?.deviceId } }
+    val mine = { pad?.let { of(it.deviceId) } }
+    // Choisie en arrivant : une autre qui bouge ne prend pas sa place, surtout pas au milieu d'une mesure.
+    LaunchedEffect(pad?.deviceId) { if (pad != null) chosen = pad.deviceId }
     BackHandler { if (tries) tries = false else if (sticks.step != StickStep.LIST) sticks.leave() else onBack() }
     if (pad != null && form == Form.Tv) Following(sticks, pad.slot, mine)
     LaunchedEffect(pad == null) { if (pad == null) tries = false }
@@ -172,8 +189,14 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
     val tv = form == Form.Tv
     val scope = rememberCoroutineScope()
     val first = remember { FocusRequester() }
-    if (tv) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    if (tv) ArrivalFocus(first)
     val drift = sticks.shown.drifts
+    // « Corriger ce stick » s'en va quand le stick revient au centre : le focus passe à son voisin.
+    val beside = remember { FocusRequester() }
+    var onFix by remember { mutableStateOf(false) }
+    var moves by remember { mutableIntStateOf(0) }
+    if (tv) LaunchedEffect(drift == null) { if (drift == null && onFix) { onFix = false; moves++ } }
+    if (moves > 0) ArrivalFocus(beside, moves)
     // « Faire vibrer » : un moteur, l'autre, puis les deux, et la page dit lequel.
     val motors = listOf(stringResource(R.string.gamepads_left_low), stringResource(R.string.gamepads_right_high), stringResource(R.string.gamepads_both))
     var motor by remember(pad.deviceId) { mutableIntStateOf(-1) }
@@ -200,7 +223,7 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
             KText(g("eachControllerIsAPlayer"), KnStyle.body(28f), Modifier.padding(top = 16.dp, bottom = 34.dp), p.muted)
             list()
             // La manette choisie, même si rien ne dérive : mesurer quand même, ou revenir sur un réglage.
-            if (drift == null && pad.slot >= 0) TvButton(t.games("stickFix.adjustTheSticks"), sticks::adjust, Modifier.padding(top = 18.dp).offset(x = (-24).dp), TvLook.Action)
+            if (pad.slot >= 0) TvButton(t.games("stickFix.adjustTheSticks"), sticks::adjust, Modifier.padding(top = 18.dp).offset(x = (-24).dp), TvLook.Action)
         }
         Column(Modifier.offset(800.dp, 84.dp).size(1030.dp, 920.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (drift != null) DriftTv(sticks, drift, pad.signs)
@@ -210,8 +233,8 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
             }
             // Les mêmes boutons quand le stick se met à dériver : celui qui a le focus le garde.
             Row(Modifier.align(if (drift != null) Alignment.Start else Alignment.CenterHorizontally).padding(top = if (drift != null) 0.dp else 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
-                if (drift != null) TvButton(t.games("stickFix.fixThisStick"), { sticks.fix(drift) }, look = TvLook.Primary)
-                key("essai") { TvButton(g("tryEveryButton"), tryIt, look = if (drift != null) TvLook.Outline else TvLook.Primary) }
+                if (drift != null) TvButton(t.games("stickFix.fixThisStick"), { sticks.fix(drift) }, Modifier.onFocusChanged { if (it.isFocused) onFix = true else if (sticks.shown.drifts != null) onFix = false }, TvLook.Primary)
+                key("essai") { TvButton(g("tryEveryButton"), tryIt, Modifier.focusRequester(beside), look = if (drift != null) TvLook.Outline else TvLook.Primary) }
                 if (pad.motors > 0) TvButton(g("testRumble"), shake, icon = Icons.vibre.takeIf { drift == null }, enabled = motor < 0) else KText(stringResource(if (pad.rumbles) R.string.gamepads_no_access else R.string.gamepads_no_rumble), KnStyle.body(26f), color = p.muted)
             }
         }

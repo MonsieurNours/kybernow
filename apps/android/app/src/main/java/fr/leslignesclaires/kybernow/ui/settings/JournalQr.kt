@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -159,7 +160,7 @@ fun JournalQrContent(step: JournalQrStep, onDone: () -> Unit, onRetry: () -> Uni
     val p = LocalCristal.current
     fun w(k: String, vararg v: Pair<String, String>) = t.settings("tv.endDates.$k", *v)
     val first = remember { FocusRequester() }
-    LaunchedEffect(step::class) { runCatching { first.requestFocus() } }
+    ArrivalFocus(first, step::class)
     class Words(val say: String, val more: String = "", val main: Pair<String, () -> Unit>? = null, val other: Pair<String, () -> Unit>? = null, val waits: Boolean = false)
     val cancel = w("cancel") to onDone
     val x = when (step) {

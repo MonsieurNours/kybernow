@@ -332,6 +332,8 @@ z.bougeT.d|Personne n'y touche, et il n'est pas au centre. Dans un jeu, la vue p
 z.corriger|Corriger ce stick|Fix this stick
 z.lache|Lâchez les sticks|Let go of the sticks
 z.lacheT|Posez la manette. Encore une seconde.|Put the controller down. One more second.
+z.muet|Bougez le stick, puis lâchez-le|Move the stick, then let go
+z.muetT|Cette manette n'a encore rien envoyé.|This controller hasn't sent anything yet.
 z.tenu|Le stick a bougé pendant la mesure|The stick moved while measuring
 z.tenuT|Posez la manette, sans toucher aux sticks. La mesure reprend toute seule.|Put the controller down without touching the sticks. Measuring starts again by itself.
 z.fait.g|Le stick gauche est corrigé|The left stick is fixed
@@ -475,6 +477,7 @@ g-xbox|Manette Xbox|Xbox controller
 g-essai|Essai complet|Full test
 g-derive|Stick qui bouge tout seul|Stick moving on its own
 g-mesure|Stick : la mesure|Stick: measuring
+g-muet|Stick : rien reçu de la manette|Stick: nothing received yet
 g-tenu|Stick tenu pendant la mesure|Stick held while measuring
 g-corrige|Stick corrigé|Stick fixed
 g-grandi|Stick : le cercle a grandi|Stick: circle grown

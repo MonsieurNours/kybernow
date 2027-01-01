@@ -51,7 +51,7 @@ use crate::follow::{Follow, How, Limits, Pending, Reason, Size, Step};
 use crate::idle::{IdleEnd, IdleNotice, IdleReply, IdleReport, IdleWho, JUST_ACTED};
 use crate::adaptive::{AdaptiveBitrate, Load, RepairShare, TargetBitrate, TargetInputs, REPAIR_BUDGET};
 use crate::latency::{LatencyTracker, Second};
-use crate::media::{Packet, PacketHandler, StreamLoss, packet_sink, packet_sink_tracked};
+use crate::media::{Packet, PacketHandler, StreamEnd, StreamLife, StreamLoss, packet_sink_watched};
 use crate::profile::{Capabilities, Codec, HdrLuminance, SettingsJson, StreamSettings};
 use crate::relay::DIRECT_PROBE;
 use crate::screens::{self, PlannedScreen, Screens};
@@ -144,6 +144,9 @@ pub struct SessionParams {
     /// Manettes vues par l'ordinateur comme des Xbox 360 (sinon fidèles :
     /// DualShock 4 pour une manette Sony).
     pub gamepad_xbox360: bool,
+    /// « Manette vue par les jeux » dès la première manette annoncée ;
+    /// `None` : `gamepad_xbox360` décide. En session : [`Session::set_pad_view`].
+    pub pad_view: Option<crate::input::PadView>,
     pub clipboard: bool,
     pub recovery: Recovery,
     /// Hôte (par défaut) ou invité d'un partage. Un invité ne se sert ni de
@@ -231,6 +234,7 @@ impl SessionParams {
             settings,
             auto_reconnect: true,
             gamepad_xbox360: true,
+            pad_view: None,
             clipboard: false,
             recovery: Recovery::default(),
             role: SessionRole::Guest(Box::new(GuestParams { joined: found.joined.clone(), capabilities })),
@@ -267,6 +271,7 @@ impl SessionParams {
             settings,
             auto_reconnect: true,
             gamepad_xbox360: true,
+            pad_view: None,
             clipboard: false,
             recovery: Recovery::default(),
             role: SessionRole::Borrower(Box::new(BorrowerParams { borrowed: loan.borrowed.clone() })),
@@ -287,7 +292,7 @@ impl SessionParams {
     /// (`kn_session_start`, JNI) : `console_host`, `console_port`, `user`,
     /// `password`, `console_fingerprint`, `device`, `mode`, `audio_channels`,
     /// `virtual_display`, `settings`, `auto_reconnect`, `gamepad_xbox360`,
-    /// `clipboard`, `recovery`, et `screens` (multi-écrans, rendu à part pour
+    /// `pad_view` (`auto`, `dualsense`, `xbox`, `asis`), `clipboard`, `recovery`, et `screens` (multi-écrans, rendu à part pour
     /// [`Session::start_with_screens`]), `screen_hdr`, `screen_luminance` et `capabilities`
     /// (HDR, docs/hdr.md), `account` (un ordinateur d'un compte KyberNow :
     /// `{"account": <le compte, jeton compris>, "station": "<identifiant>"}`,
@@ -337,6 +342,7 @@ impl SessionParams {
             settings,
             auto_reconnect: wire.auto_reconnect,
             gamepad_xbox360: wire.gamepad_xbox360,
+            pad_view: wire.pad_view.as_deref().map(|v| crate::input::PadView::parse(v).unwrap_or_default()),
             clipboard: wire.clipboard,
             recovery: Recovery {
                 watch_image: wire.recovery.watch_image,
@@ -393,6 +399,8 @@ struct ParamsJson {
     auto_reconnect: bool,
     #[serde(default = "yes")]
     gamepad_xbox360: bool,
+    #[serde(default)]
+    pad_view: Option<String>,
     #[serde(default = "yes")]
     clipboard: bool,
     #[serde(default)]
@@ -578,6 +586,10 @@ pub trait Platform: Send + Sync {
     /// le décodeur de l'appareil suit ([`Session::decoder_fallback`]) : `text`,
     /// l'avis bref de link-ui, une fois, avec la première image.
     fn on_decoder_fallback(&self, _text: &str) {}
+    /// Le son ou l'image s'est arrêté : `text`, l'avis bref. « Reconnexion… »
+    /// si la relance se voit, ou, si elle n'y a rien fait, ce qui manque
+    /// désormais, une fois. L'autre moitié et les commandes continuent.
+    fn on_stream_lost(&self, _text: &str) {}
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état.
     /// L'app capte tant que [`crate::micro::MicState::capturing`] et donne
     /// ses échantillons à [`Session::push_microphone`]. Jamais appelé sans
@@ -952,6 +964,109 @@ impl EventSink for Events {
         if self.alive.load(Ordering::Relaxed) {
             let _ = self.tx.lock().unwrap().send(Msg::Event(event.clone()));
         }
+    }
+}
+
+/// Ce que la session reçoit, et que l'on relance à part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Half {
+    Sound,
+    /// L'image de l'écran principal.
+    Image,
+    /// Un écran secondaire (multi-écrans).
+    Others,
+}
+
+const HALVES: [Half; 3] = [Half::Sound, Half::Image, Half::Others];
+
+/// La vie des flux en cours, et ce qui a déjà été fait pour chacun.
+struct Lives {
+    sound: Option<Arc<StreamLife>>,
+    /// Un par écran, le principal d'abord.
+    images: Vec<Arc<StreamLife>>,
+    /// La connexion de Kyber tient : sans elle, tous les flux finissent.
+    linked: bool,
+    /// Depuis quand chacun est vu mort, et combien de fois il était alors
+    /// reparti seul.
+    since: [Option<(Instant, u32)>; 3],
+    /// Déjà relancé ; déjà dit. Pour toute la session.
+    revived: [bool; 3],
+    told: [bool; 3],
+    /// La relance en cours : son heure, et si « Reconnexion… » est dit.
+    restarted: Option<(Instant, bool)>,
+    /// L'image était là quand nous l'avons coupée pour relancer : tant qu'elle
+    /// n'est pas revenue, son absence ne dit rien du débit ni de l'encodeur.
+    spare: bool,
+}
+
+/// Attente avant de croire un flux mort : un arrêt demandé, ou une coupure du
+/// réseau, se dit dans l'intervalle.
+const DEAD_AFTER: Duration = Duration::from_secs(1);
+/// Tout est mort à la fois : plutôt la connexion, que Kyber met plus longtemps
+/// à constater.
+const ALL_DEAD_AFTER: Duration = Duration::from_secs(6);
+
+impl Default for Lives {
+    fn default() -> Self {
+        Self { sound: None, images: Vec::new(), linked: true, since: [None; 3], revived: [false; 3], told: [false; 3], restarted: None, spare: false }
+    }
+}
+
+impl Lives {
+    fn sound(&mut self) -> Arc<StreamLife> {
+        self.sound.insert(Arc::default()).clone()
+    }
+
+    fn images(&mut self, count: usize) -> Vec<Arc<StreamLife>> {
+        self.images = (0..count).map(|_| Arc::default()).collect();
+        self.images.clone()
+    }
+
+    /// Le flux s'arrête parce qu'on le demande, ou un autre commence.
+    fn forget(&mut self) {
+        self.sound = None;
+        self.images.clear();
+        self.since = [None; 3];
+    }
+
+    fn of(&self, half: Half) -> &[Arc<StreamLife>] {
+        match half {
+            Half::Sound => self.sound.as_slice(),
+            Half::Image => &self.images[..self.images.len().min(1)],
+            Half::Others => self.images.get(1..).unwrap_or_default(),
+        }
+    }
+
+    /// Le flux à traiter : à relancer (vrai), ou à dire (faux).
+    fn check(&mut self, now: Instant) -> Option<(Half, (bool, StreamEnd))> {
+        if !self.linked {
+            return None;
+        }
+        // Un son jamais commencé ne vit pas : un ordinateur qui n'en envoie
+        // pas a droit à la même attente que les autres.
+        let alive = self.sound.iter().chain(&self.images).any(|l| l.begun() && l.end().is_none());
+        let wait = if alive { DEAD_AFTER } else { ALL_DEAD_AFTER };
+        for (i, half) in HALVES.into_iter().enumerate() {
+            let Some((end, back)) = self.of(half).iter().find_map(|l| l.end().map(|e| (e, l.recoveries()))) else {
+                self.since[i] = None;
+                continue;
+            };
+            // Reparti seul entre-temps : l'attente recommence.
+            let since = match self.since[i] {
+                Some((at, seen)) if seen == back => at,
+                _ => self.since[i].insert((now, back)).0,
+            };
+            if self.told[i] || now.saturating_duration_since(since) < wait {
+                continue;
+            }
+            if self.revived[i] {
+                self.told[i] = true;
+                return Some((half, (false, end)));
+            }
+            self.revived[i] = true;
+            return Some((half, (true, end)));
+        }
+        None
     }
 }
 
@@ -2264,6 +2379,8 @@ struct Worker {
     /// Pertes de l'image d'une session à un écran (docs/reprise-apres-perte.md) :
     /// la reprise sans image clé part de la dernière image reçue avant elles.
     stream_loss: Option<Arc<StreamLoss>>,
+    /// Le son et l'image en cours, s'ils vivent encore ([`Worker::watch_streams`]).
+    lives: Lives,
     keyframe_held_logged: bool,
     /// Écrans de l'appareil arrivés pendant une adaptation.
     pending_screens: Option<Screens>,
@@ -2519,6 +2636,9 @@ impl Worker {
         let single_mode = params.mode;
         let pads = Arc::new(crate::input::pad_view::PadSwitch::default());
         pads.set_fallback(params.gamepad_xbox360);
+        if let Some(view) = params.pad_view {
+            pads.set(view);
+        }
         Worker {
             requested: mode,
             stream_mode: mode,
@@ -2585,6 +2705,7 @@ impl Worker {
             streams: Vec::new(),
             first_data: Vec::new(),
             stream_loss: None,
+            lives: Lives::default(),
             keyframe_held_logged: false,
             pending_screens: None,
             single_mode,
@@ -3812,6 +3933,10 @@ impl Worker {
             self.platform.on_lend_notice(&notice, &notice.text(i18n::current(), &host));
         }
         self.lend_notice = b.notice;
+        if b.title.is_some() {
+            self.title_asked = true;
+            self.title_changed(b.title);
+        }
         None
     }
 
@@ -4656,6 +4781,7 @@ impl Worker {
                     // Profil choisi à la main : le repli de la session repart de zéro,
                     // le débit automatique aussi.
                     self.fallback = 0;
+                    self.lives.spare = false;
                     self.adaptive = AdaptiveBitrate::new();
                     *self.profile_label.lock().unwrap() = (s.label().to_string(), s.mode_policy().to_string());
                     // Multi-écrans : le nombre d'écrans suit le profil tout de suite.
@@ -4821,6 +4947,7 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => return None,
             }
             let now = Instant::now();
+            self.watch_restart(now);
             self.settle_mode();
             self.follow_window(now);
             if self.streaming.is_none() {
@@ -4834,6 +4961,8 @@ impl Worker {
                         self.choose_display(true);
                     }
                 }
+            } else if self.watch_streams(now) {
+                // Une moitié morte : le flux repart, sa veille aussi.
             } else if self.params.recovery.watch_image {
                 if let Some(e) = self.watch_image(now) {
                     return Some(e);
@@ -4924,6 +5053,59 @@ impl Worker {
         }
     }
 
+    /// Le fil du son ou de l'image est mort en pleine session : le flux est
+    /// relancé une fois (Kyber ne relance pas l'un sans l'autre), et s'il
+    /// retombe, la personne le sait et l'autre moitié continue. Vrai : relancé.
+    fn watch_streams(&mut self, now: Instant) -> bool {
+        let Some((half, act)) = self.lives.check(now) else { return false };
+        let (name, key) = match half {
+            Half::Sound => ("son", Some("session.sound_lost")),
+            Half::Image => ("image", Some("session.image_lost")),
+            // Les autres écrans vont bien : ce n'est pas « l'image ».
+            Half::Others => ("image d'un écran secondaire", None),
+        };
+        let why = match act.1 {
+            StreamEnd::Closed => "plus rien à lire chez Kyber, sans arrêt demandé",
+            StreamEnd::Fell => "panique du fil de Kyber qui le lit",
+            StreamEnd::Panicked => "panique de son gestionnaire à chaque paquet",
+        };
+        if act.0 {
+            warn!("{name} arrêté en pleine session ({why}) : flux relancé, une fois");
+            self.last_stall_restart = Some(now);
+            self.restart_streaming(Duration::from_millis(300));
+            // L'image part avec le son : sa durée d'absence se mesure d'ici.
+            self.lives.spare |= self.has_image.load(Ordering::Relaxed);
+            self.has_image.store(false, Ordering::Relaxed);
+            self.lives.restarted = Some((now, false));
+            return true;
+        }
+        warn!("{name} arrêté de nouveau ({why}) : pas d'autre relance, la session continue sans");
+        if let Some(key) = key {
+            self.platform.on_stream_lost(&t(key, &[]));
+        }
+        false
+    }
+
+    /// La relance de [`Worker::watch_streams`] : combien de temps l'image a
+    /// manqué, au journal ; au-delà d'une seconde, la personne le sait.
+    fn watch_restart(&mut self, now: Instant) {
+        if self.lives.spare && self.has_image.load(Ordering::Relaxed) {
+            self.lives.spare = false;
+        }
+        let Some((at, told)) = self.lives.restarted else { return };
+        let missing = now.saturating_duration_since(at);
+        if self.has_image.load(Ordering::Relaxed) {
+            self.lives.restarted = None;
+            info!("flux relancé : image absente {} ms", missing.as_millis());
+            if told {
+                self.notice(Notice::Relaunched);
+            }
+        } else if !told && missing >= Duration::from_secs(1) && !self.hidden.load(Ordering::Relaxed) {
+            self.lives.restarted = Some((at, true));
+            self.platform.on_stream_lost(&t("session.reconnecting", &[]));
+        }
+    }
+
     /// Veilles du cœur (`watch_image`) : première image en 4 s, image clé en
     /// 1,5 s (redemandée toutes les 300 ms ; un invité : `keyframe_timing`).
     fn watch_image(&mut self, now: Instant) -> Option<Failure> {
@@ -4976,6 +5158,10 @@ impl Worker {
     /// n'y a plus rien à alléger.
     fn degrade(&mut self) -> bool {
         if !self.host_only(HostOnly::Fallback) {
+            return false;
+        }
+        if self.lives.spare {
+            info!("pas d'image après notre propre relance : le débit reste");
             return false;
         }
         let Some(cap) = self.params.recovery.fallback_bitrate else { return false };
@@ -5307,6 +5493,9 @@ impl Worker {
                 // « reconnected » qui relancera l'image.
                 self.start_at = None;
                 self.keyframe = None;
+                // Les flux finissent avec la connexion : ce n'est pas une panne à eux.
+                self.lives.linked = false;
+                self.lives.restarted = None;
                 self.status(Status::Reconnecting {
                     attempt,
                     max: max_attempts,
@@ -5316,6 +5505,8 @@ impl Worker {
                 should_restart_streaming,
             } => {
                 self.reconnected_at = Some(Instant::now());
+                self.lives.linked = true;
+                self.lives.since = [None; 3];
                 self.restored_after_reconnect = false;
                 if should_restart_streaming {
                     // Kyber a pu redémarrer, l'écran virtuel parti avec lui.
@@ -5381,7 +5572,7 @@ impl Worker {
         // quel, il retombe aussitôt. Le débit redescend de 50 Mbit/s par
         // écran, puis le flux est allégé comme sans image en 4 s.
         if !self.has_image.load(Ordering::Relaxed) {
-            if let Some(mbps) = self.step_encoder_down() {
+            if !self.lives.spare && let Some(mbps) = self.step_encoder_down() {
                 warn!("image refusée au départ : débit ramené à {mbps} Mbit/s par écran");
                 self.last_retry = Some(Instant::now());
                 self.relaunched = true;
@@ -6219,6 +6410,7 @@ impl Worker {
         self.stream_mode.height = self.host_size.1;
         self.streams = screens;
         self.first_data = self.streams.iter().map(|_| Arc::new(AtomicBool::new(false))).collect();
+        self.lives.forget();
         self.stream_loss = (self.streams.len() == 1).then(|| Arc::new(StreamLoss::default()));
         self.keyframe_held_logged = false;
         self.mute_check_at = (self.streams.len() > 1).then(|| Instant::now() + MUTED_AFTER);
@@ -6254,7 +6446,7 @@ impl Worker {
                 }
                 AudioSessionConfig {
                     audio_buffer: None,
-                    packet_sink: Some(packet_sink(h)),
+                    packet_sink: Some(packet_sink_watched(h, None, self.lives.sound())),
                 }
             })
         } else {
@@ -6306,12 +6498,14 @@ impl Worker {
         // En-tête `KNPW` version 2 (métadonnées HDR10) demandé pour toutes
         // les apps, avant la première demande d'image (KYB-29).
         crate::pyrowave::ask_header_v2();
+        let images = self.lives.images(self.streams.len());
         let video: Vec<VideoSessionConfig> = self
             .streams
             .iter()
             .zip(&self.first_data)
             .zip(&hdr)
-            .map(|((screen, first_data), &hdr)| {
+            .zip(&images)
+            .map(|(((screen, first_data), &hdr), life)| {
                 let handler: Arc<dyn PacketHandler> = if multi {
                     Arc::new(ScreenSink { inner: self.platform.screen_video_handler(screen.screen), first_data: first_data.clone() })
                 } else {
@@ -6333,10 +6527,7 @@ impl Worker {
                         window_handle,
                         software_decode: false,
                         video_buffer: 0,
-                        packet_sink: Some(match &stream_loss {
-                            Some(loss) => packet_sink_tracked(handler, loss.clone()),
-                            None => packet_sink(handler),
-                        }),
+                        packet_sink: Some(packet_sink_watched(handler, stream_loss.clone(), life.clone())),
                     },
                 }
             })
@@ -6409,6 +6600,7 @@ impl Worker {
         self.streams.clear();
         self.first_data.clear();
         self.stream_loss = None;
+        self.lives.forget();
         self.mute_check_at = None;
         self.keyframe = None;
         self.image_deadline = None;
@@ -6970,9 +7162,13 @@ mod tests {
         follow: Mutex<Vec<FollowNotice>>,
         keyboard: Mutex<Vec<crate::rules::keyboard::Order>>,
         titles: Mutex<Vec<crate::titles::State>>,
+        lost: Mutex<Vec<String>>,
     }
 
     impl Platform for Recorder {
+        fn on_stream_lost(&self, text: &str) {
+            self.lost.lock().unwrap().push(text.to_owned());
+        }
         fn on_title(&self, progress: &crate::titles::Progress) {
             self.titles.lock().unwrap().push(progress.state);
         }
@@ -7084,6 +7280,305 @@ mod tests {
         assert_eq!(w.no_image, 0);
     }
 
+    /// Le gestionnaire d'une app qui tombe sur chaque paquet.
+    struct Falls;
+    impl PacketHandler for Falls {
+        fn packet(&self, _: Packet<'_>) {
+            panic!("panique forcée");
+        }
+    }
+
+    /// Un flux qui commence et dont le gestionnaire panique, comme Kyber
+    /// l'appelle ; rendu, il le fermerait.
+    fn fallen(life: Arc<StreamLife>) -> kyclient::media_sink::PacketSink {
+        let sink = packet_sink_watched(Arc::new(Falls), None, life);
+        let p = kyclient::media_sink::MediaPacket {
+            kind: kyclient::media_sink::MediaPacketKind::Codec,
+            source_id: 0,
+            codec: crate::media::FOURCC_OPUS,
+            is_config: false,
+            is_key: false,
+            pts: 0,
+            missing_samples: 0,
+            data: std::ptr::null(),
+            len: 0,
+        };
+        for _ in 0..3 {
+            (sink.cb)(&p, sink.userdata as *mut std::ffi::c_void);
+        }
+        sink
+    }
+
+    /// Un flux vivant, dont le gestionnaire tombe quand on le demande : rend
+    /// de quoi lui envoyer des paquets (vrai : celui-là fait tomber).
+    fn alive(life: Arc<StreamLife>) -> impl Fn(bool) {
+        struct Sometimes(Arc<AtomicBool>);
+        impl PacketHandler for Sometimes {
+            fn packet(&self, _: Packet<'_>) {
+                assert!(!self.0.load(Ordering::Relaxed), "panique forcée");
+            }
+        }
+        let falls = Arc::new(AtomicBool::new(false));
+        let sink = packet_sink_watched(Arc::new(Sometimes(falls.clone())), None, life);
+        let send = move |fall: bool| {
+            // Le tout, pas ses seuls champs : sinon il serait rendu dès la sortie d'ici.
+            let sink = &sink;
+            falls.store(fall, Ordering::Relaxed);
+            let p = kyclient::media_sink::MediaPacket {
+                kind: kyclient::media_sink::MediaPacketKind::Codec,
+                source_id: 0,
+                codec: crate::media::FOURCC_OPUS,
+                is_config: false,
+                is_key: false,
+                pts: 0,
+                missing_samples: 0,
+                data: std::ptr::null(),
+                len: 0,
+            };
+            (sink.cb)(&p, sink.userdata as *mut std::ffi::c_void);
+        };
+        send(false);
+        send
+    }
+
+    /// Une panique sur un paquet, ou de temps en temps : le flux avance encore.
+    #[test]
+    fn une_panique_passagere_ne_relance_rien() {
+        let (mut w, seen) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        let (sound, image) = playing(&mut w);
+        let (sound, _image) = (alive(sound), alive(image));
+        let t = Instant::now();
+        let mut tick = 0u32;
+        let mut turn = |w: &mut Worker| {
+            tick += 1;
+            w.watch_streams(t + Duration::from_millis(100 * u64::from(tick)))
+        };
+        // Un paquet, puis plus rien (écran immobile, silence).
+        sound(true);
+        assert!((0..30).all(|_| !turn(&mut w)));
+        // Quatre de suite puis un qui passe, sans fin, vus toujours au pire moment.
+        for _ in 0..50 {
+            sound(false);
+            (0..4).for_each(|_| sound(true));
+            assert!(!turn(&mut w));
+        }
+        assert!(seen.lost.lock().unwrap().is_empty() && w.streaming.is_some());
+        // Plus aucun ne passe : là, il est mort.
+        assert!((0..15).any(|_| { sound(true); turn(&mut w) }));
+    }
+
+    /// Le son relancé par nous : une image lente à revenir, ou refusée une
+    /// fois, ne coûte pas de débit à la session.
+    #[test]
+    fn notre_relance_ne_baisse_pas_le_debit() {
+        let start = || {
+            let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            w.params.recovery = Recovery { watch_image: true, fallback_bitrate: Some(5_000_000), restart_station: false };
+            playing(&mut w);
+            w
+        };
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let late = |w: &mut Worker| {
+            w.start_at = None;
+            w.streaming = Some(display(1, 0, 0, 1920, 1080));
+            w.image_deadline = Some(at(6));
+            assert!(w.watch_image(at(7)).is_none());
+        };
+        // Sans nous, la règle d'avant : le débit baisse.
+        let mut w = start();
+        w.has_image.store(false, Ordering::Relaxed);
+        late(&mut w);
+        assert_eq!(w.fallback, 1);
+        // Après notre relance : relancée, même débit.
+        let mut w = start();
+        let (sound, image) = playing(&mut w);
+        let (_dead, _image) = (fallen(sound), alive(image));
+        assert!(!w.watch_streams(at(0)) && w.watch_streams(at(2)));
+        late(&mut w);
+        assert_eq!((w.fallback, w.no_image), (0, 1));
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        assert!(w.pipeline_failed("Video").is_none());
+        assert_eq!((w.fallback, w.encoder_step), (0, None));
+        // L'image revenue, la règle d'avant reprend.
+        w.has_image.store(true, Ordering::Relaxed);
+        w.watch_restart(at(8));
+        w.has_image.store(false, Ordering::Relaxed);
+        late(&mut w);
+        assert_eq!(w.fallback, 1);
+    }
+
+    /// Un ordinateur qui n'envoie pas de son : six secondes aussi.
+    #[test]
+    fn sans_son_la_connexion_a_le_meme_delai() {
+        let t = Instant::now();
+        for silent in [true, false] {
+            let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            let (sound, image) = playing(&mut w);
+            let _sound = (!silent).then(|| fallen(sound));
+            let _image = fallen(image);
+            assert!((0..=59).all(|i| !w.watch_streams(t + Duration::from_millis(100 * i))), "sans son : {silent}");
+            assert!(w.watch_streams(t + Duration::from_millis(6_100)));
+        }
+    }
+
+    /// Un écran secondaire mort : sa propre relance, aucun avis sur « l'image »,
+    /// et l'écran principal garde la sienne.
+    #[test]
+    fn un_ecran_secondaire_mort_n_est_pas_l_image() {
+        i18n::set_current(Lang::Fr);
+        let (mut w, seen) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let two = |w: &mut Worker| {
+            let (sound, _) = playing(w);
+            let mut images = w.lives.images(2);
+            (alive(sound), images.remove(0), images.remove(0))
+        };
+        let (_s, main, other) = two(&mut w);
+        let (_m, _o) = (alive(main), fallen(other));
+        assert!(!w.watch_streams(at(0)) && w.watch_streams(at(2)), "relancé une fois");
+        let (_s, main, other) = two(&mut w);
+        let (_m, _o) = (alive(main), fallen(other));
+        assert!((3..60).all(|i| !w.watch_streams(at(i))));
+        assert!(seen.lost.lock().unwrap().is_empty());
+        let (_s, main, other) = two(&mut w);
+        let (_m, _o) = (fallen(main), alive(other));
+        assert!(!w.watch_streams(at(60)) && w.watch_streams(at(62)), "l'écran principal a encore sa relance");
+        let (_s, main, other) = two(&mut w);
+        let (_m, _o) = (fallen(main), alive(other));
+        assert!((70..90).all(|i| !w.watch_streams(at(i))));
+        assert_eq!(*seen.lost.lock().unwrap(), ["L'image s'est arrêtée. Reconnectez-vous pour la retrouver."]);
+    }
+
+    /// Une session en cours : l'image et le son commencés, vivants.
+    fn playing(w: &mut Worker) -> (Arc<StreamLife>, Arc<StreamLife>) {
+        w.start_at = None;
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        w.has_image.store(true, Ordering::Relaxed);
+        w.lives.forget();
+        (w.lives.sound(), w.lives.images(1).remove(0))
+    }
+
+    /// Le fil du son, puis celui de l'image, tombe : une relance, puis l'avis,
+    /// une fois ; l'autre moitié continue, rien ne boucle.
+    #[test]
+    fn un_flux_mort_se_relance_une_fois_puis_se_dit() {
+        i18n::set_current(Lang::Fr);
+        for (sound_falls, text) in [(true, "Le son s'est arrêté. Reconnectez-vous pour le retrouver."), (false, "L'image s'est arrêtée. Reconnectez-vous pour la retrouver.")] {
+            let (mut w, seen) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            let t = Instant::now();
+            let at = |s: f64| t + Duration::from_secs_f64(s);
+            let (sound, image) = playing(&mut w);
+            assert!(!w.watch_streams(at(0.0)), "tout va bien");
+            let (dies, lives) = if sound_falls { (sound, image) } else { (image, sound) };
+            let (first, _lives) = (fallen(dies), alive(lives));
+            assert!(!w.watch_streams(at(0.1)) && w.streaming.is_some(), "pas tout de suite : un arrêt demandé se dit d'abord");
+            assert!(w.watch_streams(at(1.2)));
+            assert!(w.streaming.is_none() && w.start_at.is_some(), "relancé");
+            assert!(seen.lost.lock().unwrap().is_empty());
+            // Une image de retour avant une seconde : rien à dire. Plus tard :
+            // « Reconnexion… », une fois, puis « L'image a été relancée ».
+            if sound_falls {
+                w.watch_restart(at(2.1));
+                w.has_image.store(true, Ordering::Relaxed);
+                w.watch_restart(at(2.15));
+            } else {
+                w.watch_restart(at(2.3));
+                w.watch_restart(at(2.4));
+                w.has_image.store(true, Ordering::Relaxed);
+                w.watch_restart(at(2.5));
+            }
+            let late: &[&str] = if sound_falls { &[] } else { &["Reconnexion…"] };
+            assert_eq!(std::mem::take(&mut *seen.lost.lock().unwrap()), late);
+            assert!(w.lives.restarted.is_none());
+            // L'ancien flux se ferme pendant la relance : il ne compte plus.
+            drop(first);
+            // Le nouveau tombe aussi, et encore : dit une fois, plus jamais relancé.
+            let (sound, image) = playing(&mut w);
+            let (dies, lives) = if sound_falls { (sound, image) } else { (image, sound) };
+            let (_again, _lives) = (fallen(dies), alive(lives));
+            for i in 0..100 {
+                assert!(!w.watch_streams(at(3.0 + f64::from(i))), "pas d'autre relance");
+            }
+            assert!(w.streaming.is_some() && w.start_at.is_none(), "l'autre moitié continue");
+            assert_eq!(*seen.lost.lock().unwrap(), [text]);
+            // L'autre moitié garde sa propre relance.
+            let (sound, image) = playing(&mut w);
+            let (dies, lives) = if sound_falls { (image, sound) } else { (sound, image) };
+            let (_other, _lives) = (fallen(dies), alive(lives));
+            assert!(!w.watch_streams(at(200.0)));
+            assert!(w.watch_streams(at(201.1)));
+        }
+    }
+
+    /// Le fil de Kyber se termine sans qu'on l'ait demandé : pareil. Un arrêt
+    /// demandé, une coupure du réseau, un son que l'ordinateur n'envoie pas :
+    /// rien de mort.
+    #[test]
+    fn une_fin_demandee_n_est_pas_une_panne() {
+        struct Quiet;
+        impl PacketHandler for Quiet {
+            fn packet(&self, _: Packet<'_>) {}
+        }
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let begin = |life: &Arc<StreamLife>| {
+            let sink = packet_sink_watched(Arc::new(Quiet), None, life.clone());
+            let p = kyclient::media_sink::MediaPacket {
+                kind: kyclient::media_sink::MediaPacketKind::Codec,
+                source_id: 0,
+                codec: crate::media::FOURCC_OPUS,
+                is_config: false,
+                is_key: false,
+                pts: 0,
+                missing_samples: 0,
+                data: std::ptr::null(),
+                len: 0,
+            };
+            (sink.cb)(&p, sink.userdata as *mut std::ffi::c_void);
+            sink
+        };
+        let (mut w, seen) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        // Jamais commencé.
+        let (sound, _) = playing(&mut w);
+        drop(packet_sink_watched(Arc::new(Quiet), None, sound));
+        assert!(!w.watch_streams(at(0)) && !w.watch_streams(at(60)));
+        // Coupure : tout finit, Kyber se reconnecte.
+        let (sound, image) = playing(&mut w);
+        drop((begin(&sound), begin(&image)));
+        assert!(!w.watch_streams(at(100)) && !w.watch_streams(at(103)), "tout à la fois : la connexion d'abord");
+        w.on_event(Event::Reconnecting { attempt: 1, max_attempts: 5 });
+        assert!(!w.watch_streams(at(160)));
+        // Fin d'un partage, d'un prêt, redémarrage de la Station : elle ferme
+        // tout à la fois, et l'adieu vient avant que l'on y croie.
+        w.lives = Lives::default();
+        let (sound, image) = playing(&mut w);
+        drop((begin(&sound), begin(&image)));
+        assert!((0..=50).all(|i| !w.watch_streams(at(170) + Duration::from_millis(100 * i))));
+        w.stop_streaming();
+        assert!(!w.watch_streams(at(190)));
+        // Sortie du son, voies ou qualité changées dans Admin : la Station
+        // envoie une autre configuration, ou se tait un moment ; rien ne finit.
+        let (sound, _) = playing(&mut w);
+        let kept = [begin(&sound), begin(&sound)];
+        assert!(!w.watch_streams(at(191)) && !w.watch_streams(at(199)));
+        w.lives.forget();
+        drop(kept);
+        // Arrêt demandé.
+        let (sound, _) = playing(&mut w);
+        let kept = begin(&sound);
+        w.stop_streaming();
+        drop(kept);
+        assert!(!w.watch_streams(at(200)) && !w.watch_streams(at(260)));
+        assert!(seen.lost.lock().unwrap().is_empty());
+        // Fini tout seul : relancé.
+        let (sound, image) = playing(&mut w);
+        let _image = begin(&image);
+        drop(begin(&sound));
+        assert!(!w.watch_streams(at(300)) && w.watch_streams(at(302)));
+    }
+
     /// Bbox 4K, Freebox Player (12/2026) : le décodeur de l'appareil reste
     /// muet. La session passe en H.264, laisse à l'app le temps d'essayer, et
     /// finit sans jamais accuser ni redémarrer la Station.
@@ -7176,6 +7671,7 @@ mod tests {
             settings: StreamSettings::for_profile(profile, caps),
             auto_reconnect: true,
             gamepad_xbox360: true,
+            pad_view: None,
             clipboard: false,
             recovery: Recovery::default(),
             role: SessionRole::Host,
@@ -8097,7 +8593,7 @@ mod tests {
     fn signe_de_vie_d_un_emprunt() {
         use crate::lend::{LendBeat, LendEnd, LendNotice, LendNoticeReason};
         let (mut w, recorder) = borrower();
-        let beat = |notice: Option<LendNotice>, end: Option<LendEnd>| LendBeat { token: Some("jwt-2".into()), expires: 120, until: Some(5000), notice, end, idle: None };
+        let beat = |notice: Option<LendNotice>, end: Option<LendEnd>| LendBeat { token: Some("jwt-2".into()), expires: 120, until: Some(5000), notice, end, idle: None, title: None };
         // Le jeton renouvelé, la fin prévue.
         assert_eq!(w.on_lend_beat(beat(None, None)), None);
         assert_eq!((w.borrow.as_ref().unwrap().kyber.token.as_str(), w.borrow.as_ref().unwrap().until), ("jwt-2", Some(5000)));
@@ -8107,6 +8603,12 @@ mod tests {
         assert_eq!(w.on_lend_beat(beat(Some(notice), None)), None);
         let text = notice.text(i18n::current(), "Matthieu");
         assert_eq!(*recorder.lend_notices.lock().unwrap(), [(notice, text)]);
+        // L'app choisie avant d'arriver ne s'ouvre pas : dit une fois.
+        for _ in 0..2 {
+            let lost: LendBeat = serde_json::from_str(r#"{"token":"jwt-2","expires":120,"until":5000,"title":{"state":"failed"}}"#).unwrap();
+            assert_eq!(w.on_lend_beat(lost), None);
+        }
+        assert_eq!(*recorder.titles.lock().unwrap(), [crate::titles::State::Failed]);
         // La fin : la raison de link-ui, dite avant la raison de la fin.
         let f = w.on_lend_beat(beat(None, Some(LendEnd::TakenBack))).expect("fin").expect("échec");
         assert_eq!(f.text, LendEnd::TakenBack.text(i18n::current(), "Matthieu"));
@@ -9124,6 +9626,24 @@ mod tests {
             "device":{"id":"mac","name":"Mac","kind":"mac","os":"macOS","app":"test"},"mode":{"width":3840,"height":2160,"refresh":120},
             "settings":{"profile":"bureau","codec":"hevc","yuv444":true,"mbps":90,"reliable":true},
             "screens":{"list":[{"x":0,"y":0,"width":1920,"height":1080,"pixel_width":3840,"pixel_height":2160,"refresh":120,"primary":true}]}}"#;
+        // « Manette vue par les jeux » vaut dès le départ, avant toute manette ;
+        // sans elle, l'ancien réglage ; clé d'une app plus récente : « Auto ».
+        use crate::input::PadView;
+        for (said, xbox, view) in [
+            (r#""pad_view":"dualsense","#, true, PadView::DualSense),
+            (r#""pad_view":"xbox","#, false, PadView::Xbox),
+            (r#""pad_view":"asis","#, true, PadView::AsIs),
+            (r#""pad_view":"plus tard","#, false, PadView::Auto),
+            ("", true, PadView::Xbox),
+            ("", false, PadView::AsIs),
+        ] {
+            let json = host.replacen('{', &format!(r#"{{{said}"gamepad_xbox360":{xbox},"#), 1);
+            let (params, _) = SessionParams::from_json(&json).unwrap();
+            let (tx, rx) = mpsc::channel();
+            let off = || Arc::new(AtomicBool::new(false));
+            let w = Worker::new(params, None, Arc::new(Recorder::default()), tx, rx, Arc::new(LatencyTracker::new()), off(), off(), FocusState::new());
+            assert_eq!(w.pads.choice().view, view, "{said}{xbox}");
+        }
         let (p, screens) = SessionParams::from_json(host).unwrap();
         assert!(!p.is_guest() && p.virtual_display && p.clipboard && p.recovery.restart_station);
         assert_eq!((p.mode.width, p.console_fingerprint.clone()), (3840, None), "empreinte vide : aucune");

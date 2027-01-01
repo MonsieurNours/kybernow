@@ -107,6 +107,66 @@ class ReviewedSessionTest {
         leave().assertIsFocused()
     }
 
+    /** On martèle A dans le jeu, l'image se coupe : l'appui de trop ne déconnecte pas, une nouvelle tentative non plus. */
+    @Test
+    fun `à la télé, un appui déjà parti ne déconnecte pas`() {
+        var quits = 0
+        val inner = fr.leslignesclaires.kybernow.FullSession(ApplicationProvider.getApplicationContext<Application>(), true, true).plainHost()
+        val ui = SessionUi("Atelier", true, inner.state, object : SessionActions by inner.actions { override fun quit() { quits++ } }, computerName = "Atelier").apply { passageDone = true }
+        lateinit var input: InputModeManager
+        rule.setContent { input = LocalInputModeManager.current; fr.leslignesclaires.kybernow.ui.KnTheme(FormFactor.TV, motion = false) { SessionOverlay(ui) } }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        fun ok() { rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }; rule.waitForIdle() }
+        ui.state.capsule.value = Capsule.Reconnecting(1, 5)
+        rule.waitForIdle()
+        repeat(3) { ok() }
+        assertEquals(0, quits)
+        fr.leslignesclaires.kybernow.afterHold()
+        // Deuxième tentative : la même question, déjà lue.
+        ui.state.capsule.value = Capsule.Reconnecting(2, 5)
+        rule.waitForIdle()
+        ok()
+        assertEquals(1, quits)
+    }
+
+    /** Un bouton tenu dans le jeu quand l'image se coupe : Android le répète, puis il se relâche bien après la demi-seconde. Il n'a pas choisi « Se déconnecter ». */
+    @Test
+    fun `à la télé, un bouton tenu pendant la coupure ne déconnecte pas`() {
+        var quits = 0
+        val inner = fr.leslignesclaires.kybernow.FullSession(ApplicationProvider.getApplicationContext<Application>(), true, true).plainHost()
+        val ui = SessionUi("Atelier", true, inner.state, object : SessionActions by inner.actions { override fun quit() { quits++ } }, computerName = "Atelier").apply { passageDone = true }
+        lateinit var input: InputModeManager
+        lateinit var view: android.view.View
+        rule.setContent { input = LocalInputModeManager.current; view = androidx.compose.ui.platform.LocalView.current; fr.leslignesclaires.kybernow.ui.KnTheme(FormFactor.TV, motion = false) { SessionOverlay(ui) } }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        val keys = UiKeys()
+        /** [toUi] : comme `dispatchKeyEvent` pendant une question ; sinon, la touche part au jeu. */
+        fun key(action: Int, repeat: Int = 0, toUi: Boolean = true, filter: Boolean = true) {
+            val t = android.os.SystemClock.uptimeMillis()
+            val e = KeyEvent(t, t, action, KeyEvent.KEYCODE_DPAD_CENTER, repeat)
+            rule.runOnIdle { keys.pressed(e); if (toUi && (!filter || keys.takes(e))) view.dispatchKeyEvent(e) }
+            rule.waitForIdle()
+        }
+        fun held(filter: Boolean) {
+            ui.state.capsule.value = null
+            rule.waitForIdle()
+            key(KeyEvent.ACTION_DOWN, toUi = false)
+            ui.state.capsule.value = Capsule.Reconnecting(1, 5)
+            rule.waitForIdle()
+            (1..10).forEach { key(KeyEvent.ACTION_DOWN, it, filter = filter) }
+            fr.leslignesclaires.kybernow.afterHold(); fr.leslignesclaires.kybernow.afterHold()
+            (11..14).forEach { key(KeyEvent.ACTION_DOWN, it, filter = filter) }
+            key(KeyEvent.ACTION_UP, filter = filter)
+        }
+        held(filter = true)
+        assertEquals(0, quits)
+        // Relâché puis appuyé de nouveau : là, c'est voulu.
+        key(KeyEvent.ACTION_DOWN); key(KeyEvent.ACTION_UP)
+        assertEquals(1, quits)
+        held(filter = false)
+        assertEquals("sans le tri, le bouton tenu déconnectait", 2, quits)
+    }
+
     /** La connexion revient, le menu encore ouvert : la télécommande y agit de nouveau, sans rien fermer d'abord. */
     @Test
     fun `à la télé, la fin d'une coupure rend le focus au menu`() {
@@ -200,7 +260,9 @@ class ReviewedSessionTest {
         var sent = 0
         val p = Problem(Who("Atelier"), "L'image n'arrive pas", "", acts = listOf(JourneyAct("Réessayer", Kind.Primary) {}), journal = true)
         rule.setContent { AppFrame(frame, Appearance.DARK, true) { ProblemPage(p, form, journal = { sent++ }, width = 914.dp) } }
-        rule.onNode(hasText("Envoyer le journal")).assertExists().performClick()
+        rule.onNode(hasText("Envoyer le journal")).assertExists()
+        fr.leslignesclaires.kybernow.afterHold()
+        rule.onNode(hasText("Envoyer le journal")).performClick()
         return { sent }
     }
 

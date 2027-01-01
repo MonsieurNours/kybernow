@@ -131,6 +131,8 @@ pub enum Shelf {
 pub struct Home {
     pub computer: Computer,
     pub role: Role,
+    /// Les titres se regardent seulement, et la phrase qui le dit.
+    pub looks: Option<String>,
     /// Jeu, Bureau, Max, Auto ; `None` : personnalisé.
     pub profile: Option<usize>,
     pub shelf: Shelf,
@@ -271,7 +273,9 @@ fn desk_titles(h: &Home) -> Option<Html> {
         ),
         Shelf::Ready { resume, titles } => {
             let off = h.computer.state.dark();
-            let say = if h.role != Role::Host || !off {
+            let say = if let Some(l) = &h.looks {
+                l.clone()
+            } else if h.role != Role::Host || !off {
                 String::new()
             } else {
                 h.planned.as_ref().map_or_else(|| tx("link.titles.eteint").to_string(), |t| txv("link.titles.prevu", &[("t", t), ("n", n)]))
@@ -288,6 +292,8 @@ fn desk_titles(h: &Home) -> Option<Html> {
                 )
             });
             let rest: Vec<Html> = titles.iter().take(if resume.is_some() { 6 } else { 8 }).map(|t| {
+                // Une image et son nom : ni bouton, ni étoile.
+                if h.looks.is_some() { return html!("<div class=\"tu\"><span class=\"ti {}\" role=\"img\" aria-label=\"{}\">{}<span class=\"ti-l\"><b>{}</b></span></span></div>", if t.app { "app" } else { "" }, t.name, cover(t), t.name) }
                 html!(
                     "<div class=\"tu\"><button class=\"ti {}\" data-a=\"titre\" data-v=\"{}\" aria-label=\"{}\">{}<span class=\"ti-l\"><b>{}</b></span></button>{}</div>",
                     if t.app { "app" } else { "" },
@@ -303,7 +309,7 @@ fn desk_titles(h: &Home) -> Option<Html> {
                 if off { "off" } else { "" },
                 name,
                 say,
-                when(h.role == Role::Host, || html!("<button class=\"bt nu pt\" data-a=\"tout\"><span>{}</span>{}</button>", tx("link.titles.tout"), when(!h.plain, || picto("suite")))),
+                when(h.role == Role::Host && h.looks.is_none(), || html!("<button class=\"bt nu pt\" data-a=\"tout\"><span>{}</span>{}</button>", tx("link.titles.tout"), when(!h.plain, || picto("suite")))),
                 if resume.is_some() { "" } else { "sans-rep" },
                 first,
                 rest
@@ -398,7 +404,10 @@ fn tv_titles(h: &Home) -> Option<Html> {
         Shelf::Reading => html!("<section class=\"t-ti\"><h2>{}<span class=\"t-leg\">{}</span></h2><div class=\"t-tr lit\"><i class=\"rep\"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></section>", heading(h), named("link.titles.lecture", n)),
         Shelf::Ready { resume, titles } => {
             let off = h.computer.state.dark();
-            let say = if off && !matches!(h.computer.state, State::Silent(_)) {
+            // Le titre choisi se nomme ; aucun, la phrase dit pourquoi ils sont là.
+            let say = if let Some(l) = h.looks.as_ref().filter(|_| h.legend.is_empty()) {
+                l.clone()
+            } else if h.looks.is_none() && off && !matches!(h.computer.state, State::Silent(_)) {
                 h.planned.as_ref().map_or_else(|| tx("link.titles.eteint").to_string(), |t| txv("link.titles.prevu", &[("t", t), ("n", n)]))
             } else {
                 h.legend.clone()
@@ -407,7 +416,7 @@ fn tv_titles(h: &Home) -> Option<Html> {
                 let inner = html!("{}<span class=\"jq-s\">{}</span><span class=\"ti-r\"><small>{}</small><b>{}</b><small>{}</small></span>", big.as_ref().map(|b| html!("<img src=\"{}\"></img>", b)), cover(t), tx("link.titles.reprendre"), t.name, t.when);
                 item(&format!("ti-{}", t.id), inner, "tt rep", f)
             });
-            let rest: Vec<Html> = titles.iter().take(8).map(|t| tile(t, "tt", None, f)).collect();
+            let rest: Vec<Html> = titles.iter().take(8).map(|t| tile(&Title { favourite: t.favourite && h.looks.is_none(), ..t.clone() }, "tt", None, f)).collect();
             html!(
                 "<section class=\"t-ti {}\"><h2>{}<span class=\"t-leg\" role=\"status\">{}</span></h2><div class=\"t-tr\"><div class=\"t-gl\" style=\"translate:-{}px 0px{}\">{}{}{}</div></div></section>",
                 if off { "off" } else { "" },
@@ -417,7 +426,7 @@ fn tv_titles(h: &Home) -> Option<Html> {
                 if h.dragged { ";transition:none" } else { "" },
                 first,
                 rest,
-                when(h.role == Role::Host && !h.plain, || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
+                when(h.role == Role::Host && !h.plain && h.looks.is_none(), || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
             )
         }
     })
@@ -481,13 +490,15 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         tv_top(f, h),
         state_row(h, "t-etat"),
         if nobody { tx("link.start.emptyHome.findYourComputers") } else { &c.name },
+        // Au bureau, cette ligne est toujours là ; à la télé, quand elle explique un état propre (un ordinateur emprunté).
         if nobody { Some(html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour"))) } else { said.clone().or_else(|| problem(h, true)).or_else(|| (h.role == Role::Host && !c.display.is_empty() && matches!(c.state, State::Known(_) | State::Trouble(_))).then(|| html!("<p class=\"d2\">{}</p>", c.display))) },
         main,
         second,
         when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
         h.banner.as_ref().map(|b| banner(b, true, f)),
         tv_titles(h),
-        when(!h.plain, || html!("<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\"{}>{}{}</div></section>", tx("link.tv.home.others"), slid, others, console)),
+        // Seul, il n'a pas d'« autres ordinateurs ».
+        when(!h.plain && !(others.is_empty() && console.is_none()), || html!("<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\"{}>{}{}</div></section>", tx("link.tv.home.others"), slid, others, console)),
         when(!h.plain, || hints)
     )
 }

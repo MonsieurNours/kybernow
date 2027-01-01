@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.model.PadAxes
 import fr.leslignesclaires.kybernow.model.StickShown
 import fr.leslignesclaires.kybernow.model.StickZones
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.KText
 import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
@@ -118,6 +119,13 @@ class StickFlow(private val desk: StickDesk?) {
     internal var slot = -1
         private set
 
+    /** La manette a donné une position ; avant, on ne sait rien de ses sticks. */
+    var heard by mutableStateOf(false)
+    /** Mesure demandée avant sa première position : elle partira avec elle. */
+    private var waiting = false
+    /** « Remettre comme avant » s'en va avec la zone : le focus est à redonner. */
+    internal var resets by mutableIntStateOf(0)
+
     val shown get() = StickShown(bits)
     val zone get() = shown.zone(right)
 
@@ -125,6 +133,7 @@ class StickFlow(private val desk: StickDesk?) {
         slot = at
         if (desk == null) return
         bits = 0
+        heard = false
         leave()
         desk.open(at)
     }
@@ -132,7 +141,10 @@ class StickFlow(private val desk: StickDesk?) {
     fun close() { slot = -1; desk?.close() }
 
     fun tick(a: PadAxes) {
-        val s = (desk ?: return).tick(a)
+        if (desk == null) return
+        heard = true
+        if (waiting) { waiting = false; desk.measure(right) }
+        val s = desk.tick(a)
         raw = a
         sent = desk.corrected(slot, a)
         bits = s.bits
@@ -146,7 +158,7 @@ class StickFlow(private val desk: StickDesk?) {
     fun measure() {
         worn = false; held = false; grew = false
         step = StickStep.MEASURE
-        desk?.measure(right)
+        if (heard) desk?.measure(right) else waiting = true
     }
 
     fun fix(side: Boolean) { right = side; choice = false; measure() }
@@ -168,23 +180,24 @@ class StickFlow(private val desk: StickDesk?) {
     }
 
     /** « Remettre comme avant ». */
-    fun reset() { set(0); if (!choice) leave() }
+    fun reset() { set(0); if (choice) resets++ else leave() }
 
     fun leave() {
-        if (step == StickStep.MEASURE) desk?.cancel()
+        if (step == StickStep.MEASURE && !waiting) desk?.cancel()
+        waiting = false
         step = StickStep.LIST
         choice = false; worn = false; held = false; grew = false
     }
 }
 
-/** Le suivi, tant que la page montre cette manette : une position par image, même quand rien ne bouge. */
+/** Le suivi, tant que la page montre cette manette : sa dernière position à chaque image, même quand rien ne bouge ; rien avant la première. */
 @Composable
 internal fun Following(flow: StickFlow, slot: Int, live: () -> PadLive?) {
     DisposableEffect(flow, slot) {
         if (slot >= 0) flow.open(slot)
         onDispose { if (slot >= 0) flow.close() }
     }
-    LaunchedEffect(flow, slot) { while (slot >= 0) { flow.tick(live()?.axes ?: PadAxes.REST); delay(16) } }
+    LaunchedEffect(flow, slot) { while (slot >= 0) { live()?.takeIf { it.heard }?.let { flow.tick(it.axes) }; delay(16) } }
     // On essaie le stick : il ne fait plus passer d'un bouton à l'autre, la croix et la télécommande si.
     DisposableEffect(flow.step) {
         PadMonitor.sticks = flow.step != StickStep.LIST
@@ -218,7 +231,7 @@ internal fun Dial(flow: StickFlow, modifier: Modifier, right: Boolean = flow.rig
             if (wander) drawPath(path, p.warn.copy(alpha = 0.55f), style = Stroke(1.2f))
             if (sent == Offset.Zero && raw.getDistance() > 2f) drawCircle(p.muted, 5f, raw, style = Stroke(1.2f, pathEffect = PathEffect.dashPathEffect(DASHES)))
             if (warn) drawCircle(p.warn, 10f, raw, style = Stroke(1.4f))
-            drawCircle(if (warn) p.warn else p.text, 5f, if (warn) raw else sent)
+            if (flow.heard) drawCircle(if (warn) p.warn else p.text, 5f, if (warn) raw else sent)
             ring?.let { drawArc(p.accent, -90f, 360f * it(), false, Offset(-100f, -100f), Size(200f, 200f), style = Stroke(4f)) }
         } }
     })
@@ -256,8 +269,8 @@ internal fun MeasuringTv(flow: StickFlow) {
     val calm = LocalReduced.current
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
         Dial(flow, Modifier.size(470.dp), zone = 0, wander = flow.held) { flow.shown.done.let { if (calm) (it * 4).toInt() / 4f else it } }
-        KText(t.games(if (flow.held) "stickFix.theStickMovedWhileMeasuring" else "stickFix.letGoOfTheSticks"), KnStyle.title(76f, tracking = -0.03f), Modifier.padding(top = 54.dp).semantics { liveRegion = LiveRegionMode.Assertive }, title = true, align = 0)
-        KText(t.games(if (flow.held) "stickFix.putTheControllerDownWithout" else "stickFix.putTheControllerDownOne"), KnStyle.body(32f), Modifier.padding(top = 20.dp), p.textSecond, align = 0)
+        KText(t.games(if (!flow.heard) "stickFix.moveTheStickThenLet" else if (flow.held) "stickFix.theStickMovedWhileMeasuring" else "stickFix.letGoOfTheSticks"), KnStyle.title(76f, tracking = -0.03f), Modifier.padding(top = 54.dp).semantics { liveRegion = LiveRegionMode.Assertive }, title = true, align = 0)
+        KText(t.games(if (!flow.heard) "stickFix.thisControllerHasntSentAnything" else if (flow.held) "stickFix.putTheControllerDownWithout" else "stickFix.putTheControllerDownOne"), KnStyle.body(32f), Modifier.padding(top = 20.dp), p.textSecond, align = 0)
     }
 }
 
@@ -268,7 +281,7 @@ internal fun AdjustingTv(flow: StickFlow) {
     fun z(k: String, vararg v: Pair<String, String>) = t.games("stickFix.$k", *v)
     val p = LocalCristal.current
     val main = remember { FocusRequester() }
-    LaunchedEffect(flow.worn) { runCatching { main.requestFocus() } }
+    ArrivalFocus(main, flow.worn, flow.resets)
     val zone = flow.zone
     Row(Modifier.fillMaxSize().padding(start = 150.dp, end = 130.dp), Arrangement.spacedBy(120.dp), Alignment.CenterVertically) {
         Dial(flow, Modifier.size(600.dp), warn = flow.worn)
@@ -282,7 +295,7 @@ internal fun AdjustingTv(flow: StickFlow) {
                 else -> t.games(if (flow.right) "controllers.rightStick" else "controllers.leftStick")
             }
             KText(title, KnStyle.title(62f, tracking = -0.03f), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, wrap = Wrap.Balance, title = true)
-            KText(z(if (flow.worn) "atRestItStopsToo" else if (zone > 0) "whateverMovesInsideTheCircle" else "itComesBackToThe"), KnStyle.body(29f, leading = 1.42f), Modifier.padding(top = 22.dp), p.textSecond)
+            KText(z(if (flow.worn) "atRestItStopsToo" else if (zone > 0) "whateverMovesInsideTheCircle" else if (flow.heard) "itComesBackToThe" else "thisControllerHasntSentAnything"), KnStyle.body(29f, leading = 1.42f), Modifier.padding(top = 22.dp), p.textSecond)
             if (!flow.worn) {
                 Row(Modifier.fillMaxWidth().padding(top = 48.dp), Arrangement.SpaceBetween) {
                     KText(z("circleSize"), KnStyle.body(29f, 620), Modifier.alignByBaseline())

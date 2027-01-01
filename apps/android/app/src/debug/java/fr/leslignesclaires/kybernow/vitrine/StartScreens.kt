@@ -154,9 +154,10 @@ internal fun startScreens() = with(VitrineScreens) {
     pads("essai", two, trying = true)
     pads("aucune", emptyList())
     // Un stick qui bouge tout seul (docs/manettes.md) : au repos à 14 % à droite et 7,5 % en haut.
-    fun StickFlow.rest(x: Float, y: Float, calm: Boolean = false) { raw = PadAxes((x * 32767).toInt(), (y * 32767).toInt(), 0, 0, 0, 0, 0, 0); sent = if (calm) PadAxes.REST else raw }
+    fun StickFlow.rest(x: Float, y: Float, calm: Boolean = false) { heard = true; raw = PadAxes((x * 32767).toInt(), (y * 32767).toInt(), 0, 0, 0, 0, 0, 0); sent = if (calm) PadAxes.REST else raw }
     pads("derive", two) { rest(0.14f, -0.075f); bits = 1 }
     pads("mesure", two) { rest(0.14f, -0.075f); bits = 1 shl 2 or (124 shl 8); step = StickStep.MEASURE }
+    pads("muet", two) { bits = 1 shl 2; step = StickStep.MEASURE }
     pads("tenu", two) { rest(0.3f, 0.22f); bits = 1 shl 2; held = true; step = StickStep.MEASURE }
     pads("corrige", two) { rest(0.14f, -0.075f, calm = true); bits = 18 shl 16; step = StickStep.ADJUST }
     pads("grandi", two) { rest(0.14f, -0.075f, calm = true); bits = 22 shl 16; grew = true; step = StickStep.ADJUST }

@@ -8,6 +8,7 @@
   "essai": {"dit": "Essai complet", "etapes": ["situ:g-essai"]},
   "derive": {"dit": "Un stick bouge tout seul", "etapes": ["situ:g-derive"]},
   "mesure": {"dit": "La mesure, sticks lâchés", "etapes": ["situ:g-mesure"]},
+  "muet": {"dit": "La mesure attend la première position", "etapes": ["situ:g-muet"]},
   "tenu": {"dit": "Stick tenu pendant la mesure", "etapes": ["situ:g-tenu"]},
   "corrige": {"dit": "Stick corrigé", "etapes": ["situ:g-corrige"]},
   "grandi": {"dit": "Le cercle a grandi", "etapes": ["situ:g-grandi"]},

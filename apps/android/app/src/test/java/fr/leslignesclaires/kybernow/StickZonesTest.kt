@@ -55,8 +55,8 @@ class StickZonesTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private fun pad(slot: Int, descriptor: String, onScreen: Boolean = false) = Gamepad(slot + 10, descriptor, "DualSense", 0x054C, 0x0CE6, 2, null, slot, false, onScreen)
 
-    @Before fun quiet() { PadMonitor.active = true; PadMonitor.press(99, KeyEvent.KEYCODE_BUTTON_A, false) }
-    @After fun off() { PadMonitor.active = false; PadMonitor.sticks = false }
+    @Before fun quiet() { PadMonitor.start() }
+    @After fun off() { PadMonitor.stop(); PadMonitor.sticks = false }
 
     @Test fun ceQueMontreLaPage() {
         val going = StickShown(1 shl 2 or (1 shl 4) or (100 shl 8) or (18 shl 16) or (40 shl 24))
@@ -188,6 +188,21 @@ class StickZonesTest {
         assertEquals(setOf(Pad.UP), PadMonitor.live.value!!.buttons)
         PadMonitor.press(4, KeyEvent.KEYCODE_DPAD_UP, false)
         assertEquals(emptySet<Int>(), PadMonitor.live.value!!.buttons)
+    }
+
+    /** Deux manettes : celle qui bouge n'efface pas la position de l'autre, et une touche ne vaut pas une position. */
+    @Test fun chaqueManetteGardeSaPosition() {
+        PadMonitor.press(4, KeyEvent.KEYCODE_BUTTON_A, true)
+        assertFalse("aucune position reçue", PadMonitor.all.value.getValue(4).heard)
+        val drift = PadAxes(4_587, 0, 0, 0, 0, 0, 0, 0)
+        PadMonitor.moved(4, drift)
+        PadMonitor.moved(5, PadAxes(-20_000, 0, 0, 0, 0, 0, 0, 0))
+        PadMonitor.press(5, KeyEvent.KEYCODE_BUTTON_B, true)
+        assertEquals(drift to true, PadMonitor.all.value.getValue(4).let { it.axes to it.heard })
+        assertEquals("sa touche aussi", setOf(Pad.A), PadMonitor.all.value.getValue(4).buttons)
+        assertEquals(5, PadMonitor.live.value!!.deviceId)
+        PadMonitor.start()
+        assertTrue("une autre visite repart de rien", PadMonitor.all.value.isEmpty())
     }
 
     /** Pendant la mesure et le réglage, pousser le stick ne fait plus passer d'un bouton à l'autre ; la croix et la télécommande, si. */
