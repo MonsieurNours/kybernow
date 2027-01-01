@@ -154,6 +154,8 @@ export type Phase = 'rest' | 'lighting' | 'waiting' | 'opening' | 'inside' | 'ha
 export type Look = { shape?: Shape; tint?: Tint; dark?: boolean; place: Place }
 export type Frame = { n: Float32Array; width: number; height: number; fade: number; cover: number; program: 'live' | 'pictures' | 'still'; phase: Phase; capture: boolean; moving: boolean }
 export function homeAt(first: boolean, ms: number): { opacity: number; shift: number }
+export const EDGE_MOVE: number
+export function edgePlace(edge: 'left' | 'right', width: number, height: number): Place
 export const THUMBNAIL: number
 export function textureNames(program: 'live' | 'pictures', look: { shape: Shape; tint: Tint; dark: boolean }): Record<string, string>
 export function thumbnail(url: (name: string) => string, look?: { shape?: Shape; tint?: Tint; dark?: boolean; alive?: boolean }): HTMLImageElement

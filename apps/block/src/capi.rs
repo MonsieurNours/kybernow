@@ -144,6 +144,12 @@ pub unsafe extern "C" fn kn_block_home_at(first: bool, ms: f64, opacity: *mut f6
     }
 }
 
+/// Le bloc à cheval sur le bord gauche (`right` : droit) d'une surface de cette taille.
+#[unsafe(no_mangle)]
+pub extern "C" fn kn_block_edge_place(right: bool, width: f64, height: f64) -> Place {
+    edge_place(if right { Edge::Right } else { Edge::Left }, width, height)
+}
+
 // Les étapes d'une connexion.
 
 fn with<R>(s: *mut Steps, f: impl FnOnce(&mut Steps) -> R) -> Option<R> {

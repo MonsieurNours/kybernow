@@ -52,7 +52,7 @@ tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un no
 tient ../tvos/KyberNowTV/SessionModel.swift "borrowSource.returning = loan != nil" "« Revenir » ne dit plus que le prêt a fini"
 tient KyberNowIOS/SessionController.swift "loanWatch.start(ask: " "« Revenir » reste après la fin du prêt"
 tient KyberNowIOS/SessionController.swift "if !menuComesFirst { super.showShortcutsReminder" "deux avis se disputent l'arrivée"
-tient KyberNowIOS/SessionController.swift "menuComesFirst = !isVisitor && ArrivalNotice.due" "un invité perd le rappel des raccourcis"
+tient KyberNowIOS/SessionController.swift "menuComesFirst = !isVisitor && near == nil && ArrivalNotice.due" "un invité perd le rappel des raccourcis"
 tient KyberNowIOS/SessionController.swift "stage?.trouble(quiet: idleEnded != nil)" "une session oubliée sonne comme une panne"
 tient KyberNowIOS/Cristal/TouchBoard.swift "noticeGate.run(a.run)" "« Accepter » répond à un appui parti avant lui"
 tient KyberNowIOS/Cristal/TouchBoard.swift "!shareAnswered.contains(" "une demande répondue reparaît"

@@ -770,9 +770,13 @@ struct ComputerFacts {
     var offers: [(id: String, title: String)] = []
     var others: [Other]
     var full = false
+    /// « Ajouter un écran » : cet ordinateur sait le faire, et n'en a pas déjà un.
+    var canAdd = false
+    /// L'appareil qui en est un, et son côté.
+    var added: (name: String, side: String)?
 }
 
-enum ComputerAction { case display(UInt32), offer(String), addDisplay, elsewhere, other(UUID), settings }
+enum ComputerAction { case display(UInt32), offer(String), addDisplay, removeDisplay, elsewhere, other(UUID), settings }
 
 struct ComputerPanel: View {
     let facts: ComputerFacts
@@ -788,13 +792,16 @@ struct ComputerPanel: View {
     var body: some View {
         SessionPanel(title: facts.name, maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
-                if !facts.displays.isEmpty || Available.extraDisplay {
+                if !facts.displays.isEmpty || facts.canAdd {
                     KNText(t("displays.displayShown"), .part).knPiece().accessibilityAddTraits(.isHeader)
                     DisplayRow(gap: 9 * u) {
                         ForEach(Array(facts.displays.enumerated()), id: \.element.id) { i, d in display(d, first: i == 0) }
-                        if Available.extraDisplay { addDisplay }
+                        if facts.canAdd { addDisplay }
                     }
                     .padding(.top, 9 * u).padding(.bottom, 15 * u).knRow().knPiece()
+                }
+                if let a = facts.added {
+                    PanelRow(name: a.name, help: a.side) { PanelButton(title: t("displays.remove")) { act(.removeDisplay) } }
                 }
                 if !facts.offers.isEmpty {
                     Flow(spacing: 7.5 * u, line: 7.5 * u) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title) { act(.offer(o.id)) } } }.padding(.bottom, 9 * u).knRow()

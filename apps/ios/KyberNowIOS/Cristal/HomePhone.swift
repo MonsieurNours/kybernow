@@ -253,7 +253,7 @@ struct PhoneBar: View {
                 item(.plus, Ecran.link("tel.add"), Ecran.link("home.add")) { app.add() }
                 item(.code, Ecran.link("tel.join"), Ecran.link("home.join")) { app.join() }
                 item(.scan, Ecran.link("tel.scan"), Ecran.link("phone.home.scan")) { app.scan() }
-                if Available.extraDisplay { item(.ecranplus, Ecran.link("titles.useAsDisplay.court"), Ecran.link("titles.useAsDisplay.menu")) {} }
+                if !app.near.computers.isEmpty { item(.ecranplus, Ecran.link("titles.useAsDisplay.court"), Ecran.link("titles.useAsDisplay.menu")) { app.near.offering = true } }
             }
         }
     }
