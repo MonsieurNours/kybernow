@@ -275,7 +275,7 @@ pub fn profile_chip(cv: &mut Canvas, f: &mut Frame, p: Profile, x: f32, y: f32, 
 
 /// Ce qu'Admin refuse, dit sous le nom. Sur ce téléviseur, le compte vient
 /// toujours du code : on le retire, puis on ajoute l'ordinateur de nouveau.
-fn problem_text(p: Problem) -> &'static str {
+pub fn problem_text(p: Problem) -> &'static str {
     match p {
         Problem::Refused => tr(
             "Accès refusé : retirez cet ordinateur dans ses réglages, puis ajoutez-le à nouveau.",

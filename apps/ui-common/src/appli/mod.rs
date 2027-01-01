@@ -298,6 +298,8 @@ pub enum Order {
     /// Devenir l'écran d'un ordinateur ; ne plus l'être.
     BecomeDisplay { machine: String, right: bool },
     StopDisplay,
+    /// Retour à l'accueil d'une télé ou d'une console portable, plus rien à remonter : quitter l'app.
+    Leave,
     /// Répondre à une demande.
     Answer { accept: bool, always: bool },
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
@@ -1867,6 +1869,11 @@ impl Ui {
                 Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }),
                 Some(k) => self.close(k),
                 None if self.low || self.focus.starts_with("ti-") || self.focus == "tout" => { self.go("connect", win); }
+                // Ailleurs sur l'accueil, Retour remonte d'abord au bouton principal ; de là, il quitte.
+                None if self.mode == Mode::Home && !self.desk() => {
+                    let n = win.find(self.main());
+                    if n == NONE || win.focused() == n || ["connect", "stop"].contains(&self.focus.as_str()) { self.orders.push(Order::Leave) } else { self.land(n, win) }
+                }
                 None => {}
             },
         }

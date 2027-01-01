@@ -335,6 +335,8 @@ pub struct StationLive {
     pub restarting: bool,
     /// Le compte de cet appareil ne la redémarre pas (`Info::can_restart`).
     pub no_restart: bool,
+    /// Elle sait créer une DualSense ; `None` : elle ne le dit pas.
+    pub dualsense: Option<bool>,
 }
 
 impl StationLive {
@@ -1605,6 +1607,9 @@ pub struct SessionUi {
     pub own: Own,
     /// Les vibrations sont coupées pour cette session.
     pub no_rumble: bool,
+    /// « Manette vue par les jeux » (`kybernow_ui::pad_view`), donné au cœur à chaque changement ; et ce qu'il répond.
+    pub pads_seen: &'static str,
+    pub pads_report: serde_json::Value,
 }
 
 /// Ce que l'app demande aux commandes de la session.
@@ -1804,6 +1809,8 @@ impl SessionUi {
             elsewhere: false,
             own: Own::default(),
             no_rumble: false,
+            pads_seen: kybernow_ui::pad_view::AUTO,
+            pads_report: serde_json::Value::Null,
         }
     }
 
@@ -6274,12 +6281,7 @@ impl App {
         let Some(b) = self.store.borrowed_like(address, port, login, fp.as_deref()) else { return Ok(fp) };
         let Some(known) = &b.fingerprint else { return Ok(fp) };
         if fp.is_none() || fingerprint::same_opt(Some(known), fp.as_deref()) { return Ok(Some(known.clone())) }
-        let h = &b.host;
-        Err(if crate::i18n::english() {
-            format!("This link isn't from the computer you know at {h}'s. If {h} reinstalled KyberNow Station, remove this computer, then add it again.")
-        } else {
-            format!("Ce lien ne vient pas de l'ordinateur que vous connaissez chez {h}. Si {h} a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau.")
-        })
+        Err(kybernow_ui::lend::other_station(&b.host))
     }
 
     /// « Emprunter » (ou « Demander à {hôte} ») sur la carte de l'ordinateur emprunté choisi. Sans mot de passe retenu
@@ -7145,11 +7147,11 @@ impl App {
                 let mut rows = vec![
                     choice(
                         Setting::Xbox360,
-                        tr("Manette vue par l'ordinateur", "Controller seen by the computer"),
-                        tr("Xbox 360 : tous les jeux la reconnaissent. Fidèle : le modèle branché.", "Xbox 360: every game recognises it. As is: the model you plugged in.").into(),
-                        vec!["Xbox 360".into(), tr("Fidèle", "As is").into()],
-                        (!st.xbox360) as usize,
-                        vec![false; 2],
+                        kybernow_ui::textes::tx("settings.setting.manette.label"),
+                        kybernow_ui::textes::txv("settings.setting.manette.help", &[("n", &h.name)]),
+                        (0..3).map(|i| kybernow_ui::textes::tx(&format!("settings.value.manette.{i}")).to_string()).collect(),
+                        kybernow_ui::pad_view::at(st.pads_seen()),
+                        vec![false; 3],
                     ),
                     toggle(Setting::Combo, "L1 + R1 + Start + Select", tr("Tenus ensemble, ils ouvrent le menu de session.", "Held together, they open the session menu.").into(), st.combo),
                     choice(
@@ -7685,7 +7687,12 @@ impl App {
             // Vaut tout de suite, en session aussi : le bouton ou le bord haut se lisent à chaque dessin (`menu_of`).
             Setting::Menu => st.menu = pick(&MENU, i),
             Setting::Camera => st.camera_1080 = i == 1,
-            Setting::Xbox360 => st.xbox360 = if i == usize::MAX { !st.xbox360 } else { i == 0 },
+            // Vaut tout de suite, en session aussi.
+            Setting::Xbox360 => {
+                let k = kybernow_ui::pad_view::of(if i == usize::MAX { (kybernow_ui::pad_view::at(st.pads_seen()) + 1) % 3 } else { i });
+                st.see_pads(k);
+                for s in self.sessions.iter_mut().filter(|s| s.host == id && s.guest.is_none()) { s.pads_seen = k }
+            }
             Setting::Reliable => st.reliable = if i == usize::MAX { !st.reliable } else { i == 1 },
             Setting::VirtualDisplay => st.virtual_display = !st.virtual_display,
             Setting::BatteryLight => st.battery_light = !st.battery_light,
@@ -7913,6 +7920,11 @@ impl App {
         for s in self.sessions.iter_mut().filter(|s| s.host == host && s.guest.is_none() && s.console.is_none()) {
             s.pen = crate::pen::parse(mode).to_string();
         }
+    }
+
+    /// « Manette vue par les jeux » d'une session qui s'ouvre ; un invité ou un ami part en « Auto ».
+    pub fn pads_seen(&self, host: &str, guest: bool) -> &'static str {
+        self.store.host(host).filter(|_| !guest).map_or(kybernow_ui::pad_view::AUTO, |h| h.settings.pads_seen())
     }
 
     // MARK: - HDR

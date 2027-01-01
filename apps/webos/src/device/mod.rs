@@ -8,6 +8,8 @@
 
 mod accounts;
 mod autotest;
+mod computer;
+mod crystal;
 mod dl;
 mod jobs;
 mod log_send;
@@ -27,6 +29,7 @@ mod playstation;
 pub mod sdl;
 mod session;
 mod system;
+mod titles;
 
 use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -52,6 +55,10 @@ use crate::ui::{self, canvas::Canvas, Assets};
 /// Ce qui revient à la boucle principale (fils de fond, rappels du cœur).
 pub enum Event {
     Polled { id: String, polled: Polled },
+    /// Les titres d'un ordinateur ont changé (docs/titres.md).
+    Titles { id: String },
+    /// Où en est l'ouverture du titre choisi, dans une phrase.
+    Title(String),
     /// « Réveiller l'ordinateur » : les textes de l'attente et de l'ordinateur qui ne revient pas, ou pourquoi rien
     /// n'est parti.
     Woken { id: String, result: Result<(String, String), String> },
@@ -61,7 +68,7 @@ pub enum Event {
     /// Mise à jour des Stations : la vérification demandée à la Station est faite (`Console::station_check`) ; ce
     /// qu'elle annonce (`None` : Station d'avant la 0.11.3, ou pas de réponse).
     StationChecked { id: String, station: Option<crate::app::StationLive> },
-    Preview { id: String, jpeg: Vec<u8> },
+    Preview { id: String, jpeg: Vec<u8>, image: tiny_skia::Pixmap },
     Found(Vec<Found>),
     /// Comptes KyberNow : un code, une connexion, les ordinateurs d'un compte (`accounts.rs`).
     Account(accounts::AccountEvent),
@@ -75,12 +82,18 @@ pub enum Event {
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
     Invited { attempt: u32, result: Result<crate::model::Host, String> },
-    PairFailed(String),
+    PairFailed(crate::app::PairEnd),
     Status(Status),
     /// Mode de l'écran de la session (pour la dernière session).
     Mode(Mode),
     /// `hdr` : le décodeur a mis la dalle en HDR pour cette image.
-    Second { latency_ms: Option<f64>, fps: f64, mbps: f64, lost: u32, codec: String, hdr: bool, path: [Option<f64>; 6] },
+    /// `counts` : images perdues, paquets perdus, images clés demandées ; `aim` : le débit demandé, celui du profil, et s'il a baissé.
+    Second { latency_ms: Option<f64>, fps: f64, mbps: f64, lost: u32, codec: String, hdr: bool, path: [Option<f64>; 6], counts: (u32, u32, u32), aim: Option<(u32, u32, bool)>, rtt_ms: Option<f64>, measured: Option<f64> },
+    /// Les réglages d'un ordinateur : une réponse de sa Station.
+    Computer { host: String, reply: crate::computer::Reply },
+    /// Une session que personne n'utilise : l'avis (`None` : il n'a plus lieu d'être), puis la fin.
+    Idle(Option<crate::app::IdleUi>),
+    IdleEnd(crate::app::IdleEndUi),
     Notice(String),
     /// La session a trouvé le plafond de l'encodeur de son ordinateur (Mbit/s par écran) : à garder.
     EncoderCeiling(u32),
@@ -123,7 +136,14 @@ pub enum Event {
     /// Prêt de l'ordinateur, ami : le prêt accordé, ou le texte du refus.
     Borrowed { source: crate::app::BorrowSource, result: Result<Box<lend::Loan>, String> },
     /// Prêt de l'ordinateur, ami : l'état de l'ordinateur emprunté `id`.
-    LendStatus { id: String, live: crate::app::LendLive },
+    /// `refused` : le mot de passe que la Station refuse.
+    LendStatus { id: String, live: crate::app::LendLive, refused: Option<String> },
+    /// L'emprunt coupé de cet ordinateur : le prêt a fini.
+    LoanOver(String),
+    /// « Avec un compte d'ami » : l'empreinte que présente la Station (`None` : pas de réponse).
+    FriendProbed { address: String, port: u16, fingerprint: Option<String> },
+    /// La vue du prêt, relue hors session.
+    LendSeen { host: String, asked: u32, view: crate::app::LendHostView },
     /// « Avec un compte d'ami » : l'ordinateur vérifié (à garder, son état, le mot de passe donné), ou le refus.
     FriendAdded(Result<Box<(crate::model::Borrowed, crate::app::LendLive, String)>, String>),
     /// Prêt de l'ordinateur, hôte : la vue du prêt après une demande à Admin (en session, sur l'accueil), ou le refus.
@@ -266,6 +286,10 @@ pub fn run(args: &[String]) {
             app.images.insert(h.id.clone(), img);
         }
     }
+    titles::keep_only(&app.store.hosts);
+    for h in app.store.hosts.clone() {
+        titles::show(&mut app, &h.id);
+    }
     app.go(Screen::Home);
     // L'accueil au premier lancement, et une fois après la mise à jour qui l'apporte, sans compte (crate::welcome).
     let _ = app.welcome_at_launch();
@@ -299,6 +323,7 @@ pub fn run(args: &[String]) {
     search.set_direct(&app.store.playstation);
     let mut playing: Option<playstation::Playing> = None;
     let mut last_consoles = Instant::now() - Duration::from_secs(50);
+    let mut front = crystal::Front::new(&app, renderer);
     let mut cv = Canvas::new();
     let assets = Assets::load();
     let mut live: Option<Live> = None;
@@ -310,6 +335,10 @@ pub fn run(args: &[String]) {
     let mut dirty = true;
     let mut present = true;
     let mut ui_shown = true;
+    // L'ancienne texture n'est plus à jour depuis qu'un écran de la 0.90 a la fenêtre.
+    let mut ui_stale = false;
+    // Ce que l'écran de la 0.90 a demandé en se mettant à jour : fait au tour suivant.
+    let mut asked: Vec<Action> = Vec::new();
     let mut cursor_shown = true;
     let mut pads_played = false;
     let mut quit = false;
@@ -320,7 +349,9 @@ pub fn run(args: &[String]) {
     let mut last_offers = Instant::now() - Duration::from_secs(60);
 
     while !quit {
-        // Animations : l'arrivée en session, les capsules, les vibrations d'essai.
+        // Animations : l'arrivée en session, les capsules, les vibrations d'essai. La session d'un ordinateur a ses commandes de
+        // la 0.90 : elles disent elles-mêmes quand il leur faut une autre image, et rien ne se relit tant que rien ne change.
+        let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());
         let animating = app.session.as_ref().is_some_and(|s| matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages))
             || app.toast.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2)
             || app.session.as_ref().and_then(|s| s.notice.as_ref()).is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2)
@@ -342,16 +373,18 @@ pub fn run(args: &[String]) {
             last_slow_draw = Instant::now();
             dirty = true;
         }
-        let timeout = if animating { 16 } else { 50 };
+        // L'écran de la 0.90 dit lui-même quand il lui faut une autre image ; la synchro verticale donne la cadence.
+        let timeout = if front.on || commands { front.wait().min(if pads.mouse_active() { 16 } else { 50 }) } else if animating { 16 } else { 50 };
+        let animating = animating && !front.on && !commands;
         let mut ev = sdl::SDL_Event::default();
-        let mut actions: Vec<Action> = Vec::new();
+        let mut actions: Vec<Action> = std::mem::take(&mut asked);
         if unsafe { sdl::SDL_WaitEventTimeout(&mut ev, timeout) } != 0 {
             loop {
                 // Une partie sur une console : ses entrées d'abord (manettes au lecteur du cœur, clavier et Magic Remote
                 // traduits en manette) ; la barre et le clavier de la console se pilotent comme les menus de l'app.
-                let ps_done = playing.as_mut().is_some_and(|p| playstation::handle_sdl(&ev, &mut app, &mut pads, p, &mut actions, &mut dirty));
+                let ps_done = playing.as_mut().is_some_and(|p| playstation::handle_sdl(&ev, &mut app, &mut pads, p, &mut front, &mut actions, &mut dirty));
                 if !ps_done {
-                    handle_sdl(&ev, &mut app, &mut pads, live.as_mut(), &mut actions, &mut dirty, &mut present, &mut quit);
+                    handle_sdl(&ev, &mut app, &mut pads, live.as_mut(), &mut front, &mut actions, &mut dirty, &mut present, &mut quit);
                 }
                 if unsafe { sdl::SDL_PollEvent(&mut ev) } == 0 {
                     break;
@@ -360,10 +393,13 @@ pub fn run(args: &[String]) {
         }
         // Manette en souris : déplacement continu.
         if let Some(l) = live.as_ref()
-            && app.session.as_ref().is_some_and(|s| s.pad_mouse && !s.menu)
+            && app.session.as_ref().is_some_and(|s| s.pad_mouse && !s.menu && !s.held)
             && pads.mouse_step(&l.handle.shared)
         {
             present = true;
+        }
+        if let Some(l) = live.as_ref() {
+            dirty |= sync_pads(&mut app, &l.handle.session);
         }
         // Menu ouvert, ou manette en souris : la manette est posée pour le jeu, doigts levés.
         let playing_pads = app.pads_play();
@@ -378,7 +414,7 @@ pub fn run(args: &[String]) {
         if in_game(&app) {
             pads.clear_held();
         } else if let Some(n) = pads.repeat_nav() {
-            actions.extend(app.nav(n));
+            actions.extend(nav(&mut app, &mut front, n));
             dirty = true;
         }
 
@@ -505,8 +541,7 @@ pub fn run(args: &[String]) {
             }
             // Les ordinateurs empruntés : leur état (« Disponible », « Occupé »…), avec le mot de passe connu.
             for b in &app.store.borrowed {
-                let password = if b.remember { b.password.clone() } else { app.lend_passwords.get(&b.id).cloned().unwrap_or_default() };
-                if !password.is_empty() && !(app.borrow.busy && app.borrow.id == b.id) {
+                if let Some(password) = app.lend_password(b).filter(|_| !(app.borrow.busy && app.borrow.id == b.id)) {
                     jobs::lend_poll(b.clone(), password, tx.clone());
                 }
             }
@@ -525,8 +560,7 @@ pub fn run(args: &[String]) {
         // toutes les 2 s pendant que la rubrique Son est ouverte (aussi
         // depuis le menu de session).
         if app.screen == Screen::Settings
-            && !app.settings_global
-            && app.current_section() == crate::app::Section::Sound
+            && (front.on && (app.settings_global || front.settings_section() == Some("son")) || !front.on && !app.settings_global && app.current_section() == crate::app::Section::Sound)
             && last_multichannel.elapsed() > Duration::from_secs(2)
         {
             last_multichannel = Instant::now();
@@ -583,8 +617,42 @@ pub fn run(args: &[String]) {
             dirty = true;
         }
         rec_tick = tick;
-        let show_ui = app.screen != Screen::Session || ui::session_overlay_visible(&app);
+        // L'écran de la 0.90 : il suit l'app, se dessine s'il a changé, et dit ce qu'il demande.
+        titles::hold(live.is_some());
         if dirty {
+            app.pads = pads.infos();
+        }
+        // La première image : la session est ouverte, le bloc s'écarte, et l'avis des raccourcis passe (une fois par
+        // session, `App::first_image`).
+        if live.as_ref().is_some_and(|l| l.handle.shared.shown.load(Ordering::Relaxed)) && app.session.as_ref().is_some_and(|s| !s.streamed && s.phase == Phase::Streaming) {
+            if let Some(s) = app.session.as_mut() { s.streamed = true }
+            app.first_image();
+            dirty = true;
+        }
+        let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());
+        let mut shown = front.shows(&app);
+        if if commands && front.in_session() { front.due(dirty) } else { shown } {
+            front.on |= shown;
+            asked.extend(front.follow(&mut app, dirty));
+            shown = front.shows(&app);
+            front.on |= shown;
+        }
+        if !shown && front.on {
+            front.rest();
+            (dirty, present) = (true, true);
+        }
+        // L'ancien dessin par-dessus l'image : une partie sur une console, une confirmation.
+        let overlay = if commands { app.dialog.is_some() } else { ui::session_overlay_visible(&app) };
+        let show_ui = shown || app.screen != Screen::Session || overlay;
+        if shown {
+            if front.paint() {
+                present = true;
+            }
+            present |= dirty;
+            (dirty, ui_stale) = (false, true);
+            app.hits.clear();
+            app.hits_for = None;
+        } else if dirty || (show_ui && std::mem::take(&mut ui_stale)) {
             if show_ui {
                 app.pads = pads.infos();
                 app.hits = ui::draw(&app, &mut cv, &assets);
@@ -597,7 +665,8 @@ pub fn run(args: &[String]) {
                 app.hits_for = None;
             }
             dirty = false;
-            present = true;
+            // Rien n'était montré, rien ne l'est : la vidéo passe seule, dans son plan.
+            present |= show_ui || ui_shown;
         }
         if show_ui != ui_shown {
             ui_shown = show_ui;
@@ -605,13 +674,13 @@ pub fn run(args: &[String]) {
         }
         // Le pointeur de la Magic Remote : caché pendant le jeu (sauf en souris,
         // où l'app dessine celui de l'ordinateur), montré ailleurs.
-        let in_game = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| !s.menu && !s.keys && matches!(s.phase, Phase::Streaming));
+        let in_game = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| !s.menu && !s.keys && !s.held && matches!(s.phase, Phase::Streaming) && (s.remote_mouse || !front.answerable()));
         if cursor_shown == in_game {
             cursor_shown = !in_game;
             sdl::system_cursor(cursor_shown);
         }
         if present {
-            draw_frame(&video, show_ui, live.as_ref(), &app);
+            draw_frame(&video, show_ui, front.on.then_some(&mut front), live.as_ref(), &app);
             present = false;
         }
     }
@@ -631,17 +700,20 @@ pub fn run(args: &[String]) {
     mires::show(None);
     esplayer::quit();
     ndl::quit();
+    front.destroy();
     unsafe { sdl::SDL_Quit() };
     log::info!("KyberNow Link s'arrête");
 }
 
 /// Compose la fenêtre : transparent (le plan vidéo dessous), l'interface si
 /// elle est montrée, le pointeur de l'ordinateur pendant la session.
-fn draw_frame(video: &Video, show_ui: bool, live: Option<&Live>, app: &App) {
+fn draw_frame(video: &Video, show_ui: bool, front: Option<&mut crystal::Front>, live: Option<&Live>, app: &App) {
     unsafe {
         sdl::SDL_SetRenderDrawColor(video.renderer, 0, 0, 0, 0);
         sdl::SDL_RenderClear(video.renderer);
-        if show_ui {
+        if let Some(f) = front {
+            f.draw();
+        } else if show_ui {
             sdl::SDL_RenderCopy(video.renderer, video.ui, std::ptr::null(), std::ptr::null());
         }
         // Manette ou Magic Remote en souris : le pointeur est toujours dessiné.
@@ -653,7 +725,7 @@ fn draw_frame(video: &Video, show_ui: bool, live: Option<&Live>, app: &App) {
             && !video.cursor.is_null()
             && (!l.pointer_hidden || forced)
             && app.screen == Screen::Session
-            && app.session.as_ref().is_some_and(|s| !s.menu && matches!(s.phase, Phase::Streaming))
+            && app.session.as_ref().is_some_and(|s| !s.menu && !s.held && matches!(s.phase, Phase::Streaming))
             && let Some((x, y)) = l.pointer
         {
             let (hw, hh) = l.handle.shared.host_size();
@@ -673,10 +745,32 @@ fn draw_frame(video: &Video, show_ui: bool, live: Option<&Live>, app: &App) {
     }
 }
 
-/// Les entrées vont à l'ordinateur (session à l'image, sans menu ni panneau ni confirmation par-dessus). Une partie
+/// Les entrées vont à l'ordinateur (session à l'image, sans menu ni question ni confirmation par-dessus). Une partie
 /// sur une console n'est jamais « en jeu » ici : ses entrées passent par `playstation::handle_sdl`.
 fn in_game(app: &App) -> bool {
     app.in_game()
+}
+
+/// Une touche de navigation : à l'écran de la 0.90 s'il a la fenêtre, sinon à l'ancienne interface.
+fn nav(app: &mut App, front: &mut crystal::Front, n: Nav) -> Vec<Action> {
+    if front.on { front.nav(app, n) } else { app.nav(n) }
+}
+
+/// « Manette vue par les jeux » : le choix de la session, donné au cœur quand il change, et ce qu'il dit de chaque manette.
+/// Rend vrai si l'interface a changé.
+fn sync_pads(app: &mut App, session: &kybernow_core::session::Session) -> bool {
+    let Some(s) = app.session.as_mut().filter(|s| s.ps.is_none()) else { return false };
+    let mut now = session.pad_choice();
+    let view = kybernow_core::input::PadView::parse(s.pads_seen).unwrap_or_default();
+    if now.view != view {
+        session.set_pad_view(view);
+        log::info!("manettes vues par les jeux : {}", view.key());
+        now = session.pad_choice();
+    }
+    let report = now.ui_json();
+    let changed = s.pads_report != report;
+    if changed { s.pads_report = report }
+    changed
 }
 
 /// Une manette annoncée à l'ordinateur, avec ce qu'elle a au-delà de ses touches (docs/dualsense.md).
@@ -694,12 +788,30 @@ fn announce_pad(p: &InputPipeline, pads: &pads::Pads, slot: usize) {
 static FOREGROUND: AtomicBool = AtomicBool::new(false);
 
 #[allow(clippy::too_many_arguments)]
-fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: Option<&mut Live>, actions: &mut Vec<Action>, dirty: &mut bool, present: &mut bool, quit: &mut bool) {
+fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: Option<&mut Live>, front: &mut crystal::Front, actions: &mut Vec<Action>, dirty: &mut bool, present: &mut bool, quit: &mut bool) {
     // Une partie sur une console n'est jamais « en jeu » ici : ses entrées passent par `playstation::handle_sdl`, et sa barre
     // ou son clavier se pilotent comme les menus.
     // Une confirmation arrivée en jeu est dessinée par-dessus l'image : OK et flèches sont à elle (WEBOS-12).
     let in_game = in_game(app);
     let input = live.as_ref().and_then(|l| l.handle.shared.current_input());
+    // Une touche prise par le menu se relâche ici, même s'il s'est refermé entre-temps : l'ordinateur ne l'a jamais vue.
+    let ours = ev.kind() == sdl::SDL_KEYUP && front.key_up(ev.key().0);
+    if front.on && !in_game && front.event(ev, app, actions) {
+        if ev.kind() == sdl::SDL_KEYDOWN {
+            front.key_down(ev.key().0);
+        }
+        *dirty |= !actions.is_empty();
+        return;
+    }
+    // Un avis attend une réponse, tout fermé : le pointeur de la Magic Remote la choisit, sauf quand il est à l'ordinateur.
+    if in_game && matches!(ev.kind(), sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP) && app.session.as_ref().is_some_and(|s| !s.remote_mouse) {
+        let (_, x, y) = ev.button();
+        if front.grabbed() || ev.kind() == sdl::SDL_MOUSEBUTTONDOWN && front.takes(x, y) {
+            front.event(ev, app, actions);
+            *dirty = true;
+            return;
+        }
+    }
     match ev.kind() {
         sdl::SDL_QUIT => *quit = true,
         // L'app passe en arrière-plan (autre app, veille du téléviseur) : touches relâchées, image figée et débit
@@ -724,13 +836,17 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             let (sc, repeat) = ev.key();
             // Touches propres à la télécommande.
             let remote_back = sc == sdl::SC_WEBOS_BACK || sc == sdl::SC_AC_BACK;
+            if ours {
+                return;
+            }
             if in_game {
                 let s = app.session.as_ref().unwrap();
                 // Un invité n'a que le menu à ouvrir : Retour l'ouvre toujours.
                 let back_menu = s.guest.is_some() || app.selected().map(|h| h.settings.back_opens_menu).unwrap_or(true);
                 if (remote_back && back_menu) || sc == sdl::SC_WEBOS_EXIT || sc == sdl::SC_WEBOS_RED {
                     if down && !repeat {
-                        actions.extend(app.open_menu());
+                        front.key_down(sc);
+                        actions.extend(app.ask_menu());
                     }
                     *dirty = true;
                     return;
@@ -764,7 +880,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             if !down {
                 return;
             }
-            let nav = match sc {
+            let key = match sc {
                 sdl::SC_UP => Some(Nav::Up),
                 sdl::SC_DOWN => Some(Nav::Down),
                 sdl::SC_LEFT => Some(Nav::Left),
@@ -783,8 +899,9 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 }
                 _ => None,
             };
-            if let Some(n) = nav {
-                actions.extend(app.nav(n));
+            if let Some(n) = key {
+                front.key_down(sc);
+                actions.extend(nav(app, front, n));
                 *dirty = true;
             }
         }
@@ -825,12 +942,6 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP => {
             let down = ev.kind() == sdl::SDL_MOUSEBUTTONDOWN;
             let (b, x, y) = ev.button();
-            // Le bandeau du profil Auto se choisit au pointeur de la Magic Remote (hors Magic Remote en souris).
-            if in_game && down && b == 1 && app.auto_banner_visible() && app.session.as_ref().is_some_and(|s| !s.remote_mouse) {
-                actions.extend(app.pointer_click(x as f32, y as f32));
-                *dirty = true;
-                return;
-            }
             if in_game {
                 if app.session.as_ref().is_some_and(|s| s.remote_mouse)
                     && let Some(p) = input
@@ -934,9 +1045,13 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 && let Some((true, mouse)) = s.and_then(|s| s.role().map(|r| (!r.pads(), s.pad_mouse)))
                 && (matches!(which, 4 | 6) || (which == 1 && !mouse))
             {
-                actions.extend(app.open_menu());
+                actions.extend(app.ask_menu());
                 *dirty = true;
                 return;
+            }
+            // Les quatre touches : l'avis qui les montre se remplit, et menu ouvert, elles le referment.
+            if is_button && app.screen == Screen::Session {
+                front.combo(which, down);
             }
             if in_game && s.is_some_and(|s| s.pad_mouse) {
                 if let Some(p) = &input {
@@ -973,8 +1088,20 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 p.combo().button(slot as u32, b, false);
             }
             // Hors jeu : la manette pilote l'app.
+            // Et chez l'ordinateur : rien de ce qui était tenu à l'ouverture n'y reste enfoncé.
+            if is_button
+                && !down
+                && app.session.as_ref().is_some_and(|s| s.held)
+                && let Some(p) = &input
+                && let Some(b) = pads::core_button(which)
+            {
+                p.gamepad_button(slot as u32, b, false);
+            }
+            if front.on && is_button && !down && which == 0 {
+                actions.extend(front.released(app));
+            }
             if let Some(n) = pads.nav(is_button, which, down, value) {
-                actions.extend(app.nav(n));
+                actions.extend(nav(app, front, n));
                 *dirty = true;
             }
         }
@@ -1003,15 +1130,15 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         }
         Event::Station { id, op, result } => app.station_answer(&id, op, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
-        Event::Preview { id, jpeg } => {
+        Event::Titles { id } => titles::show(app, &id),
+        Event::Title(text) => app.toast(text),
+        Event::Preview { id, jpeg, image } => {
             // Ordinateur retiré pendant la sonde : son aperçu n'est pas recréé (WEBOS-17).
             if app.store.host(&id).is_none() {
                 return;
             }
-            if let Some(img) = ui::canvas::decode_jpeg(&jpeg) {
-                let _ = std::fs::write(Store::image_path(&id), &jpeg);
-                app.images.insert(id, img);
-            }
+            let _ = std::fs::write(Store::image_path(&id), &jpeg);
+            app.images.insert(id, image);
         }
         Event::LogUploading { attempt } => app.log_uploading(attempt),
         Event::LogSent { attempt, result } => actions.extend(app.log_sent(attempt, result)),
@@ -1025,11 +1152,11 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             app.found = list;
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
-            // Ajout par code en cours : le code va aussi aux Stations apparues depuis.
+            // Ajout par code en cours : l'ordinateur choisi vient de reparaître.
             if app.screen == Screen::Add
                 && app.add.step == AddStep::Code
                 && !app.add.code.is_empty()
-                && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address))
+                && !app.to_ask().is_empty()
             {
                 actions.push(Action::StartPairing);
             }
@@ -1042,19 +1169,19 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             for c in pairing.drain(..) {
                 c.store(true, Ordering::Relaxed);
             }
-            let name = host.name.clone();
-            let id = app.store.put(host);
+            let id = app.store.put_known(host);
             // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
             app.after_pairing(&id);
-            app.store.selected = Some(id);
+            app.store.selected = Some(id.clone());
             app.store.save();
-            app.toast(format!("{name} {}", tr("est ajouté", "added")));
-            app.go(Screen::Home);
+            app.add.step = crate::app::AddStep::Added(id);
+            app.go(Screen::Add);
         }
-        Event::PairFailed(msg) => app.add.message = Some(msg),
+        Event::PairFailed(end) => app.pair_failed(end),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
-            let mut first_image = false;
+            let mut console_shown = false;
+            s.restarted |= matches!(st, Status::StationRestarting);
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
                 // La Station redémarre (dernier recours) : « Connexion » en attendant de le montrer.
@@ -1065,8 +1192,9 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                     if s.phase != Phase::Streaming && app.screen == Screen::Session {
                         app.focus = crate::app::Target::Menu(crate::app::MenuItem::Resume);
                     }
-                    s.streamed = true;
-                    first_image = true;
+                    // Une console ne le dit qu'avec sa première image ; un ordinateur, dès le lien établi (`Shared::shown`).
+                    console_shown = s.ps.is_some();
+                    s.streamed |= console_shown;
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
@@ -1081,12 +1209,24 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                     // texte vient de l'erreur typée du cœur (`Event::RelayError`), pas de celui d'Admin.
                     let relay = live.as_mut().and_then(|l| l.relay_error.take());
                     let error = session::relay_failure_text(relay.as_ref(), error, &s.name);
+                    // Fermée faute d'activité : la page attend la personne et le dit, sans parler de panne.
+                    let error = s.idle_end.as_ref().map(|e| e.text.clone()).or(error);
                     Phase::Ended { error }
                 }
             };
+            // Un autre appareil a pris la main, ou Admin y a mis fin : la page le dit. Prêté, l'accueil le dira à la place.
+            if matches!(s.phase, Phase::Ended { error: None })
+                && let Some(why) = app.ended_elsewhere()
+                && let Some(s) = app.session.as_mut()
+            {
+                s.phase = Phase::Ended { error: Some(why) };
+            }
+            let Some(s) = app.session.as_mut() else { return };
             if let Phase::Ended { error: None } = s.phase {
                 // Un emprunt rendu : « Vous avez rendu l'ordinateur. », en avis sur l'accueil qui revient.
                 let said = s.borrow.as_ref().and_then(|b| b.end_text.clone());
+                // L'hôte n'a plus la main : un prêt commence peut-être, l'accueil le dira.
+                actions.extend(app.lend_after());
                 // Fin voulue : retour direct à l'accueil.
                 app.session = None;
                 app.go(Screen::Home);
@@ -1105,8 +1245,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 app.pads_unavailable_notice(pads.slots().len());
                 app.auto_banner_check();
             }
-            // La première image : l'avis des raccourcis (une fois par session, `App::first_image`).
-            if first_image {
+            if console_shown {
                 app.first_image();
             }
             // Un ordinateur d'un compte KyberNow : la session de l'appareil fermée (le compte est oublié), ou un
@@ -1123,7 +1262,20 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 app.watch_display(l.handle.session.watch_display());
             }
         }
-        Event::Second { latency_ms, fps, mbps, lost, codec, hdr, path } => {
+        Event::Computer { host, reply } => crate::crystal_settings::replied(app, &host, reply),
+        Event::Idle(notice) => {
+            if let Some(s) = app.session.as_mut() {
+                // Le même avis redit garde son décompte du départ.
+                let of = s.idle.as_ref().map_or(0, |i| i.of);
+                s.idle = notice.map(|n| crate::app::IdleUi { of: of.max(n.of), ..n });
+            }
+        }
+        Event::IdleEnd(end) => {
+            if let Some(s) = app.session.as_mut() {
+                s.idle_end = Some(end);
+            }
+        }
+        Event::Second { latency_ms, fps, mbps, lost, codec, hdr, path, counts, aim, rtt_ms, measured } => {
             if let Some(l) = live.as_mut() {
                 l.hdr |= hdr;
                 if let Some(v) = latency_ms {
@@ -1135,7 +1287,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 // Regarder : l'écran regardé suit aussi le choix d'un autre spectateur du même partage.
                 app.watch_display(l.handle.session.watch_display());
                 if let Some(s) = app.session.as_mut() {
-                    s.stats = Some(Stats { latency_ms, fps, mbps, lost, mode: format!("{} × {}", l.mode.0, l.mode.1), codec, hdr, path });
+                    let now = Stats { latency_ms, fps, mbps, lost, mode: format!("{} × {}", l.mode.0, l.mode.1), codec, hdr, path, aim, rtt_ms, measured, ..Stats::default() };
+                    s.stats = Some(now.after(s.stats.as_ref(), counts));
                 }
             }
         }
@@ -1170,9 +1323,11 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 video.cursor_size = (w, h, hx, hy);
             }
         }
+        // « Vibrations » coupées dans le menu : le jeu en demande, la manette ne bouge pas.
+        Event::Rumble(_) if app.session.as_ref().is_some_and(|s| s.no_rumble) => {}
         Event::Rumble(r) => pads.rumble(r.id as usize, r.large_motor, r.small_motor, r.duration_ms),
         Event::PadEffect(pad, report) => pads.game_effect(pad as usize, &report),
-        Event::Combo => actions.extend(app.open_menu()),
+        Event::Combo => actions.extend(app.ask_menu()),
         Event::InputReady => {
             if let Some(l) = live.as_ref()
                 && let Some(p) = l.handle.shared.current_input()
@@ -1258,11 +1413,12 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 connect_borrower(app, live, tx, *loan, source);
             }
             Ok(loan) => jobs::borrow_leave(*loan),
-            Err(e) => app.borrow_failed(&source, e),
+            Err(e) => actions.extend(app.borrow_failed(&source, e)),
         },
-        Event::LendStatus { id, live: l } => {
-            app.lend_live.insert(id, l);
-        }
+        Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
+        Event::LoanOver(id) => app.loan_checked(&id),
+        Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
+        Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
         Event::FriendAdded(result) => match result {
             Ok(b) => {
                 let (b, l, password) = *b;
@@ -1374,6 +1530,16 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             app.store.save();
         }
         Action::CheckUpdate if cfg!(feature = "store") => {}
+        // L'étoile d'un titre : gardée par l'ordinateur ou par cette télé (le cœur décide), hors du fil de l'interface.
+        Action::Favourite { host, title, on } => {
+            if let Some(h) = app.store.host(&host).cloned() {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    titles::favourite(&accounts::console_of(&h), &h.id, &title, on);
+                    let _ = tx.send(Event::Titles { id: h.id });
+                });
+            }
+        }
         Action::CheckUpdate => {
             app.update = crate::app::UpdateState::Checking;
             jobs::check_update(app.store.app.beta, tx.clone());
@@ -1391,9 +1557,15 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             let codec = app.codec_for(&h);
             let device = device_info(&app.store, &app.tv);
             let hdr = session::HdrAsk::of(app, Some(&h));
-            let handle = session::start(&h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, hdr, tx.clone());
+            // Le titre choisi (docs/titres.md), pris ici : il ne s'ouvrira pas une autre fois.
+            let title = app.take_title(&host);
+            let handle = session::start(title, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, hdr, tx.clone());
             let mut ui = SessionUi::new(&h.id, &h.name, profile, h.settings.game_mode_hint);
             ui.hdr = app.hdr_ui(&h);
+            // « Manette vue par les jeux » : le choix retenu ; `sync_pads` le redonne à chaque changement.
+            ui.pads_seen = h.settings.pads_seen();
+            handle.session.set_pad_view(kybernow_core::input::PadView::parse(ui.pads_seen).unwrap_or_default());
+            if let Some(d) = app.live.get(&h.id).and_then(|l| l.dualsense) { handle.session.set_pad_station(d) }
             app.session = Some(ui);
             app.screen = Screen::Session;
             app.focus = crate::app::Target::CancelConnect;
@@ -1425,12 +1597,47 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             }
             if let Some(s) = app.session.as_mut() {
                 s.menu = false;
+                s.quit = true;
                 s.phase = Phase::Ending;
+            }
+        }
+        // Définition, fréquence, image allégée : les réglages et l'écran de l'ordinateur, ensemble.
+        Action::Light(on) => {
+            if let (Some(l), Some((profile, h))) = (live.as_ref(), app.session.as_ref().and_then(|s| Some((s.profile, app.store.host(&s.host)?)))) {
+                let (w, hh, fps) = app.session_mode(h);
+                // « Alléger l'image » : 1080p à 60 Hz au plus, à la forme de la dalle.
+                let mode = if on && hh > 1080 { (((w as u64 * 1080 / hh as u64) as u32) & !1, 1080, fps.min(60)) } else if on { (w, hh, fps.min(60)) } else { (w, hh, fps) };
+                let settings = session::settings(h, profile, app.codec_for(h), mode, app.net.cap_mbps(), session::HdrAsk::of(app, Some(h)));
+                l.handle.shared.set_wanted(&settings);
+                l.handle.session.set_settings(settings);
+                l.handle.session.set_mode(Mode { width: mode.0, height: mode.1, refresh: mode.2 });
+            }
+        }
+        Action::Mute(on) => media::set_muted(on),
+        Action::Stay => {
+            if let Some(l) = live.as_ref() {
+                l.handle.session.stay();
+            }
+            // L'avis s'en va tout de suite, sans attendre que la Station le dise.
+            if let Some(s) = app.session.as_mut() {
+                s.idle = None;
+            }
+        }
+        Action::IdleWarned(n) => {
+            if let Some(l) = live.as_ref() {
+                l.handle.session.idle_warned(n);
+            }
+        }
+        Action::Computer { host, ask } => {
+            if let Some(h) = app.store.host(&host).cloned() {
+                let away = app.live.get(&host).is_some_and(|l| l.online == Online::Away);
+                computer::ask(h, away, ask, tx.clone());
             }
         }
         Action::SetProfile(p) => {
             if let (Some(l), Some(h)) = (live.as_ref(), app.session.as_ref().and_then(|s| app.store.host(&s.host))) {
                 let mode = app.session_mode(h);
+                let mode = if app.session.as_ref().is_some_and(|s| s.light) { (mode.0.min(1920), mode.1.min(1080), mode.2.min(60)) } else { mode };
                 let codec = app.codec_for(h);
                 let hdr = session::HdrAsk::of(app, Some(h));
                 let settings = session::settings(h, p, codec, mode, app.net.cap_mbps(), hdr);
@@ -1482,11 +1689,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             }
         }
         Action::StartPairing => {
-            // Le code va aux Stations trouvées à qui il n'a pas encore été présenté.
+            // Le code ne va qu'à l'ordinateur choisi, une fois.
             let targets: Vec<jobs::Target> = app
-                .new_found()
+                .to_ask()
                 .iter()
-                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address))
                 .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
                 .collect();
             if targets.is_empty() {
@@ -1585,8 +1791,23 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             jobs::borrow(app.borrow_source(), target, route, request, tx.clone());
         }
         Action::BorrowCancel => jobs::borrow_cancel(),
+        Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
+        Action::LoanCheck(id) => {
+            if let Some(b) = app.store.borrowed(&id).cloned() && let Some(password) = app.lend_password(&b) {
+                jobs::loan_check(b, password, tx.clone());
+            }
+        }
+        Action::LendLook(id) => {
+            if let Some(h) = app.store.host(&id).cloned() { jobs::lend_look(h, app.lend_asked, false, tx.clone()) }
+        }
+        Action::LendAfter { host, expected } => {
+            if let Some(h) = app.store.host(&host).cloned() { jobs::lend_look(h, app.lend_asked, expected, tx.clone()) }
+        }
         Action::ComeBack(source) => jobs::come_back(source, tx.clone()),
         Action::GiveBack => {
+            if let Some(s) = app.session.as_mut() {
+                s.quit = true;
+            }
             if let Some(l) = live.as_ref() {
                 if let Some(p) = l.handle.shared.current_input() {
                     p.release_all();
@@ -1613,6 +1834,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         Action::LendHome { host, op } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 jobs::lend_home(h, op, tx.clone());
+            } else {
+                app.lend_home_busy = false;
             }
         }
         Action::Poll(id) => {
@@ -1681,7 +1904,7 @@ fn connect_guest(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, fou
     let codec = app.codec_for(&h);
     let device = device_info(&app.store, &app.tv);
     let caps = session::guest_capabilities(app.tv.av1);
-    let handle = session::start(&h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, Some((&found, caps)), None, session::HdrAsk::guest(app), tx.clone());
+    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, Some((&found, caps)), None, session::HdrAsk::guest(app), tx.clone());
     let role = session::role_of(found.joined.role);
     let mut ui = match &found.joined.watch {
         // Regarder : les écrans de l'ordinateur (libellés du cœur), « Écran » si `menu()`, l'écran regardé.
@@ -1752,7 +1975,7 @@ fn connect_borrower(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, 
     let codec = app.codec_for(&h);
     let device = device_info(&app.store, &app.tv);
     let hdr = session::HdrAsk { want: app.borrowed_hdr_on(&key), screen: app.tv.hdr, decoder: app.tv.hdr_decoder, luminance: app.store.app.hdr_luminance };
-    let handle = session::start(&h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, Some(&loan), hdr, tx.clone());
+    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, Some(&loan), hdr, tx.clone());
     let b = crate::app::BorrowSessionUi::new(loan.borrowed.host_name(), &loan.borrowed.computer, loan.borrowed.until, source);
     let mut ui = SessionUi::borrower(&key, b);
     ui.hdr = app.borrowed_hdr_ui(&key);
@@ -1765,6 +1988,7 @@ fn connect_borrower(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, 
 
 /// Fin de session : la dernière session (au moins 3 s), pour Statistiques.
 fn finish(app: &mut App, l: Live) {
+    media::set_muted(false);
     // Un invité ne laisse rien : ni dernière session, ni aperçu, ni ordinateur ajouté.
     if l.guest {
         log::info!("session d'invité : {} s", l.started.elapsed().as_secs());

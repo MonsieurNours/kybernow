@@ -229,7 +229,12 @@ impl Pads {
             return match which {
                 0 => Some(Nav::Ok),
                 1 => Some(Nav::Back),
+                2 => Some(Nav::Add),
                 3 => Some(Nav::Options),
+                4 => Some(Nav::Join),
+                6 => Some(Nav::Menu),
+                9 => Some(Nav::PrevTab),
+                10 => Some(Nav::NextTab),
                 11 => Some(Nav::Up),
                 12 => Some(Nav::Down),
                 13 => Some(Nav::Left),
