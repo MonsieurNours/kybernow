@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.cristal
 
+import android.os.SystemClock
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -7,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -65,13 +67,27 @@ fun WithWindows(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalWindows provides here, content = content)
 }
 
-/** Une commande est-elle sous une fenêtre ouverte (ou dans une fenêtre qui s'en va) ? À demander au moment d'agir. */
+/** Une commande est-elle sous une fenêtre ouverte (ou dans une fenêtre qui s'en va), ou tout juste arrivée ([Held]) ? À demander au moment d'agir. */
 @Composable
 fun covered(): () -> Boolean {
     val all = LocalWindows.current
     val mine = LocalOverWindow.current
-    return remember(all, mine) { { all != null && all.top !== mine } }
+    val hold = LocalHold.current
+    return remember(all, mine, hold) { { hold() || all != null && all.top !== mine } }
 }
+
+internal val LocalHold = compositionLocalOf<() -> Boolean> { { false } }
+
+/** Une page, une question ou une liste qui vient d'arriver, ou de changer ([what]) : aucun appui n'est pris pendant une demi-seconde. Un OK déjà parti ne répond pas à ce qu'on n'a pas lu. */
+@Composable
+fun Held(what: Any?, content: @Composable () -> Unit) {
+    val outer = LocalHold.current
+    val at = remember(what) { SystemClock.uptimeMillis() }
+    val hold = remember(outer, at) { { outer() || SystemClock.uptimeMillis() - at < HOLD_MS } }
+    CompositionLocalProvider(LocalHold provides hold, content = content)
+}
+
+const val HOLD_MS = 500L
 
 /** Retient la commande qui a le focus, pour y revenir. */
 @Composable

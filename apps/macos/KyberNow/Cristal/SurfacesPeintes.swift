@@ -139,8 +139,9 @@ final class SurfacePainter {
         var home = false
     }
 
-    /// Éteint d'office tant que l'essai sur écran n'a pas eu lieu.
-    static let byDefault = false
+    /// Éteint d'office tant que l'essai sur écran n'a pas eu lieu ; une app d'essai peut le demander
+    /// (`KNSurfacesPeintes`, apps/macos/scripts/essai.sh).
+    static let byDefault = Bundle.main.object(forInfoDictionaryKey: "KNSurfacesPeintes") as? Bool ?? false
     /// Le secours, sans ligne dans les réglages : `defaults write <app> surfacesPeintes -bool NO` rend
     /// l'ancien affichage, `YES` donne celui-ci. Lu au départ d'une session.
     static var on: Bool { asked && SessionEngine.overlaysWork }
@@ -261,6 +262,7 @@ final class SurfacePainter {
         guard let host else { clear(); return false }
         let began = Self.busy()
         defer { measure?((Self.busy() - began) * 1000) }
+        (host.superview as? PaintVeil)?.settle()
         let k = scale()
         var list = wanted().filter { here || $0.home }, changed = false, busy = false, moved = false, fresh = false
         let animated = live > 0 && !resumed
