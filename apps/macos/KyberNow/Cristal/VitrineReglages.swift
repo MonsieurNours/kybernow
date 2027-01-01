@@ -301,6 +301,16 @@ enum VitrineReglages {
         return VitrineScene(view: AnyView(ShowApp(desk: k, section: section, start: start, query: query)), wait: 600)
     }
 
+    /// « Appareils acceptés », dans les réglages de l'app (docs/ecran-en-plus.md).
+    static func accepted(_ list: [AppDesk.Accepted]) -> VitrineScene {
+        var k = AppDesk()
+        k.accepted = list
+        k.chip = "Apple M4 Pro"
+        k.screen = "2560 × 1440 · 120 Hz · HDR"
+        k.microphones = (0..<3).map { rg("value.quelmicro.\($0)") }
+        return VitrineScene(view: AnyView(ShowApp(desk: k, section: .appareil, start: .init(), query: "")), wait: 600)
+    }
+
     private struct ShowApp: View {
         @Environment(\.colorScheme) private var scheme
         let desk: AppDesk

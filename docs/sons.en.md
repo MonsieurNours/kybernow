@@ -16,7 +16,7 @@ File names: `pass` (Crossing), `back` (Return), `knock` (Knock knock), `key` (Ke
 |---|---|---|
 | Crossing | The block starts to open (the [engine](plongee.en.md)'s “opening” phase), not on the click | All Link apps, web client |
 | Return | The block starts to close (“closing” phase); a session cut off by a failure plays Snag instead | All Link apps, web client |
-| Knock knock | A request arrives: new device, guest, borrowing. Once per request, at least three seconds apart | The host's device; the Station icon if nobody is in a session |
+| Knock knock | A request arrives: new device, guest, borrowing, extra display. Once per request, at least three seconds apart | The host's device; the Station icon if nobody is in a session |
 | Key | Access is granted | The device that was waiting |
 | Notch | The selection moves, with a controller or a remote | Android TV, LG, Linux, Steam Deck, Raspberry Pi; Windows and Mac with a controller |
 | Lamp | The computer being woken answers | The app that woke it |

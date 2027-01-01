@@ -17,6 +17,9 @@
 //   displays   → {"displays": [{"id", "x", "y", "width", "height", "refresh", "primary"}]}
 //   set_hdr    {"id", "on"} → {"supported", "before", "active"} (mode du même écran, en HDR ou en SDR)
 //   hdr        {"id"} → {"supported", "active"}
+//   extend     {"width", "height", "refresh", "hidpi", "left", "name", "serial"}
+//              → {"id", "width", "height", "refresh", "x", "y"} : l'écran en plus (extra.swift)
+//   retract    → {"windows": fenêtres remises à leur place}
 //   ping
 //
 // Le son de la session passe par les commandes ponctuelles `audio …`
@@ -72,6 +75,9 @@ final class Agent {
     private var scaled: Set<CGDirectDisplayID> = []
     /// Écrans du Mac éteints par `isolate`, et leur place d'avant.
     private var switchedOff: OffState?
+    /// L'écran en plus est posé à gauche (sinon à droite).
+    private var extraLeft = false
+    private let keeper = WindowKeeper()
 
     func handle(_ req: [String: Any]) throws -> [String: Any] {
         switch req["cmd"] as? String {
@@ -94,6 +100,8 @@ final class Agent {
         case "hdr":
             let id = CGDirectDisplayID(try int(req, "id"))
             return ["supported": virtuals.values.contains { $0.displayID == id }, "active": hdrActive(id)]
+        case "extend": return try extend(req)
+        case "retract": return ["windows": retract()]
         case "ping": return [:]
         default: throw Failure(message: "requête inconnue")
         }
@@ -108,7 +116,7 @@ final class Agent {
     /// Sert aussi à `create` sur un rang occupé (STMAC-11).
     private func remove(_ slot: Int) {
         guard let old = virtuals[slot] else { return }
-        if switchedOff != nil, virtuals.keys.allSatisfy({ $0 == slot }) {
+        if slot != extraSlot, switchedOff != nil, virtuals.keys.allSatisfy({ $0 == slot || $0 == extraSlot }) {
             _ = restore()
         }
         retina[old.displayID] = nil
@@ -131,7 +139,7 @@ final class Agent {
         remove(slot)
         let desc = CGVirtualDisplayDescriptor()
         desc.queue = displayQueue
-        desc.name = slot == 0 ? "KyberNow" : "KyberNow \(slot + 1)"
+        desc.name = req["name"] as? String ?? (slot == 0 ? "KyberNow" : "KyberNow \(slot + 1)")
         let allScales = hidpi && w >= scaledFromWidth && !follows
         // Toutes les échelles : macOS dessine jusqu'au double de la définition
         // de l'appareil (« 2560 × 1440 » sur un écran 4K : 5120 × 2880).
@@ -146,7 +154,9 @@ final class Agent {
         // Même numéro de série à chaque session : macOS retrouve les réglages
         // de l'écran. À toutes les échelles : un numéro par définition, pour
         // que macOS retienne l'échelle choisie pour chacune.
-        desc.serialNum = allScales ? scaledSerial(slot: slot, width: w, height: h) : 0x4B4E_0001 + UInt32(slot)
+        // L'écran en plus : un numéro par appareil, macOS le reconnaît quand il revient.
+        let own = (req["serial"] as? NSNumber)?.uint32Value
+        desc.serialNum = own ?? (allScales ? scaledSerial(slot: slot, width: w, height: h) : 0x4B4E_0001 + UInt32(slot))
         // Fabricant « KN » ; produit : 0x4B31 en 1x, 0x4B32 en Retina. Kyber
         // (correctif server/macos/kyber-patches/0001) y lit l'échelle : un
         // processus déjà lancé ne voit pas le mode d'un écran apparu après lui.
@@ -249,11 +259,12 @@ final class Agent {
         let lit = keepOthers || keptOn != nil || extinction != nil
         let want = Set(ids)
         waitUntil(seconds: 8) {
-            let active = Set(activeDisplays())
+            let active = Set(activeDisplays()).subtracting(extraIDs)
             return want.isSubset(of: active) && (lit || active == want) && CGDisplayIsMain(ids[0]) != 0
                 && ids.allSatisfy { shown($0) != nil }
         }
-        let active = Set(activeDisplays())
+        placeExtra()
+        let active = Set(activeDisplays()).subtracting(extraIDs)
         let screens: [Any] = ids.enumerated().map { i, id in
             guard active.contains(id), let m = shown(id) else { return NSNull() }
             let b = CGDisplayBounds(id)
@@ -358,6 +369,7 @@ final class Agent {
             // Sous le verrou : un nouvel Admin peut vouloir les rendre au même moment.
             _ = OffState.locked { state.switchOn() }
             switchedOff = nil
+            placeExtra()
         }
         (keptOn, extinction, screens) = (nil, nil, nil)
         doubtful = []
@@ -392,7 +404,8 @@ final class Agent {
         let ids = (req["ids"] as? [Any] ?? []).compactMap { ($0 as? NSNumber).map { CGDirectDisplayID($0.uint32Value) } }
         // La veille d'Admin, chaque seconde : c'est elle qui mesure le calme.
         if let extinction, let screens { extinction.look(screens) }
-        let active = activeDisplays()
+        // L'écran en plus n'est ni de la session, ni un écran du Mac rallumé.
+        let active = activeDisplays().filter { !extraIDs.contains($0) || ids.contains($0) }
         let modes: [[String: Int]] = ids.map { id in
             guard active.contains(id), let m = shown(id) else { return ["width": 0, "height": 0, "refresh": 0] }
             return ["width": m.w, "height": m.h, "refresh": m.hz]
@@ -431,6 +444,59 @@ final class Agent {
         }
         guard let m = shown(id) else { return ["width": 0, "height": 0, "refresh": 0] }
         return ["width": m.w, "height": m.h, "refresh": m.hz]
+    }
+
+    // MARK: écran en plus
+
+    private var extraIDs: Set<CGDirectDisplayID> { Set(virtuals[extraSlot].map { [$0.displayID] } ?? []) }
+
+    /// Crée l'écran en plus à côté de ceux qui sont allumés, sans toucher aux
+    /// autres (extra.swift).
+    private func extend(_ req: [String: Any]) throws -> [String: Any] {
+        // Des écrans du Mac s'éteignent encore : rien ne s'ajoute en même temps (extinction.swift).
+        guard extinction == nil else { throw Failure(message: "les écrans du Mac s'éteignent encore") }
+        _ = retract()
+        let before = keeper.places()
+        var asked = req
+        asked["slot"] = extraSlot
+        let created = try create(asked)
+        extraLeft = req["left"] as? Bool ?? false
+        guard let display = virtuals[extraSlot] else { return created }
+        let id = display.displayID
+        waitUntil(seconds: 8) { activeDisplays().contains(id) && shown(id) != nil }
+        guard activeDisplays().contains(id), let m = shown(id) else {
+            remove(extraSlot)
+            keeper.settle(before, seconds: settleSeconds, screens: { activeDisplays().filter { $0 != id }.map(CGDisplayBounds) })
+            throw Failure(message: "macOS n'a pas activé l'écran en plus")
+        }
+        placeExtra()
+        keeper.start(id, before: before)
+        let b = CGDisplayBounds(id)
+        return ["id": id, "width": m.w, "height": m.h, "refresh": m.hz, "x": Int(b.minX), "y": Int(b.minY)]
+    }
+
+    /// Retire l'écran en plus, ses fenêtres d'abord.
+    private func retract() -> Int {
+        guard let id = virtuals[extraSlot]?.displayID else { return 0 }
+        let moved = keeper.bringBack(others: activeDisplays().filter { $0 != id }.map(CGDisplayBounds))
+        let before = keeper.places()
+        remove(extraSlot)
+        writePanels()
+        waitUntil(seconds: 3) { !activeDisplays().contains(id) }
+        return moved + keeper.settle(before, seconds: settleSeconds, screens: { activeDisplays().map(CGDisplayBounds) })
+    }
+
+    /// (Re)pose l'écran en plus contre les écrans allumés : à sa création, et
+    /// quand une session les change.
+    private func placeExtra() {
+        guard let id = virtuals[extraSlot]?.displayID else { return }
+        let others = activeDisplays().filter { $0 != id }
+        guard !others.isEmpty else { return }
+        let main = CGDisplayBounds(others.contains(CGMainDisplayID()) ? CGMainDisplayID() : others[0])
+        let at = beside(others.map(CGDisplayBounds), main: main, size: CGDisplayBounds(id).size, left: extraLeft)
+        if CGDisplayBounds(id).origin == at { return }
+        configure { c in CGConfigureDisplayOrigin(c, id, Int32(at.x), Int32(at.y)) }
+        waitUntil(seconds: 2) { CGDisplayBounds(id).origin == at }
     }
 
     // MARK: HDR
@@ -843,6 +909,7 @@ func selfTest() throws -> [String: Any] {
         throw Failure(message: "commande « \(command) » inconnue de l'agent")
     }
     try audioSelfTest()
+    try extraSelfTest()
     try deskSelfTest()
     try journalSelfTest()
     let costs = try extinctionSelfTest()

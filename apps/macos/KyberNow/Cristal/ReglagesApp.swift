@@ -71,10 +71,13 @@ struct AppDesk {
     var searching = false
     var beta = false
     var journalBusy = false
+    /// « Toujours accepter » : ceux dont les demandes passent sans question (docs/ecran-en-plus.md).
+    struct Accepted: Identifiable { var id: String, name: String, detail: String, icon: KN.Icon = .laptop }
+    var accepted: [Accepted] = []
 
     var set: (_ id: String, _ value: Int) -> Void = { _, _ in }
     var act: (Act) -> Void = { _ in }
-    enum Act { case manage(String), signOut(String), signIn(String), welcome, calibrate, shortcuts, update, journal, licences, addPSN, pair(String), console(String), send, loginSettings }
+    enum Act { case manage(String), dropAccepted(String), signOut(String), signIn(String), welcome, calibrate, shortcuts, update, journal, licences, addPSN, pair(String), console(String), send, loginSettings }
 
     func t(_ key: String, _ more: [String: String] = [:]) -> String { rg(key, ["moi": here, "lemoi": hereInline].merging(more) { $1 }) }
 
@@ -296,7 +299,32 @@ struct RgAppPage: View {
         which.stack = long
         if desk.shows("quelmicro") { all.append(which) }
         all.append(toggle("echo", desk.echo))
+        if !desk.accepted.isEmpty {
+            var a = RgRow(id: "acceptes", title: Near.word("accepted"), help: Near.word("accepted_help"), control: AnyView(VStack(spacing: 0) { ForEach(desk.accepted) { acceptedLine($0) } }.padding(.top, 8 * u)))
+            a.stack = true
+            all.append(a)
+        }
         return all + desk.more(.appareil)
+    }
+
+    private func acceptedLine(_ a: AppDesk.Accepted) -> some View {
+        HStack(spacing: 14 * u) {
+            KNIcon(a.icon, side: KNIcon.side(for: 20) * u, color: kn.muted)
+            if phone {
+                VStack(alignment: .leading, spacing: 2 * u) {
+                    KNText(a.name, .strong())
+                    KNText(a.detail, .custom(15), color: kn.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 9 * u)
+            } else {
+                KNText(a.name, .strong(), maxLines: 1).frame(width: 190 * u, alignment: .leading)
+                KNText(a.detail, .custom(15), color: kn.muted, maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            KNButton(Near.word("accepted_drop"), size: .small) { desk.act(.dropAccepted(a.id)) }
+                .accessibilityLabel(Text(verbatim: "\(Near.word("accepted_drop")), \(a.name)"))
+        }
+        .frame(minHeight: 55 * u).padding(.top, 1).overlay(alignment: .top) { kn.line.frame(height: 1) }
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: Raccourcis

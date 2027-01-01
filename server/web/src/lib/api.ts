@@ -879,6 +879,29 @@ export interface RightsView {
   subjects: RightsSubject[]
 }
 
+/** Celui qui a donné un accord entre appareils, ou celui à qui il l'a donné ; `null` : la personne devant l'ordinateur. */
+export interface NearWho {
+  id: string
+  name: string
+  code: string | null
+}
+
+/** `displays` : « Appareils comme écrans » ; `null` si cet ordinateur ne sait pas. */
+export interface NearView {
+  consents: NearConsent[]
+  displays: boolean | null
+}
+
+/** `GET /api/near/consents` : ce que les appareils proches ont accepté une fois pour toutes (docs/ecran-en-plus.md). */
+export interface NearConsent {
+  id: string
+  use: 'display' | 'adds' | 'receive' | 'give' | 'live' | 'window'
+  never: boolean
+  since: number
+  giver: NearWho | null
+  other: NearWho | null
+}
+
 /** `GET /api/invites` : les invitations ouvertes, le maximum, les durées et le relais. */
 export interface InvitesView {
   invites: Invite[]
@@ -1100,6 +1123,9 @@ export const api = {
   invites: () => request<InvitesView>('GET', '/api/invites'),
   /** Refus `400` : nom vide, durée inconnue, deux invitations déjà. */
   createInvite: (name: string, days: number) => request<InviteShown>('POST', '/api/invites', { name, days }),
+  near: () => request<NearView>('GET', '/api/near/consents'),
+  setNearDisplays: (displays: boolean) => request<NearView>('PUT', '/api/near/settings', { displays }),
+  revokeNear: (id: string) => request<unknown>('DELETE', `/api/near/consents/${encodeURIComponent(id)}`),
   deleteInvite: (id: string) => request<InvitesView>('DELETE', `/api/invites/${encodeURIComponent(id)}`),
   invitePassword: (id: string) => request<InviteShown>('POST', `/api/invites/${encodeURIComponent(id)}/password`),
 
