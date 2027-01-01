@@ -5,18 +5,10 @@ Rien n'est envoyé. Les textes sont dans la fiche de chaque boutique, en frança
 | Boutique | Textes de la 0.90 | Ce qui a changé |
 |---|---|---|
 | App Store (iPhone, iPad, Apple TV) | [app-store-fiche.md](../app-store-fiche.md) | Description : jeux et apps à l'accueil, clavier automatique. Nouveautés de la 0.90, à n'utiliser que si une version est déjà en ligne |
-| Google Play (Android, Android TV) | [play-store-fiche.md](../play-store-fiche.md) | Description : clavier automatique. Nouveautés de la 0.90 (500 caractères au plus) |
-| Homebrew Channel (LG) | [fr.leslignesclaires.kybernow.yml](../../apps/webos/webosbrew/fr.leslignesclaires.kybernow.yml) | Rien : l'app LG garde son dessin et ses fonctions pour le moment. La fiche reste vraie, ses cinq captures aussi |
-| LG Content Store | [lg-content-store.md](../lg-content-store.md) | Rien, pour la même raison |
+| Google Play (Android, Android TV) | [play-store-fiche.md](../play-store-fiche.md) | Description : jeux et apps à l'accueil, clavier automatique. Nouveautés de la 0.90 (500 caractères au plus) |
+| Homebrew Channel (LG) | [fr.leslignesclaires.kybernow.yml](../../apps/webos/webosbrew/fr.leslignesclaires.kybernow.yml) | « Games and apps on the home screen » ajouté. Les cinq captures sont à refaire : `tv.accueil`, `session.tele.ouvert`, `tvset.image`, `manettes.auto`, `session.tele.raccourcis` |
+| LG Content Store | [lg-content-store.md](../lg-content-store.md) | Description : jeux et apps à l'accueil. Mêmes captures que Homebrew Channel. La fiche est en examen chez LG : à changer avec la version suivante |
 | Flathub | aucune | Pas prévu pour la 0.90 : une idée de la [feuille de route](../../ROADMAP.md). Le Flatpak reste joint à chaque version sur GitHub |
-
-## Google Play : si les jeux à l'accueil arrivent avant la sortie
-
-Tant qu'ils ne sont pas dans l'app Android, ne pas les annoncer. Le jour où ils y sont :
-
-- **Nouveautés** : remplacer « L'image arrive sur plus d'appareils. » par « Vos jeux et vos apps dès l'accueil : un toucher les lance. » ; en anglais, « The picture reaches more devices. » par “Your games and apps on the home screen: one tap starts them.”
-- **Description**, avant « Sur le téléphone et la tablette » : reprendre le paragraphe « Vos jeux et vos apps dès l'accueil » de la fiche App Store, intertitre en casse normale.
-- **Captures** : refaire l'accueil du téléphone, des tablettes et de la télé.
 
 ## Captures à refaire
 
@@ -61,13 +53,13 @@ Les écrans de l'iPad qui viennent du Mac (accueil, réglages) ne sont pas dans 
 | # | Légende | Page de vitrine | À refaire |
 |---|---|---|---|
 | 1 | Les jeux de votre ordinateur sur la télé du salon. | `tv.accueil.titres` | oui |
-| 2 | L'image en 4K et en HDR, le son en 5.1 ou 7.1. | `session.tele.pan.stats` | attendre le nouveau menu de session |
-| 3 | Jusqu'à quatre manettes, pour jouer à plusieurs. | `manettes.quatre` | attendre le nouvel écran |
+| 2 | L'image en 4K et en HDR, le son en 5.1 ou 7.1. | `session.tele.pan.stats` | oui |
+| 3 | Jusqu'à quatre manettes, pour jouer à plusieurs. | `manettes.quatre` | oui |
 | 4 | Ajoutez votre ordinateur sans rien taper. | `ajouter.tele.a2` | attendre le nouvel écran |
 | 5 | Réglez l'image et le son de chaque ordinateur. | `tvset.image` | attendre les nouveaux réglages |
 | 6 | La télécommande sert aussi de souris. | `session.tele.image` | non, si seule l'image de l'ordinateur se voit |
 
-L'app Apple TV n'a que son nouvel accueil et sa connexion. Les captures 2 à 5 restent vraies si la suite n'arrive pas avant la sortie.
+Les captures 4 et 5 restent vraies si la suite de l'app Apple TV n'arrive pas avant la sortie.
 
 ### Google Play
 
@@ -76,7 +68,7 @@ L'app Apple TV n'a que son nouvel accueil et sa connexion. Les captures 2 à 5 r
 | Téléphone (`android`) | 1 | Votre ordinateur dans votre poche. | `session.telephone.image` | oui |
 | | 2 | Jouez avec la manette à l'écran ou la vôtre. | session de jeu, manette à l'écran | oui |
 | | 3 | Pilotez votre bureau au doigt, comme un pavé tactile. | `session.telephone.ouvert.travail` | oui |
-| | 4 | Une image à la taille de votre écran, jusqu'à 120 Hz. | `phone.sans.accueil` ; `phone.accueil` avec les jeux | oui |
+| | 4 | Une image à la taille de votre écran, jusqu'à 120 Hz. | `phone.accueil` | oui |
 | | 5 | Retrouvez votre ordinateur aussi hors de chez vous. | `session.telephone.etat.relais.ouvert` | oui |
 | | 6 | Un profil pour jouer, un autre pour travailler. | `phoneset.image.bureau` | oui |
 | Tablettes 7 et 10 pouces (`android-tablette`) | 1 à 5 | Session : bureau, document, dessin, notes, jeu | `session.tablette.image` | oui |

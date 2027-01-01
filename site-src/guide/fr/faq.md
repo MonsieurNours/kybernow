@@ -55,7 +55,7 @@ Sur la page de connexion, choisissez « Mot de passe oublié ? » : un l
 
 ## Une session oubliée se ferme-t-elle toute seule ?
 
-Seulement si vous le voulez. Dans Admin, « Sécurité », « Sessions inactives » vaut « Jamais » au départ, ou 15, 30 ou 60 minutes. Deux minutes avant la fin, « Vous êtes toujours là ? » s'affiche, et n'importe quel geste suffit pour rester. L'avis existe dans les apps Mac, Windows, iPhone, iPad et Android, et dans le navigateur. Un invité inactif part seul, un prêt inactif rend l'ordinateur et un enregistrement en cours repousse la fin. Une app qui ne sait pas encore prévenir n'est jamais coupée.
+Seulement si vous le voulez. Dans Admin, « Sécurité », « Sessions inactives » vaut « Jamais » au départ, ou 15, 30 ou 60 minutes. Deux minutes avant la fin, « Vous êtes toujours là ? » s'affiche, et n'importe quel geste suffit pour rester. L'avis s'affiche dans les apps à jour et dans le navigateur. Un invité inactif part seul, un prêt inactif rend l'ordinateur et un enregistrement en cours repousse la fin. Une app qui ne sait pas encore prévenir n'est jamais coupée.
 
 # Chez vous et ailleurs
 
@@ -137,7 +137,7 @@ Un format d'image qui se compresse et se décompresse en une fraction de millise
 
 ## Puis-je lancer un jeu directement depuis l'accueil ?
 
-Avec les apps Mac, Windows, Linux, iPhone, iPad et Apple TV, oui. Vos jeux et vos apps s'affichent sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille, et le titre s'ouvre quand il répond. La Station doit être à jour. Avec les autres apps, vous choisissez une app à ouvrir au début de chaque session, dans les réglages de l'ordinateur, « Applications ».
+Avec toutes les apps KyberNow Link, oui. Vos jeux et vos apps s'affichent sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille, et le titre s'ouvre quand il répond. La Station doit être à jour. Vous pouvez aussi choisir une app à ouvrir au début de chaque session, dans les réglages de l'ordinateur, « Applications ».
 
 ## Puis-je jouer à ma PlayStation avec KyberNow ?
 

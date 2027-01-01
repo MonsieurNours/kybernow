@@ -95,7 +95,7 @@ In a browser, a “Keyboard” button appears next to the field you tap.
 
 ## The controller seen by games
 
-In “Controls”, on Mac, iPhone, iPad and Android, “Controller seen by games” sets what the computer shows to games. You can change it during the session: the controller reconnects for a moment.
+In “Controls”, “Controller seen by games” sets what the computer shows to games. You can change it during the session: the controller reconnects for a moment.
 
 | Choice | What games see |
 |---|---|
@@ -104,6 +104,10 @@ In “Controls”, on Mac, iPhone, iPad and Android, “Controller seen by games
 | Xbox | Every controller appears as an Xbox controller. |
 
 Depending on the computer and your device, the gyroscope, touchpad and light get through as well. During the session, the app shows what works with your controller, and why the rest doesn't. The on-screen controller is always seen as an Xbox controller.
+
+## A stick that moves by itself
+
+On Android TV, open “Controllers” and choose yours: a drifting stick shows. Choose “Fix this stick”, then let go of it for two seconds. The app measures, then ignores that small movement in your games, on your consoles and with the controller as a mouse. Beyond it, the stick keeps its full range. “Put it back as it was” cancels the correction, which is kept on this TV.
 
 ## On Apple TV
 

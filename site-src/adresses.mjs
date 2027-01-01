@@ -9,6 +9,11 @@ export const BASE = 'https://www.kybernow.app';
 export const APP_STORE = '';
 export const GOOGLE_PLAY = 'https://play.google.com/store/apps/details?id=fr.leslignesclaires.kybernow';
 
+/** Ce qui peut glisser après la 0.90. `false` retire d'un coup, du guide et de `llms.txt`, les passages
+ *  « <!-- si nom --> … <!-- fin --> » ; les essais refusent alors leurs mots partout. */
+export const PRET = { connexionDirecte: true, ecranEnPlus: true };
+export const garde = (s, pret = PRET) => s.replace(/<!-- si (\w+) -->\n?([\s\S]*?)<!-- fin -->\n?/g, (_, k, t) => { if (!(k in pret)) throw new Error(`interrupteur inconnu : ${k}`); return pret[k] ? t : ''; });
+
 export const GITHUB = 'https://github.com/MonsieurNours/kybernow';
 export const DISCORD = 'https://discord.gg/sVy2mu5WdT';
 export const RELAIS = 'https://share.kybernow.app';

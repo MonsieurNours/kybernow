@@ -47,6 +47,10 @@ Une personne à qui vous avez donné accès peut avoir sa propre clé. La Statio
 
 Si le navigateur n'arrive pas à démarrer l'image en HEVC, la page repasse d'elle-même en H.264 et vous le signale par « Image en H.264 : ce navigateur n'a pas pu démarrer le HEVC. »
 
+## La définition dans le navigateur
+
+Par défaut, l'ordinateur crée un écran à la taille du vôtre, en 4K au plus. Dans les réglages, « Définition » propose aussi 75 % ou 50 % de votre écran, ou une taille sur mesure : le texte paraît plus grand, et l'image demande moins de débit. Le choix est gardé dans ce navigateur.
+
 ## PyroWave dans le navigateur
 
 Un navigateur récent, comme Chrome ou Safari, peut aussi recevoir l'image en PyroWave, si l'ordinateur le propose. Choisissez-le vous-même dans « Format vidéo » : « Auto » ne le prend jamais ici, car la page ne sait pas si l'appareil est relié par câble. Si le navigateur ou l'ordinateur ne le permet pas, le choix est inactif et dit pourquoi. Voir [Profils, format vidéo, débit et HDR](/guide/profils-et-qualite/).

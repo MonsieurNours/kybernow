@@ -49,6 +49,10 @@ Someone you gave access to can have their own key. The Station must be up to dat
 
 If the browser cannot start the picture in HEVC, the page switches back to H.264 by itself and tells you with “Picture in H.264: this browser couldn’t start HEVC.”
 
+## The resolution in the browser
+
+By default, the computer creates a display the size of yours, 4K at most. In the settings, “Resolution” also offers 75% or 50% of your screen, or a custom size: text looks larger, and the picture needs less bandwidth. The choice is kept in this browser.
+
 ## PyroWave in the browser
 
 A recent browser, such as Chrome or Safari, can also receive the picture in PyroWave, if the computer offers it. Choose it yourself in “Video format”: “Auto” never picks it here, because the page can't tell whether the device is wired. If the browser or the computer doesn't allow it, the choice is inactive and says why. See [Profiles, video format, bitrate and HDR](/guide/profils-et-qualite/).

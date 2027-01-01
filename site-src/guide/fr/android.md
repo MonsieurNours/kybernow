@@ -63,6 +63,10 @@ Choisissez un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter ».
 
 <!-- capture : ajouter.tel.a2 | Le code à comparer avec celui d'Admin. -->
 
+## Vos jeux et vos apps
+
+Sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un toucher, ou <kbd>OK</kbd> à la télé, ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille d'abord. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour.
+
 ## Pendant la session
 
 - Au téléphone et à la tablette, une poignée au bord droit ouvre le menu de session, et sa seconde moitié le clavier ou la manette à l'écran, en disposition « Complète » ou « Simple ». Le clavier s'ouvre aussi tout seul quand vous touchez un champ de texte de l'ordinateur. Le stylet d'Android arrive sur l'ordinateur comme un vrai stylet.

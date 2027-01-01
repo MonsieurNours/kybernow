@@ -1,6 +1,6 @@
 // Le Markdown du guide, et rien de plus : titres, listes, tableaux, encadrés, code, liens, captures et photos.
 import { readFileSync } from 'node:fs';
-import { cite } from '../adresses.mjs';
+import { cite, garde } from '../adresses.mjs';
 import { ech, photo, picto } from './commun.mjs';
 
 /** En-tête « clé: valeur » et corps d'un article. */
@@ -9,7 +9,7 @@ export function lis(chemin) {
   if (!m) throw new Error(`${chemin} : en-tête absent`);
   const tete = {};
   for (const l of m[1].split('\n')) { const x = l.match(/^(\w+):\s*(.*?)\s*$/); if (x) tete[x[1]] = x[2].startsWith('[') ? x[2].slice(1, -1).split(',').map((s) => s.trim()).filter(Boolean) : x[2]; }
-  return { tete, corps: cite(m[2], (c) => `[${c.nom}](${c.url})`) };
+  return { tete, corps: cite(garde(m[2]), (c) => `[${c.nom}](${c.url})`) };
 }
 const FINE = '\u202f';
 /** Apostrophes courbes et espaces fines : le texte des articles peut rester écrit au clavier. */
