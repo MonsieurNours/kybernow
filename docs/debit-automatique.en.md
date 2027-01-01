@@ -72,7 +72,19 @@ The patches `server/kyber-patches/0030-*` (Windows, Mac and Linux Stations) and 
 | Quick Sync (Windows) | constant bitrate (chosen by FFmpeg when the peak equals the bitrate), one-frame buffer |
 | VA-API (Linux) | constant bitrate, one-frame buffer (four with H.264 on Intel, below), taken as is at every bitrate change |
 | VideoToolbox (Mac) | `DataRateLimits` window of one frame instead of one second, changed live with the bitrate; when VideoToolbox drops a picture to hold it, it is widened for a minute and pictures are left out before encoding (Mac 0096) |
-| x264 (fallback) | one-frame buffer |
+| x264 (fallback) | one-frame buffer; after a pause, the bitrate gained counts only up to that buffer (0110, below) |
+
+**x264 after a pause** (patch 0110). Without it, a frame arriving later than the announced rate counted more bitrate gained than the buffer holds: the last rows of each slice stayed stuck on an old picture, and the bitrate collapsed. Measured on a Mac in 1080p and 2360 × 1640, desktop and game scenes, at 50 Mbit/s:
+
+| | Without | With |
+|---|---|---|
+| Six films that broke the picture | 6 to 8 wrong rows | none |
+| Game at 30 frames per second | 2.4 Mbit/s | 13 |
+| Desktop at 30 frames per second | 2.4 Mbit/s | 8 |
+| Game, 5 frames per second | 1.9 Mbit/s | 2.2 |
+| Game at 120 frames per second, announced as 60 | 36 Mbit/s | 36 |
+
+At a steady 60 frames per second, the bitrate does not change. Under 60, a frame takes longer to leave than before, because it finally has its proper size: 13 ms at most for an announced rate of 60, which is its share of one frame. A constant rate (`force-cfr=1`) was ruled out: at 120 frames per second announced as 60, the sending queue rose to 90 ms. Not yet tried in a session.
 
 **Four frames for H.264 through VA-API, on Intel** (patch 0104). With one, Intel's H.264 encoder never brings the quality back after a movement, even on a still screen. Measured by a user on an Intel UHD 630, at 20 Mbit/s, one second after the movement stops: 28.8 dB with one frame, 44.2 with three, 53.3 with four. HEVC is hardly affected and keeps one frame, like the other encoders and the other cards, AMD included: nobody measured them.
 

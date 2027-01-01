@@ -72,7 +72,19 @@ Les correctifs `server/kyber-patches/0030-*` (Stations Windows, Mac et Linux) et
 | Quick Sync (Windows) | débit constant (choisi par FFmpeg quand la crête vaut le débit), mémoire d'une image |
 | VA-API (Linux) | débit constant, mémoire d'une image (de quatre en H.264 sur Intel, ci-dessous), prise telle quelle à chaque changement de débit |
 | VideoToolbox (Mac) | fenêtre `DataRateLimits` d'une image au lieu d'une seconde, changée en direct avec le débit ; quand VideoToolbox saute une image pour la tenir, elle est élargie une minute et des images sont laissées de côté avant l'encodage (Mac 0096) |
-| x264 (secours) | mémoire d'une image |
+| x264 (secours) | mémoire d'une image ; après une pause, le débit gagné ne compte que jusqu'à cette mémoire (0110, ci-dessous) |
+
+**x264 après une pause** (correctif 0110). Sans lui, une image arrivée plus tard que la cadence annoncée comptait plus de débit gagné que la mémoire n'en contient : les dernières rangées de chaque tranche restaient figées sur une vieille image, et le débit s'effondrait. Mesuré sur un Mac en 1080p et 2360 × 1640, scènes de bureau et de jeu, à 50 Mbit/s :
+
+| | Sans | Avec |
+|---|---|---|
+| Six films qui abîmaient l'image | 6 à 8 rangées fausses | aucune |
+| Jeu à 30 images par seconde | 2,4 Mbit/s | 13 |
+| Bureau à 30 images par seconde | 2,4 Mbit/s | 8 |
+| Jeu, 5 images par seconde | 1,9 Mbit/s | 2,2 |
+| Jeu à 120 images par seconde, annoncé 60 | 36 Mbit/s | 36 |
+
+À 60 images par seconde régulières, le débit ne change pas. Sous 60, une image met plus de temps à partir qu'avant, parce qu'elle est enfin à la bonne taille : au plus 13 ms pour une cadence annoncée de 60, soit sa part d'une image. Une cadence fixe (`force-cfr=1`) a été écartée : à 120 images par seconde annoncées 60, la file d'envoi montait à 90 ms. Pas encore essayé en session.
 
 **Quatre images pour H.264 en VA-API, sur Intel** (correctif 0104). Avec une seule, l'encodeur H.264 d'Intel ne remonte pas en qualité après un mouvement, même sur un écran immobile. Mesures d'un utilisateur sur un Intel UHD 630, à 20 Mbit/s, une seconde après l'arrêt : 28,8 dB avec une image, 44,2 avec trois, 53,3 avec quatre. HEVC n'est presque pas touché et garde une image, comme les autres encodeurs et les autres cartes, AMD comprises : personne ne les a mesurées.
 
