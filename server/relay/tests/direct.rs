@@ -406,7 +406,7 @@ relay!(telephone_vers_une_box_stricte, Setup { away: vec![PHONE], ..Setup::defau
 relay!(deux_telephones, Setup { home: vec![PHONE], away: vec![PHONE], ..Setup::default() }, DirectError::NoPath);
 relay!(chemin_plus_long, Setup { direct: way(30), ..Setup::default() }, DirectError::NotBetter);
 relay!(chemin_bride_sous_la_moitie_de_l_image, Setup { direct: Path { kbps: 4_000, ..way(7) }, ..Setup::default() }, DirectError::NotBetter);
-relay!(petits_paquets_seulement, Setup { direct: Path { mtu: 1300, ..way(7) }, ..Setup::default() }, DirectError::NotBetter);
+relay!(petits_paquets_seulement, Setup { direct: Path { mtu: 1300, ..way(7) }, ..Setup::default() }, DirectError::NoPath);
 relay!(chemin_qui_perd, Setup { direct: Path { delay: ms(7), loss: 0.1, ..Path::default() }, ..Setup::default() }, DirectError::NotBetter);
 
 macro_rules! essai {
@@ -760,16 +760,55 @@ async fn changement_de_reseau() {
     .await;
 }
 
+/// Un réseau qui mêle les paquets sans en perdre un seul : ceux de l'image partent
+/// tous. QUIC a pris ce désordre pour un chemin qui n'en laisse plus passer de gros.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn le_desordre_n_arrete_pas_les_gros_paquets() {
+    use kybernow_tunnel::quic::{Kind, transport};
+    let (home, away) = (Ipv4Addr::new(198, 51, 100, 1), Ipv4Addr::new(198, 51, 100, 2));
+    let net = Internet::new(Path { delay: ms(6), jitter: ms(20), ..Path::default() });
+    let point = |ip, server| quinn::Endpoint::new_with_abstract_socket(quinn::EndpointConfig::default(), server, net.host(ip, &[], None).bind_at(4433), Arc::new(quinn::TokioRuntime)).unwrap();
+    let key = rcgen::KeyPair::generate().unwrap();
+    let cert = rcgen::CertificateParams::new(vec!["direct.test".into()]).unwrap().self_signed(&key).unwrap();
+    let provider = kybernow_tunnel::tls::provider();
+    let settings = || Arc::new(transport(Kind::Direct, Duration::from_secs(5)));
+    let tls = rustls::ServerConfig::builder_with_provider(provider.clone()).with_protocol_versions(&[&rustls::version::TLS13]).unwrap();
+    let tls = tls.with_no_client_auth().with_single_cert(vec![cert.der().clone()], rustls::pki_types::PrivatePkcs8KeyDer::from(key.serialize_der()).into()).unwrap();
+    let mut server = quinn::ServerConfig::with_crypto(Arc::new(quinn::crypto::rustls::QuicServerConfig::try_from(tls).unwrap()));
+    server.transport_config(settings());
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(cert.der().clone()).unwrap();
+    let tls = rustls::ClientConfig::builder_with_provider(provider).with_protocol_versions(&[&rustls::version::TLS13]).unwrap().with_root_certificates(roots).with_no_client_auth();
+    let mut client = quinn::ClientConfig::new(Arc::new(quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap()));
+    client.transport_config(settings());
+
+    let (station, app) = (point(home, Some(server)), point(away, None));
+    let (sends, receives) = tokio::join!(async { station.accept().await.unwrap().await.unwrap() }, async { app.connect_with(client, SocketAddr::from((home, 4433)), "direct.test").unwrap().await.unwrap() });
+    tokio::spawn(async move { while receives.read_datagram().await.is_ok() {} });
+    // Un paquet de l'image, avec le plus long numéro de flux, son époque et son rang.
+    let big = bytes::Bytes::from(vec![7u8; kybernow_tunnel::direct::PACKET_CAP + 8 + 5]);
+    // Environ 30 Mbit/s pendant quatre secondes.
+    let mut refused = 0;
+    for _ in 0..800 {
+        for _ in 0..14 {
+            refused += u32::from(sends.send_datagram(big.clone()).is_err());
+        }
+        sleep(ms(5)).await;
+    }
+    assert_eq!((refused, sends.stats().path.black_holes_detected), (0, 0), "{:?}", sends.stats().path);
+}
+
 /// Un réseau mobile qui gigote, sans rien perdre : jamais une perte comptée, à
-/// n'importe quelle vitesse ; et pas de va-et-vient. Une machine qui se fige fait
-/// revenir au relais, comme il se doit : cela seul se recommence.
+/// n'importe quelle vitesse ; et pas de va-et-vient : ouvert, il tient cinq secondes.
+/// « Pas mieux » se redemande comme dans l'app. Une machine qui se fige fait revenir au
+/// relais, comme il se doit : cela seul se recommence.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn gigue_sans_va_et_vient() {
     let direct = Path { delay: ms(6), jitter: ms(8), ..Path::default() };
     for round in 1..=6 {
         let s = Scene::new(Setup { direct, ..Setup::default() }).await;
         let calm = Calm::watch();
-        let found = s.connect().await;
+        let found = s.connect_like_the_app().await;
         let begun = Instant::now();
         while found.is_ok() && begun.elapsed() < Duration::from_secs(5) && s.tunnel.direct_way() == Some(Way::Direct) {
             assert_eq!(s.tunnel.direct_losses().unwrap_or(0), 0, "ce réseau ne perd rien");
