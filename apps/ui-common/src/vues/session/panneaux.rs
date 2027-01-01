@@ -138,7 +138,7 @@ pub(super) fn sound(s: &Session, v: &View) -> Html {
     let all = [tx("session.channels.auto"), tx("session.channels.stereo"), tx("session.channels.51"), tx("session.channels.71"), tx("session.channels.onTheComputer")];
     let own: Vec<&str> = so.names.iter().map(String::as_str).collect();
     let all = if own.is_empty() { &all[..] } else { &own[..] };
-    let list = &all[..if s.guest() { 2 } else { 5 }.min(all.len())];
+    let list = &all[..5.min(all.len())];
     let keep = when(s.computer.others.iter().any(|o| o.open), || lsw("garder", so.keep, tx("session.common.keepSound"), tx("session.garder.thisSessionStaysAudibleWhen"), None));
     let mic = when(s.mic_here() && !tv, || {
         let bars: Vec<Html> = (0..24).map(|_| Html("<i></i>".into())).collect();

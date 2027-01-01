@@ -653,6 +653,9 @@ fn les_reglages_de_l_hote_ne_sont_qu_a_lui() {
         for k in ["immersiveMode", "sessionMenu", "sharedClipboard"] { assert_eq!(t.win.text().contains(tx(&format!("session.common.{k}"))), host, "{k} : {}", t.win.text()) }
         t.board().panel(Pan::Sound, true, None);
         t.wait(600.0);
-        assert_eq!(t.win.text().contains(tx("session.channels.stereo")), host);
+        // Le panneau seul : la barre, elle, dit toujours ce qui s'entend.
+        let all = t.win.text();
+        let panel = all.rsplit(tx("session.panel.soundMicrophoneAndCamera")).next().unwrap();
+        assert_eq!(panel.contains(tx("session.channels.stereo")), host, "{panel}");
     }
 }
