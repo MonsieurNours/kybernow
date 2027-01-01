@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- AppCompat garde la langue choisie dans l'app : avant Android 13 seulement (values-v33). -->
+    <bool name="keeps_locale">true</bool>
+</resources>

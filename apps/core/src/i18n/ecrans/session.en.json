@@ -134,8 +134,8 @@
     "sharpensThePictureWhenIt": "Sharpens the picture when it is smaller than this screen.",
     "fromToThisScreens": "From {n} to this screen’s {m}.",
     "thePictureAlreadyMatchesThis": "The picture already matches this screen.",
-    "offOnBatteryYouCanTurn": "Off on battery. You can turn it on.",
     "turnedItselfOffThisDevice": "Turned itself off: this device was too slow.",
+    "offOnBatteryYouCanTurn": "Off on battery. You can turn it on.",
     "upscalingTurnedItselfOffThis": "Upscaling turned itself off: this device was too slow."
   },
   "taille": {

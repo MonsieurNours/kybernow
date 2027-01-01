@@ -508,6 +508,11 @@ mod tests {
             assert!(!on(None, Some(profile), None, true, false) && on(Some(true), Some(profile), None, true, false));
         }
         // Personnalisé d'avant la 0.90 : on ne sait pas d'où il vient, éteint.
+        // Une console : allumée d'office, sous les mêmes conditions.
+        for (choice, battery, slow, lit) in [(None, false, false, true), (None, true, false, false), (None, false, true, false), (Some(true), true, true, true)] {
+            assert_eq!(rule::on(choice, Some("console"), battery, slow), lit, "{choice:?} {battery} {slow}");
+        }
+        assert_eq!(rule::held(None, Some("console"), true, false), Some(Held::Battery));
         // Une coupure retenue ne vaut que tant que rien n'est choisi.
         assert!(!on(None, Some(Max), None, false, true) && on(Some(true), Some(Max), None, false, true));
         assert_eq!(held_text(Lang::Fr, Held::Battery), "Éteint sur batterie. Vous pouvez l’allumer.");

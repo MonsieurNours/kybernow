@@ -507,5 +507,19 @@ if [ "$(uname)" = Darwin ]; then
     MSG="dossier vide : une erreur, pas un accord" faux "$ROOT/scripts/dependances-mac.sh" "$T/ailleurs/rien"
 fi
 
+# Une commande en échec dans une substitution ou une voie ne rend pas les verrous de release.sh ; dans le
+# script lui-même, si. Lancé par /bin/bash, le 3.2 de macOS, comme release.sh.
+echo "Verrous de release.sh après une erreur"
+{
+    echo 'set -euo pipefail; set -E; STEP=essai MODE=repetition; rendre_verrous() { echo rendus; }'
+    sed -n '/^on_error() {/,/^}/p; /^trap .on_error /p' "$ROOT/scripts/release.sh"
+    echo 'if X="$(false; echo suite)"; then :; fi; ( false ) & wait $! || true; echo "encore là"; [ "${1:-}" != tombe ] || false'
+} > "$T/erreur.sh"
+SORTIE="$(/bin/bash "$T/erreur.sh" 2> /dev/null)" || true
+MSG="erreur dans une substitution et dans une voie : verrous gardés" vrai test "$SORTIE" = "encore là"
+SORTIE="$(/bin/bash "$T/erreur.sh" tombe 2> /dev/null)" || true
+MSG="erreur dans le script : verrous rendus" vrai test "$SORTIE" = "encore là
+rendus"
+
 echo
 if [ "$ECHECS" = 0 ]; then echo "Tous les essais passent."; else echo "$ECHECS essai(s) en échec."; exit 1; fi

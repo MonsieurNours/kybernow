@@ -120,7 +120,7 @@
       <ol class="w-pas">
         <li><i>1</i><span><b>{a('addDevice.openKybernowLinkOnThe')}</b></span></li>
         <li><i>2</i><span><b>{a('addDevice.choose', { ordinateur: computer })}</b></span></li>
-        <li><i>3</i><span><b>{a('addDevice.compareTheCode')}</b><small>{a('addDevice.theSameCodeMustAppear')}</small></span></li>
+        <li><i>3</i><span><b>{a('addDevice.compareTheCode')}</b><small>{a('addDevice.theSameCodeMustAppear')}</small>{#if requests.length}<small class="same">{a('request.help')}</small>{/if}</span></li>
       </ol>
       <div class="w-dems">
         <p class="kn-sr" role="status">{list(requests.map((r) => a('addDevice.isAskingForAccess', { appareil: r.name })))}</p>
@@ -130,7 +130,6 @@
             <h2 id="t-{r.id}">{a('addDevice.isAskingForAccess', { appareil: r.name })}</h2>
             <p class="kn-second a-de">{requestLine(r, session.now)}</p>
             <CodeTiles code="{r.code.slice(0, 3)} {r.code.slice(3)}" />
-            <p class="kn-second same">{a('request.help')}</p>
             <div class="act"><Button kind="primary" disabled={busy} onclick={() => match(r)}>{a('addDevice.theCodesMatch')}</Button><Button disabled={busy} onclick={() => notMine(r)}>{a('addDevice.thisIsntMyDevice')}</Button></div>
           </section>
         {:else}
@@ -226,7 +225,16 @@
 </div>
 
 <style>
-  .same {
-    margin-bottom: 14px;
+  /* Au téléphone, la phrase prend sa place sur l'air qui précède la carte : rien ne descend. */
+  @media (max-width: 620px) {
+    .w-deux:has(.same) {
+      gap: 14px;
+    }
+    li:has(.same) {
+      padding-bottom: 0;
+    }
+    .same {
+      min-height: 2lh;
+    }
   }
 </style>

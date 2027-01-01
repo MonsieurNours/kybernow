@@ -151,9 +151,10 @@ step() { STEP="$1"; echo; echo "==> $1"; }
 # set -E : une erreur dans une fonction (arbre_preparer…) passe aussi par
 # on_error. Pas dans un sous-shell (substitution de commande, voie) : $$ y
 # vaut le pid du script, et kyber_verrou_rendre rendrait ses verrous.
+# BASH_SUBSHELL, pas BASHPID : le bash 3.2 de macOS n'a pas la seconde.
 set -E
 on_error() {
-    [ "${BASHPID:-$$}" = "$$" ] || return 0
+    [ "$BASH_SUBSHELL" = 0 ] || return 0
     echo >&2
     echo "Échec pendant « $STEP » (ligne $1)." >&2
     declare -F rendre_verrous > /dev/null && rendre_verrous
@@ -165,7 +166,7 @@ on_error() {
 trap 'on_error $LINENO' ERR
 # Dossiers temporaires, retirés à la sortie quelle qu'elle soit.
 TEMPS=()
-nettoyer() { [ "${BASHPID:-$$}" = "$$" ] && rm -rf ${TEMPS[@]+"${TEMPS[@]}"}; return 0; }
+nettoyer() { [ "$BASH_SUBSHELL" = 0 ] && rm -rf ${TEMPS[@]+"${TEMPS[@]}"}; return 0; }
 trap nettoyer EXIT
 
 . scripts/kyber-toolchain.sh

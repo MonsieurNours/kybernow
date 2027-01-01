@@ -101,6 +101,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var shortcutsReminder: ShortcutReminder?
     /// L'agrandissement vient de se couper tout seul.
     @Published private(set) var upscaleCut = false
+    /// Les réglages de la console, pour l'agrandissement.
+    private var enlarge = PSSettings()
     private var shortcutsKeys: ShortcutsKeyMonitor?
     private var shortcutsReminderGeneration = 0
     /// Dernières mesures (une fois par seconde) et pertes depuis le début de la partie.
@@ -271,7 +273,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         play.onNavigate = { [weak self] in self?.padNavigate($0) }
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
         input.onConsoleKeyboardDone = { [weak self] in self?.consoleKeyboard = false }
-        play.setUpscale((try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8)))?.upscaleSettings)
+        enlarge = (try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8))) ?? PSSettings()
+        play.setUpscale(enlarge.upscaleSettings)
         play.onUpscaleCut = { [weak self] in self?.upscaleWasCut() }
         self.play = play
         if !play.start(address: address, registered: registered, settings: settings,
@@ -334,9 +337,14 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     func upscaleAgain(_ u: UpscaleSettings?) { play?.setUpscale(u, again: true) }
 
     /// Agrandissement changé dans les réglages : tout de suite dans la partie.
-    func setUpscale(_ u: UpscaleSettings?) {
-        play?.setUpscale(u)
+    func setUpscale(_ s: PSSettings) {
+        enlarge = s
+        play?.setUpscale(s.upscaleSettings)
     }
+
+    /// Débranché ou rebranché pendant la partie, ou coupure retenue : la valeur
+    /// d'office change, jamais le choix de la personne. Le même réglage ne fait rien.
+    private func followPower() { play?.setUpscale(enlarge.upscaleSettings) }
 
     /// Intensités de la manette changées dans les réglages : tout de suite.
     func setIntensities(rumble: Int, triggers: Int) {
@@ -685,6 +693,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         statsTask = PlayStationPart.statsLoop(play: { [weak self] in self?.play }, remote: { [weak self] in self?.remote }) { [weak self] second in
             guard let self else { return }
             if let route = second.route, route != self.path { self.path = route }
+            self.followPower()
             guard let s = second.stats else { return }
             self.lostTotal += s.lost
             self.repairedTotal += s.recovered

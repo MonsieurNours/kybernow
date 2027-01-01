@@ -2410,7 +2410,7 @@ diff --git a/kyproto/src/pictures.rs b/kyproto/src/pictures.rs
 new file mode 100644
 --- /dev/null
 +++ b/kyproto/src/pictures.rs
-@@ -0,0 +1,430 @@
+@@ -0,0 +1,442 @@
 +// Project Kyber: pictures.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -2449,6 +2449,7 @@ new file mode 100644
 +
 +use bytes::{Buf, Bytes};
 +use kymux_util::*;
++use kynet::flow::Flow;
 +use kynet::{Connection, SendStream};
 +use kynet::error::SendDatagramError;
 +use log::{info, warn};
@@ -2485,6 +2486,17 @@ new file mode 100644
 +    Frame,
 +    /// Bytes to leave, or an acknowledgement.
 +    Wake,
++}
++
++/// [`Flow::burst`]. A browser has no flow (`Connection::flow`), nor the
++/// system's clock, which stops the program there.
++#[cfg(not(target_family = "wasm"))]
++fn burst(flow: &Flow, queued: usize) -> usize {
++    flow.burst(Instant::now().into(), queued)
++}
++#[cfg(target_family = "wasm")]
++fn burst(_: &Flow, _: usize) -> usize {
++    usize::MAX
 +}
 +
 +impl Pictures {
@@ -2632,7 +2644,7 @@ new file mode 100644
 +                return Ok(Next::Frame);
 +            }
 +            let queued = self.conn.datagrams_queued();
-+            let gate = state.gate.room(queued, flow.burst(Instant::now().into(), queued), woken, || flow.give_way());
++            let gate = state.gate.room(queued, burst(flow, queued), woken, || flow.give_way());
 +            woken = false;
 +            let mut room = match gate {
 +                Room::Bytes(room) => room as i64,

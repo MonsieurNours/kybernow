@@ -126,7 +126,7 @@ struct ConsoleEnd { let console: UUID, rests: Bool }
     }
     func close() { waking.stop(); onEnd(self, nil) }
     func bringToFront() {}
-    func setUpscale(_ u: UpscaleSettings?) {}
+    func setUpscale(_ s: PSSettings) {}
     func setIntensities(rumble: Int, triggers: Int) {}
     func setLayout(_ l: String) {}
 }

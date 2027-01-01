@@ -24,10 +24,10 @@ Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'
 
 - « Personnalisé, à partir de Jeu » reste éteint : changer le débit à la main n'allume rien. Sans profil de départ connu, éteint aussi : dans le doute, on n'ajoute rien.
 - Changer de profil en session applique la valeur d'office du nouveau profil. L'image est redessinée sur place, les lettres ne bougent pas.
-- **Sur batterie, éteint tant que la personne n'a rien choisi** : le délai et l'autonomie passent avant. Le réglage dit « Éteint sur batterie. Vous pouvez l'allumer. » Rebranché, il revient. Les consoles ne regardent pas la batterie.
+- **Sur batterie, éteint tant que la personne n'a rien choisi** : le délai et l'autonomie passent avant. Le réglage dit « Éteint sur batterie. Vous pouvez l'allumer. » Rebranché, il revient. Les consoles suivent la même règle.
 - **Le choix de la personne gagne toujours**, dans tous les profils, sur batterie et après une coupure, dès qu'elle touche à l'interrupteur. Il est gardé pour cet ordinateur. Depuis le panneau de la session ou depuis Réglages, l'image en cours suit tout de suite.
 - Un invité, un ami ou un spectateur n'a pas ce réglage : il suit le profil Jeu, donc éteint.
-- Une console n'a pas de profil. Elle garde son propre réglage, allumé d'office.
+- Une console n'a pas de profil. Elle garde son propre réglage, allumé d'office, sauf sur batterie.
 
 ### Sur Mac, pour l'instant
 
