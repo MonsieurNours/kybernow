@@ -11,6 +11,8 @@
 #   apps/webos/scripts/build.sh --check       cargo check seul
 #   apps/webos/scripts/build.sh --debug       sans optimisation
 #   apps/webos/scripts/build.sh --no-package  binaire seul
+#   apps/webos/scripts/build.sh --essai       une app à part, « KyberNow Link essai », à côté de la vraie et
+#                                             sans toucher à ses réglages (dist/essai/)
 #   apps/webos/scripts/build.sh --store       version du LG Content Store (docs/lg-content-store.md) :
 #                                             dossier de compilation target/webos-store, paquet dans dist/store
 #
@@ -62,12 +64,14 @@ COMMAND=build
 PROFILE=release
 PACKAGE=1
 STORE=0
+ESSAI=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --check) COMMAND=check; PACKAGE=0 ;;
         --debug) PROFILE=debug ;;
         --no-package) PACKAGE=0 ;;
         --store) STORE=1 ;;
+        --essai) ESSAI=1 ;;
         *) echo "Option inconnue : $1" >&2; exit 1 ;;
     esac
     shift
@@ -251,6 +255,10 @@ fi
 
 flags=()
 [ "$PROFILE" = release ] && flags+=(--release)
+[ "$STORE$ESSAI" = 11 ] && { echo "--store ou --essai, pas les deux" >&2; exit 2; }
+# Seule --essai change d'identifiant : rien ne se prend dans l'environnement.
+unset KYBERNOW_APP_ID
+[ "$ESSAI" = 1 ] && export KYBERNOW_APP_ID=fr.leslignesclaires.kybernow.essai
 # La version du store dans son propre dossier : jamais confondue avec celle du mode développeur par package.sh.
 if [ "$STORE" = 1 ]; then
     export CARGO_TARGET_DIR="$APPS/target/webos-store"
@@ -264,6 +272,6 @@ bin="${CARGO_TARGET_DIR:-$APPS/target}/$TARGET/$PROFILE/kybernow-webos"
 [ -f "$bin" ] || { echo "$bin absent" >&2; exit 1; }
 echo "    $bin ($(du -h "$bin" | cut -f1), $(( $(date +%s) - started )) s)"
 if [ "$PACKAGE" = 1 ]; then
-    if [ "$STORE" = 1 ]; then "$HERE/scripts/package.sh" "$PROFILE" --store; else "$HERE/scripts/package.sh" "$PROFILE"; fi
+    if [ "$STORE" = 1 ]; then "$HERE/scripts/package.sh" "$PROFILE" --store; elif [ "$ESSAI" = 1 ]; then "$HERE/scripts/package.sh" "$PROFILE" --essai; else "$HERE/scripts/package.sh" "$PROFILE"; fi
 fi
 exit 0

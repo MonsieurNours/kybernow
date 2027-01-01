@@ -351,7 +351,7 @@ impl Ui {
                 self.sound("notch");
                 self.ask_console(ConsoleAsk::Hdr { console: id, on });
             }
-            "pc" => self.leave_for(number()),
+            "pc" => if let Some(i) = self.place_of(value) { self.leave_for(i) },
             "console" => self.show_console(&value.to_string()),
             // Associer
             "associer" => { if self.top() == Some(Kind::Player) { self.close(Kind::Player) } self.pair() }

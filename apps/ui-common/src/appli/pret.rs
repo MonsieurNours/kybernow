@@ -205,6 +205,8 @@ impl Ui {
         let l = &mut p.loan;
         let i = value.parse::<usize>().unwrap_or(0);
         // Une demande arrive sans prévenir : un appui déjà parti n'y répond pas.
+        // « Revenir », après un prêt coupé : l'appui était pour le jeu.
+        if name == "revenir" && self.now < p.since + GUARD { return true }
         if matches!(v, View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot) && self.now < p.since + GUARD { return true }
         match name {
             "champ" => {}
