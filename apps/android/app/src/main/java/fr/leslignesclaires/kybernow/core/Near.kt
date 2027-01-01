@@ -123,6 +123,7 @@ class NearNews(o: JSONObject) {
 /** L'écran fait pour cet appareil, à donner à la session (`near` de `sessionStart`). Porte un secret : jamais dans un journal. */
 class NearOpened(val json: JSONObject, val computerId: String, val computer: String) {
     val id: String = json.optString("near")
+    val what = NearWhat.of(json.word("what")) ?: NearWhat.SCREEN
     val place = NearPlace.of(json.word("place"))
     private val display = json.optJSONObject("display")
     val width = display?.optInt("width") ?: 0

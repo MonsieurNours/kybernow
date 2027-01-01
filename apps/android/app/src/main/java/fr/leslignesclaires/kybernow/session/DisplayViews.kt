@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -40,6 +38,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.Dialog
 import fr.leslignesclaires.kybernow.ui.cristal.Dot
 import fr.leslignesclaires.kybernow.ui.cristal.Form
+import fr.leslignesclaires.kybernow.ui.cristal.Held
 import fr.leslignesclaires.kybernow.ui.cristal.JourneyAct
 import fr.leslignesclaires.kybernow.ui.cristal.KButton
 import fr.leslignesclaires.kybernow.ui.cristal.KText
@@ -59,17 +58,15 @@ import kotlinx.coroutines.delay
 @Composable
 fun AsDisplay(board: DisplayBoard, name: String, place: NearPlace, tv: Boolean, hidden: () -> Unit, stop: () -> Unit) {
     val t = texts()
-    var shown by remember { mutableStateOf(true) }
     val still = LocalReduced.current
     LaunchedEffect(board.stirred, board.leaving, board.lost) {
-        shown = true
+        board.shown = true
         if (board.leaving || board.lost) return@LaunchedEffect
         delay(STAYS_MS)
-        shown = false
-        delay(if (still) 0L else 200L)
-        hidden()
+        board.shown = false
     }
-    val a by animateFloatAsState(if (shown) 1f else 0f, if (still) snap() else tween(180), label = "arrêter")
+    LaunchedEffect(board.shown) { if (!board.shown) { delay(if (still) 0L else 200L); hidden() } }
+    val a by animateFloatAsState(if (board.shown) 1f else 0f, if (still) snap() else tween(180), label = "arrêter")
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
         val form = Form.of(maxWidth, maxHeight, tv)
         val stopWord = t.link("titles.useAsDisplay.stop")
@@ -93,7 +90,7 @@ fun AsDisplay(board: DisplayBoard, name: String, place: NearPlace, tv: Boolean, 
             KText(text, KnStyle.body(16f * k, 550, 1.25f), Modifier.weight(1f, fill = false).padding(start = (11 * k).dp).semantics { liveRegion = LiveRegionMode.Polite }, Color(0xFFE3EDF0), maxLines = 2, shaded = false)
             if (!board.leaving) {
                 Spacer(Modifier.width((20 * k).dp))
-                if (tv) TvButton(stopWord, stop, Modifier.focusRequester(first)) else KButton(stopWord, stop)
+                Held(board.came) { if (tv) TvButton(stopWord, stop, Modifier.focusRequester(first)) else KButton(stopWord, stop) }
             }
         }
     }

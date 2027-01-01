@@ -128,7 +128,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
         )
         surfaceView.visibility = View.INVISIBLE
         stage.onShown { surfaceView.visibility = View.VISIBLE }
-        // Le geste Retour montre « Arrêter » ; fait de nouveau, il arrête.
+        // Le geste Retour montre « Arrêter », et le cache : deux Retour de suite n'arrêtent rien.
         onBackPressedDispatcher.addCallback(this) { back() }
         start()
         observe()
@@ -219,6 +219,7 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
         val now = android.os.SystemClock.uptimeMillis()
         if (now - stirredAt < 500) return
         stirredAt = now
+        if (overlay.visibility != View.VISIBLE) board.came++
         board.stirred++
         showBoard()
     }
@@ -226,7 +227,9 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private fun showBoard() { if (!left && stage.done) overlay.visibility = View.VISIBLE }
 
     private fun back() {
-        if (!stage.done || overlay.visibility == View.VISIBLE) quit() else { stirredAt = 0; stir() }
+        if (!stage.done) quit()
+        else if (overlay.visibility == View.VISIBLE) { if (!board.lost) board.shown = false }
+        else { stirredAt = 0; stir() }
     }
 
     private fun quit() {
@@ -425,6 +428,10 @@ class DisplayActivity : AppCompatActivity(), SurfaceHolder.Callback {
 class DisplayBoard {
     /** Augmente à chaque geste de la personne sur cet appareil. */
     var stirred by mutableIntStateOf(0)
+    /** Le mot et « Arrêter » sont là. */
+    var shown by mutableStateOf(true)
+    /** Combien de fois ils sont venus : un OK déjà parti à ce moment-là n'arrête rien. */
+    var came by mutableIntStateOf(0)
     /** Une session commence sur l'ordinateur : l'écran l'annonce, puis se retire. */
     var leaving by mutableStateOf(false)
     /** La liaison est perdue ; l'image est figée. */

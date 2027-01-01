@@ -172,12 +172,17 @@ class NearUiTest {
         val stopped = display(FormFactor.PHONE, "ecran-tel")
         rule.onNodeWithText("Écran de droite d’Atelier").assertExists()
         rule.onNodeWithText("Arrêter").performClick()
+        assertEquals("un appui déjà parti", 0, stopped())
+        afterHold()
+        rule.onNodeWithText("Arrêter").performClick()
         assertEquals(1, stopped())
     }
 
     @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi") fun arreter_a_la_telecommande() {
         val stopped = display(FormFactor.TV, "ecran-tele")
         assertEquals("Arrêter", at())
+        press(Key.DirectionCenter); assertEquals("un OK déjà parti", 0, stopped())
+        afterHold()
         press(Key.DirectionCenter)
         assertEquals(1, stopped())
     }

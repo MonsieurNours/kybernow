@@ -84,6 +84,7 @@ import fr.leslignesclaires.kybernow.ui.home.TitleSaid
 import fr.leslignesclaires.kybernow.ui.near.NearHost
 import fr.leslignesclaires.kybernow.ui.near.NearPages
 import fr.leslignesclaires.kybernow.core.NearOpened
+import fr.leslignesclaires.kybernow.core.NearWhat
 import fr.leslignesclaires.kybernow.model.NearCenter
 import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsScreen
@@ -240,7 +241,7 @@ class MainActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 app.near.center.events.collect { e ->
                     when (e) {
-                        is NearCenter.Event.Open -> asDisplay(e.opened)
+                        is NearCenter.Event.Open -> opened(e.opened)
                         is NearCenter.Event.Problem -> if (route == Route.Home) model.say(TitleSaid.Refused(e.text)) else Toast.makeText(this@MainActivity, e.text, Toast.LENGTH_LONG).show()
                         else -> {}
                     }
@@ -567,6 +568,13 @@ class MainActivity : AppCompatActivity() {
         KyberNowApp.instance.handOverGuest(found)
         openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_GUEST, true))
         route = Route.Home
+    }
+
+    /** Ce que l'ordinateur vient d'ouvrir pour cet appareil : le seul endroit qui choisit la suite. */
+    private fun opened(o: NearOpened) = when (o.what) {
+        NearWhat.SCREEN -> asDisplay(o)
+        // Jamais annoncés par cette version (`NearWhat.offered`) : rendus tout de suite.
+        NearWhat.SESSION, NearWhat.BRING, NearWhat.LIVE, NearWhat.WINDOW -> KyberNowApp.instance.near.center.end(o.computerId, o.id)
     }
 
     /** L'écran de cet appareil est fait : l'image vient du côté où il est posé. */
