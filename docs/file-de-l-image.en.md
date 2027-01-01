@@ -114,6 +114,37 @@ The screen that moves then stops, on the 15 Mbit/s line: the last frame received
 
 With the Desktop profile, the control (60 bytes every 100 ms, on a stream of its own) arrives in 30 ms with losses, in 111 ms on the 15 Mbit/s line and in 127 ms with the file transfer: the router's queue, not the picture's.
 
+#### 2027-01-01, against the real 0.13.5
+
+The same bench, 25 s per test, with the hidden queue emptied. "Before" is built from the v0.13.5 tag. The virtual machine sometimes freezes for a few tens of milliseconds; a witness notes it, and the tests too affected were run again.
+
+| Situation | Delay, 0.13.5 | Delay after | Sound | Frames shown |
+|---|---|---|---|---|
+| Cable, 60 Mbit/s | 4.3 ms | 4.4 ms | 1.0 → 1.5 ms | 100 → 100% |
+| Cable, 150 Mbit/s at 120 images per second | 9.3 ms | 4.6 ms | 8 → 1.4 ms | 92 → 99% |
+| Cable, PyroWave at 300 Mbit/s | 14 ms | 11 ms | 7 → 6 ms | 97 → 98% |
+| 0.05% lost, 48 ms | 5.1 s | **35 ms** | 5.2 s → 29 ms | 71 → 100% |
+| 15 Mbit/s, router that keeps 100 ms | 4.7 s | **188 ms** | 4.7 s → 118 ms | 89 → 94% |
+| 15 Mbit/s, router that keeps 3 s | 2.9 s | **173 ms** | 3.3 s → 116 ms | 85 → 95% |
+| 15 Mbit/s, queue on the computer, 8 MiB (Windows) | 5.9 s | **162 ms** | 5.8 s → 119 ms | 100 → 96% |
+| The same, Linux send buffer | 4.7 s | **155 ms** | 4.6 s → 104 ms | 94 → 97% |
+| 5 Mbit/s, queue on the computer, 8 MiB | 7.1 s | **286 ms** | 16 s → 243 ms | 3 → 55% |
+| 50 Mbit/s for 80, queue on the computer, 8 MiB | 2.3 s | **159 ms** | 2.3 s → 78 ms | 96 → 97% |
+| 50 Mbit/s and a file transfer (six turns) | 5.7 s | **167 to 262 ms** | 5.7 s → 122 to 179 ms | 82 → 60 to 94% |
+| Round trip from 14 to 180 ms in session | 95 ms | 95 ms | 94 → 93 ms | 99.5 → 99.5% |
+| 200 ms stops, 40 Mbit/s over 200 | 314 ms | **21 ms** | 350 → 111 ms | 99 → 96% |
+| 300 ms stops, the same | 203 ms | **9 ms** | 188 → 174 ms | 99 → 93% |
+| 300 ms stops, 24 Mbit/s | 3.1 s | **241 ms** | 3.0 s → 255 ms | 93 → 97% |
+| 300 Mbit/s for 250, large keyframes | 0.8 s | **179 ms** | 0.9 s → 87 ms | 82 → 87% |
+| Desktop, cable, 60 Mbit/s | 1.8 ms | 3.4 ms | 1.1 → 2.3 ms | 100 → 100% |
+| Desktop, 0.05% lost | 1.5 s | **37 ms** | 37 → 28 ms | 60 → 100% |
+| Desktop, 15 Mbit/s | 0.7 s | **143 ms** | 124 → 108 ms | 68 → 99% |
+| Desktop, 15 Mbit/s, screen that moves then stops | 0.56 s | **160 ms** | 119 → 99 ms | 99 → 98% |
+
+- **Next to a file transfer**, emptying the hidden queue costs nothing: alternating six times, 210 ms on average with and without, 10 stops per minute against 18. A first, isolated test had given 407 ms and 70 stops; nine others did not find it again. The trace shows one or two attempts per minute, and the neighbour almost always recognised.
+- **Compatibility**: the new Station facing the 0.13.5 app gives the same delays as facing the new one. The 0.13.5 Station facing the new app keeps its own: nothing breaks, nothing improves.
+- **Real sessions** (x264, Desktop then other profiles): 15 Mbit/s, 161 and 114 ms; 50 Mbit/s and a file transfer, 160 to 230 ms against 8 to 9 s. The app with the 0.13.5 core facing the new Station: 56 and 58 ms with 0.05% lost, 90 to 198 ms at 15 Mbit/s; the new app facing the 0.13.5 Station: 4.8 to 6.3 s with the same losses, as today. That 0.13.5 Station is the real installed Kyber, with the Admin of a test Station.
+
 ### The simulation
 
 Simulation (`tools/retard-reseau`), picture at 20 Mbit/s and 60 images per second, 48 ms round trip, automatic bitrate, five draws of one minute. Delay of the picture, from the encoder to the app, 95th percentile; stops of more than 100 ms between two frames, per minute.
@@ -176,9 +207,8 @@ On a line that is too small, the price of the delay removed is a brief, more fre
 
 - Losses of 0.5% in bursts of ten packets: the delay goes away (4.9 s to 33 ms), not the stops, as many as before (18 per minute against 16). A burst takes more of a frame than the error correction repairs.
 - **Still screen under GNOME**: the repair of a frame waits for the next one, which GNOME only gives again once per second. On Windows and on the Mac, the encoder takes the last image again within 50 ms (0060).
-- **x264 on a screen that stops**: it can leave a few bands of the image before, for lack of bitrate when everything changes. Seen twice in eight with the old controller, four times in twelve with the new one, including with the Desktop profile where nothing is lost: it comes from the encoder.
+- **x264 on a screen that stops**: it can leave a few bands of the image before, for lack of bitrate when everything changes. Seen twice in eight with the old controller, four times in twelve with the new one, including with the Desktop profile where nothing is lost. Compared on 2027-01-01: twice in four with 0.13.5 as with this one, the same bands, without a single missing frame. It comes from the encoder.
 - A line shared with a large file transfer remains difficult: the round trip grows by the whole queue of the router, which the Station cannot empty for the neighbour.
-- The hidden queue is only measured in simulation for now; the bench has its cases (`file-box`, `file-ici`), not yet run on the real transport.
 - **A stop of the network on an almost full line**: the queue it makes comes all at once, and can be taken for a longer path. 24 Mbit/s line, 300 ms stops: the delay stays under the former one (248 ms against 299), but the bitrate asked for goes down to 9 Mbit/s instead of 12, and the picture is frozen 3.7 s per minute instead of 2.8.
 - **A 300 Mbit/s line almost full, with large keyframes**: 233 to 244 Mbit/s asked for out of 250. Before, 250 with the queue on the computer, 163 to 192 with it in the router.
 - A bitrate set by hand well above the line, with “Adaptive bitrate” off: the picture stays on time, but stutters.

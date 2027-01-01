@@ -68,6 +68,8 @@ const CONTROL: u8 = 0;
 const BITRATE: u8 = 1;
 const RECOVER: u8 = 2;
 const PLAN: u8 = 3;
+/// Une réparation par image clé.
+const ANY_KEY: u64 = u64::MAX;
 
 #[tokio::main]
 async fn main() {
@@ -194,7 +196,7 @@ async fn serve(conn: kyproto::Connection) {
             let value = order.payload.first_chunk::<8>().map_or(0, |b| u64::from_be_bytes(*b));
             match order.type_ {
                 BITRATE => rate.store(value as u32, Relaxed),
-                RECOVER => asked.lock().unwrap().ask(Instant::now(), Some(value)),
+                RECOVER => asked.lock().unwrap().ask(Instant::now(), (value != ANY_KEY).then_some(value)),
                 _ => {}
             }
         }
@@ -359,6 +361,7 @@ async fn app(addr: SocketAddr, args: &[String]) {
     let (s, o) = (seen.clone(), orders.clone());
     tasks.spawn(async move {
         let (mut decoded, mut last): (Option<u64>, Option<u64>) = (None, None);
+        let mut asked = 0;
         while let Ok(Some(packet)) = video.recv().await {
             let AVPacket::Media(packet) = packet else { continue };
             if packet.header.is_config {
@@ -374,7 +377,15 @@ async fn app(addr: SocketAddr, args: &[String]) {
                 1 => decoded == id.checked_sub(1),
                 _ => decoded.is_some_and(|d| d >= bound),
             };
-            let recover = (hole && !decodable).then_some(decoded).flatten();
+            // Rien d'affiché encore (la première image clé s'est perdue) : une
+            // image clé, comme les vraies apps.
+            let first = decoded.is_none() && !decodable && now > asked + 250_000;
+            let recover = if first {
+                asked = now;
+                Some(ANY_KEY)
+            } else {
+                (hole && !decodable).then_some(decoded).flatten()
+            };
             {
                 let mut s = s.lock().unwrap();
                 s.second_bytes += packet.payload.len() as u64;

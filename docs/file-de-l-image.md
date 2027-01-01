@@ -114,6 +114,37 @@ L'écran qui bouge puis s'arrête, sur la ligne à 15 Mbit/s : la dernière imag
 
 En Bureau, le contrôle (60 octets toutes les 100 ms, sur son propre flux) arrive en 30 ms avec des pertes, en 111 ms sur la ligne à 15 Mbit/s et en 127 ms avec l'envoi de fichiers : la file de la box, pas celle de l'image.
 
+#### Le 01/01/2027, face à la vraie 0.13.5
+
+Le même banc, 25 s par essai, avec la file cachée vidée. « Avant » est compilé depuis l'étiquette v0.13.5. La machine virtuelle se fige parfois quelques dizaines de millisecondes ; un témoin le note, et les essais trop touchés ont été rejoués.
+
+| Situation | Retard, 0.13.5 | Retard après | Son | Images montrées |
+|---|---|---|---|---|
+| Câble, 60 Mbit/s | 4,3 ms | 4,4 ms | 1,0 → 1,5 ms | 100 → 100 % |
+| Câble, 150 Mbit/s à 120 images par seconde | 9,3 ms | 4,6 ms | 8 → 1,4 ms | 92 → 99 % |
+| Câble, PyroWave à 300 Mbit/s | 14 ms | 11 ms | 7 → 6 ms | 97 → 98 % |
+| 0,05 % de pertes, 48 ms | 5,1 s | **35 ms** | 5,2 s → 29 ms | 71 → 100 % |
+| 15 Mbit/s, box qui garde 100 ms | 4,7 s | **188 ms** | 4,7 s → 118 ms | 89 → 94 % |
+| 15 Mbit/s, box qui garde 3 s | 2,9 s | **173 ms** | 3,3 s → 116 ms | 85 → 95 % |
+| 15 Mbit/s, file sur l'ordinateur, 8 Mio (Windows) | 5,9 s | **162 ms** | 5,8 s → 119 ms | 100 → 96 % |
+| La même, place d'envoi de Linux | 4,7 s | **155 ms** | 4,6 s → 104 ms | 94 → 97 % |
+| 5 Mbit/s, file sur l'ordinateur, 8 Mio | 7,1 s | **286 ms** | 16 s → 243 ms | 3 → 55 % |
+| 50 Mbit/s pour 80, file sur l'ordinateur, 8 Mio | 2,3 s | **159 ms** | 2,3 s → 78 ms | 96 → 97 % |
+| 50 Mbit/s et un envoi de fichiers (six tours) | 5,7 s | **167 à 262 ms** | 5,7 s → 122 à 179 ms | 82 → 60 à 94 % |
+| Aller-retour de 14 à 180 ms en session | 95 ms | 95 ms | 94 → 93 ms | 99,5 → 99,5 % |
+| Arrêts de 200 ms, 40 Mbit/s sur 200 | 314 ms | **21 ms** | 350 → 111 ms | 99 → 96 % |
+| Arrêts de 300 ms, les mêmes | 203 ms | **9 ms** | 188 → 174 ms | 99 → 93 % |
+| Arrêts de 300 ms, 24 Mbit/s | 3,1 s | **241 ms** | 3,0 s → 255 ms | 93 → 97 % |
+| 300 Mbit/s pour 250, grosses images clés | 0,8 s | **179 ms** | 0,9 s → 87 ms | 82 → 87 % |
+| Bureau, câble, 60 Mbit/s | 1,8 ms | 3,4 ms | 1,1 → 2,3 ms | 100 → 100 % |
+| Bureau, 0,05 % de pertes | 1,5 s | **37 ms** | 37 → 28 ms | 60 → 100 % |
+| Bureau, 15 Mbit/s | 0,7 s | **143 ms** | 124 → 108 ms | 68 → 99 % |
+| Bureau, 15 Mbit/s, écran qui bouge puis s'arrête | 0,56 s | **160 ms** | 119 → 99 ms | 99 → 98 % |
+
+- **À côté d'un envoi de fichiers**, vider la file cachée ne coûte rien : en alternant six fois, 210 ms en moyenne avec et sans, 10 arrêts par minute contre 18. Un premier essai isolé avait donné 407 ms et 70 arrêts ; neuf autres ne l'ont pas retrouvé. La trace montre un ou deux essais de vidage par minute, et le voisin presque toujours reconnu.
+- **Compatibilité** : la Station d'après face à l'app 0.13.5 donne les mêmes retards que face à la nouvelle. La Station 0.13.5 face à la nouvelle app garde les siens : rien ne casse, rien ne s'améliore.
+- **Vraies sessions** (x264, Bureau puis autres profils) : 15 Mbit/s, 161 et 114 ms ; 50 Mbit/s et un envoi de fichiers, 160 à 230 ms contre 8 à 9 s. L'app au cœur 0.13.5 face à la nouvelle Station : 56 et 58 ms avec 0,05 % de pertes, 90 à 198 ms à 15 Mbit/s ; la nouvelle app face à la Station 0.13.5 : 4,8 à 6,3 s avec les mêmes pertes, comme aujourd'hui. Cette Station 0.13.5 est le vrai Kyber installé, avec l'Admin d'une Station d'essai.
+
 ### La simulation
 
 Simulation (`tools/retard-reseau`), image à 20 Mbit/s et 60 images par seconde, 48 ms d'aller-retour, débit automatique, cinq tirages d'une minute. Retard de l'image, de l'encodeur à l'app, au 95ᵉ centile ; arrêts de plus de 100 ms entre deux images, par minute.
@@ -176,9 +207,8 @@ Sur une ligne trop petite, le prix du retard supprimé est un accroc bref et plu
 
 - Des pertes de 0,5 % en rafales de dix paquets : le retard disparaît (4,9 s à 33 ms), pas les arrêts, aussi nombreux qu'avant (18 par minute contre 16). Une rafale emporte plus d'une image que la correction d'erreurs n'en répare.
 - **Écran immobile sous GNOME** : la réparation d'une image attend la suivante, que GNOME ne redonne qu'une fois par seconde. Sous Windows et sur Mac, l'encodeur reprend la dernière image en 50 ms (0060).
-- **x264 sur un écran qui s'arrête** : il peut laisser quelques bandes de l'image d'avant, faute de débit au moment du grand changement. Vu deux fois sur huit avec l'ancien contrôleur, quatre sur douze avec le nouveau, y compris en Bureau où rien ne se perd : cela vient de l'encodeur.
+- **x264 sur un écran qui s'arrête** : il peut laisser quelques bandes de l'image d'avant, faute de débit au moment du grand changement. Vu deux fois sur huit avec l'ancien contrôleur, quatre sur douze avec le nouveau, y compris en Bureau où rien ne se perd. Comparé le 01/01/2027 : deux fois sur quatre avec la 0.13.5 comme avec celle-ci, les mêmes bandes, sans aucune image manquante. Cela vient de l'encodeur.
 - Une ligne partagée avec un gros envoi de fichiers reste difficile : l'aller-retour s'allonge de toute la file de la box, que la Station ne peut pas vider à la place du voisin.
-- La file cachée n'est mesurée qu'en simulation pour l'instant ; le banc a ses cas (`file-box`, `file-ici`), pas encore joués sur le vrai transport.
 - **Un arrêt du réseau sur une ligne presque pleine** : la file qui s'y forme arrive d'un coup, et peut passer pour un chemin plus long. Ligne à 24 Mbit/s, arrêts de 300 ms : le retard reste sous celui d'avant (248 ms contre 299), mais le débit demandé descend à 9 Mbit/s au lieu de 12, et l'image reste figée 3,7 s par minute au lieu de 2,8.
 - **Une ligne à 300 Mbit/s presque pleine, avec de grosses images clés** : 233 à 244 Mbit/s demandés sur 250. Avant, 250 si la file était sur l'ordinateur, 163 à 192 si elle était dans la box.
 - Un débit réglé à la main bien au-dessus de la ligne, « Débit adaptatif » coupé : l'image reste à l'heure, mais saccade.
