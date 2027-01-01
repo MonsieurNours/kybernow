@@ -617,6 +617,14 @@ struct SettingsView: View {
         seg("transport", String(localized: "Transport de l'image"), Transport.help, Transport.allCases.map { ($0.rawValue, $0.label) }, s.transport.rawValue) { v in
             edit { st in st.transport = Transport(rawValue: v) ?? .fast }
         }
+        // Absente face à une Station d'avant ; sans interrupteur, avec la raison, si Admin ne l'autorise pas.
+        if let offer = info?.direct {
+            if offer.allowed {
+                toggle("directe", Ecran.settings("setting.directe.label"), Ecran.settings("setting.directe.help"), s.direct) { setDirect(!s.direct) }
+            } else {
+                value("directe", Ecran.settings("setting.directe.label"), Ecran.settings("path.adm", ["n": host.name]), Ecran.settings("no"))
+            }
+        }
         toggle("reconnect", String(localized: "Reconnexion automatique"), String(localized: "Après une coupure, la session reprend où elle était"), s.autoReconnect) {
             edit { st in st.autoReconnect.toggle() }
         }
@@ -830,6 +838,11 @@ struct SettingsView: View {
             }
         }
         store.update(h)
+    }
+
+    /// « Connexion directe hors de chez vous » : la session ouverte la prend tout de suite.
+    private func setDirect(_ on: Bool) {
+        if let live, live.host.id == hostID { live.edit { $0.direct = on } } else { edit { $0.direct = on } }
     }
 
     private func label(_ title: String, _ note: String, color: Color = Theme.text) -> some View {
