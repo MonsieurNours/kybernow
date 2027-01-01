@@ -18,7 +18,7 @@ Un ordinateur sous Linux devient une Station comme un PC Windows ou un Mac : mê
 | Architectures | x86_64 et arm64 |
 | Cartes et encodeurs | NVENC (NVIDIA), VA-API (AMD, Intel), x264 en secours, choisis selon la carte à l'installation ; en VA-API sur une carte Intel, sous GNOME et KDE, images sans passer par la mémoire quand le bureau s'y prête (DMA-BUF linéaire, correctif Linux 0105) ; par la mémoire sinon, et sur les autres cartes ; PyroWave en Vulkan |
 | Entrées | uinput (X11 et Wayland), pas libei ; manettes Xbox par uinput, DualSense par uhid |
-| Verrouillage | Comme sur Mac : l'écran verrouillé de la session est diffusé ; après un redémarrage, il faut que la session s'ouvre toute seule (ouverture automatique) |
+| Verrouillage | GNOME ferme toutes les captures en se verrouillant et en refuse d'autres jusqu'au déverrouillage : l'app montre « Ordinateur verrouillé » sur un fond uni, le son et les commandes continuent, et l'image revient seule (voir « Ordinateur verrouillé ») ; après un redémarrage, il faut que la session s'ouvre toute seule (ouverture automatique) |
 | Services | Kyber, Admin et l'icône en services systemd de l'utilisateur, dans sa session graphique ; un service root à part pour appliquer les mises à jour |
 | Son | Une sortie PipeWire « KyberNow » de 2, 6 ou 8 voies, choisie pendant la session, puis la sortie d'origine rendue (comme la sortie KyberNow du Mac) |
 | Moteur | Le serveur Linux de Kyber 0.30 (kycontroller, kyavserver avec le moteur libavconv, kynputserver), avec nos correctifs communs et des correctifs propres à Linux. Pas de moteur à nous |
@@ -221,6 +221,7 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 | `0017-kynput-curseur-xwayland` | État du curseur lu dès la connexion, aucun changement perdu sous Xwayland : le client capture la souris quand on rejoint un jeu déjà lancé |
 | `0105-kymedia-dmabuf-vaapi-linux` | Capture PipeWire et VA-API, carte Intel seulement : DMA-BUF linéaire demandé d'abord, mémoire ensuite ; `hwmap` ou `hwupload` selon la première image ; longueur de ligne lue dans le tampon ; retour à la mémoire si la carte refuse (ci-dessous) ; HEVC au niveau le plus rapide (`compression_level`) ; un quatrième tampon demandé à KWin |
 | `0107-kymedia-fin-du-son-pulse` | Fin de la capture du son : les rappels de PulseAudio partent avant le flux ; le serveur vidéo pouvait planter |
+| `0108-kyavservice-image-attente-linux` | Image d'attente « Ordinateur verrouillé » : un fond uni et un texte, reconnus par un nom réservé ; toute autre source passe comme avant |
 
 **Revenir à la mémoire** (0105). Une image qui ne vient pas en DMA-BUF n'arrête pas les sessions : après un échec, ou deux départs de suite sans image, les flux suivants passent par la mémoire. C'est noté dans `$XDG_RUNTIME_DIR/kybernow-dmabuf`, oublié au redémarrage de l'ordinateur et à chaque mise à jour de la Station ; le journal le dit. Pour s'en passer tout à fait, dans `kyber_config.toml` :
 
@@ -228,6 +229,12 @@ Rangés dans `server/linux/kyber-patches`, posés après les correctifs communs 
 [kyavserver]
 dmabuf = false
 ```
+
+## Ordinateur verrouillé
+
+Sous GNOME, l'écran de la session disparaît avec les captures, et ceux de l'ordinateur se rallument pour montrer l'écran de verrouillage. L'agent garde l'écran de la session « dû » : Kyber le voit toujours, avec une image d'attente (0108) ; chaque seconde, l'agent redemande l'écran, et le remet avec sa disposition dès que GNOME l'accorde. Kyber passe de l'un à l'autre **dans le même flux** : l'app n'a rien à relancer, quelle que soit sa version. Une définition changée pendant ce temps vaut au retour, et se connecter à un ordinateur déjà verrouillé montre la même image. L'image d'attente ne montre rien du bureau, ni le nom de l'ordinateur. Le texte demande le module `pango` de GStreamer (`gstreamer1.0-x` sous Ubuntu et Debian, recommandé par le paquet) ; sans lui, le fond reste nu.
+
+Essayé le 01/01/2027 (GNOME 46, machine virtuelle, encodage x264 en H.264). Cinq verrouillages dans une même session, trois rapprochés puis deux espacés, avec le cœur des apps de la branche et avec celui de la 0.13.5 ; quatre avec le client web dans Chrome. Aucune relance : un seul flux, que ffmpeg décode d'un bout à l'autre, à la même taille. L'image d'attente arrive et repart en moins d'une seconde, le son ne s'arrête pas, et clics, molette et touches arrivent à leur place au retour. Pendant le verrouillage, une touche ouvre la page du mot de passe. Aussi essayés : se connecter à un ordinateur déjà verrouillé, changer de définition pendant le verrouillage, un spectateur à côté de l'hôte, quitter la session verrouillé. Une capture perdue pour une autre raison est relancée trois fois par l'app, comme avant. La 0.13.5 perd l'image au verrouillage et ne la retrouve pas. Pas essayé : HEVC, VA-API, NVENC et PyroWave, GNOME 47 et après, plusieurs écrans, l'affichage d'une vraie app.
 
 ## Compiler
 

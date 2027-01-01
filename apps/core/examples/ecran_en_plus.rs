@@ -11,15 +11,15 @@
 //! `session` : un hôte ordinaire. `passage` : une seconde connexion, sous le nom
 //! et le jeton d'un fichier. Puis, une commande par ligne :
 //! `souris X Y`, `clic [X Y]`, `bas`, `haut`, `relatif X Y`, `molette Y`,
-//! `texte …`, `attends S`, `bilan`, `stop`, `coupe` (partir sans prévenir).
+//! `taille LxH`, `texte …`, `touche HEX…`, `stylet X Y`, `attends S`, `bilan`, `stop`, `coupe` (partir sans prévenir).
 
 use std::io::{BufRead, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use kybernow_core::console::{Console, DeviceInfo, Mode};
-use kybernow_core::input::{Clock, InputPipeline, InputPlatform, MonotonicClock, Options, PointerLayer};
+use kybernow_core::input::{Clock, InputPipeline, InputPlatform, MonotonicClock, Options, PenInput, PointerLayer};
 use kybernow_core::latency::now_micros;
 use kybernow_core::media::{Packet, PacketHandler};
 use kybernow_core::near::{DeviceInfoEq, Hello, Opened, Place, Size, What};
@@ -37,6 +37,8 @@ struct Count {
     keys: u32,
     bytes: usize,
     holes: u32,
+    /// En-têtes de flux : un de plus quand la Station refait sa chaîne.
+    heads: u32,
     /// Écarts entre deux images, en millisecondes.
     gaps: Vec<f64>,
 }
@@ -48,6 +50,7 @@ struct App {
     input: Mutex<Option<Arc<InputPipeline>>>,
     count: Mutex<Count>,
     first: AtomicBool,
+    sound: AtomicU32,
     ended: AtomicBool,
     folder: String,
     file: Mutex<Option<std::fs::File>>,
@@ -61,22 +64,33 @@ impl App {
 
     fn report(&self) {
         let c = std::mem::take(&mut *self.count.lock().unwrap());
-        let Some(since) = c.since else { return self.say("bilan : aucune image") };
+        let sound = self.sound.swap(0, Ordering::Relaxed);
+        let Some(since) = c.since else { return self.say(format!("bilan : aucune image, {sound} paquets de son")) };
         let secs = since.elapsed().as_secs_f64();
         let mut g = c.gaps;
         g.sort_by(f64::total_cmp);
         let at = |q: f64| g.get(((g.len().max(1) - 1) as f64 * q) as usize).copied().unwrap_or(0.0);
         self.say(format!(
-            "bilan : {} images en {secs:.1} s ({:.1}/s), {} clés, {:.2} Mbit/s, {} trous ; écart médian {:.1} ms, 99 % {:.1} ms, pire {:.1} ms",
-            c.frames, f64::from(c.frames) / secs, c.keys, c.bytes as f64 * 8.0 / 1e6 / secs, c.holes, at(0.5), at(0.99), at(1.0)
+            "bilan : {} images en {secs:.1} s ({:.1}/s), {} clés, {:.2} Mbit/s, {} trous, {} en-têtes ; écart médian {:.1} ms, 99 % {:.1} ms, pire {:.1} ms ; {sound} paquets de son",
+            c.frames, f64::from(c.frames) / secs, c.keys, c.bytes as f64 * 8.0 / 1e6 / secs, c.holes, c.heads, at(0.5), at(0.99), at(1.0)
         ));
     }
 }
 
 struct Shared(Arc<App>);
 struct Video(Arc<App>);
+/// Le son ne fait que se compter.
+struct Sound(Arc<App>);
 struct Inputs;
 impl InputPlatform for Inputs {}
+
+impl PacketHandler for Sound {
+    fn packet(&self, packet: Packet<'_>) {
+        if matches!(packet, Packet::Media { is_config: false, .. }) {
+            self.0.sound.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
 
 impl PacketHandler for Video {
     fn packet(&self, packet: Packet<'_>) {
@@ -93,6 +107,7 @@ impl PacketHandler for Video {
             let _ = f.write_all(data);
         }
         if is_config {
+            self.0.count.lock().unwrap().heads += 1;
             return;
         }
         if is_key && !self.0.first.swap(true, Ordering::Relaxed) {
@@ -130,7 +145,7 @@ impl Platform for Shared {
         Arc::new(Video(self.0.clone()))
     }
     fn audio_handler(&self) -> Option<Arc<dyn PacketHandler>> {
-        None
+        Some(Arc::new(Sound(self.0.clone())))
     }
     fn input_pipeline(&self) -> kynput_rs::Pipeline {
         let (id, w, h) = *self.0.display.lock().unwrap();
@@ -192,7 +207,22 @@ fn become_display(app: &App, console: &Console, place: Place, (width, height): (
     opened
 }
 
+/// Le journal du cœur et de Kyber, avec `KN_LOG=info` (ou `debug`).
+struct Journal;
+impl log::Log for Journal {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, r: &log::Record) {
+        println!("          [{} {}] {}", r.level(), r.target(), r.args());
+    }
+    fn flush(&self) {}
+}
+
 fn main() {
+    if let Some(level) = std::env::var("KN_LOG").ok().and_then(|l| l.parse().ok()) {
+        let _ = log::set_logger(&Journal).map(|()| log::set_max_level(level));
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [host, port, print, what, how, dims, folder] = args.as_slice() else { panic!("sept arguments attendus") };
     let port: u16 = port.parse().expect("port");
@@ -206,6 +236,7 @@ fn main() {
         input: Mutex::default(),
         count: Mutex::default(),
         first: AtomicBool::new(false),
+        sound: AtomicU32::new(0),
         ended: AtomicBool::new(false),
         folder: folder.clone(),
         file: Mutex::default(),
@@ -220,7 +251,7 @@ fn main() {
         console_fingerprint: Some(print.clone()),
         device: DeviceInfo { id: format!("essai-{what}"), name: format!("Essai {what}"), kind: "linux".into(), os: "essai".into(), app: "essai".into() },
         mode: Mode { width, height, refresh: 60 },
-        audio_channels: 0,
+        audio_channels: if what == "session" { 2 } else { 0 },
         direct: false,
         virtual_display: true,
         settings: StreamSettings { codec: Codec::Hevc, yuv444: false, ..StreamSettings::for_profile(Profile::Bureau, caps) },
@@ -259,6 +290,10 @@ fn main() {
             (Some("bilan"), _) => app.report(),
             (Some("stop"), _) => break,
             (Some("coupe"), _) => std::process::exit(9),
+            (Some("taille"), _) => {
+                let (width, height) = size(words.get(1).copied().unwrap_or_default());
+                session.set_mode(Mode { width, height, refresh: 60 });
+            }
             (Some("souris"), Some(i)) => i.mouse(number(1) as i16, number(2) as i16),
             (Some("clic"), Some(i)) => {
                 if words.len() > 2 {
@@ -276,6 +311,21 @@ fn main() {
                 i.set_relative(false);
             }
             (Some("molette"), Some(i)) => i.wheel(0.0, number(1) as f32),
+            // Touches par leur code : `touche 38` seule, `touche 38 f` tenue puis l'autre.
+            (Some("touche"), Some(i)) => {
+                let keys: Vec<u16> = words[1..].iter().filter_map(|w| u16::from_str_radix(w, 16).ok()).collect();
+                keys.iter().for_each(|k| i.key(*k, true));
+                std::thread::sleep(Duration::from_millis(80));
+                keys.iter().rev().for_each(|k| i.key(*k, false));
+            }
+            (Some("stylet"), Some(i)) => {
+                let pen = |in_range, contact| PenInput { in_range, contact, pressure: if contact { 0.5 } else { 0.0 }, tilt: None, rotation: None, eraser: false, barrel: false };
+                let sent = [pen(true, false), pen(true, true), pen(true, false), pen(false, false)].map(|p| {
+                    std::thread::sleep(Duration::from_millis(40));
+                    i.pen_on(None, number(1) as i16, number(2) as i16, &p)
+                });
+                app.say(format!("stylet parti : {sent:?}"));
+            }
             (Some("texte"), Some(i)) => i.type_text(line.trim_start_matches("texte").trim()),
             (Some(_), None) => app.say("pas encore de commandes"),
             _ => {}

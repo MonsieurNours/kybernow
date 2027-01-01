@@ -18,7 +18,7 @@ A computer running Linux becomes a Station like a Windows PC or a Mac: same feat
 | Architectures | x86_64 and arm64 |
 | Cards and encoders | NVENC (NVIDIA), VA-API (AMD, Intel), x264 as a fallback, picked from the card at installation; with VA-API on an Intel card, on GNOME and KDE, frames that skip main memory when the desktop allows it (linear DMA-BUF, Linux patch 0105); through memory otherwise, and on other cards; PyroWave in Vulkan |
 | Input | uinput (X11 and Wayland), not libei; Xbox controllers through uinput, DualSense through uhid |
-| Locking | As on Mac: the session's lock screen is streamed; after a restart, the session must open on its own (automatic login) |
+| Locking | GNOME closes every capture as it locks and refuses others until it is unlocked: the app shows “Computer locked” on a plain background, sound and input go on, and the picture comes back by itself (see “Computer locked”); after a restart, the session must open on its own (automatic login) |
 | Services | Kyber, Admin and the tray icon as systemd user services, in the user's graphical session; a separate root service to apply updates |
 | Sound | A « KyberNow » PipeWire output with 2, 6 or 8 channels, chosen for the session, then the original output given back (like the Mac's KyberNow output) |
 | Engine | Kyber 0.30's Linux server (kycontroller, kyavserver with the libavconv engine, kynputserver), with our common patches and Linux-specific ones. No engine of our own |
@@ -221,6 +221,7 @@ Kept in `server/linux/kyber-patches`, applied after the common patches by `serve
 | `0017-kynput-curseur-xwayland` | Cursor state read as soon as a client connects, no change lost under Xwayland: the client captures the mouse when joining a game that is already running |
 | `0105-kymedia-dmabuf-vaapi-linux` | PipeWire capture and VA-API, Intel cards only: linear DMA-BUF asked for first, memory next; `hwmap` or `hwupload` depending on the first frame; line length read from the buffer; back to memory if the card refuses (below); HEVC at the fastest level (`compression_level`); a fourth buffer asked from KWin |
 | `0107-kymedia-fin-du-son-pulse` | End of the sound capture: PulseAudio's callbacks go before the stream; the video server could crash |
+| `0108-kyavservice-image-attente-linux` | “Computer locked” waiting picture: a plain background and a text, recognised by a reserved name; any other source goes through as before |
 
 **Back to memory** (0105). Frames that do not come through DMA-BUF do not stop the sessions: after a failure, or two starts in a row without a picture, the next streams go through memory. It is kept in `$XDG_RUNTIME_DIR/kybernow-dmabuf`, forgotten when the computer restarts and at every Station update; the log says so. To do without it altogether, in `kyber_config.toml`:
 
@@ -228,6 +229,12 @@ Kept in `server/linux/kyber-patches`, applied after the common patches by `serve
 [kyavserver]
 dmabuf = false
 ```
+
+## Computer locked
+
+Under GNOME, the session's display goes away with the captures, and the computer's own light up again to show the lock screen. The agent keeps the session's display “owed”: Kyber still sees it, with a waiting picture (0108); every second the agent asks for the display again, and puts it back with its layout as soon as GNOME allows it. Kyber goes from one to the other **in the same stream**: the app has nothing to start again, whatever its version. A resolution changed meanwhile applies on the way back, and connecting to a computer already locked shows the same picture. The waiting picture shows nothing of the desktop, nor the computer's name. The text needs GStreamer's `pango` module (`gstreamer1.0-x` on Ubuntu and Debian, recommended by the package); without it, the background stays bare.
+
+Tried on 01/01/2027 (GNOME 46, virtual machine, x264 encoding in H.264). Five locks in one session, three close together then two apart, with the apps' core of this branch and with the one of 0.13.5; four with the web client in Chrome. Nothing started again: one stream, which ffmpeg decodes from end to end, at the same size. The waiting picture comes and goes in less than a second, the sound does not stop, and clicks, wheel and keys land where they should on the way back. While locked, a key opens the password page. Also tried: connecting to a computer already locked, changing the resolution while locked, a spectator beside the host, leaving the session while locked. A capture lost for another reason is started again three times by the app, as before. 0.13.5 loses the picture on locking and never gets it back. Not tried: HEVC, VA-API, NVENC and PyroWave, GNOME 47 and later, several displays, the display of a real app.
 
 ## Building
 

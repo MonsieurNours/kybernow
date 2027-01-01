@@ -1,0 +1,530 @@
+diff --git a/kyavservice/Cargo.toml b/kyavservice/Cargo.toml
+--- a/kyavservice/Cargo.toml
++++ b/kyavservice/Cargo.toml
+@@ -22,7 +22,7 @@ rmp-serde = "1.1.2"
+ serde = "1.0.197"
+ serde_json = "1.0.114"
+ thiserror = "2.0"
+-tokio = { version = "1.36.0", features = ["fs", "time"] }
++tokio = { version = "1.36.0", features = ["fs", "macros", "sync", "time"] }
+ toml = "1.1"
+ 
+ libkypc = "0.1.0"
+diff --git a/kyavservice/src/avconv/clock.rs b/kyavservice/src/avconv/clock.rs
+--- a/kyavservice/src/avconv/clock.rs
++++ b/kyavservice/src/avconv/clock.rs
+@@ -22,6 +22,9 @@ use libavconv_rs::{GrabCaptureBuilder, time};
+ 
+ use crate::config::ClockType;
+ 
++/// The first capture of this process: a process has one stream.
++static ORIGIN: std::sync::OnceLock<i64> = std::sync::OnceLock::new();
++
+ /// Configure the pts epoch on a grab capture before it is built.
+ ///
+ /// - `ZeroedOrigin`: sets epoch to the current monotonic clock so that
+@@ -30,7 +33,9 @@ use crate::config::ClockType;
+ ///   time (us since 1970-01-01).
+ pub(crate) fn configure_capture_clock(capture: &mut GrabCaptureBuilder, clock_type: &ClockType) {
+     let epoch = match clock_type {
+-        ClockType::ZeroedOrigin => time::gettime_relative(),
++        // KyberNow (Linux 0108): the same one when the pipeline is made again
++        // in its stream, or the pictures would go back in time.
++        ClockType::ZeroedOrigin => *ORIGIN.get_or_init(time::gettime_relative),
+         ClockType::System => time::gettime_relative() - time::gettime(),
+     };
+     capture.set_epoch(epoch);
+diff --git a/kyavservice/src/avconv/error_watcher.rs b/kyavservice/src/avconv/error_watcher.rs
+--- a/kyavservice/src/avconv/error_watcher.rs
++++ b/kyavservice/src/avconv/error_watcher.rs
+@@ -28,6 +28,9 @@ use std::sync::Arc;
+ use libavconv_rs::{AvconvContext, DataSink, ErrorWatcher, SinkPacket, WaitOutcome};
+ use libkypc::EventSender;
+ 
++/// KyberNow (Linux 0108): where the ends of a video stream go, if not to `sender`.
++pub(crate) type Ends = tokio::sync::mpsc::UnboundedSender<WaitOutcome>;
++
+ /// Spawn the per-pipeline `avconv_wait` watcher. Maps libavconv outcomes onto
+ /// `PipelineEvent`s for delivery via `sender`.
+ pub(crate) fn spawn(
+@@ -46,6 +49,7 @@ pub(crate) fn spawn_with_sink<F>(
+     #[cfg_attr(not(target_os = "linux"), allow(unused_mut))] mut on_item: F,
+     sender: EventSender<IpcApi>,
+     type_: PipelineType,
++    ends: Option<Ends>,
+ ) -> ErrorWatcher
+ where
+     F: FnMut(SinkPacket<'_>) -> Result<(), i32> + Send + 'static,
+@@ -73,7 +77,16 @@ where
+     };
+     #[cfg(not(target_os = "linux"))]
+     let failed = || {};
+-    ctx.watch_packet_sink(sink, on_item, outcome_handler(sender, type_, failed))
++    let Some(ends) = ends else {
++        return ctx.watch_packet_sink(sink, on_item, outcome_handler(sender, type_, failed));
++    };
++    // KyberNow (Linux 0108): locked.rs says what comes next.
++    ctx.watch_packet_sink(sink, on_item, move |outcome| {
++        if matches!(outcome, WaitOutcome::Error(_)) {
++            failed();
++        }
++        let _ = ends.send(outcome);
++    })
+ }
+ 
+ fn outcome_handler(
+diff --git a/kyavservice/src/avconv/kymux.rs b/kyavservice/src/avconv/kymux.rs
+--- a/kyavservice/src/avconv/kymux.rs
++++ b/kyavservice/src/avconv/kymux.rs
+@@ -45,7 +45,22 @@ pub(crate) fn start_video(
+         Some(uri) => Some(super::metrics::forward(uri)?),
+         None => None,
+     };
++    let on_item = kymux_sink::connect(uri, StreamKind::Video, metrics.clone())?;
++    start_pipeline(video_config, on_item, metrics, sender, None)
++}
+ 
++/// KyberNow (Linux 0108): the pipeline alone; its packets go to `on_item`, its
++/// end to `ends` when there is one (locked.rs).
++pub(crate) fn start_pipeline<F>(
++    video_config: VideoConfig,
++    on_item: F,
++    metrics: Option<super::metrics::MetricsForwarder>,
++    sender: EventSender<IpcApi>,
++    ends: Option<error_watcher::Ends>,
++) -> Result<Context>
++where
++    F: FnMut(libavconv_rs::SinkPacket<'_>) -> std::result::Result<(), i32> + Send + 'static,
++{
+     info!(
+         "Start kymux video (avconv), display {}, encoder {:?}",
+         video_config.display_id, video_config.encoder
+@@ -62,8 +77,6 @@ pub(crate) fn start_video(
+         Arc::clone(&ctx),
+         sys::AVMediaType_AVMEDIA_TYPE_VIDEO,
+     )?);
+-    let on_item = kymux_sink::connect(uri, StreamKind::Video, metrics.clone())?;
+-
+     let (pipeline, control) = video::configure(
+         Arc::clone(&ctx),
+         hw_device.as_ref(),
+@@ -82,6 +95,7 @@ pub(crate) fn start_video(
+         on_item,
+         sender,
+         PipelineType::Video,
++        ends,
+     );
+ 
+     Ok(Context::Avconv(AvconvVideoContext {
+@@ -129,6 +143,7 @@ pub(crate) fn start_audio(
+         on_item,
+         sender,
+         PipelineType::Audio,
++        None,
+     );
+ 
+     Ok(Context::AvconvAudio {
+diff --git a/kyavservice/src/avconv/locked.rs b/kyavservice/src/avconv/locked.rs
+new file mode 100644
+--- /dev/null
++++ b/kyavservice/src/avconv/locked.rs
+@@ -0,0 +1,111 @@
++//! KyberNow (Linux 0108): GNOME closes every capture when it locks, and allows
++//! them again once unlocked. The display agent then gives the display's source
++//! another value: a waiting picture, and back (`config.rs`, `locked_picture`).
++//! The pipeline is made again on it in the same stream: the apps, whatever
++//! their version, only see the picture change. Any other end is reported as it
++//! always was.
++
++use std::sync::{Arc, Mutex};
++use std::time::{Duration, Instant};
++
++use libavconv_rs::SinkPacket;
++
++use super::metrics::MetricsForwarder;
++use super::{Result, VideoConfig};
++use crate::config::{Config, is_locked_picture};
++
++/// What the stream sends, whichever pipeline makes it.
++pub(crate) type Output = Arc<Mutex<Box<dyn FnMut(SinkPacket<'_>) -> std::result::Result<(), i32> + Send>>>;
++
++/// The agent looks at its captures twice a second.
++const WAIT: Duration = Duration::from_millis(1500);
++
++/// The video stream under way: what it takes to make its pipeline again.
++pub(crate) struct Stream {
++    pub(crate) output: Output,
++    pub(crate) metrics: Option<MetricsForwarder>,
++    pub(crate) config: VideoConfig,
++    source: String,
++    /// The pipeline ended: until when to wait for another source.
++    ended: Option<Instant>,
++}
++
++/// What to do of a pipeline that ended.
++pub(crate) enum Next {
++    Wait,
++    /// On its source of now.
++    Again(Box<VideoConfig>),
++    /// A clean end too: a display taken away, a capture stopped. The output
++    /// stays open here, so the app would never know.
++    Failed,
++}
++
++impl Stream {
++    pub(crate) fn new(output: Output, metrics: Option<MetricsForwarder>, config: VideoConfig, source: String) -> Self {
++        Self { output, metrics, config, source, ended: None }
++    }
++
++    pub(crate) fn ended(&mut self) {
++        self.ended = Some(Instant::now() + WAIT);
++    }
++
++    pub(crate) fn waits(&self) -> bool {
++        self.ended.is_some()
++    }
++
++    pub(crate) fn next(&mut self, config: &Config) -> Next {
++        let Some(until) = self.ended else { return Next::Wait };
++        let now = source_of(config, self.config.display_id);
++        if let Some(now) = now.filter(|now| turns(&self.source, now))
++            && let Ok(next) = self.on(config)
++        {
++            self.source = now;
++            self.ended = None;
++            self.config = next.clone();
++            return Next::Again(Box::new(next));
++        }
++        if Instant::now() < until {
++            return Next::Wait;
++        }
++        self.ended = None;
++        Next::Failed
++    }
++
++    /// The same stream, on the display's source of now.
++    fn on(&self, config: &Config) -> Result<VideoConfig> {
++        let c = &self.config;
++        let fresh = super::video_config(config, c.display_id, c.bitrate, c.codec.clone(), c.yuv444, Some(c.intra_refresh), c.scale)?;
++        Ok(VideoConfig {
++            source_mode: fresh.source_mode,
++            source_size: fresh.source_size,
++            output_size: fresh.output_size,
++            gstreamer_pipeline: fresh.gstreamer_pipeline,
++            wayland_output: fresh.wayland_output,
++            grab_backend: fresh.grab_backend,
++            ..c.clone()
++        })
++    }
++}
++
++/// From the capture to the waiting picture, or back.
++fn turns(was: &str, now: &str) -> bool {
++    was != now && (is_locked_picture(was) || is_locked_picture(now))
++}
++
++pub(crate) fn source_of(config: &Config, display_id: u32) -> Option<String> {
++    config.gstreamer_video_source(display_id).ok().flatten().map(|s| s.source().to_string())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn only_the_waiting_picture_turns() {
++        let (screen, other) = ("pipewiresrc target-object=12", "pipewiresrc target-object=14");
++        let locked = "kybernow-locked:fr:/run/kn/verrou-0";
++        assert!(turns(screen, locked) && turns(locked, other));
++        assert!(!turns(screen, other), "a capture that fails fails as before");
++        assert!(!turns(screen, screen) && !turns(locked, locked));
++    }
++}
+diff --git a/kyavservice/src/avconv/mod.rs b/kyavservice/src/avconv/mod.rs
+--- a/kyavservice/src/avconv/mod.rs
++++ b/kyavservice/src/avconv/mod.rs
+@@ -28,6 +28,8 @@ mod encoder_control;
+ mod encoder_hook;
+ mod error;
+ mod error_watcher;
++#[cfg(target_os = "linux")]
++mod locked;
+ mod kymux;
+ mod kymux_sink;
+ mod metrics;
+@@ -220,7 +222,9 @@ fn video_config(
+             let output_size = Some(source.output_size());
+             // KyberNow (Linux 0105): dmabuf.rs.
+             let scaled = scale.is_some() || source.output_size() != source.source_size();
+-            let dmabuf = crate::dmabuf::offer(config.dmabuf(), &config.encoder(), &codec, scaled);
++            // KyberNow (Linux 0108): no card behind the waiting picture.
++            let wanted = config.dmabuf() && !crate::config::is_locked_picture(source.source());
++            let dmabuf = crate::dmabuf::offer(wanted, &config.encoder(), &codec, scaled);
+             let pipeline = Some(source.pipeline(dmabuf)?);
+             (source_mode, source_size, output_size, pipeline, None)
+         }
+@@ -298,12 +302,85 @@ fn sdp_probe_config(
+     Ok(video_config)
+ }
+ 
++/// KyberNow (Linux 0108): a video stream that locked.rs follows, and its ends.
++#[cfg(target_os = "linux")]
++type Followed = (
++    locked::Stream,
++    error_watcher::Ends,
++    tokio::sync::mpsc::UnboundedReceiver<libavconv_rs::WaitOutcome>,
++);
++
++#[cfg(target_os = "linux")]
++fn start_on(
++    video_config: VideoConfig,
++    output: &locked::Output,
++    metrics: Option<metrics::MetricsForwarder>,
++    sender: &EventSender<IpcApi>,
++    ends: error_watcher::Ends,
++) -> Result<Context> {
++    let output = Arc::clone(output);
++    let on_item = move |item: libavconv_rs::SinkPacket<'_>| match output.lock() {
++        Ok(mut output) => output(item),
++        Err(_) => Err(-libc::EIO),
++    };
++    kymux::start_pipeline(video_config, on_item, metrics, sender.clone(), Some(ends))
++}
++
++/// KyberNow (Linux 0108): the end of the pipeline, or a look at the display's
++/// source while one waits for it. Never returns without a stream.
++#[cfg(target_os = "linux")]
++async fn end_of(stream: &mut Option<Followed>) {
++    let Some((stream, _, ended)) = stream else {
++        return std::future::pending().await;
++    };
++    if stream.waits() {
++        return tokio::time::sleep(std::time::Duration::from_millis(50)).await;
++    }
++    match ended.recv().await {
++        Some(outcome) => {
++            info!("Video pipeline ended: {outcome:?}");
++            stream.ended();
++        }
++        None => std::future::pending().await,
++    }
++}
++
++#[cfg(target_os = "linux")]
++fn carry_on(
++    stream: &mut Option<Followed>,
++    ctx: &mut Option<Context>,
++    sender: &EventSender<IpcApi>,
++    config: &Config,
++) {
++    let Some((followed, ends, _)) = stream else { return };
++    match followed.next(config) {
++        locked::Next::Wait => {}
++        locked::Next::Again(video_config) => {
++            info!("The display's source changed: same stream, new pipeline");
++            let metrics = followed.metrics.clone();
++            match start_on(*video_config, &followed.output, metrics, sender, ends.clone()) {
++                Ok(c) => set_ctx(ctx, c),
++                Err(err) => forward_init_error(sender, err, PipelineType::Video),
++            }
++        }
++        locked::Next::Failed => {
++            warn!("Video pipeline over, no other source for its display");
++            sender.send(Event::PipelineEvent(PipelineEvent {
++                type_: PipelineType::Video,
++                stage: PipelineStage::Encoder,
++                event: PipelineEventType::Error,
++            }));
++        }
++    }
++}
++
+ async fn handle_command(
+     cmd: Command,
+     sender: &EventSender<IpcApi>,
+     stop: &mut bool,
+     ctx: &mut Option<Context>,
+     display_watcher: &mut Option<display_watcher::WatcherHandle>,
++    #[cfg(target_os = "linux")] stream: &mut Option<Followed>,
+     config: &Config,
+ ) -> Result<Response> {
+     match cmd {
+@@ -470,6 +547,21 @@ async fn handle_command(
+             video_config.hdr = hdr_mode;
+             video_config.pyrowave_header = pyrowave_header;
+ 
++            // KyberNow (Linux 0108): locked.rs follows this stream.
++            #[cfg(target_os = "linux")]
++            let ret = match locked::source_of(config, display_id) {
++                Some(source) => {
++                    let metrics = metrics_uri.as_deref().map(metrics::forward).transpose()?;
++                    let on_item =
++                        kymux_sink::connect(&uri, kymux_sink::StreamKind::Video, metrics.clone())?;
++                    let output: locked::Output = Arc::new(std::sync::Mutex::new(Box::new(on_item)));
++                    let (ends, ended) = tokio::sync::mpsc::unbounded_channel();
++                    *stream = Some((locked::Stream::new(Arc::clone(&output), metrics.clone(), video_config.clone(), source), ends.clone(), ended));
++                    start_on(video_config, &output, metrics, sender, ends)
++                }
++                None => kymux::start_video(video_config, &uri, metrics_uri.as_deref(), sender.clone()),
++            };
++            #[cfg(not(target_os = "linux"))]
+             let ret =
+                 kymux::start_video(video_config, &uri, metrics_uri.as_deref(), sender.clone());
+             match ret {
+@@ -492,12 +584,22 @@ async fn handle_command(
+                 Err(err) => forward_init_error(sender, err, PipelineType::Audio),
+             }
+         }
+-        Command::VideoSetBitrate { bitrate } => handle_video_set_bitrate(ctx, bitrate)?,
++        Command::VideoSetBitrate { bitrate } => {
++            #[cfg(target_os = "linux")]
++            if let Some((stream, ..)) = stream {
++                stream.config.bitrate = bitrate.max(0) as u32;
++            }
++            handle_video_set_bitrate(ctx, bitrate)?
++        }
+         Command::VideoForceIdr => handle_video_force_idr(ctx)?,
+         // KyberNow (0060): this engine repairs a loss with a keyframe.
+         Command::VideoRecover { .. } => handle_video_force_idr(ctx)?,
+         Command::Stop => {
+             *stop = true;
++            #[cfg(target_os = "linux")]
++            {
++                *stream = None;
++            }
+             if let Some(old) = ctx.take() {
+                 detach_teardown(old);
+             }
+@@ -535,8 +637,19 @@ pub(super) async fn run(
+ 
+     let mut ctx: Option<Context> = None;
+     let mut display_watcher: Option<display_watcher::WatcherHandle> = None;
++    #[cfg(target_os = "linux")]
++    let mut stream: Option<Followed> = None;
+ 
+     loop {
++        #[cfg(target_os = "linux")]
++        let (response, cmd) = tokio::select! {
++            command = worker.commands.recv() => command?,
++            () = end_of(&mut stream) => {
++                carry_on(&mut stream, &mut ctx, &worker.events, &config);
++                continue;
++            }
++        };
++        #[cfg(not(target_os = "linux"))]
+         let (response, cmd) = worker.commands.recv().await?;
+ 
+         let mut stop = false;
+@@ -546,6 +659,8 @@ pub(super) async fn run(
+             &mut stop,
+             &mut ctx,
+             &mut display_watcher,
++            #[cfg(target_os = "linux")]
++            &mut stream,
+             &config,
+         )
+         .await
+diff --git a/kyavservice/src/avconv/video.rs b/kyavservice/src/avconv/video.rs
+--- a/kyavservice/src/avconv/video.rs
++++ b/kyavservice/src/avconv/video.rs
+@@ -44,6 +44,7 @@ use crate::config::WatermarkConfig;
+ use crate::hdr::{self, HdrMode};
+ use crate::kybernow;
+ 
++#[cfg_attr(target_os = "linux", derive(Clone))]
+ pub(crate) struct VideoConfig {
+     pub(crate) display_id: u32,
+     #[cfg(target_os = "linux")]
+diff --git a/kyavservice/src/config.rs b/kyavservice/src/config.rs
+--- a/kyavservice/src/config.rs
++++ b/kyavservice/src/config.rs
+@@ -172,6 +172,40 @@ fn default_interlace_mode() -> String {
+     "progressive".to_string()
+ }
+ 
++#[cfg(all(target_os = "linux", feature = "libavconv"))]
++pub(crate) fn is_locked_picture(source: &str) -> bool {
++    source.starts_with("kybernow-locked:")
++}
++
++/// KyberNow (Linux 0108): what the Linux Station shows while GNOME is locked
++/// and refuses every capture: `kybernow-locked:<fr|en|none>:<named pipe>`. A
++/// plain background with a text, nothing from the desktop (`none`: this system
++/// cannot draw text). The pipe gives the background, and ends the stream once
++/// unlocked. Any other source stays as it is written.
++#[cfg(all(target_os = "linux", feature = "libavconv"))]
++fn locked_picture(source: &str, width: i32, height: i32) -> Option<String> {
++    let (lang, pipe) = source.strip_prefix("kybernow-locked:")?.split_once(':')?;
++    let text = match lang {
++        "fr" => "Ordinateur verrouillé\n\nL'image revient dès qu'il est déverrouillé.",
++        "en" => "Computer locked\n\nThe picture comes back once it is unlocked.",
++        _ => "",
++    };
++    if !pipe.starts_with('/') || pipe.contains(['"', '\\', '!']) {
++        return None;
++    }
++    let text = match text {
++        "" => String::new(),
++        text => format!(
++            "textoverlay text=\"{text}\" font-desc=\"Sans 16\" valignment=center halignment=center line-alignment=center ! "
++        ),
++    };
++    Some(format!(
++        "filesrc location=\"{pipe}\" blocksize=256 ! rawvideoparse format=gray8 width=16 height=16 framerate=4/1 \
++         ! videoscale add-borders=false ! video/x-raw,width={width},height={height},pixel-aspect-ratio=1/1 \
++         ! {text}videoconvert"
++    ))
++}
++
+ #[cfg(target_os = "linux")]
+ #[derive(Clone, Debug, Deserialize)]
+ pub(crate) struct GstreamerVideoSource {
+@@ -209,6 +243,12 @@ pub(crate) struct GstreamerVideoSource {
+ 
+ #[cfg(target_os = "linux")]
+ impl GstreamerVideoSource {
++    /// KyberNow (Linux 0108): as the display agent wrote it.
++    #[cfg(feature = "libavconv")]
++    pub(crate) fn source(&self) -> &str {
++        &self.source
++    }
++
+     pub(crate) fn source_size(&self) -> (i32, i32) {
+         (self.width, self.height)
+     }
+@@ -236,6 +276,10 @@ impl GstreamerVideoSource {
+                     "video/x-raw,width={},height={},framerate={},format={},interlace-mode={}",
+                     self.width, self.height, self.framerate, self.format, self.interlace_mode
+                 );
++                // KyberNow (Linux 0108): a text on a plain background, never a capture.
++                if let Some(locked) = locked_picture(&self.source, self.width, self.height) {
++                    return Ok(format!("{locked} ! {memory}"));
++                }
+                 // KyberNow (Linux 0105): DMA-BUF first, memory otherwise.
+                 let card = dmabuf
+                     .then(|| crate::dmabuf::caps(&self.format, self.width, self.height, &self.framerate))
+@@ -926,6 +970,24 @@ mode = "encoded"
+         assert!(matches!(err, ConfigError::Invalid(_)));
+     }
+ 
++    #[cfg(all(target_os = "linux", feature = "libavconv"))]
++    #[test]
++    fn only_the_locked_picture_is_built_here() {
++        let made = locked_picture("kybernow-locked:fr:/run/kn/verrou-0", 2752, 2064).unwrap();
++        assert!(made.contains("location=\"/run/kn/verrou-0\"") && made.contains("width=2752,height=2064"));
++        assert!(made.contains("textoverlay"));
++        assert!(!locked_picture("kybernow-locked:none:/run/kn/verrou-0", 2752, 2064).unwrap().contains("textoverlay"));
++        for other in [
++            "pipewiresrc target-object=12 do-timestamp=true",
++            "wayland:HEADLESS-1",
++            "kybernow-locked:fr:verrou-0",
++            "kybernow-locked:fr:/run/\" ! fakesink",
++            "kybernow-locked:/run/kn/verrou-0",
++        ] {
++            assert_eq!(locked_picture(other, 2752, 2064), None, "{other}");
++        }
++    }
++
+     #[cfg(all(target_os = "linux", feature = "libavconv"))]
+     #[test]
+     fn gstreamer_source_rejects_embedded_pipeline() {
