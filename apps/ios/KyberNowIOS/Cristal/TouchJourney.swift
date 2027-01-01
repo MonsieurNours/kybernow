@@ -541,7 +541,7 @@ struct TouchWelcome: View {
                 .padding(.top, layout.point(0, phone ? 60 : lying ? 24 : layout.form == .tabletUp ? 66 : 36).y)
             KNButton(skip, kind: .bare) { welcome.finish() }.keyboardShortcut(.cancelAction).fixedSize()
                 .padding(.trailing, phone ? (layout.size.width - layout.width) / 2 + 8 * u : max(layout.insets.trailing, 0) + 12 * u)
-                .padding(.top, layout.point(0, phone ? 48 : lying ? 10 : layout.form == .tabletUp ? 56 : 24).y)
+                .padding(.top, max(0, layout.point(0, phone ? 48 : lying ? 10 : layout.form == .tabletUp ? 56 : 24).y))
                 .frame(maxWidth: .infinity, alignment: .trailing)
             HStack(spacing: 8 * u) { ForEach(1...3, id: \.self) { i in RoundedRectangle(cornerRadius: 2 * u).fill(i <= page.rawValue ? kn.text : kn.lineStrong).frame(width: (phone ? 30 : lying ? 24 : 44) * u, height: 4 * u) } }
                 .padding(.bottom, phone ? 24 * u : max((lying ? 12 : 26) * u, layout.insets.bottom))

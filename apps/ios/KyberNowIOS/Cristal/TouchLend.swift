@@ -14,7 +14,7 @@ struct TouchLendPage: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        TouchLendColumn(facts: facts, layout: layout, frame: layout.lend, above: layout.insets.top + 12 * u) { place, _ in stage.pagePlace(place, owner: id) }
+        TouchLendColumn(facts: facts, layout: layout, frame: layout.lend, above: layout.insets.top + 12 * u, bottom: layout.isPhone ? layout.size.height - max(layout.insets.bottom, 16 * u) : layout.lend.maxY) { place, _ in stage.pagePlace(place, owner: id) }
             .onDisappear { stage.pagePlace(nil, owner: id) }
     }
 }
@@ -48,7 +48,7 @@ struct HomeLent: View {
                 if layout.form == .lying { LyingSwipe(board: board, app: app, place: layout.block(.lend)) }
                 TabletFrame(board: board, app: app, layout: layout)
             }
-            TouchLendColumn(facts: facts, layout: layout, frame: frame, above: layout.isPhone ? layout.origin.y + (88 + 100) * u : layout.form == .tabletUp ? layout.point(0, 120).y : r.minY,
+            TouchLendColumn(facts: facts, layout: layout, frame: frame, above: layout.isPhone ? layout.origin.y + (88 + 100) * u : layout.form == .tabletUp ? layout.point(0, 120).y : r.minY, bottom: layout.isPhone ? layout.size.height - bar : frame.maxY,
                             block: { place, up in
                                 guard layout.isPhone else { return stage.homePlace(place) }
                                 raised = up
@@ -66,6 +66,8 @@ struct TouchLendColumn: View {
     let frame: CGRect
     /// Le plus haut où le texte peut commencer, quand il ne tient pas sous le bloc.
     let above: CGFloat
+    /// Le bas de la page, même quand le haut du cadre est déjà sous l'écran.
+    let bottom: CGFloat
     /// La place du bloc, qui suit le texte.
     let block: (_ place: CrystalBlock.Place, _ raised: CGFloat) -> Void
     /// Ce qui suit le texte et défile avec lui : la barre du bas, quand la place est comptée.
@@ -80,8 +82,8 @@ struct TouchLendColumn: View {
 
     var body: some View {
         let needed = said + buttons + low
-        let at = center ? layout.lifted(layout.block(.lend), top: frame.minY, needs: needed, above: above, bottom: frame.maxY) : (top: frame.minY, place: layout.block(.lend))
-        let r = CGRect(x: frame.minX, y: at.top, width: frame.width, height: max(0, frame.maxY - at.top))
+        let at = center ? layout.lifted(layout.block(.lend), top: frame.minY, needs: needed, above: above, bottom: bottom) : (top: frame.minY, place: layout.block(.lend))
+        let r = CGRect(x: frame.minX, y: at.top, width: frame.width, height: max(0, bottom - at.top))
         // Trop long : le texte défile, les boutons restent à l'écran, entiers.
         let over = needed > r.height + 1, side: Alignment = center ? .top : .topLeading
         VStack(alignment: center ? .center : .leading, spacing: 0) {
@@ -113,7 +115,7 @@ struct TouchLendColumn: View {
         if !facts.actions.isEmpty {
             let phone = layout.isPhone
             Group {
-                if phone { VStack(spacing: 10 * u) { buttonsList } } else {
+                if layout.flat { KNShareRow(spacing: 10 * u, wraps: true, line: 10 * u) { buttonsList } } else if phone { VStack(spacing: 10 * u) { buttonsList } } else {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 10 * u) { buttonsList }
                         VStack(alignment: center ? .center : .leading, spacing: 10 * u) { buttonsList }

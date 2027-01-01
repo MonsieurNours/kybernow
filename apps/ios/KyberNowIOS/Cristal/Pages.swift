@@ -93,7 +93,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     }
 
     @ViewBuilder private var row: some View {
-        if layout.isPhone { VStack(spacing: 8 * u, content: actions) } else {
+        if layout.flat { KNShareRow(spacing: 8 * u, wraps: true, line: 8 * u) { actions() } } else if layout.isPhone { VStack(spacing: 8 * u, content: actions) } else {
             // Trop larges côte à côte, l'un sous l'autre.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: (layout.form == .lying ? 8 : 10) * u, content: actions)

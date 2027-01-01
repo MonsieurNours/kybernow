@@ -297,10 +297,12 @@ struct PanelLabel: View {
     var dimmed = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionTouch) private var touch
     var body: some View {
         VStack(alignment: .leading, spacing: 1.35 * u) {
             // Un nom seul reste entier, même à l'étroit : la commande a pris sa place.
-            if help?.isEmpty != false { KNText(name, .rowName, color: dimmed ? SessionInk.quiet : kn.text, maxLines: 1).fixedSize() }
+            // En grand texte, au doigt, il passe à la ligne.
+            if help?.isEmpty != false, touch == nil || u < 1.3 { KNText(name, .rowName, color: dimmed ? SessionInk.quiet : kn.text, maxLines: 1).fixedSize() }
             else { KNText(name, .rowName, color: dimmed ? SessionInk.quiet : kn.text) }
             if let help, !help.isEmpty { KNText(help, .rowHelp, color: warns ? kn.warn : SessionInk.quiet) }
         }

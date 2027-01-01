@@ -47,17 +47,22 @@ struct TouchLayout: Equatable {
         } else if fit(820, 1180) >= least, w >= 640 {
             form = .tabletUp
             unit = min(1.5, fit(820, 1180)) * textScale
-        } else if w > h, h < 560 {
+        } else if w > h, h < 560, !large {
             form = .lying
-            unit = min(1.3, max(0.9, fit(844, 390))) * textScale
+            // Un texte un peu plus grand ne pousse ni le haut ni le bas hors de l'écran.
+            let usual = min(1.3, max(0.9, min(size.width / 844, size.height / 390)))
+            unit = min(min(1.3, max(0.9, fit(844, 390))) * textScale, max(usual, min(size.width / 680, size.height / 360)))
         } else {
             form = .phone
-            // Il reste toujours 220 points des maquettes de large : au-delà, plus aucune phrase ne tiendrait.
-            unit = min(min(1.2, max(0.82, w / 390)) * textScale, max(size.width / 220, 0.82))
+            // Il reste toujours 220 points des maquettes de large et, couché, 300 de haut : au-delà, plus aucune phrase ne
+            // tiendrait. Couché en très grand texte, c'est cette page-ci, qui défile et garde ses boutons.
+            unit = min(min(1.2, max(0.82, w / 390)) * textScale, max(size.width / 220, 0.82), size.width > size.height ? max(1, size.height / 300) : .infinity)
         }
     }
 
     var isPhone: Bool { form == .phone }
+    /// La page du téléphone dans un écran couché (très grand texte) : les boutons se mettent côte à côte.
+    var flat: Bool { form == .phone && size.width > size.height }
     /// Le texte à gauche du bloc, ou dessous, centré.
     var centered: Bool { form == .phone || form == .tabletUp }
 

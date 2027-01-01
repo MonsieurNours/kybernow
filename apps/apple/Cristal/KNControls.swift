@@ -275,6 +275,8 @@ struct KNShareRow: Layout {
     var shrinks = false
     /// Au doigt, aucune part sous cette largeur.
     var least: CGFloat = 0
+    /// Entre deux lignes.
+    var line: CGFloat = 0
 
     private func narrow(_ s: [CGSize], _ width: CGFloat) -> [CGFloat]? {
         let all = s.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, s.count - 1))
@@ -305,7 +307,7 @@ struct KNShareRow: Layout {
         }
         let least = all.map { natural(s[$0]) }.max() ?? 0
         let w = proposal.width.map { $0.isFinite ? max(least, $0) : least } ?? least
-        return CGSize(width: w, height: all.map { s[$0].map(\.height).max() ?? 0 }.reduce(0, +))
+        return CGSize(width: w, height: all.map { s[$0].map(\.height).max() ?? 0 }.reduce(0, +) + line * CGFloat(all.count - 1))
     }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let s = subviews.map { $0.sizeThatFits(.unspecified) }
@@ -326,7 +328,7 @@ struct KNShareRow: Layout {
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: h))
                 x += w + spacing
             }
-            y += h
+            y += h + line
         }
     }
 }
