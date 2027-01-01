@@ -357,7 +357,7 @@ enum ShareText {
     static var looking: String { String(localized: "Recherche du partage…") }
     /// Hors de chez l'hôte : sa réponse se fait attendre (« Annuler » quitte la demande).
     static var waiting: String { String(localized: "En attente de l'accord de l'hôte…") }
-    static var noShare: String { String(localized: "Aucun partage avec ce code sur le réseau.") }
+    static var noShare: String { String(localized: "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.") }
     static func guestOn(_ computer: String) -> String { String(localized: "Invité sur \(computer)") }
     static var spectator: String { String(localized: "Spectateur") }
     static var player: String { String(localized: "Joueur") }

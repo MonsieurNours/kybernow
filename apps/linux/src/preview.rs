@@ -551,7 +551,7 @@ fn share_shots(app: &mut App, cv: &mut Canvas, video: &Pixmap, dir: &Path, prefi
     app.join.busy = true;
     shot(app, cv, None, dir, &name("20c-rejoindre-recherche"));
     app.join.busy = false;
-    app.join.message = Some(crate::i18n::tr("Aucun partage avec ce code sur le réseau.", "No share with this code on your network.").into());
+    app.join.message = Some(crate::i18n::tr("Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.", "No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.").into());
     shot(app, cv, None, dir, &name("20d-rejoindre-refus"));
     app.join.message = None;
     app.join.field = JoinField::Name;
@@ -4114,7 +4114,7 @@ mod tests {
             let mut app = demo(false, layout);
             let mut cv = Canvas::new();
             cv.resize(size.0, size.1, 1.0);
-            app.join = JoinState { name: "Atelier de Léa".into(), message: Some("Aucun partage avec ce code sur le réseau.".into()), ..JoinState::new() };
+            app.join = JoinState { name: "Atelier de Léa".into(), message: Some("Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.".into()), ..JoinState::new() };
             app.go(Screen::Join);
             let hits = ui::draw(&app, &mut cv);
             for t in [Target::JoinCode, Target::JoinName, Target::JoinGo] {

@@ -425,7 +425,7 @@ fn share_shots(app: &mut App, cv: &mut Canvas, assets: &Assets, video: &Pixmap, 
     app.join.busy = true;
     shot(app, cv, assets, None, dir, "20c-rejoindre-recherche");
     app.join.busy = false;
-    app.join.message = Some(crate::i18n::tr("Aucun partage avec ce code sur le réseau.", "No share with this code on your network.").into());
+    app.join.message = Some(crate::i18n::tr("Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.", "No share with this code. Ask for a new one, or open the link or QR code from the person inviting you.").into());
     shot(app, cv, assets, None, dir, "20d-rejoindre-refus");
     app.join.message = None;
     app.join.field = JoinField::Name;
@@ -2673,7 +2673,7 @@ mod tests {
         let attempt = app.join.attempt;
         app.join_failed(attempt + 1, "autre".into());
         assert!(app.join.busy);
-        app.join_failed(attempt, "Aucun partage avec ce code sur le réseau.".into());
+        app.join_failed(attempt, "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.".into());
         assert!(!app.join.busy && app.join.message.is_some());
         // Retour abandonne : l'accueil, et la recherche en vol n'ouvre plus rien.
         app.join.busy = true;
@@ -3152,7 +3152,7 @@ mod tests {
         assert!(join.x >= add.x + add.w && (join.y - add.y).abs() < 1.0 && join.x + join.w <= 1920.0, "côte à côte, dans l'écran");
         assert_eq!(hits.iter().filter(|(t, _)| matches!(t, Target::Host(_))).count(), 2);
         // Rejoindre : les champs, le pavé de chaque champ, tout à l'écran.
-        app.join = JoinState { name: "LG OLED83G2".into(), message: Some("Aucun partage avec ce code sur le réseau.".into()), ..JoinState::new() };
+        app.join = JoinState { name: "LG OLED83G2".into(), message: Some("Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.".into()), ..JoinState::new() };
         app.go(Screen::Join);
         let hits = ui::draw(&app, &mut cv, &assets);
         for t in [Target::JoinCode, Target::JoinName, Target::JoinGo, Target::Key('0'), Target::KeyErase] {

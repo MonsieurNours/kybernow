@@ -527,7 +527,7 @@
       "join": "Rejoindre",
       "scanAQrCodeInstead": "Scanner plutôt un QR code",
       "lookingForTheShare": "Recherche du partage…",
-      "noShareWithThisCode": "Aucun partage avec ce code. Demandez-en un nouveau à la personne qui partage.",
+      "noShareWithThisCode": "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.",
       "thisShareIsFullFour": "Ce partage est complet : quatre invités au plus.",
       "askAgain": "Demander de nouveau",
       "guestOn": "Invité sur {n}"

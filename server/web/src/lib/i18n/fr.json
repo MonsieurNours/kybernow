@@ -1142,7 +1142,7 @@
       "name": "Votre prénom",
       "submit": "Rejoindre",
       "looking": "Recherche du partage…",
-      "noShare": "Aucun partage avec ce code sur le réseau.",
+      "noShare": "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite.",
       "invite": "Ce code sert à ajouter l'ordinateur dans l'app KyberNow Link.",
       "full": "Ce partage est complet (quatre invités au plus).",
       "tooMany": "Trop d'essais de code : réessayez dans une minute.",

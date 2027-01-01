@@ -3937,18 +3937,18 @@
         }
       }
     },
-    "Aucun partage avec ce code sur le réseau." : {
+    "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No share with this code on your network."
+            "value" : "No share with this code. Ask for a new one, or open the link or QR code from the person inviting you."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun partage avec ce code sur le réseau."
+            "value" : "Aucun partage avec ce code. Demandez-en un nouveau, ou ouvrez le lien ou le QR code de la personne qui vous invite."
           }
         }
       }
