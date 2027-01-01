@@ -378,6 +378,8 @@ private struct RgPadsHand: View {
     @State private var turned = ContinuousClock.now - .seconds(1)
     @EnvironmentObject private var inner: RgInner
     @Environment(\.rgPageHeight) private var high
+    /// En grand texte, la page garde le bouton principal en bas de l'écran (SettingsPhone.swift).
+    @Environment(\.knSheetPins) private var pins
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -442,11 +444,12 @@ private struct RgPadsHand: View {
         // Couché, une manette accrochée : tout tient sans défiler. En points de l'écran : un grand texte ne couche pas un petit téléphone.
         let flat = high * u < 440
         // Debout, le cadran prend la hauteur que le reste laisse (retour, marges, textes, barre, bouton) : le bouton principal se voit sans défiler.
-        let dial = flat ? min(high * u < 340 ? 180 : 236, max(120, high - 76)) * u : max(120, min(236 * u, 260, (high - 420) * u))
+        let dial = flat ? min(high * u < 340 ? 180 : 236, max(120, high - 76)) * u : max(120, min(236 * u, 260, (high - 420 - (shown == .adjust && shot.both && stick.zone > 0 ? 66 : 0)) * u))
+        let tight = !flat && high * u < 560
         let other: PadSticks.Side = side == .left ? .right : .left
-        let layout = flat ? AnyLayout(HStackLayout(alignment: .top, spacing: 28 * u)) : AnyLayout(VStackLayout(spacing: 30 * u))
+        let layout = flat ? AnyLayout(HStackLayout(alignment: .top, spacing: 28 * u)) : AnyLayout(VStackLayout(spacing: (tight ? 16 : 30) * u))
         layout {
-            RgStickDial(stick: stick, name: stick.name(side)).frame(width: dial, height: dial).padding(.top, (flat ? 0 : 26) * u)
+            RgStickDial(stick: stick, name: stick.name(side)).frame(width: dial, height: dial).padding(.top, (flat ? 0 : tight ? 6 : 26) * u)
             VStack(alignment: flat ? .leading : .center, spacing: 0) {
                 VStack(alignment: flat ? .leading : .center, spacing: (flat ? 6 : 12) * u) {
                     HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
@@ -459,7 +462,7 @@ private struct RgPadsHand: View {
                     KNText(words.text, .custom(16.5, leading: 1.42), color: kn.textSecond, align: flat ? .leading : .center)
                 }
                 .accessibilityElement(children: flat ? .contain : .combine)
-                buttons(side, stick, flat)
+                buttons(side, stick, flat, tight)
                 let foot = foot(line, stick)
                 if !foot.isEmpty { KNText(foot, .custom(14.5), color: kn.muted, align: flat ? .leading : .center).padding(.top, 10 * u) }
             }
@@ -476,28 +479,33 @@ private struct RgPadsHand: View {
         return (shot.grew ? gm("stickFix.itSettledALittleFurther") + " " : "") + shot.scope
     }
 
+    /// Le bouton principal : en grand texte, il reste en bas de l'écran, et le reste défile.
+    private func main(_ title: String, _ kind: KNButton.Kind = .primary, flat: Bool, _ go: @escaping () -> Void) -> some View {
+        SheetButtons { big(title, kind, flat: flat, go).environment(\.knGate) { go in take(go) } }
+    }
+
     private func big(_ title: String, _ kind: KNButton.Kind = .outline, flat: Bool, beside: Bool = false, _ go: @escaping () -> Void) -> some View {
         KNButton(title, kind: kind, height: flat ? 48 : 54, wide: true, tint: kind == .bare ? kn.accent : nil, action: go).padding(.top, (kind == .primary || beside ? (flat ? 8 : 26) : flat ? 8 : 12) * u)
     }
 
-    @ViewBuilder private func buttons(_ side: PadSticks.Side, _ stick: PadsShot.Stick, _ flat: Bool) -> some View {
+    @ViewBuilder private func buttons(_ side: PadSticks.Side, _ stick: PadsShot.Stick, _ flat: Bool, _ tight: Bool) -> some View {
         switch shown {
         case .list: EmptyView()
         case .drift:
-            big(gm("stickFix.fixThisStick"), .primary, flat: flat) { act.measure(side) }
+            main(gm("stickFix.fixThisStick"), flat: flat) { act.measure(side) }
             big(gm("controllers.tryEveryButton"), flat: flat) { act.later() }
-        case .measure: big(gm("common.cancel"), .bare, flat: flat) { act.cancel() }
+        case .measure: main(gm("common.cancel"), .bare, flat: flat) { act.cancel() }
         case .adjust where stick.card == .worn:
-            big(gm("stickFix.measureAgain"), .primary, flat: flat) { act.measure(side) }
+            main(gm("stickFix.measureAgain"), flat: flat) { act.measure(side) }
             big(gm("stickFix.done"), flat: flat) { act.cancel() }
         case .adjust:
             let other: PadSticks.Side = side == .left ? .right : .left
-            if shot.both, !flat { big(stick.name(other), .bare, flat: flat) { act.adjust(other) } }
-            RgCircleBar(zone: stick.zone, top: (flat ? 6 : 26) * u) { n in take { act.set(side, n) } }
+            if shot.both, !flat { big(stick.name(other), .bare, flat: tight) { act.adjust(other) } }
+            RgCircleBar(zone: stick.zone, top: (flat ? 6 : tight ? 10 : 26) * u) { n in take { act.set(side, n) } }
             // Couché, les deux boutons sur une ligne : rien ne passe sous le bord.
-            let pair = flat ? AnyLayout(HStackLayout(spacing: 8 * u)) : AnyLayout(VStackLayout(spacing: 0))
+            let pair = flat && !pins ? AnyLayout(HStackLayout(spacing: 8 * u)) : AnyLayout(VStackLayout(spacing: 0))
             pair {
-                big(gm("stickFix.done"), .primary, flat: flat) { act.cancel() }.frame(maxWidth: flat ? 120 * u : .infinity)
+                main(gm("stickFix.done"), flat: flat || tight) { act.cancel() }.frame(maxWidth: flat && !pins ? 120 * u : .infinity)
                 if stick.zone > 0 { big(gm("stickFix.putItBackAsIt"), .bare, flat: flat, beside: flat) { act.reset(side) } } else { big(gm("stickFix.measureAnyway"), flat: flat, beside: flat) { act.measure(side) } }
             }
         }

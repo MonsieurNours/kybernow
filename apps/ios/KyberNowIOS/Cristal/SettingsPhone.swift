@@ -56,6 +56,8 @@ private struct SettingsList<Head: View, Page: View>: View {
     let page: (String) -> Page
     @State private var place: CGFloat = 0
     @StateObject private var inner = RgInner()
+    /// Hauteur du bouton gardé en bas.
+    @State private var foot: CGFloat = 0
     @FocusState private var searching: Bool
     @AccessibilityFocusState private var spoken: Bool
     @Environment(\.kn) private var kn
@@ -107,8 +109,18 @@ private struct SettingsList<Head: View, Page: View>: View {
         .frame(width: width, alignment: .topLeading)
         .frame(maxWidth: .infinity)
         if let scrolled { RgStillPage(to: scrolled, high: high) { content } } else {
+            // Un écran de plus, en grand texte : son bouton principal reste en bas, entier ; le texte défile.
+            let pins = inner.back != nil && u > 1
             ScrollViewReader { proxy in
                 ScrollView { content.id(Self.start) }
+                    .environment(\.knSheetPins, pins)
+                    .padding(.bottom, pins ? foot : 0)
+                    .overlayPreferenceValue(SheetButtonsKey.self, alignment: .bottom) { row in
+                        if pins, let row {
+                            row.padding(EdgeInsets(top: 0, leading: 20, bottom: max(12, insets.bottom), trailing: 20)).frame(width: width)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
+                        }
+                    }
                     .scrollIndicators(.hidden)
                     .scrollDismissesKeyboard(.interactively)
                     .coordinateSpace(.named(RgSticky.space))
