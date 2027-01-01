@@ -1381,7 +1381,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
     throw t('mock.bad_account')
   },
   save_settings: (a) => {
-    computers = computers.map((c) => (c.id === a.id ? { ...c, settings: a.settings as typeof settings } : c))
+    computers = computers.map((c) => (c.id === a.id ? ({ ...c, settings: { ...c.settings, ...(a.change as object) } } as typeof c) : c))
     emitComputers()
   },
   rename_computer: () => null,
@@ -1451,7 +1451,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
       if (flags.has('ordinateurs')) return
       await sleep(1500)
       sessions = sessions.filter((s) => s !== id)
-      emit('session-ended', { id: a.id, summary: { error: null, median_ms: 9.1, p95_ms: 13, seconds: 60 } })
+      emit('session-ended', { id: a.id, summary: { error: null, median_ms: 9.1, p95_ms: 13, seconds: 60, requested: true } })
       emitSessions()
     })()
     return { screens, windowed: false } satisfies ConnectInfo

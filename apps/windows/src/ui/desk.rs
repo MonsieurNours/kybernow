@@ -662,7 +662,12 @@ pub(super) fn is_open(app: &AppHandle, id: &str) -> bool {
 pub(super) fn arrival(app: &AppHandle, id: &str, own: bool) {
     let state = app.state::<UiState>();
     let Some(text) = super::shortcuts::session_reminder(&state) else { return };
+    // Une manette branchée, ou la souris des jeux : le pointeur n'ouvre rien, le rappel dit comment faire.
+    let pads = !kybernow_core::gamepads::pads().is_empty();
+    let captured = state.with_store(|s| s.get(id).is_some_and(|c| c.settings.mouse == "jeu"));
     let told = own
+        && !pads
+        && !captured
         && state
             .with_store(|s| {
                 let c = s.get_mut(id).filter(|c| c.arrivals < 3)?;
@@ -671,8 +676,6 @@ pub(super) fn arrival(app: &AppHandle, id: &str, own: bool) {
                 Some(())
             })
             .is_some();
-    // Une manette branchée, ou la souris des jeux : le pointeur n'ouvre rien, le rappel dit comment faire.
-    let pads = !kybernow_core::gamepads::pads().is_empty();
     let (a, id) = (app.clone(), id.to_string());
     let _ = app.run_on_main_thread(move || {
         let state = a.state::<UiState>();
@@ -774,10 +777,12 @@ pub fn bar_info(app: AppHandle, id: String) -> Result<Option<BarInfo>, String> {
 /// Un réglage de l'ordinateur changé depuis la session : gardé comme depuis les réglages, puis appliqué à l'image si
 /// c'est d'elle qu'il s'agit.
 #[tauri::command(async)]
-pub fn session_settings(app: AppHandle, id: String, settings: Settings) -> Result<Option<BarInfo>, String> {
+pub fn session_settings(app: AppHandle, id: String, change: serde_json::Map<String, serde_json::Value>) -> Result<Option<BarInfo>, String> {
     let state = app.state::<UiState>();
-    let before = state.with_store(|s| s.get(&id).map(|c| c.settings.clone())).ok_or_else(|| t("errors.unknown_computer", &[]))?;
-    save_settings(app.clone(), id.clone(), settings.clone())?;
+    let kept = || state.with_store(|s| s.get(&id).map(|c| c.settings.clone())).ok_or_else(|| t("errors.unknown_computer", &[]));
+    let before = kept()?;
+    save_settings(app.clone(), id.clone(), change)?;
+    let settings = kept()?;
     let picture = |s: &Settings| (s.profile.clone(), s.codec.clone(), s.yuv444, s.mbps, s.reliable);
     let shape = |s: &Settings| (s.max_4k, s.custom, s.displays.clone(), s.window);
     if picture(&before) != picture(&settings) {

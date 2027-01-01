@@ -225,7 +225,12 @@ export class Desk {
   error = $state<string | null>(null)
   copied = $state<'ok' | 'fail' | null>(null)
   refusal = $state<string | null>(null)
-  duration = $state(1)
+  /** La durée choisie ici ; sinon celle que propose l'ordinateur. */
+  private hours = $state<number | null>(null)
+  get duration() {
+    const at = this.lend && 'duration' in this.lend ? lendDurations.indexOf(this.lend.duration ?? null) : -1
+    return this.hours ?? (at < 0 ? 1 : at)
+  }
   steam = $state(0)
   now = $state(Date.now())
   recordedAt = $state(0)
@@ -386,6 +391,7 @@ export class Desk {
       this.info = null
       this.fit = this.fitNotice = null
       this.camera = null
+      this.hours = null
       this.tab = 'share'
       this.weak = false
     }
@@ -451,7 +457,7 @@ export class Desk {
   /** « Le réseau ralentit » : l'app l'a vu (`notice::Slow`), `text` porte le débit voulu et celui d'à présent. */
   private slows(text: string) {
     const [n, m] = text.split(' ')
-    this.deck.notify({
+    this.tell({
       title: s('weakNetwork.theNetworkIsSlowingDown'),
       text: s('weakNetwork.theBitrateWentFromTo', { n, m }),
       icon: 'stats',
@@ -467,7 +473,7 @@ export class Desk {
     try {
       await invoke('session_lighten', { id: this.id })
       this.restarts()
-      this.deck.notify({ text: s('weakNetwork.pictureAt19201080And'), icon: 'ok' })
+      this.tell({ text: s('weakNetwork.pictureAt19201080And'), icon: 'ok' })
     } catch (e) {
       this.fail(e)
     }
@@ -587,11 +593,11 @@ export class Desk {
 
   // ── Les avis ──────────────────────────────────────────────────────────────
   private told(text: string, kind: string, icon: string | null, live = false) {
-    if (kind === 'camera_settings') return this.deck.notify({ text, icon: 'camno', tone: 'averti', ms: 9000, buttons: [{ label: t('camera.open_settings'), run: () => void invoke('open_camera_settings') }] })
+    if (kind === 'camera_settings') return this.tell({ text, icon: 'camno', tone: 'averti', ms: 9000, buttons: [{ label: t('camera.open_settings'), run: () => void invoke('open_camera_settings') }] })
     if (kind.startsWith('pyrowave_'))
-      return this.deck.notify({ title: t(`pyrowave.banner_${kind.slice(9)}`), text, icon: 'image', tone: 'averti', ms: 9000, buttons: [{ label: t('pyrowave.switch_hevc'), run: () => void invoke('session_hevc', { id: this.id }).then(() => this.restarts(), this.fail) }] })
+      return this.tell({ title: t(`pyrowave.banner_${kind.slice(9)}`), text, icon: 'image', tone: 'averti', ms: 9000, buttons: [{ label: t('pyrowave.switch_hevc'), run: () => void invoke('session_hevc', { id: this.id }).then(() => this.restarts(), this.fail) }] })
     if (kind === 'auto_network')
-      return this.deck.notify({
+      return this.tell({
         text,
         icon: 'auto',
         ms: 9000,
@@ -600,25 +606,25 @@ export class Desk {
             label: t('autotest.again'),
             run: () => {
               void invoke('autotest_later', { id: this.id })
-              this.deck.notify({ text: s('common.theTestWillRunWhen'), icon: 'auto' })
+              this.tell({ text: s('common.theTestWillRunWhen'), icon: 'auto' })
             },
           },
         ],
       })
-    if (kind === 'arrival') return this.deck.notify({ text: s(this.handle ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'), ms: 5000 })
+    if (kind === 'arrival') return this.tell({ text: s(this.handle ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'), ms: 5000 })
     if (kind === 'slow') return this.slows(text)
     if (kind === 'follow') return this.follows(JSON.parse(text) as Follow)
-    if (kind === 'relay') return this.deck.notify({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
-    if (kind === 'back') return this.deck.notify({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
+    if (kind === 'relay') return this.tell({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
+    if (kind === 'back') return this.tell({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
     if (kind === 'reminder' || kind === 'reminder_pad') {
       // Une manette branchée : ses quatre touches, dessinées ; sinon le raccourci de la liste.
       const pads = kind === 'reminder_pad' ? ['L1', 'R1', 'Start', 'Select'] : undefined
-      return this.deck.notify({ text: pads ? s(this.handle ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts') : text, icon: pads ? 'pad' : 'clavier', pads, ms: 5000, low: !pads })
+      return this.tell({ text: pads ? s(this.handle ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts') : text, icon: pads ? 'pad' : 'clavier', pads, ms: 5000, low: !pads })
     }
-    if (kind === 'loan_end' && this.borrow?.notice) return this.deck.notify(takenBack(this.borrow.host, noticeBy(`${this.id} loan ${this.borrow.notice.at}`, this.borrow.notice.at) * 1000))
+    if (kind === 'loan_end' && this.borrow?.notice) return this.tell(takenBack(this.borrow.host, noticeBy(`${this.id} loan ${this.borrow.notice.at}`, this.borrow.notice.at) * 1000))
     if (kind === 'share' || kind === 'lend') return this.asked(kind, text, live)
     const icons: Record<string, string> = { gamepad: 'pad', mic: 'micro', camera: 'cam', record: 'rond', eye: 'oeil', keyboard: 'clavier', help: 'aide' }
-    this.deck.notify({ text, icon: icon ? (icons[icon] ?? icon) : undefined }, live)
+    this.tell({ text, icon: icon ? (icons[icon] ?? icon) : undefined }, live)
   }
 
   /** L'écran suit la fenêtre (docs/ecran-fenetre.md) : textes et boutons du cœur. Refermer l'avis n'est pas répondre. */
@@ -628,7 +634,7 @@ export class Desk {
     if (f.kind === 'cleared') return void (this.fitNotice && this.deck.endNotice(this.fitNotice))
     this.fitNotice = followNotice(f, (yes) => this.fits(yes))
     // À la suite de l'avis qui se lit : une demande d'invité garde sa place.
-    this.deck.notify(this.fitNotice, true)
+    this.tell(this.fitNotice, true)
   }
   private fits(yes: boolean) {
     this.fit = null
@@ -666,7 +672,11 @@ export class Desk {
     const ends = start ? noticeBy(which, start) : answerBy(which)
     this.deck.notify(asked({ name: q.name, app: this.from({ app: q.app, away: false }), away: q.away, slot, ends: ends * 1000 }, answer, (n) => this.deck.notify(n)))
   }
-  private fail = (e: unknown) => this.deck.notify({ text: String(e), icon: 'aide', tone: 'averti' })
+  /** Un avis. Tant qu'une demande attend sa réponse, il passe après elle. */
+  private tell(n: NoticeFacts, after = false) {
+    this.deck.notify(n, after || !!(this.share?.requests.length || this.lend?.requests.length))
+  }
+  private fail = (e: unknown) => this.tell({ text: String(e), icon: 'aide', tone: 'averti' })
 
   // ── Les faits ─────────────────────────────────────────────────────────────
   private from(g: { app: string; away: boolean }) {
@@ -1057,7 +1067,7 @@ export class Desk {
     this.info = { ...i, settings: { ...i.settings, ...change } }
     if (restarts) this.restarts()
     try {
-      const now = await invoke<BarInfo>('session_settings', { id, settings: this.info.settings })
+      const now = await invoke<BarInfo>('session_settings', { id, change })
       if (id === this.id) this.info = now
     } catch (e) {
       if (id === this.id) this.info = i
@@ -1068,7 +1078,7 @@ export class Desk {
   private async pickProfile(p: Kept) {
     try {
       const done = await invoke<Chosen>('session_profile', { id: this.id, profile: p })
-      if (done === 'later') this.deck.notify({ text: s('common.theTestWillRunWhen'), icon: 'auto' })
+      if (done === 'later') this.tell({ text: s('common.theTestWillRunWhen'), icon: 'auto' })
       else this.restarts()
       this.reread()
     } catch (e) {
@@ -1150,7 +1160,7 @@ export class Desk {
         if (c.watch) await invoke('share_connect', { id: (await invoke<{ id: string }>('share_watch', { id })).id })
         else await invoke('connect', { id })
         this.deck.closeBar()
-        this.deck.notify({ text: s('displays.opensInAnotherWindow', { n: c.name }), icon: 'ordi' })
+        this.tell({ text: s('displays.opensInAnotherWindow', { n: c.name }), icon: 'ordi' })
       } else {
         await invoke(c.pick === 'wake' ? 'wake' : 'poll_now', { id })
         this.computers = await invoke<BarComputer[]>('bar_computers')
@@ -1243,7 +1253,7 @@ export class Desk {
         return void invoke<Camera>('session_camera_pick', { id, camera: a.value }).then((c) => (this.camera = c), this.fail)
       case 'key':
         void this.command(`keys:${a.value}`)
-        return this.deck.notify({ text: s('common.sent', { n: s(`keys.${[...PC_KEYS, ...MAC_KEYS].find((k) => k[0] === a.value)![1]}`) }), icon: 'clavier', ms: 1800 })
+        return this.tell({ text: s('common.sent', { n: s(`keys.${[...PC_KEYS, ...MAC_KEYS].find((k) => k[0] === a.value)![1]}`) }), icon: 'clavier', ms: 1800 })
       case 'mouse': {
         const before = this.mouse
         this.mouse = a.value
@@ -1289,9 +1299,9 @@ export class Desk {
       case 'speak':
         return void this.shareAct('share_speak', { on: a.on })
       case 'stop-sharing':
-        return void this.shareAct('share_close').then(() => this.share?.open === false && this.deck.notify({ text: s('share.sharingStopped'), icon: 'partage' }))
+        return void this.shareAct('share_close').then(() => this.share?.open === false && this.tell({ text: s('share.sharingStopped'), icon: 'partage' }))
       case 'duration':
-        this.duration = a.value
+        this.hours = a.value
         return
       case 'steam':
         this.steam = a.value
@@ -1307,7 +1317,7 @@ export class Desk {
           (v, mine) => {
             if (!mine) return
             this.setRecording(v)
-            if (on && v?.active) this.deck.notify({ text: s('recording.recordingStartedOnTheComputer'), icon: 'rond', tone: 'rouge' })
+            if (on && v?.active) this.tell({ text: s('recording.recordingStartedOnTheComputer'), icon: 'rond', tone: 'rouge' })
           },
         )
       }
@@ -1330,7 +1340,7 @@ export class Desk {
         return void this.command('mouse')
       case 'rest':
         this.deck.closeBar()
-        this.deck.notify({ text: s('playstation.theConsoleIsGoingInto'), icon: 'lune' })
+        this.tell({ text: s('playstation.theConsoleIsGoingInto'), icon: 'lune' })
         return void this.command('rest')
       case 'console-keys':
         this.deck.closeBar()

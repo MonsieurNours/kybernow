@@ -119,7 +119,6 @@ pub struct Summary {
     pub hdr: bool,
     /// Fin demandée par l'utilisateur (« Se déconnecter », fenêtre fermée,
     /// Ctrl+Alt+Maj+D) : pas de notification de fin.
-    #[serde(skip)]
     pub requested: bool,
     /// Sa fenêtre s'était montrée (première image).
     #[serde(skip)]

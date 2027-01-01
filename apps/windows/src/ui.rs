@@ -2253,8 +2253,16 @@ fn wake_with(app: &AppHandle, id: String, ask: impl FnOnce(&[kybernow_core::wake
 }
 
 #[tauri::command(async)]
-fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), String> {
+fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
     let state = app.state::<UiState>();
+    // Lus et gardés sous le même verrou : deux pages qui changent chacune un réglage ne se défont pas.
+    let (before, settings) = state.with_store(|s| {
+        let c = s.get_mut(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
+        let after = c.settings.with(change).map_err(|e| e.to_string())?;
+        let before = std::mem::replace(&mut c.settings, after.clone());
+        s.save();
+        Ok::<_, String>((before, after))
+    })?;
     // « Garder la dernière image » coupé : effacée tout de suite.
     if !settings.keep_last_image {
         snapshot::forget(&id);
@@ -2270,12 +2278,6 @@ fn save_settings(app: AppHandle, id: String, settings: Settings) -> Result<(), S
     let microphone = settings.microphone;
     let pen_mode = settings.pen_mode();
     let pad_view = settings.pad_view();
-    let before = state.with_store(|s| {
-        let c = s.get_mut(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
-        let before = std::mem::replace(&mut c.settings, settings);
-        s.save();
-        Ok::<_, String>(before)
-    })?;
     let hdr_before = before.hdr_on();
     // Réglages synchronisés : les clés changées partent au relais du compte.
     synced::changed(&app, &id, &before);
@@ -5147,6 +5149,7 @@ pub fn run(args: Vec<String>) {
             share::share_join,
             share::share_wait,
             share::share_cancel,
+            share::share_return,
             share::share_connect,
             share::share_open,
             share::share_code,
