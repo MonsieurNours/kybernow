@@ -357,7 +357,7 @@ pub fn desk(h: &Home) -> Html {
     let profile = when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || {
         html!("<div class=\"l-prof\">{}<p class=\"d2\">{}</p></div>", choix(tx("link.home.profileLabel"), &names, h.profile, "profil", "haut"), profile_text(h.profile))
     });
-    let shown = h.others.iter().take(2).map(|(i, x)| {
+    let shown = h.others.iter().take(2).map(|(_, x)| {
         html!("<button data-a=\"pc\" data-v=\"{}\">{}<span><b>{}</b><small>{}{}</small></span></button>", x.id, thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state))
     }).collect::<Vec<_>>();
     let lists: Vec<&str> = h.lists.iter().map(String::as_str).collect();

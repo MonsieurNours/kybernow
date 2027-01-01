@@ -1,7 +1,7 @@
 //! Un essai par réglage : le changer dans la page change la valeur gardée, ou part à la Station.
 
 use super::*;
-use crate::app::{AddStep, NetInfo, StationLive};
+use crate::app::{AddStep, NetInfo, Phase, StationLive};
 use crate::computer::Reply;
 use std::time::Instant;
 use crate::crystal::tests::Test;
@@ -786,8 +786,9 @@ fn la_page_d_une_fin_venue_d_ailleurs_attend_la_station() {
 #[test]
 fn une_connexion_qui_attend_ses_reglages_reste_et_s_annule() {
     let mut t = Test::new(Layout::Tv);
-    assert!(t.choose("[data-id=connect]").iter().any(|a| matches!(a, Action::Connect { .. })));
+    // La boucle de l'app note l'attente avant le dessin suivant.
     t.app.opening = Some("a".into());
+    assert!(t.choose("[data-id=connect]").iter().any(|a| matches!(a, Action::Connect { .. })));
     t.run(1200.0);
     assert!(t.c.ui.mode == Mode::Connecting, "{}", t.text());
     t.choose(".t-ann");

@@ -1191,7 +1191,7 @@ pub(crate) mod tests {
         t.run(400.0);
         assert!(t.app.welcome.away.is_none() && !t.has(".q-dia"), "Échap vaut « Pas maintenant »");
         t.app.confirm = Some(crate::app::Confirm::Force { host: "a".into(), kind: crate::app::StationKind::Update, device: "Tablette".into() });
-        t.run(50.0);
+        t.run(600.0);
         assert!(t.text().contains("Tablette est connecté"));
         t.choose("[data-a=majforce]");
         t.run(400.0);

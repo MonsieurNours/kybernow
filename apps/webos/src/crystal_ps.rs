@@ -685,7 +685,7 @@ mod tests {
         let mut t = Test::new();
         t.app.ps_found(vec![found("BB", PsState::Standby)]);
         t.run(50.0);
-        t.choose("[data-id=\"pc:ps:BB\"]");
+        t.choose("[data-id=\"pc:console:BB\"]");
         t.run(700.0);
         assert!(t.c.ui.console_sheet() == Some(Sheet::SignIn) && shown(&t.app), "{}", t.text());
         t.choose("[data-a=alamain]");
@@ -820,7 +820,7 @@ mod tests {
         let mut t = Test::new();
         t.app.ps_found(vec![found("BB", PsState::On)]);
         t.run(50.0);
-        t.choose("[data-id=\"pc:ps:BB\"]");
+        t.choose("[data-id=\"pc:console:BB\"]");
         t.run(700.0);
         t.choose("[data-a=recevoir]");
         t.run(500.0);
