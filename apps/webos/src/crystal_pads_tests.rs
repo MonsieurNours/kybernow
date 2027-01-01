@@ -133,7 +133,7 @@ fn regler_le_hdr_a_l_oeil() {
     // Revenir à l'automatique ramène aux réglages, sur la même ligne.
     assert!(t.choose("[data-id=autohdr]").contains(&Action::Save) && t.app.store.app.hdr_luminance.is_none());
     t.run(700.0);
-    assert_eq!(t.win.dom.nodes.get(t.win.focused()).and_then(|n| n.attr("data-id")), Some("hdrcal"));
+    assert!(t.has("[data-id=hdrcal].vu"));
     assert!(t.app.screen == Screen::Settings && t.c.ui.mode == Mode::Settings && !t.c.ui.on_pads());
     // Quitté en route : plus de mire, rien de gardé.
     t.c.ui.choose_tv("hdrcal");
