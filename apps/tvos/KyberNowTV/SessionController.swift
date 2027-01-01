@@ -285,9 +285,8 @@ final class SessionController: SessionModel {
         let gamepads = GamepadBridge.shared
         gamepads.onMenuRequest = { [weak self] in self?.menuRequested() }
         // Changés en session (« Tous les réglages »), ils valent tout de suite, comme le dit l'aide de la barre.
-        menuKeys = [prefs.$menuBack.sink { gamepads.menuFromRemote = $0 }, prefs.$menuCombo.sink { gamepads.menuFromCombo = $0 }]
-        gamepads.rumbleEnabled = prefs.rumble
-        gamepads.padMouseSpeed = prefs.padMouseSpeed.factor
+        menuKeys = [prefs.$menuBack.sink { gamepads.menuFromRemote = $0 }, prefs.$menuCombo.sink { gamepads.menuFromCombo = $0 },
+                    prefs.$rumble.sink { gamepads.rumbleEnabled = $0 }, prefs.$padMouseSpeed.sink { gamepads.padMouseSpeed = $0.factor }]
         // Manette en souris face à une Station Mac : ⌘ ⇥ et ⌘ Espace (invité, ami : d'un PC).
         gamepads.macKeys = !isVisitor && host.isMac
         padsWatch = gamepads.$pads.receive(on: RunLoop.main).sink { [weak self] pads in

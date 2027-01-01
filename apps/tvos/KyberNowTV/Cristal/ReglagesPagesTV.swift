@@ -164,6 +164,8 @@ struct TVComputerSettings: View {
     @State private var asked: String?
     @State private var typing = false
     @State private var presented: String?
+    /// Le résultat gardé avant le test en cours : changé, c'est qu'on l'a appliqué.
+    @State private var tested: String?
 
     private func close() { if let onClose { onClose() } else { app.screen = .home } }
 
@@ -184,15 +186,17 @@ struct TVComputerSettings: View {
             .onAppear {
                 if let s = app.settingsSection.desk { place.kept[""] = s.rawValue; if s != .image || live != nil { place.open(section: s.rawValue) } }
             }
-            // Le test d'Auto se suit ici ; fini, ses réglages sont pris. Remonter l'arrête.
-            .onChange(of: auto.phase) { _, p in
-                guard mine(host), case .done = p else { return }
-                auto.apply()
-                (place.busy, place.level) = (false, 1)
+            // Le test d'Auto se suit ici ; fini ou raté, sa page prend le relais (`AutoTestPresenter`) : rien ne
+            // change avant « Appliquer ». Remonter pendant qu'il tourne l'arrête.
+            .onChange(of: auto.panel) { old, now in
+                guard now == nil, old?.origin == .settings, old?.hostID == host.id, place.busy else { return }
+                place.busy = false
+                guard store.host(host.id)?.settings.autoResult != tested else { return }
+                place.level = 1
                 place.say(tvs("chosenByTheTestJust"))
             }
-            .onChange(of: place.level) { _, l in if l < 2 { place.busy = false; if mine(host) { auto.cancel() } } }
-            .onDisappear { if mine(host) { auto.cancel() } }
+            .onChange(of: place.level) { _, l in if l < 2 { place.busy = false; stopTest(host) } }
+            .onDisappear { stopTest(host) }
             // Un droit donné ou retiré dans Admin pendant qu'on est sur la page.
             .onChange(of: store.rights(host)) { _, r in if r != station.rights { Task { await read(host) } } }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in Task { await read(host) } }
@@ -211,10 +215,10 @@ struct TVComputerSettings: View {
         case let .running(steps):
             let i = steps.firstIndex { $0.state == .running } ?? 0
             return .init(title: tvs("testRunning"), text: steps[safe: i]?.title ?? "", note: "\(i + 1) / \(max(5, steps.count))")
-        case .done: return nil
-        case let .failed(why): return .init(title: rg("test.titre"), text: why)
+        case .done, .failed: return nil
         }
     }
+    private func stopTest(_ host: Host) { if mine(host), case .running = auto.phase { auto.cancel() } }
 
     private func read(_ host: Host) async {
         guard !store.demo else { return }
@@ -317,6 +321,7 @@ struct TVComputerSettings: View {
     private func test(_ host: Host) {
         if let live { close(); return live.runAutoTest() }
         place.busy = true
+        tested = host.settings.autoResult
         place.setting = "profil"
         place.level = 2
         auto.open(host, origin: .settings)

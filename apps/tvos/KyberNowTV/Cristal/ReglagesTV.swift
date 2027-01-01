@@ -190,6 +190,9 @@ struct TVSettingsFrame<Preview: View, Extra: View>: View {
         .tvKeepsFocus($focus, first, takes: true)
         .onAppear { page.changed = { id, on in if on, place.pinned == nil { place.focused = id; place.kept[place.key] = id } } }
         .onChange(of: place.key) { _, _ in place.focused = nil }
+        // Une autre liste (une rubrique, des choix, la fiche « hors ligne » qui laisse place aux réglages) : le
+        // second appui d'un double appui n'agit pas sur sa première ligne.
+        .onChange(of: [place.key, card?.title ?? ""]) { _, _ in page.settles() }
         .onExitCommand(perform: up)
     }
 
@@ -248,7 +251,8 @@ struct TVSettingsFrame<Preview: View, Extra: View>: View {
         let picked: Bool? = if place.level == 2, case let .choice(_, now)? = current?.kind { s.id == now.map { "o\($0)" } } else { nil }
         return TVPress(id: s.id, focus: $focus, action: { press(s) }) { on in TVSettingRow(setting: s, picked: picked, lit: on) }
             .onMoveCommand { way in
-                if way == .left { up() } else if way == .right, place.level < 2, !s.stands {
+                // « Gauche » remonte d'une liste ; fermer la page, c'est Retour.
+                if way == .left { if place.level > 0 { up() } } else if way == .right, place.level < 2, !s.stands {
                     switch s.kind { case .opens, .choice, .dial: press(s); default: break }
                 }
             }
