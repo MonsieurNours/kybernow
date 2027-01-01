@@ -76,9 +76,13 @@ class AccountUiTest {
     @Test
     fun whileTheReturnIsExchanged_signingIn() {
         var signIn = 0
-        show(FormFactor.PHONE) { HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders, signingIn = true), actions { signIn++ }) }
-        rule.onNodeWithText("Connecter un compte").performClick()
-        assertEquals(0, signIn)
+        var cancelled = 0
+        show(FormFactor.PHONE) { HomeContent(HomeState(emptyList(), null, emptyMap(), emptyMap(), emptyList(), screen, decoders, signingIn = true), HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, signIn = { signIn++ }, cancelSignIn = { cancelled++ })) }
+        // « Annuler » à sa place : l'échange s'arrête tout de suite.
+        rule.onNodeWithText("Connecter un compte").assertDoesNotExist()
+        afterHold()
+        rule.onNodeWithText("Annuler").performClick()
+        assertEquals(0 to 1, signIn to cancelled)
     }
 
 

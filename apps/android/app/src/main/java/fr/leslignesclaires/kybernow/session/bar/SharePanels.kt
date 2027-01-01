@@ -130,7 +130,7 @@ private fun CodeBlock(code: String, link: String, web: String, help: String, rel
 /** Quelqu'un attend une réponse : elle se donne ici. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Request(name: String, detail: String, title: String, busy: Boolean, accept: () -> Unit, waiting: Boolean = busy, refuse: (() -> Unit)?) {
+private fun Request(name: String, detail: String, title: String, busy: Boolean, accept: () -> Unit, waiting: Boolean = busy, no: String = texts().session("common.decline"), refuse: (() -> Unit)?) {
     val t = texts()
     val p = LocalCristal.current
     Column(Modifier.fillMaxWidth().padding(bottom = 0.9f.em).ground(Color(0x1FE3EDF0), CutShape(8.dp)).drawBehind { drawRect(p.accent, size = Size(2.dp.toPx(), size.height)) }.padding(horizontal = 0.8f.em, vertical = 0.7f.em)) {
@@ -138,7 +138,7 @@ private fun Request(name: String, detail: String, title: String, busy: Boolean, 
         if (detail.isNotEmpty()) Note(detail, size = 0.87f)
         FlowRow(Modifier.padding(top = 0.5f.em), Arrangement.spacedBy(0.4f.em)) {
             Act(t.session("common.accept"), accept, primary = true, enabled = !busy, small = true)
-            if (refuse != null) Act(t.session("common.decline"), refuse, enabled = !waiting, small = true)
+            if (refuse != null) Act(no, refuse, enabled = !waiting, small = true)
         }
     }
 }
@@ -174,7 +174,7 @@ private fun Lend(ui: SessionUi) {
     val code = view?.code
     Column {
         view?.requests.orEmpty().forEach { r ->
-            Request(r.name, listOfNotNull(appLabel(r.app), if (r.away) stringResource(R.string.share_away) else null, stringResource(R.string.lend_accept_closes)).joinToString(" · "), stringResource(if (r.slot) R.string.lend_slot_start else R.string.lend_request_wants, r.name), ui.lendBusy, { ui.actions.lendAnswer(r, true) }, refuse = if (r.slot) null else ({ ui.actions.lendAnswer(r, false) }))
+            Request(r.name, listOfNotNull(appLabel(r.app), if (r.away) stringResource(R.string.share_away) else null, stringResource(R.string.lend_accept_closes)).joinToString(" · "), if (r.slot) t.settings("lend.sTimeSlot", "a" to r.name) + ". " + lendSlotText(ui, r.id) else stringResource(R.string.lend_request_wants, r.name), ui.lendBusy, { ui.actions.lendAnswer(r, true) }, no = if (r.slot) t.settings("lend.notThisTime") else t.session("common.decline"), refuse = { ui.actions.lendAnswer(r, false) })
         }
         if (code == null) {
             Note(t.session("lend.yourFriendPlaysAloneOn"), Modifier.padding(bottom = 0.7f.em), 1f)
