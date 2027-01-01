@@ -198,6 +198,7 @@ class StartRemoteTest {
         desk.bits = 18 shl 16
         flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); rule.waitForIdle()
         rule.onNodeWithText("Le stick gauche est corrigé").assertExists()
+        fr.leslignesclaires.kybernow.afterHold()
         assertEquals("Terminé", at())
         flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
         assertEquals("le cercle peut grandir sous les yeux de la personne", false, desk.adjusted)
