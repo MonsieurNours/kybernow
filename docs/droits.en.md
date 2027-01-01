@@ -109,6 +109,7 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
 | `PUT /api/computer/awake` | `{"session": bool}`: “Stay awake during a session”, right away: no automatic sleep; putting the computer to sleep and closing the lid remain possible. When off, the screen still stays on during the session on Windows. When lending is on, the computer stays awake regardless |
 | `PUT /api/computer/idle` | `{"minutes": 0, 15, 30 or 60}`: “Inactive sessions” ([sessions-inactives.en.md](sessions-inactives.en.md)), right away, session in progress included; 0, never (the default). `GET /api/computer` also gives `choices` |
+| `PUT /api/computer/away` | `{"direct": bool}`: “Direct connection away from home” ([connexion-directe.en.md](connexion-directe.en.md)), right away; off by default. `409 away_off` while “Access away from home” is off in Admin. `GET /api/computer` gives `away` (`remote_access`, `direct`), `null` without a relay |
 | `PUT /api/computer/startup` | `{"with_computer": bool}`: “Start the Station with the computer”, the system's real setting (the icon's and the installer's); `null` in `GET /api/computer` when it can't be read. Turning it off requires `"confirm": true`, otherwise `409 confirm`: once shut down and turned back on, the computer can no longer be reached remotely |
 | `PUT /api/computer/wake/others` | `{"enabled": bool}`: “Can wake your other computers” ([reveil.en.md](reveil.en.md)) |
 | `PUT /api/computer/wake/by` | `{"computer": id}`, or `null` (Auto): “Woken by”; `404 unknown_computer` if it is not in `waking.computers` |
@@ -161,7 +162,6 @@ Drawn in [REGLAGES.md](refonte-0.90/REGLAGES.md), with nothing behind them today
 
 | Setting of the computer | Where |
 |---|---|
-| Direct connection away from home, path in use | feature 4, after its study |
 | Gamepad as seen by games | feature 5, after its study |
 | The picture of each video in “Latest videos” | to be created in the Station: today, the name, date, length and size |
 | Stopping a recording from the computer's icon | to be created in the icon ([SYSTEME.md](refonte-0.90/SYSTEME.md)) |

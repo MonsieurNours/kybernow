@@ -15,6 +15,7 @@ use tokio::time::timeout;
 use tokio_util::compat::TokioAsyncReadCompatExt;
 
 use crate::addr::RelayAddr;
+use crate::direct::{Net, Port};
 use crate::frame::{encode, read_msg, write_msg};
 use crate::msg::{ErrorCode, ErrorMsg, Hello, Msg, Welcome};
 use crate::quic::{self, ALPN_CTL, ALPN_MEDIA, ALPN_TCP, Kind};
@@ -62,6 +63,7 @@ pub(crate) struct DialConfig {
     /// Ouvrir aussi la connexion des paquets.
     pub with_media: bool,
     pub force_tcp: bool,
+    pub net: Arc<dyn Net>,
 }
 
 /// Une connexion établie : flux, messages, paquets.
@@ -72,7 +74,8 @@ pub(crate) struct Session {
     pub media: Option<(MediaSender, MediaReceiver)>,
     pub welcome: Welcome,
     pub transport: Transport,
-    pub _endpoint: Option<quinn::Endpoint>,
+    /// En QUIC : le point et son socket, partagés avec la connexion directe.
+    pub port: Option<Port>,
     pub _writer: AbortOnDrop,
 }
 
@@ -103,6 +106,9 @@ pub(crate) async fn dial(cfg: &DialConfig) -> Result<Session, DialError> {
         }
     }
     let mut last = DialError::Unreachable("aucune adresse".into());
+    if !cfg.net.tcp() {
+        return Err(last);
+    }
     for addr in addrs {
         match dial_tcp(cfg, addr).await {
             Ok(s) => return Ok(s),
@@ -150,7 +156,9 @@ fn start_writer(ctl: RelayStream) -> (ReadHalf<RelayStream>, mpsc::UnboundedSend
 }
 
 async fn dial_quic(cfg: &DialConfig, addr: SocketAddr) -> Result<Session, DialError> {
-    let endpoint = quic::client_endpoint(addr).map_err(unreachable)?;
+    let port = Port::open(&*cfg.net, addr.is_ipv6()).map_err(unreachable)?;
+    port.allow(addr);
+    let endpoint = &port.endpoint;
     let tls_ctl = tls::client_config(&cfg.relay, cfg.roots.clone(), ALPN_CTL, cfg.auth.as_ref()).map_err(unreachable)?;
     let ctl_cfg = quic::client_config(tls_ctl, Kind::Ctl, cfg.keep_alive).map_err(DialError::Unreachable)?;
     let connecting = endpoint.connect_with(ctl_cfg, addr, &cfg.relay.host).map_err(unreachable)?;
@@ -184,7 +192,7 @@ async fn dial_quic(cfg: &DialConfig, addr: SocketAddr) -> Result<Session, DialEr
         media,
         welcome,
         transport: Transport::Quic,
-        _endpoint: Some(endpoint),
+        port: Some(port),
         _writer: writer,
     })
 }
@@ -213,7 +221,7 @@ async fn dial_tcp(cfg: &DialConfig, addr: SocketAddr) -> Result<Session, DialErr
         None
     };
     let (ctl_rx, ctl_tx, writer) = start_writer(ctl);
-    Ok(Session { conn, ctl_tx, ctl_rx, media, welcome, transport: Transport::Tcp, _endpoint: None, _writer: writer })
+    Ok(Session { conn, ctl_tx, ctl_rx, media, welcome, transport: Transport::Tcp, port: None, _writer: writer })
 }
 
 /// Repli TCP : signe de vie toutes les 5 s et mesure de l'aller-retour

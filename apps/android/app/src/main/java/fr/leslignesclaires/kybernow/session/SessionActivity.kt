@@ -113,6 +113,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         /** Volume, alimentation : au système, toujours. */
         val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER)
         const val EXTRA_HOST = "host"
+        /** Le titre choisi à l'accueil (docs/titres.md) : son identifiant, et son nom pour le dire. */
+        const val EXTRA_TITLE = "title"
+        const val EXTRA_TITLE_NAME = "title_name"
         /** Session d'invité (KyberNow Share) : la Station et ses jetons sont remis en mémoire par `KyberNowApp.handOverGuest`. */
         const val EXTRA_GUEST = "guest"
         /** Session d'emprunt (prêt de l'ordinateur) : le prêt et sa demande sont remis en mémoire par `KyberNowApp.handOverLoan`. */
@@ -222,6 +225,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Boutons de manette enfoncés depuis l'ouverture d'un menu : le relâché des autres (le combo) est ignoré. */
     private val padDowns = mutableSetOf<Int>()
+    private val uiKeys = UiKeys()
     private var quitting = false
     private val wifi by lazy { LowLatencyWifi(this) }
     private val vsync by lazy { VsyncClock(app.form == fr.leslignesclaires.kybernow.core.FormFactor.TV) { screenDisplay } }
@@ -291,6 +295,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
         // Les refus du relais disent l'ordinateur par son nom (pour un invité, l'ordinateur du partage).
         state.computerName = host.name
+        state.titleName = intent.getStringExtra(EXTRA_TITLE_NAME) ?: borrowAsk?.title
         guest?.let {
             state.shareRole.value = it.role
             // La « Qualité de l'image » de « Rejoindre » (retenue) ; la Station dit l'image reçue (`onShareImage`).
@@ -396,7 +401,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
         // L'avant et l'après de l'image : les étapes, l'entrée, un échec, le retour (SessionStage).
         stage = SessionStage(
-            this, root, host.name, if (title == host.name) "" else title, if (loan != null) getString(R.string.lend_preparing) else "", CrystalSteps.Route.Computer,
+            this, root, state.titleName ?: host.name, state.titleName?.let { titleOn(host.name) } ?: if (title == host.name) "" else title, if (loan != null) getString(R.string.lend_preparing) else "", CrystalSteps.Route.Computer,
             cancel = ::quit, journal = { if (tv) leave(then = Handovers.Then.JOURNAL) else lifecycleScope.launch { Journal.share(this@SessionActivity, getString(R.string.journal_send)) } },
         )
         // Un trou dans une fenêtre transparente se voit : la surface de l'image n'arrive qu'avec le bloc.
@@ -573,7 +578,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 .put("virtual_display", false)
                 .put("settings", settings)
                 .put("auto_reconnect", host.settings.reconnect)
-                .put("gamepad_xbox360", host.settings.xbox360)
+                .put("gamepad_xbox360", host.settings.xbox360).put("pad_view", host.settings.padView)
                 .put("clipboard", false)
                 .put("combo", host.settings.combo)
                 .put("warns_idle", true)
@@ -594,7 +599,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 .put("virtual_display", false)
                 .put("settings", settings)
                 .put("auto_reconnect", host.settings.reconnect)
-                .put("gamepad_xbox360", host.settings.xbox360)
+                .put("gamepad_xbox360", host.settings.xbox360).put("pad_view", host.settings.padView)
                 .put("clipboard", false)
                 .put("combo", host.settings.combo)
                 .put("warns_idle", true)
@@ -613,7 +618,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("virtual_display", host.virtualDisplay && host.settings.virtualDisplay)
             .put("settings", settings)
             .put("auto_reconnect", host.settings.reconnect)
-            .put("gamepad_xbox360", host.settings.xbox360)
+            .put("gamepad_xbox360", host.settings.xbox360).put("pad_view", host.settings.padView)
             .put("clipboard", host.settings.clipboard && !tv)
             .put("combo", host.settings.combo)
                 .put("warns_idle", true)
@@ -628,6 +633,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("microphone", ui.micChoice)
             .put("computer_name", state.computerName)
             .put("mic_shortcut", getString(R.string.mic_shortcut))
+            // Le titre choisi à l'accueil s'ouvre à la place de l'app du début ; une reprise ne le rouvre pas (le cœur).
+            .putOpt("title", intent.getStringExtra(EXTRA_TITLE))
             .put("recovery", JSONObject().put("watch_image", true).put("fallback_bitrate", 150_000_000))
             .putHdr()
         // Hors de chez soi : « Auto », le réseau d'abord (Admin répond en 1,5 s), le relais de l'ordinateur sinon, Admin
@@ -661,8 +668,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // « Stylet : Pression / Souris » de cet ordinateur (« Pression » pour un invité ou un emprunt) : dit au cœur juste
         // après le départ, qui le garde pour chaque chaîne d'entrées de la session.
         Native.sessionSetPenMode(handle, host.settings.pen)
-        // « Manette vue par les jeux » de cet ordinateur ; « Auto » pour un invité ou un emprunt, qui ne la règlent pas.
-        Native.setPadView(handle, host.settings.padView)
         // Micro retenu allumé pour cet ordinateur : dit au cœur juste après le départ ; l'autorisation perdue entre-temps
         // (« Seulement cette fois ») est redemandée, sans avis à l'arrivée.
         if (ui.micChoice) {
@@ -1076,11 +1081,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     }
 
     /** Le retour à l'accueil : la dernière image se referme dans le bloc. [then] : ce que l'accueil fera ensuite. */
+    /** « Sur {ordinateur} », sous le titre qui s'ouvre. */
+    private fun titleOn(name: String) = fr.leslignesclaires.kybernow.ui.cristal.Texts.of(this).link("titles.sur", "n" to name)
+
     private fun leave(picture: Bitmap? = null, then: Handovers.Then = Handovers.Then.NOTHING) {
         if (isFinishing || left) return
         left = true
         overlay.visibility = View.GONE
-        Handovers.back(Handovers.Return(host.id, picture.takeIf { hostSession }, then))
+        Handovers.back(Handovers.Return(host.id, picture.takeIf { hostSession }, then, intent.getStringExtra(EXTRA_TITLE).takeIf { !ui.passageDone }))
         stage.leave(picture) { finishSession() }
     }
     private var left = false
@@ -2093,13 +2101,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         val code = event.keyCode
+        uiKeys.pressed(event)
         // Une touche n'est pas un clic de souris (voir `share`).
         if (down) mouseClick = false
         // Avant l'image, après elle, sur une page d'échec : rien ne part à l'ordinateur, tout va à la page (les étapes, « Annuler »).
-        if (!stage.done && code !in SYSTEM_KEYS) {
-            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
-            return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
-        }
+        if (!stage.done && code !in SYSTEM_KEYS) return pageKey(event, uiKeys, ::quit) { super.dispatchKeyEvent(it) }
         // Volume, alimentation : au système.
         if (down && (ui.anythingModal() || pads.captured || !ui.keyboardMouseAllowed())) stay()
         if (code in SYSTEM_KEYS) {
@@ -2117,7 +2123,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 // Menu ouvert : la manette pilote l'app ; A valide, B ou Retour ferme.
                 // Le relâché d'un bouton enfoncé avant (L1 + R1 + Start + Select) ne compte pas,
                 // et les autres boutons sont avalés : Android en ferait OK ou Menu.
-                if (down) padDowns += code else if (!padDowns.remove(code)) return true
+                // Tenu depuis le jeu, il se répète : pas un appui.
+                if (down) { if (event.repeatCount > 0 && code !in padDowns) return true; padDowns += code } else if (!padDowns.remove(code)) return true
                 // L1 + R1 + Start + Select ferme comme elle a ouvert : le cœur ne voit plus les boutons.
                 if (down && host.settings.combo && MENU_COMBO.all { it in padDowns } && !reconnecting()) {
                     padDowns.clear()
@@ -2170,7 +2177,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (down && event.repeatCount == 0 && isKeyboard(event) && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed && !reconnecting()) {
             if (code == KeyEvent.KEYCODE_S && ui.statsOpen || code == KeyEvent.KEYCODE_M && (ui.menuOpen || ui.barOpen)) { if (tv) resume() else ui.barOpen = false; return true }
         }
-        if (ui.anythingModal() || reconnecting()) return super.dispatchKeyEvent(event)
+        if (ui.anythingModal() || reconnecting()) return !uiKeys.takes(event) || super.dispatchKeyEvent(event)
         // Clavier physique : scancode Linux → scancode Windows.
         if (isKeyboard(event)) {
             if (down && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {

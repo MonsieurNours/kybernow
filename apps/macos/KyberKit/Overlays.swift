@@ -79,4 +79,68 @@ public final class OverlayCanvas {
         return s
     }
 }
+
+/// L'image du bloc qui s'efface au début d'une session, portée par la passe de la vidéo au lieu
+/// d'une couche par-dessus. Le bloc dit son opacité, depuis son fil ; le rendu la lit.
+public final class OverlayFade: @unchecked Sendable {
+    private let lock = NSLock()
+    private var texture: MTLTexture?
+    private var frame = CGRect.zero, cover = 0.0, drawn = 0, ended = false
+    public init() {}
+
+    /// `image` à la place `frame` (en points, origine en haut à gauche), du noir autour. Vrai : la
+    /// vidéo la montre déjà, la couche d'attente peut partir.
+    public func step(_ image: CGImage, at frame: CGRect, cover: Double) -> Bool {
+        lock.lock()
+        let missing = texture == nil && !ended
+        lock.unlock()
+        let made = missing ? Self.upload(image) : nil
+        lock.lock()
+        defer { lock.unlock() }
+        if let made { texture = made }
+        (self.frame, self.cover) = (frame, cover)
+        // La seconde image part quand la première a eu un rafraîchissement pour paraître.
+        return drawn >= 2
+    }
+    /// Fini : plus rien, et la mémoire est rendue.
+    public func end() {
+        lock.lock()
+        (texture, cover, ended) = (nil, 0, true)
+        lock.unlock()
+    }
+    /// En cours, même si l'image n'est pas encore prête : le rendu continue de regarder.
+    var active: Bool { lock.lock(); defer { lock.unlock() }; return !ended }
+    var now: (texture: MTLTexture, frame: CGRect, cover: Double)? {
+        lock.lock(); defer { lock.unlock() }
+        return texture.map { ($0, frame, cover) }
+    }
+    func shown() { lock.lock(); drawn += 1; lock.unlock() }
+
+    private static func upload(_ image: CGImage) -> MTLTexture? {
+        guard let sheet = OverlayCanvas().sheet(image.width, image.height) else { return nil }
+        sheet.context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return sheet.texture
+    }
+}
+
+/// Le pointeur de l'ordinateur, en mode jeu : peint quand il change de forme, posé où il est.
+final class OverlayPointer {
+    private let canvas = OverlayCanvas()
+    private var sheet: OverlaySheet?, image: CGImage?
+
+    /// `frame` : en points, origine en haut à gauche ; `scale` : pixels par point de l'image.
+    func piece(_ shape: CGImage, _ frame: CGRect, scale: CGFloat) -> OverlayPiece? {
+        let w = max(1, Int((frame.width * scale).rounded())), h = max(1, Int((frame.height * scale).rounded()))
+        if image !== shape || sheet?.texture.width != w || sheet?.texture.height != h {
+            guard let s = canvas.sheet(w, h) else { return nil }
+            s.context.interpolationQuality = .high
+            s.context.draw(shape, in: CGRect(x: 0, y: 0, width: w, height: h))
+            (sheet, image) = (s, shape)
+        }
+        guard let sheet else { return nil }
+        var p = OverlayPiece(sheet: sheet, frame: frame)
+        p.frosted = false
+        return p
+    }
+}
 #endif

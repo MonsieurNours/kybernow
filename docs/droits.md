@@ -109,6 +109,7 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
 | `PUT /api/computer/awake` | `{"session": bool}` : « Rester éveillé pendant une session », tout de suite : pas de veille automatique ; mettre en veille et fermer le rabat restent possibles. Coupé, l'écran reste quand même allumé pendant la session sous Windows. Le prêt activé garde l'ordinateur éveillé quoi qu'il en soit |
 | `PUT /api/computer/idle` | `{"minutes": 0, 15, 30 ou 60}` : « Sessions inactives » ([sessions-inactives.md](sessions-inactives.md)), tout de suite, session en cours comprise ; 0, jamais (au départ). `GET /api/computer` donne aussi `choices` |
+| `PUT /api/computer/away` | `{"direct": bool}` : « Connexion directe hors de chez vous » ([connexion-directe.md](connexion-directe.md)), tout de suite ; éteinte au départ. `409 away_off` tant que « Accès hors de chez vous » est coupé dans Admin. `GET /api/computer` donne `away` (`remote_access`, `direct`), `null` sans relais |
 | `PUT /api/computer/startup` | `{"with_computer": bool}` : « Démarrer la Station avec l'ordinateur », le vrai réglage du système (celui de l'icône et de l'installateur) ; `null` dans `GET /api/computer` s'il ne se lit pas. Couper demande `"confirm": true`, sinon `409 confirm` : une fois éteint puis rallumé, l'ordinateur ne sera plus joignable à distance |
 | `PUT /api/computer/wake/others` | `{"enabled": bool}` : « Peut réveiller vos autres ordinateurs » ([reveil.md](reveil.md)) |
 | `PUT /api/computer/wake/by` | `{"computer": id}`, ou `null` (Auto) : « Réveillé par » ; `404 unknown_computer` s'il n'est pas dans `waking.computers` |
@@ -161,7 +162,6 @@ Dessinés dans [REGLAGES.md](refonte-0.90/REGLAGES.md), sans rien derrière aujo
 
 | Réglage de l'ordinateur | Où |
 |---|---|
-| Connexion directe hors de chez vous, chemin utilisé | fonction 4, après son étude |
 | Manette vue par les jeux | fonction 5, après son étude |
 | L'image de chaque vidéo dans « Dernières vidéos » | à créer dans la Station : aujourd'hui, le nom, la date, la durée et la taille |
 | Arrêter un enregistrement depuis l'icône de l'ordinateur | à créer dans l'icône ([SYSTEME.md](refonte-0.90/SYSTEME.md)) |

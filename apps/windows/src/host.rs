@@ -1021,6 +1021,9 @@ impl Platform for WinPlatform {
         log::warn!("PyroWave : pas de décodeur sur ce PC, image en {}", codec.label());
         self.events.notice(text);
     }
+    fn on_stream_lost(&self, text: &str) {
+        self.events.notice(text);
+    }
     /// Micro (docs/micro.md) : la capture suit l'état, puis l'app (barre, avis).
     fn on_microphone(&self, state: MicState) {
         self.follow_microphone(state);
