@@ -36,7 +36,7 @@ pub const RETURN_URI: &str = "kybernow://compte";
 /// Préfixe des cibles des comptes dans le Gestionnaire d'identification :
 /// celui de l'app (`store::ACCOUNT_PREFIX`), hors du filtre `KyberNow:*` des
 /// mots de passe des ordinateurs.
-pub const CREDENTIAL_PREFIX: &str = "KyberNowCompte:";
+pub const CREDENTIAL_PREFIX: &str = crate::space::apart!("KyberNowCompte:", "KyberNowEssaiCompte:");
 /// Taille la plus grande d'un secret du gestionnaire (`CRED_MAX_CREDENTIAL_BLOB_SIZE`).
 const MAX_BLOB: usize = 5 * 512;
 

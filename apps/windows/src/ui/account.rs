@@ -393,11 +393,13 @@ pub fn callback(app: &AppHandle, url: &str) {
     // Arrivé par le lien de Windows (navigateur, ou une fenêtre qui ne l'aurait
     // pas arrêté) : la fenêtre de connexion n'a plus rien à faire.
     close_sign_in_window(app);
+    // Lu avant de vider `SIGNING` : un « Annuler » entre les deux compte aussi.
+    let turn = CANCELS.turn();
     let Some(sign_in) = SIGNING.locked().take() else {
         log::warn!("comptes : retour de la page de connexion sans connexion en cours, écarté");
         return;
     };
-    let (app, url, turn) = (app.clone(), url.to_string(), CANCELS.turn());
+    let (app, url) = (app.clone(), url.to_string());
     std::thread::spawn(move || {
         let lang = i18n::lang();
         let r = account::finish_sign_in(&sign_in, &url);
