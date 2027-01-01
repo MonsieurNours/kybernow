@@ -569,7 +569,7 @@ fn start(app: &AppHandle, opened: kybernow_core::near::Opened, display: &Arc<Dis
         slow: Mutex::default(),
         again: AtomicBool::new(false),
         cut_told: AtomicBool::new(false),
-        idle_told: AtomicU64::new(0),
+        idle_told: std::sync::atomic::AtomicU64::new(0),
         auto_check: None,
         auto_told: AtomicBool::new(false),
         direct: Mutex::default(),

@@ -2738,7 +2738,8 @@ fn mouse_from_pen() -> bool {
 
 /// Ce message de souris vient d'un doigt.
 fn mouse_from_touch() -> bool {
-    unsafe { GetMessageExtraInfo().0 as u32 & 0xFFFF_FF80 } == 0xFF51_5780
+    let from = unsafe { GetMessageExtraInfo().0 as u32 };
+    from & 0xFFFF_FF80 == 0xFF51_5780
 }
 
 /// `WM_POINTER*` : un stylet part en stylet (pression, inclinaison, rotation,

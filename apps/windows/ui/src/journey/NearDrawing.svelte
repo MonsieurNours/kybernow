@@ -49,7 +49,7 @@
     fill: var(--kn-plaster);
   }
   .crystal {
-    fill: var(--kn-accent);
+    fill: var(--kn-fill);
   }
   .beam {
     fill: none;

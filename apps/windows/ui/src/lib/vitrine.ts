@@ -175,7 +175,7 @@ const choisit = async (g: Gestes, ...clics: string[]) => {
 }
 const recue = (g: Gestes, screen: boolean) => {
   const n = g.modele.computers[0].name as string
-  const [quoi, a] = [screen ? 'ecran' : 'suite', g.modele.computers[0].name === 'PC du salon' ? 'l’iPhone de Camille' : 'Camille’s iPhone']
+  const [quoi, a] = [screen ? 'ecran' : 'suite', document.documentElement.lang === 'fr' ? 'l’iPhone de Camille' : 'Camille’s iPhone']
   const D = (k: string) => tx('link', `titles.request.${k}`, { n, a })
   g.dit('near', { ask: { id: '1', computer: 'main', name: n, screen, place: 'right', title: D(quoi), text: D(`${quoi}T`), origin: D('par'), until: Date.now() + 60_400, adds: false, never: 'Ne plus demander' }, computers: ['main', 'montage', 'studio'] })
 }
@@ -191,7 +191,10 @@ async function devient(g: Gestes, cote: 0 | 1) {
   const { mount } = await import('svelte')
   const { default: AsDisplay } = await import('../session/AsDisplay.svelte')
   const sur = document.body.appendChild(document.createElement('div'))
-  sur.style.cssText = 'position:fixed;inset:0;z-index:40;pointer-events:none'
+  sur.style.cssText = 'position:fixed;inset:0;z-index:0;pointer-events:none;background:#000 center/cover'
+  sur.style.backgroundImage = `url(${image('pro2')})`
+  // La page de l'accueil est cachée pendant la session.
+  document.querySelector<HTMLElement>('#app .kn')!.style.visibility = 'hidden'
   mount(AsDisplay, { target: sur, props: { text: tx('link', `titles.useAsDisplay.shown.${cote}`, { n }), stop: tx('link', 'titles.useAsDisplay.stop'), leaving: false, stirred: 0, onstop: () => {}, onrect: () => {}, onidle: () => {} } })
   await g.attend(700)
   return () => sur.remove()
@@ -205,6 +208,7 @@ Object.assign(ECRANS, {
   'link.ecran.fini': {
     gestes: async (g) => {
       ;(await devient(g, 1))()
+      document.querySelector<HTMLElement>('#app .kn')!.style.visibility = ''
       g.dit('session-ended', { id: 'near', summary: { error: null }, near: { text: tx('link', 'titles.useAsDisplay.fin', { n: g.modele.computers[0].name as string }), image: image('pro2'), failed: false } })
       await g.attend(1500)
     },

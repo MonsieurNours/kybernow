@@ -537,6 +537,12 @@
   $effect(() => {
     if (planned && (away || onPage || lendSheet || inviting)) planned = null
   })
+  /** Où se servir de ce PC comme écran : la liste montrée, ses éteints compris ; aucun n'y sait le faire, tous ceux qui savent. */
+  const displayable = $derived.by(() => {
+    const able = (c: Computer) => near.computers.includes(c.id)
+    const shown = computers.filter((c) => mineNow(c) && (able(c) || c.online === false))
+    return shown.some(able) ? shown : computers.filter(able)
+  })
   let land = () => {}
   /** Le temps que met le bloc à se refermer (docs/plongee.md). */
   const CLOSES = 640
@@ -1665,7 +1671,7 @@
     {/if}
     {#if offering}
       <steps.UseAsDisplay
-        computers={computers.filter((c) => near.computers.includes(c.id) || (c.online === false && mineNow(c))).map((c) => ({ id: c.id, name: c.name, tint: tintOf(c.id), online: near.computers.includes(c.id) }))}
+        computers={displayable.map((c) => ({ id: c.id, name: c.name, tint: tintOf(c.id), online: near.computers.includes(c.id) }))}
         chosen={selected?.id ?? null}
         from={() => page?.querySelector('.plus button')}
         onpick={(id, place) => void offer(id, place)}
