@@ -467,6 +467,15 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
     await clique('Voir comment la régler', '.a-etat')
     await jusqua((texte) => document.querySelector('.w-log')?.textContent.includes(texte), 'explication', 6000, texte)
   },
+  'une question qui retire ou détache s’ouvre sur « Annuler »': async () => {
+    for (const [ecran, commande, scope] of [['admin2.cles.liste', 'Retirer', 'main'], ['admin2.compte.oui', 'Détacher', 'main']]) {
+      await ouvre(ecran)
+      await clique(commande, scope)
+      await jusqua(() => document.querySelector('[role=group] .act button'), 'question')
+      await pause(400)
+      assert.equal(await js(() => document.activeElement.closest('[role=group]') && document.activeElement.textContent.trim()), 'Annuler', ecran)
+    }
+  },
   '« Mettre fin à la session » demande d’abord ; annuler rend le focus': async () => {
     await ouvre('admin.accueil.session')
     await js(() => { vitrine.table['/api/session/end'] = { ok: true, method: 'app' } })
@@ -474,6 +483,8 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
     await pause(400)
     assert.deepEqual(await envoye(), [])
     assert.match(await js(() => document.querySelector('.a-sess [role=group]').textContent), /Mettre fin à la session de/)
+    // Jamais sur ce qui coupe : Entrée ne met fin à rien.
+    assert.equal(await js(() => document.activeElement.closest('[role=group]') && document.activeElement.textContent.trim()), 'Annuler')
     await clique('Annuler', '.a-sess')
     await pause(100)
     assert.equal(await js(() => document.activeElement.textContent.trim()), 'Mettre fin à la session')
