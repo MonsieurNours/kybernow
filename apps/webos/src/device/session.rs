@@ -309,6 +309,10 @@ impl Platform for WebOsPlatform {
         self.0.set_hdr_expected(on);
     }
 
+    fn on_stream_lost(&self, text: &str) {
+        self.0.send(Event::Notice(text.to_string()));
+    }
+
     fn on_game_fullscreen(&self, game: bool) {
         self.0.send(Event::GameFullscreen(game));
     }
@@ -737,6 +741,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
             settings: stream,
             auto_reconnect: host.settings.reconnect,
             gamepad_xbox360: host.settings.xbox360,
+            pad_view: None,
             clipboard: false,
             recovery,
             role: SessionRole::Host,
@@ -763,6 +768,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
             settings: stream,
             auto_reconnect: host.settings.reconnect,
             gamepad_xbox360: host.settings.xbox360,
+            pad_view: None,
             clipboard: false,
             recovery,
             role: SessionRole::Host,

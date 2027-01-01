@@ -203,6 +203,7 @@ S = [
 ("station_new_password", "Nouveau mot de passe", "New password"),
 ("station_remove", "Retirer cet ordinateur", "Remove this computer"),
 ("station_remove_yes", "Retirer", "Remove"),
+("video_not_a_video", "Ce fichier n'est pas une vidéo : il n'a pas été gardé.", "This file isn't a video: it wasn't kept."),
 # Mise à jour des Stations proposée par l'app (docs/link-ui.md, « Mise à jour des Stations ») : le bandeau de l'accueil,
 # la puce des autres ordinateurs, l'avis après une mise à jour de l'app. Les autres textes sont ceux de la rubrique Station.
 ("station_offer_update", "Mettre à jour", "Update"),
@@ -382,6 +383,7 @@ S = [
 ("lend_accept_closes", "Votre session va se fermer.", "Your session will close."),
 ("lend_slot_start", "Créneau de %1$s : l'ordinateur lui est prêté dans 2 min.", "%1$s's time slot: the computer is lent to them in 2 min."),
 # L'hôte, pendant un prêt (accueil de l'ordinateur, panneau).
+("lend_accepted_late", "%1$s vous prête son ordinateur. Il vous attend à l'accueil pendant 15 min.", "%1$s is lending you their computer. It's waiting for you on the home screen for 15 min."),
 ("lend_lent_to", "Prêté à %1$s", "Lent to %1$s"),
 ("lend_take_back", "Reprendre l'ordinateur", "Take back the computer"),
 ("lend_taking_back", "Reprise dans %1$s", "Taking back in %1$s"),

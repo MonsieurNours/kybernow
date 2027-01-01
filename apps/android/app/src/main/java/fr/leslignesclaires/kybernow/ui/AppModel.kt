@@ -15,6 +15,8 @@ import fr.leslignesclaires.kybernow.core.StationKept
 import fr.leslignesclaires.kybernow.core.StationMay
 import fr.leslignesclaires.kybernow.core.StationOffer
 import fr.leslignesclaires.kybernow.core.BorrowAsk
+import fr.leslignesclaires.kybernow.model.TitleStore
+import fr.leslignesclaires.kybernow.core.lentTitles
 import fr.leslignesclaires.kybernow.core.BorrowReply
 import fr.leslignesclaires.kybernow.core.ConsoleClient
 import fr.leslignesclaires.kybernow.core.Lend
@@ -281,6 +283,79 @@ class AppModel(app: Application) : AndroidViewModel(app) {
 
     private var polling: Job? = null
 
+    // MARK: - Jeux et apps (docs/titres.md)
+
+    /** La rangée de chaque ordinateur, d'après la copie de l'appareil, et le titre qui attend le sien. */
+    val titles = TitleStore(viewModelScope).also { t ->
+        t.open(java.io.File(getApplication<Application>().noBackupFilesDir, "titres"), store.hosts.value.map { it.id })
+        viewModelScope.launch { store.hosts.collect { l -> t.keep(l.map { it.id }) } }
+    }
+    private val _titleSaid = MutableSharedFlow<fr.leslignesclaires.kybernow.ui.home.TitleSaid>(extraBufferCapacity = 2)
+    /** Un favori mis, retiré ou refusé : un avis bref. */
+    val titleSaid: SharedFlow<fr.leslignesclaires.kybernow.ui.home.TitleSaid> = _titleSaid.asSharedFlow()
+
+    private val _titleReady = MutableSharedFlow<TitleStore.Planned>(extraBufferCapacity = 1)
+    /** Le titre gardé, une fois son ordinateur de retour. */
+    val titleReady: SharedFlow<TitleStore.Planned> = _titleReady.asSharedFlow()
+
+    /** L'ordinateur a répondu, son prêt est relu : le titre qui l'attendait, puis sa liste, sans retenir le sondage. */
+    private fun syncTitles(h: Host) = viewModelScope.launch {
+        titles.takePlan(h.id, lent = _lend.value[h.id]?.lent == true)?.let(_titleReady::tryEmit)
+        // Pendant une session, le cœur ne demande rien.
+        // Hors de chez soi, par son relais ; sinon, là où il vient de répondre.
+        val console = (if (_status.value[h.id]?.away == true) console(h.id) else client(h)) ?: return@launch
+        console.use { titles.answered(h.id, it) }
+    }
+
+    /** Hors de chez soi, la liste passe par le relais : toutes les cinq minutes, ou tout de suite si un titre attend. */
+    private fun syncTitlesAway(h: Host) {
+        val now = System.currentTimeMillis()
+        if (titles.planned.value?.computer != h.id && now - (awayTitles[h.id] ?: 0) < 300_000) return
+        awayTitles[h.id] = now
+        syncTitles(h)
+    }
+    private val awayTitles = mutableMapOf<String, Long>()
+
+    /**
+     * Un titre choisi : `true`, la session s'ouvre avec lui ; `false`, rien de plus à faire (un invité, un ordinateur prêté,
+     * ou l'ordinateur dort : il est réveillé et le titre l'attend).
+     */
+    fun chooseTitle(id: String, title: String): Boolean {
+        val shelf = titles.shelves.value[id]?.takeIf { it.canLaunch } ?: return false
+        val x = shelf.titles.firstOrNull { it.id == title } ?: return false
+        if (_lend.value[id]?.lent == true) return false
+        if (_status.value[id]?.online != false) { titles.dropPlan(); return true }
+        titles.plan(id, x.id, x.name)
+        if (id !in _waking.value) wake(id)
+        viewModelScope.launch {
+            delay(TitleStore.PATIENCE)
+            titles.planned.value?.let { if (System.currentTimeMillis() - it.since >= TitleStore.PATIENCE) titles.dropPlan() }
+        }
+        return false
+    }
+
+    fun dropTitle(id: String) { titles.dropPlan(id); if (id in _waking.value) stopWaking(id) }
+
+    fun favouriteTitle(id: String, title: String) {
+        val x = titles.shelves.value[id]?.takeIf { it.canLaunch }?.titles?.firstOrNull { it.id == title } ?: return
+        viewModelScope.launch {
+            _titleSaid.tryEmit(fr.leslignesclaires.kybernow.ui.home.TitleSaid.Star(x.name, !x.favourite))
+            val why = console(id)?.use { titles.favourite(id, title, it) } ?: return@launch
+            _titleSaid.tryEmit(fr.leslignesclaires.kybernow.ui.home.TitleSaid.Refused(why))
+        }
+    }
+
+    /** La carte d'un ami s'ouvre : ses apps, demandées une fois, avec un mot de passe que la Station n'a pas refusé. */
+    fun showLentTitles(id: String) {
+        val b = borrowed.value.firstOrNull { it.id == id } ?: return
+        if (_friends.value[id]?.refused != null || b.fingerprint == null) return
+        val password = friendPassword(id) ?: return
+        viewModelScope.launch {
+            val r = ConsoleClient(b.address, b.port, pinned = b.fingerprint, route = b.route).use { it.lentTitles(b.login, password) }
+            titles.showLent(id, (r as? Reply.Ok)?.value)
+        }
+    }
+
     // Prêt de l'ordinateur (docs/pret.md).
     /** Les ordinateurs que des amis prêtent à cet appareil (« Ordinateur de {hôte} »). */
     val borrowed: StateFlow<List<BorrowedComputer>> = store.borrowed
@@ -541,6 +616,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         refreshOffer(h)
         // Consoles PlayStation : la Station joignable par le relais seulement, ou ses consoles quand elle répond sur le réseau.
         kn.ps.setAway(h.id, st.away)
+        if (st.away) syncTitlesAway(h)
         if (reply is Reply.Ok) kn.ps.stationReachable(h, password)
         // Un nouveau sondage efface le refus d'un essai précédent (l'état peut avoir changé).
         if (_refusals.value.containsKey(h.id) && h.id !in _connecting.value) _refusals.value = _refusals.value - h.id
@@ -565,6 +641,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             } else if (_lend.value.containsKey(h.id)) {
                 _lend.value = _lend.value - h.id
             }
+            syncTitles(h)
         }
         return st
     }
@@ -599,6 +676,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _status.value = _status.value + (h.id to st)
         refreshOffer(h)
         kn.ps.setAway(h.id, st.away)
+        if (st.away) syncTitlesAway(h)
         if (_refusals.value.containsKey(h.id) && h.id !in _connecting.value) _refusals.value = _refusals.value - h.id
         if (reply is Reply.Ok && lan != null) {
             val i = reply.value
@@ -609,6 +687,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 store.update(h.id) { it.copy(os = i.os, gpu = i.gpu, av1 = i.av1, virtualDisplay = i.virtualDisplay, wake = wake, gamepads = gamepads, address = lan.address, port = lan.port) }
             }
             if (!store.imageFile(h.id).exists()) fetchPreview(h, "")
+            syncTitles(h)
         } else if (st.away && h.id !in previewAsked && !store.imageFile(h.id).exists()) {
             // Hors de chez soi, l'aperçu passe par le relais (un tunnel) : une fois par lancement de l'app, pas à chaque sondage.
             previewAsked += h.id
@@ -665,7 +744,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
      * (« Préparation de l'ordinateur », 30 s au plus), ou l'hôte doit accepter (« En attente de {hôte}… »). [password] :
      * tapé sur l'accueil (le mot de passe n'est pas retenu), sinon celui que l'app connaît. [open] ouvre la session.
      */
-    fun borrow(id: String, password: String?, open: (Loan, BorrowAsk) -> Unit) {
+    fun borrow(id: String, password: String?, title: String? = null, open: (Loan, BorrowAsk) -> Unit) {
         val b = borrowed.value.firstOrNull { it.id == id } ?: return
         if (id in _borrowing.value) return
         val pw = password?.takeIf { it.isNotEmpty() } ?: friendPassword(id) ?: return
@@ -675,7 +754,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         }
         _borrowErrors.value = _borrowErrors.value - id
         _borrowing.value = _borrowing.value + (id to BorrowStep.Preparing)
-        val ask = Borrowing.ask(getApplication(), ShareTarget(b.address, b.port, b.fingerprint), b.route, kn.guestName, login = b.login, password = pw)
+        val ask = Borrowing.ask(getApplication(), ShareTarget(b.address, b.port, b.fingerprint), b.route, kn.guestName, login = b.login, password = pw,
+            title = title, titleName = title?.let { x -> titles.shelves.value[id]?.titles?.firstOrNull { it.id == x }?.name })
         lateinit var job: kotlinx.coroutines.Job
         job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
@@ -879,6 +959,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         wakes.remove(id)?.cancel()
         _waking.value = _waking.value - id
         _wakeNotes.value = _wakeNotes.value - id
+        titles.dropPlan(id)
     }
 
     /**
@@ -913,7 +994,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val current = hosts.value.firstOrNull { it.id == id } ?: break
                 back = check(current).online == true
             }
-            if (back) _woken.tryEmit(h.name)
+            if (back) _woken.tryEmit(h.name) else titles.dropPlan(id)
             // Retiré pendant son réveil : rien n'a échoué.
             if (back) kn.sounds.play(UiSound.LAMP) else if (hosts.value.any { it.id == id }) kn.sounds.play(UiSound.SNAG)
             _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to WakeNote.Silent(by, outcome.optString("silent")))

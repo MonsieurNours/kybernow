@@ -37,6 +37,8 @@ pub(super) struct PadPage {
     under: Option<Mode>,
     /// Depuis quand le bouton Retour est tenu.
     leaving: Option<f64>,
+    /// Le réglage du HDR, ouvert depuis les réglages : Retour et la fin y ramènent, sans passer par les manettes.
+    direct: bool,
     /// Ce qui avait le foyer à l'accueil d'une télé.
     from: String,
 }
@@ -47,7 +49,8 @@ impl Ui {
         self.close_all();
         let computer = self.machine().name.clone();
         let calibrates = self.world.app.sections.iter().any(|s| s.rows.iter().any(|r| r.key == "hdrcal")) || self.world.app.sections.is_empty();
-        self.pads = Some(PadPage { board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None, from: if self.mode == Mode::Home && !self.desk() { self.focus.clone() } else { String::new() } });
+        let direct = matches!(sheet, Sheet::Light(_)) && self.mode == Mode::Settings;
+        self.pads = Some(PadPage { direct, board: Board { sheet, pads, computer, calibrates, ..Board::default() }, under: Some(self.mode).filter(|m| *m == Mode::Console), leaving: None, from: if self.mode == Mode::Home && !self.desk() { self.focus.clone() } else { String::new() } });
         self.mode = Mode::Settings;
         self.pads_focus(FIRST);
     }
@@ -141,13 +144,20 @@ impl Ui {
             }
             "recule" => { let Sheet::Light(n) = p.board.sheet else { return }; self.pads_sheet(if n == 1 { Sheet::List } else { Sheet::Light(n - 1) }) }
             "refait" => { p.board.lights = p.board.real.as_ref().map_or(LIGHTS, |r| r.start); self.pads_sheet(Sheet::Light(1)) }
-            "autohdr" => { self.ask_pads(Pads::Calibrated(None)); self.pads_sheet(Sheet::List) }
-            "fini" => self.pads_sheet(Sheet::List),
+            "autohdr" => { self.ask_pads(Pads::Calibrated(None)); self.lights_off() }
+            "fini" => self.lights_off(),
             "encoreauto" => self.ask_pads(Pads::Test),
             "annuleauto" => { self.ask_pads(Pads::CancelTest); self.pads_back() }
             "applique" => { self.ask_pads(Pads::ApplyTest); self.pads_back() }
             id => if let Some(i) = id.strip_prefix('j').and_then(|i| i.parse().ok()) { p.board.on = i }
         }
+    }
+    /// Le réglage du HDR est quitté : les manettes, ou les réglages dont il vient.
+    fn lights_off(&mut self) {
+        let Some(p) = self.pads.as_mut() else { return };
+        if !p.direct { return self.pads_sheet(Sheet::List) }
+        p.board.sheet = Sheet::List;
+        self.pads_back();
     }
     /// Retour : une étape en arrière, puis la page d'avant.
     fn pads_back(&mut self) {
@@ -155,7 +165,7 @@ impl Ui {
         match p.board.sheet {
             Sheet::Try => self.end_trial(),
             Sheet::Light(n @ 2..=4) => self.pads_sheet(Sheet::Light(n - 1)),
-            Sheet::Light(_) => self.pads_sheet(Sheet::List),
+            Sheet::Light(_) => self.lights_off(),
             _ => {
                 // Les réglages, s'ils étaient ouverts dessous ; sinon l'accueil.
                 if let Some(m) = p.under {
