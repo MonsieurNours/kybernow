@@ -814,6 +814,8 @@ fn step(app: &mut App, act: &str) -> Vec<Action> {
     let host = app.session.as_ref().map(|s| s.host.clone());
     let close = |app: &mut App| if app.session.is_some() { app.session_back() } else { Vec::new() };
     match act {
+        // L'accueil sans ordinateur est une page du parcours : Retour n'a rien à y remonter.
+        "retour" if app.session.is_none() && app.screen == Screen::Home => obey(app, Order::Leave),
         "accueil" => close(app),
         "relier" => {
             let mut acts = close(app);
@@ -990,6 +992,19 @@ pub(crate) mod tests {
         assert_eq!(t.c.ui.step(), Some(View::V0));
         t.choose("[data-a=ajout]");
         assert_eq!(t.app.screen, Screen::Add);
+    }
+
+    /// Sans ordinateur, Retour et « Quitter » quittent aussi.
+    #[test]
+    fn sans_ordinateur_retour_quitte() {
+        let mut t = Test::new();
+        t.app.store.hosts.clear();
+        for near in [false, true] {
+            if near { t.app.found = vec![crate::app::Found { name: "PC".into(), address: "192.0.2.41".into(), port: 9443, fingerprint: None }] }
+            t.run(700.0);
+            assert_eq!(t.c.ui.step(), Some(if near { View::V1 } else { View::V0 }));
+            assert_eq!(t.key(Key::Escape), vec![Action::Quit]);
+        }
     }
 
     #[test]

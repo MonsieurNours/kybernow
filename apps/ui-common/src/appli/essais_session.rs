@@ -279,10 +279,20 @@ fn une_coupure_ferme_tout_et_le_retour_se_dit() {
 fn une_coupure_chez_un_invite_n_a_que_la_sortie() {
     for role in [Who::Guest(Default::default()), Who::Friend] {
         let mut t = Try::new(Place::Tv, Session { role, ..session() });
-        t.update(|s| (s.link, s.question) = (Link::Lost, Some(Modal::Lost(0))));
-        t.wait(600.0);
+        let mut s = t.board().session.clone();
+        (s.link, s.question) = (Link::Lost, Some(Modal::Lost(0)));
+        t.asked();
+        t.ui.at(t.now);
+        t.ui.set_session(s);
+        t.wait(100.0);
         assert!(t.win.find(".ks-modal [data-a=part]") != crate::cristal::NONE && t.win.find("[data-a=reessayer]") == crate::cristal::NONE);
         assert_eq!(t.win.focused(), t.win.find(".ks-modal [data-a=part]"));
+        // Un appui parti dans le jeu ne quitte pas ; le même, une demi-seconde plus tard, oui.
+        t.key(Key::Enter);
+        assert!(t.asked().is_empty() && t.board().view.modal.is_some(), "à 100 ms");
+        t.wait(200.0);
+        t.key(Key::Enter);
+        assert!(matches!(t.asked()[..], [Command::Leave { .. }]));
     }
 }
 
