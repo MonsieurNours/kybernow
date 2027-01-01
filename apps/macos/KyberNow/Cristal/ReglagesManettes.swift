@@ -8,8 +8,6 @@ import SwiftUI
 import AppKit
 #endif
 
-private func gm(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.games(key, values) }
-
 /// Ce que montre une image de la page.
 struct PadsShot: Equatable {
     struct Line: Identifiable, Equatable { var id: UInt32, name: String, detail: String, sony: Bool }
