@@ -160,6 +160,40 @@ fn chaque_reglage_de_cet_appareil_est_garde() {
     assert_eq!(t.app.store.hosts[0].mac, None);
 }
 
+/// « Connexion directe » : absente face à une Station d'avant ; grisée si Admin ne l'autorise pas ; un appareil de
+/// confiance l'autorise du même geste.
+#[test]
+fn la_connexion_directe() {
+    let with = |said: Option<bool>, away: bool, open: bool| {
+        let mut t = page(Layout::Desktop);
+        let r = t.app.live.get_mut("a").unwrap().rights.as_mut().unwrap();
+        r.direct = said;
+        if !open { r.kind = "not_trusted".into() }
+        let mut all = everything();
+        all["away"] = json!({ "remote_access": away, "direct": false });
+        t.app.desks.get_mut("a").unwrap().take(Reply::Read { turn: 0, all, parts: parts() });
+        t
+    };
+    let host = |t: &Test| t.app.store.hosts[0].clone();
+    let t = with(None, true, true);
+    assert_eq!(direct_allowed(&t.app, &host(&t)), None);
+    assert!(!HostSettings::default().direct, "éteinte au départ");
+    // Permise : ce seul réglage change, les sessions suivent.
+    let mut t = with(Some(true), false, true);
+    let acts = set(&mut t.app, "a", "directe", &Value::Number(1));
+    assert!(matches!(&acts[..], [Action::Save, Action::Direct(h, true)] if h == "a") && host(&t).settings.direct);
+    // Refusée : de confiance, elle s'autorise ; sinon, elle ne se touche pas.
+    let mut t = with(Some(false), true, true);
+    assert!(direct_grant(&t.app, &host(&t)));
+    let acts = set(&mut t.app, "a", "directe", &Value::Number(1));
+    assert!(matches!(&acts[..], [Action::Save, Action::Direct(_, true), Action::Computer { .. }]));
+    assert_eq!(direct_allowed(&t.app, &host(&t)), Some(true), "montrée tout de suite");
+    for (away, open) in [(false, true), (true, false)] {
+        let t = with(Some(false), away, open);
+        assert!(!direct_grant(&t.app, &host(&t)) && direct_allowed(&t.app, &host(&t)) == Some(false));
+    }
+}
+
 #[test]
 fn le_micro_et_la_camera() {
     let mut t = page(Layout::Desktop);
