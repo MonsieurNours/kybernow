@@ -186,6 +186,13 @@ extension AppModel {
             GameTitle(id: "demo\(i)", name: n, origin: i > 8 ? "app" : i % 2 == 0 ? "steam" : "gog", source: i > 8 ? "Apps" : i % 2 == 0 ? "Steam" : "GOG", isApp: i > 8, cover: nil, art: nil,
                       lastPlayed: nil, initials: String(n.prefix(2)).uppercased(), tint: i)
         }), for: id)
+        // `-demoLentAfter`, `-demoLentUntil` : prêté, puis rendu, en secondes après l'arrivée.
+        let after = UserDefaults.standard.double(forKey: "demoLentAfter"), until = UserDefaults.standard.double(forKey: "demoLentUntil"), store = store
+        guard after > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + after) {
+            store.setDemoLend(LendView(enabled: true, state: .lent, borrower: LendBorrower(name: "Sam", since: .now, until: Date().addingTimeInterval(3600), connected: true)), for: id)
+        }
+        if until > after { DispatchQueue.main.asyncAfter(deadline: .now() + until) { store.setDemoLend(nil, for: id) } }
     }
     #endif
 
@@ -218,7 +225,11 @@ extension AppModel {
             // Le temps de lire « en ligne », comme dans la maquette.
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
-                guard selected == p.host, titles.planned == nil, screen == .home, UIApplication.shared.applicationState == .active else { return }
+                guard selected == p.host, titles.planned == nil, screen == .home, let host = store.host(p.host) else { return }
+                // Prêté entre-temps ? Son état ne vient qu'avec la réponse entière.
+                await store.refresh(host)
+                guard selected == p.host, titles.planned == nil, screen == .home, UIApplication.shared.applicationState == .active,
+                      HomeRules.opensKept(online: store.status[p.host]?.online == true, session: session != nil, console: consoleSession != nil, allowed: titles.opens(p.host), lent: store.lends[p.host]?.isLent == true) else { return }
                 connect(p.host, title: p.title)
             }
         } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {

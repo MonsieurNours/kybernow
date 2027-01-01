@@ -48,10 +48,11 @@ struct TVTitleRow: View {
             .padding(.leading, 110 * u)
             HStack(spacing: 26 * u) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
-                    TVTitle(title: t, large: i == 0, resumes: opens && titles.resumes(host.id), favorite: titles.isFavorite(t, of: host.id), off: off, focus: focus,
-                            star: opens ? { titles.toggleFavorite(t, of: host.id) } : nil) { if opens { titles.choose(t, host.id) } }
+                    TVTitle(title: t, large: i == 0, resumes: opens && titles.resumes(host.id), favorite: titles.isFavorite(t, of: host.id), off: off || lent, focus: focus,
+                            // Prêté, l'étoile reste là sans rien faire : sans elle, la jaquette changerait et perdrait le focus.
+                            star: titles.opens(host.id) ? { if opens { titles.toggleFavorite(t, of: host.id) } } : nil) { if opens { titles.choose(t, host.id) } }
                 }
-                if opens {
+                if !lent {
                     TVPress(id: "tout", focus: focus, action: { app.allTitles = host.id }) { on in
                         let r = RoundedRectangle(cornerRadius: 14 * u, style: .circular)
                         VStack(spacing: 14 * u) {
@@ -70,7 +71,7 @@ struct TVTitleRow: View {
             .frame(height: 288 * u)
             .padding(.horizontal, 110 * u)
             .fixedSize(horizontal: true, vertical: false)
-            .modifier(TVRowShift(state: state, ids: shown.map { "ti-\($0.id)" } + (opens ? ["tout"] : []), layout: layout))
+            .modifier(TVRowShift(state: state, ids: shown.map { "ti-\($0.id)" } + (lent ? [] : ["tout"]), layout: layout))
             .frame(width: 1920, alignment: .leading)
             .focusSection()
             // Texte très agrandi : ce qui est au-dessus est sorti de l'écran, on y remonte quand même.

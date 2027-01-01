@@ -71,7 +71,7 @@ struct TVHome: View {
                     others.padding(.top, 984 * u).modifier(TVGoesUp())
                 }
                 .modifier(TVLevel(state: state, layout: layout))
-                TVHomeLegend(state: state, solo: board.host.map { !titles.opens($0.id) } ?? true, hold: withTitles, computer: board.host)
+                TVHomeLegend(state: state, solo: board.lentOut || board.host.map { !titles.opens($0.id) } ?? true, hold: withTitles, computer: board.host)
                     .padding(.trailing, 86 * u).padding(.bottom, 30 * u)
                     .frame(width: 1920, height: 1080, alignment: .bottomTrailing)
             }
@@ -88,6 +88,21 @@ struct TVHome: View {
                       focus == gone || state.lost.map({ $0.id == gone && Date().timeIntervalSince($0.at) < 0.4 }) == true else { return }
                 tv.settles()
                 state.back = next
+                Task { await giveBack(false) }
+            }
+            .onChange(of: gone, initial: true) { _, g in
+                // Prêté, ou plus de liste : « Tout voir » se ferme pour de bon.
+                if g { app.allTitles = nil }
+            }
+            .onChange(of: board.lentOut) { _, lent in
+                // « Tout voir » quitte la rangée : son focus passe au dernier titre, à côté.
+                guard lent, state.kept == "tout" else { return }
+                let near = board.host.flatMap { titles.ordered($0.id).prefix(9).last.map { "ti-\($0.id)" } }
+                let here = state.last == "tout"
+                state.kept = near
+                guard here, !covered, state.back == nil, let near else { return }
+                tv.settles()
+                state.back = near
                 Task { await giveBack(false) }
             }
             .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
@@ -132,6 +147,11 @@ struct TVHome: View {
 
     @State private var tv = TVFocus()
 
+    private var gone: Bool {
+        guard let id = app.allTitles else { return false }
+        return app.store.lends[id]?.isLent == true || titles.shelves[id] == nil
+    }
+
     private func top(_ hero: HomeHero) -> CGFloat {
         if case .silent = hero.detail { return withTitles ? 112 : 220 }
         return withTitles ? 136 : 300
@@ -171,7 +191,7 @@ struct TVHome: View {
     /// La rangée a encore cet élément.
     private func holds(_ id: String) -> Bool {
         guard let host = board.host else { return false }
-        return id == "tout" ? titles.opens(host.id) : titles.ordered(host.id).prefix(9).contains { "ti-\($0.id)" == id }
+        return id == "tout" ? !board.lentOut && !titles.ordered(host.id).isEmpty : titles.ordered(host.id).prefix(9).contains { "ti-\($0.id)" == id }
     }
 
     /// Une fenêtre se ferme : le focus revient d'où l'on venait, même si tvOS

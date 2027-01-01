@@ -14,6 +14,12 @@ enum HomeRules {
     /// Un titre choisi ouvre une session : jamais à la place d'une autre, ni sur un ordinateur prêté.
     static func opensTitle(session: Bool, console: Bool, allowed: Bool, lent: Bool) -> Bool { !session && !console && allowed && !lent }
 
+    /// Le titre gardé s'ouvre-t-il, l'ordinateur relu après son réveil ? Prêté
+    /// entre-temps, non : l'ouvrir le reprendrait à la personne.
+    static func opensKept(online: Bool, session: Bool, console: Bool, allowed: Bool, lent: Bool) -> Bool {
+        online && opensTitle(session: session, console: console, allowed: allowed, lent: lent)
+    }
+
     /// Un titre attend son ordinateur deux minutes au plus : aucune session ne s'ouvre seule bien après.
     static let patience: TimeInterval = 120
     static func forgets(since: Date, now: Date = Date()) -> Bool { now.timeIntervalSince(since) > patience }
@@ -28,6 +34,25 @@ enum HomeRules {
     /// À l'accueil, comme on tient l'appareil ; une session ou une partie en décide
     /// seule (la manette à l'écran le couche). nil : ne rien changer.
     static func locksLandscape(session: Bool, console: Bool) -> Bool? { session || console ? nil : false }
+}
+
+/// Ce que la session dit du titre choisi. Avant l'image, seule la dernière étape
+/// compte, et elle attend ; après, chacune se montre une fois.
+struct TitleSteps {
+    struct Step: Equatable { let text: String; let problem: Bool }
+    private(set) var waiting: Step?
+    private var shown: Step?
+
+    /// nil : il est ouvert, il n'y a plus rien à dire.
+    mutating func now(_ step: Step?) { waiting = step }
+    /// L'étape à montrer maintenant.
+    mutating func take(picture: Bool) -> Step? {
+        guard picture, let s = waiting else { return nil }
+        waiting = nil
+        guard s != shown else { return nil }
+        shown = s
+        return s
+    }
 }
 
 /// Où en est la personne, le temps d'une réponse (console réveillée, réglages

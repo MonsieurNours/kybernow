@@ -58,6 +58,25 @@ check(!HomeRules.opensTitle(session: false, console: false, allowed: false, lent
 check(!HomeRules.opensTitle(session: true, console: false, allowed: true, lent: false), "une session à la fois")
 check(HomeRules.opensTitle(session: false, console: false, allowed: true, lent: false), "sinon, il s'ouvre")
 
+// Un titre gardé pendant le réveil : l'ordinateur est relu avant d'ouvrir.
+check(HomeRules.opensKept(online: true, session: false, console: false, allowed: true, lent: false), "réveillé et libre : le titre s'ouvre")
+check(!HomeRules.opensKept(online: true, session: false, console: false, allowed: true, lent: true), "prêté entre-temps : rien ne le reprend")
+check(!HomeRules.opensKept(online: false, session: false, console: false, allowed: true, lent: false), "reparti")
+check(!HomeRules.opensKept(online: true, session: true, console: false, allowed: true, lent: false), "une session ouverte entre-temps")
+
+// Le titre choisi, dit pendant la session.
+var steps = TitleSteps()
+let (opening, launcher, failed) = (TitleSteps.Step(text: "Ouverture", problem: false), TitleSteps.Step(text: "Steam", problem: false), TitleSteps.Step(text: "Raté", problem: true))
+steps.now(opening); steps.now(launcher)
+check(steps.take(picture: false) == nil, "avant l'image, l'avis attend")
+check(steps.take(picture: true) == launcher, "à l'image, la dernière étape seulement")
+steps.now(launcher)
+check(steps.take(picture: true) == nil, "la même étape n'est pas dite deux fois")
+steps.now(failed)
+check(steps.take(picture: true) == failed, "une étape de plus se dit")
+steps.now(opening); steps.now(nil)
+check(steps.take(picture: true) == nil, "ouvert avant son tour : plus rien à dire")
+
 // Un ordinateur trouvé sur le réseau disparaît : la place ne revient pas au premier.
 check(HomeRules.index(["a", "b", "c"], selected: "b", last: 0) == 1, "celui qui est choisi")
 check(HomeRules.index(["a", "b"], selected: "c", last: 2) == 1, "le dernier disparaît : son voisin")
