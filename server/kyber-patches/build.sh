@@ -42,7 +42,7 @@
 #         une erreur
 #   0106  moteur web (kywebplayer) : taille de l'image, lue dans l'en-tête du
 #         flux, donnée au décodeur du navigateur (Edge supposait 1280 × 720)
-#   0112  moteur web (kynet, pour lui seul, et kywebplayer) : le transport dit
+#   0112  moteur web (kynet, pour lui seul, et kyctlweb) : le transport dit
 #         où une image manque, et une image clé est redemandée
 #   0110  x264 : le débit gagné pendant une image ne dépasse pas sa mémoire
 #         (rangées figées, débit effondré sous 60 images par seconde)
