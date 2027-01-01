@@ -2,11 +2,7 @@
 
 import { t } from '../lib/i18n/index.svelte'
 
-export interface Mode {
-  width: number
-  height: number
-  refresh: number
-}
+export { screenMode, type Mode } from './size'
 
 export const isTouch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches
 
@@ -69,44 +65,6 @@ export function deviceName(): { name: string; os: string; app: string } {
   const browser = browserName(ua)
   const os = systemName(ua)
   return { name: os ? t('web.device.name', { browser, os }) : browser, os, app: `${browser} · KyberNow Link web` }
-}
-
-/** « Définition » (docs/link-ui.md) : comme cet écran, 4K au plus, ou sur mesure. */
-export type Size = 'match' | 'max4k' | 'custom'
-export interface SizeChoice {
-  /** null : jamais choisie. Comme cet écran, sauf au-delà de la 4K. */
-  size: Size | null
-  custom: { width: number; height: number } | null
-}
-
-/** Paire, dans les limites de l'écran virtuel et de ce qu'un navigateur décode. */
-export const fit = (width: number, height: number) => ({
-  width: Math.min(7680, Math.max(640, Math.round(width) || 1920)) & ~1,
-  height: Math.min(4320, Math.max(360, Math.round(height) || 1080)) & ~1,
-})
-
-const over4k = (w: number, h: number) => Math.max(w, h) > 3840 || Math.min(w, h) > 2160
-
-/** Le choix qui vaut, pour la page des réglages. */
-export function sizeChosen(c: SizeChoice): Size {
-  if (c.size === 'custom' && !c.custom) return 'match'
-  const own = screenMode(60, { size: 'match', custom: null })
-  return c.size ?? (over4k(own.width, own.height) ? 'max4k' : 'match')
-}
-
-/** La taille à demander à l'ordinateur, en pixels réels et en nombres pairs. */
-export function screenMode(refresh: number, c: SizeChoice): Mode {
-  if (c.size === 'custom' && c.custom) return { ...fit(c.custom.width, c.custom.height), refresh }
-  const dpr = window.devicePixelRatio || 1
-  let w = Math.round(screen.width * dpr)
-  let h = Math.round(screen.height * dpr)
-  // Écran tourné : la largeur suit l'orientation actuelle.
-  const landscape = typeof matchMedia === 'function' && matchMedia('(orientation: landscape)').matches
-  if (landscape !== w >= h) [w, h] = [h, w]
-  const scale = c.size === 'match' ? 1 : Math.min(1, 3840 / Math.max(w, h), 2160 / Math.min(w, h))
-  w = Math.round((w * scale) / 2) * 2
-  h = Math.round((h * scale) / 2) * 2
-  return { width: w, height: h, refresh }
 }
 
 const RATES = [50, 60, 75, 90, 100, 120, 144, 165, 240]

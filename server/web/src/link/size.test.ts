@@ -1,6 +1,6 @@
 // « Définition » du client web : comme cet écran, 4K au plus, sur mesure.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fit, screenMode, sizeChosen } from './device'
+import { fit, screenMode, sizeChosen } from './size'
 
 const on = (width: number, height: number, dpr: number, landscape = true) => {
   vi.stubGlobal('screen', { width, height })

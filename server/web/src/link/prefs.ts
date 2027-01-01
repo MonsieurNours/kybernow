@@ -1,7 +1,7 @@
 // Réglages du client web, et dernière session, gardés dans ce navigateur.
 
 import { kept } from '../lib/kept'
-import type { Size, SizeChoice } from './device'
+import type { Size, SizeChoice } from './size'
 
 export type Profile = 'jeu' | 'bureau' | 'max'
 export type Transport = 'auto' | 'fiable' | 'rapide'
