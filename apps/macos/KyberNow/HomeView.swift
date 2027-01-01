@@ -118,9 +118,12 @@ private struct HomeStage: View {
     private var dark: Bool { scheme == .dark }
     private var pairedReveal: String { "\(welcome.pairedPending?.uuidString ?? "")|\(featured?.id.uuidString ?? "")|\(featured.map { app.store.stationBanner($0) != nil } ?? false)" }
 
+    /// La rangée telle qu'elle est rangée : elle se réordonne sous le pointeur. Ses titres ont
+    /// leur propre demi-seconde (`TitleStore.settling`) ; celle-ci tient le reste de la page.
+    private var shownTitles: [String] { (featuredBorrowed?.id ?? featured?.id).flatMap(titles.list)?.titles.prefix(10).map { "titre " + $0.id } ?? [] }
     /// La page et ce qui s'y trouve sur le réseau : un changement déplace ce qu'on vise.
     private var aimed: [String] {
-        [welcome.showing ? "welcome\(welcome.page.rawValue)" : journey.page.map { "\($0)" } ?? "home"] + tiles.map(\.id)
+        [welcome.showing ? "welcome\(welcome.page.rawValue)" : journey.page.map { "\($0)" } ?? "\(app.homePage)"] + tiles.map(\.id) + shownTitles
             + (lent.map { [$0.title] + $0.actions.map(\.title) } ?? []) + found.newcomers(app.store).map(\.id) + playstation.newcomers.map(\.hostID) + found.known(app.store).map(\.id.uuidString)
     }
 
@@ -188,6 +191,7 @@ private struct HomeStage: View {
             }
             .environment(\.knUnit, u)
             .environment(\.listGate, gate)
+            .environment(\.knGate) { gate.run($0) }
             .onChange(of: aimed, initial: true) { _, ids in gate.show(ids) }
             .knTheme(tint)
             .coordinateSpace(.named(KNStage.space))
@@ -312,6 +316,8 @@ private struct HomeStage: View {
                              act: .init(open: { titles.choose($0, host.id) }, star: { titles.star($0, of: host.id) }, all: { showAll(host.id) },
                                         choose: { app.openSettings(host, section: .apps) }))
                     .onChange(of: host.id, initial: true) { _, id in titles.settles(id) }
+                    // Rendu, la rangée répond de nouveau : pas au clic déjà parti.
+                    .onChange(of: lent == nil) { titles.settles(host.id) }
                 }
                 if let c = featuredBorrowed, let shelf {
                     TitleRow(name: c.title, shelf: shelf, list: titles.list(c.id), off: false, layout: l, act: .init(open: { t in unlessSettling(c.id) { app.borrow(c, title: t) } }, all: { showAll(c.id) }))
