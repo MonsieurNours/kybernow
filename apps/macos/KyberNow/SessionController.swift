@@ -405,6 +405,7 @@ final class SessionController: NSObject, ObservableObject {
     private func makeSteps() -> CrystalSteps {
         let s = CrystalSteps(.computer, block: scene.block, reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         s.onStep = { [weak self] m in
+            self?.repaint()
             guard let self, case .steps = self.stagePage else { return }
             Self.announce(ConnectionSteps.spoken(m, first: self.firstStep))
         }
@@ -731,6 +732,12 @@ final class SessionController: NSObject, ObservableObject {
     var panelCommand: CGRect?
     /// La barre et les panneaux, tracés dans l'image au lieu d'une couche par-dessus.
     private(set) var painter: SurfacePainter?
+    /// Cette session trace dans l'image, de la connexion à la fin : d'office si l'un de ses écrans est à cadence variable.
+    @Published private(set) var tracing = false
+    /// La page que la vue dessine en ce moment (`StagePageKey`).
+    var pageShown = 0 { didSet { if pageShown != oldValue { repaint() } } }
+    /// Ce que montre la vue a pu changer ; rien à faire quand elle n'est pas tracée.
+    private func repaint() { if tracing { painter?.poke() } }
     @Published var sharingTab: SharingFacts.Tab = .share
     /// « Lien copié. », ou l'adresse à copier à la main.
     @Published var copied: String?
@@ -1137,7 +1144,6 @@ final class SessionController: NSObject, ObservableObject {
         scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
         scene.onHand = { [weak self] in self?.uncover() }
-        scene.fadesInVideo = SurfacePainter.on
         scene.onGone = { [weak self] in
             guard let self, self.phase == .streaming else { return }
             self.inside = true
@@ -1150,12 +1156,13 @@ final class SessionController: NSObject, ObservableObject {
         chrome.session = self
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
-        mount(chrome, in: container, painted: SurfacePainter.on)
+        scene.onFall = { [weak self] in self?.updateCompositing() }
+        mount(chrome, in: container, painted: SurfacePainter.possible)
         // Le bouton flottant, au-dessus de tout, caché tant qu'il n'a pas lieu d'être.
         let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
         button.onClick = { [weak self] in self?.floatingButtonClicked() }
         button.isHidden = true
-        button.onRedraw = { [weak self] in self?.painter?.poke() }
+        button.onRedraw = { [weak self] in self?.repaint() }
         container.addSubview(button)
         floatingButton = button
         window.contentView = container
@@ -1211,6 +1218,8 @@ final class SessionController: NSObject, ObservableObject {
         // Ni fondu ni agrandissement du système : le bloc fait le passage, et
         // l'accueil est déjà derrière, à l'identique.
         window.animationBehavior = .none
+        updateCompositing()
+        if tracing { painter?.rush() }
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(streamView)
         // La première session passe en plein écran, sauf fenêtrée ; les
@@ -1219,7 +1228,7 @@ final class SessionController: NSObject, ObservableObject {
         // (`-demoFullScreen YES` : plein écran comme en vrai).
         if isFirst, settings.display != .window, !window.styleMask.contains(.fullScreen),
            !AppModel.demo || UserDefaults.standard.bool(forKey: "demoFullScreen") {
-            if FullScreenForPicture.waits(window) { fullScreenDue = true } else { FullScreenLine.shared.enter(window) }
+            if FullScreenForPicture.waits(window, traced: tracing) { fullScreenDue = true } else { FullScreenLine.shared.enter(window) }
         }
     }
     /// Écran à cadence variable : le plein écran attend la première image (`reveal`).
@@ -1231,7 +1240,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Vrai : la fenêtre sort du plein écran, `then` viendra après.
     @discardableResult
     private func leavePicture(_ from: NSWindow?, holding image: CGImage?, then: @escaping () -> Void) -> Bool {
-        leavingPicture = FullScreenForPicture.leave(from, holding: image, under: scene) { [weak self] in
+        leavingPicture = FullScreenForPicture.leave(from, holding: image, under: scene, traced: tracing) { [weak self] in
             let waited = self?.leavingPicture == true
             self?.leavingPicture = false
             then()
@@ -1363,7 +1372,8 @@ final class SessionController: NSObject, ObservableObject {
         // Les témoins (enregistrement, caméra, micro) restent toute la session :
         // ils sont tracés dans l'image (`setSignals`), pas dans cette couche.
         refreshSignals()
-        let still = streaming && painter == nil && chromeSurface?.window.map { $0.styleMask.contains(.fullScreen) && $0.screen.map(DisplayInfo.variableRefresh) == true } == true
+        followTracing()
+        let still = streaming && !tracing && chromeSurface?.window.map { $0.styleMask.contains(.fullScreen) && $0.screen.map(DisplayInfo.variableRefresh) == true } == true
         if still != stillOnVideo { stillOnVideo = still }
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned && !still || padMode || hint != nil || screenOfferShown
             || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true || followSize != nil
@@ -1388,7 +1398,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         noteOverlays()
-        followPainter(streaming && !stageLeaving)
+        followPainter(streaming)
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
         // souris du bureau, barre fermée), pas ailleurs.
@@ -1458,16 +1468,49 @@ final class SessionController: NSObject, ObservableObject {
             return [.init(id: "barre", frame: barRect, shown: barVisible, command: barAnchor),
                     .init(id: "panneau", frame: panelRect, shown: barVisible && panel != nil, command: panelCommand)] + (floatingButton?.painted ?? [])
         }
+        p.page = { [weak self] in self?.pageShown ?? 0 }
+        // Étapes, attente d'un ami et comptes à rebours ; un échec et la fin, eux, ne bougent pas.
+        p.lasting = { [weak self] in
+            guard let self, chrome.isHidden == false else { return false }
+            return [1, 4, 5, StagePageKey.cut].contains(pageShown) || replanning
+        }
         p.scale = { [weak self] in self?.chromeSurface?.streamView.pixelsPerPoint ?? 1 }
         p.push = { [weak self] here, home in
-            guard let self, let main = self.mainSurface else { return }
-            self.engine?.setOverlays([((self.chromeSurface ?? main).streamView, here), (main.streamView, home)])
+            guard let self else { return }
+            guard let main = mainSurface else { return scene.lay(here + home) }
+            let bar = chromeSurface ?? main
+            // Devant la vidéo, le bloc ; il passe la main sans que rien ne clignote : les deux les ont.
+            for s in surfaces { s.streamView.setOverlays((s === bar ? here : []) + (s === main ? home : [])) }
+            scene.lay((bar === main ? here : []) + home)
         }
         painter = p
+        // Une autre taille, c'est une autre mise en page.
+        chrome.postsFrameChangedNotifications = true
+        resized = NotificationCenter.default.publisher(for: NSView.frameDidChangeNotification, object: chrome).sink { [weak self] _ in
+            MainActor.assumeIsolated { self?.repaint() }
+        }
+        followTracing()
+    }
+    private var resized: AnyCancellable?
+
+    /// Les écrans de la session décident, et le réglage caché l'emporte.
+    private func followTracing() {
+        guard painter != nil else { return }
+        let windows = surfaces.isEmpty ? [window] : surfaces.map(\.window)
+        // Une fenêtre en train de partir n'a plus d'écran : on garde le dernier avis.
+        let screens = windows.compactMap { $0?.screen }
+        guard !screens.isEmpty || SurfacePainter.asked != nil else { return }
+        let now = SurfacePainter.traces(variable: screens.contains(where: DisplayInfo.variableRefresh))
+        var scale = streamView.pixelsPerPoint
+        #if DEBUG
+        scale = trialPixels ?? scale
+        #endif
+        scene.trace(now, scale: scale)
+        if now != tracing { tracing = now }
     }
 
-    /// Pendant l'image, tout ce que montre la vue passe dans l'image ; hors d'elle (connexion, fin),
-    /// ou quand elle est arrêtée (écran bloqué), la vue se montre.
+    /// Tout ce que montre la vue passe dans l'image, celle du bloc ou celle de la vidéo. Sans l'une ni l'autre
+    /// (écran bloqué, session prise ailleurs), aucune couche Metal n'est présentée : la vue se montre.
     private func followPainter(_ streaming: Bool) {
         guard let painter, let chrome else { return }
         #if DEBUG
@@ -1476,17 +1519,25 @@ final class SessionController: NSObject, ObservableObject {
         let picture = engine != nil
         #endif
         func stuck(_ s: ScreenSurface?) -> Bool { s.map { stuckSurfaces[ObjectIdentifier($0)] != nil } ?? false }
+        func carries(_ s: ScreenSurface?) -> Bool {
+            if (s ?? mainSurface) === mainSurface, scene.carries { return true }
+            #if DEBUG
+            // Une image coupée reste celle de la vidéo.
+            if trialPicture { if case .reconnecting = phase { return true }; return streaming }
+            #endif
+            return picture && !stuck(s) && (s?.streamView.carriesOverlays ?? false)
+        }
         #if DEBUG
-        let here = streaming && picture && !stuck(chromeSurface) && !trialStuck
+        let here = tracing && carries(chromeSurface) && !trialStuck
         #else
-        let here = streaming && picture && !stuck(chromeSurface)
+        let here = tracing && carries(chromeSurface)
         #endif
         chromeVeil?.isClear = here
         chromeVeil?.settle()
         // Le bouton reste sur l'écran principal, où que soit la barre.
-        let home = streaming && picture && !stuck(mainSurface)
+        let home = tracing && streaming && carries(mainSurface)
         floatingButton?.isPainted = home
-        for s in surfaces { s.streamView.paintsPointer = streaming && picture && !stuck(s) }
+        for s in surfaces { s.streamView.paintsPointer = tracing && streaming && picture && !stuck(s) }
         painter.here = here
         // Rien d'ouvert : rien à peindre, aucun coût.
         if !here, !home { painter.clear() } else if chrome.isHidden == false || floatingButton?.isHidden == false || painter.showing { painter.poke() }
@@ -1506,7 +1557,7 @@ final class SessionController: NSObject, ObservableObject {
         mount(chrome, in: container, painted: true)
         let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
         button.isHidden = true
-        button.onRedraw = { [weak self] in self?.painter?.poke() }
+        button.onRedraw = { [weak self] in self?.repaint() }
         container.addSubview(button)
         floatingButton = button
         setBar(false)
@@ -1518,6 +1569,36 @@ final class SessionController: NSObject, ObservableObject {
         return chrome
     }
     var trialVeil: NSView? { chromeVeil }
+    /// Essai hors écran : la connexion, son bloc et ses textes, tracés comme dans l'app.
+    func trialStage(in container: NSView, picture: CGImage?, scale: CGFloat) -> (chrome: ChromeHostingView, scene: DiveScene) {
+        trialPicture = true
+        trialPixels = scale
+        scene.frame = container.bounds
+        scene.owner = self
+        scene.stage = { [weak self] in self?.videoArea }
+        scene.onGone = { [weak self] in self?.inside = true; self?.updateCompositing() }
+        container.addSubview(scene)
+        stageHasPicture = picture != nil
+        scene.prepare(BlockScene(id: host.id, tint: host.crystal, dark: stageDark, picture: picture), kind: stageKind)
+        let chrome = ChromeHostingView(rootView: SessionChrome(session: self))
+        chrome.session = self
+        chrome.frame = container.bounds
+        phase = .connecting
+        mount(chrome, in: container, painted: true)
+        painter?.scale = { scale }
+        compositing = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateCompositing() }
+        steps.at(.connecting)
+        updateCompositing()
+        painter?.rush()
+        return (chrome, scene)
+    }
+    private var trialPixels: CGFloat?
+    func trialStep(_ s: CrystalSteps.Stage) { steps.at(s) }
+    /// La première image, l'image coupée, l'échec.
+    func trialReveal() { revealedAt = Date(); enter() }
+    func trialPage(_ page: StagePage) { lendPage = page; phase = .failed("") }
+    func trialCut() { phase = .reconnecting(1) }
+    func trialFail(_ text: String) { showProblem(text); phase = .failed(text) }
     /// L'ancien affichage, pour comparer.
     func trialUnpaint() { trialPicture = false; updateCompositing() }
     /// La carte d'une demande de prêt, puis son départ.
@@ -1898,11 +1979,13 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     /// La connexion reprend en session : chaque écran retrouve le fond de la
-    /// connexion jusqu'à sa première image.
+    /// connexion jusqu'à sa première image. Tracée, la capsule des étapes est dans
+    /// l'image, qui reste figée dessous : rien ne la couvre.
     private func showBackdrops() {
+        let capsule = tracing ? surface(forDevice: 0) ?? mainSurface : nil
         for s in surfaces {
             s.backdrop.message = nil
-            s.backdrop.isHidden = false
+            s.backdrop.isHidden = s === capsule
         }
     }
 
@@ -2728,7 +2811,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
-        params.title = wantedTitle?.id
+        params.title = isBorrower ? nil : wantedTitle?.id
         params.autoReconnect = settings.autoReconnect
         params.direct = settings.direct
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
@@ -4002,7 +4085,7 @@ final class SessionController: NSObject, ObservableObject {
         steps.picture()
         stageLeaving = true
         phase = .streaming
-        KyberLog.app.notice("départ : \(SurfacePainter.says(self.painter != nil), privacy: .public) (\(self.surfaces.map { OverlayLog.place($0.window) }.joined(separator: " ; "), privacy: .public))")
+        KyberLog.app.notice("départ : \(SurfacePainter.says(self.tracing), privacy: .public) (\(self.surfaces.map { OverlayLog.place($0.window) }.joined(separator: " ; "), privacy: .public))")
         scene.open { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.stageLeaving = false }
     }

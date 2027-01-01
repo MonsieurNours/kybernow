@@ -515,6 +515,11 @@ final class VideoRenderer {
             encoder.setFragmentTexture(nil, index: 1)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
+        Self.draw(pieces, encoder, target: target, scale: scale, white: white, frost: frost, now: now)
+    }
+
+    /// Les surfaces, de la plus basse à la plus haute. Le tracé des surfaces est déjà choisi.
+    private static func draw(_ pieces: [OverlayPiece], _ encoder: MTLRenderCommandEncoder, target: MTLTexture, scale: Float, white: Float, frost: MTLTexture?, now: Double) {
         for p in pieces {
             var u = OverlayUniforms()
             // Au pixel près : la peinture se lit telle quelle.
@@ -544,6 +549,29 @@ final class VideoRenderer {
         }
     }
 
+    /// `OverlayTop.draw` : une passe, sans vidéo.
+    static func compose(_ below: MTLTexture, _ pieces: [OverlayPiece], scale: Float, now: Double, into target: MTLTexture, _ commands: MTLCommandBuffer) {
+        guard let pipelines = overlayCore else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = target
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let e = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+        var u = OverlayUniforms()
+        u.target = SIMD2(Float(target.width), Float(target.height))
+        u.rect = SIMD4(0, 0, u.target.x, u.target.y)
+        e.setRenderPipelineState(pipelines.below)
+        e.setVertexBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+        e.setFragmentBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+        e.setFragmentTexture(below, index: 0)
+        e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        if !pieces.isEmpty {
+            e.setRenderPipelineState(pipelines.sdr)
+            draw(pieces, e, target: target, scale: scale, white: 1, frost: nil, now: now)
+        }
+        e.endEncoding()
+    }
+
     private struct OverlayUniforms {
         var rect = SIMD4<Float>.zero
         /// Distance, opacité, départ (0 : haut gauche, 1 : bas droit), geste (0 : aucun, 1 : ouvre, 2 : ferme).
@@ -557,7 +585,7 @@ final class VideoRenderer {
         var rest = SIMD2<Float>.zero
     }
 
-    private static let overlayCore: (sdr: MTLRenderPipelineState, hdr: MTLRenderPipelineState)? = {
+    private static let overlayCore: (sdr: MTLRenderPipelineState, hdr: MTLRenderPipelineState, below: MTLRenderPipelineState)? = {
         guard let device = core?.device else { return nil }
         do {
             let library = try device.makeLibrary(source: overlayShader, options: nil)
@@ -573,7 +601,11 @@ final class VideoRenderer {
             color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
             let sdr = try device.makeRenderPipelineState(descriptor: desc)
             color.pixelFormat = hdrPixelFormat
-            return (sdr, try device.makeRenderPipelineState(descriptor: desc))
+            let hdr = try device.makeRenderPipelineState(descriptor: desc)
+            desc.fragmentFunction = library.makeFunction(name: "kn_overlay_below")
+            color.pixelFormat = sdrPixelFormat
+            color.isBlendingEnabled = false
+            return (sdr, hdr, try device.makeRenderPipelineState(descriptor: desc))
         } catch {
             KyberLog.video.error("surfaces sur l'image : \(error.localizedDescription, privacy: .public)")
             return nil
@@ -609,6 +641,11 @@ final class VideoRenderer {
         if (white < 2.5) return c;
         float3 m = pow(c * 0.0203, 0.1593017578);
         return pow((0.8359375 + 18.8515625 * m) / (1.0 + 18.6875 * m), 78.84375);
+    }
+    // L'image du bloc, étirée comme macOS étire une couche.
+    fragment float4 kn_overlay_below(O in [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> image [[texture(0)]]) {
+        constexpr sampler smooth(filter::linear, address::clamp_to_edge);
+        return image.sample(smooth, in.position.xy / u.target);
     }
     fragment float4 kn_overlay_fragment(O in [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> image [[texture(0)]],
                                         texture2d<float> soft [[texture(1)]]) {

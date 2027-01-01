@@ -168,7 +168,7 @@ open class KyberNowApp : Application() {
         // La clé de cet appareil (relais à appareils approuvés), avant tout appel au relais.
         accounts.installDeviceKey()
         welcome = fr.leslignesclaires.kybernow.model.WelcomeStore(this)
-        ps = fr.leslignesclaires.kybernow.playstation.PlayStations(this, fr.leslignesclaires.kybernow.playstation.PsStore(this), hosts)
+        ps = fr.leslignesclaires.kybernow.playstation.PlayStations(this, fr.leslignesclaires.kybernow.playstation.PsStore(this).apply { onPictureGone = { hosts.imageFile(it).delete() } }, hosts)
         restTitles()
         updates = fr.leslignesclaires.kybernow.update.Updates(this).also { it.start() }
         // PyroWave : la sonde du lancement (device Vulkan, image de test), hors du fil principal.

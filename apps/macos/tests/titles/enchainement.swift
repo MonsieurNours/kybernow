@@ -17,6 +17,7 @@ enum KN { enum Icon { case ok, etoile } }
 
 @MainActor final class HostStore: ObservableObject {
     @Published var hosts = [Host()]
+    var ordered: [Host] { hosts }
     @Published var status: [UUID: HostStatus] = [:]
     @Published var waking: Set<UUID> = []
     var lends: [UUID: Lent] = [:], trialHost: UUID?
@@ -41,6 +42,11 @@ enum KN { enum Icon { case ok, etoile } }
     let titles = TitleStore(), store: HostStore, port: UInt16
     var titleWatch: AnyCancellable?, plannedWatch: AnyCancellable?
     var sessions: [SessionEngine] = [], said: [String] = []
+    /// Où l'on est dans l'app.
+    enum Route { case home, settings }
+    enum HomePage { case home, password }
+    struct Journey { var page: Int? }
+    var route = Route.home, homePage = HomePage.home, journey = Journey(), selectedID: UUID?
     init(port: UInt16) { self.port = port; store = HostStore(port: port); store.trialHost = store.hosts[0].id; followTitles() }
     func show(_ t: String, warning: Bool = false, icon: KN.Icon = .ok) { said.append(t) }
     var outside = 0
@@ -111,6 +117,19 @@ enum KN { enum Icon { case ok, etoile } }
         check("il répond : la session s'ouvre avec le titre gardé", await until { prepares().contains { $0.contains("\"steam-1\"") } })
         check("une seule fois", app.titles.planned == nil && app.sessions.count == 1)
         app.sessions.forEach { $0.stop() }
+        // Parti ailleurs pendant qu'il s'éveille : le titre ne prend pas l'écran.
+        for (place, leave) in [("dans les réglages", { app.route = .settings }), ("sur un autre ordinateur", { app.selectedID = UUID() }), ("sur la page d'ajout", { app.journey.page = 1 })] as [(String, () -> Void)] {
+            app.sessions = []; mode("eteint")
+            await app.store.refresh(h)
+            app.open(l!.titles[0], on: h)
+            let kept = app.titles.planned != nil, asked = prepares().count
+            leave(); mode("normal")
+            await app.store.refresh(h)
+            let gone = await until { app.titles.planned == nil }
+            try? await Task.sleep(for: .seconds(1))
+            check("il répond, mais l'on est \(place) : rien ne s'ouvre", kept && gone && app.sessions.isEmpty && prepares().count == asked)
+            app.route = .home; app.selectedID = nil; app.journey.page = nil
+        }
         // 7. Un invité voit, sans ouvrir ni étoile.
         mode("invite")
         app = AppModel(port: port); h = app.store.hosts[0]

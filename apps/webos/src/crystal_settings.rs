@@ -296,8 +296,10 @@ fn station(app: &App, h: &Host, d: &Desk) -> Section {
     let going = ui.and_then(|s| match &s.phase { StationPhase::Asking(op) | StationPhase::Waiting { op, .. } => Some(*op), StationPhase::Idle => None });
     let relay = app.station_via_relay(&h.id);
     let new = st.filter(|s| s.update_available).and_then(|s| s.update_version.clone());
+    // Hors de chez soi, la mise à jour se lance d'ici si la Station le permet.
+    let far = relay && new.is_some() && live.is_some_and(|l| l.online == Online::Away && l.far_update);
     // Ce qui empêche de l'installer d'ici prend la place du bouton.
-    let why = if relay { Some(app::station_via_relay_text().to_string()) } else if old.is_some() { Some(app::station_too_old().into()) } else {
+    let why = if relay && !far { Some(app::station_via_relay_text().to_string()) } else if old.is_some() { Some(app::station_too_old().into()) } else {
         match (&new, st) {
             (Some(v), Some(s)) if s.requires_setup => Some(app::setup_text(v)),
             _ => rights.filter(|r| !r.update).map(|r| r.text.clone()),
@@ -314,7 +316,7 @@ fn station(app: &App, h: &Host, d: &Desk) -> Section {
     let mut restart = Row::action("relance").off(!busy && !ready);
     // Grisé, le bouton dit pourquoi.
     if !busy && !ready {
-        let why = if relay { app::station_via_relay_text().to_string() }
+        let why = if far { tr("Hors de chez vous, l’app ne peut pas redémarrer la Station.", "Away from home, the app can’t restart the Station.").to_string() } else if relay { app::station_via_relay_text().to_string() }
             else if let Some(r) = rights.filter(|r| !r.restart) { if r.text.is_empty() { tr("Cet appareil n’a pas le droit de la redémarrer.", "This device isn’t allowed to restart it.").into() } else { r.text.clone() } }
             else if going.is_some() { tx("settings.stationUpdate.cours").into() }
             else { format!("{}.", tx("link.errors.asleep.title")) };

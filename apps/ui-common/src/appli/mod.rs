@@ -98,6 +98,8 @@ pub struct Machine {
     pub titles: Titles,
     /// Ses titres se regardent, sans s'ouvrir : la phrase qui le dit (« {nom} vous montre ses jeux et ses apps. »).
     pub looks: Option<String>,
+    /// À la place de son nom, et de sa ligne : il revient d'un prêt (« L'ordinateur est à vous »), sa rangée dessous.
+    pub said: Option<(String, String)>,
     /// À la place de ce que l'état propose d'habitude.
     pub commands: Vec<Command>,
     /// Avec ces commandes, les profils restent.
@@ -200,7 +202,6 @@ pub enum Mode {
     Home,
     Connecting,
     Session,
-    Ended,
     /// Cet appareil est un écran de l'ordinateur.
     Display,
     /// Un parcours : ajout, échec, fin d'un partage, compte.
@@ -285,6 +286,8 @@ pub enum Order {
     /// valeur, le texte tapé pour un clavier.
     Case { act: String, value: String },
     Connect { machine: String, title: Option<String> },
+    /// Réveillé, un titre l'attend : a-t-il été prêté entre-temps ? La réponse : [`Ui::reread`].
+    Reread { machine: String },
     Cancel,
     Wake { machine: String },
     StopWaking,
@@ -446,6 +449,11 @@ pub struct Ui {
     wake: Wake,
     planned: Option<String>,
     planned_at: f64,
+    /// Le titre qui attend que son ordinateur soit relu.
+    reading: Option<(String, String)>,
+    /// L'ordinateur montré est-il prêté ; rendu, depuis quand : « Reprendre » laisse sa place à « Se connecter ».
+    lent: (String, bool),
+    back_since: f64,
     suspended: bool,
     over_since: f64,
     /// Les titres montrés, dans l'ordre, et depuis quand : un appui parti avant n'en ouvre aucun.
@@ -572,6 +580,9 @@ impl Ui {
             wake: Wake::None,
             planned: None,
             planned_at: 0.0,
+            reading: None,
+            lent: (String::new(), false),
+            back_since: f64::NEG_INFINITY,
             suspended: false,
             over_since: f64::NEG_INFINITY,
             titles_seen: (Vec::new(), f64::NEG_INFINITY),
@@ -822,13 +833,14 @@ impl Ui {
     }
 
     /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
-    pub fn failed(&mut self, view: View, form: Form) {
+    /// `broke` : une panne, qui joue Accroc ; une fin sans panne (inactivité, un autre appareil) joue Retour.
+    pub fn failed(&mut self, view: View, form: Form, broke: bool) {
         self.board = None;
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
         (self.title, self.called, self.loan, self.ps.playing) = (None, None, None, false);
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.block.close(None);
-        self.sound("snag");
+        self.sound(if broke { "snag" } else { "back" });
         self.show_step(view, form, false);
     }
 
@@ -992,8 +1004,8 @@ impl Ui {
             self.landing = Some(txv("link.titles.useAsDisplay.fin", &[("n", &n)]));
             return;
         }
-        // Au bureau, une page dit que c'est fini ; la télé revient à l'accueil.
-        self.mode = if self.desk() { Mode::Ended } else { Mode::Home };
+        // Une fin voulue revient droit à l'accueil, partout (docs/link-ui.md).
+        self.mode = Mode::Home;
         (self.focus, self.low, self.shift) = ("connect".into(), false, 0.0);
         self.settle();
         self.want = Some(self.main().into());
@@ -1021,6 +1033,12 @@ impl Ui {
         if let Some(t) = self.planned.take().filter(|_| self.now - self.planned_at < PLANNED) {
             self.later(900.0, Later::Launch(t));
         }
+    }
+
+    /// L'ordinateur réveillé est relu. Le titre s'ouvre, sauf s'il ne répond plus, ou s'il est prêté : il n'est pas repris.
+    pub fn reread(&mut self, id: &str, answers: bool) {
+        let Some((_, t)) = self.reading.take_if(|r| r.0 == id) else { return };
+        if answers && self.mode == Mode::Home && self.machine().id == id && !self.off() { self.connect(Some(t)) }
     }
 
     /// Un autre appareil demande quelque chose.
@@ -1095,6 +1113,8 @@ impl Ui {
         // Un titre que l'on regarde seulement ne s'ouvre pas, et n'ouvre pas de session non plus. Prêté, il ne reprend pas
         // l'ordinateur à l'ami : « Reprendre » le demande, avec son bouton.
         if title.is_some() && m.locked().is_some() { return }
+        // L'appui était pour « Reprendre ».
+        if title.is_none() && self.now < self.back_since + parcours::GUARD { return }
         // Aucun ordinateur : le premier pas est d'en ajouter un.
         if m.id.is_empty() {
             self.orders.push(Order::Page { name: "ajouter", value: String::new() });
@@ -1130,6 +1150,7 @@ impl Ui {
     fn start_steps(&mut self) {
         self.close_all();
         self.toast = None;
+        self.reading = None;
         self.mode = Mode::Connecting;
         self.steps = Steps::new(self.route(), self.reduced);
         let count = self.steps.tick(self.now).count as u32;
@@ -1176,6 +1197,9 @@ impl Ui {
             }
             if self.is_open(Kind::All) { self.close(Kind::All) }
         }
+        let now = (l[0].clone(), lent);
+        if self.lent == (now.0.clone(), true) && !lent { self.back_since = self.now }
+        self.lent = now;
         if l != self.titles_seen.0 { self.titles_seen = (l, self.now) }
         let all: Vec<String> = if self.is_open(Kind::All) { self.wanted().iter().map(|e| e.title.id.clone()).collect() } else { Vec::new() };
         if all != self.all_seen.0 { self.all_seen = (all, self.now) }
@@ -1782,7 +1806,7 @@ impl Ui {
             return;
         }
         if ctrl {
-            if k == Key::Char('k') && matches!(self.mode, Mode::Home | Mode::Ended) { self.search() }
+            if k == Key::Char('k') && self.mode == Mode::Home { self.search() }
             return;
         }
         if k == Key::Escape {
@@ -2067,7 +2091,11 @@ impl Ui {
                     self.dawn = None;
                     if self.mode == Mode::Home { self.block.beam(0.0, 320.0) }
                 }
-                Later::Launch(t) => if self.mode == Mode::Home { self.connect(Some(t)) },
+                Later::Launch(t) => if self.mode == Mode::Home {
+                    let machine = self.machine().id.clone();
+                    self.reading = Some((machine.clone(), t));
+                    self.orders.push(Order::Reread { machine });
+                },
                 Later::Say(i, t) => self.say(i, t),
                 Later::Backdrop(b) => self.backdrop = Some(b),
                 Later::Look => {}
@@ -2167,6 +2195,7 @@ impl Ui {
             computer: Computer { state: m.seen(self.wake), ..m.card() },
             role: m.role,
             looks: m.locked(),
+            said: m.said.clone(),
             lent: matches!(m.state, State::Lent(_)),
             profile: m.profile,
             shelf,
@@ -2196,7 +2225,7 @@ impl Ui {
             // À la télé, la carte du compte est un bandeau.
             banner: m.banner.clone().or_else(|| {
                 let t = |k: &str| tx(&format!("link.start.{k}")).to_string();
-                (!self.desk() && self.world.card && self.world.account.is_none()).then(|| Banner {
+                (!self.desk() && m.said.is_none() && self.world.card && self.world.account.is_none()).then(|| Banner {
                     kind: "carte",
                     title: t("accountHint.findYourComputersEverywhere"),
                     text: t("accountHint.onAllYourDevicesEven"),
@@ -2260,7 +2289,6 @@ impl Ui {
                 let n = self.screen_of.as_ref().and_then(|s| self.world.machines.iter().find(|m| m.id == s.0)).map(|m| m.name.clone()).or_else(|| self.called.clone()).unwrap_or_else(name);
                 vue::connecting(&n, title.as_deref(), &vue::Steps { at: self.step, slow: self.slow, restarting: self.restarting, light: None }, &vue::computer_steps(), self.place, wide)
             }
-            Mode::Ended => vue::ended(wide),
             Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
             Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(self.reduced),
             Mode::Settings if self.salon.is_some() => self.salon_html(),

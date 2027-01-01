@@ -31,7 +31,7 @@
   import { Button, Dot, TimeLeft } from '$cristal'
   import Wait from '../journey/Bar.svelte'
 
-  let { facts, fresh = true }: { facts: LoanFacts; fresh?: boolean } = $props()
+  let { facts, fresh = true, titles = false }: { facts: LoanFacts; fresh?: boolean; /** La rangée des titres est dessous. */ titles?: boolean } = $props()
   const rise = untrack(() => fresh)
   // Retirer demande confirmation : le focus va sur « Annuler », puis revient d'où il était.
   const asks = $derived(facts.actions.some((a) => a.id === 'keep'))
@@ -45,7 +45,7 @@
 </script>
 
 {#key facts.key}
-  <div class="hero loan" class:kn-rise={rise} bind:this={root}>
+  <div class="hero loan" class:titles class:kn-rise={rise} bind:this={root}>
     <p class="state"><Dot state={facts.dot} /><b>{facts.state}</b>{#if facts.system}<span>{facts.system}</span>{/if}</p>
     <h1>{facts.title}</h1>
     {#if facts.text}<p class="text" role="status">{facts.text}</p>{/if}
@@ -67,6 +67,17 @@
     left: calc(var(--left) * 1px + 566px);
     top: calc(var(--top) * 1px + 196px);
     width: 658px;
+  }
+  .loan.titles {
+    left: calc(var(--left) * 1px + 474px);
+    top: calc(var(--top) * 1px + 104px);
+    width: 760px;
+  }
+  .titles h1 {
+    font-size: 48px;
+  }
+  .titles .acts {
+    margin-top: 18px;
   }
   .state {
     display: flex;

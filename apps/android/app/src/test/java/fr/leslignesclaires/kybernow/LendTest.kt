@@ -422,7 +422,7 @@ class LendTest {
         val one = """{"enabled":true,"state":"free","requests":[{"id":"r1","name":"Léa","kind":"code","app":"ios","via":"lan","since":1}]}"""
         s.onLend(one)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(Capsule.LendRequest("Léa"), s.capsule.value)
+        assertEquals(Capsule.LendRequest("Léa", id = "r1"), s.capsule.value)
         s.capsule.value = null
         s.onLend(one)
         shadowOf(Looper.getMainLooper()).idle()
@@ -441,7 +441,7 @@ class LendTest {
         s.onLend("""{"enabled":true,"state":"free","requests":[{"id":"r1","name":"Léa","kind":"slot","app":"ios","via":"lan","since":1,"slot":true}]}""")
         shadowOf(Looper.getMainLooper()).idle()
         // « Créneau de Léa : l'ordinateur lui est prêté dans 2 min. » (rien à refuser).
-        assertEquals(Capsule.LendRequest("Léa", slot = true), s.capsule.value)
+        assertEquals(Capsule.LendRequest("Léa", slot = true, id = "r1"), s.capsule.value)
     }
 
     /** « Durée proposée » d'Admin › Prêt : celle de l'ordinateur d'emblée, jamais « sans fin » par erreur. */
@@ -452,6 +452,22 @@ class LendTest {
         org.junit.Assert.assertEquals(LendDuration.FOUR_HOURS, of("""{"proposed_duration":14400}"""))
         org.junit.Assert.assertEquals(LendDuration.OPEN, of("""{"proposed_duration":null}"""))
         org.junit.Assert.assertEquals(LendDuration.TWO_HOURS, of("""{"proposed_duration":10800}"""))
+    }
+
+    /** Une invitation se compare avant que son mot de passe parte. */
+    @org.junit.Test
+    fun une_invitation_se_compare_avant_le_mot_de_passe() = withCore {
+        fun code(fp: String?, relay: String? = null) = fr.leslignesclaires.kybernow.core.InviteCode.parse(org.json.JSONObject().put("code", "123456").put("computer", "PC")
+            .put("target", org.json.JSONObject().put("host", "10.0.0.5").put("port", 9443).put("fingerprint", fp ?: org.json.JSONObject.NULL))
+            .apply { if (relay != null) put("route", org.json.JSONObject().put("server", "s").put("station", "a").put("admin_fp", relay)) })!!
+        val host = fr.leslignesclaires.kybernow.model.Host(name = "PC", address = "10.0.0.5", port = 9443, fingerprint = "sha256:aa", user = "")
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare("sha256:aa"), code("sha256:aa").check("sha256:aa", emptyList()))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, code("sha256:aa").check("sha256:bb", emptyList()))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Changed, code(null).check("sha256:bb", listOf(host)))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Sure("sha256:aa"), code("sha256:aa").check("sha256:aa", listOf(host)))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Silent, code("sha256:aa").check(null, emptyList()))
+        org.junit.Assert.assertEquals(fr.leslignesclaires.kybernow.core.FriendCheck.Compare("sha256:aa"), code(null, "sha256:aa").check(null, emptyList()))
+        org.junit.Assert.assertEquals("sha256:aa", org.json.JSONObject(code("sha256:aa").compared("sha256:aa").json).getString("compared"))
     }
 
     /** Un ordinateur prêté déjà là, jamais comparé : rien ne part, et « Emprunter » commence par la comparaison. */

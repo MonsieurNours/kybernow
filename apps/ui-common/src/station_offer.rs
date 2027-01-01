@@ -35,6 +35,13 @@ pub struct StationOffer {
     pub notice_version: Option<String>,
 }
 
+pub use kybernow_rules::looks::FarLooks;
+
+/// Une mise à jour lancée de loin, que la Station refuse ensuite de montrer à cet appareil.
+pub fn follow_refused() -> String {
+    tr("La mise à jour est lancée, mais la Station ne répond plus à cet appareil. Vérifiez-la une fois rentré.", "The update has started, but the Station no longer answers this device. Check it once you're back.").into()
+}
+
 /// Le bandeau tel que l'accueil le dessine.
 #[derive(Clone, Debug, PartialEq)]
 pub enum HomeBanner {

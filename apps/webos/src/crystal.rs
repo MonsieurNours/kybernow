@@ -185,7 +185,7 @@ fn station_banner(app: &App, h: &Host) -> Option<Banner> {
     let later = command("plustard", tx("link.home.update.later"), false);
     let b = |kind: &'static str, title: String, text: String, acts: Vec<Command>| Some(Banner { kind, title, text, acts });
     match app.home_banner(&h.id) {
-        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), t("aboutAMinute", &[]), vec![command("majstation", tx("link.home.update.action"), true), later]),
+        Some(HomeBanner::Update(v)) => b("dispo", t("kybernowStationIsAvailable", &[("v", &v)]), if app.live.get(&h.id).is_some_and(|l| l.online == Online::Away) { tr("Il sera injoignable quelques minutes, le temps de l'installer.", "It will be unreachable for a few minutes while it installs.").into() } else { t("aboutAMinute", &[]) }, vec![command("majstation", tx("link.home.update.action"), true), later]),
         Some(HomeBanner::Setup(v)) => b("inst", t("kybernowStationIsAvailable", &[("v", &v)]), t("itInstallsOnTheComputer", &[]), vec![later]),
         Some(HomeBanner::Away(v)) => b("loin", t("kybernowStationIsAvailable", &[("v", &v)]), t("itCantBeInstalledWhile", &[]), vec![later]),
         Some(HomeBanner::Busy) => b("cours", t("updatingTheStation", &[]), t("willBeBackInAbout", &[("n", &h.name)]), Vec::new()),
@@ -407,7 +407,8 @@ impl Crystal {
         if !away && (changed || self.world.is_empty() || now - self.read >= READS) {
             self.read = now;
             self.give_pictures(app);
-            let w = world(app);
+            let mut w = world(app);
+            if let Some((id, said)) = crate::crystal_lend::said(app, &self.lend) && let Some(m) = w.machines.iter_mut().find(|m| m.id == id) { m.said = Some(said) }
             let m = mark(&w);
             if m != self.world {
                 self.world = m;
@@ -421,8 +422,11 @@ impl Crystal {
                 if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("", text.clone()) }
             }
         }
+        if let Some((id, answers)) = &app.reread { self.ui.reread(id, *answers) }
         // Le réveil demandé d'ici : l'app dit quand il a répondu, ou qu'elle n'attend plus.
-        if let Some(id) = self.ui.waking().map(str::to_string) {
+        // La demande encore à l'écran n'est pas un réveil sans réponse.
+        let asks = self.ui.orders.iter().any(|o| matches!(o, Order::Wake { .. }));
+        if let Some(id) = self.ui.waking().filter(|_| !asks).map(str::to_string) {
             let awake = app.live.get(&id).is_some_and(|l| matches!(l.online, Online::Online | Online::Away));
             if awake || app.waking() != Some(id.as_str()) && now - self.woke > 1500.0 {
                 self.ui.answered(awake);
@@ -468,7 +472,7 @@ impl Crystal {
                 self.told = Some(e.clone());
                 self.session = true;
                 let (v, f) = failure(app, s, e);
-                self.ui.failed(v, f);
+                self.ui.failed(v, f, s.idle_end.is_none() && s.elsewhere.is_none());
             }
             return;
         }
@@ -709,6 +713,10 @@ fn obey(app: &mut App, o: Order) -> Vec<Action> {
         Order::Wake { machine } => {
             select(app, &machine);
             app.activate(Target::Connect)
+        }
+        Order::Reread { machine } => {
+            app.reread = None;
+            vec![Action::Reread(machine)]
         }
         Order::StopWaking => {
             app.waking = None;

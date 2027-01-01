@@ -51,6 +51,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="MonsieurNours/kybernow"
 cd "$ROOT"
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
+# Une version publiée n'hérite jamais d'un essai (apps/*/scripts/essai.sh, release-apk.sh --essai).
+unset KYBERNOW_ESSAI KYBERNOW_APERCU
 DEBUT_PUBLICATION=$(date +%s)
 
 usage() {
@@ -120,6 +122,7 @@ VERSION_FILES=(server/admin/Cargo.toml server/admin/Cargo.lock server/tray/Cargo
     apps/ios/project.yml apps/ios/KyberNowIOS.xcodeproj
     apps/Cargo.toml apps/Cargo.lock apps/windows/tauri.conf.json
     apps/windows/setup/Cargo.toml apps/windows/setup/Cargo.lock server/micro/Cargo.toml server/micro/Cargo.lock
+    server/relay/Cargo.toml server/relay/Cargo.lock
     apps/linux/flatpak/fr.leslignesclaires.kybernow.metainfo.xml)
 STATION_LINUX=()
 if [ "${KYBERNOW_STATION_LINUX:-1}" = 1 ]; then
@@ -525,8 +528,8 @@ else
     BUILD=$(date +%Y%m%d%H%M)
     (
         cd "$VT"
-        for f in server/admin/Cargo.toml server/tray/Cargo.toml server/installer/Cargo.toml apps/windows/setup/Cargo.toml server/micro/Cargo.toml; do
-            sed -i '' -E "1,10s/^version = \".*\"/version = \"$VERSION\"/" "$f"
+        for f in server/admin/Cargo.toml server/tray/Cargo.toml server/installer/Cargo.toml apps/windows/setup/Cargo.toml server/micro/Cargo.toml server/relay/Cargo.toml; do
+            sed -i '' -E "1,15s/^version = \".*\"/version = \"$VERSION\"/" "$f"
             (cd "$(dirname "$f")" && cargo update --workspace --offline --quiet)
         done
         # Clients en Rust (cœur et app Windows) : version de l'espace de travail.
@@ -718,7 +721,13 @@ cache_noter() {
 }
 
 etat() { echo "$2 ${3:-$(date +%s)} $(date +%s)" > "$RUN/etat/$1.tmp" && mv "$RUN/etat/$1.tmp" "$RUN/etat/$1"; }
-etat_de() { cut -d' ' -f1 "$RUN/etat/$1" 2>/dev/null || echo attente; }
+etat_de() { local e=""; { read -r e _ < "$RUN/etat/$1"; } 2>/dev/null || true; echo "${e:-attente}"; }
+# Attendre sans lancer de programme : une boucle de « sleep » en lance des
+# milliers pendant une publication, et macOS peut s'y bloquer. Un
+# tube où personne n'écrit, lu avec un délai (secondes entières : bash 3.2).
+TUBE="$(mktemp -d)"; TEMPS+=("$TUBE")
+mkfifo "$TUBE/attente"; exec 8<> "$TUBE/attente"
+attends() { read -r -t "$1" _ <&8 || true; }
 arret() { [ -f "$RUN/arret" ]; }
 
 # etape <id> : attend ses dépendances, reprend le cache s'il est valable,
@@ -733,7 +742,7 @@ etape() {
         while :; do
             st="$(etat_de "$d")"
             case "$st" in faite | reprise) break ;; echec | annulee) etat "$id" annulee; return 0 ;; esac
-            sleep 2
+            attends 3
         done
     done
     arret && { etat "$id" annulee; return 0; }
@@ -818,6 +827,9 @@ construire_app_mac() {
     fi
     otool -L apps/macos/Vendor/Frameworks/libkynput.0.1.0.dylib | grep -qi sdl && { echo "libkynput lie encore SDL" >&2; exit 1; }
     apps/apple/scripts/build-apple.sh
+    # Le programme est relié à chaque fois : dans l'app d'avant, sa table de débogage est déjà partie
+    # (neutre-app.sh), et Xcode ne relie pas un programme inchangé.
+    rm -rf "$APP_REL"
     (cd apps/macos && xcodegen generate --quiet && xcodebuild -project KyberNow.xcodeproj -scheme KyberNow -configuration Release \
         -derivedDataPath build build)
     apps/macos/scripts/sign-release.sh "$APP_REL"
@@ -916,7 +928,7 @@ SYM_attente="·" SYM_encours="▶" SYM_faite="✓" SYM_reprise="=" SYM_echec="�
 NOM_attente="en attente" NOM_encours="en cours" NOM_faite="refaite" NOM_reprise="reprise" NOM_echec="ÉCHEC" NOM_annulee="annulée"
 ligne_etape() {
     local id=$1 st d0 d1 s now
-    now=$(date +%s)
+    now=$((DEBUT_PUBLICATION + SECONDS))
     read -r st d0 d1 < "$RUN/etat/$id" 2>/dev/null || { st=attente d0=$now d1=$now; }
     case "$st" in encours) s=$((now - d0)) ;; faite | echec) s=$((d1 - d0)) ;; *) s="" ;; esac
     local sym="SYM_$st" nom="NOM_$st"
@@ -930,7 +942,7 @@ LIGNES=0
 DERNIER_POINT=$(date +%s)
 afficher() {
     local id st evts="" now i=0
-    now=$(date +%s)
+    now=$((DEBUT_PUBLICATION + SECONDS))
     for id in "${ETAPES[@]}"; do
         i=$((i + 1))
         st="$(etat_de "$id")"
@@ -1004,7 +1016,7 @@ while :; do
         elif [ -z "${MORTES[$i]:-}" ]; then MORTES[$i]=1; voie_morte "$i"; fi
     done
     [ "$vivantes" -eq 0 ] && break
-    sleep 1
+    attends 3
 done
 wait "${PIDS[@]}" 2>/dev/null || true
 afficher

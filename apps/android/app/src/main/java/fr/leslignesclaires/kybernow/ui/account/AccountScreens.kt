@@ -141,7 +141,8 @@ fun rememberTvCode(relay: String, attempt: Int, onApproved: (StoredAccount) -> U
             var renew = false
             while (isActive && !renew) {
                 delay(code.interval * 1000)
-                val r = Accounts.tvPoll(code)
+                // « Retour » pendant la demande : le compte accordé à ce moment-là ne reste pas ouvert chez le relais.
+                val r = fr.leslignesclaires.kybernow.core.Late.finish({ Accounts.tvPoll(code) }) { ((it as? AccountReply.Ok)?.value as? TvPoll.Approved)?.let { a -> app.accounts.close(a.account) } }
                 step = CodeStep.Showing(code, Accounts.tvMinutesLeft(code))
                 when (r) {
                     is AccountReply.Ok -> when (val p = r.value) {

@@ -81,6 +81,8 @@ data class HostSettings(
     val reconnect: Boolean = true,
     /** « Connexion directe hors de chez vous » (docs/connexion-directe.md), sur cet appareil : éteinte au départ, elle montre l'adresse IP. */
     val direct: Boolean = false,
+    /** « Garder la dernière image » : le fond de l'ordinateur à l'accueil, sur cet appareil seulement. */
+    val keepPicture: Boolean = true,
     /** Transport de l'image : `auto` (celui du profil), `fast`, `reliable`. */
     val transport: String = "auto",
     /** Manette à l'écran (téléphone, tablette) : affichée ou non, retenu à chaque bascule de la barre. */
@@ -157,7 +159,7 @@ data class HostSettings(
         .put("codec", codec).put("mbps", mbps).put("audio", audio).put("xbox360", xbox360).put("padView", padView).put("combo", combo)
         .put("backOpensMenu", backOpensMenu).put("guide", guide).put("matchDisplay", matchDisplay)
         .put("gameMode", gameMode).put("mouse", mouse).put("directTouch", directTouch).put("autoKeyboard", autoKeyboard)
-        .put("clipboard", clipboard).put("camera1080", camera1080).put("cameraSeen", cameraSeen).put("ctrlCommand", ctrlCommand ?: JSONObject.NULL).put("reconnect", reconnect).put("direct", direct).put("transport", transport)
+        .put("clipboard", clipboard).put("camera1080", camera1080).put("cameraSeen", cameraSeen).put("ctrlCommand", ctrlCommand ?: JSONObject.NULL).put("reconnect", reconnect).put("direct", direct).put("keepPicture", keepPicture).put("transport", transport)
         .put("onScreenPad", onScreenPad).put("padLayout", padLayout).put("padSize", padSize)
         .put("padOpacity", padOpacity).put("padHaptics", padHaptics).put("hdr", hdr)
         .put("adaptive", adaptive).put("autoResult", autoResult ?: JSONObject.NULL)
@@ -182,6 +184,7 @@ data class HostSettings(
                 padView = PadView.parse(o.optString("padView")) ?: PadView.fromFormer(o.optBoolean("xbox360", true)),
                 combo = o.optBoolean("combo", d.combo),
                 backOpensMenu = o.optBoolean("backOpensMenu", d.backOpensMenu),
+                keepPicture = o.optBoolean("keepPicture", d.keepPicture),
                 guide = o.optString("guide", d.guide),
                 matchDisplay = o.optBoolean("matchDisplay", d.matchDisplay),
                 gameMode = o.optBoolean("gameMode", d.gameMode),
@@ -509,6 +512,8 @@ class HostStore(private val context: Context) {
         val before = get(id)
         save(_hosts.value.map { if (it.id == id) f(it) else it })
         val after = get(id)
+        // Coupé : l'image déjà gardée s'efface.
+        if (after?.settings?.keepPicture == false) imageFile(id).delete()
         if (before != null && after != null && before.settings != after.settings) onSettingsChanged?.invoke(before, after)
     }
 
@@ -522,6 +527,7 @@ class HostStore(private val context: Context) {
         forgetPassword(id)
         imageFile(id).delete()
         forgetStationMemory(id)
+        context.getSharedPreferences("session", Context.MODE_PRIVATE).edit().remove(MENU_SHOWN + id).apply()
         if (selectedId == id) selectedId = _hosts.value.firstOrNull()?.id
     }
 
@@ -623,7 +629,9 @@ class HostStore(private val context: Context) {
         String(c.doFinal(data, 12, data.size - 12))
     }.getOrNull()
 
-    private companion object {
-        const val ALIAS = "kybernow-hosts"
+    companion object {
+        private const val ALIAS = "kybernow-hosts"
+        /** Combien de sessions d'un ordinateur ont dit où est le menu (préférences « session »). */
+        const val MENU_SHOWN = "menuShown."
     }
 }

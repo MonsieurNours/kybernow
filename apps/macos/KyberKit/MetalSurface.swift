@@ -22,6 +22,10 @@ final class MetalSurface: NSView {
     private var renderer: VideoRenderer?
     /// Le pointeur de l'ordinateur tracé dans l'image ; il suit d'un rendu à l'autre.
     var pointer: OverlayPiece? { didSet { if pointer != nil || oldValue != nil { renderer?.setPointer(pointer) } } }
+    /// Les surfaces de la session tracées dans l'image de cette vue ; elles aussi suivent.
+    var overlays: [OverlayPiece] = [] { didSet { if !overlays.isEmpty || !oldValue.isEmpty { renderer?.setOverlays(overlays) } } }
+    /// Une image de la vidéo est là, ou va venir : elle peut porter des surfaces.
+    var carries: Bool { renderer != nil }
     private var screenObservers: [NSObjectProtocol] = []
     /// L'écran de la fenêtre est HDR (dernière valeur dite au rendu).
     private(set) var screenHDR = false
@@ -45,12 +49,14 @@ final class MetalSurface: NSView {
     func show(_ renderer: VideoRenderer?) {
         // L'ancien rendu (flux précédent, encore en vie quelques instants) retrouve une couche à lui.
         self.renderer?.attach(to: nil)
+        if self.renderer !== renderer { self.renderer?.setOverlays([]) }
         self.renderer = renderer
         isHidden = renderer == nil
         guard let renderer else { return }
         renderer.attach(to: metal)
         renderer.hdrDisplay = screenHDR
         renderer.setPointer(pointer)
+        renderer.setOverlays(overlays)
         // Redit à chaque départ.
         syncSaid = ""
         updateFollowed()
@@ -148,7 +154,6 @@ final class MetalSurface: NSView {
     private(set) var pixelsPerPoint: CGFloat = 1
 
     private func updateDrawableSize() {
-        guard let renderer else { return }
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         // Mode « plus d'espace » : macOS dessine plus grand que la dalle puis
         // réduit. L'image est dessinée aux pixels de la dalle (un 4K réglé en
@@ -157,7 +162,9 @@ final class MetalSurface: NSView {
         // de tampon 6K en FP16 à réduire par le compositeur (avec la barre ou
         // les statistiques par-dessus, en HDR à 160 Hz, l'écran a gelé).
         let pixels = scale * panelRatio
+        // Dit même sans vidéo : les textes de la connexion se peignent à cette définition.
         pixelsPerPoint = pixels
+        guard let renderer else { return }
         metal.contentsScale = pixels
         renderer.markerScale = pixels
         renderer.setDrawableSize(CGSize(width: (bounds.width * pixels).rounded(), height: (bounds.height * pixels).rounded()))

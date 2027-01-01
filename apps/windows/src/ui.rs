@@ -480,6 +480,8 @@ pub struct UiState {
     /// Les ordinateurs dont la Station vérifie ses mises à jour en ce moment
     /// (`stations::check`).
     checking: Mutex<std::collections::HashSet<String>>,
+    /// Hors de chez soi : les dernières lectures des Stations par le relais.
+    far_looks: Mutex<kybernow_core::station_offer::FarLooks>,
     /// L'avis après une mise à jour de l'app, en attente de l'interface.
     station_notice: Mutex<Option<stations::StationNotice>>,
 }
@@ -1574,9 +1576,14 @@ fn follow_loop(app: AppHandle) {
         for id in following {
             let Some(c) = state.with_store(|s| s.get(&id).cloned()) else { continue };
             let (online, away, info) = state.live.locked().get(&id).map(|l| (l.online, l.away, l.info.clone())).unwrap_or_default();
-            // Hors de chez soi, le relevé ne donne que la présence : la version et l'état se lisent par le relais.
-            let info = if away { read_info(&app, &id) } else { info };
-            let seen = info.as_ref().and_then(|i| i.station.as_ref()).map(|s| follow::Seen {
+            // Hors de chez soi, le relevé ne donne que la présence : la version et l'état se lisent par le relais, moins
+            // souvent. Éteint : rien à lire.
+            let read = match info {
+                _ if away && online == Some(false) => Ok(None),
+                _ if away => stations::follow_away(&app, &c),
+                info => Ok(info.and_then(|i| i.station)),
+            };
+            let seen = read.as_ref().ok().and_then(Option::as_ref).map(|s| follow::Seen {
                 version: &s.version,
                 restarting: s.restarting,
                 installing: s.update.installing,
@@ -1585,7 +1592,7 @@ fn follow_loop(app: AppHandle) {
                 let mut f = state.following.locked();
                 let Some((p, since)) = f.get_mut(&id) else { continue };
                 let since = *since;
-                let outcome = follow::station(p, online, seen, since.elapsed());
+                let outcome = if read.is_err() { Some(follow::Outcome::Refused(p.kind)) } else { follow::station(p, online, seen, since.elapsed()) };
                 outcome.map(|o| (o, f.remove(&id).map(|(p, _)| p.from_menu).unwrap_or(false)))
             };
             let Some((outcome, from_menu)) = outcome else { continue };
@@ -1607,6 +1614,8 @@ fn follow_loop(app: AppHandle) {
                 follow::Outcome::Updated(v) => t("station.updated", &[("version", v)]),
                 follow::Outcome::UpdateFailed => t("station.update_failed", &[]),
                 follow::Outcome::SlowBack => t("station.slow_back", &[]),
+                follow::Outcome::Refused(Kind::Restart) => t("station.restart_refused", &[]),
+                follow::Outcome::Refused(Kind::Update) => t("station.follow_refused", &[]),
                 follow::Outcome::Silent => continue,
             };
             if from_menu && !shell::app_in_front() {
@@ -1898,6 +1907,10 @@ fn parse_link(link: String) -> Result<Candidate, String> {
 /// Vérifie le compte auprès de la console (et son certificat), puis retient
 /// l'ordinateur et son mot de passe.
 fn add(app: &AppHandle, candidate: &Candidate, user: &str, password: &str, by_code: bool) -> Result<String, String> {
+    // Par mot de passe, il ne part que vers l'ordinateur comparé.
+    if !by_code && candidate.fingerprint.as_deref().is_none_or(|f| f.trim().is_empty()) {
+        return Err(t("errors.no_certificate", &[]));
+    }
     let console = Console::new(&candidate.host, candidate.port, user, password, candidate.fingerprint.clone());
     let info = console.info().map_err(|e| e.to_string())?;
     let fingerprint = candidate.fingerprint.clone().or_else(|| console.fingerprint_seen());
@@ -2101,13 +2114,25 @@ fn station_call(app: &AppHandle, id: &str, kind: Kind, force: bool, from_menu: b
             None
         }
         Kind::Update => {
-            let v = console.station_update(Some(&device), force).map_err(Refusal::Station)?;
-            log::info!("mise à jour de la Station de {} vers {v} lancée", console.host());
-            Some(v)
+            match console.station_update(Some(&device), force) {
+                Ok(v) => {
+                    log::info!("mise à jour de la Station de {} vers {v} lancée", console.host());
+                    Some(v)
+                }
+                // Coupée en chemin : la Station a pu s'y mettre. On suit la version qu'elle annonçait.
+                Err(e) if e.may_have_started() => {
+                    log::warn!("mise à jour de la Station de {} : réponse coupée, suivie quand même ({e})", console.host());
+                    None
+                }
+                Err(e) => return Err(Refusal::Station(e)),
+            }
         }
     };
     let state = app.state::<UiState>();
-    let known = state.live.locked().get(id).and_then(|l| l.info.as_ref()?.station.as_ref()?.update.version.clone());
+    let known = state.live.locked().get(id).and_then(|l| {
+        let far = l.far.as_ref().filter(|_| l.away).and_then(|f| f.station.as_ref());
+        far.or(l.info.as_ref()?.station.as_ref())?.update.version.clone()
+    });
     let expected = version.clone().filter(|v| !v.is_empty()).or(known).filter(|_| kind == Kind::Update);
     let pending = follow::Pending { kind, version: expected, down: false, from_menu };
     state.following.locked().insert(id.to_string(), (pending, Instant::now()));
@@ -5210,6 +5235,7 @@ pub fn run(args: Vec<String>) {
             lend::lend_cancel_code,
             lend::lend_answer,
             lend::lend_take_back,
+            invite::invite_look,
             invite::invite_redeem,
             account::account_list,
             account::account_sign_in,

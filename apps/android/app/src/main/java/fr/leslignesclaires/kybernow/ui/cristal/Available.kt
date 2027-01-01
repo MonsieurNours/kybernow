@@ -26,8 +26,6 @@ object Available {
     val muteHere get() = everything
     /** En session : passer à un autre ordinateur, le réveiller. */
     val otherComputers get() = everything
-    /** Garder ou non la dernière image d'un ordinateur. */
-    val keepPicture get() = everything
     /** Texte net (4:4:4) au choix, à part du profil. */
     val sharpText get() = everything
     /** En session : tous les réglages de l'ordinateur. */

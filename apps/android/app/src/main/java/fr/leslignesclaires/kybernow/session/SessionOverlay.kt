@@ -190,6 +190,9 @@ class SessionUi(
     /** À la télé : l'avis à boutons affiché, que la flèche du haut atteint depuis la barre. */
     val notice = androidx.compose.ui.focus.FocusRequester()
     var noticeAsks by mutableStateOf(false)
+    /** L'emprunt coupé : jusqu'à quand on peut y revenir (`elapsedRealtime`), et s'il a fini entre-temps. */
+    var comeBackUntil by mutableStateOf(0L)
+    var comeBackOver by mutableStateOf(false)
     /** Vitrine seulement : le panneau montre sa fin. */
     var bottom = false
     /** Vitrine seulement, tant qu'on ne change pas d'ordinateur en session : les autres, et s'ils sont en ligne. */

@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.model.UiSound
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -300,6 +301,7 @@ class MainActivity : AppCompatActivity() {
                             switchAccount = { a -> switchAccount(a.key, Route.Home) },
                             manageAccount = { a -> if (app.form == FormFactor.TV) route = Route.ManageAccount(a.key) else openBrowser(a.console) },
                             signOut = { a -> app.accounts.signOut(a.key) },
+                            cancelSignIn = app.accounts::cancelSignIn,
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
                             watch = { h -> val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } },
                             // Partie ailleurs dans l'app, la personne n'y est pas ramenée : un avis le lui dit.
@@ -441,6 +443,7 @@ class MainActivity : AppCompatActivity() {
                 next = { route = r.copy(page = (r.page + 1).coerceAtMost(2)) },
                 skip = { finishWelcome(Route.Home) },
                 signIn = { signIn(app.accounts.signInRelay(), r) },
+                cancelSignIn = app.accounts::cancelSignIn,
                 createAccount = { createAccount(r) },
                 addAnnounced = { a -> finishWelcome(Route.Add(Target(a.address, a.port, a.name, a.fingerprint), ask = true)) },
                 join = { finishWelcome(Route.Join()) },
@@ -638,14 +641,16 @@ class MainActivity : AppCompatActivity() {
     private fun connect(h: Host, title: String? = null) {
         val here = here()
         val name = title?.let { t -> model.titles.shelves.value[h.id]?.titles?.firstOrNull { it.id == t }?.name }
+        // L'app partie en arrière-plan pendant la vérification par le relais : Android n'ouvrirait pas la session.
+        fun ready() = here() && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
         fun intent(id: String) = Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, id).apply { if (name != null) putExtra(SessionActivity.EXTRA_TITLE, title).putExtra(SessionActivity.EXTRA_TITLE_NAME, name) }
         model.connect(h.id) { open ->
-            if (!here()) return@connect
+            if (!ready()) return@connect
             // Un ordinateur du compte : ses réglages synchronisés d'abord (un instant au plus, jamais un refus).
             if (open.account == null) openSession(intent(open.id))
             else lifecycleScope.launch {
                 KyberNowApp.instance.accounts.syncBeforeSession(open)
-                if (here()) openSession(intent(open.id))
+                if (ready()) openSession(intent(open.id))
             }
         }
     }
@@ -693,13 +698,13 @@ class MainActivity : AppCompatActivity() {
             var address = c.address
             var remote: PsRemote? = null
             var woken = false
-            when (ps.status(c)) {
-                PsStatus.STANDBY -> if (ps.wake(c)) woken = true else return@launch
+            when (ps.look(c)) {
+                PsStatus.STANDBY -> if (ps.wake(c)) woken = true else return@launch silent(c)
                 PsStatus.AWAY -> {
-                    remote = ps.reach(c) ?: return@launch
+                    remote = ps.reach(c) ?: return@launch KyberNowApp.instance.sounds.play(UiSound.SNAG)
                     address = remote.address
                 }
-                PsStatus.OFFLINE -> return@launch
+                PsStatus.OFFLINE -> return@launch silent(c)
                 else -> ps.live(c.hostId)?.let { address = it.address }
             }
             if (!here() || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
@@ -712,6 +717,9 @@ class MainActivity : AppCompatActivity() {
             openSession(i)
         }
     }
+
+    /** La console n'a pas répondu : l'accueil le dit, et cela s'entend. */
+    private fun silent(c: PsConsole) { KyberNowApp.instance.ps.notAnswering(c); KyberNowApp.instance.sounds.play(UiSound.SNAG) }
 
     // L'écran de test des manettes lit tout ce qu'elles envoient.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

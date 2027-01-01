@@ -43,7 +43,7 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | « La connexion a échoué », raison du cœur, Revenir à l'accueil | Une page par cause : ne répond pas, en veille (Réveiller), image absente, accès retiré, Station réinstallée ; sinon la phrase du cœur. Réessayer, Envoyer le journal | fait |
 | Fin d'un emprunt, « Vous pouvez revenir pendant 15 min. » | La même page, avec Revenir | fait |
 | Fin d'un partage | La phrase de l'hôte, Rejoindre avec un code | fait |
-| Session terminée par soi | Au bureau, « Se reconnecter » ou l'accueil ; à la manette, l'accueil | fait |
+| Session terminée par soi | Droit à l'accueil, partout | fait |
 | Partie PlayStation : réveil, connexion, fin | | ancien, étape 4 |
 
 ## Prêt et consoles
@@ -144,7 +144,9 @@ Pas dans l'app Linux : l'essai de 15 s d'un HDR réglé à l'œil (l'écran donn
 
 KyberNow Link OS garde ses « Réglages du boîtier » ; la liste des raccourcis s'y lit dans « Manettes », et le journal s'envoie par-dessus.
 
-**Un invité voit la rangée des titres, sans pouvoir les ouvrir** (Linux et LG, [titres.md](../titres.md)) : une phrase le dit ; ni bouton, ni étoile, ni « Tout voir », ni la recherche, ni le menu de l'icône ne les proposent.
+**Un invité voit la rangée des titres, sans pouvoir les ouvrir** (Linux et LG, [titres.md](../titres.md)) : une phrase le dit ; ni bouton, ni étoile, ni la recherche, ni le menu de l'icône ne les proposent. « Tout voir » lui montre la liste, rien ne s'y ouvre.
+
+**Un ordinateur prêté garde sa rangée**, ternie, avec sa raison et sans « Tout voir » ; pendant la reprise aussi. L'accueil dit alors « Reprise dans 1:58 », puis « L'ordinateur est à vous » pendant une minute, à la place du nom : les titres s'ouvrent aussitôt. Sans titre à montrer, la page du prêt reste celle des maquettes. Un titre qui attendait un réveil relit le prêt juste avant de s'ouvrir ; prêté entre-temps, rien ne le reprend.
 
 ## Pendant une session (Linux)
 

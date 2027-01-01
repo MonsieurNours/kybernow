@@ -8,7 +8,7 @@
   import { tx } from '$cristal/texts'
   import { step } from '../../../../cristal/lib/keys'
   import TitleArt from './TitleArt.svelte'
-  import type { Title, TitlesView } from './titles.svelte'
+  import { order, steady, type Title, type TitlesView } from './titles.svelte'
 
   let {
     computer,
@@ -16,6 +16,7 @@
     view,
     picture,
     off,
+    lent = false,
     planned,
     all = $bindable(null),
     onopen,
@@ -30,6 +31,8 @@
     picture: string | null
     /** L'ordinateur est éteint : un titre choisi l'attend. */
     off: boolean
+    /** Prêté à quelqu'un : la rangée reste, sans rien ouvrir. */
+    lent?: boolean
     /** Le titre choisi pendant qu'il était éteint. */
     planned: Title | null
     /** Le bouton « Tout voir », d'où naît sa fenêtre. */
@@ -40,6 +43,8 @@
     onapps?: () => void
   } = $props()
 
+  const opens = $derived(view.can_launch && !lent)
+  const held = steady(() => `${lent}\n${order(view.titles)}`)
   const h = (k: string, v = {}) => tx('link', `titles.${k}`, v)
   const resume = $derived(view.titles.find((t) => t.id === view.resume) ?? null)
   const others = $derived(view.titles.filter((t) => t !== resume).slice(0, resume ? 6 : 8))
@@ -54,10 +59,10 @@
     e.preventDefault()
     items[i].focus()
   }
-  const open = (t: Title) => (e: MouseEvent) => view.can_launch && onopen(t, (e.currentTarget as Element).querySelector('.art'))
+  const open = (t: Title) => (e: MouseEvent) => opens && !held() && onopen(t, (e.currentTarget as Element).querySelector('.art'))
   const star = (t: Title) => (e: MouseEvent) => {
     e.preventDefault()
-    if (view.can_launch) onfavourite(t)
+    if (opens && !held()) onfavourite(t)
   }
 </script>
 
@@ -78,26 +83,26 @@
     <div class="row reading" aria-hidden="true">{#each { length: 7 } as _, i (i)}<i></i>{/each}</div>
   </section>
 {:else if view.shelf === 'ready'}
-  <section class="titles" class:off aria-label={view.heading}>
+  <section class="titles" class:off={off || lent} aria-label={view.heading}>
     <div class="head">
       <h2>{view.heading}</h2>
-      <p class="kn-second" role="status">{off && view.can_launch ? h(planned ? 'prevu' : 'eteint', { t: planned?.name ?? '', n: name }) : ''}</p>
-      <Button kind="bare" size="small" end="suite" bind:el={all} aria-haspopup="dialog" onclick={onall}>{h('tout')}</Button>
+      <p class="kn-second" role="status">{!view.can_launch ? h('inviteT', { personne: name }) : lent ? h('prete') : off ? h(planned ? 'prevu' : 'eteint', { t: planned?.name ?? '', n: name }) : ''}</p>
+      {#if !lent}<Button kind="bare" size="small" end="suite" bind:el={all} aria-haspopup="dialog" onclick={onall}>{h('tout')}</Button>{/if}
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div class="row" class:plain={!resume} role="list" bind:this={row} onkeydown={key}>
       {#if resume}
         <div role="listitem" class="item resume">
-          <button type="button" aria-disabled={!view.can_launch} onclick={open(resume)} oncontextmenu={star(resume)}>
+          <button type="button" aria-disabled={!opens} onclick={open(resume)} oncontextmenu={star(resume)}>
             {#if picture}<img src={picture} alt="" draggable="false" />{/if}
             <span class="small"><TitleArt {computer} title={resume} /></span>
-            <span class="words"><small>{h('reprendre')}</small><b>{resume.name}</b><small>{resume.when}</small></span>
+            <span class="words">{#if opens}<small>{h('reprendre')}</small>{/if}<b>{resume.name}</b><small>{resume.when}</small></span>
           </button>
         </div>
       {/if}
       {#each others as t (t.id)}
         <div role="listitem" class="item" class:game={t.game}>
-          <button type="button" class:app={!t.game} title={t.name} aria-disabled={!view.can_launch} onclick={open(t)} oncontextmenu={star(t)}>
+          <button type="button" class:app={!t.game} title={t.name} aria-disabled={!opens} onclick={open(t)} oncontextmenu={star(t)}>
             <TitleArt {computer} title={t} />
             <span class="label"><b>{t.name}</b></span>
           </button>

@@ -36,7 +36,7 @@
         clearTimeout(timer)
         timer = setTimeout(() => (done = null), 6000)
       } else if (o.outcome === 'update_failed') failure = u('stillWorksWithThePrevious', { n: computer.name })
-      else if (o.outcome === 'slow_back') failure = t('station.slow_back')
+      else if (o.outcome === 'slow_back' || o.outcome === 'follow_refused') failure = t(`station.${o.outcome}`)
     })
     return () => {
       clearTimeout(timer)

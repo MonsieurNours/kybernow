@@ -69,6 +69,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
             if (b != null && until != null) t.link("home.states.lent", "personne" to b.name, "heure" to Lend.hour(until, t.french)) else stringResource(R.string.lend_lent_to, b?.name.orEmpty())
         }
         updating -> t.link("start.update.updatingTheStation")
+        h.id in state.yours && !off -> t.settings("lend.theComputerIsYoursAgain")
         waking -> t.link("titles.wake.etat")
         silent != null -> t.link("titles.wake.rien")
         st.online == null -> t.link("home.states.searching")
@@ -90,7 +91,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         refusal != null -> relayRefusalText(refusal, h.name)
         !state.lendErrors[h.id].isNullOrBlank() -> state.lendErrors.getValue(h.id)
         planned != null && !waking -> planned
-        lent?.notice != null && lent.takingBack -> stringResource(R.string.lend_taking_back, Lend.countdown(Lend.left(lent.notice.at, seconds())))
+        lent?.notice != null && lent.takingBack -> stringResource(R.string.lend_taking_back, Lend.countdown(Lend.noticeLeft(lent.notice.at, seconds())))
         why.isNotEmpty() -> why
         lent != null || off || st.online == null -> ""
         st.away -> t.link("phone.home.away") + ".\n" + t.link("phone.home.awayHelp")
@@ -180,7 +181,7 @@ private fun console(c: PsConsole, state: HomeState, a: HomeActions, t: Texts): S
     return StageItem(
         c.id, c.name, c.model, KnTokens.Tint.Rubis, st != PsStatus.OFFLINE && st != PsStatus.STANDBY,
         dot = when { error != null -> Dot.Warning; st == PsStatus.ON || st == PsStatus.AWAY -> Dot.On; st == PsStatus.OFFLINE -> Dot.Off; else -> Dot.Waiting },
-        state = psStatusLabel(st), note = error ?: ps.running[c.id].orEmpty(), profile = null, console = true, friend = true,
+        state = psStatusLabel(st), note = error ?: ps.running[c.id].orEmpty(), picture = state.images[c.id]?.asAndroidBitmap(), profile = null, console = true, friend = true,
         primary = when {
             !paired -> StageAct(stringResource(R.string.ps_pair)) { a.ps.pairConsole(c) }
             c.id in ps.waking -> StageAct(stringResource(R.string.ps_waking), enabled = false) {}
