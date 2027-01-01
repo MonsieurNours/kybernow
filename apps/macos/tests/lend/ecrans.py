@@ -22,6 +22,7 @@ need(re.search(r"LendAskActions\(request: a\.request, keys: true\) \{ yes in gat
 need("BorrowedStore.probe" in dialogs and "LendCompare(name: i.host, fingerprint: i.fingerprint)" in dialogs, "un compte d'ami par adresse part sans comparer l'empreinte")
 need("app.borrowed.proof(of: c.invite)" in dialogs and "guard proof == .sure" in dialogs, "« Emprunter » envoie le mot de passe sans comparer l'empreinte")
 need("computer.invite.fingerprint != nil" in app, "« Emprunter » part sans empreinte comparée")
+need("c.invite.fingerprint != nil && app.borrowed.password" in read("Cristal/HomeHero.swift"), "jamais comparé, avec son mot de passe : « Emprunter » n'est pas proposé")
 need('id: "retry"' in pret, "hors ligne, pas de « Réessayer »")
 for h in ("onIdle = ", "onIdleEnd = "): need("engine." + h in session, f"{h}n'est pas branché : l'avis d'inactivité")
 need(session.index("engine.onIdle = ") < session.index("engine.start(") , "onIdle posé après le départ : la Station ne saurait pas")

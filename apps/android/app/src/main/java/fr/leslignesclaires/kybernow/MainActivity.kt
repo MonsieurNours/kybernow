@@ -276,7 +276,7 @@ class MainActivity : AppCompatActivity() {
                             dropTitle = { h -> model.dropTitle(h.id) },
                             favourite = { h, title -> model.favouriteTitle(h.id, title) },
                             chooseTitles = { h -> route = Route.HostSettings(h.id) },
-                            borrowTitle = { b, title -> model.borrow(b.id, null, title, ::borrowed) },
+                            borrowTitle = { b, title -> if (b.proven) model.borrow(b.id, null, title, Late.onlyHere(::place, ::borrowed, ::lentLater)) else route = Route.Add(invite = b.toCompare()) },
                             friendShown = { b -> model.showLentTitles(b.id) },
                             add = { route = Route.Add() },
                             scan = { route = Route.Add(scan = true) },
@@ -302,7 +302,8 @@ class MainActivity : AppCompatActivity() {
                             signOut = { a -> app.accounts.signOut(a.key) },
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
                             watch = { h -> val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } },
-                            borrow = { b, password -> model.borrow(b.id, password, open = ::borrowed) },
+                            // Partie ailleurs dans l'app, la personne n'y est pas ramenée : un avis le lui dit.
+                            borrow = { b, password -> if (b.proven) model.borrow(b.id, password, open = Late.onlyHere(::place, ::borrowed, ::lentLater)) else route = Route.Add(invite = b.toCompare()) },
                             cancelBorrow = { b -> model.cancelBorrow(b.id) },
                             removeBorrowed = { b -> model.removeBorrowed(b.id) },
                             takeBack = { h, now -> model.takeBack(h.id, now) },
@@ -379,9 +380,9 @@ class MainActivity : AppCompatActivity() {
                             }
                             Route.Gamepads -> {
                                 DisposableEffect(Unit) {
-                                    PadMonitor.active = true
+                                    PadMonitor.start()
                                     app.gamepads.start()
-                                    onDispose { PadMonitor.active = false; app.gamepads.stop() }
+                                    onDispose { PadMonitor.stop(); app.gamepads.stop() }
                                 }
                                 GamepadsScreen(onBack = { route = Route.AppSettings })
                             }
@@ -543,11 +544,14 @@ class MainActivity : AppCompatActivity() {
     private fun borrowed(loan: Loan, ask: BorrowAsk) {
         // L'app est partie en arrière-plan pendant la préparation : Android n'ouvrirait pas la session. Le prêt reste 15 min
         // à la Station (rien n'est rendu) : l'ami y revient avec « Emprunter » ou le même code.
-        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return lentLater(loan, ask)
         KyberNowApp.instance.handOverLoan(loan, ask)
         openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_BORROW, true))
         route = Route.Home
     }
+
+    /** L'ami a dit oui pendant que la personne était ailleurs : rien ne s'ouvre, mais elle le sait, son ordinateur l'attend 15 minutes. */
+    private fun lentLater(loan: Loan, ask: BorrowAsk) = Toast.makeText(this, getString(R.string.lend_accepted_late, loan.host), Toast.LENGTH_LONG).show()
 
     /**
      * Une invitation a ajouté l'ordinateur (docs/invitations.md) : il est sur l'accueil, sélectionné, avec un avis bref
@@ -627,7 +631,8 @@ class MainActivity : AppCompatActivity() {
      * réseau d'abord, le relais sinon.
      */
     /** Une réponse tardive n'ouvre une session que si la page et l'ordinateur sont encore ceux de la demande. */
-    private fun here() = Late.here { route to KyberNowApp.instance.hosts.selectedId }
+    private fun here() = Late.here(::place)
+    private fun place() = route to KyberNowApp.instance.hosts.selectedId
 
     /** [title] : un jeu ou une app de l'accueil, ouvert avec la session. */
     private fun connect(h: Host, title: String? = null) {
@@ -711,6 +716,7 @@ class MainActivity : AppCompatActivity() {
     // L'écran de test des manettes lit tout ce qu'elles envoient.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         PadMonitor.key(event)
+        if (PadMonitor.swallows(event)) return true
         if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT && !fr.leslignesclaires.kybernow.model.realKeyboard(event.device)) KyberNowApp.instance.sounds.remote()
         // Pendant l'essai d'une manette, ses touches ne pilotent plus l'app (Retour, lui, reste sur l'écran ou la télécommande).
         if (PadMonitor.trying && Gamepads.isGamepadEvent(event)) return true

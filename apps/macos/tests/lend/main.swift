@@ -27,6 +27,8 @@ import Foundation
         check("une autre que celle du lien arrête tout", await store.proof(of: store.computer(given.id)!.invite) == .changed)
         s.print = "AA"
         store.compared(given, "AA")
+        let routed = LendInvite(json: #"{"host":"10.0.0.9","port":9443,"login":"sam","route":{"server":"s","station":"a","admin_fp":"AA"}}"#)!.with(fingerprint: "BB")
+        check("comparée, elle vaut aussi par le relais", routed.json.contains("\"admin_fp\":\"BB\"") && routed.fingerprint == "BB")
         check("comparée, elle est la bonne", await store.proof(of: store.computer(given.id)!.invite) == .sure && store.computer(given.id)?.invite.fingerprint == "AA")
         store.remove(given)
         s.passwords = []
@@ -90,6 +92,22 @@ import Foundation
         check("un faux est refusé sans être gardé", why != nil && store.needsPassword.contains(c.id) && store.password(for: c) == "bon")
         let ok = await store.check("neuf", login: "sam", remember: true, for: c)
         check("le bon est gardé, « Emprunter » repart", ok == nil && !store.needsPassword.contains(c.id) && store.password(for: c) == "neuf")
+    }
+
+    // La durée proposée dans Admin, tant que personne n'a choisi.
+    do {
+        let console = ConsoleClient(), m = LendHostModel(console: console) { .available }
+        await m.load()
+        check("une Station qui ne propose rien : deux heures", m.duration == .twoHours)
+        console.view.proposed = 14400
+        await m.load()
+        check("la durée proposée par Admin", m.duration == .fourHours)
+        console.view.proposed = 0
+        await m.load()
+        check("sans fin, si Admin le propose", m.duration == .untilTakenBack)
+        m.duration = .oneHour
+        await m.load()
+        check("un choix fait ici ne bouge plus", m.duration == .oneHour)
     }
 
     // La réponse de l'hôte.

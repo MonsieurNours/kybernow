@@ -461,7 +461,7 @@ object Lend {
     fun parseInvite(url: String): LendInvite? = runCatching { Native.lendParseInvite(url)?.let { LendInvite.parse(JSONObject(it)) } }.getOrNull()
 
     /** La carte « Ordinateur de {hôte} » : l'état pour ce compte, ou un refus (`Reply.Failed`, 40 : identifiant ou mot de passe). */
-    suspend fun status(target: ShareTarget, route: String?, login: String, password: String): Reply<LendStatus> = withContext(Dispatchers.IO) {
+    suspend fun status(target: ShareTarget, route: String?, login: String, password: String): Reply<LendStatus> = if (target.fingerprint.isNullOrBlank()) Reply.Failed(1, "") else withContext(Dispatchers.IO) {
         readStatus(Native.lendStatus(target.json().toString(), route, login, password))
     }
 
@@ -475,6 +475,8 @@ object Lend {
 
     /** « Emprunter » (bloquant jusqu'à 30 s : le mode console) ; renoncer pendant l'appel retire la demande ou rend le prêt. */
     suspend fun borrow(ask: BorrowAsk): BorrowReply {
+        // Un mot de passe ne part que vers une empreinte comparée ou connue.
+        if (ask.target.fingerprint.isNullOrBlank() && !ask.request.isNull("password")) return BorrowReply.Refused(1, "other", "")
         // Jusqu'au bout même si l'appelant renonce : le prêt accordé entre-temps est rendu, la demande retirée (ci-dessous).
         val text = withContext(NonCancellable + Dispatchers.IO) { Native.lendBorrow(ask.target.json().toString(), ask.route, ask.request.toString()) }
         val reply = readBorrow(text)
