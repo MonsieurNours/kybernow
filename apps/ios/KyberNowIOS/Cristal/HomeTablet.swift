@@ -156,7 +156,7 @@ struct TabletColumn: View {
         VStack(alignment: up ? .center : .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 10 * u) {
                 KNDot(state: hero.dot, text: 16 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-                KNText(hero.state, .body(16, weight: 600), maxLines: 1)
+                KNText(hero.state, .body(16, weight: 600), maxLines: small ? nil : 1)
                 if let system = hero.system { KNText(system, .body(), color: kn.muted, maxLines: 1).padding(.leading, 4 * u) }
             }
             .accessibilityElement(children: .combine)

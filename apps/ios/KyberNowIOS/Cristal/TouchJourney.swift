@@ -580,10 +580,12 @@ struct TouchWelcome: View {
                     let news = found.newcomers(app.store)
                     if news.isEmpty { JourneyWait(t("add.searchingThisNetwork")).padding(.bottom, -8 * u) }
                     ForEach(news) { n in FoundRow(name: n.name, detail: t("welcomeScreen3.onThisNetwork"), low: phone) { gate.run { app.add(link: n.candidate) } } }
-                    let rows = lying ? AnyLayout(HStackLayout(spacing: 8 * u)) : AnyLayout(VStackLayout(spacing: 8 * u))
+                    // Couché et étroit, l'un sous l'autre : côte à côte, un mot par ligne.
+                    let beside = lying && layout.size.width > 700 * u
+                    let rows = beside ? AnyLayout(HStackLayout(spacing: 8 * u)) : AnyLayout(VStackLayout(spacing: 8 * u))
                     rows {
-                        OptionRow(icon: .code, paired: lying, title: t("welcomeScreen3.didAFriendGiveYou"), text: t("welcomeScreen3.enterItToOpenTheir"), low: phone) { gate.run { app.join() } }
-                        OptionRow(icon: .telecharger, paired: lying, title: t("welcomeScreen3.stationNotInstalledYet"), text: t("welcomeScreen3.wwwKybernowAppEnDownload"), low: phone, trailing: .biais) { gate.run { welcome.openStationDownload() } }
+                        OptionRow(icon: .code, paired: beside, title: t("welcomeScreen3.didAFriendGiveYou"), text: t("welcomeScreen3.enterItToOpenTheir"), low: phone) { gate.run { app.join() } }
+                        OptionRow(icon: .telecharger, paired: beside, title: t("welcomeScreen3.stationNotInstalledYet"), text: t("welcomeScreen3.wwwKybernowAppEnDownload"), low: phone, trailing: .biais) { gate.run { welcome.openStationDownload() } }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }

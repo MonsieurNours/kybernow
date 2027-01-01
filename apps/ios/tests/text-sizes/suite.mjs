@@ -10,8 +10,8 @@ const ECRANS = (process.env.ECRANS || [
   ...tel('pret.ami.tel', 'ailleurs compte coupure creneau demande fin hors invitation libre muet occupe off refus motdepasse rendu verrou'),
   ...tel('session.debout', 'ouvert etat.manette.xbox pan.commandes pan.image.perso pan.son pan.partage'),
 ].join(' ')).split(' ')
-// Un nom d'ordinateur peut finir par « … », et l'indice d'un champ vide.
-const NOMS = /^(Invité sur |Guest on )?(PC du bureau|Office PC|Desk PC|Study PC|Mac Studio|PC du salon|Living room PC|PC de montage|Editing PC|xxxx-xxxx-xxxx)$/
+// Un nom d'ordinateur ou d'app peut finir par « … », et l'indice d'un champ vide.
+const NOMS = /^(Invité sur |Guest on )?(PC du bureau|Office PC|Desk PC|Study PC|Mac Studio|PC du salon|Living room PC|PC de montage|Editing PC|xxxx-xxxx-xxxx|Sound studio|Spreadsheet|Studio son|Tableur)$/
 const ecris = s => { writeFileSync(`${T}/suite.tmp`, s); renameSync(`${T}/suite.tmp`, `${T}/suite.json`) }
 const attends = ms => new Promise(r => setTimeout(r, ms))
 let bad = 0, vus = 0, boutons = 0
