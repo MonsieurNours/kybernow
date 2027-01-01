@@ -303,13 +303,20 @@ struct TouchPages: View {
     let dark: Bool
     /// Ce qui est montré a changé sans la personne : une demi-seconde sans rien prendre.
     @State private var settling = false
+    /// Pareil pour les pages d'un parcours et de la bienvenue, et leurs listes.
+    @State private var gate = ListGate()
     @Environment(\.knCommands) private var commands
+
+    /// La page d'un parcours, ou de la bienvenue.
+    private var step: String { app.journey.page.map { "\($0)" } ?? (app.welcome.showing ? "welcome \(app.welcome.page.rawValue)" : "") }
 
     var body: some View {
         let board = HomeBoard(app: app, found: found, dark: dark)
         let scene = scene(board), picture = scene.picture != nil
         ZStack(alignment: .topLeading) {
             steps.knTheme(app.journeying ? .spectre : board.tint, overPicture: picture)
+                .environment(\.listGate, gate)
+                .onChange(of: step, initial: true) { _, s in gate.show([s]) }
             home(board)
                 .opacity(stage.homeShown && !app.journeying ? 1 : 0)
                 .allowsHitTesting(stage.homeShown && !settling && !app.journeying)
@@ -334,6 +341,8 @@ struct TouchPages: View {
             NoticeLayer(app: app, layout: layout).knTheme(board.tint)
         }
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }
+        // Une partie commencée depuis la bienvenue : elle est vue.
+        .onChange(of: app.inSession) { _, on in if on, app.welcome.showing { app.welcome.finish() } }
         // Le bandeau après un appairage sans compte, dès que la place est libre (Welcome.swift).
         .task(id: "\(app.welcome.pairedPending?.uuidString ?? "")|\(board.host?.id.uuidString ?? "")|\(board.hero?.banner != nil)") {
             if let h = board.host { app.welcome.revealPaired(h, stationBanner: app.store.stationBanner(h) != nil) }

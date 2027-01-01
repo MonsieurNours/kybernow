@@ -223,7 +223,7 @@ private fun controls(t: Texts, state: HostSettingsState, actions: HostSettingsAc
             "manette", t.settings("setting.manette.label"), t.settings("setting.manette.help", "n" to state.host.name),
             Control.Choice(
                 listOf("theDualsenseForGamesThat", "gamesShowTheDualsenseButtons", "forGamesThatOnlyKnow").mapIndexed { i, h -> Option(t.settings("value.manette.$i"), t.session("gamepadViewHelp.$h")) }, PadView.CHOICES.indexOf(PadView.shown(set.padView)),
-            ) { i -> if (PadView.CHOICES[i] != PadView.shown(set.padView)) actions.update { it.copy(padView = PadView.CHOICES[i]) } },
+            ) { i -> if (PadView.CHOICES[i] != set.padView) actions.update { it.copy(padView = PadView.CHOICES[i]) } },
         ))
         if (tv) add(Setting("menuretour", t.settings("tv.setting.menuretour.label"), t.settings("tv.setting.menuretour.help"), Control.Switch(set.backOpensMenu) { on -> actions.update { it.copy(backOpensMenu = on) } }))
         add(Setting("menucombo", t.settings("tv.setting.menucombo.label"), t.settings("tv.setting.menucombo.help"), Control.Switch(set.combo) { on -> actions.update { it.copy(combo = on) } }))

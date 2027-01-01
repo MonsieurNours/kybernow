@@ -912,7 +912,7 @@ Trois écrans, montrés au premier lancement, et **une fois** après la mise à 
 
 ### Sans compte, ensuite
 
-- **Bouton du compte** : en haut de l'accueil, à côté de « Réglages de l'app », « Connecter un compte » avec l'icône d'une personne (téléphone : icône seule, libellé pour l'accessibilité). Avec un compte (depuis le 02/12/2026, [relais-prive-et-sso.md](relais-prive-et-sso.md), 4) : il reste et montre le nom du compte (téléphone : icône seule, le nom pour l'accessibilité) ; son menu : « Changer de compte », « Gérer le compte », « Se déconnecter » ; avec plusieurs comptes, une rubrique par compte (son nom, puis les trois actions). **« Changer de compte »** se déconnecte du compte sans la confirmation de « Se déconnecter » (l'action dit déjà ce qu'elle fait), puis ouvre tout de suite la connexion sur le même relais, par `account::sign_in_switching` du cœur : le relais nomme la personne encore connectée dans le navigateur (« Vous êtes connecté en tant que {e-mail}. ») et propose d'abord « Utiliser un autre compte ». Pour un poste partagé : passer d'une personne à l'autre sans quitter l'app. Sur un téléviseur : le code, comme « Connecter un compte ».
+- **Bouton du compte** : en haut de l'accueil, à côté de « Réglages de l'app », « Connecter un compte » avec l'icône d'une personne (téléphone : icône seule, libellé pour l'accessibilité). Avec un compte (depuis le 02/12/2026, [relais-prive-et-sso.md](relais-prive-et-sso.md), 4) : il reste et montre le nom du compte (téléphone : icône seule, le nom pour l'accessibilité) ; son menu : « Gérer le compte », « Changer de compte », « Se déconnecter » ; avec plusieurs comptes, une rubrique par compte (son nom, puis les trois actions). **« Changer de compte »** se déconnecte du compte sans la confirmation de « Se déconnecter » (l'action dit déjà ce qu'elle fait), puis ouvre tout de suite la connexion sur le même relais, par `account::sign_in_switching` du cœur : le relais nomme la personne encore connectée dans le navigateur (« Vous êtes connecté en tant que {e-mail}. ») et propose d'abord « Utiliser un autre compte ». Pour un poste partagé : passer d'une personne à l'autre sans quitter l'app. Sur un téléviseur : le code, comme « Connecter un compte ».
 - **Carte du compte** dans la rangée « VOS AUTRES ORDINATEURS » (en dernier, avec la lueur de « SUR LE RÉSEAU ») : « COMPTE KYBERNOW », « Retrouvez vos ordinateurs partout » / “Find your computers everywhere”, « Sur tous vos appareils, même hors de chez vous. » / “On all your devices, even away from home.”, « Connecter un compte », « Créer un compte », croix « Fermer » / “Close”. Fermée, elle revient 30 jours plus tard ; revenue, sa croix dit « Ne plus afficher » / “Don't show again” et la ferme pour de bon (`welcome::card_visible`). Sans ordinateur, l'accueil vide de « Comptes KyberNow » reste tel quel.
 - **Moment utile, hors de chez vous** : « Se connecter » sur un ordinateur appairé qui n'est pas sur ce réseau (pas de route par le relais) : fenêtre « Hors de chez vous ? » / “Away from home?”, « {nom} n'est pas sur ce réseau. Pour le rejoindre d'où vous êtes, connectez un compte KyberNow : votre ordinateur vous suit partout, sans rien régler sur votre box. » / “{name} isn't on this network. To reach it from where you are, connect a KyberNow account: your computer follows you everywhere, with nothing to set up on your router.” ; « Pas maintenant » / “Not now”, « Créer un compte », « Connecter un compte ». Une fois par ordinateur et par jour au plus.
 - **Après un appairage** (sans compte) : sous les boutons de l'ordinateur ajouté, un bandeau « Retrouvez-le aussi hors de chez vous et sur vos autres appareils : connectez un compte KyberNow. » / “Find it away from home and on your other devices too: connect a KyberNow account.” ; « Connecter un compte », « Plus tard » / “Later”. Une fois par ordinateur. C'est le bandeau sous la rangée « Se connecter » : tant que le bandeau de mise à jour de la Station y est (section « Mise à jour des Stations »), il attend, sans être compté comme montré (`take_paired_hint` seulement quand il s'affiche vraiment).
@@ -963,6 +963,7 @@ Boutons « Appliquer » / “Apply” (Auto devient le profil de cet ordinateur 
 
 ### En session
 
+- **Son ou image qui s'arrête en pleine session** (toutes les apps, veille du cœur) : le flux est relancé une fois, son et image ensemble. Rien n'est dit si l'image revient en moins d'une seconde ; sinon l'avis bref « Reconnexion… » / “Reconnecting…”. S'il s'arrête encore, l'avis bref, une fois : « Le son s'est arrêté. Reconnectez-vous pour le retrouver. » / “The sound has stopped. Reconnect to get it back.”, ou « L'image s'est arrêtée. Reconnectez-vous pour la retrouver. » / “The picture has stopped. Reconnect to get it back.” ; le reste de la session continue. Un écran secondaire a sa propre relance et ne dit rien. Le débit ne baisse pas après cette relance. Le journal garde la cause et la durée sans image.
 - **Autre réseau que celui du test** (Auto, réseau ou relais différent du test) : bandeau discret au début, 8 s ou la croix, titre « Autre réseau que celui du test » / “Different network from the test”, « Le débit adaptatif s'en charge. » / “Adaptive bitrate will handle it.”, bouton « Refaire le test » / “Run the test again” (ouvre le panneau après la session, ou tout de suite sur les apps qui le peuvent en session). Toutes les apps : le panneau s'ouvre à la fin de la session (le test mesure le réseau libre) ; « Refaire le test », ou Auto choisi sans test pendant la session, le dit en avis (capsule) : « Le test se fera à la fin de la session. » / “The test will run when the session ends.” ; sur l'Apple TV, « Refaire le test » est une tuile du menu (Retour), titrée « Autre réseau que celui du test », comme « Passer en HEVC ».
 - **Statistiques**, débit visé : « 60 Mbit/s · fixe » / “60 Mbit/s · fixed” quand le débit adaptatif est coupé (à la place de « réglé à la main ») ; « 440 Mbit/s · plafond de l'encodeur » / “440 Mbit/s · encoder ceiling” quand le plafond de l'ordinateur le fixe.
 - **Encodeur de l'ordinateur** (toutes les apps, sans texte à l'écran) : une image refusée au départ fait redescendre le débit de 50 Mbit/s et relance, le statut reste « Reconnexion… » ; le débit qui passe est gardé pour cet ordinateur (plafond de l'encodeur, [profil-auto.md](profil-auto.md), « L'encodeur de l'ordinateur ») et vaut pour tous ses profils. « Refaire le test » le remesure.
@@ -1171,7 +1172,7 @@ En bas :
 
 | Élément | Français | English |
 |---|---|---|
-| Compte (Windows et Mac, avec un compte) | « Compte : {nom} » ▸ « Changer de compte », « Gérer le compte », « Se déconnecter » ; avec plusieurs comptes, une ligne par compte ; mêmes actions que le bouton du compte de l'accueil | “Account: {name}” ▸ “Switch account”, “Manage account”, “Sign out” |
+| Compte (Windows et Mac, avec un compte) | « Compte : {nom} » ▸ « Gérer le compte », « Changer de compte », « Se déconnecter » ; avec plusieurs comptes, une ligne par compte ; mêmes actions que le bouton du compte de l'accueil | “Account: {name}” ▸ “Switch account”, “Manage account”, “Sign out” |
 | Fenêtre | « Ouvrir KyberNow Link » | “Open KyberNow Link” |
 | Ajout | « Ajouter un ordinateur » (Mac : « Ajouter un ordinateur… ») | “Add a computer” (Mac: “Add a computer…”) |
 | Réglages de l'app | « Réglages de l'app » (Mac : « Réglages de l'app… ») | “App settings” (Mac: “App settings…”) |
@@ -1426,7 +1427,7 @@ Règle, échange et état des apps : [sessions-inactives.md](sessions-inactives.
 | Carte de fin | « Session fermée après 30 minutes sans activité. » ; « Vous avez quitté le partage après 30 minutes sans activité. » ; « L'ordinateur a été rendu à {hôte} après 30 minutes sans activité. » | “Session closed after 30 minutes without activity.”; “You left the share after 30 minutes without activity.”; “The computer went back to {host} after 30 minutes without activity.” |
 | Bouton de la carte | « Revenir » ; emprunteur : « Fermer » ; invité du client web : « Rejoindre » | “Come back”; borrower: “Close”; web client guest: “Join” |
 
-- L'avis s'enlève à la première vraie action, qui va aussi à l'ordinateur ; « Rester » a le focus sur une télé.
+- L'avis répond tout de suite, sans la demi-seconde des autres pages : il ne vient que si personne ne joue. Il s'enlève à la première vraie action, qui va aussi à l'ordinateur ; « Rester » a le focus sur une télé.
 - Un lecteur d'écran lit l'avis une fois, pas le décompte.
 - La fin n'est pas une erreur : pas de rouge, pas de « Se reconnecter ».
 
@@ -1438,9 +1439,14 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
 - **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
 - **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape (cinq secondes, jamais gardé sur l'image), en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
-- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
+- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ». « Tout voir » lui est ouvert, au téléphone aussi ; OK sur une jaquette ne fait rien, la fenêtre reste.
+- **Ordinateur prêté** : la rangée reste, ternie, sans rien ouvrir, avec sa raison : « Reprenez l'ordinateur pour ouvrir un titre. » / “Take the computer back to open a title.” Pas de « Tout voir » ; ouvert au moment du prêt, il se ferme et ne revient pas tout seul.
+- **Un emprunteur** dont l'app choisie ne s'ouvre pas le lit : « {titre} n'a pas pu être ouvert. »
+- **Une demi-seconde sans appui** à l'arrivée d'une liste (rangée, « Tout voir ») et après chaque changement d'ordre, de recherche ou de filtre : un double appui n'ouvre pas ce qui se pose dessous.
+- **À la télécommande**, « Tout voir » pose le focus sur la première jaquette à l'ouverture, une seule fois. Ensuite, il reste où on l'a mis, quoi que fasse la liste ; un titre qui change de place garde le sien.
+- **Un favori refusé** se dit devant « Tout voir », pas derrière.
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
-- **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
+- **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`. La liste vaut pour toutes les apps ; elle vient du cœur (`titles::TINTS`), et un essai compare ce qui en est recopié.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 
 ## Version 0.90 (Cristal)
@@ -1530,10 +1536,10 @@ Faite sur Mac et Windows le 28/12/2026 ; les autres apps suivent avec leur lot. 
 | Partager | trois onglets : partager, prêter, enregistrer |
 
 - **Un réglage changé à la main** garde le nom du profil de départ : « Personnalisé, à partir de Jeu », et « Revenir à Jeu ».
-- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers, manette vue par les jeux) est gardé, et sa ligne dit « À partir de la prochaine connexion ».
+- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur.
 - **Un choix impossible** reste visible, barré, avec sa raison.
 - **« Créer un code »** : ouvrir l'onglet « Partager » ne partage rien ; le code naît d'un clic.
-- **Partir** : la question ne vient que si partir arrête autre chose, un enregistrement ou un partage. Un ami choisit entre se déconnecter et rendre l'ordinateur.
+- **Partir** : la question ne vient que si partir arrête autre chose, un enregistrement ou un partage. Un ami choisit entre se déconnecter et rendre l'ordinateur. Elle vient d'où que l'on parte : la barre, le raccourci, l'icône près de l'horloge, le bouton de la fenêtre.
 
 **Avis.** Un seul à la fois, en haut de l'image ; sous la barre ouverte ; en bas quand un panneau est ouvert. Une demande se règle dans l'avis même : « Refuser », « Accepter ».
 
@@ -1652,7 +1658,7 @@ Faits sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `s
 
 - **Une rubrique verrouillée** garde ses lignes, éteintes, et dit pourquoi avec le texte du cœur. « Mise à jour » reste ouverte à qui peut redémarrer ou mettre à jour ; « Veille et réveil » reste ouverte quand l'ordinateur dort, pour le réveiller.
 - **Les droits se relisent** à l'ouverture, à chaque rubrique et au retour dans l'app : la confiance donnée dans Admin ouvre la page sans la quitter. Une lecture ratée se refait seule.
-- **Ordinateur prêté** : les réglages se lisent et ne se changent pas. « Reprendre l'ordinateur » et les vidéos restent utilisables.
+- **Ordinateur prêté** : les réglages se lisent et ne se changent pas. « Reprendre l'ordinateur » et les vidéos restent utilisables. À l'accueil du Mac, ses jeux et ses apps restent affichés, à voir seulement.
 - **Mise à jour de loin** : le bouton est là si la Station le permet par ce chemin (`access.update`), avec « Il sera injoignable quelques minutes ». Sinon, la raison est écrite ; jamais un bouton sans effet. Une version qui demande l'installateur le dit.
 - **Vidéo reçue** : l'app n'ouvre qu'un vrai `.mp4`, nom et contenu.
 - **Un changement** se voit tout de suite. Refusé par la Station, il revient, lui seul, et la raison s'affiche telle quelle. Une Station qui demande un accord le dit avec sa phrase.

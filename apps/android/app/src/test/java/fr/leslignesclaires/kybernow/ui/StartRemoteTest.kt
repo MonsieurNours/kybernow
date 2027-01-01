@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.ui
 
+import fr.leslignesclaires.kybernow.ui.connection.Connecting
+import fr.leslignesclaires.kybernow.ui.connection.ConnectionScreen
+import fr.leslignesclaires.kybernow.ui.cristal.Form
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +20,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -150,8 +154,278 @@ class StartRemoteTest {
     fun console_et_manettes() = walk(
         "console" to { ConsoleSettingsContent(PsConsole("h", "h", "PS5 du salon", "PS5", "", "", settings = "{}", layout = "{}"), PsStatus.ON, emptyList(), {}, {}, {}, {}, null) },
         // « Aucune manette » n'a rien à choisir : seulement Retour.
+        "stick corrigé" to { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = androidx.compose.runtime.remember { fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(null).apply { bits = 18 shl 16; step = fr.leslignesclaires.kybernow.ui.gamepads.StickStep.ADJUST; choice = true } }) },
         "manettes" to { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}) },
             )
+
+    /** Le cœur de la page « Manettes », sans sa bibliothèque : ce que [bits] dit, et ce qu'on lui demande. */
+    private class Desk(var bits: Int = 0) : fr.leslignesclaires.kybernow.ui.gamepads.StickDesk {
+        val asked = mutableListOf<String>()
+        override fun open(slot: Int) { asked += "ouvre $slot" }
+        override fun close() { asked += "ferme" }
+        override fun tick(a: fr.leslignesclaires.kybernow.model.PadAxes) = fr.leslignesclaires.kybernow.model.StickShown(bits)
+        override fun measure(right: Boolean) { asked += if (right) "mesure à droite" else "mesure à gauche" }
+        override fun adjust(right: Boolean?) { adjusted = right }
+        var adjusted: Boolean? = null
+        var one = true
+        override fun onePad(slot: Int) = one
+        override fun cancel() { asked += "annule" }
+        override fun set(slot: Int, right: Boolean, zone: Int) { asked += "$zone %"; bits = bits and 0xFF00FFFF.toInt() or (zone shl 16) }
+        override fun corrected(slot: Int, a: fr.leslignesclaires.kybernow.model.PadAxes) = a
+    }
+    private val lea = listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false))
+
+    /** Un stick qui bouge tout seul : proposer, mesurer, régler, remettre, à la télécommande (docs/manettes.md). */
+    @Test
+    fun corriger_un_stick() {
+        val desk = Desk(bits = 1)
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        rule.waitForIdle()
+        rule.onNodeWithText("Le stick gauche bouge tout seul.").assertExists()
+        press(Key.DirectionRight)
+        assertEquals("Corriger ce stick", at())
+        ok()
+        rule.onNodeWithText("Lâchez les sticks").assertExists()
+        assertEquals(listOf("ouvre 0", "mesure à gauche"), desk.asked)
+        // On le tenait : la page le dit, la mesure recommence d'elle-même.
+        desk.bits = 1 shl 2 or (1 shl 4)
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); rule.waitForIdle()
+        rule.onNodeWithText("Le stick a bougé pendant la mesure").assertExists()
+        desk.bits = 2 shl 2 or 0x80 or (18 shl 16)
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        desk.bits = 18 shl 16
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); rule.waitForIdle()
+        rule.onNodeWithText("Le stick gauche est corrigé").assertExists()
+        assertEquals("Terminé", at())
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        assertEquals("le cercle peut grandir sous les yeux de la personne", false, desk.adjusted)
+        press(Key.DirectionUp)
+        assertEquals("Taille du cercle", at())
+        press(Key.DirectionRight); press(Key.DirectionRight); press(Key.DirectionLeft)
+        assertEquals(listOf("19 %", "20 %", "19 %"), desk.asked.takeLast(3))
+        assertEquals("la barre garde le focus", "Taille du cercle", at())
+        press(Key.DirectionDown); press(Key.DirectionRight); press(Key.DirectionRight); press(Key.DirectionRight)
+        assertEquals("Remettre comme avant", at())
+        ok()
+        assertEquals("0 %", desk.asked.last())
+        rule.onNodeWithText("Essayer toutes les touches").assertExists()
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        assertEquals("plus depuis la liste", null, desk.adjusted)
+    }
+
+    /** Gardé pour cette manette, ou pour toutes celles de son modèle : la page dit lequel. */
+    @Test
+    fun la_page_dit_pour_quelles_manettes() {
+        val desk = Desk(bits = 18 shl 16).apply { one = false }
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); flow.adjust(); rule.waitForIdle()
+        rule.onNodeWithText("Vaut pour toutes vos Manette de Léa sur cette télé.", substring = true).assertExists()
+        rule.runOnUiThread { flow.onePad = true }; rule.waitForIdle()
+        rule.onNodeWithText("Gardé pour cette manette, sur cette télé.", substring = true).assertExists()
+    }
+
+    /** « Régler les sticks », sans rien qui dérive : passer de l'un à l'autre, mesurer quand même ; Retour annule la mesure. */
+    @Test
+    fun regler_un_stick_sain() {
+        val desk = Desk()
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        var left = 0
+        page { GamepadsContent(lea, { null }, { _, _ -> }, { left++ }, sticks = flow) }
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        press(Key.DirectionDown)
+        assertEquals("Régler les sticks", at())
+        ok()
+        assertEquals("Terminé", at())
+        rule.onNodeWithText("Il revient bien au centre. Rien à corriger.").assertExists()
+        press(Key.DirectionRight)
+        assertEquals("Mesurer quand même", at())
+        press(Key.DirectionUp)
+        assertEquals("Taille du cercle", at())
+        press(Key.DirectionUp)
+        if (at() == "Stick gauche") press(Key.DirectionRight)
+        assertEquals("Stick droit", at())
+        ok()
+        flow.measure(); rule.waitForIdle()
+        assertEquals("mesure à droite", desk.asked.last())
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals("annule", desk.asked.last())
+        assertEquals("Retour quitte la mesure, pas la page", 0, left)
+        rule.onNodeWithText("Régler les sticks").assertExists()
+    }
+
+    /** Rien n'est encore venu de la manette : la page ne dit pas que le stick va bien, et ne mesure rien. */
+    @Test
+    fun sans_position_recue_rien_n_est_mesure() {
+        val desk = Desk()
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
+        press(Key.DirectionDown); ok()
+        rule.onNodeWithText("Il revient bien au centre. Rien à corriger.").assertDoesNotExist()
+        press(Key.DirectionRight); ok()
+        rule.onNodeWithText("Bougez le stick, puis lâchez-le").assertExists()
+        assertEquals("aucune mesure", listOf("ouvre 0"), desk.asked)
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes(4_000, 0, 0, 0, 0, 0, 0, 0)); rule.waitForIdle()
+        assertEquals("elle part à la première position", "mesure à gauche", desk.asked.last())
+        rule.onNodeWithText("Lâchez les sticks").assertExists()
+    }
+
+    /** Le bouton sous le focus s'en va : le focus passe à son voisin, il ne se perd pas. */
+    @Test
+    fun le_focus_survit_aux_boutons_qui_partent() {
+        val desk = Desk(bits = 1)
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
+        fun tick(bits: Int) { desk.bits = bits; flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); rule.mainClock.advanceTimeBy(500); rule.waitForIdle() }
+        tick(1)
+        press(Key.DirectionRight)
+        assertEquals("Corriger ce stick", at())
+        tick(0)
+        assertEquals("le stick est revenu au centre", "Essayer toutes les touches", at())
+        tick(1)
+        assertEquals("il dérive de nouveau", "Essayer toutes les touches", at())
+        tick(0)
+        press(Key.DirectionLeft)
+        if (at() != "Régler les sticks") press(Key.DirectionDown)
+        assertEquals("Régler les sticks", at())
+        tick(1)
+        assertEquals("Régler les sticks", at())
+        // « Remettre comme avant » s'en va avec la zone.
+        desk.bits = 18 shl 16; flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); rule.waitForIdle()
+        ok()
+        press(Key.DirectionRight); press(Key.DirectionRight)
+        assertEquals("Remettre comme avant", at())
+        ok()
+        rule.mainClock.advanceTimeBy(500); rule.waitForIdle()
+        assertEquals("Terminé", at())
+    }
+
+    private fun ok() { fr.leslignesclaires.kybernow.afterHold(); press(Key.DirectionCenter) }
+
+    /** Un stick usé : pas de barre, et une nouvelle mesure d'abord. */
+    @Test
+    fun un_stick_use() {
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(Desk())
+        page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
+        rule.runOnUiThread { flow.worn = true; flow.step = fr.leslignesclaires.kybernow.ui.gamepads.StickStep.ADJUST }
+        rule.waitForIdle()
+        rule.onNodeWithText("Ce stick est usé").assertExists()
+        rule.onNodeWithText("Taille du cercle").assertDoesNotExist()
+        assertEquals("Refaire la mesure", at())
+    }
+
+    /** L'app s'ouvre à froid : la page est là avant la télécommande (mode tactile), que l'appareil ne passe qu'ensuite. Rend le bouton qui a le focus. */
+    private fun cold(vararg pages: Pair<String, @Composable () -> Unit>): List<String> {
+        var at by mutableStateOf(0)
+        lateinit var input: androidx.compose.ui.input.InputModeManager
+        lateinit var view: android.view.View
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        rule.setContent {
+            input = LocalInputModeManager.current
+            view = androidx.compose.ui.platform.LocalView.current
+            KnTheme(FormFactor.TV, motion = false) { AppFrame(FormFactor.TV, Appearance.DARK) { androidx.compose.runtime.key(at) { pages[at].second() } } }
+        }
+        return pages.indices.map { i ->
+            rule.runOnIdle { view.clearFocus(); at = i }
+            rule.mainClock.advanceTimeBy(2_000)
+            rule.waitForIdle()
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+            // Ce que fait Android : le focus au premier bouton venu.
+            rule.runOnIdle { input.requestInputMode(InputMode.Keyboard); view.requestFocus() }
+            rule.waitForIdle()
+            at().also { println("${pages[i].first} : $it"); androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(true) }
+        }
+    }
+
+    /** « Continuer », jamais « Passer » : un OK machinal ne saute pas les premiers pas. */
+    @Test
+    fun a_froid_les_premiers_pas_arrivent_sur_continuer() {
+        val at = cold(*(0..2).map { p -> "bienvenue $p" to @Composable { WelcomePages(null, WelcomeUi(p, found), WelcomeActions()) } }.toTypedArray())
+        assertEquals("Continuer", at[0])
+        assertEquals("Continuer sans compte", at[1])
+        assertTrue(at[2], at[2].startsWith("PC du salon"))
+    }
+
+    /** D'une page à la suivante, le bouton appuyé s'en va : le focus passe au bouton principal, pas à « Passer ». */
+    @Test
+    fun d_une_page_a_l_autre_le_focus_suit() {
+        var p by mutableStateOf(0)
+        page { WelcomePages(null, WelcomeUi(p, found), WelcomeActions(next = { p++ })) }
+        assertEquals("Continuer", at())
+        press(Key.DirectionCenter)
+        assertEquals("Continuer sans compte", at())
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
+    /** Un ordinateur apparaît pendant qu'on lit : le focus reste où il était, et OK ne lui envoie pas le code. */
+    @Test
+    fun un_ordinateur_qui_apparait_ne_prend_pas_le_focus() {
+        val seen = mutableStateOf(emptyList<Announced>())
+        val done = mutableListOf<String>()
+        page { WelcomePages(null, WelcomeUi(2, seen.value), WelcomeActions(join = { done += "code" }, addAnnounced = { done += it.name })) }
+        assertTrue(at(), at().startsWith("Un ami vous a donné un code"))
+        val salon = found[0]
+        for (list in listOf(listOf(salon), listOf(Announced("b", "Atelier", "192.168.1.31", 47990, "sha256:bb"), salon))) {
+            seen.value = list
+            rule.waitForIdle()
+            assertTrue("${list.size} : ${at()}", at().startsWith("Un ami vous a donné un code"))
+        }
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(listOf("code"), done)
+        // Sur un ordinateur : un autre qui se range devant ne le remplace pas sous le focus.
+        repeat(3) { if (!at().startsWith("PC du salon")) press(Key.DirectionUp) }
+        assertTrue(at(), at().startsWith("PC du salon"))
+        seen.value = listOf(Announced("a", "Acier", "192.168.1.32", 47990, "sha256:cc")) + seen.value
+        rule.waitForIdle()
+        assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
+    /** « Se connecter » appuyé deux fois : le second OK n'annule pas la connexion qui commence. */
+    @Test
+    fun un_double_ok_n_annule_pas_la_connexion() {
+        var stops = 0
+        var open by mutableStateOf(false)
+        page { if (open) ConnectionScreen(Connecting("PC du salon", null), Form.Tv, { stops++ }) }
+        open = true
+        rule.waitForIdle()
+        assertEquals("Annuler", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, stops)
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(1, stops)
+    }
+
+    /** Deux OK de suite : le second ne répond pas à la page qui vient d'arriver, jamais lue. */
+    @Test
+    fun un_double_ok_n_accepte_pas_l_empreinte() {
+        var step by mutableStateOf(0)
+        var same = 0
+        page { if (step == 0) WelcomePages(null, WelcomeUi(0, found), WelcomeActions(next = { step = 1 })) else CheckPage(null, "PC du salon", "7F3A 09C2 E41B 5D60", { same++ }, {}, {}) }
+        press(Key.DirectionCenter)
+        assertEquals("Ce sont les mêmes", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, same)
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(1, same)
+    }
+
+    @Test
+    fun a_froid_les_autres_pages_arrivent_sur_leur_commande() {
+        val at = cold(
+            "ajouter" to { AddListPage(null, listOf(Seen("s", "PC du salon", "192.168.1.31", false)), {}, AddWays(null, {}, null, {}, {}, {}), {}) },
+            "empreinte" to { CheckPage(null, "PC du salon", "7F3A 09C2 E41B 5D60", {}, {}, {}) },
+            "gérer" to { ManagePage(null, AccountSummary("a", "Camille", "camille@exemple.org", "share.kybernow.app", "https://share.kybernow.app/compte"), {}, {}) },
+        )
+        assertTrue("$at", at[0].startsWith("PC du salon") && at[1] == "Ce sont les mêmes" && at[2].startsWith("Se déconnecter"))
+    }
 
     // Les fenêtres et OK
 
@@ -161,7 +435,7 @@ class StartRemoteTest {
             KnTheme(FormFactor.TV, motion = false) { AppFrame(FormFactor.TV, Appearance.DARK) { content() } }
         }
         rule.waitForIdle()
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        fr.leslignesclaires.kybernow.afterHold()
     }
     private fun at() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { name(it) }
     private fun press(k: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }

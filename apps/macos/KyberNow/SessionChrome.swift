@@ -93,6 +93,7 @@ struct SessionChrome: View {
         .environment(\.kn, KNPalette(dark: true, tint: session.host.crystal))
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
         .environment(\.knCalm, streaming && (!session.engineless || session.painter != nil))
+        .environment(\.knStill, session.stillOnVideo)
         .environment(\.knPainted, streaming && session.painter != nil)
         .environment(\.knDeck, session.padMode || session.keyMode ? session.deck : nil)
         .preferredColorScheme(.dark)
@@ -132,7 +133,7 @@ enum PassageParts {
         return HStack(spacing: 9) {
             Group {
                 if done {
-                    Icon("check", size: 12, bold: true).foregroundStyle(Theme.ok)
+                    KNIcon(.ok, side: 14, color: Theme.ok)
                 } else if now {
                     ProgressView().controlSize(.mini)
                 } else {
@@ -183,7 +184,7 @@ private struct PassageCapsule: View {
 
     @ViewBuilder private var content: some View {
         HStack(spacing: 18) {
-            Mark(size: 34, level: mode == .failed || (mode == .closing && session.closing.done) ? .off : .lit)
+            KNMark(product: .link, side: 34).opacity(mode == .failed || (mode == .closing && session.closing.done) ? 0.45 : 1)
             switch mode {
             case .asking:
                 // Ordinateur utilisé : l'hôte doit accepter (« Annuler » retire la demande).

@@ -12,8 +12,6 @@ object Available {
     var everything = false
         set(v) { field = v && BuildConfig.DEBUG }
 
-    /** Jeux et apps à l'accueil (fonction 3). */
-    val titles get() = everything
     /** Cet appareil comme écran en plus (fonction 6). */
     val extraDisplay get() = everything
     /** Continuer sur un autre appareil (fonction 7). */

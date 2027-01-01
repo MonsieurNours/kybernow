@@ -334,7 +334,6 @@
     "everythingWorks": "Everything works.",
     "holdToFinish": "Hold {b} to finish",
     "whileTryingTheButtonsNo": "While trying, the buttons no longer drive the app.",
-    "releasedTheLeftStickIsnt": "Released, the left stick isn’t centred ({x}%). If it moves on its own in games, turn the controller off and on.",
     "noController": "No controller",
     "turnOneOnOrPlug": "Turn one on, or plug it in. It appears here by itself.",
     "profiles": {
@@ -350,6 +349,57 @@
       "1": "Back"
     },
     "hdrCalibration": "HDR calibration"
+  },
+  "stickFix": {
+    "adjustTheSticks": "Adjust the sticks",
+    "drifting": {
+      "theLeftStickMovesOn": "The left stick moves on its own.",
+      "theRightStickMovesOn": "The right stick moves on its own."
+    },
+    "driftingHelp": {
+      "nobodyIsTouchingItAnd": "Nobody is touching it, and it isn’t centred. In a game, your character may walk without you.",
+      "nobodyIsTouchingItAndIt": "Nobody is touching it, and it isn’t centred. In a game, the view may turn without you."
+    },
+    "fixThisStick": "Fix this stick",
+    "letGoOfTheSticks": "Let go of the sticks",
+    "putTheControllerDownOne": "Put the controller down. One more second.",
+    "moveTheStickThenLet": "Move the stick, then let go",
+    "thisControllerHasntSentAnything": "This controller hasn’t sent anything yet.",
+    "theStickMovedWhileMeasuring": "The stick moved while measuring",
+    "putTheControllerDownWithout": "Put the controller down without touching the sticks. Measuring starts again by itself.",
+    "fixed": {
+      "theLeftStickIsFixed": "The left stick is fixed",
+      "theRightStickIsFixed": "The right stick is fixed"
+    },
+    "whateverMovesInsideTheCircle": "Whatever moves inside the circle no longer counts. Beyond it, the stick keeps its full range.",
+    "circleSize": "Circle size",
+    "orDeadZone": "or “dead zone”",
+    "done": "Done",
+    "measureAgain": "Measure again",
+    "measureAnyway": "Measure anyway",
+    "putItBackAsIt": "Put it back as it was",
+    "tryItMoveTheStick": "Try it: move the stick, then let go. The dot should come back to the centre.",
+    "itSettledALittleFurther": "It settled a little further out: the circle has grown.",
+    "itComesBackToThe": "It comes back to the centre. Nothing to fix.",
+    "thisStickIsWornOut": "This stick is worn out",
+    "atRestItStopsToo": "At rest, it stops too far from the centre for a setting to be enough. The controller needs repairing, or replacing.",
+    "keptForThisControllerOn": "Kept for this controller, on {a}.",
+    "appliesToAllYourControllers": "Applies to all your {n} controllers on {a}.",
+    "thisTv": "this TV",
+    "thisPhone": "this phone",
+    "thisTablet": "this tablet",
+    "thisMac": "this Mac",
+    "thisIphone": "this iPhone",
+    "thisIpad": "this iPad",
+    "thisComputer": "this computer",
+    "fromTheCentre": "{s}, {x}% from the centre, {d}",
+    "centred": "{s}, centred",
+    "dir": {
+      "0": "to the right",
+      "1": "down",
+      "2": "to the left",
+      "3": "up"
+    }
   },
   "hdr": {
     "1": "The brightest highlights",

@@ -55,6 +55,7 @@ extension AppModel {
         ConsoleDemo.apply(self)
         #endif
         if selected == nil { selected = store.ordered.first?.id }
+        welcome.showIfNeeded()
         playstation.startSearching { [weak self] in
             guard let self else { return false }
             return !self.inSession && UIApplication.shared.applicationState == .active
@@ -81,6 +82,7 @@ extension AppModel {
     var route: Route { get { .home } set {} }
     /// Un ordinateur vient d'être ajouté.
     func paired(_ host: Host) {
+        if welcome.showing { welcome.finish() }
         welcome.paired(host)
         if welcome.pairedPending == host.id { selected = host.id }
     }
