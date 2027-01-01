@@ -14,14 +14,14 @@ Un iPad, un téléphone, une télé ou un autre ordinateur devient un écran de 
 | 2. Accepter, la première fois | « Demande envoyée à iPad », « Annuler » au même endroit | « PC du salon veut utiliser cet écran » : « Toujours accepter », « Accepter une fois », « Refuser » |
 | 3. Le bloc s'ouvre | l'écran apparaît du côté choisi | posé à droite, le bloc part du bord gauche de l'appareil : l'image entre par ce bord |
 | 4. S'en servir | le pointeur passe d'un écran à l'autre ; une fenêtre se glisse | l'image seule ; le toucher et le stylet agissent sur cet écran |
-| 5. Arrêter | « Retirer » | un geste montre « Écran de droite de PC du salon » et « Arrêter » |
+| 5. Arrêter | « Retirer » | « Écran de droite de PC du salon » et « Arrêter » se montrent au début, puis d'un geste : bouger la souris ; au doigt, glisser depuis le bord haut (chaque toucher va à l'ordinateur) |
 | 6. Retour | les fenêtres reviennent, chacune à sa place | le bloc se referme vers le même bord, puis l'accueil |
 
 L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il a les mêmes droits que pour ouvrir une session : si personne d'autre n'est en session, il n'y a rien à accepter ; **si un autre appareil est en session, c'est lui qui accepte**, avec « Accepter » ou « Refuser », et la demande dit qui la fait. Un navigateur ou une app d'avant ne sait pas répondre : la demande est alors refusée, jamais accordée d'office, et l'appareil qui la fait lit « {appareil} est en session et ne peut pas répondre. Réessayez quand la session sera finie. »
 
 **La personne devant l'ordinateur le sait toujours** : l'icône de la Station affiche « iPad est un écran de cet ordinateur », avec « Retirer », tant que l'écran est là.
 
-**Ordinateur verrouillé** : pas de nouvel écran en plus, l'app dit « Déverrouillez l'ordinateur d'abord ». S'il se verrouille pendant ce temps, l'écran reste, il montre l'écran verrouillé du système et ses commandes sont coupées ; elles reviennent au déverrouillage.
+**Ordinateur verrouillé** : pas de nouvel écran en plus, l'app dit « Déverrouillez l'ordinateur d'abord ». S'il se verrouille pendant ce temps, l'écran reste, il montre l'écran verrouillé du système et ses commandes sont coupées ; elles reviennent au déverrouillage. Sous GNOME, le système ferme toutes les captures en se verrouillant : l'écran en plus se retire, et l'appareil peut le redemander après le déverrouillage.
 
 ### L'ouverture, image par image
 
@@ -88,7 +88,7 @@ Un appareil venu par une invitation, un invité d'un partage et un ami à qui l'
 
 ### Le jeton
 
-L'accord donne un jeton tiré au hasard, valable 30 s et une seule fois. Il est lié aux deux appareils (leurs clés), à l'ordinateur, à la demande, à l'usage, à la place et, pour un envoi, à la session en cours à ce moment-là. Il ne remplace pas le compte de l'appareil : il faut les deux. La Station relit les droits à l'échange, puis à chaque signe de vie. Aucun mot de passe ne circule.
+L'accord donne un jeton tiré au hasard, valable 30 s et une seule fois. Il est lié aux deux appareils (leurs clés), à l'ordinateur, à la demande, à l'usage, à la place et, pour un envoi, à la session en cours à ce moment-là. Il ne remplace pas le compte de l'appareil : il faut les deux. La Station relit les droits à l'échange, puis à chaque signe de vie. Pour un compte KyberNow, ce sont **les derniers droits connus**, ceux du dernier jeton que l'appareil a présenté : 2 minutes au plus pour celui qui reçoit, qui en présente un à chaque signe de vie (5 avec un relais ancien). Pour les autres appareils de la demande, ceux de leur dernier appel, sans limite de temps tant que l'écran dure. Un blocage ou un retrait fait sur l'ordinateur, lui, coupe tout de suite. Aucun mot de passe ne circule.
 
 ### Tout s'arrête au même endroit
 
@@ -112,7 +112,8 @@ Elle retire l'autorisation du relais, ferme la session chez Kyber et retire l'é
 | `POST /api/stream/near/asks/{id}/stop` | celui qui demande, ou celui qui reçoit | annuler, retirer, arrêter |
 | `POST /api/stream/near/open`, `/beat` | l'appareil qui reçoit | échanger le jeton contre l'image, signe de vie |
 | `GET /api/stream/near/consents`, `DELETE …/{id}` | un des deux appareils | voir ses accords (`use`, `given`, `never`, `other`), en retirer un |
-| `GET /api/near/consents`, `DELETE …/{id}` | Admin | voir tous les accords, en retirer un |
+| `GET /api/near/consents`, `DELETE …/{id}` | Admin | voir tous les accords, en retirer un ; `displays` : le réglage ci-dessous, `null` si l'ordinateur ne sait pas |
+| `PUT /api/near/settings` | Admin | `{"displays": false}` : « Appareils comme écrans » coupé. Plus rien ne le propose, ni dans les apps ni dans l'icône ; ce qui était ouvert se ferme ; les accords restent. Allumé d'office |
 
 La réponse de `near` :
 
@@ -123,22 +124,26 @@ La réponse de `near` :
 | `asked` | ses propres demandes : `state` (`waiting`, `accepted`, `open`, `ended`), `end`, et `ticket` pour l'appareil qui reçoit |
 | `receiving` | les demandes dont il reçoit l'image |
 | `watched` | pour l'appareil en session : qui regarde en direct, ou se prépare à prendre la suite |
-| `devices` | avec `list` : `id`, `name`, `kind`, `can`, `busy` |
+| `leaving` | les demandes reçues qui vont finir : une session commence, l'appareil l'annonce et se referme |
+| `extra` | l'écran en plus en place : `display` (son numéro chez Kyber), `place` |
+| `devices` | avec `list` : `id`, `name`, `code`, `kind`, `can`, `busy` |
 
 - `what` : `screen` (devenir un écran), `session` (recevoir la session), `bring` (rendre la session à celui qui demande), `live` (la regarder depuis l'accueil), `window` (une fenêtre).
-- `end` : `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`.
-- Refus : `{"error", "code"}`, avec `not_there`, `unable`, `busy`, `too_soon`, `never`, `cannot_answer`, `unknown`, `no_session`, `lent`, `at_a_distance` ; et ceux de la clé, `challenge` et `bad_proof` ([droits.md](droits.md)).
+- `end` : `refused`, `expired`, `cancelled`, `gone`, `left`, `failed`, `stopped`, `session` (une session a commencé).
+- Signe de vie (`/beat`) : `token`, `expires`, `end` ; `wait` : suspendu, à redemander.
+- Refus : `{"error", "code"}`, avec `not_there`, `unable`, `busy`, `too_soon`, `never`, `cannot_answer`, `unknown`, `no_session`, `lent`, `locked` (l'ordinateur est verrouillé), `at_a_distance` ; et ceux de la clé, `challenge` et `bad_proof` ([droits.md](droits.md)).
 - Un mot inconnu, dans un sens ou dans l'autre, est laissé de côté.
 
-La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station. Qui tient le clavier de loin ne s'en sert pas à sa place : pendant une session, demander par l'icône suit la règle « devant l'ordinateur » des autres réglages ([droits.md](droits.md)) ; « Retirer » reste toujours possible. Les routes : `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` annonce `near` (`{"can": ["screen"]}`) : ce que cette Station sait faire. Absent ou `null`, l'app ne montre rien.
+La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station. Qui tient le clavier de loin ne s'en sert pas à sa place : pendant une session, demander par l'icône suit la règle « devant l'ordinateur » des autres réglages ([droits.md](droits.md)) ; « Retirer » reste toujours possible. Les routes : `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` annonce `near` (`{"can": ["screen"], "during": ["screen"]}`) : ce que cette Station sait faire, et ce qui marche aussi pendant une session ouverte sur elle (`during`, sans `screen` sous Windows et Linux). « Ajouter un écran » ne se montre dans une session que si `during` le dit. Absent ou `null`, l'app ne montre rien.
 
 ## L'image et les commandes
 
 - L'appareil reçoit un écran virtuel à sa taille et à sa fréquence, et lui seul : le jeton de Kyber porte cet écran et un nom propre à cette demande (`kn-near-…`), sans presse-papiers ni manettes.
-- **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran.
-- **Le clavier ne passe que si la fenêtre active est sur cet écran.** `kynput` le vérifie à chaque touche, et relâche ce qui était tenu si elle change ; les raccourcis du système ne passent pas. Un système où l'on ne peut pas savoir où est la fenêtre active : clavier coupé.
+- **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran. Les positions sont vérifiées.
+- **Le clavier ne passe que si la fenêtre active est sur cet écran.** `kynput` relit la fenêtre active vingt fois par seconde, et relâche ce qui était tenu si elle change ; les raccourcis du système ne passent pas. Un système où l'on ne peut pas savoir où est la fenêtre active, comme Linux sous Wayland : clavier coupé.
+- **Ordinateur verrouillé** : aucune commande de l'écran en plus ne passe. Sous Linux, `kynput` le demande à logind une fois par seconde, et ferme tout s'il n'a pas de réponse. GNOME et KDE le disent ; **Sway et Hyprland ne le disent pas toujours** : là, les gestes vont à l'écran de verrouillage, jamais à une fenêtre.
 - Latence et netteté : une image à lui, à la définition de l'appareil, sans passer par celle d'une autre session.
-- Le son reste où il est.
+- Le son reste où il est : Kyber le refuse à un écran en plus, quoi que demande l'app.
 - Un seul écran en plus à la fois pour commencer, quatre écrans virtuels en tout avec ceux de la session.
 
 ## Ce que permet chaque système
@@ -152,7 +157,9 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station.
 
 **Sous Windows et Linux, l'écran en plus sert devant l'ordinateur.** Pendant une session, « Ajouter un écran » ne se montre que face à une Station Mac. Une session qui commence prend les écrans : l'écran en plus prévient, puis se retire, et les fenêtres reviennent.
 
-À vérifier avant de l'annoncer : la place à gauche sous GNOME et KDE, et un écran SudoVDA à côté de vrais écrans. Un système qui n'y arrive pas n'annonce pas la fonction.
+Essayé sous GNOME (29/12/2026, machine virtuelle, sans image envoyée à un appareil) : l'écran se pose à droite puis à gauche, celui de l'ordinateur reste allumé, et sa place revient au retrait. GNOME ferme la capture des autres écrans à chaque changement : l'agent la reprend, et elle donne des images pendant l'écran en plus. Pendant ces essais (plusieurs ajouts et retraits par minute), GNOME Shell 46 est tombé une fois, dans son propre affichage : à surveiller. À vérifier avant de l'annoncer : la même chose sous KDE, et un écran SudoVDA à côté de vrais écrans. Un système qui n'y arrive pas n'annonce pas la fonction.
+
+Essayé ensuite de bout en bout (01/01/2027, même machine virtuelle, client d'essai sur le réseau local, encodage par le processeur) : écran en place en 90 à 270 ms, première image 0,3 à 0,6 s après la demande, environ 55 images par seconde quand le contenu bouge, aucune perdue. Un clic et un déplacement tombent à leur place, à gauche comme à droite, bords compris. Une session qui s'ouvre, une app coupée net, Admin coupé ou arrêté : l'écran se retire et la disposition d'avant revient (23 s au plus pour une app coupée). À l'arrivée d'un écran, GNOME peut reprendre la disposition d'une ancienne session, écrans de l'ordinateur éteints : l'agent retient celle d'avant et la remet, rotation comprise. KWin 5.27, essayé sans bureau, dit bien à logind qu'il se verrouille.
 
 ### Aucune fenêtre ne bouge
 
@@ -182,7 +189,7 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 | Avec | Ce qui se passe |
 |---|---|
 | Session de l'appareil qui l'a demandé | Station Mac : elle continue ; en plein écran, pousser le pointeur contre le bord le fait passer |
-| Une session commence sur un autre appareil | l'écran en plus se retire d'abord : celui qui arrive ne l'a pas accepté. L'appareil l'annonce, « Une session commence : cet écran se retire. », puis se referme |
+| Une session commence sur un autre appareil | l'écran en plus se retire d'abord : celui qui arrive ne l'a pas accepté. « Un autre appareil » se juge à la clé, pas au compte. Une session ouverte sous le même compte, sans clé prouvée : l'écran virtuel reste en place, **suspendu** (ni image, ni commandes, Kyber et le relais le refusent), et l'app de la session a 5 s pour prouver sa clé. La clé d'un des appareils de la demande le rend, et l'app reprend seule ; une autre, ou le silence, le retire. L'appareil l'annonce, « Une session commence : cet écran se retire. », puis se referme ; sans réponse en 1,5 s, la Station le retire quand même |
 | Fin de cette session | l'écran en plus s'arrête avec elle s'il a été demandé depuis elle |
 | Session à plusieurs écrans | possible tant qu'il reste un écran virtuel libre |
 | Partage | les invités gardent l'écran partagé, jamais l'écran en plus |
@@ -190,7 +197,7 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 | Enregistrement | l'écran principal seul, comme aujourd'hui |
 | HDR | non pour commencer |
 | PyroWave | non pour commencer : l'image suit les règles d'un prêt |
-| Hors de chez soi | par le relais, avec le même échange |
+| Hors de chez soi | par le relais, avec le même échange ; jamais par la connexion directe, même si une session s'en sert à côté |
 | App ou Station 0.13.5 | la fonction ne se montre pas |
 
 ## Écrans qui manquent aux maquettes

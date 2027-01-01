@@ -6,7 +6,7 @@ ROOT = sys.argv[1]
 OUT = re.compile(r"\b(kn_console_new(?:_relay|_account)?|kn_account_(?:computers|finish_sign_in|lan_reach|probe|request_access|access_status|settings_fetch|settings_put"
                  r"|sign_in(?:_switching)?|sign_out|tv_code|tv_poll)|kn_relay_presence|kn_share_(?:join(?:_anywhere|_link)?|wait|watch|leave|cancel)"
                  r"|kn_lend_(?:borrow|cancel|leave|status|wait)|kn_invite_redeem|kn_ps_(?:search(?:_at)?|regist|wake|start|account|remote_open|handoff_(?:discover|send|receive))"
-                 r"|kn_wake|kn_session_start|kn_journal_upload|kn_autotest_start|NWBrowser|NWConnection|NWListener|URLSession\.shared\.\w+|\w+\.load\(URLRequest)\(")
+                 r"|kn_wake|kn_session_start|kn_journal_upload|kn_autotest_start|NearWatch|NWBrowser|NWConnection|NWListener|URLSession\.shared\.\w+|\w+\.load\(URLRequest)\(")
 # Passent par une fonction qui porte le verrou, ou par une console faite sous lui.
 UNDER = re.compile(r"\b(?:blocking|joining)\b|\bcall \{")
 LOCK = re.compile(r"RealNetwork\.(?:allowed\b|reaches\([^()]*(?:\([^()]*\))?[^()]*\))")

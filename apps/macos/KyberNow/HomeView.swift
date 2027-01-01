@@ -128,7 +128,13 @@ private struct HomeStage: View {
 
     private var hero: HomeHero? {
         if let c = featuredBorrowed { return HomeHero(borrowed: c, app: app, dark: dark) }
-        if let h = featured { return HomeHero(host: h, app: app, dark: dark) }
+        if let h = featured {
+            var hero = HomeHero(host: h, app: app, dark: dark)
+            #if DEBUG
+            if let device = app.demoLive { hero.live(on: device) {} }
+            #endif
+            return hero
+        }
         return nil
     }
 
@@ -478,7 +484,9 @@ private struct HomeStage: View {
                 KNMenuRow(Ecran.link("home.add"), icon: .plus) { menu = nil; app.add() }
                 KNMenuRow(Ecran.link("home.join"), icon: .code) { menu = nil; app.join() }
                 if featuredConsole != nil { KNMenuRow(gm("common.accountsAndConsoles"), icon: .pad) { menu = nil; app.consoles.openAccounts() } }
-                if Available.extraDisplay { KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { menu = nil } }
+                if Available.extraDisplay, !app.near.computers.isEmpty {
+                    KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { menu = nil; app.near.offering = true }
+                }
             }
             .padding(6 * u)
             .frame(width: 326 * u)
@@ -491,6 +499,7 @@ private struct HomeStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         ConfirmUpdate(app: app)
         HomeDialogs(app: app, found: found)
+        NearDialogs(near: app.near, app: app)
     }
 
     private func notice(_ u: CGFloat) -> some View { HomeNotice(app: app, u: u) }

@@ -27,6 +27,9 @@ final class StageDirector: ObservableObject {
     private var left: (() -> Void)?
     /// Une page d'échec est à l'écran.
     private var failed = false
+    /// Cet appareil est un écran de plus : le côté où il est posé, par où l'image entre et sort.
+    private var side: NearPlace?
+    private var size = CGSize.zero
     /// Le lancement : l'image fixe du système s'anime ; nil : c'est fait.
     private var launch: CrystalBlock.Place?
     private var launched = false
@@ -56,6 +59,7 @@ final class StageDirector: ObservableObject {
     /// Une page prend le bloc à côté de son texte ; nil : il revient à l'accueil.
     /// `owner` : la page suivante arrive avant que la précédente ne parte, qui ne doit plus rien lui prendre.
     func pagePlace(_ p: CrystalBlock.Place?, owner: UUID, moving: Bool = true) {
+        if side != nil { return }
         if p == nil, holder != owner { return }
         holder = p == nil ? nil : owner
         let old = page
@@ -100,12 +104,18 @@ final class StageDirector: ObservableObject {
 
     func sessionBegins() {
         gate.begins()
-        (left, failed) = (nil, false)
+        (left, failed, side) = (nil, false, nil)
         if launch != nil {
             launch = nil
             driver.show(scene, at: page ?? home, animated: false, glide: true)
         }
         withAnimation(.linear(duration: 0.18)) { homeShown = false }
+    }
+
+    /// L'écran en plus : le bloc va se tenir au bord d'où vient l'image.
+    func byEdge(_ s: NearPlace, in size: CGSize) {
+        (side, self.size) = (s, size)
+        driver.block.move(to: NearEdge.place(s, in: size), ms: still ? 0 : NearEdge.slide)
     }
 
     /// La première image est là, sous le bloc : on y entre.
@@ -133,7 +143,7 @@ final class StageDirector: ObservableObject {
         // L'accueil se remet en place d'abord : après une rotation, celle du bloc a changé.
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
-            self.driver.block.close(to: self.home)
+            self.driver.block.close(to: self.side.map { NearEdge.place($0, in: self.size) } ?? self.home)
         }
         // Une vue cachée ne joue pas ses animations : la fin ne l'attend pas plus de 1,5 s.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -145,7 +155,7 @@ final class StageDirector: ObservableObject {
     /// Annulée ou échouée avant l'image : le trait s'éteint, l'accueil revient.
     func cancel() {
         gate.out()
-        failed = false
+        (failed, side) = (false, nil)
         // L'image d'une session finie ne reste pas dans le cristal : celle de l'accueil y revient.
         driver.block.setPicture(scene.picture)
         driver.block.close(to: page ?? home)
@@ -159,6 +169,7 @@ final class StageDirector: ObservableObject {
     func trouble() {
         gate.out()
         failed = true
+        side = nil
         UISounds.shared.playOwn(.snag)
         driver.block.close(to: page ?? home)
     }
@@ -174,7 +185,13 @@ final class StageDirector: ObservableObject {
         // Tombée au moment d'entrer : sa page garde la place.
         case .gone: if left == nil, !failed { gate.entered() }
         // Les moitiés sont jointes : l'accueil prend la suite pendant que le trait s'éteint.
-        case .dimming, .rest: if left != nil { back() }
+        case .dimming, .rest:
+            if left != nil { back() }
+            // Refermé au bord, il retourne à l'accueil.
+            if side != nil, phase == .rest || phase == .dimming {
+                side = nil
+                driver.show(scene, at: home, animated: false, glide: !still)
+            }
         default: break
         }
     }
@@ -348,6 +365,7 @@ struct TouchPages: View {
             HomeMenus(app: app, layout: layout).knTheme(board.tint)
             if !app.inSession { HomeDialogs(app: app, found: found).environment(\.touchLayout, layout).knTheme(board.tint) }
             PanelLayer(app: app, layout: layout).knTheme(board.tint)
+            NearSheets(near: app.near, app: app, layout: layout).knTheme(board.tint)
             NoticeLayer(app: app, layout: layout).knTheme(board.tint)
         }
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }

@@ -1199,6 +1199,8 @@ pub struct SessionUi {
     /// Finie d'ici : « Se déconnecter », « Annuler », « Rendre l'ordinateur ». Sinon, et depuis quand, d'ailleurs.
     pub quit: bool,
     pub elsewhere: Option<Instant>,
+    /// Prêté, peut-être : sa page attend la réponse de la Station, au plus tard à cette heure.
+    pub lend_wait: Option<Instant>,
     /// Une session que personne n'utilise : l'avis, puis la fin.
     pub idle: Option<IdleUi>,
     pub idle_end: Option<IdleEndUi>,
@@ -1260,6 +1262,7 @@ impl SessionUi {
             light: false,
             quit: false,
             elsewhere: None,
+            lend_wait: None,
             idle: None,
             idle_end: None,
         }
@@ -2076,6 +2079,13 @@ impl App {
         self.found.iter().filter(|f| !self.store.hosts.iter().any(|h| h.address == f.address && h.port == f.port) && !of_account(f)).collect()
     }
 
+    /// Ce que l'on voit sur le réseau. L'ordre ne change pas sous les doigts : chacun garde sa place, les nouveaux vont à la fin.
+    pub fn set_found(&mut self, mut list: Vec<Found>) {
+        list.sort_by_key(|f| (f.name.to_lowercase(), f.key()));
+        list.sort_by_key(|f| self.found.iter().position(|o| o.key() == f.key()).unwrap_or(usize::MAX));
+        self.found = list;
+    }
+
     /// La place, maintenant, de l'ordinateur désigné par `key` ([`Found::key`]) ; `None` : il n'est plus là.
     pub fn found_at(&self, key: &str) -> Option<usize> {
         self.new_found().iter().position(|f| f.key() == key)
@@ -2624,6 +2634,9 @@ impl App {
     pub fn ended_elsewhere(&mut self) -> Option<String> {
         let s = self.session.as_mut().filter(|s| !s.quit && s.streamed && !s.visitor() && s.ps.is_none() && s.idle_end.is_none())?;
         s.elsewhere = Some(Instant::now());
+        let host = s.host.clone();
+        let lends = self.live.get(&host).is_some_and(|l| l.lend == Some(LendAvail::Available) || l.lend_view.is_some());
+        if let Some(s) = self.session.as_mut().filter(|_| lends) { s.lend_wait = Some(Instant::now() + std::time::Duration::from_secs(3)) }
         Some(kybernow_ui::textes::tx("session.openElsewhere.anotherDeviceTookOverOr").into())
     }
 
@@ -4694,6 +4707,8 @@ impl App {
             }
             self.lend_polled(id, p.lend, p.lend_view.clone());
         }
+        // Un sondage parti avant la fin ne répond pas à la question.
+        if let Some(s) = self.session.as_mut().filter(|s| s.host == id && s.elsewhere.is_some_and(|t| t.elapsed().as_millis() > 500)) { s.lend_wait = None }
         // Ni un autre appareil, ni Admin : l'ordinateur est prêté, et l'accueil le dit.
         if p.lend_view.as_ref().is_some_and(|v| v.state != LendHostState::Free) && self.session.as_ref().is_some_and(|s| s.elsewhere.is_some() && s.host == id) {
             self.session = None;

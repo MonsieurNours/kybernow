@@ -3183,7 +3183,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.image_is_last.insert(id, false);
         }
         Event::Found(list) => {
-            app.found = list;
+            app.set_found(list);
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
             if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
@@ -3495,8 +3495,10 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 && let Some(why) = app.ended_elsewhere(id)
             {
                 // Prêté, l'accueil le dira à la place.
-                actions.extend(app.lend_after(id));
-                if let Some(s) = app.session_by_mut(id) { s.phase = Phase::Ended { error: Some(why) } }
+                let ask = app.lend_after(id);
+                let wait = match &ask { Some(Action::LendAfter { expected: true, .. }) => Some(3000), Some(_) => Some(1200), None => None };
+                actions.extend(ask);
+                if let Some(s) = app.session_by_mut(id) { (s.phase, s.lend_wait) = (Phase::Ended { error: Some(why) }, wait.map(|ms| Instant::now() + Duration::from_millis(ms))) }
             }
             let Some(s) = app.session_by(id) else { return };
             let finished = matches!(s.phase, Phase::Ended { error: None });
@@ -4029,7 +4031,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         // Un ordinateur d'un compte : ses réglages synchronisés sont relus d'abord (1,5 s au plus).
         Action::Connect { host, profile } => {
-            if !accounts::before_session(app, tx, &host, profile) {
+            if accounts::before_session(app, tx, &host, profile) {
+                app.opening = Some(host);
+            } else {
+                app.opening = None;
                 connect(app, lives, wins, tx, &host, profile)
             }
         }

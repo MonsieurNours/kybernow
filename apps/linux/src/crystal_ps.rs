@@ -557,7 +557,7 @@ mod tests {
         for l in PLACES {
             let mut t = paired(l);
             assert_eq!(t.c.ui.mode, Mode::Home);
-            t.choose(if l == Layout::Desktop { "[data-a=pc][data-v=\"1\"]" } else { "[data-id=pc1]" });
+            t.choose(if l == Layout::Desktop { "[data-a=pc][data-v=\"ps:AA\"]" } else { "[data-id=\"pc:ps:AA\"]" });
             t.run(900.0);
             assert_eq!((t.app.store.selected.as_deref(), t.c.ui.mode), (Some("ps:AA"), Mode::Console), "{l:?} : {}", t.text());
             assert!(t.text().contains("PS5 du salon") && t.text().contains("Allumée"));

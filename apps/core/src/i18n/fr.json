@@ -39,8 +39,6 @@
     "network": "aucun paquet de réveil n'est parti ({error})"
   },
   "session": {
-    "mode_physical": "cet ordinateur montre son propre écran, qui garde sa définition",
-    "mode_screens": "avec plusieurs écrans, chacun garde la définition du vôtre",
     "account_no_kyber_token": "Cette Station ne donne pas encore de jeton aux comptes KyberNow : mettez-la à jour.",
     "internal": "erreur interne de la session",
     "reconnecting": "Reconnexion…",
@@ -59,7 +57,9 @@
     "start_image": "démarrage de l'image : {error}",
     "after_station_restart": "{reason}, même après un redémarrage de la Station",
     "station_not_back": "la Station tarde à revenir après son redémarrage : ouvrez Admin pour en savoir plus",
-    "admin_silent": "l'ordinateur ne répond pas (rien en {seconds} s) : vérifiez qu'il est allumé et que KyberNow Station tourne, puis réessayez"
+    "admin_silent": "l'ordinateur ne répond pas (rien en {seconds} s) : vérifiez qu'il est allumé et que KyberNow Station tourne, puis réessayez",
+    "mode_physical": "cet ordinateur montre son propre écran, qui garde sa définition",
+    "mode_screens": "avec plusieurs écrans, chacun garde la définition du vôtre"
   },
   "update": {
     "download_of": "téléchargement de {url} : {error}",
@@ -588,12 +588,49 @@
     }
   },
   "near": {
+    "nobody": "Ouvrez KyberNow Link sur l’appareil à ajouter, puis touchez « Utiliser cet appareil comme écran ».",
+    "ask_screen": "{computer} veut utiliser cet écran",
+    "ask_screen_left": "Cet appareil devient un écran de plus, à gauche des siens.",
+    "ask_screen_right": "Cet appareil devient un écran de plus, à droite des siens.",
+    "ask_session": "Continuer la session ici ?",
+    "ask_session_text": "{computer} s’affiche sur {from}. L’image passera sur cet écran.",
+    "ask_bring": "Continuer la session sur {from} ?",
+    "ask_bring_text": "L’image de {computer} passera sur {from}. Rien ne se ferme sur l’ordinateur.",
+    "ask_window": "Une fenêtre de {computer}",
+    "ask_window_text": "Elle s’affichera seule sur cet écran.",
+    "ask_from": "Demande envoyée depuis {from}.",
+    "ask_here": "Demande faite sur l’ordinateur.",
+    "lost": "L’ordinateur ne répond plus : cet appareil n’est plus un de ses écrans.",
     "too_old": "Mettez à jour KyberNow Station sur cet ordinateur.",
     "refused": "La demande a été refusée sur {device}.",
     "expired": "Personne n’a répondu à temps sur {device}.",
     "gone": "KyberNow Link n’est plus ouvert sur {device}.",
     "left": "Arrêté sur {device}.",
     "stopped": "L’ordinateur y a mis fin.",
-    "failed": "{device} n’a pas pu être utilisé."
+    "failed": "{device} n’a pas pu être utilisé.",
+    "locked": "Déverrouillez {computer} d’abord, puis recommencez.",
+    "adds_title": "{device} veut ajouter un écran",
+    "adds_text": "Il deviendrait un écran de {computer}, avec ses propres commandes. Votre session continue.",
+    "lost_text": "Vos fenêtres gardent leur place un instant. Sans réponse, elles reviennent sur {computer}.",
+    "moves_title": "{device} prend la suite",
+    "moves_text": "La session reste ici jusqu’à sa première image.",
+    "watches": "{device} regarde cette session.",
+    "watches_stop": "Arrêter",
+    "moved_text": "Tout est resté ouvert sur {computer}. Vous pouvez la reprendre ici.",
+    "live_line": "En session sur {device}, en direct",
+    "bring": "Reprendre ici",
+    "accepted": "Appareils acceptés",
+    "accepted_help": "Leurs demandes passent sans question. Retirés, ils vous la poseront de nouveau.",
+    "accepted_here": "Depuis cet ordinateur",
+    "accepted_from": "Sur {computer}",
+    "accepted_drop": "Retirer",
+    "cannot_answer": "{device} est en session et ne peut pas répondre. Réessayez quand la session sera finie.",
+    "session": "Une session a commencé sur l’ordinateur : elle a pris ses écrans.",
+    "leaving": "Une session commence : cet écran se retire.",
+    "ask_live": "{from} veut voir cette session",
+    "ask_live_text": "Son accueil en montrera l’image en direct, sans le son ni les commandes.",
+    "busy": "Déjà occupé",
+    "never": "Ne plus demander",
+    "accepted_never": "Sur {computer}, toujours refusé"
   }
 }

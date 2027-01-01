@@ -710,6 +710,7 @@ mod tests {
             (s.streamed, s.phase) = (true, Phase::Ended { error: Some("réseau perdu".into()) });
             t.run(500.0);
             assert!(view(&t) == Some(View::Dropped) && t.text().contains("15:00"), "{}", t.text());
+            t.run(600.0);
             assert!(matches!(&t.choose("[data-a=revenir]")[..], [Action::ComeBack(_)]));
             t.run(500.0);
             assert_eq!(view(&t), Some(View::Preparing));
@@ -969,6 +970,7 @@ mod tests {
         let mut t = friend(LendState::Free);
         dropped(&mut t, true);
         t.run(500.0);
+        t.run(600.0);
         let acts = t.choose("[data-a=revenir]");
         let Some(Action::ComeBack(source)) = acts.first().cloned() else { panic!("{acts:?}") };
         t.app.borrow_failed(&source, core_text("lend.no_code", &[]));
@@ -985,6 +987,7 @@ mod tests {
         dropped(&mut t, false);
         t.run(500.0);
         t.app.borrowed_seen("lend:1", LendLive::default(), Some("secret".into()));
+        t.run(600.0);
         assert!(!t.choose("[data-a=revenir]").iter().any(|a| matches!(a, Action::ComeBack(_))));
         t.run(500.0);
         assert_eq!(view(&t), Some(View::Password));

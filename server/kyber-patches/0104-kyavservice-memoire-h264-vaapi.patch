@@ -1,0 +1,75 @@
+diff --git a/kyavservice/src/rate_control.rs b/kyavservice/src/rate_control.rs
+index 00f5613..1eceb46 100644
+--- a/kyavservice/src/rate_control.rs
++++ b/kyavservice/src/rate_control.rs
+@@ -28,6 +28,13 @@ use kyavservice_types::VideoCodec;
+ 
+ /// Frames of the rate control buffer, at the peak rate.
+ pub(crate) const VBV_FRAMES: u32 = 1;
++/// KyberNow (0104): the same for H.264 through VA-API on an Intel card. Measured
++/// on a UHD 630 (ticket 164): with one frame its rate control never brings the
++/// quality back after a movement, even on a still picture (28.8 dB one second
++/// later, 53.3 dB with four); HEVC does. A large frame may then take up to
++/// four frame times to send where the link is no faster than the bitrate. No
++/// other card was measured: they keep one frame.
++pub(crate) const INTEL_H264_VBV_FRAMES: u32 = 4;
+ /// Largest interval between two keyframes, in frames (as NVENC had already).
+ pub(crate) const KEYFRAME_INTERVAL: u32 = 600;
+ 
+@@ -47,7 +54,26 @@ pub(crate) enum Encoder {
+ /// Options to add after the encoder's own (and before a custom encoder
+ /// configuration, which wins), as (key, value) strings for av_opt_set.
+ pub(crate) fn options(encoder: Encoder, codec: &VideoCodec) -> Vec<(&'static str, String)> {
+-    let mut options = vec![("kn_vbv_frames", VBV_FRAMES.to_string())];
++    options_on(encoder, codec, encoder == Encoder::Vaapi && intel_vaapi())
++}
++
++/// VA-API opens an Intel card: the first render node, as FFmpeg does.
++pub(crate) fn intel_vaapi() -> bool {
++    (128..136)
++        .find_map(|n| std::fs::read_to_string(format!("/sys/class/drm/renderD{n}/device/vendor")).ok())
++        .is_some_and(|id| is_intel(&id))
++}
++
++fn is_intel(vendor: &str) -> bool {
++    vendor.trim().eq_ignore_ascii_case("0x8086")
++}
++
++fn options_on(encoder: Encoder, codec: &VideoCodec, intel: bool) -> Vec<(&'static str, String)> {
++    let frames = match (encoder, codec) {
++        (Encoder::Vaapi, VideoCodec::H264) if intel => INTEL_H264_VBV_FRAMES,
++        _ => VBV_FRAMES,
++    };
++    let mut options = vec![("kn_vbv_frames", frames.to_string())];
+     let keyframes = ("g", KEYFRAME_INTERVAL.to_string());
+     match encoder {
+         // `g` is already set (600, or 120 with intra refresh).
+@@ -99,6 +125,28 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn only_h264_on_intel_through_vaapi_has_a_larger_buffer() {
++        for encoder in [
++            Encoder::Nvenc,
++            Encoder::Amf,
++            Encoder::Qsv,
++            Encoder::Vaapi,
++            Encoder::X264,
++            Encoder::VideoToolbox,
++        ] {
++            for codec in [VideoCodec::H264, VideoCodec::HEVC, VideoCodec::AV1] {
++                for intel in [false, true] {
++                    let larger = intel && encoder == Encoder::Vaapi && codec == VideoCodec::H264;
++                    let options = options_on(encoder, &codec, intel);
++                    let frames = get(&options, "kn_vbv_frames");
++                    assert_eq!(frames, Some(if larger { "4" } else { "1" }), "{encoder:?} {codec:?} {intel}");
++                }
++            }
++        }
++        assert!(is_intel("0x8086\n") && !is_intel("0x1002\n") && !is_intel("0x10de\n") && !is_intel(""));
++    }
++
+     #[test]
+     fn constant_bitrate_and_keyframes_where_ffmpeg_left_defaults() {
+         let nvenc = options(Encoder::Nvenc, &VideoCodec::H264);
