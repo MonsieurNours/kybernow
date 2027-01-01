@@ -779,7 +779,7 @@ public final class SessionEngine: @unchecked Sendable {
             DispatchQueue.main.async { me.onRecording?(state, text) }
         }
         platform.on_direct = { ud, state, text in
-            let path = DirectPath(state: .init(rawValue: Int(state)) ?? .off, text: text.map { String(cString: $0) } ?? "")
+            let path = DirectPath(state: DirectPath.State(rawValue: Int(state)) ?? .off, text: text.map { String(cString: $0) } ?? "")
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.onDirect?(path) }
         }
