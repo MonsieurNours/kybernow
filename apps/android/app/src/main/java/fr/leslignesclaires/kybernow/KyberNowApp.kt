@@ -1,6 +1,7 @@
 package fr.leslignesclaires.kybernow
 
 import android.app.Application
+import android.app.LocaleManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
@@ -155,6 +156,7 @@ open class KyberNowApp : Application() {
         discovery = Discovery(this)
         device = DeviceIdentity.of(this)
         form = DeviceIdentity.formFactor(this)
+        carryLanguage()
         speak()
         // Ce qui a marché pour les décodeurs de cet appareil, oublié après une mise à jour du système ou de l'app.
         val installed = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }.getOrDefault(0)
@@ -192,18 +194,35 @@ open class KyberNowApp : Application() {
     private val languages by lazy { getSharedPreferences("langue", MODE_PRIVATE) }
     private var spoken: android.content.res.Resources? = null
 
-    private val chosenLanguage: String get() {
+    /** À partir d'Android 13, la langue de l'app est à Android (Réglages › Applications) : lue et écrite chez lui, sans attendre un écran comme AppCompat. */
+    private val system: LocaleManager? get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) getSystemService(LocaleManager::class.java) else null
+
+    /** La langue choisie : `fr`, `en`, ou rien (« Auto »). */
+    val chosenLanguage: String get() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return system?.applicationLocales?.takeIf { !it.isEmpty }?.let(::spokenHere).orEmpty()
         val app = AppCompatDelegate.getApplicationLocales()
-        return if (!app.isEmpty) app[0]!!.language else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) languages.getString("choisie", "").orEmpty() else ""
+        return if (!app.isEmpty) app[0]!!.language else languages.getString("choisie", "").orEmpty()
+    }
+
+    /** Un appareil passé à Android 13 : la langue choisie dans l'app va une fois à Android, sauf s'il en a déjà une pour elle. */
+    protected fun carryLanguage() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val ours = languages.getString("choisie", null) ?: return
+        val system = system ?: return
+        if (ours.isNotEmpty() && system.applicationLocales.isEmpty) system.applicationLocales = LocaleList.forLanguageTags(ours)
+        languages.edit().remove("choisie").apply()
     }
 
     /** « Langue » : [tag] `fr`, `en`, ou `auto` (celle du système). Tout de suite, partout. */
     fun setLanguage(tag: String) {
         val chosen = if (tag == "auto") "" else tag
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) languages.edit().putString("choisie", chosen).apply()
-        // AppCompat lit la langue du système dans les ressources de l'app : traduites, elles la lui cacheraient (retour à « Auto »).
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) spoken = baseContext.spokenIn(systemLocales())
-        AppCompatDelegate.setApplicationLocales(if (chosen.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(chosen))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) system?.applicationLocales = LocaleList.forLanguageTags(chosen)
+        else {
+            languages.edit().putString("choisie", chosen).apply()
+            // AppCompat lit la langue du système dans les ressources de l'app : traduites, elles la lui cacheraient (retour à « Auto »).
+            spoken = baseContext.spokenIn(systemLocales())
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(chosen))
+        }
         speak()
     }
 
@@ -224,8 +243,9 @@ open class KyberNowApp : Application() {
 
     /** Une langue choisie avant que l'app ne la garde elle-même : AppCompat ne la rend qu'au premier écran. */
     fun languageSeen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
         val app = AppCompatDelegate.getApplicationLocales()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || app.isEmpty || languages.getString("choisie", "") == app[0]!!.language) return
+        if (app.isEmpty || languages.getString("choisie", "") == app[0]!!.language) return
         languages.edit().putString("choisie", app[0]!!.language).apply()
         speak()
     }
