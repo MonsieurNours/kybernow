@@ -68,8 +68,11 @@ Installez KyberNow Station, gratuite, sur votre PC Windows 10 ou 11, ou sur votr
 UNE IMAGE À LA TAILLE DE VOTRE ÉCRAN
 L'ordinateur crée un écran à la définition et à la fréquence de votre appareil : jusqu'à 120 Hz sur un iPhone ou un iPad ProMotion, jusqu'à la 4K à 60 Hz sur l'Apple TV. Sur un écran HDR, vos jeux et votre bureau arrivent en HDR. Le son suit votre appareil : stéréo, 5.1 ou 7.1 sur un ampli branché à l'Apple TV, et audio spatial dans les AirPods. Si le Wi-Fi décroche, l'app se reconnecte toute seule.
 
+VOS JEUX ET VOS APPS DÈS L'ACCUEIL
+Sous chaque ordinateur, retrouvez le jeu que vous venez de quitter, vos favoris et les derniers ouverts. Un toucher ouvre la session et le lance. Si l'ordinateur est en veille, l'app le réveille d'abord.
+
 SUR L'IPHONE
-Le doigt sert de pavé tactile, ou de pointeur si vous préférez toucher l'écran directement. Le clavier s'ouvre d'un geste, avec une rangée de touches utiles au-dessus : Échap, Ctrl, Alt, les flèches, F1 à F12, Ctrl + Alt + Suppr. Une manette à l'écran se pose sur l'image quand vous n'avez pas la vôtre.
+Le doigt sert de pavé tactile, ou de pointeur si vous préférez toucher l'écran directement. Touchez un champ de texte de l'ordinateur et le clavier s'ouvre tout seul, avec une rangée de touches utiles au-dessus : Échap, Ctrl, Alt, les flèches, F1 à F12, Ctrl + Alt + Suppr. Une manette à l'écran se pose sur l'image quand vous n'avez pas la vôtre.
 
 SUR L'IPAD
 Le clavier et le trackpad marchent comme sur un ordinateur. L'Apple Pencil arrive sur l'ordinateur comme un vrai stylet, avec la pression et l'inclinaison, pour dessiner, retoucher ou annoter. Le texte net garde les lettres fines pour vos documents et vos tableaux.
@@ -95,7 +98,7 @@ KyberNow est gratuit et libre, sans compte obligatoire, sans abonnement et sans 
 PlayStation, PS5 et PS4 sont des marques de Sony Interactive Entertainment Inc. KyberNow n'est ni affilié à Sony, ni approuvé par Sony.
 ```
 
-[3515]
+[3799]
 
 ## Mots-clés (100 au plus)
 
@@ -116,6 +119,23 @@ Première version de KyberNow Link sur l'App Store. Retrouvez votre PC Windows o
 ```
 
 [160]
+
+## Nouveautés de la 0.90
+
+À utiliser seulement si une version est déjà en ligne : App Store Connect n'a pas ce champ pour une première version.
+
+```text
+KyberNow Link a une nouvelle interface, en clair ou en sombre.
+
+• Vos jeux et vos apps dès l'accueil : un toucher ouvre la session et lance celui que vous choisissez. Si l'ordinateur dort, l'app le réveille.
+• La connexion montre ses étapes. Si quelque chose ne va pas, l'app dit quoi vérifier.
+• iPhone et iPad : en session, une petite poignée remplace la barre, et l'iPhone peut rester debout. Le clavier s'ouvre tout seul quand vous touchez un champ de texte.
+• iPhone et iPad : les réglages sont rangés par lieu, avec une recherche.
+• Apple TV : un nouvel accueil et une nouvelle icône.
+• Le son ne manque plus au début d'une session, et ne prend plus de retard au départ.
+
+Mettez aussi à jour KyberNow Station sur votre ordinateur pour voir vos jeux à l'accueil.
+```
 
 ## Notes pour l'App Review
 

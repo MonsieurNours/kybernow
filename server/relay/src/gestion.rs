@@ -171,12 +171,14 @@ impl Gestion {
                 let typed = req.form.iter().find(|(k, _)| k == "password").map(|(_, v)| v.as_str()).unwrap_or("");
                 if !self.password_ok(cfg, typed) {
                     self.failed(req.ip);
-                    tracing::warn!(ip = %req.ip, "gestion : mot de passe refusé");
+                    tracing::warn!("gestion : mot de passe refusé");
+                    tracing::debug!(ip = %req.ip, "gestion : mot de passe refusé");
                     return login(200, Some(esc(text(lang, "relay.pages.manager.thatIsntTheRightPassword"))));
                 }
                 let exp = req.now + SESSION_SECS;
                 let value = format!("{exp}.{}", self.sign(&format!("gestion:{exp}")));
-                tracing::info!(ip = %req.ip, "gestion : connexion par mot de passe");
+                tracing::info!("gestion : connexion par mot de passe");
+                tracing::debug!(ip = %req.ip, "gestion : connexion par mot de passe");
                 return redirect("/gestion", vec![format!("{COOKIE}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={SESSION_SECS}")]);
             }
             ("/gestion/connexion", false) => return redirect("/gestion", Vec::new()),
@@ -196,7 +198,11 @@ impl Gestion {
             }
             None => return login(200, None),
         };
-        let by = if who.is_empty() { "mot de passe" } else { who.as_str() };
+        // Pour le journal : le numéro du compte, pas son adresse.
+        let by = match accounts.filter(|_| !who.is_empty()) {
+            Some(a) => a.db().account_by_email(&who).ok().flatten().map_or("un compte".into(), |a| format!("compte {}", a.id)),
+            None => "mot de passe".to_string(),
+        };
         let field = |k: &str| req.form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
         let query = |k: &str| req.query.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
         if req.post && !self.csrf_ok(req, field("csrf")) {
@@ -222,7 +228,7 @@ impl Gestion {
                     _ => Ok(false),
                 };
                 match done {
-                    Ok(_) => tracing::info!(appareil = %code, action = field("action"), par = by, "gestion"),
+                    Ok(_) => tracing::info!(appareil = %code, action = field("action"), par = %by, "gestion"),
                     Err(e) => tracing::warn!("gestion : {e:#}"),
                 }
                 redirect(back, Vec::new())
@@ -254,7 +260,7 @@ impl Gestion {
                     let (notice, account) = decide_account(accounts, field("action"), field("email"), &who);
                     if !matches!(notice, "soi" | "erreur" | "sans-codes" | "sans-attente") {
                         // Le numéro du compte, pas son adresse : un compte supprimé ne reste pas dans le journal.
-                        tracing::info!(action = field("action"), compte = account, par = by, "gestion des comptes");
+                        tracing::info!(action = field("action"), compte = account, par = %by, "gestion des comptes");
                     }
                     return Reply { status: 303, location: Some(format!("/gestion/comptes{q}&avis={notice}")), ..Reply::default() };
                 }

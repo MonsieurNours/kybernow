@@ -225,7 +225,7 @@ impl Ui {
     pub fn paired(&mut self, r: Result<(), Option<Snag>>) {
         self.ps.entry.busy = false;
         match r {
-            Ok(()) => { self.sound("lamp"); self.show_sheet(Sheet::Paired, false) }
+            Ok(()) => { self.sound("key"); self.show_sheet(Sheet::Paired, false) }
             Err(None) => self.show_sheet(Sheet::Refused, false),
             Err(s) => { self.ps.entry.snag = s; self.sound("snag"); self.want = Some(FIRST.into()) }
         }
@@ -234,7 +234,7 @@ impl Ui {
     pub fn sent(&mut self, r: Result<(), Snag>) {
         self.ps.entry.busy = false;
         match r {
-            Ok(()) => { self.sound("key"); self.show_sheet(Sheet::Sent, false) }
+            Ok(()) => self.show_sheet(Sheet::Sent, false),
             Err(s) => { self.ps.entry.snag = Some(s); self.sound("snag"); self.want = Some(FIRST.into()) }
         }
     }

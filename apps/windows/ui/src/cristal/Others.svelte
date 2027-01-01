@@ -20,6 +20,7 @@
   import type { Snippet } from 'svelte'
   import { Button, Choice, Dot } from '$cristal'
   import { tx } from '$cristal/texts'
+  import { Settled } from '../journey/settled'
   import Thumb from './Thumb.svelte'
 
   let {
@@ -33,6 +34,10 @@
     card,
   }: { tiles: Tile[]; lists: { value: string; label: string }[]; list: string; onlist: (v: string) => void; plusOpen: boolean; onplus: () => void; plus?: HTMLButtonElement | null; /** L'invitation au compte. */ card?: Snippet } = $props()
 
+  // Une tuile qui apparaît ne prend pas le clic visé à côté.
+  const settled = new Settled()
+  $effect.pre(() => settled.watch(tiles.map((o) => o.id).join()))
+
   // Plus d'ordinateurs que de place : la molette fait défiler la rangée.
   function wheel(e: WheelEvent & { currentTarget: HTMLElement }) {
     if (!e.deltaX && e.deltaY) e.currentTarget.scrollLeft += e.deltaY
@@ -43,7 +48,7 @@
   {#if lists.length > 1}<div class="lists"><Choice label={tx('link', 'home.others')} options={lists} value={list} onpick={onlist} /></div>{/if}
   <div class="tiles" onwheel={wheel}>
     {#each tiles as o (o.id)}
-      <button type="button" onclick={(e) => o.pick(e.currentTarget)}>
+      <button type="button" onclick={(e) => settled.pick(() => o.pick(e.currentTarget))()}>
         <Thumb picture={o.picture} tint={o.tint} off={o.off} />
         <span><b>{o.name}</b><small><Dot state={o.dot ?? 'on'} />{o.state}</small></span>
       </button>

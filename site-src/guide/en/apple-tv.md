@@ -44,6 +44,10 @@ Then choose a profile (Game, Desktop, Max or Auto), and “Connect”.
 
 <!-- capture: tv.accueil | The home screen on the TV, with “Connect” already selected. -->
 
+## Your games and apps
+
+Under the chosen computer: the one you have just left, your favourites, then the last ones opened. <kbd>OK</kbd> opens the session and starts the title. If the computer is asleep, the app wakes it first. “See all” gives the full list, with a search. Holding <kbd>OK</kbd> makes a title a favourite. The Station must be up to date.
+
 ## On the Apple TV Home Screen
 
 Put KyberNow in the top row of the Apple TV Home Screen. The “Resume on a computer” row then shows each computer with its last picture: one click opens the session directly.
