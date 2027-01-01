@@ -30,6 +30,8 @@ pub enum Shown {
     Reading,
     Empty,
     Ready,
+    /// À voir seulement : un invité ne les ouvre pas (docs/titres.md).
+    Look,
 }
 
 #[cfg(feature = "core")]
@@ -76,9 +78,9 @@ mod read {
                 Shelf::Empty => return (Shown::Empty, Vec::new(), None),
                 Shelf::Hidden => return (Shown::Hidden, Vec::new(), None),
             }
-            let Some(t) = list.filter(|t| t.can_launch) else { return (Shown::Hidden, Vec::new(), None) };
-            // Le titre à reprendre d'abord, puis l'ordre de l'accueil.
-            let resume = t.resume.as_deref().and_then(|id| t.find(id));
+            let Some(t) = list else { return (Shown::Hidden, Vec::new(), None) };
+            // Le titre à reprendre d'abord, puis l'ordre de l'accueil ; qui ne peut rien ouvrir n'a rien à reprendre.
+            let resume = t.resume.as_deref().filter(|_| t.can_launch).and_then(|id| t.find(id));
             let rows = resume
                 .into_iter()
                 .chain(t.titles.iter().filter(|x| Some(&x.id) != resume.map(|r| &r.id)))
@@ -100,7 +102,7 @@ mod read {
                     }
                 })
                 .collect();
-            (Shown::Ready, rows, t.note(lang).filter(|_| t.show))
+            (if t.can_launch { Shown::Ready } else { Shown::Look }, rows, t.note(lang).filter(|_| t.show))
         }
 
         /// L'étoile d'un titre : sur l'ordinateur depuis un appareil de confiance, sinon ici seulement (le cœur décide).

@@ -314,6 +314,9 @@ class RelayUiTest {
         // L'avis bref de link-ui : « {prénom} demande à rejoindre. » (avec son point, à la différence de la ligne du panneau).
         rule.onNodeWithText("Léa demande à rejoindre.").assertExists()
         rule.onNodeWithText("Voir").performClick()
+        assertTrue("un appui déjà parti n'y répond pas", !ui.shareOpen)
+        afterHold()
+        rule.onNodeWithText("Voir").performClick()
         assertTrue(ui.shareOpen)
     }
 

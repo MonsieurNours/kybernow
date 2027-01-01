@@ -4115,6 +4115,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         settings: settings.clone(),
         auto_reconnect: s.auto_reconnect,
         gamepad_xbox360: s.gamepad != "fidele",
+        pad_view: None,
         clipboard: s.clipboard,
         recovery: Default::default(),
         role: SessionRole::Host,

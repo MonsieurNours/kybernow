@@ -10,5 +10,5 @@ T="$(uname -m)-apple-macos14.0"
 xcrun swiftc -O -swift-version 5 -suppress-warnings -target "$T" -parse-as-library -module-name KyberKit -emit-module -emit-module-path "$WORK/KyberKit.swiftmodule" \
     -emit-library -static -o "$WORK/libKyberKit.a" "$HERE/kyberkit.swift" "$APPS/macos/KyberKit/Overlays.swift"
 xcrun swiftc -O -swift-version 5 -suppress-warnings -target "$T" -module-name Peintre -I "$WORK" -L "$WORK" -lKyberKit -o "$WORK/peintre" \
-    "$HERE/main.swift" "$APPS/macos/KyberNow/Cristal/SurfacesPeintes.swift" "$APPS/apple/Cristal/KNPalette.swift" "$APPS/../brand/v3/produits/swift/KyberNowTokens.swift"
+    "$HERE/main.swift" "$APPS/macos/KyberNow/Cristal/SurfacesPeintes.swift" "$APPS/macos/KyberNow/Cristal/PaintVeil.swift" "$APPS/apple/Cristal/KNPalette.swift" "$APPS/../brand/v3/produits/swift/KyberNowTokens.swift"
 "$WORK/peintre"

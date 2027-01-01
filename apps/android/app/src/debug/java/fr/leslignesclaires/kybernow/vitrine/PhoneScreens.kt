@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.vitrine
 
+import fr.leslignesclaires.kybernow.ui.home.TitleSearch
+import fr.leslignesclaires.kybernow.ui.home.ShelfActions
+import fr.leslignesclaires.kybernow.ui.home.AllTitles
 import fr.leslignesclaires.kybernow.ui.home.BannerView
 import fr.leslignesclaires.kybernow.ui.home.Banner
 import androidx.compose.foundation.background
@@ -57,7 +60,8 @@ internal fun VitrineData.Lang.friend(t: Texts, guest: Boolean): StageItem {
     return StageItem(
         id, name(id), computer(id).getString("systeme"), tint(id), state = if (guest) t.link("titles.invite", "personne" to "Sam") else t.link("titles.ami", "personne" to "Sam", "heure" to if (t.french) "18 h" else "6 PM"),
         note = computer(id).getString("affichage"), picture = picture(id), primary = StageAct(t.link("home.connect")) {}, second = StageAct(t.link(if (guest) "titles.quitter" else "titles.rendre")) {},
-        shelf = Shelf.Titles(titles(id)), friend = true,
+        // Un invité voit les titres sans les ouvrir : ni « Reprendre », ni étoile.
+        shelf = Shelf.Titles(titles(id), opens = !guest), friend = true,
     )
 }
 
@@ -101,6 +105,9 @@ internal fun plain(items: List<StageItem>, busy: Boolean, t: Texts) = items.mapI
     if (i == 0 && busy) x.copy(shelf = titles, dot = Dot.Waiting, state = t.link("start.update.updatingTheStation")) else x.copy(shelf = titles)
 }
 
+/** « Tout voir », dans les états du catalogue. */
+internal val SEARCHES = listOf("tout" to TitleSearch(), "tout.source" to TitleSearch(source = "steam"), "tout.recherche" to TitleSearch("col"), "tout.rien" to TitleSearch("zzz"))
+
 internal fun phoneScreens() = with(VitrineScreens) {
     for (k in listOf("m1", "m2", "m4", "m5", "s1")) add("bienvenue.tel.$k") { s, d -> Phone(s, plain(d.items(texts()), k == "m2", texts()), banner = banners(texts(), d.name("main")).getValue(if (k == "m2") "m2" else k)) }
     add("phone.accueil") { s, d -> Phone(s, d.items(texts())) }
@@ -117,6 +124,7 @@ internal fun phoneScreens() = with(VitrineScreens) {
     add("phone.favori") { s, d -> Phone(s, d.items(texts(), favorite = "col")) { PhoneNotice(texts().link("titles.mis", "t" to "Col de Minuit"), Icons.etoile) } }
     add("phone.connexion") { s, d -> Phone(s, d.items(texts()), connecting = Connecting(d.name("main"), steps(1))) }
     add("phone.connexion.titre") { s, d -> Phone(s, d.items(texts()).map { it.copy(picture = d.title("col")) }, connecting = Connecting("Col de Minuit", steps(1), texts().link("titles.sur", "n" to d.name("main")))) }
+    for ((id, search) in SEARCHES) add("phone.$id") { s, d -> Phone(s, d.items(texts())) { AllTitles(true, d.items(texts())[0], ShelfActions(), Form.Phone, {}, PHONE, search) } }
     add("phone.muet.rien") { s, d -> Phone(s, d.asleep(texts(), Dot.Warning, WakeNote.Silent(d.name("studio"))), 3) }
 }
 
