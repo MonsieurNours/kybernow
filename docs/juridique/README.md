@@ -42,10 +42,7 @@ Dans les textes, `[À COMPLÉTER]` attend une information, `[À DÉCIDER]` une d
 
 **Durées** :
 
-- journaux techniques du relais : durée maximale en jours (aujourd'hui « quelques jours », tournés par taille) ;
-- sessions d'appareil inactives ; cookie de session de la console ;
 - comptes inactifs (3 ans proposés, après avertissement) ;
-- personnes ajoutées par e-mail sans créer de compte (30 jours proposés) ;
 - lignes du journal d'une organisation après la suppression du compte d'un membre ;
 - échanges avec le support, demandes de droits, registre des violations.
 
