@@ -31,6 +31,13 @@ tient KyberNowIOS/Cristal/Sounds.swift "microphone: app?.session?.micSending ?? 
 grep -qF 'if physical { (def.off, def.help)' "$APP/../macos/KyberNow/Cristal/ReglagesImage.swift" && grep -qF 'if physical { (hz.off, hz.help)' "$APP/../macos/KyberNow/Cristal/ReglagesImage.swift" || { echo "ÉCHEC : écran virtuel coupé, la définition ou la fréquence le rallument"; exit 1; }
 tient KyberNowIOS/Cristal/SessionTouchDesk.swift "facts.definition.refuse(SettingsText.ownDefinition)" "écran virtuel coupé, le panneau de la session le rallume"
 tient KyberNowIOS/Cristal/SettingsDesk.swift "d.inSession = app.session?.host.id == host.id" "un réglage qui attend la prochaine session ne le dit plus"
+tient KyberNowIOS/SessionController.swift "let expected = LendRules.expected(lend.view, accepted: lendAccepted)" "un prêt qui commence est annoncé comme une prise de main"
+if grep -rn "lend\.answer(" "$APP/KyberNowIOS" --include='*.swift' | grep -v "if await lend.answer(q, accept: yes) != nil { lendAccepted = false }"; then echo "ÉCHEC : une réponse à un prêt ne passe plus par answerLoan"; exit 1; fi
+# La bienvenue au premier lancement, et la demi-seconde des pages qui arrivent.
+tient KyberNowIOS/Cristal/Modele.swift "welcome.showIfNeeded()" "la bienvenue ne s'affiche plus au premier lancement"
+tient KyberNowIOS/Cristal/Stage.swift ".environment(\\.listGate, gate)" "la demi-seconde des listes ne protège plus rien"
+tient KyberNowIOS/Cristal/Pages.swift "wide: phone) { gate.run(action.run) }" "les boutons d'une page qui arrive répondent tout de suite"
+tient KyberNowIOS/Cristal/TouchBoard.swift '{ gate.run { session.end() } }' "« La connexion est coupée » répond tout de suite"
 tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un nom ou une couleur changés ne reviennent plus dans la session"
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
 grep -q "over(reason: engine?.endingError)" "$APP/../tvos/KyberNowTV/SessionModel.swift" || { echo "ÉCHEC : la raison d'une fin n'est plus lue"; exit 1; }
