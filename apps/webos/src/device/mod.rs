@@ -645,9 +645,11 @@ pub fn run(args: &[String]) {
         }
         // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
         {
+            let front = sticks.in_front(pads.in_front());
+            if !front { pads.forget_positions() }
             let ui = Some(&mut front.crystal.ui).filter(|u| u.on_pads());
             pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
-            if let Some(zones) = sticks.turn(ui, |s| pads.position(s)) {
+            if let Some(zones) = sticks.turn(ui, front, |s| pads.position(s)) {
                 app.store.app.stick_zones = zones;
                 app.store.save();
             }
@@ -841,6 +843,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         // demandé à l'ordinateur ramené à 2 Mbit/s (`set_background`, docs/link-ui.md, « Image qui n'est plus
         // regardée ») jusqu'au retour au premier plan.
         sdl::SDL_APP_WILLENTERBACKGROUND => {
+            pads.set_front(false);
             if let Some(p) = &input {
                 p.release_all();
             }
@@ -851,6 +854,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         // Retour au premier plan (sortie de veille du téléviseur, retour depuis une autre app) : traité par la boucle
         // (`resume_foreground`, WEBOS-14).
         sdl::SDL_APP_DIDENTERFOREGROUND => {
+            pads.set_front(true);
             FOREGROUND.store(true, Ordering::Release);
             *dirty = true;
         }

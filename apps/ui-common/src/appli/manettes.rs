@@ -91,15 +91,19 @@ impl Ui {
         let Some(p) = &mut self.pads else { return };
         let here = p.board.stick.here;
         p.board.stick = crate::vues::manettes::Stick { one_pad, here, ..Default::default() };
-        if matches!(p.board.sheet, Sheet::Measure | Sheet::Adjust) { self.pads_sheet(Sheet::List) }
+        if matches!(p.board.sheet, Sheet::Measure | Sheet::Adjust) {
+            p.changed = Some(self.now);
+            self.pads_sheet(Sheet::List);
+        }
     }
     /// Ce que le cœur vient d'en dire.
-    pub fn sticks_told(&mut self, t: Told) {
+    /// `heard` : la position du stick choisi est connue.
+    pub fn sticks_told(&mut self, heard: bool, t: Told) {
         let now = self.now;
         let Some(p) = &mut self.pads else { return };
         let before = p.board.stick.told.drifts;
         let b = &mut p.board;
-        (b.stick.told, b.stick.heard) = (t, true);
+        (b.stick.told, b.stick.heard) = (t, heard);
         b.stick.grew |= t.grew == Some(b.stick.side);
         match b.sheet {
             Sheet::Measure => {
@@ -123,7 +127,9 @@ impl Ui {
         self.pads_sheet(Sheet::List);
     }
     fn stick_zone(&mut self, f: impl FnOnce(u8) -> u8) {
+        let now = self.now;
         let Some(p) = &mut self.pads else { return };
+        if p.changed.is_some_and(|t| now < t + super::parcours::GUARD) { return }
         let s = &mut p.board.stick;
         let z = f(s.zone()).min(MOST);
         s.told.zones[s.side] = z;

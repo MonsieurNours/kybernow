@@ -115,7 +115,7 @@ Written, in the core: computation, measuring, held or worn stick, growing circle
 
 Written, on Android: offering, measuring, adjusting and putting back with the remote; cancelled measuring; setting stored, read again, controller in another slot; on-screen controller ignored; a single zone for the controller as a mouse.
 
-Linux and LG: the page and its path are in `apps/ui-common` (`vues/manettes.rs`, `appli/manettes.rs`), and the link with the core in `sticks.rs`, the same for both. SDL says nothing about a stick that doesn't move: its position has to be asked for (`Pads::position`), and nothing is measured before the first one. Menus and the controller used as a mouse get the corrected value (`Pads::corrected`), without the pointer's fixed zone; the game gets the raw value, which the core corrects once. The setting is written one second after the slider's last step. Tried with a remote, without a real controller.
+Linux and LG: the page and its path are in `apps/ui-common` (`vues/manettes.rs`, `appli/manettes.rs`), and the link with the core in `sticks.rs`, the same for both. SDL says nothing about a stick that doesn't move: its position has to be asked for (`Pads::position`), and nothing is measured before the first one. With the app set aside or the device asleep, SDL no longer follows the sticks: measuring stops, and waits for the stick to move once you're back. Menus and the controller used as a mouse get the corrected value (`Pads::corrected`), without the pointer's fixed zone; the game gets the raw value, which the core corrects once. The setting is written one second after the slider's last step. Tried with a remote, without a real controller.
 
 Still to come, with the other pages: the menus and the mouse of each app.
 

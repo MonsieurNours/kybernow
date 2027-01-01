@@ -132,7 +132,7 @@ Android : `model/StickZones.kt` et `ui/gamepads/StickPage.kt`. Une manette dont 
 
 Écrits, sur Android : proposer, mesurer, régler et remettre à la télécommande ; mesure annulée ; réglage gardé, relu, la manette à une autre place ; manette à l'écran ignorée ; une seule zone pour la manette en souris.
 
-Linux et LG : la page et son parcours dans `apps/ui-common` (`vues/manettes.rs`, `appli/manettes.rs`), le lien avec le cœur dans `sticks.rs`, le même pour les deux. SDL tait un stick qui ne bouge pas : sa position se demande (`Pads::position`), et rien n'est mesuré avant la première. Les menus et la manette en souris reçoivent la valeur corrigée (`Pads::corrected`), sans la zone fixe du pointeur ; le jeu reçoit la valeur brute, que le cœur corrige une fois. Le réglage est écrit une seconde après le dernier pas de la barre. Essayé à la télécommande, sans vraie manette.
+Linux et LG : la page et son parcours dans `apps/ui-common` (`vues/manettes.rs`, `appli/manettes.rs`), le lien avec le cœur dans `sticks.rs`, le même pour les deux. SDL tait un stick qui ne bouge pas : sa position se demande (`Pads::position`), et rien n'est mesuré avant la première. App de côté ou appareil en veille, SDL ne suit plus les sticks : la mesure s'arrête, et attend au retour que le stick ait bougé. Les menus et la manette en souris reçoivent la valeur corrigée (`Pads::corrected`), sans la zone fixe du pointeur ; le jeu reçoit la valeur brute, que le cœur corrige une fois. Le réglage est écrit une seconde après le dernier pas de la barre. Essayé à la télécommande, sans vraie manette.
 
 Restent, avec les autres pages : les menus et la souris de chaque app.
 

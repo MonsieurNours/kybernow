@@ -1528,9 +1528,11 @@ pub fn run(args: &[String]) {
         }
         // La page « Manettes » suit les sticks de la manette montrée ; un réglage changé se garde.
         {
+            let front = sticks.in_front(wins.any_focused());
+            pads.set_front(front);
             let ui = wins.list.iter_mut().filter_map(|w| w.front.as_mut()).filter(|f| f.on).map(|f| &mut f.crystal.ui).find(|u| u.on_pads());
             pads.hold_sticks(ui.as_ref().is_some_and(|u| u.holds_sticks()));
-            if let Some(zones) = sticks.turn(ui, |s| pads.position(s)) {
+            if let Some(zones) = sticks.turn(ui, front, |s| pads.position(s)) {
                 app.store.app.stick_zones = zones;
                 app.store.save();
             }

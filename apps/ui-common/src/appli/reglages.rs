@@ -1046,7 +1046,7 @@ mod tests {
         for _ in 0..3 { t.key(Key::Right); }
         assert_eq!(t.at(), "hdr");
         let rest = Told { raw: [0.14, -0.075, 0.0, 0.0], sent: [0.14, -0.075, 0.0, 0.0], ..Told::default() };
-        t.ui.sticks_told(Told { drifts: Some(0), ..rest });
+        t.ui.sticks_told(true, Told { drifts: Some(0), ..rest });
         t.wait(100.0);
         assert!(!t.at().is_empty() && t.at() != "hdr", "{}", t.at());
         t.ui.pads_act("mesurer");
@@ -1059,14 +1059,23 @@ mod tests {
         assert!(asks(&mut t) == [StickAsk::Cancel] && t.ui.pads().unwrap().sheet == Sheet::List);
         t.wait(300.0);
         t.choose("[data-id=mesurer]");
-        t.ui.sticks_told(Told { done: 0.3, held: true, ..rest });
+        t.ui.sticks_told(true, Told { done: 0.3, held: true, ..rest });
         assert!(t.ui.pads().unwrap().stick.held);
         let fixed = Told { zones: [18, 0], sent: [0.0; 4], ..rest };
-        t.ui.sticks_told(Told { measured: Some(false), done: 1.0, ..fixed });
+        t.ui.sticks_told(true, Told { measured: Some(false), done: 1.0, ..fixed });
         t.wait(100.0);
         assert!(t.ui.pads().unwrap().sheet == Sheet::Adjust && t.at() == "finiz", "{}", t.at());
         t.key(Key::Enter);
         assert_eq!(t.ui.pads().unwrap().sheet, Sheet::Adjust, "un appui déjà parti ne ferme pas la page");
+        // La barre non plus ne le prend pas : ni à la croix, ni au clic.
+        asks(&mut t);
+        t.key(Key::Up);
+        t.key(Key::Right);
+        let r = t.win.rect(t.win.find("[data-id=cercle]")).unwrap();
+        let (x, y) = (r[0] + r[2] * 0.9, r[1] + r[3] / 2.0);
+        for e in [Event::Move(x, y), Event::Down(x, y), Event::Up(x, y)] { t.ui.event(e, &mut t.win, t.now) }
+        assert!(asks(&mut t).is_empty());
+        t.key(Key::Down);
         t.wait(600.0);
         asks(&mut t);
         // La barre, un pour cent à la fois.
@@ -1076,12 +1085,14 @@ mod tests {
         t.key(Key::Left);
         t.key(Key::Left);
         assert_eq!(asks(&mut t), [StickAsk::Zone(0, 19), StickAsk::Zone(0, 18), StickAsk::Zone(0, 17)]);
+        for e in [Event::Move(x, y), Event::Down(x, y), Event::Up(x, y)] { t.ui.event(e, &mut t.win, t.now) }
+        assert!(matches!(asks(&mut t)[..], [StickAsk::Zone(0, 35..=37)]));
         t.key(Key::Down);
         assert_eq!(t.at(), "finiz");
         t.choose("[data-id=avantz]");
         assert!(asks(&mut t) == [StickAsk::Zone(0, 0)] && t.ui.pads().unwrap().sheet == Sheet::List);
         // « Régler les sticks » : celui qui est corrigé d'abord ; l'autre est à côté.
-        t.ui.sticks_told(Told { zones: [0, 12], ..Told::default() });
+        t.ui.sticks_told(true, Told { zones: [0, 12], ..Told::default() });
         t.wait(600.0);
         t.choose("[data-id=sticks]");
         t.wait(200.0);

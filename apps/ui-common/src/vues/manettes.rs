@@ -116,6 +116,10 @@ pub const MOST: u8 = 40;
 const WANDER: &str = "M-8 4C10-22 34-8 22 14S52 34 30 22";
 
 impl Stick {
+    /// Plus de position connue : la mesure attend.
+    pub fn unheard(&mut self) {
+        (self.heard, self.held, self.told.done, self.told.measured) = (false, false, 0.0, None);
+    }
     pub fn zone(&self) -> u8 {
         self.told.zones[self.side]
     }

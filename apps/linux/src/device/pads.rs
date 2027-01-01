@@ -26,6 +26,7 @@ use kybernow_core::kynput_rs::MouseButtonType;
 
 use super::sdl;
 use super::session::Shared;
+use kybernow_ui::sticks::Stand;
 use crate::app::{Nav, PadInfo};
 
 struct Pad {
@@ -39,6 +40,9 @@ struct Pad {
     product: u16,
     buttons: u32,
     axes: [i16; 6],
+    /// L'app a été mise de côté depuis le branchement ; les axes qui ont bougé depuis son retour.
+    stale: bool,
+    moved: [bool; 6],
     motors: (f32, f32),
     motors_until: Instant,
 }
@@ -49,6 +53,8 @@ pub struct Pads {
     /// Direction tenue au stick (menus) et prochaine répétition.
     held: Option<(Nav, Instant)>,
     sticks_held: bool,
+    /// L'app est de côté.
+    behind: bool,
     /// Un stick corrigé n'a plus la zone du pointeur : gauche, droit.
     exact: (bool, bool),
     mouse: bool,
@@ -110,6 +116,8 @@ impl Pads {
                 product: sdl::SDL_GameControllerGetProduct(ctrl),
                 buttons: 0,
                 axes: [0; 6],
+                stale: self.behind,
+                moved: [false; 6],
                 motors: (0.0, 0.0),
                 motors_until: Instant::now(),
             };
@@ -141,15 +149,22 @@ impl Pads {
         Some(p.slot)
     }
 
-    /// Les six axes tels que la manette les donne ; rien avant sa première position. SDL tait un stick qui ne bouge pas : il
-    /// se demande, il ne s'attend pas.
-    pub fn position(&self, slot: usize) -> Option<[i16; 6]> {
+    /// La manette telle que SDL la voit. Il tait un stick qui ne bouge pas : sa position se demande. De côté, il ne la suit
+    /// plus : il faut alors que chaque axe ait bougé depuis le retour pour savoir où il est.
+    pub fn position(&self, slot: usize) -> Option<Stand> {
         let p = self.pads.iter().find(|p| p.slot == slot)?;
         unsafe {
             let mut first = 0i16;
-            if sdl::SDL_JoystickGetAxisInitialState(sdl::SDL_GameControllerGetJoystick(p.ctrl), 0, &mut first) == 0 { return None }
-            Some(std::array::from_fn(|i| sdl::SDL_GameControllerGetAxis(p.ctrl, i as _)))
+            let begun = !p.stale && sdl::SDL_JoystickGetAxisInitialState(sdl::SDL_GameControllerGetJoystick(p.ctrl), 0, &mut first) != 0;
+            let known = |i: usize| begun || p.moved[i] && p.moved[i + 1];
+            Some(Stand { who: p.instance, axes: std::array::from_fn(|i| sdl::SDL_GameControllerGetAxis(p.ctrl, i as _)), known: [known(0), known(2)] })
         }
+    }
+
+    /// L'app est devant, ou de côté : là, ce que l'on sait des sticks ne vaut plus.
+    pub fn set_front(&mut self, front: bool) {
+        self.behind = !front;
+        if !front { for p in &mut self.pads { (p.stale, p.moved) = (true, [false; 6]) } }
     }
 
     /// Les axes de cette manette, ses sticks corrigés : pour les menus et la souris. Le jeu reçoit la valeur brute, que le
@@ -225,6 +240,7 @@ impl Pads {
             }
         } else if (which as usize) < 6 {
             p.axes[which as usize] = value;
+            p.moved[which as usize] = true;
         }
     }
 
