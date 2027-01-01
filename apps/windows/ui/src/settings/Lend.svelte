@@ -13,7 +13,7 @@
   import Scene from './Scene.svelte'
   import { allowed, type Friend, type Launch, type StationSettings } from './station.svelte'
 
-  let { room, station, onadmin }: { room: Room; station: StationSettings; onadmin: () => void } = $props()
+  let { room, station, readonly = false, onadmin }: { room: Room; station: StationSettings; readonly?: boolean; onadmin: () => void } = $props()
   const T = page.text
   const DURATIONS = [3600, 7200, 14400, null]
   const l = $derived(station.all?.lend ?? null)
@@ -113,7 +113,7 @@
       <p>{T('pret.note')}</p>
     {/if}
   </div>
-  <ul class="rg-ls">
+  <ul class="rg-ls" class:is-off={readonly} inert={readonly}>
     <Row id="pretok" on={l.enabled} onchange={(enabled) => station.put('lend', { enabled })} />
     {#if 'duration' in l}<Row id="duree" off={!l.enabled}><Choice label={T('setting.duree.label')} options={DURATIONS.map((value, i) => ({ value: i, label: T(`value.duree.${i}`) }))} value={DURATIONS.indexOf(duration)} onpick={(i) => station.put('lend', { duration: DURATIONS[i] })} /></Row>{/if}
     <Row id="steam" off={!l.enabled}><Choice label={T('setting.steam.label')} options={[0, 1].map((value) => ({ value, label: T(`value.steam.${value}`) }))} value={steam === 'host' ? 1 : 0} onpick={(v) => localStorage.setItem(KEY, (steam = v === 1 ? 'host' : 'friend'))} /></Row>
@@ -133,7 +133,7 @@
       {/if}
     </Row>
   </ul>
-  <div class="rg-sem" class:is-off={!l.enabled} inert={!l.enabled}>
+  <div class="rg-sem" class:is-off={!l.enabled || readonly} inert={!l.enabled || readonly}>
     <div class="rg-st"><div><h4>{T('pret.semaine')}</h4><p>{T('pret.semaineT')}</p></div><Button size="small" icon="plus" onclick={onadmin}>{T('pret.ami')}</Button></div>
     {#if station.friends.length}
       <div class="rg-jours">

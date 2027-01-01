@@ -3,14 +3,14 @@
   import { Button } from '$cristal'
   import { tx } from '$cristal/texts'
 
-  let { text, titles = false, again, home }: { text?: string; titles?: boolean; again?: () => void; home: () => void } = $props()
+  let { text, titles = false, game = false, again, home }: { text?: string; titles?: boolean; /** Une partie sur une console. */ game?: boolean; again?: () => void; home: () => void } = $props()
 </script>
 
 <div class="end kn-rise" class:titles>
-  <h1>{tx('link', 'end.title')}</h1>
+  <h1>{game ? tx('games', 'common.gameEnded') : tx('link', 'end.title')}</h1>
   <p class="kn-second">{text ?? tx('link', 'end.text')}</p>
   <div class="acts">
-    {#if again}<Button kind="primary" size="large" data-act="again" onclick={again}>{tx('link', 'end.again')}</Button>{/if}
+    {#if again}<Button kind="primary" size="large" data-act="again" onclick={again}>{game ? tx('games', 'common.resumeTheGame') : tx('link', 'end.again')}</Button>{/if}
     <Button size="large" kind={again ? 'outline' : 'primary'} data-act="home" onclick={home}>{tx('link', 'end.home')}</Button>
   </div>
 </div>

@@ -66,7 +66,7 @@
 
   // ── Définition ────────────────────────────────────────────────────────────
   type Size = 'match' | 'window' | 'max4k' | 'custom'
-  const size = $derived<Size>(room.drawn.window ? 'window' : room.s.custom ? 'custom' : room.s.max_4k ? 'max4k' : 'match')
+  const size = $derived<Size>(room.s.window ? 'window' : room.s.custom ? 'custom' : room.s.max_4k ? 'max4k' : 'match')
   const sizes = $derived<{ value: Size; label: string }[]>([
     { value: 'match', label: T('value.def.0') },
     ...(available.followsWindow ? [{ value: 'window' as const, label: T('value.def.3') }] : []),
@@ -74,9 +74,8 @@
     { value: 'custom', label: T('value.def.2') },
   ])
   function resize(v: Size) {
-    room.drawn.window = v === 'window'
-    if (v === 'custom') room.size({ width: 1920, height: 1080 })
-    else if (v !== 'window') room.save({ custom: null, max_4k: v === 'max4k' })
+    if (v === 'custom') room.save({ window: false, custom: { width: 1920, height: 1080, refresh: room.s.custom?.refresh ?? room.thisPc?.refresh ?? 60 } })
+    else room.save({ window: v === 'window', custom: null, max_4k: v === 'max4k' })
   }
   const PRESETS = [
     ['1080p', 1920, 1080],
@@ -170,7 +169,7 @@
             </div>
           </Fold>
           {#if available.followsWindow}
-            <Fold open={room.drawn.window}>
+            <Fold open={!!room.s.window}>
               <div class="rg-fen"><ul>{#each WINDOWS as w, i (i)}<li>{@html w}<b>{T(`windowSize.${i}.0`)}</b><span>{T(`windowSize.${i}.1`)}</span></li>{/each}</ul><p>{T('windowSizeNote')}</p></div>
             </Fold>
           {/if}
@@ -182,7 +181,7 @@
           {#snippet more()}
             <div class="rg-agr">
               <div class="rg-agv"><Glass width={540} height={158} upscale={{ on: d.upscale, sharpness: d.sharpness }} picture={room.computer.preview} text={words} name={T('upscaling.avant')} here={T(d.upscale ? 'upscaling.apres' : 'upscaling.avant')} label={T('upscaling.aria')} beam={2} /></div>
-              <p>{d.window ? T('upscaling.fen') : shown.width * shown.height < screen.width * screen.height * 0.97 ? T(d.upscale ? 'upscaling.etat' : 'upscaling.coupe', { a: `${shown.width} × ${shown.height}`, b: `${screen.width} × ${screen.height}` }) : T('upscaling.rien')}</p>
+              <p>{room.s.window ? T('upscaling.fen') : shown.width * shown.height < screen.width * screen.height * 0.97 ? T(d.upscale ? 'upscaling.etat' : 'upscaling.coupe', { a: `${shown.width} × ${shown.height}`, b: `${screen.width} × ${screen.height}` }) : T('upscaling.rien')}</p>
             </div>
           {/snippet}
         </Row>
