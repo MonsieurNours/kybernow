@@ -44,7 +44,7 @@ impl Watch {
         }
     }
 
-    /// `pads` : les manettes branchées ; `front` : l'app est devant ; `heard` : celle-ci a donné sa position.
+    /// `pads` : les manettes branchées ; `front` : la page est devant ; `heard` : celle-ci a donné sa position.
     pub fn turn(&mut self, pads: &[PadId], front: bool, heard: impl Fn(PadId) -> bool, now: Duration) -> Turn {
         // Celle qu'on regarde reste, tant qu'elle est branchée : une autre qui bouge ne la remplace pas.
         let pad = self.pad.filter(|p| pads.contains(p)).or_else(|| pads.first().copied());
@@ -124,6 +124,20 @@ mod tests {
         assert_eq!(w.turn(&[1], true, |_| true, MS(930)), Turn::Open(1));
         assert_eq!(w.turn(&[1], true, |_| true, MS(940)), Turn::Wait);
         assert_eq!(w.turn(&[], true, |_| true, MS(950)), Turn::Close);
+    }
+
+    /// Une correction gardée vaut au lancement suivant, sans ouvrir la page : l'app la rend au cœur avant la première manette.
+    #[test]
+    fn une_correction_vaut_apres_un_relancement() {
+        use kybernow_core::input::pad_zone::PadZones;
+        let key = PadIdentity::new(Some(0x1234), Some(0x4012), Some("essai-relance"));
+        let (before, after) = (Gamepads::new(), Gamepads::new());
+        before.zones().identify(1, &key);
+        before.set_zones(&key, PadZones::default().with(Part::Left, 18));
+        after.zones().load(&before.zones().json());
+        after.zones().identify(7, &key);
+        assert_eq!(after.zones().stick(7, Part::Left, (4_000, 0)), (0, 0));
+        assert_eq!(after.zones().stick(7, Part::Right, (4_000, 0)), (4_000, 0));
     }
 
     /// Stick penché à 30 %, mesure lancée, app quittée puis reprise : la mesure est oubliée, aucune zone n'est posée.

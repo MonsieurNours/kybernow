@@ -10,7 +10,7 @@ use std::sync::atomic::AtomicU64;
 
 /// Une image de la page.
 const FRAME: Duration = Duration::from_millis(16);
-/// Derrière une autre app.
+/// Derrière une autre fenêtre, une session comprise.
 const AWAY: Duration = Duration::from_millis(150);
 /// Le lecteur de manettes s'arrête sans ce rappel.
 const KEEP: Duration = Duration::from_millis(800);
@@ -111,7 +111,7 @@ fn run(app: &AppHandle, turn: u64) {
             gamepads::keep_reading();
             kept = Some(Instant::now());
         }
-        let front = shell::app_in_front();
+        let front = system::home_in_front();
         let mut pads = gamepads::pads();
         pads.sort_by_key(|p| p.id);
         let ids: Vec<u32> = pads.iter().map(|p| p.id).collect();
