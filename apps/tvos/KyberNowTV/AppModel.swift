@@ -315,6 +315,8 @@ final class AppModel: ObservableObject {
             if UserDefaults.standard.bool(forKey: "demoConsoleFirst") { selected = playstation.consoles.first?.id }
             // `-demoBorrowed free|busy|lent|locked|off|offline|slot|slot-now|refused` : « Ordinateur de Matthieu »
             // sur l'accueil, mis en avant ; `-demoLent YES` : la Tour est prêtée à Léa (`-demoLentNotice YES` : préavis).
+            // Rien ne reste d'une démonstration d'avant.
+            borrowed.computers.forEach(borrowed.remove)
             if let state = UserDefaults.standard.string(forKey: "demoBorrowed") {
                 borrowed.loadDemo(state)
                 selected = borrowed.computers.first?.id

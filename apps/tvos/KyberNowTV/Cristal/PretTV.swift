@@ -239,7 +239,8 @@ struct TVDialog<Content: View>: View {
         .environment(\.tvFocus, tv)
         .defaultFocus($focus, held ?? first)
         .onChange(of: focus) { _, now in if let now { held = now } }
-        .tvKeepsFocus($focus, first)
+        // Le clavier fermé, le focus reste au champ : il ne repart pas au premier.
+        .tvKeepsFocus($focus, first, once: true)
         .onExitCommand(perform: cancel)
         .onChange(of: first + target) { _, _ in held = nil; tv.settles() }
         .onAppear {
