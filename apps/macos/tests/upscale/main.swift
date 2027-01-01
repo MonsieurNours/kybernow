@@ -128,6 +128,20 @@ func bands(_ width: Int, _ height: Int, _ levels: [Double]) -> CVPixelBuffer {
 }
 
 func checks() {
+    // Plein écran sur un écran à cadence variable : la synchronisation reste allumée, même éteinte au réglage.
+    let layer = CAMetalLayer()
+    renderer.attach(to: layer)
+    func synced(_ asked: Bool, _ followed: Bool) -> Bool {
+        (renderer.vsync, renderer.followed) = (asked, followed)
+        renderer.waitUntilIdle()
+        return layer.displaySyncEnabled
+    }
+    check(synced(true, false) && !synced(false, false) && synced(false, true) && synced(true, true) && !synced(false, false), "synchronisation : le réglage, sauf sur un écran qui suit nos images")
+    renderer.vsync = true
+    renderer.attach(to: nil)
+    func again(_ ms: Double, _ fps: Double, gesture: Bool = false) -> Bool { VideoRenderer.redraws(silence: ms / 1000, rate: 120, video: fps == 0 ? 0 : 1 / fps, gesture: gesture) }
+    check(!again(16, 60) && again(26, 60) && !again(33, 30) && again(51, 30), "le pointeur seul part avec la vidéo, sauf si elle se tait")
+    check(again(8, 0) && again(8, 30, gesture: true) && again(80, 10), "image immobile, geste ou vidéo très lente : redessiné sans attendre")
     print("Netteté, 1080p sur un écran 4K")
     for scene in [Scene.page, .code, .bureau] {
         let want = scene.draw(width: 3840, height: 2160, density: 2), image = buffer(scene.draw(width: 1920, height: 1080, density: 1))

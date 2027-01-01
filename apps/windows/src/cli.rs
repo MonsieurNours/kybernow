@@ -372,6 +372,7 @@ pub fn main() -> i32 {
         settings,
         auto_reconnect: true,
         gamepad_xbox360: true,
+        pad_view: None,
         clipboard: true,
         recovery: kybernow_core::session::Recovery { restart_station: args.station_restart, ..Default::default() },
         role: kybernow_core::session::SessionRole::Host,

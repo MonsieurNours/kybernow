@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
+import fr.leslignesclaires.kybernow.model.ReceivedVideo
 import android.content.ContentValues
 import android.content.Context
 import android.provider.MediaStore
@@ -158,6 +159,7 @@ class ComputerModel(private val scope: CoroutineScope, private val refusal: () -
     /** La vidéo arrive entière dans Films › KyberNow de l'appareil ; une coupure reprend où elle en était. */
     fun download(context: Context, v: Video) = scope.launch {
         if (loading != null) return@launch
+        if (!ReceivedVideo.name(v.name)) { error = context.getString(R.string.video_not_a_video); return@launch }
         stop = false; error = null; loading = v.name to 0f
         val part = File(context.cacheDir, "video-${v.name.hashCode()}.mp4")
         val r = open()?.use { c -> c.downloadRecording(v.name, part) { done, total ->
@@ -168,7 +170,8 @@ class ComputerModel(private val scope: CoroutineScope, private val refusal: () -
         } }
         when (r) {
             is ComputerReply.Ok -> if (part.exists()) withContext(Dispatchers.IO) {
-                runCatching {
+                if (!ReceivedVideo.content(part)) error = context.getString(R.string.video_not_a_video)
+                else runCatching {
                     val into = context.contentResolver
                     val uri = into.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, v.name); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4"); put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/KyberNow") })!!
                     into.openOutputStream(uri)!!.use { o -> part.inputStream().use { it.copyTo(o) } }

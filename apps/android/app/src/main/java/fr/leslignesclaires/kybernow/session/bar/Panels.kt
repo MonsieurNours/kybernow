@@ -338,7 +338,7 @@ private fun Pads(ui: SessionUi) {
             if (open == i && set != null) {
                 val view = PadView.shown(set.padView)
                 Line(t.session("common.controllerSeenByGames"), if (turning) t.session("gamepadView.theControllerReconnectsForA") else t.session(PAD_HELP.getValue(view)), under = true, first = true) {
-                    Segments(t.session("common.controllerSeenByGames"), PadView.CHOICES.map { it to t.session("gamepadView.$it") }, view) { v -> if (v != view) ui.actions.change { it.copy(padView = v) } }
+                    Segments(t.session("common.controllerSeenByGames"), PadView.CHOICES.map { it to t.session("gamepadView.$it") }, view) { v -> if (v != set.padView) ui.actions.change { it.copy(padView = v) } }
                 }
                 val works = said?.pads?.get(p.slot)?.takeIf { it.model != null }?.features.orEmpty()
                 if (works.isNotEmpty()) KText(works.map { padFeature(t, it) }.joinToString(" · "), KnStyle.body(e * 0.88f, leading = 1.4f), Modifier.padding(bottom = 0.6f.em), ink(Glass.soft), shaded = false)

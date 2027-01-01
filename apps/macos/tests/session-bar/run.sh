@@ -25,6 +25,8 @@ sed -i '' 's/^@main$//' "$WORK/src/KyberNowApp.swift"
 cp "${KYBERNOW_BAR_MAIN:-$HERE/main.swift}" "$WORK/src/main.swift"
 xcrun xcstringstool compile "$MAC/KyberNow/Localizable.xcstrings" --output-directory "$APP/Resources"
 cp -R "$MAC/KyberNow/Fonts/." "$APP/Resources/"
+# Un autre essai peut demander le vrai bloc de cristal (tests/peinture) : ses images, sinon il ne se dessine pas.
+[ -z "${KYBERNOW_BAR_BLOCK:-}" ] || cp "$V3"/plongee/images/*.webp "$V3"/plongee/textures/960/*.webp "$APP/Resources/"
 cp "$ROOT"/apps/core/src/i18n/ecrans/{link,session,settings,games,system}.*.json "$APP/Resources/"
 # Les icônes (Phosphor) du catalogue de l'app, pour les images de KYBERNOW_BAR_SNAPSHOTS.
 xcrun actool "$MAC/KyberNow/Assets.xcassets" --compile "$APP/Resources" --platform macosx \
