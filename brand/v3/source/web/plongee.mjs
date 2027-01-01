@@ -55,6 +55,12 @@ export function homeAt(first, ms) {
   return { opacity: p, shift: STARTUP.normal.homeShift * (1 - p) };
 }
 
+/** Un écran en plus (docs/ecran-en-plus.md) : le bloc à cheval sur le bord par où l'image entre, et le temps d'y aller. */
+export const EDGE_MOVE = V.block.beam;
+export function edgePlace(edge, width, height) {
+  return { x: edge === "left" ? 0 : width, y: height / 2, side: Math.min(width * 0.52, height * 0.62) };
+}
+
 /** L'état du bloc. Longueurs en points, temps en millisecondes. Un appel reprend toujours les valeurs du moment. */
 export class Block {
   /** @param place { x, y, side } : centre et côté du bloc (hauteur, pour une stèle). */

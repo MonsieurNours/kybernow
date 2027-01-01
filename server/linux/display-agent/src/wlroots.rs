@@ -147,6 +147,7 @@ fn sway_monitors() -> Result<Vec<Mon>> {
                 // Sway donne la fréquence en mHz.
                 refresh: (mode["refresh"].as_u64().unwrap_or(60_000) as f64 / 1000.0).round() as u32,
                 scale: o["scale"].as_f64().filter(|s| *s > 0.0).unwrap_or(1.0),
+                turn: 0,
                 primary: o["focused"].as_bool().unwrap_or(false),
                 scales: SCALES.to_vec(),
                 connector: name,
@@ -174,6 +175,7 @@ fn hypr_monitors() -> Result<Vec<Mon>> {
                 height: m["height"].as_u64().unwrap_or(0) as u32,
                 refresh: m["refreshRate"].as_f64().unwrap_or(60.0).round() as u32,
                 scale: m["scale"].as_f64().filter(|s| *s > 0.0).unwrap_or(1.0),
+                turn: 0,
                 primary: m["focused"].as_bool().unwrap_or(false),
                 scales: SCALES.to_vec(),
                 connector: name,

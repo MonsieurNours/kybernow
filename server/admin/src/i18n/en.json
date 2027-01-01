@@ -132,6 +132,7 @@
     "apply": "apply account changes"
   },
   "events": {
+    "extraScreen": "{name} became a display of the computer",
     "displaysKeptOn": "The computer's displays stay on during this session: switching them off now was not safe. Everything else works as usual.",
     "displaysNoPicture": "The computer's displays are back on: the device received no picture. They stay on for this session.",
     "connected": "{name} connected",
@@ -474,7 +475,6 @@
     "noRight": "Your KyberNow account isn't allowed to manage this computer.",
     "lent": "The computer is lent to {name}: its settings are on hold until the loan ends.",
     "inUse": "{name} is using the computer right now.",
-    "noProof": "This device couldn't prove it's the right one. Update KyberNow Link, then try again.",
     "networkOnly": "Do this on the computer's network, or in Admin.",
     "adminOnly": "Do this in Admin.",
     "unknown": "This device is no longer in the list.",
@@ -514,7 +514,8 @@
     "unread": "The rights register can't be read right now: try again, or restart the computer.",
     "badBody": "Request too long or incomplete.",
     "noKeyFixed": "First open this computer from this device, with an up-to-date app.",
-    "keyChanged": "The device's key has changed in the meantime: compare its code again."
+    "keyChanged": "The device's key has changed in the meantime: compare its code again.",
+    "noProof": "This device couldn't prove it's the right one. Update KyberNow Link, then try again."
   },
   "titles": {
     "unknown": "This game or app is no longer on the computer.",
@@ -522,6 +523,7 @@
     "noSession": "This device has no open session."
   },
   "near": {
+    "failed": "The display could not be added.",
     "notThere": "KyberNow Link is no longer open on that device.",
     "unable": "That device or this computer can't do it.",
     "busy": "That device is already answering another request.",
@@ -530,6 +532,7 @@
     "noSession": "The session is no longer open on that device.",
     "never": "This device no longer wants requests from yours.",
     "cannotAnswer": "{name} is in a session and cannot answer. Try again once the session is over.",
-    "cannotAnswerSomeone": "The device in session cannot answer. Try again once the session is over."
+    "cannotAnswerSomeone": "The device in session cannot answer. Try again once the session is over.",
+    "locked": "Unlock {name} first, then try again."
   }
 }

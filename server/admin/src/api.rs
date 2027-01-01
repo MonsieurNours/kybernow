@@ -125,6 +125,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/rights", get(get_rights))
         .route("/api/near/consents", get(crate::near_api::all_consents))
         .route("/api/near/consents/{id}", axum::routing::delete(crate::near_api::admin_revoke))
+        .route("/api/near/settings", put(crate::near_api::admin_settings))
         .route("/api/rights/review", post(review_rights))
         .route("/api/rights/{id}", put(put_right))
         // App ouverte au début des sessions : catalogue du menu Démarrer,
@@ -204,6 +205,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/near", post(crate::near_api::near))
         .route("/api/stream/near/asks", post(crate::near_api::ask))
         .route("/api/stream/near/asks/{id}/{action}", post(crate::near_api::act))
+        .route("/api/stream/near/open", post(crate::near_api::open))
+        .route("/api/stream/near/beat", post(crate::near_api::beat))
         .route("/api/stream/near/consents", get(crate::near_api::consents))
         .route("/api/stream/near/consents/{id}", axum::routing::delete(crate::near_api::revoke))
         .route("/api/local/near", post(crate::near_api::local_near))
@@ -558,6 +561,8 @@ async fn local_state(
         // Prêt de l'ordinateur : la vue du prêt (icône).
         "lend": lend_api::view(&s),
         "recording": crate::recording::for_icon(&s),
+        // Écran en plus (docs/ecran-en-plus.md) : les appareils prêts, les demandes ; absent si la Station ne sait pas.
+        "near": crate::near_api::for_icon(&s),
         // Hors de chez vous : adresse du relais, accès, état (icône).
         "relay": s.relay.brief(&s, &s.settings.lock().unwrap().relay.clone()),
     })))
@@ -1792,6 +1797,11 @@ async fn prepare_for(
         }
     };
 
+    // Un écran en plus que cette session n'a pas voulu, ou dont elle prend la place.
+    let mine = s.activity.live().filter(|l| activity::Activity::is_live(l, &user, Some(&device_id))).and_then(|l| l.key);
+    let mine = mine.or_else(|| key.clone()).map(|key| crate::near::party_id(&user, &key));
+    crate::near_api::make_room(&s, &user, mine.as_deref(), virtual_display).await;
+
     // Compte accepté pendant la session d'un autre : Kyber ne le connaît pas encore.
     if s.pending_access.waits_for(&user) {
         tracing::info!("{device_name} se connecte avec un compte que Kyber n'a pas encore lu");
@@ -1867,6 +1877,7 @@ async fn prepare_for(
         not_lent()?;
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
         s.activity.owned_by(&device_id, entry, key);
+        crate::near_api::session_began(&s).await;
         let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
         let mut answer = json!({
@@ -1950,6 +1961,7 @@ async fn prepare_for(
     }
     s.activity.begin_screens(body.device.clone(), &user, Some(mode_info), taken, body.profile.clone());
     s.activity.owned_by(&device_id, entry, key);
+    crate::near_api::session_began(&s).await;
     // Son partage suit son écran principal (recréé, il a pu changer de nom).
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
