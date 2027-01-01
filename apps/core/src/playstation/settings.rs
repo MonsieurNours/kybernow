@@ -100,6 +100,9 @@ pub struct PlaySettings {
     /// Côté app : l'image est agrandie aux pixels de l'écran (MetalFX).
     #[serde(default = "yes")]
     pub upscale: bool,
+    /// Côté app : la personne a touché à `upscale` ; sinon, c'est la valeur d'office.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub upscale_chosen: bool,
     /// Côté app : netteté après l'agrandissement, de 0 (coupée) à 100.
     #[serde(default = "default_sharpness")]
     pub sharpness: u8,
@@ -143,6 +146,7 @@ impl Default for PlaySettings {
             hdr: false,
             fullscreen: true,
             upscale: true,
+            upscale_chosen: false,
             sharpness: DEFAULT_SHARPNESS,
             rumble: FULL_INTENSITY,
             triggers: FULL_INTENSITY,
@@ -223,7 +227,7 @@ mod tests {
 
     #[test]
     fn custom_settings() {
-        let s = PlaySettings { resolution: Resolution::P720, fps: 30, bitrate_kbps: Some(250_000), codec: CodecChoice::H264, hdr: true, fullscreen: false, upscale: false, sharpness: 0, rumble: 30, triggers: 0 };
+        let s = PlaySettings { resolution: Resolution::P720, fps: 30, bitrate_kbps: Some(250_000), codec: CodecChoice::H264, hdr: true, fullscreen: false, upscale: false, upscale_chosen: true, sharpness: 0, rumble: 30, triggers: 0 };
         assert!(s.is_custom());
         let p = s.profile(true, true);
         assert_eq!((p.width, p.height, p.max_fps, p.bitrate), (1280, 720, 30, BITRATE_MAX));

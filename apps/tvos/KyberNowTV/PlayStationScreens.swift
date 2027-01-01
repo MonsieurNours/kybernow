@@ -400,8 +400,8 @@ struct ConsoleSettingsView: View {
             PSSettings.codecs.map { ($0, $0 == "auto" ? PSText.auto : $0 == "h264" ? "H.264" : "H.265") }, ps4 ? "h264" : s.codec,
             disabled: ps4 ? ["auto", "h265"] : []) { k in edit(c) { $0.codec = k } }
         if Upscaling.available {
-            toggle("upscale", PSText.upscale, PSTVText.upscaleHelp, s.upscale) { edit(c) { $0.upscale.toggle() } }
-            stepper("sharpness", PSText.sharpness, "", value: PSText.percent(s.sharpness), disabled: !s.upscale,
+            toggle("upscale", PSText.upscale, s.upscaleHeld ?? PSTVText.upscaleHelp, s.upscales) { edit(c) { $0.upscale = !$0.upscales } }
+            stepper("sharpness", PSText.sharpness, "", value: PSText.percent(s.sharpness), disabled: !s.upscales,
                     down: { edit(c) { $0.sharpness = max(0, $0.sharpness - 5) } },
                     up: { edit(c) { $0.sharpness = min(100, $0.sharpness + 5) } })
         }

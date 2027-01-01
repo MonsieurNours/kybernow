@@ -264,8 +264,8 @@ struct ConsoleSettingsPage: View {
         if console.hasHDR, PlayStationSession.screenIsHDR { toggle(gm("common.hdr"), console.hdr) { v in store.setHDR(v, for: console) } }
         #endif
         head(gm("settings.appliesRightAway"), u)
-        toggle(gm("settings.upscaleThePictureToThe"), help: gm("settings.from19201080ToThis", ["x": shownScreen]), s.upscale) { v in update { $0.upscale = v } }
-        if s.upscale { percent("nette", gm("settings.sharpness"), s.sharpness, step: 5, inset: true) { v in update { $0.sharpness = v } } }
+        toggle(gm("settings.upscaleThePictureToThe"), help: s.upscaleHeld ?? gm("settings.from19201080ToThis", ["x": shownScreen]), s.upscales) { v in update { $0.upscale = v } }
+        if s.upscales { percent("nette", gm("settings.sharpness"), s.sharpness, step: 5, inset: true) { v in update { $0.sharpness = v } } }
         // Le même réglage que pour un ordinateur ; coupé, l'image gardée s'efface.
         toggle(rg("setting.garder.label"), help: String(localized: "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil."), store.keepsPicture(console.id)) { v in store.setKeepsPicture(v, for: console) }
     }

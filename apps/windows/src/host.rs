@@ -301,6 +301,15 @@ pub trait HostEvents: Send + Sync {
     fn toggle_pen(&self) {}
 }
 
+/// L'agrandissement au départ d'une session : le choix de la personne, le
+/// profil, la netteté, et les profils où ce PC n'a pas suivi (`ui::cuts`).
+pub struct UpscaleStart {
+    pub choice: Option<bool>,
+    pub profile: String,
+    pub sharpness: u8,
+    pub cuts: Arc<kybernow_core::enlarge::Cuts>,
+}
+
 pub struct HostOptions {
     pub vsync: bool,
     pub hardware: bool,
@@ -342,9 +351,9 @@ pub struct HostOptions {
     pub pad_view: PadView,
     /// « Comme la fenêtre » : l'ordinateur prend la taille de la fenêtre ; ensuite [`SessionHost::follow_window`].
     pub follow_window: bool,
-    /// Agrandissement au départ : le choix, le profil, la netteté ; ensuite
-    /// [`SessionHost::set_upscale`]. `None` (invité, ami, ligne de commande) : éteint.
-    pub upscale: Option<(Option<bool>, String, u8)>,
+    /// Agrandissement au départ ; ensuite [`SessionHost::set_upscale`]. `None`
+    /// (invité, ami, ligne de commande) : éteint.
+    pub upscale: Option<UpscaleStart>,
 }
 
 pub struct SessionHost {
@@ -662,7 +671,7 @@ impl SessionHost {
     /// Agrandissement : les réglages de l'ordinateur, tout de suite sur l'image en place.
     pub fn set_upscale(&self, choice: Option<bool>, profile: &str, sharpness: u8) {
         if let Some(a) = self.app() {
-            a.link.enlarge.set(choice, profile, sharpness);
+            a.link.enlarge.set(choice, profile, sharpness, crate::pc::on_battery());
         }
     }
 
@@ -1145,8 +1154,9 @@ fn run(
         Err(e) => return fail(&events, format!("Direct3D 11 : {e}")),
     };
     let link = Arc::new(Link::default());
-    if let Some((choice, profile, sharpness)) = &opts.upscale {
-        link.enlarge.set(*choice, profile, *sharpness);
+    if let Some(u) = &opts.upscale {
+        link.enlarge.remember(u.cuts.clone());
+        link.enlarge.set(u.choice, &u.profile, u.sharpness, crate::pc::on_battery());
         let events = events.clone();
         link.enlarge.on_cut(move || events.notice(&kybernow_core::upscale::State::cut_notice(crate::i18n::lang())));
     }

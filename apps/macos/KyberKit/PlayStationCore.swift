@@ -251,6 +251,7 @@ public final class PlayStationPlay: @unchecked Sendable {
     /// Agrandissement net de l'image (une règle pour la partie).
     private let upscale = UpscaleRule(console: true)
     private var upscaleAsked: UpscaleSettings?
+    private var upscaleStarted = false
     /// L'agrandissement s'est coupé tout seul (fil principal), une fois par
     /// partie : montrer `UpscaleRule.cutNotice`.
     public var onUpscaleCut: (() -> Void)?
@@ -467,13 +468,17 @@ public final class PlayStationPlay: @unchecked Sendable {
     }
 
     /// Agrandissement de l'image (nil : filtre bilinéaire), tout de suite. Une
-    /// console n'a pas de profil : seule la personne le rallume.
-    public func setUpscale(_ u: UpscaleSettings?) {
+    /// console n'a pas de profil : seule la personne le rallume. `again` : elle
+    /// vient de le faire sans que le réglage change (il s'était coupé tout seul).
+    public func setUpscale(_ u: UpscaleSettings?, again: Bool = false) {
         lock.lock()
+        // Le réglage du départ n'est pas un geste.
+        let first = !upscaleStarted
+        upscaleStarted = true
         // Un autre réglage de la console a changé : ne rien redessiner.
-        guard u != upscaleAsked else { return lock.unlock() }
+        guard u != upscaleAsked || again else { return lock.unlock() }
         upscale.set(u)
-        if upscaleAsked == nil { upscale.retry() }
+        if again || !first && u?.chosen == true && upscaleAsked?.chosen != true { upscale.retry() }
         upscaleAsked = u
         let renderers = videos.values.map(\.renderer)
         lock.unlock()

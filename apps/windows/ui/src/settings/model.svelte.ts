@@ -100,7 +100,7 @@ export class Room {
 
   /** Agrandissement (docs/agrandissement.md) : le choix de la personne, sinon la valeur du profil, donnée par le cœur. */
   get upscale() {
-    return { on: this.s.upscale ?? this.info?.upscale ?? false, sharpness: this.s.sharpness ?? 40 }
+    return { on: this.s.upscale ?? this.info?.upscale ?? false, sharpness: this.s.sharpness ?? 40, held: this.s.upscale == null ? (this.info?.upscale_held?.help ?? null) : null }
   }
   get auto() {
     return this.computer.auto ?? null

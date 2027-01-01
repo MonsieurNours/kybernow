@@ -449,6 +449,8 @@ pub struct UiState {
     /// Demande du lancement (lien, barre des tâches…), lue par l'interface.
     action: Mutex<Option<Action>>,
     prefs: Mutex<Prefs>,
+    /// Voir [`cuts`].
+    cuts: OnceLock<Arc<kybernow_core::enlarge::Cuts>>,
     update: Mutex<Option<Available>>,
     /// Réveils en cours (demande envoyée à cet instant), suivis toutes les 2 s.
     waking: Mutex<HashMap<String, Instant>>,
@@ -608,6 +610,10 @@ pub struct Prefs {
     /// raccourcis à la première image ; absent : allumé.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shortcuts_reminder: Option<bool>,
+    /// Les profils où ce PC n'a pas suivi l'agrandissement (docs/agrandissement.md) :
+    /// il y reste coupé, jusqu'à ce que la personne le rallume.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upscale_cuts: Vec<String>,
     /// « Sons de l'interface » (docs/sons.md), pour ce PC ; absent : allumés.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub interface_sounds: Option<bool>,
@@ -1686,6 +1692,8 @@ struct DisplaysInfo {
     /// pourquoi l'image prévue ne serait pas agrandie sur cet écran.
     upscale: bool,
     upscale_why: Option<String>,
+    /// Éteint sans que la personne l'ait choisi (batterie, coupure retenue) : le texte.
+    upscale_held: Option<kybernow_core::enlarge::HeldView>,
 }
 
 /// Ce que la session demandera, calculé par le cœur (`plan::plan`, WINAPP-52 ;
@@ -1745,8 +1753,10 @@ fn displays_info(app: AppHandle, id: String, settings: Settings) -> Result<Displ
     let size = |width, height| kybernow_core::follow::Size { width, height };
     let state = kybernow_core::upscale::plan(size(mode.width, mode.height), size(own.width, own.height));
     let upscale_why = if matches!(state, kybernow_core::upscale::State::Active { .. }) { None } else { state.text(i18n::lang(), false) };
-    let upscale = kybernow_core::enlarge::chosen(c.settings.upscale, &c.settings.profile);
-    Ok(DisplaysInfo { enabled: choice.setting_enabled(), shown: choice.shown_setting().as_str(), count, virtual_display: choice.virtual_display, hdr, hdr_on, plan: planned, upscale, upscale_why })
+    let (battery, slow) = (pc::on_battery(), cuts(&app).has(&c.settings.profile));
+    let upscale = kybernow_core::enlarge::chosen(c.settings.upscale, &c.settings.profile, battery, slow);
+    let upscale_held = kybernow_core::enlarge::held(c.settings.upscale, &c.settings.profile, battery, slow, i18n::lang());
+    Ok(DisplaysInfo { enabled: choice.setting_enabled(), shown: choice.shown_setting().as_str(), count, virtual_display: choice.virtual_display, hdr, hdr_on, plan: planned, upscale, upscale_why, upscale_held })
 }
 
 /// « Envoyer le journal » (Réglages de l'app › À propos, docs/link-ui.md) :
@@ -2281,6 +2291,7 @@ fn wake_with(app: &AppHandle, id: String, ask: impl FnOnce(&[kybernow_core::wake
 #[tauri::command(async)]
 fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
     let state = app.state::<UiState>();
+    let enlarged = change.get("upscale") == Some(&serde_json::Value::Bool(true));
     // Lus et gardés sous le même verrou : deux pages qui changent chacune un réglage ne se défont pas.
     let (before, settings) = state.with_store(|s| {
         let c = s.get_mut(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
@@ -2333,6 +2344,10 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     if menu != before.menu {
         desk::again(&app, &id);
     }
+    // Allumé par la personne, session ouverte ou non : une coupure retenue s'efface.
+    if enlarged {
+        cuts(&app).forgive(&settings.profile);
+    }
     // Agrandissement : tout de suite aussi, sans relancer l'image.
     follow_upscale(&state, &id);
     // « Débit adaptatif » : tout de suite aussi (le reste de l'image ne bouge pas).
@@ -2348,6 +2363,15 @@ fn save_settings(app: AppHandle, id: String, change: serde_json::Map<String, ser
     }
     emit_computers(&app);
     Ok(())
+}
+
+/// Les profils où ce PC n'a pas suivi l'agrandissement : une seule liste pour
+/// les sessions et les réglages, gardée dans `Prefs::upscale_cuts`.
+fn cuts(app: &AppHandle) -> Arc<kybernow_core::enlarge::Cuts> {
+    let state = app.state::<UiState>();
+    let kept = state.prefs.locked().upscale_cuts.clone();
+    let to = app.clone();
+    state.cuts.get_or_init(|| Arc::new(kybernow_core::enlarge::Cuts::new(kept, move |c| update_prefs(&to.state::<UiState>(), |p| p.upscale_cuts = c)))).clone()
 }
 
 /// L'agrandissement tel que l'ordinateur `id` est enregistré maintenant, sur sa
@@ -2667,6 +2691,8 @@ impl HostEvents for UiEvents {
             sent.mode.width = s.width;
             sent.mode.height = s.height;
         }
+        // Débranché ou rebranché : la valeur d'office de l'agrandissement change. Rien ne se fait sans changement.
+        follow_upscale(&self.app.state::<UiState>(), &self.id);
         let slow = self.watch_network(s);
         let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, pads: kybernow_core::gamepads::pads().iter().map(|p| p.id).collect(), stats: s });
         *self.stats.locked() = Some(s.clone());
@@ -4272,7 +4298,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             pad_view: s.pad_view(),
             // Une session de plus garde sa taille.
             follow_window: s.window && first,
-            upscale: Some((s.upscale, s.profile.clone(), s.sharpness)),
+            upscale: Some(crate::host::UpscaleStart { choice: s.upscale, profile: s.profile.clone(), sharpness: s.sharpness, cuts: cuts(&app) }),
         },
         events.clone(),
     ) {

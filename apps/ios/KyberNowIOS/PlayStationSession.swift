@@ -192,6 +192,11 @@ final class PlayStationSession: ObservableObject {
         play?.setLayout(json)
     }
 
+    /// Coupé tout seul dans cette partie : l'interrupteur se montre éteint.
+    var upscaleStopped: Bool { if case .tooSlow = play?.upscaleReport?.state { true } else { false } }
+    /// La personne le rallume, sans que le réglage ait changé.
+    func upscaleAgain(_ u: UpscaleSettings?) { play?.setUpscale(u, again: true) }
+
     func setUpscale(_ u: UpscaleSettings?) { play?.setUpscale(u) }
 
     func setIntensities(rumble: Int, triggers: Int) { play?.setIntensities(rumble: rumble, triggers: triggers) }

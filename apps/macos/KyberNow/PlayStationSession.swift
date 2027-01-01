@@ -328,6 +328,11 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.upscaleCut = false }
     }
 
+    /// Coupé tout seul dans cette partie : l'interrupteur se montre éteint.
+    var upscaleStopped: Bool { if case .tooSlow = play?.upscaleReport?.state { true } else { false } }
+    /// La personne le rallume, sans que le réglage ait changé.
+    func upscaleAgain(_ u: UpscaleSettings?) { play?.setUpscale(u, again: true) }
+
     /// Agrandissement changé dans les réglages : tout de suite dans la partie.
     func setUpscale(_ u: UpscaleSettings?) {
         play?.setUpscale(u)

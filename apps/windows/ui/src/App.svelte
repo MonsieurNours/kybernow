@@ -56,6 +56,10 @@
   let computers = $state<Computer[]>([])
   let discovered = $state<Found[]>([])
   let thisPc = $state<ThisPc | null>(null)
+  // Une carte qui ne sait pas agrandir : ni réglage, ni réponse de la recherche.
+  $effect(() => {
+    if (thisPc) available.sharpUpscale = thisPc.upscale !== false
+  })
   let selectedId = $state<string | null>(read('kybernow.selected'))
   let settingsId = $state<string | null>(null)
   /** Rubrique des réglages ouverte par une notification ou le menu de l'icône (`station`). */

@@ -184,7 +184,7 @@
           {#snippet more()}
             <div class="rg-agr">
               <div class="rg-agv"><Glass width={540} height={158} upscale={d} picture={room.computer.preview} text={words} name={T('upscaling.avant')} here={T(d.on ? 'upscaling.apres' : 'upscaling.avant')} label={T('upscaling.aria')} beam={2} /></div>
-              <p>{room.s.window ? T('upscaling.fen') : room.info?.upscale_why ? (shown.width < screen.width ? room.info.upscale_why : T('upscaling.rien')) : T(d.on ? 'upscaling.etat' : 'upscaling.coupe', { a: `${shown.width} × ${shown.height}`, b: `${screen.width} × ${screen.height}` })}</p>
+              <p>{room.upscale.held ? room.upscale.held : room.s.window ? T('upscaling.fen') : room.info?.upscale_why ? (shown.width < screen.width ? room.info.upscale_why : T('upscaling.rien')) : T(d.on ? 'upscaling.etat' : 'upscaling.coupe', { a: `${shown.width} × ${shown.height}`, b: `${screen.width} × ${screen.height}` })}</p>
             </div>
           {/snippet}
         </Row>
