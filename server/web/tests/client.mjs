@@ -359,6 +359,28 @@ const essais = {
     await tant(() => recus('/api/stream/prepare').length === 1, 'écran demandé, rechargé')
     assert.deepEqual(mesure(recus('/api/stream/prepare')[0]), [1180, 820])
   },
+  'définition changée en session : l’image repart à la nouvelle taille': async () => {
+    await session()
+    await tant(() => recus('/api/stream/prepare').length === 1, 'écran demandé')
+    const avant = recus('/api/stream/prepare')[0]
+    await accord('b', 'KeyB')
+    await jusqua(() => document.querySelector('.ks-barre'), 'barre')
+    await pause(400)
+    await clique('Image')
+    await pause(500)
+    await clique('Tous les réglages')
+    const dans = (t) => jusqua((t) => { const b = [...document.querySelectorAll('.sheets :is(button, [role=radio])')].find((x) => x.textContent.trim().startsWith(t)); return b && (b.click(), true) }, t, 8000, t)
+    await dans('Tous les réglages')
+    await dans('Sur mesure')
+    await dans('50 % de cet écran')
+    await pause(200)
+    assert.equal(recus('/api/stream/prepare').length, 1, 'rien ne repart avant la fermeture')
+    await js(() => document.querySelector('.sheets .shut').click())
+    await tant(() => recus('/api/stream/prepare').length === 2, 'nouvelle image demandée')
+    const apres = recus('/api/stream/prepare')[1]
+    const moitie = (n, min) => Math.max(min, Math.round(n / 2)) & ~1
+    assert.deepEqual([apres.width, apres.height], [moitie(avant.width, 640), moitie(avant.height, 480)])
+  },
   'déconnecté : la dernière image du bureau s’en va': async () => {
     await ouvre()
     await texte('Se connecter')

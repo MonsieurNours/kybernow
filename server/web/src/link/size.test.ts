@@ -1,6 +1,6 @@
 // « Définition » du client web : comme cet écran, 4K au plus, sur mesure.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fit, screenMode, sizeChosen } from './size'
+import { fit, h264Mode, screenMode, sizeChosen } from './size'
 
 const on = (width: number, height: number, dpr: number, landscape = true) => {
   vi.stubGlobal('screen', { width, height })
@@ -26,6 +26,11 @@ describe('définition', () => {
     on(1180, 820, 2)
     expect(screenMode(60, { size: 'custom', custom: { width: 1771, height: 1230 } })).toMatchObject({ width: 1770, height: 1230 })
     expect(fit(10, 99999)).toEqual({ width: 640, height: 4320 })
+    expect(fit(640, 10)).toEqual({ width: 640, height: 480 })
     expect(sizeChosen({ size: 'custom', custom: null })).toBe('match')
+  })
+  it('H.264 : 4096 de large au plus, comme les apps', () => {
+    expect(h264Mode({ width: 5120, height: 2880, refresh: 60 })).toEqual({ width: 4096, height: 2304, refresh: 60 })
+    expect(h264Mode({ width: 3840, height: 2160, refresh: 120 })).toEqual({ width: 3840, height: 2160, refresh: 120 })
   })
 })

@@ -17,8 +17,14 @@ export interface SizeChoice {
 /** Paire, dans les limites de l'écran virtuel et de ce qu'un navigateur décode. */
 export const fit = (width: number, height: number) => ({
   width: Math.min(7680, Math.max(640, Math.round(width) || 1920)) & ~1,
-  height: Math.min(4320, Math.max(360, Math.round(height) || 1080)) & ~1,
+  height: Math.min(4320, Math.max(480, Math.round(height) || 1080)) & ~1,
 })
+
+/** L'H.264 s'arrête à 4096 de large sur la carte graphique de l'ordinateur (`apps/core/src/plan.rs`). */
+export function h264Mode(m: Mode): Mode {
+  const k = Math.min(1, 4096 / m.width, 4096 / m.height)
+  return k === 1 ? m : { width: Math.floor(m.width * k) & ~1, height: Math.floor(m.height * k) & ~1, refresh: m.refresh }
+}
 
 const over4k = (w: number, h: number) => Math.max(w, h) > 3840 || Math.min(w, h) > 2160
 

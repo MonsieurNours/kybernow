@@ -12,7 +12,7 @@
   import { stationIsMac } from './keyswap'
   import type { CodecSupport } from './engine'
   import type { Plan } from './plan'
-  import { MAX_MBPS, MAX_MBPS_PYROWAVE, MIN_MBPS, viaRelay, websocketReason } from './plan'
+  import { choose, MAX_MBPS, MAX_MBPS_PYROWAVE, MIN_MBPS, viaRelay, websocketReason } from './plan'
   import { whyText } from './pyrowave/state.svelte'
   import { type Codec, type MouseMode, type Prefs, type TouchMode, type Transport } from './prefs'
   import { sessionMenu, setSessionMenu, type SessionMenu } from './floatmenu.svelte'
@@ -21,6 +21,7 @@
   import StationPanel from './StationPanel.svelte'
   import { logout } from './backend'
   import { setSounds, sounds } from '../lib/sounds.svelte'
+  import { load, tx } from '$cristal/texts'
   import { w } from './text'
   import { downloadJournal } from './journal'
 
@@ -57,9 +58,18 @@
     onSignedOut: () => void
   } = $props()
 
+  // Les mots de « Définition » sont ceux des apps : lus avec le panneau.
+  let words = $state(false)
+  $effect(() => {
+    const lang = i18n.lang
+    if (open) load(['settings'], lang).then(() => (words = true))
+  })
+
   /** « Définition » : ce que l'écran créé par l'ordinateur mesure. Gardée sur cet appareil. */
   const size = $derived(sizeChosen(prefs))
   const own = $derived(screenMode(mode.refresh, { size: 'match', custom: null }))
+  /** Ce qui sera demandé, même pendant une session qui a encore l'ancienne taille. */
+  const next = $derived(codecs ? choose(prefs, screenMode(mode.refresh, prefs), codecs, protocol ?? undefined).mode : screenMode(mode.refresh, prefs))
   const resize = (width: number, height: number) => (prefs.custom = fit(width, height))
   function pickSize(v: Size) {
     if (v === 'custom' && !prefs.custom) resize((own.width * 75) / 100, (own.height * 75) / 100)
@@ -181,17 +191,19 @@
 
         <h3>{t('web.settings.picture')}</h3>
         {@render toggle(t('web.settings.virtualDisplay'), info && !info.virtual_display.available ? t('web.settings.virtualMissing') : t('web.settings.virtualHelp'), prefs.virtualDisplay, (v) => (prefs.virtualDisplay = v))}
-        <div class="set">
-          <div><b>{t('web.settings.size')}</b><p>{t(prefs.virtualDisplay && info?.virtual_display.available !== false ? 'web.settings.sizeHelp' : 'web.settings.sizeNeeds', { width: mode.width, height: mode.height })}</p></div>
-          <Choice label={t('web.settings.size')} options={(['match', 'max4k', 'custom'] as Size[]).map((value) => ({ value, label: t(`web.settings.sizes.${value}`) }))} value={size} onpick={(v) => pickSize(v as Size)} />
-          {#if size === 'custom'}
-            <div class="custom">
-              <Field label={t('web.settings.width')} class="kn-code-text" inputmode="numeric" value={String(prefs.custom?.width ?? '')} onchange={(e) => (e.currentTarget.value = String(resize(Number(e.currentTarget.value), prefs.custom!.height).width))} />
-              <Field label={t('web.settings.height')} class="kn-code-text" inputmode="numeric" value={String(prefs.custom?.height ?? '')} onchange={(e) => (e.currentTarget.value = String(resize(prefs.custom!.width, Number(e.currentTarget.value)).height))} />
-              <div>{#each [75, 50] as n (n)}<Button size="small" onclick={() => resize((own.width * n) / 100, (own.height * n) / 100)}>{t('web.settings.sizeShare', { n })}</Button>{/each}</div>
-            </div>
-          {/if}
-        </div>
+        {#if words}
+          <div class="set">
+            <div><b>{tx('settings', 'setting.def.label')}</b><p>{t(prefs.virtualDisplay && info?.virtual_display.available !== false ? 'web.settings.sizeHelp' : 'web.settings.sizeNeeds', { width: next.width, height: next.height })}</p></div>
+            <Choice label={tx('settings', 'setting.def.label')} options={(['match', 'max4k', 'custom'] as Size[]).map((value, i) => ({ value, label: tx('settings', `value.def.${i}`) }))} value={size} onpick={(v) => pickSize(v as Size)} />
+            {#if size === 'custom'}
+              <div class="custom">
+                <Field label={tx('settings', 'customResolution.width')} class="kn-code-text" inputmode="numeric" value={String(prefs.custom?.width ?? '')} onchange={(e) => (e.currentTarget.value = String(resize(Number(e.currentTarget.value), prefs.custom!.height).width))} />
+                <Field label={tx('settings', 'customResolution.height')} class="kn-code-text" inputmode="numeric" value={String(prefs.custom?.height ?? '')} onchange={(e) => (e.currentTarget.value = String(resize(prefs.custom!.width, Number(e.currentTarget.value)).height))} />
+                <div>{#each [75, 50] as n (n)}<Button size="small" onclick={() => resize((own.width * n) / 100, (own.height * n) / 100)}>{t('web.settings.sizeShare', { n })}</Button>{/each}</div>
+              </div>
+            {/if}
+          </div>
+        {/if}
         <div class="set">
           <div><b>{t('web.settings.bitrate')}</b><p>{prefs.bitrate ? t('web.settings.bitrateManual') : t('web.settings.bitrateAuto')}{#if !prefs.bitrate && plan}{` : ${plan.mbps} Mbit/s, ${formatName(plan)}${plan.yuv444 ? ' 4:4:4' : ''}`}{/if}</p></div>
           <Choice label={t('web.settings.bitrate')} options={[{ value: 'auto', label: t('web.settings.auto') }, { value: 'manual', label: t('web.settings.manual') }]} value={prefs.bitrate ? 'manual' : 'auto'} onpick={(v) => (prefs.bitrate = v === 'auto' ? null : (plan?.mbps ?? 40))} />

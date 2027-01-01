@@ -17,6 +17,7 @@ import { deviceKind, deviceName, isTouch, measureRefresh, screenMode, type Mode 
 import { Engine, allStopped, isStartFailure, retire, supportedCodecs, type CodecSupport, type DisplayInfo, type EngineEvent } from './engine'
 import { applyFallbacks, NO_FALLBACK, nextFallback, pyrowaveFallback, take, type Fallbacks, type StartFallback } from './fallback'
 import { GuestSession } from './guest.svelte'
+import { h264Mode } from './size'
 import { Heartbeat } from './heartbeat'
 import { SessionIdle } from './idle.svelte'
 import { guestTarget, lendTarget, sendHeartbeat } from './heartbeat-call'
@@ -320,7 +321,8 @@ export class LiveSession {
       this.codecList = codecs
       if (info) this.stationInfo = info
       // PyroWave choisi : l'écran demandé à l'ordinateur est à la définition ramenée s'il le faut.
-      this.mode = choose(this.sessionPrefs(), this.ownScreen, this.codecList, preferredProtocol(), this.pyroOffer()).pyrowave?.mode ?? this.ownScreen
+      const asked = applyFallbacks(choose(this.sessionPrefs(), this.ownScreen, this.codecList, preferredProtocol(), this.pyroOffer()), this.fallbacks, this.codecList)
+      this.mode = asked.codec === 'h264' ? h264Mode(asked.mode) : asked.mode
       this.engineReadsText()
       this.ticketToken = ticket.token
       const device = deviceName()
