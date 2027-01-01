@@ -38,6 +38,8 @@ pub mod pairing;
 pub mod share;
 pub mod shortcuts;
 pub mod sons;
+#[cfg(feature = "core")]
+pub mod sticks;
 pub mod station_offer;
 pub mod textes;
 pub mod titles;

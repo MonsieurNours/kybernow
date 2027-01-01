@@ -31,6 +31,7 @@
     "unknown_quality": "qualité d'image inconnue",
     "lend_link": "Ce lien d'invitation est illisible.",
     "lend_password": "Entrez votre mot de passe pour emprunter.",
+    "lend_reopen": "Rouvrez le lien que {host} vous a envoyé : l'empreinte de son ordinateur se compare une fois.",
     "lend_changed": "Ce lien ne correspond plus à l'ordinateur de {host} que vous connaissez. Retirez-le, puis ajoutez-le de nouveau."
   },
   "notify": {
