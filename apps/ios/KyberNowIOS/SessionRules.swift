@@ -57,6 +57,11 @@ enum SessionRules {
         shortcuts || settings || drawer && !external
     }
 
+    /// Agrandissement (docs/agrandissement.md) : la personne vient de le rallumer
+    /// elle-même, une coupure automatique s'efface. Un changement de profil
+    /// n'y touche pas : `nil`, rien choisi.
+    static func upscaleAgain(was: Bool?, now: Bool?) -> Bool { now == true && was != true }
+
     /// Partir pose une question quand cela arrête autre chose : un prêt à rendre,
     /// un enregistrement, des invités. Un invité part sans rien arrêter.
     static func asksBeforeLeaving(borrower: Bool, guest: Bool, recording: Bool, guests: Int) -> Bool {
