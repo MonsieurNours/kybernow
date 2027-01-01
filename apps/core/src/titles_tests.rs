@@ -409,3 +409,20 @@ fn ouvrir_un_titre_pendant_la_session() {
     assert_eq!((ask(), ask(), ask()), (State::Starting, State::Unknown, State::Unknown));
     assert_eq!(seen.lock().unwrap()[0].0, "POST /api/titles/steam-101/open HTTP/1.1\n{\"device_id\":\"id-mac\"}");
 }
+
+/// Les mêmes teintes partout : la documentation, et les apps qui les portent
+/// dans leur feuille de style ou leur dessin.
+#[test]
+fn les_teintes_sont_les_memes_partout() {
+    let read = |p: &str| std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(p)).unwrap_or_else(|e| panic!("{p} : {e}")).to_lowercase();
+    let all = |f: &dyn Fn(&str, &str) -> String, by: &str| TINTS.iter().map(|(a, b)| f(a, b)).collect::<Vec<_>>().join(by).to_lowercase();
+    for p in ["docs/link-ui.md", "docs/link-ui.en.md"] {
+        assert!(read(p).contains(&all(&|a, b| format!("`{a}`→`{b}`"), ", ")), "{p}");
+    }
+    let swift: String = read("apps/macos/KyberNow/Cristal/TitleRow.swift").split_whitespace().collect();
+    assert!(swift.contains(&all(&|a, b| format!("({},{})", a.replace('#', "0x"), b.replace('#', "0x")), ",")), "TitleRow.swift");
+    let css = read("apps/ui-common/styles/app.css");
+    for (i, (a, b)) in TINTS.iter().enumerate() {
+        assert!(css.contains(&format!(".jq-i.t{i}{{background:linear-gradient(135deg,{a},{b})}}").to_lowercase()), "app.css t{i}");
+    }
+}

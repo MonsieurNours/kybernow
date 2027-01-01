@@ -7,6 +7,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.res.stringResource
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.Core
+import fr.leslignesclaires.kybernow.core.HomeTitle
+import fr.leslignesclaires.kybernow.core.HomeTitles
 import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.LendAvailability
 import fr.leslignesclaires.kybernow.core.RelayFailure
@@ -73,12 +75,23 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         off -> t.link("home.states.offline")
         else -> t.link("home.states.online")
     }
+    val planned = state.planned?.takeIf { it.computer == h.id && off }?.let { t.link("titles.prevu", "t" to it.name, "n" to h.name) }
+    // Des titres que l'on voit sans pouvoir les ouvrir : la raison, une fois.
+    val titles = state.titles[h.id]
+    val why = when {
+        titles?.shelf != HomeTitles.Shelf.Ready -> ""
+        !titles.canLaunch -> t.link("titles.inviteT", "personne" to h.name)
+        lent != null -> t.link("titles.prete")
+        else -> ""
+    }
     val note = when {
         st.accountRefused -> stringResource(R.string.home_account_refused)
         st.certificateChanged -> stringResource(R.string.home_certificate_changed)
         refusal != null -> relayRefusalText(refusal, h.name)
         !state.lendErrors[h.id].isNullOrBlank() -> state.lendErrors.getValue(h.id)
+        planned != null && !waking -> planned
         lent?.notice != null && lent.takingBack -> stringResource(R.string.lend_taking_back, Lend.countdown(Lend.left(lent.notice.at, seconds())))
+        why.isNotEmpty() -> why
         lent != null || off || st.online == null -> ""
         st.away -> t.link("phone.home.away") + ".\n" + t.link("phone.home.awayHelp")
         else -> displayLine(h, state.screen, state.decoders, state.hdr[h.id]?.on(h.settings.hdr) == true)
@@ -91,6 +104,7 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
         st.certificateChanged -> StageAct(t.link("start.reinstalled.compareBeforeAndNow")) { a.reinstalled(h) }
         st.accountRefused -> StageAct(t.link("errors.password.action")) { a.password(h) }
         silent != null -> StageAct(t.link("titles.wake.encore")) { a.wake(h) }
+        planned != null -> StageAct(t.link("titles.wake.stop"), plain = true) { a.dropTitle(h) }
         off && h.wakeTargets.isNotEmpty() -> StageAct(t.link("titles.reveiller"), Icons.power) { a.wake(h) }
         off -> StageAct(t.link("home.retry")) { a.retry(h) }
         watch == true -> StageAct(state.watchWord) { a.watch(h) }
@@ -99,11 +113,22 @@ private fun host(h: Host, state: HomeState, a: HomeActions, t: Texts): StageItem
     return StageItem(
         h.id, h.name, listOfNotNull((st.info?.os ?: h.os)?.ifBlank { null }, state.origins[h.id]).joinToString(" · "), h.tint(), !off,
         dot = when { st.accountRefused || st.certificateChanged || refusal != null || !state.lendErrors[h.id].isNullOrBlank() -> Dot.Warning; lent != null -> Dot.Waiting; waking || updating || st.online == null -> Dot.Waiting; off -> Dot.Off; else -> Dot.On },
-        state = stateText, note = note, wake = if (waking) state.wakeNotes[h.id] ?: WakeNote.Asked(null) else silent, picture = state.images[h.id]?.asAndroidBitmap(),
+        state = stateText, note = note, wake = if (waking) ((state.wakeNotes[h.id] as? WakeNote.Asked) ?: WakeNote.Asked(null)).copy(opens = planned) else silent, picture = state.images[h.id]?.asAndroidBitmap(),
         tag = if (state.offers[h.id]?.chip == true) t.link("start.update.update") else "", more = if (watch == false && !off) listOf(StageAct(state.watchWord) { a.watch(h) }) else emptyList(),
-        profile = if (lent != null) null else if (h.settings.custom) CUSTOM else h.settings.profile.ordinal, primary = primary, second = computer,
+        profile = if (lent != null) null else if (h.settings.custom) CUSTOM else h.settings.profile.ordinal, primary = primary, second = computer, shelf = shelf(titles, lent != null, why),
     )
 }
+
+/** La rangée, telle que le cœur la donne. */
+private fun shelf(v: HomeTitles?, lent: Boolean = false, why: String = ""): Shelf? = when (v?.shelf) {
+    null, HomeTitles.Shelf.Hidden -> null
+    HomeTitles.Shelf.Reading -> Shelf.Reading.takeIf { !lent }
+    HomeTitles.Shelf.Empty -> Shelf.Empty.takeIf { !lent }
+    // Celui que l'on reprend est toujours le premier de la liste.
+    HomeTitles.Shelf.Ready -> Shelf.Titles(v.titles.map { title(it, v.canLaunch) }, v.resume != null && v.titles.firstOrNull()?.id == v.resume, v.canLaunch && !lent, v.note.orEmpty(), lent && v.canLaunch, why)
+}
+
+private fun title(x: HomeTitle, opens: Boolean) = Title(x.id, x.name, !x.game, null, x.source, x.sourceText, x.favourite && opens, x.opened, file = x.image, data = x.data, initials = x.initials, from = x.from, to = x.to)
 
 /** L'heure, en secondes, relue chaque seconde : un préavis qui s'écoule. */
 @Composable
@@ -130,7 +155,7 @@ private fun friend(c: BorrowedComputer, state: HomeState, a: HomeActions, t: Tex
         dot = when { step != null -> Dot.Waiting; st?.offline == true -> Dot.Off; s?.borrowable == true -> Dot.On; else -> Dot.Waiting },
         state = when (step) { is BorrowStep.Waiting -> stringResource(R.string.lend_waiting, step.host.ifBlank { host }); BorrowStep.Preparing -> stringResource(R.string.lend_preparing); null -> friendStatusLabel(st, known).orEmpty() },
         note = state.borrowErrors[c.id] ?: st?.refused ?: slotLabel(s?.slot) ?: if (!known) stringResource(R.string.lend_password_needed) else s?.computer?.ifBlank { null } ?: c.computer,
-        profile = null, friend = true,
+        profile = null, friend = true, shelf = if (s?.borrowable == true && step == null) shelf(state.titles[c.id]) else null,
         primary = when {
             step is BorrowStep.Waiting -> StageAct(t.link("connection.cancel"), plain = true) { a.cancelBorrow(c) }
             step != null -> StageAct(stringResource(R.string.lend_preparing), enabled = false) {}

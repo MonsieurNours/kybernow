@@ -178,7 +178,7 @@ mod tests {
 
     use super::*;
     use crate::cut::{self, Who, Why};
-    use crate::rights_tests::{Path, basic, call, info as device, proven, station};
+    use crate::rights_tests::{Path, basic, call, call_from, info as device, next_ip, proven, station};
 
     const FINGERPRINT: &str = "sha256:ab:cd";
 
@@ -203,8 +203,16 @@ mod tests {
         panic!("relais simulé pas joint");
     }
 
-    /// Une demande signée, depuis l'adresse que le relais voit dans cet essai.
-    async fn ask(s: &AppState, path: Path, headers: &HeaderMap, key: &DeviceKey, addresses: &[&str]) -> (StatusCode, Value) {
+    /// Une demande signée, avec les adresses d'une vraie app : en IPv4 celle que le relais lui voit, et une en
+    /// IPv6. La première suffit quand la machine de l'essai n'a pas d'IPv6.
+    async fn ask(s: &AppState, path: Path, headers: &HeaderMap, key: &DeviceKey) -> (StatusCode, Value) {
+        let ip = next_ip(Path::Tunnel);
+        let seen = format!("{}:40000", std::net::Ipv4Addr::from(ip));
+        ask_from(s, path, ip, headers, key, &[&seen, V6]).await
+    }
+
+    /// `ip` : celle que le relais voit à l'app ; `addresses` : celles qu'elle donne.
+    async fn ask_from(s: &AppState, path: Path, ip: [u8; 4], headers: &HeaderMap, key: &DeviceKey, addresses: &[&str]) -> (StatusCode, Value) {
         let public = json!({ "key": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, key.public()) }).to_string();
         let (_, given) = call(s, Path::Tunnel, &Method::POST, "/api/device/challenge", headers, &public).await;
         let body = json!({ "v": 1, "addresses": addresses }).to_string();
@@ -214,7 +222,7 @@ mod tests {
             h.insert(PROOF_HEADER, key.call_proof(&c).parse().unwrap());
             h.insert(CHALLENGE_HEADER, format!("{challenge}.1").parse().unwrap());
         }
-        call(s, path, &Method::POST, "/api/stream/direct", &h, &body).await
+        call_from(s, path, ip, &Method::POST, "/api/stream/direct", &h, &body).await
     }
 
     const V6: &str = "[2a01:e0a:77::1234]:40000";
@@ -226,7 +234,7 @@ mod tests {
         let key = DeviceKey::from_seed(&DeviceKey::new_seed()).unwrap();
         // Ajouté par une invitation : il y a droit comme un autre (choix du 29/12).
         let added = basic("invited");
-        let open = |path| ask(s, path, &added, &key, &[V6]);
+        let open = |path| ask(s, path, &added, &key);
         let offered = || async { call(s, Path::Tunnel, &Method::GET, "/api/stream/info", &added, "").await.1["direct"].clone() };
         let begin = || {
             s.activity.begin(Some(device("id-invited", "invited")), "invited", None, None);
@@ -240,10 +248,10 @@ mod tests {
         // Par le tunnel de l'app seulement, avec son compte et sa clé.
         assert_eq!(open(Path::Page).await.0, StatusCode::FORBIDDEN);
         assert_eq!(open(Path::Lan).await.0, StatusCode::FORBIDDEN);
-        assert_eq!(ask(s, Path::Tunnel, &HeaderMap::new(), &key, &[V6]).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(ask(s, Path::Tunnel, &HeaderMap::new(), &key).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(call(s, Path::Tunnel, &Method::POST, "/api/stream/direct", &added, "{}").await.1["code"], "challenge");
         // Un autre appareil par le même client du relais, un invité, l'ami d'un prêt.
-        assert_eq!(ask(s, Path::Tunnel, &basic("added"), &key, &[V6]).await.1["code"], "not_authorized");
+        assert_eq!(ask(s, Path::Tunnel, &basic("added"), &key).await.1["code"], "not_authorized");
         s.relay.revoke_device("id-invited");
         s.relay.grant_guest(&via(), "invite");
         assert_eq!(open(Path::Tunnel).await.1["code"], "not_authorized");
@@ -260,7 +268,7 @@ mod tests {
         assert_eq!(open(Path::Tunnel).await.0, StatusCode::TOO_MANY_REQUESTS, "une recherche toutes les 30 secondes");
         // Rien d'une adresse dans le fil.
         let feed = serde_json::to_string(&call(s, Path::Lan, &Method::GET, "/api/events", &crate::rights_tests::admin_cookie(s), "").await.1).unwrap();
-        assert!(!feed.contains("90.2.2.2") && !feed.contains("2a01:"));
+        assert!(!feed.contains("90.2.2.2") && !feed.contains(":40000") && !feed.contains("2a01:"));
     }
 
     #[test]
@@ -394,7 +402,7 @@ mod tests {
         let key = DeviceKey::from_seed(&DeviceKey::new_seed()).unwrap();
         // Privées, d'ici, déguisées, et celle d'un tiers que le relais ne voit pas à l'app.
         let list = ["192.168.1.1:40000", "127.0.0.1:40000", "[::ffff:10.0.0.1]:40000", "[fe80::1]:40000", "5.6.7.8:40000"];
-        assert_eq!(ask(s, Path::Tunnel, &basic("added"), &key, &list).await.0, StatusCode::CONFLICT);
+        assert_eq!(ask_from(s, Path::Tunnel, next_ip(Path::Tunnel), &basic("added"), &key, &list).await.0, StatusCode::CONFLICT);
     }
 
     /// Par le canal direct, rien d'autre que le signe de vie de la session et la fin.
