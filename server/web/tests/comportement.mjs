@@ -88,6 +88,7 @@ const essais = {
     const texte = await js(() => document.querySelector('.w-col').innerText)
     for (const mot of ['À confirmer', 'Pour Léa', 'le même code']) assert.ok(texte.includes(mot), `${mot} : ${texte}`)
     assert.ok(!texte.includes('est ajoutée'), 'pas annoncée avant d’être confirmée')
+    await pause(900)
     await clique('Confirmer', '.w-col')
     await jusqua(() => document.querySelector('.w-info')?.textContent.includes('iPhone'), 'annoncée')
     assert.equal((await envoye()).at(-1), '["POST","/api/relay/keys/k9/confirm",null]')
@@ -186,8 +187,8 @@ const essais = {
     for (const mot of ['2 appareils demandent l’accès', 'iPadOS 26', '192.168.1.42', 'encore 4 min']) assert.ok(texte.includes(mot), `${mot} : ${texte}`)
     assert.deepEqual(await heurts('.a-etat', '.a-zone', '.a-trois', '.a-jour'), [])
     await js((r) => { vitrine.table['/api/pair/accept/un'] = r }, accepte)
-    // Une demande qui vient d'arriver n'écoute pas pendant une demi-seconde.
-    await pause(600)
+    // Une demande qui vient d'arriver n'écoute pas tout de suite.
+    await pause(900)
     await clique('Accepter cet appareil', '.a-dem')
     assert.deepEqual(await envoye(), ['["POST","/api/pair/accept/un",null]'])
   },
