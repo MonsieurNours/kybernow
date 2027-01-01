@@ -1,6 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.start
 
-import android.os.SystemClock
+import fr.leslignesclaires.kybernow.ui.cristal.Held
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -127,20 +126,12 @@ fun Waits(text: String, modifier: Modifier = Modifier, note: String = "", dot: D
     }
 }
 
-/** Vrai à l'arrivée d'une liste et juste après un changement : les lignes n'obéissent pas, le temps que l'œil voie où elles sont. */
-internal val LocalHold = compositionLocalOf<() -> Boolean> { { false } }
-
 /**
  * Une liste qui change toute seule (ordinateurs du réseau). Pendant une demi-seconde à son arrivée, puis après [what], aucun appui n'est pris : un
  * ordinateur qui apparaît ne prend jamais la place de ce qu'on allait toucher.
  */
 @Composable
-fun Steady(what: Any, content: @Composable () -> Unit) {
-    val at = remember { longArrayOf(SystemClock.uptimeMillis()) }
-    val seen = remember { arrayOf(what) }
-    if (seen[0] != what) { seen[0] = what; at[0] = SystemClock.uptimeMillis() }
-    CompositionLocalProvider(LocalHold provides { SystemClock.uptimeMillis() - at[0] < 500 }, content = content)
-}
+fun Steady(what: Any, content: @Composable () -> Unit) = Held(what, content)
 
 /** Un petit titre dans une page. */
 @Composable
@@ -155,8 +146,7 @@ fun Small(text: String, modifier: Modifier = Modifier) {
  */
 @Composable
 fun Way(icon: String, title: String, detail: String, press: () -> Unit, modifier: Modifier = Modifier, act: String = "", out: Boolean = false, waits: Boolean = false, enabled: Boolean = true) {
-    val hold = LocalHold.current
-    val go = { if (!hold()) press() }
+    val go = press
     val p = LocalCristal.current
     val tv = LocalTv.current
     val dark = Color(0xFF05070A)

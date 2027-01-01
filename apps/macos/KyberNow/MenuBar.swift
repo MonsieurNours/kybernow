@@ -163,8 +163,9 @@ enum MenuContent {
     /// Les trois actions d'un compte, mêmes dans le menu de l'icône et sous le
     /// bouton du compte de l'accueil (docs/link-ui.md, « Bouton du compte »).
     static func accountActions(_ account: KyberAccount) -> [MenuEntry] {
-        [MenuEntry(title: AccountText.switchAccount, action: .switchAccount(account.key)),
-         MenuEntry(title: AccountText.manage, action: .manageAccount(account.key)),
+        // « Gérer » en premier : la première ligne ne déconnecte pas.
+        [MenuEntry(title: AccountText.manage, action: .manageAccount(account.key)),
+         MenuEntry(title: AccountText.switchAccount, action: .switchAccount(account.key)),
          MenuEntry(title: AccountText.signOut, action: .signOutAccount(account.key))]
     }
 
