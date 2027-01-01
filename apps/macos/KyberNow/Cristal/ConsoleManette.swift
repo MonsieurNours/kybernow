@@ -14,11 +14,18 @@ private enum PadShape {
 }
 
 struct ConsolePad: View {
+    /// Une vraie manette : ses touches s'allument, ses sticks bougent.
+    var live: PadsShot?
+    var sony = true
     /// L'action éclairée (« cross », « left_stick_up »…).
     var aimed: String?
     /// Une touche cliquée sur le dessin.
     var pick: ((String) -> Void)?
     @Environment(\.kn) private var kn
+
+    /// Xbox : le stick gauche et la croix changent de place, les lettres remplacent les signes.
+    private var leftStick: CGPoint { sony ? CGPoint(x: 372, y: 384) : CGPoint(x: 235, y: 240) }
+    private var cross: CGPoint { sony ? CGPoint(x: 235, y: 240) : CGPoint(x: 372, y: 384) }
 
     private static let buttons: [(id: String, x: CGFloat, y: CGFloat)] = [("cross", 765, 306), ("circle", 831, 240), ("square", 699, 240), ("triangle", 765, 174)]
     private static let arrows: [(id: String, turn: CGFloat)] = [("dpad_up", 0), ("dpad_right", 90), ("dpad_down", 180), ("dpad_left", 270)]
@@ -45,7 +52,16 @@ struct ConsolePad: View {
     }
 
     private func on(_ id: String) -> Bool {
-        switch id {
+        if let live {
+            switch id {
+            case "ls": return live.held.contains("l3")
+            case "rs": return live.held.contains("r3")
+            case "l2": return live.l2 > 0.02
+            case "r2": return live.r2 > 0.02
+            default: return live.held.contains(id)
+            }
+        }
+        return switch id {
         case "ls": aimed?.hasPrefix("left_stick") == true || aimed == "l3"
         case "rs": aimed?.hasPrefix("right_stick") == true || aimed == "r3"
         default: aimed == id
@@ -56,7 +72,7 @@ struct ConsolePad: View {
         let line = kn.muted, lit = kn.accent
         func paint(_ p: Path, _ id: String, _ fill: Color, _ width: CGFloat) {
             c.fill(p, with: .color(fill))
-            if on(id) { c.fill(p, with: .color(lit.opacity(0.28))) }
+            if on(id) { c.fill(p, with: .color(live == nil ? lit.opacity(0.28) : kn.fill)) }
             c.stroke(p, with: .color(on(id) ? lit : line), style: StrokeStyle(lineWidth: on(id) ? 4.5 : width, lineJoin: .round))
         }
         func words(_ s: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat) {
@@ -64,16 +80,32 @@ struct ConsolePad: View {
         }
         func circle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> Path { Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)) }
 
-        paint(PadShape.l2, "l2", kn.surface, 2.5); words("L2", 250, 68, 23)
-        paint(PadShape.r2, "r2", kn.surface, 2.5); words("R2", 750, 68, 23)
+        for (id, shape, x, pull) in [("l2", PadShape.l2, 250.0, live?.l2), ("r2", PadShape.r2, 750.0, live?.r2)] {
+            if let pull {
+                // Une gâchette se remplit à mesure qu'on l'enfonce.
+                c.fill(shape, with: .color(kn.surface))
+                c.drawLayer { l in l.clip(to: shape); l.fill(Path(CGRect(x: x - 110, y: 102 - 82 * pull, width: 220, height: 82)), with: .color(kn.fill)) }
+                c.stroke(shape, with: .color(line), style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
+            } else { paint(shape, id, kn.surface, 2.5) }
+            words(sony ? id.uppercased() : id == "l2" ? "LT" : "RT", x, 68, 23)
+        }
         paint(PadShape.l1, "l1", kn.relief, 2.5); paint(PadShape.r1, "r1", kn.relief, 2.5)
         paint(PadShape.body, "", kn.surface, 2.5)
-        paint(PadShape.touchpad, "touchpad", kn.relief, 2)
-        for (id, x) in [("create", 348.0), ("options", 632.0)] { paint(Path(roundedRect: CGRect(x: x, y: 150, width: 20, height: 46), cornerRadius: 10, style: .circular), id, kn.relief, 2) }
-        paint(circle(500, 384, 21), "ps", kn.relief, 2)
-        for a in Self.arrows { paint(PadShape.arrow.applying(CGAffineTransform(translationX: 235, y: 240).rotated(by: a.turn * .pi / 180)), a.id, kn.relief, 2) }
+        if sony { paint(PadShape.touchpad, "touchpad", kn.relief, 2) } else { paint(Path(roundedRect: CGRect(x: 474, y: 292, width: 52, height: 24), cornerRadius: 12, style: .circular), "touchpad", kn.relief, 2) }
+        for (id, x) in sony ? [("create", 348.0), ("options", 632.0)] : [("create", 424.0), ("options", 542.0)] {
+            let r = sony ? CGRect(x: x, y: 150, width: 20, height: 46) : CGRect(x: x, y: 232, width: 34, height: 34)
+            paint(Path(roundedRect: r, cornerRadius: r.width / 2, style: .circular), id, kn.relief, 2)
+        }
+        paint(sony ? circle(500, 384, 21) : circle(500, 184, 28), "ps", kn.relief, 2)
+        for a in Self.arrows { paint(PadShape.arrow.applying(CGAffineTransform(translationX: cross.x, y: cross.y).rotated(by: a.turn * .pi / 180)), a.id, kn.relief, 2) }
         for b in Self.buttons {
             paint(circle(b.x, b.y, 32), b.id, kn.relief, 2)
+            let ink = live != nil && on(b.id) ? kn.onFill : kn.textSecond
+            if !sony {
+                let letter = ["cross": "A", "circle": "B", "square": "X"][b.id] ?? "Y"
+                c.draw(Text(verbatim: letter).font(Font(KNStyle.custom(26, weight: 640).font())).foregroundStyle(ink), at: CGPoint(x: b.x, y: b.y))
+                continue
+            }
             var sign = Path()
             switch b.id {
             case "cross": sign.move(to: CGPoint(x: b.x - 13, y: b.y - 13)); sign.addLine(to: CGPoint(x: b.x + 13, y: b.y + 13)); sign.move(to: CGPoint(x: b.x + 13, y: b.y - 13)); sign.addLine(to: CGPoint(x: b.x - 13, y: b.y + 13))
@@ -81,12 +113,13 @@ struct ConsolePad: View {
             case "square": sign = Path(CGRect(x: b.x - 13, y: b.y - 13, width: 26, height: 26))
             default: sign.addLines([CGPoint(x: b.x, y: b.y - 16), CGPoint(x: b.x + 16, y: b.y + 11), CGPoint(x: b.x - 16, y: b.y + 11)]); sign.closeSubpath()
             }
-            c.stroke(sign, with: .color(kn.textSecond), lineWidth: 3.4)
+            c.stroke(sign, with: .color(ink), lineWidth: 3.4)
         }
-        for (id, x) in [("ls", 372.0), ("rs", 628.0)] {
-            c.fill(circle(x, 384, 62), with: .color(kn.band)); c.stroke(circle(x, 384, 62), with: .color(line), lineWidth: 2)
-            paint(circle(x, 384, 42), id, kn.relief, 2.5)
-            c.stroke(circle(x, 384, 27), with: .color(line), lineWidth: 1.5)
+        for (id, at, lean) in [("ls", leftStick, live?.left.at ?? .zero), ("rs", CGPoint(x: 628, y: 384), live?.right.at ?? .zero)] {
+            c.fill(circle(at.x, at.y, 62), with: .color(kn.band)); c.stroke(circle(at.x, at.y, 62), with: .color(line), lineWidth: 2)
+            let x = at.x + lean.x * 30, y = at.y + lean.y * 30
+            paint(circle(x, y, 42), id, kn.relief, 2.5)
+            c.stroke(circle(x, y, 27), with: .color(line), lineWidth: 1.5)
         }
     }
 }

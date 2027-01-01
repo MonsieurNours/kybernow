@@ -92,6 +92,7 @@
 		59AFBCA41BD9FC543CB38DAD /* CameraCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D968F90149429705D464253 /* CameraCapture.swift */; };
 		5B878517275064E5633895D9 /* PretDialogues.swift in Sources */ = {isa = PBXBuildFile; fileRef = BABA1C22551D0534D797F92A /* PretDialogues.swift */; };
 		5B8FF1569490F358E421AEFD /* pyrowave_common.mm in Sources */ = {isa = PBXBuildFile; fileRef = E3D818E5A38E5B48DAACECBE /* pyrowave_common.mm */; };
+		5C93EDE92E5B067263294C91 /* ReglagesManettes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09AC2CF26E4C4EDADE08A737 /* ReglagesManettes.swift */; };
 		5CD4EF737D002E73F0C85F0B /* petite-allumee-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 7C74B7856175D2A7FA8EB279 /* petite-allumee-nuit.webp */; };
 		5D082CFF80242E632F8FFE81 /* clap.wav in Resources */ = {isa = PBXBuildFile; fileRef = 026A3980ABE63210309B6A57 /* clap.wav */; };
 		5E7CC9BE11152B4D4B727E97 /* SonsRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB6E8BFAEDF0675F1BB72AD4 /* SonsRegles.swift */; };
@@ -306,6 +307,7 @@
 		0739E14AA7DF1D312A6F7218 /* system.en.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = system.en.json; sourceTree = "<group>"; };
 		082344AEAC3EEB12E6969E3B /* p-spectre-jour.webp */ = {isa = PBXFileReference; path = "p-spectre-jour.webp"; sourceTree = "<group>"; };
 		084804B7023217686BE5E9A4 /* InactifRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InactifRegles.swift; sourceTree = "<group>"; };
+		09AC2CF26E4C4EDADE08A737 /* ReglagesManettes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesManettes.swift; sourceTree = "<group>"; };
 		09D762FBA8F3EB1819906B09 /* SessionNear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionNear.swift; sourceTree = "<group>"; };
 		0C63B3CE8F18D4901C0A5CA9 /* KNText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KNText.swift; sourceTree = "<group>"; };
 		0D4FDBE769F2DAD48CA5D6F0 /* ReglagesPieces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReglagesPieces.swift; sourceTree = "<group>"; };
@@ -845,6 +847,7 @@
 				01FE4E3A8C6A153F60993CF0 /* ReglagesApp.swift */,
 				C1AE5E314D9DDA3269B069E7 /* ReglagesDesk.swift */,
 				2752E1227591248841571BF2 /* ReglagesImage.swift */,
+				09AC2CF26E4C4EDADE08A737 /* ReglagesManettes.swift */,
 				77E6C2C319F1C23E5E2B7447 /* ReglagesPages.swift */,
 				0D4FDBE769F2DAD48CA5D6F0 /* ReglagesPieces.swift */,
 				2234F1536BBF9AEEACD669C7 /* ReglagesRegles.swift */,
@@ -1291,6 +1294,7 @@
 				B899EE5D97B69BC9E6B2129A /* ReglagesApp.swift in Sources */,
 				7A1915C97742AAFB8965674D /* ReglagesDesk.swift in Sources */,
 				FD157ED3601CFE1C4342F232 /* ReglagesImage.swift in Sources */,
+				5C93EDE92E5B067263294C91 /* ReglagesManettes.swift in Sources */,
 				44C1772EDA2A01995C0E78EF /* ReglagesPages.swift in Sources */,
 				0B86BD241525692D9C48298D /* ReglagesPieces.swift in Sources */,
 				1451C3CF059171F6209AE923 /* ReglagesRegles.swift in Sources */,
