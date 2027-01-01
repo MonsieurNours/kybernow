@@ -121,9 +121,9 @@ final class PadsTests: XCTestCase {
         for _ in 0 ..< 4 where focused(app).label != "Régler les sticks" { press(.down) }
         press(.select)
         sleep(1)
-        for label in ["Stick gauche", "Taille du cercle", "Terminé"] {
-            // Une seconde sur trois, les autres boutons ne prennent pas le focus : on insiste.
-            for _ in 0 ..< 14 where focused(app).label != label { press(label == "Stick gauche" ? .up : .down) }
+        // Une seconde sur trois, les autres boutons ne prennent pas le focus : on insiste.
+        for (label, way) in [("Stick droit", XCUIRemote.Button.up), ("Stick gauche", .left), ("Taille du cercle", .down), ("Mesurer quand même", .down), ("Terminé", .left)] {
+            for _ in 0 ..< 10 where focused(app).label != label { press(way) }
             for _ in 0 ..< 8 {
                 XCTAssertTrue(focused(app).exists, "focus perdu sur « \(label) »")
                 XCTAssertEqual(focused(app).label, label, "le stick ne change pas de bouton")
