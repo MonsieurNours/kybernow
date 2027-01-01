@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import fr.leslignesclaires.kybernow.ui.cristal.Tinted
@@ -14,7 +16,6 @@ import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.core.ComputerRights
 import android.content.Intent
 import android.net.Uri
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -431,7 +432,9 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
     val audio = remember { AudioOutput.current(context) }
     val update by app.updates.state.collectAsState()
     val beta by app.updates.beta.collectAsState()
-    val language = AppCompatDelegate.getApplicationLocales().let { if (it.isEmpty) "auto" else it[0]!!.language }
+    // Relue au retour dans l'app : elle se choisit aussi dans les réglages d'Android (13 et plus), parfois sans rien changer à l'écran.
+    var language by remember { mutableStateOf(app.chosenLanguage.ifEmpty { "auto" }) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { language = app.chosenLanguage.ifEmpty { "auto" } }
     // Les micros de l'appareil, relus quand on en branche ou débranche un.
     val unnamed = stringResource(R.string.app_settings_mic_unnamed)
     var mics by remember { mutableStateOf(if (app.hasMicrophone) MicInputs.list(context, unnamed) else null) }
@@ -475,7 +478,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             appearance = appearance, pyrowave = PyroWave.decodes, sounds = sounds,
         ),
         AppSettingsActions(
-            setLanguage = { v -> app.setLanguage(v) },
+            setLanguage = { v -> app.setLanguage(v); language = v },
             setSounds = app.sounds::set,
             gamepads = onGamepads,
             updateAct = { app.updates.act() },
