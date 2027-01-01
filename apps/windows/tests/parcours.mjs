@@ -267,6 +267,16 @@ const essais = {
     await pause(600)
     await glisse(22)
     assert.deepEqual(await p.js('partis.slice(2)'), [['sticks_set', 3, 'left', 22, true]])
+    // Ramenée à zéro sur un stick qui dérive : la barre reste sous le doigt, et la fin du geste part.
+    await p.js(`partis.length = 0; document.querySelector('[data-side=left] input').focus(); (() => { const i = document.querySelector('[data-side=left] input'); i.value = '0'; i.dispatchEvent(new Event('input', { bubbles: true })) })(); vue({ round: 2, drifts: 'left' }); 0`)
+    await pause(100)
+    assert.ok(await p.js(`!!document.querySelector('[data-side=left] input')`), 'la barre a disparu sous le doigt')
+    await glisse(0)
+    assert.deepEqual(await p.js('partis'), [['sticks_set', 3, 'left', 0, false], ['sticks_set', 3, 'left', 0, true]])
+    // Ailleurs, la proposition reprend sa place.
+    await p.js(`document.activeElement.blur(); 0`)
+    await pause(100)
+    assert.equal(await p.js(`!!document.querySelector('[data-side=left] input')`), false)
   },
   'Ouverture : ni clic ni touche avant que l’accueil se voie': async () => {
     const vu = await p.js(`(async () => {

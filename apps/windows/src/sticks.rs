@@ -60,6 +60,45 @@ impl Watch {
     }
 }
 
+/// La page ouverte, et celles déjà quittées : leurs commandes arrivent sans ordre garanti.
+#[derive(Default)]
+pub struct Pages {
+    open: Option<(u32, Watch)>,
+    left: Vec<u32>,
+}
+
+impl Pages {
+    pub const fn new() -> Self {
+        Self { open: None, left: Vec::new() }
+    }
+
+    /// Faux : cette page est déjà partie.
+    pub fn open(&mut self, page: u32) -> bool {
+        if self.left.contains(&page) {
+            return false;
+        }
+        self.open = Some((page, Watch::default()));
+        true
+    }
+
+    /// Vrai si c'était la page ouverte ; une autre, ouverte depuis, reste.
+    pub fn close(&mut self, page: u32) -> bool {
+        self.left.push(page);
+        if self.left.len() > 8 {
+            self.left.remove(0);
+        }
+        self.open.take_if(|(p, _)| *p == page).is_some()
+    }
+
+    pub fn watch(&mut self, page: u32) -> Option<&mut Watch> {
+        self.open.as_mut().filter(|(p, _)| *p == page).map(|(_, w)| w)
+    }
+
+    pub fn shown(&mut self) -> Option<&mut Watch> {
+        self.open.as_mut().map(|(_, w)| w)
+    }
+}
+
 pub fn part_of(name: &str) -> Option<Part> {
     match name {
         "left" => Some(Part::Left),
@@ -124,6 +163,17 @@ mod tests {
         assert_eq!(w.turn(&[1], true, |_| true, MS(930)), Turn::Open(1));
         assert_eq!(w.turn(&[1], true, |_| true, MS(940)), Turn::Wait);
         assert_eq!(w.turn(&[], true, |_| true, MS(950)), Turn::Close);
+    }
+
+    #[test]
+    fn une_page_quittee_aussitot_ne_s_ouvre_pas() {
+        let mut p = Pages::new();
+        assert!(!p.close(7), "elle n'était pas encore ouverte");
+        assert!(!p.open(7) && p.watch(7).is_none());
+        // La suivante s'ouvre ; la fermeture tardive d'une autre ne la touche pas.
+        assert!(p.open(8) && !p.close(6) && p.watch(8).is_some());
+        assert!(p.open(9) && p.watch(8).is_none() && !p.close(8) && p.watch(9).is_some());
+        assert!(p.close(9) && p.shown().is_none());
     }
 
     /// Une correction gardée vaut au lancement suivant, sans ouvrir la page : l'app la rend au cœur avant la première manette.

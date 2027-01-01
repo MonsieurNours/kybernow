@@ -3,10 +3,9 @@
 //! Les corrections sont gardées dans `manettes.json`, sur ce PC seulement.
 
 use super::*;
-use crate::sticks::{Seen, Turn, Watch, part_of};
+use crate::sticks::{Pages, Seen, Turn, part_of};
 use kybernow_core::gamepads::{self, global};
 use kybernow_core::input::PadButton;
-use std::sync::atomic::AtomicU64;
 
 /// Une image de la page.
 const FRAME: Duration = Duration::from_millis(16);
@@ -15,9 +14,13 @@ const AWAY: Duration = Duration::from_millis(150);
 /// Le lecteur de manettes s'arrête sans ce rappel.
 const KEEP: Duration = Duration::from_millis(800);
 
-/// La page ouverte ; son fil s'arrête dès que ce numéro change.
-static TURN: AtomicU64 = AtomicU64::new(0);
-static WATCH: Mutex<Option<Watch>> = Mutex::new(None);
+/// De retour devant, le temps que le lecteur, arrêté entre-temps, retrouve les manettes.
+const RETURN: Duration = Duration::from_millis(1500);
+
+/// La page ouverte ; son fil s'arrête dès que ce n'est plus la sienne.
+static PAGES: Mutex<Pages> = Mutex::new(Pages::new());
+/// La barre a réglé une zone sans dire encore qu'on la lâchait.
+static UNSAVED: AtomicBool = AtomicBool::new(false);
 
 fn file() -> std::path::PathBuf {
     crate::files::app_file("manettes.json")
@@ -88,69 +91,88 @@ fn share(v: i16) -> f32 {
     (f32::from(v) / 32_767.0 * 200.0).round() / 200.0
 }
 
+/// `page` : un numéro tiré par la page. Quittée aussitôt ouverte, sa fermeture peut arriver la première.
 #[tauri::command(async)]
-pub(crate) fn sticks_open(app: AppHandle) {
-    let turn = TURN.fetch_add(1, Ordering::SeqCst) + 1;
-    *WATCH.locked() = Some(Watch::default());
-    let _ = std::thread::Builder::new().name("kybernow-manettes".into()).spawn(move || run(&app, turn));
+pub(crate) fn sticks_open(app: AppHandle, page: u32) {
+    if PAGES.locked().open(page) {
+        let _ = std::thread::Builder::new().name("kybernow-manettes".into()).spawn(move || run(&app, page));
+    }
 }
 
 #[tauri::command(async)]
-pub(crate) fn sticks_close() {
-    TURN.fetch_add(1, Ordering::SeqCst);
-    *WATCH.locked() = None;
-    global().page_close();
+pub(crate) fn sticks_close(page: u32) {
+    let mut pages = PAGES.locked();
+    if pages.close(page) {
+        global().page_close();
+        // La barre n'a pas dit qu'on la lâchait : ce qu'elle a réglé se garde quand même.
+        if UNSAVED.swap(false, Ordering::SeqCst) {
+            keep();
+        }
+    }
 }
 
-fn run(app: &AppHandle, turn: u64) {
+fn run(app: &AppHandle, page: u32) {
     let started = Instant::now();
     let (mut kept, mut last): (Option<Instant>, Option<View>) = (None, None);
     let mut view = View::default();
-    while TURN.load(Ordering::SeqCst) == turn {
-        if kept.is_none_or(|t| t.elapsed() >= KEEP) {
-            gamepads::keep_reading();
-            kept = Some(Instant::now());
-        }
+    let mut back: Option<Instant> = None;
+    loop {
+        // Derrière une session ou fermée près de l'horloge : rien n'est lu pour elle, et la liste reste celle d'avant.
         let front = system::home_in_front();
-        let mut pads = gamepads::pads();
-        pads.sort_by_key(|p| p.id);
-        let ids: Vec<u32> = pads.iter().map(|p| p.id).collect();
-        let (next, pad) = {
-            let mut watch = WATCH.locked();
-            let Some(w) = watch.as_mut() else { break };
-            (w.turn(&ids, front, |id| global().heard(id) == Some(true), started.elapsed()), w.pad())
-        };
-        view.pad = pad;
-        view.pads = pads.into_iter().map(|p| Line { id: p.id, sony: p.vendor == Some(0x054C), battery: global().battery_level(p.id).map(|b| b.0), name: p.name }).collect();
-        match next {
-            Turn::Open(id) => {
-                global().page_open(id);
-                let zones = global().zones().zones(id).unwrap_or_default();
-                view.round += 1;
-                view.ready = false;
-                view.seen = Seen { zones: [zones.left, zones.right], ..Seen::default() };
-                view.one = global().zones().identity(id).is_some_and(|k| k.is_one_pad());
+        if front {
+            let back = *back.get_or_insert_with(Instant::now);
+            if kept.is_none_or(|t| t.elapsed() >= KEEP) {
+                gamepads::keep_reading();
+                kept = Some(Instant::now());
             }
-            Turn::Close => {
-                global().page_close();
-                view = View { round: view.round + 1, ..View::default() };
+            let mut pads = gamepads::pads();
+            pads.sort_by_key(|p| p.id);
+            if !pads.is_empty() || back.elapsed() >= RETURN {
+                view.pads = pads.into_iter().map(|p| Line { id: p.id, sony: p.vendor == Some(0x054C), battery: global().battery_level(p.id).map(|b| b.0), name: p.name }).collect();
             }
-            Turn::Tick(id) => {
-                let raw = global().raw_axes(id);
-                let shown = global().page_tick(&raw);
-                if shown.changed {
-                    log::info!("manettes : zones {} % et {} %", shown.zones.left, shown.zones.right);
-                    keep();
+        } else {
+            (back, kept) = (None, None);
+        }
+        let ids: Vec<u32> = view.pads.iter().map(|p| p.id).collect();
+        {
+            // Tenu jusqu'au bout : une page qui se ferme ne laisse pas celle du cœur ouverte.
+            let mut pages = PAGES.locked();
+            let Some(w) = pages.watch(page) else { break };
+            let next = w.turn(&ids, front, |id| global().heard(id) == Some(true), started.elapsed());
+            view.pad = w.pad();
+            match next {
+                Turn::Open(id) => {
+                    global().page_open(id);
+                    let zones = global().zones().zones(id).unwrap_or_default();
+                    view.round += 1;
+                    view.ready = false;
+                    view.seen = Seen { zones: [zones.left, zones.right], ..Seen::default() };
+                    view.one = global().zones().identity(id).is_some_and(|k| k.is_one_pad());
                 }
-                view.ready = true;
-                view.seen = Seen::from(&shown);
-                view.sticks = [share(raw[0]), share(raw[1]), share(raw[2]), share(raw[3])];
-                view.triggers = [share(raw[4]), share(raw[5])];
-                let mut down: Vec<_> = global().pressed(id).into_iter().map(key).collect();
-                down.sort_unstable();
-                view.down = down;
+                Turn::Close => {
+                    global().page_close();
+                    view = View { round: view.round + 1, ..View::default() };
+                }
+                Turn::Tick(id) => {
+                    let raw = global().raw_axes(id);
+                    let shown = global().page_tick(&raw);
+                    if shown.changed {
+                        log::info!("manettes : zones {} % et {} %", shown.zones.left, shown.zones.right);
+                        keep();
+                    }
+                    view.ready = true;
+                    view.seen = Seen::from(&shown);
+                    view.sticks = [share(raw[0]), share(raw[1]), share(raw[2]), share(raw[3])];
+                    view.triggers = [share(raw[4]), share(raw[5])];
+                    let mut down: Vec<_> = global().pressed(id).into_iter().map(key).collect();
+                    if global().touch(id).clicked {
+                        down.push("pad");
+                    }
+                    down.sort_unstable();
+                    view.down = down;
+                }
+                Turn::Wait => {}
             }
-            Turn::Wait => {}
         }
         if last.as_ref() != Some(&view) {
             let _ = app.emit_to("main", "sticks", &view);
@@ -162,7 +184,7 @@ fn run(app: &AppHandle, turn: u64) {
 
 #[tauri::command(async)]
 pub(crate) fn sticks_pick(id: u32) {
-    if let Some(w) = WATCH.locked().as_mut() {
+    if let Some(w) = PAGES.locked().shown() {
         w.pick(id);
     }
 }
@@ -191,6 +213,7 @@ pub(crate) fn sticks_adjust(part: Option<String>) {
 pub(crate) fn sticks_set(id: u32, part: String, zone: u8, done: bool) {
     if let Some(p) = part_of(&part) {
         global().set_zone(id, p, zone);
+        UNSAVED.store(!done, Ordering::SeqCst);
         if done {
             keep();
         }

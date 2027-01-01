@@ -29,7 +29,7 @@
   <path class="part deep" class:on={on('l1')} d="M156 142C190 108 270 98 346 104L342 124C272 118 204 124 164 156Z" />
   <path class="part deep" class:on={on('r1')} d="M844 142C810 108 730 98 654 104L658 124C728 118 796 124 836 156Z" />
   <path class="part" d={BODY} />
-  {#if sony}<path class="part deep thin" d="M398 142H602L590 268Q588 282 574 282H426Q412 282 410 268Z" />{:else}<rect class="part deep thin" x="474" y="292" width="52" height="24" rx="12" />{/if}
+  {#if sony}<path class="part deep thin pave" class:on={on('pad')} d="M398 142H602L590 268Q588 282 574 282H426Q412 282 410 268Z" />{:else}<rect class="part deep thin" x="474" y="292" width="52" height="24" rx="12" />{/if}
   <rect class="part deep thin" class:on={on('back')} x={sony ? 348 : 424} y={sony ? 150 : 232} width={sony ? 20 : 34} height={sony ? 46 : 34} rx={sony ? 10 : 17} />
   <rect class="part deep thin" class:on={on('start')} x={sony ? 632 : 542} y={sony ? 150 : 232} width={sony ? 20 : 34} height={sony ? 46 : 34} rx={sony ? 10 : 17} />
   <circle class="part deep thin" class:on={on('guide')} cx="500" cy={sony ? 384 : 184} r={sony ? 21 : 28} />
@@ -85,6 +85,12 @@
   .part.on {
     fill: var(--kn-fill);
     stroke: var(--kn-fill);
+  }
+  /* Grand : son bord suffit. */
+  .pave.on {
+    fill: var(--kn-relief);
+    stroke: var(--kn-accent);
+    stroke-width: 4;
   }
   .level {
     stroke: none;

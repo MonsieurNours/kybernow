@@ -22,26 +22,32 @@
   let measuring = $state<Side | null>(null)
   let worn = $state<Side | null>(null)
   let grew = $state<Side | null>(null)
+  /** Le stick que l'on règle à la barre : elle reste, même à zéro sur un stick qui dérive. */
+  let sliding = $state<Side | null>(null)
+  /** Le stick où est le focus : le cœur ne fait grandir que son cercle. */
+  let focused: Side | null = null
   let box: HTMLElement | undefined = $state()
   let last: Side = 'left'
 
   // Le chargement change ce que `lang` et les textes lisent : suivi, il se relancerait sans fin.
   onMount(() => void load(['games'], lang()).then(() => (ready = true)))
   onMount(() => {
+    const page = crypto.getRandomValues(new Uint32Array(1))[0]
     let round = 0
     const off = listen<SticksView>('sticks', (v) => {
       // L'app est passée derrière, ou la manette a changé : la mesure est oubliée.
       if (v.round !== round) {
         round = v.round
-        measuring = worn = grew = null
+        measuring = worn = grew = sliding = null
+        if (focused) adjust(focused)
       }
       if (v.measure === 'worn') worn = measuring
       if (v.measure === 'zone' || v.measure === 'worn') measuring = null
       if (v.grew) grew = v.grew
       view = v
     })
-    void off.then(() => invoke('sticks_open'))
-    return () => void (off.then((o) => o()), invoke('sticks_close'))
+    void off.then(() => invoke('sticks_open', { page }))
+    return () => void (off.then((o) => o()), invoke('sticks_close', { page }))
   })
 
   const pad = $derived(view?.pads.find((p) => p.id === view!.pad) ?? null)
@@ -51,7 +57,7 @@
 
   // La page change d'elle-même sous un clic déjà parti : rien pendant une demi-seconde, la barre comprise.
   const settled = new Settled()
-  const shape = $derived(`${view?.pad} ${view?.drifts} ${measuring} ${worn} ${grew}`)
+  const shape = $derived(`${view?.pads.map((p) => p.id)} ${view?.pad} ${view?.drifts} ${measuring} ${worn} ${grew}`)
   $effect.pre(() => settled.watch(shape))
   // La commande utilisée n'est plus là : le focus va à sa voisine.
   $effect(() => {
@@ -61,9 +67,13 @@
     })
   })
 
+  function adjust(s: Side | null) {
+    focused = s
+    void invoke('sticks_adjust', { part: s })
+  }
   function measure(s: Side) {
     measuring = s
-    worn = grew = null
+    worn = grew = sliding = null
     void invoke('sticks_measure', { part: s })
   }
   function cancel() {
@@ -76,8 +86,10 @@
   }
   function slide(s: Side, e: Event & { currentTarget: HTMLInputElement }, done: boolean) {
     const zone = Number(e.currentTarget.value)
-    let taken = false
-    settled.pick(() => ((taken = true), set(s, zone, done)))()
+    // Déjà en train de glisser : la page qui change autour n'arrête pas le geste.
+    let taken = sliding === s
+    if (taken) set(s, zone, done)
+    else settled.pick(() => ((taken = true), (sliding = s), set(s, zone, done)))()
     if (!taken) e.currentTarget.value = String(view!.zones[s === 'left' ? 0 : 1])
   }
   function choose(e: KeyboardEvent) {
@@ -95,7 +107,7 @@
     <!-- svelte-ignore a11y_interactive_supports_focus -->
     <div class="pads" role="radiogroup" aria-label={c('controllers')} onkeydown={choose}>
       {#each view.pads as p, i (p.id)}
-        <button type="button" role="radio" aria-checked={p.id === pad.id} tabindex={p.id === pad.id ? 0 : -1} onclick={() => invoke('sticks_pick', { id: p.id })}>
+        <button type="button" role="radio" aria-checked={p.id === pad.id} tabindex={p.id === pad.id ? 0 : -1} onclick={settled.pick(() => void invoke('sticks_pick', { id: p.id }))}>
           <i>{c('p', { x: i + 1 })}</i><span><b>{p.name || c('yourController')}</b>{#if p.battery !== null}<small>{p.link ? f('battery', { l: p.link, x: p.battery }) : c('battery', { x: p.battery })}</small>{/if}</span>
         </button>
       {/each}
@@ -108,7 +120,7 @@
         {@const zone = view.zones[i]}
         {@const held = me && view.held}
         <!-- Le cercle de ce stick ne grandit que sous les yeux de qui le règle. -->
-        <section data-side={s} onfocusin={() => ((last = s), void invoke('sticks_adjust', { part: s }))} onfocusout={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && invoke('sticks_adjust', { part: null })}>
+        <section data-side={s} onfocusin={() => ((last = s), adjust(s))} onfocusout={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && ((sliding = null), adjust(null))}>
           <div class="top">
             <StickDial name={name(s)} at={at(i)} zone={me ? 0 : zone} drifts={off || used} done={me ? view.done : null} {held} />
             <div role="status">
@@ -123,12 +135,12 @@
               </p>
             </div>
           </div>
-          {#if !me && !used && !off}
+          {#if !me && !used && (!off || sliding === s)}
             <div class="size"><b>{f('circleSize')}</b><span>{f('orDeadZone')}</span></div>
             <div class="bar"><input type="range" min="0" max="40" value={zone} disabled={!view.ready} aria-label={f('circleSize')} aria-valuetext={percent(zone)} style:--p="{zone / 0.4}%" oninput={(e) => slide(s, e, false)} onchange={(e) => slide(s, e, true)} /><b class="mono">{percent(zone)}</b></div>
           {/if}
           <div class="acts">
-            {#if me}<Button kind="bare" onclick={cancel}>{tx('games', 'common.cancel')}</Button>
+            {#if me}<Button kind="bare" onclick={settled.pick(cancel)}>{tx('games', 'common.cancel')}</Button>
             {:else if off}<Button kind="primary" onclick={settled.pick(() => measure(s))}>{f('fixThisStick')}</Button>
             {:else}
               <Button disabled={!view.ready} onclick={settled.pick(() => measure(s))}>{f(used || zone ? 'measureAgain' : 'measureAnyway')}</Button>
