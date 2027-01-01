@@ -28,7 +28,10 @@ enum PlayStation {
     }
     struct StationConsole: Sendable, Equatable { var hostID: String }
     enum RemoteError: Error { case notSeen, console(ConsoleError) }
-    final class Remote: @unchecked Sendable { let address = "127.0.0.1:9999", state = "ready" }
+    final class Remote: @unchecked Sendable {
+        let address = "127.0.0.1:9999", state = "ready"
+        func followDirect(of computer: UUID, _ on: Bool) {}
+    }
     enum RegistError: Error { case wrongCode, noAnswer, account, network, other }
     static func search(direct: [String], wait: UInt32) -> [Found] { FakeConsole.it.search("192.168.1.20") }
     static func search(at address: String, wait: UInt32) -> [Found] { FakeConsole.it.search(address) }
@@ -80,7 +83,10 @@ enum Keymap { static func character(hid: UInt16) -> String? { nil } }
 enum Fingerprint { static func same(_ a: String?, _ b: String?) -> Bool { a != nil && a == b } }
 enum Relay { enum Mode { case off, auto }; static var mode = Mode.auto }
 
-struct Host: Identifiable { var id = UUID(), name = "PC", address = "", consoleFingerprint: String?, relayRoute: String? = "relais" }
+struct Host: Identifiable {
+    struct Settings { var direct = false }
+    var id = UUID(), name = "PC", address = "", consoleFingerprint: String?, relayRoute: String? = "relais", settings = Settings()
+}
 struct HostStatus { var away = false }
 final class StationClient { func reachConsole(hostID: String) async throws -> PlayStation.Remote { PlayStation.Remote() } }
 @MainActor final class HostStore: ObservableObject {
