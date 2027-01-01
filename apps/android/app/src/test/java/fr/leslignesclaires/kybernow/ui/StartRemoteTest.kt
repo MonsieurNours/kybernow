@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.ui
 
+import fr.leslignesclaires.kybernow.ui.connection.Connecting
+import fr.leslignesclaires.kybernow.ui.connection.ConnectionScreen
+import fr.leslignesclaires.kybernow.ui.cristal.Form
 import android.app.Application
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -220,6 +223,22 @@ class StartRemoteTest {
         seen.value = listOf(Announced("a", "Acier", "192.168.1.32", 47990, "sha256:cc")) + seen.value
         rule.waitForIdle()
         assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
+    /** « Se connecter » appuyé deux fois : le second OK n'annule pas la connexion qui commence. */
+    @Test
+    fun un_double_ok_n_annule_pas_la_connexion() {
+        var stops = 0
+        var open by mutableStateOf(false)
+        page { if (open) ConnectionScreen(Connecting("PC du salon"), Form.Tv, { stops++ }) }
+        open = true
+        rule.waitForIdle()
+        assertEquals("Annuler", at())
+        press(Key.DirectionCenter)
+        assertEquals(0, stops)
+        fr.leslignesclaires.kybernow.afterHold()
+        press(Key.DirectionCenter)
+        assertEquals(1, stops)
     }
 
     /** Deux OK de suite : le second ne répond pas à la page qui vient d'arriver, jamais lue. */
