@@ -227,7 +227,6 @@ class CrossCheckTest {
     }
 
     private fun slot(since: Long = 1) = asks("Léa").replace("\"since\":1", "\"since\":$since,\"slot\":true")
-    private fun seen(s: String) = rule.onAllNodes(androidx.compose.ui.test.hasText(s, substring = true)).fetchSemanticsNodes().isNotEmpty()
 
     /** Un créneau compte à rebours depuis son arrivée, se ferme d'un « Compris », et part de lui-même à la fin. */
     @Test
@@ -237,7 +236,9 @@ class CrossCheckTest {
         ui.menuOpen = false
         var clock = 1_000_000L
         ui.state.clockMs = { clock }
-        tv { SessionOverlay(ui) }
+        var shown by mutableStateOf(false)
+        var said = ""
+        tv { SessionOverlay(ui); if (shown) said = fr.leslignesclaires.kybernow.session.bar.lendSlotText(ui, "Léa") }
         // La vue d'abord, vide : ce qui suit arrive pendant la session, quoi que dise l'horloge de l'ordinateur.
         ui.state.onLend(asks()); ui.state.onLend(slot())
         main()
@@ -249,7 +250,10 @@ class CrossCheckTest {
         ui.state.show(Capsule.Reconnecting(1, 5), 0); main()
         ui.state.show(Capsule.Back(4)); main(4100)
         assertTrue(ui.state.capsule.value is Capsule.LendRequest)
-        assertTrue("le compte est à l'écran", seen("0:58") || rule.onAllNodes(androidx.compose.ui.test.hasContentDescription("2 min", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        shown = true
+        rule.waitForIdle()
+        assertEquals("L’ordinateur lui est prêté dans 0:58.", said)
+        assertEquals("lu une fois, pas chaque seconde", 1, rule.onAllNodes(androidx.compose.ui.test.hasText("lui est prêté dans 2", substring = true)).fetchSemanticsNodes().size)
         fr.leslignesclaires.kybernow.afterHold()
         rule.onNode(androidx.compose.ui.test.hasText("Compris")).performClickNow()
         assertEquals("compris : rien n'est répondu, l'avis s'en va", null, ui.state.capsule.value)
