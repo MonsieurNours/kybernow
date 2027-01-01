@@ -273,17 +273,23 @@ struct StepList: View {
         }
         .frame(width: width * t * u, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .background(alignment: .topLeading) { veil(t * u) }
+        .background(alignment: .topLeading) { StepVeil(em: t * u, rows: row * CGFloat(moment.rows.count), blur: 10 * u).equatable() }
     }
 
-    /// Un voile doux, sans bord : le texte se lit sur n'importe quelle dernière image.
-    private func veil(_ em: CGFloat) -> some View {
+}
+
+/// Un voile doux, sans bord : le texte se lit sur n'importe quelle dernière image. À part des lignes : il ne se
+/// redessine pas quand elles avancent.
+private struct StepVeil: View, Equatable {
+    let em: CGFloat, rows: CGFloat, blur: CGFloat
+
+    var body: some View {
         let ground = KN.Colors.background.color
         return Ellipse()
             .fill(EllipticalGradient(stops: [.init(color: ground.opacity(0.72), location: 0.3), .init(color: ground.opacity(0), location: 1)],
                                      center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5))
-            .frame(width: 27 * em, height: (row * CGFloat(moment.rows.count) + 3.9) * em)
-            .blur(radius: 10 * u)
+            .frame(width: 27 * em, height: (rows + 3.9) * em)
+            .blur(radius: blur)
             .offset(x: -6 * em, y: -2.4 * em)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -293,6 +299,14 @@ struct StepList: View {
 // MARK: - Dans la fenêtre de session
 
 #if os(macOS)
+/// La page que la vue vient de dessiner, pour qui la trace dans l'image (`StagePage.id`, ou `cut`).
+struct StagePageKey: PreferenceKey {
+    static let defaultValue = 0
+    /// L'image coupée, plein cadre (`SessionDialogs`).
+    static let cut = 9
+    static func reduce(value: inout Int, nextValue: () -> Int) { value = max(value, nextValue()) }
+}
+
 /// Ce que dit la fenêtre d'une session tant que l'image n'est pas là, ou plus là.
 struct ConnectionStage: View {
     @ObservedObject var session: SessionController
@@ -304,6 +318,7 @@ struct ConnectionStage: View {
             // Le thème de l'accueil : la connexion en est la suite. La barre et les
             // panneaux posés sur l'image, eux, restent sombres.
             .environment(\.colorScheme, session.stageDark ? .dark : .light)
+            .preference(key: StagePageKey.self, value: session.stagePage.id)
             #if DEBUG
             // `-demoCalm YES` : le mouvement réduit, sans toucher aux réglages du Mac.
             .transformEnvironment(\._accessibilityReduceMotion) { if UserDefaults.standard.bool(forKey: "demoCalm") { $0 = true } }
@@ -321,6 +336,8 @@ struct StageContent: View {
     /// Le nom de l'app dans la barre de titre, comme sur l'accueil.
     var title = true
     var end: SessionEnd?
+    /// Tracée dans l'image (Mac) : le fondu d'une page à l'autre se fait là-bas.
+    @Environment(\.knPainted) private var painted
 
     var body: some View {
         GeometryReader { geo in
@@ -346,7 +363,7 @@ struct StageContent: View {
             }
             .environment(\.knUnit, layout.unit)
             .knTheme(tint, overPicture: overPicture)
-            .animation(.linear(duration: 0.18), value: page.id)
+            .animation(painted ? nil : .linear(duration: 0.18), value: page.id)
         }
         .ignoresSafeArea()
     }

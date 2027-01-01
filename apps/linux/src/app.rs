@@ -154,6 +154,8 @@ pub struct HostLive {
     /// Mise à jour des Stations : le bandeau, la puce et l'avis, calculés par la couche appareil avec le cœur
     /// (`station_offer`) à chaque tour de boucle.
     pub offer: crate::station_offer::StationOffer,
+    /// Hors de chez soi, la Station laisse cet appareil la mettre à jour (`station_offer::look_away`).
+    pub far_update: bool,
 }
 
 // MARK: - HDR (docs/hdr.md ; textes : docs/link-ui.md, « HDR »)
@@ -396,6 +398,8 @@ pub enum StationRefusal {
     RequiresSetup,
     /// Station 0.4.9 ou plus ancienne.
     Unsupported,
+    /// Coupé, la demande de mise à jour partie (`StationError::may_have_started`).
+    Cut,
     /// Le reste, avec le message d'Admin ou du cœur.
     Other(String),
 }
@@ -1832,6 +1836,12 @@ impl SessionUi {
         let mut s = Self::new(id, key, &crate::model::borrowed_title(&b.host), Profile::Jeu, false, false, 1);
         s.borrow = Some(b);
         s
+    }
+
+    /// Un état reçu ne change rien à l'écran. Après « Annuler » ou « Se déconnecter », seule la fin compte : des premières images
+    /// déjà en route ne rouvrent pas la session. Finie d'ailleurs, l'image reste jusqu'à la raison.
+    pub fn deaf_to(&self, ending: bool, ended: bool) -> bool {
+        !ended && if self.quit { !ending } else { ending && self.opened_at.is_some() && !self.visitor() }
     }
 
     /// Une session sur l'ordinateur de quelqu'un d'autre (invité d'un partage, ou emprunt) : ni profil, ni réglages,
@@ -6029,6 +6039,28 @@ impl App {
         online && !busy && !self.station_via_relay(id) && self.station(id).is_some_and(|s| s.supported && !s.installing && !s.restarting)
     }
 
+    /// Mettre à jour la Station se peut : de même, et hors de chez soi quand elle laisse cet appareil le faire.
+    pub fn update_ready(&self, id: &str) -> bool {
+        let far = self.live.get(id).is_some_and(|l| l.online == Online::Away && l.far_update) && self.station_op.as_ref().is_none_or(|o| !o.busy());
+        self.station_ready(id) || far && self.station(id).is_some_and(|s| s.supported && !s.installing && !s.restarting)
+    }
+
+    /// Une mise à jour lancée de loin : la Station vient d'être relue par le relais. En place, elle le dit ; sinon on attend.
+    pub fn station_seen_from_afar(&mut self, id: &str) {
+        let Some(version) = self.station(id).filter(|s| !s.installing && !s.restarting).map(|s| s.version.clone()) else { return };
+        let Some(op) = self.station_op.as_mut().filter(|o| o.host == id && o.kind == StationKind::Update) else { return };
+        if let StationStep::Waiting { target: Some(t), .. } = &op.step && *t == version {
+            op.step = StationStep::Done(format!("KyberNow Station {version} {}", tr("est en place.", "is installed.")));
+        }
+    }
+
+    /// La Station refuse la lecture d'une mise à jour lancée de loin : le suivi s'arrête, sans redemander.
+    pub fn station_refused_from_afar(&mut self, id: &str) {
+        if self.station_waiting() == Some(id) && let Some(op) = self.station_op.as_mut() {
+            op.step = StationStep::Failed(kybernow_ui::station_offer::follow_refused());
+        }
+    }
+
     pub(crate) fn start_station(&mut self, host: String, kind: StationKind, force: bool) -> Vec<Action> {
         self.station_op = Some(StationOp { host: host.clone(), kind, step: StationStep::Asking });
         vec![Action::Station { host, kind, force }]
@@ -6040,6 +6072,8 @@ impl App {
         if self.station_op.as_ref().is_none_or(|o| o.host != host || o.kind != kind) {
             return;
         }
+        // Coupé en chemin : la Station a pu s'y mettre, la version annoncée s'attend.
+        let r = if r == Err(StationRefusal::Cut) { Ok(None) } else { r };
         // Lancée par l'avis : un refus reste sur sa ligne.
         if self.notice_refused(host, &r) {
             return;
@@ -6061,6 +6095,7 @@ impl App {
                 StationStep::Failed(requires_setup_text(&v))
             }
             Err(StationRefusal::Unsupported) => StationStep::Failed(too_old_text().into()),
+            Err(StationRefusal::Cut) => return,
             Err(StationRefusal::Other(m)) => StationStep::Failed(m),
         };
         if let Some(o) = self.station_op.as_mut() {
@@ -7719,7 +7754,7 @@ impl App {
             }
             Setting::StationUpdate => {
                 let installable = self.station(&id).and_then(|s| s.installable_version()).is_some();
-                if installable && self.station_ready(&id) {
+                if installable && self.update_ready(&id) {
                     self.station_origin = crate::station_offer::Origin::Settings;
                     return self.start_station(id, StationKind::Update, false);
                 }

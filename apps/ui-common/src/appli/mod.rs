@@ -200,7 +200,6 @@ pub enum Mode {
     Home,
     Connecting,
     Session,
-    Ended,
     /// Cet appareil est un écran de l'ordinateur.
     Display,
     /// Un parcours : ajout, échec, fin d'un partage, compte.
@@ -822,13 +821,14 @@ impl Ui {
     }
 
     /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
-    pub fn failed(&mut self, view: View, form: Form) {
+    /// `broke` : une panne, qui joue Accroc ; une fin sans panne (inactivité, un autre appareil) joue Retour.
+    pub fn failed(&mut self, view: View, form: Form, broke: bool) {
         self.board = None;
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
         (self.title, self.called, self.loan, self.ps.playing) = (None, None, None, false);
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.block.close(None);
-        self.sound("snag");
+        self.sound(if broke { "snag" } else { "back" });
         self.show_step(view, form, false);
     }
 
@@ -992,8 +992,8 @@ impl Ui {
             self.landing = Some(txv("link.titles.useAsDisplay.fin", &[("n", &n)]));
             return;
         }
-        // Au bureau, une page dit que c'est fini ; la télé revient à l'accueil.
-        self.mode = if self.desk() { Mode::Ended } else { Mode::Home };
+        // Une fin voulue revient droit à l'accueil, partout (docs/link-ui.md).
+        self.mode = Mode::Home;
         (self.focus, self.low, self.shift) = ("connect".into(), false, 0.0);
         self.settle();
         self.want = Some(self.main().into());
@@ -1782,7 +1782,7 @@ impl Ui {
             return;
         }
         if ctrl {
-            if k == Key::Char('k') && matches!(self.mode, Mode::Home | Mode::Ended) { self.search() }
+            if k == Key::Char('k') && self.mode == Mode::Home { self.search() }
             return;
         }
         if k == Key::Escape {
@@ -2260,7 +2260,6 @@ impl Ui {
                 let n = self.screen_of.as_ref().and_then(|s| self.world.machines.iter().find(|m| m.id == s.0)).map(|m| m.name.clone()).or_else(|| self.called.clone()).unwrap_or_else(name);
                 vue::connecting(&n, title.as_deref(), &vue::Steps { at: self.step, slow: self.slow, restarting: self.restarting, light: None }, &vue::computer_steps(), self.place, wide)
             }
-            Mode::Ended => vue::ended(wide),
             Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
             Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(self.reduced),
             Mode::Settings if self.salon.is_some() => self.salon_html(),

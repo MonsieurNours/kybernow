@@ -555,7 +555,14 @@ final class PlayStationStore: ObservableObject {
     /// Feuille de l'association ouverte.
     @Published var pairing: PairTarget?
     /// Parties en cours, une fenêtre chacune.
-    @Published private(set) var sessions: [UUID: PlayStationSession] = [:]
+    @Published private(set) var sessions: [UUID: PlayStationSession] = [:] {
+        didSet {
+            #if os(macOS)
+            // Tant qu'une partie est ouverte, aucune liste ni jaquette ne se télécharge ; l'iPhone et l'Apple TV le disent eux-mêmes.
+            if sessions.isEmpty != oldValue.isEmpty { Titles.pause(!sessions.isEmpty) }
+            #endif
+        }
+    }
     /// La partie dont la fenêtre a le clavier (menu Session).
     var keySession: PlayStationSession? { sessions.values.first { $0.isKey } }
 

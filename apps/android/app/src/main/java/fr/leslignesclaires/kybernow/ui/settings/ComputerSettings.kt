@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
+import fr.leslignesclaires.kybernow.ui.cristal.followsFocus
 import fr.leslignesclaires.kybernow.model.ReceivedVideo
 import android.content.ContentValues
 import android.content.Context
@@ -344,6 +345,7 @@ private fun Videos(list: List<Video>, model: ComputerModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val day = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).withLocale(LocalConfiguration.current.locales[0])
     var asking by remember { mutableStateOf<String?>(null) }
+    var back by remember { mutableStateOf("") }
     Column(Modifier.fillMaxWidth()) {
         list.take(20).forEachIndexed { i, v ->
             val here = model.loading?.takeIf { it.first == v.name }
@@ -353,12 +355,12 @@ private fun Videos(list: List<Video>, model: ComputerModel) {
                     KText(if (asking == v.name) t.settings("videos.confirme") else if (here != null) "${(here.second * 100).toInt()} %" else listOfNotNull(v.seconds.takeIf { it > 0 }?.let { lasted(it) }, size(t, v.bytes)).joinToString(" · "), KnStyle.body(14.5f), color = p.muted)
                 }
                 if (asking == v.name) {
-                    KButton(t.settings("videos.supprimer"), { asking = null; model.delete(v) }, scale = Scale.Small, ink = p.bad)
-                    KButton(t.settings("videos.annuler"), { asking = null }, scale = Scale.Small)
+                    KButton(t.settings("videos.supprimer"), { back = (list.getOrNull(i + 1) ?: list.getOrNull(i - 1))?.name.orEmpty(); asking = null; model.delete(v) }, scale = Scale.Small, ink = p.bad)
+                    KButton(t.settings("videos.annuler"), { back = v.name; asking = null }, Modifier.followsFocus(), scale = Scale.Small)
                 } else {
                     if (here != null) IconButton(Icons.non, t.settings("computerCard.non"), { model.cancelDownload() })
                     else if (!LocalTv.current) IconButton(Icons.telecharger, t.settings("videos.telecharger"), { model.download(context, v) }, enabled = model.loading == null)
-                    IconButton(Icons.corbeille, t.settings("videos.supprimer"), { asking = v.name })
+                    IconButton(Icons.corbeille, t.settings("videos.supprimer"), { asking = v.name }, Modifier.followsFocus(back == v.name))
                 }
             }
         }

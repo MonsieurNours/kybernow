@@ -57,6 +57,19 @@ final class CrystalBlock: @unchecked Sendable {
     /// l'image, sa place et son opacité. Vrai : il la montre, la couche s'en va. Nil : la couche s'efface seule.
     private var carrier: ((_ image: CGImage, _ at: CGRect, _ cover: Double) -> Bool)?
     private var stage: CGRect?
+    #if os(macOS)
+    /// Des textes et des surfaces tracés dans l'image du bloc, à la définition de l'écran (docs/surimpressions-mac.md).
+    struct Top {
+        /// Pixels par point de l'écran : le bloc, lui, se dessine plus petit.
+        let scale: () -> CGFloat
+        /// Un geste est en cours : l'image suivante aussi.
+        let moving: () -> Bool
+        let draw: CrystalBlockEngine.Over
+    }
+    private var top: Top?
+    /// Le bloc ne se dessine plus (images fixes) : il ne porte plus rien. Sur le fil de l'interface.
+    var onFall: (() -> Void)?
+    #endif
     /// Le dessin est en panne : l'image fixe est là pour de bon, pas seulement le temps que la vignette grandisse.
     private var failed = false
     private var size = CGSize.zero
@@ -124,6 +137,9 @@ final class CrystalBlock: @unchecked Sendable {
         failed = true
         kn_block_set_still(state, true)
         fix()
+        #if os(macOS)
+        DispatchQueue.main.async { [weak self] in self?.onFall?() }
+        #endif
     }
 
     /// Les images fixes prennent la place du dessin : une panne, ou une vignette.
@@ -178,6 +194,10 @@ final class CrystalBlock: @unchecked Sendable {
     }
     /// Mac : la dernière image du bloc s'efface dans l'image de la vidéo, pas dans une couche au-dessus.
     func setCarrier(_ c: ((_ image: CGImage, _ at: CGRect, _ cover: Double) -> Bool)?) { change { $0.carrier = c } }
+    #if os(macOS)
+    /// Nil : le bloc seul, comme sur les autres appareils.
+    func setTop(_ t: Top?) { change { $0.top = t } }
+    #endif
     func setAlive(_ on: Bool) { change { kn_block_set_alive($0.state, on) } }
     /// À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1, en ligne ; même courbe que `setAlive`.
     func setLife(_ life: Double, ms: Double = 700) { change { kn_block_set_life($0.state, life, ms) } }
@@ -334,6 +354,9 @@ final class CrystalBlock: @unchecked Sendable {
             phase = now
             DispatchQueue.main.async { [weak self] in self?.onPhase?(now) }
         }
+        #if os(macOS)
+        if metal != nil, top?.moving() == true { return }
+        #endif
         if !f.moving, !dirty { sleep() }
     }
 
@@ -346,7 +369,7 @@ final class CrystalBlock: @unchecked Sendable {
         // Transparente dès le passage à la vidéo ; de nouveau opaque une image après la dernière qui ne l'était pas.
         let opaque = f.cover >= 1 && covered && now != .handing
         covered = f.cover >= 1
-        let s = CGSize(width: Int(f.width), height: Int(f.height))
+        let s = pixels(f)
         if surface.isOpaque != opaque || surface.frame.size != size {
             CrystalBlockStill.quietly {
                 surface.isOpaque = opaque
@@ -363,17 +386,31 @@ final class CrystalBlock: @unchecked Sendable {
         }
     }
 
+    /// La définition de la surface : celle du bloc, ou celle de l'écran s'il porte des textes.
+    private func pixels(_ f: KnBlockFrame) -> CGSize {
+        #if os(macOS)
+        if let k = top?.scale(), k > 0 { return CGSize(width: max(1, (size.width * k).rounded()), height: max(1, (size.height * k).rounded())) }
+        #endif
+        return CGSize(width: Int(f.width), height: Int(f.height))
+    }
+
     /// La surface demandée est là : elle reçoit l'image la plus récente. Rien : la fenêtre est cachée, `refresh` y reviendra.
     private func got(_ d: CAMetalDrawable?, _ surface: CAMetalLayer) {
         asking = false
         guard surface === metal, let engine, let f = latest else { return }
-        guard let d, d.texture.width == Int(f.width), d.texture.height == Int(f.height) else {
+        let s = pixels(f)
+        guard let d, d.texture.width == Int(s.width), d.texture.height == Int(s.height) else {
             if d != nil { dirty = true; wake() }
             return
         }
         latest = nil
         do {
-            try engine.draw(f, look, to: d.texture, present: d) { [weak self] ms in
+            #if os(macOS)
+            let over = top?.draw
+            #else
+            let over: CrystalBlockEngine.Over? = nil
+            #endif
+            try engine.draw(f, look, to: d.texture, over: over, present: d) { [weak self] ms in
                 self?.onRender?(ms)
                 guard f.moving else { return }
                 CrystalBlockClock.shared.perform { if let self { _ = kn_block_rendered(self.state, ms) } }

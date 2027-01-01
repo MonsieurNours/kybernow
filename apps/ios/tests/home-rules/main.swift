@@ -47,6 +47,14 @@ check(asked != HomePlace(page: "accueil", selected: two, covered: false), "pass�
 check(asked != HomePlace(page: "accueil", selected: one, covered: true), "les réglages, une feuille ou un parcours ouverts")
 check(asked != HomePlace(page: "mot de passe", selected: one, covered: false), "une autre page")
 
+// Un ordinateur prêté : ses titres restent à voir, aucun ne s'ouvre.
+check(HomeRules.showsTitles(available: true, page: true, lent: true, some: true), "la rangée reste")
+check(!HomeRules.showsTitles(available: true, page: true, lent: true, some: false), "sans titres, rien sous la page du prêt")
+check(HomeRules.showsTitles(available: true, page: true, lent: false, some: true), "tout juste rendu : les titres reviennent sous le message")
+check(!HomeRules.showsTitles(available: true, page: true, lent: false, some: false), "rendu, sans titres : rien sous le message")
+check(HomeRules.showsTitles(available: true, page: false, lent: false, some: false), "la rangée, sinon")
+check(!HomeRules.showsTitles(available: false, page: false, lent: false, some: true), "titres coupés")
+
 // Un ordinateur prêté : ses titres se voient, aucun n'ouvre de session.
 check(!HomeRules.touchesTitles(allowed: true, lent: true), "prêté : à voir seulement")
 check(!HomeRules.touchesTitles(allowed: false, lent: false), "un partage : à voir seulement")
@@ -55,6 +63,25 @@ check(!HomeRules.opensTitle(session: false, console: false, allowed: true, lent:
 check(!HomeRules.opensTitle(session: false, console: false, allowed: false, lent: false), "un invité voit sans ouvrir")
 check(!HomeRules.opensTitle(session: true, console: false, allowed: true, lent: false), "une session à la fois")
 check(HomeRules.opensTitle(session: false, console: false, allowed: true, lent: false), "sinon, il s'ouvre")
+
+// Un titre gardé pendant le réveil : l'ordinateur est relu avant d'ouvrir.
+check(HomeRules.opensKept(online: true, session: false, console: false, allowed: true, lent: false), "réveillé et libre : le titre s'ouvre")
+check(!HomeRules.opensKept(online: true, session: false, console: false, allowed: true, lent: true), "prêté entre-temps : rien ne le reprend")
+check(!HomeRules.opensKept(online: false, session: false, console: false, allowed: true, lent: false), "reparti")
+check(!HomeRules.opensKept(online: true, session: true, console: false, allowed: true, lent: false), "une session ouverte entre-temps")
+
+// Le titre choisi, dit pendant la session.
+var steps = TitleSteps()
+let (opening, launcher, failed) = (TitleSteps.Step(text: "Ouverture", problem: false), TitleSteps.Step(text: "Steam", problem: false), TitleSteps.Step(text: "Raté", problem: true))
+steps.now(opening); steps.now(launcher)
+check(steps.take(picture: false) == nil, "avant l'image, l'avis attend")
+check(steps.take(picture: true) == launcher, "à l'image, la dernière étape seulement")
+steps.now(launcher)
+check(steps.take(picture: true) == nil, "la même étape n'est pas dite deux fois")
+steps.now(failed)
+check(steps.take(picture: true) == failed, "une étape de plus se dit")
+steps.now(opening); steps.now(nil)
+check(steps.take(picture: true) == nil, "ouvert avant son tour : plus rien à dire")
 
 // Le même ordinateur, publié par iCloud avec un autre mot de passe.
 do {

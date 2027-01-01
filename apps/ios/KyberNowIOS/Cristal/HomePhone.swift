@@ -35,7 +35,7 @@ struct HomePhone: View {
                         PhoneText(hero: hero, loin: loin(hero)).id(hero.id).layoutValue(key: PhonePart.self, value: .text)
                         if let banner = hero.banner ?? invite { BannerSlot(banner: banner, invite: hero.banner == nil).layoutValue(key: PhonePart.self, value: .banner) }
                         if let host = board.host, let shelf = board.shelf, !hero.isSilent {
-                            PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).layoutValue(key: PhonePart.self, value: .titles)
+                            PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).onChange(of: host.id, initial: true) { _, id in titles.settles(id) }.layoutValue(key: PhonePart.self, value: .titles)
                         }
                         if !pinned { actions(hero).layoutValue(key: PhonePart.self, value: .actions) } else if hero.profile != nil || hero.players.count > 1 {
                             PhoneActions(hero: hero, buttons: false).layoutValue(key: PhonePart.self, value: .actions)
@@ -647,10 +647,10 @@ struct PhoneTitles: View {
     }
 
     private func head(_ name: String, enabled: Bool) -> some View {
-        KNPressable(action: { app.present(.titles(host.id)) }) { _ in
+        KNPressable(action: { titles.settles(host.id); app.present(.titles(host.id)) }) { _ in
             // « Tout voir » ne tient pas à côté : sa flèche le dit.
             ViewThatFits(in: .horizontal) {
-                headRow(name, all: true)
+                if !lent { headRow(name, all: true) }
                 headRow(name, all: false)
             }
             .padding(.horizontal, 20 * u)
@@ -665,9 +665,9 @@ struct PhoneTitles: View {
         let opens = app.titlesOpen(host.id)
         return ScrollView(.horizontal) {
             HStack(spacing: 10 * u) {
-                ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && opens && titles.resumes(host.id), favorite: opens && titles.isFavorite(t, of: host.id), off: off) {
-                    titles.open(t, host.id)
-                } star: { titles.toggleFavorite(t, of: host.id) }
+                ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && opens && titles.resumes(host.id), favorite: opens && titles.isFavorite(t, of: host.id), off: off || lent) {
+                    titles.choose(t, host.id)
+                } star: { titles.star(t, of: host.id) }
                     .modifier(OnlySeen(on: !opens)) }
             }
             .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 14 * u, trailing: 20 * u))

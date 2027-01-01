@@ -4,6 +4,12 @@ English · [Français](changelog-0.90-detail.md)
 
 What was written as changes were merged since 0.13.5. The published notes, shorter, are in [CHANGELOG.en.md](../../CHANGELOG.en.md), section 0.90.0.
 
+- **Android and Android TV: answer a borrow request without leaving your game.** “Accept” and “Decline” are in the notice, which stays two minutes instead of a few seconds. A loan that drops says “The connection dropped” and how long the computer will still wait for you.
+- **Android and Android TV: a session closed by another device says so**, with “Take back control”. The app used to return home without a word.
+- **Android and Android TV: “Resume” really restarts a PlayStation game.** After playing on your own network, the button could do nothing. If the console doesn't answer, home says so.
+- **Android and Android TV: keep the last picture or not**, for a computer or a console, in Picture. Turned off, the one already kept is erased.
+- **Android TV: Back returns to “Connect” before leaving the app.** A busy button keeps its place, and questions that cut or remove something open on the safe answer.
+- **Android and Android TV: an opened link no longer contacts anyone before “Continue”.** And “Cancel” stops signing in to an account right away.
 - **Linux and LG TVs: nothing opens by itself any more.** An answer that arrives once you've moved on no longer changes the screen: the computer or console is kept, and a notice tells you. A game asked for on a sleeping computer no longer starts if waking up takes more than two minutes.
 - **Windows: the computer can take the size of your window.** In Picture, choose “Match the window”: the session then opens in a window. Resize it, the computer's display follows, and text stays sharp. When the change takes a few seconds, or a game is open, the app asks first. Update the Station too.
 - **Windows: a few quiet sounds.** The picture opening, a request coming in, a computer waking up, a connection failing. During a session, almost nothing, and nothing at all once your microphone is on. Turn them off in General.
@@ -12,6 +18,9 @@ What was written as changes were merged since 0.13.5. The published notes, short
 - **Windows: a passing picture error no longer lowers the picture quality.** The app forgot to tell the engine that the picture had arrived. And a few restarts spread over a long session no longer end it.
 - **Linux and LG TVs: small sounds go with the app.** Opening a session, a computer waking up, a failure. Turn them off in App settings, General. On an LG TV, they stay silent for the whole session.
 - **Linux and LG TVs: a press always goes to the computer you're aiming at.** A computer that appears goes to the end and no longer takes another one's place. A notice, the end of a session or an update that arrives takes nothing for half a second.
+- **Linux and LG TVs: update the Station from afar.** If your computer allows it, “Update” also works away from home, and the app tells you when it's in place. Otherwise, it says why.
+- **Linux: leaving a session takes you straight home**, as on your other devices.
+- **Linux and LG TVs: "Cancel" just before the picture really cancels.** The session no longer reopens.
 - **Apple TV: a new home, with your games and apps.** Under the computer you pick, the game you left off, your favourites and the last ones opened: OK opens the session and starts it, holding OK makes it a favourite. If the computer is asleep, the app wakes it first. The connection shows its steps, and the screen opens as soon as the picture is there. A failure says what to check and what to do. The app also has its new icon and its new picture at the top of the Home Screen.
 - **Apple TV: one code, for the computer you choose.** To add a computer with a code, you choose it first: it alone gets the request. If it is declined or expires, the app says why, and only sends another when you ask.
 - **Apple TV: the session bar.** While you play, the Back button opens a bar at the bottom of the screen, and the picture stays in view. Move from one command to the next: its panel opens above. Set the picture, the sound and where it plays, send Ctrl + Alt + Del or some text, share, switch computers. Back goes up one level, and L1 + R1 + Start + Select takes you straight back to the game.

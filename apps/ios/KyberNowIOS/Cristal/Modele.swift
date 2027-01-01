@@ -219,7 +219,11 @@ extension AppModel {
             guard from.page == .home, !from.covered else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
-                guard selected == p.host, place == from, titles.planned == nil, UIApplication.shared.applicationState == .active else { return }
+                guard selected == p.host, place == from, titles.planned == nil, let host = store.host(p.host) else { return }
+                // Prêté entre-temps ? Son état ne vient qu'avec la réponse entière.
+                await store.refresh(host)
+                guard selected == p.host, place == from, titles.planned == nil, UIApplication.shared.applicationState == .active,
+                      HomeRules.opensKept(online: store.status[p.host]?.online == true, session: session != nil, console: consoleSession != nil, allowed: titles.opens(p.host), lent: store.lends[p.host]?.isLent == true) else { return }
                 connect(p.host, title: p.title)
             }
         } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {

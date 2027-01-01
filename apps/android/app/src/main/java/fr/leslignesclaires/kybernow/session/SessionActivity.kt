@@ -1,5 +1,10 @@
 package fr.leslignesclaires.kybernow.session
 
+import android.os.SystemClock
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import fr.leslignesclaires.kybernow.model.HostStore
 import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.Manifest
 import android.content.Intent
@@ -762,7 +767,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                             failed(e)
                             return@collect
                         }
-                        if (e.error == null || quitting) leave() else failed(e)
+                        when {
+                            quitting -> leave()
+                            // Finie sans un mot, sans qu'on l'ait quittée d'ici : jamais un retour muet à l'accueil.
+                            e.error == null && loan != null && state.firstImageAt.get() != 0L && state.lendEnd == null -> failed(e)
+                            e.error == null && hostSession && state.firstImageAt.get() != 0L && state.idleEnd == null -> endedElsewhere(e)
+                            e.error == null -> leave()
+                            else -> failed(e)
+                        }
                     }
                 }
                 launch {
@@ -836,7 +848,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 }
                 launch {
                     // L'image est là (fin de l'écran de connexion) : l'avis des raccourcis, une fois par session.
-                    snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) { shortcuts.remind(); arrival() } }
+                    snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) arrival() }
                 }
                 launch {
                     // Un panneau, une question ou une coupure prend les touches : ce qui était tenu est relâché chez
@@ -885,16 +897,20 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         app.gamepads.start()
     }
 
-    /** À l'arrivée de l'image : elle passe par le relais ; sinon, au toucher, où se trouve le menu (les trois premières fois). */
+    /**
+     * À l'arrivée de l'image (docs/link-ui.md, « Les trois premières sessions d'un ordinateur ») : où est le menu, les trois
+     * premières fois de cet ordinateur, au toucher ; ensuite, et pour un invité, un ami, une manette ou une télé, le rappel des
+     * raccourcis. Jamais les deux. Par le relais, l'avis du relais passe d'abord.
+     */
     private fun arrival() {
-        if (state.capsule.value != null) return
-        if (state.route.value?.viaRelay == true) { state.show(Capsule.ByRelay, 6000); return }
-        if (tv || ui.reminder != null) return
+        val relay = state.route.value?.viaRelay == true
+        if (relay) state.show(Capsule.ByRelay, 6000)
         val p = getSharedPreferences("session", MODE_PRIVATE)
-        val n = p.getInt("menuShown", 0)
-        if (n >= 3) return
-        p.edit().putInt("menuShown", n + 1).apply()
-        state.show(Capsule.WhereMenu, 5000)
+        val key = HostStore.MENU_SHOWN + host.id
+        val n = p.getInt(key, 0)
+        if (tv || !hostSession || ui.padPlugged || n >= 3) return shortcuts.remind()
+        p.edit().putInt(key, n + 1).apply()
+        main.postDelayed({ if (state.capsule.value == null && state.ended.value == null && !ui.barOpen) state.show(Capsule.WhereMenu, 5000) }, if (relay) 6200L else 0L)
     }
 
     /** L'image garde son format, centrée (bandes d'encre). */
@@ -1088,12 +1104,59 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (isFinishing || left) return
         left = true
         overlay.visibility = View.GONE
-        Handovers.back(Handovers.Return(host.id, picture.takeIf { hostSession }, then, intent.getStringExtra(EXTRA_TITLE).takeIf { !ui.passageDone }))
+        Handovers.back(Handovers.Return(host.id, picture.takeIf { keepsPicture }, then, intent.getStringExtra(EXTRA_TITLE).takeIf { !ui.passageDone }))
         stage.leave(picture) { finishSession() }
     }
     private var left = false
 
     private val problems = ProblemState()
+
+    /**
+     * L'ordinateur a fermé la session sans dire pourquoi. Un prêt qui commence ? On le lui demande : l'accueil dit alors à qui
+     * il est prêté. Sinon, un autre appareil a pris la main, ou Admin y a mis fin. Attendu (accepté ici, un code donné, un
+     * créneau), on lui laisse trois secondes pour le dire ; sinon une question suffit.
+     */
+    private fun endedElsewhere(e: Ended) {
+        ui.closeAll()
+        pads.capture()
+        val v = state.lend.value
+        val expected = lendAccepted || v != null && (v.lent || v.code != null || v.notice != null || v.requests.isNotEmpty())
+        lifecycleScope.launch {
+            val end = SystemClock.elapsedRealtime() + 3000
+            while (ui.lendUsable) {
+                // Un appel au réseau ne se coupe pas : on cesse de l'attendre. Trois secondes en tout, même devant un ordinateur muet.
+                val asked = async { console().use { it.lendState() } }
+                if ((withTimeoutOrNull((end - SystemClock.elapsedRealtime()).coerceIn(1, 1500)) { asked.await() } as? Reply.Ok)?.value?.lent == true) return@launch leave()
+                if (!expected || SystemClock.elapsedRealtime() + 400 >= end) break
+                delay(400)
+            }
+            problems.elsewhere = true
+            failed(e)
+        }
+    }
+
+    /** « Accepter » une demande de prêt, d'ici : la session va se fermer pour cela. */
+    private var lendAccepted = false
+
+    /** L'emprunt s'est coupé : « Revenir » tant que le prêt tient, quinze minutes au plus. Une réponse manquée ne finit rien. */
+    private fun watchLoan() {
+        if (loanWatch != null) return
+        val ask = borrowAsk ?: return
+        val login = ask.request.optString("login"); val password = ask.request.optString("password")
+        val end = SystemClock.elapsedRealtime() + LOAN_STAYS_MS
+        ui.comeBackUntil = end
+        loanWatch = lifecycleScope.launch {
+            while (SystemClock.elapsedRealtime() < end) {
+                // Un code ne permet pas de le demander : seul le temps compte alors.
+                val mine = if (login.isBlank() || password.isBlank()) null else (Lend.status(ask.target, ask.route, login, password) as? Reply.Ok)?.value?.mine
+                // « Revenir » en cours : sa réponse dira ce qu'il en est.
+                if (mine == false && comeBackJob?.isActive != true) break
+                delay(20_000)
+            }
+            ui.comeBackOver = true
+        }
+    }
+    private var loanWatch: Job? = null
 
     /** La session n'a pas abouti, ou s'est arrêtée : la page qui dit quoi faire, affinée par ce que répond l'ordinateur. */
     private fun failed(e: Ended) {
@@ -1106,7 +1169,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         pads.capture()
         if (left) return
         val last = if (hostSession && state.firstImageAt.get() != 0L) runCatching { android.graphics.BitmapFactory.decodeFile(app.hosts.imageFile(host.id).path) }.getOrNull() else null
-        val show = { stage.fail(last) { sessionProblem(ui, e, problems, a) } }
+        if (loan != null && state.lendEnd == null && state.idleEnd == null && state.firstImageAt.get() != 0L) watchLoan()
+        // Une fin voulue par quelqu'un n'est pas une panne : le bloc se referme, sans Accroc.
+        val calm = problems.elsewhere || state.idleEnd != null || state.shareEndText != null || state.lendEnd != null
+        val show = { stage.fail(last, calm) { sessionProblem(ui, e, problems, a) } }
         // Jamais eu d'image : l'ordinateur dit pourquoi avant que la page ne s'affiche (deux secondes et demie au plus, les
         // étapes restent) ; sa réponse, plus lente, change la page en place.
         if (!hostSession || state.firstImageAt.get() != 0L || problems.restarted || state.awaitingImage && !e.error.isNullOrBlank()) return show()
@@ -1161,30 +1227,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     /** L'appareil est relié à un réseau, même sans Internet. */
     private fun online() = getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork != null
 
-    /** La dernière image de la session, pour l'accueil et la rangée d'Android TV. */
+    /** La dernière image de la session, pour l'accueil et la rangée d'Android TV. Celle d'un invité ou d'un emprunt ne se garde pas. */
     private fun captureLastImage(next: (Bitmap?) -> Unit) {
-        // Une seule fois : à la copie ou, si elle traîne, au bout de 800 ms.
-        val done = java.util.concurrent.atomic.AtomicBoolean(false)
-        val then = { b: Bitmap? -> if (!done.getAndSet(true)) next(b) }
-        main.postDelayed({ then(null) }, 800)
-        val w = surfaceView.width
-        val h = surfaceView.height
-        if (w <= 0 || h <= 0 || state.firstImageAt.get() == 0L) { then(null); return }
-        val bmp = Bitmap.createBitmap(w / 2, h / 2, Bitmap.Config.ARGB_8888)
-        val thread = HandlerThread("kybernow-image").apply { start() }
-        runCatching {
-            PixelCopy.request(surfaceView, bmp, { result ->
-                val copied = result == PixelCopy.SUCCESS
-                // Le retour n'attend pas l'écriture du fichier.
-                main.post { then(bmp.takeIf { copied }) }
-                // Celle d'un invité ou d'un emprunt ne se garde pas : elle n'appartient à aucun ordinateur de l'appareil.
-                if (copied && hostSession) {
-                    runCatching { FileOutputStream(app.hosts.imageFile(host.id)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
-                }
-                thread.quitSafely()
-            }, Handler(thread.looper))
-        }.onFailure { thread.quitSafely(); then(null) }
+        if (state.firstImageAt.get() == 0L) return next(null)
+        LastPicture.take(surfaceView, if (keepsPicture) app.hosts.imageFile(host.id) else null, next)
     }
+
+    /** Lu au moment de finir : « Garder la dernière image » a pu changer pendant la session. */
+    private val keepsPicture get() = hostSession && app.hosts.get(host.id)?.settings?.keepPicture == true
 
     /**
      * La dernière session de l'ordinateur (Statistiques), à partir de 3 s d'image : latence
@@ -1844,14 +1894,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     }
 
     /** Un appel au prêt : les boutons attendent sa fin, un refus d'Admin s'affiche, la vue rendue remplace l'ancienne. */
-    private fun lendCall(call: suspend (ConsoleClient) -> Reply<LendView?>) {
+    private fun lendCall(refused: () -> Unit = {}, call: suspend (ConsoleClient) -> Reply<LendView?>) {
         if (!hostSession || ui.lendBusy) return
         ui.lendBusy = true
         ui.lendError = null
         lifecycleScope.launch {
             when (val reply = console().use { call(it) }) {
-                is Reply.Ok -> state.lend.value = reply.value
-                is Reply.Failed -> ui.lendError = reply.message.ifBlank { getString(R.string.add_unreachable) }
+                is Reply.Ok -> state.lendSeen(reply.value)
+                is Reply.Failed -> { refused(); ui.lendError = reply.message.ifBlank { getString(R.string.add_unreachable) } }
             }
             ui.lendBusy = false
         }
@@ -1868,7 +1918,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     override fun lendCancelCode() = lendCall { it.lendCancelCode() }
 
     /** « Accepter » avec le compte Steam proposé par la demande, ou « Refuser ». Accepter ferme la session. */
-    override fun lendAnswer(request: LendRequest, accept: Boolean) = lendCall { it.lendAnswer(request.id, accept, request.steam) }
+    override fun lendAnswer(request: LendRequest, accept: Boolean) {
+        if (!ui.lendBusy) lendAccepted = accept
+        // Pas prise : la session qui finirait ensuite ne finirait pas pour ce prêt.
+        lendCall({ lendAccepted = false }) { it.lendAnswer(request.id, accept, request.steam) }
+    }
 
     /** « Copier le lien » du code de prêt : l'adresse du client web (`web`), sinon le lien des apps. */
     override fun lendCopyLink() {
@@ -2298,3 +2352,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         return super.dispatchTouchEvent(ev)
     }
 }
+
+/** Le prêt d'un ami qui n'est plus connecté l'attend un quart d'heure. */
+private const val LOAN_STAYS_MS = 900_000L

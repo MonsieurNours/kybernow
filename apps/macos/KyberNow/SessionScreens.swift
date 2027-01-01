@@ -116,18 +116,23 @@ final class FullScreenLine {
     }
 }
 
-/// Sur un écran à cadence variable, le plein écran n'est que pour la vidéo et la plongée. Pendant la
+/// Le repli, quand les textes ne sont pas tracés dans l'image (`surfacesPeintes` à `NO`). Sur un écran à
+/// cadence variable, le plein écran n'est alors que pour la vidéo et la plongée. Pendant la
 /// connexion et à la fin, des textes SwiftUI changent au-dessus du bloc, une couche Metal : la situation du
 /// 29/12/2026 (docs/surimpressions-mac.md). Dans une fenêtre, l'écran garde sa cadence fixe.
 @MainActor
 enum FullScreenForPicture {
-    static func waits(_ window: NSWindow) -> Bool { window.screen.map(DisplayInfo.variableRefresh) == true }
+    /// `traced` : les textes sont dans l'image du bloc, rien n'oblige à quitter le plein écran.
+    static func waits(_ window: NSWindow, traced: Bool) -> Bool { !traced && window.screen.map(DisplayInfo.variableRefresh) == true }
 
     /// Sort du plein écran avant ce qui suit, la dernière image tenue, immobile, à la place de la vidéo.
-    /// Faux : rien à attendre, la suite est déjà faite.
+    /// Faux : rien à attendre, la suite est déjà faite. Tracés (`traced`), on reste en plein écran : l'image
+    /// tenue couvre seulement l'instant où la vidéo s'en va et où le bloc dessine sa première image.
     @discardableResult
-    static func leave(_ window: NSWindow?, holding image: CGImage?, under scene: NSView, then: @escaping () -> Void) -> Bool {
-        guard let window, waits(window), window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window), let box = scene.superview else { then(); return false }
+    static func leave(_ window: NSWindow?, holding image: CGImage?, under scene: NSView, traced: Bool, then: @escaping () -> Void) -> Bool {
+        guard let window, let box = scene.superview else { then(); return false }
+        let leaves = waits(window, traced: traced) && (window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window))
+        guard leaves || traced && image != nil else { then(); return false }
         let still = NSView(frame: box.bounds)
         still.wantsLayer = true
         still.layer?.backgroundColor = CGColor(gray: 0, alpha: 1)
@@ -135,11 +140,13 @@ enum FullScreenForPicture {
         still.layer?.contentsGravity = .resizeAspect
         still.autoresizingMask = [.width, .height]
         box.addSubview(still, positioned: .below, relativeTo: scene)
-        FullScreenLine.shared.leave(window) {
+        let follow = {
             then()
             // Le bloc dessine sa première image par-dessus, à la même place.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { still.removeFromSuperview() }
         }
+        guard leaves else { follow(); return false }
+        FullScreenLine.shared.leave(window, done: follow)
         return true
     }
 }
@@ -267,15 +274,28 @@ final class ScreenSurface {
 /// écran que l'ordinateur n'a pas pu créer (une seule ligne).
 @MainActor
 final class ScreenBackdrop: NSView {
-    private let model = ScreenBackdropModel()
+    /// Sans SwiftUI : ce fond est au-dessus de la couche Metal de l'écran (docs/surimpressions-mac.md).
+    private let line = NSTextField(wrappingLabelWithString: "")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         autoresizingMask = [.width, .height]
-        let host = NSHostingView(rootView: ScreenBackdropView(model: model))
-        host.frame = bounds
-        host.autoresizingMask = [.width, .height]
-        addSubview(host)
+        wantsLayer = true
+        // Le fond du passage, sans l'accueil photographié.
+        layer?.backgroundColor = CGColor(srgbRed: 0x05 / 255, green: 0x07 / 255, blue: 0x0A / 255, alpha: 1)
+        line.font = Theme.variable("Archivo", 15, weight: 400, width: 100)
+        line.textColor = NSColor(Theme.muted)
+        line.alignment = .center
+        line.isSelectable = false
+        line.appearance = NSAppearance(named: .darkAqua)
+        line.isHidden = true
+        addSubview(line)
+    }
+
+    override func layout() {
+        super.layout()
+        let size = line.sizeThatFits(NSSize(width: max(0, bounds.width - 64), height: .greatestFiniteMagnitude))
+        line.frame = NSRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height).integral
     }
 
     @available(*, unavailable)
@@ -286,31 +306,11 @@ final class ScreenBackdrop: NSView {
 
     /// La ligne affichée (nil : le fond seul).
     var message: String? {
-        get { model.message }
-        set { model.message = newValue }
-    }
-}
-
-final class ScreenBackdropModel: ObservableObject {
-    @Published var message: String?
-}
-
-struct ScreenBackdropView: View {
-    @ObservedObject var model: ScreenBackdropModel
-
-    var body: some View {
-        ZStack {
-            // Le fond du passage, sans l'accueil photographié.
-            Color(red: 0x05 / 255, green: 0x07 / 255, blue: 0x0A / 255)
-            if let message = model.message {
-                Text(message)
-                    .font(Theme.sans(15))
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(32)
-            }
+        get { line.isHidden ? nil : line.stringValue }
+        set {
+            line.stringValue = newValue ?? ""
+            line.isHidden = newValue == nil
+            needsLayout = true
         }
-        .ignoresSafeArea()
-        .preferredColorScheme(.dark)
     }
 }
