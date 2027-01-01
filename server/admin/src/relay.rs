@@ -990,6 +990,8 @@ impl Relay {
         let mut out = self.brief(s, &settings);
         let locked_until = self.locked_for().map(|wait| now_secs() + wait.as_secs().max(1));
         out["id"] = json!(self.id());
+        // « Connexion directe » (docs/connexion-directe.md) : absente, Admin ne montre pas le réglage.
+        out["direct"] = json!(settings.direct);
         out["transport"] = json!(self.agent().and_then(|a| a.transport()).map(|t| t.as_str()));
         out["locked_until"] = json!(locked_until);
         out["sessions"] = json!(self.sessions(s));
