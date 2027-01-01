@@ -1319,6 +1319,9 @@ mod tests {
         t.app.recording_reply(id, Ok(Some(crate::app::tests::recording_sample(true, true, false, 5))));
         t.run(50.0);
         assert_eq!(board(&t).session.recording, Some(5));
+        assert!(std::mem::take(&mut t.app.clap), "il a vraiment commencé");
+        t.app.recording_reply(id, Ok(Some(crate::app::tests::recording_sample(true, true, false, 6))));
+        assert!(!t.app.clap, "une seule fois");
         assert!(matches!(&send(&mut t, Command::Record(false))[..], [Action::Recording(_, false)]));
     }
 

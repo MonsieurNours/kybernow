@@ -38,6 +38,8 @@ pub struct Crystal {
     /// La connexion est demandée ; la session n'existe pas encore.
     asked: bool,
     toast: Option<Instant>,
+    /// Les sons à jouer (docs/sons.md) : la boucle de l'app les prend.
+    pub sounds: Vec<&'static str>,
     /// Le réveil vient d'être demandé : l'app met un instant à le savoir.
     woke: f64,
     /// Les images déjà données, par ordinateur : où elles étaient en mémoire.
@@ -389,7 +391,7 @@ pub fn stage(s: &SessionUi) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default(), live: Default::default(), settings: Default::default(), pads: Default::default() };
+        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, sounds: Vec::new(), woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default(), live: Default::default(), settings: Default::default(), pads: Default::default() };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
@@ -606,6 +608,7 @@ impl Crystal {
             // Les raccourcis de la manette, sur l'accueil seulement (docs/link-ui.md).
             Nav::Options | Nav::Add | Nav::Join | Nav::Menu | Nav::PrevTab | Nav::NextTab => return if self.ui.mode == Mode::Home { app.nav(n) } else { Vec::new() },
         };
+        self.ui.remote = app.by_pad || app.layout != Layout::Desktop;
         self.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, win, now);
         Vec::new()
     }
@@ -619,6 +622,10 @@ impl Crystal {
     pub fn orders(&mut self, app: &mut App, session: Option<SessionId>) -> Vec<Action> {
         let mut acts = Vec::new();
         for o in std::mem::take(&mut self.ui.orders) {
+            if let Order::Sound(s) = o {
+                self.sounds.push(s);
+                continue;
+            }
             // Se reconnecter pendant que la session d'avant finit : la demande part dès qu'elle est finie.
             if let Order::Connect { machine, .. } = &o && app.sessions.iter().any(|s| s.host == *machine && matches!(s.phase, Phase::Ending)) {
                 self.asked = true;
