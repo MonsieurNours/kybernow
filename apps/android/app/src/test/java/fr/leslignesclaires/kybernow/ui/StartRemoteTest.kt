@@ -230,7 +230,7 @@ class StartRemoteTest {
     fun un_double_ok_n_annule_pas_la_connexion() {
         var stops = 0
         var open by mutableStateOf(false)
-        page { if (open) ConnectionScreen(Connecting("PC du salon"), Form.Tv, { stops++ }) }
+        page { if (open) ConnectionScreen(Connecting("PC du salon", null), Form.Tv, { stops++ }) }
         open = true
         rule.waitForIdle()
         assertEquals("Annuler", at())
