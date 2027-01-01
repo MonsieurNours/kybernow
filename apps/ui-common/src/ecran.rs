@@ -288,7 +288,7 @@ impl Sheet {
         let Some(f) = self.frame else { return };
         match (&mut self.slab, self.look) {
             // Parti : ses textures sont rendues, il ne reste que les commandes de la session.
-            _ if f.phase == Phase::Gone => {}
+            _ if f.phase == Phase::Gone || ui.sees_through() => {}
             (Some(s), Some(look)) if f.program != Program::Still => {
                 card.flush();
                 // Pendant le test Auto, le bloc n'a que la place de sa boîte ; OpenGL compte depuis le bas.

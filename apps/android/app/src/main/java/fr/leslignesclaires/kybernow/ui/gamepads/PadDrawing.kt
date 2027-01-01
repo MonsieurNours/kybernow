@@ -59,10 +59,11 @@ private fun shape(d: String) = PathParser().parsePathString(d).toPath()
 
 /**
  * La manette dessinée (docs/refonte-0.90, `jeux.js`) : elle s'allume sous les doigts. [live] n'est lu qu'au dessin : un stick
- * qui bouge ne recompose rien. [tried] : les touches déjà essayées, cerclées de vert.
+ * qui bouge ne recompose rien. [tried] : les touches déjà essayées, cerclées de vert ; [warn] : le stick qui
+ * bouge tout seul, cerclé d'orange.
  */
 @Composable
-fun PadDrawing(signs: PadSigns, live: () -> PadLive?, modifier: Modifier = Modifier, tried: () -> Set<Int> = { emptySet() }) {
+fun PadDrawing(signs: PadSigns, live: () -> PadLive?, modifier: Modifier = Modifier, warn: Int = -1, tried: () -> Set<Int> = { emptySet() }) {
     val p = LocalCristal.current
     val context = LocalContext.current
     val shapes = remember { listOf(BODY, L2, R2, L1, R1, TOUCH, ARROW).map(::shape) }
@@ -116,11 +117,11 @@ fun PadDrawing(signs: PadSigns, live: () -> PadLive?, modifier: Modifier = Modif
                 }
                 val left = if (sony) Offset(372f, 384f) else Offset(235f, 240f)
                 for ((b, at, m) in listOf(Triple(Pad.LEFT_STICK, left, Offset(axes.lx / 32767f, axes.ly / 32767f)), Triple(Pad.RIGHT_STICK, Offset(628f, 384f), Offset(axes.rx / 32767f, axes.ry / 32767f)))) {
-                    drawCircle(p.band, 62f, at); drawCircle(edge(b), 62f, at, style = wide(b, 2f))
+                    drawCircle(p.band, 62f, at); drawCircle(if (b == warn) p.warn else edge(b), 62f, at, style = wide(b, 2f))
                     val c = at + m * 30f
                     val moves = m.getDistance() > 0.08f
                     drawCircle(if (b in on) p.fill else p.relief, 42f, c)
-                    drawCircle(if (b in on) p.fill else if (moves) p.accent else p.muted, 42f, c, style = Stroke(if (moves) 4f else 2.5f))
+                    drawCircle(if (b in on) p.fill else if (b == warn) p.warn else if (moves) p.accent else p.muted, 42f, c, style = Stroke(if (moves) 4f else 2.5f))
                     drawCircle(p.muted, 27f, c, style = Stroke(1.5f))
                 }
             }

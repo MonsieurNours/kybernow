@@ -53,16 +53,17 @@ impl View<'_> {
 
     /// Ce que les jeux voient : sans le pilote, une manette Xbox quoi que l'on choisisse.
     fn pad_view(&self, r: &Row) -> Html {
-        let (at, driver) = (r.at(), self.set.pad_driver);
-        let xbox = at == 2 || !driver;
+        let (at, known) = (r.at(), self.set.pad_driver);
+        let (driver, xbox) = (known == Some(true), at == 2 || known == Some(false));
         let l: Vec<Html> = (if xbox { [2, 2, 0, 0, 0, 0] } else { [2, 2, 2, 2, 2, 1] }).iter().enumerate().map(|(i, k)| {
             let (icon, said) = match k { 2 => ("ok", "oui"), 1 => ("horloge", "pas"), _ => ("non", "non") };
             html!("<li data-k=\"m{}\" class=\"e{}\">{}<span>{}</span><small>{}</small></li>", i, k, picto(icon), tx(&format!("settings.gamepadView.rows.{i}")), tx(&format!("settings.gamepadView.{said}")))
         }).collect();
         html!(
-            "<div class=\"rg-marche\"><h5>{}</h5><ul>{}</ul>{}<p class=\"rg-nb\">{}</p></div>",
-            tx("settings.gamepadView.titre"), l,
-            when(!driver && at != 2, || html!("<div data-pli=\"pil\"><p class=\"rg-av\">{}</p></div>", self.say(tx("settings.gamepadView.pilote")))),
+            "<div class=\"rg-marche\">{}{}<p class=\"rg-nb\">{}</p></div>",
+            // Rien ne se promet tant que l'ordinateur n'a pas répondu.
+            (known.is_some() || at == 2).then(|| html!("<h5>{}</h5><ul>{}</ul>", tx("settings.gamepadView.titre"), l)),
+            when(!driver && known.is_some() && self.set.pad_driver_installs && at != 2, || html!("<div data-pli=\"pil\"><p class=\"rg-av\">{}</p></div>", self.say(tx("settings.gamepadView.pilote")))),
             tx("settings.gamepadView.triche")
         )
     }
