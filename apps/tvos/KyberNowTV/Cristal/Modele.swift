@@ -116,12 +116,6 @@ extension AppModel {
     /// Admin s'ouvre par le QR code de la rubrique Station.
     func openAdmin(_ host: Host) { showSettings(host.id, section: .station) }
 
-    /// Le mot de passe d'un ordinateur prêté, demandé.
-    var borrowPassword: BorrowedComputer? {
-        get { nil }
-        set { if let c = newValue { screen = .borrowPassword(c.id) } }
-    }
-
     /// Auto sans test gardé : le panneau du test (AutoProfile.swift).
     func apply(_ profile: Profile, to host: Host) { autoTest.choose(profile, for: host) }
 

@@ -244,13 +244,24 @@ final class JourneyModel: ObservableObject {
         return true
     }
 
+    /// L'empreinte de cet ordinateur, vue d'ici ; nil : rien ne répond. Une démonstration n'appelle personne.
+    private func probe(_ c: Candidate) async -> String? {
+        #if DEBUG
+        if !mayAsk(c) {
+            try? await Task.sleep(for: .milliseconds(700))
+            return c.address.hasSuffix(".9") ? nil : "sha256:7f3a09c2e41b5d60"
+        }
+        #endif
+        return await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
+    }
+
     /// « Je ne suis pas devant l'ordinateur » : son empreinte, puis l'identifiant.
     func notThere() {
         guard let c = candidate else { return list() }
         go(.check)
         let mine = turn
         task = Task {
-            let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
+            let print = await probe(c)
             guard mine == turn else { return }
             verified(c, print)
         }
@@ -302,7 +313,7 @@ final class JourneyModel: ObservableObject {
         busy = true
         let mine = turn
         task = Task {
-            let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
+            let print = await probe(c)
             guard mine == turn else { return }
             busy = false
             if print == nil { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print, there: true) }
@@ -318,10 +329,10 @@ final class JourneyModel: ObservableObject {
         busy = true
         let mine = turn
         let c = Candidate(name: host, address: host, port: UInt16(clamping: port), expected: nil)
+        let searches = mayAsk(c)
         task = Task {
-            async let consoles = IPv4Address(host) == nil ? [] : Task.detached(priority: .userInitiated) { PlayStation.search(direct: [host], wait: 1500) }.value
-            let client = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
-            let print = await client.probeFingerprint()
+            async let consoles = IPv4Address(host) == nil || !searches ? [] : Task.detached(priority: .userInitiated) { PlayStation.search(direct: [host], wait: 1500) }.value
+            let print = await probe(c)
             guard mine == turn else { return }
             if let print {
                 (candidate, name, seen) = (c, c.name, print)
@@ -348,6 +359,14 @@ final class JourneyModel: ObservableObject {
         busy = true
         let mine = turn, (user, secret) = (username, password), print = seen
         task = Task {
+            #if DEBUG
+            if !mayAsk(c) {
+                try? await Task.sleep(for: .seconds(3))
+                guard mine == turn else { return }
+                if secret == "faux" { (busy, error) = (false, words("credentials.passwordRefusedCheckTheCapital")) } else { await finish(c, username: user, password: secret, fingerprint: print, byCode: false) }
+                return
+            }
+            #endif
             do {
                 _ = try await ConsoleClient(host: c.address, port: c.port, username: user, password: secret, fingerprint: print).info()
             } catch ConsoleError.http(401, _) {
@@ -367,7 +386,7 @@ final class JourneyModel: ObservableObject {
 
     private func finish(_ c: Candidate, username: String, password: String, fingerprint: String?, byCode: Bool) async {
         let mine = turn
-        let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
+        let info = mayAsk(c) ? try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info() : nil
         // Annulé pendant cette dernière question : rien n'est ajouté.
         guard let app, mine == turn else { return }
         let host: Host
@@ -465,12 +484,7 @@ final class JourneyModel: ObservableObject {
 
     /// L'ordinateur qu'un ami prête : son lien, ou son compte d'ami.
     func borrow(_ i: LendInvite?) {
-        #if os(tvOS)
-        // À la télé, sa page (LendViews.swift).
-        if let i { close(); app?.screen = .invite(i) } else { lentAccount = true }
-        #else
         if let i { lent = i } else { lentAccount = true }
-        #endif
     }
 
     /// Un lien de prêt ouvert d'ailleurs : l'ajout en cours s'arrête.

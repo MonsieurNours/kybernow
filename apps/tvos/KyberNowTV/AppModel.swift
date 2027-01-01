@@ -13,10 +13,6 @@ import TVServices
 final class AppModel: ObservableObject {
     enum Screen: Equatable {
         case home
-        /// Prêter l'ordinateur : le lien d'invitation d'un ami (`kybernow-tv://borrow?…`).
-        case invite(LendInvite)
-        /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
-        case borrowPassword(UUID)
         case settings(UUID)
         case appSettings
         case gamepads
@@ -133,13 +129,15 @@ final class AppModel: ObservableObject {
     /// Écran où revient l'écran du code (accueil ou comptes).
     /// Les premiers pas : ajouter, rejoindre, un compte (Cristal/ParcoursTV.swift) ; et l'écran où ils ramènent.
     let journey = JourneyModel()
+    /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
+    @Published var borrowPassword: BorrowedComputer?
     var journeyReturn: Screen = .home
     /// Écran où revient « Comptes » (réglages de l'app, ou l'accueil pour
     /// « Gérer le compte » du bouton du compte).
     var accountsReturn: Screen = .appSettings
     /// « Gérer le compte » depuis l'accueil : le QR code de ce compte
     /// (`KyberAccount.key`), ouvert à l'arrivée dans « Comptes ».
-    var accountsManaging: String?
+    @Published var accountsManaging: String?
     /// Les consoles PlayStation et les comptes PlayStation Network (magasin
     /// commun avec le Mac, apps/macos/KyberNow/PlayStation.swift).
     let playstation: PlayStationStore
@@ -351,7 +349,12 @@ final class AppModel: ObservableObject {
         // `-demoPairedHint YES`, `-demoAway YES` (Welcome.swift).
         welcome.applyDemo(selected: selected.flatMap(store.host) ?? store.ordered.first)
         switch UserDefaults.standard.string(forKey: "screen") {
-        case "add": journey.add()
+        case "add":
+            // `-demoNear YES` : deux ordinateurs vus sur un réseau d'essai ; rien ne leur est demandé.
+            if UserDefaults.standard.bool(forKey: "demoNear") {
+                FoundComputers.demo = [("PC du salon", "192.0.2.40"), ("PC du bureau d'à côté", "192.0.2.41")].map { .init(id: $0.1, name: $0.0, candidate: Candidate(name: $0.0, address: $0.1, port: 9443, expected: nil), fingerprint: nil) }
+            }
+            journey.add()
         case "join": journey.join()
         case "guest", "guest-menu":
             // `-screen guest|guest-menu -demoRole spectator|player|kbm|player_kbm` : la session d'un invité, sans Station.
@@ -363,7 +366,7 @@ final class AppModel: ObservableObject {
             let target = LendTarget(host: "192.168.1.30", port: 37462, fingerprint: nil)
             openBorrowSession(BorrowSource(target: target, credentials: .code("482915"), name: "Apple TV", hostHint: "Matthieu"))
         case "invite":
-            if let invite = Lend.parseInvite("kybernow://borrow?host=192.168.1.30&port=37462&fp=sha256:ab12&login=camille") { screen = .invite(invite) }
+            if let invite = Lend.parseInvite("kybernow://borrow?host=192.168.1.30&port=37462&fp=sha256:ab12&login=camille") { journey.open(invite) }
         case "app": screen = .appSettings
         // Consoles (avec `-demoPlayStation YES`) : `-screen consoleSettings|consolePair|consoleAccount|consoleMenu|consoleConnecting|consoleFirstFrames|consoleFailed`.
         case "consoleSettings": if let c = playstation.consoles.first { screen = .consoleSettings(c.id) }
@@ -531,7 +534,7 @@ final class AppModel: ObservableObject {
 
     /// Une fenêtre ou une question est ouverte devant l'accueil.
     var homeCovered: Bool {
-        journey.page != nil || allTitles != nil || autoTest.panel != nil || accountMenu || removing != nil || signingOut != nil || welcome.away != nil || store.stationConfirm != nil || store.stationNotice != nil
+        journey.page != nil || friendSheet != nil || allTitles != nil || autoTest.panel != nil || accountMenu || removing != nil || signingOut != nil || welcome.away != nil || store.stationConfirm != nil || store.stationNotice != nil
     }
 
     /// « Jouer », « Réveiller et jouer », ou « Jouer » hors de chez soi.
@@ -643,7 +646,7 @@ final class AppModel: ObservableObject {
         selected = computer.id
         // Sans empreinte comparée : elle se montre avant le mot de passe.
         guard computer.invite.fingerprint != nil || borrowed.demo, !borrowed.needsPassword.contains(computer.id), let password = borrowed.password(for: computer) else {
-            screen = .borrowPassword(computer.id)
+            borrowPassword = computer
             return
         }
         openBorrowSession(BorrowSource(target: target, credentials: .account(login: computer.login, password: password),
@@ -698,7 +701,8 @@ final class AppModel: ObservableObject {
             let text = url.absoluteString.replacingOccurrences(of: "kybernow-tv://", with: "kybernow://")
             guard session == nil else { return }
             if let invite = Lend.parseInvite(text) {
-                screen = .invite(invite)
+                leaveFor(.home)
+                journey.open(invite)
             } else {
                 // Un lien d'invitation que le cœur ne lit pas : on le dit.
                 show(notice: LendText.badInvite)

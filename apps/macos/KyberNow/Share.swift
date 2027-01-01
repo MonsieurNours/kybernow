@@ -763,7 +763,7 @@ final class InviteAddModel: ObservableObject {
     /// L'empreinte d'Admin, vue d'ici ; par le relais, celle qu'il exigera.
     func look(in store: HostStore) {
         #if DEBUG
-        if found.isDemo { return proof = .sure }
+        if found.isDemo { return proof = UserDefaults.standard.bool(forKey: "demoPrint") ? .compare("sha256:7f3a09c2e41b5d60") : .sure }
         #endif
         (proof, state) = (nil, .idle)
         attempt += 1

@@ -42,12 +42,35 @@ struct TVHome: View {
 
     private var shelf: TitleStore.Shelf? { board.shelf }
     private var withTitles: Bool { shelf != nil }
+    /// Celui d'un ami est choisi.
+    private var friend: Bool { if case .borrowed? = board.current { true } else { false } }
+    /// Un ordinateur prêté, le sien ou celui d'un ami : où en est le prêt. Un bouton toujours : le focus a sa
+    /// place, et l'ordinateur d'un ami se retire d'ici (ailleurs, c'est un appui long sur sa vignette).
+    private var lent: LendFacts? {
+        guard var f = board.lent else { return nil }
+        if case let .borrowed(c)? = board.current {
+            if f.actions.isEmpty { f.actions = [HomeAction(id: "retry", title: Ecran.link("home.retry"), icon: .update) { Task { await app.borrowed.refresh(c) } }] }
+            #if DEBUG
+            if TVVitrine.on { return f }
+            #endif
+            if !f.actions.contains(where: { $0.id == "remove" }) { f.actions.append(HomeAction(id: "remove", title: LendText.removeComputer, kind: .bare) { app.removing = .borrowed(c) }) }
+        } else if let h = board.host {
+            // Prêté, il se règle encore.
+            f.actions.append(HomeAction(id: "settings", title: LinkText.settingsTitle(h.name), kind: .bare) { app.openSettings(h) })
+        }
+        return f
+    }
+    private var hero: HomeHero? {
+        guard var h = board.hero else { return nil }
+        if let f = lent { h.actions = f.actions }
+        return h
+    }
     /// Une fenêtre ou une question est ouverte devant : l'accueil ne réclame rien.
     private var covered: Bool { app.homeCovered }
 
     var body: some View {
-        if let hero = board.hero {
-            let place = layout.block(.home(titles: withTitles))
+        if let hero {
+            let place = layout.block(lent != nil ? .lend : .home(titles: withTitles))
             // Posé ici et non dans un modificateur : SwiftUI n'évalue pas le corps d'un modificateur qui rend son contenu tel quel.
             let _ = tv.changed = { id, on in focused(id, on, hero: hero, place: place) }
             ZStack(alignment: .topLeading) {
@@ -57,8 +80,11 @@ struct TVHome: View {
                         .frame(width: 1920, alignment: .trailing)
                         .focusSection()
                         .modifier(TVGoesUp())
-                    TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, focus: $focus)
-                        .padding(.leading, (withTitles ? 706 : 830) * u)
+                    Group {
+                        if let f = lent { TVLendColumn(facts: f, focus: $focus, home: true) }
+                        else { TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, focus: $focus) }
+                    }
+                        .padding(.leading, (lent != nil ? 840 : withTitles ? 706 : 830) * u)
                         .frame(width: 1920 - 84 * u, alignment: .leading)
                         // Sur toute la largeur : haut, depuis les titres ou les ordinateurs, y mène avant le bandeau du haut.
                         .focusSection()
@@ -136,6 +162,7 @@ struct TVHome: View {
     @State private var tv = TVFocus()
 
     private func top(_ hero: HomeHero) -> CGFloat {
+        if lent != nil { return 253.5 }
         if case .silent = hero.detail { return withTitles ? 112 : 220 }
         return withTitles ? 136 : 300
     }
@@ -180,24 +207,26 @@ struct TVHome: View {
     /// Une fenêtre se ferme : le focus revient d'où l'on venait, même si tvOS
     /// l'a posé ailleurs entre-temps ; l'élément parti, au bouton principal.
     private func giveBack(_ covered: Bool) async {
-        if covered { state.back = state.last ?? board.hero.map(main); return }
+        if covered { state.back = state.last ?? hero.map(main); return }
         guard let wanted = state.back else { return }
         var held = 0
         // L'élément est parti pendant la fenêtre (un titre de moins, un ordinateur retiré).
-        if wanted.hasPrefix("ti-") || wanted == "tout", !holds(wanted), let hero = board.hero { state.back = main(hero) }
+        if wanted.hasPrefix("ti-") || wanted == "tout", !holds(wanted), let hero { state.back = main(hero) }
         // La fenêtre s'en va en une demi-seconde ou plus : tvOS ne rend rien avant.
         for i in 0 ..< 45 where held < 3 {
-            if i == 30, held == 0, let hero = board.hero { state.back = main(hero) }
+            if i == 30, held == 0, let hero { state.back = main(hero) }
             let id = state.back ?? wanted
             if focus == id { held += 1 } else { held = 0; focus = id }
             // Une autre fenêtre s'est ouverte : c'est elle qui rendra le focus.
             do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
         }
         state.back = nil
-        if let hero = board.hero, let id = focus { focused(id, true, hero: hero, place: layout.block(.home(titles: withTitles))) }
+        if let hero, let id = focus { focused(id, true, hero: hero, place: layout.block(lent != nil ? .lend : .home(titles: withTitles))) }
     }
 
     private func settle(_ p: CrystalBlock.Place, facing: Bool, moving: Bool) {
+        // À côté d'un prêt, le bloc reste de face.
+        let facing = facing && lent == nil
         let lift = TVLevel.lift(state.level, layout)
         stage.homePlace(.init(x: p.x, y: p.y - lift - (facing ? 4 * u : 0), side: p.side * (facing ? 1.04 : 1)), facing: facing, moving: moving)
     }
@@ -216,7 +245,7 @@ struct TVHome: View {
         let items = tiles
         if !items.isEmpty {
             VStack(alignment: .leading, spacing: 14 * u) {
-                KNText(Ecran.link("tv.home.others"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1)
+                KNText(friend ? lend("yourComputers") : Ecran.link("tv.home.others"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1)
                     .accessibilityAddTraits(.isHeader)
                     .padding(.leading, 110 * u)
                 ScrollView(.horizontal) {
@@ -233,7 +262,7 @@ struct TVHome: View {
                 .onMoveCommand { way in
                     guard way == .up else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                        if state.level == 2, let up = state.kept ?? board.hero.map(main) { focus = up }
+                        if state.level == 2, let up = state.kept ?? hero.map(main) { focus = up }
                     }
                 }
             }
@@ -267,7 +296,7 @@ extension EnvironmentValues {
     }
 }
 
-private struct TVGoesUp: ViewModifier {
+struct TVGoesUp: ViewModifier {
     @Environment(\.tvUp) private var up
     func body(content: Content) -> some View { content.onExitCommand(perform: up) }
 }

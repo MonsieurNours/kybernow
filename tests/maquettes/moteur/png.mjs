@@ -28,3 +28,7 @@ export function ecrisPng({l,h,d},niveau=4){const r=l*3,b=Buffer.alloc((r+1)*h);
 export const coupe=(im,x,y,l,h)=>{x=Math.max(0,Math.round(x));y=Math.max(0,Math.round(y));l=Math.min(im.l-x,Math.round(l));h=Math.min(im.h-y,Math.round(h));const d=new Uint8Array(Math.max(0,l)*Math.max(0,h)*4);for(let i=0;i<h;i++)d.set(im.d.subarray(((y+i)*im.l+x)*4,((y+i)*im.l+x+l)*4),i*l*4);return{l,h,d}};
 // un quart de tour à gauche : une vue que l'app a couchée elle-même, à droite
 export const redresse=im=>{const l=im.h,h=im.l,d=new Uint8Array(l*h*4);for(let y=0;y<h;y++)for(let x=0;x<l;x++){const a=(x*im.l+im.l-1-y)*4,b=(y*l+x)*4;d[b]=im.d[a];d[b+1]=im.d[a+1];d[b+2]=im.d[a+2];d[b+3]=im.d[a+3]}return{...im,l,h,d}};
+// la même image en plus petit, chaque point étant la moyenne de ceux qu'il couvre
+export const reduit=(im,l,h)=>{const d=new Uint8Array(l*h*4),kx=im.l/l,ky=im.h/h;for(let y=0;y<h;y++)for(let x=0;x<l;x++){const s=[0,0,0];let n=0;const y1=(y+1)*ky,x1=(x+1)*kx;
+ for(let j=Math.floor(y*ky);j<Math.min(im.h,Math.ceil(y1-1e-9));j++){const b=Math.min(j+1,y1)-Math.max(j,y*ky);for(let i=Math.floor(x*kx);i<Math.min(im.l,Math.ceil(x1-1e-9));i++){const p=b*(Math.min(i+1,x1)-Math.max(i,x*kx)),a=(j*im.l+i)*4;n+=p;for(let c=0;c<3;c++)s[c]+=p*im.d[a+c]}}
+ const q=(y*l+x)*4;for(let c=0;c<3;c++)d[q+c]=Math.round(s[c]/n);d[q+3]=255}return{l,h,d}};

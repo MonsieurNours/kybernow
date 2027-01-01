@@ -43,7 +43,7 @@ struct RootView: View {
 
     private var onConsole: Bool { if case .console = app.screen { true } else { false } }
     /// L'accueil ou la session : rien par-dessus eux.
-    private var staged: Bool { switch app.screen { case .home, .session: true; default: false } }
+    private var staged: Bool { switch app.screen { case .home, .session, .accounts: true; default: false } }
 
     var body: some View {
         ZStack {
@@ -52,17 +52,7 @@ struct RootView: View {
             if !onConsole { TVStageView(app: app) }
             Group {
             switch app.screen {
-            case .home, .session: EmptyView()
-            case let .invite(invite):
-                FriendAccountView(invite: invite)
-                    // Un autre lien : un autre formulaire, rien ne reste du précédent.
-                    .id(invite.id)
-                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
-            case let .borrowPassword(id):
-                if let computer = app.borrowed.computer(id) {
-                    FriendAccountView(computer: computer)
-                        .transition(.opacity.combined(with: .scale(scale: 1.02)))
-                }
+            case .home, .session, .accounts: EmptyView()
             case let .settings(id):
                 TVComputerSettings(hostID: id, auto: app.autoTest)
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
@@ -85,9 +75,6 @@ struct RootView: View {
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case let .consolePair(request):
                 ConsolePairView(request: request)
-                    .transition(.opacity.combined(with: .scale(scale: 1.02)))
-            case .accounts:
-                AccountsView()
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
             case .welcome:
                 WelcomeTVView(welcome: app.welcome)

@@ -127,30 +127,6 @@ struct MenuResumeLabel: View {
     }
 }
 
-/// Ce que la session propose de régler (PyroWave en Wi-Fi, « Refaire le
-/// test », « Remettre 2560 × 1440 ») : une puce au-dessus des rubriques, là
-/// seulement quand il y a lieu.
-struct MenuAlertLabel: View {
-    let icon: String
-    let color: Color
-    let title: String
-    var action: String?
-
-    var body: some View {
-        HStack(spacing: 14) {
-            Icon(icon, size: 28).foregroundStyle(color)
-            Text(verbatim: title).foregroundStyle(Theme.text2)
-            if let action {
-                Text(verbatim: action).fontWeight(.semibold).foregroundStyle(Theme.text)
-            }
-        }
-        .font(Theme.sans(21))
-        .lineLimit(1)
-        .padding(.horizontal, 24)
-        .frame(height: 64)
-    }
-}
-
 /// L'ossature : la colonne de gauche, les rubriques, l'aide en bas.
 struct MenuFrame<Alerts: View, Leave: View, Groups: View, Help: View>: View {
     @ViewBuilder let alerts: Alerts

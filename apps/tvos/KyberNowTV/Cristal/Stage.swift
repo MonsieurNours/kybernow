@@ -15,7 +15,7 @@ struct TVLayout: Equatable {
     var width: CGFloat { 1920 / unit }
     var height: CGFloat { 1080 / unit }
 
-    enum Page { case home(titles: Bool), journey, small }
+    enum Page { case home(titles: Bool), journey, small, lend }
 
     func block(_ page: Page) -> CrystalBlock.Place {
         let (x, y, side): (CGFloat, CGFloat, CGFloat) = switch page {
@@ -23,6 +23,7 @@ struct TVLayout: Equatable {
         case .home(false): (440, 470, 580)
         case .journey: (440, 548, 600)
         case .small: (400, 548, 480)
+        case .lend: (450, 450, 588)
         }
         return .init(x: x * unit, y: y * unit, side: side * unit)
     }
@@ -240,11 +241,12 @@ struct TVStageView: View {
         false
         #endif
     }
-    private var onHome: Bool { app.screen == .home }
+    private var onHome: Bool { app.screen == .home || app.screen == .accounts }
 
     @ViewBuilder private func home(_ board: HomeBoard, _ layout: TVLayout) -> some View {
         Group {
-            if let p = app.journey.page { TVJourneyView(model: app.journey, page: p, app: app, found: found, layout: layout, stage: stage).knTheme(.spectre, overPicture: p == .added || p == .connected, alwaysDark: true) }
+            if app.screen == .accounts { TVAccounts(app: app, accounts: app.accounts, layout: layout, stage: stage).knTheme(.spectre, alwaysDark: true) }
+            else if let p = app.journey.page { TVJourneyView(model: app.journey, page: p, app: app, found: found, layout: layout, stage: stage).knTheme(.spectre, overPicture: p == .added || p == .connected, alwaysDark: true) }
             else { switch app.homePage {
             case let .password(id) where store.host(id) != nil: TVPassword(host: store.host(id)!, app: app, layout: layout, stage: stage)
             case let .reinstalled(id) where store.host(id) != nil: TVReinstalled(host: store.host(id)!, app: app, layout: layout, stage: stage)
@@ -254,6 +256,11 @@ struct TVStageView: View {
             } }
         }
         .opacity(stage.homeShown ? 1 : 0)
+        .fullScreenCover(item: Binding(get: { app.friendSheet }, set: { if $0 == nil { app.closeFriendSheet() } })) { s in
+            TVFriendSheets(sheet: s, app: app, found: found)
+                .environment(\.knUnit, layout.unit).knTheme(.spectre, alwaysDark: true)
+                .presentationBackground(.clear)
+        }
     }
 
     private func scene(_ board: HomeBoard) -> BlockScene {
@@ -267,13 +274,17 @@ struct TVStageView: View {
             return BlockScene(id: h.id, tint: h.crystal, faded: problem != nil, dark: true, picture: v.picture ?? imagery.cgImage(h.id), glow: problem?.life)
         }
         #endif
+        if app.screen == .accounts { return BlockScene(id: nil, tint: .spectre, alive: false, dark: true) }
         // Les premiers pas : éteint et sans image tant que l'ordinateur est inconnu ; ajouté, il prend la sienne.
         if let p = app.journey.page {
             var s = BlockScene(id: nil, tint: .spectre, alive: false, dark: true, beam: p.beam)
             if p == .added || p == .connected { (s.alive, s.picture, s.beam) = (true, (app.journey.added ?? store.ordered.first?.id).flatMap { imagery.cgImage($0) }, 0) }
             return s
         }
+        // Un ami ne prête plus le sien : le bloc s'éteint avec.
+        let dark = board.lent?.dark == true
         guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: true, beam: found.newcomers(store).isEmpty ? 0 : 0.5) }
+        if dark { s.alive = false }
         switch app.homePage {
         case .password, .reinstalled: (s.alive, s.faded) = (true, true)
         default: break

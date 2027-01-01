@@ -53,7 +53,7 @@ enum TVVitrine {
     }
 
     private static func show(_ s: Shot, _ app: AppModel) async -> Bool {
-        let open = app.allTitles != nil || app.store.stationConfirm != nil
+        let open = app.allTitles != nil || app.friendSheet != nil || app.store.stationConfirm != nil
         app.store.stationConfirm = nil
         app.allTitles = nil
         (app.vitrine, app.vitrineInstant, app.vitrineBanner, app.vitrineState, app.vitrineFocus) = (nil, nil, nil, nil, nil)
@@ -62,6 +62,9 @@ enum TVVitrine {
         (app.vitrineSession, app.vitrineSettings, app.vitrineCover) = (nil, nil, nil)
         app.vitrineHeader = ["join", "ecran"]
         app.homePage = .home
+        (app.screen, app.accountsManaging) = (.home, nil)
+        app.closeFriendSheet()
+        app.borrowed.computers.forEach(app.borrowed.remove)
         app.journey.close()
         app.hideNotice()
         if open { try? await Task.sleep(for: .milliseconds(700)) }
@@ -115,6 +118,24 @@ enum TVVitrine {
         // Les parcours communs : mêmes états, mêmes valeurs que sur Mac.
         if id.hasPrefix("ajouter.tele.") || id.hasPrefix("compte.tele."), journeys.contains(where: { id.hasPrefix($0) }),
            VitrineParcours.pose(id.replacingOccurrences(of: ".tele.", with: ".ordi."), app, d) { return 900 }
+        if id.hasPrefix("pret.ami.tele.") {
+            let mac = id.replacingOccurrences(of: ".tele.", with: ".ordi."), what = String(id.dropFirst("pret.ami.tele.".count))
+            app.vitrineTile = nil
+            guard !VitrinePret.absent(mac), what != "preavis" else { return nil }
+            if let p = VitrinePret.page(what, d.game("cap")) {
+                // Le bloc garde l'ordinateur et l'image de Camille.
+                _ = VitrinePret.home("pret.ami.ordi.libre", app, d)
+                let wait = session(p)
+                app.vitrine?.picture = d.picture("main")
+                return wait
+            }
+            return VitrinePret.home(mac, app, d) ? 1200 : nil
+        }
+        if id == "compte.tele.g1" {
+            app.accounts.setDemo(name: "Camille", email: french ? "camille@exemple.org" : "camille@example.org")
+            app.showAccounts(from: .home, managing: app.accounts.accounts.first?.key)
+            return 900
+        }
         if id.hasPrefix("compte.tele.k"), id != "compte.tele.k3" {
             app.journey.signIn("")
             app.journey.tvCode?.demo(denied: id == "compte.tele.k2")

@@ -257,37 +257,3 @@ private struct WelcomeCodeCard: View {
         .task(id: model.attempt) { if !demo { await model.run() } }
     }
 }
-
-/// La carte du compte, en fin de rangée « Vos ordinateurs » : la carte
-/// entière ouvre le code (« Connecter un compte ») ; un appui long propose
-/// « Fermer » (puis « Ne plus afficher »).
-struct TVAccountCard: View {
-    @ObservedObject var welcome: WelcomeStore
-    let width: CGFloat
-    let connect: () -> Void
-
-    var body: some View {
-        let close = welcome.cardCloseIsFinal ? WelcomeText.neverAgain : WelcomeText.close
-        Button(action: connect) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Icon("globe-hemisphere-west", size: 20)
-                    Text(WelcomeText.cardLabel.uppercased()).font(Theme.mono(14, .medium)).tracking(1.2).lineLimit(1).minimumScaleFactor(0.7)
-                }
-                .foregroundStyle(Theme.accentLight)
-                Text(WelcomeText.cardTitle).font(Theme.display(23, 640)).foregroundStyle(Theme.text)
-                    .lineLimit(3).minimumScaleFactor(0.7).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Text(welcome.connectTitle).font(Theme.sans(20, .semibold)).foregroundStyle(Theme.accentLight).lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .padding(20)
-            .frame(width: width, height: 216, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Theme.accent.opacity(0.7)))
-        }
-        .buttonStyle(GlassButton(radius: 18, fill: Theme.accentFill.opacity(0.16)))
-        .contextMenu {
-            Button(close) { withAnimation(Theme.join) { welcome.closeCard() } }
-        }
-        .accessibilityHint(Text(WelcomeText.cardText))
-    }
-}

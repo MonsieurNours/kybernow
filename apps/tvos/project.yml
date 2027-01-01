@@ -152,6 +152,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/ParcoursModel.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
       - path: ../macos/KyberNow/Cristal/Pret.swift
+      - path: ../macos/KyberNow/Cristal/VitrinePret.swift
       - path: ../macos/KyberNow/Cristal/PretRegles.swift
       - path: ../macos/KyberNow/Cristal/Inactif.swift
       - path: ../macos/KyberNow/Cristal/InactifRegles.swift
