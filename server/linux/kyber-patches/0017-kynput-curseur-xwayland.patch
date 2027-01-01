@@ -1,5 +1,5 @@
 diff --git a/kynput/src/linux/host_cursor.rs b/kynput/src/linux/host_cursor.rs
-index d55155038..65d6e9a9f 100644
+index d55155038..a999fb77c 100644
 --- a/kynput/src/linux/host_cursor.rs
 +++ b/kynput/src/linux/host_cursor.rs
 @@ -20,6 +20,7 @@
@@ -133,3 +133,50 @@ index d55155038..65d6e9a9f 100644
          self.handler.stop()?;
  
          Ok(())
+@@ -237,6 +273,46 @@ mod tests {
+         }
+     }
+ 
++    /// The cursor of a game already running: nothing before the pipeline starts, then at once,
++    /// without waiting for a change.
++    #[test]
++    #[cfg(feature = "ostests")]
++    fn current_cursor_once_started() {
++        use std::sync::atomic::{AtomicUsize, Ordering};
++
++        #[derive(Default)]
++        struct Counter(AtomicUsize);
++
++        impl InputConsumer for Counter {
++            fn consume(&self, _pkt: InputPacket) -> Result<()> {
++                self.0.fetch_add(1, Ordering::SeqCst);
++                Ok(())
++            }
++        }
++
++        let counter = Arc::new(Counter::default());
++        let input_consumer: Arc<dyn InputConsumer> = counter.clone();
++        let host_config = Arc::new(HostConfig {
++            display_list: vec![Display {
++                id: 0,
++                width: 1920,
++                height: 1080,
++                x: 0,
++                y: 0,
++            }],
++        });
++
++        let handler =
++            Arc::new(HostCursorHandler::new(Arc::downgrade(&input_consumer), host_config).unwrap());
++        thread::sleep(time::Duration::from_millis(300));
++        assert_eq!(counter.0.load(Ordering::SeqCst), 0);
++
++        handler.clone().start().unwrap();
++        thread::sleep(time::Duration::from_millis(300));
++        assert!(counter.0.load(Ordering::SeqCst) >= 1);
++        handler.stop().unwrap();
++    }
++
+     #[test]
+     #[cfg(feature = "ostests")]
+     fn start_stop() {
