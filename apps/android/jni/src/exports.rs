@@ -17,9 +17,11 @@ use jni::sys::{jboolean, jdouble, jfloat, jint, jlong, jstring, JNI_FALSE, JNI_T
 use jni::JNIEnv;
 use ndk::native_window::NativeWindow;
 
+use kybernow_core::gamepads;
 use kybernow_core::console::{Console, ConsoleError, DeviceInfo, PairStatus, StationError};
 use kybernow_core::i18n::{self, Lang};
-use kybernow_core::input::{keymap, MouseMode, MouseModeRules, PadAxis, PadButton, PadView, PenChoice, PenMode};
+use kybernow_core::input::pad_zone::Part;
+use kybernow_core::input::{keymap, MouseMode, MouseModeRules, PadAxis, PadButton, PadIdentity, PadView, PenChoice, PenMode};
 use kybernow_core::kynput_rs::MouseButtonType;
 use kybernow_core::station_offer;
 use kybernow_core::wake;
@@ -1300,6 +1302,123 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padPlugOnSc
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padUnplug(_: Env, _: JClass, h: jlong, pad: jint) {
     kybernow_core::ffi_guard!({
         input(h, |p| p.gamepad_unplug(pad as u32));
+    })
+}
+
+// Un stick qui bouge tout seul (docs/manettes.md). Le réglage de toute l'app, session ou non.
+
+fn sticks(lx: jint, ly: jint, rx: jint, ry: jint) -> [i16; 6] {
+    let v = |v: jint| v.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
+    [v(lx), v(ly), v(rx), v(ry), 0, 0]
+}
+
+fn part(right: jboolean) -> Part {
+    if right == JNI_TRUE { Part::Right } else { Part::Left }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesLoad(mut env: Env, _: JClass, json: JString) {
+    kybernow_core::ffi_guard!({
+        let json = string(&mut env, &json);
+        gamepads::global().zones().load(&json);
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesJson(mut env: Env, _: JClass) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        give(&mut env, &gamepads::global().zones().json())
+    })
+}
+
+/// `serial` : le `descriptor` d'Android, vide s'il ne vient d'aucun numéro.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesPlug(mut env: Env, _: JClass, pad: jint, vendor: jint, product: jint, serial: JString) {
+    kybernow_core::ffi_guard!({
+        let serial = string(&mut env, &serial);
+        let key = PadIdentity::new(u16::try_from(vendor).ok(), u16::try_from(product).ok(), Some(&serial));
+        gamepads::global().zones().identify(pad as u32, &key);
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesUnplug(_: Env, _: JClass, pad: jint) {
+    kybernow_core::ffi_guard!({
+        gamepads::global().zones().forget(pad as u32);
+    })
+}
+
+/// Les zones d'une manette, en pour cent : gauche, et droite × 256.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesOf(_: Env, _: JClass, pad: jint) -> jint {
+    kybernow_core::ffi_guard!({
+        let z = gamepads::global().zones().zones(pad as u32).unwrap_or_default();
+        jint::from(z.left) | jint::from(z.right) << 8
+    })
+}
+
+/// Les deux sticks corrigés, seize bits chacun, gauche X en bas.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesCorrect(_: Env, _: JClass, pad: jint, lx: jint, ly: jint, rx: jint, ry: jint) -> jlong {
+    kybernow_core::ffi_guard!({
+        let out = gamepads::global().zones().zones(pad as u32).unwrap_or_default().all(&sticks(lx, ly, rx, ry));
+        (0..4).fold(0, |all, i| all | jlong::from(out[i] as u16) << (16 * i))
+    })
+}
+
+/// La barre, « Remettre comme avant ».
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_zonesSet(_: Env, _: JClass, pad: jint, right: jboolean, zone: jint) {
+    kybernow_core::ffi_guard!({
+        gamepads::global().set_zone(pad as u32, part(right), zone.clamp(0, 100) as u8);
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageOpen(_: Env, _: JClass, pad: jint) {
+    kybernow_core::ffi_guard!({
+        gamepads::global().page_open(pad as u32);
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageClose(_: Env, _: JClass) {
+    kybernow_core::ffi_guard!({
+        gamepads::global().page_close();
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageMeasure(_: Env, _: JClass, right: jboolean) {
+    kybernow_core::ffi_guard!({
+        gamepads::global().page_measure(part(right));
+    })
+}
+
+/// `side` : 0 la liste, 1 le stick gauche, 2 le droit.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageAdjust(_: Env, _: JClass, side: jint) {
+    kybernow_core::ffi_guard!({
+        gamepads::global().page_adjust(match side {
+            1 => Some(Part::Left),
+            2 => Some(Part::Right),
+            _ => None,
+        });
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageCancel(_: Env, _: JClass) {
+    kybernow_core::ffi_guard!({
+        gamepads::global().page_cancel();
+    })
+}
+
+/// Une image de la page : `pad_zone::Shown::packed`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_stickPageTick(_: Env, _: JClass, lx: jint, ly: jint, rx: jint, ry: jint) -> jint {
+    kybernow_core::ffi_guard!({
+        gamepads::global().page_tick(&sticks(lx, ly, rx, ry)).packed() as jint
     })
 }
 

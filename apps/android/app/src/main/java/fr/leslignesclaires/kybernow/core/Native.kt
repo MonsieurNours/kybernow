@@ -538,6 +538,25 @@ object Native {
     /** La manette dessinée à l'écran : une Xbox pour les jeux, quel que soit « Manette vue par les jeux ». */
     @JvmStatic external fun padPlugOnScreen(handle: Long, pad: Int)
     @JvmStatic external fun padUnplug(handle: Long, pad: Int)
+
+    // Un stick qui bouge tout seul (docs/manettes.md, `model/StickZones.kt`) : pour toute l'app, session ou non.
+    @JvmStatic external fun zonesLoad(json: String)
+    @JvmStatic external fun zonesJson(): String?
+    @JvmStatic external fun zonesPlug(pad: Int, vendor: Int, product: Int, serial: String)
+    @JvmStatic external fun zonesUnplug(pad: Int)
+    /** En pour cent : gauche, et droite × 256. */
+    @JvmStatic external fun zonesOf(pad: Int): Int
+    /** Les deux sticks corrigés, seize bits chacun, gauche X en bas. */
+    @JvmStatic external fun zonesCorrect(pad: Int, lx: Int, ly: Int, rx: Int, ry: Int): Long
+    @JvmStatic external fun zonesSet(pad: Int, right: Boolean, zone: Int)
+    @JvmStatic external fun stickPageOpen(pad: Int)
+    @JvmStatic external fun stickPageClose()
+    @JvmStatic external fun stickPageMeasure(right: Boolean)
+    /** Le stick que l'on règle : 0 la liste, 1 le gauche, 2 le droit. */
+    @JvmStatic external fun stickPageAdjust(side: Int)
+    @JvmStatic external fun stickPageCancel()
+    /** Une image de la page, avec la position brute : [fr.leslignesclaires.kybernow.model.StickShown]. */
+    @JvmStatic external fun stickPageTick(lx: Int, ly: Int, rx: Int, ry: Int): Int
     @JvmStatic external fun padButton(handle: Long, pad: Int, button: Int, pressed: Boolean)
     @JvmStatic external fun padAxis(handle: Long, pad: Int, axis: Int, value: Int)
     @JvmStatic external fun padAxesRest(handle: Long, pad: Int)
