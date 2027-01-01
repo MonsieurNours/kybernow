@@ -221,6 +221,9 @@ pub trait HostEvents: Send + Sync {
     fn rescaled(&self) {}
     /// Une fenêtre de la session vient de passer au premier plan.
     fn front(&self) {}
+    /// Écran en plus : un geste sur l'image, et pourquoi l'ordinateur y a mis fin.
+    fn stirred(&self, _hwnd: isize) {}
+    fn display_end(&self, _end: kybernow_core::near::End) {}
     /// La fenêtre `_hwnd` a bougé ou changé de taille : la page de la barre la suit.
     fn moved(&self, _hwnd: isize) {}
     /// Ctrl+Alt+Maj+S sur une fenêtre de la session : la barre et son panneau
@@ -316,6 +319,8 @@ pub struct UpscaleStart {
 }
 
 pub struct HostOptions {
+    /// Ce PC est un écran en plus d'un autre ordinateur (docs/ecran-en-plus.md).
+    pub as_display: bool,
     pub vsync: bool,
     pub hardware: bool,
     pub fullscreen: bool,
@@ -947,6 +952,9 @@ impl Platform for WinPlatform {
             input.network_connected();
         }
     }
+    fn on_near_end(&self, end: kybernow_core::near::End) {
+        self.events.display_end(end);
+    }
     fn on_status(&self, status: &Status) {
         if let Status::Ended { error: Some(e), .. } = status {
             *self.app.error.locked() = Some(e.clone());
@@ -1208,6 +1216,9 @@ fn run(
         opts.fullscreen,
         opts.title_stats,
     );
+    if opts.as_display {
+        app.set_as_display();
+    }
     app.set_control_as_command(opts.control_as_command);
     app.set_immersive(&opts.immersive);
     log::info!("[{host_name}] mode immersif : {} (plein écran au départ : {})", opts.immersive, opts.fullscreen);
@@ -1251,6 +1262,9 @@ fn run(
     if let Err(e) = window::create_screen(&app, &key, true, at, size) {
         app.unregister();
         return fail(&events, crate::i18n::t("errors.session_window", &[("error", &e)]));
+    }
+    if opts.as_display {
+        app.keep_first_image();
     }
     let audio = (params.audio_channels > 0).then(|| Arc::new(audio::spawn(clock.clone())));
 

@@ -321,7 +321,7 @@ fn controls(s: &State, x: &menu::Session, tr: Tr) -> Value {
     let id = &x.id;
     let toggle = |icon: &str, text: String, on: bool, cmd: Cmd| json!({ "icon": icon, "text": text, "on": on, "cmd": json_of(&cmd) });
     let mut fields = Vec::new();
-    if x.guest.is_none_or(crate::sharing::has_keyboard_mouse) {
+    if !menu::as_display(x) && x.guest.is_none_or(crate::sharing::has_keyboard_mouse) {
         let modes = [("auto", "0"), ("bureau", "1"), ("jeu", "2")];
         let options: Vec<Value> = modes.iter().map(|(m, n)| json!({ "text": link(&format!("mouseChoices.{n}")), "on": x.mouse == *m, "cmd": json_of(&Cmd::Mouse(id.clone(), m)) })).collect();
         fields.push(json!({ "label": link("mouse"), "options": options }));
@@ -336,7 +336,7 @@ fn controls(s: &State, x: &menu::Session, tr: Tr) -> Value {
     if s.sessions.len() >= 2 {
         on.push(toggle("sound", link("keepSound"), x.keep_sound, Cmd::KeepSound(id.clone())));
     }
-    let mut more = vec![row("stats", link("statistics"), json_of(&Cmd::Statistics(id.clone()))), row("menuClavier", s.shortcuts.clone(), json_of(&Cmd::Shortcuts(id.clone())))];
+    let mut more = if menu::as_display(x) { Vec::new() } else { vec![row("stats", link("statistics"), json_of(&Cmd::Statistics(id.clone()))), row("menuClavier", s.shortcuts.clone(), json_of(&Cmd::Shortcuts(id.clone())))] };
     if let Some((text, enabled)) = x.recording.as_ref().filter(|_| menu::own(x)) {
         let mut r = row("rec", text.clone(), json_of(&Cmd::Recording(id.clone())));
         r["disabled"] = json!(!enabled);

@@ -108,6 +108,8 @@ mod desk;
 #[path = "ui/sounds.rs"]
 mod sounds;
 mod sticks;
+// Ce PC comme écran en plus d'un autre ordinateur (docs/ecran-en-plus.md).
+mod near;
 
 #[derive(Debug, Clone, Default)]
 struct Live {
@@ -303,6 +305,8 @@ struct Running {
     /// Session d'emprunt (prêt de l'ordinateur, `lend-N`) : l'hôte, la fin prévue,
     /// le préavis.
     borrow: Option<Arc<lend::Borrow>>,
+    /// Ce PC est un écran en plus de cet ordinateur (session `near`).
+    near: Option<Arc<near::Display>>,
     /// Session d'hôte : le partage ouvert et ses invités, tels qu'Admin les dit
     /// (signe de vie de la session, ou réponse à une action de la barre).
     share: Arc<Mutex<Option<ShareState>>>,
@@ -477,6 +481,8 @@ pub struct UiState {
     presence: Mutex<relais::Presence>,
     /// Prêt de l'ordinateur : ordinateurs empruntés, demandes, prêt accordé.
     lend: lend::LendState,
+    /// Écran en plus : l'attente des demandes, les accords, l'écran en cours.
+    near: near::NearState,
     /// Invitations : le code trouvé par « Rejoindre », en attente de son mot de passe.
     invite: invite::InviteState,
     /// Consoles PlayStation : comptes, consoles, parties en cours.
@@ -922,6 +928,7 @@ fn emit_computers(app: &AppHandle) {
     let views = state.views();
     shell::update_jump_list(views.iter().map(|v| (v.computer.id.clone(), v.computer.name.clone())).collect());
     let _ = app.emit_to("main", "computers", views);
+    near::refresh(app);
     // Un ordinateur ajouté ou retiré : la Station trouvée sur le réseau part ou revient.
     emit_discovered(app);
     emit_bar_computers(app);
@@ -959,6 +966,7 @@ fn emit_sessions(app: &AppHandle) {
     let _ = app.emit("sessions", &ids);
     // Le bandeau de la mise à jour de la Station se cache en session, et revient après.
     let _ = app.emit_to("main", "computers", app.state::<UiState>().views());
+    near::refresh(app);
     emit_bar_computers(app);
     tray::refresh();
 }
@@ -1834,6 +1842,7 @@ fn refresh_this_screen(app: &AppHandle) {
     };
     log::info!("cet écran : {} × {} à {} Hz", mode.width, mode.height, mode.refresh);
     let _ = app.emit_to("main", "this-pc", pc);
+    near::refresh(app);
 }
 
 /// Ce que montre le fond de la connexion d'un écran (`fond.html`).
@@ -2443,6 +2452,9 @@ fn rename_computer(app: AppHandle, id: String, name: String) -> Result<(), Strin
 #[tauri::command(async)]
 fn remove_computer(app: AppHandle, id: String) {
     let state = app.state::<UiState>();
+    if let Some(print) = state.with_store(|s| s.get(&id).and_then(|c| c.fingerprint.clone())) {
+        near::forget(&app, &print);
+    }
     state.with_store(|s| s.remove(&id));
     state.live.locked().remove(&id);
     snapshot::forget(&id);
@@ -2468,6 +2480,8 @@ struct UiEvents {
     guest: Option<Arc<share::Guest>>,
     /// Session d'emprunt (prêt de l'ordinateur) : jamais l'ordinateur d'une liste de l'app.
     borrow: Option<Arc<lend::Borrow>>,
+    /// Ce PC est un écran en plus : jamais l'ordinateur d'une liste de l'app.
+    near: Option<Arc<near::Display>>,
     /// Le partage de cette session d'hôte (le même que celui de `Running`).
     share: Arc<Mutex<Option<ShareState>>>,
     /// Le prêt de cette session d'hôte (le même que celui de `Running`).
@@ -2573,6 +2587,8 @@ struct BarShown {
     wired: Option<bool>,
     /// Une partie sur console PlayStation.
     console: Option<playstation::BarView>,
+    /// Ce PC est un écran en plus : « Arrêter », seul.
+    near: Option<near::NearBar>,
     /// Le « Bouton flottant », en points dans l'image : la barre s'ouvre en colonne à côté de lui.
     handle: Option<window::ButtonSpot>,
     /// Ce qui s'ouvre avec elle : `stats`, `shortcuts`, `share`, `lend`, `computer`, ou `cut` (liaison coupée).
@@ -2777,7 +2793,7 @@ impl HostEvents for UiEvents {
         self.spot.locked().shown = true;
         desk::again(&self.app, &self.id);
         // Un seul avis : ce que devient le titre choisi passe avant le rappel.
-        if !self.title_notice() {
+        if self.near.is_none() && !self.title_notice() {
             desk::arrival(&self.app, &self.id, self.guest.is_none() && self.borrow.is_none());
         }
         // Le passage s'ouvre à la première image montrée, pas à la connexion.
@@ -3325,7 +3341,7 @@ impl HostEvents for UiEvents {
         // reste devant.
         // Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, avec la question
         // (docs/link-ui.md, « Session finie d'ailleurs »). Un invité et un ami gardent leur propre fin.
-        let own = self.guest.is_none() && self.borrow.is_none();
+        let own = self.guest.is_none() && self.borrow.is_none() && self.near.is_none();
         // La session de l'hôte se ferme quand son ami arrive : l'accueil dit « Prêté à {prénom} ».
         let lent = if own && !quitting && !s.requested && s.error.is_none() && s.idle.is_none() { self.lent_now() } else { None };
         let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && lent.is_none() && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
@@ -3367,8 +3383,13 @@ impl HostEvents for UiEvents {
         // Session d'emprunt : la carte de fin de l'accueil (le texte du prêt, ou le
         // retour possible pendant 15 min) ; l'ordinateur rendu : l'avis « Vous avez
         // rendu l'ordinateur. », sans notification (une fin voulue).
+        let near_end = self.near.as_ref().map(|d| near::ended(&self.app, d, s));
         let lend_end = self.borrow.as_ref().map(|b| crate::lending::end_view(&b.host, b.end.locked().clone()));
-        if let Some(b) = &self.borrow {
+        if let (Some(d), Some(e)) = (&self.near, &near_end) {
+            if notify {
+                shell::notify_to(&format!("kybernow://open?id={}", d.computer), &d.name, e.text(), None);
+            }
+        } else if let Some(b) = &self.borrow {
             if notify && let Some(e) = lend_end.as_ref().filter(|e| !e.left) {
                 let text = e.text.clone().or_else(|| s.error.clone()).unwrap_or_else(|| t("lend.come_back", &[]));
                 shell::notify_to("kybernow://open", &b.title, &text, None);
@@ -3405,13 +3426,15 @@ impl HostEvents for UiEvents {
             lend: Option<crate::lending::EndView>,
             /// Session de l'hôte : elle s'est fermée parce que l'ordinateur est prêté.
             lent: bool,
+            /// Ce PC n'est plus un écran : ce qu'on en dit, et sa dernière image.
+            near: Option<near::EndView>,
             /// « Réessayer » sur une liaison coupée : l'accueil enchaîne sur la connexion.
             resume: bool,
         }
         // La nouvelle dernière image d'abord : l'accueil la montre en recevant la fin.
         emit_computers(&self.app);
         if !elsewhere {
-            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, lent: lent.is_some(), resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
+            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, near: near_end, lent: lent.is_some(), resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
         }
         emit_sessions(&self.app);
         // L'app se fermait : la console est prévenue, on peut partir quand la
@@ -4079,6 +4102,60 @@ fn show_session(app: AppHandle, state: tauri::State<'_, UiState>, id: String) ->
     if show_session_of(&state, &id) { Ok(()) } else { Err(t("errors.no_session", &[])) }
 }
 
+/// Par où joindre un ordinateur, et avec quoi.
+struct Path {
+    password: String,
+    access: Option<kybernow_core::account::AccessParams>,
+    route: kybernow_core::session::Route,
+    host: String,
+    port: u16,
+}
+
+fn route_params(app: &AppHandle, c: &Computer) -> Result<Path, String> {
+    Ok(match &c.account {
+        Some(ac) => {
+            let (access, route, host, port) = account::session_params(app, c, ac)?;
+            Path { password: String::new(), access: Some(access), route, host, port }
+        }
+        None => {
+            let password = store::password(&c.id).ok_or_else(|| t("errors.password_missing", &[]))?;
+            let route = kybernow_core::session::Route::Auto(relais::route_of(c.relay.as_ref(), c.fingerprint.as_deref()));
+            Path { password, access: None, route, host: c.host.clone(), port: c.port }
+        }
+    })
+}
+
+/// Une session de cet ordinateur avec ses réglages, sans son ni HDR.
+fn host_params(c: &Computer, path: Path, settings: kybernow_core::profile::StreamSettings, mode: kybernow_core::console::Mode) -> SessionParams {
+    let s = &c.settings;
+    SessionParams {
+        console_host: path.host,
+        console_port: path.port,
+        user: c.user.clone(),
+        password: path.password,
+        // Un ordinateur d'un compte : l'empreinte d'Admin que le relais donne (vérifiée par le cœur).
+        console_fingerprint: c.account.as_ref().and_then(|ac| ac.admin_fp.clone()).or_else(|| c.fingerprint.clone()),
+        device: system::device_info(),
+        mode,
+        audio_channels: 0,
+        virtual_display: s.virtual_display,
+        settings,
+        auto_reconnect: s.auto_reconnect,
+        gamepad_xbox360: s.gamepad != "fidele",
+        pad_view: None,
+        clipboard: s.clipboard,
+        recovery: Default::default(),
+        role: SessionRole::Host,
+        route: path.route,
+        screen_hdr: false,
+        screen_luminance: None,
+        capabilities: None,
+        account: path.access,
+        title: None,
+        direct: s.direct,
+    }
+}
+
 /// Lance la session vers un ordinateur avec ses réglages. Pendant une autre
 /// session (plusieurs ordinateurs, quatre au plus), elle s'ouvre dans une
 /// fenêtre ; un ordinateur déjà en session montre la sienne.
@@ -4134,17 +4211,8 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
     // passe. Un ordinateur appairé : son compte, sur le réseau d'abord, par le
     // relais sinon quand l'ordinateur y est connu (docs/relais.md) ; une
     // empreinte changée ne bascule jamais.
-    let (password, access, route, host, port) = match &c.account {
-        Some(ac) => {
-            let (access, route, host, port) = account::session_params(&app, &c, ac)?;
-            (String::new(), Some(access), route, host, port)
-        }
-        None => {
-            let password = store::password(&id).ok_or_else(|| t("errors.password_missing", &[]))?;
-            let route = kybernow_core::session::Route::Auto(relais::route_of(c.relay.as_ref(), c.fingerprint.as_deref()));
-            (password, None, route, c.host.clone(), c.port)
-        }
-    };
+    let path = route_params(&app, &c)?;
+    let host = path.host.clone();
     let local = !host.is_empty() && system::is_this_pc(&host);
     if local || (!me.is_empty() && (host_name.eq_ignore_ascii_case(&me) || c.name.eq_ignore_ascii_case(&me))) {
         log::warn!("session refusée : {} ({}) est ce PC", c.name, host);
@@ -4199,30 +4267,11 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         other => other.parse().unwrap_or(2),
     };
     let params = SessionParams {
-        console_host: host,
-        console_port: port,
-        user: c.user.clone(),
-        password,
-        // Un ordinateur d'un compte : l'empreinte d'Admin que le relais donne (vérifiée par le cœur).
-        console_fingerprint: c.account.as_ref().and_then(|ac| ac.admin_fp.clone()).or_else(|| c.fingerprint.clone()),
-        device: system::device_info(),
-        mode,
         audio_channels,
-        virtual_display: s.virtual_display,
-        settings: settings.clone(),
-        auto_reconnect: s.auto_reconnect,
-        gamepad_xbox360: s.gamepad != "fidele",
-        pad_view: None,
-        clipboard: s.clipboard,
-        recovery: Default::default(),
-        role: SessionRole::Host,
-        route,
         screen_hdr,
         screen_luminance,
-        capabilities: None,
-        account: access,
         title: title.clone(),
-        direct: s.direct,
+        ..host_params(&c, path, settings.clone(), mode)
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),
@@ -4292,6 +4341,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         connexion: connexion.clone(),
         guest: None,
         borrow: None,
+        near: None,
         share: share_state.clone(),
         lend: lend_state.clone(),
         lend_seen: std::sync::atomic::AtomicBool::new(false),
@@ -4322,6 +4372,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         c.name.clone(),
         params,
         HostOptions {
+            as_display: false,
             vsync: s.vsync,
             hardware: true,
             fullscreen: first && follow.is_none(),
@@ -4354,7 +4405,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         }
     };
     let screens = plan.as_ref().map_or(1, |p| p.len());
-    running.push(Running { id: id.clone(), name: c.name.clone(), host, bar, sent, stats, guest: None, borrow: None, share: share_state, lend: lend_state, route, events, started: desk::Started { audio: s.audio.clone(), clipboard: s.clipboard, gamepad: s.gamepad.clone() } });
+    running.push(Running { id: id.clone(), name: c.name.clone(), host, bar, sent, stats, guest: None, borrow: None, near: None, share: share_state, lend: lend_state, route, events, started: desk::Started { audio: s.audio.clone(), clipboard: s.clipboard, gamepad: s.gamepad.clone() } });
     let cancelled = take_cancelled_launch(&state, &id);
     drop(running);
     drop(_launching);
@@ -4813,8 +4864,11 @@ pub fn tray_state(app: &AppHandle, full: bool) -> menu::State {
                     .filter(|h| h.available)
                     .map(|h| h.on),
                 guest: guest.map(|(_, role)| role),
-                watch: r.guest.as_ref().and_then(|g| g.watch.as_ref().map(|w| menu::WatchSession { title: g.title.clone(), stop: w.stop.clone() })),
-                recording: if r.guest.is_none() && r.borrow.is_none() { recording::menu_item(&r.events) } else { None },
+                watch: match &r.near {
+                    Some(d) => Some(menu::WatchSession { title: d.title(), stop: near::Display::stop() }),
+                    None => r.guest.as_ref().and_then(|g| g.watch.as_ref().map(|w| menu::WatchSession { title: g.title.clone(), stop: w.stop.clone() })),
+                },
+                recording: if r.guest.is_none() && r.borrow.is_none() && r.near.is_none() { recording::menu_item(&r.events) } else { None },
                 recorded: recording::seconds(&r.events),
                 picture: None,
                 borrow,
@@ -5186,6 +5240,11 @@ pub fn run(args: Vec<String>) {
             shortcuts::shortcuts_list_key,
             shortcuts::set_shortcuts_reminder,
             sounds::set_interface_sounds,
+            near::near_state,
+            near::near_offer,
+            near::near_answer,
+            near::near_accepted,
+            near::near_drop,
             sticks::sticks_open,
             sticks::sticks_close,
             sticks::sticks_pick,

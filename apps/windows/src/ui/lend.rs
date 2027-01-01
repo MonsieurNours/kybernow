@@ -707,6 +707,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         connexion,
         guest: None,
         borrow: Some(borrow.clone()),
+        near: None,
         share: share.clone(),
         lend: lend_view.clone(),
         lend_seen: AtomicBool::new(false),
@@ -735,6 +736,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         title.clone(),
         params,
         HostOptions {
+            as_display: false,
             vsync: store::Settings::default().vsync,
             hardware: true,
             fullscreen: first,
@@ -771,7 +773,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             return Err(t("errors.session_thread", &[("error", &e.to_string())]));
         }
     };
-    running.push(Running { id: id.clone(), name: title, host, bar, sent, stats, guest: None, borrow: Some(borrow), share, lend: lend_view, route, events, started: Default::default() });
+    running.push(Running { id: id.clone(), name: title, host, bar, sent, stats, guest: None, borrow: Some(borrow), near: None, share, lend: lend_view, route, events, started: Default::default() });
     let cancelled = take_cancelled_launch(&state, &id);
     drop(running);
     drop(_launching);

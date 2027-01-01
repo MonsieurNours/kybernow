@@ -160,7 +160,8 @@ pub struct Session {
     /// « Quitter le partage » à la place de « Se déconnecter ».
     pub guest: Option<ShareRole>,
     /// Regarder avec un compte (session d'invité) : son titre (« Regarder
-    /// {nom} ») et « Arrêter de regarder », mots du cœur.
+    /// {nom} ») et « Arrêter de regarder », mots du cœur. Sans `guest` : ce
+    /// PC est un écran en plus (« Écran de droite de {nom} », « Arrêter »).
     pub watch: Option<WatchSession>,
     /// Enregistrement de la session (hôte, Station qui enregistre) : la ligne
     /// du cœur (« Enregistrer la session », « Arrêter l'enregistrement
@@ -429,7 +430,12 @@ pub fn clock(lang: kybernow_core::i18n::Lang, hour: u16, minute: u16) -> String 
 
 /// Une session d'un ordinateur de l'app, pas celle d'un invité ni d'un emprunt.
 pub fn own(session: &Session) -> bool {
-    session.guest.is_none() && session.borrow.is_none()
+    session.guest.is_none() && session.borrow.is_none() && session.watch.is_none()
+}
+
+/// Ce PC est un écran en plus d'un ordinateur : ni souris à choisir, ni statistiques, ni raccourcis.
+pub fn as_display(session: &Session) -> bool {
+    session.watch.is_some() && session.guest.is_none()
 }
 
 /// « En session sur {nom} », « Invité sur {nom} », « Prêté par {ami} », « Regarder {nom} ».
@@ -469,7 +475,7 @@ fn controls(s: &State, session: &Session, tr: Tr) -> Vec<Item> {
         out.push(check(tr("tray.fullscreen", &[]), Cmd::Fullscreen(id.clone()), session.fullscreen));
     }
     // Un invité n'a la souris que s'il a le clavier et la souris.
-    if session.guest.is_none_or(crate::sharing::has_keyboard_mouse) {
+    if !as_display(session) && session.guest.is_none_or(crate::sharing::has_keyboard_mouse) {
         let modes = MOUSE_MODES
             .iter()
             .map(|m| Item::Line {
@@ -490,8 +496,10 @@ fn controls(s: &State, session: &Session, tr: Tr) -> Vec<Item> {
     if s.sessions.len() >= 2 {
         out.push(check(tr("tray.keep_sound", &[]), Cmd::KeepSound(id.clone()), session.keep_sound));
     }
-    out.push(Item::line(tr("tray.statistics", &[]), Some(Cmd::Statistics(id.clone()))));
-    out.push(Item::line(s.shortcuts.clone(), Some(Cmd::Shortcuts(id.clone()))));
+    if !as_display(session) {
+        out.push(Item::line(tr("tray.statistics", &[]), Some(Cmd::Statistics(id.clone()))));
+        out.push(Item::line(s.shortcuts.clone(), Some(Cmd::Shortcuts(id.clone()))));
+    }
     // Pour l'hôte d'une Station qui enregistre.
     if own(session)
         && let Some((text, enabled)) = &session.recording
@@ -603,6 +611,7 @@ pub fn measures(s: &Session, tr: Tr) -> String {
     let first = match (&s.borrow, s.guest) {
         (Some(b), _) => b.left.as_ref().map(|left| tr("tray.left", &[("duration", left)])),
         (None, Some(role)) => Some(tr(crate::sharing::role_label(role), &[])),
+        (None, None) if s.watch.is_some() => None,
         (None, None) => {
             let mbps = s.mbps.map(|v| v.to_string()).unwrap_or_else(dash);
             return tr("tray.measures", &[("latency", &latency), ("fps", &fps), ("mbps", &mbps)]);

@@ -9,3 +9,10 @@ static SYSTEM: Catalog = Catalog::new(include_str!("../../core/src/i18n/ecrans/s
 pub fn text(lang: Lang, key: &str, params: &[(&str, &str)]) -> String {
     crate::text::fill(&SYSTEM.tr(lang, key, &[]), params, lang == Lang::Fr)
 }
+
+static LINK: Catalog = Catalog::new(include_str!("../../core/src/i18n/ecrans/link.fr.json"), include_str!("../../core/src/i18n/ecrans/link.en.json"));
+
+/// Le même, pour les écrans de l'app (`titles.useAsDisplay.fin`…).
+pub fn link(lang: Lang, key: &str, params: &[(&str, &str)]) -> String {
+    crate::text::fill(&LINK.tr(lang, key, &[]), params, lang == Lang::Fr)
+}
