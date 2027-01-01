@@ -1,9 +1,550 @@
+diff --git a/kynput-rs/tests/client_server.rs b/kynput-rs/tests/client_server.rs
+--- a/kynput-rs/tests/client_server.rs
++++ b/kynput-rs/tests/client_server.rs
+@@ -240,6 +240,7 @@
+                 move_coalesce: true,
+                 rate_limit: 0,
+             },
++            held: false,
+         },
+     );
+     let pipeline = kynput_rs::Pipeline::new(config);
+diff --git a/kynput/src/service_config.rs b/kynput/src/service_config.rs
+--- a/kynput/src/service_config.rs
++++ b/kynput/src/service_config.rs
+@@ -41,4 +41,6 @@
+     pub clipboard_allow_paste: bool,
+     pub keyboard_key_repeat: bool,
+     pub mouse_inject: MouseInjectConfig,
++    /// KyberNow: the client is held in its display (kynputservice, held.rs).
++    pub held: bool,
+ }
+diff --git a/kynput/src/windows/host_keyboard_mouse.rs b/kynput/src/windows/host_keyboard_mouse.rs
+--- a/kynput/src/windows/host_keyboard_mouse.rs
++++ b/kynput/src/windows/host_keyboard_mouse.rs
+@@ -37,6 +37,7 @@
+ use crate::utils::event_loop::{self, EventLoopConsumer, EventLoopControl};
+ use crate::utils::motion_limiter::{Motion, MotionLimiter};
+ use crate::windows::host_pen::{self, HostPen};
++use crate::windows::open_desktop;
+ use crate::windows::utils::{KeyboardRepeatSettings, KeyboardSettingsMonitor};
+ use crate::windows::{check_win32_error, last_win32_error, utils::Event};
+ use crate::{
+@@ -160,6 +161,11 @@
+     /// KyberNow: the synthetic pen, created at the first pen packet.
+     pen: Option<HostPen>,
+     pen_failed: bool,
++    /// KyberNow: a client held in its display. The state is read again before
++    /// each of its presses, which only go to the person's own desktop.
++    held: bool,
++    /// The thread followed the input to another desktop.
++    astray: bool,
+ }
+ 
+ // Windows coalesces pending WM_MOUSEMOVE messages by default, like it does
+@@ -229,6 +235,7 @@
+         host_config: Arc<HostConfig>,
+         key_repeat_enabled: bool,
+         mouse_inject_config: MouseInjectConfig,
++        held: bool,
+     ) -> Result<Self> {
+         info!(
+             "Create backend: key repeat: {key_repeat_enabled}, \
+@@ -255,6 +262,8 @@
+             pen: None,
+             pen_failed: false,
+             pen_desktop_switch: None,
++            held,
++            astray: true,
+         })
+     }
+ 
+@@ -264,10 +273,48 @@
+         unsafe { CloseDesktop(self.desktop) };
+         self.desktop = unsafe { OpenInputDesktop(0, 0, GENERIC_ALL) };
+         unsafe { SetThreadDesktop(self.desktop) };
++        self.astray = true;
++    }
++
++    /// KyberNow: whether a press may go now. Always, unless the client is held
++    /// in its display. `typed`: a key or a text, which goes to the window in use.
++    fn may_press(&mut self, typed: bool) -> bool {
++        if !self.held {
++            return true;
++        }
++        if self.astray && !self.back_to_the_desktop() {
++            return false;
++        }
++        let displays = self.displays.values().map(|d| (d.x, d.y, d.width, d.height));
++        (!typed || open_desktop::front_on(displays)) && !open_desktop::locked()
++    }
++
++    /// The person's desktop, by its name: from there, a press reaches no other.
++    fn back_to_the_desktop(&mut self) -> bool {
++        let name: Vec<u16> = "Default".encode_utf16().chain([0]).collect();
++        let desktop = unsafe { OpenDesktopW(name.as_ptr(), 0, 0, GENERIC_ALL) };
++        if desktop == 0 {
++            return false;
++        }
++        if unsafe { SetThreadDesktop(desktop) } == 0 {
++            unsafe { CloseDesktop(desktop) };
++            return false;
++        }
++        unsafe { CloseDesktop(self.desktop) };
++        self.desktop = desktop;
++        self.astray = false;
++        true
+     }
+ 
+     /// KyberNow: a pen from the client (see `host_pen.rs`).
+     fn inject_pen(&mut self, pen: &Pen) -> Result<()> {
++        // KyberNow: a held client's touch that may not go lifts the pen.
++        let mut pen = *pen;
++        let touches = pen.has(Pen::CONTACT);
++        if touches && !self.may_press(false) {
++            pen.flags &= !Pen::CONTACT;
++        }
++        let (pen, follows) = (&pen, !self.held || !pen.has(Pen::CONTACT));
+         let Some(display) = self.displays.get(&pen.display_id) else {
+             warn!("Got a Pen on unknown Display ID {}", pen.display_id);
+             return Ok(());
+@@ -284,7 +331,7 @@
+         let Some(host_pen) = self.pen.as_mut() else {
+             return Ok(());
+         };
+-        if !host_pen.inject(pen, x, y, keys) {
++        if !host_pen.inject(pen, x, y, keys) && follows {
+             self.switch_desktop();
+             if let Some(host_pen) = self.pen.as_mut() {
+                 host_pen.inject(pen, x, y, keys);
+@@ -293,7 +340,13 @@
+         Ok(())
+     }
+ 
+-    fn send_inputs(&mut self, inputs: &mut [INPUT]) -> Result<()> {
++    /// `follows`: to another desktop when the input is there (UAC, lock
++    /// screen). Not a held client's presses: they are dropped.
++    fn send_inputs(&mut self, inputs: &mut [INPUT], follows: bool) -> Result<()> {
++        if self.held && !follows && self.astray && !self.back_to_the_desktop() {
++            return Ok(());
++        }
++
+         let count = inputs.len() as u32;
+         let mut ret = unsafe {
+             SendInput(
+@@ -303,6 +356,9 @@
+             )
+         };
+         if ret == 0 && unsafe { GetLastError() } == ERROR_ACCESS_DENIED {
++            if !follows {
++                return Ok(());
++            }
+             // We assume that a desktop switch has occured when
+             // ERROR_ACCESS_DENIED is returned by SendInput().
+             self.switch_desktop();
+@@ -360,7 +416,7 @@
+             },
+         };
+ 
+-        self.send_inputs(&mut [input])
++        self.send_inputs(&mut [input], !self.held)
+     }
+ 
+     fn inject_move(&mut self, event: &MouseMove) -> Result<()> {
+@@ -380,7 +436,7 @@
+             },
+         };
+ 
+-        self.send_inputs(&mut [input])
++        self.send_inputs(&mut [input], !self.held)
+     }
+ 
+     fn handle_windows_shortcut(&mut self, key: &KeyboardKey) -> bool {
+@@ -413,6 +469,10 @@
+     }
+ 
+     fn inject_key(&mut self, key: &KeyboardKey) -> Result<()> {
++        if key.pressed && !self.may_press(true) {
++            return Ok(());
++        }
++
+         // Update modifiers. Required to handle Windows shortcuts
+         self.modifiers.update(key.scancode, key.pressed);
+ 
+@@ -475,10 +535,14 @@
+             };
+         }
+ 
+-        self.send_inputs(&mut [input])
++        self.send_inputs(&mut [input], !(self.held && key.pressed))
+     }
+ 
+     fn inject_button(&mut self, event: &MouseButton) -> Result<()> {
++        if event.pressed && !self.may_press(false) {
++            return Ok(());
++        }
++
+         let mut mouse_data = 0;
+ 
+         let flags = if event.pressed {
+@@ -529,10 +593,14 @@
+             },
+         };
+ 
+-        self.send_inputs(&mut [input])
++        self.send_inputs(&mut [input], !(self.held && event.pressed))
+     }
+ 
+     fn inject_wheel(&mut self, event: &MouseWheel) -> Result<()> {
++        if !self.may_press(false) {
++            return Ok(());
++        }
++
+         let normalize = |v: f32| -> u32 {
+             let delta = (-v * WHEEL_DELTA as f32) as i32;
+             i32::cast_unsigned(delta)
+@@ -553,7 +621,7 @@
+                 },
+             };
+ 
+-            self.send_inputs(&mut [input])?;
++            self.send_inputs(&mut [input], !self.held)?;
+         }
+ 
+         if event.dy != 0.0 {
+@@ -571,7 +639,7 @@
+                 },
+             };
+ 
+-            self.send_inputs(&mut [input])?;
++            self.send_inputs(&mut [input], !self.held)?;
+         }
+ 
+         Ok(())
+@@ -592,6 +660,10 @@
+     }
+ 
+     fn inject_unicode(&mut self, unicode: &UnicodeInput) -> Result<()> {
++        if !self.may_press(true) {
++            return Ok(());
++        }
++
+         // Special handling for certain control characters.
+         // Check if this character should be sent as a scancode instead of Unicode
+         if let Some(scancode) = Self::char_to_scancode(unicode.character) {
+@@ -599,7 +671,7 @@
+                 create_keyboard_input(KEYEVENTF_SCANCODE, scancode),
+                 create_keyboard_input(KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP, scancode),
+             ];
+-            return self.send_inputs(&mut inputs);
++            return self.send_inputs(&mut inputs, !self.held);
+         }
+ 
+         // Windows expects UTF-16 for KEYEVENTF_UNICODE, char is UTF-32.
+@@ -622,7 +694,7 @@
+             .collect();
+ 
+         // Send all inputs in a single batch
+-        self.send_inputs(&mut inputs)?;
++        self.send_inputs(&mut inputs, !self.held)?;
+ 
+         Ok(())
+     }
+@@ -728,10 +800,17 @@
+         // KyberNow: the pen near the surface is injected again.
+         if self.pen.as_ref().and_then(|pen| pen.next_deadline()) == Some(Duration::ZERO) {
+             let keys = host_pen::key_states(&self.modifiers);
+-            let repeated = self.pen.as_mut().is_none_or(|pen| pen.repeat(keys));
++            let held = self.held && self.pen.as_ref().is_some_and(HostPen::touches);
++            let repeated = (!held || self.may_press(false))
++                && self.pen.as_mut().is_none_or(|pen| pen.repeat(keys));
++            if held && !repeated {
++                // Without its device, Windows lets the touch go.
++                self.pen = None;
++            }
+             // Refused: another desktop (UAC). Switched to it once a second at
+             // most, not at every repetition (every 50 ms) while it lasts.
+-            if !repeated
++            if !held
++                && !repeated
+                 && self.pen_desktop_switch.is_none_or(|at| at.elapsed() >= Duration::from_secs(1))
+             {
+                 self.pen_desktop_switch = Some(std::time::Instant::now());
+@@ -745,7 +824,9 @@
+         // Process key repeats
+         if let Some(scancode) = self.key_repeat.as_mut().and_then(|kr| kr.process_repeats()) {
+             let key = KeyboardKey::new(scancode, true);
+-            self.send_key_event(&key)?;
++            if self.may_press(true) {
++                self.send_key_event(&key)?;
++            }
+         }
+ 
+         // Inject the pending motion if it is due, see next_deadline()
+@@ -780,6 +861,7 @@
+         host_config: Arc<HostConfig>,
+         key_repeat_enabled: bool,
+         mouse_inject_config: MouseInjectConfig,
++        held: bool,
+     ) -> Result<Self> {
+         let ctrl = event_loop::spawn("HostKeyboardMouseHandler", move |consumer| {
+             Self::thread_run(
+@@ -787,6 +869,7 @@
+                 host_config,
+                 key_repeat_enabled,
+                 mouse_inject_config,
++                held,
+             )
+         });
+ 
+@@ -817,8 +900,9 @@
+         host_config: Arc<HostConfig>,
+         key_repeat_enabled: bool,
+         mouse_inject_config: MouseInjectConfig,
++        held: bool,
+     ) -> Result<()> {
+-        let mut backend = Backend::create(host_config, key_repeat_enabled, mouse_inject_config)?;
++        let mut backend = Backend::create(host_config, key_repeat_enabled, mouse_inject_config, held)?;
+ 
+         loop {
+             let event = if let Some(timeout) = backend.next_deadline() {
+diff --git a/kynput/src/windows/host_pen.rs b/kynput/src/windows/host_pen.rs
+--- a/kynput/src/windows/host_pen.rs
++++ b/kynput/src/windows/host_pen.rs
+@@ -63,6 +63,11 @@
+         })
+     }
+ 
++    /// The tip (or the eraser) was touching last.
++    pub(crate) fn touches(&self) -> bool {
++        self.last.as_ref().is_some_and(|(_, contact)| *contact)
++    }
++
+     /// When the pen must be injected again (see [`REPEAT`]).
+     pub(crate) fn next_deadline(&self) -> Option<Duration> {
+         self.last
+diff --git a/kynput/src/windows/mod.rs b/kynput/src/windows/mod.rs
+--- a/kynput/src/windows/mod.rs
++++ b/kynput/src/windows/mod.rs
+@@ -29,6 +29,8 @@
+ pub mod host_gamepad;
+ pub mod host_keyboard_mouse;
+ mod host_pen;
++/// cbindgen:ignore
++mod open_desktop;
+ pub mod pipeline_config;
+ mod utils;
+ 
+diff --git a/kynput/src/windows/open_desktop.rs b/kynput/src/windows/open_desktop.rs
+new file mode 100644
+--- /dev/null
++++ b/kynput/src/windows/open_desktop.rs
+@@ -0,0 +1,130 @@
++//! KyberNow: whether the person's desktop is open to a client held in its
++//! display: the session is theirs and unlocked, their desktop is the one that
++//! takes the input, and Windows is not asking for an administrator. Read by
++//! kynputservice (held.rs) twenty times a second, and by the injector before
++//! each press. Each state is read: Kyber runs as SYSTEM, a refusal would mean
++//! nothing. No answer: closed.
++
++use std::ffi::c_void;
++use std::ptr::null_mut;
++
++type Handle = *mut c_void;
++
++#[repr(C)]
++#[derive(Clone, Copy, Default)]
++struct Rect {
++    left: i32,
++    top: i32,
++    right: i32,
++    bottom: i32,
++}
++
++#[repr(C)]
++#[derive(Default)]
++struct MonitorInfo {
++    size: u32,
++    monitor: Rect,
++    work: Rect,
++    flags: u32,
++}
++
++#[link(name = "user32")]
++unsafe extern "system" {
++    fn GetForegroundWindow() -> Handle;
++    fn MonitorFromWindow(window: Handle, flags: u32) -> Handle;
++    fn GetMonitorInfoW(monitor: Handle, info: *mut MonitorInfo) -> i32;
++    fn FindWindowExW(parent: Handle, after: Handle, class: *const u16, title: *const u16) -> Handle;
++    fn IsWindowVisible(window: Handle) -> i32;
++    fn OpenInputDesktop(flags: u32, inherit: i32, access: u32) -> Handle;
++    fn GetUserObjectInformationW(object: Handle, index: i32, out: *mut u16, size: u32, needed: *mut u32) -> i32;
++    fn CloseDesktop(desktop: Handle) -> i32;
++}
++
++#[link(name = "wtsapi32")]
++unsafe extern "system" {
++    fn WTSQuerySessionInformationW(server: Handle, session: u32, class: i32, out: *mut *mut i32, size: *mut u32) -> i32;
++    fn WTSFreeMemory(memory: *mut i32);
++}
++
++#[link(name = "kernel32")]
++unsafe extern "system" {
++    fn WTSGetActiveConsoleSessionId() -> u32;
++    fn GetLastError() -> u32;
++    fn SetLastError(error: u32);
++}
++
++pub fn locked() -> bool {
++    !(session_open() && on_the_desktop()) || asks_for_an_administrator()
++}
++
++/// The window in use is on one of `displays` (x, y, width, height).
++pub fn front_on(mut displays: impl Iterator<Item = (i32, i32, i32, i32)>) -> bool {
++    let mut info = MonitorInfo { size: size_of::<MonitorInfo>() as u32, ..Default::default() };
++    let known = unsafe {
++        let window = GetForegroundWindow();
++        let monitor = if window.is_null() { window } else { MonitorFromWindow(window, 0) };
++        !monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0
++    };
++    let m = info.monitor;
++    known && displays.any(|d| d == (m.left, m.top, m.right - m.left, m.bottom - m.top))
++}
++
++/// The lock screen's first page is an app on the ordinary desktop: only the
++/// session knows. In front of the computer, and nowhere else.
++fn session_open() -> bool {
++    const CURRENT_SESSION: u32 = u32::MAX;
++    const SESSION_INFO_EX: i32 = 25;
++    const ACTIVE: i32 = 0;
++    const UNLOCKED: i32 = 1;
++    let (mut info, mut size) = (null_mut::<i32>(), 0u32);
++    unsafe {
++        if WTSQuerySessionInformationW(null_mut(), CURRENT_SESSION, SESSION_INFO_EX, &mut info, &mut size) == 0 || info.is_null() {
++            return false;
++        }
++        // WTSINFOEXW: Level, a gap, then SessionId, SessionState, SessionFlags.
++        let open = size as usize >= 5 * size_of::<i32>()
++            && *info == 1
++            && *info.add(2) as u32 == WTSGetActiveConsoleSessionId()
++            && *info.add(3) == ACTIVE
++            && *info.add(4) == UNLOCKED;
++        WTSFreeMemory(info);
++        open
++    }
++}
++
++/// Passwords and, by default, administrator requests have their own.
++fn on_the_desktop() -> bool {
++    const DESKTOP_READOBJECTS: u32 = 1;
++    const UOI_NAME: i32 = 2;
++    let (mut name, mut size) = ([0u16; 64], 0u32);
++    unsafe {
++        let desktop = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
++        if desktop.is_null() {
++            return false;
++        }
++        let read = GetUserObjectInformationW(desktop, UOI_NAME, name.as_mut_ptr(), size_of_val(&name) as u32, &mut size) != 0;
++        CloseDesktop(desktop);
++        read && name.iter().copied().take_while(|c| *c != 0).eq("Default".encode_utf16())
++    }
++}
++
++/// Set to stay on the ordinary desktop: its window, wherever it is.
++fn asks_for_an_administrator() -> bool {
++    let class: Vec<u16> = "Credential Dialog Xaml Host".encode_utf16().chain([0]).collect();
++    let mut window = null_mut();
++    loop {
++        window = unsafe {
++            SetLastError(0);
++            FindWindowExW(null_mut(), window, class.as_ptr(), std::ptr::null())
++        };
++        if window.is_null() {
++            return !LIST_ENDS.contains(&unsafe { GetLastError() });
++        }
++        if unsafe { IsWindowVisible(window) } != 0 {
++            return true;
++        }
++    }
++}
++
++/// What Windows leaves when no window is left to find; anything else failed.
++const LIST_ENDS: [u32; 1] = [0];
+diff --git a/kynput/src/windows/pipeline_config.rs b/kynput/src/windows/pipeline_config.rs
+--- a/kynput/src/windows/pipeline_config.rs
++++ b/kynput/src/windows/pipeline_config.rs
+@@ -42,6 +42,7 @@
+         let gamepad_force_xbox360 = service_config.gamepad_force_xbox360;
+         let keyboard_key_repeat = service_config.keyboard_key_repeat;
+         let mouse_inject_config = service_config.mouse_inject;
++        let held = service_config.held;
+         let mut builders: Vec<InputHandlerBuilder> = vec![
+             Box::new(|router| Ok(Arc::new(HostCursorHandler::new(router)?))),
+             Box::new(move |router| {
+@@ -55,6 +56,7 @@
+                     host_config,
+                     keyboard_key_repeat,
+                     mouse_inject_config,
++                    held,
+                 )?))
+             }),
+         ];
+diff --git a/kynputservice-types/src/lib.rs b/kynputservice-types/src/lib.rs
+index ec31aae..06b2140 100644
+--- a/kynputservice-types/src/lib.rs
++++ b/kynputservice-types/src/lib.rs
+@@ -34,6 +34,19 @@ pub struct Display {
+ #[derive(Clone, Debug, Serialize, Deserialize)]
+ pub struct HostConfig {
+     pub display_list: Vec<Display>,
++    /// KyberNow: among them, the client's own (a share guest, one more
++    /// display). The others are there for their places only: on Linux, the
++    /// absolute pointer spans the whole desktop. Absent: every display.
++    #[serde(default)]
++    pub own: Option<Vec<u32>>,
++}
++
++impl HostConfig {
++    /// KyberNow: the displays the client may act on.
++    pub fn own_displays(&self) -> Vec<Display> {
++        let own = |d: &&Display| self.own.as_ref().is_none_or(|own| own.contains(&d.id));
++        self.display_list.iter().filter(own).cloned().collect()
++    }
+ }
+ 
+ #[derive(Clone, Debug, Serialize, Deserialize)]
+@@ -54,6 +67,10 @@ pub struct InputRights {
+     /// LockWorkStation): the host's alone. Absent: refused.
+     #[serde(default)]
+     pub system_keys: bool,
++    /// KyberNow: the client is one more display of the computer: what it
++    /// sends stays there (kynputservice, held.rs). Absent: not held.
++    #[serde(default)]
++    pub held: bool,
+ }
+ 
+ impl InputRights {
+@@ -63,6 +80,7 @@ impl InputRights {
+         gamepads: true,
+         clipboard: true,
+         system_keys: true,
++        held: false,
+     };
+ 
+     /// KyberNow: a spectator's rights.
+@@ -71,6 +89,7 @@ impl InputRights {
+         gamepads: false,
+         clipboard: false,
+         system_keys: false,
++        held: false,
+     };
+ }
+ 
 diff --git a/kynputservice/src/held.rs b/kynputservice/src/held.rs
 new file mode 100644
-index 0000000..1acc819
 --- /dev/null
 +++ b/kynputservice/src/held.rs
-@@ -0,0 +1,474 @@
+@@ -0,0 +1,384 @@
 +// KyberNow: a client held in its display ("extra display"). Its device is one
 +// more display of the computer, next to the person's own: what it sends must
 +// stay there. The pointer, the pen and the wheel only act where it last
@@ -121,8 +662,10 @@ index 0000000..1acc819
 +        let run = move || {
 +            while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(EVERY) {
 +                let displays = state.held_displays();
++                // In this order: a lock that arrives in between is seen.
++                let ours = system::front_on(&displays);
 +                let locked = system::locked();
-+                let front = Front { ours: !locked && system::front_on(&displays), locked };
++                let front = Front { ours: ours && !locked, locked };
 +                for pkt in state.see(front) {
 +                    sink.consume(pkt);
 +                }
@@ -258,112 +801,20 @@ index 0000000..1acc819
 +    }
 +}
 +
++/// The injector reads the same file before each press.
++#[cfg(windows)]
++#[path = "../../kynput/src/windows/open_desktop.rs"]
++mod open_desktop;
++
 +#[cfg(windows)]
 +mod system {
-+    use std::ffi::c_void;
-+
 +    use kynputservice_types::Display;
 +
-+    #[repr(C)]
-+    #[derive(Clone, Copy, Default)]
-+    struct Rect {
-+        left: i32,
-+        top: i32,
-+        right: i32,
-+        bottom: i32,
-+    }
-+
-+    #[repr(C)]
-+    #[derive(Default)]
-+    struct MonitorInfo {
-+        size: u32,
-+        monitor: Rect,
-+        work: Rect,
-+        flags: u32,
-+    }
-+
-+    #[link(name = "user32")]
-+    unsafe extern "system" {
-+        fn GetForegroundWindow() -> *mut c_void;
-+        fn MonitorFromWindow(window: *mut c_void, flags: u32) -> *mut c_void;
-+        fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
-+        fn FindWindowExW(parent: *mut c_void, after: *mut c_void, class: *const u16, title: *const u16) -> *mut c_void;
-+        fn IsWindowVisible(window: *mut c_void) -> i32;
-+        fn OpenInputDesktop(flags: u32, inherit: i32, access: u32) -> *mut c_void;
-+        fn GetUserObjectInformationW(object: *mut c_void, index: i32, out: *mut u16, size: u32, needed: *mut u32) -> i32;
-+        fn CloseDesktop(desktop: *mut c_void) -> i32;
-+    }
-+
-+    #[link(name = "wtsapi32")]
-+    unsafe extern "system" {
-+        fn WTSQuerySessionInformationW(server: *mut c_void, session: u32, class: i32, out: *mut *mut i32, size: *mut u32) -> i32;
-+        fn WTSFreeMemory(memory: *mut i32);
-+    }
++    use super::open_desktop;
++    pub use open_desktop::locked;
 +
 +    pub fn front_on(displays: &[Display]) -> bool {
-+        let mut info = MonitorInfo { size: size_of::<MonitorInfo>() as u32, ..Default::default() };
-+        let known = unsafe {
-+            let window = GetForegroundWindow();
-+            let monitor = if window.is_null() { window } else { MonitorFromWindow(window, 0) };
-+            !monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0
-+        };
-+        let m = info.monitor;
-+        known && displays.iter().any(|d| (d.x, d.y, d.width, d.height) == (m.left, m.top, m.right - m.left, m.bottom - m.top))
-+    }
-+
-+    /// Each state is read: Kyber runs as SYSTEM, a refusal would mean
-+    /// nothing.
-+    pub fn locked() -> bool {
-+        !(session_open() && on_the_desktop()) || asks_for_an_administrator()
-+    }
-+
-+    /// The lock screen's first page is an app on the ordinary desktop: only
-+    /// the session knows.
-+    fn session_open() -> bool {
-+        const CURRENT_SESSION: u32 = u32::MAX;
-+        const SESSION_INFO_EX: i32 = 25;
-+        const UNLOCKED: i32 = 1;
-+        let (mut info, mut size) = (std::ptr::null_mut::<i32>(), 0u32);
-+        unsafe {
-+            if WTSQuerySessionInformationW(std::ptr::null_mut(), CURRENT_SESSION, SESSION_INFO_EX, &mut info, &mut size) == 0 || info.is_null() {
-+                return false;
-+            }
-+            // WTSINFOEXW: Level, a gap, then SessionId, SessionState, SessionFlags.
-+            let open = size as usize >= 5 * size_of::<i32>() && *info == 1 && *info.add(4) == UNLOCKED;
-+            WTSFreeMemory(info);
-+            open
-+        }
-+    }
-+
-+    /// Passwords and, by default, administrator requests have their own.
-+    fn on_the_desktop() -> bool {
-+        const DESKTOP_READOBJECTS: u32 = 1;
-+        const UOI_NAME: i32 = 2;
-+        let (mut name, mut size) = ([0u16; 64], 0u32);
-+        unsafe {
-+            let desktop = OpenInputDesktop(0, 0, DESKTOP_READOBJECTS);
-+            if desktop.is_null() {
-+                return false;
-+            }
-+            let read = GetUserObjectInformationW(desktop, UOI_NAME, name.as_mut_ptr(), size_of_val(&name) as u32, &mut size) != 0;
-+            CloseDesktop(desktop);
-+            read && name.iter().copied().take_while(|c| *c != 0).eq("Default".encode_utf16())
-+        }
-+    }
-+
-+    /// Set to stay on the ordinary desktop: its window, wherever it is.
-+    fn asks_for_an_administrator() -> bool {
-+        let class: Vec<u16> = "Credential Dialog Xaml Host".encode_utf16().chain([0]).collect();
-+        let mut window = std::ptr::null_mut();
-+        loop {
-+            window = unsafe { FindWindowExW(std::ptr::null_mut(), window, class.as_ptr(), std::ptr::null()) };
-+            if window.is_null() {
-+                return false;
-+            }
-+            if unsafe { IsWindowVisible(window) } != 0 {
-+                return true;
-+            }
-+        }
++        open_desktop::front_on(displays.iter().map(|d| (d.x, d.y, d.width, d.height)))
 +    }
 +}
 +
@@ -479,7 +930,6 @@ index 0000000..1acc819
 +    }
 +}
 diff --git a/kynputservice/src/lib.rs b/kynputservice/src/lib.rs
-index d5542ff..a435c1f 100644
 --- a/kynputservice/src/lib.rs
 +++ b/kynputservice/src/lib.rs
 @@ -20,6 +20,7 @@
@@ -490,33 +940,43 @@ index d5542ff..a435c1f 100644
  mod pipeline_state;
  mod utils;
  
-@@ -55,11 +56,8 @@ struct Service {
+@@ -55,13 +56,10 @@
      host_network: NetworkStream,
      /// KyberNow: the hook's state, to change the client's rights.
      state: ServerPipelineState,
--}
--
--/// KyberNow: the displays of a host configuration.
--fn display_ids(host_config: &HostConfig) -> std::collections::HashSet<u32> {
--    host_config.display_list.iter().map(|d| d.id).collect()
 +    /// KyberNow: reads the window in use, for a client held in its display.
 +    watch: Option<held::Watch>,
  }
  
+-/// KyberNow: the displays of a host configuration.
+-fn display_ids(host_config: &HostConfig) -> std::collections::HashSet<u32> {
+-    host_config.display_list.iter().map(|d| d.id).collect()
+-}
+-
  impl Service {
-@@ -99,7 +97,10 @@ impl Service {
+     fn new(
+         host_config: HostConfig,
+@@ -85,6 +83,7 @@
+                 clipboard_allow_paste: clipboard && config.clipboard_allow_paste(),
+                 keyboard_key_repeat: config.keyboard_key_repeat(),
+                 mouse_inject: config.mouse_inject(),
++                held: rights.held,
+             },
+         );
+ 
+@@ -99,14 +98,18 @@
          // KyberNow: a share guest's pointer positions only on the displays
          // it is given (kycontroller gives it its own).
          if service_config.rights.is_some() {
 -            state.set_displays(Some(display_ids(&host_config)));
 +            state.set_displays(Some(&host_config.own_displays()));
-+        }
+         }
 +        if rights.held {
 +            state.hold(host_config.own_displays());
-         }
++        }
          pipeline.set_hook(Box::new(state.clone()))?;
  
-@@ -107,6 +108,7 @@ impl Service {
+         Ok(Self {
              host_network,
              pipeline,
              state,
@@ -524,7 +984,7 @@ index d5542ff..a435c1f 100644
          })
      }
  
-@@ -120,9 +122,12 @@ impl Service {
+@@ -120,9 +123,12 @@
          }
      }
  
@@ -538,7 +998,7 @@ index d5542ff..a435c1f 100644
  
          // Run
          self.host_network.run()?;
-@@ -130,7 +135,9 @@ impl Service {
+@@ -130,7 +136,9 @@
          Ok(())
      }
  
@@ -549,7 +1009,7 @@ index d5542ff..a435c1f 100644
          self.pipeline.flush_keys()?;
          self.pipeline.stop()?;
  
-@@ -153,7 +160,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+@@ -153,7 +161,7 @@
  
                  let msg_sink = Box::new(NetworkSink::new());
                  let host_network = kynput_rs::tcp::new_server(msg_sink);
@@ -558,7 +1018,7 @@ index d5542ff..a435c1f 100644
  
                  let clipboard = tcp_service.pipeline.produces_type(InputType::Clipboard);
                  response.send(Ok(Response::Connected { clipboard }))?;
-@@ -170,7 +177,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+@@ -170,7 +178,7 @@
  
                  let msg_sink = Box::new(NetworkSink::new());
                  let host_network = kynput_rs::kymux::new_stream(InputTarget::Host, msg_sink, &uri);
@@ -567,7 +1027,7 @@ index d5542ff..a435c1f 100644
                      Service::new(host_config, service_config, host_network, &config)?;
  
                  let clipboard = kymux_service.pipeline.produces_type(InputType::Clipboard);
-@@ -188,7 +195,8 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+@@ -188,7 +196,8 @@
                  };
  
                  info!("Update host configuration");
@@ -944,54 +1404,3 @@ index 3d42a89..a2e8e8c 100644
 +        assert!(!passes(&state, &at(2)) && !passes(&state, &button(true)) && !passes(&state, &key(true)));
 +    }
  }
-diff --git a/kynputservice-types/src/lib.rs b/kynputservice-types/src/lib.rs
-index ec31aae..06b2140 100644
---- a/kynputservice-types/src/lib.rs
-+++ b/kynputservice-types/src/lib.rs
-@@ -34,6 +34,19 @@ pub struct Display {
- #[derive(Clone, Debug, Serialize, Deserialize)]
- pub struct HostConfig {
-     pub display_list: Vec<Display>,
-+    /// KyberNow: among them, the client's own (a share guest, one more
-+    /// display). The others are there for their places only: on Linux, the
-+    /// absolute pointer spans the whole desktop. Absent: every display.
-+    #[serde(default)]
-+    pub own: Option<Vec<u32>>,
-+}
-+
-+impl HostConfig {
-+    /// KyberNow: the displays the client may act on.
-+    pub fn own_displays(&self) -> Vec<Display> {
-+        let own = |d: &&Display| self.own.as_ref().is_none_or(|own| own.contains(&d.id));
-+        self.display_list.iter().filter(own).cloned().collect()
-+    }
- }
- 
- #[derive(Clone, Debug, Serialize, Deserialize)]
-@@ -54,6 +67,10 @@ pub struct InputRights {
-     /// LockWorkStation): the host's alone. Absent: refused.
-     #[serde(default)]
-     pub system_keys: bool,
-+    /// KyberNow: the client is one more display of the computer: what it
-+    /// sends stays there (kynputservice, held.rs). Absent: not held.
-+    #[serde(default)]
-+    pub held: bool,
- }
- 
- impl InputRights {
-@@ -63,6 +80,7 @@ impl InputRights {
-         gamepads: true,
-         clipboard: true,
-         system_keys: true,
-+        held: false,
-     };
- 
-     /// KyberNow: a spectator's rights.
-@@ -71,6 +89,7 @@ impl InputRights {
-         gamepads: false,
-         clipboard: false,
-         system_keys: false,
-+        held: false,
-     };
- }
- 
