@@ -66,7 +66,7 @@ diff --git a/kywebplayer/src/video/gap.rs b/kywebplayer/src/video/gap.rs
 new file mode 100644
 --- /dev/null
 +++ b/kywebplayer/src/video/gap.rs
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,256 @@
 +// KyberNow (server/kyber-patches/0112): the frames lost on the way.
 +//
 +// Each HEVC or H.264 frame of a KyberNow Station carries its number, in an
@@ -283,6 +283,28 @@ new file mode 100644
 +        assert!(g.damaged(m(7, None), false, 70));
 +        assert!(g.damaged(m(8, Some(70)), false, 80), "it names a frame from after the loss");
 +        assert!(!g.damaged(m(9, Some(50)), false, 90));
++    }
++
++    #[test]
++    fn a_second_hole_does_not_move_the_reference() {
++        let mut g = Gap::default();
++        g.damaged(m(1, None), true, 10);
++        g.damaged(m(2, None), false, 20);
++        assert!(g.damaged(m(4, None), false, 40));
++        assert!(g.damaged(m(6, None), false, 60));
++        // Meant for another device of a shared encoder: 40 was already damaged.
++        assert!(g.damaged(m(7, Some(40)), false, 70));
++        assert!(!g.damaged(m(8, Some(20)), false, 80));
++    }
++
++    #[test]
++    fn a_number_that_goes_back_is_a_hole_except_on_a_keyframe() {
++        let mut g = Gap::default();
++        g.damaged(m(50, None), true, 10);
++        assert!(g.damaged(m(50, None), false, 20));
++        assert!(!g.damaged(m(3, None), true, 30), "a keyframe starts from its own number");
++        assert!(!g.damaged(m(4, None), false, 40));
++        assert!(g.damaged(m(2, None), false, 50));
 +    }
 +
 +    #[test]
