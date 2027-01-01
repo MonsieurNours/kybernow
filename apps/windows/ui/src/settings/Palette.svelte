@@ -23,7 +23,7 @@
     | { do: 'setting'; app: boolean; at: string }
     | { do: 'action'; id: string }
 
-  let { open, computers, selected, consoles, listOf, consoleState, from, onclose, onpick }: {
+  let { open, computers, selected, consoles, listOf, consoleState, display = false, from, onclose, onpick }: {
     open: boolean
     computers: Computer[]
     selected: Computer | null
@@ -31,6 +31,8 @@
     /** Où est rangé un ordinateur : « Chez vous », une équipe. */
     listOf: (c: Computer) => string
     consoleState: (c: PsConsole) => string
+    /** Un ordinateur sait se servir de ce PC comme écran. */
+    display?: boolean
     from: () => Element | null | undefined
     onclose: () => void
     onpick: (c: Choice) => void
@@ -61,7 +63,7 @@
       for (const x of titles.of(c.id).titles) items.push({ group: 'titres', id: `ti:${c.id}:${x.id}`, name: x.name, detail: x.game ? `${c.name} · ${x.source_text}` : c.name, verb: c.online === false ? wake : S('lancer'), more: x.source_text, computer: c, title: x, choice: { do: 'title', id: c.id, title: x, art: null } })
     if (selected) items.push(...settings([...MINE, ...THEIRS], false, selected.name))
     items.push(...settings(APP, true, S('app')))
-    const actions: [string, string, IconName][] = [['installer', tx('link', 'home.add'), 'plus'], ['rejoindre', tx('link', 'home.join'), 'code'], ...(available.extraDisplay ? [['ecran', tx('link', 'titles.useAsDisplay.menu'), 'ecranplus'] as [string, string, IconName]] : []), ['reglagesapp', tx('link', 'home.settings'), 'reglages'], ['compte', tx('link', 'home.accountMenu.switch'), 'accounts']]
+    const actions: [string, string, IconName][] = [['installer', tx('link', 'home.add'), 'plus'], ['rejoindre', tx('link', 'home.join'), 'code'], ...(available.extraDisplay && display ? [['ecran', tx('link', 'titles.useAsDisplay.menu'), 'ecranplus'] as [string, string, IconName]] : []), ['reglagesapp', tx('link', 'home.settings'), 'reglages'], ['compte', tx('link', 'home.accountMenu.switch'), 'accounts']]
     for (const [id, name, icon] of actions) items.push({ group: 'actions', id: `ac:${id}`, name, detail: '', verb: S('aller'), more: S(`mots.${id}`), icon, choice: { do: 'action', id } })
     return items
   })

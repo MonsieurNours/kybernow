@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use kybernow_core::i18n::{Lang, tr};
+use kybernow_core::i18n::Lang;
 use kybernow_core::near::{Agreement, Asked, Consents, News, Place, Stage, What, Who};
 use serde::Serialize;
 
@@ -180,9 +180,9 @@ pub struct Line {
 impl Line {
     fn new(c: &Station, from: Option<&Who>, use_: &str, never: bool, agreement: Option<&str>, lang: Lang) -> Self {
         let detail = match (never, from) {
-            (true, _) => tr(lang, "near.accepted_never", &[("computer", &c.name)]),
-            (false, None) => tr(lang, "near.accepted_here", &[]),
-            (false, Some(_)) => tr(lang, "near.accepted_from", &[("computer", &c.name)]),
+            (true, _) => kybernow_core::i18n::tr(lang, "near.accepted_never", &[("computer", &c.name)]),
+            (false, None) => kybernow_core::i18n::tr(lang, "near.accepted_here", &[]),
+            (false, Some(_)) => kybernow_core::i18n::tr(lang, "near.accepted_from", &[("computer", &c.name)]),
         };
         Self {
             key: format!("{}|{}|{use_}", c.print, from.map(|f| f.id.as_str()).unwrap_or_default()),
@@ -230,7 +230,7 @@ impl AskView {
             origin,
             until: r.until,
             adds: r.ask.adds,
-            never: tr(lang, "near.never", &[]),
+            never: kybernow_core::i18n::tr(lang, "near.never", &[]),
         }
     }
 }

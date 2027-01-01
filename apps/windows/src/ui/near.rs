@@ -232,6 +232,7 @@ fn ask(app: &AppHandle, a: AskView) {
     let state = app.state::<UiState>();
     let front = state.with_session(&a.computer, |r| r.host.window_app().is_some_and(|w| w.is_front()));
     if front.is_some() {
+        sounds::knock(app);
         desk::tell(app, &a.computer, "near", serde_json::to_string(&a).unwrap_or_default());
     }
     let app2 = app.clone();
@@ -329,9 +330,25 @@ fn console_named(state: &UiState, id: &str) -> Option<(Station, Arc<Console>)> {
     state.near.known.locked().iter().find(|k| k.0.id == id).map(|k| (k.0.clone(), k.2.clone()))
 }
 
+/// « Appareils acceptés » et ses mots.
+#[derive(Serialize)]
+pub struct Accepted {
+    title: String,
+    help: String,
+    drop: String,
+    lines: Vec<Line>,
+}
+
+impl Accepted {
+    fn new(lines: Vec<Line>) -> Self {
+        let core = |k: &str| kybernow_core::i18n::tr(i18n::lang(), k, &[]);
+        Self { title: core("near.accepted"), help: core("near.accepted_help"), drop: core("near.accepted_drop"), lines }
+    }
+}
+
 /// « Appareils acceptés » ; relit d'abord ce que gardent les Stations qui répondent.
 #[tauri::command(async)]
-pub fn near_accepted(app: AppHandle) -> Vec<Line> {
+pub fn near_accepted(app: AppHandle) -> Accepted {
     let state = app.state::<UiState>();
     let known = state.near.known.locked().clone();
     std::thread::scope(|s| {
@@ -343,7 +360,7 @@ pub fn near_accepted(app: AppHandle) -> Vec<Line> {
             });
         }
     });
-    lines(&state)
+    Accepted::new(lines(&state))
 }
 
 fn lines(state: &UiState) -> Vec<Line> {
@@ -354,9 +371,9 @@ fn lines(state: &UiState) -> Vec<Line> {
 
 /// Retiré des deux côtés : l'app l'oublie, la Station arrête ce qu'il permettait.
 #[tauri::command(async)]
-pub fn near_drop(app: AppHandle, key: String) -> Result<Vec<Line>, String> {
+pub fn near_drop(app: AppHandle, key: String) -> Result<Accepted, String> {
     let state = app.state::<UiState>();
-    let Some(line) = lines(&state).into_iter().find(|l| l.key == key) else { return Ok(lines(&state)) };
+    let Some(line) = lines(&state).into_iter().find(|l| l.key == key) else { return Ok(Accepted::new(lines(&state))) };
     if let Some(id) = &line.agreement {
         let (_, console) = console_named(&state, &line.computer).ok_or_else(|| t("errors.unknown_computer", &[]))?;
         console.near_revoke(id).map_err(|e| e.text(i18n::lang()))?;

@@ -29,6 +29,7 @@
   import { Button, theme, Notice, type NoticeText } from '$cristal'
   import { load, tx } from '$cristal/texts'
   import { Block } from '$cristal/block'
+  import { EDGE_MOVE, edgePlace } from '../../../../brand/v3/produits/web/plongee.js'
   import Caption from './cristal/Caption.svelte'
   import Connecting from './cristal/Connecting.svelte'
   import { Dive } from './cristal/dive.svelte'
@@ -46,7 +47,7 @@
   import { applyLang } from './lib/lang'
   import { look } from './journey/look.svelte'
   import type { Start } from './journey/Add.svelte'
-  import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
+  import type { AccountSignIn, AccountView, Action, AppInfo, Battery, BorrowOutcome, Candidate, Chosen, Computer, ConnectInfo, Settings as ComputerSettings, Found, Friend, LendEnd, LendInvite, LendSheetKind, LoanReady, NearAnswer, NearAsk, NearView, Phase, ScreensEvent, ShareJoined, Snapshot, StationRestarting, Summary, ThisPc, Update, WatchWords } from './lib/api'
   import { sounds, type Sound } from './lib/sounds'
   import type { PsFound, PsState, StationNotice as StationNoticeData } from './lib/api'
   import type { WelcomeView } from './lib/api'
@@ -86,7 +87,17 @@
     borrowing?: boolean
     /** Partie sur une console PlayStation : son nom ; `wakes` : « Réveil de la console » en première étape. */
     console?: { name: string; wakes: boolean }
+    /** Ce PC devient un écran de cet ordinateur. */
+    display?: { name: string; image: string | null }
   } | null>(null)
+  /** Écran en plus : la demande à montrer, et les ordinateurs à qui proposer ce PC. */
+  let near = $state<NearView>({ ask: null, computers: [] })
+  let nearAsk = $state<NearAsk | null>(null)
+  let offering = $state(false)
+  /** Le bord par où l'image entre ; le bloc s'y tient jusqu'à ce qu'il soit refermé. */
+  let edge = $state<'left' | 'right' | null>(null)
+  /** L'image de cet écran, à la place de celle de l'ordinateur. */
+  let edgeImage = $state<string | null>(null)
   /** Les consoles PlayStation : comptes, consoles gardées, consoles qui répondent. */
   let ps = $state<PsState>({ accounts: [], consoles: [], found: [], searched: false })
   /** Les réglages d'une console (à la place de l'accueil, comme ceux d'un ordinateur). */
@@ -173,7 +184,7 @@
   let steps = $state.raw<typeof import('./journey') | null>(null)
   let stepsAsked = false
   $effect(() => {
-    if (!(adding || joining || inviting || lendSheet || asking || pairing || shelf || accountPage || welcomeOpen || awayPrompt || stationNotice || appUpdate || consoleSettingsId) || stepsAsked) return
+    if (!(adding || joining || inviting || lendSheet || asking || pairing || shelf || accountPage || welcomeOpen || awayPrompt || stationNotice || appUpdate || consoleSettingsId || near.computers.length || near.ask) || stepsAsked) return
     stepsAsked = true
     void Promise.all([import('./journey'), load(['settings'], i18n.lang === 'en' ? 'en' : 'fr')]).then(([m]) => (steps = m), (e) => ((stepsAsked = false), console.error(e)))
   })
@@ -206,7 +217,18 @@
     passed = passage
     if (!computers.find((c) => c.id === passage?.id)?.settings.microphone) heard('pass')
   }
-  const askedNow = $derived(asking && askKey(asking))
+  const askedNow = $derived(asking ? askKey(asking) : (nearAsk?.id ?? null))
+  /** Une demande d'écran : à l'accueil seulement ; pendant une session, elle se pose sur son image. */
+  $effect(() => {
+    const a = near.ask
+    const free = !passage && sessions.length === 0
+    untrack(() => {
+      if (a && free && !nearAsk) {
+        offering = false
+        nearAsk = a
+      }
+    })
+  })
   $effect(() => {
     if (askedNow) untrack(() => heard('knock'))
   })
@@ -333,6 +355,7 @@
     } else if (c.id === 'installer') {
       adding = { kind: 'list' }
     } else if (c.id === 'rejoindre') void join()
+    else if (c.id === 'ecran') offering = true
     else if (c.id === 'reglagesapp') {
       appRubric = null
       appSheet = true
@@ -422,10 +445,10 @@
    * La fin de la session du passage. L'app a déjà mis l'accueil derrière la fenêtre de la session et donné la nouvelle
    * dernière image ; `session_dismiss` ferme cette fenêtre une fois l'image peinte ici.
    */
-  async function finish(id: string, shown: boolean, next: { failed?: Failed; text?: string; again?: boolean; quiet?: boolean }) {
+  async function finish(id: string, shown: boolean, next: { failed?: Failed; text?: string; again?: boolean; quiet?: boolean; image?: string | null }) {
     const mine = passage
     sounds.ready()
-    const image = computers.find((c) => c.id === id)?.preview ?? null
+    const image = next.image ?? computers.find((c) => c.id === id)?.preview ?? null
     const land = await dive.leave(next.quiet || next.failed ? 'home' : shown ? 'end' : 'home', image, shown)
     await invoke('session_dismiss', { id }).catch(() => {})
     // Une connexion est repartie pendant que l'image rentrait dans le bloc : la page est à elle.
@@ -472,6 +495,8 @@
     return [{ value: 'home', label: t('home.at_home') }, ...[...teams].map(([value, label]) => ({ value, label }))]
   })
   const list = $derived(selected?.account?.owner.kind === 'organization' ? selected.account.owner.id : 'home')
+  /** Un ordinateur de la liste montrée. */
+  const mineNow = (c: Computer) => (c.account?.owner.kind === 'organization' ? c.account.owner.id : 'home') === list
   function pickList(v: string) {
     const first = computers.find((c) => (c.account?.owner.kind === 'organization' ? c.account.owner.id : 'home') === v)
     if (first) select(first.id)
@@ -482,7 +507,7 @@
   /** Un parcours donne son bloc ; sans lui, celui de l'accueil. */
   const stele = $derived(!!selectedConsole && !look.now)
   /** L'image derrière la page. L'ordinateur d'un ami ou d'un partage n'en laisse pas : jamais celle d'un autre à sa place. */
-  const behind = $derived(import.meta.env.DEV && look.fake ? look.fake : look.now ? look.now.picture : failed && !computers.some((c) => c.id === failed!.id) ? null : (selected?.preview ?? null))
+  const behind = $derived(import.meta.env.DEV && look.fake ? look.fake : edgeImage ? edgeImage : look.now ? look.now.picture : failed && !computers.some((c) => c.id === failed!.id) ? null : (selected?.preview ?? null))
   const pictured = $derived(!!behind)
   /** Les Stations du réseau, sans celles déjà là. */
   const strangers = $derived(discovered.filter((x) => !computers.some((c) => sameComputer(c, x))))
@@ -513,6 +538,8 @@
     if (planned && (away || onPage || lendSheet || inviting)) planned = null
   })
   let land = () => {}
+  /** Le temps que met le bloc à se refermer (docs/plongee.md). */
+  const CLOSES = 640
   function openTitle(id: string, title: Title, art: Element | null) {
     const c = computers.find((x) => x.id === id)
     if (!c || (c.lend && c.online !== false) || !titles.of(id).can_launch) return
@@ -549,6 +576,8 @@
         ? guestComputer(passage.guest)
         : passage?.borrow
           ? guestComputer(passage.borrow)
+          : passage?.display
+            ? { name: passage.display.name, preview: null, fingerprint: null }
           : passage?.console
             ? // La signature d'une console vient de son nom (comme sur Mac).
               { name: passage.console.name, preview: null, fingerprint: passage.console.name }
@@ -583,6 +612,23 @@
       listen<string[]>('sessions', (s) => (sessions = s)),
       listen<PsState>('ps-state', (s) => (ps = s)),
       listen<string>('lang', (l) => applyLang(l)),
+      listen<NearView>('near', (v) => (near = v)),
+      // L'écran se prépare : le bloc va au bord qui touche l'ordinateur, les étapes commencent.
+      listen<{ id: string; computer: string; name: string; place: 'left' | 'right' }>('near-open', (o) => {
+        closePages()
+        settingsId = consoleSettingsId = null
+        offering = false
+        select(o.computer)
+        edgeImage = null
+        edge = o.place === 'left' ? 'right' : 'left'
+        passage = { id: o.id, phase: 'preparing', opening: false, closing: false, restarting: false, many: false, display: { name: o.name, image: null } }
+      }),
+      listen<{ id: string; text: string | null }>('near-failed', ({ text }) => {
+        if (passage?.display && !passage.opening) passage = null
+        if (!passage) edge = null
+        if (text) brief = { text, icon: 'non' }
+      }),
+      listen<string>('near-picture', (url) => void (passage?.display && (passage.display.image = url))),
       listen<number>('update-progress', (p) => (progress = p)),
       listen<AccountView[]>('accounts', (a) => {
         accounts = a
@@ -641,14 +687,19 @@
       listen<null>('hush', () => sounds.cut()),
       // La première image est prête, sa fenêtre encore voilée : on entre dans la dernière image.
       listen<string>('session-picture', (id) => {
-        if (passage && passage.id === id) dive.picture()
+        if (!passage || passage.id !== id) return
+        const url = passage.display?.image
+        if (!url) return dive.picture()
+        // L'image de cet écran d'abord : le bloc s'ouvre sur elle, jamais sur une ancienne.
+        edgeImage = url
+        void Promise.race([dive.view?.picture(url), new Promise((ok) => setTimeout(ok, 250))]).then(() => passage?.id === id && dive.picture())
       }),
       listen<string>('session-shown', (id) => {
         if (!passage || passage.id !== id) return
         passage.opening = true
         dive.entered()
       }),
-      listen<{ id: string; summary: Summary; lend?: LendEnd | null; lent?: boolean; resume?: boolean }>('session-ended', ({ id, summary, lend, lent, resume }) => {
+      listen<{ id: string; summary: Summary; lend?: LendEnd | null; lent?: boolean; resume?: boolean; near?: { text: string; image: string | null; failed: boolean } | null }>('session-ended', ({ id, summary, lend, lent, resume, near: display }) => {
         // Une session d'emprunt : sa carte de fin (texte du prêt, ou « Revenir » pendant 15 min) ;
         // l'ordinateur rendu aussi. Rendu faute d'activité : la page de fin le dit.
         if (lend && !summary.idle) lendSheet = { kind: 'end', end: lend }
@@ -656,6 +707,15 @@
         // sa propre fenêtre de connexion, ou par une notification.
         if (!passage || passage.id !== id) return void (resume && connect(id))
         const shown = passage.opening
+        // Ce PC n'est plus un écran : le bloc se referme au même bord, puis rejoint l'accueil.
+        if (passage.display) {
+          edgeImage = display?.image ?? edgeImage
+          void finish(id, shown, { quiet: true, image: edgeImage }).then(() => {
+            if (display) brief = { text: display.text, icon: display.failed ? 'non' : undefined }
+            setTimeout(() => passage || ((edge = null), (edgeImage = null)), matchMedia('(prefers-reduced-motion: reduce)').matches || !shown ? 0 : CLOSES)
+          })
+          return
+        }
         const name = passageFor?.name ?? ''
         const phase = passage.phase
         const guest = !!(passage.guest || passage.borrow)
@@ -685,6 +745,7 @@
         }, logged('snapshot')),
         invoke<Friend[]>('lend_friends').then((f) => (friends = f), logged('lend_friends')),
         invoke<PsState>('ps_state').then((s) => (ps = s), logged('ps_state')),
+        invoke<NearView>('near_state').then((v) => (near = v ?? near), logged('near_state')),
         invoke<AccountView[]>('account_list').then((a) => (accounts = a), logged('account_list')),
         invoke<WelcomeView>('welcome_state').then((w) => {
           welcome = w
@@ -789,6 +850,23 @@
       if (!accounts.some((x) => x.key === a.key)) return
       accountMenu = { confirm: a.key }
     }
+  }
+
+  /** « Ajouter cet écran ». Un autre appareil est en session sur l'ordinateur : c'est lui qui accepte. */
+  async function offer(id: string, place: 'left' | 'right') {
+    try {
+      const waits = await invoke<string | null>('near_offer', { id, place })
+      if (!waits) return
+      await load(['session'], i18n.lang === 'en' ? 'en' : 'fr')
+      brief = { text: tx('session', 'addDisplay.requestSentTo', { n: waits }), icon: 'ecranplus' }
+    } catch (e) {
+      brief = { text: String(e), icon: 'non' }
+    }
+  }
+  async function answerNear(a: NearAsk, answer: NearAnswer) {
+    if (answer === 'no' || answer === 'never') brief = { text: tx('link', 'titles.request.refus'), icon: 'non' }
+    else if (answer === 'always') brief = { text: tx('link', 'titles.request.acquis', { n: a.name }) }
+    await invoke('near_answer', { ask: a.id, answer }).catch((e) => (brief = { text: String(e), icon: 'non' }))
   }
 
   /** « Rejoindre avec un code », avec le code d'un lien (`kybernow://join?…`) s'il y en a un. */
@@ -1342,8 +1420,9 @@
 <div class="kn" data-theme={theme.now} data-tint={stele ? 'rubis' : tintOf(selected?.id)} class:away={away} inert={away} bind:this={page}>
   {#if page}
     <Block
-      place={blockAt(layout, kind)}
-      at={kind}
+      place={edge ? edgePlace(edge, width, height) : blockAt(layout, kind)}
+      at={edge ?? kind}
+      glide={edge ? EDGE_MOVE : undefined}
       shape={stele ? 'stele' : 'block'}
       tint={stele ? 'rubis' : tintOf(selected?.id)}
       dark={theme.now === 'dark'}
@@ -1380,6 +1459,7 @@
         {stele}
         first={passage?.borrow ? t('lend.preparing') : passage?.many ? tx('link', 'connection.displays') : undefined}
         cancellable={!passage?.borrowing}
+        side={edge}
         oncancel={cancel}
         onstep={(n, of) => dive.step(n, of)}
         onwake={(f) => (dive.wake = f)}
@@ -1505,6 +1585,7 @@
         onprofile={setProfile}
         onadd={(found) => (adding = found ? { kind: 'found', found } : { kind: 'list' })}
         onjoin={() => join()}
+        ondisplay={near.computers.length ? () => (offering = true) : undefined}
         onborrow={(f) => borrow({ friend: f.id }, f.owner, f.state === 'busy')}
         onremovefriend={removeFriend}
         ontakeback={takeBack}
@@ -1522,6 +1603,7 @@
         consoles={ps.consoles}
         listOf={(c) => (c.account?.owner.kind === 'organization' ? c.account.owner.name : t('home.at_home'))}
         consoleState={psStatusText}
+        display={near.computers.length > 0}
         from={() => page?.querySelector('.search button')}
         onclose={() => (palette = false)}
         onpick={found}
@@ -1569,6 +1651,26 @@
     {#if asking}
       {@const c = asking}
       {#key askKey(c)}<steps.LendAsk computer={c.id} name={c.name} ask={c.lend_ask!} onclose={() => (answered = [...answered, askKey(c)])} />{/key}
+    {/if}
+    {#if nearAsk}
+      {@const a = nearAsk}
+      {#key a.id}
+        <steps.NearAsk
+          ask={a}
+          gone={near.ask?.id !== a.id}
+          onanswer={(x) => void answerNear(a, x)}
+          onclose={() => (nearAsk = near.ask && near.ask.id !== a.id && !passage ? near.ask : null)}
+        />
+      {/key}
+    {/if}
+    {#if offering}
+      <steps.UseAsDisplay
+        computers={computers.filter((c) => near.computers.includes(c.id) || (c.online === false && mineNow(c))).map((c) => ({ id: c.id, name: c.name, tint: tintOf(c.id), online: near.computers.includes(c.id) }))}
+        chosen={selected?.id ?? null}
+        from={() => page?.querySelector('.plus button')}
+        onpick={(id, place) => void offer(id, place)}
+        onclose={() => (offering = false)}
+      />
     {/if}
     {#if pairing}
       {#key pairing}<steps.Pair target={pairing.found} {ps} onclose={() => (pairing = null)} onaccount={() => (shelf = appSheet ? null : 'list')} onpaired={select} onplay={(id) => void play(id)} />{/key}

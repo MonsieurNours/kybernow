@@ -1084,6 +1084,17 @@ export const fillRecording = (text: string, time: string, shortcut: string) => t
  * `ends` : quand la question s'en va (secondes Unix).
  */
 export type HomeAsk = { id: string | null; name: string; slot: boolean; app: string; away: boolean; steam: 'friend' | 'host'; ends: number }
+/** Un ordinateur demande cet écran (docs/ecran-en-plus.md) ; textes du cœur. `adds` : un autre appareil, pendant ma session. */
+export type NearAsk = { id: string; computer: string; name: string; screen: boolean; place: 'left' | 'right'; title: string; text: string; origin: string; until: number; adds: boolean; never: string }
+export type NearAnswer = 'once' | 'always' | 'no' | 'never'
+/** `near` : la demande à montrer, et les ordinateurs à qui proposer ce PC. */
+export type NearView = { ask: NearAsk | null; computers: string[] }
+/** Ce que la page posée sur l'image dit d'un écran en plus. */
+export type NearBar = { text: string; stop: string; leaving: boolean; lost: string }
+/** « Appareils acceptés ». */
+export type NearLine = { key: string; name: string; detail: string; here: boolean }
+export type NearWords = { title: string; help: string; drop: string; lines: NearLine[] }
+
 /** L'accueil de l'hôte pendant un prêt : « Prêté à {prénom} » (jusqu'à `until`), « Reprise dans 1:42 » jusqu'à `notice_at`. */
 export type HomeLend = { state: 'preparing' | 'lent' | 'ending'; name: string; since: number; until: number | null; connected: boolean; notice_at: number | null; notice: LendNotice['reason'] | null }
 
