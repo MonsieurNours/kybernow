@@ -136,7 +136,7 @@ extension LendFacts {
             // Sa Station a changé : le retirer, puis l'ajouter de nouveau.
             if app.borrowed.changed.contains(c.id) {
                 f.actions = [HomeAction(id: "remove", title: LendText.removeComputer) {
-                    #if os(iOS)
+                    #if os(iOS) || os(tvOS)
                     app.removing = .borrowed(c)
                     #else
                     app.removeBorrowed(c)

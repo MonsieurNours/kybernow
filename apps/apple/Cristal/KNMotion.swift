@@ -161,6 +161,18 @@ struct KNSurface<Content: View>: View {
     @ViewBuilder private func drawn(at ms: Double?) -> some View {
         let g = gesture
         let shape = KNCutShape(radius: radius * u, chamfer: chamfer * u)
+        #if os(tvOS)
+        // Toujours les mêmes vues, avant, pendant et après le geste : recréées, elles perdraient le focus.
+        let now: (g: KNGesture, ms: Double)? = if let g, let ms, !reduce { (g, ms) } else { nil }
+        let d = now.map { $0.g.front.distance(at: $0.ms) } ?? 0
+        content()
+            .environment(\.knFront, now.flatMap { $0.g.front.opening && $0.g.arrivals ? KNFrontMoment(front: $0.g.front, ms: $0.ms) : nil })
+            .coordinateSpace(.named(KNFrontMoment.space))
+            .overlay { if let now, now.g.front.opening { KNFrontBeam(front: now.g.front, distance: d, opacity: now.g.front.fade(at: now.ms)).clipShape(shape) } }
+            .clipShape(KNStillClip(clip: now.map { KNFrontClip(front: $0.g.front, distance: d) }))
+            .opacity(now.map { $0.g.front.opening ? 1 : $0.g.front.fade(at: $0.ms) } ?? (size == .zero && !reduce && frozen == nil ? 0 : reduce && !shown ? 0 : 1))
+            .animation(now == nil ? .linear(duration: (shown ? KN.Motion.reducedOpen : KN.Motion.reducedClose) / 1000) : nil, value: shown)
+        #else
         if let g, let ms, !reduce {
             let d = g.front.distance(at: ms)
             content()
@@ -181,6 +193,7 @@ struct KNSurface<Content: View>: View {
                 .opacity(size == .zero && !reduce && frozen == nil ? 0 : (reduce && !shown ? 0 : 1))
                 .animation(painted ? nil : .linear(duration: (shown ? KN.Motion.reducedOpen : KN.Motion.reducedClose) / 1000), value: shown)
         }
+        #endif
     }
 
     private var command: CGRect? { from.map { $0.offsetBy(dx: -frame.minX, dy: -frame.minY) } }
@@ -224,6 +237,14 @@ struct KNSurface<Content: View>: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000, execute: body)
     }
 }
+
+#if os(tvOS)
+/// Le front pendant le geste ; après, rien n'est coupé.
+private struct KNStillClip: Shape {
+    let clip: KNFrontClip?
+    func path(in rect: CGRect) -> Path { clip?.path(in: rect) ?? Path(rect.insetBy(dx: -600, dy: -600)) }
+}
+#endif
 
 /// Le repère commun d'une fenêtre : une commande y donne son cadre, une surface en naît.
 enum KNStage { static let space = "kn.stage" }
@@ -285,6 +306,9 @@ struct KNPage<ID: Hashable, Content: View>: View {
                         .offset(a.offset)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
+                        #if os(tvOS)
+                        .disabled(true)
+                        #endif
                 } }
         }
         .animation(reduce ? nil : KN.Motion.swapCurve.animation(KN.Motion.swapDuration), value: id)
@@ -346,16 +370,30 @@ private struct KNPiece: ViewModifier {
     let settles: Bool
     @Environment(\.knFront) private var front
     @Environment(\.knPageMoment) private var page
+    @Environment(\.displayScale) private var scale
     @ViewBuilder func body(content: Content) -> some View {
+        #if os(tvOS)
+        // La même vue tout du long : ce qui a le focus ne se recrée pas.
+        moving(content)
+        #else
         if settles, front == nil, page == nil { content } else { moving(content) }
+        #endif
     }
 
     private func moving(_ content: Content) -> some View {
-        let f = front, p = page
+        let f = front, p = page, k = scale
         return content.visualEffect { c, geo in
             let r = geo.frame(in: .named(KNFrontMoment.space))
-            let a = p.map { MotionArrival.page(Int(max(0, r.minY / 48)), back: $0.back, at: $0.ms) } ?? f.map { $0.front.item(r, at: $0.ms) }
-            return c.opacity(a?.opacity ?? 1).offset(a?.offset ?? .zero)
+            guard let a = p.map({ MotionArrival.page(Int(max(0, r.minY / 48)), back: $0.back, at: $0.ms) }) ?? f.map({ $0.front.item(r, at: $0.ms) }) else {
+                #if os(tvOS)
+                // Posé : dessiné à part, il se recale lui-même sur les pixels, sinon ses filets pâlissent.
+                let g = geo.frame(in: .global)
+                return c.opacity(1).offset(CGSize(width: (g.minX * k).rounded() / k - g.minX, height: (g.minY * k).rounded() / k - g.minY))
+                #else
+                return c.opacity(1).offset(.zero)
+                #endif
+            }
+            return c.opacity(a.opacity).offset(a.offset)
         }
     }
 }

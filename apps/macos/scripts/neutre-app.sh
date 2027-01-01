@@ -12,14 +12,29 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 SYMBOLS="${2:-}"
 MAIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")"
 KIT="$APP/Contents/Frameworks/KyberKit.framework/Versions/A/KyberKit"
+uuids() { dwarfdump --uuid "$1" 2> /dev/null | awk '{print $2}' | sort; }
+# Des symboles de cette construction-là, et pas un dossier vide.
+bons() { [ -d "$2" ] && [ -n "$(uuids "$1")" ] && [ "$(uuids "$1")" = "$(uuids "$2")" ] && otool -l "$2/Contents/Resources/DWARF/"* | grep -q __debug_info; }
 for f in "$MAIN" "$KIT"; do
     [ -f "$f" ] || { echo "Introuvable : $f" >&2; exit 1; }
     if [ -n "$SYMBOLS" ]; then
-        mkdir -p "$SYMBOLS"
-        rm -rf "$SYMBOLS/$(basename "$f").dSYM"
-        dsymutil "$f" -o "$SYMBOLS/$(basename "$f").dSYM"
-        # Sans le même numéro, ils ne liraient aucun rapport.
-        [ "$(dwarfdump --uuid "$f" | awk '{print $2}' | sort)" = "$(dwarfdump --uuid "$SYMBOLS/$(basename "$f").dSYM" | awk '{print $2}' | sort)" ] || { echo "Symboles d'une autre construction : $(basename "$f")" >&2; exit 1; }
+        d="$SYMBOLS/$(basename "$f").dSYM"
+        # Xcode ne relie pas un programme inchangé : sa table est partie la fois d'avant, ses symboles sont déjà là.
+        if ! bons "$f" "$d"; then
+            # À côté d'abord : d'anciens symboles ne partent que remplacés.
+            neuf="$SYMBOLS/neuf/$(basename "$d")"
+            rm -rf "$SYMBOLS/neuf"
+            mkdir -p "$SYMBOLS/neuf"
+            said="$(dsymutil "$f" -o "$neuf" 2>&1)" || { rm -rf "$SYMBOLS/neuf"; echo "dsymutil : $said" >&2; exit 1; }
+            if ! bons "$f" "$neuf"; then
+                rm -rf "$SYMBOLS/neuf"
+                echo "error: pas de symboles pour $(basename "$f") : sa table de débogage est déjà partie. Supprimez-le de la construction, puis recommencez. $said" >&2
+                exit 1
+            fi
+            rm -rf "$d"
+            mv "$neuf" "$d"
+            rmdir "$SYMBOLS/neuf"
+        fi
     fi
     if ! said="$(strip -S "$f" 2>&1)"; then echo "strip : $said" >&2; exit 1; fi
 done

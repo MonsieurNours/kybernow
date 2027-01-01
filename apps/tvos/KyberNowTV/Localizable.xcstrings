@@ -13233,6 +13233,325 @@
         }
       }
     },
+    "Chez vous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At home"
+          }
+        }
+      }
+    },
+    "%@ ne répond pas encore" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is not responding yet"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne répond pas encore"
+          }
+        }
+      }
+    },
+    "aujourd'hui, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aujourd'hui, %@"
+          }
+        }
+      }
+    },
+    "hier, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hier, %@"
+          }
+        }
+      }
+    },
+    "à l'instant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just now"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "à l'instant"
+          }
+        }
+      }
+    },
+    "%lld trous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld gaps"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld trous"
+          }
+        }
+      }
+    },
+    "Cet appareil ne décode pas l'AV1 en matériel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device can't decode AV1 in hardware."
+          }
+        }
+      }
+    },
+    "Cet appareil ne décode pas l'HEVC en matériel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device can't decode HEVC in hardware."
+          }
+        }
+      }
+    },
+    "Compression de l'image par la carte graphique de l'ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frame compression by the computer's graphics card"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compression de l'image par la carte graphique de l'ordinateur"
+          }
+        }
+      }
+    },
+    "De la capture de l'image au début de son encodage" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From capturing the frame to the start of its encoding"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De la capture de l'image au début de son encodage"
+          }
+        }
+      }
+    },
+    "Du départ de l'ordinateur à l'image complète reçue ici" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "From leaving the computer to the full frame received here"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du départ de l'ordinateur à l'image complète reçue ici"
+          }
+        }
+      }
+    },
+    "Décompression de l'image par cet appareil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decompression of the picture by this device"
+          }
+        }
+      }
+    },
+    "L'enregistrement demande une KyberNow Station plus récente." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording needs a newer KyberNow Station."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'enregistrement demande une KyberNow Station plus récente."
+          }
+        }
+      }
+    },
+    "Mise en paquets et départ sur le réseau" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Packetising and sending over the network"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise en paquets et départ sur le réseau"
+          }
+        }
+      }
+    },
+    "Rendu et attente du prochain rafraîchissement de l'écran" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rendering and waiting for the display's next refresh"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rendu et attente du prochain rafraîchissement de l'écran"
+          }
+        }
+      }
+    },
+    "Synchro" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchro"
+          }
+        }
+      }
+    },
+    "son %@%@ après l'image" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sound %@%@ after the picture"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "son %@%@ après l'image"
+          }
+        }
+      }
+    },
+    "tampon %@ · sortie %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "buffer %@ · output %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tampon %@ · sortie %@"
+          }
+        }
+      }
+    },
+    "Changer de sortie…" : {
+      "comment" : "Panneau Son en session",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Change output…"
+          }
+        }
+      }
+    },
+    "En attente d'une place" : {
+      "comment" : "Cinquième manette",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for a spot"
+          }
+        }
+      }
+    },
+    "Essayer les manettes" : {
+      "comment" : "Panneau Commandes en session",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test the controllers"
+          }
+        }
+      }
+    },
+    "Lumière" : {
+      "comment" : "Ce que la DualSense garde dans les jeux",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light bar"
+          }
+        }
+      }
+    },
+    "pas sur cet ordinateur" : {
+      "comment" : "Une fonction de la manette que l’ordinateur ne sait pas créer",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not on this computer"
+          }
+        }
+      }
+    },
     "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans." : {
       "localizations" : {
         "en" : {

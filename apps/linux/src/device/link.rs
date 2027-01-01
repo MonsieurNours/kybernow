@@ -39,8 +39,19 @@ pub fn parse(url: &str) -> Option<LinkUi> {
     if url.trim().to_ascii_lowercase().starts_with("kybernow://borrow") {
         return Some(LinkUi::BadInvite);
     }
-    let l = share::parse_link(url)?;
-    Some(LinkUi::Join(JoinLinkUi { address: l.host, port: l.port, fingerprint: l.fingerprint, code: l.code, relay: l.relay, sid: l.sid }))
+    if let Some(l) = share::parse_link(url) {
+        return Some(LinkUi::Join(JoinLinkUi { address: l.host, port: l.port, fingerprint: l.fingerprint, code: l.code, relay: l.relay, sid: l.sid }));
+    }
+    admin(url.trim())
+}
+
+/// Le lien d'Admin (`kybernow://adresse:port?name=…&fp=…`) : le port est exigé, l'empreinte se comparera.
+fn admin(url: &str) -> Option<LinkUi> {
+    let rest = url.get(..11).filter(|s| s.eq_ignore_ascii_case("kybernow://")).map(|_| &url[11..])?;
+    let (place, query) = rest.split_once('?').unwrap_or((rest, ""));
+    let (address, port) = kybernow_rules::address::parse_address(place.trim_end_matches('/'), None)?;
+    let fingerprint = query.split('&').find_map(|p| p.strip_prefix("fp=")).map(|f| f.replace("%3A", ":").replace("%3a", ":")).filter(|f| !f.is_empty());
+    Some(LinkUi::Admin { address, port, fingerprint })
 }
 
 /// Cette app a ouvert la prise (et la retire en se fermant).
@@ -136,6 +147,9 @@ mod tests {
             other => panic!("partage attendu : {other:?}"),
         }
         assert_eq!(parse("kybernow://ailleurs"), None);
+        assert_eq!(parse(" KyberNow://192.168.1.20:24811?name=PC%20de%20Sam&fp=sha256%3Aaa "), Some(LinkUi::Admin { address: "192.168.1.20".into(), port: 24811, fingerprint: Some("sha256:aa".into()) }));
+        assert_eq!(parse("kybernow://192.168.1.20:24811/?name=x"), Some(LinkUi::Admin { address: "192.168.1.20".into(), port: 24811, fingerprint: None }));
+        assert_eq!(parse("kybernow://192.168.1.20?name=x"), None, "sans port, il n'est pas complet");
         // Le retour de la page d'un relais (comptes KyberNow), reconnu avant les liens de partage.
         assert_eq!(parse("kybernow://compte?code=abc&etat=0123"), Some(LinkUi::Account("kybernow://compte?code=abc&etat=0123".into())));
     }
