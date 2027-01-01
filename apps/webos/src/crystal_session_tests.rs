@@ -3,7 +3,7 @@
 use super::*;
 use crate::app::{GuestUi, IdleEndUi, IdleUi, LendHostView, PadInfo, RecordingTexts, RecordingUi, ShareGuest, ShareView, WatchUi};
 use crate::crystal::tests::Test;
-use kybernow_ui::appli::{Event, Key};
+use kybernow_ui::appli::{Event, Key, Mode};
 use kybernow_ui::lend::{BorrowSessionUi, BorrowSource, LendCodeUi};
 use kybernow_ui::vues::session::{Pan, Tab};
 
@@ -474,13 +474,16 @@ fn finie_par_un_autre_appareil() {
     let why = t.app.ended_elsewhere().unwrap();
     s(&mut t).phase = Phase::Ended { error: Some(why) };
     t.run(900.0);
-    assert!(!t.has("[data-a=relier]"), "{}", t.text());
+    // Un A parti dans le jeu, puis un autre : rien ne repart, et l'accueil n'est pas là.
+    assert!(t.key(Key::Enter).is_empty() && t.key(Key::Escape).is_empty());
+    assert!(!t.has("[data-a=relier]") && t.c.ui.mode == Mode::Session, "{}", t.text());
     t.app.polled("a", crate::app::Polled { online: true, ..Default::default() });
     assert!(s(&mut t).lend_wait.is_some(), "ce sondage était parti avant la fin");
     s(&mut t).elsewhere = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
     t.app.polled("a", crate::app::Polled { online: true, ..Default::default() });
+    t.run(50.0);
+    assert!(t.has("[data-a=relier]") && t.key(Key::Enter).is_empty(), "trop tôt : {}", t.text());
     t.run(900.0);
-    assert!(t.has("[data-a=relier]"), "{}", t.text());
     // Reprendre la main refait la même connexion.
     let mut t = playing();
     let why = t.app.ended_elsewhere().unwrap();

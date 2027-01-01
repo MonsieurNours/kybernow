@@ -1026,4 +1026,9 @@ fn un_bouton_eteint_garde_le_foyer() {
     t.orders();
     t.key(Key::Enter);
     assert!(t.orders().is_empty());
+    // Un bouton secondaire non plus.
+    t.ui.world.machines[0].commands.push(Command { act: "preter", label: "Prêter".into(), off: true, ..Command::default() });
+    t.wait(300.0);
+    t.send(Event::Choose("[data-id=preter]".into()));
+    assert!(t.orders().is_empty());
 }

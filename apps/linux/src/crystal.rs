@@ -489,9 +489,12 @@ impl Crystal {
     }
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
+        // Finie d'ailleurs : tant que l'on ne sait pas si l'ordinateur est prêté, rien ne change à l'écran, et rien ne se demande.
+        let waits = s.lend_wait.is_some_and(|t| Instant::now() < t);
+        self.ui.suspend(waits);
+        if waits { return }
         // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
-        // Finie d'ailleurs, de même : la page attend de savoir si l'ordinateur est prêté.
-        if s.phase == Phase::Ending || s.lend_wait.is_some_and(|t| Instant::now() < t) {
+        if s.phase == Phase::Ending {
             if self.session.take_if(|id| *id == s.id).is_some() { self.leave() }
             return;
         }
@@ -552,6 +555,7 @@ impl Crystal {
     }
 
     fn home(&mut self, app: &App) {
+        self.ui.suspend(false);
         self.told = None;
         if self.session.take().is_some() {
             self.leave();
@@ -1053,6 +1057,9 @@ pub(crate) mod tests {
         t.app.session_by_mut(id).unwrap().phase = Phase::Ending;
         t.run(100.0);
         assert!(t.c.ui.mode == Mode::Ended && owns(&t.app, t.app.session()));
+        // Un appui parti dans la session n'y revient pas.
+        assert!(t.choose("[data-a=connecter]").is_empty() && t.c.ui.mode == Mode::Ended);
+        t.run(500.0);
         assert!(t.choose("[data-a=connecter]").is_empty());
         t.run(100.0);
         assert_eq!(t.c.ui.mode, Mode::Connecting);

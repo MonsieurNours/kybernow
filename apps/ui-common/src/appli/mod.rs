@@ -446,6 +446,8 @@ pub struct Ui {
     wake: Wake,
     planned: Option<String>,
     planned_at: f64,
+    suspended: bool,
+    over_since: f64,
     /// Les titres montrés, dans l'ordre, et depuis quand : un appui parti avant n'en ouvre aucun.
     titles_seen: (Vec<String>, f64),
     /// De même pour ce que montre « Tout voir » : l'origine et la recherche changent ce qui est sous le doigt.
@@ -570,6 +572,8 @@ impl Ui {
             wake: Wake::None,
             planned: None,
             planned_at: 0.0,
+            suspended: false,
+            over_since: f64::NEG_INFINITY,
             titles_seen: (Vec::new(), f64::NEG_INFINITY),
             all_seen: (Vec::new(), f64::NEG_INFINITY),
             title: None,
@@ -960,8 +964,21 @@ impl Ui {
         self.sound("pass");
     }
 
+    /// La session a fini d'ailleurs et l'on ne sait pas encore pourquoi : l'écran reste comme il est et ne prend rien. Un appui
+    /// parti dans le jeu reprendrait l'ordinateur à celui qui vient de l'avoir.
+    pub fn suspend(&mut self, on: bool) {
+        self.suspended = on;
+    }
+    /// Cet appui est parti avant que l'écran ne change : pendant l'attente, puis une demi-seconde après la fin d'une session.
+    fn stray(&self, e: &Event) -> bool {
+        let press = matches!(e, Event::Down(..) | Event::Second(..) | Event::Choose(_) | Event::Text(_));
+        if self.suspended { return press || matches!(e, Event::Key { .. }) }
+        self.now < self.over_since + parcours::GUARD && (press || matches!(e, Event::Key { key: Key::Enter | Key::Space | Key::Escape | Key::Back, .. }))
+    }
+
     /// La session est finie, ou s'est coupée.
     pub fn session_over(&mut self) {
+        self.over_since = self.now;
         if self.ps.playing { return self.console_over(false) }
         self.board = None;
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
@@ -1398,6 +1415,8 @@ impl Ui {
             "reprendre" => self.orders.push(Order::TakeBack { machine: self.machine().id.clone() }),
             "rendre" => { self.orders.push(Order::GiveBack { machine: self.machine().id.clone() }); self.want = Some(self.main().into()) }
             // Ce que l'app a ajouté à cet ordinateur.
+            // Éteint, un bouton ne demande rien, qu'il soit le principal ou non.
+            _ if self.machine().commands.iter().any(|c| c.act == name && c.off) => {}
             _ if name == "probleme" || self.machine().commands.iter().chain(self.machine().banner.iter().flat_map(|b| &b.acts)).any(|c| c.act == name) => {
                 self.orders.push(Order::Command { machine: self.machine().id.clone(), act: name.into() });
             }
@@ -1517,6 +1536,7 @@ impl Ui {
         self.now = now;
         if matches!(e, Event::Down(..) | Event::Finger(..)) { self.remote = false }
         let e = match e { Event::Finger(t, x, y) => match self.finger(t, x, y, win) { Some(e) => e, None => return }, e => e };
+        if self.stray(&e) { return }
         if self.case.is_some() && self.top() != Some(Kind::Notice) {
             self.case_event(e, win);
             return;

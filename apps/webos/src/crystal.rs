@@ -454,9 +454,12 @@ impl Crystal {
     }
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
+        // Finie d'ailleurs : tant que l'on ne sait pas si l'ordinateur est prêté, rien ne change à l'écran, et rien ne se demande.
+        let waits = s.lend_wait.is_some_and(|t| Instant::now() < t);
+        self.ui.suspend(waits);
+        if waits { return }
         // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
-        // Finie d'ailleurs, de même : la page attend de savoir si l'ordinateur est prêté.
-        if s.phase == Phase::Ending || s.lend_wait.is_some_and(|t| Instant::now() < t) {
+        if s.phase == Phase::Ending {
             if std::mem::take(&mut self.session) { self.leave() }
             return;
         }
@@ -513,6 +516,7 @@ impl Crystal {
     }
 
     fn home(&mut self, app: &App) {
+        self.ui.suspend(false);
         self.told = None;
         if std::mem::take(&mut self.session) {
             self.leave();

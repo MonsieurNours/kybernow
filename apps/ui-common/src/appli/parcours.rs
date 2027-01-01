@@ -98,7 +98,7 @@ impl Ui {
                 View::A6 => (name, value) == ("va", "a8"),
                 // Une session finie ou ratée : reprendre la main, ou recommencer, se choisit après l'avoir lu.
                 // Refusé ou expiré : un nouveau code se demande de même.
-                _ => matches!(name, "relier" | "redemande" | "joindre" | "nouveaucode") || (name, value) == ("va", "a2"),
+                _ => matches!(name, "relier" | "revenir" | "redemande" | "joindre" | "nouveaucode") || (name, value) == ("va", "a2"),
             };
             picks && self.now - j.since < GUARD
         })

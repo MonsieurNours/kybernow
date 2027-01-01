@@ -3386,6 +3386,8 @@ impl App {
             return Vec::new();
         }
         let Some(link) = self.pending_link.take() else { return Vec::new() };
+        // La connexion qui attendait les réglages du compte cède la place.
+        self.opening = None;
         match link {
             LinkUi::BadInvite => {
                 self.toast(tr("Ce lien d'invitation est illisible.", "This invitation link can't be read."));

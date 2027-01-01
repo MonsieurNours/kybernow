@@ -1,9 +1,8 @@
 //! Un essai par réglage : le changer dans la page change la valeur gardée, ou part à la Station.
 
 use super::*;
-use crate::app::{AddStep, NetInfo, Phase, StationLive};
+use crate::app::{AddStep, NetInfo, StationLive};
 use crate::computer::Reply;
-use std::time::Instant;
 use crate::crystal::tests::Test;
 use kybernow_ui::appli::{Event, Key, Mode};
 use serde_json::{Value as Json, json};
@@ -763,25 +762,6 @@ fn une_reponse_tardive_ne_change_pas_d_ecran() {
     assert!(!t.app.watch_answered("a") && t.app.watch_pending.is_none());
 }
 
-/// Finie d'ailleurs : la page attend de savoir si l'ordinateur est prêté, puis le dit ; sans réponse, elle arrive quand même.
-#[test]
-fn la_page_d_une_fin_venue_d_ailleurs_attend_la_station() {
-    for answered in [false, true] {
-        let mut t = Test::new(Layout::Tv);
-        let id = t.open();
-        let s = t.app.session_by_mut(id).unwrap();
-        (s.phase, s.opened_at) = (Phase::Streaming, Some(Instant::now()));
-        t.run(900.0);
-        let s = t.app.session_by_mut(id).unwrap();
-        (s.elsewhere, s.phase, s.lend_wait) = (true, Phase::Ended { error: Some("ailleurs".into()) }, Some(Instant::now() + std::time::Duration::from_millis(400)));
-        t.run(200.0);
-        assert!(!t.has("[data-a=relier]"), "{}", t.text());
-        if answered { t.app.session_by_mut(id).unwrap().lend_wait = None } else { std::thread::sleep(std::time::Duration::from_millis(450)) }
-        t.run(900.0);
-        assert!(t.has("[data-a=relier]"), "{answered} : {}", t.text());
-    }
-}
-
 /// L'ordinateur d'un compte relit d'abord ses réglages : la page de connexion reste, et « Annuler » l'arrête.
 #[test]
 fn une_connexion_qui_attend_ses_reglages_reste_et_s_annule() {
@@ -801,8 +781,9 @@ fn une_connexion_qui_attend_ses_reglages_reste_et_s_annule() {
 fn un_lien_arrete_la_demande_d_ajout() {
     let mut t = Test::new(Layout::Desktop);
     (t.app.screen, t.app.add.step) = (Screen::Add, crate::app::AddStep::Code);
+    t.app.opening = Some("a".into());
     let acts = t.app.open_link(crate::app::LinkUi::Join(Default::default()));
-    assert!(acts.contains(&Action::StopPairing), "{acts:?}");
+    assert!(acts.contains(&Action::StopPairing) && t.app.opening.is_none(), "{acts:?}");
 }
 
 /// L'ordre des voisins ne bouge pas : les nouveaux vont à la fin.
