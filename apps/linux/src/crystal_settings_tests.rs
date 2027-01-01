@@ -697,3 +697,24 @@ fn la_fleche_droite_ne_lance_rien() {
     assert!(!acts.iter().any(|a| matches!(a, Action::Station { .. } | Action::Computer { .. })) && at(&t) == "relance", "{acts:?}");
     assert!(press(&mut t, Key::Enter).iter().any(|a| matches!(a, Action::Station { .. })));
 }
+
+/// Les sons de l'interface (docs/sons.md) : allumés d'office, coupés d'ici ; Cran seulement à la manette et à la télécommande.
+#[test]
+fn les_sons_se_coupent_et_cran_suit_la_manette() {
+    let mut t = page(Layout::Desktop);
+    assert!(t.app.store.app.sounds);
+    crate::crystal_app::set(&mut t.app, "sons", &Value::Number(0));
+    assert!(!t.app.store.app.sounds);
+    let mut t = Test::new(Layout::Tv);
+    t.run(900.0);
+    t.c.sounds.clear();
+    t.c.nav(&mut t.app, crate::app::Nav::Down, &mut t.win, t.now);
+    t.run(300.0);
+    assert!(t.c.sounds.contains(&"notch"), "{:?}", t.c.sounds);
+    let mut t = Test::new(Layout::Desktop);
+    t.run(900.0);
+    t.c.sounds.clear();
+    t.c.nav(&mut t.app, crate::app::Nav::Right, &mut t.win, t.now);
+    t.run(300.0);
+    assert!(!t.c.sounds.contains(&"notch"), "au clavier : {:?}", t.c.sounds);
+}

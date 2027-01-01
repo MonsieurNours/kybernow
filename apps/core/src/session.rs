@@ -5066,8 +5066,11 @@ impl Worker {
                 }
             } else if self.watch_streams(now) {
                 // Une moitié morte : le flux repart, sa veille aussi.
-            } else if self.params.recovery.watch_image {
-                if let Some(e) = self.watch_image(now) {
+            } else {
+                self.image_back();
+                if self.params.recovery.watch_image
+                    && let Some(e) = self.watch_image(now)
+                {
                     return Some(e);
                 }
             }
@@ -5165,6 +5168,19 @@ impl Worker {
         }
     }
 
+    /// Une image est là : les relances sans image repartent de zéro, que la veille soit au cœur ou à l'app. Trois de
+    /// suite au plus, pas trois sur toute la session (une relance de temps en temps finissait par l'arrêter).
+    fn image_back(&mut self) {
+        if !self.has_image.load(Ordering::Relaxed) {
+            return;
+        }
+        self.decoder_trouble = None;
+        if self.no_image > 0 {
+            info!("image revenue après {} relance(s) sans image", self.no_image);
+            self.no_image = 0;
+        }
+    }
+
     /// Le fil du son ou de l'image est mort en pleine session : le flux est
     /// relancé une fois (Kyber ne relance pas l'un sans l'autre), et s'il
     /// retombe, la personne le sait et l'autre moitié continue. Vrai : relancé.
@@ -5227,14 +5243,6 @@ impl Worker {
         }
         if self.has_image.load(Ordering::Relaxed) {
             self.image_deadline = None;
-            self.decoder_trouble = None;
-            // Une image est là : les relances sans image repartent de zéro. Trois
-            // de suite au plus, pas trois sur toute la session (une relance de
-            // temps en temps, Wi-Fi qui perd des paquets, finissait par l'arrêter).
-            if self.no_image > 0 {
-                info!("image revenue après {} relance(s) sans image", self.no_image);
-                self.no_image = 0;
-            }
         } else if let Some(deadline) = self.image_deadline {
             if now >= deadline {
                 self.image_deadline = None;
@@ -7390,10 +7398,33 @@ mod tests {
     #[test]
     fn une_image_remet_les_relances_sans_image_a_zero() {
         let (mut w, _) = worker(crate::profile::Profile::Bureau, two_screens(0));
-        w.no_image = 3;
-        w.has_image.store(true, Ordering::Relaxed);
-        assert!(w.watch_image(Instant::now()).is_none());
-        assert_eq!(w.no_image, 0);
+        // Windows : l'app veille elle-même et dit `no_image`.
+        assert!(!w.params.recovery.watch_image);
+        // Ce que fait la boucle quand un flux part, puis à chaque tour.
+        let starts = |w: &mut Worker| {
+            w.start_at = None;
+            w.streaming = Some(display(1, 0, 0, 1920, 1080));
+            w.image_expected();
+            w.image_back();
+        };
+        starts(&mut w);
+        // Une relance de temps en temps, dans une longue session : jamais la fin.
+        for _ in 0..5 {
+            assert!(w.no_image_restart().is_none());
+            assert!(w.streaming.is_none(), "arrêté : la boucle ne regarde plus l'image d'avant");
+            starts(&mut w);
+            assert_eq!(w.no_image, 1, "pas encore d'image : la relance compte");
+            w.has_image.store(true, Ordering::Relaxed);
+            w.image_back();
+            assert_eq!(w.no_image, 0);
+        }
+        // L'image ne revient pas : trois relances, puis la fin, même si une image s'était montrée avant.
+        for n in 1..=3 {
+            assert!(w.no_image_restart().is_none());
+            starts(&mut w);
+            assert_eq!(w.no_image, n);
+        }
+        assert!(w.no_image_restart().is_some(), "la quatrième y met fin");
     }
 
     /// Le gestionnaire d'une app qui tombe sur chaque paquet.

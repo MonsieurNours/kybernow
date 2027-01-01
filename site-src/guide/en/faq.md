@@ -57,7 +57,7 @@ On the sign-in page, choose “Forgot your password?”: a link valid for one ho
 
 ## Does a forgotten session close by itself?
 
-Only if you want it to. In Admin, “Security”, “Idle sessions” is set to “Never” to begin with, or 15, 30 or 60 minutes. Two minutes before the end, “Are you still there?” appears, and any action is enough to stay. The notice exists in the Windows, iPhone and iPad apps, and in the browser. An idle guest leaves on their own, an idle loan gives the computer back, and a recording in progress puts the end off. An app that can't warn you yet is never cut off.
+Only if you want it to. In Admin, “Security”, “Idle sessions” is set to “Never” to begin with, or 15, 30 or 60 minutes. Two minutes before the end, “Are you still there?” appears, and any action is enough to stay. The notice shows in up-to-date apps and in the browser. An idle guest leaves on their own, an idle loan gives the computer back, and a recording in progress puts the end off. An app that can't warn you yet is never cut off.
 
 # At home and away
 
@@ -139,7 +139,7 @@ A picture format that is compressed and decompressed in a fraction of a millisec
 
 ## Can I start a game straight from the home screen?
 
-With the Windows, iPhone and iPad apps, yes. Your games and apps appear under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click opens the session and starts the title. If the computer is asleep, the app wakes it, and the title opens when it answers. The Station must be up to date. With the other apps, you choose an app to open at the start of each session, in the computer's settings, “Applications”.
+With every KyberNow Link app, yes. Your games and apps appear under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click opens the session and starts the title. If the computer is asleep, the app wakes it, and the title opens when it answers. The Station must be up to date. You can also choose an app to open at the start of each session, in the computer's settings, “Applications”.
 
 ## Can I play my PlayStation with KyberNow?
 
