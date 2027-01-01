@@ -1152,7 +1152,7 @@ impl Agent {
                 "\n[[video_sources]]\nid = {id}\nname = \"{name}\"\nsource = \"{source}\"\nwidth = {w}\nheight = {h}\nframerate = \"{framerate}\"\nformat = \"BGRx\"\nx = {}\ny = {}\n{}",
                 place.0,
                 place.1,
-                dmabuf_properties(matches!(cast.key, CastKey::Kde(_)))
+                dmabuf_properties(self.kind == Kind::Kde)
             ));
         };
         if !self.in_session() {

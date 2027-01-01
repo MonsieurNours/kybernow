@@ -14,7 +14,7 @@
 //! `texte …`, `attends S`, `bilan`, `stop`, `coupe` (partir sans prévenir).
 
 use std::io::{BufRead, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -48,6 +48,7 @@ struct App {
     input: Mutex<Option<Arc<InputPipeline>>>,
     count: Mutex<Count>,
     first: AtomicBool,
+    sound: AtomicU32,
     ended: AtomicBool,
     folder: String,
     file: Mutex<Option<std::fs::File>>,
@@ -61,13 +62,14 @@ impl App {
 
     fn report(&self) {
         let c = std::mem::take(&mut *self.count.lock().unwrap());
-        let Some(since) = c.since else { return self.say("bilan : aucune image") };
+        let sound = self.sound.swap(0, Ordering::Relaxed);
+        let Some(since) = c.since else { return self.say(format!("bilan : aucune image, {sound} paquets de son")) };
         let secs = since.elapsed().as_secs_f64();
         let mut g = c.gaps;
         g.sort_by(f64::total_cmp);
         let at = |q: f64| g.get(((g.len().max(1) - 1) as f64 * q) as usize).copied().unwrap_or(0.0);
         self.say(format!(
-            "bilan : {} images en {secs:.1} s ({:.1}/s), {} clés, {:.2} Mbit/s, {} trous ; écart médian {:.1} ms, 99 % {:.1} ms, pire {:.1} ms",
+            "bilan : {} images en {secs:.1} s ({:.1}/s), {} clés, {:.2} Mbit/s, {} trous ; écart médian {:.1} ms, 99 % {:.1} ms, pire {:.1} ms ; {sound} paquets de son",
             c.frames, f64::from(c.frames) / secs, c.keys, c.bytes as f64 * 8.0 / 1e6 / secs, c.holes, at(0.5), at(0.99), at(1.0)
         ));
     }
@@ -75,8 +77,18 @@ impl App {
 
 struct Shared(Arc<App>);
 struct Video(Arc<App>);
+/// Le son ne fait que se compter.
+struct Sound(Arc<App>);
 struct Inputs;
 impl InputPlatform for Inputs {}
+
+impl PacketHandler for Sound {
+    fn packet(&self, packet: Packet<'_>) {
+        if matches!(packet, Packet::Media { is_config: false, .. }) {
+            self.0.sound.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
 
 impl PacketHandler for Video {
     fn packet(&self, packet: Packet<'_>) {
@@ -130,7 +142,7 @@ impl Platform for Shared {
         Arc::new(Video(self.0.clone()))
     }
     fn audio_handler(&self) -> Option<Arc<dyn PacketHandler>> {
-        None
+        Some(Arc::new(Sound(self.0.clone())))
     }
     fn input_pipeline(&self) -> kynput_rs::Pipeline {
         let (id, w, h) = *self.0.display.lock().unwrap();
@@ -206,6 +218,7 @@ fn main() {
         input: Mutex::default(),
         count: Mutex::default(),
         first: AtomicBool::new(false),
+        sound: AtomicU32::new(0),
         ended: AtomicBool::new(false),
         folder: folder.clone(),
         file: Mutex::default(),
@@ -220,7 +233,8 @@ fn main() {
         console_fingerprint: Some(print.clone()),
         device: DeviceInfo { id: format!("essai-{what}"), name: format!("Essai {what}"), kind: "linux".into(), os: "essai".into(), app: "essai".into() },
         mode: Mode { width, height, refresh: 60 },
-        audio_channels: 0,
+        audio_channels: if what == "session" { 2 } else { 0 },
+        direct: false,
         virtual_display: true,
         settings: StreamSettings { codec: Codec::Hevc, yuv444: false, ..StreamSettings::for_profile(Profile::Bureau, caps) },
         auto_reconnect: true,
