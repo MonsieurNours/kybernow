@@ -52,6 +52,7 @@ import { relayPhase } from '../lib/relay.svelte'
 import { followNotice, type Follow } from './follow'
 import { asked, takenBack } from './loan'
 import type { Sign } from './signs'
+import { upscaleShown } from './upscale'
 
 const s = (k: string, p?: Record<string, string | number>) => tx('session', k, p)
 const r = (k: string, p?: Record<string, string | number>) => tx('settings', k, p)
@@ -821,7 +822,7 @@ export class Desk {
       restarting: this.restarting,
       bitrate: { auto: c.mbps === null, mbps: p.mbps, max: codec === 'pyrowave' ? values.manual_mbps.max_pyrowave : values.manual_mbps.max },
       adaptive: { on: c.adaptive ?? true, help: r(pyro ? 'debit.pause' : 'setting.adaptatif.help') },
-      upscale: available.sharpUpscale ? { on: false, sharpness: 0 } : undefined,
+      upscale: available.sharpUpscale ? upscaleShown(c, i.plan, this.stats, r('setting.agrandir.help', { lemoi: t('pyrowave.this_device') })) : undefined,
       format: { options: [{ value: 'auto', label: s('format.auto') }, ...Object.entries(CODECS).map(([value, label]) => ({ value, label, why: why[value] }))], value: c.codec ?? 'auto', help, warn: shaky },
       colours: {
         options: [0, 1, ...(hdr.shown ? [2] : [])].map((v) => ({ value: v, label: r(`value.couleurs.${v}`), why: v === 1 && deep ? r(codec === 'h264' ? 'couleursNon.h264' : 'couleursNon.av1') : v === 2 && !hdr.available ? (hdr.reason ?? undefined) : undefined })),
@@ -1014,7 +1015,6 @@ export class Desk {
     const c = v.settings
     f.consolePicture = {
       received: x ? [size(x.width, x.height), s('common.fps', { n: Math.round(x.fps) }), x.hevc ? 'H.265' : 'H.264', x.hdr ? 'HDR' : ''].filter(Boolean) : [],
-      upscale: available.sharpUpscale ? { on: c.upscale, sharpness: c.sharpness, help: x ? s('upscaling.sharpensThePictureWhenIt') : undefined } : undefined,
       size: { options: ['Auto', '1080p', '720p', '540p'].map((label, value) => ({ value, label })), value: ['auto', 'p1080', 'p720', 'p540'].indexOf(c.resolution) },
       pace: { options: [60, 30].map((n, value) => ({ value, label: String(n) })), value: c.fps === 30 ? 1 : 0 },
       format: v.model === 'PS4' ? undefined : { options: ['Auto', 'H.264', 'H.265'].map((label, value) => ({ value, label })), value: ['auto', 'h264', 'h265'].indexOf(c.codec) },
@@ -1351,9 +1351,14 @@ export class Desk {
         this.deck.closeBar()
         return void this.command('settings')
       case 'upscale':
-        return this.saveConsole({ upscale: a.on })
+        // Il s'était coupé tout seul : le réglage n'a pas changé, il a pourtant de nouveau sa chance.
+        if (a.on && this.stats?.upscale?.cut) {
+          this.stats = { ...this.stats, upscale: { help: '', cut: false } }
+          void invoke('session_upscale_again', { id })
+        }
+        return void this.set({ upscale: a.on }, false)
       case 'sharpness':
-        return this.saveConsole({ sharpness: a.value })
+        return void this.set({ sharpness: a.value }, false)
       case 'console-size':
         return this.saveConsole({ resolution: (['auto', 'p1080', 'p720', 'p540'] as const)[a.value] })
       case 'console-pace':
