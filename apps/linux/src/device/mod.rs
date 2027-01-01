@@ -18,6 +18,7 @@ mod autotest;
 /// La caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 mod camera;
 mod chime;
+mod computer;
 mod crystal;
 mod focus;
 mod hdr_wl;
@@ -65,6 +66,7 @@ use crate::displays::{self, Display};
 use crate::i18n::{self, tr};
 use crate::model::{now_secs, LastSession, Store};
 use crate::ui::{self, canvas::Canvas};
+use crate::window_follow::{Follower, Room, Tell};
 
 /// Ce qui revient à la boucle principale (fils de fond, rappels du cœur).
 pub enum Event {
@@ -88,6 +90,7 @@ pub enum Event {
         max_screens: Option<usize>,
         station: Option<crate::app::StationLive>,
         /// Les cartes réseau de l'ordinateur (vide : Station 0.4.9, ou rien de neuf).
+        rights: Option<crate::computer::Rights>,
         wake: Vec<crate::model::WakeCard>,
         own_device: Option<bool>,
         /// Le HDR que la Station propose ; `None` : pas de réponse.
@@ -136,6 +139,8 @@ pub enum Event {
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
     AutoDone { attempt: u32, result: Result<(Vec<crate::autotest::Choice>, serde_json::Value), String> },
     Preview { id: String, jpeg: Vec<u8>, image: tiny_skia::Pixmap },
+    /// La Station a répondu sur un réglage de l'ordinateur (`computer`).
+    Computer { host: String, reply: crate::computer::Reply },
     /// Les titres de cet ordinateur ont changé (docs/titres.md).
     Titles { id: String },
     Found(Vec<Found>),
@@ -180,6 +185,12 @@ pub enum Event {
 
 /// Ce que le cœur dit d'une session (rappels de `session::Platform`).
 pub enum SessionEvent {
+    /// Session inactive : l'avis, ou plus lieu d'être ; le système l'a montré ; la session s'est fermée pour cela.
+    Idle(Option<crate::app::IdleUi>),
+    IdleTold(u64),
+    IdleEnd(crate::app::IdleEndUi),
+    /// « Comme la fenêtre » : l'avis à montrer, ou plus lieu d'être.
+    Follow(Option<crate::window_follow::Shown>),
     Status(Status),
     Mode(Mode),
     /// `chain` : le trajet d'une image mesuré avec l'ordinateur (`Second::chain`, ses six étapes) ; `hdr` : un
@@ -400,14 +411,27 @@ impl Win {
         self.out_size.0 as f32 / self.win_size.0 as f32
     }
 
+    /// La zone de l'image, en pixels, telle que le rendu la donne maintenant.
+    fn image(&self) -> (u32, u32) {
+        let (mut w, mut h) = (0, 0);
+        unsafe { sdl::SDL_GetRendererOutputSize(self.renderer, &mut w, &mut h) };
+        (w.max(0) as u32, h.max(0) as u32)
+    }
+
+    /// Cette fenêtre est en plein écran, demandé ici ou par le bureau.
+    fn full(&self) -> bool {
+        unsafe { sdl::SDL_GetWindowFlags(self.window) & sdl::SDL_WINDOW_FULLSCREEN_DESKTOP != 0 }
+    }
+
+    /// « Comme la fenêtre » : la place à prévoir sur l'ordinateur, celle du plus grand écran branché.
+    fn room(&self, devices: &screens::Detected) -> Room {
+        let screen = devices.grouped.iter().map(|d| (d.pixel_w, d.pixel_h)).max_by_key(|d| d.0 as u64 * d.1 as u64).unwrap_or((0, 0));
+        Room::of(screen, self.density(), self.image())
+    }
+
     /// L'échelle de l'interface dans cette fenêtre : pixels par point.
     fn k(&self, layout: Layout) -> f32 {
         ui_scale(layout, self.out_size, self.density())
-    }
-
-    /// La largeur de la fenêtre, en points de l'interface.
-    fn width_points(&self, layout: Layout) -> f32 {
-        self.out_size.0 as f32 / self.k(layout)
     }
 
     /// La fenêtre a le clavier (focus d'entrée de SDL).
@@ -682,6 +706,10 @@ struct Live {
     /// elle prend le mode (l'écran de l'ordinateur a la taille de la fenêtre) ; `None` : le mode de
     /// l'écran de l'appareil.
     surface: Option<((u32, u32), u32)>,
+    /// « Comme la fenêtre » : ce que le cœur sait de la fenêtre de cette session (`tell_window`).
+    follower: Follower,
+    /// « Alléger l'image » choisi pendant la session (la batterie, elle, ne change pas la taille).
+    lightened: bool,
     /// Une session de plus : l'écran de l'appareil que le cœur connaît comme « Cet écran » ; il suit la
     /// fenêtre quand on la déplace sur un autre écran (`follow_window`).
     followed: usize,
@@ -711,24 +739,9 @@ struct Live {
     /// de l'ordinateur (« Caméra… », 10 s au plus).
     camera: Option<camera::Sender>,
     camera_since: Option<Instant>,
-    /// La barre du bureau doit se cacher à cet instant.
-    bar_hide: Option<Instant>,
     /// Toutes les fenêtres de la session sont réduites ou cachées : l'image n'est plus regardée
     /// (`Session::set_background`, 20 Mbit/s et image figée sans panne).
     background: bool,
-    /// Le pointeur est contre le bord haut : la barre du bureau s'ouvre à cet instant s'il y reste.
-    bar_arm: Option<Instant>,
-    /// Un clic au bord haut (un onglet de l'ordinateur) : plus d'ouverture avant que le pointeur
-    /// ait quitté le bord.
-    bar_spent: bool,
-    /// Multi-écrans : la fenêtre où ce geste a lieu et celle où la barre est ouverte
-    /// (identifiants SDL de fenêtre : les indices changent quand une fenêtre se ferme).
-    bar_arm_win: Option<u32>,
-    bar_win: Option<u32>,
-    /// Le bouton flottant (docs/link-ui.md, « Bouton flottant ») : un appui en cours sur lui (un clic ou un
-    /// glissement, rien ne part à l'ordinateur), et le pointeur est sur lui (le bouton est plein au survol).
-    button_press: Option<ButtonPress>,
-    button_hover: bool,
     decoded: Option<(u32, u32)>,
     last_frame: Option<Instant>,
     /// Image clé de la dernière image montrée (latence).
@@ -763,6 +776,8 @@ struct Live {
     /// Les écrans de l'appareil relus (toutes les secondes), et un changement vu depuis
     /// un instant : appliqué quand il se stabilise (un branchement en fait plusieurs).
     rescan_at: Instant,
+    /// « Comme la fenêtre » : la place du plus grand écran branché, à la dernière lecture.
+    plugged: Option<Room>,
     changed: Option<(screens::Detected, Instant)>,
     /// Le micro capté pour l'ordinateur (docs/micro.md) : ouvert tant que le cœur dit de capter.
     mic: Option<mic::Capture>,
@@ -774,20 +789,6 @@ struct Live {
 /// Ce que tient chaque session en cours (`App::sessions` en est l'interface), dans l'ordre d'ouverture.
 #[derive(Default)]
 struct Lives(Vec<Live>);
-
-/// Un appui sur le bouton flottant : où le pointeur s'est posé et où était le bouton (points de la fenêtre principale),
-/// et s'il a bougé de plus de 4 points (un glissement, pas un clic). `closed` : l'appui a refermé la barre ouverte
-/// (le bouton était inversé) ; le relâchement ne la rouvre pas.
-#[derive(Clone, Copy)]
-struct ButtonPress {
-    start: (f32, f32),
-    origin: crate::app::Rect,
-    moved: bool,
-    closed: bool,
-}
-
-/// Au-delà de ce déplacement (points), un appui sur le bouton flottant le déplace au lieu d'ouvrir la barre.
-const BUTTON_DRAG: f32 = 4.0;
 
 impl Lives {
     fn get(&self, id: SessionId) -> Option<&Live> {
@@ -818,13 +819,6 @@ impl Lives {
     fn remove(&mut self, id: SessionId) -> Option<Live> {
         let i = self.0.iter().position(|l| l.id == id)?;
         Some(self.0.remove(i))
-    }
-}
-
-impl Live {
-    /// La fenêtre (indice) où la barre est ouverte ; à défaut, la principale de la session.
-    fn bar_index(&self, wins: &Wins) -> usize {
-        self.bar_win.and_then(|id| wins.index_of(id)).or_else(|| wins.main_of(self.id)).unwrap_or(0)
     }
 }
 
@@ -1114,6 +1108,8 @@ pub fn run(args: &[String]) {
     let mut last_scan = Instant::now();
     let mut pairing: Vec<Arc<AtomicBool>> = Vec::new();
     let mut last_poll = Instant::now() - Duration::from_secs(60);
+    // Les ordinateurs d'amis, toutes les 30 s : leur Station compte les essais de mot de passe.
+    let mut last_loans = Instant::now() - Duration::from_secs(60);
     let mut last_station_poll = Instant::now();
     let mut last_wake_poll = Instant::now();
     let mut last_net = Instant::now();
@@ -1148,20 +1144,21 @@ pub fn run(args: &[String]) {
         // Animations : lancement, passage, capsules, ajout, écran des manettes.
         let animating = app.screen == Screen::Launch
             || app.sessions.iter().any(|s| {
-                matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages | Phase::Ending) || s.notice.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2) || s.console.as_ref().is_some_and(|c| c.captured_at.is_some_and(|t| t.elapsed().as_secs_f32() < 4.4))
+                matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages | Phase::Ending) || !s.crystal && s.notice.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2) || !s.crystal && s.console.as_ref().is_some_and(|c| c.captured_at.is_some_and(|t| t.elapsed().as_secs_f32() < 4.4))
             })
             || app.ps.live.values().any(|l| l.waking.is_some()) && app.screen == Screen::Home
             || app.waking_host().is_some() && app.screen == Screen::Home
             || app.station_op.as_ref().is_some_and(|o| o.busy()) && matches!(app.screen, Screen::Settings | Screen::Home)
-            || app.toast.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2)
+            || app.toast.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2) && !app.session().is_some_and(|s| s.crystal)
             // Profil Auto : la roue du test qui tourne ; les bandeaux du début de session, jusqu'à leur départ (8 s).
             || app.autotest.as_ref().is_some_and(|p| matches!(p.state, crate::autotest::State::Running(_)))
-            || app.sessions.iter().any(|s| s.auto_banner.is_some_and(|t| t.elapsed().as_secs_f32() < 8.2) || s.pw_banner.is_some_and(|t| t.elapsed().as_secs_f32() < 8.2))
-            // L'avis des raccourcis (5 s) et son fondu.
-            || app.sessions.iter().any(|s| s.reminder.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 5.2))
-            || app.sessions.iter().any(|s| s.share_busy || s.share_copied.is_some_and(|(t, _)| t.elapsed().as_secs_f32() < 4.2))
-            // Le lien du relais en préparation : le cercle d'attente tourne, et la fenêtre se redessine à la fin de l'attente.
-            || app.sessions.iter().any(|s| s.share.as_ref().is_some_and(crate::app::ShareView::relay_wait_redraw) || s.lend.as_ref().is_some_and(crate::app::LendHostView::relay_wait_redraw))
+            // Ce que l'ancien dessin fait bouger sur l'image : bandeaux, avis des raccourcis, partage, lien du relais attendu. Les
+            // commandes de la 0.90 disent elles-mêmes quand il leur faut une image.
+            || app.sessions.iter().filter(|s| !s.crystal).any(|s| {
+                let since = |t: &Option<Instant>, d: f32| t.is_some_and(|t| t.elapsed().as_secs_f32() < d);
+                since(&s.auto_banner, 8.2) || since(&s.pw_banner, 8.2) || since(&s.reminder.as_ref().map(|r| r.1), 5.2) || s.share_busy || since(&s.share_copied.map(|c| c.0), 4.2)
+                    || s.share.as_ref().is_some_and(crate::app::ShareView::relay_wait_redraw) || s.lend.as_ref().is_some_and(crate::app::LendHostView::relay_wait_redraw)
+            })
             // L'enregistrement en cours, barre ou menu ouverts : le temps et le rond qui bat.
             || app.recording_redraw()
             || pads.mouse_active();
@@ -1169,6 +1166,8 @@ pub fn run(args: &[String]) {
         // d'un code, accueil en trois écrans) : 30 i/s suffisent, plus 60 (LINAPP-35, surtout sensible sur le Pi).
         let watching = matches!(app.screen, Screen::Gamepads | Screen::Add | Screen::Join | Screen::Account | Screen::Welcome);
         let timeout = if animating { 16 } else if watching { 33 } else if streaming { 100 } else { 50 };
+        // Ce que l'écran a demandé au tour d'avant part tout de suite.
+        let timeout = if asked.is_empty() { timeout } else { 0 };
         // Les écrans de la 0.90 disent eux-mêmes quand il leur faut une autre image ; la synchro verticale donne la cadence.
         let timeout = wins.list.iter().filter_map(|w| w.front.as_ref()).fold(timeout, |t, f| t.min(f.wait()));
         let animating = animating || watching;
@@ -1375,7 +1374,9 @@ pub fn run(args: &[String]) {
                         jobs::poll(h.clone(), !app.images.contains_key(&h.id), tx.clone());
                     }
                     // Les ordinateurs empruntés : leur état (« Disponible », « Occupé »…), avec le mot de passe connu.
-                    for b in &app.store.borrowed {
+                    let ask = last_loans.elapsed() > Duration::from_secs(30);
+                    if ask { last_loans = Instant::now() }
+                    for b in app.store.borrowed.iter().filter(|_| ask) {
                         if let Some(password) = app.lend_password(b).filter(|_| !(app.borrow.busy && app.borrow.id == b.id)) {
                             jobs::lend_poll(b.clone(), password, tx.clone());
                         }
@@ -1515,22 +1516,30 @@ pub fn run(args: &[String]) {
             app.pads = pads.infos();
         }
         asked.extend(front_step(&mut app, &mut wins, &mut dirty));
-        let covered = crate::crystal::covered(&app);
+        // Personne n'a l'app sous les yeux : le système prévient à sa place.
+        if !wins.any_focused() || app.session().is_some_and(|s| lives.get(s.id).is_some_and(|l| l.background)) {
+            asked.extend(crate::crystal_session::idle_behind(&mut app));
+        }
         let views: Vec<(ui::View, bool, bool)> = wins
             .list
             .iter()
             .map(|w| {
                 let view = view_of(&app, &lives, w);
-                // Un écran de la 0.90 a la fenêtre : l'ancien dessin n'y pose que ce qui s'ouvre par-dessus.
+                // Un écran de la 0.90 a la fenêtre.
                 if w.front.as_ref().is_some_and(|f| f.on) {
-                    return (view, covered && !w.extra, false);
+                    return (view, false, false);
                 }
                 // Une fenêtre dont la session n'est pas l'active garde sa session quel que soit l'écran de l'app.
                 let background = view.session.is_some_and(|id| Some(id) != active);
+                // Les commandes de la session sont à la 0.90 : tout fermé, la vidéo est seule. L'écran de plus n'a que son
+                // attente de l'image.
+                if view.session.and_then(|id| app.session_by(id)).is_some_and(|s| s.crystal) && (background || app.screen == Screen::Session) {
+                    return (view, w.extra && !w.has_frame(), false);
+                }
                 (view, (!background && app.screen != Screen::Session) || ui::overlay_visible(&app, view), ui::hint_only(&app, view))
             })
             .collect();
-        let hits_win = hits_window(&app, &lives, &wins);
+        let hits_win = hits_window(&app, &wins);
         let hover = wins.hover;
         let mut pads_read = false;
         for (wi, (view, show_ui, hint_only)) in views.iter().copied().enumerate() {
@@ -1565,7 +1574,7 @@ pub fn run(args: &[String]) {
                     if hover != Some(win.id) {
                         app.pointer = None;
                     }
-                    let hits = if win.front.as_ref().is_some_and(|f| f.on) { ui::draw_over(&app, &mut win.cv) } else { ui::draw_view(&app, &mut win.cv, view) };
+                    let hits = ui::draw_view(&app, &mut win.cv, view);
                     app.pointer = pointer;
                     if wi == hits_win {
                         app.hits.clone_from(&hits);
@@ -1732,10 +1741,10 @@ fn sync_keyboard_grab(app: &App, lives: &Lives, wins: &mut Wins) {
     for wi in 0..wins.list.len() {
         let w = &wins.list[wi];
         let Some(id) = w.session else { continue };
-        // Bouton flottant : barre ouverte, le mode est suspendu (Alt+Tab revient au système, pour passer à un
-        // logiciel de cet appareil) ; il reprend quand elle se referme.
+        // Barre ou menu ouverts, le mode est suspendu (Alt+Tab revient au système, pour passer à un logiciel de cet
+        // appareil) ; il reprend quand tout se referme.
         let want = lives.get(id).is_some()
-            && app.session_by(id).is_some_and(|s| s.running() && s.keyboard_mouse() && !s.ui_owns_input() && !(s.bar && app.floating_button(s)))
+            && app.session_by(id).is_some_and(|s| s.running() && s.keyboard_mouse() && !s.ui_owns_input())
             && match app.immersive_of(id) {
                 "never" => false,
                 "always" => true,
@@ -1771,7 +1780,8 @@ fn nav(app: &mut App, wins: &mut Wins, n: Nav) -> Vec<Action> {
     let wi = app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0);
     let win = &mut wins.list[wi];
     let session = win.session;
-    match win.front.as_mut().filter(|f| f.on && !crate::crystal::covered(app)) {
+    let at_session = session.is_none() || app.screen == Screen::Session;
+    match win.front.as_mut().filter(|f| at_session && (f.on || f.in_session() && f.holds())) {
         Some(f) => f.nav(app, n, session),
         None => app.nav(n),
     }
@@ -1785,15 +1795,21 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
     // Le clic pris pour une commande : son relâchement n'appuie sur rien.
     if kind == sdl::SDL_MOUSEBUTTONUP && std::mem::take(&mut app.ps.released) { return true }
     let press = matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_MOUSEBUTTONDOWN);
-    if !input && !release && kind != sdl::SDL_WINDOWEVENT || crate::crystal::covered(app) || press && crate::crystal_ps::takes_input(app) {
+    if !input && !release && kind != sdl::SDL_WINDOWEVENT || press && crate::crystal_ps::takes_input(app) {
         return false;
     }
     let wi = if release { app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0) } else if wins.list.len() == 1 { 0 } else { match wins.index_of(ev.window_id()) { Some(i) => i, None => return false } };
-    if !wins.list[wi].front.as_ref().is_some_and(|f| f.on) {
+    let session = wins.list[wi].session;
+    // Pendant la session, l'écran reçoit tout même s'il ne montre rien : la barre s'ouvre au bord, et il dit ce qui est à lui.
+    let live = wins.list[wi].front.as_ref().is_some_and(|f| f.in_session()) && session.is_some_and(|id| Some(id) != app.active_id() || app.screen == Screen::Session);
+    if !live && !wins.list[wi].front.as_ref().is_some_and(|f| f.on) {
         return false;
     }
-    let session = wins.list[wi].session;
-    // Un geste dans une fenêtre dont la session n'est pas l'active la rend active, comme avant.
+    // Un geste dans une fenêtre dont la session n'est pas l'active la rend active, comme avant. Sur l'image d'une session, le
+    // chemin de toujours s'en charge, et garde le clic.
+    if live && session != app.active_id() && kind != sdl::SDL_WINDOWEVENT {
+        return false;
+    }
     if kind == sdl::SDL_MOUSEBUTTONDOWN && let Some(id) = session.filter(|id| Some(*id) != app.active_id()) {
         focus::activate(app, lives, id);
     }
@@ -1801,11 +1817,16 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
         wins.hover = Some(wins.list[wi].id);
         app.pointer = None;
     }
+    // La barre ne s'ouvre qu'à une fenêtre qui a le clavier.
+    if live && kind == sdl::SDL_MOUSEMOTION && !wins.any_focused() {
+        return false;
+    }
     let win = &mut wins.list[wi];
     let density = win.density();
     let Some(f) = win.front.as_mut() else { return false };
     if release {
         // Le reste du relâchement suit son chemin (combinaison du menu, manette tenue).
+        if live { return false }
         actions.extend(f.released(app, session));
         return false;
     }
@@ -1833,9 +1854,20 @@ fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
         let shows = match &w.front {
             Some(f) => f.shows(app, s),
             None => crate::crystal::owns(app, s),
-        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home || crate::crystal_steps::page(app).is_some());
+        } && (s.is_none_or(|s| !w.front.as_ref().is_some_and(|f| f.in_session()) || Some(s.id) != app.active_id() || app.screen == Screen::Session))
+            && (s.is_some() || app.sessions.is_empty() || matches!(app.screen, Screen::Home | Screen::Settings | Screen::Gamepads) || crate::crystal_steps::page(app).is_some());
+        // Tout fermé, l'app se relit de loin en loin, ou quand elle a changé : rien n'attend devant une image de la vidéo.
+        let live = s.is_some() && w.front.as_ref().is_some_and(|f| f.in_session());
+        if live && w.front.as_ref().is_some_and(|f| f.due(*dirty)) {
+            w.sizes();
+            let (out, density) = (w.out_size, w.density());
+            if let Some(f) = &mut w.front { acts.extend(f.follow(app, session, out, density)) }
+        }
+        let shows = if live { w.front.as_ref().is_some_and(|f| f.posed()) && (session != app.active_id() || app.screen == Screen::Session) } else { shows };
         if !shows {
             if let Some(f) = w.front.as_mut().filter(|f| f.on) {
+                // La dernière page est vide : ce qui vient de se fermer ne répond plus sous le pointeur.
+                if live { f.empty(w.renderer, w.premul) }
                 f.rest();
                 (*dirty, w.present) = (true, true);
             }
@@ -1848,7 +1880,7 @@ fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
             f.on = true;
             (*dirty, w.present) = (true, true);
         }
-        acts.extend(f.follow(app, session, out, density));
+        if !live { acts.extend(f.follow(app, session, out, density)) }
         if f.paint(w.renderer, w.premul) {
             w.present = true;
         }
@@ -1925,7 +1957,8 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
         sdl::SDL_RenderClear(win.renderer);
         // Une session qui n'est pas active garde son image quel que soit l'écran que l'app montre à l'active.
         let background = s.is_some_and(|s| Some(s.id) != app.active);
-        let in_session = s.is_some_and(|s| (app.screen == Screen::Session || background) && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. } | Phase::Ending));
+        let in_session = s.is_some_and(|s| (app.screen == Screen::Session || background) && (matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. } | Phase::Ending) || s.opened_at.is_some() && s.phase == Phase::FirstImages));
+        // Déjà ouverte, une image qui repart (profil, taille de l'écran) laisse la dernière jusqu'à la suivante.
         // L'image HDR est sur la sous-surface, sous la fenêtre : un trou transparent à sa place.
         win.video_rect = match (in_session, win.hdr_rect) {
             (true, Some(r)) => {
@@ -2034,10 +2067,6 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
             }
         }
     }
-    // La barre refermée oublie le bouton flottant qui l'avait ouverte (elle se rouvrira en haut par les autres moyens).
-    if !app.sessions[si].bar {
-        app.sessions[si].bar_anchor = None;
-    }
     let is_active = app.active == Some(l.id);
     if is_active {
         let streaming = matches!(app.sessions[si].phase, Phase::Streaming);
@@ -2054,10 +2083,6 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
             }
             unsafe { sdl::SDL_SetRelativeMouseMode(wanted as c_int) };
             log::info!("souris : {}", if wanted { "jeu (relative)" } else { "bureau" });
-            // En souris des jeux, le pointeur est capturé : la barre ne vient plus à lui.
-            if wanted {
-                l.bar_arm = None;
-            }
             // Pas à l'arrivée de l'image (rien par-dessus elle) : seulement quand le jeu change de mode ensuite.
             if wanted && layout == Layout::Desktop && s.opened_at.is_some_and(|t| t.elapsed() > Duration::from_secs(3)) {
                 s.notice = Some((tr("Souris des jeux · Échap longtemps ou Ctrl+Alt+Maj+M pour rendre la souris", "Game mouse · hold Esc or Ctrl+Alt+Shift+M to release the mouse").into(), Instant::now()));
@@ -2069,68 +2094,15 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
         // Bureau, souris du bureau : toujours visible. Windows masque son pointeur
         // par intermittence (sans souris branchée, à l'arrêt) ; le suivre ferait
         // perdre le curseur au repos.
-        let show_sys = !streaming || s.ui_owns_input() || s.bar || (layout == Layout::Desktop && !s.relative);
+        let show_sys = !streaming || s.ui_owns_input() || (layout == Layout::Desktop && !s.relative);
         // Le pointeur du système prend la forme que l'ordinateur a annoncée, dans la fenêtre survolée si
         // elle est de cette session (celle d'une autre session ne le change pas).
         let hovered = wins.hover.and_then(|id| wins.index_of(id)).filter(|i| wins.list[*i].session == Some(l.id));
         unsafe {
             sdl::SDL_ShowCursor(show_sys as c_int);
             match hovered {
-                Some(i) if !wins.list[i].sys_cursor.is_null() && streaming && !s.ui_owns_input() && !s.bar => sdl::SDL_SetCursor(wins.list[i].sys_cursor),
+                Some(i) if !wins.list[i].sys_cursor.is_null() && streaming && !s.ui_owns_input() => sdl::SDL_SetCursor(wins.list[i].sys_cursor),
                 _ => sdl::SDL_SetCursor(sdl::SDL_GetDefaultCursor()),
-            }
-        }
-        // Barre du bureau, ouverture : le pointeur est resté 0,6 s (`BAR_EDGE_DWELL`)
-        // contre le bord haut, dans la zone de sa largeur ; la fenêtre a toujours le
-        // clavier, la souris est celle du bureau, aucun bouton n'est tenu (une fenêtre
-        // de l'ordinateur glissée vers le haut) ; un passage rapide n'ouvre rien.
-        // Plusieurs écrans : sur l'écran où le geste a lieu.
-        if let Some(at) = l.bar_arm
-            && Instant::now() >= at
-        {
-            l.bar_arm = None;
-            if let Some(wi) = l.bar_arm_win.and_then(|id| wins.index_of(id)) {
-                let wid = wins.list[wi].id;
-                let wpts = wins.list[wi].width_points(layout);
-                let s = &app.sessions[si];
-                let here = wins.hover == Some(wid) && app.pointer.is_some_and(|(ux, uy)| ui::at_bar_edge(&mut wins.list[wi].cv, app, s, wpts, ux, uy));
-                if layout == Layout::Desktop && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) && !s.ui_owns_input() && !s.bar && !s.relative && here && wins.any_focused() && !sdl::mouse_held() {
-                    app.sessions[si].bar = true;
-                    app.sessions[si].bar_anchor = None;
-                    l.bar_win = Some(wid);
-                    l.bar_hide = None;
-                    // La fenêtre où la barre s'ouvre devient la fenêtre active (le clavier y va).
-                    if !wins.list[wi].focused() {
-                        unsafe { sdl::SDL_RaiseWindow(wins.list[wi].window) };
-                    }
-                    *dirty = true;
-                }
-            }
-        }
-        // Fermeture : 400 ms après que le pointeur a quitté la barre, jamais pendant
-        // un de ses menus. Un menu qui se ferme pointeur dehors, ou un pointeur sorti
-        // de la fenêtre sans mouvement, arment le même délai.
-        {
-            let s = &app.sessions[si];
-            if s.bar && s.bar_menu.is_none() && l.bar_hide.is_none() {
-                let bw = l.bar_index(wins);
-                let wpts = wins.list[bw].width_points(layout);
-                let wid = wins.list[bw].id;
-                let win = &mut wins.list[bw];
-                let over = wins.hover == Some(wid) && app.pointer.is_some_and(|(ux, uy)| ui::over_bar(&mut win.cv, app, s, wpts, &win.hits, ux, uy));
-                if !over {
-                    l.bar_hide = Some(Instant::now() + Duration::from_millis(400));
-                }
-            }
-        }
-        if let Some(at) = l.bar_hide
-            && Instant::now() >= at
-        {
-            l.bar_hide = None;
-            let s = &mut app.sessions[si];
-            if s.bar_menu.is_none() {
-                s.bar = false;
-                *dirty = true;
             }
         }
         // Échap tenu une seconde : la souris des jeux est rendue.
@@ -2165,6 +2137,34 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
         *dirty = true;
     }
     follow_window(app, l, wins);
+    tell_window(app, l, wins);
+}
+
+/// « Comme la fenêtre » (docs/ecran-fenetre.md) : le cœur apprend le choix, le plein écran et la zone de l'image quand
+/// ils changent ; il décide du reste. L'image prend toute la fenêtre : sa zone est la sortie du rendu, en pixels.
+fn tell_window(app: &App, l: &mut Live, wins: &Wins) {
+    let (Some(s), Some(wi)) = (app.session_by(l.id), wins.main_of(l.id)) else { return };
+    if !s.follows && !l.follower.on() {
+        return;
+    }
+    let win = &wins.list[wi];
+    // Un écran branché pendant la session : une session à un seul écran ne garde de lui que sa taille.
+    if s.follows && !l.multi && l.rescan_at.elapsed() > Duration::from_secs(2) {
+        l.rescan_at = Instant::now();
+        l.plugged = Some(win.room(&screens::detect()));
+    }
+    let room = s.follows.then(|| l.plugged.unwrap_or_else(|| win.room(&l.devices)));
+    tell(&l.handle.session, &mut l.follower, room, l.lightened, win);
+}
+
+fn tell(session: &kybernow_core::session::Session, f: &mut Follower, room: Option<Room>, light: bool, win: &Win) {
+    for t in f.tell(room, light, win.image(), win.full()) {
+        match t {
+            Tell::Follow(room) => session.follow(room.map(|r| kybernow_core::console::FollowAsk { max_width: r.max.0, max_height: r.max.1, scale: r.scale })),
+            Tell::FullScreen(on) => session.window_full_screen(on),
+            Tell::Image(w, h) => session.window_size(w, h),
+        }
+    }
 }
 
 /// Une session de plus a un seul écran, « Cet écran » : celui de sa fenêtre. Quand on la déplace sur un autre
@@ -2207,17 +2207,23 @@ fn apply_devices(app: &mut App, l: &mut Live, wins: &mut Wins, d: screens::Detec
     let old = std::mem::replace(&mut l.devices, d);
     let Some(h) = app.store.host(&l.host).cloned() else { return };
     let Some(base) = l.screens_base.clone() else { return };
-    let before = plan_of(l);
     let current = l.devices.current(main_window_of(wins, l.id));
     // Ce qui décide du nombre d'écrans (le réglage « Écrans », une définition sur mesure, ce que la
-    // Station crée) est celui du départ de la session : il ne change qu'à la session suivante.
+    // Station crée) est celui du départ de la session, ou celui choisi depuis dans la
+    // barre (`Action::Displays`) : un réglage changé ailleurs vaut pour la session suivante.
     let screens = session_screens(app, &h, &l.devices, current, &base);
+    replan(l, wins, &old, screens);
+}
+
+/// Le cœur reçoit ces écrans ; si son plan change, les fenêtres de plus qui ne sont plus à leur place se ferment.
+fn replan(l: &mut Live, wins: &mut Wins, old: &screens::Detected, screens: kybernow_core::screens::Screens) {
+    let before = plan_of(l);
+    l.followed = screens.current;
     l.screens_base = Some(screens.clone());
-    l.followed = current;
     let after = plan_of(l);
     l.handle.session.set_screens(screens);
     if before == after {
-        log::info!("écrans de l'appareil changés : le plan de la session ne change pas");
+        log::info!("écrans de la session : le plan ne change pas");
         return;
     }
     // Plan différent : le cœur refait la session (« Préparation » efface les images, puis ses écrans
@@ -2391,7 +2397,7 @@ fn selected_plan(app: &App, devices: &screens::Detected, window: *mut sdl::SDL_W
     // Les mêmes réglages du flux que la session enverra (`Action::Connect`), le même calcul du cœur.
     let light = h.settings.battery_light && app.machine.on_battery();
     let settings = stream_settings(app, h, h.settings.profile, light);
-    let cs = screens::core_screens(devices, current, h, station_screens(app, h), session::capabilities(h, app.codec_for(h), &app.machine), app.machine.on_battery());
+    let cs = kybernow_core::screens::Screens { custom_resolution: app.one_size(h), ..screens::core_screens(devices, current, h, station_screens(app, h), session::capabilities(h, app.codec_for(h), &app.machine), app.machine.on_battery()) };
     screens::summary(&cs, &settings, h.settings.virtual_display)
 }
 
@@ -2402,19 +2408,14 @@ fn view_of(app: &App, lives: &Lives, win: &Win) -> ui::View {
     let Some(s) = app.session_by(id) else { return ui::View::SINGLE };
     match lives.get(id).filter(|_| s.multi()) {
         None => ui::View { session: Some(id), ..ui::View::SINGLE },
-        Some(l) => ui::View { session: Some(id), main: !win.extra, bar: l.bar_win == Some(win.id), missing: l.not_created.contains(&win.screen), has_frame: win.has_frame() },
+        Some(l) => ui::View { session: Some(id), main: !win.extra, bar: false, missing: l.not_created.contains(&win.screen), has_frame: win.has_frame() },
     }
 }
 
-/// La fenêtre dont les éléments (boutons, menus) se choisissent au clavier et à la manette : celle de
-/// l'app hors session ; en session, la fenêtre principale de la session active, ou, avec plusieurs
-/// écrans, celle où sa barre est ouverte.
-fn hits_window(app: &App, lives: &Lives, wins: &Wins) -> usize {
-    let Some(s) = app.session() else { return 0 };
-    match lives.get(s.id) {
-        Some(l) if s.multi() && s.bar && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) => l.bar_index(wins),
-        _ => wins.main_of(s.id).unwrap_or(0),
-    }
+/// La fenêtre dont les éléments (boutons, menus) se choisissent au clavier et à la manette : celle de l'app hors session ;
+/// en session, la fenêtre principale de la session active.
+fn hits_window(app: &App, wins: &Wins) -> usize {
+    app.session().and_then(|s| wins.main_of(s.id)).unwrap_or(0)
 }
 
 /// Un événement de SDL dit que les écrans de l'appareil ont peut-être changé.
@@ -2499,11 +2500,11 @@ fn handle_pen(app: &App, lives: &Lives, wins: &Wins) {
             && let Some(p) = l.handle.shared.current_input()
         {
             let (x, y) = (ev.x.round() as i32, ev.y.round() as i32);
-            let (ux, uy) = to_ui(win, app.layout, x, y);
-            let on_bar = s.bar_menu.is_some() || (s.bar && win.hits.iter().any(|(_, r)| r.contains(ux, uy)));
+            // Sur le bouton flottant ou la réponse d'un avis, le stylet clique dans l'app.
+            let on_bar = win.front.as_ref().is_some_and(|f| f.takes(x as f32 * win.density(), y as f32 * win.density()));
             let input = if on_bar { kybernow_core::input::PenInput::default() } else { ev.input() };
             if let Some((hx, hy)) = host_point(win, l, x, y) {
-                sent = pen::send(&p, win.screen, hx, hy, &input);
+                sent = pen::send(&p, win.screen, hx, hy, &input) && !on_bar;
             }
         }
         if sent {
@@ -2512,11 +2513,6 @@ fn handle_pen(app: &App, lives: &Lives, wins: &Wins) {
         pen::replay_if_needed(&ev);
     }
 }
-
-/// Le pointeur reste ce temps contre le bord haut pour ouvrir la barre : assez pour viser un
-/// onglet de l'ordinateur et cliquer sans l'ouvrir (0,25 s jusqu'à la 0.11.10, signalé le
-/// 02/12/2026). Même règle pour la barre d'une partie PlayStation.
-pub(crate) const BAR_EDGE_DWELL: Duration = Duration::from_millis(600);
 
 /// Le bouton de la souris de SDL (1 gauche, 2 milieu, 3 droit, 4 et 5 latéraux) pour kynput.
 fn mouse_button(b: u8) -> MouseButtonType {
@@ -2586,6 +2582,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
     let in_game = routed.and_then(|id| app.session_by(id)).is_some_and(|s| at_image(s) && !s.ui_owns_input());
     // La souris, elle, reste sur le chemin de l'image pendant un menu déroulant de la barre (`panel_open`).
     let pointer_in_game = routed.and_then(|id| app.session_by(id)).is_some_and(|s| at_image(s) && !s.panel_open());
+    let at_watch = in_game && routed.and_then(|id| app.session_by(id)).is_some_and(|s| s.role().is_some_and(|r| !r.plays()));
     let input = routed.and_then(|id| lives.get(id)).and_then(|l| l.handle.shared.current_input());
     if kind == sdl::SDL_MOUSEMOTION {
         wins.hover = Some(wins.list[wi].id);
@@ -2628,6 +2625,10 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
         }
         return;
     }
+    // Qui regarde sans jouer n'envoie rien à l'ordinateur : ses touches et ses clics disent qu'il est là.
+    if at_watch && matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_CONTROLLERBUTTONDOWN) && let Some(id) = routed {
+        actions.push(Action::Stay(id));
+    }
     match kind {
         sdl::SDL_QUIT => {
             log::info!("arrêt demandé par le système (SDL_QUIT)");
@@ -2660,11 +2661,6 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                         if !elsewhere && let Some(p) = l.handle.shared.current_input() {
                             p.release_all();
                         }
-                        l.bar_arm = None;
-                        // Un glissement du bouton flottant interrompu : sa place est gardée telle quelle.
-                        if l.button_press.take().is_some_and(|p| p.moved) {
-                            actions.push(Action::Save);
-                        }
                     }
                 }
                 sdl::SDL_WINDOWEVENT_ENTER => wins.hover = Some(win_id),
@@ -2674,17 +2670,6 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                         if wins.hover == Some(win_id) {
                             app.pointer = None;
                             wins.hover = None;
-                        }
-                        // Le pointeur quitte la fenêtre : plus d'ouverture de la barre ; ouverte, elle se referme.
-                        if let Some(id) = ws
-                            && let Some(l) = lives.get_mut(id)
-                        {
-                            if l.bar_arm_win == Some(win_id) {
-                                l.bar_arm = None;
-                            }
-                            if app.session_by(id).is_some_and(|s| s.bar) && l.bar_win == Some(win_id) {
-                                l.bar_hide.get_or_insert(Instant::now() + Duration::from_millis(400));
-                            }
                         }
                     }
                 }
@@ -2730,75 +2715,21 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             // Raccourcis de l'app : Ctrl+Alt+Maj + D (se déconnecter), F (plein écran), M (souris), O (ordinateur
             // suivant), P (stylet), R (enregistrer), S (statistiques), C (caméra), V (micro), / (la liste des
             // raccourcis) ; ils visent la session de la fenêtre active, même en mode immersif.
-            if app_combo && (list_key || matches!(sc, sdl::SC_C | sdl::SC_D | sdl::SC_F | sdl::SC_M | sdl::SC_O | sdl::SC_P | sdl::SC_R | sdl::SC_S | sdl::SC_V)) {
+            let in_image = routed.and_then(|id| app.session_by(id)).is_some_and(&at_image);
+            if app_combo && (list_key || matches!(sc, sdl::SC_B | sdl::SC_C | sdl::SC_D | sdl::SC_F | sdl::SC_M | sdl::SC_O | sdl::SC_P | sdl::SC_R | sdl::SC_S | sdl::SC_V)) {
                 if down && !repeat {
                     match sc {
-                        // « / » : ouvre ou ferme la liste (docs/link-ui.md, « Raccourcis ») ; depuis les réglages, la
-                        // ferme seulement.
-                        _ if list_key => {
-                            if app.shortcuts_settings {
-                                app.close_shortcuts();
-                            } else if let Some(id) = routed.filter(|id| Some(*id) == app.active && app.screen == Screen::Session) {
-                                actions.extend(app.toggle_shortcuts(id));
-                            }
-                            *dirty = true;
-                        }
-                        sdl::SC_D => actions.extend(routed.map(Action::Disconnect)),
-                        sdl::SC_F => actions.push(Action::ToggleFullscreen(routed)),
-                        sdl::SC_M => actions.extend(routed.map(Action::ToggleMouse)),
-                        sdl::SC_O => actions.push(Action::NextSession),
-                        // Lancer ou arrêter l'enregistrement (hôte) ; coupé dans Admin, la raison en avis.
-                        sdl::SC_R => {
-                            if routed.is_some() && routed == app.active {
-                                actions.extend(app.recording_toggle(true));
-                            }
-                            *dirty = true;
-                        }
-                        // P : « Stylet : Pression / Souris », avec l'avis bref « Stylet : souris » / « Stylet : pression ».
-                        sdl::SC_P => {
-                            if let Some(id) = routed {
-                                actions.extend(app.toggle_pen(id, true));
-                            }
-                            *dirty = true;
-                        }
-                        // V : « Micro » (la raison en capsule quand l'ordinateur ne le prend pas).
-                        sdl::SC_V => {
-                            if let Some(id) = routed {
-                                actions.extend(app.toggle_mic(id, true));
-                            }
-                            *dirty = true;
-                        }
-                        // La caméra de l'appareil (docs/link-ui.md, « Caméra de l'appareil »).
-                        sdl::SC_C => {
-                            if let Some(s) = routed.and_then(|id| app.session_by_mut(id)) {
-                                actions.extend(s.toggle_camera());
-                            }
-                            *dirty = true;
-                        }
-                        sdl::SC_S => {
-                            if let Some(s) = routed.and_then(|id| app.session_by_mut(id)) {
-                                s.toggle_stats();
-                            }
-                            *dirty = true;
-                        }
-                        _ => {}
+                        // Hors de l'image, seules la fenêtre et la fin ont un sens.
+                        sdl::SC_D if !in_image => actions.extend(routed.map(Action::Disconnect)),
+                        sdl::SC_F if !in_image => actions.push(Action::ToggleFullscreen(routed)),
+                        _ => if let Some(id) = routed {
+                            let key = if list_key { '/' } else { shortcut_key(sc) };
+                            app.ask(id, crate::app::Ask::Key(key));
+                        },
                     }
                     if let Some(p) = &input {
                         p.release_all();
                     }
-                }
-                return;
-            }
-            // La barre ouverte par le bouton flottant se referme à Échap, qui ne part pas à l'ordinateur.
-            if in_game
-                && sc == sdl::SC_ESCAPE
-                && let Some(s) = routed.and_then(|id| app.session_by_mut(id))
-                && s.bar
-                && s.bar_anchor.is_some()
-            {
-                if down && !repeat {
-                    s.bar = false;
-                    s.bar_anchor = None;
                     *dirty = true;
                 }
                 return;
@@ -2889,102 +2820,15 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             if pointer_in_game {
                 let Some(id) = routed else { return };
                 let Some(s) = app.session_by(id) else { return };
-                let (bar, menu_open, relative) = (s.bar, s.bar_menu.is_some(), s.relative);
+                let relative = s.relative;
                 if relative {
                     if let Some(p) = &input {
                         p.mouse_move(xr.clamp(-32768, 32767) as i16, yr.clamp(-32768, 32767) as i16);
                     }
                     return;
                 }
-                // Statistiques ouvertes (fenêtre principale de la session) : l'aide de l'étape du trajet d'une image
-                // sous le pointeur ; le dessin n'est refait que quand elle change.
-                if view_of(app, lives, &wins.list[wi]).main {
-                    let (ux, uy) = to_ui(&wins.list[wi], app.layout, x, y);
-                    let help = app.session_by(id).and_then(|s| ui::stats_stage_at(app, s, ux, uy));
-                    if let Some(s) = app.session_by_mut(id)
-                        && s.stats_help != help
-                    {
-                        s.stats_help = help;
-                        *dirty = true;
-                    }
-                }
-                // Le bouton flottant : un appui sur lui suivi d'un déplacement de plus de 4 points le déplace (sa
-                // place, en fractions de l'image, gardée au relâchement) ; rien ne part à l'ordinateur pendant l'appui.
-                // Sans appui, son survol le rend plein.
-                if app.layout == Layout::Desktop && view_of(app, lives, &wins.list[wi]).main {
-                    let (ux, uy) = to_ui(&wins.list[wi], app.layout, x, y);
-                    let (cw, ch) = (wins.list[wi].cv.w, wins.list[wi].cv.h);
-                    if let Some(l) = lives.get_mut(id)
-                        && let Some(press) = l.button_press.as_mut()
-                    {
-                        let (dx, dy) = (ux - press.start.0, uy - press.start.1);
-                        if !press.moved && dx.hypot(dy) > BUTTON_DRAG {
-                            press.moved = true;
-                        }
-                        if press.moved {
-                            let r = crate::app::float_button_clamped(press.origin.x + dx, press.origin.y + dy, cw, ch);
-                            if let Some(h) = app.session_by(id).map(|s| s.host.clone()).and_then(|h| app.store.host_mut(&h)) {
-                                h.settings.menu_button = Some([r.x / cw.max(1.0), r.y / ch.max(1.0)]);
-                            }
-                            *dirty = true;
-                        }
-                        app.pointer = Some((ux, uy));
-                        return;
-                    }
-                    let over = app.session_by(id).is_some_and(|s| ui::floating_button_shown(app, s) && app.floating_button_rect(s, cw, ch).contains(ux, uy));
-                    if let Some(l) = lives.get_mut(id)
-                        && l.button_hover != over
-                    {
-                        l.button_hover = over;
-                        app.pointer = Some((ux, uy));
-                        *dirty = true;
-                    }
-                }
-                // Barre du bureau. Fermée : elle s'ouvre quand le pointeur reste un quart de
-                // seconde contre le bord haut, dans la zone de sa largeur (`session_tick`
-                // mesure le délai : un pointeur immobile n'envoie plus d'événements) ;
-                // le quitter annule. Ouverte : elle reste sur elle, ou pendant un menu.
-                let this = wins.list[wi].id;
                 if app.layout == Layout::Desktop {
-                    let (ux, uy) = to_ui(&wins.list[wi], app.layout, x, y);
-                    let wpts = wins.list[wi].width_points(app.layout);
-                    let bar_here = lives.get(id).is_some_and(|l| l.bar_win == Some(this));
-                    if bar {
-                        // Plusieurs écrans : la barre n'est que dans la fenêtre où elle s'est ouverte.
-                        let over = {
-                            let win = &mut wins.list[wi];
-                            bar_here && (menu_open || ui::over_bar(&mut win.cv, app, app.session_by(id).unwrap(), wpts, &win.hits, ux, uy))
-                        };
-                        if over {
-                            if let Some(l) = lives.get_mut(id) {
-                                l.bar_hide = None;
-                            }
-                            if in_window(app, &mut wins.list[wi], |app| app.pointer_moved(ux, uy)) {
-                                *dirty = true;
-                            }
-                            return;
-                        }
-                        app.pointer = Some((ux, uy));
-                        if let Some(l) = lives.get_mut(id)
-                            && l.bar_hide.is_none()
-                        {
-                            l.bar_hide = Some(Instant::now() + Duration::from_millis(400));
-                        }
-                    } else {
-                        app.pointer = Some((ux, uy));
-                        let at_edge = ui::at_bar_edge(&mut wins.list[wi].cv, app, app.session_by(id).unwrap(), wpts, ux, uy);
-                        if let Some(l) = lives.get_mut(id) {
-                            if !at_edge {
-                                l.bar_spent = false;
-                            }
-                            if at_edge && !l.bar_spent && wins.any_focused() && !sdl::mouse_held() {
-                                l.bar_arm_win = Some(this);
-                                l.bar_arm.get_or_insert(Instant::now() + BAR_EDGE_DWELL);
-                            } else {
-                                l.bar_arm = None;
-                            }
-                        }
-                    }
+                    app.pointer = Some(to_ui(&wins.list[wi], app.layout, x, y));
                 }
                 if let (Some(p), Some(l)) = (&input, lives.get(id))
                     && !pen_holds_mouse(ev.motion().4)
@@ -3008,96 +2852,10 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
         sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP => {
             let down = kind == sdl::SDL_MOUSEBUTTONDOWN;
             let (b, x, y, which) = ev.button();
-            let touch = which == u32::MAX;
             if pointer_in_game {
                 let Some(id) = routed else { return };
                 let Some(s) = app.session_by(id) else { return };
-                let (bar, menu_open, relative) = (s.bar, s.bar_menu.is_some(), s.relative);
-                let (ux, uy) = to_ui(&wins.list[wi], app.layout, x, y);
-                // Un toucher en haut de l'écran (Deck) ouvre le menu.
-                if touch && down && app.layout.console() && uy < wins.list[wi].cv.h * 0.06 {
-                    actions.extend(app.open_menu());
-                    *dirty = true;
-                    return;
-                }
-                // Le bouton flottant (écran principal) : l'appui et le relâchement restent à l'app. Relâché sans avoir
-                // bougé de plus de 4 points, il ouvre la barre, en colonne à côté de lui ; glissé, sa place est gardée
-                // pour cet ordinateur sur cet appareil. Barre ouverte, il reste là, inversé : l'appui la referme,
-                // comme Échap (docs/link-ui.md, « Le bouton »), et le relâchement ne la rouvre pas.
-                if b == 1 && app.layout == Layout::Desktop {
-                    if !down && let Some(press) = lives.get_mut(id).and_then(|l| l.button_press.take()) {
-                        if press.moved {
-                            log::info!("bouton flottant : déplacé");
-                            actions.push(Action::Save);
-                        } else if press.closed {
-                            log::info!("bouton flottant : barre ouverte, le clic la referme");
-                        } else {
-                            let (cw, ch) = (wins.list[wi].cv.w, wins.list[wi].cv.h);
-                            let win_id = wins.list[wi].id;
-                            let at = app.session_by(id).map(|s| app.floating_button_rect(s, cw, ch));
-                            if let Some(s) = app.session_by_mut(id) {
-                                s.bar = true;
-                                s.bar_anchor = at;
-                                s.bar_scroll = 0;
-                            }
-                            if let Some(l) = lives.get_mut(id) {
-                                l.bar_win = Some(win_id);
-                                l.bar_hide = None;
-                                l.bar_arm = None;
-                            }
-                            if !wins.list[wi].focused() {
-                                unsafe { sdl::SDL_RaiseWindow(wins.list[wi].window) };
-                            }
-                        }
-                        *dirty = true;
-                        return;
-                    }
-                    if down && view_of(app, lives, &wins.list[wi]).main {
-                        let (cw, ch) = (wins.list[wi].cv.w, wins.list[wi].cv.h);
-                        let on_button = app.session_by(id).is_some_and(|s| ui::floating_button_shown(app, s) && app.floating_button_rect(s, cw, ch).contains(ux, uy));
-                        if on_button {
-                            let origin = app.session_by(id).map(|s| app.floating_button_rect(s, cw, ch)).unwrap_or_default();
-                            // Le bouton passe devant la barre et ses menus : barre ouverte, l'appui la referme.
-                            if bar && let Some(s) = app.session_by_mut(id) {
-                                s.bar = false;
-                                s.bar_anchor = None;
-                                s.bar_menu = None;
-                                *dirty = true;
-                            }
-                            if let Some(l) = lives.get_mut(id) {
-                                l.button_press = Some(ButtonPress { start: (ux, uy), origin, moved: false, closed: bar });
-                                l.bar_hide = None;
-                            }
-                            return;
-                        }
-                    }
-                }
-                // Les éléments de la barre sont ceux de sa fenêtre (plusieurs écrans : une seule barre).
-                let bar_here = lives.get(id).is_some_and(|l| l.bar_win == Some(wins.list[wi].id));
-                if bar && bar_here && wins.list[wi].hits.iter().any(|(_, r)| r.contains(ux, uy)) {
-                    if down && b == 1 {
-                        actions.extend(in_window(app, &mut wins.list[wi], |app| app.pointer_click(ux, uy)));
-                        *dirty = true;
-                    }
-                    return;
-                }
-                if menu_open && down {
-                    if let Some(s) = app.session_by_mut(id) {
-                        s.bar_menu = None;
-                    }
-                    *dirty = true;
-                    return;
-                }
-                // La barre ouverte par le bouton flottant se referme d'un clic sur l'image, qui ne part pas à
-                // l'ordinateur (comme un menu de la barre).
-                if bar && down && app.session_by(id).is_some_and(|s| s.bar_anchor.is_some()) {
-                    if let Some(s) = app.session_by_mut(id) {
-                        s.bar = false;
-                        s.bar_anchor = None;
-                    }
-                    *dirty = true;
-                    return;
-                }
+                let relative = s.relative;
                 if let Some(p) = input {
                     // Le stylet parti en stylet : ses clics ne repartent pas en souris.
                     if pen_holds_mouse(which) {
@@ -3113,12 +2871,6 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                         p.press_held_modifiers(&sdl::held_modifiers());
                     }
                     p.mouse_button(mouse_button(b), down);
-                }
-                // Un clic au bord haut va à l'ordinateur (un onglet) : la barre attend que le
-                // pointeur quitte le bord.
-                if down && let Some(l) = lives.get_mut(id) && l.bar_arm.is_some() {
-                    l.bar_arm = None;
-                    l.bar_spent = true;
                 }
                 return;
             }
@@ -3139,29 +2891,6 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
         }
         sdl::SDL_MOUSEWHEEL => {
             let (wx, wy) = ev.wheel();
-            // La colonne du bouton flottant, plus haute que l'image, défile sous le pointeur, d'une ligne par cran ;
-            // la molette ne part pas à l'ordinateur.
-            if app.layout == Layout::Desktop
-                && let Some(id) = routed
-                && let Some((ux, uy)) = app.pointer
-                && app.session_by(id).is_some_and(|s| s.bar && s.bar_anchor.is_some())
-                && lives.get(id).is_some_and(|l| l.bar_win == Some(wins.list[wi].id))
-            {
-                let win = &mut wins.list[wi];
-                let (w, h) = (win.cv.w, win.cv.h);
-                let s = app.session_by(id).unwrap();
-                if ui::over_bar(&mut win.cv, app, s, w, &[], ux, uy) {
-                    let max = ui::column_max_scroll(&mut win.cv, app, s, w, h);
-                    if wy != 0.0
-                        && let Some(s) = app.session_by_mut(id)
-                    {
-                        let step = if wy > 0.0 { -1 } else { 1 };
-                        s.bar_scroll = (s.bar_scroll.min(max) as i64 + step).clamp(0, max as i64) as usize;
-                        *dirty = true;
-                    }
-                    return;
-                }
-            }
             if in_game {
                 if let Some(p) = input {
                     p.press_held_modifiers(&sdl::held_modifiers());
@@ -3281,7 +3010,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 && let Some((true, mouse)) = app.session().and_then(|s| s.role().map(|r| (!r.pads(), s.pad_mouse)))
                 && (matches!(which, 4 | 6) || (which == 1 && !mouse))
             {
-                actions.extend(app.open_menu());
+                if let Some(id) = app.active_id() { app.ask(id, crate::app::Ask::Menu) }
                 *dirty = true;
                 return;
             }
@@ -3297,6 +3026,10 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                 return;
             }
             if in_game {
+                // L'avis qui montre la combinaison remplit ses touches.
+                if is_button && let Some(i) = combo_key(which) && let Some(w) = app.active_id().and_then(|id| wins.main_of(id)) {
+                    if let Some(b) = wins.list[w].front.as_mut().filter(|f| f.on).and_then(|f| f.board()) { b.combo(i, down) }
+                }
                 if is_button {
                     if let Some(b) = pads::core_button(which) {
                         gamepads::button(slot as u32, b, down);
@@ -3305,6 +3038,10 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
                     gamepads::axis(slot as u32, a, value);
                 }
                 return;
+            }
+            // Menu ouvert, les quatre touches le referment : c'est lui qui les compte.
+            if is_button && app.session().is_some_and(|s| s.console.is_none()) && let Some(i) = combo_key(which) && let Some(w) = app.active_id().and_then(|id| wins.main_of(id)) {
+                if let Some(b) = wins.list[w].front.as_mut().filter(|f| f.in_session()).and_then(|f| f.board()) { b.combo(i, down) }
             }
             // Hors jeu : les relâchements vont quand même au suivi de la combinaison.
             if is_button
@@ -3323,12 +3060,23 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
     }
 }
 
+/// La lettre d'un raccourci de l'app, d'après sa place.
+fn shortcut_key(sc: i32) -> char {
+    [(sdl::SC_B, 'B'), (sdl::SC_C, 'C'), (sdl::SC_D, 'D'), (sdl::SC_F, 'F'), (sdl::SC_M, 'M'), (sdl::SC_O, 'O'), (sdl::SC_P, 'P'), (sdl::SC_R, 'R'), (sdl::SC_S, 'S'), (sdl::SC_V, 'V')].iter().find(|k| k.0 == sc).map_or(' ', |k| k.1)
+}
+
+/// Le rang d'une touche de la combinaison du menu : L1, R1, Start, Select.
+fn combo_key(which: u8) -> Option<usize> {
+    [9, 10, 6, 4].iter().position(|b| *b == which)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, wins: &mut Wins, actions: &mut Vec<Action>, pairing: &mut Vec<Arc<AtomicBool>>, tx: &Sender<Event>) {
     match e {
-        Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, station, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
+        Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, station, rights, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
             let entry = app.live.entry(id.clone()).or_insert_with(HostLive::default);
             entry.error = error;
+            let was = entry.online;
             entry.online = if online {
                 Online::Online
             } else if away {
@@ -3336,10 +3084,13 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             } else {
                 Online::Offline
             };
+            // D'un chemin à l'autre, les droits ne sont pas les mêmes.
+            if entry.online == Online::Away && was != Online::Away { entry.rights = None }
             if online {
                 entry.virtual_display = virtual_display;
                 entry.max_screens = max_screens;
                 entry.station = station;
+                entry.rights = rights;
                 entry.own_device = own_device;
                 entry.share = share;
                 entry.lend = lend;
@@ -3375,6 +3126,9 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 }
             }
         }
+        Event::Computer { host, reply } => {
+            actions.extend(crate::crystal_settings::replied(app, &host, reply));
+        }
         Event::Titles { id } => {
             titles::show(app, &id);
         }
@@ -3392,6 +3146,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             }
         }
         Event::Probed { address, port, fingerprint } => {
+            if !app.probe_waited(&address, port) { return }
             app.add.busy = false;
             match fingerprint {
                 Ok(fp) => {
@@ -3662,6 +3417,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
+                // Finie d'ailleurs : l'image reste jusqu'à la raison.
+                Status::Ending if !s.quit && s.opened_at.is_some() && !s.visitor() => s.phase.clone(),
                 Status::Ending => {
                     s.ending_since.get_or_insert_with(Instant::now);
                     Phase::Ending
@@ -3676,6 +3433,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     // texte vient de l'erreur typée du cœur (`SessionEvent::RelayError`), pas de celui d'Admin.
                     let relay = lives.get_mut(id).and_then(|l| l.relay_error.take());
                     let error = session::relay_failure_text(relay.as_ref(), error, &s.name);
+                    // Fermée faute d'activité : la page attend la personne et le dit, sans parler de panne.
+                    let error = s.idle_end.as_ref().map(|e| e.text.clone()).or(error);
                     Phase::Ended { error }
                 }
             };
@@ -3693,6 +3452,14 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     s.expected_screens = plan_of(l).map_or(1, |p| p.len());
                 }
             }
+            if matches!(s.phase, Phase::Ended { error: None })
+                && let Some(why) = app.ended_elsewhere(id)
+            {
+                // Prêté, l'accueil le dira à la place.
+                actions.extend(app.lend_after(id));
+                if let Some(s) = app.session_by_mut(id) { s.phase = Phase::Ended { error: Some(why) } }
+            }
+            let Some(s) = app.session_by(id) else { return };
             let finished = matches!(s.phase, Phase::Ended { error: None });
             let failed = matches!(s.phase, Phase::Ended { .. }) && !finished;
             // Une session finie n'a plus la souris des jeux (la carte d'erreur est une carte de l'interface) ; si
@@ -3712,8 +3479,6 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             let Some(s) = app.sessions.iter_mut().find(|s| s.id == id) else { return };
             if finished || failed {
                 s.relative = false;
-                s.bar = false;
-                s.bar_menu = None;
                 if is_active {
                     unsafe {
                         sdl::SDL_SetRelativeMouseMode(0);
@@ -3723,8 +3488,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 }
             }
             if finished {
-                // Un emprunt rendu : « Vous avez rendu l'ordinateur. », en avis sur l'accueil qui revient.
-                let said = s.borrow.as_ref().and_then(|b| b.end_text.clone());
+                // Un emprunt rendu a sa page ; annulé avant l'image, il n'a que cet avis.
+                let said = s.borrow.as_ref().filter(|_| s.opened_at.is_none()).and_then(|b| b.end_text.clone());
                 // L'hôte n'a plus la main : un prêt commence peut-être, l'accueil le dira.
                 actions.extend(app.lend_after(id));
                 // Fin sans erreur : la session sort de la liste, sa fenêtre se ferme ; la dernière ramène l'accueil.
@@ -3780,13 +3545,18 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 // « Débit » : la courbe des 30 dernières secondes et le trait du débit visé ; la ligne « Débit visé ».
                 let mut bitrate_history = s.stats.as_ref().map(|s| s.bitrate_history.clone()).unwrap_or_default();
                 Stats::push_bitrate(&mut bitrate_history, mbps, target.map(|t| t.bitrate as f64 / 1e6));
+                let aim = target.map(|t| {
+                    use kybernow_core::adaptive::{TargetBitrate, TargetReason};
+                    (TargetBitrate::mbps(t.bitrate), TargetBitrate::mbps(t.profile), matches!(t.reason, TargetReason::Lowered | TargetReason::Fallback))
+                });
                 let target = target.map(|t| (kybernow_core::adaptive::TargetBitrate::label(lang), t.text(lang)));
                 // « Pertes · 30 s » et la session.
                 let mut losses = s.stats.as_ref().map(|s| s.losses.clone()).unwrap_or_default();
                 Stats::push_losses(&mut losses, (lost_frames, lost_packets, keyframes));
                 let (sf, sp) = s.stats.as_ref().map_or((0, 0), |s| s.session_lost);
                 let session_lost = (sf + u64::from(lost_frames), sp + u64::from(lost_packets));
-                s.stats = Some(Stats { latency_ms, fps, mbps, lost, mode: l.mode.clone(), decoder: codec, audio, losses, session_lost, rtt_ms, measured, history, stages, hdr, lost_frames, lowered, bitrate_history, target });
+                let session_keys = s.stats.as_ref().map_or(0, |s| s.session_keys) + u64::from(keyframes);
+                s.stats = Some(Stats { aim, session_keys, latency_ms, fps, mbps, lost, mode: l.mode.clone(), decoder: codec, audio, losses, session_lost, rtt_ms, measured, history, stages, hdr, lost_frames, lowered, bitrate_history, target });
                 // PyroWave en Wi-Fi ou par le relais : le bandeau du début de session, une fois.
                 s.pyrowave_seen();
             }
@@ -3834,12 +3604,13 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             follow_screens(app, l, wins);
         }
         // Les vibrations : le cœur ignore celles d'une session qui n'est pas active.
+        SessionEvent::Rumble(_) if app.session_by(id).is_some_and(|s| s.no_rumble) => {}
         SessionEvent::Rumble(r) => pads.rumble(r.id as usize, r.large_motor, r.small_motor, r.duration_ms),
         SessionEvent::PadEffect(pad, report) => pads.game_effect(pad as usize, &report),
         // La combinaison de la manette n'arrive que de la session qui reçoit ses boutons : l'active.
         SessionEvent::Combo => {
             if app.active == Some(id) {
-                actions.extend(app.open_menu());
+                app.ask(id, crate::app::Ask::Menu);
             }
         }
         SessionEvent::GameFullscreen(g) => {
@@ -3891,6 +3662,25 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             }
         }
         SessionEvent::ShareImage { label, notice } => app.share_image(id, label, notice),
+        // Session inactive : l'avis, redit à chaque signe de vie (le décompte se recale), ou plus lieu d'être ; et la fin.
+        SessionEvent::Idle(notice) => {
+            let Some(s) = app.session_by_mut(id) else { return };
+            let of = s.idle.as_ref().zip(notice.as_ref()).filter(|(a, b)| a.id == b.id).map_or(0, |(a, _)| a.of);
+            s.idle = notice.map(|n| crate::app::IdleUi { of: of.max(n.of), ..n });
+            // Un écran de l'app couvre cette session, et personne n'y touche : elle revient, avec son avis.
+            if s.idle.as_ref().is_some_and(|i| i.visible) && app.active == Some(id) && matches!(app.screen, Screen::Settings | Screen::Gamepads) && app.back_to == Screen::Session {
+                app.screen = Screen::Session;
+            }
+        }
+        // Un avis parti avant que l'on quitte le réglage ne revient pas.
+        SessionEvent::Follow(shown) => if let Some(s) = app.session_by_mut(id) { s.follow = shown.filter(|_| s.follows) },
+        SessionEvent::IdleTold(n) => if let Some(l) = lives.get(id) { l.handle.session.idle_warned(n) },
+        SessionEvent::IdleEnd(end) => {
+            log::info!("session fermée faute d'activité ({})", end.text);
+            if let Some(s) = app.session_by_mut(id) {
+                (s.idle, s.idle_end) = (None, Some(end));
+            }
+        }
         SessionEvent::ShareEnd(kind, text) => log::info!("partage : {kind} ({text})"),
         // Le chemin de la session : la puce et la ligne « Chemin » le lisent ; la dernière session le garde.
         SessionEvent::CameraOffer(offered) => actions.extend(app.camera_offer(id, offered, camera::cameras(), camera::chosen())),
@@ -4006,6 +3796,11 @@ fn session_mode_of(app: &mut App, wins: &Wins, l: &Live, h: &crate::model::Host)
     }
     if let Some(wi) = wins.main_of(l.id) {
         set_machine_screen(app, &l.devices, wins.list[wi].screen);
+    }
+    if l.follower.on() {
+        // En plein écran, l'ordinateur garde sa taille : celle de la fenêtre d'avant, sinon celle qu'il a.
+        let mode = l.handle.shared.mode();
+        return app.window_mode(h, l.follower.windowed().unwrap_or((mode.width, mode.height)));
     }
     app.session_mode(h)
 }
@@ -4249,13 +4044,23 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             let Some((host, profile)) = app.session_by(id).map(|s| (s.host.clone(), s.profile)) else { return };
             let Some(h) = app.store.host(&host).cloned() else { return };
             if let Some(l) = lives.get_mut(id) {
+                // « Comme la fenêtre » choisi ou quitté : le cœur le sait avant de recevoir le mode.
+                l.lightened = on;
+                tell_window(app, l, wins);
                 let (w, hh, fps) = session_mode_of(app, wins, l, &h);
                 let fps = if on { fps.min(60) } else { fps };
+                // « Alléger l'image » : 1080p au plus, à la forme de l'écran.
+                let (w, hh) = if on && hh > 1080 { (((w as u64 * 1080 / hh as u64) as u32) & !1, 1080) } else { (w, hh) };
                 let codec = app.session_codec(id, &h);
                 let mut settings = session::settings(&h, profile, codec, (w, hh, fps), &app.machine, on);
                 settings.wired = l.settings.wired;
                 push_settings(l, settings, session::capabilities(&h, codec, &app.machine));
-                l.handle.session.set_mode(Mode { width: w, height: hh, refresh: fps });
+                let mode = Mode { width: w, height: hh, refresh: fps };
+                // Choisi en plein écran, rien ne change avant le retour à la fenêtre.
+                let waits = l.follower.on() && l.follower.full() && l.handle.shared.mode() == mode;
+                if !waits {
+                    l.handle.session.set_mode(mode);
+                }
             }
         }
         // « Couper le son » du menu : le choix de l'utilisateur, distinct du son que le cœur coupe aux
@@ -4335,6 +4140,39 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
                     }
                 }
                 l.typing = false;
+            }
+        }
+        Action::Stay(id) => if let Some(l) = lives.get(id) {
+            l.handle.session.stay();
+            // L'avis s'en va tout de suite, sans attendre que la Station le dise.
+            if let Some(s) = app.session_by_mut(id) { s.idle = None }
+        },
+        Action::FitWindow(id, yes) => if let Some(l) = lives.get(id) { l.handle.session.follow_answer(yes) },
+        Action::IdleWarned(id, notice) => if let Some(l) = lives.get(id) { l.handle.session.idle_warned(notice) },
+        // Le cœur ne compte qu'une fois l'avis du système accepté.
+        Action::Notify { session, idle, title, text } => {
+            let tx = tx.clone();
+            tray::notify_then(title, text, move || {
+                let _ = tx.send(Event::Session(session, SessionEvent::IdleTold(idle)));
+            });
+        }
+        Action::Displays(id) => {
+            let Some(h) = app.session_by(id).and_then(|s| app.store.host(&s.host)).cloned() else { return };
+            // Une session de plus garde un seul écran, à la taille de sa fenêtre.
+            if let Some(l) = lives.get_mut(id).filter(|l| l.multi && l.surface.is_none()) && let Some(base) = l.screens_base.clone() {
+                let current = l.devices.current(main_window_of(wins, id));
+                let new = kybernow_core::screens::Screens { setting: kybernow_core::screens::DisplaysSetting::parse(&h.settings.displays).unwrap_or_default(), custom_resolution: h.settings.resolution != 0 || app.session_by(id).is_some_and(|s| s.follows), ..session_screens(app, &h, &l.devices, current, &base) };
+                let old = l.devices.clone();
+                replan(l, wins, &old, new);
+            }
+        }
+        Action::Clipboard(id, on) => {
+            let there = lives.get(id).is_some_and(|l| match &l.handle.shared.clipboard {
+                Some(c) => { c.set_on(on); true }
+                None => false,
+            });
+            if on && !there && let Some(s) = app.session_by_mut(id) {
+                s.notice = Some((kybernow_ui::textes::tx("settings.prochaine").into(), Instant::now()));
             }
         }
         Action::Shortcut(id, keys) => {
@@ -4520,6 +4358,9 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::LendHome { host, op } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 jobs::lend_home(h, op, tx.clone());
+            } else {
+                // Retiré entre-temps : personne ne répondra.
+                app.lend_home_busy = false;
             }
         }
         Action::LendLook(id) => {
@@ -4549,6 +4390,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::Wake(id) => {
             if let Some(h) = app.store.host(&id).cloned() {
                 jobs::wake(h, app.away_hosts(&id), tx.clone());
+            }
+        }
+        Action::Computer { host, ask } => {
+            if let Some(h) = app.store.host(&host).cloned() {
+                let away = app.live.get(&host).is_some_and(|l| l.online == Online::Away);
+                computer::ask(h, away, ask, tx.clone());
             }
         }
         Action::AutoTest { host, attempt } => autotest::start(app, &host, attempt, tx.clone()),
@@ -4628,6 +4475,7 @@ fn borrower_host(loan: &lend::Loan, key: &str) -> crate::model::Host {
         relay: None,
         settings: crate::model::HostSettings { clipboard: false, ..crate::model::HostSettings::default() },
         last: None,
+        tint: String::new(),
     }
 }
 
@@ -4662,6 +4510,7 @@ fn guest_host(found: &share::Found, title: &str) -> crate::model::Host {
         relay: None,
         settings: crate::model::HostSettings::default(),
         last: None,
+        tint: String::new(),
     }
 }
 
@@ -4736,7 +4585,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     // fenêtre.
     let all = (first && app.multi_screens() && !visitor || !first).then(|| {
         let capabilities = session::capabilities(&h, codec, &app.machine);
-        screens::core_screens(&devices, window_screen, &h, station_screens(app, &h), capabilities, app.machine.on_battery())
+        kybernow_core::screens::Screens { custom_resolution: app.one_size(&h), ..screens::core_screens(&devices, window_screen, &h, station_screens(app, &h), capabilities, app.machine.on_battery()) }
     });
     let mut base = if first { all } else { all.map(|a| kybernow_core::screens::screens_for_extra_session(&a)) };
     // Une session de plus a toujours sa propre fenêtre, jamais celle de l'app : sur l'écran de la fenêtre active, à
@@ -4750,6 +4599,10 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         };
         Some(w)
     };
+    // « Comme la fenêtre » : la première session d'un ordinateur à soi, au bureau. Une session de plus garde la taille
+    // de sa fenêtre à l'ouverture.
+    let can_follow = first && !visitor && app.multi_screens();
+    let follows = can_follow && app.follows_window(&h);
     // Le mode : celui de l'écran de la fenêtre, ou, pour une session de plus, la surface de sa fenêtre.
     let surface = extra_window.map(|w| ((w.mode.width, w.mode.height), w.mode.refresh));
     let first_mode = match (&guest, surface) {
@@ -4758,6 +4611,8 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         // Un invité : l'écran du partage (celui de l'hôte), dans la fenêtre qu'il a.
         (Some(f), _) => (f.joined.display.width, f.joined.display.height, f.joined.display.refresh),
         (None, Some((display, refresh))) => app.mode_for(&h, display, refresh),
+        // « Comme la fenêtre » : la zone de l'image, dans la fenêtre de l'app.
+        (None, None) if follows => app.window_mode(&h, wins.list[0].image()),
         (None, None) => app.session_mode(&h),
     };
     // Les réglages du flux : ceux que reçoivent la Station et le calcul du nombre d'écrans.
@@ -4810,6 +4665,13 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         None => wins.list[0].screen_hdr(),
     };
     let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), screen_hdr, tx.clone());
+    // Lu à la première préparation : la Station réserve la plus grande taille.
+    let mut follower = Follower::default();
+    if follows {
+        let win = &wins.list[0];
+        follower = Follower::opened(win.image());
+        tell(&handle.session, &mut follower, Some(win.room(&devices)), false, win);
+    }
     // Le registre du cœur : quatre au plus, et la session devient active. Refusée (il n'en reste pas de
     // place : l'interface l'aurait déjà grisé), elle s'arrête et sa fenêtre se ferme.
     let focus_id = match focus::register(&handle.session, &h.name) {
@@ -4861,6 +4723,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     };
     ui.fullscreen = first && app.fullscreen;
     ui.pw_wired = wired;
+    (ui.can_follow, ui.follows) = (can_follow, follows);
     // « HDR » dans la barre et le menu : la puce de l'ordinateur (hôte, emprunt) sur un écran HDR ; un invité n'en a pas.
     // « Micro » : le choix retenu pour cet ordinateur (un invité part coupé) ; donné au cœur juste après le départ.
     let mic_ui = app.mic_choice(borrow_key.as_deref().unwrap_or(&h.id), guest.is_some()).map(kybernow_core::micro::MicUi::new);
@@ -4885,6 +4748,8 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         host: h.id.clone(),
         guest: visitor,
         surface,
+        follower,
+        lightened: false,
         followed: current,
         pointers: HashMap::new(),
         started: Instant::now(),
@@ -4901,14 +4766,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         escape_down: None,
         camera: None,
         camera_since: None,
-        bar_hide: None,
-        bar_arm: None,
-        bar_spent: false,
-        bar_arm_win: None,
         background: false,
-        bar_win: None,
-        button_press: None,
-        button_hover: false,
         decoded: None,
         last_frame: None,
         shown: None,
@@ -4923,6 +4781,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         not_created: Vec::new(),
         placed: None,
         rescan_at: Instant::now(),
+        plugged: None,
         changed: None,
         mic: None,
         mic_ui,
@@ -4996,10 +4855,9 @@ fn disconnect(app: &mut App, lives: &mut Lives, wins: &mut Wins, id: SessionId) 
         focus::unregister(lives, l);
     }
     if let Some(s) = app.session_by_mut(id) {
+        s.quit = true;
         s.menu = false;
         s.keys = false;
-        s.bar = false;
-        s.bar_menu = None;
         s.relative = false;
         if !matches!(s.phase, Phase::Ended { .. }) {
             s.phase = Phase::Ending;
@@ -5315,6 +5173,7 @@ mod tests {
             relay: None,
             settings: Default::default(),
             last: None,
+            tint: String::new(),
         }
     }
 

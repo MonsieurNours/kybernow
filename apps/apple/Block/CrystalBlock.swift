@@ -53,6 +53,9 @@ final class CrystalBlock: @unchecked Sendable {
     private static let single = false
     #endif
     private var last: CALayer?
+    /// Qui porte cette dernière image pendant qu'elle s'efface (la passe de la vidéo) : à chaque image,
+    /// l'image, sa place et son opacité. Vrai : il la montre, la couche s'en va. Nil : la couche s'efface seule.
+    private var carrier: ((_ image: CGImage, _ at: CGRect, _ cover: Double) -> Bool)?
     private var stage: CGRect?
     /// Le dessin est en panne : l'image fixe est là pour de bon, pas seulement le temps que la vignette grandisse.
     private var failed = false
@@ -173,6 +176,8 @@ final class CrystalBlock: @unchecked Sendable {
         let a = r.map { KnBlockRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) } ?? KnBlockRect()
         change { kn_block_set_stage($0.state, a); $0.still?.stage = r; $0.stage = r }
     }
+    /// Mac : la dernière image du bloc s'efface dans l'image de la vidéo, pas dans une couche au-dessus.
+    func setCarrier(_ c: ((_ image: CGImage, _ at: CGRect, _ cover: Double) -> Bool)?) { change { $0.carrier = c } }
     func setAlive(_ on: Bool) { change { kn_block_set_alive($0.state, on) } }
     /// À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1, en ligne ; même courbe que `setAlive`.
     func setLife(_ life: Double, ms: Double = 700) { change { kn_block_set_life($0.state, life, ms) } }
@@ -405,8 +410,9 @@ final class CrystalBlock: @unchecked Sendable {
 
     /// Mac, passage à la vidéo : la surface part, et la même image, posée à la même place, s'efface.
     private func hand(_ f: KnBlockFrame) {
+        let carried = last != nil && image.map { carrier?($0, place(of: $0), Double(f.cover)) ?? false } ?? false
         CrystalBlockStill.quietly {
-            if let last { last.opacity = f.cover; return }
+            if let last { last.opacity = f.cover; last.isHidden = carried; return }
             let l = CALayer()
             l.actions = ["opacity": NSNull(), "contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
             l.frame = CGRect(origin: .zero, size: size)
@@ -431,6 +437,13 @@ final class CrystalBlock: @unchecked Sendable {
         latest = nil
         laid = false
         covered = true
+    }
+
+    /// Où la couche ci-dessus montre l'image, en points, origine en haut.
+    private func place(of image: CGImage) -> CGRect {
+        let r = stage ?? CGRect(origin: .zero, size: size), w = CGFloat(max(1, image.width)), h = CGFloat(max(1, image.height))
+        let k = stage == nil ? max(r.width / w, r.height / h) : min(r.width / w, r.height / h)
+        return CGRect(x: r.midX - w * k / 2, y: r.midY - h * k / 2, width: w * k, height: h * k)
     }
 
     /// La vidéo a pris la place : la surface quitte l'écran, ses images avec elle.

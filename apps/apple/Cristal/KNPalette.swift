@@ -88,7 +88,19 @@ private struct KNPaintedKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// Au-dessus de la vidéo, sur un écran qu'une vue changeante peut bloquer : rien ne change tout seul
+/// (docs/surimpressions-mac.md). Ce qui suit un clic change encore.
+private struct KNStillKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    var knStill: Bool {
+        get { self[KNStillKey.self] }
+        set { self[KNStillKey.self] = newValue }
+    }
+    /// L'intervalle d'un compte à rebours : une seconde, ou figé.
+    var knSecond: Double { knStill ? 86400 : 1 }
     var knPainted: Bool {
         get { self[KNPaintedKey.self] }
         set { self[KNPaintedKey.self] = newValue }

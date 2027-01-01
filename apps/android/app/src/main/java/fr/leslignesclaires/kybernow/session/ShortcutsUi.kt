@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
+import fr.leslignesclaires.kybernow.ui.cristal.take
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -69,7 +70,7 @@ internal fun ShortcutsSheet(sheet: ShortcutSheet, onClose: () -> Unit, modifier:
     val tv = LocalTv.current
     val first = remember { FocusRequester() }
     // Une image d'attente : la vue d'interface peut venir de passer de GONE à visible.
-    LaunchedEffect(sheet) { withFrameNanos { }; runCatching { first.requestFocus() } }
+    LaunchedEffect(sheet) { withFrameNanos { }; take(first) { false } }
     BoxWithConstraints(modifier.fillMaxSize().drawBehind { drawRect(Color(0x66050709)) }.pointerInput(onClose) { detectTapGestures { onClose() } }.testTag("raccourcis"), Alignment.Center) {
         val two = maxWidth > 900.dp && sheet.sections.size > 1
         val high = maxHeight

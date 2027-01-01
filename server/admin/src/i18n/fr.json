@@ -206,6 +206,8 @@
     "relayLockedAddress": "Accès hors de chez vous bloqué 10 min pour {address} après trop d'essais.",
     "relayAccessOn": "Accès hors de chez vous activé",
     "relayAccessOff": "Accès hors de chez vous coupé",
+    "directOn": "Connexion directe autorisée",
+    "directOff": "Connexion directe coupée",
     "lendTookOver": "Session fermée : l'ordinateur est prêté",
     "lendStarted": "Ordinateur prêté à {name}",
     "idleHost": "Session de {name} fermée après {minutes} min sans activité",
@@ -299,6 +301,8 @@
     "approvalDenied": "refusé par le gestionnaire, code {code}",
     "forbidden": "Pas accessible hors de chez vous.",
     "accessOff": "L'accès hors de chez vous est coupé dans Admin.",
+    "directOff": "La connexion directe n'est pas autorisée dans Admin.",
+    "directRelay": "Ce réseau ne permet pas la connexion directe : la session reste sur le relais.",
     "locked": "Accès hors de chez vous bloqué 10 min après trop d'essais."
   },
   "lend": {
@@ -479,6 +483,7 @@
     "noRightFixed": "Son compte KyberNow n'a pas le droit d'administrer cet ordinateur.",
     "unknownApp": "Cette app n'est pas dans le catalogue de l'ordinateur.",
     "badFolder": "Choisissez un dossier de votre dossier personnel sur l'ordinateur. Pour un autre disque, passez par Admin.",
+    "awayOff": "Allumez d'abord l'accès hors de chez vous, dans Admin.",
     "startupOff": "Une fois éteint puis rallumé, cet ordinateur ne sera plus joignable à distance : il faudra y ouvrir la Station.",
     "invitedConsoles": "Cet appareil a été ajouté par une invitation : il n'a pas accès aux consoles du réseau.",
     "what": {
@@ -491,6 +496,7 @@
       "sound": "Son",
       "awake": "Rester éveillé pendant une session",
       "idle": "Sessions inactives",
+      "direct": "Connexion directe",
       "startupOn": "La Station démarre avec l'ordinateur",
       "startupOff": "La Station ne démarre plus avec l'ordinateur",
       "apps": "App au début de la session",

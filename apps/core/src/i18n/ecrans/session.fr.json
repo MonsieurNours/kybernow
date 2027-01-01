@@ -284,7 +284,7 @@
     "gamesSeeItAsAn": "Les jeux la voient comme une manette Xbox, avec toutes ses touches."
   },
   "gamepadViewHelp": {
-    "theDualsenseForGamesThat": "La DualSense pour les jeux qui la connaissent, une manette Xbox pour les autres.",
+    "theDualsenseForGamesThat": "La DualSense si votre ordinateur peut la montrer aux jeux, une manette Xbox sinon.",
     "gamesShowTheDualsenseButtons": "Les jeux affichent les touches de la DualSense. Les plus anciens peuvent ne pas la reconnaître.",
     "forGamesThatOnlyKnow": "Pour les jeux qui ne connaissent que les manettes Xbox."
   },

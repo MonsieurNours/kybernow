@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.ui.connection
 
+import fr.leslignesclaires.kybernow.ui.cristal.Held
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,16 +108,16 @@ fun ConnectionScreen(c: Connecting, form: Form, cancel: () -> Unit, modifier: Mo
     val t = texts()
     val p = LocalCristal.current
     val stop = t.link("connection.cancel")
-    if (inPlace && form == Form.Phone) return Column(modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = y), horizontalAlignment = Alignment.CenterHorizontally) {
+    if (inPlace && form == Form.Phone) return Held(Unit) { Column(modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = y), horizontalAlignment = Alignment.CenterHorizontally) {
         KText(c.name, KnStyle(false, 640, 125f, 28f, 1.45f, -0.02f), wrap = Wrap.Balance, align = 0, title = true, maxLines = 2)
         if (c.detail.isNotEmpty()) KText(c.detail, KnStyle.body(16f), Modifier.padding(top = 4.dp), p.muted, align = 0, maxLines = 1)
         StepList(c, StepsLook.Phone, Modifier.padding(top = 20.dp, bottom = 12.dp))
         KButton(stop, cancel, fill = Color.Transparent)
-    }
+    } }
     if (inPlace && form == Form.Tv) {
         val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-        return Column(modifier.fillMaxSize().padding(start = x, end = 96.dp, top = y)) {
+        ArrivalFocus(first)
+        return Held(Unit) { Column(modifier.fillMaxSize().padding(start = x, end = 96.dp, top = y)) {
             KText(c.name, KnStyle.title(84f, 1f, -0.032f), Modifier.padding(top = 14.dp).offset(x = (-2.5).dp), wrap = Wrap.Balance, title = true, maxLines = 2)
             if (c.detail.isNotEmpty()) KText(c.detail, KnStyle.body(30f), Modifier.padding(top = 14.dp), p.textSecond, maxLines = 1)
             StepList(c, StepsLook.Tv, Modifier.padding(top = 34.dp, bottom = 24.5.dp))
@@ -126,7 +127,7 @@ fun ConnectionScreen(c: Connecting, form: Form, cancel: () -> Unit, modifier: Mo
                     KText(stop, KnStyle.body(26f), color = p.textSecond, spoken = "")
                 }
             }
-        }
+        } }
     }
     val look = when (form) { Form.Phone -> StepsLook.Phone; Form.PhoneLand -> StepsLook.Land; Form.Tv -> StepsLook.Tv; else -> StepsLook.Tablet }
     Journey(form, c.name, modifier, lead = c.detail, acts = listOf(JourneyAct(stop, go = cancel)), top = top, bottom = bottom, start = start, width = width, tight = true) { StepList(c, look, if (form == Form.Phone) Modifier.align(Alignment.CenterHorizontally) else Modifier.widthIn(max = look.width)) }

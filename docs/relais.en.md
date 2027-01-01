@@ -63,10 +63,10 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 | `reserve` | Station → relay | `req`, `preferred` (wanted code, optional) |
 | `reserved` | relay → Station | `req`, `code` (the wanted code if free, otherwise another) |
 | `release` | Station → relay | `code` |
-| `open_flow` | app → relay | `req`, `key` (the app's flow number, stable while its listening point lives), and `holder`: whose flow this is (“A flow says whose it is”) |
+| `open_flow` | app → relay | `req`, `key` (the app's flow number, stable while its listening point lives), and `holder`: whose flow this is (“A flow says whose it is”); 0.90: `to: "tunnel"`, to the Station's tunnel itself (echoes and marks of the direct connection), outside the count of four flows |
 | `flow_open` | relay → Station | `flow`, `client`, `key`, `ip` (the client's public address), and `holder` as the app wrote it |
-| `flow_accept` / `flow_refuse` | Station → relay | `flow`; `reason` for a refusal |
-| `flow_ready` / `flow_refused` | relay → app | `req`, `flow`; `reason` for a refusal |
+| `flow_accept` / `flow_refuse` | Station → relay | `flow`, and `direct` if this flow may take the direct connection; `reason` for a refusal |
+| `flow_ready` / `flow_refused` | relay → app | `req`, `flow`, `direct` as the Station said it; `reason` for a refusal |
 | `flow_close` | both ways | `flow` (the receiver's flow number) |
 | `client_gone` | relay → Station | `client` (no connection left from that client) |
 | `station` | relay → app | `online` (the Station leaves or comes back) |
@@ -83,6 +83,8 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 | `screen_check` | relay → Station | 0.90: the answer for an ongoing session would change (`account`, or all): ask again right away |
 | `screen_opened` | Station → relay | 0.90: a screen session opens (`id`, `account`, `browser`), for the log |
 | `people` / `people_list` | Station → relay / answer | 0.90: who has a screen right on this computer (`account`, `name`, empty for an account without a name), to give a key to someone who has never come; 150 at most. `partial`: others have access without being named (a team the owner isn't in, or more than 300 people to read). Two people whose names read the same, accents and letters from other alphabets included, each get their mark (“Ana · 8IGY”), which the computer's and the team's pages show too. 6 per minute; `screen_renew` and `screen_opened`, together, 60 per minute, apart from the attaching requests |
+| `observed` | relay → Station, app | 0.90, to whoever asked for it (`hello.observe`), over QUIC only: `ip`, `port`, the address the relay sees; after `welcome`, then at each change ([connexion-directe.en.md](connexion-directe.en.md)) |
+| `access_check` | relay → Station | 0.90: a right, a device or an account has changed (`account`, or all; `at`: the relay's time): its direct connection closes, and only reopens with a token issued since |
 | `attached` / `detached` | relay → Station | Attached (relay, account, owner, keys); detached in the console |
 | `enroll` | Station → relay | KyberNow accounts, batch 5: enrollment (silent installation) with an organization token; answer `attached` (with `req`) or `error` `enroll_refused` (reason in `message`) / `no_accounts` (docs/comptes.en.md, “People, rights and organizations” and “Installers”) |
 

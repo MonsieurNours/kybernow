@@ -206,6 +206,8 @@
     "relayLockedAddress": "Access away from home blocked for 10 min for {address} after too many attempts.",
     "relayAccessOn": "Access away from home turned on",
     "relayAccessOff": "Access away from home turned off",
+    "directOn": "Direct connection allowed",
+    "directOff": "Direct connection turned off",
     "lendTookOver": "Session closed: the computer is lent",
     "lendStarted": "Computer lent to {name}",
     "idleHost": "Session of {name} closed after {minutes} min without activity",
@@ -299,6 +301,8 @@
     "approvalDenied": "refused by the manager, code {code}",
     "forbidden": "Not available away from home.",
     "accessOff": "Access away from home is turned off in Admin.",
+    "directOff": "Direct connection is not allowed in Admin.",
+    "directRelay": "This network doesn't allow a direct connection: the session stays on the relay.",
     "locked": "Access away from home blocked for 10 min after too many attempts."
   },
   "lend": {
@@ -479,6 +483,7 @@
     "noRightFixed": "Its KyberNow account isn't allowed to manage this computer.",
     "unknownApp": "This app isn't in the computer's catalog.",
     "badFolder": "Choose a folder inside your home folder on the computer. For another drive, use Admin.",
+    "awayOff": "Turn on access away from home first, in Admin.",
     "startupOff": "Once shut down and turned back on, this computer can no longer be reached remotely: the Station will have to be opened on it.",
     "invitedConsoles": "This device was added by an invitation: it has no access to the network's consoles.",
     "what": {
@@ -491,6 +496,7 @@
       "sound": "Sound",
       "awake": "Stay awake during a session",
       "idle": "Inactive sessions",
+      "direct": "Direct connection",
       "startupOn": "The Station starts with the computer",
       "startupOff": "The Station no longer starts with the computer",
       "apps": "App at the start of the session",

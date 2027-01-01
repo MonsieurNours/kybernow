@@ -234,6 +234,7 @@
 		DA276E7D52B66821093E4641 /* KyberTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01C32CCA3D27566E365281AC /* KyberTypes.swift */; };
 		DA6906C0CE3D758F5B735BDE /* VideoRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 323EA304E0762094819E42DC /* VideoRenderer.swift */; };
 		DC25A61C0C1C1F77B6E3A2D7 /* Titles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 060A5801B9BAAC100F96EDB0 /* Titles.swift */; };
+		DD83EEE9E3831E87E199B6B2 /* PaintVeil.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BAF36143C6BBC8C60969F93 /* PaintVeil.swift */; };
 		DE1F27E722CA3C6537882A48 /* AutoTestCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 709E1B34D6D39E4AF68740C7 /* AutoTestCore.swift */; };
 		DE6083BC61793546E865707F /* ConnectionStage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3AB4AE04D568DA0D66B1897 /* ConnectionStage.swift */; };
 		DF39DB838EC8E31DBE56ECEF /* p-eteint-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = 0FEC696793E4303CFE253150 /* p-eteint-nuit.webp */; };
@@ -473,6 +474,7 @@
 		99E8179D1B8E0B5A1C34D3C3 /* DialogPad.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialogPad.swift; sourceTree = "<group>"; };
 		9AB840EE5A0BDB6A64AD5E71 /* TitleRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitleRow.swift; sourceTree = "<group>"; };
 		9AB92AF62C3735B4A9102B95 /* SurfacesPeintes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurfacesPeintes.swift; sourceTree = "<group>"; };
+		9BAF36143C6BBC8C60969F93 /* PaintVeil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintVeil.swift; sourceTree = "<group>"; };
 		9D624665559EC86B003EBDA3 /* CrystalStepMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalStepMark.swift; sourceTree = "<group>"; };
 		9E65F421E347662BB777AEE6 /* SessionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionEngine.swift; sourceTree = "<group>"; };
 		9F18AD045A5685E663E9E2C6 /* petite-eteinte-nuit.webp */ = {isa = PBXFileReference; path = "petite-eteinte-nuit.webp"; sourceTree = "<group>"; };
@@ -870,6 +872,7 @@
 				0D291D05E4F4B62023317F93 /* InactifRegles.swift */,
 				C48EB8442DADB2C031BFAB85 /* ManettePaires.swift */,
 				7137FF3123DE9BDFF1718AE2 /* ManetteRegles.swift */,
+				9BAF36143C6BBC8C60969F93 /* PaintVeil.swift */,
 				2C79563648B61D2733437116 /* Parcours.swift */,
 				8AAF5E4FE06646169728C133 /* ParcoursDialogues.swift */,
 				194A55EF62AB94F7E59F225B /* ParcoursModel.swift */,
@@ -1268,6 +1271,7 @@
 				2A2194F2DF813C2AF32771FE /* Near.swift in Sources */,
 				1C71AF4CD416755E641ACEB0 /* NearDesk.swift in Sources */,
 				7722544BA349FA3A8CC26F5E /* Notifications.swift in Sources */,
+				DD83EEE9E3831E87E199B6B2 /* PaintVeil.swift in Sources */,
 				9000AC9230311E287EEE8D69 /* Parcours.swift in Sources */,
 				1850C419F3B9065E1B218DAC /* ParcoursDialogues.swift in Sources */,
 				EDBFCCD53489933ECF023F7A /* ParcoursModel.swift in Sources */,

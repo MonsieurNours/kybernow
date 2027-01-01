@@ -298,6 +298,10 @@ class LendUiTest {
         show(FormFactor.PHONE) { SessionOverlay(ui) }
         ui.state.capsule.value = Capsule.LendRequest("Léa")
         rule.onNodeWithText("Léa veut emprunter l'ordinateur.").assertExists()
+        // Elle vient d'arriver : un appui déjà parti n'y répond pas.
+        rule.onNodeWithText("Voir").performClick()
+        assertEquals(emptyList<String>(), actions.calls)
+        afterHold()
         rule.onNodeWithText("Voir").performClick()
         assertEquals(listOf("prêter"), actions.calls)
     }
@@ -361,6 +365,7 @@ class LendUiTest {
         show(FormFactor.PHONE) { EndedPage(ui) { ui.actions.quit() } }
         rule.onNodeWithText("Matthieu a repris l'ordinateur").assertExists()
         rule.onNodeWithText("Revenir").assertDoesNotExist()
+        afterHold()
         rule.onNodeWithText("Revenir à l’accueil").performClick()
         assertEquals(listOf("quitter"), actions.calls)
     }
@@ -374,6 +379,7 @@ class LendUiTest {
         show(FormFactor.PHONE) { EndedPage(ui) { ui.actions.quit() } }
         rule.onNodeWithText("Vous avez rendu l'ordinateur").assertExists()
         rule.onNodeWithText("Vous pouvez revenir pendant 15${nbsp}min.").assertDoesNotExist()
+        afterHold()
         rule.onNodeWithText("Revenir à l’accueil").performClick()
         assertEquals(listOf("quitter"), actions.calls)
     }
@@ -385,6 +391,7 @@ class LendUiTest {
         show(FormFactor.PHONE) { EndedPage(ui) { ui.actions.quit() } }
         rule.onNodeWithText("L'ordinateur prêté ne répond plus.", substring = true).assertExists()
         rule.onNodeWithText("Vous pouvez revenir pendant 15${nbsp}min.", substring = true).assertExists()
+        afterHold()
         rule.onNodeWithText("Revenir").performClick()
         assertEquals(listOf("revenir"), actions.calls)
         ui.comeBack = ComeBack(ComeBack.Step.WAITING)

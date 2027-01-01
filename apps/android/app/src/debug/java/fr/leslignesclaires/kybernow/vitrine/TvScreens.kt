@@ -6,6 +6,10 @@ import fr.leslignesclaires.kybernow.ui.AutoTestPanel
 import fr.leslignesclaires.kybernow.ui.AutoTestActions
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.runtime.CompositionLocalProvider
+import fr.leslignesclaires.kybernow.ui.home.Bars
+import fr.leslignesclaires.kybernow.ui.home.TitleSearch
+import fr.leslignesclaires.kybernow.ui.home.ShelfActions
+import fr.leslignesclaires.kybernow.ui.home.AllTitles
 import fr.leslignesclaires.kybernow.ui.home.HomeNotice
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.block.BlockPlace
@@ -74,6 +78,7 @@ internal fun tvScreens() = with(VitrineScreens) {
     add("tv.accueil.haut") { s, d -> Tv(s, d.tv(texts()), focus = TvFocus.Top) }
     add("tv.accueil.profil") { s, d -> Tv(s, d.tv(texts(), profile = 1), focus = TvFocus.Profile, focusAt = 1) }
     add("tv.accueil.mac") { s, d -> Tv(s, d.tv(texts()), 1) }
+    for ((id, search) in SEARCHES) add("tv.$id") { s, d -> Tv(s, d.tv(texts())) { Box(Modifier.fillMaxSize()) { AllTitles(true, d.tv(texts())[0], ShelfActions(), Form.Tv, {}, Bars(0.dp, 0.dp), search) } } }
     add("tv.vide") { s, d -> Tv(s, d.tv(texts()).map { it.copy(shelf = Shelf.Empty) }) }
     add("tv.lecture") { s, d -> Tv(s, d.tv(texts()).map { it.copy(shelf = Shelf.Reading) }) }
     add("tv.travail") { s, d -> Tv(s, d.tv(texts()), 3) }
