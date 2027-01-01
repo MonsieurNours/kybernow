@@ -1,27 +1,50 @@
 diff --git a/kynput/src/linux/host_cursor.rs b/kynput/src/linux/host_cursor.rs
-index d551550..86130ab 100644
+index d55155038..65d6e9a9f 100644
 --- a/kynput/src/linux/host_cursor.rs
 +++ b/kynput/src/linux/host_cursor.rs
-@@ -92,12 +92,15 @@ impl Backend {
+@@ -20,6 +20,7 @@
+ 
+ use std::os::unix::io::{AsRawFd, RawFd};
+ use std::sync::{Arc, Mutex, Weak};
++use std::sync::mpsc::{Receiver, Sender, channel};
+ 
+ use log::warn;
+ use xcb;
+@@ -55,6 +56,7 @@ impl Backend {
+     fn create(
+         consumer: Weak<dyn InputConsumer>,
+         display_list: Arc<Mutex<Vec<Display>>>,
++        started: Receiver<()>,
+     ) -> Result<Box<dyn RawFdHandlerBackend>> {
+         let (conn, screen_num) =
+             xcb::Connection::connect_with_extensions(None, &[xcb::Extension::XFixes], &[])?;
+@@ -92,12 +94,22 @@ impl Backend {
          });
          conn.flush()?;
  
 -        // Start handler
 -        Ok(Box::new(Backend {
-+        // Start handler, with the current cursor: a game that is already running may have hidden it
 +        let backend = Box::new(Backend {
              consumer,
              conn,
              display_list,
 -        }))
 +        });
-+        backend.send_cursor()?;
++
++        // The current cursor first: a game that is already running may have hidden it. Once the
++        // pipeline has started, on this thread, so that a later change never goes out before it.
++        // A failure is no reason to stop following the cursor.
++        if started.recv().is_ok()
++            && let Err(e) = backend.send_cursor()
++        {
++            warn!("Couldn't read the current cursor: {e}");
++        }
 +
 +        Ok(backend)
      }
  
      fn get_display_id(&self, x: i32, y: i32) -> Result<Option<u32>> {
-@@ -120,7 +123,13 @@ impl Backend {
+@@ -120,7 +132,13 @@ impl Backend {
          let x = reply.x() as i32;
          let y = reply.y() as i32;
  
@@ -36,7 +59,7 @@ index d551550..86130ab 100644
              warn!("Couldn't find display at {x}x{y}");
  
              return Ok(());
-@@ -129,7 +138,9 @@ impl Backend {
+@@ -129,7 +147,9 @@ impl Backend {
          let width: u32 = reply.width().into();
          let height: u32 = reply.height().into();
  
@@ -47,7 +70,7 @@ index d551550..86130ab 100644
  
          let cursor = if hidden {
              Cursor {
-@@ -162,11 +173,16 @@ impl Backend {
+@@ -162,11 +182,16 @@ impl Backend {
  
  impl RawFdHandlerBackend for Backend {
      fn on_ready(&mut self) -> Result<()> {
@@ -69,3 +92,44 @@ index d551550..86130ab 100644
          }
      }
  }
+@@ -180,6 +205,8 @@ impl AsRawFd for Backend {
+ pub struct HostCursorHandler {
+     handler: RawFdHandler,
+     display_list: Arc<Mutex<Vec<Display>>>,
++    /// Until the pipeline starts; dropped without a word if it stops before.
++    start: Mutex<Option<Sender<()>>>,
+ }
+ 
+ impl HostCursorHandler {
+@@ -187,21 +214,30 @@ impl HostCursorHandler {
+         let display_list = Arc::new(Mutex::new(host_config.display_list.clone()));
+         let display_list_builder = display_list.clone();
+ 
+-        let builder = Box::new(move || Backend::create(consumer, display_list_builder));
++        let (start, started) = channel();
++
++        let builder = Box::new(move || Backend::create(consumer, display_list_builder, started));
+ 
+         Ok(Self {
+             handler: RawFdHandler::new(builder)?,
+             display_list,
++            start: Mutex::new(Some(start)),
+         })
+     }
+ }
+ 
+ impl InputHandler for HostCursorHandler {
+     fn start(self: Arc<Self>) -> Result<()> {
++        if let Some(start) = self.start.lock()?.take() {
++            // The thread is gone: no X server, already in the log
++            let _ = start.send(());
++        }
++
+         Ok(())
+     }
+ 
+     fn stop(self: Arc<Self>) -> Result<()> {
++        self.start.lock()?.take();
+         self.handler.stop()?;
+ 
+         Ok(())

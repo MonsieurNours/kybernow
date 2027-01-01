@@ -54,6 +54,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Linux Station: a PlayStation controller's buttons are right in more games.** In some, cross came as square. Just update the Station.
 - **Linux Station: clicks land where you aim, with their key.** A quick click or tap could go to the pointer's previous place, and Ctrl + click arrive as a plain click. Updating the Station is enough.
 - **Linux Station, Intel card: a sharp, smoother picture.** With H.264 it could stay blurry after a movement. On KDE, a game at 60 frames per second sometimes showed only half of them. Updating the Station is enough.
+- **Linux Station, KDE: the display follows your device's refresh rate above 60 Hz.** Updating the Station is enough.
+- **Linux Station: joining a game that is already running takes the mouse.** The pointer sometimes stayed free, and the view in the game did not follow.
 - **A click no longer goes to the old place when the network struggles.** In every app, the pointer's last position now goes along with the click. Updating the app is enough.
 - **Web client: one wheel notch makes a real notch.** In Chrome and Edge on Windows, it took six to make five on the computer.
 - **Horizontal scrolling goes the right way everywhere.** It went backwards from the Windows and Linux apps to a Linux or Mac Station, and from the browser, Android, LG TVs and the Apple TV to a Windows PC. For the browser, updating the Station is enough. For the apps, update both the app and the Station: as long as one of them is old, nothing changes.

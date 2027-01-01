@@ -55,6 +55,8 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 - **Station Linux : les boutons d'une manette PlayStation tombent juste dans plus de jeux.** Dans certains, croix arrivait comme carré. Il suffit de mettre à jour la Station.
 - **Station Linux : le clic tombe où vous visez, avec sa touche.** Un clic ou un toucher rapide pouvait partir à la place précédente du pointeur, et Ctrl + clic arriver en clic simple. Il suffit de mettre à jour la Station.
 - **Station Linux, carte Intel : une image nette et plus fluide.** En H.264, elle pouvait rester floue après un mouvement. Sous KDE, un jeu à 60 images par seconde n'en montrait parfois que la moitié. Il suffit de mettre à jour la Station.
+- **Station Linux, KDE : l'écran suit la fréquence de votre appareil au-delà de 60 Hz.** Il suffit de mettre à jour la Station.
+- **Station Linux : rejoindre un jeu déjà lancé prend bien la souris.** Le pointeur restait parfois libre, et la vue du jeu ne suivait pas.
 - **Un clic ne part plus à l'ancienne place quand le réseau peine.** Dans toutes les apps, la dernière position du pointeur accompagne maintenant le clic. Il suffit de mettre à jour l'app.
 - **Client web : un cran de molette fait un vrai cran.** Dans Chrome et Edge sous Windows, il en fallait six pour en faire cinq sur l'ordinateur.
 - **Le défilement horizontal va dans le bon sens partout.** Il partait à l'envers depuis les apps Windows et Linux face à une Station Linux ou Mac, et depuis le navigateur, Android, les téléviseurs LG et l'Apple TV face à un PC Windows. Pour le navigateur, il suffit de mettre à jour la Station. Pour les apps, mettez à jour l'app et la Station : tant que l'une des deux est ancienne, rien ne change.
