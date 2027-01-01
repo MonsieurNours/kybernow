@@ -182,6 +182,12 @@ extension AppModel {
         titles.start(store.hosts.map(\.id), directory: TitleStore.directory)
     }
 
+    /// Prêté : ses titres restent, ternis, avec leur raison, sans « Tout voir ».
+    func titlesLent(_ id: UUID) -> Bool { store.lends[id]?.isLent == true }
+
+    /// Les titres de cet ordinateur se touchent ; sinon, ils se voient.
+    func titlesOpen(_ id: UUID) -> Bool { HomeRules.touchesTitles(allowed: titles.opens(id), lent: titlesLent(id)) }
+
     /// Un titre choisi : la session s'ouvre et il se lance. Ordinateur éteint :
     /// réveillé d'abord, le titre gardé jusqu'à sa réponse.
     func open(_ title: GameTitle, on id: UUID) {

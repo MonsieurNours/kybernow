@@ -48,11 +48,21 @@ tient KyberNowIOS/Cristal/Stage.swift ".environment(\\.listGate, gate)" "la demi
 tient KyberNowIOS/Cristal/Pages.swift "wide: phone) { gate.run(action.run) }" "les boutons d'une page qui arrive répondent tout de suite"
 tient KyberNowIOS/Cristal/TouchBoard.swift '{ gate.run { session.end() } }' "« La connexion est coupée » répond tout de suite"
 tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un nom ou une couleur changés ne reviennent plus dans la session"
+# Le dernier passage : un contrat par écart fermé.
+tient ../tvos/KyberNowTV/SessionModel.swift "borrowSource.returning = loan != nil" "« Revenir » ne dit plus que le prêt a fini"
+tient KyberNowIOS/SessionController.swift "loanWatch.start(ask: " "« Revenir » reste après la fin du prêt"
+tient KyberNowIOS/SessionController.swift "if !menuComesFirst { super.showShortcutsReminder" "deux avis se disputent l'arrivée"
+tient KyberNowIOS/SessionController.swift "menuComesFirst = !isVisitor && near == nil && ArrivalNotice.due" "un invité perd le rappel des raccourcis"
+tient KyberNowIOS/SessionController.swift "stage?.trouble(quiet: idleEnded != nil)" "une session oubliée sonne comme une panne"
+tient KyberNowIOS/Cristal/TouchBoard.swift "noticeGate.run(a.run)" "« Accepter » répond à un appui parti avant lui"
+tient KyberNowIOS/Cristal/TouchBoard.swift "!shareAnswered.contains(" "une demande répondue reparaît"
+tient ../tvos/KyberNowTV/SessionModel.swift "if let last, store.host(host.id) != nil" "la dernière image d'un ordinateur retiré revient"
 # L'agrandissement suit l'ordinateur, d'où qu'on change le réglage ; il dit qu'il s'est coupé.
 tient KyberNowIOS/SessionController.swift "        followUpscale(engine)" "l'agrandissement n'est plus branché à la session"
 tient KyberNowIOS/SessionController.swift 'upscaleWatch = $host.map(\.settings)' "l'agrandissement changé dans les réglages n'atteint plus l'image en cours"
 tient KyberNowIOS/SessionController.swift "UIDevice.batteryStateDidChangeNotification" "débranché ou rebranché, l'agrandissement ne suit plus"
 tient KyberNowIOS/SessionController.swift "show(notice: UpscaleRule.cutNotice" "l'agrandissement se coupe sans le dire"
+tient KyberNowIOS/Cristal/TouchBoard.swift "guard let now else { noticeGate.show([]); return }" "le même avis, revenu, répond tout de suite"
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
 grep -q "over(reason: engine?.endingError)" "$APP/../tvos/KyberNowTV/SessionModel.swift" || { echo "ÉCHEC : la raison d'une fin n'est plus lue"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT

@@ -85,8 +85,17 @@ final class SessionController: SessionModel {
     func idleStay() { engine?.stay() }
     /// Les demandes de prêt déjà vues.
     @Published var lendSeen: Set<String> = []
+    @Published var shareAnswered: Set<String> = []
     /// À l'arrivée, les trois premières fois : où est le menu.
     @Published private(set) var menuReminder = false
+    /// Cette session dit où est le menu : le rappel des raccourcis se tait.
+    private var menuComesFirst = false
+    /// « Le réseau ralentit » : du débit voulu à celui visé (Mbit/s).
+    @Published private(set) var weakNotice: (from: Int, to: Int)?
+    private var weakNetwork = WeakNetwork()
+    /// L'image a été allégée pour cette session.
+    private var lightened = false
+    private let loanWatch = LoanWatch()
     /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
     private(set) var startedAudio = AudioChoice.auto
     private(set) var startedClipboard = true
@@ -414,7 +423,10 @@ final class SessionController: SessionModel {
     /// La première image est affichée, sous le bloc : il s'ouvre et l'on y entre.
     override func revealed() {
         // Où est le menu : les trois premières sessions d'un ordinateur ici.
-        if ArrivalNotice.due(for: host.id) {
+        // Un invité ou un ami garde le rappel des raccourcis.
+        // Un écran de plus n'a pas de menu.
+        menuComesFirst = !isVisitor && near == nil && ArrivalNotice.due(for: host.id)
+        if menuComesFirst {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
                 guard let self, self.phase == .streaming, !self.barOpen else { return }
                 self.menuReminder = true
@@ -424,6 +436,53 @@ final class SessionController: SessionModel {
         watchTouches()
         steps.picture()
         stage?.enter(video: videoArea) { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
+    }
+
+    override func showShortcutsReminder(after delay: TimeInterval) {
+        if !menuComesFirst { super.showShortcutsReminder(after: delay) }
+    }
+
+    /// La Station dit si le prêt de cet ami tient encore ; fini, « Revenir » s'en va.
+    /// Venu par un code, elle n'en dit rien : le quart d'heure décide.
+    private func watchLoan() {
+        guard !store.demo else { return }
+        loanWatch.start(ask: { [weak self] in
+            guard let source = self?.borrowSource, case let .account(login, password) = source.credentials else { return nil }
+            return (try? await Lend.status(source.target, login: login, password: password))?.mine
+        }, over: { [weak self] in
+            guard let self, canComeBack, case .failed = phase else { return }
+            lendEndText = String(localized: "Le prêt est terminé.")
+            let close = HomeAction(id: "close", title: said("close")) { [weak self] in self?.dismissFailure() }
+            lendPage = .farewell(LendFarewell(title: String(localized: "Le prêt est terminé.").replacingOccurrences(of: "'", with: "’"), actions: [close]), farewell)
+        })
+    }
+
+    // MARK: Le réseau ralentit
+
+    private func followNetwork(_ s: VideoStats) {
+        guard !isVisitor, near == nil, let aim = s.target else { return }
+        guard weakNetwork.tells(wanted: Double(aim.profile), aimed: Double(aim.bitrate), byNetwork: aim.reason == 1, free: phase == .streaming && !barOpen && noticeShown == nil) else { return }
+        weakNotice = (Int(aim.profile / 1_000_000), Int(aim.bitrate / 1_000_000))
+        let told = weakNetwork.told
+        DispatchQueue.main.asyncAfter(deadline: .now() + 14) { [weak self] in if self?.weakNetwork.told == told { self?.weakNotice = nil } }
+    }
+
+    func dismissWeak() { weakNotice = nil }
+    func seeWhy() { weakNotice = nil; openPanel(.state) }
+
+    /// L'image peut encore s'alléger : plus grande que 1080p à 60 images par seconde, sur un écran fait pour la session.
+    var canLighten: Bool {
+        let m = streamMode
+        return virtualDisplay && !lightened && host.settings.display != .physical && m.width * m.height * max(m.refresh, 60) > 1920 * 1080 * 60
+    }
+
+    /// « Alléger l'image » : 1920 × 1080 à 60 Hz, pour cette session seulement.
+    func lighten() {
+        weakNotice = nil
+        guard canLighten else { return }
+        lightened = true
+        engine?.setMode(SessionEngine.Mode(width: 1920, height: 1080, refresh: 60))
+        show(notice: Ecran.session("weakNetwork.pictureAt19201080And"))
     }
 
     /// Où l'image se montre dans la fenêtre, en points : entière, centrée, bandes noires comprises.
@@ -479,6 +538,7 @@ final class SessionController: SessionModel {
             return .farewell(LendFarewell(title: words, text: bye, actions: [close]), farewell)
         }
         guard canComeBack else { return nil }
+        watchLoan()
         return .farewell(LendFarewell(title: said("theConnectionDropped"), text: said("theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
                                       actions: [HomeAction(id: "back", title: said("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
@@ -494,7 +554,8 @@ final class SessionController: SessionModel {
         }
         let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
         steps.stop()
-        stage?.trouble()
+        // Une session oubliée n'est pas une panne : rien ne sonne.
+        stage?.trouble(quiet: idleEnded != nil)
         if let idleEnded, !isBorrower {
             let back = idleEnded.comeBack.map { HomeAction(id: "back", title: $0, kind: .primary) { [weak self] in self?.comeBackIdle() } }
             problem = .ended(name, sentence: idleEnded.text, lead: nil, actions: [back, home].compactMap { $0 })
@@ -878,6 +939,7 @@ final class SessionController: SessionModel {
         sessionLosses.frames += stats.lostFrames
         sessionLosses.packets += stats.lostPackets
         followCodec()
+        followNetwork(stats)
         if measured || networkWeak != wasWeak { objectWillChange.send() }
     }
 
@@ -1599,6 +1661,7 @@ final class SessionController: SessionModel {
 
     override func finish() {
         guard phase != .ended else { return }
+        loanWatch.stop()
         phase = .ended
         if !isVisitor { store.setSessionViaRelay(host, false) }
         // L'emprunt pas encore abouti : la demande est retirée chez l'hôte.
