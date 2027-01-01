@@ -65,6 +65,17 @@ const heurts = (...sel) => js((sel) => {
 }, sel)
 
 const essais = {
+  'ami : les quatre groupes à lui lire, sur sa fiche et avec son lien': async () => {
+    for (const path of ['acces/pret/sam', 'acces/pret/sam/lien']) {
+      await ouvre('admin2.ami.fiche')
+      await js(() => document.getElementById('sans-groupes').remove())
+      await va(path)
+      const lu = await jusqua(() => { const e = [...document.querySelectorAll('.prints')].find((x) => x.getClientRects().length); return e?.innerText }, `groupes, ${path}`)
+      assert.match(lu, /924F 0C7A 1EB3 58D0/)
+      assert.match(lu, /Sam/)
+      assert.ok(await js(() => document.documentElement.scrollWidth <= innerWidth), 'la page déborde')
+    }
+  },
   'clés : le mot de passe d’abord, puis la clé attend ici, avec la personne et le même code': async () => {
     await ouvre('cles.motdepasse')
     const saisit = (v) => js((v) => { const i = document.querySelector('.w-cote input[type=password]'); i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })) }, v)

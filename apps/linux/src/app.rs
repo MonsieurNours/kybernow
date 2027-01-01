@@ -1232,6 +1232,15 @@ impl Default for FriendForm {
     }
 }
 
+/// L'empreinte d'Admin d'une invitation (`InviteCheck` du cœur).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum InviteSeen {
+    Known(String),
+    Compare(String),
+    Wrong,
+    Silent,
+}
+
 /// Invitations (docs/invitations.md) : « Rejoindre avec un code » est tombé sur un code d'invitation
 /// (`ShareError::Invite` du cœur). L'écran « Ajouter {ordinateur} » demande le mot de passe donné avec le code ;
 /// `invite::redeem` ajoute l'ordinateur comme un ordinateur appairé, sans que personne ait à l'accepter. Le code
@@ -1240,6 +1249,8 @@ impl Default for FriendForm {
 pub struct InvitationForm {
     /// Le nom de l'ordinateur que dit la Station ; vide pour une Station qui ne le dit pas.
     pub computer: String,
+    /// L'empreinte d'Admin, comparée ou déjà connue : sans elle, le mot de passe ne part pas.
+    pub compared: Option<String>,
     /// Le mot de passe tapé (majuscules, espaces et tirets ne comptent pas pour la Station).
     pub password: String,
     /// Majuscule du pavé des lettres (manette), pour la touche suivante.
@@ -1985,6 +1996,8 @@ pub enum AddStep {
     Verify { address: String, port: u16, fingerprint: String },
     /// La même comparaison, avant que le mot de passe d'un compte d'ami parte.
     FriendVerify { address: String, port: u16, fingerprint: String },
+    /// Invitations : l'empreinte d'Admin à comparer avant que le mot de passe parte.
+    InviteVerify { fingerprint: String },
     /// L'adresse MAC de l'ordinateur choisi, pour le réveil par le réseau
     /// (Réglages de l'ordinateur › Réseau) : même champ et même pavé, en
     /// hexadécimal.
@@ -2772,9 +2785,14 @@ pub enum Action {
     FriendProbe { address: String, port: u16 },
     /// Un emprunt coupé : le prêt tient-il encore ?
     LoanCheck { session: SessionId, borrowed: String },
+    /// Relire le prêt d'un ordinateur à soi, avant d'y ouvrir un titre.
+    Reread(String),
     /// Invitations : le mot de passe pour le code d'invitation gardé par le pilote (`invite::redeem`), suivi sous ce
     /// numéro d'essai.
-    RedeemInvite { attempt: u32, password: String },
+    RedeemInvite { attempt: u32, compared: String, password: String },
+    /// Invitations : l'empreinte d'Admin, avant que le mot de passe parte. `hosts` : adresse, port et empreinte des
+    /// ordinateurs déjà là.
+    InviteLook { attempt: u32, hosts: Vec<(String, u16, String)> },
     /// Prêt de l'ordinateur, hôte, en session : une demande à Admin (code, demandes).
     Lend(SessionId, LendOp),
     /// Prêt de l'ordinateur, hôte, sur l'accueil : « Reprendre l'ordinateur » de cet ordinateur.
@@ -3034,6 +3052,8 @@ pub struct App {
     pub title_notes: HashMap<String, String>,
     /// Le titre à ouvrir avec la prochaine session de cet ordinateur.
     pub title_wanted: Option<(String, crate::titles::TitleRow)>,
+    /// L'ordinateur relu avant d'ouvrir le titre qui attendait son réveil, et s'il répond.
+    pub reread: Option<(String, bool)>,
     pub shortcuts_scroll: f32,
     pub shortcuts_view: std::cell::RefCell<crate::shortcuts::ShortcutsView>,
     /// Un clavier a servi (au salon, sur le Deck, sur KyberNow Link OS) : la liste montre aussi ses raccourcis.
@@ -3344,6 +3364,7 @@ impl App {
             shelves: HashMap::new(),
             title_notes: HashMap::new(),
             title_wanted: None,
+            reread: None,
             shortcuts_scroll: 0.0,
             shortcuts_view: Default::default(),
             keyboard_used: false,
@@ -3626,7 +3647,7 @@ impl App {
                 }
                 AddStep::List | AddStep::Link | AddStep::Added(_) => Target::Back,
                 AddStep::Address | AddStep::Mac => Target::KeyOk,
-                AddStep::Verify { .. } | AddStep::FriendVerify { .. } => Target::VerifyOk,
+                AddStep::Verify { .. } | AddStep::FriendVerify { .. } | AddStep::InviteVerify { .. } => Target::VerifyOk,
                 AddStep::Friend => match (self.layout.console(), self.friend.field) {
                     (false, FriendField::Login) => Target::FriendLogin,
                     (false, FriendField::Password) => Target::FriendPassword,
@@ -4399,7 +4420,7 @@ impl App {
                     vec![Action::StopPairing]
                 }
                 // Invitations : retour à « Rejoindre un partage », le code toujours là.
-                AddStep::Invitation => {
+                AddStep::Invitation | AddStep::InviteVerify { .. } => {
                     self.invitation_cancel();
                     Vec::new()
                 }
@@ -5058,6 +5079,12 @@ impl App {
                     self.go(Screen::Add);
                     return self.friend_send(fingerprint);
                 }
+                if let AddStep::InviteVerify { fingerprint } = self.add.step.clone() {
+                    self.invitation.compared = Some(fingerprint);
+                    self.add.step = AddStep::Invitation;
+                    self.go(Screen::Add);
+                    return self.invitation_go();
+                }
                 let AddStep::Verify { address, port, fingerprint } = self.add.step.clone() else { return Vec::new() };
                 self.add.step = AddStep::Code;
                 self.add.code = crate::model::pair_code();
@@ -5068,7 +5095,7 @@ impl App {
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
             Target::VerifyNo => {
-                if let AddStep::FriendVerify { .. } = self.add.step { return self.back() }
+                if let AddStep::FriendVerify { .. } | AddStep::InviteVerify { .. } = self.add.step { return self.back() }
                 self.add.step = AddStep::Address;
                 self.go(Screen::Add);
                 Vec::new()
@@ -6530,7 +6557,35 @@ impl App {
         self.invitation.attempt += 1;
         self.invitation.busy = true;
         self.invitation.message = None;
-        vec![Action::RedeemInvite { attempt: self.invitation.attempt, password: self.invitation.password.clone() }]
+        let attempt = self.invitation.attempt;
+        match self.invitation.compared.clone() {
+            Some(compared) => vec![Action::RedeemInvite { attempt, compared, password: self.invitation.password.clone() }],
+            None => vec![Action::InviteLook { attempt, hosts: self.store.hosts.iter().filter_map(|h| h.fingerprint.clone().map(|f| (h.address.clone(), h.port, f))).collect() }],
+        }
+    }
+
+    /// L'empreinte d'Admin, vue d'ici ou exigée par le relais : déjà connue, le mot de passe part ; sinon elle se compare,
+    /// et une autre que celle attendue arrête tout.
+    pub fn invitation_looked(&mut self, attempt: u32, seen: InviteSeen) -> Vec<Action> {
+        if !self.invitation_current(attempt) { return Vec::new() }
+        self.invitation.busy = false;
+        let (fingerprint, differs) = match seen {
+            InviteSeen::Silent => {
+                self.invitation_failed_now(nothing_answers());
+                return Vec::new();
+            }
+            InviteSeen::Known(f) => {
+                self.invitation.compared = Some(f);
+                return self.invitation_go();
+            }
+            InviteSeen::Compare(f) => (f, false),
+            InviteSeen::Wrong => (String::new(), true),
+        };
+        if differs { self.invitation.password.clear() }
+        self.add.step = AddStep::InviteVerify { fingerprint };
+        (self.add.message, self.add.differs) = (None, differs);
+        self.go(Screen::Add);
+        Vec::new()
     }
 
     /// « Annuler » (ou retour) : « Rejoindre un partage » revient, son code toujours là ; une réponse en route ne
@@ -6567,9 +6622,10 @@ impl App {
 
     /// Le mot de passe est refusé (ou la Station ne répond pas) : le texte, sous le champ.
     pub fn invitation_failed(&mut self, attempt: u32, message: String) {
-        if !self.invitation_current(attempt) {
-            return;
-        }
+        if self.invitation_current(attempt) { self.invitation_failed_now(message) }
+    }
+
+    fn invitation_failed_now(&mut self, message: String) {
         self.invitation.busy = false;
         self.invitation.message = Some(message);
         if !self.layout.console() {
@@ -6630,8 +6686,8 @@ impl App {
                 return Vec::new();
             }
         };
-        // Un lien remplit seulement : son empreinte se compare comme les autres, sauf celle d'un ordinateur déjà connu.
-        let sure = f.invite.is_none() || f.editing.is_some() || self.store.borrowed_like(&target.address, target.port, f.login.trim(), fp.as_deref()).is_some_and(|b| b.fingerprint.is_some());
+        // Ni un lien ni l'annonce du réseau ne suffisent : l'empreinte se compare une fois, sauf celle d'un ordinateur déjà connu.
+        let sure = f.editing.is_some() || self.store.borrowed_like(&target.address, target.port, f.login.trim(), fp.as_deref()).is_some_and(|b| b.fingerprint.is_some());
         let (address, port) = (target.address.clone(), target.port);
         (self.friend.to, self.friend.busy, self.friend.message) = (Some(target), true, None);
         match fp.filter(|_| sure) {
@@ -6653,8 +6709,9 @@ impl App {
         if !self.friend_waited() || !self.friend.to.as_ref().is_some_and(|t| t.address == address && t.port == port) { return }
         // Hors de portée, un lien qui passe par le relais : l'empreinte à comparer est celle que le relais exigera.
         let link = self.friend.invite.as_ref().filter(|_| self.friend.editing.is_none());
+        let announced = self.found.get(self.friend.station).filter(|_| link.is_none() && self.friend.editing.is_none()).and_then(|s| s.fingerprint.clone());
         let away = link.filter(|i| i.relay.is_some() && i.sid.is_some()).and_then(|i| i.fingerprint.clone());
-        let differs = link.and_then(|i| i.fingerprint.as_deref()).zip(fingerprint.as_deref()).is_some_and(|(said, seen)| !fingerprint::same_opt(Some(said), Some(seen)));
+        let differs = link.and_then(|i| i.fingerprint.as_deref()).or(announced.as_deref()).zip(fingerprint.as_deref()).is_some_and(|(said, seen)| !fingerprint::same_opt(Some(said), Some(seen)));
         let Some(fingerprint) = fingerprint.or(away) else { return self.friend_failed(nothing_answers()) };
         self.friend.busy = false;
         if differs { self.friend.password.clear() }
@@ -6853,6 +6910,11 @@ impl App {
     }
 
     /// Celle du sondage d'Admin. Une vue manquée ne dit rien : celle d'avant reste.
+    pub fn lend_reread(&mut self, host: &str, r: Result<Option<LendHostView>, ()>) {
+        self.reread = Some((host.into(), r.is_ok()));
+        if let Ok(Some(v)) = r { self.lend_polled(host, Some(LendAvail::Available), Some(v)) }
+    }
+
     pub fn lend_polled(&mut self, host: &str, avail: Option<LendAvail>, v: Option<LendHostView>) {
         let asked = self.lend_asked;
         match v {
@@ -10520,7 +10582,12 @@ pub(crate) mod tests {
         app.focus = Target::InvitationPassword;
         let acts = app.nav(Nav::Ok);
         let first = app.invitation.attempt;
-        assert_eq!(acts, vec![Action::RedeemInvite { attempt: first, password: "k7mq-p2x".into() }]);
+        assert_eq!(acts, vec![Action::InviteLook { attempt: first, hosts: Vec::new() }], "l'empreinte d'abord");
+        assert!(app.invitation_looked(first, InviteSeen::Compare("sha256:aa".into())).is_empty());
+        assert!(matches!(&app.add.step, AddStep::InviteVerify { .. }) && app.focus == Target::VerifyOk);
+        let acts = app.activate(Target::VerifyOk);
+        let first = app.invitation.attempt;
+        assert_eq!(acts, vec![Action::RedeemInvite { attempt: first, compared: "sha256:aa".into(), password: "k7mq-p2x".into() }]);
         assert!(app.activate(Target::InvitationGo).is_empty(), "un seul appel à la fois");
         app.invitation_failed(first, "Mot de passe refusé.".into());
         assert_eq!((app.invitation.busy, app.invitation.message.as_deref()), (false, Some("Mot de passe refusé.")));
@@ -10541,7 +10608,16 @@ pub(crate) mod tests {
         for c in "k7mqp2xa9fz3".chars() {
             app.activate(Target::Key(c));
         }
+        // Une autre empreinte que celle attendue : rien ne part, le mot de passe s'oublie.
+        let typed = app.invitation.clone();
         app.activate(Target::InvitationGo);
+        assert!(app.invitation_looked(app.invitation.attempt, InviteSeen::Wrong).is_empty());
+        assert!(app.add.differs && app.invitation.password.is_empty() && app.activate(Target::VerifyOk).is_empty());
+        (app.invitation, app.add.step, app.add.differs) = (typed, AddStep::Invitation, false);
+        app.activate(Target::InvitationGo);
+        // Déjà connue de cet appareil : rien à comparer.
+        let acts = app.invitation_looked(app.invitation.attempt, InviteSeen::Known("sha256:aa".into()));
+        assert!(matches!(&acts[..], [Action::RedeemInvite { compared, .. }] if compared == "sha256:aa"));
         let third = app.invitation.attempt;
         let invited = Host { id: "n".into(), name: "PC du salon".into(), address: "192.168.1.20".into(), port: 47990, fingerprint: Some("sha256:aa".into()), user: "Deck-ab12".into(), password: "s".into(), relay: Some(crate::model::HostRelay { server: "share.kybernow.app".into(), id: "abcd".into(), remote_access: true }), ..host() };
         assert_eq!(app.invitation_added(third, invited), vec![Action::Save, Action::Poll]);

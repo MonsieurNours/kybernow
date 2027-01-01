@@ -316,6 +316,12 @@ pub fn slot_cancelled(l: &Loan) -> String {
     l.slot.as_ref().map_or_else(String::new, |s| txv("settings.lend.hasBeenToldTheNext", &[("a", &l.friend), ("creneau", s)]))
 }
 
+/// La reprise, puis le retour : le titre et sa phrase, sur la page du prêt comme à l'accueil, au-dessus des titres.
+pub fn words(v: View, l: &Loan, left: u32) -> (String, String) {
+    if v == View::TakingBack { return (l.at("takingBackIn2", &clock(left)), l.v("isSavingTheirGame")) }
+    (t("theComputerIsYoursAgain").into(), format!("{}{}", if l.said.is_empty() { String::new() } else { format!("{} ", l.said) }, if l.os.is_empty() || l.os.starts_with("Windows") { t("yourWindowsSessionStayedOpen") } else { tr("Votre session est restée ouverte, comme vous l’aviez laissée.", "Your session stayed open, just as you left it.") }))
+}
+
 fn host(v: View, l: &Loan, now: f64, since: f64, place: Place) -> Html {
     let left = l.left(now);
     let connect = || big(tx("link.home.connect"), "connecter");
@@ -329,8 +335,8 @@ fn host(v: View, l: &Loan, now: f64, since: f64, place: Place) -> Html {
             acts: plain(tx("link.home.takeBack"), "reprendre"),
             ..Column::default()
         },
-        View::TakingBack => Column { dot: "veille", state: l.computer.clone(), title: l.at("takingBackIn2", &clock(left)), text: l.v("isSavingTheirGame"), more: time(left as f64 / 120.0, "av"), acts: plain(t("takeBackRightNow"), "toutdesuite"), ..Column::default() },
-        View::Yours => Column { state: l.computer.clone(), title: t("theComputerIsYoursAgain").into(), text: format!("{}{}", if l.said.is_empty() { String::new() } else { format!("{} ", l.said) }, if l.os.is_empty() || l.os.starts_with("Windows") { t("yourWindowsSessionStayedOpen") } else { tr("Votre session est restée ouverte, comme vous l’aviez laissée.", "Your session stayed open, just as you left it.") }), acts: connect(), ..Column::default() },
+        View::TakingBack => Column { dot: "veille", state: l.computer.clone(), title: words(v, l, left).0, text: words(v, l, left).1, more: time(left as f64 / 120.0, "av"), acts: plain(t("takeBackRightNow"), "toutdesuite"), ..Column::default() },
+        View::Yours => Column { state: l.computer.clone(), title: words(v, l, left).0, text: words(v, l, left).1, acts: connect(), ..Column::default() },
         View::Lost => Column { dot: "alerte", state: l.v("lentTo"), title: l.v("isNoLongerConnected"), text: t("theLoanStaysOpenFor").into(), more: time(left as f64 / 900.0, ""), acts: plain(tx("link.home.takeBack"), "toutdesuite"), ..Column::default() },
         View::Asleep => Column { dot: "eteint", state: tx("games.common.offline").into(), os: &l.os, title: l.computer.clone(), acts: big(tx("link.titles.reveiller"), "reveiller"), ..Column::default() },
         _ => Column { state: tx("link.home.states.online").into(), os: &l.os, title: l.computer.clone(), text: l.said.clone(), acts: html!("{}{}", connect(), plain(tx("settings.pret.preter"), "preter")), ..Column::default() },

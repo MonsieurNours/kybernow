@@ -436,13 +436,32 @@ pub fn invite_keep(code: invite::InviteCode) {
     *INVITE.lock().unwrap() = Some(code);
 }
 
+/// Invitations : l'empreinte d'Admin à comparer, sondée sur le réseau ou exigée par le relais (`InviteCode::check`).
+pub fn invite_look(attempt: u32, hosts: Vec<(String, u16, String)>, tx: Sender<Event>) {
+    use crate::app::InviteSeen;
+    let code = INVITE.lock().unwrap().clone();
+    std::thread::spawn(move || {
+        let seen = code.map_or(InviteSeen::Silent, |c| {
+            let prints: Vec<String> = hosts.iter().map(|h| h.2.clone()).collect();
+            let at = hosts.iter().find(|h| h.0.eq_ignore_ascii_case(&c.target.host) && h.1 == c.target.port).map(|h| h.2.as_str());
+            match c.check(&prints, at) {
+                invite::InviteCheck::Known(f) => InviteSeen::Known(f),
+                invite::InviteCheck::Compare(f) => InviteSeen::Compare(f),
+                invite::InviteCheck::Wrong => InviteSeen::Wrong,
+                invite::InviteCheck::Silent => InviteSeen::Silent,
+            }
+        });
+        let _ = tx.send(Event::InviteLooked { attempt, seen });
+    });
+}
+
 /// Invitations (docs/invitations.md) : le mot de passe part avec le code gardé (`invite::redeem`, 15 s au plus, par le
 /// même chemin que « Rejoindre » : le réseau, ou le relais). L'ordinateur revient comme un ordinateur appairé par code
 /// (adresse et port d'Admin, empreinte épinglée, compte propre à cet appareil, relais pour l'ouvrir hors de chez soi) ;
 /// sur le réseau, Admin dit aussi son système et de quoi le réveiller, comme après un appairage. Un refus : le texte du
 /// cœur (`InviteError::text`), avec le nom de l'ordinateur.
-pub fn invite_redeem(attempt: u32, password: String, device: DeviceInfo, tx: Sender<Event>) {
-    let Some(code) = INVITE.lock().unwrap().clone() else {
+pub fn invite_redeem(attempt: u32, compared: String, password: String, device: DeviceInfo, tx: Sender<Event>) {
+    let Some(code) = INVITE.lock().unwrap().clone().map(|c| invite::InviteCode { compared: Some(compared), ..c }) else {
         let _ = tx.send(Event::Invited { attempt, result: Err(invite::InviteError::NoInvite.text(kybernow_core::i18n::current(), "")) });
         return;
     };
@@ -1009,6 +1028,24 @@ pub fn friend_add(address: String, port: u16, fingerprint: String, relay: Option
             let _ = tx.send(Event::FriendAdded(result));
         })
         .ok();
+}
+
+/// Le prêt d'un ordinateur qui vient de se réveiller, relu avant d'y ouvrir un titre. Une Station sans prêt répond par un
+/// refus : il n'est donc pas prêté.
+pub fn reread(host: Host, away: bool, tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let c = if away { super::accounts::admin(&host, true) } else { super::accounts::console_of(&host) };
+        let lent = match c.lend_state() {
+            Ok(v) => Ok(Some(lend_view(&v))),
+            Err(ConsoleError::Invalid(_)) => Ok(None),
+            Err(ConsoleError::Http { status, .. }) if !(502..=504).contains(&status) => Ok(None),
+            Err(e) => {
+                log::info!("{} : pas relu avant d'ouvrir un titre ({e})", host.name);
+                Err(())
+            }
+        };
+        let _ = tx.send(Event::Reread { id: host.id, lent });
+    });
 }
 
 /// La vue du prêt pour l'interface (`LendView` du cœur).

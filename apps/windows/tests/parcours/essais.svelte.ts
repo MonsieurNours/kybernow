@@ -21,14 +21,16 @@ import Settings from '../../ui/src/console/Settings.svelte'
 import Shelf from '../../ui/src/console/Shelf.svelte'
 import Gamepads from '../../ui/src/settings/Gamepads.svelte'
 import LendCode from '../../ui/src/settings/LendCode.svelte'
+import HomeScreen from '../../ui/src/cristal/HomeScreen.svelte'
+import TitleRow from '../../ui/src/cristal/TitleRow.svelte'
 
-const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, Gamepads } as unknown as Record<string, Component>
+const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, HomeScreen, TitleRow, Gamepads } as unknown as Record<string, Component>
 setAppearance('dark')
 await load(['link', 'settings', 'games', 'session'], 'fr')
 const target = document.getElementById('app')!
 target.className = 'kn'
 target.dataset.theme = 'dark'
-target.style.cssText = 'position:fixed;inset:0'
+target.style.cssText = 'position:fixed;inset:0;--left:0;--top:0'
 let shown: object | null = null
 Object.assign(window, {
   essai: {

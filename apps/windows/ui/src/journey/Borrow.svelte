@@ -11,7 +11,7 @@
   import { sounds } from '../lib/sounds'
   import { t } from '../lib/i18n/index.svelte'
   import Entry from './Entry.svelte'
-  import Groups from './Groups.svelte'
+  import Compare from './Compare.svelte'
   import Loan, { type LoanFacts } from '../cristal/Loan.svelte'
   import LoanEnd from './LoanEnd.svelte'
   import { show } from './look.svelte'
@@ -151,11 +151,7 @@
   </Surface>
 {:else if seen}
   <Surface {open} onclose={leave} place="dialog" class="borrow" labelledby="borrow-t">
-    <h2 id="borrow-t">{A('checkComputer.isThisReally', { n: seen.computer ?? theirs })}</h2>
-    <p>{A('checkComputer.lookAtAdminOnThe')}</p>
-    <div class="print"><Groups fingerprint={seen.fingerprint} /><p class="hint">{t('add.compare_admin')}</p></div>
-    {#if error}<p class="no" role="alert">{error}</p>{/if}
-    <div class="acts"><Button kind="primary" size="large" disabled={working} onclick={() => add(seen!.fingerprint)}>{A('checkComputer.theyMatch')}</Button><Button size="large" disabled={working} onclick={() => (wrong = true)}>{A('checkComputer.theyreDifferent')}</Button></div>
+    <Compare id="borrow-t" name={seen.computer ?? theirs} who={host} fingerprint={seen.fingerprint} {error} {working} onsame={() => add(seen!.fingerprint)} onwrong={() => (wrong = true)} />
   </Surface>
 {:else if s.kind === 'invite'}
   {@render account(host ? L('isLendingYouTheirComputer', { h: host }) : L('withAFriendAccount'), L('itsAddedToYourHome', { identifiant: s.invite.login }), L('add'))}
@@ -164,13 +160,6 @@
 {:else if loan}<Loan facts={loan} />{:else if s.kind === 'end'}<LoanEnd end={s.end} at={ends - 120_000} {onclose} {oncomeback} />{/if}
 
 <style>
-  .print {
-    margin-top: 18px;
-  }
-  .hint {
-    margin-top: 10px;
-    color: var(--kn-muted);
-  }
   :global(.at-dialog > .surface.borrow) {
     width: min(480px, 100% - 40px);
     padding: 32px 34px 28px;

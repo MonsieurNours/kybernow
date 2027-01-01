@@ -2,7 +2,7 @@
 
 [English](manettes.en.md) · Français
 
-Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android (télé, téléphone et tablette), Mac, Linux, LG et Apple TV ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
+Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). La page est écrite pour Android (télé, téléphone et tablette), le Mac, l'iPhone et l'iPad, l'Apple TV, Linux et LG ; les autres apps suivent. Sur une app qui ne l'a pas, rien ne change.** Dessin validé par l'auteur, dans les maquettes : scène « Manettes » à la télé, « Manettes » dans les réglages de l'app au bureau et au téléphone. Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
 
 ## Ce que la personne vit
 
@@ -125,7 +125,7 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 6. L'app n'est plus devant (autre app, volet, fenêtre en arrière-plan) : annuler la mesure et oublier la position, puis attendre un nouveau mouvement. Le système n'envoie plus rien, et un stick penché passerait pour un stick immobile et décalé.
 7. Le réglage reste sur l'appareil : ni compte, ni transfert vers un autre.
 
-Mac : `KyberKit/PadSticks.swift` et `Cristal/ReglagesManettes.swift`, par le pont Apple ([coeur-apple.md](coeur-apple.md)). Hors session, le lecteur du cœur tourne tant que la page est ouverte, et relit la position des sticks : SDL ne dit pas celle d'un stick décalé auquel personne n'a touché.
+Mac, iPhone et iPad : `KyberKit/PadSticks.swift` et `Cristal/ReglagesManettes.swift`, par le pont Apple ([coeur-apple.md](coeur-apple.md)). Au téléphone, un écran à la fois (`RgPadsHand`) ; couché, le cadran passe à côté du texte. iPhone et iPad lisent leurs manettes par `GamepadBridge` : au retour dans l'app, la page attend que le stick ait bougé. Sur Mac, hors session, le lecteur du cœur tourne tant que la page est ouverte, et relit la position des sticks : SDL ne dit pas celle d'un stick décalé auquel personne n'a touché.
 
 Windows : page `Gamepads.svelte`, règle `src/sticks.rs`, fil `src/ui/sticks.rs`. L'app passée derrière, la mesure est oubliée et la position relue au retour.
 

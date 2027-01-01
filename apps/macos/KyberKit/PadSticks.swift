@@ -159,8 +159,8 @@ public enum PadReader {
         public var heard: Bool
     }
 
-    /// Dans l'ordre de `PadButton::ALL`.
-    private static let names = ["cross", "circle", "square", "triangle", "create", "ps", "options", "l3", "r3", "l1", "r1", "dpad_up", "dpad_down", "dpad_left", "dpad_right"]
+    /// Dans l'ordre de `PadButton::ALL`, puis le clic du pavé.
+    private static let names = ["cross", "circle", "square", "triangle", "create", "ps", "options", "l3", "r3", "l1", "r1", "dpad_up", "dpad_down", "dpad_left", "dpad_right", "touchpad"]
     private static let queue = DispatchQueue(label: "fr.leslignesclaires.kybernow.manettes", qos: .userInitiated)
 
     /// À rappeler chaque seconde tant que la page est là. SDL peut avoir à

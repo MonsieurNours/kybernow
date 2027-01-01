@@ -163,6 +163,7 @@ struct SessionDialogs: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
+        .preference(key: StagePageKey.self, value: moment == .none ? 0 : StagePageKey.cut)
     }
 
     @ViewBuilder private var dialog: some View {

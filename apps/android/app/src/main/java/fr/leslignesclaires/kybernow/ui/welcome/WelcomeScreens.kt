@@ -31,6 +31,7 @@ class WelcomeActions(
     val skip: () -> Unit = {},
     /** « Connecter un compte » : la connexion de toujours (fenêtre du système ; le code au téléviseur est déjà là). */
     val signIn: () -> Unit = {},
+    val cancelSignIn: () -> Unit = {},
     /** « Créer un compte » : la page d'inscription dans le navigateur, puis l'avis. */
     val createAccount: () -> Unit = {},
     /** « Ajouter » un ordinateur vu sur le réseau. */

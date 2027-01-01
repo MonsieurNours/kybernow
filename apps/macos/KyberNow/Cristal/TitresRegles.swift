@@ -14,12 +14,6 @@ struct TitleList: Equatable {
     /// Les titres d'un ami : il les ouvre, sans favoris à lui.
     var lent = false
     var canStar: Bool { canLaunch && !lent }
-    /// La même liste, à voir sans l'ouvrir (ordinateur prêté en ce moment).
-    func onlySeen(_ on: Bool) -> TitleList {
-        var l = self
-        if on { l.canLaunch = false }
-        return l
-    }
     /// Celui que l'on reprend ; nul : rien n'a encore été ouvert.
     var resume: GameTitle?
     /// Tous, dans l'ordre de l'accueil.
