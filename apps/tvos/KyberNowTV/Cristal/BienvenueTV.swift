@@ -59,7 +59,8 @@ struct TVWelcome: View {
             .frame(width: 1920, height: 1080, alignment: .topLeading)
             .environment(\.tvFocus, tv)
             .defaultFocus($focus, first)
-            .tvKeepsFocus($focus, first)
+            // Un ordinateur qui apparaît se range en tête sans prendre le focus : OK irait à lui.
+            .tvKeepsFocus($focus, first, once: true)
             .onExitCommand(perform: back)
             .onChange(of: first, initial: true) { _, _ in
                 place()

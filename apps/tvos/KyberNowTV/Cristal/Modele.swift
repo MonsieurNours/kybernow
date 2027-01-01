@@ -91,6 +91,7 @@ extension AppModel {
         if journey.page != nil { journey.close() }
         consoles.closePair()
         consoles.closeAccounts()
+        closeFriendSheet()
         allTitles = nil
         accountMenu = false
         (removing, signingOut) = (nil, nil)

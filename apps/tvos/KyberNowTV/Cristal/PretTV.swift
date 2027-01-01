@@ -378,7 +378,7 @@ private struct AccountSheet: View {
     private var ready: Bool { (picked != nil || !address.trimmed.isEmpty) && !login.trimmed.isEmpty && !password.isEmpty && !busy }
 
     var body: some View {
-        TVDialog(first: compare != nil ? "memes" : "adresse", target: compare?.fingerprint ?? "", cancel: close) { focus in
+        TVDialog(first: compare != nil ? "memes" : picked.map { "pc-\($0.id)" } ?? "adresse", target: compare?.fingerprint ?? "", cancel: { if compare != nil { compare = nil } else { close() } }) { focus in
             if let c = compare {
                 TVDialogCompare(name: c.host, print: c.fingerprint ?? "", focus: focus) { compare = nil; send(c) } different: { app.wrongFriend() }
             } else {

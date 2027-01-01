@@ -30,7 +30,7 @@ struct TVJourneyView: View {
                 if let code = model.tvCode { TVAccountCode(model: model, code: code, layout: layout, stage: stage) }
             case .relay: TVRelay(model: model, relay: model.relay, layout: layout, stage: stage)
             default:
-                TVColumn(layout: layout, stage: stage, small: page == .list, first: first, target: model.name, back: page.tvBack ? { model.back() } : nil, focus: $focus) { content }
+                TVColumn(layout: layout, stage: stage, small: page == .list, first: first, target: model.name + (model.seen ?? ""), back: { model.back() }, hint: page.tvBack, focus: $focus) { content }
                     .id(page)
             }
         }
@@ -143,10 +143,14 @@ struct TVJourneyView: View {
         let near = newcomers
         return VStack(alignment: .leading, spacing: 0) {
             TVHeadline(t("add.addAComputer"))
-            if !synced.isEmpty { fromMac }
-            if near.isEmpty { TVWaiting(t("add.searchingThisNetwork")).padding(.top, 34 * u) } else { around(near) }
-            KNText(t("add.notInTheList"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1).padding(.top, 30 * u).padding(.bottom, 14 * u)
-            others
+            TVRoll {
+                VStack(alignment: .leading, spacing: 0) {
+                    if !synced.isEmpty { fromMac }
+                    if near.isEmpty { TVWaiting(t("add.searchingThisNetwork")).padding(.top, 34 * u) } else { around(near) }
+                    KNText(t("add.notInTheList"), .custom(28, weight: 600, leading: 1.06), color: kn.textSecond, maxLines: 1).padding(.top, 30 * u).padding(.bottom, 14 * u)
+                    others
+                }
+            }
         }
         .onChange(of: near.map(\.id), initial: true) { _, ids in gate.show(["liste"] + ids) }
     }
@@ -155,7 +159,7 @@ struct TVJourneyView: View {
     private var synced: [CloudHost] { app.store.demo ? [] : app.cloud.hosts.filter { app.store.host($0.id) == nil && app.store.same($0.consoleFingerprint) == nil } }
     private var fromMac: some View {
         VStack(spacing: 14 * u) {
-            ForEach(synced.prefix(2)) { c in
+            ForEach(synced) { c in
                 TVOption(id: "mac-\(c.id)", focus: $focus, icon: .devices, title: c.name, text: String(localized: "Depuis votre Mac"), height: 102) { gate.run { if app.addFromCloud(c) { model.addedElsewhere(c.id) } } }
             }
         }
@@ -165,7 +169,7 @@ struct TVJourneyView: View {
     /// Ceux qu'on voit sur ce réseau.
     private func around(_ near: [FoundComputers.Item]) -> some View {
         VStack(spacing: 14 * u) {
-            ForEach(near.prefix(3)) { item in
+            ForEach(near) { item in
                 TVOption(id: "pc-\(item.id)", focus: $focus, icon: .ecran, title: item.name, text: t("add.onThisNetwork"), height: 102) { gate.run { model.choose(item.candidate) } }
             }
         }
@@ -180,7 +184,12 @@ struct TVJourneyView: View {
             if !Available.everything {
                 // Pas dans les maquettes de la télé, et déjà dans l'app : le compte d'un ami, une console.
                 TVOption(id: "ami", focus: $focus, icon: .lend, title: LendText.withFriendAccount, text: t("add.someoneIsSharingOrLending"), height: 102) { model.borrow(nil) }
-                TVOption(id: "console", focus: $focus, icon: .pad, title: t("add.addAPlaystationConsole"), text: "PS5, PS4", height: 102) { model.close(); app.consoles.openAccounts() }
+                TVOption(id: "console", focus: $focus, icon: .pad, title: t("add.addAPlaystationConsole"), text: "PS5, PS4", height: 102) {
+                    // Ouverte depuis la bienvenue, la page des consoles est sur l'accueil : elle y reste.
+                    app.journeyReturn = .home
+                    model.close()
+                    app.consoles.openAccounts()
+                }
             }
         }
         .focusSection()
@@ -426,7 +435,7 @@ private struct TVJoin: View {
             #endif
         }
         .onDisappear { stage.pagePlace(nil, owner: owner) }
-        .onChange(of: share.code) { old, new in if new.count > old.count, digits.count == 6 { focus = "ok" } }
+        .onChange(of: share.code) { old, new in if new.count > old.count, digits.count == 6 { focus = "ok"; tv.settles() } }
     }
 
     private var pad: some View { TVDigitKeys(focus: $focus, type: type) }

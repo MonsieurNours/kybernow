@@ -345,14 +345,29 @@ final class AppModel: ObservableObject {
         // Accueil et compte KyberNow : `-demoWelcome 1|2|3`, `-demoAccountCard YES|final`,
         // `-demoPairedHint YES`, `-demoAway YES` (Welcome.swift).
         welcome.applyDemo(selected: selected.flatMap(store.host) ?? store.ordered.first)
+        // `-demoLate 6` : un ordinateur qui se montre après ce délai, pendant qu'on lit la page.
+        let late = UserDefaults.standard.double(forKey: "demoLate")
+        if late > 0 {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(late))
+                FoundComputers.demo = [.init(id: "192.0.2.40", name: "PC du salon", candidate: Candidate(name: "PC du salon", address: "192.0.2.40", port: 9443, expected: nil), fingerprint: nil)]
+                self?.welcome.objectWillChange.send()
+            }
+        }
         switch UserDefaults.standard.string(forKey: "screen") {
         case "add":
-            // `-demoNear YES` : deux ordinateurs vus sur un réseau d'essai ; rien ne leur est demandé.
+            // `-demoNear YES` : deux ordinateurs vus sur un réseau d'essai, cinq avec `-demoMany YES` ; rien ne leur est demandé.
             if UserDefaults.standard.bool(forKey: "demoNear") {
-                FoundComputers.demo = [("PC du salon", "192.0.2.40"), ("PC du bureau d'à côté", "192.0.2.41")].map { .init(id: $0.1, name: $0.0, candidate: Candidate(name: $0.0, address: $0.1, port: 9443, expected: nil), fingerprint: nil) }
+                FoundComputers.demo = ([("PC du salon", "192.0.2.40"), ("PC du bureau d'à côté", "192.0.2.41")]
+                    + (UserDefaults.standard.bool(forKey: "demoMany") ? [("Mac de l'atelier", "192.0.2.42"), ("PC du grenier", "192.0.2.43"), ("PC de la chambre", "192.0.2.44")] : [])).map { .init(id: $0.1, name: $0.0, candidate: Candidate(name: $0.0, address: $0.1, port: 9443, expected: nil), fingerprint: nil) }
             }
             journey.add()
         case "join": journey.join()
+        // `-screen journey -demoPage joinWaiting|joinDeclined|joinSilent|connected|askAccess|waitingAccess|accessGranted|accessRefused`.
+        case "journey":
+            let pages: [JourneyModel.Page] = [.joinWaiting, .joinDeclined, .joinSilent, .connected, .askAccess, .waitingAccess, .accessGranted, .accessRefused]
+            journey.join()
+            if let p = pages.first(where: { "\($0)" == UserDefaults.standard.string(forKey: "demoPage") }) { journey.pose(p, joinEnds: Date().addingTimeInterval(120)) }
         case "guest", "guest-menu":
             // `-screen guest|guest-menu -demoRole spectator|player|kbm|player_kbm` : la session d'un invité, sans Station.
             let role: ShareRole = switch UserDefaults.standard.string(forKey: "demoRole") { case "player": .player; case "kbm": .kbm; case "player_kbm": .playerKbm; default: .spectator }

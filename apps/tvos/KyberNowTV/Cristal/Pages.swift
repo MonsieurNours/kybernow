@@ -18,6 +18,8 @@ struct TVColumn<Content: View>: View {
     /// Ce que visent les boutons, quand cela peut changer tout seul.
     var target = ""
     var back: (() -> Void)?
+    /// « Retour », en haut. Faux : la page dit déjà comment en sortir ; la touche marche quand même.
+    var hint = true
     /// Un QR code à la place du bloc : son lien, et ce qu'il ouvre.
     var card: (link: String, label: String)?
     let focus: FocusState<String?>.Binding
@@ -35,7 +37,7 @@ struct TVColumn<Content: View>: View {
                 .tvFits(960)
                 .frame(width: 1810 - x, height: 960, alignment: .leading)
                 .padding(.leading, x).padding(.top, 60)
-            if back != nil {
+            if back != nil, hint {
                 HStack(spacing: 12 * u) {
                     TVKey(sign: .icon(.retour))
                     KNText(Ecran.link("start.common.back"), .body(26), color: kn.textSecond, maxLines: 1)
@@ -72,6 +74,23 @@ extension TVQRCard {
     func tvBesideText(_ x: CGFloat) -> some View {
         let k = min(1, (x - 150) / 520), side = 520 * k
         return environment(\.knUnit, k).padding(.leading, min(180, x - 50 - side)).padding(.top, 280 + (520 - side) / 2)
+    }
+}
+
+/// Une liste qui peut dépasser la page : elle défile avec le focus, à sa hauteur tant qu'elle tient.
+struct TVRoll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @State private var tall: CGFloat?
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        ScrollView(.vertical) {
+            content().padding(10 * u)
+                .background { GeometryReader { g in Color.clear.onChange(of: g.size.height, initial: true) { _, h in tall = h } } }
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: tall)
+        .padding(-10 * u)
     }
 }
 
