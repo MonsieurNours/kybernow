@@ -13,7 +13,7 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .entree{width:.58em;height:.7em;fill:none;stroke:currentColor;stroke-width:1.2;display:inline-block;vertical-align:middle}
 /* une jaquette absente : ses initiales */
 .jq-i{position:absolute;inset:0;display:grid;place-items:center;font:640 30cqw/1 var(--f);font-stretch:112%;letter-spacing:-.02em;color:#fff}
-.jq-i.t0{background:#5B3FD6}.jq-i.t1{background:#1D7FA8}.jq-i.t2{background:#1F8A66}.jq-i.t3{background:#A8541F}.jq-i.t4{background:#A83A6B}.jq-i.t5{background:#5E6C7A}.jq-i.t6{background:#7A4FC2}.jq-i.t7{background:#2F6E9E}
+.jq-i.t0{background:linear-gradient(135deg,#4A3FA8,#231C5E)}.jq-i.t1{background:linear-gradient(135deg,#1F6F8B,#0D3242)}.jq-i.t2{background:linear-gradient(135deg,#1E7A5A,#0C3527)}.jq-i.t3{background:linear-gradient(135deg,#8A5A1B,#3D260A)}.jq-i.t4{background:linear-gradient(135deg,#9A3B4F,#451824)}.jq-i.t5{background:linear-gradient(135deg,#7A3C94,#351842)}.jq-i.t6{background:linear-gradient(135deg,#3E5C8F,#1A2842)}.jq-i.t7{background:linear-gradient(135deg,#5F6B2A,#292F10)}
 /* ce que les maquettes ne montrent pas : un problème à régler sous le nom, le bandeau sur l'accueil lui-même */
 .l-pb{display:block;padding:0;background:none;color:var(--al,#F5B95B);font-size:16px;font-weight:550;line-height:1.45;text-align:left}.l-pb:hover{color:var(--g)}
 .t-it.pb{display:block;margin:0 0 6px -18px;padding:6px 18px;font-size:29px;font-weight:550;color:var(--al,#F5B95B);background:none;box-shadow:none}

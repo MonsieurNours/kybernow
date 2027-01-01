@@ -19,7 +19,7 @@ object Borrowing {
      * l'appareil avec les réglages par défaut (« comme cet écran », à la plus haute fréquence ; ramené à ce que le
      * décodeur accepte), le HDR de l'écran, et les formats que l'appareil décode.
      */
-    fun ask(context: Context, target: ShareTarget, route: String?, name: String, code: String? = null, login: String? = null, password: String? = null): BorrowAsk {
+    fun ask(context: Context, target: ShareTarget, route: String?, name: String, code: String? = null, login: String? = null, password: String? = null, title: String? = null, titleName: String? = null): BorrowAsk {
         val app = KyberNowApp.instance
         val d = app.decoders
         val station = Host(name = "", address = "", port = 0, fingerprint = null, user = "", av1 = d.av1 != null)
@@ -31,6 +31,8 @@ object Borrowing {
             code, login, password, name, app.device.id, w, h, r, Lend.codecs(d.hevc != null, d.av1 != null),
             hdr = hdr, luminance = screen.luminance?.json(),
         )
-        return BorrowAsk(target, route, request)
+        // Une app choisie dans la rangée de l'ordinateur : elle s'ouvre à l'arrivée de l'ami.
+        if (title != null) request.put("title", title)
+        return BorrowAsk(target, route, request, titleName)
     }
 }

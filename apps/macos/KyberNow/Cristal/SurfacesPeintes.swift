@@ -218,7 +218,7 @@ final class SurfacePainter {
         live = 2
         closing = false
         guard clock == nil else { return }
-        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
+        let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { _ = self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
         clock = t
         if events == nil {
