@@ -78,6 +78,8 @@ extension AppModel {
                 await store.refresh(host)
                 guard TitleChoice.opensKept(until: p.since.addingTimeInterval(TitleChoice.patience), now: Date(), online: store.status[host.id]?.online == true,
                                             lent: store.lends[host.id]?.isLent == true, busy: !sessions.isEmpty) else { return }
+                // Parti ailleurs (réglages, ajout, un autre ordinateur) : le titre ne prend pas l'écran.
+                guard route == .home, homePage == .home, journey.page == nil, (selectedID ?? store.ordered.first?.id) == host.id else { return }
                 connect(host, title: p.title)
             }
         } else if !store.waking.contains(p.host), store.canWake(host) {

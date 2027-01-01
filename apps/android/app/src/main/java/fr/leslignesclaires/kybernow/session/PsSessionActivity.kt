@@ -97,6 +97,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     /** La barre (ou le menu) a la manette : seuls les relâchements partent à la console. */
     private var captured = false
     private val padDowns = mutableSetOf<Int>()
+    private val uiKeys = UiKeys()
     private val lastAxes = HashMap<Int, PadAxes>()
     /** Places branchées dans le lecteur du cœur : place → manette (descripteur). */
     private val plugged = HashMap<Int, String>()
@@ -551,19 +552,23 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     private fun slot(deviceId: Int): Int = app.gamepads.slotOf(deviceId)
 
+    private fun inMenu() = captured || ui.menuOpen || ui.shortcutsOpen
+
     private fun padKey(e: KeyEvent): Boolean {
         if (e.repeatCount > 0) return true
+        // Une flèche tirée d'un stick par Android : au menu, jamais à la console.
+        if (Gamepads.madeUp(e)) return true
         val down = e.action == KeyEvent.ACTION_DOWN
         val s = slot(e.deviceId)
         if (s < 0) return true
         val trigger = Gamepads.digitalTrigger(e.keyCode)
         if (trigger >= 0) {
-            if (!(down && captured)) PsNative.padAxis(s, trigger, if (down) 32767 else 0)
+            if (!(down && inMenu())) PsNative.padAxis(s, trigger, if (down) 32767 else 0)
             return true
         }
         val b = Gamepads.button(e.keyCode)
         if (b < 0) return false
-        if (!(down && captured)) PsNative.padButton(s, b, down)
+        if (!(down && inMenu())) PsNative.padButton(s, b, down)
         return true
     }
 
@@ -571,7 +576,8 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         if (captured) return false
         val s = slot(e.deviceId)
         if (s < 0) return app.gamepads.byDevice(e.deviceId) != null
-        val now = PadAxes.read(e)
+        // Les consoles reçoivent le stick corrigé, comme l'ordinateur : le lecteur du cœur s'en charge.
+        val now = PadAxes.read(e, app.gamepads.zones.own(s))
         val before = lastAxes[e.deviceId] ?: PadAxes.REST
         lastAxes[e.deviceId] = now
         for (axis in Pad.LEFT_X..Pad.R2) {
@@ -639,12 +645,10 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val down = event.action == KeyEvent.ACTION_DOWN
         val code = event.keyCode
+        uiKeys.pressed(event)
         if (code in SessionActivity.SYSTEM_KEYS) return super.dispatchKeyEvent(event)
         // Avant l'image, après elle, sur une page d'échec : tout va à la page.
-        if (!stage.done) {
-            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
-            return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
-        }
+        if (!stage.done) return pageKey(event, uiKeys, ::quit) { super.dispatchKeyEvent(it) }
         // Le clavier de la console est ouvert : les touches écrivent dans son champ (Échap annule).
         if (cui.keyboard != null && !Gamepads.isGamepadEvent(event)) {
             if (code == KeyEvent.KEYCODE_ESCAPE) {
@@ -659,11 +663,11 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         }
         val fromPad = event.device?.let(Gamepads::isGamepad) == true
         if (Gamepads.isGamepadEvent(event) || (fromPad && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU))) {
-            if (captured || ui.menuOpen || ui.shortcutsOpen) {
+            if (inMenu()) {
                 // La barre ou le menu : la manette pilote l'app ; Croix (A) valide, Rond (B) ou Retour ferme. Les relâchements
                 // partent quand même à la console (rien n'y reste tenu).
                 padKey(event)
-                if (down) padDowns += code else if (!padDowns.remove(code)) return true
+                if (down) { if (event.repeatCount > 0 && code !in padDowns) return true; padDowns += code } else if (!padDowns.remove(code)) return true
                 if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK) { if (!down) closeTop(); return true }
                 return when (code) {
                     KeyEvent.KEYCODE_BUTTON_A -> super.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER))
@@ -693,7 +697,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
                 return true
             }
         }
-        if (ui.menuOpen || ui.barOpen || ui.shortcutsOpen) return super.dispatchKeyEvent(event)
+        if (ui.menuOpen || ui.barOpen || ui.shortcutsOpen) return !uiKeys.takes(event) || super.dispatchKeyEvent(event)
         if (isKeyboard(event)) {
             // Ctrl + Alt + Maj + M : rendre la souris (ou ouvrir la barre) ; + D : se déconnecter.
             if (down && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {
