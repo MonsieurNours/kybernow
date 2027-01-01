@@ -61,6 +61,9 @@ const HOLES: usize = 2048;
 const PER_PACKET: usize = 64;
 /// Un trou dans les numéros est une perte après ce temps, pas un désordre.
 const REORDER: Duration = ms(60);
+/// Et après autant de paquets reçus depuis : plus qu'une image n'en mêle. Un
+/// appareil lent à lire n'invente ainsi aucune perte, quel que soit son retard.
+const REORDER_PACKETS: u64 = 32;
 /// Sans rien recevoir plus longtemps, ce temps ne compte plus : l'écran est
 /// immobile, ou l'appareil s'est figé et la suite attend d'être lue.
 const RECEIVING: Duration = ms(20);
@@ -265,8 +268,9 @@ impl Paced {
 #[derive(Default)]
 struct Losses {
     top: Option<u32>,
-    /// Par trou, l'heure de `clock` où il s'est vu.
-    missing: BTreeMap<u32, Duration>,
+    /// Par trou, l'heure de `clock` et le nombre de paquets reçus quand il s'est vu.
+    missing: BTreeMap<u32, (Duration, u64)>,
+    received: u64,
     lost: u32,
     /// Le temps passé à recevoir.
     clock: Duration,
@@ -281,6 +285,7 @@ impl Losses {
     fn got(&mut self, seq: u32, now: Instant) {
         self.clock = self.clock(now);
         self.last = Some(now);
+        self.received += 1;
         let Some(top) = self.top else {
             self.top = Some(seq);
             return;
@@ -294,15 +299,15 @@ impl Losses {
         let kept = holes.min(511).min(HOLES - self.missing.len().min(HOLES));
         // Les plus récents peuvent encore arriver ; le reste est perdu.
         for n in (holes - kept + 1)..=holes {
-            self.missing.insert(top.wrapping_add(n as u32), self.clock);
+            self.missing.insert(top.wrapping_add(n as u32), (self.clock, self.received));
         }
         self.lost = self.lost.wrapping_add((holes - kept) as u32);
         self.top = Some(seq);
     }
 
     fn count(&mut self, now: Instant) -> u32 {
-        let (before, clock) = (self.missing.len(), self.clock(now));
-        self.missing.retain(|_, at| clock - *at < REORDER);
+        let (before, clock, received) = (self.missing.len(), self.clock(now), self.received);
+        self.missing.retain(|_, (at, n)| clock - *at < REORDER || received - *n < REORDER_PACKETS);
         self.lost = self.lost.wrapping_add((before - self.missing.len()) as u32);
         self.lost
     }
@@ -888,6 +893,13 @@ impl Link {
         }
     }
 
+    /// Les pertes comptées, dans les deux sens.
+    #[cfg(feature = "test-net")]
+    pub fn losses(&self) -> u32 {
+        let mut st = self.st.lock().unwrap();
+        st.rx.count(Instant::now()) + st.peer_lost
+    }
+
     /// L'aller-retour récent de chaque chemin : le relais, puis le direct.
     pub fn round_trips(&self) -> (Option<Duration>, Option<Duration>) {
         let st = self.st.lock().unwrap();
@@ -1155,12 +1167,34 @@ mod tests {
         }
         assert_eq!(l.count(t), 0, "6 et 7 peuvent encore arriver");
         l.got(7, t);
-        for n in 1..=4u32 {
-            l.got(8 + n, t + ms(17) * n);
+        for n in 1..=30u32 {
+            l.got(8 + n, t + ms(3) * n);
         }
-        assert_eq!(l.count(t + ms(68)), 1);
-        l.got(2000, t + ms(70));
-        assert!(l.count(t + ms(70)) > 1000, "un grand trou, tout de suite");
+        assert_eq!(l.count(t + ms(90)), 0, "le temps est passé, pas encore assez de paquets");
+        l.got(39, t + ms(93));
+        assert_eq!(l.count(t + ms(93)), 1);
+        l.got(2000, t + ms(97));
+        assert!(l.count(t + ms(97)) > 1000, "un grand trou, tout de suite");
+    }
+
+    /// Un réseau qui mêle les paquets d'une image, lu par un appareil de plus en
+    /// plus lent : rien ne manque, rien ne compte.
+    #[test]
+    fn la_gigue_n_est_jamais_une_perte() {
+        for pause in [0, 1, 7, 25, 90, 400] {
+            let (mut l, mut now, mut pick) = (Losses::default(), Instant::now(), 7u32);
+            for image in 0..300u32 {
+                let mut packets: Vec<u32> = (0..20).map(|i| image * 20 + i).collect();
+                while !packets.is_empty() {
+                    pick = pick.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    l.got(packets.swap_remove(pick as usize % packets.len()), now);
+                    now += ms(pause);
+                    assert_eq!(l.count(now), 0, "image {image}, {pause} ms entre deux lectures");
+                }
+                now += ms(16);
+            }
+            assert!(l.missing.is_empty());
+        }
     }
 
     /// L'appareil se fige : ce qui manque est arrivé, mais pas encore lu.

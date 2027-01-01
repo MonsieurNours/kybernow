@@ -181,7 +181,7 @@ async fn open(dir: &Path, addr: SocketAddr) -> Tunnel {
 /// Le tunnel seul, pour le vrai transport de Kyber dans une autre app.
 async fn bridge(dir: PathBuf, addr: SocketAddr, seconds: u64, after: Option<u64>, kbps: u32, most: u32) {
     let tunnel = open(&dir, addr).await;
-    let local = tunnel.listen_kyber().await.expect("écoute locale");
+    let local = tunnel.listen_kyber(None).await.expect("écoute locale");
     std::fs::write(dir.join("kyber"), local.addr().to_string()).unwrap();
     let ended: Arc<Mutex<Vec<String>>> = Arc::default();
     let (mut path, mut said, mut tries) = (String::new(), Vec::new(), 0);
