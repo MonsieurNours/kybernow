@@ -132,6 +132,16 @@ const essais = {
     await pause(300)
     assert.deepEqual(await p.js('dit'), ['ferme'])
   },
+  'Code : une Station d’avant la 0.90 se compare une fois, puis son code': async () => {
+    await p.js(`window.demandes = []; rep.pair_poll = 'pending'; rep.pair_start = (a) => (demandes.push([a.compared, a.candidate.fingerprint]), a.compared ? { state: 'ready', code: '482913' } : { state: 'old', candidate: { ...a.candidate, fingerprint: 'sha256:vue', fingerprint_short: 'AAAA BBBB CCCC DDDD' } }); essai.pose('Add', { discovered: [], computers: [], start: { kind: 'found', found: { id: 'f', name: 'PC du salon', host: 'h', port: 1, fingerprint: null } }, onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)
+    await pause(700)
+    assert.match(await texte(), /Est-ce bien PC du salon/)
+    assert.match((await texte()).replace(/\s/g, ''), /AAAABBBBCCCCDDDD/)
+    await bouton('Ce sont les mêmes')
+    await pause(700)
+    assert.match(await texte(), /Comparez ce code/)
+    assert.deepEqual(await p.js('demandes'), [[false, null], [true, 'sha256:vue']])
+  },
   'Lien : l’adresse se remplit, rien ne part, l’empreinte est celle de l’ordinateur': async () => {
     await p.js(`rep.probe_address = { host: '10.0.0.9', port: 9443, name: 'PC', fingerprint: 'sha256:vraie', fingerprint_short: 'AAAA AAAA AAAA AAAA' }; appels.length = 0; essai.pose('Add', { discovered: [], computers: [], start: { kind: 'address', host: '10.0.0.9:9443' }, onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }); 0`)
     await pause(700)
@@ -297,7 +307,7 @@ const essais = {
     await p.d('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
     try {
       const surligne = await p.js(`(() => { const i = document.createElement('i'); i.style.cssText = 'background:Highlight;forced-color-adjust:none'; document.body.append(i); const c = getComputedStyle(i).backgroundColor; i.remove(); return c })()`)
-      await p.js(`rep.pair_start = '482913'; rep.pair_poll = 'pending'; window.props = { discovered: [{ id: 'f', name: 'PC du salon', host: 'h', port: 1, fingerprint: 'sha256:aa' }], computers: [], onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }; essai.pose('Add', { ...props, start: { kind: 'list' } }); 0`)
+      await p.js(`rep.pair_start = { state: 'ready', code: '482913' }; rep.pair_poll = 'pending'; window.props = { discovered: [{ id: 'f', name: 'PC du salon', host: 'h', port: 1, fingerprint: 'sha256:aa' }], computers: [], onclose() {}, onadded() {}, onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound() {}, onconnect() {} }; essai.pose('Add', { ...props, start: { kind: 'list' } }); 0`)
       await pause(300)
       assert.equal(await css('.act', 'backgroundColor'), surligne, '« Ajouter »')
       await p.js(`essai.pose('Add', { ...props, start: { kind: 'found', found: props.discovered[0] } }); 0`)

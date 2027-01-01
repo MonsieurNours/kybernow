@@ -136,6 +136,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/apps/browse", get(apps_browse))
         // Appairage par code (app Apple TV) : la demande et son état sans compte,
         // la réponse depuis la console.
+        .route("/api/pair/start", post(pair_start))
+        .route("/api/pair/start/{id}", post(pair_finish))
         .route("/api/pair/request", post(pair_request))
         .route("/api/pair/request/{id}", get(pair_status))
         .route("/api/pair/accept/{id}", post(pair_accept))
@@ -472,6 +474,7 @@ async fn status(State(s): State<AppState>) -> ApiResult<Json<Value>> {
         "activity": s.activity.summary(),
         "update_available": s.updater.available(),
         "pair_requests": s.pairing.pending(),
+        "pair_old_apps": s.pairing.old_apps(),
         // Ligne « Réveil par le réseau » de la page Système.
         "wake": crate::wake::cards(),
         // KyberNow Share : le partage ouvert (ou null), et s'il est possible.
@@ -552,6 +555,7 @@ async fn local_state(
         "pending_access": s.pending_access.snapshot(),
         "update_available": s.updater.available(),
         "version": crate::update::current(),
+        "pair_old_apps": s.pairing.old_apps(),
         "pair_requests_count": requests.len(),
         "pair_requests": requests,
         // « Admin depuis KyberNow Share » : qui a Admin ouvert à distance (l'icône le dit).
@@ -2762,7 +2766,55 @@ struct PairBody {
     device: DeviceInfo,
 }
 
-/// Un appareil sans compte demande l'accès avec le code qu'il affiche.
+#[derive(Deserialize)]
+struct StartBody {
+    device: DeviceInfo,
+}
+
+#[derive(Deserialize)]
+struct FinishBody {
+    nonce: String,
+}
+
+fn pair_refusal(e: RequestError, peer: SocketAddr) -> ApiError {
+    match e {
+        RequestError::Invalid(key) => ApiError::msg(StatusCode::BAD_REQUEST, Msg::new(key)),
+        RequestError::Gone => request_gone(),
+        RequestError::OldApp => {
+            tracing::info!("demande d'ajout par code refusée depuis {} : app d'avant la 0.90", peer.ip());
+            ApiError::msg(StatusCode::UPGRADE_REQUIRED, Msg::new("pairing.oldApp"))
+        }
+        RequestError::TooMany => {
+            tracing::warn!("demandes d'appairage refusées depuis {} : trop de demandes", peer.ip());
+            ApiError::msg(StatusCode::TOO_MANY_REQUESTS, Msg::new("api.pairTooMany"))
+        }
+    }
+}
+
+/// Un appareil sans compte demande l'accès : la Station s'engage sur sa valeur.
+async fn pair_start(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, Json(body): Json<StartBody>) -> ApiResult<Json<Value>> {
+    delete_orphans(&s);
+    let begun = s.pairing.start(body.device, peer.ip().to_canonical()).map_err(|e| pair_refusal(e, peer))?;
+    Ok(Json(json!(begun)))
+}
+
+/// Sa valeur contre celle de la Station : la demande et son code sont montrés.
+async fn pair_finish(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(id): Path<String>,
+    Json(body): Json<FinishBody>,
+) -> ApiResult<Json<Value>> {
+    let fingerprint = s.tls_fingerprint.as_deref().ok_or_else(request_gone)?;
+    let nonce = s.pairing.finish(&id, &body.nonce, fingerprint).map_err(|e| pair_refusal(e, peer))?;
+    if let Some(d) = s.pairing.device(&id) {
+        tracing::info!("demande d'ajout de « {} » depuis {}", d.name, peer.ip());
+    }
+    Ok(Json(json!({ "nonce": nonce, "expires_in": pairing::REQUEST_TTL.as_secs() })))
+}
+
+/// La demande d'une app d'avant la 0.90, avec le code qu'elle a tiré
+/// ([`pairing::OLD_APPS_BY_CODE`]).
 async fn pair_request(
     State(s): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -2775,11 +2827,7 @@ async fn pair_request(
             tracing::info!("demande d'appairage de « {} » depuis {}", name.trim(), peer.ip());
             Ok(Json(json!({ "id": id, "expires_in": pairing::REQUEST_TTL.as_secs() })))
         }
-        Err(RequestError::Invalid(key)) => Err(ApiError::msg(StatusCode::BAD_REQUEST, Msg::new(key))),
-        Err(RequestError::TooMany) => {
-            tracing::warn!("demandes d'appairage refusées depuis {} : trop de demandes", peer.ip());
-            Err(ApiError::msg(StatusCode::TOO_MANY_REQUESTS, Msg::new("api.pairTooMany")))
-        }
+        Err(e) => Err(pair_refusal(e, peer)),
     }
 }
 

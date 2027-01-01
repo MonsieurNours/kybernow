@@ -212,18 +212,18 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_consolePrev
 }
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_consolePairRequest(
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_consolePairAsk(
     mut env: Env,
     _: JClass,
     h: jlong,
-    code: JString,
     device_json: JString,
+    compared: jboolean,
 ) -> jstring {
     kybernow_core::ffi_guard!(null => {
         let Some(c) = console(h) else { return std::ptr::null_mut() };
-        let (code, device) = (string(&mut env, &code), string(&mut env, &device_json));
+        let device = string(&mut env, &device_json);
         let s = match serde_json::from_str::<DeviceInfo>(&device) {
-            Ok(d) => envelope(c.pair_request(&code, &d)),
+            Ok(d) => envelope(c.pair_ask(&d, compared != JNI_FALSE)),
             Err(e) => serde_json::json!({ "code": 1, "error": e.to_string() }).to_string(),
         };
         give(&mut env, &s)

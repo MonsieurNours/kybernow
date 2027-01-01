@@ -3,7 +3,7 @@
 //! boîtier ([`Facts`]) devient un gabarit.
 
 use super::manette::{Button, Hint, Pad, legend};
-use super::parcours::tiles;
+use super::parcours::pair_tiles;
 use super::{Tint, petit, picto, voyant, when};
 use crate::cristal::Html;
 use crate::html;
@@ -262,7 +262,7 @@ pub fn flow(s: Step, f: &Facts) -> Html {
         Step::Compare => html!(
             "{}<div class=\"lo-cd\">{}</div><p class=\"lo-at\" role=\"status\">{}<b>{}</b></p><div class=\"lo-ac\">{}</div>",
             title(t("computer.compareThisCode"), &tv("computer.theSameCodeShowsOn", &[("n", &f.who)])),
-            tiles(&f.code),
+            pair_tiles(&f.code),
             voyant(if f.added { "" } else { "veille" }),
             tv(if f.added { "computer.hasBeenAdded" } else { "computer.waitingFor" }, &[("n", &f.who)]),
             when(!f.added, || plain("annule", "", t("computer.cancel")))

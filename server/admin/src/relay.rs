@@ -2122,7 +2122,7 @@ mod tests {
             assert_eq!(class_of(m, p), Class::Device, "{m} {p}");
         }
         for (m, p) in [
-            (&post, "/api/login"), (&post, "/api/setup"), (&post, "/api/password"), (&get, "/api/web/ticket"), (&post, "/api/pair/request"),
+            (&post, "/api/login"), (&post, "/api/setup"), (&post, "/api/password"), (&get, "/api/web/ticket"), (&post, "/api/pair/request"), (&post, "/api/pair/start"), (&post, "/api/pair/start/ab"),
             (&get, "/api/pairing"), (&get, "/api/local/state"), (&post, "/api/local/share/guest/x/accept"), (&get, "/api/config"),
             (&get, "/api/users"), (&get, "/api/logs"), (&post, "/api/service/stop"), (&get, "/api/display"), (&get, "/api/audio"),
             (&post, "/api/update/install"), (&get, "/api/devices"), (&get, "/api/apps"), (&get, "/api/events"), (&get, "/api/relay"),

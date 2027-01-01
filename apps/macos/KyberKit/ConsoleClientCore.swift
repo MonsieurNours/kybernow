@@ -865,19 +865,30 @@ public final class ConsoleClient: @unchecked Sendable {
         case expired
     }
 
-    /// Demande d'accès sans compte : la console affiche l'appareil et son code
-    /// (Appareils Link), à accepter ou refuser. Rend l'identifiant de la demande.
-    /// `ConsoleError.http(404, _)` : console d'une version qui ne le connaît pas.
-    public func pairRequest(code: String) async throws -> String {
+    /// Une demande d'accès par code.
+    public enum PairAsk: Sendable, Equatable {
+        /// Le code à montrer, calculé des deux côtés ; `fingerprint` : l'ordinateur à qui il a été demandé.
+        case ready(id: String, code: String, fingerprint: String)
+        /// Une Station d'avant la 0.90 : cette empreinte se compare d'abord, puis l'on demande de nouveau.
+        case old(fingerprint: String)
+    }
+
+    /// Demande d'accès sans compte : la console affiche l'appareil et le même code
+    /// (Appareils Link), à accepter ou refuser. `compared` : la personne a comparé
+    /// l'empreinte attendue par cette console (une annonce du réseau ne compte pas).
+    /// `ConsoleError.http(404, _)` : console d'une version qui ne connaît pas les codes.
+    public func pairAsk(compared: Bool) async throws -> PairAsk {
         let device = Self.thisDeviceJSON
         return try await call { console in
             var out: UnsafeMutablePointer<CChar>?
             var error: UnsafeMutablePointer<CChar>?
-            try Self.check(kn_console_pair_request(console, code, device, &out, &error), error)
-            guard let id = Core.take(out), !id.isEmpty else {
+            try Self.check(kn_console_pair_ask(console, device, compared, &out, &error), error)
+            let json = Self.json(Core.take(out))
+            guard let fingerprint = json["fingerprint"] as? String else {
                 throw ConsoleError.network(String(localized: "réponse inattendue de la Station", bundle: .kyberKit))
             }
-            return id
+            guard let id = json["id"] as? String, let code = json["code"] as? String else { return .old(fingerprint: fingerprint) }
+            return .ready(id: id, code: code, fingerprint: fingerprint)
         }
     }
 

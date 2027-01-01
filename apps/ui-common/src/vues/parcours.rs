@@ -268,6 +268,12 @@ pub fn tiles(code: &str) -> Html {
     let l: Vec<Html> = code.chars().map(|c| if c.is_whitespace() || c == '-' { Html("<i class=\"esp\"></i>".into()) } else { html!("<i>{}</i>", c.to_string()) }).collect();
     html!("<span class=\"code\">{}</span>", l)
 }
+/// Le code d'un ajout : six cases vides le temps de le calculer.
+pub fn pair_tiles(code: &str) -> Html {
+    if !code.is_empty() { return tiles(code) }
+    let three = || Html("<i></i><i></i><i></i>".into());
+    html!("<span class=\"code\">{}<i class=\"esp\"></i>{}</span>", three(), three())
+}
 fn long_code(label: &str, code: &str) -> Html {
     html!("<div class=\"q-code q-long\"><small>{}</small>{}</div>", label, tiles(code))
 }
@@ -359,7 +365,7 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
         View::A2 => {
             (p.back, p.scene.beam) = (Some("a1"), 0.35);
             (p.title, p.lead) = (tx("link.start.compareCode.compareThisCode").into(), txv("link.start.compareCode.aRequestIsShowingOn", &[("n", n)]));
-            p.body = Some(html!("<div class=\"q-code\"><small>{}</small>{}</div>{}", tx("link.start.compareCode.thisDevicesCode"), tiles(&f.pair_code), waiting(&txv("link.start.compareCode.waitingForYouToAccept", &[("n", n)]), tx("link.start.compareCode.youOnlyDoThisOnce"))));
+            p.body = Some(html!("<div class=\"q-code\"><small>{}</small>{}</div>{}", tx("link.start.compareCode.thisDevicesCode"), pair_tiles(&f.pair_code), waiting(&txv("link.start.compareCode.waitingForYouToAccept", &[("n", n)]), tx("link.start.compareCode.youOnlyDoThisOnce"))));
             p.acts = vec![k.b(tx("link.start.common.cancel"), "va", to("a1"))];
             if dispo::has(dispo::Fonction::SansEtreDevant) { p.acts.push(k.b(tx("link.start.compareCode.imNotAtTheComputer"), "va", Opt { value: "a6", ..BARE })) }
         }

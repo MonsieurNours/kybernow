@@ -199,6 +199,12 @@ impl<'a> Facts<'a> {
         state.and_then(|s| s["pair_requests"].as_array()).into_iter().flatten().filter(|r| is_text(&r["id"]))
     }
 
+    /// Les apps d'avant la 0.90 qui ont demandé l'accès par code : à mettre à jour.
+    pub fn old_apps(&self) -> impl Iterator<Item = &'a Value> {
+        let state = self.answered().then_some(self.state);
+        state.and_then(|s| s["pair_old_apps"].as_array()).into_iter().flatten().filter(|r| is_text(&r["id"]))
+    }
+
     pub fn requests(&self) -> usize {
         self.pairing().count() + self.borrowing().count() + self.joining().count()
     }

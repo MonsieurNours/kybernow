@@ -93,7 +93,7 @@ const bienvenue: Record<string, Ecran> = {
   v1: { prepare: seul },
   s1: { pret: '.hero .line', prepare: ({ m, r }) => ((m.accounts.length = 0), void (r.welcome_state = { show: false, card: true, card_final: true, relay: '' })) },
   s2: { pret: '.hero .line',
-    prepare: ({ m, r, fr }) => ((m.accounts.length = 0), (r.welcome_paired_hint = true), (r.pair_start = '482913'), (r.pair_poll = 'main'), void ((r.snapshot as { discovered: unknown[] }).discovered = [trouve(fr)])),
+    prepare: ({ m, r, fr }) => ((m.accounts.length = 0), (r.welcome_paired_hint = true), (r.pair_start = { state: 'ready', code: '482913' }), (r.pair_poll = 'main'), void ((r.snapshot as { discovered: unknown[] }).discovered = [trouve(fr)])),
     gestes: async (g) => {
       g.clic('.plus button')
       await g.attend(50)
@@ -159,7 +159,7 @@ const ajoute = (suite?: (g: Gestes) => Promise<void> | void, prepare?: (x: Decor
     decouvre(x)
     // Le même que dans la maquette : un seul ordinateur du réseau, celui de l'accueil déjà ajouté.
     for (const c of x.m.computers) if (c.id !== 'main') c.away = true
-    x.r.pair_start = '482913'
+    x.r.pair_start = { state: 'ready', code: '482913' }
     x.r.pair_poll = 'pending'
     x.r.probe_address = candidat(x.fr)
     prepare?.(x)

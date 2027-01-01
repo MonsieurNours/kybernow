@@ -1,5 +1,5 @@
-// Ajouter un ordinateur par un code : la demande part à l'ordinateur choisi, et
-// à lui seul. Une demande sans réponse, refusée ou expirée ne repart jamais
+// Ajouter un ordinateur par un code, calculé avec l'ordinateur choisi, et avec
+// lui seul. Une demande sans réponse, refusée ou expirée ne repart jamais
 // sans un geste (essai : apps/tvos/tests/pair-one).
 
 import KyberKit
@@ -9,17 +9,22 @@ import SwiftUI
 final class PairOne: ObservableObject {
     enum Step: Equatable {
         case choosing, waiting, declined, expired
+        /// Une Station d'avant la 0.90 : son empreinte se compare avant qu'un code parte.
+        case compare(String)
         /// Il ne présente pas l'empreinte annoncée : ce n'est peut-être pas lui.
         case wrong
         case refused(PairRefusal)
     }
 
     @Published private(set) var step = Step.choosing
+    /// Vide le temps de le calculer avec l'ordinateur.
     @Published private(set) var code = ""
     @Published private(set) var expires = Date.distantPast
     /// L'ordinateur choisi dont on cherche l'adresse.
     @Published private(set) var resolving: String?
     private(set) var chosen: Candidate?
+    /// L'empreinte comparée de l'ordinateur choisi.
+    private var compared: String?
 
     /// Faux en démonstration : l'écran, sans rien demander à personne.
     var asks = true
@@ -46,23 +51,37 @@ final class PairOne: ObservableObject {
     }
 
     func ask(_ c: Candidate) {
+        compared = nil
+        start(c)
+    }
+
+    private func start(_ c: Candidate) {
         stop()
-        chosen = c
-        code = String(format: "%06d", Int.random(in: 0 ... 999_999))
+        (chosen, code) = (c, "")
         expires = Date().addingTimeInterval(300)
         step = .waiting
         guard asks else { return }
-        let mine = turn, digits = code
-        task = Task { await follow(c, digits, mine) }
+        let mine = turn
+        task = Task { await follow(c, mine) }
     }
 
     /// Un nouveau code, au même ordinateur.
-    func again() { if let chosen { ask(chosen) } }
+    func again() { if let chosen { start(chosen) } }
+
+    /// Les quatre groupes sont les mêmes que dans Admin : le code peut partir.
+    func same() {
+        guard case let .compare(print) = step else { return }
+        compared = print
+        again()
+    }
+
+    /// Ils sont différents : on s'arrête là.
+    func different() { if case .compare = step { step = .wrong } }
 
     /// Retour à la liste, ou la page se ferme : plus rien n'est attendu.
     func back() {
         stop()
-        (chosen, step) = (nil, .choosing)
+        (chosen, compared, step) = (nil, nil, .choosing)
     }
 
     private func stop() {
@@ -71,12 +90,21 @@ final class PairOne: ObservableObject {
         (task, resolving) = (nil, nil)
     }
 
-    private func follow(_ c: Candidate, _ digits: String, _ mine: Int) async {
-        let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
-        let id: String
-        do { id = try await console.pairRequest(code: digits) } catch {
+    private func follow(_ c: Candidate, _ mine: Int) async {
+        let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: compared)
+        let asked: ConsoleClient.PairAsk
+        do { asked = try await console.pairAsk(compared: compared != nil) } catch {
             if mine == turn { step = .refused(PairRefusal(error)) }
             return
+        }
+        guard mine == turn else { return }
+        let id: String
+        switch asked {
+        case let .old(print):
+            return step = c.expected == nil || Fingerprint.same(c.expected, print) ? .compare(print) : .wrong
+        case let .ready(asked, digits, print):
+            guard c.expected == nil || Fingerprint.same(c.expected, print) else { step = .wrong; return }
+            (id, code) = (asked, digits)
         }
         var misses = 0
         while mine == turn {
@@ -95,7 +123,6 @@ final class PairOne: ObservableObject {
             case .refused: step = .declined
             case .expired: step = .expired
             case let .accepted(username, password):
-                guard c.expected == nil || Fingerprint.same(c.expected, console.fingerprint) else { step = .wrong; return }
                 await accepted(c, username, password, console.fingerprint)
             }
             return
